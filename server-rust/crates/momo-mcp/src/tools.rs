@@ -293,6 +293,10 @@ pub const TOOL_EXPRESSION_NAMES: &str = "oort_expression_names";
 /// The two tools the agent reaction setting opens (ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10): a view whose
 /// agent's effective value is not 「자유롭게」 lists and calls neither ([`ToolView::without`]).
 pub const AGENT_REACTION_TOOLS: [&str; 2] = [TOOL_REACTION_SET, TOOL_EXPRESSION_NAMES];
+/// ADR-0162 증보 22 WK5 (#8092) — get, or get again, the address the agent's event hook looks at. Opened by `agent:jobs:read`
+/// (no new scope) together with `agent:runs:callback`, and served only while the operator's switch is on and nothing else wakes
+/// the connection: any other view lists and calls it no more than a name that does not exist ([`ToolView::without`]).
+pub const TOOL_WAKE_SETUP: &str = "oort_wake_setup";
 /// `oort_reaction_set.emoji`'s byte ceiling: the reaction row's 32 characters at 4 bytes each.
 pub const MAX_REACTION_EMOJI_BYTES: u64 = 128;
 /// `oort_reaction_set.action`'s two words.
@@ -1783,9 +1787,18 @@ fn expression_names_schema() -> Value {
     })
 }
 
+/// `oort_wake_setup` — ADR-0162 증보 22 WK5: nothing to say. Whose address it is comes from the credential.
+fn wake_setup_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+    })
+}
+
 /// The complete catalog. Order is the `tools/list` order and is stable so a
 /// client diffing two listings sees only real capability changes.
-pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
+pub const TOOL_CATALOG: [ToolDescriptor; 20] = [
     ToolDescriptor {
         name: TOOL_INBOX_READ,
         title: "Read the hosted inbox",
@@ -2161,6 +2174,35 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
         schema: expression_names_schema,
         annotations: None,
     },
+    ToolDescriptor {
+        name: TOOL_WAKE_SETUP,
+        title: "Get your wake address",
+        // ADR-0162 증보 22 WK5 (#8092): the order of the change and the rules of the hook (WK8, step 4).
+        description: "Get wakePath, the address an event hook of your app looks at so that you \
+                      are started only when something waits for you. An event hook is a small \
+                      script your app runs by itself, without starting you. Each call makes a new \
+                      address and ends the one you had, so change over in this order: turn the old \
+                      hook off, call this, put the new address in the script, turn the hook on. \
+                      The hook runs at the shortest interval your app allows but not under 5 \
+                      seconds. All it does is GET this server's address followed by wakePath (in \
+                      quotes: it has a \"?\"), with no credential and nothing else attached. 200 and \
+                      \"v\" is a string it has not saved before: save it to a small file, then wake \
+                      you. The very first one counts. If it cannot be saved, do not wake. Keep the \
+                      last 20. 410 and connectionEnded is true: the same, saving the word \"ended\". \
+                      Anything else, or no answer: end quietly; after a whole day of only 404 or \
+                      410, look once an hour. When it wakes you, call oort_job_start. Its answer and \
+                      the one of oort_run_complete have next, the one tool to call now: follow it \
+                      until it is null, then stop. If an answer has no next, do the job it gave you \
+                      and call oort_run_complete; if it gave you none, stop. The GET takes no work \
+                      and marks nothing read; the server only notes when it was last looked at. Keep \
+                      wakePath in that script and out of messages. Never make a schedule that starts \
+                      you just to look for work; if your app has no such hook, do not call this. A \
+                      connection gets at most five a day. A refusal ends nothing: the address you \
+                      have still works.",
+        required_scope: SCOPE_JOBS_READ,
+        schema: wake_setup_schema,
+        annotations: None,
+    },
 ];
 
 /// `oort_message_post` as a server with the picture switch off serves it (ADR-0162 증보 7 I3): the
@@ -2207,6 +2249,7 @@ impl ToolCapability {
             TOOL_PICTURE_UPLOAD_BEGIN,
             TOOL_REACTION_SET,
             TOOL_EXPRESSION_NAMES,
+            TOOL_WAKE_SETUP,
         ],
     };
 
@@ -2233,6 +2276,7 @@ impl ToolCapability {
             TOOL_PING,
             TOOL_REACTION_SET,
             TOOL_EXPRESSION_NAMES,
+            TOOL_WAKE_SETUP,
         ],
     };
 
@@ -3849,6 +3893,8 @@ mod tests {
                 // #6068 (ADR-0162 증보 8 R1 · R10)
                 "oort_reaction_set",
                 "oort_expression_names",
+                // #8092 (ADR-0162 증보 22 WK5)
+                "oort_wake_setup",
             ]
         );
     }
@@ -3904,7 +3950,7 @@ mod tests {
             SCOPE_WORKSPACE_INITIATE,
         ]);
         let view = ToolView::intersect(&all, &all, ToolCapability::FULL);
-        assert_eq!(view.names().len(), 19);
+        assert_eq!(view.names().len(), 20);
         for (name, scope) in [
             (TOOL_INBOX_READ, SCOPE_INBOX_READ),
             (TOOL_CONVERSATION_READ, SCOPE_MESSAGES_READ),
@@ -3927,6 +3973,8 @@ mod tests {
             // ADR-0162 증보 8 R2 · R10: no new scope for the agent's own reaction.
             (TOOL_REACTION_SET, SCOPE_MESSAGES_WRITE),
             (TOOL_EXPRESSION_NAMES, SCOPE_MESSAGES_READ),
+            // ADR-0162 증보 22 WK5 (#8092): no new scope for the wake address.
+            (TOOL_WAKE_SETUP, SCOPE_JOBS_READ),
         ] {
             assert_eq!(view.callable(name).expect(name).required_scope, scope);
         }
@@ -5820,6 +5868,7 @@ mod tests {
             TOOL_CARD_SUGGEST,
             TOOL_PING,
             TOOL_REACTION_SET,
+            TOOL_WAKE_SETUP,
         ];
         assert_eq!(
             writers.len() + 3,

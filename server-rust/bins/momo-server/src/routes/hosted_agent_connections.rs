@@ -23,11 +23,12 @@ use momo_auth::{
     create_hosted_oauth_connection_in_tx, evaluate_personal_seat_scopes_and_read_tier,
     expire_stale_oauth_pending_in_tx, get_hosted_connection_in_tx, list_hosted_artifacts_in_tx,
     list_hosted_connections_in_tx, lock_hosted_connection_auth_mode_in_tx,
-    regenerate_pairing_in_tx, start_hosted_disconnect_in_tx, validate_artifact_evidence,
-    validate_artifact_seeds, validate_artifact_status, validate_channel_ids,
-    validate_hosted_scopes, HostedArtifact, HostedArtifactAck, HostedArtifactAcknowledgement,
-    HostedArtifactSeed, HostedConnection, HostedDisconnectCompletion, HostedDisconnectStart,
-    HostedDisconnectStarted, HostedMutation, Principal, QuickAddScopeError,
+    reconcile_hosted_connection_in_tx, regenerate_pairing_in_tx, start_hosted_disconnect_in_tx,
+    validate_artifact_evidence, validate_artifact_seeds, validate_artifact_status,
+    validate_channel_ids, validate_hosted_scopes, HostedArtifact, HostedArtifactAck,
+    HostedArtifactAcknowledgement, HostedArtifactSeed, HostedConnection,
+    HostedDisconnectCompletion, HostedDisconnectStart, HostedDisconnectStarted, HostedMutation,
+    Principal, QuickAddScopeError,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::{self, Row};
@@ -336,18 +337,18 @@ async fn cadence_calls(
     }
 }
 
-/// The beat of one agent: derived from its admitted Agent Port calls, and only for an active
-/// connection (anything else is `unknown`, never a promise). The ONE place that rule lives. The
-/// routes also skip the read for an inactive connection (no wasted query), so a route-level test
-/// cannot tell the two apart: `an_inactive_connection_is_promised_no_beat_whatever_it_did` pins
-/// this check on its own.
+/// The beat of one agent: derived from its admitted Agent Port calls, and only for a connection
+/// that `comes` by itself: an active one that nothing wakes when it is called (ADR-0162 증보 22 WK9).
+/// Anything else is `unknown`, never a promise. The ONE place that rule lives. The routes also skip
+/// the read for the others (no wasted query), so a route-level test cannot tell the two apart:
+/// `an_inactive_connection_is_promised_no_beat_whatever_it_did` pins this check on its own.
 fn cadence_for(
     now: chrono::DateTime<chrono::Utc>,
-    active: bool,
+    comes: bool,
     calls: Option<&Vec<chrono::DateTime<chrono::Utc>>>,
     params: &momo_agent::CadenceParams,
 ) -> momo_agent::Cadence {
-    if !active {
+    if !comes {
         return momo_agent::Cadence::unknown();
     }
     momo_agent::derive_cadence(now, calls.map_or(&[][..], Vec::as_slice), params)
@@ -358,24 +359,30 @@ fn cadence_for(
 /// One read of `hosted_agent_liveness` for the whole page; the doorbell fact is the one
 /// `attach_doorbell` already put on the DTO (call it first), and "work waiting" is the
 /// claim's own predicate asked for one job — the same definition the queue position uses.
+///
+/// `wake_on`: wake addresses are open on this server. What something wakes when it is called is then said so (`wake`, ADR-0162
+/// 증보 22 WK9), and is promised no beat.
 pub(crate) async fn attach_liveness(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     dtos: &mut [HostedAgentConnectionDto],
     thresholds: &momo_agent::LivenessThresholds,
+    wake_on: bool,
 ) -> Result<(), momo_db::DbError> {
     let ids: Vec<Uuid> = dtos
         .iter()
         .filter_map(|dto| Uuid::parse_str(&dto.id).ok())
         .collect();
     let rows = momo_agent::load_liveness_rows_in_tx(conn, workspace_id, &ids).await?;
+    let woken = super::agent_wake::woken_in_tx(wake_on, conn, workspace_id, &ids).await?;
+    let is_woken = |id: &str| Uuid::parse_str(id).is_ok_and(|id| woken.contains_key(&id));
     let now = chrono::Utc::now();
     // ADR-0200 증보 6 (#4621): the beat. Who may be promised one is decided in `cadence_for` and
     // nowhere else, so the read below is for every agent on the page.
     let cadence_params = momo_agent::CadenceParams::default();
     let agent_ids: Vec<Uuid> = dtos
         .iter()
-        .filter(|dto| dto.status == "active")
+        .filter(|dto| dto.status == "active" && !is_woken(&dto.id))
         .filter_map(|dto| Uuid::parse_str(&dto.agent_member_id).ok())
         .collect();
     let calls = cadence_calls(conn, workspace_id, &agent_ids, now, &cadence_params).await?;
@@ -409,6 +416,7 @@ pub(crate) async fn attach_liveness(
             &doorbell,
             waiting_since,
             thresholds,
+            woken.contains_key(&id),
         );
         dto.liveness = Some(crate::dto::HostedLivenessDto {
             state: liveness.state.as_wire().to_string(),
@@ -422,10 +430,11 @@ pub(crate) async fn attach_liveness(
             oldest_waiting_at_ms: waiting_since.map(super::shared::epoch_ms),
             cadence: crate::dto::AgentCadenceDto::from(&cadence_for(
                 now,
-                active,
+                active && !woken.contains_key(&id),
                 calls.get(&agent),
                 &cadence_params,
             )),
+            wake: woken.get(&id).map(|woken| woken.to_managers()),
         });
     }
     Ok(())
@@ -2530,6 +2539,7 @@ pub async fn list(
     let doorbell_enabled = state.webhook.doorbell_enabled;
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
     let liveness_thresholds = crate::config::liveness_thresholds();
+    let wake_on = state.agent_wake.is_some();
     // ADR-0162 증보 11 OA1 · P2: the one cell that tells the admin screen whether
     // to offer the OAuth arm. Absent — not `false` — while the switch is off, so
     // a disabled server's list is byte for byte what it was. A server setting,
@@ -2588,7 +2598,8 @@ pub async fn list(
                     })
                     .collect();
                 attach_invocation_scopes(conn, workspace_id, &mut dtos, claude_enabled).await?;
-                attach_liveness(conn, workspace_id, &mut dtos, &liveness_thresholds).await?;
+                let thresholds = &liveness_thresholds;
+                attach_liveness(conn, workspace_id, &mut dtos, thresholds, wake_on).await?;
                 Ok(Ok((dtos, caller_is_admin)))
             })
         })
@@ -2612,6 +2623,7 @@ pub async fn get(
     let doorbell_enabled = state.webhook.doorbell_enabled;
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
     let liveness_thresholds = crate::config::liveness_thresholds();
+    let wake_on = state.agent_wake.is_some();
     let (connection, artifacts) = settle_db(
         "hosted_agent_connections.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -2643,7 +2655,8 @@ pub async fn get(
                 let mut projected = [attach_doorbell(dto(row), doorbell)];
                 attach_invocation_scopes(conn, workspace_id, &mut projected, claude_enabled)
                     .await?;
-                attach_liveness(conn, workspace_id, &mut projected, &liveness_thresholds).await?;
+                let thresholds = &liveness_thresholds;
+                attach_liveness(conn, workspace_id, &mut projected, thresholds, wake_on).await?;
                 let [projected] = projected;
                 Ok(Ok((projected, artifacts)))
             })
@@ -2677,6 +2690,7 @@ pub async fn agent_liveness(
     let doorbell_enabled = state.webhook.doorbell_enabled;
     let thresholds = crate::config::liveness_thresholds();
     let cadence_params = momo_agent::CadenceParams::default();
+    let wake_on = state.agent_wake.is_some();
     let dto = settle_db(
         "hosted_agent_connections.agent_liveness",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -2728,6 +2742,10 @@ pub async fn agent_liveness(
                 } else {
                     None
                 };
+                let ids = [connection_id];
+                let woken = super::agent_wake::woken_in_tx(wake_on, conn, workspace_id, &ids)
+                    .await?
+                    .remove(&connection_id);
                 let fact = momo_agent::DoorbellFact {
                     last_fired_at: doorbell.as_ref().and_then(|bell| bell.last_fired_at),
                     last_status: doorbell.and_then(|bell| bell.last_status),
@@ -2739,20 +2757,23 @@ pub async fn agent_liveness(
                     &fact,
                     waiting_since,
                     &thresholds,
+                    woken.is_some(),
                 );
                 // ADR-0200 증보 6 (#4621): the beat, from the agent's admitted Agent Port calls.
                 // `cadence_for` alone decides whether this connection may be promised one.
-                let calls = if active {
+                let comes = active && woken.is_none();
+                let calls = if comes {
                     cadence_calls(conn, workspace_id, &[agent_id], now, &cadence_params).await?
                 } else {
                     std::collections::HashMap::new()
                 };
-                let cadence = cadence_for(now, active, calls.get(&agent_id), &cadence_params);
+                let cadence = cadence_for(now, comes, calls.get(&agent_id), &cadence_params);
                 Ok(Ok(AgentLivenessDto {
                     agent_member_id: agent_id.to_string(),
                     state: liveness.state.as_wire().to_string(),
                     last_signal_at_ms: liveness.last_signal_at.map(super::shared::epoch_ms),
                     cadence: crate::dto::AgentCadenceDto::from(&cadence),
+                    wake: woken.map(|woken| woken.to_members()),
                 }))
             })
         })
@@ -2775,18 +2796,7 @@ async fn settle_disconnect_started_in_tx(
     trigger: &str,
 ) -> Result<(), momo_db::DbError> {
     let agent_member_id = started.connection.agent_member_id;
-    let suppression =
-        momo_outbox::suppress_hosted_agent_jobs_in_tx(conn, workspace_id, agent_member_id)
-            .await
-            .map_err(momo_db::DbError::from)?;
-    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-    // longer taken comes off, in this tx.
-    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-        conn,
-        workspace_id,
-        agent_member_id,
-    )
-    .await?;
+    let suppression = take_back_agent_work_in_tx(conn, workspace_id, agent_member_id).await?;
     write_audit(
         conn,
         &AuditEntry::new(workspace_id, "hosted_agent.connection.disconnect_started")
@@ -2808,6 +2818,76 @@ async fn settle_disconnect_started_in_tx(
     )
     .await?;
     Ok(())
+}
+
+/// The work already handed out to an agent that is no longer connected: jobs suppressed, leases
+/// released, and the eye of a run no longer taken off (ADR-0200 증보 8 L3, #6067).
+async fn take_back_agent_work_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<momo_outbox::HostedWorkSuppression, momo_db::DbError> {
+    let suppression =
+        momo_outbox::suppress_hosted_agent_jobs_in_tx(conn, workspace_id, agent_member_id)
+            .await
+            .map_err(momo_db::DbError::from)?;
+    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+    )
+    .await?;
+    Ok(suppression)
+}
+
+/// End an `active` connection that stands on nothing any more, by nobody's hand (HAP-E6): its host
+/// revoked the sign-in (`host_revoked`), or a call came in on a credential that is no longer good
+/// (`credential_invalidated`). The same end as a disconnect start, in the caller's transaction, with
+/// `trigger` in the one audit row.
+///
+/// The event subscription goes first: the change of state takes its row away, and with it the name of
+/// the host its last line has to say ([`end_event_subscription_in_tx`]).
+///
+/// Returns how many live credentials were revoked. `None`: the connection was not `active`, and it is
+/// left as it was.
+pub(crate) async fn end_fallen_connection_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    trigger: &str,
+) -> Result<Option<u64>, momo_db::DbError> {
+    end_event_subscription_in_tx(
+        conn,
+        workspace_id,
+        connection_id,
+        EndReason::GrantRevoked,
+        None,
+    )
+    .await?;
+    let Some(ended) = reconcile_hosted_connection_in_tx(conn, workspace_id, connection_id)
+        .await
+        .map_err(momo_db::DbError::from)?
+    else {
+        return Ok(None);
+    };
+    let suppression = take_back_agent_work_in_tx(conn, workspace_id, ended.agent_member_id).await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.connection.disconnect_started")
+            .about(ended.agent_member_id)
+            .target("hosted_agent_connection", connection_id)
+            .with_schema(
+                "momo.hosted_agent.connection.disconnect_started.v1",
+                json!({
+                    "status": "cleanup_pending",
+                    "suppressed_job_count": suppression.suppressed_jobs,
+                    "released_lease_count": suppression.released_leases,
+                    "trigger": trigger
+                }),
+            ),
+    )
+    .await?;
+    Ok(Some(ended.revoked_credential_count))
 }
 
 /// Why a personal external connection's owner stopped being an active non-guest member

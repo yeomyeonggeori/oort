@@ -74,7 +74,9 @@ use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
 use crate::routes::message_delete::{self, TakeDown, TakenDownBy};
-use crate::routes::shared::{audit_via_token_id, once_more_if_deadlocked, workspace_scope};
+use crate::routes::shared::{
+    audit_via_token_id, once_more_if_deadlocked, once_more_if_somebody_left, workspace_scope,
+};
 use crate::routes::work_item_handoffs::{work_item_busy, work_item_lock_conflict};
 use crate::AppState;
 
@@ -1082,10 +1084,10 @@ pub async fn send(
     //
     // A send that calls an agent can lose a lock cycle to somebody seating that agent (ADR-0162
     // 증보 20). The loser rolled back whole, so it is run once more; `clientMsgId` keeps it one
-    // message.
+    // message. So is one that somebody it was about to tell walked out on (#8175).
     let author_member_id = principal.member_id;
     let pool = &state.pool;
-    let sent = once_more_if_deadlocked(|| {
+    let send = || {
         let (delivery, refine) = (delivery.clone(), refine.clone());
         async move {
             let sent = tenant_tx_or_reject(pool, workspace_id, move |conn| {
@@ -1141,9 +1143,10 @@ pub async fn send(
                 Err(SendFailure::Db(error)) => Err(error),
             }
         }
-    })
-    .await
-    .map_err(|error| db_error("messages.send", error))??;
+    };
+    let sent = once_more_if_somebody_left(|error| Some(error), || once_more_if_deadlocked(&send))
+        .await
+        .map_err(|error| db_error("messages.send", error))??;
 
     let sent = sent.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
 

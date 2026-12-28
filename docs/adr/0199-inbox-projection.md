@@ -75,6 +75,7 @@ message INSERT와 같은 tx에서 수신자별 행을 쓴다. **AFTER INSERT 트
 - `inbox_item(id, workspace_id, member_id, kind, reasons text[], channel_id, message_id, seq, actor_member_id, created_at, read_at)`. 신규 테넌트 테이블이므로 `workspace_id` + **RLS ENABLE + FORCE**, `ws_isolation` 정책(`121_work_host_folder.sql` 형태), 모든 읽기·쓰기는 tx마다 `SET LOCAL app.workspace_id`. 쓰기 경로 BYPASSRLS 없음 — 트리거는 호출 tx의 테넌트 문맥에서 돈다.
 - **수신자 격리**: API는 bearer 주체의 `member_id` 행만 조회한다(본문에 member 지정 없음 — ADR-0109 D3 actor binding과 같다). 테넌트 RLS는 워크스페이스 경계, 멤버 경계는 쿼리 predicate이므로 시험에서 **같은 워크스페이스의 다른 멤버 항목이 안 보임**을 별도로 증명한다.
 - **글을 막지 않는다(2026-12-28, #3664)**: 알릴 사람을 고른 뒤 그 줄이 들어가기 전에 그 사람이 방을 나가면 그 줄만 넣지 않는다(migration 343). 전에는 무결성 가드가 거절해서 글 보내기가 통째로 실패했다. 들어온 적 없는 사람 · 다른 공간 · 지어낸 값은 그대로 거절한다.
+- **공간을 나간 사람(2026-12-28, #8175)**: 공간을 나가거나 내보내지면 자리 줄이 지워진다. 가드는 그 사람을 지어낸 값과 가리지 못해 거절하고, 글이 통째로 되돌려진다. 사람이 말하는 세 문(글 보내기 · 잠금 화면 답장 · 예약 글 「지금 보내기」)은 그 거래를 한 번 더 돌린다(`once_more_if_somebody_left`). 그때는 이미 나가고 없어 고르지 않는다. 그 밖의 문은 아직 그대로다.
 - 유일성: `UNIQUE (member_id, message_id)`(D2의 한 메시지 한 행). 인덱스: `(workspace_id, member_id, created_at DESC, id DESC)`, 안 읽음 부분 인덱스 `WHERE read_at IS NULL`, 자동 읽음용 `(member_id, channel_id, seq)`.
 
 ### D6. API

@@ -69,11 +69,11 @@ pub struct Lookups {
 /// whoever asks often enough fill the log: the first time is written down at once, the ones after it once in
 /// [`QUIET_FOR`] with how many there were.
 #[derive(Default)]
-struct Recurring(Mutex<Option<(Instant, u64)>>);
+pub(crate) struct Recurring(Mutex<Option<(Instant, u64)>>);
 
 impl Recurring {
     /// It went wrong at `now`. When that is to be written down: how many times it did since the last line.
-    fn again(&self, now: Instant) -> Option<u64> {
+    pub(crate) fn again(&self, now: Instant) -> Option<u64> {
         let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((line, unwritten)) = last.as_mut() {
             if now.duration_since(*line) < QUIET_FOR {

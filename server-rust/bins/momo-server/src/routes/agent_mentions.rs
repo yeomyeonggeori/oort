@@ -144,6 +144,7 @@ use momo_workspace_actions::team_ai_request;
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::invited_requests::{self, Joined};
 use crate::error::ApiError;
 
 mod follow;
@@ -151,7 +152,7 @@ mod follow;
 /// `audit_log.detail.schema` shared by all three mention outcomes (Swift
 /// `mentionDiagnosticDetail` :2767).
 const MENTION_DIAGNOSTIC_SCHEMA: &str = "momo.agent_mention.diagnostic.v0";
-const MENTION_QUEUED_ACTION: &str = "agent.mention.queued";
+pub(super) const MENTION_QUEUED_ACTION: &str = "agent.mention.queued";
 const MENTION_SKIPPED_ACTION: &str = "agent.mention.skipped";
 const MENTION_PAUSED_ACTION: &str = "agent.mention.paused";
 const MODEL_PREF_IGNORED_ACTION: &str = "agent.profile.model_pref.ignored";
@@ -159,8 +160,8 @@ const MODEL_PREF_IGNORED_ACTION: &str = "agent.profile.model_pref.ignored";
 pub(crate) const SKIP_GUEST_NOT_ALLOWED: &str = "agent_guest_not_allowed";
 /// ADR-0162 증보 5 W1~W2 (#3851) — the thread-reply wake's three outcomes, on
 /// the mention outcomes' diagnostic schema.
-const THREAD_WAKE_QUEUED_ACTION: &str = "agent.thread_wake.queued";
-const THREAD_WAKE_SKIPPED_ACTION: &str = "agent.thread_wake.skipped";
+pub(super) const THREAD_WAKE_QUEUED_ACTION: &str = "agent.thread_wake.queued";
+pub(super) const THREAD_WAKE_SKIPPED_ACTION: &str = "agent.thread_wake.skipped";
 /// ADR-0235 D4 (#7742): signal run + job queued through the shared mention path.
 const SIGNAL_QUEUED_ACTION: &str = "agent.signal.queued";
 
@@ -226,7 +227,7 @@ pub(crate) struct MentionSend<'a> {
 impl MentionSend<'_> {
     /// The server's record of how this send's runs were asked for. A sender that is not a person never
     /// stamps, whatever the flag says.
-    fn run_origin(&self) -> momo_agent::RunOrigin {
+    pub(super) fn run_origin(&self) -> momo_agent::RunOrigin {
         momo_agent::RunOrigin {
             called_from_app: self.called_from_app && self.author_is_human && !self.author_is_agent,
             requested_by_member_id: None,
@@ -259,8 +260,19 @@ pub(crate) async fn route_agent_mentions_in_tx(
     conn: &mut PgConnection,
     send: MentionSend<'_>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
-    let candidates =
+    route_to_in_tx(conn, send, None).await
+}
+
+/// [`route_agent_mentions_in_tx`], for the agent `only` when it is given: a message that goes its way again
+/// (`invited_requests`) is heard a second time by nobody else it calls.
+pub(crate) async fn route_to_in_tx(
+    conn: &mut PgConnection,
+    send: MentionSend<'_>,
+    only: Option<Uuid>,
+) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
+    let mut candidates =
         load_mention_candidates_in_tx(&mut *conn, send.workspace_id, send.channel_id).await?;
+    candidates.retain(|candidate| only.is_none_or(|agent| candidate.member_id == agent));
     // A workspace with no agents has nothing either path could address, so it
     // does not pay for the channel read below.
     if candidates.is_empty() {
@@ -324,8 +336,10 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by
         // the DM rule — so this is the only exit where a plain thread reply may
         // wake the agent that opened the thread.
-        let woken = wake_thread_opener_in_tx(&mut *conn, &send, &candidates).await?;
-        return Ok(Ok(woken.into_iter().collect()));
+        let mut queued = Vec::new();
+        let woken = wake_thread_opener_in_tx(&mut *conn, &send, &candidates, &mut queued).await?;
+        queued.extend(woken);
+        return Ok(Ok(queued));
     }
 
     let trigger = MentionTrigger {
@@ -766,7 +780,29 @@ pub(crate) async fn route_agent_mentions_in_tx(
         // read from the refreshed `recent_messages`. A words-only 「만들기」 request (#8136, ADR-0218 §22)
         // is such a choice too: folded into a queued ordinary turn it would be answered in words and its
         // picture would never be made, so it gets a turn of its own.
-        let bare_dm = *addressing == Addressing::DirectMessage
+        //
+        // An agent that came in by an invite is handed one person's words and nobody else's (ADR-0162 증보 22 WK6 ④,
+        // #8092): its waiting job takes in the same person's next line from the app, called by name or not, and none of
+        // the folds below, which only refresh the conversation, is for it.
+        let invited =
+            invited_requests::is_invited_in_tx(&mut *conn, send.workspace_id, hosted_connection_id)
+                .await?;
+        if let Some(place) =
+            invited_requests::place_of(one_to_one_dm, send.root_id).filter(|_| invited)
+        {
+            if let Joined::Run(run_id) =
+                invited_requests::join_own_request_in_tx(&mut *conn, &send, agent, place).await?
+            {
+                if send.root_id.is_none() {
+                    dm_coalesced_audit(&mut *conn, &send, &trigger, agent, run_id).await?;
+                } else {
+                    thread_coalesced_audit(&mut *conn, &send, agent, run_id).await?;
+                }
+                continue;
+            }
+        }
+        let bare_dm = !invited
+            && *addressing == Addressing::DirectMessage
             && send.routing.is_none()
             && send.root_id.is_none();
         if bare_dm && is_team_ai(agent) {
@@ -877,7 +913,7 @@ pub(crate) async fn route_agent_mentions_in_tx(
 /// sentence) are the caller's, because they are exactly what differs between
 /// the two callers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DeliveryGate {
+pub(super) enum DeliveryGate {
     /// ADR-0198 증보 1 D7 (#3592) — a personal agent is the owner's own harness
     /// on the owner's own Mac. The server never starts it from a message: the
     /// owner's client sends the message and then a signed spawn, so there is no
@@ -933,7 +969,7 @@ enum DeliveryGate {
 impl DeliveryGate {
     /// The `agent.mention.skipped` / `agent.thread_wake.skipped` audit reason.
     /// `Open` has none; `Paused` keeps the paused line's own reason.
-    fn skip_reason(self) -> &'static str {
+    pub(super) fn skip_reason(self) -> &'static str {
         match self {
             DeliveryGate::PersonalAgent(Some(_)) => SKIP_OWNER_ONLY_NON_OWNER,
             DeliveryGate::PersonalAgent(None) => SKIP_PERSONAL_AGENT_CLIENT_SIGNS,
@@ -1140,26 +1176,27 @@ fn connector_refusal(send: &MentionSend<'_>) -> DeliveryGate {
 /// What kind of turn [`enqueue_turn_in_tx`] is writing. Everything else about
 /// the turn — run, job, inbox reference, wake broadcast, rail frame, audit — is
 /// the same for a mention and a thread-reply wake (W4 「같은 어휘」).
-struct Turn<'a> {
-    trigger: RunTrigger,
-    addressing: Addressing,
+pub(super) struct Turn<'a> {
+    pub(super) trigger: RunTrigger,
+    pub(super) addressing: Addressing,
     /// The sender's own `routing` block — the mention's. A wake carries none:
     /// the sender did not address this agent, so nothing they sent is a choice
-    /// about how it runs.
-    requested: Option<&'a RequestedRouting>,
+    /// about how it runs. A line under the sender's own call, which that request
+    /// could not take, does (`invited_requests`).
+    pub(super) requested: Option<&'a RequestedRouting>,
     /// `payload.wake_reason` (`work.wakeReason` on the Agent Port). `None` for a
     /// mention, whose payload shape is unchanged.
-    wake_reason: Option<&'static str>,
-    queued_action: &'static str,
+    pub(super) wake_reason: Option<&'static str>,
+    pub(super) queued_action: &'static str,
     /// ADR-0193 D5's 「이어서 답할게요」 line for an offline subscription agent.
     /// Only a call earns that sentence; a wake (nobody called) stays silent.
-    announce_offline_queue: bool,
+    pub(super) announce_offline_queue: bool,
     /// #6760 (ADR-0162 증보 13 PX3): the invoker fields of a personal external
     /// connection's job, from stored facts only. `None` for every other agent, so a
     /// team connection's job payload is byte-for-byte what it was.
-    invoker: Option<TurnInvoker>,
+    pub(super) invoker: Option<TurnInvoker>,
     /// ADR-0235 D4 (#7742): server-owned signal metadata attached to run input and job payload.
-    signal: Option<SignalTurnMeta>,
+    pub(super) signal: Option<SignalTurnMeta>,
 }
 
 #[derive(Debug, Clone)]
@@ -1356,7 +1393,7 @@ async fn attach_app_tool_grants_in_tx(
 /// job and no second audit row — otherwise a replay would queue a second turn
 /// for an answer that already exists.
 #[allow(clippy::too_many_arguments)]
-async fn enqueue_turn_in_tx(
+pub(super) async fn enqueue_turn_in_tx(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     trigger: &MentionTrigger<'_>,
@@ -1730,10 +1767,14 @@ async fn enqueue_turn_in_tx(
 /// refused here, and the **roster** (`member.kind = 'human'`) is required by
 /// [`load_thread_wake_target_in_tx`]. Two agents answering each other in a
 /// thread would otherwise wake each other forever.
+///
+/// Before that the reply goes on with what its author called an agent for that came in by an invite (증보 22 WK6 ④,
+/// #8092), whoever opened the thread; `queued` is told of the requests it begins there.
 async fn wake_thread_opener_in_tx(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     candidates: &[MentionCandidate],
+    queued: &mut Vec<QueuedMention>,
 ) -> Result<Option<QueuedMention>, DbError> {
     let Some(root_id) = send.root_id else {
         return Ok(None);
@@ -1741,7 +1782,7 @@ async fn wake_thread_opener_in_tx(
     if send.author_is_agent {
         return Ok(None);
     }
-    let Some(opener) = load_thread_wake_target_in_tx(
+    let opener = load_thread_wake_target_in_tx(
         &mut *conn,
         send.workspace_id,
         send.channel_id,
@@ -1750,8 +1791,13 @@ async fn wake_thread_opener_in_tx(
         send.message_seq,
         send.author_member_id,
     )
-    .await?
-    else {
+    .await?;
+    let wrote_on = invited_requests::lines_go_on_in_thread_in_tx(
+        &mut *conn, send, candidates, root_id, opener,
+    )
+    .await?;
+    queued.extend(wrote_on.queued);
+    let Some(opener) = opener.filter(|_| !wrote_on.opener_has_it) else {
         return Ok(None);
     };
     // A suspended or deleted opener is not a candidate: nobody to wake.
@@ -1829,6 +1875,21 @@ async fn wake_thread_opener_in_tx(
         return Ok(None);
     };
 
+    // An agent that came in by an invite: this person's own waiting request takes the reply, whole, or the reply is a
+    // request of its own (증보 22 WK6 ④, #8092). W2 below only refreshes the conversation, so it is not for it.
+    let invited =
+        invited_requests::is_invited_in_tx(&mut *conn, send.workspace_id, hosted_connection_id)
+            .await?;
+    if invited {
+        let place = momo_agent::invited_request::RequestPlace::Thread(root_id);
+        if let Joined::Run(run_id) =
+            invited_requests::join_own_request_in_tx(&mut *conn, send, agent, place).await?
+        {
+            thread_coalesced_audit(&mut *conn, send, agent, run_id).await?;
+            return Ok(None);
+        }
+    }
+
     // W2 합치기: a turn of this agent in this thread that nobody has picked up
     // yet takes this reply into the conversation it answers from.
     //
@@ -1855,6 +1916,8 @@ async fn wake_thread_opener_in_tx(
             .await?;
             return Ok(None);
         }
+        None
+    } else if invited {
         None
     } else {
         find_unclaimed_thread_run_in_tx(
@@ -2177,6 +2240,47 @@ async fn wake_audit(
     Ok(())
 }
 
+/// The audit row of a line in a thread that joined its author's own waiting request.
+pub(super) async fn thread_coalesced_audit(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    let (action, why) = (THREAD_WAKE_COALESCED_ACTION, "coalesced_into_queued_run");
+    thread_line_audit(conn, send, agent, action, why, Some(run_id)).await
+}
+
+/// The audit row of a plain line in a thread, for this agent ([`wake_audit`]).
+pub(super) async fn thread_line_audit(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    agent: &MentionCandidate,
+    action: &'static str,
+    reason: &str,
+    run_id: Option<Uuid>,
+) -> Result<(), DbError> {
+    let trigger = MentionTrigger {
+        workspace_id: send.workspace_id,
+        channel_id: send.channel_id,
+        message_id: send.message_id,
+        message_seq: send.message_seq,
+        author_member_id: send.author_member_id,
+        body: send.body,
+        hlc_ts: send.hlc_ts,
+    };
+    wake_audit(conn, send, &trigger, agent, action, reason, run_id).await
+}
+
+/// The gate of W1 for a plain reply of this person, asked for a line that goes on with their call.
+pub(super) async fn thread_reply_gate_in_tx(
+    conn: &mut PgConnection,
+    agent: &MentionCandidate,
+    send: &MentionSend<'_>,
+) -> Result<DeliveryGate, DbError> {
+    message_gate_in_tx(conn, agent, send, Addressing::ThreadReply).await
+}
+
 /// **Where the two ways of addressing an agent meet — and the only place they
 /// are allowed to.**
 ///
@@ -2234,12 +2338,17 @@ fn addressed_agents(
     addressed
 }
 
+/// Does `body` call this agent by name, as [`addressed_agents`] reads it?
+pub(super) fn names_agent(agent: &MentionCandidate, body: &str) -> bool {
+    !addressed_agents(std::slice::from_ref(agent), body, None).is_empty()
+}
+
 // ---------------------------------------------------------------------------
 // ADR-0162 증보 5 G1~G5 (#3857) — the in-place 「이 채널에서 쓰기」 card
 // ---------------------------------------------------------------------------
 
 /// What became of a call in a channel that was not approved when this send read the agent.
-enum InPlaceCard {
+pub(super) enum InPlaceCard {
     /// Handled: a card was raised, or an existing pending card absorbed this call.
     Stands,
     /// An administrator approved the channel since that read, by seating the agent (증보 20 SY2) or
@@ -2266,8 +2375,10 @@ enum InPlaceCard {
 ///
 /// One card per (connection, channel) while pending: a second call in the same
 /// room is coalesced (audited, nothing else), and the person's message is still
-/// there for the first job's recent-conversation window to read.
-async fn in_place_grant_card(
+/// there for the first job's recent-conversation window to read. For an agent that
+/// came in by an invite it waits on the card and goes out when the card is approved
+/// (증보 22 WK6 ④, #8092) — still no run and no job before that.
+pub(super) async fn in_place_grant_card(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     trigger: &MentionTrigger<'_>,
@@ -2290,24 +2401,36 @@ async fn in_place_grant_card(
     )
     .await?
     {
-        write_audit(
-            &mut *conn,
-            &AuditEntry::new(send.workspace_id, grant::AUDIT_IN_PLACE_CARD_COALESCED)
-                .by(send.author_member_id)
-                .about(agent.member_id)
-                .target("message", send.message_id)
-                .via_token(send.via_token_id)
-                .with_schema(
-                    grant::AUDIT_IN_PLACE_CARD_SCHEMA,
-                    serde_json::json!({
-                        "approval_id": existing,
-                        "channel_id": send.channel_id,
-                        "trigger_message_id": send.message_id,
-                    }),
-                ),
-        )
-        .await?;
-        return Ok(InPlaceCard::Stands);
+        if invited_requests::is_invited_in_tx(&mut *conn, send.workspace_id, Some(connection_id))
+            .await?
+        {
+            let waits =
+                invited_requests::call_waits_for_card_in_tx(&mut *conn, send, agent, existing)
+                    .await?;
+            if let Some(card) = waits {
+                return Ok(card);
+            }
+            // The card was decided while this call was on its way: it goes on below as if there had been none.
+        } else {
+            write_audit(
+                &mut *conn,
+                &AuditEntry::new(send.workspace_id, grant::AUDIT_IN_PLACE_CARD_COALESCED)
+                    .by(send.author_member_id)
+                    .about(agent.member_id)
+                    .target("message", send.message_id)
+                    .via_token(send.via_token_id)
+                    .with_schema(
+                        grant::AUDIT_IN_PLACE_CARD_SCHEMA,
+                        serde_json::json!({
+                            "approval_id": existing,
+                            "channel_id": send.channel_id,
+                            "trigger_message_id": send.message_id,
+                        }),
+                    ),
+            )
+            .await?;
+            return Ok(InPlaceCard::Stands);
+        }
     }
     // A DM, an archived room or a connection that stopped being active and
     // proved since the candidate read: the card would promise a grant the
@@ -2538,16 +2661,7 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
         .and_then(|source| source.get("message_seq"))
         .and_then(Value::as_i64)
         .unwrap_or_default();
-    let requested = run.input.get("routing").map(|routing| RequestedRouting {
-        model: routing
-            .get("model")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        effort: routing
-            .get("effort")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-    });
+    let requested = run.input.get("routing").map(requested_routing);
     // The request tier was judged when the person sent it (a bad one was their
     // 400 then). If the workspace allow-list narrowed while the card waited, the
     // hosted runtime picks its own model anyway; the agent tier decides.
@@ -2624,6 +2738,15 @@ pub(crate) async fn enqueue_granted_mention_job_in_tx(
     )
     .await?;
     Ok(Some(job_outbox_id))
+}
+
+/// What a call asked for, back from the echo of it that was stored ([`RequestedRouting::json_value`]).
+pub(super) fn requested_routing(stored: &Value) -> RequestedRouting {
+    let word = |key: &str| stored.get(key).and_then(Value::as_str).map(str::to_string);
+    RequestedRouting {
+        model: word("model"),
+        effort: word("effort"),
+    }
 }
 
 /// Who made the call a held run carries, as the run recorded it.
@@ -3002,7 +3125,7 @@ pub(crate) async fn close_expired_forwards_in_tx(
 /// The audit row is the whole point: "the agent ignored me" and "the agent is
 /// not in this channel" look identical from the timeline, and only this row can
 /// tell an operator which one happened.
-async fn skip(
+pub(super) async fn skip(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     trigger: &MentionTrigger<'_>,
@@ -3218,7 +3341,7 @@ async fn invite_is_over_in_tx(
 ///
 /// `client_msg_id` is the trigger's id, so a replayed send cannot stack a
 /// second copy even before the throttle is asked.
-async fn hosted_skip_notice(
+pub(super) async fn hosted_skip_notice(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     agent: &MentionCandidate,

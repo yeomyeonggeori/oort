@@ -51,6 +51,8 @@ pub use tools::{RegisterRefusal, TOOL_EXPRESSION_REGISTER};
 pub use tools::INBOX_WAIT_SECONDS_MAX;
 // ADR-0162 증보 11 OA4 (#6793): the one place an Agent Port tool's read-only hint is derived.
 pub use tools::{agent_port_read_only, AGENT_PORT_READ_SCOPES, AGENT_PORT_READ_SCOPE_WRITERS};
+// #8092 (ADR-0162 증보 22 WK5): the address the agent's event hook looks at.
+pub use tools::TOOL_WAKE_SETUP;
 // #6068 (ADR-0162 증보 8): the agent's own reaction and the expression names it may use.
 pub use tools::{
     ReactionRefusal, AGENT_REACTION_TOOLS, MAX_REACTION_EMOJI_BYTES, REACTION_REFUSAL_REASONS,

@@ -907,10 +907,12 @@ pub async fn rotate_hosted_oauth_refresh_in_tx(
 
 /// Revoke every live OAuth credential on one connection.
 ///
-/// Used by RFC 7009 revocation and by refresh-reuse detection. It deliberately
-/// does not touch the connection's state: the next Agent Port call finds an
-/// `active` connection whose own credential is dead and takes HAP-E6's
-/// reconciliation path, which is the one place that transition is written.
+/// Used when a code or a refresh credential is presented twice, and by RFC 7009
+/// revocation of a connection that is no longer `active`. It deliberately does
+/// not touch the connection's state: the next Agent Port call finds an `active`
+/// connection whose own credential is dead and takes HAP-E6's reconciliation
+/// path, which is the one place that transition is written. (A host that revokes
+/// may never call again, so its revocation takes that path itself.)
 pub async fn revoke_hosted_oauth_family_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,

@@ -16,6 +16,9 @@
 //! The doorbell result and "is there work waiting" are inputs the route layer
 //! reads from `momo-webhook` / `momo-outbox` (this crate owns neither table).
 //!
+//! An agent that something wakes when it is called is not judged by how often it comes by itself: the words of
+//! [`crate::wake_state`] stand for it (ADR-0162 증보 22 WK9, #8092), and it is never `unresponsive` here.
+//!
 //! Every write is throttled to one per column per 30 seconds inside the single
 //! statement (`WHERE column < now() - 30s`), so a polling agent costs almost no
 //! writes, and a throttled call is not an error.
@@ -290,7 +293,7 @@ pub enum LivenessState {
     AliveIdle,
     /// Some signal, older than the responsive window.
     Quiet,
-    /// No signal inside the quiet window, or never.
+    /// No signal inside the quiet window, or never. Never said of an agent that is woken when it is called.
     Unresponsive,
 }
 
@@ -380,7 +383,8 @@ pub fn collected_since(t: DateTime<Utc>, row: &LivenessRow) -> bool {
 /// taking work is the headline even when a ping or an inbox read is fresh), then
 /// responsive, alive-idle, quiet, unresponsive.
 ///
-/// `waiting_since` is when the oldest claimable job was queued (`None` = nothing waits).
+/// `waiting_since` is when the oldest claimable job was queued (`None` = nothing waits). `woken`: something wakes the agent
+/// when it is called ([`crate::wake_state::Woken`]), so that hours without a word from it are `quiet` at most.
 pub fn derive_liveness(
     now: DateTime<Utc>,
     connection_active: bool,
@@ -388,6 +392,7 @@ pub fn derive_liveness(
     doorbell: &DoorbellFact,
     waiting_since: Option<DateTime<Utc>>,
     thresholds: &LivenessThresholds,
+    woken: bool,
 ) -> Liveness {
     let empty = LivenessRow::default();
     let row = row.unwrap_or(&empty);
@@ -436,7 +441,7 @@ pub fn derive_liveness(
         LivenessState::Responsive
     } else if within(row.last_ping_at, thresholds.responsive) {
         LivenessState::AliveIdle
-    } else if within(signal, thresholds.quiet) {
+    } else if woken || within(signal, thresholds.quiet) {
         LivenessState::Quiet
     } else {
         LivenessState::Unresponsive
@@ -471,6 +476,7 @@ mod tests {
             doorbell,
             waiting_since,
             &LivenessThresholds::default(),
+            false,
         )
         .state
     }
@@ -484,6 +490,7 @@ mod tests {
             &DoorbellFact::default(),
             None,
             &LivenessThresholds::default(),
+            false,
         )
         .state;
         assert_eq!(state, LivenessState::Unresponsive);
@@ -502,6 +509,7 @@ mod tests {
             &DoorbellFact::default(),
             None,
             &LivenessThresholds::default(),
+            false,
         )
         .state;
         assert_eq!(state, LivenessState::Inactive);
@@ -635,6 +643,7 @@ mod tests {
                 &doorbell,
                 Some(now - Duration::minutes(11)),
                 &LivenessThresholds::default(),
+                false,
             )
             .state
         };
@@ -727,6 +736,7 @@ mod tests {
                 &DoorbellFact::default(),
                 Some(now - Duration::minutes(minutes)),
                 &LivenessThresholds::default(),
+                false,
             )
             .state
         };
@@ -745,6 +755,7 @@ mod tests {
             &DoorbellFact::default(),
             Some(now - Duration::minutes(25)),
             &LivenessThresholds::default(),
+            false,
         )
         .state;
         assert_eq!(state, LivenessState::Responsive);
@@ -766,9 +777,48 @@ mod tests {
             &DoorbellFact::default(),
             Some(now - Duration::minutes(90)),
             &LivenessThresholds::default(),
+            false,
         )
         .state;
         assert_eq!(state, LivenessState::Unresponsive);
+    }
+
+    /// ADR-0162 증보 22 WK9 (#8092): 부를 때만 오는 비서에게 「응답 없음」을 내지 않는다. 두 시간 부름이 없어도, 한 번도 온 적이 없어도.
+    /// What says more than silence is still said.
+    #[test]
+    fn an_agent_that_is_woken_is_never_unresponsive() {
+        let now = Utc::now();
+        let state = |row: Option<&LivenessRow>, active: bool, woken: bool| {
+            derive_liveness(
+                now,
+                active,
+                row,
+                &DoorbellFact::default(),
+                None,
+                &LivenessThresholds::default(),
+                woken,
+            )
+            .state
+        };
+        let silent = LivenessRow {
+            last_claim_at: at(120),
+            ..Default::default()
+        };
+        for row in [Some(&silent), None] {
+            assert_eq!(state(row, true, false), LivenessState::Unresponsive);
+            assert_eq!(state(row, true, true), LivenessState::Quiet);
+            assert_eq!(state(row, false, true), LivenessState::Inactive);
+        }
+        let refused = LivenessRow {
+            last_tool_error_at: at(100),
+            ..silent.clone()
+        };
+        assert_eq!(state(Some(&refused), true, true), LivenessState::Error);
+        let fresh = LivenessRow {
+            last_claim_at: at(3),
+            ..Default::default()
+        };
+        assert_eq!(state(Some(&fresh), true, true), LivenessState::Responsive);
     }
 
     /// The quiet-window edge, both sides (re-review Low-1).
@@ -787,6 +837,7 @@ mod tests {
                 &DoorbellFact::default(),
                 Some(now - Duration::minutes(90)),
                 &LivenessThresholds::default(),
+                false,
             )
             .state
         };

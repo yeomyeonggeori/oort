@@ -48,17 +48,18 @@ use std::time::Duration;
 use async_trait::async_trait;
 use momo_agent::{create_agent_run_in_tx, NewAgentRun, RunTrigger};
 use momo_agent_worker::provider::{
-    http_provider, ChatCompletion, ChatProvider, ChatRequest, ChatUsage, ProviderEndpoint,
-    ProviderError, ProviderToolCall,
+    http_provider, ChatCompletion, ChatMessage, ChatProvider, ChatRequest, ChatUsage, DeltaSink,
+    ProviderEndpoint, ProviderError, ProviderToolCall,
 };
 use momo_agent_worker::{AgentWorker, DrainStats, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
-use momo_settings::{seal_bearer, upsert_link, EgressPolicy};
+use momo_settings::{seal_bearer, upsert_link, EgressPolicy, LinkCredential};
 use momo_test_support::{
     database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
 };
+use momo_workspace_actions::team_ai;
 use momo_workspace_actions::team_ai_hermes::{self, HermesDeclarations};
 use momo_workspace_actions::team_ai_limits::HermesCeiling;
 use serde_json::{json, Value};
@@ -468,6 +469,8 @@ fn ask_hermes(kind: &str, request: &str) -> ChatCompletion {
 struct ScriptedModel {
     script: Mutex<VecDeque<ChatCompletion>>,
     seen: Mutex<Vec<ChatRequest>>,
+    /// Why it stopped, each time, as a Claude says it.
+    stops: Mutex<Option<&'static str>>,
 }
 
 impl ScriptedModel {
@@ -475,6 +478,7 @@ impl ScriptedModel {
         Arc::new(ScriptedModel {
             script: Mutex::new(script.into_iter().collect()),
             seen: Mutex::new(Vec::new()),
+            stops: Mutex::new(None),
         })
     }
 
@@ -591,6 +595,19 @@ impl ChatProvider for Routed {
                 .execute(&self.su)
                 .await
                 .expect("meanwhile");
+        }
+        answer
+    }
+
+    async fn complete_streaming(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+        sink: &dyn DeltaSink,
+    ) -> Result<ChatCompletion, ProviderError> {
+        let answer = self.complete(endpoint, request).await;
+        if let Some(why) = *self.model.stops.lock().unwrap() {
+            sink.stopped(why);
         }
         answer
     }
@@ -994,7 +1011,7 @@ fn delegation_script() -> Vec<ChatCompletion> {
 async fn x1_a_delegation_calls_hermes_once_and_the_helper_writes_the_answer() {
     let w = world(good_hermes()).await;
     let mut setup = Setup::open();
-    // a deadline whose worst case (100 + 2 × 20 + 30 = 170 s) is past the default 120 s step claim, so the
+    // a deadline whose worst case (100 + 2 × 40 + 30 = 210 s) is past the default 120 s step claim, so the
     // stretch is something the claim time left can show
     setup.deadline = Duration::from_secs(100);
     let (worker, routed) = w.worker(delegation_script(), &setup);
@@ -1136,7 +1153,8 @@ async fn x1_a_delegation_calls_hermes_once_and_the_helper_writes_the_answer() {
     let left = seen[0]
         .claim_secs_left
         .expect("a live claim during the call");
-    let floor = (setup.deadline + 2 * Duration::from_secs(20)).as_secs_f64() - 5.0;
+    let merging = 2 * Duration::from_secs(team_ai::MODEL_TIMEOUT_SECS);
+    let floor = (setup.deadline + merging).as_secs_f64() - 5.0;
     assert!(
         floor > 120.0 && left >= floor && left <= 285.0,
         "claim left {left}s, expected between {floor} (past the default step claim of 120 s) and the lease (285)"
@@ -1147,6 +1165,11 @@ async fn x1_a_delegation_calls_hermes_once_and_the_helper_writes_the_answer() {
     assert_eq!(requests.len(), 2, "the decision call and the write-up");
     assert!(requests[0].momo_tools.iter().any(|tool| tool.name == ASK));
     assert!(requests[1].tools.is_empty() && requests[1].momo_tools.is_empty());
+    assert_eq!(
+        (requests[1].max_tokens, requests[1].room),
+        (Some(1_500), Some(1_500)),
+        "what it may write and think fits in the time it has (#8097)"
+    );
     let fed = requests[1]
         .messages
         .iter()
@@ -2656,8 +2679,8 @@ async fn x16_a_retried_step_runs_its_delegation_under_a_running_run() {
 /// step's OWN job was claimed with (`WORKER_LEASE_SECONDS`, less the margin and what has already passed), not
 /// by the 300 s default as a constant. The unit tests of `claim_secs_for` cannot show that the step passes its
 /// own job; this does, on the claim as the database holds it while Hermes works. A 60 s job lease leaves 45 s
-/// at the very most; the worst case of the call and the merging is 10 + 2 × 20 + 30 = 80 s, so it is the cap
-/// that is measured (before the fix the stretch was 80 s). The delegation still goes through.
+/// at the very most; the worst case of the call and the merging is 10 + 2 × 40 + 30 = 120 s, so it is the cap
+/// that is measured (before the fix the stretch was all of it). The delegation still goes through.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn x17_a_short_job_lease_caps_the_claim_the_called_commit_stretches() {
@@ -2923,7 +2946,7 @@ async fn x18_a_delegated_picture_is_posted_with_the_answer_and_the_model_is_told
     );
     let left = puts[0].claim_secs_left.expect("a claim at the upload");
     assert!(
-        left > 180.0 && left <= 210.0,
+        left > 220.0 && left <= 250.0,
         "the claim counts Hermes's deadline, two model calls, the slack AND the upload's 40 s: {left}"
     );
 
@@ -3626,36 +3649,63 @@ async fn x26_a_reply_past_the_body_cap_is_a_picture_past_the_limit() {
 
 /// P4-7 / P16-D ⑪: a write-up that fails (the model calls a tool it was not offered) loses nothing when the
 /// picture is in hand: the answer is the fixed 「그림을 만들었어요.」 and the attachment is bound to it — the
-/// delegation is `ok`, not `failed`.
+/// delegation is `ok`, not `failed`. So does one of a Claude that says nothing (#8097). That one is not asked again
+/// either if it would not go on, or thought up to the limit; if it only ended its turn behind the result, it is told to
+/// go on, once.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn x27_a_failed_write_up_still_posts_the_picture_with_the_fixed_sentence() {
-    let w = world_with_api(
-        drawn(),
-        ApiBehavior::Store {
-            after: AfterStore::Nothing,
-        },
-    )
-    .await;
-    let off_script = ChatCompletion {
-        usage: usage(),
-        tool_calls: vec![call("read_channel", json!({}))],
-        ..ChatCompletion::default()
-    };
-    let (worker, routed) = w.worker(vec![ask_hermes("image", DRAW), off_script], &Setup::image());
-    let run = w.ask(w.t.owner_id, ASK_PICTURE).await;
-    w.drain(&worker).await;
-    assert_eq!(routed.model.requests().len(), 2);
-    assert_eq!(
-        w.last_agent_text().await.as_deref(),
-        Some(momo_workspace_actions::team_ai_hermes_exec::PICTURE_MADE_SENTENCE)
-    );
-    let (message, _) = last_agent_message(&w.su, &w.t).await.unwrap();
-    let rows = attachments(&w.su, &w.t).await;
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].message_id, Some(message));
-    assert_eq!(run_status(&w.su, run).await, "succeeded");
-    assert_eq!(w.delegate_audit(run).await[0]["code"], json!("ok"));
+    let off_script = vec![call("read_channel", json!({}))];
+    let fixed = momo_workspace_actions::team_ai_hermes_exec::PICTURE_MADE_SENTENCE;
+    for (tool_calls, a_claude_stops, asked, says) in [
+        (off_script, None, 1, fixed),
+        (vec![], Some("refusal"), 1, fixed),
+        (vec![], Some("max_tokens"), 1, fixed),
+        (vec![], Some("end_turn"), 2, "두 번째"),
+    ] {
+        let w = world_with_api(
+            drawn(),
+            ApiBehavior::Store {
+                after: AfterStore::Nothing,
+            },
+        )
+        .await;
+        if a_claude_stops.is_some() {
+            let key = LinkCredential::AnthropicKey(HEAD_BEARER.to_string()).to_sealed_plaintext();
+            let key = seal_bearer(&key, MASTER_KEY).unwrap();
+            let mut conn = w.su.acquire().await.unwrap();
+            upsert_link(&mut conn, HEAD_URL, &key, "external-hermes", w.t.owner_id)
+                .await
+                .expect("a Claude key");
+        }
+        let failed = ChatCompletion {
+            usage: usage(),
+            tool_calls,
+            ..ChatCompletion::default()
+        };
+        let script = vec![ask_hermes("image", DRAW), failed, say("두 번째")];
+        let (worker, routed) = w.worker(script, &Setup::image());
+        *routed.model.stops.lock().unwrap() = a_claude_stops;
+        let run = w.ask(w.t.owner_id, ASK_PICTURE).await;
+        w.drain(&worker).await;
+        let requests = routed.model.requests();
+        assert_eq!(requests.len(), 1 + asked, "{a_claude_stops:?}: write-ups");
+        if asked == 2 {
+            let (first, second) = (&requests[1].messages, &requests[2].messages);
+            assert_eq!(second[..first.len()], first[..], "the same question");
+            assert_eq!(
+                second[first.len()..],
+                [ChatMessage::user("(이어서 답해 주세요)")]
+            );
+        }
+        assert_eq!(w.last_agent_text().await.as_deref(), Some(says));
+        let (message, _) = last_agent_message(&w.su, &w.t).await.unwrap();
+        let rows = attachments(&w.su, &w.t).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].message_id, Some(message));
+        assert_eq!(run_status(&w.su, run).await, "succeeded");
+        assert_eq!(w.delegate_audit(run).await[0]["code"], json!("ok"));
+    }
 }
 
 /// The finishing transaction's own refusal: the picture was written and, by the time the answer is posted, binding

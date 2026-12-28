@@ -26,6 +26,7 @@
 //! | `an_edit_wakes_nobody_and_a_line_sent_twice_is_one` | an edit is judged, or a retry is |
 //! | `lines_of_one_moment_are_judged_one_after_the_other` | the rows are read before the channel's counter is held |
 //! | `a_second_bubble_joins_the_turn_that_waits` | the fold takes another person's turn, a taken one, or a line that calls |
+//! | `an_invited_agent_is_handed_all_of_one_persons_words` | a line that goes on is only put into the conversation it may read (ADR-0162 증보 22 WK6 ④) |
 //! | `the_owners_switch_is_asked_here_too` | `agent.thread_reply_wake` is not asked |
 //! | `called_only_leaves_the_calls` | the choice is not read, or silences a call |
 //! | `whoever_sits_there_chooses_and_nobody_else` | a gate of the choice is dropped, or what is so already writes a line |
@@ -1421,6 +1422,52 @@ async fn a_second_bubble_joins_the_turn_that_waits() {
     assert_eq!(
         t.audited("agent.dm.coalesced", after_it).await,
         ["coalesced_into_queued_run answer"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn an_invited_agent_is_handed_all_of_one_persons_words() {
+    let _guard = test_lock().await;
+    let t = Table::laid().await;
+    // How a connection came in never changes, so the row is written past its trigger.
+    t.sql(&format!(
+        "SET session_replication_role = replica; \
+         UPDATE hosted_agent_connection SET entry_path = 'invite' WHERE agent_member_id = '{}'; \
+         SET session_replication_role = DEFAULT",
+        t.cometto
+    ))
+    .await;
+    t.exchange(&t.minsu, t.room).await;
+    let first = t.say(&t.minsu, t.room, "그럼 모레는?").await;
+    assert_eq!(t.woken_by(first).await, ["코메토 answer"]);
+    for (line, rule) in [("오전만 알려 줘", "answer"), ("코메토야 표로 줘", "name")] {
+        let joins = t.say(&t.minsu, t.room, line).await;
+        assert_eq!(t.woken_by(joins).await, [""; 0], "{line}");
+        assert_eq!(
+            t.audited("agent.dm.coalesced", joins).await,
+            [format!("coalesced_into_queued_run {rule}")],
+            "{line}"
+        );
+    }
+    // The other person's words are a request of their own.
+    let hers = t.say(&t.jieun, t.room, "코메토야 내 휴가도 알려 줘").await;
+    assert_eq!(t.woken_by(hers).await, ["코메토 name"]);
+    let taken = t.rig.w.tool("oort_jobs_claim", json!({"limit": 10})).await;
+    let mut prompts: Vec<&str> = taken["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| job["work"]["prompt"].as_str().expect("a prompt"))
+        .collect();
+    prompts.sort_unstable();
+    assert_eq!(
+        prompts,
+        [
+            "그럼 모레는?\n\n오전만 알려 줘\n\n코메토야 표로 줘",
+            "코메토야 내 휴가도 알려 줘"
+        ],
+        "{taken}"
     );
 }
 

@@ -29,6 +29,7 @@ use momo_messaging::called::{
 use momo_messaging::first_called_in_tx;
 
 use super::*;
+use crate::routes::invited_requests::{is_invited_in_tx, join_own_request_in_tx, place_of, Joined};
 
 const DM_WAKE_QUEUED_ACTION: &str = "agent.dm_wake.queued";
 const DM_WAKE_SKIPPED_ACTION: &str = "agent.dm_wake.skipped";
@@ -250,21 +251,36 @@ async fn wake_in_tx(
     };
     // One thing said in two bubbles is one turn, while nobody has picked the first one up. A message that calls the agent
     // or quotes it says what it is about by itself, and a `routing` block is a choice the waiting turn did not make.
-    if rule == WakeRule::Answer && send.routing.is_none() {
-        if let Some(run_id) = join_waiting_turn_in_tx(&mut *conn, send, agent).await? {
-            let why = "coalesced_into_queued_run";
-            audit_in_tx(
-                &mut *conn,
-                send,
-                agent,
-                rule,
-                DM_COALESCED_ACTION,
-                why,
-                Some(run_id),
-            )
-            .await?;
-            return Ok(Ok(None));
+    //
+    // An agent that came in by an invite is handed one person's words, all of them and nobody else's (ADR-0162 증보 22 WK6 ④,
+    // #8092): its author's own waiting request takes the message itself, whatever rule brought it. The other fold only
+    // refreshes the conversation a job shows, and is not for it.
+    let joined = if is_invited_in_tx(&mut *conn, send.workspace_id, hosted_connection_id).await? {
+        match place_of(true, send.root_id) {
+            Some(place) => match join_own_request_in_tx(&mut *conn, send, agent, place).await? {
+                Joined::Run(run_id) => Some(run_id),
+                Joined::TakesNoMore | Joined::NoneWaits => None,
+            },
+            None => None,
         }
+    } else if rule == WakeRule::Answer && send.routing.is_none() {
+        join_waiting_turn_in_tx(&mut *conn, send, agent).await?
+    } else {
+        None
+    };
+    if let Some(run_id) = joined {
+        let why = "coalesced_into_queued_run";
+        audit_in_tx(
+            &mut *conn,
+            send,
+            agent,
+            rule,
+            DM_COALESCED_ACTION,
+            why,
+            Some(run_id),
+        )
+        .await?;
+        return Ok(Ok(None));
     }
     let routing = match resolve_mention_routing_with_shared_runner(
         agent,

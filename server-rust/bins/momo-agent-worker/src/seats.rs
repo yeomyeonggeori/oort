@@ -39,6 +39,7 @@ use crate::provider::{
     ProviderError,
 };
 use crate::spend::Spent;
+use crate::thinking::output_ceiling;
 use crate::{listen_loop, AgentWorker};
 
 /// How long what runs may still take once the worker is asked to stop (CQ5-2).
@@ -113,7 +114,7 @@ pub(crate) struct NotedProvider(pub(crate) Arc<dyn ChatProvider>);
 struct Noted(Option<Arc<Notes>>);
 
 impl Noted {
-    fn sent(request: &ChatRequest) -> Noted {
+    fn sent(endpoint: &ProviderEndpoint, request: &ChatRequest) -> Noted {
         Noted(
             NOTES
                 .try_with(|notes| {
@@ -124,7 +125,9 @@ impl Noted {
                             .iter()
                             .map(|message| message.content.chars().count())
                             .sum(),
-                        max_output: request.max_tokens,
+                        max_output: request
+                            .max_tokens
+                            .map(|words| output_ceiling(endpoint, request, words)),
                     });
                     Arc::clone(notes)
                 })
@@ -156,7 +159,7 @@ impl ChatProvider for NotedProvider {
         endpoint: &ProviderEndpoint,
         request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
-        let call = Noted::sent(request);
+        let call = Noted::sent(endpoint, request);
         let answer = self.0.complete(endpoint, request).await;
         call.answered();
         answer
@@ -168,7 +171,7 @@ impl ChatProvider for NotedProvider {
         request: &ChatRequest,
         sink: &dyn DeltaSink,
     ) -> Result<ChatCompletion, ProviderError> {
-        let call = Noted::sent(request);
+        let call = Noted::sent(endpoint, request);
         let answer = self.0.complete_streaming(endpoint, request, sink).await;
         call.answered();
         answer
@@ -180,7 +183,7 @@ impl ChatProvider for NotedProvider {
         request: &ChatRequest,
         images: &[ModelImage],
     ) -> Result<ChatCompletion, ProviderError> {
-        let call = Noted::sent(request);
+        let call = Noted::sent(endpoint, request);
         let answer = self.0.complete_with_images(endpoint, request, images).await;
         call.answered();
         answer
@@ -745,20 +748,37 @@ mod tests {
             }
         }
         let provider = NotedProvider(Arc::new(Never));
-        let endpoint = crate::personal::neutral_endpoint();
         let request = ChatRequest {
             provider: None,
             model: "a-model".to_string(),
             messages: vec![ChatMessage::user("일곱 글자예요")],
             max_tokens: Some(256),
+            room: None,
+            background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
         };
+        // a Claude thinks on top of the words it is asked for, and may have done all of it (#8097)
+        let of_a_claude = ChatRequest {
+            model: "claude-sonnet-5-6".to_string(),
+            room: Some(1_500),
+            ..request.clone()
+        };
+        let endpoint = crate::personal::neutral_endpoint();
+        let claude = ProviderEndpoint {
+            wire: crate::provider::ProviderWire::AnthropicMessages,
+            ..endpoint.clone()
+        };
         let notes = Notes::of(7, None);
-        for cut in [false, true] {
+        for (cut, endpoint, request, max_output) in [
+            (false, &endpoint, &request, 256),
+            (true, &endpoint, &request, 256),
+            (true, &claude, &of_a_claude, 1_756),
+        ] {
+            notes.cut.store(false, Ordering::SeqCst);
             let call = NOTES.scope(Arc::clone(&notes), async {
                 let limit = Duration::from_millis(50);
-                let call = provider.complete(&endpoint, &request);
+                let call = provider.complete(endpoint, request);
                 tokio::pin!(call);
                 assert!(tokio::time::timeout(limit, &mut call).await.is_err());
                 assert!(notes.open_call().is_some(), "while it is out");
@@ -768,7 +788,7 @@ mod tests {
             let left = notes.open_call().take();
             assert_eq!(left.is_some(), cut);
             if let Some(left) = left {
-                assert_eq!((left.prompt_chars, left.max_output), (7, Some(256)));
+                assert_eq!((left.prompt_chars, left.max_output), (7, Some(max_output)));
             }
         }
         // and nothing is noted where there is no seat

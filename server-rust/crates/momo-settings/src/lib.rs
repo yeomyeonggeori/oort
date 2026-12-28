@@ -321,7 +321,7 @@ pub use personal_link::{
     DirectPersonalKeyActor, DirectPersonalKeyCandidate, DirectPersonalKeyInput,
     DirectPersonalKeyMemberStatus, DirectPersonalKeyProvider, DirectPersonalKeyRefusal,
 };
-pub use presets::{ProviderFormat, ProviderPreset, PROVIDER_PRESETS};
+pub use presets::{preset_at, ProviderFormat, ProviderPreset, PROVIDER_PRESETS};
 pub use provider::{
     is_unsafe_secret, redacted_endpoint_label, requires_strict_external_provider, same_origin,
     url_host, url_origin, validated_base_url, BaseUrlInvalid, ProviderConfig, ProviderMode,

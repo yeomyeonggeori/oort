@@ -224,7 +224,7 @@ async fn a_wait_that_does_not_fit_is_not_begun() {
     );
     for (label, refusal) in [
         ("a minute", throttled(Some("60"))),
-        ("all of the 45 seconds", throttled(Some("44"))),
+        ("longer than a seat is held for it", throttled(Some("44"))),
         ("no header", throttled(None)),
         ("a header that says nothing", throttled(Some("soon"))),
         ("a quota that is used up", quota),

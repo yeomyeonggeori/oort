@@ -17,6 +17,7 @@
 //! 3. The message is locked. If something new came out of it in the meantime, the lock is let go and the first two steps
 //!    are taken again. From here on nothing can: making a run for a message needs a lock on it.
 //! 4. The link cards go, the message becomes a tombstone, and the work items named after it get their fixed title.
+//! 5. What hung on a run that ended in step 1 and is not this message goes on without it ([`super::invited_requests`]).
 //!
 //! The relay empties the history of the realtime server when it sends the delete out (`momo_relay::takedown`). What stays
 //! for a while is written down in ADR-0241 §10: the outbox and the audit trail.
@@ -27,6 +28,8 @@ use momo_messaging::{DeletedMessage, InteractionRefused};
 use momo_outbox::{emit_outbox, OutboxKind};
 use serde_json::json;
 use uuid::Uuid;
+
+use super::invited_requests::{left_behind_in_tx, what_is_left_goes_on_in_tx, LeftBehind};
 
 /// `error.code` of a run that ended because the message behind it was deleted. The one reason that is ever given: whether
 /// a report was behind the delete is nobody's to read off it.
@@ -67,6 +70,7 @@ pub(crate) async fn delete_in_tx(
     via_token_id: Option<Uuid>,
     message_refs_enabled: bool,
 ) -> Result<TakeDown, DbError> {
+    let mut left = Vec::new();
     let deleted = match by {
         TakenDownBy::Author(author) => {
             // Asked before anything is ended, so that nobody stops a run with a message that is not theirs to delete.
@@ -79,6 +83,7 @@ pub(crate) async fn delete_in_tx(
                     message_id,
                     author,
                     message_refs_enabled,
+                    &mut left,
                 )
                 .await?
             {
@@ -96,9 +101,15 @@ pub(crate) async fn delete_in_tx(
             // Both read boundaries are set aside for this one message, as for a huddle's record
             // (`momo_messaging::huddle`), and the rest of the transaction reads as that person again.
             let boundaries = set_read_boundaries_aside(conn).await?;
-            let forgotten =
-                forget_copies_in_tx(conn, workspace_id, message_id, member, message_refs_enabled)
-                    .await?;
+            let forgotten = forget_copies_in_tx(
+                conn,
+                workspace_id,
+                message_id,
+                member,
+                message_refs_enabled,
+                &mut left,
+            )
+            .await?;
             let deleted = if forgotten {
                 momo_messaging::take_down_message_in_tx(conn, workspace_id, message_id).await?
             } else {
@@ -112,6 +123,8 @@ pub(crate) async fn delete_in_tx(
             }
         }
     };
+    // The message is a tombstone. What hung on its runs goes on without it (ADR-0162 증보 22 WK6 ④, #8092).
+    what_is_left_goes_on_in_tx(conn, workspace_id, &left).await?;
     // ADR-0222 증보 K2-3 (#8071): the words of a deleted message do not stay as a title. One that was deleted before may
     // still have left one.
     if !deleted.already_deleted || matches!(by, TakenDownBy::Desk(_)) {
@@ -175,16 +188,20 @@ pub(crate) async fn finish_deleted_in_tx(
 /// Steps 1 to 3, and the link cards. Afterwards the message is locked. `false`: something new kept coming.
 ///
 /// This is the one function that empties the copies of a message. Deleting an account is to use it as well (ADR-0242 D8).
-pub(crate) async fn forget_copies_in_tx(
+///
+/// `left` is told what hung on the runs that ended here ([`what_is_left_goes_on_in_tx`]).
+pub(super) async fn forget_copies_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     message_id: Uuid,
     removed_by: Uuid,
     message_refs_enabled: bool,
+    left: &mut Vec<LeftBehind>,
 ) -> Result<bool, DbError> {
     for _ in 0..ROUNDS {
         let called =
-            end_what_writes_it_in_tx(conn, workspace_id, message_id, message_refs_enabled).await?;
+            end_what_writes_it_in_tx(conn, workspace_id, message_id, message_refs_enabled, left)
+                .await?;
         momo_agent::message_copies::blank_copies_in_tx(conn, workspace_id, message_id).await?;
         momo_t3::work_control::forget_words_of_message_in_tx(conn, workspace_id, message_id)
             .await?;
@@ -227,10 +244,22 @@ async fn end_what_writes_it_in_tx(
     workspace_id: Uuid,
     message_id: Uuid,
     message_refs_enabled: bool,
+    left: &mut Vec<LeftBehind>,
 ) -> Result<Vec<Uuid>, DbError> {
     let runs =
         momo_agent::message_copies::lock_runs_of_message_in_tx(conn, workspace_id, message_id)
             .await?;
+    // What hangs on one of these runs is written like a send once the message is gone, so the counter comes now: after the
+    // runs, before anything else (ADR-0245 CQ2-7). And nothing joins a run while it is held.
+    let waiting = momo_agent::invited_request::channel_of_waiting_run_in_tx(
+        conn,
+        workspace_id,
+        &runs.iter().map(|run| run.id).collect::<Vec<_>>(),
+    )
+    .await?;
+    if let Some(channel_id) = waiting {
+        momo_messaging::lock_channel_counter_in_tx(conn, channel_id).await?;
+    }
     // The card first, and by itself. With its run it would be settled and announced, words and all, a moment before it is
     // deleted.
     let cards = momo_agent::message_copies::lock_open_cards_of_message_in_tx(
@@ -294,6 +323,16 @@ async fn end_what_writes_it_in_tx(
         .iter()
         .filter(|run| run.called || run.waits || run.writes)
     {
+        left.push(
+            left_behind_in_tx(
+                conn,
+                workspace_id,
+                run.channel_id,
+                run.agent_member_id,
+                run.id,
+            )
+            .await?,
+        );
         // A run that is over already stays as it is.
         super::agent_runs::cancel_run_and_cleanup_in_tx(
             conn,

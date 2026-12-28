@@ -4272,8 +4272,8 @@
           description: >
             Present with `approved: false`, the first that applies. The door is closed on this server;
             the caller could not approve the card here (not in the channel, or not a full app session);
-            no live, proved connection, or the agent is paused, answers its owner alone, or works with
-            one person's connected apps; a guest is in the channel or it is confidential; the
+            no live, proved connection, or the agent is paused or archived, answers its owner alone, or
+            works with one person's connected apps; a guest is in the channel or it is confidential; the
             connection holds 50 channels; a card waits here and could not be decided just now, or the
             agent was taken out before it was.
 
@@ -6276,6 +6276,17 @@
             login: whoever has just had a turn there, with either agent, goes behind the others.
             Absent for everybody else, once the run has begun, and while it has no place in line (it
             waits to be tried again).
+        waitingReason:
+          type: string
+          enum: [resting, earlier_work, asking]
+          description: >
+            ADR-0162 증보 22 WK9 (#8092). Why a call nobody has taken may still wait. The server does not
+            know, so a client words each as a guess: `resting` = the agent may be resting (its
+            `wake.state` is `quiet`); `earlier_work` = it may be at another job, which it holds;
+            `asking` = neither, so its app may be asking its person something. Only beside a
+            `queuePosition`, only for an agent with `AgentLiveness.wake` whose connection stands, and
+            only for whoever manages that connection (a team connection's workspace `owner`/`admin`,
+            the owner of a member's own). Absent for everybody else.
         planDone:
           type: integer
           minimum: 0
@@ -6669,7 +6680,8 @@
         the handle's channel and grants nothing more),
         `agent:jobs:read` -> oort_jobs_claim/oort_job_start/oort_job_renew/oort_job_release
         (oort_job_start also re-proves agent:runs:callback for its start report and
-        messages:read for its conversation inside the call),
+        messages:read for its conversation inside the call; with agent:runs:callback it
+        also opens oort_wake_setup, ADR-0162 증보 22),
         `agent:runs:callback` -> oort_run_event/oort_run_complete,
         `workspace:propose` -> oort_action_propose (ADR-0186 D2: propose only —
         it opens no REST route at all, and the change it asks for is executed by
@@ -7137,8 +7149,9 @@
             passed, claimable work is waiting and nothing was taken. `work_waiting` = claimable work
             has waited past the responsive window and nothing was claimed since it was queued, even
             if the agent is polling or pinging. `quiet` = some signal inside the
-            quiet window (default 60 min). `unresponsive` = none, or never. `error` = the newest fact
-            is a refused call. `inactive` = the connection is not active.
+            quiet window (default 60 min). `unresponsive` = none, or never; never said of a connection
+            with `wake`. `error` = the newest fact is a refused call. `inactive` = the connection is
+            not active.
         lastSignalAtMs: {type: integer, format: int64}
         lastWorkSignalAtMs: {type: integer, format: int64}
         lastPingAtMs: {type: integer, format: int64}
@@ -7153,6 +7166,8 @@
         oldestWaitingAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/HostedAgentWake"
 
     AgentLiveness:
       type: object
@@ -7169,6 +7184,8 @@
         lastSignalAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/AgentWake"
 
     AgentCadence:
       type: object
@@ -7181,7 +7198,7 @@
         a routine agent is waiting for its next beat, not switched off, so a screen says "다음 확인 때
         가져가요" instead of "연결이 꺼져 있을 수 있어요". `routine` carries all of `typicalMinutes`,
         `expectedCheckAtMs` and `late`; `realtime` and `unknown` carry none of them. A connection that is
-        not `active` reads `unknown`. A server that has amendment 6 always sends it; it is not `required`
+        not `active` reads `unknown`, and so does one with `wake`: it comes when it is called. A server that has amendment 6 always sends it; it is not `required`
         so that a client still reads the answer of an older server (read that as `unknown`).
       properties:
         kind:
