@@ -114,6 +114,9 @@ export const MARKER_DIVIDER_PAD_CLASS = "py-2";
  * 이 값을 줄이면 `SystemLine.straddle.browser.test.ts`(실제 엔진·실제 툴바 마크업)와 캡처 레인 `capture-5173.mjs`가 붉어진다.
  */
 export const SYSTEM_LINE_STRADDLE_CLEAR_CLASS = "pointer-hover:@max-2xl:py-8";
+/** 이웃이 시스템 줄인 쪽에는 툴바가 서지 않으므로, 줄이 이어 서면(#8126) 바깥쪽만 비운다. */
+export const SYSTEM_LINE_STRADDLE_CLEAR_ABOVE_CLASS = "pointer-hover:@max-2xl:pt-8";
+export const SYSTEM_LINE_STRADDLE_CLEAR_BELOW_CLASS = "pointer-hover:@max-2xl:pb-8";
 /** 라벨과 rule 사이. */
 export const DIVIDER_GAP_CLASS = "gap-3";
 /** rule 두께. */

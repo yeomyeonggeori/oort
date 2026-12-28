@@ -1,0 +1,8 @@
+/* Generated from @momo/core/i18n/catalogs/zh-Hans/mobile.json. Do not edit. */
+"NSCameraUsageDescription" = "Use the camera to attach photos to conversations or scan a QR code to connect this device to a workspace.";
+"NSFaceIDUsageDescription" = "Use Face ID to confirm instructions sent to agents from this device.";
+"NSLocalNetworkUsageDescription" = "Use the local network to connect to an oort server on the same network.";
+"NSMicrophoneUsageDescription" = "仅在把你说的话转成文字时使用麦克风。不会保存声音。";
+"NSSpeechRecognitionUsageDescription" = "oort 不会把你的声音发送给 Apple，只在这台设备上转成文字。";
+"NSPhotoLibraryUsageDescription" = "Read your photo library to show recent photos for conversation attachments. Only photos you select are uploaded.";
+"NSPhotoLibraryAddUsageDescription" = "Adds the photos and videos you choose to save to your photo library. This permission does not let oort read your library.";
