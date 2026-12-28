@@ -35,6 +35,8 @@ export interface Room {
   name?: string;
   /** 나 말고 함께 있는 사람. */
   others?: string[];
+  /** 허락을 받고 에이전트가 들어온 대화(#8126). */
+  admitted?: boolean;
   muted?: boolean;
   unread?: number;
   calls?: number;
@@ -172,7 +174,7 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
   }
   if (path.endsWith('/messages')) return jsonResponse(200, {messages: []});
   if (path.endsWith('/channels')) {
-    return jsonResponse(200, {channels: state.rooms.map(({id, kind, name, others, muted = false}) => ({id, workspaceId: WS_ID, kind, name, muted, ...(kind === 'dm' ? {memberIds: [ME, ...(others ?? [])]} : {})}))});
+    return jsonResponse(200, {channels: state.rooms.map(({id, kind, name, others, admitted, muted = false}) => ({id, workspaceId: WS_ID, kind, name, muted, ...(kind === 'dm' ? {memberIds: [ME, ...(others ?? [])]} : {}), ...(admitted ? {dmKey: `admitted:${id}`} : {})}))});
   }
   return no(404, 'not_found');
 }

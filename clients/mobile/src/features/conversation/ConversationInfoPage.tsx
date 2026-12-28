@@ -4,7 +4,9 @@ import type {
   ChannelActionKey,
 } from '@momo/core/features/channels/actionModel';
 import type {ChannelMediaItem} from '@momo/core/features/attachments/channelMedia';
+import {canAddDmAgent} from '@momo/core/features/agents/dmAgents';
 import {roleLabel, type RoleLabels} from '@momo/core/features/directory/model';
+import {agentInviteJosa} from '@momo/core/features/hostedAgents/agentInvite';
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
 import {memberFor, memberNameParts, missingMemberLabelKey, type Directory} from '@momo/core/features/workspace/directory';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
@@ -24,7 +26,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {AVATAR_INITIAL_MAX_SCALE, EmptyState, ErrorState, HEAD_MAX_SCALE, Screen, Sentence} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICON_SIZE, HOME_ICONS, MENU_ICONS} from '../../design/icons';
 import {BackCircle} from '../../design/SheetChrome';
-import {GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
+import {CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -36,6 +38,7 @@ import {
   classifyChannelMediaTile,
   formatChannelMediaShortCount,
 } from '../attachments/channelMediaModel';
+import {DmAgentTag} from '../agents/DmAgentTag';
 import {forgetChannelAttachmentContent} from '../attachments/content';
 import {useGridStage} from '../attachments/heroSource';
 import {HiddenMediaTile, MediaGridTile, MediaSkeletonGrid} from '../attachments/MediaGridTile';
@@ -57,6 +60,7 @@ import {useHidden} from '../moderation/hiddenContext';
 import {useShownMedia} from '../moderation/useShownMedia';
 import {faceSquareRadius, useFaceRing} from '../profile/ProfileFace';
 import {Avatar, avatarInitialMetrics} from './Avatar';
+import type {HeaderAgents} from './ConversationHeader';
 import {CONV, headRow} from './convDesign';
 import type {ChannelLeaveStep, DmLeaveStepView} from '../sidebar/useChannelRowActions';
 import {DmAgentAddSheet, type DmAgentAdd} from './DmAgentAddSheet';
@@ -101,6 +105,8 @@ export interface ConversationInfoPageProps {
   kind: Channel['kind'];
   /** 대화의 이름 — DM 은 상대 이름, 채널은 `#` 없는 이름. */
   title: string;
+  /** 이름 뒤에 이름표로 서는 에이전트들(머리와 같은 것, #8126). */
+  agents?: HeaderAgents;
   directory: Directory;
   /** 코어 표의 복사·알림·닫기·나가기(`conversationInfoActionItems`). */
   items: readonly ChannelActionItem[];
@@ -118,7 +124,7 @@ export interface ConversationInfoPageProps {
   onCancelDmLeave?: () => void;
   /** 한 겹 벗긴다 — ‹·가장자리 밀기·두 손가락 문지르기가 모두 이 길을 지난다(들어온 길의 반대로 나간 뒤 한 번). */
   onClose: () => void;
-  /** DM 상대. 얼굴·핸들·상태 칩이 이 사람의 것이다. 모르면(명부가 아직 안 왔다) 얼굴이 비어 있다. */
+  /** 이 대화를 부르는 이름의 주인(`dmCounterpart`): 1:1 의 상대, 또는 에이전트들과 함께 쓰는 그 사람. 얼굴·핸들·상태 칩이 이 사람의 것이다. 사람이 여럿이거나 모르면 얼굴이 비어 있다. */
   peer?: RosterMember | null;
   /** 상대가 내 개인 에이전트다(#8124). 관리하는 사람 대신 「나만 부를 수 있어요」를 말한다. */
   peerOnlyMine?: boolean;
@@ -154,7 +160,7 @@ export interface ConversationInfoPageProps {
   pins?: {count: number | null; onOpen: () => void};
   /** 빠른 동작 「허들」. 되는지는 훅이 정한다 — 지금 판처럼 통화 부품이 없으면 서지 않는다. */
   huddle?: {channelId: string; selfMemberId: string};
-  /** DM 의 「에이전트 추가」. 부를 수 있는 에이전트가 없으면 줄이 서지 않는다. */
+  /** DM 의 「에이전트 추가」. 부를 것도 기다리는 것도 없으면 줄이 서지 않는다. */
   dmAgentAdd?: DmAgentAdd;
   /** 이 페이지 위에 다른 안쪽 장(「사진 · 동영상」)이 쌓여 덮였는가. 덮인 동안은 모달 경계와 낭독 초점을 윗장에 넘긴다. */
   covered?: boolean;
@@ -205,6 +211,7 @@ function InfoBody({
   onRemoveDmAgent,
   kind,
   title,
+  agents,
   directory,
   items,
   confirmingLeave,
@@ -256,14 +263,21 @@ function InfoBody({
   const {canReport} = useHidden();
   const reportable = canReport && peer?.status === 'active';
   const moreRef = useRef<View>(null);
-  const [dmPending, setDmPending] = useState<string | null>(null);
+  // 내보내기는 한 번 묻는다(머리의 판과 같은 물음, #8126).
+  const [evictingId, setEvictingId] = useState<string | null>(null);
+  const [dmPending, setDmPending] = useState(false);
   const [dmError, setDmError] = useState<string | null>(null);
+  const evicting = dmAgents.find(agent => agent.id === evictingId);
+  const askEvict = (id: string | null) => {
+    setDmError(null);
+    setEvictingId(id);
+  };
   const removeAgent = async (id: string) => {
     if (!onRemoveDmAgent) return;
-    setDmPending(id); setDmError(null);
-    try { await onRemoveDmAgent(id); }
+    setDmPending(true); setDmError(null);
+    try { await onRemoveDmAgent(id); setEvictingId(null); }
     catch { setDmError(formatMessage('chat.info.removeAgentFailed')); }
-    finally { setDmPending(null); }
+    finally { setDmPending(false); }
   };
 
   // 나가기의 확인도 「더 보기」 메뉴 안이다(#8126). 훅이 확인 단계를 세우면(누른 뒤 예약을 세는 동안 메뉴를 닫았어도) 메뉴가 그것을 말한다.
@@ -354,7 +368,8 @@ function InfoBody({
   const mute = items.find(item => item.key === 'mute');
   const muted = mute?.icon === 'bell-off';
   const rest = items.filter(item => item.key !== 'mute');
-  const canAddAgent = isDm && dmAgentAdd !== undefined && dmAgentAdd.candidates.length > 0;
+  const canAddAgent = isDm && dmAgentAdd !== undefined && canAddDmAgent(dmAgentAdd.calls.picks);
+  const agentTag = agents === undefined ? null : <DmAgentTag channelId={agents.channelId} agents={agents.agents} directory={directory} />;
   const mediaCount = formatChannelMediaShortCount(formatMessage, feed.total, feed.totalCapped);
 
   const hero = isDm ? (
@@ -375,6 +390,8 @@ function InfoBody({
         )
       }
       name={title}
+      spokenName={agents?.spoken}
+      tag={agentTag}
       nameTestID="conversation-info-name"
       meta={
         peer ? (
@@ -565,23 +582,38 @@ function InfoBody({
       ) : null}
       {dmAgents.length > 0 && onRemoveDmAgent ? (
         <GroupCard inset="icon" label={formatMessage('chat.info.dmAgents')} testID="conversation-info-dm-agents">
-          {dmAgents.map(agent => (
-            <ListRow
-              key={agent.id}
-              leading={<RowIcon source={MENU_ICONS.agent} />}
-              title={dmPending === agent.id
-                ? formatMessage('chat.info.removingAgent')
-                : formatMessage('chat.info.removeAgent', {name: agent.displayName, handle: agent.handle})}
-              tone="danger"
-              busy={dmPending === agent.id}
-              disabled={dmPending !== null}
-              onPress={() => { void removeAgent(agent.id); }}
-              testID="dm-agent-remove"
+          {evicting !== undefined ? (
+            <ConfirmStep
+              // 이 카드가 곧 확인의 그릇이다.
+              inMenu
+              confirmArmMs={CONFIRM_ARM_MS}
+              headline={formatMessage('hostedAgents.invite.evictTitle', {name: evicting.displayName, josa: agentInviteJosa(evicting.displayName)})}
+              detail={formatMessage('chat.dmAgents.removeBody')}
+              error={dmError}
+              confirmLabel={formatMessage('hostedAgents.invite.evict')}
+              pendingLabel={formatMessage('hostedAgents.invite.evicting')}
+              cancelLabel={formatMessage('common.action.cancel')}
+              pending={dmPending}
+              cancelDisabled={dmPending}
+              onCancel={() => askEvict(null)}
+              onConfirm={() => { void removeAgent(evicting.id); }}
+              testID="dm-agent-remove-ask"
+              errorTestID="dm-agent-remove-error"
+              cancelTestID="dm-agent-remove-cancel"
+              confirmTestID="dm-agent-remove-confirm"
             />
-          ))}
-          {dmError !== null ? (
-            <Sentence style={styles.error} testID="dm-agent-remove-error">{dmError}</Sentence>
-          ) : null}
+          ) : (
+            dmAgents.map(agent => (
+              <ListRow
+                key={agent.id}
+                leading={<RowIcon source={MENU_ICONS.agent} />}
+                title={formatMessage('chat.info.removeAgent', {name: agent.displayName, handle: agent.handle})}
+                tone="danger"
+                onPress={() => askEvict(agent.id)}
+                testID="dm-agent-remove"
+              />
+            ))
+          )}
         </GroupCard>
       ) : null}
     </>
@@ -669,6 +701,7 @@ function InfoBody({
             <Text maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={styles.barName}>
               {title}
             </Text>
+            {agentTag}
           </Animated.View>
           <View style={styles.barEnd} />
         </View>

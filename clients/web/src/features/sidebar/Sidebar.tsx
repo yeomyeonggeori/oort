@@ -36,12 +36,16 @@ import {
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
+import { DmAgentTag } from "@/features/common/DmAgentTag";
 import { agentTurnBadgeCopy, turnSummary } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
 import {
+  channelLabel,
   channelLabelParts,
+  dmFace,
   dmPeer,
+  labelSpoken,
   memberFor,
   memberNameParts,
   unreadFor,
@@ -526,10 +530,10 @@ export function Sidebar({
         .map(({ channel, reason }) => ({
           id: channel.id,
           reason,
-          name: channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
+          name: channelLabel(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
-          }).text,
+          }),
         })),
     [formatMessage, dmVisibility.closedList, openId, directoryQuery.directory, session.member.id, rosterReady, selfName]
   );
@@ -856,7 +860,11 @@ export function Sidebar({
       channel.kind === "dm"
         ? dmPeer(channel, directoryQuery.directory, session.member.id)
         : null;
-    const dmPeerMember = label.kind === "self" ? (selfMember ?? null) : peer;
+    // 줄의 얼굴 · 점 · 숨은 상태 글의 주인. 에이전트가 함께 있는 대화도 그 사람이고, 에이전트는 이름 뒤의 이름표다(#8126). 나가기 · 닫기의 판정은 `peer`다.
+    const face =
+      channel.kind === "dm" ? dmFace(channel, directoryQuery.directory, session.member.id) : null;
+    // 이름표가 선 줄만 따로 읽는다: 같은 사람과의 대화가 둘이면 이 말이 유일한 구별이다.
+    const spoken = label.agents ? labelSpoken(formatMessage, label, directoryQuery.directory) : undefined;
     // 「대화 나가기」: 사람끼리의 1:1 · 새 서버 · 투영 준비(D20·D21). 안 읽음·별표와 무관하다(확인 창이 있어서). 터치에는 줄 메뉴가 없다.
     const leaveOffered =
       channel.kind === "dm" &&
@@ -895,7 +903,7 @@ export function Sidebar({
         icon={
           channel.kind === "dm" ? (
             <DmRowFace
-              member={dmPeerMember}
+              member={face}
               nowMs={nowMs}
               viewerMayAct={viewerMayAct}
               turns={railLive ? rowTurns : NO_TURNS}
@@ -908,6 +916,8 @@ export function Sidebar({
         }
         label={label.text}
         handle={label.handle}
+        tag={label.agents && <DmAgentTag channelId={channel.id} agents={label.agents} />}
+        spoken={spoken}
         agent={label.isAgent}
         dim={
           rowEmphasis({
@@ -927,7 +937,7 @@ export function Sidebar({
         }
         closeLabel={
           channel.kind === "dm"
-            ? formatMessage("channels.menu.dmCloseAria", dmCloseButtonRef(label.text).values)
+            ? formatMessage("channels.menu.dmCloseAria", dmCloseButtonRef(spoken ?? label.text).values)
             : undefined
         }
         unreadCount={counts.unreadCount}
@@ -939,7 +949,7 @@ export function Sidebar({
                 뺐다: 낱말은 툴팁과 이 글, 프로필 카드·멤버 목록의 칩이 갖는다. */}
             {channel.kind === "dm" ? (
               <DmStatusText
-                member={dmPeerMember}
+                member={face}
                 mayAct={viewerMayAct}
                 nowMs={nowMs}
               />

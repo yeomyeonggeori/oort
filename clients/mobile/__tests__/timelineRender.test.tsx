@@ -329,7 +329,7 @@ describe('네 가지 상태', () => {
     });
     expect(
       screen.getByText(
-        '이 대화에 있는 3명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.',
+        '이 대화에 있는 2명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/둘만 봅니다/)).toBeNull();

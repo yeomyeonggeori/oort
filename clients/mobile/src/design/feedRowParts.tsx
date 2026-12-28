@@ -28,7 +28,7 @@ import {
   BAR_CONTROL_MAX_SCALE,
   STACK_PILL_SCALE,
 } from './atoms';
-import {CONV_ICONS, HOME_ICONS, SHEET_ICONS} from './icons';
+import {CONV_ICONS, HOME_ICONS, HOME_ICON_SIZE, SHEET_ICONS} from './icons';
 import {
   FEED_BADGE_ICONS,
   FEED_TILE_ICONS,
@@ -38,6 +38,7 @@ import {
 import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {
   BUTTON,
+  DM_AGENTS,
   FEED_ROW,
   font,
   homeLook,
@@ -519,7 +520,10 @@ export function FeedLead({
                 style={[styles.fallbackInitial, lead.isAgent && styles.fallbackInitialAgent]}>
                 {lead.initial}
               </Text>
-            ) : null}
+            ) : lead.isAgent ? null : (
+              // 누구인지 모르면 글자를 지어내지 않는다. 홈의 그 줄과 같은 사람 윤곽이다.
+              <Image source={HOME_ICONS.user} style={styles.fallbackGlyph} testID="feed-lead-unknown" />
+            )}
           </View>
         );
     }
@@ -587,6 +591,7 @@ export function FeedListRow({
   lead,
   badge,
   title,
+  tag,
   source,
   time,
   preview,
@@ -618,6 +623,8 @@ export function FeedListRow({
   lead: FeedLeadSpec;
   badge?: FeedBadgeKind;
   title: string | React.ReactNode;
+  /** 글자로 준 이름 바로 뒤에 서는 표시(함께 있는 에이전트의 이름표, #8126). 자리가 모자라면 이름보다 먼저 준다. */
+  tag?: React.ReactNode;
   source?: string | React.ReactNode;
   time?: string;
   preview?: string | React.ReactNode;
@@ -668,7 +675,7 @@ export function FeedListRow({
 
   const renderTitle = () => {
     if (typeof title === 'string') {
-      return (
+      const words = (
         <Text
           lineBreakStrategyIOS="hangul-word"
           numberOfLines={titleLines ?? (largeType ? 2 : 1)}
@@ -679,6 +686,13 @@ export function FeedListRow({
           testID={titleTestID}>
           {title}
         </Text>
+      );
+      if (tag === undefined || tag === null) return words;
+      return (
+        <View style={largeType ? styles.taggedStacked : styles.tagged}>
+          {words}
+          {tag}
+        </View>
       );
     }
     return (
@@ -1042,6 +1056,7 @@ export function FeedSearchField({
 export function FeedFaceTile({
   face,
   label,
+  tag,
   accessibilityLabel,
   accessibilityHint,
   onPress,
@@ -1049,6 +1064,8 @@ export function FeedFaceTile({
 }: {
   face: React.ReactNode;
   label: string;
+  /** 이름 아래에 서는 표시(함께 있는 에이전트의 이름표, #8126). */
+  tag?: React.ReactNode;
   accessibilityLabel: string;
   accessibilityHint?: string;
   onPress: () => void;
@@ -1078,6 +1095,7 @@ export function FeedFaceTile({
         numberOfLines={largeType ? undefined : 1}>
         {label}
       </Text>
+      {tag}
     </Pressable>
   );
 }
@@ -1316,6 +1334,7 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    fallbackGlyph: {width: HOME_ICON_SIZE.user, height: HOME_ICON_SIZE.user, tintColor: color.textMuted},
     fallbackHuman: {
       borderRadius: radius.pill,
       backgroundColor: color.surfaceMuted,
@@ -1457,6 +1476,22 @@ const buildStyles = (color: Palette) =>
     },
     titleUnread: {
       fontWeight: '700',
+    },
+    tagged: {
+      flexShrink: 1,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: DM_AGENTS.tagBefore,
+    },
+    // 큰 글자에서는 이름이 줄을 바꾸고 이름표는 그 아래 줄로 내려간다.
+    taggedStacked: {
+      minWidth: 0,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: DM_AGENTS.tagBefore,
+      rowGap: space.xs,
     },
     titleNode: {
       flexShrink: 1,

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "daa7cdb2990a09102f9cfd9c823d40851905542236fa0b15fb5f4e2060227bcd",
+  "revision": "ea211d0d15a1f19c7801a59e3ed370d774013b52605144b2ead9e88e7e5daabe",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "daa7cdb2990a09102f9cfd9c823d40851905542236fa0b15fb5f4e2060227bcd",
+    "revision": "ea211d0d15a1f19c7801a59e3ed370d774013b52605144b2ead9e88e7e5daabe",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "daa7cdb2990a09102f9cfd9c823d40851905542236fa0b15fb5f4e2060227bcd",
+    "revision": "ea211d0d15a1f19c7801a59e3ed370d774013b52605144b2ead9e88e7e5daabe",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -173,7 +173,7 @@
         "path": "commands/action/dm.agent.admit",
         "category": "commands",
         "title": "에이전트 들이기",
-        "summary": "대화의 다른 사람이 모두 허락하면 에이전트가 들어와 이후 대화를 봐요.",
+        "summary": "DM에도 에이전트를 초대할 수 있어요(둘만의 대화 · 1:1). 그 대화에서 @이름으로 부르거나, 폰에서 대화 위의 이름을 눌러 「에이전트 추가」를 골라요. 다른 사람이 모두 허락하면 들어와 그 뒤의 글만 봐요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -2241,7 +2241,7 @@
       "category": "commands",
       "id": "dm.agent.admit",
       "title": "에이전트 들이기",
-      "summary": "대화의 다른 사람이 모두 허락하면 에이전트가 들어와 이후 대화를 봐요.",
+      "summary": "DM에도 에이전트를 초대할 수 있어요(둘만의 대화 · 1:1). 그 대화에서 @이름으로 부르거나, 폰에서 대화 위의 이름을 눌러 「에이전트 추가」를 골라요. 다른 사람이 모두 허락하면 들어와 그 뒤의 글만 봐요.",
       "status": "live",
       "available": true,
       "sources": [

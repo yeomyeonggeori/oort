@@ -8,7 +8,7 @@ import type {
 import { threadRollup, uuidEq } from "../../lib/api";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
-import type { DmGroupFacts } from "../workspace/directory";
+import { dmPeopleCount, type DmGroupFacts } from "../workspace/directory";
 import { isMainFlowRow } from "./threadHome";
 import { signalGroupingKey } from "./signal";
 
@@ -102,8 +102,8 @@ export interface EmptyChannelCopy {
 
 /**
  * 셋 이상 DM의 안내(#4912, ADR-0217). 「둘만」·「고정」은 이 대화에서 사실이 아니다: 모든 사람의 허락으로 에이전트가
- * 들어와 있고 사람 누구나 내보낼 수 있다. 말하는 것은 둘이다. 이 대화에 있는 참여자 수(에이전트 포함, 머리의 「· N명」과
- * 같은 수)와, 에이전트가 있을 때 그 읽기 범위(착석 뒤에 쓴 글, D5). 에이전트가 있는지는 명부로 **아는 때만** 말한다.
+ * 들어와 있고 사람 누구나 내보낼 수 있다. 말하는 것은 둘이다. 이 대화에 있는 **사람**의 수(머리의 「N명」과 같은 수, #8126)와,
+ * 에이전트가 있을 때 그 읽기 범위(착석 뒤에 쓴 글, D5). 에이전트가 있는지는 명부로 **아는 때만** 말한다.
  * 같은 블록의 「이 대화의 시작입니다.」·두 사람 DM 문장과 같은 합쇼체다.
  */
 function groupDmDetail(formatMessage: LocaleService["formatMessage"], group: DmGroupFacts): string {
@@ -111,7 +111,7 @@ function groupDmDetail(formatMessage: LocaleService["formatMessage"], group: DmG
     group.agentCount > 0
       ? "timeline.emptyChannel.dmDetailGroupAgents"
       : "timeline.emptyChannel.dmDetailGroup",
-    { count: group.count }
+    { count: dmPeopleCount(group) }
   );
 }
 

@@ -91,6 +91,7 @@
   "workspace.directory.goneAgent": "꺼진 에이전트",
   "workspace.directory.unnamedChannel": "이름 없는 채널",
   "workspace.directory.groupDm": "{names} · {count}명",
+  "workspace.directory.withAgents": "{name}, {agents} 함께",
   "workspace.directory.selfNamed": "{name} (나)",
   "workspace.directory.self": "나",
   "workspace.delegate.destinationDm": "{agent} · 이 DM으로 보내요",

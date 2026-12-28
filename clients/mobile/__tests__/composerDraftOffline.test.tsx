@@ -1424,7 +1424,8 @@ describe('컴포저 카피가 한 벌이다 (#1384)', () => {
       ),
     );
     expect(screen).toContain('recipient={recipientKind}');
-    expect(screen).toContain('labelRecipientKind(channelLabelParts(');
+    expect(screen).toContain('labelRecipientKind(label)');
+    expect(screen).toContain('channelLabelParts(formatMessage, channel, directory, member.id)');
   });
 });
 

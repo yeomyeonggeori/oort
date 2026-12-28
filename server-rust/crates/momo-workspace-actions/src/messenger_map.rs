@@ -459,6 +459,37 @@ mod tests {
         assert!(is_z(m.search("zzzz-no-match-999").unwrap()));
     }
 
+    /// #8126 (ADR-0217 증보 3): the words a person would use for it find the row, and the tool's
+    /// answer carries how to do it. With only what the card does in the summary (as before), an agent
+    /// that looked it up still answered 「할 수 없어요」.
+    #[test]
+    fn the_map_says_how_an_agent_comes_into_a_dm() {
+        let m = load_embedded();
+        for q in [
+            "DM에 에이전트",
+            "DM 초대",
+            "둘만의 대화",
+            "1:1",
+            "에이전트 추가",
+            "에이전트 들이기",
+        ] {
+            let r = m.search(q).unwrap();
+            let hit = r
+                .hits
+                .iter()
+                .find(|h| h.path == "commands/action/dm.agent.admit");
+            assert!(hit.is_some_and(|h| h.available), "{q}: {}", r.rendered);
+            for way in [
+                "@이름으로 부르거나",
+                "「에이전트 추가」",
+                "모두 허락하면",
+                "그 뒤의 글만",
+            ] {
+                assert!(r.rendered.contains(way), "{q}: {way}");
+            }
+        }
+    }
+
     #[test]
     fn parse_map_rejects_tampered_status_structure_and_sanitizes_control_chars() {
         for (status, available) in [("reserved", true), ("unavailable", true), ("live", false)] {

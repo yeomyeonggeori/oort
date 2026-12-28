@@ -107,5 +107,6 @@
   "workspace.delegate.failInvalid": "Le serveur n’a pas accepté la saisie. Vérifiez le titre et la description, puis réessayez.",
   "workspace.delegate.failSignedOut": "Votre session a expiré. Reconnectez-vous, puis confiez le travail.",
   "workspace.delegate.failTooMany": "Trop de demandes. Réessayez dans un instant.",
-  "workspace.delegate.failServer": "Un problème est survenu sur le serveur. Nous ne savons pas si la demande est arrivée. Renvoyer le même contenu ne compte qu’une fois."
+  "workspace.delegate.failServer": "Un problème est survenu sur le serveur. Nous ne savons pas si la demande est arrivée. Renvoyer le même contenu ne compte qu’une fois.",
+  "workspace.directory.withAgents": "{name}, avec {agents}"
 }

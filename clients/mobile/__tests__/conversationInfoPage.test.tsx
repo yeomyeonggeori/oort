@@ -25,6 +25,7 @@ import {
   ConversationInfoPage,
   type ConversationInfoPageProps,
 } from '../src/features/conversation/ConversationInfoPage';
+import type {DmAgentCalls, DmCallOutcome} from '../src/features/conversation/useDmAgents';
 import {createMobileLocaleController} from '../src/i18n/controller';
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {
@@ -161,6 +162,16 @@ afterEach(() => {
   cleanup();
   mounted = null;
   releaseReduceMotion();
+});
+
+/** 부르는 손(`useDmAgentCalls`). 부를 수 있는 에이전트 하나가 기본이다. */
+const agentCalls = (over: Partial<DmAgentCalls> = {}): DmAgentCalls => ({
+  picks: [{member: AGENT_MEMBER, handle: null, state: 'open'}],
+  pendingId: null,
+  error: null,
+  clearError: jest.fn(),
+  call: jest.fn(),
+  ...over,
 });
 
 /** 슬라이드 없이 바로 걷혀 ‹·escape 가 동기 단정이 된다. */
@@ -605,9 +616,10 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     renderPage({
       onOpenSearch,
       pins: {count: 3, onOpen: onOpenPins},
-      dmAgentAdd: {candidates: [], onPick: jest.fn(), onPicked: jest.fn()},
+      // 이미 다 들어와 있다.
+      dmAgentAdd: {calls: agentCalls({picks: [{member: AGENT_MEMBER, handle: null, state: 'here'}]}), onWritten: jest.fn()},
     });
-    // 부를 수 있는 에이전트가 없으면 눌러도 빈 목록뿐인 줄을 세우지 않는다.
+    // 부를 수 있는 에이전트가 없으면 눌러도 할 일이 없는 줄을 세우지 않는다.
     expect(screen.queryByTestId('conversation-info-add-agent')).toBeNull();
     fireEvent.press(screen.getByTestId('conversation-info-search'));
     fireEvent.press(screen.getByTestId('conversation-info-pins'));
@@ -618,17 +630,52 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     expect(screen.getByTestId('conversation-info-pins').props.accessibilityLabel).toBe('고정한 메시지');
   });
 
-  it('에이전트 추가: 고르면 시트가 내려간 뒤 대화로 돌아가고, 쓰던 글이 있으면 시트가 남아 까닭을 말한다', () => {
-    const onPicked = jest.fn();
-    const onPick = jest.fn().mockReturnValueOnce(false).mockReturnValue(true);
-    renderPage({dmAgentAdd: {candidates: [AGENT_MEMBER], onPick, onPicked}});
+  it('에이전트 추가: 고르면 바로 부르고 시트에 남는다. 글 없이 부르는 길이 없는 서버에서만 시트가 내려가 입력칸으로 돌아간다', async () => {
+    const onWritten = jest.fn();
+    const call = jest.fn<Promise<DmCallOutcome>, [RosterMember]>().mockResolvedValueOnce('waiting').mockResolvedValue('written');
+    renderPage({dmAgentAdd: {calls: agentCalls({call}), onWritten}});
     fireEvent.press(screen.getByTestId('conversation-info-add-agent'));
-    fireEvent.press(screen.getByTestId(`dm-agent-add-${AGENT}`));
-    expect(screen.getByTestId('dm-agent-add-blocked')).toHaveTextContent(/쓰던 글이 있어요/);
-    expect(onPicked).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByTestId(`dm-agent-add-${AGENT}`));
-    expect(onPicked).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId(`agent-pick-${AGENT_MEMBER.handle}`).props.accessibilityLabel).toBe('달무리 도우미 부르기');
+    await act(async () => fireEvent.press(screen.getByTestId(`agent-pick-${AGENT_MEMBER.handle}`)));
+    expect(call).toHaveBeenCalledWith(AGENT_MEMBER);
+    expect(screen.getByTestId('dm-agent-add-sheet')).toBeTruthy();
+    expect(onWritten).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(screen.getByTestId(`agent-pick-${AGENT_MEMBER.handle}`)));
+    expect(onWritten).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('dm-agent-add-sheet')).toBeNull();
+
+    // 부르지 못한 까닭은 목록 위에 남는다. 기다리는 에이전트는 다시 부르지 못한다.
+    renderPage({dmAgentAdd: {calls: agentCalls({error: '쓰던 글이 있어요.', picks: [{member: AGENT_MEMBER, handle: null, state: 'waiting'}]}), onWritten}});
+    fireEvent.press(screen.getByTestId('conversation-info-add-agent'));
+    expect(screen.getByTestId('dm-agent-add-error')).toHaveTextContent('쓰던 글이 있어요.');
+    expect(screen.queryByTestId(`agent-pick-${AGENT_MEMBER.handle}`)).toBeNull();
+    expect(screen.getByTestId(`agent-pick-${AGENT_MEMBER.handle}-waiting`).props.accessibilityLabel).toBe('달무리 도우미, 승인 기다리는 중');
+  });
+
+  it('에이전트가 함께 있는 대화: 사람의 얼굴 · 이름 뒤에 이름표가 서고, 내보내기는 한 번 묻는다 (#8126)', async () => {
+    const onRemoveDmAgent = jest.fn<Promise<void>, [string]>().mockRejectedValueOnce(new Error('no')).mockResolvedValue(undefined);
+    renderPage({
+      title: '박서연',
+      agents: {channelId: 'ch-dm', agents: [AGENT_MEMBER], spoken: '박서연, 달무리 도우미 함께'},
+      dmAgents: [AGENT_MEMBER],
+      onRemoveDmAgent,
+    });
+    expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('박서연');
+    expect(screen.getByTestId('conversation-info-name').props.accessibilityLabel).toBe('박서연, 달무리 도우미 함께');
+    expect(screen.getAllByTestId('dm-agent-tag-name', HIDDEN)[0]).toHaveTextContent('달무리 도우미');
+
+    fireEvent.press(screen.getByTestId('dm-agent-remove'));
+    expect(onRemoveDmAgent).not.toHaveBeenCalled();
+    expect(screen.getByTestId('dm-agent-remove-ask-headline')).toHaveTextContent('달무리 도우미를 내보낼까요?');
+    fireEvent.press(screen.getByTestId('dm-agent-remove-cancel'));
+    expect(screen.getByTestId('dm-agent-remove')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('dm-agent-remove'));
+    await armedPress('dm-agent-remove-confirm');
+    expect(await screen.findByTestId('dm-agent-remove-error')).toHaveTextContent(/내보내지 못했어요/);
+    await act(async () => fireEvent.press(screen.getByTestId('dm-agent-remove-confirm')));
+    expect(onRemoveDmAgent.mock.calls).toEqual([[AGENT], [AGENT]]);
+    expect(screen.queryByTestId('dm-agent-remove-confirm')).toBeNull();
   });
 });
 
