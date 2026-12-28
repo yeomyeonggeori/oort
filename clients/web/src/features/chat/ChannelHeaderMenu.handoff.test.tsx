@@ -27,6 +27,10 @@ import {
   type ChannelHeaderMenuPins,
   type ChannelHeaderMenuTerminal,
 } from "./ChannelHeaderMenu";
+import { ChannelTopicDialog } from "@/features/channels/LazyChannelDialogs";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ChannelTopicDialog.preload());
 
 // =============================================================================
 // #2741 R1 M1 — 넘긴 다이얼로그는 **그 선택의** 메뉴가 내려갈 때만 연다.

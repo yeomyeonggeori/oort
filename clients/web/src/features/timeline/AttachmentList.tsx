@@ -33,7 +33,7 @@ import {
 } from "@/features/attachments/pdfOpenModel";
 import type { PdfOpenFailure } from "@/features/attachments/content";
 import { useAttachmentPreview } from "@/features/attachments/content";
-import { ImageLightbox } from "@/features/attachments/ImageLightbox";
+import { ImageLightbox } from "@/features/attachments/LazyImageLightbox";
 import { lightboxAttachments } from "@/features/attachments/imageLightboxModel";
 import {
   IMAGE_FIT_KNOWN,
@@ -45,6 +45,7 @@ import {
 } from "@/features/attachments/inlineImageModel";
 import { useRevealOnHover } from "@/features/attachments/useRevealOnHover";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { warmOn } from "@/lib/lazyPart";
 import {
   ATTACH_COPY,
   attachmentDisplayName,
@@ -119,6 +120,9 @@ import { ThemeFileCard } from "./ThemeFileCard";
 // 썸네일(`draftThumbnail.ts`)은 여기에 오지 않는다: 보낸 사람의 echo 행도, 받는 사람의
 // 행도 같은 `AttachmentList` 가 같은 캐시(`previews`)의 같은 바이트를 그린다.
 // =============================================================================
+
+/** 사진에 마우스나 초점이 오면 크게 보기를 받아 둔다(#8029). */
+const WARM_LIGHTBOX = warmOn(ImageLightbox);
 
 /**
  * 한 번 읽은 자연 크기. 같은 이유로 모듈 전역이다: react-virtuoso 가 화면 밖 행을
@@ -1146,7 +1150,7 @@ export function AttachmentList({
         }}
       >
         {images.length > 0 && (
-          <li className="min-w-0">
+          <li className="min-w-0" {...WARM_LIGHTBOX}>
             <ImageGroup
               workspaceId={workspaceId}
               channelId={channelId}

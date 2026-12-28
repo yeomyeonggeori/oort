@@ -6,6 +6,9 @@
 // 구분선 둘이 생긴다).
 // =============================================================================
 
+/** 라우팅 줄이 접혀 있을 때의 고정 높이. 멘션이 붙었다 떨어질 때 컴포저가 튀지 않는다. */
+export const MENTION_ROUTING_ROW_CLASS = "h-8 border-t border-line";
+
 export type ComposerRoutingSlot = "bar" | "reserved" | "warning" | "none";
 
 export function composerRoutingSlot({

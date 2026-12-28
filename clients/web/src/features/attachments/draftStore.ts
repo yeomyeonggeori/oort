@@ -29,7 +29,7 @@ import { FIRST_SLOT } from "@momo/core/lib/accountSet";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
 import { getCurrentSlot } from "@/lib/session";
 import { measureImageFile, type PixelSize } from "./imageDimensions";
-import { sanitizeImageFile } from "./imageSanitize";
+import { sanitizeImageFile } from "./lazyImageSanitize";
 import { putAttachmentBytes, type UploadHandle } from "./uploadTransport";
 
 // =============================================================================

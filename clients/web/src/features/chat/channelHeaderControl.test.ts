@@ -113,7 +113,7 @@ describe("channelHeaderControlClass", () => {
       /@container channel-head \(inline-size < 29rem\)[\s\S]*inline-size:\s*var\(--spacing-control\);[\s\S]*padding-inline:\s*0;[\s\S]*gap:\s*0;[\s\S]*&\s*\[data-numeric\]\s*\{\s*display:\s*none;\s*\}/
     );
     const memberSource = readFileSync(
-      new URL("../channels/ChannelContextControls.tsx", import.meta.url),
+      new URL("../channels/ChannelMemberPanel.tsx", import.meta.url),
       "utf8"
     );
     expect(memberSource).toContain("channel-head-count-button");

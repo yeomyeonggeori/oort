@@ -97,10 +97,10 @@ import { FindHighlightContext, revealFindMatch } from "@/features/search/findHig
 import { useConversationFind } from "@/features/search/useConversationFind";
 import { findKeycaps, useFindShortcut } from "@/features/search/useFindShortcut";
 import { CascadeProvider } from "@/features/timeline/cascadeRail";
-import { ThreadPanel } from "@/features/timeline/ThreadPanel";
+import { ThreadPanel } from "@/features/timeline/LazyThreadPanel";
 import { LongPressHint } from "@/features/timeline/LongPressHint";
 import { WorkPanel } from "@/features/work/LazyWorkPanel";
-import { TerminalDock } from "@/features/work/TerminalDock";
+import { TerminalDock } from "@/features/work/LazyTerminalDock";
 import { toggleDock, useDockState } from "@/features/workbench/local/dockState";
 import { isDesktop } from "@/lib/tauri";
 import type { OpenWorkSession } from "@/features/work/openWorkSession";
@@ -129,10 +129,8 @@ import { threadsAreFollowable } from "@momo/core/features/timeline/threadFollow"
 import { useSurfaceProvidedWhileOpen } from "@/features/capabilities/useSurfaceProvided";
 import { useOpenCreateChannel } from "@/features/channels/useCreateChannel";
 import { useOpenAddChannelMember } from "@/features/channels/useAddChannelMember";
-import {
-  ChannelMemberPanel,
-  type ChannelMemberListStatus,
-} from "@/features/channels/ChannelContextControls";
+import { ChannelMemberPanel } from "@/features/channels/ChannelMemberPanel";
+import type { ChannelMemberListStatus } from "@/features/channels/ChannelContextControls";
 import { ArchivedChannelFoot } from "@/features/channels/ArchivedChannel";
 import { IconButton } from "@/design/ui/icon-button";
 import {
@@ -155,6 +153,7 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { causeOfFailure } from "@momo/core/features/connection/failure";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
+import { warmOn } from "@/lib/lazyPart";
 import { useOffline } from "@/features/common/useOffline";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
@@ -170,8 +169,7 @@ import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import { AI_CONNECT_HUB_PATH, type AiConnectLine } from "@momo/core/features/commands/registry";
 import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
-import { AiConnectCard } from "./AiConnectCard";
-import { CommandSuggestion } from "./SettingsOpenCard";
+import { AiConnectCard, CommandSuggestion, useHoldForSuggestions } from "./lazyCards";
 import { ExternalConnectSuggestion } from "./ExternalConnectCard";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import {
@@ -193,6 +191,9 @@ import { registerLocalCardHost } from "./localCards";
 // channel history. Twenty-five full pages still cover 5,000 messages; after
 // that the existing not-found result is the honest answer this client has.
 const WORK_THREAD_ROOT_PAGE_LIMIT = 25;
+const NO_MESSAGES: Message[] = [];
+/** 대화에 마우스나 초점이 오면 답글이 여는 스레드 판을 받아 둔다(#8029). 줄이 직접 부르면 줄 하나가 판 전체를 끌고 온다. */
+const WARM_THREAD = warmOn(ThreadPanel);
 
 // 서랍이 채널 표면 **옆 열**에서 표면 **위 오버레이**로 바뀌는 문턱 (#1421). 이
 // 값은 tokens.css의 `work-pane`/`thread-pane`가 절대 배치로 넘어가는 폭과 **같아야**
@@ -422,6 +423,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     dmAgent,
   });
   const messages = stressCount > 0 ? stressMessages : timeline.state.messages;
+  // 글이 다 와도 제안 카드의 묶음을 4초까지 기다린다(#8029). 그동안 대화는 받는 중의 뼈대다.
+  const cardsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
   const refetchChannels = channelsQuery.refetch;
   const refetchDirectory = directoryQuery.refetch;
   const membershipRevision = messages.filter((m) => m.type === "system" && m.props?.kind === "dm_agent_membership").map((m) => m.id).join(",");
@@ -964,8 +967,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   }, [channelId]);
 
   // 워처는 행이 실제로 마운트된 뒤에만 찾을 것이 있다. 가상 목록이라 첫 페이지가
-  // 도착하기 전에는 DOM에 행이 하나도 없고, 워처의 3초 창은 그 사이에 지나간다.
-  const anchorReady = messages.length > 0;
+  // 도착하기 전에는 DOM에 행이 하나도 없고, 워처의 3초 창은 그 사이에 지나간다. 카드를 기다리는 동안(`cardsHeld`)도 같다.
+  const anchorReady = messages.length > 0 && !cardsHeld;
 
   /**
    * 목록에게 「이 줄을 존재하게 하라」고 시키는 손잡이 (리뷰 B1).
@@ -2009,6 +2012,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           // `overflow-clip`: `hidden`은 초점이 옮겨 갈 때 브라우저가 안쪽을 밀 수 있는 상자라, 입력칸 뒤로 들어간 몫만큼 목록이 통째로 올라간다.
           className="talk-bleed timeline-inset flex-1 overflow-clip timeline-strip"
           data-testid="chat-timeline"
+          {...WARM_THREAD}
         >
           <ConversationWallpaper />
           {hasChannel ? (
@@ -2029,9 +2033,9 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
                   />
                 ) : null
               }
-              messages={messages}
+              messages={cardsHeld ? NO_MESSAGES : messages}
               directory={directory}
-              status={stressCount > 0 ? "ready" : timeline.status}
+              status={stressCount > 0 ? "ready" : cardsHeld ? "loading" : timeline.status}
               lastReadSeq={timelineUnread.lastReadSeq}
               unreadCount={timelineUnread.unreadCount}
               recoveryMarkers={timeline.recoveryMarkers}

@@ -11,7 +11,11 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { activeAgentRunsQueryKey } from "./useChannelMemberNow";
-import { ChannelMemberPanel } from "./ChannelContextControls";
+import { ChannelMemberPanel } from "./ChannelMemberPanel";
+import { ChannelMemberDialog } from "./LazyChannelDialogs";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ChannelMemberDialog.preload());
 
 // #5800 AC2 · AC3: 채널 멤버 패널이 공용 목록 줄(ListGroup surface="sheet" · StaticListRow ·
 // ListRowSkeleton)을 쓰고, 영어로 둔 화면에서 국면·생존·접속 낱말까지 한글이 남지 않는다.

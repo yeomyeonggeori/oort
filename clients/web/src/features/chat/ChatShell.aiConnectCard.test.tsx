@@ -23,6 +23,10 @@ import {
 import {
   clearPhoneLinkCardForTests,
 } from "@/features/welcome/phoneLinkCardStore";
+import { AiConnectCard } from "./lazyCards";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => AiConnectCard.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CHANNEL = "00000000-0000-7000-8000-000000000201";
