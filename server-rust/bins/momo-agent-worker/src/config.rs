@@ -198,10 +198,12 @@ pub struct WorkerConfig {
     /// = no workspace value gets past `n`. `Some(0)` = the operator's emergency switch: every
     /// request falls back at once.
     pub team_ai_daily_token_cap: Option<i64>,
-    /// ADR-0201 D7 hard cut for the team AI's model call (default 20 s). A field
-    /// so a conformance test can prove the cut without waiting twenty seconds.
+    /// ADR-0201 D7 hard cut for the team AI's model call (default
+    /// [`MODEL_TIMEOUT_SECS`](momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS)). A field
+    /// so a conformance test can prove the cut without waiting that long.
     pub team_ai_model_timeout: Duration,
-    /// ADR-0201 증보 v2 H10: the whole tool path's wall clock (default 45 s).
+    /// ADR-0201 증보 v2 H10: the whole tool path's wall clock (default
+    /// [`TOOL_PATH_DEADLINE_SECS`](momo_workspace_actions::team_ai::TOOL_PATH_DEADLINE_SECS)).
     pub team_ai_request_deadline: Duration,
     /// `TEAM_AI_DAILY_SEARCH_CAP` — the operator's ceiling on the provider-side web searches the
     /// team AI may make per UTC day (B9-3). Same reading as the token cap, except that `Some(0)`
@@ -232,7 +234,7 @@ pub struct WorkerConfig {
     /// drawn at once have been measured (CQ16-7). Zero or negative values refuse worker boot.
     pub hermes_calls_max: usize,
     /// How long the one request to Hermes may take, by kind (ADR-0201 증보 v4 P4 「시간」 [추정]): the search
-    /// 60 seconds, the picture 120. Counted **apart** from the helper's own 「호출당 20초·전체 45초」. The
+    /// 60 seconds, the picture 120. Counted **apart** from the helper's own two clocks. The
     /// default is not an environment variable on purpose: the numbers are estimates to be measured and
     /// amended in the ADR, and a deployment that wants other ones is a deployment that has measured.
     pub hermes_deadlines: HermesDeadlines,

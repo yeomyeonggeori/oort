@@ -20,3 +20,4 @@ tool	agent-port	oort_expression_register	internal:self expression register; no w
 tool	agent-port	oort_reaction_set	internal:self reaction write; no workspace roster@bins/momo-server/src/routes/agent_port_tools.rs
 tool	agent-port	oort_expression_names	internal:workspace expression names only; no member identity@bins/momo-server/src/routes/agent_port_tools.rs
 tool	agent-port	oort_ping	internal:liveness ping; no member identity@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_wake_setup	internal:self wake address; no member identity@bins/momo-server/src/routes/agent_wake.rs

@@ -58,8 +58,13 @@ use crate::dto::{
     HostedOauthDecisionResponse,
 };
 use crate::error::ApiError;
+use crate::routes::agent_port_events::{
+    open_switch_with_approval_in_tx, signals_after_approval_in_tx,
+};
 use crate::routes::dev_login_oauth;
-use crate::routes::hosted_agent_connections::expire_waiting_oauth_connections_as_admin_in_tx;
+use crate::routes::hosted_agent_connections::{
+    end_fallen_connection_in_tx, expire_waiting_oauth_connections_as_admin_in_tx,
+};
 use crate::routes::shared::{agent_tenant_tx, require_human, settle_db, workspace_scope};
 use crate::AppState;
 
@@ -383,7 +388,7 @@ pub async fn preview(
         return Err(ApiError::not_found("not found"));
     }
     let actor_member_id = principal.member_id;
-    let candidates = settle_db(
+    let (candidates, signals) = settle_db(
         "hosted_oauth.preview",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -429,7 +434,8 @@ pub async fn preview(
                 if !is_admin && candidates.is_empty() {
                     return Ok(Err(ApiError::not_found("not found")));
                 }
-                Ok(Ok(candidates))
+                let signals = signals_after_approval_in_tx(conn, workspace_id, is_admin).await?;
+                Ok(Ok((candidates, signals)))
             })
         })
         .await,
@@ -444,6 +450,8 @@ pub async fn preview(
             issuer,
             requested_scopes: claims.scp,
             expires_at_ms: (claims.exp as i64) * 1000,
+            turns_on_signals: signals.on,
+            signals_reach_others: signals.reach_others,
             candidates: candidates
                 .into_iter()
                 .map(|candidate| HostedOauthCandidateDto {
@@ -537,7 +545,7 @@ async fn decide(
                 // ADR-0162 증보 11 OA1: a late decision meets an expired row
                 // (swept on an admin's request; a non-admin owner's late decision
                 // is refused by the ledger's own deadline check and writes nothing).
-                expire_waiting_oauth_connections_as_admin_in_tx(
+                let is_admin = expire_waiting_oauth_connections_as_admin_in_tx(
                     conn,
                     workspace_id,
                     actor_member_id,
@@ -656,6 +664,16 @@ async fn decide(
                                         "approved_channel_count": approved_channel_ids.len(),
                                     }),
                                 ),
+                        )
+                        .await?;
+                        // Only here, where the approval stands: a refusal commits too.
+                        open_switch_with_approval_in_tx(
+                            conn,
+                            workspace_id,
+                            approval.connection_id,
+                            actor_member_id,
+                            is_admin,
+                            via_token_id,
                         )
                         .await?;
                         Ok(Ok(Some(approval)))
@@ -1027,6 +1045,10 @@ pub struct RevokeForm {
 ///
 /// Revoking either half retires both. A resource owner who revokes access has
 /// not asked for the refresh credential to keep minting new ones.
+///
+/// With both gone the connection stands on nothing, and it is ended here in the
+/// same transaction: a host that signed out may never call again, so nobody
+/// else would notice.
 pub async fn revoke(State(state): State<AppState>, Form(form): Form<RevokeForm>) -> Response {
     let oauth = &state.agent_port.config.oauth;
     if dev_login_oauth::takes(oauth, form.client_id.as_deref()) {
@@ -1065,17 +1087,16 @@ pub async fn revoke(State(state): State<AppState>, Form(form): Form<RevokeForm>)
             else {
                 return Ok(());
             };
-            end_event_subscription_in_tx(
-                conn,
-                workspace_id,
-                connection_id,
-                EndReason::GrantRevoked,
-                None,
-            )
-            .await?;
-            let revoked = revoke_hosted_oauth_family_in_tx(conn, workspace_id, connection_id)
-                .await
-                .map_err(DbError::from)?;
+            let ended =
+                end_fallen_connection_in_tx(conn, workspace_id, connection_id, "host_revoked")
+                    .await?;
+            let revoked = match ended {
+                Some(revoked) => revoked,
+                // Not an active connection: there is only whatever it still holds to take back.
+                None => revoke_hosted_oauth_family_in_tx(conn, workspace_id, connection_id)
+                    .await
+                    .map_err(DbError::from)?,
+            };
             if revoked > 0 {
                 write_audit(
                     conn,

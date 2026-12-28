@@ -9919,6 +9919,8 @@ paths:
         exactly one agent, so a non-member learns nothing about the room.
         For a guest and an agent that runs outside this server it is
         `not_approvable` (ADR-0219 D8), unless the agent answers its owner only.
+        It is `not_approvable` too while an agent whose connection covers this DM
+        is paused.
         `canSend` (ADR-0241 D6) says of any DM, also one without an agent,
         whether the caller can say something new in it now. A send is judged by
         the same rule and is refused with 409 `dm_unavailable` where this is
@@ -15901,6 +15903,100 @@ paths:
           description: "`agent_invite_busy` — the code was not used; retry after `Retry-After`."
           headers:
             Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+
+  /v1/agent-wake:
+    get:
+      tags: [agents]
+      operationId: lookAtAgentWakeAddress
+      summary: Ask whether an outside agent has a reason to wake (ADR-0162 증보 22, #8092).
+      description: >
+        Public; the address is the only authority, and it is not a credential. The small script in the agent's own app looks
+        here on a timer and starts the agent only for a `v` it has not seen before. Send nothing but `k`: no
+        `Authorization`, no other query name, and `k` once. The answer comes at once; nothing is held open.
+
+        A look takes no work, marks nothing read, and leaves no run, liveness or audit row. The server only notes when the
+        address was first and last looked at. `v` is worked out from when the waiting reasons arose, so it says neither what
+        waits nor how much: a call the agent can take, a call it took and let go (twice at most per call), a proposal of its
+        that a person decided, or the first look at a new address. The first waiting reason gives a new `v` at once, after 3
+        minutes and after 15 minutes; one that arrives in between gives one too, at least 3 minutes after the last. One new
+        `v` stands for everything that has arrived by then.
+
+        `v` is null while the agent is paused or archived, before its first connection, and for a minute after an answer gave
+        it something to do (a job, or the `next` of the agent port's tools).
+        The same address asked again within 3 seconds gets the same answer. Order of refusals: switch, method, shape and
+        signature, `Origin` (as at the invite door), then the database. Not mounted unless `MOMO_AGENT_WAKE_ENABLED` is
+        exactly `true`.
+      security: []
+      parameters:
+        - name: k
+          in: query
+          required: true
+          description: >
+            `momo_wake_v1.{workspaceId}.{signature}.{key}`, exactly as `wakePath` gave it. Weakly secret: whoever has it
+            learns when work comes and goes and whether the connection ended, and can read, take or change nothing.
+          schema: {type: string, pattern: '^momo_wake_v1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$'}
+      responses:
+        "200":
+          description: Whether there is a reason to wake the agent.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentWakeResponse"}
+        "403":
+          description: Untrusted `Origin`. No body.
+        "404":
+          description: >
+            No body, the same bytes for an unknown address, a workspace that does not exist, a wrong shape and the switch being
+            off. An address the server did not sign never reaches the database.
+        "405":
+          description: Any method but `GET`, `HEAD` included. No body, and the look is not noted.
+        "410":
+          description: The address has ended.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentWakeEndedResponse"}
+        "503":
+          description: The door is full or the database is slow. No body. Nothing was looked at; look again after `Retry-After`.
+          headers:
+            Retry-After: {schema: {type: integer}}
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/wake-address:
+    delete:
+      tags: [agents]
+      operationId: endAgentWakeAddress
+      summary: End the wake address of a hosted connection (ADR-0162 증보 22, #8092).
+      description: >
+        Whoever manages the connection: an active workspace `owner`/`admin` for a team connection, its owner for a member's own.
+        The connection and its credential stay as they are; the address answers `410` with `connectionEnded: false` within 3
+        seconds, and the agent can ask for a new one with `oort_wake_setup`. Answers the same `204` when there is no address to
+        end. Works while the switch is off. No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: No live address is left.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+        "400":
+          description: "`invalid_request` — not a connection id."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not somebody who manages this connection.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: No such connection, or one the caller may not see.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -31298,8 +31394,8 @@ components:
           description: >
             Present with `approved: false`, the first that applies. The door is closed on this server;
             the caller could not approve the card here (not in the channel, or not a full app session);
-            no live, proved connection, or the agent is paused, answers its owner alone, or works with
-            one person's connected apps; a guest is in the channel or it is confidential; the
+            no live, proved connection, or the agent is paused or archived, answers its owner alone, or
+            works with one person's connected apps; a guest is in the channel or it is confidential; the
             connection holds 50 channels; a card waits here and could not be decided just now, or the
             agent was taken out before it was.
 
@@ -33302,6 +33398,17 @@ components:
             login: whoever has just had a turn there, with either agent, goes behind the others.
             Absent for everybody else, once the run has begun, and while it has no place in line (it
             waits to be tried again).
+        waitingReason:
+          type: string
+          enum: [resting, earlier_work, asking]
+          description: >
+            ADR-0162 증보 22 WK9 (#8092). Why a call nobody has taken may still wait. The server does not
+            know, so a client words each as a guess: `resting` = the agent may be resting (its
+            `wake.state` is `quiet`); `earlier_work` = it may be at another job, which it holds;
+            `asking` = neither, so its app may be asking its person something. Only beside a
+            `queuePosition`, only for an agent with `AgentLiveness.wake` whose connection stands, and
+            only for whoever manages that connection (a team connection's workspace `owner`/`admin`,
+            the owner of a member's own). Absent for everybody else.
         planDone:
           type: integer
           minimum: 0
@@ -33695,7 +33802,8 @@ components:
         the handle's channel and grants nothing more),
         `agent:jobs:read` -> oort_jobs_claim/oort_job_start/oort_job_renew/oort_job_release
         (oort_job_start also re-proves agent:runs:callback for its start report and
-        messages:read for its conversation inside the call),
+        messages:read for its conversation inside the call; with agent:runs:callback it
+        also opens oort_wake_setup, ADR-0162 증보 22),
         `agent:runs:callback` -> oort_run_event/oort_run_complete,
         `workspace:propose` -> oort_action_propose (ADR-0186 D2: propose only —
         it opens no REST route at all, and the change it asks for is executed by
@@ -34163,8 +34271,9 @@ components:
             passed, claimable work is waiting and nothing was taken. `work_waiting` = claimable work
             has waited past the responsive window and nothing was claimed since it was queued, even
             if the agent is polling or pinging. `quiet` = some signal inside the
-            quiet window (default 60 min). `unresponsive` = none, or never. `error` = the newest fact
-            is a refused call. `inactive` = the connection is not active.
+            quiet window (default 60 min). `unresponsive` = none, or never; never said of a connection
+            with `wake`. `error` = the newest fact is a refused call. `inactive` = the connection is
+            not active.
         lastSignalAtMs: {type: integer, format: int64}
         lastWorkSignalAtMs: {type: integer, format: int64}
         lastPingAtMs: {type: integer, format: int64}
@@ -34179,6 +34288,8 @@ components:
         oldestWaitingAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/HostedAgentWake"
 
     AgentLiveness:
       type: object
@@ -34195,6 +34306,8 @@ components:
         lastSignalAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/AgentWake"
 
     AgentCadence:
       type: object
@@ -34207,7 +34320,7 @@ components:
         a routine agent is waiting for its next beat, not switched off, so a screen says "다음 확인 때
         가져가요" instead of "연결이 꺼져 있을 수 있어요". `routine` carries all of `typicalMinutes`,
         `expectedCheckAtMs` and `late`; `realtime` and `unknown` carry none of them. A connection that is
-        not `active` reads `unknown`. A server that has amendment 6 always sends it; it is not `required`
+        not `active` reads `unknown`, and so does one with `wake`: it comes when it is called. A server that has amendment 6 always sends it; it is not `required`
         so that a client still reads the answer of an older server (read that as `unknown`).
       properties:
         kind:
@@ -40488,13 +40601,14 @@ components:
     AgentInvite:
       type: object
       additionalProperties: false
-      required: [id, connectionId, agentMemberId, channelId, approvedScopes, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
+      required: [id, connectionId, agentMemberId, channelId, approvedScopes, isMyAssistant, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
       properties:
         id: {type: string, format: uuid}
         connectionId: {type: string, format: uuid}
         agentMemberId: {type: string, format: uuid}
         channelId: {type: string, format: uuid}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
+        isMyAssistant: {type: boolean, description: "Whether its maker said the agent is their own assistant (ADR-0162 증보 22, #8092). Never changes; a renewed invite carries it."}
         entry: {type: string, enum: [direct, number]}
         status: {$ref: "#/components/schemas/AgentInviteStatus"}
         closedReason: {$ref: "#/components/schemas/AgentInviteClosedReason"}
@@ -40522,6 +40636,14 @@ components:
             HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
             reads the conversation of the channels it is seated in, and proposes actions for a person to
             approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
+        isMyAssistant:
+          type: boolean
+          default: false
+          description: >
+            The maker says the agent is their own assistant (ADR-0162 증보 22, #8092). It grants nothing.
+            Work handed to the agent then says `askedByInviter: true` when this person asked for it
+            themselves in the app and is still an active member. Left out, it is `false`. A renewed
+            invite keeps it.
 
     AgentInviteResponse:
       type: object
@@ -40579,7 +40701,89 @@ components:
         agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
         channelId: {type: string, format: uuid}
         connectBeforeMs: {type: integer, format: int64}
+        wakePath:
+          type: string
+          description: >
+            ADR-0162 증보 22 (#8092). The path and query of this connection's wake address (`GET /v1/agent-wake`), given only
+            here. Absent while `MOMO_AGENT_WAKE_ENABLED` is off.
 
+
+    # ---- Wake addresses (ADR-0162 증보 22, #8092) ------------------------------
+    AgentWakeResponse:
+      type: object
+      additionalProperties: false
+      required: [v]
+      properties:
+        v:
+          type: [string, "null"]
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          description: >
+            Null when there is no reason to wake the agent. Otherwise a value to compare with the ones already seen; it means
+            nothing else, and it changes when the server's own key changes.
+
+    AgentWakeEndedResponse:
+      type: object
+      additionalProperties: false
+      required: [connectionEnded]
+      properties:
+        connectionEnded:
+          type: boolean
+          description: >
+            True when the address ended with its connection or the connection's credential is no longer good, false when only
+            the address was ended (made again, ended by a person, or replaced by an event subscription or a doorbell).
+
+    AgentWake:
+      type: object
+      additionalProperties: false
+      required: [state, by]
+      description: >
+        WK9. What people are told of an agent that comes when it is called, beside the `state` of its liveness. A client says
+        `state: error` first and this in place of every other `state`: hours without a call from such an agent are how it should
+        be. Whoever may read the liveness reads this. Present only while wake addresses are open on the server, once the
+        connection has been made, and only when something wakes it: its script looked at its wake address at least once, or
+        oort sends it a signal (an event subscription or a doorbell).
+      properties:
+        state:
+          type: string
+          enum: [ready, quiet, ended]
+          description: >
+            `ready` = it comes at once if it is up: its script looked within 3 minutes, or the last signal was received or none
+            was sent yet. `quiet` = the connection stands and that is not so. `ended` = the connection is over or its credential
+            is dead, and it has to be brought in again. The server does not know whether the agent rests, lost its hook or has a
+            question on somebody's screen, and a client says none of that as a fact.
+        by:
+          type: string
+          enum: [look, signal]
+          description: What wakes it. `look` = its own script looks at a wake address; `signal` = oort sends it a signal.
+        stopped:
+          type: boolean
+          enum: [true]
+          description: >
+            Present (and `true`) only when the signals stopped by themselves after too many failures: the agent has to subscribe
+            again. Its `state` is then `quiet` or `ended`.
+
+    HostedAgentWake:
+      type: object
+      additionalProperties: false
+      required: [state, by]
+      description: >
+        `AgentWake`, and what only whoever manages the connection is told. When the agent's script last looked is nowhere in what
+        a member reads.
+      properties:
+        state: {type: string, enum: [ready, quiet, ended], description: As `AgentWake.state`.}
+        by: {type: string, enum: [look, signal], description: As `AgentWake.by`.}
+        stopped: {type: boolean, enum: [true], description: As `AgentWake.stopped`.}
+        lastLookAtMs:
+          type: integer
+          format: int64
+          description: >
+            When its script last looked, at this address or one before it, to within 30 seconds. Only with `by: look`. Older
+            than a day, the hook may have been removed.
+        confirmed:
+          type: boolean
+          description: >
+            Whether its script went on looking for more than a minute after the agent had answered the first check, so that the
+            hook runs by itself. The server cannot tell a look by hand from one of the script. Only with `by: look`.
 
     # ---- Messages ----------------------------------------------------------------
     SendMessageRequest:

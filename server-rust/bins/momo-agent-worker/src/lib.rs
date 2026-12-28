@@ -1210,7 +1210,7 @@ impl AgentWorker {
             return early;
         };
         // ADR-0201 — the workspace's team AI takes its own short, bounded turn
-        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
+        // (no history window, one tool, its own clock). `None` = an ordinary agent.
         // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
         if !prepared.owner_key_turn
             && !prepared.payload.is_resume()
@@ -2959,6 +2959,9 @@ impl AgentWorker {
                             reason,
                             "provider call failed under live key failover policy"
                         );
+                        let so_far = (loop_usage.total_usage(), loop_searches);
+                        let sent = (&endpoint, &request, prompt_chars);
+                        self.note_cut_off(&job, &payload, run_id, so_far, sent, &error);
                         if let Some(turn) = door_turn {
                             if let Some(settlement) = self
                                 .hosted_door_provider_failed(
@@ -2984,7 +2987,8 @@ impl AgentWorker {
                         &transport.endpoint,
                         &request,
                         self.config.max_output_tokens,
-                    );
+                    )
+                    .unsigned_abs();
                     match Box::pin(self.check_non_failover_pre_send_entitlement(
                         job.workspace_id,
                         started_address.channel_id,
@@ -3200,6 +3204,9 @@ impl AgentWorker {
                             reason,
                             "provider call failed"
                         );
+                        let so_far = (loop_usage.total_usage(), loop_searches);
+                        let sent = (&transport.endpoint, &request, prompt_chars);
+                        self.note_cut_off(&job, &payload, run_id, so_far, sent, &error);
                         // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
                         // deadline are the door's to settle (a closed card, a capped number of attempts);
                         // every other failure — of a door turn or of any other — is settled below as ever.
@@ -6112,6 +6119,27 @@ impl AgentWorker {
         searches: i32,
     ) {
         let spent = self.spent(job, payload, run_id, usage, searches);
+        self.spend.note(job, spent);
+    }
+
+    /// An answer that was cut off while it was being written has been paid for, and nobody said how much: as much as that
+    /// call can have cost is counted on top of what the turn had spent (`so_far`), like any call that is cut off.
+    fn note_cut_off(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        so_far: (Option<ChatUsage>, i32),
+        (endpoint, request, prompt_chars): (&ProviderEndpoint, &ChatRequest, usize),
+        error: &ProviderError,
+    ) {
+        if !matches!(error, ProviderError::CutOff(_)) {
+            return;
+        }
+        let ceiling = output_ceiling(endpoint, request, self.config.max_output_tokens);
+        let spent = self
+            .spent(job, payload, run_id, so_far.0, so_far.1)
+            .with_a_call_cut_off(prompt_chars, ceiling);
         self.spend.note(job, spent);
     }
 
@@ -9946,6 +9974,7 @@ fn build_turn_chat_request(
                 .unwrap_or(default_max_output_tokens)
                 .max(1),
         ),
+        room: None,
         background: false,
         tools,
         momo_tools,

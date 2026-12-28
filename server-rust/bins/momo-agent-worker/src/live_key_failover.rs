@@ -2147,7 +2147,8 @@ impl AgentWorker {
             &initial_transport.endpoint,
             request,
             self.config.max_output_tokens,
-        );
+        )
+        .unsigned_abs();
         let estimate = MaxCostEstimateInput {
             uncached_input_tokens: prompt_chars.max(1) as u64,
             cache_write_tokens: 0,
@@ -3354,6 +3355,7 @@ mod tests {
             provider: None,
             messages: vec![],
             max_tokens: Some(64),
+            room: None,
             background: false,
             tools: vec![],
             momo_tools: vec![],

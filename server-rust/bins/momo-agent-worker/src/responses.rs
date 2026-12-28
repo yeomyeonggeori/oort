@@ -218,7 +218,7 @@ impl OpenAiResponsesProvider {
                 Ok(None) => break,
                 // The socket broke mid-stream. Whether that leaves a usable turn
                 // is exactly the question `finish` answers, so it answers it once.
-                Err(error) => return stream.interrupted(&error.to_string()),
+                Err(error) => return stream.broken_off(&error),
             }
         }
         stream.finish()
@@ -609,6 +609,15 @@ impl ResponseStream {
         }
     }
 
+    /// The body did not come to its end. Time that ran out over an answer that was being written is told apart: it would
+    /// only be written and cut off again (#8097).
+    fn broken_off(self, error: &reqwest::Error) -> Result<ChatCompletion, ProviderError> {
+        if error.is_timeout() && !self.text.trim().is_empty() {
+            return Err(ProviderError::CutOff(error.to_string()));
+        }
+        self.interrupted(&error.to_string())
+    }
+
     /// The socket broke before EOF.
     pub fn interrupted(self, reason: &str) -> Result<ChatCompletion, ProviderError> {
         if let Some(outcome) = self.outcome {
@@ -866,6 +875,7 @@ mod tests {
             model: "gpt-5.6-sol".to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: momo_agent::tools::catalog_definitions(),
@@ -915,6 +925,7 @@ mod tests {
             model: "gpt-5.6-sol".to_string(),
             messages: vec![ChatMessage::user("세션 정리해줘")],
             max_tokens: None,
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: momo_agent::tools::catalog_definitions(),
@@ -954,6 +965,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            room: None,
             background: false,
             tools: vec![declared.clone()],
             momo_tools: momo_agent::tools::catalog_definitions(),
@@ -994,6 +1006,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("q")],
             max_tokens: None,
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
@@ -1035,6 +1048,7 @@ mod tests {
                 ChatMessage::user("[데이터 — 결과]"),
             ],
             max_tokens: None,
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
@@ -1078,6 +1092,7 @@ mod tests {
                 ChatMessage::user("[멤버 A] @hermes 오늘 뭐해?"),
             ],
             max_tokens: Some(512),
+            room: None,
             background: false,
         }
     }
@@ -1135,6 +1150,7 @@ mod tests {
             model: "m".to_string(),
             messages: vec![ChatMessage::user("직접 물어봄")],
             max_tokens: None,
+            room: None,
             background: false,
         };
         let body = build_request_body(&bare);
@@ -1161,6 +1177,7 @@ mod tests {
                 ChatMessage::user("질문"),
             ],
             max_tokens: None,
+            room: None,
             background: false,
         };
         let body = build_request_body(&request);
@@ -1756,6 +1773,7 @@ mod tests {
                     model: "gpt-5.6-sol".to_string(),
                     messages: vec![ChatMessage::user("[멤버 A] @hermes 안녕")],
                     max_tokens: Some(512),
+                    room: None,
                     background: false,
                 },
             )
@@ -1805,6 +1823,7 @@ mod tests {
                     model: "m".to_string(),
                     messages: vec![ChatMessage::user("질문")],
                     max_tokens: None,
+                    room: None,
                     background: false,
                 },
             )
@@ -1836,6 +1855,7 @@ mod tests {
                     model: "m".to_string(),
                     messages: vec![ChatMessage::user("질문")],
                     max_tokens: None,
+                    room: None,
                     background: false,
                 },
             )

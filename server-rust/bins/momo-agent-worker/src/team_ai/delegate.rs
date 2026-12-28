@@ -2,7 +2,7 @@
 //!
 //! S1 (#5369) built the door: whether `ask_hermes` is on a request, and what a call is checked against. This
 //! is what sits behind it. A delegation is **one step of the task mode** — not a wait inside the helper's
-//! short turn (F3: the turn is 45 s, Hermes is an agent loop; F4: a wait would hold the helper's only
+//! short turn (F3: the turn is short, Hermes is an agent loop; F4: a wait would hold the helper's only
 //! concurrent slot):
 //!
 //! 1. **The first turn ends** ([`AgentWorker::team_ai_delegation_begin`]): one transaction writes the task
@@ -37,8 +37,11 @@ use momo_agent::team_ai_task::{
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_workspace_actions::team_ai_hermes_exec as exec;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::agent_picture::{PictureRefusal, PictureWriter};
 use crate::hermes_door;
+use crate::provider::DeltaSink;
 
 /// Room kept between the stretched claim and the end of the job's own lease: a job that is re-claimed after
 /// its lease expired must find the dead worker's claim expired too, or it would wait for nothing.
@@ -64,7 +67,7 @@ const ACTIVITY_STEP: i32 = 1;
 ///
 /// An `image` delegation has one more thing after the merging call that takes time: the picture's upload
 /// (S4, ADR-0151 증보 8 W7, [`crate::agent_picture::WRITE_DEADLINE`], 40 s), so its worst case is that much
-/// longer (S3's 「약 200초」: 120 + 2 × 20 + 30 + 40 = 230 s with the defaults).
+/// longer: 120 + 2 × 40 + 30 + 40 = 270 s with the defaults, and a job is leased for 300.
 ///
 /// `min` then `max`, never `clamp`: with a lease nearly gone the upper bound is below the lower one, and
 /// `clamp` panics on that. One second is the floor (a valid interval; a re-claim finds it expired).
@@ -93,6 +96,22 @@ fn claim_secs_for(
 /// The word of a stored kind as a `&'static str`: a kind's own name, or that this code does not know it.
 pub(super) fn kind_word(kind: &str) -> &'static str {
     HermesKind::parse(kind).map_or("unknown", HermesKind::as_str)
+}
+
+/// Hears how the merging call ended: whether a message without a word is the model's last. One that would not go on, or
+/// whose thought took the whole limit, says the same when it is asked the same (#8097).
+#[derive(Default)]
+struct HowItEnded {
+    for_good: AtomicBool,
+}
+
+impl DeltaSink for HowItEnded {
+    fn text_delta(&self, _delta: &str) {}
+
+    fn stopped(&self, reason: &str) {
+        let for_good = matches!(reason, "refusal" | "max_tokens");
+        self.for_good.store(for_good, Ordering::SeqCst);
+    }
 }
 
 /// What the first turn hands to [`AgentWorker::team_ai_delegation_begin`]: the accepted call.
@@ -1451,6 +1470,7 @@ impl AgentWorker {
                 ChatMessage::user(exec::user_message(request)),
             ],
             max_tokens: Some(exec::HERMES_MAX_TOKENS),
+            room: None,
             background: false,
             tools: Vec::new(),
             momo_tools: Vec::new(),
@@ -1490,7 +1510,8 @@ impl AgentWorker {
     /// **The merging call** (P4-7, A6): the second model call, and it has no tool of any kind — no read, no
     /// web search, no `task_continue`, no card, no proposal. Hermes's answer reaches it as the fenced data
     /// block and nothing else; a model that calls a tool anyway ends the delegation with the fixed
-    /// `failed` sentence. At most two attempts (the first one failing on the provider's side).
+    /// `failed` sentence. At most two attempts: the first one failed on the provider's side, or came back without a
+    /// word and not for good ([`HowItEnded`]).
     #[allow(clippy::too_many_arguments)]
     async fn delegation_merge(
         &self,
@@ -1504,7 +1525,7 @@ impl AgentWorker {
         trace: &mut TurnTrace,
         spend: &mut Option<Spend>,
     ) -> Merged {
-        let messages = vec![
+        let mut messages = vec![
             ChatMessage::system(exec::MERGE_SYSTEM_PROMPT.to_string()),
             ChatMessage::user(team_ai::user_turn(trigger_text)),
             ChatMessage {
@@ -1513,29 +1534,33 @@ impl AgentWorker {
             },
             ChatMessage::user(shown.to_string()),
         ];
-        let prompt_chars: usize = messages
-            .iter()
-            .map(|message| message.content.chars().count())
-            .sum();
         for _attempt in 0..2 {
+            let prompt_chars: usize = messages
+                .iter()
+                .map(|message| message.content.chars().count())
+                .sum();
             let request = ChatRequest {
                 provider: None,
                 model: model.to_string(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
+                room: Some(team_ai::THOUGHT_TOKENS),
                 background: false,
                 tools: Vec::new(),
                 momo_tools: Vec::new(),
             };
+            let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
+            let ended = HowItEnded::default();
             let attempt = tokio::time::timeout(
                 self.config.team_ai_model_timeout,
-                self.provider.complete(&transport.endpoint, &request),
+                self.provider
+                    .complete_streaming(&transport.endpoint, &request, &ended),
             )
             .await;
             trace.model_calls += 1;
             match attempt {
                 Ok(Ok(completion)) => {
-                    *spend = Spend::add(*spend, Spend::of(completion.usage, prompt_chars));
+                    *spend = Spend::add(*spend, Spend::of(completion.usage, prompt_chars, ceiling));
                     trace.web_searches += completion.web_search_requests.max(0);
                     self.note_request_spend(
                         job,
@@ -1553,10 +1578,13 @@ impl AgentWorker {
                     if !text.is_empty() {
                         return Merged::Text(text);
                     }
-                    // A Claude that says nothing would not go on, or thought up to the limit (#8097): asked the
-                    // same, it says the same.
-                    if transport.endpoint.wire == ProviderWire::AnthropicMessages {
+                    if ended.for_good.load(Ordering::SeqCst) {
                         return Merged::Failed;
+                    }
+                    // A Claude may end its turn right behind a result, and goes on once it is told to:
+                    // <https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons>
+                    if transport.endpoint.wire == ProviderWire::AnthropicMessages {
+                        messages.push(ChatMessage::user("(이어서 답해 주세요)"));
                     }
                 }
                 other => {
@@ -1566,7 +1594,7 @@ impl AgentWorker {
                         status = refused_status(&other),
                         "team ai delegation: the merging call produced no usable answer"
                     );
-                    *spend = Spend::add(*spend, Spend::of(None, prompt_chars));
+                    *spend = Spend::add(*spend, Spend::of(None, prompt_chars, ceiling));
                     self.note_request_spend(
                         job,
                         payload,
@@ -1766,10 +1794,36 @@ mod tests {
     }
 
     /// The worst time of the call and the merging on the default deadlines: the search 60 s, the picture
-    /// 120 s, two merging attempts of 20 s, a 30 s slack — and, for the picture only, the upload's own 40 s
-    /// (S4, #5372: `WRITE_DEADLINE`; S3's 「약 200초」 closed at 230).
-    const SEARCH_WORST: i64 = 130;
-    const IMAGE_WORST: i64 = 190 + 40;
+    /// 120 s, two merging attempts of 40 s, a 30 s slack — and, for the picture only, the upload's own 40 s
+    /// (S4, #5372: `WRITE_DEADLINE`).
+    const SEARCH_WORST: i64 = 170;
+    const IMAGE_WORST: i64 = 230 + 40;
+
+    /// #8097: the clocks stand inside each other, by the numbers the worker is shipped with. Whoever raises one of them
+    /// reads here what it runs into.
+    #[test]
+    fn the_clocks_of_the_helper_stand_inside_each_other() {
+        let call = team_ai::MODEL_TIMEOUT_SECS;
+        let limit = team_ai::MAX_OUTPUT_TOKENS + team_ai::THOUGHT_TOKENS;
+        assert!(
+            u64::from(limit.unsigned_abs()) <= 75 * call,
+            "what a call may write is written before the call is cut off"
+        );
+        let step = team_ai::TOOL_PATH_DEADLINE_SECS + 30;
+        assert!(
+            step <= store::STEP_CLAIM_SECS.unsigned_abs(),
+            "a step and its commit are over before its claim is"
+        );
+        let picture = exec::IMAGE_DEADLINE_SECS
+            + 2 * call
+            + CLAIM_SLACK_SECS
+            + crate::agent_picture::WRITE_DEADLINE.as_secs();
+        let lease = momo_outbox::DEFAULT_WORKER_LEASE_SECONDS - LEASE_MARGIN_SECS;
+        assert!(
+            picture <= lease.unsigned_abs(),
+            "a picture that takes all the time it has is up before its job is anybody else's"
+        );
+    }
 
     /// A job on the default 300 s lease keeps the whole worst time: nothing about the default changes.
     #[test]

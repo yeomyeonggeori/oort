@@ -1666,6 +1666,11 @@ async fn t14_a_step_reads_no_attachments() {
         "a step is not offered the files tool"
     );
     assert!(!system_prompt(step).contains("첨부 읽기"));
+    assert_eq!(
+        (step.max_tokens, step.room),
+        (Some(1_500), Some(1_500)),
+        "what it may write and think fits in the time it has (#8097)"
+    );
 }
 
 /// B15-A10: the marker table belongs to the server alone — one tenant's rows are invisible to another

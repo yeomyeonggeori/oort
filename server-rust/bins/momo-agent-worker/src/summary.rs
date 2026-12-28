@@ -1000,6 +1000,12 @@ impl AgentWorker {
             return stats;
         }
         stats.events = 1;
+        // The channel is left alone for now: a broken model, or one that had nothing to say (#8097). The digest stays
+        // hidden, and the sweep makes it anew once that is over.
+        if !self.summary.memo_allows(ch, 0, true) {
+            stats.throttled += 1;
+            return stats;
+        }
 
         let min_age = cfg.regen_min_interval_seconds;
         let plan = mem::with_memory_tx(&self.pool, ws, move |conn| {
@@ -1149,8 +1155,12 @@ impl AgentWorker {
         }
         // Release the lease and intentionally do NOT set `memo_failed` backoff on the event path:
         // a failed regeneration leaves the digest hidden (`stale = true`) so the next periodic
-        // sweep retries it without waiting for an in-process backoff timer.
+        // sweep retries it without waiting for an in-process backoff timer. Only an answer without a word sets
+        // one: it was paid for, and the next event would pay for it again (#8097).
         self.release_lease(&pass).await;
+        if pass.silent {
+            self.summary.memo_failed(ch, cursor.head_seq, true);
+        }
 
         stats.llm_calls += job_stats.llm_calls;
         stats.retries += job_stats.retries;
@@ -2384,6 +2394,7 @@ impl AgentWorker {
             model: model.clone(),
             messages,
             max_tokens: Some(max_tokens),
+            room: None,
             background: true,
             tools: Vec::new(),
             momo_tools: Vec::new(),
