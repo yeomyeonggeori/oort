@@ -392,23 +392,27 @@ export interface ComposerPlaceholderClause {
  * 이름**이라(`workspace/directory.ts` 의 `channelLabelParts`: DM 은 peer 의
  * displayName 을 label 로 쓴다) 앞 판은 「hermes에 메시지 보내기」라고 적고
  * 있었다. 사람은 에가 아니라 에게 받는다 — 규칙은 `lib/koreanParticle` 에 있다.
+ *
+ * `agentSeated`면(`dmSeatsAgent`) 뒷절이 없다 (#8097): 이미 함께 있는 에이전트를
+ * 부르는 법을 빈 상자가 가르칠 일이 없고, 이어 쓴 글에는 `@` 없이도 답한다.
  */
 export function composerPlaceholderClauses(
   formatMessage: FormatMessage,
   channelLabel: string,
-  recipient: RecipientKind
+  recipient: RecipientKind,
+  agentSeated = false
 ): readonly ComposerPlaceholderClause[] {
-  return [
-    {
-      id: "destination",
-      // 에/에게는 받는 이의 종류가 정한다(이름의 받침이 아니다). 종류마다 문장이 따로다.
-      text: formatMessage(
-        recipient === "person" ? "chat.composer.placeholderPerson" : "chat.composer.placeholderPlace",
-        { name: channelLabel }
-      ),
-    },
-    { id: "mention-affordance", text: formatMessage(MENTION_AFFORDANCE_KEY) },
-  ];
+  const destination: ComposerPlaceholderClause = {
+    id: "destination",
+    // 에/에게는 받는 이의 종류가 정한다(이름의 받침이 아니다). 종류마다 문장이 따로다.
+    text: formatMessage(
+      recipient === "person" ? "chat.composer.placeholderPerson" : "chat.composer.placeholderPlace",
+      { name: channelLabel }
+    ),
+  };
+  return agentSeated
+    ? [destination]
+    : [destination, { id: "mention-affordance", text: formatMessage(MENTION_AFFORDANCE_KEY) }];
 }
 
 /**

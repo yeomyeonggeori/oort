@@ -41,12 +41,17 @@ const joined = (agent: string, body = "코메토이 들어왔어요 · 이후 �
   line(body, { kind: "dm_agent_membership", agent_member_id: agent, event: "joined" });
 const removed = (agent: string) =>
   line("코메토을 내보냈어요 · 이제 이 대화를 보지 못해요", { kind: "dm_agent_membership", agent_member_id: agent, event: "removed" });
+/** 서버의 본문은 한국어로 굳어 있고 낱말도 스위치와 다르다(`dm_agent_answers.rs`). */
+const answers = (agent: string, mode: unknown) =>
+  line("코메토는 이제 이어 쓴 글에도 답해요", { kind: "dm_agent_membership", agent_member_id: agent, event: "answer_mode", answer_mode: mode });
 const renamed = (name: string | null) =>
   line("박도윤님이 이름을 \"옛 이름\"로 바꿨어요", { kind: "renamed", actor_member_id: ADMITTER, old_name: null, new_name: name });
 
 const FIVE: [string, ReturnType<typeof line>, string][] = [
   ["들어옴", joined(COMETTO), "코메토가 들어왔어요"],
   ["내보냄", removed(COMETTO), "코메토를 내보냈어요"],
+  ["태그 없이도 답하기 켬", answers(COMETTO, "follow_up"), "코메토가 이제 태그 없이도 답해요"],
+  ["태그 없이도 답하기 끔", answers(COMETTO, "called_only"), "코메토는 이제 부를 때만 답해요"],
   ["부름", line("박도윤님이 코메토를 이 대화에 부르고 싶어 해요", { kind: "agent_invited", actor_member_id: ADMITTER, agent_member_id: COMETTO }), "박도윤 님이 코메토를 불렀어요"],
   ["만듦", line("박도윤님이 이 대화를 만들었어요", { kind: "group_created", actor_member_id: ADMITTER }), "박도윤 님이 이 대화를 만들었어요"],
   ["이름 바꿈", renamed("출시방"), "박도윤 님이 대화 이름을 「출시방」으로 바꿨어요"],
@@ -128,6 +133,20 @@ describe("systemLineText", () => {
     expect(say(joined(INTERN))).toBe("김인턴이 들어왔어요");
     expect(say(removed(INTERN))).toBe("김인턴을 내보냈어요");
     expect(say(renamed("디자인 회의"))).toBe("박도윤 님이 대화 이름을 「디자인 회의」로 바꿨어요");
+    expect([say(answers(INTERN, "follow_up")), say(answers(INTERN, "called_only"))]).toEqual(["김인턴이 이제 태그 없이도 답해요", "김인턴은 이제 부를 때만 답해요"]);
+  });
+
+  it("「태그 없이도 답하기」의 줄은 스위치의 이름과 같은 낱말을 쓰고, 나간 에이전트여도 보는 사람의 언어다 (#8097)", () => {
+    const word: Record<Tag, string> = { "ko-KR": "태그 없이도", "en-US": "without a tag", "ja-JP": "タグなしでも", "zh-Hans": "不用标记也", "zh-Hant": "不用標記也", "es-419": "sin etiqueta", "fr-FR": "sans mention" };
+    for (const tag of TAGS) {
+      expect(formatOf(tag)("chat.dmAgents.answerAll").toLowerCase(), tag).toContain(word[tag].toLowerCase());
+      expect(say(answers(COMETTO, "follow_up"), tag), tag).toContain(word[tag]);
+      expect(say(answers(COMETTO, "called_only"), tag), tag).not.toContain(word[tag]);
+      if (tag === "ko-KR") continue;
+      for (const mode of ["follow_up", "called_only"]) expect(say(answers(GONE, mode), tag), `${tag} ${mode}`).not.toMatch(/[\uAC00-\uD7A3]/);
+    }
+    // 이 앱이 모르는 값이면 지어내지 않는다.
+    expect(say(answers(COMETTO, "a_newer_mode"))).toBe("코메토는 이제 이어 쓴 글에도 답해요");
   });
 
   it("이름을 모르면 서버 본문으로 물러나고, 들어온 줄에 「이후 대화를 봐요」를 남기지 않는다", () => {

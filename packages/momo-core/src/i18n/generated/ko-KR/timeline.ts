@@ -6501,6 +6501,70 @@ export const catalog: MessageCatalog = {
       "value": " 내보냈어요"
     }
   ],
+  "timeline.systemLine.answersUntagged": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이제 태그 없이도 답해요"
+    }
+  ],
+  "timeline.systemLine.answersWhenCalled": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이제 부를 때만 답해요"
+    }
+  ],
   "timeline.systemLine.byAuthor": [
     {
       "type": 1,

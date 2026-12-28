@@ -2363,6 +2363,50 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.systemLine.answersUntagged": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " ahora responde sin etiqueta"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.answersWhenCalled": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " ahora solo responde cuando se le llama"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.systemLine.byAuthor": [
     {
       "type": 1,

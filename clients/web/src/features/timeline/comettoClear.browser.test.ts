@@ -11,12 +11,14 @@ import type { ComettoClearHarness, ComettoClearScene } from "../../../measure/co
 //   밟지 않는다      그려진 픽셀(모든 움직임의 모든 칸, 뛰어오른 꼭대기까지)이 바로 위 글의 글자 · 시각 · 말풍선 · 얼굴, 줄의 글자, 입력창 카드의
 //                    테두리와 겹치는 넓이가 0이다. 폭 넷 · 말풍선과 줄 보기 · 1:1과 채널 · 짧은 글과 줄 폭 글과 여러 줄 글.
 //                    위로 올려 읽는 동안에는 몸 뒤만 판 색으로 받친다: 글이 비치지 않고, 독의 판이 올라와 이동 알약을 자르지도 않는다.
-//   한 번만 말한다   1:1에서 일하는 동안 지금을 말하는 줄은 입력창 위 줄 하나이고, 화면 읽기가 듣는 말도 하나다. 내 글 아래에는 빈 자리도 없다.
+//   한 번만 말한다   1:1과 두 사람 · 에이전트의 대화(#8097)에서 일하는 동안 지금을 말하는 줄은 입력창 위 줄 하나이고, 화면 읽기가 듣는 말도 하나다. 내 글 아래에는 빈 자리도 없다.
 //   움직이지 않는다  위를 읽는 동안에도 맨 아래에서도, 시작 · 단계 바뀜에 읽던 글이 0px 움직인다. 끝날 때는 답과 함께 한 번이고 그 뒤로 0px다.
 //   오른쪽 끝        내 글의 실패 줄은 말풍선과 같은 오른쪽 끝에 서고, 채널의 부탁 카드는 폭을 그대로 받는다.
 // =============================================================================
 
 const WIDTHS = [1440, 1280, 900, 390] as const;
+/** 답이 대화에 바로 서는 곳 둘: 에이전트와의 1:1, 두 사람과 에이전트(#8097). */
+const TALKS = ENGINES.flatMap((engine) => (["dm", "pair"] as const).map((room) => [engine, room] as const));
 const CACHE = `/tmp/oort-cometto-clear-vite-${process.pid}`;
 const engines = new Map<EngineName, Browser>();
 let server: ViteDevServer | null = null;
@@ -129,11 +131,11 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     await page.close();
   }, 60_000);
 
-  it.each(ENGINES)("%s: 1:1에서는 입력창 위 줄 하나가 한 번만 말하고, 읽던 글이 움직이지 않는다", async (engine) => {
+  it.each(TALKS)("%s · %s: 입력창 위 줄 하나가 한 번만 말하고, 읽던 글이 움직이지 않는다", async (engine, room) => {
     for (const width of [1280, 390]) {
       const page = await open(engine, width);
       await run(page, null);
-      await scene(page, { room: "dm", layout: "bubble", last: 4 });
+      await scene(page, { room, layout: "bubble", last: 4 });
       for (const up of [0, 260]) {
         await run(page, null);
         await page.evaluate((by) => {
@@ -162,12 +164,12 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     }
   }, 120_000);
 
-  it.each(ENGINES)("%s: 끝나면 답과 함께 한 번 움직이고, 끝난 한 줄이 그 자리를 채운다", async (engine) => {
+  it.each(TALKS)("%s · %s: 끝나면 답과 함께 한 번 움직이고, 끝난 한 줄이 그 자리를 채운다", async (engine, room) => {
     const page = await open(engine, 1280);
-    await scene(page, { room: "dm", layout: "bubble", last: 4 });
+    await scene(page, { room, layout: "bubble", last: 4 });
     await run(page, "running");
     await standing(page);
-    await scene(page, { room: "dm", layout: "bubble", last: 4, answered: true });
+    await scene(page, { room, layout: "bubble", last: 4, answered: true });
     const tops = () => page.evaluate(() => (window as never as Global).comettoClear.tops());
     const landed = await tops();
     await run(page, "succeeded");

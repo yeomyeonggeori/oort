@@ -3,6 +3,7 @@ import type { Message } from "../../lib/api";
 import { directionParticle } from "../../lib/koreanParticle";
 import { str } from "../../lib/wire";
 import { agentInviteArrival, agentInviteJosa } from "../hostedAgents/agentInvite";
+import { GONE_AGENT_LABEL_KEY } from "../workspace/directory";
 import {
   CHANNEL_AUTOMATION_NOTICE_KINDS,
   EVENT_SUBSCRIPTION_CHANNEL_NOTICE_KIND,
@@ -88,6 +89,12 @@ export function systemLineText(
       const event = str(props, "event");
       if (agent && event === "joined") return formatMessage("timeline.systemLine.agentJoined", { agent, josa: agentInviteJosa(agent) });
       if (agent && event === "removed") return formatMessage("timeline.systemLine.agentRemoved", { agent, josa: agentInviteJosa(agent) });
+      const mode = event === "answer_mode" ? str(props, "answer_mode") : undefined;
+      if (mode === "follow_up" || mode === "called_only") {
+        // 나간 에이전트여도 이 줄은 보는 사람의 언어로 선다. 낱말은 이름표 판의 스위치(`chat.dmAgents.answerAll`)와 같다.
+        const who = agent ?? formatMessage(GONE_AGENT_LABEL_KEY);
+        return formatMessage(mode === "follow_up" ? "timeline.systemLine.answersUntagged" : "timeline.systemLine.answersWhenCalled", { agent: who, josa: agentInviteJosa(who) });
+      }
       // 서버 본문의 「 · 」 뒤는 허락 카드가 이미 한 말이다.
       const tail = body.lastIndexOf(" · ");
       return tail > 0 ? body.slice(0, tail) : body;

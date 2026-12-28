@@ -352,6 +352,7 @@ export function Timeline({
   introFace = peer,
   peerOnlyMine = false,
   dmGroup,
+  answersInTalk = false,
   lastReadSeq,
   unreadCount,
   recoveryMarkers,
@@ -453,6 +454,8 @@ export function Timeline({
   peerOnlyMine?: boolean;
   /** 셋 이상 DM의 참여자 사실(ADR-0217). 소개 문구가 「둘만 봅니다」라 말하지 않게 한다. 1:1이면 비운다. */
   dmGroup?: DmGroupFacts | null;
+  /** 에이전트의 답이 대화에 바로 서는 곳이다(코어 `dmAnswersInTalk`, #8097). 입력칸 위 줄(`ComposerActivityRail`의 `alone`)도 같은 값을 받아야 한다. */
+  answersInTalk?: boolean;
   lastReadSeq?: number | null;
   unreadCount?: number;
   recoveryMarkers?: RecoveryMarker[];
@@ -752,10 +755,10 @@ export function Timeline({
   const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
   const runStatusFor = (message: Message): readonly AgentRunProgress[] | undefined =>
     runStatusForMessage({ message, myMemberId: myMemberIdForFold, directory, runsByMessage });
-  // 부른 글 아래 한 장(#8075). 에이전트와의 1:1 DM은 입력창 위 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지 않는다.
-  const agentDm = channelKind === "dm" && peer?.kind === "agent";
-  const cardsHere = channelKind !== undefined && !agentDm;
-  const answered = useMemo(() => (agentDm ? answeredRuns(messages, directory) : NO_ANSWERS), [agentDm, messages, directory]);
+  // 부른 글 아래 한 장(#8075). 답이 대화에 바로 서는 곳(에이전트와의 1:1, 두 사람과 에이전트)은 입력칸 위 줄과 승인 카드가 제자리에 서는 작업실이라 장이 서지
+  // 않는다. 그래도 스레드에 선 답(옛 서버 · 스레드 안에서 부른 일)은 부른 글 아래의 스레드 줄이 이어 준다: 장이 없으면 행이 그 줄을 그대로 그린다.
+  const cardsHere = channelKind !== undefined && !answersInTalk;
+  const answered = useMemo(() => (answersInTalk ? answeredRuns(messages, directory) : NO_ANSWERS), [answersInTalk, messages, directory]);
   const standingCards = useStandingRequestCards(channelRuns, cardsHere);
 
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
@@ -1605,8 +1608,8 @@ export function Timeline({
               runEnded={isStreamRunEnded(item.message, endedRuns)}
               runStatus={runs}
               standingCards={cardsHere ? standingCards : undefined}
-              showThought={agentDm}
-              railSpeaks={agentDm}
+              showThought={answersInTalk}
+              railSpeaks={answersInTalk}
               answered={runs?.some((run) => answered.has(run.id.toLowerCase()))}
               channelKind={channelKind}
               channelArchived={channelArchived}

@@ -231,6 +231,8 @@
   "timeline.emptyChannel.dmDetailOnlyMe": "Solo tú puedes llamarlo.",
   "timeline.systemLine.agentJoined": "{agent} se unió{josa, select, final {} other {}}",
   "timeline.systemLine.agentRemoved": "Se sacó a {agent}{josa, select, final {} other {}}",
+  "timeline.systemLine.answersUntagged": "{agent} ahora responde sin etiqueta{josa, select, final {} other {}}",
+  "timeline.systemLine.answersWhenCalled": "{agent} ahora solo responde cuando se le llama{josa, select, final {} other {}}",
   "timeline.systemLine.agentInvited": "{actor} invitó a {agent}{josa, select, final {} other {}}",
   "timeline.systemLine.groupCreated": "{actor} creó esta conversación",
   "timeline.systemLine.renamed": "{actor} cambió el nombre de la conversación a “{name}”{josa, select, euro {} other {}}",
