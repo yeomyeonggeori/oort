@@ -6630,16 +6630,6 @@ export const catalog: MessageCatalog = {
       "value": "명에게 보여요"
     }
   ],
-  "timeline.teamAiReply.modelChip": [
-    {
-      "type": 0,
-      "value": "팀 AI · "
-    },
-    {
-      "type": 1,
-      "value": "model"
-    }
-  ],
   "timeline.teamAiReply.onBehalfOf": [
     {
       "type": 1,

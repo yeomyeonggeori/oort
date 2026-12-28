@@ -16,7 +16,7 @@ import { MessageRow } from "./MessageRow";
 // =============================================================================
 // 도우미가 Hermes에 맡겨 끝낸 답의 꼬리 (ADR-0201 증보 v4 P8·P15-A15, #5375).
 //
-//   1. 서버 소유 칩 칸이 있는 에이전트의 도우미 답: 모델 칩 **옆**(같은 줄)에 「{이름} 도움 · 그림」, 아래 「이 답이 쓴 양」.
+//   1. 서버 소유 칩 칸이 있는 에이전트의 도우미 답: 「찾아본 것」 줄 **옆**(없으면 혼자)에 「{이름} 도움 · 그림」, 아래 「이 답이 쓴 양」.
 //   2. 칩 칸이 없는 답(운영 꺼짐·맡기지 않음·실패)과 사람이 같은 키를 쓴 메시지에는 아무것도 새로 서지 않는다.
 //   3. 쓴 양은 run의 `spent` 그대로다(Hermes 횟수·어림 표지). 숫자가 오기 전에도 줄의 자리(보이지 않는 글)는 서 있다.
 //   4. 맡겨 받은 그림은 고정 틀에 선다(그림 바이트가 오기 전에도 같은 틀). 높이를 실제로 재는 것은 브라우저 시험이다.
@@ -160,16 +160,23 @@ function renderRow(message: Message, spent?: AgentRunSpent | null): HTMLElement 
 const SPENT: AgentRunSpent = { promptTokens: 9_000, completionTokens: 3_345, webSearches: 0, estimated: false, delegations: 1 };
 
 describe("Hermes 도움 칩 (P8·A15)", () => {
-  it("서버 소유 칸이 있는 도우미 답: 모델 칩과 같은 줄에 「팀 Hermes 도움 · 그림」", () => {
+  it("서버 소유 칸이 있는 도우미 답: 「팀 Hermes 도움 · 그림」과 쓴 양 줄이 서고, 모델 이름은 없다 (#8097)", () => {
     const view = renderRow(answer(DELEGATED), SPENT);
     const chip = view.querySelector<HTMLElement>('[data-testid="team-ai-delegation-chip"]');
     expect(chip?.textContent).toBe("팀 Hermes 도움 · 그림");
     expect(chip?.dataset.kind).toBe("image");
-    const model = view.querySelector<HTMLElement>('[data-testid="team-ai-model-chip"]');
-    expect(model).not.toBeNull();
-    // 같은 줄(같은 부모)이다: 모델 칩 바로 다음 형제.
-    expect(model?.parentElement).toBe(chip?.parentElement);
-    expect(model?.nextElementSibling).toBe(chip);
+    expect(view.querySelector('[data-testid="team-ai-spent-line"]')).not.toBeNull();
+    // 서버가 모델을 적었어도(DELEGATED) 찾아본 것이 없으면 예전 꼬리는 서지 않고, 칩이 그 줄의 첫 자리다.
+    expect(view.querySelector('[data-testid="team-ai-reply-meta"]')).toBeNull();
+    expect(chip?.previousElementSibling).toBeNull();
+    expect(view.textContent).not.toMatch(/Claude|팀 AI/);
+  });
+
+  it("찾아본 것이 있으면 칩은 그 줄 바로 옆이다", () => {
+    const view = renderRow(answer({ ...DELEGATED, tools_used: [{ name: "search_messages" }] }), SPENT);
+    const tools = view.querySelector<HTMLElement>('[data-testid="team-ai-tools-line"]');
+    expect(tools?.textContent).toContain("찾아본 것: 메시지 검색");
+    expect(tools?.nextElementSibling).toBe(view.querySelector('[data-testid="team-ai-delegation-chip"]'));
   });
 
   it("검색을 맡긴 답은 「… 도움 · 검색」", () => {
@@ -187,21 +194,24 @@ describe("Hermes 도움 칩 (P8·A15)", () => {
   });
 
   it("서버 소유 칸이 없는 답·사람이 같은 키를 쓴 메시지에는 칩도 쓴 양 줄도 없다", () => {
-    const { team_ai_delegated: _omit, ...plain } = DELEGATED;
+    const { team_ai_delegated: _omit, ...plain } = { ...DELEGATED, tools_used: [{ name: "search_messages" }] };
     void _omit;
     const noKey = renderRow(answer(plain), SPENT);
     expect(noKey.querySelector('[data-testid="team-ai-delegation-chip"]')).toBeNull();
     expect(noKey.querySelector('[data-testid="team-ai-spent"]')).toBeNull();
-    // 예전 꼬리(모델 칩)는 그대로 선다.
-    expect(noKey.querySelector('[data-testid="team-ai-model-chip"]')).not.toBeNull();
+    // 예전 꼬리(찾아본 것)는 그대로 선다.
+    expect(noKey.querySelector('[data-testid="team-ai-tools-line"]')).not.toBeNull();
     act(() => root?.unmount());
     root = null;
     host?.remove();
 
-    const forged = renderRow(answer(DELEGATED, { authorMemberId: ME }), SPENT);
+    const forged = renderRow(
+      answer({ ...DELEGATED, tools_used: [{ name: "search_messages" }] }, { authorMemberId: ME }),
+      SPENT
+    );
     expect(forged.querySelector('[data-testid="team-ai-delegation-chip"]')).toBeNull();
     expect(forged.querySelector('[data-testid="team-ai-spent"]')).toBeNull();
-    expect(forged.querySelector('[data-testid="team-ai-model-chip"]')).toBeNull();
+    expect(forged.querySelector('[data-testid="team-ai-reply-meta"]')).toBeNull();
   });
 });
 

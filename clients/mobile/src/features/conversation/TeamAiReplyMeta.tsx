@@ -7,16 +7,17 @@ import {
   TEAM_AI_SOURCES_LABEL_KEY,
   type TeamAiReplyMeta as Meta,
 } from '@momo/core/features/timeline/teamAiReply';
-import {font, line, PRESSED_OPACITY, radius, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, line, PRESSED_OPACITY, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
 import {openLink} from './MessageBody';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
-// 도우미 답 아래의 꼬리 — 폰 (ADR-0201 증보 v2 H4·H5·H9-I9, #3893).
+// 도우미 답 아래의 꼬리 — 폰 (ADR-0201 증보 v2 H4·H5, #3893).
 //
-// 판정과 문구는 웹과 같은 코어(`teamAiReply.ts`)다. 렌더만 폰 고유다.
+// 판정과 문구는 웹과 같은 코어(`teamAiReply.ts`)다. 렌더만 폰 고유다. 어떤 모델이 답했는지는 그리지도
+// 읽지도 않는다(ADR-0201 증보 2026-12-28, #8097).
 //
 // 행은 접근성 원소 하나라(`MessageRow` 의 `accessible` 뿌리) 이 꼬리의 글과 출처 링크에
 // VoiceOver 가 따로 닿지 않는다. 그래서 글은 `teamAiReplySpoken` 으로 행의 낭독 라벨에
@@ -64,21 +65,10 @@ export function TeamAiReplyMeta({meta}: {meta: Meta}): React.JSX.Element {
             : null}
         </View>
       ) : null}
-      {meta.toolsLine !== null || meta.modelChip !== null ? (
-        <View style={styles.topLine}>
-          {meta.toolsLine !== null ? (
-            <Sentence style={styles.meta} testID="team-ai-tools-line">
-              {meta.toolsLine}
-            </Sentence>
-          ) : null}
-          {meta.modelChip !== null ? (
-            <View style={styles.chip} testID="team-ai-model-chip">
-              <Text style={styles.chipLabel} numberOfLines={1}>
-                {meta.modelChip}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+      {meta.toolsLine !== null ? (
+        <Sentence style={styles.meta} testID="team-ai-tools-line">
+          {meta.toolsLine}
+        </Sentence>
       ) : null}
       {meta.citations.length > 0 ? (
         <View style={styles.sources} testID="team-ai-citations">
@@ -116,7 +106,6 @@ export function teamAiReplySpoken(
   const parts: string[] = [];
   if (meta.appsSpoken !== null) parts.push(meta.appsSpoken);
   if (meta.toolsSpoken !== null) parts.push(meta.toolsSpoken);
-  if (meta.modelChip !== null) parts.push(meta.modelChip);
   if (meta.citations.length > 0) {
     parts.push(formatMessage('timeline.teamAiReply.sourcesCount', {count: meta.citations.length}));
   }
@@ -186,27 +175,7 @@ function build(color: Palette) {
     notice: {marginTop: space.xs, gap: space.xs},
     noticeText: {fontSize: font.meta, lineHeight: line.meta, color: color.text},
     noticeAction: {minHeight: TOUCH_TARGET, justifyContent: 'center'},
-    topLine: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: space.sm,
-    },
     meta: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
-    // 큰 글자에서 칩이 행 밖으로 넘치지 않게: 줄어들 수 있고 행 폭을 넘지 않는다.
-    chip: {
-      flexShrink: 1,
-      maxWidth: '100%',
-      paddingHorizontal: space.sm,
-      borderRadius: radius.sm,
-      backgroundColor: color.surfaceMuted,
-    },
-    chipLabel: {
-      fontSize: font.caption,
-      lineHeight: line.caption,
-      fontWeight: '600',
-      color: color.textMuted,
-    },
     sources: {gap: space.xs},
     source: {
       minHeight: TOUCH_TARGET,
