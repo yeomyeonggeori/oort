@@ -19,9 +19,11 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use fixture::{
-    assert_the_door_is_closed, first_answer, refresh_token_of, rpc, rpc_in, seed, spent_code_of,
-    start_server, subscribe_params, unsubscribe_params, workspace_switch, Era, Hosted, CALLBACK,
-    CLIENT_ID, ERAS, EVENT_NAME, ISSUER, PATH, RECEIVER_HOST, REDIRECT_URI, SECRET,
+    assert_the_door_is_closed, consent_decision, consent_preview, exchange, first_answer, person,
+    put_switch, refresh_token_of, rpc, rpc_in, seed, seed_in, sign_in_request, spent_code_of,
+    start_server, subscribe_params, switch_lines, switch_row, unsubscribe_params,
+    waiting_connection, workspace_switch, Era, Hosted, CALLBACK, CLIENT_ID, ERAS, EVENT_NAME,
+    ISSUER, PATH, RECEIVER_HOST, REDIRECT_URI, SCOPES, SECRET,
 };
 use momo_db::sqlx;
 use momo_db::PgPool;
@@ -672,6 +674,7 @@ async fn ev_t5_a_subscription_that_ends_leaves_one_line_that_says_why() {
         ("a refresh token used twice", Some("grant_revoked"), false),
         ("a code used twice", Some("grant_revoked"), false),
         ("the host revokes", Some("grant_revoked"), false),
+        ("a call on a dead credential", Some("grant_revoked"), false),
         ("the host unsubscribes", None, false),
     ] {
         let hosted = subscribed(&su, &base).await;
@@ -719,6 +722,16 @@ async fn ev_t5_a_subscription_that_ends_leaves_one_line_that_says_why() {
             "the host revokes" => vec![client
                 .post(format!("{base}/v1/oauth/revoke"))
                 .form(&form(&[("token", &refresh)]))],
+            "a call on a dead credential" => {
+                take_back_access(&su, &hosted).await;
+                assert_eq!(
+                    rows(&su, "agent_port_event_subscription", hosted.connection).await,
+                    1,
+                    "control: taking it back alone ends nothing"
+                );
+                assert_eq!(call(&base, &hosted.bearer).await, 401);
+                Vec::new()
+            }
             _ => {
                 let (status, _) = ask(
                     &base,
@@ -770,6 +783,562 @@ async fn ev_t5_a_subscription_that_ends_leaves_one_line_that_says_why() {
             .collect();
         assert_eq!(lines, expected, "{road}");
     }
+}
+
+/// Someone takes the access token back by hand. The refresh token stays good.
+async fn take_back_access(su: &PgPool, hosted: &Hosted) {
+    let taken = sqlx::query(
+        "UPDATE token SET revoked_at = now() \
+          WHERE hosted_connection_id = $1 AND credential_class = 'hosted_oauth_access'",
+    )
+    .bind(hosted.connection)
+    .execute(su)
+    .await
+    .expect("take the access token back");
+    assert_eq!(taken.rows_affected(), 1);
+}
+
+/// One ordinary Agent Port call: its status.
+async fn call(base: &str, bearer: &str) -> u16 {
+    rpc(base, bearer, "tools/list", json!(3), json!({})).await.0
+}
+
+/// What the connection of `hosted` reads as, and every line its end wrote.
+async fn left_behind(su: &PgPool, hosted: &Hosted) -> Value {
+    sqlx::query_scalar(
+        "SELECT jsonb_build_object( \
+           'status', hc.status::text, \
+           'paused', (SELECT ap.paused FROM agent_profile ap \
+                       WHERE ap.agent_member_id = hc.agent_member_id), \
+           'live_credentials', (SELECT count(*) FROM token t \
+              WHERE t.hosted_connection_id = hc.id AND t.revoked_at IS NULL), \
+           'evidence', (SELECT jsonb_agg(ar.evidence) FROM hosted_agent_connection_artifact ar \
+              WHERE ar.connection_id = hc.id AND ar.evidence IS NOT NULL), \
+           'lines', (SELECT jsonb_agg(line ORDER BY line) FROM ( \
+              SELECT a.action || ' ' || COALESCE(a.detail->>'reason', a.detail->>'trigger', \
+                                                 a.detail->>'revoked_credential_count') AS line \
+                FROM audit_log a \
+               WHERE a.workspace_id = hc.workspace_id AND a.target_id = hc.id \
+                 AND a.action IN ('agent_port.events.ended', 'hosted_agent.oauth.token_revoked', \
+                                  'hosted_agent.connection.disconnect_started')) l)) \
+           FROM hosted_agent_connection hc WHERE hc.id = $1",
+    )
+    .bind(hosted.connection)
+    .fetch_one(su)
+    .await
+    .expect("what is left")
+}
+
+/// EV6 (ADR-0162 증보 21 DP2, HAP-E6): a host that signs out has ended the connection, and it reads so
+/// at once. Nothing waits for a next call, which a host that left does not make. Either half of the
+/// pair ends all of it, a second time adds nothing, and the lines count what was really taken back.
+/// RED: `revoke` that takes back the credentials alone (the connection stays `active`).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t5_a_host_that_signs_out_leaves_an_ended_connection() {
+    let (su, base) = setup().await;
+    for half in ["refresh", "access"] {
+        let hosted = subscribed(&su, &base).await;
+        assert_eq!(left_behind(&su, &hosted).await["status"], "active");
+        let token = match half {
+            "refresh" => refresh_token_of(&hosted),
+            _ => hosted.bearer.clone(),
+        };
+        for _ in 0..2 {
+            let revoked = reqwest::Client::new()
+                .post(format!("{base}/v1/oauth/revoke"))
+                .form(&[("client_id", CLIENT_ID), ("token", token.as_str())])
+                .send()
+                .await
+                .expect("revoke");
+            assert_eq!(revoked.status().as_u16(), 200);
+            assert_eq!(
+                left_behind(&su, &hosted).await,
+                json!({
+                    "status": "cleanup_pending",
+                    "paused": true,
+                    "live_credentials": 0,
+                    "evidence": ["oort revoked 2 hosted credential(s) on this connection"],
+                    "lines": [
+                        "agent_port.events.ended grant_revoked",
+                        "hosted_agent.connection.disconnect_started host_revoked",
+                        "hosted_agent.oauth.token_revoked 2",
+                    ],
+                }),
+                "{half}"
+            );
+        }
+        assert_eq!(call(&base, &hosted.bearer).await, 401);
+        assert_eq!(
+            left_behind(&su, &hosted).await["lines"]
+                .as_array()
+                .map(Vec::len),
+            Some(3),
+            "{half}: the refused call finds nothing more to end"
+        );
+    }
+}
+
+/// Wait until one backend stands behind another for a hosted connection's row.
+async fn someone_waits_for_the_connection(su: &PgPool) {
+    for _ in 0..200 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+              WHERE datname = current_database() AND wait_event_type = 'Lock' \
+                AND query LIKE '%hosted_agent_connection%'",
+        )
+        .fetch_one(su)
+        .await
+        .expect("who waits");
+        if waiting > 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("nobody waits for the connection");
+}
+
+/// EV6 · EV10 · HAP-E6, both places where a call finds its own credential dead: before the call is
+/// admitted, and after it was, when the credential goes while the call waits for the connection. Each
+/// ends the connection once and says so in one line that names the host. RED: ending the subscription
+/// after the change of state in `end_fallen_connection_in_tx` (the trigger has taken the row by then).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t5_a_call_that_finds_its_credential_dead_ends_the_connection_with_its_line() {
+    let (su, base) = setup().await;
+    for road in ["before the call", "while the call waits"] {
+        let hosted = subscribed(&su, &base).await;
+        if road == "before the call" {
+            take_back_access(&su, &hosted).await;
+            assert_eq!(call(&base, &hosted.bearer).await, 401);
+        } else {
+            let mut other = su.begin().await.expect("another transaction");
+            sqlx::query("SELECT 1 FROM hosted_agent_connection WHERE id = $1 FOR UPDATE")
+                .bind(hosted.connection)
+                .execute(&mut *other)
+                .await
+                .expect("it holds the connection");
+            let (to, bearer) = (base.clone(), hosted.bearer.clone());
+            let waiting = tokio::spawn(async move { call(&to, &bearer).await });
+            someone_waits_for_the_connection(&su).await;
+            sqlx::query(
+                "UPDATE token SET revoked_at = now() \
+                  WHERE hosted_connection_id = $1 AND credential_class = 'hosted_oauth_access'",
+            )
+            .bind(hosted.connection)
+            .execute(&mut *other)
+            .await
+            .expect("and takes the access token back");
+            other.commit().await.expect("commit");
+            assert_eq!(waiting.await.expect("the call"), 401);
+        }
+        assert_eq!(
+            left_behind(&su, &hosted).await,
+            json!({
+                "status": "cleanup_pending",
+                "paused": true,
+                "live_credentials": 0,
+                "evidence": ["oort revoked 1 hosted credential(s) on this connection"],
+                "lines": [
+                    "agent_port.events.ended grant_revoked",
+                    "hosted_agent.connection.disconnect_started credential_invalidated",
+                ],
+            }),
+            "{road}"
+        );
+    }
+}
+
+/// HAP-E6 (ADR-0162 증보 21 DP3): a call on a credential that was taken back, and a renewal that
+/// replaces that credential, at the same moment. The renewal came first, so the call ends nothing.
+/// RED: dropping `FOR UPDATE OF hc` from `lock_connection_of_dead_credential_in_tx`: the call judges
+/// the connection as it was before the renewal, and ends the renewed one.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn ev_t5_a_renewal_that_came_first_is_not_ended_by_the_credential_it_replaced() {
+    let (su, base) = setup().await;
+    let hosted = subscribed(&su, &base).await;
+    take_back_access(&su, &hosted).await;
+    let mut renewal = su.begin().await.expect("the renewal's transaction");
+    sqlx::query("SELECT 1 FROM hosted_agent_connection WHERE id = $1 FOR UPDATE")
+        .bind(hosted.connection)
+        .execute(&mut *renewal)
+        .await
+        .expect("it holds the connection");
+    let (to, bearer) = (base.clone(), hosted.bearer.clone());
+    let late = tokio::spawn(async move { call(&to, &bearer).await });
+    someone_waits_for_the_connection(&su).await;
+    sqlx::query(
+        "WITH next AS ( \
+           INSERT INTO token (workspace_id, actor_member_id, kind, token_hash, scopes, label, \
+                              credential_class, hosted_connection_id, audience, expires_at, \
+                              oauth_client_id, oauth_request_id) \
+           SELECT workspace_id, actor_member_id, kind, digest(id::text, 'sha256'), scopes, label, \
+                  credential_class, hosted_connection_id, audience, now() + interval '30 minutes', \
+                  oauth_client_id, oauth_request_id \
+             FROM token WHERE hosted_connection_id = $1 AND credential_class = 'hosted_oauth_access' \
+           RETURNING id) \
+         UPDATE hosted_agent_connection SET active_token_id = (SELECT id FROM next) WHERE id = $1",
+    )
+    .bind(hosted.connection)
+    .execute(&mut *renewal)
+    .await
+    .expect("the next access token");
+    renewal.commit().await.expect("commit");
+    assert_eq!(late.await.expect("the late call"), 401);
+    assert_eq!(
+        left_behind(&su, &hosted).await,
+        json!({"status": "active", "paused": false, "live_credentials": 2,
+               "evidence": null, "lines": null})
+    );
+    assert_eq!(
+        rows(&su, "agent_port_event_subscription", hosted.connection).await,
+        1
+    );
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0162 증보 23: an admin who approves a sign-in turns the workspace's signals on
+// ---------------------------------------------------------------------------
+
+/// AS-T1: one approval is all it takes. The screen says so first and reading it moves nothing; then the
+/// switch is open by the approver's hand, one line says through which connection, and the host, which
+/// nobody told anything, subscribes. The next approval finds it open and adds no line. RED: leaving out
+/// `open_switch_with_approval_in_tx` in `decide`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn as_t1_an_admins_approval_opens_the_switch_and_the_host_subscribes() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, true).await;
+    let mut before = None;
+    for nth in 0..2 {
+        let connection = waiting_connection(&base, &hosted).await;
+        let request = sign_in_request(&base).await;
+        let (status, shown) =
+            consent_preview(&base, hosted.workspace, &hosted.human_jwt, &request).await;
+        assert_eq!(status, 200, "{shown}");
+        assert_eq!(shown["turnsOnSignals"], true, "{nth}: {shown}");
+        assert_eq!(switch_row(&su, hosted.workspace).await, before, "{nth}");
+        let (status, decision) = consent_decision(
+            &base,
+            hosted.workspace,
+            &hosted.human_jwt,
+            "approve",
+            &request,
+            connection,
+            &SCOPES,
+        )
+        .await;
+        assert_eq!(status, 200, "{decision}");
+        let row = switch_row(&su, hosted.workspace).await.expect("a row");
+        if nth == 0 {
+            assert_eq!((row.0, row.1), (true, hosted.human));
+            assert_eq!(
+                switch_lines(&su, hosted.workspace).await,
+                [(
+                    Some(hosted.human),
+                    json!({"schema": "momo.agent_port.events.switch_changed.v1",
+                           "enabled": true, "subscriptions_ended": 0,
+                           "via": "oauth_consent", "connection_id": connection}),
+                )]
+            );
+            let newcomer = Hosted {
+                connection,
+                bearer: exchange(&base, &decision).await,
+                ..hosted.clone()
+            };
+            let sender = tokio::spawn(answer_verification(su.clone(), None));
+            let (status, answer) = ask(
+                &base,
+                &newcomer,
+                Era::Legacy,
+                "events/subscribe",
+                subscribe_params(CALLBACK),
+            )
+            .await;
+            sender.await.expect("sender stand-in");
+            assert_eq!(status, 200, "{answer}");
+            assert_eq!(
+                rows(&su, "agent_port_event_subscription", connection).await,
+                1
+            );
+        } else {
+            assert_eq!(Some(&row), before.as_ref(), "the second approval");
+            assert_eq!(switch_lines(&su, hosted.workspace).await.len(), 1);
+        }
+        before = Some(row);
+    }
+}
+
+/// AS-T2 · AS3: a switch an admin has set is that admin's word, off or on. The screen reads it out, and
+/// the approval of another admin leaves the row (who, when) and the lines as they were. RED: `DO UPDATE
+/// SET enabled = true` in `open_unset_workspace_switch_in_tx`, or a preview that reads "no row" and
+/// "off" as one.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn as_t2_a_switch_an_admin_has_set_stays_as_it_is() {
+    let (su, base) = setup().await;
+    for chosen in [false, true] {
+        let hosted = seed(&su, true).await;
+        let (_, other_jwt) = person(&su, &hosted, "admin").await;
+        for enabled in [!chosen, chosen] {
+            put_switch(&base, hosted.workspace, &other_jwt, enabled).await;
+        }
+        let row = switch_row(&su, hosted.workspace).await;
+        assert_eq!(row.as_ref().map(|row| row.0), Some(chosen));
+        let lines = switch_lines(&su, hosted.workspace).await;
+
+        let connection = waiting_connection(&base, &hosted).await;
+        let request = sign_in_request(&base).await;
+        let (_, shown) =
+            consent_preview(&base, hosted.workspace, &hosted.human_jwt, &request).await;
+        assert_eq!(shown["turnsOnSignals"], chosen, "{shown}");
+        assert_eq!(shown["signalsReachOthers"], i64::from(chosen), "{shown}");
+        let (status, decision) = consent_decision(
+            &base,
+            hosted.workspace,
+            &hosted.human_jwt,
+            "approve",
+            &request,
+            connection,
+            &SCOPES,
+        )
+        .await;
+        assert_eq!(status, 200, "{decision}");
+        assert_eq!(switch_row(&su, hosted.workspace).await, row, "{chosen}");
+        assert_eq!(switch_lines(&su, hosted.workspace).await, lines, "{chosen}");
+    }
+}
+
+/// AS3 · EV8: in a workspace where nobody has set the switch, "off" is off already, and an admin who says
+/// it all the same has decided something: an approval no longer opens the switch. So it leaves its line,
+/// once. RED: `set_workspace_switch_in_tx` that reads "no row" as "off".
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn as_t2_the_first_off_of_a_workspace_leaves_its_line() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, true).await;
+    let line = [(
+        Some(hosted.human),
+        json!({"schema": "momo.agent_port.events.switch_changed.v1",
+               "enabled": false, "subscriptions_ended": 0}),
+    )];
+    for nth in ["first", "again"] {
+        put_switch(&base, hosted.workspace, &hosted.human_jwt, false).await;
+        assert_eq!(switch_lines(&su, hosted.workspace).await, line, "{nth}");
+    }
+    let connection = waiting_connection(&base, &hosted).await;
+    let request = sign_in_request(&base).await;
+    let (_, shown) = consent_preview(&base, hosted.workspace, &hosted.human_jwt, &request).await;
+    assert_eq!(shown["turnsOnSignals"], false, "{shown}");
+    let (status, decision) = consent_decision(
+        &base,
+        hosted.workspace,
+        &hosted.human_jwt,
+        "approve",
+        &request,
+        connection,
+        &SCOPES,
+    )
+    .await;
+    assert_eq!(status, 200, "{decision}");
+    let row = switch_row(&su, hosted.workspace).await.expect("a row");
+    assert!(!row.0, "the approval leaves it off");
+    assert_eq!(switch_lines(&su, hosted.workspace).await, line);
+}
+
+/// AS-T5 · AS1: the switch is the whole workspace's, so the screen says how many other sign-ins it
+/// reaches: the ones attached now, a host resting past its access token among them. Not one that has
+/// nothing left to renew with, a connection with a fixed key, one in another workspace, or the one that
+/// waits. And open is not sent: another host gets nothing until it subscribes by itself. RED:
+/// `count_attached_sign_ins_in_tx` without `auth_mode` (3), or with the access token's own end (1).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn as_t5_the_screen_counts_the_other_sign_ins_and_each_subscribes_by_itself() {
+    let (su, base) = setup().await;
+    let other = seed(&su, true).await;
+    let resting = seed_in(&su, other.workspace, true).await;
+    let gone = seed_in(&su, other.workspace, true).await;
+    for (connection, class) in [
+        (resting.connection, "hosted_oauth_access"),
+        (gone.connection, "hosted_oauth_access"),
+        (gone.connection, "hosted_oauth_refresh"),
+    ] {
+        let passed = sqlx::query(
+            "UPDATE token SET expires_at = now() - interval '1 minute' \
+              WHERE hosted_connection_id = $1 AND credential_class = $2",
+        )
+        .bind(connection)
+        .bind(class)
+        .execute(&su)
+        .await
+        .expect("turn the clock");
+        assert_eq!(passed.rows_affected(), 1, "{class}");
+    }
+    seed_in(&su, other.workspace, false).await;
+    seed(&su, true).await;
+
+    let connection = waiting_connection(&base, &other).await;
+    let request = sign_in_request(&base).await;
+    let (status, shown) = consent_preview(&base, other.workspace, &other.human_jwt, &request).await;
+    assert_eq!(status, 200, "{shown}");
+    assert_eq!(
+        (&shown["turnsOnSignals"], &shown["signalsReachOthers"]),
+        (&json!(true), &json!(2)),
+        "{shown}"
+    );
+    let (status, decision) = consent_decision(
+        &base,
+        other.workspace,
+        &other.human_jwt,
+        "approve",
+        &request,
+        connection,
+        &SCOPES,
+    )
+    .await;
+    assert_eq!(status, 200, "{decision}");
+    let row = switch_row(&su, other.workspace).await.expect("a row");
+    assert!(row.0, "the approval opened it");
+    for table in [
+        "agent_port_event_subscription",
+        "agent_port_event_verification",
+    ] {
+        assert_eq!(rows(&su, table, other.connection).await, 0, "{table}");
+    }
+    let sender = tokio::spawn(answer_verification(su.clone(), None));
+    let (status, answer) = ask(
+        &base,
+        &other,
+        Era::Modern,
+        "events/subscribe",
+        subscribe_params(CALLBACK),
+    )
+    .await;
+    sender.await.expect("sender stand-in");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(
+        rows(&su, "agent_port_event_subscription", other.connection).await,
+        1
+    );
+}
+
+/// AS-T4 · AS2: only an approval that stands moves the switch. Refusals are committed too (their lines
+/// stay), so each of these would open it if it were opened anywhere but where the approval stands. RED:
+/// calling `open_switch_with_approval_in_tx` before the ledger has answered.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn as_t4_a_decision_that_does_not_stand_moves_nothing() {
+    let (su, base) = setup().await;
+    for road in ["denied", "a scope nobody asked for", "too late", "twice"] {
+        let hosted = seed(&su, true).await;
+        let connection = waiting_connection(&base, &hosted).await;
+        let request = sign_in_request(&base).await;
+        let decide = |verb: &'static str, scopes: Vec<&'static str>| {
+            let (base, request, hosted) = (&base, &request, &hosted);
+            async move {
+                consent_decision(
+                    base,
+                    hosted.workspace,
+                    &hosted.human_jwt,
+                    verb,
+                    request,
+                    connection,
+                    &scopes,
+                )
+                .await
+                .0
+            }
+        };
+        let (status, expected) = match road {
+            "denied" => (decide("deny", Vec::new()).await, 200),
+            "a scope nobody asked for" => {
+                let wider = SCOPES.into_iter().chain(["workspace:initiate"]).collect();
+                (decide("approve", wider).await, 400)
+            }
+            "too late" => {
+                sqlx::query(
+                    "UPDATE hosted_agent_connection \
+                        SET pairing_expires_at = now() - interval '1 second' WHERE id = $1",
+                )
+                .bind(connection)
+                .execute(&su)
+                .await
+                .expect("the deadline passes");
+                (decide("approve", SCOPES.to_vec()).await, 409)
+            }
+            _ => {
+                assert_eq!(decide("approve", SCOPES.to_vec()).await, 200, "control");
+                sqlx::query("DELETE FROM agent_port_event_switch WHERE workspace_id = $1")
+                    .bind(hosted.workspace)
+                    .execute(&su)
+                    .await
+                    .expect("as if nobody had set it");
+                (decide("approve", SCOPES.to_vec()).await, 409)
+            }
+        };
+        assert_eq!(status, expected, "{road}");
+        assert_eq!(switch_row(&su, hosted.workspace).await, None, "{road}");
+        let lines = switch_lines(&su, hosted.workspace).await.len();
+        assert_eq!(lines, usize::from(road == "twice"), "{road}");
+    }
+}
+
+/// AS2 · ADR-0229 R93: the switch is the admins' alone. A member who approves the sign-in of an agent
+/// of their own does not move it, and the screen says nothing will be sent. Control: the same member's
+/// screen says it will, once an admin has turned it on, and does not count the connections of others
+/// (R04). RED: dropping `approver_is_admin` from either half, or from the count.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
+async fn as_t1_an_approval_by_somebody_who_is_no_admin_moves_nothing() {
+    let (su, base) = setup().await;
+    let hosted = seed(&su, true).await;
+    let (member, member_jwt) = person(&su, &hosted, "member").await;
+    let connection = waiting_connection(&base, &hosted).await;
+    sqlx::query(
+        "UPDATE agent SET classification = 'personal', classification_status = 'classified', \
+                classification_source = 'self_registration', classified_at = now(), \
+                owner_human_id = $2, personal_external_owner_id = $2, \
+                co_managing_owner_id = NULL \
+          WHERE member_id = (SELECT agent_member_id FROM hosted_agent_connection WHERE id = $1)",
+    )
+    .bind(connection)
+    .bind(member)
+    .execute(&su)
+    .await
+    .expect("the member's own agent");
+    let request = sign_in_request(&base).await;
+    let shown = |on: bool| {
+        let (base, request, member_jwt) = (&base, &request, &member_jwt);
+        async move {
+            let (status, shown) =
+                consent_preview(base, hosted.workspace, member_jwt, request).await;
+            assert_eq!(status, 200, "{shown}");
+            assert_eq!(shown["turnsOnSignals"], on, "{shown}");
+            assert_eq!(shown["signalsReachOthers"], 0, "{shown}");
+        }
+    };
+    workspace_switch(&su, &hosted, true).await;
+    shown(true).await;
+    sqlx::query("DELETE FROM agent_port_event_switch WHERE workspace_id = $1")
+        .bind(hosted.workspace)
+        .execute(&su)
+        .await
+        .expect("nobody has set it");
+    shown(false).await;
+    let (status, decision) = consent_decision(
+        &base,
+        hosted.workspace,
+        &member_jwt,
+        "approve",
+        &request,
+        connection,
+        &SCOPES,
+    )
+    .await;
+    assert_eq!(status, 200, "{decision}");
+    assert_eq!(switch_row(&su, hosted.workspace).await, None);
+    assert_eq!(switch_lines(&su, hosted.workspace).await, []);
 }
 
 /// EV-T8 · EV9 from the doorbell side over HTTP: a connection whose host holds an event

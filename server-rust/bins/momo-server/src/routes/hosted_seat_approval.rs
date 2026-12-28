@@ -81,8 +81,8 @@ pub enum SeatNotApproved {
     DoorClosed,
     /// The caller could not approve the card here: not in the channel, or not a person's full session.
     ApproverNotEligible,
-    /// No live, proved connection, or the agent is paused, answers its owner alone, or works with one person's
-    /// connected apps.
+    /// No live, proved connection, or the agent is paused or archived, answers its owner alone, or works with one
+    /// person's connected apps.
     ConnectionNotReady,
     /// A guest is in the channel, or it is confidential.
     ChannelNotEligible,

@@ -2382,8 +2382,12 @@ to check and turn on.
    is not on the list, the api's log (`oort_compose logs api`) names it; the
    answer to the host does not, and the audit line holds only the reason,
    `not_allowlisted`.
-3. **The workspace switch.** Turned on from a human admin session
-   (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3). There is no screen
+3. **The workspace switch.** It opens together with a workspace admin's
+   approval of the host's sign-in (ADR-0162 amendment 23), so a workspace that
+   connects its first host has nothing to do here. Turn it on by hand where the
+   connection was approved on an older image, or where an admin has turned it
+   off: an approval leaves that as it is. From a human admin session
+   (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3); there is no screen
    for it yet.
 
    ```sh
@@ -2398,7 +2402,8 @@ to check and turn on.
    connection with a doorbell is refused a subscription, so unregister the
    doorbell first (§3.3.17.3).
 
-**Gate:** step 3 answers `{"enabled":true,"installEnabled":true}`, and
+**Gate:** a `GET` of the same address (or step 3) answers
+`{"enabled":true,"installEnabled":true}`, and
 `oort_compose logs webhook-sender` has no `agent port event drain idle`. Once
 the host has subscribed,
 `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal`
@@ -2414,6 +2419,10 @@ When a subscription's lifetime runs out, the workspace switch goes off, the
 connection is disconnected or its sign-in is revoked, one audit line,
 `agent_port.events.ended`, says so with the receiving host and the reason:
 `expired`, `switch_off`, `disconnected` or `grant_revoked`.
+
+A host that signs out by itself (`POST /v1/oauth/revoke`) ends its connection
+in the same request: `connection.status` is `cleanup_pending`, as after a
+disconnect (§3.3.18.1).
 
 #### 3.3.18 Take the data with you
 

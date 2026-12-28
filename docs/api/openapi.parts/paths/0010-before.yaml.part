@@ -9674,6 +9674,8 @@ paths:
         exactly one agent, so a non-member learns nothing about the room.
         For a guest and an agent that runs outside this server it is
         `not_approvable` (ADR-0219 D8), unless the agent answers its owner only.
+        It is `not_approvable` too while an agent whose connection covers this DM
+        is paused.
         `canSend` (ADR-0241 D6) says of any DM, also one without an agent,
         whether the caller can say something new in it now. A send is judged by
         the same rule and is refused with 409 `dm_unavailable` where this is

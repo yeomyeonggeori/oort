@@ -216,12 +216,12 @@ pub use hosted_connection::{
 pub use hosted_disconnect::{
     acknowledge_hosted_artifact_in_tx, artifact_audit_detail, complete_hosted_disconnect_in_tx,
     count_unresolved_required_artifacts_in_tx, expected_action_for_kind,
-    list_hosted_artifacts_in_tx, reconcile_dead_hosted_credential_in_tx,
+    list_hosted_artifacts_in_tx, lock_connection_of_dead_credential_in_tx,
     reconcile_hosted_connection_in_tx, start_hosted_disconnect_in_tx, stored_disposition,
     validate_artifact_evidence, validate_artifact_seeds, validate_artifact_status, HostedArtifact,
     HostedArtifactAck, HostedArtifactAcknowledged, HostedArtifactAcknowledgement,
     HostedArtifactInputError, HostedArtifactSeed, HostedDisconnectCompletion,
-    HostedDisconnectStart, HostedDisconnectStarted, HOSTED_ARTIFACT_KINDS,
+    HostedDisconnectStart, HostedDisconnectStarted, HostedReconciliation, HOSTED_ARTIFACT_KINDS,
     HOSTED_DISCONNECTABLE_STATES, MAX_ARTIFACT_EVIDENCE_BYTES, MAX_ARTIFACT_ITEMS,
     MAX_ARTIFACT_REF_BYTES,
 };
