@@ -137,6 +137,10 @@ describe("에이전트 추가", () => {
     for (const room of [dm(["me", "com"]), dm(["me", "com", "dot"]), dm(["me"]), dm(["me", "yun"], { kind: "public" }), dm(["me", "yun"], { archivedAtMs: 1 }), null])
       expect(dmAgentPicks(room, directory, "me")).toEqual([]);
     expect(dmAgentPicks(dm(["me", "yun"]), directory, "me").map((pick) => pick.member.id)).toEqual(["com", "dot", "mus"]);
+    // 게스트는 부르지 못한다. 함께 있는 상대가 게스트인 것은 상관없다.
+    const as = (id: string) => makeDirectory([{ ...me, role: id === "me" ? "guest" : "member" }, { ...yun, role: id === "yun" ? "guest" : "member" }, com]);
+    expect(dmAgentPicks(dm(["me", "yun"]), as("me"), "me")).toEqual([]);
+    expect(dmAgentPicks(dm(["me", "yun"]), as("yun"), "me")).toHaveLength(1);
   });
 
   it("기다림은 허락 카드에서 읽는다: 하나라도 거절 · 만료 · 거둠이면 끝난 부름이고, 때가 지난 카드는 기다림이 아니다", () => {

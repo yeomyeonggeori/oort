@@ -5131,6 +5131,12 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     case 'shell-latest-agents-old':
     case 'shell-latest-agents-live':
     case 'shell-latest-agents-full':
+    case 'shell-latest-agents-door':
+    case 'shell-latest-agents-door-member':
+    case 'shell-latest-agents-door-guest':
+    case 'shell-latest-agents-door-shut':
+    case 'shell-latest-agents-door-old':
+    case 'shell-latest-agents-door-full':
       // 앱과 같은 언어 시작을 거친다: Hermes 에는 복수형 도구가 없어, 이 단계를 건너뛰면 수가 든 문장이 안전 문구로 떨어진다.
       return (
         <MobileLocaleProvider createController={releaseNotesKo}>

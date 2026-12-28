@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { Check, EllipsisVertical, Pin, SlidersHorizontal, SquareTerminal, UserRound } from "lucide-react";
+import { Check, EllipsisVertical, Pin, SlidersHorizontal, SquareTerminal, UserPlus, UserRound } from "lucide-react";
 import { type Channel, type MembershipRole } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
 import { pinList, type PinListStatus, type PinMap } from "@momo/core/features/timeline/pins";
@@ -106,7 +106,7 @@ export type ChannelHeaderMenuDmAgents = {
   onChanged: () => Promise<unknown>;
 };
 
-type MenuHandOffKey = ChannelActionKey | "pins" | "terminal" | "agent-settings" | "profile";
+type MenuHandOffKey = ChannelActionKey | "pins" | "terminal" | "agent-settings" | "profile" | "add-agent";
 
 export function ChannelHeaderMenu({
   workspaceId,
@@ -120,6 +120,7 @@ export function ChannelHeaderMenu({
   dmAgents,
   onOpenProfile,
   onAgentSettings,
+  onAddAgent,
   triggerRef: externalTriggerRef,
 }: {
   workspaceId: string;
@@ -148,6 +149,11 @@ export function ChannelHeaderMenu({
   onOpenProfile?: { name: string; open: (opener: HTMLElement | null) => void };
   /** 에이전트와의 1:1에서 그 에이전트의 설정으로 가는 문(#8124). 볼 수 없는 사람에게는 넘기지 않는다. 메뉴가 다 내려간 뒤에 부른다. */
   onAgentSettings?: () => void;
+  /**
+   * 사람과의 대화에 에이전트를 부르는 문(#8126, ADR-0217 증보 3). 부를 에이전트가 있는 대화에만 넘긴다. 메뉴가 다 내려간 뒤에 닫히면 초점이 돌아올 ⋮ 단추를 들려
+   * 부르고, 부르는 쪽이 이름 아래에 고르는 목록을 연다.
+   */
+  onAddAgent?: (opener: DialogFocusTarget) => void;
   /** 외부에서 ⋮ 단추에 초점을 돌려놓을 때(예: 관전 도크 닫힘) 넘기는 ref. */
   triggerRef?: MutableRefObject<HTMLButtonElement | null>;
 }) {
@@ -210,7 +216,11 @@ export function ChannelHeaderMenu({
   const pinsText = formatMessage("timeline.pins.listNone");
   const pinMenuLabel = showPinCount ? `${pinsText} ${pinCount}` : pinsText;
   const hasTopTools =
-    pins !== undefined || terminal !== undefined || onAgentSettings !== undefined || onOpenProfile !== undefined;
+    pins !== undefined ||
+    terminal !== undefined ||
+    onAgentSettings !== undefined ||
+    onOpenProfile !== undefined ||
+    onAddAgent !== undefined;
   const hasChannelActions = actions.items("header").length > 0;
 
   return (
@@ -263,6 +273,7 @@ export function ChannelHeaderMenu({
             event.preventDefault();
             if (pending === "profile") onOpenProfile?.open(triggerRef.current);
             if (pending === "agent-settings") onAgentSettings?.();
+            if (pending === "add-agent") onAddAgent?.(triggerOpener);
             if (pending === "pins") setPinListOpen(true);
             if (pending === "topic") setTopicOpen(true);
             if (pending === "memory") setMemoryOpen(true);
@@ -297,6 +308,19 @@ export function ChannelHeaderMenu({
             >
               <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" />
               <span>{formatMessage("timeline.requestCard.agentSettings")}</span>
+            </DropdownMenuItem>
+          )}
+          {onAddAgent !== undefined && (
+            <DropdownMenuItem
+              data-testid="open-add-agent"
+              onSelect={(event) => {
+                event.preventDefault();
+                pendingHandOffRef.current = "add-agent";
+                setOpen(false);
+              }}
+            >
+              <UserPlus className="size-4 shrink-0" aria-hidden="true" />
+              <span>{formatMessage("hostedAgents.quickAdd.mentionAddRow")}</span>
             </DropdownMenuItem>
           )}
           {pins !== undefined && (

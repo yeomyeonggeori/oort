@@ -4,7 +4,8 @@ import {
   dmMembershipRevision,
   removableDmAgents,
 } from '@momo/core/features/agents/dmAdmission';
-import {dmAgentLead, dmPanelAgents, noteDmAgentLead} from '@momo/core/features/agents/dmAgents';
+import {canAddChannelAgent, channelAgents} from '@momo/core/features/agents/channelAgents';
+import {canAddDmAgent, dmAgentLead, dmPanelAgents, noteDmAgentLead} from '@momo/core/features/agents/dmAgents';
 import {removeDmAgent} from '@momo/core/lib/api';
 import {
   uuidEq,
@@ -55,6 +56,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState,} from 'react';
 import {
   AccessibilityInfo,
   AppState,
+  findNodeHandle,
   Keyboard,
   StyleSheet,
   Text,
@@ -178,6 +180,7 @@ import {
   conversationMenuActionItems,
 } from '../features/conversation/conversationMenu';
 import {ConversationInfoPage} from '../features/conversation/ConversationInfoPage';
+import {AgentAddDrop} from '../features/conversation/AgentAddDrop';
 import {DmAgentsPanel} from '../features/conversation/DmAgentsPanel';
 import {useDmAgentCalls, useDmAnswerSwitch} from '../features/conversation/useDmAgents';
 import {
@@ -1362,6 +1365,20 @@ export default function ConversationScreen({
   // 방을 옮기거나 마지막 에이전트가 나가면 판도 없다. 다시 들어왔을 때 저절로 서지 않는다.
   const noneTogether = together.length === 0;
   useEffect(() => closeAgents(), [channelId, noneTogether, closeAgents]);
+  // 이름 옆의 ＋(확정 시안 phone-1228 5 B): 더할 에이전트가 있는 대화와 채널에서 바로 고르는 목록을 편다. 설 자리는 코어가 정한다.
+  const [adding, setAdding] = useState<{head: MenuOrigin['anchor'] | null} | null>(null);
+  const addAgentRef = useRef<View>(null);
+  const openAdding = useCallback((head: MenuOrigin['anchor'] | null) => setAdding({head}), []);
+  const closeAdding = useCallback(() => {
+    setAdding(null);
+    const node = addAgentRef.current === null ? null : findNodeHandle(addAgentRef.current);
+    if (node !== null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, []);
+  useEffect(() => setAdding(null), [channelId]);
+  const canAddAgent = useMemo(
+    () => (channel?.kind === 'dm' ? canAddDmAgent(agentCalls.picks) : canAddChannelAgent(channelAgents(channel, directory, member.id))),
+    [channel, directory, member.id, agentCalls.picks],
+  );
 
   // ---- 걸어 둔 답글 대상 (#4869) ---------------------------------------------
   //
@@ -2829,6 +2846,10 @@ export default function ConversationScreen({
         agents={headAgents}
         onOpenAgents={noneTogether ? undefined : openAgents}
         agentsOpen={agentsPanel !== null}
+        // 넣는 동안 명부가 먼저 바뀌어 더할 것이 없어져도, 펴진 목록의 문은 그대로 있다.
+        onAddAgent={canAddAgent || adding !== null ? openAdding : undefined}
+        addingAgent={adding !== null}
+        addAgentRef={addAgentRef}
         directory={directory}
         onBack={backFromHeader}
         onOpenMenu={openMenu}
@@ -3437,6 +3458,19 @@ export default function ConversationScreen({
           onEnterDm={enterPersonDm}
           onWritten={focusComposer}
           onClose={closeAgents}
+        />
+      ) : null}
+      {adding !== null && channel !== null ? (
+        <AgentAddDrop
+          workspaceId={workspaceId}
+          channel={channel}
+          directory={directory}
+          selfMemberId={member.id}
+          calls={agentCalls}
+          head={adding.head}
+          onSeated={() => void refetchRoom()}
+          onWritten={focusComposer}
+          onClose={closeAdding}
         />
       ) : null}
 

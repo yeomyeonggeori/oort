@@ -20,7 +20,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({ ...(await importOrigi
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()), ...settings }));
 
 import { DmAgentTag } from "@/features/common/DmAgentTag";
-import { DmAgentsHeadName } from "./DmAgentsPanel";
+import { DmAgentsHeadName, type DmAgentsDoor } from "./DmAgentsPanel";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -42,6 +42,8 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const seeded: string[] = [];
 const toComposer = vi.fn();
+const toMenu = vi.fn();
+const door: { current: DmAgentsDoor | null } = { current: null };
 const changed = vi.fn(async () => undefined);
 let where = "";
 
@@ -89,16 +91,17 @@ function Where() {
 async function settle() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
-async function show(memberIds: string[], messages: Message[] = []) {
+async function show(memberIds: string[], messages: Message[] = [], id = CH) {
   if (root === null) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   }
-  const channel = room(memberIds);
+  const channel = { ...room(memberIds), id };
   const parts = channelLabelParts(koreanFormatMessage, channel, directory, ME);
   const name = createElement(DmAgentsHeadName, {
+    key: id, focusMenu: toMenu, doorRef: door, alone: createElement("h1", { "data-testid": "alone" }, parts.text),
     workspaceId: WS, channel, directory, selfId: ME, messages, membershipRevision: "", label: labelSpoken(koreanFormatMessage, parts, directory), face: parts.person ?? null, mayAct: true, anchorRef: { current: host },
     onChanged: changed, onSeedMention: (one: RosterMember) => void seeded.push(one.handle), focusComposer: toComposer,
     children: [createElement("span", { key: "n" }, parts.group?.names ?? parts.text), createElement(DmAgentTag, { key: "t", channelId: CH, agents: parts.agents ?? [] })],
@@ -232,6 +235,111 @@ describe("에이전트 추가", () => {
     expect(all("dm-agents-row")).toHaveLength(2);
     expect(all("dm-agents-add")).toHaveLength(0);
     expect(all("dm-agents-answer-all")).toHaveLength(1);
+  });
+});
+
+describe("⋮ 메뉴로 여는 고르는 목록", () => {
+  const menu = () => {
+    const button = document.createElement("button");
+    host!.append(button);
+    return button;
+  };
+  const openDoor = async (from: HTMLElement) => {
+    act(() => door.current!.openPick(from));
+    await settle();
+  };
+  const list = () => one("dm-agents-panel").querySelector('[data-testid="agent-pick-list"]')!.innerHTML.replaceAll(/radix-[^"]*/g, "");
+
+  it("에이전트가 없는 대화: 이름은 그대로이고, 목록은 판의 「에이전트 추가」를 펼친 것과 같다. 닫으면 초점이 ⋮로 돌아온다", async () => {
+    await show(DUO);
+    await open();
+    await press(one("dm-agents-add"));
+    const inPanel = list();
+    await escape();
+    await escape();
+    const button = menu();
+    await openDoor(button);
+    expect(list()).toBe(inPanel);
+    await escape();
+
+    await show([ME, YUN]);
+    expect(all("alone")).toHaveLength(1);
+    expect(all("dm-agents-trigger")).toHaveLength(0);
+    await openDoor(button);
+    expect(one("dm-agents-panel").getAttribute("aria-label")).toBe("에이전트 추가");
+    expect(all("agent-pick").map((row) => row.dataset.state)).toEqual(["open", "open", "open"]);
+    expect(one("dm-agents-panel").contains(document.activeElement)).toBe(true);
+    await escape();
+    expect(all("dm-agents-panel")).toHaveLength(0);
+    expect(document.activeElement).toBe(button);
+    await openDoor(button);
+    await press(one("dm-agents-pick-back"));
+    expect(all("dm-agents-panel")).toHaveLength(0);
+    expect(document.activeElement).toBe(button);
+    // 밖을 눌러 닫았으면 방금 누른 곳이 초점을 지킨다.
+    const field = document.createElement("input");
+    host!.append(field);
+    await openDoor(button);
+    act(() => field.focus());
+    await settle();
+    await settle();
+    expect(all("dm-agents-panel")).toHaveLength(0);
+    expect(document.activeElement).toBe(field);
+    expect(writes()).toEqual([]);
+  });
+
+  it("고르면 글 없이 부르고 그 줄이 「승인 기다리는 중」이 된다. 바로 들어와도 목록은 그 자리에 남는다", async () => {
+    await show([ME, YUN]);
+    const button = menu();
+    await openDoor(button);
+    await press(all("agent-pick")[0]!.querySelector("button"));
+    expect(writes()).toEqual([["POST", "", JSON.stringify({ agentMemberId: COM })]]);
+    expect(all("agent-pick")[0]!.dataset.state).toBe("waiting");
+    expect(seeded).toEqual([]);
+    await show([ME, YUN, COM]);
+    expect(all("dm-agents-trigger")).toHaveLength(1);
+    expect(all("agent-pick")[0]!.dataset.state).toBe("here");
+    await escape();
+    expect(document.activeElement).toBe(button);
+    // 이름으로 다시 열면 고르는 목록이 아니라 판이다.
+    await open();
+    expect(one("dm-agents-panel").dataset.stage).toBe("agents");
+  });
+});
+
+describe("판을 연 채로 비는 때", () => {
+  it("마지막 에이전트가 나가면 판이 걷히고 초점은 ⋮로 간다. 초점을 잃지 않는다", async () => {
+    await show([ME, YUN, COM]);
+    await open();
+    await show([ME, YUN]);
+    expect(all("dm-agents-panel")).toHaveLength(0);
+    await vi.waitFor(() => expect(toMenu).toHaveBeenCalledTimes(1));
+    expect(toComposer).not.toHaveBeenCalled();
+    // 다시 들어와도 판이 저절로 뜨지 않는다.
+    await show([ME, YUN, COM]);
+    expect(all("dm-agents-panel")).toHaveLength(0);
+  });
+
+  it("내가 마지막을 내보내면 입력칸으로 간다", async () => {
+    await show([ME, YUN, COM]);
+    await open();
+    await press(one("dm-agents-evict"));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, CONFIRM_ARM_MS + 20)); });
+    await press(one("dm-agent-evict-confirm"));
+    await show([ME, YUN]);
+    await vi.waitFor(() => expect(toComposer).toHaveBeenCalledTimes(1));
+    expect(toMenu).not.toHaveBeenCalled();
+  });
+
+  it("다른 대화로 옮긴 것이면 초점을 끌어오지 않는다", async () => {
+    await show([ME, YUN, COM]);
+    await open();
+    await show([ME, MUN], [], "00000000-0000-7000-8000-000000000202");
+    await settle();
+    await settle();
+    expect(all("dm-agents-panel")).toHaveLength(0);
+    expect(toMenu).not.toHaveBeenCalled();
+    expect(toComposer).not.toHaveBeenCalled();
   });
 });
 

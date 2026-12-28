@@ -11,8 +11,8 @@ import {DM_AGENTS, font, space, TOUCH_TARGET} from '../src/design/tokens';
 import {dmAgentTagSize} from '../src/features/agents/DmAgentTag';
 import {CONV, headRow} from '../src/features/conversation/convDesign';
 import {ConversationHeader, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
-import {headerEndWidth, headerLayout, headerRowGeometry, pillContainerWidth, pillNaturalWidth} from '../src/features/conversation/headerPill';
-import {cleanup, render, screen} from './fixtures/darkWorld';
+import {HEAD_ADD_ROOM, headAddFits, headerEndWidth, headerLayout, headerRowGeometry, huddleChipWidth, pillContainerWidth, pillNaturalWidth} from '../src/features/conversation/headerPill';
+import {cleanup, fireEvent, render, screen} from './fixtures/darkWorld';
 
 // =============================================================================
 // 대화 머리의 크기 (#8126) — 숫자 하나가 원 · 그림 · 얼굴 · 이름 글자 · 칩 · 초록 면을 함께 움직이고, 좁은 폭과 큰 글자에서도 이름 다섯 글자가
@@ -133,6 +133,90 @@ describe('함께 있는 에이전트의 이름표가 서는 머리 (#8126)', () 
     expect(screen.queryByTestId('conversation-title-status', {includeHiddenElements: true})).toBeNull();
     expect(screen.getByTestId('conversation-title-status-dot', {includeHiddenElements: true})).toBeTruthy();
     expect(screen.getByTestId('dm-agents-button').props.accessibilityLabel).toBe('한지후, 주간 보고 정리 도우미, 코메토 함께, 온라인');
+  });
+});
+
+describe('이름 옆의 ＋ (#8126, 확정 시안 phone-1228 5 B)', () => {
+  const NAMES = ['윤서', '김하늘바람별구름이정답고운사람들모임'];
+  const agent = (id: string, displayName: string) => ({id, kind: 'agent', displayName, handle: id, status: 'active', workspaceId: 'w', channelIds: [], capabilities: [], channelCount: 0, createdAtMs: 0, updatedAtMs: 0}) as unknown as RosterMember;
+  const DUO = [agent('weekly', '주간 보고 정리 도우미'), agent('cometto', '코메토')];
+  const cases = NAMES.flatMap(name => [null, DUO].flatMap(agents => [320, 375, 402].flatMap(width => [2, 3].flatMap(cells => [1, 1.5, 3.1].map(scale => ({name, agents, width, cells, scale}))))));
+
+  it.each(cases)('$name · 폭 $width · 오른쪽 칸 $cells · 글자 $scale 배: 뒤로 · 이름 · ＋ · 찾기 · ⋮가 겹치지 않고 한 줄이다', ({name, agents, width, cells, scale}) => {
+    const row = headerRowGeometry({name, secondary: null, leading: CONV.titleFace, windowWidth: width, fontScale: scale, groupCells: cells, chipWidth: null, tag: agents === null ? null : dmAgentTagSize(agents, scale), after: HEAD_ADD_ROOM});
+    // 줄지 않는 것은 ＋이고 알약과의 틈도 그대로다. 둘이 한 덩어리로 가운데에 선다.
+    expect(row.add).toMatchObject({width: 34});
+    expect(row.add!.x - row.pill.right).toBeCloseTo(6, 4);
+    expect(row.pill.x - row.back.right).toBeGreaterThanOrEqual(space.xs);
+    expect(row.group.x - row.add!.right).toBeGreaterThanOrEqual(space.xs);
+    expect(row.pill.x + row.add!.right).toBeCloseTo(row.pillContainer.x + row.pillContainer.right, 4);
+  });
+
+  it('폭 375 에서 가장 큰 글자로도 긴 이름은 다섯 글자가 남는다', () => {
+    const endWidth = headerEndWidth({cells: 2});
+    for (const scale of [1, 1.5, 3.1]) {
+      const {startWidth, fit} = headerLayout({name: NAMES[1], secondary: null, leading: CONV.titleFace, windowWidth: 375, fontScale: scale, endWidth, after: HEAD_ADD_ROOM});
+      const room = pillContainerWidth(375, startWidth, endWidth, fit.gap) - HEAD_ADD_ROOM - 2 * fit.padX - (fit.leading > 0 ? fit.leading + CONV.headPillGap : 0);
+      expect(room / Math.min(scale, fit.nameScale)).toBeGreaterThanOrEqual((89.3 / 17) * CONV.titleSize - 0.01);
+    }
+  });
+
+  it('좁아지면 이름표의 이름 → 사람의 이름 차례로 준다. 이름표의 이름이 설 자리가 없으면 얼굴과 「+1」만 빈자리 없이 선다', () => {
+    const tag = dmAgentTagSize(DUO, 1);
+    const at = (width: number, name: string) => headerLayout({name, secondary: null, leading: CONV.titleFace, windowWidth: width, fontScale: 1, endWidth: headerEndWidth({cells: 2}), tag, after: HEAD_ADD_ROOM});
+    expect(at(700, '윤서').tag).toEqual(tag);
+    expect(at(375, NAMES[1]).tag).toEqual({least: tag.least, natural: tag.least});
+  });
+
+  it('이름이 세 글자도 못 서는 자리에서만 ＋가 비킨다: 폭 375 · 에이전트 둘 · 허들에 든 긴 이름', () => {
+    const chip = headerEndWidth({cells: 2, chipWidth: huddleChipWidth({text: '2', micOff: true, fontScale: 1})});
+    const fits = (name: string, windowWidth: number, agents: typeof DUO | null, endWidth: number) =>
+      headAddFits({name, leading: CONV.titleFace, windowWidth, fontScale: 1, endWidth, tag: agents === null ? null : dmAgentTagSize(agents, 1)});
+    expect(fits(NAMES[1], 375, DUO, chip)).toBe(false);
+    // 짧은 이름은 제 이름만 서면 되고, 이름표나 허들이 하나만 서면 긴 이름도 자리가 있다.
+    expect([fits(NAMES[1], 375, null, chip), fits(NAMES[1], 375, DUO, headerEndWidth({cells: 2})), fits(NAMES[1], 402, DUO, headerEndWidth({cells: 2}))]).toEqual([true, true, true]);
+  });
+
+  it('＋가 비키면 이름 알약만 남고, 펼쳐 둔 동안에는 그대로 선다', () => {
+    const window = {...WINDOW_BEFORE, width: 320, fontScale: 1};
+    Dimensions.set({window, screen: window});
+    const mount = (addingAgent: boolean) => (
+      <ConversationHeader title={NAMES[1]} kind="dm" peerId="p" directory={makeDirectory([])} onAddAgent={() => {}} addingAgent={addingAgent}
+        agents={{channelId: 'c', agents: DUO, spoken: NAMES[1]}} onOpenAgents={() => {}}
+        onBack={() => {}} onOpenInfo={() => {}} onOpenMenu={() => {}} onOpenSearch={() => {}} railStatus="connected" />
+    );
+    const {rerender} = render(mount(false));
+    expect(headAddFits({name: NAMES[1], leading: CONV.titleFace, windowWidth: 320, fontScale: 1, endWidth: headerEndWidth({cells: 2}), tag: dmAgentTagSize(DUO, 1)})).toBe(false);
+    expect(screen.queryByTestId('conversation-add-agent')).toBeNull();
+    rerender(mount(true));
+    expect(screen.getByTestId('conversation-add-agent')).toBeTruthy();
+  });
+
+  it('＋는 지름 34 · 그림 16 이고 누르는 자리는 44 다. 펼침을 말하고, 자리를 주는 것은 알약이다', () => {
+    const window = {...WINDOW_BEFORE, width: 375, fontScale: 1};
+    Dimensions.set({window, screen: window});
+    const onAddAgent = jest.fn();
+    const mount = (addingAgent: boolean) => (
+      <ConversationHeader title={NAMES[1]} kind="dm" peerId="p" directory={makeDirectory([])} onAddAgent={onAddAgent} addingAgent={addingAgent}
+        onBack={() => {}} onOpenInfo={() => {}} onOpenMenu={() => {}} onOpenSearch={() => {}} railStatus="connected" />
+    );
+    const {rerender} = render(mount(false));
+    const plus = () => screen.getByTestId('conversation-add-agent');
+    expect([plus().props.accessibilityLabel, plus().props.accessibilityState]).toEqual(['에이전트 추가', {expanded: false}]);
+    expect([flatten('conversation-add-agent-face').width, flatten('conversation-add-agent-face').height]).toEqual([34, 34]);
+    expect([flatten('conversation-add-agent').width, flatten('conversation-add-agent').height]).toEqual([TOUCH_TARGET, TOUCH_TARGET]);
+    // 44 의 상자가 이웃과 겹쳐, 그림끼리의 틈은 6 이고 오른쪽으로 더 차지하는 것이 없다.
+    expect(flatten('conversation-add-agent').marginLeft + (TOUCH_TARGET - 34) / 2).toBe(6);
+    expect(flatten('conversation-add-agent').marginRight + (TOUCH_TARGET - 34) / 2).toBe(0);
+    expect(flatten('conversation-add-agent').flexShrink ?? 0).toBe(0);
+    // 머리는 ＋의 자리를 빼고 이름의 모양을 정한다: 좁은 폭에서 여백이 먼저 준다.
+    const shape = (after: number) => headerLayout({name: NAMES[1], secondary: null, leading: CONV.titleFace, windowWidth: 375, fontScale: 1, endWidth: headerEndWidth({cells: 2}), after}).fit;
+    expect(shape(HEAD_ADD_ROOM)).not.toEqual(shape(0));
+    expect([flatten('conversation-header-row').gap, flatten('conversation-info-button').paddingHorizontal]).toEqual([shape(HEAD_ADD_ROOM).gap, shape(HEAD_ADD_ROOM).padX]);
+    fireEvent.press(plus());
+    expect(onAddAgent).toHaveBeenCalledTimes(1);
+    rerender(mount(true));
+    expect(plus().props.accessibilityState).toEqual({expanded: true});
   });
 });
 

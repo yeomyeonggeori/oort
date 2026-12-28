@@ -481,7 +481,8 @@ mod tests {
             assert!(hit.is_some_and(|h| h.available), "{q}: {}", r.rendered);
             for way in [
                 "@이름으로 부르거나",
-                "「에이전트 추가」",
+                "폰은 대화 위 이름 옆의 ＋",
+                "웹 · 맥은 ⋮ → 「에이전트 추가」",
                 "모두 허락하면",
                 "그 뒤의 글만",
             ] {
