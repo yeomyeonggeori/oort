@@ -196,6 +196,8 @@ pub struct Config {
     /// (`MOMO_AGENT_INVITES_ENABLED`, default **off**; exact `"true"` AND
     /// `MOMO_HOSTED_DELIVERY_ENABLED=true` required).
     pub agent_invites_enabled: bool,
+    /// ADR-0162 증보 22 (#8092) — wake addresses (`MOMO_AGENT_WAKE_ENABLED`, default **off**; exact `"true"`).
+    pub agent_wake: AgentWakeSettings,
     /// ADR-0162 증보 17 QA2 §4 (#7505) — domain-separated 32-byte HMAC-SHA256 signing key
     /// for quick-add `previewToken` (derived via RFC 5869 HKDF-SHA256 from
     /// `MOMO_HOSTED_QUICK_ADD_PREVIEW_SECRET`, or from `JWT_HMAC` when unset).
@@ -1579,6 +1581,37 @@ pub const AGENT_INVITES_ENABLED_ENV: &str = "MOMO_AGENT_INVITES_ENABLED";
 /// stays closed.
 pub fn parse_agent_invites_enabled(raw: Option<&str>) -> bool {
     matches!(raw.map(str::trim), Some("true"))
+}
+
+/// Environment variable opening the wake address of outside agents (ADR-0162 증보 22, #8092).
+pub const AGENT_WAKE_ENABLED_ENV: &str = "MOMO_AGENT_WAKE_ENABLED";
+/// The `JWT_HMAC` before the one in use. While it is set, wake addresses that one signed still open.
+pub const AGENT_WAKE_PREVIOUS_SECRET_ENV: &str = "MOMO_AGENT_WAKE_PREVIOUS_SECRET";
+
+/// What the operator says about wake addresses. **Ships off**: only an exact `"true"` (after trimming ASCII whitespace)
+/// opens them. Off, the address is a path that does not exist, no invite carries one and no tool gives one.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct AgentWakeSettings {
+    pub enabled: bool,
+    pub previous_secret: Option<String>,
+}
+
+impl AgentWakeSettings {
+    pub fn parse(enabled: Option<&str>, previous_secret: Option<String>) -> Self {
+        AgentWakeSettings {
+            enabled: matches!(enabled.map(str::trim), Some("true")),
+            previous_secret: previous_secret.filter(|secret| !secret.trim().is_empty()),
+        }
+    }
+}
+
+impl std::fmt::Debug for AgentWakeSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AgentWakeSettings")
+            .field("enabled", &self.enabled)
+            .field("previous_secret", &self.previous_secret.is_some())
+            .finish()
+    }
 }
 
 /// Environment variable controlling the hosted team channel quick-add surface
@@ -4516,6 +4549,10 @@ impl Config {
             agent_invites_enabled: parse_agent_invites_enabled(
                 env(AGENT_INVITES_ENABLED_ENV).as_deref(),
             ),
+            agent_wake: AgentWakeSettings::parse(
+                env(AGENT_WAKE_ENABLED_ENV).as_deref(),
+                env(AGENT_WAKE_PREVIOUS_SECRET_ENV),
+            ),
             hosted_quick_add_preview_key,
             live_activity_enabled: live_activity_enabled_from_env(),
             apns_ios_bundle_id: parse_apns_ios_bundle_id(env(APNS_IOS_BUNDLE_ID_ENV).as_deref())
@@ -7414,7 +7451,7 @@ mod tests {
     ///
     /// `MODEL_VAULT_INTERNAL_AUTH_KEY` is read through a `momo_settings` constant, so the scan
     /// cannot see its read; the list holds it anyway.
-    const UNLISTED_SECRETS_6942: [(&str, &str); 7] = [
+    const UNLISTED_SECRETS_6942: [(&str, &str); 8] = [
         ("CENT_TOKEN_HMAC", "seen by the status check only"),
         ("CENT_PROXY_SECRET", "seen by the status check only"),
         ("CENT_API_KEY", "seen by the status check only"),
@@ -7422,6 +7459,10 @@ mod tests {
         ("MOMO_TURN_STATIC_AUTH_SECRET", "shared with the TURN relay"),
         ("MOMO_LIVEKIT_API_SECRET", "shared with LiveKit"),
         ("HERMES_LOGIN_RELAY_KEY", "shared with the agent"),
+        (
+            "MOMO_AGENT_WAKE_PREVIOUS_SECRET",
+            "a JWT_HMAC no longer in use; it signs nothing",
+        ),
     ];
 
     /// Names that only look like secrets: an alias, a path, a switch, a number.
@@ -7486,6 +7527,27 @@ mod tests {
         for off in ["", "false", "True", "TRUE", "1", "yes", "on"] {
             assert!(!parse_agent_invites_enabled(Some(off)), "{off:?}");
         }
+    }
+
+    /// ADR-0162 증보 22 (#8092): only the exact word opens it, and what is printed of the settings holds no secret.
+    #[test]
+    fn agent_wake_switch_ships_off_and_accepts_only_exact_true() {
+        assert_eq!(AgentWakeSettings::parse(None, None), Default::default());
+        assert!(AgentWakeSettings::parse(Some(" true "), None).enabled);
+        for off in ["", "false", "True", "TRUE", "1", "yes", "on"] {
+            assert!(
+                !AgentWakeSettings::parse(Some(off), None).enabled,
+                "{off:?}"
+            );
+        }
+        assert_eq!(
+            AgentWakeSettings::parse(None, Some(" ".into())).previous_secret,
+            None
+        );
+        let before = "the-jwt-hmac-before-this-one-8092";
+        let settings = AgentWakeSettings::parse(Some("true"), Some(before.into()));
+        assert_eq!(settings.previous_secret.as_deref(), Some(before));
+        assert!(!format!("{settings:?}").contains(before));
     }
 
     #[test]

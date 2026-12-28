@@ -365,17 +365,35 @@ async fn subscribe(
     let token = caller.token_id;
     let finished = momo_db::with_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
+            // ADR-0162 증보 22 WK7 (#8092): held first, so an address being made meanwhile sees the subscription or ends here.
+            momo_auth::agent_wake::hold_connection_for_waking_in_tx(
+                conn,
+                workspace_id,
+                connection_id,
+            )
+            .await?;
             let still_open = events::door_open_in_tx(conn, workspace_id, agent, token)
                 .await?
                 .is_some();
-            events::finish_subscribe_in_tx(
+            let done = events::finish_subscribe_in_tx(
                 conn,
                 workspace_id,
                 connection_id,
                 verification_id,
                 verified && still_open,
             )
-            .await
+            .await?;
+            if done.is_some() {
+                crate::routes::agent_wake::end_for_push_path_in_tx(
+                    conn,
+                    workspace_id,
+                    connection_id,
+                    agent,
+                    Some(token),
+                )
+                .await?;
+            }
+            Ok(done)
         })
     })
     .await;

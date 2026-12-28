@@ -206,6 +206,8 @@ pub mod teammate_call;
 pub mod thread_wake;
 pub mod tools;
 pub mod usage;
+pub mod wake_state;
+pub mod wake_value;
 pub mod welcome;
 pub mod woken;
 

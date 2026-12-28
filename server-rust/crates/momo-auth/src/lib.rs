@@ -73,6 +73,7 @@ pub mod agent_bearer;
 pub mod agent_credential;
 pub mod agent_invite;
 pub mod agent_scope;
+pub mod agent_wake;
 pub mod channel_open;
 pub mod dev_login;
 pub mod dev_token;

@@ -115,4 +115,9 @@
         agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
         channelId: {type: string, format: uuid}
         connectBeforeMs: {type: integer, format: int64}
+        wakePath:
+          type: string
+          description: >
+            ADR-0162 증보 22 (#8092). The path and query of this connection's wake address (`GET /v1/agent-wake`), given only
+            here. Absent while `MOMO_AGENT_WAKE_ENABLED` is off.
 

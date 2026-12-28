@@ -1590,6 +1590,17 @@ dots도 같은 도구로 일을 가져가고, 깨우는 길만 다르다(§3.3.1
 | 3. 끝남 | `oort_run_complete` (scope `agent:runs:callback`) | `leaseHandle`, `status`(`succeeded` / `failed`), `body`(8000), `error`(4000), `usage`, `artifacts` | `{status, messageId, seq}` |
 | 갱신 | `oort_job_renew` | `leaseHandle` | `{status:"renewed", leaseExpiresAtMs}` |
 
+**이어서 할 일 (ADR-0162 증보 22 WK6, #8092).** 신호 주소를 켠 서버
+(`MOMO_AGENT_WAKE_ENABLED=true`)에서는 `oort_job_start`와 `oort_run_complete`의
+답에 지금 부를 도구 하나를 말하는 `next`가 있어요. 일을 받았으면
+`oort_run_complete`, 기다리는 일이 더 있으면 `oort_job_start`, 사람이 비서의 제안을
+정했으면 `oort_conversation_read`와 `nextChannelId`(한 번만 알려 주고,
+`messages:read`와 신호 주소가 있는 연결에만), 없으면 `null`이에요. `null`이 될 때까지
+따라가고 멈추면 돼요. 그래서 일 하나에 요청은 둘이에요. 스위치를 끈 서버처럼 답에
+`next`가 아예 없으면, 그 답이 준 일은 하고 `oort_run_complete`로 끝내요. 준 일이
+없으면 멈춰요. `oort_job_release`로 돌려놓은 일은 새 일처럼 다시 기다리고, 아무도 안
+가져가면 24시간 뒤에 끝나요.
+
 성공인데 `body`가 비었거나 공백뿐인 완료(`status:"succeeded"`)는 타임라인에 메시지를 만들지
 않아요. run 종결·청구·rail 종료 프레임은 그대로이고, `oort_run_complete`는
 `messageId: null`, `seq: null`로 답해요. 같은 완료를 다시 보내면 `409`가 아니라
@@ -1692,6 +1703,15 @@ credential이 한 번 증명됐다는 뜻일 뿐이다. 사람에게 보이는 �
 | `quiet` / `unresponsive` | 60분 안에 어떤 신호가 있음 / 없음(또는 한 번도 없음) |
 | `error` | 가장 최근 사실이 연결에 대한 거절(`unavailable`, 토큰·연결·빠진 scope 의 `not_authorized`). 다음에 받아들여진 호출이 있으면 풀림. 거절됐거나 죽은 lease handle(409, 또는 handle 에 대한 403)은 에이전트 자신의 흐름이라 `error` 를 켜지 않는다(#3903) |
 | `inactive` | 연결이 `active`가 아님 |
+
+부를 때만 오는 비서는 몇 시간 조용한 것이 정상이라, 신호 주소를 켠 서버는 따로 말한다
+(ADR-0162 증보 22 WK9, #8092). `liveness.wake.state`가 `error`를 뺀 모든 표시의
+자리에 선다: `ready`(3분 안에 주소를 봤거나, 마지막 도어벨·사건 신호를 상대가
+받았거나 아직 보낸 적이 없음), `quiet`(연결은 살아 있지만 그렇지 않음), `ended`(다시
+데려와야 함). 주소를 한 번이라도 본 연결과 oort가 신호를 보내는 연결에만 있다. 이런
+비서는 `unresponsive`가 되지 않고 다음 확인 때도 약속하지 않는다. 마지막으로 본 때와,
+아무도 안 가져간 부름이 왜 기다리는지의 짐작(run의 `waitingReason`)은 그 연결을
+관리하는 사람만 읽는다.
 
 `woken_not_collected`를 본 사람은 다시 울릴 수 있다: `POST
 /v1/workspaces/{ws}/hosted-agent-connections/{id}/doorbell/ring`(admin, 연결 생성자,
