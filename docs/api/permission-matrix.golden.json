@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 122,
+    "rowCount": 123,
     "roleCount": 7,
-    "cellCount": 854
+    "cellCount": 861
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R128)",
+      "rowId": "rows[i].id (R01..R99 · R106..R129)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,10 +67,10 @@
     }
   ],
   "summary": {
-    "totalRows": 122,
+    "totalRows": 123,
     "roleCount": 7,
-    "totalCells": 854,
-    "verifiedRows": 21,
+    "totalCells": 861,
+    "verifiedRows": 22,
     "unverifiedRows": 101
   },
   "rows": [
@@ -2944,6 +2944,34 @@
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r128_blocking_matrix"
         ],
         "evidence": "GET · PUT · DELETE /v1/workspaces/{ws}/members/me/blocks 와 …/{memberId} 실제 입구에서 사람 다섯 역할 ◐(보이는 사람을 차단 200, 내 목록에 그 한 줄만, 풀기 204, 나와 에이전트 422, 없는 사람 · 떠난 사람 · 게스트에게 안 보이는 사람은 글자까지 같은 404), 개발자 연결 403, 에이전트 자격 × 403, 공간 밖 설치 운영자 × 403, 거절된 요청이 남긴 줄 0건을 검증"
+      }
+    },
+    {
+      "id": "R129",
+      "section": "바깥 연결의 개인 등록·팀원 호출·사건 구독 (ADR-0162 증보 11~13, 0193 D19 증보)",
+      "action": "바깥 연결의 신호 주소 만들기 · 끝내기 · 마지막으로 본 때 보기",
+      "adrActionAndCondition": "바깥 연결의 신호 주소 만들기 · 끝내기 · 마지막으로 본 때 보기 (만들기는 그 연결의 에이전트 자격만: 설치 스위치 켜짐, 고정 값 연결, 일감 읽기와 실행 보고가 모두 승인됨, 밀어 주는 길이 없음, 하루 다섯 번까지. 끝내기와 본 때 보기는 팀 연결이면 공간 관리자, 개인 연결이면 그 주인)",
+      "conditions": [
+        "만들기: 활성 · 증명된 고정 값 연결의 자격이고 `agent:jobs:read`와 `agent:runs:callback`이 모두 승인돼 있어야 함",
+        "만들기: 설치 스위치(`MOMO_AGENT_WAKE_ENABLED`)가 켜져 있고, 그 연결에 사건 구독이나 초인종이 없고, 24시간에 다섯 번까지여야 함",
+        "끝내기와 본 때 보기: 팀 연결이면 공간 관리자, 개인 연결이면 그 주인이어야 함(남의 개인 연결은 공간 관리자에게도 거절). 끝내기는 스위치가 꺼져 있어도 됨"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "◐",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/agent_invites/agent_wake_8092.rs#r129_wake_address_matrix",
+          "server-rust/bins/momo-server/tests/agent_invites/agent_wake_8092.rs#whoever_manages_the_connection_ends_its_address"
+        ],
+        "evidence": "Agent Port의 oort_wake_setup, DELETE …/hosted-agent-connections/{connection}/wake-address, GET …/hosted-agent-connections와 …/{connection} 실제 입구에서 만들기는 그 연결의 자격만(사람 여섯은 0건, 일감 읽기나 실행 보고가 빠지거나 초인종이 있거나 스위치가 꺼지면 거절), 끝내기와 마지막으로 본 때 보기는 팀 연결이면 공간 관리자 · 개인 연결이면 그 주인만(남의 개인 연결은 공간 관리자에게도 403이나 404), 나머지는 거절되고 답에 본 때 0글자, 끝내기는 스위치가 꺼져 있어도 204인 것을 검증. 하루 다섯 번은 같은 파일의 five_addresses_a_day_and_the_last_one_lives"
       }
     }
   ]

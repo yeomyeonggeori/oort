@@ -52,6 +52,11 @@ pub struct AgentJobPayload {
     /// 「기본 AI」 row is applied only on the explicit fact, never guessed.
     #[serde(default)]
     pub model_source: Option<String>,
+    /// The name `model` goes out as, once the turn knows where it goes (#8097,
+    /// `momo_workspace_actions::model_name`). The turn's own, never the job's: a step it leaves behind asks for what
+    /// the job asked for, wherever the link points by then.
+    #[serde(skip)]
+    pub sent_model: Option<String>,
     /// ADR-0134 D2 reasoning effort, recorded on `usage_ledger.effort`.
     #[serde(default)]
     pub effort: Option<String>,
@@ -169,8 +174,12 @@ pub struct ApprovedToolCall {
 
 impl AgentJobPayload {
     /// The model this turn runs on: the payload's resolved value, or the
-    /// process default when the server sent none (Swift `Config.agentModel`).
+    /// process default when the server sent none (Swift `Config.agentModel`) —
+    /// and, once the turn knows where it goes, the name that goes out for it.
     pub fn model_or<'a>(&'a self, fallback: &'a str) -> &'a str {
+        if let Some(name) = &self.sent_model {
+            return name;
+        }
         let trimmed = self.model.trim();
         if trimmed.is_empty() {
             fallback

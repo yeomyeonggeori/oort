@@ -26,11 +26,14 @@ pub const ISSUER: &str = "https://oort.events-conformance.test";
 const CONSENT_URL: &str = "https://app.oort.events-conformance.test/oauth/consent";
 pub const CLIENT_ID: &str = "events-conformance-client";
 pub const REDIRECT_URI: &str = "https://client.events-conformance.test/callback";
+/// RFC 7636 appendix B: the pair a host proves the code exchange with.
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const JWT_SECRET: &str = "agent-port-events-conformance-jwt";
 pub const OUTBOUND_MASTER_KEY: &str = "agent-port-events-conformance-outbound-key";
 const INGRESS_MASTER_KEY: &str = "agent-port-events-conformance-ingress-key";
 
-const SCOPES: [&str; 6] = [
+pub const SCOPES: [&str; 6] = [
     "agent:port:connect",
     "agent:inbox:read",
     "messages:read",
@@ -62,7 +65,19 @@ pub struct Hosted {
     pub handle: String,
 }
 
+/// The secret of the server of [`start_server`].
+pub fn jwt_secret() -> &'static str {
+    JWT_SECRET
+}
+
 pub async fn start_server(app_pool: PgPool) -> String {
+    start_server_with(app_pool, |state| state).await
+}
+
+pub async fn start_server_with(
+    app_pool: PgPool,
+    tune: impl FnOnce(AppState) -> AppState,
+) -> String {
     let state = AppState::new(
         app_pool,
         JWT_SECRET.to_string(),
@@ -96,7 +111,7 @@ pub async fn start_server(app_pool: PgPool) -> String {
         doorbell_enabled: true,
         per_installation_limit: 60,
     });
-    let app = build_app(state);
+    let app = build_app(tune(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind momo-server");
@@ -126,11 +141,6 @@ async fn exec(
 /// accepts while the authorization server is on); otherwise the static-bearer arm.
 pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
     let workspace = Uuid::new_v4();
-    let human = Uuid::new_v4();
-    let agent = Uuid::new_v4();
-    let channel = Uuid::new_v4();
-    let connection = Uuid::new_v4();
-    let handle = format!("a-{}", agent.simple());
     exec(
         su,
         sqlx::query("INSERT INTO workspace(id, slug, name) VALUES($1,$2,$2)")
@@ -139,6 +149,16 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
         "workspace",
     )
     .await;
+    seed_in(su, workspace, oauth).await
+}
+
+/// One more connection, with an agent, an owner and a channel of its own, in a workspace that exists.
+pub async fn seed_in(su: &PgPool, workspace: Uuid, oauth: bool) -> Hosted {
+    let human = Uuid::new_v4();
+    let agent = Uuid::new_v4();
+    let channel = Uuid::new_v4();
+    let connection = Uuid::new_v4();
+    let handle = format!("a-{}", agent.simple());
     exec(
         su,
         sqlx::query(
@@ -210,11 +230,10 @@ pub async fn seed(su: &PgPool, oauth: bool) -> Hosted {
     .await;
     exec(
         su,
-        sqlx::query(
-            "INSERT INTO channel(id, workspace_id, kind, name) VALUES($1,$2,'public','ape')",
-        )
-        .bind(channel)
-        .bind(workspace),
+        sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1,$2,'public',$3)")
+            .bind(channel)
+            .bind(workspace)
+            .bind(format!("ape-{}", channel.simple())),
         "channel",
     )
     .await;
@@ -455,6 +474,221 @@ pub async fn workspace_switch(su: &PgPool, hosted: &Hosted, enabled: bool) {
         "workspace switch",
     )
     .await;
+}
+
+/// The switch as the workspace keeps it: on or off, who set it, when. `None`: nobody ever did.
+pub async fn switch_row(su: &PgPool, workspace: Uuid) -> Option<(bool, Uuid, String)> {
+    sqlx::query_as(
+        "SELECT enabled, updated_by, updated_at::text FROM agent_port_event_switch \
+          WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(su)
+    .await
+    .expect("switch row")
+}
+
+/// An admin sets the switch, over HTTP.
+pub async fn put_switch(base: &str, workspace: Uuid, jwt: &str, enabled: bool) {
+    let set = reqwest::Client::new()
+        .put(format!(
+            "{base}/v1/workspaces/{workspace}/agent-port-events"
+        ))
+        .bearer_auth(jwt)
+        .json(&json!({"enabled": enabled}))
+        .send()
+        .await
+        .expect("the switch");
+    assert_eq!(set.status().as_u16(), 200);
+}
+
+/// The audit lines that say the switch moved: whose act, and the detail.
+pub async fn switch_lines(su: &PgPool, workspace: Uuid) -> Vec<(Option<Uuid>, Value)> {
+    sqlx::query_as(
+        "SELECT actor_member_id, detail FROM audit_log \
+          WHERE workspace_id = $1 AND action = 'agent_port.events.switch_changed' ORDER BY created_at",
+    )
+    .bind(workspace)
+    .fetch_all(su)
+    .await
+    .expect("switch lines")
+}
+
+/// Another person in the workspace of `hosted`, with a session.
+pub async fn person(su: &PgPool, hosted: &Hosted, role: &str) -> (Uuid, String) {
+    let id = Uuid::new_v4();
+    exec(
+        su,
+        sqlx::query(
+            "INSERT INTO member(id, workspace_id, kind, display_name, handle) \
+             VALUES($1,$2,'human','Person',$3)",
+        )
+        .bind(id)
+        .bind(hosted.workspace)
+        .bind(format!("p-{}", id.simple())),
+        "person",
+    )
+    .await;
+    exec(
+        su,
+        sqlx::query(
+            "INSERT INTO workspace_membership(workspace_id, member_id, role) \
+             VALUES($1,$2,$3::membership_role)",
+        )
+        .bind(hosted.workspace)
+        .bind(id)
+        .bind(role),
+        "person membership",
+    )
+    .await;
+    let jwt = momo_auth::sign_access(id, hosted.workspace, &[], JWT_SECRET)
+        .expect("jwt")
+        .token;
+    exec(
+        su,
+        sqlx::query(
+            "INSERT INTO token(workspace_id, kind, actor_member_id, token_hash, scopes, label) \
+             VALUES($1,'session',$2,digest($3::text,'sha256'),ARRAY[]::text[],'ape-person')",
+        )
+        .bind(hosted.workspace)
+        .bind(id)
+        .bind(&jwt),
+        "person session",
+    )
+    .await;
+    (id, jwt)
+}
+
+/// A connection the admin of `hosted` made for a host that signs in, and nobody has approved yet.
+pub async fn waiting_connection(base: &str, hosted: &Hosted) -> Uuid {
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{base}/v1/workspaces/{}/hosted-agent-connections",
+            hosted.workspace
+        ))
+        .bearer_auth(&hosted.human_jwt)
+        .json(&json!({
+            "displayName": "Newcomer",
+            "handle": format!("n{}", &Uuid::new_v4().simple().to_string()[..12]),
+            "authMode": "oauth",
+        }))
+        .send()
+        .await
+        .expect("create");
+    assert_eq!(response.status().as_u16(), 201);
+    let made: Value = response.json().await.expect("create body");
+    made["connection"]["id"]
+        .as_str()
+        .and_then(|id| Uuid::parse_str(id).ok())
+        .expect("the connection id")
+}
+
+/// `name` in the query of an address a browser is sent to.
+fn carried(address: &str, name: &str) -> String {
+    let address = reqwest::Url::parse(address).expect("an absolute address");
+    let found = address.query_pairs().find(|(key, _)| key == name);
+    found
+        .unwrap_or_else(|| panic!("no {name} in {address}"))
+        .1
+        .into_owned()
+}
+
+/// The host opens the person's browser: the signed request the consent screen gets.
+pub async fn sign_in_request(base: &str) -> String {
+    let browser = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("a browser that stops at the redirect");
+    let response = browser
+        .get(format!("{base}/v1/oauth/authorize"))
+        .query(&[
+            ("response_type", "code"),
+            ("client_id", CLIENT_ID),
+            ("redirect_uri", REDIRECT_URI),
+            ("scope", SCOPES.join(" ").as_str()),
+            ("code_challenge", CHALLENGE),
+            ("code_challenge_method", "S256"),
+            ("resource", format!("{ISSUER}{PATH}").as_str()),
+        ])
+        .send()
+        .await
+        .expect("authorize");
+    assert_eq!(response.status().as_u16(), 302);
+    let to = response.headers()["location"].to_str().expect("location");
+    carried(to, "request")
+}
+
+/// What the consent screen reads before the person decides.
+pub async fn consent_preview(
+    base: &str,
+    workspace: Uuid,
+    jwt: &str,
+    request: &str,
+) -> (u16, Value) {
+    let response = reqwest::Client::new()
+        .get(format!(
+            "{base}/v1/workspaces/{workspace}/oauth/authorization-requests/preview"
+        ))
+        .query(&[("request", request)])
+        .bearer_auth(jwt)
+        .send()
+        .await
+        .expect("preview");
+    let status = response.status().as_u16();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+/// `verb` is `approve` or `deny`. An approval gives `scopes` and no channel.
+pub async fn consent_decision(
+    base: &str,
+    workspace: Uuid,
+    jwt: &str,
+    verb: &str,
+    request: &str,
+    connection: Uuid,
+    scopes: &[&str],
+) -> (u16, Value) {
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{base}/v1/workspaces/{workspace}/oauth/authorization-requests/{verb}"
+        ))
+        .bearer_auth(jwt)
+        .json(&json!({
+            "request": request,
+            "connectionId": connection,
+            "approvedScopes": scopes,
+            "approvedChannelIds": [],
+        }))
+        .send()
+        .await
+        .expect("decision");
+    let status = response.status().as_u16();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+/// The host takes the code of an approval and exchanges it: its access token.
+pub async fn exchange(base: &str, decision: &Value) -> String {
+    let code = carried(decision["redirectTo"].as_str().expect("redirectTo"), "code");
+    let resource = format!("{ISSUER}{PATH}");
+    let response = reqwest::Client::new()
+        .post(format!("{base}/v1/oauth/token"))
+        .form(&[
+            ("grant_type", "authorization_code"),
+            ("client_id", CLIENT_ID),
+            ("code", code.as_str()),
+            ("code_verifier", VERIFIER),
+            ("redirect_uri", REDIRECT_URI),
+            ("resource", resource.as_str()),
+        ])
+        .send()
+        .await
+        .expect("token endpoint");
+    assert_eq!(response.status().as_u16(), 200);
+    let issued: Value = response.json().await.expect("issued");
+    issued["access_token"]
+        .as_str()
+        .expect("access token")
+        .to_string()
 }
 
 /// One JSON-RPC POST as `era` sends it: the raw status and bytes. Modern puts the version in the

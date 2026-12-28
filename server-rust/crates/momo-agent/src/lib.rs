@@ -169,6 +169,7 @@ pub mod hosted_liveness;
 pub mod hosted_notice;
 pub mod in_place_grant;
 pub mod initiative;
+pub mod invited_request;
 pub mod korean;
 pub mod memory;
 pub mod memory_cons;
@@ -205,6 +206,8 @@ pub mod teammate_call;
 pub mod thread_wake;
 pub mod tools;
 pub mod usage;
+pub mod wake_state;
+pub mod wake_value;
 pub mod welcome;
 pub mod woken;
 

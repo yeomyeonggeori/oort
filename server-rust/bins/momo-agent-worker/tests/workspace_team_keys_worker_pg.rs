@@ -44,8 +44,9 @@ use momo_settings::{
     WORKSPACE_TEAM_KEY_SOURCE,
 };
 use momo_settings::{
-    lock_membership_mutation, revoke_workspace_team_key_in_worker_tx,
-    WorkspaceTeamKeyMutationDenied, WorkspaceTeamKeyRevokeOutcome,
+    lock_membership_mutation, revoke_workspace_team_key_in_worker_tx, seal_bearer,
+    upsert_default_ai, upsert_link, DefaultAiRole, WorkspaceTeamKeyMutationDenied,
+    WorkspaceTeamKeyRevokeOutcome,
 };
 use momo_test_support::{
     ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_worker_pool, superuser_pool,
@@ -200,14 +201,7 @@ async fn seed_team_agent(su: &PgPool, ws: Uuid, owner: Uuid, model: &str) -> Uui
     agent_id
 }
 
-async fn seed_channel_and_mention_job(
-    su: &PgPool,
-    ws: Uuid,
-    admin: Uuid,
-    agent_id: Uuid,
-    name: &str,
-    model: &str,
-) -> Uuid {
+async fn seed_channel(su: &PgPool, ws: Uuid, members: &[Uuid], name: &str) -> Uuid {
     let ch = Uuid::new_v4();
     sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1, $2, 'public', $3)")
         .bind(ch)
@@ -222,7 +216,7 @@ async fn seed_channel_and_mention_job(
         .execute(su)
         .await
         .expect("channel_seq");
-    for m in [admin, agent_id] {
+    for m in members {
         sqlx::query(
             "INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1, $2, $3)",
         )
@@ -233,6 +227,18 @@ async fn seed_channel_and_mention_job(
         .await
         .expect("membership");
     }
+    ch
+}
+
+async fn seed_channel_and_mention_job(
+    su: &PgPool,
+    ws: Uuid,
+    admin: Uuid,
+    agent_id: Uuid,
+    name: &str,
+    model: &str,
+) -> Uuid {
+    let ch = seed_channel(su, ws, &[admin, agent_id], name).await;
     let model = model.to_string();
     with_tenant_tx(su, ws, move |conn| {
         let model = model.clone();
@@ -1064,31 +1070,7 @@ async fn seed_channel_and_private_tool_mention_job(
     name: &str,
     model: &str,
 ) -> Uuid {
-    let ch = Uuid::new_v4();
-    sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1, $2, 'public', $3)")
-        .bind(ch)
-        .bind(ws)
-        .bind(format!("{name}-{}", &ch.simple().to_string()[..8]))
-        .execute(su)
-        .await
-        .expect("channel");
-    sqlx::query("INSERT INTO channel_seq(channel_id, workspace_id, last_seq) VALUES($1, $2, 0)")
-        .bind(ch)
-        .bind(ws)
-        .execute(su)
-        .await
-        .expect("channel_seq");
-    for m in [admin, agent_id] {
-        sqlx::query(
-            "INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1, $2, $3)",
-        )
-        .bind(ws)
-        .bind(ch)
-        .bind(m)
-        .execute(su)
-        .await
-        .expect("membership");
-    }
+    let ch = seed_channel(su, ws, &[admin, agent_id], name).await;
     let model = model.to_string();
     with_tenant_tx(su, ws, move |conn| {
         let model = model.clone();
@@ -1694,6 +1676,276 @@ async fn ac4_final_model_checked_against_allowed_models_and_direct_url_pricing_a
         Some("openai"),
         "direct-URL photo key with pricing for {openai_image_model} must succeed"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #8097 — the summaries of a workspace that brought its own keys
+// ---------------------------------------------------------------------------
+
+async fn say(su: &PgPool, ws: Uuid, ch: Uuid, author: Uuid, body: &str) {
+    let body = body.to_string();
+    with_tenant_tx(su, ws, move |conn| {
+        Box::pin(async move {
+            let new = NewMessage::text(ch, author, body);
+            momo_messaging::send_message_in_tx(conn, ws, new).await?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("say");
+}
+
+/// The first greeting of `person`, as the join route queues it for an agent on the instance default.
+async fn enqueue_welcome(su: &PgPool, ws: Uuid, ch: Uuid, agent: Uuid, person: Uuid) {
+    with_tenant_tx(su, ws, move |conn| {
+        Box::pin(async move {
+            let payload = json!({
+                "workspace_id": ws,
+                "channel_id": ch,
+                "agent_member_id": agent,
+                "author_member_id": person,
+                "model": PRICED_MODEL,
+                "model_source": "instance_default",
+                "prompt": "첫 인사",
+                "welcome_kind": "opener",
+                "created_from": momo_agent::WELCOME_JOB_CREATED_FROM,
+            });
+            emit_outbox(
+                &mut *conn,
+                ws,
+                OutboxKind::AgentJob,
+                "publish",
+                &payload,
+                Some(agent),
+            )
+            .await
+            .map_err(momo_db::DbError::from)?;
+            Ok(())
+        })
+    })
+    .await
+    .expect("enqueue welcome");
+}
+
+/// The installation's team key and its 「기본 AI」 rows are not this workspace's. Its summaries, their
+/// upkeep and the first greeting go out on its own key, with no team key beside it and with a team agent
+/// row that no longer resolves.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_workspace_with_its_own_key_is_summarised_and_greets_on_it_whatever_the_installation_has()
+{
+    const OWN_KEY: &str = "oort-ws-own-8097";
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+
+    for broken_team_row in [false, true] {
+        reset_instance(&su).await;
+        sqlx::query("UPDATE channel SET archived_at = now() WHERE archived_at IS NULL")
+            .execute(&su)
+            .await
+            .expect("archive foreign channels");
+        let (ws, admin) = seed_ws_and_admin(&su, "ws-own-8097").await;
+        let agent = seed_team_agent(&su, ws, admin, PRICED_MODEL).await;
+        seed_workspace_team_key(&worker_pool, ws, admin, &vault_cfg, OWN_KEY).await;
+        if broken_team_row {
+            let mut conn = su.acquire().await.unwrap();
+            let head = seal_bearer("sk-installation-8097", MASTER_VAL).unwrap();
+            let url = "https://team-gw.example/v1";
+            upsert_link(&mut conn, url, &head, "external-hermes", admin)
+                .await
+                .expect("installation link");
+            upsert_default_ai(
+                &mut conn,
+                DefaultAiRole::TeamAgent,
+                0,
+                "https://someone-else.example",
+                Some("installation-model"),
+                admin,
+            )
+            .await
+            .expect("a row whose link moved");
+        }
+
+        let mut cfg = WorkerConfig::for_target("postgres://unused");
+        cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+        cfg.model_vault = vault_cfg.clone();
+        cfg.model_key_issuance_enabled = true;
+        cfg.memory.window_min_messages = 1;
+        let provider = Arc::new(MockChatProvider::echo());
+        let worker = AgentWorker::new(worker_pool.clone(), provider.clone(), cfg);
+
+        let ch = seed_channel(&su, ws, &[admin, agent], "own").await;
+        enqueue_welcome(&su, ws, ch, agent, admin).await;
+        worker.drain_once().await.expect("drain the greeting");
+        let greeted = provider.calls();
+        assert_eq!(greeted.len(), 1, "the greeting asks a model");
+        assert_eq!(greeted[0].bearer, OWN_KEY);
+        // The key is api.openai.com's and nobody picked a model for the summaries: the company's own default.
+        const NOBODY_PICKED: &str = "gpt-6.2-sol";
+
+        say(&su, ws, ch, admin, "오늘은 이것까지 해요").await;
+        let swept = worker.summary_sweep().await;
+        assert_eq!(
+            (swept.windows, swept.not_configured),
+            (1, None),
+            "{swept:?}"
+        );
+        for call in &provider.calls()[1..] {
+            let asked = (call.bearer.as_str(), call.model.as_str());
+            assert_eq!(asked, (OWN_KEY, NOBODY_PICKED));
+        }
+        let kept = worker.consolidate_workspace_now(ws).await;
+        assert_eq!((kept.channels, kept.not_configured), (1, None), "{kept:?}");
+    }
+    reset_instance(&su).await;
+}
+
+/// #8097 — the list a key is kept to is held against the name that goes out at its address, not against our word
+/// for 「whatever」: a key kept to its company's default answers though nobody picked a model.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_key_kept_to_a_list_is_asked_by_the_name_its_company_has() {
+    use momo_agent_worker::summary::SummaryModel;
+
+    const COMPANY: &str = "https://api.anthropic.com/v1";
+    const DEFAULT: &str = "claude-sonnet-5-6";
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+    // (the list, `AGENT_MODEL`, the name that goes out — or none, and the key rests)
+    for (list, agent_model, goes_out) in [
+        (vec![], "hermes-agent", Some(DEFAULT)),
+        (vec![DEFAULT], "hermes-agent", Some(DEFAULT)),
+        (vec!["claude-haiku-5-5"], "hermes-agent", None),
+        (
+            vec!["claude-haiku-5-5"],
+            "claude-haiku-5-5",
+            Some("claude-haiku-5-5"),
+        ),
+        (vec!["hermes-agent"], "hermes-agent", None),
+    ] {
+        let (ws, admin) = seed_ws_and_admin(&su, "ws-list-8097").await;
+        seed_workspace_team_key_custom(
+            &worker_pool,
+            ws,
+            admin,
+            &vault_cfg,
+            WorkspaceTeamSlotKind::Primary,
+            0,
+            "anthropic",
+            COMPANY,
+            false,
+            list.iter().map(|name| name.to_string()).collect(),
+            "oort-ws-list-8097",
+        )
+        .await;
+        let mut cfg = WorkerConfig::for_target("postgres://unused");
+        cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+        cfg.model_vault = vault_cfg.clone();
+        cfg.model_key_issuance_enabled = true;
+        cfg.default_model = agent_model.to_string();
+        let provider = Arc::new(MockChatProvider::echo());
+        let worker = AgentWorker::new(worker_pool.clone(), provider.clone(), cfg);
+        let named = match worker.resolve_summary_model_for_workspace(ws).await {
+            SummaryModel::Ready { transport, model } => {
+                assert_eq!(transport.endpoint.base_url, COMPANY);
+                Some(model)
+            }
+            SummaryModel::NotConfigured { .. } => None,
+            SummaryModel::Transient(error) => panic!("{error}"),
+        };
+        assert_eq!(named.as_deref(), goes_out, "{list:?} {agent_model}");
+
+        // …and a turn of an agent that asks for none in particular
+        let agent = seed_team_agent(&su, ws, admin, "hermes-agent").await;
+        seed_channel_and_mention_job(&su, ws, admin, agent, "list", "hermes-agent").await;
+        worker.drain_once().await.expect("drain the mention");
+        let asked: Vec<String> = provider.calls().into_iter().map(|c| c.model).collect();
+        assert_eq!(asked, Vec::from_iter(goes_out), "{list:?} {agent_model}");
+    }
+    reset_instance(&su).await;
+}
+
+/// One workspace that may not use its own key rests alone. The next ones in the same sweep are summarised
+/// whole, not one channel each.
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_workspace_that_rests_does_not_cut_the_sweep_short_for_the_others() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE archived_at IS NULL")
+        .execute(&su)
+        .await
+        .expect("archive foreign channels");
+    let worker_pool = momo_worker_pool().await;
+    let vault_cfg = ModelVaultConfig {
+        new_envelope_write_enabled: true,
+        installation_id: Some(INST_ID.to_string()),
+        ..ModelVaultConfig::default()
+    };
+    // The sweep goes by workspace id, and the one that rests has to come first.
+    let mut spaces = [
+        seed_ws_and_admin(&su, "ws-sweep-8097").await,
+        seed_ws_and_admin(&su, "ws-sweep-8097").await,
+    ];
+    spaces.sort();
+    let [(resting, resting_admin), (other, other_admin)] = spaces;
+    seed_workspace_team_key(
+        &worker_pool,
+        resting,
+        resting_admin,
+        &vault_cfg,
+        "oort-ws-rests-8097",
+    )
+    .await;
+    {
+        let mut conn = su.acquire().await.unwrap();
+        let head = seal_bearer("sk-installation-8097", MASTER_VAL).unwrap();
+        let url = "https://team-gw.example/v1";
+        upsert_link(&mut conn, url, &head, "external-hermes", other_admin)
+            .await
+            .expect("installation link");
+    }
+    for (ws, person) in [
+        (resting, resting_admin),
+        (other, other_admin),
+        (other, other_admin),
+    ] {
+        let ch = seed_channel(&su, ws, &[person], "sweep").await;
+        say(&su, ws, ch, person, "오늘은 이것까지 해요").await;
+    }
+
+    let mut cfg = WorkerConfig::for_target("postgres://unused");
+    cfg.provider_link_master_key = Some(MASTER_VAL.to_string());
+    cfg.model_vault = vault_cfg;
+    cfg.model_key_issuance_enabled = false;
+    cfg.memory.window_min_messages = 1;
+    let provider = Arc::new(MockChatProvider::echo());
+    let worker = AgentWorker::new(worker_pool, provider.clone(), cfg);
+    let swept = worker.summary_sweep().await;
+    assert_eq!((swept.channels, swept.windows), (2, 2), "{swept:?}");
+    assert_eq!(
+        swept.not_configured,
+        Some("no_team_key"),
+        "and the one that rests is still told apart: {swept:?}"
+    );
+    reset_instance(&su).await;
 }
 
 #[allow(clippy::too_many_arguments)]

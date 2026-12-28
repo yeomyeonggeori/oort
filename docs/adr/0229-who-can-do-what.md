@@ -28,6 +28,7 @@
 - 증보 2026-12-26 (`#8175`, 구현 칸 가2가 기안): 처리함의 줄 둘(`R126` · `R127`, 121줄 · 847칸)을 D2에 더한다. 새 결정이 아니라 [ADR-0241](0241-report-block-and-moderation.md) D3 · D4 · D7을 표에 옮긴 것이다. 차단 · 금칙어의 줄 둘은 그 길을 여는 칸이 더한다. 세부는 파일 끝 「증보 2026-12-26 (#8175)」 절.
 - 증보 2026-12-27 (`#8175`, 구현 칸 나1이 기안 — **Accepted** 2026-12-27): 사람 차단 줄 하나(`R128`, 122줄 · 854칸)를 D2에 더한다. 새 결정이 아니라 [ADR-0241](0241-report-block-and-moderation.md) D6 · D9를 표에 옮긴 것이다. 금칙어의 줄 하나는 그 길을 여는 칸이 더한다. 세부는 파일 끝 「증보 2026-12-27 (#8175)」 절.
 - 증보 포인터 2026-12-27 (`#8092`, [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat), **Accepted**): 채널에 팀 바깥 에이전트를 앉히는 사람이 그 채널에서 승인 카드를 누를 수 있으면 그 앉히기가 승인이다. 채널에서 빼면 그 승인도 함께 끝난다. 전 권한 초대를 만드는 사람은 다섯짜리와 같다(`R01`에 「그 채널의 활성 멤버」를 더함). 채널에 넣고 빼는 사람(`R30`)과 카드를 누르는 사람의 조건은 바뀌지 않는다. 새 역할 · 새 권한 행 · 기대값 변경은 없다(`docs/api/permission-matrix.golden.json` 불변). `R30` 비고에 포인터만 달았다.
+- 증보 2026-12-28 (`#8092`, 신호 주소 칸이 기안 — **Accepted** 2026-12-28): 바깥 연결의 신호 주소 줄 하나(`R129`, 123줄 · 861칸)를 D2에 더한다. 새 결정이 아니라 ADR-0162 증보 22의 WK4 · WK5 · WK9를 표에 옮긴 것이다. 세부는 파일 끝 「증보 2026-12-28 (#8092)」 절.
 - owner(2026-12-02): 등록한 사람과 용도로 개인·팀을 가르고, 승격·자료 접근·팀 비용·보관은 각각 권한 표로 정한다.
 - 함께 읽을 증보는 [등록과 승격 D8·D9](0198-agents-vs-harnesses-work-request-routing.md), [명부와 채널 읽기 N1·N2](0162-external-agent-reception-agent-port.md), [호출과 비용 D19](0193-onboarding-2-subscription-agent-boundary.md), [프로필 결정 Q1·Q2](0186-agent-workspace-actions.md), [열린 일감의 인계 F1](0222-work-ledger-and-orchestrator-view.md), [사람의 개발자 연결 — 범위 · 상한 · 게스트는 읽기만](0216-oort-cli-terminal-access.md)이다.
 
@@ -205,6 +206,7 @@
 | R95 | 사건 구독 걸기·고치기·풀기 (활성 OAuth 연결의 자격, 설치·공간 스위치 켜짐, 허용 목록 호스트, 처음 확인 통과, 연결당 하나, 초인종이 없는 연결) | × | × | × | × | × | ◐ | × | Agent Port에 사건 메서드가 없다(`momo-mcp/src/lib.rs:340-347`). 초인종은 사람이 등록한다(ADR-0171 D1). 닫힌 조건 다섯은 ADR-0162 증보 12 EV2다. |
 | R96 | 개인 바깥 연결의 채널별 팀원 호출 값 읽기 (주인 본인: 활성 비게스트 주인이 자기 연결이 앉은 채널마다의 값. 채널에서: 그 채널을 지금 읽는 활성 비게스트 멤버가 그 채널의 값 · 자기가 부르면 가는 길 · 읽는 단계만, 채널 미보관. 그 밖은 없는 대상과 같은 답) | ◐ | ◐ | ◐ | × | ◐ | × | × | 채널의 값은 그 채널을 지금 읽는 비게스트 사람에게 에이전트 · 주인 · 값만 준다(#6760). 주인의 연결별 목록, 읽는 사람 기준의 호출 가부 · 확인 뒤 전달, 읽는 단계는 길이 없다(ADR-0193 D19 증보 T1 · T2). |
 | R97 | 개인 바깥 연결의 내 앉히기 요청 읽기 (활성 비게스트 주인이 자기 연결에서 자기가 보낸 요청의 채널 · 상태 · 만든 때 · 결정된 때만, 지금 활성 멤버인 채널만. 그 밖은 없는 연결과 같은 답) | × | × | × | × | ◐ | × | × | 요청과 결정의 길만 있고 요청한 사람이 읽는 길은 없다(#6760). 결정하는 관리자의 카드 길(R92)은 그대로다(ADR-0162 증보 13 PX2). |
+| R129 | 바깥 연결의 신호 주소 만들기 · 끝내기 · 마지막으로 본 때 보기 (만들기는 그 연결의 에이전트 자격만: 설치 스위치 켜짐, 고정 값 연결, 일감 읽기와 실행 보고가 모두 승인됨, 밀어 주는 길이 없음, 하루 다섯 번까지. 끝내기와 본 때 보기는 팀 연결이면 공간 관리자, 개인 연결이면 그 주인) | ◐ | × | × | × | ◐ | ◐ | × | 주소를 아는 것은 자격이 아니다. 아는 사람은 일이 기다리는지와 연결이 끝났는지만 보고, 글을 읽거나 무엇을 바꾸지 못한다. 끝내기는 스위치가 꺼져 있어도 된다. 본 때는 연결의 목록과 하나 보기에 실리고, 같은 채널의 멤버가 읽는 답에는 없다(ADR-0162 증보 22 WK4 · WK5 · WK9, #8092). |
 
 ### 업무 고치기 (ADR-0222 증보 2026-12-14 H5 · H7)
 
@@ -310,7 +312,7 @@
 
 ## 구현 칸의 수용 기준
 
-**권1.** D2의 R01~R99 · R106~R128과 일곱 역할, **854칸**을 줄 ID·조건·기대값이 같은 표 파일 하나에 옮긴다. 권한 시험과 메신저 지도 생성기가 그 파일을 읽는다. ○는 성공, ×는 각 거절, ◐는 모든 조건이 맞은 성공과 조건 하나씩만 빠진 거절을 잰다. 여러 동작을 묶은 줄은 동작마다 잰다. R22는 일곱 거절과 보관 해제 후 권한 있는 멤버의 쓰기 성공을 짝짓는다. R03의 비소유 공간 관리자, R24의 채널 밖 관리자(채널 안 승인자가 있을 때), R35의 공간 관리자, R61에서 인계 대기가 없는 일감의 비담당 채널 관리자는 각각 거절돼야 한다. 줄 누락·중복, 역할·조건·기대값 차이는 실패다.
+**권1.** D2의 R01~R99 · R106~R129와 일곱 역할, **861칸**을 줄 ID·조건·기대값이 같은 표 파일 하나에 옮긴다. 권한 시험과 메신저 지도 생성기가 그 파일을 읽는다. ○는 성공, ×는 각 거절, ◐는 모든 조건이 맞은 성공과 조건 하나씩만 빠진 거절을 잰다. 여러 동작을 묶은 줄은 동작마다 잰다. R22는 일곱 거절과 보관 해제 후 권한 있는 멤버의 쓰기 성공을 짝짓는다. R03의 비소유 공간 관리자, R24의 채널 밖 관리자(채널 안 승인자가 있을 때), R35의 공간 관리자, R61에서 인계 대기가 없는 일감의 비담당 채널 관리자는 각각 거절돼야 한다. 줄 누락·중복, 역할·조건·기대값 차이는 실패다.
 
 없는 입구의 일괄 거절은 통과로 세지 않는다. 담당 PR은 미검증 목록에 줄 ID·행동·구현 칸을 적고 해당 허용·거절을 실제 입구에서 확인한 뒤 뺀다. 특히 승격·접근·보관·발급 키·개인 앱·지도·꾸미기·그룹 DM의 새 행동과 부분 구현을 각각 대조한다. 기기 동작은 서버 전달과 기기 적용을 따로 본다. 목록이 비고 모든 칸이 맞아야 권1이 끝난다.
 
@@ -663,7 +665,7 @@
 1. **읽기 경로**: 서버 안 에이전트가 팀 기본 AI(`model_source = 'instance_default'`, 적용 `model_pref` 없음)를 따를 때, **같은 공간의 활성 인간 관리자(`owner` · `admin`) 요청** 안에서만 제한된 **`SECURITY DEFINER` 함수 하나**를 불러 `provider_default_ai`의 `role = 'team_agent'` 행에서 **`model_id` 한 열만** 읽는다.
 2. **정의자 함수 필수 경계**:
    - `SECURITY DEFINER`와 고정 `search_path`(`pg_catalog, pg_temp` 또는 스키마 한정 참조)를 쓰고, 소유자는 `NOLOGIN NOSUPERUSER NOBYPASSRLS` 최소 권한 정의자 역할로 둔다.
-   - DB 테이블 권한은 `provider_default_ai`의 `role = 'team_agent'` 행에 대한 **`model_id`(및 조건 판정용 `role`) SELECT만** 최소 권한으로 연다. 기존 `mem_summary_provider()`의 `mem_definer`는 `link_endpoint_label` 열 권한이 있으므로(`110_mem_reset.sql:195`), `role = 'team_agent'` 읽기는 `link_endpoint_label` 열 권한이 없는 전용 최소 권한 정의자 역할로 분리해(`212_vault_workspace_server_team_keys.sql` 선례) DB 권한 층에서 라벨 · 주소 · 키 접근을 원천 차단한다. `provider_link` · `provider_link_chain`에는 어떤 권한도 주지 않는다.
+   - DB 테이블 권한은 `provider_default_ai`의 `role = 'team_agent'` 행에 대한 **`model_id`(및 조건 판정용 `role`) SELECT만** 최소 권한으로 연다. 기존 `mem_summary_provider()`의 `mem_definer`는 `link_endpoint_label` 열 권한이 있으므로(`110_mem_reset.sql:195`), `role = 'team_agent'` 읽기는 `link_endpoint_label` 열 권한이 없는 전용 최소 권한 정의자 역할로 분리해(`212_vault_workspace_server_team_keys.sql` 선례) DB 권한 층에서 라벨 · 주소 · 키 접근을 원천 차단한다. `provider_link` · `provider_link_chain`에는 어떤 권한도 주지 않는다. → 2026-12-28(#8097): 요약이 `team_agent` 행을 따라갈 수 있게 되어, 팀 고지가 쓰는 `mem_definer`도 그 행의 라벨과 모델을 읽는다([ADR-0196 증보 2026-12-28](0196-team-memory-v2.md#summary-default-ai)). `R55` · `R56`이 쓰는 전용 역할과 열 제한은 그대로다.
    - 함수 `EXECUTE`는 `PUBLIC`에서 회수하고 API 역할(`momo_app`)에만 준다.
    - 함수 안에서 DB가 직접 세 가지를 재검증하며 하나라도 어긋나면 `42501`로 거절한다: ① `session_user`가 `momo_app`(또는 슈퍼유저)인지, ② 트랜잭션에 묶인 `app.workspace_id`와 요청자 ID GUC가 비어 있지 않은지, ③ 그 요청자가 **같은 공간**(`app.workspace_id`)의 활성 · 미삭제 인간(`kind = 'human'`, `status = 'active'`, `deleted_at IS NULL`)이면서 `workspace_membership.role IN ('owner', 'admin')`인지. 따라서 비관리자 주인 · 일반 멤버 · 채널 관리자 · 게스트 · 에이전트 · 설치 운영자 단독 자격 · 다른 공간 관리자는 DB 층에서도 통과하지 못한다.
 3. **행이 없을 때 빈 값**: `provider_default_ai`에 `role = 'team_agent'` 행이 없거나 `model_id`가 `NULL`(링크 기본값 사용 설정) · 공백이면 함수는 빈 값(`NULL` 또는 0행)을 돌려준다. 서버는 이를 `modelName: null`, `modelUnknownReason: "team_default_ai"`로 닫으며, `provider_link` · `provider_link_chain` · 환경변수 기본값 · 라벨 · 자가 보고 기록으로 대체하지 않는다.
@@ -825,3 +827,20 @@
 
 - **권1 표 대조**: `python3 scripts/check_permission_matrix.py`와 `momo-server`의 `permission_matrix_contract`가 122줄 · 854칸을 대조한다.
 - **실제 입구 시험**: `momo-server` `permission_matrix_pg`의 `r128_blocking_matrix`, `member_blocks_pg`, `dm_unavailable_pg`.
+
+## 증보 2026-12-28 (#8092) — 신호 주소 (`R129`)
+
+- Status: **Accepted** (2026-12-28, 신호 주소 칸이 기안하고 planner가 받아들임). 근거는 ADR-0162 증보 22다.
+- 근거 결정: ADR-0162 증보 22 WK4 · WK5 · WK7 · WK9.
+
+### 결정
+
+1. 「바깥 연결」 절의 끝에 `R129`를 더한다. 공간 관리자 · 주인 · 에이전트 자신이 ◐이고 나머지 넷은 ×다.
+2. 만드는 것은 그 연결의 에이전트뿐이다. 사람은 만들지 않고 받지도 않는다. 주소의 원문은 만든 답에 한 번만 있다.
+3. 끝내는 것은 그 연결을 관리하는 사람이다. 팀 연결은 공간 관리자, 개인 연결은 주인이고, 남의 개인 연결은 공간 관리자에게도 거절한다. 연결 끊기와 같은 기준이다.
+4. 주소를 보는 일은 줄을 두지 않는다. 자격이 아니라 주소로 열리고, 일이 기다리는지와 연결이 끝났는지 말고는 아무것도 알려 주거나 바꾸지 않는다.
+
+### 수용 기준 (되돌리면 빨개지는 것)
+
+- **권1 표 대조**: `python3 scripts/check_permission_matrix.py`와 `momo-server`의 `permission_matrix_contract`가 123줄 · 861칸을 대조한다.
+- **실제 입구 시험**: `momo-server` `agent_invites_pg`의 `r129_wake_address_matrix` · `whoever_manages_the_connection_ends_its_address` · `the_tool_adds_one_name_to_the_closed_lists` · `five_addresses_a_day_and_the_last_one_lives`.

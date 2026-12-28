@@ -40,6 +40,7 @@ use super::hosted_agent_connections::said_read_tier_in_tx;
 use super::hosted_team_quick_add::{
     channel_is_excluded_in_tx, share_widening_target_in_tx, TargetClassificationVerdict,
 };
+use super::invited_requests::waiting_calls_go_on_in_tx;
 use super::shared::{agent_tenant_tx, once_more_if_deadlocked};
 use crate::dto::HostedSeatApprovalDto;
 use crate::AppState;
@@ -81,8 +82,8 @@ pub enum SeatNotApproved {
     DoorClosed,
     /// The caller could not approve the card here: not in the channel, or not a person's full session.
     ApproverNotEligible,
-    /// No live, proved connection, or the agent is paused, answers its owner alone, or works with one person's
-    /// connected apps.
+    /// No live, proved connection, or the agent is paused or archived, answers its owner alone, or works with one
+    /// person's connected apps.
     ConnectionNotReady,
     /// A guest is in the channel, or it is confidential.
     ChannelNotEligible,
@@ -374,6 +375,7 @@ async fn step_over_card(
 ) -> Result<SeatApproval, DbError> {
     let workspace_id = seating.seat.workspace_id;
     let message_refs_enabled = state.message_refs_enabled;
+    let context_max_messages = state.mentions.context_max_messages;
     once_more_if_deadlocked(|| {
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -385,7 +387,8 @@ async fn step_over_card(
                 }
                 let approval = settle_in_tx(conn, &seating, held, true).await?;
                 if let (SeatApproval::Approved { .. }, Some(card)) = (approval, card) {
-                    close_card_in_tx(conn, &card, message_refs_enabled).await?;
+                    close_card_in_tx(conn, &card, message_refs_enabled, context_max_messages)
+                        .await?;
                 }
                 Ok(approval)
             })
@@ -394,11 +397,13 @@ async fn step_over_card(
     .await
 }
 
-/// Only a card that still waits is closed: when somebody else's yes ended it, the call has gone out.
+/// Only a card that still waits is closed: when somebody else's yes ended it, the call has gone out. The channel is
+/// approved by now, so the calls that waited behind the one that ends go out (증보 22 WK6 ④, #8092).
 async fn close_card_in_tx(
     conn: &mut PgConnection,
     card: &LockedApproval,
     message_refs_enabled: bool,
+    context_max_messages: i64,
 ) -> Result<(), DbError> {
     if card.status != "pending" {
         return Ok(());
@@ -416,7 +421,15 @@ async fn close_card_in_tx(
         message_refs_enabled,
     )
     .await?;
-    Ok(())
+    waiting_calls_go_on_in_tx(
+        conn,
+        card.workspace_id,
+        card.id,
+        card.channel_id,
+        card.requested_by,
+        context_max_messages,
+    )
+    .await
 }
 
 /// The agent's seat has just ended, and its approval for the channel ends with it. `connection` was locked before

@@ -201,7 +201,7 @@
   "aiHub.defaults.unsetTeamAgentAbsent": "チームAPIキーがないため回答できません。自分のサブスクリプションは使いません。",
   "aiHub.defaults.unsetTeamAgentTopKey": "一覧の先頭にあるチームAPIキーとサーバー標準モデルを使います。自分のサブスクリプションは使いません。",
   "aiHub.defaults.unsetSummaryNoKey": "チームAPIキーがないため要約は作成されません。初回のあいさつには定型文を使います。",
-  "aiHub.defaults.unsetSummaryTopKey": "初回のあいさつには先頭のチームAPIキーを使います。チャンネル要約はここでAIを選ぶまで作成されません。",
+  "aiHub.defaults.unsetSummaryTopKey": "初回のあいさつとチャンネル要約には、チームエージェントと同じAIを使います。",
   "aiHub.defaults.unsetAskEachTime": "毎回使うアカウントを選びます。",
   "aiHub.glossary.teamAiKeyTerm": "チームAPIキー",
   "aiHub.glossary.teamAiKeyMeaning": "サーバー運営者が登録するAPIキーです。チームで共有し、費用もチームが負担します。",

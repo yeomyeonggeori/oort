@@ -326,7 +326,7 @@
   "aiHub.defaults.unsetTeamAgentAbsent": "No team API key, so the agent can’t reply. Your subscription isn’t used.",
   "aiHub.defaults.unsetTeamAgentTopKey": "Uses the first team API key and the server’s default model. Your subscription isn’t used.",
   "aiHub.defaults.unsetSummaryNoKey": "Without a team API key, summaries stop and greetings use preset text.",
-  "aiHub.defaults.unsetSummaryTopKey": "Greetings use the first team API key. Channel summaries wait until you select an AI here.",
+  "aiHub.defaults.unsetSummaryTopKey": "Greetings and channel summaries use the same AI as the team agent.",
   "aiHub.defaults.unsetMacDefaultLogin": "Opens with this Mac's default sign-in.",
   "aiHub.defaults.unsetAskEachTime": "You’ll choose an account each time.",
   "aiHub.defaults.unsetOff": "Off for now. The existing approval rules still apply.",
