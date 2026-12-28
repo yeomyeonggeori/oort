@@ -4956,7 +4956,7 @@ BEGIN
 END $$;
 -- END moderation-lockdown
 
--- BEGIN dm-agent-answer-mode-lockdown (#8097; ADR-0217 증보 2026-12-28). Identical in 350_dm_agent_answer_mode.sql,
+-- BEGIN dm-agent-answer-mode-lockdown (#8097; ADR-0217 증보 2026-12-28). Identical in 347_dm_agent_answer_mode.sql,
 -- bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers. When an agent answers in
 -- a conversation is said by a person who sits in it, through the api: momo_app reads it, writes it and changes it (SELECT,
 -- INSERT, UPDATE). Nobody deletes a row (the cascades that clear one run as the table owner), and nobody else holds anything,

@@ -1,6 +1,6 @@
 -- 둘이 쓰는 대화에서 에이전트가 언제 답하는지: 대화 × 에이전트마다 한 줄 (#8097, ADR-0217 증보 2026-12-28)
 -- =============================================================================
--- 350_dm_agent_answer_mode.sql
+-- 347_dm_agent_answer_mode.sql
 --
 --   dm_agent_answer_mode   (공간, 대화, 에이전트)마다 많아야 한 줄. 줄이 없으면 처음 값(follow_up)이다.
 --                          follow_up    이름으로 부르거나, 에이전트의 글을 인용하거나, 그 답에 이어 쓰면 답한다.
@@ -41,7 +41,7 @@ CREATE POLICY ws_isolation ON dm_agent_answer_mode
   USING (workspace_id = current_setting('app.workspace_id', true)::uuid)
   WITH CHECK (workspace_id = current_setting('app.workspace_id', true)::uuid);
 
--- BEGIN dm-agent-answer-mode-lockdown (#8097; ADR-0217 증보 2026-12-28). Identical in 350_dm_agent_answer_mode.sql,
+-- BEGIN dm-agent-answer-mode-lockdown (#8097; ADR-0217 증보 2026-12-28). Identical in 347_dm_agent_answer_mode.sql,
 -- bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers. When an agent answers in
 -- a conversation is said by a person who sits in it, through the api: momo_app reads it, writes it and changes it (SELECT,
 -- INSERT, UPDATE). Nobody deletes a row (the cascades that clear one run as the table owner), and nobody else holds anything,
