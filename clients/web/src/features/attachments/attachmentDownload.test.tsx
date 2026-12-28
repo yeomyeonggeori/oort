@@ -13,6 +13,10 @@ import {
   type DownloadsStore,
 } from "@/features/downloads/downloadsStore";
 import { bytes, fake, type Fake } from "@/features/downloads/downloadsTestKit";
+import { ImageLightbox } from "./LazyImageLightbox";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ImageLightbox.preload());
 
 // =============================================================================
 // 이슈 #6674 (QA 시안 12-09 Q1 ① ~ ⑤): 파일 카드 · 사진 미리보기 · 라이트박스 내려받기.

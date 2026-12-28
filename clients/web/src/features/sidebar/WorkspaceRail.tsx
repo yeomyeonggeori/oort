@@ -14,7 +14,9 @@ import { AI_HUB_NAV } from "./workspaceNav";
 import { AttentionDot, AttentionPill } from "./AttentionBadge";
 import type { DestinationMark, DestinationMarks } from "./sidebarBadge";
 import type { IdleCheckState } from "@momo/core/features/workspace/idleAccountCheck";
+import { AddWorkspaceDialog } from "@/features/workspace/LazyAddWorkspaceDialog";
 import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
+import { warmOn } from "@/lib/lazyPart";
 import { avatarFillClass } from "@/features/common/avatarTone";
 import { takePendingRailFocusSlot } from "@/app/workspaceSwitch";
 import { useWorkspaceAvatar } from "./useWorkspaceAvatar";
@@ -29,6 +31,8 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { WorkspaceTileMenu, type WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
 import { isTileMenuSummonKey, summonTileMenu } from "./workspaceTileActions";
+
+const WARM_ADD = warmOn(AddWorkspaceDialog);
 
 // 앱 레일 (#3280 → #3334). 이 파일의 컴포넌트가 하나의 레일(56px)이다: 워크스페이스 타일과
 // 「+」, 아래 프로필. 펼친 동안 레일은 **워크스페이스 전용**이다(owner 2026-10-02): 목적지
@@ -402,6 +406,7 @@ export function WorkspaceRail({
           type="button"
           disabled={switchingSlot !== null}
           onClick={() => openAddWorkspace(addWorkspaceRef.current)}
+          {...WARM_ADD}
           aria-label={formatMessage("workspace.add.title")}
           data-testid="add-workspace"
           // DS2-6: 손으로 그린 3:1 테두리 대신 채움 문법(ADR-0189 D6 「버튼은 채움,

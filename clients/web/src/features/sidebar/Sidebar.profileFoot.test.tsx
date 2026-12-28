@@ -17,6 +17,10 @@ import { ShellNavProvider } from "@/app/shellNav";
 import { resetUpdateStoreForTest, seedUpdateStateForTest } from "@/features/updates/store";
 import { Sidebar } from "./Sidebar";
 import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
+import { UpdateButton } from "@/features/updates/LazyUpdateButton";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => UpdateButton.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";

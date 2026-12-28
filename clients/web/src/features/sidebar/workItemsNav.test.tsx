@@ -7,7 +7,7 @@ import type { PaneAttentionEntry } from "@/features/workbench/local/paneAttentio
 
 // 「업무」 줄(#8081): 점은 답할 것이 있을 때만 서고 수는 없다. 끝난 세션은 이 줄의 점이 아니라 그 아래 세션 줄이 말한다.
 const pane = vi.hoisted(() => ({ entries: [] as PaneAttentionEntry[] }));
-vi.mock("@/features/workbench/local/paneAttention", () => ({ useLocalPaneAttention: () => pane.entries }));
+vi.mock("@/features/workbench/local/paneAttentionFeed", () => ({ useLocalPaneAttention: () => pane.entries }));
 vi.mock("@/features/scheduled/useScheduled", () => ({ useScheduled: () => ({ surface: "absent" }) }));
 vi.mock("@/features/drafts/DraftsNavItem", () => ({ DraftsNavItem: () => null }));
 vi.mock("@/features/workspace/useAddWorkspace", () => ({ useOpenAddWorkspace: () => () => undefined }));

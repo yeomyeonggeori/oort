@@ -96,7 +96,7 @@ describe("웹 말풍선 배선 — 말풍선 기본 · 줄 보기 · DM과 채�
     expect(el.querySelectorAll("[data-testid=\"bubble-line\"]")).toHaveLength(3);
     expect(el.querySelector("[data-testid=\"timeline-message\"] [data-testid=\"row-avatar\"]")).toBeNull();
     expect(el.querySelector("[data-testid=\"bubble-name\"]")).toBeNull();
-    // 대화의 첫 소개 · 날짜 · 시스템 줄도 말풍선과 같은 가운데 칸(최대 720)에 선다(#6937 검수 M5 · #8126).
+    // 대화의 첫 소개 · 날짜 · 시스템 줄도 말풍선과 같은 칸(판 전체)에 선다(#6937 검수 M5 · #8126).
     expect(Array.from(el.querySelectorAll(".bubble-lane > [data-testid]"), (row) => row.getAttribute("data-testid"))).toEqual(["message-channel-intro", "day-divider", "system-line"]);
   });
 

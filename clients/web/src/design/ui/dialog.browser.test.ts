@@ -398,7 +398,8 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
             await browser.close();
           }
         },
-        30_000
+        // 느린 기계의 WebKit 은 혼자 11초, 다른 시험과 나란히면 15초가 걸린다. 부하가 큰 밤에 30초를 넘겼다(#8126).
+        60_000
       );
 
       it(
@@ -489,7 +490,7 @@ describe.skipIf(ENGINES.length === 0)("DialogContent 브라우저 계약 검증 
             await browser.close();
           }
         },
-        30_000
+        60_000
       );
     });
   }

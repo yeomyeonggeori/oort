@@ -15,7 +15,7 @@ import { type DialogFocusTarget } from "@/design/ui/dialog";
 import { IconButton } from "@/design/ui/icon-button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useChannelArchiveSwitch } from "@/features/channels/useChannelArchive";
-import { ChannelTopicDialog } from "@/features/channels/ChannelContextControls";
+import { ChannelTopicDialog } from "@/features/channels/LazyChannelDialogs";
 import { RenameChannelDialog } from "@/features/channels/RenameChannelDialog";
 import { ChannelMemoryDialog } from "@/features/memory/ChannelMemoryDialog";
 import { lazyDialog } from "@/features/common/lazyDialog";

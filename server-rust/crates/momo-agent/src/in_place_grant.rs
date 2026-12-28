@@ -32,6 +32,7 @@ use crate::actions::{
     action_row, grant_channel_row, member_card_label, workspace_action_payload,
     ACTION_HOSTED_CHANNELS_GRANT, ACTION_TYPE_WORKSPACE_ACTION,
 };
+use crate::decider::{decider_gate, GatePlan};
 
 /// `approval.payload.origin` of a card the **server** raised in place (G2).
 /// Every other `workspace_action` was proposed by an agent and has no origin.
@@ -75,6 +76,11 @@ pub const IN_PLACE_GRANT_EXPIRED_BODY: &str =
 /// channel" from "a person said no to a tool call".
 pub const IN_PLACE_GRANT_REJECTED_CODE: &str = "channel_grant_rejected";
 
+/// The same when the card could not be approved any more and a seat approved the
+/// channel without it (ADR-0162 증보 20 SY3): nobody said no, and the call did not
+/// go out.
+pub const IN_PLACE_GRANT_STEPPED_OVER_CODE: &str = "channel_grant_stepped_over";
+
 pub const AUDIT_IN_PLACE_CARD_POSTED: &str = "agent.hosted_grant_card.posted";
 pub const AUDIT_IN_PLACE_CARD_COALESCED: &str = "agent.hosted_grant_card.coalesced";
 pub const AUDIT_IN_PLACE_CARD_SCHEMA: &str = "momo.agent.hosted_grant_card.v1";
@@ -82,6 +88,10 @@ pub const AUDIT_IN_PLACE_CARD_SCHEMA: &str = "momo.agent.hosted_grant_card.v1";
 /// `audit_log.detail.via` on `hosted_connection.channels_granted` when the grant
 /// came from this card (G3-4).
 pub const IN_PLACE_GRANT_AUDIT_VIA: &str = "in_place_card";
+
+/// The same key when the grant was the seat itself: a person who could approve this card put the agent in the
+/// channel (ADR-0162 증보 20 SY2).
+pub const SEAT_GRANT_AUDIT_VIA: &str = "admin_seat";
 
 /// Whether an approval payload is an in-place card.
 pub fn is_in_place_grant(payload: &Value) -> bool {
@@ -118,6 +128,8 @@ pub struct InPlaceChannelFacts {
     pub member_count: i64,
     /// `cardinality(approved_channel_ids)` of the connection now.
     pub approved_before: usize,
+    /// The connection is approved for this channel by now: there is nothing for a card to ask.
+    pub approved_now: bool,
 }
 
 /// G2 card rows (ADR-0186 V1-a — server-resolved values only): the agent, the
@@ -191,6 +203,20 @@ pub fn in_place_grant_payload(
     payload
 }
 
+/// The role condition of approving this card, asked **before there is one**: whoever seats an outside agent and
+/// satisfies it has given the card's own yes (ADR-0162 증보 20 SY2).
+///
+/// Read from the payload a card stores, so the seat and the card cannot come to ask two different things. Nobody is
+/// named in it: the gate reads which action and by which door, never who.
+pub fn in_place_grant_approver_gate() -> GatePlan {
+    let nobody = Uuid::nil();
+    decider_gate(
+        ACTION_TYPE_WORKSPACE_ACTION,
+        &in_place_grant_payload(nobody, nobody, nobody, nobody, "", nobody),
+        true,
+    )
+}
+
 /// Drop the hold marker from a run the decision route just released
 /// (`awaiting_approval` → `queued`). `live_run_count_in_tx` skips a run that is
 /// `awaiting_approval` **and** marked held; left in place, the marker would make
@@ -215,10 +241,15 @@ pub async fn clear_channel_grant_hold_in_tx(
 }
 
 /// Serialize every in-place card producer of one connection for the rest of the
-/// transaction (G2's per-connection ceiling). An advisory lock only this path
-/// takes, so it cannot close a cycle with the decision route's row locks; one
-/// channel's producers are serialized already by that channel's `channel_seq`
-/// row, which the send took before it got here.
+/// transaction (G2's per-connection ceiling), and with them the seats that look
+/// for a card (ADR-0162 증보 20). One channel's producers are serialized already
+/// by that channel's `channel_seq` row, which the send took before it got here.
+///
+/// The decision route never takes this lock. A seat does, **after** the
+/// connection's row; a send that finds its channel approved while it waited here
+/// goes on to that row **with** this lock. The two can wait for each other, and
+/// PostgreSQL then ends one of them: a seat and a person's `POST …/messages` are
+/// run once more (`routes::shared::once_more_if_deadlocked`).
 pub async fn lock_in_place_grant_slot_in_tx(
     conn: &mut PgConnection,
     connection_id: Uuid,
@@ -297,12 +328,12 @@ pub async fn in_place_channel_facts_in_tx(
     channel_id: Uuid,
     connection_id: Uuid,
 ) -> Result<Option<InPlaceChannelFacts>, DbError> {
-    let row: Option<(String, String, i64, i32)> = sqlx::query_as(
+    let row: Option<(String, String, i64, i32, bool)> = sqlx::query_as(
         "SELECT c.name, c.kind::text, \
                 (SELECT count(*) FROM membership x \
                   WHERE x.workspace_id = c.workspace_id AND x.channel_id = c.id \
                     AND x.left_at IS NULL), \
-                cardinality(hc.approved_channel_ids) \
+                cardinality(hc.approved_channel_ids), c.id = ANY(hc.approved_channel_ids) \
            FROM channel c \
            JOIN hosted_agent_connection hc \
              ON hc.workspace_id = c.workspace_id AND hc.id = $3 \
@@ -315,14 +346,15 @@ pub async fn in_place_channel_facts_in_tx(
     .bind(connection_id)
     .fetch_optional(&mut *conn)
     .await?;
-    Ok(
-        row.map(|(name, kind, member_count, approved)| InPlaceChannelFacts {
+    Ok(row.map(
+        |(name, kind, member_count, approved, approved_now)| InPlaceChannelFacts {
             name,
             kind,
             member_count,
             approved_before: usize::try_from(approved).unwrap_or(0),
-        }),
-    )
+            approved_now,
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -355,6 +387,22 @@ mod tests {
         assert!(!is_in_place_grant(&json!({"action": {"id": "x"}})));
     }
 
+    /// The seat asks what a real card asks, and today that is a workspace administrator.
+    #[test]
+    fn a_seat_is_judged_by_the_cards_own_gate() {
+        let card = in_place_grant_payload(
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            Uuid::new_v4(),
+            "general",
+            Uuid::new_v4(),
+        );
+        let asked_of_a_card = decider_gate(ACTION_TYPE_WORKSPACE_ACTION, &card, true);
+        assert_eq!(in_place_grant_approver_gate(), asked_of_a_card);
+        assert_eq!(asked_of_a_card, GatePlan::Admin);
+    }
+
     #[test]
     fn the_hold_marker_round_trips_and_nothing_else_reads_as_held() {
         let mut input = json!({"surface": "mention"});
@@ -374,6 +422,7 @@ mod tests {
                 kind: "private".into(),
                 member_count: 4,
                 approved_before: 2,
+                approved_now: false,
             },
         );
         assert_eq!(

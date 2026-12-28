@@ -53,6 +53,9 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { IconButton } from "@/design/ui/icon-button";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
+import { RemindDialog } from "@/features/reminders/LazyRemindDialog";
+import { warm, warmOn } from "@/lib/lazyPart";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 
@@ -109,6 +112,9 @@ import {
   type MessageActionItem,
   type MessageActionItemKey,
 } from "./messageActionModel";
+
+// 마우스나 초점이 단추에 오면 그 단추가 여는 것을, 메뉴를 열면 「나중에 다시 알림」의 창을 받아 둔다(#8029).
+const WARM_PICKER = warmOn(EmojiPickerDialog);
 
 export interface MessageActionCallbacks {
   onReply: () => void;
@@ -518,6 +524,7 @@ export function MessageHoverToolbar({
           label={formatMessage("timeline.actions.moreReactions")}
           tooltipSide={tipSide}
           onClick={(event) => onOpenPicker(event.currentTarget)}
+          {...WARM_PICKER}
           className={toolbarItemClass}
         >
           <SmilePlus className={toolbarIconClass} aria-hidden="true" />
@@ -557,7 +564,10 @@ export function MessageHoverToolbar({
       {hasMenu && (
         <DropdownMenu
           open={menuOpen}
-          onOpenChange={onMenuOpenChange}
+          onOpenChange={(open) => {
+            if (open) warm(RemindDialog);
+            onMenuOpenChange(open);
+          }}
           modal={false}
         >
           <Tooltip label={formatMessage("timeline.actions.more")} side={tipSide} align="end">
@@ -629,6 +639,7 @@ export function MessageActionContextMenu({
   const [open, setOpen] = useState(false);
   const setMenuOpen = (next: boolean) => {
     setOpen(next);
+    if (next) warm(RemindDialog);
     onOpenChange?.(next);
   };
   useEscapeLayer(open, () => setMenuOpen(false));

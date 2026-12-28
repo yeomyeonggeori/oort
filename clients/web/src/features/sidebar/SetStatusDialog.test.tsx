@@ -20,6 +20,10 @@ import { createMessageCopy } from "@momo/core/testkit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => EmojiPickerDialog.preload());
 
 // 한국어 문구를 단정하는 시험이라 한국어 언어 객체로 감싼다(감싸지 않으면 번들된 영어로 그려진다).
 let koLocale: AppLocale;

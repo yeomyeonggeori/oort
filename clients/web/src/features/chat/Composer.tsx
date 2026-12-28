@@ -41,11 +41,8 @@ import { useFittedComposerPlaceholder } from "@/features/chat/placeholderFit";
 import { ComposerActivityRail } from "@/features/agents/ActivityRail";
 import { isRailReserved } from "@/features/agents/railReservation";
 import { memberFor } from "@/features/workspace/useWorkspace";
-import {
-  MENTION_ROUTING_ROW_CLASS,
-  MentionRoutingBar,
-} from "@/features/routing/MentionRoutingBar";
-import { composerRoutingSlot } from "@/features/chat/composerRoutingSlot";
+import { MentionRoutingBar } from "@/features/routing/LazyMentionRoutingBar";
+import { MENTION_ROUTING_ROW_CLASS, composerRoutingSlot } from "@/features/chat/composerRoutingSlot";
 import { useMentionRouting } from "@/features/routing/useMentionRouting";
 import { mentionRoutingTarget, type MentionRoutingTarget } from "@momo/core/features/routing/mentionTargets";
 import { routingPayload } from "@momo/core/features/routing/routingModel";
@@ -109,7 +106,7 @@ import {
 import { containsSecretKey } from "@momo/core/features/chat/secretKey";
 import { SecretKeyBlockNotice } from "@/features/chat/SecretKeyBlockNotice";
 import { SCHEDULED_COPY } from "@momo/core/features/scheduled/copy";
-import { ScheduleDialog } from "@/features/scheduled/ScheduleDialog";
+import { ScheduleDialog } from "@/features/scheduled/LazyScheduleDialog";
 import { ComposerContextBand, ComposerHostChip } from "@/features/chat/ComposerContextBand";
 import {
   COMPOSER_TEXTAREA_CLASS,
@@ -133,7 +130,7 @@ import {
   COMPOSER_FORMAT_LINK_HREF_KEY,
   composerFormatHasPendingLink,
 } from "@/features/chat/composerFormat";
-import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { canOpenChannelAgentInvite } from "@momo/core/features/hostedAgents/quickAdd";
 import { AddChannelMemberOpenContext } from "@/features/channels/useAddChannelMember";

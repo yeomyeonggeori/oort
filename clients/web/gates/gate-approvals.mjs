@@ -560,6 +560,9 @@ async function installRoutes(context, scenario, delayMs) {
   const state = {
     decisions: [],
     listCalls: 0,
+    // 아직 답하지 않은 원장 읽기의 수와 마지막으로 읽힌 시각(`exerciseElsewhere`).
+    listPending: 0,
+    listAt: 0,
     decidedIds: new Set(),
     ledgerFails: scenario === "error",
     // 원장의 다음 답을 붙드는 문(`holdLedger`). 결정 **직후**(원장이 아직 답하기 전)와 원장이 **다시 답한 뒤**를
@@ -664,8 +667,11 @@ async function installRoutes(context, scenario, delayMs) {
 
     if (path.endsWith("/approvals")) {
       state.listCalls += 1;
+      state.listAt = Date.now();
+      state.listPending += 1;
       if (state.ledgerGate !== null) await state.ledgerGate;
       await wait(delayMs);
+      state.listPending -= 1;
       const status = url.searchParams.get("status");
       if (scenario === "absent") {
         return bodilessNotFound(route, proveRedAbsent ? 500 : 404);
@@ -1431,6 +1437,13 @@ async function exerciseElsewhere(browser, delayMs) {
   }
   // 키보드로 결정하려던 손: 초점이 컨트롤에 있다. 패널이 닫히면 이 초점이 갈 곳이 있어야 한다.
   await page.getByTestId("inbox-approval-approve").first().focus();
+  // 화면이 스스로 읽는 것(구독이 서면 0.25초 뒤 한 번 더 읽는다)이 모두 답한 뒤에 결정한다. 느린 기계에서는 그 답이 결정보다 늦게 와,
+  // 신호 없이도 컨트롤이 내려가 버린다(#8126).
+  await waitUntil(
+    "elsewhere quiet ledger",
+    async () => ({ ok: state.listPending === 0 && Date.now() - state.listAt > 1_000, why: "원장 읽기가 멎지 않는다" }),
+    20_000
+  );
   const callsBefore = state.listCalls;
 
   // 서버가 이 승인을 원장에서 뺀다(다른 기기가 결정했다). 이 클라이언트의 어떤 입력도 없다.

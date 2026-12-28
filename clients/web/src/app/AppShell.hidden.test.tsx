@@ -18,7 +18,7 @@ vi.mock("@/app/QuickSwitcher", probe("찾기", "QuickSwitcher"));
 vi.mock("@/features/sidebar/Sidebar", probe("사이드바", "Sidebar"));
 vi.mock("@/features/notifications/DesktopNotifications", probe("배너", "DesktopNotifications"));
 vi.mock("@/features/reminders/ReminderDueWatcher", probe("다시 알림", "ReminderDueWatcher"));
-vi.mock("@/features/decisionStage/DecisionStage", probe("결정 무대", "DecisionStageHost"));
+vi.mock("@/features/decisionStage/DecisionStageHost", probe("결정 무대", "DecisionStageHost"));
 vi.mock("@/lib/realtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/realtime")>()),
   createRealtime: () => new Proxy({}, { get: () => () => () => undefined }),

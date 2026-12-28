@@ -13,8 +13,12 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { connectionScene, type ConnectionScene } from "@/testing/connectionViews";
 import { koreanLocale } from "@/testing/koLocale";
-import { DecisionStageHost } from "./DecisionStage";
+import { DecisionStageHost } from "./DecisionStageHost";
 import { closeDecisionStage, decisionStageSnapshot, openDecisionStage, type DecisionStageRequest } from "./openDecisionStage";
+import { DecisionStage } from "./LazyDecisionStage";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => DecisionStage.preload());
 
 // 이 설정은 CSS 가져오기를 빈 값으로 바꾼다(`?raw`도 빈 문자열). 무대 CSS 규칙을 계산에 올리려면 파일을 읽는다.
 // jsdom 의 URL 은 node:fs 가 받지 않으므로 경로 문자열로 푼다.

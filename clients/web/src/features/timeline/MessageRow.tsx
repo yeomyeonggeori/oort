@@ -124,7 +124,7 @@ import {
   MessageHoverToolbar,
   type MessageActionCallbacks,
 } from "./MessageActions";
-import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
   isKeyboardFocusTarget,
@@ -182,7 +182,7 @@ import {
 } from "@momo/core/features/readState/copy";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
-import { RemindDialog } from "@/features/reminders/RemindDialog";
+import { RemindDialog } from "@/features/reminders/LazyRemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
 import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";

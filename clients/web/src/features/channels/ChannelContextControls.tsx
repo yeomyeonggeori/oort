@@ -53,7 +53,6 @@ import { useInlineConfirm } from "@/design/ui/inlineConfirm";
 import { ListGroup, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
-import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { cn } from "@/design/lib/cn";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { useRemoveChannelMember } from "./useRemoveChannelMember";
@@ -807,16 +806,6 @@ function firstActionFocus(event: Event) {
   first.focus();
 }
 
-function memberListLabel(
-  formatMessage: Format,
-  status: ChannelMemberListStatus,
-  count: number
-): string {
-  if (status === "loading") return formatMessage("channels.memberPanel.loadingLabel");
-  if (status === "failed") return formatMessage("channels.memberPanel.failedLabel");
-  return formatMessage("channels.memberPanel.countLabel", { count });
-}
-
 /** 확인 단계가 지금 서 있는가·도는가·내리는 길. 패널(`DialogContent`)의 Esc·바깥 누름이 읽는다. */
 interface RemoveStageControl {
   up: boolean;
@@ -960,7 +949,11 @@ function ChannelMemberPanelFrame({
   );
 }
 
-export function ChannelMemberPanel({
+/** 머리의 멤버 수 단추(`ChannelMemberPanel`)가 여는 창. */
+export function ChannelMemberDialog({
+  open,
+  onOpenChange,
+  opener,
   channelId,
   channelName,
   members,
@@ -968,8 +961,10 @@ export function ChannelMemberPanel({
   offline,
   onRetry,
   onAddMember,
-  grouped = true,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  opener: RefObject<HTMLElement | null>;
   channelId: string;
   channelName: string;
   members: RosterMember[];
@@ -977,74 +972,21 @@ export function ChannelMemberPanel({
   offline: boolean;
   onRetry: () => void;
   onAddMember: () => void;
-  grouped?: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const addAfterClose = useRef(false);
-  const [open, setOpen] = useState(false);
-  useRestoreFocusOnClose(open, triggerRef);
   // 머리 수는 활성 멤버만(#5781): 정지된 사람은 패널 맨 아래 「정지됨」 묶음에 따로 선다.
   const headCount = channelHeadCount(members);
-  const label = memberListLabel(formatMessage, status, headCount);
   // 안의 확인 단계(#5778)가 매 그림마다 적어 두는 지금. 닫혀 있으면 단계도 없다.
   const stageControl = useRef<RemoveStageControl>({ up: false, pending: false, cancel: () => undefined });
-
-  // 두 Radix focus scope를 같은 커밋에서 교체하면 닫히는 패널의 포커스 복귀가
-  // 새 다이얼로그의 auto-focus를 뒤에서 덮을 수 있다. 먼저 이 패널을 완전히
-  // 닫고, 그 다음 effect에서 셸 소유 다이얼로그를 연다.
-  useEffect(() => {
-    if (open || !addAfterClose.current) return;
-    addAfterClose.current = false;
-    onAddMember();
-  }, [open, onAddMember]);
-
-  const openAddMember = () => {
-    addAfterClose.current = true;
-    setOpen(false);
-  };
-
   const showList = members.length > 0;
   const showLoading = status === "loading" && !showList;
   const showFailure = status === "failed" && !offline;
   const showEmpty = status === "ready" && !showList;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      {/* 머리 단추의 툴팁은 디자인 시스템 `Tooltip`이다(#4591). 네이티브 `title`은 두지 않는다: 같은 말이 두 번 뜬다. */}
-      <Tooltip label={label} side="bottom">
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={label}
-          data-testid="channel-member-count"
-          data-roster-status={status}
-          className={cn(
-            channelHeaderControlClass({ wide: true, grouped }),
-            "channel-head-count-button"
-          )}
-        >
-          <Users className="size-4" aria-hidden="true" />
-          {status === "ready" ? (
-            <span
-              data-numeric
-              aria-label={formatMessage("channels.memberPanel.numericCountLabel", {
-                count: headCount,
-              })}
-            >
-              {headCount}
-            </span>
-          ) : status === "loading" ? (
-            // 명단 응답이 오기 전에도 한 자리 수 폭을 예약해 응답 시 머리 단추가 밀리지 않게 한다(#5913).
-            <span aria-hidden="true" className="invisible" data-numeric>
-              0
-            </span>
-          ) : null}
-        </button>
-      </Tooltip>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        opener={triggerRef.current}
+        opener={opener.current}
         className="dialog-panel-full gap-0 overflow-hidden"
         data-testid="channel-member-panel"
         data-roster-status={status}
@@ -1052,7 +994,7 @@ export function ChannelMemberPanel({
         onOpenAutoFocus={firstActionFocus}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          restoreDialogOpenerFocus(triggerRef.current);
+          restoreDialogOpenerFocus(opener.current);
         }}
         // Esc 는 가장 위 층의 것이다(§3.4): 확인 단계가 서 있으면 단계만 내린다(요청이 도는 동안은 아무 일 없다).
         onEscapeKeyDown={(event) => {
@@ -1106,8 +1048,8 @@ export function ChannelMemberPanel({
           showLoading={showLoading}
           showEmpty={showEmpty}
           offline={offline}
-          onAddMember={openAddMember}
-          onClose={() => setOpen(false)}
+          onAddMember={onAddMember}
+          onClose={() => onOpenChange(false)}
           stageControl={stageControl}
         />
       </DialogContent>

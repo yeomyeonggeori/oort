@@ -40,6 +40,7 @@
 // =============================================================================
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -103,6 +104,8 @@ function startBlackHole() {
 }
 
 async function build() {
+  // 야간 러너는 바로 앞에서 같은 소스로 지은 `dist/` 를 넘긴다(#8126). 또 지으면 2분이 든다.
+  if (!proveRed && process.env.BOOT_GATE_REUSE_DIST === "1" && existsSync(resolve(webRoot, "dist/index.html"))) return;
   const env = { ...process.env };
   if (proveRed) {
     // The pre-DESK-1 behaviour, expressed as configuration: a budget longer than

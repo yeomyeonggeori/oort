@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import {act} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
+import {ImageLightbox} from './LazyImageLightbox';
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ImageLightbox.preload());
+
 vi.mock('@/app/session', () => ({useSession: () => ({workspaceId: 'ws', connStatus: 'connected'})}));
 vi.mock('./content', () => ({useAttachmentPreview: () => ({status: 'ready', dataUrl: 'data:image/png;base64,AAAA', retry: vi.fn()})}));
 const {AttachmentList} = await import('../timeline/AttachmentList');

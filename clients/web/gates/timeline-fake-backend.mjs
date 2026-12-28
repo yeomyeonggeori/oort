@@ -316,6 +316,7 @@ export async function installBackend(context, { port, rows = history(), channelR
   const state = {
     restMode: "ok", // ok | abort
     imageMode: "ok", // ok | abort
+    huddleMode: "ok", // ok | abort
     /** 그림 응답을 늦추는 시간: 실제 망에서 다시 받기는 수백 ms 걸린다(가상 목록이 스스로 따라붙는 100ms 창 밖). */
     imageDelayMs,
     catalogVersion: 10,
@@ -431,7 +432,7 @@ export async function installBackend(context, { port, rows = history(), channelR
     if (path.endsWith("/channels")) return json(route, { channels });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/reactions")) return json(route, { reactions: [] });
-    if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
+    if (path.endsWith("/huddles/active")) return state.huddleMode === "abort" ? route.abort("connectionrefused") : json(route, { huddle: null });
     if (path.endsWith("/work-sessions")) return json(route, { sessions: [] });
     if (path.endsWith("/replies")) return json(route, { messages: [] });
     const unfurlMatch = /\/messages\/([0-9a-f-]{36})\/unfurls$/.exec(path);
@@ -513,6 +514,10 @@ export async function installBackend(context, { port, rows = history(), channelR
     },
     images: (mode) => {
       state.imageMode = mode;
+    },
+    /** 허들 상태 읽기만의 모드. `abort` 면 다음에 읽을 때 머리 아래에 「불러오지 못했어요」 띠가 선다. */
+    huddles: (mode) => {
+      state.huddleMode = mode;
     },
     subscribed: (prefix) => [...state.sockets].some((entry) => [...entry.channels].some((name) => name.startsWith(prefix))),
     dropSockets: () => {
@@ -640,22 +645,22 @@ export async function untilTrue(fn, label, timeout = 10_000) {
 
 export const BASE_IMAGES = ["coffee_break", "good_job", "rocket_launch", "sleepy_cat", "bug_hunt", "high_five", "old_flag"];
 
-/** 앵커 줄을 화면 가운데쯤에 둔다(가상 목록이 줄을 붙일 때까지 기다리며 올라간다). */
-export async function placeAnchor(page) {
+/** 앵커 줄을 목록 높이의 `at` 만큼 아래에 둔다(가상 목록이 줄을 붙일 때까지 기다리며 올라간다). */
+export async function placeAnchor(page, at = 0.55) {
   let placed = false;
   for (let step = 0; step < 40 && !placed; step += 1) {
     placed = await page.evaluate(
-      ({ selector, text }) => {
+      ({ selector, text, at }) => {
         const scroller = document.querySelector(selector);
         const row = [...scroller.querySelectorAll("[data-index]")].find((node) => node.textContent?.includes(text));
         if (!row) {
           scroller.scrollTop -= 300;
           return false;
         }
-        scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * 0.55;
+        scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * at;
         return true;
       },
-      { selector: scrollerSelector, text: ANCHOR_TEXT }
+      { selector: scrollerSelector, text: ANCHOR_TEXT, at }
     );
     await wait(120);
   }

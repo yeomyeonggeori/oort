@@ -96,7 +96,7 @@ describe("앉히기 요청과 답", () => {
 
   it("보내는 것은 멤버 추가와 같고, 답이 허락됐다고 할 때만 참이다", async () => {
     const fetching = answering(200, { membership, hostedApproval: { approved: true, effectiveReadTier: "history" } });
-    expect(await seatChannelMember(WS, CHANNEL, MUSE)).toBe(true);
+    expect(await seatChannelMember(WS, CHANNEL, MUSE, agent())).toBe(true);
     const [url, init] = fetching.mock.calls[0]!;
     expect(new URL(String(url)).pathname).toBe(`/v1/workspaces/${WS}/channels/${CHANNEL}/members`);
     expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ memberId: MUSE, role: "member" }) });
@@ -109,14 +109,26 @@ describe("앉히기 요청과 답", () => {
     ["null", null],
   ])("허락되지 않은 답(%s)은 앉기만 한 것이다", async (_what, hostedApproval) => {
     answering(200, { membership, hostedApproval });
-    expect(await seatChannelMember(WS, CHANNEL, MUSE)).toBe(false);
+    expect(await seatChannelMember(WS, CHANNEL, MUSE, agent())).toBe(false);
+  });
+
+  it.each([
+    ["사람", agent({ kind: "human", classification: undefined, executionPlace: undefined })],
+    ["이 서버가 돌리는 에이전트", agent({ executionPlace: "same_server" })],
+    ["명부에 아직 없는 멤버", null],
+  ])("%s: 같은 요청을 보내고, 허락에 대해서는 말하지 않는다", async (_who, member) => {
+    const fetching = answering(200, { membership });
+    expect(await seatChannelMember(WS, CHANNEL, MUSE, member)).toBeNull();
+    const [url, init] = fetching.mock.calls[0]!;
+    expect(new URL(String(url)).pathname).toBe(`/v1/workspaces/${WS}/channels/${CHANNEL}/members`);
+    expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ memberId: MUSE, role: "member" }) });
   });
 
   it("앉히지 못한 것은 멤버 추가와 같은 오류다", async () => {
     answering(403, { error: { message: "workspace owner or admin role required" } });
-    await expect(seatChannelMember(WS, CHANNEL, MUSE)).rejects.toMatchObject({ status: 403 });
-    await expect(seatChannelMember(WS, CHANNEL, MUSE)).rejects.toBeInstanceOf(ApiError);
+    await expect(seatChannelMember(WS, CHANNEL, MUSE, agent())).rejects.toMatchObject({ status: 403 });
+    await expect(seatChannelMember(WS, CHANNEL, MUSE, agent())).rejects.toBeInstanceOf(ApiError);
     answering(200, { hostedApproval: { approved: true } });
-    await expect(seatChannelMember(WS, CHANNEL, MUSE)).rejects.toBeInstanceOf(WireShapeError);
+    await expect(seatChannelMember(WS, CHANNEL, MUSE, agent())).rejects.toBeInstanceOf(WireShapeError);
   });
 });

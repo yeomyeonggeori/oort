@@ -1,4 +1,4 @@
-import {addChannelMember, type RosterMember} from '@momo/core/lib/api';
+import type {RosterMember} from '@momo/core/lib/api';
 import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   addChannelMemberFailure,
@@ -66,7 +66,6 @@ export function useChannelSeats({
       inFlight.current.add(memberId);
       setPendingIds(prev => new Set(prev).add(memberId));
       setFailure(null);
-      const member = memberFor(directory, memberId);
       const key = workspaceKeys.roster(workspaceId);
       await client.cancelQueries({queryKey: key});
       const previous = client.getQueryData<RosterMember[]>(key);
@@ -74,13 +73,11 @@ export function useChannelSeats({
         current ? withChannelMemberAdded(current, channelId, memberId) : current,
       );
       try {
-        if (member !== null && isTeamOutsideAgent(member)) {
-          const approved = await seatChannelMember(workspaceId, channelId, memberId);
+        const approved = await seatChannelMember(workspaceId, channelId, memberId, memberFor(directory, memberId));
+        if (approved !== null) {
           setAnswers(prev => new Map(prev).set(memberId, approved));
           void client.invalidateQueries({queryKey: hostedConnectionsQueryKey(workspaceId)});
           void client.invalidateQueries({queryKey: hostedTeamQuickAddQueryKey(workspaceId, channelId)});
-        } else {
-          await addChannelMember(workspaceId, channelId, memberId);
         }
         void client.invalidateQueries({queryKey: key});
       } catch (error) {

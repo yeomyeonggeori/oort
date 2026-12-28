@@ -117,9 +117,6 @@ import {
 // (`features/routing/tierAxis.ts`).
 // =============================================================================
 
-/** 이 줄이 접혀 있을 때의 고정 높이. 멘션이 붙었다 떨어질 때 컴포저가 튀지 않는다. */
-export const MENTION_ROUTING_ROW_CLASS = "h-8 border-t border-line";
-
 /** 'many' 문구에 이름을 그대로 적는 최대 인원. 나머지는 수로 접는다. */
 const NAMED_LIMIT = 2;
 

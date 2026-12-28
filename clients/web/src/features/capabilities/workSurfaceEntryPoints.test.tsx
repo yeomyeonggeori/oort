@@ -32,6 +32,10 @@ import {
   dockSnapshot,
   resetDockStateForTest,
 } from "@/features/workbench/local/dockState";
+import { TerminalDock } from "@/features/work/LazyTerminalDock";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => TerminalDock.preload());
 
 // =============================================================================
 // #2166 work-surface hide: count real entry points in the rendered tree.
