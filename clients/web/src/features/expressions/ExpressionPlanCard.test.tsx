@@ -42,7 +42,7 @@ let korean: Awaited<ReturnType<typeof koreanLocaleForTest>>;
 async function mount(plan: ExpressionSetPlanCard | null, options: { card?: AgentApprovalCard; store?: ExpressionStore } = {}) {
   const store = options.store ?? makeStore();
   const view = render(<LocaleContext.Provider value={korean}><ExpressionsContext.Provider value={store}>
-    <ExpressionPlanCard card={options.card ?? approvalCard()} plan={plan} />
+    <ExpressionPlanCard card={options.card ?? approvalCard()} plan={plan} agentName="라봇" />
   </ExpressionsContext.Provider></LocaleContext.Provider>);
   return Object.assign(view, { store });
 }
@@ -275,7 +275,7 @@ describe("a card that is no longer asking", () => {
     const parsed = expressionSetPlanFromProps({ action: { id: EXPRESSION_SET_PLAN_ACTION_ID, expressionSetPlan: live(broken) } });
     expect(parsed).toBeNull();
     const view = await mount(parsed);
-    expect(text(view, "expression-plan-unreadable")).toBe("그림 세트를 읽지 못했어요. 도우미에게 다시 만들어 달라고 해 주세요.");
+    expect(text(view, "expression-plan-unreadable")).toBe("그림 세트를 읽지 못했어요. 라봇에게 다시 만들어 달라고 해 주세요.");
     expect(view.queryByTestId("expression-plan-confirm")).toBeNull();
     answer(200, { status: "rejected" });
     fireEvent.click(cancel(view));

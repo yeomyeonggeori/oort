@@ -1301,6 +1301,18 @@ export const catalog: MessageCatalog = {
       "value": "지금은 더 초대할 수 없어요. 쓰지 않는 초대를 취소하거나 내일 다시 해 주세요."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "내 비서예요"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 「내 비서예요」를 몰라요"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1374,7 +1386,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에 한 줄로 인사하고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
+      "value": "에 한 줄로 인사하고, 안내에 신호 훅이 있으면 그것도 만들고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -2426,7 +2438,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "oort inbox를 확인하고, 할 일이 있으면 claim한 뒤 진행은 oort_run_event의 stage로 남기고 결과는 oort_run_complete의 body로 보낸다. 대화에는 결과, 막힌 점, 사람이 할 일만 쓰고 「확인했어요」 같은 빈 인사와 진행 중계는 쓰지 않는다. 직접 메시지를 올릴 때는 물어본 자리에 답한다(1:1 DM은 본류, thread 안은 같은 thread, 채널 최상위 멘션과 그룹 DM은 그 메시지 밑의 새 thread)."
+      "value": "oort inbox를 확인하고, 할 일이 있으면 claim한 뒤 진행은 oort_run_event의 stage로 남기고 결과는 oort_run_complete의 body로 보낸다. 대화에는 결과, 막힌 점, 사람이 할 일만 쓰고 「확인했어요」 같은 빈 인사와 진행 중계는 쓰지 않는다. 직접 메시지를 올릴 때는 물어본 자리에 답한다(thread 안은 같은 thread, 사람이 둘 이하인 다이렉트 메시지는 rootId 없이 대화에, 채널 최상위 멘션과 사람이 셋 이상인 그룹 DM은 그 메시지 밑의 새 thread). 다이렉트 메시지에 몇 사람인지 모르면 rootId를 넣지 않는다."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

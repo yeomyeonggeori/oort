@@ -607,11 +607,11 @@ function OpenMessageRow({
    * 칩과 예외 줄이 예전대로 말한다.
    */
   standingCards?: ReadonlySet<string>;
-  /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
+  /** 요청 스레드 또는 답이 대화에 바로 서는 곳(`dmAnswersInTalk`)에서만 생각 줄을 세워요. */
   showThought?: boolean;
   /**
-   * 에이전트와의 1:1이다(#8126): 일하는 동안의 말은 입력창 위 줄 하나가 하고, 승인은 승인 카드가 묻고, 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는
-   * 자리도 없어서 글 사이가 사람과의 1:1과 같다.
+   * 답이 대화에 바로 서는 곳이다(에이전트와의 1:1 #8126, 두 사람과 에이전트 #8097): 일하는 동안의 말은 입력창 위 줄 하나가 하고, 승인은 승인 카드가 묻고,
+   * 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는 자리도 없어서 글 사이가 사람과의 1:1과 같다. 스레드에 선 답이 있으면 스레드 줄은 여기서도 그대로 선다.
    */
   railSpeaks?: boolean;
   /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
@@ -840,7 +840,7 @@ function OpenMessageRow({
   const idleNotice = useMemo(() => workSessionIdleNotice(message), [message]);
   // 도우미가 넘기는 줄(ADR-0201 D5). 이 키를 보내지 않는 서버에서는 늘 null 이다.
   const teamAiDelegate = useMemo(() => teamAiDelegateFor(message), [message]);
-  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처 · 모델 라벨. 칸이 없으면 null.
+  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처. 칸이 없으면 null.
   // 같은 꼬리에 「쓴 앱」 줄(E8·E10, #3950)이 붙는다: 보고가 있는 에이전트 답에만.
   const appsTail = useAppsTailContext(message, directory);
   const teamAiReply = useMemo(

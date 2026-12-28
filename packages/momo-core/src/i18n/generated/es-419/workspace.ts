@@ -519,6 +519,20 @@ export const catalog: MessageCatalog = {
       "value": "Por ejemplo: Corregir el error de inicio de sesión"
     }
   ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", con "
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    }
+  ],
   "workspace.rail.addressCopied": [
     {
       "type": 0,

@@ -127,6 +127,7 @@ import {
   resolveApprovalCard,
   rationaleTag,
 } from "@momo/core/features/timeline/agentInitiative";
+import { teamAiNameOf } from "@momo/core/features/settings/teamAiName";
 import { useMaskCard } from "@/features/moderation/maskCard";
 import { MessagePreviewLink } from "./MessagePreviewLink";
 import {
@@ -185,7 +186,8 @@ export function LabeledRow({
       className="flex flex-wrap items-baseline gap-2 px-3 py-1"
       data-testid={testId}
     >
-      <dt className="shrink-0 text-meta text-ink-muted">{label}</dt>
+      {/* 이름표가 에이전트의 이름을 부르기도 한다(#8097). 이름이 길면 이름표가 접히고, 값의 자리는 절반보다 좁아지지 않는다. */}
+      <dt className="max-w-1/2 shrink-0 break-keep break-words text-meta text-ink-muted">{label}</dt>
       <dd className="min-w-0 flex-1 break-keep break-words text-body text-ink">
         {children}
       </dd>
@@ -573,6 +575,10 @@ function ApprovalBody({
       <ClosedCardNextAction card={card} directory={directory} reason={reproposeReason} />
     ) : null;
 
+  // 카드를 올린 에이전트의 지금 이름. 팀 AI 카드의 두 줄(누가 제안했나 · 누가 쓴 사유인가)이 부른다(#8097).
+  const agentName = teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId));
+  const rationale = rationaleTag(formatMessage, card, agentName);
+
   // 카드가 컨트롤 대신 말할 줄. 판정도 순서도 코어가 진다 (design-review M-3).
   // 이 파일이 삼항 사슬로 들고 있던 동안 폰이 자기 파일에 같은 사슬을 갖고 있었고,
   // **웹에는 오프라인 갈래가 아예 없었다** — 끊긴 채로 버튼이 서 있고 누르면 실패
@@ -730,12 +736,13 @@ function ApprovalBody({
         ) : null
       }
     >
-      {/* 도우미가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누가 제안했는지를 결정
+      {/* 팀 AI가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누가 제안했는지를 결정
           **전에** 말한다. 이름은 디렉터리가 먼저고, 없으면 서버가 박은 이름이다. */}
       {card.proposedVia && !card.proposedVia.hidden && (
         <LabeledRow label={formatMessage(TEAM_AI_PROPOSAL_LABEL_KEY)} testId="approval-team-ai">
           {teamAiProposalLine(
             formatMessage,
+            agentName,
             memberFor(directory, card.proposedVia.requesterId ?? undefined)
               ?.displayName ?? card.proposedVia.requesterName
           )}
@@ -789,16 +796,16 @@ function ApprovalBody({
         </LabeledRow>
       )}
       {card.action?.rationale && (
-        // 도우미 카드의 사유는 모델이 쓴 글이다. 서버가 검증한 위 행과 다른 층이라는
+        // 팀 AI 카드의 사유는 모델이 쓴 글이다. 서버가 검증한 위 행과 다른 층이라는
         // 것을 이름과 한 줄로 말한다(ADR-0201 D6-1 ③: 모델 출력을 믿지 않는다).
-        <LabeledRow label={formatMessage(rationaleTag(card).labelKey)} testId="approval-action-rationale">
+        <LabeledRow label={rationale.label} testId="approval-action-rationale">
           {card.action.rationale}
-          {rationaleTag(card).noteKey !== null && (
+          {rationale.note !== null && (
             <span
               className="mt-1 block text-meta text-ink-muted"
               data-testid="approval-team-ai-rationale-note"
             >
-              {formatMessage(rationaleTag(card).noteKey!)}
+              {rationale.note}
             </span>
           )}
         </LabeledRow>
@@ -1555,9 +1562,10 @@ export function AgentCard({
   const card = useMaskCard()(received);
   if (card.kind === "approval") {
     if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} run={expressionRunOf(expressionProps)} directory={directory} />;
+    const agentName = teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId));
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.
-    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} />;
-    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;
+    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} agentName={agentName} />;
+    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} agentName={agentName} />;
     return <ApprovalBody card={card} directory={directory} onOpenStage={onOpenStage} viewerMemberId={viewerMemberId} />;
   }
   if (card.kind === "login_handoff") {

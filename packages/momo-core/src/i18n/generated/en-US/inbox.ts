@@ -1901,7 +1901,7 @@ export const catalog: MessageCatalog = {
   "inbox.workspaceAction.teamAiRolesSet": [
     {
       "type": 0,
-      "value": "Turn assistant roles on or off"
+      "value": "Turn roles on or off"
     }
   ],
   "inbox.workspaceAction.unfurlUpdate": [

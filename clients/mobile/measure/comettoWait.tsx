@@ -6,7 +6,8 @@ import {Booting} from '../App';
 import {LaunchLayer} from '../src/boot/LaunchLayer';
 import {ComettoLoader} from '../src/design/brand/ComettoLoader';
 import {ComettoMini} from '../src/design/brand/ComettoMini';
-import {ComettoPull} from '../src/design/brand/ComettoPull';
+import {ComettoPull, pullLook} from '../src/design/brand/ComettoPull';
+import {ComettoSmall} from '../src/design/brand/ComettoSmall';
 import {usePalette, useStyles} from '../src/design/theme';
 import {font, space, type Palette} from '../src/design/tokens';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
@@ -18,9 +19,9 @@ import {bandFor} from './connectionStrip';
 //   xcrun simctl launch <udid> app.momo.ios --args -momoMeasure COMETTO-WAIT-<WHICH>
 //   (라이트: LIGHT-COMETTO-WAIT-<WHICH>)
 //
-//   sizes                 한 색 얼굴 16 · 24 · 40(구르기 · 멈춤)과 큰 것 156 · 띠 58(굴리기 · 끊김)
+//   sizes                 한 색 얼굴 16 · 24 · 40(구르기 · 멈춤), 작은 것 38(흔들리기 · 끊김), 큰 것 156(굴리기 · 끊김)
 //   play                  3초부터의 놀이(궁금 → 톡톡 → 굴리기)를 곧바로
-//   pull                  당긴 만큼의 자세: 10 · 30 · 60 · 90 · 97% 와 새로고침이 선 뒤
+//   pull                  당긴 만큼의 짙기와 크기: 10 · 30 · 60 · 90 · 97% 와 새로고침이 선 뒤
 //   boot                  켜는 층(실제 LaunchLayer + Booting). 붙든 채라 물러나지 않는다: 6.5초면 「연결이 느려요」
 //   boot-unreachable      기기는 붙어 있는데 서버가 답하지 않은 켜기(말 + 「다시 시도」)
 //   banner-connecting     대화 머리의 연결 띠 「연결 중…」 (실제 ConversationHeader)
@@ -35,7 +36,7 @@ const PULLED = [0.1, 0.3, 0.6, 0.9, 0.97];
 export function ComettoWaitSurface({which}: {which: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {textMuted} = usePalette();
-  const [pulls] = useState(() => PULLED.map(at => new Animated.Value(at)));
+  const [pulls] = useState(() => PULLED.map(at => pullLook(new Animated.Value(at), new Animated.Value(0))));
 
   if (which === 'boot') return <LaunchLayer><Booting testID="booting" /></LaunchLayer>;
   if (which === 'boot-unreachable') return <LaunchLayer><Booting onRetry={() => {}} testID="session-unreachable" /></LaunchLayer>;
@@ -46,10 +47,12 @@ export function ComettoWaitSurface({which}: {which: string}): React.JSX.Element 
         {pulls.map((pull, at) => (
           <View key={PULLED[at]} style={styles.row}>
             <Text style={styles.cap}>{`${Math.round((PULLED[at] ?? 0) * 100)}%`}</Text>
-            <ComettoPull pull={pull} rolling={false} ink={textMuted} place="pull" live testID={`wait-pull-${at}`} />
+            <Animated.View style={{opacity: pull.ink, transform: [{scale: pull.scale}]}}>
+              <ComettoPull rolling={false} place="pull" live testID={`wait-pull-${at}`} />
+            </Animated.View>
           </View>
         ))}
-        <ComettoPull pull={pulls[0] as Animated.Value} rolling ink={textMuted} place="pull" live testID="wait-pull-rolling" />
+        <ComettoPull rolling place="pull" live testID="wait-pull-rolling" />
       </View>
     );
   }
@@ -61,11 +64,13 @@ export function ComettoWaitSurface({which}: {which: string}): React.JSX.Element 
             {[16, 24, 40].map(size => <ComettoMini key={size} size={size} still={still} testID={`wait-mini-${size}${still ? '-still' : ''}`} />)}
           </View>
         ))}
-        {(['band', 'hero'] as const).map(size => (
-          <View key={size} style={styles.row}>
-            {(['roll', 'off'] as const).map(act => <ComettoLoader key={act} act={act} size={size} ink={textMuted} testID={`wait-${size}-${act}`} />)}
-          </View>
-        ))}
+        <View style={styles.row}>
+          <ComettoSmall rocking testID="wait-small" />
+          <ComettoSmall rocking={false} asleep testID="wait-small-off" />
+        </View>
+        <View style={styles.row}>
+          {(['roll', 'off'] as const).map(act => <ComettoLoader key={act} act={act} ink={textMuted} testID={`wait-hero-${act}`} />)}
+        </View>
       </View>
     );
   }

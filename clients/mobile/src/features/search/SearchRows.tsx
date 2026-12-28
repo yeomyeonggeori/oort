@@ -30,6 +30,7 @@ import {
 } from '../../design/feedRowParts';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
+  DM_AGENTS,
   FEED_ROW,
   font,
   HOME_PANE,
@@ -42,8 +43,9 @@ import {
   type Palette,
 } from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import {RowAgentTag} from '../agents/DmAgentTag';
 import {Avatar} from '../conversation/Avatar';
-import {highlightParts, SEARCH_KINDS, type MatchRanges, type SearchKind} from './localSearch';
+import {highlightParts, SEARCH_KINDS, type MatchRanges, type RoomMatch, type SearchKind} from './localSearch';
 import type {SearchHit} from './useSearchWiring';
 
 // =============================================================================
@@ -418,6 +420,45 @@ export function PersonRow({
   );
 }
 
+/** 이름으로 찾은 대화(`matchRooms`, #8126). 줄은 사람의 것과 같고, 얼굴은 인박스의 DM 줄과 같은 규칙이다: 사람이 하나면 그 사람, 여럿이면 둘을 겹친다. */
+export function RoomRow({
+  match,
+  directory,
+  onPress,
+}: {
+  match: RoomMatch;
+  directory: Directory;
+  onPress: () => void;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
+  const largeType = fontScale >= STACK_PILL_SCALE;
+  const [first, second] = match.faceIds;
+  const lead: FeedLeadSpec =
+    first === undefined
+      ? {kind: 'fallback'}
+      : second === undefined
+        ? {kind: 'member', directory, memberId: first}
+        : {kind: 'group', directory, memberIds: match.faceIds};
+  return (
+    <FeedListRow
+      lead={lead}
+      title={
+        <View style={[styles.roomName, largeType && styles.roomNameWrap]}>
+          <Highlighted text={match.title} ranges={match.ranges} numberOfLines={largeType ? 2 : 1} style={styles.rowTitle} />
+          <RowAgentTag channelId={match.channel.id} agentIds={match.agentIds} directory={directory} />
+        </View>
+      }
+      source={formatMessage('search.picker.dm')}
+      accessibilityLabel={formatMessage('sidebar.row.dmAccessible', {name: match.spoken})}
+      accessibilityHint={formatMessage('search.row.openDmHint')}
+      onPress={onPress}
+      testID={`search-room-${match.channel.id}`}
+    />
+  );
+}
+
 /**
  * 메시지 한 건(S1). 인박스와 같은 `FeedListRow` 틀(얼굴 = 글쓴이, 제목 = 글쓴이, 출처 = 자리, 발췌 두 줄)을 쓴다.
  */
@@ -526,6 +567,9 @@ export interface RecentTile {
   kind: 'channel' | 'private' | 'dm';
   /** 1:1 의 얼굴(`dmFace`). */
   faceId: string | null;
+  /** 이름 뒤에 이름표로 서는 에이전트들과, 그들까지 말하는 낭독 이름(#8126). */
+  agentIds?: readonly string[];
+  spoken?: string;
 }
 
 /** 최근 연 대화: 기본 글자는 가로 얼굴 줄(시안 P2-1), 큰 글자는 바탕 카드 세로 목록으로 이름 전체가 읽히게 세운다. */
@@ -550,6 +594,7 @@ export function RecentConversations({
   const faceRadius = largeType ? FEED_ROW.tileRadius : SEARCH_CHROME.recentTileRadius;
 
   const items = tiles.map(tile => {
+    const name = tile.spoken ?? tile.title;
     const peer =
       tile.kind === 'dm' && tile.faceId !== null ? memberFor(directory, tile.faceId) : null;
     const label =
@@ -557,9 +602,9 @@ export function RecentConversations({
         ? formatMessage(
             peer.kind === 'agent' ? 'search.row.agentLabel' : 'search.row.personLabel',
             // 나 혼자인 대화는 눈에 보이는 「이름 (나)」로 읽는다.
-            {name: tile.title, handle: peer.handle},
+            {name, handle: peer.handle},
           )
-        : openLabel(tile.title);
+        : openLabel(name);
     const hint = peer !== null ? formatMessage('search.row.openDmHint') : undefined;
     return (
       <FeedFaceTile
@@ -580,6 +625,7 @@ export function RecentConversations({
           )
         }
         label={tile.title}
+        tag={tile.agentIds === undefined ? undefined : <RowAgentTag channelId={tile.channelId} agentIds={tile.agentIds} directory={directory} style={styles.tileTag} />}
         accessibilityLabel={label}
         accessibilityHint={hint}
         onPress={() => onOpen(tile)}
@@ -959,6 +1005,10 @@ const buildStyles = (color: Palette) =>
     },
     scopeTagLabel: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, fontWeight: '600', color: color.accentText},
     rowDetail: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
+    // 좁은 타일에서는 이름표가 이름 아래에 제 높이로 선다.
+    tileTag: {maxWidth: '100%', marginVertical: 0},
+    roomName: {flexDirection: 'row', alignItems: 'center', columnGap: DM_AGENTS.tagBefore, rowGap: space.xs},
+    roomNameWrap: {flexWrap: 'wrap'},
     match: {color: color.text, fontWeight: '700', backgroundColor: color.accentSurfaceStrong},
     snippet: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},
     sectionTitle: {

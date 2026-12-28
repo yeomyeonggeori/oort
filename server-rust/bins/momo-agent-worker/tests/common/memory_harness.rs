@@ -141,7 +141,7 @@ async fn seed(su: &PgPool) -> Fx {
     }
 }
 
-/// A team link + a 기본 AI `summary` row on it (the only configuration that lets the loop run).
+/// A team link + a 기본 AI `summary` row on it.
 async fn configure_summary_row(su: &PgPool, owner: Uuid) {
     let mut conn = su.acquire().await.unwrap();
     let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();

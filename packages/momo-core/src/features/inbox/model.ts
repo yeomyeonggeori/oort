@@ -221,6 +221,8 @@ export interface FeedItem {
   reason: string;
   /** Agent rows: the human accountable for the agent (ADR-0131). */
   managedBy?: string;
+  /** 에이전트를 대화에 부르는 요청(`agentCallItem`, #8126): 어느 대화인지, 물음, 무엇을 보게 되는지. */
+  agentCall?: { place: string; question: string; scope: string };
   /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
   hidden?: true;
   /**

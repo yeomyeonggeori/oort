@@ -145,8 +145,10 @@ export const LATIN_PARTICLE_CATEGORY = {
  * 영문 식별자 꼴 항목(`owner_only`)은 **한글이 함께 든 문자열**에서만 위반이다. 맨
  * 기계 값(`"owner_only"`)은 와이어 코드라 바꾸지 않는다(이슈 계약).
  *
- * 허용 예외는 한 가지 길뿐이다: `design-preflight-allow` 마커(문자열 줄의 뒤꼬리 또는
- * 선언의 머리 주석, 바깥 선언 포함). 옛 말을 정의하는 표와 용어집이 그 자리다.
+ * 허용 예외는 두 길이다. 사람이 쓰는 파일은 `design-preflight-allow` 마커(문자열 줄의 뒤꼬리 또는
+ * 선언의 머리 주석, 바깥 선언 포함)이고, 옛 말을 정의하는 표와 용어집이 그 자리다. 사전은 생성 파일
+ * (`i18n/generated/`)이라 마커를 달 수 없으므로, 표 항목의 `keep`(사전 키의 앞부분 + 까닭)이 그 키의 글만
+ * 비켜 준다(#8097). 다른 파일에서는 같은 이름의 칸이어도 비켜 주지 않는다.
  */
 export function makeLegacyTermCategory(terms) {
   const isIdentifier = (term) => /^[\x21-\x7e]+$/.test(term);
@@ -156,8 +158,13 @@ export function makeLegacyTermCategory(terms) {
       "옛 용어 (AI 허브 용어집 §2, #3445): 「AI 연결」→「AI」, 「오너」→「소유자」, 「합류」·「구독 붙이기」·「호스티드 에이전트」 등은 " +
       "화면에서 쓰지 않는다. 목록 정본 = core LEGACY_TERM_MAP(grepGate). 설정 화면(SETTINGS_SURFACE_RE, #3573)은 합쇼체·「지시 기기」도 잰다. 호스티드 화면(HOSTED_SURFACE_RE)은 합쇼체(「-습니까」「-습니다」)와 " +
       "한글 문장 속 영문 「provider」도 같은 분류로 잰다(#3479). 예외는 design-preflight-allow 마커 + PR 근거",
-    hit: (text, fileName = "") =>
-      terms.some((term) => text.includes(term) && (!isIdentifier(term) || /[가-힣]/.test(text))) ||
+    hit: (text, fileName = "", messageKey = null) =>
+      terms.some(
+        ({ old, keep }) =>
+          text.includes(old) &&
+          (!isIdentifier(old) || /[가-힣]/.test(text)) &&
+          !(messageKey !== null && keep.some((keys) => messageKey.startsWith(keys)))
+      ) ||
       (HOSTED_SURFACE_RE.test(fileName.split("\\").join("/")) && hostedToneHit(text)) ||
       (SETTINGS_SURFACE_RE.test(fileName.split("\\").join("/")) && settingsToneHit(text)),
   };
@@ -215,7 +222,7 @@ function settingsToneHit(text) {
   return /지시 기기/.test(text);
 }
 
-/** core 의 LEGACY_TERM_MAP 에서 grepGate 항목의 `old` 를 읽는다. 못 읽으면 던진다(조용한 초록 금지). */
+/** core 의 LEGACY_TERM_MAP 에서 grepGate 항목의 `old` 와 `keep` 의 키들을 읽는다. 못 읽으면 던진다(조용한 초록 금지). */
 export function loadLegacyTerms(ts, repoRoot) {
   const file = join(repoRoot, "packages/momo-core/src/features/ai/aiHubModel.ts");
   const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ES2022, true);
@@ -233,13 +240,15 @@ export function loadLegacyTerms(ts, repoRoot) {
         if (!ts.isObjectLiteralExpression(el)) continue;
         let old = null;
         let gate = false;
+        const keep = [];
         for (const prop of el.properties) {
           if (!ts.isPropertyAssignment(prop)) continue;
           const name = prop.name.getText(sf);
           if (name === "old" && ts.isStringLiteralLike(prop.initializer)) old = prop.initializer.text;
           if (name === "grepGate" && prop.initializer.kind === ts.SyntaxKind.TrueKeyword) gate = true;
+          if (name === "keep") keep.push(...readKeep(ts, sf, prop.initializer, old));
         }
-        if (old && gate) terms.push(old);
+        if (old && gate) terms.push({ old, keep });
       }
     }
     ts.forEachChild(node, visit);
@@ -249,6 +258,23 @@ export function loadLegacyTerms(ts, repoRoot) {
     throw new Error(`LEGACY_TERM_MAP(grepGate)를 ${file} 에서 읽지 못했다`);
   }
   return terms;
+}
+
+/** 항목 하나의 `keep: [{ keys, why }]`. 키나 까닭이 빠진 예외는 던진다. */
+function readKeep(ts, sf, node, old) {
+  const rows = ts.isArrayLiteralExpression(node) ? node.elements : [];
+  return rows.map((row) => {
+    const cell = (wanted) => {
+      const prop = ts.isObjectLiteralExpression(row)
+        ? row.properties.find((one) => ts.isPropertyAssignment(one) && one.name.getText(sf) === wanted)
+        : undefined;
+      return prop && ts.isStringLiteralLike(prop.initializer) ? prop.initializer.text.trim() : "";
+    };
+    if (cell("keys") === "" || cell("why") === "") {
+      throw new Error(`LEGACY_TERM_MAP 「${old}」의 keep 에 키나 까닭이 없다`);
+    }
+    return cell("keys");
+  });
 }
 
 /**
@@ -378,13 +404,25 @@ export function scanSource(ts, fileName, text, categories) {
     return false;
   };
 
+  // 생성된 사전 안의 글이면 그 사전 키. 그 밖의 파일은 null 이다.
+  const inDictionary = /(?:^|\/)i18n\/generated\//.test(fileName.split("\\").join("/"));
+  const messageKeyOf = (node) => {
+    if (!inDictionary) return null;
+    for (let current = node.parent; current && !ts.isSourceFile(current); current = current.parent) {
+      if (ts.isPropertyAssignment(current) && ts.isStringLiteral(current.name) && current.name.text.includes(".")) {
+        return current.name.text;
+      }
+    }
+    return null;
+  };
+
   const record = (node, literalText) => {
     // JsxText 의 getStart 는 앞 공백을 건너뛰므로 보고되는 줄이 글자가 실제로
     // 시작하는 줄이다(TS 의 getTokenPosOfNode 가 JsxText 를 특례로 다룬다).
     const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line;
     for (const category of categories) {
       if (allowed(node, line, category.key === "legacy_term")) continue;
-      if (category.hit(literalText, fileName)) {
+      if (category.hit(literalText, fileName, messageKeyOf(node))) {
         hits.push({
           key: category.key,
           line: line + 1,

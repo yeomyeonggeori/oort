@@ -576,6 +576,7 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
    *                          30 보다 한 단 위가 의도다, `font.display` 주석).
    *   `ConversationHeader.tsx` 1  머리의 이름 16 (#8126, owner 확정 시안) — 단추가 36 으로 줄며 함께 한 단 작아졌다.
    *   `MessageBody.tsx` 1    스레드 맨 위 원글의 글 18 (#8126, owner 확정 시안) — 본문(16)보다 크고 제목(22)은 아니다.
+   *   `AskTop.tsx` 1         「시키기」 층 위쪽의 이름 14 (#8126, owner 확정 시안 phone-1228 1 A).
    *   `PressMenu.tsx` 1      반응 띠의 이모지 26 — 글자가 아니라 표식(#8126, owner 확정 시안).
    */
   const FONT_REMAINING: Readonly<Record<string, number>> = {
@@ -588,6 +589,7 @@ describe('타이포 스윕 — 글자 크기·굵기는 역할 표에서만 나�
     'features/home/latest/HomeHead.tsx': 1,
     'features/home/latest/WaitingCard.tsx': 1,
     'features/home/latest/homeParts.tsx': 2,
+    'features/quickAsk/AskTop.tsx': 1,
     'screens/ConnectScreen.tsx': 1,
   };
 

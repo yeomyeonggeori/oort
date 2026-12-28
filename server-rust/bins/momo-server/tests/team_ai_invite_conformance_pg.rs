@@ -695,9 +695,7 @@ async fn i1_the_helpers_invite_link_is_one_message_in_the_same_transaction() {
     let rows = card_props["action"]["rows"].to_string();
     assert!(rows.contains("링크 받는 곳"), "{rows}");
     assert!(
-        rows.contains(
-            "승인하면 도우미가 이 대화에 링크를 올려요. 대화에 있는 사람은 모두 볼 수 있어요"
-        ),
+        rows.contains("승인하면 이 대화에 링크가 올라가요. 대화에 있는 사람은 모두 볼 수 있어요"),
         "{rows}"
     );
     assert!(
@@ -865,7 +863,7 @@ async fn i1_the_helpers_invite_link_is_one_message_in_the_same_transaction() {
     assert!(
         result["rows"]
             .to_string()
-            .contains("도우미가 이 대화에 링크를 올렸어요"),
+            .contains("이 대화에 링크를 올렸어요"),
         "{result}"
     );
 

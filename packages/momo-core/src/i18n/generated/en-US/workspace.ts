@@ -935,6 +935,20 @@ export const catalog: MessageCatalog = {
       "value": "Unnamed channel"
     }
   ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", with "
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    }
+  ],
   "workspace.handle.label": [
     {
       "type": 0,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
-import { dmPeer } from "@momo/core/features/workspace/directory";
+import { dmCounterpart, labelSpoken } from "@momo/core/features/workspace/directory";
 import { apiBase } from "@momo/core/runtime/host";
 import {
   createScheduledMessage,
@@ -364,7 +364,7 @@ export interface ScheduledPlaceInfo {
   kind: Channel["kind"] | undefined;
   /** DM 상대가 에이전트다. */
   isAgent: boolean;
-  /** DM 상대(아바타를 그린다). 채널·알 수 없는 곳·명부에서 빠진 상대는 `null`이다. */
+  /** DM 상대(아바타를 그린다). 에이전트가 함께 있어도 그 사람이다. 채널·알 수 없는 곳·명부에서 빠진 상대는 `null`이다. */
   peer: RosterMember | null;
   /** 채널 목록에서 찾았다. */
   known: boolean;
@@ -400,13 +400,14 @@ export function useScheduledPlaces(): (channelId: string) => ScheduledPlaceInfo 
       const parts = channelLabelParts(formatMessage, channel, directory, selfId);
       const isDm = channel.kind === "dm";
       const dmRef = dmConversationLabel(parts.text);
-      const label = isDm ? formatMessage(dmRef.key, dmRef.values) : parts.text;
+      const place = isDm ? formatMessage(dmRef.key, dmRef.values) : `#${parts.text}`;
       return {
-        label,
-        markedLabel: isDm ? label : `#${label}`,
+        // 줄에서는 함께 있는 에이전트까지 말한다(「윤서와의 대화, 코메토 함께」): 같은 사람과의 대화 둘이 갈린다. 조사는 사람의 이름에 붙는다(#8126).
+        label: isDm ? labelSpoken(formatMessage, parts, directory, place) : parts.text,
+        markedLabel: place,
         kind: channel.kind,
         isAgent: isDm && parts.isAgent,
-        peer: isDm ? dmPeer(channel, directory, selfId) : null,
+        peer: isDm ? dmCounterpart(channel, directory, selfId) : null,
         known: true,
         word: placeWord({ kind: channel.kind }),
         errorWord: errorPlaceWord(channel.kind),

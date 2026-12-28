@@ -95,9 +95,9 @@ ko/en 네이티브 기능을 확인한 뒤 Locale → PluralRules → RelativeTi
 Metro release에는 조건문이 참일 때 필요한 코드와 ko/en 데이터가 모두 패키지된다.
 Locale polyfill의 내장 canonicalization/likely-subtag 표는 upstream 그대로다.
 
-기존 Info.plist 권한 이유 여섯 개를 `mobile.ios.*`에서 ko/en InfoPlist.strings로
-생성한다. 개발 언어 en, Xcode knownRegions en/ko/Base, PBXVariantGroup 및 앱 Resources를
-맞췄다. OS 권한창은 iOS가 고른 언어이며 앱 내 변경의 즉시 반영을 보장하지 않는다.
+Info.plist 권한 이유 일곱 개를 `mobile.ios.*`에서 일곱 언어의 InfoPlist.strings로 생성한다(#8098, 받아쓰기의 음성 인식
+문구를 더하며 ko/en에서 넓혔다). 사전에 그 문장이 없는 언어에는 영어를 넣는다: 비워 두면 iOS가 Info.plist의 한국어를 보인다.
+개발 언어 en, Xcode knownRegions, PBXVariantGroup 및 앱 Resources를 맞췄다. OS 권한창은 iOS가 고른 언어이며 앱 내 변경의 즉시 반영을 보장하지 않는다.
 이 한계를 설정에 문장으로 보이던 `mobile.locale.permissionNotice`는 owner 10-31(#4936)에 걷었다(사전 키도 지웠다).
 
 ```sh

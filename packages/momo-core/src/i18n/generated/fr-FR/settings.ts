@@ -346,7 +346,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "L’équipe définit des limites quotidiennes ou mensuelles pour l’assistant utilisant sa clé API d’équipe. Par défaut, il n’y a aucune limite."
+      "value": "L’équipe définit des limites quotidiennes ou mensuelles pour "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ", qui utilise la clé API d’équipe. Par défaut, il n’y a aucune limite."
     }
   ],
   "settings.aiLimits.usdInactive": [
@@ -7685,6 +7693,140 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Essayer"
+    }
+  ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "Reçu "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " %"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "Votre brouillon reste ici"
+    }
+  ],
+  "settings.updates.cardStopAtLeast": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+ tâches s’arrêteront"
+    }
+  ],
+  "settings.updates.cardStopMixed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tâche s’arrêtera"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tâches s’arrêteront"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.updates.cardStopSessions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " session s’arrêtera"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sessions s’arrêteront"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminal s’arrêtera"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminaux s’arrêteront"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "Un travail peut s’arrêter"
     }
   ],
   "settings.usage.allSettledNote": [

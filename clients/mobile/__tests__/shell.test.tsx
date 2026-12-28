@@ -543,7 +543,7 @@ describe('opening a conversation', () => {
     fireEvent.press(screen.getByTestId('sidebar-row-dm:ch-dm-group'));
     await waitFor(() => expect(screen.getByTestId('timeline-empty')).toBeTruthy());
     expect(screen.getByTestId('timeline-empty')).toHaveTextContent(
-      /이 대화에 있는 3명이 함께 봐요\. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요\./,
+      /이 대화에 있는 2명이 함께 봐요\. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요\./,
     );
     expect(screen.getByTestId('timeline-empty')).not.toHaveTextContent(/둘만 보는/);
   });

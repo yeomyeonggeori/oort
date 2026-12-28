@@ -45,6 +45,19 @@ export const messageKeys = [
   "timeline.addMember.createdDescription",
   "timeline.addMember.createdDescriptionPublic",
   "timeline.addMember.later",
+  "timeline.agentCall.again",
+  "timeline.agentCall.againFailed",
+  "timeline.agentCall.againLabel",
+  "timeline.agentCall.asking",
+  "timeline.agentCall.cancelled",
+  "timeline.agentCall.expired",
+  "timeline.agentCall.inboxQuestion",
+  "timeline.agentCall.place",
+  "timeline.agentCall.question",
+  "timeline.agentCall.rejected",
+  "timeline.agentCall.scope",
+  "timeline.agentCall.someAgent",
+  "timeline.agentCall.waiting",
   "timeline.agentCard.action",
   "timeline.agentCard.approvalCancelled",
   "timeline.agentCard.approvalDeclined",
@@ -740,6 +753,16 @@ export const messageKeys = [
   "timeline.spawnHost.unavailable",
   "timeline.streamStop.cancelled",
   "timeline.streamStop.cutOff",
+  "timeline.systemLine.agentInvited",
+  "timeline.systemLine.agentJoined",
+  "timeline.systemLine.agentRemoved",
+  "timeline.systemLine.answersUntagged",
+  "timeline.systemLine.answersWhenCalled",
+  "timeline.systemLine.byAuthor",
+  "timeline.systemLine.groupCreated",
+  "timeline.systemLine.memberLeft",
+  "timeline.systemLine.nameCleared",
+  "timeline.systemLine.renamed",
   "timeline.teamAi.delegateButton",
   "timeline.teamAi.delegateQuoted",
   "timeline.teamAi.delegateReason",
@@ -771,7 +794,6 @@ export const messageKeys = [
   "timeline.teamAiReply.detailsClose",
   "timeline.teamAiReply.detailsOpen",
   "timeline.teamAiReply.exposure",
-  "timeline.teamAiReply.modelChip",
   "timeline.teamAiReply.onBehalfOf",
   "timeline.teamAiReply.otherApp",
   "timeline.teamAiReply.personalNote",
@@ -1010,6 +1032,53 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.addMember.later": {},
+  "timeline.agentCall.again": {},
+  "timeline.agentCall.againFailed": {
+    "reason": "string"
+  },
+  "timeline.agentCall.againLabel": {
+    "agent": "string"
+  },
+  "timeline.agentCall.asking": {
+    "agent": "string",
+    "josa": "string",
+    "name": "string",
+    "who": "string"
+  },
+  "timeline.agentCall.cancelled": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.agentCall.expired": {
+    "by": "string"
+  },
+  "timeline.agentCall.inboxQuestion": {
+    "agent": "string",
+    "josa": "string",
+    "name": "string",
+    "who": "string"
+  },
+  "timeline.agentCall.place": {
+    "name": "string"
+  },
+  "timeline.agentCall.question": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.agentCall.rejected": {
+    "name": "string",
+    "who": "string"
+  },
+  "timeline.agentCall.scope": {},
+  "timeline.agentCall.someAgent": {},
+  "timeline.agentCall.waiting": {
+    "agent": "string",
+    "by": "string",
+    "count": "number",
+    "josa": "string",
+    "name": "string",
+    "who": "string"
+  },
   "timeline.agentCard.action": {},
   "timeline.agentCard.approvalCancelled": {},
   "timeline.agentCard.approvalDeclined": {},
@@ -2103,6 +2172,45 @@ export const argumentSpecs = {
   "timeline.spawnHost.unavailable": {},
   "timeline.streamStop.cancelled": {},
   "timeline.streamStop.cutOff": {},
+  "timeline.systemLine.agentInvited": {
+    "actor": "string",
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.agentJoined": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.agentRemoved": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.answersUntagged": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.answersWhenCalled": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.systemLine.byAuthor": {
+    "body": "string",
+    "name": "string"
+  },
+  "timeline.systemLine.groupCreated": {
+    "actor": "string"
+  },
+  "timeline.systemLine.memberLeft": {
+    "actor": "string"
+  },
+  "timeline.systemLine.nameCleared": {
+    "actor": "string"
+  },
+  "timeline.systemLine.renamed": {
+    "actor": "string",
+    "josa": "string",
+    "name": "string"
+  },
   "timeline.teamAi.delegateButton": {
     "name": "string"
   },
@@ -2116,22 +2224,46 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.teamAi.limitOperatorDay": {},
-  "timeline.teamAi.limitOperatorOff": {},
-  "timeline.teamAi.limitTeamMonth": {},
-  "timeline.teamAi.limitUnknown": {},
+  "timeline.teamAi.limitOperatorOff": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.teamAi.limitTeamMonth": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.teamAi.limitUnknown": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAi.proposalAuthority": {},
   "timeline.teamAi.proposalLabel": {},
   "timeline.teamAi.proposalLine": {
+    "agent": "string",
     "name": "string"
   },
-  "timeline.teamAi.proposalLineUnknown": {},
-  "timeline.teamAi.rationaleLabel": {},
+  "timeline.teamAi.proposalLineUnknown": {
+    "agent": "string"
+  },
+  "timeline.teamAi.rationaleLabel": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAi.rationaleNote": {},
   "timeline.teamAi.reasonCouldNotPropose": {},
-  "timeline.teamAi.reasonOutOfScope": {},
-  "timeline.teamAi.reasonOverBudget": {},
+  "timeline.teamAi.reasonOutOfScope": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "timeline.teamAi.reasonOverBudget": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAi.reasonRateLimited": {},
-  "timeline.teamAi.reasonSlow": {},
+  "timeline.teamAi.reasonSlow": {
+    "agent": "string",
+    "josa": "string"
+  },
   "timeline.teamAiDelegate.failed": {},
   "timeline.teamAiReply.appItem": {
     "calls": "number",
@@ -2166,9 +2298,6 @@ export const argumentSpecs = {
   "timeline.teamAiReply.detailsOpen": {},
   "timeline.teamAiReply.exposure": {
     "count": "number"
-  },
-  "timeline.teamAiReply.modelChip": {
-    "model": "string"
   },
   "timeline.teamAiReply.onBehalfOf": {
     "owner": "string"
@@ -2521,6 +2650,19 @@ export interface MessageArgs {
   "timeline.addMember.createdDescription": { name: string };
   "timeline.addMember.createdDescriptionPublic": { name: string };
   "timeline.addMember.later": Record<string, never>;
+  "timeline.agentCall.again": Record<string, never>;
+  "timeline.agentCall.againFailed": { reason: string };
+  "timeline.agentCall.againLabel": { agent: string };
+  "timeline.agentCall.asking": { agent: string; josa: string; name: string; who: string };
+  "timeline.agentCall.cancelled": { agent: string; josa: string };
+  "timeline.agentCall.expired": { by: string };
+  "timeline.agentCall.inboxQuestion": { agent: string; josa: string; name: string; who: string };
+  "timeline.agentCall.place": { name: string };
+  "timeline.agentCall.question": { agent: string; josa: string };
+  "timeline.agentCall.rejected": { name: string; who: string };
+  "timeline.agentCall.scope": Record<string, never>;
+  "timeline.agentCall.someAgent": Record<string, never>;
+  "timeline.agentCall.waiting": { agent: string; by: string; count: number; josa: string; name: string; who: string };
   "timeline.agentCard.action": Record<string, never>;
   "timeline.agentCard.approvalCancelled": Record<string, never>;
   "timeline.agentCard.approvalDeclined": Record<string, never>;
@@ -3216,25 +3358,35 @@ export interface MessageArgs {
   "timeline.spawnHost.unavailable": Record<string, never>;
   "timeline.streamStop.cancelled": Record<string, never>;
   "timeline.streamStop.cutOff": Record<string, never>;
+  "timeline.systemLine.agentInvited": { actor: string; agent: string; josa: string };
+  "timeline.systemLine.agentJoined": { agent: string; josa: string };
+  "timeline.systemLine.agentRemoved": { agent: string; josa: string };
+  "timeline.systemLine.answersUntagged": { agent: string; josa: string };
+  "timeline.systemLine.answersWhenCalled": { agent: string; josa: string };
+  "timeline.systemLine.byAuthor": { body: string; name: string };
+  "timeline.systemLine.groupCreated": { actor: string };
+  "timeline.systemLine.memberLeft": { actor: string };
+  "timeline.systemLine.nameCleared": { actor: string };
+  "timeline.systemLine.renamed": { actor: string; josa: string; name: string };
   "timeline.teamAi.delegateButton": { name: string };
   "timeline.teamAi.delegateQuoted": { mention: string };
   "timeline.teamAi.delegateReason": { reason: string };
   "timeline.teamAi.delegateSent": { name: string };
   "timeline.teamAi.limitOperatorDay": Record<string, never>;
-  "timeline.teamAi.limitOperatorOff": Record<string, never>;
-  "timeline.teamAi.limitTeamMonth": Record<string, never>;
-  "timeline.teamAi.limitUnknown": Record<string, never>;
+  "timeline.teamAi.limitOperatorOff": { agent: string; josa: string };
+  "timeline.teamAi.limitTeamMonth": { agent: string; josa: string };
+  "timeline.teamAi.limitUnknown": { agent: string; josa: string };
   "timeline.teamAi.proposalAuthority": Record<string, never>;
   "timeline.teamAi.proposalLabel": Record<string, never>;
-  "timeline.teamAi.proposalLine": { name: string };
-  "timeline.teamAi.proposalLineUnknown": Record<string, never>;
-  "timeline.teamAi.rationaleLabel": Record<string, never>;
+  "timeline.teamAi.proposalLine": { agent: string; name: string };
+  "timeline.teamAi.proposalLineUnknown": { agent: string };
+  "timeline.teamAi.rationaleLabel": { agent: string; josa: string };
   "timeline.teamAi.rationaleNote": Record<string, never>;
   "timeline.teamAi.reasonCouldNotPropose": Record<string, never>;
-  "timeline.teamAi.reasonOutOfScope": Record<string, never>;
-  "timeline.teamAi.reasonOverBudget": Record<string, never>;
+  "timeline.teamAi.reasonOutOfScope": { agent: string; josa: string };
+  "timeline.teamAi.reasonOverBudget": { agent: string; josa: string };
   "timeline.teamAi.reasonRateLimited": Record<string, never>;
-  "timeline.teamAi.reasonSlow": Record<string, never>;
+  "timeline.teamAi.reasonSlow": { agent: string; josa: string };
   "timeline.teamAiDelegate.failed": Record<string, never>;
   "timeline.teamAiReply.appItem": { calls: number; name: string };
   "timeline.teamAiReply.appItemVerb": { calls: number; name: string; verb: string };
@@ -3247,7 +3399,6 @@ export interface MessageArgs {
   "timeline.teamAiReply.detailsClose": Record<string, never>;
   "timeline.teamAiReply.detailsOpen": Record<string, never>;
   "timeline.teamAiReply.exposure": { count: number };
-  "timeline.teamAiReply.modelChip": { model: string };
   "timeline.teamAiReply.onBehalfOf": { owner: string };
   "timeline.teamAiReply.otherApp": Record<string, never>;
   "timeline.teamAiReply.personalNote": Record<string, never>;

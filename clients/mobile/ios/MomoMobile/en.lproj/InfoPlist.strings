@@ -2,6 +2,7 @@
 "NSCameraUsageDescription" = "Use the camera to attach photos to conversations or scan a QR code to connect this device to a workspace.";
 "NSFaceIDUsageDescription" = "Use Face ID to confirm instructions sent to agents from this device.";
 "NSLocalNetworkUsageDescription" = "Use the local network to connect to an oort server on the same network.";
-"NSMicrophoneUsageDescription" = "oort does not record audio. All features work without microphone access.";
+"NSMicrophoneUsageDescription" = "Use the microphone only to turn what you say into text. Audio is not saved.";
+"NSSpeechRecognitionUsageDescription" = "oort does not send your voice to Apple. It turns speech into text only on this device.";
 "NSPhotoLibraryUsageDescription" = "Read your photo library to show recent photos for conversation attachments. Only photos you select are uploaded.";
 "NSPhotoLibraryAddUsageDescription" = "Adds the photos and videos you choose to save to your photo library. This permission does not let oort read your library.";

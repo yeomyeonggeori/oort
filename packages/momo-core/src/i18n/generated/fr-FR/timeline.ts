@@ -13,6 +13,432 @@ export const catalog: MessageCatalog = {
       "value": " a été créé. Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre."
     }
   ],
+  "timeline.agentCall.again": [
+    {
+      "type": 0,
+      "value": "Redemander"
+    }
+  ],
+  "timeline.agentCall.againFailed": [
+    {
+      "type": 5,
+      "value": "reason",
+      "options": {
+        "limit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vous avez atteint le nombre de nouvelles demandes possibles. Réessayez demain."
+            }
+          ]
+        },
+        "deleted": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Le message d’appel a été supprimé : vous ne pouvez pas redemander."
+            }
+          ]
+        },
+        "full": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Cette conversation est complète."
+            }
+          ]
+        },
+        "agent": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Cet agent ne peut pas être appelé pour le moment."
+            }
+          ]
+        },
+        "room": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Impossible de faire une demande dans cette conversation pour le moment."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La nouvelle demande n’est pas partie. Réessayez dans un instant."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.againLabel": [
+    {
+      "type": 0,
+      "value": "Redemander "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "timeline.agentCall.asking": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Quelqu’un"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " souhaite appeler "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.cancelled": [
+    {
+      "type": 0,
+      "value": "La demande d’appel de "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a été annulée"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.expired": [
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sans réponse, la demande a expiré"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La demande a expiré"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.inboxQuestion": [
+    {
+      "type": 0,
+      "value": "Laisser "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " entrer dans "
+    },
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "votre conversation avec "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "cette conversation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.place": [
+    {
+      "type": 0,
+      "value": "Conversation avec "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.agentCall.question": [
+    {
+      "type": 0,
+      "value": "Laisser "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " entrer dans cette conversation ?"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.rejected": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vous avez refusé"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " a refusé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La demande a été refusée"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.scope": [
+    {
+      "type": 0,
+      "value": "Il ne voit que ce qui est écrit après son arrivée et le message qui l’a appelé. Vous pouvez le retirer à tout moment."
+    }
+  ],
+  "timeline.agentCall.someAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "timeline.agentCall.waiting": [
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Vous avez appelé "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " est en cours d’appel"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "En attente de l’accord de "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            }
+          ]
+        },
+        "more": {
+          "value": [
+            {
+              "type": 0,
+              "value": "En attente de l’accord de "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " et de "
+            },
+            {
+              "type": 6,
+              "value": "count",
+              "options": {
+                "one": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " autre personne"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " autres personnes"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "En attente d’un accord"
+            }
+          ]
+        }
+      }
+    }
+  ],
   "timeline.appearanceCard.accentTitle": [
     {
       "type": 0,
@@ -1849,6 +2275,194 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Signal de test"
+    }
+  ],
+  "timeline.systemLine.agentInvited": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a invité "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.agentJoined": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a rejoint la conversation"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.agentRemoved": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " a été retiré"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.answersUntagged": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " répond maintenant sans mention"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.answersWhenCalled": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " ne répond maintenant que si on l’appelle"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.byAuthor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "timeline.systemLine.groupCreated": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a créé cette conversation"
+    }
+  ],
+  "timeline.systemLine.memberLeft": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a quitté la conversation"
+    }
+  ],
+  "timeline.systemLine.nameCleared": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a supprimé le nom de la conversation"
+    }
+  ],
+  "timeline.systemLine.renamed": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " a renommé la conversation en « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " »"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.triggerChip.labelDeclined": [

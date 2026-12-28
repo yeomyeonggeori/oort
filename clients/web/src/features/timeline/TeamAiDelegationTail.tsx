@@ -17,13 +17,13 @@ import { TeamAiReplyMeta } from "./TeamAiReplyMeta";
 // =============================================================================
 // 도우미가 Hermes에 맡겨 끝낸 답의 꼬리 (ADR-0201 증보 v4 P8·P15-A15, #5375 = P14-S7).
 //
-//   찾아본 것 …        [팀 AI · Claude Sonnet 5.5] [Hermes 도움 · 그림]
+//   찾아본 것 …        [Hermes 도움 · 그림]
 //   이 답이 쓴 양: 크레딧 토큰 12.3k · Hermes 1회(구독이라 oort가 금액을 못 재요)
 //
 // 서는 조건은 코어 `teamAiDelegatedAnswerOf` 하나다: **서버 소유 칩 칸**(`team_ai_delegated`)이 있는 에이전트의 도우미
 // 답. 칩 칸이 없으면(운영 꺼짐·묶음 꺼짐·맡기지 않음·실패) 이 파일은 불리지 않고, 행은 예전 꼬리 그대로다.
 //
-// 칩은 모델 칩 **옆**이다(같은 줄, 같은 모양 — 이름이지 상태가 아니라 색이 없다). 이름은 그 Hermes 멤버의 **지금** 표시
+// 칩은 「찾아본 것」 줄 **옆**이다(같은 줄. 이름이지 상태가 아니라 색이 없다). 찾아본 것이 없으면 칩만 한 줄이다. 이름은 그 Hermes 멤버의 **지금** 표시
 // 이름이다(P1: 이름을 글자로 박지 않는다). 멤버 목록에 없으면 사전의 「Hermes」.
 //
 // 쓴 양은 run의 사실이라 답이 뜬 **뒤에** 온다(진행 읽기의 `spent`, 목록 밖으로 밀린 옛 run이면 run 상세). 그래서 줄의
@@ -39,7 +39,7 @@ function useHermesName(directory: Directory): (memberId: string) => string {
   return (memberId) => memberFor(directory, memberId)?.displayName?.trim() || fallback;
 }
 
-/** 모델 칩 옆의 「{이름} 도움 · 그림/검색」 칩들. */
+/** 「찾아본 것」 줄 옆의 「{이름} 도움 · 그림/검색」 칩들. */
 export function TeamAiDelegationChips({
   answer,
   directory,
@@ -125,8 +125,8 @@ export function TeamAiSpentLineView({
 }
 
 /**
- * 위임이 끝난 답의 꼬리 전체: 예전 꼬리(`TeamAiReplyMeta`)의 모델 칩 줄에 칩을 더하고, 그 아래 쓴 양 줄. 예전 꼬리가
- * 없는 답(모델을 싣지 않은 서버)이면 칩만 한 줄로 선다.
+ * 위임이 끝난 답의 꼬리 전체: 예전 꼬리(`TeamAiReplyMeta`)의 「찾아본 것」 줄에 칩을 더하고, 그 아래 쓴 양 줄. 예전 꼬리가
+ * 없는 답(찾아본 것 · 출처가 없는 답)이면 칩만 한 줄로 선다.
  */
 export function TeamAiDelegationTail({
   meta,

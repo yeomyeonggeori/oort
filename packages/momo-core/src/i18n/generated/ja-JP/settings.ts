@@ -346,7 +346,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "チームAPIキーを使うアシスタントの1日あたり・月あたりの利用上限をチームで設定します。初期設定は無制限です。"
+      "value": "チームAPIキーを使う"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "の1日あたり・月あたりの利用上限をチームで設定します。初期設定は無制限です。"
     }
   ],
   "settings.aiLimits.usdInactive": [
@@ -7337,6 +7345,93 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "試してみる"
+    }
+  ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "受信中 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "下書きはそのまま残ります"
+    }
+  ],
+  "settings.updates.cardStopAtLeast": [
+    {
+      "type": 0,
+      "value": "作業など"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件以上が停止"
+    }
+  ],
+  "settings.updates.cardStopMixed": [
+    {
+      "type": 0,
+      "value": "作業など"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件が停止"
+    }
+  ],
+  "settings.updates.cardStopSessions": [
+    {
+      "type": 0,
+      "value": "セッション"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件が停止"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 0,
+      "value": "ターミナル"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "個が停止"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "作業が止まる可能性あり"
     }
   ],
   "settings.usage.allSettledNote": [

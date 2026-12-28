@@ -77,6 +77,7 @@ export function serverFactsOf(progress: AgentRunProgress): ServerRunFacts {
       : {}),
     ...(progress.aheadTotal !== undefined ? { aheadTotal: progress.aheadTotal } : {}),
     ...(progress.turnsAhead !== undefined ? { turnsAhead: progress.turnsAhead } : {}),
+    ...(progress.waitingReason !== undefined ? { waitingReason: progress.waitingReason } : {}),
     ...(progress.ours !== undefined ? { ours: progress.ours } : {}),
     ...(progress.claimedAtMs !== undefined ? { claimedAtMs: progress.claimedAtMs } : {}),
     ...(progress.latestStage !== undefined ? { latestStage: progress.latestStage } : {}),

@@ -106,7 +106,8 @@ export function ActivityRailSlot({
   const spoken =
     rail === null ? '' : live ? rail.label : `${rail.label} ${staleSentence}`;
   return (
-    <View style={[styles.slot, {height}]} testID="composer-rail">
+    // 빈 칸은 손길을 받지 않는다: 쉬는 동안 「아래로」 단추의 아랫부분이 이 칸에 선다(`JumpLatestDock`, #8126).
+    <View pointerEvents="box-none" style={[styles.slot, {height}]} testID="composer-rail">
       {rail !== null ? (
         <Pressable
           accessibilityRole="button"

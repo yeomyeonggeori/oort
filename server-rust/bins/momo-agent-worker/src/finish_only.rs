@@ -305,8 +305,9 @@ impl AgentWorker {
             .await
             .unwrap_or_else(|| code.to_string());
         let note = why.clone();
+        let outcome = crate::TurnOutcome::Failed(code);
         let settlement = self
-            .write_failure_turn(job, payload, run_id, &why, sentence.text, code, note)
+            .write_failure_turn(job, payload, run_id, &why, sentence.text, outcome, note)
             .await;
         if settlement == Settlement::Failed {
             // the run has failed for good: the helper's task of it, if there is one, ends with it (#4967)

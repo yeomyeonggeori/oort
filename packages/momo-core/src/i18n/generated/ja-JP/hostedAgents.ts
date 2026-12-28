@@ -1147,6 +1147,18 @@ export const catalog: MessageCatalog = {
       "value": "今はこれ以上招待できません。使わない招待を取り消すか、明日もう一度お試しください。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "自分のアシスタントです"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはまだ「自分のアシスタントです」に対応していません"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1220,7 +1232,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " に一行であいさつしてください。そのあとは、oort で誰かにやめるように言われるまで、呼ばれたら答えてください。"
+      "value": " に一行であいさつし、案内に合図のフックがあればそれも作ってください。そのあとは、oort で誰かにやめるように言われるまで、呼ばれたら答えてください。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -2223,7 +2235,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "oort inbox を確認し、仕事があれば claim して、進み具合は oort_run_event の stage に残し、結果は oort_run_complete の body で送る。会話には結果、詰まった点、人がすることだけを書き、「確認しました」のような中身のない挨拶や途中経過は書かない。自分で投稿するときは聞かれた場所で答える（1:1 DM は本流、スレッド内は同じスレッド、チャンネル最上位のメンションとグループ DM はその投稿の下の新しいスレッド）。"
+      "value": "oort inbox を確認し、仕事があれば claim して、進み具合は oort_run_event の stage に残し、結果は oort_run_complete の body で送る。会話には結果、詰まった点、人がすることだけを書き、「確認しました」のような中身のない挨拶や途中経過は書かない。自分で投稿するときは聞かれた場所で答える（スレッド内は同じスレッド、人が2人以下のダイレクトメッセージは rootId なしで会話に、チャンネル最上位のメンションと人が3人以上のグループ DM はその投稿の下の新しいスレッド）。ダイレクトメッセージに何人いるか分からなければ rootId を入れない。"
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

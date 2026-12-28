@@ -346,7 +346,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "团队可为使用团队 API 密钥的助手设置每日或每月限额。默认不设限制。"
+      "value": "团队可为使用团队 API 密钥的 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 设置每日或每月限额。默认不设限制。"
     }
   ],
   "settings.aiLimits.usdInactive": [
@@ -7377,6 +7385,81 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "试用"
+    }
+  ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "下载中 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "草稿会保留在这里"
+    }
+  ],
+  "settings.updates.cardStopAtLeast": [
+    {
+      "type": 0,
+      "value": "至少 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项工作将停止"
+    }
+  ],
+  "settings.updates.cardStopMixed": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项工作将停止"
+    }
+  ],
+  "settings.updates.cardStopSessions": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个工作会话将停止"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个终端将停止"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "可能有工作会停止"
     }
   ],
   "settings.usage.allSettledNote": [

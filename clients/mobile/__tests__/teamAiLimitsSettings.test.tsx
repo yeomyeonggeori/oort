@@ -33,6 +33,11 @@ jest.mock('@momo/core/features/settings/teamAiLimits', () => ({
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const SELF_ID = '11111111-1111-4111-8111-111111111111';
+const HELPER = '33333333-3333-4333-8333-333333333333';
+/** 팀이 「라봇」이라고 지은 워크스페이스(#8097). */
+const LABOT = [
+  {id: HELPER, workspaceId: WS, kind: 'agent', status: 'active', handle: 'cometto', displayName: '라봇'} as RosterMember,
+];
 const HOUR = 3_600_000;
 const copy = createMessageCopy({messageLocale: 'ko-KR', catalog: ko});
 const fetchBag = jest.mocked(fetchTeamAiLimitsBag);
@@ -80,7 +85,7 @@ const ON = status({
 
 let client: QueryClient;
 
-function mountPage() {
+function mountPage(rows: RosterMember[] = []) {
   client = new QueryClient({
     // 쓰기의 gcTime 기본은 5분이라 그 타이머가 시험 프로세스를 붙든다: 둘 다 0 으로 둔다.
     defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
@@ -88,7 +93,7 @@ function mountPage() {
   return render(
     <ThemeProvider>
       <QueryClientProvider client={client}>
-        <TeamAiLimitsSettingsPage workspaceId={WS} onBack={() => {}} />
+        <TeamAiLimitsSettingsPage workspaceId={WS} directory={makeDirectory(rows)} onBack={() => {}} />
       </QueryClientProvider>
     </ThemeProvider>,
   );
@@ -130,7 +135,7 @@ describe('사용 한도 장: 기본은 제한 없음', () => {
       expect(isOn(field)).toBe(false);
       expect(input(field)).toBeNull();
     }
-    expect(screen.getByText(copy('settings.aiLimits.description'))).toBeTruthy();
+    expect(screen.getByText(copy('settings.aiLimits.description', {agent: '코메토'}))).toBeTruthy();
     // 나란한 두 줄은 한 틀이다(#5102): 오늘 + 수량 + 사용. 사전을 `copy()`로 되읽으면 사전이 되돌아가도 같이 되돌아가 늘 통과하니
     // 사용량 문장은 값(글자)으로 잰다.
     expect(text(idOf('dailyTokens', 'detail'))).toBe('오늘 124,000 토큰 사용');
@@ -289,14 +294,26 @@ describe('금액 한도', () => {
     expect(isDisabled('dailyTokens')).toBe(false);
   });
 
-  it('도우미가 아직 답한 적이 없으면 스위치가 잠기고 그렇게 말한다', async () => {
+  it('팀 AI가 아직 답한 적이 없으면 스위치가 잠기고 그렇게 말한다', async () => {
     fetchBag.mockResolvedValue(
       bagOf(status({monthlyUsdAvailable: false, monthlyUsdUnavailableReason: 'no_usage_yet'})),
     );
     mountPage();
     await ready();
     expect(isDisabled('monthlyUsd')).toBe(true);
-    expect(screen.getByText(copy('settings.aiLimits.usdNoUsageYet'))).toBeTruthy();
+    expect(screen.getByText('코메토가 한 번 답한 뒤에 켤 수 있어요.')).toBeTruthy();
+  });
+
+  it('한도가 걸리는 팀 AI를 그 워크스페이스의 이름으로 부른다 (#8097)', async () => {
+    fetchBag.mockResolvedValue({
+      ...bagOf(status({monthlyUsdAvailable: false, monthlyUsdUnavailableReason: 'no_usage_yet'})),
+      team_ai_agent_member_id: HELPER,
+    });
+    mountPage(LABOT);
+    await ready();
+    expect(screen.getByText('라봇이 한 번 답한 뒤에 켤 수 있어요.')).toBeTruthy();
+    expect(screen.getByText(copy('settings.aiLimits.description', {agent: '라봇'}))).toBeTruthy();
+    expect(screen.queryByText(/도우미|코메토/)).toBeNull();
   });
 
   it('추정이 섞인 금액은 「약 … 이상」이고 단가 없는 실행 수를 말한다', async () => {
@@ -456,7 +473,7 @@ describe('설정 페이지의 「관리자 설정」 카드', () => {
     fetchBag.mockResolvedValue(bagOf(status()));
     await mountSettings(role);
     const row = screen.getByTestId('settings-team-ai-limits');
-    expect(row.props.accessibilityHint).toBe(copy('settings.aiLimits.rowHint'));
+    expect(row.props.accessibilityHint).toBe(copy('settings.aiLimits.rowHint', {agent: '코메토'}));
     expect(screen.getByText(copy('settings.aiLimits.title'))).toBeTruthy();
     fireEvent.press(row);
     await screen.findByTestId('settings-team-ai-limits-page');

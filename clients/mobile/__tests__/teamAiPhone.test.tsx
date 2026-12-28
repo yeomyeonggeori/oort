@@ -65,12 +65,15 @@ function rosterMember(
   } as RosterMember;
 }
 
-const DIRECTORY = makeDirectory([
-  rosterMember(SELF_ID, 'human', '한지후', 'jihu'),
-  rosterMember(OTHER_ID, 'human', '김하늘', 'haneul'),
-  rosterMember(HELPER, 'agent', 'oort 도우미', 'oort-helper'),
-  rosterMember(GROK, 'agent', '그록봇', 'grokbot'),
-]);
+const directoryWith = (helperName: string) =>
+  makeDirectory([
+    rosterMember(SELF_ID, 'human', '한지후', 'jihu'),
+    rosterMember(OTHER_ID, 'human', '김하늘', 'haneul'),
+    rosterMember(HELPER, 'agent', helperName, 'oort-helper'),
+    rosterMember(GROK, 'agent', '그록봇', 'grokbot'),
+  ]);
+// 예전에 만들어진 멤버는 만들 때의 이름을 그대로 쓴다(#8097).
+const DIRECTORY = directoryWith('oort 도우미');
 const ME: Member = {
   id: SELF_ID,
   workspaceId: WS,
@@ -144,7 +147,7 @@ function actionsFor(myMemberId: string): MessageRowActions {
   };
 }
 
-function renderRow(msg: Message, actions?: MessageRowActions) {
+function renderRow(msg: Message, actions?: MessageRowActions, directory = DIRECTORY) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   return render(
     <QueryClientProvider client={client}>
@@ -152,7 +155,7 @@ function renderRow(msg: Message, actions?: MessageRowActions) {
         <MessageRow
           message={msg}
           startsGroup
-          directory={DIRECTORY}
+          directory={directory}
           chips={[]}
           nowMs={BASE_MS}
           approvalsProvided
@@ -171,20 +174,30 @@ afterEach(() => {
   cleanup();
 });
 
-describe('도우미 승인 카드 (폰)', () => {
+describe('팀 AI 승인 카드 (폰)', () => {
+  it.each([
+    ['코메토', '코메토 제안 · 요청: 김하늘', '코메토가 쓴 사유'],
+    ['라봇', '라봇 제안 · 요청: 김하늘', '라봇이 쓴 사유'],
+  ])('그 워크스페이스의 이름 「%s」로 부른다 (#8097)', (name, proposal, rationaleLabel) => {
+    renderRow(message({type: 'approval_request', props: approvalProps(true)}), undefined, directoryWith(name));
+    expect(within(screen.getByTestId('approval-team-ai')).getByText(proposal)).toBeTruthy();
+    expect(within(screen.getByTestId('approval-action-rationale')).getByText(rationaleLabel)).toBeTruthy();
+    expect(screen.queryByText(/도우미/)).toBeNull();
+  });
+
   it('누가 부탁했는지와 사유가 AI 글이라는 것을 말한다', () => {
     renderRow(message({type: 'approval_request', props: approvalProps(true)}));
     const row = screen.getByTestId('approval-team-ai');
-    expect(within(row).getByText('도우미 제안 · 요청: 김하늘')).toBeTruthy();
+    expect(within(row).getByText('oort 도우미 제안 · 요청: 김하늘')).toBeTruthy();
     expect(within(row).getByText('승인하면 승인한 사람의 권한으로 실행돼요.')).toBeTruthy();
     const rationale = screen.getByTestId('approval-action-rationale');
-    expect(within(rationale).getByText('도우미가 쓴 사유')).toBeTruthy();
+    expect(within(rationale).getByText('oort 도우미가 쓴 사유')).toBeTruthy();
     expect(screen.getByTestId('approval-action-rationale-note')).toBeTruthy();
   });
 
   it('값과 아래 한 줄이 함께 설 때 값이 높이 0 으로 접히지 않는다', () => {
     // 세로 상자 안의 `flex: 1` 은 flexBasis 0 이라 높이가 0 이 된다. 시뮬레이터 캡처에서
-    // 「도우미 제안 · 요청」과 사유 본문이 사라졌던 결함(#3836)의 회귀 시험이다.
+    // 「코메토 제안 · 요청」과 사유 본문이 사라졌던 결함(#3836)의 회귀 시험이다.
     renderRow(message({type: 'approval_request', props: approvalProps(true)}));
     for (const id of ['approval-team-ai-value', 'approval-action-rationale-value']) {
       const style = StyleSheet.flatten(screen.getByTestId(id).props.style) as {flex?: number};
@@ -192,7 +205,15 @@ describe('도우미 승인 카드 (폰)', () => {
     }
   });
 
-  it('도우미가 아닌 카드는 그대로다', () => {
+  it('긴 이름이 이름표에 들어도 값의 자리가 절반보다 좁아지지 않는다 (#8097)', () => {
+    // 폭 제한이 없던 이름표는 스무 글자 이름에서 줄을 다 차지해, 사유가 한두 글자씩 꺾였다(시뮬레이터 캡처).
+    const name = '우리팀살림을맡은아주긴이름의라봇입니다요';
+    renderRow(message({type: 'approval_request', props: approvalProps(true)}), undefined, directoryWith(name));
+    const label = within(screen.getByTestId('approval-action-rationale')).getByText(`${name}가 쓴 사유`);
+    expect(StyleSheet.flatten(label.props.style).maxWidth).toBe('50%');
+  });
+
+  it('팀 AI가 아닌 카드는 그대로다', () => {
     renderRow(message({type: 'approval_request', props: approvalProps(false)}));
     expect(screen.queryByTestId('approval-team-ai')).toBeNull();
     expect(within(screen.getByTestId('approval-action-rationale')).getByText('사유')).toBeTruthy();
@@ -216,10 +237,10 @@ describe('「그록봇에게 맡기기」 (폰)', () => {
       },
     } as Partial<Message>);
 
-  it('요청자가 누르면 도우미 멘션을 뺀 원래 요청을 서버가 정한 키로 보낸다', async () => {
+  it('요청자가 누르면 팀 AI 멘션을 뺀 원래 요청을 서버가 정한 키로 보낸다', async () => {
     mockSend.mockResolvedValue({});
     renderRow(delegateMessage(), actionsFor(SELF_ID));
-    expect(screen.getByText('넘긴 이유: 오늘 도우미 사용량을 다 씀')).toBeTruthy();
+    expect(screen.getByText('넘긴 이유: oort 도우미가 오늘 사용량을 다 씀')).toBeTruthy();
     const button = screen.getByTestId('team-ai-delegate-button');
     expect(within(button).getByText('그록봇에게 맡기기')).toBeTruthy();
     await act(async () => {
@@ -241,7 +262,7 @@ describe('「그록봇에게 맡기기」 (폰)', () => {
       .mockImplementation(() => {});
     renderRow(delegateMessage(), actionsFor(SELF_ID));
     const row = screen.getByTestId('message-row');
-    expect(row.props.accessibilityLabel).toContain('넘긴 이유: 오늘 도우미 사용량을 다 씀');
+    expect(row.props.accessibilityLabel).toContain('넘긴 이유: oort 도우미가 오늘 사용량을 다 씀');
     const actions = (row.props.accessibilityActions ?? []) as {name: string; label: string}[];
     const delegateAction = actions.find(action => action.label === '그록봇에게 맡기기');
     expect(delegateAction).toBeDefined();
@@ -286,7 +307,7 @@ describe('「그록봇에게 맡기기」 (폰)', () => {
 const V2_REPLY = {
   source: 'team_ai',
   run_id: '0199aa11-2222-7000-8000-0000000006b1',
-  // 서버가 쓰는 모양(#5600, 코어·서버 공용 픽스처): 칩은 이 객체에서만 선다.
+  // 서버는 계속 적는다(#5600, 코어·서버 공용 픽스처). 화면은 그리지도 읽지도 않는다(#8097).
   team_ai_model: servedReply.props.team_ai_model,
   tools_used: [
     {name: 'search_messages'},
@@ -300,7 +321,7 @@ const V2_REPLY = {
 };
 
 describe('도우미 답의 꼬리 (폰, v2)', () => {
-  it('찾아본 것 · 모델 칩 · 출처를 그리고, 행 낭독과 로터에도 싣는다', () => {
+  it('찾아본 것 · 출처를 그리고, 행 낭독과 로터에도 싣는다. 모델 이름은 어디에도 없다', () => {
     const {Linking} = require('react-native');
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     renderRow(
@@ -310,12 +331,13 @@ describe('도우미 답의 꼬리 (폰, v2)', () => {
     expect(screen.getByTestId('team-ai-tools-line')).toHaveTextContent(
       '찾아본 것: 메시지 검색 · #마케팅 읽기 · 웹 검색',
     );
-    expect(screen.getByTestId('team-ai-model-chip')).toHaveTextContent('팀 AI · Claude Sonnet 4.5');
+    expect(screen.queryByText(/Claude|팀 AI/)).toBeNull();
     expect(screen.getAllByTestId('team-ai-citation')).toHaveLength(1);
 
     const row = screen.getByTestId('message-row');
     expect(row.props.accessibilityLabel).toContain('찾아본 것: 메시지 검색, #마케팅 읽기, 웹 검색');
     expect(row.props.accessibilityLabel).toContain('출처 1개');
+    expect(row.props.accessibilityLabel).not.toMatch(/Claude|팀 AI/);
     const actions = (row.props.accessibilityActions ?? []) as {name: string; label: string}[];
     const source = actions.find(action => action.label.startsWith('출처 1 열기'));
     expect(source?.label).toBe('출처 1 열기, Rust 2026 로드맵');
@@ -326,15 +348,28 @@ describe('도우미 답의 꼬리 (폰, v2)', () => {
     open.mockRestore();
   });
 
+  it('서버가 모델만 실은 답은 보통 답과 같다: 꼬리 자리도, 낭독에 더한 말도 없다 (#8097)', () => {
+    const {team_ai_model: _model, ...plain} = servedReply.props;
+    void _model;
+    const body = '안녕하세요, 코메토예요. 무엇을 도와드릴까요?';
+    const plainRow = renderRow(message({body, props: plain}), actionsFor(SELF_ID));
+    const plainLabel = plainRow.getByTestId('message-row').props.accessibilityLabel;
+    renderRow(message({body, props: servedReply.props}), actionsFor(SELF_ID));
+    expect(screen.queryByTestId('team-ai-reply-meta')).toBeNull();
+    expect(screen.queryByText(/Claude|팀 AI/)).toBeNull();
+    expect(plainLabel).toContain(body);
+    expect(screen.getByTestId('message-row').props.accessibilityLabel).toBe(plainLabel);
+  });
+
   // #5577: 같은 표지를 사람이 쓰면 평범한 글이다 — 행이 멤버 목록의 작성자 종류를 코어에 넘긴다.
-  it('사람이 쓴 같은 표지에는 꼬리도 모델 칩도 없다', () => {
+  it('사람이 쓴 같은 표지에는 꼬리가 없다', () => {
     renderRow(
       message({body: '지난주 마케팅 채널에서 정한 건 세 가지예요.', props: V2_REPLY, authorMemberId: OTHER_ID}),
       actionsFor(SELF_ID),
     );
     expect(screen.getByTestId('message-row')).toBeTruthy();
     expect(screen.queryByTestId('team-ai-tools-line')).toBeNull();
-    expect(screen.queryByTestId('team-ai-model-chip')).toBeNull();
+    expect(screen.queryByTestId('team-ai-reply-meta')).toBeNull();
   });
 
   it('칸이 없는 도우미 답(옛 서버)에는 꼬리도 로터 행동도 없다', () => {

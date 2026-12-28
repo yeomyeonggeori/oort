@@ -69,6 +69,15 @@ const HEADER_CODE = (() => {
   return SHELL_CODE.slice(at, SHELL_CODE.indexOf("</header>", at));
 })();
 
+/** 함께 있는 에이전트가 없는 대화의 이름(`plainHeadName`): 머리 바로 앞에서 지어 머리 안 두 자리에 선다(#8126). 없으면 터진다. */
+const PLAIN_NAME_CODE = (() => {
+  const at = SHELL_CODE.indexOf("const plainHeadName =");
+  const end = SHELL_CODE.indexOf("const renderChannelHeader =");
+  if (at < 0 || end < at) throw new Error("ChatShell에 plainHeadName이 없다");
+  if (HEADER_CODE.split("plainHeadName").length !== 3) throw new Error("plainHeadName이 머리의 두 자리에 서지 않는다");
+  return SHELL_CODE.slice(at, end);
+})();
+
 /** `ChatShell`의 `renderControlsEnd`(멤버 수 · 허들 · ⋮) 본문. 없으면 터진다. */
 function renderControlsEndCode(): string {
   const start = SHELL_CODE.indexOf("const renderControlsEnd");
@@ -302,7 +311,7 @@ describe("#4230 머리는 컨트롤 묶음이 먼저 폭을 갖고 제목이 남
   });
 
   it("제목은 한 줄 말줄임이고 전문이 title 로 남는다(채널·DM·스트레스 세 변형 모두)", () => {
-    const titles = [...HEADER.matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
+    const titles = [...(PLAIN_NAME_CODE + HEADER).matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
     expect(titles).toHaveLength(3);
     for (const open of titles) {
       expect(open).toMatch(/\btitle=\{/);
@@ -311,7 +320,7 @@ describe("#4230 머리는 컨트롤 묶음이 먼저 폭을 갖고 제목이 남
     }
     // 채널·스트레스 제목은 한 줄 말줄임을 직접 든다. DM 은 안의 단추(`DmNameButton`)가 든다.
     expect(titles.filter((open) => /\btruncate\b/.test(open))).toHaveLength(2);
-    expect(HEADER).toMatch(/title=\{label\}\s*>\s*<DmNameButton\b/);
+    expect(PLAIN_NAME_CODE).toMatch(/title=\{label\}\s*>\s*<DmNameButton\b/);
     expect(HEAD_CODE).toMatch(/data-testid="dm-profile-trigger"[\s\S]*?min-w-0 truncate/);
   });
 
@@ -374,14 +383,14 @@ describe("#5206 같은 이름 DM의 핸들은 통째로 보이거나 통째로 �
   });
 
   it("DM 제목의 title은 핸들까지 담은 전체 이름(label)이고, 채널·스트레스 제목은 그대로다", () => {
-    const titles = [...HEADER_CODE.matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
+    const titles = [...(PLAIN_NAME_CODE + HEADER_CODE).matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
     expect(titles).toHaveLength(3);
     const dm = titles.filter((open) => /flex min-w-0 items-center/.test(open));
     expect(dm).toHaveLength(1);
     expect(dm[0]).toMatch(/title=\{label\}/);
     expect(titles.filter((open) => /title=\{label\}/.test(open))).toHaveLength(1);
     // 낭독 이름도 label(핸들 포함): 이름 단추의 aria-label.
-    expect(HEADER_CODE).toMatch(/<DmNameButton\s+peer=\{peer\}\s+label=\{label\}/);
+    expect(PLAIN_NAME_CODE).toMatch(/<DmNameButton\s+peer=\{peer\}\s+label=\{label\}/);
     expect(HEAD_CODE).toContain('aria-label={formatMessage("chat.shell.openProfile", { name: label })}');
     expect(koFormat("chat.shell.openProfile", { name: "김인턴" })).toBe("김인턴 프로필 열기");
   });

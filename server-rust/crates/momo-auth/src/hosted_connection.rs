@@ -19,7 +19,7 @@ pub const HOSTED_PAIRING_TTL_SECONDS: i64 = 15 * 60;
 /// ADR-0162 증보 11 OA1 · P1 — how long a waiting `oauth` connection stays
 /// consentable after it is created. Past it the connection is `expired`: it is
 /// no consent candidate and a late decision on it is refused. The authorization
-/// code that a consent mints keeps its own 60-second life (증보 1 A3).
+/// code that a consent mints keeps its own ten-minute life (증보 21 DP9).
 pub const HOSTED_OAUTH_PENDING_TTL_SECONDS: i64 = 15 * 60;
 /// The closed refusal code for asking an `oauth` connection for a pairing
 /// challenge (ADR-0162 증보 11 OA1): its mode was chosen once, at creation, and
@@ -33,14 +33,16 @@ pub const HOSTED_AGENT_INERT_BASE_URL: &str = "https://hosted-agent.invalid/disa
 /// `workspace:propose` (ADR-0186 D2) is the seventh and the first one that is
 /// **not** about reading or speaking. `workspace:initiate` (ADR-0186 증보 v5 U-b,
 /// #4704) is the eighth: the first scope that lets an agent raise a card **nobody
-/// asked for**. It is never in a default request, and an existing connection's
-/// approval is unchanged by its arrival (migration 154 only widens the vocabulary). It is here because a scope a human cannot
+/// asked for**. An existing connection's approval is unchanged by its arrival
+/// (migration 154 only widens the vocabulary). It is here because a scope a human cannot
 /// approve is a tool nobody can ever reach; it is *not* in
 /// `momo_auth::agent_credential`'s grantable set, because generic agent bearers
 /// never reach Agent Port tools at all
-/// ([`resolve_hosted_tool_identity_in_tx`] requires a hosted credential class),
-/// and it is not in the client's default request list (ADR-0186 D2: 기본 페어링은
-/// 요청하지 않는다).
+/// ([`resolve_hosted_tool_identity_in_tx`] requires a hosted credential class).
+/// Neither of the two is in the pairing request the client makes by default (ADR-0186
+/// D2: 기본 페어링은 요청하지 않는다). A host that signs in is told all eight by the
+/// 401, and the person who approves takes out what it should not have (ADR-0162
+/// 증보 21 DP1).
 pub const HOSTED_AGENT_SCOPES: [&str; 8] = [
     "agent:port:connect",
     "agent:inbox:read",
@@ -128,13 +130,13 @@ pub enum HostedProof {
     Rejected,
     Allowed,
     Activated,
-    /// Rejected **and** the connection was forced into `cleanup_pending` by this
-    /// call (HAP-E6): the credential this connection itself names is no longer
-    /// live, so the first domain guard to notice reconciles the split state
-    /// instead of leaving an `active` connection with a dead bearer. The caller
-    /// suppresses open work and writes the reconciliation audit; admission is
-    /// refused either way.
-    Reconciled,
+    /// Rejected, and the connection stands on nothing (HAP-E6): it is `active`, and
+    /// the credential it names, its agent or the agent's membership is no longer
+    /// live. Nothing is written here and the connection is locked. The caller must
+    /// end it in this same transaction
+    /// ([`crate::hosted_disconnect::reconcile_hosted_connection_in_tx`]): what that
+    /// takes away has to be written down first. Admission is refused either way.
+    Fallen,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -772,7 +774,7 @@ pub async fn invalidate_hosted_lifecycle_in_tx(
 
 /// The static arm's deadline on a `detected` row. An `oauth` row is never its
 /// to expire (ADR-0162 증보 11 OA1): the OAuth arm's `detected` is a human's
-/// consent waiting on a 60-second code, and a static confirm must leave it as
+/// consent waiting on a ten-minute code, and a static confirm must leave it as
 /// it found it. Nor is an invite's (ADR-0162 증보 18): the invite ends together with its connection,
 /// and only the invite's own paths can do both.
 async fn expire_stale_detected_in_tx(
@@ -1029,9 +1031,8 @@ async fn prove_binding_in_tx(
         // being live — an expiry, an operator emergency revoke, a suspended
         // member, a lost membership — is a split state, not merely a refused
         // call: the connection still claims capability nobody can exercise, and
-        // the dedicated agent is still unpaused. Reconciling it into
-        // `cleanup_pending` here is fail-closed and happens in this same
-        // transaction.
+        // the dedicated agent is still unpaused. The caller reconciles it into
+        // `cleanup_pending`, fail-closed, in this same transaction.
         //
         // The trigger is deliberately narrow. Everything above already proved
         // the presented credential IS `active_token_id`, so a holder of a
@@ -1041,13 +1042,7 @@ async fn prove_binding_in_tx(
         // `detected` keeps HAP-E3's `expired` invalidation: nothing was ever
         // confirmed into service there, so there is no cleanup to confirm.
         if status == "active" {
-            crate::hosted_disconnect::reconcile_hosted_connection_in_tx(
-                conn,
-                identity.workspace_id,
-                connection_id,
-            )
-            .await?;
-            return Ok(HostedProof::Reconciled);
+            return Ok(HostedProof::Fallen);
         }
         // #1374: connection-scoped. This branch is the one that reaches the
         // invalidation holding `member`/`workspace_membership` locks, so it is

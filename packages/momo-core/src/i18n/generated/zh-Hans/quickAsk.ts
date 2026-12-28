@@ -456,10 +456,52 @@ export const catalog: MessageCatalog = {
       "value": "正在回复"
     }
   ],
+  "quickAsk.voice.denied": [
+    {
+      "type": 0,
+      "value": "允许使用麦克风和语音识别后才能用语音交办"
+    }
+  ],
+  "quickAsk.voice.failed": [
+    {
+      "type": 0,
+      "value": "没有听到，请再点一次麦克风。"
+    }
+  ],
+  "quickAsk.voice.listening": [
+    {
+      "type": 0,
+      "value": "正在聆听"
+    }
+  ],
+  "quickAsk.voice.openSettings": [
+    {
+      "type": 0,
+      "value": "打开设置"
+    }
+  ],
+  "quickAsk.voice.start": [
+    {
+      "type": 0,
+      "value": "用语音交办"
+    }
+  ],
+  "quickAsk.voice.stop": [
+    {
+      "type": 0,
+      "value": "停止聆听"
+    }
+  ],
   "quickAsk.who.asleep": [
     {
       "type": 0,
       "value": "没有可用的 AI"
+    }
+  ],
+  "quickAsk.who.idle": [
+    {
+      "type": 0,
+      "value": "休息中"
     }
   ],
   "quickAsk.who.paused": [

@@ -1,0 +1,93 @@
+  /v1/agent-wake:
+    get:
+      tags: [agents]
+      operationId: lookAtAgentWakeAddress
+      summary: Ask whether an outside agent has a reason to wake (ADR-0162 증보 22, #8092).
+      description: >
+        Public; the address is the only authority, and it is not a credential. The small script in the agent's own app looks
+        here on a timer and starts the agent only for a `v` it has not seen before. Send nothing but `k`: no
+        `Authorization`, no other query name, and `k` once. The answer comes at once; nothing is held open.
+
+        A look takes no work, marks nothing read, and leaves no run, liveness or audit row. The server only notes when the
+        address was first and last looked at. `v` is worked out from when the waiting reasons arose, so it says neither what
+        waits nor how much: a call the agent can take, a call it took and let go (twice at most per call), a proposal of its
+        that a person decided, or the first look at a new address. The first waiting reason gives a new `v` at once, after 3
+        minutes and after 15 minutes; one that arrives in between gives one too, at least 3 minutes after the last. One new
+        `v` stands for everything that has arrived by then.
+
+        `v` is null while the agent is paused or archived, before its first connection, and for a minute after an answer gave
+        it something to do (a job, or the `next` of the agent port's tools).
+        The same address asked again within 3 seconds gets the same answer. Order of refusals: switch, method, shape and
+        signature, `Origin` (as at the invite door), then the database. Not mounted unless `MOMO_AGENT_WAKE_ENABLED` is
+        exactly `true`.
+      security: []
+      parameters:
+        - name: k
+          in: query
+          required: true
+          description: >
+            `momo_wake_v1.{workspaceId}.{signature}.{key}`, exactly as `wakePath` gave it. Weakly secret: whoever has it
+            learns when work comes and goes and whether the connection ended, and can read, take or change nothing.
+          schema: {type: string, pattern: '^momo_wake_v1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$'}
+      responses:
+        "200":
+          description: Whether there is a reason to wake the agent.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentWakeResponse"}
+        "403":
+          description: Untrusted `Origin`. No body.
+        "404":
+          description: >
+            No body, the same bytes for an unknown address, a workspace that does not exist, a wrong shape and the switch being
+            off. An address the server did not sign never reaches the database.
+        "405":
+          description: Any method but `GET`, `HEAD` included. No body, and the look is not noted.
+        "410":
+          description: The address has ended.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentWakeEndedResponse"}
+        "503":
+          description: The door is full or the database is slow. No body. Nothing was looked at; look again after `Retry-After`.
+          headers:
+            Retry-After: {schema: {type: integer}}
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/wake-address:
+    delete:
+      tags: [agents]
+      operationId: endAgentWakeAddress
+      summary: End the wake address of a hosted connection (ADR-0162 증보 22, #8092).
+      description: >
+        Whoever manages the connection: an active workspace `owner`/`admin` for a team connection, its owner for a member's own.
+        The connection and its credential stay as they are; the address answers `410` with `connectionEnded: false` within 3
+        seconds, and the agent can ask for a new one with `oort_wake_setup`. Answers the same `204` when there is no address to
+        end. Works while the switch is off. No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: No live address is left.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+        "400":
+          description: "`invalid_request` — not a connection id."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not somebody who manages this connection.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: No such connection, or one the caller may not see.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}

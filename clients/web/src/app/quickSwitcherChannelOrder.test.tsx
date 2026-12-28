@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Channel } from "@momo/core/lib/api";
+import type { Channel, RosterMember } from "@momo/core/lib/api";
 import type { LocalePreference, LocalePreferencePort } from "@momo/core/i18n";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -25,7 +25,7 @@ import { QuickSwitcher } from "./QuickSwitcher";
 const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
 
-const channelStore = vi.hoisted(() => ({ items: [] as Channel[] }));
+const channelStore = vi.hoisted(() => ({ items: [] as Channel[], dms: [] as Channel[], members: [] as RosterMember[], hidden: [] as string[] }));
 
 vi.mock("@/features/channels/useCreateChannel", async (importOriginal) => {
   const actual =
@@ -54,14 +54,16 @@ vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
       isSuccess: true,
       isError: false,
       data: channelStore.items,
-      groups: { channels: channelStore.items, dms: [] },
+      groups: { channels: channelStore.items, dms: channelStore.dms },
       refetch: () => undefined,
     }),
     useDirectory: () => ({
-      directory: actual.makeDirectory([]),
+      directory: actual.makeDirectory(channelStore.members),
       isPending: false,
       refetch: () => undefined,
     }),
+    // 왼쪽 메뉴는 이 값으로 숨긴 대화를 뺀다. ⌘K는 빼지 않는다.
+    useReadStates: () => ({ byChannel: new Map(channelStore.hidden.map((id) => [id, { channelId: id, latestSeq: 5, closedAtSeq: 5, unreadCount: 0, mentionCount: 0 }])) }),
   };
 });
 
@@ -201,6 +203,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   channelStore.items = [];
+  channelStore.dms = [];
+  channelStore.members = [];
+  channelStore.hidden = [];
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -271,6 +276,36 @@ describe("QuickSwitcher 채널 정렬·한글 조합 배선 (#5911 · ADR-0225 D
 
     await typeQuery("디장");
     expect(visibleChannelRows()).toEqual(["디자인"]);
+  });
+
+  it("에이전트가 함께 있는 대화는 사람의 이름 뒤에 이름표로 서고, 에이전트의 이름으로도 찾아진다 (#8126)", async () => {
+    const one = (id: string, displayName: string, kind: "human" | "agent") => ({ id, workspaceId: WS, kind, status: "active", displayName, handle: id, channelIds: [], channelCount: 0, capabilities: [], createdAtMs: 0, updatedAtMs: 0 }) as RosterMember;
+    channelStore.members = [one(MEMBER_ID, "한지후", "human"), one("yun", "윤서", "human"), one("com", "코메토", "agent"), one("dot", "닷츠", "agent")];
+    const room = (id: string, ...ids: string[]) => ({ id, workspaceId: WS, kind: "dm", muted: false, memberIds: [MEMBER_ID, ...ids] }) as Channel;
+    channelStore.dms = [room("plain", "yun"), room("duo", "yun", "com", "dot")];
+    await mountPalette(await makeSwitchableLocale("ko-KR"));
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid="switcher-dm"]')].filter((row) => !row.hidden).map((row) => row.dataset.channelId);
+    expect(rows()).toEqual(["plain", "duo"]);
+    const duo = document.querySelector<HTMLElement>('[data-testid="switcher-dm"][data-channel-id="duo"]')!;
+    expect(duo.querySelector(".sr-only")?.textContent).toBe("윤서, 코메토, 닷츠 함께");
+    expect(duo.querySelector('[data-testid="dm-agent-tag"]')?.textContent).toMatch(/코메토\+1$/);
+    await typeQuery("닷츠");
+    expect(rows()).toEqual(["duo"]);
+    await typeQuery("윤서");
+    expect(rows()).toEqual(["plain", "duo"]);
+  });
+
+  it("목록에서 숨긴 그룹 대화도 그 안의 사람 이름으로 찾아진다 (#8126)", async () => {
+    const one = (id: string, displayName: string, kind: "human" | "agent") => ({ id, workspaceId: WS, kind, status: "active", displayName, handle: id, channelIds: [], channelCount: 0, capabilities: [], createdAtMs: 0, updatedAtMs: 0 }) as RosterMember;
+    channelStore.members = [one(MEMBER_ID, "정하윤", "human"), one("yun", "윤서", "human"), one("han", "한지후", "human"), one("com", "코메토", "agent")];
+    const room = (id: string, ...ids: string[]) => ({ id, workspaceId: WS, kind: "dm", muted: false, memberIds: [MEMBER_ID, ...ids] }) as Channel;
+    channelStore.dms = [room("plain", "yun"), room("group", "yun", "han", "com")];
+    channelStore.hidden = ["group"];
+    await mountPalette(await makeSwitchableLocale("ko-KR"));
+    await typeQuery("한지후");
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="switcher-dm"]')].filter((row) => !row.hidden);
+    expect(rows.map((row) => row.dataset.channelId)).toEqual(["group"]);
+    expect(rows[0]!.querySelector(".sr-only")?.textContent).toBe("윤서, 한지후 · 3명, 코메토 함께");
   });
 
   it("팔레트에 `복` 을 치면 글자 그대로 맞은 「복지」가 느슨한 「보고」보다 위에 선다", async () => {

@@ -1666,6 +1666,11 @@ async fn t14_a_step_reads_no_attachments() {
         "a step is not offered the files tool"
     );
     assert!(!system_prompt(step).contains("첨부 읽기"));
+    assert_eq!(
+        (step.max_tokens, step.room),
+        (Some(1_500), Some(1_500)),
+        "what it may write and think fits in the time it has (#8097)"
+    );
 }
 
 /// B15-A10: the marker table belongs to the server alone — one tenant's rows are invisible to another
@@ -2095,7 +2100,7 @@ async fn t18_switching_the_bundle_off_stops_a_running_task_and_a_task_about_to_s
     let texts = agent_texts(&su, &t).await;
     assert_eq!(texts.len(), 1);
     assert!(
-        texts[0].contains("관리자가 도우미 역할에서 꺼 두었어요"),
+        texts[0].contains("관리자가 제 역할에서 꺼 두었어요"),
         "{texts:?}"
     );
     assert_eq!(

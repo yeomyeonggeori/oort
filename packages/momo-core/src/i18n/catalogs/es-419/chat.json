@@ -18,5 +18,16 @@
   "chat.pressMenu.more": "Más",
   "chat.pressMenu.back": "Atrás",
   "chat.thread.replies": "Respuestas",
-  "chat.thread.inDm": "Conversación con {name}"
+  "chat.thread.inDm": "Conversación con {name}",
+  "chat.dmAgents.panel": "Agentes en esta conversación",
+  "chat.dmAgents.openDm": "Abrir chat privado",
+  "chat.dmAgents.answerAll": "Responder sin etiqueta",
+  "chat.dmAgents.call": "Llamar",
+  "chat.dmAgents.callAria": "Llamar a {name}",
+  "chat.dmAgents.here": "Ya está aquí",
+  "chat.dmAgents.removeBody": "Al sacarlo, ya no podrá ver esta conversación.",
+  "chat.dmAgents.notCallable": "No se puede llamar en este momento.",
+  "chat.dmAgents.roomFull": "Esta conversación está llena.",
+  "chat.dmAgents.callFailed": "No se pudo llamar. Inténtalo de nuevo.",
+  "chat.dmAgents.answerFailed": "No se pudo cambiar. Inténtalo de nuevo."
 }

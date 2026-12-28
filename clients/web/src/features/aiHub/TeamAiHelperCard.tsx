@@ -24,6 +24,7 @@ import {
   type TeamAiRoles,
   type TeamAiSwitchableBundle,
 } from "@momo/core/features/settings/teamAiRoles";
+import { teamAiNameArgs, teamAiNameOf } from "@momo/core/features/settings/teamAiName";
 import {
   teamAiNameDraft,
   teamAiRenameErrorKind,
@@ -32,7 +33,6 @@ import {
 import {
   fetchWorkspaceSettingsBag,
   readTeamAiSwitch,
-  teamAiHelperName,
 } from "@momo/core/features/settings/teamAiSwitch";
 import {
   delegationOf,
@@ -50,9 +50,9 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
 // =============================================================================
-// 설정 › AI › 팀 AI 키 화면의 「도우미」 카드 (ADR-0201 증보 v3 B3·B10, #4945).
+// 설정 › AI › 팀 AI 키 화면의 팀 AI 카드(제목이 그 이름이다) (ADR-0201 증보 v3 B3·B10, #4945).
 //
-// 관리자가 켠 도우미의 **이름**과 **할 수 있는 일**(역할 일곱 묶음)을 바꾼다.
+// 관리자가 켠 팀 AI의 **이름**과 **할 수 있는 일**(역할 일곱 묶음)을 바꾼다.
 //
 //  - 이름: 사람용 `PATCH …/agents/{agent}`(`renameAgent`). 새 이름이 부르는 이름(별칭)에
 //    더해지고 예전 이름은 남는 것은 **서버가 같은 트랜잭션에서** 한다. 화면은 결과를 보인다:
@@ -92,7 +92,7 @@ export function TeamAiHelperCard({ workspaceId }: { workspaceId: string }) {
   const memberId = state?.memberId ?? null;
   const directory = useDirectory(workspaceId);
   const member = memberFor(directory.directory, memberId ?? undefined);
-  const helperName = teamAiHelperName(member);
+  const helperName = teamAiNameOf(formatMessage, member);
 
   // ---- 이름 -----------------------------------------------------------------------
   const [draft, setDraft] = useState(helperName);
@@ -259,9 +259,10 @@ export function TeamAiHelperCard({ workspaceId }: { workspaceId: string }) {
           <h4 id={rolesTitleId} className="text-body font-semibold text-ink">
             {formatMessage("teamAi.helper.rolesHeading")}
           </h4>
-          <p className="break-keep text-meta text-ink-muted">{formatMessage("teamAi.helper.rolesHint")}</p>
+          <p className="break-keep text-meta text-ink-muted">{formatMessage("teamAi.helper.rolesHint", teamAiNameArgs(helperName))}</p>
         </div>
         <TeamAiRolesList
+          agentName={helperName}
           roles={roles}
           disabled={offline || toggle.isPending}
           busyBundle={busyBundle}

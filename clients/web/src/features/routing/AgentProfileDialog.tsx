@@ -53,6 +53,7 @@ import {
   type RoutingInheritance,
 } from "@momo/core/features/routing/routingModel";
 import { useAgentProfile } from "./useAgentProfile";
+import { outsideModelLine } from "@momo/core/features/agents/agentModelLine";
 import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason";
 
@@ -383,13 +384,23 @@ function AgentProfilePanel({
     }
   };
 
+  const closeOnly = (
+    <DialogFooter cancelLabel={formatMessage("common.action.cancel")} onCancel={() => onOpenChange(false)} cancelTestId="agent-profile-cancel" />
+  );
   if (!canReadPrivate) {
-    const closeOnly = (
-      <DialogFooter cancelLabel={formatMessage("common.action.cancel")} onCancel={() => onOpenChange(false)} cancelTestId="agent-profile-cancel" />
-    );
     return (
       <Frame title={title} description={description} agentMemberId={agentMemberId} footer={closeOnly} blockClose={false}>
         {!member && directoryQuery.isPending ? <ProfileSkeleton /> : null}
+      </Frame>
+    );
+  }
+
+  // 밖에서 붙은 에이전트에는 고르는 칸이 없다: 여기서 고른 값은 그쪽에 닿지 않는다(ADR-0134 증보 2026-12-28).
+  const outside = member == null ? null : outsideModelLine(formatMessage, member);
+  if (outside !== null) {
+    return (
+      <Frame title={title} description={outside} agentMemberId={agentMemberId} footer={closeOnly} blockClose={false}>
+        {null}
       </Frame>
     );
   }
@@ -510,7 +521,7 @@ function AgentProfilePanel({
           models={models}
           allowedModelsReceived={allowedModels !== null}
           inheritedModel={inheritedModel}
-          modelInheritLabel={agentModelInheritLabel(inheritedModel)}
+          modelInheritLabel={agentModelInheritLabel(formatMessage, inheritedModel)}
           effortInheritLabel={agentEffortInheritLabel(
             table ? effortsForModel(table, modelForEfforts).defaultEffort : null
           )}

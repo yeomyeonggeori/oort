@@ -172,10 +172,13 @@ vi.mock("@/features/agents/useChannelAsks", () => ({
 }));
 
 vi.mock("@/features/chat/Composer", () => ({
-  Composer: () =>
+  Composer: ({ channelLabel, recipient, answersInTalk, dmAgent }: { channelLabel: string; recipient: string; answersInTalk: boolean; dmAgent: RosterMember | null }) =>
     createElement("textarea", {
+      "data-answers": `${answersInTalk ? "대화에" : "스레드에"} · ${dmAgent === null ? "부르면" : "모든 글에"}`,
       id: "composer-input",
       "data-testid": "composer-input",
+      "aria-label": channelLabel,
+      "data-recipient": recipient,
     }),
 }));
 
@@ -460,10 +463,14 @@ describe("빈 채널의 「에이전트 연결」 (#3697)", () => {
 describe("그룹 DM의 소개 문구 (#4912)", () => {
   const OTHER = "00000000-0000-7000-8000-000000000102";
   const AGENT = "00000000-0000-7000-8000-000000000103";
+  const SECOND = "00000000-0000-7000-8000-000000000104";
+  const THIRD = "00000000-0000-7000-8000-000000000105";
   const roster = [
     member(),
     member({ id: OTHER, displayName: "정하윤", handle: "hayun" }),
     member({ id: AGENT, kind: "agent", displayName: "코메토", handle: "cometo" }),
+    member({ id: SECOND, kind: "agent", displayName: "닷츠", handle: "dots" }),
+    member({ id: THIRD, displayName: "문태경", handle: "taekyung" }),
   ];
   const dm = (memberIds: string[]): Channel => ({
     id: CHANNEL,
@@ -479,14 +486,59 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
     directoryState.directory = makeDirectory(roster);
   };
 
-  it("셋 이상이면 둘만 본다고 말하지 않고, 머리와 같은 인원을 말한다", () => {
+  it("에이전트가 함께 있으면 그 사람의 이름과 얼굴이고, 둘만 본다고 말하지 않으며, 사람의 수를 말한다 (#8126)", () => {
     settle(dm([ME, OTHER, AGENT]));
     const intro = mountShell().querySelector("[data-testid='timeline-empty']");
-    expect(intro?.querySelector("h2")?.textContent).toContain("3명");
-    expect(intro?.textContent).toContain("이 대화에 있는 3명이 함께 봐요.");
+    expect(intro?.querySelector("h2")?.textContent).toBe("정하윤");
+    expect(intro?.querySelector("[data-testid='row-avatar']")?.textContent).toBe("정");
+    expect(intro?.textContent).toContain("이 대화에 있는 2명이 함께 봐요.");
     expect(intro?.textContent).toContain("에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.");
     expect(intro?.textContent).not.toContain("둘만 봅니다");
     expect(intro?.textContent).not.toContain("이 둘로 고정");
+  });
+
+  it("보는 중에 에이전트가 들어오고 나가면 머리와 입력칸이 그 자리에서 따라간다. 이름은 내내 그 사람이다 (#8126)", () => {
+    const read = () => {
+      const shell = mountShell(), q = (id: string) => shell.querySelector<HTMLElement>(`[data-testid="${id}"]`), tag = q("dm-agent-tag");
+      return {
+        opens: (q("dm-agents-trigger") ?? q("dm-profile-trigger"))?.dataset.testid, spoken: (q("dm-agents-trigger") ?? q("dm-profile-trigger"))?.getAttribute("aria-label"),
+        tag: tag && [...tag.children].slice(1).map((part) => part.textContent), face: shell.querySelectorAll(".channel-head-main [data-testid='dm-avatar-face']").length, faceOpensProfile: q("dm-face-profile") !== null,
+        composer: [q("composer-input")?.getAttribute("aria-label"), q("composer-input")?.dataset.recipient], note: q("channel-head-note")?.textContent ?? null,
+      };
+    };
+    const alone = { opens: "dm-profile-trigger", spoken: "정하윤 프로필 열기", tag: null, face: 1, faceOpensProfile: false, composer: ["정하윤", "person"], note: null };
+    settle(dm([ME, OTHER]));
+    expect(read()).toEqual(alone);
+    settle(dm([ME, OTHER, AGENT]));
+    expect(read()).toEqual({ ...alone, opens: "dm-agents-trigger", spoken: "정하윤, 코메토 함께", tag: ["코메토"], faceOpensProfile: true });
+    settle(dm([ME, OTHER, AGENT, SECOND]));
+    expect(read()).toEqual({ ...alone, opens: "dm-agents-trigger", spoken: "정하윤, 코메토, 닷츠 함께", tag: ["코메토", "+1"], faceOpensProfile: true });
+    settle(dm([ME, OTHER]));
+    expect(read()).toEqual(alone);
+  });
+
+  it("사람이 셋이면 이름과 수가 사람의 것이고, 사람이 나뿐이면 지금처럼 에이전트들의 이름이다 (#8126)", () => {
+    const head = () => { const shell = mountShell(); return [shell.querySelector(".channel-head-title span")?.textContent, shell.querySelector('[data-testid="channel-head-note"]')?.textContent, shell.querySelector('[data-testid="composer-input"]')?.getAttribute("aria-label"), shell.querySelector('[data-testid="composer-input"]')?.getAttribute("data-recipient")]; };
+    settle(dm([ME, OTHER, THIRD, AGENT]));
+    expect(head()).toEqual(["정하윤, 문태경", "3명", "정하윤, 문태경 · 3명", "place"]);
+    settle(dm([ME, AGENT, SECOND]));
+    expect(head()).toEqual(["코메토, 닷츠", "3명", "코메토, 닷츠 · 3명", "place"]);
+  });
+
+  it("답이 대화에 서는 곳을 목록과 입력칸 위 줄에 같은 값으로 알리고, 모든 글에 답하는 곳은 넓히지 않는다 (#8097)", () => {
+    const answers = (...seats: string[]) => {
+      settle(dm([ME, ...seats]));
+      return mountShell().querySelector<HTMLElement>('[data-testid="composer-input"]')?.dataset.answers;
+    };
+    expect(answers(AGENT)).toBe("대화에 · 모든 글에");
+    expect(answers(OTHER, AGENT)).toBe("대화에 · 부르면");
+    expect(answers(OTHER, AGENT, SECOND)).toBe("대화에 · 부르면");
+    expect(answers(OTHER, THIRD, AGENT)).toBe("스레드에 · 부르면");
+    expect(answers(OTHER)).toBe("스레드에 · 부르면");
+    // 한쪽만 알면 부른 글 아래도 입력칸 위도 말하지 않는 일이 생긴다.
+    const shell = readFileSync(resolve(__dirname, "ChatShell.tsx"), "utf8");
+    expect(shell.match(/<(Timeline|Composer)\b(?:(?!\n {12}\/>|\n {10}\/>)[\s\S])*?answersInTalk=\{answersInTalk\}/g)).toHaveLength(2);
+    expect(readFileSync(resolve(__dirname, "Composer.tsx"), "utf8")).toContain("alone={answersInTalk}");
   });
 
   it("두 사람 DM은 지금까지의 문장 그대로다", () => {

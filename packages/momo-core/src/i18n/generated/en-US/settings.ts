@@ -785,7 +785,27 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.delegationsHint": [
     {
       "type": 0,
-      "value": "How many times a day the helper may hand work to the team's Hermes. If you set nothing, it is 30."
+      "value": "How many times a day "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " may hand work to the team's Hermes. If you set nothing, it is 30."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.aiLimits.delegationsLabel": [
@@ -823,7 +843,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "The team sets daily or monthly limits for the assistant using its team API key. The default is unlimited."
+      "value": "The team sets daily or monthly limits for "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": ", which uses the team API key. The default is unlimited."
     }
   ],
   "settings.aiLimits.errorEmpty": [
@@ -973,7 +1001,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.rowHint": [
     {
       "type": 0,
-      "value": "Set daily and monthly limits on helper usage and see how much is used."
+      "value": "Set daily and monthly usage limits for "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " and see how much is used."
     }
   ],
   "settings.aiLimits.save": [
@@ -1058,13 +1094,53 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.searchHint": [
     {
       "type": 0,
-      "value": "When it is reached, the helper answers without web search until the next reset."
+      "value": "When it is reached, "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " answers without web search until the next reset."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.aiLimits.stopHint": [
     {
       "type": 0,
-      "value": "When it is reached, the helper stops and offers a button to hand the request to another agent."
+      "value": "When it is reached, "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " stops and offers a button to hand the request to another agent."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.aiLimits.title": [
@@ -1185,7 +1261,27 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.usdNoUsageYet": [
     {
       "type": 0,
-      "value": "You can turn this on after the helper has answered once."
+      "value": "You can turn this on after "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " has answered once."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "settings.aiLimits.usdOfLimit": [
@@ -11380,28 +11476,156 @@ export const catalog: MessageCatalog = {
       "value": "Downloading update"
     }
   ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "Download "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "Your draft stays here"
+    }
+  ],
   "settings.updates.cardSeeAll": [
     {
       "type": 0,
       "value": "See all"
     }
   ],
-  "settings.updates.cardSublineAvailable": [
+  "settings.updates.cardStopAtLeast": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
     {
       "type": 0,
-      "value": "You can keep using the app while it downloads"
+      "value": "+ things will stop"
     }
   ],
-  "settings.updates.cardSublineInstalling": [
+  "settings.updates.cardStopMixed": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " thing"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " things"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
     {
       "type": 0,
-      "value": "You can keep using the app"
+      "value": " will stop"
     }
   ],
-  "settings.updates.cardSublineRestart": [
+  "settings.updates.cardStopSessions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " session"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sessions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
     {
       "type": 0,
-      "value": "Your draft will stay here"
+      "value": " will stop"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminal"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " terminals"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " will stop"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "Some work may stop"
     }
   ],
   "settings.updates.cardTitleAvailable": [
@@ -11430,32 +11654,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't update"
-    }
-  ],
-  "settings.updates.cardTitleInstalling": [
-    {
-      "type": 0,
-      "value": "Downloading the new version"
-    }
-  ],
-  "settings.updates.cardTitleRestart": [
-    {
-      "type": 0,
-      "value": "Restart now?"
-    }
-  ],
-  "settings.updates.cardTransition": [
-    {
-      "type": 1,
-      "value": "from"
-    },
-    {
-      "type": 0,
-      "value": " → "
-    },
-    {
-      "type": 1,
-      "value": "to"
     }
   ],
   "settings.updates.checkAction": [

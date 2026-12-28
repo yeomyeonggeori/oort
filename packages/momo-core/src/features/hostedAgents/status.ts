@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import {
   boundedLabel,
   connectionFacts,
@@ -8,6 +9,7 @@ import {
   type HostedChipTone,
   type HostedFact,
 } from "./model";
+import { hostedManagedDetail } from "./managedWake";
 import {
   cleanupEvidenceText,
   cleanupRowDetail,
@@ -217,11 +219,14 @@ export interface HostedDetailView {
  * 표면이 같은 상태에 다른 말을 하지 않게 하는 것이 코어를 한 곳에 두는 이유다.
  * 이 화면이 해제를 끝내지는 않지만, 상단의 `HOSTED_READONLY_NOTE` 가 그 행동이
  * 데스크톱에 있음을 이미 말한다.
+ *
+ * `said`를 주면 부를 때만 오는 비서의 상태 문장이 신호와 마지막으로 본 때를 말한다(`hostedManagedDetail`).
  */
 export function hostedDetailView(
   detail: HostedConnectionDetail,
   agentLabel: string,
-  agentHandle = ""
+  agentHandle = "",
+  said?: { nowMs: number; formatMessage: MessageService["formatMessage"] }
 ): HostedDetailView {
   const { connection, artifacts } = detail;
   const progress = cleanupProgress(artifacts);
@@ -229,7 +234,9 @@ export function hostedDetailView(
     facts: connectionFacts(connection, agentLabel, agentHandle),
     statusLabel: hostedStatusLabel(connection.status),
     statusTone: hostedStatusTone(connection.status),
-    statusDetail: hostedStatusDetail(connection),
+    statusDetail: said
+      ? hostedManagedDetail(detail, said.nowMs, said.formatMessage)
+      : hostedStatusDetail(connection),
     times: hostedConnectionTimes(connection),
     hasCleanup: artifacts.length > 0,
     progress,

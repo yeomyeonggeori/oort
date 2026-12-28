@@ -845,6 +845,12 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "最初のメッセージを送ってみましょう"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1018,6 +1024,18 @@ export const catalog: MessageCatalog = {
       "value": "招待が届きました"
     }
   ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "話した内容を文字にするときだけマイクを使います。音声は保存しません。"
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oortは音声をAppleに送信しません。このデバイスの中だけで文字に変換します。"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
@@ -1058,12 +1076,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "エージェントの追加を閉じる"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。"
     }
   ],
   "mobile.profile.huddle": [

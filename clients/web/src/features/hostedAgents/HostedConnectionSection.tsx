@@ -66,12 +66,12 @@ import {
 } from "@momo/core/features/hostedAgents/disconnect";
 import {
   hostedFailureMessage,
-  hostedStatusDetail,
   hostedStatusLabel,
   hostedStatusTone,
   isHostedOperatorDenied,
   type HostedAgentConnection,
 } from "@momo/core/features/hostedAgents/model";
+import { hostedManagedDetail } from "@momo/core/features/hostedAgents/managedWake";
 import { missingAnswerScopeKeys } from "@momo/core/features/hostedAgents/approval";
 import { CleanupArtifactRow } from "./CleanupArtifactRow";
 import { DmApprovalSection } from "./DmApprovalSection";
@@ -378,7 +378,7 @@ export function HostedConnectionSection({
               {hostedStatusLabel(connection.status)}
             </StatusChip>
             <p className="min-w-0 flex-1 break-keep text-meta text-ink-muted">
-              {hostedStatusDetail(connection)}
+              {hostedManagedDetail({ connection, wake: detail.data?.wake }, Date.now(), formatMessage)}
             </p>
           </div>
           {missingScopes.length > 0 && (

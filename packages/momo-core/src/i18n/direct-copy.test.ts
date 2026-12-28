@@ -389,9 +389,9 @@ describe('language-data category (#6851)', () => {
     const lang = extractLanguageData(AI_HUB_MODEL, source, messageKeys());
     // 화면 글은 0이고, 설정 문구 칸(#6848) 몫인 다리 상수 1(AI_TEAM_AGENT_ROW_NAME_KO)만 남는다.
     expect({ko: extracted.ko, en: extracted.en, cat: extracted.cat}).toEqual({ko: 1, en: 0, cat: 0});
-    expect(lang.total).toBe(148);
+    expect(lang.total).toBe(153);
     expect(lang.slots).toEqual({
-      LEGACY_TERM_MAP: 93,
+      LEGACY_TERM_MAP: 98,
       AI_GLOSSARY_ABSORBS: 40,
       AI_GLOSSARY_BANS: 1,
       'AI_HUB_SECTIONS.keywords': 14,

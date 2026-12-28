@@ -1175,6 +1175,18 @@ export const catalog: MessageCatalog = {
       "value": "目前无法再邀请。请取消未使用的邀请，或明天再试。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "这是我的助手"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器还不支持“这是我的助手”"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1248,7 +1260,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 里用一句话打个招呼。之后只要有人在 oort 里叫你，就请回答，直到有人让你停下为止。"
+      "value": " 里用一句话打个招呼，如果说明里有信号钩子，也请建好。之后只要有人在 oort 里叫你，就请回答，直到有人让你停下为止。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -2267,7 +2279,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "检查 oort inbox，如有任务则先 claim，用 oort_run_event 的 stage 记录进度，用 oort_run_complete 的 body 发送结果。对话中只写结果、阻碍和需要人来做的事，不写“收到”之类的空泛问候，也不播报进度。自己发消息时，在被询问的位置回答（1:1 DM 在主对话中，thread 内在同一 thread，频道顶层提及和群组 DM 在该消息下的新 thread）。"
+      "value": "检查 oort inbox，如有任务则先 claim，用 oort_run_event 的 stage 记录进度，用 oort_run_complete 的 body 发送结果。对话中只写结果、阻碍和需要人来做的事，不写“收到”之类的空泛问候，也不播报进度。自己发消息时，在被询问的位置回答（thread 内在同一 thread，不超过两个人的私信不带 rootId、直接在对话中，频道顶层提及和三个人以上的群组 DM 在该消息下的新 thread）。不知道私信里有几个人时，不要带 rootId。"
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

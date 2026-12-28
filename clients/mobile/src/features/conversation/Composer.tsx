@@ -14,7 +14,7 @@ import {isKeywordOnlyInput} from '@momo/core/features/expressions/suggest';
 import type {Expression} from '@momo/core/features/expressions/types';
 import {useComposerPanel} from './composerPanel';
 import {EXPRESSION_ICONS} from '../../design/icons/expressionIcons';
-import {dmAdmissionCandidates, dmAdmissionHint} from '@momo/core/features/agents/dmAdmission';
+import {dmAdmissionCandidates} from '@momo/core/features/agents/dmAdmission';
 import type {Channel} from '@momo/core/lib/api';
 import type {MessageAttachment, RosterMember} from '@momo/core/lib/api';
 import {
@@ -50,9 +50,9 @@ import {
 // 폰의 슬래시 목록. `/앱`처럼 폰에 갈 화면이 아직 없는 명령은 서지 않는다(#3950).
 // 서버 표면 판정은 부르는 때 읽는다(앱 기동 중 호스트가 설치되기 전에 굳지 않게).
 const phoneSlashCommands = () => slashCommands({platform: 'phone'});
-import type {Directory} from '@momo/core/features/workspace/directory';
+import {dmSeatsAgent, type Directory} from '@momo/core/features/workspace/directory';
 import {composerAgentNotice, mentionAnnotation} from '@momo/core/features/ai/aiMention';
-import {calledAgents, mentionRoutingTarget} from '@momo/core/features/routing/mentionTargets';
+import {mentionedAgents} from '@momo/core/features/routing/mentionTargets';
 import {
   mentionHandleLabel,
   preferredMentionName,
@@ -1740,7 +1740,6 @@ export function Composer({
     return matchMembers(pool.filter(member => !apart.has(member.id)), query.text);
   }, [query, directory.members, channel, viewerHumanId, absent]);
   const absentMatches = useMemo(() => (query ? matchMembers(absent, query.text) : []), [query, absent]);
-  const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
   const showMentions =
     candidates.length > 0 ||
     absentMatches.length > 0 ||
@@ -1769,7 +1768,7 @@ export function Composer({
     () =>
       composerAgentNotice(
         formatMessage,
-        calledAgents(mentionRoutingTarget(text, directory.members)),
+        mentionedAgents(text, directory.members),
         viewerHumanId,
         // 두 줄에 안 드는 큰 글자에서는 꼬리가 잘리므로 「보내도 답하지 않아요」를 앞에 둔다.
         {essentialFirst: noticeEssentialFirst(fontScale)},
@@ -2552,12 +2551,14 @@ export function Composer({
 
   // ---- 절 예산 (#1479) ------------------------------------------------------
   // 넘겨받은 문장에는 절 경계가 없다(위 머리말). 그때는 절도 프로브도 안 선다.
+  // 함께 있는 에이전트를 부르는 법은 빈 칸이 가르치지 않는다(#8097).
+  const agentSeated = dmSeatsAgent(channel, directory);
   const clauses = useMemo(
     () =>
       placeholder === undefined
-        ? composerPlaceholderClauses(formatMessage, channelLabel, recipient)
+        ? composerPlaceholderClauses(formatMessage, channelLabel, recipient, agentSeated)
         : null,
-    [placeholder, channelLabel, recipient, formatMessage],
+    [placeholder, channelLabel, recipient, agentSeated, formatMessage],
   );
   const placeholderProbes = useMemo(
     () => (clauses === null ? [] : placeholderCandidates(clauses)),
@@ -2905,8 +2906,6 @@ export function Composer({
         marginHorizontal={floatInset}
       />
 
-      {admissionHint !== null ? ( <Text style={styles.hint} accessibilityLiveRegion="polite" testID="composer-dm-admission-hint">{admissionHint}</Text>
-      ) : null}
       {dmHint !== undefined ? (
         dmHint !== null && text.trim() === '' ? (
           <Text style={styles.hint} testID="composer-dm-hint">
@@ -2917,8 +2916,7 @@ export function Composer({
 
       {noticeShown ? (
         // 보내기 전에 말한다: 고르는 것은 막지 않지만 보내도 답이 오지 않는다. 문장은 전부
-        // 코어(`composerAgentNotice`)가 만든다. 폰에는 라우팅 막대가 없어(웹의 「이번만 바꾸기」
-        // 줄) 대신 들어갈 자리가 없고, 그래서 입력창 바로 위 한 줄이다.
+        // 코어(`composerAgentNotice`)가 만든다. 답하는 에이전트를 부른 글에는 아무것도 서지 않는다.
         // `color.warn` 인 이유: 오프라인 줄이 앰버가 아닌 것(U4-6 M-2)은 「지금은 못 보낸다」라는
         // 때의 문제라서였다. 이 줄은 반대로 「보내기 전에 볼 것」 — `warn` 이 뜻하는 그 한 가지다.
         <ScrollView

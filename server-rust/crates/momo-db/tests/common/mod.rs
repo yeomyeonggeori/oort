@@ -184,9 +184,11 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
     // #7462 (ADR-0229 증보 2026-12-15 D-3): adds SELECT-only policy for NOLOGIN
     // NOBYPASSRLS role `momo_default_ai_model_definer` (`role = 'team_agent'`,
     // `role`/`model_id` columns only).
+    // #8097 (ADR-0196 증보 2026-12-28): `mem_definer` reads the `team_agent` row beside the
+    // `summary` one (label and model only), for the members' notice.
     (
         "public.provider_default_ai",
-        "a0ce4ce30f01a41f382114f774cfb388",
+        "94ccd8bec14ebef76c9013b4de5f011a",
     ),
     (
         "public.provider_key_budget",

@@ -124,6 +124,10 @@ export const CONV_ICONS = {
   // 글 꼬리 「명령줄에서」 표지(#7454, ADR-0216 D8 · S7). Lucide `terminal`(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로 —
   // polyline `4 17 10 11 4 5` + line `12,19→20,19`)을 같은 레시피(선 1.8, viewBox 24, 12pt 의 1·2·3배: `rsvg-convert -w <12|24|36>`)로 옮겨 담았다.
   terminal: require('./terminal12.png') as ImageSourcePropType,
+  // 에이전트를 부른 줄의 표지(#8126): 거부는 Lucide `ban`, 만료는 `clock`(들어옴은 위 `check`). ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로를 같은
+  // 레시피(선 1.8, viewBox 24, 14pt 의 1·2·3배)로 옮겨 담았다.
+  ban: require('./ban14.png') as ImageSourcePropType,
+  late: require('./clock14.png') as ImageSourcePropType,
   // 꾹 누르기 메뉴(#8126, 확정 시안 phone-ui-a). Lucide `message-square` · `copy` · `pencil` · `ellipsis` · `pin` · `pin-off` · `trash-2` ·
   // `chevron-left` · 신호 글의 `pause` · `hand` · `undo-2`(20pt)와 `smile-plus`(18pt, 스레드 원글의 반응 더하기). ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로를 같은 레시피(선 1.8,
   // viewBox 24, `rsvg-convert` 1·2·3배)로 옮겨 담았다.
@@ -187,6 +191,8 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   headphones: 20,
   micOff: 14,
   terminal: 12,
+  ban: 14,
+  late: 14,
   thread: 20,
   copy: 20,
   pencil: 20,
@@ -214,6 +220,17 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   flag: 20,
   removePerson: 20,
 };
+
+// ---- 「시키기」 층의 아이콘 셋 (#8126, 확정 시안 phone-1228 1 A) ---------------------
+// 이름 알약의 `chevron-down`(16) · 목록에서 고른 줄의 `check`(20) · 입력칸의 `mic`(20). Lucide(ISC, 웹 `lucide-react` 0.454.0 의 경로 그대로)를 같은 레시피(선 1.8,
+// 둥근 끝, viewBox 24, 색 `#000` — `tintColor` 로 칠한다)로 **옮겨 담았다**. 새로 그린 것이 아니다. 굽는 법: `rsvg-convert -w <pt|2pt|3pt> -h <pt|2pt|3pt>`.
+
+export const ASK_ICONS = {
+  open: require('./chevron-down16.png') as ImageSourcePropType,
+  chosen: require('./check20.png') as ImageSourcePropType,
+  mic: require('./mic20.png') as ImageSourcePropType,
+} as const;
+export const ASK_ICON_SIZE: Readonly<Record<keyof typeof ASK_ICONS, number>> = {open: 16, chosen: 20, mic: 20};
 
 // ---- + 메뉴 아이콘 넷 (DS2-2b #2750) -----------------------------------------
 // 같은 시안의 `#dms`·`#hash`·`#bot`·`#activity`, 같은 레시피(선 1.8, viewBox 24),

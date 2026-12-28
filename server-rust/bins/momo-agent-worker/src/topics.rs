@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use crate::consolidate::{ConsolidateStats, JudgeEnd, Reserved};
 use crate::provider::ChatMessage;
-use crate::summary::{clip_chars, defang, estimate_tokens, neutralise_markers, CallError};
+use crate::summary::{charged, clip_chars, defang, estimate_tokens, neutralise_markers, CallError};
 use crate::AgentWorker;
 
 const SYSTEM_ASSIGN: &str = "당신은 팀 기억 정리 담당입니다. 사용자 메시지의 <주제들>은 이 채널의 기존 주제(번호: 이름)이고 <항목들>은 아직 \
@@ -303,8 +303,8 @@ impl AgentWorker {
         match self.call_model(ws, prompt, max_output).await {
             Ok(reply) => {
                 let lease_held = self.renew_consolidate_lease(ws, ch).await;
-                let charged = reply.tokens.unwrap_or(estimate).max(estimate / 2);
-                self.settle_tokens(ws, charged - estimate).await;
+                self.settle_tokens(ws, charged(reply.tokens, estimate) - estimate)
+                    .await;
                 if !lease_held {
                     // A-13: another worker owns the channel now; what was paid for is not applied.
                     return Ask::Stop;
@@ -316,8 +316,9 @@ impl AgentWorker {
                 stats.not_configured = Some(reason);
                 Ask::Stop
             }
-            Err(CallError::Failed(error)) => {
-                self.settle_tokens(ws, -estimate).await;
+            Err(error) => {
+                self.settle_tokens(ws, error.charged(estimate) - estimate)
+                    .await;
                 tracing::warn!(channel_id = %ch, error = %error, "memory topics: model call failed");
                 stats.failures += 1;
                 Ask::Failed

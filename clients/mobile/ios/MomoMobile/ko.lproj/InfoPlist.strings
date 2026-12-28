@@ -2,6 +2,7 @@
 "NSCameraUsageDescription" = "사진을 찍어 대화에 첨부하거나 QR 코드로 이 기기를 워크스페이스에 연결할 때 카메라를 써요.";
 "NSFaceIDUsageDescription" = "에이전트에게 보내는 지시를 이 기기에서 확인할 때 Face ID를 써요.";
 "NSLocalNetworkUsageDescription" = "같은 네트워크에 있는 oort 서버에 연결할 때 로컬 네트워크를 써요.";
-"NSMicrophoneUsageDescription" = "oort는 소리를 녹음하지 않아요. 허용하지 않아도 모든 기능을 쓸 수 있어요.";
+"NSMicrophoneUsageDescription" = "말한 내용을 글로 옮길 때만 마이크를 써요. 소리는 저장하지 않아요.";
+"NSSpeechRecognitionUsageDescription" = "oort는 소리를 Apple에 보내지 않아요. 이 기기 안에서만 글로 바꿔요.";
 "NSPhotoLibraryUsageDescription" = "대화에 첨부할 최근 사진을 보여 주고 고르게 하려고 사진 보관함을 읽어요. 고른 사진만 올라가요.";
 "NSPhotoLibraryAddUsageDescription" = "저장을 누른 사진과 영상을 내 사진 보관함에 추가해요. 이 허용으로 보관함을 읽지는 않아요.";

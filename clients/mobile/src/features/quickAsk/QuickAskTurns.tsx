@@ -32,10 +32,10 @@ import {unsentTurns, type AskTurn, type AskTurns} from './useAskTurns';
 import {useVeiled} from './useVeiled';
 
 // =============================================================================
-// 시킨 말 → 답 → 승인 카드 (#8126, 확정 시안 ask-cometto B).
+// 시킨 말 → 답 → 승인 카드 (#8126, 확정 시안 phone-1228 1 A).
 //
-// 답과 카드는 대화에 서는 그 줄(`MessageRow`)이다. 카드마다 자기 단추가 자기 승인으로만 간다. 시각 · 이름 · 얼굴은 없다: 코메토가 바로 위에
-// 앉아 있고, 이 자리에는 방금 시킨 일만 선다. 화면을 읽어 주는 기능은 줄마다 누가 쓴 글인지를 그대로 듣는다.
+// 답과 카드는 대화에 서는 그 줄(`MessageRow`)이다. 카드마다 자기 단추가 자기 승인으로만 간다. 시각 · 이름 · 얼굴은 없다: 바로 위에 얼굴과 이름이
+// 있고, 이 자리에는 방금 시킨 일만 선다. 화면을 읽어 주는 기능은 줄마다 누가 쓴 글인지를 그대로 듣는다.
 //
 // 한 번만 보이는 값(연결 코드 · 초대 링크)은 책의 메모리에만 있다(`askBook` 의 `receipts`). 다른 에이전트를 보고 와도 그대로이고, 층이 닫히면 함께 사라진다
 // (ADR-0186 D4). 결정의 답이 오기 전에 이 자리가 사라져도 책이 받는다.
@@ -340,7 +340,7 @@ const buildLook = (color: Palette) =>
       maxWidth: ASK_LAYER.noticeMaxWidth,
       paddingHorizontal: space.lg,
       paddingVertical: ASK_LAYER.restPadY,
-      borderRadius: ASK_LAYER.tagRadius,
+      borderRadius: ASK_LAYER.noticeRadius,
     },
     noticeText: {fontSize: font.label, lineHeight: line.label, textAlign: 'center', color: color.textMuted},
   });

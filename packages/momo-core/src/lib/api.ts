@@ -4445,34 +4445,13 @@ export async function markThreadRead(
 }
 
 /**
- * Per-request model/effort override (ADR-0134 D1 `routing`).
- *
- * Contract of record for THIS surface is the mention tier, MOMO-625: it adds
- * exactly one key to `SendMessageRequest.allowedKeys` and makes that request
- * closed-world in the same commit, so a server that knows the key answers 400
- * for a bad value and a server that does not know it drops the key in silence.
- * Which of the two is on the other end is not guessable from a GET, so the
- * composer never sends this block until `probeSendRouting` has proved the
- * surface (features/routing/capability.ts).
- *
- * Optional on the wire and omitted entirely when nothing is overridden, so a
- * send that inherits carries the exact body it carried before this ticket.
- */
-export interface RequestRouting {
-  model?: string;
-  effort?: string;
-}
-
-/**
  * 한 번의 전송에 실을 수 있는 선택들.
  *
- * 위치 인자를 늘리는 대신 객체인 이유: `routing`(ADR-0134)과 `replyToId`(ADR-0148)는
- * 서로 아무 관계가 없고 둘 다 없을 때가 대부분이라, `send(ws, ch, id, body,
- * undefined, quoteId)`처럼 빈 자리를 세는 호출부가 생기면 그 자리를 하나 밀어
+ * 위치 인자를 늘리는 대신 객체인 이유: 서로 아무 관계가 없는 선택들이고 없을 때가
+ * 대부분이라, `send(ws, ch, id, body, undefined, quoteId)`처럼 빈 자리를 세는 호출부가 생기면 그 자리를 하나 밀어
  * 쓰는 실수가 조용히 컴파일된다.
  */
 export interface SendMessageOptions {
-  routing?: RequestRouting;
   /**
    * ADR-0148 — 이 전송이 가리키는 메시지. 같은 채널이어야 하고(규칙 2), 서버가
    * 트랜잭션 안에서 확인한 뒤 아니면 거절한다. `rootId`와 독립이다.
@@ -4535,7 +4514,6 @@ export function sendMessage(
     type: "text",
     body: bodyText,
   };
-  if (options?.routing) body.routing = options.routing;
   if (options?.replyToId !== undefined) body.replyToId = options.replyToId;
   if (options?.attachmentIds !== undefined && options.attachmentIds.length > 0) {
     body.attachmentIds = options.attachmentIds;
@@ -7881,6 +7859,11 @@ export interface AgentRunProgress {
   /** 그중 내가 멤버인 채널의 것. 다른 채널의 것은 숫자로만 센다. */
   ahead: { runId: string; channelId: string }[];
   /**
+   * 아무도 안 가져간 부름이 아직 기다리는 까닭의 짐작(ADR-0162 증보 22 WK9). 부를 때만 오는 비서의 부름에, 그 연결을 관리하는 사람에게만
+   * 온다. 서버도 모르는 일이라 화면은 「~ 수 있어요」로만 말하고(`waitingReasonText`), 모르는 값은 말하지 않는다.
+   */
+  waitingReason?: string;
+  /**
    * 내 차례가 오기 전에 끝나야 하는 일의 수(ADR-0245 CQ7). 우리 워커의 줄에서 기다리는 실행을 **부탁한 본인에게만** 온다. 0은 바로
    * 다음이다. 번호표가 아니라 어림이라 늘 수도 있고, 다시 하기를 기다리는 동안에는 없다.
    */
@@ -8082,6 +8065,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
   // 던지지 않는다: 더해진 칸 하나가 채널 전체의 진행을 비우면 안 된다(`agentRunBundleFromWire`와 같은 까닭).
   const turnsAhead = nonNegativeInteger(num(source, "turnsAhead"));
   const invokerRelation = str(source, "invokerRelation");
+  const waitingReason = str(source, "waitingReason");
   const startedAtMs = optionalFiniteNumber(source, "startedAtMs");
   const finishedAtMs = optionalFiniteNumber(source, "finishedAtMs");
   // 「부른 사람이 없다」: 메시지도, 사람이 쓴 작업 제목·멘션 발췌도 없다(`AgentRunProgress.system`).
@@ -8120,6 +8104,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(aheadTotal === undefined ? {} : { aheadTotal }),
     ...(turnsAhead === undefined ? {} : { turnsAhead }),
     ...(invokerRelation === "owner" || invokerRelation === "teammate" ? { invokerRelation } : {}),
+    ...(waitingReason && { waitingReason }),
     ...planCountsFromWire(source),
     ...(result === undefined ? {} : { result }),
     ...runWorkItemFromWire(source),
@@ -8683,13 +8668,42 @@ const AGENT_LIVENESS_STATES = new Set<AgentLivenessState>([
   "unresponsive",
 ]);
 
+/**
+ * 부를 때만 오는 비서의 상태(ADR-0162 증보 22 WK9). 있으면 화면은 이것을 말한다. 신호 주소를 본 적이 없거나 옛 서버면 없다. 마지막으로
+ * 본 때는 여기 없다: 연결을 관리하는 사람의 읽기(`ManagedWake`)에만 온다.
+ */
+export interface AgentWake {
+  state: "ready" | "quiet" | "ended";
+  /** `look` = 비서의 스크립트가 신호 주소를 본다 · `signal` = oort가 신호를 보낸다. */
+  by: "look" | "signal";
+  /** 신호가 잇따라 실패해 스스로 멈췄다. */
+  stopped?: boolean;
+}
+
 /** 채널을 공유하는 멤버가 보는 것: 라벨과 마지막으로 말한 때뿐이다. */
 export interface AgentLiveness {
   agentMemberId: string;
   state: AgentLivenessState;
   lastSignalAtMs?: number;
+  /** 있으면 `state`는 이 셋이 앉는 자리다(`agentLivenessFromWire`). */
+  wake?: AgentWake;
 }
 
+/** 셋이 앉는 자리. 상태로 가르는 곳(점의 색 · 「아직 받지 않았어요」의 앞말 · 다시 깨우기)이 따로 묻지 않아도 맞다. */
+const WAKE_SEAT = { ready: "alive_idle", quiet: "quiet", ended: "inactive" } as const;
+
+/** 던지지 않는다: 더해진 칸을 못 읽으면 지금 라벨 그대로다. */
+export function agentWakeFromWire(value: unknown): AgentWake | undefined {
+  const row = record(value) ?? {};
+  return /^(ready|quiet|ended) (look|signal)$/.test(`${row.state} ${row.by}`)
+    ? { state: row.state, by: row.by, stopped: row.stopped === true } as AgentWake
+    : undefined;
+}
+
+/**
+ * 서버의 `state`는 15분마다 오는 에이전트를 바탕으로 한 판정이라, 부를 때만 오는 비서에게는 「응답 없음」이 정상인 때에도 나온다.
+ * `wake`가 오면 그 자리로 바꿔 읽는다. 거절된 호출(`error`)은 까닭을 말하는 상태라 먼저이고, 그때는 셋을 싣지 않는다.
+ */
 export function agentLivenessFromWire(value: unknown): AgentLiveness {
   const source = responseRecord(value);
   const agentMemberId = str(source, "agentMemberId");
@@ -8702,10 +8716,12 @@ export function agentLivenessFromWire(value: unknown): AgentLiveness {
     throw new WireShapeError();
   }
   const lastSignalAtMs = optionalFiniteNumber(source, "lastSignalAtMs");
+  const wake = state === "error" ? undefined : agentWakeFromWire(source.wake);
   return {
     agentMemberId: agentMemberId.toLowerCase(),
-    state: state as AgentLivenessState,
+    state: wake ? WAKE_SEAT[wake.state] : (state as AgentLivenessState),
     ...(lastSignalAtMs === undefined ? {} : { lastSignalAtMs }),
+    ...(wake && { wake }),
   };
 }
 
@@ -9500,65 +9516,6 @@ export async function decideChannelAccessRequest(workspaceId: string, requestId:
   return decideChannelAccessRequestFromWire(raw, { workspaceId: ws, requestId: reqId, approve });
 }
 
-// ---- 전송 표면이 `routing`을 받는가 (ADR-0134 D1 멘션 tier, MOMO-625) --------
-//
-// GET 하나로 답할 수 없는 질문이다. `routing`은 `POST .../messages`의 본문 키이고
-// (MOMO-625가 `SendMessageRequest.allowedKeys`에 더한 단 하나의 키), 그 키를 모르는
-// 세대의 서버는 400을 주지 않고 **조용히 무시한다**. 즉 "거절이 없었다"는 사실은
-// 성공의 근거가 되지 못한다. 그래서 그 표면에 직접, 그러나 아무것도 남기지 않는
-// 방식으로 물어본다.
-//
-// 물음의 형태: **두 세대 모두가 반드시 거절하는 요청** 하나.
-//   rootId  이번에 만든 난수 UUID. 그런 메시지는 존재하지 않으므로 스레드 루트
-//           조회가 404로 끝난다. 트랜잭션은 열리지만 INSERT까지 가지 않는다.
-//   routing 유효 레벨 집합에 없는 effort 토큰.
-//
-// 그래서 답이 갈린다.
-//   MOMO-625 이후  decode 직후 `RunRoutingInput.validate`가 400을 던진다
-//                  (MessageRoutes.swift: 트랜잭션이 열리기 전).
-//   MOMO-625 이전  `routing`은 모르는 키라 무시되고 404 "thread root not found".
-//
-// 두 경로 모두 메시지를 만들지 않는다. momowebqa(=main 형상)에서 실측했다:
-// 404, 채널 seq 불변, 감사행 없음. 이 함수는 그래서 항상 throw한다.
-// 판정은 `features/routing/capability.ts`의 `verdictFromSendProbe`가 한다.
-//
-// ---- 엔진 랜딩 시 재확인 (MOMO-625가 main에 들어오는 순간) -------------------
-// 이 프로브의 무해함 가운데 **앞 세대(404)만** 이 브랜치에서 실측됐다. 뒤 세대의
-// 근거는 아직 track/engine에 있으므로(R2 M6), MOMO-625 랜딩 직후 살아 있는 서버
-// 한 대에 대고 아래 셋을 다시 재고 그 결과를 ENGINE_HANDOFF에 적는다.
-//   ① 400이 트랜잭션 이전에 나는가: 프로브 전후로 채널 newest seq가 불변이고
-//      message·agent_run·audit_log에 행이 생기지 않는다.
-//   ② 400 문구가 `routing`을 이름으로 부르는가: `verdictFromSendProbe`의 ready
-//      분기는 `/routing/i` 매칭이다. 서버가 그 리터럴 없이 거절하면 판정은
-//      unknown으로 떨어진다(잠기지만 영구는 아니다: [다시 확인]이 있다).
-//   ③ 검사 순서가 rootId 조회보다 앞인가: 뒤라면 랜딩한 서버도 404를 주고,
-//      화면은 되는 기능을 없다고 말하게 된다.
-// 셋 중 하나라도 어긋나면 프로브의 형태를 고치는 것이 맞고, 화면 문구가 아니다.
-
-/** 어떤 모델에서도 유효할 수 없는 토큰. 32바이트 상한(마이그레이션 041) 안. */
-const SEND_ROUTING_PROBE_EFFORT = "__momo-capability-probe__";
-
-export async function probeSendRouting(
-  workspaceId: string,
-  channelId: string
-): Promise<void> {
-  await request<unknown>(
-    `/v1/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/channels/${encodeURIComponent(channelId)}/messages`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        clientMsgId: crypto.randomUUID(),
-        rootId: crypto.randomUUID(),
-        type: "text",
-        body: "",
-        routing: { effort: SEND_ROUTING_PROBE_EFFORT },
-      }),
-    }
-  );
-}
-
 // ---- Inbox projection (ADR-0199 D6, E3 #3684) -------------------------------
 // GET  /v1/workspaces/{ws}/inbox?filter=&cursor=&limit=&muted=
 // PUT  /v1/workspaces/{ws}/inbox/{id}/read
@@ -9635,6 +9592,11 @@ export async function requestMentionRenotify(
 /** ADR-0217: any human DM participant may remove a consented agent. */
 export async function removeDmAgent(workspaceId: string, channelId: string, agentId: string): Promise<void> {
   await request<unknown>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/dm-agents/${encodeURIComponent(agentId)}`, { method: "DELETE" });
+}
+
+/** ADR-0217 증보: the person who called an agent asks again after nobody answered in time. The new request arrives as new cards. */
+export async function askDmAgentAgain(workspaceId: string, channelId: string, admissionId: string): Promise<void> {
+  await request<unknown>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/dm-agent-requests/${encodeURIComponent(admissionId)}/again`, { method: "POST" });
 }
 
 // ---- Agent ownership transitions: transfer & revert (ADR-0229 D1-4·R16, #7880) ---

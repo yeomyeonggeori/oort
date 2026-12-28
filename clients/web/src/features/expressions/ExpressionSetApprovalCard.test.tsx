@@ -54,7 +54,7 @@ let korean: Awaited<ReturnType<typeof koreanLocaleForTest>>;
 async function mount(set: ExpressionSetApproval | null, options: { card?: AgentApprovalCard; store?: ExpressionStore; result?: Parameters<typeof ExpressionSetApprovalCard>[0]["result"] } = {}) {
   const store = options.store ?? makeStore();
   const tree = (current: ExpressionSetApproval | null) => <LocaleContext.Provider value={korean}><ExpressionsContext.Provider value={store}>
-    <ExpressionSetApprovalCard card={options.card ?? approvalCard()} set={current} result={options.result ?? null} />
+    <ExpressionSetApprovalCard card={options.card ?? approvalCard()} set={current} result={options.result ?? null} agentName="라봇" />
   </ExpressionsContext.Provider></LocaleContext.Provider>;
   const view = render(tree(set));
   return Object.assign(view, { store, again: (next: ExpressionSetApproval | null) => view.rerender(tree(next)) });
@@ -267,7 +267,7 @@ describe("what is never drawn, and what it says instead", () => {
       const parsed = expressionSetFromProps({ action: { id: EXPRESSION_SET_ACTION_ID, expressionSet: live(bad) } });
       expect(parsed).toBeNull();
       const view = await mount(parsed);
-      expect(view.getByTestId("expression-set-unreadable").textContent).toBe("그림 세트를 읽지 못했어요. 도우미에게 다시 만들어 달라고 해 주세요.");
+      expect(view.getByTestId("expression-set-unreadable").textContent).toBe("그림 세트를 읽지 못했어요. 라봇에게 다시 만들어 달라고 해 주세요.");
       expect(view.queryByTestId("expression-set-grid")).toBeNull();
       expect(view.queryByTestId("expression-set-register")).toBeNull();
       expect(decline(view)).toBeTruthy();

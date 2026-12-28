@@ -57,6 +57,10 @@ export interface SidebarRowProps {
    * a coin toss.
    */
   handle?: string | null;
+  /** 이름 뒤에 서는 것: 함께 있는 에이전트의 이름표(#8126). 이름과 같은 글줄에 서고, 자리가 모자라면 이것이 먼저 준다. */
+  tag?: ReactNode;
+  /** 이 줄을 읽는 이름. 이름표가 있는 줄만 준다(「윤서, 코메토 함께」): 보이는 이름 · 핸들 · 이름표 대신 이것 하나가 읽힌다. */
+  spoken?: string;
   /** The row names an agent: identity is the --agent token on the name (§9). */
   agent?: boolean;
   /** Server unread count (P7). Renders only when the projection supplies one. */
@@ -145,6 +149,8 @@ export function SidebarRow({
   icon,
   label,
   handle = null,
+  tag,
+  spoken,
   agent = false,
   dim = false,
   unreadCount = 0,
@@ -241,7 +247,7 @@ export function SidebarRow({
     "data-dim": dim ? "" : undefined,
     // X 가 서 있는 동안 오른쪽 안쪽 여백을 비우고 알약·점을 내린다(`sidebar-row`, tokens.css).
     "data-row-close": showClose ? "" : undefined,
-    "aria-label": badgeLabel ? `${label}, ${badgeLabel}` : undefined,
+    "aria-label": badgeLabel ? `${spoken ?? label}, ${badgeLabel}` : undefined,
   };
   // 오른쪽 끝의 것들(뒤따르는 슬롯 · 알약 · 점). 닫을 수 있는 행에서만 한 덩어리로 묶는다: `contents`
   // 라 레이아웃은 예전 그대로이고, X 가 서는 동안 이 덩어리 하나만 내리면 된다(tokens.css
@@ -269,7 +275,9 @@ export function SidebarRow({
         {icon}
       </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-1">
+        {spoken !== undefined && <span className="sr-only">{spoken}</span>}
         <span
+          aria-hidden={spoken !== undefined ? true : undefined}
           className={cn(
             "min-w-0 truncate",
             // 읽은 줄(`dim`)은 에이전트 DM 도 줄의 연한 색을 따른다(#5775, 폰과 같은 규칙): 정체성은 아바타가 지고,
@@ -281,6 +289,7 @@ export function SidebarRow({
         </span>
         {handle && (
           <span
+            aria-hidden={spoken !== undefined ? true : undefined}
             className="min-w-0 truncate text-meta text-ink-muted"
             data-row-handle=""
             data-testid="row-handle"
@@ -288,6 +297,7 @@ export function SidebarRow({
             {handle}
           </span>
         )}
+        {tag}
       </span>
       {closable ? (
         <span data-row-trailing="" className="contents">

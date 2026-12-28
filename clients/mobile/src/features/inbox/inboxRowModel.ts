@@ -17,9 +17,12 @@ import {
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
+  channelLabelParts,
+  dmCompany,
+  dmCounterpart,
   dmFace,
-  dmPeer,
   idKey,
+  labelSpoken,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {uuidEq, type Channel} from '@momo/core/lib/api';
@@ -37,6 +40,8 @@ type FormatMessage = LocaleService['formatMessage'];
 
 export interface FeedRowPresentation {
   title: string;
+  /** 이름 뒤에 이름표로 서는 에이전트들(#8126, ADR-0217 증보 3). 사람과 에이전트가 함께 있는 DM 에만 있다. */
+  together?: {channelId: string; agentIds: readonly string[]};
   source: string;
   time: string;
   preview: string;
@@ -65,6 +70,7 @@ function firstInitial(text: string): string {
  *   내 글에만 `inbox.mailbox.previewMine`(「나: …」)을 붙이고 상대 글에는 붙이지 않는다.
  * - 그룹 DM: 제목은 이름 최대 2개 + 남은 인원 수(`inbox.row.dmGroupTitle`),
  *   미리보기에는 글쓴이(`inbox.row.previewAuthor` · 내 글이면 `inbox.mailbox.previewMine`).
+ * - 에이전트가 함께 있는 DM(#8126): 제목과 얼굴은 사람의 것이고 에이전트는 이름표(`together`)로 선다. 누가 쓴 글인지는 그룹처럼 미리보기가 말한다.
  */
 export function formatDmGroupTitle(
   names: readonly string[],
@@ -103,13 +109,17 @@ export function mailboxRowView(input: {
     entry.source.kind === 'place' && entry.source.place.kind === 'dm'
       ? entry.source.place.names
       : [];
+  const company = channel ? dmCompany(channel, directory, selfMemberId) : null;
+  const seated = dm && channel && company !== null && company.peopleIds.length > 0 && company.agents.length > 0 ? company.agents : null;
 
   let title: string;
   if (dm) {
     title =
       groupDm && dmNames.length > 1
         ? formatDmGroupTitle(dmNames, formatMessage)
-        : entry.channelLabel;
+        : seated !== null && dmNames[0] !== undefined
+          ? dmNames[0]
+          : entry.channelLabel;
   } else {
     title = entry.actor;
   }
@@ -125,7 +135,8 @@ export function mailboxRowView(input: {
     const hasPlace = channel !== undefined || entry.channelLabel.trim() !== '';
     const expressionSet = entry.task !== undefined && approvalOpensOnCard(entry.task);
     if (hasPlace) {
-      const place = feedChannelSource({
+      // 에이전트를 부르는 요청은 어느 대화에 들이는지가 물음의 반이다(#8126).
+      const place = entry.task?.agentCall?.place ?? feedChannelSource({
         channel,
         fallbackChannelName: entry.channelLabel,
         formatMessage,
@@ -164,7 +175,9 @@ export function mailboxRowView(input: {
   if (entry.hidden) {
     lead = HIDDEN_LEAD;
   } else if (entry.kind === 'task') {
-    if (entry.task !== undefined && approvalOpensOnCard(entry.task)) {
+    if (entry.task?.agentCall !== undefined && entry.actorMemberId !== undefined) {
+      lead = {kind: 'member', directory, memberId: entry.actorMemberId};
+    } else if (entry.task !== undefined && approvalOpensOnCard(entry.task)) {
       lead = {kind: 'tile', icon: 'expression', tone: 'neutral'};
     } else {
       lead = {
@@ -173,8 +186,8 @@ export function mailboxRowView(input: {
         tone: entry.task?.pending === false ? 'neutral' : 'warn',
       };
     }
-  } else if (groupDm) {
-    const otherIds = (channel?.memberIds ?? []).filter(
+  } else if (groupDm && !(company?.peopleIds.length === 1)) {
+    const otherIds = company !== null && company.peopleIds.length > 0 ? company.peopleIds : (channel?.memberIds ?? []).filter(
       id => idKey(id) !== idKey(selfMemberId),
     );
     lead = {
@@ -187,7 +200,7 @@ export function mailboxRowView(input: {
     const face = channel ? dmFace(channel, directory, selfMemberId) : null;
     if (face !== null) {
       lead = {kind: 'member', directory, memberId: face.id};
-    } else if (!isMine && entry.actorMemberId !== undefined) {
+    } else if (company === null && !isMine && entry.actorMemberId !== undefined) {
       lead = {kind: 'member', directory, memberId: entry.actorMemberId};
     } else {
       lead = {
@@ -215,15 +228,19 @@ export function mailboxRowView(input: {
           ? 'thread'
           : undefined;
 
-  const dmPeerMember =
-    dm && !groupDm && channel
-      ? dmPeer(channel, directory, selfMemberId)
-      : null;
+  // 낭독의 표식은 제목이 부르는 이름의 것이다: 사람의 이름 앞에 마지막으로 쓴 에이전트의 표식이 붙지 않는다(#8126).
+  const named = dm && channel ? dmCounterpart(channel, directory, selfMemberId) : null;
   const rowIsAgent =
-    dmPeerMember !== null ? dmPeerMember.kind === 'agent' : entry.actorIsAgent;
+    named !== null
+      ? named.kind === 'agent'
+      : dm && company !== null
+        ? company.peopleIds.length === 0
+        : entry.actorIsAgent;
   const spokenActor = rowIsAgent
     ? formatMessage('inbox.row.agentActorAria', {name: title})
-    : title;
+    : seated !== null && channel
+      ? labelSpoken(formatMessage, channelLabelParts(formatMessage, channel, directory, selfMemberId), directory, title)
+      : title;
 
   // 폰은 서버 · 대체 경로 모두 줄별 안 읽은 수 알약을 쓰지 않으므로(Q7 가 · AC5) 낭독도 점과 일치시킨다.
   // 에이전트 줄은 낭독에 에이전트 표식을 실어 사람과 구분한다(#7512).
@@ -235,6 +252,7 @@ export function mailboxRowView(input: {
 
   return {
     title,
+    ...(seated !== null && channel ? {together: {channelId: channel.id, agentIds: seated.map(agent => agent.id)}} : {}),
     source,
     time: entry.timeLabel,
     preview,

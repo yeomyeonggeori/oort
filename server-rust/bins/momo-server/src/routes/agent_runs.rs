@@ -227,7 +227,7 @@ pub async fn create(
                     return Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
                         TEAM_AI_USE_MENTION,
-                        "도우미는 멘션이나 DM으로 불러 주세요",
+                        "이 에이전트는 멘션이나 DM으로 불러 주세요",
                     )));
                 }
                 // ADR-0113 증보 2 E3 (#3938) — an agent that runs its owner's
@@ -1010,7 +1010,7 @@ pub async fn progress(
     let limit = validated_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
     let now = Utc::now();
-    let projects = state.projects_enabled;
+    let ask = ProgressAsk::of(&state, with_waiting);
 
     let rows = settle_db(
         "agent_runs.progress",
@@ -1038,16 +1038,8 @@ pub async fn progress(
                     limit,
                 )
                 .await?;
-                let (rows, _) = assemble_progress_in_tx(
-                    conn,
-                    workspace_id,
-                    projects,
-                    member_id,
-                    with_waiting,
-                    base,
-                    now,
-                )
-                .await?;
+                let (rows, _) =
+                    assemble_progress_in_tx(conn, workspace_id, member_id, ask, base, now).await?;
                 Ok(Ok(rows))
             })
         })
@@ -1062,6 +1054,27 @@ pub async fn progress(
     }))
 }
 
+/// What this server has open, and what the request asked for, as far as a progress row goes.
+#[derive(Clone, Copy)]
+struct ProgressAsk {
+    /// ADR-0222: projects are open.
+    projects: bool,
+    /// ADR-0162 증보 22 (#8092): wake addresses are open.
+    wake: bool,
+    /// `include=waiting`.
+    with_waiting: bool,
+}
+
+impl ProgressAsk {
+    fn of(state: &AppState, with_waiting: bool) -> Self {
+        ProgressAsk {
+            projects: state.projects_enabled,
+            wake: state.agent_wake.is_some(),
+            with_waiting,
+        }
+    }
+}
+
 /// Join run-side progress facts with the delivery job's lease and the agent's
 /// claimable queue — the half that lives in `momo-outbox`, read with the claim's
 /// own predicate and handed to the pure assembly as plain facts (momo-agent owns
@@ -1074,14 +1087,13 @@ pub async fn progress(
 async fn assemble_progress_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    projects: bool,
     member_id: Uuid,
-    with_waiting: bool,
+    ask: ProgressAsk,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
 ) -> Result<(Vec<ProgressItem>, bool), momo_db::DbError> {
     let guest = momo_db::guest::is_guest_in_tx(conn, workspace_id, member_id).await?;
-    let turns_ahead = if with_waiting && !guest {
+    let turns_ahead = if ask.with_waiting && !guest {
         turns_ahead_in_tx(conn, workspace_id, member_id, &base).await?
     } else {
         HashMap::new()
@@ -1148,14 +1160,25 @@ async fn assemble_progress_in_tx(
     let item_numbers = visible_item_numbers_in_tx(
         conn,
         workspace_id,
-        Reach::App { projects },
+        Reach::App {
+            projects: ask.projects,
+        },
         member_id,
         rows.iter().filter_map(|row| row.work_item_id),
     )
     .await?;
+    // ADR-0162 증보 22 WK9 (#8092): why a call the agent could take and has not may still wait.
+    let untaken = rows.iter().filter(|row| row.queue_position.is_some());
+    let untaken = untaken.map(|row| row.agent_member_id).collect();
+    let reasons =
+        super::agent_wake::waiting_reasons_in_tx(ask.wake, conn, workspace_id, member_id, &untaken)
+            .await?;
     let rows = rows
         .into_iter()
         .map(|mut row| {
+            row.waiting_reason = row
+                .queue_position
+                .and_then(|_| reasons.get(&row.agent_member_id).copied());
             row.spent = spent.remove(&row.summary.id);
             row.work_item_number = row
                 .work_item_id
@@ -1274,6 +1297,7 @@ fn progress_dto(
             })
             .collect(),
         turns_ahead: row.turns_ahead,
+        waiting_reason: row.waiting_reason.map(|reason| reason.as_wire()),
         plan_done: row.plan.map(|plan| plan.done),
         plan_total: row.plan.map(|plan| plan.total),
         result: row.result.as_ref().map(result_dto),
@@ -1360,7 +1384,7 @@ pub async fn active(
     let limit = validated_active_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
     let now = Utc::now();
-    let projects = state.projects_enabled;
+    let ask = ProgressAsk::of(&state, with_waiting);
 
     let (rows, next_cursor, counts, totals, claimed) = settle_db(
         "agent_runs.active",
@@ -1389,16 +1413,8 @@ pub async fn active(
                     limit,
                 )
                 .await?;
-                let (rows, guest) = assemble_progress_in_tx(
-                    conn,
-                    workspace_id,
-                    projects,
-                    member_id,
-                    with_waiting,
-                    base,
-                    now,
-                )
-                .await?;
+                let (rows, guest) =
+                    assemble_progress_in_tx(conn, workspace_id, member_id, ask, base, now).await?;
 
                 let counts =
                     visible_active_run_counts_in_tx(conn, workspace_id, member_id, scope).await?;
@@ -1859,6 +1875,9 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         )
         .await?
     };
+    // 증보 22 WK6 ④ (#8092): this stop is for one person's call. Others may have waited behind its card.
+    super::invited_requests::calls_behind_stopped_run_go_on_in_tx(conn, workspace_id, run_id)
+        .await?;
 
     write_audit(
         conn,

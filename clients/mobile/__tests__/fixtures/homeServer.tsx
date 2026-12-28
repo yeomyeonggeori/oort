@@ -11,7 +11,7 @@ import {NON_SECRET_KEYS} from '../../src/storage/kv';
 import {drainRender, installFetch, jsonResponse, makeQueryClient, mmkvStore, resetSession, signIn, WS_ID} from '../testkit';
 
 /**
- * 홈의 두 칸(사람 · 채널)을 채울 하루를 가진 가짜 서버와, 그 위에 세운 진짜 셸 (#8126). 가짜는 `fetch` 의 답뿐이고, 쓰면 서버처럼 기억한다.
+ * 홈의 두 칸(멤버 · 채널)을 채울 하루를 가진 가짜 서버와, 그 위에 세운 진짜 셸 (#8126). 가짜는 `fetch` 의 답뿐이고, 쓰면 서버처럼 기억한다.
  * 이름과 글은 모두 지어낸 것이다.
  */
 
@@ -35,11 +35,15 @@ export interface Room {
   name?: string;
   /** 나 말고 함께 있는 사람. */
   others?: string[];
+  /** 허락을 받고 에이전트가 들어온 대화(#8126). */
+  admitted?: boolean;
   muted?: boolean;
   unread?: number;
   calls?: number;
   /** 목록에서 숨긴 대화. */
   closed?: boolean;
+  /** 글이 하나도 없는 방. */
+  blank?: boolean;
   said?: {who: string; text?: string; ago: number; seq?: number};
 }
 export interface HomeWorld {
@@ -58,6 +62,8 @@ export interface HomeWorld {
   role: 'member' | 'guest' | 'admin';
   /** 명부의 그 사람 줄에 더할 값(접속 상태 등). */
   seats?: Record<string, Wire>;
+  /** 명부에 더 있는 에이전트. */
+  crew?: {id: string; displayName: string; over?: Wire}[];
   /** 답을 갈음한다. 던지면 서버에 닿지 못한 것이다. */
   answer?: (call: Call) => Response | Promise<Response> | undefined;
   calls: Call[];
@@ -97,8 +103,10 @@ const no = (status: number, code = 'x') => jsonResponse(status, {error: {code, m
 
 function reply(state: HomeWorld, {method, path, body}: Call): Response {
   const room = state.rooms.find(({id}) => path.includes(`/channels/${id}/`));
-  const readRow = ({id, unread = 0, calls = 0, closed = false}: Room) =>
-    ({channel_id: id, last_read_seq: HEAD - unread, latest_seq: HEAD, unread_count: unread, mention_count: calls, latest_readable_seq: HEAD, closed_at_seq: closed ? HEAD : null});
+  const readRow = ({id, unread = 0, calls = 0, closed = false, blank = false}: Room) => {
+    const head = blank ? 0 : HEAD;
+    return {channel_id: id, last_read_seq: head - unread, latest_seq: head, unread_count: unread, mention_count: calls, latest_readable_seq: head, closed_at_seq: closed ? head : null};
+  };
   if (path.endsWith('/conversations/latest')) {
     if (state.latest !== 200) return no(state.latest, state.latest === 503 ? 'conversations_busy' : undefined);
     return jsonResponse(200, {conversations: state.rooms.flatMap(({id, said: last}) => (last === undefined ? [] : [{
@@ -127,6 +135,18 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
     state.rooms = state.rooms.filter(one => one !== room);
     return jsonResponse(200, {channelId: room.id, memberId: ME, archived: false});
   }
+  // 1:1 열기는 숨김을 건드리지 않는다. 숨김을 푸는 길은 `DELETE …/closure` 하나다.
+  if (path.endsWith('/dms') && method === 'POST') {
+    const peer = String(body?.memberId);
+    const known = state.rooms.find(({kind, others}) => kind === 'dm' && others?.length === 1 && others[0] === peer);
+    const opened = known ?? {id: `dm-of-${peer}`, kind: 'dm' as const, others: [peer], blank: true};
+    if (known === undefined) state.rooms.push(opened);
+    return jsonResponse(200, {channel: {id: opened.id, workspaceId: WS_ID, kind: 'dm', muted: false, memberIds: [ME, peer]}, created: known === undefined});
+  }
+  if (path.endsWith('/closure') && method === 'DELETE' && room !== undefined) {
+    room.closed = false;
+    return jsonResponse(204, null);
+  }
   if (path.endsWith('/decision')) {
     const id = /approvals\/([^/]+)\//.exec(path)?.[1];
     state.approvals = state.approvals.filter(row => row.id !== id);
@@ -145,6 +165,7 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
     return jsonResponse(200, {members: [
       seat(ME, '한여름', {role: state.role}), seat(JIAN, '백지안', {statusText: '오전엔 촬영장'}), seat(DOYUN, '강도윤'), seat(HARIN, '오하린'), seat(TAEGYEONG, '문태경'), seat(SEOU, '윤서우'),
       seat(ROUTE, '배송 길잡이', {kind: 'agent', ownerHumanId: ME, channelIds: ['ch-box', 'ch-ship']}), seat(COMETTO, '코메토', {kind: 'agent', ownerHumanId: ME}),
+      ...(state.crew ?? []).map(({id, displayName, over}) => seat(id, displayName, {kind: 'agent', ownerHumanId: ME, ...over})),
     ]});
   }
   if (path.endsWith('/messages') && room?.said !== undefined) {
@@ -153,7 +174,7 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
   }
   if (path.endsWith('/messages')) return jsonResponse(200, {messages: []});
   if (path.endsWith('/channels')) {
-    return jsonResponse(200, {channels: state.rooms.map(({id, kind, name, others, muted = false}) => ({id, workspaceId: WS_ID, kind, name, muted, ...(kind === 'dm' ? {memberIds: [ME, ...(others ?? [])]} : {})}))});
+    return jsonResponse(200, {channels: state.rooms.map(({id, kind, name, others, admitted, muted = false}) => ({id, workspaceId: WS_ID, kind, name, muted, ...(kind === 'dm' ? {memberIds: [ME, ...(others ?? [])]} : {}), ...(admitted ? {dmKey: `admitted:${id}`} : {})}))});
   }
   return no(404, 'not_found');
 }

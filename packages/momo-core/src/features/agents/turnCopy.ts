@@ -3,6 +3,7 @@ import { requestWord, runPhaseDetail, runPhaseLabel, turnsAheadWord } from "./ru
 import type { AgentLiveness } from "../../lib/api";
 import { particleFor, takesFinalForm } from "../../lib/koreanParticle";
 import { isUncollected, queuedWaitCopy, uncollectedWord } from "./runWaiting";
+import { silentRunFacts } from "./silentRun";
 import type {
   AgentTurnState,
   AgentWorkingSignal,
@@ -205,7 +206,9 @@ export function activityDetail(
   const parts: string[] = [];
   if (line.headline !== undefined && line.headline !== "") parts.push(line.headline);
   const server =
-    line.server === undefined ? undefined : runPhaseDetail(line.server, nowMs, formatMessage);
+    line.server === undefined
+      ? undefined
+      : runPhaseDetail(silentRunFacts(line.server, line.liveness), nowMs, formatMessage);
   if (server !== undefined) parts.push(server);
   return parts.length === 0 ? undefined : parts.join(" · ");
 }

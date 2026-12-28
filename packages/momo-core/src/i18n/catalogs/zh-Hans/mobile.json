@@ -1,5 +1,7 @@
 {
   "mobile.huddleBand.cancel": "取消",
+  "mobile.ios.microphoneUsage": "仅在把你说的话转成文字时使用麦克风。不会保存声音。",
+  "mobile.ios.speechRecognitionUsage": "oort 不会把你的声音发送给 Apple，只在这台设备上转成文字。",
   "mobile.attachmentSave.toPhotos": "存储到“照片”",
   "mobile.attachmentSave.toFiles": "存储到“文件”",
   "mobile.attachmentSave.saving": "正在存储",
@@ -97,7 +99,6 @@
   "mobile.profile.more": "更多",
   "mobile.profile.moreClose": "关闭更多",
   "mobile.profile.addAgentClose": "关闭添加智能体",
-  "mobile.profile.addAgentLead": "选择后名称会填入输入框。发送消息时会先征求对方同意。",
   "mobile.profile.addAgentBlocked": "有尚未发送的消息。请发送或清除后再选择。",
   "mobile.moreMenu.mute": "关闭通知",
   "mobile.moreMenu.unmute": "打开通知",
@@ -138,6 +139,7 @@
   "mobile.home.pinsFull": "无法再置顶更多。",
   "mobile.home.emptyUnread": "全部已读",
   "mobile.home.emptyKind": "还没有内容",
+  "mobile.home.firstWord": "发送第一条消息吧",
   "mobile.home.index": "按首字查找",
   "mobile.home.cancelRequest": "取消请求",
   "mobile.home.cancelAsk": "要取消这个请求吗？",

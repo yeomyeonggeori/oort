@@ -169,10 +169,98 @@ export const catalog: MessageCatalog = {
       "value": "Solo respuestas predefinidas · Conecta una IA para despertarlo"
     }
   ],
+  "directory.hubDetail.aiHeading": [
+    {
+      "type": 0,
+      "value": "IA que usa "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "directory.hubDetail.followsDefaultAi": [
+    {
+      "type": 0,
+      "value": "Usa la IA predeterminada"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,
       "value": "Modelo"
+    }
+  ],
+  "directory.hubDetail.modelChosenBy": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " responde con el modelo que elige "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "providerJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "directory.hubDetail.modelChosenOutside": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " responde con el modelo elegido donde se ejecuta"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "directory.hubDetail.started": [
@@ -400,6 +488,46 @@ export const catalog: MessageCatalog = {
       "value": "Trabajo en espera"
     }
   ],
+  "directory.look.ended": [
+    {
+      "type": 0,
+      "value": "Invítalo de nuevo para poder llamarlo"
+    }
+  ],
+  "directory.look.lastAgo": [
+    {
+      "type": 0,
+      "value": "Miró por última vez hace "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.look.lastNow": [
+    {
+      "type": 0,
+      "value": "Miró por última vez recién"
+    }
+  ],
+  "directory.look.quiet": [
+    {
+      "type": 0,
+      "value": "Ahora no está atento a las señales. Las llamadas se guardan un día"
+    }
+  ],
+  "directory.look.ready": [
+    {
+      "type": 0,
+      "value": "Hasta hace un momento estaba atento a las señales. Si lo llamas, se entera"
+    }
+  ],
+  "directory.look.unseen": [
+    {
+      "type": 0,
+      "value": "Lleva más de un día sin mirar las señales. Si lo quitaste en el asistente, invítalo de nuevo"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,
@@ -452,6 +580,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Propietario"
+    }
+  ],
+  "directory.signal.ended": [
+    {
+      "type": 0,
+      "value": "Invítalo de nuevo para poder llamarlo"
+    }
+  ],
+  "directory.signal.quiet": [
+    {
+      "type": 0,
+      "value": "La última señal no llegó. Si lo llamas, se envía otra"
+    }
+  ],
+  "directory.signal.ready": [
+    {
+      "type": 0,
+      "value": "Al llamarlo, se le envía una señal"
+    }
+  ],
+  "directory.signal.stopped": [
+    {
+      "type": 0,
+      "value": "Las señales se detuvieron. Vuelve a conectarlo desde ese asistente"
+    }
+  ],
+  "directory.waiting.asking": [
+    {
+      "type": 0,
+      "value": "Puede que esté haciendo una pregunta"
+    }
+  ],
+  "directory.waiting.earlierWork": [
+    {
+      "type": 0,
+      "value": "Puede que siga con un trabajo anterior"
+    }
+  ],
+  "directory.waiting.resting": [
+    {
+      "type": 0,
+      "value": "Puede que esté descansando"
     }
   ],
   "directory.wake.cooldownMinutes": [
@@ -590,6 +760,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Activación enviada"
+    }
+  ],
+  "directory.wakeWord.ended": [
+    {
+      "type": 0,
+      "value": "Desconectado"
+    }
+  ],
+  "directory.wakeWord.quiet": [
+    {
+      "type": 0,
+      "value": "En silencio"
+    }
+  ],
+  "directory.wakeWord.ready": [
+    {
+      "type": 0,
+      "value": "Al momento, si está despierto"
     }
   ]
 };

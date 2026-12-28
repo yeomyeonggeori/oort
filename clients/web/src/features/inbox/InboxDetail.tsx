@@ -13,6 +13,7 @@ import {
   contextWindow,
   type MailboxEntry,
 } from "@momo/core/features/inbox/mailbox";
+import { mailboxRecipient } from "@momo/core/features/inbox/source";
 import { attachmentPreviewLine } from "@momo/core/features/attachments/model";
 import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { hasRenderableBody } from "@momo/core/features/timeline/bodySlot";
@@ -177,7 +178,7 @@ function ContextRow({
 
 // 방에 알리는 실행 중단 줄(#5128, 타임라인 #5079의 짝)은 누가 한 말이 아니다. 줄의 작성자는 멈춘 사람이라 행(아바타·이름·시각·본문)으로
 // 그리면 그 사람이 쓴 글처럼 붙는다. 그래서 이 창에서도 타임라인과 같은 `SystemLine` 으로 가운데의 조용한 줄이 된다. 판정은 코어
-// `isRunCancelledNotice` 하나(`isSystemLineMessage`: 줄로 그릴 본문이 없으면 일반 행으로 남는다).
+// `isSystemLine` 하나다(#8126: 에이전트가 들어오고 나간 줄도 같다. 줄로 그릴 본문이 없으면 일반 행으로 남는다).
 //
 // 항목 메시지의 신원(스크롤 기준 `targetRef`·`aria-current`·착지 면)은 `ContextRow` 만 든다. 줄은 그 신원을 달지 않는다.
 //   - 줄은 항목이 될 길이 없다. 서버 투영은 `text`·`artifact` 만 항목으로 삼고(migration 126), `dmEntry` 는 대화형(`text`) 메시지만
@@ -283,7 +284,7 @@ function ReplyBox({
           placeholder={
             quotesTarget(entry)
               ? formatMessage("inbox.reply.quotePlaceholder")
-              : formatMessage("inbox.reply.channelPlaceholder", { channel: entry.channelLabel })
+              : formatMessage("inbox.reply.channelPlaceholder", { channel: mailboxRecipient(entry) })
           }
           data-testid="inbox-reply-input"
           className="min-h-control max-h-scroll-box flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring"
@@ -419,6 +420,19 @@ export function InboxDetail({
   // 패널 자신에게 놓는다: 같은 문장이 라이브 리전과 초점으로 두 번 들리지 않는다.
   const panelRef = useRef<HTMLElement | null>(null);
 
+  const agentCall = entry.hidden ? undefined : entry.task?.agentCall;
+  const decision = decideHere && entry.task && (
+    <InboxApprovalActions
+      approvalId={control.approvalId}
+      onSettled={(outcome) => {
+        panelRef.current?.focus();
+        onDecided(outcome, control.approvalId);
+      }}
+      execution={entry.task.execution}
+      {...(agentCall === undefined ? {} : { lead: "", className: "decision-pills p-0", decisionLabel: agentCall.question })}
+    />
+  );
+
   // 「대화에서 보기」와 「열기」는 같은 자리로 간다. 카드로 직접 가는 것은 처리할 일뿐이고, 멘션·답글의 착지는 seq 그대로다.
   const targetPath = inboxTargetPath(
     entry.kind === "task" ? entry : { channelId: entry.channelId, seq: entry.seq }
@@ -484,6 +498,17 @@ export function InboxDetail({
       >
         {entry.kind === "task" ? (
           <div className="flex flex-col gap-3 px-2" data-testid="inbox-task">
+            {agentCall !== undefined ? (
+              // 에이전트를 부르는 요청(#8126): 누구를 어느 대화에 들이는지와 두 단추뿐이다.
+              <div role="group" aria-label={agentCall.question} data-testid="inbox-agent-call" className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-hover px-4 py-3">
+                <Avatar member={memberFor(directory, entry.actorMemberId)} />
+                <div className="flex min-w-pane-sm flex-1 flex-col gap-1">
+                  <p className="break-keep text-body font-semibold text-ink">{agentCall.question}</p>
+                  <p className="break-keep text-meta text-ink-muted">{agentCall.scope}</p>
+                </div>
+                {decision}
+              </div>
+            ) : (<>
             <p className="text-body text-ink">
               <span
                 className={cn(
@@ -512,16 +537,8 @@ export function InboxDetail({
                 {formatMessage("inbox.task.managedBy", { name: entry.task.managedBy })}
               </p>
             )}
-            {decideHere && entry.task && (
-              <InboxApprovalActions
-                approvalId={control.approvalId}
-                onSettled={(outcome) => {
-                  panelRef.current?.focus();
-                  onDecided(outcome, control.approvalId);
-                }}
-                execution={entry.task.execution}
-              />
-            )}
+            {decision}
+            </>)}
             {opensOnCard && (
               // 이 승인은 받은함에서 결정하지 않는다(계획 카드·세트 카드 등, `approvalOpensOnCard`): 승인·거부 대신 그 대화의 그 카드로 가는 길 하나.
               <div className="flex items-center justify-end px-3 py-2 pb-2">

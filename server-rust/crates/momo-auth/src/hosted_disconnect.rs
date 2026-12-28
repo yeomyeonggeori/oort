@@ -5,7 +5,7 @@
 //! | transition | what it is |
 //! |---|---|
 //! | `active`/`detected` → `cleanup_pending` | [`start_hosted_disconnect_in_tx`] — the operator pulled the plug |
-//! | `active` → `cleanup_pending` | [`reconcile_hosted_connection_in_tx`] — the first domain guard found the credential already dead |
+//! | `active` → `cleanup_pending` | [`reconcile_hosted_connection_in_tx`] — the first domain guard found the credential already dead, or the host revoked its own sign-in |
 //! | `cleanup_pending` → `disconnected` | [`complete_hosted_disconnect_in_tx`] — every required artifact is resolved |
 //!
 //! ## Why the start is one transaction and not a workflow
@@ -702,20 +702,31 @@ pub async fn start_hosted_disconnect_in_tx(
     )))
 }
 
-/// The forced half of the same transition: a first domain guard observed that
-/// an `active` connection's own credential is no longer live.
+/// What [`reconcile_hosted_connection_in_tx`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HostedReconciliation {
+    pub agent_member_id: Uuid,
+    /// How many credentials of the connection were still live.
+    pub revoked_credential_count: u64,
+}
+
+/// The forced half of the same transition: an `active` connection has nothing
+/// left to stand on, and nobody pressed disconnect.
 ///
-/// Returns `true` when this call performed the reconciliation, so the caller
-/// writes exactly one audit row and suppresses open work exactly once.
+/// Returns what it ended when this call performed the reconciliation, so the
+/// caller writes exactly one audit row and suppresses open work exactly once.
 ///
 /// The caller must already have proved that the presented credential **is** the
 /// connection's `active_token_id`. Reconciling on any other signal would let a
-/// holder of a long-revoked credential force a live connection down.
+/// holder of a long-revoked credential force a live connection down. The one
+/// other caller is a host's own revocation (RFC 7009): that request retires every
+/// credential of the connection whatever the state says, so here the state only
+/// follows.
 pub async fn reconcile_hosted_connection_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
-) -> Result<bool, sqlx::Error> {
+) -> Result<Option<HostedReconciliation>, sqlx::Error> {
     let locked: Option<(String, Uuid)> = sqlx::query_as(
         "SELECT status::text, agent_member_id FROM hosted_agent_connection \
           WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
@@ -725,10 +736,10 @@ pub async fn reconcile_hosted_connection_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
     let Some((status, agent_member_id)) = locked else {
-        return Ok(false);
+        return Ok(None);
     };
     if status != "active" {
-        return Ok(false);
+        return Ok(None);
     }
     let revoked_credential_count =
         revoke_and_pause_in_tx(conn, workspace_id, connection_id, agent_member_id, None).await?;
@@ -754,12 +765,15 @@ pub async fn reconcile_hosted_connection_in_tx(
         &[],
     )
     .await?;
-    Ok(true)
+    Ok(Some(HostedReconciliation {
+        agent_member_id,
+        revoked_credential_count: revoked_credential_count as u64,
+    }))
 }
 
-/// The other half of the same guard: the presented credential is the
-/// connection's own `active_token_id`, and it is **already** revoked, or past
-/// its end with nothing left to renew it.
+/// The other half of the same guard: the connection whose own
+/// `active_token_id` the presented credential is, when that credential is
+/// **already** revoked, or past its end with nothing left to renew it.
 ///
 /// The bearer resolution refuses a dead credential before
 /// [`crate::hosted_connection::prove_hosted_binding_in_tx`] ever runs, so an
@@ -769,8 +783,12 @@ pub async fn reconcile_hosted_connection_in_tx(
 /// transport's rejection path, at the cost of one query that only a rejected
 /// request pays.
 ///
-/// Returns the reconciled `(connection_id, agent_member_id)` when this call
-/// performed it, so the caller suppresses open work and audits exactly once.
+/// Nothing is changed here. The connection comes back locked, and the caller
+/// ends it in this same transaction: what the end takes away (the event
+/// subscription) has to be written down before
+/// [`reconcile_hosted_connection_in_tx`]. The lock is also what makes two
+/// requests racing on one dead credential end it once, and what keeps a renewal
+/// that commits first from being ended by the credential it replaced.
 ///
 /// A **superseded** credential cannot reach this: the join requires the
 /// presented hash to be the connection's current `active_token_id`, so a holder
@@ -781,13 +799,13 @@ pub async fn reconcile_hosted_connection_in_tx(
 /// dead credential. The host learns from the 401 that it is time to renew, and
 /// the connection is left as it is. Refresh-token reuse revokes the access
 /// token too, so the next call still lands here and ends everything.
-pub async fn reconcile_dead_hosted_credential_in_tx(
+pub async fn lock_connection_of_dead_credential_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     raw_token: &str,
-) -> Result<Option<(Uuid, Uuid)>, sqlx::Error> {
-    let target: Option<(Uuid, Uuid)> = sqlx::query_as(concat!(
-        "SELECT hc.id, hc.agent_member_id \
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(concat!(
+        "SELECT hc.id \
            FROM hosted_agent_connection hc \
            JOIN token t ON t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
           WHERE hc.workspace_id = $1 \
@@ -798,22 +816,12 @@ pub async fn reconcile_dead_hosted_credential_in_tx(
             AND NOT ",
         momo_wire::hosted_credential_stands_sql!(),
         " \
-          LIMIT 1",
+          LIMIT 1 FOR UPDATE OF hc",
     ))
     .bind(workspace_id)
     .bind(raw_token)
     .fetch_optional(&mut *conn)
-    .await?;
-    let Some((connection_id, agent_member_id)) = target else {
-        return Ok(None);
-    };
-    // The lock is taken inside, on the connection, in HAP-E4's order — and it
-    // re-checks `active`, so two requests racing on the same dead credential
-    // produce one reconciliation and one audit row.
-    if !reconcile_hosted_connection_in_tx(conn, workspace_id, connection_id).await? {
-        return Ok(None);
-    }
-    Ok(Some((connection_id, agent_member_id)))
+    .await
 }
 
 /// Record one artifact observation and, when a disposition is supplied, one

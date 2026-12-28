@@ -140,7 +140,6 @@
   "channels.menu.markUnreadFailed": "안 읽음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요.",
   "channels.menu.dmClose": "목록에서 숨기기",
   "channels.menu.dmCloseFailed": "대화를 목록에서 숨기지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
-  "channels.menu.dmReopenFailed": "대화를 다시 보이게 하지 못했어요. 잠시 뒤에 다시 시도해 주세요.",
   "channels.menu.dmCloseAria": "{name}, 목록에서 숨기기",
   "channels.menu.errorGroup": "이 메뉴의 알림",
   "channels.menu.ariaChannel": "{name} 채널 메뉴",

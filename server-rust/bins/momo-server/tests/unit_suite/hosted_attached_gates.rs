@@ -13,7 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The statements that name the access class and read its end, by file. A count may go down.
-const DOORS: [(&str, usize); 5] = [
+const DOORS: [(&str, usize); 4] = [
     // The job claim.
     ("crates/momo-outbox/src/gateway.rs", 1),
     // The event methods.
@@ -22,8 +22,6 @@ const DOORS: [(&str, usize); 5] = [
     ("crates/momo-messaging/src/hosted_inbox.rs", 1),
     // The proof of a presented credential, and the identity behind a tool call.
     ("crates/momo-auth/src/hosted_connection.rs", 2),
-    // Not doors: the quick add's list and its confirmation, still to be moved over.
-    ("bins/momo-server/src/routes/hosted_team_quick_add.rs", 2),
 ];
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {

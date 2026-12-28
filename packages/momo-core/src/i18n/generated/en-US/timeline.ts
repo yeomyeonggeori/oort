@@ -313,6 +313,440 @@ export const catalog: MessageCatalog = {
       "value": "Later"
     }
   ],
+  "timeline.agentCall.again": [
+    {
+      "type": 0,
+      "value": "Ask again"
+    }
+  ],
+  "timeline.agentCall.againFailed": [
+    {
+      "type": 5,
+      "value": "reason",
+      "options": {
+        "limit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You’ve asked again as many times as you can for now. Try again tomorrow."
+            }
+          ]
+        },
+        "deleted": {
+          "value": [
+            {
+              "type": 0,
+              "value": "The message that called it was deleted, so you can’t ask again."
+            }
+          ]
+        },
+        "full": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This conversation has no room for anyone else."
+            }
+          ]
+        },
+        "agent": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This agent can’t be called right now."
+            }
+          ]
+        },
+        "room": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You can’t ask in this conversation right now."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Couldn’t ask again. Try again in a moment."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.againLabel": [
+    {
+      "type": 0,
+      "value": "Ask again for "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    }
+  ],
+  "timeline.agentCall.asking": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Someone"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " wants to call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.cancelled": [
+    {
+      "type": 0,
+      "value": "The request to call "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " was cancelled"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.expired": [
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "No answer, so the request expired"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "The request expired"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.inboxQuestion": [
+    {
+      "type": 0,
+      "value": "Let "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " into "
+    },
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "your conversation with "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "this conversation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "?"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.place": [
+    {
+      "type": 0,
+      "value": "Conversation with "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.agentCall.question": [
+    {
+      "type": 0,
+      "value": "Let "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " into this conversation?"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.rejected": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You rejected this"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " rejected this"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "The request was rejected"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.scope": [
+    {
+      "type": 0,
+      "value": "It sees only what is said after it joins and the one message that called it. You can remove it at any time."
+    }
+  ],
+  "timeline.agentCall.someAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "timeline.agentCall.waiting": [
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "You called "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " is being called"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Waiting for "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " to approve"
+            }
+          ]
+        },
+        "more": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Waiting for "
+            },
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " and "
+            },
+            {
+              "type": 6,
+              "value": "count",
+              "options": {
+                "one": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " other"
+                    }
+                  ]
+                },
+                "other": {
+                  "value": [
+                    {
+                      "type": 7
+                    },
+                    {
+                      "type": 0,
+                      "value": " others"
+                    }
+                  ]
+                }
+              },
+              "offset": 0,
+              "pluralType": "cardinal"
+            },
+            {
+              "type": 0,
+              "value": " to approve"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Waiting for approval"
+            }
+          ]
+        }
+      }
+    }
+  ],
   "timeline.agentCard.action": [
     {
       "type": 0,
@@ -6486,6 +6920,194 @@ export const catalog: MessageCatalog = {
       "value": "Response cut off"
     }
   ],
+  "timeline.systemLine.agentInvited": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " invited "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.agentJoined": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " joined"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.agentRemoved": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " was removed"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.answersUntagged": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " now answers without a tag"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.answersWhenCalled": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " now answers only when called"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.byAuthor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "timeline.systemLine.groupCreated": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " created this conversation"
+    }
+  ],
+  "timeline.systemLine.memberLeft": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
+  "timeline.systemLine.nameCleared": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " removed the conversation name"
+    }
+  ],
+  "timeline.systemLine.renamed": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " renamed the conversation to “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "timeline.teamAi.delegateButton": [
     {
       "type": 0,
@@ -6539,19 +7161,67 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.limitOperatorOff": [
     {
       "type": 0,
-      "value": "The server operator has paused the helper"
+      "value": "The server operator has paused "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.limitTeamMonth": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "Used up the helper’s usage for this month"
+      "value": " used up its usage for this month"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.limitUnknown": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "Reached the helper’s usage limit"
+      "value": " reached its usage limit"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.proposalAuthority": [
@@ -6569,7 +7239,15 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.proposalLine": [
     {
       "type": 0,
-      "value": "Helper proposal · requested by "
+      "value": "Proposed by "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · requested by "
     },
     {
       "type": 1,
@@ -6579,13 +7257,37 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.proposalLineUnknown": [
     {
       "type": 0,
-      "value": "Helper proposal · couldn't confirm who asked"
+      "value": "Proposed by "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · couldn't confirm who asked"
     }
   ],
   "timeline.teamAi.rationaleLabel": [
     {
       "type": 0,
-      "value": "Reason written by the helper"
+      "value": "Reason written by "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.rationaleNote": [
@@ -6603,13 +7305,49 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.reasonOutOfScope": [
     {
       "type": 0,
-      "value": "Too big for the helper to do directly"
+      "value": "Too big for "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to do directly"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.reasonOverBudget": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "Used up the helper’s usage for today"
+      "value": " used up its usage for today"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAi.reasonRateLimited": [
@@ -6620,8 +7358,24 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.reasonSlow": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "The helper didn't answer in time"
+      "value": " didn't answer in time"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "timeline.teamAiDelegate.failed": [
@@ -6799,16 +7553,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " in this channel"
-    }
-  ],
-  "timeline.teamAiReply.modelChip": [
-    {
-      "type": 0,
-      "value": "Team AI · "
-    },
-    {
-      "type": 1,
-      "value": "model"
     }
   ],
   "timeline.teamAiReply.onBehalfOf": [

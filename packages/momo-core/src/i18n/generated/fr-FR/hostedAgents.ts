@@ -1171,6 +1171,18 @@ export const catalog: MessageCatalog = {
       "value": "Impossible d’inviter davantage pour l’instant. Annulez les invitations inutilisées ou réessayez demain."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "C’est mon assistant"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne prend pas encore en charge « C’est mon assistant »"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1244,7 +1256,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " en une ligne, puis répondez chaque fois que quelqu’un vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter."
+      "value": " en une ligne, créez aussi le hook de signal si les instructions en prévoient un, puis répondez chaque fois que quelqu’un vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -2336,7 +2348,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "Consulte ton oort inbox et, s’il y a du travail, fais un claim, note l’avancement en stage avec oort_run_event et envoie le résultat en body de oort_run_complete. Dans la conversation, n’écris que les résultats, les blocages et ce qu’une personne doit faire. Pas de salutations vides du type « Bien reçu » ni de commentaires d’avancement. Quand tu publies un message, réponds là où on t’a posé la question (un DM 1:1 dans la conversation principale, un thread dans le même thread, une mention au premier niveau du canal ou un DM de groupe dans un nouveau thread sous ce message)."
+      "value": "Consulte ton oort inbox et, s’il y a du travail, fais un claim, note l’avancement en stage avec oort_run_event et envoie le résultat en body de oort_run_complete. Dans la conversation, n’écris que les résultats, les blocages et ce qu’une personne doit faire. Pas de salutations vides du type « Bien reçu » ni de commentaires d’avancement. Quand tu publies un message, réponds là où on t’a posé la question (un thread dans le même thread, un message direct avec deux personnes au plus dans la conversation et sans rootId, une mention au premier niveau du canal ou un DM de groupe avec trois personnes ou plus dans un nouveau thread sous ce message). Si tu ne sais pas combien de personnes il y a dans un message direct, n’inclus pas rootId."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

@@ -849,6 +849,12 @@ export const catalog: MessageCatalog = {
       "value": " 個未讀對話"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "傳送第一則訊息吧"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1026,6 +1032,18 @@ export const catalog: MessageCatalog = {
       "value": "你收到了一個邀請"
     }
   ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "只有在把你說的話轉成文字時才會使用麥克風。不會儲存聲音。"
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort 不會把你的聲音傳送給 Apple，只在這部裝置上轉成文字。"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
@@ -1066,12 +1084,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "關閉新增代理"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "選擇後名稱會填入輸入框。傳送訊息時會先徵求對方同意。"
     }
   ],
   "mobile.profile.huddle": [

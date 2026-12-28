@@ -918,6 +918,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "Envoyez le premier message"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1005,7 +1011,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "Personnes"
+      "value": "Membres"
     }
   ],
   "mobile.home.pin": [
@@ -1108,6 +1114,18 @@ export const catalog: MessageCatalog = {
       "value": "Vous avez reçu une invitation"
     }
   ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "Utilise le micro uniquement pour transcrire ce que vous dites. Le son n’est pas conservé."
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort n’envoie pas votre voix à Apple. Elle est transcrite uniquement sur cet appareil."
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
@@ -1148,12 +1166,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Fermer Ajouter un agent"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "Choisissez-en un pour insérer son nom dans la zone de message. À l’envoi, l’autre personne est d’abord consultée."
     }
   ],
   "mobile.profile.huddle": [

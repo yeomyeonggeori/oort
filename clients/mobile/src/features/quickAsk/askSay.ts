@@ -1,4 +1,5 @@
 import {uncollectedReason, uncollectedWord} from '@momo/core/features/agents/runWaiting';
+import {waitingReasonText} from '@momo/core/features/agents/waitingReason';
 
 import type {useFormatMessage} from '../../i18n/useFormatMessage';
 import type {AskBook} from './askBook';
@@ -6,7 +7,7 @@ import type {AskTurns} from './useAskTurns';
 
 type FormatMessage = ReturnType<typeof useFormatMessage>;
 
-/** 지금 하는 일을 말하는 한 줄. 층의 머리 알약과 하단 줄의 읽어 주는 이름이 같은 말을 한다. */
+/** 지금 하는 일을 말하는 한 줄. 층의 말풍선과 하단 줄의 읽어 주는 이름이 같은 말을 한다. */
 export interface AskSay {
   readonly text: string;
   /** 그 아래의 작은 줄: 서버가 아는 까닭. */
@@ -27,7 +28,7 @@ export function askSay(formatMessage: FormatMessage, facts: AskTurns): AskSay | 
   if (facts.phase === 'cut') return facts.offline ? still(formatMessage('directory.liveness.inactive')) : null;
   if (facts.stopped !== null) return still(formatMessage(facts.stopped === 'ended' ? 'quickAsk.turn.ended' : 'quickAsk.turn.silent'));
   if (facts.phase === 'rest') return null;
-  if (facts.phase === 'late') return still(uncollectedWord(formatMessage), uncollectedReason(facts.liveness, formatMessage) ?? null);
+  if (facts.phase === 'late') return still(uncollectedWord(formatMessage), waitingReasonText(facts, formatMessage) ?? uncollectedReason(facts.liveness, formatMessage) ?? null);
   if (facts.ahead > 0) return still(formatMessage('quickAsk.turn.ahead', {count: facts.ahead}));
   if (facts.queued) return still(formatMessage('sidebar.now.queued'));
   if (facts.taken) return still(formatMessage('quickAsk.turn.taken'));

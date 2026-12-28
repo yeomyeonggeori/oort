@@ -37,7 +37,7 @@ import type { Expression } from "@momo/core/features/expressions/types";
 import { THREAD_COMPOSER_PLACEHOLDER_KEY } from "@momo/core/features/chat/composerCopy";
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
-import { mentionRoutingTarget, calledAgents } from "@momo/core/features/routing/mentionTargets";
+import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
 import { composerAgentNotice } from "@momo/core/features/ai/aiMention";
 import { useIsMobileShell } from "@/app/shellNav";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -234,7 +234,7 @@ export function ThreadComposer({
   }, [workspaceId, viewer.id, accountSlot]);
   // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
   const agentNotice = useMemo(
-    () => composerAgentNotice(formatMessage, calledAgents(mentionRoutingTarget(draft, directory.members)), viewer.id),
+    () => composerAgentNotice(formatMessage, mentionedAgents(draft, directory.members), viewer.id),
     [formatMessage, draft, directory.members, viewer.id]
   );
   const autocomplete = useComposerAutocomplete({
@@ -379,7 +379,6 @@ export function ThreadComposer({
     commandDraft: false,
     personalCall: false,
     quoting: false,
-    routingSet: false,
     hostBusy: sending,
     focusInput: () => ref.current?.focus(),
     onScheduled: ({ textUnchanged }) => {

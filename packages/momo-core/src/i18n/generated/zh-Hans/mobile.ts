@@ -849,6 +849,12 @@ export const catalog: MessageCatalog = {
       "value": " 个未读对话"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "发送第一条消息吧"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1026,6 +1032,18 @@ export const catalog: MessageCatalog = {
       "value": "你收到了一个邀请"
     }
   ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "仅在把你说的话转成文字时使用麦克风。不会保存声音。"
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort 不会把你的声音发送给 Apple，只在这台设备上转成文字。"
+    }
+  ],
   "mobile.moreMenu.leavePrivate": [
     {
       "type": 0,
@@ -1066,12 +1084,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "关闭添加智能体"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "选择后名称会填入输入框。发送消息时会先征求对方同意。"
     }
   ],
   "mobile.profile.huddle": [

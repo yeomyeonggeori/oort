@@ -1071,6 +1071,12 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "첫 말을 걸어 보세요"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1137,7 +1143,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "사람"
+      "value": "멤버"
     }
   ],
   "mobile.home.pin": [
@@ -1723,7 +1729,7 @@ export const catalog: MessageCatalog = {
   "mobile.ios.microphoneUsage": [
     {
       "type": 0,
-      "value": "oort는 소리를 녹음하지 않아요. 허용하지 않아도 모든 기능을 쓸 수 있어요."
+      "value": "말한 내용을 글로 옮길 때만 마이크를 써요. 소리는 저장하지 않아요."
     }
   ],
   "mobile.ios.photoLibraryAddUsage": [
@@ -1736,6 +1742,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "대화에 첨부할 최근 사진을 보여 주고 고르게 하려고 사진 보관함을 읽어요. 고른 사진만 올라가요."
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort는 소리를 Apple에 보내지 않아요. 이 기기 안에서만 글로 바꿔요."
     }
   ],
   "mobile.jumpSeek.cancel": [
@@ -1928,12 +1940,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트 추가 닫기"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "고르면 입력창에 이름이 들어가요. 메시지를 보내면 상대에게 먼저 물어봐요."
     }
   ],
   "mobile.profile.huddle": [

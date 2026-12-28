@@ -49,8 +49,8 @@ export async function mountExpressionSetCardFitHarness() {
   createRoot(root).render(
     <ExpressionsContext.Provider value={store}>
       {query.get("card") === "plan"
-        ? <ExpressionPlanCard card={approvalCard(EXPRESSION_SET_PLAN_ACTION_ID, "세트 계획")} plan={plan} />
-        : <ExpressionSetApprovalCard card={approvalCard(EXPRESSION_SET_ACTION_ID, "그림 세트 등록 요청")} set={set} result={null} />}
+        ? <ExpressionPlanCard card={approvalCard(EXPRESSION_SET_PLAN_ACTION_ID, "세트 계획")} plan={plan} agentName="코메토" />
+        : <ExpressionSetApprovalCard card={approvalCard(EXPRESSION_SET_ACTION_ID, "그림 세트 등록 요청")} set={set} result={null} agentName="코메토" />}
     </ExpressionsContext.Provider>,
   );
 }

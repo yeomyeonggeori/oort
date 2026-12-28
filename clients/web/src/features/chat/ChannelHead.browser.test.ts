@@ -10,8 +10,12 @@ import { agentLivenessQueryKey } from "@/features/agents/useAgentLiveness";
 import { publishStarredChannels } from "@/features/sidebar/starredChannels";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+import { MemoryRouter } from "react-router-dom";
+import { channelLabelParts } from "@momo/core/features/workspace/directory";
+import { DmAgentTag } from "@/features/common/DmAgentTag";
 import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote } from "./ChannelHead";
+import { DmAgentsHeadName } from "./DmAgentsPanel";
 
 // =============================================================================
 // 대화 머리의 이름 알약: 얼굴 · 점 · 이름 · 표시 · 한 마디의 **자리** (#8126 ④ A, ADR-0189 증보 10).
@@ -32,6 +36,8 @@ const PLAIN = "00000000-0000-7000-8000-0000000002bb";
 const member = (id: string, displayName: string, over: Partial<RosterMember> = {}): RosterMember =>
   ({ id, workspaceId: WS, kind: "human", status: "active", displayName, handle: id.slice(-4), channelCount: 1, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0, online: true, ...over }) as RosterMember;
 const hermes = member(HERMES, "헤르메스", { kind: "agent", online: undefined });
+const helper = member("00000000-0000-7000-8000-000000000302", "주간 보고 정리 도우미", { kind: "agent", online: undefined });
+const maru = member("00000000-0000-7000-8000-000000000303", "마루", { kind: "agent", online: undefined });
 const doyun = member(DOYUN, "박도윤");
 const session = { session: { accessToken: "a", refreshToken: "r", member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" } }, workspaceId: WS, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined } as unknown as SessionContextValue;
 
@@ -45,8 +51,9 @@ afterAll(() => publishStarredChannels([]));
 function html(node: ReactElement): string {
   const client = new QueryClient();
   client.setQueryData(agentLivenessQueryKey(WS, HERMES), { agentMemberId: HERMES, state: "responsive", lastSignalAtMs: Date.now() });
-  return renderToStaticMarkup(createElement(LocaleProvider, { locale: ko, children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, node)) }));
+  return renderToStaticMarkup(createElement(LocaleProvider, { locale: ko, children: createElement(MemoryRouter, null, createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, node))) }));
 }
+const openProfile = () => undefined;
 
 /** 머리 하나. 단추 묶음은 앱의 실제 폭이다: 대화(찾기 · 허들 · ⋮) 121, 채널(멤버가 더 선다) 154. */
 const frame = (id: string, mark: string, body: string, tools = 121) =>
@@ -57,8 +64,24 @@ function dm(id: string, peer: RosterMember, channelId = PLAIN, muted = false): s
   const directory = makeDirectory([member(ME, "한지후"), peer]);
   return frame(
     id,
-    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true })),
+    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true, onOpenProfile: openProfile })),
     `<h1 class="channel-head-title flex min-w-0 items-center">${html(createElement(DmNameButton, { peer, label: peer.displayName, mayAct: true, onOpen: () => undefined, children: peer.displayName }))}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(DmHeadNote, { member: peer, mayAct: true }))}`
+  );
+}
+/** 에이전트가 함께 있는 대화(#8126): 진짜 이름표와 진짜 이름 단추. 사람이 하나면 그 사람의 얼굴 · 한 마디, 여럿이면 겹친 얼굴과 「N명」이다. */
+function seated(id: string, people: RosterMember[], agents: RosterMember[]): string {
+  const channel = { id: PLAIN, workspaceId: WS, kind: "dm", muted: false, dmKey: "admitted:x", memberIds: [ME, ...people, ...agents].map((one) => (typeof one === "string" ? one : one.id)) } as Channel;
+  const directory = makeDirectory([member(ME, "한지후"), ...people, ...agents]);
+  const parts = channelLabelParts(koreanFormatMessage, channel, directory, ME);
+  const name = createElement(DmAgentsHeadName, {
+    workspaceId: WS, channel, directory, selfId: ME, messages: [], membershipRevision: "", label: parts.text, face: parts.person ?? null, mayAct: true, anchorRef: { current: null },
+    onChanged: async () => undefined, onSeedMention: () => undefined, focusComposer: () => undefined, focusMenu: () => undefined, alone: null,
+    children: [createElement("span", { key: "name", className: "min-w-0 truncate" }, parts.group?.names ?? parts.text), createElement(DmAgentTag, { key: "tag", channelId: PLAIN, agents: parts.agents ?? [] })],
+  });
+  return frame(
+    id,
+    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true, onOpenProfile: openProfile })),
+    `${html(name)}${parts.person ? html(createElement(DmHeadNote, { member: parts.person, mayAct: true })) : ""}${parts.group ? html(createElement(GroupHeadNote, { count: parts.group.count })) : ""}`
   );
 }
 function group(id: string, muted: boolean, second: RosterMember = doyun, firstName = "이서연"): string {
@@ -67,7 +90,7 @@ function group(id: string, muted: boolean, second: RosterMember = doyun, firstNa
   const directory = makeDirectory([member(ME, "한지후"), first, second]);
   return frame(
     id,
-    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true })),
+    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true, onOpenProfile: openProfile })),
     `<h1 class="channel-head-title min-w-0 truncate">${firstName}, ${second.displayName}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(GroupHeadNote, { count: 3 }))}`
   );
 }
@@ -75,7 +98,7 @@ function room(id: string, name: string, topic: string, channelId = STARRED, mute
   const channel = { id: channelId, workspaceId: WS, kind: "public", name, muted } as Channel;
   return frame(
     id,
-    html(createElement(ChannelHeadMark, { channel, directory: makeDirectory([]), selfId: ME, mayAct: true })),
+    html(createElement(ChannelHeadMark, { channel, directory: makeDirectory([]), selfId: ME, mayAct: true, onOpenProfile: openProfile })),
     `<h1 class="channel-head-title min-w-0 truncate">${name}</h1>${html(createElement(ChannelHeadFlags, { channel }))}<div class="channel-head-tail"><span data-topic class="channel-head-topic wide-only ms-px flex-1">${topic}</span></div>`,
     154
   );
@@ -186,7 +209,7 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
         dm("long", member(SEOYEON, LONG, { presenceStatus: "dnd" })),
         dm("both", member(SEOYEON, LONG, { statusEmoji: "🍜", statusText: MOOD })),
         group("many", true),
-        group("crowd", false, hermes, LONG),
+        group("crowd", false, doyun, LONG),
         room("room", "디자인", "앱 화면과 아이콘 이야기를 모아 두는 곳"),
       ].join("");
       const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
@@ -218,6 +241,64 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
         expect([pane, seen.room!.shown > 0, seen.many!.shown > 0]).toEqual([pane, pane >= 432, pane >= 432]);
         if (pane < 432) expect(seen.crowd!.rest).toBeCloseTo(16, 1);
       }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  // 에이전트가 함께 있는 대화(#8126). 값은 확정 시안 2 B: 이름표 20 · 모서리 10 · 얼굴 14가 왼쪽 3 안쪽 · 이름에서 6.
+  it.each(ENGINES)("%s: 이름표는 이름 뒤 6에 20으로 서고, 얼굴은 프로필 · 나머지는 이름 단추다. 에이전트 수가 알약의 높이를 바꾸지 않는다", async (engine) => {
+    const browser = await (await import("playwright"))[engine].launch();
+    try {
+      const yun = member(SEOYEON, "이서연");
+      const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await p.setContent(await page([seated("one", [yun], [hermes]), seated("two", [yun], [hermes, maru]), seated("four", [yun], [hermes, maru, helper, member("x4", "모아", { kind: "agent" })]), seated("room", [yun, doyun], [hermes])].join(""), 1108));
+      const read = (id: string) => p.evaluate((name) => {
+        const root = document.getElementById(name)!;
+        const box = (el: Element) => el.getBoundingClientRect();
+        const n = (v: number) => Math.round(v * 100) / 100;
+        const pill = box(root.querySelector(".channel-head-main")!), tag = root.querySelector('[data-testid="dm-agent-tag"]')!, face = tag.firstElementChild!;
+        const hit = (x: number) => document.elementFromPoint(pill.left + x, pill.top + 20)?.closest("button")?.getAttribute("data-testid") ?? null;
+        return {
+          height: n(pill.height), text: tag.textContent, tag: [n(box(tag).left - box(tag.previousElementSibling!).right), n(box(tag).height), n(box(tag).top - pill.top)], face: [n(box(face).left - box(tag).left), n(box(face).width), n(box(face).height), getComputedStyle(face).borderTopLeftRadius],
+          cut: [tag.previousElementSibling!, tag.children[1]!].map((el) => el.scrollWidth > el.clientWidth), hits: [hit(3), hit(20), hit(36), hit(pill.width - 6)],
+        };
+      }, id);
+      const seat = { height: 40, tag: [6, 20, 10], face: [3, 14, 14, "50%"], cut: [false, false] };
+      const mine = ["dm-face-profile", "dm-face-profile", "dm-agents-trigger", "dm-agents-trigger"];
+      expect(await read("one")).toEqual({ ...seat, text: "헤헤르메스", hits: mine });
+      expect(await read("two")).toEqual({ ...seat, text: "헤헤르메스+1", hits: mine });
+      expect(await read("four")).toEqual({ ...seat, text: "헤헤르메스+3", hits: mine });
+      // 사람이 여럿이면 프로필이 하나가 아니다: 알약 전체가 판을 연다.
+      expect(await read("room")).toEqual({ ...seat, text: "헤헤르메스", hits: Array(4).fill("dm-agents-trigger") });
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it.each(ENGINES)("%s: 좁아지면 이름표의 이름이 먼저 줄고 얼굴과 「+N」은 남으며, 사람의 이름은 마지막에 준다", async (engine) => {
+    const browser = await (await import("playwright"))[engine].launch();
+    try {
+      const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+      await p.setContent(await page([seated("short", [member(SEOYEON, "이서연")], [helper]), seated("many", [member(SEOYEON, "김하늘바람별")], [helper, hermes, maru]), seated("long", [member(SEOYEON, LONG)], [helper, hermes])].join(""), 368));
+      let squeezed = 0;
+      for (let pane = 368; pane <= 640; pane += 8) {
+        await p.addStyleTag({ content: `.pane { width: ${pane}px; }` });
+        const seen = await p.evaluate(() => [...document.querySelectorAll(".pane")].map((root) => {
+          const tag = root.querySelector('[data-testid="dm-agent-tag"]')!, [face, name, more] = [...tag.children] as HTMLElement[], person = tag.previousElementSibling!;
+          const main = root.querySelector(".channel-head-main")!.getBoundingClientRect(), tools = root.querySelector(".channel-head-tools")!.getBoundingClientRect(), box = tag.getBoundingClientRect();
+          return { id: root.id, row: Math.abs(main.top - tools.top) < 1, inside: box.right <= main.right + 0.5, high: box.height, face: face!.getBoundingClientRect().width, name: name!.getBoundingClientRect().width, more: more ? more.scrollWidth <= more.clientWidth + 1 && more.getBoundingClientRect().right <= box.right : true, personCut: person.scrollWidth > person.clientWidth + 1 };
+        }));
+        for (const m of seen) {
+          const at = `${pane} ${m.id}`;
+          expect([at, m.row, m.inside, m.high, m.face, m.more]).toEqual([at, true, true, 20, 14, true]);
+          // 사람의 이름이 잘렸다면 이름표의 이름은 이미 다 물러난 뒤다.
+          if (m.personCut) expect([at, m.name < 1]).toEqual([at, true]);
+          if (m.name < 1) squeezed += 1;
+        }
+        expect([pane, seen[0]!.personCut]).toEqual([pane, false]);
+      }
+      expect(squeezed).toBeGreaterThan(0);
     } finally {
       await browser.close();
     }

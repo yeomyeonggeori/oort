@@ -189,10 +189,142 @@ export const catalog: MessageCatalog = {
       "value": "정해진 말만 해요 · AI를 붙이면 깨어나요"
     }
   ],
+  "directory.hubDetail.aiHeading": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 쓰는 AI"
+    }
+  ],
+  "directory.hubDetail.followsDefaultAi": [
+    {
+      "type": 0,
+      "value": "기본 AI를 따라요"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,
       "value": "모델"
+    }
+  ],
+  "directory.hubDetail.modelChosenBy": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 5,
+      "value": "providerJosa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 정한 모델로 답해요"
+    }
+  ],
+  "directory.hubDetail.modelChosenOutside": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 연결한 쪽에서 정한 모델로 답해요"
     }
   ],
   "directory.hubDetail.started": [
@@ -680,6 +812,50 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "일이 기다리는 중"
+    }
+  ],
+  "directory.look.ended": [
+    {
+      "type": 0,
+      "value": "다시 데려와야 부를 수 있어요"
+    }
+  ],
+  "directory.look.lastAgo": [
+    {
+      "type": 0,
+      "value": "마지막으로 본 때 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " 전"
+    }
+  ],
+  "directory.look.lastNow": [
+    {
+      "type": 0,
+      "value": "마지막으로 본 때 방금"
+    }
+  ],
+  "directory.look.quiet": [
+    {
+      "type": 0,
+      "value": "지금은 신호를 보지 않아요. 부름은 하루 동안 남아요"
+    }
+  ],
+  "directory.look.ready": [
+    {
+      "type": 0,
+      "value": "조금 전까지 신호를 보고 있었어요. 부르면 알아채요"
+    }
+  ],
+  "directory.look.unseen": [
+    {
+      "type": 0,
+      "value": "하루 넘게 신호를 보지 않았어요. 비서에서 지웠다면 다시 데려와요"
     }
   ],
   "directory.manage.heading": [
@@ -1346,6 +1522,30 @@ export const catalog: MessageCatalog = {
       "value": "소유자"
     }
   ],
+  "directory.signal.ended": [
+    {
+      "type": 0,
+      "value": "다시 데려와야 부를 수 있어요"
+    }
+  ],
+  "directory.signal.quiet": [
+    {
+      "type": 0,
+      "value": "마지막 신호가 닿지 않았어요. 부르면 다시 보내요"
+    }
+  ],
+  "directory.signal.ready": [
+    {
+      "type": 0,
+      "value": "부르면 신호를 보내요"
+    }
+  ],
+  "directory.signal.stopped": [
+    {
+      "type": 0,
+      "value": "신호가 멈췄어요. 그 비서에서 다시 이어 주세요"
+    }
+  ],
   "directory.status.deleted": [
     {
       "type": 0,
@@ -1368,6 +1568,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이용 정지됨"
+    }
+  ],
+  "directory.waiting.asking": [
+    {
+      "type": 0,
+      "value": "묻고 있을 수 있어요"
+    }
+  ],
+  "directory.waiting.earlierWork": [
+    {
+      "type": 0,
+      "value": "앞의 일을 하고 있을 수 있어요"
+    }
+  ],
+  "directory.waiting.resting": [
+    {
+      "type": 0,
+      "value": "쉬고 있을 수 있어요"
     }
   ],
   "directory.wake.cooldownMinutes": [
@@ -1456,6 +1674,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "깨웠어요"
+    }
+  ],
+  "directory.wakeWord.ended": [
+    {
+      "type": 0,
+      "value": "연결 끊김"
+    }
+  ],
+  "directory.wakeWord.quiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "directory.wakeWord.ready": [
+    {
+      "type": 0,
+      "value": "깨어 있으면 바로"
     }
   ]
 };

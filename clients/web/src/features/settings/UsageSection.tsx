@@ -433,7 +433,7 @@ function UsageBody({
         emptyCopy={formatMessage("settings.usage.byModelEmpty")}
         rows={summary.byModel.map((row) => ({
           key: row.model,
-          label: modelRowLabel(row.model),
+          label: modelRowLabel(formatMessage, row.model),
           handle: null,
           costMicroUsd: row.costMicroUsd,
           promptTokens: row.promptTokens,

@@ -1,4 +1,5 @@
 import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
+import type {LocaleService} from '@momo/core/i18n/context';
 import {centrifugoChannelName, type MessageNewEvent} from '@momo/core/lib/realtimeEvents';
 import {nextSessionEpoch} from '@momo/core/lib/sessionStamp';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -262,7 +263,7 @@ describe('한 줄', () => {
     else expect(seen[0]).toBeGreaterThan(68);
   });
 
-  it('사람 칸은 말풍선, 채널 칸은 「이름: 글」이다. 내가 마지막에 말했으면 「나: 」', async () => {
+  it('멤버 칸은 말풍선, 채널 칸은 「이름: 글」이다. 내가 마지막에 말했으면 「나: 」', async () => {
     await openHome(world());
     await answered();
     expect(words('dm-jian')).toBe('첫 줄만 봐 주세요');
@@ -381,13 +382,12 @@ describe('한 줄', () => {
 });
 
 describe('차례', () => {
-  it('고정한 것이 정한 차례로 맨 위에, 나머지는 최근 글부터다. 아직 1:1 이 없는 에이전트는 서지 않는다', async () => {
+  it('고정한 것이 정한 차례로 맨 위에, 나머지는 최근 글부터다', async () => {
     const state = world({pins: ['ch-ship', 'dm-doyun', 'DM-JIAN']});
     await openHome(state);
     await waitFor(() => expect(rowIds()).toEqual(['dm-doyun', 'dm-jian', 'dm-route', 'dm-group', 'dm-seou']));
     expect(row('dm-doyun').getByTestId('home-row-pinned')).toBeTruthy();
     expect(row('dm-route').queryByTestId('home-row-pinned')).toBeNull();
-    expect(screen.queryByText('코메토', HIDDEN)).toBeNull();
     toPane('rooms');
     expect(rowIds()).toEqual(['ch-ship', 'ch-box', 'ch-pay']);
   });
@@ -461,10 +461,13 @@ describe('새 글을 바로 듣는 방', () => {
 
   it('고정한 줄부터, 두 칸을 번갈아 센다. 아직 1:1 이 없는 에이전트는 들을 방이 없다', () => {
     const line = (id: string, kind: 'person' | 'channel' | 'agent', from: 'dm' | 'channel' | 'agent'): HomeRow =>
-      ({id, kind, row: {kind: from, unreadCount: 0, mentionCount: 0, muted: false}}) as unknown as HomeRow;
+      ({id, kind, unspoken: from === 'agent', row: {kind: from, unreadCount: 0, mentionCount: 0, muted: false}}) as unknown as HomeRow;
     const rows = [line('a', 'person', 'dm'), line('b', 'person', 'dm'), line('c', 'person', 'dm'), line('x', 'channel', 'channel'), line('y', 'channel', 'channel'), line(COMETTO, 'agent', 'agent')];
-    expect(listenOrder(homeColumns(rows, ['y', 'c']))).toEqual(['c', 'y', 'a', 'x', 'b']);
-    expect(listenOrder(homeColumns([], []))).toEqual([]);
+    const locale = {compareDisplay: () => 0} as unknown as LocaleService;
+    const columns = homeColumns(rows, ['y', 'c'], locale);
+    expect(columns.people.newcomers.map(({id}) => id)).toEqual([COMETTO]);
+    expect(listenOrder(columns)).toEqual(['c', 'y', 'a', 'x', 'b']);
+    expect(listenOrder(homeColumns([], [], locale))).toEqual([]);
   });
 });
 
@@ -673,28 +676,16 @@ describe('오래 아무도 가져가지 않은 요청', () => {
 });
 
 describe('칸의 끝과 빈 칸', () => {
-  it('사람 칸의 끝에는 에이전트 목록이, 채널 칸의 끝에는 채널 둘러보기가 선다', async () => {
+  it('채널 칸의 끝에는 채널 둘러보기가 선다', async () => {
     await openHome(world());
     await answered();
-    expect(screen.getAllByTestId(/^home-end-/).map(node => node.props.testID)).toEqual(['home-end-agents']);
     toPane('rooms');
     expect(screen.getAllByTestId(/^home-end-/).map(node => node.props.testID)).toEqual(['home-end-browse']);
     fireEvent.press(screen.getByTestId('home-end-browse'));
     await waitFor(() => expect(screen.queryByTestId('home-end-browse')).toBeNull());
   });
 
-  it('숨긴 대화가 있으면 사람 칸의 끝에 그 문이 서고, 누르면 다시 꺼내는 시트가 열린다', async () => {
-    const state = world();
-    state.rooms = state.rooms.map(room => (room.id === 'dm-doyun' ? {...room, closed: true} : room));
-    await openHome(state);
-    await answered();
-    await waitFor(() => expect(screen.getAllByTestId(/^home-end-/).map(node => node.props.testID)).toEqual(['home-end-hidden', 'home-end-agents']));
-    expect(rowIds()).not.toContain('dm-doyun');
-    fireEvent.press(screen.getByTestId('home-end-hidden'));
-    expect(await screen.findByTestId('dm-closed-item-dm-doyun')).toBeTruthy();
-  });
-
-  it('새 버전 안내는 두 칸 모두 목록의 첫머리에, 내 에이전트 자리는 사람 칸의 끝에만 선다', async () => {
+  it('새 버전 안내는 두 칸 모두 목록의 첫머리에, 내 에이전트 자리는 멤버 칸의 끝에만 선다', async () => {
     (useAppUpdateOffer as jest.Mock).mockReturnValue({version: '0.1.53', latestBuild: 2, currentBuild: 1, testflight: true});
     // 내 맥으로 보내는 길이 있는 빌드이고, 내 개인 에이전트는 아직 없다.
     registerSpawnPort({wired: true, spawn: async () => ({kind: 'sent', controlId: 'ctl', replayed: false})});
@@ -733,7 +724,8 @@ describe('칸의 끝과 빈 칸', () => {
   });
 
   it('빈 칸에는 할 수 있는 한 가지가 선다: 새 대화 시작 · 채널 둘러보기. 같은 문을 두 번 세우지 않는다', async () => {
-    await openHome(world({rooms: []}));
+    await openHome(world({rooms: [], seats: {[ROUTE]: {status: 'inactive'}, [COMETTO]: {status: 'inactive'}}}));
+    // 부를 에이전트도 없는 공간이다. 에이전트가 있으면 그 줄이 선다(`homeMembers`).
     await waitFor(() => expect(screen.getByTestId('home-start-people')).toBeTruthy());
     expect(screen.getByTestId('home-start-people')).toHaveTextContent('새 대화 시작');
     toPane('rooms');

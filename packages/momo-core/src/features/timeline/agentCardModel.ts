@@ -34,6 +34,7 @@ import {
   type MessagePreview,
 } from "../approvals/messagePreview";
 import { isAgentAuthored, type AuthorKind } from "./serverResultAuthor";
+import { isPlaceholderModel } from "../routing/routingModel";
 
 // =============================================================================
 // Agent card model (R-1 §4). Pure: no DOM, no fetch, no React, so the status
@@ -440,7 +441,7 @@ export function agentCost(props: Props): AgentCost | null {
     estimated: readBoolean(usage, "was_estimated") === true,
   };
   const model = readString(usage, "model");
-  if (model !== undefined) cost.model = model;
+  if (model !== undefined && !isPlaceholderModel(model)) cost.model = model;
   const promptTokens = readNumber(usage, "prompt_tokens");
   if (promptTokens !== undefined) cost.promptTokens = promptTokens;
   const completionTokens = readNumber(usage, "completion_tokens");
@@ -998,6 +999,16 @@ function turnCard(props: Props): AgentTurnCard | null {
   if (errorNote !== undefined) card.errorNote = errorNote;
   if (failure !== null) card.failure = failure;
   return card;
+}
+
+/**
+ * 이 승인 물음이 어느 실행의 것인가(소문자 id). 승인 글이 아니거나 id가 없으면 `null`이다. 그리는 값이 아니라 카드 모델에는 싣지 않는다: 폰이 「지금 이 일이
+ * 사람을 기다리는가」를 물을 때 쓴다(#8097).
+ */
+export function approvalRunId(message: Pick<Message, "type" | "props">): string | null {
+  if (message.type !== "approval_request") return null;
+  const id = message.props?.["run_id"];
+  return typeof id === "string" && id !== "" ? id.toLowerCase() : null;
 }
 
 /**

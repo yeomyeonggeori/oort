@@ -1175,6 +1175,18 @@ export const catalog: MessageCatalog = {
       "value": "目前無法再邀請。請取消未使用的邀請，或明天再試。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "這是我的助手"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器還不支援「這是我的助手」"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1248,7 +1260,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 裡用一句話打個招呼。之後只要有人在 oort 裡叫你，就請回答，直到有人請你停下為止。"
+      "value": " 裡用一句話打個招呼，如果說明裡有訊號掛鉤，也請建好。之後只要有人在 oort 裡叫你，就請回答，直到有人請你停下為止。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -2267,7 +2279,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "檢查 oort inbox，如有任務則先 claim，用 oort_run_event 的 stage 記錄進度，用 oort_run_complete 的 body 傳送結果。對話中只寫結果、阻礙和需要人來做的事，不寫「收到」之類的空泛問候，也不播報進度。自己發訊息時，在被詢問的位置回答（1:1 DM 在主對話中，thread 內在同一 thread，頻道頂層提及和群組 DM 在該訊息下的新 thread）。"
+      "value": "檢查 oort inbox，如有任務則先 claim，用 oort_run_event 的 stage 記錄進度，用 oort_run_complete 的 body 傳送結果。對話中只寫結果、阻礙和需要人來做的事，不寫「收到」之類的空泛問候，也不播報進度。自己發訊息時，在被詢問的位置回答（thread 內在同一 thread，不超過兩個人的私訊不帶 rootId、直接在對話中，頻道頂層提及和三個人以上的群組 DM 在該訊息下的新 thread）。不知道私訊裡有幾個人時，不要帶 rootId。"
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

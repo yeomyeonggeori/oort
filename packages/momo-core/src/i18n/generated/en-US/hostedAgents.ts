@@ -1173,6 +1173,18 @@ export const catalog: MessageCatalog = {
       "value": "You cannot invite more right now. Cancel unused invites or try again tomorrow."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "This is my assistant"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support “This is my assistant” yet"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1246,7 +1258,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " in one line, and then keep answering whenever someone calls you in oort until someone tells you to stop."
+      "value": " in one line, set up the signal hook too if the instructions have one, and then keep answering whenever someone calls you in oort until someone tells you to stop."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -2330,7 +2342,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "Check your oort inbox, and if there is work, claim it, record progress as a stage with oort_run_event, and send the result as the body of oort_run_complete. In the conversation, write only results, blockers and what a person needs to do. Don’t write empty greetings like “Got it” or progress commentary. When you post a message yourself, answer where you were asked (a 1:1 DM stays in the main conversation, a thread stays in the same thread, a top-level channel mention or a group DM gets a new thread under that message)."
+      "value": "Check your oort inbox, and if there is work, claim it, record progress as a stage with oort_run_event, and send the result as the body of oort_run_complete. In the conversation, write only results, blockers and what a person needs to do. Don’t write empty greetings like “Got it” or progress commentary. When you post a message yourself, answer where you were asked (a thread stays in the same thread, a direct message with at most two people stays in the conversation without rootId, a top-level channel mention or a group DM with three or more people gets a new thread under that message). If you cannot tell how many people are in a direct message, leave rootId out."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [

@@ -28,17 +28,11 @@ import {HOME_ICON_SIZE, HOME_ICONS} from '../src/design/icons';
 import {PRESS_VISUAL_DELAY_MS} from '../src/design/motion';
 import {FixedScheme} from '../src/design/theme';
 import {darkPalette, lightPalette, radius} from '../src/design/tokens';
-import {GroupCard} from '../src/design/sheetParts';
-import {describeCloseContract} from './fixtures/sheetContract';
 import {AgentTurnBadge} from '../src/features/agents/turnSurfaces';
 import {
   markAgentWorking,
   resetAgentWorking,
 } from '../src/features/agents/workingSignal';
-import {
-  DM_CLOSED_LIST_KEY,
-} from '@momo/core/features/sidebar/dmVisibility';
-import {DM_REOPEN_FAILURE_KEY} from '@momo/core/features/channels/model';
 import {parseCollapsed, visibleRows} from '../src/features/home/collapsedSections';
 import {pendingApprovalsKey} from '../src/features/conversation/usePendingApprovals';
 import {workspaceKeys} from '../src/features/workspace/queries';
@@ -935,11 +929,9 @@ describe('홈 — 섹션 메뉴(⋯)는 문이다', () => {
     await waitFor(() => expect(screen.getByTestId('search-input')).toBeTruthy());
   });
 
-  it('DM 메뉴: 에이전트 목록이 에이전트 층을 연다 (탭이 흡수된 뒤의 문)', async () => {
+  it('DM 메뉴에는 이름으로 찾기뿐이다: 에이전트의 상태와 비용은 ＋ 메뉴의 AI 에서 연다 (#8126)', async () => {
     await mountHome();
-    const offered = chooseFromMenu('dms', '에이전트 목록');
-    expect(offered).toEqual(['이름으로 찾기', '에이전트 목록', '취소']);
-    await waitFor(() => expect(screen.getByTestId('agent-list-pane')).toBeTruthy());
+    expect(chooseFromMenu('dms', '취소')).toEqual(['이름으로 찾기', '취소']);
   });
 });
 
@@ -950,10 +942,6 @@ describe('홈 — 「작업 중」 카드', () => {
     expect(screen.queryByTestId('home-agents-idle')).toBeNull();
     expect(screen.queryByText('에이전트 부르기')).toBeNull();
     expect(screen.queryByText('지금 작업 중인 에이전트 없음', {exact: false})).toBeNull();
-    // 에이전트 목록으로 가는 문은 DM 섹션 메뉴에 그대로 있다.
-    const offered = chooseFromMenu('dms', '에이전트 목록');
-    expect(offered).toContain('에이전트 목록');
-    await waitFor(() => expect(screen.getByTestId('agent-list-pane')).toBeTruthy());
   });
 
   it('턴이 열리면 카드가 첫 화면 맨 위에 서고, 누르면 그 대화가 열린다', async () => {
@@ -1209,7 +1197,7 @@ describe('고지는 목록 상태와 무관하게 선다', () => {
 // ---- 5. 닫은 대화와 나간 멤버와의 대화 (#4367, 전 #4252) ---------------------------------
 //
 // 한 DM 이 목록에 서는가는 코어 `dmVisibility` 한 함수이고(웹 사이드바와 같다) 입력 모으기는 `dmVerdicts.ts` 다. 여기서는
-// 폰 화면이 그것을 제대로 그리는지 잰다: 숨은 DM 은 행도 접힌 줄도 없고, 「⋯ › 닫은 대화」 시트가 그 문이다.
+// 폰 화면이 그것을 제대로 그리는지 잰다: 숨은 DM 은 행도 접힌 줄도 문도 없고, 새 글이 오거나 찾아서 열면 돌아온다(`homeMembers`).
 
 describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
   const GONE_ID = 'ffffffff-1111-4111-8111-ffffffffffff';
@@ -1226,15 +1214,11 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
 
   /** DM 섹션 ⋯ 가 내놓는 항목들(눌러서 고르지 않고 취소한다). */
   const dmMenu = () => chooseFromMenu('dms', '취소');
-  const hasClosedDoor = () => dmMenu().includes(koFormat(DM_CLOSED_LIST_KEY));
-  /** 숨은 DM 이 「숨긴 대화」 시트의 문으로 잡힐 때까지(= 판정이 자리 잡을 때까지) 기다린다. */
-  const settledHidden = () => waitFor(() => expect(hasClosedDoor()).toBe(true));
-  const openClosedSheet = () => chooseFromMenu('dms', koFormat(DM_CLOSED_LIST_KEY));
-  /** 닫기·다시 열기 쓰기(`…/closure`)만 센다: 같은 앱의 다른 쓰기(푸시 토큰 등)는 이 시험의 일이 아니다. */
-  const writes = (fetchMock: jest.Mock) =>
-    fetchMock.mock.calls
-      .map(call => ({url: String(call[0]), method: (call[1] as {method?: string} | undefined)?.method ?? 'GET'}))
-      .filter(call => call.method !== 'GET' && call.url.includes('/closure'));
+  /** 판정이 자리 잡을 때까지 기다린다: 투영이 왔고, 숨을 DM 이 목록에서 빠졌다. */
+  const settledHidden = async () => {
+    await projectionLanded();
+    await waitFor(() => expect(screen.queryByTestId(GONE_ROW) !== null && screen.queryByTestId(HUMAN_ROW) !== null).toBe(false));
+  };
 
   // ---- 읽음 투영이 바뀐 뒤의 기다림 (#4406) ---------------------------------------------------------
   //
@@ -1272,49 +1256,13 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     expect(projectionCalls(fetchMock)).toBeGreaterThan(before);
   };
 
-  it('나간 멤버 행은 목록에 없고, 접힌 줄도 없다: 문은 ⋯ 의 「숨긴 대화」다', async () => {
+  it('나간 멤버 행은 목록에 없고, 접힌 줄도 그 문도 없다', async () => {
     await mountHome({channels: withGone});
     await settledHidden();
     expect(screen.queryByTestId(GONE_ROW)).toBeNull();
     expect(screen.queryByTestId('sidebar-gone-toggle')).toBeNull();
     expect(screen.getByTestId(HUMAN_ROW)).toBeTruthy();
-    expect(dmMenu()).toEqual(['이름으로 찾기', '에이전트 목록', koFormat(DM_CLOSED_LIST_KEY), '취소']);
-  });
-
-  it('숨은 DM 이 없으면 ⋯ 에 「숨긴 대화」가 서지 않는다 (항목이 없는 문은 문이 아니다)', async () => {
-    await mountHome();
-    expect(dmMenu()).toEqual(['이름으로 찾기', '에이전트 목록', '취소']);
-  });
-
-  it('시트: 나간 멤버는 이름·이유 줄·「열기」, 누르면 쓰는 것 없이 그 대화가 열린다', async () => {
-    const fetchMock = await mountHome({channels: withGone});
-    await settledHidden();
-    openClosedSheet();
-    const item = await screen.findByTestId('dm-closed-item-ch-dm-gone');
-    expect(item).toHaveTextContent(/나간 멤버/);
-    expect(item).toHaveTextContent(/상대가 나갔고 안 읽은 메시지가 없어요/);
-    const reopen = screen.getByTestId('dm-closed-reopen-ch-dm-gone');
-    // 대화 하나는 행 하나이고 행 전체가 동사다(#4458): 동사는 오른쪽 값이다. 「열기」와 「다시 보이기」는 다른 동사다.
-    expect(within(reopen).getByText('열기')).toBeTruthy();
-    expect(within(reopen).queryByText('다시 보이기')).toBeNull();
-    expect(reopen.props.accessibilityLabel).toBe('나간 멤버, 열기');
-    fireEvent.press(reopen);
-    await waitFor(() => expect(screen.getByTestId('conversation-pane')).toBeTruthy());
-    // 풀 닫힘이 없다(D8): 서버에 아무것도 쓰지 않는다.
-    expect(writes(fetchMock)).toEqual([]);
-    expect(screen.queryByTestId('dm-closed-sheet')).toBeNull();
-  });
-
-  it('시트의 원형 X 와 배경이 시트를 닫는다 — 맨 아래 「닫기」 줄은 없다 (#4458)', async () => {
-    await mountHome({channels: withGone});
-    await settledHidden();
-    openClosedSheet();
-    await screen.findByTestId('dm-closed-sheet');
-    fireEvent.press(screen.getByTestId('dm-closed-close'));
-    await waitFor(() => expect(screen.queryByTestId('dm-closed-sheet')).toBeNull(), {timeout: 8000});
-    openClosedSheet();
-    fireEvent.press(await screen.findByTestId('dm-closed-backdrop', {includeHiddenElements: true}));
-    await waitFor(() => expect(screen.queryByTestId('dm-closed-sheet')).toBeNull(), {timeout: 8000});
+    expect(dmMenu()).toEqual(['이름으로 찾기', '취소']);
   });
 
   it('이름으로 찾으면 숨은 대화도 나오고, 얼굴은 빈 원이 아니라 기본 아바타다 (닫기는 지우기가 아니다)', async () => {
@@ -1343,10 +1291,10 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     await mountHome({channels: withGone});
     await settledHidden();
     fireEvent.press(screen.getByTestId('home-section-toggle-dms'));
-    expect(hasClosedDoor()).toBe(true);
+    expect(dmMenu()).toEqual(['이름으로 찾기', '취소']);
   });
 
-  it('나간 멤버 DM 뿐이어도 DM 섹션 머리가 서고 「참여한 채널이 없다」고 말하지 않는다 (돌아올 길이 머리의 ⋯ 다)', async () => {
+  it('나간 멤버 DM 뿐이어도 DM 섹션 머리가 서고 「참여한 채널이 없다」고 말하지 않는다', async () => {
     await mountHome({channels: [GONE_DM]});
     await settledHidden();
     expect(screen.queryByTestId('channels-empty')).toBeNull();
@@ -1388,7 +1336,6 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
       messages: [wireMessage(2, 'text'), wireMessage(3, 'system')],
     });
     await waitFor(() => expect(screen.getByTestId(GONE_ROW)).toBeTruthy());
-    expect(hasClosedDoor()).toBe(false);
   });
 
   it('옛 서버: 안 읽음이 기계 메시지뿐이면 숨는다 — 끈 에이전트의 DM 이 작업 상태 줄 때문에 남지 않는다', async () => {
@@ -1481,7 +1428,6 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
       queryClient!.setQueryData(workspaceKeys.readState(WS), projection(3, 3));
     });
     expect(screen.queryByTestId(GONE_ROW)).toBeNull();
-    expect(hasClosedDoor()).toBe(true);
   });
 
   it('읽음 투영을 한 번도 못 읽으면 나간 멤버 DM 이 도로 보이고, 고지가 그 이유를 말한다 (「목록은 그대로」는 거짓이다)', async () => {
@@ -1502,9 +1448,8 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     expect(notice).toHaveTextContent(/나간 멤버와의 대화도 접지 못했어요\./);
     expect(notice).not.toHaveTextContent(/습니다/);
     expect(notice).not.toHaveTextContent(/목록은 그대로/);
-    // 접지 않는다: 나간 멤버 DM 이 목록에 있고 「숨긴 대화」 문은 없다.
+    // 접지 않는다: 나간 멤버 DM 이 목록에 있다.
     expect(screen.getByTestId(GONE_ROW)).toBeTruthy();
-    expect(dmMenu()).not.toContain(koFormat(DM_CLOSED_LIST_KEY));
   });
 
   it('읽음 투영 실패라도 나간 멤버 DM 이 없으면 목록은 그대로라고 말한다', async () => {
@@ -1552,20 +1497,12 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     serverRow('ch-dm-human', 4, 4, humanClosedAt),
   ];
 
-  it('내가 닫은 DM(closed_at_seq ≥ 읽을 seq)은 목록에서 사라지고 「숨긴 대화」 시트에 「내가 숨겼어요」로 선다', async () => {
+  it('내가 닫은 DM(closed_at_seq ≥ 읽을 seq)은 목록에서 사라진다', async () => {
     const fetchMock = await mountHome({channels: withGone, readStates: serverRows(4)});
     await settledHidden();
     expect(screen.queryByTestId(HUMAN_ROW)).toBeNull();
     // 서버 갈래: 안 읽은 쪽 메시지를 다시 읽지 않는다(메시지 호출이 아예 없다).
     expect(goneMessageCalls(fetchMock)).toEqual([]);
-    openClosedSheet();
-    const item = await screen.findByTestId('dm-closed-item-ch-dm-human');
-    expect(item).toHaveTextContent(/내가 숨겼어요/);
-    expect(within(screen.getByTestId('dm-closed-reopen-ch-dm-human')).getByText('다시 보이기')).toBeTruthy();
-    expect(within(screen.getByTestId('dm-closed-reopen-ch-dm-human')).queryByText('열기')).toBeNull();
-    expect(screen.getByTestId('dm-closed-hint')).toHaveTextContent(
-      /새 메시지가 오면 숨긴 대화는 사이드바로 돌아와요\./,
-    );
   });
 
   it('서버 갈래: 나간 멤버 DM 의 안 읽음이 기계 메시지뿐이어도(읽을 seq 가 읽은 자리) 메시지를 읽지 않고 숨는다', async () => {
@@ -1602,134 +1539,17 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     routes.readStates = serverRows(4);
     await reprojectReadStates(fetchMock);
     expect(screen.queryByTestId(HUMAN_ROW)).toBeNull();
-    expect(hasClosedDoor()).toBe(true);
     // 다른 기기가 다시 열었다.
     routes.readStates = serverRows(null);
     await reprojectReadStates(fetchMock);
     expect(screen.getByTestId(HUMAN_ROW)).toBeTruthy();
   });
 
-  it('「다시 보이기」: 서버의 닫힘을 풀고(DELETE …/closure 한 번) 그 대화를 연다', async () => {
-    const routes: Routes = {channels: withGone, readStates: serverRows(4)};
-    await mountHome(routes);
-    await settledHidden();
-    // 서버가 풀린 상태로 답하게 한다(DELETE 가 서버에 닿은 뒤의 투영).
-    const inner = globalThis.fetch as unknown as (url: string, init?: {method?: string}) => Promise<Response>;
-    globalThis.fetch = jest.fn(async (url: string, init?: {method?: string}) => {
-      if (init?.method === 'DELETE' && String(url).includes('/closure')) {
-        routes.readStates = serverRows(null);
-        return jsonResponse(204, {});
-      }
-      return inner(url, init);
-    }) as unknown as typeof fetch;
-    openClosedSheet();
-    fireEvent.press(await screen.findByTestId('dm-closed-reopen-ch-dm-human'));
-    await waitFor(() => expect(screen.getByTestId('conversation-pane')).toBeTruthy());
-    const deletes = (globalThis.fetch as jest.Mock).mock.calls.filter(
-      call => (call[1] as {method?: string} | undefined)?.method === 'DELETE',
-    );
-    expect(deletes).toHaveLength(1);
-    expect(String(deletes[0][0])).toContain('/channels/ch-dm-human/closure');
-    expect(screen.queryByTestId('dm-closed-sheet')).toBeNull();
-  });
-
-  it('「다시 보이기」가 거절되면 시트가 그대로 서서 이유를 말하고, 대화는 열리지 않는다', async () => {
-    await mountHome({channels: withGone, readStates: serverRows(4)});
-    await settledHidden();
-    const inner = globalThis.fetch as unknown as (url: string, init?: {method?: string}) => Promise<Response>;
-    globalThis.fetch = jest.fn(async (url: string, init?: {method?: string}) =>
-      init?.method === 'DELETE'
-        ? jsonResponse(500, {error: {message: 'boom'}})
-        : inner(url, init),
-    ) as unknown as typeof fetch;
-    openClosedSheet();
-    fireEvent.press(await screen.findByTestId('dm-closed-reopen-ch-dm-human'));
-    expect(await screen.findByTestId('dm-closed-error')).toHaveTextContent(koFormat(DM_REOPEN_FAILURE_KEY));
-    expect(screen.getByTestId('dm-closed-sheet')).toBeTruthy();
-    expect(screen.queryByTestId('conversation-pane')).toBeNull();
-  });
-
-  it('「다시 보이기」 답을 기다리는 동안 같은 버튼·다른 행의 탭은 대화를 열지 않는다 (이중 탭 방지)', async () => {
-    await mountHome({channels: withGone, readStates: serverRows(4)});
-    await settledHidden();
-    const inner = globalThis.fetch as unknown as (url: string, init?: {method?: string}) => Promise<Response>;
-    let release: (() => void) | undefined;
-    globalThis.fetch = jest.fn(async (url: string, init?: {method?: string}) => {
-      if (init?.method === 'DELETE') {
-        await new Promise<void>(resolve => {
-          release = resolve;
-        });
-        return jsonResponse(204, {});
-      }
-      return inner(url, init);
-    }) as unknown as typeof fetch;
-    openClosedSheet();
-    const human = await screen.findByTestId('dm-closed-reopen-ch-dm-human');
-    fireEvent.press(human);
-    expect(screen.getByTestId('dm-closed-reopen-ch-dm-human').props.accessibilityState).toMatchObject({busy: true});
-    fireEvent.press(screen.getByTestId('dm-closed-reopen-ch-dm-human'));
-    fireEvent.press(screen.getByTestId('dm-closed-reopen-ch-dm-gone'));
-    expect(screen.queryByTestId('conversation-pane')).toBeNull();
-    const deletes = (globalThis.fetch as jest.Mock).mock.calls.filter(
-      call => (call[1] as {method?: string} | undefined)?.method === 'DELETE',
-    );
-    expect(deletes).toHaveLength(1);
-    await act(async () => {
-      release?.();
-    });
-    await waitFor(() => expect(screen.getByTestId('conversation-pane')).toBeTruthy());
-  });
-
-  it('시트가 열린 채 목록이 비면(다른 기기에서 다시 열었다) 빈 상태를 말한다', async () => {
-    const routes: Routes = {channels: [CHANNELS[1], CHANNELS[3], CHANNELS[4]], readStates: serverRows(4)};
-    const fetchMock = await mountHome(routes);
-    await settledHidden();
-    openClosedSheet();
-    await screen.findByTestId('dm-closed-item-ch-dm-human');
-    routes.readStates = serverRows(null);
-    await reprojectReadStates(fetchMock);
-    expect(screen.getByTestId('dm-closed-empty')).toHaveTextContent('숨긴 대화가 없어요');
-  });
-
-  it('닫은 DM 뿐이고 채널이 없어도 DM 섹션 머리가 서서 시트로 돌아갈 길이 있다', async () => {
+  it('닫은 DM 뿐이고 채널이 없어도 「참여한 채널이 없다」고 말하지 않는다', async () => {
     await mountHome({channels: [CHANNELS[4]], readStates: [serverRow('ch-dm-human', 4, 4, 4)]});
     await settledHidden();
     expect(screen.queryByTestId('channels-empty')).toBeNull();
     expect(screen.queryByTestId(HUMAN_ROW)).toBeNull();
-  });
-
-  it('대화 하나는 묶음 카드의 행 하나이고, 맨 아래 「닫기」 줄·외곽선 「다시 보이기」 단추는 없다 (#4458)', async () => {
-    await mountHome({channels: withGone, readStates: serverRows(4)});
-    await settledHidden();
-    openClosedSheet();
-    await screen.findByTestId('dm-closed-sheet');
-    expect(screen.UNSAFE_getAllByType(GroupCard)).toHaveLength(1);
-    // 닫은 대화 둘(내가 닫은 것 · 상대가 나간 것) → 행 둘 → 구분선 하나(카드가 그린다).
-    await screen.findByTestId('dm-closed-item-ch-dm-gone');
-    await screen.findByTestId('dm-closed-item-ch-dm-human');
-    expect(screen.getAllByTestId(/^dm-closed-item-/)).toHaveLength(2);
-    expect(screen.getAllByTestId('group-divider')).toHaveLength(1);
-    // 행 전체가 동사다: 이름 줄과 동사 단추가 따로 있지 않다.
-    const reopenRow = screen.getByTestId('dm-closed-reopen-ch-dm-gone');
-    expect(reopenRow.props.accessibilityRole).toBe('button');
-    expect(within(screen.getByTestId('dm-closed-item-ch-dm-gone')).getAllByRole('button')).toHaveLength(1);
-    expect(screen.queryByText('닫기')).toBeNull();
-  });
-
-  describeCloseContract({
-    name: 'DmClosedSheet',
-    open: async () => {
-      await mountHome({channels: withGone});
-      await settledHidden();
-      openClosedSheet();
-      await screen.findByTestId('dm-closed-sheet');
-    },
-    // 부모(사이드바)가 시트를 걷는다 — 시트가 사라졌으면 「닫아 달라」고 한 것이다.
-    closedCount: () => (screen.queryByTestId('dm-closed-sheet') === null ? 1 : 0),
-    closeTestID: 'dm-closed-close',
-    closeLabel: '숨긴 대화 목록 닫기',
-    scrimTestID: 'dm-closed-backdrop',
-    scrimLabel: '숨긴 대화 목록 닫기',
   });
 });
 

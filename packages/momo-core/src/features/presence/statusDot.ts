@@ -83,7 +83,7 @@ export function agentDotTone(
 
 /** 에이전트의 생존 판정 → 점. `mayAct` 는 보는 사람이 경고에 할 수 있는 일이 있는가. */
 export function agentLivenessDot(
-  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs">,
+  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs" | "wake">,
   nowMs: number,
   mayAct: boolean,
   formatMessage?: FormatMessage
@@ -208,7 +208,7 @@ export function dmPeerStatusDot(input: {
     RosterMember,
     "kind" | "hostOnline" | "presenceStatus" | "dndUntilMs" | "online"
   > & { status?: RosterMember["status"] }) | null;
-  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs"> | null | undefined;
+  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs" | "wake"> | null | undefined;
   mayAct: boolean;
   nowMs: number;
 }): StatusDot | null {

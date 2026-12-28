@@ -14,6 +14,7 @@ import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
 import {ComettoSpot, wearsCometto, type ComettoTurn} from '../../agents/ComettoSpot';
+import {RowAgentTag} from '../../agents/DmAgentTag';
 import {RespondingDots} from '../../agents/RespondingDots';
 import {agentTurnsInChannel, useAgentWorkingSignals} from '../../agents/workingSignal';
 import {Avatar} from '../../conversation/Avatar';
@@ -30,12 +31,13 @@ import type {PinMover} from './usePinOrder';
 // =============================================================================
 // 홈 목록의 조각 (#8126, 확정 시안 phone-home-3): 얼굴 · 안 읽은 수 · 한 줄 · 이름을 훑는 줄.
 //
-//   사람 줄   이름 13 → 고정 · 알림 끔 → 상태 한마디 → 시각  /  말풍선 한 줄 → 안 읽은 수
+//   사람 줄   이름 13 → 함께 있는 에이전트의 이름표 → 고정 · 알림 끔 → 상태 한마디 → 시각  /  말풍선 한 줄 → 안 읽은 수
 //   채널 줄   이름 17 → 고정 · 알림 끔 → 시각              /  「이름: 글」 한 줄 → 안 읽은 수
 //
 // - **어느 줄이나 높이가 같다**(`homeRowHeight`). 승인을 기다려도, 에이전트가 일해도, 글이 길어도 늘지 않는다 — 글은 한 줄로 자른다.
 // - 승인 단추도, 승인을 뜻하는 색도 줄에는 없다. 그 일은 위의 카드와 인박스가 한다.
-// - 자리가 모자라면 상태 한마디가 통째로 사라지고 그다음 이름이 「…」로 준다. 표시와 시각은 줄지 않는다.
+// - 자리가 모자라면 상태 한마디가 통째로 사라지고, 이름표의 이름이 주는 것이 그다음이고(얼굴과 「+1」은 남는다), 사람의 이름은 마지막에 「…」로 준다. 표시와
+//   시각은 줄지 않는다.
 // =============================================================================
 
 /** 이름을 훑는 줄의 칸과 뜨는 글자(pt). */
@@ -144,6 +146,7 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
         <View style={styles.head}>
           {/* 말풍선이 없는 줄(채널 · 아직 글이 없는 대화)은 이름이 먼저 읽힌다. */}
           <Text numberOfLines={1} style={[styles.name, room || row.words === null ? styles.nameBig : styles.nameOver, strong && styles.nameUnread]} testID="home-row-name">{title}</Text>
+          <RowAgentTag channelId={row.id} agentIds={row.row.agentIds} directory={directory} />
           {pinned ? <Image source={CONV_ICONS.pin} style={styles.mark} testID="home-row-pinned" /> : null}
           {muted ? <Image source={CONV_ICONS.bellOff} style={styles.mark} testID="home-row-muted" /> : null}
           {handle ? <Text numberOfLines={1} style={styles.handle}>{handle}</Text> : null}
@@ -171,8 +174,8 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
           </View>
         ) : (
           <View style={styles.said}>
-            <View style={[styles.bubble, strong && styles.bubbleNew, ground !== undefined && styles.bubbleHeld, row.working && styles.bubbleWorking]} testID="home-row-bubble">
-              <Text numberOfLines={1} style={[styles.bubbleWords, strong && styles.bubbleWordsNew, row.working && styles.bubbleWordsWorking]} testID="home-row-words">
+            <View style={[styles.bubble, strong && styles.bubbleNew, ground !== undefined && styles.bubbleHeld, row.unspoken && styles.bubbleUnspoken, row.working && styles.bubbleWorking]} testID="home-row-bubble">
+              <Text numberOfLines={1} style={[styles.bubbleWords, strong && styles.bubbleWordsNew, row.unspoken && styles.lead, row.working && styles.bubbleWordsWorking]} testID="home-row-words">
                 {row.lead === null ? null : <Text style={styles.lead}>{row.lead}</Text>}
                 {row.said}
               </Text>
@@ -313,10 +316,13 @@ export const LatestRow = memo(Row, (before, after) =>
 
 function sameRow(a: HomeRow, b: HomeRow): boolean {
   return a === b || (
-    sameFields({...a.row, emphasis: a.row.emphasis.chip?.glyphs}, {...b.row, emphasis: b.row.emphasis.chip?.glyphs}) &&
+    sameFields(flatRow(a.row), flatRow(b.row)) &&
     sameFields(a.worker, b.worker) && sameFields(a.untaken, b.untaken) &&
     sameFields({...a, row: null, worker: null, untaken: null, line: a.line?.seq}, {...b, row: null, worker: null, untaken: null, line: b.line?.seq}));
 }
+
+/** 값으로 견줄 수 있게: 새로 지은 배열과 객체는 내용이 같아도 다른 것으로 보인다. */
+const flatRow = (row: HomeRow['row']) => ({...row, emphasis: row.emphasis.chip?.glyphs, agentIds: row.agentIds?.join()});
 
 function sameFields(a: object | null, b: object | null): boolean {
   if (a === b) return true;
@@ -445,6 +451,8 @@ const buildStyles = (color: Palette) => {
     },
     bubbleNew: {backgroundColor: lift, boxShadow: color.elevationRest},
     bubbleHeld: {backgroundColor: color.surfacePressed, boxShadow: undefined},
+    // 아직 오간 말이 없는 칸: 면 없이 옅은 테두리만 있다.
+    bubbleUnspoken: {backgroundColor: 'transparent', boxShadow: `inset 0 0 0 1px ${color.text}1F`},
     bubbleWorking: {backgroundColor: color.agentSurface},
     bubbleWords: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, color: color.text},
     bubbleWordsNew: {fontWeight: '600'},

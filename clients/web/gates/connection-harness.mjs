@@ -70,7 +70,7 @@ function message(seq, author, body, extra = {}) {
   };
 }
 
-/** 에이전트를 이 대화에 들이는 승인 카드. 결정하는 사람은 나(ME)다. */
+/** 에이전트를 이 대화에 들이는 요청. 대화 가운데의 줄로 서고(#8126) 결정하는 사람은 나(ME)다. */
 function consentCard(seq) {
   const approvalId = `0199aa11-3333-7000-8000-${String(seq).padStart(12, "0")}`;
   return message(seq, PEER, "코메토 들이기 허락을 기다려요", {

@@ -34,6 +34,7 @@ const T = 1_800_000_000_000;
 const hoisted = vi.hoisted(() => ({
   facts: null as unknown,
   ledger: null as unknown,
+  liveness: null as unknown,
 }));
 
 vi.mock("./agentRunProgressStore", async (importOriginal) => {
@@ -56,6 +57,7 @@ vi.mock("@/features/workspace/useWorkspace", async (importOriginal) => {
 });
 vi.mock("@/features/inbox/useInbox", () => ({ useApprovalCardPath: () => null }));
 vi.mock("./AgentLivenessLabel", () => ({ AgentLivenessBar: () => null }));
+vi.mock("./useAgentLiveness", () => ({ useAgentLiveness: () => ({ liveness: hoisted.liveness, nowMs: 0, loading: false }) }));
 vi.mock("./StopRunControl", () => ({ StopRunControl: () => null }));
 vi.mock("@/features/common/MemberAvatar", () => ({ MemberAvatar: () => null }));
 
@@ -81,6 +83,7 @@ afterEach(() => {
   closeWorkPanel();
   hoisted.facts = null;
   hoisted.ledger = null;
+  hoisted.liveness = null;
 });
 
 const facts = (extra: Partial<ServerRunFacts> = {}): ServerRunFacts => ({
@@ -144,6 +147,20 @@ const TALLY = [
   { tool: "oort_run_event", ok: 2, error: 0, durationMsSum: 61 },
   { tool: "oort_job_renew", ok: 0, error: 1, durationMsSum: 9 },
 ];
+
+describe("가져간 뒤 답 없이 맡은 시간이 끝난 일 (ADR-0162 증보 22 WK9)", () => {
+  it("부를 때만 오는 비서면 가져간 뒤 소식이 없다고 말하고, 다른 에이전트면 지금 줄 그대로다", () => {
+    const at = Date.now() - 34 * 60_000 - 1000;
+    hoisted.facts = facts({ leaseState: "stale", queuedAtMs: at, claimedAtMs: at, startedAtMs: at, lastEventAtMs: at });
+    hoisted.ledger = ledgerView({ events: [] });
+    const detail = () => q(mount(), "agent-work-panel-detail")?.textContent;
+    expect(detail()).toBe("34분째 · 마지막 보고 34분 전");
+    act(() => root?.unmount());
+    host?.remove();
+    hoisted.liveness = { agentMemberId: AGENT, state: "quiet", wake: { state: "quiet", by: "look" } };
+    expect(detail()).toBe("가져간 뒤 34분째 소식이 없어요");
+  });
+});
 
 describe("작업 패널의 「oort 기록」 칸", () => {
   it("서버가 아는 run에는 「기록」 칸 바로 뒤에 따로 서고, 도구 호출은 「기록」 칸에 섞이지 않는다", () => {

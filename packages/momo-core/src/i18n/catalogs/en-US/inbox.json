@@ -65,7 +65,7 @@
   "inbox.workspaceAction.memoryUpdate": "Change team memory settings",
   "inbox.workspaceAction.workTierUpdate": "Change the workspace default for when a host disconnects",
   "inbox.workspaceAction.pluginInstall": "Install app",
-  "inbox.workspaceAction.teamAiRolesSet": "Turn assistant roles on or off",
+  "inbox.workspaceAction.teamAiRolesSet": "Turn roles on or off",
   "inbox.toolAction.sessionEnd": "End work session",
   "inbox.toolAction.sessionStart": "Start work session",
   "inbox.toolAction.sessionResume": "Resume work session",

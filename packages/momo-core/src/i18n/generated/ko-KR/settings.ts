@@ -674,8 +674,34 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.delegationsHint": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 하루에 팀 Hermes에 맡길 수 있는 횟수예요. 정하지 않으면 30회예요."
+      "value": " 하루에 팀 Hermes에 맡길 수 있는 횟수예요. 정하지 않으면 30회예요."
     }
   ],
   "settings.aiLimits.delegationsLabel": [
@@ -713,7 +739,15 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.description": [
     {
       "type": 0,
-      "value": "팀 API 키를 쓰는 도우미의 사용 한도를 팀이 정해요. 기본은 제한 없음이에요. 하루나 한 달 단위로 한도를 정할 수 있어요."
+      "value": "팀 API 키를 쓰는 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "의 사용 한도를 팀이 정해요. 기본은 제한 없음이에요. 하루나 한 달 단위로 한도를 정할 수 있어요."
     }
   ],
   "settings.aiLimits.errorEmpty": [
@@ -858,8 +892,12 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.rowHint": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "도우미 사용량의 하루·한 달 한도를 정하고 사용량을 봐요."
+      "value": "의 하루·한 달 사용 한도를 정하고 사용량을 봐요."
     }
   ],
   "settings.aiLimits.save": [
@@ -948,13 +986,73 @@ export const catalog: MessageCatalog = {
   "settings.aiLimits.searchHint": [
     {
       "type": 0,
-      "value": "넘으면 새로 시작할 때까지 도우미가 웹 검색 없이 답해요."
+      "value": "넘으면 새로 시작할 때까지 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 웹 검색 없이 답해요."
     }
   ],
   "settings.aiLimits.stopHint": [
     {
       "type": 0,
-      "value": "넘으면 도우미가 멈추고 다른 에이전트에게 맡기는 버튼이 나와요."
+      "value": "넘으면 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 멈추고 다른 에이전트에게 맡기는 버튼이 나와요."
     }
   ],
   "settings.aiLimits.title": [
@@ -1086,8 +1184,34 @@ export const catalog: MessageCatalog = {
   ],
   "settings.aiLimits.usdNoUsageYet": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 한 번 답한 뒤에 켤 수 있어요."
+      "value": " 한 번 답한 뒤에 켤 수 있어요."
     }
   ],
   "settings.aiLimits.usdOfLimit": [
@@ -10704,28 +10828,97 @@ export const catalog: MessageCatalog = {
       "value": "업데이트 받는 중"
     }
   ],
+  "settings.updates.cardDownloading": [
+    {
+      "type": 0,
+      "value": "받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.cardDraftStays": [
+    {
+      "type": 0,
+      "value": "쓰던 글은 그대로 남아요"
+    }
+  ],
   "settings.updates.cardSeeAll": [
     {
       "type": 0,
       "value": "전체 보기"
     }
   ],
-  "settings.updates.cardSublineAvailable": [
+  "settings.updates.cardStopAtLeast": [
     {
       "type": 0,
-      "value": "받는 동안에도 앱은 그대로 쓸 수 있어요"
+      "value": "하던 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 이상이 멈춰요"
     }
   ],
-  "settings.updates.cardSublineInstalling": [
+  "settings.updates.cardStopMixed": [
     {
       "type": 0,
-      "value": "앱은 그대로 쓸 수 있어요"
+      "value": "하던 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요"
     }
   ],
-  "settings.updates.cardSublineRestart": [
+  "settings.updates.cardStopSessions": [
     {
       "type": 0,
-      "value": "쓰던 글은 그대로 남아 있어요"
+      "value": "작업 세션 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요"
+    }
+  ],
+  "settings.updates.cardStopTerminals": [
+    {
+      "type": 0,
+      "value": "터미널 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 멈춰요"
+    }
+  ],
+  "settings.updates.cardStopUnknown": [
+    {
+      "type": 0,
+      "value": "하던 일이 멈출 수 있어요"
     }
   ],
   "settings.updates.cardTitleAvailable": [
@@ -10754,32 +10947,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "업데이트하지 못했어요"
-    }
-  ],
-  "settings.updates.cardTitleInstalling": [
-    {
-      "type": 0,
-      "value": "새 버전을 받는 중"
-    }
-  ],
-  "settings.updates.cardTitleRestart": [
-    {
-      "type": 0,
-      "value": "다시 시작할까요?"
-    }
-  ],
-  "settings.updates.cardTransition": [
-    {
-      "type": 1,
-      "value": "from"
-    },
-    {
-      "type": 0,
-      "value": " → "
-    },
-    {
-      "type": 1,
-      "value": "to"
     }
   ],
   "settings.updates.checkAction": [

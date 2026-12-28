@@ -672,7 +672,7 @@ export const catalog: MessageCatalog = {
   "aiHub.defaults.unsetSummaryTopKey": [
     {
       "type": 0,
-      "value": "첫 인사는 목록 맨 위의 팀 API 키로 만들어요. 채널 요약은 여기서 AI를 고를 때까지 만들지 않아요."
+      "value": "첫 인사와 채널 요약도 팀 에이전트와 같은 AI로 만들어요."
     }
   ],
   "aiHub.defaults.unsetTeamAgentAbsent": [

@@ -989,12 +989,6 @@ export const catalog: MessageCatalog = {
       "value": "Channel message text is sent."
     }
   ],
-  "memory.notice.defaultModel": [
-    {
-      "type": 0,
-      "value": "The AI service’s default model"
-    }
-  ],
   "memory.notice.deletedMessages": [
     {
       "type": 0,

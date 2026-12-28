@@ -121,7 +121,7 @@ const ROLE_IDS = [
 ];
 
 describe('행은 확인된 뒤에만 선다', () => {
-  it('관리자가 켠 도우미에게만 선다: 가방 403·꺼진 도우미·멤버 없음은 서지 않는다', async () => {
+  it('관리자가 켠 팀 AI에게만 선다: 가방 403·꺼진 팀 AI·멤버 없음은 서지 않는다', async () => {
     const entry = (data: Promise<unknown>) => {
       mockBag.mockReset();
       mockBag.mockReturnValue(data);
@@ -156,11 +156,23 @@ describe('행은 확인된 뒤에만 선다', () => {
     hook.unmount();
 
     render(withClient(<TeamAiHelperSettingRow helperName="비서봇" onPress={() => {}} />));
-    expect(screen.getByLabelText('도우미, 비서봇')).toBeTruthy();
+    // 행의 제목이 그 이름이다: 같은 이름을 오른쪽 값으로 되풀이하지 않는다(#8097).
+    expect(screen.getAllByText('비서봇')).toHaveLength(1);
   });
 });
 
 describe('이름과 할 수 있는 일', () => {
+  it('장의 제목과 고지는 그 워크스페이스의 이름으로 부른다 (#8097)', async () => {
+    roster = [{...HELPER_MEMBER, displayName: '라봇'} as RosterMember];
+    page();
+    await screen.findByTestId('team-ai-helper-name');
+    expect(screen.getAllByText('라봇').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('team-ai-helper-role-files-detail').props.children).toContain('파일을 켜면 라봇이 읽은 ');
+    expect(screen.getByTestId('team-ai-helper-role-memory-detail').props.children).toContain('기억을 켜면 라봇이 찾은 ');
+    expect(screen.getByText(/끄면 라봇이 그 일을 하지 않아요/)).toBeTruthy();
+    expect(screen.queryByText(/도우미|코메토/)).toBeNull();
+  });
+
   it('일곱 묶음이 모두 켜져 있고 chat_read는 잠겨 있으며, 파일·기억 옆에 고지가 보인다. 부르는 이름 줄이 서 있다', async () => {
     page();
     await screen.findByTestId('team-ai-helper-name');

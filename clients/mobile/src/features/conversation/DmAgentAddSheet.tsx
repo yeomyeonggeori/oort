@@ -1,24 +1,21 @@
 import type {Directory} from '@momo/core/features/workspace/directory';
-import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
-import type {RosterMember} from '@momo/core/lib/api';
-import React, {useState} from 'react';
-import {StyleSheet} from 'react-native';
+import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import {Sentence} from '../../design/atoms';
 import {PageSheet, usePageSheetAction} from '../../design/PageSheet';
 import {SheetHeader} from '../../design/SheetChrome';
-import {GroupCard, ListRow, SheetScroll} from '../../design/sheetParts';
+import {GroupCard, SheetScroll} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {font, line, type Palette} from '../../design/tokens';
+import {DM_AGENTS, font, line, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {Avatar} from './Avatar';
+import {AgentPickList} from '../agents/AgentPickList';
+import type {DmAgentCalls} from './useDmAgents';
 
-/** DM 정보의 「에이전트 추가」가 여는 고르는 시트(#8126). 고르면 시트가 내려가고 입력창에 @이름이 들어가 있다 — 까닭은 `dmAgentAdd.ts`. */
+/** 대화 정보의 「에이전트 추가」가 여는 고르는 시트(#8126). 줄은 머리의 판과 같은 목록이고 고르면 끝이다. */
 export interface DmAgentAdd {
-  candidates: readonly RosterMember[];
-  /** 입력창에 @이름을 넣는다. 쓰던 글이 있어 넣지 못했으면 거짓이다. */
-  onPick: (agent: RosterMember) => boolean;
-  /** 넣었고 시트도 내려갔다 — 대화로 돌아가 입력창에 초점을 준다. */
-  onPicked: () => void;
+  calls: DmAgentCalls;
+  /** 글 없이 부르는 길이 없는 서버라 입력창에 @이름을 넣었고 시트도 내려갔다 — 대화로 돌아가 입력창에 초점을 준다. */
+  onWritten: () => void;
 }
 
 export function DmAgentAddSheet({
@@ -53,33 +50,29 @@ function Candidates({add, directory}: {add: DmAgentAdd; directory: Directory}): 
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const afterClose = usePageSheetAction();
-  const [blocked, setBlocked] = useState(false);
+  const {calls} = add;
   return (
-    <SheetScroll testID="dm-agent-add-scroll" scrollToTopWhen={blocked}>
-      {blocked ? (
-        <Sentence accessibilityRole="alert" style={styles.blocked} testID="dm-agent-add-blocked">
-          {formatMessage('mobile.profile.addAgentBlocked')}
-        </Sentence>
-      ) : (
-        <Sentence style={styles.lead} testID="dm-agent-add-lead">
-          {formatMessage('mobile.profile.addAgentLead')}
+    <SheetScroll testID="dm-agent-add-scroll" scrollToTopWhen={calls.error !== null}>
+      {calls.error === null ? null : (
+        <Sentence accessibilityRole="alert" style={styles.error} testID="dm-agent-add-error">
+          {calls.error}
         </Sentence>
       )}
-      <GroupCard inset={AVATAR_SIZE} testID="dm-agent-add-list">
-        {add.candidates.map(agent => (
-          <ListRow
-            key={agent.id}
-            title={agent.displayName}
-            detail={`@${agent.handle}`}
-            leading={<Avatar directory={directory} memberId={agent.id} />}
-            leadingWidth={AVATAR_SIZE}
-            onPress={() => {
-              if (add.onPick(agent)) afterClose(add.onPicked);
-              else setBlocked(true);
+      <GroupCard testID="dm-agent-add-list">
+        <View style={styles.list}>
+          <AgentPickList
+            picks={calls.picks}
+            directory={directory}
+            actionLabel={formatMessage('chat.dmAgents.call')}
+            actionSpoken={name => formatMessage('chat.dmAgents.callAria', {name})}
+            pendingId={calls.pendingId}
+            onPick={agent => {
+              void calls.call(agent).then(outcome => {
+                if (outcome === 'written') afterClose(add.onWritten);
+              });
             }}
-            testID={`dm-agent-add-${agent.id}`}
           />
-        ))}
+        </View>
       </GroupCard>
     </SheetScroll>
   );
@@ -87,6 +80,7 @@ function Candidates({add, directory}: {add: DmAgentAdd; directory: Directory}): 
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    lead: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
-    blocked: {fontSize: font.label, lineHeight: line.label, color: color.dangerText},
+    // 목록의 줄은 판 안에 서게 그려졌다. 카드에서도 같은 안쪽을 준다.
+    list: {padding: DM_AGENTS.panelPad},
+    error: {fontSize: font.label, lineHeight: line.label, color: color.dangerText},
   });

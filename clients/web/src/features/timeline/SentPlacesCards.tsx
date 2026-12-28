@@ -1,5 +1,6 @@
 import { Lock, Send } from "lucide-react";
-import { channelLabel } from "@momo/core/features/workspace/directory";
+import { channelLabelParts, labelName, labelSpoken } from "@momo/core/features/workspace/directory";
+import { DmNameWithAgents } from "@/features/common/DmAgentTag";
 import { uuidEq, type Channel, type Message, type SentPlace, type SentPlacesEntry } from "@momo/core/lib/api";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { messageAnchorPath, searchHitPath } from "@/features/inbox/anchor";
@@ -67,7 +68,9 @@ export function SentPlacesCards({
             </div>
           );
         }
-        const name = channelLabel(formatMessage, channel, directory, selfMemberId ?? "");
+        const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId ?? "");
+        // 조사가 붙는 문장이라 이름은 사람의 것이고, 함께 있는 에이전트는 문장 뒤의 이름표다(#8126).
+        const sentTo = formatMessage("timeline.sentPlaces.sentTo", { channel: channel.kind === "dm" ? labelName(parts) : `#${labelName(parts)}` });
         const href = sentPlaceHref(place);
         const clock = place.state === "ready" && typeof place.createdAtMs === "number" ? timeLabel(place.createdAtMs) : null;
         return (
@@ -75,7 +78,11 @@ export function SentPlacesCards({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1 text-meta font-medium text-ink">
                 <Send className="size-3 shrink-0 text-ink-muted" aria-hidden="true" />
-                <span className="min-w-0 truncate">{formatMessage("timeline.sentPlaces.sentTo", { channel: channel.kind === "dm" ? name : `#${name}` })}</span>
+                {parts.agents ? (
+                  <DmNameWithAgents channelId={channel.id} name={sentTo} handle={null} agents={parts.agents} spoken={labelSpoken(formatMessage, parts, directory, sentTo)} />
+                ) : (
+                  <span className="min-w-0 truncate">{sentTo}</span>
+                )}
                 {clock !== null && <span className="shrink-0 text-meta font-normal text-ink-muted">{clock}</span>}
               </div>
               <p className="mt-px truncate text-meta text-ink-muted">{verdictOf(place.messageId) === null ? excerptOf(place, formatMessage) : formatMessage("moderation.hidden.text")}</p>
