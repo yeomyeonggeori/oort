@@ -84,6 +84,7 @@ const DOORS: &[(&str, &str, Window)] = &[
     ("bins/momo-server/src/routes/agent_port_tools.rs", "jobs_claim", Leaves { by: REFRESH, after: &["claim_open_jobs_in_tx", "projected_job_payload", "strip_job_content", "narrow_work_snapshot_to_thread_in_tx", "hold_job_snapshot_to_read_floor"], before: None }),
     ("bins/momo-server/src/routes/agent_port_tools.rs", "signal_job_tool_gate", Stays("whether it is a signal's")),
     ("bins/momo-server/src/routes/agent_runs.rs", "assemble_progress_in_tx", Stays("which run stands where in the line")),
+    ("bins/momo-server/src/routes/agent_wake.rs", "tell_next_in_tx", Stays("whether a job waits")),
     ("bins/momo-server/src/routes/hosted_agent_connections.rs", "agent_liveness", Stays("since when a job waits")),
     ("bins/momo-server/src/routes/hosted_agent_connections.rs", "attach_liveness", Stays("since when a job waits")),
 ];
