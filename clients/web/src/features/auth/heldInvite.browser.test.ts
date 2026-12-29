@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
 // 웹으로 온 초대: 새로 고쳐도 남고, 끝나면 0 (ADR-0243 D9 · I-10 · 받아들임 10, #4253) — 진짜 앱을 진짜 엔진에서.
@@ -18,7 +14,6 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 // 서버는 `/v1/**`를 가로챈 고정 응답이다. 엔진이 없으면 건너뛴다(다른 브라우저 시험과 같은 규약).
 // =============================================================================
 
-const WEB_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CODE = "Ab3-_xYz0123456789abcdefghij01";
 const WS = "00000000-0000-7000-8000-000000000001";
 const CHANNEL = "00000000-0000-7000-8000-000000000201";
@@ -26,35 +21,25 @@ const ME = { id: "019f94e3-7a10-79cd-9dee-208f47edd9a8", workspaceId: WS, kind: 
 const SESSION = { accessToken: "fixture", refreshToken: "fixture", member: ME, realtimeWebSocketUrl: "ws://fixture.invalid/connection/websocket" };
 
 const browsers = new Map<EngineName, Browser>();
-let vite: ViteDevServer | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-held-invite-vite-"));
-  vite = await createServer({
-    root: WEB_ROOT,
-    cacheDir,
-    logLevel: "silent",
-    server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
-  });
-  await vite.listen();
-  const address = vite.httpServer!.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch({ headless: true }));
-  // 차가운 첫 열기(의존성 묶기 · 변환)는 여기서 치른다. 셸까지 데운다.
-  const { context, page } = await openApp(ENGINES[0]!, { signedIn: true });
-  await page.getByTestId("workspace-current").waitFor({ state: "attached", timeout: 150_000 });
-  await context.close();
+  spa = await acquireSpaOrigin({ logLevel: "silent" });
+  origin = spa.origin;
+  for (const engine of ENGINES) browsers.set(engine, await acquireBrowser(engine));
+  if (!spa.isDist) {
+    // 개발 서버일 때만 차가운 첫 열기(의존성 묶기 · 변환)를 미리 치른다.
+    const { context, page } = await openApp(ENGINES[0]!, { signedIn: true });
+    await page.getByTestId("workspace-current").waitFor({ state: "attached", timeout: 150_000 });
+    await context.close();
+  }
 }, 180_000);
 
 afterAll(async () => {
   for (const browser of browsers.values()) await browser.close();
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+  await spa?.close();
 }, 60_000);
 
 const json = (route: Route, body: unknown, status = 200) =>
@@ -107,15 +92,50 @@ async function openApp(engine: EngineName, { signedIn = false, path = "/" } = {}
     }
   });
   if (signedIn) {
-    await page.goto(origin, { waitUntil: "domcontentloaded" });
-    await page.getByTestId("connect-entry-submit").click();
-    await context.route("**/v1/auth/login", (route) => json(route, SESSION));
-    await page.getByTestId("login-email").fill("dohyeon@example.test");
-    await page.getByTestId("login-password").fill("fixture-only");
-    await page.getByTestId("login-submit").click();
-    await page.getByTestId("workspace-current").waitFor({ state: "attached", timeout: 150_000 });
+    await page.addInitScript(
+      ({ server, workspaceId, member }) => {
+        try {
+          if (sessionStorage.getItem("fixture.seeded")) return;
+          localStorage.setItem("momo.web.server.v1", server);
+          localStorage.setItem(
+            "momo.accounts.ledger.v1",
+            JSON.stringify({
+              version: 1,
+              lastSlot: 1,
+              rows: [
+                {
+                  slot: 1,
+                  generation: "g1",
+                  origin: server,
+                  base: server,
+                  workspaceId,
+                  memberId: member.id,
+                  workspaceName: "새벽팀",
+                  addedAtMs: 1,
+                  state: "ok",
+                },
+              ],
+            })
+          );
+          localStorage.setItem(
+            "momo.web.session.v1",
+            JSON.stringify({
+              refreshToken: "fixture",
+              realtimeWebSocketUrl: "ws://fixture.invalid/connection/websocket",
+              accountGeneration: "g1",
+              member,
+            })
+          );
+          sessionStorage.setItem("fixture.seeded", "1");
+        } catch {
+          /* ignore */
+        }
+      },
+      { server: origin, workspaceId: WS, member: ME }
+    );
   }
-  if (path !== "/" || !signedIn) await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+  await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+  if (signedIn) await page.getByTestId("workspace-current").waitFor({ state: "attached", timeout: 120_000 });
   return { context, page, heard, joins };
 }
 
@@ -175,14 +195,13 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
   }, 120_000);
 
   it.each(["새로 연 주소", "# 뒤만 바뀐 주소"])("로그인한 채 · %s: 확인 창이 서고, 새로 고쳐도 서고, 닫으면 0이다", async (arrival) => {
-    const { context, page, heard, joins } = await openApp(engine, { signedIn: true });
+    const { context, page, heard, joins } = await openApp(engine, {
+      signedIn: true,
+      path: arrival === "새로 연 주소" ? `/#join?code=${CODE}` : "/",
+    });
     const dialog = page.locator('[data-testid="add-workspace-dialog"][data-step="link"]');
     try {
-      if (arrival === "새로 연 주소") {
-        // 다른 쪽을 거쳐 온다: 같은 쪽에서 가면 `#` 뒤만 바뀐 것이 된다.
-        await page.goto("about:blank");
-        await page.goto(`${origin}/#join?code=${CODE}`, { waitUntil: "domcontentloaded" });
-      } else {
+      if (arrival !== "새로 연 주소") {
         await editHash(page, `join?code=${CODE}`);
       }
       await dialog.waitFor();
