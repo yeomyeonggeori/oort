@@ -304,27 +304,30 @@ describe('그대로 말하는 것', () => {
     expect(busyWords()).toEqual(['작업 중…']);
   });
 
-  it('「앞에 N건」은 한 번만 선다: 글 아래 줄이 보이면 입력창 위가 비켜서고, 화면 밖이면 이어 말한다. 칸은 그대로다', async () => {
+  it('「앞에 N건」은 한 번만 선다: 글 아래 줄이 보이면 입력창 위가 비켜서고(빈 자리도 없다), 화면 밖이면 이어 말한다', async () => {
     world.rows.push(said(TALK, 2, ME, '표지도 골라 주세요'));
     world.runs = [waiting(TALK, COMETTO, {ours: 'mine'})];
     await openTalk(TALK);
     await frame(TALK, COMETTO, 'queued', NEXT_RUN);
     await pass(400);
     expect(screen.getByTestId('request-waiting-line').props.accessibilityLabel).toBe('코메토 · 앞에 1건');
-    const rail = () => [screen.queryByTestId('composer-working') !== null, screen.queryByTestId('rail-fade') !== null, StyleSheet.flatten(screen.getByTestId('composer-rail').props.style).height];
-    const high = rail()[2];
+    const rail = () => [
+      screen.queryByTestId('composer-working') !== null,
+      screen.queryByTestId('rail-fade') !== null,
+      screen.queryByTestId('composer-rail') !== null,
+    ];
     // 잴 수 없으면 둘 다 말한다: 아무도 말하지 않는 것보다 낫다.
-    expect(rail()).toEqual([true, true, high]);
+    expect(rail()).toEqual([true, true, true]);
     expect(screen.getByTestId('composer-working-text')).toHaveTextContent('코메토 · 앞에 1건');
     mockLineTop = 1_000;
     await scrollTo(700);
-    expect(rail()).toEqual([false, false, high]);
+    expect(rail()).toEqual([false, false, false]);
     // 위로 지나가 머리 뒤에 들면, 아래로 지나가 도크 뒤에 들면 입력창 위가 말한다.
     await scrollTo(990);
-    expect(rail()).toEqual([true, true, high]);
+    expect(rail()).toEqual([true, true, true]);
     await scrollTo(700);
     await scrollTo(340);
-    expect(rail()).toEqual([true, true, high]);
+    expect(rail()).toEqual([true, true, true]);
   });
 
   it('승인을 기다리는 동안에는 줄이 없고 글 아래가 말한다', async () => {
@@ -459,8 +462,8 @@ describe('채널', () => {
       await start(channelId, [work(channelId, agent)]);
       expect(screen.getByTestId(doing)).toHaveTextContent('사진 고르는 중');
       expect([busyWords(), chips()]).toEqual([['사진 고르는 중'], []]);
-      // 입력창 위의 칸은 남고 글과 띠만 빈다: 아무것도 움직이지 않는다.
-      expect([screen.queryByTestId('composer-working'), screen.queryByTestId('rail-fade'), screen.queryByTestId('composer-rail') !== null]).toEqual([null, null, true]);
+      // 비켜선 줄은 자리도 남기지 않는다(#8126): 칸이 처음부터 없으니 줄이 서고 져도 목록은 움직이지 않는다.
+      expect([screen.queryByTestId('composer-working'), screen.queryByTestId('rail-fade'), screen.queryByTestId('composer-rail')]).toEqual([null, null, null]);
       expect(row(agent)!.props.accessibilityHint).toBe('일하는 에이전트 보기');
       fireEvent.press(row(agent)!);
       expect(await screen.findByTestId('composer-working-sheet')).toBeTruthy();

@@ -421,6 +421,9 @@ const PROGRESS_PX = 1;
  */
 const ENTRY_QUIET_MS = 150;
 
+/** 방금 부른 글 아래에 줄이 설 자리를 비워 두는 시간. 실행 소식의 첫 읽기가 이 안에 온다. */
+const REQUEST_SLOT_WAIT_MS = 15_000;
+
 /**
  * 진입 베일이 목록을 가리는 시간의 상한 (#5403). 진입이 앉기(`settleEntry`)를 기다리다 이 시간이 지나면 어떤 이유로든 목록을 보인다 - 앉음의 신호가
  * 오지 않는 길(진입이 앉기 전에 끊긴 수렴, 짧아서 움직일 것이 없는 목록)이 있어도 베일이 목록을 영영 가리지 않는다. 시뮬레이터 실측(`DM-STEADY-ENTER`, 영상):
@@ -3552,6 +3555,11 @@ function TimelineInner({
   // 에코가 확정본으로 바뀌어도 run 첫 읽기 전에 예약한 칸은 그대로 남아요. 한 번 줄이 선 칸도 남아요: 「앞에 n건」은 시작하는 순간 걷히므로
   // (ADR-0245 CQ7) 칸까지 걷으면 아래 글이 그때마다 밀려요. 1:1에서만 맨 아래 줄이 이어 말하는 동안 접혀요(`quietOf`, #8126).
   const reservedRequests = useRef(new Set<string>());
+  /** 스레드의 원글 아래에 에이전트의 글이 이미 섰는가. */
+  const rootAnswered = useMemo(
+    () => requestRootId !== undefined && messages.some(message => message.id !== requestRootId && memberFor(directory, message.authorMemberId)?.kind === 'agent'),
+    [requestRootId, messages, directory],
+  );
 
   // 보내지 못한 글이 여럿일 때의 알약(#5222 → #6838 P-8): 실패한 글이 둘 이상이면 **마지막 실패 줄 아래에** 한 번만 선다. 알약이 줄에 붙은 것이 아니라
   // 줄 **아래**의 형제라 줄의 모양(아이콘 둘)과 서로 건드리지 않는다. 거절된 글은 「모두 다시 보내기」에 세지 않는다.
@@ -3717,8 +3725,12 @@ function TimelineInner({
       const requestRuns = runsByMessage.get(requestKey) ?? NO_RUNS;
       const leadingRun = requestRuns.find(run => run.id === requestChips.get(requestKey)?.runIds[0]) ?? requestRuns[0];
       if (requestRuns.length > 0 || (channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
-        Date.now() - item.message.createdAtMs < 15_000)) reservedRequests.current.add(requestKey);
+        Date.now() - item.message.createdAtMs < REQUEST_SLOT_WAIT_MS)) reservedRequests.current.add(requestKey);
       const thinking = requestThoughts && (requestRootId === item.message.id || reservedRequests.current.has(requestKey));
+      const requestRun = requests.runForCard.get(requestKey) ?? thoughtProgress.get(requestKey);
+      // 스레드의 원글(#8126): 할 말이 없는 칸은 비워 두지 않고 접는다. 막 보내 곧 줄이 설 때만 자리를 남기고, 답이 서면 그 커밋에 접는다.
+      const slotSettled = requestRootId === item.message.id && requestRun === undefined &&
+        (rootAnswered || Date.now() - item.message.createdAtMs >= REQUEST_SLOT_WAIT_MS);
       const rowSignalState = lookupMessageSignalState(item.message, signalStates);
       const row = (
         <MessageRow
@@ -3790,9 +3802,9 @@ function TimelineInner({
           }
           requestChip={requestChips.get(requestKey)}
           requestCardTarget={leadingRun ? requests.cardFor(leadingRun) : undefined}
-          requestRun={requests.runForCard.get(requestKey) ?? thoughtProgress.get(requestKey)}
+          requestRun={requestRun}
           requestThinking={thinking}
-          requestQuiet={thinking ? quietOf(requests.runForCard.get(requestKey) ?? thoughtProgress.get(requestKey), item.message) : undefined}
+          requestQuiet={thinking ? (slotSettled ? 'folded' : quietOf(requestRun, item.message)) : undefined}
           // 필이 착지한 행에 초점을 줄 때만 읽는다(R1 M-3). 필이 없는 표면에서는
           // 모을 이유가 없다.
           registerRowNode={jumpPills ? registerRowNode : undefined}
@@ -3858,6 +3870,7 @@ function TimelineInner({
       requestChips,
       requestThoughts,
       requestRootId,
+      rootAnswered,
       quietOf,
       isOver,
       onOpenWork,
@@ -4256,7 +4269,7 @@ function TimelineInner({
   // 연결 상태를 따라 뒤집힌다(#4783). 자리를 비우지 않고 다른 뷰로 바꿔 끼워도 안 된다: iOS 가 내용 컨테이너를 잃는다
   // (`refresh.tsx` 의 `PullHeaderSlot`).
   const {refreshControl, scrollProps, notice, refreshing: pulledFrom, begin: beginRefresh, pull, pulling} = usePullRefresh(
-    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled, inset: contentTopInset, place: 'talkPull'},
+    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled, inset: contentTopInset},
   );
   // 맨 아래에서 끌어올려 새로고침(#8097). `onRefresh` 가 있으면 **늘** 받는다: 위 당김(`pullEnabled`)은 연결돼 있으면 이전 글을 끝까지 읽은 뒤에야 켜지는데,
   // 맨 아래는 이전 글과 무관하다. 요청 · 햅틱 · 상한 · 실패 안내는 위 당김과 한 벌이다.
@@ -4313,14 +4326,22 @@ function TimelineInner({
       {notice}
     </Animated.View>
   ) : null;
-  const onDragBegin = useCallback(() => {
-    onListDragBegin();
-    onFootDragBegin();
-  }, [onListDragBegin, onFootDragBegin]);
-  const onDragEnd = useCallback(() => {
-    onListDragEnd();
-    onFootDragEnd();
-  }, [onListDragEnd, onFootDragEnd]);
+  const onDragBegin = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onListDragBegin();
+      onFootDragBegin();
+      if (pullEnabled) scrollProps.onScrollBeginDrag?.(event);
+    },
+    [onListDragBegin, onFootDragBegin, pullEnabled, scrollProps],
+  );
+  const onDragEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onListDragEnd();
+      onFootDragEnd();
+      if (pullEnabled) scrollProps.onScrollEndDrag?.(event);
+    },
+    [onListDragEnd, onFootDragEnd, pullEnabled, scrollProps],
+  );
 
   // 내 말풍선의 색 흐름(#8126). 목록이 새로 설 때마다(방을 옮김 · 빈 상태에서 채워짐) 새 스크롤 뷰의 민 양을 네이티브로 잇고, 커밋마다 말풍선의
   // 자리를 다시 잰다 — 옛 글이 위에 붙는 커밋에서 자리와 민 양이 같은 화면에 바뀌어야 색이 번쩍이지 않는다.
@@ -4469,8 +4490,14 @@ function TimelineInner({
     const pulls = {
       ...withPullScroll(onFootScroll, pullEnabled ? scrollProps : undefined),
       ref: attachFoot,
-      onScrollBeginDrag: onFootDragBegin,
-      onScrollEndDrag: onFootDragEnd,
+      onScrollBeginDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        onFootDragBegin();
+        if (pullEnabled) scrollProps.onScrollBeginDrag?.(event);
+      },
+      onScrollEndDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        onFootDragEnd();
+        if (pullEnabled) scrollProps.onScrollEndDrag?.(event);
+      },
     };
     const control = onRefresh === undefined ? undefined : refreshControl;
     const emptyState = (

@@ -2,6 +2,7 @@
   "chat.composer.offline": "연결이 끊겨 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.",
   "chat.composer.placeholderPlace": "{name}에 메시지 보내기",
   "chat.composer.placeholderPerson": "{name}에게 메시지 보내기",
+  "chat.composer.placeholderGroup": "{name} 외 {count, number}명에게 메시지 보내기",
   "chat.composer.mentionAffordance": "@⁠로 부르기",
   "chat.composer.fieldLabelPlace": "{name}에 보낼 메시지",
   "chat.composer.fieldLabelPerson": "{name}에게 보낼 메시지",

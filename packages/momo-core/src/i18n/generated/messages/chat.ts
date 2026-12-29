@@ -104,6 +104,7 @@ export const messageKeys = [
   "chat.composer.mentionAffordance",
   "chat.composer.mentionTool",
   "chat.composer.offline",
+  "chat.composer.placeholderGroup",
   "chat.composer.placeholderPerson",
   "chat.composer.placeholderPlace",
   "chat.composer.secretKeyBlocked",
@@ -478,6 +479,10 @@ export const argumentSpecs = {
   "chat.composer.mentionAffordance": {},
   "chat.composer.mentionTool": {},
   "chat.composer.offline": {},
+  "chat.composer.placeholderGroup": {
+    "count": "number",
+    "name": "string"
+  },
   "chat.composer.placeholderPerson": {
     "name": "string"
   },
@@ -898,6 +903,7 @@ export interface MessageArgs {
   "chat.composer.mentionAffordance": Record<string, never>;
   "chat.composer.mentionTool": Record<string, never>;
   "chat.composer.offline": Record<string, never>;
+  "chat.composer.placeholderGroup": { count: number; name: string };
   "chat.composer.placeholderPerson": { name: string };
   "chat.composer.placeholderPlace": { name: string };
   "chat.composer.secretKeyBlocked": Record<string, never>;

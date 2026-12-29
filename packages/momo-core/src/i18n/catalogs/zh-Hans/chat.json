@@ -1,4 +1,7 @@
 {
+  "chat.composer.placeholderPlace": "在 {name} 中发消息",
+  "chat.composer.placeholderPerson": "给 {name} 发消息",
+  "chat.composer.placeholderGroup": "给 {name} 和其他{count, number}人发消息",
   "chat.typing.one": "{name} 正在输入",
   "chat.typing.two": "{name}、{second} 正在输入",
   "chat.typing.many": "{name} 和其他{count, number}人正在输入",

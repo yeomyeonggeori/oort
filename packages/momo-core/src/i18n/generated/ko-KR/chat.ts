@@ -857,6 +857,25 @@ export const catalog: MessageCatalog = {
       "value": "연결이 끊겨 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요."
     }
   ],
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명에게 메시지 보내기"
+    }
+  ],
   "chat.composer.placeholderPerson": [
     {
       "type": 1,

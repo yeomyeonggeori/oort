@@ -2,16 +2,24 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, Easing, StyleSheet, type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
 
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {ComettoPull, pullLook} from './brand/ComettoPull';
+import {OortLoader, pullCometOpacity} from './brand/OortLoader';
 import {EASE_OUT, PULL_FOOT} from './motion';
-import {PULL_HEADER_HEIGHT, PULL_SEEN, PULL_TRIGGER} from './pullRefresh';
+import {
+  PULL_HEADER_HEIGHT,
+  PULL_LOADER_SIZE,
+  PULL_SEEN,
+  PULL_TRIGGER_BOTTOM,
+  pullCrossed,
+} from './pullRefresh';
 import {pullBusyProps} from './refresh';
 
 // =============================================================================
-// 맨 아래에서 끌어올려 새로고침 (#8097, owner 2026-12-24 「맨아래에서 위로 올릴 때 새로고침」, 확정 시안 logo-motion B 「맨 아래에서」).
+// 맨 아래에서 끌어올려 새로고침 (#8097 · #8126).
 //
-// 대화가 맨 아래에 닿은 채로 손가락이 더 끌어올리면 입력칸 위의 틈에서 위 당김과 같은 로더가 올라오고, 위와 같은 거리(`PULL_TRIGGER`)에서 새로고침이 선다.
-// 여기는 **거리와 그림**만 안다: 요청 · 햅틱 · 상한 · 실패 안내는 `usePullRefresh` 한 벌이 두 끝을 함께 맡는다(`begin`).
+// 대화가 맨 아래에 닿은 채로 손가락이 더 끌어올리면 입력칸 위의 틈(56pt)에서 위 당김과 같은
+// 크기 34의 작은 혜성 로더가 올라오고, 아래 문턱(`PULL_TRIGGER_BOTTOM`, 100pt)을 넘는 순간
+// 새로고침이 선다. 여기는 **거리와 그림**만 안다: 요청 · 햅틱 · 상한 · 실패 안내는
+// `usePullRefresh` 한 벌이 두 끝을 함께 맡는다(`begin`).
 //
 // ## 손이 넘긴 것만 센다
 //
@@ -52,7 +60,8 @@ const makeNodes = () => {
   const over = Animated.subtract(Animated.add(offset, window), content);
   const lift = Animated.multiply(open, over.interpolate({inputRange: [0, PULL_HEADER_HEIGHT], outputRange: [PULL_HEADER_HEIGHT, 0], extrapolate: 'clamp'}));
   const gap = Animated.add(over.interpolate({inputRange: [0, 1], outputRange: [0, 1], extrapolateLeft: 'clamp', extrapolateRight: 'extend'}), lift);
-  const {ink, scale} = pullLook(over.interpolate({inputRange: [0, PULL_TRIGGER], outputRange: [0, 1], extrapolate: 'clamp'}), open);
+  const progress = over.interpolate({inputRange: [0, PULL_TRIGGER_BOTTOM], outputRange: [0, 1], extrapolate: 'clamp'});
+  const ink = pullCometOpacity(progress, open);
   return {
     offset,
     window,
@@ -60,10 +69,11 @@ const makeNodes = () => {
     open,
     fade,
     lift,
+    progress,
     look: {
       opacity: Animated.multiply(fade, ink),
       // 틈의 가운데에 선다.
-      transform: [{translateY: Animated.multiply(gap, -0.5)}, {scale}],
+      transform: [{translateY: Animated.multiply(gap, -0.5)}],
     },
   };
 };
@@ -99,9 +109,9 @@ export function usePullFoot({enabled, refreshing, onRefresh}: {
     ({nativeEvent: {contentOffset, contentSize, layoutMeasurement}}: ScrollEvent) => {
       const over = contentOffset.y + layoutMeasurement.height - contentSize.height;
       if (over <= 0 && !busy.current) setShown(false);
-      if (!enabled || !finger.current || over <= PULL_TRIGGER * PULL_SEEN.from) return;
+      if (!enabled || !finger.current || over <= PULL_TRIGGER_BOTTOM * PULL_SEEN.from) return;
       setShown(true);
-      if (over < PULL_TRIGGER || !armed.current) return;
+      if (!pullCrossed(over, PULL_TRIGGER_BOTTOM) || !armed.current) return;
       armed.current = false;
       onRefresh();
     },
@@ -141,12 +151,12 @@ export function usePullFoot({enabled, refreshing, onRefresh}: {
 }
 
 function Foot({nodes, refreshing}: {nodes: ReturnType<typeof makeNodes>; refreshing: boolean}): React.JSX.Element {
-  // 한 번 흔들리기 시작했으면 걷힐 때까지 흔들린다(`PullHeader` 와 같은 걸쇠).
+  // 한 번 돌기 시작했으면 걷힐 때까지 계속 돈다(`PullHeader` 와 같은 걸쇠).
   const spun = useRef(false);
   if (refreshing) spun.current = true;
   return (
     <Animated.View {...pullBusyProps(refreshing)} pointerEvents="none" style={[layout.foot, nodes.look]} testID="pull-refresh-foot">
-      <ComettoPull rolling={spun.current} place="talkPull" live testID="pull-refresh-foot-loader" />
+      <OortLoader size={PULL_LOADER_SIZE} progress={nodes.progress} spinning={spun.current} testID="pull-refresh-foot-loader" />
     </Animated.View>
   );
 }

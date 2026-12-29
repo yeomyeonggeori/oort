@@ -2,6 +2,7 @@
   "chat.composer.offline": "You're offline, so you can't send right now. Your draft stays here, and you can send it once you're connected.",
   "chat.composer.placeholderPlace": "Message {name}",
   "chat.composer.placeholderPerson": "Message {name}",
+  "chat.composer.placeholderGroup": "Message {name} and {count, plural, one {# other} other {# others}}",
   "chat.composer.mentionAffordance": "type @ to mention",
   "chat.composer.fieldLabelPlace": "Message to {name}",
   "chat.composer.fieldLabelPerson": "Message to {name}",

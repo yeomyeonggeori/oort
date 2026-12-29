@@ -112,11 +112,14 @@ afterEach(async () => {
 });
 
 describe('입력창 레일 칸 (#4620 A)', () => {
-  it('칸의 높이는 비어 있어도·한 에이전트여도·합친 줄이어도·끊긴 줄이어도 같다 — 줄이 서고 질 때 목록이 움직이지 않는 이유', () => {
+  it('비어 있을 때는 빈 16pt 자리를 남기지 않고, 줄이 서면 한 에이전트·합친 줄·끊긴 줄의 높이가 같다 (#4620 · #8126)', () => {
     const expected = railSlotHeight(Dimensions.get('window').fontScale);
+    // 비어 있으면 아무것도 그리지 않는다(빈 16pt 자리 없음).
+    const empty = render(slot(null));
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
+    empty.unmount();
     const heights: number[] = [];
     const cases = [
-      slot(null),
       slot(railOf([working()])),
       slot(railOf([working(), approval()])),
       slot(railOf([working()]), {live: false}),
@@ -126,7 +129,7 @@ describe('입력창 레일 칸 (#4620 A)', () => {
       heights.push(Number(flat('composer-rail').height));
       unmount();
     }
-    expect(heights).toEqual([expected, expected, expected, expected]);
+    expect(heights).toEqual([expected, expected, expected]);
     expect(CONV.agentRailSlot).toBe(line.meta);
     // 칸이 글자 배율을 따라 커지되 상한이 있다(바 단추와 같다).
     expect(railSlotHeight(1)).toBe(line.meta);
@@ -461,7 +464,7 @@ describe('레일을 누르면 시트가 열린다 (#4620 A)', () => {
     expect(screen.getByTestId('composer-working-sheet')).toBeTruthy();
     rerender(view(null));
     expect(screen.queryByTestId('composer-working-sheet')).toBeNull();
-    // 칸은 남는다(예약).
-    expect(screen.getByTestId('composer-rail')).toBeTruthy();
+    // 줄이 지면 칸도 자리를 남기지 않는다(#8126).
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
   });
 });
