@@ -363,7 +363,6 @@ describe('AC 1 — 두 입구 노출 · 타인 작업 차단 · 데스크탑 작
         runs={runs}
         requesterIdByRunId={requesterMap}
         live
-        reserved
         directory={DIRECTORY}
       />,
       {controller},
@@ -523,7 +522,6 @@ describe('AC 2 — 첫 시작 안내 1회 · 둘째 작업 교체 확인(취소 
         runs={runs}
         requesterIdByRunId={requesterMap}
         live
-        reserved
         directory={DIRECTORY}
       />,
       {controller},
