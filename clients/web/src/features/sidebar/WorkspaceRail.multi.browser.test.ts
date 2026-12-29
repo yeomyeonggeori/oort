@@ -539,43 +539,30 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
         throw new Error(`${tag}: ${JSON.stringify(seen)}`, { cause: err });
       }
     };
-    const cases = [[1280, "light"], [1280, "dark"], [390, "light"], [320, "dark"]] as const;
     const measured: string[] = [];
     for (const rig of rigs) {
-      const beforeByCase = new Map<string, Awaited<ReturnType<typeof geometry>>>();
-      const plain = await openSeededApp(rig, {
-        count: 3,
-        viewport: { width: 1280, height: 844 },
-        colorScheme: "light",
-      });
-      try {
-        await showRail(plain.page, `${rig.engine} plain`);
-        for (const [width, colorScheme] of cases) {
-          await plain.page.setViewportSize({ width, height: 844 });
-          await setColorScheme(plain.page, colorScheme);
-          await showRail(plain.page, `${rig.engine} ${width}px ${colorScheme} plain`);
-          beforeByCase.set(`${width}-${colorScheme}`, await geometry(plain.page));
+      for (const [width, colorScheme] of [[1280, "light"], [1280, "dark"], [390, "light"], [320, "dark"]] as const) {
+        const tag = `${rig.engine} ${width}px ${colorScheme}`;
+        const open = (idleReads: boolean) =>
+          openSeededApp(rig, {
+            count: 3,
+            viewport: { width, height: 844 },
+            colorScheme,
+            idleReads: idleReads ? { 2: "mentions", 3: "unread" } : undefined,
+          });
+        const plain = await open(false);
+        let before: Awaited<ReturnType<typeof geometry>>;
+        try {
+          await showRail(plain.page, `${tag} plain`);
+          before = await geometry(plain.page);
+        } finally {
+          await plain.context.close();
         }
-      } finally {
-        await plain.context.close();
-      }
-
-      const lit = await openSeededApp(rig, {
-        count: 3,
-        viewport: { width: 1280, height: 844 },
-        colorScheme: "light",
-        idleReads: { 2: "mentions", 3: "unread" },
-      });
-      try {
-        await showRail(lit.page, `${rig.engine} lit`);
-        await lit.page.getByTestId("workspace-tile-2-badge").waitFor({ state: "visible", timeout: 30_000 });
-        await lit.page.getByTestId("workspace-tile-3-dot").waitFor({ state: "visible", timeout: 30_000 });
-        for (const [width, colorScheme] of cases) {
-          const tag = `${rig.engine} ${width}px ${colorScheme}`;
-          await lit.page.setViewportSize({ width, height: 844 });
-          await setColorScheme(lit.page, colorScheme);
+        const lit = await open(true);
+        try {
           await showRail(lit.page, `${tag} lit`);
-          const before = beforeByCase.get(`${width}-${colorScheme}`)!;
+          await lit.page.getByTestId("workspace-tile-2-badge").waitFor({ state: "visible", timeout: 30_000 });
+          await lit.page.getByTestId("workspace-tile-3-dot").waitFor({ state: "visible", timeout: 30_000 });
           const after = await geometry(lit.page);
           expect(before.pill, tag).toBeNull();
           expect(before.dot, tag).toBeNull();
@@ -595,9 +582,9 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
           if (captureDir) {
             await lit.page.getByTestId("workspace-rail").screenshot({ path: join(captureDir, `rail-idle-${rig.engine}-${width}-${colorScheme}.png`) });
           }
+        } finally {
+          await lit.context.close();
         }
-      } finally {
-        await lit.context.close();
       }
     }
     console.info(measured.join("\n"));
