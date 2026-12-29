@@ -670,6 +670,11 @@ async fn a_long_answer_meets_its_limit_before_the_clock() {
         let said = office.said_by(office.cometto).await;
         assert_eq!(said.len(), 1);
         assert_eq!(said[0].matches('가').count(), come, "of {words}");
+        assert_eq!(
+            said[0].ends_with("[응답이 끊김]"),
+            come < words,
+            "of {words}"
+        );
         assert_eq!(limits(&claude), [3_000]);
         reset_instance(&office.su).await;
     }

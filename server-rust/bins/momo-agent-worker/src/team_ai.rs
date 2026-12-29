@@ -51,6 +51,7 @@ pub(crate) use delegate::HermesReply;
 mod quiet;
 mod task;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use momo_agent::{finish_run_in_tx, lock_gateway_run_in_tx, RunStatus, RunUsageReport};
@@ -89,6 +90,35 @@ use crate::{
     emit_awaiting_approval_agent_status, emit_terminal_agent_status, AgentWorker,
     ResolvedTransport, Settlement,
 };
+
+/// A plain answer is posted once. Keep only the output-limit signal from this call.
+#[derive(Default)]
+struct OutputLimit(AtomicBool);
+
+impl crate::provider::DeltaSink for OutputLimit {
+    fn text_delta(&self, _: &str) {}
+
+    fn stopped(&self, reason: &str) {
+        self.0.store(
+            matches!(reason, "length" | "max_tokens" | "max_output_tokens"),
+            Ordering::Relaxed,
+        );
+    }
+}
+
+fn plain_answer(text: &str, limited: bool) -> String {
+    // The same words as timeline.streamStop.cutOff. A single post has no open stream to close.
+    const MARK: &str = "\n\n[응답이 끊김]";
+    let text = text.trim();
+    let max = team_ai::ANSWER_CHARS_MAX;
+    if limited || text.chars().nth(max).is_some() {
+        let mut body: String = text.chars().take(max - MARK.chars().count()).collect();
+        body.push_str(MARK);
+        body
+    } else {
+        text.to_owned()
+    }
+}
 
 /// What the first read of a team-AI turn found.
 struct Gathered {
@@ -713,19 +743,29 @@ impl AgentWorker {
 
         // D4 pre-flight for an OAuth link (internal dogfood only): refresh first.
         let renews = transport.needs_refresh(crate::now_ms());
-        if renews && self.refresh_and_reseal(transport).await.is_err() {
-            return Some(
-                self.team_ai_fallback(
-                    job,
-                    payload,
-                    run_id,
-                    &requester,
-                    &gathered.candidates,
-                    FallbackReason::Slow,
-                    None,
-                )
-                .await,
-            );
+        if renews {
+            if let Err(error) = self.refresh_and_reseal(transport).await {
+                use crate::oauth::RefreshError;
+                let reason = match error {
+                    RefreshError::Rejected(_) | RefreshError::HttpStatus(401 | 403) => {
+                        FallbackReason::ProviderAuthFailed
+                    }
+                    RefreshError::HttpStatus(429) => FallbackReason::ProviderRateLimited,
+                    _ => FallbackReason::ProviderFailed,
+                };
+                return Some(
+                    self.team_ai_fallback(
+                        job,
+                        payload,
+                        run_id,
+                        &requester,
+                        &gathered.candidates,
+                        reason,
+                        None,
+                    )
+                    .await,
+                );
+            }
         }
         // #8092: and then read. Nothing is written up to here, and the request may have been edited or deleted while the
         // login's company was waited for.
@@ -1006,12 +1046,15 @@ impl AgentWorker {
                 .map(|message| message.content.chars().count())
                 .sum();
             let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
+            let limit = OutputLimit::default();
             let ask = || {
                 let left = deadline.saturating_sub(started.elapsed());
                 let cut = self.config.team_ai_model_timeout.min(left);
                 tokio::time::timeout(cut, async {
                     if attached.is_empty() {
-                        self.provider.complete(&transport.endpoint, &request).await
+                        self.provider
+                            .complete_streaming(&transport.endpoint, &request, &limit)
+                            .await
                     } else {
                         self.provider
                             .complete_with_images(&transport.endpoint, &request, &attached)
@@ -1045,7 +1088,7 @@ impl AgentWorker {
             }
             trace.model_calls += 1;
             let call_ms = millis(call_started);
-            let completion = match attempt {
+            let mut completion = match attempt {
                 Ok(Ok(completion))
                     if !(completion.text.trim().is_empty() && completion.tool_calls.is_empty()) =>
                 {
@@ -1078,13 +1121,11 @@ impl AgentWorker {
                         trace.web_searches,
                     );
                     trace.latency_ms = millis(started);
-                    let reason = if !attached.is_empty() && image_was_refused(&other) {
-                        FallbackReason::ImageRefused
-                    } else if started.elapsed() >= deadline && trace.model_calls > 1 {
-                        FallbackReason::TooLong
-                    } else {
-                        FallbackReason::Slow
-                    };
+                    let reason = model_failure(
+                        &other,
+                        !attached.is_empty(),
+                        started.elapsed() >= deadline && trace.model_calls > 1,
+                    );
                     return Some(
                         self.team_ai_fallback_traced(
                             job,
@@ -1116,6 +1157,7 @@ impl AgentWorker {
                 );
             }
             if completion.tool_calls.is_empty() {
+                completion.text = plain_answer(&completion.text, limit.0.load(Ordering::Relaxed));
                 break (completion, None);
             }
             // CV6 (#8097): a sensitive card and the hand-over to Hermes are decided from the request alone. With lines of
@@ -1477,19 +1519,12 @@ impl AgentWorker {
         }
 
         let Some(call) = call else {
-            // A plain answer. Bounded, posted as one message.
-            let text: String = completion
-                .text
-                .trim()
-                .chars()
-                .take(team_ai::ANSWER_CHARS_MAX)
-                .collect();
             return Some(
                 self.team_ai_finish(
                     job,
                     payload,
                     run_id,
-                    Some(text),
+                    Some(completion.text),
                     json!({}),
                     spend,
                     Ending::Answered,
@@ -2082,7 +2117,7 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            Some(reason.sentence().to_string()),
+            Some(reason.body(&props)),
             props,
             usage,
             Ending::Closed(reason.as_str()),
@@ -2152,7 +2187,7 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            Some(reason.sentence().to_string()),
+            Some(reason.body(&props)),
             props,
             usage,
             Ending::Closed(reason.as_str()),
@@ -2918,6 +2953,32 @@ fn left_on_the_bill<E>(
     }
 }
 
+/// Only a deadline means the answer was late. Never carry the provider's explanation into a turn.
+fn model_failure<E>(
+    attempt: &Result<Result<ChatCompletion, ProviderError>, E>,
+    has_image: bool,
+    tool_deadline: bool,
+) -> FallbackReason {
+    match attempt {
+        Ok(Err(ProviderError::HttpStatus(401 | 403, _))) => FallbackReason::ProviderAuthFailed,
+        Ok(Err(ProviderError::HttpStatus(429, _))) => FallbackReason::ProviderRateLimited,
+        _ if has_image && image_was_refused(attempt) => FallbackReason::ImageRefused,
+        Err(_)
+        | Ok(Err(
+            ProviderError::TimedOut(_)
+            | ProviderError::CutOff(_)
+            | ProviderError::HttpStatus(408, _),
+        )) => {
+            if tool_deadline {
+                FallbackReason::TooLong
+            } else {
+                FallbackReason::Slow
+            }
+        }
+        _ => FallbackReason::ProviderFailed,
+    }
+}
+
 /// The HTTP status a model company refused a call with — the number and nothing else: the company's own words
 /// may repeat what it was sent.
 fn refused_status<E>(attempt: &Result<Result<ChatCompletion, ProviderError>, E>) -> Option<u16> {
@@ -3013,7 +3074,7 @@ fn resolve_suggested_card_outcome(
         Some(Err(_refusal)) => {
             let reason = FallbackReason::CouldNotPropose;
             SuggestedCardResolution {
-                body: Some(reason.sentence().to_string()),
+                body: Some(reason.body(&fallback_props)),
                 props: fallback_props,
                 succeeded: false,
                 error_code: Some(reason.as_str()),
@@ -3119,8 +3180,7 @@ fn image_was_refused<E>(
     )
 }
 
-/// What a request keeps for the answer itself when it waits out a 429: below this the wait would only make
-/// the same 「제때 답하지 못했어요」 come later.
+/// Time reserved for the answer itself after waiting out a 429.
 const ANSWER_ROOM: std::time::Duration = std::time::Duration::from_secs(5);
 /// The longest a 429 is waited out, however much time the request has left: its seat is held meanwhile.
 const LONGEST_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
@@ -3162,6 +3222,64 @@ fn answer_props(props: Value, run_id: Uuid, label: Option<Value>) -> Value {
         }
     }
     props
+}
+
+#[cfg(test)]
+mod model_answer_tests {
+    use super::*;
+
+    #[test]
+    fn only_deadlines_count_as_slow() {
+        let failed = |error| model_failure(&Ok::<_, ()>(Err(error)), false, false);
+        for status in [500, 502, 503, 504, 599] {
+            assert_eq!(
+                failed(ProviderError::HttpStatus(status, "ignored".into())),
+                FallbackReason::ProviderFailed
+            );
+        }
+        assert_eq!(
+            failed(ProviderError::TimedOut(String::new())),
+            FallbackReason::Slow
+        );
+        assert_eq!(
+            failed(ProviderError::CutOff(String::new())),
+            FallbackReason::Slow
+        );
+        assert_eq!(
+            model_failure(&Err(()), false, true),
+            FallbackReason::TooLong
+        );
+        assert_eq!(
+            model_failure(&Ok::<_, ()>(Ok(ChatCompletion::default())), false, false),
+            FallbackReason::ProviderFailed
+        );
+    }
+
+    #[test]
+    fn the_responses_wire_reports_the_output_limit() {
+        let limit = OutputLimit::default();
+        let mut stream = crate::responses::ResponseStream::new();
+        let event = json!({"type":"response.incomplete", "response":{
+            "status":"incomplete", "incomplete_details":{"reason":"max_output_tokens"},
+            "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"partial"}]}]
+        }});
+        stream.push_to(format!("data: {event}\n\n").as_bytes(), &limit);
+        assert_eq!(stream.finish().unwrap().text, "partial");
+        assert!(limit.0.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn only_an_actual_cut_is_marked_and_the_mark_fits() {
+        let full = "가".repeat(team_ai::ANSWER_CHARS_MAX);
+        assert_eq!(plain_answer(&full, false), full);
+        for text in [
+            plain_answer(&format!("{full}나"), false),
+            plain_answer(&full, true),
+        ] {
+            assert!(text.ends_with("[응답이 끊김]"));
+            assert_eq!(text.chars().count(), team_ai::ANSWER_CHARS_MAX);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -3461,7 +3579,7 @@ mod suggested_card_gate_tests_6570 {
             );
             assert_eq!(
                 resolved.body.as_deref(),
-                Some(FallbackReason::CouldNotPropose.sentence()),
+                Some("그 요청은 카드로 만들지 못했어요. 이름이나 채널을 다시 확인하거나, 다른 에이전트에게 맡길 수 있어요."),
                 "{refusal:?}: must post the hand-off sentence"
             );
             assert_eq!(
