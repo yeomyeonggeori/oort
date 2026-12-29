@@ -320,15 +320,16 @@ it('로그아웃: 이 기기에서 먼저 지우고 서버에 알린다. 다시 
     mounts: ['shell down', 'connect'],
   });
   await launch();
-  expect(look()).toEqual({keychain: [], kept: {}, store: SIGNED_OUT_STORE, requests: [], mounts: ['connect']});
+  expect(look()).toEqual({keychain: [`read ${SERVICE}`], kept: {}, store: SIGNED_OUT_STORE, requests: [], mounts: ['connect']});
 });
 
 it('더해진 것은 둘이다: 장부 한 줄과 첫 칸의 서버 고정. 다른 칸은 켤 때 비어 있는지만 본다', async () => {
   await signIn();
   const {ledger, ...first} = extra();
+  const owner = JSON.stringify([SERVER, WS, MEMBER.id]);
   expect(first).toEqual({
-    keychain: [`write ${PIN} origin ${SERVER} AccessibleAfterFirstUnlockThisDeviceOnly`, `read ${PIN}`],
-    pin: SERVER,
+    keychain: [`delete ${PIN}`, `read ${PIN}`, `write ${PIN} origin ${owner} AccessibleAfterFirstUnlockThisDeviceOnly`, `read ${PIN}`],
+    pin: owner,
   });
   expect(JSON.parse(ledger!)).toEqual({
     version: 1,
@@ -351,7 +352,7 @@ it('더해진 것은 둘이다: 장부 한 줄과 첫 칸의 서버 고정. 다�
   await launch();
   expect(extra()).toEqual({
     keychain: [`read ${PIN}`, ...[2, 3, 4, 5, 6, 7, 8, 9].map(slot => `read ${SERVICE}.slot${slot}`)],
-    pin: SERVER,
+    pin: owner,
     ledger,
   });
   answers.push([200]);

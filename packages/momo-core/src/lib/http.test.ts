@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalog as koCatalog } from "../i18n/generated/ko-KR";
+import { coreHost, installCoreHost, resetCoreHost } from "../runtime/host";
 import { createMessageCopy } from "../testkit";
 import {
+  AuthRedirectRefused,
   LATE_WAKE_MS,
   NetworkError,
   fetchWithDeadline,
@@ -43,6 +45,36 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { "Content-Type": "application/json" },
   });
 }
+
+describe("credential response origin", () => {
+  const url = "https://team.example.com/v1/auth/login";
+  it("resolves a relative request before sending, even when the host changes during fetch", async () => {
+    const base = "https://team.example.com";
+    installCoreHost({ ...coreHost(), absoluteApiBase: () => base });
+    try {
+      vi.stubGlobal("fetch", async () => {
+        installCoreHost({ ...coreHost(), absoluteApiBase: () => "https://other.example.org" });
+        return { status: 200, ok: true, url, text: async () => "" };
+      });
+      await expect(fetchWithDeadline("/v1/auth/login", { redirect: "manual" })).resolves.toMatchObject({ ok: true });
+    } finally {
+      resetCoreHost();
+    }
+  });
+  it.each([{ redirect: "manual" as const }, { headers: { Authorization: crypto.randomUUID() } }])(
+    "refuses a final answer from another server before reading its body",
+    async (init) => {
+      const text = vi.fn();
+      vi.stubGlobal("fetch", async () => ({ status: 200, url: "https://team.example.com:444/login", text }));
+      await expect(fetchWithDeadline(url, init)).rejects.toMatchObject({ cause: expect.any(AuthRedirectRefused) });
+      expect(text).not.toHaveBeenCalled();
+    }
+  );
+  it.each(["", "https://TEAM.example.com:443/next"])("accepts an absent or same-origin final URL %s", async (final) => {
+    vi.stubGlobal("fetch", async () => ({ status: 200, ok: true, url: final, text: async () => "" }));
+    await expect(fetchWithDeadline(url, { redirect: "manual" })).resolves.toMatchObject({ ok: true });
+  });
+});
 
 describe("request deadline", () => {
   it("returns the answer, body and all, when the server responds", async () => {

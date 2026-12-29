@@ -22,7 +22,6 @@ import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
 import {resetAgentWorking} from '../src/features/agents/workingSignal';
 import {homeColumns, homeRowHeight, listenOrder} from '../src/features/home/latest/homeColumns';
 import {homeRows, initialOf, type HomeRow} from '../src/features/home/latest/homeRows';
-import {resetPhoneOnboardingMarksForTest} from '../src/features/onboarding/phoneOnboardingMarks';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {useLatestConversations, useListenToRooms} from '../src/features/home/latest/useLatestConversations';
 import {usePins, type PinOutcome} from '../src/features/home/latest/usePins';

@@ -1020,6 +1020,12 @@ export const catalog: MessageCatalog = {
       "value": "如需加入，请先在设置中退出登录，再重新打开此链接。"
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "如需加入，请先退出所有账号，再重新打开此链接。"
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1264,6 +1270,12 @@ export const catalog: MessageCatalog = {
       "value": " 的邀请"
     }
   ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "此账号已通过这个邀请加入。请向邀请你的人索取工作区的英文名称或新的邀请。"
+    }
+  ],
   "mobile.workspaces.locked": [
     {
       "type": 0,
@@ -1312,6 +1324,44 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "没有完成，请稍后再试。"
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 0,
+      "value": "要切换到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "吗？"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "先前登录的账号未发送的草稿会被删除。"
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "切换"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "正在切换…"
     }
   ],
   "mobile.workspaces.samePassword": [

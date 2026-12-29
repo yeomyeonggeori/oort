@@ -1,5 +1,5 @@
 // 계정 사이를 옮겨 간다 (#4289, ADR-0227 D4 · D5 · D7 · I-2 · I-3 · I-5 · I-8). 진짜 앱의 뿌리(`App.tsx`)와 진짜 저장소로 본다. 안쪽 화면만 짧은 것으로 바꿨다.
-import {authenticate, login, refreshSessionOutcome} from '@momo/core/lib/api';
+import {authenticate, login, refreshSessionOutcome, rotateAccountOutcome} from '@momo/core/lib/api';
 import {createDeferred} from '@momo/core/testkit';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import {onlineManager} from '@tanstack/react-query';
@@ -20,7 +20,7 @@ import {EMPTY_DRAFT, readDraft, writeDraft} from '../src/features/work/delegate/
 import {__peekEntryDraft, useHoldDraftOnEntry} from '../src/lib/entryDrafts';
 import {enqueueLiveActivityDeepLink, getPendingLiveActivityDeepLink} from '../src/liveActivity/linkInbox';
 import {addAccount} from '../src/session/accountMove';
-import {createWorkspace, type AccountsDoor} from '../src/session/accounts';
+import {createWorkspace, joinBeside, type AccountsDoor} from '../src/session/accounts';
 import {accountPort, copyAccountFace, getCurrentSlot} from '../src/storage/secureSession';
 import {attachmentSizeMemory} from '../src/storage/measureMemory';
 import {setServerBase} from '../src/storage/serverBase';
@@ -30,6 +30,16 @@ import {BASE_URL} from './testkit/ids';
 const A = person(1);
 const B = person(2);
 const C = person(3);
+const D = person(4);
+
+/** 더하는 문(`addingDoor.ts`). 닫힌 문도 시험한다. */
+const mockDoor = {open: true};
+jest.mock('../src/session/addingDoor', () => ({
+  __esModule: true,
+  get ADDING_OPEN() {
+    return mockDoor.open;
+  },
+}));
 
 /** 화면이 겪은 일의 차례: `누구 up|down @그때의 칸`. */
 const mockLog: string[] = [];
@@ -446,11 +456,71 @@ describe('화면이 부르는 문', () => {
     expect(await mockApp.door!.signOut(gone)).toEqual({ok: false, reason: 'gone'});
   });
 
-  it('더하는 문은 닫혀 있다: 아무것도 보내지 않는다', async () => {
-    expect(mockApp.door!.canAdd).toBe(false);
-    expect(await mockApp.door!.addByLogin({email: 'a@example.com', password: 'pw'})).toEqual({ok: false, reason: 'closed'});
-    expect(await mockApp.door!.addByInvite({code: 'c', email: 'a@example.com', password: 'pw'})).toEqual({ok: false, reason: 'closed'});
-    expect(server.said).toEqual([]);
+  describe('더하는 문', () => {
+    afterEach(() => {
+      mockDoor.open = true;
+    });
+
+    it('상수 하나로 열려 있다', () => {
+      expect(jest.requireActual('../src/session/addingDoor')).toEqual({ADDING_OPEN: true});
+    });
+
+    it('로그인이나 초대로 들어온 사람은 새 칸에 들고, 앞 사람들은 그대로다. 초대에는 넘긴 이름이 그대로 간다', async () => {
+      server = accountServer([A, B, C]);
+      const joins: Record<string, string>[] = [];
+      server.special = ({path, body}) => {
+        if (path !== '/v1/join') return undefined;
+        joins.push(body);
+        return {status: 200, body: {...server.issue(D), createdMember: true}};
+      };
+      expect(mockApp.door!.canAdd).toBe(true);
+      const byLogin = await doing(() => mockApp.door!.addByLogin({workspace: C.workspaceId, email: emailOf(C), password: 'pw', server: BASE_URL}));
+      expect(byLogin).toEqual({ok: true, value: {key: keyOf(C), existing: false}});
+      const byInvite = await doing(() => mockApp.door!.addByInvite({code: 'invite-1', email: emailOf(D), password: 'pw', displayName: C.displayName, server: BASE_URL}));
+      expect(byInvite).toEqual({ok: true, value: {key: keyOf(D), existing: false}});
+      expect(joins).toEqual([expect.objectContaining({code: 'invite-1', email: emailOf(D), displayName: C.displayName})]);
+      expect([getCurrentSlot(), needsLogin(), shell()]).toEqual([4, [false, false, false, false], `${D.displayName}: ${D.displayName}의 판`]);
+      // 이미 든 사람이면 늘지 않고 그 계정으로 바뀐다.
+      expect(await doing(() => mockApp.door!.addByLogin({email: emailOf(C), password: 'pw'}))).toEqual({ok: true, value: {key: keyOf(C), existing: true}});
+      expect([getCurrentSlot(), mockApp.door!.accounts.length]).toEqual([3, 4]);
+    });
+
+    it('다른 서버의 것은 비밀번호도 초대 코드도 보내기 전에 거절한다 (I-15)', async () => {
+      const there = {email: 'a@example.com', password: 'pw', server: 'https://other.example.com'};
+      expect(await mockApp.door!.addByLogin(there)).toEqual({ok: false, reason: 'otherServer'});
+      expect(await mockApp.door!.addByInvite({...there, code: 'c'})).toEqual({ok: false, reason: 'otherServer'});
+      expect([server.said, getCurrentSlot()]).toEqual([[], 2]);
+    });
+
+    it('아홉 줄 가운데 하나가 다시 로그인을 기다려도 빈 칸은 아니다: 초대를 보내지 않는다. 기다리던 사람은 돌아온다', async () => {
+      const people = Array.from({length: 9}, (_, at) => person(at + 1));
+      const last = people[8]!;
+      server = accountServer(people);
+      for (const who of people) await doing(() => add(who));
+      await doing(() => mockApp.door!.switchTo(keyOf(A)));
+      server.end(last);
+      await doing(() => rotateAccountOutcome(accountPort(9)));
+      expect(needsLogin().filter(Boolean)).toHaveLength(1);
+      server.said.length = 0;
+      const tenth = {code: 'invite-1', email: 'new@example.com', password: 'pw', server: BASE_URL};
+      expect(mockApp.door!.canAdd).toBe(false);
+      expect(await doing(() => mockApp.door!.addByInvite(tenth))).toEqual({ok: false, reason: 'full'});
+      expect(await doing(() => joinBeside(tenth))).toEqual({ok: false, reason: 'full'});
+      expect(server.said).toEqual([]);
+      expect(await doing(() => mockApp.door!.addByLogin({workspace: last.workspaceId, email: emailOf(last), password: 'pw'}))).toMatchObject({ok: true, value: {existing: true}});
+      expect([getCurrentSlot(), needsLogin().filter(Boolean)]).toEqual([9, []]);
+    });
+
+    it('닫으면 아무것도 보내지 않는다. 이미 든 계정은 그대로 오간다', async () => {
+      mockDoor.open = false;
+      await launch();
+      expect(mockApp.door!.canAdd).toBe(false);
+      expect(await mockApp.door!.addByLogin({email: 'a@example.com', password: 'pw'})).toEqual({ok: false, reason: 'closed'});
+      expect(await mockApp.door!.addByInvite({code: 'c', email: 'a@example.com', password: 'pw'})).toEqual({ok: false, reason: 'closed'});
+      expect(server.said).toEqual([]);
+      expect(await doing(() => mockApp.door!.switchTo(keyOf(A)))).toEqual({ok: true, value: undefined});
+      expect(shell()).toBe(`${A.displayName}: ${A.displayName}의 판`);
+    });
   });
 
   it('워크스페이스 만들기는 지금 계정으로 묻고, 까닭을 그대로 돌려준다', async () => {

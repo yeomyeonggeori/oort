@@ -4,6 +4,7 @@ import {
   login,
   probeDeviceLinkAccess,
   redeemDeviceLink,
+  type DeviceLinkRedeemResult,
   type LoginResponse,
 } from '@momo/core/lib/api';
 import {
@@ -28,7 +29,8 @@ import {
   deviceLinkFailureCopy,
   deviceLinkSasDigits,
 } from '@momo/core/features/auth/deviceLinkModel';
-import {classifyEntry, classifyScan} from '@momo/core/features/auth/entryInput';
+import {classifyEntry, classifyScan, pickEntryToken} from '@momo/core/features/auth/entryInput';
+import {originOfBase} from '@momo/core/lib/accountSet';
 import type {DeviceLinkPrefill, JoinPrefill} from '@momo/core/features/auth/deepLink';
 import {useCameraPermissions} from 'expo-camera';
 import {displayNameFromEmail} from '@momo/core/lib/api';
@@ -104,6 +106,9 @@ import {
   WELCOME_LINE_KEY,
   WELCOME_QR_LABEL_KEY,
 } from '../features/onboarding/phoneFlow';
+import {accountFailureCopy, joinBesideCopy} from '../features/workspace/accountCopy';
+import {ReplaceAccountSheet} from '../features/workspace/ReplaceAccountSheet';
+import {WorkspaceSheet} from '../features/workspace/WorkspaceSheet';
 import {formRevealOffset, type RevealSpan} from '../lib/formReveal';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
 import {isOnlineFromNetInfo} from '../query/queryClient';
@@ -112,6 +117,17 @@ import {failureMessageText, type FailureMessage} from '@momo/core/features/auth/
 import {SecretInput} from '../design/SecretInput';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import type {Newcomer} from '../session/accountMove';
+import {
+  joinBeside,
+  linkBeside,
+  othersRemain,
+  seatHeld,
+  signInBeside,
+  useAccounts,
+  type Entered,
+  type PhoneAccount,
+} from '../session/accounts';
 import {createMobileRememberedLogin} from '../storage/rememberedLogin';
 import {
   normalizeServerUrl,
@@ -224,6 +240,19 @@ import {
 // view, not the button, and a second thing scrolling the same list is the
 // fight #2604 spent a round untangling.
 //
+// ## While other accounts are still on this phone (#4289, ADR-0227)
+//
+// `beside`: this screen stands because one account's sign-in ended, and the
+// others keep their tokens and their drafts. Until they are gone it never calls
+// `setServerBase` (that ends every account on the phone): another server's
+// address, invite or QR is refused before anything is sent, a sign-in is seated
+// in its own slot (`signInBeside` · `joinBeside` · `linkBeside`), one member of
+// a workspace replaces another only after being asked, and the first screen, the
+// address field and the form each have the way back to the list. One sign-in is
+// asked for at a time: a link that arrives while an answer is awaited, or while
+// the question stands, waits for it. With nobody else here nothing below differs
+// from a phone that holds one sign-in (I-6).
+//
 // ## What this screen does NOT do when it succeeds
 //
 // It does not navigate. `login()` and `joinWithInvite()` both end in
@@ -243,6 +272,10 @@ interface Phase {
 
 const IDLE: Phase = {busy: false, failure: null};
 
+/** 남은 계정들과 다른 서버의 것이다. 워크스페이스 시트와 같은 문장이다. */
+const OTHER_SERVER_KEY = 'mobile.workspaces.otherServer';
+const OTHER_SERVER: ConnectFailure = {message: {key: OTHER_SERVER_KEY}, suggestSignIn: false, retryable: false};
+
 export default function ConnectScreen({
   sessionExpired = false,
 }: {
@@ -255,6 +288,21 @@ export default function ConnectScreen({
   const joinArrival = useJoinArrival();
   const launchLinkRead = useLaunchLinkRead();
   const deviceLinkArrival = useDeviceLinkArrival();
+  const {accounts} = useAccounts();
+  // 이 폰에 다른 계정이 남아 있다(머리의 「While other accounts…」).
+  const beside = othersRemain(accounts);
+  const elsewhere = useCallback(
+    // 주소가 적히지 않은 초대는 지금 서버의 것이다.
+    (url: string): boolean => beside && url !== '' && !isStoredServer(url),
+    [beside],
+  );
+  const [listOpen, setListOpen] = useState(false);
+  // 이미 든 워크스페이스에 다른 멤버로 들어왔다. 바꿀지 묻는 동안이다.
+  const [asking, setAsking] = useState<{
+    newcomer: Newcomer;
+    taken: () => void;
+    refused: (failure: ConnectFailure) => void;
+  } | null>(null);
 
   const [mode, setMode] = useState<ConnectMode>('signIn');
   // P1a 시작('welcome') · 한 칸 입력('entry') · 로그인/참여 폼('form').
@@ -268,6 +316,7 @@ export default function ConnectScreen({
   const [entry, setEntry] = useState(() => getServerBase() ?? '');
   // 저장된 주소가 그대로 든 칸은 사람이 친 칸이 아니다.
   const entryTyped = useRef(false);
+  const [entryInvite, setEntryInvite] = useState<JoinPrefill | null>(null);
   const [entryError, setEntryError] = useState<FailureMessage | null>(null);
   const [entryFocused, setEntryFocused] = useState(false);
   // An invite link filled the address and the code: they show as one chip.
@@ -287,8 +336,16 @@ export default function ConnectScreen({
   const emailTyped = useRef(false);
   const [email, setEmail] = useState(() => remembered.recall(getServerBase() ?? '') ?? '');
   const [password, setPassword] = useState('');
-  const [workspace, setWorkspace] = useState('');
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const passwordServer = useRef('');
+  const codeServer = useRef<string | null>(null);
+  // 비워 보내면 서버의 기본 워크스페이스로 간다. 다른 계정이 남아 있으면 방금 끝난 로그인의 워크스페이스로 채워 둔다: 그러지 않으면 남은 계정으로 들어갈 수 있다.
+  // 채워 둔 것은 그 계정이 이 폰에 있고 주소 칸이 그 서버인 동안만 선다: 앞 워크스페이스의 이름을 다른 서버에 말하지 않는다. 사람이 친 것은 비운 것까지 그대로다.
+  const ended = beside ? accounts.find(account => account.active && account.needsLogin) : undefined;
+  const [filledFrom, setFilledFrom] = useState(ended?.workspaceId ?? null);
+  const [typedWorkspace, setTypedWorkspace] = useState<string | null>(null);
+  const filled = accounts.find(account => account.workspaceId === filledFrom);
+  const workspace = typedWorkspace ?? (filled !== undefined && isStoredServer(serverUrl) ? placeOf(filled) : '');
+  const [workspaceOpen, setWorkspaceOpen] = useState(ended !== undefined);
   const [inviteCode, setInviteCode] = useState('');
   const [codeTyped, setCodeTyped] = useState(false);
   const [displayName, setDisplayName] = useState('');
@@ -299,6 +356,8 @@ export default function ConnectScreen({
   const [linkFailure, setLinkFailure] = useState<ConnectFailure | null>(null);
   // 기기 연결의 답을 기다리는 중이다. 되면 확인 번호 화면으로 간다.
   const [redeeming, setRedeeming] = useState(false);
+  // 남은 계정들 곁에서 떠 있는 기기 연결의 수. 기다리는 동안 찍은 것은 곧바로 거절되는데, 그것이 먼저 간 것의 기다림을 끝내지 않는다.
+  const linksInAir = useRef(0);
   const [sasWait, setSasWait] = useState<{
     session: LoginResponse;
     /** The server that issued `session` (`DeviceLinkRedeemResult.server`). */
@@ -307,6 +366,8 @@ export default function ConnectScreen({
     startedAt: number;
     expired: boolean;
     unreachable: boolean;
+    /** 남은 계정들 곁에서 받은 것이다: 확인되면 제 칸에 든다. */
+    beside: boolean;
   } | null>(null);
   const consumedLink = useRef<string | null>(null);
   const handledDeviceLink = useRef<typeof deviceLinkArrival>(null);
@@ -315,6 +376,13 @@ export default function ConnectScreen({
   serverNow.current = serverUrl;
   // 이 화면이 새 일을 시작한 횟수(초대가 칸을 채움 · 로그인이나 참여를 보냄). 먼저 보낸 기기 연결의 늦은 답이 새 일의 서버를 되돌리지 못하게 한다.
   const turn = useRef(0);
+  const standing = useRef(true);
+  useEffect(() => {
+    standing.current = true;
+    return () => {
+      standing.current = false;
+    };
+  }, []);
   // P1a가 서는 것만으로 카메라를 켜거나 권한을 묻지 않는다(#6728).
   // 권한 확인과 요청은 「QR로 로그인」을 누른 바로 그때 한다.
   const [, requestCameraPermission, getCameraPermission] =
@@ -462,9 +530,15 @@ export default function ConnectScreen({
     }
   }, [entryError, formatMessage]);
 
+  // 폼에 선 사람에게는 여기서 한 번 알린다. 첫 화면의 카드는 스스로 알린다(`EntryWelcome`).
+  useEffect(() => {
+    if (linkFailure === OTHER_SERVER && step === 'form') AccessibilityInfo.announceForAccessibility(formatMessage(OTHER_SERVER_KEY));
+  }, [linkFailure, step, formatMessage]);
+
   // Derived during render from the core, never stored. There is no second copy
   // of this answer to fall out of step with the field.
   const check = serverUrl.trim() === '' ? null : normalizeServerUrl(serverUrl);
+  const foreign = check?.ok === true && elsewhere(check.base);
   const joining = mode === 'join';
 
   // 서버가 바뀌면 그 서버에 기억한 이메일로 따라간다. 사람이 이메일 칸에 친 글자가 있으면 그것이 이긴다.
@@ -476,13 +550,55 @@ export default function ConnectScreen({
 
   const canSubmit =
     check?.ok === true &&
+    !foreign &&
     email.trim() !== '' &&
     password !== '' &&
     (!joining || inviteCode.trim() !== '') &&
     !phase.busy &&
     online;
 
+  /** 남은 계정들 곁으로 들어온 일의 끝. 됐으면 이 화면은 이미 내려가 있다. */
+  const settle = useCallback(
+    (
+      entered: Entered,
+      copy: (cause: unknown) => ConnectFailure,
+      refused: (failure: ConnectFailure) => void,
+      taken: () => void = noop,
+    ) => {
+      if (entered.ok) return taken();
+      if (entered.newcomer === undefined) return refused(accountFailureCopy(entered, copy));
+      // 물을 화면이 없다. 둔 채 가면 방금 받은 로그인이 서버에 남는다.
+      if (!standing.current) return entered.newcomer.giveUp();
+      setListOpen(false);
+      setPhase(IDLE);
+      setAsking({newcomer: entered.newcomer, taken, refused});
+    },
+    [],
+  );
+
+  // 주소 칸에서 바로 보내도, 마지막으로 각 값을 입력한 서버만 받는다.
+  const clearMovedFields = useCallback((next: string): FormRow | null => {
+    const to = serverIdentity(next);
+    const dropPassword = password !== '' && passwordServer.current !== to;
+    // A serverless invitation takes the first address the person confirms.
+    if (codeServer.current === null && normalizeServerUrl(next).ok) codeServer.current = to;
+    const dropCode = codeServer.current !== null && inviteCode !== '' && codeServer.current !== to;
+    if (dropPassword) setPassword('');
+    if (dropCode) {
+      setInviteCode('');
+      setCodeTyped(false);
+      setLinkFilled(false);
+    }
+    if (joining && dropCode) return 'code';
+    return dropPassword ? 'password' : null;
+  }, [inviteCode, joining, password]);
+
   const onSubmit = useCallback(async () => {
+    const cleared = clearMovedFields(serverUrl);
+    if (cleared) {
+      focusTextInput(fields.current[cleared]);
+      return;
+    }
     const checked = normalizeServerUrl(serverUrl);
     if (!checked.ok) {
       // The core wrote this sentence; it is shown rather than paraphrased.
@@ -490,14 +606,53 @@ export default function ConnectScreen({
       focusTextInput(fields.current.server);
       return;
     }
+    const refused = (failure: ConnectFailure) => {
+      setPhase({busy: false, failure});
+      // "이미 이 초대로 가입한 계정입니다. 로그인하세요." is an instruction, so
+      // the form follows it instead of leaving the person to find the toggle.
+      if (failure.suggestSignIn) {
+        setMode('signIn');
+        if (beside) {
+          // 어느 워크스페이스의 초대였는지는 서버가 말해 주지 않는다. 채워 둔 것은 앞 계정의 것이라 여기서는 틀린 곳이다.
+          setFilledFrom(null);
+          setWorkspaceOpen(true);
+          pendingFocus.current = 'workspace';
+        }
+      }
+      if (
+        !joining &&
+        'key' in failure.message &&
+        failure.message.key === 'auth.signIn.workspaceIdFormat'
+      ) {
+        // 워크스페이스 모양 400 뒤에는 접혀 있던 칸을 펼치고 초점을 옮긴다(#6555).
+        setWorkspaceOpen(true);
+        pendingFocus.current = 'workspace';
+      }
+    };
     setPhase({busy: true, failure: null});
-    turn.current += 1;
-    // Stored BEFORE the request: the core reads the base through the host port
-    // when it builds the URL — `login()` has no server argument, by design.
-    setServerBase(checked.base);
+    // 다른 서버라던 링크의 말은 이 로그인과 상관없다. 답을 기다리는 화면에 남겨 두지 않는다.
+    setLinkFailure(current => (current === OTHER_SERVER ? null : current));
+    // Beside other accounts nothing moves the server and one sign-in is asked for
+    // at a time, so a device link still in the air is not overtaken by this.
+    if (!beside) {
+      turn.current += 1;
+      // Stored BEFORE the request: the core reads the base through the host port
+      // when it builds the URL — `login()` has no server argument, by design.
+      setServerBase(checked.base);
+    }
     // Which row of progress dots M3 continues (#2820). Said before the request:
     // success unmounts this screen from inside `applyLogin`.
     noteConnectRoute(joining ? 'join' : 'signIn');
+    if (beside) {
+      const who = {email: email.trim(), password, server: checked.base};
+      if (joining) settle(await joinBeside({...who, code: inviteCode.trim(), displayName}), joinBesideCopy, refused);
+      else {
+        settle(await signInBeside({...who, workspace}), signInFailureCopy, refused, () =>
+          remembered.remember(getServerBase() ?? checked.base, email),
+        );
+      }
+      return;
+    }
     try {
       if (joining) {
         await joinWithInvite(
@@ -516,22 +671,9 @@ export default function ConnectScreen({
       // the busy state is simply left standing rather than cleared into a screen
       // that is about to unmount.
     } catch (error) {
-      const failure = joining ? joinFailureCopy(error) : signInFailureCopy(error);
-      setPhase({busy: false, failure});
-      // "이미 이 초대로 가입한 계정입니다. 로그인하세요." is an instruction, so
-      // the form follows it instead of leaving the person to find the toggle.
-      if (failure.suggestSignIn) setMode('signIn');
-      if (
-        !joining &&
-        'key' in failure.message &&
-        failure.message.key === 'auth.signIn.workspaceIdFormat'
-      ) {
-        // 워크스페이스 모양 400 뒤에는 접혀 있던 칸을 펼치고 초점을 옮긴다(#6555).
-        setWorkspaceOpen(true);
-        pendingFocus.current = 'workspace';
-      }
+      refused(joining ? joinFailureCopy(error) : signInFailureCopy(error));
     }
-  }, [displayName, email, inviteCode, joining, password, remembered, serverUrl, workspace]);
+  }, [beside, clearMovedFields, displayName, email, inviteCode, joining, password, remembered, serverUrl, settle, workspace]);
 
   // A failure is also SAID, once, when it arrives (#2678 R1) — the web banner is
   // `role="alert"`. On the phone that is `announceForAccessibility`, as in the
@@ -595,10 +737,10 @@ export default function ConnectScreen({
     (next: string): string => {
       const moved = serverIdentity(serverNow.current) !== serverIdentity(next);
       setServerUrl(next);
-      if (moved) setPassword('');
-      return moved ? '' : password;
+      clearMovedFields(next);
+      return moved || passwordServer.current !== serverIdentity(next) ? '' : password;
     },
-    [password],
+    [clearMovedFields, password],
   );
 
   /**
@@ -618,10 +760,14 @@ export default function ConnectScreen({
       );
       const keptPassword = moveServer(fill.serverUrl);
       setServerTyped(fill.serverTyped);
-      setInviteCode(fill.inviteCode);
-      setCodeTyped(fill.codeTyped);
+      if (!fill.codeTyped) {
+        codeServer.current = serverIdentity(fill.serverUrl) || null;
+        setInviteCode(fill.inviteCode);
+        setCodeTyped(false);
+      }
       setLinkFilled(fill.whole);
       // The newest thing the person opened is what they are looking at.
+      setListOpen(false);
       setScannerOpen(false);
       setSasWait(null);
       setPermissionDenied(false);
@@ -642,14 +788,27 @@ export default function ConnectScreen({
     [codeTyped, email, inviteCode, moveServer, openForm, remembered, serverTyped, serverUrl],
   );
 
+  /** 찍거나 연 것이 쓸 수 없는 것일 때: 칸은 그대로 두고 까닭을 말한다. */
+  const refuseLink = useCallback((failure: ConnectFailure) => {
+    setListOpen(false);
+    setScannerOpen(false);
+    setSasWait(null);
+    setPermissionDenied(false);
+    setLinkFailure(failure);
+    setStep(current => (current === 'entry' ? 'welcome' : current));
+  }, []);
+
   // Every link that arrives, not only the first. While a join is in the air it
   // waits: a refusal gives this form back and the link fills it, and a success
-  // leaves the link for the signed-in shell to show.
+  // leaves the link for the signed-in shell to show. The question whether to
+  // replace an account is the same wait, and beside other accounts so is a device
+  // link's answer.
   useEffect(() => {
-    if (joinArrival === null || phase.busy) return;
+    if (joinArrival === null || phase.busy || asking !== null || (beside && redeeming)) return;
     takeJoinArrival(joinArrival.token);
-    fillInvite(joinArrival.prefill, 'link');
-  }, [joinArrival, phase.busy, fillInvite]);
+    if (elsewhere(joinArrival.prefill.serverUrl)) refuseLink(OTHER_SERVER);
+    else fillInvite(joinArrival.prefill, 'link');
+  }, [joinArrival, phase.busy, asking, beside, redeeming, elsewhere, fillInvite, refuseLink]);
 
   /** P1a → 주소 · 초대 링크 한 칸 입력 화면 (#6728). */
   const openEntry = useCallback((focus = false) => {
@@ -662,7 +821,13 @@ export default function ConnectScreen({
   /** 한 칸 입력 판별: 웹과 같은 `@momo/core/features/auth/entryInput` 규칙으로 가른다. */
   const onEntrySubmit = useCallback(() => {
     setEntryError(null);
-    const decision = classifyEntry(entry);
+    const decision = entryInvite ? {kind: 'invite' as const, ...entryInvite} : classifyEntry(entry);
+    const server = decision.kind === 'server' ? decision.base : decision.kind === 'invite' ? decision.serverUrl : '';
+    if (elsewhere(server)) {
+      setEntryError(OTHER_SERVER.message);
+      focusTextInput(entryInputRef.current);
+      return;
+    }
     switch (decision.kind) {
       case 'empty': {
         setEntryError({key: 'auth.entry.addressRequired'});
@@ -681,6 +846,7 @@ export default function ConnectScreen({
         return;
       }
       case 'invite': {
+        setEntryInvite(null);
         fillInvite(decision, 'entry');
         return;
       }
@@ -696,7 +862,7 @@ export default function ConnectScreen({
         return;
       }
     }
-  }, [email, entry, fillInvite, moveServer, openForm, remembered]);
+  }, [elsewhere, email, entry, entryInvite, fillInvite, moveServer, openForm, remembered]);
 
   /** entry → P1a. 입력한 글자는 남긴다. */
   const backToWelcome = useCallback(() => {
@@ -772,6 +938,7 @@ export default function ConnectScreen({
 
   const redeemPrefill = useCallback(
     async (link: DeviceLinkPrefill) => {
+      setListOpen(false);
       setScannerOpen(false);
       setLinkFailure(null);
       setPermissionDenied(false);
@@ -780,12 +947,7 @@ export default function ConnectScreen({
       const previousBase = getServerBase();
       const previousField = serverUrl;
       const mine = turn.current;
-      setServerBase(link.serverUrl);
-      try {
-        const result = await redeemDeviceLink(link.token, deviceLinkDevice());
-        if (turn.current !== mine) return;
-        moveServer(link.serverUrl);
-        if (!result.pendingSas) return;
+      const waitForSas = (result: DeviceLinkRedeemResult) =>
         setSasWait({
           session: result.session,
           server: result.server,
@@ -793,7 +955,27 @@ export default function ConnectScreen({
           startedAt: Date.now(),
           expired: false,
           unreachable: false,
+          beside,
         });
+      if (beside) {
+        linksInAir.current += 1;
+        const linked = await linkBeside({token: link.token, server: link.serverUrl, device: deviceLinkDevice()});
+        linksInAir.current -= 1;
+        setRedeeming(linksInAir.current > 0);
+        // 다른 일이 도는 중이라 보내지 않았다: 같은 링크를 다시 누를 수 있다.
+        if (!linked.ok && linked.reason === 'busy') consumedLink.current = null;
+        if (!linked.ok || linked.held === undefined) return settle(linked, deviceLinkFailureCopy, refuseLink);
+        if (turn.current !== mine) return;
+        moveServer(link.serverUrl);
+        return waitForSas(linked.held);
+      }
+      setServerBase(link.serverUrl);
+      try {
+        const result = await redeemDeviceLink(link.token, deviceLinkDevice());
+        if (turn.current !== mine) return;
+        moveServer(link.serverUrl);
+        if (!result.pendingSas) return;
+        waitForSas(result);
       } catch (error) {
         // A newer link (or a sign-in) moved the server while this one was in the
         // air: that one owns the server and the screen now, so this failure does
@@ -807,17 +989,8 @@ export default function ConnectScreen({
         setRedeeming(false);
       }
     },
-    [moveServer, serverUrl],
+    [beside, moveServer, refuseLink, serverUrl, settle],
   );
-
-  /** 찍거나 연 것이 쓸 수 없는 것일 때: 까닭을 말하고 다시 찍기를 준다. */
-  const refuseLink = useCallback((failure: ConnectFailure) => {
-    setScannerOpen(false);
-    setSasWait(null);
-    setPermissionDenied(false);
-    setLinkFailure(failure);
-    setStep(current => (current === 'entry' ? 'welcome' : current));
-  }, []);
 
   const applyArrival = useCallback(
     (arrival: {kind: 'prefill'; prefill: DeviceLinkPrefill} | {kind: 'malformed'}) => {
@@ -825,20 +998,24 @@ export default function ConnectScreen({
         refuseLink(deviceLinkFailureCopy(new DeviceLinkFormatError()));
         return;
       }
+      if (elsewhere(arrival.prefill.serverUrl)) {
+        refuseLink(OTHER_SERVER);
+        return;
+      }
       const key = `${arrival.prefill.serverUrl}\0${arrival.prefill.token}`;
       if (consumedLink.current === key) return;
       consumedLink.current = key;
       void redeemPrefill(arrival.prefill);
     },
-    [redeemPrefill, refuseLink],
+    [elsewhere, redeemPrefill, refuseLink],
   );
 
   useEffect(() => {
     // Once per link: `applyArrival` is a new function whenever an invite moves the server.
-    if (!deviceLinkArrival || handledDeviceLink.current === deviceLinkArrival) return;
+    if (!deviceLinkArrival || handledDeviceLink.current === deviceLinkArrival || asking !== null || (beside && (phase.busy || redeeming))) return;
     handledDeviceLink.current = deviceLinkArrival;
     applyArrival(deviceLinkArrival);
-  }, [deviceLinkArrival, applyArrival]);
+  }, [deviceLinkArrival, applyArrival, asking, beside, phase.busy, redeeming]);
 
   /** 찍은 QR 하나 (ADR-0243 D10). 종류는 코어가 가르고, 찍은 주소를 브라우저로 여는 길은 없다. */
   const onScan = useCallback(
@@ -846,7 +1023,8 @@ export default function ConnectScreen({
       const scanned = classifyScan(data);
       switch (scanned.kind) {
         case 'invite':
-          fillInvite(scanned, 'scan');
+          if (elsewhere(scanned.serverUrl)) refuseLink(OTHER_SERVER);
+          else fillInvite(scanned, 'scan');
           return;
         case 'deviceLink':
           applyArrival(arrivalFromDeviceLinkUrl(data) ?? {kind: 'malformed'});
@@ -860,7 +1038,7 @@ export default function ConnectScreen({
           refuseLink(scanFailure(SCAN_UNKNOWN_KEY));
       }
     },
-    [applyArrival, fillInvite, refuseLink],
+    [applyArrival, elsewhere, fillInvite, refuseLink],
   );
 
   const wasOnline = useRef(online);
@@ -914,6 +1092,11 @@ export default function ConnectScreen({
             ? {...current, unreachable: false}
             : current,
         );
+        if (sasWait.beside) {
+          const seated = await seatHeld(session, server);
+          if (!seated.ok) setSasWait(current => (current?.startedAt === startedAt ? null : current));
+          return settle(seated, deviceLinkFailureCopy, refuseLink);
+        }
         try {
           activateDeviceLinkSession(session, server);
         } catch (error) {
@@ -954,17 +1137,59 @@ export default function ConnectScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see sasPollKey
   }, [sasPollKey, online]);
 
+  /** 목록에서 로그인이 끝난 곳을 골랐다: 그곳으로 채워 둔 로그인이다. */
+  const signInAgain = (account: PhoneAccount) => {
+    moveServer(getServerBase() ?? '');
+    setServerTyped(false);
+    setLinkFilled(false);
+    setFilledFrom(account.workspaceId);
+    setTypedWorkspace(null);
+    setWorkspaceOpen(true);
+    setFormOrigin('direct');
+    openForm('signIn', email.trim() === '' ? 'email' : 'password');
+  };
+
   const insets = useSafeAreaInsets();
-  const scanner = scannerOpen ? (
-    <QrScannerSheet
-      onClose={closeScanner}
-      onScan={onScan}
-      onAddressFallback={() => {
-        setScannerOpen(false);
-        openEntry(true);
-      }}
-    />
-  ) : null;
+  const over = (
+    <>
+      {scannerOpen ? (
+        <QrScannerSheet
+          onClose={closeScanner}
+          onScan={onScan}
+          onAddressFallback={() => {
+            setScannerOpen(false);
+            openEntry(true);
+          }}
+        />
+      ) : null}
+      {listOpen && accounts.length > 0 ? (
+        <WorkspaceSheet signedOut onSignIn={signInAgain} onClose={() => setListOpen(false)} />
+      ) : null}
+      {asking ? (
+        <ReplaceAccountSheet
+          newcomer={asking.newcomer}
+          onTaken={asking.taken}
+          onClose={failed => {
+            setAsking(null);
+            if (failed) asking.refused(accountFailureCopy(failed, signInFailureCopy));
+          }}
+        />
+      ) : null}
+    </>
+  );
+  /** 남은 계정의 목록으로 돌아가는 길. 걸음마다 선다: 로그인 화면이 막다른 길이 되지 않는다. */
+  const wayBack = (testID: string, onScene = false) =>
+    beside ? (
+      <OnboardingLink
+        label={formatMessage('mobile.workspaces.switch')}
+        onScene={onScene}
+        onPress={() => {
+          Keyboard.dismiss();
+          setListOpen(true);
+        }}
+        testID={testID}
+      />
+    ) : null;
 
   // ---- M2 확인 번호 -----------------------------------------------------------
   if (sasWait) {
@@ -1008,7 +1233,7 @@ export default function ConnectScreen({
             />
           </>
         }>
-        {scanner}
+        {over}
         <ComettoGuide
           expression={sasFailure || !online ? 'flustered' : 'thinking'}
           line={formatMessage(SAS_LINE_KEY)}
@@ -1066,25 +1291,27 @@ export default function ConnectScreen({
           detail: formatMessage(CAMERA_DENIED_DETAIL_KEY),
           testID: 'qr-permission-denied',
         }
-      : linkFailure
-        ? {
-            line: formatMessage(LINK_FAILED_LINE_KEY),
-            detail: failureMessageText(formatMessage, linkFailure.message),
-            retry: {label: formatMessage(DEVICE_LINK_RETRY_KEY), onPress: retryQr},
-            testID: 'device-link-failure',
-          }
-        : !online
+      : linkFailure === OTHER_SERVER
+        ? {line: formatMessage(OTHER_SERVER_KEY), testID: 'other-server'}
+        : linkFailure
           ? {
-              line: formatMessage(OFFLINE_LINE_KEY),
-              detail: formatMessage(CONNECTION_KEYS.bootOfflineQrDetail),
-              testID: 'connect-offline',
+              line: formatMessage(LINK_FAILED_LINE_KEY),
+              detail: failureMessageText(formatMessage, linkFailure.message),
+              retry: {label: formatMessage(DEVICE_LINK_RETRY_KEY), onPress: retryQr},
+              testID: 'device-link-failure',
             }
-          : null;
+          : !online
+            ? {
+                line: formatMessage(OFFLINE_LINE_KEY),
+                detail: formatMessage(CONNECTION_KEYS.bootOfflineQrDetail),
+                testID: 'connect-offline',
+              }
+            : null;
     return (
       <EntryWelcome
         name={formatMessage(WELCOME_LINE_KEY)}
         notice={notice}
-        paused={scannerOpen}
+        paused={scannerOpen || listOpen || asking !== null}
         hold={!launchLinkRead || joinArrival !== null || redeeming}
         top={<OnboardingTopBar dots={null} right={<LanguageChip />} />}
         bottom={
@@ -1121,10 +1348,11 @@ export default function ConnectScreen({
                   testID="welcome-address"
                 />
               )}
+              {wayBack('welcome-workspaces', true)}
             </OnboardingLinkRow>
           </>
         }>
-        {scanner}
+        {over}
       </EntryWelcome>
     );
   }
@@ -1133,7 +1361,7 @@ export default function ConnectScreen({
   if (step === 'entry') {
     return (
       <OnboardingCanvas key="entry">
-        {scanner}
+        {over}
         <View style={[styles.flex, {paddingTop: insets.top}]}>
           <KeyboardAvoidingView
             style={styles.flex}
@@ -1180,7 +1408,14 @@ export default function ConnectScreen({
                   value={entry}
                   onChangeText={next => {
                     entryTyped.current = true;
-                    setEntry(next);
+                    const link = pastedInvite(next);
+                    if (link?.serverUrl === '') {
+                      setEntryInvite(null);
+                      setEntry('');
+                      return fillInvite(link, 'entry');
+                    }
+                    setEntryInvite(link);
+                    setEntry(link?.serverUrl ?? next);
                     if (entryError !== null) setEntryError(null);
                   }}
                   placeholder={formatMessage(ENTRY_PLACEHOLDER_KEY)}
@@ -1218,6 +1453,7 @@ export default function ConnectScreen({
                   accessibilityHint={formatMessage('connect.phoneWelcome.cameraHint')}
                   testID="entry-qr-link"
                 />
+                {wayBack('entry-workspaces')}
               </OnboardingLinkRow>
             </ScrollView>
           </KeyboardAvoidingView>
@@ -1241,7 +1477,7 @@ export default function ConnectScreen({
       : workspaceDefaultHint;
   return (
     <OnboardingCanvas key="form">
-      {scanner}
+      {over}
       <View style={[styles.flex, {paddingTop: insets.top}]}>
         <KeyboardAvoidingView
           style={styles.flex}
@@ -1287,8 +1523,8 @@ export default function ConnectScreen({
               <FailureBanner
                 message={failureMessageText(formatMessage, linkFailure.message)}
                 retryLabel={formatMessage(DEVICE_LINK_RETRY_KEY)}
-                onRetry={retryQr}
-                testID="device-link-failure"
+                onRetry={linkFailure === OTHER_SERVER ? undefined : retryQr}
+                testID={linkFailure === OTHER_SERVER ? 'other-server' : 'device-link-failure'}
               />
             ) : null}
 
@@ -1328,6 +1564,11 @@ export default function ConnectScreen({
                   style={[styles.input, focusRow === 'server' && styles.inputFocus]}
                   value={serverUrl}
                   onChangeText={next => {
+                    const parsed = pastedInvite(next);
+                    if (parsed) {
+                      if (!elsewhere(parsed.serverUrl)) return fillInvite(parsed, 'entry');
+                      next = parsed.serverUrl;
+                    }
                     setServerTyped(true);
                     setServerUrl(next);
                   }}
@@ -1346,7 +1587,10 @@ export default function ConnectScreen({
                     (joining ? fields.current.code : fields.current.email)?.focus()
                   }
                   onFocus={() => focused('server')}
-                  onBlur={() => blurred('server')}
+                  onBlur={() => {
+                    clearMovedFields(serverNow.current);
+                    blurred('server');
+                  }}
                   testID="server-url-input"
                 />
               </Field>
@@ -1355,9 +1599,14 @@ export default function ConnectScreen({
             {/* The core's answer, rendered verbatim. */}
             {check !== null && !(joining && linkFilled) ? (
               <Text
-                style={check.ok ? styles.hintOk : styles.hintBad}
+                style={check.ok && !foreign ? styles.hintOk : styles.hintBad}
                 testID="server-url-hint">
-                {check.ok ? formatMessage('connect.phoneSignIn.requestAddress', {address: check.base}) : check.message}
+                {foreign
+                  ? formatMessage(OTHER_SERVER_KEY)
+                  : check.ok
+                    ? // 남은 계정이 있으면 요청은 늘 그 계정들의 주소로 간다.
+                      formatMessage('connect.phoneSignIn.requestAddress', {address: (beside && getServerBase()) || check.base})
+                    : check.message}
               </Text>
             ) : null}
 
@@ -1371,6 +1620,7 @@ export default function ConnectScreen({
                   style={[styles.input, focusRow === 'code' && styles.inputFocus]}
                   value={inviteCode}
                   onChangeText={next => {
+                    codeServer.current = serverIdentity(serverNow.current);
                     setCodeTyped(true);
                     setInviteCode(next);
                   }}
@@ -1427,18 +1677,21 @@ export default function ConnectScreen({
                 }}
                 style={[styles.input, focusRow === 'password' && styles.inputFocus]}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={next => {
+                  passwordServer.current = serverIdentity(serverNow.current);
+                  setPassword(next);
+                }}
                 revealable={false}
                 textContentType={passwordAutofillHint(mode)}
                 autoCapitalize="none"
                 accessibilityLabel={formatMessage('auth.field.password')}
-                returnKeyType={joining || workspaceOpen ? 'next' : 'go'}
+                returnKeyType={joining || beside || workspaceOpen ? 'next' : 'go'}
                 onSubmitEditing={() => {
                   if (joining) {
                     fields.current.name?.focus();
                     return;
                   }
-                  if (workspaceOpen) {
+                  if (beside || workspaceOpen) {
                     fields.current.workspace?.focus();
                     return;
                   }
@@ -1460,28 +1713,30 @@ export default function ConnectScreen({
                     setRememberOn(next);
                   }}
                 />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{expanded: workspaceOpen}}
-                  onPress={() => {
-                    if (workspaceOpen) {
-                      setWorkspaceOpen(false);
-                      setWorkspace('');
-                      forgetWorkspaceRow();
-                    } else {
-                      setWorkspaceOpen(true);
-                    }
-                  }}
-                  style={({pressed}) => [
-                    styles.workspaceToggle,
-                    pressed && styles.reentryPressed,
-                  ]}
-                  testID="workspace-toggle">
-                  <Sentence style={styles.workspaceToggleText}>
-                    {formatMessage('auth.signIn.otherWorkspace')}
-                  </Sentence>
-                </Pressable>
-                {workspaceOpen ? (
+                {!beside ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{expanded: workspaceOpen}}
+                    onPress={() => {
+                      if (workspaceOpen) {
+                        setWorkspaceOpen(false);
+                        setTypedWorkspace('');
+                        forgetWorkspaceRow();
+                      } else {
+                        setWorkspaceOpen(true);
+                      }
+                    }}
+                    style={({pressed}) => [
+                      styles.workspaceToggle,
+                      pressed && styles.reentryPressed,
+                    ]}
+                    testID="workspace-toggle">
+                    <Sentence style={styles.workspaceToggleText}>
+                      {formatMessage('auth.signIn.otherWorkspace')}
+                    </Sentence>
+                  </Pressable>
+                ) : null}
+                {beside || workspaceOpen ? (
                   <Field
                     label={formatMessage('auth.signIn.workspaceId')}
                     hint={formatMessage('auth.signIn.defaultWorkspaceHint')}
@@ -1497,7 +1752,7 @@ export default function ConnectScreen({
                       style={[styles.input, focusRow === 'workspace' && styles.inputFocus]}
                       value={workspace}
                       onChangeText={value => {
-                        setWorkspace(value);
+                        setTypedWorkspace(value);
                         if (workspaceFormatFailed) setPhase(IDLE);
                       }}
                       placeholder={formatMessage('auth.signIn.workspacePlaceholder')}
@@ -1602,6 +1857,7 @@ export default function ConnectScreen({
                 </Text>
               </Pressable>
             ) : null}
+            {beside ? <OnboardingLinkRow>{wayBack('connect-workspaces')}</OnboardingLinkRow> : null}
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
@@ -1646,6 +1902,20 @@ const SAS = {
   chip: 28,
   chipPadH: 10,
 } as const;
+
+const noop = (): void => {};
+
+/** 그 계정의 워크스페이스를 「워크스페이스」 칸에 적는 글: 영문 이름을 알면 그것, 모르면 번호다. */
+const placeOf = ({slug, workspaceId}: PhoneAccount): string => slug ?? workspaceId;
+
+/** 이 기기가 쓰는 서버인가. 주소 뒤의 경로가 달라도 같은 서버다(ADR-0227 I-15). */
+const isStoredServer = (url: string): boolean =>
+  originOfBase(serverIdentity(url)) === originOfBase(getServerBase() ?? '');
+
+function pastedInvite(text: string): JoinPrefill | null {
+  const parsed = classifyEntry(text);
+  return parsed.kind === 'invite' && parsed.inviteCode !== pickEntryToken(text) ? parsed : null;
+}
 
 /** 두 주소가 같은 서버인지 견줄 때의 글자. 손으로 친 `team.example.com`과 링크의 `https://team.example.com`은 같다. */
 function serverIdentity(url: string): string {

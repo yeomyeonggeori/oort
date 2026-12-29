@@ -1102,6 +1102,12 @@ export const catalog: MessageCatalog = {
       "value": "Pour rejoindre, déconnectez-vous dans Paramètres, puis rouvrez ce lien."
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "Pour rejoindre, déconnectez-vous de tous les comptes, puis rouvrez ce lien."
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1346,6 +1352,12 @@ export const catalog: MessageCatalog = {
       "value": "server"
     }
   ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "Ce compte a déjà rejoint l’espace avec cette invitation. Demandez à la personne qui vous a invité le nom en anglais de l’espace ou une nouvelle invitation."
+    }
+  ],
   "mobile.workspaces.locked": [
     {
       "type": 0,
@@ -1390,6 +1402,44 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "L’opération n’a pas abouti. Réessayez dans un instant."
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 0,
+      "value": "Passer à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "Les brouillons du compte déjà connecté ici sont effacés."
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "Changer"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "Changement en cours…"
     }
   ],
   "mobile.workspaces.samePassword": [

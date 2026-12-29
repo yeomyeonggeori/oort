@@ -18,8 +18,12 @@ export interface AccountClients {
 }
 
 export function createAccountClients(): AccountClients {
-  const clients = new Map<number, QueryClient>();
-  const forget = (slot: number) => clients.get(slot)?.clear();
+  const clients = new Map<number, ReturnType<typeof createQueryClient>>();
+  const forget = (slot: number) => {
+    const client = clients.get(slot);
+    clients.delete(slot);
+    client?.retire();
+  };
   return {
     of(slot) {
       let client = clients.get(slot);
