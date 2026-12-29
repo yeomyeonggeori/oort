@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import { ApiError, fetchInbox, isInboxAbsent, markInboxItemRead, markInboxReadAll } from "../../lib/api";
 import {
+  DM_MEMBERS_CHANGED_EVENT,
   TEAM_MEMORY_ADMIN_NOTIFIED_EVENT,
   asInboxEvent,
+  dmMembersChangedChannelId,
   inboxQueryString,
+  isDmMembersChangedSignal,
   isFollowedUnreadSignal,
   isTeamMemoryAdminNotifiedSignal,
   parseInboxItem,
@@ -187,6 +190,30 @@ describe("쿼리·실시간 이름", () => {
     expect(isFollowedUnreadSignal({ type: "inbox_item.created", payload: { item_id: "X1" } })).toBe(false);
     expect(isFollowedUnreadSignal({ type: "scheduled_message.updated" })).toBe(false);
     expect(isFollowedUnreadSignal("followed_unread.updated")).toBe(false);
+  });
+
+  // 되돌리면 빨개지는 줄: `serverInbox.ts`의 `dmMembersChangedChannelId`에서 `DM_MEMBERS_CHANGED_EVENT` 비교나 `payload.channel_id` 확인을 빼면 실패한다.
+  it("DM 참여자 바뀜 신호(#8126)만 참으로 가르고, 다른 종류 · 문자열 · 빈 값 · payload 없음은 버린다", () => {
+    const channelId = "00000000-0000-7000-8000-000000000201";
+    const frame = { type: DM_MEMBERS_CHANGED_EVENT, payload: { channel_id: channelId } };
+    expect(isDmMembersChangedSignal(frame)).toBe(true);
+    expect(dmMembersChangedChannelId(frame)).toBe(channelId);
+    expect(asInboxEvent(frame)).toBeNull();
+    expect(isFollowedUnreadSignal(frame)).toBe(false);
+    // 다른 종류
+    expect(isDmMembersChangedSignal({ type: "inbox_item.created", payload: { item_id: "X1" } })).toBe(false);
+    expect(isDmMembersChangedSignal({ type: "followed_unread.updated", payload: { channel_id: channelId } })).toBe(false);
+    // 문자열
+    expect(isDmMembersChangedSignal("dm.members.changed")).toBe(false);
+    // 빈 것
+    expect(isDmMembersChangedSignal(null)).toBe(false);
+    expect(isDmMembersChangedSignal(undefined)).toBe(false);
+    expect(isDmMembersChangedSignal({})).toBe(false);
+    // payload 없음 · 어긋난 payload
+    expect(isDmMembersChangedSignal({ type: DM_MEMBERS_CHANGED_EVENT })).toBe(false);
+    expect(isDmMembersChangedSignal({ type: DM_MEMBERS_CHANGED_EVENT, payload: {} })).toBe(false);
+    expect(isDmMembersChangedSignal({ type: DM_MEMBERS_CHANGED_EVENT, payload: { channel_id: "" } })).toBe(false);
+    expect(isDmMembersChangedSignal({ type: DM_MEMBERS_CHANGED_EVENT, payload: { channel_id: 123 } })).toBe(false);
   });
 });
 

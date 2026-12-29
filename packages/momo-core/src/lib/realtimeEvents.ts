@@ -1350,6 +1350,15 @@ export interface RealtimeHandle {
     handlers: { onSignal: () => void; onResync: () => void }
   ) => () => void;
   /**
+   * 개인 채널(`user:read-state#<나>`)로 오는 `dm.members.changed` 신호(#8126).
+   * 대화 번호만 싣고 누가 바뀌었는지는 싣지 않는다: 받으면 대화 목록을 다시 읽는다.
+   * 다시 붙을 때(`onResync`)도 끊긴 동안 놓친 변화를 맞추도록 부른다.
+   */
+  subscribeDmMembers?: (
+    memberId: string,
+    handlers: { onSignal: (channelId: string) => void; onResync: () => void }
+  ) => () => void;
+  /**
    * The signed-in member's scheduled-message signals (ADR-0208 D12, #4215):
    * `scheduled_message.updated` on the same personal channel as the inbox signals
    * (`user:read-state#<MEMBER>`). A frame holds ids, status and time only (never the text), so the

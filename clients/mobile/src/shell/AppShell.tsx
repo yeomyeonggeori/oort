@@ -37,6 +37,7 @@ import {ShellStripAnnouncer} from '../features/connection/ShellStripAnnouncer';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
 import {WorkLiveSync} from '../features/workItems/WorkLiveSync';
+import {DmMembersLiveSync} from '../features/workspace/DmMembersLiveSync';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
 import {isDefaultIdentity} from '@momo/core/features/workspace/avatar';
 import {useLaunchSeat} from '../boot/launch';
@@ -759,6 +760,8 @@ export function Shell({
       <ApprovalsLiveSync />
       {/* Renders nothing. 프로젝트의 업무가 바뀌었다는 신호(번호와 id뿐)가 오면 내 확인 차례 · 내 업무 · 열린 상세를 서버에 다시 묻는다(#8202). */}
       <WorkLiveSync />
+      {/* Renders nothing. DM 참여자가 바뀌었다는 신호가 오면 대화 목록을 다시 읽는다(#8126). */}
+      <DmMembersLiveSync />
       {/* Renders nothing and receives nothing. 이 폰이 작업공간 출석부에 세어져서 동료의 점에 「온라인」으로
           보이게 한다(ADR-0160 ②, #4692). 구독 하나이고 소켓을 따라 오르내린다. */}
       <OnlineRollCall />
