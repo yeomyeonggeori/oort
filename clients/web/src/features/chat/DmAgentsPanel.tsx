@@ -134,9 +134,10 @@ export function DmAgentsHeadName({
     void readSeats();
   }, [membershipRevision, readSeats]);
   const answers = wanted ?? dmAnswerSwitch(seats.data);
+  const onlyMeLabel = formatMessage("hostedAgents.invite.scopePersonal");
   const picks = useMemo(
-    () => dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent)),
-    [channel, directory, selfId, messages, sent]
+    () => dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent), onlyMeLabel),
+    [channel, directory, selfId, messages, sent, onlyMeLabel]
   );
 
   // 판 안에서 단계가 바뀌거나 부른 줄이 글로 바뀌면 누르던 단추가 사라진다. 초점을 다음 자리로 옮긴다(내보내기의 확인은 스스로 취소를 잡는다).
@@ -243,7 +244,7 @@ export function DmAgentsHeadName({
     setWanted(null);
   }
 
-  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
+  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent, { viewerId: selfId, onlyMeLabel });
   const failure = error ?? dm.error?.message ?? null;
   const addLabel = formatMessage("hostedAgents.quickAdd.mentionAddRow");
 

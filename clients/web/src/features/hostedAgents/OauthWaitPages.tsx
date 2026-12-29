@@ -411,7 +411,7 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
   const title = dots
     ? formatMessage("hostedAgents.invite.enteredTitle", { name, josa: josa(name) })
     : formatMessage("hostedAgents.oauthConnected.title");
-  if (door !== null && connection.approvedChannelIds.length === 0) {
+  if (door !== null && (connection.approvedChannelIds.length === 0 || connection.classification === "personal")) {
     return <DoorConnectedPage next={door} title={title} hint={!dots} connection={connection} name={name} handle={handle} titleRef={titleRef} onClose={onClose} close={close} />;
   }
   const channelNames = connection.approvedChannelIds.map((id) => {

@@ -12,7 +12,7 @@ import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
 import { AvatarWithPresence } from "@/features/presence/HumanPresence";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
 import { CHIP_CLASS } from "@/features/common/chip";
-import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
 import {
   memberRowLabel,
@@ -65,7 +65,7 @@ export function MemberRow({
   const labels = useRoleLabels(workspaceId);
   const isAgent = member.kind === "agent";
   const isSelf = uuidEq(member.id, selfMemberId);
-  const owner = agentOwnerName(member, directory);
+  const owner = agentOwnerBadge(member, directory, selfMemberId, t("hostedAgents.invite.scopePersonal"));
   const viewerRole = memberFor(directory, selfMemberId)?.role;
   const email = profileEmail(viewerRole, member);
   const role = roleLabel(member, labels, t);

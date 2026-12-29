@@ -7,7 +7,7 @@ import {
   runningSessionMeta,
   sessionsForAgent,
 } from '@momo/core/features/agents/agentOps';
-import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
+import {agentOwnerBadge} from '@momo/core/features/agents/agentOwner';
 import {agentMembers} from '@momo/core/features/agents/hubModel';
 import {channelPlacement} from '@momo/core/features/agents/channelPlacement';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -106,6 +106,7 @@ export function buildAgentRows({
   dms,
   sessions,
   formatMessage,
+  viewerId = null,
 }: {
   members: readonly RosterMember[];
   channels: readonly Channel[];
@@ -117,11 +118,13 @@ export function buildAgentRows({
    */
   sessions: readonly WorkSession[] | undefined;
   formatMessage: MessageService['formatMessage'];
+  viewerId?: string | null;
 }): AgentRow[] {
   // `agentMembers` is the web hub's own filter and sort (kind === "agent",
   // then localeCompare in ko). Rewriting it here is how two lists start
   // disagreeing about which rows exist.
   const directory = makeDirectory([...members]);
+  const onlyMeLabel = formatMessage('hostedAgents.invite.scopePersonal');
   return agentMembers(members).map(member => {
     const placement = channelPlacement(member, channels, dms);
     const owned = sessions === undefined ? [] : sessionsForAgent(sessions, member.id);
@@ -129,7 +132,7 @@ export function buildAgentRows({
       memberId: member.id,
       displayName: member.displayName,
       handle: member.handle,
-      ownerName: agentOwnerName(member, directory),
+      ownerName: agentOwnerBadge(member, directory, viewerId, onlyMeLabel),
       // 명부 한 벌이 두 답을 다 준다 (goal SRV-R2). 이 표면은 프로필을 읽지
       // 않으므로 `PROFILE_UNREAD`를 넘기고, 명부가 `paused`를 싣지 않는 구
       // 서버에서만 상태를 볼 수 없음으로 떨어진다 — 모르는 것을 "활성"으로

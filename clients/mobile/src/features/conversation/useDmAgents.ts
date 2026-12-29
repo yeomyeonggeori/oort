@@ -59,9 +59,10 @@ export function useDmAgentCalls({workspaceId, channel, directory, selfMemberId, 
     setError(null);
   }, [roomId]);
   const mine = sent.roomId === roomId ? sent.calls : NONE;
+  const onlyMeLabel = formatMessage('hostedAgents.invite.scopePersonal');
   const picks = useMemo(
-    () => dmAgentPicks(channel, directory, selfMemberId, dmAgentsWaiting(messages, Date.now(), mine)),
-    [channel, directory, selfMemberId, messages, mine],
+    () => dmAgentPicks(channel, directory, selfMemberId, dmAgentsWaiting(messages, Date.now(), mine), onlyMeLabel),
+    [channel, directory, selfMemberId, messages, mine, onlyMeLabel],
   );
 
   const call = async (agent: RosterMember): Promise<DmCallOutcome> => {

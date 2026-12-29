@@ -3,7 +3,7 @@ import { createMessageService, loadMessageCatalog, type LocaleService } from "..
 import type { Channel, RosterMember } from "../../lib/api";
 import { mentionAnnotation } from "../ai/aiMention";
 import { makeDirectory } from "../workspace/directory";
-import { agentHasOwner, agentNameParts, agentOwnerName } from "./agentOwner";
+import { agentHasOwner, agentNameParts, agentOwnerBadge, agentOwnerName, isPersonalClassifiedAgent } from "./agentOwner";
 import { dmAgentPicks } from "./dmAgents";
 
 const SEOYEON = "00000000-0000-7000-8000-000000000101", DOYUN = "00000000-0000-7000-8000-000000000102";
@@ -95,5 +95,49 @@ describe("고르는 자리의 둘째 줄", () => {
     expect(mentionAnnotation(ko, row({ id: "o", ownerHumanId: DOYUN }), SEOYEON, directory)).toMatchObject({ line: "박도윤", badge: null, locked: false });
     const sub = row({ id: "s", ownerHumanId: DOYUN, owner: { id: DOYUN, displayName: "박도윤" }, brain: "subscription", callableBy: "owner_only" });
     expect(mentionAnnotation(ko, sub, SEOYEON, directory)?.line).toBe(mentionAnnotation(ko, sub, SEOYEON)?.line);
+  });
+});
+
+describe("「○○ · 나만」 이름표 판정 (ADR-0162 증보 18, #8092)", () => {
+  const personal = (over: Partial<RosterMember> = {}) =>
+    row({
+      id: "a-personal",
+      handle: "seoyeon-muse",
+      ownerHumanId: SEOYEON,
+      brain: "external",
+      executionPlace: "external_connection",
+      classification: "personal",
+      classificationStatus: "classified",
+      callableBy: "owner_only",
+      ...over,
+    });
+
+  it.each([
+    ["개인 · 주인", personal(), SEOYEON, "이서연 · 나만"],
+    ["개인 · 남", personal(), DOYUN, "이서연"],
+    ["개인 · 옛 서버 callableBy=everyone", personal({ callableBy: "everyone" }), SEOYEON, "이서연 · 나만"],
+    ["개인 · 옛 서버 callableBy=everyone · 남", personal({ callableBy: "everyone" }), DOYUN, "이서연"],
+    ["팀 · callableBy=owner_only는 믿지 않음", personal({ classification: "team", callableBy: "owner_only" }), SEOYEON, "이서연"],
+    ["classification 없음 · callableBy=owner_only는 믿지 않음", personal({ classification: undefined, callableBy: "owner_only" }), SEOYEON, "이서연"],
+    ["분류 미확정(pending)", personal({ classificationStatus: "pending" }), SEOYEON, "이서연"],
+    ["코메토", cometto, SEOYEON, null],
+  ] as const)("%s → %s", (_label, target, viewer, expected) => {
+    expect(agentOwnerBadge(target, directory, viewer, "나만")).toBe(expected);
+  });
+
+  it("isPersonalClassifiedAgent는 classification으로만 가르고 callableBy는 무시한다", () => {
+    expect(isPersonalClassifiedAgent(personal({ callableBy: "everyone" }))).toBe(true);
+    expect(isPersonalClassifiedAgent(personal({ classification: "team", callableBy: "owner_only" }))).toBe(false);
+    expect(isPersonalClassifiedAgent(personal({ classification: undefined, callableBy: "owner_only" }))).toBe(false);
+    expect(isPersonalClassifiedAgent(personal({ classificationStatus: "pending" }))).toBe(false);
+  });
+
+  it("고르는 자리와 @ 목록도 주인에게는 「이서연 · 나만」, 남에게는 「이서연」이고 팀원 누구나로 덮어쓰지 않는다", () => {
+    const ownPersonal = personal({ callableBy: "everyone" });
+    const dir = makeDirectory([seoyeon, doyun, ownPersonal]);
+    expect(agentNameParts(dir, ownPersonal, { viewerId: SEOYEON, onlyMeLabel: "나만" })).toEqual({ name: "뮤즈", handle: "이서연 · 나만" });
+    expect(agentNameParts(dir, ownPersonal, { viewerId: DOYUN, onlyMeLabel: "나만" })).toEqual({ name: "뮤즈", handle: "이서연" });
+    expect(mentionAnnotation(ko, ownPersonal, SEOYEON, dir)?.line).toBe("이서연 · 나만 · 외부 서비스");
+    expect(mentionAnnotation(ko, ownPersonal, DOYUN, dir)?.line).toBe("이서연 · 외부 서비스");
   });
 });

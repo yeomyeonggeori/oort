@@ -57,6 +57,7 @@ export interface DmAgentsPanelProps {
   directory: Directory;
   /** 함께 있는 에이전트들(`dmPanelAgents`). */
   agents: readonly RosterMember[];
+  selfMemberId?: string | null;
   calls: DmAgentCalls;
   answers: DmAnswerHand;
   /** 누른 이름 알약의 자리(창 좌표). 재지 못했으면 `null` 이고 머리 줄 아래 가운데에 선다. */
@@ -78,7 +79,7 @@ export function DmAgentsPanel(panel: DmAgentsPanelProps): React.JSX.Element {
 }
 
 function Panel({
-  workspaceId, channel, directory, agents, calls, answers, pill, onRemove, onEnterDm, onWritten, onClose, lower,
+  workspaceId, channel, directory, agents, selfMemberId = null, calls, answers, pill, onRemove, onEnterDm, onWritten, onClose, lower,
 }: DmAgentsPanelProps & {lower: (run: () => void) => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -128,7 +129,9 @@ function Panel({
     else go(AGENTS);
   };
 
-  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
+  const onlyMeLabel = formatMessage('hostedAgents.invite.scopePersonal');
+  const nameOf = (agent: RosterMember) =>
+    agentNameParts(directory, agent, {viewerId: selfMemberId, onlyMeLabel});
   const spokenName = (agent: RosterMember) => {
     const {name, handle} = nameOf(agent);
     // 「뮤즈 (이서연)와 1:1 열기」: 조사는 이름을 따르고, 누구의 것인지는 곁에 선다(#8092).

@@ -3,12 +3,15 @@ import { createMessageService, loadMessageCatalog } from "../../i18n";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import { createAgentInvite, renewAgentInvite } from "./api";
 import {
-  AGENT_INVITE_KINDS, agentInviteAddress, agentInviteArrival, agentInviteChannelLabel, agentInviteFailureKey, agentInvitePasteText,
-  agentInviteMinutesLeft, agentInvitePhase, agentInviteRows, canRenewAgentInvite, isAgentInviteSwitchedOff, isFullAccessInviteRefused,
-  isMyAssistantInviteRefused,
+  AGENT_INVITE_KINDS, agentInviteAddress, agentInviteArrival, agentInviteChannelLabel, agentInviteEnteredNext,
+  agentInviteFailureKey, agentInviteOwnerBadge, agentInvitePasteText,
+  agentInviteMinutesLeft, agentInvitePhase, agentInviteRows, agentInviteScopeChoice, buildAgentInviteCreateBody,
+  canRenewAgentInvite, isAgentInviteSwitchedOff, isFullAccessInviteRefused,
+  isMyAssistantInviteRefused, isPersonalAgentInvite, isPersonalInviteRefused,
   agentInviteStart, knownAgentInviteBlock, lostAgentInvite,
   nextAgentInviteDraft, parseAgentInvite, parseAgentInviteWithCode, reinvitedAgentDraft, renamedAgentInviteDraft, type AgentInvite,
 } from "./agentInvite";
+import { makeDirectory } from "../workspace/directory";
 import { HOSTED_AGENT_SCOPES, toHostedConnection, type HostedAgentConnection } from "./model";
 import { personalAssistantRows } from "./personalAssistants";
 import { regenerateGate } from "./wizard";
@@ -321,4 +324,92 @@ it("초대로 만든 연결에는 재발급도 승인도 세우지 않는다 (�
     });
     expect(row?.action ?? null).toBeNull();
   }
+});
+
+describe("「팀 모두 / 나만」 분류 (ADR-0162 증보 18, #8092)", () => {
+  it.each([
+    ["능력 칸 없음", undefined, true, { visible: false, personalEnabled: false, personalLocked: false }],
+    ["능력 칸 없음 · 등록 꺼짐", undefined, false, { visible: false, personalEnabled: false, personalLocked: false }],
+    ["team만 있음", ["team"], true, { visible: false, personalEnabled: false, personalLocked: false }],
+    ["둘 다 · 등록 켜짐", ["team", "personal"], true, { visible: true, personalEnabled: true, personalLocked: false }],
+    ["둘 다 · 등록 꺼짐", ["team", "personal"], false, { visible: true, personalEnabled: false, personalLocked: true }],
+    ["둘 다 · 등록 확인 중", ["team", "personal"], undefined, { visible: true, personalEnabled: false, personalLocked: false }],
+  ] as const)("고르개 판정: %s", (_label, classifications, canRegister, expected) => {
+    expect(agentInviteScopeChoice({ classifications, canRegister })).toEqual(expected);
+  });
+
+  it.each([
+    ["기본", {}, { displayName: "뮤즈", handle: "seoyeon-muse" }],
+    ["팀 명시", { classification: "team" as const }, { displayName: "뮤즈", handle: "seoyeon-muse" }],
+    ["나만", { classification: "personal" as const }, { displayName: "뮤즈", handle: "seoyeon-muse", classification: "personal" }],
+    [
+      "나만 + 전 권한 + 내 비서",
+      { fullAccess: true, isMyAssistant: true, classification: "personal" as const },
+      { displayName: "뮤즈", handle: "seoyeon-muse", approvedScopes: HOSTED_AGENT_SCOPES, isMyAssistant: true, classification: "personal" },
+    ],
+  ])("만들기 요청 몸: %s", (_label, options, expected) => {
+    expect(buildAgentInviteCreateBody({ displayName: "뮤즈", handle: "seoyeon-muse" }, options)).toEqual(expected);
+  });
+
+  it("createAgentInvite는 team이면 칸을 싣지 않고 personal일 때만 싣는다", async () => {
+    const session: SessionPort = {
+      getAccessToken: () => "at", getRefreshToken: () => null, getPersistedSession: () => null,
+      applyLogin: () => {}, applyRotation: () => {}, markAuthExpired: () => {}, clearSession: () => {},
+    };
+    installCoreHost({ apiBase: () => "https://oort.test", absoluteApiBase: () => "https://oort.test", buildMode: () => "test", session });
+    const bodies: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: RequestInfo | URL, init: RequestInit = {}) => {
+      bodies.push(String(init.body));
+      return new Response(JSON.stringify({ invite: invite({ classification: "personal" }), code: "fixture" }), { status: 201 });
+    }));
+    await createAgentInvite(WS, CHANNEL, { displayName: "뮤즈", handle: "seoyeon-muse" }, false, false, "team");
+    const created = await createAgentInvite(WS, CHANNEL, { displayName: "뮤즈", handle: "seoyeon-muse" }, false, false, "personal");
+    expect(bodies).toEqual([
+      '{"displayName":"뮤즈","handle":"seoyeon-muse"}',
+      '{"displayName":"뮤즈","handle":"seoyeon-muse","classification":"personal"}',
+    ]);
+    expect(created.kind === "ok" && created.invite.classification).toBe("personal");
+  });
+
+  it("초대 응답의 classification과 거절 코드, 잃어버린 초대 복구 판정", () => {
+    expect(parseAgentInvite({ ...invite(), classification: "personal" })?.classification).toBe("personal");
+    expect(parseAgentInvite({ ...invite(), classification: "team" })?.classification).toBe("team");
+    expect(parseAgentInvite({ ...invite(), classification: "other" })?.classification).toBeUndefined();
+    expect(isPersonalAgentInvite(invite({ classification: "personal" }))).toBe(true);
+    expect(isPersonalAgentInvite(invite({ classification: "team" }))).toBe(false);
+    expect(isPersonalAgentInvite(invite())).toBe(false);
+
+    const disabled = parseAgentInviteWithCode(403, { error: { code: "personal_external_connections_disabled" } }) as never;
+    const badReq = parseAgentInviteWithCode(400, { error: { code: "invalid_request" } }) as never;
+    expect(agentInviteFailureKey(disabled)).toBe("hostedAgents.invite.scopePersonalDisabled");
+    expect(isPersonalInviteRefused(disabled)).toBe(true);
+    expect(isPersonalInviteRefused(badReq)).toBe(true);
+    expect(isPersonalInviteRefused({ kind: "failed" })).toBe(false);
+
+    const teamInv = invite({ id: "team-inv" });
+    const personalInv = invite({ id: "personal-inv", classification: "personal" });
+    expect(lostAgentInvite([personalInv, teamInv], new Set(), ME, CHANNEL, false, false, "team")?.id).toBe("team-inv");
+    expect(lostAgentInvite([teamInv, personalInv], new Set(), ME, CHANNEL, false, false, "personal")?.id).toBe("personal-inv");
+    expect(lostAgentInvite([teamInv], new Set(), ME, CHANNEL, false, false, "personal")).toBeNull();
+  });
+
+  it.each([
+    ["팀 초대", invite(), [{ channelId: CHANNEL, status: "pending" }], { kind: "channel" }],
+    ["나만 · 대기 요청 있음", invite({ classification: "personal" }), [{ channelId: CHANNEL.toUpperCase(), status: "pending" }], { kind: "openDm", agentMemberId: invite().agentMemberId, pendingSeatChannelId: CHANNEL }],
+    ["나만 · 요청 없음(전 권한 등)", invite({ classification: "personal" }), [], { kind: "openDm", agentMemberId: invite().agentMemberId, pendingSeatChannelId: null }],
+    ["나만 · 이미 승인됨", invite({ classification: "personal" }), [{ channelId: CHANNEL, status: "approved" }], { kind: "openDm", agentMemberId: invite().agentMemberId, pendingSeatChannelId: null }],
+    ["나만 · 다른 채널 대기", invite({ classification: "personal" }), [{ channelId: "other-ch", status: "pending" }], { kind: "openDm", agentMemberId: invite().agentMemberId, pendingSeatChannelId: null }],
+  ] as const)("들어온 뒤 다음 자리: %s", (_label, inv, seatRequests, expected) => {
+    expect(agentInviteEnteredNext(inv, seatRequests)).toEqual(expected);
+  });
+
+  it("초대 목록 이름표: 나만 초대는 주인에게 「○○ · 나만」, 팀 초대는 없음", () => {
+    const dir = makeDirectory([
+      { id: ME, workspaceId: WS, kind: "human", status: "active", displayName: "이서연", handle: "seoyeon", channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0 },
+    ]);
+    expect(agentInviteOwnerBadge(invite({ classification: "personal" }), dir, ME, "나만")).toBe("이서연 · 나만");
+    expect(agentInviteOwnerBadge(invite({ classification: "personal" }), dir, OTHER, "나만")).toBe("이서연");
+    expect(agentInviteOwnerBadge(invite({ classification: "team" }), dir, ME, "나만")).toBeNull();
+    expect(agentInviteOwnerBadge(invite(), dir, ME, "나만")).toBeNull();
+  });
 });

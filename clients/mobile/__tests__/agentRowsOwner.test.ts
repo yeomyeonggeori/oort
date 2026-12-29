@@ -27,3 +27,21 @@ it('두 사람의 뮤즈는 주인으로 갈리고, 코메토의 줄은 지금 �
   expect(rows.find(one => one.handle === 'cometto')?.ownerName).toBeNull();
   expect(rows.find(one => one.handle === 'doyun-muse')?.accessibilityLabel).toContain('박도윤');
 });
+
+it('개인(classification=personal) 비서는 주인에게 「○○ · 나만」, 남에게는 주인 이름만 적는다', () => {
+  const members = [
+    row('seoyeon', '이서연', {kind: 'human'}),
+    row('doyun', '박도윤', {kind: 'human'}),
+    row('seoyeon-muse', '뮤즈', {
+      ...brought,
+      ownerHumanId: 'seoyeon',
+      classification: 'personal',
+      classificationStatus: 'classified',
+      callableBy: 'everyone',
+    }),
+  ];
+  const ownView = buildAgentRows({members, channels: [], dms: [], sessions: undefined, formatMessage, viewerId: 'seoyeon'});
+  const peerView = buildAgentRows({members, channels: [], dms: [], sessions: undefined, formatMessage, viewerId: 'doyun'});
+  expect(agentRowMeta(ownView[0]).startsWith('이서연 · 나만')).toBe(true);
+  expect(agentRowMeta(peerView[0]).startsWith('이서연 · 활성')).toBe(true);
+});

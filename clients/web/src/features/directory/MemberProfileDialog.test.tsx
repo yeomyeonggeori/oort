@@ -480,6 +480,32 @@ describe("멤버 프로필 구성 (#5780)", () => {
     expect(face?.getAttribute("data-brand-face")).toBe("badge");
     expect(face?.querySelector('[data-testid="default-identity-badge"]')).not.toBeNull();
   });
+
+  it("개인(classification=personal) 에이전트는 주인에게 「○○ · 나만」, 남에게는 주인 관리 줄로 선다 (#8092)", async () => {
+    const personal = rosterMember({
+      ...AGENT,
+      displayName: "이서연의 뮤즈",
+      handle: "seoyeon-muse",
+      ownerHumanId: ADMIN_ID,
+      brain: "external",
+      executionPlace: "external_connection",
+      classification: "personal",
+      classificationStatus: "classified",
+      callableBy: "everyone",
+    });
+    mountProfile({ viewer: ADMIN, targetId: AGENT_ID, roster: [OWNER, ADMIN, personal] });
+    await waitForDialog();
+    expect(byId("member-profile-handle")?.textContent).toBe("@seoyeon-muse · 에이전트 · 이서연 · 나만");
+    expect(byId("member-profile-owner")?.textContent).toBe("이서연 · 나만");
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+    mountedHost = null;
+    mountProfile({ viewer: OWNER, targetId: AGENT_ID, roster: [OWNER, ADMIN, personal] });
+    await waitForDialog();
+    expect(byId("member-profile-handle")?.textContent).toBe("@seoyeon-muse · 에이전트");
+    expect(byId("member-profile-owner")?.textContent).toBe("이서연 님이 관리");
+  });
 });
 
 // 수용 1: 네 시점 × 대상에서 보이는 줄과 고를 수 있는 역할이 서버 사다리(`membership_lifecycle.rs`·
