@@ -161,7 +161,7 @@ async function openApp(rig: Rig, options: Options = {}): Promise<{ context: Brow
   const withSeatRequest = options.withSeatRequest ?? true;
 
   const context = await rig.browser.newContext({
-    viewport,
+    viewport: { width: 1280, height: 860 },
     locale: "ko-KR",
     colorScheme: options.scheme ?? "light",
     reducedMotion: "reduce",
@@ -393,15 +393,11 @@ async function openApp(rig: Rig, options: Options = {}): Promise<{ context: Brow
   await page.getByTestId("login-password").fill("fixture-only");
   await page.getByTestId("login-submit").click();
 
-  // 390 폭에서는 사이드바를 열어 채널로 들어간다.
-  const channelItem = page.locator(`[data-testid="channel-item"][data-channel-id="${GENERAL}"]`);
-  if (!(await channelItem.isVisible())) {
-    const toggle = page.getByTestId("open-sidebar-drawer");
-    if (await toggle.isVisible()) await toggle.click();
-  }
-  await channelItem.click();
+  await page.locator(`[data-testid="channel-item"][data-channel-id="${GENERAL}"]`).click();
   await page.waitForFunction((id) => window.location.hash === `#/c/${id}`, GENERAL);
   await page.getByTestId("channel-member-count").waitFor();
+  // 좁은 폭에서는 목록이 화면 밖의 서랍에 있다. 채널에 들어간 뒤에 그 폭으로 좁힌다.
+  await page.setViewportSize(viewport);
   return { context, page, backend };
 }
 
