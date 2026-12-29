@@ -844,3 +844,7 @@
 
 - **권1 표 대조**: `python3 scripts/check_permission_matrix.py`와 `momo-server`의 `permission_matrix_contract`가 123줄 · 861칸을 대조한다.
 - **실제 입구 시험**: `momo-server` `agent_invites_pg`의 `r129_wake_address_matrix` · `whoever_manages_the_connection_ends_its_address` · `the_tool_adds_one_name_to_the_closed_lists` · `five_addresses_a_day_and_the_last_one_lives`.
+
+## 증보 — R12. 개인 CLI의 명부 범위 (Accepted 2026-12-29)
+
+개인 CLI(ADR-0198 D7)는 주인만 볼 수 있다. 공간 소유자·관리자와 채널을 공유하는 게스트에게도 같은 규칙을 적용한다. 개인 설정 조회와 1:1 열기에서 보이지 않는 멤버는 없는 번호와 같은 404로 응답한다. 관리자의 중지·내보내기 권한과 기존 대화·채널 참여·감사 기록은 유지한다.

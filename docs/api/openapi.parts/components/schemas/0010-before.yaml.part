@@ -3680,8 +3680,8 @@
           type: object
           description: >
             #3591 (ADR-0198 amendment 1 D7). Present only on a personal agent: the owner's
-            connected harness turned on under an alias. `label` is the line teammates read
-            (the owner's display name + "의 개인 에이전트", decision 2). `mentionable` is
+            connected harness turned on under an alias. Only its owner sees the personal CLI
+            on the roster. `label` includes the owner's display name. `mentionable` is
             computed for the VIEWER: true only for the owner and only while on, so `@`
             autocomplete offers it to the owner alone and never to a teammate. A personal
             agent has no `hostOnline` or `brainUnavailableReason` (it runs on the owner's
