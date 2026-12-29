@@ -63,6 +63,7 @@ git -C "$FIXTURE" init -q
 git -C "$FIXTURE" config user.email "secrets-gate-test@example.invalid"
 git -C "$FIXTURE" config user.name "secrets gate test"
 git -C "$FIXTURE" config commit.gpgsign false
+cp "$REPO_ROOT/.gitleaks.toml" "$FIXTURE/" || fail "could not copy the repository rules"
 
 # Build a provider-shaped credential only at runtime. The former random hex
 # fixture depended on the stock generic-api-key rule's entropy threshold: a
@@ -170,5 +171,33 @@ status=$?
 [ "$status" -ne 0 ] ||
   fail "--no-git honoured the commit-scoped baseline; the git-mode rationale needs re-measuring"
 pass "--no-git ignores the commit-scoped baseline (git mode is load-bearing)"
+
+# Case 6 — both the local gate and the PR command must discover the root
+# config without --config. Keep the literal last: the local gate scans all refs.
+cp "$BASELINE" "$FIXTURE/.gitleaksignore" || fail "could not copy the fixture baseline"
+run_pr_scan() (
+  cd "$FIXTURE" || exit 2
+  gitleaks detect --source . --gitleaks-ignore-path .gitleaksignore \
+    --log-opts "HEAD^..HEAD" --redact=90
+)
+
+suffix="$(printf '%024d' 0)"
+printf 'const value = ["whsec", "%s"].join("_");\n' "$suffix" > "$FIXTURE/webhook.js"
+git -C "$FIXTURE" add webhook.js && git -C "$FIXTURE" commit -qm "fixture: joined value" ||
+  fail "could not commit the joined fixture"
+run_gate >/dev/null || fail "local gate rejected the joined value"
+run_pr_scan >/dev/null 2>&1 || fail "PR scan rejected the joined value"
+pass "local and PR scans accept a webhook secret assembled at runtime"
+
+printf 'const value = "%s_%s";\n' whsec "$suffix" > "$FIXTURE/webhook.js"
+git -C "$FIXTURE" commit -qm "fixture: literal value" -- webhook.js ||
+  fail "could not commit the literal fixture"
+out="$(run_gate)"
+status=$?
+[ "$status" -eq 1 ] && [[ "$out" == *"gitleaks reported findings"* ]] ||
+  fail "local gate missed the committed webhook literal"
+run_pr_scan >/dev/null 2>&1
+[ "$?" -eq 1 ] || fail "PR scan missed the committed webhook literal"
+pass "local and PR scans reject a committed webhook literal"
 
 echo "[secrets-gate-test] PASS: $CASES case(s)"

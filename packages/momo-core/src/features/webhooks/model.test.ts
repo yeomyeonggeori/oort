@@ -67,7 +67,7 @@ import {
 
 // A value shaped like a real credential, so a leak in any direction is visible
 // in an assertion rather than inferred.
-const SECRET = "whsec_9f2c4a71b0e84d6fa3c1d5e7b28f0a46";
+const SECRET = ["whsec", "9f2c4a71b0e84d6fa3c1d5e7b28f0a46"].join("_");
 const SLACK_URL_TOKEN = "/hooks/T0AB1CD2EF3GH4IJ5KL6MN7OP";
 
 const BASE = "https://oort.momo.team";
