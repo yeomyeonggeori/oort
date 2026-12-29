@@ -49,7 +49,7 @@ use momo_messaging::{
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::routes::agent_mentions::{route_agent_mentions_in_tx, MentionSend};
+use crate::routes::agent_mentions::{route_agent_mentions_in_tx, MentionSend, NotDelivered};
 use crate::AppState;
 
 /// The props key that carries an agent run's id for readers (#1166).
@@ -218,7 +218,7 @@ pub(crate) async fn deliver_message_in_tx(
     conn: &mut PgConnection,
     request: DeliverRequest,
 ) -> Result<Result<SentMessage, DeliverRefusal>, DbError> {
-    deliver_message_via_in_tx(conn, request, None).await
+    deliver_message_via_in_tx(conn, request, None, &mut Vec::new()).await
 }
 
 /// [`deliver_message_in_tx`], stamping **how** the message was sent (`message.sent_via`,
@@ -230,10 +230,14 @@ pub(crate) async fn deliver_message_in_tx(
 /// `Some(SentVia::Dev)` exactly when the request was authenticated by a developer token
 /// (the [`crate::dev_credential::DevCredential`] marker only the auth middleware
 /// inserts), and nothing in the request body can choose it.
+///
+/// `not_delivered` is told which agents that the message named do not get it, for a sender who is there to read that
+/// (ADR-0217 증보 2, #8126). A retry of the same message tells of none.
 pub(crate) async fn deliver_message_via_in_tx(
     conn: &mut PgConnection,
     request: DeliverRequest,
     sent_via: Option<SentVia>,
+    not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<SentMessage, DeliverRefusal>, DbError> {
     let DeliverRequest {
         workspace_id,
@@ -401,6 +405,7 @@ pub(crate) async fn deliver_message_via_in_tx(
                 called_from_app,
                 typed_now,
             },
+            not_delivered,
         )
         .await?
         {

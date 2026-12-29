@@ -9690,8 +9690,21 @@
 
 
         A waiting request can no longer be granted once somebody it needs is not there any more,
-        or somebody is there who was not asked. A call, an `@`, asking again or a yes in that DM
-        closes such a request (`cancelled`), and a call then asks whoever sits there now.
+        somebody is there who was not asked, the agent was removed or archived, or the external
+        connection it runs on ended or was replaced. A call, an `@`, asking again or a yes in that
+        DM closes such a request (`cancelled`), and a call then asks whoever sits there now. An
+        agent that is only paused keeps its request.
+
+
+        One person makes at most **five requests a day** for one agent in one DM: calls without a
+        message, an `@` and asking again count together. For a day after somebody said no to a
+        request of the caller, the caller can call that agent there with an `@` in a new message
+        and not without one, nor ask an earlier call without a message again.
+
+
+        When the caller then writes to the agent with an `@` while this request waits, that
+        message takes its place: this request closes, and one new card per person asks about the
+        message.
 
 
         Whoever called withdraws a waiting request with
@@ -9731,6 +9744,8 @@
             `dm_agent_nobody_to_ask`: the caller is the only person there.
             `dm_agent_not_callable`: the caller cannot call this agent into this DM now, for whatever reason.
             `dm_agent_room_full`: ten members sit there already.
+            `dm_agent_request_declined`: somebody said no to a request of the caller for this agent here within a day.
+            `dm_agent_request_limit`: the caller made five requests for this agent here within a day.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now.
           content:
             application/json:
@@ -9752,7 +9767,8 @@
         conversation for 24 hours, with the same calling message and the model chosen then, and
         the cards of the request before it carry `props.superseded_by`. What the call had to
         pass is asked again now, and whoever sits there now is asked. At most three times a day
-        for one call.
+        for one call, and each counts as one of the caller's five requests a day for that agent
+        in that DM.
 
 
         Two presses at the same moment make one request; the second is answered with it
@@ -9794,7 +9810,10 @@
             `dm_agent_request_waiting`: a request for this agent is still waiting.
             `dm_agent_request_not_expired`: the newest request of this call ended another way.
             `dm_agent_call_deleted`: the calling message is gone.
-            `dm_agent_request_limit`: this call was asked again three times today.
+            `dm_agent_request_declined`: the call has no message, and somebody said no to a request of the
+            caller for this agent here within a day.
+            `dm_agent_request_limit`: this call was asked again three times within a day, or the
+            caller made five requests for this agent here within a day.
             `dm_agent_nobody_to_ask`, `dm_agent_not_callable`, `dm_agent_room_full` and
             `dm_unavailable` as when calling.
           content:

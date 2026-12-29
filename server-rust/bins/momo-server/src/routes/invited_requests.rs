@@ -653,7 +653,7 @@ pub(super) async fn what_is_left_goes_on_in_tx(
             }
             // An agent that has no model to answer with is refused here as it is for a send: nothing is written.
             let (only, said_to_it) = (Some(agent.member_id), message.call.calls);
-            let _refused = route_to_in_tx(conn, send, only, said_to_it).await?;
+            let _refused = route_to_in_tx(conn, send, only, said_to_it, &mut Vec::new()).await?;
         }
         restore_read_boundaries(conn, reader).await?;
     }

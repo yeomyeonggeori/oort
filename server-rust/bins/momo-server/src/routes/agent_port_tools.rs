@@ -2789,6 +2789,8 @@ async fn message_post(
                             called_from_app: false,
                             typed_now: false,
                         },
+                        // An agent's message asks nobody to let another one in.
+                        &mut Vec::new(),
                     )
                     .await?
                     {
