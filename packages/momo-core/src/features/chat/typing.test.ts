@@ -16,6 +16,7 @@ import {
 import { activitySuffix } from "../agents/turnCopy";
 import { composerKeyIntent } from "./composerKeys";
 import {
+  clearTypingSignal,
   emptyTypingSendState,
   liveTypists,
   mergeTypingSignal,
@@ -908,5 +909,23 @@ describe("typingLeadCells — 이름마다 한 칸 (#5582 R2-M1)", () => {
         lead.map((piece) => piece.text).join("")
       );
     }
+  });
+});
+
+describe("clearTypingSignal — 새 글이 서면 그 사람의 작성 중을 바로 걷는다", () => {
+  // 고치기 전에는 작성 중 명부에서 특정 사람만 빼는 함수가 없어 컴파일·단정이 빨개진다.
+  it("같은 방·같은 사람의 신호만 대소문자 구분 없이 지우고, 다른 사람과 다른 방은 그대로 둔다", () => {
+    const initial: TypingSignal[] = [
+      signal({ channelId: CH, memberId: DOHYUN }),
+      signal({ channelId: CH, memberId: MINSEO }),
+      signal({ channelId: OTHER_CH, memberId: DOHYUN }),
+    ];
+    const cleared = clearTypingSignal(initial, CH.toUpperCase(), DOHYUN.toUpperCase());
+    expect(cleared.map((entry) => [entry.channelId, entry.memberId])).toEqual([
+      [CH, MINSEO],
+      [OTHER_CH, DOHYUN],
+    ]);
+    // 지울 신호가 없으면 같은 배열 참조를 돌려준다.
+    expect(clearTypingSignal(cleared, CH, JIWOO)).toBe(cleared);
   });
 });

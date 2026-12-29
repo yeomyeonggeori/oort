@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
@@ -21,9 +22,10 @@ import type { ComettoClearHarness, ComettoClearScene } from "../../../measure/co
 const WIDTHS = [1440, 1280, 900, 390] as const;
 /** 답이 대화에 바로 서는 곳 둘: 에이전트와의 1:1, 두 사람과 에이전트(#8097). */
 const TALKS = ENGINES.flatMap((engine) => (["dm", "pair"] as const).map((room) => [engine, room] as const));
-const CACHE = `/tmp/oort-cometto-clear-vite-${process.pid}`;
+const CACHE = `${tmpdir()}/oort-cometto-clear-vite-${process.pid}`;
 const engines = new Map<EngineName, Browser>();
 const contexts = new Map<EngineName, BrowserContext>();
+const warmed = new Set<EngineName>();
 let server: ViteDevServer | null = null;
 let url = "";
 
@@ -80,13 +82,24 @@ afterAll(async () => {
   await rm(CACHE, { recursive: true, force: true });
 });
 
+const sprite = '[data-cometto-spot="talk"][data-on] .cometto-sprite';
+
 async function open(engine: EngineName, width: number): Promise<Page> {
   const page = await contexts.get(engine)!.newPage();
   await page.setViewportSize({ width, height: 760 });
   page.setDefaultTimeout(15_000);
-  await page.goto(url);
+  await page.goto(url, { timeout: warmed.has(engine) ? 15_000 : 60_000 });
   await page.waitForFunction(() => "comettoClear" in window && document.querySelector("[data-placed]") !== null, undefined, { timeout: 60_000 });
   await page.evaluate(() => document.fonts.ready);
+  // #8461: 대화가 선 뒤 첫 턴에서야 ComettoSpot이 재생기를 받는다. 엔진별 첫 문서에서만
+  // 실제 턴으로 재생기까지 세웠다가 내린다. 이후 장면의 15초 제한은 그대로 둔다.
+  if (!warmed.has(engine)) {
+    await run(page, "running");
+    await page.waitForSelector(sprite, { timeout: 60_000 });
+    await run(page, null);
+    await page.waitForSelector(sprite, { state: "detached" });
+    warmed.add(engine);
+  }
   return page;
 }
 
@@ -101,7 +114,7 @@ const run = async (page: Page, phase: Parameters<ComettoClearHarness["run"]>[0],
   await page.evaluate(([to, more]) => (window as never as Global).comettoClear.run(to, more), [phase, over] as const);
   await settle(page);
 };
-const standing = (page: Page) => page.waitForSelector('[data-cometto-spot="talk"][data-on] .cometto-sprite');
+const standing = (page: Page) => page.waitForSelector(sprite);
 const saying = (page: Page) => page.evaluate(() => (window as never as Global).comettoClear.saying());
 const aloud = (page: Page) => page.evaluate(() => (window as never as Global).comettoClear.aloud());
 
@@ -187,7 +200,7 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     }
   }, 120_000);
 
-  it.each(TALKS)("%s · %s: 끝나면 답과 함께 한 번 움직이고, 끝난 한 줄이 그 자리를 채운다", async (engine, room) => {
+  it.each(TALKS)("%s · %s: 끝나면 답과 함께 한 번 움직인다. 끝난 한 줄은 1:1에만 서고, 사람들의 대화에서는 선 답이 끝을 말한다", async (engine, room) => {
     const page = await open(engine, 1280);
     await scene(page, { room, layout: "bubble", last: 4 });
     await run(page, "running");
@@ -196,10 +209,12 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     const tops = () => page.evaluate(() => (window as never as Global).comettoClear.tops());
     const landed = await tops();
     await run(page, "succeeded");
-    await page.waitForSelector('[data-testid="request-thought-line"]');
+    if (room === "dm") await page.waitForSelector('[data-testid="request-thought-line"]');
+    else await page.waitForSelector('[data-testid="composer-working-text"]', { state: "detached" });
     const after = await tops();
     for (const [id, top] of Object.entries(landed)) expect([id, Math.abs((after[id] ?? top) - top) <= 0.5]).toEqual([id, true]);
-    expect(await saying(page)).toEqual(["request-thought-line"]);
+    expect(await saying(page)).toEqual(room === "dm" ? ["request-thought-line"] : []);
+    expect(await page.locator('[data-testid="request-thought-line"], [data-testid="request-thought-reserved"]').count()).toBe(room === "dm" ? 1 : 0);
     // 끝은 늘 서 있는 입력창 위의 낭독 자리가 말한다(막 선 줄의 낭독은 놓치는 화면 읽기가 있다).
     expect(await aloud(page)).toHaveLength(1);
     expect(await page.locator('[data-testid="request-thought-slot"] [role="status"]').count()).toBe(0);

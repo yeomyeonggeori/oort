@@ -6979,6 +6979,24 @@ export const catalog: MessageCatalog = {
       "value": " 오늘 사용량을 다 씀"
     }
   ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "AI 서비스가 키를 거절함"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "AI 서비스가 응답하지 못함"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "AI 서비스의 요청 한도에 걸림"
+    }
+  ],
   "timeline.teamAi.reasonRateLimited": [
     {
       "type": 0,

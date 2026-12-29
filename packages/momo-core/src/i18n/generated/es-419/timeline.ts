@@ -2493,6 +2493,24 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "El servicio de IA rechazó la clave"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "El servicio de IA no respondió"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "Se alcanzó el límite de solicitudes del servicio de IA"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

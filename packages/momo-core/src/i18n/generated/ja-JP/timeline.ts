@@ -2280,6 +2280,24 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "AIサービスがキーを拒否"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "AIサービスが応答せず"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "AIサービスのリクエスト上限に到達"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,
