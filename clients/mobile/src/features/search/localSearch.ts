@@ -217,7 +217,7 @@ export function matchPeople(
 
 export interface RoomMatch {
   channel: Channel;
-  /** 보이는 이름과, 그 뒤에 이름표로 서는 에이전트들. */
+  /** 보이는 이름과, 그 뒤에 대표 얼굴과 수로 서는 에이전트들. */
   title: string;
   agentIds: readonly string[];
   /** 줄의 얼굴: 사람이 하나면 그 사람, 여럿이면 앞의 둘. 상대가 나갔으면 비어 있다. */
@@ -225,7 +225,7 @@ export interface RoomMatch {
   /** 낭독(「윤서, 코메토 함께」). */
   spoken: string;
   rank: NameRank;
-  /** `title` 안의 강조 범위. 이름표나 핸들로 찾았으면 비어 있다. */
+  /** `title` 안의 강조 범위. 에이전트 이름이나 핸들로 찾았으면 비어 있다. */
   ranges: MatchRanges;
 }
 
@@ -249,7 +249,7 @@ export function matchRooms(
     if (channel.kind !== 'dm' || ids.length < 2 || dmPeer(channel, directory, selfMemberId) !== null) continue;
     const label = channelLabelParts(formatMessage, channel, directory, selfMemberId, {rosterReady: true});
     const byName = handleOnly ? null : matchName(needle, label.text);
-    // 이름에 없는 것으로도 찾는다: 이름표의 에이전트와 모두의 핸들.
+    // 이름에 없는 것으로도 찾는다: 함께 있는 에이전트와 모두의 핸들.
     const others = ids.flatMap(id => (uuidEq(id, selfMemberId) ? [] : memberFor(directory, id) ?? []));
     const aside = [...others.map(member => member.handle), ...(handleOnly ? [] : (label.agents ?? []).map(agent => agent.displayName))]
       .flatMap(text => matchName(needle, text) ?? [])

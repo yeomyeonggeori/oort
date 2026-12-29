@@ -151,8 +151,9 @@ vi.mock("@/features/channels/useAddChannelMember", () => ({
   useOpenAddChannelMember: () => () => undefined,
 }));
 
+const openProfile = vi.hoisted(() => vi.fn());
 vi.mock("@/features/directory/memberProfileContext", () => ({
-  useOpenMemberProfile: () => () => undefined,
+  useOpenMemberProfile: () => openProfile,
 }));
 
 vi.mock("@/features/common/useOffline", () => ({
@@ -501,7 +502,7 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
     const read = () => {
       const shell = mountShell(), q = (id: string) => shell.querySelector<HTMLElement>(`[data-testid="${id}"]`), tag = q("dm-agent-tag");
       return {
-        opens: (q("dm-agents-trigger") ?? q("dm-profile-trigger"))?.dataset.testid, spoken: (q("dm-agents-trigger") ?? q("dm-profile-trigger"))?.getAttribute("aria-label"),
+        opens: q("dm-profile-trigger")?.dataset.testid, spoken: q("dm-profile-trigger")?.getAttribute("aria-label"),
         tag: tag && [...tag.children].slice(1).map((part) => part.textContent), face: shell.querySelectorAll(".channel-head-main [data-testid='dm-avatar-face']").length, faceOpensProfile: q("dm-face-profile") !== null,
         composer: [q("composer-input")?.getAttribute("aria-label"), q("composer-input")?.dataset.recipient], note: q("channel-head-note")?.textContent ?? null,
       };
@@ -510,19 +511,39 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
     settle(dm([ME, OTHER]));
     expect(read()).toEqual(alone);
     settle(dm([ME, OTHER, AGENT]));
-    expect(read()).toEqual({ ...alone, opens: "dm-agents-trigger", spoken: "정하윤, 코메토 함께", tag: ["코메토"], faceOpensProfile: true });
+    expect(read()).toEqual({ ...alone, tag: ["1"] });
+    const button = document.querySelector<HTMLButtonElement>('[data-testid="dm-profile-trigger"]')!;
+    button.click();
+    expect(openProfile).toHaveBeenCalledWith(OTHER, button);
+    expect(document.querySelector('[data-testid="dm-agents-panel"]')).toBeNull();
     settle(dm([ME, OTHER, AGENT, SECOND]));
-    expect(read()).toEqual({ ...alone, opens: "dm-agents-trigger", spoken: "정하윤, 코메토, 닷츠 함께", tag: ["코메토", "+1"], faceOpensProfile: true });
+    expect(read()).toEqual({ ...alone, tag: ["2"] });
     settle(dm([ME, OTHER]));
     expect(read()).toEqual(alone);
   });
 
-  it("사람이 셋이면 이름과 수가 사람의 것이고, 사람이 나뿐이면 지금처럼 에이전트들의 이름이다 (#8126)", () => {
+  it.each(["dm", "public"] as const)("여럿이 쓰는 %s의 이름은 정보를 열고 에이전트 판은 열지 않는다", (kind) => {
+    settle({ ...dm([ME, OTHER, THIRD, AGENT]), kind, name: "project" });
+    const title = mountShell().querySelector<HTMLButtonElement>('[data-testid="head-info-trigger"]')!;
+    // 제목의 낭독은 이름으로 시작한다. 좁은 폭에서 이름이 줄임표로 잘려도 전문이 여기에 남는다.
+    expect(title.closest("h1")).not.toBeNull();
+    expect(title.getAttribute("aria-label")).toBe(kind === "dm" ? "정하윤, 문태경, 대화 정보 열기" : "project, 채널 정보 열기");
+    act(() => title.click());
+    const info = document.querySelector('[data-testid="head-info"]');
+    expect(info?.getAttribute("aria-label")).toBe(kind === "dm" ? "대화 정보" : "채널 정보");
+    expect(info?.textContent).toContain(kind === "dm" ? "@hayun" : "project");
+    expect(document.querySelector('[data-testid="dm-agents-panel"]')).toBeNull();
+  });
+
+  it("사람이 셋이면 이름과 수가 사람의 것이고, 사람이 나뿐이면 나와 에이전트 수다 (#8126)", () => {
     const head = () => { const shell = mountShell(); return [shell.querySelector(".channel-head-title span")?.textContent, shell.querySelector('[data-testid="channel-head-note"]')?.textContent, shell.querySelector('[data-testid="composer-input"]')?.getAttribute("aria-label"), shell.querySelector('[data-testid="composer-input"]')?.getAttribute("data-recipient")]; };
     settle(dm([ME, OTHER, THIRD, AGENT]));
     expect(head()).toEqual(["정하윤, 문태경", "3명", "정하윤, 문태경 · 3명", "place"]);
     settle(dm([ME, AGENT, SECOND]));
-    expect(head()).toEqual(["코메토, 닷츠", "3명", "코메토, 닷츠 · 3명", "place"]);
+    expect(head()).toEqual(["나", undefined, "나", "person"]);
+    const shell = mountShell();
+    expect(shell.querySelector(".channel-head-main [data-testid='dm-avatar-face']")).toBeNull();
+    expect(shell.querySelector("[data-testid='timeline-empty']")?.textContent).toContain("사람은 나뿐이에요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.");
   });
 
   it("답이 대화에 서는 곳을 목록과 입력칸 위 줄에 같은 값으로 알리고, 모든 글에 답하는 곳은 넓히지 않는다 (#8097)", () => {

@@ -5,7 +5,6 @@ import {useMemo} from 'react';
 
 import {useSession} from '../../session/useSession';
 import {useDirectory} from '../workspace/queries';
-import {useChosenAskAgent} from './askAgentStore';
 import type {AskBook} from './askBook';
 
 /** 하단 줄의 부르기 칸이 그리는 것 (#8126). */
@@ -24,10 +23,9 @@ export interface SummonSlot {
  * 받고 나서 칸이 끼어들면 앱을 켤 때마다 하단 줄의 단추가 모두 옆으로 움직인다. 읽기가 실패한 것도 「아직 못 받음」이다: 「없음」으로 읽으면
  * 실패할 때 한 번, 다시 읽혀 돌아올 때 한 번 더 움직인다.
  */
-export function useSummonAgent(book: AskBook, onPress: () => void): SummonSlot | 'pending' | null {
+export function useSummonAgent(book: AskBook, onPress: () => void, chosen: string | null): SummonSlot | 'pending' | null {
   const {member, workspaceId} = useSession();
   const {data: roster, directory} = useDirectory(workspaceId);
-  const [chosen] = useChosenAskAgent(workspaceId, member.id);
   return useMemo(() => {
     if (roster === undefined) return 'pending';
     const target = askTarget(directory.members, member.id, chosen);

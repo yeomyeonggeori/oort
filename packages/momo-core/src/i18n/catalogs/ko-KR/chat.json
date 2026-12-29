@@ -209,6 +209,7 @@
   "chat.dmAgents.description": "에이전트 · 이후 대화를 봐요",
   "chat.dmAgents.removing": "내보내는 중이에요",
   "chat.dmAgents.remove": "{name} (@{handle}) 내보내기",
+  "chat.dmAgents.count": "에이전트 {count, number}",
   "chat.dmAgents.panel": "이 대화의 에이전트",
   "chat.dmAgents.openDm": "1:1 열기",
   "chat.dmAgents.answerAll": "태그 없이도 답하기",
@@ -300,5 +301,8 @@
   "chat.pressMenu.more": "더 보기",
   "chat.pressMenu.back": "뒤로",
   "chat.thread.replies": "답글",
-  "chat.thread.inDm": "{name}님과의 대화"
+  "chat.thread.inDm": "{name}님과의 대화",
+  "chat.thread.placeWithAgents": "{place}, 에이전트 {count, number}",
+  "chat.shell.openChannelInfo": "{name}, 채널 정보 열기",
+  "chat.shell.openConversationInfo": "{name}, 대화 정보 열기"
 }

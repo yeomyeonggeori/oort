@@ -887,7 +887,9 @@ export function QuickSwitcherPalette({
             {formatMessage("channels.browse.title")}
           </Command.Item>
         )}
-        {channelRows.map((channel) => (
+        {channelRows.map((channel) => {
+          const label = channelLabelParts(formatMessage, channel, directory, session.member.id);
+          return (
           <Command.Item role="option"
             key={channel.id}
             value={`${channel.name ?? ""} ${channel.id}`}
@@ -899,9 +901,12 @@ export function QuickSwitcherPalette({
             ) : (
               <Hash className="size-4 opacity-70" />
             )}
-            {channel.name ?? formatMessage("workspace.directory.unnamedChannel")}
+            {label.agents ? (
+              <DmNameWithAgents name={label.text} handle={null} agents={label.agents} spoken={label.text} />
+            ) : label.text}
           </Command.Item>
-        ))}
+          );
+        })}
       </Command.Group>
 
       {canBrowse && typed.trim() !== "" && notJoinedPublic.length > 0 && (
@@ -942,7 +947,7 @@ export function QuickSwitcherPalette({
             return (
               <Command.Item role="option"
                 key={channel.id}
-                // 함께 있는 에이전트의 이름으로도 찾아진다. 그 이름은 줄의 이름표에 있다(#8126).
+                // 함께 있는 에이전트의 이름으로도 찾아진다. 이름은 낭독에만 남는다(#8126).
                 value={`${spoken} ${channel.id}`}
                 className={itemClass}
                 data-testid="switcher-dm"
@@ -951,7 +956,7 @@ export function QuickSwitcherPalette({
               >
                 <MessageSquare className="size-4 shrink-0 opacity-70" />
                 {label.agents ? (
-                  <DmNameWithAgents channelId={channel.id} name={label.text} handle={label.handle} agents={label.agents} spoken={spoken} />
+                  <DmNameWithAgents name={label.text} handle={label.handle} agents={label.agents} spoken={spoken} />
                 ) : (
                   <span className={label.isAgent ? "text-agent" : undefined}>
                     {label.text}

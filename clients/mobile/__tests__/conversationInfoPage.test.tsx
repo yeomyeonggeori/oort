@@ -658,17 +658,17 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
     expect(screen.getByTestId(`agent-pick-${AGENT_MEMBER.handle}-waiting`).props.accessibilityLabel).toBe('달무리 도우미, 승인 기다리는 중');
   });
 
-  it('에이전트가 함께 있는 대화: 사람의 얼굴 · 이름 뒤에 이름표가 서고, 내보내기는 한 번 묻는다 (#8126)', async () => {
+  it('에이전트가 함께 있는 대화: 사람의 얼굴 · 이름 뒤에 대표 얼굴과 수가 서고, 내보내기는 한 번 묻는다 (#8126)', async () => {
     const onRemoveDmAgent = jest.fn<Promise<void>, [string]>().mockRejectedValueOnce(new Error('no')).mockResolvedValue(undefined);
     renderPage({
       title: '박서연',
-      agents: {channelId: 'ch-dm', agents: [AGENT_MEMBER], spoken: '박서연, 달무리 도우미 함께'},
+      agents: {agents: [AGENT_MEMBER], spoken: '박서연, 달무리 도우미 함께'},
       dmAgents: [AGENT_MEMBER],
       onRemoveDmAgent,
     });
     expect(screen.getByTestId('conversation-info-name')).toHaveTextContent('박서연');
     expect(screen.getByTestId('conversation-info-name').props.accessibilityLabel).toBe('박서연, 달무리 도우미 함께');
-    expect(screen.getAllByTestId('dm-agent-tag-name', HIDDEN)[0]).toHaveTextContent('달무리 도우미');
+    expect(screen.getAllByTestId('dm-agent-count', HIDDEN)[0]).toHaveTextContent('1');
 
     fireEvent.press(screen.getByTestId('dm-agent-remove'));
     expect(onRemoveDmAgent).not.toHaveBeenCalled();

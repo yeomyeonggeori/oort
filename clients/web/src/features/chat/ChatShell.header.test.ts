@@ -69,12 +69,12 @@ const HEADER_CODE = (() => {
   return SHELL_CODE.slice(at, SHELL_CODE.indexOf("</header>", at));
 })();
 
-/** 함께 있는 에이전트가 없는 대화의 이름(`plainHeadName`): 머리 바로 앞에서 지어 머리 안 두 자리에 선다(#8126). 없으면 터진다. */
+/** 대화의 이름(`plainHeadName`): 머리 바로 앞에서 지어 머리 안 한 자리에 선다(#8126). 없으면 터진다. */
 const PLAIN_NAME_CODE = (() => {
   const at = SHELL_CODE.indexOf("const plainHeadName =");
   const end = SHELL_CODE.indexOf("const renderChannelHeader =");
   if (at < 0 || end < at) throw new Error("ChatShell에 plainHeadName이 없다");
-  if (HEADER_CODE.split("plainHeadName").length !== 3) throw new Error("plainHeadName이 머리의 두 자리에 서지 않는다");
+  if (HEADER_CODE.split("plainHeadName").length !== 2) throw new Error("plainHeadName이 머리의 한 자리에 서지 않는다");
   return SHELL_CODE.slice(at, end);
 })();
 
@@ -320,7 +320,7 @@ describe("#4230 머리는 컨트롤 묶음이 먼저 폭을 갖고 제목이 남
     }
     // 채널·스트레스 제목은 한 줄 말줄임을 직접 든다. DM 은 안의 단추(`DmNameButton`)가 든다.
     expect(titles.filter((open) => /\btruncate\b/.test(open))).toHaveLength(2);
-    expect(PLAIN_NAME_CODE).toMatch(/title=\{label\}\s*>\s*<DmNameButton\b/);
+    expect(PLAIN_NAME_CODE).toMatch(/title=\{calledName\}\s*>\s*<DmNameButton\b/);
     expect(HEAD_CODE).toMatch(/data-testid="dm-profile-trigger"[\s\S]*?min-w-0 truncate/);
   });
 
@@ -354,7 +354,7 @@ describe("#5206 제목 몫 문턱: 폰은 3rem, 넓은 창은 제목 글자 8자
     // 바닥은 제목 칸의 최소 폭이 아니라 알약의 기본 폭에 든다: 줄바꿈 판정이 그 폭을 보고, 거기서 제 글 폭까지만 자란다.
     const main = utilityBody("channel-head-main");
     expect(main).toMatch(
-      /@media \(width >= 600px\) \{[\s\S]*flex-basis: calc\(var\(--text-heading\) \* 8 \+ var\(--head-lead\) \+ var\(--head-mark\) \+ var\(--head-flags\) \+ 24px\);\s*max-inline-size: max-content;/
+      /@media \(width >= 600px\) \{[\s\S]*flex-basis: calc\(var\(--text-heading\) \* 8 \+ var\(--head-lead\) \+ var\(--head-mark\) \+ var\(--head-flags\) \+ var\(--head-agents\) \+ 24px\);\s*max-inline-size: max-content;/
     );
     // 옛 3rem이 넓은 창에서도 이긴다면(미디어 규칙이 없다면) 720~768의 제목이 다시 53~101px로 줄어든다.
     expect(body).toMatch(/@media \(width >= 600px\) \{\s*flex-basis: auto;\s*inline-size: auto;\s*min-inline-size: 0;\s*\}/);
@@ -387,10 +387,10 @@ describe("#5206 같은 이름 DM의 핸들은 통째로 보이거나 통째로 �
     expect(titles).toHaveLength(3);
     const dm = titles.filter((open) => /flex min-w-0 items-center/.test(open));
     expect(dm).toHaveLength(1);
-    expect(dm[0]).toMatch(/title=\{label\}/);
-    expect(titles.filter((open) => /title=\{label\}/.test(open))).toHaveLength(1);
+    expect(dm[0]).toMatch(/title=\{calledName\}/);
+    expect(titles.filter((open) => /title=\{calledName\}/.test(open))).toHaveLength(1);
     // 낭독 이름도 label(핸들 포함): 이름 단추의 aria-label.
-    expect(PLAIN_NAME_CODE).toMatch(/<DmNameButton\s+peer=\{peer\}\s+label=\{label\}/);
+    expect(PLAIN_NAME_CODE).toMatch(/<DmNameButton\s+peer=\{profile\}\s+label=\{calledName\}/);
     expect(HEAD_CODE).toContain('aria-label={formatMessage("chat.shell.openProfile", { name: label })}');
     expect(koFormat("chat.shell.openProfile", { name: "김인턴" })).toBe("김인턴 프로필 열기");
   });

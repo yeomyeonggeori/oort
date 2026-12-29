@@ -860,10 +860,10 @@ export function Sidebar({
       channel.kind === "dm"
         ? dmPeer(channel, directoryQuery.directory, session.member.id)
         : null;
-    // 줄의 얼굴 · 점 · 숨은 상태 글의 주인. 에이전트가 함께 있는 대화도 그 사람이고, 에이전트는 이름 뒤의 이름표다(#8126). 나가기 · 닫기의 판정은 `peer`다.
+    // 줄의 얼굴 · 점 · 숨은 상태 글의 주인. 에이전트가 함께 있는 대화도 그 사람이고, 에이전트는 이름 뒤의 얼굴과 수로 선다(#8126). 나가기 · 닫기의 판정은 `peer`다.
     const face =
       channel.kind === "dm" ? dmFace(channel, directoryQuery.directory, session.member.id) : null;
-    // 이름표가 선 줄만 따로 읽는다: 같은 사람과의 대화가 둘이면 이 말이 유일한 구별이다.
+    // 얼굴과 수가 선 줄만 따로 읽는다: 같은 사람과의 대화가 둘이면 이 말이 유일한 구별이다.
     const spoken = label.agents ? labelSpoken(formatMessage, label, directoryQuery.directory) : undefined;
     // 「대화 나가기」: 사람끼리의 1:1 · 새 서버 · 투영 준비(D20·D21). 안 읽음·별표와 무관하다(확인 창이 있어서). 터치에는 줄 메뉴가 없다.
     const leaveOffered =
@@ -916,7 +916,7 @@ export function Sidebar({
         }
         label={label.text}
         handle={label.handle}
-        tag={label.agents && <DmAgentTag channelId={channel.id} agents={label.agents} />}
+        tag={label.agents && <DmAgentTag agents={label.agents} />}
         spoken={spoken}
         agent={label.isAgent}
         dim={

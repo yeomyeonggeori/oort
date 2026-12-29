@@ -631,6 +631,7 @@ export function FeedRowSurface({which}: {which: FeedRowSurfaceWhich}): React.JSX
         onPress={() => {}}
       />
       <ChannelRow
+        directory={SPECIMEN_DIRECTORY}
         id="s2-pub"
         name="루나-프로젝트"
         isPrivate={false}
@@ -638,6 +639,7 @@ export function FeedRowSurface({which}: {which: FeedRowSurfaceWhich}): React.JSX
         onPress={() => {}}
       />
       <ChannelRow
+        directory={SPECIMEN_DIRECTORY}
         id="s2-priv"
         name="루나-디자인"
         isPrivate={true}

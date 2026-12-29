@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 대화 머리의 이름을 누르면 뜨는 판 (#8126, 확정 시안 2 B). 처음부터 에이전트가 둘인 대화로 잰다. 자리와 크기는 `ChannelHead.browser.test.ts`가 실제 엔진에서 잰다.
+// 대표 얼굴과 수를 누르면 뜨는 판 (#8126, 확정 시안 2 B). 처음부터 에이전트가 둘인 대화로 잰다. 자리와 크기는 `ChannelHead.browser.test.ts`가 실제 엔진에서 잰다.
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -7,20 +7,21 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
-import { channelLabelParts, labelSpoken, makeDirectory } from "@momo/core/features/workspace/directory";
+import { channelLabelParts, makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { CONFIRM_ARM_MS } from "@/design/ui/confirm-dialog";
 
-const api = vi.hoisted(() => ({ removeDmAgent: vi.fn(), openDirectMessage: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchMainAgent: vi.fn(), removeDmAgent: vi.fn(), openDirectMessage: vi.fn() }));
 const settings = vi.hoisted(() => ({ settingsRequest: vi.fn() }));
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@momo/core/lib/api")>()), ...api }));
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()), ...settings }));
 
-import { DmAgentTag } from "@/features/common/DmAgentTag";
-import { DmAgentsHeadName, type DmAgentsDoor } from "./DmAgentsPanel";
+import { dmPanelAgents } from "@momo/core/features/agents/dmAgents";
+import { MainAgentProvider, DmAgentTag } from "@/features/common/DmAgentTag";
+import { DmAgentsButton, type DmAgentsDoor } from "./DmAgentsPanel";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -91,20 +92,20 @@ function Where() {
 async function settle() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
-async function show(memberIds: string[], messages: Message[] = [], { id = CH, roster = directory }: { id?: string; roster?: typeof directory } = {}) {
+const addChannel = vi.fn();
+async function show(memberIds: string[], messages: Message[] = [], { id = CH, roster = directory, publicRoom = false }: { id?: string; roster?: typeof directory; publicRoom?: boolean } = {}) {
   if (root === null) {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   }
-  const channel = { ...room(memberIds), id };
+  const channel: Channel = { ...room(memberIds), id, kind: publicRoom ? "public" : "dm" };
   const parts = channelLabelParts(koreanFormatMessage, channel, roster, ME);
-  const name = createElement(DmAgentsHeadName, {
-    key: id, focusMenu: toMenu, doorRef: door, alone: createElement("h1", { "data-testid": "alone" }, parts.text),
-    workspaceId: WS, channel, directory: roster, selfId: ME, messages, membershipRevision: "", label: labelSpoken(koreanFormatMessage, parts, roster), face: parts.person ?? null, mayAct: true, anchorRef: { current: host },
+  const name = createElement(DmAgentsButton, {
+    key: id, focusMenu: toMenu, doorRef: door, agents: parts.agents ?? dmPanelAgents(channel, roster, ME),
+    workspaceId: WS, channel, directory: roster, selfId: ME, messages, membershipRevision: "", onAddChannel: publicRoom ? addChannel : undefined,
     onChanged: changed, onSeedMention: (one: RosterMember) => void seeded.push(one.handle), focusComposer: toComposer,
-    children: [createElement("span", { key: "n" }, parts.group?.names ?? parts.text), createElement(DmAgentTag, { key: "t", channelId: CH, agents: parts.agents ?? [] })],
   });
   await act(async () => {
     root!.render(createElement(LocaleProvider, { locale: ko, children: createElement(MemoryRouter, null, createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, name, createElement(Where)))) }));
@@ -127,16 +128,64 @@ const open = () => press(one("dm-agents-trigger"));
 const DUO = [ME, YUN, COM, DOT];
 
 describe("판에 서는 것", () => {
-  it("이름과 이름표가 한 단추이고, 누르면 함께 있는 에이전트가 모두 한 줄씩 선다", async () => {
+  it.each([true, false])("목록과 머리는 공용 대표를 한 번 읽고 실패하면 팀 기본 신원을 쓴다 (성공 %s)", async (ok) => {
+    if (ok) api.fetchMainAgent.mockResolvedValueOnce(DOT);
+    else api.fetchMainAgent.mockRejectedValueOnce(new Error("404"));
+    const agents: RosterMember[] = [agent(MUS, "A"), { ...agent(COM, "B"), defaultIdentity: true }, agent(DOT, "C")];
+    client = new QueryClient();
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(
+      <QueryClientProvider client={client}>
+        <MainAgentProvider workspaceId={WS} selfId={ME} enabled>
+          <DmAgentTag agents={agents} />
+          <DmAgentTag agents={agents} header />
+        </MainAgentProvider>
+      </QueryClientProvider>
+    ));
+    await settle();
+    expect(api.fetchMainAgent).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState(["main-agent", WS, ME])?.status).toBe(ok ? "success" : "error");
+    expect(all("member-avatar").map((node) => node.dataset.faceSize)).toEqual(["16", "18"]);
+    expect(all("member-avatar").map((node) => node.dataset.brandFace ?? node.textContent)).toEqual(ok ? ["C", "C"] : ["mark", "mark"]);
+  });
+
+  it("빈 채널의 ＋는 판을 거치지 않고 채널 추가 창을 연다", async () => {
+    await show([], [], { publicRoom: true, id: "other-room" });
+    const plus = one("add-channel-agent");
+    expect(plus.getAttribute("aria-label")).toBe("에이전트 추가");
+    expect(plus.getAttribute("aria-expanded")).toBe("false");
+    await press(plus);
+    expect(addChannel).toHaveBeenCalledWith(plus, expect.any(Function));
+    expect(plus.getAttribute("aria-expanded")).toBe("true");
+    expect(all("dm-agents-panel")).toHaveLength(0);
+    act(() => addChannel.mock.calls[0]![1]());
+    expect(plus.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("채널은 DM 스위치와 내보내기 없이 1:1과 기존 채널 추가 창을 연다", async () => {
+    await show([], [], { publicRoom: true });
+    await open();
+    expect(all("dm-agents-row")).toHaveLength(3);
+    expect(all("dm-agents-evict")).toHaveLength(0);
+    expect(all("dm-agents-answer-all")).toHaveLength(0);
+    expect(settings.settingsRequest).not.toHaveBeenCalled();
+    await press(one("dm-agents-add"));
+    expect(addChannel).toHaveBeenCalledWith(one("dm-agents-trigger"), expect.any(Function));
+  });
+
+  it("대표 얼굴과 수가 한 단추이고, 누르면 함께 있는 에이전트가 모두 한 줄씩 선다", async () => {
     await show(DUO);
-    expect(one("dm-agents-trigger").getAttribute("aria-label")).toBe("윤서, 코메토, 닷츠 함께");
+    expect(one("dm-agents-trigger").getAttribute("aria-label")).toBe("에이전트 2");
     expect(one("dm-agents-trigger").getAttribute("aria-expanded")).toBe("false");
-    expect(one("dm-agent-tag").textContent).toMatch(/코메토\+1$/);
+    expect(one("dm-agent-tag").lastElementChild?.textContent).toBe("2");
+    expect(one("dm-agents-trigger").textContent).not.toContain("코메토");
     await open();
     expect(one("dm-agents-panel").getAttribute("aria-label")).toBe("이 대화의 에이전트");
     expect(all("dm-agents-row").map((row) => row.dataset.memberId)).toEqual([COM, DOT]);
     expect(all("dm-agents-row").map((row) => row.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("코메토1:1 열기"), expect.stringContaining("닷츠1:1 열기")]));
-    // 사람 줄은 없다. 프로필은 얼굴과 ⋮ 메뉴가 연다.
+    // 사람 줄은 없다. 프로필은 이름 알약과 ⋮ 메뉴가 연다.
     expect(one("dm-agents-panel").textContent).not.toContain("윤서");
     await escape();
     expect(all("dm-agents-panel")).toHaveLength(0);
@@ -250,7 +299,7 @@ describe("에이전트 추가", () => {
 
   it("허락할 사람이 없는 대화(나와 에이전트들)에는 「에이전트 추가」가 없다. 판과 스위치는 선다", async () => {
     await show([ME, COM, DOT]);
-    expect(all("dm-agent-tag")).toHaveLength(0);
+    expect(one("dm-agent-tag").lastElementChild?.textContent).toBe("2");
     await open();
     expect(all("dm-agents-row")).toHaveLength(2);
     expect(all("dm-agents-add")).toHaveLength(0);
@@ -283,7 +332,12 @@ describe("⋮ 메뉴로 여는 고르는 목록", () => {
     await escape();
 
     await show([ME, YUN]);
-    expect(all("alone")).toHaveLength(1);
+    expect(one("dm-agents-plus").getAttribute("aria-label")).toBe("에이전트 추가");
+    await press(one("dm-agents-plus"));
+    expect(one("dm-agents-panel").dataset.stage).toBe("pick");
+    expect(all("agent-pick")).toHaveLength(3);
+    await escape();
+    expect(document.activeElement).toBe(one("dm-agents-plus"));
     expect(all("dm-agents-trigger")).toHaveLength(0);
     await openDoor(button);
     expect(one("dm-agents-panel").getAttribute("aria-label")).toBe("에이전트 추가");
@@ -390,7 +444,7 @@ describe("태그 없이도 답하기", () => {
   it("사람이 셋 이상이면 스위치가 없다", async () => {
     serve({ changeable: false });
     await show([ME, YUN, MUN, COM]);
-    expect(one("dm-agents-trigger").textContent).toContain("윤서, 문태경");
+    expect(one("dm-agents-trigger").getAttribute("aria-label")).toBe("에이전트 1");
     await open();
     expect(all("dm-agents-row")).toHaveLength(1);
     expect(all("dm-agents-answer-all")).toHaveLength(0);

@@ -28,7 +28,7 @@ import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICON_SIZE, HOME_ICONS, MENU_ICONS} from
 import {BackCircle} from '../../design/SheetChrome';
 import {CONFIRM_ARM_MS, ConfirmStep, GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
+import {DM_AGENTS, font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {AttachmentViewer, type AttachmentViewerItemMeta} from '../attachments/AttachmentViewer';
@@ -105,7 +105,7 @@ export interface ConversationInfoPageProps {
   kind: Channel['kind'];
   /** 대화의 이름 — DM 은 상대 이름, 채널은 `#` 없는 이름. */
   title: string;
-  /** 이름 뒤에 이름표로 서는 에이전트들(머리와 같은 것, #8126). */
+  /** 이름 뒤에 대표 얼굴과 수로 서는 에이전트들(머리와 같은 것, #8126). */
   agents?: HeaderAgents;
   directory: Directory;
   /** 코어 표의 복사·알림·닫기·나가기(`conversationInfoActionItems`). */
@@ -371,7 +371,7 @@ function InfoBody({
   const muted = mute?.icon === 'bell-off';
   const rest = items.filter(item => item.key !== 'mute');
   const canAddAgent = isDm && dmAgentAdd !== undefined && canAddDmAgent(dmAgentAdd.calls.picks);
-  const agentTag = agents === undefined ? null : <DmAgentTag channelId={agents.channelId} agents={agents.agents} directory={directory} />;
+  const agentTag = agents === undefined ? null : <DmAgentTag agents={agents.agents} directory={directory} />;
   const mediaCount = formatChannelMediaShortCount(formatMessage, feed.total, feed.totalCapped);
 
   const hero = isDm ? (
@@ -427,6 +427,8 @@ function InfoBody({
       heading
       face={<ChannelFace kind={kind} testID="conversation-info-face" />}
       name={title}
+      spokenName={agents?.spoken}
+      tag={agentTag}
       nameTestID="conversation-info-name"
       meta={
         <>
@@ -701,7 +703,7 @@ function InfoBody({
             <Text maxFontSizeMultiplier={HEAD_MAX_SCALE} numberOfLines={1} style={styles.barName}>
               {title}
             </Text>
-            {agentTag}
+            {agents && <DmAgentTag agents={agents.agents} directory={directory} style={styles.barTag} />}
           </Animated.View>
           <View style={styles.barEnd} />
         </View>
@@ -922,6 +924,7 @@ const buildStyles = (color: Palette) =>
     // 머리 줄 — 밑에 있는 대화의 머리와 같은 줄이라, 들어오고 나갈 때 뒤로 단추가 제자리다. 가운데 이름만 내려 읽을 때 선다.
     bar: headRow,
     barWho: {flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm},
+    barTag: {marginLeft: DM_AGENTS.tagBefore - space.sm},
     barName: {flexShrink: 1, fontSize: font.heading, fontWeight: '600', color: color.text},
     barEnd: {width: CONV.circle},
     // 붙어 있는 동안 밑으로 지나가는 사진이 비치지 않게 바닥색으로 채운다.

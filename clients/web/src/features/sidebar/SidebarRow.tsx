@@ -57,9 +57,9 @@ export interface SidebarRowProps {
    * a coin toss.
    */
   handle?: string | null;
-  /** 이름 뒤에 서는 것: 함께 있는 에이전트의 이름표(#8126). 이름과 같은 글줄에 서고, 자리가 모자라면 이것이 먼저 준다. */
+  /** 이름 뒤의 대표 얼굴과 수(#8126). 자리가 모자라면 이름이 줄고, 이 칸은 줄지 않는다. */
   tag?: ReactNode;
-  /** 이 줄을 읽는 이름. 이름표가 있는 줄만 준다(「윤서, 코메토 함께」): 보이는 이름 · 핸들 · 이름표 대신 이것 하나가 읽힌다. */
+  /** 이 줄을 읽는 이름. 에이전트가 있는 줄만 준다(「윤서, 코메토 함께」): 보이는 이름 · 핸들 · 얼굴과 수 대신 이것 하나가 읽힌다. */
   spoken?: string;
   /** The row names an agent: identity is the --agent token on the name (§9). */
   agent?: boolean;

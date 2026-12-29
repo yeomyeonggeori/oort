@@ -9,7 +9,7 @@ import {CONV_ICONS, HOME_ICONS} from '../../../design/icons';
 import {LiftedPressable} from '../../../design/LiftedPress';
 import {EASE_OUT} from '../../../design/motion';
 import {usePalette, useStyles} from '../../../design/theme';
-import {COMETTO_WORK, font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
+import {DM_AGENTS, COMETTO_WORK, font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
@@ -31,12 +31,12 @@ import type {PinMover} from './usePinOrder';
 // =============================================================================
 // 홈 목록의 조각 (#8126, 확정 시안 phone-home-3): 얼굴 · 안 읽은 수 · 한 줄 · 이름을 훑는 줄.
 //
-//   사람 줄   이름 13 → 함께 있는 에이전트의 이름표 → 고정 · 알림 끔 → 상태 한마디 → 시각  /  말풍선 한 줄 → 안 읽은 수
+//   사람 줄   이름 13 → 대표 얼굴과 수 → 고정 · 알림 끔 → 상태 한마디 → 시각  /  말풍선 한 줄 → 안 읽은 수
 //   채널 줄   이름 17 → 고정 · 알림 끔 → 시각              /  「이름: 글」 한 줄 → 안 읽은 수
 //
 // - **어느 줄이나 높이가 같다**(`homeRowHeight`). 승인을 기다려도, 에이전트가 일해도, 글이 길어도 늘지 않는다 — 글은 한 줄로 자른다.
 // - 승인 단추도, 승인을 뜻하는 색도 줄에는 없다. 그 일은 위의 카드와 인박스가 한다.
-// - 자리가 모자라면 상태 한마디가 통째로 사라지고, 이름표의 이름이 주는 것이 그다음이고(얼굴과 「+1」은 남는다), 사람의 이름은 마지막에 「…」로 준다. 표시와
+// - 자리가 모자라면 상태 한마디가 통째로 사라지고, 사람의 이름은 마지막에 「…」로 준다. 표시와
 //   시각은 줄지 않는다.
 // =============================================================================
 
@@ -146,7 +146,7 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
         <View style={styles.head}>
           {/* 말풍선이 없는 줄(채널 · 아직 글이 없는 대화)은 이름이 먼저 읽힌다. */}
           <Text numberOfLines={1} style={[styles.name, room || row.words === null ? styles.nameBig : styles.nameOver, strong && styles.nameUnread]} testID="home-row-name">{title}</Text>
-          <RowAgentTag channelId={row.id} agentIds={row.row.agentIds} directory={directory} />
+          <RowAgentTag style={styles.agentCount} agentIds={row.row.agentIds} directory={directory} />
           {pinned ? <Image source={CONV_ICONS.pin} style={styles.mark} testID="home-row-pinned" /> : null}
           {muted ? <Image source={CONV_ICONS.bellOff} style={styles.mark} testID="home-row-muted" /> : null}
           {handle ? <Text numberOfLines={1} style={styles.handle}>{handle}</Text> : null}
@@ -430,6 +430,7 @@ const buildStyles = (color: Palette) => {
     },
     glow: {backgroundColor: color.surfacePressed},
     grow: {flex: 1, minWidth: 0},
+    agentCount: {marginLeft: DM_AGENTS.tagBefore - HOME_PANE.headGap},
     head: {flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.headGap},
     name: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text},
     nameBig: {fontSize: font.heading, lineHeight: line.body},
