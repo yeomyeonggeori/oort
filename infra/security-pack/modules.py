@@ -105,7 +105,7 @@ def select(root, lines):
     selected = {}
     for line in lines:
         pkg, module = line.split()
-        crate, = [root / d / pkg for d in ("bins", "crates")
+        crate, = [(root / d / pkg).resolve() for d in ("bins", "crates")
                   if (root / d / pkg / "Cargo.toml").is_file()]
         selected[pkg, module] = (crate, target(crate, module.partition("-part")[0]))
     if not selected:
@@ -128,9 +128,9 @@ def archived_binaries(root):
     directory = root / "target"
     meta = directory / "nextest"
     cargo = json.loads((meta / "cargo-metadata.json").read_text())
-    if cargo["workspace_root"] != str(root) or cargo["target_directory"] != str(directory):
+    if Path(cargo["workspace_root"]).resolve() != root or Path(cargo["target_directory"]).resolve() != directory:
         sys.exit("nextest checkout or target directory changed")
-    packages = {p["id"]: Path(p["manifest_path"]).parent for p in cargo["packages"]}
+    packages = {p["id"]: Path(p["manifest_path"]).resolve().parent for p in cargo["packages"]}
     metadata = json.loads((meta / "binaries-metadata.json").read_text())
 
     def require_executable(exe):
@@ -185,7 +185,7 @@ def compile_selected(manifest, selected):
             continue
         t = row["target"]
         if t["kind"] == ["test"]:
-            binaries[Path(row["manifest_path"]).parent, t["name"]] = row["executable"]
+            binaries[Path(row["manifest_path"]).resolve().parent, t["name"]] = row["executable"]
 
     return binaries
 
