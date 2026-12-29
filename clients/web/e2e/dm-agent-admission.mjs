@@ -41,6 +41,7 @@ async function openDm(page) {
 async function signIn(credentials) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
+    locale: "ko-KR",
     colorScheme: process.env.MOMO_COLOR_SCHEME ?? "light",
     reducedMotion: process.env.MOMO_REDUCED_MOTION ?? "no-preference",
   });
@@ -65,45 +66,47 @@ try {
   await callerPage
     .getByTestId("composer-input")
     .fill(`@${handle} fixture request`);
-  const hint = callerPage.getByTestId("composer-dm-hint");
-  await hint.waitFor();
-  assert.match(await hint.textContent(), /허락하면.*이 대화에 들어와요/);
-  assert.match(await hint.textContent(), /이후 대화를 봐요/);
+  // 태그해도 입력칸은 조용하다. 부르기는 대화 가운데의 작은 줄이 묻는다.
+  assert.equal(await callerPage.getByTestId("composer-dm-hint").count(), 0);
   await callerPage.getByTestId("composer-send").click();
-  const card = (page) =>
+  const card = (page, state) =>
     page
-      .locator('[data-testid="agent-card"][data-card-kind="approval"]')
-      .filter({ hasText: "에이전트 들이기" })
+      .locator(`[data-testid="agent-call-line"][data-call-state="${state}"]`)
       .last();
-  await card(peerPage).waitFor();
+  await card(callerPage, "waiting").waitFor();
+  await card(peerPage, "asking").waitFor();
+  assert.match(
+    await card(peerPage, "asking").textContent(),
+    /들어온 뒤의 글과 부른 글 하나만 봐요/
+  );
   assert.equal(
-    await card(callerPage).locator('[data-decision="approve"]').count(),
+    await card(callerPage, "waiting")
+      .locator('[data-decision="approve"]')
+      .count(),
     0,
     "inviter cannot decide for the peer"
   );
-  await card(peerPage).locator('[data-decision="approve"]').click();
+  await card(peerPage, "asking").locator('[data-decision="approve"]').click();
   await peerPage
-    .getByText(/들어왔어요 · 이후 대화를 봐요/)
+    .getByText(/들어왔어요/)
     .last()
     .waitFor();
-  await peerPage.locator('header [data-testid="dm-agent-tag"]').first().waitFor();
-  await peerPage.getByTestId("channel-title-menu").click();
-  await peerPage.getByTestId("dm-agent-section").waitFor();
+  const agents = peerPage.getByTestId("dm-agents-trigger");
+  await agents.waitFor();
+  assert.equal(await agents.getAttribute("aria-label"), "에이전트 1");
+  await agents.click();
+  await peerPage.getByTestId("dm-agents-evict").click();
+  // 확정은 서고 나서 500ms 동안 눌림을 받지 않는다(CONFIRM_ARM_MS).
+  await peerPage.waitForTimeout(700);
+  await peerPage.getByTestId("dm-agent-evict-confirm").click();
   await peerPage
-    .getByRole("menuitem", { name: /내보내기/ })
-    .first()
-    .click();
-  await peerPage
-    .getByText(/내보냈어요 · 이제 이 대화를 보지 못해요/)
+    .getByText(/내보냈어요/)
     .last()
     .waitFor();
-  await peerPage.getByTestId("channel-title-menu-content").waitFor({ state: "detached" });
-  await peerPage.getByTestId("channel-title-menu").click();
-  await peerPage.getByTestId("channel-title-menu-content").waitFor();
-  assert.equal(await peerPage.getByTestId("dm-agent-section").count(), 0);
-  await peerPage.keyboard.press("Escape");
+  await agents.waitFor({ state: "detached" });
+  await peerPage.getByTestId("dm-agents-plus").waitFor();
   console.log(
-    "PASS: consent hint, exact human controls, agent tag in the header, participant removal"
+    "PASS: quiet composer, exact human controls, agent count in the header, participant removal"
   );
 } finally {
   await Promise.all(contexts.map((context) => context.close()));

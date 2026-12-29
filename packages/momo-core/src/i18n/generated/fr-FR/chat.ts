@@ -37,6 +37,17 @@ export const catalog: MessageCatalog = {
       "value": "Appel impossible. Réessayez."
     }
   ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "Agents "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "chat.dmAgents.here": [
     {
       "type": 0,
@@ -229,6 +240,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", ouvrir les infos du canal"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", ouvrir les infos de la conversation"
+    }
+  ],
   "chat.thread.inDm": [
     {
       "type": 0,
@@ -237,6 +268,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.thread.replies": [

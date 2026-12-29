@@ -79,11 +79,11 @@ export function foldWantsNextPage(grown: { rows: number; pages: number }, folded
 
 /** DM 줄이 말하는 것. 가린 글의 줄에는 쓰지 않는다. */
 export interface DmRowWords {
-  /** 대화의 이름: 1:1은 상대, 사람이 든 대화는 그 사람(여럿이면 둘까지와 나머지의 수), 사람이 나뿐이면 에이전트들. */
+  /** 대화의 이름: 1:1은 상대, 사람이 든 대화는 그 사람(여럿이면 둘까지와 나머지의 수), 사람이 나뿐이면 나. */
   title: string;
-  /** 이름 뒤에 이름표로 서는 에이전트들. 사람과 함께 있을 때만 있다. */
+  /** 이름 뒤에 대표 얼굴과 수로 표시하는 에이전트들. */
   agents: RosterMember[];
-  /** 읽히는 이름: 이름표가 섰으면 「윤서, 코메토 함께」. */
+  /** 읽히는 이름: 에이전트가 있으면 「윤서, 코메토 함께」. */
   spoken: string;
   /** 마지막 글. 이름의 주인이 하나로 정해지지 않는 대화는 누가 썼는지를 앞에 붙인다. */
   preview: string;
@@ -99,11 +99,11 @@ export function dmRowWords(input: {
   const { entry, channel, directory, selfMemberId, formatMessage } = input;
   const names = entry.source.kind === "place" && entry.source.place.kind === "dm" ? entry.source.place.names : [];
   const company = channel === undefined ? null : dmCompany(channel, directory, selfMemberId);
-  const agents = company !== null && company.peopleIds.length > 0 ? company.agents : [];
+  const agents = company?.agents ?? [];
   const several = company !== null || names.length > 1;
   const mine = entry.actorMemberId !== undefined && idKey(entry.actorMemberId) === idKey(selfMemberId);
   const text = entry.preview;
-  const title = names.length > 1 ? dmNamesTitle(names, formatMessage) : agents.length > 0 && names[0] !== undefined ? names[0] : entry.channelLabel;
+  const title = company?.peopleIds.length === 0 ? formatMessage("workspace.directory.self") : names.length > 1 ? dmNamesTitle(names, formatMessage) : agents.length > 0 && names[0] !== undefined ? names[0] : entry.channelLabel;
   return {
     title,
     agents,

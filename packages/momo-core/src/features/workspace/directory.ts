@@ -7,7 +7,7 @@ import type { Channel, ReadState, RosterMember } from "../../lib/api";
 //
 // ## 대화의 이름은 사람의 것이다 (#8126, ADR-0217 증보 3)
 //
-// 에이전트가 든 대화도 이름 · 얼굴 · 상태 점은 **사람**의 것이고, 에이전트는 이름 뒤의 이름표로 선다(`ChannelLabelParts.agents`). 바뀌는 것은 대화가
+// 에이전트가 든 대화도 이름 · 얼굴 · 상태 점은 **사람**의 것이고, 에이전트는 이름 뒤에 대표 얼굴과 수로 선다(`ChannelLabelParts.agents`). 바뀌는 것은 대화가
 // 무엇으로 불리는지뿐이다. 누가 썼는지(말풍선 · 미리보기의 이름), 부르지 않으면 답하지 않는 것, 셋 이상인 대화의 배치는 `dmGroupFacts` 그대로다.
 type FormatMessage = LocaleService["formatMessage"];
 
@@ -38,6 +38,8 @@ function nameKey(displayName: string): string {
 
 export interface Directory {
   members: RosterMember[];
+  /** 채널마다 명부 전체를 다시 훑지 않도록 활성 에이전트만 명부 순서로 모은다. */
+  agentsByChannel?: ReadonlyMap<string, RosterMember[]>;
   byId: Map<string, RosterMember>;
   /**
    * Display names carried by MORE THAN ONE member of this workspace, folded by
@@ -50,10 +52,18 @@ export interface Directory {
 
 /** Index a member list for lookup by id, whatever the case the ids arrive in. */
 export function makeDirectory(members: RosterMember[]): Directory {
+  const agentsByChannel = new Map<string, RosterMember[]>();
   const seen = new Map<string, number>();
   for (const member of members) {
     const key = nameKey(member.displayName);
     seen.set(key, (seen.get(key) ?? 0) + 1);
+    if (member.kind !== "agent" || member.status !== "active") continue;
+    for (const channel of member.channelIds ?? []) {
+      const id = idKey(channel);
+      const seated = agentsByChannel.get(id);
+      if (seated) seated.push(member);
+      else agentsByChannel.set(id, [member]);
+    }
   }
   const ambiguousNames = new Set<string>();
   for (const [key, count] of seen) {
@@ -61,6 +71,7 @@ export function makeDirectory(members: RosterMember[]): Directory {
   }
   return {
     members,
+    agentsByChannel,
     byId: new Map(members.map((m) => [idKey(m.id), m])),
     ambiguousNames,
   };
@@ -153,8 +164,9 @@ export function dmCompany(
   for (const id of ids) {
     if (idKey(id) === idKey(selfMemberId)) continue;
     const member = memberFor(directory, id);
-    if (member?.kind === "agent") company.agents.push(member);
-    else company.peopleIds.push(id);
+    if (member?.kind === "agent") {
+      if (member.status === "active") company.agents.push(member);
+    } else company.peopleIds.push(id);
   }
   return company;
 }
@@ -243,12 +255,9 @@ export function dmGroupFacts(
   };
 }
 
-/**
- * 화면이 「N명」이라고 말할 수. 에이전트는 명으로 세지 않는다. 사람이 나뿐인 대화는 이름이 곧 에이전트들이라 모두 센다.
- */
+/** 화면이 「N명」이라고 말할 수. 에이전트는 명으로 세지 않는다. 사람이 나뿐이면 1이고 이름도 「나」다(ADR-0221 D3). */
 export function dmPeopleCount(facts: DmGroupFacts): number {
-  const people = facts.count - facts.agentCount;
-  return people > 1 ? people : facts.count;
+  return facts.count - facts.agentCount;
 }
 
 /**
@@ -335,14 +344,13 @@ export interface ChannelLabelParts {
   /** 이름이 어디서 왔나: 채널 이름 / 상대 / 나 혼자 / 명부 대기 / 명부에 없음. */
   kind: ChannelLabelKind;
   /**
-   * 이름이 여럿인 DM만: `text`를 이루는 두 조각. 이름과 수를 따로 세우는 자리(웹 대화 머리, #8126)가 읽는다. 사람만 세고, 나뿐인 대화만 에이전트들의
-   * 이름과 모두의 수다.
+   * 이름이 여럿인 DM만: `text`를 이루는 두 조각. 이름과 수를 따로 세우는 자리(웹 대화 머리, #8126)가 읽는다. 사람만 센다.
    */
   group?: { names: string; count: number };
   /** 사람 하나와 에이전트들의 대화만(`dmPersonWithAgents`): 이 이름의 주인. */
   person?: RosterMember;
   /**
-   * 이름 뒤에 이름표로 서는 에이전트들(하나 이상, 명단의 차례). 나 말고 사람이 있는 DM에만 있다. `text`에는 들어 있지 않다: 이름만 적는 자리는
+   * 대표 얼굴과 수로 표시할 에이전트들(채널 또는 셋 이상인 DM, 명단 순서). `text`에는 들어 있지 않다: 이름만 적는 자리는
    * `labelSpoken`으로 함께 말해야 같은 사람과의 대화 둘이 갈린다.
    */
   agents?: RosterMember[];
@@ -419,7 +427,7 @@ export interface ChannelLabelOptions {
  * 대화 이름이 아니므로 어느 경로에서도 나오지 않는다.
  *
  * 셋 이상이면 **사람의 이름**이다(#8126): 사람이 하나면 그 사람, 여럿이면 「이름, 이름 · N명」. 에이전트는 `agents`로 따로 나온다. 사람이 나뿐이면
- * 에이전트들의 이름이다. 명부를 못 받은 동안에는 누가 사람인지 몰라서 이름도 수도 말하지 않는다.
+ * 「나」다. 명부를 못 받은 동안에는 누가 사람인지 몰라서 이름도 수도 말하지 않는다.
  */
 export function channelLabelParts(
   formatMessage: FormatMessage,
@@ -429,7 +437,9 @@ export function channelLabelParts(
   options: ChannelLabelOptions = {}
 ): ChannelLabelParts {
   if (channel.kind !== "dm") {
+    const agents = directory.agentsByChannel?.get(idKey(channel.id)) ?? [];
     return {
+      ...(agents.length ? { agents } : {}),
       text: channel.name ?? formatMessage("workspace.directory.unnamedChannel"),
       handle: null,
       isAgent: false,
@@ -443,15 +453,19 @@ export function channelLabelParts(
       return { ...base, text: formatMessage(PENDING_MEMBER_LABEL_KEY) };
     const { peopleIds, agents } = company;
     const missing = formatMessage(GONE_MEMBER_LABEL_KEY);
-    const seated = agents.length > 0 && peopleIds.length > 0 ? { agents } : {};
+    const seated = agents.length > 0 ? { agents } : {};
+    if (peopleIds.length === 0) {
+      const text = formatMessage("workspace.directory.self");
+      return { ...base, text, group: { names: text, count: 1 }, ...seated };
+    }
     if (peopleIds.length === 1) {
       const person = memberFor(directory, peopleIds[0]);
       const part = memberNameParts(directory, peopleIds[0]!, missing);
       return { ...base, text: part.name, handle: part.handle ?? null, ...(person ? { person } : {}), ...seated };
     }
     const group = {
-      names: memberNames(directory, peopleIds.length > 0 ? peopleIds : agents.map((agent) => agent.id), missing),
-      count: channel.memberIds!.length - (peopleIds.length > 0 ? agents.length : 0),
+      names: memberNames(directory, peopleIds, missing),
+      count: peopleIds.length + 1,
     };
     return { ...base, text: formatMessage("workspace.directory.groupDm", group), group, ...seated };
   }
@@ -499,7 +513,7 @@ function memberNames(directory: Directory, ids: readonly string[], fallback: str
 }
 
 /**
- * 조사를 정하는 사실: 이름이 사람(상대·나·나간 멤버)이면 「에게」, 방이거나 명부를 받는 중이면
+ * 조사를 정하는 사실: 이름이 사람(상대·나·나뿐인 대화·나간 멤버)이면 「에게」, 방이거나 명부를 받는 중이면
  * 「에」다. 컴포저 문구가 이 한 판정을 따른다(#1384, #3675). 에이전트가 든 대화도 이름이 사람 하나면 사람이다(#8126).
  */
 export function labelRecipientKind(
@@ -508,7 +522,8 @@ export function labelRecipientKind(
   return parts.kind === "peer" ||
     parts.kind === "gone" ||
     parts.kind === "self" ||
-    (parts.agents !== undefined && parts.group === undefined)
+    parts.group?.count === 1 ||
+    (parts.kind === "group" && parts.agents !== undefined && parts.group === undefined)
     ? "person"
     : "place";
 }
@@ -519,7 +534,7 @@ export function labelName(parts: Pick<ChannelLabelParts, "text" | "handle">): st
 }
 
 /**
- * 이름표를 그릴 수 없는 자리와 낭독의 이름: 「윤서, 코메토 함께」. 에이전트가 없으면 이름 그대로다. 이름에 조사가 붙은 문장이면 그 문장을 `name`으로 넘긴다
+ * 얼굴과 수를 그릴 수 없는 자리와 낭독의 이름: 「윤서, 코메토 함께」. 에이전트가 없으면 이름 그대로다. 이름에 조사가 붙은 문장이면 그 문장을 `name`으로 넘긴다
  * (「윤서 님과의 대화, 코메토 함께」): 조사가 에이전트 뒤에 붙지 않게.
  */
 export function labelSpoken(
@@ -528,7 +543,7 @@ export function labelSpoken(
   directory: Directory,
   name = labelName(parts)
 ): string {
-  if (parts.agents === undefined) return name;
+  if (parts.agents === undefined || parts.kind === "channel") return name;
   return formatMessage("workspace.directory.withAgents", {
     name,
     agents: memberNames(directory, parts.agents.map((agent) => agent.id), ""),

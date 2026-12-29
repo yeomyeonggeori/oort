@@ -1,7 +1,6 @@
 import {BAR_CONTROL_MAX_SCALE, STACK_PILL_SCALE} from '../../design/atoms';
 import {estimateTextWidth, textEm} from '../../design/textEstimate';
 import {DM_AGENTS, font, space} from '../../design/tokens';
-import type {DmAgentTagSize} from '../agents/DmAgentTag';
 import {CONV} from './convDesign';
 
 // =============================================================================
@@ -12,14 +11,12 @@ import {CONV} from './convDesign';
 // 줄어들지 않고 **통째로 숨는다**(잘린 보조 글은 거짓말이다 — 「응…」).
 //
 // 그래도 이름 다섯 글자의 자리가 없으면(폭 320 · 큰 글자) 차례로 비킨다(`pillFit`, #8126): 칸 사이와 알약 안쪽 여백이 좁아지고 → 얼굴 · `#` 이 비키고 →
-// 이름 글자가 덜 커진다(기본 크기 아래로는 줄이지 않는다). 단추는 어느 때도 비키지 않는다.
+// 이름 글자가 덜 커진다. 허들과 함께 세 글자도 안 들어갈 때는 14pt에서 시작해 남는 자리만큼만 커진다. 단추는 어느 때도 비키지 않는다.
 //
 // Jest 에는 레이아웃 엔진이 없어 「이름이 몇 글자 남는가」를 잴 수 없다. 규칙을 **순수 함수**로 빼서(글자 폭은 `design/textEstimate.ts` 의 넉넉한
 // 어림) 값으로 시험한다. 실제 폭이 어림보다 좁으면 이름이 `flexShrink` 로 줄어 말줄임이 되고(보조 글은 `flexShrink: 0`), 그것이 마지막 안전망이다.
 //
-// 에이전트가 함께 있는 대화는 보조 글 자리에 이름표가 선다(`tag`, #8126). 이름표는 숨지 않는다: 제 이름이 먼저 줄어 얼굴과 「+1」만 남고, 그다음이 사람 이름이다.
-//
-// 알약 오른쪽에 에이전트를 더하는 ＋가 설 수 있다(`after` = `HEAD_ADD_ROOM`, #8126). 둘이 한 덩어리로 가운데에 서고, 모자랄 때 주는 것은 알약이다. ＋는 줄지 않고, 이름이 세 글자도 못 서는 자리에서만 비킨다(`headAddFits`).
+// 알약과 에이전트 단추는 한 덩어리로 가운데에 선다. 단추와 틈의 폭(`after`)은 줄지 않는다.
 // =============================================================================
 
 /**
@@ -27,6 +24,8 @@ import {CONV} from './convDesign';
  * 시뮬레이터에서 쟀다, #8126). 이름이 이보다 짧으면 이름 전체가 바닥이다.
  */
 const PILL_NAME_FLOOR_EM = 5.4;
+const COMPACT_GAP = 2;
+const COMPACT_NAME_EM = 3.4;
 
 /** 이름 알약이 서는 모양. 자리가 모자랄수록 아래 칸으로 내려간다. */
 export interface PillFit {
@@ -38,6 +37,8 @@ export interface PillFit {
   leading: number;
   /** 이름 글자가 자랄 수 있는 배율의 끝. */
   nameScale: number;
+  /** 허들과 단추가 한 줄에 서는 최소 폭에서만 바깥 여백과 이름을 한 단 줄인다. */
+  compact?: boolean;
 }
 
 /** 알약 오른쪽의 ＋가 가져가는 가로(사이의 틈까지). 이 값을 아래 함수들의 `after` 로 넘긴다. */
@@ -51,9 +52,10 @@ function pillFits(leading: number): readonly Omit<PillFit, 'nameScale'>[] {
   ];
 }
 
-/** 이름 뒤에 이름표가 서면 그 몫의 가로. */
-function tagRoom(tag: DmAgentTagSize | null | undefined, size: keyof DmAgentTagSize): number {
-  return tag == null ? 0 : DM_AGENTS.tagBefore + tag[size];
+/** 에이전트 단추가 쓰는 폭. 숫자는 고른 폭으로 14pt를 지킨다. */
+export function agentButtonRoom(count: number): number {
+  const {headStart, headFace, headGap, headText, headEnd, addGap} = DM_AGENTS;
+  return addGap + headStart + headFace + headGap + Math.ceil(estimateTextWidth(String(count), headText.fontSize, 1)) + headEnd;
 }
 
 /** 알약에서 이름과 보조 글이 아닌 가로 — 안쪽 여백과 앞에 서는 것. */
@@ -71,7 +73,6 @@ export function pillFit({
   windowWidth,
   fontScale,
   endWidth,
-  tag,
   after = 0,
 }: {
   name: string;
@@ -79,48 +80,22 @@ export function pillFit({
   windowWidth: number;
   fontScale: number;
   endWidth: number;
-  /** 이름 뒤의 이름표. 가장 작아진 폭으로 잰다. */
-  tag?: DmAgentTagSize | null;
   after?: number;
 }): PillFit {
   const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
   const floor = Math.min(textEm(name), PILL_NAME_FLOOR_EM) * CONV.titleSize;
-  const room = (fit: Omit<PillFit, 'nameScale'>) => pillContainerWidth(windowWidth, CONV.circle, endWidth, fit.gap) - after - pillChrome(fit) - tagRoom(tag, 'least');
-  // 이름표가 서면 이름과 이름표가 다 들어갈 때만 넉넉한 모양이다. 글이 줄기 전에 여백이 먼저 준다.
-  const whole = tag == null || room(pillFits(leading)[0]) >= estimateTextWidth(name, CONV.titleSize, scale) + tag.natural - tag.least;
-  const fits = whole ? pillFits(leading) : pillFits(leading).slice(1);
+  const room = (fit: Omit<PillFit, 'nameScale'>) => pillContainerWidth(windowWidth, CONV.circle, endWidth, fit.gap) - after - pillChrome(fit);
+  const fits = pillFits(leading);
   const enough = fits.find(each => room(each) >= floor * scale);
   if (enough !== undefined) return {...enough, nameScale: BAR_CONTROL_MAX_SCALE};
   const last = fits[fits.length - 1];
+  if (after && room(last) < COMPACT_NAME_EM * CONV.titleSize)
+{
+    const compact = {gap: COMPACT_GAP, padX: space.xs, leading: 0};
+    const least = Math.min(textEm(name), PILL_NAME_FLOOR_EM) * DM_AGENTS.headText.fontSize;
+    return {...compact, nameScale: Math.max(room(compact) / least, 1), compact: true};
+  }
   return {...last, nameScale: Math.max(room(last) / floor, 1)};
-}
-
-/** ＋가 섰을 때 이름에 남아야 하는 가장 적은 폭(em) — 한글 세 글자와 말줄임. 이름이 더 짧으면 이름 전체다. */
-const ADD_NAME_LEAST_EM = 3.4;
-
-/**
- * 알약 오른쪽에 ＋가 설 자리가 있는가 (#8126). 가장 좁힌 모양에 이름표를 얼굴과 「+1」만 남겨도 이름 세 글자가 안 남으면(폭 375 에서 에이전트 둘의 이름표와
- * 허들 칩이 함께 선 때) ＋가 비킨다. 누구와의 대화인지가 먼저이고, 그때도 이름을 누르면 「에이전트 추가」가 있다.
- */
-export function headAddFits({
-  name,
-  leading,
-  windowWidth,
-  fontScale,
-  endWidth,
-  tag,
-}: {
-  name: string;
-  leading: number;
-  windowWidth: number;
-  fontScale: number;
-  endWidth: number;
-  tag?: DmAgentTagSize | null;
-}): boolean {
-  const fit = pillFit({name, leading, windowWidth, fontScale, endWidth, tag, after: HEAD_ADD_ROOM});
-  const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE, fit.nameScale);
-  const room = pillContainerWidth(windowWidth, CONV.circle, endWidth, fit.gap) - HEAD_ADD_ROOM - pillChrome(fit) - tagRoom(tag, 'least');
-  return room >= Math.min(textEm(name), ADD_NAME_LEAST_EM) * CONV.titleSize * scale;
 }
 
 /** DM 상태 낱말로 눈에 보일 수 있는 최대 폭(em). 넘으면(「깨웠지만 아직 안 가져감」) 눈에서는 빠지고 낭독·정보 페이지가 전문을 말한다. */
@@ -150,7 +125,11 @@ export function huddleChipWidth({
   text,
   micOff,
   fontScale,
+  windowWidth,
+  after = 0,
 }: {
+  windowWidth?: number;
+  after?: number;
   /** 칩 안에 서는 글 — 인원 수(「4」 · 「12」) 또는 연결 중의 「…」. */
   text: string;
   micOff: boolean;
@@ -159,7 +138,12 @@ export function huddleChipWidth({
   const iconPt = CONV.glyph;
   const textWidth = estimateTextWidth(text, font.meta, chipTextScale(fontScale));
   const mic = micOff ? CONV.chipInnerGap + CONV.chipMicOff : 0;
-  return Math.ceil(2 * CONV.chipPadX + iconPt + CONV.chipInnerGap + textWidth + mic);
+  const width = Math.ceil(2 * CONV.chipPadX + iconPt + CONV.chipInnerGap + textWidth + mic);
+  if (after && windowWidth !== undefined) {
+    const room = pillContainerWidth(windowWidth, CONV.circle, headerEndWidth({cells: 2, chipWidth: width}), COMPACT_GAP);
+    if (room < after + 2 * space.xs + COMPACT_NAME_EM * DM_AGENTS.headText.fontSize) return CONV.groupCell;
+  }
+  return width;
 }
 
 /**
@@ -173,8 +157,12 @@ export function headerEndWidth({cells, chipWidth = null}: {cells: number; chipWi
 }
 
 /** 알약이 쓸 수 있는 가로(pt) — 창 폭에서 머리의 좌우 여백·양쪽 칸·칸 사이 간격을 뺀 것. 양쪽 칸이 같지 않을 수 있다(`headerLayout`). */
+export function headerEdge(gap: number): number {
+  return gap === COMPACT_GAP ? 3 : CONV.headPadX;
+}
+
 export function pillContainerWidth(windowWidth: number, startWidth: number, endWidth: number = startWidth, gap: number = CONV.headGap): number {
-  return windowWidth - 2 * CONV.headPadX - startWidth - endWidth - 2 * gap;
+  return windowWidth - 2 * headerEdge(gap) - startWidth - endWidth - 2 * gap;
 }
 
 /**
@@ -226,7 +214,7 @@ export function pillShowsSecondary({
   return container - after - chrome - CONV.headPillGap - secondaryWidth >= nameFloor;
 }
 
-/** 이름 알약(앞 표지 · 이름 · 이름표 · 보조 글)의 자연 가로(pt) 어림. */
+/** 이름 알약(앞 표지 · 이름 · 보조 글)의 자연 가로(pt) 어림. */
 export function pillNaturalWidth({
   name,
   secondary,
@@ -234,7 +222,7 @@ export function pillNaturalWidth({
   fontScale,
   padX = CONV.headPillPadX,
   nameScale = BAR_CONTROL_MAX_SCALE,
-  tag,
+  compact,
 }: {
   name: string;
   secondary: string | null;
@@ -242,13 +230,12 @@ export function pillNaturalWidth({
   fontScale: number;
   padX?: number;
   nameScale?: number;
-  tag?: DmAgentTagSize | null;
+  compact?: boolean;
 }): number {
   const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
   return (
     pillChrome({padX, leading}) +
-    estimateTextWidth(name, CONV.titleSize, Math.min(scale, nameScale)) +
-    tagRoom(tag, 'natural') +
+    estimateTextWidth(name, compact ? DM_AGENTS.headText.fontSize : CONV.titleSize, Math.min(scale, nameScale)) +
     (secondary !== null ? CONV.headPillGap + estimateTextWidth(secondary, font.meta, scale) : 0)
   );
 }
@@ -271,7 +258,6 @@ export function headerLayout({
   windowWidth,
   fontScale,
   endWidth,
-  tag,
   after = 0,
 }: {
   name: string;
@@ -281,17 +267,10 @@ export function headerLayout({
   windowWidth: number;
   fontScale: number;
   endWidth: number;
-  /** 이름 뒤의 이름표. 있으면 보조 글은 주지 않는다. */
-  tag?: DmAgentTagSize | null;
-  /** 알약 오른쪽에 붙어 서는 것(＋)의 가로. 알약과 한 덩어리로 자리를 잡는다. */
+  /** 알약 오른쪽에 붙어 서는 단추의 가로. 알약과 한 덩어리로 자리를 잡는다. */
   after?: number;
 }): HeaderLayout {
-  const fit = pillFit({name, leading, windowWidth, fontScale, endWidth, tag, after});
-  const shownTag = tagInRoom({
-    tag,
-    fontScale,
-    room: pillContainerWidth(windowWidth, CONV.circle, endWidth, fit.gap) - after - pillChrome(fit) - tagRoom(tag, 'least') - estimateTextWidth(name, CONV.titleSize, Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE, fit.nameScale)),
-  });
+  const fit = pillFit({name, leading, windowWidth, fontScale, endWidth, after});
   const roomy = fit.gap === CONV.headGap;
   const show = (startWidth: number) =>
     roomy &&
@@ -304,23 +283,11 @@ export function headerLayout({
     name,
     secondary: showSym ? secondary : null,
     fontScale,
-    tag: shownTag,
   });
   if (natural + after <= pillContainerWidth(windowWidth, symmetric, endWidth, fit.gap)) {
-    return {startWidth: symmetric, showSecondary: showSym, fit, tag: shownTag};
+    return {startWidth: symmetric, showSecondary: showSym, fit};
   }
-  return {startWidth: CONV.circle, showSecondary: show(CONV.circle), fit, tag: shownTag};
-}
-
-/** 이름표의 이름이 이 폭(em)도 못 얻으면 이름을 빼고 얼굴과 「+1」만 세운다. 빈자리를 남기지 않는다. */
-const TAG_NAME_LEAST_EM = 1.6;
-
-/** 남은 자리(`room`)에 설 이름표. 이름이 비키면 폭이 가장 작은 폭으로 준다. */
-function tagInRoom({tag, room, fontScale}: {tag: DmAgentTagSize | null | undefined; room: number; fontScale: number}): DmAgentTagSize | null {
-  if (tag == null) return null;
-  const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
-  const enough = Math.min(tag.natural - tag.least, TAG_NAME_LEAST_EM * font.meta * scale);
-  return room >= enough ? tag : {least: tag.least, natural: tag.least};
+  return {startWidth: CONV.circle, showSecondary: show(CONV.circle), fit};
 }
 
 export interface HeaderLayout {
@@ -328,8 +295,6 @@ export interface HeaderLayout {
   startWidth: number;
   showSecondary: boolean;
   fit: PillFit;
-  /** 이 자리에 서는 이름표. 이름이 비켰으면 `natural` 이 `least` 와 같다. */
-  tag: DmAgentTagSize | null;
 }
 
 /**
@@ -349,7 +314,6 @@ export function huddleTransitionPillShift({
   groupCells,
   chipWidth,
   hasRestHuddleCell,
-  tag,
   after = 0,
 }: {
   name: string;
@@ -357,7 +321,6 @@ export function huddleTransitionPillShift({
   leading: number;
   windowWidth: number;
   fontScale: number;
-  tag?: DmAgentTagSize | null;
   after?: number;
   /** 칩이 서 있는 동안 묶음의 칸 수(보통 찾기 · ⋮ = 2). */
   groupCells: number;
@@ -368,17 +331,16 @@ export function huddleTransitionPillShift({
   if (!hasRestHuddleCell || groupCells <= 0) return 0;
   const joinedEndWidth = headerEndWidth({cells: groupCells, chipWidth});
   const restEndWidth = headerEndWidth({cells: groupCells + 1});
-  const joinedLayout = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth: joinedEndWidth, tag, after});
-  const restLayout = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth: restEndWidth, tag, after});
+  const joinedLayout = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth: joinedEndWidth, after});
+  const restLayout = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth: restEndWidth, after});
   const {fit} = restLayout;
   if (joinedLayout.showSecondary !== restLayout.showSecondary) return 0;
-  if (joinedLayout.fit.gap !== fit.gap || joinedLayout.fit.leading !== fit.leading || joinedLayout.fit.nameScale !== fit.nameScale || joinedLayout.tag?.natural !== restLayout.tag?.natural) return 0;
+  if (joinedLayout.fit.gap !== fit.gap || joinedLayout.fit.leading !== fit.leading || joinedLayout.fit.nameScale !== fit.nameScale) return 0;
   const natural = pillNaturalWidth({
     ...fit,
     name,
     secondary: joinedLayout.showSecondary ? secondary : null,
     fontScale,
-    tag: restLayout.tag,
   });
   const joinedContainer = pillContainerWidth(windowWidth, joinedLayout.startWidth, joinedEndWidth, fit.gap);
   const restContainer = pillContainerWidth(windowWidth, restLayout.startWidth, restEndWidth, fit.gap);
@@ -398,7 +360,7 @@ export interface HeaderRowGeometry {
   back: HeaderBoxX;
   pillContainer: HeaderBoxX;
   pill: HeaderBoxX;
-  /** 알약 오른쪽의 ＋(그림의 상자). 서지 않으면 `null`. */
+  /** 알약 오른쪽의 에이전트 단추. 서지 않으면 `null`. */
   add: HeaderBoxX | null;
   chip: HeaderBoxX | null;
   group: HeaderBoxX;
@@ -420,11 +382,9 @@ export function headerRowGeometry({
   swell = 0,
   swellScale = 1,
   pillShift = 0,
-  tag,
   after = 0,
 }: {
   name: string;
-  tag?: DmAgentTagSize | null;
   after?: number;
   secondary: string | null;
   leading: number;
@@ -442,21 +402,22 @@ export function headerRowGeometry({
   pillShift?: number;
 }): HeaderRowGeometry {
   const endWidth = headerEndWidth({cells: groupCells, chipWidth});
-  const {startWidth, showSecondary, fit, tag: shownTag} = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth, tag, after});
-  const back: HeaderBoxX = {x: CONV.headPadX, width: startWidth, right: CONV.headPadX + startWidth};
-  const containerX = CONV.headPadX + startWidth + fit.gap;
+  const {startWidth, showSecondary, fit} = headerLayout({name, secondary, leading, windowWidth, fontScale, endWidth, after});
+  const edge = headerEdge(fit.gap);
+  const back: HeaderBoxX = {x: edge, width: startWidth, right: edge + startWidth};
+  const containerX = edge + startWidth + fit.gap;
   const containerW = pillContainerWidth(windowWidth, startWidth, endWidth, fit.gap);
   const clamped = Math.min(Math.max(progress, 0), 1);
   const shift = chipWidth === null ? 0 : pillShift * (1 - clamped);
   const pillContainer: HeaderBoxX = {x: containerX + shift, width: containerW, right: containerX + shift + containerW};
-  const natural = pillNaturalWidth({...fit, name, secondary: showSecondary ? secondary : null, fontScale, tag: shownTag});
+  const natural = pillNaturalWidth({...fit, name, secondary: showSecondary ? secondary : null, fontScale});
   const pillW = Math.min(natural, containerW - after);
   const pillX = pillContainer.x + (containerW - pillW - after) / 2;
   const pill: HeaderBoxX = {x: pillX, width: pillW, right: pillX + pillW};
   const addRight = pill.right + after;
-  const add: HeaderBoxX | null = after === 0 ? null : {x: addRight - DM_AGENTS.add, width: DM_AGENTS.add, right: addRight};
+  const add: HeaderBoxX | null = after === 0 ? null : {x: pill.right + DM_AGENTS.addGap, width: after - DM_AGENTS.addGap, right: addRight};
 
-  const rowRight = windowWidth - CONV.headPadX;
+  const rowRight = windowWidth - edge;
   const groupW = actionGroupWidth(groupCells);
   const groupX = rowRight - groupW;
   const group: HeaderBoxX = {x: groupX, width: groupW, right: rowRight};
