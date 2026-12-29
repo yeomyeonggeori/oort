@@ -200,7 +200,7 @@ describe('들어오고 나간 줄 (#8126)', () => {
     );
     expect(lines()).toEqual(['한지후 님이 켰어요. 이제 부르지 않아도 헤르메스가 답해요']);
     const speakerBox = screen.getByTestId('system-line-speaker');
-    const face = within(speakerBox).getByTestId('avatar-agent');
+    const face = within(speakerBox).getByTestId('avatar-agent', {includeHiddenElements: true});
     expect(flat(face.props.style)).toMatchObject({width: 18, height: 18});
     expect(screen.queryByTestId('message-row')).toBeNull();
     onView.unmount();
@@ -217,7 +217,7 @@ describe('들어오고 나간 줄 (#8126)', () => {
     );
     expect(lines()).toEqual(['한지후 님이 껐어요. 이제 부를 때만 답해요']);
     expect(screen.queryByTestId('system-line-speaker')).toBeNull();
-    expect(screen.queryByTestId('avatar-agent')).toBeNull();
+    expect(screen.queryByTestId('avatar-agent', {includeHiddenElements: true})).toBeNull();
     offView.unmount();
 
     const unknownRow = system(3, '서버가 내려 준 글', {

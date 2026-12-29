@@ -22,6 +22,7 @@ import { removeDmAgent, uuidEq, type Channel, type Message, type RosterMember } 
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import { cn } from "@/design/lib/cn";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
+import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { type DialogFocusTarget } from "@/design/ui/dialog";
@@ -475,8 +476,10 @@ export function DmAgentsButton({
                       {speakerOptions.map((option, index) => {
                         const checked = sameSpeaker(activeSpeakerId, option.id);
                         return (
-                          <button
+                          <Button
                             key={option.id ?? "none"}
+                            variant={checked ? "default" : "secondary"}
+                            size="sm"
                             ref={(node) => {
                               radioRefs.current[index] = node;
                             }}
@@ -503,22 +506,16 @@ export function DmAgentsButton({
                               radioRefs.current[nextIndex]?.focus();
                               void pickSpeaker(speakerOptions[nextIndex]!.id);
                             }}
-                            className={cn(
-                              "tap-target inline-flex min-h-control items-center gap-1 rounded-full text-label font-semibold transition-colors focus-visible:focus-ring",
-                              option.member !== null ? "pl-2 pr-3" : "px-3",
-                              checked
-                                ? "bg-primary text-on-primary focus-ring-on-primary"
-                                : "bg-surface-muted text-ink hover:bg-surface-hover active:bg-surface-pressed"
-                            )}
+                            className={cn("tap-target gap-1", option.member !== null ? "pl-2 pr-3" : "px-3")}
                           >
                             {option.member !== null && <MemberAvatar member={option.member} size="tag" />}
                             <span>{option.label}</span>
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
                     {activeSpeakerId !== null && (
-                      <p className="mt-2 break-keep text-pretty text-meta text-ink-muted" data-testid="dm-agents-speaker-note">
+                      <p className="mt-2 break-keep text-meta text-ink-muted" data-testid="dm-agents-speaker-note">
                         {dmSpeakerNoticeText(speaker.company, formatMessage)}
                       </p>
                     )}

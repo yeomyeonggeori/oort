@@ -3718,7 +3718,7 @@ function TimelineInner({
       }
       if (isSystemLineMessage(item.message)) {
         const faceId = systemLineFaceMemberId(item.message);
-        const face = faceId !== null && memberFor(directory, faceId) !== undefined ? faceId : null;
+        const face = faceId !== null && memberFor(directory, faceId) !== null ? faceId : null;
         return line(
           <SystemLine
             text={systemLineText(item.message, formatMessage, memberId => memberFor(directory, memberId)?.displayName)}
