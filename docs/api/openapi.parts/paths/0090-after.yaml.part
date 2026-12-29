@@ -4848,10 +4848,10 @@
         returns a keyset token to pass back in `seatRequestsCursor` to reach every remaining request
         without omissions or duplicates. Empty (`[]`, `hostedSeatRequestsNextCursor: null`) on
         message-only `cursor` continuation pages, other filters, developer tokens, and non-eligible
-        viewers. `todoCount` counts visible pending approvals plus decidable pending personal seat
-        requests (1 per distinct request ID, capped at 1000, zero addition from `mentionRenotify`,
-        `0` for developer tokens). Carries zero connection values, tokens, URLs, or external
-        `clientInfo`.
+        viewers. `todoCount` counts the pending approvals this person may decide (`canDecide`) plus
+        decidable pending personal seat requests (1 per distinct request ID, capped at 1000, zero
+        addition from `mentionRenotify`, `0` for developer tokens). Carries zero connection values,
+        tokens, URLs, or external `clientInfo`.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -7226,6 +7226,11 @@
         channel grant the caller requested (or owns the agent of) is listed under
         `mine` even when they are not an owner or admin, though `team` lists it only
         to one: it is theirs to follow, not theirs to decide.
+
+
+        **Who may decide.** Visible cards follow current membership and the
+        viewer's history in the card's own room. Each row's `canDecide` applies
+        to approval without changing the selection.
       security:
         - bearerAuth: []
       parameters:

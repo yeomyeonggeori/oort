@@ -316,7 +316,7 @@ pub use channel_read_reconfirm::{
 pub use classification::{
     active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
     agent_connection_manager_authorizes, agent_editor_allows_in_tx, agent_editor_authorizes,
-    authorize_agent_registration, authorize_pending_list_viewer,
+    agents_editable_by_in_tx, authorize_agent_registration, authorize_pending_list_viewer,
     classification_settlement_audit_detail, classify_legacy_agent_row,
     co_managing_owner_authorizes, confirm_agent_classification_in_tx, decide_personal_agent_pause,
     decide_team_co_owner_notice_recipient, evaluate_classification_settlement,

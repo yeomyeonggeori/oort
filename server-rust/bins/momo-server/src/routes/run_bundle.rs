@@ -21,85 +21,57 @@
 //!   before the notifier's sweep writes it down (ADR-0186 증보 v5 U-f), and says nothing
 //!   about the question it was still asking.
 //! * **`canDecide` is the viewer's.** It is the decision route's own answer asked of this
-//!   person: an active human member, in the approval's room, with the approval still
-//!   `pending` and in time, and past the role / owner / pinned-person condition the
-//!   approval puts on its decider (`momo_push::may_approve_in_tx`, the function the push
-//!   audience already asks, held equal to the route by
-//!   `approval_push_audience_conformance_pg`). Only a `pending` approval is ever asked
-//!   (a settled one cannot be decided, and the answer costs queries). A platform
-//!   operator who is not a workspace admin reads `false`, and the route refuses them too.
+//!   person: an active human member, in the approval's room, and [`decidable_in_tx`], the
+//!   answer the approval list and the inbox give. A platform operator who is not a workspace
+//!   admin reads `false`, and the route refuses them too.
 //! * **`decisionMode`** is [`decision_mode`]: the existing `opens_in_app` judgment,
 //!   asked of the whole stored payload as the decision route asks it.
 
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
+use momo_agent::approval::visible_approvals_in_tx;
 use momo_agent::approval::{
-    effective_status, is_active_human_member_in_tx, run_approval_facts_in_tx,
+    effective_status, is_active_human_member_in_tx, run_approval_facts_in_tx, RunApprovalFacts,
 };
-use momo_agent::{approval_is_named_to_viewer, visible_channels_in_tx};
 use momo_db::{DbError, PgConnection};
-use momo_push::{may_approve_in_tx, ApprovalCard};
 use uuid::Uuid;
 
 use crate::dto::AgentRunBundleDto;
 use crate::routes::approvals::decision_mode;
+use crate::routes::can_decide::decidable_in_tx;
 
 /// The bundle of each run in `run_ids` that has one the `viewer` may be told about,
 /// keyed by run id. `now` is the route's clock, taken once: the status a bundle reads
 /// as and the `canDecide` beside it are judged against the same instant.
 pub(crate) async fn run_bundles_in_tx(
     conn: &mut PgConnection,
+    state: &crate::AppState,
     workspace_id: Uuid,
     viewer: Uuid,
     run_ids: &[Uuid],
     now: DateTime<Utc>,
 ) -> Result<HashMap<Uuid, AgentRunBundleDto>, DbError> {
-    let facts = run_approval_facts_in_tx(conn, workspace_id, run_ids).await?;
+    let mut facts = run_approval_facts_in_tx(conn, workspace_id, run_ids).await?;
     if facts.is_empty() {
         return Ok(HashMap::new());
     }
-    let channels: Vec<Uuid> = facts
-        .iter()
-        .map(|fact| fact.channel_id)
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let visible = visible_channels_in_tx(conn, workspace_id, viewer, &channels).await?;
+    let ids: Vec<_> = facts.iter().map(|f| f.approval_id).collect();
+    let visible = visible_approvals_in_tx(conn, workspace_id, viewer, &ids).await?;
+    facts.retain(|fact| visible.contains(&fact.approval_id));
 
-    // Asked once, and only if some approval still pending needs it.
-    let mut viewer_is_human_member: Option<bool> = None;
+    // The viewer is asked about only if some approval still waits.
+    let waiting: Vec<_> = facts.iter().filter_map(RunApprovalFacts::pending).collect();
+    let decidable = if !waiting.is_empty() && is_active_human_member_in_tx(conn, viewer).await? {
+        decidable_in_tx(conn, state, workspace_id, viewer, waiting, now).await?
+    } else {
+        HashSet::new()
+    };
+
     let mut bundles = HashMap::with_capacity(facts.len());
     for fact in facts {
-        if !approval_is_named_to_viewer(Some(fact.channel_id), &visible) {
-            continue;
-        }
         let status = effective_status(&fact.status, fact.expires_at, now).to_string();
         let pending = status == "pending";
-        let can_decide = if pending {
-            let human = match viewer_is_human_member {
-                Some(known) => known,
-                None => {
-                    let asked = is_active_human_member_in_tx(conn, viewer).await?;
-                    viewer_is_human_member = Some(asked);
-                    asked
-                }
-            };
-            human
-                && may_approve_in_tx(
-                    conn,
-                    workspace_id,
-                    &ApprovalCard {
-                        approval_id: fact.approval_id,
-                        action_type: fact.action_type.clone(),
-                        payload: fact.payload.clone(),
-                    },
-                    viewer,
-                )
-                .await?
-        } else {
-            false
-        };
         // The sentence is read for the status that is **stored**. An approval that only
         // reads `expired` (pending, past its deadline) still has its question as its
         // sentence, and a question is no outcome.
@@ -115,7 +87,7 @@ pub(crate) async fn run_bundles_in_tx(
                 approval_id: fact.approval_id.to_string(),
                 decision_mode: decision_mode(&fact.action_type, &fact.payload),
                 status,
-                can_decide,
+                can_decide: decidable.contains(&fact.approval_id),
                 line,
                 intent,
                 action_type: fact.action_type,

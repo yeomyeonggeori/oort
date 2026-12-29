@@ -1241,24 +1241,37 @@ pub async fn hosted_connection_stands_in_tx(
     agent_member_id: Uuid,
     connection_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM hosted_agent_connection hc \
+    Ok(
+        standing_connections_in_tx(conn, workspace_id, &[connection_id])
+            .await?
+            .contains(&(connection_id, agent_member_id)),
+    )
+}
+
+/// (Connection, agent) pairs that still stand at decision time. Credential expiry is separate.
+pub async fn standing_connections_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+) -> Result<std::collections::HashSet<(Uuid, Uuid)>, sqlx::Error> {
+    Ok(sqlx::query_as(
+        "SELECT hc.id, hc.agent_member_id FROM hosted_agent_connection hc \
              JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id \
-            WHERE hc.workspace_id=$1 AND hc.id=$2 AND hc.agent_member_id=$3 \
+            WHERE hc.workspace_id=$1 AND hc.id=ANY($2) \
               AND hc.status='active' AND hc.proved_at IS NOT NULL \
               AND t.kind='agent_bearer' \
               AND t.credential_class IN ('hosted_active','hosted_oauth_access') \
               AND t.revoked_at IS NULL \
               AND t.hosted_connection_id=hc.id AND t.actor_member_id=hc.agent_member_id \
-              AND t.audience=$4)",
+              AND t.audience=$3",
     )
     .bind(workspace_id)
-    .bind(connection_id)
-    .bind(agent_member_id)
+    .bind(ids)
     .bind(HOSTED_AGENT_PORT_AUDIENCE)
-    .fetch_one(&mut *conn)
-    .await
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .collect())
 }
 
 /// A human's pending action must distinguish a non-hosted proposer from a hosted

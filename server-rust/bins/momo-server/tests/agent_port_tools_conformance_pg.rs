@@ -3518,8 +3518,36 @@ fn capture_offset(buffer: &Arc<Mutex<Vec<u8>>>) -> usize {
 }
 
 /// A decision, with the two things the receipt-only helper throws away: the
-/// response headers (ADR-0186 D4's `no-store`) and the body.
+/// response headers (ADR-0186 D4's `no-store`) and the body. An approving press is also held to what the
+/// reads told that person just before it (`canDecide`, #8126).
 async fn decide_as(
+    client: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    bearer: &str,
+    approval_id: Uuid,
+    approve: bool,
+    client_decision_id: Uuid,
+) -> (u16, reqwest::header::HeaderMap, Value) {
+    let told = common::before_press(client, base, workspace, bearer, approval_id).await;
+    let (status, headers, body) = press_as(
+        client,
+        base,
+        workspace,
+        bearer,
+        approval_id,
+        approve,
+        client_decision_id,
+    )
+    .await;
+    if approve {
+        common::assert_as_told(approval_id, told, status, &body).await;
+    }
+    (status, headers, body)
+}
+
+/// The press of [`decide_as`] on its own.
+async fn press_as(
     client: &reqwest::Client,
     base: &str,
     workspace: Uuid,
@@ -9338,7 +9366,18 @@ async fn a_channel_create_that_fails_midway_leaves_no_trace_and_can_be_retried()
     .await
     .unwrap();
 
-    let (status, _h, failed) = decide_as(
+    assert_eq!(
+        common::told_may_decide(
+            &client,
+            &base,
+            fixture.workspace,
+            &fixture.human_jwt,
+            approval_id
+        )
+        .await,
+        Some(true)
+    );
+    let (status, _h, failed) = press_as(
         &client,
         &base,
         fixture.workspace,
@@ -9349,7 +9388,7 @@ async fn a_channel_create_that_fails_midway_leaves_no_trace_and_can_be_retried()
     )
     .await;
     assert!(
-        status >= 500,
+        status == 500,
         "an injected fault is a server error: {status} {failed}"
     );
     assert!(
@@ -10651,8 +10690,13 @@ async fn an_agent_can_rename_only_agents_with_the_same_owner() {
     assert_eq!(refused["status"], "role_required");
     assert_eq!(display_name_3708(&su, fixture.managed_agent).await, "Beta");
     // The target's new owner is eligible, but the relationship the card was
-    // drawn from no longer holds: stale, nothing spent.
-    let (status, _h, stale) = decide_as(
+    // drawn from no longer holds: stale, nothing spent. (Stale for everybody, so it is not
+    // what `canDecide` speaks of; only the words of the refusal differ by person.)
+    assert_eq!(
+        common::told_may_decide(&client, &base, fixture.workspace, &other_jwt, approval).await,
+        Some(true)
+    );
+    let (status, _h, stale) = press_as(
         &client,
         &base,
         fixture.workspace,
@@ -10665,6 +10709,7 @@ async fn an_agent_can_rename_only_agents_with_the_same_owner() {
     // A non-admin is told only `role_required` while the card is unresolvable.
     assert_eq!(status, 403, "{stale}");
     assert_eq!(stale["status"], "role_required");
+    assert_eq!(approval_status(&su, approval).await, "pending");
     // An admin sees the truth: the proposal is stale.
     let (status, _h, stale) = decide_as(
         &client,
@@ -22256,7 +22301,12 @@ async fn member_avatar_set_works_in_a_dm_with_the_agent_and_stays_inside_it() {
         Uuid::new_v4(),
     )
     .await;
-    assert_eq!(status, 403, "{refused}");
+    assert_eq!(
+        (status, refused["status"].as_str()),
+        (404, Some("not_found")),
+        "{refused}"
+    );
+    assert_eq!(approval_status_4385(su, approval).await, "pending");
     let (status, _h, approved) = decide_as(
         client,
         base,
@@ -26007,6 +26057,9 @@ async fn a_card_is_proved_again_at_the_tap_and_a_person_can_always_say_no() {
         let (status, raised) = raise(&client, &base, &fixture, &name).await;
         assert_eq!(status, 200, "{raised}");
         let card = approval_of(&raised);
+        let (ws, owner) = (fixture.workspace, &fixture.human_jwt);
+        let told = common::told_may_decide(&client, &base, ws, owner, card).await;
+        assert_eq!(told, Some(true), "the owner reads that it is theirs");
         let (status, approved) = approve(&client, &base, &fixture, card).await;
         assert_eq!(status, 200, "{approved}");
         assert_eq!(channel_named(&su, fixture.workspace, &name).await, 1);
@@ -26103,8 +26156,11 @@ async fn a_card_is_proved_again_at_the_tap_and_a_person_can_always_say_no() {
             }
         }
 
-        // Approving is refused, the approval is not spent, and nothing was made.
+        // Approving is refused, the approval is not spent, and nothing was made — and the owner reads
+        // as much before they press (`canDecide`, #8126).
         for (card, name) in [(card, &name), (spare_card, &spare)] {
+            let told = common::told_may_decide(&client, &base, ws, &fixture.human_jwt, card).await;
+            assert_eq!(told, Some(false), "{drift:?}");
             let (status, refused) = approve(&client, &base, &fixture, card).await;
             assert_eq!(status, 409, "{drift:?}: {refused}");
             assert_eq!(refused["status"], "action_args_invalid", "{drift:?}");
@@ -26172,6 +26228,10 @@ async fn somebody_else_in_the_owners_dm_cannot_decide_the_card_but_the_owner_can
         .await
         .expect("seat a third admin in the owner's DM");
 
+    for (jwt, theirs) in [(&third_jwt, false), (&fixture.human_jwt, true)] {
+        let told = common::told_may_decide(&client, &base, ws, jwt, card).await;
+        assert_eq!(told, Some(theirs), "each reads whose card it is");
+    }
     for approve in [true] {
         let (status, _headers, refused) = decide_as(
             &client,
@@ -27863,12 +27923,20 @@ async fn requesting_member_display_name_round_trip_4791() {
             "only the requester is woken for this name card"
         );
     }
-    for jwt in [
-        &w.fixture.human_jwt,
-        &w.owner_jwt,
-        &w.other_jwt,
+    // An agent credential cannot read either human inbox. Test the credential refusal on its own.
+    let (status, _, _) = press_as(
+        &w.client,
+        &w.base,
+        ws,
         &w.fixture.hosted_bearer,
-    ] {
+        approval,
+        true,
+        Uuid::new_v4(),
+    )
+    .await;
+    assert_eq!(status, 403);
+    assert_eq!(approval_status_4385(&w.su, approval).await, "pending");
+    for jwt in [&w.fixture.human_jwt, &w.owner_jwt, &w.other_jwt] {
         let (status, _, _) =
             decide_as(&w.client, &w.base, ws, jwt, approval, true, Uuid::new_v4()).await;
         assert_eq!(
@@ -28978,11 +29046,13 @@ async fn decide_4829(
     if let Some(choice) = choice {
         body["expressionChoice"] = choice;
     }
+    let ws = w.fixture.workspace;
+    let told = common::before_press(&w.client, &w.base, ws, jwt, approval).await;
     let response = w
         .client
         .post(format!(
-            "{}/v1/workspaces/{}/approvals/{approval}/decision",
-            w.base, w.fixture.workspace
+            "{}/v1/workspaces/{ws}/approvals/{approval}/decision",
+            w.base
         ))
         .bearer_auth(jwt)
         .json(&body)
@@ -28990,7 +29060,11 @@ async fn decide_4829(
         .await
         .expect("decision responds");
     let status = response.status().as_u16();
-    (status, response.json().await.unwrap_or(Value::Null))
+    let answer = response.json().await.unwrap_or(Value::Null);
+    if approve {
+        common::assert_as_told(approval, told, status, &answer).await;
+    }
+    (status, answer)
 }
 
 async fn card_4829(w: &World4829, approval: Uuid) -> Value {

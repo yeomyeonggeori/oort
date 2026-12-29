@@ -20855,10 +20855,10 @@ paths:
         returns a keyset token to pass back in `seatRequestsCursor` to reach every remaining request
         without omissions or duplicates. Empty (`[]`, `hostedSeatRequestsNextCursor: null`) on
         message-only `cursor` continuation pages, other filters, developer tokens, and non-eligible
-        viewers. `todoCount` counts visible pending approvals plus decidable pending personal seat
-        requests (1 per distinct request ID, capped at 1000, zero addition from `mentionRenotify`,
-        `0` for developer tokens). Carries zero connection values, tokens, URLs, or external
-        `clientInfo`.
+        viewers. `todoCount` counts the pending approvals this person may decide (`canDecide`) plus
+        decidable pending personal seat requests (1 per distinct request ID, capped at 1000, zero
+        addition from `mentionRenotify`, `0` for developer tokens). Carries zero connection values,
+        tokens, URLs, or external `clientInfo`.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -23233,6 +23233,11 @@ paths:
         channel grant the caller requested (or owns the agent of) is listed under
         `mine` even when they are not an owner or admin, though `team` lists it only
         to one: it is theirs to follow, not theirs to decide.
+
+
+        **Who may decide.** Visible cards follow current membership and the
+        viewer's history in the card's own room. Each row's `canDecide` applies
+        to approval without changing the selection.
       security:
         - bearerAuth: []
       parameters:
@@ -42691,6 +42696,10 @@ components:
         unreadCount: {type: integer, minimum: 0, maximum: 1000}
         approvalsPending:
           type: array
+          description: >
+            Up to 20 visible pending approvals. The viewer's actionable cards come
+            first, in deadline order within each group. The count cap applies after
+            checking eligibility, independently of this page.
           items: {$ref: "#/components/schemas/ApprovalProjection"}
         hostedSeatRequestsPending:
           type: array
@@ -42716,11 +42725,11 @@ components:
           minimum: 0
           maximum: 1000
           description: >
-            Total actionable pending todo count for this full human session: visible pending
-            approvals plus decidable pending personal seat requests (1 per distinct request ID,
-            capped at 1000, zero addition from `mentionRenotify`) plus the work items waiting for this
-            person's own confirmation (ADR-0236 D10). Always `0` for developer tokens or non-full
-            sessions.
+            Total actionable pending todo count for this full human session: the pending approvals
+            this person may decide (`canDecide`) plus decidable pending personal seat requests (1 per
+            distinct request ID, capped at 1000, zero addition from `mentionRenotify`) plus the work
+            items waiting for this person's own confirmation (ADR-0236 D10). Always `0` for developer
+            tokens or non-full sessions.
         teamMemoryNotices:
           type: array
           items: {$ref: "#/components/schemas/TeamMemoryAdminNotice"}
@@ -44368,6 +44377,7 @@ components:
         - status
         - createdAtMs
         - decisionMode
+        - canDecide
         - isDirect
       properties:
         id:
@@ -44405,7 +44415,8 @@ components:
           type: object
           additionalProperties: true
           description: >
-            Free-form approval payload. Two keys are contractual for the spawn
+            Display fields for the action, its targets and arguments, tool and
+            host selection. Two keys are contractual for the spawn
             card (ADR-0125 D6-A, #1114) and absent everywhere else:
 
 
@@ -44437,8 +44448,12 @@ components:
         isReversible:
           type: boolean
           description: >
-            Not emitted by the Rust server. An ABSENT value means "unknown" and
-            must never be read as "reversible".
+            Whether what approving it does can be undone in the app, by the opposite
+            action or a settings screen, as the server's action registry says
+            (ADR-0204 증보 6 D6-2). ABSENT means "not known" (a tool call, a spawn, a
+            question, a picture replacement or reset, or a conditional inverse
+            such as channel archiving). An unknown or false value for a workspace
+            action requires opening the app.
         decidedBy:
           type: string
           format: uuid
@@ -44472,6 +44487,21 @@ components:
             choose, a name change, an agent-initiated or unknown card, ...). The
             answer of the server's one `opens_in_app` judgment, the one the lock-screen
             category and the `push_action` refusal read; a client never recomputes it.
+        canDecide:
+          type: boolean
+          description: >
+            ADR-0186 v6 R-f. Whether **this viewer** may decide it right now, the same
+            word and the same answer as `AgentRunProgress.bundle.canDecide`: `true` only
+            while it is `pending` and in time, for a person the decision route lets
+            approve it with the current defaults, including the selected host.
+            Only viewers within the card's history may see it. Draw no decision
+            buttons when the value is `false`. It is the
+            approve half (a person who could only turn it down reads `false`) and about
+            the person, not the card: a card that no longer holds for anybody, such as one
+            for an archived channel or a name taken since, is still refused at the press.
+            That is a 409, except that the owner of a team agent who is not an admin is
+            answered 403 `role_required` for a card about their agent. What a press asks for
+            beside the yes (`keepAllowing`, another `hostId`) is judged there too.
         isDirect:
           type: boolean
           description: >

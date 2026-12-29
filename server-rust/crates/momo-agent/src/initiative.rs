@@ -361,24 +361,37 @@ pub async fn initiative_scope_and_agent_stand_in_tx(
     connection_id: Uuid,
     scope: &str,
 ) -> Result<bool, DbError> {
-    let standing: bool = sqlx::query_scalar(
-        "SELECT EXISTS ( \
-           SELECT 1 FROM hosted_agent_connection hc \
+    Ok(
+        initiative_connections_in_tx(conn, workspace_id, &[connection_id], scope)
+            .await?
+            .contains(&(connection_id, agent_member_id)),
+    )
+}
+
+/// Connections whose agent and approved scope still allow proposals.
+pub async fn initiative_connections_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+    scope: &str,
+) -> Result<std::collections::HashSet<(Uuid, Uuid)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT hc.id, hc.agent_member_id FROM hosted_agent_connection hc \
              JOIN member m ON m.workspace_id = hc.workspace_id AND m.id = hc.agent_member_id \
              JOIN agent_profile ap \
                ON ap.workspace_id = hc.workspace_id AND ap.agent_member_id = hc.agent_member_id \
-            WHERE hc.workspace_id = $1 AND hc.id = $2 AND hc.agent_member_id = $3 \
-              AND $4 = ANY(hc.approved_scopes) \
+            WHERE hc.workspace_id = $1 AND hc.id = ANY($2) \
+              AND $3 = ANY(hc.approved_scopes) \
               AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
-              AND ap.paused = false)",
+              AND ap.paused = false",
     )
     .bind(workspace_id)
-    .bind(connection_id)
-    .bind(agent_member_id)
+    .bind(ids)
     .bind(scope)
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(standing)
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .collect())
 }
 
 // ---------------------------------------------------------------------------
@@ -661,8 +674,21 @@ pub async fn initiative_facts_in_tx(
     agent_member_id: Uuid,
     connection_id: Uuid,
 ) -> Result<Option<InitiativeFacts>, DbError> {
-    let row = sqlx::query(
-        "SELECT a.owner_human_id, a.max_run_steps \
+    Ok(
+        initiative_facts_for_connections_in_tx(conn, workspace_id, &[connection_id])
+            .await?
+            .remove(&(connection_id, agent_member_id)),
+    )
+}
+
+/// Owner facts for all proposed connections, keyed by (connection, agent).
+pub async fn initiative_facts_for_connections_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+) -> Result<std::collections::HashMap<(Uuid, Uuid), InitiativeFacts>, DbError> {
+    let rows = sqlx::query(
+        "SELECT hc.id, hc.agent_member_id, a.owner_human_id, a.max_run_steps \
            FROM hosted_agent_connection hc \
            JOIN agent a \
              ON a.workspace_id = hc.workspace_id AND a.member_id = hc.agent_member_id \
@@ -671,19 +697,24 @@ pub async fn initiative_facts_in_tx(
             AND o.kind = 'human' AND o.status = 'active' AND o.deleted_at IS NULL \
            JOIN workspace_membership wm \
              ON wm.workspace_id = o.workspace_id AND wm.member_id = o.id \
-          WHERE hc.workspace_id = $1 AND hc.id = $2 AND hc.agent_member_id = $3 \
+          WHERE hc.workspace_id = $1 AND hc.id = ANY($2) \
             AND hc.confirmed_by = a.owner_human_id",
     )
     .bind(workspace_id)
-    .bind(connection_id)
-    .bind(agent_member_id)
-    .fetch_optional(&mut *conn)
+    .bind(ids)
+    .fetch_all(conn)
     .await?;
-    let Some(row) = row else { return Ok(None) };
-    Ok(Some(InitiativeFacts {
-        owner_member_id: row.try_get("owner_human_id")?,
-        max_run_steps: row.try_get("max_run_steps")?,
-    }))
+    rows.iter()
+        .map(|row| {
+            Ok((
+                (row.try_get("id")?, row.try_get("agent_member_id")?),
+                InitiativeFacts {
+                    owner_member_id: row.try_get("owner_human_id")?,
+                    max_run_steps: row.try_get("max_run_steps")?,
+                },
+            ))
+        })
+        .collect()
 }
 
 /// Serialise one agent's unasked-card calls — and every re-ask of one, and every proposal a person

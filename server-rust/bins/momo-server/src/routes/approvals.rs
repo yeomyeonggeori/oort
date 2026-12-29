@@ -31,7 +31,7 @@
 //! |---|---|---|
 //! | replay of the same `client_decision_id`, same decider + same verdict | 200, the original receipt | :118-123 |
 //! | replay with a *different* verdict | 409 `idempotency_conflict` | :124-133 |
-//! | not a human / not in the channel | 403 | :141-148, :179-186 |
+//! | not a human / outside card history | 403 / 404 | :141-148, :179-186 |
 //! | approval already decided | 409, carrying the status it already has | :187-195 |
 //! | deadline passed | 409, and the approval is *settled* as expired | :198-221 |
 //!
@@ -88,18 +88,18 @@ use momo_agent::actions::{
     SECRET_ONCE_INVITE_LINK, SECRET_ONCE_PAIRING,
 };
 use momo_agent::actions::{
-    invite_link_client_msg_id, raised_by_team_ai, secret_route, with_team_ai_audit_via,
-    SecretRoute, INVITE_CONVERSATION_RESULT_TEXT,
+    invite_link_client_msg_id, is_reversible, raised_by_team_ai, secret_route,
+    with_team_ai_audit_via, SecretRoute, INVITE_CONVERSATION_RESULT_TEXT,
 };
 use momo_agent::approval::{
     decided_props_patch, decision_broadcast_payload, decision_event_payload, decision_receipt,
     decision_stamp_in_tx, default_execution_host, existing_decision_in_tx,
     is_active_channel_member_in_tx, is_active_human_member_in_tx, is_overdue,
     list_approval_page_in_tx, lock_approval_in_tx, mark_approval_decided_in_tx,
-    mark_approval_expired_in_tx, normalized_reason, offers_host_choice, record_decision_in_tx,
-    reference_execution_host, resume_job_payload, selectable_host_ids, validated_limit,
-    validated_scope, validated_status_filter, with_receipt_line, ApprovalCursor, ApprovalListRow,
-    LockedApproval,
+    mark_approval_expired_in_tx, normalized_reason, offers_host_choice, payload_for_people,
+    record_decision_in_tx, reference_execution_host, resume_job_payload, selectable_host_ids,
+    validated_limit, validated_scope, validated_status_filter, with_receipt_line, ApprovalCursor,
+    ApprovalListRow, LockedApproval,
 };
 use momo_agent::approval_outcome::approval_card_outcome;
 use momo_agent::approval_sentence::{receipt_line, LineKind};
@@ -160,6 +160,7 @@ use crate::routes::agent_owner_notifications::{
     TeamProfileChangedItem,
 };
 use crate::routes::agents::require_profile_editor_in_tx;
+use crate::routes::can_decide::decidable_in_tx;
 use crate::routes::hosted_seat_approval::{end_before_seat_in_tx, Seat};
 use crate::routes::invites::{require_admin, require_owner};
 use crate::routes::shared::{
@@ -206,6 +207,17 @@ pub async fn avatar_preview(
     let outcome: DbRejectable<Option<momo_messaging::AgentAvatarBytes>> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                if !momo_agent::approval::visible_approvals_in_tx(
+                    conn,
+                    workspace_id,
+                    viewer,
+                    &[approval_id],
+                )
+                .await?
+                .contains(&approval_id)
+                {
+                    return Ok(Ok(None));
+                }
                 let Some((action_type, _status, payload)) =
                     momo_agent::approval::read_approval_payload_in_tx(
                         conn,
@@ -411,8 +423,10 @@ pub async fn list(
     };
     let limit = validated_limit(query.limit.as_deref());
     let member_id = principal.member_id;
+    let now = Utc::now();
 
-    let outcome: DbRejectable<momo_agent::approval::ApprovalPage> =
+    let read_state = state.clone();
+    let outcome: DbRejectable<ApprovalListResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 if !is_active_human_member_in_tx(conn, member_id).await? {
@@ -420,7 +434,7 @@ pub async fn list(
                         "not an active human workspace member",
                     )));
                 }
-                Ok(Ok(list_approval_page_in_tx(
+                let page = list_approval_page_in_tx(
                     conn,
                     workspace_id,
                     member_id,
@@ -429,16 +443,24 @@ pub async fn list(
                     after,
                     limit,
                 )
-                .await?))
+                .await?;
+                let waiting = page.rows.iter().filter_map(ApprovalListRow::pending);
+                let decidable =
+                    decidable_in_tx(conn, &read_state, workspace_id, member_id, waiting, now)
+                        .await?;
+                Ok(Ok(ApprovalListResponse {
+                    approvals: page
+                        .rows
+                        .iter()
+                        .map(|row| approval_dto(row, decidable.contains(&row.id)))
+                        .collect(),
+                    next_cursor: page.next.as_ref().map(encode_cursor),
+                }))
             })
         })
         .await;
 
-    let page = settle_db("approvals.list", outcome)?;
-    Ok(Json(ApprovalListResponse {
-        approvals: page.rows.iter().map(approval_dto).collect(),
-        next_cursor: page.next.as_ref().map(encode_cursor),
-    }))
+    Ok(Json(settle_db("approvals.list", outcome)?))
 }
 
 /// `inline` or `open`: may this approval be decided where it is shown, or must it be
@@ -476,7 +498,9 @@ fn decode_cursor(token: &str) -> Option<ApprovalCursor> {
     })
 }
 
-pub(crate) fn approval_dto(row: &ApprovalListRow) -> ApprovalDto {
+/// One row of the approval list and of the inbox's waiting approvals. `can_decide` is the viewer's
+/// ([`decidable_in_tx`]), judged on the stored payload.
+pub(crate) fn approval_dto(row: &ApprovalListRow, can_decide: bool) -> ApprovalDto {
     ApprovalDto {
         id: row.id.to_string(),
         workspace_id: row.workspace_id.to_string(),
@@ -485,7 +509,7 @@ pub(crate) fn approval_dto(row: &ApprovalListRow) -> ApprovalDto {
         request_message_id: row.request_message_id.map(|id| id.to_string()),
         requested_by: row.requested_by.to_string(),
         action_type: row.action_type.clone(),
-        payload: row.payload.clone(),
+        payload: payload_for_people(row.payload.clone()),
         status: row.status.clone(),
         decided_by: row.decided_by.map(|id| id.to_string()),
         decided_at_ms: row.decided_at.map(epoch_ms),
@@ -493,6 +517,8 @@ pub(crate) fn approval_dto(row: &ApprovalListRow) -> ApprovalDto {
         expires_at_ms: row.expires_at.map(epoch_ms),
         created_at_ms: epoch_ms(row.created_at),
         decision_mode: decision_mode(&row.action_type, &row.payload),
+        can_decide,
+        is_reversible: is_reversible(&row.action_type, &row.payload),
         is_direct: row.is_direct,
         root_id: row.root_id.map(|id| id.to_string()),
         result: row
@@ -1160,6 +1186,28 @@ async fn settle_link_then_decide_in_tx(
     kind: Option<momo_expressions::Kind>,
 ) -> DbRejectable<Decision> {
     let now = Utc::now();
+    // The fetch ran outside this transaction. Recheck the locked card before updating its preview.
+    if lock_approval_in_tx(conn, parts.workspace_id, parts.approval_id)
+        .await?
+        .is_none()
+        || !momo_agent::approval::visible_approvals_in_tx(
+            conn,
+            parts.workspace_id,
+            parts.member_id,
+            &[parts.approval_id],
+        )
+        .await?
+        .contains(&parts.approval_id)
+    {
+        return Ok(Ok(refusal(
+            parts.approval_id,
+            parts.member_id,
+            "not_found",
+            "approval not found",
+            StatusCode::NOT_FOUND,
+            now,
+        )));
+    }
     let actor = momo_expressions::Actor {
         workspace: parts.workspace_id,
         member: parts.member_id,
@@ -1454,18 +1502,6 @@ async fn keep_allowing_stands_in_tx(
     Ok(Ok(connection))
 }
 
-/// Is this card one that answers a person **outside its room** as a missing approval does? The
-/// in-place channel-grant card (it names a room and who called whom there) and the card an agent
-/// raised unasked (it stands in its owner's one-to-one direct message and says what the agent wants
-/// to do there). One definition for both decision routes' two places that ask.
-fn card_is_hidden_from_outsiders(approval: &LockedApproval) -> bool {
-    if super::dm_agents::is_admission(&approval.payload) {
-        return true;
-    }
-    momo_agent::in_place_grant::is_in_place_grant(&approval.payload)
-        || momo_agent::initiative::is_unasked_card(approval)
-}
-
 /// Is this approval an `invite.create` card?
 async fn proposes_an_invite(
     conn: &mut PgConnection,
@@ -1553,63 +1589,44 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         )));
     };
 
-    if let Some(route_run_id) = input.route_run_id {
-        if route_run_id != approval.run_id {
-            // A card that is hidden from outsiders (below) is hidden here too: whether the run in
-            // the path is the card's must not be a way to tell "there is such a card" from "there
-            // is none" — to anybody outside the room it answers what a missing approval answers
-            // (review of #4704 PR B, M1; the in-place card had the same gap).
-            if card_is_hidden_from_outsiders(&approval)
-                && !is_active_channel_member_in_tx(conn, approval.channel_id, input.member_id)
-                    .await?
-            {
-                return Ok(Ok(refusal(
-                    input.approval_id,
-                    input.member_id,
-                    "not_found",
-                    "approval not found",
-                    StatusCode::NOT_FOUND,
-                    now,
-                )));
-            }
-            return Ok(Ok(refusal(
-                approval.id,
-                input.member_id,
-                "bad_request",
-                "approval does not belong to route run",
-                StatusCode::BAD_REQUEST,
-                now,
-            )));
-        }
-    }
-
-    if !is_active_channel_member_in_tx(conn, approval.channel_id, input.member_id).await? {
-        // ADR-0162 증보 5 G2/G6 ⑤ — an in-place channel-grant card names a room
-        // (possibly private) and who called whom there. To somebody outside that
-        // room, an admin included, it answers exactly as a missing approval does,
-        // so the id teaches them nothing.
-        //
-        // ADR-0186 증보 v5 U-c (#4704 PR B, review M8) — the same for a card an agent raised
-        // unasked: it stands in its owner's one-to-one direct message and says what the agent
-        // wants to do there, so to anybody outside that room — a workspace admin included — the
-        // id answers as a missing approval does (`403 forbidden` would confirm the card exists,
-        // and whose room it is in). Judged by either server-written marker, like the executor.
-        if card_is_hidden_from_outsiders(&approval) {
-            return Ok(Ok(refusal(
-                input.approval_id,
-                input.member_id,
-                "not_found",
-                "approval not found",
-                StatusCode::NOT_FOUND,
-                now,
-            )));
-        }
+    // Both routes check history after locking and before disclosing the run or accepting a vote.
+    if !momo_agent::approval::visible_approvals_in_tx(
+        conn,
+        input.workspace_id,
+        input.member_id,
+        &[approval.id],
+    )
+    .await?
+    .contains(&approval.id)
+    {
         return Ok(Ok(refusal(
             approval.id,
             input.member_id,
-            "forbidden",
-            "not a member of this approval channel",
-            StatusCode::FORBIDDEN,
+            "not_found",
+            "approval not found",
+            StatusCode::NOT_FOUND,
+            now,
+        )));
+    }
+    if input.route_run_id.is_some_and(|id| id != approval.run_id) {
+        return Ok(Ok(refusal(
+            approval.id,
+            input.member_id,
+            "bad_request",
+            "approval does not belong to route run",
+            StatusCode::BAD_REQUEST,
+            now,
+        )));
+    }
+
+    // A participant vote is personal on both routes and for both verdicts.
+    if action_required_role(&approval.payload) == Some(RequiredRole::DmParticipant)
+        && pinned_target_member(&approval.payload) != Some(input.member_id)
+    {
+        return Ok(Ok(dm_admission_refusal(
+            approval.id,
+            input.member_id,
+            super::dm_agents::VoteRefusal::Forbidden,
             now,
         )));
     }
@@ -2149,13 +2166,14 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     }
     // ADR-0222 D4 · F1.5 (#6499): a work-item question card belongs solely to its designated
     // non-guest human recipient (`action.pins.target`) on both approve and reject halves.
+    // The condition is the push audience's and `canDecide`'s own (`momo_push::approvers`).
     if approval.action_type == momo_agent::ACTION_TYPE_QUESTION {
-        let recipient = momo_agent::pinned_target_member(&approval.payload);
-        let caller_role =
-            momo_auth::active_workspace_role(conn, input.workspace_id, input.member_id).await?;
-        let allowed = recipient == Some(input.member_id)
-            && caller_role.is_some_and(|role| role != momo_auth::WorkspaceRole::Guest);
-        if !allowed {
+        let card = momo_push::ApprovalCard {
+            approval_id: approval.id,
+            action_type: approval.action_type.clone(),
+            payload: approval.payload.clone(),
+        };
+        if !momo_push::may_approve_in_tx(conn, input.workspace_id, &card, input.member_id).await? {
             return Ok(Ok(refusal(
                 approval.id,
                 input.member_id,
@@ -2886,7 +2904,8 @@ async fn execute_workspace_action(
         match crate::routes::agent_initiative::card_still_stands_in_tx(
             conn,
             input.workspace_id,
-            approval,
+            approval.requested_by,
+            &approval.payload,
             input.member_id,
         )
         .await?
