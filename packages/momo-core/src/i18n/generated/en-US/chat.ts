@@ -1221,6 +1221,17 @@ export const catalog: MessageCatalog = {
       "value": "Couldn’t call it. Try again."
     }
   ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "Agents "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "chat.dmAgents.description": [
     {
       "type": 0,
@@ -2793,6 +2804,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open channel info"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open conversation info"
+    }
+  ],
   "chat.shell.openProfile": [
     {
       "type": 0,
@@ -2890,6 +2921,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Write a reply"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.thread.replies": [

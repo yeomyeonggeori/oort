@@ -548,6 +548,26 @@ describe('opening a conversation', () => {
     expect(screen.getByTestId('timeline-empty')).not.toHaveTextContent(/둘만 보는/);
   });
 
+  it.each([
+    ['대화', 'sidebar-row-dm:ch-dm-group', '김인턴 @intern-kim님과의 대화', '김인턴 @intern-kim님과의 대화, 헤르메스 함께'],
+    ['채널', 'sidebar-row-channel:ch-general', '#general', '#general, 에이전트 1'],
+  ])('에이전트가 있는 %s의 스레드는 「스레드」로 읽히고, 어디인지와 에이전트는 장소가 말한다 (#8126)', async (_name, row, place, spoken) => {
+    const hermes = 'dddddddd-1111-4111-8111-dddddddddddd';
+    installFetch({
+      channels: () => jsonResponse(200, {channels: [...CHANNELS,
+        {id: 'ch-dm-group', workspaceId: WS, kind: 'dm', muted: false, memberIds: [SELF_ID, 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb', hermes]}]}),
+      roster: () => jsonResponse(200, {members: ROSTER.map(one => ('id' in one && one.id === hermes ? {...one, channelIds: ['ch-general']} : one))}),
+      messages: () => jsonResponse(200, {messages: [{id: 'm-root', channelId: row.split(':')[1], seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb',
+        type: 'text', body: '상자가 왔어요', createdAtMs: Date.now() - 60_000, thread: {reply_count: 1, last_reply_seq: 2, last_reply_at: Date.now() - 30_000}}]}),
+    });
+    renderShell();
+    fireEvent.press(await screen.findByTestId(row));
+    fireEvent.press(await screen.findByTestId('thread-rollup'));
+    const title = await screen.findByTestId('thread-title');
+    expect(title.props.accessibilityLabel ?? title.props.children).toBe('스레드');
+    expect(screen.getByTestId('conversation-title-place').props).toMatchObject({children: place, accessibilityLabel: spoken});
+  });
+
   it('asks the SERVER which channel an agent DM is, then opens it', async () => {
     const fetchMock = installFetch();
     renderShell();

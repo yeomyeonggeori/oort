@@ -50,8 +50,7 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/channels": { button: 2, input: 1, dialogPad: 1 },
   // features/chat: #7506 시안 I1-d 멘션 자동완성 팝업 하단 「에이전트 추가」 전폭 줄(+1).
   // 공용 Button은 전폭에서 눌림 스케일이 붙어(B4-3) 위 후보 줄과 같은 채움 전용 행 단추로 짠다.
-  // features/chat: #8126 에이전트가 함께 있는 대화의 머리(+2). 얼굴이 곧 프로필 단추이고, 이름과 이름표가 한 단추다. 둘 다 머리 알약의 글 · 얼굴 자리 그대로라
-  // 공용 Button의 상자와 높이가 설 자리가 아니다.
+  // features/chat: #8126 이름으로 프로필 또는 정보를 열고, 옆 단추로 에이전트 판을 연다. 머리의 치수를 따른다.
   "features/chat": { button: 9, textarea: 1 },
   "features/common": { button: 1 },
   // features/directory: #8175 프로필 창의 「신고하기」 전폭 줄(+1). 이웃한 관리 줄(정지 · 내보내기)과 같은 채움 전용 줄이라(B4-3) 눌림 스케일이

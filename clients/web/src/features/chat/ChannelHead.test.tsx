@@ -71,7 +71,7 @@ async function render(...nodes: ReactElement[]): Promise<HTMLElement> {
 const head = (peer: RosterMember | null, over: Partial<Channel> = {}, mayAct = true) => {
   const directory = makeDirectory([member(ME, "한지후", { online: true }), ...(peer ? [peer] : []), member(DOYUN, "박도윤", { online: true })]);
   const dm = channel({ memberIds: [ME, peer?.id ?? SEOYEON], ...over });
-  const parts = [createElement(ChannelHeadMark, { key: "mark", channel: dm, directory, selfId: ME, mayAct, onOpenProfile: () => undefined })];
+  const parts = [createElement(ChannelHeadMark, { key: "mark", channel: dm, directory, selfId: ME, mayAct })];
   if (peer) parts.push(createElement(DmHeadNote, { key: "note", member: peer, mayAct }) as never);
   return parts;
 };
@@ -165,8 +165,7 @@ describe("에이전트: 네모난 얼굴 + 점, 살아 있으면 글이 없다",
 
 describe("맨 앞의 그림: 방마다 하나", () => {
   const mark = (over: Partial<Channel>, members: RosterMember[] = [member(ME, "한지후", { online: true }), seoyeon({ online: true }), member(DOYUN, "박도윤"), hermes]) =>
-    createElement(ChannelHeadMark, { channel: channel(over), directory: makeDirectory(members), selfId: ME, mayAct: true, onOpenProfile: (id: string) => void profiles.push(id) });
-  const profiles: string[] = [];
+    createElement(ChannelHeadMark, { channel: channel(over), directory: makeDirectory(members), selfId: ME, mayAct: true });
 
   it("채널은 #, 비공개 채널은 자물쇠다", async () => {
     let el = await render(mark({ kind: "public", memberIds: undefined }));
@@ -179,27 +178,25 @@ describe("맨 앞의 그림: 방마다 하나", () => {
 
   const pair = (el: HTMLElement) => [...el.querySelectorAll('[data-head-icon="faces"] > [data-testid="dm-avatar-face"]')].map((face) => [face.textContent, face.getAttribute("data-face-size")]);
 
-  it("여럿은 나를 뺀 앞의 **사람** 둘이 이름 차례 그대로 겹치고, 점은 없다. 에이전트는 얼굴이 아니라 이름표다", async () => {
+  it("여럿은 나를 뺀 앞의 **사람** 둘이 이름 차례 그대로 겹치고, 점은 없다. 에이전트는 따로 센다", async () => {
     const el = await render(mark({ memberIds: [SEOYEON, ME, HERMES, DOYUN] }));
     expect(pair(el)).toEqual([["이", "24"], ["박", "24"]]);
     expect(q(el, "head-peer-dot")).toBeNull();
     expect(q(el, "dm-face-profile")).toBeNull();
   });
 
-  it("사람 하나와 에이전트 여럿이면 그 사람의 얼굴 28과 점이고, 누르면 그 사람의 프로필이다(#8126)", async () => {
+  it("사람 하나와 에이전트 여럿이면 그 사람의 얼굴 28과 점이고, 이름 알약으로 그 사람의 프로필을 연다(#8126)", async () => {
     const el = await render(mark({ memberIds: [HERMES, ME, SEOYEON, MARU] }, [member(ME, "한지후"), seoyeon({ online: true }), hermes, member(MARU, "마루", { kind: "agent" })]));
     expect(q(el, "dm-avatar-face")?.textContent).toBe("이");
     expect(q(el, "head-peer-dot")?.dataset.tone).toBe("ok");
     expect(pair(el)).toEqual([]);
-    const face = q(el, "dm-face-profile");
-    expect(face?.getAttribute("aria-label")).toBe("이서연 프로필 열기");
-    act(() => face?.click());
-    expect(profiles).toEqual([SEOYEON]);
+    expect(q(el, "dm-face-profile")).toBeNull();
+    expect(el.querySelector("button")).toBeNull();
   });
 
-  it("사람이 나뿐이면 지금처럼 에이전트들의 얼굴이고, 나간 사람은 지어내지 않은 얼굴이다", async () => {
+  it("사람이 나뿐이면 앞의 그림이 없고(에이전트는 이름 뒤에 선다), 나간 사람은 지어내지 않은 얼굴이다", async () => {
     let el = await render(mark({ memberIds: [HERMES, ME, MARU] }, [member(ME, "한지후"), hermes, member(MARU, "마루", { kind: "agent" })]));
-    expect(pair(el)).toEqual([["헤", "24"], ["마", "24"]]);
+    expect(el.querySelector("[data-head-icon], [data-testid='dm-avatar-face']")).toBeNull();
     act(() => root?.unmount());
     el.remove();
     el = await render(mark({ memberIds: [HERMES, ME, DOYUN] }, [member(ME, "한지후"), hermes]));

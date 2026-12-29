@@ -117,7 +117,7 @@ export interface SidebarRow {
    */
   avatarMemberId: string | null;
   /**
-   * 이름 뒤에 이름표로 서는 에이전트들, 명단의 차례 (#8126, ADR-0217 증보 3). 사람과 에이전트가 함께 있는 DM 에만 있다. 같은 사람과의 대화가 둘일 때 이것이
+   * 이름 뒤에 대표 얼굴과 수로 서는 에이전트들, 명단의 차례 (#8126, ADR-0217 증보 4). 같은 사람과의 대화가 둘일 때 이것이
    * 유일한 구별이라 낭독(`accessibilityLabel`)과 이름 거르기(`searchText`)에도 들어 있다.
    */
   agentIds?: readonly string[];

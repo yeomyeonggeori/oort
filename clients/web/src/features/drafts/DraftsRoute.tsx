@@ -145,7 +145,6 @@ export function DraftRow({
             >
               {item.destination.agents ? (
                 <DmNameWithAgents
-                  channelId={item.channelId}
                   name={item.destination.text}
                   handle={item.destination.handle}
                   agents={item.destination.agents}

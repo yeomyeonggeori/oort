@@ -1,46 +1,48 @@
-import { useMemo, useSyncExternalStore } from "react";
-import {
-  dmAgentLeadOf,
-  dmAgentsInOrder,
-  dmAgentTagText,
-  watchDmAgentLeads,
-} from "@momo/core/features/agents/dmAgents";
-import type { RosterMember } from "@momo/core/lib/api";
+import { createContext, useContext, type ReactNode } from "react";
+import { representativeAgent } from "@momo/core/features/agents/dmAgents";
+import { fetchMainAgent, type RosterMember } from "@momo/core/lib/api";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 
-/** 이 대화에 함께 있는 에이전트들, 마지막으로 말한 것이 앞이다. 목록과 대화 머리가 같은 앞자리를 읽는다. */
-export function useDmAgentsInOrder(channelId: string, agents: readonly RosterMember[]): RosterMember[] {
-  const read = () => dmAgentLeadOf(channelId);
-  const lead = useSyncExternalStore(watchDmAgentLeads, read, read);
-  return useMemo(() => dmAgentsInOrder(agents, lead), [agents, lead]);
+const MainAgent = createContext<string | null>(null);
+
+/** 공간과 보는 사람마다 한 번 읽고, 읽기 전이나 실패하면 팀 기본 신원으로 표시한다. */
+export function MainAgentProvider({ workspaceId, selfId, enabled, children }: {
+  workspaceId: string;
+  selfId: string;
+  enabled: boolean;
+  children: ReactNode;
+}) {
+  const query = useGuardedCachedQuery({
+    queryKey: ["main-agent", workspaceId, selfId],
+    queryFn: () => fetchMainAgent(workspaceId),
+    enabled,
+    retry: false,
+    // 다른 기기에서 바꾼 대표를 이 창으로 돌아올 때 따라간다. 폰도 앱으로 돌아올 때 다시 읽는다.
+    refetchOnWindowFocus: true,
+  });
+  return <MainAgent.Provider value={query.isError ? null : query.data ?? null}>{children}</MainAgent.Provider>;
 }
 
-/**
- * 이름 뒤의 이름표 (#8126, 확정 시안 2 B): 얼굴과 이름, 둘 이상이면 「코메토 +1」. 보이는 표시일 뿐이라 누르는 곳이 아니고 읽히지도 않는다 — 곁의 낭독 이름
- * (`labelSpoken`)이 모두의 이름을 말한다. 크기와 줄어드는 차례는 `tokens.css`의 `agent-tag`다.
- */
-export function DmAgentTag({ channelId, agents }: { channelId: string; agents: readonly RosterMember[] }) {
-  const ordered = useDmAgentsInOrder(channelId, agents);
-  if (ordered.length === 0) return null;
-  const { name, more } = dmAgentTagText(ordered);
+/** 낭독 이름은 줄 또는 단추가 맡는다. */
+export function DmAgentTag({ agents, header = false }: { agents: readonly RosterMember[]; header?: boolean }) {
+  const face = representativeAgent(agents, useContext(MainAgent));
+  if (!face) return null;
   return (
-    <span aria-hidden="true" className="agent-tag" data-testid="dm-agent-tag" data-agents={ordered.length}>
-      <MemberAvatar member={ordered[0]!} size="tag" />
-      <span className="truncate">{name}</span>
-      {more !== null && <span data-numeric>{more}</span>}
+    <span aria-hidden="true" className="agent-tag" data-testid="dm-agent-tag" data-agents={agents.length}>
+      <MemberAvatar member={face} size={header ? "tag" : "2xs"} />
+      <span data-numeric>{agents.length}</span>
     </span>
   );
 }
 
-/** 에이전트가 함께 있는 대화의 이름 한 줄: 보이는 것은 이름(과 핸들) 뒤의 이름표, 읽히는 것은 `spoken` 하나다. */
+/** 이름과 핸들 뒤에 대표 얼굴과 수를 보이고, 줄은 `spoken`으로 읽는다. */
 export function DmNameWithAgents({
-  channelId,
   name,
   handle,
   agents,
   spoken,
 }: {
-  channelId: string;
   name: string;
   handle: string | null;
   agents: readonly RosterMember[];
@@ -58,7 +60,7 @@ export function DmNameWithAgents({
           {handle}
         </span>
       )}
-      <DmAgentTag channelId={channelId} agents={agents} />
+      <DmAgentTag agents={agents} />
     </span>
   );
 }

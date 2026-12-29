@@ -1,6 +1,6 @@
 import {agentNameParts} from '@momo/core/features/agents/agentOwner';
 import {removableDmAgents} from '@momo/core/features/agents/dmAdmission';
-import {canAddDmAgent} from '@momo/core/features/agents/dmAgents';
+import {ChannelAgentPicker} from './AgentAddDrop';
 import {openDmErrorMessage} from '@momo/core/features/directory/model';
 import {agentInviteJosa} from '@momo/core/features/hostedAgents/agentInvite';
 import type {Directory} from '@momo/core/features/workspace/directory';
@@ -37,15 +37,12 @@ import {PressModal, usePressControl} from './pressLayer';
 import type {DmAgentCalls, DmAnswerHand} from './useDmAgents';
 
 // =============================================================================
-// 대화 머리의 이름을 누르면 바로 아래에 뜨는 판 (#8126, 확정 시안 phone-1228 2 B, ADR-0217 증보 3). 시트가 아니다. 웹 · 맥의 판(`DmAgentsPanel.tsx`)과 같은
-// 순서이고 무엇이 서는지는 코어(`dmAgents.ts`)가 정한다.
-//
+// 대화와 채널 머리의 대표 얼굴과 수를 누르면 뜨는 판 (#8126, ADR-0217 증보 4).
 //   에이전트마다 한 줄   얼굴 · 이름 · 「1:1 열기」 · 내보내기(그 자리에서 한 번 묻는다)
 //   에이전트 추가        고르는 목록이 이 판에서 펴지고, 고르면 끝이다. 글 없이 부르는 길이 없는 서버면 입력칸에 `@이름` 을 남긴다
 //   태그 없이도 답하기   에이전트가 여럿이어도 하나이고 모두에게 적용된다. 바꿀 수 없는 대화와 옛 서버에는 없다
 //
-// 사람의 프로필은 여기에 없다. 머리의 얼굴과 ⋮ 의 「대화 정보」가 연다. 줄의 차례는 명단 그대로다: 이름표처럼 말한 차례를 따르면 판이 열려 있는 동안 줄이 손 밑에서
-// 바뀐다.
+// 채널은 1:1 열기와 추가만 제공한다. 판의 줄은 명단 순서다.
 // =============================================================================
 
 type Stage = {kind: 'agents'} | {kind: 'pick'} | {kind: 'remove'; agentId: string};
@@ -55,12 +52,13 @@ export interface DmAgentsPanelProps {
   workspaceId: string;
   channel: Channel;
   directory: Directory;
-  /** 함께 있는 에이전트들(`dmPanelAgents`). */
+  selfMemberId: string;
+  canAdd: boolean;
+  onSeated: () => void;
   agents: readonly RosterMember[];
-  selfMemberId?: string | null;
   calls: DmAgentCalls;
   answers: DmAnswerHand;
-  /** 누른 이름 알약의 자리(창 좌표). 재지 못했으면 `null` 이고 머리 줄 아래 가운데에 선다. */
+  /** 누른 에이전트 단추의 자리(창 좌표). 재지 못했으면 `null` 이고 머리 줄 아래 가운데에 선다. */
   pill: MenuOrigin['anchor'] | null;
   /** 내보내고 대화와 명부를 다시 읽는다. */
   onRemove: (agentId: string) => Promise<void>;
@@ -79,7 +77,7 @@ export function DmAgentsPanel(panel: DmAgentsPanelProps): React.JSX.Element {
 }
 
 function Panel({
-  workspaceId, channel, directory, agents, selfMemberId = null, calls, answers, pill, onRemove, onEnterDm, onWritten, onClose, lower,
+  workspaceId, channel, directory, agents, selfMemberId, canAdd, onSeated, calls, answers, pill, onRemove, onEnterDm, onWritten, onClose, lower,
 }: DmAgentsPanelProps & {lower: (run: () => void) => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -179,7 +177,8 @@ function Panel({
     if (!(await answers.set(next))) setError(formatMessage('chat.dmAgents.answerFailed'));
   };
 
-  const removable = removableDmAgents(channel, directory);
+  const isDm = channel.kind === 'dm';
+  const removable = isDm ? removableDmAgents(channel, directory) : [];
   const failure = error ?? calls.error;
   const addLabel = formatMessage('hostedAgents.quickAdd.mentionAddRow');
 
@@ -210,14 +209,19 @@ function Panel({
         ) : at === 'pick' ? (
           <>
             <SignRow icon={CONV_ICONS.back} label={addLabel} hint={formatMessage('chat.pressMenu.back')} strong onPress={back} testID="dm-agents-pick-back" />
-            <AgentPickList
-              picks={calls.picks}
-              directory={directory}
-              actionLabel={formatMessage('chat.dmAgents.call')}
-              actionSpoken={name => formatMessage('chat.dmAgents.callAria', {name})}
-              pendingId={calls.pendingId}
-              onPick={agent => void add(agent)}
-            />
+            {!isDm ? (
+              <ChannelAgentPicker workspaceId={workspaceId} channel={channel} directory={directory}
+                selfMemberId={selfMemberId} onSeated={onSeated} onClose={control.close} />
+            ) : (
+              <AgentPickList
+                picks={calls.picks}
+                directory={directory}
+                actionLabel={formatMessage('chat.dmAgents.call')}
+                actionSpoken={name => formatMessage('chat.dmAgents.callAria', {name})}
+                pendingId={calls.pendingId}
+                onPick={agent => void add(agent)}
+              />
+            )}
           </>
         ) : (
           <>
@@ -256,10 +260,10 @@ function Panel({
                 </View>
               );
             })}
-            {canAddDmAgent(calls.picks) ? (
+            {canAdd ? (
               <SignRow icon={CONV_ICONS.plus} filled label={addLabel} onPress={() => go({kind: 'pick'})} testID="dm-agents-add" />
             ) : null}
-            {answers.on === null ? null : (
+            {!isDm || answers.on === null ? null : (
               <>
                 <View style={styles.rule} />
                 <View style={styles.switchRow}>

@@ -623,7 +623,7 @@ export function FeedListRow({
   lead: FeedLeadSpec;
   badge?: FeedBadgeKind;
   title: string | React.ReactNode;
-  /** 글자로 준 이름 바로 뒤에 서는 표시(함께 있는 에이전트의 이름표, #8126). 자리가 모자라면 이름보다 먼저 준다. */
+  /** 글자로 준 이름 바로 뒤에 서는 표시(대표 얼굴과 수, #8126). 자리가 모자라면 이름이 먼저 준다. */
   tag?: React.ReactNode;
   source?: string | React.ReactNode;
   time?: string;
@@ -1064,7 +1064,7 @@ export function FeedFaceTile({
 }: {
   face: React.ReactNode;
   label: string;
-  /** 이름 아래에 서는 표시(함께 있는 에이전트의 이름표, #8126). */
+  /** 이름 아래에 서는 표시(대표 얼굴과 수, #8126). */
   tag?: React.ReactNode;
   accessibilityLabel: string;
   accessibilityHint?: string;
@@ -1484,7 +1484,7 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       gap: DM_AGENTS.tagBefore,
     },
-    // 큰 글자에서는 이름이 줄을 바꾸고 이름표는 그 아래 줄로 내려간다.
+    // 큰 글자에서는 이름이 줄을 바꾸고 얼굴과 수는 그 아래 줄로 내려간다.
     taggedStacked: {
       minWidth: 0,
       flexDirection: 'row',

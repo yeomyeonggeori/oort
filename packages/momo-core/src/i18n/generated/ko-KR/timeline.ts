@@ -3822,16 +3822,40 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.emptyChannel.dmDetailGroupAgents": [
     {
-      "type": 0,
-      "value": "이 대화에 있는 "
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "사람은 나뿐이에요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 대화에 있는 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "명이 함께 봐요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     },
     {
-      "type": 1,
-      "value": "count"
-    },
-    {
       "type": 0,
-      "value": "명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
+      "value": " 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
     }
   ],
   "timeline.emptyChannel.dmDetailOnlyMe": [
