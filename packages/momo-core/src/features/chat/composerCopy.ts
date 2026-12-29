@@ -1,6 +1,15 @@
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
+import type { Channel } from "../../lib/api";
 import type { RecipientKind } from "../../lib/koreanParticle";
+import {
+  dmCompany,
+  dmPeer,
+  dmSeatsAgent,
+  memberNameParts,
+  missingMemberLabelKey,
+  type Directory,
+} from "../workspace/directory";
 
 type FormatMessage = LocaleService["formatMessage"];
 
@@ -413,6 +422,87 @@ export function composerPlaceholderClauses(
   return agentSeated
     ? [destination]
     : [destination, { id: "mention-affordance", text: formatMessage(MENTION_AFFORDANCE_KEY) }];
+}
+
+/** 대화(DM · 그룹 DM · 채널)의 입력칸 안내를 정하는 재료. */
+export interface ConversationComposerTarget {
+  channel?: Channel | null;
+  channelLabel: string;
+  recipient: RecipientKind;
+  directory?: Directory;
+  selfMemberId?: string;
+}
+
+/**
+ * 대화 종류에 맞는 입력칸 안내 절(#8126).
+ *
+ * - 사람과의 1:1 · 사람 하나와 에이전트가 함께 있는 대화: 「{이름}에게 메시지 보내기」 (이름만, 에이전트·인원을 붙이지 않는다)
+ * - 여럿이 있는 대화(그룹 DM): 「{이름 외 N명}에게 메시지 보내기」
+ * - 채널: 기존 그대로(목적지 + `@⁠로 부르기`)
+ */
+export function conversationComposerClauses(
+  formatMessage: FormatMessage,
+  {
+    channel,
+    channelLabel,
+    recipient,
+    directory,
+    selfMemberId,
+  }: ConversationComposerTarget
+): readonly ComposerPlaceholderClause[] {
+  if (channel?.kind === "dm") {
+    if (directory !== undefined && directory.members.length > 0 && selfMemberId !== undefined) {
+      const company = dmCompany(channel, directory, selfMemberId);
+      if (company !== null) {
+        const missing = formatMessage(missingMemberLabelKey(directory));
+        const ids =
+          company.peopleIds.length > 0
+            ? company.peopleIds
+            : company.agents.map((agent) => agent.id);
+        if (ids.length === 1) {
+          const part = memberNameParts(directory, ids[0]!, missing);
+          const name = part.handle ? `${part.name} ${part.handle}` : part.name;
+          return [
+            {
+              id: "destination",
+              text: formatMessage("chat.composer.placeholderPerson", { name }),
+            },
+          ];
+        }
+        if (ids.length >= 2) {
+          const first = memberNameParts(directory, ids[0]!, missing);
+          const name = first.handle ? `${first.name} ${first.handle}` : first.name;
+          return [
+            {
+              id: "destination",
+              text: formatMessage("chat.composer.placeholderGroup", {
+                name,
+                count: ids.length - 1,
+              }),
+            },
+          ];
+        }
+      }
+      const peer = dmPeer(channel, directory, selfMemberId);
+      if (peer !== null) {
+        const part = memberNameParts(directory, peer.id, channelLabel);
+        const name = part.handle ? `${part.name} ${part.handle}` : part.name;
+        return [
+          {
+            id: "destination",
+            text: formatMessage("chat.composer.placeholderPerson", { name }),
+          },
+        ];
+      }
+    }
+    return composerPlaceholderClauses(formatMessage, channelLabel, recipient, true);
+  }
+  return composerPlaceholderClauses(
+    formatMessage,
+    channelLabel,
+    recipient,
+    directory !== undefined && dmSeatsAgent(channel, directory)
+  );
 }
 
 /**

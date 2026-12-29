@@ -3,6 +3,45 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "名にメッセージを送る"
+    }
+  ],
+  "chat.composer.placeholderPerson": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にメッセージを送る"
+    }
+  ],
+  "chat.composer.placeholderPlace": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にメッセージを送る"
+    }
+  ],
   "chat.dmAgents.answerAll": [
     {
       "type": 0,

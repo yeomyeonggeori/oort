@@ -9,9 +9,13 @@ import {
   composerFieldLabel as composerFieldLabelWith,
   composerPlaceholder as composerPlaceholderWith,
   composerPlaceholderClauses as composerPlaceholderClausesWith,
+  conversationComposerClauses,
   fitComposerPlaceholder,
 } from "./composerCopy";
 import { APPROVAL_OFFLINE_KEY } from "../timeline/approvalNote";
+import { makeDirectory } from "../workspace/directory";
+import type { Channel, RosterMember } from "../../lib/api";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageService } from "../../i18n";
 import { createMessageCopy } from "../../testkit";
@@ -496,5 +500,124 @@ describe("키보드 힌트의 표기법 한 벌 (#1384)", () => {
 
   it("em-dash 를 쓰지 않는다", () => {
     for (const line of LINES) expect(line).not.toMatch(/[—–]/);
+  });
+});
+
+describe("대화 종류별 짧은 입력칸 안내 (#8126)", () => {
+  const WS = "ws-1";
+  const ME = "m-me";
+  const YUN = "m-yun";
+  const TAE = "m-tae";
+  const JISU = "m-jisu";
+  const COMETTO = "m-cometto";
+  const member = (
+    id: string,
+    displayName: string,
+    kind: "human" | "agent" = "human"
+  ): RosterMember =>
+    ({
+      id,
+      workspaceId: WS,
+      kind,
+      status: "active",
+      displayName,
+      handle: id,
+      channelCount: 1,
+      channelIds: [],
+      capabilities: [],
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    }) as RosterMember;
+  const directory = makeDirectory([
+    member(ME, "하윤"),
+    member(YUN, "윤서"),
+    member(TAE, "태경"),
+    member(JISU, "지수"),
+    member(COMETTO, "코메토", "agent"),
+  ]);
+  const dm = (memberIds: string[]): Channel =>
+    ({ id: "c-dm", workspaceId: WS, kind: "dm", muted: false, memberIds }) as Channel;
+  const ch = (name: string): Channel =>
+    ({ id: "c-ch", workspaceId: WS, kind: "public", name, muted: false }) as Channel;
+  const { formatMessage: formatEn } = createMessageService({
+    messageLocale: "en-US",
+    catalog: enCatalog,
+  });
+
+  it("1:1 사람과의 대화: 이름만 적고 「@로 부르기」를 붙이지 않는다", () => {
+    const clauses = conversationComposerClauses(formatMessage, {
+      channel: dm([ME, YUN]),
+      channelLabel: "윤서",
+      recipient: "person",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(clauses.map((c) => c.id)).toEqual(["destination"]);
+    expect(fitComposerPlaceholder(clauses, () => true)).toBe("윤서에게 메시지 보내기");
+  });
+
+  it("사람 하나 + 에이전트가 있는 대화: 에이전트 · 인원(「코메토 · 3명」) 없이 사람 이름만 적는다", () => {
+    const clauses = conversationComposerClauses(formatMessage, {
+      channel: dm([ME, YUN, COMETTO]),
+      channelLabel: "윤서, 코메토 · 3명",
+      recipient: "person",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(clauses.map((c) => c.id)).toEqual(["destination"]);
+    expect(fitComposerPlaceholder(clauses, () => true)).toBe("윤서에게 메시지 보내기");
+  });
+
+  it("여럿이 있는 대화: 「{이름} 외 N명에게 메시지 보내기」(에이전트는 명수에 넣지 않는다)", () => {
+    const twoOthers = conversationComposerClauses(formatMessage, {
+      channel: dm([ME, YUN, TAE, COMETTO]),
+      channelLabel: "윤서, 태경 · 3명",
+      recipient: "place",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(twoOthers.map((c) => c.id)).toEqual(["destination"]);
+    expect(fitComposerPlaceholder(twoOthers, () => true)).toBe("윤서 외 1명에게 메시지 보내기");
+
+    const threeOthers = conversationComposerClauses(formatMessage, {
+      channel: dm([ME, YUN, TAE, JISU]),
+      channelLabel: "윤서, 태경, 지수 · 4명",
+      recipient: "place",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(fitComposerPlaceholder(threeOthers, () => true)).toBe("윤서 외 2명에게 메시지 보내기");
+
+    // 영어 단수/복수
+    const enOne = conversationComposerClauses(formatEn, {
+      channel: dm([ME, YUN, TAE]),
+      channelLabel: "윤서, 태경 · 3",
+      recipient: "place",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(fitComposerPlaceholder(enOne, () => true)).toBe("Message 윤서 and 1 other");
+    const enTwo = conversationComposerClauses(formatEn, {
+      channel: dm([ME, YUN, TAE, JISU]),
+      channelLabel: "윤서, 태경, 지수 · 4",
+      recipient: "place",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(fitComposerPlaceholder(enTwo, () => true)).toBe("Message 윤서 and 2 others");
+  });
+
+  it("채널은 지금 그대로(목적지 + 「@로 부르기」)다", () => {
+    const clauses = conversationComposerClauses(formatMessage, {
+      channel: ch("일반"),
+      channelLabel: "일반",
+      recipient: "place",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(clauses.map((c) => c.id)).toEqual(["destination", "mention-affordance"]);
+    expect(fitComposerPlaceholder(clauses, () => true)).toBe(
+      `일반에 메시지 보내기, ${MENTION_AFFORDANCE}`
+    );
   });
 });

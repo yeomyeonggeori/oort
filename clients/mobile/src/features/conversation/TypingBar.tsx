@@ -80,19 +80,26 @@ export function typingSlotHeight(fontScale: number): number {
 }
 
 /**
- * 대화 화면의 목록 꼬리 높이(`Timeline` 의 `tailGap`, #6149 · #6506).
+ * 대화 화면의 목록 꼬리 높이(`Timeline` 의 `tailGap`, #6149 · #8126).
  *
- * 글자 배율 1 이하에서는 `CONV.conversationTail`(12pt) 그대로라 사람만 있는 대화의 마지막 행 → 입력 알약
- * 간격이 20pt(12 + 8, 에이전트 대화 36pt)로 유지된다. 글자 크기를 키우면 맨 아래 바탕 없는 「작성 중」
- * 글줄(`typingSlotHeight`)이 배율 상한 1.6까지 최대 9.6pt(16 → 25.6) 커지므로, 늘어난 몫만큼 꼬리도
- * 함께 자라 맨 아래에 앉았을 때 어느 배율에서도 마지막 행(글 · 사진 · 카드)과 글줄의 겹침이 0 이 된다.
- * 꼬리 높이는 글자 배율의 함수이지 작성 중 여부의 함수가 아니므로, 줄이 서고 져도 입력창 · 마지막 행의
- * 자리 이동은 0pt 그대로다.
+ * 모든 대화 · 모든 글자 크기에서 `CONV.conversationTail`(12pt) 이다. 컴포저 위 여백(`CONV.composerTopAir` 8pt)과
+ * 합쳐 마지막 행 → 입력 알약 간격이 늘 20pt 다. 큰 글자에서 맨 아래 「작성 중」 줄이 자라는 몫(최대 8pt)은
+ * `TypingBar` 가 입력칸 위 투명 여백(`CONV.composerTopAir`) 안으로 내려와 받아, 꼬리를 늘리지 않고도 마지막 행과 겹침 0 을 지킨다.
  */
-export function conversationTailHeight(fontScale: number): number {
-  return (
-    CONV.conversationTail +
-    Math.max(0, typingSlotHeight(fontScale) - typingSlotHeight(1))
+export function conversationTailHeight(_fontScale?: number): number {
+  return CONV.conversationTail;
+}
+
+/**
+ * 맨 아래(`!scrolledUp`) 「작성 중」 글줄이 큰 글자에서 입력칸 위 투명 여백(`CONV.composerTopAir`)으로
+ * 내려앉는 거리(0 이하, pt). 배율 1 이하에서는 0, 상한 1.6 에서 -8pt 라 20pt 간격을 유지하면서도
+ * 마지막 행과 겹치지 않는다.
+ */
+export function typingBottomOffset(fontScale: number, scrolledUp: boolean): number {
+  if (scrolledUp) return 0;
+  return 0 - Math.min(
+    CONV.composerTopAir,
+    Math.max(0, typingSlotHeight(fontScale) - typingSlotHeight(1)),
   );
 }
 
@@ -439,6 +446,8 @@ function TypingBarContent({
     </View>
   );
 
+  const bottom = typingBottomOffset(fontScale, scrolledUp);
+
   return (
     <View
       accessible
@@ -446,7 +455,7 @@ function TypingBarContent({
       accessibilityLabel={parts.label}
       // 누르는 것이 없는 띠다. 아래 목록의 스크롤 · 탭을 가로채지 않게 한다.
       pointerEvents="none"
-      style={[styles.frame, {height}]}
+      style={[styles.frame, {height, bottom}]}
       onLayout={onLine}
       testID={testID}>
       <Animated.View
