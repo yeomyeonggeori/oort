@@ -794,9 +794,13 @@ pub async fn record_team_profile_owner_notification_in_tx(
 ///
 /// The push names no message and passes no judgment (pause, mute, kind switches): it is the security
 /// notice of an invite the recipient answers for (ADR-0206 I6's exception for these two reasons).
+///
+/// `place` is where it leads: the channel the invite opened, or the 1:1 somebody's own agent came in at (#8092). The list
+/// reads it back from the audit row the notice points at.
 pub(crate) async fn record_invite_notices_in_tx(
     conn: &mut PgConnection,
     invite: &momo_auth::AgentInvite,
+    place: Uuid,
     recipients: &[Uuid],
     action: OwnerNoticeAction,
     audit_log_id: Uuid,
@@ -833,7 +837,7 @@ pub(crate) async fn record_invite_notices_in_tx(
             invite.workspace_id,
             reason,
             *recipient,
-            Some(invite.channel_id),
+            Some(place),
             notification_id,
             &momo_push::agent_invite_collapse_id(notification_id),
         )
@@ -942,8 +946,9 @@ pub async fn list(
                 .into_iter()
                 .collect();
                 let allow_removed_own = role != momo_messaging::WorkspaceRole::Guest;
-                // An invite notice says which invite it is about and which channel that opened, so the
-                // app can go there: the same two ids the recipient reads in the invite list.
+                // An invite notice says which invite it is about and where that agent came in, so the
+                // app can go there: for the team's agent the same two ids the recipient reads in the invite
+                // list, for somebody's own the 1:1 with it.
                 //
                 // A second use that waits for its answer has a place in the page before anything newer does: the
                 // app has nothing but this list to ask the question from (#8079). The answer stays newest first.
@@ -960,7 +965,8 @@ pub async fn list(
                         ORDER BY (action = 'invite_reused' AND read_at IS NULL) DESC, \
                                  created_at DESC, id DESC \
                         LIMIT $4) \
-                     SELECT page.*, i.id AS invite_id, i.channel_id AS invite_channel_id \
+                     SELECT page.*, i.id AS invite_id, \
+                            COALESCE((al.detail->>'channel_id')::uuid, i.channel_id) AS invite_channel_id \
                        FROM page \
                        LEFT JOIN audit_log al \
                          ON page.action IN ('invite_entered', 'invite_reused') \

@@ -8,7 +8,7 @@
     "over": "Nothing is written, and the run that would have said it is cancelled with dm_unavailable.",
     "skipped": "The line is left out and the rest is done.",
     "kept": "It is done. Nobody says anything new with it.",
-    "not_here": "A way of channels. It never reaches a DM."
+    "not_here": "It never reaches a DM that takes nothing new: a way of channels, or of a 1:1 between somebody and their own agent that is here."
   },
   "entries": [
     {"id": "message.send", "who": "person", "does": "POST /channels/{ch}/messages", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
@@ -95,9 +95,9 @@
     {"id": "channel.webhook", "who": "any", "does": "a webhook, its test and what comes in through it", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
     {"id": "channel.github", "who": "any", "does": "what GitHub tells", "inAShutRoom": "not_here", "guard": {"file": "bins/momo-server/src/routes/github_ingress.rs", "fn": "subscribe", "says": "if kind == \"dm\" {"}},
     {"id": "channel.notice", "who": "any", "does": "a webhook or a subscription was changed", "inAShutRoom": "not_here", "test": "momo-server/event_subscription_ops_pg#private_channel_membership_existence_hiding_and_notices"},
-    {"id": "channel.agent_invite", "who": "any", "does": "an agent that was invited came in", "inAShutRoom": "not_here", "test": "momo-server/agent_invites_pg#only_an_admin_of_the_channel_makes_an_invite_and_only_for_an_eligible_channel"},
+    {"id": "channel.agent_invite", "who": "any", "does": "an agent that was invited came in: in the channel or, somebody's own, in the 1:1 with its owner, where nobody else is", "inAShutRoom": "not_here", "test": "momo-server/agent_invites_pg#only_an_admin_of_the_channel_makes_an_invite_and_only_for_an_eligible_channel"},
     {"id": "channel.agent_seat", "who": "any", "does": "the channels an outside agent is let into", "inAShutRoom": "not_here", "guard": {"file": "crates/momo-auth/src/hosted_oauth.rs", "fn": "approve_hosted_oauth_request_in_tx", "says": "c.kind <> 'dm'"}},
-    {"id": "channel.seat_request", "who": "any", "does": "asking for a seat for one's own agent", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
+    {"id": "channel.seat_request", "who": "any", "does": "asking for a seat for one's own agent, by hand or by its invite when it came in", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
     {"id": "channel.access_request", "who": "any", "does": "asking to read more of a channel", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
     {"id": "channel.welcome", "who": "any", "does": "the greeting in the first channel", "inAShutRoom": "not_here", "guard": {"file": "crates/momo-agent/src/welcome.rs", "fn": "?", "says": "AND kind = 'public'"}},
     {"id": "spine", "who": "any", "does": "the functions the others call: they refuse for all of them", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_room_whose_other_side_left_takes_lines_of_the_server_only"}
@@ -204,7 +204,7 @@
         "receive": ["channel.github"]
       },
       "bins/momo-server/src/routes/hosted_agent_connections.rs": {
-        "request_seat": ["channel.seat_request"]
+        "raise_seat_request_in_tx": ["channel.seat_request"]
       },
       "bins/momo-server/src/routes/invited_requests.rs": {
         "join_own_request_in_tx": ["message.fold"]
