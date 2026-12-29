@@ -280,17 +280,20 @@ pub async fn reply(
                         gates,
                     };
                     // A7-2 — no `sentVia`: the message reads like any other.
-                    let sent = match deliver_message_via_in_tx(conn, delivery, None).await? {
-                        Ok(sent) => sent,
-                        Err(DeliverRefusal::NotMember) => {
-                            return Err(ReplyFailure::Rejected(ApiError::forbidden(
-                                "not a member of this channel",
-                            )))
-                        }
-                        Err(refusal) => {
-                            return Err(ReplyFailure::Rejected(delivery_refusal(refusal)))
-                        }
-                    };
+                    let sent =
+                        match deliver_message_via_in_tx(conn, delivery, None, &mut Vec::new())
+                            .await?
+                        {
+                            Ok(sent) => sent,
+                            Err(DeliverRefusal::NotMember) => {
+                                return Err(ReplyFailure::Rejected(ApiError::forbidden(
+                                    "not a member of this channel",
+                                )))
+                            }
+                            Err(refusal) => {
+                                return Err(ReplyFailure::Rejected(delivery_refusal(refusal)))
+                            }
+                        };
                     // A7-3 4 — the same key is the same message, never counted again.
                     if sent.deduped {
                         return Ok((sent.message.id, sent.message.seq));

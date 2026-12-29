@@ -808,6 +808,20 @@ pub struct MessageDto {
     /// credentials, agent reads, or tombstones).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub resolved_refs: Vec<ResolvedMessageRefDto>,
+    /// ADR-0217 증보 2 (#8126) — the agents that this message named and that do not get it: people of the DM are still asked
+    /// about an earlier call, or the sender called the agent too often today. **Only in the answer to the send**, so only its
+    /// sender reads it: it is on no page, no frame and no edit, and a retry of the same message omits it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_delivered_to: Vec<NotDeliveredDto>,
+}
+
+/// One agent that a message named and that does not get it ([`MessageDto::not_delivered_to`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotDeliveredDto {
+    pub agent_member_id: String,
+    /// `awaiting_consent` or `request_limit`.
+    pub reason: &'static str,
 }
 
 // ---------------------------------------------------------------------------
@@ -9226,6 +9240,7 @@ mod tests {
             also_in_channel: false,
             refs: Vec::new(),
             resolved_refs: Vec::new(),
+            not_delivered_to: Vec::new(),
         };
         let json = serde_json::to_value(&dto).expect("serialize");
         assert_eq!(json["seq"], 3);
@@ -9255,6 +9270,8 @@ mod tests {
         // ADR-0226 D5 — messages without references omit both `refs` and `resolvedRefs`.
         assert!(json.get("refs").is_none(), "{json}");
         assert!(json.get("resolvedRefs").is_none(), "{json}");
+        // ADR-0217 증보 2 — nor does one that every agent it names gets.
+        assert!(json.get("notDeliveredTo").is_none(), "{json}");
     }
 
     /// The two B11 keys, once they exist, are camelCase millisecond integers —
@@ -9287,6 +9304,7 @@ mod tests {
             also_in_channel: true,
             refs: Vec::new(),
             resolved_refs: Vec::new(),
+            not_delivered_to: Vec::new(),
         })
         .expect("serialize");
         assert_eq!(json["state"], "edited");

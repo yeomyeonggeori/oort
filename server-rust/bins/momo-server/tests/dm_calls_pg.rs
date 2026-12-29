@@ -28,6 +28,11 @@
 //! | `one_push_for_each_request` | the line rings, somebody else is rung, or an edit rings |
 //! | `making_the_group_again_tells_only_what_making_it_asked` | a later request is answered with it |
 //! | `a_request_that_nobody_can_finish_is_over` | a request whose people changed is waited for, or a shut 1:1 or one that ran out is taken for one |
+//! | `a_request_for_an_agent_that_is_gone_is_over` | a request whose agent was removed or runs on something else is waited for, or one whose agent rests is taken for one |
+//! | `a_call_with_words_takes_the_place_of_one_without` | the person is asked twice, the words are not what the agent answers, or somebody else's words do it |
+//! | `whoever_is_not_heard_yet_is_told` | the sender is told nothing, or somebody else is |
+//! | `five_requests_a_day` | one way of calling is not counted, or another person's, agent's, room's or day's is |
+//! | `after_a_no_a_call_needs_words_for_a_day` | a call without words goes on after a no, or somebody else pays for it |
 //! | `an_agent_that_is_put_away_is_not_waited_for` | the archive ends the run and leaves the request open |
 //! | `an_archive_that_meets_a_stop_is_run_once_more` | an archive that lost against a stop is a 500 |
 //! | `only_the_server_writes_its_own_kinds` | the type is the sender's to choose |
@@ -44,7 +49,7 @@ mod moderation_world;
 use std::collections::BTreeSet;
 
 use dm_rooms::{assert_unavailable, id_at, Rig};
-use moderation_world::{exec, one, seat_agent, seat_person, Bot, Person, Reply};
+use moderation_world::{exec, one, seat_agent, seat_person, Bot, Person, Reply, MCP, PORT_SCOPES};
 use momo_db::sqlx;
 use momo_db::with_tenant_tx;
 use momo_push::{judge_targets, PushReason};
@@ -115,6 +120,37 @@ impl Desk {
         self.rig.agent(self.rig.w.owner.id).await
     }
 
+    /// An agent that runs outside, on a connection that its owner confirmed.
+    async fn outside_agent(&self) -> (Bot, Uuid) {
+        let w = &self.rig.w;
+        let agent = seat_agent(&w.su, w.ws, w.owner.id, "outside", true).await;
+        let link = self.plug_in(agent.id).await;
+        (agent, link)
+    }
+
+    async fn plug_in(&self, agent: Uuid) -> Uuid {
+        let (ws, by) = (self.rig.w.ws, self.rig.w.owner.id);
+        let (link, token) = (Uuid::new_v4(), Uuid::new_v4());
+        self.sql(&format!(
+            "INSERT INTO hosted_agent_connection (id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at, detected_by, \
+                                                  confirmed_by, confirmed_at, approved_channel_ids, approved_scopes, created_by) \
+               VALUES ('{link}', '{ws}', '{agent}', 'detected', now(), now(), '{by}', '{by}', now(), ARRAY['{}']::uuid[], {PORT_SCOPES}, '{by}'); \
+             INSERT INTO token (id, workspace_id, kind, actor_member_id, token_hash, scopes, label, credential_class, hosted_connection_id, audience, created_by) \
+               VALUES ('{token}', '{ws}', 'agent_bearer', '{agent}', digest('{token}', 'sha256'), {PORT_SCOPES}, 'call-test', 'hosted_active', '{link}', '{MCP}', '{by}'); \
+             UPDATE hosted_agent_connection SET status = 'active', active_token_id = '{token}', proved_at = now(), proved_by = '{agent}' WHERE id = '{link}'",
+            self.rig.w.room
+        ))
+        .await;
+        link
+    }
+
+    async fn unplug(&self, link: Uuid) {
+        self.sql(&format!(
+            "UPDATE hosted_agent_connection SET status = 'expired', active_token_id = NULL WHERE id = '{link}'"
+        ))
+        .await;
+    }
+
     /// Another 1:1 of the two is the same one, so a room of theirs that is seated by hand.
     async fn another_room(&self, people: &[&Person]) -> Uuid {
         let seats: Vec<Uuid> = people.iter().map(|person| person.id).collect();
@@ -141,6 +177,35 @@ impl Desk {
             .await
             .expect("a mention raises a request");
         (said, request)
+    }
+
+    /// `who` names the agent, and what they are told about it.
+    async fn say_to(&self, who: &Person, room: Uuid, agent: &Bot, id: Uuid) -> (Uuid, Value) {
+        let path = format!("/channels/{room}/messages");
+        let body =
+            json!({"clientMsgId": id, "body": format!("@{} 내일 회의 정리해 줘", agent.handle)});
+        let sent = self
+            .rig
+            .call(&who.jwt, Method::POST, &path, Some(body))
+            .await;
+        assert_eq!(sent.status, 201, "{}", sent.text);
+        (id_at(&sent.body["id"]), sent.body["notDeliveredTo"].clone())
+    }
+
+    async fn take_back(&self, who: &Person, request: Uuid) {
+        let run = self.held_run(request).await.0;
+        let stop = self.stop(who, run).await;
+        assert_eq!(stop.status, 200, "{}", stop.text);
+    }
+
+    /// The cards for this agent that are open in the room, by whom they ask.
+    async fn open_cards(&self, room: Uuid, agent: Uuid) -> Vec<String> {
+        self.read(&format!(
+            "SELECT COALESCE(array_agg(a.payload->'action'->'pins'->>'target' ORDER BY 1), '{{}}') FROM approval a \
+               JOIN dm_agent_admission d ON d.id::text = a.payload->>'dm_admission_id' \
+              WHERE d.channel_id = '{room}' AND d.agent_member_id = '{agent}' AND a.status = 'pending'"
+        ))
+        .await
     }
 
     async fn newest(&self, room: Uuid, agent: Uuid) -> Option<Uuid> {
@@ -308,6 +373,17 @@ impl Desk {
                 [(who.id, PushReason::ApprovalRequest, Some(approval))]
             );
         }
+    }
+
+    async fn gets_a_phone(&self, who: &Person) {
+        let (device, ws, person) = (Uuid::new_v4(), self.rig.w.ws, who.id);
+        self.sql(&format!(
+            "INSERT INTO device (id, workspace_id, member_id, platform) VALUES ('{device}', '{ws}', '{person}', 'ios'); \
+             INSERT INTO push_token (workspace_id, device_id, member_id, apns_token, env, topic) \
+               VALUES ('{ws}', '{device}', '{person}', 'tok-{}', 'sandbox', 'com.oort.app')",
+            device.simple()
+        ))
+        .await;
     }
 
     async fn sits(&self, room: Uuid, agent: Uuid) -> bool {
@@ -718,8 +794,13 @@ async fn only_a_call_that_ran_out_is_asked_again() {
         );
         assert_eq!(seen().await, before, "{how}: nothing is written");
         if how == "somebody said no" {
-            // Nobody is held out the same card again. Calling anew is as open as a new `@` is.
-            assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+            // Nobody is held out the same card again. A new message with an `@` is another matter.
+            assert_code(
+                &d.call(&d.minsu.jwt, d.room, agent.id).await,
+                409,
+                "dm_agent_request_declined",
+            );
+            assert_ne!(d.mention(&d.minsu, d.room, &agent).await.1, request);
         }
     }
 
@@ -1490,6 +1571,503 @@ async fn a_request_that_nobody_can_finish_is_over() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_request_for_an_agent_that_is_gone_is_over() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let owner = &d.rig.w.owner;
+    for gone in [
+        "it was removed",
+        "it was archived",
+        "its connection ended",
+        "it runs on another connection",
+        "it runs on one of its own now",
+    ] {
+        for then in [
+            "a yes",
+            "a call",
+            "a mention",
+            "another's mention",
+            "asked again",
+        ] {
+            let what = format!("{gone}, then {then}");
+            if gone.starts_with("it was") && then == "a mention" {
+                continue; // Its name calls nobody any more.
+            }
+            let haneul = d.rig.person().await;
+            let room = d.another_room(&[&d.minsu, &d.jieun, &haneul]).await;
+            let of_the_team = gone == "it runs on one of its own now";
+            let (agent, link) = if of_the_team {
+                (d.team_agent().await, None)
+            } else {
+                let (agent, link) = d.outside_agent().await;
+                (agent, Some(link))
+            };
+            let request = assert_made(&d.call(&d.minsu.jwt, room, agent.id).await);
+            d.yes(&haneul, request).await;
+            let (_, beside) = d.mention(&d.minsu, room, &d.lunit).await;
+            match gone {
+                "it was removed" => {
+                    d.sql(&format!(
+                        "UPDATE member SET deleted_at = now() WHERE id = '{}'",
+                        agent.id
+                    ))
+                    .await;
+                }
+                // The archive ends what waits for it (`an_agent_that_is_put_away_is_not_waited_for`). This one was left behind.
+                "it was archived" => {
+                    d.sql(&format!(
+                        "INSERT INTO team_agent_lifecycle (workspace_id, agent_member_id, state, archived_at, archived_by) \
+                           VALUES ('{}', '{}', 'archived', now(), '{}') \
+                         ON CONFLICT (workspace_id, agent_member_id) DO UPDATE SET state = 'archived', archived_at = now(), archived_by = EXCLUDED.archived_by",
+                        d.rig.w.ws, agent.id, owner.id
+                    ))
+                    .await;
+                }
+                "its connection ended" => d.unplug(link.expect("a connection")).await,
+                "it runs on another connection" => {
+                    d.unplug(link.expect("a connection")).await;
+                    d.plug_in(agent.id).await;
+                }
+                _ => {
+                    d.sql(&format!(
+                        "UPDATE agent SET model = 'hosted-agent', base_url = 'https://hosted-agent.invalid/disabled', \
+                                          config = '{{\"execution_mode\":\"hosted_dial_in\"}}' WHERE member_id = '{0}'; \
+                         DELETE FROM token WHERE actor_member_id = '{0}'",
+                        agent.id
+                    ))
+                    .await;
+                    d.plug_in(agent.id).await;
+                }
+            }
+            let comes_back = gone.starts_with("it runs on");
+
+            let mut anew = None;
+            match then {
+                "a yes" => {
+                    let yes = d.press(&d.jieun, request, true).await;
+                    assert_eq!(
+                        (yes.status, yes.body["status"].as_str()),
+                        (200, Some("cancelled")),
+                        "{what}: {}",
+                        yes.text
+                    );
+                }
+                "a call" => {
+                    let called = d.call(&d.minsu.jwt, room, agent.id).await;
+                    if comes_back {
+                        anew = Some(assert_made(&called));
+                    } else {
+                        assert_code(&called, 409, "dm_agent_not_callable");
+                    }
+                }
+                "a mention" => {
+                    let (_, told) = d.say_to(&d.minsu, room, &agent, Uuid::new_v4()).await;
+                    assert_eq!(told, Value::Null, "{what}");
+                    let newest = d.newest(room, agent.id).await.expect("a request");
+                    assert_eq!(newest != request, comes_back, "{what}");
+                    anew = comes_back.then_some(newest);
+                }
+                "another's mention" => {
+                    d.mention(&d.minsu, room, &d.cometto).await;
+                }
+                _ => {
+                    let again = d.again(&d.minsu.jwt, room, request).await;
+                    assert_code(&again, 409, "dm_agent_request_not_expired");
+                }
+            }
+            let mut cards = [
+                (d.jieun.id, "cancelled/cancelled"),
+                (haneul.id, "approved/approved"),
+            ];
+            cards.sort_unstable();
+            let ended = cards.map(|(_, card)| card).join(" ");
+            d.assert_called_off(&what, request, &ended).await;
+            let (_, card) = d.card(request, d.jieun.id).await;
+            assert_eq!(
+                d.told_anew(card).await,
+                2,
+                "{what}: with the first yes, and when it was over"
+            );
+            assert_eq!(
+                d.props(card).await.get("cancelled_by"),
+                None,
+                "{what}: nobody took it back"
+            );
+            assert!(!d.sits(room, agent.id).await, "{what}");
+            assert_eq!(
+                d.held_run(beside).await.1,
+                "awaiting_approval",
+                "{what}: the other agent is asked for as before"
+            );
+            if let Some(anew) = anew {
+                let pinned: Option<Uuid> = d
+                    .read(&format!(
+                        "SELECT connection_id FROM dm_agent_admission WHERE id = '{anew}'"
+                    ))
+                    .await;
+                assert!(pinned.is_some() && pinned != link, "{what}");
+                d.yes(&d.jieun, anew).await;
+                d.yes(&haneul, anew).await;
+                assert!(d.sits(room, agent.id).await, "{what}");
+            }
+        }
+    }
+
+    // One that rests, or is away for a while, comes back: people are asked on, and a yes is not spent meanwhile.
+    for rests in ["paused", "suspended"] {
+        let agent = d.team_agent().await;
+        let request = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+        let state = |on: bool| match rests {
+            "paused" => format!(
+                "UPDATE agent_profile SET paused = {on} WHERE agent_member_id = '{}'",
+                agent.id
+            ),
+            _ => format!(
+                "UPDATE member SET status = '{}' WHERE id = '{}'",
+                if on { "suspended" } else { "active" },
+                agent.id
+            ),
+        };
+        d.sql(&state(true)).await;
+        let called = d.call(&d.minsu.jwt, d.room, agent.id).await;
+        assert_eq!(
+            (called.status, request_of(&called)),
+            (200, request),
+            "{rests}: {}",
+            called.text
+        );
+        let yes = d.press(&d.jieun, request, true).await;
+        assert_eq!(yes.status, 403, "{rests}: {}", yes.text);
+        assert_eq!(d.cards(request).await, "pending/pending", "{rests}");
+        d.sql(&state(false)).await;
+        d.yes(&d.jieun, request).await;
+        assert!(d.sits(d.room, agent.id).await, "{rests}");
+    }
+
+    // A real disconnect by the owner is the same end.
+    let (agent, link) = d.outside_agent().await;
+    let request = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+    let path = format!("/hosted-agent-connections/{link}/disconnect");
+    let gone = d
+        .rig
+        .call(&owner.jwt, Method::POST, &path, Some(json!({})))
+        .await;
+    assert!(gone.status < 300, "{}", gone.text);
+    let yes = d.press(&d.jieun, request, true).await;
+    assert_eq!(
+        (yes.status, yes.body["status"].as_str()),
+        (200, Some("cancelled")),
+        "{}",
+        yes.text
+    );
+    d.assert_called_off("disconnected", request, "cancelled/cancelled")
+        .await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_call_with_words_takes_the_place_of_one_without() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let haneul = d.rig.person().await;
+    for person in [&d.minsu, &d.jieun, &haneul] {
+        d.gets_a_phone(person).await;
+    }
+    let mut asked = [d.jieun.id.to_string(), haneul.id.to_string()];
+    asked.sort_unstable();
+    for agent in [&d.cometto, &d.lunit] {
+        let room = d.another_room(&[&d.minsu, &d.jieun, &haneul]).await;
+        let wordless = assert_made(&d.call(&d.minsu.jwt, room, agent.id).await);
+        d.yes(&haneul, wordless).await;
+
+        // Somebody else's words change nothing: 민수 called, and 지은 is asked.
+        let (_, told) = d.say_to(&d.jieun, room, agent, Uuid::new_v4()).await;
+        assert_eq!(told[0]["reason"], "awaiting_consent", "{told}");
+        assert_eq!(d.newest(room, agent.id).await, Some(wordless));
+        assert_eq!(d.requests(room).await, 1);
+
+        // His own do. Everybody is asked about them, by one card each.
+        let (said, told) = d.say_to(&d.minsu, room, agent, Uuid::new_v4()).await;
+        assert_eq!(told, Value::Null, "people are asked about it");
+        let with_words = d.newest(room, agent.id).await.expect("a request");
+        assert_ne!(with_words, wordless);
+        assert_eq!(d.open_cards(room, agent.id).await, asked);
+        let trigger: Uuid = d
+            .read(&format!(
+                "SELECT trigger_message_id FROM dm_agent_admission WHERE id = '{with_words}'"
+            ))
+            .await;
+        assert_eq!(trigger, said);
+        d.rings_whom_it_asks(with_words, &[&d.jieun, &haneul]).await;
+        d.assert_waits("with words", with_words, (24 * 60 * 60, "하루가 지나면"))
+            .await;
+
+        assert_eq!(d.held_run(wordless).await.1, "cancelled");
+        for (person, status) in [(d.jieun.id, "cancelled"), (haneul.id, "approved")] {
+            let (_, card) = d.card(wordless, person).await;
+            let props = d.props(card).await;
+            assert_eq!(props["status"], status, "{props}");
+            assert_eq!(props["superseded_by"], json!(with_words), "{props}");
+            assert_eq!(
+                props.get("cancelled_by"),
+                None,
+                "nobody took it back: {props}"
+            );
+            assert_eq!(
+                d.told_anew(card).await,
+                2,
+                "with 하늘's yes, and when its place was taken"
+            );
+        }
+        let late = d.press(&d.jieun, wordless, true).await;
+        assert_eq!(
+            (late.status, late.body["status"].as_str()),
+            (200, Some("cancelled")),
+            "{}",
+            late.text
+        );
+        assert_code(
+            &d.again(&d.minsu.jwt, room, wordless).await,
+            409,
+            "dm_agent_request_waiting",
+        );
+
+        // His next words are bound to the request that has some, as they always were.
+        let (_, told) = d.say_to(&d.minsu, room, agent, Uuid::new_v4()).await;
+        assert_eq!(told[0]["reason"], "awaiting_consent", "{told}");
+        assert_eq!(d.newest(room, agent.id).await, Some(with_words));
+
+        d.yes(&d.jieun, with_words).await;
+        assert!(!d.sits(room, agent.id).await, "하늘 is asked again");
+        d.yes(&haneul, with_words).await;
+        assert!(d.sits(room, agent.id).await);
+        assert_eq!(d.woken_by(agent.id).await.last(), Some(&said), "it answers");
+    }
+
+    // 지은 says yes to the one without words while 민수 writes his. Either comes first, and nothing is lost.
+    for round in 0..6 {
+        let agent = d.team_agent().await;
+        let wordless = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+        let (yes, (said, told)) = tokio::join!(
+            d.press(&d.jieun, wordless, true),
+            d.say_to(&d.minsu, d.room, &agent, Uuid::new_v4())
+        );
+        assert_eq!(yes.status, 200, "round {round}: {}", yes.text);
+        assert_eq!(told, Value::Null, "round {round}");
+        if yes.body["status"] == "cancelled" {
+            let with_words = d.newest(d.room, agent.id).await.expect("a request");
+            assert_ne!(with_words, wordless, "round {round}");
+            d.yes(&d.jieun, with_words).await;
+        }
+        assert!(d.sits(d.room, agent.id).await, "round {round}");
+        assert_eq!(d.woken_by(agent.id).await, [said], "round {round}");
+    }
+
+    // An agent that was chosen with a new group keeps the request that came with it.
+    let made = d
+        .rig
+        .group(&d.minsu, &[d.jieun.id, haneul.id, d.lunit.id])
+        .await;
+    assert_eq!(made.status, 201, "{}", made.text);
+    let group = id_at(&made.body["channel"]["id"]);
+    let (_, told) = d.say_to(&d.minsu, group, &d.lunit, Uuid::new_v4()).await;
+    assert_eq!(told[0]["reason"], "awaiting_consent", "{told}");
+    assert_eq!(d.requests(group).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn whoever_is_not_heard_yet_is_told() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let id = Uuid::new_v4();
+    let (first, told) = d.say_to(&d.minsu, d.room, &d.lunit, id).await;
+    assert_eq!(told, Value::Null, "the call itself is asked about");
+    let id = Uuid::new_v4();
+    let (said, told) = d.say_to(&d.jieun, d.room, &d.lunit, id).await;
+    assert_eq!(
+        told,
+        json!([{"agentMemberId": d.lunit.id, "reason": "awaiting_consent"}])
+    );
+    // Sent once more, it is the same message, and what became of it was said.
+    let (same, told) = d.say_to(&d.jieun, d.room, &d.lunit, id).await;
+    assert_eq!((same, told), (said, Value::Null));
+
+    // Nobody reads it but the sender: not on the page, in no frame, and not on the message.
+    for who in [&d.minsu, &d.jieun] {
+        let path = format!("/channels/{}/messages", d.room);
+        let page = d.rig.call(&who.jwt, Method::GET, &path, None).await;
+        assert!(page.text.contains(&said.to_string()), "{}", page.text);
+        assert!(!page.text.contains("notDeliveredTo"), "{}", page.text);
+    }
+    let elsewhere: i64 = d
+        .read(
+            "SELECT (SELECT count(*) FROM outbox WHERE payload::text ~ 'notDeliveredTo|awaiting_consent') \
+                  + (SELECT count(*) FROM message WHERE props::text ~ 'notDeliveredTo|awaiting_consent')",
+        )
+        .await;
+    assert_eq!(elsewhere, 0);
+    // An operator can tell that the mention woke nobody, and why.
+    let why = |message: Uuid| {
+        format!(
+            "SELECT (SELECT string_agg(detail->>'reason', ',') FROM audit_log WHERE target_id = '{message}' AND detail ? 'reason')"
+        )
+    };
+    let skipped: Option<String> = d.read(&why(said)).await;
+    assert_eq!(skipped.as_deref(), Some("dm_admission_awaiting_consent"));
+    let asked: Option<String> = d.read(&why(first)).await;
+    assert_eq!(asked, None);
+
+    // Once it sits there it hears what is said to it, and there is nothing to tell.
+    let request = d.newest(d.room, d.lunit.id).await.expect("a request");
+    d.yes(&d.jieun, request).await;
+    let (heard, told) = d.say_to(&d.jieun, d.room, &d.lunit, Uuid::new_v4()).await;
+    assert_eq!(told, Value::Null);
+    assert!(d.woken_by(d.lunit.id).await.contains(&heard));
+    // Nor where an agent is named that nobody may call there.
+    let away = d.team_agent().await;
+    d.sql(&format!(
+        "UPDATE agent_profile SET paused = true WHERE agent_member_id = '{}'",
+        away.id
+    ))
+    .await;
+    let (_, told) = d.say_to(&d.minsu, d.room, &away, Uuid::new_v4()).await;
+    assert_eq!(told, Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn five_requests_a_day() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let agent = &d.lunit;
+    // Without a message, with one, and asked again: they are counted together.
+    let first = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+    d.take_back(&d.minsu, first).await;
+    let (_, second) = d.mention(&d.minsu, d.room, agent).await;
+    d.runs_out(second).await;
+    let third = assert_made(&d.again(&d.minsu.jwt, d.room, second).await);
+    d.runs_out(third).await;
+    let fourth = assert_made(&d.again(&d.minsu.jwt, d.room, third).await);
+    d.take_back(&d.minsu, fourth).await;
+    let (_, fifth) = d.mention(&d.minsu, d.room, agent).await;
+    assert_eq!(d.requests(d.room).await, 5);
+    d.runs_out(fifth).await;
+
+    let before = d.rig.seen_in(d.room).await;
+    for refused in [
+        d.call(&d.minsu.jwt, d.room, agent.id).await,
+        d.again(&d.minsu.jwt, d.room, fifth).await,
+    ] {
+        assert_code(&refused, 409, "dm_agent_request_limit");
+    }
+    assert_eq!(d.rig.seen_in(d.room).await, before, "nothing is written");
+    // The message goes, and nobody is asked about it.
+    let (said, told) = d.say_to(&d.minsu, d.room, agent, Uuid::new_v4()).await;
+    assert_eq!(
+        told,
+        json!([{"agentMemberId": agent.id, "reason": "request_limit"}])
+    );
+    assert_eq!(d.requests(d.room).await, 5);
+    assert_eq!(d.last(d.room).await.0, said, "and no line says why");
+
+    // It is this person's, for this agent, in this room, for a day.
+    let (_, other_agent) = d.mention(&d.minsu, d.room, &d.cometto).await;
+    d.take_back(&d.minsu, other_agent).await;
+    let hers = assert_made(&d.call(&d.jieun.jwt, d.room, agent.id).await);
+    d.take_back(&d.jieun, hers).await;
+    let elsewhere = d.another_room(&[&d.minsu, &d.jieun]).await;
+    assert_made(&d.call(&d.minsu.jwt, elsewhere, agent.id).await);
+    let day = format!(
+        "UPDATE dm_agent_admission SET created_at = created_at - interval '25 hours' WHERE id = '{first}'"
+    );
+    d.sql(&day).await;
+    let wordless = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+
+    // The day is full again. Words that nobody would be asked about do not end the call that waits.
+    let before = d.cards(wordless).await;
+    let (_, told) = d.say_to(&d.minsu, d.room, agent, Uuid::new_v4()).await;
+    assert_eq!(told[0]["reason"], "awaiting_consent", "{told}");
+    assert_eq!(d.newest(d.room, agent.id).await, Some(wordless));
+    assert_eq!(d.cards(wordless).await, before);
+    d.yes(&d.jieun, wordless).await;
+    assert!(d.sits(d.room, agent.id).await);
+
+    // Pressed at once, the fifth is one.
+    let agent = d.team_agent().await;
+    for _ in 0..4 {
+        let request = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+        d.take_back(&d.minsu, request).await;
+    }
+    let replies = tokio::join!(
+        d.call(&d.minsu.jwt, d.room, agent.id),
+        d.call(&d.minsu.jwt, d.room, agent.id)
+    );
+    let mut statuses = [replies.0.status, replies.1.status];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 201]);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn after_a_no_a_call_needs_words_for_a_day() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let agent = &d.lunit;
+    // Nobody answered the first call. The second is another one, and 지은 says no to it.
+    let ran_out = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+    d.runs_out(ran_out).await;
+    let request = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+    let no = d.press(&d.jieun, request, false).await;
+    assert_eq!(no.body["status"], "rejected", "{}", no.text);
+
+    // Neither calling anew nor asking the first one again holds out another card.
+    let before = d.rig.seen_in(d.room).await;
+    for refused in [
+        d.call(&d.minsu.jwt, d.room, agent.id).await,
+        d.again(&d.minsu.jwt, d.room, ran_out).await,
+    ] {
+        assert_code(&refused, 409, "dm_agent_request_declined");
+    }
+    assert_eq!(d.rig.seen_in(d.room).await, before, "nothing is written");
+
+    // It was no to him, about this one, here. 지은 may change her mind herself.
+    let (_, other_agent) = d.mention(&d.minsu, d.room, &d.cometto).await;
+    d.take_back(&d.minsu, other_agent).await;
+    let elsewhere = d.another_room(&[&d.minsu, &d.jieun]).await;
+    assert_made(&d.call(&d.minsu.jwt, elsewhere, agent.id).await);
+    let hers = assert_made(&d.call(&d.jieun.jwt, d.room, agent.id).await);
+    // While hers waits he is told so, as anybody is.
+    let waits = d.call(&d.minsu.jwt, d.room, agent.id).await;
+    assert_eq!((waits.status, request_of(&waits)), (200, hers));
+    d.take_back(&d.jieun, hers).await;
+
+    // With words he may ask, and asked again they are still words.
+    let (_, with_words) = d.mention(&d.minsu, d.room, agent).await;
+    d.runs_out(with_words).await;
+    let again = assert_made(&d.again(&d.minsu.jwt, d.room, with_words).await);
+    d.take_back(&d.minsu, again).await;
+    assert_code(
+        &d.call(&d.minsu.jwt, d.room, agent.id).await,
+        409,
+        "dm_agent_request_declined",
+    );
+    d.sql(&format!(
+        "UPDATE approval SET decided_at = decided_at - interval '25 hours' WHERE payload->>'dm_admission_id' = '{request}'"
+    ))
+    .await;
+    let anew = assert_made(&d.call(&d.minsu.jwt, d.room, agent.id).await);
+    d.take_back(&d.minsu, anew).await;
+    // And the first call may be asked again.
+    d.sql(&format!(
+        "UPDATE dm_agent_admission SET created_at = created_at - interval '25 hours' WHERE id = '{request}'"
+    ))
+    .await;
+    assert_made(&d.again(&d.minsu.jwt, d.room, ran_out).await);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
 async fn an_agent_that_is_put_away_is_not_waited_for() {
     let _guard = test_lock().await;
     let rig = Rig::with(|state| state.with_team_agent_archive_enabled(true)).await;
@@ -1751,17 +2329,9 @@ async fn a_press_on_what_is_over_is_told_how_it_ended() {
 async fn one_push_for_each_request() {
     let _guard = test_lock().await;
     let d = Desk::laid().await;
-    let ws = d.rig.w.ws;
     let haneul = d.rig.person().await;
-    for person in [d.minsu.id, d.jieun.id, haneul.id] {
-        let device = Uuid::new_v4();
-        d.sql(&format!(
-            "INSERT INTO device (id, workspace_id, member_id, platform) VALUES ('{device}', '{ws}', '{person}', 'ios'); \
-             INSERT INTO push_token (workspace_id, device_id, member_id, apns_token, env, topic) \
-               VALUES ('{ws}', '{device}', '{person}', 'tok-{}', 'sandbox', 'com.oort.app')",
-            device.simple()
-        ))
-        .await;
+    for person in [&d.minsu, &d.jieun, &haneul] {
+        d.gets_a_phone(person).await;
     }
     let three = d.another_room(&[&d.minsu, &d.jieun, &haneul]).await;
     for (room, asked) in [(d.room, vec![&d.jieun]), (three, vec![&d.jieun, &haneul])] {

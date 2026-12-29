@@ -182,13 +182,75 @@ pub(super) async fn lock_room(
         .bind(ws).bind(channel).fetch_optional(conn).await?.is_some())
 }
 
+/// How many requests one person makes for one agent in one DM within a day, however they call (ADR-0217 증보 2, #8126).
+const REQUESTS_PER_DAY: i64 = 5;
+
+/// What became of an `@` for an agent that does not sit in the DM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Proposed {
+    /// It raises no request here: the ordinary gates of a mention go on.
+    No,
+    /// People are asked about this message.
+    Asked,
+    /// The message went, and no request is about it. Only whoever sent it is told.
+    HeldBack(HeldBack),
+}
+
+/// Why an agent is not asked for with this message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HeldBack {
+    /// People are still asked about an earlier call.
+    AwaitingConsent,
+    /// The sender called it [`REQUESTS_PER_DAY`] times today.
+    RequestLimit,
+}
+
+impl HeldBack {
+    /// The word for the sender (`notDeliveredTo[].reason` of a send's answer).
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            HeldBack::AwaitingConsent => "awaiting_consent",
+            HeldBack::RequestLimit => "request_limit",
+        }
+    }
+
+    /// The word for the audit row of a mention that woke nobody.
+    pub(crate) fn skip_reason(self) -> &'static str {
+        match self {
+            HeldBack::AwaitingConsent => "dm_admission_awaiting_consent",
+            HeldBack::RequestLimit => "dm_admission_request_limit",
+        }
+    }
+}
+
+/// Before an `@` for an agent that does not sit in the DM is judged: what nobody can grant any more ends. The gates are asked
+/// after it, so an agent whose connection is gone leaves no request open behind the refusal.
+///
+/// The message took the room's lock already, so the cards come after it here. Against a yes at the same moment one of the two
+/// is undone; a yes is run once more, and so is a message that comes by the message route. A card has no references to send
+/// along.
+pub(crate) async fn clear_dead_requests_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+) -> Result<(), DbError> {
+    let (ws, channel) = (send.workspace_id, send.channel_id);
+    if !send.author_is_human || !lock_room(conn, ws, channel).await? {
+        return Ok(());
+    }
+    let people = humans(conn, ws, channel).await?;
+    if !people.contains(&send.author_member_id) {
+        return Ok(());
+    }
+    call_off_dead_requests_in_tx(conn, ws, channel, &people, false).await
+}
+
 pub(crate) async fn propose_in_tx(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     agent: &MentionCandidate,
-) -> Result<bool, DbError> {
+) -> Result<Proposed, DbError> {
     if !send.author_is_human || send.author_is_agent || agent.is_channel_member {
-        return Ok(false);
+        return Ok(Proposed::No);
     }
     let mut seated = agent.clone();
     seated.is_channel_member = true;
@@ -201,37 +263,44 @@ pub(crate) async fn propose_in_tx(
     )
     .await?
     {
-        return Ok(false);
+        return Ok(Proposed::No);
     }
     if !lock_room(conn, send.workspace_id, send.channel_id).await? {
-        return Ok(false);
+        return Ok(Proposed::No);
     }
     let people = humans(conn, send.workspace_id, send.channel_id).await?;
     if people.len() < 2 || !people.contains(&send.author_member_id) {
-        return Ok(false);
+        return Ok(Proposed::No);
     }
-    // The message took the room's lock already, so the cards come after it here. Against a yes at the same moment one of the
-    // two is undone; a yes is run once more, and so is a message that comes by the message route. A card has no references to
-    // send along.
-    call_off_requests_of_other_people_in_tx(
+    let waiting =
+        waiting_request_in_tx(conn, send.workspace_id, send.channel_id, agent.member_id).await?;
+    let gives_way = match waiting {
+        None => None,
+        Some(request) => match wordless_call_in_tx(conn, send, request).await? {
+            Some(held_run) => Some((request, held_run)),
+            None => return Ok(Proposed::HeldBack(HeldBack::AwaitingConsent)),
+        },
+    };
+    let made = requests_today_in_tx(
         conn,
         send.workspace_id,
         send.channel_id,
-        &people,
-        false,
+        agent.member_id,
+        send.author_member_id,
     )
     .await?;
-    if waiting_request_in_tx(conn, send.workspace_id, send.channel_id, agent.member_id)
-        .await?
-        .is_some()
-    {
-        return Ok(true);
+    if made >= REQUESTS_PER_DAY {
+        // One that waits is left to wait: nothing would take its place.
+        return Ok(Proposed::HeldBack(match gives_way {
+            Some(_) => HeldBack::AwaitingConsent,
+            None => HeldBack::RequestLimit,
+        }));
     }
     let required: Vec<Uuid> = people
         .into_iter()
         .filter(|id| *id != send.author_member_id)
         .collect();
-    insert_admission_in_tx(
+    let raised = insert_admission_in_tx(
         conn,
         NewAdmission {
             ws: send.workspace_id,
@@ -248,7 +317,128 @@ pub(crate) async fn propose_in_tx(
         },
     )
     .await?;
-    Ok(true)
+    if let Some((wordless, held_run)) = gives_way {
+        give_way_in_tx(
+            conn,
+            send.workspace_id,
+            wordless,
+            held_run,
+            raised.admission_id,
+            // A card has no references to send along.
+            false,
+        )
+        .await?;
+    }
+    Ok(Proposed::Asked)
+}
+
+/// The run that holds `request`, when the sender of this message made it without a message in this DM. What they ask for with
+/// a message now is what they mean, and it takes the other one's place (ADR-0217 증보 2, #8126). A request that came with a
+/// new group is not one of these: it was made with the group and ends as that says (ADR-0221 D6).
+async fn wordless_call_in_tx(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    request: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT r.id FROM dm_agent_admission d \
+           JOIN approval a ON a.workspace_id = d.workspace_id AND a.payload->>'dm_admission_id' = d.id::text \
+           JOIN agent_run r ON r.workspace_id = a.workspace_id AND r.id = a.run_id \
+          WHERE d.workspace_id = $1 AND d.id = $2 AND d.requested_by = $3 \
+            AND r.input->>'admission_only' = 'true' AND a.payload->>$4 = $5 \
+          LIMIT 1",
+    )
+    .bind(send.workspace_id)
+    .bind(request)
+    .bind(send.author_member_id)
+    .bind(momo_messaging::DM_ADMISSION_RAISED_IN_KEY)
+    .bind(momo_messaging::DM_ADMISSION_RAISED_IN_CONVERSATION)
+    .fetch_optional(&mut *conn)
+    .await?)
+}
+
+/// A call without a message ends because the same person called with one: whoever is asked has one card in front of them.
+/// Every card of it says which request took its place, so that a screen folds them, and each is announced once.
+async fn give_way_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    wordless: Uuid,
+    held_run: Uuid,
+    new: Uuid,
+    message_refs_enabled: bool,
+) -> Result<(), DbError> {
+    let mut patch = json!({});
+    patch[PROP_SUPERSEDED_BY] = json!(new);
+    let cards: Vec<(bool, Uuid)> = sqlx::query_as("SELECT status = 'pending', request_message_id FROM approval WHERE workspace_id = $1 AND run_id = $2 AND request_message_id IS NOT NULL ORDER BY id")
+        .bind(ws)
+        .bind(held_run)
+        .fetch_all(&mut *conn)
+        .await?;
+    for (open, card) in cards {
+        momo_messaging::patch_message_props_in_tx(conn, ws, card, &patch).await?;
+        // An open one is announced when it closes, right after this.
+        if !open {
+            momo_messaging::emit_message_edited_in_tx(
+                conn,
+                ws,
+                card,
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+            )
+            .await?;
+        }
+    }
+    cancel_unadmitted_in_tx(conn, ws, wordless, &[held_run], None, message_refs_enabled).await
+}
+
+/// How many requests `person` made for this agent in this DM within the last day, whatever became of them. The caller holds
+/// the room's lock, and every request is made under it.
+async fn requests_today_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    person: Uuid,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar("SELECT count(*) FROM dm_agent_admission WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 AND requested_by = $4 AND created_at > clock_timestamp() - interval '1 day'")
+        .bind(ws)
+        .bind(channel)
+        .bind(agent)
+        .bind(person)
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
+/// Whether `person` may make no other request for this agent in this DM today.
+pub(super) async fn asked_enough_today_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    person: Uuid,
+) -> Result<bool, DbError> {
+    Ok(requests_today_in_tx(conn, ws, channel, agent, person).await? >= REQUESTS_PER_DAY)
+}
+
+/// Whether somebody said no within the last day to a request that `person` made for this agent in this DM.
+pub(super) async fn declined_today_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    person: Uuid,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM dm_agent_admission d \
+                          JOIN approval a ON a.workspace_id = d.workspace_id AND a.payload->>'dm_admission_id' = d.id::text \
+                         WHERE d.workspace_id = $1 AND d.channel_id = $2 AND d.agent_member_id = $3 AND d.requested_by = $4 \
+                           AND a.status = 'rejected' AND a.decided_at > clock_timestamp() - interval '1 day')",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(agent)
+    .bind(person)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// The request for `agent` that people of this DM are still asked about, if there is one. The caller holds the room's lock.
@@ -876,34 +1066,75 @@ async fn call_off_in_tx(
     Ok(())
 }
 
-/// The requests of this DM that can never be granted any more end as a rejection would (ADR-0217 결정 3 · 증보 2, #8126): the
-/// people who sit there now are not the ones who called and were asked. Somebody was suspended or left the workspace, or came
-/// back.
+/// SQL boolean expression over `d` = `dm_agent_admission` and `$3` = the people as [`humans`] reads them: the request can never
+/// be granted any more (ADR-0217 결정 3 · 증보 2, #8126).
+///
+/// * The people who sit there now are not the ones who called and were asked. Somebody was suspended or left the workspace, or
+///   came back.
+/// * The agent was removed or archived.
+/// * What the agent runs on outside is not what people were asked about: the connection ended, or it is another one. The
+///   connection an agent has is read as a mention reads it (`momo_agent::load_mention_candidates_in_tx`).
+///
+/// An agent that is paused or away for a while is none of these, nor is a choice of model that does not hold now: both come back,
+/// and the request is still about the same thing.
+const CAN_NEVER_BE_GRANTED: &str = concat!(
+    "(ARRAY(SELECT unnest(d.required_human_ids || d.requested_by) ORDER BY 1) IS DISTINCT FROM $3::uuid[] \
+      OR NOT EXISTS (SELECT 1 FROM member m WHERE m.workspace_id = d.workspace_id AND m.id = d.agent_member_id \
+                        AND m.deleted_at IS NULL) \
+      OR EXISTS (SELECT 1 FROM team_agent_lifecycle tal WHERE tal.workspace_id = d.workspace_id \
+                    AND tal.agent_member_id = d.agent_member_id AND tal.archived_at IS NOT NULL) \
+      OR d.connection_id IS DISTINCT FROM ( \
+           SELECT hc.id FROM hosted_agent_connection hc \
+             JOIN token t ON t.workspace_id = hc.workspace_id AND t.id = hc.active_token_id \
+            WHERE hc.workspace_id = d.workspace_id AND hc.agent_member_id = d.agent_member_id AND ",
+    momo_wire::hosted_attached_sql!(),
+    " ORDER BY hc.id LIMIT 1))"
+);
+
+/// Whether this request can never be granted any more, by the people who sit there now.
+async fn can_never_be_granted_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    admission_id: Uuid,
+    people: &[Uuid],
+) -> Result<bool, DbError> {
+    let sql = format!(
+        "SELECT {CAN_NEVER_BE_GRANTED} FROM dm_agent_admission d WHERE d.workspace_id = $1 AND d.id = $2"
+    );
+    Ok(sqlx::query_scalar(&sql)
+        .bind(workspace_id)
+        .bind(admission_id)
+        .bind(people)
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
+/// The requests of this DM that can never be granted any more ([`CAN_NEVER_BE_GRANTED`]) end as a rejection would.
 ///
 /// The caller holds the room's lock and gives the people as [`humans`] read them under it. It has asked before whether anything
 /// new may be said there: somebody away is missing from these people, and a block must not be told from that (ADR-0241 D6).
 /// A request whose time is up stays for the sweep. It ran out, and that can be asked again.
-pub(super) async fn call_off_requests_of_other_people_in_tx(
+pub(super) async fn call_off_dead_requests_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
     people: &[Uuid],
     message_refs_enabled: bool,
 ) -> Result<(), DbError> {
-    let dead: Vec<Uuid> = sqlx::query_scalar(
+    let sql = format!(
         "SELECT d.id FROM dm_agent_admission d \
           WHERE d.workspace_id = $1 AND d.channel_id = $2 AND d.admitted_at IS NULL AND d.revoked_at IS NULL \
-            AND d.expires_at > clock_timestamp() \
-            AND ARRAY(SELECT unnest(d.required_human_ids || d.requested_by) ORDER BY 1) IS DISTINCT FROM $3::uuid[] \
+            AND d.expires_at > clock_timestamp() AND {CAN_NEVER_BE_GRANTED} \
             AND EXISTS (SELECT 1 FROM approval a WHERE a.workspace_id = d.workspace_id \
                            AND a.payload->>'dm_admission_id' = d.id::text AND a.status = 'pending') \
-          ORDER BY d.id FOR UPDATE OF d",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .bind(people)
-    .fetch_all(&mut *conn)
-    .await?;
+          ORDER BY d.id FOR UPDATE OF d"
+    );
+    let dead: Vec<Uuid> = sqlx::query_scalar(&sql)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(people)
+        .fetch_all(&mut *conn)
+        .await?;
     call_off_in_tx(conn, workspace_id, &dead, None, message_refs_enabled).await
 }
 
@@ -994,9 +1225,9 @@ pub(crate) enum VoteRefusal {
     Forbidden,
     /// Malformed payload, closed room, or agent no longer invocable.
     Invalid,
-    /// The request is over: only this card was left open, or its people changed and it
-    /// has just ended for all of them. There is nothing to decide: the card is closed
-    /// and the person is told how it stands (#8126).
+    /// The request is over: only this card was left open, or it could never be granted
+    /// any more and has just ended for everybody. There is nothing to decide: the card is
+    /// closed and the person is told how it stands (#8126).
     Over,
     /// Room already has 10 active participants (`dm_active_member_count >= 10`)
     /// and the target agent is not already seated (ADR-0221 D4).
@@ -1087,12 +1318,11 @@ pub(crate) async fn vote_in_tx(
         {
             return Ok(Err(VoteRefusal::Unavailable));
         }
-        let mut expected = required.clone();
-        expected.push(requester);
-        expected.sort_unstable();
-        if humans(conn, approval.workspace_id, approval.channel_id).await? != expected {
-            // Not among the people it was made for: their yeses can never come together (결정 3). It ends for everybody now,
-            // not at its time (#8126). The pressed card is announced with the answer, the others here.
+        let people = humans(conn, approval.workspace_id, approval.channel_id).await?;
+        if can_never_be_granted_in_tx(conn, approval.workspace_id, id, &people).await? {
+            // Not among the people it was made for, or not for the agent it was made for: the yeses can never come together
+            // (결정 3). It ends for everybody now, not at its time (#8126). The pressed card is announced with the answer, the
+            // others here.
             momo_agent::cancel_pending_approval_in_tx(
                 conn,
                 approval.workspace_id,

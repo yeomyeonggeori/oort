@@ -235,6 +235,13 @@ impl MentionSend<'_> {
     }
 }
 
+/// One agent that a message named and that is not told of it, for its sender alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NotDelivered {
+    pub agent_member_id: Uuid,
+    pub why: super::dm_agents::HeldBack,
+}
+
 /// One agent that got a run out of this message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct QueuedMention {
@@ -256,11 +263,15 @@ pub(crate) struct QueuedMention {
 /// surfaces as a 400 and the send rolls back with it. Delivering the message
 /// under a different model would be a silent substitution of the one decision
 /// the caller made explicitly.
+///
+/// `not_delivered` is told of the agents that this message named and that people of the DM are still asked about, or are not
+/// asked about any more today (ADR-0217 증보 2, #8126).
 pub(crate) async fn route_agent_mentions_in_tx(
     conn: &mut PgConnection,
     send: MentionSend<'_>,
+    not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
-    route_to_in_tx(conn, send, None, false).await
+    route_to_in_tx(conn, send, None, false, not_delivered).await
 }
 
 /// [`route_agent_mentions_in_tx`], for the agent `only` when it is given: a message that goes its way again
@@ -271,6 +282,7 @@ pub(crate) async fn route_to_in_tx(
     send: MentionSend<'_>,
     only: Option<Uuid>,
     said_to_it: bool,
+    not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
     let mut candidates =
         load_mention_candidates_in_tx(&mut *conn, send.workspace_id, send.channel_id).await?;
@@ -379,6 +391,7 @@ pub(crate) async fn route_to_in_tx(
             continue;
         }
         if in_dm && !agent.is_channel_member && *addressing == Addressing::Mention {
+            super::dm_agents::clear_dead_requests_in_tx(conn, &send).await?;
             let mut proposed = agent.clone();
             proposed.is_channel_member = true;
             proposed.hosted_channel_approved = true;
@@ -408,8 +421,18 @@ pub(crate) async fn route_to_in_tx(
                     }
                     return Ok(Err(ApiError::bad_request(invalid.to_string())));
                 }
-                if super::dm_agents::propose_in_tx(conn, &send, agent).await? {
-                    continue;
+                match super::dm_agents::propose_in_tx(conn, &send, agent).await? {
+                    super::dm_agents::Proposed::No => {}
+                    super::dm_agents::Proposed::Asked => continue,
+                    super::dm_agents::Proposed::HeldBack(why) => {
+                        let reason = why.skip_reason();
+                        skip(&mut *conn, &send, &trigger, agent, *addressing, reason).await?;
+                        not_delivered.push(NotDelivered {
+                            agent_member_id: agent.member_id,
+                            why,
+                        });
+                        continue;
+                    }
                 }
             }
         }

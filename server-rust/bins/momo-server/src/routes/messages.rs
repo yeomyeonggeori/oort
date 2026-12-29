@@ -64,8 +64,8 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, MessageRefStubDto, PinDeltaDto,
-    PinListDto, PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery,
+    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, MessageRefStubDto, NotDeliveredDto,
+    PinDeltaDto, PinListDto, PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery,
     ResolveMessageRefsRequest, ResolveMessageRefsResponse, ResolvedMessageRefDto,
     SendMessageRequest, StreamEditRequest, ThreadRepliesPage, ThreadRollupDto,
 };
@@ -516,6 +516,8 @@ fn message_dto(
         also_in_channel: message.also_in_channel,
         refs: Vec::new(),
         resolved_refs: Vec::new(),
+        // ADR-0217 증보 2 — only the answer to a send has it ([`send`]).
+        not_delivered_to: Vec::new(),
     }
 }
 
@@ -1157,7 +1159,15 @@ pub async fn send(
                     if !channel_in_reach {
                         return Ok(None);
                     }
-                    let sent = match deliver_message_via_in_tx(conn, delivery, sent_via).await? {
+                    let mut not_delivered = Vec::new();
+                    let sent = match deliver_message_via_in_tx(
+                        conn,
+                        delivery,
+                        sent_via,
+                        &mut not_delivered,
+                    )
+                    .await?
+                    {
                         Ok(sent) => sent,
                         Err(DeliverRefusal::NotMember) => return Ok(None),
                         Err(refusal) => {
@@ -1182,7 +1192,7 @@ pub async fn send(
                             .await?;
                         }
                     }
-                    Ok(Some(sent))
+                    Ok(Some((sent, not_delivered)))
                 })
             })
             .await;
@@ -1197,30 +1207,37 @@ pub async fn send(
         .await
         .map_err(|error| db_error("messages.send", error))??;
 
-    let sent = sent.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
+    let (sent, not_delivered) =
+        sent.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
 
+    let mut echo = message_dto(
+        &sent.message,
+        Some(client_msg_id),
+        false,
+        sent.thread.as_ref(),
+        // The echo carries `replyToId` and no rendered quote: the sender
+        // picked the target and still has it on screen. See `MessageDto`.
+        None,
+        // Attachments, unlike the quote, ARE echoed: the composer holds
+        // ids, and the names/sizes it needs to draw a file card come from
+        // the rows this transaction just bound.
+        &sent.attachments,
+        // #1166 — a write path answers about the write. The run behind a
+        // message that was just opened is by construction not over, and
+        // asking would put a read inside the send transaction for an answer
+        // that is always `false` (the same trade `replyTo` above declines).
+        false,
+    );
+    // ADR-0217 증보 2 (#8126) — said to the sender and to nobody else.
+    echo.not_delivered_to = not_delivered
+        .into_iter()
+        .map(|named| NotDeliveredDto {
+            agent_member_id: named.agent_member_id.to_string(),
+            reason: named.why.as_str(),
+        })
+        .collect();
     // 201 in both the insert and the idempotent-retry case (openapi sendMessage).
-    Ok((
-        StatusCode::CREATED,
-        Json(message_dto(
-            &sent.message,
-            Some(client_msg_id),
-            false,
-            sent.thread.as_ref(),
-            // The echo carries `replyToId` and no rendered quote: the sender
-            // picked the target and still has it on screen. See `MessageDto`.
-            None,
-            // Attachments, unlike the quote, ARE echoed: the composer holds
-            // ids, and the names/sizes it needs to draw a file card come from
-            // the rows this transaction just bound.
-            &sent.attachments,
-            // #1166 — a write path answers about the write. The run behind a
-            // message that was just opened is by construction not over, and
-            // asking would put a read inside the send transaction for an answer
-            // that is always `false` (the same trade `replyTo` above declines).
-            false,
-        )),
-    ))
+    Ok((StatusCode::CREATED, Json(echo)))
 }
 
 // ---------------------------------------------------------------------------
