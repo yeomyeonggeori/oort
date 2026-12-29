@@ -199,8 +199,13 @@
   "sidebar.turn.activityApprovalSuffix": "{josa, select, final {이} other {가}} 승인을 기다려요",
   "sidebar.turn.activityRespondingSuffix": "{josa, select, final {이} other {가}} 답하는 중",
   "sidebar.turn.activityQueuedSuffix": "{josa, select, final {이} other {가}} 대기 중",
-  "sidebar.latest.videos": "동영상 {count, number}개",
-  "sidebar.latest.approval": "승인 요청",
-  "sidebar.latest.inviteLink": "초대 링크",
-  "sidebar.latest.card": "카드"
+  "sidebar.latest.photos": "{count, plural, =1 {(사진)} other {(사진 #장)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(동영상)} other {(동영상 #개)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(파일)} other {(파일 #개)}}",
+  "sidebar.latest.expression": "(이모티콘)",
+  "sidebar.latest.approval": "(승인 요청)",
+  "sidebar.latest.inviteLink": "(초대 링크)",
+  "sidebar.latest.card": "(카드)",
+  "sidebar.latest.agentCalledMine": "{agent}{josa, select, final {을} other {를}} 불렀어요",
+  "sidebar.latest.agentCalledBy": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 불렀어요"
 }

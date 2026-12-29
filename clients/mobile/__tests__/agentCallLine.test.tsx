@@ -88,7 +88,7 @@ it('허락할 사람만 거부 · 승인을 받고, 두 단추는 44다. 누르�
   const {rerender} = draw(ASKED, messages);
   expect(said()).toEqual(['정하윤 님이 코메토를 부르고 싶어 해요']);
   expect(screen.getByTestId('agent-call-scope').props.children).toBe('들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요.');
-  expect(buttons().map(node => node.props.accessibilityLabel)).toEqual(['코메토를 이 대화에 들여도 될까요? 거부', '코메토를 이 대화에 들여도 될까요? 승인']);
+  expect(buttons().map(node => node.props.accessibilityLabel)).toEqual(['코메토를 들여도 될까요? 거부', '코메토를 들여도 될까요? 승인']);
   for (const node of buttons()) expect(Number(flat(node).minHeight)).toBeGreaterThanOrEqual(44);
   noBox();
   await act(async () => {

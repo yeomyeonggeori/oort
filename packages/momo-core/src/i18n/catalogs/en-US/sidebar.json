@@ -199,8 +199,13 @@
   "sidebar.turn.activityApprovalSuffix": " is waiting for approval{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " is replying{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": " is queued{josa, select, final {} other {}}",
-  "sidebar.latest.videos": "{count, plural, one {# video} other {# videos}}",
-  "sidebar.latest.approval": "Approval request",
-  "sidebar.latest.inviteLink": "Invite link",
-  "sidebar.latest.card": "Card"
+  "sidebar.latest.photos": "{count, plural, =1 {(Photo)} other {(# photos)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(Video)} other {(# videos)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(File)} other {(# files)}}",
+  "sidebar.latest.expression": "(Emoticon)",
+  "sidebar.latest.approval": "(Approval request)",
+  "sidebar.latest.inviteLink": "(Invite link)",
+  "sidebar.latest.card": "(Card)",
+  "sidebar.latest.agentCalledMine": "Called {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} called {agent}{josa, select, final {} other {}}"
 }

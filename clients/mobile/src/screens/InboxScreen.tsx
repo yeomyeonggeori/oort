@@ -13,9 +13,9 @@ import {
   mailboxFilterLabelKey,
   type MailboxEntry,
 } from '@momo/core/features/inbox/mailbox';
+import {approvalRowControl} from '@momo/core/features/approvals/canDecide';
 import {
   agentsFeedPartial,
-  approvalOpensOnCard,
   availableInboxFilters,
   filterLabelKey,
   parseFilter,
@@ -916,6 +916,8 @@ export default function InboxScreen({
       if (item.kind !== 'approval' || !item.pending) return null;
       // 무엇을 허락하는지 가려진 채로는 정하지 않는다(ADR-0241 D5). 대화에서 펼친 다음에 정한다.
       if (item.hidden) return null;
+      const baseControl = approvalRowControl(item, {offline: false});
+      if (baseControl.kind === 'none') return null;
       if (!approvalsProvided) {
         return (
           <Sentence style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
@@ -923,8 +925,7 @@ export default function InboxScreen({
           </Sentence>
         );
       }
-      if (item.approvalId === undefined) return null;
-      if (approvalOpensOnCard(item)) {
+      if (baseControl.kind === 'open') {
         return (
           <View style={styles.openWrap}>
             <OutlineButton
@@ -950,7 +951,9 @@ export default function InboxScreen({
           </Sentence>
         );
       }
-      const receipt = receipts.find(entry => entry.id === item.approvalId);
+      if (baseControl.kind !== 'decide') return null;
+      const approvalId = baseControl.approvalId;
+      const receipt = receipts.find(entry => entry.id === approvalId);
       if (receipt) {
         return (
           <Sentence style={styles.receipt} testID={`decision-receipt-${item.key}`}>
@@ -958,17 +961,18 @@ export default function InboxScreen({
           </Sentence>
         );
       }
-      if (!online) {
+      const control = approvalRowControl(item, {offline: !online});
+      if (control.kind === 'offline') {
         return (
           <Sentence style={styles.managed} testID={`decision-offline-${item.key}`}>
             {formatMessage(APPROVAL_OFFLINE_KEY)}
           </Sentence>
         );
       }
-      const approvalId = item.approvalId;
+      if (control.kind !== 'decide') return null;
       return (
         <ApprovalDecision
-          approvalId={approvalId}
+          approvalId={control.approvalId}
           execution={item.execution ?? null}
           deadlinePassed={item.deadlinePassed}
           lead={null}
@@ -1568,9 +1572,11 @@ function MailboxRow({
     selfMemberId,
   });
 
+  const agentCallScope = entry.hidden ? undefined : entry.task?.agentCall?.scope;
   const footnote =
-    entry.task && (entry.task.note || entry.task.managedBy) ? (
+    entry.task && (agentCallScope || entry.task.note || entry.task.managedBy) ? (
       <View style={styles.footnoteGroup}>
+        {agentCallScope ? <Sentence style={styles.managed}>{agentCallScope}</Sentence> : null}
         {entry.task.note ? <Sentence style={styles.note}>{entry.task.note}</Sentence> : null}
         {entry.task.managedBy ? (
           <Sentence style={styles.managed}>
@@ -1875,9 +1881,11 @@ function FeedRow({
   const styles = useStyles(buildStyles);
   const view = feedItemRowView({item, formatMessage, directory, channel});
 
+  const agentCallScope = item.hidden ? undefined : item.agentCall?.scope;
   const footnote =
-    item.note || item.managedBy ? (
+    agentCallScope || item.note || item.managedBy ? (
       <View style={styles.footnoteGroup}>
+        {agentCallScope ? <Sentence style={styles.managed}>{agentCallScope}</Sentence> : null}
         {item.note ? <Sentence style={styles.note}>{item.note}</Sentence> : null}
         {item.managedBy ? (
           <Sentence style={styles.managed}>

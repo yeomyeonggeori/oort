@@ -23,6 +23,7 @@ import {
 } from "@/features/workspace/useWorkspace";
 import { actorNamesIn } from "./actorNames";
 import { messageAnchorPath } from "./anchor";
+import { canDecideApproval } from "@momo/core/features/approvals/canDecide";
 import { agentCallItem } from "@momo/core/features/inbox/agentCallItem";
 import { AGENT_CALL_ACTION } from "@momo/core/features/timeline/agentCall";
 import {
@@ -316,13 +317,15 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
     const nowMs = Date.now();
     return orderFeed(
       (query.data ?? []).flatMap((approval) => {
+        // 막 끝난 승인은 원장을 다시 읽을 때까지 결과를 말하며 남는다.
+        if (approval.status === "pending" && !canDecideApproval(approval, viewerId)) return [];
         const item = approvalItem(
           formatMessage,
           approval,
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
           nowMs,
-          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)) }
+          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)), viewerId }
         );
         return agentCallItem(item, approval, { formatMessage, viewerId, channels: context.channels ?? [], directory: context.directory, nowMs }) ?? [];
       })
@@ -536,7 +539,8 @@ export function useAgentFeed(
   enabled: boolean,
   options: { ownedBy?: string } = {}
 ): Feed {
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
+  const viewerId = session.member.id;
   const context = useFeedContext();
   const progress = useSyncExternalStore(subscribeRunProgress, runProgressSnapshot, runProgressSnapshot);
   const channelsQuery = useChannels(workspaceId);
@@ -617,7 +621,7 @@ export function useAgentFeed(
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
           nowMs,
-          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)) }
+          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)), viewerId }
         )
       );
     }
@@ -634,7 +638,7 @@ export function useAgentFeed(
       );
     }
     return orderFeed(rows);
-  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, progress, formatMessage]);
+  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, progress, formatMessage, viewerId]);
 
   const refetch = useCallback(() => {
     void client.invalidateQueries({ queryKey: ["approvals", workspaceId] });

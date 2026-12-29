@@ -963,7 +963,8 @@
   "timeline.agentCall.waiting": "{by, select, me {You called {agent}} other {{agent} is being called}}{josa, select, final {} other {}} · {who, select, one {Waiting for {name} to approve} more {Waiting for {name} and {count, plural, one {# other} other {# others}} to approve} other {Waiting for approval}}",
   "timeline.agentCall.asking": "{who, select, one {{name}} other {Someone}} wants to call {agent}{josa, select, final {} other {}}",
   "timeline.agentCall.scope": "It sees only what is said after it joins and the one message that called it. You can remove it at any time.",
-  "timeline.agentCall.question": "Let {agent} into this conversation?{josa, select, final {} other {}}",
+  "timeline.agentCall.scopeAfterOnly": "It sees only what is said after it joins. You can remove it at any time.",
+  "timeline.agentCall.question": "Let {agent} join?{josa, select, final {} other {}}",
   "timeline.agentCall.inboxQuestion": "Let {agent} into {who, select, one {your conversation with {name}} other {this conversation}}?{josa, select, final {} other {}}",
   "timeline.agentCall.place": "Conversation with {name}",
   "timeline.agentCall.rejected": "{who, select, me {You rejected this} one {{name} rejected this} other {The request was rejected}}",
@@ -972,5 +973,6 @@
   "timeline.agentCall.again": "Ask again",
   "timeline.agentCall.againLabel": "Ask again for {agent}",
   "timeline.agentCall.againFailed": "{reason, select, limit {You’ve asked again as many times as you can for now. Try again tomorrow.} deleted {The message that called it was deleted, so you can’t ask again.} full {This conversation has no room for anyone else.} agent {This agent can’t be called right now.} room {You can’t ask in this conversation right now.} other {Couldn’t ask again. Try again in a moment.}}",
-  "timeline.agentCall.someAgent": "Agent"
+  "timeline.agentCall.someAgent": "Agent",
+  "timeline.agentCall.notDeliveredAwaitingConsent": "Waiting for approval, so this message hasn’t been delivered yet"
 }

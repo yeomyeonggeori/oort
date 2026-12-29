@@ -137,7 +137,7 @@ describe("부르는 요청은 가운데의 줄이다", () => {
     const asked = card();
     draw(ASKED, [row({}), asked]);
     expect(text()).toBe("정하윤 님이 코메토를 부르고 싶어 해요");
-    expect(screen.getByRole("group", { name: "코메토를 이 대화에 들여도 될까요?" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "코메토를 들여도 될까요?" })).toBeTruthy();
     expect(within(lines()[0]!).getAllByRole("button").map((button) => button.textContent)).toEqual(["거부", "승인"]);
     noBox();
     answer = () => new Response(JSON.stringify({ approval_id: asked.props?.approval_id, status: "approved" }), { status: 200 });
