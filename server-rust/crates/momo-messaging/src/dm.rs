@@ -45,9 +45,11 @@ use crate::identity::WorkspaceRole;
 use crate::message::{send_line_or_skip_in_tx, send_message_in_tx, MessageType, NewMessage};
 use crate::read_state::read_state_channel;
 
-/// ADR-0124 D11: call once after the transaction's last seat change. As for huddles,
-/// hold the remaining seats through commit. ANY and membership_uniq yield one row per
-/// (room, person) even when several changes name the same room.
+/// ADR-0124 D11: call once after the transaction's last seat change. ANY and membership_uniq
+/// yield one row per (room, person) even when several changes name the same room.
+/// The seats are read, not locked: a group leave holds `channel_seq` and a workspace departure
+/// does not, so two of them locking each other's seat would wait in a circle. The frame names
+/// the conversation only, so someone leaving at the same moment learns nothing from it.
 pub async fn emit_dm_members_changed_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -64,7 +66,7 @@ pub async fn emit_dm_members_changed_in_tx(
           WHERE ms.workspace_id = $1 AND ms.channel_id = ANY($2) AND ms.left_at IS NULL \
             AND c.kind = 'dm' AND c.archived_at IS NULL \
             AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
-          ORDER BY ms.channel_id, ms.member_id FOR SHARE OF ms",
+          ORDER BY ms.channel_id, ms.member_id",
     )
     .bind(workspace_id)
     .bind(channel_ids)
