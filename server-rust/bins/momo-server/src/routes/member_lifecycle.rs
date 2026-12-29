@@ -142,6 +142,18 @@ pub async fn change_workspace_role(
                         // (which also revokes channel-admin eligibility under R62), post the
                         // single no-admin channel notice for any pending handoff channel left with
                         // 0 eligible managers.
+                        // ADR-0162 증보 18 IV4: only a workspace admin's approval stands behind an
+                        // invite. Before the connections of somebody made a guest: an invite of their own
+                        // agent stands on one of those (#8092).
+                        if applied.old_role.is_admin() && !applied.new_role.is_admin() {
+                            super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                                conn,
+                                workspace_id,
+                                target_id,
+                                None,
+                            )
+                            .await?;
+                        }
                         // ADR-0162 증보 13 PX1 (#6760): an owner made a guest — their own external
                         // connections stop in this same transaction.
                         if applied.old_role != WorkspaceRole::Guest
@@ -169,15 +181,6 @@ pub async fn change_workspace_role(
                         }
                         if applied.old_role.is_admin() && !applied.new_role.is_admin() {
                             momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
-                                conn,
-                                workspace_id,
-                                target_id,
-                                None,
-                            )
-                            .await?;
-                            // ADR-0162 증보 18 IV4: only a workspace admin's approval stands behind
-                            // an invite.
-                            super::agent_invites::close_invites_of_departed_inviter_in_tx(
                                 conn,
                                 workspace_id,
                                 target_id,
