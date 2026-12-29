@@ -52,10 +52,12 @@ export const messageKeys = [
   "timeline.agentCall.cancelled",
   "timeline.agentCall.expired",
   "timeline.agentCall.inboxQuestion",
+  "timeline.agentCall.notDeliveredAwaitingConsent",
   "timeline.agentCall.place",
   "timeline.agentCall.question",
   "timeline.agentCall.rejected",
   "timeline.agentCall.scope",
+  "timeline.agentCall.scopeAfterOnly",
   "timeline.agentCall.someAgent",
   "timeline.agentCall.waiting",
   "timeline.agentCard.action",
@@ -1058,6 +1060,7 @@ export const argumentSpecs = {
     "name": "string",
     "who": "string"
   },
+  "timeline.agentCall.notDeliveredAwaitingConsent": {},
   "timeline.agentCall.place": {
     "name": "string"
   },
@@ -1070,6 +1073,7 @@ export const argumentSpecs = {
     "who": "string"
   },
   "timeline.agentCall.scope": {},
+  "timeline.agentCall.scopeAfterOnly": {},
   "timeline.agentCall.someAgent": {},
   "timeline.agentCall.waiting": {
     "agent": "string",
@@ -2657,10 +2661,12 @@ export interface MessageArgs {
   "timeline.agentCall.cancelled": { agent: string; josa: string };
   "timeline.agentCall.expired": { by: string };
   "timeline.agentCall.inboxQuestion": { agent: string; josa: string; name: string; who: string };
+  "timeline.agentCall.notDeliveredAwaitingConsent": Record<string, never>;
   "timeline.agentCall.place": { name: string };
   "timeline.agentCall.question": { agent: string; josa: string };
   "timeline.agentCall.rejected": { name: string; who: string };
   "timeline.agentCall.scope": Record<string, never>;
+  "timeline.agentCall.scopeAfterOnly": Record<string, never>;
   "timeline.agentCall.someAgent": Record<string, never>;
   "timeline.agentCall.waiting": { agent: string; by: string; count: number; josa: string; name: string; who: string };
   "timeline.agentCard.action": Record<string, never>;

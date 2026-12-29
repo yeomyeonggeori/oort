@@ -1,6 +1,7 @@
 import type { LocaleService } from "../../i18n/context";
+import type { PlainMessageKey } from "../../i18n/keys";
 import { ApiError, uuidEq, type Message, type RosterMember } from "../../lib/api";
-import { arrayField, num, record, str } from "../../lib/wire";
+import { arrayField, bool, num, record, str } from "../../lib/wire";
 import { agentInviteJosa } from "../hostedAgents/agentInvite";
 import { memberFor, type Directory } from "../workspace/directory";
 import { resolveApprovalStatus, type ApprovalStatus } from "./agentCardModel";
@@ -40,6 +41,8 @@ export interface AgentCall {
   cards: readonly AgentCallCard[];
   /** 이 부름으로 들어왔다는 줄이 대화에 있다. */
   joined: boolean;
+  /** 글 없이 부른 요청인가(들어온 뒤의 글만 본다). */
+  noMessage?: boolean;
 }
 
 interface ParsedCard extends AgentCallCard {
@@ -52,6 +55,7 @@ interface ParsedCard extends AgentCallCard {
   agentMemberId?: string;
   agentText?: string;
   agentHandle?: string;
+  noMessage?: boolean;
 }
 
 const STATUSES: ReadonlySet<string> = new Set(["pending", "approved", "rejected", "expired", "cancelled"]);
@@ -66,6 +70,10 @@ function parseCard(message: Message): ParsedCard | null {
   // 옛 서버의 카드에는 에이전트의 id가 없고 첫 줄에 「이름 (@핸들)」만 있다.
   const row = str(arrayField(action, "rows")?.[0], "value") ?? "";
   const named = /^(.*?)\s*\(@([^)]+)\)\s*$/.exec(row);
+  const noMessage =
+    bool(props, "admission_only") === true ||
+    bool(props, "with_message") === false ||
+    str(props, "mode") === "pre_admission";
   return {
     messageId: message.id,
     approvalId: str(props, "approval_id") ?? null,
@@ -81,12 +89,28 @@ function parseCard(message: Message): ParsedCard | null {
     agentMemberId: str(props, "agent_member_id"),
     agentText: (named?.[1] ?? row).trim() || undefined,
     agentHandle: named?.[2],
+    ...(noMessage ? { noMessage: true } : {}),
   };
 }
 
 /** 에이전트를 부르는 요청 카드인가. 이 글은 말풍선도 상자도 아니라 가운데의 줄로 그린다. */
 export function isAgentCallMessage(message: Pick<Message, "type" | "props" | "state">): boolean {
   return parseCard(message as Message) !== null;
+}
+
+/** 에이전트 부르기 카드의 대기 run id(소문자). 입력창 위 레일이 같은 요청을 중복 표시하지 않도록 거른다. */
+export function agentCallRunId(message: Pick<Message, "type" | "props" | "state">): string | null {
+  const parsed = parseCard(message as Message);
+  return parsed?.runId ? parsed.runId.toLowerCase() : null;
+}
+
+/** 글 없이 부른 요청 직전에 서버가 남긴 `agent_invited` 시스템 줄인가. */
+function invitedTrigger(message: Message): { agentMemberId: string; actorMemberId?: string } | undefined {
+  if (message.type !== "system" || message.state === "deleted") return undefined;
+  if (str(message.props, "kind") !== "agent_invited") return undefined;
+  const agentMemberId = str(message.props, "agent_member_id");
+  if (agentMemberId === undefined) return undefined;
+  return { agentMemberId, actorMemberId: str(message.props, "actor_member_id") ?? message.authorMemberId };
 }
 
 /** 이 부름으로 들어왔다는 서버의 줄이면 들어온 에이전트의 id. */
@@ -114,12 +138,19 @@ const NO_CALLS: ReadonlyMap<string, AgentCall> = new Map();
  * 옛 글이면 짝이 없으니 들어왔다는 줄이 그대로 선다.
  */
 export function foldAgentCalls<T extends Row>(items: T[], directory: Directory, viewerId: string | undefined): FoldedAgentCalls<T> {
-  const groups = new Map<string, { cards: ParsedCard[]; joined: boolean }>();
+  const groups = new Map<string, { cards: ParsedCard[]; joined: boolean; noMessage: boolean }>();
   const drop = new Set<string>();
   /** 아직 짝이 없는 부름, 가장 가까운 것이 앞이다. */
-  const open: { cards: ParsedCard[]; joined: boolean }[] = [];
+  const open: { cards: ParsedCard[]; joined: boolean; noMessage: boolean }[] = [];
+  /** 글 없이 부르기 직전에 서버가 쓴 `agent_invited` 시스템 줄(아직 부름 카드와 짝짓지 않은 것). */
+  const invited: { agentMemberId: string; actorMemberId?: string }[] = [];
   for (const item of items) {
     if (item.message === undefined || item.kind !== "message" || item.hidden?.open === false) continue;
+    const inv = invitedTrigger(item.message);
+    if (inv !== undefined) {
+      invited.unshift(inv);
+      continue;
+    }
     const card = parseCard(item.message);
     if (card !== null) {
       if (card.superseded) {
@@ -128,9 +159,21 @@ export function foldAgentCalls<T extends Row>(items: T[], directory: Directory, 
       }
       let group = groups.get(card.key);
       if (group === undefined) {
-        group = { cards: [], joined: false };
+        const agentId = agentOf(card, directory)?.id ?? card.agentMemberId;
+        const matched =
+          agentId === undefined
+            ? -1
+            : invited.findIndex(
+                (entry) =>
+                  uuidEq(entry.agentMemberId, agentId) &&
+                  (entry.actorMemberId === undefined || card.requestedBy === undefined || uuidEq(entry.actorMemberId, card.requestedBy))
+              );
+        if (matched >= 0) invited.splice(matched, 1);
+        group = { cards: [], joined: false, noMessage: card.noMessage === true || matched >= 0 };
         groups.set(card.key, group);
         open.unshift(group);
+      } else if (card.noMessage === true) {
+        group.noMessage = true;
       }
       group.cards.push(card);
       continue;
@@ -148,11 +191,12 @@ export function foldAgentCalls<T extends Row>(items: T[], directory: Directory, 
   if (groups.size === 0 && drop.size === 0) return { items, calls: NO_CALLS };
 
   const calls = new Map<string, AgentCall>();
-  for (const [key, { cards, joined }] of groups) {
+  for (const [key, { cards, joined, noMessage }] of groups) {
     const shown = cards.find((card) => uuidEq(card.targetMemberId, viewerId)) ?? cards[0]!;
     for (const card of cards) if (card !== shown) drop.add(card.messageId);
     calls.set(shown.messageId.toLowerCase(), {
       key, cards, joined,
+      ...(noMessage ? { noMessage: true } : {}),
       channelId: shown.channelId,
       runId: shown.runId,
       admissionId: shown.admissionId,
@@ -274,13 +318,26 @@ export function agentCallView(
     state, agent, agentName, text,
     ...(state === "asking"
       ? {
-          scope: formatMessage("timeline.agentCall.scope"),
+          scope: formatMessage(call.noMessage === true ? "timeline.agentCall.scopeAfterOnly" : "timeline.agentCall.scope"),
           question: formatMessage("timeline.agentCall.question", { agent: agentName, josa: agentInviteJosa(agentName) }),
           approvalId: own!.approvalId!,
         }
       : {}),
     ...(state === "expired" && mine && call.admissionId !== undefined ? { again: call.admissionId } : {}),
   };
+}
+
+/**
+ * 다른 사람의 부르기 요청이 기다리는 사이 `@`로 부른 글 아래에 보낸 사람에게만 서는 한 줄.
+ * 서버의 `notDeliveredTo` 칸이 없거나(옛 서버) `awaiting_consent`가 없으면 `null`이다.
+ */
+export function notDeliveredNoticeKey(
+  message: Pick<Message, "notDeliveredTo" | "authorMemberId">,
+  viewerId: string | undefined
+): PlainMessageKey | null {
+  if (viewerId === undefined || !uuidEq(message.authorMemberId, viewerId)) return null;
+  if (message.notDeliveredTo?.some((entry) => entry.reason === "awaiting_consent") !== true) return null;
+  return "timeline.agentCall.notDeliveredAwaitingConsent";
 }
 
 /** 보는 사람의 답을 기다리는 부름의 글. 대화를 열면 이 줄까지 간다. 여럿이면 가장 새 것이다. */

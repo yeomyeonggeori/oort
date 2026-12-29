@@ -561,11 +561,9 @@ export function DecisionStage({
                         </Sentence>
                       </View>
                     ))}
-                    {entry.card.isReversible !== undefined ? (
+                    {entry.card.isReversible === false ? (
                       <Sentence style={styles.body}>
-                        {formatMessage(entry.card.isReversible
-                          ? 'timeline.decisionStage.reversible'
-                          : 'timeline.decisionStage.irreversible')}
+                        {formatMessage('timeline.decisionStage.irreversible')}
                       </Sentence>
                     ) : null}
                     {entry.card.estimatedMicroUsd !== undefined ? (

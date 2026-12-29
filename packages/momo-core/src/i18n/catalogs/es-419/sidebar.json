@@ -31,6 +31,8 @@
   "sidebar.now.stepWaiting": "Esperando una decisión",
   "sidebar.latest.videos": "{count, plural, one {# video} other {# videos}}",
   "sidebar.latest.approval": "Solicitud de aprobación",
+  "sidebar.latest.agentCalledMine": "Llamaste a {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} llamó a {agent}{josa, select, final {} other {}}",
   "sidebar.latest.inviteLink": "Enlace de invitación",
   "sidebar.latest.card": "Tarjeta"
 }

@@ -69,8 +69,18 @@ describe("표의 여덟 칸", () => {
     expect(plain(asked)).toBe("정하윤 님이 코메토를 부르고 싶어 해요");
     expect(asked).toMatchObject({
       state: "asking", approvalId: wait.props?.approval_id,
-      scope: "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요.", question: "코메토를 이 대화에 들여도 될까요?",
+      scope: "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요.", question: "코메토를 들여도 될까요?",
     });
+  });
+
+  it("글 없이 부른 요청은 부른 글 하나 없이 들어온 뒤의 글만 본다고 말한다", () => {
+    const invited = message({
+      type: "system",
+      body: "코메토를 불렀어요",
+      props: { kind: "agent_invited", actor_member_id: CALLER, agent_member_id: COM },
+    });
+    const [asked] = views(ASKED, [invited, card()]);
+    expect(asked?.scope).toBe("들어온 뒤의 글만 봐요. 언제든 내보낼 수 있어요.");
   });
 
   it("들어온 뒤에는 둘 다 같은 한 줄이다", () => {
