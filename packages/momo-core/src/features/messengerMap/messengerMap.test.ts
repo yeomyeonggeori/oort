@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import {
   CUSTOMIZE_ITEM_IDS,
   CUSTOMIZE_MAP,
@@ -35,9 +35,10 @@ const { spawnSync } = await nodeModule<{
   spawnSync(
     cmd: string,
     args: string[],
-    options: { cwd?: string; encoding: "utf8"; env?: Record<string, string> }
+    options: { cwd?: string; encoding: "utf8"; env?: Record<string, string | undefined> }
   ): { status: number | null; stdout: string; stderr: string };
 }>("node:child_process");
+const { env: nodeEnv } = await nodeModule<{ env: Record<string, string | undefined> }>("node:process");
 const { createHash } = await nodeModule<{
   createHash(alg: string): {
     update(data: string, encoding: "utf8"): { digest(encoding: "hex"): string };
@@ -126,6 +127,30 @@ interface ExtractorModule {
 const extractor = (await import(/* @vite-ignore */ pathToFileURL(EXTRACTOR_PATH).href)) as ExtractorModule;
 const COMMITTED_MAP = committedMapJson as unknown as MessengerMapDocument;
 
+// Shared Node compile cache and unmodified repo-file reader for this test file.
+const CLI_COMPILE_CACHE_DIR = mkdtempSync(join(tmpdir(), "oort-map-compile-cache-"));
+afterAll(() => {
+  rmSync(CLI_COMPILE_CACHE_DIR, { recursive: true, force: true });
+});
+const CLI_ENV: Record<string, string | undefined> = {
+  ...nodeEnv,
+  NODE_COMPILE_CACHE: nodeEnv.NODE_COMPILE_CACHE || CLI_COMPILE_CACHE_DIR,
+};
+const runCli = (args: string[], cwd = join(REPO_ROOT, "packages/momo-core")) =>
+  spawnSync("node", [CLI_PATH, ...args], { cwd, encoding: "utf8", env: CLI_ENV });
+
+const REPO_FILE_CACHE = new Map<string, string>();
+const readRepoCached = (relPath: string): string => {
+  const cached = REPO_FILE_CACHE.get(relPath);
+  if (cached !== undefined) return cached;
+  const text = readFileSync(join(REPO_ROOT, relPath), "utf8");
+  REPO_FILE_CACHE.set(relPath, text);
+  return text;
+};
+const COMMITTED_BYTES = readFileSync(COMMITTED_PATH, "utf8");
+let cachedCleanCheckCli: { status: number | null; stdout: string; stderr: string } | undefined;
+const getCleanCheckCli = () => (cachedCleanCheckCli ??= runCli(["--check"]));
+
 describe("Messenger Map primitives (SHA-256, canonical JSON, safe in-map paths)", () => {
   it("matches Node crypto SHA-256 on ASCII, Korean, and emoji inputs", () => {
     for (const sample of ["", "oort-messenger-map", "메신저 지도 · 명령 · 설정", "🚀✨"]) {
@@ -200,7 +225,7 @@ describe("AC 1: deterministic output, verified sources, zero unsourced descripti
 
   it("matches the committed map byte-for-byte and passes the CLI --check gate", () => {
     const fresh = extractor.generateMessengerMap({ repoRoot: REPO_ROOT });
-    const committedBytes = readFileSync(COMMITTED_PATH, "utf8");
+    const committedBytes = COMMITTED_BYTES;
 
     expect(committedBytes).toBe(fresh.json);
     expect(compareMessengerMaps(fresh.document, COMMITTED_MAP).ok).toBe(true);
@@ -211,10 +236,7 @@ describe("AC 1: deterministic output, verified sources, zero unsourced descripti
       }).ok
     ).toBe(true);
 
-    const cli = spawnSync("node", [CLI_PATH, "--check"], {
-      cwd: join(REPO_ROOT, "packages/momo-core"),
-      encoding: "utf8",
-    });
+    const cli = getCleanCheckCli();
     expect(cli.status, cli.stderr).toBe(0);
 
     // Negative control: CLI --check must exit non-zero against a stale map file
@@ -228,10 +250,7 @@ describe("AC 1: deterministic output, verified sources, zero unsourced descripti
         ),
       };
       writeFileSync(stalePath, `${JSON.stringify(staleDoc, null, 2)}\n`, "utf8");
-      const staleCli = spawnSync("node", [CLI_PATH, "--check", "--out", stalePath], {
-        cwd: join(REPO_ROOT, "packages/momo-core"),
-        encoding: "utf8",
-      });
+      const staleCli = runCli(["--check", "--out", stalePath]);
       expect(staleCli.status).toBe(1);
       expect(staleCli.stderr).toContain("DRIFT");
     } finally {
@@ -241,7 +260,7 @@ describe("AC 1: deterministic output, verified sources, zero unsourced descripti
 
   it("verifies every public entry points to an existing source file and symbol without line numbers (0 unsourced)", () => {
     expect(COMMITTED_MAP.entries.length).toBeGreaterThan(0);
-    const readRepoFile = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), "utf8");
+    const readRepoFile = readRepoCached;
 
     for (const entry of COMMITTED_MAP.entries) {
       expect(entry.sources.length, entry.path).toBeGreaterThan(0);
@@ -958,7 +977,7 @@ describe("H2: strict extraction (zero silent drops, zero raw enum leaks) and ind
   });
 
   it("independently cross-checks top-level counts for ACTIONS, DECLARED_NOT_EXECUTABLE, and SETTINGS_SECTIONS", () => {
-    const readRepoFile = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), "utf8");
+    const readRepoFile = readRepoCached;
     const check = extractor.verifyIndependentCounts({
       read: readRepoFile,
       document: COMMITTED_MAP,
@@ -1020,7 +1039,7 @@ const glue = (...parts: string[]): string => parts.join("");
 
 describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink containment, and TS arrow-type counter", () => {
   it("rejects source symbols that appear only in comments, outside the container, or in another container", () => {
-    const readRepoFile = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), "utf8");
+    const readRepoFile = readRepoCached;
     const withOverrides = (overrides: Record<string, string>) => (relPath: string) =>
       Object.prototype.hasOwnProperty.call(overrides, relPath) ? overrides[relPath] : readRepoFile(relPath);
 
@@ -1167,10 +1186,7 @@ describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink con
 
   it("runs suspicious pattern scan in gate:messenger-map (--check) and catches injected absolute paths, secrets, and emails", () => {
     // Positive control: clean committed map reports suspiciousPatterns: 0
-    const cleanCli = spawnSync("node", [CLI_PATH, "--check"], {
-      cwd: join(REPO_ROOT, "packages/momo-core"),
-      encoding: "utf8",
-    });
+    const cleanCli = getCleanCheckCli();
     expect(cleanCli.status, cleanCli.stderr).toBe(0);
     expect(JSON.parse(cleanCli.stdout).suspiciousPatterns).toBe(0);
 
@@ -1195,10 +1211,7 @@ describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink con
       };
       writeFileSync(contaminatedPath, `${JSON.stringify(contaminatedDoc, null, 2)}\n`, "utf8");
 
-      const contaminatedCli = spawnSync("node", [CLI_PATH, "--check", "--out", contaminatedPath], {
-        cwd: join(REPO_ROOT, "packages/momo-core"),
-        encoding: "utf8",
-      });
+      const contaminatedCli = runCli(["--check", "--out", contaminatedPath]);
       expect(contaminatedCli.status).toBe(1);
       expect(contaminatedCli.stderr).toContain("suspicious pattern scan FAILED");
       expect(contaminatedCli.stderr).toContain(
@@ -1365,7 +1378,7 @@ describe("#6464 follow-up: scoped symbol check, CLI suspicious scan, symlink con
 
       const allRegistryOverrides: Record<string, string> = {};
       for (const relPath of Object.values(extractor.REGISTRY_FILES)) {
-        allRegistryOverrides[relPath] = readFileSync(join(REPO_ROOT, relPath), "utf8");
+        allRegistryOverrides[relPath] = readRepoCached(relPath);
       }
 
       // Negative controls: every symlink escaping repository root must be rejected
@@ -1453,26 +1466,19 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       for (const relPath of Object.values(extractor.REGISTRY_FILES)) {
         const dest = join(fakeRepo, relPath);
         mkdirSync(dirname(dest), { recursive: true });
-        writeFileSync(dest, readFileSync(join(REPO_ROOT, relPath), "utf8"), "utf8");
+        writeFileSync(dest, readRepoCached(relPath), "utf8");
       }
 
       const rawBadId = "../secret-dir/private-token-999";
       const rawBadPath = `commands/client/${rawBadId}`;
       const commandsRel = extractor.REGISTRY_FILES.commandsRegistry;
       const commandsPath = join(fakeRepo, commandsRel);
-      const commandsOrig = readFileSync(commandsPath, "utf8");
+      const commandsOrig = readRepoCached(commandsRel);
       const mutatedCommands = commandsOrig.replace('id: "nav.drafts",', `id: "${rawBadId}",`);
       expect(mutatedCommands).not.toBe(commandsOrig);
       writeFileSync(commandsPath, mutatedCommands, "utf8");
 
-      const cli = spawnSync(
-        "node",
-        [CLI_PATH, "--repo-root", fakeRepo, "--check", "--out", COMMITTED_PATH],
-        {
-          cwd: join(REPO_ROOT, "packages/momo-core"),
-          encoding: "utf8",
-        }
-      );
+      const cli = runCli(["--repo-root", fakeRepo, "--check", "--out", COMMITTED_PATH]);
 
       // Positive controls: exits 1, reports validation failure code, safe structural path, and 3-char prefix + length
       expect(cli.status).toBe(1);
@@ -1501,13 +1507,9 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       for (const relPath of Object.values(extractor.REGISTRY_FILES)) {
         const dest = join(fakeRepo, relPath);
         mkdirSync(dirname(dest), { recursive: true });
-        writeFileSync(dest, readFileSync(join(REPO_ROOT, relPath), "utf8"), "utf8");
+        writeFileSync(dest, readRepoCached(relPath), "utf8");
       }
-      const run = (args: string[]) =>
-        spawnSync("node", [CLI_PATH, "--repo-root", fakeRepo, ...args], {
-          cwd: join(REPO_ROOT, "packages/momo-core"),
-          encoding: "utf8",
-        });
+      const run = (args: string[]) => runCli(["--repo-root", fakeRepo, ...args]);
 
       // Success line: repo-relative output path, never the temp directory.
       const okOut = join(fakeRepo, "out/map.json");
@@ -1584,10 +1586,7 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       const tamperedPath = join(tmpDir, "tampered.json");
       writeFileSync(tamperedPath, `${JSON.stringify(tamperedDoc, null, 2)}\n`, "utf8");
 
-      const cli = spawnSync("node", [CLI_PATH, "--check", "--out", tamperedPath], {
-        cwd: join(REPO_ROOT, "packages/momo-core"),
-        encoding: "utf8",
-      });
+      const cli = runCli(["--check", "--out", tamperedPath]);
 
       // Positive controls: validation header, issue codes, safe structural locations, and redacted prefix + length
       expect(cli.status).toBe(1);
@@ -1623,10 +1622,7 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
     try {
       // 1. Missing committed file outside repo root must not echo OS path
       const missingOut = join(tmpDir, "missing-secret-dir", "absent.json");
-      const missingCli = spawnSync("node", [CLI_PATH, "--check", "--out", missingOut], {
-        cwd: join(REPO_ROOT, "packages/momo-core"),
-        encoding: "utf8",
-      });
+      const missingCli = runCli(["--check", "--out", missingOut]);
       expect(missingCli.status).toBe(1);
       expect(missingCli.stderr).toContain("Committed messenger map missing:");
       expect(missingCli.stderr).not.toContain(missingOut);
@@ -1636,24 +1632,14 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       const fakeSecret = glue("sk-li", "ve-js", "onerr", "12345", "67890");
       const brokenPath = join(tmpDir, "broken.json");
       writeFileSync(brokenPath, `{ "broken": ${fakeSecret} `, "utf8");
-      const brokenCli = spawnSync("node", [CLI_PATH, "--check", "--out", brokenPath], {
-        cwd: join(REPO_ROOT, "packages/momo-core"),
-        encoding: "utf8",
-      });
+      const brokenCli = runCli(["--check", "--out", brokenPath]);
       expect(brokenCli.status).toBe(1);
       expect(brokenCli.stderr).toContain("[invalid_json] (document):");
       expect(brokenCli.stderr).not.toContain(fakeSecret);
 
       // 3. Outside-repo permission matrix path must not echo raw outside path
       const badMatrixArg = "../outside-secret-matrix-777.json";
-      const matrixCli = spawnSync(
-        "node",
-        [CLI_PATH, "--check", "--permission-matrix", badMatrixArg],
-        {
-          cwd: join(REPO_ROOT, "packages/momo-core"),
-          encoding: "utf8",
-        }
-      );
+      const matrixCli = runCli(["--check", "--permission-matrix", badMatrixArg]);
       expect(matrixCli.status).toBe(1);
       expect(matrixCli.stderr).toContain("[permission_matrix_path_rejected] (permissionMatrix):");
       expect(matrixCli.stderr).not.toContain(badMatrixArg);
@@ -1860,10 +1846,7 @@ describe("#6634 follow-up: redacted gate validation failures, expanded path/angl
       const contaminatedPath = join(tmpDir, "contaminated-6634.json");
       writeFileSync(contaminatedPath, `${JSON.stringify(contaminatedDoc, null, 2)}\n`, "utf8");
 
-      const cli = spawnSync("node", [CLI_PATH, "--check", "--out", contaminatedPath], {
-        cwd: join(REPO_ROOT, "packages/momo-core"),
-        encoding: "utf8",
-      });
+      const cli = runCli(["--check", "--out", contaminatedPath]);
       expect(cli.status).toBe(1);
       expect(cli.stderr).toContain("Committed messenger map suspicious pattern scan FAILED:");
       expect(cli.stderr).toContain(

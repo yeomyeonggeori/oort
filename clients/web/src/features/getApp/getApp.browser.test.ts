@@ -1,12 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
+import { waitForReactRender } from "@/testing/waitForSettle";
 
 // =============================================================================
 // 「앱 받기」 창 (#8092) — 진짜 앱을 진짜 엔진에서.
@@ -19,7 +16,6 @@ import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 // 시험하는 맥의 앱과 클립보드를 건드리지 않는다: `oort://`는 적기만 하고, 바깥 주소는 고정 응답이다. 엔진이 없으면 건너뛴다.
 // =============================================================================
 
-const WEB_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WS = "00000000-0000-7000-8000-000000000001";
 const FIRST = "00000000-0000-7000-8000-000000000201";
 const SECOND = "00000000-0000-7000-8000-000000000202";
@@ -31,30 +27,25 @@ const DESK = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 
 const browsers = new Map<EngineName, Browser>();
-let vite: ViteDevServer | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-get-app-vite-"));
-  vite = await createServer({ root: WEB_ROOT, cacheDir, logLevel: "silent", server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false } });
-  await vite.listen();
-  const address = vite.httpServer!.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) browsers.set(engine, await playwright[engine].launch({ headless: true }));
-  // 차가운 첫 열기(의존성 묶기 · 변환)는 여기서 치른다. 창까지 데운다.
-  const { context, page } = await openApp(ENGINES[0]!, { signedIn: true, hash: "#/get-app" });
-  await page.getByTestId("get-app-window").waitFor({ timeout: 150_000 });
-  await context.close();
+  spa = await acquireSpaOrigin({ logLevel: "silent" });
+  origin = spa.origin;
+  for (const engine of ENGINES) browsers.set(engine, await acquireBrowser(engine));
+  // 개발 서버일 때만 차가운 첫 열기(의존성 묶기 · 변환)를 미리 치른다.
+  if (!spa.isDist) {
+    const { context, page } = await openApp(ENGINES[0]!, { signedIn: true, hash: "#/get-app" });
+    await page.getByTestId("get-app-window").waitFor({ timeout: 150_000 });
+    await context.close();
+  }
 }, 240_000);
 
 afterAll(async () => {
   for (const browser of browsers.values()) await browser.close();
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+  await spa?.close();
 });
 
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -105,14 +96,50 @@ async function openApp(engine: EngineName, { signedIn = false, hash = "", size =
   page.setDefaultTimeout(60_000);
   page.on("pageerror", (error) => errors.push(error.message));
   if (signedIn) {
-    await page.goto(origin, { waitUntil: "domcontentloaded" });
-    await page.getByTestId("connect-entry-submit").click();
-    await signIn(page);
-    // 다른 쪽을 거쳐 온다: 같은 쪽에서 가면 `#` 뒤만 바뀐 것이 된다.
-    await page.goto("about:blank");
+    await page.addInitScript(
+      ({ server, workspaceId, member }) => {
+        try {
+          if (sessionStorage.getItem("fixture.seeded")) return;
+          localStorage.setItem("momo.web.server.v1", server);
+          localStorage.setItem(
+            "momo.accounts.ledger.v1",
+            JSON.stringify({
+              version: 1,
+              lastSlot: 1,
+              rows: [
+                {
+                  slot: 1,
+                  generation: "g1",
+                  origin: server,
+                  base: server,
+                  workspaceId,
+                  memberId: member.id,
+                  workspaceName: "새벽팀",
+                  addedAtMs: 1,
+                  state: "ok",
+                },
+              ],
+            })
+          );
+          localStorage.setItem(
+            "momo.web.session.v1",
+            JSON.stringify({
+              refreshToken: "fixture",
+              realtimeWebSocketUrl: "ws://fixture.invalid/connection/websocket",
+              accountGeneration: "g1",
+              member,
+            })
+          );
+          sessionStorage.setItem("fixture.seeded", "1");
+        } catch {
+          /* ignore */
+        }
+      },
+      { server: origin, workspaceId: WS, member: ME }
+    );
   }
   await page.goto(`${origin}/${hash}`, { waitUntil: "domcontentloaded" });
-  if (signedIn) await page.getByTestId("workspace-current").waitFor({ state: "attached" });
+  if (signedIn) await page.getByTestId("workspace-current").waitFor({ state: "attached", timeout: 120_000 });
   return { context, page, asked, outside, errors };
 }
 
@@ -296,14 +323,16 @@ describe.each(ENGINES.map((engine) => [engine] as const))("앱 받기 (%s)", (en
   it.each([["컴퓨터", DESK, "computer"], ["폰", PHONE, "phone"]] as const)("#/get-app · 로그인 전 · %s: 첫 화면 위에 서고, 새로 고쳐도 서고, 닫으면 그대로 로그인한다", async (_, size, on) => {
     const plain = await openApp(engine, { size });
     await plain.page.getByTestId("connect-entry").waitFor();
-    await plain.page.waitForTimeout(500);
+    await plain.page.waitForLoadState("networkidle");
+    await waitForReactRender(plain.page);
     await plain.context.close();
     const { context, page, asked, errors } = await openApp(engine, { size, hash: "#/get-app" });
     try {
       await dialog(page).waitFor();
       expect(await dialog(page).getAttribute("data-on")).toBe(on);
       await page.getByTestId("connect-entry").waitFor({ state: "attached" });
-      await page.waitForTimeout(500);
+      await page.waitForLoadState("networkidle");
+      await waitForReactRender(page);
       // 창 없이 열었을 때보다 요청이 늘지 않는다.
       expect([...asked].sort()).toEqual([...plain.asked].sort());
       expect(await dialog(page).evaluate((el) => el.contains(document.activeElement))).toBe(true);
