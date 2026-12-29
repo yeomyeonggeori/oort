@@ -132,7 +132,7 @@ it.each([['human', 1], ['someone-else', 0]] as const)(
         directory: mockData.directory as never,
         selfMemberId: 'human',
       });
-      expect([row.title, row.source, row.preview]).toEqual(['달무리봇', '승인 요청 · 실험실', '달무리봇을 이 대화에 들여도 될까요?']);
+      expect([row.title, row.source, row.preview]).toEqual(['달무리봇', '응답 필요 · 실험실', '달무리봇을 들여도 될까요?']);
       expect(row.lead).toMatchObject({kind: 'member', memberId: 'agent'});
     } finally {
       mockData.approval = before;
