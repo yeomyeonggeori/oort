@@ -529,3 +529,7 @@ Hermes는 `subscription_harness`가 있는 `owner_only` 구독 에이전트가 �
 - D3의 하네스 카드 상태(로그인×호스트 합성 상태, `claude auth status` 종료 코드만 읽기, 토큰 비열람, 서버의 구독 로그인 미인지, Claude 카드 「문의 중」 하드코딩 제거).
 - D1(에이전트와 하네스 구분)·D2·D4·D5·D6·증보 1(D7 개인 에이전트)·증보 2(실행 엔진 API 제거·Hermes 구독 OAuth).
 - 사이드바 세 줄(「AI」·「에이전트」·「작업」), 용어집 낱말(「에이전트」·「내 도구」·「외부 연결」·「앱」), 폰 AI 시트, 서버·DB·공개 API 계약.
+
+## 증보 — D7. 개인 CLI 별칭과 구독 (Accepted 2026-12-29)
+
+개인 CLI 별칭(`personal_agent`)과 소유자 전용 구독(`invocation_scope = owner_only`이고 `subscription_harness`가 있음)은 주인에게만 보인다. 분류 보류 중에도 적용하며 주인이 없으면 누구에게도 보이지 않는다. 팀으로 분류가 확정된 에이전트, 서버 비서와 개인 바깥 연결은 각자의 명부·호출 규칙을 따른다.

@@ -6985,7 +6985,8 @@
       description: >
         Idempotent per participant pair: creates the DM channel on first call
         (201) and returns the existing one afterwards (200). Snake-case body
-        alias accepted by the server, `member_id`.
+        alias accepted by the server, `member_id`. A member outside the caller's
+        visibility returns 404 before any new-DM budget is spent.
       security:
         - bearerAuth: []
         - devTokenAuth: []
