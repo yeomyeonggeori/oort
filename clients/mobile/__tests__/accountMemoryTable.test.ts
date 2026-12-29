@@ -73,7 +73,7 @@ const ACCOUNTS: Rows = [
   ['push/pushFetchSession.ts', 'parked clears', '알림 확장에 놓은 토큰의 사본. 놓은 것을 지울 때 함께 비운다'],
   ['session/accountMove.ts', 'stage roots cleared working', '옮겨 가는 일'],
   ['session/accounts.ts', 'cached', '화면에 준 목록'],
-  ['storage/accountLedger.ts', 'ledger faces bell loaded foreign unsure covered', '장부'],
+  ['storage/accountLedger.ts', 'ledger faces bell loaded foreign unread unsure covered', '장부'],
   ['storage/secureSession.ts', 'sharedSweepPending stores currentSlot sweeping initPromise', '칸'],
   ['storage/serverBase.ts', 'chosen loaded endSessions', '서버 주소'],
 ];
