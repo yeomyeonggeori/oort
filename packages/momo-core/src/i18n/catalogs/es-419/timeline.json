@@ -256,5 +256,8 @@
   "timeline.agentCall.againLabel": "Pedir de nuevo a {agent}",
   "timeline.agentCall.againFailed": "{reason, select, limit {Ya usaste todos los intentos de pedir de nuevo. Vuelve a intentarlo mañana.} deleted {Se eliminó el mensaje con el que lo llamaste, así que no puedes pedirlo de nuevo.} full {No cabe nadie más en esta conversación.} agent {Ahora no se puede llamar a este agente.} room {Ahora no se puede pedir en esta conversación.} other {No se pudo pedir de nuevo. Inténtalo en un momento.}}",
   "timeline.agentCall.someAgent": "Agente",
-  "timeline.agentCall.notDeliveredAwaitingConsent": "Aún se espera aprobación, así que este mensaje todavía no se entregó"
+  "timeline.agentCall.notDeliveredAwaitingConsent": "Aún se espera aprobación, así que este mensaje todavía no se entregó",
+  "timeline.teamAi.reasonProviderAuthFailed": "El servicio de IA rechazó la clave",
+  "timeline.teamAi.reasonProviderRateLimited": "Se alcanzó el límite de solicitudes del servicio de IA",
+  "timeline.teamAi.reasonProviderFailed": "El servicio de IA no respondió"
 }

@@ -315,6 +315,22 @@ export function pruneTypingSignals(
   return live.length === list.length ? list : live;
 }
 
+/**
+ * 그 사람의 새 글이 그 방에 서면 「작성 중」을 바로 걷는다.
+ * 해당 신호가 없으면 같은 배열을 돌려주어 불필요한 재렌더를 막는다.
+ */
+export function clearTypingSignal(
+  list: TypingSignal[],
+  channelId: string,
+  memberId: string
+): TypingSignal[] {
+  const kept = list.filter(
+    (signal) =>
+      !(uuidEq(signal.channelId, channelId) && uuidEq(signal.memberId, memberId))
+  );
+  return kept.length === list.length ? list : kept;
+}
+
 export interface LiveTypistOptions {
   channelId: string;
   nowMs: number;

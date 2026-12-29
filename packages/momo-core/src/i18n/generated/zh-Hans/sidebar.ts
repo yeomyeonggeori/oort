@@ -90,30 +90,124 @@ export const catalog: MessageCatalog = {
   "sidebar.latest.approval": [
     {
       "type": 0,
-      "value": "审批请求"
+      "value": "(审批请求)"
     }
   ],
   "sidebar.latest.card": [
     {
       "type": 0,
-      "value": "卡片"
+      "value": "(卡片)"
+    }
+  ],
+  "sidebar.latest.expression": [
+    {
+      "type": 0,
+      "value": "(表情)"
+    }
+  ],
+  "sidebar.latest.files": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(文件)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(文件 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 个)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.inviteLink": [
     {
       "type": 0,
-      "value": "邀请链接"
+      "value": "(邀请链接)"
+    }
+  ],
+  "sidebar.latest.photos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(图片)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(图片 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 张)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.videos": [
     {
-      "type": 2,
+      "type": 6,
       "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 个视频"
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(视频)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(视频 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 个)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.now.awaitingApproval": [

@@ -256,5 +256,8 @@
   "timeline.agentCall.againLabel": "再次请求{agent}",
   "timeline.agentCall.againFailed": "{reason, select, limit {再次请求的次数已用完，请明天再试。} deleted {呼叫它的消息已被删除，无法再次请求。} full {此对话已没有空位。} agent {现在无法呼叫此智能体。} room {现在无法在此对话中请求。} other {未能再次请求，请稍后再试。}}",
   "timeline.agentCall.someAgent": "智能体",
-  "timeline.agentCall.notDeliveredAwaitingConsent": "正在等待批准，这条消息尚未送达"
+  "timeline.agentCall.notDeliveredAwaitingConsent": "正在等待批准，这条消息尚未送达",
+  "timeline.teamAi.reasonProviderAuthFailed": "AI 服务拒绝了密钥",
+  "timeline.teamAi.reasonProviderRateLimited": "触发了 AI 服务请求上限",
+  "timeline.teamAi.reasonProviderFailed": "AI 服务未能响应"
 }

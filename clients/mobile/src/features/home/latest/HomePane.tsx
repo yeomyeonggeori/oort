@@ -210,7 +210,9 @@ export function HomePane({
           <>
             {tails.map(tail => (
               <LiftedPressable key={tail.key} accessibilityRole="button" onPress={tail.onPress} style={({pressed}) => [styles.end, pressed && styles.endPressed]} testID={`home-end-${tail.key}`}>
-                <Image source={HOME_ICONS[tail.icon]} style={styles.endIcon} />
+                <View style={styles.endIconRoom}>
+                  <Image source={HOME_ICONS[tail.icon]} style={styles.endIcon} />
+                </View>
                 <Text style={styles.endWord}>{tail.label}</Text>
               </LiftedPressable>
             ))}
@@ -268,15 +270,16 @@ const FIRST_ROWS = 12;
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     fill: {flex: 1},
-    content: {paddingTop: HOME_PANE.peoplePadY, ...PULL_FILL},
+    content: {paddingTop: HOME_PANE.listTop, ...PULL_FILL},
     // 안내 카드는 제 양옆 여백이 없다(예전 목록이 주던 것). 위의 「답할 것」 카드와 같은 선에 선다.
     guide: {paddingHorizontal: space.md},
     // 첫 칸도 위아래의 안내 카드와 같은 선이다(#8126).
     start: {marginTop: HOME_PANE.startTop, paddingHorizontal: space.md},
     emptyWord: {paddingTop: space.xl, paddingHorizontal: space.xl, fontSize: font.body, lineHeight: line.body, color: color.textMuted, textAlign: 'center'},
-    end: {minHeight: TOUCH_TARGET + space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: HOME_PANE.padX},
+    end: {minHeight: HOME_PANE.tailHeight, flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.faceGap, paddingHorizontal: HOME_PANE.padX},
+    endIconRoom: {width: HOME_PANE.face, alignItems: 'center', justifyContent: 'center'},
     endPressed: {backgroundColor: color.surfacePressed},
-    endIcon: {width: 18, height: 18, tintColor: color.icon},
+    endIcon: {width: HOME_PANE.tailIcon, height: HOME_PANE.tailIcon, tintColor: color.icon},
     endWord: {fontSize: font.body, lineHeight: line.body, fontWeight: '500', color: color.textMuted},
     carried: {position: 'absolute', left: space.sm, right: space.sm},
     freshSpot: {position: 'absolute', left: 0, right: 0, top: space.sm, alignItems: 'center'},

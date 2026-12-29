@@ -256,5 +256,8 @@
   "timeline.agentCall.againLabel": "Redemander {agent}",
   "timeline.agentCall.againFailed": "{reason, select, limit {Vous avez atteint le nombre de nouvelles demandes possibles. Réessayez demain.} deleted {Le message d’appel a été supprimé : vous ne pouvez pas redemander.} full {Cette conversation est complète.} agent {Cet agent ne peut pas être appelé pour le moment.} room {Impossible de faire une demande dans cette conversation pour le moment.} other {La nouvelle demande n’est pas partie. Réessayez dans un instant.}}",
   "timeline.agentCall.someAgent": "Agent",
-  "timeline.agentCall.notDeliveredAwaitingConsent": "En attente d’approbation : ce message n’a pas encore été transmis"
+  "timeline.agentCall.notDeliveredAwaitingConsent": "En attente d’approbation : ce message n’a pas encore été transmis",
+  "timeline.teamAi.reasonProviderAuthFailed": "Le service d’IA a refusé la clé",
+  "timeline.teamAi.reasonProviderRateLimited": "Limite de requêtes du service d’IA atteinte",
+  "timeline.teamAi.reasonProviderFailed": "Le service d’IA n’a pas répondu"
 }

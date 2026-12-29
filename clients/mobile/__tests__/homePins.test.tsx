@@ -11,16 +11,16 @@ import {menuRowKeys} from './fixtures/moreMenu';
 import {installAppClock, jsonResponse, settle, SHELL_WAIT_TEST_TIMEOUT_MS} from './testkit';
 
 // 고정한 줄을 꾹 누른 채 끌어 차례를 바꾼다 (#8126, 확정 시안 phone-home-3). Jest 에는 자리가 없으므로 칸과 줄이 기기처럼 제 자리를 답하게 한다: 칸은 100 에서
-// 700 높이로 서고, 줄은 그 안 6 아래부터 68 씩이다. 손가락의 느낌과 놓는 순간의 한 프레임은 시뮬레이터에서 본다.
+// 700 높이로 서고, 줄은 그 안 8 아래부터 72 씩이다. 손가락의 느낌과 놓는 순간의 한 프레임은 시뮬레이터에서 본다.
 
 const PANE = {y: 100, height: 700};
-const ROW = 68;
-const TOP = PANE.y + 6;
+const ROW = 72;
+const TOP = PANE.y + 8;
 const {default: NATIVE} = jest.requireActual('@react-native/jest-preset/jest/MockNativeMethods') as {default: {measureInWindow: jest.Mock}};
 
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 const window = Dimensions.get('window');
-/** Jest 의 글자 배율은 2 다. 줄 높이가 68 이 되도록 보통 글자로 둔다. */
+/** Jest 의 글자 배율은 2 다. 줄 높이가 72 가 되도록 보통 글자로 둔다. */
 const letters = (fontScale: number) => act(() => Dimensions.set({window: {...window, fontScale}, screen: {...Dimensions.get('screen'), fontScale}}));
 beforeEach(() => {
   installAppClock();
@@ -62,8 +62,8 @@ const shift = (id: string) => moved(id)[0]?.translateY;
 
 describe('끈 만큼의 자리', () => {
   it('옆 줄 높이의 절반을 넘어야 그 자리로 가고, 위아래 끝을 넘지 않는다', () => {
-    expect([0, 33, 35, 101, 103, 900].map(by => slotAt(0, 4, by, ROW))).toEqual([0, 0, 1, 1, 2, 3]);
-    expect([-33, -35, -900].map(by => slotAt(2, 4, by, ROW))).toEqual([2, 1, 0]);
+    expect([0, 35, 37, 107, 109, 900].map(by => slotAt(0, 4, by, ROW))).toEqual([0, 0, 1, 1, 2, 3]);
+    expect([-35, -37, -900].map(by => slotAt(2, 4, by, ROW))).toEqual([2, 1, 0]);
   });
   it('사이에 있던 줄만 한 칸씩 비킨다', () => {
     expect([0, 1, 2, 3].map(at => giveWay(at, 0, 2))).toEqual([0, -1, -1, 0]);
@@ -81,7 +81,7 @@ describe('꾹 누른 채 끌기', () => {
     await pickUp('dm-jian');
     expect(screen.queryByTestId('channel-action-sheet')).toBeNull();
     expect(carried()).toBeTruthy();
-    expect(flatOf(carried()!)).toMatchObject({top: 6, transform: [{translateY: 20}]});
+    expect(flatOf(carried()!)).toMatchObject({top: 8, transform: [{translateY: 20}]});
     expect(light).toHaveBeenCalledTimes(1);
     // 손이 닿은 줄은 제자리에서 보이지 않을 뿐이다: 움직이거나 다시 서면 손가락을 놓친다.
     expect(flatOf(screen.getByTestId('home-pin-dm-jian', HIDDEN))).toMatchObject({opacity: 0, transform: [{translateY: 0}]});
@@ -217,7 +217,7 @@ describe('꾹 누른 채 끌기', () => {
 
   it('위아래 끝에 닿으면 목록이 따라 구르고, 구른 만큼도 끈 것이다. 맨 끝 자리에 서면 멈춘다', async () => {
     const state = world();
-    // 화면보다 긴 고정: 열네 줄이 68 씩이라 952 이고, 칸은 700 이다.
+    // 화면보다 긴 고정: 열네 줄이 72 씩이라 1008 이고, 칸은 700 이다.
     const names = Array.from({length: 14}, (_, at) => `ch-${String(at).padStart(2, '0')}`);
     state.rooms = [...state.rooms, ...names.map(name => ({id: name, kind: 'public' as const, name}))];
     state.pins = names;
@@ -226,7 +226,7 @@ describe('꾹 누른 채 끌기', () => {
     await waitFor(() => expect(rowIds()[0]).toBe('ch-00'));
     const list = screen.getByTestId('home-list-rooms');
     fireEvent(list, 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 750, height: PANE.height}}});
-    fireEvent(list, 'contentSizeChange', 750, 6 + 17 * ROW + 140);
+    fireEvent(list, 'contentSizeChange', 750, 8 + 17 * ROW + 140);
     const scrolled = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => undefined);
     const offset = () => scrolled.mock.calls.at(-1)?.[0].offset ?? 0;
     await pickUp('ch-01');

@@ -93,13 +93,16 @@ export const TEAM_AI_RATIONALE_NOTE_KEY = "timeline.teamAi.rationaleNote" satisf
 
 export const TEAM_AI_DELEGATE_KIND = "team_ai.delegate.v1";
 
-/** 서버 `FallbackReason::as_str` 의 다섯 값. 모르는 값은 `null` 이다. */
+/** 서버 `FallbackReason::as_str` 의 여덟 값. 모르는 값은 `null` 이다. */
 export type TeamAiFallbackReason =
   | "out_of_scope"
   | "slow"
   | "over_budget"
   | "could_not_propose"
-  | "rate_limited";
+  | "rate_limited"
+  | "provider_auth_failed"
+  | "provider_rate_limited"
+  | "provider_failed";
 
 /** 「넘긴 이유」 뒤에 붙는 말 하나. 팀 AI의 이름이 드는 말과 안 드는 말이 섞여 있어, 표가 부르는 법까지 든다. */
 export type TeamAiReasonText = (
@@ -125,6 +128,9 @@ const REASON_LABEL: ReadonlyMap<string, TeamAiReasonText> = new Map([
   ["over_budget", OVER_BUDGET_TODAY],
   ["could_not_propose", plain("timeline.teamAi.reasonCouldNotPropose")],
   ["rate_limited", plain("timeline.teamAi.reasonRateLimited")],
+  ["provider_auth_failed", plain("timeline.teamAi.reasonProviderAuthFailed")],
+  ["provider_rate_limited", plain("timeline.teamAi.reasonProviderRateLimited")],
+  ["provider_failed", plain("timeline.teamAi.reasonProviderFailed")],
 ]);
 
 /**

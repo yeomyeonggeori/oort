@@ -11,6 +11,7 @@ import {EASE_OUT} from '../../../design/motion';
 import {usePalette, useStyles} from '../../../design/theme';
 import {DM_AGENTS, COMETTO_WORK, font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
+import {CircleCutout} from '../../../lib/edgeFade';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
 import {ComettoSpot, wearsCometto, type ComettoTurn} from '../../agents/ComettoSpot';
@@ -29,25 +30,27 @@ import {isUnread, type HomeRow} from './homeRows';
 import type {PinMover} from './usePinOrder';
 
 // =============================================================================
-// 홈 목록의 조각 (#8126, 확정 시안 phone-home-3): 얼굴 · 안 읽은 수 · 한 줄 · 이름을 훑는 줄.
+// 홈 목록의 조각 (#8126, 두 줄 목록 A): 얼굴 · 안 읽은 수 · 한 줄 · 이름을 훑는 줄.
 //
-//   사람 줄   이름 13 → 대표 얼굴과 수 → 고정 · 알림 끔 → 상태 한마디 → 시각  /  말풍선 한 줄 → 안 읽은 수
-//   채널 줄   이름 17 → 고정 · 알림 끔 → 시각              /  「이름: 글」 한 줄 → 안 읽은 수
+//   첫 줄(22)   이름 17 → 여럿이면 수 15 → 대표 얼굴과 수 → 고정 · 알림 끔 14 → 상태 한마디 → 시각 13(오른쪽 끝)
+//   둘째 줄(22) 「이름: 」(흐림) + 마지막 글 15/20 한 줄 말줄임 → 안 읽은 수 22(오른쪽 끝, 시각과 한 줄)
 //
-// - **어느 줄이나 높이가 같다**(`homeRowHeight`). 승인을 기다려도, 에이전트가 일해도, 글이 길어도 늘지 않는다 — 글은 한 줄로 자른다.
+// - 멤버와 채널이 같은 줄 모양이다. **어느 줄이나 높이가 같다**(`homeRowHeight`). 승인을 기다려도, 에이전트가 일해도, 글이 길어도 늘지 않는다.
 // - 승인 단추도, 승인을 뜻하는 색도 줄에는 없다. 그 일은 위의 카드와 인박스가 한다.
-// - 자리가 모자라면 상태 한마디가 통째로 사라지고, 사람의 이름은 마지막에 「…」로 준다. 표시와
-//   시각은 줄지 않는다.
+// - 자리가 모자라면 상태 한마디가 통째로 사라지고, 이름만 「…」로 준다. 수 · 표시 · 시각은 줄지 않는다.
 // =============================================================================
 
 /** 이름을 훑는 줄의 칸과 뜨는 글자(pt). */
 const HOME_LIST = {letter: 22, bigLetter: 58} as const;
 /** 큰 얼굴에서도 점은 이 얼굴의 크기다 — 얼굴에 맞춰 키우면 이름보다 먼저 읽힌다. */
 const DOT_FACE = 32;
+/** 겹친 두 얼굴에서 뒤 얼굴이 파이는 원의 중심(앞 얼굴 중심, 뒤 얼굴 좌표)과 반지름(앞 얼굴 반지름 + 2pt). */
+const GROUP_CUT_CENTER = HOME_PANE.face - HOME_PANE.groupFace / 2;
+const GROUP_CUT_RADIUS = HOME_PANE.groupFace / 2 + HOME_PANE.groupCut;
 
 // ---- 얼굴 -------------------------------------------------------------------------
 
-/** 채널은 # 타일(비공개는 자물쇠), 사람은 동그라미, 에이전트는 둥근 네모다. */
+/** 채널은 # 타일(비공개는 자물쇠), 여럿은 겹친 두 얼굴, 사람은 동그라미, 에이전트는 둥근 네모다. */
 function RowFace({row, directory, ground}: {row: HomeRow; directory: Directory; ground?: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -56,6 +59,20 @@ function RowFace({row, directory, ground}: {row: HomeRow; directory: Directory; 
     return (
       <View style={styles.tile} testID={row.row.isPrivate ? 'home-row-lock' : 'home-row-hash'}>
         <Image source={row.row.isPrivate ? HOME_ICONS.lock : HOME_ICONS.hash} style={styles.tileIcon} />
+      </View>
+    );
+  }
+  const groupFaces = row.row.groupFaceIds;
+  if (groupFaces !== undefined && groupFaces.length >= 2) {
+    const faceGround = ground === undefined ? 'lift' : 'muted';
+    return (
+      <View style={styles.face} testID="home-row-group-face">
+        <CircleCutout x={GROUP_CUT_CENTER} y={GROUP_CUT_CENTER} radius={GROUP_CUT_RADIUS} style={styles.groupBack} testID="home-group-face-back">
+          <Avatar directory={directory} memberId={groupFaces[0]!} size={HOME_PANE.groupFace} squareRadius={HOME_PANE.groupCorner} ground={faceGround} />
+        </CircleCutout>
+        <View style={styles.groupFront} testID="home-group-face-front">
+          <Avatar directory={directory} memberId={groupFaces[1]!} size={HOME_PANE.groupFace} squareRadius={HOME_PANE.groupCorner} ground={faceGround} />
+        </View>
       </View>
     );
   }
@@ -136,7 +153,7 @@ export function HeldRow({moving = false, ...row}: RowBodyProps & {moving?: boole
 /** 얼굴과 두 줄. `ground` 는 떠오른 줄의 바탕이다. 목록의 줄에는 없다. */
 function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground?: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const {muted, handle, title} = row.row;
+  const {muted, handle, title, groupNames, memberCount} = row.row;
   const strong = isUnread(row) && !muted;
   const room = row.kind === 'channel';
   return (
@@ -144,8 +161,10 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
       <RowFace row={row} directory={directory} ground={ground} />
       <View style={styles.grow}>
         <View style={styles.head}>
-          {/* 말풍선이 없는 줄(채널 · 아직 글이 없는 대화)은 이름이 먼저 읽힌다. */}
-          <Text numberOfLines={1} style={[styles.name, room || row.words === null ? styles.nameBig : styles.nameOver, strong && styles.nameUnread]} testID="home-row-name">{title}</Text>
+          <Text numberOfLines={1} style={[styles.name, strong && styles.nameUnread]} testID="home-row-name">{groupNames ?? title}</Text>
+          {memberCount === undefined ? null : (
+            <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={[styles.previewFont, styles.memberCount]} testID="home-row-count">{memberCount}</Text>
+          )}
           <RowAgentTag style={styles.agentCount} agentIds={row.row.agentIds} directory={directory} />
           {pinned ? <Image source={CONV_ICONS.pin} style={styles.mark} testID="home-row-pinned" /> : null}
           {muted ? <Image source={CONV_ICONS.bellOff} style={styles.mark} testID="home-row-muted" /> : null}
@@ -159,29 +178,23 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
           )}
           {row.time === '' ? null : <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.time} testID="home-row-time">{row.time}</Text>}
         </View>
-        {row.words === null ? null : room ? (
-          <View style={styles.roomLine}>
+        {row.words === null ? null : (
+          <View style={styles.sub} testID="home-row-sub">
             {row.worker === null ? (
-              <Text numberOfLines={1} style={[styles.roomWords, strong && styles.roomWordsNew]} testID="home-row-words">{row.words}</Text>
+              <Text numberOfLines={1} style={[styles.previewFont, styles.words, strong && !row.unspoken && styles.wordsNew]} testID="home-row-words">
+                {row.lead === null ? null : <Text style={styles.lead}>{row.lead}</Text>}
+                {row.said}
+              </Text>
             ) : (
-              <View style={styles.roomWork}>
-                <Avatar directory={directory} memberId={row.worker.id} size={HOME_PANE.tinyFace} squareRadius={HOME_PANE.tinyCorner} />
-                <Text numberOfLines={1} style={styles.worker} testID="home-row-words">{row.worker.name}</Text>
+              <View style={styles.work}>
+                {room ? (
+                  <Avatar directory={directory} memberId={row.worker.id} size={HOME_PANE.workFace} squareRadius={HOME_PANE.workCorner} />
+                ) : null}
+                <Text numberOfLines={1} style={[styles.previewFont, styles.worker]} testID="home-row-words">{row.worker.name}</Text>
                 <RespondingDots />
               </View>
             )}
             <RowCount row={row} />
-          </View>
-        ) : (
-          <View style={styles.said}>
-            <View style={[styles.bubble, strong && styles.bubbleNew, ground !== undefined && styles.bubbleHeld, row.unspoken && styles.bubbleUnspoken, row.working && styles.bubbleWorking]} testID="home-row-bubble">
-              <Text numberOfLines={1} style={[styles.bubbleWords, strong && styles.bubbleWordsNew, row.unspoken && styles.lead, row.working && styles.bubbleWordsWorking]} testID="home-row-words">
-                {row.lead === null ? null : <Text style={styles.lead}>{row.lead}</Text>}
-                {row.said}
-              </Text>
-              {row.working ? <RespondingDots /> : null}
-            </View>
-            <View style={styles.saidCount}><RowCount row={row} /></View>
           </View>
         )}
       </View>
@@ -322,7 +335,7 @@ function sameRow(a: HomeRow, b: HomeRow): boolean {
 }
 
 /** 값으로 견줄 수 있게: 새로 지은 배열과 객체는 내용이 같아도 다른 것으로 보인다. */
-const flatRow = (row: HomeRow['row']) => ({...row, emphasis: row.emphasis.chip?.glyphs, agentIds: row.agentIds?.join()});
+const flatRow = (row: HomeRow['row']) => ({...row, emphasis: row.emphasis.chip?.glyphs, agentIds: row.agentIds?.join(), groupFaceIds: row.groupFaceIds?.join()});
 
 function sameFields(a: object | null, b: object | null): boolean {
   if (a === b) return true;
@@ -406,64 +419,50 @@ export function LetterRail({letters, room, onPick}: {
 }
 
 const buildStyles = (color: Palette) => {
-  const {lift, resting} = homeLook(color);
+  const {lift} = homeLook(color);
   return StyleSheet.create({
     face: {width: HOME_PANE.face, height: HOME_PANE.face},
+    groupBack: {position: 'absolute', left: 0, top: 0, width: HOME_PANE.groupFace, height: HOME_PANE.groupFace},
+    groupFront: {position: 'absolute', right: 0, bottom: 0, width: HOME_PANE.groupFace, height: HOME_PANE.groupFace},
     dotRoom: {position: 'absolute', right: 0, bottom: 0, width: DOT_FACE, height: DOT_FACE},
     tile: {
       width: HOME_PANE.face, height: HOME_PANE.face, borderRadius: radius.row, alignItems: 'center', justifyContent: 'center',
       backgroundColor: lift, borderWidth: StyleSheet.hairlineWidth, borderColor: color.border,
     },
     tileRound: {borderRadius: radius.pill},
-    tileIcon: {width: HOME_PANE.icon, height: HOME_PANE.icon, tintColor: color.textMuted},
-    badge: {minWidth: HOME_PANE.count, minHeight: HOME_PANE.count, borderRadius: radius.pill, paddingHorizontal: HOME_PANE.countPadX, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent},
+    tileIcon: {width: HOME_PANE.tileIcon, height: HOME_PANE.tileIcon, tintColor: color.textMuted},
+    badge: {flexShrink: 0, minWidth: HOME_PANE.count, minHeight: HOME_PANE.count, borderRadius: radius.pill, paddingHorizontal: HOME_PANE.countPadX, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent},
     badgeInk: {backgroundColor: color.primary},
     badgeQuiet: {backgroundColor: color.surfaceMuted},
     badgeText: {fontSize: font.meta, lineHeight: line.meta, fontWeight: '700', color: color.onAccent, fontVariant: ['tabular-nums']},
     badgeInkText: {color: color.onPrimary},
     badgeQuietText: {color: color.textMuted},
-    row: {flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: HOME_PANE.padX},
+    row: {flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.faceGap, paddingHorizontal: HOME_PANE.padX},
     rowPressed: {backgroundColor: color.surfacePressed},
     held: {
-      flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md,
+      flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.faceGap, paddingHorizontal: space.md,
       borderRadius: radius.card, boxShadow: color.elevationFloat,
     },
     glow: {backgroundColor: color.surfacePressed},
-    grow: {flex: 1, minWidth: 0},
+    grow: {flex: 1, minWidth: 0, gap: HOME_PANE.lineGap},
     agentCount: {marginLeft: DM_AGENTS.tagBefore - HOME_PANE.headGap},
-    head: {flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.headGap},
-    name: {flexShrink: 1, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text},
-    nameBig: {fontSize: font.heading, lineHeight: line.body},
-    // 말풍선 위의 이름은 말풍선의 둥근 모서리만큼 들어와 선다.
-    nameOver: {paddingLeft: space.xs},
+    head: {flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.headGap, minHeight: line.heading},
+    name: {flexShrink: 1, fontSize: font.heading, lineHeight: line.heading, fontWeight: '600', letterSpacing: HOME_PANE.nameTracking, color: color.text},
     nameUnread: {fontWeight: '700'},
+    previewFont: {fontSize: HOME_PANE.preview, lineHeight: HOME_PANE.previewLine},
+    memberCount: {flexShrink: 0, lineHeight: line.heading, fontWeight: '500', color: color.textMuted, fontVariant: ['tabular-nums']},
     mark: {flexShrink: 0, width: HOME_PANE.mark, height: HOME_PANE.mark, marginRight: HOME_PANE.markPull, tintColor: color.icon},
     handle: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
     noteRoom: {flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap'},
     noteHinge: {width: 0, height: '100%'},
     note: {flexGrow: 1, flexShrink: 1, fontSize: font.meta, lineHeight: line.label, color: color.textMuted},
-    time: {flexShrink: 0, marginLeft: 'auto', paddingLeft: space.xs, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted, fontVariant: ['tabular-nums']},
-    said: {flexDirection: 'row', alignItems: 'flex-end', gap: space.sm, marginTop: HOME_PANE.bubbleTop},
-    saidCount: {flexShrink: 0, marginBottom: HOME_PANE.bubbleCountLift},
-    bubble: {
-      flexShrink: 1, minHeight: HOME_PANE.bubble, flexDirection: 'row', alignItems: 'center', gap: space.sm,
-      paddingHorizontal: HOME_PANE.bubblePadX, paddingVertical: HOME_PANE.bubblePadY,
-      borderRadius: HOME_PANE.bubbleRadius, borderBottomLeftRadius: HOME_PANE.bubbleTail, backgroundColor: resting,
-    },
-    bubbleNew: {backgroundColor: lift, boxShadow: color.elevationRest},
-    bubbleHeld: {backgroundColor: color.surfacePressed, boxShadow: undefined},
-    // 아직 오간 말이 없는 칸: 면 없이 옅은 테두리만 있다.
-    bubbleUnspoken: {backgroundColor: 'transparent', boxShadow: `inset 0 0 0 1px ${color.text}1F`},
-    bubbleWorking: {backgroundColor: color.agentSurface},
-    bubbleWords: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, color: color.text},
-    bubbleWordsNew: {fontWeight: '600'},
-    bubbleWordsWorking: {color: color.agent},
+    time: {flexShrink: 0, marginLeft: 'auto', paddingLeft: HOME_PANE.headGap, fontSize: font.label, lineHeight: line.label, fontWeight: '500', letterSpacing: 0, color: color.textMuted, fontVariant: ['tabular-nums']},
+    sub: {flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.previewGap, minHeight: line.heading},
+    words: {flex: 1, minWidth: 0, color: color.textMuted},
+    wordsNew: {color: color.text},
     lead: {color: color.textMuted},
-    roomLine: {flexDirection: 'row', alignItems: 'center', gap: space.sm},
-    roomWords: {flex: 1, minWidth: 0, fontSize: HOME_PANE.small, lineHeight: line.heading, color: color.textMuted},
-    roomWordsNew: {color: color.text},
-    roomWork: {flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.sm},
-    worker: {flexShrink: 1, fontSize: HOME_PANE.small, lineHeight: line.heading, color: color.agent},
+    work: {flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.workGap},
+    worker: {flexShrink: 1, color: color.agent},
     railSpot: {position: 'absolute', right: 0},
     rail: {width: space.xl + space.md},
     letter: {alignItems: 'center', justifyContent: 'center'},

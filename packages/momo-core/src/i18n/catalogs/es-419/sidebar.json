@@ -29,10 +29,13 @@
   "sidebar.turn.activityRespondingSuffix": " está respondiendo{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": " está en cola{josa, select, final {} other {}}",
   "sidebar.now.stepWaiting": "Esperando una decisión",
-  "sidebar.latest.videos": "{count, plural, one {# video} other {# videos}}",
-  "sidebar.latest.approval": "Solicitud de aprobación",
+  "sidebar.latest.photos": "{count, plural, =1 {(Foto)} other {(# fotos)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(Video)} other {(# videos)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(Archivo)} other {(# archivos)}}",
+  "sidebar.latest.expression": "(Emoticono)",
+  "sidebar.latest.approval": "(Solicitud de aprobación)",
+  "sidebar.latest.inviteLink": "(Enlace de invitación)",
+  "sidebar.latest.card": "(Tarjeta)",
   "sidebar.latest.agentCalledMine": "Llamaste a {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.agentCalledBy": "{actor} llamó a {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.inviteLink": "Enlace de invitación",
-  "sidebar.latest.card": "Tarjeta"
+  "sidebar.latest.agentCalledBy": "{actor} llamó a {agent}{josa, select, final {} other {}}"
 }

@@ -119,7 +119,8 @@ describe('이름과 얼굴', () => {
     expect(seen('dm-duo')).toEqual(['백지안', 2]);
     expect(seen('dm-jian')).toEqual(['백지안', null]);
     // 셋 이상이면 사람의 이름과 사람의 수다.
-    expect(seen('dm-trio')).toEqual(['백지안, 윤서우 · 3명', 1]);
+    expect(seen('dm-trio')).toEqual(['백지안, 윤서우', 1]);
+    expect(inRow('dm-trio').getByTestId('home-row-count')).toHaveTextContent('3');
     // 사람이 나뿐이어도 함께 있는 에이전트는 수로 표시한다.
     expect(seen('dm-mine')).toEqual(['나', 2]);
     const spoken = (id: string) => String(screen.getByTestId(`home-row-${id}`).props.accessibilityLabel);

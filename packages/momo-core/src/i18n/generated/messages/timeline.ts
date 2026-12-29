@@ -785,6 +785,9 @@ export const messageKeys = [
   "timeline.teamAi.reasonCouldNotPropose",
   "timeline.teamAi.reasonOutOfScope",
   "timeline.teamAi.reasonOverBudget",
+  "timeline.teamAi.reasonProviderAuthFailed",
+  "timeline.teamAi.reasonProviderFailed",
+  "timeline.teamAi.reasonProviderRateLimited",
   "timeline.teamAi.reasonRateLimited",
   "timeline.teamAi.reasonSlow",
   "timeline.teamAiDelegate.failed",
@@ -2275,6 +2278,9 @@ export const argumentSpecs = {
     "agent": "string",
     "josa": "string"
   },
+  "timeline.teamAi.reasonProviderAuthFailed": {},
+  "timeline.teamAi.reasonProviderFailed": {},
+  "timeline.teamAi.reasonProviderRateLimited": {},
   "timeline.teamAi.reasonRateLimited": {},
   "timeline.teamAi.reasonSlow": {
     "agent": "string",
@@ -3406,6 +3412,9 @@ export interface MessageArgs {
   "timeline.teamAi.reasonCouldNotPropose": Record<string, never>;
   "timeline.teamAi.reasonOutOfScope": { agent: string; josa: string };
   "timeline.teamAi.reasonOverBudget": { agent: string; josa: string };
+  "timeline.teamAi.reasonProviderAuthFailed": Record<string, never>;
+  "timeline.teamAi.reasonProviderFailed": Record<string, never>;
+  "timeline.teamAi.reasonProviderRateLimited": Record<string, never>;
   "timeline.teamAi.reasonRateLimited": Record<string, never>;
   "timeline.teamAi.reasonSlow": { agent: string; josa: string };
   "timeline.teamAiDelegate.failed": Record<string, never>;

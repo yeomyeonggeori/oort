@@ -2390,6 +2390,24 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "AI 服務拒絕了金鑰"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "AI 服務未能回應"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "觸發了 AI 服務請求上限"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

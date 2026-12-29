@@ -90,30 +90,124 @@ export const catalog: MessageCatalog = {
   "sidebar.latest.approval": [
     {
       "type": 0,
-      "value": "核准請求"
+      "value": "(核准請求)"
     }
   ],
   "sidebar.latest.card": [
     {
       "type": 0,
-      "value": "卡片"
+      "value": "(卡片)"
+    }
+  ],
+  "sidebar.latest.expression": [
+    {
+      "type": 0,
+      "value": "(貼圖)"
+    }
+  ],
+  "sidebar.latest.files": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(檔案)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(檔案 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.inviteLink": [
     {
       "type": 0,
-      "value": "邀請連結"
+      "value": "(邀請連結)"
+    }
+  ],
+  "sidebar.latest.photos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(圖片)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(圖片 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 張)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.videos": [
     {
-      "type": 2,
+      "type": 6,
       "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 部影片"
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(影片)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(影片 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 部)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.now.awaitingApproval": [

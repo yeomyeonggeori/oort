@@ -7405,6 +7405,24 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "The AI service rejected the key"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "The AI service didn't respond"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "Hit the AI service rate limit"
+    }
+  ],
   "timeline.teamAi.reasonRateLimited": [
     {
       "type": 0,

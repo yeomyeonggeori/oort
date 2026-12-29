@@ -29,12 +29,12 @@ export interface HomeRow {
   line: ConversationLine | null;
   /** 이름 아래 한 줄. 아직 모르거나 글이 없으면 `null`. */
   words: string | null;
-  /** 그 줄의 앞부분(「나: 」 · 「이름: 」)과 글. 말풍선은 앞부분을 흐리게 적는다. */
+  /** 그 줄의 앞부분(「나: 」 · 「이름: 」)과 글. 앞부분은 흐리게 적는다. */
   lead: string | null;
   said: string | null;
   /** 상대가 적어 둔 상태 한마디. 1:1 에만 있다. */
   note: string | null;
-  /** 아직 말을 나누지 않은 에이전트. 글 자리의 옅은 칸이 첫 말을 권한다. */
+  /** 아직 말을 나누지 않은 에이전트. 시각 없이 첫 말을 권한다. */
   unspoken: boolean;
   /** 일하는 에이전트가 있으면 그 줄이 마지막 글 대신 선다. */
   working: boolean;
@@ -130,9 +130,26 @@ export function homeRows({sections, lines, working, directory, expressions, self
     else if (worker !== null) sentence = whole(formatMessage('mobile.home.working', {name: worker.displayName}));
     else if (veiled) sentence = whole(book === null ? null : formatMessage('moderation.hidden.text'));
     else if (line !== null) {
-      const said = line.text !== undefined && isExpression(line.text, expressions) ? formatMessage('reply.card.excerptExpression') : conversationLineText(formatMessage, line);
+      const nameOf = (memberId: string) => memberFor(directory, memberId)?.displayName;
+      const said =
+        line.text !== undefined && isExpression(line.text, expressions)
+          ? formatMessage('sidebar.latest.expression')
+          : conversationLineText(formatMessage, line, {viewerId: selfMemberId, nameOf});
       const author = memberFor(directory, line.authorMemberId);
+      // 에이전트를 부른 문장은 이미 누가 불렀는지 말하므로 앞에 「나: 」나 이름을 또 붙이지 않는다.
+      const calledAgent =
+        line.agentCall !== undefined &&
+        line.text === undefined &&
+        line.images + line.videos + line.files === 0 &&
+        line.type !== 'image' &&
+        line.type !== 'video' &&
+        line.type !== 'file' &&
+        Boolean(
+          (line.agentCall.agentMemberId ? nameOf(line.agentCall.agentMemberId)?.trim() : undefined) ||
+            line.agentCall.agentName?.trim(),
+        );
       if (said === null) sentence = whole(null);
+      else if (calledAgent) sentence = whole(said);
       else if (uuidEq(line.authorMemberId, selfMemberId)) sentence = inFrame(text => formatMessage('inbox.mailbox.previewMine', {text}), said);
       else if ((kind === 'channel' || groupDms.has(id)) && author !== null) sentence = inFrame(text => formatMessage('inbox.row.previewAuthor', {author: author.displayName, text}), said);
       else sentence = whole(said);
