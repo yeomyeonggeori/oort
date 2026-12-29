@@ -67,7 +67,7 @@ end
 
 exit 1 unless check_env.call(wf['env'])
 
-%w[security_pack_1 security_pack_2].each do |jname|
+%w[security_pack_1 security_pack_2 security_pack_3].each do |jname|
   job = jobs[jname]
   exit 1 unless job.is_a?(Hash)
   exit 1 unless check_env.call(job['env'])
@@ -94,18 +94,21 @@ end
 exit 0
 RUBY
 wired() { # <workflow 파일>
-  local f="$1" j1 j2 old gate neg_cnt
+  local f="$1" j1 j2 j3 old gate neg_cnt
   j1="$(awk '/^  security_pack_1:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
   j2="$(awk '/^  security_pack_2:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  j3="$(awk '/^  security_pack_3:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
   old="$(awk '/^  security_pack:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
   gate="$(awk '/^  gate:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
   [ -n "$j1" ] && [ -n "$j2" ] && [ -z "$old" ] && [ -n "$gate" ] || return 1
-  grep -Fq '    name: Security pack (1/2)' <<<"$j1" || return 1
-  grep -Fq '    name: Security pack (2/2)' <<<"$j2" || return 1
-  grep -Fq 'SECURITY_PACK_SHARD=1/2 ' <<<"$j1" || return 1
-  grep -Fq 'SECURITY_PACK_SHARD=2/2 ' <<<"$j2" || return 1
+  grep -Fq '    name: Security pack (1/3)' <<<"$j1" || return 1
+  grep -Fq '    name: Security pack (2/3)' <<<"$j2" || return 1
+  grep -Fq '    name: Security pack (3/3)' <<<"$j3" || return 1
+  grep -Fq 'SECURITY_PACK_SHARD=1/3 ' <<<"$j1" || return 1
+  grep -Fq 'SECURITY_PACK_SHARD=2/3 ' <<<"$j2" || return 1
+  grep -Fq 'SECURITY_PACK_SHARD=3/3 ' <<<"$j3" || return 1
   local job
-  for job in "$j1" "$j2"; do
+  for job in "$j1" "$j2" "$j3"; do
     # #7275: 배포 DB 와 같은 digest 고정 이미지만(떠다니는 태그 금지). 핀이 저장소 전체에서 하나인지는
     # scripts/tests/test_postgres_version_floor.py 가 잰다.
     grep -Eq '^        image: pgvector/pgvector:[0-9.]+-pg18-trixie@sha256:[0-9a-f]{64}$' <<<"$job" || return 1
@@ -113,30 +116,35 @@ wired() { # <workflow 파일>
     grep -Fq '      ran: ${{ steps.run_pack.outputs.ran }}' <<<"$job" || return 1
     grep -Fq '      expected: ${{ steps.run_pack.outputs.expected }}' <<<"$job" || return 1
     grep -Fq 'scripts/security_pack.sh lint' <<<"$job" || return 1
-    grep -Fxq '          save-if: false' <<<"$job" || return 1
+    grep -Fq 'uses: actions/cache/restore@' <<<"$job" || return 1
     grep -Fq 'scripts/security_pack.sh setup' <<<"$job" || return 1
     grep -Fq 'SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run' <<<"$job" || return 1
     grep -Fq 'secrets.' <<<"$job" && return 1
     grep -Eq 'continue-on-error|\|\| *true' <<<"$job" && return 1
   done
   # 음성 대조는 한 조각(security_pack_2)에서만 정확히 한 번 돈다(0회·2회 모두 빨강).
-  neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$j1"$'\n'"$j2" | grep -Fc 'scripts/security_pack.sh negative' || true)"
+  neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$j1"$'\n'"$j2"$'\n'"$j3" | grep -Fc 'scripts/security_pack.sh negative' || true)"
   [ "$neg_cnt" = 1 ] || return 1
   grep -Ev '^[[:space:]]*#' <<<"$j2" | grep -Fq 'scripts/security_pack.sh negative' || return 1
   grep -Fq '      - security_pack_1' <<<"$gate" || return 1
   grep -Fq '      - security_pack_2' <<<"$gate" || return 1
+  grep -Fq '      - security_pack_3' <<<"$gate" || return 1
   grep -Fq 'SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}' <<<"$gate" || return 1
   grep -Fq 'SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_3_RESULT: ${{ needs.security_pack_3.result }}' <<<"$gate" || return 1
   grep -Fq 'SECURITY_PACK_1_RAN: ${{ needs.security_pack_1.outputs.ran }}' <<<"$gate" || return 1
   grep -Fq 'SECURITY_PACK_2_RAN: ${{ needs.security_pack_2.outputs.ran }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_3_RAN: ${{ needs.security_pack_3.outputs.ran }}' <<<"$gate" || return 1
   grep -Fq 'SECURITY_PACK_1_EXPECTED: ${{ needs.security_pack_1.outputs.expected }}' <<<"$gate" || return 1
   grep -Fq 'SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_3_EXPECTED: ${{ needs.security_pack_3.outputs.expected }}' <<<"$gate" || return 1
   grep -Fq '"$SECURITY_PACK_1_RESULT" security_pack_1' <<<"$gate" || return 1
   grep -Fq '"$SECURITY_PACK_2_RESULT" security_pack_2' <<<"$gate" || return 1
-  # 조각 수 2 와 두 조각의 expected·ran 을 모두 넘기는 부름이어야 한다(#8031: 웹과 함께 쓰는 함수로 바뀜).
-  grep -Eq "^            verify_shard_union security_pack '[^']+' 2 \\\\$" <<<"$gate" || return 1
-  grep -Fxq '              "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" \' <<<"$gate" || return 1
-  grep -Fxq '              "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"' <<<"$gate" || return 1
+  grep -Fq '"$SECURITY_PACK_3_RESULT" security_pack_3' <<<"$gate" || return 1
+  # 조각 수 3 과 세 조각의 expected·ran 을 모두 넘기는 부름이어야 한다(#8031: 웹과 함께 쓰는 함수로 바뀜).
+  grep -Eq "^            verify_shard_union security_pack '[^']+' 3 \\\\$" <<<"$gate" || return 1
+  grep -Fxq '              "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" "$SECURITY_PACK_3_EXPECTED" \' <<<"$gate" || return 1
+  grep -Fxq '              "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN" "$SECURITY_PACK_3_RAN"' <<<"$gate" || return 1
   grep -Eq '^  (pull_request_target|workflow_run):' "$f" && return 1
   ruby -ryaml -e "$PACK_ISOLATED_DB_RB" -- "$f" || return 1
   return 0
@@ -149,9 +157,10 @@ mut() { # <이름> <sed 식>
 }
 mut gate-drops-pack-1 's/^      - security_pack_1$/      - rust/'
 mut gate-drops-pack-2 's/^      - security_pack_2$/      - rust/'
+mut gate-drops-pack-3 's/^      - security_pack_3$/      - rust/'
 mut no-negative 's#scripts/security_pack.sh negative#true#'
 mut duplicate-negative $'s#echo "expected=\$expected"#echo "expected=\$expected"\\\n      - run: scripts/security_pack.sh negative#'
-mut same-shard 's#SECURITY_PACK_SHARD=2/2 #SECURITY_PACK_SHARD=1/2 #'
+mut same-shard 's#SECURITY_PACK_SHARD=2/3 #SECURITY_PACK_SHARD=1/3 #'
 mut wrong-image 's#image: pgvector/pgvector:#image: postgres:#'
 mut floating-image 's#pgvector/pgvector:[0-9.]*-pg18-trixie@sha256:[0-9a-f]*#pgvector/pgvector:pg18#'
 mut no-setup 's#scripts/security_pack.sh setup#true#'
@@ -162,11 +171,11 @@ mut union-one-shard-twice 's#"$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"#"$SEC
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
-mut pack-save-if-dispatch $'s#^          save-if: false$#          save-if: ${{ github.event_name != '\''pull_request'\'' }}#'
+mut pack-writes-cache 's#actions/cache/restore@#actions/cache/save@#'
 mut pack-env-jobs-1 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_JOBS: 1#'
 mut pack-env-target-db-0 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_TARGET_DB: 0#'
 mut pack-step-env-target-db-0 $'s#^        id: run_pack$#        id: run_pack\\\n        env:\\\n          SECURITY_PACK_TARGET_DB: "0"#'
-mut pack-run-export-jobs-1 $'s#^          SECURITY_PACK_SHARD=2/2 #          export SECURITY_PACK_JOBS=1\\\n          SECURITY_PACK_SHARD=2/2 #'
+mut pack-run-export-jobs-1 $'s#^          SECURITY_PACK_SHARD=2/3 #          export SECURITY_PACK_JOBS=1\\\n          SECURITY_PACK_SHARD=2/3 #'
 mut wf-env-target-db-0 $'s#^jobs:$#env:\\\n  SECURITY_PACK_TARGET_DB: 0\\\n\\\njobs:#'
 # 양성 대조: 병렬 수 >= 2 · 대상 DB = 1 을 명시한 사본은 초록이어야 한다.
 awk '/^  security_pack_2:$/{on=1} on&&/^  [a-z0-9_]+:$/&&!/^  security_pack_2:$/{on=0} {print} on&&/^      CARGO_PROFILE_TEST_DEBUG: line-tables-only$/{print "      SECURITY_PACK_JOBS: 2"; print "      SECURITY_PACK_TARGET_DB: 1"}' "$WF" >"$TMP/wf-safe-parallel-env.yml"
@@ -1008,6 +1017,14 @@ check_shard_partition() { # <라벨> <선택 파일 경로> <루트 경로> <패
 }
 check_shard_partition real "$REPO_ROOT/infra/security-pack/selection.txt" "$REPO_ROOT" "$PACK" \
   || fail "조각 분할: 진짜 선택 목록의 1/2 + 2/2 분할이 어긋났어요"
+# The three CI shards must cover the same set, including any unmeasured modules.
+for i in 1 2 3; do
+  SECURITY_PACK_SHARD="$i/3" "$PACK" list >"$TMP/ci-$i"
+  [ -s "$TMP/ci-$i" ] || fail "빈 조각 $i/3"
+done
+LC_ALL=C sort "$TMP/ci-1" "$TMP/ci-2" "$TMP/ci-3" >"$TMP/ci-union"
+cmp "$TMP/part-real/all" "$TMP/ci-union" || fail "세 조각의 합이 전량과 달라요"
+grep -Fxq 'momo-db tenant_catalog_pg' "$TMP/ci-2" || fail "음성 대조 모듈이 빠졌어요"
 # 2) 새 줄 추가 가드(홀수/짝수 길이 모두): 새 대상이 생기면 정확히 한 조각에만 들어간다(0개·2개 금지).
 sel_add1="$TMP/real-plus-1.txt"
 cp "$REPO_ROOT/infra/security-pack/selection.txt" "$sel_add1"
@@ -1032,7 +1049,9 @@ add1_n="$(SECURITY_PACK_SELECTION="$sel_add1" SECURITY_PACK_SHARD='' "$PACK" lis
 [ "$add1_n" = "$((base_n + 1))" ] || fail "조각 분할 사보타주: sel_add1 크기($add1_n)가 기본(${base_n})+1 과 달라요"
 m_shard="$TMP/mut-shard-drop"
 mkdir -p "$m_shard/scripts"
-sed "s/((NR - 1) % total) + 1 == idx/NR < ${add1_n} \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard/scripts/security_pack.sh"
+mkdir -p "$m_shard/infra/security-pack"
+cp "$REPO_ROOT/infra/security-pack/modules.py" "$m_shard/infra/security-pack/"
+sed "s/entries | python3/entries | sed '${add1_n}d' | python3/" "$PACK" >"$m_shard/scripts/security_pack.sh"
 chmod +x "$m_shard/scripts/security_pack.sh"
 cmp -s "$PACK" "$m_shard/scripts/security_pack.sh" && fail "조각 분할 사보타주: 변이가 적용되지 않았어요"
 if out_ms="$(check_shard_partition sabotage "$sel_add1" "$REPO_ROOT" "$m_shard/scripts/security_pack.sh" 2>&1)"; then
@@ -1048,7 +1067,9 @@ short_n="$(SECURITY_PACK_SELECTION="$sel_short" SECURITY_PACK_SHARD='' "$PACK" l
 [ "$short_n" = 11 ] || fail "조각 분할 사보타주(축소 목록): 크기가 11이어야 해요 — $short_n"
 m_shard_s="$TMP/mut-shard-drop-short"
 mkdir -p "$m_shard_s/scripts"
-sed "s/((NR - 1) % total) + 1 == idx/NR < ${short_n} \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard_s/scripts/security_pack.sh"
+mkdir -p "$m_shard_s/infra/security-pack"
+cp "$REPO_ROOT/infra/security-pack/modules.py" "$m_shard_s/infra/security-pack/"
+sed "s/entries | python3/entries | sed '${short_n}d' | python3/" "$PACK" >"$m_shard_s/scripts/security_pack.sh"
 chmod +x "$m_shard_s/scripts/security_pack.sh"
 if out_mss="$(check_shard_partition sabotage-short "$sel_short" "$REPO_ROOT" "$m_shard_s/scripts/security_pack.sh" 2>&1)"; then
   fail "조각 분할 사보타주(축소 목록): 새 줄(${short_n}번째)을 떨어뜨린 변이가 초록이에요"

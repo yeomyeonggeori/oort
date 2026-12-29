@@ -1223,11 +1223,14 @@ docs_pr_step_rule() {
       ;;
     "PR CI track/contract wiring regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE=".github/workflows/* | scripts/security_pack.sh | scripts/rust_pr_test_targets.py | scripts/verify_policy_integrity.sh | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | scripts/tests/test_rotation_bound.py | clients/web/scripts/shard.mjs | scripts/tests/fixtures/advisories/* | scripts/tests/fixtures/policy-integrity/* | docs/REVIEW.md | AGENTS.md | server-rust/* | clients/desktop/src-tauri/* | (+ 10 Rust external-input anchors)"
+      DOCS_STEP_RULE=".github/workflows/* | scripts/security_pack.sh | scripts/rust_pr_test_targets.py | scripts/rust_ci_cache.py | scripts/tests/test_rust_ci_cache.py | scripts/mobile_test_lists.mjs | scripts/verify_policy_integrity.sh | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | scripts/tests/test_rotation_bound.py | clients/web/scripts/shard.mjs | scripts/tests/fixtures/advisories/* | scripts/tests/fixtures/policy-integrity/* | docs/REVIEW.md | AGENTS.md | server-rust/* | clients/desktop/src-tauri/* | (+ 10 Rust external-input anchors)"
       DOCS_STEP_PATTERNS=(
         ".github/workflows/*"
         "scripts/security_pack.sh"
         "scripts/rust_pr_test_targets.py"
+        "scripts/rust_ci_cache.py"
+        "scripts/tests/test_rust_ci_cache.py"
+        "scripts/mobile_test_lists.mjs"
         "scripts/verify_policy_integrity.sh"
         "scripts/tests/test_pr_ci_guardrails.sh"
         "scripts/tests/test_rotation_bound.py"

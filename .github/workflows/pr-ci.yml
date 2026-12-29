@@ -264,7 +264,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/migrate\.sh$|scripts/check_migration_numbers\.sh$|scripts/migration_number\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|scripts/openapi_parts\.py$|scripts/openapi_shape_check\.py$|scripts/tests/test_openapi_parts\.py$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/rust/Caddyfile[^/]*$|infra/railway/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/features/settings/model\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/expressions/fixtureData\.json$|packages/momo-core/src/features/messengerMap/generated/messengerMap\.json$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/rust_ci_cache\.py$|scripts/tests/test_rust_ci_cache\.py$|scripts/migrate\.sh$|scripts/check_migration_numbers\.sh$|scripts/migration_number\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|scripts/openapi_parts\.py$|scripts/openapi_shape_check\.py$|scripts/tests/test_openapi_parts\.py$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/rust/Caddyfile[^/]*$|infra/railway/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/features/settings/model\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/expressions/fixtureData\.json$|packages/momo-core/src/features/messengerMap/generated/messengerMap\.json$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -275,7 +275,7 @@ jobs:
           #     `capabilities/default.json`을 읽어 번들이 기대는 권한(창 끌기·알림 확인 등)이 셸에 있는지 본다.
           #   · `scripts/design_preflight_*` — `node_web` 잡이 돌리는 웹·코어 디자인 사전 검사(#6314).
           lane_hit \
-            '^(clients/web/|clients/mobile/|packages/|server/Fixtures/|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|clients/desktop/src-tauri/tests/fixtures/|clients/desktop/src-tauri/capabilities/|package\.json$|package-lock\.json$|scripts/check_npm_licenses\.mjs$|scripts/design_preflight_(web\.sh|web_strings\.mjs|core\.mjs|ast\.mjs|phone_strings\.mjs|names\.(mjs|digests))$|\.github/workflows/pr-ci\.yml$)' \
+            '^(scripts/mobile_test_lists\.mjs$|clients/web/|clients/mobile/|packages/|server/Fixtures/|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|clients/desktop/src-tauri/tests/fixtures/|clients/desktop/src-tauri/capabilities/|package\.json$|package-lock\.json$|scripts/check_npm_licenses\.mjs$|scripts/design_preflight_(web\.sh|web_strings\.mjs|core\.mjs|ast\.mjs|phone_strings\.mjs|names\.(mjs|digests))$|\.github/workflows/pr-ci\.yml$)' \
             && node=true
 
           # 정책 레인(#4696 · #6314에서 Rust 레인과 분리) — `policy` 잡의 핵심 정책·계약 회귀 8개가 읽는
@@ -856,10 +856,27 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      - id: target_key
+        run: python3 scripts/rust_ci_cache.py key >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            server-rust/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.target_key.outputs.key }}
+          restore-keys: ${{ steps.target_key.outputs.prefix }}
+
+      - name: 같은 내용의 파일만 빌드 전 시각으로 복원
+        run: python3 scripts/rust_ci_cache.py restore
 
       - name: 툴체인 확인(러너 사전설치 stable)
         # rustup 툴체인 액션을 쓰지 않는다. 레포에 rust-toolchain.toml이 없고
@@ -894,21 +911,6 @@ jobs:
       - name: PR Rust 시험 대상 자동 분류 가드(#6388)
         run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml
 
-      # 캐시는 읽기만 한다(#5494). 저장은 기준 브랜치 push 때 `ci-cache-warm.yml` 의 `rust` 잡이 하고, PR 이 저장하면 PR 전용
-      # 범위라 다른 PR 이 못 읽고 한도(10GB)만 채운다. shared-key·workspaces·위 `env:`·아래 컴파일 명령은 그 잡과 글자 그대로
-      # 같아야 키가 맞는다(rust-cache 키 = shared-key + rustc·`CARGO*` 환경 해시 + 이 workspaces 의 락 해시).
-      # `security_pack_1`·`security_pack_2`(데우기 `security_pack`)와 키를 합치지 않은 이유(컴파일 설정이 다르다)는 그 파일 머리 주석에 있다.
-      - name: cargo 캐시(레지스트리 + target)
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        with:
-          workspaces: |
-            server-rust
-            clients/desktop/src-tauri
-          shared-key: oort-rust-test
-          # 수동 실행에서만 저장한다. 트랙 push 확인(#6809)도 `push` 이벤트로 이 잡을 돌지만 저장하지 않는다 — 기준 브랜치
-          # 캐시를 저장하는 곳은 `ci-cache-warm.yml` 하나다(같은 키를 두 곳이 먼저 저장하려고 다투지 않게).
-          save-if: ${{ github.event_name == 'workflow_dispatch' }}
-
       # --all-targets로 lib, bin, 통합 시험과 예제를 함께 컴파일한다.
       # **nextest 는 doc 시험을 돌리지 않는다.** 이 워크스페이스에는 지금 doc 시험이 0개다(이전 로그의 `Doc-tests … running 0 tests`
       # 33개 크레이트; 문서 주석의 코드 펜스는 전부 ```text·```json 이라 rustdoc 이 시험으로 돌리지 않는다). 실행되는 펜스(info 가 없거나
@@ -937,23 +939,14 @@ jobs:
         # `check licenses`만 돈다(advisories/bans는 #1225 스코프 밖).
         run: scripts/check_cargo_licenses.sh
 
-  # ── ②-b 보안 팩 레인 (#4241 SEC-03 · #6389 2분할 병렬) ─────────────────────
-  # 위의 `rust` 잡은 DB 시험을 전부 `#[ignore]`라 돌리지 못한다(그래서 RLS·인증·승인·푸시·
-  # 첨부·웹훅 시험이 PR 증거에 없었다). 두 잡(`security_pack_1`·`security_pack_2`)이
-  # 각각 배포 DB 와 같은 digest 고정 pgvector 서비스 컨테이너(#7275)에 마이그레이션 + bootstrap_roles.sql 을 얹고,
-  # infra/security-pack/selection.txt 를 `SECURITY_PACK_SHARD=1/2`·`2/2`로 나눠 나란히 돌린다.
-  # 대상은 하나도 줄이지 않으며, 각 잡이 통과 확인된 대상 목록(`ran`)과 전량 기준 목록(`expected`)을
-  # `outputs`로 넘겨 `PR CI gate`가 합집합 == 전량(빠진 것 0 · 겹친 것 0 · 선택 밖 0)을 기계로 대조한다.
-  # 음성 대조(`negative`)는 `momo-db/tenant_catalog_pg`가 배정된 `security_pack_2`에서 setup 완료된
-  # 깨끗한 DB 를 템플릿 복제해 한 번만 돌린다. 나머지 PG 시험은 야간 잡(security-nightly.yml) 몫이다.
-  # 시크릿 없음: `pull_request` + `contents: read`, DB 비밀번호는 일회용 서비스 컨테이너 것.
-  # 필수 컨텍스트는 `PR CI gate` 하나다 — 두 조각 중 하나라도 실패·건너뜀·취소되거나 합집합이 어긋나면 빨강.
+  # 시간순으로 나눈 세 조각이 각각 새 PG에서 시험한다. gate가 실제 통과 목록과
+  # 전량을 대조한다. tenant_catalog_pg와 음성 대조는 조각 2에서 함께 돈다.
   security_pack_1:
-    name: Security pack (1/2)
+    name: Security pack (1/3)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    # 행 방지 안전장치. 2분할 뒤에도 콜드 캐시 여유를 남긴다.
+    # 행 방지 안전장치. 3분할 뒤에도 콜드 캐시 여유를 남긴다.
     timeout-minutes: 30
     outputs:
       ran: ${{ steps.run_pack.outputs.ran }}
@@ -975,11 +968,12 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
+      SECURITY_PACK_WORKSPACE: '1'
       DATABASE_URL: postgres://momo:momo@localhost:5432/momo
       # 시험 빌드의 디버그 정보를 줄인다(#5495, F5 — `rust` 잡의 #5182 와 같은 값). `line-tables-only` 는 패닉의 파일:줄을 남긴다.
-      # 이 값은 rust-cache 키의 환경 해시에도 들어가서, `ci-cache-warm.yml` 의 `security_pack` 잡 `env:` 와 글자 그대로 같아야 한다.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -991,28 +985,34 @@ jobs:
       - name: 선택 목록 + 격리 목록 lint (DB 없이)
         run: scripts/security_pack.sh lint
 
-      # 캐시는 읽기만 한다(#5494 · #6443). 저장은 `ci-cache-warm.yml` 의 `security_pack` 잡만 하고, 그 잡은 선택 목록 전량 쌍을
-      # `--no-run` 으로 컴파일해 둔다. 두 조각은 수동 실행(`workflow_dispatch`)을 포함해 절대 저장하지 않는다(`save-if: false`) —
-      # 절반만 빌드한 캐시가 같은 `shared-key`(`oort-security-pack`)로 저장되는 것을 막는다.
-      - name: cargo 캐시(레지스트리 + target)
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - id: target_key
+        run: python3 scripts/rust_ci_cache.py key >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          workspaces: server-rust
-          shared-key: oort-security-pack
-          save-if: false
+          path: |
+            server-rust/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.target_key.outputs.key }}
+          restore-keys: ${{ steps.target_key.outputs.prefix }}
+
+      - name: 같은 내용의 파일만 빌드 전 시각으로 복원
+        run: python3 scripts/rust_ci_cache.py restore
 
       - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
         run: |
           psql --version
           scripts/security_pack.sh setup
 
-      - name: 보안 팩 시험 1/2 (--ignored --test-threads=1)
+      - name: 보안 팩 시험 1/3 (--ignored --test-threads=1)
         id: run_pack
         run: |
           set -euo pipefail
           ran_file="$RUNNER_TEMP/security-pack-ran.txt"
           rm -f "$ran_file"
-          SECURITY_PACK_SHARD=1/2 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run
+          SECURITY_PACK_SHARD=1/3 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run
           ran="$(tr '\n' ' ' < "$ran_file" | awk '{$1=$1; print}')"
           expected="$(SECURITY_PACK_SHARD='' scripts/security_pack.sh list | awk '{print $1 "/" $2}' | LC_ALL=C sort | tr '\n' ' ' | awk '{$1=$1; print}')"
           [ -n "$ran" ] || { echo "::error::security_pack_1 ran list is empty" >&2; exit 1; }
@@ -1023,7 +1023,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   security_pack_2:
-    name: Security pack (2/2)
+    name: Security pack (2/3)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
@@ -1048,9 +1048,11 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
+      SECURITY_PACK_WORKSPACE: '1'
       DATABASE_URL: postgres://momo:momo@localhost:5432/momo
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1059,25 +1061,34 @@ jobs:
       - name: 선택 목록 + 격리 목록 lint (DB 없이)
         run: scripts/security_pack.sh lint
 
-      - name: cargo 캐시(레지스트리 + target)
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+      - id: target_key
+        run: python3 scripts/rust_ci_cache.py key >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          workspaces: server-rust
-          shared-key: oort-security-pack
-          save-if: false
+          path: |
+            server-rust/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.target_key.outputs.key }}
+          restore-keys: ${{ steps.target_key.outputs.prefix }}
+
+      - name: 같은 내용의 파일만 빌드 전 시각으로 복원
+        run: python3 scripts/rust_ci_cache.py restore
 
       - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
         run: |
           psql --version
           scripts/security_pack.sh setup
 
-      - name: 보안 팩 시험 2/2 (--ignored --test-threads=1)
+      - name: 보안 팩 시험 2/3 (--ignored --test-threads=1)
         id: run_pack
         run: |
           set -euo pipefail
           ran_file="$RUNNER_TEMP/security-pack-ran.txt"
           rm -f "$ran_file"
-          SECURITY_PACK_SHARD=2/2 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run
+          SECURITY_PACK_SHARD=2/3 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run
           ran="$(tr '\n' ' ' < "$ran_file" | awk '{$1=$1; print}')"
           expected="$(SECURITY_PACK_SHARD='' scripts/security_pack.sh list | awk '{print $1 "/" $2}' | LC_ALL=C sort | tr '\n' ' ' | awk '{$1=$1; print}')"
           [ -n "$ran" ] || { echo "::error::security_pack_2 ran list is empty" >&2; exit 1; }
@@ -1088,7 +1099,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # #6389: 음성 대조는 한 번만 돈다. setup 이 준비한 깨끗한 DB 를 템플릿 복제하고,
-      # 2/2 조각에서 이미 빌드한 momo-db/tenant_catalog_pg 를 그대로 재사용한다.
+      # 2/3 조각에서 이미 빌드한 momo-db/tenant_catalog_pg 를 그대로 재사용한다.
       - name: 음성 대조 — FORCE 없는 테넌트 테이블이면 tenant_catalog_pg 가 빨강
         run: scripts/security_pack.sh negative
 
@@ -1097,6 +1108,82 @@ jobs:
       # PG 가 있는 줄이 여기뿐이라 정책 레인이 아니라 이 조각에서 돈다(DATABASE_URL 없으면 이 시험은 exit 2 = 빨강).
       - name: RLS FORCE 카탈로그 확인 빨강 증명(verify_rls.sh)
         run: bash scripts/tests/test_verify_rls_catalog.sh
+
+  security_pack_3:
+    name: Security pack (3/3)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      ran: ${{ steps.run_pack.outputs.ran }}
+      expected: ${{ steps.run_pack.outputs.expected }}
+    services:
+      postgres:
+        # 배포 DB(infra/rust/docker-compose.rust.yml · infra/railway/railway.json)와 같은 digest 핀(#7275).
+        # 떠다니는 :pg18 태그는 기반 OS·tzdata 판이 말없이 바뀐다. 판 올리기는 의존성 갱신 칸에서 핀 전부를 함께.
+        image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0
+        env:
+          POSTGRES_USER: momo
+          POSTGRES_PASSWORD: momo
+          POSTGRES_DB: momo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U momo -d momo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      SECURITY_PACK_WORKSPACE: '1'
+      DATABASE_URL: postgres://momo:momo@localhost:5432/momo
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 선택 목록 + 격리 목록 lint (DB 없이)
+        run: scripts/security_pack.sh lint
+
+      - id: target_key
+        run: python3 scripts/rust_ci_cache.py key >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            server-rust/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.target_key.outputs.key }}
+          restore-keys: ${{ steps.target_key.outputs.prefix }}
+
+      - name: 같은 내용의 파일만 빌드 전 시각으로 복원
+        run: python3 scripts/rust_ci_cache.py restore
+
+      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
+        run: |
+          psql --version
+          scripts/security_pack.sh setup
+
+      - name: 보안 팩 시험 3/3 (--ignored --test-threads=1)
+        id: run_pack
+        run: |
+          set -euo pipefail
+          ran_file="$RUNNER_TEMP/security-pack-ran.txt"
+          rm -f "$ran_file"
+          SECURITY_PACK_SHARD=3/3 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run
+          ran="$(tr '\n' ' ' < "$ran_file" | awk '{$1=$1; print}')"
+          expected="$(SECURITY_PACK_SHARD='' scripts/security_pack.sh list | awk '{print $1 "/" $2}' | LC_ALL=C sort | tr '\n' ' ' | awk '{$1=$1; print}')"
+          [ -n "$ran" ] || { echo "::error::security_pack_3 ran list is empty" >&2; exit 1; }
+          [ -n "$expected" ] || { echo "::error::security_pack expected list is empty" >&2; exit 1; }
+          {
+            echo "ran=$ran"
+            echo "expected=$expected"
+          } >> "$GITHUB_OUTPUT"
 
   # ── ③ Node 레인 — 트리별 3잡 (#4696) ─────────────────────────────────────
   # npm 라이선스 게이트 + 타입체크 3트리 + 단위 테스트 3트리를 트리마다 한 잡으로 나눴다
@@ -1361,6 +1448,9 @@ jobs:
     # 행 방지용 상한. 시험이 11,370개로 늘어 jest만 5~9분이고(2026-12-26, 열세 번), 느린 기계에서는 두세 배가 걸려
     # 15분 상한이 멀쩡한 PR을 껐다.
     timeout-minutes: 30
+    outputs:
+      ran: ${{ steps.lists.outputs.ran }}
+      expected: ${{ steps.lists.outputs.expected }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -1392,7 +1482,92 @@ jobs:
         run: npm --prefix clients/mobile run lint -- --quiet
 
       - name: test — clients/mobile (jest)
-        run: npm --prefix clients/mobile run test
+        run: npm --prefix clients/mobile run test -- --silent --shard=1/3 --json --outputFile="$RUNNER_TEMP/mobile.json"
+
+      - id: lists
+        run: node scripts/mobile_test_lists.mjs
+
+  node_mobile_2:
+    name: TS mobile — 단위 시험 (2/3)
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    # 행 방지용 상한. 시험이 11,370개로 늘어 jest만 5~9분이고(2026-12-26, 열세 번), 느린 기계에서는 두세 배가 걸려
+    # 15분 상한이 멀쩡한 PR을 껐다.
+    timeout-minutes: 30
+    outputs:
+      ran: ${{ steps.lists.outputs.ran }}
+      expected: ${{ steps.lists.outputs.expected }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: npm 캐시 복원(읽기 전용 — 저장은 ci-cache-warm.yml)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: oort-npm-${{ runner.os }}-${{ runner.arch }}-mobile-${{ hashFiles('package-lock.json', 'clients/mobile/package-lock.json') }}
+          restore-keys: |
+            oort-npm-${{ runner.os }}-${{ runner.arch }}-mobile-
+
+      - name: npm ci (워크스페이스 루트 = packages/momo-core)
+        run: npm ci
+
+      - name: npm ci (clients/mobile)
+        run: npm ci --prefix clients/mobile
+
+      - name: test — clients/mobile (jest)
+        run: npm --prefix clients/mobile run test -- --silent --shard=2/3 --json --outputFile="$RUNNER_TEMP/mobile.json"
+
+      - id: lists
+        run: node scripts/mobile_test_lists.mjs
+
+  node_mobile_3:
+    name: TS mobile — 단위 시험 (3/3)
+    needs: changes
+    if: needs.changes.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    # 행 방지용 상한. 시험이 11,370개로 늘어 jest만 5~9분이고(2026-12-26, 열세 번), 느린 기계에서는 두세 배가 걸려
+    # 15분 상한이 멀쩡한 PR을 껐다.
+    timeout-minutes: 30
+    outputs:
+      ran: ${{ steps.lists.outputs.ran }}
+      expected: ${{ steps.lists.outputs.expected }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: npm 캐시 복원(읽기 전용 — 저장은 ci-cache-warm.yml)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.npm
+          key: oort-npm-${{ runner.os }}-${{ runner.arch }}-mobile-${{ hashFiles('package-lock.json', 'clients/mobile/package-lock.json') }}
+          restore-keys: |
+            oort-npm-${{ runner.os }}-${{ runner.arch }}-mobile-
+
+      - name: npm ci (워크스페이스 루트 = packages/momo-core)
+        run: npm ci
+
+      - name: npm ci (clients/mobile)
+        run: npm ci --prefix clients/mobile
+
+      - name: test — clients/mobile (jest)
+        run: npm --prefix clients/mobile run test -- --silent --shard=3/3 --json --outputFile="$RUNNER_TEMP/mobile.json"
+
+      - id: lists
+        run: node scripts/mobile_test_lists.mjs
 
   # ── ③-a Maestro 흐름 문법 레인 (#5081 · #6314 별도 경로 잡으로 분리) ─────
   # 폰 흐름의 문법 오류 — 머리 `---` 누락(#4869), 숫자 칸의 자리표시자(#5081) — 를
@@ -1670,11 +1845,14 @@ jobs:
       - rust_inputs
       - security_pack_1
       - security_pack_2
+      - security_pack_3
       - node_core
       - node_web
       - node_web_test_1
       - node_web_test_2
       - node_mobile
+      - node_mobile_2
+      - node_mobile_3
       - maestro_syntax
     if: always()
     runs-on: ubuntu-latest
@@ -1695,6 +1873,9 @@ jobs:
       RUST_RESULT: ${{ needs.rust.result }}
       SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}
       SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}
+      SECURITY_PACK_3_RESULT: ${{ needs.security_pack_3.result }}
+      SECURITY_PACK_3_RAN: ${{ needs.security_pack_3.outputs.ran }}
+      SECURITY_PACK_3_EXPECTED: ${{ needs.security_pack_3.outputs.expected }}
       SECURITY_PACK_1_RAN: ${{ needs.security_pack_1.outputs.ran }}
       SECURITY_PACK_2_RAN: ${{ needs.security_pack_2.outputs.ran }}
       SECURITY_PACK_1_EXPECTED: ${{ needs.security_pack_1.outputs.expected }}
@@ -1708,6 +1889,14 @@ jobs:
       NODE_WEB_TEST_1_EXPECTED: ${{ needs.node_web_test_1.outputs.expected }}
       NODE_WEB_TEST_2_EXPECTED: ${{ needs.node_web_test_2.outputs.expected }}
       NODE_MOBILE_RESULT: ${{ needs.node_mobile.result }}
+      NODE_MOBILE_RAN: ${{ needs.node_mobile.outputs.ran }}
+      NODE_MOBILE_EXPECTED: ${{ needs.node_mobile.outputs.expected }}
+      NODE_MOBILE_2_RESULT: ${{ needs.node_mobile_2.result }}
+      NODE_MOBILE_2_RAN: ${{ needs.node_mobile_2.outputs.ran }}
+      NODE_MOBILE_2_EXPECTED: ${{ needs.node_mobile_2.outputs.expected }}
+      NODE_MOBILE_3_RESULT: ${{ needs.node_mobile_3.result }}
+      NODE_MOBILE_3_RAN: ${{ needs.node_mobile_3.outputs.ran }}
+      NODE_MOBILE_3_EXPECTED: ${{ needs.node_mobile_3.outputs.expected }}
       MAESTRO_SYNTAX_RESULT: ${{ needs.maestro_syntax.result }}
       POLICY_SELECTED: ${{ needs.changes.outputs.policy }}
       GUARD_SECURITY_PACK_SELECTED: ${{ needs.changes.outputs.guard_security_pack }}
@@ -1745,6 +1934,7 @@ jobs:
           require_optional_lane "$RUST_INPUTS_SELECTED" "$RUST_INPUTS_RESULT" rust_inputs
           require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_1_RESULT" security_pack_1
           require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_2_RESULT" security_pack_2
+          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_3_RESULT" security_pack_3
           # 조각 합집합 대조(#6389 · #8031): 조각마다 실제로 통과한 목록(ran)과 나누지 않은 전체 목록(expected)을 받아
           # 빠짐 0 · 겹침 0 · 목록 밖 0 · 조각마다 전체 목록 같음을 본다. 빈 목록 · 이상한 글자도 빨강이다.
           verify_shard_union() { # <이름> <한 칸의 꼴(ERE)> <조각 수> <expected 1..N> <ran 1..N>
@@ -1795,22 +1985,29 @@ jobs:
               exit 1
             fi
             echo "$label union OK: shards=$total total=$(wc -l < "$gate_union_tmp/expected.1" | tr -d ' ') (missing=0 overlap=0 extra=0)"
+            rm -rf "$gate_union_tmp"
+            trap - EXIT
           }
           # 웹 시험 목록은 천 줄이 넘어서 잡 출력에 gzip+base64 로 싣는다. 풀지 못하면 빈 목록이 되어 위에서 빨강이다.
           unpack_list() { printf '%s' "$1" | base64 -d | gzip -dc; }
           if [ "$RUST_SELECTED" = true ]; then
-            verify_shard_union security_pack '^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$' 2 \
-              "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" \
-              "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"
+            verify_shard_union security_pack '^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$' 3 \
+              "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" "$SECURITY_PACK_3_EXPECTED" \
+              "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN" "$SECURITY_PACK_3_RAN"
           fi
           if [ "$NODE_SELECTED" = true ]; then
             verify_shard_union node_web_test '^[A-Za-z0-9_./@+-]+\.(test|spec)\.[cm]?[jt]sx?$' 2 \
               "$(unpack_list "$NODE_WEB_TEST_1_EXPECTED")" "$(unpack_list "$NODE_WEB_TEST_2_EXPECTED")" \
               "$(unpack_list "$NODE_WEB_TEST_1_RAN")" "$(unpack_list "$NODE_WEB_TEST_2_RAN")"
+            verify_shard_union node_mobile '^__tests__/[A-Za-z0-9_./@+-]+\.test\.[jt]sx?$' 3 \
+              "$(unpack_list "$NODE_MOBILE_EXPECTED")" "$(unpack_list "$NODE_MOBILE_2_EXPECTED")" "$(unpack_list "$NODE_MOBILE_3_EXPECTED")" \
+              "$(unpack_list "$NODE_MOBILE_RAN")" "$(unpack_list "$NODE_MOBILE_2_RAN")" "$(unpack_list "$NODE_MOBILE_3_RAN")"
           fi
           require_optional_lane "$NODE_SELECTED" "$NODE_CORE_RESULT" node_core
           require_optional_lane "$NODE_SELECTED" "$NODE_WEB_RESULT" node_web
           require_optional_lane "$NODE_SELECTED" "$NODE_WEB_TEST_1_RESULT" node_web_test_1
           require_optional_lane "$NODE_SELECTED" "$NODE_WEB_TEST_2_RESULT" node_web_test_2
           require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_RESULT" node_mobile
+          require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_2_RESULT" node_mobile_2
+          require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_3_RESULT" node_mobile_3
           require_optional_lane "$MAESTRO_SELECTED" "$MAESTRO_SYNTAX_RESULT" maestro_syntax
