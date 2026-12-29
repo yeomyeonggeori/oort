@@ -248,7 +248,7 @@ describe('이름으로 찾기', () => {
 
     await find('도윤');
     await act(async () => fireEvent.press(screen.getByTestId('search-room-dm-hidden')));
-    await waitFor(() => expect(asks()).toHaveTextContent(/^강도윤, 문태경/));
+    await waitFor(() => expect(asks()).toHaveTextContent('강도윤 외 1명에게 메시지 보내기'));
     // 열면 숨김이 풀린다.
     await waitFor(() => expect(sent(state, 'DELETE', '/closure').map(call => call.path)).toEqual([expect.stringContaining('/channels/dm-hidden/closure')]));
   });

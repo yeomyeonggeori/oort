@@ -1,6 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, Easing, StyleSheet, type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
 
+import {useComettoFloor} from '../features/agents/comettoFloor';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
 import {OortLoader, pullCometOpacity} from './brand/OortLoader';
 import {EASE_OUT, PULL_FOOT} from './motion';
@@ -151,6 +152,7 @@ export function usePullFoot({enabled, refreshing, onRefresh}: {
 }
 
 function Foot({nodes, refreshing}: {nodes: ReturnType<typeof makeNodes>; refreshing: boolean}): React.JSX.Element {
+  useComettoFloor('talkPull', true);
   // 한 번 돌기 시작했으면 걷힐 때까지 계속 돈다(`PullHeader` 와 같은 걸쇠).
   const spun = useRef(false);
   if (refreshing) spun.current = true;

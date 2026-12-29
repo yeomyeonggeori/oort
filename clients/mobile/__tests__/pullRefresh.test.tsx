@@ -1355,6 +1355,21 @@ describe('빈 목록에서도 같다 (EmptyState 가 scrollProps 를 받는다)'
 });
 
 describe('withPullScroll — 목록 자신의 onScroll 과 합친다', () => {
+  it('끌기의 시작과 끝도 목록의 것이 먼저, 당김의 것이 뒤에 불린다. 당김이 없으면 목록의 것만 남는다', () => {
+    const order: string[] = [];
+    const own = {onScrollBeginDrag: () => order.push('own-begin'), onScrollEndDrag: () => order.push('own-end')};
+    const merged = withPullScroll(own, {
+      scrollEventThrottle: 16,
+      onScroll: () => {},
+      onScrollBeginDrag: () => order.push('pull-begin'),
+      onScrollEndDrag: () => order.push('pull-end'),
+    });
+    merged.onScrollBeginDrag?.({} as never);
+    merged.onScrollEndDrag?.({} as never);
+    expect(order).toEqual(['own-begin', 'pull-begin', 'own-end', 'pull-end']);
+    expect(withPullScroll(own, undefined)).toEqual(own);
+  });
+
   it('목록의 것이 먼저, 당김의 것이 뒤에 불린다', () => {
     const order: string[] = [];
     const merged = withPullScroll(() => order.push('own'), {
