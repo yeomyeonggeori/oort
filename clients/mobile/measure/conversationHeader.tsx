@@ -28,6 +28,7 @@ import {ConversationHeader, type HuddleJoined, type HuddleLink, type HuddleSlot}
 //   huddle-idle-dm          칸 셋 + 긴 DM 이름 — 좁은 폭과 큰 글자에서 얼굴이 비키고 이름 다섯 글자가 남는지(#8126)
 //   huddle-joined[-speaking|-muted|-connecting|-reconnecting|-listen]   참가 중 — 칩(U9-3 ~ U9-5)
 //   huddle-joined-long      참가 중 + 긴 채널 이름 — 이름 알약이 왼쪽으로 비킨다(U9-6)
+//   agents-<수>[-channel][-joined|-muted]   대표 얼굴과 수 (#8126, ADR-0217 증보 4). 수가 0이면 ＋. `-joined` · `-muted` 는 허들 칩과 함께 선다
 //   huddle-demo[-auto]      눌러 보는 장면: 헤드폰 칸을 누르면 참가(움직임), 칩을 길게 눌러 나가기 → 묶음으로 돌아간다. `-auto` 는 1.5초에 참가 · 5초에 나간다
 //
 // 알약이 가운데에 서는지(양쪽 칸이 같은 폭)와 머리 높이가 안 움직이는지가 사진으로 볼 것이다. 아래는 유리 띠가 비칠 가상의 대화 줄이다.
@@ -111,6 +112,43 @@ const JOINED: HuddleJoined = {
   },
 };
 
+const AGENTS = Array.from({length: 12}, (_, i) =>
+  person({id: `${WS.slice(0, -2)}${(0x10 + i).toString(16)}`, kind: 'agent', displayName: '달무리 도우미', handle: `helper-${i}`}),
+);
+
+const AGENTS_DIRECTORY = makeDirectory([...DIRECTORY.members, ...AGENTS]);
+
+function AgentsScene({which}: {which: string}): React.JSX.Element {
+  const agents = AGENTS.slice(0, Number(which.split('-')[1]));
+  const channel = which.includes('channel');
+  const title = channel ? '디자인' : '박서연';
+  const joined: HuddleJoined = which.includes('muted')
+    ? {...JOINED, count: 12, link: 'connected', micOff: true, speaking: false}
+    : {...JOINED, count: 12};
+  return (
+    <Frame>
+      <ConversationHeader
+        title={title}
+        memberCount="12명"
+        kind={channel ? 'public' : 'dm'}
+        peerId={channel ? undefined : SEOYEON_ID}
+        peerStatusTone={channel ? undefined : 'warn'}
+        peerStatusLabel={channel ? undefined : '자리 비움'}
+        directory={AGENTS_DIRECTORY}
+        onBack={noop}
+        onOpenMenu={noop}
+        onOpenSearch={noop}
+        onOpenInfo={noop}
+        agents={agents.length > 0 ? {agents, spoken: title} : undefined}
+        onOpenAgents={noop}
+        onAddAgent={noop}
+        railStatus="connected"
+        huddle={/joined|muted/.test(which) ? joined : undefined}
+      />
+    </Frame>
+  );
+}
+
 function HuddleScene({which}: {which: string}): React.JSX.Element {
   const kind = which.replace(/^huddle-?/, '');
   const [demoJoined, setDemoJoined] = React.useState(false);
@@ -181,6 +219,7 @@ function HuddleScene({which}: {which: string}): React.JSX.Element {
 }
 
 export function ConversationHeaderSurface({which}: {which: string}): React.JSX.Element {
+  if (which.startsWith('agents-')) return <AgentsScene which={which} />;
   if (which.startsWith('huddle')) return <HuddleScene which={which} />;
   switch (which) {
     case 'dm-agent':

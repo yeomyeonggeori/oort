@@ -4,7 +4,6 @@ import {blend} from '@momo/core/design/scrim';
 import {takesFinalForm} from '@momo/core/lib/koreanParticle';
 import {shellSpeaksFor} from '@momo/core/features/connection/shellStrip';
 import {dmListedAgent} from '@momo/core/features/agents/dmAdmission';
-import {noteDmAgentLead} from '@momo/core/features/agents/dmAgents';
 import {channelLabel, idKey, memberFor} from '@momo/core/features/workspace/directory';
 import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
@@ -838,12 +837,6 @@ export default function SidebarScreen({
         : [],
     [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, book, blank, listed],
   );
-  // 마지막 글이 에이전트의 것이면 그 대화의 이름표는 그 에이전트가 앞에 선다(#8126). 열어 보지 않은 대화도 목록과 머리가 같은 이름을 말한다.
-  useEffect(() => {
-    for (const [id, line] of Object.entries(latest.lines)) {
-      if (memberFor(directoryQuery.directory, line.authorMemberId)?.kind === 'agent') noteDmAgentLead(id, line.authorMemberId);
-    }
-  }, [latest.lines, directoryQuery.directory]);
   const ahead = useReadAhead(latestRows);
   // 찾기에 내주는 줄은 예전 목록의 이름 거르기와 무관하다. 옛 서버에는 마지막 글이 없어 이름과 안 읽은 수만 선다.
   const shelfRows = useMemo<readonly HomeRow[]>(
@@ -1683,7 +1676,7 @@ function Row(props: RowProps): React.JSX.Element {
         ellipsizeMode="tail">
         {row.title}
       </Text>
-      <RowAgentTag channelId={row.targetId} agentIds={row.agentIds} directory={directory} style={styles.rowTag} />
+      <RowAgentTag agentIds={row.agentIds} directory={directory} style={styles.rowTag} />
       {row.handle ? (
         <Text style={styles.rowHandle} numberOfLines={1}>
           {row.handle}

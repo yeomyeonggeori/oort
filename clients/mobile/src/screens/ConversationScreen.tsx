@@ -5,7 +5,7 @@ import {
   removableDmAgents,
 } from '@momo/core/features/agents/dmAdmission';
 import {canAddChannelAgent, channelAgents} from '@momo/core/features/agents/channelAgents';
-import {canAddDmAgent, dmAgentLead, dmPanelAgents, noteDmAgentLead} from '@momo/core/features/agents/dmAgents';
+import {canAddDmAgent} from '@momo/core/features/agents/dmAgents';
 import {removeDmAgent} from '@momo/core/lib/api';
 import {
   uuidEq,
@@ -594,16 +594,25 @@ export default function ConversationScreen({
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
   );
-  // 이 대화를 부르는 이름의 주인(#8126, ADR-0217 증보 3): 1:1 의 상대, 또는 에이전트들과 함께 쓰는 그 사람. 얼굴 · 점과 「○○님과의 대화」 같은 문장에만 쓴다.
-  // 무엇을 할 수 있는지(프로필 · 나가기 · 맡기기)는 `peer` 가 말한다.
+  // 이 대화를 부르는 이름의 주인(#8126, ADR-0217 증보 4): 1:1 의 상대, 또는 에이전트들과 함께 쓰는 그 사람. 얼굴 · 점 · 프로필과 「○○님과의 대화」 같은 문장에 쓴다.
+  // 무엇을 할 수 있는지(나가기 · 맡기기)는 `peer` 가 말한다.
   const counterpart = useMemo(
     () => (channel ? dmCounterpart(channel, directory, member.id) : null),
     [channel, directory, member.id],
   );
-  const headAgents = useMemo(
-    () => (label?.agents === undefined ? undefined : {channelId, agents: label.agents, spoken: labelSpoken(formatMessage, label, directory)}),
-    [label, channelId, formatMessage, directory],
-  );
+  const together = label?.agents ?? [];
+  const headAgents = label && together.length ? {agents: together, spoken: labelSpoken(formatMessage, label, directory)} : undefined;
+  // 스레드 머리의 장소. 거기에는 에이전트 단추가 없어서 채널의 수도 장소의 낭독이 말한다.
+  const threadPlace =
+    channel?.kind !== 'dm' ? `#${title}` : label === null || counterpart === null ? title : formatMessage('chat.thread.inDm', {name: title});
+  const threadAgents = headAgents && label
+    ? {
+        ...headAgents,
+        spoken: label.kind === 'channel'
+          ? formatMessage('chat.thread.placeWithAgents', {place: threadPlace, count: together.length})
+          : labelSpoken(formatMessage, label, directory, threadPlace),
+      }
+    : undefined;
   // 상대가 내 개인 에이전트인가(#8124). 홈 줄은 말하지 않고, 연 빈 대화가 「나만 부를 수 있어요」를 말한다.
   const peerOnlyMine = useMemo(
     () => peer !== null && personalAgentRows([peer], member.id).length > 0,
@@ -1357,14 +1366,9 @@ export default function ConversationScreen({
   }, [membershipRevision, refetchRoom]);
 
   // ---- 함께 있는 에이전트 (#8126, ADR-0217 증보 3) ---------------------------------
-  // 머리의 이름을 누르면 여는 판과, 대화 정보의 「에이전트 추가」 · 내보내기가 같은 손을 쓴다.
-  const together = useMemo(() => dmPanelAgents(channel, directory, member.id), [channel, directory, member.id]);
   const roomMessages = timelineHoldsThisChannel ? messages : NO_MESSAGES;
-  useEffect(() => {
-    if (together.length > 0) noteDmAgentLead(channelId, dmAgentLead(together, roomMessages));
-  }, [channelId, together, roomMessages]);
   const agentCalls = useDmAgentCalls({workspaceId, channel, directory, selfMemberId: member.id, messages: roomMessages, onJoined: refetchRoom});
-  const agentAnswers = useDmAnswerSwitch({workspaceId, channelId, enabled: together.length > 0, revision: membershipRevision});
+  const agentAnswers = useDmAnswerSwitch({workspaceId, channelId, enabled: channel?.kind === 'dm' && together.length > 0, revision: membershipRevision});
   const evictAgent = useCallback(
     async (agentId: string) => {
       await removeDmAgent(workspaceId, channelId, agentId);
@@ -1378,7 +1382,7 @@ export default function ConversationScreen({
   // 방을 옮기거나 마지막 에이전트가 나가면 판도 없다. 다시 들어왔을 때 저절로 서지 않는다.
   const noneTogether = together.length === 0;
   useEffect(() => closeAgents(), [channelId, noneTogether, closeAgents]);
-  // 이름 옆의 ＋(확정 시안 phone-1228 5 B): 더할 에이전트가 있는 대화와 채널에서 바로 고르는 목록을 편다. 설 자리는 코어가 정한다.
+  // 이름 옆의 ＋는 에이전트가 없고 더할 수 있는 대화와 채널에서 바로 고르는 목록을 편다. 설 자리는 코어가 정한다.
   const [adding, setAdding] = useState<{head: MenuOrigin['anchor'] | null} | null>(null);
   const addAgentRef = useRef<View>(null);
   const openAdding = useCallback((head: MenuOrigin['anchor'] | null) => setAdding({head}), []);
@@ -3271,13 +3275,8 @@ export default function ConversationScreen({
           workspaceId={workspaceId}
           channelId={channelId}
           landOn={threadLanding ?? undefined}
-          place={
-            channel?.kind !== 'dm'
-              ? `#${title}`
-              : label === null
-                ? title
-                : labelSpoken(formatMenuMessage, label, directory, counterpart === null ? title : formatMenuMessage('chat.thread.inDm', {name: title}))
-          }
+          agents={threadAgents}
+          place={threadPlace}
           notice={
             notificationNotice?.inThread
               ? {
@@ -3448,7 +3447,7 @@ export default function ConversationScreen({
       <ConversationMoreMenu
         open={rowActions.active !== null}
         origin={menuOrigin}
-        title={headAgents?.spoken ?? title}
+        title={title}
         kind={channel?.kind}
         pinCount={timeline.pinsStatus === 'ready' ? pinCount : null}
         onOpenPins={openPins}
@@ -3477,6 +3476,9 @@ export default function ConversationScreen({
           channel={channel}
           directory={directory}
           agents={together}
+          selfMemberId={member.id}
+          canAdd={canAddAgent}
+          onSeated={() => void refetchRoom()}
           calls={agentCalls}
           answers={agentAnswers}
           pill={agentsPanel.pill}

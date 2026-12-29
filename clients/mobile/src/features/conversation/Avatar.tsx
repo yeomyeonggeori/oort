@@ -206,10 +206,10 @@ export function Avatar({
    * 사람 얼굴 원이 앉는 바닥. 대화 화면(DS2-4)의 바닥은 시안 `.a-conv` 대로 거의
    * `surface` 라, surface 원은 바닥에 녹아 이니셜만 떠 보인다. 거기서는 `muted`
    * (surface2 + 선)로 원이 선다. 배경이 비치는 홈의 줄에서는 `lift` 로, 밤에 한 단
-   * 밝다(채널의 # 타일과 같은 바탕). `tag` 는 에이전트 색의 이름표 안이다: 이니셜뿐인 에이전트의 얼굴이 이름표와 같은 색이라 글자만 떠 보이지 않게 한다.
+   * 밝다(채널의 # 타일과 같은 바탕).
    * 다른 표면은 기본값 그대로다.
    */
-  ground?: 'surface' | 'muted' | 'lift' | 'tag';
+  ground?: 'surface' | 'muted' | 'lift';
   directory: Directory;
   memberId: string;
   /**
@@ -269,7 +269,6 @@ export function Avatar({
         round ? styles.round : styles.roundedSquare,
         !carriesColor && styles.unknown,
         carriesColor && identity.kind === 'agent' && styles.agent,
-        carriesColor && identity.kind === 'agent' && ground === 'tag' && styles.agentOnTag,
         officialMark !== null && styles.official,
         officialMark === 'hermes' && styles.hermesPlate,
         carriesColor && identity.kind === 'human' && styles.human,
@@ -332,7 +331,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   humanLift: {backgroundColor: homeLook(color).lift},
   agent: {backgroundColor: color.agentSurface},
-  agentOnTag: {backgroundColor: color.surface},
   /** 공식 표시의 바탕. 에이전트 색 위에 남의 표시를 얹지 않는다(#8170). */
   official: {
     backgroundColor: color.surface,

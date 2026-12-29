@@ -93,6 +93,11 @@ async function enter(id: string, state = doorServer()) {
 }
 async function openList(id: string, state = doorServer()) {
   await enter(id, state);
+  if (id === 'ch-ship') {
+    await press('dm-agents-button');
+    await press('dm-agents-add');
+    return state;
+  }
   await press('conversation-add-agent');
   // 목록이 펴져 있는 동안 화면을 읽어 주는 기능은 목록 안에만 머문다.
   expect(door()).toBeNull();
@@ -139,14 +144,15 @@ describe('사람과의 대화', () => {
     expect(posts(state).filter(([end]) => end === 'messages')).toEqual([]);
   });
 
-  it('이미 에이전트가 있으면 이름은 판을, ＋는 고르는 목록을 연다. 둘은 같은 목록이고, 한쪽에서 부르면 다른 쪽도 안다', async () => {
-    await openList('dm-duo');
+  it('에이전트가 있으면 ＋ 대신 판에서 고른다. 다시 열어도 대기 상태가 남는다', async () => {
+    await enter('dm-duo');
+    expect(door()).toBeNull();
+    await press('dm-agents-button');
+    await press('dm-agents-add');
     const rows = () => within(screen.UNSAFE_getByType(AgentPickList).parent!).queryAllByTestId(/^agent-pick-(?!list$)[a-z]+(-here|-waiting)?$/, HIDDEN).map(row => row.props.testID);
     expect(rows()).toEqual(['agent-pick-cometto-here', 'agent-pick-route', 'agent-pick-dots']);
-    expect(screen.queryByTestId('dm-agents-panel')).toBeNull();
     await press('agent-pick-route');
-    await waitFor(() => expect(list()).toBeNull());
-    await press('dm-agents-button');
+    await press('dm-agents-pick-back');
     await press('dm-agents-add');
     expect(rows()).toEqual(['agent-pick-cometto-here', 'agent-pick-route-waiting', 'agent-pick-dots']);
   });
@@ -162,7 +168,11 @@ describe('＋가 서지 않는 곳', () => {
   };
   it.each(['dm-jian', 'dm-duo', 'ch-ship'])('같은 길로 들어간 %s 에는 선다', async id => {
     await visit(id, {});
-    expect(door()).not.toBeNull();
+    if (id === 'dm-jian') expect(door()).not.toBeNull();
+    else {
+      expect(door()).toBeNull();
+      expect(screen.getByTestId('dm-agents-button').props.accessibilityLabel).toBe('에이전트 1');
+    }
   });
   it.each<[string, string, Doing]>([
     ['에이전트와의 1:1', 'dm-x', {rooms: [alone([ROUTE])]}],
@@ -182,9 +192,12 @@ describe('채널', () => {
   it('관리자: 바깥 에이전트는 무엇을 읽게 되는지가 먼저 서고, 넣으면 「여기 있어요」를 보여 준 뒤 걷힌다. 여는 것만으로는 아무것도 읽지 않는다', async () => {
     const state = await enter('ch-ship');
     const asks = () => state.calls.filter(({path}) => /hosted-/.test(path)).length;
-    await waitFor(() => expect(door()).not.toBeNull());
+    await press('dm-agents-button');
+    expect(screen.getByTestId('dm-agents-row-route')).toBeTruthy();
+    expect(screen.queryByTestId('dm-agents-answer-all')).toBeNull();
+    expect(screen.queryByTestId('dm-agents-evict-route')).toBeNull();
     expect(asks()).toBe(0);
-    await press('conversation-add-agent');
+    await press('dm-agents-add');
     await waitFor(() => expect(screen.getByTestId('agent-pick-dots-note')).toHaveTextContent('#배송의 지난 대화까지 읽어요'));
     expect(screen.getByTestId('agent-pick-dots').props.accessibilityLabel).toContain('#배송의 지난 대화까지 읽어요');
     expect(screen.getByTestId('agent-pick-route-here')).toBeTruthy();
@@ -211,7 +224,8 @@ describe('채널', () => {
     await press('agent-pick-pickle');
     await waitFor(() => expect(list()).toBeNull());
     expect(posts(state)).toEqual([['seat-requests', {channelId: 'ch-ship'}]]);
-    await press('conversation-add-agent');
+    await press('dm-agents-button');
+    await press('dm-agents-add');
     expect(await screen.findByTestId('agent-pick-pickle-waiting')).toBeTruthy();
   });
 

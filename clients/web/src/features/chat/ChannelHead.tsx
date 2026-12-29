@@ -1,8 +1,9 @@
 import { BellOff, Hash, Lock, Pin, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { statusDotTooltip, type StatusDot } from "@momo/core/features/presence/statusDot";
-import { dmCompany, dmFace, dmPersonWithAgents, type Directory } from "@momo/core/features/workspace/directory";
+import { dmCompany, dmFace, type Directory } from "@momo/core/features/workspace/directory";
+import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { cn } from "@/design/lib/cn";
 import { AvatarStatus } from "@/features/presence/AvatarStatus";
 import { useHumanPresenceDot } from "@/features/presence/useHumanPresenceDot";
@@ -16,10 +17,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
 // 대화 머리의 이름 알약 안에 서는 것들 (#8126 ④ A, ADR-0189 증보 10).
 //
-//   맨 앞   채널은 # · 자물쇠, 1:1은 상대의 얼굴 28 + 상태 점, 여럿은 겹친 얼굴 둘. 얼굴은 목록의 줄과 같은 그림이다(`DmFace`). 에이전트가 함께 있어도
-//          얼굴은 **사람**의 것이고, 그때는 얼굴이 그 사람의 프로필을 연다.
-//   이름    1:1은 상대의 프로필을 여는 단추, 에이전트가 함께 있으면 이름과 이름표가 한 단추이고 그 판을 연다(`DmAgentsPanel.tsx`). 넓은 창에서는
-//          알약 전체가 그 단추의 누르는 면이다(`head-name-button`).
+//   맨 앞   채널은 # · 자물쇠, 1:1은 상대의 얼굴 28 + 상태 점, 여럿은 겹친 얼굴 둘, 에이전트들과 나뿐이면 없다. 얼굴은 목록의 줄과 같은 그림이다(`DmFace`). 에이전트가 함께 있어도
+//          얼굴과 이름은 사람의 것이다. 알약 전체가 그 사람의 프로필을 열고 옆 단추가 에이전트 판을 연다.
 //   표시    이름 바로 옆에 고정 → 알림 끔.
 //   한 마디 상대가 쓴 상태 글이 먼저, 없으면 「자리 비움」 · 「방해 금지」 · 「오프라인」. 이모지만 골랐으면 그 뒤에 낱말이 붙는다. 「온라인」은 점이
 //          말한다. 여럿은 「N명」.
@@ -57,40 +56,22 @@ export function ChannelHeadMark({
   directory,
   selfId,
   mayAct,
-  onOpenProfile,
 }: {
   channel: Channel | null | undefined;
   directory: Directory;
   selfId: string;
   /** 보는 사람이 에이전트의 생존 경고에 할 수 있는 일이 있는가(owner/admin). */
   mayAct: boolean;
-  /** 에이전트가 함께 있는 대화의 얼굴을 누르면 그 사람의 프로필이다. 1:1은 이름 단추가 연다. */
-  onOpenProfile: (memberId: string, anchor: HTMLElement) => void;
 }) {
-  const formatMessage = useFormatMessage();
   if (channel?.kind === "dm") {
     const company = dmCompany(channel, directory, selfId);
-    const person = dmPersonWithAgents(channel, directory, selfId)?.person;
-    if (person)
-      return (
-        <button
-          type="button"
-          data-head-icon="face"
-          data-testid="dm-face-profile"
-          aria-label={formatMessage("chat.shell.openProfile", { name: person.displayName })}
-          onClick={(event) => onOpenProfile(person.id, event.currentTarget)}
-          className="head-face-button press focus-visible:focus-ring"
-        >
-          <PeerFace member={person} mayAct={mayAct} />
-        </button>
-      );
     if (company === null || company.peopleIds.length === 1)
       return <PeerFace member={dmFace(channel, directory, selfId)} mayAct={mayAct} />;
-    // 여럿이면 사람의 얼굴이다. 사람이 나뿐인 대화만 에이전트들의 얼굴이다.
-    const faces = company.peopleIds.length > 0 ? company.peopleIds : company.agents.map((agent) => agent.id);
+    // 사람이 나뿐이면 앞의 그림이 없다(폰과 같다). 에이전트는 이름 뒤의 단추가 말한다.
+    if (company.peopleIds.length === 0) return null;
     return (
       <span aria-hidden="true" className="head-faces shrink-0" data-head-icon="faces">
-        {faces.slice(0, 2).map((id) => (
+        {company.peopleIds.slice(0, 2).map((id) => (
           <DmFace key={id} member={memberFor(directory, id)} px={DM_AVATAR_PX} />
         ))}
       </span>
@@ -109,7 +90,7 @@ function useMood(member: RosterMember | null): { emoji?: string; text?: string }
   return useCustomStatusView(member?.kind === "human" ? member : null).visible;
 }
 
-/** 이름에 마우스를 올리면 뜨는 한 줄: 전체 이름(핸들 · 함께 있는 에이전트까지)과 상태. 점의 뜻을 낱말로 확인하는 자리다. */
+/** 이름에 마우스를 올리면 뜨는 한 줄: 전체 이름(핸들 포함)과 상태. 점의 뜻을 낱말로 확인하는 자리다. */
 export function useHeadTitle(member: RosterMember | null, label: string, mayAct: boolean): string {
   const dot = useHeadDot(member, mayAct);
   const mood = useMood(member);
@@ -148,6 +129,48 @@ export function DmNameButton({
     >
       {children}
     </button>
+  );
+}
+
+/** 대화와 채널의 이름은 정보를 열고, 에이전트 관리는 옆 단추에만 둔다. 제목이기도 해서 낭독은 이름이 먼저다(폰의 이름 알약과 같은 꼴). */
+export function HeadInfoButton({ channel, name, directory, members }: {
+  channel: Channel;
+  name: string;
+  directory: Directory;
+  members: readonly RosterMember[];
+}) {
+  const formatMessage = useFormatMessage();
+  const [open, setOpen] = useState(false);
+  const dm = channel.kind === "dm";
+  const heading = formatMessage(dm ? "chat.menu.infoConversation" : "chat.menu.infoChannel");
+  const people = dm
+    ? (channel.memberIds ?? []).flatMap((id) => memberFor(directory, id) ?? [])
+    : members;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="head-info-trigger"
+          aria-label={formatMessage(dm ? "chat.shell.openConversationInfo" : "chat.shell.openChannelInfo", { name })}
+          className="head-name-button max-w-full truncate rounded-sm align-middle text-ink press focus-visible:focus-ring"
+        >
+          <span>{name}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={16} aria-label={heading} data-testid="head-info" className="agents-panel p-3">
+        <p className="text-meta text-ink-muted">{heading}</p>
+        <p className="break-words font-semibold">{name}</p>
+        {!dm && channel.topic && <p className="break-words text-ink-muted">{channel.topic}</p>}
+        <ul className="mt-2 max-h-64 overflow-y-auto">
+          {open && people.map((person) => person.kind === "human" && person.status === "active" && (
+            <li key={person.id} className="break-words">
+              {person.displayName} <span className="text-ink-muted">@{person.handle}</span>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }
 
