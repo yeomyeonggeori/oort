@@ -1,12 +1,14 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, CircleAlert, Clock, Copy, Hash, Loader2, Lock, UserCheck, UserRound } from "lucide-react";
+import { useInRouterContext, type NavigateFunction } from "react-router-dom";
+import { Bot, Check, CircleAlert, Clock, Copy, Hash, Loader2, Lock, MessageSquare, UserCheck, UserRound } from "lucide-react";
 import {
   agentInvitesQueryKey,
   cancelAgentInvite,
   createAgentInvite,
   getAgentInvite,
   listAgentInvites,
+  personalExternalRegistrationQueryKey,
   renewAgentInvite,
 } from "@momo/core/features/hostedAgents/api";
 import {
@@ -14,11 +16,13 @@ import {
   agentInviteChannelLabel,
   agentInviteChannelReasonKey,
   agentInviteEndedLineKey,
+  agentInviteEnteredNext,
   agentInviteFailureKey,
   agentInviteHandleJosa,
   agentInviteJosa,
   agentInviteKindName,
   agentInviteMinutesLeft,
+  agentInviteOwnerBadge,
   agentInvitePasteText,
   agentInvitePhase,
   agentInviteSeed,
@@ -27,19 +31,23 @@ import {
   isAgentInviteSwitchedOff,
   isFullAccessInviteRefused,
   isMyAssistantInviteRefused,
+  isPersonalAgentInvite,
+  isPersonalInviteRefused,
   knownAgentInviteBlock,
   lostAgentInvite,
   nextAgentInviteDraft,
   reinvitedAgentDraft,
   renamedAgentInviteDraft,
   type AgentInvite,
+  type AgentInviteClassification,
   type AgentInviteDraft,
   type AgentInviteKind,
   type AgentInviteWithCodeResult,
 } from "@momo/core/features/hostedAgents/agentInvite";
+import { upsertChannel } from "@momo/core/features/directory/model";
 import { canViewTeamQuickAdd } from "@momo/core/features/hostedAgents/quickAdd";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
-import { uuidEq } from "@momo/core/lib/api";
+import { openDirectMessage, uuidEq, type Channel } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button, type ButtonProps } from "@/design/ui/button";
@@ -69,7 +77,15 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { copyWhenReady } from "@/lib/copyWhenReady";
 import { absoluteApiBase } from "@/lib/serverBase";
+import { channelPath } from "@/features/inbox/anchor";
 import { hostedListQueryKey } from "./hostedCredentialScope";
+import {
+  InviteScopeRow,
+  RouterNavigateCapture,
+  useInviteScopeChoice,
+  WORKSPACE_REGISTRATION_SETTINGS_PATH,
+} from "./InviteScopeRow";
+import { useOwnHostedSeatRequests } from "./seatRequests";
 import { useEvictHostedAgent } from "./useEvictHostedAgent";
 import { useAnswerInviteReuse } from "./useInviteNotices";
 
@@ -185,6 +201,8 @@ function AgentInvitePanel({
   const [channel, setChannel] = useState<AgentInviteChannel>(launch.channel);
   /** 늘 기본에서 시작한다. 전 권한은 이 장에서 사람이 고른 것만이다. */
   const [access, setAccess] = useState<Access>("base");
+  /** 「누가 부르나요」: 늘 팀 모두에서 시작한다. 능력 칸이 있고 사람이 고른 때만 `"personal"`이다. */
+  const [scope, setScope] = useState<AgentInviteClassification>("team");
   /** 이 사람이 제 비서를 데려온다(증보 22 WK6). 어느 길로 연 창이든 꺼진 채로 시작하고, 이 장에서 켠 것만이다. */
   const [mine, setMine] = useState(false);
   const [kind, setKind] = useState<AgentInviteKind>(launch.mode === "new" ? launch.kind : "generic");
@@ -204,13 +222,16 @@ function AgentInvitePanel({
   const [reinvited, setReinvited] = useState<string | null>(again?.displayName ?? null);
   const [issuing, setIssuing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [openingDm, setOpeningDm] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const { confirmed: copiedAgain, confirm: confirmCopied } = useInlineConfirm();
   const [errorKey, setErrorKey] = useState<PlainMessageKey | null>(null);
   const [blockedKey, setBlockedKey] = useState<PlainMessageKey | null>(null);
   const { busy: evicting, evict } = useEvictHostedAgent();
   const answerReuse = useAnswerInviteReuse();
-  const busy = issuing || cancelling || evicting;
+  const inRouter = useInRouterContext();
+  const navRef = useRef<NavigateFunction | null>(null);
+  const busy = issuing || cancelling || evicting || openingDm;
   useLayoutEffect(() => {
     busyRef.current = busy;
     return () => {
@@ -255,7 +276,10 @@ function AgentInvitePanel({
     void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
     // 만든 순간부터 연결이 있다. 「개인 비서」와 이 채널의 줄이 그것을 모르면 같은 뮤즈를 하나 더 데려오라고 한다(#8092).
     void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
-  }, [client, invite?.id, invite?.status, workspaceId]);
+    if (isPersonalAgentInvite(invite)) {
+      void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
+    }
+  }, [client, invite?.classification, invite?.id, invite?.status, workspaceId]);
 
   // 들어오기 전에 두 번 쓰인 초대는 이미 닫혔다. 물을 것이 없으니 그 말을 본 것이 답이다.
   const closedByReuse = invite?.status === "closed" && invite.closedReason === "reused_before_entry" ? invite.id : null;
@@ -285,6 +309,11 @@ function AgentInvitePanel({
   const chosen = canViewTeamQuickAdd(viewer?.role) ? ACCESS.find((one) => one.value === access) : undefined;
   const fullAccess = chosen?.value === "full";
   const isMyAssistant = chosen !== undefined && mine;
+  const scopeChoice = useInviteScopeChoice(chosen !== undefined && draft !== null);
+  const activeScope: AgentInviteClassification = scopeChoice.visible && scopeChoice.personalEnabled && scope === "personal" ? "personal" : "team";
+  const seatRequests = useOwnHostedSeatRequests(
+    phase === "entered" && invite !== null && isPersonalAgentInvite(invite) ? invite.connectionId : null
+  );
 
   // ---- 만들기 · 새로 복사 ----
   // 앞서 알던 초대. 답을 잃은 뒤 새로 생긴 것이 내 것인지는 이것으로만 가른다.
@@ -303,7 +332,7 @@ function AgentInvitePanel({
     if (knownRef.current === null) return null;
     const listed = await listAgentInvites(workspaceId, channel.id);
     if (listed.kind !== "ok") return { kind: "failed" };
-    const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id, fullAccess, isMyAssistant);
+    const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id, fullAccess, isMyAssistant, activeScope);
     unsureRef.current = false;
     return lost === null ? null : renewAgentInvite(workspaceId, lost.id);
   };
@@ -318,7 +347,10 @@ function AgentInvitePanel({
     }
     let next = first;
     for (let attempt = 0; attempt < HANDLE_ATTEMPTS; attempt += 1) {
-      const answer = await createAgentInvite(workspaceId, channel.id, next, fullAccess, isMyAssistant);
+      const answer =
+        activeScope === "personal"
+          ? await createAgentInvite(workspaceId, channel.id, next, fullAccess, isMyAssistant, "personal")
+          : await createAgentInvite(workspaceId, channel.id, next, fullAccess, isMyAssistant);
       if (answer.kind === "refused" && answer.code === "agent_handle_taken") {
         next = nextAgentInviteDraft(next);
         continue;
@@ -376,6 +408,16 @@ function AgentInvitePanel({
         }
         if (answer.kind === "refused" && answer.code === "channel_not_eligible") {
           setBlockedKey(agentInviteChannelReasonKey(answer.reason));
+          return;
+        }
+        // 「나만」이 거절되면 400이라도 칸을 빼고 다시 보내지 않는다(팀으로 만들어진다).
+        if (activeScope === "personal" && isPersonalInviteRefused(answer)) {
+          if (answer.kind === "refused" && answer.code === "personal_external_connections_disabled") {
+            void client.invalidateQueries({ queryKey: personalExternalRegistrationQueryKey(workspaceId, viewerId) });
+            setErrorKey("hostedAgents.invite.scopePersonalDisabled");
+          } else {
+            setErrorKey("hostedAgents.invite.scopePersonalUnsupported");
+          }
           return;
         }
         if (isMyAssistant && isMyAssistantInviteRefused(answer)) {
@@ -450,6 +492,7 @@ function AgentInvitePanel({
       agent === null ? agentInviteSeed("generic", formatMessage, directory.members, owner) : reinvitedAgentDraft(agent, directory.members);
     setKind("generic");
     setAccess("base");
+    setScope("team");
     setMine(false);
     setReinvited(agent?.displayName ?? null);
     setSeed(next);
@@ -490,6 +533,34 @@ function AgentInvitePanel({
     </ActionButton>
   );
 
+  const openWorkspaceRegistrationSettings = () => {
+    onClose();
+    navRef.current?.(WORKSPACE_REGISTRATION_SETTINGS_PATH);
+  };
+
+  const onOpenDm = async () => {
+    if (invite === null || busyRef.current || offline) return;
+    busyRef.current = true;
+    setOpeningDm(true);
+    setErrorKey(null);
+    try {
+      const opened = await openDirectMessage(workspaceId, invite.agentMemberId);
+      client.setQueryData<Channel[]>(["channels", workspaceId], (current) =>
+        current ? upsertChannel(current, opened.channel) : [opened.channel]
+      );
+      void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
+      onClose();
+      navRef.current?.(channelPath(opened.channel.id));
+    } catch {
+      setErrorKey("hostedAgents.invite.openDmFailed");
+    } finally {
+      busyRef.current = false;
+      setOpeningDm(false);
+    }
+  };
+
+  const routerCapture = inRouter ? <RouterNavigateCapture navRef={navRef} /> : null;
+
   if (draft !== null) {
     const nameEmpty = draft.displayName.trim() === "";
     const choices = groups.channels.filter(
@@ -497,6 +568,7 @@ function AgentInvitePanel({
     );
     return (
       <>
+        {routerCapture}
         <DialogHeader icon={<Bot aria-hidden="true" />} iconTone="agent" title={formatMessage("hostedAgents.invite.title", { name: reinvited ?? kindName })} />
         <DialogBody>
           <div className="flex flex-col gap-1">
@@ -617,6 +689,18 @@ function AgentInvitePanel({
                 )
               }
             />
+            {chosen && scopeChoice.visible && (
+              <InviteScopeRow
+                scope={activeScope}
+                onChange={(next) => {
+                  setScope(next);
+                  setErrorKey(null);
+                }}
+                choice={scopeChoice}
+                busy={busy}
+                onOpenSettings={inRouter ? openWorkspaceRegistrationSettings : null}
+              />
+            )}
             {chosen && (
               <Fact
                 icon={<UserRound aria-hidden="true" className="size-4" />}
@@ -703,12 +787,18 @@ function AgentInvitePanel({
       />
     </div>
   );
-  const enteredCard = agentCard(
+  const personalBadge = agentInviteOwnerBadge(
+    invite,
+    directory,
+    viewerId,
+    formatMessage("hostedAgents.invite.scopePersonal")
+  );
+  const enteredTimeLine =
     agent && invite.enteredAtMs !== undefined
       ? formatMessage("hostedAgents.invite.enteredAt", { handle: agent.handle, time: formatTime(invite.enteredAtMs) })
-      : undefined,
-    "agent-invite-entered"
-  );
+      : null;
+  const enteredDetail = [personalBadge, enteredTimeLine].filter(Boolean).join(" · ") || undefined;
+  const enteredCard = agentCard(enteredDetail, "agent-invite-entered");
 
   if (phase === "waiting" || phase === "joining") {
     const address = code === null ? null : agentInviteAddress(absoluteApiBase(), invite.id);
@@ -776,17 +866,51 @@ function AgentInvitePanel({
   }
 
   if (phase === "entered") {
+    const seatRows = seatRequests.data?.kind === "ok" ? seatRequests.data.requests : null;
+    const enteredNext = agentInviteEnteredNext(invite, seatRows);
+    const pendingChannelName =
+      enteredNext.kind === "openDm" && enteredNext.pendingSeatChannelId !== null
+        ? groups.channels.find((row) => uuidEq(row.id, enteredNext.pendingSeatChannelId!))?.name ?? channel.name
+        : null;
     return (
       <>
+        {routerCapture}
         <DialogHeader
           icon={<Check aria-hidden="true" />}
           title={formatMessage("hostedAgents.invite.enteredTitle", { name, josa: agentInviteJosa(name) })}
         />
         <DialogBody>
           {enteredCard}
+          {pendingChannelName !== null && (
+            <p className="flex items-center gap-2 text-body text-ink-muted" data-testid="agent-invite-seat-pending">
+              <Clock aria-hidden="true" className="size-4 shrink-0" />
+              <span className="min-w-0 break-keep">
+                {formatMessage("hostedAgents.invite.seatPendingChannel", { channel: pendingChannelName })}
+              </span>
+            </p>
+          )}
           {fullAccessLine}
+          {error}
         </DialogBody>
-        <DialogFooter>{closeButton("default")}</DialogFooter>
+        <DialogFooter>
+          {enteredNext.kind === "openDm" ? (
+            <>
+              {closeButton("secondary")}
+              <ActionButton
+                ref={lastButton}
+                busy={openingDm}
+                locked={offline}
+                onClick={() => void onOpenDm()}
+                data-testid="agent-invite-open-dm"
+              >
+                {!openingDm && <MessageSquare aria-hidden="true" className="size-4" />}
+                {formatMessage("hostedAgents.invite.openDm")}
+              </ActionButton>
+            </>
+          ) : (
+            closeButton("default")
+          )}
+        </DialogFooter>
       </>
     );
   }

@@ -1510,6 +1510,18 @@ export const catalog: MessageCatalog = {
       "value": "보기"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "1:1 열기"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "1:1을 열지 못했어요. 다시 눌러 주세요."
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1606,6 +1618,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "같은 초대가 한 번 더 쓰였어요"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람 바꾸기"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "공간 설정에서 켜기"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "나만"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "공간 설정에서 개인 바깥 연결 등록을 먼저 켜 주세요"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 「나만」 초대를 못 만들어요"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "누가 부르나요 · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "팀 모두"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에는 승인을 기다려요"
     }
   ],
   "hostedAgents.invite.teamAi": [

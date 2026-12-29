@@ -170,6 +170,8 @@ export const messageKeys = [
   "hostedAgents.invite.offline",
   "hostedAgents.invite.once",
   "hostedAgents.invite.open",
+  "hostedAgents.invite.openDm",
+  "hostedAgents.invite.openDmFailed",
   "hostedAgents.invite.otherWay",
   "hostedAgents.invite.outsideGroup",
   "hostedAgents.invite.paste",
@@ -178,6 +180,14 @@ export const messageKeys = [
   "hostedAgents.invite.readsNot",
   "hostedAgents.invite.reusedBody",
   "hostedAgents.invite.reusedTitle",
+  "hostedAgents.invite.scopeChangeAria",
+  "hostedAgents.invite.scopeEnableInSettings",
+  "hostedAgents.invite.scopePersonal",
+  "hostedAgents.invite.scopePersonalDisabled",
+  "hostedAgents.invite.scopePersonalUnsupported",
+  "hostedAgents.invite.scopeRow",
+  "hostedAgents.invite.scopeTeam",
+  "hostedAgents.invite.seatPendingChannel",
   "hostedAgents.invite.teamAi",
   "hostedAgents.invite.teamGroup",
   "hostedAgents.invite.title",
@@ -731,6 +741,8 @@ export const argumentSpecs = {
   "hostedAgents.invite.offline": {},
   "hostedAgents.invite.once": {},
   "hostedAgents.invite.open": {},
+  "hostedAgents.invite.openDm": {},
+  "hostedAgents.invite.openDmFailed": {},
   "hostedAgents.invite.otherWay": {},
   "hostedAgents.invite.outsideGroup": {},
   "hostedAgents.invite.paste": {
@@ -746,6 +758,18 @@ export const argumentSpecs = {
     "name": "string"
   },
   "hostedAgents.invite.reusedTitle": {},
+  "hostedAgents.invite.scopeChangeAria": {},
+  "hostedAgents.invite.scopeEnableInSettings": {},
+  "hostedAgents.invite.scopePersonal": {},
+  "hostedAgents.invite.scopePersonalDisabled": {},
+  "hostedAgents.invite.scopePersonalUnsupported": {},
+  "hostedAgents.invite.scopeRow": {
+    "scope": "string"
+  },
+  "hostedAgents.invite.scopeTeam": {},
+  "hostedAgents.invite.seatPendingChannel": {
+    "channel": "string"
+  },
   "hostedAgents.invite.teamAi": {},
   "hostedAgents.invite.teamGroup": {},
   "hostedAgents.invite.title": {
@@ -1366,6 +1390,8 @@ export interface MessageArgs {
   "hostedAgents.invite.offline": Record<string, never>;
   "hostedAgents.invite.once": Record<string, never>;
   "hostedAgents.invite.open": Record<string, never>;
+  "hostedAgents.invite.openDm": Record<string, never>;
+  "hostedAgents.invite.openDmFailed": Record<string, never>;
   "hostedAgents.invite.otherWay": Record<string, never>;
   "hostedAgents.invite.outsideGroup": Record<string, never>;
   "hostedAgents.invite.paste": { channel: string };
@@ -1374,6 +1400,14 @@ export interface MessageArgs {
   "hostedAgents.invite.readsNot": Record<string, never>;
   "hostedAgents.invite.reusedBody": { josa: string; name: string };
   "hostedAgents.invite.reusedTitle": Record<string, never>;
+  "hostedAgents.invite.scopeChangeAria": Record<string, never>;
+  "hostedAgents.invite.scopeEnableInSettings": Record<string, never>;
+  "hostedAgents.invite.scopePersonal": Record<string, never>;
+  "hostedAgents.invite.scopePersonalDisabled": Record<string, never>;
+  "hostedAgents.invite.scopePersonalUnsupported": Record<string, never>;
+  "hostedAgents.invite.scopeRow": { scope: string };
+  "hostedAgents.invite.scopeTeam": Record<string, never>;
+  "hostedAgents.invite.seatPendingChannel": { channel: string };
   "hostedAgents.invite.teamAi": Record<string, never>;
   "hostedAgents.invite.teamGroup": Record<string, never>;
   "hostedAgents.invite.title": { name: string };

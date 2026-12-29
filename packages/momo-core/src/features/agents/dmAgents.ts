@@ -173,7 +173,8 @@ export function dmAgentPicks(
   channel: Channel | null | undefined,
   directory: Directory,
   selfId: string,
-  waiting: ReadonlySet<string> = new Set()
+  waiting: ReadonlySet<string> = new Set(),
+  onlyMeLabel?: string
 ): DmAgentPick[] {
   if (channel?.kind !== "dm" || channel.archivedAtMs !== undefined) return [];
   if (memberFor(directory, selfId)?.role === "guest") return [];
@@ -192,7 +193,12 @@ export function dmAgentPicks(
   const picks: DmAgentPick[] = [];
   for (const member of directory.members) {
     const state = member.kind === "agent" ? stateOf(member) : null;
-    if (state !== null) picks.push({ member, state, handle: agentNameParts(directory, member).handle ?? null });
+    if (state !== null)
+      picks.push({
+        member,
+        state,
+        handle: agentNameParts(directory, member, onlyMeLabel === undefined ? undefined : { viewerId: selfId, onlyMeLabel }).handle ?? null,
+      });
   }
   return (["here", "waiting", "open"] as const).flatMap((state) => picks.filter((pick) => pick.state === state));
 }

@@ -51,6 +51,7 @@ import { isTerminalProgressFrame } from "@momo/core/features/agents/agentRail";
 import { workHostNoticeChannelName } from "@momo/core/features/settings/thisMacHost";
 import {
   asInboxEvent,
+  dmMembersChangedChannelId,
   isFollowedUnreadSignal,
   readStateRailChannelName,
   type InboxEvent,
@@ -759,6 +760,31 @@ export function createRealtime(
     );
   }
 
+  // #8126: `dm.members.changed`도 같은 개인 채널(`attach`가 구독 하나를 나눠 쓴다)로 온다.
+  // 대화 번호만 실려 있어 받으면 대화 목록을 다시 읽는다. 다른 종류나 모양이 틀린 프레임은 버린다.
+  function subscribeDmMembers(
+    memberId: string,
+    handlers: { onSignal: (channelId: string) => void; onResync: () => void }
+  ): () => void {
+    return attach(
+      readStateRailChannelName(memberId),
+      { recoverable: true, positioned: true },
+      (sub) => {
+        const onSubscribed = () => handlers.onResync();
+        const onPublication = (ctx: { data?: unknown }) => {
+          const channelId = dmMembersChangedChannelId(ctx.data);
+          if (channelId !== null) handlers.onSignal(channelId);
+        };
+        sub.on("subscribed", onSubscribed);
+        sub.on("publication", onPublication);
+        return () => {
+          sub.off("subscribed", onSubscribed);
+          sub.off("publication", onPublication);
+        };
+      }
+    );
+  }
+
   // ADR-0208 D12 (#4215): the scheduled-message signal rides the SAME personal channel as the inbox
   // signals (`attach` shares the one subscription). `asInboxEvent` drops every other type, so this
   // caller reads its own: `asScheduledMessageFrame` returns null for anything that is not
@@ -838,6 +864,7 @@ export function createRealtime(
     subscribeHuddleSignals,
     subscribeInbox,
     subscribeFollowedUnread,
+    subscribeDmMembers,
     subscribeScheduled,
     subscribePersonal,
     subscribeWorkHostNotices,

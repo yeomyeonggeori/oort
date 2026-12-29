@@ -252,6 +252,22 @@ describe('얼굴 카드 — 가운데 큰 얼굴과 이름 (#4319)', () => {
     renderProfile({...AGENT_MEMBER, displayName: '코메토', defaultIdentity: true});
     expect(screen.queryByTestId('profile-owner')).toBeNull();
   });
+
+  it('개인(classification=personal) 에이전트는 주인에게 「○○ · 나만」, 남에게는 주인 이름만 보인다', () => {
+    const personal = {
+      ...AGENT_MEMBER,
+      brain: 'external' as const,
+      executionPlace: 'external_connection' as const,
+      classification: 'personal' as const,
+      classificationStatus: 'classified' as const,
+      callableBy: 'everyone' as const,
+    };
+    renderProfile(personal, {selfMemberId: SELF});
+    expect(screen.getByTestId('profile-owner').props.children).toBe(`${SELF_MEMBER.displayName} · 나만`);
+    screen.unmount();
+    renderProfile(personal, {selfMemberId: OTHER});
+    expect(screen.getByTestId('profile-owner').props.children).toBe(SELF_MEMBER.displayName);
+  });
 });
 
 describe('얼굴 카드 — 상태 칩과 한 줄 상태 (#4319)', () => {

@@ -1,4 +1,4 @@
-import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
+import {agentOwnerBadge} from '@momo/core/features/agents/agentOwner';
 import {
   describeQuickAddAuthMode,
   describeQuickAddBrand,
@@ -554,6 +554,7 @@ function PersonalAgentCard({
 function OutsideSeatCard({
   member,
   directory,
+  viewerId,
   seats,
   offline,
   isFirst,
@@ -561,6 +562,7 @@ function OutsideSeatCard({
 }: {
   member: RosterMember;
   directory: Directory;
+  viewerId: string;
   seats: ChannelSeats;
   offline: boolean;
   isFirst: boolean;
@@ -573,7 +575,7 @@ function OutsideSeatCard({
   const pending = seats.pendingIds.has(member.id);
   const seatLine = seats.line(member);
   // 두 사람이 같은 비서를 데려왔으면 이름만으로는 갈리지 않는다. 곁의 카드가 계정을 적는 그 줄이다.
-  const owner = agentOwnerName(member, directory);
+  const owner = agentOwnerBadge(member, directory, viewerId, t('hostedAgents.invite.scopePersonal'));
   return (
     <View
       style={[styles.cardRow, !isFirst && styles.cardDivider]}
@@ -791,6 +793,7 @@ export function ChannelAgentInviteTab({
                     key={member.id}
                     member={member}
                     directory={directory}
+                    viewerId={viewerId}
                     seats={seats}
                     offline={offline}
                     isFirst={ctrl.filteredTeamCandidates.length + index === 0}

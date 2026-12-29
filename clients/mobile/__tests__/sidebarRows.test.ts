@@ -144,6 +144,38 @@ describe('the two 김인턴 stay distinguishable', () => {
     expect(rows.theirs?.accessibilityLabel).toContain('김인턴');
   });
 
+  it('marks own personal external assistant as 「○○ · 나만」 while other viewers see only owner name', () => {
+    const personalMine = member({
+      id: 'muse-personal',
+      kind: 'agent',
+      displayName: '뮤즈',
+      handle: 'jihu-muse',
+      ownerHumanId: SELF_ID,
+      executionPlace: 'external_connection',
+      classification: 'personal',
+      classificationStatus: 'classified',
+      callableBy: 'everyone',
+    });
+    const ownSections = buildSidebarSections(
+      input({
+        directory: makeDirectory([SELF, HUMAN_KIM, personalMine]),
+        agents: [personalMine],
+        groups: {channels: [], dms: []},
+        selfMemberId: SELF_ID,
+      }),
+    );
+    const peerSections = buildSidebarSections(
+      input({
+        directory: makeDirectory([SELF, HUMAN_KIM, personalMine]),
+        agents: [personalMine],
+        groups: {channels: [], dms: []},
+        selfMemberId: HUMAN_KIM.id,
+      }),
+    );
+    expect(section(ownSections, 'dms')?.data[0]?.handle).toBe('한지후 · 나만');
+    expect(section(peerSections, 'dms')?.data[0]?.handle).toBe('한지후');
+  });
+
   it('marks the agent one as an agent', () => {
     const dms = section(buildSidebarSections(input()), 'dms');
     expect(dms?.data.map(row => row.isAgent)).toEqual([true, true, false]);

@@ -155,7 +155,7 @@ it('limits raw queries to existing callers', () => {
     'features/hostedAgents/OAuthConsentRoute.tsx ConsentBody.useQuery ConsentBody.useQuery',
     'features/hostedAgents/PersonalAssistantsList.tsx PersonalAssistantsList.useQuery PersonalAssistantsList.useQuery',
     'features/hostedAgents/SeatRequestDialog.tsx SeatRequestPanel.useQuery',
-    'features/hostedAgents/personalRegistration.ts useExternalAgentEntry.useQuery',
+    'features/hostedAgents/personalRegistration.ts useMyExternalRegistration.useQuery',
     'features/hostedAgents/seatRequests.ts useOwnHostedSeatRequests.useQuery',
     'features/inbox/InboxDetail.tsx useContextMessages.useQuery',
     'features/inbox/useInbox.ts useApprovalPage.useQuery',

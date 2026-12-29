@@ -1,4 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, LogOut, Plus } from "lucide-react";
 import { agentNameParts } from "@momo/core/features/agents/agentOwner";
 import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
@@ -25,6 +26,10 @@ import { DmAgentTag } from "@/features/common/DmAgentTag";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import {
+  cancelWorkspaceChannelsRefresh,
+  scheduleDmSeatsRefresh,
+} from "@/features/workspace/DmMembersLiveSync";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // =============================================================================
@@ -107,17 +112,21 @@ export function DmAgentsButton({
     retry: false,
   });
   // 명단이나 방식이 바뀌면 다시 읽는다. 그동안에는 보이던 값 그대로다.
+  const queryClient = useQueryClient();
   const { refetch: readSeats } = seats;
   const readAt = useRef(membershipRevision);
   useEffect(() => {
     if (!isDm || readAt.current === membershipRevision) return;
     readAt.current = membershipRevision;
-    void readSeats();
-  }, [isDm, membershipRevision, readSeats]);
+    const owner = Symbol("dm-agents-panel-seats");
+    scheduleDmSeatsRefresh(queryClient, workspaceId, channel.id, owner);
+    return () => cancelWorkspaceChannelsRefresh(queryClient, workspaceId, owner);
+  }, [isDm, membershipRevision, queryClient, workspaceId, channel.id]);
   const answers = isDm ? wanted ?? dmAnswerSwitch(seats.data) : null;
+  const onlyMeLabel = formatMessage("hostedAgents.invite.scopePersonal");
   const picks = useMemo(
-    () => isDm ? dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent)) : [],
-    [isDm, channel, directory, selfId, messages, sent]
+    () => isDm ? dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent), onlyMeLabel) : [],
+    [isDm, channel, directory, selfId, messages, sent, onlyMeLabel]
   );
 
   const canAdd = isDm ? canAddDmAgent(picks) : onAddChannel !== undefined;
@@ -232,7 +241,7 @@ export function DmAgentsButton({
     setWanted(null);
   }
 
-  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
+  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent, { viewerId: selfId, onlyMeLabel });
   const failure = error ?? dm.error?.message ?? null;
   const addLabel = formatMessage("hostedAgents.quickAdd.mentionAddRow");
 
