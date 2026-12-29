@@ -44,7 +44,7 @@ export interface Room {
   closed?: boolean;
   /** 글이 하나도 없는 방. */
   blank?: boolean;
-  said?: {who: string; text?: string; ago: number; seq?: number};
+  said?: {who: string; text?: string; ago: number; seq?: number; type?: string; attachments?: {images: number; videos: number; files: number}};
 }
 export interface HomeWorld {
   rooms: Room[];
@@ -111,7 +111,10 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
     if (state.latest !== 200) return no(state.latest, state.latest === 503 ? 'conversations_busy' : undefined);
     return jsonResponse(200, {conversations: state.rooms.flatMap(({id, said: last}) => (last === undefined ? [] : [{
       channelId: id,
-      lastMessage: {id: `m-${id}`, seq: last.seq ?? HEAD, authorMemberId: last.who, createdAtMs: Date.now() - last.ago * MINUTE, type: 'text', text: last.text, edited: false},
+      lastMessage: {
+        id: `m-${id}`, seq: last.seq ?? HEAD, authorMemberId: last.who, createdAtMs: Date.now() - last.ago * MINUTE,
+        type: last.type ?? 'text', ...(last.text === undefined ? {} : {text: last.text}), ...(last.attachments === undefined ? {} : {attachments: last.attachments}), edited: false,
+      },
     }]))});
   }
   if (path.endsWith('/sidebar-prefs')) {

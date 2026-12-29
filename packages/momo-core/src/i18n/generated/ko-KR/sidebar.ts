@@ -576,34 +576,124 @@ export const catalog: MessageCatalog = {
   "sidebar.latest.approval": [
     {
       "type": 0,
-      "value": "승인 요청"
+      "value": "(승인 요청)"
     }
   ],
   "sidebar.latest.card": [
     {
       "type": 0,
-      "value": "카드"
+      "value": "(카드)"
+    }
+  ],
+  "sidebar.latest.expression": [
+    {
+      "type": 0,
+      "value": "(이모티콘)"
+    }
+  ],
+  "sidebar.latest.files": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(파일)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(파일 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.inviteLink": [
     {
       "type": 0,
-      "value": "초대 링크"
+      "value": "(초대 링크)"
+    }
+  ],
+  "sidebar.latest.photos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(사진)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(사진 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "장)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.videos": [
     {
-      "type": 0,
-      "value": "동영상 "
-    },
-    {
-      "type": 2,
+      "type": 6,
       "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개"
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(동영상)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(동영상 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.list.phoneEmpty": [

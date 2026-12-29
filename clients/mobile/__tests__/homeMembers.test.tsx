@@ -4,6 +4,7 @@ import {Dimensions} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {lightPalette} from '../src/design/tokens';
 import {homeRowHeight} from '../src/features/home/latest/homeColumns';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {COMETTO, DOYUN, flatOf, hold, openHome, ROUTE, said, sent, toPane, world, type HomeWorld} from './fixtures/homeServer';
@@ -61,17 +62,16 @@ describe('아직 1:1 이 없는 에이전트', () => {
       .toEqual([['dm-route', false], [COMETTO, true], [THEIRS, false]]);
   });
 
-  it('말을 나눈 줄과 같은 높이이고, 글 자리는 면 없이 테두리만 있는 칸이다. 꾹 눌러도 메뉴가 없다', async () => {
+  it('말을 나눈 줄과 같은 높이이고, 시각 없이 흐린 글자로 첫 말을 권한다. 꾹 눌러도 메뉴가 없다', async () => {
     const state = world();
     await openHome(state);
     await answered();
     const tall = homeRowHeight(Dimensions.get('window').fontScale);
     expect([COMETTO, 'dm-jian'].map(id => flatOf(screen.getByTestId(`home-row-${id}`)).height)).toEqual([tall, tall]);
     expect(row(COMETTO).getByTestId('home-row-words')).toHaveTextContent(FIRST);
-    const bubble = flatOf(row(COMETTO).getByTestId('home-row-bubble'));
-    expect(bubble.backgroundColor).toBe('transparent');
-    expect(bubble.boxShadow).toMatch(/^inset 0 0 0 1px /);
-    expect(flatOf(row('dm-route').getByTestId('home-row-bubble')).backgroundColor).not.toBe('transparent');
+    expect(flatOf(row(COMETTO).getByTestId('home-row-words')).color).toBe(lightPalette.textMuted);
+    expect(row(COMETTO).queryByTestId('home-row-time')).toBeNull();
+    expect(row(COMETTO).queryByTestId('home-row-bubble')).toBeNull();
     expect(screen.getByTestId(`home-row-${COMETTO}`).props.accessibilityLabel).toContain(FIRST);
     expect(screen.getByTestId(`home-row-${COMETTO}`).props.accessibilityActions).toBeUndefined();
     hold(COMETTO);

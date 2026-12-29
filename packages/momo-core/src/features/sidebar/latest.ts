@@ -14,7 +14,7 @@ import { ApiError, uuidEq, type Message } from "../../lib/api";
 import { inviteCodesIn } from "../../lib/inviteMask";
 import type { MessageNewEvent } from "../../lib/realtimeEvents";
 import { arrayField, bool, num, record, str } from "../../lib/wire";
-import { isPhotoAttachment } from "../attachments/model";
+import { isPhotoAttachment, isVideoAttachment } from "../attachments/model";
 import { serverSaysAbsent } from "../capabilities/serverSurfaces";
 import { agentInviteJosa } from "../hostedAgents/agentInvite";
 import { settingsRequest } from "../settings/api";
@@ -52,6 +52,22 @@ export const LATEST_CONVERSATIONS_LIMIT = 500;
 const TEXT_CHARS = 80;
 
 const count = (source: unknown, key: string): number => Math.max(0, Math.floor(num(source, key) ?? 0));
+
+/** 프레임 · 메시지의 첨부 배열을 사진 · 동영상 · 파일 개수로 센다. 이름과 크기는 읽지 않는다. */
+function countAttachments(value: unknown): { images: number; videos: number; files: number } {
+  if (!Array.isArray(value) || value.length === 0) return { images: 0, videos: 0, files: 0 };
+  let images = 0;
+  let videos = 0;
+  let files = 0;
+  for (const entry of value) {
+    const mime = str(entry, "mime");
+    if (mime === undefined) continue;
+    if (isPhotoAttachment({ mime })) images += 1;
+    else if (isVideoAttachment({ mime })) videos += 1;
+    else files += 1;
+  }
+  return { images, videos, files };
+}
 
 function agentCallFromProps(props: unknown, authorMemberId: string): ConversationAgentCall | undefined {
   const action = record(record(props)?.["action"]);
@@ -153,6 +169,7 @@ export function conversationLineFromFrame(
     !NEEDS_SERVER.test(body) && inviteCodesIn(payload.body ?? "").length === 0;
   const chars = [...body];
   const text = chars.length > TEXT_CHARS ? `${chars.slice(0, TEXT_CHARS).join("")}…` : body;
+  const counts = countAttachments(payload.attachments);
   const agentCall = payload.type === "approval_request" ? agentCallFromProps(payload.props, payload.author_member_id) : undefined;
   return {
     channelId: payload.channel_id.toLowerCase(),
@@ -163,7 +180,7 @@ export function conversationLineFromFrame(
       ...(kind === undefined ? {} : { cardKind: kind }),
       ...(agentCall === undefined ? {} : { agentCall }),
       ...(plain && text !== "" ? { text } : {}),
-      edited: event.type === "message.edited", images: 0, videos: 0, files: 0,
+      edited: event.type === "message.edited", ...counts,
     },
   };
 }
@@ -192,7 +209,7 @@ export function conversationLineFromMessage(message: Message): ConversationLine 
   };
 }
 
-/** 마지막 글이 하는 말. 글이 있으면 글, 없으면 사진 · 파일 · 카드의 이름. 아직 모르면 `null`. */
+/** 마지막 글이 하는 말. 글이 있으면 글, 없으면 사진 · 동영상 · 파일 · 카드의 이름. 아직 모르면 `null`. */
 export function conversationLineText(
   formatMessage: MessageService["formatMessage"],
   line: ConversationLine,
@@ -202,12 +219,16 @@ export function conversationLineText(
   const { images, videos, files } = line;
   if (images + videos + files > 0) {
     const parts = [
-      images > 0 ? formatMessage("attachments.preview.photos", { count: images }) : null,
+      images > 0 ? formatMessage("sidebar.latest.photos", { count: images }) : null,
       videos > 0 ? formatMessage("sidebar.latest.videos", { count: videos }) : null,
-      files > 0 ? formatMessage("attachments.preview.files", { count: files }) : null,
+      files > 0 ? formatMessage("sidebar.latest.files", { count: files }) : null,
     ].filter((part): part is string => part !== null);
     return parts.join(", ");
   }
+  // 실시간으로 온 사진 · 동영상 · 파일은 장수를 받기 전에 0 으로 올 수 있다. 그때도 종류 말을 먼저 세우고 서버 답으로 수를 맞춘다.
+  if (line.type === "image") return formatMessage("sidebar.latest.photos", { count: 1 });
+  if (line.type === "video") return formatMessage("sidebar.latest.videos", { count: 1 });
+  if (line.type === "file") return formatMessage("sidebar.latest.files", { count: 1 });
   if (line.agentCall !== undefined) {
     const agent =
       (line.agentCall.agentMemberId ? context?.nameOf?.(line.agentCall.agentMemberId)?.trim() : undefined) ||

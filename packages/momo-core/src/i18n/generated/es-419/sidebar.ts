@@ -90,19 +90,91 @@ export const catalog: MessageCatalog = {
   "sidebar.latest.approval": [
     {
       "type": 0,
-      "value": "Solicitud de aprobación"
+      "value": "(Solicitud de aprobación)"
     }
   ],
   "sidebar.latest.card": [
     {
       "type": 0,
-      "value": "Tarjeta"
+      "value": "(Tarjeta)"
+    }
+  ],
+  "sidebar.latest.expression": [
+    {
+      "type": 0,
+      "value": "(Emoticono)"
+    }
+  ],
+  "sidebar.latest.files": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(Archivo)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " archivos)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.inviteLink": [
     {
       "type": 0,
-      "value": "Enlace de invitación"
+      "value": "(Enlace de invitación)"
+    }
+  ],
+  "sidebar.latest.photos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(Foto)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " fotos)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.videos": [
@@ -110,25 +182,26 @@ export const catalog: MessageCatalog = {
       "type": 6,
       "value": "count",
       "options": {
-        "one": {
+        "=1": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " video"
+              "value": "(Video)"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "("
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " videos"
+              "value": " videos)"
             }
           ]
         }

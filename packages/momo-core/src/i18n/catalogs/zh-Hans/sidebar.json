@@ -29,10 +29,13 @@
   "sidebar.turn.activityRespondingSuffix": " 正在回复{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": " 正在排队{josa, select, final {} other {}}",
   "sidebar.now.stepWaiting": "等待决定",
-  "sidebar.latest.videos": "{count, number} 个视频",
-  "sidebar.latest.approval": "审批请求",
+  "sidebar.latest.photos": "{count, plural, =1 {(图片)} other {(图片 # 张)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(视频)} other {(视频 # 个)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(文件)} other {(文件 # 个)}}",
+  "sidebar.latest.expression": "(表情)",
+  "sidebar.latest.approval": "(审批请求)",
+  "sidebar.latest.inviteLink": "(邀请链接)",
+  "sidebar.latest.card": "(卡片)",
   "sidebar.latest.agentCalledMine": "呼叫了 {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.agentCalledBy": "{actor} 呼叫了 {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.inviteLink": "邀请链接",
-  "sidebar.latest.card": "卡片"
+  "sidebar.latest.agentCalledBy": "{actor} 呼叫了 {agent}{josa, select, final {} other {}}"
 }
