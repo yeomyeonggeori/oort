@@ -1,15 +1,17 @@
+import type {DmSpeaker} from '@momo/core/features/agents/dmAgents';
 import {act, cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
+import {ASK_MENU} from '../src/design/motion';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import {clearAllDrafts} from '../src/features/conversation/drafts';
 import {
   COMETTO, DOYUN, HIDDEN, JIAN, launch, ME, openHome, ROUTE, rowIds, said, sent, SEOU, TAEGYEONG, world, type Call, type HomeWorld, type Room,
 } from './fixtures/homeServer';
 import {modalLowered} from './fixtures/moreMenu';
-import {installAppClock, jsonResponse, SHELL_WAIT_TEST_TIMEOUT_MS} from './testkit';
+import {installAppClock, jsonResponse, SHELL_WAIT_TEST_TIMEOUT_MS, WS_ID} from './testkit';
 
 // 에이전트가 함께 있는 대화 (#8126, ADR-0217 증보 4). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 처음부터 에이전트가 둘인 대화로 잰다: 사람의 이름 · 얼굴이 서고
 // 에이전트는 대표 얼굴과 수로 서는 것, 보는 중에 들어오고 나가면 그 자리에서 바뀌는 것, 대표 단추로 여는 판. 대표 얼굴과 수의 폭과 자리는 `headerSize.test.tsx` 가 잰다.
@@ -30,9 +32,28 @@ const TRIO: Room = {id: 'dm-trio', kind: 'dm', admitted: true, others: [JIAN, SE
 const MINE: Room = {id: 'dm-mine', kind: 'dm', admitted: true, others: [ROUTE, COMETTO], said: said(ROUTE, '두 개예요', 9)};
 
 /** 서버의 두 길. `absent` 면 둘 다 없는 옛 서버다. */
-function agentsServer(rooms: Room[] = [DUO, ALONE, TRIO, MINE], {modes = {[ROUTE]: 'follow_up', [COMETTO]: 'called_only'}, changeable = true, absent = false}: {modes?: Record<string, string>; changeable?: boolean; absent?: boolean} = {}): HomeWorld {
+function agentsServer(
+  rooms: Room[] = [DUO, ALONE, TRIO, MINE],
+  {
+    modes = {[ROUTE]: 'follow_up', [COMETTO]: 'called_only'},
+    changeable = true,
+    absent = false,
+    speaker,
+    putSpeaker,
+    getSeats,
+  }: {
+    modes?: Record<string, string>;
+    changeable?: boolean;
+    absent?: boolean;
+    speaker?: DmSpeaker;
+    putSpeaker?: (call: Call, agentsPayload: unknown[]) => Response | Promise<Response>;
+    getSeats?: (call: Call, agentsPayload: unknown[]) => Response | Promise<Response>;
+  } = {},
+): HomeWorld {
   const state = world({rooms: rooms.map(room => ({...room})), seats: {[JIAN]: {handle: 'jian'}, [ROUTE]: {handle: 'route'}, [COMETTO]: {handle: 'cometto', defaultIdentity: true}}});
-  state.answer = ({method, path, body}: Call) => {
+  let currentSpeaker = speaker;
+  state.answer = (call: Call) => {
+    const {method, path, body} = call;
     const [, roomId, agentId] = /\/channels\/([^/]+)\/dm-agents(?:\/([^/]+))?/.exec(path) ?? [];
     if (roomId === undefined) return undefined;
     if (method === 'DELETE') {
@@ -45,8 +66,25 @@ function agentsServer(rooms: Room[] = [DUO, ALONE, TRIO, MINE], {modes = {[ROUTE
       const id = String(body!.agentMemberId);
       return jsonResponse(201, {status: 'waiting', created: true, agentMemberId: id, request: {admissionId: `call-${id}`, agentMemberId: id}});
     }
+    const agentsPayload = () =>
+      Object.entries(modes).map(([agentMemberId, answerMode]) => ({agentMemberId, answerMode, changeable}));
+    if (method === 'PUT' && agentId === 'speaker') {
+      if (putSpeaker !== undefined) return putSpeaker(call, agentsPayload());
+      if (currentSpeaker !== undefined) {
+        const nextId = typeof body?.agentMemberId === 'string' ? body.agentMemberId : null;
+        currentSpeaker = {...currentSpeaker, agentMemberId: nextId};
+      }
+      return jsonResponse(200, {
+        agents: agentsPayload(),
+        ...(currentSpeaker !== undefined ? {speaker: currentSpeaker} : {}),
+      });
+    }
     if (method === 'PUT') modes[agentId!] = String(body!.answerMode);
-    return jsonResponse(200, {agents: Object.entries(modes).map(([agentMemberId, answerMode]) => ({agentMemberId, answerMode, changeable}))});
+    if (method === 'GET' && getSeats !== undefined) return getSeats(call, agentsPayload());
+    return jsonResponse(200, {
+      agents: agentsPayload(),
+      ...(currentSpeaker !== undefined ? {speaker: currentSpeaker} : {}),
+    });
   };
   return state;
 }
@@ -222,6 +260,211 @@ describe('대표 단추로 여는 판', () => {
     fireEvent.press(await screen.findByTestId('conversation-info-button'));
     expect(await screen.findByTestId('conversation-info-page')).toBeTruthy();
     expect(screen.queryByTestId('dm-agents-panel')).toBeNull();
+  });
+});
+
+describe('부르지 않아도 답하기', () => {
+  const seatGets = (state: HomeWorld) =>
+    state.calls.filter(call => call.method === 'GET' && call.path.endsWith('/dm-agents')).length;
+  const speakerPuts = (state: HomeWorld) =>
+    state.calls.filter(call => call.method === 'PUT' && call.path.endsWith('/dm-agents/speaker'));
+
+  it('speaker가 없으면 기존 「태그 없이도 답하기」 스위치 그대로다', async () => {
+    // 되돌리면 빨개지는 줄: DmAgentsPanel.tsx의 speaker 분기를 지워 항상 라디오를 그리면 dm-agents-answer-all이 사라져 빨개진다.
+    await openPanel('dm-duo', agentsServer());
+    expect(await screen.findByTestId('dm-agents-answer-all')).toBeTruthy();
+    expect(screen.queryByTestId('dm-agents-speaker-group')).toBeNull();
+  });
+
+  it('「없음」이면 안내 문장이 없고, 고르면 라디오 상태와 회사 문장이 선다', async () => {
+    // 되돌리면 빨개지는 줄: DmAgentsPanel.tsx의 speakerNote 조건이나 dmSpeakerNoticeText를 빼면 안내 문장이 어긋나 빨개진다.
+    const {state} = await openPanel(
+      'dm-duo',
+      agentsServer(undefined, {
+        speaker: {agentMemberId: null, candidates: [ROUTE, COMETTO], company: 'Anthropic (Claude)'},
+      }),
+    );
+    expect(screen.queryByTestId('dm-agents-answer-all')).toBeNull();
+    const group = await screen.findByTestId('dm-agents-speaker-group');
+    expect(group.props.accessibilityRole).toBe('radiogroup');
+    expect(screen.getByTestId('dm-agents-speaker-none').props.accessibilityRole).toBe('radio');
+    expect(screen.getByTestId('dm-agents-speaker-none').props.accessibilityState).toMatchObject({checked: true});
+    expect(screen.queryByTestId('dm-agents-speaker-note')).toBeNull();
+
+    await act(async () => fireEvent.press(screen.getByTestId('dm-agents-speaker-cometto')));
+    await waitFor(() =>
+      expect(screen.getByTestId('dm-agents-speaker-cometto').props.accessibilityState).toMatchObject({checked: true, busy: false}),
+    );
+    expect(screen.getByTestId('dm-agents-speaker-none').props.accessibilityState).toMatchObject({checked: false});
+    expect(screen.getByTestId('dm-agents-speaker-note')).toHaveTextContent(
+      '부르지 않은 말도 Anthropic (Claude)로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요.',
+    );
+    expect(speakerPuts(state).map(call => call.body)).toEqual([{agentMemberId: COMETTO}]);
+  });
+
+  it('회사가 null이면 「팀 AI 회사로」 안내가 선다', async () => {
+    // 되돌리면 빨개지는 줄: dmSpeakerNoticeText의 company === null 분기를 지우면 「팀 AI 회사로」가 사라져 빨개진다.
+    await openPanel(
+      'dm-duo',
+      agentsServer(undefined, {
+        speaker: {agentMemberId: COMETTO, candidates: [ROUTE, COMETTO], company: null},
+      }),
+    );
+    expect(await screen.findByTestId('dm-agents-speaker-note')).toHaveTextContent(
+      '부르지 않은 말도 팀 AI 회사로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요.',
+    );
+  });
+
+  it('바꾸는 동안 두 번 눌러도 요청은 하나뿐이다', async () => {
+    // 되돌리면 빨개지는 줄: useDmAgents.ts의 speakerLock 검사를 빼면 두 번째 누름이 요청을 한 번 더 보내 빨개진다.
+    let finishPut: (res: Response) => void = () => {};
+    const {state} = await openPanel(
+      'dm-duo',
+      agentsServer(undefined, {
+        speaker: {agentMemberId: null, candidates: [ROUTE, COMETTO], company: 'OpenAI'},
+        putSpeaker: () =>
+          new Promise<Response>(resolve => {
+            finishPut = resolve;
+          }),
+      }),
+    );
+    await screen.findByTestId('dm-agents-speaker-group');
+
+    fireEvent.press(screen.getByTestId('dm-agents-speaker-route'));
+    fireEvent.press(screen.getByTestId('dm-agents-speaker-cometto'));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(250);
+    });
+    expect(speakerPuts(state)).toHaveLength(1);
+    expect(screen.getByTestId('dm-agents-speaker-route').props.accessibilityState).toMatchObject({checked: true, busy: true});
+
+    await act(async () => {
+      finishPut(
+        jsonResponse(200, {
+          agents: [
+            {agentMemberId: ROUTE, answerMode: 'follow_up', changeable: true},
+            {agentMemberId: COMETTO, answerMode: 'called_only', changeable: true},
+          ],
+          speaker: {agentMemberId: ROUTE, candidates: [ROUTE, COMETTO], company: 'OpenAI'},
+        }),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('dm-agents-speaker-route').props.accessibilityState).toMatchObject({checked: true, busy: false}),
+    );
+  });
+
+  it('409면 앞의 고름으로 되돌리고 한 줄로 알린다', async () => {
+    // 되돌리면 빨개지는 줄: useDmAgents.ts의 실패 시 되돌림과 dmSpeakerErrorKey 연결을 빼면 오류 줄이 안 뜨거나 고른 값이 남아 빨개진다.
+    await openPanel(
+      'dm-duo',
+      agentsServer(undefined, {
+        speaker: {agentMemberId: null, candidates: [ROUTE, COMETTO], company: 'OpenAI'},
+        putSpeaker: () =>
+          jsonResponse(409, {error: {code: 'dm_speaker_not_available', message: 'not available'}}),
+      }),
+    );
+    await screen.findByTestId('dm-agents-speaker-group');
+
+    await act(async () => fireEvent.press(screen.getByTestId('dm-agents-speaker-cometto')));
+    expect(await screen.findByTestId('dm-agents-error')).toHaveTextContent('지금은 고를 수 없어요.');
+    expect(screen.getByTestId('dm-agents-speaker-none').props.accessibilityState).toMatchObject({checked: true, busy: false});
+    expect(screen.getByTestId('dm-agents-speaker-cometto').props.accessibilityState).toMatchObject({checked: false});
+  });
+
+  it('409 dm_unavailable이면 대화 변경 불가 문장을 한 줄로 알린다', async () => {
+    // 되돌리면 빨개지는 줄: dmSpeakerErrorKey의 dm_unavailable 분기를 빼면 일반 실패 문장이 나와 빨개진다.
+    await openPanel(
+      'dm-duo',
+      agentsServer(undefined, {
+        speaker: {agentMemberId: null, candidates: [ROUTE, COMETTO], company: 'OpenAI'},
+        putSpeaker: () =>
+          jsonResponse(409, {error: {code: 'dm_unavailable', message: 'unavailable'}}),
+      }),
+    );
+    await screen.findByTestId('dm-agents-speaker-group');
+
+    await act(async () => fireEvent.press(screen.getByTestId('dm-agents-speaker-cometto')));
+    expect(await screen.findByTestId('dm-agents-error')).toHaveTextContent('지금은 이 대화에서 바꿀 수 없어요.');
+    expect(screen.getByTestId('dm-agents-speaker-none').props.accessibilityState).toMatchObject({checked: true, busy: false});
+  });
+
+  it('답 모양으로 캐시를 바로 바꾸고 다시 읽지 않으며, 판을 다시 열면 보이던 값을 둔 채 한 번 읽는다', async () => {
+    // 되돌리면 빨개지는 줄: setQueryData 대신 refetch를 부르면 PUT 뒤에 GET이 한 번 더 생겨 빨개진다.
+    let deferGet = false;
+    let finishGet: (res: Response) => void = () => {};
+    let serverSpeaker: DmSpeaker = {agentMemberId: null, candidates: [ROUTE, COMETTO], company: 'Anthropic (Claude)'};
+    const {state, client} = await openPanel(
+      'dm-duo',
+      agentsServer(undefined, {
+        speaker: serverSpeaker,
+        getSeats: (_call, agentsPayload) => {
+          if (deferGet) {
+            return new Promise<Response>(resolve => {
+              finishGet = resolve;
+            });
+          }
+          return jsonResponse(200, {agents: agentsPayload, speaker: serverSpeaker});
+        },
+        putSpeaker: (_call, agentsPayload) => {
+          serverSpeaker = {agentMemberId: COMETTO, candidates: [ROUTE, COMETTO], company: 'OpenAI'};
+          return jsonResponse(200, {agents: agentsPayload, speaker: serverSpeaker});
+        },
+      }),
+    );
+    await screen.findByTestId('dm-agents-speaker-group');
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    const getsBeforePut = seatGets(state);
+
+    await act(async () => fireEvent.press(screen.getByTestId('dm-agents-speaker-cometto')));
+    await waitFor(() =>
+      expect(screen.getByTestId('dm-agents-speaker-note')).toHaveTextContent(
+        '부르지 않은 말도 OpenAI로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요.',
+      ),
+    );
+    expect(client.getQueryData(['dm-agent-seats', WS_ID, 'dm-duo'])).toEqual(
+      expect.objectContaining({speaker: serverSpeaker}),
+    );
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(250);
+    });
+    expect(seatGets(state)).toBe(getsBeforePut);
+
+    // 판을 닫았다 다시 열면 회사가 바뀐 것을 한 번 읽되, 읽는 동안은 보이던 값 그대로다.
+    fireEvent.press(screen.getByTestId('dm-agents-away'));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(ASK_MENU.closeMs + 40);
+    });
+    await waitFor(() => expect(screen.queryByTestId('dm-agents-panel')).toBeNull());
+
+    deferGet = true;
+    await act(async () => fireEvent.press(screen.getByTestId('dm-agents-button')));
+    await screen.findByTestId('dm-agents-panel');
+    expect(seatGets(state)).toBe(getsBeforePut + 1);
+    expect(screen.getByTestId('dm-agents-speaker-cometto').props.accessibilityState).toMatchObject({checked: true});
+    expect(screen.getByTestId('dm-agents-speaker-note')).toHaveTextContent(
+      '부르지 않은 말도 OpenAI로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요.',
+    );
+
+    const updatedSpeaker: DmSpeaker = {agentMemberId: COMETTO, candidates: [ROUTE, COMETTO], company: 'Google'};
+    await act(async () => {
+      finishGet(
+        jsonResponse(200, {
+          agents: [
+            {agentMemberId: ROUTE, answerMode: 'follow_up', changeable: true},
+            {agentMemberId: COMETTO, answerMode: 'called_only', changeable: true},
+          ],
+          speaker: updatedSpeaker,
+        }),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('dm-agents-speaker-note')).toHaveTextContent(
+        '부르지 않은 말도 Google로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요.',
+      ),
+    );
   });
 });
 

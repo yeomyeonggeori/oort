@@ -36,5 +36,13 @@
   "chat.dmAgents.notCallable": "現在無法呼叫。",
   "chat.dmAgents.roomFull": "此對話已滿。",
   "chat.dmAgents.callFailed": "呼叫失敗，請再試一次。",
-  "chat.dmAgents.answerFailed": "變更失敗，請再試一次。"
+  "chat.dmAgents.answerFailed": "變更失敗，請再試一次。",
+  "chat.dmAgents.speakerTitle": "不呼叫也回答",
+  "chat.dmAgents.speakerNone": "無",
+  "chat.dmAgents.speakerNotice": "未呼叫的訊息也會傳送給 {company}，以判斷是否需要回答。任何人都可以關閉。{josa, select, euro {} other {}}",
+  "chat.dmAgents.speakerNoticeTeam": "未呼叫的訊息也會傳送給團隊的 AI 供應商，以判斷是否需要回答。任何人都可以關閉。",
+  "chat.dmAgents.speakerNotAvailable": "現在無法選擇。",
+  "chat.dmAgents.speakerUnavailable": "現在無法在此對話中變更。",
+  "chat.dmAgents.speakerNotFound": "現在無法變更。",
+  "chat.dmAgents.speakerRateLimited": "請求過於頻繁，請稍後再試。"
 }

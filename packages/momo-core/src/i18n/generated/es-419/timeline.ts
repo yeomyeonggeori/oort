@@ -1654,6 +1654,12 @@ export const catalog: MessageCatalog = {
       "value": "Señal perdida"
     }
   ],
+  "timeline.runPhase.stayedQuiet": [
+    {
+      "type": 0,
+      "value": "No había nada que responder, se quedó en silencio"
+    }
+  ],
   "timeline.runPhase.succeeded": [
     {
       "type": 0,
@@ -2485,6 +2491,46 @@ export const catalog: MessageCatalog = {
       "value": "josa",
       "options": {
         "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.speakerOff": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " lo desactivó. Ahora solo responde cuando lo llaman"
+    }
+  ],
+  "timeline.systemLine.speakerOn": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " lo activó. Ahora "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " responde aunque no lo llamen"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
           "value": []
         },
         "other": {

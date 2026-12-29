@@ -58,6 +58,14 @@ export function isSystemLine(message: SystemRow): boolean {
   return kind !== "" && !ROW_KINDS.has(kind);
 }
 
+/** 「부르지 않아도 답하기」를 켠 줄 앞에 세울 에이전트 번호. 그 밖의 줄은 `null`이다. */
+export function systemLineFaceMemberId(message: Pick<Message, "type" | "props">): string | null {
+  if (message.type !== "system") return null;
+  if (str(message.props, "kind") !== "dm_agent_membership") return null;
+  if (str(message.props, "event") !== "speaker" || str(message.props, "speaker") !== "on") return null;
+  return str(message.props, "agent_member_id") ?? null;
+}
+
 /**
  * 가운데 줄의 글. 서버 본문은 한 언어로 굳어 있어서, 아는 종류는 id로 이름을 읽어 보는 사람의 언어로 짓는다. 이름을 모르면(명부에서 나갔으면)
  * 서버 본문으로 물러난다.
@@ -89,6 +97,18 @@ export function systemLineText(
       const event = str(props, "event");
       if (agent && event === "joined") return formatMessage("timeline.systemLine.agentJoined", { agent, josa: agentInviteJosa(agent) });
       if (agent && event === "removed") return formatMessage("timeline.systemLine.agentRemoved", { agent, josa: agentInviteJosa(agent) });
+      if (event === "speaker") {
+        const speaker = str(props, "speaker");
+        if (speaker === "on") {
+          return actor && agent
+            ? formatMessage("timeline.systemLine.speakerOn", { actor, agent, josa: agentInviteJosa(agent) })
+            : body;
+        }
+        if (speaker === "off") {
+          return actor ? formatMessage("timeline.systemLine.speakerOff", { actor }) : body;
+        }
+        return body;
+      }
       const mode = event === "answer_mode" ? str(props, "answer_mode") : undefined;
       if (mode === "follow_up" || mode === "called_only") {
         // 나간 에이전트여도 이 줄은 보는 사람의 언어로 선다. 낱말은 이름표 판의 스위치(`chat.dmAgents.answerAll`)와 같다.

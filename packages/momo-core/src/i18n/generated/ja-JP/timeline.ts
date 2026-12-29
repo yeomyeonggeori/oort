@@ -1566,6 +1566,12 @@ export const catalog: MessageCatalog = {
       "value": "信号途絶"
     }
   ],
+  "timeline.runPhase.stayedQuiet": [
+    {
+      "type": 0,
+      "value": "答えることがないため静かにしていました"
+    }
+  ],
   "timeline.runPhase.succeeded": [
     {
       "type": 0,
@@ -2272,6 +2278,46 @@ export const catalog: MessageCatalog = {
       "value": "josa",
       "options": {
         "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.speakerOff": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " さんがオフにしました。これからは呼ばれたときだけ答えます"
+    }
+  ],
+  "timeline.systemLine.speakerOn": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " さんがオンにしました。これからは呼ばなくても "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が答えます"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
           "value": []
         },
         "other": {

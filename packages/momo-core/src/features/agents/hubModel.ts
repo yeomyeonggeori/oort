@@ -79,8 +79,12 @@ const RUN_STATUS_KEYS: Readonly<Record<AgentRunStatus, PlainMessageKey>> = {
 
 export function runStatusLabel(
   status: AgentRunStatus,
-  formatMessage: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"],
+  endReason?: string
 ): string {
+  if (status === "cancelled" && endReason === "stayed_quiet") {
+    return formatMessage("timeline.runPhase.stayedQuiet");
+  }
   return formatMessage(RUN_STATUS_KEYS[status]);
 }
 

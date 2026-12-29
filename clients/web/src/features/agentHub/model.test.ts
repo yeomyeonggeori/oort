@@ -8,6 +8,7 @@ import {
   effectiveModelLabel,
   lifecycleLabel,
   mergeRunPages,
+  runStatusLabel,
   signalsForAgent,
 } from "@momo/core/features/agents/hubModel";
 
@@ -134,5 +135,14 @@ describe("agent hub model", () => {
         { runs: [run("run-a"), run("RUN-0")] },
       ]).map((item) => item.id)
     ).toEqual(["run-b", "run-a", "run-0"]);
+  });
+
+  it("조용히 물러난 실행은 취소됨이 아니라 쉬었어요로 말한다", () => {
+    // 되돌리면 빨개지는 줄: packages/momo-core/src/features/agents/hubModel.ts의 stayed_quiet 분기를 빼면 「취소됨」으로 바뀌어 빨개진다.
+    expect(runStatusLabel("cancelled", koreanFormatMessage, "stayed_quiet")).toBe(
+      "답할 것이 없어 쉬었어요"
+    );
+    expect(runStatusLabel("cancelled", koreanFormatMessage)).toBe("취소됨");
+    expect(runStatusLabel("cancelled", koreanFormatMessage, "human_cancelled")).toBe("취소됨");
   });
 });

@@ -1618,6 +1618,12 @@ export const catalog: MessageCatalog = {
       "value": "訊號遺失"
     }
   ],
+  "timeline.runPhase.stayedQuiet": [
+    {
+      "type": 0,
+      "value": "沒有需要回答的內容，保持了安靜"
+    }
+  ],
   "timeline.runPhase.succeeded": [
     {
       "type": 0,
@@ -2336,6 +2342,46 @@ export const catalog: MessageCatalog = {
       "value": "josa",
       "options": {
         "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "timeline.systemLine.speakerOff": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 關閉了此設定。現在只在被呼叫時回答"
+    }
+  ],
+  "timeline.systemLine.speakerOn": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 開啟了此設定。現在不呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 也會回答"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
           "value": []
         },
         "other": {

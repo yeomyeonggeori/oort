@@ -1,10 +1,11 @@
 import type { ComponentPropsWithoutRef } from "react";
 import { parseChannelAutomationNotice } from "@momo/core/features/timeline/channelAutomationNotice";
-import { systemLineText } from "@momo/core/features/timeline/systemLine";
+import { systemLineFaceMemberId, systemLineText } from "@momo/core/features/timeline/systemLine";
 import { agentInviteArrival } from "@momo/core/features/hostedAgents/agentInvite";
 import type { Message } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { ALONE, type SystemLineBeside } from "./systemLineRows";
+import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { AgentInviteEvict } from "@/features/hostedAgents/AgentInviteEvict";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -93,13 +94,27 @@ export function SystemLine({
   const formatMessage = useFormatMessage();
   const notice = parseChannelAutomationNotice(message);
   const arrival = notice === null ? agentInviteArrival(message) : null;
+  const faceId = systemLineFaceMemberId(message);
+  const face = faceId !== null && directory ? memberFor(directory, faceId) ?? null : null;
+  const text = systemLineText(message, formatMessage, (memberId) =>
+    directory ? memberFor(directory, memberId)?.displayName : undefined
+  );
 
   return (
     <SystemLineFrame data-notice-kind={notice?.kind} message={message} clearsToolbarBand={clearsToolbarBand} beside={beside}>
-      <p className="min-w-0 break-keep break-words text-balance text-center text-meta text-ink-muted">
-        {systemLineText(message, formatMessage, (memberId) => (directory ? memberFor(directory, memberId)?.displayName : undefined))}
-        {arrival !== null && directory && clearsToolbarBand && <AgentInviteEvict arrival={arrival} directory={directory} />}
-      </p>
+      {face !== null ? (
+        <div className="flex max-w-full items-center justify-center gap-2" data-testid="system-line-speaker">
+          <MemberAvatar member={face} size="tag" />
+          <p className="min-w-0 break-keep break-words text-balance text-center text-meta text-ink-muted">
+            {text}
+          </p>
+        </div>
+      ) : (
+        <p className="min-w-0 break-keep break-words text-balance text-center text-meta text-ink-muted">
+          {text}
+          {arrival !== null && directory && clearsToolbarBand && <AgentInviteEvict arrival={arrival} directory={directory} />}
+        </p>
+      )}
     </SystemLineFrame>
   );
 }

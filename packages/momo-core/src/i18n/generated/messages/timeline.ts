@@ -671,6 +671,7 @@ export const messageKeys = [
   "timeline.runPhase.cancelled",
   "timeline.runPhase.pausedCompact",
   "timeline.runPhase.signalLost",
+  "timeline.runPhase.stayedQuiet",
   "timeline.runPhase.succeeded",
   "timeline.runPhase.timedOut",
   "timeline.send.cancel",
@@ -765,6 +766,8 @@ export const messageKeys = [
   "timeline.systemLine.memberLeft",
   "timeline.systemLine.nameCleared",
   "timeline.systemLine.renamed",
+  "timeline.systemLine.speakerOff",
+  "timeline.systemLine.speakerOn",
   "timeline.teamAi.delegateButton",
   "timeline.teamAi.delegateQuoted",
   "timeline.teamAi.delegateReason",
@@ -2048,6 +2051,7 @@ export const argumentSpecs = {
   "timeline.runPhase.cancelled": {},
   "timeline.runPhase.pausedCompact": {},
   "timeline.runPhase.signalLost": {},
+  "timeline.runPhase.stayedQuiet": {},
   "timeline.runPhase.succeeded": {},
   "timeline.runPhase.timedOut": {},
   "timeline.send.cancel": {},
@@ -2214,6 +2218,14 @@ export const argumentSpecs = {
     "actor": "string",
     "josa": "string",
     "name": "string"
+  },
+  "timeline.systemLine.speakerOff": {
+    "actor": "string"
+  },
+  "timeline.systemLine.speakerOn": {
+    "actor": "string",
+    "agent": "string",
+    "josa": "string"
   },
   "timeline.teamAi.delegateButton": {
     "name": "string"
@@ -3280,6 +3292,7 @@ export interface MessageArgs {
   "timeline.runPhase.cancelled": Record<string, never>;
   "timeline.runPhase.pausedCompact": Record<string, never>;
   "timeline.runPhase.signalLost": Record<string, never>;
+  "timeline.runPhase.stayedQuiet": Record<string, never>;
   "timeline.runPhase.succeeded": Record<string, never>;
   "timeline.runPhase.timedOut": Record<string, never>;
   "timeline.send.cancel": Record<string, never>;
@@ -3374,6 +3387,8 @@ export interface MessageArgs {
   "timeline.systemLine.memberLeft": { actor: string };
   "timeline.systemLine.nameCleared": { actor: string };
   "timeline.systemLine.renamed": { actor: string; josa: string; name: string };
+  "timeline.systemLine.speakerOff": { actor: string };
+  "timeline.systemLine.speakerOn": { actor: string; agent: string; josa: string };
   "timeline.teamAi.delegateButton": { name: string };
   "timeline.teamAi.delegateQuoted": { mention: string };
   "timeline.teamAi.delegateReason": { reason: string };

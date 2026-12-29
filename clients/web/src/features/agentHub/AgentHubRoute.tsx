@@ -1466,6 +1466,7 @@ function AgentHistorySection({
         <AgentRunDetailDialog
           workspaceId={workspaceId}
           runId={selectedRunId}
+          summaryEndReason={runs.find((run) => run.id === selectedRunId)?.endReason}
           agentName={agent.displayName}
           opener={opener}
           onClose={() => setSelectedRunId(null)}
@@ -1514,7 +1515,7 @@ function HistoryRow({
                 : "neutral"
           }
         >
-          {runStatusLabel(run.status, formatMessage)}
+          {runStatusLabel(run.status, formatMessage, run.endReason)}
         </StatusChip>
       </button>
     </li>
@@ -1524,12 +1525,14 @@ function HistoryRow({
 function AgentRunDetailDialog({
   workspaceId,
   runId,
+  summaryEndReason,
   agentName,
   opener,
   onClose,
 }: {
   workspaceId: string;
   runId: string;
+  summaryEndReason?: string;
   agentName?: string;
   opener: HTMLButtonElement | null;
   onClose: () => void;
@@ -1581,7 +1584,7 @@ function AgentRunDetailDialog({
               testId="agent-run-detail-error"
             />
           ) : (
-            <RunDetail run={query.data} />
+            <RunDetail run={query.data} summaryEndReason={summaryEndReason} />
           )}
         </DialogBody>
         {query.data && (
@@ -1598,7 +1601,7 @@ function AgentRunDetailDialog({
   );
 }
 
-function RunDetail({ run }: { run: AgentRun }) {
+function RunDetail({ run, summaryEndReason }: { run: AgentRun; summaryEndReason?: string }) {
   const formatMessage = useFormatMessage();
   const hiddenText = useHiddenText();
   // 부른 글이 가린 글이면 제목 자리에 「가린 글」만 서고 설명은 없다(ADR-0241 D5). 상태와 때는 그대로다.
@@ -1629,7 +1632,7 @@ function RunDetail({ run }: { run: AgentRun }) {
             key: "status",
             icon: <Activity aria-hidden="true" />,
             label: formatMessage("directory.hubDetail.status"),
-            value: runStatusLabel(run.status, formatMessage),
+            value: runStatusLabel(run.status, formatMessage, run.endReason ?? summaryEndReason),
           },
           {
             key: "started",

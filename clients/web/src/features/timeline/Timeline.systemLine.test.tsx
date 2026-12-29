@@ -311,4 +311,43 @@ describe("중단 시스템 줄이 서는 모양", () => {
     expect(systemLines()).toHaveLength(0);
     expect(rows().map((row) => row.dataset.seq)).toEqual(["1", "2"]);
   });
+
+  // 되돌리면 빨개지는 줄: `SystemLine.tsx`의 `systemLineFaceMemberId` 작은 얼굴(18) 렌더나 `systemLine.ts`의 speaker 문장을 빼면 실패한다.
+  it("부르지 않아도 답하기를 켠 줄 앞에는 에이전트의 작은 얼굴(18)이 서고, 끈 줄에는 얼굴이 없다", () => {
+    const speakerOn = text(2, {
+      authorMemberId: OTHER,
+      type: "system",
+      body: "가영 님이 켰어요. 이제 부르지 않아도 김인턴이 답해요",
+      props: {
+        kind: "dm_agent_membership",
+        event: "speaker",
+        speaker: "on",
+        agent_member_id: AGENT,
+        actor_member_id: OTHER,
+      },
+    });
+    const speakerOff = text(4, {
+      authorMemberId: OTHER,
+      type: "system",
+      body: "가영 님이 껐어요. 이제 부를 때만 답해요",
+      props: {
+        kind: "dm_agent_membership",
+        event: "speaker",
+        speaker: "off",
+        agent_member_id: AGENT,
+        actor_member_id: OTHER,
+      },
+    });
+    show([text(1, { authorMemberId: OTHER }), speakerOn, text(3, { authorMemberId: OTHER }), speakerOff]);
+    const lines = systemLines();
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.textContent).toContain("가영 님이 켰어요. 이제 부르지 않아도 김인턴이 답해요");
+    const face = lines[0]?.querySelector<HTMLElement>('[data-testid="member-avatar"]');
+    expect(face?.dataset.faceSize).toBe("18");
+    expect(lines[0]?.querySelector("button, [data-row-action]")).toBeNull();
+
+    expect(lines[1]?.textContent).toBe("가영 님이 껐어요. 이제 부를 때만 답해요");
+    expect(lines[1]?.querySelector('[data-testid="member-avatar"]')).toBeNull();
+    expect(startsGroup(3)).toBe(true);
+  });
 });
