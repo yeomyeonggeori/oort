@@ -24,14 +24,12 @@
 //
 // Nothing unread: Cometto's face as a macOS TEMPLATE image — only its alpha counts and AppKit tints it for a
 // light or a dark menu bar. Unread means "the Dock badge would show a number": the page sends the very
-// number it gives `dock_badge_set`, and this module only reads `> 0`. Then (#5358) the icon is a COLOR
-// image, not a template: the same face with only the ball on the hood's tip in the signal orange and no dot
-// added. AppKit does not tint a color image, so there are two of them, a dark face for a light bar and a
-// light face for a dark bar, and `icon_kind` picks the pair by how the bar looks. That look is read from
-// the status item's own button (`bar_look_macos`) and watched, so a bar that turns dark swaps the bitmap
-// at once. When the look cannot be read the unread icon falls back to the safe one, which is right on
-// either bar: the template face with a dot. All four bitmaps are in `icons/tray/`, made from the app
-// icon's one-color face (`docs/brand/cometto/app-icon/menubar.svg`, #8158) by
+// number it gives `dock_badge_set`, and this module only reads `> 0`. The unread icon adds a red dot
+// in the lower right with a clear gap around it. The hood's tip keeps the face color. AppKit does not
+// tint a color image, so `icon_kind` picks a dark face for a light bar and a light face for a dark bar.
+// The status item's own button (`bar_look_macos`) supplies the appearance and reports changes. If the
+// appearance is unknown, AppKit tints a template with the same dot and gap. All four bitmaps are in
+// `icons/tray/`, made from the one-color face (`docs/brand/cometto/app-icon/menubar.svg`, #8158) by
 // `scripts/desktop/render_tray_icons.sh`. tray-icon takes one bitmap and fixes the image height to
 // 18pt, so the @2x (36x36) files are the ones embedded.
 //
@@ -411,22 +409,22 @@ pub enum IconKind {
     /// Unread and the bar's look is not known: the template face with a dot. A template is right on
     /// either bar, which is what makes this the safe side.
     UnreadDot,
-    /// Unread on a light bar: dark face, orange ball. A color image.
+    /// Unread on a light bar: dark face, red dot. A color image.
     UnreadOnLight,
-    /// Unread on a dark bar: light face, orange ball. A color image.
+    /// Unread on a dark bar: light face, red dot. A color image.
     UnreadOnDark,
 }
 
 impl IconKind {
     /// Whether AppKit tints the bitmap (alpha only) instead of drawing its colors. A color image marked as
-    /// a template would be painted one flat ink and lose its orange ball.
+    /// a template would be painted one flat ink and lose the red of its dot.
     pub fn is_template(self) -> bool {
         matches!(self, IconKind::Plain | IconKind::UnreadDot)
     }
 }
 
 /// Which bitmap goes with the state. Nothing unread is the plain template whatever the bar looks like;
-/// unread takes the pair that reads on the bar, and a bar that cannot be read takes the dot.
+/// unread uses a red dot on a known bar and a template dot otherwise.
 pub fn icon_kind(unread: bool, look: Option<BarLook>) -> IconKind {
     match (unread, look) {
         (false, _) => IconKind::Plain,
@@ -535,8 +533,8 @@ pub fn tray_status_set(
 #[cfg(target_os = "macos")]
 const TRAY_ID: &str = "oort";
 
-// The four bitmaps (36x36). The two templates are black + alpha, the two color ones are the face with its
-// ball in the signal orange. `icon_tests` also reads the 18x18 files.
+// The four bitmaps (36x36). The two templates are black + alpha, the two color ones are the face with a
+// red dot in the lower right. `icon_tests` also reads the 18x18 files.
 #[cfg(target_os = "macos")]
 const ICON_PLAIN: &[u8] = include_bytes!("../icons/tray/oort-tray@2x.png");
 #[cfg(target_os = "macos")]
@@ -1227,11 +1225,10 @@ mod tests {
     // ---- which icon, and what a new status changes ----
 
     /// The whole choice, cell by cell: nothing unread is the plain template on any bar (even one that
-    /// cannot be read); unread takes the bitmap that reads on the bar, and the dot only when the bar is
-    /// not known. Only the plain mark and the dot mark are templates: AppKit would paint a color bitmap
-    /// one flat ink and the orange planet would be gone.
+    /// cannot be read). Unread uses a color image with a red dot when the appearance is known
+    /// and a template with a single-color dot otherwise.
     #[test]
-    fn the_icon_follows_unread_and_the_bars_look_and_an_unreadable_bar_takes_the_dot() {
+    fn the_icon_follows_unread_and_uses_a_template_for_an_unknown_bar() {
         use BarLook::{Dark, Light};
         use IconKind::{Plain, UnreadDot, UnreadOnDark, UnreadOnLight};
         for (unread, look, kind, template) in [
@@ -1323,14 +1320,14 @@ mod tests {
             menu: false,
             icon: false,
         };
-        // Unread, drawn for a dark bar. The bar turns light: the other pair.
+        // Unread, drawn for a dark bar. The bar turns light: switch face and dot colors.
         assert_eq!(
             ask(Some((&loud, Some(Dark))), &loud, Some(Light)),
             icon_only
         );
         // The same look again: nothing.
         assert_eq!(ask(Some((&loud, Some(Dark))), &loud, Some(Dark)), nothing);
-        // The look can no longer be read: back to the dot. And read again: the pair.
+        // The look can no longer be read: use the template. Restore color once known.
         assert_eq!(ask(Some((&loud, Some(Dark))), &loud, None), icon_only);
         assert_eq!(ask(Some((&loud, None)), &loud, Some(Dark)), icon_only);
         // Nothing unread: the bar turning, or going unreadable, changes nothing.
@@ -1560,34 +1557,19 @@ mod icon_tests {
     const ON_DARK_1X: &[u8] = include_bytes!("../icons/tray/oort-tray-unread-on-dark.png");
     const ON_DARK_2X: &[u8] = include_bytes!("../icons/tray/oort-tray-unread-on-dark@2x.png");
 
-    // The colors the script paints (`render_tray_icons.sh`): the face is the source's own ink on a light bar
-    // and white on a dark one; the ball is `--signal` from the web tokens, its light value on a light bar
-    // and its dark value on a dark one.
     const INK: [u8; 3] = [0x17, 0x16, 0x1a];
     const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
-    const TOKENS: &str = include_str!("../../../web/src/design/tokens.css");
 
-    /// `--signal: light-dark(#light, #dark);` read from the web tokens, where the design system keeps the
-    /// color: not a copy of it here. A token that moves while the files are not made again fails the
-    /// bitmap test below (the script reads the very same line).
-    fn signal() -> ([u8; 3], [u8; 3]) {
-        let line = TOKENS
+    // The renderer owns the two badge reds. Changing one requires regenerating the PNGs.
+    fn dot_color(name: &str) -> [u8; 3] {
+        let script = include_str!("../../../../scripts/desktop/render_tray_icons.sh");
+        let prefix = format!("{name}='#");
+        let digits = script
             .lines()
-            .map(str::trim)
-            .find(|line| line.starts_with("--signal: light-dark("))
-            .expect("`--signal: light-dark(…)` in tokens.css");
-        let (light, dark) = line
-            .strip_prefix("--signal: light-dark(")
-            .and_then(|rest| rest.strip_suffix(");"))
-            .and_then(|pair| pair.split_once(", "))
-            .expect("`--signal` is `light-dark(#light, #dark);`");
-        let hex = |color: &str| {
-            let digits = color.strip_prefix('#').expect("a #rrggbb color");
-            assert_eq!(digits.len(), 6, "{color}");
-            let byte = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).expect("hex");
-            [byte(0), byte(2), byte(4)]
-        };
-        (hex(light), hex(dark))
+            .find_map(|line| line.strip_prefix(&prefix))
+            .and_then(|value| value.strip_suffix('\''))
+            .unwrap_or_else(|| panic!("missing {name} in render_tray_icons.sh"));
+        hex::decode(digits).unwrap().try_into().expect("RGB")
     }
 
     fn pixels(bytes: &[u8], side: u32) -> Vec<[u8; 4]> {
@@ -1625,91 +1607,82 @@ mod icon_tests {
         }
     }
 
-    /// The dot is an addition: nothing the plain face inks is lost in the unread one, and what is
-    /// added sits in the bottom-right corner the face leaves free — so the face does not move or
-    /// change when the dot comes and goes.
     #[test]
-    fn the_unread_icon_is_the_plain_mark_plus_a_dot_in_the_free_corner() {
-        for (plain, unread, side) in [(PLAIN_1X, UNREAD_1X, 18usize), (PLAIN_2X, UNREAD_2X, 36)] {
-            let a = pixels(plain, side as u32);
-            let b = pixels(unread, side as u32);
-            let mut added = Vec::new();
-            for (i, (p, u)) in a.iter().zip(&b).enumerate() {
-                assert!(u[3] >= p[3], "the dot removed ink at {i}");
-                if u[3] != p[3] {
-                    added.push((i % side, i / side));
-                }
-            }
-            assert!(
-                added.len() >= side / 3,
-                "{side}px: a dot has some area ({} px)",
-                added.len()
-            );
-            // Bottom-right quadrant, nearer the corner than the face's own bounding box.
-            let from = side * 2 / 3;
-            assert!(
-                added.iter().all(|&(x, y)| x >= from && y >= from),
-                "{side}px: ink added outside the corner: {added:?}"
-            );
-        }
-    }
-
-    /// The color icons are the face itself with colors changed, nothing drawn: the alpha channel is
-    /// byte for byte the plain face's (so no dot, nothing added, nothing lost), the fully covered pixels
-    /// carry exactly two colors (the face's and the ball's), and the ball's color is only inside the
-    /// ball's disc (24 grid: center (21, 4.3333), radius 2.3333) while the face's never is. Only fully covered
-    /// pixels are judged by color: the edge pixels' RGB is rounded by the renderer.
-    #[test]
-    fn the_color_icons_are_the_faces_shape_with_only_the_ball_orange() {
-        let (signal_light, signal_dark) = signal();
-        for (name, color, plain, side, face, ball) in [
+    fn plain_icons_are_byte_for_byte_unchanged() {
+        use sha2::{Digest, Sha256};
+        for (png, expected) in [
             (
-                "on-light 1x",
-                ON_LIGHT_1X,
                 PLAIN_1X,
-                18usize,
-                INK,
-                signal_light,
+                "ef8e0a3742d85a15932f78a9a44d7489dc5db293f47d1bdf775edad30f1d56da",
             ),
-            ("on-light 2x", ON_LIGHT_2X, PLAIN_2X, 36, INK, signal_light),
-            ("on-dark 1x", ON_DARK_1X, PLAIN_1X, 18, WHITE, signal_dark),
-            ("on-dark 2x", ON_DARK_2X, PLAIN_2X, 36, WHITE, signal_dark),
+            (
+                PLAIN_2X,
+                "57a1b98cfd94d27b200a735337a36248f399d89d2e7b59f24f1d687251cf4895",
+            ),
         ] {
-            let plain = pixels(plain, side as u32);
-            let color = pixels(color, side as u32);
-            for (i, (p, c)) in plain.iter().zip(&color).enumerate() {
-                assert_eq!(p[3], c[3], "{name}: alpha differs at pixel {i}");
-            }
-            let scale = side as f64 / 24.0;
-            let (cx, cy, r) = (21.0 * scale, 4.3333 * scale, 2.3333 * scale);
-            let mut colors = std::collections::BTreeSet::new();
-            let mut ball_pixels = 0u32;
-            for (i, c) in color.iter().enumerate().filter(|(_, c)| c[3] == 255) {
-                let rgb = [c[0], c[1], c[2]];
-                colors.insert(rgb);
-                let (x, y) = ((i % side) as f64 + 0.5, (i / side) as f64 + 0.5);
-                let from_ball = (x - cx).hypot(y - cy);
-                if rgb == ball {
-                    assert!(from_ball <= r, "{name}: orange outside the ball at {x},{y}");
-                    ball_pixels += 1;
-                } else {
-                    assert_eq!(rgb, face, "{name}: a third color at {x},{y}");
-                    assert!(
-                        from_ball >= r,
-                        "{name}: face ink inside the ball at {x},{y}"
-                    );
-                }
-            }
-            assert_eq!(colors, [face, ball].into(), "{name}: the two colors");
-            assert!(
-                f64::from(ball_pixels) >= std::f64::consts::PI * r * r / 3.0,
-                "{name}: the ball is there ({ball_pixels} px)"
-            );
+            assert_eq!(hex::encode(Sha256::digest(png)), expected);
         }
     }
 
-    /// Each state draws its own file: a kind wired to the other bar's pair would put a white ring on a
-    /// light bar.
+    #[test]
+    fn unread_icons_share_the_lower_right_dot_and_cutout() {
+        let light_red = dot_color("DOT_LIGHT");
+        let dark_red = dot_color("DOT_DARK");
+        for (side, plain, template, light, dark) in [
+            (18, PLAIN_1X, UNREAD_1X, ON_LIGHT_1X, ON_DARK_1X),
+            (36, PLAIN_2X, UNREAD_2X, ON_LIGHT_2X, ON_DARK_2X),
+        ] {
+            let plain = pixels(plain, side);
+            let template = pixels(template, side);
+            let light = pixels(light, side);
+            let dark = pixels(dark, side);
+            let scale = f64::from(side) / 24.0;
+            let radius = 4.0 * scale;
+            let cutout = 5.2 * scale;
+            for (i, pixel) in template.iter().enumerate() {
+                let x = i as u32 % side;
+                let y = i as u32 / side;
+                let dx = (f64::from(x) + 0.5 - 20.0 * scale).abs();
+                let dy = (f64::from(y) + 0.5 - 20.0 * scale).abs();
+                // Measure the nearest and farthest corners so an antialiased rim can be
+                // partially covered. Both densities put the center on a pixel boundary.
+                let near = (dx - 0.5).hypot(dy - 0.5);
+                let far = (dx + 0.5).hypot(dy + 0.5);
+                let alpha = pixel[3];
+                if far <= radius {
+                    assert_eq!(alpha, 255, "{side}px: missing dot at {x},{y}");
+                } else if near >= cutout {
+                    assert_eq!(alpha, plain[i][3], "{side}px: face moved at {x},{y}");
+                } else if near >= radius && far <= cutout {
+                    assert_eq!(alpha, 0, "{side}px: filled gap at {x},{y}");
+                }
+                let distance = dx.hypot(dy);
+                if distance > radius && distance < cutout {
+                    assert!(alpha < 255, "{side}px: no gap at {x},{y}");
+                }
+
+                for (bar, color, face, red) in [
+                    ("light", light[i], INK, light_red),
+                    ("dark", dark[i], WHITE, dark_red),
+                ] {
+                    assert_eq!(
+                        color[3], alpha,
+                        "{side}px {bar}: template mismatch at {x},{y}"
+                    );
+                    // Edge RGB is rounded by the renderer. Every opaque pixel has one exact color.
+                    if alpha == 255 {
+                        let expected = if distance <= radius { red } else { face };
+                        assert_eq!(color[..3], expected, "{side}px {bar}: wrong ink at {x},{y}");
+                    }
+                    if near >= radius && alpha > 0 {
+                        assert_ne!(color[..3], red, "{side}px {bar}: stray red at {x},{y}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Each state draws its own file so the face contrasts with the bar.
     #[test]
     fn each_icon_kind_draws_its_own_file() {
         assert_eq!(IconKind::Plain.bytes(), PLAIN_2X);
