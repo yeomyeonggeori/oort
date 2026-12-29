@@ -62,7 +62,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("bins/momo-relay/src/audience.rs", "MESSAGE_SEQ_SQL", "message", 1, Machine, "relay: the seq of a room frame's target, never sent (D17)"),
     ("bins/momo-relay/src/audience.rs", "SESSION_CARD_SEQ_SQL", "message", 1, Machine, "relay: the seq of a room frame's target, never sent (D17)"),
     ("bins/momo-relay/src/takedown.rs", "AGENTS_OF_MESSAGE_SQL", "message", 1, Machine, "relay: the author id of a message that was deleted, to know which channels it was sent to; never sent (#8175)"),
-    ("bins/momo-relay/src/takedown.rs", "frames_of_what_is_gone", "message", 1, Machine, "relay: whether a frame's message is deleted, a yes or no; never sent (#8175)"),
+    ("bins/momo-relay/src/takedown.rs", "frames_of_what_is_gone", "message", 3, Machine, "relay: whether what a frame repeats is deleted, its message or the call or the answer of its run; a yes or no, never sent (#8175, #8092)"),
     ("bins/momo-server/src/message_delete_backfill.rs", "next_page_in_tx", "message", 2, Machine, "messages deleted earlier: ids, and a yes or no about each; no person asks and nothing is returned to one (#8175)"),
     ("bins/momo-server/src/message_delete_backfill.rs", "next_page_in_tx", "message_unfurl", 1, Machine, "messages deleted earlier: whether a link card is left, a yes or no (#8175)"),
     ("bins/momo-server/src/routes/approvals.rs", "settle_link_then_decide_in_tx", "message", 1, Write, "expression candidate props on the card being decided; the decider is bound again in the spawned task"),
