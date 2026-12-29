@@ -537,7 +537,7 @@ describe('승인이 필요해진 순간', () => {
     });
   };
 
-  it('1:1: 카드가 선 그 장에 맨 아래 줄이 걷히고 부른 글 아래가 「승인 필요」라고 말한다', async () => {
+  it('1:1: 카드가 선 그 장에 맨 아래 줄과 글 아래 줄·칩이 걷히고 카드 하나만 「승인 필요」를 말한다', async () => {
     world.runs = [work(TALK, COMETTO)];
     await openTalk(TALK);
     await frame(TALK, COMETTO, 'running');
@@ -545,13 +545,14 @@ describe('승인이 필요해진 순간', () => {
     expect(slots()).toEqual(['folded']);
     // 승인 목록도 진행 기록도 아직 모른다. 시계는 가지 않았다.
     await arrive(card(TALK));
-    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
-    expect([row(COMETTO), slots(), busyWords()]).toEqual([null, ['open'], []]);
-    // 목록과 기록이 따라와도 그대로다.
+    expect([row(COMETTO), chip(), slots(), busyWords()]).toEqual([null, null, ['folded'], []]);
+    expect(screen.getAllByTestId('request-bundle-card')).toHaveLength(1);
+    expect(screen.getAllByText(/승인 필요/)).toHaveLength(1);
+    // 목록과 기록이 따라와도 카드 하나만 말한다.
     world.approvals = ledger(TALK);
     await pass(1_000);
-    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
-    expect(screen.getAllByTestId('request-thinking-line')).toHaveLength(1);
+    expect([chip(), slots()]).toEqual([null, ['folded']]);
+    expect(screen.getAllByText(/승인 필요/)).toHaveLength(1);
   });
 
   it('카드가 오면 진행 기록도 그 자리에서 다시 읽는다', async () => {
@@ -607,7 +608,7 @@ describe('승인이 필요해진 순간', () => {
     world.approvals = ledger(TALK);
     await arrive(card(TALK));
     await pass(1_000);
-    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
+    expect(screen.getAllByText(/승인 필요/)).toHaveLength(1);
     loseLedger();
     fireEvent.press(screen.getByTestId(`card-approval-${APPROVAL}-approve`));
     await pass(1_000);
@@ -624,7 +625,7 @@ describe('승인이 필요해진 순간', () => {
     world.approvals = ledger(TALK).map(each => ({...each, expires_at_ms: until}));
     await arrive(card(TALK));
     await pass(1_000);
-    expect(slots()).toEqual(['open']);
+    expect([row(COMETTO), slots()]).toEqual([null, ['folded']]);
     await pass(5_000);
     await pass(1_000);
     expect([row(COMETTO) !== null, slots(), chip()]).toEqual([true, ['folded'], null]);

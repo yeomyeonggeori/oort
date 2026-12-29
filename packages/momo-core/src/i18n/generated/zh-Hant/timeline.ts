@@ -243,6 +243,12 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "正在等待核准，這則訊息尚未送達"
+    }
+  ],
   "timeline.agentCall.place": [
     {
       "type": 0,
@@ -268,7 +274,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 加入此對話嗎？"
+      "value": " 加入嗎？"
     },
     {
       "type": 5,
@@ -323,6 +329,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "它只會看到加入之後的訊息和呼叫它的那一則訊息。你可以隨時移除它。"
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "它只會看到加入之後的訊息。你可以隨時移除它。"
     }
   ],
   "timeline.agentCall.someAgent": [

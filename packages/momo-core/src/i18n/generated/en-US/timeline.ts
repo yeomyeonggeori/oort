@@ -535,6 +535,12 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "Waiting for approval, so this message hasn’t been delivered yet"
+    }
+  ],
   "timeline.agentCall.place": [
     {
       "type": 0,
@@ -556,7 +562,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " into this conversation?"
+      "value": " join?"
     },
     {
       "type": 5,
@@ -611,6 +617,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "It sees only what is said after it joins and the one message that called it. You can remove it at any time."
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "It sees only what is said after it joins. You can remove it at any time."
     }
   ],
   "timeline.agentCall.someAgent": [

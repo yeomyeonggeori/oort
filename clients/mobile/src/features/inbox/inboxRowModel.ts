@@ -97,9 +97,11 @@ export function mailboxRowView(input: {
   } else if (entry.kind === 'task') {
     const hasPlace = channel !== undefined || entry.channelLabel.trim() !== '';
     const expressionSet = entry.task !== undefined && approvalOpensOnCard(entry.task);
-    if (hasPlace) {
-      // 에이전트를 부르는 요청은 어느 대화에 들이는지가 물음의 반이다(#8126).
-      const place = entry.task?.agentCall?.place ?? feedChannelSource({
+    const agentCallPlace = entry.hidden ? undefined : entry.task?.agentCall?.place;
+    if (agentCallPlace !== undefined) {
+      source = [formatMessage('timeline.ask.needsReply'), agentCallPlace].filter(Boolean).join(' · ');
+    } else if (hasPlace) {
+      const place = feedChannelSource({
         channel,
         fallbackChannelName: entry.channelLabel,
         formatMessage,
@@ -331,20 +333,27 @@ export function feedItemRowView(input: {
 
   if (item.kind === 'approval') {
     const expressionSet = approvalOpensOnCard(item);
+    const agentCallPlace = item.hidden ? undefined : item.agentCall?.place;
     const hasPlace = item.channelLabel.trim() !== '';
-    source = hasPlace
-      ? formatMessage(
-          expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
-          {channel: place},
-        )
-      : formatMessage(
-          expressionSet
-            ? 'inbox.row.sourceExpressionSetUnknown'
-            : 'inbox.row.sourceApprovalUnknown',
-        );
-    lead = expressionSet
-      ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
-      : {kind: 'tile', icon: 'approval', tone: item.pending ? 'warn' : 'neutral'};
+    source =
+      agentCallPlace !== undefined
+        ? [formatMessage('timeline.ask.needsReply'), agentCallPlace].filter(Boolean).join(' · ')
+        : hasPlace
+          ? formatMessage(
+              expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
+              {channel: place},
+            )
+          : formatMessage(
+              expressionSet
+                ? 'inbox.row.sourceExpressionSetUnknown'
+                : 'inbox.row.sourceApprovalUnknown',
+            );
+    lead =
+      !item.hidden && item.agentCall !== undefined && item.actorMemberId !== undefined
+        ? {kind: 'member', directory, memberId: item.actorMemberId}
+        : expressionSet
+          ? {kind: 'tile', icon: 'expression', tone: 'neutral'}
+          : {kind: 'tile', icon: 'approval', tone: item.pending ? 'warn' : 'neutral'};
     if (item.hidden) lead = HIDDEN_LEAD;
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
     if (!item.pending) {

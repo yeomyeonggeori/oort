@@ -205,5 +205,7 @@
   "sidebar.latest.expression": "(Emoticon)",
   "sidebar.latest.approval": "(Approval request)",
   "sidebar.latest.inviteLink": "(Invite link)",
-  "sidebar.latest.card": "(Card)"
+  "sidebar.latest.card": "(Card)",
+  "sidebar.latest.agentCalledMine": "Called {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} called {agent}{josa, select, final {} other {}}"
 }

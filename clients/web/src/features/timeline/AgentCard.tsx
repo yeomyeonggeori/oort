@@ -4,7 +4,8 @@ import { ExpressionPlanCard } from "@/features/expressions/ExpressionPlanCard";
 import { ExpressionSetApprovalCard } from "@/features/expressions/ExpressionSetApprovalCard";
 import { EXPRESSION_SET_ACTION_ID } from "@momo/core/features/expressions/set";
 import { EXPRESSION_SET_PLAN_ACTION_ID, expressionSetFromProps, expressionSetPlanFromProps, expressionSetResultFromProps } from "@momo/core/features/expressions/setWire";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { seedComposerText } from "@/features/chat/draftStore";
 import {
@@ -24,7 +25,8 @@ import {
   WORKSPACE_WIDE_NOTE,
   WORKSPACE_WIDE_VALUE,
 } from "@momo/core/features/approvals/actionRows";
-import { uuidEq } from "@momo/core/lib/api";
+import { uuidEq, type Approval } from "@momo/core/lib/api";
+import { canDecideApproval } from "@momo/core/features/approvals/canDecide";
 import { attachParticle } from "@momo/core/lib/koreanParticle";
 import { useExpiryNow } from "./useExpiryNow";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -467,6 +469,8 @@ function ClosedCardNextAction({
   );
 }
 
+const NO_LEDGER_APPROVALS: readonly Approval[] = [];
+
 function ApprovalBody({
   card,
   directory,
@@ -526,11 +530,28 @@ function ApprovalBody({
   }) === "approval";
   const nowMs = useExpiryNow(card.expiresAtMs, watchesExpiry);
   const phase = watchesExpiry ? expiryPhase(card.expiresAtMs, nowMs) : "none";
-  // 서버가 보는 사람에게 「못 한다」고 한 승인(run 진행 bundle의 `canDecide:false`)은 카드 props가 아무 말이
-  // 없어도 인라인 결정 컨트롤을 거둔다. 카드 props는 모든 멤버에게 같게 방송돼서 사람마다 다른 값은 여기에만 있다.
+  // 서버가 보는 사람에게 「못 한다」고 한 승인(원장 `canDecide:false` 또는 run 진행 bundle의 `canDecide:false`)은 카드 props가
+  // 아무 말이 없어도 인라인 결정 컨트롤을 거둔다. 카드 props는 모든 멤버에게 같게 방송돼서 사람마다 다른 값은 여기에만 있다.
+  const queryClient = useContext(QueryClientContext);
+  const pendingApprovals = useSyncExternalStore(
+    (onStoreChange) =>
+      queryClient === undefined ? () => {} : queryClient.getQueryCache().subscribe(onStoreChange),
+    () =>
+      queryClient?.getQueryData<readonly Approval[]>(["approvals", workspaceId, "pending"]) ??
+      NO_LEDGER_APPROVALS,
+    () => NO_LEDGER_APPROVALS
+  );
+  const ledgerApproval =
+    card.approvalId === null
+      ? undefined
+      : pendingApprovals.find((candidate) => uuidEq(candidate.id, card.approvalId as string));
+  const ledgerCanDecide =
+    ledgerApproval === undefined
+      ? undefined
+      : canDecideApproval(ledgerApproval, viewerMemberId ?? session.member.id);
   const channelRuns = useChannelRuns(card.channelId ?? null);
   const run = channelRuns.find((candidate) => runBundleCanDecide(candidate, card.approvalId) !== undefined);
-  const context = approvalBundleContext(card, session.member, directory, run);
+  const context = approvalBundleContext(card, session.member, directory, run, ledgerCanDecide);
   const isAdmin = context.isWorkspaceAdmin;
   const bundle = card.isResumeOffer ? undefined : requestBundleModel(
     approvalBundleCard(card, receipt), { ...context, formatMessage, nowMs }
@@ -819,11 +840,9 @@ function ApprovalBody({
             {approvalRoleCopy(card.action.requiredRole, formatMessage)}
           </LabeledRow>
         )}
-      {card.isReversible !== undefined && (
+      {card.isReversible === false && (
         <LabeledRow label={formatMessage("timeline.card.impact")} testId="approval-impact">
-          {card.isReversible
-            ? formatMessage("timeline.card.reversible")
-            : formatMessage("timeline.card.irreversible")}
+          {formatMessage("timeline.card.irreversible")}
         </LabeledRow>
       )}
       {card.estimatedMicroUsd !== undefined && (
