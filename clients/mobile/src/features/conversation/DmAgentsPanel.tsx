@@ -127,7 +127,9 @@ function Panel({
     else go(AGENTS);
   };
 
-  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
+  const onlyMeLabel = formatMessage('hostedAgents.invite.scopePersonal');
+  const nameOf = (agent: RosterMember) =>
+    agentNameParts(directory, agent, {viewerId: selfMemberId, onlyMeLabel});
   const spokenName = (agent: RosterMember) => {
     const {name, handle} = nameOf(agent);
     // 「뮤즈 (이서연)와 1:1 열기」: 조사는 이름을 따르고, 누구의 것인지는 곁에 선다(#8092).

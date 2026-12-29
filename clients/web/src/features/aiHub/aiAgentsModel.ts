@@ -5,7 +5,7 @@ import type {
   RosterMember,
   WorkspaceRosterMeta,
 } from "@momo/core/lib/api";
-import { agentHasOwner, agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { agentHasOwner, agentOwnerBadge, agentOwnerName, isPersonalClassifiedAgent } from "@momo/core/features/agents/agentOwner";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
@@ -159,9 +159,13 @@ function ownerLabelFor(
   formatMessage: FormatMessage,
   agent: RosterMember,
   owner: string | null,
+  badge: string | null,
   classification: AiAgentClassification,
   section: RosterAgentSectionId
 ): string | null {
+  if (isPersonalClassifiedAgent(agent) && classification.ownership === "mine" && badge !== null) {
+    return badge;
+  }
   if (agentHasOwner(agent) && classification.ownership === "mine") {
     return formatMessage("aiHub.agents.ownerMe");
   }
@@ -181,6 +185,20 @@ function withHermesBrain(formatMessage: FormatMessage, agent: RosterMember, labe
     : labels;
 }
 
+function withPersonalExternalLabels(
+  formatMessage: FormatMessage,
+  agent: RosterMember,
+  classification: AiAgentClassification,
+  labels: AiAgentLabels
+): AiAgentLabels {
+  if (!isPersonalClassifiedAgent(agent) || classification.brain !== "external") return labels;
+  const onlyMe = formatMessage("hostedAgents.invite.scopePersonal");
+  if (classification.ownership === "mine") {
+    return { ...labels, callable: onlyMe };
+  }
+  return labels;
+}
+
 function buildAgentRow(
   formatMessage: FormatMessage,
   agent: RosterMember,
@@ -188,13 +206,19 @@ function buildAgentRow(
   conn: HostedAgentConnection | undefined,
   connectionsKnown: boolean,
   viewerHumanId: string,
-  owner: string | null
+  owner: string | null,
+  badge: string | null
 ): AgentTableRow {
   const classification = classifyAiAgent(
     factsFor(agent, conn, connectionsKnown, viewerHumanId),
     { humanId: viewerHumanId }
   );
-  const labels = withHermesBrain(formatMessage, agent, aiAgentLabels(formatMessage, classification));
+  const labels = withPersonalExternalLabels(
+    formatMessage,
+    agent,
+    classification,
+    withHermesBrain(formatMessage, agent, aiAgentLabels(formatMessage, classification))
+  );
   const mark = classification.harness
     ? classification.harness === "codex"
       ? "X"
@@ -206,7 +230,7 @@ function buildAgentRow(
     resolveAgentExecutionPlaceKind(agent, section),
     classification
   );
-  const ownerLabel = ownerLabelFor(formatMessage, agent, owner, classification, section);
+  const ownerLabel = ownerLabelFor(formatMessage, agent, owner, badge, classification, section);
   // 주인만 부를 수 있는 줄에서 다른 팀원에게는 호출이 허용되지 않는다(0건).
   const callableAllowedForViewer =
     !labels.lockedForViewer &&
@@ -265,7 +289,8 @@ export function agentSectionViews(
               byAgent.get(agent.id.toLowerCase()),
               connections !== null,
               viewerHumanId,
-              agentOwnerName(agent, directory)
+              agentOwnerName(agent, directory),
+              agentOwnerBadge(agent, directory, viewerHumanId, formatMessage("hostedAgents.invite.scopePersonal"))
             )
           )
         : [],

@@ -176,6 +176,8 @@ export interface HostedAgentConnection {
   subscriptionHarness?: SubscriptionHarnessWire;
   /** 초대로 만든 연결이면 그 초대(ADR-0162 증보 18). 연결 값 재발급과 승인은 서버가 `agent_invite_managed`로 거절한다. */
   inviteId?: string;
+  /** 「팀 모두 / 나만」 분류(ADR-0162 증보 18). 옛 서버의 답에는 없다. */
+  classification?: "team" | "personal";
 }
 
 /** 서버 enum 그대로 (openapi `invocationScope`). */
@@ -313,6 +315,9 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
   const invocationScope = toInvocationScope(str(row, "invocationScope"));
   const subscriptionHarness = toSubscriptionHarness(str(row, "subscriptionHarness"));
   const inviteId = str(row, "inviteId");
+  const classificationRaw = str(row, "classification");
+  const classification =
+    classificationRaw === "team" || classificationRaw === "personal" ? classificationRaw : undefined;
   return {
     id,
     agentMemberId,
@@ -337,6 +342,7 @@ export function toHostedConnection(value: unknown): HostedAgentConnection | null
     ...(invocationScope ? { invocationScope } : {}),
     ...(subscriptionHarness ? { subscriptionHarness } : {}),
     ...(inviteId ? { inviteId } : {}),
+    ...(classification ? { classification } : {}),
   };
 }
 
