@@ -1,4 +1,5 @@
 import { useExpressions } from "@/features/expressions/context";
+import { clearTyping } from "@/features/chat/typingStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   pruneRecoveryMarkers,
@@ -1144,6 +1145,10 @@ export function useTimeline(
           applyEdited(message);
           takeEyeOffWith(message);
           return;
+        }
+        // 새 글이 이 방에 서면 같은 프레임에서 그 사람의 「작성 중」을 걷는다.
+        if (message.rootId == null || message.alsoInChannel === true) {
+          clearTyping(message.channelId, message.authorMemberId);
         }
         applyBatch([message], {
           provenance: replayGate.isReplaying() ? "replay" : "live",

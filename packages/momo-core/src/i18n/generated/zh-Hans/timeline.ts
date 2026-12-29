@@ -2344,6 +2344,24 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "AI 服务拒绝了密钥"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "AI 服务未能响应"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "触发了 AI 服务请求上限"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,

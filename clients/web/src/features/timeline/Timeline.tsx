@@ -759,6 +759,9 @@ export function Timeline({
   // 않는다. 그래도 스레드에 선 답(옛 서버 · 스레드 안에서 부른 일)은 부른 글 아래의 스레드 줄이 이어 준다: 장이 없으면 행이 그 줄을 그대로 그린다.
   const cardsHere = channelKind !== undefined && !answersInTalk;
   const answered = useMemo(() => (answersInTalk ? answeredRuns(messages, directory) : NO_ANSWERS), [answersInTalk, messages, directory]);
+  // 사람들의 대화에 바로 선 답들. 스레드에 선 답은 여기 없다: 그 일의 끝은 부른 글 아래가 계속 말한다.
+  const peopleTalk = answersInTalk && peer?.kind !== "agent";
+  const saidHere = useMemo(() => (peopleTalk ? answeredRuns(messages.filter((message) => message.rootId == null), directory) : NO_ANSWERS), [peopleTalk, messages, directory]);
   const standingCards = useStandingRequestCards(channelRuns, cardsHere);
 
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
@@ -1611,6 +1614,7 @@ export function Timeline({
               showThought={answersInTalk}
               railSpeaks={answersInTalk}
               answered={runs?.some((run) => answered.has(run.id.toLowerCase()))}
+              saidHere={runs?.filter((run) => saidHere.has(run.id.toLowerCase())).map((run) => run.id).join(" ")}
               channelKind={channelKind}
               channelArchived={channelArchived}
               onOpenRemind={handleOpenRemind}

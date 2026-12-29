@@ -1093,4 +1093,48 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     expect(approveQuickAdd).not.toHaveBeenCalled();
     expect(screen.queryByTestId('quick-add-team-failed')).toBeNull();
   });
+
+  // 고치기 전에는 고를 후보가 있고 「에이전트 추가」 줄이 설 때도 phone-entry가 함께 서서 빨개진다.
+  it('@ 목록에 고를 후보와 에이전트 추가 줄이 함께 서면 내 에이전트 연결 안내 줄은 숨기고, 고를 것이 없을 때만 남긴다', async () => {
+    const regSpy = jest.spyOn(hostedQueries, 'useRegistrationEnabled').mockReturnValue(true);
+    const store = new Map<string, string>();
+    __setNonSecretStore({
+      getString: (k: string) => store.get(k),
+      set: (k: string, v: string) => void store.set(k, String(v)),
+      remove: (k: string) => store.delete(k),
+    } as never);
+
+    try {
+      const channel: Channel = {id: CH, workspaceId: WS, kind: 'public', muted: false};
+      render(
+        <Composer
+          recipient="place"
+          channelLabel="출시"
+          channel={channel}
+          directory={makeDirectory(BASE_MEMBERS)}
+          viewerHumanId={ME}
+          onSend={jest.fn()}
+          onOpenAgentInvite={jest.fn()}
+        />,
+      );
+
+      // 고를 후보가 있으면 「에이전트 추가」만 서고 앞의 긴 안내 줄은 서지 않는다.
+      fireEvent.changeText(screen.getByTestId('composer-input'), '@');
+      expect(screen.getAllByTestId('mention-option').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('mention-add-agent-row')).toBeTruthy();
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 250));
+      });
+      expect(screen.queryByTestId('phone-entry')).toBeNull();
+
+      // 고를 후보가 없을 때는 안내 줄이 그대로 선다.
+      fireEvent.changeText(screen.getByTestId('composer-input'), '@없는대상');
+      expect(screen.queryAllByTestId('mention-option')).toHaveLength(0);
+      expect(screen.getByTestId('mention-add-agent-row')).toBeTruthy();
+      expect(screen.getByTestId('phone-entry')).toBeTruthy();
+    } finally {
+      __setNonSecretStore(null);
+      regSpy.mockRestore();
+    }
+  });
 });

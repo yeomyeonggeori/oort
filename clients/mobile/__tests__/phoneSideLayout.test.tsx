@@ -1714,4 +1714,23 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     expect(inTestId(screen.getByTestId('row-time', HIDDEN), 'unfurl-trailing-line')).toBe(true);
     expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
   });
+
+  // 고치기 전에는 tombstone 스타일에 오른쪽 정렬이 없어 내 지운 글도 왼쪽에 서서 빨개진다.
+  it('지운 내 글의 삭제 표시는 말풍선 배치에서 오른쪽에 서고, 상대 글과 줄 보기에서는 왼쪽에 남는다', () => {
+    setWidth(393);
+    const mine = row(message(1, SELF, '', BASE, {state: 'deleted', deletedAtMs: BASE + 1_000}));
+    const mineStyle = flat(screen.getByTestId('tombstone').props.style);
+    expect(mineStyle.alignSelf).toBe('flex-end');
+    expect(mineStyle.textAlign).toBe('right');
+    mine.unmount();
+
+    const theirs = row(message(2, OTHER, '', BASE, {state: 'deleted', deletedAtMs: BASE + 1_000}));
+    const theirsStyle = flat(screen.getByTestId('tombstone').props.style);
+    expect(theirsStyle.alignSelf).not.toBe('flex-end');
+    theirs.unmount();
+
+    row(message(3, SELF, '', BASE, {state: 'deleted', deletedAtMs: BASE + 1_000}), {}, ROW_LAYOUT);
+    const rowModeStyle = flat(screen.getByTestId('tombstone').props.style);
+    expect(rowModeStyle.alignSelf).not.toBe('flex-end');
+  });
 });

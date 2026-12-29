@@ -2477,6 +2477,24 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "Le service d’IA a refusé la clé"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "Le service d’IA n’a pas répondu"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "Limite de requêtes du service d’IA atteinte"
+    }
+  ],
   "timeline.triggerChip.labelDeclined": [
     {
       "type": 0,
