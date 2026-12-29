@@ -4,13 +4,19 @@ import {
   dmAgentPicks,
   dmAgentsWaiting,
   dmAnswerSwitch,
+  dmSpeakerErrorKey,
+  dmSpeakerErrorNeedsRefresh,
   fetchDmAgentSeats,
   setDmAnswerSwitch,
+  setDmSpeaker,
   type DmAgentPick,
+  type DmSpeaker,
 } from '@momo/core/features/agents/dmAgents';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {idKey, type Directory} from '@momo/core/features/workspace/directory';
-import type {Channel, Message, RosterMember} from '@momo/core/lib/api';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {uuidEq, type Channel, type Message, type RosterMember} from '@momo/core/lib/api';
+import {useQueryClient} from '@tanstack/react-query';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
@@ -100,7 +106,17 @@ export interface DmAnswerHand {
   busy: boolean;
   /** 모두에게 함께 적용한다. 하나라도 실패하면 거짓이고, 어느 쪽이든 서버의 지금 값을 다시 읽는다. */
   set: (next: boolean) => Promise<boolean>;
+  /** 부르지 않아도 답할 자리. 있으면 스위치 대신 고르는 자리를 세운다. */
+  speaker: DmSpeaker | null;
+  speakerBusy: boolean;
+  /** 실패하면 문장 열쇠를 돌려주고, 성공하면 `null`이다. */
+  setSpeaker: (agentMemberId: string | null) => Promise<PlainMessageKey | null>;
+  /** 판을 열 때 한 번 다시 읽는다. 읽는 동안은 보이던 값 그대로다. */
+  refresh: () => void;
 }
+
+const sameSpeaker = (a: string | null, b: string | null): boolean =>
+  a === null || b === null ? a === b : uuidEq(a, b);
 
 export function useDmAnswerSwitch({workspaceId, channelId, enabled, revision}: {
   workspaceId: string;
@@ -110,7 +126,20 @@ export function useDmAnswerSwitch({workspaceId, channelId, enabled, revision}: {
   /** 들어옴 · 나감 · 답하는 방식이 바뀐 줄들. 바뀌면 다시 읽는다. */
   revision: string;
 }): DmAnswerHand {
+  const queryClient = useQueryClient();
   const [wanted, setWanted] = useState<{channelId: string; on: boolean} | null>(null);
+  const [wantedSpeaker, setWantedSpeaker] = useState<{channelId: string; id: string | null} | null>(null);
+  const speakerLock = useRef<string | null>(null);
+  const openFetch = useRef<{channelId: string; promise: Promise<unknown>} | null>(null);
+  const here = useRef(channelId);
+  here.current = channelId;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // 판을 열기 전에 읽어 둔다: 연 뒤에 줄이 끼어들어 판이 움직이지 않게. 아픈 서버면 스위치만 서지 않는다.
   const {data, refetch} = useGuardedCachedQuery({
     queryKey: ['dm-agent-seats', workspaceId, channelId],
@@ -126,13 +155,30 @@ export function useDmAnswerSwitch({workspaceId, channelId, enabled, revision}: {
     read.current = {channelId, enabled, revision};
     if (enabled && before.enabled && before.channelId === channelId && before.revision !== revision) void refetch();
   }, [channelId, enabled, revision, refetch]);
+  const refresh = useCallback(() => {
+    if (!enabled) return;
+    const promise = refetch();
+    const entry = {channelId, promise};
+    openFetch.current = entry;
+    void promise.finally(() => {
+      if (openFetch.current === entry) openFetch.current = null;
+    });
+  }, [enabled, refetch, channelId]);
   const mine = wanted !== null && wanted.channelId === channelId ? wanted.on : null;
+  const baseSpeaker = enabled ? (data?.speaker ?? null) : null;
+  const mineSpeaker = wantedSpeaker !== null && wantedSpeaker.channelId === channelId ? wantedSpeaker : null;
+  const speaker: DmSpeaker | null =
+    baseSpeaker === null
+      ? null
+      : mineSpeaker !== null
+        ? {...baseSpeaker, agentMemberId: mineSpeaker.id}
+        : baseSpeaker;
   const set = async (next: boolean): Promise<boolean> => {
     if (mine !== null) return true;
     setWanted({channelId, on: next});
     let done = true;
     try {
-      await setDmAnswerSwitch(workspaceId, channelId, data ?? [], next);
+      await setDmAnswerSwitch(workspaceId, channelId, data?.agents ?? [], next);
     } catch {
       done = false;
     }
@@ -140,5 +186,38 @@ export function useDmAnswerSwitch({workspaceId, channelId, enabled, revision}: {
     setWanted(null);
     return done;
   };
-  return {on: enabled ? mine ?? dmAnswerSwitch(data) : null, busy: mine !== null, set};
+  const setSpeaker = async (nextId: string | null): Promise<PlainMessageKey | null> => {
+    if (baseSpeaker === null) return null;
+    const currentId = mineSpeaker !== null ? mineSpeaker.id : baseSpeaker.agentMemberId;
+    if (speakerLock.current === channelId || sameSpeaker(currentId, nextId)) return null;
+    const at = channelId;
+    speakerLock.current = at;
+    setWantedSpeaker({channelId: at, id: nextId});
+    try {
+      const updated = await setDmSpeaker(workspaceId, at, nextId);
+      const pending = openFetch.current;
+      if (pending !== null && pending.channelId === at) {
+        await pending.promise.catch(() => undefined);
+      }
+      queryClient.setQueryData(['dm-agent-seats', workspaceId, at], updated);
+      return null;
+    } catch (failure) {
+      if (dmSpeakerErrorNeedsRefresh(failure) && here.current === at) await refetch();
+      return dmSpeakerErrorKey(failure);
+    } finally {
+      if (speakerLock.current === at) speakerLock.current = null;
+      if (mounted.current) {
+        setWantedSpeaker(current => (current !== null && current.channelId === at ? null : current));
+      }
+    }
+  };
+  return {
+    on: enabled && baseSpeaker === null ? mine ?? dmAnswerSwitch(data) : null,
+    busy: mine !== null,
+    set,
+    speaker,
+    speakerBusy: mineSpeaker !== null,
+    setSpeaker,
+    refresh,
+  };
 }

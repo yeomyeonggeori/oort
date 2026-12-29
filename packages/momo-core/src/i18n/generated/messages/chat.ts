@@ -135,6 +135,14 @@ export const messageKeys = [
   "chat.dmAgents.removeFailed",
   "chat.dmAgents.removing",
   "chat.dmAgents.roomFull",
+  "chat.dmAgents.speakerNone",
+  "chat.dmAgents.speakerNotAvailable",
+  "chat.dmAgents.speakerNotFound",
+  "chat.dmAgents.speakerNotice",
+  "chat.dmAgents.speakerNoticeTeam",
+  "chat.dmAgents.speakerRateLimited",
+  "chat.dmAgents.speakerTitle",
+  "chat.dmAgents.speakerUnavailable",
   "chat.editor.cancel",
   "chat.editor.dismiss",
   "chat.editor.fieldLabel",
@@ -537,6 +545,17 @@ export const argumentSpecs = {
   "chat.dmAgents.removeFailed": {},
   "chat.dmAgents.removing": {},
   "chat.dmAgents.roomFull": {},
+  "chat.dmAgents.speakerNone": {},
+  "chat.dmAgents.speakerNotAvailable": {},
+  "chat.dmAgents.speakerNotFound": {},
+  "chat.dmAgents.speakerNotice": {
+    "company": "string",
+    "josa": "string"
+  },
+  "chat.dmAgents.speakerNoticeTeam": {},
+  "chat.dmAgents.speakerRateLimited": {},
+  "chat.dmAgents.speakerTitle": {},
+  "chat.dmAgents.speakerUnavailable": {},
   "chat.editor.cancel": {},
   "chat.editor.dismiss": {},
   "chat.editor.fieldLabel": {},
@@ -951,6 +970,14 @@ export interface MessageArgs {
   "chat.dmAgents.removeFailed": Record<string, never>;
   "chat.dmAgents.removing": Record<string, never>;
   "chat.dmAgents.roomFull": Record<string, never>;
+  "chat.dmAgents.speakerNone": Record<string, never>;
+  "chat.dmAgents.speakerNotAvailable": Record<string, never>;
+  "chat.dmAgents.speakerNotFound": Record<string, never>;
+  "chat.dmAgents.speakerNotice": { company: string; josa: string };
+  "chat.dmAgents.speakerNoticeTeam": Record<string, never>;
+  "chat.dmAgents.speakerRateLimited": Record<string, never>;
+  "chat.dmAgents.speakerTitle": Record<string, never>;
+  "chat.dmAgents.speakerUnavailable": Record<string, never>;
   "chat.editor.cancel": Record<string, never>;
   "chat.editor.dismiss": Record<string, never>;
   "chat.editor.fieldLabel": Record<string, never>;

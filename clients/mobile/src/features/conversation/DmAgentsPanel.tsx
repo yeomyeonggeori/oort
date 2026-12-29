@@ -1,9 +1,10 @@
 import {agentNameParts} from '@momo/core/features/agents/agentOwner';
 import {removableDmAgents} from '@momo/core/features/agents/dmAdmission';
+import {dmSpeakerNoticeText} from '@momo/core/features/agents/dmAgents';
 import {ChannelAgentPicker} from './AgentAddDrop';
 import {openDmErrorMessage} from '@momo/core/features/directory/model';
 import {agentInviteJosa} from '@momo/core/features/hostedAgents/agentInvite';
-import type {Directory} from '@momo/core/features/workspace/directory';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import {openDirectMessage, uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 import React, {useEffect, useRef, useState} from 'react';
 import {
@@ -25,7 +26,7 @@ import {ASK_MENU, EASE_OUT} from '../../design/motion';
 import {CONFIRM_ARM_MS, ConfirmStep, ListRow} from '../../design/sheetParts';
 import {TapAway} from '../../design/TapAway';
 import {usePalette, useStyles} from '../../design/theme';
-import {DM_AGENTS, font, homeLook, line, radius, SHEET, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DM_AGENTS, font, homeLook, line, radius, SHEET, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {haptics} from '../../lib/haptics';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
@@ -47,6 +48,8 @@ import type {DmAgentCalls, DmAnswerHand} from './useDmAgents';
 
 type Stage = {kind: 'agents'} | {kind: 'pick'} | {kind: 'remove'; agentId: string};
 const AGENTS: Stage = {kind: 'agents'};
+const SPEAKER_FACE = 18;
+const SPEAKER_PILL_SLOP = {top: slopTo(DM_AGENTS.add), bottom: slopTo(DM_AGENTS.add)};
 
 export interface DmAgentsPanelProps {
   workspaceId: string;
@@ -176,8 +179,20 @@ function Panel({
     setError(null);
     if (!(await answers.set(next))) setError(formatMessage('chat.dmAgents.answerFailed'));
   };
+  const pickSpeaker = async (nextId: string | null) => {
+    haptics.selection();
+    setError(null);
+    const failed = await answers.setSpeaker(nextId);
+    if (failed !== null) setError(formatMessage(failed));
+  };
 
   const isDm = channel.kind === 'dm';
+  const {refresh: refreshAnswers} = answers;
+  useEffect(() => {
+    // 회사가 바뀐 것은 알림이 없어 판을 열 때 한 번 다시 읽는다. 읽는 동안은 보이던 값 그대로다.
+    if (isDm) refreshAnswers();
+  }, [isDm, refreshAnswers]);
+  const speaker = isDm ? answers.speaker : null;
   const removable = isDm ? removableDmAgents(channel, directory) : [];
   const failure = error ?? calls.error;
   const addLabel = formatMessage('hostedAgents.quickAdd.mentionAddRow');
@@ -263,7 +278,83 @@ function Panel({
             {canAdd ? (
               <SignRow icon={CONV_ICONS.plus} filled label={addLabel} onPress={() => go({kind: 'pick'})} testID="dm-agents-add" />
             ) : null}
-            {!isDm || answers.on === null ? null : (
+            {!isDm ? null : speaker !== null ? (
+              <>
+                <View style={styles.rule} />
+                <View style={styles.speakerBox} testID="dm-agents-speaker">
+                  <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.speakerTitle}>
+                    {formatMessage('chat.dmAgents.speakerTitle')}
+                  </Text>
+                  <View
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel={formatMessage('chat.dmAgents.speakerTitle')}
+                    style={styles.speakerRow}
+                    testID="dm-agents-speaker-group">
+                    {[
+                      {
+                        id: null as string | null,
+                        label: formatMessage('chat.dmAgents.speakerNone'),
+                        member: null as RosterMember | null,
+                      },
+                      ...speaker.candidates.map(id => {
+                        const member = agents.find(agent => uuidEq(agent.id, id)) ?? memberFor(directory, id) ?? null;
+                        return {
+                          id,
+                          label: member === null ? formatMessage('chat.timeline.agentFallback') : nameOf(member).name,
+                          member,
+                        };
+                      }),
+                    ].map(option => {
+                      const current = speaker.agentMemberId;
+                      const checked =
+                        current === null || option.id === null
+                          ? current === option.id
+                          : uuidEq(current, option.id);
+                      const testID =
+                        option.id === null
+                          ? 'dm-agents-speaker-none'
+                          : `dm-agents-speaker-${option.member?.handle ?? option.id}`;
+                      return (
+                        <Pressable
+                          key={option.id ?? 'none'}
+                          accessibilityRole="radio"
+                          accessibilityLabel={option.label}
+                          accessibilityState={{checked, busy: answers.speakerBusy}}
+                          hitSlop={SPEAKER_PILL_SLOP}
+                          onPress={() => void pickSpeaker(option.id)}
+                          style={({pressed}) => [
+                            styles.speakerPill,
+                            option.member !== null && styles.speakerPillFace,
+                            checked && styles.speakerPillOn,
+                            pressed && !checked && styles.pressed,
+                          ]}
+                          testID={testID}>
+                          {option.member !== null ? (
+                            <Avatar
+                              directory={directory}
+                              memberId={option.member.id}
+                              size={SPEAKER_FACE}
+                              squareRadius={radius.pill}
+                            />
+                          ) : null}
+                          <Text
+                            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+                            numberOfLines={1}
+                            style={[styles.speakerWord, checked && styles.speakerWordOn]}>
+                            {option.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  {speaker.agentMemberId !== null ? (
+                    <Sentence style={styles.speakerNote} testID="dm-agents-speaker-note">
+                      {dmSpeakerNoticeText(speaker.company, formatMessage)}
+                    </Sentence>
+                  ) : null}
+                </View>
+              </>
+            ) : answers.on !== null ? (
               <>
                 <View style={styles.rule} />
                 <View style={styles.switchRow}>
@@ -276,7 +367,7 @@ function Panel({
                   />
                 </View>
               </>
-            )}
+            ) : null}
           </>
         )}
         {at !== 'remove' && failure !== null ? (
@@ -334,6 +425,23 @@ const buildStyles = (color: Palette) => {
     rule: {height: 1, marginVertical: DM_AGENTS.lineGap, marginHorizontal: DM_AGENTS.switchPad, backgroundColor: edge},
     // 시트의 토글 줄 그대로다. 그 줄의 가로 여백은 카드의 것이라, 판의 선과 같은 자리에 서게 당긴다.
     switchRow: {marginHorizontal: DM_AGENTS.switchPad - SHEET.cardInset},
+    speakerBox: {paddingHorizontal: DM_AGENTS.switchPad, paddingTop: space.xs, paddingBottom: space.sm},
+    speakerTitle: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.textMuted, marginBottom: space.sm},
+    speakerRow: {flexDirection: 'row', flexWrap: 'wrap', gap: space.sm},
+    speakerPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xs,
+      minHeight: DM_AGENTS.add,
+      paddingHorizontal: space.md,
+      borderRadius: radius.pill,
+      backgroundColor: color.surfaceMuted,
+    },
+    speakerPillFace: {paddingLeft: space.sm},
+    speakerPillOn: {backgroundColor: color.primary},
+    speakerWord: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text},
+    speakerWordOn: {color: color.onPrimary},
+    speakerNote: {marginTop: space.sm, fontSize: font.label, lineHeight: line.label, color: color.textMuted},
     error: {paddingHorizontal: DM_AGENTS.switchPad, paddingVertical: space.sm, fontSize: font.label, lineHeight: line.label, color: color.dangerText},
   });
 };

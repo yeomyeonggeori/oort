@@ -112,7 +112,7 @@ import {AgentCallLine} from './AgentCallLine';
 import {SystemLine} from './SystemLine';
 import {SeatRequestCard} from './SeatRequestCard';
 import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
-import {systemLineText} from '@momo/core/features/timeline/systemLine';
+import {systemLineFaceMemberId, systemLineText} from '@momo/core/features/timeline/systemLine';
 import {
   dedupeChannelNoticeTimelineItems,
   isSystemLineMessage,
@@ -3717,7 +3717,14 @@ function TimelineInner({
         return line(<AgentCallLine call={call} directory={directory} viewerId={myMemberId} nowMs={nowMs} receipts={approvalReceipts} offline={approvalOffline} onSettled={onApprovalSettled} />);
       }
       if (isSystemLineMessage(item.message)) {
-        return line(<SystemLine text={systemLineText(item.message, formatMessage, memberId => memberFor(directory, memberId)?.displayName)} />);
+        const faceId = systemLineFaceMemberId(item.message);
+        const face = faceId !== null && memberFor(directory, faceId) !== null ? faceId : null;
+        return line(
+          <SystemLine
+            text={systemLineText(item.message, formatMessage, memberId => memberFor(directory, memberId)?.displayName)}
+            face={face === null ? undefined : {directory, memberId: face}}
+          />,
+        );
       }
       const requestKey = item.message.id.toLowerCase();
       // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).

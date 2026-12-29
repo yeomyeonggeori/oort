@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError, type Channel, type RosterMember } from "../../lib/api";
 import { makeDirectory } from "../workspace/directory";
 import * as settings from "../settings/api";
@@ -10,9 +12,13 @@ import {
   dmAgentsWaiting,
   dmAnswerSwitch,
   dmPanelAgents,
+  dmSpeakerErrorKey,
+  dmSpeakerErrorNeedsRefresh,
+  dmSpeakerNoticeText,
   representativeAgent,
   fetchDmAgentSeats,
   setDmAnswerSwitch,
+  setDmSpeaker,
   type DmAgentSeat,
 } from "./dmAgents";
 
@@ -79,7 +85,7 @@ describe("태그 없이도 답하기", () => {
   it("이 길이 없는 서버와 다른 몸통은 null이고, 아픈 서버는 오류다", async () => {
     const sent = vi.spyOn(settings, "settingsRequest");
     sent.mockResolvedValueOnce({ agents: [{ agentMemberId: "com", answerMode: "follow_up", changeable: true }, { agentMemberId: "dot", answerMode: "sometimes" }] });
-    expect(await fetchDmAgentSeats("w", "c")).toEqual([seat("com", "follow_up")]);
+    expect(await fetchDmAgentSeats("w", "c")).toEqual({ agents: [seat("com", "follow_up")] });
     for (const status of [404, 405, 501]) {
       sent.mockRejectedValueOnce(new ApiError(status, "no"));
       expect(await fetchDmAgentSeats("w", "c")).toBeNull();
@@ -88,6 +94,131 @@ describe("태그 없이도 답하기", () => {
     expect(await fetchDmAgentSeats("w", "c")).toBeNull();
     sent.mockRejectedValueOnce(new ApiError(503, "busy"));
     await expect(fetchDmAgentSeats("w", "c")).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe("부르지 않아도 답하기", () => {
+  const seat = (agentMemberId: string, answerMode: DmAgentSeat["answerMode"], changeable = true): DmAgentSeat => ({ agentMemberId, answerMode, changeable });
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
+  // 되돌리면 빨개지는 줄: `dmAgents.ts`의 `speakerFromWire` 읽기 · 모양 검증 · `company: null` 분기를 빼면 실패한다.
+  it("읽기: speaker 있음 · 없음 · 모양 틀림 · company가 null일 때를 가른다", async () => {
+    const sent = vi.spyOn(settings, "settingsRequest");
+    const row = { agentMemberId: "com", answerMode: "follow_up", changeable: true };
+
+    sent.mockResolvedValueOnce({
+      agents: [row],
+      speaker: { agentMemberId: "com", candidates: ["com"], company: "Anthropic (Claude)" },
+    });
+    expect(await fetchDmAgentSeats("w", "c")).toEqual({
+      agents: [seat("com", "follow_up")],
+      speaker: { agentMemberId: "com", candidates: ["com"], company: "Anthropic (Claude)" },
+    });
+
+    sent.mockResolvedValueOnce({
+      agents: [row],
+      speaker: { agentMemberId: null, candidates: ["com"], company: null },
+    });
+    expect(await fetchDmAgentSeats("w", "c")).toEqual({
+      agents: [seat("com", "follow_up")],
+      speaker: { agentMemberId: null, candidates: ["com"], company: null },
+    });
+
+    sent.mockResolvedValueOnce({ agents: [row] });
+    const absent = await fetchDmAgentSeats("w", "c");
+    expect(absent).toEqual({ agents: [seat("com", "follow_up")] });
+    expect(absent?.speaker).toBeUndefined();
+
+    // 모양이 틀리면 speaker만 없는 것으로 본다.
+    const malformed = [
+      null,
+      "com",
+      {},
+      { agentMemberId: null, candidates: [], company: null },
+      { agentMemberId: null, candidates: [123], company: null },
+      { agentMemberId: null, candidates: [""], company: null },
+      { agentMemberId: 123, candidates: ["com"], company: null },
+      { agentMemberId: "", candidates: ["com"], company: null },
+      { agentMemberId: "dot", candidates: ["com"], company: null },
+      { agentMemberId: null, candidates: ["com"] },
+      { agentMemberId: null, candidates: ["com"], company: 42 },
+      { agentMemberId: null, candidates: ["com"], company: "" },
+    ];
+    for (const bad of malformed) {
+      sent.mockResolvedValueOnce({ agents: [row], speaker: bad });
+      const parsed = await fetchDmAgentSeats("w", "c");
+      expect(parsed, JSON.stringify(bad)).toEqual({ agents: [seat("com", "follow_up")] });
+      expect(parsed?.speaker, JSON.stringify(bad)).toBeUndefined();
+    }
+  });
+
+  // 되돌리면 빨개지는 줄: `dmAgents.ts`의 `setDmSpeaker` 경로 · JSON 몸(`null` 포함) · 전체 모양 반환을 빼면 실패한다.
+  it("고르기: 에이전트 번호와 null을 PUT으로 보내고 답의 전체 모양을 돌려준다", async () => {
+    const sent = vi.spyOn(settings, "settingsRequest");
+    const row = { agentMemberId: "com", answerMode: "follow_up", changeable: true };
+    const picked = {
+      agents: [row],
+      speaker: { agentMemberId: "com", candidates: ["com"], company: "OpenAI" },
+    };
+    sent.mockResolvedValueOnce(picked);
+    expect(await setDmSpeaker("w s", "c/h", "com")).toEqual({
+      agents: [seat("com", "follow_up")],
+      speaker: { agentMemberId: "com", candidates: ["com"], company: "OpenAI" },
+    });
+    expect(sent.mock.calls[0]).toEqual([
+      "/v1/workspaces/w%20s/channels/c%2Fh/dm-agents/speaker",
+      { method: "PUT", body: '{"agentMemberId":"com"}' },
+    ]);
+
+    // 끄기는 `{"agentMemberId":null}`을 그대로 보내고, 답에 speaker 칸이 없어도 전체 모양을 돌려준다.
+    sent.mockResolvedValueOnce({ agents: [row] });
+    const cleared = await setDmSpeaker("w", "c", null);
+    expect(sent.mock.calls[1]).toEqual([
+      "/v1/workspaces/w/channels/c/dm-agents/speaker",
+      { method: "PUT", body: '{"agentMemberId":null}' },
+    ]);
+    expect(cleared).toEqual({ agents: [seat("com", "follow_up")] });
+    expect(cleared.speaker).toBeUndefined();
+
+    sent.mockResolvedValueOnce({});
+    await expect(setDmSpeaker("w", "c", null)).rejects.toThrow();
+  });
+
+  // 되돌리면 빨개지는 줄: `dmAgents.ts`의 `dmSpeakerErrorKey` · `dmSpeakerErrorNeedsRefresh` 분기를 빼면 실패한다.
+  it("오류 낱말: 409 두 코드 · 404 · 429와 그 밖의 오류를 가른다", () => {
+    const notAvail = new ApiError(409, "x", "dm_speaker_not_available");
+    const roomOff = new ApiError(409, "x", "dm_unavailable");
+    const other409 = new ApiError(409, "x", "something_else");
+    const missing = new ApiError(404, "x");
+    const many = new ApiError(429, "x");
+    const boom = new ApiError(500, "x");
+
+    expect(dmSpeakerErrorKey(notAvail)).toBe("chat.dmAgents.speakerNotAvailable");
+    expect(dmSpeakerErrorKey(roomOff)).toBe("chat.dmAgents.speakerUnavailable");
+    expect(dmSpeakerErrorKey(other409)).toBe("chat.dmAgents.answerFailed");
+    expect(dmSpeakerErrorKey(missing)).toBe("chat.dmAgents.speakerNotFound");
+    expect(dmSpeakerErrorKey(many)).toBe("chat.dmAgents.speakerRateLimited");
+    expect(dmSpeakerErrorKey(boom)).toBe("chat.dmAgents.answerFailed");
+    expect(dmSpeakerErrorKey(new Error("offline"))).toBe("chat.dmAgents.answerFailed");
+
+    expect(dmSpeakerErrorNeedsRefresh(notAvail)).toBe(true);
+    expect(dmSpeakerErrorNeedsRefresh(missing)).toBe(true);
+    expect(dmSpeakerErrorNeedsRefresh(roomOff)).toBe(false);
+    expect(dmSpeakerErrorNeedsRefresh(many)).toBe(false);
+    expect(dmSpeakerErrorNeedsRefresh(boom)).toBe(false);
+  });
+
+  // 되돌리면 빨개지는 줄: `dmAgents.ts`의 `dmSpeakerNoticeText`에서 `company: null` 분기나 `directionParticle` 조사를 빼면 실패한다.
+  it("안내 문장: 회사 이름에 로·으로를 맞추고, 회사가 null이면 팀 AI 회사로 말한다", () => {
+    expect(dmSpeakerNoticeText("Anthropic (Claude)", ko)).toBe(
+      "부르지 않은 말도 Anthropic (Claude)로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    );
+    expect(dmSpeakerNoticeText("구름집", ko)).toBe(
+      "부르지 않은 말도 구름집으로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    );
+    expect(dmSpeakerNoticeText(null, ko)).toBe(
+      "부르지 않은 말도 팀 AI 회사로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    );
   });
 });
 
