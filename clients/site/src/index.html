@@ -5,91 +5,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#a5d0f6">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1024">
 <title>{{t.meta_title}}</title>
 <meta name="description" content="{{t.meta_description}}">
 {{hreflang}}
-<link rel="icon" type="image/png" sizes="32x32" href="{{b}}assets/favicon-32.png">
-<link rel="apple-touch-icon" href="{{b}}assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 {{root_redirect}}
-<script>(function(){try{var n=navigator,u=n.userAgentData;if((u&&u.mobile===true)||/iPhone|iPod|Android.*Mobile/.test(n.userAgent||""))document.documentElement.setAttribute("data-phone","")}catch(e){}})();</script>
-<style>{{css}}@media (prefers-reduced-motion: reduce) {
-{{flat}}
-}</style>
-<noscript><style>{{flat}}
-.ring, .moon { opacity: 1; }</style></noscript>
+<script>
+if(navigator.userAgentData?.mobile || /iPhone|iPod|Android.*Mobile/.test(navigator.userAgent)) document.documentElement.dataset.phone="";
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+document.documentElement.dataset.theme = systemTheme.matches ? "dark" : "light";
+</script>
+<style>{{css}}</style>
+<noscript><link rel="stylesheet" href="/assets/guide.css"><style>{{flat}}</style></noscript>
 </head>
 <body>
-<svg class="sprite" aria-hidden="true" focusable="false">
-  <!-- Lucide (ISC) 0.454.0: languages, check -->
-  <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
-</svg>
-
 <main>
-  <div class="trip">
-    <div class="stage">
-      <div class="first">
-        <div class="art" aria-hidden="true">{{sky.html}}<div class="bigword">{{word.svg}}</div><div class="sit"><div><img src="{{b}}assets/cometto-perch.webp" width="820" height="855" alt=""><i></i></div></div></div>
-        <div class="planet"></div>
-        <header class="top">
-          <a class="docs-link" href="{{b}}docs/{{docs_lang}}/" hreflang="{{docs_lang}}">{{t.nav_docs}}</a>
-          <a href="{{repo}}">GitHub</a>
-          <div class="pop" data-pop>
-            <button type="button" class="lang-btn" aria-expanded="false" aria-controls="lang-list" aria-label="{{t.lang_button}}: {{t.lang_name}}"><svg class="i" aria-hidden="true"><use href="#i-languages"/></svg><span class="lang-name">{{t.lang_name}}</span></button>
-            <ul class="menu lang-list" id="lang-list" role="list" hidden>
-{{lang_items}}
-            </ul>
-          </div>
-        </header>
-        <div class="say">
-          <p class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill-rule="evenodd"><path d="M18.59 10.46A8 8 0 0 1 7.32 20.1A0.5 0.5 0 0 0 6.91 20.08L3.6 21.38A0.75 0.75 0 0 1 2.62 20.4L3.92 17.09A0.5 0.5 0 0 0 3.9 16.68A8 8 0 0 1 13.54 5.41A4.5 4.5 0 0 0 18.59 10.46ZM15 13A4 4 0 1 0 7 13A4 4 0 1 0 15 13Z"/><path class="mark-sat" d="M21 6A3 3 0 1 1 15 6A3 3 0 1 1 21 6Z"/></g></svg>{{word.svg}}<span class="sr">oort</span></p>
-          <h1>{{t.hero_title}}</h1>
-          <div class="mac">
-            <a class="get" id="get-mac" href="{{v.DMG_ARM_URL}}" data-arm="{{v.DMG_ARM_URL}}" data-x64="{{v.DMG_X64_URL}}">{{t.dl_mac}}</a>
-            <div class="chip" role="group" aria-label="{{t.chip_pick}}" data-chips>
-              <button type="button" data-chip="arm" aria-pressed="true"><span>Apple Silicon</span></button>
-              <button type="button" data-chip="x64" aria-pressed="false"><span>Intel</span></button>
-              <span class="spec">macOS {{v.MIN_MACOS}}+ · v{{v.VERSION}}</span>
-            </div>
-          </div>
-          <div class="phone">
-            <button type="button" class="get" data-copy="https://{{v.SITE_HOST}}" data-copied="{{t.copied}}"><span>{{t.phone_copy}}</span></button>
-            <p>{{t.phone_note}}</p>
-          </div>
+<div id="stage" data-scene="home">
+  <div class="sky" aria-hidden="true"><div class="stardust"></div><div id="stars"></div><div class="orb"></div></div>
+  <div class="planet"></div>
+  <div class="art">
+    <h1 aria-label="oort">{{word.svg}}</h1>
+    <div id="cometto"><div class="bob"><img draggable="false" src="/assets/cometto-perch.webp" width="820" height="855" alt=""><i></i></div></div>
+  </div>
+  <section id="hero">
+    <div class="intro">
+      <div class="identity"><div class="app"></div><span class="brand"><svg class="wd" viewBox="0 -30 378 134" aria-hidden="true"><use href="#word"/></svg></span></div>
+      <h2><span>{{t.hero_title}}</span><br><span>{{t.hero_end}}</span></h2>
+      <p>{{t.hero_body}}</p>
+      <div class="desktop">
+        <div class="get">
+          <a class="primary" id="get-mac" href="{{v.DMG_ARM_URL}}" data-x64="{{v.DMG_X64_URL}}" download><svg class="ic down" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg><span>{{t.dl_mac}}<noscript> · Apple Silicon</noscript></span></a>
+          <label><select id="chip" aria-label="{{t.chip_pick}}"><option value="arm">Apple Silicon</option><option value="x64">Intel</option></select></label>
         </div>
+        <noscript><a href="{{v.DMG_X64_URL}}" download>Intel</a></noscript>
+        <p class="note">macOS {{v.MIN_MACOS}}+ · v{{v.VERSION}}</p>
       </div>
-      <section class="land" aria-labelledby="land-title">
-        <h2 id="land-title">{{t.land_title}}</h2>
-        <div class="win" role="img" aria-label="{{t.shot_alt}}">
-{{shots}}
-        </div>
-      </section>
+      <div class="mobile">
+        <button id="sendMac" class="primary" data-copy="https://{{v.SITE_HOST}}" data-copied="{{t.copied}}"><svg class="ic share" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V2M7 7l5-5 5 5M8 10H5q-2 0-2 2v8q0 2 2 2h14q2 0 2-2v-8q0-2-2-2h-3"/></svg><span>{{t.phone_copy}}</span></button>
+        <p class="note">{{t.phone_note}}</p>
+      </div>
+      <a class="quiet" href="#host" data-go="host"><svg class="ic server" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16q2 0 2 2v3q0 2-2 2H4q-2 0-2-2V5q0-2 2-2ZM4 14h16q2 0 2 2v3q0 2-2 2H4q-2 0-2-2v-3q0-2 2-2ZM6 6.5h.01M6 17.5h.01"/></svg>{{t.own_title}}<svg class="ic right" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
     </div>
-  </div>
-  <section class="own" id="self-host" aria-labelledby="own-title">
-    <div><h2 id="own-title">{{t.own_title}}</h2><p>{{t.own_body}}</p></div>
-    <div class="line"><code>{{install_html}}</code><button type="button" data-copy="{{install_attr}}" data-copied="{{t.copied}}"><span>{{t.copy}}</span></button></div>
   </section>
-</main>
-
-<footer class="foot">
-  <div class="foot-row">
-    <span class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill-rule="evenodd"><path d="M18.59 10.46A8 8 0 0 1 7.32 20.1A0.5 0.5 0 0 0 6.91 20.08L3.6 21.38A0.75 0.75 0 0 1 2.62 20.4L3.92 17.09A0.5 0.5 0 0 0 3.9 16.68A8 8 0 0 1 13.54 5.41A4.5 4.5 0 0 0 18.59 10.46ZM15 13A4 4 0 1 0 7 13A4 4 0 1 0 15 13Z"/><path class="mark-sat" d="M21 6A3 3 0 1 1 15 6A3 3 0 1 1 21 6Z"/></g></svg>{{word.svg}}<span class="sr">oort</span></span>
-    <nav aria-label="{{t.nav_label}}">
-      <a href="{{b}}docs/{{docs_lang}}/" hreflang="{{docs_lang}}">{{t.nav_docs}}</a>
-      <a href="{{repo}}">GitHub</a>
-      <a href="{{repo}}/blob/main/LICENSE">Apache-2.0</a>
-      <a class="web-link" href="{{v.WEB_URL}}">{{t.nav_web}}</a>
+  <section id="trip" hidden>
+    <div class="route">
+      <button id="back"><svg class="ic left" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7"/></svg>{{t.back}}</button>
+      <div id="routeTitle" role="status">{{t.guide}}</div>
+      <button data-go="home">{{t.home}}</button>
+    </div>
+    <div class="window">
+      <div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b id="windowName">oort</b></div>
+      <div id="screens">
+        <section id="file" class="screen centered" data-name="{{t.downloads}}" hidden>
+          <div class="drive"><div class="app landing"></div><i></i></div>
+          <h2 id="filename"></h2><p class="soft">{{t.open_file}}</p>
+          <button class="primary" data-go="drag">{{t.next}}<svg class="ic right" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+        </section>
+        <section id="drag" class="screen" hidden>
+          <div id="dmg">
+            <div id="source"><span class="app"></span><b>oort</b></div>
+            <div id="target"><span class="folder"><svg viewBox="0 0 80 80" aria-hidden="true"><path d="m34 16 24 46M44 16 20 62M14 49h52" stroke="currentColor" stroke-linecap="round" stroke-width="7" fill="none"/></svg></span><b>{{t.applications}}</b></div>
+            <p>{{t.move_app}}</p>
+          </div>
+          <button class="quiet" id="move" data-go="launch">{{t.next}}<svg class="ic right" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+        </section>
+        <section id="launch" class="screen centered" data-name="{{t.applications}}" hidden>
+          <div class="app launchIcon"></div>
+          <h2>{{t.first_launch}}</h2>
+          <a class="primary" href="oort://open">{{t.open_app}}<svg class="ic right" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
+        </section>
+        <section id="host" class="screen" hidden>
+          <h2>{{t.own_title}}</h2>
+          <div class="switch">
+            <button data-kind="prompt" aria-pressed="true">{{t.agent}}</button>
+            <button data-kind="manual" aria-pressed="false">{{t.manual}}</button>
+          </div>
+          <div id="prompt">
+            <p>{{t.agent_body}}</p>
+            <div class="snippet"><pre>{{agent_html}}</pre><button class="primary" data-copy data-copied="{{t.copied}}"><svg class="ic copy" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 9h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM5 15H4a2 2 0 0 1-2-2V4q0-2 2-2h9q2 0 2 2v1"/></svg><span>{{t.copy}}</span></button></div>
+          </div>
+          <div id="manual" hidden>
+            <p>{{t.own_body}}</p>
+            <div class="snippet"><pre>{{install_html}}</pre><button class="primary" data-copy data-copied="{{t.copied}}"><svg class="ic copy" aria-hidden="true" viewBox="0 0 24 24"><path d="M11 9h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM5 15H4a2 2 0 0 1-2-2V4q0-2 2-2h9q2 0 2 2v1"/></svg><span>{{t.copy}}</span></button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <nav id="steps" aria-label="{{t.guide}}">
+      <button data-step="file"><b>1</b>{{t.file}}</button>
+      <button data-step="drag"><b>2</b>{{t.drag}}</button>
+      <button data-step="launch"><b>3</b>{{t.launch}}</button>
     </nav>
-  </div>
-  <nav class="foot-langs" aria-label="{{t.foot_langs}}">
-{{foot_langs}}
+    <p id="fine" class="soft">{{t.browser}}</p>
+  </section>
+  <nav id="tools" class="top" aria-label="{{t.nav_label}}">
+    <div class="prefs">{{prefs}}</div>
+    <a class="docs-link" href="/docs/{{docs_lang}}/">{{t.nav_docs}}</a>
   </nav>
-  <p>{{t.shot_note}} {{app_lang_note}}{{t.foot_note}}</p>
-</footer>
+</div>
+<section class="land">
+  <h2>{{t.land_title}}</h2>
+  <div class="win" role="img" aria-label="{{t.shot_alt}}">
+    <template>{{shots}}</template>
+    <noscript>{{still}}</noscript>
+  </div>
+  <p class="note">{{t.shot_note}} {{app_lang_note}}</p>
+  <a href="/{{lang}}/make/">{{t.make_title}}</a>
+</section>
+</main>
+<footer>
+  <nav><a href="{{repo}}">GitHub</a><a href="{{repo}}/blob/main/LICENSE">Apache-2.0</a><a href="{{v.WEB_URL}}">{{t.nav_web}}</a></nav>
 
+  <p>{{t.foot_note}}</p>
+</footer>
 <script>{{js}}</script>
 <script>{{home}}</script>
 </body>
