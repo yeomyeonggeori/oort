@@ -498,18 +498,24 @@ pub async fn revoke_member_tokens_in_tx(
 /// **after** the last-owner refusal — a rejected leave must not have written any
 /// of these. The member's realtime connections end with it (#5393), and so does
 /// every project seat they held ([`leave_projects_on_departure_in_tx`], #8123).
+/// Returns the channels actually left so the caller can notify remaining DM members in this tx.
 pub async fn terminate_workspace_membership_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
-) -> Result<(), DbError> {
+) -> Result<Vec<Uuid>, DbError> {
     // Before the delete: the membership rows are the list of rooms to release (#5393).
     momo_outbox::emit_workspace_release_in_tx(conn, workspace_id, member_id).await?;
-    sqlx::query("DELETE FROM membership WHERE workspace_id = $1 AND member_id = $2")
-        .bind(workspace_id)
-        .bind(member_id)
-        .execute(&mut *conn)
-        .await?;
+    let left_channels = sqlx::query_scalar(
+        "WITH removed AS ( \
+            DELETE FROM membership WHERE workspace_id = $1 AND member_id = $2 \
+            RETURNING channel_id, left_at \
+         ) SELECT channel_id FROM removed WHERE left_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_all(&mut *conn)
+    .await?;
     sqlx::query("DELETE FROM workspace_membership WHERE workspace_id = $1 AND member_id = $2")
         .bind(workspace_id)
         .bind(member_id)
@@ -519,7 +525,8 @@ pub async fn terminate_workspace_membership_in_tx(
         .bind(member_id)
         .execute(&mut *conn)
         .await?;
-    leave_projects_on_departure_in_tx(conn, workspace_id, member_id).await
+    leave_projects_on_departure_in_tx(conn, workspace_id, member_id).await?;
+    Ok(left_channels)
 }
 
 /// ADR-0236 D3 (#8123): leaving the workspace, or being removed from it, closes every project
