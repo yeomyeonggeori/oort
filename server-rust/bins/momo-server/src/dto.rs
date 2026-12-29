@@ -4931,6 +4931,10 @@ pub struct WorkspaceDto {
     /// ADR-0162 증보 18 (#8079) — agent invites can be made on this server: both
     /// `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
     pub agent_invites_enabled: bool,
+    /// The values `classification` of an agent invite takes here (#8092). Omitted while no invite can be made; a server that
+    /// does not know the choice omits it too, and there an app offers none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_invite_classifications: Option<[&'static str; 2]>,
     /// ADR-0238 증보 1 (#8174) — this server takes how often the app was used and went down
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.
@@ -11274,6 +11278,8 @@ pub struct AgentInviteDto {
     pub approved_scopes: Vec<String>,
     /// The person who made it said 「내 비서예요」 (증보 22). Chosen once; a renewed invite carries it.
     pub is_my_assistant: bool,
+    /// `team` or `personal`: the team's agent, or its maker's own, called by them alone (#8092).
+    pub classification: &'static str,
     pub entry: String,
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]

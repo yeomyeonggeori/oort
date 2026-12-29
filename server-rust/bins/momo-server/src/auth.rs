@@ -319,6 +319,7 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
     let gateway_enabled = state.agent_gateway.enabled();
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let agent_invites_open = state.agent_invites_open();
+    let access_layer_enabled = state.channel_access_layer_enabled;
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
@@ -545,6 +546,7 @@ pub(crate) async fn authenticate_and_admit_agent_port_credential(
                     &identity,
                     protocol_valid,
                     agent_invites_open,
+                    access_layer_enabled,
                 )
                 .await?;
                 let proof = match first {
