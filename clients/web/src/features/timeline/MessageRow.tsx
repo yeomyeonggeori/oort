@@ -19,6 +19,7 @@ import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
 import { AgentCard } from "./AgentCard";
 import { ThreadSummaryLine } from "./ThreadSummary";
 import { runException } from "@momo/core/features/agents/runException";
+import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
 import { railSpeaksFor } from "@/features/agents/railSpeaks";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
@@ -203,7 +204,7 @@ import { HiddenNameMark, HiddenRow, HideAgain } from "@/features/moderation/hidd
 // One message row (R-1 §3). Humans and agents share the SAME grid and the same
 // typography: agent identity is carried only by the --agent token (predawn
 // slate-blue) on the avatar and handle, plus the "{owner} 님이 관리"
-// attribution. No bubble shape, no row background tint (design-taste-web §9).
+// attribution of an agent somebody brought (`agentHasOwner`). No bubble shape, no row background tint (design-taste-web §9).
 //
 // --agent is a measured token (MOMO-597): >= 90 degrees of OKLab hue away from
 // the human --accent, so the two identities can never converge by a tweak.
@@ -670,7 +671,8 @@ function OpenMessageRow({
   const signal = useMemo(() => parseSignalMessage(message), [message]);
   const isAgent = signal === null && author?.kind === "agent";
   const name = signal?.addressLabel ?? author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
-  const owner = isAgent ? memberFor(directory, author?.ownerHumanId) : null;
+  // 팀이 함께 쓰는 에이전트에는 주인이 뜻이 없다. 사람이 데려온 비서만 주인의 이름을 단다(#8126).
+  const owner = isAgent && author ? agentOwnerName(author, directory) : null;
   const viewerId = signalHandlers?.viewerMemberId ?? actions?.myMemberId ?? session?.member.id ?? null;
   const viewerMember = viewerId ? memberFor(directory, viewerId) : null;
   const viewerIsGuest = (signalHandlers?.viewerRole ?? viewerMember?.role) === "guest";
@@ -1396,7 +1398,7 @@ function OpenMessageRow({
             {signal !== null && <SignalOriginBadges signal={signal} />}
             {/* 머리 줄의 에이전트 표지 → 이름 줄(시안 D-3b). 눈에는 이름 색, 귀에는 이 낱말(#4065와 같은 처리). 관리자 병기도 함께 옮긴다. */}
             {isAgent && <span className="sr-only">{formatMessage("timeline.message.agentSuffix")}</span>}
-            {owner && <span className="ms-1 font-normal text-ink-muted">{formatMessage("timeline.message.managedBy", { name: owner.displayName })}</span>}
+            {owner && <span className="ms-1 font-normal text-ink-muted">{formatMessage("timeline.message.managedBy", { name: owner })}</span>}
           </div>
         )}
         {startsGroup && !bubble && (
@@ -1436,7 +1438,7 @@ function OpenMessageRow({
               )}
               {owner && (
                 <span className="truncate text-meta text-ink-muted">
-                  {formatMessage("timeline.message.managedBy", { name: owner.displayName })}
+                  {formatMessage("timeline.message.managedBy", { name: owner })}
                 </span>
               )}
             </span>

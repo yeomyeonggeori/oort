@@ -1,6 +1,14 @@
 import { hostedConnectionListRow } from "./listRow";
 import type { HostedAgentConnection } from "./model";
 
+/** 승인 코드의 수명(ADR-0162 증보 21 DP9). 승인만 받고 이 안에 상대가 코드를 바꾸지 않으면 그 연결은 더 쓸 길이 없다. */
+export const HOSTED_OAUTH_CODE_MS = 10 * 60_000;
+
+/** 승인은 받았지만 코드의 시간이 지났다. 서버는 상태를 `detected`로 남겨 두므로 때로만 안다. */
+export function hostedOauthCodeLapsed(connection: HostedAgentConnection, nowMs: number): boolean {
+  return connection.status === "detected" && nowMs >= connection.updatedAtMs + HOSTED_OAUTH_CODE_MS;
+}
+
 type WizardInput =
   | {
       oauthAvailable: boolean;
@@ -45,7 +53,7 @@ export function hostedOauthWizard(input: WizardInput) {
     } as const;
   }
   if (status === "detected") {
-    return { step: "finishing", primary: "close", canGoBack: false } as const;
+    return { step: "finishing", primary: "close", canGoBack: false, lapsed: hostedOauthCodeLapsed(connection, nowMs) } as const;
   }
   const remainingMs = deadline ? Math.max(0, deadline.expiresAtMs - nowMs) : 0;
   const total = Math.ceil(remainingMs / 1000);
@@ -73,7 +81,11 @@ export const hostedOauthPoll = { intervalMs: 5_000 } as const;
 export function hostedOauthPollDelay(
   step: ReturnType<typeof hostedOauthWizard>["step"],
   open: boolean,
-  visible: boolean
+  visible: boolean,
+  /** 주소 장이 곧 기다리는 장인 흐름(닷츠). 「붙여 넣었어요」를 누르지 않아도 상대가 들어온 것을 안다. */
+  onAddress = false
 ) {
-  return open && visible && (step === "waiting" || step === "finishing") ? hostedOauthPoll.intervalMs : 0;
+  return open && visible && (step === "waiting" || step === "finishing" || (onAddress && step === "address"))
+    ? hostedOauthPoll.intervalMs
+    : 0;
 }

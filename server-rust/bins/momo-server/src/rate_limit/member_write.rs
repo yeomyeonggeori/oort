@@ -21,7 +21,9 @@ struct MemberWriteSpec {
 pub enum MemberWrite {
     /// `POST …/channels/{ch}/messages` and `POST …/scheduled-messages/{id}/send-now`.
     /// The second is the same canonical send, so it spends the same budget and the
-    /// two cannot be alternated to double it.
+    /// two cannot be alternated to double it. So do `POST …/channels/{ch}/dm-agents` and
+    /// `POST …/dm-agent-requests/{admission}/again` (ADR-0217 증보 2, #8126): they raise the request
+    /// that a message with an `@` raises.
     MessageSend,
     /// `POST …/channels/{ch}/scheduled-messages` and `PATCH …/scheduled-messages/{id}`.
     /// Cancelling (`DELETE`) is not a write that is budgeted: it is the safety action.

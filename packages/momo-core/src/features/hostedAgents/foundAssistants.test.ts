@@ -8,6 +8,8 @@ import type { HostedAgentConnection } from "./model";
 const NOW = 1_800_000_000_000;
 const MINUTE = 60_000;
 const AGENT = "00000000-0000-7000-8000-0000000000a1";
+const ME = "00000000-0000-7000-8000-000000000101";
+const OTHER = "00000000-0000-7000-8000-000000000102";
 
 let ko: LocaleService["formatMessage"];
 let en: LocaleService["formatMessage"];
@@ -35,12 +37,15 @@ function connection(over: Partial<HostedAgentConnection> = {}): HostedAgentConne
   };
 }
 
-const ids = (probes: HostedAgentProbe[], space?: Partial<AssistantSpace>) =>
+const found = (probes: HostedAgentProbe[], space?: Partial<AssistantSpace>) =>
   foundAssistants({
     probes,
     formatMessage: ko,
-    ...(space ? { space: { members: [], connections: [], nowMs: NOW, ...space } } : {}),
-  }).map((row) => row.id);
+    ...(space ? { space: { viewerId: ME, members: [], connections: [], nowMs: NOW, ...space } } : {}),
+  });
+/** 지금 데려올 수 있는 것. 이미 데려온 것(「연결됨」)은 뺀다. */
+const ids = (probes: HostedAgentProbe[], space?: Partial<AssistantSpace>) =>
+  found(probes, space).filter((row) => row.connected === null).map((row) => row.id);
 
 describe("찾은 비서들 (#8092)", () => {
   it.each([
@@ -49,9 +54,9 @@ describe("찾은 비서들 (#8092)", () => {
     ["그록봇만", ["grok"]],
     ["셋 다", ["muse", "dots", "grok"]],
     ["없음", []],
-  ] as [string, HostedAgentId[]][])("%s: 찾은 것만, 뮤즈 → 닷츠 → 그록봇 차례로", (_name, found) => {
-    expect(ids(mac(...found))).toEqual(found);
-    expect(ids(mac(...found), {})).toEqual(found);
+  ] as [string, HostedAgentId[]][])("%s: 찾은 것만, 뮤즈 → 닷츠 → 그록봇 차례로", (_name, seen) => {
+    expect(ids(mac(...seen))).toEqual(seen);
+    expect(ids(mac(...seen), {})).toEqual(seen);
   });
 
   it("켜져 있는 것만 보여도 찾은 것이고, 모르는 id는 버린다", () => {
@@ -61,19 +66,43 @@ describe("찾은 비서들 (#8092)", () => {
     ])).toEqual(["dots"]);
   });
 
-  it("이름 · 핸들 · 회사 · 앱 이름은 고른 언어로 나온다", () => {
+  it("이름 · 회사 · 앱 이름은 고른 언어로 나온다", () => {
     expect(foundAssistants({ probes: mac("muse", "dots", "grok"), formatMessage: ko })).toEqual([
-      { id: "muse", name: "뮤즈", handle: "muse", company: "Meta", app: "뮤즈" },
-      { id: "dots", name: "닷츠", handle: "dots", company: "OpenAI", app: "ChatGPT 앱" },
-      { id: "grok", name: "그록봇", handle: "grokbot", app: "그록봇" },
+      { id: "muse", name: "뮤즈", company: "Meta", app: "뮤즈", connected: null },
+      { id: "dots", name: "닷츠", company: "OpenAI", app: "ChatGPT 앱", connected: null },
+      { id: "grok", name: "그록봇", app: "그록봇", connected: null },
     ]);
     expect(foundAssistants({ probes: mac("dots"), formatMessage: en })).toEqual([
-      { id: "dots", name: "Dots", handle: "dots", company: "OpenAI", app: "ChatGPT app" },
+      { id: "dots", name: "Dots", company: "OpenAI", app: "ChatGPT app", connected: null },
     ]);
   });
 });
 
-describe("이미 있거나 데려오는 중인 비서를 뺀다", () => {
+describe("저마다 제 비서를 데려온다 (#8092)", () => {
+  const all = mac("muse", "dots", "grok");
+  const theirs = member({ id: "theirs", ownerHumanId: OTHER, displayName: "박도윤의 뮤즈", handle: "doyun-muse" });
+  const mine = member({ ownerHumanId: ME, displayName: "이서연의 뮤즈", handle: "seoyeon-muse" });
+  const state = (space: Partial<AssistantSpace>) => found(all, space).map((row) => [row.id, row.connected?.handle ?? null]);
+
+  it("남이 데려온 뮤즈가 있어도 내 뮤즈는 데려올 수 있다", () => {
+    const active = connection({ agentMemberId: "theirs" });
+    expect(state({ members: [theirs], connections: [active] })).toEqual([["muse", null], ["dots", null], ["grok", null]]);
+    // 남의 연결은 안 보일 수도 있다.
+    expect(state({ members: [theirs], connections: [] })).toEqual([["muse", null], ["dots", null], ["grok", null]]);
+  });
+
+  it("내가 데려왔으면 그 뮤즈가 「연결됨」이다", () => {
+    const connections = [connection({ agentMemberId: "theirs" }), connection({ id: "c2" })];
+    expect(state({ members: [theirs, mine], connections })).toEqual([["muse", "seoyeon-muse"], ["dots", null], ["grok", null]]);
+  });
+
+  it("내가 데려오는 중이면 두 말을 다 하지 않는다", () => {
+    const connections = [connection({ status: "pairing_pending", inviteId: "i1" })];
+    expect(state({ members: [theirs, mine], connections })).toEqual([["dots", null], ["grok", null]]);
+  });
+});
+
+describe("이미 있거나 데려오는 중인 비서는 다시 권하지 않는다", () => {
   const all = mac("muse", "dots", "grok");
 
   it.each([

@@ -460,10 +460,13 @@ export function EmptyState({
   detail,
   refreshControl,
   scrollProps,
+  gutter = SAFE_GUTTER,
   testID,
 }: {
   headline: string;
   detail?: string;
+  /** 글이 시작하는 자리. 큰 제목이 선 탭은 그 제목과 같은 줄에 세운다(#8126). */
+  gutter?: number;
   /**
    * 당겨서 새로고침 (goal RN-B4b / #1026).
    *
@@ -486,7 +489,7 @@ export function EmptyState({
   );
   if (refreshControl === undefined) {
     return (
-      <View style={styles.stateBlock} testID={testID}>
+      <View style={[styles.stateBlock, {paddingHorizontal: gutter}]} testID={testID}>
         {body}
       </View>
     );
@@ -498,7 +501,7 @@ export function EmptyState({
       // 붙어 있는데 아무 일도 일어나지 않는다 — 고치려는 결함과 같은 모양이다.
       alwaysBounceVertical
       // 내용이 뷰포트를 채워야 아래 빈 자리에서도 당겨진다(`PULL_FILL` 의 이유).
-      contentContainerStyle={[styles.stateBlock, PULL_FILL]}
+      contentContainerStyle={[styles.stateBlock, {paddingHorizontal: gutter}, PULL_FILL]}
       refreshControl={refreshControl}
       {...scrollProps}
       testID={testID}>

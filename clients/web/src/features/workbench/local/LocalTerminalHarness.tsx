@@ -161,6 +161,8 @@ function demoPty(mode: "live" | "exited" | "failed" = "live", banner = BANNER, s
     resize: async () => undefined,
     kill: async (id) => void outputs.delete(id),
     ack: async () => undefined,
+    // 흉내 낸 셸은 늘 프롬프트에서 쉰다.
+    inFront: async () => false,
   };
 }
 

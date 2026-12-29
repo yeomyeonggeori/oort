@@ -3,6 +3,182 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "App ChatGPT"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "Gérer"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "assistant"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "Faire venir"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "Faites venir Dots dans oort, sous AI › Connexions externes › Assistants personnels, puis appuyez de nouveau sur « Connecter » dans ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "Après l’approbation, une demande d’ouverture de ChatGPT s’affiche. Appuyez sur « Ouvrir » pour terminer."
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approuver active aussi les signaux de cet espace. Appeler un agent prévient les apps connectées par identification."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approuver active aussi les signaux de cet espace. Appeler un agent prévient les apps connectées par identification, dont "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " app déjà connectée."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approuver active aussi les signaux de cet espace. Appeler un agent prévient les apps connectées par identification, dont "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " apps déjà connectées."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "Appuyez de nouveau sur « Connecter » dans ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "Déconnecté"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "Pas encore arrivé"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "Ouvrir ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "Adresse déjà ajoutée ? Appuyez simplement sur « Connecter » dans ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "Choisissez d’ajouter un serveur MCP personnalisé, puis approuvez sur l’écran oort qui s’ouvre."
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "Dans l’app ChatGPT, ajoutez cette adresse dans Plugins › Ajouter"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "Dans la demande d’ouverture de ChatGPT, appuyez sur « Ouvrir » et c’est fini."
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "Appuyez sur « Ouvrir » dans votre navigateur"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "Lit les anciens messages des canaux choisis · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconnecter"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer la connexion. Ce serveur n’accepte pas Dots pour le moment."
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "Le temps est écoulé"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "Reconnectez ici, puis appuyez sur « Connecter » dans ChatGPT."
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -3273,7 +3449,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "L’ajout direct est bloqué · Vérifiez la portée de lecture via l’approbation habituelle ou les réglages."
+      "value": "L’ajout direct n’est pas possible · Vérifiez ce qu’il peut lire sur la carte d’approbation ou dans les réglages."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

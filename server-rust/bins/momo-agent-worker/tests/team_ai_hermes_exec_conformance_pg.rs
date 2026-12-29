@@ -4038,8 +4038,9 @@ async fn assert_the_card(w: &World) {
 }
 
 /// ADR-0240 D2: asked with the form, the helper's own model is asked nothing from beginning to end; asked in words it
-/// is asked once, which kind. Either way Hermes is called once with the asker's words and the icon's instruction, and
-/// nothing Hermes wrote reaches the card.
+/// is asked which kind, and when it says so with what was said before in front of it, once more without (ADR-0201 CV6).
+/// Either way Hermes is called once with the asker's words and the icon's instruction, and nothing Hermes wrote reaches
+/// the card.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn x32_an_icon_is_handed_on_as_written_and_comes_back_as_one_card_of_four() {
@@ -4062,15 +4063,23 @@ async fn x32_an_icon_is_handed_on_as_written_and_comes_back_as_one_card_of_four(
     assert_eq!(w.delegate_audit(run).await[0]["kind"], "app_icon");
     the_picture_is_in_no_table(&w).await;
 
-    let (worker, routed) = w.worker(vec![ask_hermes("app_icon", ICON_ASK)], &Setup::icon());
+    let chooses = || ask_hermes("app_icon", ICON_ASK);
+    let (worker, routed) = w.worker(vec![chooses(), chooses()], &Setup::icon());
     let run = w.ask(w.t.owner_id, ICON_ASK).await;
     w.drain(&worker).await;
     let requests = routed.model.requests();
-    assert_eq!(requests.len(), 1, "one call, to choose the kind");
     assert_eq!(
-        offered_kinds(&requests[0]),
-        Some(vec!["image".to_string(), "app_icon".to_string()])
+        requests.len(),
+        2,
+        "to choose the kind, then from this alone"
     );
+    assert_eq!(requests[1].messages[1].content, ICON_ASK);
+    for request in &requests {
+        assert_eq!(
+            offered_kinds(request),
+            Some(vec!["image".to_string(), "app_icon".to_string()])
+        );
+    }
     assert_eq!(w.fake.connections(), 2);
     assert_the_card(&w).await;
     // Both were counted for the person.

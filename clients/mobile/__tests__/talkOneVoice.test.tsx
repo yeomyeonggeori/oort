@@ -441,29 +441,213 @@ describe('두 사람과 에이전트의 대화 (#8097)', () => {
     expect(screen.getByTestId('thread-rollup')).toHaveTextContent(/답글 1개/);
   });
 
-  it('사람이 셋이면 그대로다: 칩이 부른 글 곁에 선다', async () => {
-    await start(THREE);
-    expect([row(COMETTO) !== null, chip()]).toEqual([true, true]);
+});
+
+// 채널과 여럿의 대화도 맨 아래 줄이 말한다(#8126). 답은 스레드에 서지만, 하는 일은 대화에서 한 번만 말한다.
+describe('채널', () => {
+  const chips = () => screen.queryAllByTestId('request-status-chip').map(chip => chip.props.accessibilityLabel as string);
+  const start = async (channelId = GENERAL, runs = [work(channelId, HERMES)]) => {
+    world.rows.push(said(channelId, 1, ME, '새해 상자에 넣을 사진 골라 주세요'));
+    world.runs = runs;
+    await openTalk(channelId, channelId === GENERAL ? 'channel' : 'dm');
+    for (const run of runs) await frame(channelId, String(run.agentMemberId), 'running', String(run.id));
+    await pass(400);
+  };
+
+  it.each([['코메토', COMETTO, 'cometto-doing', GENERAL], ['Hermes', HERMES, 'talk-doing', GENERAL], ['세 사람과 코메토', COMETTO, 'cometto-doing', THREE]])(
+    '%s: 하는 일은 한 번만 선다. 줄을 누르면 비켜선 줄이 열던 「일하는 에이전트」가 그대로 열리고 거기에 그만하기가 있다', async (_name, agent, doing, channelId) => {
+      await start(channelId, [work(channelId, agent)]);
+      expect(screen.getByTestId(doing)).toHaveTextContent('사진 고르는 중');
+      expect([busyWords(), chips()]).toEqual([['사진 고르는 중'], []]);
+      // 입력창 위의 칸은 남고 글과 띠만 빈다: 아무것도 움직이지 않는다.
+      expect([screen.queryByTestId('composer-working'), screen.queryByTestId('rail-fade'), screen.queryByTestId('composer-rail') !== null]).toEqual([null, null, true]);
+      expect(row(agent)!.props.accessibilityHint).toBe('일하는 에이전트 보기');
+      fireEvent.press(row(agent)!);
+      expect(await screen.findByTestId('composer-working-sheet')).toBeTruthy();
+      expect(screen.getByTestId(`turn-stop-${agent}-arm`)).toBeTruthy();
+      expect(screen.queryByTestId('run-ledger-sheet')).toBeNull();
+    });
+
+  it('답글이 이미 달린 부탁도 한 번이다: 승인 뒤에 이어서 하는 일을 답글 줄이 되풀이하지 않는다', async () => {
+    world.rows.push(said(GENERAL, 2, HERMES, '먼저 여섯 장이에요', {rootId: idOf(1)}));
+    await start();
+    expect(screen.getByTestId('thread-rollup')).toHaveTextContent(/답글 1개/);
+    expect([busyWords(), chips(), screen.queryByTestId('thread-work-chip')]).toEqual([['사진 고르는 중'], [], null]);
+  });
+
+  it('에이전트 둘이 함께 일하면 저마다 제 이름과 하는 일로 한 줄씩이다', async () => {
+    await start(GENERAL, [work(GENERAL, COMETTO), work(GENERAL, HERMES, {id: NEXT_RUN, latestStage: '표지 고르는 중'})]);
+    expect([screen.getByTestId('cometto-doing').props.children, chips()]).toEqual(['사진 고르는 중', []]);
+    expect(screen.getByTestId('talk-doing')).toHaveTextContent('표지 고르는 중');
+    expect(row(HERMES)!.props.accessibilityLabel).toBe('Hermes가 하고 있어요: 표지 고르는 중');
+    expect(screen.queryByTestId('composer-working')).toBeNull();
+  });
+
+  it('한 에이전트가 두 글의 일을 함께 하면 줄은 하나라, 어느 글의 일인지 칩이 남아 말한다', async () => {
+    world.rows.push(said(GENERAL, 2, YUN, '표지도 골라 주세요'));
+    await start(GENERAL, [work(GENERAL, HERMES), work(GENERAL, HERMES, {id: NEXT_RUN, triggerMessageId: idOf(2)})]);
+    expect([row(HERMES) !== null, chips()]).toEqual([true, ['Hermes 에이전트가 작업 중이에요.', 'Hermes 에이전트가 작업 중이에요.']]);
+  });
+
+  it('줄이 서 있지 않으면 칩과 입력창 위가 말한다: 연결이 끊기면 돌아온다', async () => {
+    await start();
+    await act(async () => socket().disconnect());
+    expect([row(HERMES), chips().length, screen.queryByTestId('composer-working-stale') !== null]).toEqual([null, 1, true]);
+  });
+
+  it('답이 스레드에 서는 순간 줄이 걷힌다: 끝났다는 소식을 기다리지 않는다', async () => {
+    await start();
+    await arrive(said(GENERAL, 2, HERMES, '열두 장 골랐어요', {rootId: idOf(1), props: {source: 'agent_worker.final_text.v0', run_id: RUN}}));
+    expect(row(HERMES)).toBeNull();
   });
 });
 
-describe('채널', () => {
-  it('부른 글 곁의 칩은 그대로이고, 맨 아래 줄은 눌리지 않는다', async () => {
+// 처음 여는 대화의 꾹 누르기 안내는 맨 아래 글 위에 떠 있다(#8126).
+it('꾹 누르기 안내는 새 글이 오는 그 장에 비켜선다', async () => {
+  await openTalk(TALK);
+  await pass(300);
+  expect(screen.getByTestId('long-press-hint')).toBeTruthy();
+  await arrive(said(TALK, 2, COMETTO, '열두 장 골랐어요'));
+  expect(screen.queryByTestId('long-press-hint')).toBeNull();
+});
+
+// 승인 카드는 서버의 진행 기록보다 먼저 온다. 기록은 30초마다 다시 읽으므로 그것을 기다리면 부른 글 아래가 빈다(#8126).
+describe('승인이 필요해진 순간', () => {
+  const APPROVAL = '55555555-5555-4555-8555-555555555555';
+  const card = (channelId: string, status = 'pending', extra: object = {}): Row => said(channelId, 2, COMETTO, '올릴까요?', {
+    type: 'approval_request', props: {approval_id: APPROVAL, run_id: RUN, action_type: 'tool_call', status, intent: '올릴까요?', decision_mode: 'inline', tool_call: {name: 'post'}}, ...extra,
+  });
+  const ledger = (channelId: string) => [{
+    id: APPROVAL, workspace_id: WS, run_id: RUN, channel_id: channelId, requested_by: COMETTO, action_type: 'tool_call', status: 'pending',
+    expires_at_ms: Date.now() + 600_000, created_at_ms: Date.now(), payload: {},
+  }];
+  const reads = (what: string) => (globalThis.fetch as jest.Mock).mock.calls.filter(([url]) => String(url).includes(what)).length;
+  const chip = () => screen.queryByTestId('request-status-chip');
+  /** 결정은 받지만 목록은 다시 읽지 못한다. */
+  const loseLedger = () => {
+    const answers = globalThis.fetch as jest.Mock;
+    const real = answers.getMockImplementation()!;
+    answers.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/decision')) return json(200, {approvalId: APPROVAL, status: 'approved', decidedBy: ME, decidedAtMs: Date.now()});
+      if (String(url).includes('/approvals')) return json(503, {error: {code: 'unavailable', message: 'unavailable'}});
+      return real(url, init);
+    });
+  };
+
+  it('1:1: 카드가 선 그 장에 맨 아래 줄이 걷히고 부른 글 아래가 「승인 필요」라고 말한다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(2_000);
+    expect(slots()).toEqual(['folded']);
+    // 승인 목록도 진행 기록도 아직 모른다. 시계는 가지 않았다.
+    await arrive(card(TALK));
+    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
+    expect([row(COMETTO), slots(), busyWords()]).toEqual([null, ['open'], []]);
+    // 목록과 기록이 따라와도 그대로다.
+    world.approvals = ledger(TALK);
+    await pass(1_000);
+    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
+    expect(screen.getAllByTestId('request-thinking-line')).toHaveLength(1);
+  });
+
+  it('카드가 오면 진행 기록도 그 자리에서 다시 읽는다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(2_000);
+    const before = reads('/agent-runs/progress');
+    await arrive(card(TALK));
+    await pass(50);
+    expect(reads('/agent-runs/progress')).toBe(before + 1);
+  });
+
+  it('채널: 부른 글 곁의 칩이 그 장에 「승인 필요」가 된다', async () => {
     world.rows.push(said(GENERAL, 1, ME, '새해 상자에 넣을 사진 골라 주세요'));
-    world.runs = [work(GENERAL, HERMES)];
+    world.runs = [work(GENERAL, COMETTO)];
     await openTalk(GENERAL, 'channel');
-    await frame(GENERAL, HERMES, 'running');
+    await frame(GENERAL, COMETTO, 'running');
+    await pass(2_000);
+    expect(chip()).toBeNull();
+    await arrive(card(GENERAL, 'pending', {rootId: idOf(1)}));
+    expect(chip()).toHaveTextContent('승인 필요');
+    expect(row(COMETTO)).toBeNull();
+  });
+
+  it('에이전트를 부르는 허락은 제 줄이 말한다: 하던 일이 「승인 필요」로 바뀌지 않는다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(2_000);
+    await arrive(said(TALK, 2, COMETTO, 'Hermes 들이기 허락을 기다려요', {type: 'approval_request', props: {
+      approval_id: APPROVAL, run_id: RUN, action_type: 'workspace_action', status: 'pending', title: '에이전트를 이 대화에 들이기', origin: 'dm_agent_admission', decision_mode: 'open',
+      dm_admission_id: APPROVAL, agent_member_id: HERMES, requested_by: ME, waiting_member_ids: [YUN], target_member_id: YUN, action: {id: 'dm.agent.admit', required_role: 'dm_participant', target_member_id: YUN, rows: []},
+    }}));
+    expect([row(COMETTO) !== null, screen.queryAllByText(/승인 필요/)]).toEqual([true, []]);
+  });
+
+  it('승인 목록을 다시 읽은 뒤에는 목록만 믿는다: 이미 끝난 승인이면 하던 일을 말한다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(2_000);
+    await arrive(card(TALK));
+    await pass(1_000);
+    expect([row(COMETTO) !== null, busyWords()]).toEqual([true, ['사진 고르는 중']]);
+  });
+
+  it('여기서 승인하면 목록을 다시 읽지 못해도 「승인 필요」가 바로 걷힌다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(2_000);
+    world.approvals = ledger(TALK);
+    await arrive(card(TALK));
+    await pass(1_000);
+    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
+    loseLedger();
+    fireEvent.press(screen.getByTestId(`card-approval-${APPROVAL}-approve`));
+    await pass(1_000);
+    // 목록을 다시 읽을 때까지는 카드가 말한다.
+    expect([screen.queryAllByText(/승인 필요/), chip(), busyWords()]).toEqual([[], null, ['실행 중']]);
+  });
+
+  it('기한이 지나면 목록에 남아 있어도 기다림이 아니다', async () => {
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await pass(2_000);
+    const until = Date.now() + 5_000;
+    world.approvals = ledger(TALK).map(each => ({...each, expires_at_ms: until}));
+    await arrive(card(TALK));
+    await pass(1_000);
+    expect(slots()).toEqual(['open']);
+    await pass(5_000);
+    await pass(1_000);
+    expect([row(COMETTO) !== null, slots(), chip()]).toEqual([true, ['folded'], null]);
+  });
+
+  it('부른 글의 스레드를 열어 두었으면 그 안의 줄도 그 장에 바뀐다', async () => {
+    world.rows.push(said(GENERAL, 1, ME, '새해 상자에 넣을 사진 골라 주세요'), said(GENERAL, 3, COMETTO, '먼저 여섯 장이에요', {rootId: idOf(1)}));
+    world.runs = [work(GENERAL, COMETTO)];
+    await openTalk(GENERAL, 'channel');
+    await frame(GENERAL, COMETTO, 'running');
+    await pass(2_000);
+    fireEvent.press(screen.getByTestId('thread-rollup'));
+    await pass(2_000);
+    expect([screen.queryByTestId('thread-header-overlay') !== null, screen.queryAllByText(/승인 필요/)]).toEqual([true, []]);
+    await arrive({...card(GENERAL, 'pending', {rootId: idOf(1)}), id: idOf(4), seq: 4});
+    expect(screen.getByTestId('request-thinking-line')).toHaveTextContent('코메토 · 승인 필요');
+  });
+
+  it.each([['읽었고 거기 없다', false], ['못 읽었다', true]])('대화를 열 때 이미 있던 카드는 글이 「대기」여도 기다림이 아니다: 목록을 %s', async (_name, lost) => {
+    if (lost) loseLedger();
+    world.rows.push(card(TALK));
+    world.runs = [work(TALK, COMETTO)];
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
     await pass(400);
-    expect(screen.getByTestId('request-status-chip')).toHaveTextContent('작업 중');
-    expect(row(HERMES)!.props.accessibilityRole).toBeUndefined();
-    expect(screen.queryByTestId('talk-doing')).toBeNull();
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/Hermes · 사진 고르는 중/);
-    // 줄이 서 있는 동안에만 지나가는 글을 지우는 띠가 선다.
-    expect(screen.getByTestId('rail-fade')).toBeTruthy();
-    world.runs = [];
-    await frame(GENERAL, HERMES, 'succeeded');
-    await pass(400);
-    expect([screen.queryByTestId('composer-working'), screen.queryByTestId('rail-fade')]).toEqual([null, null]);
+    expect([row(COMETTO) !== null, busyWords()]).toEqual([true, ['사진 고르는 중']]);
   });
 });
 

@@ -72,7 +72,7 @@ src-tauri/
                       # allow-<command> per app command. build.rs declares an
                       # app ACL manifest (#2772), so an app command without a
                       # grant is refused.
-                      # pty.json: the five pty_* commands, main webview,
+                      # pty.json: the six pty_* commands, main webview,
                       # local origin only, no remote URLs (ADR-0190 D1)
                       # git-read.json: workbench_git_read, same fence (D3-c)
                       # workbench-start.json: folder pick/inspect + worktree add, same fence (#2775)
@@ -88,9 +88,9 @@ src-tauri/
   icons/choices/      # the icons to choose from in 설정 › 모양 (512, same tile as `app-icon.png`), from the same script.
                       # `src/app_icon.rs` embeds them; 밤하늘 is the bundle's own icon and has no file here (#8158).
   icons/tray/         # the menu-bar icon's eight PNGs (18pt: @1x 18x18, @2x 36x36), made from the same face by
-                      # `scripts/desktop/render_tray_icons.sh` (`--check` compares them with its source and the `--signal` token).
-                      # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (face + dot, the safe fallback).
-                      # Color, not templates: `oort-tray-unread-on-light` / `-on-dark` (face for the bar, ball on the hood in `--signal`).
+                      # `scripts/desktop/render_tray_icons.sh` (`--check` verifies all eight against a fresh render).
+                      # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (monochrome fallback).
+                      # `oort-tray-unread-on-light` / `-on-dark` show a red dot at bottom right. The fallback keeps the same dot and gap.
                       # `src/tray.rs` embeds the @2x files and picks one by unread x the bar's look (`icon_kind`).
 ```
 
@@ -206,6 +206,7 @@ interface HostedAgentProbe {
 | `pty_resize` | `{ id, cols, rows }` | `void` \| error | Same bounds as spawn. |
 | `pty_kill` | `{ id }` | `void` \| error | SIGHUP to every process in the session (each job's group included), SIGKILL 0.5 s later to what is left. The exit arrives on `onExit`. App exit (`RunEvent::Exit`) does this for every session. |
 | `pty_ack` | `{ id, bytes }` | `void` \| error | The page drew `bytes` more output of session `id` (flow control, see `pty_spawn`). Batch it (e.g. every 64 KiB or 16 ms): one ack per output chunk costs an IPC round trip per ~1 KiB (#2824 R1 smoke: per-chunk acks took the app to ~700 MB RSS on 200 MB of output; batched acks held it at ~110 MB). |
+| `pty_in_front` | `{ id }` | `bool` \| error | Is a program running in front of session `id`'s shell (#8126)? One `tcgetpgrp`; it does not say which program, and there is no write next to it. The page asks before ending a session: an idle shell closes at once. An error means the terminal did not say, and the page then asks the person. |
 | `work_host_status` | — | `LocalWorkHostStatus` \| error | This Mac as a work host (ADR-0188 D2 · R1, #2778). `{ sidecar, registered: {hostId, workspaceId, ownerMemberId, serverUrl} \| null, running, heartbeat: {lastOkAtMs, failing} \| null, adapters: [{key, executable, found}], workFolder, displayNameSuggestion }`. `sidecar` is true only for a Mach-O `momo-workd` next to the app executable. `heartbeat` comes from workd over the control socket and only when the socket's peer pid is the child this app started. macOS only (`capabilities/work-host.json`); other desktops answer `unsupported_platform`. |
 | `work_host_register` | `{ request: { serverUrl, workspaceId, displayName, accessToken } }` | `LocalWorkHostStatus` \| error code | Writes `<app data>/work-host/workd.json` (0600, folder 0700): the server origin, workspace, name, `~/oort-work` as the one allowed folder, and the ACP adapters found on the search PATH (`claude-agent-acp`, `codex-acp`; none found = `no_acp_adapter`). Runs `momo-workd register --token-stdin --sign-stdin` with the token as **one line on that child's stdin** (never argv, env, a file or a log; another same-user process can read a running child's environment but not its stdin). **Root-key signature (#3120, ADR-0146 D-8):** once the child has made its host key it prints one JSON line asking for the workspace root key's `host_register` signature; the shell answers on the same pipe after a native dialog that shows the host key (fingerprint plus every character), the whole host id and the label, then Touch ID. The workspace and the label are the shell's own; the child supplies only its public key, and a page never reaches this path (`device_key_sign_control` still refuses `host_register`). With no root key bound for the workspace the registration goes unsigned and the server's `MOMO_HOST_REGISTER_SIGNATURE_REQUIRED` decides (403 `device_signature_required` when on). Then `work_host_start`. `http://` is accepted for a loopback server in debug builds only. One registration at a time. Error codes: `sidecar_missing`, `already_registered`, `server_url_invalid`, `workspace_id_invalid`, `display_name_invalid`, `not_signed_in`, `timeout` (90 s), `register_failed: <workd's last stderr line>`. |
 | `work_host_start` | — | `LocalWorkHostStatus` \| error | `momo-workd run --config … --control-socket <app data>/work-host/workd.sock` as the app's child (env cleared to HOME/USER/LOGNAME/SHELL/TMPDIR/LANG/PATH), with a new control secret as the one line on its stdin (#5619). Debug builds add `--dev-key-file` and `--dev-unsigned-peer`; release builds never do. Also run at app start when registered; the child is stopped at app exit. |

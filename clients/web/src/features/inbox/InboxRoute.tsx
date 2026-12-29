@@ -63,12 +63,15 @@ import {
 } from "./teamMemoryNoticesModel";
 import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
 import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi";
+import { useDocumentForeground } from "@/features/chat/useChannelViewingBeat";
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { ReportsDesk } from "@/features/moderation/LazyReportsDesk";
 import { useMaskedMailbox, useMaskEntry } from "@/features/moderation/maskInbox";
 import { useOpenReports } from "@/features/moderation/useOpenReports";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
+import { needsMeTodo } from "@momo/core/features/inbox/needsMe";
 import { useNeedsMe } from "./useNeedsMe";
+import { useSignalClock } from "./useSignalClock";
 import { useWorkArrivals } from "./useWorkArrivals";
 import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/useInviteNotices";
 import { useWorkConfirmations } from "./useWorkConfirmations";
@@ -376,6 +379,8 @@ export function InboxRoute() {
 
   // 한 칸에서 열었다 돌아오면 열었던 줄에 초점을 주고 목록 스크롤을 되돌린다(목록 칸이 떼였다 다시 붙어 맨 위로 갔다).
   const openedRef = useRef<{ key: string; scrollTop: number } | null>(null);
+  // 읽음을 보낸 대화의 자리(열쇠와 순번). 고를 때와 아래 효과가 같은 글을 두 번 보내지 않는다.
+  const talkReadSent = useRef("");
   const select = useCallback(
     (entry: MailboxEntry) => {
       openedRef.current = {
@@ -386,6 +391,7 @@ export function InboxRoute() {
       setSelected(entry);
       // 열어서 읽는 것이 읽음이다. 처리할 일은 결정이 닫는다.
       if (entry.unread && entry.kind !== "task" && !offline) {
+        talkReadSent.current = `${entry.key}:${entry.seq}`;
         setSelected({ ...entry, unread: false, unreadCount: 0 });
         void markRead(entry).catch(() => {
           // 서버가 거절하면 되돌려 사실대로 안 읽음으로 둔다(이미 선택이 비었거나 바뀐 경우 되살리지 않는다).
@@ -421,6 +427,15 @@ export function InboxRoute() {
     },
     [formatMessage, markRead, markUnread]
   );
+
+  // 열어 둔 대화에 온 답은 그 자리에서 읽힌다(#8126). 대화 화면을 보고 있을 때와 같이, 창이 앞에 있을 때만이다.
+  const watching = useDocumentForeground(active?.talk === true);
+  const arrivedSeq = live?.talk === true && live.unread && active !== null && !offline && watching ? live.seq : undefined;
+  useEffect(() => {
+    if (arrivedSeq === undefined || live === null || talkReadSent.current === `${live.key}:${arrivedSeq}`) return;
+    talkReadSent.current = `${live.key}:${arrivedSeq}`;
+    void markRead(live, "arrival_flush").catch(() => undefined);
+  }, [arrivedSeq, live, markRead]);
 
   const onDecided = useCallback(
     (outcome: DecisionOutcome, approvalId: string) => {
@@ -507,7 +522,7 @@ export function InboxRoute() {
     ? {
         all: serverUnread,
         unread: serverUnread,
-        task: needs.approvals + needs.arrivals + needs.panes,
+        task: needsMeTodo(needs),
         reminders: reminderDueCount,
         reports: reports.count,
       }
@@ -517,7 +532,7 @@ export function InboxRoute() {
         mention: counts.mention,
         dm: counts.dm,
         thread: counts.thread,
-        task: needs.approvals + needs.arrivals + needs.panes,
+        task: needsMeTodo(needs),
         reminders: reminderDueCount,
         reports: reports.count,
       };
@@ -544,6 +559,7 @@ export function InboxRoute() {
   const viewerRole = viewerMember?.role;
   const viewerMemberKind =
     session.member.kind === "human" ? viewerMember?.kind : session.member.kind;
+  const signalNow = useSignalClock((mailbox.signalItems ?? []).length > 0);
   const projectedSignals = useMemo(
     () =>
       projectSignalInboxItems(mailbox.signalItems ?? [], {
@@ -554,7 +570,7 @@ export function InboxRoute() {
         rosterError: context.rosterError,
         accessibleChannels: context.channels,
         channelsReady: context.channelsReady ?? false,
-        nowMs: Date.now(),
+        nowMs: signalNow,
       }),
     [
       mailbox.signalItems,
@@ -565,6 +581,7 @@ export function InboxRoute() {
       context.rosterError,
       context.channels,
       context.channelsReady,
+      signalNow,
     ]
   );
   const visibleSignals =
@@ -635,9 +652,10 @@ export function InboxRoute() {
     async (item: ProjectedSignalInboxItem) => {
       await claimSignalHandoff(session.member.workspaceId, item.signalId);
       mailbox.refetch();
+      confirmations.refetch();
       openSignalConversation(item);
     },
-    [session.member.workspaceId, mailbox, openSignalConversation]
+    [session.member.workspaceId, mailbox, confirmations, openSignalConversation]
   );
 
   const handleOpenSignalAddress = useCallback(
@@ -653,8 +671,9 @@ export function InboxRoute() {
       if (!item.addressPolicy.canResumeAutomation) return;
       await resumeSignalAutomation(session.member.workspaceId, item.installationId);
       mailbox.refetch();
+      confirmations.refetch();
     },
-    [session.member.workspaceId, mailbox]
+    [session.member.workspaceId, mailbox, confirmations]
   );
 
   // 옛 「에이전트」 탭 딥링크는 활동으로 보낸다(#3337). 이 이른 return 은 모든 훅 **아래**에 둔다 —
@@ -950,6 +969,8 @@ export function InboxRoute() {
                             if (notice) void openArrival(notice);
                           }}
                           directory={context.directory}
+                          channels={context.channels}
+                          selfMemberId={session.member.id}
                         />
                       )}
                       {mailbox.capped && (

@@ -206,6 +206,7 @@
   "directory.hubDetail.model": "Model",
   "directory.hubDetail.aiHeading": "AI {agent} uses{josa, select, final {} other {}}",
   "directory.hubDetail.followsDefaultAi": "Follows the default AI",
+  "directory.hubDetail.followsHermes": "Answers with the model Hermes is set to",
   "directory.hubDetail.modelChosenBy": "{agent} answers with the model {provider} chooses{josa, select, final {} other {}}{providerJosa, select, final {} other {}}",
   "directory.hubDetail.modelChosenOutside": "{agent} answers with the model chosen where it runs{josa, select, final {} other {}}",
   "directory.profileChangeNotice.regionLabel": "Admin profile change notice",

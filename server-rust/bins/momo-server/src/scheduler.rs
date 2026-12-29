@@ -293,6 +293,8 @@ pub(crate) async fn deliver_schedule_in_tx(
         // either — a timed message gets its cards as before.
         suppress_unfurl: false,
         called_from_app,
+        // 「지금 보내기」 is a person's too; what the tick sends was written some other time (#8097).
+        typed_now: called_from_app,
         gates: gates.clone(),
     };
     let outcome = deliver_message_in_tx(conn, request).await?;

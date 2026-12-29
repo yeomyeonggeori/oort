@@ -206,6 +206,7 @@
   "directory.hubDetail.model": "모델",
   "directory.hubDetail.aiHeading": "{agent}{josa, select, final {이} other {가}} 쓰는 AI",
   "directory.hubDetail.followsDefaultAi": "기본 AI를 따라요",
+  "directory.hubDetail.followsHermes": "Hermes가 정한 모델로 답해요",
   "directory.hubDetail.modelChosenBy": "{agent}{josa, select, final {은} other {는}} {provider}{providerJosa, select, final {이} other {가}} 정한 모델로 답해요",
   "directory.hubDetail.modelChosenOutside": "{agent}{josa, select, final {은} other {는}} 연결한 쪽에서 정한 모델로 답해요",
   "directory.profileChangeNotice.regionLabel": "관리자 프로필 변경 알림",

@@ -264,6 +264,22 @@ describe('E-5a · E-5a2', () => {
 });
 
 describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => {
+  it('두 사람이 데려온 뮤즈는 줄의 맨 앞에서 주인으로 갈리고, 코메토에는 주인이 없다 (#8092)', () => {
+    const muse = (handle: string, ownerHumanId: string) =>
+      member({handle, displayName: '뮤즈', ownerHumanId, brain: 'external', callableBy: 'everyone', executionPlace: 'external_connection'});
+    const cometto = member({handle: 'cometto', displayName: '코메토', defaultIdentity: true, ownerHumanId: OWNER, brain: 'team_key', callableBy: 'everyone'});
+    composer([
+      member({id: VIEWER, kind: 'human', handle: 'seoyeon', displayName: '이서연'}), member({id: OWNER, kind: 'human', handle: 'doyun', displayName: '박도윤'}),
+      muse('seoyeon-muse', VIEWER), muse('doyun-muse', OWNER), cometto,
+    ]);
+    openSheet();
+    expect(screen.getAllByTestId('mention-agent-line').map(n => n.props.children)).toEqual([
+      '이서연 · 외부 서비스 · 팀원 누구나',
+      '박도윤 · 외부 서비스 · 팀원 누구나',
+      '팀 API 키 · 팀원 누구나',
+    ]);
+  });
+
   it('보조 줄과 칩은 코어가 만든 문장 그대로다 — 폰에 새 문장이 없다', () => {
     composer([human, teamKey, mineSub, otherSub, otherKey, pausedMine]);
     openSheet();

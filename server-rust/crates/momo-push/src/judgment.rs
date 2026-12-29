@@ -1272,7 +1272,10 @@ mod tests {
             &["group_created", "member_left", "renamed", "agent_invited"]
         );
         assert_eq!(DM_SYSTEM_KIND_AGENT_MEMBERSHIP, "dm_agent_membership");
-        assert_eq!(DM_AGENT_MEMBERSHIP_SILENT_EVENTS, &["joined", "removed"]);
+        assert_eq!(
+            DM_AGENT_MEMBERSHIP_SILENT_EVENTS,
+            &["joined", "removed", "answer_mode"]
+        );
     }
 
     /// #6547 Acceptance #1: `UNREAD_BADGE_SQL` must gate `dm_is_group(c)` inside

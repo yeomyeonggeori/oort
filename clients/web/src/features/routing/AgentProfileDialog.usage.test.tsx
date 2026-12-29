@@ -22,7 +22,7 @@ vi.mock("@momo/core/features/settings/agentUsage", async importOriginal => ({
 vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: "w", connStatus: "connected" }) }));
 const rosterState = vi.hoisted(() => ({
   displayName: "기록 도우미",
-  agentModel: "hermes-agent",
+  agentModel: "hermes-large",
 }));
 vi.mock("@/features/workspace/useWorkspace", async importOriginal => ({
   ...await importOriginal<typeof import("@/features/workspace/useWorkspace")>(),
@@ -94,7 +94,7 @@ afterEach(() => {
   client?.clear();
   vi.resetAllMocks();
   rosterState.displayName = "기록 도우미";
-  rosterState.agentModel = "hermes-agent";
+  rosterState.agentModel = "hermes-large";
   routingCap.current = {
     support: "absent",
     table: null,
@@ -178,7 +178,7 @@ describe("라우팅 선택 · 상속 · 취소 0회 · 저장 1회 (#7491 D6)", 
     levels: ["low", "medium", "high"],
     fallback: { efforts: ["low", "medium", "high"], defaultEffort: "medium" },
     entries: [
-      { provider: "momo", model: "hermes-agent", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
+      { provider: "momo", model: "hermes-large", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
       { provider: "anthropic", model: "claude-sonnet-5", efforts: ["low", "high"], defaultEffort: "low" },
     ],
   };
@@ -204,7 +204,7 @@ describe("라우팅 선택 · 상속 · 취소 0회 · 저장 1회 (#7491 D6)", 
     const modelTrigger = await screen.findByTestId("agent-profile-model");
     const effortTrigger = screen.getByTestId("agent-profile-effort");
     expect(modelTrigger.textContent).toContain("기본값");
-    expect(modelTrigger.textContent).toContain("hermes-agent");
+    expect(modelTrigger.textContent).toContain("hermes-large");
     expect(effortTrigger.textContent).toContain("기본값");
 
     pickListboxOption("agent-profile-model", "claude-sonnet-5");

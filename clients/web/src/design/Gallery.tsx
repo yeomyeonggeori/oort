@@ -671,7 +671,7 @@ function ListGallery() {
                     {agent.displayName}
                   </span>
                 }
-                subtitle={`@${agent.handle} · ${t("memberList.row.ownedBy", { name: LIST_SAMPLE.me.name })}`}
+                subtitle={`@${agent.handle} · ${LIST_SAMPLE.me.name}`}
               />
             </ListGroup>
           </div>

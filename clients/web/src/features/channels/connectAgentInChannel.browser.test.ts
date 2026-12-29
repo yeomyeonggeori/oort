@@ -395,7 +395,7 @@ describe("채널에서 연 에이전트 연결이 그 채널에서 끝난다 (#8
     // 권하는 단추를 모두 누르는 가장 긴 길. 값 카드의 「붙여 넣었어요」 두 번까지 센다.
     { row: "generic", locale: "ko-KR", pressPasted: true, name: "에이전트", handle: "agent" },
     // 붙이고 돌아오면 저절로 넘어가는 길. 영어 화면에 한국어가 남지 않는지도 함께 본다.
-    { row: "grok", locale: "en-US", pressPasted: false, name: "Grok Bot", handle: "grokbot" },
+    { row: "grok", locale: "en-US", pressPasted: false, name: "한지후's Grok Bot", handle: "jihu-grokbot" },
   ] as const;
 
   it.each(CASES)(

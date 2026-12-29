@@ -229,8 +229,25 @@ async fn dm_admission_before_consent_has_no_seat_or_job_and_cannot_be_self_appro
     let f = Fixture::new().await;
     let id = f.propose().await;
     assert_eq!(f.seats().await, 0, "no seat before consent");
-    let spoof=f.http.post(format!("{}/v1/workspaces/{}/channels/{}/messages",f.base,f.tenant.workspace,f.channel)).bearer_auth(&f.caller_token)
-        .json(&json!({"clientMsgId":Uuid::new_v4(),"type":"system","body":"fixture announcement","props":{"kind":"dm_agent_membership","origin":"dm_agent_admission"}})).send().await.unwrap();
+    let mut forged = json!({"clientMsgId":Uuid::new_v4(),"type":"system","body":"fixture announcement","props":{"kind":"dm_agent_membership","origin":"dm_agent_admission"}});
+    let send = |body: Value| {
+        f.http
+            .post(format!(
+                "{}/v1/workspaces/{}/channels/{}/messages",
+                f.base, f.tenant.workspace, f.channel
+            ))
+            .bearer_auth(&f.caller_token)
+            .json(&body)
+            .send()
+    };
+    let refused = send(forged.clone()).await.unwrap();
+    assert_eq!(
+        refused.status(),
+        400,
+        "a line of the server's is not a caller's to write (#8126)"
+    );
+    forged["type"] = json!("text");
+    let spoof = send(forged).await.unwrap();
     assert_eq!(spoof.status(), 201);
     let spoof: Value = spoof.json().await.unwrap();
     assert!(
@@ -664,10 +681,12 @@ async fn dm_admission_reproves_audience_and_invocation_before_spending_the_last_
     let f = Fixture::new().await;
     let id = f.propose().await;
     let _ = f.third().await;
+    let over = f.decide(id, true, &f.peer_token).await;
+    assert_eq!(over.status(), 200);
     assert_eq!(
-        f.decide(id, true, &f.peer_token).await.status(),
-        403,
-        "new participant invalidates the old audience"
+        over.json::<Value>().await.unwrap()["status"],
+        "cancelled",
+        "a new participant ends the request that was made for the others (#8126)"
     );
     assert_eq!(f.seats().await, 0);
     let f = Fixture::new().await;

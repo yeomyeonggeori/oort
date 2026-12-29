@@ -101,6 +101,16 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
       }, 60_000);
     }
 
+    it(`${engine}: 아래에 둔 터미널은 낮은 창(480)에서 150까지 낮아지고, 창을 키우면 돌아온다 (#8126)`, async () => {
+      const page = await open(engine, "", 1100);
+      const height = () => page.locator(".local-dock").evaluate((node) => Math.round(node.getBoundingClientRect().height));
+      await page.setViewportSize({ width: 1100, height: 480 });
+      await until(height).toBe(150);
+      await page.setViewportSize({ width: 1100, height: 530 });
+      await until(height).toBeGreaterThanOrEqual(170);
+      await page.context().close();
+    }, 60_000);
+
     it(`${engine}: 올려 보던 터미널은 돌아와도 보던 자리에 있다`, async () => {
       const page = await open(engine, "");
       await fill(page);
@@ -114,8 +124,8 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
     }, 60_000);
 
     it(`${engine}: 마우스로 탭을 끌거나 그 메뉴를 닫은 뒤의 Backspace는 터미널로 간다`, async () => {
-      // 지금 세션의 도구는 턴을 끝냈다: 끝내기가 묻지 않는 때다.
-      const page = await open(engine, "?sessions=2&tools=1&done=1");
+      // 쉬는 셸이다: 끝내기가 묻지 않는 때다.
+      const page = await open(engine, "?sessions=2");
       const caret = () => page.evaluate(() => document.activeElement?.className);
       const box = (await page.locator("[role=tab][data-session=p1]").boundingBox())!;
       const at = { x: box.x + 30, y: box.y + box.height / 2 };

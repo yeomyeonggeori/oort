@@ -631,7 +631,7 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
       const lockedBtn = screen.getByTestId(`quick-add-locked-btn-${handle}`);
       expect(lockedBtn.props.accessibilityState?.disabled).toBe(true);
       expect(String(screen.getByTestId(`quick-add-locked-${handle}`).props.children)).toContain(
-        '기존 승인 길',
+        '승인 카드나 연결 설정에서 읽을 수 있는 범위를 확인해 주세요',
       );
       fireEvent.press(lockedBtn);
     }
@@ -942,8 +942,9 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
       expect(img.props.source).toBeTruthy();
       sources.add(JSON.stringify(img.props.source));
       expect(screen.queryByTestId(`quick-add-logo-${handle}-default-icon`, hidden)).toBeNull();
+      // 제품이 확인됐어도 이 서버 밖에서 돈다는 사실은 함께 선다(QA2 「실행 자리」).
       expect(String(screen.getByTestId(`quick-add-account-line-${handle}`).props.children)).toContain(
-        expectedBrand,
+        `${expectedBrand} · 바깥 연결 · `,
       );
     }
     expect(sources.size).toBe(4);

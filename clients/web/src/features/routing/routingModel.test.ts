@@ -31,7 +31,6 @@ import {
   mentionedHandles,
 } from "@momo/core/features/routing/mentionTargets";
 import type { RosterMember } from "@momo/core/lib/api";
-import { koreanFormatMessage } from "@/testing/koLocale";
 
 // =============================================================================
 // ADR-0134 계약 픽스처로 고정하는 세 경로: 상속 / 프로필 선택 / 무효 클리어.
@@ -99,12 +98,8 @@ describe("유효값은 모델마다 다르다 (D2)", () => {
   });
 
   it("피커 목록은 표 + 이 에이전트가 실제로 쓰는 모델이다", () => {
-    expect(modelOptions(table, "hermes-agent")).toEqual([
-      "hermes-agent",
-      "hermes-default",
-      "hermes-fast",
-      "hermes-lite",
-    ]);
+    // 서버의 표에 있어도 자리 이름(hermes-agent)은 고를 것으로 서지 않는다(#8126).
+    expect(modelOptions(table, "hermes-default")).toEqual(["hermes-default", "hermes-fast", "hermes-lite"]);
     expect(modelOptions(table, "claude-opus-5")).toContain("claude-opus-5");
   });
 
@@ -122,7 +117,6 @@ describe("유효값은 모델마다 다르다 (D2)", () => {
       // 2층: 이 워크스페이스가 실제로 돌리는 모델.
       "hermes-fast",
       // 3층: effort 표에만 있는 이름들. 표는 강도 능력표이지 허용목록이 아니다.
-      "hermes-agent",
       "hermes-default",
       "hermes-lite",
     ]);
@@ -132,20 +126,20 @@ describe("유효값은 모델마다 다르다 (D2)", () => {
     expect(
       modelOptions(
         table,
-        "hermes-agent",
+        "hermes-default",
         ["hermes-fast", "external-premium"],
-        ["hermes-agent", "hermes-fast", "workspace-only"]
+        ["hermes-default", "hermes-fast", "workspace-only"]
       )
-    ).toEqual(["hermes-agent", "hermes-fast", "workspace-only"]);
+    ).toEqual(["hermes-default", "hermes-fast", "workspace-only"]);
   });
 
   it("증명된 값이 하나뿐인지 아닌지를 화면에 알려준다", () => {
     // 목록이 에이전트 자신의 모델뿐이면 할 말은 "목록을 주는 경로가 없다"이고,
     // 그 밖의 이름이 하나라도 섞이면 "허용 여부를 모른다"로 바뀐다.
-    expect(hasUnattestedModels(["hermes-agent"], "hermes-agent")).toBe(false);
-    expect(hasUnattestedModels([], "hermes-agent")).toBe(false);
+    expect(hasUnattestedModels(["hermes-default"], "hermes-default")).toBe(false);
+    expect(hasUnattestedModels([], "hermes-default")).toBe(false);
     expect(
-      hasUnattestedModels(["hermes-agent", "hermes-fast"], "hermes-agent")
+      hasUnattestedModels(["hermes-default", "hermes-fast"], "hermes-default")
     ).toBe(true);
   });
 
@@ -154,15 +148,15 @@ describe("유효값은 모델마다 다르다 (D2)", () => {
     // 아직 없는 서버가 있다. 표를 목록의 유일한 출처로 두면 표가 없는 서버에서
     // MOMO-537(에이전트 기본 모델 편집)이 통째로 사라진다(R1 B2).
     expect(
-      modelOptions(null, "hermes-agent", ["hermes-fast", "hermes-agent"])
-    ).toEqual(["hermes-agent", "hermes-fast"]);
+      modelOptions(null, "hermes-default", ["hermes-fast", "hermes-default"])
+    ).toEqual(["hermes-default", "hermes-fast"]);
     expect(modelOptions(null, "")).toEqual([]);
   });
 
   it("허용집합을 못 받으면 목록을 지어내지 않고 기존 완화 동작을 유지한다", () => {
     expect(
-      modelOptions(null, "hermes-agent", ["hermes-fast", "hermes-agent"], null)
-    ).toEqual(["hermes-agent", "hermes-fast"]);
+      modelOptions(null, "hermes-default", ["hermes-fast", "hermes-default"], null)
+    ).toEqual(["hermes-default", "hermes-fast"]);
   });
 
   it("로스터의 에이전트 모델은 중복 없이 등장 순서대로 모은다", () => {
@@ -171,11 +165,11 @@ describe("유효값은 모델마다 다르다 (D2)", () => {
         { kind: "agent", agentModel: "hermes-fast" },
         { kind: "human", agentModel: null },
         { kind: "agent", agentModel: "hermes-fast" },
-        { kind: "agent", agentModel: " hermes-agent " },
+        { kind: "agent", agentModel: " hermes-default " },
         { kind: "agent", agentModel: "" },
         { kind: "agent" },
       ])
-    ).toEqual(["hermes-fast", "hermes-agent"]);
+    ).toEqual(["hermes-fast", "hermes-default"]);
   });
 
   it("모델이 비어 있으면 적용 줄도 '지정 없음'이라고 말한다", () => {
@@ -199,7 +193,7 @@ describe("픽스처 1: 상속", () => {
 
   it("프로필이 비어 있으면 모델은 에이전트 기본, 강도는 지정 없음", () => {
     const inheritance = resolveInheritance(table, scenario.agentModel, profile);
-    expect(inheritance.model).toEqual({ value: "hermes-agent", source: "agent" });
+    expect(inheritance.model).toEqual({ value: "hermes-default", source: "agent" });
     expect(inheritance.effort).toEqual({ value: null, source: "none" });
     expect(inheritance.ignoredEffortPref).toBeNull();
   });
@@ -219,14 +213,15 @@ describe("픽스처 1: 상속", () => {
 describe("기본 모델이 정해지지 않은 에이전트 (#8054)", () => {
   // 로스터가 모델을 비워 보내는 에이전트다. 값이 들어갈 자리를 비운 채 문장에 끼우면 「에이전트 기본: )」 같은 빈 괄호가 남는다.
   it.each(["", "  "])("모델 상속 라벨은 빈 값의 조각을 뺀다 (%j)", (model) => {
-    expect(agentModelInheritLabel(koreanFormatMessage, model)).toBe("기본 AI를 따라요");
+    expect(agentModelInheritLabel(model, "기본 AI를 따라요")).toBe("기본 AI를 따라요");
   });
 
   // 서버가 모델 자리에 적어 두는 이름은 모델이 아니다(#8126). 라벨 · 고르는 목록 · 저장된 선호 · 안내 문장 어디로도 새지 않는다.
-  it.each(["team-ai-default", "hosted-agent", " Team-AI-Default "])("서버의 자리 이름은 화면에 나오지 않는다 (%j)", (model) => {
+  it.each(["team-ai-default", "hosted-agent", "hermes-agent", " Team-AI-Default "])("서버의 자리 이름은 화면에 나오지 않는다 (%j)", (model) => {
     expect(isPlaceholderModel(model)).toBe(true);
-    expect(agentModelInheritLabel(koreanFormatMessage, model)).toBe("기본 AI를 따라요");
+    expect(agentModelInheritLabel(model, "기본 AI를 따라요")).toBe("기본 AI를 따라요");
     expect(appliedModelLabel(model)).toBe("기본 AI");
+    expect(appliedModelLabel(model, "Hermes")).toBe("Hermes");
     expect(modelOptions(null, model, [model, "gpt-6"], [model, "gpt-6"])).toEqual(["gpt-6"]);
     expect(knownAgentModels([{ kind: "agent", agentModel: model }, { kind: "agent", agentModel: "gpt-6" }])).toEqual(["gpt-6"]);
     expect(draftFromProfile({ modelPref: model })).toEqual(INHERIT_DRAFT);
@@ -262,7 +257,7 @@ describe("픽스처 2: 프로필이 고른 값", () => {
     const saved = draftFromProfile(profile);
     expect(draftEquals(saved, scenario.draft as RoutingDraft)).toBe(false);
     expect(effectiveModel(scenario.draft as RoutingDraft, "hermes-fast")).toBe(
-      "hermes-agent"
+      "hermes-default"
     );
   });
 });
@@ -273,7 +268,7 @@ describe("픽스처 3: 무효 클리어", () => {
 
   it("모델을 바꾸면 못 받는 강도를 비우고 무엇을 비웠는지 말한다 (D3)", () => {
     const draft = draftFromProfile(profile);
-    expect(draft).toEqual({ model: "hermes-agent", effort: "max" });
+    expect(draft).toEqual({ model: "hermes-default", effort: "max" });
 
     const result = applyModelChange(table, draft, scenario.nextModel, scenario.agentModel);
     expect(result.draft).toEqual({ model: "hermes-fast", effort: null });
@@ -290,14 +285,14 @@ describe("픽스처 3: 무효 클리어", () => {
 
   it("받을 수 있는 모델로 바꾸면 강도는 그대로 남는다", () => {
     const draft: RoutingDraft = { model: "hermes-agent", effort: "max" };
-    const result = applyModelChange(table, draft, "hermes-default", "hermes-agent");
+    const result = applyModelChange(table, draft, "hermes-default", "hermes-default");
     expect(result.draft).toEqual({ model: "hermes-default", effort: "max" });
     expect(result.clearedEffort).toBeNull();
   });
 
   it("모델을 상속으로 되돌릴 때도 같은 검사를 받는다", () => {
     // 상속 모델이 hermes-fast인 에이전트에서 오버라이드만 걷으면 max가 남는다.
-    const draft: RoutingDraft = { model: "hermes-agent", effort: "max" };
+    const draft: RoutingDraft = { model: "hermes-default", effort: "max" };
     const result = applyModelChange(table, draft, null, "hermes-fast");
     expect(result.draft).toEqual({ model: null, effort: null });
     expect(result.clearedEffort).toBe("max");
@@ -305,7 +300,7 @@ describe("픽스처 3: 무효 클리어", () => {
 
   it("프로필이 저장한 강도가 지금 모델에서 죽어 있으면 그 사실을 노출한다", () => {
     // 프로필이 hermes-fast + max를 들고 있으면 서버는 max를 조용히 버린다.
-    const inheritance = resolveInheritance(table, "hermes-agent", {
+    const inheritance = resolveInheritance(table, "hermes-default", {
       modelPref: "hermes-fast",
       effortPref: "max",
     });
@@ -317,28 +312,28 @@ describe("픽스처 3: 무효 클리어", () => {
   });
 
   it("받은 허용집합 밖의 저장된 모델은 base model로 상속되지만 숨기지 않는다", () => {
-    const inheritance = resolveInheritance(table, "hermes-agent", {
+    const inheritance = resolveInheritance(table, "hermes-default", {
       modelPref: "external-premium",
       effortPref: "max",
-    }, ["hermes-agent", "hermes-fast"]);
-    expect(inheritance.model).toEqual({ value: "hermes-agent", source: "agent" });
+    }, ["hermes-default", "hermes-fast"]);
+    expect(inheritance.model).toEqual({ value: "hermes-default", source: "agent" });
     expect(inheritance.ignoredModelPref).toBe("external-premium");
-    expect(ignoredModelNotice("external-premium", "hermes-agent")).toBe(
-      "프로필에 저장된 모델 external-premium은 현재 워크스페이스에서 허용되지 않아 hermes-agent 모델로 적용돼요."
+    expect(ignoredModelNotice("external-premium", "hermes-default")).toBe(
+      "프로필에 저장된 모델 external-premium은 현재 워크스페이스에서 허용되지 않아 hermes-default 모델로 적용돼요."
     );
   });
 });
 
 describe("표를 못 받은 서버 (엔진층 미반영)", () => {
   it("모델 층은 그대로 계산된다", () => {
-    const inheritance = resolveInheritance(null, "hermes-agent", {
+    const inheritance = resolveInheritance(null, "hermes-default", {
       modelPref: "hermes-fast",
     });
     expect(inheritance.model).toEqual({ value: "hermes-fast", source: "profile" });
   });
 
   it("유효값을 잴 자가 없으므로 버려질 것이라고 주장하지 않는다", () => {
-    const inheritance = resolveInheritance(null, "hermes-agent", {
+    const inheritance = resolveInheritance(null, "hermes-default", {
       modelPref: "hermes-fast",
       effortPref: "max",
     });
@@ -349,7 +344,7 @@ describe("표를 못 받은 서버 (엔진층 미반영)", () => {
   });
 
   it("모델 기본값을 지어내지 않는다", () => {
-    const inheritance = resolveInheritance(null, "hermes-agent", null);
+    const inheritance = resolveInheritance(null, "hermes-default", null);
     expect(inheritance.modelDefaultEffort).toBeNull();
     expect(agentEffortInheritLabel(null)).toBe("기본값 (지정 없음)");
   });
@@ -357,8 +352,8 @@ describe("표를 못 받은 서버 (엔진층 미반영)", () => {
 
 describe("프로필 편집 화면의 상속 라벨", () => {
   it("상대는 에이전트 자신의 모델 하나다", () => {
-    expect(agentModelInheritLabel(koreanFormatMessage, "hermes-agent")).toBe(
-      "기본값 (에이전트: hermes-agent)"
+    expect(agentModelInheritLabel("hermes-default", "기본 AI를 따라요")).toBe(
+      "기본값 (에이전트: hermes-default)"
     );
     expect(agentEffortInheritLabel("low")).toBe("기본값 (지정 없음, 모델 기본 낮음)");
   });
@@ -381,7 +376,7 @@ function agent(handle: string, id: string): RosterMember {
     channelCount: 1,
     channelIds: [],
     capabilities: [],
-    agentModel: "hermes-agent",
+    agentModel: "hermes-default",
     createdAtMs: 0,
     updatedAtMs: 0,
   };

@@ -32,10 +32,14 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { ApiError } from "@momo/core/lib/api";
+import type { NumberedIdentity } from "@momo/core/features/hostedAgents/externalPresets";
 import { createHostedOauthConnection } from "@momo/core/features/hostedAgents/api";
 import { hostedFailureMessage, type HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
 import { agentPortEndpoint } from "@momo/core/features/hostedAgents/presets";
+import { rosterQueryKey } from "@/features/workspace/useWorkspace";
+import { isDesktop, openExternalUrl } from "@/lib/tauri";
+import { chatgptHref } from "./chatgptApp";
 import { ChoiceList } from "./ChoiceList";
 import { hostedListQueryKey, writeHostedListRow } from "./hostedCredentialScope";
 import { OauthWaitPage, useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
@@ -47,6 +51,9 @@ import { OauthWaitPage, useOauthWatch, type OauthDoorNext } from "./OauthWaitPag
 // 걸음 · 주 단추 · 뒤로 가기는 코어 `hostedOauthWizard` 한 곳이 정하고, 이 파일은 그 답을 그린다.
 // 「연결 값」을 고르면 `onCredential`로 지금의 흐름에 넘긴다. 기다림 · 연결됨 · 기한 지남(X-3 ~ X-5)은
 // `OauthWaitPages`가 그리고, 목록에서 연 연결(`resume`)은 그 연결의 지금 걸음에서 이어 간다.
+//
+// 닷츠를 데려올 때(`dots`, #8092)는 같은 창이 세 걸음이다: 채워진 이름 → 주소 → 들어왔어요. 방법은 하나뿐이라 묻지 않고, 권한과 인증은 상대가
+// 스스로 채우므로 옮겨 적으라는 말이 없다. 주소 장이 곧 기다리는 장이라 상대가 들어오면 스스로 넘어간다.
 // =============================================================================
 
 const STEP_KEYS = [
@@ -56,6 +63,25 @@ const STEP_KEYS = [
   "hostedAgents.oauthSteps.wait",
   "hostedAgents.oauthSteps.connected",
 ] as const;
+
+/** 닷츠의 세 걸음. */
+const DOTS_STEP_KEYS = [
+  "hostedAgents.oauthSteps.name",
+  "hostedAgents.oauthSteps.address",
+  "hostedAgents.oauthSteps.connected",
+] as const;
+
+/** 저절로 채운 이름이 서버에서 겹쳤을 때 번호를 올려 다시 묻는 횟수. */
+const SEED_RETRIES = 5;
+
+/** 닷츠를 데려오는 창의 재료. 이름은 주인의 것으로 채워 온다. */
+export interface DotsBring {
+  seed: NumberedIdentity;
+  /** 겹치거나, 옛 연결에 묶인 이름 다음의 것. */
+  next: (seed: NumberedIdentity) => NumberedIdentity;
+  /** 끊겼거나 시간이 지나 다시 잇는다: 주소는 상대가 이미 들고 있을 수 있다. */
+  again?: boolean;
+}
 
 const PAGE = {
   method: { n: 1, title: "hostedAgents.oauthMethod.title", lead: "hostedAgents.oauthMethod.lead" },
@@ -70,11 +96,11 @@ const METHOD = {
 
 type Method = keyof typeof METHOD;
 
-export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null, check, onRecheck, rechecking = false, lead = null, next = null }: {
+export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, resume = null, check, onRecheck, rechecking = false, lead = null, next = null, dots = null }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 「연결 값」을 골랐다. 지금의 흐름(프리셋 고르기 → 연결 값 마법사)이 이어받는다. */
-  onCredential: () => void;
+  /** 「연결 값」을 골랐다. 지금의 흐름(프리셋 고르기 → 연결 값 마법사)이 이어받는다. 방법을 묻지 않는 닷츠의 창에는 없다. */
+  onCredential?: () => void;
   opener?: DialogFocusTarget | null;
   /** 목록에서 연 주소 연결. 주어지면 그 연결의 지금 걸음(기다림 · 연결됨 · 기한 지남)에서 시작한다. */
   resume?: HostedAgentConnection | null;
@@ -88,6 +114,8 @@ export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, r
   lead?: string | null;
   /** 같은 문이 건네는 「연결됨」 뒤의 갈래(시안 E-1a3 · E-3a2). 없으면 「연결됨」 장은 승인한 채널을 말한다. */
   next?: OauthDoorNext | null;
+  /** 닷츠를 데려온다(#8092). */
+  dots?: DotsBring | null;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -102,15 +130,16 @@ export function OauthConnectDialog({ open, onOpenChange, onCredential, opener, r
           rechecking={rechecking}
           lead={lead}
           next={next}
+          dots={dots}
         />
       )}
     </Dialog>
   );
 }
 
-function Body({ onClose, onCredential, opener, resume, check, onRecheck, rechecking, lead, next: doorNext }: {
+function Body({ onClose, onCredential, opener, resume, check, onRecheck, rechecking, lead, next: doorNext, dots }: {
   onClose: () => void;
-  onCredential: () => void;
+  onCredential: (() => void) | undefined;
   opener: DialogFocusTarget | null;
   resume: HostedAgentConnection | null;
   check: "reading" | "failed" | undefined;
@@ -118,6 +147,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   rechecking: boolean;
   lead: string | null;
   next: OauthDoorNext | null;
+  dots: DotsBring | null;
 }) {
   const { workspaceId } = useSession();
   const client = useQueryClient();
@@ -129,24 +159,40 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   // 같은 틱에 두 번 눌러도 요청은 하나다(busy 단추는 다시 그린 뒤에야 누름을 막는다).
   const inFlight = useRef(false);
   const [picked, setPicked] = useState<Method>("address");
-  const [method, setMethod] = useState<Method | undefined>(undefined);
-  const [draft, setDraft] = useState({ displayName: "", handle: "" });
+  const [method, setMethod] = useState<Method | undefined>(dots === null ? undefined : "address");
+  const [seed, setSeed] = useState(dots?.seed ?? null);
+  const [again, setAgain] = useState(dots?.again ?? false);
+  const [draft, setDraft] = useState({ displayName: seed?.displayName ?? "", handle: seed?.handle ?? "" });
   const [touched, setTouched] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   // 「붙여 넣었어요」를 누른 뒤(또는 목록에서 다시 연 때)는 주소 장을 건너 기다림으로 간다.
-  const [pasted, setPasted] = useState(resume !== null);
+  // 닷츠는 그 단추가 없다: 목록에서 다시 열어도 주소 장이다(주소를 다시 복사할 수 있게).
+  const [pasted, setPasted] = useState(resume !== null && dots === null);
   const [connection, setConnection] = useState(resume);
 
   const create = useMutation({
-    mutationFn: () =>
-      createHostedOauthConnection(workspaceId, {
-        displayName: draft.displayName.trim(),
-        handle: normalizeAgentHandle(draft.handle),
-      }),
-    onSuccess: (data) => {
-      setConnection(data.connection);
+    mutationFn: async () => {
+      let identity = { displayName: draft.displayName.trim(), handle: normalizeAgentHandle(draft.handle) };
+      // 저절로 채운 이름이면 겹칠 때 다음 번호로 다시 묻는다. 명부에 안 보이는 멤버의 핸들은 서버의 답(409)으로만 안다.
+      // 사람이 고친 이름은 그대로 보낸다.
+      let auto = seed !== null && identity.displayName === seed.displayName && identity.handle === seed.handle ? seed : null;
+      for (let retries = SEED_RETRIES; ; retries -= 1) {
+        try {
+          return { ...(await createHostedOauthConnection(workspaceId, identity)), identity };
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 409) || dots === null || auto === null || retries <= 0) throw error;
+          auto = dots.next(auto);
+          identity = { displayName: auto.displayName, handle: auto.handle };
+        }
+      }
+    },
+    onSuccess: ({ connection: made, identity }) => {
+      setConnection(made);
+      setDraft(identity);
       void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
+      // 닷츠의 줄은 명부에서 내 것을 찾는다: 새 멤버가 명부에 서야 줄이 「데려오기」에서 넘어간다.
+      if (dots !== null) void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
     },
     onSettled: () => {
       inFlight.current = false;
@@ -154,18 +200,25 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   });
   // 창이 읽은 상태를 목록 줄에도 옮겨 적는다(목록과 창이 어긋나지 않게).
   const onRead = (next: HostedAgentConnection) => {
+    // 들어온 순간 채널이 정해진다. 사이드바와 @ 목록이 그 에이전트를 알게 명부를 다시 읽는다.
+    if (dots !== null && next.status === "active" && connection?.status !== "active") {
+      void client.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
+    }
     setConnection(next);
     writeHostedListRow(client, workspaceId, next);
   };
-  const watch = useOauthWatch(workspaceId, connection, pasted ? undefined : copied ? "copied" : "copy", onRead, resume !== null);
+  const watch = useOauthWatch(workspaceId, connection, pasted ? undefined : copied ? "copied" : "copy", onRead, resume !== null, dots !== null);
   const view = watch.view ?? hostedOauthWizard({ oauthAvailable: check === undefined, check, method, creating: create.isPending });
   // X-1d에는 「연결 값」 줄 하나뿐이다: 먼저 골라 둔 「주소 연결」이 없으면 있는 줄을 고른 것으로 본다.
   const chosen: Method = view.step === "method" && !view.methods.some((id) => id === picked)
     ? view.methods[0] === "address" ? "address" : "credential"
     : picked;
   const page = view.step in PAGE ? PAGE[view.step as keyof typeof PAGE] : null;
+  const stepKeys: readonly (typeof STEP_KEYS)[number][] = dots === null ? STEP_KEYS : DOTS_STEP_KEYS;
   const later = view.step === "waiting" || view.step === "finishing" || view.step === "connected" || view.step === "expired";
-  const n = page?.n ?? (view.step === "connected" ? 5 : 4);
+  const n = dots !== null
+    ? view.step === "name" ? 1 : view.step === "connected" ? 3 : 2
+    : page?.n ?? (view.step === "connected" ? 5 : 4);
 
   // 장이 넘어가면 초점은 새 장의 제목으로 간다. 그릴 장이 없는 연결(다른 방식 · 해제됨)이면 창을 닫는다.
   // 방법 장 안에서 읽는 중 · 확인 실패가 풀려 고를 것이 바뀌어도 제목으로 간다(띠의 단추가 사라질 때 초점이 body로 떨어지지 않게).
@@ -193,6 +246,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   const handleRefused = refusal === "handle_invalid";
   const retryable = error !== null && !(error instanceof ApiError && error.status < 500);
   const deadline = "deadline" in view ? view.deadline : null;
+  const appHref = dots !== null ? chatgptHref() : null;
 
   function restart() {
     create.reset();
@@ -200,14 +254,18 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
     setConnection(null);
     setPasted(false);
     setCopied(false);
-    setDraft({ displayName: "", handle: "" });
+    // 지난 연결의 이름은 그 연결에 묶여 있다. 명부에서 비어 있는 다음 이름으로 채워 단추 하나면 이어 간다(명부가 늦었으면 서버의 409가 번호를 올린다).
+    const fresh = dots?.seed ?? null;
+    setSeed(fresh);
+    setAgain(true);
+    setDraft({ displayName: fresh?.displayName ?? "", handle: fresh?.handle ?? "" });
     setTouched(false);
   }
 
   function next() {
     if (view.step !== "method" || !view.canContinue) return;
     const target = hostedOauthWizard({ oauthAvailable: check === undefined, check, method: chosen });
-    if (target.step === "credential") onCredential();
+    if (target.step === "credential") onCredential?.();
     else setMethod(chosen);
   }
 
@@ -233,7 +291,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   const failure = nameRefused || handleRefused
     ? null
     : refused
-      ? formatMessage("hostedAgents.oauthName.createFailed")
+      ? formatMessage(dots === null ? "hostedAgents.oauthName.createFailed" : "hostedAgents.dots.serverClosed")
       : error !== null ? hostedFailureMessage(formatMessage, "create", error) : null;
 
   return (
@@ -248,27 +306,33 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2 px-6 pt-4">
         <div className="onboarding-dots" aria-hidden="true">
-          {STEP_KEYS.map((key, index) => (
+          {stepKeys.map((key, index) => (
             <span key={key} className="onboarding-dot" data-state={index + 1 === n ? "current" : index + 1 < n ? "done" : "todo"} />
           ))}
         </div>
         <span className="text-meta text-ink-muted" data-numeric="" data-testid="oauth-connect-counter">
           {formatMessage("hostedAgents.oauthSteps.counter", {
             current: n,
-            total: STEP_KEYS.length,
-            step: formatMessage(STEP_KEYS[n - 1]),
+            total: stepKeys.length,
+            step: formatMessage(stepKeys[n - 1] ?? STEP_KEYS[0]),
           })}
         </span>
       </div>
 
       {page === null && connection !== null ? (
-        <OauthWaitPage watch={watch} connection={connection} names={draft} titleRef={titleRef} onClose={onClose} onRestart={restart} next={doorNext} />
+        <OauthWaitPage watch={watch} connection={connection} names={draft} titleRef={titleRef} onClose={onClose} onRestart={restart} next={doorNext} dots={dots !== null} />
       ) : page !== null && (<>
       <DialogHeader showClose onClose={onClose} className="pt-3">
-        <DialogTitle ref={titleRef} tabIndex={-1} className="text-display font-bold focus-visible:focus-ring">
-          {formatMessage(page.title)}
+        <DialogTitle ref={titleRef} tabIndex={-1} className={cn("text-display font-bold focus-visible:focus-ring", dots !== null && "break-keep text-balance")}>
+          {formatMessage(dots !== null && view.step === "address" ? "hostedAgents.dots.pasteTitle" : page.title)}
         </DialogTitle>
-        <DialogDescription>{formatMessage(page.lead)}</DialogDescription>
+        <DialogDescription>
+          {formatMessage(
+            dots !== null && view.step === "address"
+              ? again ? "hostedAgents.dots.pasteAgainLead" : "hostedAgents.dots.pasteLead"
+              : page.lead
+          )}
+        </DialogDescription>
       </DialogHeader>
       <DialogBody>
         {offline && (
@@ -367,9 +431,11 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
                 data-testid="oauth-handle"
               />
             </Field>
-            <DialogNote kind="scope" icon={<Info aria-hidden="true" className="size-4" />}>
-              {formatMessage("hostedAgents.oauthName.newAgentNote")}
-            </DialogNote>
+            {(dots === null || again) && (
+              <DialogNote kind="scope" icon={<Info aria-hidden="true" className="size-4" />}>
+                {formatMessage("hostedAgents.oauthName.newAgentNote")}
+              </DialogNote>
+            )}
           </form>
         )}
 
@@ -397,14 +463,14 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
                 {formatMessage(copied ? "hostedAgents.oauthAddress.copied" : "hostedAgents.oauthAddress.copy")}
               </Button>
             </DialogGroup>
-            <div className="flex min-w-0 flex-col gap-2">
+            {dots === null && <div className="flex min-w-0 flex-col gap-2">
               <p className="text-meta font-semibold text-ink-muted">{formatMessage("hostedAgents.oauthAddress.todoTitle")}</p>
               <ol className="flex min-w-0 list-decimal flex-col gap-2 pl-6 text-body">
                 <li>{formatMessage("hostedAgents.oauthAddress.todoOpen")}</li>
                 <li>{formatMessage("hostedAgents.oauthAddress.todoPaste")}</li>
                 <li>{formatMessage("hostedAgents.oauthAddress.todoApprove")}</li>
               </ol>
-            </div>
+            </div>}
             {copyFailed && (
               <div role="status">
                 <DialogNote kind="unknown" icon={<CircleAlert aria-hidden="true" className="size-4" />} data-testid="oauth-copy-failed">
@@ -426,7 +492,11 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
 
       <DialogFooter
         leading={
-          view.step === "method" && lead ? (
+          dots !== null && view.step === "address" ? (
+            <span className="min-w-0 break-keep text-meta text-ink-muted" data-testid="oauth-dots-close-note">
+              {formatMessage("hostedAgents.invite.closeNote")}
+            </span>
+          ) : view.step === "method" && lead ? (
             <span className="min-w-0 grow basis-action break-keep break-words text-meta text-ink-muted" data-testid="oauth-connect-lead">
               {lead}
             </span>
@@ -446,7 +516,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
         )}
         {view.step === "name" && (
           <>
-            <Button
+            {dots === null && <Button
               type="button"
               variant="ghost"
               aria-disabled={!view.canGoBack || undefined}
@@ -459,7 +529,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
               data-testid="oauth-back"
             >
               {formatMessage("hostedAgents.oauthName.back")}
-            </Button>
+            </Button>}
             <Button
               type="submit"
               form={formId}
@@ -472,7 +542,29 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
             </Button>
           </>
         )}
-        {view.step === "address" && (
+        {view.step === "address" && dots !== null && (
+          // 앱을 열 수 있는 곳에서만 여는 단추가 선다. 주 단추는 언제나 하나다: 복사하기 전에는 「주소 복사」, 뒤에는 이것.
+          appHref !== null && endpoint !== null ? (
+            <Button asChild variant={copied ? "default" : "secondary"}>
+              <a
+                href={appHref}
+                onClick={(event) => {
+                  if (!isDesktop()) return;
+                  event.preventDefault();
+                  void openExternalUrl(appHref);
+                }}
+                data-testid="oauth-open-chatgpt"
+              >
+                {formatMessage("hostedAgents.dots.openChatgpt")}
+              </a>
+            </Button>
+          ) : (
+            <Button type="button" variant="secondary" onClick={onClose} data-testid="oauth-close">
+              {formatMessage("common.action.close")}
+            </Button>
+          )
+        )}
+        {view.step === "address" && dots === null && (
           <Button
             type="button"
             variant={endpoint !== null && view.primary === "pasted" ? "default" : "secondary"}

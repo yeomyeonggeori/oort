@@ -122,6 +122,7 @@ import {JumpSeekLine} from '../features/conversation/JumpSeekLine';
 import {useClearMobileRenotifyNoticesForChannel} from '../features/conversation/useMentionRenotify';
 import {planSeek, SeekOutcome, SeekPlan,} from '../features/conversation/jumpSeek';
 import {DecisionStageScope} from '../features/decisionStage/DecisionStageScope';
+import {useAskingIds, useFreshAsks} from '../features/conversation/approvalAsking';
 import {usePendingApprovals} from '../features/conversation/usePendingApprovals';
 import {
   jumpMissedNotice,
@@ -673,25 +674,31 @@ export default function ConversationScreen({
     gates: approvalGates,
     waits: approvalWaitList,
     provided: approvalsProvided,
+    readAtMs: approvalsReadAtMs,
   } = usePendingApprovals(channelId);
+  const [approvalReceipts, setApprovalReceipts] = useState<ReadonlyMap<string, ApprovalReceipt>>(NO_RECEIPTS);
+  // 막 선 카드는 원장을 다시 읽기 전에도 기다림이다: 카드가 선 그 장에 맨 아래 줄이 걷히고 부른 글의 「승인 필요」가 선다(#8126, `approvalAsking.ts`).
+  const freshAsks = useFreshAsks(channelId, timeline.state.messages, approvalsReadAtMs);
+  const allWaits = useMemo(() => (freshAsks.length === 0 ? approvalWaitList : [...approvalWaitList, ...freshAsks]), [approvalWaitList, freshAsks]);
   const evalNowMs = useMemo(
     () => Date.now(),
     // `clockTick`: 마감이 지났다는 신호다 — 값은 읽지 않고 새로 읽게만 한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [signals, channelId, approvalWaitList, clockTick],
+    [signals, channelId, allWaits, clockTick],
   );
+  const asking = useAskingIds(approvalGates, freshAsks, approvalReceipts, evalNowMs);
   const turns = useMemo(
     () =>
       applyApprovalWaits(
         agentTurnsInChannel(signals, channelId, evalNowMs),
         channelId,
-        approvalWaitList,
+        allWaits,
         evalNowMs,
       ),
-    [signals, channelId, approvalWaitList, evalNowMs],
+    [signals, channelId, allWaits, evalNowMs],
   );
   const fireClock = useCallback(() => setClockTick(tick => tick + 1), []);
-  useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, approvalWaitList), fireClock,);
+  useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, allWaits), fireClock,);
 
   // ---- 답이 나타날 자리 (#999) ---------------------------------------------
   //
@@ -716,12 +723,13 @@ export default function ConversationScreen({
     () => parseTurnPlaceholderKey(workingKey),
     [workingKey],
   );
-  // 에이전트와 1:1에서 일하는 동안에는 그 줄 하나만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
+  // 일하는 동안에는 그 줄만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
   const workBelow = useWorkBelow(channelId, dmAgent?.id ?? null, turns, railLive, timeline.state.messages.at(-1)?.seq ?? null);
   // 글 아래 「앞에 N건」이 보이는 동안에는 레일이 같은 말을 하지 않는다. 보임이 바뀔 때만 이 화면이 다시 그려진다.
   const {sight: waitingSight, seen: waitingSeen} = useWaitingSight();
   const openWork = useRef<OpenWork | null>(null);
   const onOpenWork = useCallback((memberId: string) => openWork.current?.(memberId), []);
+  const workOpensAgents = dmAgent === null && !answersInTalk;
 
   // ---- 중단의 결과 한 문장 (goal RN-C1, 2R M2) -----------------------------
   // 영수증은 **어느 실행에 대한 말인지**를 들고 다닌다. 문장 자체도 에이전트를
@@ -1043,6 +1051,7 @@ export default function ConversationScreen({
     inThread: boolean;
   } | null>(null);
   const hint = useLongPressHint();
+  const newestAtMs = Math.max((timeline.state.messages.at(-1)?.createdAtMs ?? 0) - timeline.serverOffsetMs, timeline.pending.at(-1)?.createdAtMs ?? 0);
 
   // ---- ADE 관제 (이슈 1137, ADR-0154 D2) ------------------------------------
   //
@@ -1941,9 +1950,7 @@ export default function ConversationScreen({
   const composerNote =
     gates.composerNote === null ? undefined : formatMessage(gates.composerNote);
   const invalidateApprovals = useInvalidateApprovals();
-  const [approvalReceipts, setApprovalReceipts] =
-    useState<ReadonlyMap<string, ApprovalReceipt>>(NO_RECEIPTS);
-  // ## 채널이 바뀌면 영수증 표를 비운다 (ADR-0186 D4 · #2513)
+  // ## 채널이 바뀌면 영수증 표(`approvalReceipts`)를 비운다 (ADR-0186 D4 · #2513)
   //
   // 이 표는 1회 값(`secretOnce`)이 사는 유일한 자리다. 대화를 닫으면 이 화면이
   // 언마운트되며 함께 사라지지만, 셸은 대화를 **닫지 않고 바꾸기도 한다**
@@ -2804,7 +2811,7 @@ export default function ConversationScreen({
     [railTurns, directory, evalNowMs, formatMessage],
   );
   const railReserved = isRailReserved({dmAgent, directory, channelId});
-  const railQuiet = railHushed(workRail, workBelow, waitingSeen) || (answersInTalk && railLive && railRepeats(railTurns, working));
+  const railQuiet = railHushed(workRail, workBelow, waitingSeen) || (dmAgent === null && railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 레일 칸이 비어 있고 도크의 맨 위다. 그 위에 고지 · 찾는 줄 · AI 연결 카드가 서 있으면 「아래로」 단추가 그것을 덮으므로 비었다고 하지 않는다(#8126).
@@ -2950,7 +2957,9 @@ export default function ConversationScreen({
               serverOffsetMs={timeline.serverOffsetMs}
               working={working}
               workBelow={workBelow}
-              onOpenWork={dmAgent !== null || answersInTalk ? onOpenWork : undefined}
+              onOpenWork={onOpenWork}
+              workOpensAgents={workOpensAgents}
+              asking={asking}
               reactions={timeline.reactions}
               pins={timeline.pins}
               onVisibleSeqRange={timeline.noteVisibleRange}
@@ -3125,6 +3134,7 @@ export default function ConversationScreen({
               live={railLive}
               hushed={railQuiet}
               openRef={openWork}
+              opensAgents={workOpensAgents}
               reserved={railReserved}
               directory={directory}
               renderStop={renderStop}
@@ -3155,7 +3165,7 @@ export default function ConversationScreen({
                 {personalCall.notice.text}
               </Text>
             ) : null}
-            <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} />
+            <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} newestAtMs={newestAtMs} />
             <Composer
               channel={channel}
               channelLabel={title}
@@ -3281,6 +3291,7 @@ export default function ConversationScreen({
           channels={allChannels}
           myMemberId={member.id}
           approvalGates={approvalGates}
+          asking={asking}
           approvalReceipts={approvalReceipts}
           approvalsProvided={approvalsProvided}
           onApprovalSettled={onApprovalSettled}

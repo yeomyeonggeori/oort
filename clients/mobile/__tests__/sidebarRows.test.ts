@@ -125,6 +125,25 @@ describe('the two 김인턴 stay distinguishable', () => {
     ]);
   });
 
+  it("tells two people's assistants apart by their owner, and leaves the shared one alone (#8092)", () => {
+    const brought = {kind: 'agent', displayName: '뮤즈', executionPlace: 'external_connection'} as const;
+    const mine = member({...brought, id: 'muse-mine', handle: 'jihu-muse', ownerHumanId: SELF_ID});
+    const theirs = member({...brought, id: 'muse-theirs', handle: 'kim-muse', ownerHumanId: HUMAN_KIM.id});
+    const cometto = member({id: 'cometto', kind: 'agent', displayName: '코메토', handle: 'cometto', defaultIdentity: true, ownerHumanId: SELF_ID});
+    const sections = buildSidebarSections(
+      input({
+        directory: makeDirectory([SELF, HUMAN_KIM, mine, theirs, cometto]),
+        agents: [mine, theirs, cometto],
+        groups: {channels: [], dms: [channel({id: 'ch-dm-muse', kind: 'dm', memberIds: [SELF_ID, theirs.id]})]},
+      }),
+    );
+    const rows = Object.fromEntries(section(sections, 'dms')!.data.map(row => [row.kind === 'dm' ? 'theirs' : row.targetId, row]));
+    expect([rows['muse-mine']?.handle, rows.theirs?.handle, rows.cometto?.handle]).toEqual(['한지후', '김인턴', null]);
+    // 핸들은 보이지 않아도 찾기에 걸리고, 주인은 소리로도 난다.
+    expect(rows.theirs?.searchText).toContain('@kim-muse');
+    expect(rows.theirs?.accessibilityLabel).toContain('김인턴');
+  });
+
   it('marks the agent one as an agent', () => {
     const dms = section(buildSidebarSections(input()), 'dms');
     expect(dms?.data.map(row => row.isAgent)).toEqual([true, true, false]);

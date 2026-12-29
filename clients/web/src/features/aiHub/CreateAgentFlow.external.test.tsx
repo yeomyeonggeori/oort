@@ -52,7 +52,7 @@ beforeEach(() => {
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const session = {
-  session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS } },
+  session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS, displayName: "이서연", handle: "seoyeon" } },
   workspaceId: WS,
 } as unknown as SessionContextValue;
 
@@ -125,7 +125,7 @@ describe("CreateAgentFlow 외부 프리셋 (#3523)", () => {
     expect(q("external-preset-grok")?.getAttribute("data-recommended")).toBe("true");
     expect(q("external-preset-grok-badge")?.textContent).toBe("추천");
     act(() => fireEvent.click(q("external-preset-grok") as HTMLElement));
-    expect(wizardLaunch.value).toEqual({ presetId: "grok", displayName: "그록봇", handle: "grokbot" });
+    expect(wizardLaunch.value).toEqual({ presetId: "grok", displayName: "이서연's Grok Bot", handle: "seoyeon-grokbot", seedNumber: 1 });
   });
 
   it.each([
@@ -410,5 +410,86 @@ describe("CreateAgentFlow 주소 연결 (#6903)", () => {
     await act(async () => fireEvent.click(q("oauth-copy") as HTMLElement));
     expect(q("oauth-copy-failed")?.textContent).toBe("Couldn’t copy the address. Select the address text and copy it yourself.");
     expect(q("oauth-copy")?.textContent).toBe("Copy address");
+  });
+
+  // #8092: 문이 열린 서버에서는 닷츠도 고를 수 있고, 이름이 채워진 주소 연결 창으로 간다(연결 값 마법사가 아니다).
+  describe("닷츠", () => {
+    async function toDots() {
+      await toOauth(true);
+      act(() => fireEvent.click(document.getElementById("oauth-method-credential") as HTMLElement));
+      act(() => fireEvent.click(q("oauth-continue") as HTMLElement));
+      expect(q("external-preset-dots")?.getAttribute("data-state")).toBe("available");
+      act(() => fireEvent.click(q("external-preset-dots") as HTMLElement));
+    }
+    const value = (id: string) => (q(id) as HTMLInputElement).value;
+    const taken = new ApiError(409, "HTTP 409", "agent_handle_taken");
+
+    it("고르면 방법을 묻지 않고 채워진 이름에서 시작한다: 단추는 「주소 받기」 하나, 걸음은 셋", async () => {
+      await toDots();
+      expect(q("fake-wizard")).toBeNull();
+      expect(q("external-preset-picker")).toBeNull();
+      expect(q("oauth-connect")?.getAttribute("data-step")).toBe("name");
+      expect([value("oauth-display-name"), value("oauth-handle")]).toEqual(["이서연's Dots", "seoyeon-dots"]);
+      expect(q("oauth-back")).toBeNull();
+      expect(q("oauth-connect-counter")?.textContent).toBe("1 / 3 · Name");
+    });
+
+    it("이름이 겹치면 번호를 올려 스스로 다시 묻고, 사람이 고친 이름은 그대로 보내 거절을 보인다", async () => {
+      vi.mocked(createHostedOauthConnection).mockReset();
+      vi.mocked(createHostedOauthConnection).mockRejectedValueOnce(taken).mockResolvedValueOnce(created(Date.now()));
+      await toDots();
+      await act(async () => fireEvent.click(q("oauth-submit") as HTMLElement));
+      await waitFor(() => expect(q("oauth-connect")?.getAttribute("data-step")).toBe("address"));
+      expect(vi.mocked(createHostedOauthConnection).mock.calls.map((call) => call[1])).toEqual([
+        { displayName: "이서연's Dots", handle: "seoyeon-dots" },
+        { displayName: "이서연's Dots 2", handle: "seoyeon-dots-2" },
+      ]);
+      act(() => root?.unmount());
+      document.body.innerHTML = "";
+
+      vi.mocked(createHostedOauthConnection).mockReset().mockRejectedValue(taken);
+      await toDots();
+      act(() => fireEvent.change(q("oauth-handle") as HTMLElement, { target: { value: "mine" } }));
+      await act(async () => fireEvent.click(q("oauth-submit") as HTMLElement));
+      await waitFor(() => expect(q("oauth-create-failed")).not.toBeNull());
+      expect(createHostedOauthConnection).toHaveBeenCalledTimes(1);
+      act(() => root?.unmount());
+      document.body.innerHTML = "";
+
+      // 끝없이 묻지 않는다.
+      vi.mocked(createHostedOauthConnection).mockReset().mockRejectedValue(taken);
+      await toDots();
+      await act(async () => fireEvent.click(q("oauth-submit") as HTMLElement));
+      await waitFor(() => expect(q("oauth-create-failed")).not.toBeNull());
+      expect(createHostedOauthConnection).toHaveBeenCalledTimes(6);
+    });
+
+    it("주소 장은 옮겨 적으라는 말도 「붙여 넣었어요」도 없다. 맥의 브라우저가 아니면 「ChatGPT 열기」 대신 닫기다", async () => {
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
+      const platform = vi.spyOn(navigator, "platform", "get");
+      const touch = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
+      const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+      for (const [name, points, opens] of [["MacIntel", 0, true], ["MacIntel", 5, false], ["Win32", 0, false]] as const) {
+        platform.mockReturnValue(name);
+        Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: points });
+        vi.mocked(createHostedOauthConnection).mockReset().mockResolvedValue(created(Date.now()));
+        await toDots();
+        await act(async () => fireEvent.click(q("oauth-submit") as HTMLElement));
+        await waitFor(() => expect(q("oauth-address")).not.toBeNull());
+        expect(q("oauth-connect")?.textContent).toContain("In the ChatGPT app, add this address under Plugins\u00a0› Add");
+        expect(q("oauth-connect")?.querySelector("ol")).toBeNull();
+        expect(q("oauth-pasted")).toBeNull();
+        expect(q("oauth-open-chatgpt")?.getAttribute("href")).toBe(opens ? "codex://skills" : undefined);
+        expect(q("oauth-close") === null).toBe(opens);
+        await act(async () => fireEvent.click(q("oauth-copy") as HTMLElement));
+        if (opens) expect(q("oauth-open-chatgpt")?.className).toContain("bg-primary");
+        act(() => root?.unmount());
+        document.body.innerHTML = "";
+      }
+      platform.mockRestore();
+      agent.mockRestore();
+      if (touch) Object.defineProperty(navigator, "maxTouchPoints", touch);
+      else delete (navigator as unknown as Record<string, unknown>).maxTouchPoints;
+    });
   });
 });

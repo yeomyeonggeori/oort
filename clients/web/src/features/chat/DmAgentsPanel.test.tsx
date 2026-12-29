@@ -91,7 +91,7 @@ function Where() {
 async function settle() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
-async function show(memberIds: string[], messages: Message[] = [], id = CH) {
+async function show(memberIds: string[], messages: Message[] = [], { id = CH, roster = directory }: { id?: string; roster?: typeof directory } = {}) {
   if (root === null) {
     host = document.createElement("div");
     document.body.append(host);
@@ -99,10 +99,10 @@ async function show(memberIds: string[], messages: Message[] = [], id = CH) {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   }
   const channel = { ...room(memberIds), id };
-  const parts = channelLabelParts(koreanFormatMessage, channel, directory, ME);
+  const parts = channelLabelParts(koreanFormatMessage, channel, roster, ME);
   const name = createElement(DmAgentsHeadName, {
     key: id, focusMenu: toMenu, doorRef: door, alone: createElement("h1", { "data-testid": "alone" }, parts.text),
-    workspaceId: WS, channel, directory, selfId: ME, messages, membershipRevision: "", label: labelSpoken(koreanFormatMessage, parts, directory), face: parts.person ?? null, mayAct: true, anchorRef: { current: host },
+    workspaceId: WS, channel, directory: roster, selfId: ME, messages, membershipRevision: "", label: labelSpoken(koreanFormatMessage, parts, roster), face: parts.person ?? null, mayAct: true, anchorRef: { current: host },
     onChanged: changed, onSeedMention: (one: RosterMember) => void seeded.push(one.handle), focusComposer: toComposer,
     children: [createElement("span", { key: "n" }, parts.group?.names ?? parts.text), createElement(DmAgentTag, { key: "t", channelId: CH, agents: parts.agents ?? [] })],
   });
@@ -141,6 +141,26 @@ describe("판에 서는 것", () => {
     await escape();
     expect(all("dm-agents-panel")).toHaveLength(0);
     expect(document.activeElement).toBe(one("dm-agents-trigger"));
+  });
+
+  it("두 사람의 닷츠는 주인으로 갈리고, 코메토에는 주인이 없다 (#8092)", async () => {
+    const brought = { kind: "agent", brain: "external", executionPlace: "external_connection" } as const;
+    const roster = makeDirectory([
+      person(ME, "정하윤"), person(YUN, "윤서"), person(COM, "코메토", { kind: "agent", defaultIdentity: true, ownerHumanId: ME }),
+      person(DOT, "닷츠", { ...brought, handle: "yunseo-dots", ownerHumanId: YUN }), person(MUS, "닷츠", { ...brought, handle: "hayun-dots", ownerHumanId: ME }),
+    ]);
+    await show(DUO, [], { roster });
+    await open();
+    const line = (id: string) => all("dm-agents-row").find((row) => row.dataset.memberId === id)!.textContent;
+    expect(line(DOT)).toContain("닷츠윤서");
+    expect(line(COM)).toContain("코메토1:1 열기");
+    await press(one("dm-agents-add"));
+    expect(all("agent-pick").map((row) => [row.dataset.memberId, row.querySelector(".text-meta")?.textContent])).toEqual([
+      [COM, "여기 있어요"],
+      [DOT, "윤서"],
+      [MUS, "정하윤"],
+    ]);
+    expect(all("agent-pick")[2]!.querySelector("button")!.getAttribute("aria-label")).toContain("정하윤");
   });
 
   it("「1:1 열기」는 그 에이전트와의 대화로 간다", async () => {
@@ -334,7 +354,7 @@ describe("판을 연 채로 비는 때", () => {
   it("다른 대화로 옮긴 것이면 초점을 끌어오지 않는다", async () => {
     await show([ME, YUN, COM]);
     await open();
-    await show([ME, MUN], [], "00000000-0000-7000-8000-000000000202");
+    await show([ME, MUN], [], { id: "00000000-0000-7000-8000-000000000202" });
     await settle();
     await settle();
     expect(all("dm-agents-panel")).toHaveLength(0);

@@ -1,3 +1,4 @@
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import {
   describeQuickAddAuthMode,
   describeQuickAddBrand,
@@ -80,7 +81,9 @@ function TeamAgentCard({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const perm = describeQuickAddPermission(candidate, channelName);
   const authModeRef = describeQuickAddAuthMode(candidate.authMode);
-  const brandLabel = t(describeQuickAddBrand(candidate.verifiedBrandBadge));
+  const brandLabel = describeQuickAddBrand(candidate.verifiedBrandBadge)
+    .map((key) => t(key))
+    .join(' · ');
   const channelSummary = channelInfo ? describeQuickAddChannel(channelInfo) : null;
   const safeToApprove = isQuickAddCandidateSafeToApprove(candidate);
   // 채널 멤버라는 사실(alreadyChannelMember)과 연결 승인 완료를 혼동하지 않는다.
@@ -569,6 +572,8 @@ function OutsideSeatCard({
   const seated = seats.seated(member.id);
   const pending = seats.pendingIds.has(member.id);
   const seatLine = seats.line(member);
+  // 두 사람이 같은 비서를 데려왔으면 이름만으로는 갈리지 않는다. 곁의 카드가 계정을 적는 그 줄이다.
+  const owner = agentOwnerName(member, directory);
   return (
     <View
       style={[styles.cardRow, !isFirst && styles.cardDivider]}
@@ -581,6 +586,11 @@ function OutsideSeatCard({
             <Text style={styles.teamChipText}>{t('hostedAgents.quickAdd.chipTeam')}</Text>
           </View>
         </View>
+        {owner !== null ? (
+          <Text style={styles.accountLine} testID={`outside-seat-owner-${member.handle}`}>
+            {`@${member.handle} · ${owner}`}
+          </Text>
+        ) : null}
         {seatLine !== null && seatLine !== 'loading' ? (
           <Sentence
             style={

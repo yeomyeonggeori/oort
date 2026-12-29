@@ -3,6 +3,167 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT 应用"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "管理"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "带过来"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "先在 oort 的 AI › 外部连接 › 个人助理中把 Dots 带过来，再在 ChatGPT 里按“连接”。"
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "批准后会弹出打开 ChatGPT 的提示。按“打开”就完成了。"
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "批准后，此工作区的信号也会打开。呼叫时会通知已登录连接的应用。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "批准后，此工作区的信号也会打开。呼叫时会通知已登录连接的应用，包括已连接的 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 个应用。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "请在 ChatGPT 里再按一次“连接”。"
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "连接已断开"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "还没进来"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "打开 ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "如果已经填过地址，只需在 ChatGPT 里按“连接”。"
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "选择添加自定义 MCP 服务器，然后在打开的 oort 页面上批准即可。"
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "在 ChatGPT 应用 › 插件 › 添加中填入这个地址"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "在打开 ChatGPT 的提示中按“打开”就完成了。"
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "请在浏览器中按“打开”"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "可读所选频道的过往对话 · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "重新连接"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "无法创建连接。此服务器目前不接受 Dots。"
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "时间已过"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "重新连接后，在 ChatGPT 里按“连接”。"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -3208,7 +3369,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "无法直接添加 · 请通过原有审批流程或连接设置确认读取范围。"
+      "value": "无法直接添加 · 请在审批卡片或连接设置中确认读取范围。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

@@ -2768,6 +2768,10 @@ pub struct AgentRunSummaryDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_summary: Option<String>,
     pub status: String,
+    /// The closed code of a finished run, as `AgentRunProgressDto` has it. A turn of the team AI that had nothing to say is
+    /// `cancelled` with `stayed_quiet`, and nobody cancelled it (ADR-0217 증보 2026-12-29).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]

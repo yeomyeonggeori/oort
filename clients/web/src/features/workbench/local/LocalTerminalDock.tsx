@@ -910,10 +910,13 @@ export function LocalTerminalDock({
     setNotice(null);
   }, [active]);
 
+  /** 셸의 답을 기다리는 세션. 그사이 같은 키가 또 와도 한 번만 끝낸다. */
+  const endingRef = useRef(new Set<PaneId>());
+  const activeRef = useRef(active);
+  activeRef.current = active;
   /**
-   * 세션을 끝낸다. 대화 옆에서는 실행 중이거나 답을 기다리면 먼저 묻고(턴을 끝낸 도구는 묻지 않는다), 「작업」 화면에서는 앞 판처럼
-   * 프로세스가 살아 있으면 묻는다. 앱을 다시 켠 뒤 아직 열지 않은 탭에 되살릴 화면이 남아 있어도 묻는다: 보지 못한 채 지워진다.
-   * 끝낸 뒤의 자리는 `close`가 맡는다.
+   * 세션을 끝낸다. 안에서 무엇이 돌고 있으면 한 번 묻고, 빈 셸이면 바로 끝낸다(`isBusy`, #8126). 앱을 다시 켠 뒤 아직 열지 않은 탭에 되살릴
+   * 화면이 남아 있어도 묻는다: 보지 못한 채 지워진다. 끝낸 뒤의 자리는 `close`가 맡는다.
    */
   const requestClose = useCallback(
     (paneId: PaneId, close: () => void) => {
@@ -923,18 +926,26 @@ export function LocalTerminalDock({
         close();
         return;
       }
-      const view = sessionMap.get(paneId);
-      const status = paneStatusOf(view);
-      const busy = tab ? view?.phase === "running" : status === "running" || status === "waiting";
       const closeIt = () => {
         sessions.close(paneId);
         close();
       };
       const saved = sessions.hasSaved(paneId);
-      if (busy || saved) setConfirm({ paneId, saved, close: closeIt });
-      else closeIt();
+      const go = (busy: boolean) => {
+        if (busy || saved) setConfirm({ paneId, saved, close: closeIt });
+        else closeIt();
+      };
+      if (endingRef.current.has(paneId)) return;
+      const busy = sessions.isBusy(paneId);
+      if (typeof busy === "boolean") return go(busy);
+      endingRef.current.add(paneId);
+      void busy.then((answer) => {
+        endingRef.current.delete(paneId);
+        // 답이 오는 사이 판을 숨겼으면 묻는 창을 세우지 않는다. 세션은 그대로다.
+        if (activeRef.current) go(answer);
+      });
     },
-    [sessionMap, sessions, tab]
+    [sessions]
   );
 
   // 「작업」 화면은 닫히지 않는다. 빈 칸 하나로 돌아가 새 세션을 기다린다.
@@ -1236,7 +1247,8 @@ export function LocalTerminalDock({
     }
     const view = sessionMap.get(pane.id);
     const status = paneStatusOf(view);
-    const mark = paneMarkOf(view);
+    // 신호가 없는 셸은 쉬는지 도는지 모른다. 옆 터미널의 탭처럼 아무 표지도 세우지 않는다(`drawnMark`, #8126).
+    const mark = drawnMark(view);
     if (!view || !status || !mark) return null;
     const waiting =
       status === "waiting"
@@ -1573,7 +1585,7 @@ export function LocalTerminalDock({
           index: i + 1,
           title: view.title ?? programName,
           harness,
-          status: paneStatusOf(view) ?? "idle",
+          ...(drawnMark(view) === undefined ? { status: "idle" as const, quiet: true } : { status: paneStatusOf(view) ?? "idle" }),
           ...(isFailedMark(paneMarkOf(view)) ? { failed: true } : {}),
           ...(source === null ? {} : { source }),
           // L 세션 공유(ADR-0190 D4-b): 기본 꺼짐. 사람이 「채널에 공유」를 골라야 켜진다(#2867).

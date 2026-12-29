@@ -7,6 +7,7 @@
 //! | test | proves |
 //! |---|---|
 //! | `one_job_takes_two_requests` | taking a job and answering it, and then there is nothing; whether another waits; a job entered again, and one that is over; how long the agent is left alone after each |
+//! | `a_line_said_to_it_without_a_mention_is_a_call_too` | in a DM two people share with it: the address has a value for such a line, and `next` sends it there |
 //! | `a_job_in_hand_is_finished_whatever_becomes_of_the_note` | the address cannot be written on: b still says to finish the job it gave |
 //! | `the_page_has_a_job_done_on_a_server_with_the_switch_off` | an answer without `next` that gave a job: the page has it answered, and stops after |
 //! | `a_decided_proposal_is_told_once_with_its_channel` | the channel's number, one decision after the other, and none twice; not to an agent that may not read the channel or has no address that would keep it |
@@ -251,6 +252,66 @@ async fn one_job_takes_two_requests() {
         none,
         json!({"job": null, "started": false, "resumed": false})
     );
+}
+
+/// ADR-0217 증보 2026-12-28 (#8097): where two people share a DM with it, a line may be said to it without an `@`. What such a line
+/// makes waits like any call.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_line_said_to_it_without_a_mention_is_a_call_too() {
+    let _guard = test_lock().await;
+    let (w, _) = World::awake().await;
+    let a = w.seated().await;
+    let mate = w.person("member").await;
+    let dm = seed_channel(&w.su, w.ws, "dm", false).await;
+    for member in [w.admin.id, mate.id, a.made.agent] {
+        seat(&w.su, w.ws, dm, member, "member").await;
+    }
+    // Both of them let it in.
+    let (_, asked) = w.say(&w.admin, dm, None, "들어오세요").await;
+    run(
+        &w.su,
+        &format!(
+            "INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, \
+                                             required_human_ids, connection_id, expires_at, admitted_at, admitted_after_seq) \
+             VALUES ('{}', '{dm}', '{}', '{}', '{}', ARRAY['{}']::uuid[], '{}', now() + interval '1 day', now(), 0)",
+            w.ws, a.made.agent, w.admin.id, uuid(&asked["id"]), mate.id, a.made.connection
+        ),
+    )
+    .await;
+    let say = |words: String| {
+        let w = &w;
+        async move {
+            let (status, body) = w.say(&w.admin, dm, None, &words).await;
+            assert_eq!(status, 201, "{body}");
+        }
+    };
+    assert!(w.value(&a.path).await.is_some(), "the first check");
+    assert_eq!(w.ask_for_work(&a).await["next"], Value::Null);
+    say(format!("@{} 내일 일정 알려 줘", a.made.handle)).await;
+    let given = w.ask_for_work(&a).await;
+    assert_eq!(w.finish(&a, &given).await["next"], Value::Null);
+    assert_eq!(w.value(&a.path).await, None, "nothing waits");
+
+    say("그럼 모레는?".to_string()).await;
+    assert!(
+        w.value(&a.path).await.is_some(),
+        "it goes on from the answer"
+    );
+    let given = w.ask_for_work(&a).await;
+    assert_eq!(given["job"]["work"]["prompt"], "그럼 모레는?", "{given}");
+    assert_eq!(given["next"], "oort_run_complete");
+    say("뮤즈야 표로도 줘".to_string()).await;
+    let done = w.finish(&a, &given).await;
+    assert_eq!(
+        done["next"], "oort_job_start",
+        "it is called by name: {done}"
+    );
+    w.a_minute_later(&a.made).await;
+    assert!(w.value(&a.path).await.is_some(), "and did not come");
+    let given = w.ask_for_work(&a).await;
+    assert_eq!(given["job"]["work"]["prompt"], "뮤즈야 표로도 줘");
+    assert_eq!(w.finish(&a, &given).await["next"], Value::Null);
 }
 
 /// An agent that was just given a job has it in hand, and `next` says so also while nothing can be noted on its address. After

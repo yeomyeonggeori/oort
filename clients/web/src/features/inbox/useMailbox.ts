@@ -19,6 +19,7 @@ import {
   type Message,
   type ReadState,
 } from "@momo/core/lib/api";
+import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { apiBase } from "@momo/core/runtime/host";
 import {
   agentTeamMemoryGrantQueryKey,
@@ -43,6 +44,7 @@ import {
   isRenotifyVisibleInFilter,
   type RenotifyListExclusion,
 } from "@momo/core/features/timeline/mentionRenotify";
+import { agentTalkIds, foldAgentTalks, foldWantsNextPage } from "@momo/core/features/inbox/agentTalks";
 import { mailboxSource } from "@momo/core/features/inbox/source";
 import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
 import { idKey } from "@momo/core/features/workspace/directory";
@@ -988,7 +990,8 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     return () => clearTimeout(timer);
   }, [rawRenotifyExpiresAtMs, expiryTick]);
 
-  const { serverEntries, mentionRenotify, mentionRenotifyExclusion, mentionRenotifyMatched } = useMemo(() => {
+  const talks = useMemo(() => agentTalkIds(channelsQuery.groups.dms, context.directory), [channelsQuery.groups.dms, context.directory]);
+  const { serverEntries, folded, mentionRenotify, mentionRenotifyExclusion, mentionRenotifyMatched } = useMemo(() => {
     void expiryTick;
     const nowMs = Date.now();
     const pages = query.data?.pages ?? [];
@@ -1079,8 +1082,11 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
       }
     }
 
+    const listed = excludeRenotifiedEntry(out, listExclusion, effectiveLostChannelIds);
+    const rows = foldAgentTalks(listed, talks, formatMessage);
     return {
-      serverEntries: excludeRenotifiedEntry(out, listExclusion, effectiveLostChannelIds),
+      serverEntries: rows,
+      folded: rows.length < listed.length,
       mentionRenotify: renotifyView,
       mentionRenotifyExclusion: listExclusion,
       mentionRenotifyMatched: visible?.matchedItem !== null && visible !== null,
@@ -1100,7 +1106,23 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     effectiveLostChannelIds,
     expiryTick,
     formatMessage,
+    talks,
   ]);
+
+  // 접고 나니 줄이 모자라면 다음 쪽을 이어 읽는다(`foldWantsNextPage`, #8126). 「더 보기」를 누르면 거기서부터 다시 센다.
+  const grownFrom = useRef({ filter: serverFilter, rows: 0, pages: 0 });
+  const pageCount = query.data?.pages.length ?? 0;
+  const { fetchNextPage } = query;
+  useEffect(() => {
+    if (grownFrom.current.filter !== serverFilter) grownFrom.current = { filter: serverFilter, rows: 0, pages: 0 };
+    if (!serverOn || !query.hasNextPage || query.isFetching || query.isFetchNextPageError) return;
+    const from = grownFrom.current;
+    if (foldWantsNextPage({ rows: serverEntries.length - from.rows, pages: pageCount - from.pages }, folded)) void fetchNextPage();
+  }, [serverOn, serverFilter, query.hasNextPage, query.isFetching, query.isFetchNextPageError, fetchNextPage, serverEntries.length, pageCount, folded]);
+  const fetchMore = useCallback(() => {
+    grownFrom.current = { filter: serverFilter, rows: serverEntries.length, pages: pageCount };
+    void fetchNextPage();
+  }, [serverFilter, serverEntries.length, pageCount, fetchNextPage]);
 
   // 목록은 안 읽음이라는데 읽음 위치는 이미 지난 항목: 목록이 위치 전진 전의 스냅샷이다. 점은 위 규칙이 이미 껐고, 서버가 센
   // 안 읽음 수에서는 이 항목들을 뺀다(같은 사실을 수에도 쓴다). 다시 읽으면 서버가 둘 다 맞게 돌려준다.
@@ -1245,7 +1267,7 @@ export function useMailbox(filter: MailboxFilter | "reminders" = "all"): Mailbox
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
     moreError: query.isFetchNextPageError,
-    fetchMore: () => void query.fetchNextPage(),
+    fetchMore,
     isLoading: surface.isPending || (serverOn && (query.isLoading || ledgerLoading)),
     error: surface.isError || (serverOn && (query.isError || ledgerFailed)),
     failure: surface.error ?? (serverOn ? query.error : null),
@@ -1426,7 +1448,7 @@ function useComposedMailbox(
       })
     );
     const tasks = needsAction.items.map((item) => taskEntry(formatMessage, item, nowMs));
-    return composeMailbox({
+    const composed = composeMailbox({
       dms,
       mentions,
       threads,
@@ -1435,6 +1457,7 @@ function useComposedMailbox(
         channelsQuery.groups.dms.map((c) => c.id.toLowerCase())
       ),
     });
+    return foldAgentTalks(composed, agentTalkIds(channelsQuery.groups.dms, context.directory), formatMessage);
     // nowMs는 의존에 넣지 않는다: 시각 라벨은 데이터가 바뀔 때 다시 그려진다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -1587,6 +1610,8 @@ function patchTeamMemoryNoticeRead(
  *                                   채널의 읽음 위치는 움직이지 않는다(ADR-0199 D3).
  *   구 서버 항목                    채널 커서를 올린다. **같은 채널의 앞선 메시지도 함께**
  *                                   읽음이 된다. 의도는 채널 열기와 같다.
+ *   에이전트가 든 대화(`entry.talk`) 줄이 글 하나가 아니라 대화다. 어느 서버든 채널 커서를 올린다: 접힌 글과 아직 읽어 오지 않은 글까지
+ *                                   서버가 함께 읽음으로 채우고(D3의 위치 → 항목), 사이드바와 메뉴 막대의 점도 같이 꺼진다(#8126).
  *
  * 안 읽음으로 되돌리는 길은 구 서버 항목에만 있다(서버 투영 v1에는 없다).
  */
@@ -1605,8 +1630,8 @@ export function useMailboxReadActions() {
   }, [client, workspaceId]);
 
   const markRead = useCallback(
-    async (entry: MailboxEntry) => {
-      if (entry.itemId !== undefined) {
+    async (entry: MailboxEntry, reason: "mark_read_menu" | "arrival_flush" = "mark_read_menu") => {
+      if (entry.itemId !== undefined && entry.talk !== true) {
         const done = await markInboxItemRead(workspaceId, entry.itemId);
         client.setQueriesData<InboxCache>(
           { queryKey: ["inbox", workspaceId] },
@@ -1621,7 +1646,7 @@ export function useMailboxReadActions() {
         workspaceId,
         entry.channelId,
         entry.seq,
-        "mark_read_menu"
+        reason
       );
       applyReadStateToCache(client, workspaceId, next);
       invalidate();
@@ -1655,9 +1680,11 @@ export function useMailboxReadActions() {
         filter: toServerFilter(filter),
       });
       invalidate();
+      // 팀 기억 알림도 함께 읽혔다. 「나에게 필요한 일」의 수는 따로 읽은 응답에서 센다(`useWorkConfirmations`).
+      void client.invalidateQueries({ queryKey: projectQueryKeys.confirmations(workspaceId) });
       return done;
     },
-    [workspaceId, invalidate]
+    [workspaceId, client, invalidate]
   );
 
   /**
@@ -1745,6 +1772,8 @@ export function useMailboxReadActions() {
             patchTeamMemoryNoticeRead(data, notice.id, done.readAtMs, done.unreadCount)
         );
         invalidate();
+        // 「나에게 필요한 일」의 수는 따로 읽은 응답에서 센다(`useWorkConfirmations`).
+        void client.invalidateQueries({ queryKey: projectQueryKeys.confirmations(workspaceId) });
       } catch {
         // 읽음 표시가 실패해도 허용 목록 이동이나 거두기 결과는 그대로 유지한다.
       }

@@ -236,10 +236,6 @@ impl QueueEntry {
 fn progress_select_sql() -> String {
     format!(
         "SELECT {SUMMARY_COLS}, r.agent_member_id, r.step_count, \
-                CASE WHEN {RUN_ENDED} \
-                      AND jsonb_typeof(r.error -> 'code') = 'string' \
-                      AND (r.error ->> 'code') ~ '^[a-z0-9_]{{1,64}}$' \
-                     THEN r.error ->> 'code' END AS end_reason, \
                 (SELECT max(e.created_at) FROM agent_run_event e \
                   WHERE e.workspace_id = r.workspace_id AND e.run_id = r.id \
                     AND e.kind = 'claimed') AS claimed_at, \
@@ -600,6 +596,9 @@ pub async fn visible_active_run_counts_in_tx(
 /// channel, every requester — as one number (R1 `activeTotal`). The same class
 /// of leak as D3's `ahead_total` ("this agent is busy"), and nothing else: no
 /// id, channel, requester or title of a run the viewer cannot see.
+///
+/// A run that only holds a request to let its agent into a DM is no work of the agent's and is not counted (ADR-0217 증보 2,
+/// #8126): it can wait for a day, and nobody outside that DM is told that an agent was called into one.
 pub async fn workspace_active_run_totals_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -612,6 +611,7 @@ pub async fn workspace_active_run_totals_in_tx(
         "SELECT r.agent_member_id, count(*) AS total FROM agent_run r \
           WHERE r.workspace_id = $1 AND r.agent_member_id = ANY($2) \
             AND r.status IN ('queued','running','awaiting_approval','paused') \
+            AND NOT (r.status = 'awaiting_approval' AND r.input->>'dm_admission_id' IS NOT NULL) \
           GROUP BY r.agent_member_id",
     )
     .bind(workspace_id)
@@ -1264,6 +1264,7 @@ mod tests {
                 trigger_message_id: None,
                 trigger_summary: None,
                 status: RunStatus::AwaitingApproval,
+                end_reason: None,
                 started_at: Some(at(1)),
                 finished_at: None,
                 created_at: at(1),

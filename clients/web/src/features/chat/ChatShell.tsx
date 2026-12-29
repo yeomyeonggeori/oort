@@ -429,12 +429,15 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     (forChannel: string) => higherHistoryFloor(readRowsRef.current?.get(idKey(forChannel))?.historyFromSeq, null),
     []
   );
+  // 에이전트와 단둘인 1:1이면 그 에이전트. 답이 서면 부른 글의 👀를 함께 뗀다(#8126).
+  const oneToOneAgentOf = (forChannel: string) =>
+    channel && peer?.kind === "agent" && idKey(channel.id) === idKey(forChannel) ? peer.id : null;
   const timeline = useTimeline(
     realtime,
     workspaceId,
     stressCount > 0 ? null : channelId,
     session.member.id,
-    { historyFloorOf }
+    { historyFloorOf, oneToOneAgentOf }
   );
   const personalCall = usePersonalCall({
     workspaceId,

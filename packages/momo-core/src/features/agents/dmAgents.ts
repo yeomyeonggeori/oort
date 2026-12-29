@@ -3,7 +3,8 @@ import { ApiError, type Channel, type Message, type RosterMember } from "../../l
 import { arrayField, bool, num, str, WireShapeError } from "../../lib/wire";
 import { serverSaysAbsent } from "../capabilities/serverSurfaces";
 import { settingsRequest } from "../settings/api";
-import { dmCompany, idKey, memberFor, memberNameParts, type Directory } from "../workspace/directory";
+import { dmCompany, idKey, memberFor, type Directory } from "../workspace/directory";
+import { agentNameParts } from "./agentOwner";
 import { dmCallableAgent } from "./dmAdmission";
 
 // =============================================================================
@@ -205,7 +206,7 @@ export function dmAgentsWaiting(
 
 export interface DmAgentPick {
   member: RosterMember;
-  /** 같은 이름이 둘이면 갈라 줄 핸들(`@name`). */
+  /** 이름 곁의 둘째 줄: 주인의 이름, 그것으로도 갈리지 않으면 핸들까지(`agentNameParts`). */
   handle: string | null;
   /** `here` 이미 들어와 있다 · `waiting` 허락을 기다린다 · `open` 부를 수 있다. */
   state: "here" | "waiting" | "open";
@@ -239,7 +240,7 @@ export function dmAgentPicks(
   const picks: DmAgentPick[] = [];
   for (const member of directory.members) {
     const state = member.kind === "agent" ? stateOf(member) : null;
-    if (state !== null) picks.push({ member, state, handle: memberNameParts(directory, member.id, member.displayName).handle ?? null });
+    if (state !== null) picks.push({ member, state, handle: agentNameParts(directory, member).handle ?? null });
   }
   return (["here", "waiting", "open"] as const).flatMap((state) => picks.filter((pick) => pick.state === state));
 }

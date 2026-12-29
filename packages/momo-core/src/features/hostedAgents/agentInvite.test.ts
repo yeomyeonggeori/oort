@@ -3,10 +3,10 @@ import { createMessageService, loadMessageCatalog } from "../../i18n";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
 import { createAgentInvite, renewAgentInvite } from "./api";
 import {
-  agentInviteAddress, agentInviteArrival, agentInviteChannelLabel, agentInviteFailureKey, agentInvitePasteText,
+  AGENT_INVITE_KINDS, agentInviteAddress, agentInviteArrival, agentInviteChannelLabel, agentInviteFailureKey, agentInvitePasteText,
   agentInviteMinutesLeft, agentInvitePhase, agentInviteRows, canRenewAgentInvite, isAgentInviteSwitchedOff, isFullAccessInviteRefused,
   isMyAssistantInviteRefused,
-  knownAgentInviteBlock, lostAgentInvite,
+  agentInviteStart, knownAgentInviteBlock, lostAgentInvite,
   nextAgentInviteDraft, parseAgentInvite, parseAgentInviteWithCode, reinvitedAgentDraft, renamedAgentInviteDraft, type AgentInvite,
 } from "./agentInvite";
 import { HOSTED_AGENT_SCOPES, toHostedConnection, type HostedAgentConnection } from "./model";
@@ -199,6 +199,21 @@ describe("누르기 전에 아는 까닭 (#8079)", () => {
     expect(knownAgentInviteBlock(undefined, [])).toBeNull();
     expect(knownAgentInviteBlock(channel({ browseListed: undefined }), [guest(["other"])])).toBeNull();
   });
+
+  it("채널 밖에서 시작하면 내가 있고 초대할 수 있는 첫 공개 채널이다. 하나도 없으면 까닭을 말한다 (#8092)", () => {
+    const at = (id: string, over: Record<string, unknown> = {}) => channel({ id, name: id, ...over });
+    const me = (...channelIds: string[]) => ({ id: ME, kind: "human", status: "active", role: "owner", channelIds }) as never;
+    const rows = [at("private", { kind: "private" }), at("unlisted", { browseListed: false }), at("guests"), at("outside"), at("first"), at("second")];
+    const mine = ["private", "unlisted", "guests", "FIRST", "second"];
+    expect(agentInviteStart(rows, [me(...mine), guest(["guests"])], ME.toUpperCase())).toEqual({ channel: { id: "first", name: "first" } });
+    expect(agentInviteStart(rows, [me("private", "guests"), guest(["guests"])], ME)).toEqual({ reason: "has_guests" });
+    expect(agentInviteStart(rows, [me("private", "unlisted")], ME)).toEqual({ reason: "not_listed" });
+    expect(agentInviteStart([], [], ME)).toEqual({ reason: "not_listed" });
+  });
+
+  it("뮤즈가 맨 위에 서고, 초대로 붙지 않는 닷츠는 이 목록에 없다 (#8092)", () => {
+    expect(AGENT_INVITE_KINDS).toEqual(["muse", "hermes", "grok", "generic"]);
+  });
 });
 
 describe("지금 어디인가", () => {
@@ -298,7 +313,12 @@ it("초대로 만든 연결에는 재발급도 승인도 세우지 않는다 (�
     expect(regenerateGate(connection({ status })).allowed).toBe(true);
     expect(regenerateGate(connection({ status, inviteId: invite().id })).allowed).toBe(false);
     const member = { id: invite().agentMemberId, workspaceId: WS, kind: "agent", status: "active", displayName: "그록봇", handle: "grokbot", channelCount: 0, channelIds: [], capabilities: [] };
-    const [row] = personalAssistantRows({ members: [member as never], connections: [connection({ status, inviteId: invite().id })] });
+    const [row] = personalAssistantRows({
+      members: [member as never],
+      connections: [connection({ status, inviteId: invite().id })],
+      viewerId: ME,
+      grokSeed: { displayName: "이서연의 그록봇", handle: "seoyeon-grokbot", number: 1 },
+    });
     expect(row?.action ?? null).toBeNull();
   }
 });

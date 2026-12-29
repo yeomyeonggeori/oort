@@ -273,10 +273,9 @@ export interface HostedInvitePlan {
   actionLabel: string;
   /** 재발급할 기존 연결. invite 에는 없다. */
   connectionId?: string;
-  /**
-   * 위저드가 열리자마자 밟을 발급. 핸들이 이미 쓰이면 create 를 생략해
-   * identity 단계로 떨어진다 (수동 폴백).
-   */
+  /** 새로 데려올 때 이름과 핸들에 붙은 번호. 서버에서 겹치면 위저드가 다음 번호로 이어 간다. */
+  seedNumber?: number;
+  /** 위저드가 열리자마자 밟을 발급. */
   autoAdvance?: "create" | "regenerate";
 }
 
@@ -289,6 +288,15 @@ function foldName(raw: string): string {
 }
 
 /**
+ * 그 비서의 핸들인가. 처음 이름이 주인의 것이라(#8092) `muse` · `muse-2`만이 아니라 `seoyeon-muse` · `seoyeon-muse-2`도 뮤즈다.
+ */
+export function isAssistantHandle(handle: string, assistant: string): boolean {
+  const root = foldHandle(handle).replace(/-\d+$/, "");
+  const tail = foldHandle(assistant);
+  return root === tail || root.endsWith(`-${tail}`);
+}
+
+/**
  * 목록 행의 멤버가 그록 시그니처와 같으면 grok recipe, 아니면 generic.
  * 와이어에 preset 열이 없으므로(#1405) 디렉터리 정체성이 행이 가진 전부다.
  */
@@ -298,7 +306,7 @@ export function hostedPresetIdForMember(
   const grok = hostedAgentSignature(GROK_HOSTED_AGENT_ID);
   if (!member || !grok) return "generic";
   if (
-    foldHandle(member.handle ?? "") === foldHandle(grok.identity.handle) ||
+    isAssistantHandle(member.handle ?? "", grok.identity.handle) ||
     foldName(member.displayName ?? "") === foldName(grok.identity.displayName)
   ) {
     return "grok";
@@ -314,23 +322,27 @@ function isUsableAgent(member: RosterMember): boolean {
   );
 }
 
-/** 이 identity 에 해당하는 에이전트 멤버. 핸들이 이름보다 앞선다. */
-export function matchHostedAgentMember(
+/**
+ * 이 비서가 보는 사람의 것일 수 있는가. 남이 데려온 같은 종류는 내 것이 아니다: 그것 때문에 내 것이 「연결됨」이 되지도, 내가 데려올 길이 사라지지도 않는다
+ * (#8092). 주인을 모르면(옛 서버) 내 것일 수 있다고 본다.
+ */
+export function mayBeMyAgent(member: RosterMember, viewerId: string): boolean {
+  const owner = member.ownerHumanId ?? member.owner?.id;
+  return owner === undefined || uuidEq(owner, viewerId);
+}
+
+/** 이 identity 에 해당하는 에이전트 멤버들. 핸들이 같은 것 → 주인의 이름이나 번호가 붙은 것 → 이름이 같은 것. */
+export function matchHostedAgentMembers(
   members: readonly RosterMember[],
   identity: HostedAgentIdentity
-): RosterMember | null {
+): RosterMember[] {
   const handle = foldHandle(identity.handle);
-  const byHandle = members.find(
-    (member) => isUsableAgent(member) && foldHandle(member.handle) === handle
-  );
-  if (byHandle) return byHandle;
   const name = foldName(identity.displayName);
-  return (
-    members.find(
-      (member) =>
-        isUsableAgent(member) && foldName(member.displayName) === name
-    ) ?? null
-  );
+  const rank = (member: RosterMember) =>
+    foldHandle(member.handle) === handle ? 0 : isAssistantHandle(member.handle, handle) ? 1 : foldName(member.displayName) === name ? 2 : 3;
+  return members
+    .filter((member) => isUsableAgent(member) && rank(member) < 3)
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 function connectionForMember(
@@ -341,26 +353,18 @@ function connectionForMember(
   return mine.find((row) => regenerateGate(row).allowed) ?? mine[0] ?? null;
 }
 
-function handleTaken(
-  members: readonly RosterMember[],
-  handle: string
-): boolean {
-  const folded = foldHandle(handle);
-  return members.some(
-    (member) =>
-      member.status !== "deleted" && foldHandle(member.handle) === folded
-  );
-}
-
 /**
  * 감지 관찰 + 명부 + 연결 목록 → 초대 한 줄, 또는 침묵(`null`).
  *
- * 미감지는 호출부가 그리지 않는다. 활성 연결은 재발급이 409 이므로 같은 침묵이다.
+ * 미감지는 호출부가 그리지 않는다. 활성 연결은 재발급이 409 이므로 같은 침묵이다. 남이 데려온 것은 세지 않는다.
  */
 export function planHostedInvite(input: {
   probes: readonly HostedAgentProbe[];
   members: readonly RosterMember[];
   connections: readonly HostedAgentConnection[];
+  viewerId: string;
+  /** 새로 데려올 때의 이름과 핸들(`outsideAgentSeed`). 주인의 것이다. */
+  seed: { displayName: string; handle: string; number: number };
   signatureId?: string;
 }): HostedInvitePlan | null {
   const signature = hostedAgentSignature(
@@ -369,33 +373,36 @@ export function planHostedInvite(input: {
   if (!signature?.invite) return null;
   if (!hostedAgentFound(input.probes, signature.id)) return null;
 
-  const member = matchHostedAgentMember(input.members, signature.identity);
-  const connection = member
-    ? connectionForMember(input.connections, member.id)
-    : null;
+  const mine = matchHostedAgentMembers(input.members, signature.identity).filter((member) => mayBeMyAgent(member, input.viewerId));
+  const connected = mine.flatMap((member) => {
+    const connection = connectionForMember(input.connections, member.id);
+    return connection === null ? [] : [{ member, connection }];
+  });
+  if (connected.some(({ connection }) => connection.status !== "disconnected" && !regenerateGate(connection).allowed)) return null;
+  const again = connected.find(({ connection }) => regenerateGate(connection).allowed);
 
-  if (connection && regenerateGate(connection).allowed) {
+  if (again) {
     return {
       kind: "recover",
       signatureId: signature.id,
-      displayName: signature.identity.displayName,
-      handle: signature.identity.handle,
+      displayName: again.member.displayName,
+      handle: again.member.handle,
       prompt: signature.invite.recoverPrompt,
       actionLabel: signature.invite.recoverActionLabel,
-      connectionId: connection.id,
+      connectionId: again.connection.id,
       autoAdvance: "regenerate",
     };
   }
-  if (connection) return null;
+  if (connected.length > 0) return null;
 
-  const taken = handleTaken(input.members, signature.identity.handle);
   return {
     kind: "invite",
     signatureId: signature.id,
-    displayName: signature.identity.displayName,
-    handle: signature.identity.handle,
+    displayName: input.seed.displayName,
+    handle: input.seed.handle,
+    seedNumber: input.seed.number,
     prompt: signature.invite.prompt,
     actionLabel: signature.invite.actionLabel,
-    ...(taken ? {} : { autoAdvance: "create" as const }),
+    autoAdvance: "create",
   };
 }

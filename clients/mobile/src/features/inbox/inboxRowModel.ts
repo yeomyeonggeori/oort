@@ -8,21 +8,17 @@ import {
   type FeedItem,
 } from '@momo/core/features/inbox/model';
 import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
-import {
-  mailboxSourceLine,
-  SOURCE_DM_NAMES_MAX,
-} from '@momo/core/features/inbox/source';
+import {dmRowSource, dmRowWords} from '@momo/core/features/inbox/agentTalks';
+import {mailboxSourceLine} from '@momo/core/features/inbox/source';
 import {
   AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
-  channelLabelParts,
   dmCompany,
   dmCounterpart,
   dmFace,
   idKey,
-  labelSpoken,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {uuidEq, type Channel} from '@momo/core/lib/api';
@@ -63,26 +59,6 @@ function firstInitial(text: string): string {
   return Array.from(trimmed)[0] ?? '';
 }
 
-/**
- * DM 2가지(1:1 상대/나 · 그룹 DM)의 제목 · 출처 · 미리보기 · 얼굴을 정한다(#7511 AC3).
- *
- * - 1:1 DM: 마지막 글이 누구 것이든 제목은 상대 이름(`channelLabel`), 출처는 「DM」.
- *   내 글에만 `inbox.mailbox.previewMine`(「나: …」)을 붙이고 상대 글에는 붙이지 않는다.
- * - 그룹 DM: 제목은 이름 최대 2개 + 남은 인원 수(`inbox.row.dmGroupTitle`),
- *   미리보기에는 글쓴이(`inbox.row.previewAuthor` · 내 글이면 `inbox.mailbox.previewMine`).
- * - 에이전트가 함께 있는 DM(#8126): 제목과 얼굴은 사람의 것이고 에이전트는 이름표(`together`)로 선다. 누가 쓴 글인지는 그룹처럼 미리보기가 말한다.
- */
-export function formatDmGroupTitle(
-  names: readonly string[],
-  formatMessage: FormatMessage,
-): string {
-  if (names.length <= SOURCE_DM_NAMES_MAX) return names.join(', ');
-  return formatMessage('inbox.row.dmGroupTitle', {
-    names: names.slice(0, SOURCE_DM_NAMES_MAX).join(', '),
-    count: names.length - SOURCE_DM_NAMES_MAX,
-  });
-}
-
 function isGroupDmEntry(entry: MailboxEntry, channel: Channel | undefined): boolean {
   if (entry.kind !== 'dm') return false;
   if (entry.source.kind === 'place' && entry.source.place.kind === 'dm') {
@@ -101,7 +77,6 @@ export function mailboxRowView(input: {
   const {entry, formatMessage, directory, channel, selfMemberId} = input;
   // 가린 DM 줄은 제목에 사람 이름이 서지 않는다. 어느 대화인지는 다른 줄처럼 출처가 말한다(웹과 같다).
   const dm = entry.kind === 'dm' && !entry.hidden;
-  const isServerPath = entry.itemId !== undefined;
   const isMine =
     entry.actorMemberId !== undefined && uuidEq(entry.actorMemberId, selfMemberId);
   const groupDm = isGroupDmEntry(entry, channel);
@@ -110,27 +85,15 @@ export function mailboxRowView(input: {
       ? entry.source.place.names
       : [];
   const company = channel ? dmCompany(channel, directory, selfMemberId) : null;
-  const seated = dm && channel && company !== null && company.peopleIds.length > 0 && company.agents.length > 0 ? company.agents : null;
 
-  let title: string;
-  if (dm) {
-    title =
-      groupDm && dmNames.length > 1
-        ? formatDmGroupTitle(dmNames, formatMessage)
-        : seated !== null && dmNames[0] !== undefined
-          ? dmNames[0]
-          : entry.channelLabel;
-  } else {
-    title = entry.actor;
-  }
+  // DM의 이름 · 이름표 · 누가 쓴 글인지는 웹과 같은 코어 함수가 정한다(#7511 AC3, #8126).
+  const words = dm ? dmRowWords({entry, channel, directory, selfMemberId, formatMessage}) : null;
+  const title = words === null ? entry.actor : words.title;
+  const together = channel && words && words.agents.length > 0 ? {channelId: channel.id, agentIds: words.agents.map(agent => agent.id)} : null;
 
   let source: string;
   if (dm) {
-    source = feedChannelSource({
-      channel: {kind: 'dm'},
-      formatMessage,
-      requester: entry.requester,
-    });
+    source = dmRowSource(formatMessage, entry.requester);
   } else if (entry.kind === 'task') {
     const hasPlace = channel !== undefined || entry.channelLabel.trim() !== '';
     const expressionSet = entry.task !== undefined && approvalOpensOnCard(entry.task);
@@ -156,20 +119,7 @@ export function mailboxRowView(input: {
     source = mailboxSourceLine(entry.source, formatMessage, entry.requester);
   }
 
-  let preview = entry.preview;
-  if (dm) {
-    if (isMine) {
-      // 구 서버 후퇴 경로(`dmEntry`)는 이미 `previewMine`을 붙였고, 서버 경로는 원문만 싣는다.
-      preview = isServerPath
-        ? formatMessage('inbox.mailbox.previewMine', {text: entry.preview})
-        : entry.preview;
-    } else if (groupDm) {
-      preview = formatMessage('inbox.row.previewAuthor', {
-        author: entry.actor,
-        text: entry.preview,
-      });
-    }
-  }
+  const preview = words === null ? entry.preview : words.preview;
 
   let lead: FeedLeadSpec;
   if (entry.hidden) {
@@ -238,9 +188,7 @@ export function mailboxRowView(input: {
         : entry.actorIsAgent;
   const spokenActor = rowIsAgent
     ? formatMessage('inbox.row.agentActorAria', {name: title})
-    : seated !== null && channel
-      ? labelSpoken(formatMessage, channelLabelParts(formatMessage, channel, directory, selfMemberId), directory, title)
-      : title;
+    : (words?.spoken ?? title);
 
   // 폰은 서버 · 대체 경로 모두 줄별 안 읽은 수 알약을 쓰지 않으므로(Q7 가 · AC5) 낭독도 점과 일치시킨다.
   // 에이전트 줄은 낭독에 에이전트 표식을 실어 사람과 구분한다(#7512).
@@ -252,7 +200,7 @@ export function mailboxRowView(input: {
 
   return {
     title,
-    ...(seated !== null && channel ? {together: {channelId: channel.id, agentIds: seated.map(agent => agent.id)}} : {}),
+    ...(together ? {together} : {}),
     source,
     time: entry.timeLabel,
     preview,
@@ -335,11 +283,13 @@ function approvalDecisionLabel(
   }
 }
 
-function approvalExecutionLabel(item: FeedItem): string | null {
+/** 승인한 뒤의 실행 상태. 실행 소식이 없으면 코어가 결정(「승인함」)까지만 말하므로, 같은 말을 두 번 세우지 않는다. */
+function approvalExecutionLabel(item: FeedItem, formatMessage: FormatMessage): string | null {
   if (
     item.kind !== 'approval' ||
     item.pending ||
-    item.approvalStatus !== 'approved'
+    item.approvalStatus !== 'approved' ||
+    item.outcome === approvalDecisionLabel(item, formatMessage)
   ) {
     return null;
   }
@@ -366,9 +316,12 @@ export function feedItemRowView(input: {
   item: FeedItem;
   formatMessage: FormatMessage;
   directory: Directory;
+  /** 줄이 온 대화. DM이면 이름 앞에 #을 붙이지 않고 「DM」이라고 한다(#8126). */
+  channel?: Channel;
 }): FeedRowPresentation {
-  const {item, formatMessage, directory} = input;
+  const {item, formatMessage, directory, channel} = input;
   const title = item.actor;
+  const place = feedChannelSource({channel, fallbackChannelName: item.channelLabel, formatMessage});
 
   let source: string;
   let lead: FeedLeadSpec;
@@ -382,7 +335,7 @@ export function feedItemRowView(input: {
     source = hasPlace
       ? formatMessage(
           expressionSet ? 'inbox.row.sourceExpressionSet' : 'inbox.row.sourceApproval',
-          {channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage})},
+          {channel: place},
         )
       : formatMessage(
           expressionSet
@@ -396,7 +349,7 @@ export function feedItemRowView(input: {
     const basePreview = item.detail ? `${item.predicate} · ${item.detail}` : item.predicate;
     if (!item.pending) {
       const decision = approvalDecisionLabel(item, formatMessage);
-      const execution = approvalExecutionLabel(item);
+      const execution = approvalExecutionLabel(item, formatMessage);
       // 결정 결과(승인함 · 거부함 · 만료됨 · 취소됨)를 실행 상태 · 요청보다 먼저 세워
       // 한 줄 줄임표에서도 결과를 바로 읽을 수 있게 한다(#7512).
       preview = [decision, execution, basePreview].filter(Boolean).join(' · ');
@@ -404,9 +357,7 @@ export function feedItemRowView(input: {
       preview = item.outcome ? [basePreview, item.outcome].filter(Boolean).join(' → ') : basePreview;
     }
   } else if (item.kind === 'run') {
-    source = formatMessage('inbox.row.sourceAgent', {
-      channel: feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage}),
-    });
+    source = formatMessage('inbox.row.sourceAgent', {channel: place});
     lead =
       item.actorMemberId !== undefined
         ? {kind: 'member', directory, memberId: item.actorMemberId}
@@ -422,7 +373,7 @@ export function feedItemRowView(input: {
       preview = basePreview;
     }
   } else {
-    source = feedChannelSource({fallbackChannelName: item.channelLabel, formatMessage});
+    source = place;
     lead = item.hidden
       ? HIDDEN_LEAD
       : item.actorMemberId !== undefined
@@ -438,7 +389,7 @@ export function feedItemRowView(input: {
       ? formatMessage('inbox.row.agentActorAria', {name: title})
       : title;
   const decision = approvalDecisionLabel(item, formatMessage);
-  const execution = approvalExecutionLabel(item);
+  const execution = approvalExecutionLabel(item, formatMessage);
   const executionAria =
     execution !== null
       ? formatMessage('inbox.row.executionStatusAria', {status: execution})

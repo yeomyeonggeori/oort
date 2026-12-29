@@ -7,15 +7,18 @@ import {
   externalPresetCards,
   type ExternalDetection,
   type ExternalPresetCard,
+  type ExternalPresetCardId,
 } from "@momo/core/features/hostedAgents/externalPresets";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { GROK_HOSTED_AGENT_ID, hostedAgentFound } from "@momo/core/features/hostedAgents/detect";
-import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useHostedAgentProbe } from "@/features/hostedAgents/useHostedAgentProbe";
 
 // =============================================================================
 // 「다른 곳에서 도는 에이전트」를 고른 뒤, 위저드 앞의 프리셋 고르기 (#3523).
 // 감지는 데스크탑에서만 있고, 웹에서는 추천 없이 같은 프리셋을 그대로 보여 준다.
-// 지원 전 줄(dots)은 숨기지 않고 aria-disabled + 사유로 세운다.
+// 지원 전 줄은 숨기지 않고 aria-disabled + 사유로 세운다. 닷츠는 서버가 로그인으로 붙는
+// 문을 열었을 때 풀린다(#8092). 뮤즈는 서버가 초대를 받을 때만 선다.
 // =============================================================================
 
 function PresetRow({
@@ -23,7 +26,7 @@ function PresetRow({
   onChoose,
 }: {
   card: ExternalPresetCard;
-  onChoose: (id: HostedPresetId) => void;
+  onChoose: (id: ExternalPresetCardId) => void;
 }) {
   const noteId = useId();
   const soon = card.state === "soon";
@@ -34,7 +37,7 @@ function PresetRow({
         aria-disabled={soon || undefined}
         aria-describedby={noteId}
         onClick={() => {
-          if (!soon && card.id !== "dots") onChoose(card.id);
+          if (!soon) onChoose(card.id);
         }}
         data-testid={`external-preset-${card.id}`}
         data-state={card.state}
@@ -78,16 +81,23 @@ export function ExternalPresetPicker({
   onOpenChange,
   onChoose,
   opener,
+  dotsOpen = false,
+  muse = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onChoose: (id: HostedPresetId) => void;
+  onChoose: (id: ExternalPresetCardId) => void;
   opener?: HTMLElement | null;
+  /** 서버가 로그인으로 붙는 문을 열었다. */
+  dotsOpen?: boolean;
+  /** 서버가 초대를 받는다. `blocked`는 초대할 채널이 없는 까닭이다. */
+  muse?: { blocked: PlainMessageKey | null } | null;
 }) {
+  const formatMessage = useFormatMessage();
   const { desktop, ready, probes } = useHostedAgentProbe();
   const detection: ExternalDetection =
     !desktop || !ready ? "unavailable" : hostedAgentFound(probes, GROK_HOSTED_AGENT_ID) ? "detected" : "not-found";
-  const cards = externalPresetCards(detection);
+  const cards = externalPresetCards(detection, dotsOpen ? { formatMessage } : null, muse && { formatMessage, ...muse });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent opener={opener} data-testid="external-preset-picker">

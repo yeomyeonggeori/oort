@@ -500,6 +500,30 @@ describe('행이 말하는 것', () => {
     expect(shrink('한지후 님이 관리')).toBeGreaterThanOrEqual(100);
   });
 
+  // 팀이 함께 쓰는 에이전트에는 주인이 뜻이 없다(#8126, 웹 `MessageRow.agentOwner.test`와 같은 판정). 글 행과 「작업 중」 행이 같다.
+  it.each<[string, Partial<RosterMember>, boolean]>([
+    ['코메토', {defaultIdentity: true, brain: 'instance_default', executionPlace: 'shared_runner'}, false],
+    ['우리 서버가 돌리는 팀 에이전트', {brain: 'team_key', executionPlace: 'shared_runner', classification: 'team', classificationStatus: 'classified'}, false],
+    ['데려온 비서', {brain: 'external', executionPlace: 'external_connection'}, true],
+  ])('글 위의 「○○ 님이 관리」: %s', (_name, over, owned) => {
+    const id = 'cccccccc-2222-4222-8222-cccccccccccc';
+    const directory = makeDirectory([
+      member({id: SELF_ID, displayName: '한지후', handle: 'jihu'}),
+      member({id, displayName: '비서', handle: 'helper', kind: 'agent', ownerHumanId: SELF_ID, ...over}),
+    ]);
+    const rows = [
+      () => renderTimeline({directory, messages: [message(1, {authorMemberId: id})]}),
+      () => render(<WorkingRow memberId={id} directory={directory} />),
+    ];
+    for (const draw of rows) {
+      const screenOf = draw();
+      expect(screenOf.getByText('비서')).toBeTruthy();
+      expect(screenOf.queryAllByText('한지후 님이 관리')).toHaveLength(owned ? 1 : 0);
+      expect(screenOf.queryAllByLabelText(/님이 관리/)).toHaveLength(0);
+      screenOf.unmount();
+    }
+  });
+
   it('「작업 중」 행도 배지 없이 낭독에만 「에이전트」를 말한다 (#4065)', () => {
     render(
       <WorkingRow memberId="cccccccc-1111-4111-8111-cccccccccccc" directory={DIRECTORY} />,

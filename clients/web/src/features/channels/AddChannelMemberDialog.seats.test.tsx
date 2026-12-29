@@ -168,6 +168,8 @@ describe("에이전트 칸: 바로 넣기 후보가 아닌 팀의 바깥 에이�
     expect(one("quick-add-team-section")!.textContent).toContain("팀 에이전트 1");
     expect(words("seat-reads")).toEqual(["#배송의 지난 대화까지 읽어요"]);
     expect(one("outside-seat-row")!.textContent).toContain("뮤즈팀용");
+    // 누구의 것인지도 말한다(#8092).
+    expect(one("outside-seat-owner")!.textContent).toMatch(/^@\S+ · \S+$/);
 
     const add = one("outside-seat-add")!;
     expect(add.textContent).toBe("이 채널에 추가");

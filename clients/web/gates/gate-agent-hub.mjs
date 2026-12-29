@@ -96,7 +96,7 @@ const roster = [
     channelIds: [channelId],
     capabilities: ["github.read", "work.observe"],
     ownerHumanId: memberId,
-    agentModel: "hermes-agent",
+    agentModel: "hermes-default",
     createdAtMs: 0,
     updatedAtMs: 0,
   },
@@ -128,7 +128,7 @@ function profile(id, paused = false) {
         : "조사 범위를 먼저 밝힙니다.",
     modelPref: id.toLowerCase() === agentId.toLowerCase()
       ? "hermes-fast"
-      : "hermes-agent",
+      : "hermes-default",
     effortPref: "high",
     enabledTools: ["github.read"],
     triggers: { mention: true, schedule: { expression: "0 9 * * 1-5" } },
@@ -310,7 +310,7 @@ async function installRoutes(context, timing) {
             provider: "hermes",
             models: [
               {
-                model: "hermes-agent",
+                model: "hermes-default",
                 efforts: ["low", "medium", "high", "xhigh", "max"],
                 defaultEffort: "medium",
               },
@@ -325,7 +325,7 @@ async function installRoutes(context, timing) {
       });
     }
     if (path.endsWith("/allowed-models")) {
-      return json(route, { allowedAgentModels: ["hermes-agent", "hermes-fast"] });
+      return json(route, { allowedAgentModels: ["hermes-default", "hermes-fast"] });
     }
     if (path.endsWith("/profile")) {
       const id = path.split("/").at(-2);

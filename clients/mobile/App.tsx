@@ -5,6 +5,7 @@ import {initialWindowMetrics, SafeAreaProvider} from 'react-native-safe-area-con
 import {LaunchLayer} from './src/boot/LaunchLayer';
 import {useLaunchCovers, useLaunchHold} from './src/boot/launch';
 import {bootSpawnPort} from './src/boot/spawnPort';
+import {useRejoin} from './src/boot/useRejoin';
 import type {Palette} from './src/design/tokens';
 import {useRetainReduceMotion} from './src/lib/useReduceMotion';
 import {BrandAppearance, ThemeProvider, usePalette, useStyles, useTheme} from './src/design/theme';
@@ -144,6 +145,7 @@ function Between(): React.JSX.Element {
 
 function Gate(): React.JSX.Element {
   const {gate, retry} = useAuthGate();
+  const rejoin = useRejoin(gate.kind === 'restoring' && gate.unreachable, retry);
   const formatMessage = useFormatMessage();
   useAppRunsServer(gate.kind);
   if (gate.kind === 'restoring') {
@@ -154,7 +156,7 @@ function Gate(): React.JSX.Element {
     return gate.unreachable ? (
       <Booting
         label={formatMessage(CONNECTION_KEYS.bootUnreachable)}
-        onRetry={retry}
+        onRetry={rejoin}
         testID="session-unreachable"
       />
     ) : (

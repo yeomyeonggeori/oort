@@ -1186,9 +1186,10 @@ async fn seed_dm(
 /// conversation the request can be made in, read off the locked snapshot every writer shares.
 ///
 /// The DM rows are the ones the pure-function test cannot prove: whether the SQL really counts the
-/// active roster and reads the key. A group DM keeps `kind = 'dm'` (ADR-0217's admitted DM exists today,
-/// ADR-0221's `group:` is next), so each of those spellings has its own row and none of them is the
-/// exception. A deleted trigger is a root nobody can reply under — both spellings of "deleted".
+/// people who sit there. Since #8097 (ADR-0148 증보 2026-12-28) that number decides: with at most two of
+/// them the answer stands in the conversation, with three it opens a thread, and a `dm_key` that says
+/// `group:` or `admitted:` decides nothing. So each spelling has a row on either side. A deleted trigger
+/// is a root nobody can reply under — both spellings of "deleted".
 #[tokio::test]
 #[ignore = "requires a live pgvector/pg18 database (docker gate)"]
 async fn t4646_the_snapshot_names_where_the_runs_lines_belong() {
@@ -1203,6 +1204,10 @@ async fn t4646_the_snapshot_names_where_the_runs_lines_belong() {
     let grouped_by_key = seed_dm(&su, &tenant, "group:{id}", 0, false).await;
     let grouped_by_count = seed_dm(&su, &tenant, "dm-{id}", 1, false).await;
     let after_the_third_left = seed_dm(&su, &tenant, "dm-{id}", 1, true).await;
+    let admitted_by_three = seed_dm(&su, &tenant, "admitted:{id}", 2, false).await;
+    let group_of_three = seed_dm(&su, &tenant, "group:{id}", 2, false).await;
+    let three_by_count = seed_dm(&su, &tenant, "dm-{id}", 2, false).await;
+    let group_that_shrank = seed_dm(&su, &tenant, "group:{id}", 2, true).await;
 
     for (label, channel, expect_thread) in [
         ("1:1 DM", one_to_one, false),
@@ -1212,16 +1217,36 @@ async fn t4646_the_snapshot_names_where_the_runs_lines_belong() {
             false,
         ),
         (
-            "an agent admitted into a human DM (ADR-0217)",
+            "two people and an agent they let in (ADR-0217)",
             admitted,
-            true,
+            false,
         ),
         (
-            "a group DM by key (ADR-0221 `group:`)",
+            "a group DM by key (ADR-0221 `group:`) with one person in it",
             grouped_by_key,
+            false,
+        ),
+        (
+            "two people and an agent, and a key that says nothing",
+            grouped_by_count,
+            false,
+        ),
+        (
+            "a group of three people two of whom left",
+            group_that_shrank,
+            false,
+        ),
+        (
+            "three people and an agent they let in",
+            admitted_by_three,
             true,
         ),
-        ("a DM that has three active members", grouped_by_count, true),
+        ("a group DM of three people", group_of_three, true),
+        (
+            "three people and an agent, and a key that says nothing",
+            three_by_count,
+            true,
+        ),
     ] {
         let top = say(&app, &tenant, channel, None, "@hermes 정리해줘").await;
         let expected = expect_thread.then_some(top);
@@ -1237,14 +1262,16 @@ async fn t4646_the_snapshot_names_where_the_runs_lines_belong() {
         );
     }
 
-    // A thread inside a 1:1 DM is still a thread: its root, never the main flow.
-    let dm_root = say(&app, &tenant, one_to_one, None, "DM 안의 글").await;
-    let dm_asked = say(&app, &tenant, one_to_one, Some(dm_root), "@hermes 이어서").await;
-    assert_eq!(
-        trigger_and_root_in(&app, &tenant, one_to_one, Some(dm_asked)).await,
-        (Some(dm_asked), Some(dm_root)),
-        "a request made inside a DM's thread is answered in that thread"
-    );
+    // A thread inside a DM is still a thread, however few people sit there: its root, never the main flow.
+    for dm in [one_to_one, admitted] {
+        let dm_root = say(&app, &tenant, dm, None, "DM 안의 글").await;
+        let dm_asked = say(&app, &tenant, dm, Some(dm_root), "@hermes 이어서").await;
+        assert_eq!(
+            trigger_and_root_in(&app, &tenant, dm, Some(dm_asked)).await,
+            (Some(dm_asked), Some(dm_root)),
+            "a request made inside a DM's thread is answered in that thread"
+        );
+    }
 
     // A top-level request that was deleted while the agent worked is no root: main flow, either spelling.
     for (spelling, set) in [

@@ -36,8 +36,10 @@
     {"id": "group.rename", "who": "person", "does": "PATCH /dms/{ch}", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#a_group_of_two_keeps_its_name"},
     {"id": "room.archive", "who": "person", "does": "the last one leaves", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#a_group_of_two_keeps_its_name"},
     {"id": "agent.seat_request", "who": "person", "does": "calling an agent that does not sit here: the call is a message, and in a new group the room comes first", "inAShutRoom": "refused", "with": "message.send", "test": "momo-server/dm_unavailable_pg#every_door_in_the_list_is_shut_and_says_the_same"},
+    {"id": "agent.seat_call", "who": "person", "does": "POST /channels/{ch}/dm-agents, a call without a message, and POST /channels/{ch}/dm-agent-requests/{admission}/again", "inAShutRoom": "refused", "through": "agent.seat_request", "test": "momo-server/dm_calls_pg#a_room_that_takes_nothing_new_is_not_called_into"},
     {"id": "agent.seat_approve", "who": "person", "does": "the last yes that lets an agent in; the card stays, and no can be said to it", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_lines_pg#an_agent_is_let_in_by_nobody"},
     {"id": "agent.seat_end", "who": "person", "does": "DELETE /channels/{ch}/dm-agents/{agent}", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_lines_pg#an_agent_is_shown_out_and_a_person_leaves"},
+    {"id": "agent.answer_mode", "who": "person", "does": "PUT /channels/{ch}/dm-agents/{agent}/answer-mode; the choice is kept and nothing is said about it", "inAShutRoom": "kept", "through": "server.seat_notice", "test": "momo-server/dm_answers_pg#a_room_that_takes_nothing_new_keeps_the_choice_and_takes_no_line"},
     {"id": "agent.seat_called_off", "who": "person", "does": "a request for a seat that was turned down or ran out", "inAShutRoom": "kept", "test": "momo-server/dm_unavailable_pg#a_seat_that_was_asked_for_can_be_turned_down"},
     {"id": "work.request", "who": "person", "does": "POST /channels/{ch}/agent-runs", "inAShutRoom": "refused", "test": "momo-server/dm_unavailable_pg#what_a_person_asks_of_an_agent_is_something_new"},
     {"id": "work.spawn", "who": "person", "does": "POST /work-spawns, before the computer is told", "inAShutRoom": "refused", "through": "work.session", "test": "momo-server/work_spawn_conformance_pg#a_room_that_takes_nothing_new_starts_no_work"},
@@ -185,7 +187,7 @@
         "deliver_message_via_in_tx": ["message.send"]
       },
       "bins/momo-server/src/routes/dm_agents.rs": {
-        "propose_pre_admission_in_tx": ["agent.seat_request"],
+        "invited_line_in_tx": ["agent.seat_request"],
         "insert_admission_in_tx": ["agent.seat_request", "agent.seat_request", "agent.seat_request"],
         "cancel_unadmitted_in_tx": ["agent.seat_called_off"],
         "vote_in_tx": ["agent.seat_approve", "agent.seat_approve", "agent.seat_approve"],

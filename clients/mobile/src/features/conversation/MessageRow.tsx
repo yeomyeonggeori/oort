@@ -347,6 +347,7 @@ import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
 import {MemoryReceiptChip} from '../memory/MemoryReceiptChip';
 import {MessageRunStatus, mayHaveException} from '../agents/MessageRunStatus';
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import type {TriggerChip} from '@momo/core/features/agents/triggerChip';
 import {useOpenDecisionStage} from '../decisionStage/openDecisionStage';
 import {RequestStatusChip} from '../agents/RequestStatusChip';
@@ -867,10 +868,8 @@ function Author({
     formatMessage(missingMemberLabelKey(directory)),
   );
   const isAgent = overrideName === undefined && member?.kind === 'agent';
-  const owner =
-    isAgent && member?.ownerHumanId
-      ? memberFor(directory, member.ownerHumanId)
-      : null;
+  // 팀이 함께 쓰는 에이전트에는 주인이 뜻이 없다. 사람이 데려온 비서만 주인의 이름을 단다(#8126, 웹과 같은 판정).
+  const owner = isAgent && member ? agentOwnerName(member, directory) : null;
   const content = (
     <>
       <Text
@@ -894,7 +893,7 @@ function Author({
       ) : null}
       {owner ? (
         <Text style={styles.authorMeta} numberOfLines={1}>
-          {formatMessage('chat.row.owner', { name:owner.displayName})}
+          {formatMessage('chat.row.owner', {name: owner})}
         </Text>
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
@@ -2773,6 +2772,11 @@ export interface MessageRowProps {
    */
   replyParent?: Message | null;
   /**
+   * 바로 위에 선 글이 이 답의 원글이다(#8126). 답글 줄은 방금 읽은 글을 한 번 더 보여 줄 뿐이라 그리지도 읽지도 않는다. 스레드로 가는 문(행을 누름)은 그대로다:
+   * `replyParent` 를 비우면 그 문까지 닫힌다.
+   */
+  replyHomeRedundant?: boolean;
+  /**
    * The message this one QUOTES (ADR-0148 `reply_to_id`), already resolved.
    *
    * A different device from `replyParent` and never a substitute for it — see
@@ -2968,6 +2972,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   actions,
   rollup: rollupOverride,
   replyParent,
+  replyHomeRedundant = false,
   quote,
   quoteRedundant = false,
   quoteAttachmentCount,
@@ -3327,7 +3332,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   }, [isHeld, renotifyInline, renotifyState.notice]);
   // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
-    isMarkedReply && !deleted && message.rootId !== undefined
+    isMarkedReply && !deleted && !replyHomeRedundant && message.rootId !== undefined
       ? verdictOf(message.rootId) !== null ? formatMessage('moderation.hidden.replied') : replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
           directory,
           myMemberId: readerId,
@@ -4248,7 +4253,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             본문 **위**에 온다 — 맥락은 내용보다 먼저 읽혀야 이 줄이 무엇에 대한
             답인지 알고 본문을 읽는다. 삭제된 행에는 붙이지 않는다: 묘비는
             메시지에 대한 서술이지 메시지가 아니다. */}
-        {isMarkedReply && !deleted && message.rootId !== undefined ? (
+        {isMarkedReply && !deleted && !replyHomeRedundant && message.rootId !== undefined ? (
           <ReplyHomeLine
             rootId={message.rootId}
             root={replyParent ?? null}
@@ -5097,6 +5102,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   actions: true,
   rollup: true,
   replyParent: true,
+  replyHomeRedundant: true,
   quote: true,
   quoteRedundant: true,
   quoteAttachmentCount: true,
@@ -5197,6 +5203,7 @@ export function sameMessageRowProps(
     sameHiddenRun(a.hidden, b.hidden) &&
     a.reveal === b.reveal &&
     a.replyParent === b.replyParent &&
+    (a.replyHomeRedundant ?? false) === (b.replyHomeRedundant ?? false) &&
     sameChips(a.chips, b.chips) &&
     sameRollup(a.rollup, b.rollup) &&
     sameQuote(a.quote, b.quote) &&
@@ -5485,9 +5492,7 @@ export function WorkingRow({
     formatMessage(missingMemberLabelKey(directory)),
   );
   const member = memberFor(directory, memberId);
-  const owner = member?.ownerHumanId
-    ? memberFor(directory, member.ownerHumanId)
-    : null;
+  const owner = member ? agentOwnerName(member, directory) : null;
   return (
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
@@ -5513,7 +5518,7 @@ export function WorkingRow({
           ) : null}
           {owner ? (
             <Text style={styles.authorMeta} numberOfLines={1}>
-              {formatMessage('chat.row.owner', { name:owner.displayName})}
+              {formatMessage('chat.row.owner', {name: owner})}
             </Text>
           ) : null}
         </View>

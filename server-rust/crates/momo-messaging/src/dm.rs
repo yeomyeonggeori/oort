@@ -84,6 +84,16 @@ pub const GROUP_DM_DEFAULT_MAX_PER_DAY: u32 = 60;
 pub const GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY: u32 = 5;
 /// Default cap on distinct live DM rooms with pending agent admission requests per creator (ADR-0221 D2 ③).
 pub const GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS: u32 = 3;
+/// How long a call into a DM that already exists waits for the people there: a day (ADR-0217 증보 2, #8126).
+pub const DM_CALL_WAIT: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+/// How long the request for an agent chosen while a group is being made waits (ADR-0221 D6).
+pub const GROUP_DM_CREATION_CALL_WAIT: std::time::Duration =
+    std::time::Duration::from_secs(15 * 60);
+/// Where a DM agent request was raised: this key of its approvals' payload, written by the server alone. A request
+/// without it was raised while its group was made, or before the key was there.
+pub const DM_ADMISSION_RAISED_IN_KEY: &str = "raised_in";
+/// [`DM_ADMISSION_RAISED_IN_KEY`] of a request raised in a DM that existed: by `@`, without a message, or asked again.
+pub const DM_ADMISSION_RAISED_IN_CONVERSATION: &str = "conversation";
 /// Window width of the hourly group DM creation cap in seconds (1 hour).
 pub const GROUP_DM_HOURLY_WINDOW_SECS: u64 = 3600;
 /// Window width of the daily and pair group DM creation caps in seconds (24 hours).
@@ -113,9 +123,12 @@ pub const GROUP_DM_SILENT_SYSTEM_KINDS: &[&str] = &[
 pub const DM_SYSTEM_KIND_AGENT_MEMBERSHIP: &str = "dm_agent_membership";
 pub const DM_AGENT_MEMBERSHIP_EVENT_JOINED: &str = "joined";
 pub const DM_AGENT_MEMBERSHIP_EVENT_REMOVED: &str = "removed";
+/// Somebody chose when a seated agent answers in this conversation (증보 2026-12-28, #8097).
+pub const DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE: &str = "answer_mode";
 pub const DM_AGENT_MEMBERSHIP_SILENT_EVENTS: &[&str] = &[
     DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+    DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE,
 ];
 
 /// A direct-message channel as the DM surface projects it (Swift `ChannelDTO`
@@ -987,6 +1000,9 @@ async fn check_group_dm_db_window_caps_in_tx(
 /// Matches `routes::dm_agents::propose_in_tx`'s pending-request definition and
 /// filters on `requested_by = actor_member_id` so another member's pending
 /// request in an old room cannot DoS this creator.
+///
+/// Only what making a group raises counts (#8126, ADR-0217 증보 2): a call in a DM that exists waits a day
+/// ([`DM_CALL_WAIT`]), and three of those would keep their caller from making any group for that day.
 async fn check_group_dm_pending_admission_rooms_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1014,7 +1030,8 @@ async fn check_group_dm_pending_admission_rooms_in_tx(
                  WHERE a.workspace_id = d.workspace_id \
                    AND a.channel_id = d.channel_id \
                    AND a.payload->>'dm_admission_id' = d.id::text \
-                   AND a.status IN ('rejected', 'expired', 'cancelled') \
+                   AND (a.status IN ('rejected', 'expired', 'cancelled') \
+                        OR a.payload->>$4 = $5) \
               ) \
             GROUP BY d.channel_id \
          ), \
@@ -1031,6 +1048,8 @@ async fn check_group_dm_pending_admission_rooms_in_tx(
     .bind(workspace_id)
     .bind(actor_member_id)
     .bind(offset)
+    .bind(DM_ADMISSION_RAISED_IN_KEY)
+    .bind(DM_ADMISSION_RAISED_IN_CONVERSATION)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -1926,8 +1945,8 @@ mod tests {
         let events: BTreeSet<&str> = DM_AGENT_MEMBERSHIP_SILENT_EVENTS.iter().copied().collect();
         assert_eq!(
             events,
-            BTreeSet::from(["joined", "removed"]),
-            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the two ADR-0217 outcome events"
+            BTreeSet::from(["joined", "removed", "answer_mode"]),
+            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the three ADR-0217 outcome events"
         );
         assert_eq!(events.len(), DM_AGENT_MEMBERSHIP_SILENT_EVENTS.len());
     }

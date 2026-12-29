@@ -962,16 +962,7 @@ pub async fn speaks_to_another_in_tx(
     let Some(body) = body.filter(|body| body.contains('@')) else {
         return Ok(found);
     };
-    let roster: Vec<(Uuid, String, String, Vec<String>)> = sqlx::query_as(
-        "SELECT m.id, m.handle, m.display_name, \
-                COALESCE((SELECT array_agg(a.alias_norm) FROM member_handle_alias a \
-                           WHERE a.workspace_id = m.workspace_id AND a.member_id = m.id), \
-                         '{}'::text[]) \
-           FROM member m WHERE m.workspace_id = $1 AND m.deleted_at IS NULL",
-    )
-    .bind(workspace_id)
-    .fetch_all(&mut *conn)
-    .await?;
+    let roster = names_of_the_workspace_in_tx(conn, workspace_id).await?;
     let (mut listeners, mut authors, mut theirs) = (Vec::new(), Vec::new(), Vec::new());
     for (id, handle, display_name, aliases) in roster {
         let names = if id == listener {
@@ -987,6 +978,68 @@ pub async fn speaks_to_another_in_tx(
     found.calls = calls_one_of(&body, &theirs, &[listeners.as_slice(), &authors].concat());
     found.calls_listener = calls_one_of(&body, &listeners, &[theirs, authors].concat());
     Ok(found)
+}
+
+/// The id, the handle, the display name and the aliases of everybody in the workspace.
+async fn names_of_the_workspace_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Vec<(Uuid, String, String, Vec<String>)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT m.id, m.handle, m.display_name, \
+                COALESCE((SELECT array_agg(a.alias_norm) FROM member_handle_alias a \
+                           WHERE a.workspace_id = m.workspace_id AND a.member_id = m.id), \
+                         '{}'::text[]) \
+           FROM member m WHERE m.workspace_id = $1 AND m.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Whom of `listeners` (each with their names) does `text` call first with an `@`, words attached to the name or not:
+/// 「@코메토야」 (#8097)?
+///
+/// The same reading as [`speaks_to_another_in_tx`]: where a longer name of somebody else in the workspace stands there,
+/// that one was called. The workspace is asked for its names only when one of the listeners' follows an `@`.
+pub async fn first_called_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    text: &str,
+    listeners: &[(Uuid, Vec<String>)],
+) -> Result<Option<Uuid>, DbError> {
+    let ids: Vec<Uuid> = listeners.iter().map(|(id, _)| *id).collect();
+    if first_called(text, listeners, &ids).is_none() {
+        return Ok(None);
+    }
+    let everybody: Vec<(Uuid, Vec<String>)> = names_of_the_workspace_in_tx(conn, workspace_id)
+        .await?
+        .into_iter()
+        .map(|(id, handle, display_name, mut names)| {
+            names.extend([handle, display_name]);
+            (id, names)
+        })
+        .collect();
+    Ok(first_called(text, &everybody, &ids))
+}
+
+/// The first `@` in `text` that calls one of `listeners`. The longest of the names that fit was called; where a listener
+/// shares it with somebody, the listener was, as [`calls_one_of`] has it.
+fn first_called(text: &str, names: &[(Uuid, Vec<String>)], listeners: &[Uuid]) -> Option<Uuid> {
+    let text = text.to_lowercase();
+    let names: Vec<(Uuid, String)> = names
+        .iter()
+        .flat_map(|(id, names)| names.iter().map(|name| (*id, name.trim().to_lowercase())))
+        .filter(|(_, name)| !name.is_empty())
+        .collect();
+    text.match_indices('@').find_map(|(at, _)| {
+        names
+            .iter()
+            .filter(|(_, name)| starts_with_name(&text[at + 1..], name))
+            .max_by_key(|(id, name)| (name.len(), listeners.contains(id)))
+            .map(|(id, _)| *id)
+            .filter(|id| listeners.contains(id))
+    })
 }
 
 /// Is one of `theirs` called with an `@` in `text`? `others` are the names of everybody else.
@@ -1018,7 +1071,7 @@ fn calls_one_of(text: &str, theirs: &[String], others: &[String]) -> bool {
 
 /// `text` begins with `name`, and the name ends there: at a mention's boundary, or where a script that writes
 /// particles and titles onto a name goes on.
-fn starts_with_name(text: &str, name: &str) -> bool {
+pub(crate) fn starts_with_name(text: &str, name: &str) -> bool {
     text.strip_prefix(name).is_some_and(|rest| {
         rest.chars().next().is_none_or(|next| {
             is_mention_boundary(next)
@@ -1129,6 +1182,40 @@ mod tests {
             &names(&["지은"]),
             &names(&["지은"])
         ));
+    }
+
+    /// #8097: of several agents one message wakes one, the one it calls first.
+    #[test]
+    fn the_first_of_the_listeners_that_is_called_is_the_one() {
+        let [cometto, luna, bot, author] = [1, 2, 3, 4].map(Uuid::from_u128);
+        let everybody: Vec<(Uuid, Vec<String>)> = [
+            (cometto, vec!["코메토", "oort-helper", "oort"]),
+            (luna, vec!["루나", "luna", " "]),
+            (bot, vec!["코메토비서", "secretary"]),
+            (author, vec!["지은"]),
+        ]
+        .map(|(id, names)| (id, names.into_iter().map(str::to_string).collect()))
+        .into();
+        for (text, called) in [
+            ("@코메토야 내일은?", Some(cometto)),
+            // An `@` is put there to call, so no ending is looked at. Without one, 「코메토아」 calls nobody.
+            ("@코메토아 이거 봐", Some(cometto)),
+            ("@코메토가 봐 줘", Some(cometto)),
+            ("이거 봐 줘 @oort야", Some(cometto)),
+            ("@지은 말고 @루나야 네가 해 줘", Some(luna)),
+            ("@루나야 @코메토야", Some(luna)),
+            ("@코메토비서야 내일은?", None),
+            ("@코메토비서야 말고 @코메토야", Some(cometto)),
+            ("코메토야 내일은?", None),
+            ("@아무도아님 봐", None),
+            ("@", None),
+        ] {
+            assert_eq!(
+                first_called(text, &everybody, &[luna, cometto]),
+                called,
+                "{text}"
+            );
+        }
     }
 
     #[test]

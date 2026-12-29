@@ -6110,6 +6110,13 @@
         status:
           type: string
           enum: [queued, running, awaiting_approval, paused, succeeded, failed, cancelled, timed_out]
+        endReason:
+          type: string
+          description: >
+            Machine code the server wrote for a finished run, as in `AgentRunProgress`;
+            never agent-supplied text. Absent otherwise. A `cancelled` run with
+            `stayed_quiet` was not cancelled by anybody: the team AI had nothing to say
+            to a line that did not call it (ADR-0217).
         startedAtMs: {type: integer, format: int64}
         finishedAtMs: {type: integer, format: int64}
         createdAtMs: {type: integer, format: int64}
@@ -6699,7 +6706,7 @@
     WorkspaceActionId:
       type: string
       description: >
-        `dm.agent.admit` is raised only by the server after a human DM mention,
+        `dm.agent.admit` is raised only by the server when a person calls an agent into a DM,
         with one approval per other human participant (ADR-0217); agents cannot propose it.
         The closed set of workspace actions an agent may propose (ADR-0186 D1).
         The canonical list is `momo_agent::actions::ACTIONS`; this enum and that

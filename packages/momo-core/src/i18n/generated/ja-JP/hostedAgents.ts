@@ -3,6 +3,167 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT アプリ"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "管理"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "の"
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "連れてくる"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "oort の AI › 外部接続 › 個人アシスタントで Dots を連れてきてから、ChatGPT で「接続」をもう一度押してください。"
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "承認すると ChatGPT を開く確認が出ます。「開く」まで押すと完了です。"
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "承認すると、このワークスペースのシグナルもオンになります。呼ぶと、ログインで接続したアプリに知らせます。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "承認すると、このワークスペースのシグナルもオンになります。呼ぶと、ログインで接続したアプリに知らせます。接続済みのアプリ"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件にも知らせます。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "ChatGPT で「接続」をもう一度押してください。"
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "接続が切れました"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "まだ入っていません"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT を開く"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "アドレスを入れてあれば、ChatGPT で「接続」を押すだけです。"
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "カスタム MCP サーバーの追加を選び、開いた oort の画面で承認すると入ります。"
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "ChatGPT アプリ › プラグイン › 追加にこのアドレスを入れます"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "ChatGPT を開く確認で「開く」まで押すと完了です。"
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "ブラウザで「開く」を押してください"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "選んだチャンネルの過去の会話まで · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "再接続"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "接続を作成できませんでした。このサーバーは今 Dots を受け付けていません。"
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "時間が過ぎました"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "再接続してから、ChatGPT で「接続」を押してください。"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -3148,7 +3309,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "既存の承認経路または接続設定で読み取り範囲を確認するまで直接追加できません。"
+      "value": "すぐには追加できません · 承認カードか接続設定で読み取り範囲を確認してください。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

@@ -41,7 +41,7 @@ describe("셸의 표와 코어의 표", () => {
 describe("결과는 이 맥 밖으로 나가지 않는다", () => {
   const WS = "00000000-0000-7000-8000-000000000001";
   const session = {
-    session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS } },
+    session: { member: { id: "00000000-0000-7000-8000-000000000101", workspaceId: WS, displayName: "이서연", handle: "seoyeon" } },
     workspaceId: WS,
   } as unknown as SessionContextValue;
 

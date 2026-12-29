@@ -39,7 +39,7 @@ function doorServer({rooms = [PLAIN, DUO, SHIP], role = 'admin', dmAgents, add, 
   const here: Record<string, string[]> = {[ME]: ['ch-ship'], [ROUTE]: ['ch-ship'], [JIAN]: ['ch-ship'], [COMETTO]: [], [DOTS]: [], [PICKLE]: []};
   const state = world({
     role, crew, rooms: rooms.map(room => ({...room})),
-    seats: {[JIAN]: {handle: 'jian', role: 'admin', channelIds: here[JIAN]}, [ROUTE]: {handle: 'route', channelIds: here[ROUTE]}, [COMETTO]: {handle: 'cometto', channelIds: here[COMETTO]}, [ME]: {channelIds: here[ME]}, [DOTS]: {channelIds: here[DOTS]}, [PICKLE]: {channelIds: here[PICKLE]}},
+    seats: {[JIAN]: {handle: 'jian', role: 'admin', channelIds: here[JIAN]}, [ROUTE]: {handle: 'route', channelIds: here[ROUTE]}, [COMETTO]: {handle: 'cometto', executionPlace: 'same_server', channelIds: here[COMETTO]}, [ME]: {channelIds: here[ME]}, [DOTS]: {channelIds: here[DOTS]}, [PICKLE]: {channelIds: here[PICKLE]}},
   });
   const link = (agentMemberId: string) => ({
     id: `c-${agentMemberId}`, agentMemberId, status: 'active', authMode: 'static_bearer', audience: '/v1/mcp/agent-port', approvedChannelIds: [], approvedScopes: [...HOSTED_AGENT_SCOPES], createdAtMs: 1, updatedAtMs: 1,

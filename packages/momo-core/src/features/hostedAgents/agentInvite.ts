@@ -4,7 +4,8 @@ import { uuidEq, type Channel, type Message, type RosterMember } from "../../lib
 import { directionParticle, takesFinalForm } from "../../lib/koreanParticle";
 import { arrayField, num, record, str, stringArrayField } from "../../lib/wire";
 import { GROUP_MENTION_TOKEN_RE } from "../timeline/mentionRenotify";
-import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "./externalPresets";
+import { numberedAgentHandle, type AgentNameOwner } from "../agents/ownedAgentName";
+import { assistantName, isAssistantKind, numberedIdentitySeed, outsideAgentSeed, type AssistantKind } from "./externalPresets";
 import { boundedLabel, hasFullHostedAccess, type HostedAgentConnection } from "./model";
 import { agentPortEndpoint, type HostedPresetId } from "./presets";
 import { hasChannelGuests } from "./quickAdd";
@@ -100,6 +101,23 @@ export function knownAgentInviteBlock(
   return hasChannelGuests(members, channel.id) ? "has_guests" : null;
 }
 
+/** 초대를 시작할 채널이나, 그런 채널이 없는 까닭. */
+export type AgentInviteStart = { channel: { id: string; name: string } } | { reason: AgentInviteChannelReason };
+
+/** 채널 밖에서 시작하는 초대의 첫 채널: 내가 있고 초대할 수 있는 첫 공개 채널이다. 창 안에서 바꿀 수 있다. */
+export function agentInviteStart(
+  channels: readonly Pick<Channel, "id" | "kind" | "name" | "browseListed" | "archivedAtMs">[],
+  members: readonly RosterMember[],
+  viewerId: string
+): AgentInviteStart {
+  const viewer = members.find((member) => uuidEq(member.id, viewerId));
+  const seated = channels.filter((channel) => viewer?.channelIds.some((id) => uuidEq(id, channel.id)));
+  const blocks = seated.map((channel) => knownAgentInviteBlock(channel, members));
+  const first = seated[blocks.indexOf(null)];
+  if (first !== undefined) return { channel: { id: first.id, name: first.name ?? "" } };
+  return { reason: blocks.includes("has_guests") ? "has_guests" : "not_listed" };
+}
+
 export type AgentInviteFailure =
   /** 서버가 이름 붙인 거절. 만든 것은 없다. */
   | { kind: "refused"; code: string; reason: AgentInviteChannelReason | null }
@@ -178,8 +196,16 @@ export function isAgentInviteSwitchedOff(failed: AgentInviteFailure): boolean {
 
 // ---- 종류와 이름 --------------------------------------------------------------
 
-export const AGENT_INVITE_KINDS = ["hermes", "grok", "generic"] as const;
-export type AgentInviteKind = (typeof AGENT_INVITE_KINDS)[number];
+/** 멤버 추가 창이 줄로 세우는 종류. 닷츠는 초대가 아니라 로그인으로 붙어서 여기 없다: 그 줄은 서버가 문을 열었을 때 창이 따로 세운다. */
+export const AGENT_INVITE_KINDS = ["muse", "hermes", "grok", "generic"] as const;
+/** 초대 창이 받는 종류. 그 밖의 비서(닷츠 · 피클)는 그 비서를 아는 자리가 연다. */
+export type AgentInviteKind = (typeof AGENT_INVITE_KINDS)[number] | AssistantKind;
+
+/** 종류의 이름. 창의 제목과 목록의 줄이 부른다. */
+export function agentInviteKindName(formatMessage: LocaleService["formatMessage"], kind: AgentInviteKind): string {
+  if (kind === "hermes") return "Hermes";
+  return isAssistantKind(kind) ? assistantName(formatMessage, kind) : formatMessage("hostedAgents.quickAdd.guideGenericName");
+}
 
 /** 초대 대신 지금의 연결 창으로 갈 때의 종류. 그 창은 Hermes를 따로 다루지 않는다. */
 export function agentInviteFallbackPreset(kind: AgentInviteKind): HostedPresetId {
@@ -193,18 +219,17 @@ export interface AgentInviteDraft {
   base?: string;
 }
 
-/** 종류에서 채운 이름과 핸들. 겹치면 둘에 같은 번호를 붙인다. */
+/** 종류에서 채운 이름과 핸들. 비서는 주인의 것이다(「이서연의 뮤즈」). 겹치면 둘에 같은 번호를 붙인다. */
 export function agentInviteSeed(
   kind: AgentInviteKind,
   formatMessage: LocaleService["formatMessage"],
-  members: readonly { displayName: string; handle: string }[]
+  members: readonly { displayName: string; handle: string }[],
+  owner: AgentNameOwner
 ): AgentInviteDraft {
-  const preset = agentInviteFallbackPreset(kind);
-  const name = kind === "hermes" ? "Hermes" : formatMessage(IDENTITY_NAME_KEY[preset]);
   const { displayName, handle } =
     kind === "hermes"
-      ? numberedIdentitySeed("generic", name, members, 1, "hermes")
-      : numberedIdentitySeed(preset, name, members);
+      ? numberedIdentitySeed("generic", "Hermes", members, 1, "hermes")
+      : outsideAgentSeed(kind, formatMessage, owner, members);
   return { displayName, handle };
 }
 
@@ -222,6 +247,8 @@ function handleRootOf(name: string): string | null {
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
+    // 「Seoyeon's Muse」는 `seoyeon-muse`다.
+    .replace(/['’]s(?![a-z0-9])/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+/, "")
     .slice(0, HANDLE_ROOT_MAX)
@@ -238,7 +265,7 @@ type Named = { handle: string; aliases?: readonly string[] };
 function freeHandle(base: string, members: readonly Named[], from = 1): string {
   const taken = new Set(members.flatMap((member) => [member.handle.trim().toLowerCase(), ...(member.aliases ?? [])]));
   for (let number = from; ; number += 1) {
-    const handle = number === 1 ? base : `${base}-${number}`;
+    const handle = numberedAgentHandle(base, number);
     if (!taken.has(handle)) return handle;
   }
 }
@@ -271,7 +298,8 @@ export function reinvitedAgentDraft(
 
 /** `base`에 붙은 번호. 붙지 않았으면 1이다. */
 function handleNumber(handle: string, base: string): number {
-  return handle.startsWith(`${base}-`) ? Number(HANDLE_NUMBER.exec(handle)?.[1] ?? 1) : 1;
+  const number = Number(HANDLE_NUMBER.exec(handle)?.[1] ?? 1);
+  return numberedAgentHandle(base, number) === handle ? number : 1;
 }
 
 /**
@@ -279,12 +307,12 @@ function handleNumber(handle: string, base: string): number {
  * 사람이 지은 이름(「Claude 4」)은 번호로 끝나도 그대로 둔다.
  */
 export function nextAgentInviteDraft(draft: AgentInviteDraft): AgentInviteDraft {
-  if (draft.base !== undefined) return { ...draft, handle: `${draft.base}-${handleNumber(draft.handle, draft.base) + 1}` };
+  if (draft.base !== undefined) return { ...draft, handle: numberedAgentHandle(draft.base, handleNumber(draft.handle, draft.base) + 1) };
   const number = Number(HANDLE_NUMBER.exec(draft.handle)?.[1] ?? 1);
   const next = number + 1;
   const nameNumber = ` ${number}`;
   return {
-    handle: `${draft.handle.replace(HANDLE_NUMBER, "")}-${next}`,
+    handle: numberedAgentHandle(draft.handle.replace(HANDLE_NUMBER, ""), next),
     displayName: draft.displayName.endsWith(nameNumber) ? `${draft.displayName.slice(0, -nameNumber.length)} ${next}` : draft.displayName,
   };
 }

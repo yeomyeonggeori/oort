@@ -587,6 +587,24 @@ describe('탭과 + (ADR-0189 D1, #2750 · #8126)', () => {
     expect(screen.getByTestId('new-dm-empty')).toHaveTextContent("'없는사람'에 맞는 사람이 없어요");
   });
 
+  it('「새 DM」 의 에이전트 줄은 데려온 사람의 이름까지 말하고, 사람의 줄은 지금 그대로다 (#8092)', async () => {
+    const agent = ROSTER[1] as {ownerHumanId?: string; executionPlace?: string};
+    Object.assign(agent, {ownerHumanId: PERSON_ID, executionPlace: 'external_connection'});
+    try {
+      installFetch();
+      await renderReady();
+      openMenu();
+      fireEvent.press(screen.getByTestId('plus-menu-dm'));
+      const row = await screen.findByTestId('new-dm-person-kim-intern');
+      expect(row).toHaveTextContent(/@kim-intern · 에이전트 · 박세은/);
+      expect(row.props.accessibilityLabel).toContain('@kim-intern, 에이전트, 박세은');
+      expect(screen.getByTestId('new-dm-person-seeun')).toHaveTextContent(/@seeun · 사람$/);
+    } finally {
+      delete agent.ownerHumanId;
+      delete agent.executionPlace;
+    }
+  });
+
   it('+ → 「새 DM」 → 사람을 고르면 DM 을 열고 그 대화로 간다', async () => {
     const fetchMock = installFetch();
     await renderReady();

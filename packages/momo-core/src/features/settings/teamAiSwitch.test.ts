@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/api";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
+import { TEAM_AI_NEXT_STEP_COPY } from "./teamAiNextStep";
 import { patchTeamAiRoles, teamAiRolesNotice, TEAM_AI_NOTICE_VERSION } from "./teamAiRoles";
 import {
   classifyTeamAiProbe,
@@ -172,6 +173,17 @@ describe("스위치 설명은 사용량 한도가 기본으로 없다는 사실�
     expect(description).not.toContain("상한");
     expect(description).toContain("정하지 않으면 없");
     expect(description).toContain("「사용 한도」");
+  });
+});
+
+// 1:1과 두 사람 대화에서는 앞글이 함께 간다(#8097, ADR-0201 증보 2026-12-28). 「한 개」 · 「보내지 않아요」는 그때부터 거짓이다.
+describe("모델에 보내는 것을 말하는 두 문장", () => {
+  it("1:1과 두 사람 대화의 앞글을 말하고, 보내지 않는다고 하지 않는다", () => {
+    for (const sentence of [teamAiSwitchDescription("비서봇"), TEAM_AI_NEXT_STEP_COPY.sendsLine]) {
+      expect(sentence).toContain("1:1과 두 사람 대화에서는 부른 사람이 앞서 쓴 글과 거기에 한 답도 함께 보내요.");
+      expect(sentence).toContain("부른 사람이 볼 수 있는");
+      expect(sentence).not.toMatch(/한 개|목록만|보내지 않아요/);
+    }
   });
 });
 

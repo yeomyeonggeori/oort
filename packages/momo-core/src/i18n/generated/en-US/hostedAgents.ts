@@ -9,6 +9,176 @@ export const catalog: MessageCatalog = {
       "value": "ChatGPT app"
     }
   ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "Manage"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "Bring over"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "Bring Dots over in oort under AI › External connections › Personal assistants, then press “Connect” in ChatGPT again."
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "After you approve, a prompt asks to open ChatGPT. Press “Open” to finish."
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approving also turns on signals for this workspace. Calling an agent notifies the apps that signed in."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approving also turns on signals for this workspace. Calling an agent notifies the apps that signed in, including "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " already connected app."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approving also turns on signals for this workspace. Calling an agent notifies the apps that signed in, including "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " already connected apps."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "Press “Connect” in ChatGPT again."
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "Disconnected"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "Not in yet"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "Open ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "Already added the address? Just press “Connect” in ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "Choose “Add custom MCP server”, then approve on the oort screen that opens."
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "In the ChatGPT app, add this address under Plugins › Add"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "A prompt asks to open ChatGPT. Press “Open” and you’re done."
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "Press “Open” in your browser"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "Reads past messages in the channels you pick · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconnect"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "Couldn’t create the connection. This server isn’t accepting Dots right now."
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "Time ran out"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "Reconnect here, then press “Connect” in ChatGPT."
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -3271,7 +3441,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "Quick-add is disabled · Verify the read scope through the existing approval flow or connection settings."
+      "value": "It can’t be added right away · Check what it can read on the approval card or in connection settings."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [

@@ -1,3 +1,7 @@
+import { isTeamMemoryAdminRole } from "../memory/agentGrantsModel";
+import type { TeamMemoryAdminNotice } from "./serverInbox";
+import { projectSignalInboxItems, type ProjectSignalInboxOptions, type ServerInboxSignalItem } from "./signalInbox";
+
 // =============================================================================
 // 「나에게 필요한 일」 수 (#3337, 사이드바·알림 시안 §1.1). 순수 판정.
 //
@@ -16,6 +20,9 @@
 //   ⑤ 내가 초대해 들어온 에이전트 가운데 아직 안 읽은 알림(#8079, 알림 id로 센다). 멘션과 같은 줄이라 함께 센다.
 //      합에만 든다: 읽음으로 닫히는 일이라 「결정으로만 닫히는 일」(`approvals`)에도, 받아야 닫히는 ④에도 섞지 않는다.
 //   ⑥ 처리함에 열려 있는 신고(ADR-0241 D11, 관리자와 소유자만). 서버가 나에게 보이는 것만 센 수를 그대로 쓴다. ⑤처럼 합에만 든다.
+//   ⑦ 나에게 온 신호와 아직 안 읽은 팀 기억 알림(#8126). 인박스의 「처리할 일」에 줄로 서는 것이라 함께 센다: 답할 것의 수는 인박스 한 곳에
+//      있고(ADR-0222 K8), 그 수가 같은 이름의 묶음과 다르면 하나는 거짓이다.
+// 「처리할 일」 칩과 묶음의 수는 이 가운데 ① ② ④ ⑦이다(`needsMeTodo`). 멘션과 신고는 제 칩이 센다.
 // 리마인더는 인박스 탭의 일이지만 이 수에는 넣지 않는다(결재 범위: 승인·확인+응답 필요+멘션+온 업무+들어온 에이전트).
 //
 // 일반 안 읽음(호박 알약)과 활동(일어난 일 기록)은 이 수에 들어오지 않는다.
@@ -36,6 +43,9 @@ export interface NeedsMeInput {
   unreadArrivalIds?: readonly string[];
   /** 내가 볼 수 있는 열린 신고의 수. 주지 않으면 없는 것이다. */
   openReports?: number;
+  /** 나에게 온 신호와 안 읽은 팀 기억 알림의 id(`waitingSignalIds` · `waitingNoticeIds`). 주지 않으면 없는 것이다. */
+  signalIds?: readonly string[];
+  noticeIds?: readonly string[];
 }
 
 export interface NeedsMe {
@@ -43,7 +53,28 @@ export interface NeedsMe {
   panes: number;
   mentions: number;
   arrivals: number;
+  /** 나에게 온 신호와 안 읽은 팀 기억 알림. */
+  signals: number;
   total: number;
+}
+
+/** 「처리할 일」의 수. 칩과 묶음 머리가 같은 것을 센다. */
+export function needsMeTodo(needs: Pick<NeedsMe, "approvals" | "arrivals"> & Partial<Pick<NeedsMe, "panes" | "signals">>): number {
+  return needs.approvals + needs.arrivals + (needs.panes ?? 0) + (needs.signals ?? 0);
+}
+
+/** 아직 사람을 기다리는 신호. 인박스의 줄과 같은 판정이다(담당 · 채널 접근 · 끝났는가). */
+export function waitingSignalIds(signals: readonly ServerInboxSignalItem[], options: ProjectSignalInboxOptions): string[] {
+  return projectSignalInboxItems(signals, options).flatMap((signal) => (signal.settled ? [] : [signal.signalId]));
+}
+
+/** 아직 안 읽은 팀 기억 알림. 관리자에게만 줄이 서므로 관리자에게만 센다. */
+export function waitingNoticeIds(
+  notices: readonly TeamMemoryAdminNotice[],
+  viewer: { provided: boolean; rosterReady: boolean; role: Parameters<typeof isTeamMemoryAdminRole>[0] }
+): string[] {
+  if (!viewer.provided || !viewer.rosterReady || !isTeamMemoryAdminRole(viewer.role)) return [];
+  return notices.flatMap((notice) => (notice.readAtMs === null ? [notice.id] : []));
 }
 
 export function needsMe(input: NeedsMeInput): NeedsMe {
@@ -56,5 +87,6 @@ export function needsMe(input: NeedsMeInput): NeedsMe {
   const arrivals = new Set(input.workArrivalKeys ?? []).size;
   const joined = new Set(input.unreadArrivalIds ?? []).size;
   const reports = input.openReports ?? 0;
-  return { approvals, panes, mentions, arrivals, total: approvals + panes + mentions + arrivals + joined + reports };
+  const signals = new Set(input.signalIds ?? []).size + new Set(input.noticeIds ?? []).size;
+  return { approvals, panes, mentions, arrivals, signals, total: approvals + panes + mentions + arrivals + signals + joined + reports };
 }

@@ -7,6 +7,7 @@ import {
   stringArrayField,
   WireShapeError,
 } from "../../lib/wire";
+import { isPlaceholderModel } from "../routing/routingModel";
 
 // =============================================================================
 // Team memory v2 (ADR-0196 / #3164) — wire types and total parsers.
@@ -325,7 +326,7 @@ export function parseMemoryDigest(value: unknown): MemoryDigest | null {
   const threadRootId = str(value, "threadRootId");
   if (threadRootId !== undefined) digest.threadRootId = threadRootId;
   const model = str(value, "model");
-  if (model !== undefined) digest.model = model;
+  if (!isPlaceholderModel(model)) digest.model = model;
   return digest;
 }
 
@@ -879,7 +880,7 @@ export function parseMemoryNotice(value: unknown): MemoryNotice {
     summary.provider = host === undefined ? { name } : { name, host };
   }
   const modelId = str(summarySource, "modelId");
-  if (modelId !== undefined) summary.modelId = modelId;
+  if (!isPlaceholderModel(modelId)) summary.modelId = modelId;
   return {
     enabled,
     paused,

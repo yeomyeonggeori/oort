@@ -21,8 +21,9 @@ use crate::a2a::SCHEMA_DEPTH_CEILING;
 use crate::first_person::{chain_origin_in_tx, FirstPerson};
 use crate::in_place_grant::AUDIT_IN_PLACE_CARD_COALESCED;
 
-/// A message in a 1:1 folded into the run that was still waiting there instead of starting a second one (#4017). The
-/// row names the run.
+/// A message in a 1:1 folded into the run that was still waiting there instead of starting a second one (#4017), or one that
+/// was judged to be said to the agent in a DM two people share with it (ADR-0217 증보 2026-12-28). The row names the run. It
+/// is also the record that the message was said to that agent: [`crate::dm_follow`] and [`crate::invited_request`] read it.
 pub const DM_COALESCED_ACTION: &str = "agent.dm.coalesced";
 /// A thread reply folded into the run that was still waiting there. The row names the run.
 pub const THREAD_WAKE_COALESCED_ACTION: &str = "agent.thread_wake.coalesced";

@@ -52,6 +52,16 @@ const SAVED: TeamDefaultAiRow = {
 };
 
 describe("defaultAiFromWire", () => {
+  // 서버가 모델 자리에 적어 두는 이름은 고른 모델이 아니다(#8126): 저장된 줄에도 고를 목록에도 서지 않는다.
+  it("reads a placeholder name as the link's own default and never offers one", () => {
+    const row = { ...SAVED, source: "team_link", modelId: "hermes-agent" };
+    const read = defaultAiFromWire({ schema: "momo.provider.default_ai.v0", teamAgent: row, summary: row });
+    expect(read?.teamAgent?.modelId).toBeNull();
+    const links = probeModelLists({ entries: [{ position: 0, endpointLabel: "http://hermes:8642/v1", probe: { modelIds: ["hermes-agent", "gpt-6"] } }] });
+    expect(links[0].modelIds).toEqual(["gpt-6"]);
+    expect(teamOptions("teamAgent", read?.teamAgent ?? null, links).map((option) => option.text).join()).not.toContain("hermes-agent");
+  });
+
   it("reads both rows and a null row", () => {
     expect(
       defaultAiFromWire({

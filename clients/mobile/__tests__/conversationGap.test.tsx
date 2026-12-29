@@ -571,8 +571,9 @@ describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그�
       payload: {workspace_id: WS, channel_id: channelId, member_id: typist.id, expires_at: now + forMs},
     }));
   });
-  const working = () => act(() => markAgentWorking({
-    channelId: GENERAL, memberId: KIM_AGENT, state: 'working', source: 'run', runId: 'run-1', headlines: [], lastActivityAtMs: Date.now(), startedAtMs: Date.now() - 60_000,
+  // 일하는 동안에는 대화의 맨 아래 줄이 말한다(#8126). 입력창 위 줄이 서는 때는 사람을 기다릴 때다.
+  const waiting = () => act(() => markAgentWorking({
+    channelId: GENERAL, memberId: KIM_AGENT, state: 'awaiting_approval', source: 'run', runId: 'run-1', headlines: [], lastActivityAtMs: Date.now(), startedAtMs: Date.now() - 60_000,
   } as never));
 
   it.each([
@@ -604,12 +605,12 @@ describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그�
     expect(jumpToPill()).toBe(12);
   });
 
-  it.each([1, AX5_FONT_SCALE])('에이전트가 일하는 줄이 서면 그 줄 위로 비켜 겹치지 않는다. 둘이 함께면 둘 다 비킨다 (배율 %p)', async scale => {
+  it.each([1, AX5_FONT_SCALE])('입력창 위 줄이 서면 그 줄 위로 비켜 겹치지 않는다. 둘이 함께면 둘 다 비킨다 (배율 %p)', async scale => {
     setFontScale(scale);
     await openConversation(0, GENERAL);
     scrollAway();
     const slot = railSlotHeight(scale);
-    working();
+    waiting();
     await act(async () => { await jest.advanceTimersByTimeAsync(2_000); });
     // 줄이 정말 섰다. 서지 않았으면 아래의 값은 쉴 때와 구별되지 않는다.
     expect(screen.getByTestId('composer-working')).toBeTruthy();

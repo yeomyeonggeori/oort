@@ -1,3 +1,4 @@
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import {dmAvailability, openDmErrorMessage, roleLabel, type RoleLabels} from '@momo/core/features/directory/model';
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
 import {defaultIdentityStatusKey} from '@momo/core/features/workspace/avatar';
@@ -195,6 +196,7 @@ function Card({
 
   const kindWord = isAgent ? formatMessage('directory.profile.kindAgent') : roleLabel(member, roleLabels, formatMessage);
   const asleepKey = defaultIdentityStatusKey(member);
+  const owner = agentOwnerName(member, directory);
   const delegate = isAgent && canMessage ? onDelegate : undefined;
   const rim = [styles.rim, {borderRadius: (isAgent ? faceSquareRadius(FACE) : FACE / 2) + FACE_RIM}];
 
@@ -224,6 +226,12 @@ function Card({
                 <>
                   <Text>{' · '}</Text>
                   <Text testID="profile-role">{kindWord}</Text>
+                </>
+              ) : null}
+              {owner !== null ? (
+                <>
+                  <Text>{' · '}</Text>
+                  <Text testID="profile-owner">{owner}</Text>
                 </>
               ) : null}
             </HeroMeta>

@@ -728,6 +728,8 @@ describe('칸의 끝과 빈 칸', () => {
     // 부를 에이전트도 없는 공간이다. 에이전트가 있으면 그 줄이 선다(`homeMembers`).
     await waitFor(() => expect(screen.getByTestId('home-start-people')).toBeTruthy());
     expect(screen.getByTestId('home-start-people')).toHaveTextContent('새 대화 시작');
+    // 위의 「답할 것」 카드 · 아래의 안내 카드와 같은 선이다(#8126).
+    expect(sideGap(screen.getByTestId('home-start-people'))).toBe(12);
     toPane('rooms');
     expect(screen.getByTestId('home-start-rooms')).toHaveTextContent('채널 둘러보기');
     expect(screen.queryByTestId('home-end-browse')).toBeNull();

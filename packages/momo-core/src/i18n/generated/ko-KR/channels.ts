@@ -901,16 +901,6 @@ export const catalog: MessageCatalog = {
       "value": "멤버 초대하기"
     }
   ],
-  "channels.memberAdd.managedBy": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 님이 관리"
-    }
-  ],
   "channels.memberAdd.network": [
     {
       "type": 0,

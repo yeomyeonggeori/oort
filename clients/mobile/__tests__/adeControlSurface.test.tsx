@@ -550,7 +550,7 @@ describe('레이아웃 — 이 층은 아무것도 밀지 않는다', () => {
     // 그리고 실제로 존재하는 그 스택은 그대로다 — 이 배치가 그 자리를 건드리지
     // 않았다는 사실을 같은 자리에서 확인한다.
     expect(
-      dock.findAll((node: TreeNode) => testIdOf(node) === 'composer-working')
+      dock.findAll((node: TreeNode) => testIdOf(node) === 'composer-rail')
         .length,
     ).toBeGreaterThan(0);
 

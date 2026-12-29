@@ -10044,7 +10044,8 @@ paths:
       summary: Archive a classified team agent without deleting seats, history, or connections (behind MOMO_TEAM_AGENT_ARCHIVE_ENABLED).
       description: >
         ADR-0229 D1-8 · R18 · D3 · ADR-0228 D1. Archives a classified team agent by recording
-        `team_agent_lifecycle.state = 'archived'` and retiring pending runs/jobs while keeping
+        `team_agent_lifecycle.state = 'archived'` and retiring pending runs/jobs (requests to let the
+        agent into a DM that still wait are closed with them, ADR-0217 증보 2) while keeping
         channel memberships, past message authorship, subscriptions, keys, and app connection
         rows intact. Excluded from workspace roster and mention candidates; all delivery, model,
         app, direct message read, and inbox read doors are closed while archived. Controlled by
@@ -10179,6 +10180,9 @@ paths:
         callers must use the existing work.control kill path separately.
         Cancelling an already-cancelled run answers 200 with the same body and
         writes nothing: no second system line and no second audit row.
+        A run that only holds a request to let an agent into a DM (ADR-0217) is
+        withdrawn the same way: its cards become `cancelled` and no system line is
+        written, because no work was stopped.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"

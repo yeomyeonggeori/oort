@@ -171,6 +171,10 @@ pub enum InteractionRefused {
     /// writes it — for anyone, the starter who authored it included.
     #[error("huddle records are written by the server")]
     HuddleRecordOwned,
+    /// Any other line of the server's (`type = 'system'`, ADR-0217 증보 2, #8126). It stands under the person or agent it is
+    /// about, and neither edit path writes it, for them included.
+    #[error("system messages are written by the server")]
+    SystemLineOwned,
     /// A fixed text the server wrote in a person's name (`message.sent_via = 'server_template'`,
     /// ADR-0222 증보 2026-12-14 H2, #7263) — the call that brings an agent added to a work item.
     /// No caller-typed text mixes into it, so neither edit path writes it, its nominal author
@@ -255,6 +259,11 @@ impl LockedMessage {
             && self.props_kind.as_deref() == Some(crate::huddle::HUDDLE_RECORD_KIND)
     }
 
+    /// A line of the server's, a huddle record among them ([`InteractionRefused::SystemLineOwned`]).
+    pub fn is_system_line(&self) -> bool {
+        self.message_type == crate::message::MessageType::System.as_db_label()
+    }
+
     /// Both halves of "deleted", because both are written and either alone is a
     /// half-tombstone: Swift's own guards read `state == "deleted" ||
     /// deletedAt != nil` every time.
@@ -267,9 +276,9 @@ impl LockedMessage {
     ///
     /// 1. authorship (`NotAuthorForEdit`, 403) — a non-author learns nothing about the message's
     ///    kind or tombstone state;
-    /// 2. server-owned body (`ApprovalCardOwned`, then `HuddleRecordOwned`, both 403) — checked
-    ///    before tombstone state so a deleted own approval card or huddle record keeps its
-    ///    ownership refusal;
+    /// 2. server-owned body (`ApprovalCardOwned`, then `HuddleRecordOwned`, then `SystemLineOwned`,
+    ///    all 403) — checked before tombstone state so a deleted own approval card, huddle record or
+    ///    system line keeps its ownership refusal;
     /// 3. tombstone (`EditDeleted`, 400).
     pub(crate) fn edit_refusal(&self, actor_member_id: Uuid) -> Option<InteractionRefused> {
         if self.author_member_id != actor_member_id {
@@ -280,6 +289,9 @@ impl LockedMessage {
         }
         if self.is_huddle_record() {
             return Some(InteractionRefused::HuddleRecordOwned);
+        }
+        if self.is_system_line() {
+            return Some(InteractionRefused::SystemLineOwned);
         }
         if self.is_deleted() {
             return Some(InteractionRefused::EditDeleted);
@@ -2714,8 +2726,8 @@ mod tests {
         .is_deleted());
     }
 
-    /// #6436 — edit refusal order is authorship → server-owned (approval card, huddle record) →
-    /// deleted, shared by both ordinary and streaming edit paths.
+    /// #6436 — edit refusal order is authorship → server-owned (approval card, huddle record, any
+    /// other system line, #8126) → deleted, shared by both ordinary and streaming edit paths.
     #[test]
     fn edit_refusal_order_matches_approval_cards_and_keeps_non_authors_blind() {
         let author = Uuid::from_u128(5);
@@ -2741,6 +2753,17 @@ mod tests {
             state: "deleted".into(),
             deleted_at: DateTime::from_timestamp_millis(1),
             ..base.clone()
+        };
+        let system_line = LockedMessage {
+            message_type: "system".into(),
+            props_kind: Some("agent_invited".into()),
+            ..base.clone()
+        };
+        let deleted_system_line = LockedMessage {
+            state: "deleted".into(),
+            deleted_at: DateTime::from_timestamp_millis(1),
+            props_kind: None,
+            ..system_line.clone()
         };
         let text_with_huddle_kind = LockedMessage {
             message_type: "text".into(),
@@ -2770,6 +2793,16 @@ mod tests {
             deleted_huddle.edit_refusal(author),
             Some(InteractionRefused::HuddleRecordOwned)
         );
+        for line in [&system_line, &deleted_system_line] {
+            assert_eq!(
+                line.edit_refusal(author),
+                Some(InteractionRefused::SystemLineOwned)
+            );
+            assert_eq!(
+                line.edit_refusal(stranger),
+                Some(InteractionRefused::NotAuthorForEdit)
+            );
+        }
         assert_eq!(text_with_huddle_kind.edit_refusal(author), None);
         assert_eq!(
             deleted_text_with_huddle_kind.edit_refusal(author),
@@ -2789,6 +2822,7 @@ mod tests {
             InteractionRefused::EditDeleted,
             InteractionRefused::ApprovalCardOwned,
             InteractionRefused::HuddleRecordOwned,
+            InteractionRefused::SystemLineOwned,
             InteractionRefused::ReactDeleted,
             InteractionRefused::ReactionLimit,
             InteractionRefused::EmptyBody,
