@@ -344,6 +344,10 @@ export function DecisionStage({
     setUnconfirmed(null);
     setFeedback({id, receipt});
   };
+  // 넘겨 볼 것이 있는가. 하나뿐이면 이전 · 다음 · 「1건 중 1번」 · 썸네일 · 끌어 넘기기가 모두 서지 않는다(#8126).
+  const many = model.cards.length > 1;
+  // 「결정은 버튼을 눌러요」는 한 곳에서만 말한다: 카드의 끌기 안내가 서면 거기, 아니면 단추 위다.
+  const guided = many && !flowing;
   const summary = (
     <View style={styles.card}>
       <Sentence style={styles.title}>
@@ -378,7 +382,7 @@ export function DecisionStage({
           execution={entry.card.execution}
           shape="request"
           subject={current.bundle.headline}
-          lead={formatMessage('timeline.decisionStage.decideHint')}
+          lead={guided ? null : formatMessage('timeline.decisionStage.decideHint')}
           forbiddenCopy={
             entry.card.action?.requiredRole
               ? roleRequiredCopy(entry.card.action.requiredRole, formatMessage)
@@ -510,16 +514,14 @@ export function DecisionStage({
                       {...(flowing ? undefined : responder.panHandlers)}
                       testID="decision-stage-drag"
                       accessible
-                      accessibilityRole="adjustable"
-                      accessibilityLabel={`${current.bundle.headline}. ${positionLabel(model)}`}
-                      accessibilityHint={
-                        flowing
-                          ? undefined
-                          : formatMessage('timeline.decisionStage.touchHint')
-                      }
+                      accessibilityRole={many ? 'adjustable' : 'header'}
+                      accessibilityLabel={many ? `${current.bundle.headline}. ${positionLabel(model)}` : current.bundle.headline}
+                      accessibilityHint={guided ? formatMessage('timeline.decisionStage.touchHint') : undefined}
                       accessibilityActions={[
-                        {name: 'increment', label: formatMessage('timeline.decisionStage.next')},
-                        {name: 'decrement', label: formatMessage('timeline.decisionStage.previous')},
+                        ...(many ? [
+                          {name: 'increment', label: formatMessage('timeline.decisionStage.next')},
+                          {name: 'decrement', label: formatMessage('timeline.decisionStage.previous')},
+                        ] : []),
                         {name: 'close', label: formatMessage('timeline.decisionStage.close')},
                       ]}
                       onAccessibilityAction={event => {
@@ -532,11 +534,11 @@ export function DecisionStage({
                       <Sentence style={styles.title} accessibilityRole="header">
                         {current.bundle.headline}
                       </Sentence>
-                      {flowing ? null : (
+                      {guided ? (
                         <Sentence style={styles.meta}>
                           {formatMessage('timeline.decisionStage.touchGuide')}
                         </Sentence>
-                      )}
+                      ) : null}
                     </View>
                     {offline ? (
                       <Sentence style={styles.body} testID="decision-stage-offline">
@@ -671,6 +673,7 @@ export function DecisionStage({
               </View>
             ) : null}
             {flowing ? null : actions}
+            {many ? (
             <View style={styles.navigation}>
               <View style={styles.header}>
                 <Pressable
@@ -770,6 +773,7 @@ export function DecisionStage({
                 ))}
               </ScrollView>
             </View>
+            ) : null}
           </SafeAreaView>
           {hero.hero ? (
             <StageHero
@@ -790,7 +794,7 @@ export function DecisionStage({
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     root: {flex: 1},
-    layout: {flex: 1, paddingHorizontal: space.lg, gap: space.sm},
+    layout: {flex: 1, paddingHorizontal: space.lg, paddingBottom: space.sm, gap: space.sm},
     header: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -855,7 +859,7 @@ const buildStyles = (color: Palette) =>
     // 눌리지 않는 이전/다음/썸네일. 저장소의 비활성 모양(`rowDisabled` 등)과 같은 값이다.
     controlDisabled: {opacity: DISABLED_OPACITY},
     actions: {padding: space.md},
-    navigation: {gap: space.xs, paddingBottom: space.sm},
+    navigation: {gap: space.xs},
     thumbnails: {flexGrow: 0, flexShrink: 1},
     thumbnailRow: {gap: space.sm},
     thumbnail: {

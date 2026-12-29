@@ -242,10 +242,10 @@ async function openTurn(): Promise<void> {
   await deliver(statusFrame(), 20);
   await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 40);
   await waitFor(() =>
-    expect(screen.getByTestId('composer-working')).toBeTruthy(),
+    expect(screen.getByTestId(`working-row-${KIM_AGENT}`)).toBeTruthy(),
   );
-  // 중단 컨트롤은 레일을 누르면 열리는 시트 안에 있다(#4620): 옛 활동 줄이 들고 있던 컨트롤이 `turn-stop-<id>-*` 그대로 옮겨 갔다.
-  fireEvent.press(screen.getByTestId('composer-working'));
+  // 중단 컨트롤은 하는 일 줄을 누르면 열리는 「일하는 에이전트」 시트 안에 있다(#4620 · #8126). 입력창 위 줄이 열던 바로 그 시트다.
+  fireEvent.press(screen.getByTestId(`working-row-${KIM_AGENT}`));
   await waitFor(() =>
     expect(screen.getByTestId(`turn-stop-${KIM_AGENT}-arm`)).toBeTruthy(),
   );
@@ -500,8 +500,10 @@ describe('확정 패널이 들어앉을 자리 (2R H1)', () => {
 describe('활동 줄은 도크의 흐름 안에 선다 (#4331)', () => {
   it('진짜 대화 화면에서 활동 줄은 목록 쪽이 아니라 도크 안이다 — 마지막 행은 줄 위에 온전히 선다', async () => {
     // 목록(`flex: 1`)은 도크 윗면에서 끝난다. 활동 줄이 도크 밖으로 빠지면(목록 안이나 겹치는 층) 마지막 행이 줄 밑으로 들어간다.
+    // 일하는 동안에는 대화의 맨 아래 줄이 말하므로(#8126), 이 줄이 서는 때인 승인 대기로 잰다.
     installFetch();
     await openTurn();
+    await deliver(statusFrame({phase: 'thinking', run_status: 'awaiting_approval'}), 45);
     const ids: string[] = [];
     for (
       let node: ReturnType<typeof screen.getByTestId> | null = screen.getByTestId('composer-working');

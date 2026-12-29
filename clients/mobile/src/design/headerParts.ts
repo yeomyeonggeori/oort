@@ -1,15 +1,15 @@
 import {space, TOUCH_TARGET} from './tokens';
 
 // =============================================================================
-// 대화 머리의 치수 (#6423 시안 19 U9 → #8126). 부품(`HeaderActionGroup` · `HuddleChip` · 페이지 머리의 원)이 `design/` 에 있어 값도 여기 있다 —
+// 머리의 치수 (#6423 시안 19 U9 → #8126). 부품(`HeaderActionGroup` · `HuddleChip` · 페이지와 시트의 원)이 `design/` 에 있어 값도 여기 있다 —
 // 대화 머리의 `CONV`(`features/conversation/convDesign.ts`)가 이 값을 그대로 들고 가 머리 쪽 계산(`headerPill.ts`)이 쓴다.
 // =============================================================================
 
 /**
- * 대화 머리의 원 지름(pt). **크기를 바꿀 때 고치는 숫자는 이 하나다** — 그림 · 얼굴 · 이름 글자 · 허들 칩 · 초록 면이 아래 셈으로 따라오고,
- * 대화 · 스레드 · 대화 안 찾기 · 대화 정보 · 사진과 파일 · 고정한 메시지가 같은 값을 읽는다(#8126).
+ * 머리의 원 지름(pt). **크기를 바꿀 때 고치는 숫자는 이 하나다** — 그림 · 얼굴 · 이름 글자 · 허들 칩 · 초록 면이 아래 셈으로 따라오고, 대화와 거기서 연 페이지,
+ * 설정 · 초대 · 업데이트 소식, 시트의 닫기까지 모든 머리가 같은 값을 읽는다(#8126): 화면을 넘어가도 뒤로 단추가 커지거나 작아지지 않는다.
  */
-const TALK_CIRCLE = 44;
+const CIRCLE = 44;
 
 /** 칸 안쪽 둥근 면(눌림 · 초록 바탕)이 칸의 가장자리에서 띄우는 틈. */
 const CELL_FILL_INSET = 3;
@@ -53,11 +53,7 @@ export function headerParts(circle: number) {
   };
 }
 
-/** 대화 머리와, 대화에서 연 페이지. */
-export const HEADER_PARTS = headerParts(TALK_CIRCLE);
-
-/** 대화에서 열지 않은 페이지(설정 · 초대 · 업데이트 소식 …)의 머리 원 — 12-23에 정한 크기 그대로다. */
-export const PAGE_PARTS = headerParts(36);
+export const HEADER_PARTS = headerParts(CIRCLE);
 
 /**
  * 허들 인원 수의 눈에 보이는 글자(#6423) — 묶음 안 열림 칸과 참가 칩이 같은 규칙을 쓴다.

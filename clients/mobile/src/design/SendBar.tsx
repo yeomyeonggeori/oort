@@ -1,20 +1,27 @@
 import {mixOklab} from '@momo/core/design/color';
 import React, {forwardRef, useEffect, useRef} from 'react';
-import {Animated, Easing, Image, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps} from 'react-native';
+import {Animated, Easing, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputProps} from 'react-native';
 
 import {useReduceMotion} from '../lib/useReduceMotion';
+import {Sentence, STACK_PILL_SCALE} from './atoms';
 import {ASK_ICON_SIZE, ASK_ICONS, CONV_ICONS, CONV_ICON_SIZE} from './icons';
 import {VOICE_LEVEL_MS} from './motion';
-import {useKeyboardAppearance, usePalette, useStyles} from './theme';
+import {useKeyboardAppearance, useStyles} from './theme';
 import {ASK_LAYER, DISABLED_OPACITY, font, PRESSED_OPACITY, radius, slopTo, space, TOUCH_TARGET, VOICE_BAR, type Palette} from './tokens';
 
 // =============================================================================
 // 한 줄 보내기 막대 (#8125 · #8126): 한 줄 입력과 끝에 잉크 원의 ↑. 대화 입력창과 같은 알약(반경 27 · 원 36)이고 첨부 · 멘션 · 여러 줄이
 // 필요 없는 자리가 쓴다. 자판의 보내기도 같은 `onSubmit` 을 부른다.
 //
+// 안내 글은 우리 글로 그린다(대화 입력창과 같다): 네이티브의 안내 글은 칸보다 길면 저 혼자 작아져서, 글자를 키운 사람에게만 작은 글이 된다(#8126). 큰 글자에서는
+// 줄을 바꾸고 알약이 따라 커진다. 보통 크기에서는 전처럼 한 줄에 맞춘다. 쓰기 시작하면 쓰는 글이 칸의 높이를 정한다.
+//
 // `voice` 를 주면 ↑ 왼쪽에 마이크가 선다(#8098, 확정 시안 phone-1228 「말로 시킬 때」). 듣는 동안 칸은 물결과 들은 글이고, 입력칸은 자리에 그대로
 // 있되 보이지 않는다. 무엇을 듣고 언제 붙이는지는 부르는 쪽(`useDictation`)이 안다.
 // =============================================================================
+
+/** 큰 글자에서 안내 글이 접히는 가장 많은 줄. 시킬 말의 긴 보기가 가장 큰 글자에서도 화면을 넘지 않는다. */
+const HINT_LINES = 4;
 
 /** 보내기 원(대화 입력창 `CONV.composerCircle` 과 같은 값). 누르는 자리는 44 다. */
 const SEND_SIZE = 36;
@@ -73,32 +80,49 @@ export const SendBar = forwardRef<
   ref,
 ) {
   const styles = useStyles(buildStyles);
-  const palette = usePalette();
+  const {fontScale} = useWindowDimensions();
+  const large = fontScale >= STACK_PILL_SCALE;
   const keyboardAppearance = useKeyboardAppearance();
   const canSend = !locked && !waiting && value.trim() !== '';
   const hearing = voice !== undefined && (voice.on || voice.settling);
   return (
     <View style={[styles.pill, raised && styles.raised]}>
-      <TextInput
-        ref={ref}
-        autoFocus={autoFocus}
-        editable={!locked && !hearing}
-        accessibilityState={{disabled: locked}}
-        accessibilityElementsHidden={hearing}
-        importantForAccessibility={hearing ? 'no-hide-descendants' : 'auto'}
-        value={value}
-        onChangeText={onChangeText}
-        onSubmitEditing={event => onSubmit(event.nativeEvent.text)}
-        submitBehavior="submit"
-        returnKeyType="send"
-        enablesReturnKeyAutomatically
-        accessibilityLabel={accessibilityLabel}
-        placeholder={placeholder}
-        placeholderTextColor={palette.textMuted}
-        keyboardAppearance={keyboardAppearance}
-        style={[styles.input, locked && styles.off, hearing && styles.behind]}
-        testID={`${testID}-input`}
-      />
+      <View style={styles.field}>
+        {value !== '' ? null : (
+          <Sentence
+            // 떠 있는 동안 글자 크기를 바꾸면 새 크기로 다시 잰다.
+            key={fontScale}
+            adjustsFontSizeToFit={!large}
+            pointerEvents="none"
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            numberOfLines={large ? HINT_LINES : 1}
+            style={[styles.placeholder, locked && styles.off, hearing && styles.behind]}
+            testID={`${testID}-placeholder`}>
+            {placeholder}
+          </Sentence>
+        )}
+        <TextInput
+          ref={ref}
+          autoFocus={autoFocus}
+          editable={!locked && !hearing}
+          accessibilityState={{disabled: locked}}
+          accessibilityElementsHidden={hearing}
+          importantForAccessibility={hearing ? 'no-hide-descendants' : 'auto'}
+          value={value}
+          onChangeText={onChangeText}
+          onSubmitEditing={event => onSubmit(event.nativeEvent.text)}
+          submitBehavior="submit"
+          returnKeyType="send"
+          enablesReturnKeyAutomatically
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint={value === '' ? placeholder : undefined}
+          keyboardAppearance={keyboardAppearance}
+          style={[styles.input, value === '' && styles.over, locked && styles.off, hearing && styles.behind]}
+          testID={`${testID}-input`}
+        />
+      </View>
       {hearing ? (
         <View accessible pointerEvents="none" style={styles.hearing} testID={`${testID}-hearing`}>
           <Wave level={voice.level} />
@@ -181,7 +205,11 @@ const buildStyles = (color: Palette) =>
       backgroundColor: color.surface,
     },
     raised: {boxShadow: color.elevationFloat},
-    input: {flex: 1, minHeight: TOUCH_TARGET, paddingVertical: 0, fontSize: font.body, color: color.text},
+    field: {flex: 1, minHeight: TOUCH_TARGET, justifyContent: 'center'},
+    placeholder: {fontSize: font.body, color: color.textMuted},
+    input: {minHeight: TOUCH_TARGET, paddingVertical: 0, fontSize: font.body, color: color.text},
+    // 안내 글이 여러 줄이면 커서는 첫 줄에 선다.
+    over: {position: 'absolute', left: 0, right: 0, top: 0},
     behind: {opacity: 0},
     hearing: {position: 'absolute', left: 0, right: VOICE_BAR.end, top: 0, bottom: 0, justifyContent: 'center', paddingLeft: ASK_LAYER.inputPad},
     heard: {fontSize: font.body, color: color.text},
