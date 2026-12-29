@@ -596,7 +596,6 @@ describe('AC 3 — 끄기 · 잠금 화면 밀어 지우기 · 실행 계속 · 
           runs={[runA]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,
@@ -676,7 +675,6 @@ describe('AC 3 — 끄기 · 잠금 화면 밀어 지우기 · 실행 계속 · 
           runs={[runA]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,
@@ -1081,7 +1079,6 @@ describe('#7988 — 서버 지원 확인 전 새 시작 · 교체 숨김 · 이�
           runs={[runA]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,
@@ -1202,7 +1199,6 @@ describe('#7988 — 서버 지원 확인 전 새 시작 · 교체 숨김 · 이�
           runs={[runA, runB]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,
