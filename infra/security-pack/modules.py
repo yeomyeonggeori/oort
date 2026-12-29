@@ -41,6 +41,24 @@ SECONDS = {
 }
 
 
+def shard(lines, index, total):
+    # Longest first, then the least loaded runner. New modules get the
+    # midpoint of the unmeasured (<30s) group. Keep the catalog with negative.
+    weighted = [(SECONDS.get("/".join(line.split()[1:]), 15), line) for line in lines]
+    loads = [0] * min(total, len(weighted))
+    catalog = "momo-db/tenant_catalog_pg"
+    if len(loads) >= 2 and any("/".join(line.split()[1:]) == catalog for _, line in weighted):
+        # #52510869124: 35s after shard 2, four workers, ~2x faster since bundling.
+        loads[1] = 35 * 4 * 2
+    for seconds, line in sorted(weighted, key=lambda item: -item[0]):
+        owner = loads.index(min(loads))
+        if len(loads) >= 2 and "/".join(line.split()[1:]) == catalog:
+            owner = 1
+        loads[owner] += seconds
+        if owner + 1 == index:
+            print(line.strip())
+
+
 def ignored(exe, *filters):
     result = subprocess.check_output([exe, "--list", "--ignored", *filters], text=True)
     names = [s[:-6] for s in result.splitlines() if s.endswith(": test")]
@@ -68,8 +86,12 @@ def build(manifest, out):
         sys.exit("empty selection")
     cmd = ["cargo", "test", "--locked", "--manifest-path", manifest,
            "--no-run", "--message-format=json-render-diagnostics"]
-    for pkg in sorted({p for p, _ in selected}):
-        cmd.extend(["-p", pkg])
+    if os.environ.get("SECURITY_PACK_WORKSPACE") == "1":
+        # Resolve the same dependency features as the warmed nextest workspace.
+        cmd.append("--workspace")
+    else:
+        for pkg in sorted({p for p, _ in selected}):
+            cmd.extend(["-p", pkg])
     for name in sorted({t for _, t in selected.values()}):
         cmd.extend(["--test", name])
     artifacts = subprocess.check_output(cmd, text=True)
@@ -131,6 +153,8 @@ if __name__ == "__main__":
     if action == "order":
         for line in sorted(sys.stdin, key=lambda s: -SECONDS.get("/".join(s.split()), 0)):
             print(line.strip())
+    elif action == "shard":
+        shard(sys.stdin, *map(int, args))
     elif action == "target":
         print(target(Path(args[0]), args[1]))
     elif action == "build":

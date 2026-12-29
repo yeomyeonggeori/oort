@@ -10,7 +10,7 @@
 #   run       선택 시험을 `--ignored --test-threads=1` 로 실행. 타깃마다 `N passed`(N>0)·failed 0 을 요구한다.
 #             기본은 타깃 SECURITY_PACK_JOBS(4)개씩 **동시에**, 타깃마다 템플릿 복제 DB 에서 돈다(#5495). 판정은 타깃마다 남긴
 #             결과 파일과 선택 목록의 집합 대조라서 한 타깃이라도 빠지면 어느 타깃인지 찍고 빨강이다. JOBS=1 도 대상마다 DB를 나눈다.
-#             SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2)로 나누면 선택 목록을 줄 순서대로 빠짐·겹침 없이 분할해 돌고(#6389),
+#             SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2)로 나누면 선택 목록을 실행 시간에 따라 빠짐·겹침 없이 분할해 돌고(#6389),
 #             SECURITY_PACK_RAN_FILE 이 주어지면 실제로 통과가 확인된 `<패키지>/<타깃>` 목록을 정렬해 기록한다.
 #   negative  이미 setup 된 깨끗한 원본 DB 를 복제해 FORCE 없는 테넌트 테이블 픽스처를 얹고 tenant_catalog_pg 가
 #             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패, #6389).
@@ -56,7 +56,7 @@ die() { echo "[security-pack] $*" >&2; exit 1; }
 entries() { grep -Ev '^[[:space:]]*(#|$)' "$SELECTION"; }
 
 # 조각 분할(#6389): SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2).
-# 손으로 적은 조각 목록 없이 선택 목록 줄 순서(0-based)로 `((NR - 1) % total) + 1 == idx` 배정한다.
+# 기록이 긴 모듈부터 누적 시간이 가장 짧은 조각에 넣는다.
 SHARD_INDEX=""
 SHARD_TOTAL=""
 parse_shard() {
@@ -75,7 +75,7 @@ shard_entries() {
   if [ -z "$SHARD_INDEX" ]; then
     entries
   else
-    entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" '((NR - 1) % total) + 1 == idx'
+    entries | python3 "$MODULES" shard "$SHARD_INDEX" "$SHARD_TOTAL"
   fi
 }
 
