@@ -88,9 +88,9 @@ src-tauri/
   icons/choices/      # the icons to choose from in 설정 › 모양 (512, same tile as `app-icon.png`), from the same script.
                       # `src/app_icon.rs` embeds them; 밤하늘 is the bundle's own icon and has no file here (#8158).
   icons/tray/         # the menu-bar icon's eight PNGs (18pt: @1x 18x18, @2x 36x36), made from the same face by
-                      # `scripts/desktop/render_tray_icons.sh` (`--check` compares them with its source and the `--signal` token).
-                      # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (face + dot, the safe fallback).
-                      # Color, not templates: `oort-tray-unread-on-light` / `-on-dark` (face for the bar, ball on the hood in `--signal`).
+                      # `scripts/desktop/render_tray_icons.sh` (`--check` verifies all eight against a fresh render).
+                      # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (monochrome fallback).
+                      # `oort-tray-unread-on-light` / `-on-dark` show a red dot at bottom right. The fallback keeps the same dot and gap.
                       # `src/tray.rs` embeds the @2x files and picks one by unread x the bar's look (`icon_kind`).
 ```
 
