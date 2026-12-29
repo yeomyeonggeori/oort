@@ -45,15 +45,15 @@ unset MERGE_TREE_CARGO_TARGET MERGE_TREE_BASE MERGE_TREE_HEAD CARGO_TARGET_DIR
 
 # ---- drift guards against the real repository --------------------------------
 PR_CI="$REPO_ROOT/.github/workflows/pr-ci.yml"
-rust_job="$(awk '/^  rust:$/{on=1; print; next} on && /^  [A-Za-z0-9_-]+:$/{exit} on{print}' "$PR_CI")"
+rust_job="$(awk '/^  rust_build:$/{on=1; print; next} on && /^  [A-Za-z0-9_-]+:$/{exit} on{print}' "$PR_CI")"
 [ -n "$rust_job" ] || fail "rust job not found in $PR_CI"
-ci_line="$(grep -E '^ +cargo nextest run ' <<<"$rust_job" || true)"
-[ "$(grep -c . <<<"$ci_line")" = "1" ] || fail "expected exactly one cargo nextest run line in the rust job: $ci_line"
+ci_line="$(grep -E '^ +cargo nextest archive ' <<<"$rust_job" || true)"
+[ "$(grep -c . <<<"$ci_line")" = "1" ] || fail "expected exactly one cargo nextest archive line in the rust_build job: $ci_line"
 gate_line="$(grep -E 'run_lane "rust check \(cargo check\)"' "$GATE" || true)"
 [ "$(grep -c . <<<"$gate_line")" = "1" ] || fail "expected exactly one --rust-check lane in verify_merge_tree.sh: $gate_line"
-# What is compiled, as sorted words. --no-fail-fast only says how the tests run.
+# What is compiled, as sorted words. Timing and archive output options do not change target selection.
 scope_words() { tr -s ' ' '\n' | grep -vxF -- '--no-fail-fast' | LC_ALL=C sort; }
-ci_scope="$(sed -E 's/^ +cargo nextest run //' <<<"$ci_line" | scope_words)"
+ci_scope="$(sed -E 's/^ +cargo nextest archive //; s/ --timings --zstd-level 1 --archive-file "[^"]+"$//' <<<"$ci_line" | scope_words)"
 gate_scope="$(sed -E 's/^.*"\$CARGO_TARGET" cargo check //' <<<"$gate_line" | scope_words)"
 [ "$ci_scope" = "$gate_scope" ] \
   || fail "verify_merge_tree.sh --rust-check does not compile what the PR CI rust job compiles:

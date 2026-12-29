@@ -41,10 +41,37 @@ SECONDS = {
 }
 
 
+# A single agent_invites_pg took 261 of 264 seconds on 2026-12-29.
+# Each part still runs serially against a separate clone. Only PRs use parts.
+PARTS = {
+    "momo-server/agent_invites_pg": 4,
+    "momo-server/dm_unavailable_lines_pg": 2,
+    "momo-server/moderation_desk_pg": 2,
+    "momo-server/push_session_end_conformance_pg": 2,
+}
+
+
+def split_entries(lines):
+    for line in lines:
+        domain, pkg, module = line.split()
+        count = PARTS.get(f"{pkg}/{module}", 1)
+        for index in range(count):
+            # Rust module identifiers can't contain "-".
+            suffix = f"-part{index}" if count > 1 else ""
+            yield f"{domain} {pkg} {module}{suffix}"
+
+
+def weight(name):
+    key, sep, _ = name.partition("-part")
+    if sep and key in PARTS:
+        return SECONDS[key] / PARTS[key]
+    return SECONDS.get(name, 15)
+
+
 def shard(lines, index, total):
     # Longest first, then the least loaded runner. New modules get the
     # midpoint of the unmeasured (<30s) group. Keep the catalog with negative.
-    weighted = [(SECONDS.get("/".join(line.split()[1:]), 15), line) for line in lines]
+    weighted = [(weight("/".join(line.split()[1:])), line) for line in lines]
     loads = [0] * min(total, len(weighted))
     catalog = "momo-db/tenant_catalog_pg"
     if len(loads) >= 2 and any("/".join(line.split()[1:]) == catalog for _, line in weighted):
@@ -74,16 +101,72 @@ def target(crate, module):
     return module
 
 
-def build(manifest, out):
-    root = manifest.parent
+def select(root, lines):
     selected = {}
-    for line in sys.stdin:
+    for line in lines:
         pkg, module = line.split()
         crate, = [root / d / pkg for d in ("bins", "crates")
                   if (root / d / pkg / "Cargo.toml").is_file()]
-        selected[pkg, module] = (crate, target(crate, module))
+        selected[pkg, module] = (crate, target(crate, module.partition("-part")[0]))
     if not selected:
         sys.exit("empty selection")
+    return selected
+
+
+def build(manifest, out):
+    root = manifest.parent
+    selected = select(root, sys.stdin)
+    if os.environ.get("SECURITY_PACK_PREBUILT") == "1":
+        binaries = archived_binaries(root)
+    else:
+        binaries = compile_selected(manifest, selected)
+    (out / "modules.json").write_text(json.dumps(plan_tests(selected, binaries)))
+
+
+def archived_binaries(root):
+    root = root.resolve()
+    directory = root / "target"
+    meta = directory / "nextest"
+    cargo = json.loads((meta / "cargo-metadata.json").read_text())
+    if cargo["workspace_root"] != str(root) or cargo["target_directory"] != str(directory):
+        sys.exit("nextest checkout or target directory changed")
+    packages = {p["id"]: Path(p["manifest_path"]).parent for p in cargo["packages"]}
+    metadata = json.loads((meta / "binaries-metadata.json").read_text())
+
+    def require_executable(exe):
+        if directory not in exe.resolve().parents or not exe.is_file() or not os.access(exe, os.X_OK):
+            sys.exit(f"missing or misplaced nextest executable: {exe}")
+
+    # CARGO_BIN_EXE_* points into target/debug, outside the test binary directory.
+    for children in metadata["rust-build-meta"]["non-test-binaries"].values():
+        for child in children:
+            if child["kind"] == "bin-exe":
+                require_executable(directory / child["path"])
+    binaries = {}
+    for row in metadata["rust-binaries"].values():
+        exe = Path(row["binary-path"])
+        require_executable(exe)
+        if row["kind"] == "test":
+            key = packages[row["package-id"]], row["binary-name"]
+            if key in binaries:
+                sys.exit(f"duplicate integration binary: {key}")
+            binaries[key] = str(exe)
+    if not binaries:
+        sys.exit("empty nextest integration list")
+    return binaries
+
+
+def check_archive(root):
+    archived_binaries(root)
+    # env!("CARGO_TARGET_TMPDIR") and the expression child locator use these.
+    (root / "target/tmp").mkdir(exist_ok=True)
+    (root / "target/debug/.cargo-lock").touch()
+    for name in ("momo-expression-assembler", "momo-expression-decoder"):
+        if not os.access(root / "target/debug" / name, os.X_OK):
+            sys.exit(f"missing expression child: {name}")
+
+
+def compile_selected(manifest, selected):
     cmd = ["cargo", "test", "--locked", "--manifest-path", manifest,
            "--no-run", "--message-format=json-render-diagnostics"]
     if os.environ.get("SECURITY_PACK_WORKSPACE") == "1":
@@ -104,17 +187,44 @@ def build(manifest, out):
         if t["kind"] == ["test"]:
             binaries[Path(row["manifest_path"]).parent, t["name"]] = row["executable"]
 
+    return binaries
+
+
+def plan_tests(selected, binaries):
     listings = {}
     plan = {}
     for (pkg, module), key in selected.items():
         exe = binaries[key]
         if exe not in listings:
             listings[exe] = ignored(exe)
-        names = [n for n in listings[exe] if key[1] == module or n.startswith(module + "::")]
+        base, sep, part = module.partition("-part")
+        names = [n for n in listings[exe] if key[1] == base or n.startswith(base + "::")]
+        if sep:
+            count = PARTS[f"{pkg}/{base}"]
+            names = sorted(names)[int(part)::count]
         if not names:
             sys.exit(f"0개를 실행했어요(빈 초록): {pkg}/{module}")
         plan[f"{pkg}/{module}"] = [str(key[0]), exe, names]
-    (out / "modules.json").write_text(json.dumps(plan))
+    return plan
+
+
+def verify_parts(root, lines):
+    # Compare actual libtest names (including macro-generated tests) before and
+    # after splitting. The gate separately checks that every part ran once.
+    root = root.resolve()
+    binaries = archived_binaries(root)
+    entries = list(lines)
+    original = [" ".join(line.split()[1:]) for line in entries]
+    parts = [line.split(" ", 1)[1] for line in split_entries(entries)]
+
+    def names(items):
+        plan = plan_tests(select(root, items), binaries)
+        return sorted((exe, name) for _, exe, tests in plan.values() for name in tests)
+
+    expected = names(original)
+    if len(set(expected)) != len(expected) or names(parts) != expected:
+        sys.exit("security pack test names differ after splitting")
+    print(f"security pack: {len(expected)} identical test names in {len(parts)} parts")
 
 
 def run(out, pkg, module):
@@ -151,8 +261,15 @@ def nightly(runner, exe, *args):
 if __name__ == "__main__":
     action, *args = sys.argv[1:]
     if action == "order":
-        for line in sorted(sys.stdin, key=lambda s: -SECONDS.get("/".join(s.split()), 0)):
+        for line in sorted(sys.stdin, key=lambda s: -weight("/".join(s.split()))):
             print(line.strip())
+    elif action == "split":
+        for entry in split_entries(sys.stdin):
+            print(entry)
+    elif action == "verify-parts":
+        verify_parts(Path(args[0]), sys.stdin)
+    elif action == "check-archive":
+        check_archive(Path(args[0]))
     elif action == "shard":
         shard(sys.stdin, *map(int, args))
     elif action == "target":
