@@ -19,7 +19,7 @@ const settings = vi.hoisted(() => ({ settingsRequest: vi.fn() }));
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@momo/core/lib/api")>()), ...api }));
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()), ...settings }));
 
-import { dmPanelAgents } from "@momo/core/features/agents/dmAgents";
+import { dmPanelAgents, type DmSpeaker } from "@momo/core/features/agents/dmAgents";
 import { MainAgentProvider, DmAgentTag } from "@/features/common/DmAgentTag";
 import { DmAgentsButton, type DmAgentsDoor } from "./DmAgentsPanel";
 
@@ -69,17 +69,47 @@ afterEach(() => {
 });
 
 /** 서버. 답하는 방식은 PUT이 바꾼다. `absent`면 두 길이 없는 옛 서버다. */
-function serve({ modes = { [COM]: "follow_up", [DOT]: "called_only" } as Record<string, string>, changeable = true, absent = false, call = (id: string): unknown => ({ status: "waiting", created: true, agentMemberId: id, request: { admissionId: "call-" + id } }), put = null as Error | null } = {}) {
+function serve({
+  modes = { [COM]: "follow_up", [DOT]: "called_only" } as Record<string, string>,
+  changeable = true,
+  absent = false,
+  speaker = undefined as DmSpeaker | undefined,
+  call = (id: string): unknown => ({ status: "waiting", created: true, agentMemberId: id, request: { admissionId: "call-" + id } }),
+  put = null as Error | null,
+  putSpeaker = undefined as
+    | ((
+        agentMemberId: string | null,
+        snapshot: { agents: { agentMemberId: string; answerMode: string; changeable: boolean }[]; speaker?: DmSpeaker }
+      ) => Promise<unknown> | unknown)
+    | undefined,
+  get = undefined as
+    | ((
+        snapshot: { agents: { agentMemberId: string; answerMode: string; changeable: boolean }[]; speaker?: DmSpeaker }
+      ) => Promise<unknown> | unknown)
+    | undefined,
+} = {}) {
+  const snapshot = () => ({
+    agents: Object.entries(modes).map(([agentMemberId, answerMode]) => ({ agentMemberId, answerMode, changeable })),
+    ...(speaker !== undefined ? { speaker: { ...speaker, candidates: [...speaker.candidates] } } : {}),
+  });
   settings.settingsRequest.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
     if (absent) throw new ApiError(404, "no route");
     if (init?.method === "POST") return call(JSON.parse(init.body!).agentMemberId);
     if (init?.method === "PUT") {
+      if (path.endsWith("/dm-agents/speaker")) {
+        const nextId = (JSON.parse(init.body!) as { agentMemberId: string | null }).agentMemberId;
+        if (putSpeaker !== undefined) return putSpeaker(nextId, snapshot());
+        if (put) throw put;
+        if (speaker !== undefined) speaker = { ...speaker, agentMemberId: nextId };
+        return snapshot();
+      }
       if (put) throw put;
       const id = /dm-agents\/([^/]+)\/answer-mode$/.exec(path)![1]!;
       modes[id] = JSON.parse(init.body!).answerMode;
       return {};
     }
-    return { agents: Object.entries(modes).map(([agentMemberId, answerMode]) => ({ agentMemberId, answerMode, changeable })) };
+    if (get !== undefined) return get(snapshot());
+    return snapshot();
   });
 }
 const writes = () => settings.settingsRequest.mock.calls.filter(([, init]) => init?.method).map(([path, init]) => [init.method, path.split("/dm-agents")[1], init.body]);
@@ -448,5 +478,179 @@ describe("태그 없이도 답하기", () => {
     await open();
     expect(all("dm-agents-row")).toHaveLength(1);
     expect(all("dm-agents-answer-all")).toHaveLength(0);
+  });
+});
+
+describe("부르지 않아도 답하기", () => {
+  const seatGets = () =>
+    settings.settingsRequest.mock.calls.filter(([path, init]) => path.endsWith("/dm-agents") && !init?.method).length;
+  const waitQuiet = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
+
+  // 되돌리면 빨개지는 줄: `DmAgentsPanel.tsx`에서 `speaker === undefined`일 때 스위치로 물러나는 분기를 빼면 실패한다.
+  it("speaker 칸이 없으면 지금의 「태그 없이도 답하기」 스위치 그대로다", async () => {
+    serve({ modes: { [COM]: "follow_up" } });
+    await show([ME, YUN, COM]);
+    await open();
+    expect(all("dm-agents-answer-all")).toHaveLength(1);
+    expect(all("dm-agents-speaker-group")).toHaveLength(0);
+    expect(one("dm-agents-panel").textContent).toContain("태그 없이도 답하기");
+  });
+
+  // 되돌리면 빨개지는 줄: `DmAgentsPanel.tsx`의 라디오 알약 · `dmSpeakerNoticeText` · 「없음」 문장 숨김을 빼면 실패한다.
+  it("「없음」이면 안내 문장이 없고, 에이전트를 고르면 회사와 조사를 맞춘 한 문장이 선다(null이면 팀 AI 회사로)", async () => {
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: null, candidates: [COM], company: "Anthropic (Claude)" },
+    });
+    await show([ME, YUN, COM]);
+    await open();
+    expect(all("dm-agents-answer-all")).toHaveLength(0);
+    expect(one("dm-agents-speaker-group").getAttribute("role")).toBe("radiogroup");
+    expect(one("dm-agents-speaker-none").getAttribute("aria-checked")).toBe("true");
+    expect(one("dm-agents-speaker-option").getAttribute("aria-checked")).toBe("false");
+    expect(all("dm-agents-speaker-note")).toHaveLength(0);
+
+    await press(one("dm-agents-speaker-option"));
+    expect(one("dm-agents-speaker-none").getAttribute("aria-checked")).toBe("false");
+    expect(one("dm-agents-speaker-option").getAttribute("aria-checked")).toBe("true");
+    expect(one("dm-agents-speaker-note").textContent).toBe(
+      "부르지 않은 말도 Anthropic (Claude)로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    );
+
+    // company가 null이면 「팀 AI 회사로」로 말한다.
+    await escape();
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: COM, candidates: [COM], company: null },
+    });
+    await open();
+    expect(one("dm-agents-speaker-note").textContent).toBe(
+      "부르지 않은 말도 팀 AI 회사로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    );
+  });
+
+  // 되돌리면 빨개지는 줄: `DmAgentsPanel.tsx`의 `speakerLock` 단일 비행 잠금을 빼면 두 번 누를 때 요청이 둘 간다.
+  it("바꾸는 동안 두 번 눌러도 요청은 하나다", async () => {
+    let release!: (value: unknown) => void;
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: null, candidates: [COM], company: "OpenAI" },
+      putSpeaker: (nextId, snap) =>
+        new Promise((resolve) => {
+          release = () => resolve({ ...snap, speaker: { ...snap.speaker!, agentMemberId: nextId } });
+        }),
+    });
+    await show([ME, YUN, COM]);
+    await open();
+    act(() => {
+      one("dm-agents-speaker-option").click();
+      one("dm-agents-speaker-option").click();
+    });
+    await settle();
+    expect(one("dm-agents-speaker-option").getAttribute("aria-checked")).toBe("true");
+    await waitQuiet();
+    expect(writes()).toEqual([["PUT", "/speaker", JSON.stringify({ agentMemberId: COM })]]);
+    await act(async () => {
+      release(undefined);
+    });
+    await settle();
+    expect(writes()).toHaveLength(1);
+  });
+
+  // 되돌리면 빨개지는 줄: `DmAgentsPanel.tsx`의 `pickSpeaker` 실패 되돌림 · `dmSpeakerErrorKey` 표시를 빼면 실패한다.
+  it("409면 앞의 값으로 되돌아가고 한 줄로 말한다", async () => {
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: null, candidates: [COM], company: "OpenAI" },
+      put: new ApiError(409, "not available", "dm_speaker_not_available"),
+    });
+    await show([ME, YUN, COM]);
+    await open();
+    await press(one("dm-agents-speaker-option"));
+    expect(one("dm-agents-speaker-none").getAttribute("aria-checked")).toBe("true");
+    expect(one("dm-agents-speaker-option").getAttribute("aria-checked")).toBe("false");
+    expect(all("dm-agents-speaker-note")).toHaveLength(0);
+    expect(one("dm-agents-error").textContent).toBe("지금은 고를 수 없어요.");
+
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: null, candidates: [COM], company: "OpenAI" },
+      put: new ApiError(409, "dm unavailable", "dm_unavailable"),
+    });
+    await press(one("dm-agents-speaker-option"));
+    expect(one("dm-agents-speaker-none").getAttribute("aria-checked")).toBe("true");
+    expect(one("dm-agents-error").textContent).toBe("지금은 이 대화에서 바꿀 수 없어요.");
+  });
+
+  // 되돌리면 빨개지는 줄: `DmAgentsPanel.tsx`의 `setQueryData` 캐시 반영 또는 판을 열 때 다시 읽기를 빼면 실패한다.
+  it("답 모양으로 캐시가 바뀌고 다시 읽지 않으며, 판을 다시 열면 읽는 동안 보이던 값 그대로다", async () => {
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: null, candidates: [COM], company: "Anthropic (Claude)" },
+      putSpeaker: (nextId, snap) => ({
+        ...snap,
+        speaker: { agentMemberId: nextId, candidates: [COM], company: "OpenAI" },
+      }),
+    });
+    await show([ME, YUN, COM]);
+    await open();
+    const getsBeforePick = seatGets();
+
+    await press(one("dm-agents-speaker-option"));
+    await waitQuiet();
+    expect(seatGets()).toBe(getsBeforePick);
+    expect(client.getQueryData(["dm-agent-seats", WS, CH])).toEqual({
+      agents: [{ agentMemberId: COM, answerMode: "follow_up", changeable: true }],
+      speaker: { agentMemberId: COM, candidates: [COM], company: "OpenAI" },
+    });
+    expect(one("dm-agents-speaker-note").textContent).toContain("OpenAI로");
+
+    // 닫았다 다시 열면 한 번 다시 읽고, 답이 오기 전에는 보이던 값 그대로다.
+    await escape();
+    let releaseGet!: () => void;
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: COM, candidates: [COM], company: "xAI (Grok)" },
+      get: (snap) =>
+        new Promise((resolve) => {
+          releaseGet = () => resolve(snap);
+        }),
+    });
+    const getsBeforeReopen = seatGets();
+    await open();
+    expect(seatGets()).toBe(getsBeforeReopen + 1);
+    expect(one("dm-agents-speaker-note").textContent).toContain("OpenAI로");
+    await act(async () => {
+      releaseGet();
+    });
+    await settle();
+    expect(one("dm-agents-speaker-note").textContent).toContain("xAI (Grok)로");
+  });
+
+  // 되돌리면 빨개지는 줄: `DmAgentsPanel.tsx`의 라디오 알약 `onKeyDown` 화살표 키 처리를 빼면 실패한다.
+  it("화살표 키로 라디오 알약 사이를 옮기고 선택한다", async () => {
+    serve({
+      modes: { [COM]: "follow_up" },
+      speaker: { agentMemberId: null, candidates: [COM], company: "OpenAI" },
+    });
+    await show([ME, YUN, COM]);
+    await open();
+    const none = one("dm-agents-speaker-none");
+    const option = one("dm-agents-speaker-option");
+    act(() => none.focus());
+    act(() => void none.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true })));
+    await settle();
+    expect(document.activeElement).toBe(option);
+    expect(option.getAttribute("aria-checked")).toBe("true");
+    expect(writes()).toEqual([["PUT", "/speaker", JSON.stringify({ agentMemberId: COM })]]);
+
+    act(() => void option.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true })));
+    await settle();
+    expect(document.activeElement).toBe(none);
+    expect(none.getAttribute("aria-checked")).toBe("true");
+    expect(writes()).toEqual([
+      ["PUT", "/speaker", JSON.stringify({ agentMemberId: COM })],
+      ["PUT", "/speaker", JSON.stringify({ agentMemberId: null })],
+    ]);
   });
 });

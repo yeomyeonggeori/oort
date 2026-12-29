@@ -7602,6 +7602,8 @@ export interface AgentRun {
   channelId: string;
   triggerMessageId?: string;
   status: AgentRunStatus;
+  /** 서버가 남긴 종료 사유(`stayed_quiet` 등). 옛 서버 응답에는 없다. */
+  endReason?: string;
   stepCount: number;
   maxSteps: number;
   /** Validated work input: `{ type, title, brief, repo?, branch? }`. */
@@ -7758,6 +7760,8 @@ export interface AgentRunSummary {
   triggerMessageId?: string;
   triggerSummary?: string;
   status: AgentRunStatus;
+  /** 서버가 남긴 종료 사유(`stayed_quiet` 등). 옛 서버 응답에는 없다. */
+  endReason?: string;
   startedAtMs?: number;
   finishedAtMs?: number;
   createdAtMs: number;
@@ -7820,10 +7824,12 @@ function agentRunSummaryFromWire(value: unknown): AgentRunSummary {
   ) {
     throw new WireShapeError();
   }
+  const endReason = optionalString(source, "endReason");
   return {
     id: id.toLowerCase(),
     channelId: channelId.toLowerCase(),
     status: status as AgentRunStatus,
+    ...(endReason === undefined ? {} : { endReason }),
     createdAtMs,
     updatedAtMs,
     ...(optionalString(source, "triggerMessageId") === undefined
@@ -8946,8 +8952,10 @@ function agentRunDetailFromWire(value: unknown): AgentRun {
     source.appsUsed ?? record(output)?.["appsUsed"]
   );
   const spent = agentRunSpentFromWire(source.spent);
+  const endReason = summary.endReason ?? str(record(source.error), "code");
   return {
     ...summary,
+    ...(endReason === undefined ? {} : { endReason }),
     workspaceId: workspaceId.toLowerCase(),
     agentMemberId: agentMemberId.toLowerCase(),
     stepCount,

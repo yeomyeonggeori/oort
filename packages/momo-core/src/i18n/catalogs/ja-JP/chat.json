@@ -36,5 +36,13 @@
   "chat.dmAgents.notCallable": "今は呼び出せません。",
   "chat.dmAgents.roomFull": "この会話は満員です。",
   "chat.dmAgents.callFailed": "呼べませんでした。もう一度お試しください。",
-  "chat.dmAgents.answerFailed": "変更できませんでした。もう一度お試しください。"
+  "chat.dmAgents.answerFailed": "変更できませんでした。もう一度お試しください。",
+  "chat.dmAgents.speakerTitle": "呼ばなくても答える",
+  "chat.dmAgents.speakerNone": "なし",
+  "chat.dmAgents.speakerNotice": "呼んでいないメッセージも {company} に送って、答えるべきか判断します。誰でもオフにできます。{josa, select, euro {} other {}}",
+  "chat.dmAgents.speakerNoticeTeam": "呼んでいないメッセージもチームの AI 会社に送って、答えるべきか判断します。誰でもオフにできます。",
+  "chat.dmAgents.speakerNotAvailable": "今は選べません。",
+  "chat.dmAgents.speakerUnavailable": "今はこの会話では変更できません。",
+  "chat.dmAgents.speakerNotFound": "今は変更できません。",
+  "chat.dmAgents.speakerRateLimited": "リクエストが多すぎます。少し待ってからもう一度お試しください。"
 }

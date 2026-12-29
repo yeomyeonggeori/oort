@@ -185,6 +185,55 @@ describe('들어오고 나간 줄 (#8126)', () => {
     expect(screen.getAllByText('한지후')).toHaveLength(2);
     expect(screen.getAllByTestId('message-avatar-slot')).toHaveLength(2);
   });
+
+  it('부르지 않아도 답하기를 켠 줄에만 에이전트 작은 얼굴(18)이 서고, 끈 줄에는 얼굴이 없다', () => {
+    // 되돌리면 빨개지는 줄: Timeline.tsx의 systemLineFaceMemberId 연결이나 SystemLine.tsx의 face 렌더를 빼면 얼굴이 사라져 빨개진다.
+    const onRow = system(1, '서버 기본 글', {
+      kind: 'dm_agent_membership',
+      event: 'speaker',
+      speaker: 'on',
+      actor_member_id: SELF,
+      agent_member_id: AGENT,
+    });
+    const onView = render(
+      <Timeline messages={[onRow]} directory={DIRECTORY} status="ready" myMemberId={SELF} nowMs={BASE_MS + 60_000} />,
+    );
+    expect(lines()).toEqual(['한지후 님이 켰어요. 이제 부르지 않아도 헤르메스가 답해요']);
+    const speakerBox = screen.getByTestId('system-line-speaker');
+    const face = within(speakerBox).getByTestId('avatar-agent', {includeHiddenElements: true});
+    expect(flat(face.props.style)).toMatchObject({width: 18, height: 18});
+    expect(screen.queryByTestId('message-row')).toBeNull();
+    onView.unmount();
+
+    const offRow = system(2, '서버 기본 글', {
+      kind: 'dm_agent_membership',
+      event: 'speaker',
+      speaker: 'off',
+      actor_member_id: SELF,
+      agent_member_id: AGENT,
+    });
+    const offView = render(
+      <Timeline messages={[offRow]} directory={DIRECTORY} status="ready" myMemberId={SELF} nowMs={BASE_MS + 60_000} />,
+    );
+    expect(lines()).toEqual(['한지후 님이 껐어요. 이제 부를 때만 답해요']);
+    expect(screen.queryByTestId('system-line-speaker')).toBeNull();
+    expect(screen.queryByTestId('avatar-agent', {includeHiddenElements: true})).toBeNull();
+    offView.unmount();
+
+    const unknownRow = system(3, '서버가 내려 준 글', {
+      kind: 'dm_agent_membership',
+      event: 'speaker',
+      speaker: 'on',
+      actor_member_id: '99999999-1111-4111-8111-999999999999',
+      agent_member_id: '88888888-1111-4111-8111-888888888888',
+    });
+    render(
+      <Timeline messages={[unknownRow]} directory={DIRECTORY} status="ready" myMemberId={SELF} nowMs={BASE_MS + 60_000} />,
+    );
+    expect(lines()).toEqual(['서버가 내려 준 글']);
+    expect(screen.queryByTestId('system-line-speaker')).toBeNull();
+    expect(screen.queryByTestId('avatar-agent')).toBeNull();
+  });
 });
 
 describe('판정과 묶음 규칙', () => {
