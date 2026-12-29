@@ -1,11 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
 // #8119 — 사이드바에서 미는 면은 하나다. 낮은 창(높이 780 이하)에서 열과 채널 목록이 겹쳐 밀려 스크롤바가 두 줄로
@@ -28,38 +26,22 @@ const SESSION_LIST_CSS = readFileSync(
   "utf8"
 );
 
-let vite: ViteDevServer | null = null;
-let http: Server | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 const rigs: { engine: EngineName; browser: Browser }[] = [];
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-sidebar-one-scroller-vite-"));
-  vite = await createServer({
-    cacheDir,
-    logLevel: "error",
-    appType: "spa",
-    server: { middlewareMode: true, hmr: false, ws: false },
-  });
-  http = createHttpServer((req, res) => vite!.middlewares(req, res));
-  await new Promise<void>((resolve) => http!.listen(0, "127.0.0.1", resolve));
-  const address = http.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
+  spa = await acquireSpaOrigin();
+  origin = spa.origin;
   for (const engine of ENGINES) {
-    rigs.push({ engine, browser: await playwright[engine].launch({ headless: true, timeout: 60_000 }) });
+    rigs.push({ engine, browser: await acquireBrowser(engine) });
   }
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  http?.closeAllConnections?.();
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+  await spa?.close();
 }, 60_000);
 
 const json = (route: Route, body: unknown) =>

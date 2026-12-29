@@ -360,7 +360,7 @@ export function DockGapSurface({which}: {which: string}): React.JSX.Element {
   const overlay = thread ? undefined : (
     <>
       {withJump ? (
-        <JumpLatestDock typing={typing !== null} emptyRail={!thread && !humanOnly && !has('activity')}>
+        <JumpLatestDock typing={typing !== null}>
           <JumpPill
             direction="down"
             newCount={2}

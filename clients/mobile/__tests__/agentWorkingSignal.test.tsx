@@ -859,7 +859,7 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
     await waitFor(() => expect(screen.getByTestId('composer-working-stale')).toBeTruthy());
     // 아래 메시지의 예외 줄(소켓과 무관하게 마감에 선다)과 같은 순간에 레일도 이 run을 뺀다.
     await waitFor(() => expect(screen.queryByTestId('composer-working')).toBeNull(), {timeout: 4_000});
-    expect(screen.getByTestId('composer-rail')).toBeTruthy();
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
   });
 
   // ---- 승인 원장이 레일보다 이긴다 (#5066, 검증 줄 1회차 H2) -----------------------------------

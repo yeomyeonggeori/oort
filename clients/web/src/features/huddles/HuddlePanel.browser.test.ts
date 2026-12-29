@@ -11,6 +11,7 @@ import {
   ENGINES,
   type EngineName,
 } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser } from "@/testing/browserRig";
 
 // =============================================================================
 // 허들 참가자 판 (#2765, 시안 19 U3) — 실제 엔진에서 앱 전체를 띄워 판의 자리 · 닫힘 · 초점 · 말하는 중 표시 · 연결 수를 잰다.
@@ -70,11 +71,10 @@ beforeAll(async () => {
     throw new Error("브라우저 시험 포트가 없어요");
   origin = "http://127.0.0.1:" + address.port;
   console.info("huddle panel: real engines = " + ENGINE_NAMES.join(", "));
-  const playwright = await import("playwright");
   for (const engine of ENGINE_NAMES)
     rigs.push({
       engine,
-      browser: await playwright[engine].launch({ headless: true }),
+      browser: await acquireBrowser(engine),
     });
 }, 180_000);
 

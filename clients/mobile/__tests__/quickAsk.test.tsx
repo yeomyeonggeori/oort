@@ -2328,9 +2328,9 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
 
     await frame('running');
     expect(screen.queryByTestId('request-waiting-line')).toBeNull();
-    // 일하는 동안에는 맨 아래 줄 하나만 말한다(#8126). 레일은 빈 칸으로 남는다.
+    // 일하는 동안에는 맨 아래 줄 하나만 말한다(#8126). 레일은 빈 칸도 남기지 않는다.
     expect(screen.queryByTestId('composer-working-text')).toBeNull();
-    expect(screen.getByTestId('composer-rail')).toBeTruthy();
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
     expect(screen.getByTestId('talk-doing')).toHaveTextContent('작업 중');
   });
 });

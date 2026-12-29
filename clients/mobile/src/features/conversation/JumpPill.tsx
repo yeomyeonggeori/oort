@@ -17,7 +17,6 @@ import {GlassSurface} from '../../design/glass';
 import {useStyles} from '../../design/theme';
 import {useKeyboardShown} from '../../lib/useKeyboardShown';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
-import {railSlotHeight} from '../agents/railClock';
 import {CONV} from './convDesign';
 import {typingBandHeight} from './TypingBar';
 
@@ -139,18 +138,18 @@ export function JumpPillDock({children}: {children: React.ReactNode}): React.JSX
 export const JUMP_LATEST_GAP = space.md;
 
 /**
- * 「아래로」 단추의 아래 끝이 목록 칸 바닥에서 떨어지는 거리(#8126). 단추와 입력 알약 사이에 서는 것은 둘뿐이고, 서 있는 만큼만 비킨다.
+ * 「아래로」 단추의 아래 끝이 목록 칸 바닥에서 떨어지는 거리(#8126).
  *
- *   쉴 때                 목록 바닥과 알약 사이의 빈칸(컴포저 위 여백, 에이전트 대화면 빈 레일 칸까지) 안으로 내려가 알약에서 12다.
- *   에이전트가 일하는 줄  빈 레일 칸이 아니게 되므로 그 칸만큼 올라간다.
- *   누가 쓰는 중          목록 바닥에 뜬 「작성 중」 띠만큼 올라간다. 이름이 길어 띠가 가운데까지 와도 겹치지 않는다.
- *
- * 글자가 커지면 레일 칸과 띠가 자라는 만큼 함께 움직여, 쉴 때는 어느 크기에서도 12다.
+ * 빈 레일 칸(16pt)을 없애 모든 대화에서 목록 바닥과 입력 알약 사이가 `CONV.composerTopAir`(8pt)이므로,
+ * 쉴 때는 `JUMP_LATEST_GAP - CONV.composerTopAir`(12 - 8 = 4pt)에 서서 모든 대화에서 입력 알약과 같은 12pt 거리를 지킨다.
+ * 누가 쓰는 중에는 목록 바닥에 뜬 「작성 중」 유리 알약만큼 올라가 겹치지 않는다.
  */
-export function jumpLatestBottom(fontScale: number, {typing, emptyRail}: {typing: boolean; emptyRail: boolean}): number {
+export function jumpLatestBottom(
+  fontScale: number,
+  {typing}: {typing: boolean; emptyRail?: boolean},
+): number {
   const rest = JUMP_LATEST_GAP - CONV.composerTopAir;
-  if (typing) return rest + typingBandHeight(fontScale);
-  return emptyRail ? rest - railSlotHeight(fontScale) : rest;
+  return typing ? rest + typingBandHeight(fontScale) : rest;
 }
 
 /**
@@ -159,15 +158,15 @@ export function jumpLatestBottom(fontScale: number, {typing, emptyRail}: {typing
  * 자리는 변환 하나가 든다. 레이아웃을 옮기고 변환으로 앞 자리에 되돌려 놓으면 둘이 다른 그림에 닿아, 올라가기 전에 한 번 아래로 튄다(시뮬레이터에서
  * 한 그림에 24pt).
  */
-export function JumpLatestDock({typing, emptyRail, children}: {
+export function JumpLatestDock({typing, children}: {
   typing: boolean;
-  /** 목록 바로 아래가 빈 레일 칸이다. */
-  emptyRail: boolean;
+  /** @deprecated 빈 레일 칸은 #8126 에서 걷었다. 호출부 호환용으로만 남겨 둔다. */
+  emptyRail?: boolean;
   children: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {fontScale} = useWindowDimensions();
-  const up = jumpLatestBottom(fontScale, {typing, emptyRail});
+  const up = jumpLatestBottom(fontScale, {typing});
   const translateY = useRef(new Animated.Value(-up)).current;
   const reduceMotion = useReduceMotionRef();
   const stood = useRef(up);

@@ -6,8 +6,9 @@ import {Booting} from '../App';
 import {LaunchLayer} from '../src/boot/LaunchLayer';
 import {ComettoLoader} from '../src/design/brand/ComettoLoader';
 import {ComettoMini} from '../src/design/brand/ComettoMini';
-import {ComettoPull, pullLook} from '../src/design/brand/ComettoPull';
 import {ComettoSmall} from '../src/design/brand/ComettoSmall';
+import {OortLoader, pullCometOpacity} from '../src/design/brand/OortLoader';
+import {PULL_LOADER_SIZE} from '../src/design/pullRefresh';
 import {usePalette, useStyles} from '../src/design/theme';
 import {font, space, type Palette} from '../src/design/tokens';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
@@ -21,7 +22,7 @@ import {bandFor} from './connectionStrip';
 //
 //   sizes                 한 색 얼굴 16 · 24 · 40(구르기 · 멈춤), 작은 것 38(흔들리기 · 끊김), 큰 것 156(굴리기 · 끊김)
 //   play                  3초부터의 놀이(궁금 → 톡톡 → 굴리기)를 곧바로
-//   pull                  당긴 만큼의 짙기와 크기: 10 · 30 · 60 · 90 · 97% 와 새로고침이 선 뒤
+//   pull                  당긴 만큼의 작은 혜성: 10 · 30 · 60 · 90 · 97% 와 새로고침이 선 뒤
 //   boot                  켜는 층(실제 LaunchLayer + Booting). 붙든 채라 물러나지 않는다: 6.5초면 「연결이 느려요」
 //   boot-unreachable      기기는 붙어 있는데 서버가 답하지 않은 켜기(말 + 「다시 시도」)
 //   banner-connecting     대화 머리의 연결 띠 「연결 중…」 (실제 ConversationHeader)
@@ -36,7 +37,7 @@ const PULLED = [0.1, 0.3, 0.6, 0.9, 0.97];
 export function ComettoWaitSurface({which}: {which: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {textMuted} = usePalette();
-  const [pulls] = useState(() => PULLED.map(at => pullLook(new Animated.Value(at), new Animated.Value(0))));
+  const [pulls] = useState(() => PULLED.map(at => { const pull = new Animated.Value(at); return {pull, ink: pullCometOpacity(pull, new Animated.Value(0))}; }));
 
   if (which === 'boot') return <LaunchLayer><Booting testID="booting" /></LaunchLayer>;
   if (which === 'boot-unreachable') return <LaunchLayer><Booting onRetry={() => {}} testID="session-unreachable" /></LaunchLayer>;
@@ -44,15 +45,15 @@ export function ComettoWaitSurface({which}: {which: string}): React.JSX.Element 
   if (which === 'pull') {
     return (
       <View style={[styles.screen, styles.center]}>
-        {pulls.map((pull, at) => (
+        {pulls.map(({pull, ink}, at) => (
           <View key={PULLED[at]} style={styles.row}>
             <Text style={styles.cap}>{`${Math.round((PULLED[at] ?? 0) * 100)}%`}</Text>
-            <Animated.View style={{opacity: pull.ink, transform: [{scale: pull.scale}]}}>
-              <ComettoPull rolling={false} place="pull" live testID={`wait-pull-${at}`} />
+            <Animated.View style={{opacity: ink}}>
+              <OortLoader size={PULL_LOADER_SIZE} progress={pull} testID={`wait-pull-${at}`} />
             </Animated.View>
           </View>
         ))}
-        <ComettoPull rolling place="pull" live testID="wait-pull-rolling" />
+        <OortLoader size={PULL_LOADER_SIZE} testID="wait-pull-rolling" />
       </View>
     );
   }

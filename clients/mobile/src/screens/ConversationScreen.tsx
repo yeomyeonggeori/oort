@@ -93,7 +93,7 @@ import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer
 import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
 import {railHushed, railRepeats, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
-import {isRailReserved, nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
+import {nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
 import {
   agentTurnsInChannel,
@@ -2814,12 +2814,9 @@ export default function ConversationScreen({
       ),
     [railTurns, directory, evalNowMs, formatMessage],
   );
-  const railReserved = isRailReserved({dmAgent, directory, channelId});
   const railQuiet = railHushed(workRail, workBelow, waitingSeen) || (dmAgent === null && railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   const railFloor = workRail === null || railQuiet ? undefined : floor;
-  // 레일 칸이 비어 있고 도크의 맨 위다. 그 위에 고지 · 찾는 줄 · AI 연결 카드가 서 있으면 「아래로」 단추가 그것을 덮으므로 비었다고 하지 않는다(#8126).
-  const emptyRail = railReserved && (workRail === null || railQuiet) && jumpMissed === null && seek === null && aiCard?.channelId !== channelId && !convSearch.active;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
   const {fontScale} = useWindowDimensions();
@@ -2999,11 +2996,9 @@ export default function ConversationScreen({
               onJumpLanded={clearJumpNotice}
               detachedWindow={timeline.windowState !== null}
               hideJumpLatest={convSearch.view === 'hit' || convSearch.view === 'list'}
-              emptyRail={emptyRail}
               onReturnToLatest={timeline.exitWindow}
               onReaderTookList={onReaderTookList}
-              // 목록 꼬리는 배율 1에서 12이고 큰 글자에서는 늘어난 「작성 중」 글줄만큼 자란다(#6149 · #6506).
-              // 빈 띠 12pt 를 목록 꼬리로 돌려 1x 간격(20pt · 에이전트 36pt)을 지키고, 맨 아래에 앉았을 때 큰 글자에서도 마지막 행과 겹침 0 이다.
+              // 목록 꼬리는 모든 대화 · 모든 글자 크기에서 12pt 다(#6149 · #8126). 컴포저 위 여백 8pt 와 합쳐 20pt 를 지킨다.
               tailGap={tailGap}
               headerContent={topNotice}
               bottomOverlay={typingOverlay}
@@ -3139,7 +3134,6 @@ export default function ConversationScreen({
               hushed={railQuiet}
               openRef={openWork}
               opensAgents={workOpensAgents}
-              reserved={railReserved}
               directory={directory}
               renderStop={renderStop}
               stopOutcome={stopOutcome}
