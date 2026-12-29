@@ -24,6 +24,14 @@ export const catalog: MessageCatalog = {
       "type": 5,
       "value": "reason",
       "options": {
+        "declined": {
+          "value": [
+            {
+              "type": 0,
+              "value": "La demande a été refusée. Vous pourrez redemander dans un jour."
+            }
+          ]
+        },
         "limit": {
           "value": [
             {

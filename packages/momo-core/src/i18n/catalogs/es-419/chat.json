@@ -35,6 +35,8 @@
   "chat.dmAgents.removeBody": "Al sacarlo, ya no podrá ver esta conversación.",
   "chat.dmAgents.notCallable": "No se puede llamar en este momento.",
   "chat.dmAgents.roomFull": "Esta conversación está llena.",
+  "chat.dmAgents.callLimit": "Ya usaste todos los intentos de llamarlo por hoy. Vuelve a intentarlo mañana.",
+  "chat.dmAgents.callDeclined": "Rechazaron la solicitud. Podrás llamarlo de nuevo aquí en un día.",
   "chat.dmAgents.callFailed": "No se pudo llamar. Inténtalo de nuevo.",
   "chat.dmAgents.answerFailed": "No se pudo cambiar. Inténtalo de nuevo."
 }

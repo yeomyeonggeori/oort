@@ -304,6 +304,14 @@ export const catalog: MessageCatalog = {
       "type": 5,
       "value": "reason",
       "options": {
+        "declined": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거절됐어요. 하루 뒤에 다시 요청할 수 있어요."
+            }
+          ]
+        },
         "limit": {
           "value": [
             {

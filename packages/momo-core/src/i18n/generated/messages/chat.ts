@@ -122,7 +122,9 @@ export const messageKeys = [
   "chat.dmAgents.answerFailed",
   "chat.dmAgents.call",
   "chat.dmAgents.callAria",
+  "chat.dmAgents.callDeclined",
   "chat.dmAgents.callFailed",
+  "chat.dmAgents.callLimit",
   "chat.dmAgents.count",
   "chat.dmAgents.description",
   "chat.dmAgents.here",
@@ -519,7 +521,9 @@ export const argumentSpecs = {
   "chat.dmAgents.callAria": {
     "name": "string"
   },
+  "chat.dmAgents.callDeclined": {},
   "chat.dmAgents.callFailed": {},
+  "chat.dmAgents.callLimit": {},
   "chat.dmAgents.count": {
     "count": "number"
   },
@@ -938,7 +942,9 @@ export interface MessageArgs {
   "chat.dmAgents.answerFailed": Record<string, never>;
   "chat.dmAgents.call": Record<string, never>;
   "chat.dmAgents.callAria": { name: string };
+  "chat.dmAgents.callDeclined": Record<string, never>;
   "chat.dmAgents.callFailed": Record<string, never>;
+  "chat.dmAgents.callLimit": Record<string, never>;
   "chat.dmAgents.count": { count: number };
   "chat.dmAgents.description": Record<string, never>;
   "chat.dmAgents.here": Record<string, never>;

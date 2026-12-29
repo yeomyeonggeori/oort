@@ -122,6 +122,11 @@ export function dmAgentCallErrorKey(error: unknown): PlainMessageKey {
   switch (error instanceof ApiError ? error.code : undefined) {
     case "dm_agent_room_full":
       return "chat.dmAgents.roomFull";
+    // 이 둘은 다시 눌러도 하루 동안은 같은 답이다. 다시 해 보라고 하지 않는다.
+    case "dm_agent_request_limit":
+      return "chat.dmAgents.callLimit";
+    case "dm_agent_request_declined":
+      return "chat.dmAgents.callDeclined";
     case "dm_agent_not_callable":
     case "dm_agent_nobody_to_ask":
     case "dm_unavailable":

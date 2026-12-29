@@ -251,7 +251,7 @@
   "timeline.agentCall.cancelled": "呼叫 {agent} 的請求已取消{josa, select, final {} other {}}",
   "timeline.agentCall.again": "再次請求",
   "timeline.agentCall.againLabel": "再次請求{agent}",
-  "timeline.agentCall.againFailed": "{reason, select, limit {再次請求的次數已用完，請明天再試。} deleted {呼叫它的訊息已被刪除，無法再次請求。} full {此對話已沒有空位。} agent {現在無法呼叫此代理。} room {現在無法在此對話中請求。} other {無法再次請求，請稍後再試。}}",
+  "timeline.agentCall.againFailed": "{reason, select, declined {請求被拒絕了。一天後可以再次請求。} limit {再次請求的次數已用完，請明天再試。} deleted {呼叫它的訊息已被刪除，無法再次請求。} full {此對話已沒有空位。} agent {現在無法呼叫此代理。} room {現在無法在此對話中請求。} other {無法再次請求，請稍後再試。}}",
   "timeline.agentCall.someAgent": "代理",
   "timeline.agentCall.notDeliveredAwaitingConsent": "正在等待核准，這則訊息尚未送達",
   "timeline.teamAi.reasonProviderAuthFailed": "AI 服務拒絕了金鑰",

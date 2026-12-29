@@ -1259,10 +1259,22 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "The request was declined. You can call it here again in a day."
+    }
+  ],
   "chat.dmAgents.callFailed": [
     {
       "type": 0,
       "value": "Couldn’t call it. Try again."
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "You’ve called it as many times as you can today. Try again tomorrow."
     }
   ],
   "chat.dmAgents.count": [

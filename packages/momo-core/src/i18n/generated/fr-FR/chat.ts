@@ -95,10 +95,22 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "La demande a été refusée. Vous pourrez l’appeler à nouveau ici dans un jour."
+    }
+  ],
   "chat.dmAgents.callFailed": [
     {
       "type": 0,
       "value": "Appel impossible. Réessayez."
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "Vous avez atteint le nombre d’appels possibles aujourd’hui. Réessayez demain."
     }
   ],
   "chat.dmAgents.count": [

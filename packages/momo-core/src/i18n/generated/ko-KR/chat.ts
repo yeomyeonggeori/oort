@@ -1028,10 +1028,22 @@ export const catalog: MessageCatalog = {
       "value": " 부르기"
     }
   ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "거절됐어요. 여기서는 하루 뒤에 다시 부를 수 있어요."
+    }
+  ],
   "chat.dmAgents.callFailed": [
     {
       "type": 0,
       "value": "부르지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "오늘 부를 수 있는 횟수를 다 썼어요. 내일 다시 불러 주세요."
     }
   ],
   "chat.dmAgents.count": [

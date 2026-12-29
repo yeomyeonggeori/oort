@@ -35,6 +35,8 @@
   "chat.dmAgents.removeBody": "外すと、この会話は見られなくなります。",
   "chat.dmAgents.notCallable": "今は呼び出せません。",
   "chat.dmAgents.roomFull": "この会話は満員です。",
+  "chat.dmAgents.callLimit": "今日呼べる回数を使い切りました。明日またお試しください。",
+  "chat.dmAgents.callDeclined": "断られました。ここからは1日後にまた呼べます。",
   "chat.dmAgents.callFailed": "呼べませんでした。もう一度お試しください。",
   "chat.dmAgents.answerFailed": "変更できませんでした。もう一度お試しください。"
 }

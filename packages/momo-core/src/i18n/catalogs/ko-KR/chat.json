@@ -219,6 +219,8 @@
   "chat.dmAgents.removeBody": "내보내면 이 대화를 더는 보지 못해요.",
   "chat.dmAgents.notCallable": "지금은 부를 수 없어요.",
   "chat.dmAgents.roomFull": "대화가 가득 찼어요.",
+  "chat.dmAgents.callLimit": "오늘 부를 수 있는 횟수를 다 썼어요. 내일 다시 불러 주세요.",
+  "chat.dmAgents.callDeclined": "거절됐어요. 여기서는 하루 뒤에 다시 부를 수 있어요.",
   "chat.dmAgents.callFailed": "부르지 못했어요. 다시 시도해 주세요.",
   "chat.dmAgents.answerFailed": "바꾸지 못했어요. 다시 시도해 주세요.",
   "chat.personalCall.sent": "내 맥에 보냈어요. 시작하면 이 대화에 작업 카드가 떠요.",

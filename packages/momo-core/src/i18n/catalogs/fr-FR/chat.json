@@ -35,6 +35,8 @@
   "chat.dmAgents.removeBody": "Une fois retiré, il ne verra plus cette conversation.",
   "chat.dmAgents.notCallable": "Impossible de l’appeler pour le moment.",
   "chat.dmAgents.roomFull": "Cette conversation est complète.",
+  "chat.dmAgents.callLimit": "Vous avez atteint le nombre d’appels possibles aujourd’hui. Réessayez demain.",
+  "chat.dmAgents.callDeclined": "La demande a été refusée. Vous pourrez l’appeler à nouveau ici dans un jour.",
   "chat.dmAgents.callFailed": "Appel impossible. Réessayez.",
   "chat.dmAgents.answerFailed": "Modification impossible. Réessayez."
 }
