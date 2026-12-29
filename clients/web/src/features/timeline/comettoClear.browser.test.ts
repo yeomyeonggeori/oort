@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
@@ -21,9 +22,10 @@ import type { ComettoClearHarness, ComettoClearScene } from "../../../measure/co
 const WIDTHS = [1440, 1280, 900, 390] as const;
 /** 답이 대화에 바로 서는 곳 둘: 에이전트와의 1:1, 두 사람과 에이전트(#8097). */
 const TALKS = ENGINES.flatMap((engine) => (["dm", "pair"] as const).map((room) => [engine, room] as const));
-const CACHE = `/tmp/oort-cometto-clear-vite-${process.pid}`;
+const CACHE = `${tmpdir()}/oort-cometto-clear-vite-${process.pid}`;
 const engines = new Map<EngineName, Browser>();
 const contexts = new Map<EngineName, BrowserContext>();
+const warmed = new Set<EngineName>();
 let server: ViteDevServer | null = null;
 let url = "";
 
@@ -80,13 +82,24 @@ afterAll(async () => {
   await rm(CACHE, { recursive: true, force: true });
 });
 
+const sprite = '[data-cometto-spot="talk"][data-on] .cometto-sprite';
+
 async function open(engine: EngineName, width: number): Promise<Page> {
   const page = await contexts.get(engine)!.newPage();
   await page.setViewportSize({ width, height: 760 });
   page.setDefaultTimeout(15_000);
-  await page.goto(url);
+  await page.goto(url, { timeout: warmed.has(engine) ? 15_000 : 60_000 });
   await page.waitForFunction(() => "comettoClear" in window && document.querySelector("[data-placed]") !== null, undefined, { timeout: 60_000 });
   await page.evaluate(() => document.fonts.ready);
+  // #8461: 대화가 선 뒤 첫 턴에서야 ComettoSpot이 재생기를 받는다. 엔진별 첫 문서에서만
+  // 실제 턴으로 재생기까지 세웠다가 내린다. 이후 장면의 15초 제한은 그대로 둔다.
+  if (!warmed.has(engine)) {
+    await run(page, "running");
+    await page.waitForSelector(sprite, { timeout: 60_000 });
+    await run(page, null);
+    await page.waitForSelector(sprite, { state: "detached" });
+    warmed.add(engine);
+  }
   return page;
 }
 
@@ -101,7 +114,7 @@ const run = async (page: Page, phase: Parameters<ComettoClearHarness["run"]>[0],
   await page.evaluate(([to, more]) => (window as never as Global).comettoClear.run(to, more), [phase, over] as const);
   await settle(page);
 };
-const standing = (page: Page) => page.waitForSelector('[data-cometto-spot="talk"][data-on] .cometto-sprite');
+const standing = (page: Page) => page.waitForSelector(sprite);
 const saying = (page: Page) => page.evaluate(() => (window as never as Global).comettoClear.saying());
 const aloud = (page: Page) => page.evaluate(() => (window as never as Global).comettoClear.aloud());
 

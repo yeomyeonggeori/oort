@@ -1,6 +1,6 @@
 import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, cleanup, configure, render, waitFor} from '@testing-library/react-native';
+import {act, cleanup, render, waitFor} from '@testing-library/react-native';
 import * as Keychain from 'react-native-keychain';
 import * as Notifications from 'expo-notifications';
 import React from 'react';
@@ -44,7 +44,6 @@ jest.mock('../src/push/native', () => ({
 //   - 푸시를 끄거나 OS 가 막으면, 로그아웃하면 지운다.
 // =============================================================================
 
-configure({asyncUtilTimeout: 5000});
 jest.setTimeout(20000);
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -187,7 +186,7 @@ function relaunch() {
 
 async function settle() {
   await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 80));
+    await new Promise(resolve => setTimeout(resolve, 250));
   });
 }
 

@@ -327,7 +327,7 @@ async function measure(browser, origin, engine, width) {
     check(below <= 0.01, `${at} 장이 섬: 장 아래 글이나 입력창이 ${below}px 움직였다`);
     check(Math.abs(above - (tall + 8)) <= 0.5 && rise.steps[messageId(T)] === 1, `${at} 장이 섬: 부른 글이 ${above}px를 ${rise.steps[messageId(T)]}번에 움직였다(장 ${tall})`);
     console.log(`  ${at} 장이 섬: 아래 글 · 입력창 ${below}px · 부른 글과 그 위 ${above}px 한 번(장 ${tall} + 틈 8)`);
-    await wait(200);
+    await wait(250);
     check(!(await railSays(page)), `${at}: 장이 보이는데 입력창 위 줄이 같은 일을 말한다`);
     await fits(page, `${at} 진행 중`);
 
@@ -346,7 +346,7 @@ async function measure(browser, origin, engine, width) {
     check(!(await page.locator("body").innerText()).includes("승인 필요"), `${at}: 화면에 「승인 필요」가 있다`);
     await fits(page, `${at} 물음`);
     await page.getByTestId("request-card-approval-approve").click({ force: true });
-    await wait(150);
+    await wait(250);
     check(server.state.decisions.length === 0, `${at}: 막 선 1초 동안의 누름이 결정을 보냈다`);
     await wait(1100);
     await still(page, `${at} 결정함`, async () => {
@@ -537,8 +537,18 @@ async function reads(browser, origin, engine) {
     try {
       await page.getByTestId("request-card").first().waitFor();
       for (let step = 0; step < 5; step += 1) {
+        // 노드에서 300ms를 띄워도 브라우저에 250ms 안에 닿으면 ApprovalsLiveSync가 두 신호를 합친다.
+        // 단계마다 진행과 대기 원장의 응답을 모두 받은 뒤 다음 신호를 보낸다. 첫 조회부터 전부 센다.
+        const progress = page.waitForResponse(
+          (response) => response.ok() && new URL(response.url()).pathname.endsWith(`/${generalId}/agent-runs/progress`),
+          { timeout: 8_000 }
+        );
+        const ledger = page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return response.ok() && url.pathname.endsWith("/approvals") && url.searchParams.get("status") === "pending";
+        }, { timeout: 8_000 });
         server.set(server.state.runs.map((r) => ({ ...r, latestStage: `${step}번째 단계`, updatedAtMs: Date.now() })));
-        await wait(300);
+        await Promise.all([wait(300), progress, ledger]);
       }
       // 장을 모두 한 번씩 그린다(가상 목록이 위쪽 줄을 세운다).
       await page.evaluate(() => { document.querySelector('[data-testid="timeline-virtuoso"]').scrollTop = 0; });

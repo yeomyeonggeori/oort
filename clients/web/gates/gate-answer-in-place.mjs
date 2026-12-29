@@ -184,7 +184,8 @@ async function open(browser, origin, { width, colorScheme = "light" }) {
     if (Date.now() > deadline) throw new Error("실시간 구독이 서지 않았다");
     await wait(100);
   }
-  await wait(900);
+  // 두 자리 누름과 캡처에도 쓰는 첫 화면의 최소 대기다. 측정 기준은 매 동작 직전의 열 프레임이다.
+  await Promise.all([wait(900), page.evaluate(() => document.fonts.ready)]);
   return { context, page, backend, asks };
 }
 
@@ -200,20 +201,31 @@ async function startRecorder(page) {
       out.card = document.querySelector('[data-testid="composer-frame"]').getBoundingClientRect().top;
       return out;
     };
-    const rec = { base: read(), max: 0, who: "", frames: 0, on: true };
+    const rec = { base: null, max: 0, who: "", frames: 0, on: true };
     window.__answerRec = rec;
+    let previous = "";
+    let stable = 0;
     const tick = () => {
       if (!rec.on) return;
-      rec.frames += 1;
       const now = read();
+      requestAnimationFrame(tick);
+      // 가상 목록이 줄을 더 세우거나 자리를 고치면 열 프레임을 처음부터 다시 센다.
+      if (!rec.base) {
+        const signature = JSON.stringify(now);
+        stable = signature === previous ? stable + 1 : 1;
+        previous = signature;
+        if (stable === 10 && Object.keys(now).length - 1 >= 5) rec.base = now;
+        return;
+      }
+      rec.frames += 1;
       for (const [key, y] of Object.entries(rec.base)) {
         const moved = now[key] === undefined ? Infinity : Math.abs(now[key] - y);
         if (moved > rec.max) { rec.max = moved; rec.who = key; }
       }
-      requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
+  await page.waitForFunction(() => window.__answerRec.base !== null, undefined, { timeout: 8_000 });
 }
 const stopRecorder = (page) =>
   page.evaluate(() => {
@@ -225,10 +237,15 @@ const stopRecorder = (page) =>
 async function still(page, label, act) {
   await startRecorder(page);
   await act();
-  await wait(500);
+  // 클릭·응답을 기다리며 그린 프레임은 이동 판정에는 넣되, 결과가 선 뒤의 스무 장에는 넣지 않는다.
+  const atResult = await page.evaluate(() => window.__answerRec.frames);
+  await Promise.all([
+    page.waitForFunction((from) => window.__answerRec.frames >= from + 20, atResult, { timeout: 8_000 }),
+    wait(500), // 빠른 화면에서도 늦게 오는 변화와 두 번째 누름의 부작용을 원래만큼 지켜본다.
+  ]);
   const result = await stopRecorder(page);
   check(result.rows >= 5, `${label}: 잰 줄이 ${result.rows}개뿐이다`);
-  check(result.frames >= 10, `${label}: 프레임을 ${result.frames}개만 쟀다`);
+  check(result.frames - atResult >= 20, `${label}: 결과 뒤 프레임을 ${result.frames - atResult}개만 쟀다`);
   check(result.max <= 0.01, `${label}: ${result.who}가 ${result.max}px 움직였다`);
   console.log(`  ${label}: 최대 이동 ${result.max}px · 줄 ${result.rows} · 프레임 ${result.frames}`);
 }
