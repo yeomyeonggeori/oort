@@ -3093,6 +3093,234 @@ export const catalog: MessageCatalog = {
       "value": "Move and resize the window, then quit the app and open it again."
     }
   ],
+  "releaseNotes.v0155.agentsLine1": [
+    {
+      "type": 0,
+      "value": "The default team helper name is now “Cometto”. Workspaces that already named theirs keep it."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Fixed long replies cutting off and disappearing mid-answer."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine3": [
+    {
+      "type": 0,
+      "value": "When an agent can’t finish a task, the reason is now more accurate."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine4": [
+    {
+      "type": 0,
+      "value": "In Mac app projects, “Attach a repository” links a local folder straight to your coding tools."
+    }
+  ],
+  "releaseNotes.v0155.askAgainChanged": [
+    {
+      "type": 0,
+      "value": "If a request expires after a day, tap “Ask again” to send it once more. The buttons to decide show only for the person who can answer."
+    }
+  ],
+  "releaseNotes.v0155.askAgainTitle": [
+    {
+      "type": 0,
+      "value": "Requests to bring in an agent wait for a day"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTryIt": [
+    {
+      "type": 0,
+      "value": "In a one-to-one chat, tap ＋ to call an agent and ask the other person to let it in."
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceChanged": [
+    {
+      "type": 0,
+      "value": "The quick-ask sheet is smaller, and tapping the mic turns your speech into text right on the device. You read it first and tap send yourself."
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTitle": [
+    {
+      "type": 0,
+      "value": "Ask cometto by voice on your phone"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTryIt": [
+    {
+      "type": 0,
+      "value": "Tap cometto at the bottom of your phone, then tap the mic."
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantChanged": [
+    {
+      "type": 0,
+      "value": "Bring Muse or Dots from ChatGPT into your channels. Each assistant shows its owner’s name, and you pick whether “Everyone” or “Only me” can call it."
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTitle": [
+    {
+      "type": 0,
+      "value": "Bring your own assistant straight into chat"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTryIt": [
+    {
+      "type": 0,
+      "value": "If you’re an admin, open “Add members” in a channel and choose “Agents”. The server needs this turned on first."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Direct messages with agents fold into one line per chat in Inbox."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Joins and leaves now appear as a small centered line in the chat."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "On the phone, tightened the gap between messages and reactions and above the message box."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "Removed the AI model name under replies. You can still see it on the agent’s profile."
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersChanged": [
+    {
+      "type": 0,
+      "value": "In a chat with two people and cometto, once you call it you can keep writing without tagging. It replies right in the chat, not in a thread, and reads earlier messages."
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTitle": [
+    {
+      "type": 0,
+      "value": "cometto follows up in shared direct messages"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTryIt": [
+    {
+      "type": 0,
+      "value": "After cometto answers, just keep writing."
+    }
+  ],
+  "releaseNotes.v0155.lookLine1": [
+    {
+      "type": 0,
+      "value": "On the phone, the pull-to-refresh graphic is smaller and needs a shorter pull."
+    }
+  ],
+  "releaseNotes.v0155.lookLine2": [
+    {
+      "type": 0,
+      "value": "On the phone, the ↓ button to jump to the bottom sits closer to the message box."
+    }
+  ],
+  "releaseNotes.v0155.lookLine3": [
+    {
+      "type": 0,
+      "value": "The Mac menu bar alert is now a red dot at the bottom right."
+    }
+  ],
+  "releaseNotes.v0155.lookLine4": [
+    {
+      "type": 0,
+      "value": "Opening the web app for the first time downloads less."
+    }
+  ],
+  "releaseNotes.v0155.lookTopic": [
+    {
+      "type": 0,
+      "value": "Look"
+    }
+  ],
+  "releaseNotes.v0155.phoneListChanged": [
+    {
+      "type": 0,
+      "value": "Members and Channels now show two clean lines: name and latest message. The bottom bar runs Home, Inbox, cometto, then My work where work is on."
+    }
+  ],
+  "releaseNotes.v0155.phoneListTitle": [
+    {
+      "type": 0,
+      "value": "Your phone conversation list is easier to scan"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTryIt": [
+    {
+      "type": 0,
+      "value": "Switch between “Members” and “Channels” on phone home, or press and hold a chat and tap “Pin”."
+    }
+  ],
+  "releaseNotes.v0155.summary": [
+    {
+      "type": 0,
+      "value": "Switch workspaces on your phone and scan a tidier list. In shared chats cometto answers follow-ups directly, and you can bring your own assistant in."
+    }
+  ],
+  "releaseNotes.v0155.talkTopChanged": [
+    {
+      "type": 0,
+      "value": "A chat with a person keeps their face and name on top, with one agent face and the total count beside it. If no agent is in yet, tap ＋ to call one."
+    }
+  ],
+  "releaseNotes.v0155.talkTopTitle": [
+    {
+      "type": 0,
+      "value": "See which agents are in a chat at the top"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTryIt": [
+    {
+      "type": 0,
+      "value": "At the top of a chat with a person, tap the agent face or ＋."
+    }
+  ],
+  "releaseNotes.v0155.updateWindowChanged": [
+    {
+      "type": 0,
+      "value": "Read what changed and download right there. The app restarts only when you press it."
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTitle": [
+    {
+      "type": 0,
+      "value": "Mac app updates now finish in one window"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTryIt": [
+    {
+      "type": 0,
+      "value": "You’ll see the new window starting with the update after this one."
+    }
+  ],
+  "releaseNotes.v0155.workspacesChanged": [
+    {
+      "type": 0,
+      "value": "Move between workspaces on the same server without signing out. Join by invite or sign in, and server operators can create a new one. Your drafts stay put."
+    }
+  ],
+  "releaseNotes.v0155.workspacesTitle": [
+    {
+      "type": 0,
+      "value": "Switch between workspaces on your phone"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTryIt": [
+    {
+      "type": 0,
+      "value": "Tap the logo or workspace name at the top left of the phone home screen."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,
