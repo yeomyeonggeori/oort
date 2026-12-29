@@ -15,9 +15,10 @@
 // =============================================================================
 
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crashNotes } from "../gates/browser-keeper.mjs";
 import { lostToEngine } from "./engine-lost.mjs";
@@ -310,8 +311,108 @@ function fmtSeconds(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".txt": "text/plain; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".map": "application/json; charset=utf-8",
+};
+
+/** 공용 SPA 번들을 쓰는 브라우저 시험이 하나라도 있는지 확인한다. */
+function needsAppDist(files, quarantine) {
+  for (const file of files) {
+    if (quarantine.has(file)) continue;
+    const full = resolve(WEB_ROOT, file);
+    if (existsSync(full) && readFileSync(full, "utf8").includes("acquireSpaOrigin")) return true;
+  }
+  return false;
+}
+
+/** 빌드된 `dist/`를 메모리에 올려 브라우저 시험에 정적 SPA로 제공한다. */
+async function startDistServer(distDir) {
+  const assets = new Map();
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else {
+        const pathname = `/${relative(distDir, full).replaceAll("\\", "/")}`;
+        // 서비스 워커는 테스트 route 가로채기와 섞이지 않게 비운다(개발 서버와 같은 동작).
+        if (pathname === "/sw.js") continue;
+        const ext = extname(pathname).toLowerCase();
+        assets.set(pathname, {
+          body: readFileSync(full),
+          contentType: MIME_TYPES[ext] ?? "application/octet-stream",
+          cacheControl: pathname.startsWith("/assets/")
+            ? "public, max-age=31536000, immutable"
+            : pathname === "/index.html"
+              ? "no-store"
+              : "public, max-age=3600",
+        });
+      }
+    }
+  };
+  walk(distDir);
+  const indexAsset = assets.get("/index.html");
+  if (!indexAsset) throw new Error(`${distDir}/index.html이 없어요`);
+
+  const server = createHttpServer((req, res) => {
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(req.url ?? "/", "http://127.0.0.1").pathname);
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
+    const direct = assets.get(pathname === "/" ? "/index.html" : pathname);
+    if (direct) {
+      res.writeHead(200, { "Content-Type": direct.contentType, "Cache-Control": direct.cacheControl });
+      res.end(req.method === "HEAD" ? undefined : direct.body);
+      return;
+    }
+    if (pathname.startsWith("/v1/") || pathname === "/health" || pathname.startsWith("/api/")) {
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(req.method === "HEAD" ? undefined : "{}");
+      return;
+    }
+    if (pathname.includes(".")) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": indexAsset.contentType, "Cache-Control": indexAsset.cacheControl });
+    res.end(req.method === "HEAD" ? undefined : indexAsset.body);
+  });
+
+  await new Promise((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("정적 dist 서버 포트가 없어요");
+  }
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    close: async () => {
+      server.closeAllConnections?.();
+      await new Promise((resolveClose) => server.close(() => resolveClose()));
+    },
+  };
+}
+
 /** 시험 파일들을 한 번 돌리고 vitest JSON 보고(`suites`, 없으면 null)를 돌려준다. */
-async function runVitest(files) {
+async function runVitest(files, env = {}) {
   const tmpDir = mkdtempSync(join(tmpdir(), "oort-web-nightly-vitest-"));
   const reportFile = join(tmpDir, "vitest-report.json");
   try {
@@ -319,7 +420,7 @@ async function runVitest(files) {
       NPX_BIN,
       // 정리(`afterAll`)의 한도는 vitest 기본이 10초다. 느린 기계에서 브라우저 둘을 닫다가 넘겼다(#8126).
       ["vitest", "run", "--hookTimeout=60000", "--reporter=default", "--reporter=json", `--outputFile=${reportFile}`, ...files],
-      { timeoutMs: BROWSER_TIMEOUT_MS }
+      { env, timeoutMs: BROWSER_TIMEOUT_MS }
     );
     const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, "utf8")) : null;
     return { res, suites: report && (Array.isArray(report.testResults) ? report.testResults : []) };
@@ -329,7 +430,7 @@ async function runVitest(files) {
 }
 const relName = (suite) => relative(WEB_ROOT, suite.name || "").replaceAll("\\", "/") || "browser-tests";
 
-async function runBrowserTests(files, quarantine, results) {
+async function runBrowserTests(files, quarantine, results, { appOrigin = null, engines = null } = {}) {
   const active = [];
   for (const file of files) {
     if (quarantine.has(file)) {
@@ -340,28 +441,49 @@ async function runBrowserTests(files, quarantine, results) {
   }
   if (active.length === 0) return;
 
-  console.log(`\n=== [browser-tests] Vitest 브라우저 시험 ${active.length}파일 ===`);
-  let { res, suites } = await runVitest(active);
-  if (!suites) {
-    results.failed.push({
-      name: "browser-tests",
-      durationMs: res.durationMs,
-      detail: `vitest JSON 보고 없음 (${res.detail})`,
-    });
-    return;
-  }
+  const useSharedChromium = !engines || engines.includes("chromium");
+  let chromiumServer = null;
+  const startChromiumServer = async () => {
+    if (!useSharedChromium) return null;
+    const playwright = require_("playwright");
+    return playwright.chromium.launchServer({ headless: true });
+  };
+  const vitestEnv = () => ({
+    ...(appOrigin ? { MOMO_BROWSER_APP_ORIGIN: appOrigin } : {}),
+    ...(chromiumServer ? { MOMO_PW_WS_CHROMIUM: chromiumServer.wsEndpoint() } : {}),
+  });
 
-  // 브라우저가 저절로 꺼지거나 엔진 안에서 난 오류로만 떨어진 파일은 한 번 더 돌린다(#8126). 두 번째는 까닭과 상관없이 그대로 세고, 요약에 이름을 남긴다.
-  const lost = lostToEngine(suites);
-  if (lost.length > 0) {
-    for (const { file, why } of lost) {
-      results.retried.push({ name: relName({ name: file }), why });
-      console.warn(`\n--- [ENGINE] ${relName({ name: file })}: ${why} — 한 번 더 돌린다 ---`);
+  console.log(`\n=== [browser-tests] Vitest 브라우저 시험 ${active.length}파일 ===`);
+  let res;
+  let suites;
+  try {
+    chromiumServer = await startChromiumServer();
+    ({ res, suites } = await runVitest(active, vitestEnv()));
+    if (!suites) {
+      results.failed.push({
+        name: "browser-tests",
+        durationMs: res.durationMs,
+        detail: `vitest JSON 보고 없음 (${res.detail})`,
+      });
+      return;
     }
-    console.warn(crashNotes());
-    const second = await runVitest(lost.map(({ file }) => relName({ name: file })));
-    const again = new Set(lost.map(({ file }) => file));
-    if (second.suites) ({ res, suites } = { res: second.res, suites: [...suites.filter((suite) => !again.has(suite.name)), ...second.suites] });
+
+    // 브라우저가 저절로 꺼지거나 엔진 안에서 난 오류로만 떨어진 파일은 한 번 더 돌린다(#8126). 두 번째는 까닭과 상관없이 그대로 세고, 요약에 이름을 남긴다.
+    const lost = lostToEngine(suites);
+    if (lost.length > 0) {
+      for (const { file, why } of lost) {
+        results.retried.push({ name: relName({ name: file }), why });
+        console.warn(`\n--- [ENGINE] ${relName({ name: file })}: ${why} — 한 번 더 돌린다 ---`);
+      }
+      console.warn(crashNotes());
+      await chromiumServer?.close().catch(() => {});
+      chromiumServer = await startChromiumServer();
+      const second = await runVitest(lost.map(({ file }) => relName({ name: file })), vitestEnv());
+      const again = new Set(lost.map(({ file }) => file));
+      if (second.suites) ({ res, suites } = { res: second.res, suites: [...suites.filter((suite) => !again.has(suite.name)), ...second.suites] });
+    }
+  } finally {
+    await chromiumServer?.close().catch(() => {});
   }
 
   let ranAny = false;
@@ -583,20 +705,54 @@ async function main() {
   // Phase 0: 빌드 불필요 게이트
   await runGateList(selectedGates.filter((g) => g.phase === "no-build"));
 
-  // Phase 1: Vitest 브라우저 시험
+  let prodDistReady = false;
+  let prodDistBuildFailed = null;
+  const buildProdDist = async () => {
+    // PR 레인은 타입 검사를 `node_web` 잡이 이미 하므로 `tsc -b` 없이 묶기만 한다.
+    const bundleOnly = browserKind === "browser";
+    console.log(`\n=== [BUILD] ${bundleOnly ? "npx vite build" : "npm run build"} (표준 dist/) ===`);
+    const buildRes = bundleOnly
+      ? await run(NPX_BIN, ["vite", "build"])
+      : await run(NPM_BIN, ["run", "build"]);
+    const ok = buildRes.code === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"));
+    if (ok) {
+      prodDistReady = true;
+      prodDistBuildFailed = null;
+    } else {
+      prodDistBuildFailed = buildRes.detail;
+    }
+    return ok;
+  };
+
+  // Phase 1: Vitest 브라우저 시험 (SPA 시험은 미리 지은 `dist/`를 한 서버로 나눠 쓴다)
   if (selectedBrowserTests.length > 0) {
     if (quarantine.has("browser-tests")) {
       results.quarantined.push({ name: "browser-tests", reason: quarantine.get("browser-tests") });
     } else {
-      await runBrowserTests(selectedBrowserTests, quarantine, results);
+      let distServer = null;
+      try {
+        if (needsAppDist(selectedBrowserTests, quarantine)) {
+          if (await buildProdDist()) {
+            distServer = await startDistServer(resolve(WEB_ROOT, "dist"));
+          }
+        }
+        await runBrowserTests(selectedBrowserTests, quarantine, results, {
+          appOrigin: distServer?.origin ?? null,
+          engines,
+        });
+      } finally {
+        await distServer?.close().catch(() => {});
+      }
     }
   }
 
   // Phase 2: 자체 exact-source 빌드(`gate:shell`) → 통과하면 `dist/` 재사용
-  let prodDistReady = false;
   const selfBuildGates = selectedGates.filter((g) => g.phase === "self-build");
   for (const gate of selfBuildGates) {
-    if ((await runGate(gate)) === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"))) prodDistReady = true;
+    if ((await runGate(gate)) === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"))) {
+      prodDistReady = true;
+      prodDistBuildFailed = null;
+    }
   }
 
   // Phase 3: 표준 프로덕션 `dist/` 공유 게이트
@@ -604,21 +760,15 @@ async function main() {
   const activeProdGates = prodGates.filter((g) => !quarantine.has(g.name));
   if (prodGates.length > 0) {
     let buildOk = prodDistReady;
+    if (activeProdGates.length > 0 && !buildOk && prodDistBuildFailed === null) {
+      buildOk = await buildProdDist();
+    }
     if (activeProdGates.length > 0 && !buildOk) {
-      // PR 레인은 타입 검사를 `node_web` 잡이 이미 하므로 `tsc -b` 없이 묶기만 한다.
-      const bundleOnly = browserKind === "browser";
-      console.log(`\n=== [BUILD] ${bundleOnly ? "npx vite build" : "npm run build"} (표준 dist/) ===`);
-      const buildRes = bundleOnly
-        ? await run(NPX_BIN, ["vite", "build"])
-        : await run(NPM_BIN, ["run", "build"]);
-      buildOk = buildRes.code === 0 && existsSync(resolve(WEB_ROOT, "dist/index.html"));
-      if (!buildOk) {
-        for (const gate of prodGates) {
-          if (quarantine.has(gate.name)) {
-            results.quarantined.push({ name: gate.name, reason: quarantine.get(gate.name) });
-          } else {
-            results.failed.push({ name: gate.name, durationMs: 0, detail: `표준 빌드 실패 (${buildRes.detail})` });
-          }
+      for (const gate of prodGates) {
+        if (quarantine.has(gate.name)) {
+          results.quarantined.push({ name: gate.name, reason: quarantine.get(gate.name) });
+        } else {
+          results.failed.push({ name: gate.name, durationMs: 0, detail: `표준 빌드 실패 (${prodDistBuildFailed})` });
         }
       }
     }

@@ -70,19 +70,33 @@ export const ALLOWED_REGISTRY_FILE_SET = new Set(Object.values(REGISTRY_FILES));
 // ---- File reading (closed to explicit repo paths + test overrides) ----------
 
 function makeReader(repoRoot, fileOverrides) {
+  const cache = new Map();
   return (relPath) => {
-    if (fileOverrides && Object.prototype.hasOwnProperty.call(fileOverrides, relPath)) {
-      return fileOverrides[relPath];
-    }
-    const full = resolve(repoRoot, relPath);
-    return readFileSync(full, "utf8");
+    if (cache.has(relPath)) return cache.get(relPath);
+    const text =
+      fileOverrides && Object.prototype.hasOwnProperty.call(fileOverrides, relPath)
+        ? fileOverrides[relPath]
+        : readFileSync(resolve(repoRoot, relPath), "utf8");
+    cache.set(relPath, text);
+    return text;
   };
 }
 
 // ---- TypeScript AST helpers -------------------------------------------------
 
+const TS_AST_CACHE = new Map();
+const MAX_TS_AST_CACHE = 128;
+
 function parseTs(relPath, source) {
-  return ts.createSourceFile(relPath, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+  const key = `${relPath}\0${source}`;
+  const cached = TS_AST_CACHE.get(key);
+  if (cached) return cached;
+  const sf = ts.createSourceFile(relPath, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+  if (TS_AST_CACHE.size >= MAX_TS_AST_CACHE) {
+    TS_AST_CACHE.delete(TS_AST_CACHE.keys().next().value);
+  }
+  TS_AST_CACHE.set(key, sf);
+  return sf;
 }
 
 function unwrap(node) {
@@ -381,7 +395,12 @@ function parseRustStringLiteral(source, startIdx) {
   return null;
 }
 
+const RUST_STRIP_CACHE = new Map();
+const MAX_RUST_STRIP_CACHE = 64;
+
 function stripRustComments(text) {
+  const cached = RUST_STRIP_CACHE.get(text);
+  if (cached !== undefined) return cached;
   let out = "";
   let i = 0;
   while (i < text.length) {
@@ -438,6 +457,10 @@ function stripRustComments(text) {
     out += ch;
     i += 1;
   }
+  if (RUST_STRIP_CACHE.size >= MAX_RUST_STRIP_CACHE) {
+    RUST_STRIP_CACHE.delete(RUST_STRIP_CACHE.keys().next().value);
+  }
+  RUST_STRIP_CACHE.set(text, out);
   return out;
 }
 
@@ -2639,8 +2662,14 @@ export function verifySourcesExistInFiles(document, read, permissionMatrix = nul
 
 export function extractAllRegistries(options = {}) {
   const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
-  const read = makeReader(repoRoot, options.fileOverrides);
+  const read = options._read ?? makeReader(repoRoot, options.fileOverrides);
 
+  // Validate permission matrix path before parsing registry files.
+  const permissionMatrix = loadPermissionMatrix(
+    repoRoot,
+    options.permissionMatrixPath ?? null,
+    options.permissionMatrixOverride ?? null
+  );
   const surfaces = extractServerSurfaces(read);
   const workTab = extractWorkTab(read);
   const aiHub = extractAiHubModel(read);
@@ -2648,11 +2677,6 @@ export function extractAllRegistries(options = {}) {
   const workspaceActions = extractWorkspaceActions(read);
   const customizeSettings = extractCustomizeSettings(read);
   const notificationPrefs = extractNotificationPrefs(read);
-  const permissionMatrix = loadPermissionMatrix(
-    repoRoot,
-    options.permissionMatrixPath ?? null,
-    options.permissionMatrixOverride ?? null
-  );
   // H1: Do NOT read tools.rs when no ADR-0229 permission matrix is present.
   const agentPortTools = permissionMatrix !== null ? extractAgentPortTools(read) : [];
   const { screens, allSettingsSectionIds } = extractScreens(read, surfaces, aiHub, clientCommands);
@@ -2705,7 +2729,7 @@ export function extractAllRegistries(options = {}) {
 export function generateMessengerMap(options = {}) {
   const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
   const read = makeReader(repoRoot, options.fileOverrides);
-  const extracted = extractAllRegistries(options);
+  const extracted = extractAllRegistries({ ...options, _read: read });
   const document = buildMessengerMap(extracted);
 
   const countCheck = verifyIndependentCounts({

@@ -1,11 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compile } from "tailwindcss";
-import type { Browser, Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, serveStaticAssets, type StaticServerHandle } from "@/testing/browserRig";
 import type { HarnessRow, HarnessState } from "./sendMarks.harness";
 
 /**
@@ -24,26 +23,13 @@ import type { HarnessRow, HarnessState } from "./sendMarks.harness";
  * 남기고 건너뛴다(다른 브라우저 시험과 같은 규약) — 건너뛴 칸은 통과가 아니다.
  */
 
-const require_ = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(HERE, "../../..");
 const SRC = join(WEB_ROOT, "src");
 const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
 const HARNESS = join(HERE, "sendMarks.harness.tsx");
 
-function chromiumMissing(): string | null {
-  const blocked = browserLaunchBlocked();
-  if (blocked !== null) return blocked;
-  try {
-    const playwright = require_("playwright") as typeof import("playwright");
-    const exe = playwright.chromium.executablePath();
-    return existsSync(exe) ? null : exe;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-const missing = chromiumMissing();
-if (missing !== null) console.warn(`send marks browser test: Playwright chromium missing (${missing})`);
+const HAS_CHROMIUM = ENGINES.includes("chromium");
 
 /** 큰따옴표 한 줄 안의 클래스 낱말. 주석의 백틱 · 홑따옴표와 짝이 어긋나 클래스를 놓치지 않게 큰따옴표만 읽는다. */
 function quotedClassTokens(source: string): string[] {
@@ -64,6 +50,7 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
     absWorkingDir: WEB_ROOT,
     entryPoints: [HARNESS],
     bundle: true,
+    minify: true,
     write: false,
     format: "iife",
     platform: "browser",
@@ -78,51 +65,19 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
   });
   const js = bundled.outputFiles[0]?.text;
   if (!js) throw new Error("esbuild produced no send marks harness");
-  const tokensPath = join(HERE, "../../design/tokens.css");
-  const compiler = await compile(readFileSync(tokensPath, "utf8"), {
-    base: dirname(tokensPath),
-    loadStylesheet: async (id: string, base: string) => {
-      const path =
-        id === "tailwindcss" || id.endsWith("tailwindcss/index.css")
-          ? require_.resolve("tailwindcss/index.css")
-          : id.startsWith(".") || id.startsWith("/")
-            ? `${base}/${id}`
-            : id;
-      return { path, base: dirname(path), content: readFileSync(path, "utf8") };
-    },
-  });
   const sources = ["PendingRow.tsx", "SendFailureActions.tsx", "MessageRow.tsx", "MessageBody.tsx", "spacing.ts", "../../design/ui/tooltip.tsx"];
-  const css = compiler.build([...new Set(sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))))]);
+  const css = await compileTokensCss(sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))));
   return { js, css };
 }
 
-let assets: { js: string; css: string } | null = null;
+let staticServer: StaticServerHandle | null = null;
 let browser: Browser | null = null;
+let sharedContext: BrowserContext | null = null;
+const pooledPages = new Map<string, { page: Page; errors: string[] }>();
 
-beforeAll(async () => {
-  if (missing !== null) return;
-  assets = await buildAssets();
-  const playwright = await import("playwright");
-  browser = await playwright.chromium.launch();
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  browser = null;
-});
-
-async function open(width: number, offline = false, motion = false): Promise<{ page: Page; close: () => Promise<void>; errors: string[] }> {
-  if (!browser || !assets) throw new Error("chromium not launched");
-  const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, locale: "ko-KR" });
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
-  // 움직임을 걷어 낸 채 잰다(사다리가 0 — 상태가 곧바로 선다). 움직임 자체는 `tokens.css` 값이고 화면 검수가 본다.
-  if (!motion) await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setContent(
-    `<!doctype html><html lang="ko"><head><style>
+function harnessHtml(offline: boolean): string {
+  return `<!doctype html><html lang="ko"><head><link rel="stylesheet" href="/styles.css"><style>
 html, body { margin: 0; }
-${assets.css}
 </style></head><body class="bg-pane text-ink"><div id="root"></div>
 <script>
 (() => {
@@ -142,12 +97,68 @@ ${assets.css}
   ${offline ? 'Object.defineProperty(Navigator.prototype, "onLine", { get: () => false });' : ""}
 })();
 </script>
-<script>${assets.js}</script>
-</body></html>`,
-    { waitUntil: "domcontentloaded" }
-  );
+<script src="/harness.js"></script>
+</body></html>`;
+}
+
+beforeAll(async () => {
+  if (!HAS_CHROMIUM) return;
+  const assets = await buildAssets();
+  staticServer = await serveStaticAssets((pathname, url) => {
+    if (pathname === "/harness.js") {
+      return { body: assets.js, contentType: "application/javascript; charset=utf-8" };
+    }
+    if (pathname === "/styles.css") {
+      return { body: assets.css, contentType: "text/css; charset=utf-8" };
+    }
+    if (pathname === "/") {
+      return { body: harnessHtml(url.searchParams.get("offline") === "1"), contentType: "text/html; charset=utf-8" };
+    }
+    return null;
+  });
+  browser = await acquireBrowser("chromium");
+  sharedContext = await browser.newContext({ viewport: { width: 1000, height: 900 }, deviceScaleFactor: 1, locale: "ko-KR" });
+}, 120_000);
+
+afterAll(async () => {
+  pooledPages.clear();
+  await sharedContext?.close();
+  sharedContext = null;
+  await browser?.close();
+  browser = null;
+  await staticServer?.close();
+  staticServer = null;
+});
+
+async function open(width: number, offline = false, motion = false): Promise<{ page: Page; close: () => Promise<void>; errors: string[] }> {
+  if (!sharedContext || !staticServer) throw new Error("chromium not launched");
+  if (!motion) {
+    const key = offline ? "offline" : "online";
+    let entry = pooledPages.get(key);
+    if (!entry) {
+      const page = await sharedContext.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${staticServer.origin}/?offline=${offline ? "1" : "0"}`, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => Boolean(window.__sendMarks), undefined, { timeout: 10_000 });
+      entry = { page, errors };
+      pooledPages.set(key, entry);
+    } else {
+      entry.errors.length = 0;
+      await entry.page.setViewportSize({ width, height: 900 });
+    }
+    return { page: entry.page, errors: entry.errors, close: async () => {} };
+  }
+
+  const page = await sharedContext.newPage();
+  await page.setViewportSize({ width, height: 900 });
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
+  await page.goto(`${staticServer.origin}/?offline=${offline ? "1" : "0"}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__sendMarks), undefined, { timeout: 10_000 });
-  return { page, errors, close: () => context.close() };
+  return { page, errors, close: () => page.close() };
 }
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
@@ -217,8 +228,13 @@ async function show(page: Page, rows: HarnessRow[]): Promise<RowGeometry[]> {
   });
 }
 
+const roomBodyCache = new Map<string, string>();
+
 /** 마지막 줄 끝에서 줄 안쪽 끝까지 남는 자리가 `[min, max)`인 글을 찾는다(복제한 줄에 글을 바꿔 가며 잰다 — 화면의 줄은 건드리지 않는다). */
-async function bodyWithRoom(page: Page, startsGroup: boolean, min: number, max: number): Promise<string> {
+async function bodyWithRoom(page: Page, width: number, startsGroup: boolean, min: number, max: number): Promise<string> {
+  const cacheKey = `${width}:${startsGroup ? 1 : 0}:${min}:${max}`;
+  const cached = roomBodyCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   await show(page, [{ body: "가", startsGroup, state: "none" }]);
   const found = await page.evaluate(
     ({ min: lo, max: hi }) => {
@@ -229,17 +245,40 @@ async function bodyWithRoom(page: Page, startsGroup: boolean, min: number, max: 
       const paragraph = clone.querySelector("[data-send-body] p");
       if (!paragraph) return null;
       const syllables = "회의록을올렸어요배포순서만한번더봐주세요";
+      const makeText = (n: number) => Array.from({ length: n }, (_, i) => syllables[i % syllables.length]).join("");
+      const measure = (n: number) => {
+        const text = makeText(n);
+        paragraph.textContent = text;
+        const range = document.createRange();
+        range.selectNodeContents(paragraph.firstChild!);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        const last = rects[rects.length - 1];
+        return { text, lines: rects.length, room: last ? clone.getBoundingClientRect().right - last.right : Number.POSITIVE_INFINITY };
+      };
       try {
-        for (let n = 2; n < 400; n++) {
-          const text = Array.from({ length: n }, (_, i) => syllables[i % syllables.length]).join("");
-          paragraph.textContent = text;
-          const range = document.createRange();
-          range.selectNodeContents(paragraph.firstChild!);
-          const rects = [...range.getClientRects()].filter((r) => r.width > 0);
-          const last = rects[rects.length - 1];
-          if (!last || rects.length < 2) continue;
-          const room = clone.getBoundingClientRect().right - last.right;
-          if (room >= lo && room < hi) return text;
+        // 이분 탐색으로 두 번째 줄이 처음 시작하는 글자 수를 찾는다.
+        let low = 2;
+        let high = 399;
+        while (low < high) {
+          const mid = (low + high) >> 1;
+          if (measure(mid).lines >= 2) high = mid;
+          else low = mid + 1;
+        }
+        const line2Start = low;
+        // 두 번째 줄 안에서는 길이가 늘수록 남는 자리가 단조 감소하므로 이분 탐색으로 목표 구간을 찾는다.
+        let left = line2Start;
+        let right = Math.min(399, line2Start + 120);
+        while (left <= right) {
+          const mid = (left + right) >> 1;
+          const m = measure(mid);
+          if (m.lines >= 2 && m.room >= lo && m.room < hi) return m.text;
+          if (m.lines > 2 || m.room < lo) right = mid - 1;
+          else left = mid + 1;
+        }
+        // 드물게 두 번째 줄 경계에 딱 맞는 폭이 없으면 이후 구간을 순차 확인한다.
+        for (let n = line2Start; n < 400; n++) {
+          const m = measure(n);
+          if (m.lines >= 2 && m.room >= lo && m.room < hi) return m.text;
         }
         return null;
       } finally {
@@ -249,6 +288,7 @@ async function bodyWithRoom(page: Page, startsGroup: boolean, min: number, max: 
     { min, max }
   );
   if (found === null) throw new Error(`no body with room in [${min}, ${max})`);
+  roomBodyCache.set(cacheKey, found);
   return found;
 }
 
@@ -265,7 +305,7 @@ const ORDER: HarnessState[] = ["none", "clock", "dots", "failed", "rejected"];
 const cells = WIDTHS.flatMap((width) => [true, false].map((startsGroup) => ({ width, startsGroup })));
 const label = (cell: { width: number; startsGroup: boolean }) => `${cell.width} ${cell.startsGroup ? "이름 줄" : "이어지는 줄"}`;
 
-describe.skipIf(missing !== null)("보내기 표시의 자리 (#6852)", () => {
+describe.skipIf(!HAS_CHROMIUM)("보내기 표시의 자리 (#6852)", () => {
   // 지키는 것: 글 옆 — 글 끝 ↔ 첫 아이콘 16, 아이콘 사이 28, 면의 한가운데, 세로는 마지막 글줄의 가운데, 시계는 다시 보내기 자리, 점은 시계 오른쪽 4.
   it.each(cells)("짧은 글: 표시가 글 오른쪽에 서고 간격이 시안 값이다 — $width $startsGroup", async (cell) => {
     const { page, close, errors } = await open(cell.width);
@@ -325,7 +365,7 @@ describe.skipIf(missing !== null)("보내기 표시의 자리 (#6852)", () => {
   it.each(cells)("꽉 찬 글: 표시가 글 아래 오른쪽 끝에 서고 왼쪽 칸 · 시각 옆에는 서지 않는다 — $width $startsGroup", async (cell) => {
     const { page, close, errors } = await open(cell.width);
     try {
-      const body = await bodyWithRoom(page, cell.startsGroup, 0, 30);
+      const body = await bodyWithRoom(page, cell.width, cell.startsGroup, 0, 30);
       const at: Partial<Record<HarnessState, RowGeometry>> = {};
       for (const state of ORDER) {
         const [g] = await show(page, [{ body, startsGroup: cell.startsGroup, state }]);
@@ -359,7 +399,7 @@ describe.skipIf(missing !== null)("보내기 표시의 자리 (#6852)", () => {
   it.each(cells)("시계만 옆에 들어가는 글: 실패로 바뀔 때만 줄이 는다 — $width $startsGroup", async (cell) => {
     const { page, close } = await open(cell.width);
     try {
-      const body = await bodyWithRoom(page, cell.startsGroup, 52, narrowOf(cell.width) ? 86 : 76);
+      const body = await bodyWithRoom(page, cell.width, cell.startsGroup, 52, narrowOf(cell.width) ? 86 : 76);
       const at: Partial<Record<HarnessState, RowGeometry>> = {};
       for (const state of ORDER) {
         const [g] = await show(page, [{ body, startsGroup: cell.startsGroup, state }]);
@@ -383,7 +423,7 @@ describe.skipIf(missing !== null)("보내기 표시의 자리 (#6852)", () => {
       expect(g!.clock).not.toBeNull();
       expect(g!.dots).toHaveLength(0);
       near(g!.clock!.left - g!.last!.right, 16, `${label(cell)} 오프라인 시계`);
-      const full = await bodyWithRoom(page, cell.startsGroup, 0, 30);
+      const full = await bodyWithRoom(page, cell.width, cell.startsGroup, 0, 30);
       const [none] = await show(page, [{ body: full, startsGroup: cell.startsGroup, state: "none" }]);
       const [f] = await show(page, [{ body: full, startsGroup: cell.startsGroup, state: "offline" }]);
       expect(f!.dots).toHaveLength(0);
@@ -489,7 +529,7 @@ describe.skipIf(missing !== null)("보내기 표시의 자리 (#6852)", () => {
       expect(ghost!.animation).toBe("motion-fade-out");
       expect(ghost!.duration).toBe("0.18s");
       expect(await page.locator('[data-testid="timeline-pending"]').count()).toBe(0);
-      await page.waitForTimeout(450);
+      await page.locator("[data-send-fade]").waitFor({ state: "detached", timeout: 2_000 });
       expect(await page.locator("[data-send-fade]").count()).toBe(0);
       expect(errors).toEqual([]);
     } finally {

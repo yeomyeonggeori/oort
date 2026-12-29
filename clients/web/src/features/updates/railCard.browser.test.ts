@@ -1,13 +1,13 @@
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compile } from "tailwindcss";
-import type { Browser, Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 import { TOOLTIP_CLASS, TOOLTIP_SIDE_CLASS } from "@/design/ui/tooltip";
-import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
-import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import { acquireBrowser, serveStaticAssets, type StaticServerHandle } from "@/testing/browserRig";
+import { pressEscapeWhenReady, waitForFocusSettle } from "@/testing/pressEscapeWhenReady";
+import { waitForReactRender } from "@/testing/waitForSettle";
 
 /**
  * 접힌 레일에서 저절로 열린 업데이트 카드는 입력창 독과 겹치지 않는다(#5661 수리 2회차 H2, planner 결정).
@@ -19,33 +19,13 @@ import { browserLaunchBlocked } from "@/testing/agentSandbox";
  * 모든 칸이 붉다. 엔진이 없으면 경고를 남기고 건너뛴다(다른 브라우저 시험과 같은 규약) — 건너뛴 칸은 통과가 아니다.
  */
 
-const require_ = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(HERE, "../../..");
 const SRC = join(WEB_ROOT, "src");
 const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
 const HARNESS = join(HERE, "railCard.harness.tsx");
 
-type EngineName = "chromium" | "webkit";
 type Box = { x: number; y: number; width: number; height: number };
-
-function engineMissing(name: EngineName): string | null {
-  const blocked = browserLaunchBlocked();
-  if (blocked !== null) return blocked;
-  try {
-    const playwright = require_("playwright") as typeof import("playwright");
-    const exe = playwright[name].executablePath();
-    return existsSync(exe) ? null : exe;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-
-const ENGINES: EngineName[] = (["chromium", "webkit"] as const).filter((name) => {
-  const missing = engineMissing(name);
-  if (missing !== null) console.warn(`rail update card browser test: Playwright ${name} missing (${missing})`);
-  return missing === null;
-});
 
 const WINDOWS = [
   { label: "1280", viewport: { width: 1280, height: 800 }, scale: 1 },
@@ -75,6 +55,7 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
     absWorkingDir: WEB_ROOT,
     entryPoints: [HARNESS],
     bundle: true,
+    minify: true,
     write: false,
     format: "iife",
     platform: "browser",
@@ -89,19 +70,6 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
   });
   const js = bundled.outputFiles[0]?.text;
   if (!js) throw new Error("esbuild produced no rail card harness");
-  const tokensPath = join(HERE, "../../design/tokens.css");
-  const compiler = await compile(readFileSync(tokensPath, "utf8"), {
-    base: dirname(tokensPath),
-    loadStylesheet: async (id: string, base: string) => {
-      const path =
-        id === "tailwindcss" || id.endsWith("tailwindcss/index.css")
-          ? require_.resolve("tailwindcss/index.css")
-          : id.startsWith(".") || id.startsWith("/")
-            ? `${base}/${id}`
-            : id;
-      return { path, base: dirname(path), content: readFileSync(path, "utf8") };
-    },
-  });
   const sources = [
     "UpdateButton.tsx",
     "railCard.harness.tsx",
@@ -113,23 +81,43 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
   // 툴팁의 자리 클래스(`left-1/2`)는 `/`가 들어 위의 읽기가 건너뛴다. 빠지면 이름표가 흐름 안에 끼어들어 단추를 밀고(앱에서는 떠 있다)
   // 누르는 사이 단추가 움직여 클릭이 빗나간다.
   const tooltip = [TOOLTIP_CLASS, ...Object.values(TOOLTIP_SIDE_CLASS)].flatMap((chunk) => chunk.split(" ")).filter(Boolean);
-  const css = compiler.build([...new Set([...sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))), ...tooltip])]);
+  const css = await compileTokensCss([...sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))), ...tooltip]);
   return { js, css };
 }
 
-let assets: { js: string; css: string } | null = null;
+let staticServer: StaticServerHandle | null = null;
+const sceneHtml = new Map<string, string>();
+let sceneNonce = 0;
 const browsers = new Map<EngineName, Browser>();
+const contexts = new Map<string, BrowserContext>();
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  assets = await buildAssets();
-  const playwright = await import("playwright");
-  for (const name of ENGINES) browsers.set(name, await playwright[name].launch());
+  const assets = await buildAssets();
+  staticServer = await serveStaticAssets((pathname) => {
+    if (pathname === "/harness.js") {
+      return { body: assets.js, contentType: "application/javascript; charset=utf-8" };
+    }
+    if (pathname === "/styles.css") {
+      return { body: assets.css, contentType: "text/css; charset=utf-8" };
+    }
+    const html = sceneHtml.get(pathname);
+    if (html !== undefined) {
+      return { body: html, contentType: "text/html; charset=utf-8" };
+    }
+    return null;
+  });
+  for (const name of ENGINES) browsers.set(name, await acquireBrowser(name));
 }, 120_000);
 
 afterAll(async () => {
+  for (const context of contexts.values()) await context.close();
+  contexts.clear();
   for (const browser of browsers.values()) await browser.close();
   browsers.clear();
+  await staticServer?.close();
+  staticServer = null;
+  sceneHtml.clear();
 });
 
 async function openHarness(
@@ -141,23 +129,34 @@ async function openHarness(
   news: { locale: "ko-KR" | "en-US"; notes: unknown } | null = null
 ): Promise<{ page: Page; close: () => Promise<void> }> {
   const browser = browsers.get(engine);
-  if (!browser || !assets) throw new Error(`${engine} not launched`);
-  const context = await browser.newContext({ viewport: win.viewport, deviceScaleFactor: win.scale, locale: "ko-KR" });
+  if (!browser || !staticServer) throw new Error(`${engine} not launched`);
+  const contextKey = `${engine}:${win.scale}`;
+  let context = contexts.get(contextKey);
+  if (!context) {
+    context = await browser.newContext({ viewport: win.viewport, deviceScaleFactor: win.scale, locale: "ko-KR" });
+    contexts.set(contextKey, context);
+  }
   const page = await context.newPage();
+  await page.setViewportSize(win.viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setContent(
-    `<!doctype html><html><head><style>
+  const path = `/scene/${++sceneNonce}`;
+  sceneHtml.set(
+    path,
+    `<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><style>
 html, body, #root { height: 100%; margin: 0; }
 [data-testid="sidebar-column"] { inline-size: var(--w-sidebar-list); }
-${assets.css}
 ${extraCss}
 </style></head><body><div id="root"></div>
 <script>window.__railCardMode = ${JSON.stringify(mode)}; window.__railCardPlacement = ${JSON.stringify(placement)};${news ? ` window.__railCardNews = ${JSON.stringify(news)};` : ""}</script>
-<script>${assets.js}</script>
-</body></html>`,
-    { waitUntil: "domcontentloaded" }
+<script src="/harness.js"></script>
+</body></html>`
   );
-  return { page, close: () => context.close() };
+  try {
+    await page.goto(`${staticServer.origin}${path}`, { waitUntil: "domcontentloaded" });
+  } finally {
+    sceneHtml.delete(path);
+  }
+  return { page, close: () => page.close() };
 }
 
 /** 카드가 열려 자리를 잡을 때까지(세 프레임 연달아 같은 상자). */
@@ -251,7 +250,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       expect(await focusedTestId(page)).toBe("update-card");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Space");
-      await page.waitForTimeout(200);
+      await waitForReactRender(page);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();
@@ -266,9 +265,10 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       await settledCard(page);
       expect(await focusedTestId(page)).not.toBe("update-card-now");
       await pressEscapeWhenReady(page);
-      await page.waitForTimeout(300);
+      await page.locator('[data-testid="update-card"]').waitFor({ state: "detached" });
+      await waitForFocusSettle(page);
       for (const key of ["Enter", "Enter", "Space", "Space"]) await page.keyboard.press(key);
-      await page.waitForTimeout(200);
+      await waitForReactRender(page);
       expect(await relaunches(page)).toBe(0);
       expect(await page.locator('[data-testid="composer-input"]').inputValue()).toBe("오늘 배포 전에 확인할 것");
     } finally {
@@ -283,11 +283,12 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       await page.locator('[data-testid="update-pill"]').click();
       await settledCard(page);
       await page.locator('[data-testid="composer-input"]').click();
-      await page.waitForTimeout(400);
+      await page.locator('[data-testid="update-card"]').waitFor({ state: "detached" });
+      await waitForFocusSettle(page);
       expect(await focusedTestId(page)).toBe("composer-input");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(200);
+      await waitForReactRender(page);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();
@@ -302,11 +303,12 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       await settledCard(page);
       const talk = await boxOf(page, '[data-testid="conversation"]');
       await page.mouse.click(talk.x + talk.width / 2, talk.y + 40);
-      await page.waitForTimeout(400);
+      await page.locator('[data-testid="update-card"]').waitFor({ state: "detached" });
+      await waitForFocusSettle(page);
       expect(await focusedTestId(page)).not.toBe("update-pill");
       await page.keyboard.press("Space");
       await page.keyboard.press("Space");
-      await page.waitForTimeout(200);
+      await waitForReactRender(page);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();
@@ -331,8 +333,8 @@ describe.skipIf(ENGINES.length === 0)("접힌 레일 카드는 초안이 자라�
         w.__cardKey = undefined;
         w.__cardStreak = 0;
       });
-      // 5초 판정 시계가 없는 시험대에서 300ms 안에 따라와야 한다(크기 관찰이 없으면 그대로 겹친다).
-      await page.waitForTimeout(300);
+      // 5초 판정 시계가 없는 시험대에서 크기 관찰이 곧바로 따라와야 한다(관찰이 없으면 그대로 겹친다).
+      await waitForReactRender(page);
       const card = await settledCard(page);
       const dock = await boxOf(page, "[data-composer-shell]");
       expect(dock.height).toBeGreaterThan(100);
@@ -370,8 +372,7 @@ describe.skipIf(ENGINES.length === 0)("틀에서 Tab으로 단추에 닿고, 그
       await page.keyboard.press("Tab");
       expect(await focusedTestId(page)).toBe("update-card-now");
       await page.keyboard.press("Enter");
-      await page.waitForTimeout(200);
-      expect(await relaunches(page)).toBe(1);
+      await expect.poll(() => relaunches(page), { timeout: 2_000 }).toBe(1);
     } finally {
       await close();
     }
@@ -498,7 +499,7 @@ describe.skipIf(ENGINES.length === 0)("카드의 Tab은 카드가 직접 단추�
       await page.locator('[data-testid="update-card"]').focus();
       await page.keyboard.press("Shift+Tab");
       expect(await focusedTestId(page)).toBe("update-card-now");
-      await page.waitForTimeout(200);
+      await waitForReactRender(page);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();

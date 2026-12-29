@@ -1,12 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { createDeferred } from "@momo/core/testkit";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
 // #5913 · #6644 — 실제 앱 경로(`App` → `AppShell` → `ChannelRoute` → `ChatShell` / `ChannelPreviewScreen`)에서
@@ -163,37 +159,21 @@ interface HeaderTrackHandle {
 
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
-let vite: ViteDevServer | null = null;
-let http: Server | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-header-slot-vite-"));
-  vite = await createServer({
-    cacheDir,
-    logLevel: "error",
-    appType: "spa",
-    server: { middlewareMode: true, hmr: false },
-  });
-  const server = createHttpServer(vite.middlewares);
-  http = server;
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
+  spa = await acquireSpaOrigin();
+  origin = spa.origin;
   for (const engine of ENGINES) {
-    rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+    rigs.push({ engine, browser: await acquireBrowser(engine) });
   }
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+  await spa?.close();
 }, 30_000);
 
 const FAKE_SOCKET = `

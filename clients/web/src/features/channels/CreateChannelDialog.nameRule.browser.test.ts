@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
-import type { Browser, Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser } from "@/testing/browserRig";
 import { normalizeChannelName } from "@momo/core/features/channels/model";
 
 // =============================================================================
@@ -18,7 +19,7 @@ import { normalizeChannelName } from "@momo/core/features/channels/model";
 // 사보타주(각각 이 시험이 붉어진다): 조합 종류가 아닌 input·blur·compositionend에서 녹이기 빼기 · 한글도 얼리기 · 조합 글자를 칸 값에서 찾아 빼는 짐작 되살리기 · 미리보기 문장 통째 말줄임으로 되돌리기 · 칸 값을 onChange에서 접기 · 자리 예약 층 빼기 · 보낼 때 접기 빼기 · 조합 가드 빼기 · 한글 갈래 빼기 · 예약 층의 `aria-hidden`/`invisible` 빼기.
 // =============================================================================
 
-type Rig = { engine: EngineName; browser: Browser; origin: string };
+type Rig = { engine: EngineName; browser: Browser; origin: string; contexts: Map<string, BrowserContext> };
 const rigs: Rig[] = [];
 let server: ViteDevServer | null = null;
 let cacheDir = "";
@@ -30,6 +31,15 @@ beforeAll(async () => {
     cacheDir,
     server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
     plugins: [{ name: "create-channel-name-fixture", configureServer(vite) {
+      // 읽기 전용 시험 동안 모듈·자산을 브라우저 캐시에 유지해 반복 열기 비용을 없앤다.
+      vite.middlewares.use((req, res, next) => {
+        if (req.url && !req.url.startsWith("/__create-channel")) {
+          const origSetHeader = res.setHeader.bind(res);
+          res.setHeader = ((name: string, value: number | string | readonly string[]) =>
+            origSetHeader(name, name.toLowerCase() === "cache-control" ? "public, max-age=3600, immutable" : value)) as typeof res.setHeader;
+        }
+        next();
+      });
       vite.middlewares.use("/__create-channel", async (_req, res) => {
         res.setHeader("Content-Type", "text/html");
         res.end(await vite.transformIndexHtml("/__create-channel", `<!doctype html><html lang="ko"><head><style>html,body{margin:0;height:100%}</style></head><body class="bg-surface text-ink"><div id="root"></div><script type="module">import {mountCreateChannelHarness} from '/measure/createChannel.harness.tsx';mountCreateChannelHarness();</script></body></html>`));
@@ -40,12 +50,17 @@ beforeAll(async () => {
   console.info(`create channel name: real engines = ${ENGINES.join(", ")}`);
   const address = server.httpServer!.address();
   if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }), origin: `http://127.0.0.1:${address.port}` });
+  for (const engine of ENGINES) {
+    rigs.push({ engine, browser: await acquireBrowser(engine), origin: `http://127.0.0.1:${address.port}`, contexts: new Map() });
+  }
 }, 300_000);
 
 afterAll(async () => {
-  for (const rig of rigs) await rig.browser.close();
+  for (const rig of rigs) {
+    for (const context of rig.contexts.values()) await context.close();
+    rig.contexts.clear();
+    await rig.browser.close();
+  }
   await server?.close();
   if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
 }, 120_000); // 부하에서 브라우저를 닫는 데 기본 10초가 모자라 「Hook timed out」로 빨개진 적이 있다(5번 중 2번).
@@ -57,8 +72,14 @@ const INPUT = '[data-testid="create-channel-name"]';
 const SLOT = '[data-testid="create-channel-name-status"]';
 
 async function open(rig: Rig, vp: { width: number; height: number; rootFontPx: number }, lang: "ko-KR" | "en-US", clipboard = false): Promise<Opened> {
-  const context = await rig.browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: lang, reducedMotion: "reduce", ...(clipboard ? { permissions: ["clipboard-read", "clipboard-write"] } : {}) });
+  const key = `${lang}:${clipboard ? "clip" : "plain"}`;
+  let context = rig.contexts.get(key);
+  if (!context) {
+    context = await rig.browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: lang, reducedMotion: "reduce", ...(clipboard ? { permissions: ["clipboard-read", "clipboard-write"] } : {}) });
+    rig.contexts.set(key, context);
+  }
   const page = await context.newPage();
+  await page.setViewportSize({ width: vp.width, height: vp.height });
   page.setDefaultTimeout(60_000);
   const errors: string[] = [];
   const posted: { name: string }[] = [];
@@ -80,7 +101,7 @@ async function open(rig: Rig, vp: { width: number; height: number; rootFontPx: n
   // 열림 움직임(확대)은 잰 값에 섞이지 않게 멈추고, 큰 글자는 뿌리 글자 크기로 만든다(200% = 32px).
   await page.addStyleTag({ content: `html{font-size:${vp.rootFontPx}px} *,*::before,*::after{animation:none!important;transition:none!important}` });
   await frames(page, 3);
-  return { page, errors, posted, setMode: (next) => { mode = next; }, close: () => context.close() };
+  return { page, errors, posted, setMode: (next) => { mode = next; }, close: () => page.close() };
 }
 
 /** 지금부터 n프레임이 그려질 때까지 기다린다(시간이 아니라 프레임 수). */

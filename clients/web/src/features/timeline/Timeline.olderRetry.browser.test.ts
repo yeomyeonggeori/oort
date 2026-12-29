@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compile } from "tailwindcss";
-import type { Browser, Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, serveStaticAssets, type StaticServerHandle } from "@/testing/browserRig";
+import { waitForReactRender } from "@/testing/waitForSettle";
 import { installSlowPage, slowDown, slowRate } from "../../../gates/slow-page.mjs";
 
 /**
@@ -23,34 +23,14 @@ import { installSlowPage, slowDown, slowRate } from "../../../gates/slow-page.mj
  * 옛 쪽이 앞에 붙는 동안 보던 글이 제자리인지도(#5641) 같은 시험대의 말풍선 꼴로 잰다(아래 둘째 묶음).
  */
 
-const require_ = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(HERE, "../../..");
 const SRC = join(WEB_ROOT, "src");
 const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
 const HARNESS = join(HERE, "timelineOlder.harness.tsx");
 
-type EngineName = "chromium" | "webkit";
 type ChannelName = "general" | "long" | "short" | "replies" | "turns" | "mixed" | "few";
 type OlderRequest = { at: number; channel: ChannelName; before: number; outcome: "ok" | "failed" | "pending" };
-
-function engineMissing(name: EngineName): string | null {
-  const blocked = browserLaunchBlocked();
-  if (blocked !== null) return blocked;
-  try {
-    const playwright = require_("playwright") as typeof import("playwright");
-    const exe = playwright[name].executablePath();
-    return existsSync(exe) ? null : exe;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-
-const ENGINES: EngineName[] = (["chromium", "webkit"] as const).filter((name) => {
-  const missing = engineMissing(name);
-  if (missing !== null) console.warn(`older-retry browser test: Playwright ${name} missing (${missing})`);
-  return missing === null;
-});
 
 const VIEWPORTS = [
   { width: 1280, height: 800 },
@@ -76,6 +56,7 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
     absWorkingDir: WEB_ROOT,
     entryPoints: [HARNESS],
     bundle: true,
+    minify: true,
     write: false,
     format: "iife",
     platform: "browser",
@@ -91,80 +72,35 @@ async function buildAssets(): Promise<{ js: string; css: string }> {
   });
   const js = bundled.outputFiles[0]?.text;
   if (!js) throw new Error("esbuild produced no timeline older harness");
-  const tokensPath = join(HERE, "../../design/tokens.css");
-  const compiler = await compile(readFileSync(tokensPath, "utf8"), {
-    base: dirname(tokensPath),
-    loadStylesheet: async (id: string, base: string) => {
-      const path =
-        id === "tailwindcss" || id.endsWith("tailwindcss/index.css")
-          ? require_.resolve("tailwindcss/index.css")
-          : id.startsWith(".") || id.startsWith("/")
-            ? `${base}/${id}`
-            : id;
-      return { path, base: dirname(path), content: readFileSync(path, "utf8") };
-    },
-  });
   const sources = ["Timeline.tsx", "MessageRow.tsx", "ChannelIntroBlock.tsx", "../common/States.tsx"];
-  const css = compiler.build([
-    ...new Set([
-      "h-full",
-      "relative",
-      "timeline-scroller",
-      // 자리 잡기 전에는 그리지 않는다(`entryReveal.ts`). 아래 추출은 `&` 와 괄호가 든 이름을 놓친다.
-      "[&:not([data-placed])]:invisible",
-      // 실패 줄의 자리(떠 있는 한 줄). 따옴표 짝으로 읽는 아래 추출은 주석의 백틱과 어긋나 이 클래스들을 놓칠 수 있다 — 놓치면 줄이
-      // 흐름 안에 서서 목록을 밀고, 보던 줄 이동 단정이 시험대 탓으로 깨진다.
-      "layer-content-float",
-      "absolute",
-      "inset-x-0",
-      "talk-fill",
-      // 본문 줄 높이(24.375px, #5681). 아래 추출이 놓치면 줄이 다른 높이로 서서 아래 자리 단정이 시험대 탓으로 깨진다.
-      "leading-relaxed",
-      "talk-line-top",
-      "bg-pane",
-      ...sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))),
-    ]),
+  const css = await compileTokensCss([
+    "h-full",
+    "relative",
+    "timeline-scroller",
+    // 자리 잡기 전에는 그리지 않는다(`entryReveal.ts`). 아래 추출은 `&` 와 괄호가 든 이름을 놓친다.
+    "[&:not([data-placed])]:invisible",
+    // 실패 줄의 자리(떠 있는 한 줄). 따옴표 짝으로 읽는 아래 추출은 주석의 백틱과 어긋나 이 클래스들을 놓칠 수 있다 — 놓치면 줄이
+    // 흐름 안에 서서 목록을 밀고, 보던 줄 이동 단정이 시험대 탓으로 깨진다.
+    "layer-content-float",
+    "absolute",
+    "inset-x-0",
+    "talk-fill",
+    // 본문 줄 높이(24.375px, #5681). 아래 추출이 놓치면 줄이 다른 높이로 서서 아래 자리 단정이 시험대 탓으로 깨진다.
+    "leading-relaxed",
+    "talk-line-top",
+    "bg-pane",
+    ...sources.flatMap((file) => quotedClassTokens(readFileSync(join(HERE, file), "utf8"))),
   ]);
   return { js, css };
 }
 
-let assets: { js: string; css: string } | null = null;
+let staticServer: StaticServerHandle | null = null;
 const browsers = new Map<EngineName, Browser>();
+const contexts = new Map<string, BrowserContext>();
 
-beforeAll(async () => {
-  if (ENGINES.length === 0) return;
-  assets = await buildAssets();
-  const playwright = await import("playwright");
-  for (const name of ENGINES) browsers.set(name, await playwright[name].launch());
-}, 120_000);
-
-afterAll(async () => {
-  for (const browser of browsers.values()) await browser.close();
-  browsers.clear();
-});
-
-const SCROLLER = "[data-testid='timeline-virtuoso']";
-
-async function openHarness(
-  engine: EngineName,
-  viewport: { width: number; height: number },
-  start: ChannelName,
-  batchEntry = false,
-  bubbles = false,
-  userAgent?: string,
-  slowable = false
-): Promise<{ page: Page; close: () => Promise<void>; errors: string[] }> {
-  const browser = browsers.get(engine);
-  if (!browser || !assets) throw new Error(`${engine} not launched`);
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: "ko-KR", userAgent });
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setContent(
-    `<!doctype html><html><head><style>
+function harnessHtml(start: ChannelName, batchEntry: boolean, bubbles: boolean, slowable: boolean): string {
+  return `<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><style>
 html, body, #root { height: 100%; margin: 0; }
-${assets.css}
 </style></head><body><div id="root"></div>
 <script>
 (() => {
@@ -192,12 +128,74 @@ ${assets.css}
 })();
 </script>
 ${slowable ? `<script>(${installSlowPage.toString()})();</script>` : ""}
-<script>${assets.js}</script>
-</body></html>`,
-    { waitUntil: "domcontentloaded" }
-  );
+<script src="/harness.js"></script>
+</body></html>`;
+}
+
+beforeAll(async () => {
+  if (ENGINES.length === 0) return;
+  const assets = await buildAssets();
+  staticServer = await serveStaticAssets((pathname, url) => {
+    if (pathname === "/harness.js") {
+      return { body: assets.js, contentType: "application/javascript; charset=utf-8" };
+    }
+    if (pathname === "/styles.css") {
+      return { body: assets.css, contentType: "text/css; charset=utf-8" };
+    }
+    if (pathname === "/") {
+      const start = (url.searchParams.get("start") ?? "general") as ChannelName;
+      const batchEntry = url.searchParams.get("batch") === "1";
+      const bubbles = url.searchParams.get("bubbles") === "1";
+      const slowable = url.searchParams.get("slow") === "1";
+      return { body: harnessHtml(start, batchEntry, bubbles, slowable), contentType: "text/html; charset=utf-8" };
+    }
+    return null;
+  });
+  for (const name of ENGINES) browsers.set(name, await acquireBrowser(name));
+}, 120_000);
+
+afterAll(async () => {
+  for (const context of contexts.values()) await context.close();
+  contexts.clear();
+  for (const browser of browsers.values()) await browser.close();
+  browsers.clear();
+  await staticServer?.close();
+  staticServer = null;
+});
+
+const SCROLLER = "[data-testid='timeline-virtuoso']";
+
+async function openHarness(
+  engine: EngineName,
+  viewport: { width: number; height: number },
+  start: ChannelName,
+  batchEntry = false,
+  bubbles = false,
+  userAgent?: string,
+  slowable = false
+): Promise<{ page: Page; close: () => Promise<void>; errors: string[] }> {
+  const browser = browsers.get(engine);
+  if (!browser || !staticServer) throw new Error(`${engine} not launched`);
+  const contextKey = `${engine}\0${userAgent ?? ""}`;
+  let context = contexts.get(contextKey);
+  if (!context) {
+    context = await browser.newContext({ viewport, deviceScaleFactor: 1, locale: "ko-KR", userAgent });
+    contexts.set(contextKey, context);
+  }
+  const page = await context.newPage();
+  await page.setViewportSize(viewport);
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const params = new URLSearchParams({
+    start,
+    batch: batchEntry ? "1" : "0",
+    bubbles: bubbles ? "1" : "0",
+    slow: slowable ? "1" : "0",
+  });
+  await page.goto(`${staticServer.origin}/?${params.toString()}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.__timelineOlder), undefined, { timeout: 10_000 });
-  return { page, errors, close: () => context.close() };
+  return { page, errors, close: () => page.close() };
 }
 
 const requests = (page: Page): Promise<OlderRequest[]> => page.evaluate(() => window.__timelineOlder.requests());
@@ -257,7 +255,7 @@ async function waitRequests(page: Page, count: number, ms: number): Promise<Olde
     const list = await requests(page);
     if (list.length >= count && list.every((entry) => entry.outcome !== "pending")) return list;
     if (Date.now() > deadline) return list;
-    await wait(page, 50);
+    await wait(page, 20);
   }
 }
 
@@ -330,7 +328,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general", true);
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await wait(page, 400);
+      await waitForReactRender(page);
       await page.evaluate(() => window.__timelineOlder.open("long"));
       await settleBottom(page, 10);
       expect(await requests(page), `${label(cell)} 진입 중 읽기`).toEqual([]);
@@ -350,7 +348,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general", true);
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await wait(page, 400);
+      await waitForReactRender(page);
       await page.evaluate(() => window.__timelineOlder.open("short"));
       const list = await waitRequests(page, 1, 3_000);
       expect(list.length, `${label(cell)} 진입 뒤 읽기 수`).toBeGreaterThanOrEqual(1);
@@ -369,7 +367,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
       try {
         if (via) {
           await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-          await wait(page, 400);
+          await waitForReactRender(page);
           await page.evaluate(() => window.__timelineOlder.open("replies"));
         }
         const list = await waitRequests(page, 2, 4_000);
@@ -404,7 +402,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
         try {
           if (scene.via) {
             await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-            await wait(page, 400);
+            await waitForReactRender(page);
           }
           await page.evaluate((older) => window.__timelineOlder.setDelays({ older }), scene.delay);
           if (scene.via) await page.evaluate((name) => window.__timelineOlder.open(name), scene.from);
@@ -455,7 +453,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     const via = await openHarness(cell.engine, cell.viewport, "general", true);
     try {
       await via.page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await wait(via.page, 400);
+      await waitForReactRender(via.page);
       await via.page.evaluate(() => window.__timelineOlder.open("long"));
       await settleBottom(via.page, 10);
       await wait(via.page, 400);
@@ -567,7 +565,7 @@ describe.skipIf(ENGINES.length === 0)("느린 기계에서 짧은 대화에 들�
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general", false, true, undefined, true);
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await wait(page, 400);
+      await waitForReactRender(page);
       const rate = slowRate(8);
       await slowDown(page, rate);
       const seen = await page.evaluate(async (selector) => {
