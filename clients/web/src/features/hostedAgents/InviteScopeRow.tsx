@@ -1,5 +1,4 @@
 import type { MutableRefObject } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Check, Lock, Settings, Users } from "lucide-react";
 import {
@@ -7,10 +6,6 @@ import {
   type AgentInviteClassification,
   type AgentInviteScopeChoice,
 } from "@momo/core/features/hostedAgents/agentInvite";
-import {
-  getMyPersonalExternalRegistration,
-  personalExternalRegistrationQueryKey,
-} from "@momo/core/features/hostedAgents/api";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import {
@@ -25,6 +20,7 @@ import {
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { hostedWorkspaceQuery } from "./hostedCredentialScope";
+import { useMyExternalRegistration } from "./personalRegistration";
 
 /** 공간 설정의 「개인 바깥 연결 등록」 스위치가 사는 경로(`MemberRegistrationSetting`). */
 export const WORKSPACE_REGISTRATION_SETTINGS_PATH = "/settings?section=workspace";
@@ -46,20 +42,14 @@ export function RouterNavigateCapture({
  * 서버 능력 칸(`workspace.agentInviteClassifications`)에 `"personal"`이 있을 때만 `canRegister`를 읽는다.
  */
 export function useInviteScopeChoice(enabled: boolean): AgentInviteScopeChoice {
-  const { workspaceId, session } = useSession();
-  const workspace = useGuardedCachedQuery(hostedWorkspaceQuery(workspaceId)).data;
+  const { workspaceId } = useSession();
+  const workspace = useGuardedCachedQuery({ ...hostedWorkspaceQuery(workspaceId), enabled }).data;
   const classifications = workspace?.agentInviteClassifications;
   const serverSupportsPersonal = Array.isArray(classifications) && classifications.includes("personal");
-  const registration = useQuery({
-    queryKey: personalExternalRegistrationQueryKey(workspaceId, session.member.id),
-    queryFn: () => getMyPersonalExternalRegistration(workspaceId),
-    enabled: enabled && serverSupportsPersonal,
-    retry: false,
-    staleTime: 30_000,
-  });
+  const canRegister = useMyExternalRegistration(enabled && serverSupportsPersonal);
   return agentInviteScopeChoice({
     classifications: enabled ? classifications : undefined,
-    canRegister: typeof registration.data === "boolean" ? registration.data : undefined,
+    canRegister,
   });
 }
 
