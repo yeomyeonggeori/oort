@@ -1703,6 +1703,8 @@ describe('폰 바깥 연결 입구', () => {
     await screen.findByTestId('mention-list');
     expect(queryClient?.getQueryState(registrationKey)?.fetchStatus).toBe('fetching');
     expect(screen.queryByTestId('phone-entry')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('composer-input'), '@nomatch');
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
   });
 
   it.each(['member', 'admin'] as const)('등록이 꺼진 %s의 입구는 까닭만 보이고 잠긴다', async role => {
@@ -1730,7 +1732,8 @@ describe('폰 바깥 연결 입구', () => {
     const fetchMock = installFetch(0, 'member');
     await renderReady();
     fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
-    fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    // 고를 후보가 있으면 「에이전트 추가」 한 줄만 선다. 연결 안내는 맞는 후보가 없을 때 선다.
+    fireEvent.changeText(await screen.findByTestId('composer-input'), '@nomatch');
     expect(await screen.findByTestId('phone-entry')).toBeEnabled();
     const original = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
@@ -1752,7 +1755,7 @@ describe('폰 바깥 연결 입구', () => {
       fireEvent.press(await screen.findByTestId('plus-menu-dm'));
     } else {
       fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
-      fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+      fireEvent.changeText(await screen.findByTestId('composer-input'), '@nomatch');
     }
     await screen.findByTestId('phone-entry');
     const original = fetchMock.getMockImplementation()!;
