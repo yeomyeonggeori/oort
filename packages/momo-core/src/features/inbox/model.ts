@@ -23,6 +23,11 @@ import {
   artifactSummary,
   hasRunReport,
 } from "../workbench/runReport";
+import {
+  approvalOpensOnCard,
+  canDecideApproval,
+  INBOX_OPEN_ONLY_ACTION_IDS,
+} from "../approvals/canDecide";
 
 // =============================================================================
 // Inbox / activity model (R-1 §2), pure. Everything the two surfaces render is
@@ -267,40 +272,14 @@ export interface FeedItem {
    * 같은 값이고, `approvalOpensOnCard`가 닫힌 목록에서 찾는 열쇠다. 그 밖의 승인(`tool_call`·`work.spawn`)에는 없다.
    */
   workspaceActionId?: string;
+  /** 지금 보는 사람이 이 승인을 결정할 수 있는가. 서버 `canDecide` 또는 `viewerId` 기준 판정 결과. */
+  canDecide?: boolean;
+  /** 행동이 가리키는 멤버(`payload.action.pins.target`). 옛 서버 `waitsForParticipant` 폴백에 쓴다. */
+  pinnedTargetId?: string;
 }
 
-/**
- * 받은함이 일반 승인·거부 단추를 세우지 않고 **「열기」만** 세우는 행동 id의 닫힌 목록 (#5462, planner 2026-11-07).
- *
- * 둘 다 ADR-0218 §12의 이모티콘 세트 카드다. 계획 카드(`expression.set.plan`)의 「이대로 만들기」는 참조 그림의 썸네일·장수와 처음 한 번 고지를
- * **본 채로** 누르는 동의이고(L2.5 결정 방식·보안 검수 R2-H1), 세트 카드(`expression.set.create`)는 등록할 칸을 **골라야** 결정된다. 둘 다 그 내용이
- * 카드 안에 있고 받은함 줄에는 없으므로, 받은함에서 승인 한 번으로 확정되면 보지 않은 것이 본 것으로 기록된다. 그래서 이 행동의 결정은 그 대화의 그
- * 카드에서만 한다.
- *
- * 목록은 일부러 **둘뿐**이다. 서버가 찍는 `decisionMode`는 받은함이 따르지 않는다(planner 2026-11-07): 서버가 `open`을 찍는 기존 승인(`work.spawn`의
- * 호스트 고르개, `message.pin`, 아바타·이름 변경 …)의 받은함 모습은 예전 그대로다. 서버의 `open`을 받은함에서 따르는 일은 인박스 「승인」 칸(#4765)의
- * 몫이다. 서버 값이 없거나 `inline`이어도 이 둘은 단추를 얻지 못한다. 아이디 두 개와 이 목록이 같은지는 시험이 상수(`EXPRESSION_SET_ACTION_ID`·
- * `EXPRESSION_SET_PLAN_ACTION_ID`)로 못 박는다.
- */
-export const INBOX_OPEN_ONLY_ACTION_IDS: ReadonlySet<string> = new Set([
-  "expression.set.plan",
-  "expression.set.create",
-]);
-
-/**
- * 이 승인은 받은함에서 결정하지 않고 그 대화의 카드를 **열어서** 결정하는가: 행동 id가 위 닫힌 목록에 있으면 그렇다.
- *
- * **서버가 찍은 `decisionMode`는 보지 않는다**(planner 2026-11-07). 서버가 `open`을 찍어도 목록 밖 행동은 이전 그대로 받은함에서 결정하고, 서버가
- * `inline`을 찍거나 값을 안 실어도 목록의 행동은 연다. 그래서 이 판정은 행동 id 하나만 읽는다.
- */
-export function approvalOpensOnCard(
-  item: Pick<FeedItem, "workspaceActionId">
-): boolean {
-  return (
-    item.workspaceActionId !== undefined &&
-    INBOX_OPEN_ONLY_ACTION_IDS.has(item.workspaceActionId)
-  );
-}
+// 받은함이 「열기」만 세우는 닫힌 목록과 판정은 `features/approvals/canDecide.ts`가 갖는다.
+export { approvalOpensOnCard, INBOX_OPEN_ONLY_ACTION_IDS };
 
 // ---- time --------------------------------------------------------------
 
@@ -439,7 +418,7 @@ export function approvalItem(
   actor: ActorNames,
   channelLabel: string,
   nowMs: number,
-  context: Pick<RequestBundleStateInput, "run" | "result" | "code"> = {}
+  context: Pick<RequestBundleStateInput, "run" | "result" | "code"> & { viewerId?: string } = {}
 ): FeedItem {
   // 모르는 상태 낱말(서버가 새 상태를 더한 경우)은 닫힌 다섯 중 하나로 우기지 않는다: 결정 컨트롤도
   // 결과 낱말도 없는 조용한 행이다. `requestBundleState`에 넘기면 「생각 중」으로 읽혀 거짓을 말한다.
@@ -461,6 +440,10 @@ export function approvalItem(
     context.result === undefined &&
     context.code === undefined;
   const pending = approval.status === "pending";
+  const decidable =
+    approval.canDecide !== undefined || context.viewerId !== undefined
+      ? canDecideApproval(approval, context.viewerId)
+      : undefined;
   // The projection carries no created_at, so a pending row shows its deadline
   // (the number that actually matters) and a settled row shows when it was
   // decided. Nothing is guessed from the client clock.
@@ -480,9 +463,9 @@ export function approvalItem(
   return {
     key: `approval:${approval.id}`,
     kind: "approval",
-    ...(pending ? { approvalId: approval.id } : {}),
+    ...(pending && decidable !== false ? { approvalId: approval.id } : {}),
     runId: approval.runId,
-    ...(pending && approval.execution !== undefined
+    ...(pending && decidable !== false && approval.execution !== undefined
       ? { execution: approval.execution }
       : {}),
     ...(approval.decisionMode !== undefined
@@ -491,6 +474,10 @@ export function approvalItem(
     ...(parsedStatus !== null ? { approvalStatus: parsedStatus } : {}),
     ...(approval.workspaceActionId !== undefined
       ? { workspaceActionId: approval.workspaceActionId }
+      : {}),
+    ...(decidable !== undefined ? { canDecide: decidable } : {}),
+    ...(approval.pinnedTargetId !== undefined
+      ? { pinnedTargetId: approval.pinnedTargetId }
       : {}),
     tone: pending ? "warn" : "muted",
     actor: actorToken(actor),

@@ -35,5 +35,7 @@
   "sidebar.latest.expression": "(Émoticône)",
   "sidebar.latest.approval": "(Demande d’approbation)",
   "sidebar.latest.inviteLink": "(Lien d’invitation)",
-  "sidebar.latest.card": "(Carte)"
+  "sidebar.latest.card": "(Carte)",
+  "sidebar.latest.agentCalledMine": "Vous avez appelé {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} a appelé {agent}{josa, select, final {} other {}}"
 }

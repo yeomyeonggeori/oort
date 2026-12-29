@@ -216,14 +216,14 @@ describe("승인 카드(D4)", () => {
     api.list.mockResolvedValue({ events: [ask], nextCursor: null });
   });
   it("결정할 사람에게는 대화와 같은 결정 부품이 같은 승인 id로 선다", async () => {
-    gate.mine = new Map([[RUN, { approvalId: "ap-1", runId: RUN, item: { kind: "approval", approvalId: "ap-1", channelId: "ch-1" } }]]);
+    gate.mine = new Map([[RUN, { approvalId: "ap-1", runId: RUN, item: { kind: "approval", pending: true, approvalId: "ap-1", channelId: "ch-1" } }]]);
     gate.pending = [{ approvalId: "ap-1" }];
     const $ = await mount();
     expect($.one("decision-part")?.dataset.approval).toBe("ap-1");
     expect($.one("work-item-approval-waiting")).toBeNull();
   });
   it("카드를 열어서 결정하는 승인은 단추 대신 「열기」 — 받은함과 같은 판정", async () => {
-    gate.mine = new Map([[RUN, { approvalId: "ap-1", runId: RUN, item: { kind: "approval", approvalId: "ap-1", channelId: "ch-1", workspaceActionId: "expression.set.plan" } }]]);
+    gate.mine = new Map([[RUN, { approvalId: "ap-1", runId: RUN, item: { kind: "approval", pending: true, approvalId: "ap-1", channelId: "ch-1", workspaceActionId: "expression.set.plan" } }]]);
     gate.pending = [{ approvalId: "ap-1" }];
     const $ = await mount();
     expect($.one("decision-part")).toBeNull();
@@ -231,7 +231,7 @@ describe("승인 카드(D4)", () => {
   });
   it("연결이 끊기면 내 결정이어도 단추 대신 막힌 까닭 한 줄", async () => {
     gate.offline = true;
-    gate.mine = new Map([[RUN, { approvalId: "ap-1", runId: RUN, item: { kind: "approval", approvalId: "ap-1", channelId: "ch-1" } }]]);
+    gate.mine = new Map([[RUN, { approvalId: "ap-1", runId: RUN, item: { kind: "approval", pending: true, approvalId: "ap-1", channelId: "ch-1" } }]]);
     gate.pending = [{ approvalId: "ap-1" }];
     const $ = await mount();
     expect($.one("decision-part")).toBeNull();
@@ -245,7 +245,7 @@ describe("승인 카드(D4)", () => {
     expect($.one("work-item-approval-waiting")?.textContent).toContain("기다려요");
   });
   it("같은 run의 다른 승인이 내 몫이어도 이 카드에는 단추가 서지 않는다", async () => {
-    gate.mine = new Map([[RUN, { approvalId: "ap-2", runId: RUN, item: { kind: "approval", approvalId: "ap-2", channelId: "ch-1" } }]]);
+    gate.mine = new Map([[RUN, { approvalId: "ap-2", runId: RUN, item: { kind: "approval", pending: true, approvalId: "ap-2", channelId: "ch-1" } }]]);
     gate.pending = [{ approvalId: "ap-1" }];
     const $ = await mount();
     expect($.one("decision-part")).toBeNull();

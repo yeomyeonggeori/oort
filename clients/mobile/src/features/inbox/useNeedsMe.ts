@@ -1,3 +1,4 @@
+import {decidableApprovalIds} from '@momo/core/features/approvals/canDecide';
 import {needsMe, waitingNoticeIds, waitingSignalIds, type NeedsMe} from '@momo/core/features/inbox/needsMe';
 import type {FeedItem} from '@momo/core/features/inbox/model';
 import type {ServerWorkArrival, ServerWorkConfirmation} from '@momo/core/features/inbox/serverInbox';
@@ -50,14 +51,8 @@ export function needsMeFrom(sources: {
   signalIds?: readonly string[];
   noticeIds?: readonly string[];
 }): NeedsMe {
-  const decidableApprovalIds: string[] = [];
-  for (const item of sources.approvalItems) {
-    if (item.kind === 'approval' && item.pending && item.approvalId !== undefined) {
-      decidableApprovalIds.push(item.approvalId);
-    }
-  }
   return needsMe({
-    decidableApprovalIds,
+    decidableApprovalIds: decidableApprovalIds(sources.approvalItems),
     workConfirmationIds: sources.confirmations?.map(row => row.stepId),
     waitingPaneIds: [],
     unreadMentions: sources.unreadMentions,
