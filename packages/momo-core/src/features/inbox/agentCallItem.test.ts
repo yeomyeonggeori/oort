@@ -31,11 +31,20 @@ const item = (row: Approval, label = "정하윤") => agentCallItem(plain(row, la
 it("답할 사람에게는 어느 대화에 누구를 들이는지 묻고, 도구 승인의 말은 하지 않는다", () => {
   const row = item(approval())!;
   expect(row).toMatchObject({
-    predicate: "코메토를 이 대화에 들여도 될까요?", reason: "정하윤 님과의 대화", timeLabel: "5분 전", approvalId: "a",
+    predicate: "코메토를 들여도 될까요?", reason: "정하윤 님과의 대화", timeLabel: "5분 전", approvalId: "a",
     agentCall: { place: "정하윤 님과의 대화", question: "정하윤 님과의 대화에 코메토를 들여도 될까요?", scope: "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요." },
   });
   expect([row.note, row.managedBy]).toEqual([undefined, undefined]);
-  expect(taskEntry(ko, row, NOW)).toMatchObject({ kind: "task", preview: "코메토를 이 대화에 들여도 될까요?", reason: "정하윤 님과의 대화" });
+  expect(taskEntry(ko, row, NOW)).toMatchObject({ kind: "task", preview: "코메토를 들여도 될까요?", reason: "정하윤 님과의 대화" });
+});
+
+it("글 없이 부른 요청은 들어온 뒤의 글만 본다고 말한다", () => {
+  const row = item(approval({ admissionOnly: true, canDecide: true }))!;
+  expect(row.agentCall?.scope).toBe("들어온 뒤의 글만 봐요. 언제든 내보낼 수 있어요.");
+});
+
+it("서버가 canDecide: false로 내린 요청은 내 인박스에 서지 않는다", () => {
+  expect(item(approval({ canDecide: false }))).toBeNull();
 });
 
 it("다른 사람이 답할 요청은 내 인박스에 서지 않는다", () => {

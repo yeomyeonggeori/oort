@@ -74,6 +74,7 @@ export function phoneRequestBundle(
       // 했으면(run 진행 bundle의 `canDecide`) 단추를 거둬요. 「한다」는 단추를 더 세우지 않아요.
       canDecide:
         gate !== null &&
+        gate.canDecide !== false &&
         receipt === undefined &&
         !offline &&
         runBundleCanDecide(run, card.approvalId) !== false,

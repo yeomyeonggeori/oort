@@ -35,5 +35,7 @@
   "sidebar.latest.expression": "(表情)",
   "sidebar.latest.approval": "(审批请求)",
   "sidebar.latest.inviteLink": "(邀请链接)",
-  "sidebar.latest.card": "(卡片)"
+  "sidebar.latest.card": "(卡片)",
+  "sidebar.latest.agentCalledMine": "呼叫了 {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} 呼叫了 {agent}{josa, select, final {} other {}}"
 }

@@ -235,6 +235,12 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "En attente d’approbation : ce message n’a pas encore été transmis"
+    }
+  ],
   "timeline.agentCall.place": [
     {
       "type": 0,
@@ -256,7 +262,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " entrer dans cette conversation ?"
+      "value": " entrer ?"
     },
     {
       "type": 5,
@@ -311,6 +317,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Il ne voit que ce qui est écrit après son arrivée et le message qui l’a appelé. Vous pouvez le retirer à tout moment."
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "Il ne voit que ce qui est écrit après son arrivée. Vous pouvez le retirer à tout moment."
     }
   ],
   "timeline.agentCall.someAgent": [
@@ -2463,6 +2475,24 @@ export const catalog: MessageCatalog = {
           "value": []
         }
       }
+    }
+  ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "Le service d’IA a refusé la clé"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "Le service d’IA n’a pas répondu"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "Limite de requêtes du service d’IA atteinte"
     }
   ],
   "timeline.triggerChip.labelDeclined": [

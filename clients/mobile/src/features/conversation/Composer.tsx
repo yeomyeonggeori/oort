@@ -2842,7 +2842,8 @@ export function Composer({
                 onRequest={onRequestChannelAddition}
               />
             ) : null}
-            {phoneEntry.row}
+            {/* 고를 후보가 있고 「에이전트 추가」 줄이 서면 앞의 긴 연결 안내 줄은 세우지 않는다. */}
+            {!(onOpenAgentInvite && candidates.length > 0) ? phoneEntry.row : null}
             {onOpenAgentInvite ? (
               <LiftedPressable
                 accessibilityRole="button"

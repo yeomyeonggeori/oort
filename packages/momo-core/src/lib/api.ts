@@ -790,6 +790,35 @@ export interface Message {
   refs?: MessageRefStub[];
   /** ADR-0226 D5 (#6366 · #7813): 앱 세션 읽기 응답에 함께 실리는 보는 사람 기준 풀린 답. */
   resolvedRefs?: ResolvedMessageRef[];
+  /**
+   * 글 전송 응답(201)에만 보낸 사람 기준으로 실린다: 허락 대기나 횟수 제한으로 아직 전해지지 않은 에이전트들.
+   * 목록 · 실시간 · 편집 응답과 옛 서버에는 없다.
+   */
+  notDeliveredTo?: MessageNotDeliveredEntry[];
+}
+
+export type MessageNotDeliveredReason = "awaiting_consent" | "request_limit";
+
+export interface MessageNotDeliveredEntry {
+  agentMemberId: string;
+  reason: MessageNotDeliveredReason;
+}
+
+function notDeliveredToFromWire(value: unknown): MessageNotDeliveredEntry[] {
+  if (!Array.isArray(value)) return [];
+  const out: MessageNotDeliveredEntry[] = [];
+  for (const item of value) {
+    const agentMemberId = str(item, "agentMemberId") ?? str(item, "agent_member_id");
+    const reason = str(item, "reason");
+    if (
+      agentMemberId !== undefined &&
+      agentMemberId.trim() !== "" &&
+      (reason === "awaiting_consent" || reason === "request_limit")
+    ) {
+      out.push({ agentMemberId, reason });
+    }
+  }
+  return out;
 }
 
 function isMessage(value: unknown): value is Message {
@@ -814,7 +843,17 @@ function isMessage(value: unknown): value is Message {
  * 입력을 그대로 돌려준다. `null`이나 모르는 값이 실려 와도 글 자체는 버리지 않고 `sentVia` 키만 뗀다.
  */
 export function normalizeMessageFromWire(message: Message): Message {
-  if (message === null || typeof message !== "object" || (!("sentVia" in message) && !("refs" in message) && !("resolvedRefs" in message))) return message;
+  if (
+    message === null ||
+    typeof message !== "object" ||
+    (!("sentVia" in message) &&
+      !("refs" in message) &&
+      !("resolvedRefs" in message) &&
+      !("notDeliveredTo" in message) &&
+      !("not_delivered_to" in message))
+  ) {
+    return message;
+  }
   let copy: Message | null = null;
   if ("sentVia" in message) {
     const raw = (message as { sentVia?: unknown }).sentVia, sentVia = messageSentViaFromWire(raw);
@@ -829,6 +868,13 @@ export function normalizeMessageFromWire(message: Message): Message {
     copy ??= { ...message };
     const resolved = resolvedMessageRefsFromWire((message as { resolvedRefs?: unknown }).resolvedRefs);
     if (resolved.length > 0) copy.resolvedRefs = resolved; else delete copy.resolvedRefs;
+  }
+  if ("notDeliveredTo" in message || "not_delivered_to" in message) {
+    copy ??= { ...message };
+    const raw = (message as { notDeliveredTo?: unknown; not_delivered_to?: unknown });
+    const entries = notDeliveredToFromWire(raw.notDeliveredTo ?? raw.not_delivered_to);
+    delete (copy as { not_delivered_to?: unknown }).not_delivered_to;
+    if (entries.length > 0) copy.notDeliveredTo = entries; else delete copy.notDeliveredTo;
   }
   return copy ?? message;
 }
@@ -2031,6 +2077,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return responseRecord(res.json<unknown>()) as T;
 }
 
+/**
+ * How a JSON call goes out. The default reads the account on screen when it is
+ * called; a caller whose work takes several steps hands in one that is bound to
+ * the account that started it (ADR-0227 I-2), so a later step cannot carry
+ * another account's token.
+ */
+export type JsonRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
+
+/** The answer's error envelope as an `ApiError`, for a requester of one's own. */
+export function apiErrorOf(res: HttpResponse): ApiError {
+  return parseError(res);
+}
+
 /** Login / join / PATCH members/me `member` object. */
 export function memberFromWire(value: unknown): Member {
   const kind = str(value, "kind");
@@ -2382,6 +2441,28 @@ export async function redeemDeviceLink(
   device: { name: string; platform: string }
 ): Promise<DeviceLinkRedeemResult> {
   const base = apiBase();
+  const result = await exchangeDeviceLink(token, device, base);
+  if (result.pendingSas) {
+    // A held session is not adopted yet, but it is the redeeming server's all
+    // the same: when the device already points elsewhere it is never activated.
+    refuseIfServerMoved(result.session, base);
+  } else {
+    adoptSignIn(result.session, base);
+  }
+  return result;
+}
+
+/**
+ * POST /v1/auth/device-link/redeem WITHOUT adopting the answer (ADR-0227 D8 ·
+ * I-8): the QR analogue of `authenticate`. A phone that still holds other
+ * accounts seats the session itself. `base` is the server the voucher goes to
+ * and the caller admits its origin first (I-15). Nothing is stored here.
+ */
+export async function exchangeDeviceLink(
+  token: string,
+  device: { name: string; platform: string },
+  base: string
+): Promise<DeviceLinkRedeemResult> {
   const res = await rawRequest(
     "/v1/auth/device-link/redeem",
     {
@@ -2400,15 +2481,7 @@ export async function redeemDeviceLink(
     true
   );
   if (!res.ok) throw parseError(res);
-  const result = deviceLinkRedeemFromWire(res.json<unknown>(), base);
-  if (result.pendingSas) {
-    // A held session is not adopted yet, but it is the redeeming server's all
-    // the same: when the device already points elsewhere it is never activated.
-    refuseIfServerMoved(result.session, base);
-  } else {
-    adoptSignIn(result.session, base);
-  }
-  return result;
+  return deviceLinkRedeemFromWire(res.json<unknown>(), base);
 }
 
 /**
@@ -2764,15 +2837,19 @@ export interface OpenedDirectMessage {
  * 부르기 칸에 둔 내 에이전트 (ADR-0239 D7). `null` 은 공간의 기본(코메토)이다. 읽을 때마다 서버가 지금도 고를 수 있는 에이전트인지 다시 보므로 떠난 ·
  * 보관된 에이전트는 `null` 로 온다. 길이 없는 옛 서버는 404 다.
  */
-export function fetchMainAgent(workspaceId: string): Promise<string | null> {
-  return request<{ agentMemberId: string | null }>(
+export function fetchMainAgent(workspaceId: string, ask: JsonRequest = request): Promise<string | null> {
+  return ask<{ agentMemberId: string | null }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`
   ).then((answer) => answer.agentMemberId ?? null);
 }
 
 /** 고른다. 지금 고를 수 없는 에이전트는 404 다. */
-export function setMainAgent(workspaceId: string, agentMemberId: string | null): Promise<string | null> {
-  return request<{ agentMemberId: string | null }>(
+export function setMainAgent(
+  workspaceId: string,
+  agentMemberId: string | null,
+  ask: JsonRequest = request
+): Promise<string | null> {
+  return ask<{ agentMemberId: string | null }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`,
     { method: "PUT", body: JSON.stringify({ agentMemberId }) }
   ).then((answer) => answer.agentMemberId ?? null);
@@ -6686,9 +6763,10 @@ export function workSpawnBody(body: WorkSpawnBody): WorkSpawnBody {
 
 export async function postWorkSpawn(
   workspaceId: string,
-  body: WorkSpawnBody
+  body: WorkSpawnBody,
+  ask: JsonRequest = request
 ): Promise<WorkSpawnResult> {
-  return request<WorkSpawnResult>(
+  return ask<WorkSpawnResult>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-spawns`,
     { method: "POST", body: JSON.stringify(workSpawnBody(body)) }
   );
@@ -7255,6 +7333,12 @@ export interface Approval {
   toolName?: string;
   status: ApprovalStatus;
   /**
+   * 지금 보는 사람이 이 승인을 승인할 수 있는가(#8126). 새 서버는 늘 싣고, 옛 서버에는 없다.
+   */
+  canDecide?: boolean;
+  /** 글 없이 에이전트를 부른 요청인가(서버가 실었을 때만). */
+  admissionOnly?: boolean;
+  /**
    * 서버가 **명시적으로** 실은 가역성 플래그.
    *
    * 부재는 "모른다"이지 "되돌릴 수 있다"가 아니다 — 서버가 그렇게 못박았다
@@ -7371,6 +7455,17 @@ function toApproval(value: unknown): Approval {
   if (workspaceActionId !== undefined) approval.workspaceActionId = workspaceActionId;
   const pinnedTargetId = pinnedTargetFromPayload(record(value)?.["payload"]);
   if (pinnedTargetId !== undefined) approval.pinnedTargetId = pinnedTargetId;
+  const canDecide = wireBool(value, "can_decide", "canDecide");
+  if (canDecide !== undefined) approval.canDecide = canDecide;
+  const payload = record(value)?.["payload"];
+  const admissionOnly =
+    wireBool(value, "admission_only", "admissionOnly") === true ||
+    wireBool(payload, "admission_only", "admissionOnly") === true ||
+    wireBool(value, "with_message", "withMessage") === false ||
+    wireBool(payload, "with_message", "withMessage") === false ||
+    wireStr(value, "mode", "mode") === "pre_admission" ||
+    wireStr(payload, "mode", "mode") === "pre_admission";
+  if (admissionOnly) approval.admissionOnly = true;
   const isReversible = wireBool(value, "is_reversible", "isReversible");
   if (isReversible !== undefined) approval.isReversible = isReversible;
   const decidedBy = wireStr(value, "decided_by", "decidedBy");

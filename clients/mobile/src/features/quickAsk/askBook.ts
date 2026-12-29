@@ -8,7 +8,8 @@ import type {AskTurns} from './useAskTurns';
 // =============================================================================
 // 시킨 일과 쓰던 말의 자리 (#8126). 층보다 오래 산다: 층은 닫히면 사라지지만 시킨 일은 계속되고, 다시 열면 그 일이 선다.
 //
-// 사람과 워크스페이스마다 한 권이다(`scope`). 다른 사람이 들어오거나 워크스페이스를 옮기면 새 책이라, 앞의 일도 쓰던 말도 따라오지 않는다.
+// 사람과 워크스페이스마다 한 권이다(`scope`). 다른 사람이 들어오거나 워크스페이스를 옮기면 새 책이라, 앞의 일도 쓰던 말도 따라오지 않는다. 앞사람이 쓰던 말과 나가지
+// 못한 말은 그 사람의 자리에 맡겨 두었다가(`openAskBook`) 돌아오면 돌려준다(#4289).
 // 이 앱 실행 안의 메모리에만 있다. 리액트 밖의 작은 저장소인 까닭: 글자 하나마다 셸 전체를 다시 그리지 않으려는 것이다.
 //
 // - **일은 에이전트마다 한 자리다**(`desks`). 하나가 일하는 동안 다른 에이전트에게 시킬 수 있고, 둘이 함께 일한다. 쓰던 말은 하나다: 누구에게 시킬지는
@@ -106,6 +107,8 @@ export interface AskBook {
   desk: (key: string, session: AskSession | null) => void;
   /** 대화를 열지 못했다: 자리를 걷고 까닭과 말을 남긴다. */
   fail: (agent: RosterMember, message: string, body: string) => void;
+  /** 이 사람이 다른 계정으로 옮긴 사이 나가지 못한 말을 돌려준다. 돌아와 새로 시킨 일의 자리는 그대로 둔다. */
+  giveBack: (agent: RosterMember, message: string | null, body: string) => void;
   /** 나가지 못한 말 하나를 치운다(다시 보내거나 지운다). */
   dropUnsent: (key: string, at: number) => void;
   /** 그 에이전트 앞에 선다. 나가지 못한 말이 있으면 쓰던 말의 자리로 돌려놓는다. `null` 은 층이 닫힌 것이다. */
@@ -142,6 +145,12 @@ export function createAskBook(scope: string): AskBook {
     const [body, ...more] = trouble?.bodies ?? [];
     if (trouble === undefined || body === undefined || more.length > 0 || page.draft.trim() !== '') return {troubles};
     return {troubles: {...troubles, [key]: {...trouble, bodies: []}}, draft: body, to: trouble.agent};
+  };
+  /** 나가지 못한 말 하나를 남긴다. 그 에이전트 앞에 서 있으면 곧바로 쓰던 말의 자리로 간다. */
+  const unsent = (agent: RosterMember, message: string | null, body: string): Partial<AskPage> => {
+    const key = deskKey(agent);
+    const troubles = {...page.troubles, [key]: {agent, message, bodies: [...(page.troubles[key]?.bodies ?? []), body]}};
+    return page.at === key ? returned(key, troubles) : {troubles};
   };
   const keeping = (deciding: AskPage['deciding']): ReadonlySet<string> =>
     new Set([...[...deciding.values()].map(({deskKey: key}) => key), ...secrets.map(({deskKey: key}) => key)]);
@@ -181,13 +190,9 @@ export function createAskBook(scope: string): AskBook {
     },
     fail: (agent, message, body) => {
       const key = deskKey(agent);
-      const troubles = {...page.troubles, [key]: {agent, message, bodies: [...(page.troubles[key]?.bodies ?? []), body]}};
-      write({
-        desks: without(page.desks, key),
-        facts: without(page.facts, key),
-        ...(page.at === key ? returned(key, troubles) : {troubles}),
-      });
+      write({desks: without(page.desks, key), facts: without(page.facts, key), ...unsent(agent, message, body)});
     },
+    giveBack: (agent, message, body) => write(unsent(agent, message, body)),
     stand: key => {
       if (key === null) {
         // 말을 이미 돌려받은 까닭은 읽은 것이다.
@@ -235,3 +240,57 @@ export function createAskBook(scope: string): AskBook {
 
 /** 에이전트의 자리 열쇠. */
 export const deskKey = (agent: Pick<RosterMember, 'id'>): string => idKey(agent.id);
+
+// ---- 떠난 사람의 말 (#4289) ------------------------------------------------------------
+//
+// 계정을 옮기면 책은 화면과 함께 사라진다. 시킨 일은 1:1 대화에 있지만, 아직 보내지 않은 말은 여기 말고 없다. 그래서 쓰던 말과 나가지 못한 말만 그 사람의
+// 자리에 맡아 둔다. 그 계정이 폰에서 나가면 함께 지운다(`session/accountMove.ts`).
+
+interface Kept {
+  /** 쓰던 말과 그 말을 받을 쪽. */
+  readonly draft: string;
+  readonly to: RosterMember | null;
+  /** 대화를 열지 못해 나가지 못한 말. */
+  readonly unsent: readonly {readonly agent: RosterMember; readonly message: string | null; readonly body: string}[];
+}
+
+const NOTHING: Kept = {draft: '', to: null, unsent: []};
+const kept = new Map<string, Kept>();
+/** 지금 화면에 선 책. */
+let standing: AskBook | null = null;
+
+/** 책 한 권의 이름: 워크스페이스와 사람. */
+export const askScope = (workspaceId: string, memberId: string): string => `${idKey(workspaceId)}|${idKey(memberId)}`;
+
+/** 책이 화면에 선다: 맡아 둔 말을 돌려준다. 돌려주는 함수는 책이 내려갈 때 부른다. 그때 `stays` 면 다시 맡아 둔다. */
+export function openAskBook(book: AskBook, stays: () => boolean): () => void {
+  standing = book;
+  const {draft, to, unsent} = kept.get(book.scope) ?? NOTHING;
+  kept.delete(book.scope);
+  if (draft !== '' && book.read().draft === '') book.write({draft, to});
+  for (const {agent, message, body} of unsent) book.giveBack(agent, message, body);
+  return () => {
+    if (standing === book) standing = null;
+    if (!stays()) return;
+    const page = book.read();
+    const left = Object.values(page.troubles).flatMap(({agent, message, bodies}) => bodies.map(body => ({agent, message, body})));
+    if (page.draft.trim() !== '' || left.length > 0) kept.set(book.scope, {draft: page.draft, to: page.to, unsent: left});
+  };
+}
+
+/** 시킨 사람이 자리를 떠난 뒤에 나가지 못한 말. 그 사람이 이미 돌아와 있으면 바로 돌려준다. */
+export function returnAsk(scope: string, agent: RosterMember, message: string, body: string): void {
+  if (standing?.scope === scope) return standing.giveBack(agent, message, body);
+  const before = kept.get(scope) ?? NOTHING;
+  kept.set(scope, {...before, unsent: [...before.unsent, {agent, message, body}]});
+}
+
+export function forgetKeptAsks(scope: string): void {
+  kept.delete(scope);
+}
+
+/** 시험 이음새: 앱을 껐다 켠 것처럼. */
+export function __resetAskBooks(): void {
+  kept.clear();
+  standing = null;
+}

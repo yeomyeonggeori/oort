@@ -387,8 +387,8 @@ const DETAIL_FIELDS: ReadonlyArray<{
     labelKey: "timeline.agentCard.reversible",
     read: (props, key) => {
       const value = readBoolean(props, key);
-      if (value === undefined) return undefined;
-      return { valueKey: value ? "timeline.agentCard.canUndo" : "timeline.agentCard.cannotUndo" };
+      if (value !== false) return undefined;
+      return { valueKey: "timeline.agentCard.cannotUndo" };
     },
   },
   { key: "decision_reason", labelKey: "timeline.agentCard.decisionReason" },

@@ -13,6 +13,8 @@ import {
   type Message,
   type RosterMember,
 } from '@momo/core/lib/api';
+import {agentCallRunId} from '@momo/core/features/timeline/agentCall';
+import {runBundleCanDecide, runBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {
   quoteDraftFor,
   quoteDraftStillValid,
@@ -682,9 +684,18 @@ export default function ConversationScreen({
   const {
     gates: approvalGates,
     waits: approvalWaitList,
+    callRunIds: approvalCallRunIds,
     provided: approvalsProvided,
     readAtMs: approvalsReadAtMs,
   } = usePendingApprovals(channelId);
+  const hiddenCallRunIds = useMemo(() => {
+    const ids = new Set(approvalCallRunIds);
+    for (const msg of timeline.state.messages) {
+      const runId = agentCallRunId(msg);
+      if (runId !== null) ids.add(runId);
+    }
+    return ids;
+  }, [approvalCallRunIds, timeline.state.messages]);
   const [approvalReceipts, setApprovalReceipts] = useState<ReadonlyMap<string, ApprovalReceipt>>(NO_RECEIPTS);
   // 막 선 카드는 원장을 다시 읽기 전에도 기다림이다: 카드가 선 그 장에 맨 아래 줄이 걷히고 부른 글의 「승인 필요」가 선다(#8126, `approvalAsking.ts`).
   const freshAsks = useFreshAsks(channelId, timeline.state.messages, approvalsReadAtMs);
@@ -703,8 +714,8 @@ export default function ConversationScreen({
         channelId,
         allWaits,
         evalNowMs,
-      ),
-    [signals, channelId, allWaits, evalNowMs],
+      ).filter(turn => turn.state !== 'awaiting_approval' || turn.runId === undefined || !hiddenCallRunIds.has(turn.runId.toLowerCase())),
+    [signals, channelId, allWaits, evalNowMs, hiddenCallRunIds],
   );
   const fireClock = useCallback(() => setClockTick(tick => tick + 1), []);
   useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, allWaits), fireClock,);
@@ -2788,7 +2799,26 @@ export default function ConversationScreen({
     return map;
   }, [requestRuns, timeline.state.messages]);
   const railTurns = useMemo(() => {
-    if (dmAgent === null) return turns;
+    // 결정할 수 없는 승인(서버 canDecide === false)은 입력창 위에 「승인 필요」로 세우지 않는다(#8126).
+    const undecidableRuns = new Set<string>();
+    for (const run of requestRuns) {
+      const approvalId = runBundleSnapshot(run)?.approvalId ?? run.approvalId;
+      if (approvalId === undefined) continue;
+      const gate = approvalGates.get(approvalId);
+      if (gate?.canDecide === false || runBundleCanDecide(run, approvalId) === false) {
+        undecidableRuns.add(run.id.toLowerCase());
+      }
+    }
+    const visibleTurns =
+      undecidableRuns.size === 0
+        ? turns
+        : turns.filter(
+            turn =>
+              turn.state !== 'awaiting_approval' ||
+              turn.runId === undefined ||
+              !undecidableRuns.has(turn.runId.toLowerCase()),
+          );
+    if (dmAgent === null) return visibleTurns;
     const messageIds = new Set(timeline.state.messages.map(message => message.id.toLowerCase()),);
     const shown = new Set<string>();
     const runIds = new Set<string>();
@@ -2801,8 +2831,8 @@ export default function ConversationScreen({
       runIds.add(run.id.toLowerCase());
     }
     // 맨 아래 줄이 말하는 턴은 남긴다(#8126): 레일의 글은 비지만(`hushed`) 시트와 낭독이 그 턴을 읽는다.
-    return turns.filter(turn => (railLive && turn.state === 'working') || turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
-  }, [dmAgent, turns, requestRuns, timeline.state.messages, railLive]);
+    return visibleTurns.filter(turn => (railLive && turn.state === 'working') || turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
+  }, [dmAgent, turns, requestRuns, approvalGates, timeline.state.messages, railLive]);
   // 입력창 레일(#4620): 코어 `activityRail`이 한 줄을 정한다(낱말·합치기·유예). 칸은 에이전트가 있는 대화에서만 미리 잡는다.
   const workRail = useMemo(
     () =>

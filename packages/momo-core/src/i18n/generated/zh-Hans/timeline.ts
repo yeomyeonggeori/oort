@@ -243,6 +243,12 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "正在等待批准，这条消息尚未送达"
+    }
+  ],
   "timeline.agentCall.place": [
     {
       "type": 0,
@@ -268,7 +274,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 加入此对话吗？"
+      "value": " 加入吗？"
     },
     {
       "type": 5,
@@ -323,6 +329,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "它只会看到加入之后的消息和呼叫它的那一条消息。你可以随时移除它。"
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "它只会看到加入之后的消息。你可以随时移除它。"
     }
   ],
   "timeline.agentCall.someAgent": [
@@ -2330,6 +2342,24 @@ export const catalog: MessageCatalog = {
           "value": []
         }
       }
+    }
+  ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "AI 服务拒绝了密钥"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "AI 服务未能响应"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "触发了 AI 服务请求上限"
     }
   ],
   "timeline.triggerChip.labelDeclined": [

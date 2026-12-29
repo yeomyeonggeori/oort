@@ -200,7 +200,7 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     }
   }, 120_000);
 
-  it.each(TALKS)("%s · %s: 끝나면 답과 함께 한 번 움직이고, 끝난 한 줄이 그 자리를 채운다", async (engine, room) => {
+  it.each(TALKS)("%s · %s: 끝나면 답과 함께 한 번 움직인다. 끝난 한 줄은 1:1에만 서고, 사람들의 대화에서는 선 답이 끝을 말한다", async (engine, room) => {
     const page = await open(engine, 1280);
     await scene(page, { room, layout: "bubble", last: 4 });
     await run(page, "running");
@@ -209,10 +209,12 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     const tops = () => page.evaluate(() => (window as never as Global).comettoClear.tops());
     const landed = await tops();
     await run(page, "succeeded");
-    await page.waitForSelector('[data-testid="request-thought-line"]');
+    if (room === "dm") await page.waitForSelector('[data-testid="request-thought-line"]');
+    else await page.waitForSelector('[data-testid="composer-working-text"]', { state: "detached" });
     const after = await tops();
     for (const [id, top] of Object.entries(landed)) expect([id, Math.abs((after[id] ?? top) - top) <= 0.5]).toEqual([id, true]);
-    expect(await saying(page)).toEqual(["request-thought-line"]);
+    expect(await saying(page)).toEqual(room === "dm" ? ["request-thought-line"] : []);
+    expect(await page.locator('[data-testid="request-thought-line"], [data-testid="request-thought-reserved"]').count()).toBe(room === "dm" ? 1 : 0);
     // 끝은 늘 서 있는 입력창 위의 낭독 자리가 말한다(막 선 줄의 낭독은 놓치는 화면 읽기가 있다).
     expect(await aloud(page)).toHaveLength(1);
     expect(await page.locator('[data-testid="request-thought-slot"] [role="status"]').count()).toBe(0);

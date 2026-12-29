@@ -196,7 +196,9 @@ describe.each(ENGINES.map((engine) => [engine] as const))("앱 받기 (%s)", (en
       await page.getByTestId("profile-card").click();
       await page.getByTestId("profile-get-app").click();
       await page.getByTestId("get-app-mac").waitFor();
-      // 바깥을 눌러도 닫힌다.
+      // 바깥을 눌러도 닫힌다. 창은 그려진 한 박자 뒤에 바깥 누름을 듣기 시작한다: 그 전에 누르면 사람도 못 누르는 틈을 누르는 것이다.
+      await untilFocused(page, "get-app-window");
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
       await page.mouse.click(8, 8);
       await closed(page);
       expect(errors).toEqual([]);

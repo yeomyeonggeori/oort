@@ -16,7 +16,7 @@ import { koreanLocale } from "@/testing/koLocale";
 import { ComposerActivityRail } from "./ActivityRail";
 import { resetRunProgress, startRunProgress } from "./agentRunProgressStore";
 import { setRequestCardVisible } from "./requestCardStore";
-import { resetAgentWorking } from "./agentWorkingSignal";
+import { markAgentWorking, resetAgentWorking } from "./agentWorkingSignal";
 
 // 입력창 위에서 묻고 답하는 줄 (#8066)의 판정과 배선. 원장은 진짜 쿼리 경로, 자격은 진짜 진행 저장소, 결정은 진짜 부품이고 가짜인 것은
 // 네트워크뿐이다. 높이 · 폭 · 0px은 `gates/gate-answer-in-place.mjs`가 실제 앱에서 잰다.
@@ -123,12 +123,25 @@ describe("입력창 위에서 답하는 줄 (#8066)", () => {
   it.each([["답할 사람", ME], ["부른 사람", PEER]])("에이전트를 부르는 요청은 입력창 위에 서지 않는다: 대화 가운데의 줄이 묻는다 (%s)", async (_who, target) => {
     const call = { workspaceActionId: "dm.agent.admit", pinnedTargetId: target, actionType: "workspace_action" };
     ledger = [ask("a", call)];
+    markAgentWorking({
+      channelId: CH,
+      memberId: AGENT,
+      runId: "run-a",
+      state: "awaiting_approval",
+      source: "run",
+      startedAtMs: Date.now() - 5_000,
+      lastActivityAtMs: Date.now(),
+      headlines: [],
+    });
     await mount([run("a", { decisionMode: "open", canDecide: target === ME })]);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 220)));
     expect(screen.queryByTestId("composer-ask-name")).toBeNull();
+    expect(screen.queryByTestId("composer-working-text")).toBeNull();
     expect(document.body.textContent).toBe("");
     cleanup();
     stop?.();
     resetRunProgress();
+    resetAgentWorking();
     // 같은 대화의 다른 물음은 그대로 선다.
     ledger = [ask("a", call), ask("b")];
     await mount([run("a", { decisionMode: "open" }), run("b")]);

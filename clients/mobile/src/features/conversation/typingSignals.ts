@@ -1,4 +1,5 @@
 import {
+  clearTypingSignal,
   liveTypists,
   mergeTypingSignal,
   pruneTypingSignals,
@@ -100,6 +101,11 @@ export function markTyping(frame: TypingFrame): void {
  */
 export function sweepTyping(nowMs: number): void {
   emit(pruneTypingSignals(signals, nowMs));
+}
+
+/** 그 사람의 새 글이 그 방에 서면 「작성 중」을 바로 걷는다. */
+export function clearTyping(channelId: string, memberId: string): void {
+  emit(clearTypingSignal(signals, channelId, memberId));
 }
 
 /**

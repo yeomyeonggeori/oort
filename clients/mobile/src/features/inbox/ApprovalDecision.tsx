@@ -15,7 +15,7 @@ import {
 import React, {useCallback, useContext, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {QueryClientContext} from '@tanstack/react-query';
 import {refreshProfileAfterApproval} from '@momo/core/features/approvals/profileChange';
-import {replacePersistedMember} from '../../storage/secureSession';
+import {captureSlotGeneration, replacePersistedMember} from '../../storage/secureSession';
 import {AccessibilityInfo, Pressable, StyleSheet, View} from 'react-native';
 import {controlLook, font, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {
@@ -257,6 +257,7 @@ export function ApprovalDecision({
       setSending(direction);
       setErrorCopy(null);
       try {
+        const holds = captureSlotGeneration();
         const outcome = await decideApproval(
           workspaceId,
           approvalId,
@@ -266,6 +267,7 @@ export function ApprovalDecision({
           // 픽커 없는 승인에 실린 `hostId`를 400으로 거절한다 — 그 거절이 옳다.
           decisionHostId(execution, chosenHostId),
         );
+        if (!holds()) return;
         if (outcome.kind === 'error') {
           if (outcome.errorCode === 'idempotency_conflict') {
             delete keys.current[direction];
@@ -300,8 +302,10 @@ export function ApprovalDecision({
         // 일은 던지지 않고(`dismissApprovalNotifications`), 화면은 이미 결정을 안다.
         void dismissApprovalNotifications(approvalId);
         onSettled(outcome);
-        void refreshProfileAfterApproval(outcome, replacePersistedMember, (workspace, rows) => {
-          queryClient?.setQueryData(['roster', workspace], rows);
+        void refreshProfileAfterApproval(outcome, member => {
+          if (holds()) replacePersistedMember(member);
+        }, (workspace, rows) => {
+          if (holds()) queryClient?.setQueryData(['roster', workspace], rows);
         });
         // 로터로 결정한 사람에게는 성공도 소리로 말한다(#3854 design-review H-2).
         // 카드에 서는 영수증은 행의 낭독 라벨에 들어가지 않고, 로터의 「승인」·

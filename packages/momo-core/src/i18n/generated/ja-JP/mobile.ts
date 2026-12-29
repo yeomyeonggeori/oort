@@ -1012,6 +1012,12 @@ export const catalog: MessageCatalog = {
       "value": "参加するには、設定でログアウトしてから、このリンクをもう一度開いてください。"
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "参加するには、すべてのアカウントからログアウトしてから、このリンクをもう一度開いてください。"
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1256,6 +1262,12 @@ export const catalog: MessageCatalog = {
       "value": "への招待"
     }
   ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "このアカウントはすでにこの招待で参加しています。招待した人に、ワークスペースの英字名か新しい招待をもらってください。"
+    }
+  ],
   "mobile.workspaces.locked": [
     {
       "type": 0,
@@ -1304,6 +1316,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "完了できませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんに切り替えますか？"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "先にログインしていたアカウントの書きかけの文は消えます。"
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "切り替える"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "やめる"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "切り替え中…"
     }
   ],
   "mobile.workspaces.samePassword": [

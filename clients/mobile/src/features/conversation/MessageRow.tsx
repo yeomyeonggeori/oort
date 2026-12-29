@@ -306,6 +306,7 @@ import {spawnHostGate} from '@momo/core/features/timeline/spawnHostChoice';
 import {LinkOnce} from './LinkOnce';
 import {BAR_CONTROL_MAX_SCALE, OutlineButton, Sentence} from '../../design/atoms';
 import {AttachmentList} from '../attachments/AttachmentList';
+import {notDeliveredNoticeKey} from '@momo/core/features/timeline/agentCall';
 import {
   approvalCardNote,
   waitsForParticipant,
@@ -2260,7 +2261,7 @@ function AgentCard({
               <LinkOnce secret={receipt.secretOnce} onCopied={receipt.onSecretCopied} />
             ) : null}
           </>
-        ) : approval !== null ? (
+        ) : approval !== null && approval.canDecide !== false ? (
           <ApprovalDecision
             approvalId={approval.approvalId}
             approveDisabled={avatarKey !== null && !(avatarReady?.key === avatarKey && avatarReady.ready)}
@@ -3147,7 +3148,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       approvalOffline,
       approvalsProvided,
     });
-    if (read.note !== null || read.approval === null) return null;
+    if (read.note !== null || read.approval === null || read.approval.canDecide === false) return null;
     if (hasRequestBundle(card)) {
       const bundle = phoneRequestBundle(formatMessage, card, directory, readerId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
       if (!bundle.canDecide || (bundle.decisionMode === 'open' && actions?.onOpenDecision)) return null;
@@ -4308,7 +4309,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           // 연달아 지워진 메시지들은 **한 줄**로 접힌다 (감사 M-1: 캡처 `m-09` 에
           // 「삭제된 메시지」가 두 줄 연속으로 서 있다 — 지워진 것들이 지워지지
           // 않은 것들만큼 자리를 차지한다). 접기 규칙은 `foldDeletedRuns` 에 있다.
-          <Text style={styles.tombstone} testID="tombstone">
+          <Text style={[styles.tombstone, sideMine && styles.tombstoneMine]} testID="tombstone">
             {appNote(tombstoneText)}
           </Text>
         ) : (
@@ -4643,6 +4644,18 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             ) : null}
           </View>
         ) : null}
+
+        {/* 에이전트 부르기 허락을 기다리는 사이 보낸 @ 글: 보낸 사람에게만 미전달 안내 한 줄(#8126). */}
+        {(() => {
+          const notDeliveredKey = notDeliveredNoticeKey(message, readerId);
+          return notDeliveredKey === null ? null : (
+            <Text
+              style={[styles.rowReceipt, sideMine && styles.notDeliveredMine]}
+              testID="message-not-delivered">
+              {formatMessage(notDeliveredKey)}
+            </Text>
+          );
+        })()}
 
         {/* 상태 줄은 말풍선 보기에서 알약 아래, 줄 보기에서 칩 위에 선다. */}
         {requestThinking ? (
@@ -6243,6 +6256,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 묘비와 **같은 낱말이므로 같은 모양이어야 한다**: 한 화면에 두 모양으로 나오면
   // 사람은 둘이 다른 것을 뜻한다고 읽는다.
   tombstone: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},
+  // 지운 내 글은 웹처럼 쓴 사람 쪽(오른쪽)에 세운다.
+  tombstoneMine: {alignSelf: 'flex-end', textAlign: 'right'},
   // 꼬리 한 줄에 앉는 **표지**들 — 「수정됨」과 「고정됨」(과 중단 표지).
   // 같은 격이므로 같은 상자를 쓴다: meta 글자, 강조 없음. 잉크는 `textMuted`(AA 4.5:1)다 - 「수정됨」은 눌러서 고친 시각 문장으로 펼치는 단추의 이름이자
   // 시각 정보라 `textFaint`(3:1, 읽기만 하는 힌트의 잉크)로는 모자랐다(6a 디자인 검수 H1: 밝음 3.24·어두움 3.89:1). 웹 꼬리는 `text-meta text-ink-muted`.
@@ -6350,6 +6365,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 내 글의 실패 상자는 내용 폭 상자(`alignSelf: flex-end` + 폭 상한)라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 문장이 사라진다(#6413) — `flex` 를 걷고 줄어들기만 한다(`flexBasis: auto` 만으로는 `flex > 0` 이 basis 0 을 되살린다).
   rowFailureTextMine: {flex: undefined, flexGrow: 0, flexShrink: 1},
   rowReceipt: {fontSize: font.meta, color: color.textMuted, paddingTop: space.xs},
+  notDeliveredMine: {alignSelf: 'flex-end', textAlign: 'right'},
   renotifyRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

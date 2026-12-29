@@ -563,6 +563,9 @@
   "timeline.teamAi.reasonOverBudget": "{agent}{josa, select, final {이} other {가}} 오늘 사용량을 다 씀",
   "timeline.teamAi.reasonCouldNotPropose": "승인 카드로 만들지 못함",
   "timeline.teamAi.reasonRateLimited": "요청이 너무 잦음",
+  "timeline.teamAi.reasonProviderAuthFailed": "AI 서비스가 키를 거절함",
+  "timeline.teamAi.reasonProviderRateLimited": "AI 서비스의 요청 한도에 걸림",
+  "timeline.teamAi.reasonProviderFailed": "AI 서비스가 응답하지 못함",
   "timeline.teamAi.limitTeamMonth": "{agent}{josa, select, final {이} other {가}} 이번 달 사용량을 다 씀",
   "timeline.teamAi.limitOperatorDay": "서버 운영자가 정한 오늘 사용량을 다 씀",
   "timeline.teamAi.limitOperatorOff": "서버 운영자가 {agent}{josa, select, final {을} other {를}} 멈춰 둠",
@@ -963,7 +966,8 @@
   "timeline.agentCall.waiting": "{agent}{josa, select, final {을} other {를}} {by, select, me {불렀어요} other {부르는 중이에요}} · {who, select, one {{name} 님의 승인을 기다려요} more {{name} 님 외 {count}명의 승인을 기다려요} other {승인을 기다려요}}",
   "timeline.agentCall.asking": "{who, select, one {{name} 님이} other {누군가}} {agent}{josa, select, final {을} other {를}} 부르고 싶어 해요",
   "timeline.agentCall.scope": "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요.",
-  "timeline.agentCall.question": "{agent}{josa, select, final {을} other {를}} 이 대화에 들여도 될까요?",
+  "timeline.agentCall.scopeAfterOnly": "들어온 뒤의 글만 봐요. 언제든 내보낼 수 있어요.",
+  "timeline.agentCall.question": "{agent}{josa, select, final {을} other {를}} 들여도 될까요?",
   "timeline.agentCall.inboxQuestion": "{who, select, one {{name} 님과의 대화에} other {이 대화에}} {agent}{josa, select, final {을} other {를}} 들여도 될까요?",
   "timeline.agentCall.place": "{name} 님과의 대화",
   "timeline.agentCall.rejected": "{who, select, me {거부했어요} one {{name} 님이 거부했어요} other {요청이 거부됐어요}}",
@@ -972,5 +976,6 @@
   "timeline.agentCall.again": "다시 요청",
   "timeline.agentCall.againLabel": "{agent} 다시 요청",
   "timeline.agentCall.againFailed": "{reason, select, limit {다시 요청할 수 있는 횟수를 다 썼어요. 내일 다시 해 주세요.} deleted {부른 글이 지워져서 다시 요청할 수 없어요.} full {이 대화에는 더 들어올 자리가 없어요.} agent {지금은 이 에이전트를 부를 수 없어요.} room {지금은 이 대화에서 요청할 수 없어요.} other {다시 요청하지 못했어요. 잠시 뒤에 다시 해 주세요.}}",
-  "timeline.agentCall.someAgent": "에이전트"
+  "timeline.agentCall.someAgent": "에이전트",
+  "timeline.agentCall.notDeliveredAwaitingConsent": "허락을 기다리는 중이라 이 글은 아직 전해지지 않아요"
 }

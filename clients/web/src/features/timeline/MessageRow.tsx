@@ -8,6 +8,7 @@ import {
   evaluateMentionRenotify,
 } from "@momo/core/features/timeline/mentionRenotify";
 import { originRefStub, resolvedOriginRef, type ResolvedMessageRef } from "@momo/core/features/timeline/originRef";
+import { notDeliveredNoticeKey } from "@momo/core/features/timeline/agentCall";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { OriginRefLine } from "./OriginRefLine";
 import { useMentionRenotifyForMessage } from "./useMentionRenotify";
@@ -475,6 +476,7 @@ function OpenMessageRow({
   showThought = false,
   railSpeaks = false,
   answered = false,
+  saidHere,
   channelKind,
   channelArchived = false,
   onOpenRemind,
@@ -617,6 +619,8 @@ function OpenMessageRow({
   railSpeaks?: boolean;
   /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
   answered?: boolean;
+  /** 사람들의 대화에 답이 바로 선 run들의 id(빈칸으로 이음). 그 답이 끝을 말하므로 끝난 한 줄도 그 자리도 없다. 답이 아직이거나 멈춤 · 실패면 남는다. */
+  saidHere?: string;
   /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
   onOpenRemind?: (request: MessageRowRemindRequest) => void;
   /** 신호 글(ADR-0235, #7468) 조작·원문 보기 핸들러와 멤버십 문맥. */
@@ -719,6 +723,7 @@ function OpenMessageRow({
   // 말하는 run(#8126)도 같다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
   const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
   const railed = (run: AgentRunProgress) => railSpeaks && railSpeaksFor(run);
+  const said = (run: AgentRunProgress) => saidHere?.split(" ").includes(run.id) === true;
   // 1:1에서 실패 · 시간 초과로 끝난 일은 예외 줄 하나가 말한다(걸린 시간까지): 끝난 한 줄을 또 세우면 이름이 두 번 선다.
   const excepted = (run: AgentRunProgress) => railSpeaks && runException(formatMessage, run, Date.now()) !== null;
   const chipRuns = runStatus?.filter((run) => !carded(run) && !railed(run) && !(showThought && run.ours !== undefined));
@@ -1762,6 +1767,18 @@ function OpenMessageRow({
             )}
           </div>
         )}
+        {/* 에이전트 부르기 허락을 기다리는 사이 보낸 @ 글: 보낸 사람에게만 미전달 안내 한 줄(#8126). */}
+        {(() => {
+          const notDeliveredKey = notDeliveredNoticeKey(message, viewerId ?? undefined);
+          return notDeliveredKey === null ? null : (
+            <p
+              className={cn("mt-1 break-keep text-meta text-ink-muted", bubble && "bubble-tail")}
+              data-testid="message-not-delivered"
+            >
+              {formatMessage(notDeliveredKey)}
+            </p>
+          );
+        })()}
         {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM에서는
             입력창 위 줄이(#8126), 스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
         {runStatus !== undefined && (
@@ -1799,8 +1816,8 @@ function OpenMessageRow({
         {showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
-            ? !excepted(run) && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
-            : answered && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
+            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
+            : answered && !said(run) && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
         {renotifyInline && renotifyState.notice && (
           <div
             role="status"

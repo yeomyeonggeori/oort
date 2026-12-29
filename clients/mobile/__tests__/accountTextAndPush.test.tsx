@@ -4,7 +4,7 @@
 import {authenticate, login, refreshSessionOutcome, rotateAccountOutcome} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {createDeferred} from '@momo/core/testkit';
-import {act, cleanup, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, renderHook, screen, waitFor} from '@testing-library/react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import * as Notifications from 'expo-notifications';
 import React from 'react';
@@ -34,7 +34,7 @@ import {isPushOptedOut, setPushOptedOut} from '../src/push/pushOptOut';
 import type {QueuedReply} from '../src/push/queuedReplies';
 import type {usePushSwitch} from '../src/push/usePushSwitch';
 import {addAccount} from '../src/session/accountMove';
-import type {AccountsDoor} from '../src/session/accounts';
+import {signInBeside, type AccountsDoor} from '../src/session/accounts';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
 import {accountPort, getCurrentSlot} from '../src/storage/secureSession';
 import {setServerBase} from '../src/storage/serverBase';
@@ -58,6 +58,7 @@ import {
 import {BASE_URL} from './testkit/ids';
 
 const A = person(1);
+const A2 = person(1, 'b');
 const B = person(2);
 const C = person(3);
 const HOUR = 3_600_000;
@@ -68,12 +69,14 @@ interface MockApp {
   door: AccountsDoor | null;
   signOut: (() => void) | null;
   pushSwitch: ReturnType<typeof usePushSwitch> | null;
+  /** 앞 알림 계정의 등록이 서버에 남았다는 말. */
+  stuck: string | null;
   /** 켜면 첫 글을 쓰는 장 · 바로 시키기 · 대화가 서기를 기다리는 첫 글의 자리도 선다. */
   talks: boolean;
   quick: ReturnType<typeof useQuickAsk> | null;
   holdFirst: ReturnType<typeof useFirstSend> | null;
 }
-const mockApp: MockApp = {door: null, signOut: null, pushSwitch: null, talks: false, quick: null, holdFirst: null};
+const mockApp: MockApp = {door: null, signOut: null, pushSwitch: null, stuck: null, talks: false, quick: null, holdFirst: null};
 const mockChannelOf = channelOf;
 
 jest.mock('../src/push/native', () => ({
@@ -130,6 +133,7 @@ jest.mock('../src/shell/AppShell', () => {
     const {member, workspaceId, signOut} = useSession();
     mockApp.signOut = signOut;
     mockApp.pushSwitch = usePhoneSwitch(workspaceId, member.id);
+    mockApp.stuck = require('../src/push/usePushStuckNotice').usePushStuckNotice().notice;
     return (
       <>
         <Accounts />
@@ -223,13 +227,13 @@ async function start(registered: string | null = null): Promise<void> {
   jest.spyOn(Date, 'now').mockImplementation(() => realNow() + elapsed);
   device = registered;
   answer = () => undefined;
-  server = accountServer([A, B, C]);
+  server = accountServer([A, A2, B, C]);
   let minted = 0;
   server.special = async call => {
     const special = await answer(call);
     if (special !== undefined) return special;
     const {who, method, path} = call;
-    const owner = [A, B, C].find(one => one.handle === who);
+    const owner = [A, A2, B, C].find(one => one.handle === who);
     if (owner === undefined) return undefined;
     if (path.startsWith('/v1/auth/push-')) {
       minted += 1;
@@ -243,7 +247,8 @@ async function start(registered: string | null = null): Promise<void> {
     return undefined;
   };
   setServerBase(BASE_URL);
-  await login(emailOf(A), 'pw');
+  await login(emailOf(A), crypto.randomUUID());
+  await quiet();
   await launch();
   await add(B);
   expect(getCurrentSlot()).toBe(2);
@@ -386,6 +391,58 @@ describe('알림은 처음 등록한 계정의 것이다 (D11)', () => {
     expect(mockApp.door!.accounts.map(one => one.memberId)).toEqual([A.id]);
     await doing(() => hold.resolve());
     expect(parked()).toEqual([expect.stringMatching(/^fetch-p1a-/), expect.stringMatching(/^action-p1a-/)]);
+  });
+
+  describe('로그인 화면에서 알림 계정을 같은 워크스페이스의 다른 멤버로 바꾸면', () => {
+    /** 서버의 규칙: 앞사람의 등록이 살아 있는 동안 다른 멤버의 등록은 거절한다. */
+    let live: string | null;
+    const registrations = () => server.said.filter(line => line.startsWith(A2.handle) && line.endsWith('/devices')).length;
+    async function takeOver(asLeaver: typeof answer): Promise<void> {
+      live = A.handle;
+      answer = async call => {
+        if (call.method === 'POST' && call.path.endsWith('/devices')) {
+          if (live !== null && live !== call.who) return {status: 403};
+          live = call.who;
+          return {status: 200};
+        }
+        return call.who === A.handle ? asLeaver(call) : undefined;
+      };
+      // 보던 B 의 로그인이 끝나 로그인 화면이 섰다.
+      await expire(B);
+      const {newcomer} = await doing(() => signInBeside({workspace: A.workspaceId, email: emailOf(A2), password: 'pw'}));
+      expect(await doing(() => newcomer!.takeOver())).toMatchObject({ok: true});
+      expect(getCurrentSlot()).toBe(1);
+    }
+
+    it('앞사람의 접근 토큰이 끝나 있어 서버에서 늦게 끝나면, 그 뒤에 한 번 더 등록한다', async () => {
+      const hold = createDeferred<void>();
+      let logouts = 0;
+      await takeOver(async ({method, path}) => {
+        if (method === 'DELETE') return {status: 401};
+        if (path.endsWith('/refresh')) await hold.promise;
+        if (!path.endsWith('/logout')) return undefined;
+        logouts += 1;
+        if (logouts === 1) return {status: 401};
+        live = null;
+        return {status: 200};
+      });
+      expect([registrations(), rings()]).toEqual([1, []]);
+      await doing(() => hold.resolve());
+      expect([registrations(), live, rings(), mockApp.stuck]).toEqual([2, A2.handle, [A2.id], null]);
+    });
+
+    it('앞사람을 서버에서 끝내지 못했으면, 목록에서 뺄 때와 같은 말을 새 화면이 한다. 나중에 등록되면 걷힌다', async () => {
+      await takeOver(async () => {
+        throw new TypeError('Network request failed');
+      });
+      await waitFor(() => expect(mockApp.stuck).toBe('서버에 닿지 못했어요. 이 폰의 알림 등록이 서버에 남아 있을 수 있어요.'), {timeout: 15_000});
+      expect([live, rings()]).toEqual([A.handle, []]);
+      // 앞사람의 로그인이 서버에서 끝났다. 다음에 등록할 때는 된다.
+      live = null;
+      await doing(() => mockApp.pushSwitch!.toggle());
+      await doing(() => mockApp.pushSwitch!.toggle());
+      expect([live, mockApp.stuck, rings()]).toEqual([A2.handle, null, [A2.id]]);
+    });
   });
 
   it('보고 있는 계정이 나가도, 알림이 다른 계정의 것이면 놓인 것과 와 있는 알림은 그대로다', async () => {
@@ -867,6 +924,88 @@ describe('쓰던 글과 보내지 못한 글은 쓴 계정의 자리에 남는�
       expect([server.said, posted(), unsent(B)]).toEqual([[], [], []]);
       await go(A);
       expect([posted(), readFailedSends(A.workspaceId, channelOf(A), A.id).map(({row}) => row.body)]).toEqual([[], [SAID]]);
+    });
+
+    describe('바로 시키기: 1:1 을 열지도 못했으면 시킨 말은 그 사람의 「시키기」 로 돌아간다', () => {
+      const agent = {id: 'agent-1', displayName: '도우미', kind: 'agent'} as never;
+      const failure = {status: 503} as const;
+      const page = () => mockApp.quick!.book.read();
+      /** 층을 연 것처럼 그 에이전트 앞에 선다. */
+      const standing = () => {
+        act(() => mockApp.quick!.book.stand('agent-1'));
+        return [page().draft, page().to?.id ?? null];
+      };
+      const askInA = async () => {
+        await inA();
+        await doing(() => void mockApp.quick!.ask(agent, SAID));
+      };
+
+      it('옮겨 간 계정에는 아무것도 비치지 않고, 돌아오면 못 갔다는 표시와 함께 쓰던 말로 서 있다', async () => {
+        await askInA();
+        await go(B);
+        await doing(() => opened.resolve(failure));
+        expect([page().draft, page().troubles, standing()]).toEqual(['', {}, ['', null]]);
+        await go(A);
+        // 하단 줄의 점이 말할 것이 있다. 폰의 저장소에는 적지 않는다.
+        expect([Object.keys(page().troubles), onPhone(), posted(), unsent(A)]).toEqual([['agent-1'], false, [], []]);
+        expect(standing()).toEqual([SAID, 'agent-1']);
+        expect(page().troubles['agent-1']?.message).toEqual(expect.stringContaining('도우미'));
+      });
+
+      it('실패가 돌아온 뒤에 와도 지금 선 책으로 가고, 그사이 새로 시킨 일은 걷지 않는다', async () => {
+        await askInA();
+        await go(B);
+        await go(A);
+        const slow = opened;
+        opened = createDeferred<Reply | void>();
+        answer = async ({path}) => (path.endsWith('/dms') ? {status: 200, body: {channel: {id: channelOf(A), workspaceId: A.workspaceId, kind: 'dm', muted: false, memberIds: [A.id]}, created: true}} : undefined);
+        await doing(() => void mockApp.quick!.ask(agent, '새로 시킨 일'));
+        await doing(() => slow.resolve(failure));
+        expect([page().desks['agent-1']?.asks, page().troubles['agent-1']?.bodies]).toEqual([['새로 시킨 일'], [SAID]]);
+      });
+
+      it('손대지 않은 채 몇 번을 오가도 남아 있고, 쓰던 말도 그렇다', async () => {
+        await askInA();
+        act(() => mockApp.quick!.book.write({draft: '아직 쓰는 중', to: agent}));
+        await go(B);
+        await doing(() => opened.resolve(failure));
+        for (const who of [A, B, A]) await go(who);
+        expect([page().draft, page().to?.id, page().troubles['agent-1']?.bodies]).toEqual(['아직 쓰는 중', 'agent-1', [SAID]]);
+      });
+
+      it('그 계정이 이 폰에서 나가면 함께 지워진다. 답이 그 뒤에 와도 남지 않는다', async () => {
+        for (const late of [false, true]) {
+          await askInA();
+          await go(B);
+          if (!late) await doing(() => opened.resolve(failure));
+          await remove(A);
+          if (late) await doing(() => opened.resolve(failure));
+          answer = () => undefined;
+          await add(A);
+          expect([page().draft, page().troubles]).toEqual(['', {}]);
+        }
+      });
+
+      it('같은 사람이 나갔다 다시 들어와도 앞 로그인에서 온 답으로 초안을 만들지 않는다', async () => {
+        await askInA();
+        await go(B);
+        await remove(A);
+        answer = () => undefined;
+        await add(A);
+        await doing(() => opened.resolve(failure));
+        expect([page().draft, page().troubles, standing()]).toEqual(['', {}, ['', null]]);
+      });
+
+      it('로그인이 끝난 사람의 것은 그 사람이 돌아올 때까지 기다린다. 다른 사람에게는 보이지 않는다', async () => {
+        await askInA();
+        server.end(A);
+        await doing(() => refreshSessionOutcome());
+        await doing(() => opened.resolve(failure));
+        await add(C);
+        expect(standing()).toEqual(['', null]);
+        await add(A);
+        expect(standing()).toEqual([SAID, 'agent-1']);
+      });
     });
   });
 });
