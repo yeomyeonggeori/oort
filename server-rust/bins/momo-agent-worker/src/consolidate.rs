@@ -368,7 +368,7 @@ impl AgentWorker {
         stats
     }
 
-    /// May a model judge this workspace's pairs? Asked per workspace, as `call_model` does: one that
+    /// May a model judge this workspace's pairs? Asked per workspace, as `model_to_ask` does: one that
     /// brought its own team keys is judged on those, whatever the installation has (#7794, #8097).
     async fn judging_for_workspace(&self, ws: Uuid, stats: &mut ConsolidateStats) -> Judging {
         match self.resolve_summary_model_for_workspace(ws).await {
@@ -709,7 +709,8 @@ impl AgentWorker {
                 }
                 *calls += 1;
                 stats.llm_calls += 1;
-                let reply = match self.call_model(ws, prompt, max_output).await {
+                let ready = self.model_to_ask(ws).await;
+                let reply = match self.call_model(ready, prompt, max_output).await {
                     Ok(reply) => reply,
                     Err(CallError::NotConfigured { reason, .. }) => {
                         self.settle_tokens(ws, -estimate).await;
