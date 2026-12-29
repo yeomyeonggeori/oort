@@ -161,6 +161,12 @@ ${extraCss}
 
 /** 카드가 열려 자리를 잡을 때까지(세 프레임 연달아 같은 상자). */
 async function settledCard(page: Page): Promise<Box> {
+  // 앞 카드에서 센 프레임을 이어 세면 새 카드가 뜬 첫 프레임에 돌아온다: 바깥 누름을 받는 처리가 걸리기 전이라 누름이 헛돈다.
+  await page.evaluate(() => {
+    const w = window as unknown as { __cardKey?: string; __cardStreak?: number };
+    w.__cardKey = undefined;
+    w.__cardStreak = 0;
+  });
   await page.waitForFunction(
     () => {
       const card = document.querySelector('[data-testid="update-card"]');
@@ -328,10 +334,6 @@ describe.skipIf(ENGINES.length === 0)("접힌 레일 카드는 초안이 자라�
       await page.evaluate(() => {
         const field = document.querySelector('[data-testid="composer-input"]');
         if (field instanceof HTMLTextAreaElement) field.rows = 8;
-        // 앞에서 잡은 「같은 상자 세 프레임」을 지운다: 자란 뒤의 자리를 새로 잡게.
-        const w = window as unknown as { __cardKey?: string; __cardStreak?: number };
-        w.__cardKey = undefined;
-        w.__cardStreak = 0;
       });
       // 5초 판정 시계가 없는 시험대에서 크기 관찰이 곧바로 따라와야 한다(관찰이 없으면 그대로 겹친다).
       await waitForReactRender(page);
