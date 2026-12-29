@@ -1,9 +1,8 @@
-import {joinFailureCopy, signInFailureCopy} from '@momo/core/features/auth/connectModel';
+import {signInFailureCopy} from '@momo/core/features/auth/connectModel';
 import {classifyEntry, serverLabel} from '@momo/core/features/auth/entryInput';
 import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {resolveServerBaseUrl} from '@momo/core/features/settings/api';
 import {isOperatorDenied, isSlugConflict, slugError, workspaceNameError} from '@momo/core/features/settings/model';
-import {originOfBase} from '@momo/core/lib/accountSet';
 import {ApiError} from '@momo/core/lib/api';
 import {ClipboardPasteButton, isPasteButtonAvailable, type AcceptedContentType} from 'expo-clipboard';
 import React, {useEffect, useRef, useState} from 'react';
@@ -18,10 +17,10 @@ import {usePalette, useStyles} from '../../../design/theme';
 import {BUTTON, font, line, SHEET, space, TOUCH_TARGET, WORKSPACE_PANE, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
-import {createWorkspace, useAccounts, type AccountFailure, type AddedAccount, type Result} from '../../../session/accounts';
+import {createWorkspace, sameServer, useAccounts, type AccountFailure, type AddedAccount, type Result} from '../../../session/accounts';
 import {WorkspaceLogoSlot} from '../../home/WorkspaceLogoSlot';
 import {ENTRY_CLAIM_UNSUPPORTED_KEY} from '../../onboarding/phoneFlow';
-import {accountFailureText} from '../accountCopy';
+import {accountFailureText, joinBesideCopy} from '../accountCopy';
 import {AddPage, credentialRows, Submit} from './formParts';
 
 type Failed = {readonly ok: false; readonly reason: AccountFailure; readonly cause?: unknown};
@@ -79,14 +78,12 @@ const PASTED: AcceptedContentType[] = ['plain-text', 'url'];
 /** 한 번에 이만큼 넘게 늘면 친 것이 아니라 붙여 넣은 것이다. 친 글은 자판의 「이동」 에서 읽는다: 코드를 치는 도중에 넘어가지 않게. */
 const PASTE_LEAP = 4;
 
-/** 초대가 지금 서버의 것인가. 코드만 든 초대는 지금 서버의 것으로 읽는다. */
-const sameServer = (serverUrl: string): boolean =>
-  serverUrl === '' || originOfBase(serverUrl) === originOfBase(resolveServerBaseUrl());
-
-export function JoinForm({invite: given, email: known, onDone, onBack}: {
+export function JoinForm({invite: given, email: known, name, onDone, onBack}: {
   /** 링크나 QR 로 이미 온 초대. */
   invite?: {serverUrl: string; inviteCode: string};
   email: string;
+  /** 지금 보고 있는 계정에서 쓰는 이름. 새 워크스페이스에서도 이 이름으로 시작한다: 이메일에서 짓지 않는다. */
+  name: string;
   onDone: () => void;
   onBack: () => void;
 }): React.JSX.Element {
@@ -94,14 +91,14 @@ export function JoinForm({invite: given, email: known, onDone, onBack}: {
   const palette = usePalette();
   const {fontScale} = useWindowDimensions();
   const formatMessage = useFormatMessage();
-  const {addByInvite} = useAccounts();
+  const {accounts, addByInvite} = useAccounts();
   const [invite, setInvite] = useState(given ?? null);
   const [text, setText] = useState('');
   const [unread, setUnread] = useState<string | null>(null);
   const {email, setEmail} = useEmail(known);
   const [password, setPassword] = useState('');
   const passwordRef = useRef<{focus: () => void} | null>(null);
-  const sending = useSend(failed => accountFailureText(formatMessage, failed, joinFailureCopy));
+  const sending = useSend(failed => accountFailureText(formatMessage, failed, joinBesideCopy));
 
   const read = (raw: string, pasted: boolean) => {
     setText(raw);
@@ -129,14 +126,14 @@ export function JoinForm({invite: given, email: known, onDone, onBack}: {
   const submit = () => {
     if (!ready) return;
     void sending.send<AddedAccount>(
-      () => addByInvite({code: invite.inviteCode, email: email.trim(), password, server: invite.serverUrl === '' ? undefined : invite.serverUrl}),
+      () => addByInvite({code: invite.inviteCode, email: email.trim(), password, displayName: name, server: invite.serverUrl === '' ? undefined : invite.serverUrl}),
       onDone,
     );
   };
   const problem = elsewhere ? formatMessage('mobile.workspaces.otherServer') : unread;
 
   return (
-    <AddPage title={formatMessage('workspace.add.joinTitle')} onBack={onBack} testID="workspace-join">
+    <AddPage title={formatMessage('workspace.add.joinTitle')} onBack={onBack} busy={sending.busy} testID="workspace-join">
       <GroupCard>
         <View style={styles.paste}>
           <Text accessibilityElementsHidden={invite === null} style={styles.pasteLabel}>{formatMessage('workspace.add.joinField')}</Text>
@@ -190,6 +187,9 @@ export function JoinForm({invite: given, email: known, onDone, onBack}: {
       {problem === null ? null : (
         <Sentence accessibilityRole="alert" style={styles.problem} testID="workspace-invite-problem">{problem}</Sentence>
       )}
+      {elsewhere && accounts.length > 1 ? (
+        <Sentence style={styles.problem} testID="workspace-invite-next">{formatMessage('mobile.inviteLink.nextAll')}</Sentence>
+      ) : null}
       {invite === null || elsewhere ? null : (
         <>
           <GroupCard>
@@ -255,6 +255,7 @@ export function SignInForm({place, email: known, onDone, onBack}: {
     <AddPage
       title={name === '' ? formatMessage('workspace.add.signInTitle') : formatMessage('workspace.add.enterTitle', {name})}
       onBack={onBack}
+      busy={sending.busy}
       testID="workspace-sign-in">
       <GroupCard>
         {place === undefined ? (
@@ -321,7 +322,7 @@ export function CreateForm({onMade, onBack}: {
     if (ready) void sending.send(() => createWorkspace({name, slug}), onMade);
   };
   return (
-    <AddPage title={formatMessage('workspace.add.createTitle')} onBack={onBack} testID="workspace-create">
+    <AddPage title={formatMessage('workspace.add.createTitle')} onBack={onBack} busy={sending.busy} testID="workspace-create">
       <GroupCard>
         <FormRow
           label={formatMessage('workspace.create.nameLabel')}
@@ -389,7 +390,7 @@ export function MadeForm({made, email: known, onDone, onBack}: {
     );
   };
   return (
-    <AddPage title={formatMessage('workspace.add.createTitle')} onBack={onBack} testID="workspace-made">
+    <AddPage title={formatMessage('workspace.add.createTitle')} onBack={onBack} busy={sending.busy} testID="workspace-made">
       <View style={styles.hero}>
         <WorkspaceLogoSlot logo={{kind: 'brand'}} size={WORKSPACE_PANE.hero} corner={WORKSPACE_PANE.heroRadius} />
         <Text accessibilityRole="header" style={styles.heroName}>{made.name}</Text>

@@ -36,6 +36,7 @@ import {
 import ConversationScreen from '../src/screens/ConversationScreen';
 import AppShell from '../src/shell/AppShell';
 import PushProvider from '../src/push/PushProvider';
+import {asPushOwner, pushLeaves} from '../src/push/pushOwner';
 import {RealtimeProvider} from '../src/realtime/RealtimeProvider';
 import {SessionProvider} from '../src/session/useSession';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
@@ -1086,6 +1087,27 @@ describe('갈 수 없으면 한 문장 — 조용히 무시하지 않는다 (#25
       ([url]) => String(url).includes('/channels') && !String(url).includes('/messages'),
     );
     expect(channelReads.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('로그인 화면에서 바꾼 앞 알림 계정의 등록이 서버에 남았으면, 같은 자리에서 말하고 닫을 수 있다 (#4289)', async () => {
+    const LEFT = '서버에 닿지 못했어요. 이 폰의 알림 등록이 서버에 남아 있을 수 있어요.';
+    installFetch();
+    renderShell();
+    await waitForSidebar();
+    expect(screen.queryByTestId('notification-tap-notice')).toBeNull();
+    const rest = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) =>
+      String(url).endsWith('/devices') ? jsonResponse(403, {}) : rest(url, init)) as unknown as typeof fetch;
+    await act(async () => {
+      pushLeaves(Promise.resolve('unconfirmed'));
+      await asPushOwner({workspaceId: SELF.workspaceId, memberId: SELF.id}).register({
+        workspaceId: SELF.workspaceId, deviceId: 'device-1', apnsToken: 'example', env: 'sandbox', appBuild: null,
+      });
+    });
+    await expectSentence('notification-tap-notice', LEFT);
+    expect(announce).toHaveBeenCalledWith(LEFT);
+    fireEvent.press(screen.getByTestId('notification-tap-notice-dismiss'));
+    await waitFor(() => expect(screen.queryByTestId('notification-tap-notice')).toBeNull(), SETTLE);
   });
 
   it('시험 알림은 대화가 없는 알림이라 「없어졌거나 볼 권한이 없다」를 말하지 않는다 (ADR-0206 D15, #4341)', async () => {

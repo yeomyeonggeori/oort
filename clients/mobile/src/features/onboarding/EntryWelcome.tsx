@@ -12,13 +12,14 @@ import {OnboardingPhoneScreen} from './OnboardingControls';
 // 폰 첫 화면 한 장 (#8126, owner 확정 시안 「하늘 가득」 2026-12-25): 화면 전체의 장면 위에 언어와 단추만 선다.
 //
 // - 평소에는 문장이 없다. 화면의 이름은 읽는 말로만 남고, 그 자리는 글자와 코메토가 선 가운데다.
-// - 알릴 것이 있으면(카메라를 못 쓸 때 · QR로 연결하지 못했을 때 · 인터넷이 없을 때) 단추 위에 카드 한 장이 선다. 하늘 위의 글이 아니라
+// - 알릴 것이 있으면(카메라를 못 쓸 때 · QR로 연결하지 못했을 때 · 다른 서버의 것일 때 · 인터넷이 없을 때) 단추 위에 카드 한 장이 선다. 하늘 위의 글이 아니라
 //   카드의 글이라 어느 하늘에서나 읽히고, 카드가 크면 글자와 코메토가 비켜선다(`entrySceneLayout.ts`).
 // =============================================================================
 
 export interface EntryNotice {
   line: string;
-  detail: string;
+  /** 없으면 한 줄로 끝난다. */
+  detail?: string;
   retry?: {label: string; onPress: () => void};
   testID: string;
 }
@@ -48,7 +49,7 @@ export function EntryWelcome({
   const [card, setCard] = useState(0);
 
   // iOS에는 live region이 없다: 서 있는 화면에서 말이 바뀌면 바뀐 말을 한 번 알린다.
-  const spoken = notice ? `${notice.line} ${notice.detail}` : name;
+  const spoken = notice ? [notice.line, notice.detail].filter(Boolean).join(' ') : name;
   const said = useRef(spoken);
   useEffect(() => {
     if (said.current === spoken) return;
@@ -70,7 +71,7 @@ export function EntryWelcome({
         <View onLayout={({nativeEvent: {layout}}) => setCard(layout.height)} style={styles.card} testID={notice.testID}>
           <View accessible accessibilityRole="header" accessibilityLabel={spoken} style={styles.words}>
             <Sentence style={styles.line}>{notice.line}</Sentence>
-            <Sentence style={styles.detail}>{notice.detail}</Sentence>
+            {notice.detail === undefined ? null : <Sentence style={styles.detail}>{notice.detail}</Sentence>}
           </View>
           {notice.retry ? (
             <View style={styles.retry}>

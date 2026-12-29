@@ -51,22 +51,24 @@ export function WorkspacePages({page, onBack}: {page: WorkspacePage; onBack: () 
   const close = useLayerClose() ?? onBack;
   /** 지금 쓰는 이메일. 같은 서버라 대개 같은 이메일이다. 고칠 수 있다. */
   const email = memberFor(directory, member.id)?.email ?? '';
+  const name = memberFor(directory, member.id)?.displayName ?? member.displayName;
   switch (page.kind) {
     case 'invite':
       return (
         <InviteMemberPage workspaceId={workspaceId} member={member} directory={directory} backLabel={formatMessage('auth.navigation.back')} onBack={onBack} />
       );
     case 'join':
-      return <JoinForm invite={page} email={email} onDone={close} onBack={onBack} />;
+      return <JoinForm invite={page} email={email} name={name} onDone={close} onBack={onBack} />;
     case 'signIn':
       return <SignInForm place={page} email={email} onDone={close} onBack={onBack} />;
     case 'add':
-      return <AddHome email={email} operator={isWorkspaceOperator(memberFor(directory, member.id)?.role)} onDone={close} onBack={onBack} />;
+      return <AddHome email={email} name={name} operator={isWorkspaceOperator(memberFor(directory, member.id)?.role)} onDone={close} onBack={onBack} />;
   }
 }
 
-function AddHome({email, operator, onDone, onBack}: {
+function AddHome({email, name, operator, onDone, onBack}: {
   email: string;
+  name: string;
   /** 소유자나 관리자다. 서버 운영자인지는 서버만 안다. */
   operator: boolean;
   onDone: () => void;
@@ -172,7 +174,7 @@ function AddHome({email, operator, onDone, onBack}: {
       {step === null ? null : (
         <EdgeSwipeBack accessibilityViewIsModal style={StyleSheet.absoluteFill} onBack={toList} enter="push" enterKey={step.kind} testID="workspace-add-step">
           {step.kind === 'join' ? (
-            <JoinForm invite={step.invite} email={email} onDone={onDone} onBack={toList} />
+            <JoinForm invite={step.invite} email={email} name={name} onDone={onDone} onBack={toList} />
           ) : step.kind === 'signIn' ? (
             <SignInForm email={email} onDone={onDone} onBack={toList} />
           ) : step.kind === 'create' ? (

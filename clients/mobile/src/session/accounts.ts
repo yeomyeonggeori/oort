@@ -1,17 +1,26 @@
-import {createWorkspace as requestWorkspace} from '@momo/core/features/settings/api';
+import {createWorkspace as requestWorkspace, resolveServerBaseUrl} from '@momo/core/features/settings/api';
 import {normalizeSlug, slugError, workspaceNameError} from '@momo/core/features/settings/model';
-import {rowOf, type AccountLedger, type LedgerRow} from '@momo/core/lib/accountSet';
-import {ApiError, authenticate, redeemInvite, type LoginResponse, type SignOutOutcome} from '@momo/core/lib/api';
+import {originOfBase, rowOf, type AccountLedger, type LedgerRow} from '@momo/core/lib/accountSet';
+import {
+  ApiError,
+  authenticate,
+  exchangeDeviceLink,
+  redeemInvite,
+  type DeviceLinkRedeemResult,
+  type LoginResponse,
+  type SignOutOutcome,
+} from '@momo/core/lib/api';
 import {createContext, useContext, useMemo, useSyncExternalStore} from 'react';
 
 import {forgetDeviceKeyOnSignOut} from '../deviceKey/enrollment';
 import {revokeDevice} from '../push/devices';
-import {ringingAccount, subscribeRinging} from '../push/pushOwner';
+import {pushLeaves, ringingAccount, subscribeRinging} from '../push/pushOwner';
 import {registeredPushDeviceId} from '../push/registration';
 import {accountLedger, faceOf, holdsPush} from '../storage/accountLedger';
 import {accountRows, getCurrentSlot, signOutSlot, subscribeSession} from '../storage/secureSession';
 import {forgetAccountMemory, forgetIdlePush} from './accountMemory';
-import {accountStage, addAccount, moveTo, no, roomForAccount, subscribeAccountStage} from './accountMove';
+import {ADDING_OPEN} from './addingDoor';
+import {accountStage, addAccount, addLinked, moveTo, no, roomForAccount, seatIssued, subscribeAccountStage, type Newcomer} from './accountMove';
 import {SessionContext} from './useSession';
 
 // =============================================================================
@@ -54,7 +63,7 @@ export interface PhoneAccount {
 
 /** 일이 안 된 까닭. 닫힌 목록이다. 어느 까닭이든 지금 계정은 그대로다. */
 export type AccountFailure =
-  /** 계정을 더하는 문이 아직 닫혀 있다(`canAdd` 가 거짓). 아무것도 보내지 않았다. */
+  /** 계정을 더하는 문이 닫혀 있다(`addingDoor.ts`). 아무것도 보내지 않았다. */
   | 'closed'
   /** 다른 전환이나 더하기가 도는 중이다. */
   | 'busy'
@@ -68,7 +77,7 @@ export type AccountFailure =
   | 'locked'
   /** 다른 서버의 것이다. 아무것도 보내지 않았다(I-15). */
   | 'otherServer'
-  /** 아홉 칸이 다 찼다. 아무것도 보내지 않았다. */
+  /** 아홉 칸이 다 찼다. 초대는 보내지 않았다. 로그인을 기다리는 줄이 있으면 로그인은 보내 보고, 그 사람이 아니면 받은 것을 서버에서 끝낸 뒤다. */
   | 'full'
   /** 이 워크스페이스에는 다른 멤버로 이미 들어와 있다. 그 계정에서 먼저 로그아웃해야 한다(D1). */
   | 'samePlace'
@@ -131,16 +140,9 @@ export interface AccountsDoor {
   readonly addByInvite: (input: AddByInviteInput) => Promise<Result<AddedAccount>>;
   /** 이 폰에서 그 계정만 뺀다. 서버가 꺼져 있어도 바로 끝난다. 지금 계정이면 남은 계정으로, 없으면 로그인 화면으로 간다. */
   readonly signOut: (key: string) => Promise<Result<SignedOut>>;
-  /** 계정을 더 넣을 수 있다. 거짓이면 「추가」 를 누를 수 없게 둔다. */
+  /** 계정을 더 넣을 빈 칸이 있다. 거짓이면 「추가」 를 누를 수 없게 둔다. 로그인을 기다리는 줄은 그 줄에서 다시 들어간다. */
   readonly canAdd: boolean;
 }
-
-/**
- * 계정을 더하는 문. 토큰을 직접 읽는 자리 · 쓰던 글 · 알림은 계정마다 갈라졌다(#4289). 여는 조건은 로그인 화면에 둘 있다. 다른 계정이 이 폰에 남아 있는 동안에는 그
- * 화면도 다른 서버의 주소와 QR 을 받지 않는다(I-15). 이미 든 워크스페이스에 다른 멤버로 로그인하면, 확인을 받은 뒤에야 먼저 든 계정을 서버에서도 끝내고(`signOutSlot`)
- * 바꾼다(D1). 이 둘과 이 문을 여는 화면이 끝나면 이 줄 하나로 연다.
- */
-const ADDING_OPEN: boolean = false;
 
 const NO_ACCOUNTS: readonly PhoneAccount[] = [];
 
@@ -226,9 +228,13 @@ async function switchTo(key: string): Promise<Result> {
   return row === undefined ? no('gone') : moveTo(row.slot);
 }
 
-async function add(server: string | undefined, issue: (base: string) => Promise<LoginResponse>): Promise<Result<AddedAccount>> {
+async function add(
+  server: string | undefined,
+  issue: (base: string) => Promise<LoginResponse>,
+  room?: () => boolean,
+): Promise<Result<AddedAccount>> {
   if (!ADDING_OPEN) return no('closed');
-  const added = await addAccount(server, issue);
+  const added = await addAccount(server, issue, undefined, room);
   if (!added.ok) return added;
   const row = rowOf(accountLedger(), added.value.slot);
   return row === null ? no('gone') : {ok: true, value: {key: keyOf(row), existing: added.value.existing}};
@@ -237,8 +243,51 @@ async function add(server: string | undefined, issue: (base: string) => Promise<
 const addByLogin = ({workspace, email, password, server}: AddByLoginInput) =>
   add(server, base => authenticate(email, password, workspace, base));
 
+// 초대는 보내면 쓰인다: 들 칸이 없는데 보내면 초대만 없어진다.
 const addByInvite = ({code, email, password, displayName, server}: AddByInviteInput) =>
-  add(server, base => redeemInvite(code, email, password, displayName, base));
+  add(server, base => redeemInvite(code, email, password, displayName, base), roomForAccount);
+
+/** 링크나 QR 이 말한 서버가 지금 서버인가. 주소가 적히지 않은 초대는 지금 서버의 것이다. */
+export const sameServer = (serverUrl: string): boolean =>
+  serverUrl === '' || originOfBase(serverUrl) === originOfBase(resolveServerBaseUrl());
+
+// ---- 로그인 화면 ------------------------------------------------------------------------
+//
+// 다른 계정이 이 폰에 남아 있는 동안 선 로그인 화면이 부른다. 서버 주소를 바꾸지 않고(바꾸면 남은 계정까지 모두 로그아웃된다), 다른 서버의 것이면 아무것도 보내기
+// 전에 거절하고(I-15), 들어온 사람은 제 칸에 든다. 위의 더하는 문과는 따로다: 여기는 로그인이 끝난 사람이 돌아오는 자리라 그 문이 닫혀 있어도 선다.
+
+/**
+ * 로그인 화면 뒤에 다른 계정이 남아 있는가. 지금 칸의 것 하나뿐이면 로그인이 하나인 폰이고 아무것도 달라지지 않는다(I-6). 로그인이 끝난 줄도 센다: 그 사람이
+ * 쓰던 글이 아직 여기 있다.
+ */
+export const othersRemain = (accounts: readonly PhoneAccount[]): boolean =>
+  accounts.length > 1 || accounts.some(account => !account.active && !account.needsLogin);
+
+/** `newcomer` 가 있으면 이미 든 워크스페이스에 다른 멤버로 들어온 것이다. 먼저 묻고 그 둘 가운데 하나를 부른다(D1). */
+export type Entered = Result<unknown> & {readonly newcomer?: Newcomer};
+
+function letGo(row: LedgerRow): void {
+  const rang = holdsPush(row);
+  const server = signOutIdle(row);
+  // 새 사람의 화면은 곧바로 이 폰의 알림을 등록하려 한다. 서버는 앞사람의 등록이 살아 있으면 받지 않는다.
+  if (rang) pushLeaves(server);
+}
+
+export const signInBeside = ({workspace, email, password, server}: AddByLoginInput): Promise<Entered> =>
+  addAccount(server, base => authenticate(email, password, workspace, base), letGo);
+
+export const joinBeside = ({code, email, password, displayName, server}: AddByInviteInput): Promise<Entered> =>
+  addAccount(server, base => redeemInvite(code, email, password, displayName, base), letGo, roomForAccount);
+
+/** 기기 연결. 확인 번호를 기다려야 하면 받은 것을 `held` 로 돌려준다: 확인된 뒤 `seatHeld` 로 넣는다. */
+export const linkBeside = ({token, server, device}: {
+  readonly token: string;
+  readonly server: string;
+  readonly device: {name: string; platform: string};
+}): Promise<Entered & {readonly held?: DeviceLinkRedeemResult}> =>
+  addLinked(server, base => exchangeDeviceLink(token, device, base), letGo);
+
+export const seatHeld = (session: LoginResponse, server: string): Promise<Entered> => seatIssued(session, server, letGo);
 
 /** 시험과 캡처가 진짜 저장소 대신 세우는 문. 앱은 쓰지 않는다. */
 export const AccountsOverride = createContext<AccountsDoor | null>(null);

@@ -1,4 +1,4 @@
-import type {ConnectFailure} from '@momo/core/features/auth/connectModel';
+import {joinFailureCopy, type ConnectFailure} from '@momo/core/features/auth/connectModel';
 import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {MessageService} from '@momo/core/i18n/types';
@@ -34,6 +34,29 @@ export function accountFailureText(
   const copy = refusedCopy(failure.cause);
   const reason = failureMessageText(formatMessage, copy.message);
   return copy.inviteOver === true ? formatMessage('connect.phoneJoin.inviteOver', {reason}) : reason;
+}
+
+/**
+ * 다른 계정 곁에서 참여한 초대가 이미 쓰였다: 참여는 됐는데 답을 놓친 것이다. 「로그인하세요」 만으로는 갈 곳이 없다: 어느 워크스페이스였는지를 초대도 서버의 답도 말해
+ * 주지 않고, 비워 보내면 서버의 기본 워크스페이스로 간다.
+ */
+export function joinBesideCopy(cause: unknown): ConnectFailure {
+  const copy = joinFailureCopy(cause);
+  return copy.suggestSignIn ? {...copy, message: {key: 'mobile.workspaces.joinedBefore'}} : copy;
+}
+
+/** 같은 까닭을 로그인 화면이 드는 모양으로. 서버의 답이 있으면(거절했거나 끊겼거나) 코어의 문장 그대로다. */
+export function accountFailureCopy(
+  {reason, cause}: {readonly reason: AccountFailure; readonly cause?: unknown},
+  refusedCopy: (cause: unknown) => ConnectFailure,
+): ConnectFailure {
+  if (cause !== undefined && (reason === 'refused' || reason === 'unreachable')) return refusedCopy(cause);
+  return {
+    message: {key: FAILURE[reason]},
+    suggestSignIn: false,
+    // 잠깐 뒤 같은 것을 다시 누르면 될 수 있는 것만.
+    retryable: reason === 'busy' || reason === 'locked' || reason === 'unreachable',
+  };
 }
 
 /** 이름을 한 번도 읽지 못한 곳은 일반 낱말로 부른다. */

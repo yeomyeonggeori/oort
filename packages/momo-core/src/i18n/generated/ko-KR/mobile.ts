@@ -1696,6 +1696,12 @@ export const catalog: MessageCatalog = {
       "value": "설정에서 로그아웃한 뒤 이 링크를 다시 열면 참여할 수 있어요."
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "모두 로그아웃한 뒤 이 링크를 다시 열면 참여할 수 있어요."
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -2200,6 +2206,12 @@ export const catalog: MessageCatalog = {
       "value": " 초대"
     }
   ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "이미 이 초대로 가입한 계정이에요. 초대한 사람에게 워크스페이스의 영문 이름이나 새 초대를 받아 주세요."
+    }
+  ],
   "mobile.workspaces.locked": [
     {
       "type": 0,
@@ -2248,6 +2260,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "끝내지 못했어요. 잠시 뒤 다시 해 주세요."
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님으로 바꿀까요?"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "먼저 들어와 있던 계정에서 쓰다 만 글은 지워져요."
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "바꾸기"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "그만두기"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "바꾸는 중…"
     }
   ],
   "mobile.workspaces.samePassword": [

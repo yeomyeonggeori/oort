@@ -12,6 +12,14 @@ import { AccountOriginRefused, originOfBase, originOfRequestUrl } from "./accoun
 // URL's origin is compared with the pinned origin; a mismatch is refused
 // (`AccountOriginRefused`) without a byte leaving.
 //
+// A token is also good for one workspace only. A read of several steps can
+// outlive its account: the person moves on while the first page is on its way,
+// and the next page would go out with the account on screen by then. So where
+// the host says which workspace the token was issued for
+// (`SessionPort.accountWorkspace`, #4289), a path naming another one is refused
+// the same way (`AccountWorkspaceRefused`): the left account's read fails there,
+// and no other account's token is spent on it.
+//
 // The pinned origin is the host's to answer (`SessionPort.accountOrigin`): the
 // web and desktop hosts answer the origin their account ledger recorded at
 // sign-in. A host that does not pin (the phone until #4289) answers nothing
@@ -26,6 +34,16 @@ import { AccountOriginRefused, originOfBase, originOfRequestUrl } from "./accoun
 export interface OriginPin {
   readonly origin: string | null;
   readonly pageOrigin: string;
+  /** The workspace the credential was issued for. Absent from a host that does not say, and for a credential that names none. */
+  readonly workspace?: string | null;
+}
+
+/** A request named another workspace than its token's. Nothing was sent. */
+export class AccountWorkspaceRefused extends Error {
+  constructor() {
+    super("account_workspace_mismatch");
+    this.name = "AccountWorkspaceRefused";
+  }
 }
 
 /** The stored session's pin, read now. */
@@ -45,12 +63,13 @@ export function currentPin(): OriginPin {
  * revocation finishing on an account the app has switched away from is held
  * to its own pin, never the current one's.
  */
-export function pinOfAccount(account: Pick<AccountPort, "accountOrigin">): OriginPin {
+export function pinOfAccount(account: Pick<AccountPort, "accountOrigin" | "accountWorkspace">): OriginPin {
   const pageOrigin = pageOriginNow();
   const pinned = account.accountOrigin ? account.accountOrigin() : undefined;
   return {
     origin: pinned === undefined ? originOfBase(pageOrigin) : pinned,
     pageOrigin,
+    ...(account.accountWorkspace ? { workspace: account.accountWorkspace() } : {}),
   };
 }
 
@@ -60,7 +79,7 @@ export function pinOfAccount(account: Pick<AccountPort, "accountOrigin">): Origi
  * server beside another account's pin.
  */
 export function bindingOfAccount(
-  account: Pick<AccountPort, "accountOrigin" | "accountBase">
+  account: Pick<AccountPort, "accountOrigin" | "accountBase" | "accountWorkspace">
 ): { base: string; pin: OriginPin } {
   return { base: account.accountBase ? account.accountBase() : apiBase(), pin: pinOfAccount(account) };
 }
@@ -78,6 +97,15 @@ export function assertOwnOrigin(url: string, pin: OriginPin): void {
     throw new AccountOriginRefused();
   }
   if (pin.origin !== null && target !== pin.origin) throw new AccountOriginRefused();
+}
+
+const NAMED_WORKSPACE = /^\/v1\/workspaces\/([^/?#]+)/;
+
+/** Refuse, before the network, a path naming another workspace than the credential's (see the header). */
+function assertOwnWorkspace(path: string, pin: OriginPin): void {
+  const named = NAMED_WORKSPACE.exec(path)?.[1];
+  if (named === undefined || !pin.workspace) return;
+  if (named.toLowerCase() !== encodeURIComponent(pin.workspace).toLowerCase()) throw new AccountWorkspaceRefused();
 }
 
 /**
@@ -101,10 +129,13 @@ export function bindCredential(): BoundCredential {
   return { token: session.getAccessToken(), ...bindingOfAccount(session) };
 }
 
-/** `base + path`, refused before the network when the token would leave its origin. */
+/** `base + path`, refused before the network when the token would leave its origin or its workspace. */
 export function credentialUrl(bound: { token: string | null; base: string; pin: OriginPin }, path: string): string {
   const url = `${bound.base}${path}`;
-  if (bound.token) assertOwnOrigin(url, bound.pin);
+  if (bound.token) {
+    assertOwnOrigin(url, bound.pin);
+    assertOwnWorkspace(path, bound.pin);
+  }
   return url;
 }
 

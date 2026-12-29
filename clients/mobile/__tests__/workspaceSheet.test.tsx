@@ -86,6 +86,11 @@ describe('목록', () => {
     expect(screen.getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('종');
   });
 
+  it('로그인이 끝난 지금 줄도 이름의 첫 글자다: 그림을 받을 토큰이 없다 (로그인 화면)', () => {
+    open(accountsDoor({accounts: [phoneAccount(1, {needsLogin: true, iconUrl: '/v1/workspaces/ws-1/avatar/content?v=1'}), phoneAccount(2)]}));
+    expect(screen.getAllByTestId('workspace-letter', {includeHiddenElements: true})).toHaveLength(2);
+  });
+
   it('더 넣을 수 없으면 「추가」 가 서지 않고, 아홉이 찼을 때만 까닭을 말한다', () => {
     open(accountsDoor({accounts: three, canAdd: false}));
     expect(screen.queryByTestId('workspace-add')).toBeNull();
