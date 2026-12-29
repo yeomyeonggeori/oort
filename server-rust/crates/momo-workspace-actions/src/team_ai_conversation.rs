@@ -17,11 +17,15 @@
 //! in no later call, and what was edited is there as it reads now. Nothing here is kept: the audit row says how many lines and
 //! letters went out, never which.
 
+/// The last lines, for the model that only says whether to answer (ADR-0217 증보 3).
+pub mod heard;
+
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 
 use chrono::{DateTime, Utc};
+use momo_agent::dm_listen::listening_in_tx;
 use momo_agent::tools::ToolDefinition;
 use momo_db::{with_tenant_tx_prelude, DbError, PgConnection, PgPool};
 use serde_json::{json, Value};
@@ -119,6 +123,9 @@ pub struct Place {
     pub message: Uuid,
     /// What is answered along with it (ADR-0245 CQ8): part of the request, so not a line before it.
     pub folded: Vec<Uuid>,
+    /// Nobody called the helper with it (ADR-0217 증보 3): then no line goes out that was written before the helper was
+    /// turned on in this conversation.
+    pub unasked: bool,
 }
 
 impl Place {
@@ -266,6 +273,7 @@ pub async fn read_conversation(
 /// The message being answered.
 #[derive(Debug, Clone, Copy)]
 struct Moment {
+    since: Option<DateTime<Utc>>,
     seq: i64,
     at: DateTime<Utc>,
 }
@@ -290,7 +298,7 @@ const MOMENT_SQL: &str = "\
        AND t.workspace_id = $1 AND t.channel_id = $2 AND t.id = $3 \
        AND t.author_member_id = $5 AND t.deleted_at IS NULL AND t.root_id IS NULL \
        AND c.kind = 'dm' AND c.archived_at IS NULL \
-       AND seated.requester AND seated.helper AND seated.people <= $6";
+       AND seated.requester AND seated.helper AND seated.people <= $6 AND ($7::timestamptz IS NULL OR t.created_at > $7)";
 
 type Reads<'c, T> = Pin<Box<dyn Future<Output = Result<T, DbError>> + Send + 'c>>;
 
@@ -315,6 +323,18 @@ where
         |_| Box::pin(async { Ok::<(), DbError>(()) }),
         move |conn| {
             Box::pin(async move {
+                // One repeatable-read snapshot. Only the worker reads the choice. Every message is read
+                // under the helper role and bounded by that same choice, including a tool read.
+                let since = if here.unasked {
+                    let Ok(at) =
+                        listening_in_tx(conn, here.workspace_id, here.room, here.helper).await?
+                    else {
+                        return Ok(None);
+                    };
+                    Some(at)
+                } else {
+                    None
+                };
                 enter_helper_read_role(conn).await?;
                 let moment: Option<(i64, DateTime<Utc>)> = sqlx::query_as(MOMENT_SQL)
                     .bind(here.workspace_id)
@@ -323,12 +343,13 @@ where
                     .bind(here.helper)
                     .bind(here.requester)
                     .bind(PEOPLE_MAX)
+                    .bind(since)
                     .fetch_optional(&mut *conn)
                     .await?;
                 let Some((seq, at)) = moment else {
                     return Ok(None);
                 };
-                body(conn, &here, Moment { seq, at }).await.map(Some)
+                body(conn, &here, Moment { seq, at, since }).await.map(Some)
             })
         },
     );
@@ -430,7 +451,7 @@ async fn clean_lines_in_tx(
                     AND q.channel_id = m.channel_id \
                   WHERE m.workspace_id = $1 AND m.channel_id = $2 \
                     AND m.seq < $5 AND m.seq >= $5 - $6 \
-                    AND m.created_at >= now() - make_interval(days => $7) \
+                    AND m.created_at >= now() - make_interval(days => $7) AND ($11::timestamptz IS NULL OR m.created_at > $11) \
                     AND m.type = 'text' AND m.deleted_at IS NULL \
                     AND ((m.author_member_id = $4 AND m.id <> ALL($8) AND {mine}) \
                          OR (q.author_member_id = $4 AND q.deleted_at IS NULL AND {asked} \
@@ -453,6 +474,7 @@ async fn clean_lines_in_tx(
         .bind(place.request())
         .bind(LINES_MAX)
         .bind(TAKEN_BACK_LOOKBACK)
+        .bind(moment.since)
         .fetch_all(&mut *conn)
         .await?;
     let mut spoken = Vec::with_capacity(rows.len());
@@ -558,10 +580,10 @@ async fn everybody_in_tx(
                    FROM message m \
                   WHERE m.workspace_id = $1 AND m.channel_id = $2 \
                     AND m.seq BETWEEN $3 AND $4 \
-                    AND m.type = 'text' AND m.deleted_at IS NULL AND m.id <> ALL($5) \
+                    AND m.type = 'text' AND m.deleted_at IS NULL AND m.id <> ALL($5) AND ($7::timestamptz IS NULL OR m.created_at > $7) \
                   ORDER BY m.seq DESC \
                   LIMIT $6) x \
-          ORDER BY x.seq"
+          ORDER BY x.seq",
     );
     let rows = sqlx::query(&sql)
         .bind(place.workspace_id)
@@ -570,6 +592,7 @@ async fn everybody_in_tx(
         .bind(upto)
         .bind(place.request())
         .bind(limit)
+        .bind(moment.since)
         .fetch_all(&mut *conn)
         .await?;
     let rows: Vec<Spoken> = rows

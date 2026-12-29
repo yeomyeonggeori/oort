@@ -48,6 +48,9 @@
 mod conversation;
 mod delegate;
 pub(crate) use delegate::HermesReply;
+mod listen;
+pub use listen::gate_request;
+mod listen_turn;
 mod quiet;
 mod task;
 
@@ -437,6 +440,7 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let trigger_message_id = payload.trigger_message_id;
         let folded_message_ids = payload.folded_message_ids.clone();
+        let unasked = payload.is_listen();
 
         // ADR-0201 증보 v4 (#5369): has the operator opened the delegation on this process? Without it the
         // door is shut whatever the database says, so nothing of it is read.
@@ -477,7 +481,7 @@ impl AgentWorker {
                 };
                 // The request's own text, from the database (not from the job payload, which carries
                 // a window of other people's messages): the trigger and what was folded into it.
-                let request = match trigger_message_id {
+                let request = match trigger_message_id.filter(|_| !unasked) {
                     Some(id) => {
                         team_ai_request::request_text_in_tx(
                             conn,
@@ -500,6 +504,7 @@ impl AgentWorker {
                             requester: requester.member_id,
                             message,
                             folded: folded_message_ids,
+                            unasked,
                         };
                         place.if_a_dm_in_tx(conn).await?
                     }
@@ -603,6 +608,11 @@ impl AgentWorker {
         })
         .await;
         let mut gathered = match gathered {
+            Ok(None) if unasked => {
+                return self
+                    .end_unasked(job, payload, momo_agent::dm_listen::WhyNot::AgentAway)
+                    .await
+            }
             Ok(None) => return None,
             Ok(Some(gathered)) => gathered,
             Err(error) => {
@@ -648,6 +658,12 @@ impl AgentWorker {
                 &gathered.state.roles,
                 team_memory_on,
             );
+        }
+
+        // ADR-0217 증보 3 (#8097): nobody called for this turn. It has a loop of its own, and none of what follows.
+        if let Some(heard) = listen_turn::heard_by(job, payload) {
+            let turn = self.team_ai_listen_turn(job, payload, run_id, transport, (heard, gathered));
+            return Some(Box::pin(turn).await);
         }
 
         // ADR-0201 증보 v3 B5-2 (#4967): is this job a first turn, a task step to run, or a job to
@@ -2399,6 +2415,14 @@ impl AgentWorker {
         let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
         let spent = self.spend.of(job);
         let claim = job.clone();
+        let unasked = listen_turn::heard_by(job, payload).map(|heard| {
+            let turn = trace.as_ref();
+            (
+                heard,
+                payload.listen_body_digest.clone(),
+                turn.map(|trace| trace.audit_detail(usage, team_ai_quiet::STAYED_QUIET)),
+            )
+        });
         // B13-I5 + #6543 for a suggestion: the validated suggestion carried into the transaction
         // so the switches are re-read and props go through `command_suggest_props_in_tx`.
         let (succeeded, error_code, outcome, task_end_reason, suggested_card) = match ending {
@@ -2489,6 +2513,7 @@ impl AgentWorker {
             let read_channels = read_channels.clone();
             let read_floors = read_floors.clone();
             let (claim, spent) = (claim.clone(), spent.clone());
+            let unasked = unasked.clone();
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
@@ -2547,6 +2572,23 @@ impl AgentWorker {
                     let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
                     end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
                     return Ok(why);
+                }
+                // ADR-0217 증보 3 (#8097): nobody called for this answer. Somebody may have written meanwhile, or taken the line
+                // back, or turned it off, and then it is not said.
+                if let Some((heard, digest, turn)) = unasked {
+                    let late = listen_turn::too_late_to_speak_in_tx(
+                        conn,
+                        heard,
+                        run_id,
+                        turn,
+                        digest.as_deref(),
+                    );
+                    if let Some(quietly) = late.await? {
+                        quietly.write_in_tx(conn, workspace_id).await?;
+                        let why = Some(team_ai_quiet::STAYED_QUIET);
+                        end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
+                        return Ok(why);
+                    }
                 }
                 // A suggestion is judged against the switches **as they are now**: the bundle that
                 // owns the command was on when the request began and may have been switched off

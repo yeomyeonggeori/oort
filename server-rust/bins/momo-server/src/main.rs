@@ -595,7 +595,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_shared_runner_allowed_models(
             momo_server::config::shared_runner_allowed_models_from_env(),
         )
-        .with_agent_model(momo_server::config::agent_model_from_env());
+        .with_agent_model(momo_server::config::agent_model_from_env())
+        .with_dm_listen(momo_server::config::dm_listen_from_env());
     // ADR-0162 증보 17 OD-Q4 · QA2 §4 (#7505): hosted team channel quick-add ships off;
     // exact `true` (together with MOMO_HOSTED_DELIVERY_ENABLED=true) opens the surface,
     // using the domain-separated 32-byte HMAC-SHA256 preview signing key.

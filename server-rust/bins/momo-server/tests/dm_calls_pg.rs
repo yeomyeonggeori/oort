@@ -23,6 +23,7 @@
 //! | `a_room_that_takes_nothing_new_is_not_called_into` | the door of a shut 1:1 is not asked, or asked after the people |
 //! | `whoever_called_takes_it_back` | the cards or the run stay, the agent is told, or a line about stopped work is written |
 //! | `two_agents_come_one_after_the_other` | an agent is asked, or a DM with an agent in it is not called into |
+//! | `a_new_agent_answers_there_as_the_others_do` | a way in is left out, or one agent that goes on by itself is not enough to leave it as it is (#8097) |
 //! | `the_card_says_what_a_screen_draws` | a value is missing, or the list of who is left is not rewritten |
 //! | `a_press_on_what_is_over_is_told_how_it_ended` | an ended request is a 403, or somebody else's card is told of |
 //! | `one_push_for_each_request` | the line rings, somebody else is rung, or an edit rings |
@@ -1418,6 +1419,105 @@ async fn two_agents_come_one_after_the_other() {
     let said = d.rig.w.say(&d.minsu.jwt, d.room, None, &line).await;
     assert_eq!(d.woken_by(d.lunit.id).await, [said]);
     assert!(d.woken_by(d.cometto.id).await.is_empty());
+}
+
+/// #8097 (ADR-0217 증보 3): a conversation in which every agent answers only when it is called stays one, whichever way the next
+/// one comes in.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_new_agent_answers_there_as_the_others_do() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let choose = |room: Uuid, agent: Uuid, mode: &'static str| {
+        let path = format!("/channels/{room}/dm-agents/{agent}/answer-mode");
+        let (rig, token) = (&d.rig, &d.minsu.jwt);
+        async move {
+            let body = Some(json!({"answerMode": mode}));
+            let reply = rig.call(token, Method::PUT, &path, body).await;
+            assert_eq!(reply.status, 200, "{}", reply.text);
+        }
+    };
+    let mode = |room: Uuid, agent: Uuid| {
+        let path = format!("/channels/{room}/dm-agents");
+        let (rig, token) = (&d.rig, &d.minsu.jwt);
+        async move {
+            let read = rig.call(token, Method::GET, &path, None).await;
+            let agents = read.body["agents"].as_array().expect("agents").clone();
+            let mut here = agents.iter().filter(|a| a["agentMemberId"] == json!(agent));
+            here.next().expect("it sits there")["answerMode"].clone()
+        }
+    };
+    // 코메토 comes in first, where nobody sat: it goes on by itself, as ever. Then somebody says not to.
+    let two = [&d.minsu, &d.jieun];
+    let rooms = [
+        d.room,
+        d.another_room(&two).await,
+        d.another_room(&two).await,
+    ];
+    for room in rooms {
+        let request = assert_made(&d.call(&d.minsu.jwt, room, d.cometto.id).await);
+        d.yes(&d.jieun, request).await;
+        assert_eq!(mode(room, d.cometto.id).await, "follow_up");
+        choose(room, d.cometto.id, "called_only").await;
+    }
+    let [by_mention, by_call, by_asking_again] = rooms;
+    let (_, request) = d.mention(&d.minsu, by_mention, &d.lunit).await;
+    d.yes(&d.jieun, request).await;
+    let request = assert_made(&d.call(&d.minsu.jwt, by_call, d.lunit.id).await);
+    d.yes(&d.jieun, request).await;
+    let (_, first) = d.mention(&d.minsu, by_asking_again, &d.lunit).await;
+    d.runs_out(first).await;
+    let request = assert_made(&d.again(&d.minsu.jwt, by_asking_again, first).await);
+    d.yes(&d.jieun, request).await;
+    // Both were chosen while the group was made, and come in one after the other.
+    let made = d
+        .rig
+        .group(&d.minsu, &[d.jieun.id, d.cometto.id, d.lunit.id])
+        .await;
+    assert_eq!(made.status, 201, "{}", made.text);
+    let with_the_group = id_at(&made.body["channel"]["id"]);
+    for agent in [d.cometto.id, d.lunit.id] {
+        let request = d.newest(with_the_group, agent).await.expect("a request");
+        d.yes(&d.jieun, request).await;
+        if agent == d.cometto.id {
+            choose(with_the_group, agent, "called_only").await;
+        }
+    }
+    for (way, room) in [
+        ("with an @", by_mention),
+        ("without a message", by_call),
+        ("asked again", by_asking_again),
+        ("with the group", with_the_group),
+    ] {
+        assert_eq!(mode(room, d.lunit.id).await, "called_only", "{way}");
+    }
+
+    let room = by_call;
+    let joined = d.call(&d.jieun.jwt, room, d.lunit.id).await;
+    assert_eq!(joined.status, 200);
+    assert_eq!(joined.body["status"], "joined");
+    assert_eq!(mode(room, d.lunit.id).await, "called_only");
+
+    // An agent returning to the conversation takes the mode of the agents still there.
+    let out = format!("/channels/{room}/dm-agents/{}", d.lunit.id);
+    choose(room, d.lunit.id, "follow_up").await;
+    let gone = d.rig.call(&d.jieun.jwt, Method::DELETE, &out, None).await;
+    assert_eq!(gone.status, 200, "{}", gone.text);
+    let request = assert_made(&d.call(&d.minsu.jwt, room, d.lunit.id).await);
+    d.yes(&d.jieun, request).await;
+    assert_eq!(mode(room, d.lunit.id).await, "called_only", "back again");
+
+    // Where one of them goes on by itself nothing changes: a new one does as well, and one that was told not to stays so.
+    choose(room, d.cometto.id, "follow_up").await;
+    let third = d.team_agent().await;
+    let request = assert_made(&d.call(&d.minsu.jwt, room, third.id).await);
+    d.yes(&d.jieun, request).await;
+    assert_eq!(mode(room, third.id).await, "follow_up");
+    let gone = d.rig.call(&d.jieun.jwt, Method::DELETE, &out, None).await;
+    assert_eq!(gone.status, 200, "{}", gone.text);
+    let request = assert_made(&d.call(&d.minsu.jwt, room, d.lunit.id).await);
+    d.yes(&d.jieun, request).await;
+    assert_eq!(mode(room, d.lunit.id).await, "called_only");
 }
 
 #[tokio::test]

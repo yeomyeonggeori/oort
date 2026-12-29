@@ -22,6 +22,8 @@ use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::dm_listen::LISTEN_ADDRESSING;
+
 /// `agent_job.payload.wake_reason`, projected to the Agent Port as
 /// `work.wakeReason`, and the run's `input.addressing` label (W2). The inbox
 /// event keeps its existing `agent_job` kind so deployed routines do not break.
@@ -248,7 +250,8 @@ pub struct UnclaimedTeamAiTurn {
 ///   rights;
 /// * **not started and not ended.** The run is `queued` and its job waits with no lease, as above, and
 ///   the job is not one that only has an ending left to write (`finish_only`);
-/// * the trigger is still there and a person typed it.
+/// * the trigger is still there and a person typed it;
+/// * somebody called for the turn: one that nobody did ([`crate::dm_listen`]) says nothing once anybody writes again.
 ///
 /// **All of them, newest first**: whether a message was said to the team AI is read from its words and the
 /// workspace's names, which are `momo_messaging`'s, so the caller asks that of the trigger and takes the
@@ -287,7 +290,7 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
             AND tm.deleted_at IS NULL AND tm.sent_via IS DISTINCT FROM 'server_template' \
             AND CASE WHEN $5::uuid IS NULL \
                      THEN r.input->>'addressing' = $6 AND tm.root_id IS NULL \
-                     ELSE COALESCE(tm.root_id, tm.id) = $5 \
+                     ELSE COALESCE(tm.root_id, tm.id) = $5 AND r.input->>'addressing' IS DISTINCT FROM $7 \
                 END \
           ORDER BY r.created_at DESC \
           FOR UPDATE OF o",
@@ -298,6 +301,7 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
     .bind(new_message_id)
     .bind(root)
     .bind(started_by)
+    .bind(LISTEN_ADDRESSING)
     .fetch_all(&mut *conn)
     .await?;
     Ok(found

@@ -1276,7 +1276,7 @@ mod tests {
         assert_eq!(DM_SYSTEM_KIND_AGENT_MEMBERSHIP, "dm_agent_membership");
         assert_eq!(
             DM_AGENT_MEMBERSHIP_SILENT_EVENTS,
-            &["joined", "removed", "answer_mode"]
+            &["joined", "removed", "answer_mode", "speaker"]
         );
     }
 
