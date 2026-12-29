@@ -174,6 +174,9 @@ function rawLedgerRows(
           };
         }
         case "cancelled": {
+          if (event.code === "stayed_quiet") {
+            return { ...common, text: formatMessage("timeline.runPhase.stayedQuiet"), tone: "end" };
+          }
           const reason = endReasonText(event.code, formatMessage);
           return { ...common, text: "취소됐어요", tone: "end", ...(reason ? { reason } : {}) };
         }

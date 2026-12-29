@@ -259,6 +259,43 @@ describe('폰 기록 시트 (#3824)', () => {
     });
     expect(screen.getByText('기록을 읽지 못했어요.')).toBeTruthy();
   });
+
+  it('조용히 물러난 실행은 취소됨 대신 「답할 것이 없어 쉬었어요」를 보이고 같은 말을 거듭하지 않는다', async () => {
+    // 되돌리면 빨개지는 줄: runPhase.ts · runLedger.ts의 stayed_quiet 분기를 빼면 「취소됨」이 나오거나 같은 문장이 겹쳐 빨개진다.
+    const at = Date.now() - 5 * MIN;
+    mockFetchEvents.mockResolvedValue(
+      jest.requireActual('@momo/core/lib/api').agentRunLedgerFromWire({
+        runId: RUN,
+        events: [
+          {ordinal: 1, kind: 'queued', createdAtMs: at},
+          {ordinal: 2, kind: 'cancelled', code: 'stayed_quiet', createdAtMs: at + 2 * SEC},
+        ],
+      }),
+    );
+    render(
+      wrap(
+        <RunLedgerSheet
+          progress={progress({
+            status: 'cancelled',
+            phase: 'cancelled',
+            endReason: 'stayed_quiet',
+            claimedAtMs: undefined,
+            startedAtMs: undefined,
+            finishedAtMs: at + 2 * SEC,
+            createdAtMs: at,
+            updatedAtMs: at + 2 * SEC,
+          })}
+          directory={directory}
+          onClose={() => {}}
+        />,
+      ),
+    );
+    await waitFor(() => expect(screen.getByTestId('run-ledger-rows')).toBeTruthy());
+    expect(screen.getByTestId('run-ledger-phase').props.children).toBe('답할 것이 없어 쉬었어요');
+    expect(screen.getByTestId('run-ledger-detail').props.children).toBe('2초 걸림');
+    expect(within(screen.getByTestId('run-ledger-rows')).getByText('답할 것이 없어 쉬었어요')).toBeTruthy();
+    expect(screen.queryByText('취소됨')).toBeNull();
+  });
 });
 
 describe('폰 메시지 아래 예외 줄 (#4620 D: 사람이 움직여야 할 수 있는 상태만, 초 단위 시계 없음)', () => {

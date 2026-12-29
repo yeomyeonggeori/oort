@@ -3093,6 +3093,234 @@ export const catalog: MessageCatalog = {
       "value": "창을 옮기고 크기를 바꾼 뒤 앱을 끄고 다시 켜 보세요."
     }
   ],
+  "releaseNotes.v0155.agentsLine1": [
+    {
+      "type": 0,
+      "value": "팀의 도우미 이름을 「코메토」로 맞췄어요. 이미 이름을 지은 곳은 그대로예요."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine2": [
+    {
+      "type": 0,
+      "value": "긴 답이 중간에 끊겨 사라지던 것을 고쳤어요."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine3": [
+    {
+      "type": 0,
+      "value": "에이전트가 일을 끝내지 못하면 까닭을 더 정확히 알려요."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine4": [
+    {
+      "type": 0,
+      "value": "맥 앱의 프로젝트에서 「저장소 붙이기」로 폴더와 코딩 도구를 바로 이어 줘요."
+    }
+  ],
+  "releaseNotes.v0155.askAgainChanged": [
+    {
+      "type": 0,
+      "value": "하루가 지나 만료되면 「다시 요청」으로 한 번 더 물어요. 들일지 정하는 단추는 답할 사람에게만 보여요."
+    }
+  ],
+  "releaseNotes.v0155.askAgainTitle": [
+    {
+      "type": 0,
+      "value": "에이전트를 들이자는 요청이 하루 동안 기다려요"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTryIt": [
+    {
+      "type": 0,
+      "value": "1:1 대화에서 ＋로 에이전트를 부르면, 상대에게 들여도 되는지 물어요."
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceChanged": [
+    {
+      "type": 0,
+      "value": "시키는 창이 작아졌고, 마이크를 눌러 말하면 기기 안에서 글로 바뀌어요. 보내기는 읽어 보고 직접 눌러요."
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTitle": [
+    {
+      "type": 0,
+      "value": "코메토에게 말로 시켜 보세요"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTryIt": [
+    {
+      "type": 0,
+      "value": "폰 아래쪽 코메토를 누르고 마이크를 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantChanged": [
+    {
+      "type": 0,
+      "value": "뮤즈나 ChatGPT의 닷츠를 대화로 들여요. 여럿이 데려와도 주인 이름으로 갈리고, 「팀 모두」와 「나만」 가운데 부를 사람을 골라요."
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTitle": [
+    {
+      "type": 0,
+      "value": "쓰던 비서를 대화로 바로 데려와요"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTryIt": [
+    {
+      "type": 0,
+      "value": "관리자라면 채널의 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "에이전트가 함께 있는 DM은 인박스에서 대화마다 한 줄로 모여요."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "들어오고 나간 것은 대화 가운데 작은 글로 알려요."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "폰 대화에서 글과 반응 사이, 입력칸 위의 빈자리를 줄였어요."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "답 아래에 붙던 AI 모델 이름을 뺐어요. 에이전트의 화면에서 볼 수 있어요."
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersChanged": [
+    {
+      "type": 0,
+      "value": "두 사람과 코메토가 있는 대화에서는 한 번 부른 뒤 태그 없이 이어 써도 답해요. 답글이 아니라 대화에 바로 답하고, 앞에서 한 말도 알아들어요."
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTitle": [
+    {
+      "type": 0,
+      "value": "함께 있는 대화에서 코메토가 이어서 답해요"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTryIt": [
+    {
+      "type": 0,
+      "value": "코메토가 답한 뒤 그냥 이어 써 보세요."
+    }
+  ],
+  "releaseNotes.v0155.lookLine1": [
+    {
+      "type": 0,
+      "value": "폰에서 새로 받을 때의 그림이 작아지고, 짧게 당겨도 받아요."
+    }
+  ],
+  "releaseNotes.v0155.lookLine2": [
+    {
+      "type": 0,
+      "value": "폰에서 맨 아래로 가는 ↓ 단추가 입력칸 가까이로 내려왔어요."
+    }
+  ],
+  "releaseNotes.v0155.lookLine3": [
+    {
+      "type": 0,
+      "value": "맥 메뉴 막대의 알림이 오른쪽 아래 빨간 점으로 바뀌었어요."
+    }
+  ],
+  "releaseNotes.v0155.lookLine4": [
+    {
+      "type": 0,
+      "value": "웹을 처음 열 때 받는 양이 줄었어요."
+    }
+  ],
+  "releaseNotes.v0155.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0155.phoneListChanged": [
+    {
+      "type": 0,
+      "value": "멤버와 채널 목록이 이름과 마지막 글 두 줄로 정리됐어요. 아래 줄은 홈, 인박스, 코메토, 내 업무 차례예요(업무를 켠 곳에서 보여요)."
+    }
+  ],
+  "releaseNotes.v0155.phoneListTitle": [
+    {
+      "type": 0,
+      "value": "폰의 대화 목록이 한눈에 들어와요"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTryIt": [
+    {
+      "type": 0,
+      "value": "폰 홈의 「멤버」와 「채널」을 넘겨 보고, 대화를 꾹 눌러 「고정」해 보세요."
+    }
+  ],
+  "releaseNotes.v0155.summary": [
+    {
+      "type": 0,
+      "value": "폰에서 여러 워크스페이스를 오가고, 목록이 한눈에 들어와요. 함께 있는 대화에서는 코메토가 바로 답하고, 쓰던 비서도 데려와요."
+    }
+  ],
+  "releaseNotes.v0155.talkTopChanged": [
+    {
+      "type": 0,
+      "value": "사람과의 대화에는 사람의 얼굴과 이름이 서고, 그 옆에 대표 에이전트의 얼굴과 모두 몇인지가 보여요. 에이전트가 없으면 ＋로 바로 부를 수 있어요."
+    }
+  ],
+  "releaseNotes.v0155.talkTopTitle": [
+    {
+      "type": 0,
+      "value": "대화 위에 함께 있는 에이전트가 보여요"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTryIt": [
+    {
+      "type": 0,
+      "value": "사람과의 대화 위쪽에서 에이전트 얼굴이나 ＋를 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0155.updateWindowChanged": [
+    {
+      "type": 0,
+      "value": "무엇이 바뀌는지 읽고 그 자리에서 받아요. 다시 시작은 내가 누를 때만 해요."
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTitle": [
+    {
+      "type": 0,
+      "value": "맥 앱의 업데이트가 창 하나로 끝나요"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTryIt": [
+    {
+      "type": 0,
+      "value": "이 판 다음의 업데이트부터 새 창으로 보여요."
+    }
+  ],
+  "releaseNotes.v0155.workspacesChanged": [
+    {
+      "type": 0,
+      "value": "로그아웃하지 않고 같은 서버의 워크스페이스를 오가요. 초대로 참여하거나 로그인하고, 서버 운영자는 새로 만들 수도 있어요. 쓰던 글은 그대로 남아요."
+    }
+  ],
+  "releaseNotes.v0155.workspacesTitle": [
+    {
+      "type": 0,
+      "value": "폰에서 여러 워크스페이스를 오가요"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTryIt": [
+    {
+      "type": 0,
+      "value": "폰 홈 왼쪽 위의 로고나 이름을 눌러 보세요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

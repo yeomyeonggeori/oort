@@ -1443,6 +1443,234 @@ export const catalog: MessageCatalog = {
       "value": "移动窗口并改变大小，退出应用后再打开看看。"
     }
   ],
+  "releaseNotes.v0155.agentsLine1": [
+    {
+      "type": 0,
+      "value": "团队默认助手名称统一为 cometto，已改过名字的保持不变。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine2": [
+    {
+      "type": 0,
+      "value": "修复了较长回复在中途断开并消失的问题。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine3": [
+    {
+      "type": 0,
+      "value": "智能体未能完成任务时，现在会更准确地说明原因。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine4": [
+    {
+      "type": 0,
+      "value": "在 Mac 应用的项目里可以直接关联本地仓库，连通文件夹和编程工具。"
+    }
+  ],
+  "releaseNotes.v0155.askAgainChanged": [
+    {
+      "type": 0,
+      "value": "超过一天过期后，可以点“再次请求”再问一次。决定是否加入的按钮只显示给可以答复的人。"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTitle": [
+    {
+      "type": 0,
+      "value": "邀请智能体加入的请求会等待一天"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTryIt": [
+    {
+      "type": 0,
+      "value": "在一对一对话里点 ＋ 呼叫智能体，就会先问对方是否允许加入。"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceChanged": [
+    {
+      "type": 0,
+      "value": "提问面板更小了，点麦克风说话会在设备本地转成文字。看过内容后由你自己点发送。"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTitle": [
+    {
+      "type": 0,
+      "value": "在手机上用说话向 cometto 提问"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTryIt": [
+    {
+      "type": 0,
+      "value": "点手机底部的 cometto，再点麦克风试试。"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantChanged": [
+    {
+      "type": 0,
+      "value": "可以把 Muse 或 ChatGPT 的 Dots 带进频道。多人带来也会按主人名字区分，还能选“全队”还是“仅自己”可以呼叫。"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTitle": [
+    {
+      "type": 0,
+      "value": "把常用的助手直接带进对话"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTryIt": [
+    {
+      "type": 0,
+      "value": "如果你是管理员，在频道的“添加成员”里选“智能体”试试。需要服务器开启。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "有智能体参与的私信，在收件箱里每个对话收成一行。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "加入和离开现在以小字居中显示在对话里。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "收紧了手机对话里消息与表情反应之间、以及输入框上方的空隙。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "去掉了回复下面的 AI 模型名称，仍可在智能体页面查看。"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersChanged": [
+    {
+      "type": 0,
+      "value": "在两个人和 cometto 的对话里，叫过一次后不用再标记也能接着问。它会直接回在对话里而不是话题里，也会看懂前面说过的话。"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTitle": [
+    {
+      "type": 0,
+      "value": "一起对话时 cometto 会接着回答"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTryIt": [
+    {
+      "type": 0,
+      "value": "cometto 回答后，直接接着写就行。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine1": [
+    {
+      "type": 0,
+      "value": "手机下拉刷新的图案变小了，轻拉一下就能刷新。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine2": [
+    {
+      "type": 0,
+      "value": "手机上回到底部的 ↓ 按钮下移到更靠近输入框的位置。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine3": [
+    {
+      "type": 0,
+      "value": "Mac 菜单栏的提醒改成了右下角的小红点。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine4": [
+    {
+      "type": 0,
+      "value": "首次打开网页端时下载的数据量更少了。"
+    }
+  ],
+  "releaseNotes.v0155.lookTopic": [
+    {
+      "type": 0,
+      "value": "界面外观"
+    }
+  ],
+  "releaseNotes.v0155.phoneListChanged": [
+    {
+      "type": 0,
+      "value": "成员和频道列表整理成名称加最后一条消息两行。底部依次是首页、收件箱、cometto 和我的工作（开启工作后显示）。"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTitle": [
+    {
+      "type": 0,
+      "value": "手机对话列表一目了然"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTryIt": [
+    {
+      "type": 0,
+      "value": "在手机首页切换“成员”和“频道”，长按对话再点“置顶”试试。"
+    }
+  ],
+  "releaseNotes.v0155.summary": [
+    {
+      "type": 0,
+      "value": "现在可以在手机上切换多个工作区，对话列表也更清爽。一起对话时 cometto 会接着直接回答，也能把常用助手带进对话。"
+    }
+  ],
+  "releaseNotes.v0155.talkTopChanged": [
+    {
+      "type": 0,
+      "value": "与人的对话顶部保留对方的头像和名字，旁边显示代表智能体的头像和总数。如果还没有智能体，点 ＋ 就能立刻呼叫。"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTitle": [
+    {
+      "type": 0,
+      "value": "对话顶部直接看到同在的智能体"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTryIt": [
+    {
+      "type": 0,
+      "value": "在与人的对话顶部，点智能体头像或 ＋ 试试。"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowChanged": [
+    {
+      "type": 0,
+      "value": "看完更新内容就能原地下载。只有你点击时才会重新启动。"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTitle": [
+    {
+      "type": 0,
+      "value": "Mac 应用更新在一个窗口里完成"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTryIt": [
+    {
+      "type": 0,
+      "value": "从这个版本之后的更新开始，就会用新窗口显示。"
+    }
+  ],
+  "releaseNotes.v0155.workspacesChanged": [
+    {
+      "type": 0,
+      "value": "不用退出登录，就能在同一个服务器的多个工作区之间切换。可以通过邀请加入或登录，服务器运营者也能新建，草稿会原样保留。"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTitle": [
+    {
+      "type": 0,
+      "value": "在手机上切换多个工作区"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTryIt": [
+    {
+      "type": 0,
+      "value": "点手机首页左上角的图标或工作区名称试试。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

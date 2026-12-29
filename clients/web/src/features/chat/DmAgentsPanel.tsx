@@ -10,13 +10,19 @@ import {
   dmAgentPicks,
   dmAgentsWaiting,
   dmAnswerSwitch,
+  dmSpeakerErrorKey,
+  dmSpeakerErrorNeedsRefresh,
+  dmSpeakerNoticeText,
   fetchDmAgentSeats,
   setDmAnswerSwitch,
+  setDmSpeaker,
 } from "@momo/core/features/agents/dmAgents";
 import { agentInviteJosa } from "@momo/core/features/hostedAgents/agentInvite";
 import { removeDmAgent, uuidEq, type Channel, type Message, type RosterMember } from "@momo/core/lib/api";
-import type { Directory } from "@momo/core/features/workspace/directory";
+import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
+import { cn } from "@/design/lib/cn";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
+import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { type DialogFocusTarget } from "@/design/ui/dialog";
@@ -91,7 +97,18 @@ export function DmAgentsButton({
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<ReadonlyMap<string, string>>(new Map());
   const [wanted, setWanted] = useState<boolean | null>(null);
+  const [wantedSpeaker, setWantedSpeaker] = useState<{ id: string | null } | null>(null);
+  const speakerLock = useRef(false);
+  const openFetch = useRef<Promise<unknown> | null>(null);
+  const mounted = useRef(true);
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const content = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const focusNext = useRef<string | null>(null);
   const toComposer = useRef(false);
   // ⋮ 메뉴로 열었으면 온 곳. 「뒤로」와 Esc가 앞 단계가 아니라 그리로 돌아간다.
@@ -122,7 +139,9 @@ export function DmAgentsButton({
     scheduleDmSeatsRefresh(queryClient, workspaceId, channel.id, owner);
     return () => cancelWorkspaceChannelsRefresh(queryClient, workspaceId, owner);
   }, [isDm, membershipRevision, queryClient, workspaceId, channel.id]);
-  const answers = isDm ? wanted ?? dmAnswerSwitch(seats.data) : null;
+  const speaker = isDm ? seats.data?.speaker : undefined;
+  const activeSpeakerId = speaker === undefined ? null : wantedSpeaker !== null ? wantedSpeaker.id : speaker.agentMemberId;
+  const answers = isDm && speaker === undefined ? wanted ?? dmAnswerSwitch(seats.data) : null;
   const onlyMeLabel = formatMessage("hostedAgents.invite.scopePersonal");
   const picks = useMemo(
     () => isDm ? dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent), onlyMeLabel) : [],
@@ -233,7 +252,7 @@ export function DmAgentsButton({
     setWanted(next);
     setError(null);
     try {
-      await setDmAnswerSwitch(workspaceId, channel.id, seats.data ?? [], next);
+      await setDmAnswerSwitch(workspaceId, channel.id, seats.data?.agents ?? [], next);
     } catch {
       setError(formatMessage("chat.dmAgents.answerFailed"));
     }
@@ -241,7 +260,46 @@ export function DmAgentsButton({
     setWanted(null);
   }
 
+  const sameSpeaker = (a: string | null, b: string | null) =>
+    a === null || b === null ? a === b : uuidEq(a, b);
+
+  async function pickSpeaker(nextId: string | null) {
+    if (speaker === undefined || speakerLock.current || sameSpeaker(activeSpeakerId, nextId)) return;
+    speakerLock.current = true;
+    setWantedSpeaker({ id: nextId });
+    setError(null);
+    try {
+      const updated = await setDmSpeaker(workspaceId, channel.id, nextId);
+      if (openFetch.current !== null) await openFetch.current.catch(() => undefined);
+      queryClient.setQueryData(["dm-agent-seats", workspaceId, channel.id], updated);
+    } catch (failure) {
+      if (mounted.current) setError(formatMessage(dmSpeakerErrorKey(failure)));
+      if (dmSpeakerErrorNeedsRefresh(failure)) await readSeats();
+    } finally {
+      speakerLock.current = false;
+      if (mounted.current) setWantedSpeaker(null);
+    }
+  }
+
   const nameOf = (agent: RosterMember) => agentNameParts(directory, agent, { viewerId: selfId, onlyMeLabel });
+  const speakerOptions: ReadonlyArray<{ id: string | null; label: string; member: RosterMember | null }> =
+    speaker === undefined
+      ? []
+      : [
+          { id: null, label: formatMessage("chat.dmAgents.speakerNone"), member: null },
+          ...speaker.candidates.map((id) => {
+            const member = agents.find((agent) => uuidEq(agent.id, id)) ?? memberFor(directory, id) ?? null;
+            return {
+              id,
+              label: member === null ? formatMessage("chat.timeline.agentFallback") : nameOf(member).name,
+              member,
+            };
+          }),
+        ];
+  const checkedSpeakerIndex = Math.max(
+    0,
+    speakerOptions.findIndex((option) => sameSpeaker(activeSpeakerId, option.id))
+  );
   const failure = error ?? dm.error?.message ?? null;
   const addLabel = formatMessage("hostedAgents.quickAdd.mentionAddRow");
 
@@ -273,6 +331,14 @@ export function DmAgentsButton({
           goTo(plus ? { kind: "pick" } : AGENTS);
           setOpener(null);
           dm.clearError();
+          if (isDm && !plus) {
+            // 회사가 바뀐 것은 알림이 없어 판을 열 때 한 번 다시 읽는다. 읽는 동안은 보이던 값 그대로다.
+            const pending = readSeats();
+            openFetch.current = pending;
+            void pending.finally(() => {
+              if (openFetch.current === pending) openFetch.current = null;
+            });
+          }
         }
         setOpen(next);
       }}
@@ -394,7 +460,68 @@ export function DmAgentsButton({
                   {addLabel}
                 </AgentsPanelRow>
               )}
-              {answers !== null && (
+              {speaker !== undefined ? (
+                <>
+                  <div className="mx-2 my-1 border-t border-line" />
+                  <div className="px-2 py-2" data-testid="dm-agents-speaker">
+                    <p className="mb-2 text-meta font-semibold text-ink-muted">
+                      {formatMessage("chat.dmAgents.speakerTitle")}
+                    </p>
+                    <div
+                      role="radiogroup"
+                      aria-label={formatMessage("chat.dmAgents.speakerTitle")}
+                      className="flex flex-wrap gap-2"
+                      data-testid="dm-agents-speaker-group"
+                    >
+                      {speakerOptions.map((option, index) => {
+                        const checked = sameSpeaker(activeSpeakerId, option.id);
+                        return (
+                          <Button
+                            key={option.id ?? "none"}
+                            variant={checked ? "default" : "secondary"}
+                            size="sm"
+                            ref={(node) => {
+                              radioRefs.current[index] = node;
+                            }}
+                            type="button"
+                            role="radio"
+                            aria-checked={checked}
+                            tabIndex={index === checkedSpeakerIndex ? 0 : -1}
+                            data-testid={option.id === null ? "dm-agents-speaker-none" : "dm-agents-speaker-option"}
+                            data-member-id={option.id ?? undefined}
+                            onClick={() => void pickSpeaker(option.id)}
+                            onKeyDown={(event) => {
+                              let nextIndex: number | null = null;
+                              if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+                                nextIndex = (index + 1) % speakerOptions.length;
+                              } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+                                nextIndex = (index - 1 + speakerOptions.length) % speakerOptions.length;
+                              } else if (event.key === "Home") {
+                                nextIndex = 0;
+                              } else if (event.key === "End") {
+                                nextIndex = speakerOptions.length - 1;
+                              }
+                              if (nextIndex === null) return;
+                              event.preventDefault();
+                              radioRefs.current[nextIndex]?.focus();
+                              void pickSpeaker(speakerOptions[nextIndex]!.id);
+                            }}
+                            className={cn("tap-target gap-1", option.member !== null ? "pl-2 pr-3" : "px-3")}
+                          >
+                            {option.member !== null && <MemberAvatar member={option.member} size="tag" />}
+                            <span>{option.label}</span>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                    {activeSpeakerId !== null && (
+                      <p className="mt-2 break-keep text-meta text-ink-muted" data-testid="dm-agents-speaker-note">
+                        {dmSpeakerNoticeText(speaker.company, formatMessage)}
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : answers !== null ? (
                 <>
                   <div className="mx-2 my-1 border-t border-line" />
                   <label htmlFor={switchId} className="agents-panel-row justify-between">
@@ -408,7 +535,7 @@ export function DmAgentsButton({
                     />
                   </label>
                 </>
-              )}
+              ) : null}
             </>
           )}
           {stage.kind !== "remove" && failure !== null && (

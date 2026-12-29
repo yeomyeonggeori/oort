@@ -1443,6 +1443,234 @@ export const catalog: MessageCatalog = {
       "value": "Déplacez la fenêtre et changez sa taille, puis quittez l’app et rouvrez-la."
     }
   ],
+  "releaseNotes.v0155.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Le nom par défaut de l’assistant d’équipe devient cometto. Les espaces déjà nommés gardent le leur."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Correction des longues réponses qui se coupaient et disparaissaient en cours de route."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine3": [
+    {
+      "type": 0,
+      "value": "Lorsqu’un agent ne peut pas finir une tâche, la raison indiquée est plus précise."
+    }
+  ],
+  "releaseNotes.v0155.agentsLine4": [
+    {
+      "type": 0,
+      "value": "Dans les projets de l’app Mac, joignez un dépôt local pour relier votre dossier aux outils de code."
+    }
+  ],
+  "releaseNotes.v0155.askAgainChanged": [
+    {
+      "type": 0,
+      "value": "Si elle expire au bout d’un jour, touchez « Redemander » pour la renvoyer. Les boutons de décision ne s’affichent qu’à la personne qui peut répondre."
+    }
+  ],
+  "releaseNotes.v0155.askAgainTitle": [
+    {
+      "type": 0,
+      "value": "Une demande d’ajout d’agent attend pendant une journée"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTryIt": [
+    {
+      "type": 0,
+      "value": "Dans un tête-à-tête, touchez ＋ pour appeler un agent et demander l’accord de l’autre personne."
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceChanged": [
+    {
+      "type": 0,
+      "value": "La feuille de demande est plus petite et toucher le micro transcrit votre voix sur l’appareil uniquement. Vous relisez puis vous envoyez vous-même."
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTitle": [
+    {
+      "type": 0,
+      "value": "Parlez à cometto depuis votre téléphone"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTryIt": [
+    {
+      "type": 0,
+      "value": "Touchez cometto en bas de votre téléphone, puis touchez le micro."
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantChanged": [
+    {
+      "type": 0,
+      "value": "Faites venir Muse ou Dots de ChatGPT dans vos canaux. Chacun porte le nom de son propriétaire, et vous choisissez entre « Toute l’équipe » et « Moi seulement »."
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTitle": [
+    {
+      "type": 0,
+      "value": "Faites venir votre assistant directement dans le chat"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTryIt": [
+    {
+      "type": 0,
+      "value": "Si vous êtes administrateur, ouvrez « Ajouter des membres » dans un canal puis « Agents ». Le serveur doit l’activer."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Les messages directs avec des agents se regroupent sur une ligne par discussion dans Boîte de réception."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Les arrivées et départs s’affichent désormais en petite ligne centrée dans la conversation."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, l’espace entre les messages et réactions et au-dessus du champ de saisie est réduit."
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "Le nom du modèle d’IA sous les réponses a été retiré. Il reste visible sur la fiche de l’agent."
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersChanged": [
+    {
+      "type": 0,
+      "value": "Dans une discussion avec deux personnes et cometto, après l’avoir appelé, écrivez la suite sans le mentionner. Il répond directement dans l’échange, en lisant ce qui précède."
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTitle": [
+    {
+      "type": 0,
+      "value": "cometto poursuit la réponse dans les discussions partagées"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTryIt": [
+    {
+      "type": 0,
+      "value": "Une fois que cometto a répondu, continuez simplement à écrire."
+    }
+  ],
+  "releaseNotes.v0155.lookLine1": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, l’animation d’actualisation est plus petite et demande un geste plus court."
+    }
+  ],
+  "releaseNotes.v0155.lookLine2": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, le bouton ↓ pour revenir en bas descend plus près du champ de saisie."
+    }
+  ],
+  "releaseNotes.v0155.lookLine3": [
+    {
+      "type": 0,
+      "value": "L’alerte dans la barre des menus du Mac devient un point rouge en bas à droite."
+    }
+  ],
+  "releaseNotes.v0155.lookLine4": [
+    {
+      "type": 0,
+      "value": "La première ouverture de l’app web télécharge moins de données."
+    }
+  ],
+  "releaseNotes.v0155.lookTopic": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "releaseNotes.v0155.phoneListChanged": [
+    {
+      "type": 0,
+      "value": "Membres et Canaux s’affichent sur deux lignes : nom et dernier message. En bas : Accueil, Boîte de réception, cometto, puis Mon travail s’il est actif."
+    }
+  ],
+  "releaseNotes.v0155.phoneListTitle": [
+    {
+      "type": 0,
+      "value": "La liste de conversations sur téléphone se lit d’un coup d’œil"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTryIt": [
+    {
+      "type": 0,
+      "value": "Passez de « Membres » à « Canaux » à l’accueil, ou maintenez un échange appuyé et touchez « Épingler »."
+    }
+  ],
+  "releaseNotes.v0155.summary": [
+    {
+      "type": 0,
+      "value": "Passez d’un espace à l’autre sur téléphone et parcourez une liste plus claire. Dans vos échanges partagés, cometto poursuit la réponse et vous pouvez faire venir votre assistant."
+    }
+  ],
+  "releaseNotes.v0155.talkTopChanged": [
+    {
+      "type": 0,
+      "value": "Dans une discussion avec une personne, son visage et son nom restent en haut, à côté d’un visage d’agent et du total. S’il n’y en a pas, touchez ＋ pour en appeler un."
+    }
+  ],
+  "releaseNotes.v0155.talkTopTitle": [
+    {
+      "type": 0,
+      "value": "Voyez en haut quels agents sont dans la discussion"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTryIt": [
+    {
+      "type": 0,
+      "value": "En haut d’une discussion avec quelqu’un, touchez le visage de l’agent ou ＋."
+    }
+  ],
+  "releaseNotes.v0155.updateWindowChanged": [
+    {
+      "type": 0,
+      "value": "Lisez les nouveautés et téléchargez au même endroit. L’app ne redémarre que lorsque vous le décidez."
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTitle": [
+    {
+      "type": 0,
+      "value": "Les mises à jour sur Mac se font dans une seule fenêtre"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTryIt": [
+    {
+      "type": 0,
+      "value": "Cette nouvelle fenêtre apparaîtra dès la mise à jour suivante."
+    }
+  ],
+  "releaseNotes.v0155.workspacesChanged": [
+    {
+      "type": 0,
+      "value": "Changez d’espace sur le même serveur sans vous déconnecter. Rejoignez sur invitation ou connectez-vous, et les opérateurs peuvent en créer un nouveau. Vos brouillons restent."
+    }
+  ],
+  "releaseNotes.v0155.workspacesTitle": [
+    {
+      "type": 0,
+      "value": "Passez d’un espace de travail à l’autre sur téléphone"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTryIt": [
+    {
+      "type": 0,
+      "value": "Touchez le logo ou le nom de l’espace en haut à gauche de l’accueil sur téléphone."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

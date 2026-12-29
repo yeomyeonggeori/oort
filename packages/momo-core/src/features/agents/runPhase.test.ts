@@ -2,7 +2,8 @@ import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
 import type { AgentRunProgress } from "../../lib/api";
-import { agentRunProgressFromWire, agentRunProgressPageFromWire } from "../../lib/api";
+import { agentRunProgressFromWire, agentRunProgressPageFromWire, agentRunSummaryPageFromWire } from "../../lib/api";
+import { runStatusLabel } from "./hubModel";
 import { asAgentRunEventFrame } from "../../lib/realtimeEvents";
 import { WireShapeError } from "../../lib/wire";
 import {
@@ -426,5 +427,31 @@ describe("agent.run.event 프레임 (ADR-0200 D2)", () => {
     expect(asAgentRunEventFrame({ ...frame, payload: { run_id: RUN } })).toBeNull();
     expect(asAgentRunEventFrame(null)).toBeNull();
     expect(asAgentRunEventFrame("agent.run.event")).toBeNull();
+  });
+});
+
+describe("조용히 물러난 실행 (stayed_quiet)", () => {
+  // 되돌리면 빨개지는 줄: `api.ts`의 `agentRunSummaryFromWire`, `hubModel.ts`의 `runStatusLabel`, `runPhase.ts`의 `stayed_quiet` 분기를 빼면 실패한다.
+  it("endReason이 stayed_quiet이면 취소됨이 아니라 「답할 것이 없어 쉬었어요」이고, 칸이 없으면 지금 그대로다", () => {
+    const page = agentRunSummaryPageFromWire({
+      runs: [
+        { id: RUN, channelId: CH, status: "cancelled", endReason: "stayed_quiet", createdAtMs: NOW, updatedAtMs: NOW },
+        { id: "0199aa11-2222-7000-8000-0000000000b3", channelId: CH, status: "cancelled", createdAtMs: NOW, updatedAtMs: NOW },
+      ],
+    });
+    expect(page.runs[0]?.endReason).toBe("stayed_quiet");
+    expect(page.runs[1]?.endReason).toBeUndefined();
+
+    expect(runStatusLabel("cancelled", ko, "stayed_quiet")).toBe("답할 것이 없어 쉬었어요");
+    expect(runStatusLabel("cancelled", ko)).toBe("취소됨");
+    expect(runStatusLabel("cancelled", ko, "human_cancelled")).toBe("취소됨");
+
+    const quiet = serverFactsOf(
+      progress({ phase: "cancelled", status: "cancelled", endReason: "stayed_quiet", startedAtMs: NOW - 5_000, finishedAtMs: NOW })
+    );
+    expect(runPhaseLabel(quiet)).toBe("답할 것이 없어 쉬었어요");
+    expect(endReasonText("stayed_quiet", ko)).toBe("답할 것이 없어 쉬었어요");
+    // 칩과 같은 문장을 근거 줄에 되풀이하지 않는다.
+    expect(runPhaseDetail(quiet, NOW, ko)).toMatch(/^[^·]+ 걸림$/);
   });
 });
