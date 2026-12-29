@@ -16,7 +16,7 @@ import {Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle} from 
 import {Sentence} from '../../design/atoms';
 import {usePageSheetAction} from '../../design/PageSheet';
 import {useStyles} from '../../design/theme';
-import {font, radius, space, type Palette} from '../../design/tokens';
+import {DM_AGENTS, font, radius, space, type Palette} from '../../design/tokens';
 import {Avatar, useAvatarSource} from '../conversation/Avatar';
 import {StatusDot} from '../presence/StatusDot';
 import {
@@ -233,7 +233,7 @@ export function ProfileHero({
   name: string;
   /** 이름의 낭독이 보이는 글자와 다를 때(「윤서, 코메토 함께」). */
   spokenName?: string;
-  /** 이름 뒤의 이름표. 이름이 길면 아래 줄로 내려간다. */
+  /** 이름 뒤의 대표 얼굴과 수. 이름이 길면 아래 줄로 내려간다. */
   tag?: React.ReactNode;
   nameTestID: string;
   meta?: React.ReactNode;
@@ -268,7 +268,7 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     hero: {alignItems: 'center', gap: space.md, paddingTop: space.sm},
     heroText: {alignItems: 'center', gap: space.xs, alignSelf: 'stretch'},
-    nameLine: {maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: space.sm, rowGap: space.xs},
+    nameLine: {maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: DM_AGENTS.tagBefore, rowGap: space.xs},
     name: {
       fontSize: font.title,
       fontWeight: '700',

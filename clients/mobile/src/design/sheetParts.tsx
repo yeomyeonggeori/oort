@@ -28,6 +28,7 @@ import {usePageSheetAction, usePageSheetKeyboard, usePageSheetScrollProps} from 
 import {cardPosition, cardRing, dividerIndent, menuPairLayout, type CardInset} from './sheetModel';
 import {useKeyboardAppearance, usePalette, useStyles, useTheme} from './theme';
 import {
+  DM_AGENTS,
   ds2Radius,
   font,
   line,
@@ -565,7 +566,7 @@ export function ChoiceRow({
   // ✓ 도 줄 끝 열에 선다(#5791). 여백은 늘 서는 칸이 진다 — 고르지 않은 줄도 같은 자리를 지켜 고를 때 제목 폭이 움찔하지 않는다.
   const check = rowEndPlacement('check');
   const words = (
-    <Text lineBreakStrategyIOS="hangul-word" style={[styles.rowTitle, selected && styles.rowTitleSelected]}>
+    <Text lineBreakStrategyIOS="hangul-word" style={[styles.rowTitle, !!titleNote && styles.choiceTitle, selected && styles.rowTitleSelected]}>
       {title}
     </Text>
   );
@@ -600,7 +601,7 @@ export function ChoiceRow({
         </View>
       ) : null}
       <View style={styles.rowText}>
-        {titleNote ? <View style={styles.rowTitleLine}>{words}{titleNote}</View> : words}
+        {titleNote ? <View style={styles.choiceTitleLine}>{words}{titleNote}</View> : words}
         {detail ? <Sentence style={styles.rowDetail}>{detail}</Sentence> : null}
       </View>
       <View style={[styles.choiceCheckSlot, {marginRight: check.marginRight}]}>
@@ -1108,6 +1109,8 @@ const buildStyles = (color: Palette) =>
     },
     rowEmoji: {fontSize: font.heading, lineHeight: line.heading, textAlign: 'center'},
     rowText: {flex: 1},
+    choiceTitleLine: {flexDirection: 'row', alignItems: 'center', gap: DM_AGENTS.tagBefore},
+    choiceTitle: {flexShrink: 1},
     rowTitleLine: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm},
     rowTitle: {fontSize: font.body, lineHeight: line.body, color: color.text},
     rowTitleDanger: {color: color.danger, fontWeight: '600'},

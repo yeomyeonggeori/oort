@@ -40,7 +40,6 @@ const TREE: Rows = [
 
 /** 열쇠가 계정을 가른다: 무엇이 열쇠인가. */
 const KEYED: Rows = [
-  ['core:features/agents/dmAgents.ts', 'leads', '대화. 에이전트의 번호뿐이다'],
   ['core:features/auth/signedControl.ts', 'unconfirmedInputs', '워크스페이스 · 세션 · 글'],
   ['core:features/channels/dmLeave.ts', 'foldedAbsent', '워크스페이스'],
   ['core:lib/api.ts', 'rotations bindPending', '계정의 칸 그 자체'],

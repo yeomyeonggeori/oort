@@ -100,6 +100,8 @@ import {AskDesks} from '../features/quickAsk/AskDesks';
 import {askDoor} from '../features/quickAsk/askSay';
 import {QuickAskLayer} from '../features/quickAsk/QuickAskLayer';
 import {useQuickAsk} from '../features/quickAsk/useQuickAsk';
+import {MainAgentContext} from '../features/agents/DmAgentTag';
+import {useChosenAskAgent} from '../features/quickAsk/askAgentStore';
 import {useSummonAgent} from '../features/quickAsk/useSummonAgent';
 import {useWorkTab} from '../features/workItems/useWorkItems';
 import {HiddenProvider} from '../features/moderation/HiddenProvider';
@@ -291,7 +293,9 @@ export function Shell({
     setAsking({agent: raised});
     quickAsk.book.write({raise: null});
   }, [raised, asking, create, quickAsk.book]);
-  const summon = useSummonAgent(quickAsk.book, openAsk);
+  const {member, workspaceId} = useSession();
+  const [chosen] = useChosenAskAgent(workspaceId, member.id);
+  const summon = useSummonAgent(quickAsk.book, openAsk, chosen);
   const screen = useWindowDimensions();
   const work = useWorkTab();
   // 서버가 업무를 껐거나 내가 게스트면 「내 업무」로 가는 길은 홈이다. 그리기 전에 옮긴다 — 칸 없는 탭이 한 번도 보이지 않게.
@@ -333,7 +337,6 @@ export function Shell({
     (prefill: DelegatePrefill) => setDelegate(prefill),
     [],
   );
-  const {member, workspaceId} = useSession();
   const directoryQuery = useDirectory(workspaceId);
   // 채널 만들기는 소유자·관리자만(ADR-0128). 명단이 오기 전에는 행을 세우지 않는다 —
   // 세웠다가 거두는 것이 한 박자 늦게 서는 것보다 나쁘다(core `canCreateChannelNow`).
@@ -738,6 +741,7 @@ export function Shell({
   const bandClearance = huddleBandClearance(bandShown, bandHeight);
 
   return (
+    <MainAgentContext.Provider value={chosen}>
     <TopBandInsetProvider
       activeSurface={activeSurface}
       clearance={bandClearance}
@@ -1344,6 +1348,7 @@ export function Shell({
       ) : null}
     </Canvas>
     </TopBandInsetProvider>
+    </MainAgentContext.Provider>
   );
 }
 

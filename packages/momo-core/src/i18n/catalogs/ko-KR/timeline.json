@@ -633,7 +633,7 @@
   "timeline.emptyChannel.dmDetailPair": "둘만 보는 대화예요.",
   "timeline.emptyChannel.dmDetailOnlyMe": "나만 부를 수 있어요.",
   "timeline.emptyChannel.dmDetailGroup": "이 대화에 있는 {count}명이 함께 봐요.",
-  "timeline.emptyChannel.dmDetailGroupAgents": "이 대화에 있는 {count}명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.",
+  "timeline.emptyChannel.dmDetailGroupAgents": "{count, plural, =1 {사람은 나뿐이에요.} other {이 대화에 있는 {count}명이 함께 봐요.}} 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.",
   "timeline.emptyChannel.channelHeadline": "이 채널을 첫 메시지로 시작하세요.",
   "timeline.emptyChannel.channelDetail": "나중에 들어온 사람과 에이전트도 지금 쓴 글을 볼 수 있어요.",
   "timeline.emptyChannel.dmHeadline": "다이렉트 메시지를 시작하세요.",

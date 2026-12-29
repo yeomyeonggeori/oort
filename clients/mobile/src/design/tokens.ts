@@ -1216,19 +1216,16 @@ export const ASK_LAYER = {
   pastMaxWidth: 240,
 } as const;
 
-/**
- * 대화에 함께 있는 에이전트 (#8126, ADR-0217 증보 3, 확정 시안 phone-1228 2 B). 402 x 874 에서 잰 값이다. 이름표는 이름 뒤에 서고, 판은 머리의 이름을 누르면 그
- * 바로 아래에 뜬다. 웹의 같은 값은 `tokens.css`의 `agent-tag` · `agents-panel`이다.
- */
+/** 대화와 채널의 대표 얼굴과 수, 에이전트 판 (#8126, ADR-0217 증보 4). */
 export const DM_AGENTS = {
-  /** 이름표: 높이(반경은 그 절반) · 얼굴 · 조각 사이 · 앞뒤 안쪽 · 이름과의 사이 · 줄의 높이를 늘리지 않게 위아래로 넘치는 만큼. */
-  tag: 20,
-  tagFace: 14,
-  tagGap: space.xs,
-  tagStart: 3,
-  tagEnd: 7,
-  tagBefore: 6,
-  tagPull: -4,
+  tagFace: 16,
+  tagGap: 3,
+  tagBefore: 5,
+  headFace: 22,
+  headGap: 5,
+  headStart: 6,
+  headEnd: 11,
+  headText: {fontSize: 14},
   /** 판: 머리 줄과의 틈 · 폭 · 반경 · 안쪽 · 뒤를 덮는 바탕색의 짙기. */
   panelGap: space.xs,
   panelWidth: 312,

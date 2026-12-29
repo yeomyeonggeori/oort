@@ -37,6 +37,17 @@ export const catalog: MessageCatalog = {
       "value": "呼叫失败，请重试。"
     }
   ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "智能体 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "chat.dmAgents.here": [
     {
       "type": 0,
@@ -203,6 +214,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，打开频道信息"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，打开对话信息"
+    }
+  ],
   "chat.thread.inDm": [
     {
       "type": 0,
@@ -215,6 +246,21 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "的对话"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": "，智能体 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "chat.thread.replies": [

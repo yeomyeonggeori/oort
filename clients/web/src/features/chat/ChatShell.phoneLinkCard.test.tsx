@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -220,6 +221,7 @@ vi.mock("@/features/timeline/ThreadPanel", () => ({
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
 };
+let queryClient: QueryClient;
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -249,6 +251,7 @@ function mountShell(): HTMLElement {
   if (host === null) {
     host = document.createElement("div");
     document.body.append(host);
+    queryClient = new QueryClient();
     mountedRoot = createRoot(host);
   }
   act(() => {
@@ -264,7 +267,7 @@ function mountShell(): HTMLElement {
             null,
             createElement(Route, {
               path: "/c/:channelId",
-              element: createElement(ChatShell),
+              element: createElement(QueryClientProvider, { client: queryClient }, createElement(ChatShell)),
             })
           )
         )
@@ -305,6 +308,7 @@ afterEach(() => {
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
+    queryClient.clear();
   }
   host?.remove();
   host = null;
