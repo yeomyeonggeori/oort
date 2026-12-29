@@ -1055,8 +1055,8 @@ pub async fn progress(
 }
 
 /// What this server has open, and what the request asked for, as far as a progress row goes.
-#[derive(Clone, Copy)]
 struct ProgressAsk {
+    state: AppState,
     /// ADR-0222: projects are open.
     projects: bool,
     /// ADR-0162 증보 22 (#8092): wake addresses are open.
@@ -1068,6 +1068,7 @@ struct ProgressAsk {
 impl ProgressAsk {
     fn of(state: &AppState, with_waiting: bool) -> Self {
         ProgressAsk {
+            state: state.clone(),
             projects: state.projects_enabled,
             wake: state.agent_wake.is_some(),
             with_waiting,
@@ -1145,7 +1146,8 @@ async fn assemble_progress_in_tx(
 
     let rows = assemble_run_progress(base, &jobs, &queue, &turns_ahead, &visible, guest);
     let run_ids: Vec<Uuid> = rows.iter().map(|row| row.summary.id).collect();
-    let mut bundles = run_bundles_in_tx(conn, workspace_id, member_id, &run_ids, now).await?;
+    let mut bundles =
+        run_bundles_in_tx(conn, &ask.state, workspace_id, member_id, &run_ids, now).await?;
     // ADR-0201 v3 B12 (#4968): the run's own ledger sums, for a team-AI task run only — one
     // grouped read for the whole page, keyed by run id and by nothing else.
     let mut spent =
@@ -1184,6 +1186,15 @@ async fn assemble_progress_in_tx(
                 .work_item_id
                 .and_then(|item| item_numbers.get(&item).copied());
             let bundle = bundles.remove(&row.summary.id);
+            // A concurrent vote may also have changed which card the run is waiting for.
+            if !row.approval_id.is_some_and(|id| {
+                bundle
+                    .as_ref()
+                    .is_some_and(|b| b.approval_id == id.to_string())
+            }) {
+                row.approval_id = None;
+                row.approval_expires_at = None;
+            }
             let invoker = invokers.remove(&row.summary.id);
             (row, bundle, invoker)
         })
@@ -1498,7 +1509,7 @@ pub async fn active(
 ///
 /// A row's `approvalId` — and with it that row's `actorMemberId` and `code` — is told to a
 /// caller only under the rule `AgentRunProgress.approvalId` follows: they are an active member
-/// of the channel **the approval** was raised in, which need not be the run's (#5007). The row
+/// of the approval's own channel and can read the card within their history. The row
 /// itself (`ordinal`, `kind`, `createdAtMs`) stays, and a row that names no approval is as it
 /// was.
 pub async fn events(

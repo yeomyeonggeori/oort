@@ -29,6 +29,8 @@
 //!    does not change existing agent-creation, call, edit, or billing
 //!    authorization decisions.
 
+use std::collections::{HashMap, HashSet};
+
 use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
@@ -1141,31 +1143,49 @@ pub async fn load_agent_edit_subject_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<AgentEditSubject>, DbError> {
-    let row = sqlx::query(
-        "SELECT a.classification, a.classification_status, a.owner_human_id, a.co_managing_owner_id \
+    Ok(
+        load_agent_edit_subjects_in_tx(conn, workspace_id, &[agent_member_id])
+            .await?
+            .remove(&agent_member_id),
+    )
+}
+
+/// [`load_agent_edit_subject_in_tx`] of every agent a read is about, in one statement. An agent the
+/// single form answers `None` for has no entry.
+async fn load_agent_edit_subjects_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_ids: &[Uuid],
+) -> Result<HashMap<Uuid, AgentEditSubject>, DbError> {
+    let rows = sqlx::query(
+        "SELECT a.member_id, a.classification, a.classification_status, a.owner_human_id, \
+                a.co_managing_owner_id \
            FROM agent a \
            JOIN member m ON m.workspace_id = a.workspace_id AND m.id = a.member_id \
-          WHERE a.workspace_id = $1 AND a.member_id = $2 \
-            AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL \
-          LIMIT 1",
+          WHERE a.workspace_id = $1 AND a.member_id = ANY($2) \
+            AND m.kind = 'agent' AND m.status = 'active' AND m.deleted_at IS NULL",
     )
     .bind(workspace_id)
-    .bind(agent_member_id)
-    .fetch_optional(&mut *conn)
+    .bind(agent_member_ids)
+    .fetch_all(&mut *conn)
     .await?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    let stored_classification: Option<String> = row.try_get("classification")?;
-    let stored_status: String = row.try_get("classification_status")?;
-    let (classification, classification_status) =
-        parse_stored_classification(stored_classification.as_deref(), &stored_status);
-    Ok(Some(AgentEditSubject {
-        classification,
-        classification_status,
-        owner_human_id: row.try_get("owner_human_id")?,
-        co_managing_owner_id: row.try_get("co_managing_owner_id")?,
-    }))
+    let mut subjects = HashMap::with_capacity(rows.len());
+    for row in rows {
+        let stored_classification: Option<String> = row.try_get("classification")?;
+        let stored_status: String = row.try_get("classification_status")?;
+        let (classification, classification_status) =
+            parse_stored_classification(stored_classification.as_deref(), &stored_status);
+        subjects.insert(
+            row.try_get("member_id")?,
+            AgentEditSubject {
+                classification,
+                classification_status,
+                owner_human_id: row.try_get("owner_human_id")?,
+                co_managing_owner_id: row.try_get("co_managing_owner_id")?,
+            },
+        );
+    }
+    Ok(subjects)
 }
 
 /// Load [`AgentEditSubject`] for an agent row regardless of `member.status`
@@ -1212,15 +1232,31 @@ pub async fn agent_editor_allows_in_tx(
     agent_member_id: Uuid,
     actor_member_id: Uuid,
 ) -> Result<bool, DbError> {
+    Ok(
+        agents_editable_by_in_tx(conn, workspace_id, &[agent_member_id], actor_member_id)
+            .await?
+            .contains(&agent_member_id),
+    )
+}
+
+/// The agents among `agent_member_ids` that `actor_member_id` may edit right now:
+/// [`agent_editor_allows_in_tx`] of each, for the two statements one costs.
+pub async fn agents_editable_by_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_ids: &[Uuid],
+    actor_member_id: Uuid,
+) -> Result<HashSet<Uuid>, DbError> {
+    if agent_member_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
     let qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
     if qual.is_none() {
-        return Ok(false);
+        return Ok(HashSet::new());
     }
-    let Some(subject) = load_agent_edit_subject_in_tx(conn, workspace_id, agent_member_id).await?
-    else {
-        return Ok(false);
-    };
-    Ok(agent_editor_authorizes(&subject, actor_member_id, qual))
+    let mut subjects = load_agent_edit_subjects_in_tx(conn, workspace_id, agent_member_ids).await?;
+    subjects.retain(|_, subject| agent_editor_authorizes(subject, actor_member_id, qual));
+    Ok(subjects.into_keys().collect())
 }
 
 /// Registration provenance written atomically at agent creation time.

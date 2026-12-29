@@ -508,7 +508,7 @@ async fn judge_targets_for_source(
               AND m.state <> 'deleted' \
          ), \
          card AS ( \
-           SELECT a.id, a.run_id, a.requested_by, a.decided_by, a.status, a.action_type, \
+           SELECT a.id, a.run_id, a.requested_by, a.decided_by, a.status, a.expires_at, a.action_type, \
                   jsonb_build_object( \
                   'action', jsonb_build_object( \
                               'id', a.payload#>'{action,id}', \
@@ -518,10 +518,12 @@ async fn judge_targets_for_source(
                                   THEN jsonb_strip_nulls(jsonb_build_object( \
                                     'avatar', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'avatar') THEN true END, \
                                     'displayName', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'displayName') THEN true END, \
+                                    'pluginId', a.payload#>'{action,args,pluginId}', \
                                     'role', CASE WHEN a.payload#>>'{action,args,role}' = 'admin' THEN 'admin' END)) \
                                 ELSE '{}'::jsonb END), \
                   'tool_call', jsonb_build_object('name', a.payload#>'{tool_call,name}'), \
                   'execution', a.payload->'execution', \
+                  'initiative', jsonb_build_object('connection_id', a.payload#>'{initiative,connection_id}'), \
                   'origin', a.payload->'origin') AS approval_payload \
              FROM msg \
              JOIN approval a ON a.workspace_id = $1 AND a.request_message_id = msg.id \
@@ -724,7 +726,7 @@ async fn judge_targets_for_source(
                         THEN 'work_permission' END \
                     WHEN (SELECT message_type FROM msg) = 'approval_request' \
                          AND mem.kind = 'human' THEN \
-                      CASE WHEN EXISTS (SELECT 1 FROM card WHERE status = 'pending') \
+                      CASE WHEN EXISTS (SELECT 1 FROM card WHERE status = 'pending' AND (expires_at IS NULL OR expires_at > clock_timestamp())) \
                                 AND nr0.kinds->'approval'->'phone' IS DISTINCT FROM 'false'::jsonb \
                            THEN 'approval' END \
                     WHEN EXISTS (SELECT 1 FROM huddle_rec) THEN \

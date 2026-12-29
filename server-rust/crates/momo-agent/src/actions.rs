@@ -733,9 +733,7 @@ pub enum DecisionReason {
     OneTimeValue,
     /// It widens who may read or write: an agent asking for more channels.
     Permission,
-    /// The server cannot say it can be undone: a tool outside the catalog, whose effect it does
-    /// not know. (No registered action is irreversible: each has an opposite action or a
-    /// settings screen.)
+    /// The server cannot guarantee an inverse for this action or tool.
     Irreversible,
     /// A person cannot judge it from a banner: a picture, a message quoted from thousands of
     /// characters, a name next to its old one, a host to pick, a login to do.
@@ -944,6 +942,8 @@ fn judge(action_type: &str, payload: &Value) -> (DecisionMode, DecisionReason) {
                 || id == ACTION_TEAM_AI_ROLES_SET;
             if in_app {
                 (Open, Why::NeedsTheApp)
+            } else if is_reversible(action_type, payload) != Some(true) {
+                (Open, Why::Irreversible)
             } else {
                 (Inline, Why::None)
             }
@@ -1015,6 +1015,10 @@ pub struct WorkspaceAction {
     pub summary: &'static str,
     pub risk: Risk,
     pub required_role: RequiredRole,
+    /// Can what this does be undone in the app, by the opposite action or a settings screen (ADR-0204
+    /// D6-2)? `None` is "not known", and an action that does not say `Some(true)` is decided in the
+    /// app ([`decision_mode`]).
+    pub reversible: Option<bool>,
     /// Whether the proposing agent may be handed this action's one-time value
     /// (ADR-0186 증보 v3 V3-3a/V3-4). Everything is [`SecretDelivery::None`]
     /// until the slice that implements the claim flips its own action.
@@ -1996,6 +2000,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "역할과 사용 횟수, 만료를 정해 초대 링크를 하나 만들어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::Always,
         proposers: Proposers::Any,
         initiative: false,
@@ -2010,6 +2015,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "이름과 공개 범위를 정해 채널을 하나 만들고, 이 에이전트와 정한 멤버를 넣어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: None,
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: true,
@@ -2024,6 +2030,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "이 에이전트가 볼 수 있는 채널에 멤버를 넣어요. 역할은 멤버로 고정돼요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: true,
@@ -2038,6 +2045,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "에이전트 한 명의 표시 이름을 바꿔요. 자기 자신이나 같은 소유자의 에이전트만 대상이 돼요.",
         risk: Risk::Approval,
         required_role: RequiredRole::AgentEditor,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: false,
@@ -2052,6 +2060,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "이 에이전트의 연결이 읽고 쓸 수 있는 채널을 늘려요. 이 에이전트 자신의 연결만 대상이에요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: false,
@@ -2066,6 +2075,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "환영 문구와 역할 이름, 이 두 가지만 바꿔요. 지우려면 null을 보내요.",
         risk: Risk::Approval,
         required_role: RequiredRole::WorkspaceOperator,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: false,
@@ -2080,6 +2090,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "에이전트 한 명의 이름·사진·소개·상태 문구·역할 라벨을 바꿔요. 자기 자신이나 같은 소유자의 에이전트만 대상이에요.",
         risk: Risk::Approval,
         required_role: RequiredRole::AgentEditor,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: false,
@@ -2094,6 +2105,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "새 에이전트를 만들고 연결 코드를 발급해요. 승인한 관리자가 소유자가 되고, 연결은 사람이 확인하기 전까지 열리지 않아요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: None,
         // The approver chooses at decision time (`deliverSecretToAgent`, default off).
         secret_delivery: SecretDelivery::OptIn,
         proposers: Proposers::Any,
@@ -2109,6 +2121,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "이 대화에 보낸 사진이나 에이전트가 가져온 이미지로 내 프로필 사진을 바꿔요. 요청한 본인만 승인할 수 있어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::RequestingMember,
+        reversible: None,
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: false,
@@ -2123,6 +2136,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "말을 건 본인의 표시 이름을 바꿔요. 요청한 본인만 승인할 수 있고, 핸들과 과거 멘션은 그대로예요.",
         risk: Risk::Approval,
         required_role: RequiredRole::RequestingMember,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: false,
@@ -2140,6 +2154,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "이 대화의 메시지 하나를 채널 맨 위에 고정해요. 카드에 보이는 메시지만 대상이에요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: true,
@@ -2154,6 +2169,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "이 대화에서 고정된 메시지 하나의 고정을 풀어요. 카드에 보이는 메시지만 대상이에요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         initiative: true,
@@ -2169,6 +2185,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "에이전트가 찾았거나 만든 그림 후보(최대 4개) 중 하나를 팀 보관함에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::ExpressionAdder,
+        reversible: None,
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::Any,
         // ADR-0186 증보 v9 X9-2 (#6137): an agent may raise it unasked — ONE picture it made, nobody's
@@ -2185,6 +2202,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "워크스페이스 메시지의 링크 미리보기를 켜거나 꺼요.",
         risk: Risk::Approval,
         required_role: RequiredRole::WorkspaceOperator,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
@@ -2199,6 +2217,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "워크스페이스의 팀 기억을 끄거나 잠시 멈춰요. 켜는 일은 설정 화면에서 해요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
@@ -2213,6 +2232,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "호스트 연결이 끊겼을 때 작업을 어떻게 이어갈지, 워크스페이스 기본값을 바꿔요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
@@ -2230,6 +2250,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "공식 앱 하나를 워크스페이스에 설치해요. 토큰은 oort에 저장하지 않아요.",
         risk: Risk::Approval,
         required_role: PLUGIN_INSTALL_REQUIRED_ROLE,
+        reversible: Some(true),
         secret_delivery: PLUGIN_INSTALL_SECRET_DELIVERY,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
@@ -2247,6 +2268,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "도우미가 할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
         risk: Risk::Approval,
         required_role: RequiredRole::Admin,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
@@ -2265,6 +2287,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "도우미가 만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::ExpressionAdder,
+        reversible: None,
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
@@ -2279,6 +2302,8 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "도우미가 만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
         risk: Risk::Approval,
         required_role: RequiredRole::RequestingMember,
+        // The plan's pictures would go to another provider: not said until it is known.
+        reversible: None,
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::TeamAiOnly,
         initiative: false,
@@ -2293,6 +2318,7 @@ pub const ACTIONS: &[WorkspaceAction] = &[
         summary: "대화의 다른 사람이 모두 허락하면 에이전트가 들어와 이후 대화를 봐요.",
         risk: Risk::Approval,
         required_role: RequiredRole::DmParticipant,
+        reversible: Some(true),
         secret_delivery: SecretDelivery::None,
         proposers: Proposers::ServerOnly,
         initiative: false,
@@ -2392,6 +2418,19 @@ pub fn initiative_action_by_id(id: &str) -> Option<&'static WorkspaceAction> {
 /// proposal cannot be used to enumerate what a future batch will open.
 pub fn action_by_id(id: &str) -> Option<&'static WorkspaceAction> {
     ACTIONS.iter().find(|action| action.id == id)
+}
+
+/// [`WorkspaceAction::reversible`] of the action an approval names. A tool call, a spawn, a question and
+/// an action this build does not carry are `None`: not known, which is never "no".
+pub fn is_reversible(action_type: &str, payload: &Value) -> Option<bool> {
+    if action_type != ACTION_TYPE_WORKSPACE_ACTION {
+        return None;
+    }
+    let action = action_by_id(payload.pointer("/action/id")?.as_str()?)?;
+    if action.id == ACTION_AGENT_PROFILE_UPDATE && changes_avatar(payload) {
+        return None;
+    }
+    action.reversible
 }
 
 // ---------------------------------------------------------------------------
@@ -3650,7 +3689,7 @@ mod tests {
         // The control: an ordinary helper card with the same shape stays decidable from a banner.
         assert!(!opens_in_app(
             ACTION_TYPE_WORKSPACE_ACTION,
-            &json!({"action": {"id": ACTION_CHANNEL_CREATE, "args": {}}})
+            &json!({"action": {"id": ACTION_CHANNEL_MEMBER_ADD, "args": {}}})
         ));
     }
 
@@ -4482,7 +4521,7 @@ mod tests {
             // preview: they open for those reasons (pinned by
             // `a_member_avatar_card_always_opens_in_the_app` and
             // `a_pin_card_always_opens_in_the_app`).
-            if !ONE_TIME_SECRET_ACTION_IDS.contains(&action.id)
+            if action.reversible == Some(true) && !ONE_TIME_SECRET_ACTION_IDS.contains(&action.id)
                 && action.id != ACTION_MEMBER_AVATAR_SET
                 && action.id != ACTION_MEMBER_DISPLAY_NAME_SET
                 && action.id != ACTION_AGENT_RENAME
@@ -4560,10 +4599,97 @@ mod tests {
             crate::tools::ACTION_TYPE_TOOL_CALL,
             &serde_json::json!({"tool_call": {"name": "x"}})
         ));
-        assert!(!opens_in_app(
+        assert!(opens_in_app(
             ACTION_TYPE_WORKSPACE_ACTION,
             &card(ACTION_CHANNEL_CREATE)
         ));
+    }
+
+    #[test]
+    fn reversibility_requires_an_available_inverse() {
+        let yes = Some(true);
+        let rows = [
+            (ACTION_INVITE_CREATE, yes, "revoke an unused link"),
+            (ACTION_CHANNEL_CREATE, None, "archive can be disabled"),
+            (ACTION_CHANNEL_MEMBER_ADD, yes, "remove the added members"),
+            (ACTION_AGENT_RENAME, yes, "rename again"),
+            (ACTION_HOSTED_CHANNELS_GRANT, yes, "remove the channel seat"),
+            (
+                ACTION_WORKSPACE_SETTINGS_UPDATE,
+                yes,
+                "edit the settings again",
+            ),
+            (
+                ACTION_AGENT_PROFILE_UPDATE,
+                yes,
+                "edit text again, except pictures below",
+            ),
+            (
+                ACTION_AGENT_INVITE,
+                None,
+                "a disconnected account retains its handle",
+            ),
+            (
+                ACTION_MEMBER_AVATAR_SET,
+                None,
+                "the previous image can be deleted",
+            ),
+            (
+                ACTION_MEMBER_DISPLAY_NAME_SET,
+                yes,
+                "set the previous display name",
+            ),
+            (ACTION_MESSAGE_PIN, yes, "unpin"),
+            (ACTION_MESSAGE_UNPIN, yes, "pin"),
+            (ACTION_EXPRESSION_CREATE, None, "deletion retains the name"),
+            (ACTION_WORKSPACE_UNFURL_UPDATE, yes, "toggle previews"),
+            (
+                ACTION_WORKSPACE_MEMORY_UPDATE,
+                yes,
+                "restore the memory switch",
+            ),
+            (
+                ACTION_WORKSPACE_WORK_TIER_UPDATE,
+                yes,
+                "restore the tier policy",
+            ),
+            (ACTION_PLUGIN_INSTALL, yes, "uninstall the app"),
+            (ACTION_TEAM_AI_ROLES_SET, yes, "toggle the role"),
+            (ACTION_EXPRESSION_SET_CREATE, None, "deletion retains names"),
+            (ACTION_EXPRESSION_SET_PLAN, None, "no established inverse"),
+            (
+                ACTION_DM_AGENT_ADMIT,
+                yes,
+                "remove the agent from the conversation",
+            ),
+        ];
+        assert_eq!(rows.len(), ACTIONS.len());
+        for action in ACTIONS {
+            let (_, expected, why) = rows
+                .iter()
+                .find(|(id, _, _)| *id == action.id)
+                .expect(action.id);
+            let card = json!({"action":{"id":action.id,"args":{}}});
+            assert_eq!(
+                is_reversible(ACTION_TYPE_WORKSPACE_ACTION, &card),
+                *expected,
+                "{}: {why}",
+                action.id
+            );
+            if *expected != yes {
+                assert!(opens_in_app(ACTION_TYPE_WORKSPACE_ACTION, &card));
+            }
+        }
+        for avatar in [
+            Value::Null,
+            json!({"source":"staged"}),
+            json!({"source":"preset"}),
+        ] {
+            let card =
+                json!({"action":{"id":ACTION_AGENT_PROFILE_UPDATE,"args":{"avatar":avatar}}});
+            assert_eq!(is_reversible(ACTION_TYPE_WORKSPACE_ACTION, &card), None);
+            assert!(opens_in_app(ACTION_TYPE_WORKSPACE_ACTION, &card));
+        }
     }
 
     /// The lock-screen decision for every registered action, written out — **and why**
@@ -4586,7 +4712,7 @@ mod tests {
             (ACTION_DM_AGENT_ADMIT, Open, Why::NeedsTheApp),
             (ACTION_INVITE_CREATE, Open, Why::OneTimeValue), // the invite link is shown once
             (ACTION_AGENT_INVITE, Open, Why::OneTimeValue),  // the pairing code is shown once
-            (ACTION_CHANNEL_CREATE, Inline, Why::None),
+            (ACTION_CHANNEL_CREATE, Open, Why::Irreversible),
             // Not a 「권한」 (ADR-0204 증보 6 D6-9): the members are named on
             // the card and the role is fixed to member.
             (ACTION_CHANNEL_MEMBER_ADD, Inline, Why::None),
@@ -4664,7 +4790,14 @@ mod tests {
                 *mode == Open,
                 "{id}: `opens_in_app` is the same answer"
             );
+            let reversible = is_reversible(ACTION_TYPE_WORKSPACE_ACTION, &card(id));
+            assert!(*mode == Open || reversible == Some(true), "{id}");
+            assert_eq!(is_reversible("tool_call", &card(id)), None, "{id}");
         }
+        assert_eq!(
+            is_reversible(ACTION_TYPE_WORKSPACE_ACTION, &card("no.such.action")),
+            None
+        );
         // Declared, not executable: not in the registry, so a card that names one reads as a
         // shape this build does not know and opens — and stays open when the action is
         // registered (`member.role.set` is a 권한; the row says so when it is opened).
@@ -4750,7 +4883,7 @@ mod tests {
     #[test]
     fn the_card_props_carry_the_decision_modes_own_word() {
         let open = serde_json::json!({"action": {"id": ACTION_MESSAGE_PIN, "args": {}}});
-        let inline = serde_json::json!({"action": {"id": ACTION_CHANNEL_CREATE, "args": {}}});
+        let inline = serde_json::json!({"action": {"id": ACTION_CHANNEL_MEMBER_ADD, "args": {}}});
         for (payload, word) in [(&open, "open"), (&inline, "inline")] {
             let mut props = serde_json::json!({"approval_id": "a1"});
             stamp_decision_mode(
@@ -5264,7 +5397,7 @@ mod tests {
             ACTION_TYPE_WORKSPACE_ACTION,
             &serde_json::json!({
                 "tool_call": {"name": crate::tools::WORK_SESSION_LOGIN_HANDOFF},
-                "action": {"id": ACTION_CHANNEL_CREATE, "args": {}},
+                "action": {"id": ACTION_CHANNEL_MEMBER_ADD, "args": {}},
             })
         ));
     }
@@ -5465,7 +5598,7 @@ mod tests {
         assert!(!opens_in_app(
             ACTION_TYPE_WORKSPACE_ACTION,
             &serde_json::json!({"action": {
-                "id": ACTION_CHANNEL_CREATE,
+                "id": ACTION_CHANNEL_MEMBER_ADD,
                 "args": {"avatar": {"source": "preset", "presetId": "p1"}},
             }})
         ));

@@ -282,7 +282,7 @@ const PROGRESS_APPROVAL_JOIN: &str = "LEFT JOIN LATERAL ( \
                  WHERE r.status = 'awaiting_approval' \
                    AND a.workspace_id = r.workspace_id AND a.run_id = r.id \
                    AND a.status = 'pending' \
-                 ORDER BY a.created_at DESC LIMIT 1 \
+                 ORDER BY a.created_at DESC, a.id DESC LIMIT 1 \
            ) ap ON true ";
 
 fn decode_progress_base(row: &sqlx::postgres::PgRow) -> Result<RunProgressBase, DbError> {
@@ -649,15 +649,7 @@ pub async fn visible_channels_in_tx(
     .collect())
 }
 
-/// The ONE rule that decides whether a viewer is told **which** approval a run asked, by id
-/// (and, for the one a run is parked on, its deadline): only when the viewer is an active
-/// member of the channel the approval was raised in, whichever channel the run itself is in.
-/// `visible` is the viewer's channels among the ones in question ([`visible_channels_in_tx`]);
-/// an approval whose channel is not known (`None`) is named to no one.
-///
-/// The run progress read ([`assemble_run_progress`]), the `bundle` (`run_bundle.rs`) and the run
-/// event ledger ([`redact_unseen_approvals_in_tx`]) all ask exactly this, so they cannot
-/// disagree about who is told.
+/// Preliminary channel filter. The route also requires the exact visible card in the bundle.
 pub fn approval_is_named_to_viewer(
     approval_channel_id: Option<Uuid>,
     visible: &HashSet<Uuid>,
@@ -1212,33 +1204,19 @@ pub async fn redact_unseen_approvals_in_tx(
     if named.is_empty() {
         return Ok(());
     }
-    let approval_channels =
-        crate::approval::approval_channels_in_tx(conn, workspace_id, &named).await?;
-    let channels: Vec<Uuid> = approval_channels
-        .values()
-        .copied()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let visible = visible_channels_in_tx(conn, workspace_id, viewer_member_id, &channels).await?;
-    redact_ledger_approvals(events, &approval_channels, &visible);
+    let visible =
+        crate::approval::visible_approvals_in_tx(conn, workspace_id, viewer_member_id, &named)
+            .await?;
+    redact_ledger_approvals(events, &visible);
     Ok(())
 }
 
-/// The pure half of [`redact_unseen_approvals_in_tx`]. `approval_channels` maps an approval to
-/// the channel it was raised in; an id with no entry (a soft reference, no foreign key) is
-/// named to no one. One verdict per row, applied to all three fields at once; a row that names
-/// no approval is not touched.
-fn redact_ledger_approvals(
-    events: &mut [RunEventRow],
-    approval_channels: &HashMap<Uuid, Uuid>,
-    visible: &HashSet<Uuid>,
-) {
+fn redact_ledger_approvals(events: &mut [RunEventRow], visible: &HashSet<Uuid>) {
     for event in events {
         let Some(approval) = event.approval_id else {
             continue;
         };
-        if !approval_is_named_to_viewer(approval_channels.get(&approval).copied(), visible) {
+        if !visible.contains(&approval) {
             event.approval_id = None;
             event.actor_member_id = None;
             event.code = None;
@@ -1390,9 +1368,12 @@ mod tests {
 
     /// `rooms` = `(approval, the channel it was raised in)`; `visible` = the viewer's channels.
     fn redact(events: &mut [RunEventRow], rooms: &[(Uuid, Uuid)], visible: &[Uuid]) {
-        let rooms: HashMap<Uuid, Uuid> = rooms.iter().copied().collect();
-        let visible: HashSet<Uuid> = visible.iter().copied().collect();
-        redact_ledger_approvals(events, &rooms, &visible);
+        let ids = rooms
+            .iter()
+            .filter(|(_, room)| visible.contains(room))
+            .map(|(id, _)| *id)
+            .collect();
+        redact_ledger_approvals(events, &ids);
     }
 
     /// What a viewer is shown of a row: `(ordinal, kind, code, actor, approval)`.

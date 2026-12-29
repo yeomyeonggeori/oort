@@ -1515,7 +1515,6 @@ pub async fn resolve_live_activity_status_in_tx(
                   ) \
                 ) AS last_confirmed_at, \
                 ap.id AS approval_id, \
-                ap.channel_id AS approval_channel_id, \
                 ap.action_type AS approval_action_type, \
                 ap.approval_payload AS approval_payload \
            FROM agent_run r \
@@ -1541,15 +1540,18 @@ pub async fn resolve_live_activity_status_in_tx(
                             THEN jsonb_strip_nulls(jsonb_build_object( \
                               'avatar', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'avatar') THEN true END, \
                               'displayName', CASE WHEN jsonb_exists(a.payload#>'{action,args}', 'displayName') THEN true END, \
+                              'pluginId', a.payload#>'{action,args,pluginId}', \
                               'role', CASE WHEN a.payload#>>'{action,args,role}' = 'admin' THEN 'admin' END \
                             )) \
                           ELSE '{}'::jsonb END \
                       ), \
                       'tool_call', jsonb_build_object('name', a.payload#>'{tool_call,name}'), \
                       'execution', a.payload->'execution', \
+                      'initiative', jsonb_build_object('connection_id', a.payload#>'{initiative,connection_id}'), \
                       'origin', a.payload->'origin' \
                     ) AS approval_payload \
                FROM approval a \
+               JOIN channel ac ON ac.workspace_id = a.workspace_id AND ac.id = a.channel_id AND ac.archived_at IS NULL \
               WHERE r.status = 'awaiting_approval' \
                 AND a.workspace_id = r.workspace_id \
                 AND a.run_id = r.id \
@@ -1593,52 +1595,26 @@ pub async fn resolve_live_activity_status_in_tx(
     let phase = derive_run_phase(raw_status, job_leased);
     let can_approve = if phase == RunPhase::AwaitingApproval {
         let approval_id: Option<Uuid> = row.try_get("approval_id")?;
-        let approval_channel_id: Option<Uuid> = row.try_get("approval_channel_id")?;
         let approval_action_type: Option<String> = row.try_get("approval_action_type")?;
         let approval_payload: Option<Value> = row.try_get("approval_payload")?;
 
-        match (
-            approval_id,
-            approval_channel_id,
-            approval_action_type,
-            approval_payload,
-        ) {
-            (Some(approval_id), Some(approval_channel_id), Some(action_type), Some(payload)) => {
-                // Approval may live in a different channel than the run: check active
-                // membership in the approval's channel before asking `may_approve_in_tx`.
-                let in_approval_channel: bool = if approval_channel_id == channel_id {
-                    true
-                } else {
-                    sqlx::query_scalar::<_, bool>(
-                        "SELECT EXISTS ( \
-                           SELECT 1 \
-                             FROM membership m \
-                             JOIN channel c \
-                               ON c.workspace_id = m.workspace_id \
-                              AND c.id = m.channel_id \
-                              AND c.archived_at IS NULL \
-                            WHERE m.workspace_id = $1 \
-                              AND m.channel_id = $2 \
-                              AND m.member_id = $3 \
-                              AND m.left_at IS NULL \
-                         )",
-                    )
-                    .bind(workspace_id)
-                    .bind(approval_channel_id)
-                    .bind(viewer_member_id)
-                    .fetch_one(&mut *conn)
-                    .await?
+        match (approval_id, approval_action_type, approval_payload) {
+            (Some(approval_id), Some(action_type), Some(payload))
+                if momo_agent::approval::visible_approvals_in_tx(
+                    conn,
+                    workspace_id,
+                    viewer_member_id,
+                    &[approval_id],
+                )
+                .await?
+                .contains(&approval_id) =>
+            {
+                let card = ApprovalCard {
+                    approval_id,
+                    action_type,
+                    payload,
                 };
-                if in_approval_channel {
-                    let card = ApprovalCard {
-                        approval_id,
-                        action_type,
-                        payload,
-                    };
-                    may_approve_in_tx(conn, workspace_id, &card, viewer_member_id).await?
-                } else {
-                    false
-                }
+                may_approve_in_tx(conn, workspace_id, &card, viewer_member_id).await?
             }
             _ => false,
         }

@@ -50,6 +50,8 @@
 //! laptop", and an empty list is not. [`spawn_host_is_eligible_in_tx`] is the
 //! single-host form the executor calls, so the picker and the gate cannot drift.
 
+use std::collections::HashMap;
+
 use momo_db::{sqlx, DbError, PgConnection};
 use momo_wire::human_control::MAX_CLOCK_SKEW_MS;
 use serde_json::{json, Map, Value};
@@ -1428,16 +1430,31 @@ pub async fn remote_host_owner_in_tx(
     workspace_id: Uuid,
     host_id: Uuid,
 ) -> Result<Option<Uuid>, T3Error> {
-    let owner: Option<Uuid> = sqlx::query_scalar(
-        "SELECT owner_member_id FROM work_host \
-          WHERE id = $2 AND workspace_id = $1 AND scope = $3",
+    Ok(remote_host_owners_in_tx(conn, workspace_id, &[host_id])
+        .await?
+        .remove(&host_id))
+}
+
+/// [`remote_host_owner_in_tx`] of every host a read is about, in one statement. A host the
+/// single form answers `None` for has no entry.
+pub async fn remote_host_owners_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    host_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Uuid>, T3Error> {
+    if host_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let owners: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, owner_member_id FROM work_host \
+          WHERE id = ANY($2) AND workspace_id = $1 AND scope = $3",
     )
     .bind(workspace_id)
-    .bind(host_id)
+    .bind(host_ids)
     .bind(HOST_SCOPE_MEMBER)
-    .fetch_optional(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(owner)
+    Ok(owners.into_iter().collect())
 }
 
 /// ADR-0188 D6 (R0) — 「원격 `shell`은 거부한다」: does this host refuse to
@@ -2536,8 +2553,45 @@ pub fn spawn_execution_object(
     })
 }
 
+/// Agent spawns that can run with the default unchanged, in input order.
+/// A member host never accepts an agent's spawn (ADR-0188 R0.1).
+pub async fn eligible_spawn_defaults_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    choices: &[(Uuid, Uuid, &str)],
+    claude_enabled: bool,
+) -> Result<Vec<bool>, T3Error> {
+    if choices.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT EXISTS (SELECT 1 FROM work_host h \
+            JOIN agent a ON a.workspace_id = h.workspace_id AND a.member_id = x.agent \
+            JOIN member o ON o.workspace_id = a.workspace_id AND o.id = a.owner_human_id \
+                         AND o.kind = 'human' AND o.status = 'active' AND o.deleted_at IS NULL \
+           WHERE h.workspace_id = $1 AND h.id = x.host AND h.revoked_at IS NULL \
+             AND h.scope = 'workspace' AND (h.type <> 'cloud' OR $5) AND {online} \
+             AND NOT {personal} AND ($6 OR NOT {claude})) \
+         FROM unnest($2::uuid[], $3::uuid[], $4::text[]) WITH ORDINALITY x(agent,host,tool,n) ORDER BY x.n",
+        online = momo_wire::work_host_online_sql("h"),
+        personal = personal_host_only_tool_sql("$1","x.tool","$7","$8"),
+        claude = claude_tool_sql("$1","x.tool","$9","$8")
+    );
+    Ok(sqlx::query_scalar(&sql)
+        .bind(workspace_id)
+        .bind(choices.iter().map(|c| c.0).collect::<Vec<_>>())
+        .bind(choices.iter().map(|c| c.1).collect::<Vec<_>>())
+        .bind(choices.iter().map(|c| c.2).collect::<Vec<_>>())
+        .bind(T3_SPAWN_ENABLED)
+        .bind(claude_enabled)
+        .bind(personal_host_only_tool_keys())
+        .bind(claude_launchers())
+        .bind(claude_launch_commands())
+        .fetch_all(conn)
+        .await?)
+}
+
 /// Why one host cannot run this spawn, or `None` when it can.
-///
 /// The single-host form of [`spawn_host_candidates_in_tx`]'s predicate, and the
 /// one the executor calls **inside its own transaction** — the picker's answer
 /// was computed when the card was drawn and a host can be revoked, go offline,

@@ -36,7 +36,8 @@ fn inbox_route_reuses_seat_decider_full_person_session_and_never_exposes_secrets
         "r.status = 'pending'",
         "INBOX_HOSTED_SEAT_REQUEST_KIND",
         "TeammateCallValue::OwnerOnly",
-        "count_pending_approvals_in_tx(",
+        "pending_approvals_in_tx(",
+        "decidable_in_tx(",
     ] {
         assert!(
             prod.contains(required),

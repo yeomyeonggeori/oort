@@ -46,6 +46,8 @@ pub(crate) mod attachment_bytes;
 pub mod attachment_media;
 pub mod attachments;
 pub mod auth_routes;
+/// ADR-0186 v6 R-f (#8126) — `canDecide`: may the person who is reading decide this approval?
+pub(crate) mod can_decide;
 /// ADR-0229 R23 · R24 (#7663) — in-channel agent access request cards, approval/decline, and admin notices.
 pub mod channel_access_requests;
 pub mod channels;

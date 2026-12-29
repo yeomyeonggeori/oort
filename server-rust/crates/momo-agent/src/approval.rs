@@ -60,7 +60,7 @@
 //! costs every later run of that agent and shows up as "the agent stopped
 //! answering", which is far more expensive to diagnose than to redo.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
 use momo_db::DbError;
@@ -68,7 +68,7 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::invited_request::payload_without_waiting_calls;
+use crate::invited_request::{payload_without_waiting_calls, WAITING_CALLS_KEY};
 use crate::provisioning::ModelSource;
 
 use crate::tools::{ToolCall, ToolGrant};
@@ -606,6 +606,46 @@ const APPROVAL_CARD_JOIN_SQL: &str = "LEFT JOIN message m \
       AND m.channel_id = a.channel_id \
       AND m.type = 'approval_request' AND m.deleted_at IS NULL";
 
+/// A legacy row without a card has no provable position for a partial history.
+const CARD_IS_WITHIN_HISTORY_SQL: &str =
+    "((a.request_message_id IS NULL AND ms.history_from_seq IS NULL) \
+     OR EXISTS (SELECT 1 FROM message f \
+                 WHERE f.workspace_id = a.workspace_id AND f.id = a.request_message_id \
+                   AND f.channel_id = a.channel_id AND f.type = 'approval_request' \
+                   AND (ms.history_from_seq IS NULL OR f.seq >= ms.history_from_seq)))";
+
+/// Applied before pagination and on selected IDs. $2 is the viewer.
+fn visible_card_sql() -> String {
+    format!("EXISTS (SELECT 1 FROM membership ms \
+                     WHERE ms.workspace_id = a.workspace_id AND ms.channel_id = a.channel_id \
+                       AND ms.member_id = $2 AND ms.left_at IS NULL AND {CARD_IS_WITHIN_HISTORY_SQL})")
+}
+
+/// Check the cards themselves, even when their run belongs to another room.
+pub async fn visible_approvals_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    ids: &[Uuid],
+) -> Result<HashSet<Uuid>, DbError> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let sql = format!(
+        "SELECT a.id FROM approval a WHERE a.workspace_id = $1 \
+                       AND a.id = ANY($3) AND {}",
+        visible_card_sql()
+    );
+    Ok(sqlx::query_scalar(&sql)
+        .bind(workspace_id)
+        .bind(viewer)
+        .bind(ids)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .collect())
+}
+
 /// The longest card sentence a read passes on. The sentences are server-written and
 /// short; one that is not is no sentence, so it is dropped rather than cut in half.
 pub const CARD_LINE_MAX_CHARS: usize = 300;
@@ -644,7 +684,9 @@ pub async fn list_approvals_in_tx(
 /// a person sees exactly the approvals raised in rooms they are still in. A
 /// `WHERE` on the workspace alone would have shown every approval in the tenant.
 /// Leaving a room hides its approvals at the next read, including the ones the
-/// person decided (ADR-0199 D4: visibility is judged again at read time).
+/// person decided (ADR-0199 D4: visibility is judged again at read time), and an
+/// approval whose card is before the point their history of the room starts at is
+/// no more theirs to read than the card is.
 ///
 /// An in-place channel-grant card (ADR-0162 증보 5 G2) is listed under
 /// [`ApprovalScope::Team`] only to a workspace owner/admin — the people who can decide
@@ -670,6 +712,54 @@ pub async fn list_approval_page_in_tx(
     after: Option<ApprovalCursor>,
     limit: i64,
 ) -> Result<ApprovalPage, DbError> {
+    approval_page(
+        conn,
+        workspace_id,
+        member_id,
+        status,
+        scope,
+        after,
+        limit,
+        None,
+    )
+    .await
+}
+
+/// Hydrate only the selected inbox IDs, rechecking visibility in the same statement.
+pub async fn pending_by_id_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    viewer: Uuid,
+    ids: &[Uuid],
+) -> Result<Vec<ApprovalListRow>, DbError> {
+    let mut rows = approval_page(
+        conn,
+        ws,
+        viewer,
+        &ApprovalStatusFilter::Only("pending".into()),
+        ApprovalScope::Team,
+        None,
+        ids.len() as i64,
+        Some(ids),
+    )
+    .await?
+    .rows;
+    rows.sort_by_key(|row| ids.iter().position(|id| *id == row.id));
+    Ok(rows)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn approval_page(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    status: &ApprovalStatusFilter,
+    scope: ApprovalScope,
+    after: Option<ApprovalCursor>,
+    limit: i64,
+    ids: Option<&[Uuid]>,
+) -> Result<ApprovalPage, DbError> {
+    let visible = visible_card_sql();
     let time_ordered = status.is_time_ordered();
     let order = if time_ordered {
         "ORDER BY COALESCE(a.decided_at, a.created_at) DESC, a.id DESC"
@@ -690,12 +780,9 @@ pub async fn list_approval_page_in_tx(
                 CASE WHEN a.status <> 'pending' THEN {CARD_OUTCOME_LINE_SQL} END AS result_line \
            FROM (SELECT a.id \
                    FROM approval a \
-                   JOIN membership ms \
-                     ON ms.workspace_id = a.workspace_id \
-                    AND ms.channel_id = a.channel_id \
-                    AND ms.member_id = $2 \
-                    AND ms.left_at IS NULL \
-                  WHERE a.workspace_id = $1 \
+                   WHERE a.workspace_id = $1 \
+                    AND {visible} \
+                    AND ($8::uuid[] IS NULL OR a.id=ANY($8)) \
                     AND ($3::text IS NULL OR a.status = $3::approval_status) \
                     AND (($4::boolean = false \
                           AND (a.payload->>'origin' IS DISTINCT FROM 'server_in_place' \
@@ -744,6 +831,7 @@ pub async fn list_approval_page_in_tx(
         .bind(after.map(|cursor| cursor.at))
         .bind(after.map(|cursor| cursor.id).unwrap_or_else(Uuid::nil))
         .bind(fetch)
+        .bind(ids)
         .fetch_all(&mut *conn)
         .await?;
 
@@ -785,42 +873,114 @@ pub async fn list_approval_page_in_tx(
     })
 }
 
-/// Count of pending `approval` rows visible to `member_id` under [`ApprovalScope::Team`],
-/// using the exact same membership and `server_in_place` visibility predicate as
-/// [`list_approval_page_in_tx`]. Capped at `cap` (matching `INBOX_UNREAD_COUNT_CAP`)
-/// so `GET /inbox` `todoCount` stays exact across filters and continuation pages (#7526).
-pub async fn count_pending_approvals_in_tx(
+/// An approval nobody has settled, with what "may this person decide it?" reads of it.
+#[derive(Debug, Clone)]
+pub struct PendingApproval {
+    pub id: Uuid,
+    pub requested_by: Uuid,
+    pub action_type: String,
+    pub payload: Value,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+impl ApprovalListRow {
+    /// This row as a [`PendingApproval`], if it is one.
+    pub fn pending(&self) -> Option<PendingApproval> {
+        (self.status == "pending").then(|| PendingApproval {
+            id: self.id,
+            requested_by: self.requested_by,
+            action_type: self.action_type.clone(),
+            payload: self.payload.clone(),
+            expires_at: self.expires_at,
+        })
+    }
+}
+
+impl RunApprovalFacts {
+    /// This approval as a [`PendingApproval`], if it is one.
+    pub fn pending(&self) -> Option<PendingApproval> {
+        (self.status == "pending").then(|| PendingApproval {
+            id: self.approval_id,
+            requested_by: self.requested_by,
+            action_type: self.action_type.clone(),
+            payload: self.payload.clone(),
+            expires_at: self.expires_at,
+        })
+    }
+}
+
+/// Deadline order with a stable continuation through ties and NULL deadlines.
+#[derive(Clone, Copy)]
+pub struct PendingCursor {
+    expires_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
+    id: Uuid,
+}
+
+/// Every pending `approval` visible to `member_id` under [`ApprovalScope::Team`],
+/// using the exact same membership and `server_in_place` visibility predicate, and the same
+/// order, as the list. Page through candidates until the viewer's own count reaches the cap.
+pub async fn pending_approvals_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
+    after: Option<PendingCursor>,
     cap: i64,
-) -> Result<i64, DbError> {
-    let cap = cap.max(0);
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM ( \
-           SELECT 1 \
-             FROM approval a \
-             JOIN membership ms \
-               ON ms.workspace_id = a.workspace_id \
-              AND ms.channel_id = a.channel_id \
-              AND ms.member_id = $2 \
-              AND ms.left_at IS NULL \
-            WHERE a.workspace_id = $1 \
-              AND a.status = 'pending'::approval_status \
-              AND (a.payload->>'origin' IS DISTINCT FROM 'server_in_place' \
-                   OR EXISTS (SELECT 1 FROM workspace_membership wm \
-                               WHERE wm.workspace_id = a.workspace_id \
-                                 AND wm.member_id = $2 \
-                                 AND wm.role IN ('owner', 'admin'))) \
-            LIMIT $3 \
-         ) capped",
-    )
-    .bind(workspace_id)
-    .bind(member_id)
-    .bind(cap)
-    .fetch_one(&mut *conn)
-    .await?;
-    Ok(count.min(cap))
+) -> Result<(Vec<PendingApproval>, Option<PendingCursor>), DbError> {
+    let visible = visible_card_sql();
+    let sql = format!(
+        "SELECT a.id, a.created_at, a.requested_by, a.action_type, a.payload - $4::text[] AS payload, a.expires_at \
+           FROM approval a \
+           WHERE a.workspace_id = $1 \
+            AND {visible} \
+            AND a.status = 'pending'::approval_status \
+            AND ($6::timestamptz IS NULL OR COALESCE(a.expires_at,'infinity') > COALESCE($5::timestamptz,'infinity') \
+                 OR (a.expires_at IS NOT DISTINCT FROM $5 AND (a.created_at,a.id)<($6,$7))) \
+            AND (a.payload->>'origin' IS DISTINCT FROM 'server_in_place' \
+                 OR EXISTS (SELECT 1 FROM workspace_membership wm \
+                             WHERE wm.workspace_id = a.workspace_id \
+                               AND wm.member_id = $2 \
+                               AND wm.role IN ('owner', 'admin'))) \
+          ORDER BY a.expires_at NULLS LAST, a.created_at DESC, a.id DESC \
+          LIMIT $3"
+    );
+    let rows = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(member_id)
+        .bind(cap.max(0))
+        .bind(["tool_call", WAITING_CALLS_KEY])
+        .bind(after.and_then(|c| c.expires_at))
+        .bind(after.map(|c| c.created_at))
+        .bind(after.map(|c| c.id))
+        .fetch_all(&mut *conn)
+        .await?;
+    let next = if rows.len() as i64 == cap {
+        rows.last()
+            .map(|r| {
+                Ok::<_, sqlx::Error>(PendingCursor {
+                    expires_at: r.try_get("expires_at")?,
+                    created_at: r.try_get("created_at")?,
+                    id: r.try_get("id")?,
+                })
+            })
+            .transpose()?
+    } else {
+        None
+    };
+    let page = rows
+        .iter()
+        .map(|row| {
+            Ok(PendingApproval {
+                id: row.try_get("id")?,
+                requested_by: row.try_get("requested_by")?,
+                action_type: row.try_get("action_type")?,
+                payload: row.try_get("payload")?,
+                expires_at: row.try_get("expires_at")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(DbError::from)?;
+    Ok((page, next))
 }
 
 /// What the run progress read says about the approval a run is waiting on, or last
@@ -831,6 +991,7 @@ pub struct RunApprovalFacts {
     pub run_id: Uuid,
     pub approval_id: Uuid,
     pub channel_id: Uuid,
+    pub requested_by: Uuid,
     /// The stored status, not the one the approval reads as at `now`
     /// ([`effective_status`]).
     pub status: String,
@@ -844,7 +1005,7 @@ pub struct RunApprovalFacts {
 /// One approval per run, for every run in `run_ids`: the one the run is parked on
 /// (the newest `pending`), else the newest of any status. A run with no approval has
 /// no entry. Rows are not filtered by who is asking: **the caller must drop the ones
-/// in channels the viewer cannot see** (`visible_channels_in_tx`) before it says
+/// outside the viewer’s history** (`visible_approvals_in_tx`) before it says
 /// anything about them.
 pub async fn run_approval_facts_in_tx(
     conn: &mut PgConnection,
@@ -856,8 +1017,8 @@ pub async fn run_approval_facts_in_tx(
     }
     let sql = format!(
         "SELECT DISTINCT ON (a.run_id) \
-                a.run_id, a.id, a.channel_id, a.status::text AS status_label, a.action_type, \
-                a.payload, a.expires_at, \
+                a.run_id, a.id, a.channel_id, a.requested_by, a.status::text AS status_label, \
+                a.action_type, a.payload, a.expires_at, \
                 CASE WHEN a.status = 'pending' THEN NULLIF(btrim(m.body), '') \
                      ELSE {CARD_OUTCOME_LINE_SQL} END AS line \
            FROM approval a \
@@ -876,6 +1037,7 @@ pub async fn run_approval_facts_in_tx(
                 run_id: row.try_get("run_id")?,
                 approval_id: row.try_get("id")?,
                 channel_id: row.try_get("channel_id")?,
+                requested_by: row.try_get("requested_by")?,
                 status: row.try_get("status_label")?,
                 action_type: row.try_get("action_type")?,
                 payload: payload_without_waiting_calls(row.try_get("payload")?),
@@ -1323,6 +1485,115 @@ pub fn approval_payload(
     Value::Object(payload)
 }
 
+/// The card fields shared by list, inbox and decision broadcasts. Only normalized
+/// proposal fields and the picker contract are public. New storage fields stay private.
+pub fn payload_for_people(payload: Value) -> Value {
+    fn fields(value: &Value, names: &[&str]) -> Value {
+        Value::Object(
+            names
+                .iter()
+                .filter_map(|&name| value.get(name).map(|v| (name.into(), v.clone())))
+                .collect(),
+        )
+    }
+    let mut result = json!({});
+    if let Some(action) = payload.get("action").filter(|a| a.is_object()) {
+        let mut public = fields(action, &["id"]);
+        if let Some(pins) = action.get("pins").filter(|p| p.is_object()) {
+            public["pins"] = fields(
+                pins,
+                &[
+                    "target", "subject", "members", "channels", "channel", "message", "setId",
+                ],
+            );
+        }
+        if let Some(args) = action.get("args").filter(|a| a.is_object()) {
+            let mut visible = fields(
+                args,
+                &[
+                    "role",
+                    "maxUses",
+                    "expiresInDays",
+                    "name",
+                    "kind",
+                    "topic",
+                    "addProposer",
+                    "memberHandles",
+                    "channel",
+                    "channels",
+                    "displayName",
+                    "targetHandle",
+                    "tagline",
+                    "roleLabel",
+                    "statusText",
+                    "statusEmoji",
+                    "statusExpiresInHours",
+                    "welcomePrompt",
+                    "roleLabels",
+                    "enabled",
+                    "paused",
+                    "mode",
+                    "autoTarget",
+                    "pluginId",
+                    "bundle",
+                    "platform",
+                    "handle",
+                    "messageId",
+                    "setId",
+                ],
+            );
+            if let Some(avatar) = args.get("avatar") {
+                visible["avatar"] = if avatar.is_null() {
+                    Value::Null
+                } else {
+                    fields(avatar, &["source", "presetId"])
+                };
+            }
+            public["args"] = visible;
+        }
+        result["action"] = public;
+    }
+    if let Some(call) = payload.get("tool_call").filter(|v| v.is_object()) {
+        result["tool_call"] = fields(call, &["name", "arguments"]);
+    }
+    if let Some(plan) = payload.get("execution").filter(|v| v.is_object()) {
+        let mut picker = fields(
+            plan,
+            &[
+                "kind",
+                "tool",
+                "label",
+                "requested_host_id",
+                "default_host_id",
+            ],
+        );
+        if let Some(hosts) = plan.get("host_candidates").and_then(Value::as_array) {
+            picker["host_candidates"] = Value::Array(
+                hosts
+                    .iter()
+                    .map(|h| {
+                        fields(
+                            h,
+                            &[
+                                "host_id",
+                                "display_name",
+                                "host_type",
+                                "tier",
+                                "scope",
+                                "online",
+                                "selectable",
+                                "unavailable_reason",
+                            ],
+                        )
+                    })
+                    .collect(),
+            );
+        }
+        result["execution"] = picker;
+    }
+    result
+}
+
 /// The `execution.host_candidates` of a spawn approval, or an empty slice's
 /// worth of nothing.
 ///
@@ -1740,7 +2011,8 @@ pub fn resume_job_payload(
 }
 
 /// The `approval.decided` realtime envelope (Swift `decisionBroadcastPayload`
-/// :1178-1198).
+/// :1178-1198). It goes to everybody in the room, so the approval's payload is
+/// [`payload_for_people`].
 pub fn decision_broadcast_payload(
     cent_channel: &str,
     approval: &LockedApproval,
@@ -1748,13 +2020,17 @@ pub fn decision_broadcast_payload(
     decision_event: &Value,
     decided_at: DateTime<Utc>,
 ) -> Value {
+    let mut event = decision_event.clone();
+    if let Some(payload) = event.get_mut("payload") {
+        *payload = payload_for_people(payload.take());
+    }
     json!({
         "channel": cent_channel,
         "data": {
             "type": "approval.decided",
             "v": 1,
             "ts": decided_at.timestamp_millis(),
-            "payload": decision_event,
+            "payload": event,
         },
         "idempotency_key": format!(
             "approval-decision:{}:{}:{}",
@@ -2312,6 +2588,42 @@ mod tests {
         assert_eq!(payload["step_count"], 7);
         assert_eq!(payload["max_steps"], 12);
         assert_eq!(payload["depth"], 2);
+    }
+
+    /// The room hears a decision with what the card says and no more. The event itself, which the audit
+    /// row and the resume job carry, keeps the whole payload.
+    #[test]
+    fn the_room_hears_a_decision_without_the_grant_or_the_bookkeeping() {
+        let approval = LockedApproval {
+            id: Uuid::from_u128(1),
+            workspace_id: Uuid::from_u128(2),
+            run_id: Uuid::from_u128(3),
+            channel_id: Uuid::from_u128(4),
+            requested_by: Uuid::from_u128(5),
+            request_message_id: None,
+            action_type: "tool_call".into(),
+            payload: json!({
+                "tool_call": {"name": "x", "arguments": "{}", "tool_grant": {"tool_name": "x"}},
+                "initiative": {"key": "k"},
+                "approval_reason": "policy",
+            }),
+            status: "pending".into(),
+            expires_at: None,
+            agent_model: "gpt-4".into(),
+            agent_model_source: ModelSource::Agent,
+            run_input: json!({}),
+            step_count: 0,
+            max_steps: 1,
+            depth: 0,
+        };
+        let now = DateTime::from_timestamp(0, 0).expect("epoch");
+        let event = decision_event_payload(&approval, "approved", None, now, None);
+        assert_eq!(event["payload"], approval.payload);
+        let heard = decision_broadcast_payload("ch:x", &approval, "approved", &event, now);
+        assert_eq!(
+            heard["data"]["payload"]["payload"],
+            json!({"tool_call": {"name": "x", "arguments": "{}"}})
+        );
     }
 
     /// An expiry has no decider, and `approval_decided_ck` would reject one.

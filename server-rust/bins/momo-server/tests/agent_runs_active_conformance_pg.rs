@@ -1135,7 +1135,7 @@ async fn active_7_a_runs_bundle_is_its_latest_approval_read_for_the_viewer() {
         &as_admin,
         parked_create,
         "pending",
-        "inline",
+        "open",
         true,
         Some("승인 요청: 채널 만들기"),
         "create/admin",
@@ -1171,7 +1171,7 @@ async fn active_7_a_runs_bundle_is_its_latest_approval_read_for_the_viewer() {
         &as_admin,
         rejected_run,
         "rejected",
-        "inline",
+        "open",
         false,
         Some("채널 만들기를 거부했어요"),
         "rejected/admin",
@@ -1236,7 +1236,7 @@ async fn active_7_a_runs_bundle_is_its_latest_approval_read_for_the_viewer() {
         &as_member,
         parked_create,
         "pending",
-        "inline",
+        "open",
         false,
         Some("승인 요청: 채널 만들기"),
         "create/member",
@@ -1415,7 +1415,7 @@ async fn active_8_the_channel_progress_read_carries_the_same_bundle() {
         let waiting = bundle_of(&page, parked)
             .unwrap_or_else(|| panic!("{who}: the parked run has a bundle in {page}"));
         assert_eq!(waiting["status"], json!("pending"), "{who}: {waiting}");
-        assert_eq!(waiting["decisionMode"], json!("inline"), "{who}: {waiting}");
+        assert_eq!(waiting["decisionMode"], json!("open"), "{who}: {waiting}");
         assert_eq!(waiting["canDecide"], json!(can_decide), "{who}: {waiting}");
         assert_eq!(
             waiting["line"],
@@ -1661,12 +1661,8 @@ async fn active_10_a_deleted_card_or_a_card_of_another_room_gives_no_sentence() 
         json!(theirs),
         "control: the card speaks in its own room"
     );
-    let bundle = bundle_of(&before, strayed_run).expect("the strayed approval still has a bundle");
-    assert_eq!(bundle["status"], json!("approved"), "{bundle}");
-    assert!(
-        bundle.get("line").is_none(),
-        "a card of another room is not this approval's card: {bundle}"
-    );
+    assert!(bundle_of(&before, strayed_run).is_none());
+    assert!(run_row(&before, strayed_run).get("approvalId").is_none());
     assert!(!run_row(&before, strayed_run).to_string().contains(theirs));
 
     sqlx::query(

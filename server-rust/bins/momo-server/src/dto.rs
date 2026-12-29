@@ -7482,14 +7482,12 @@ pub struct RevokeDeviceResponse {
 // approvals (goal SRV-T1) — Swift `ApprovalDecisionRoutes.swift`
 // ---------------------------------------------------------------------------
 
-/// Swift `ApprovalProjectionDTO`, as `GET …/approvals` returns it.
+/// Swift `ApprovalProjectionDTO`, as `GET …/approvals` and the inbox's `approvalsPending`
+/// return it.
 ///
-/// `estimatedMicroUsd` and `isReversible` are lifted out of `payload` by Swift's
-/// projection SQL (:526-559) so a client can rank an inbox without parsing the
-/// payload. This batch's producer writes neither — the one tool it executes has
-/// no price table to quote and is, by the argument that chose it, *not*
-/// reversible — so both are omitted rather than guessed. A client must treat an
-/// absent `isReversible` as "unknown", never as "reversible".
+/// `estimatedMicroUsd` is lifted out of `payload` by Swift's projection SQL (:526-559) so a
+/// client can rank an inbox without parsing the payload. No producer writes it, so it is
+/// omitted rather than guessed.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalDto {
@@ -7516,6 +7514,14 @@ pub struct ApprovalDto {
     /// opened in the app). The answer of `momo_agent::actions::opens_in_app`, the one
     /// list; the client never recomputes it.
     pub decision_mode: &'static str,
+    /// Whether **this viewer** may decide it right now: pending, in time, and a person the
+    /// decision route would let through (`routes::can_decide`, #8126). The same word and the same
+    /// answer as [`AgentRunBundleDto::can_decide`].
+    pub can_decide: bool,
+    /// Whether what approving it does can be undone in the app
+    /// (`momo_agent::actions::is_reversible`). Absent is "not known", never "no".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_reversible: Option<bool>,
     /// ADR-0186 v6 R-f, where it lives: the approval's channel is a DM.
     pub is_direct: bool,
     /// ADR-0186 v6 R-f, where it lives: the thread the approval card sits in.
@@ -8803,13 +8809,15 @@ mod tests {
             expires_at_ms: Some(2),
             created_at_ms: 3,
             decision_mode: "open",
+            can_decide: false,
+            is_reversible: Some(true),
             is_direct: true,
             root_id: Some("t".into()),
             result: Some(ApprovalResultDto { line: "l".into() }),
         })
         .expect("serialize");
-        // The three keys this server never writes (the spec says so on each).
-        let never_emitted = ["estimatedMicroUsd", "isReversible", "onBehalfOf"];
+        // The two keys this server never writes (the spec says so on each).
+        let never_emitted = ["estimatedMicroUsd", "onBehalfOf"];
         let mut declared = spec_properties(&spec, &[("ApprovalProjection", 4), ("properties", 6)]);
         declared.retain(|name| !never_emitted.contains(&name.as_str()));
         assert_eq!(keys_of(&approval_full), declared);
@@ -8842,6 +8850,8 @@ mod tests {
             expires_at_ms: None,
             created_at_ms: 3,
             decision_mode: "inline",
+            can_decide: true,
+            is_reversible: None,
             is_direct: false,
             root_id: None,
             result: None,
@@ -8952,6 +8962,8 @@ mod tests {
             expires_at_ms: None,
             created_at_ms: 7,
             decision_mode: "inline",
+            can_decide: true,
+            is_reversible: Some(true),
             is_direct: false,
             root_id: Some("t".into()),
             result: Some(ApprovalResultDto { line: "l".into() }),
@@ -8968,11 +8980,13 @@ mod tests {
             keys,
             vec![
                 "actionType",
+                "canDecide",
                 "channelId",
                 "createdAtMs",
                 "decisionMode",
                 "id",
                 "isDirect",
+                "isReversible",
                 "payload",
                 "requestMessageId",
                 "requestedBy",

@@ -193,3 +193,154 @@ pub async fn login_with_password(
         .expect("login returns an access token")
         .to_string()
 }
+
+/// What the two person reads of waiting approvals say of `approval` to this bearer (#8126): its row on
+/// `GET …/approvals` and its row among the inbox's `approvalsPending`. `None` where it is no row of theirs.
+pub async fn approval_rows(
+    http: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    bearer: &str,
+    approval: Uuid,
+) -> (Option<Value>, Option<Value>) {
+    let mut rows = Vec::new();
+    for (path, key) in [
+        ("approvals?status=pending", "approvals"),
+        ("inbox", "approvalsPending"),
+    ] {
+        let response = http
+            .get(format!("{base}/v1/workspaces/{workspace}/{path}"))
+            .bearer_auth(bearer)
+            .send()
+            .await
+            .expect("read the waiting approvals");
+        assert_eq!(response.status(), 200, "{path} must succeed");
+        let page: Value = response.json().await.expect("approval page");
+        let matches: Vec<_> = page[key]
+            .as_array()
+            .expect("approval array")
+            .iter()
+            .filter(|row| row["id"] == json!(approval))
+            .collect();
+        assert!(matches.len() <= 1, "duplicate {approval} on {path}");
+        rows.push(matches.first().copied().cloned());
+    }
+    let inbox = rows.pop().expect("two reads");
+    (rows.pop().expect("two reads"), inbox)
+}
+
+/// `canDecide` of `approval` as this bearer reads it, the same on both reads.
+pub async fn told_may_decide(
+    http: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    bearer: &str,
+    approval: Uuid,
+) -> Option<bool> {
+    let (list, inbox) = approval_rows(http, base, workspace, bearer, approval).await;
+    assert_eq!(
+        list.is_some(),
+        inbox.is_some(),
+        "visibility of {approval} differs"
+    );
+    if let (Some(list), Some(inbox)) = (&list, &inbox) {
+        assert_eq!(list["canDecide"], inbox["canDecide"], "{list} / {inbox}");
+    }
+    list.map(|row| {
+        row["canDecide"]
+            .as_bool()
+            .unwrap_or_else(|| panic!("canDecide is always said: {row}"))
+    })
+}
+
+/// A missing pending row can only justify a successful receipt on an actual replay.
+pub struct BeforePress {
+    told: Option<bool>,
+    previous: Option<String>,
+}
+
+pub async fn before_press(
+    http: &reqwest::Client,
+    base: &str,
+    workspace: Uuid,
+    bearer: &str,
+    approval: Uuid,
+) -> BeforePress {
+    let told = told_may_decide(http, base, workspace, bearer, approval).await;
+    let previous = if told.is_none() {
+        stored_status(approval).await
+    } else {
+        None
+    };
+    BeforePress { told, previous }
+}
+
+async fn stored_status(approval: Uuid) -> Option<String> {
+    let pool = momo_test_support::superuser_pool().await;
+    let stored: Option<String> =
+        momo_db::sqlx::query_scalar("SELECT status::text FROM approval WHERE id=$1")
+            .bind(approval)
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+    pool.close().await;
+    stored
+}
+
+/// Compare the receipt and persisted state of the exact card just read.
+pub async fn assert_as_told(approval: Uuid, before: BeforePress, status: u16, answer: &Value) {
+    let BeforePress { told, previous } = before;
+    let stored = stored_status(approval).await;
+    let code = answer["status"].as_str().unwrap_or_default();
+    let agrees = match (status, code) {
+        (200, "approved") => {
+            (told == Some(true) || previous.as_deref() == Some("approved"))
+                && stored.as_deref() == Some("approved")
+        }
+        // In-place grants are listed only for admins, even to a member of that room.
+        (403, "role_required") if told.is_none() && previous.as_deref() == Some("pending") => {
+            let pool = momo_test_support::superuser_pool().await;
+            let in_place: bool = momo_db::sqlx::query_scalar(
+                "SELECT payload->>'origin' IS NOT DISTINCT FROM 'server_in_place' FROM approval WHERE id=$1")
+              .bind(approval).fetch_one(&pool).await.unwrap();
+            pool.close().await;
+            in_place && stored == previous
+        }
+        (403, "role_required" | "forbidden") => {
+            told == Some(false) && stored.as_deref() == Some("pending")
+        }
+        (404, "not_found") => told.is_none() && stored == previous,
+        (409, "expired") => stored.as_deref() == Some("expired"),
+        (200, "expired") => previous.as_deref() == Some("expired") && stored == previous,
+        (409, "approved" | "rejected") | (200, "cancelled") => {
+            told.is_none() && stored.as_deref() == Some(code)
+        }
+        // Invalid edits and stale proposals are asserted by their respective negative cases.
+        (
+            400,
+            "expression_choice_invalid"
+            | "expression_choice_not_allowed"
+            | "expression_choice_required"
+            | "keep_allowing_not_supported",
+        )
+        | (403, "keep_allowing_requires_admin")
+        | (
+            409,
+            "action_args_invalid"
+            | "classification_pending"
+            | "run_not_parked"
+            | "expression_preview_stale"
+            | "expression_name_reserved"
+            | "source_blocked"
+            | "source_too_large"
+            | "source_unsupported"
+            | "expression_quota"
+            | "keep_allowing_unavailable",
+        ) => told.is_some() && stored.as_deref() == Some("pending"),
+        _ => false,
+    };
+    assert!(
+        agrees,
+        "{approval} canDecide={told:?}, stored={stored:?}, press {status}: {answer}"
+    );
+}
