@@ -156,8 +156,9 @@ const DEFAULT_DEPS: PhoneSignerDeps = {
  */
 export function phoneSigner(
   identity: PhoneSignerIdentity,
-  deps: PhoneSignerDeps = DEFAULT_DEPS,
+  over: Partial<PhoneSignerDeps> = {},
 ): HumanControlSigner {
+  const deps = {...DEFAULT_DEPS, ...over};
   return {
     async sign(control) {
       const before = deps.now();

@@ -62,6 +62,7 @@ import {
 import PushPresentationSync from '../push/PushPresentationSync';
 import PushProvider from '../push/PushProvider';
 import {useNotificationTapRouting} from '../push/useNotificationTapRouting';
+import {usePushStuckNotice} from '../push/usePushStuckNotice';
 import {RealtimeProvider} from '../realtime/RealtimeProvider';
 import AgentDetailScreen from '../screens/AgentDetailScreen';
 import AgentsScreen from '../screens/AgentsScreen';
@@ -94,7 +95,7 @@ import WorkItemsScreen from '../screens/WorkItemsScreen';
 import WorkSessionDetailScreen from '../screens/WorkSessionDetailScreen';
 import WorkItemDetailScreen from '../screens/WorkItemDetailScreen';
 import {SessionProvider, useSession} from '../session/useSession';
-import {useAccounts} from '../session/accounts';
+import {sameServer, useAccounts} from '../session/accounts';
 import {copyAccountFace} from '../storage/secureSession';
 import {AskDesks} from '../features/quickAsk/AskDesks';
 import {askDoor} from '../features/quickAsk/askSay';
@@ -364,13 +365,15 @@ export function Shell({
     notice: liveActivityNotice,
     dismissNotice: dismissLiveActivityNotice,
   } = liveActivityTap;
-  const combinedNotificationNotice = liveActivityNotice ?? pushNotice;
+  const {notice: pushStuckNotice, dismissNotice: dismissPushStuckNotice} = usePushStuckNotice();
+  const combinedNotificationNotice = liveActivityNotice ?? pushNotice ?? pushStuckNotice;
   const dismissCombinedNotificationNotice = useCallback(() => {
     dismissLiveActivityNotice();
     dismissPushNotice();
-  }, [dismissLiveActivityNotice, dismissPushNotice]);
+    dismissPushStuckNotice();
+  }, [dismissLiveActivityNotice, dismissPushNotice, dismissPushStuckNotice]);
   // 홈 왼쪽 위 로고가 여는 워크스페이스 시트와 그 시트가 여는 장(#4289).
-  const {canAdd} = useAccounts();
+  const {accounts, canAdd} = useAccounts();
   const [workspaces, setWorkspaces] = useState(false);
   const onOpenWorkspaces = useCallback(() => {
     haptics.light();
@@ -378,12 +381,17 @@ export function Shell({
   }, []);
   const closeWorkspaces = useCallback(() => setWorkspaces(false), []);
   const openWorkspacePage = useCallback((page: WorkspacePage) => dispatch({type: 'openWorkspacePage', page}), []);
-  // 로그인된 폰에 온 초대 링크(ADR-0243 D9). 워크스페이스를 더 넣을 수 있으면 참여하는 장으로 바로 가고, 아니면 어느 화면에서든 그 위에 안내 시트가 선다.
+  // 로그인된 폰에 온 초대 링크(ADR-0243 D9). 더 넣을 수 있으면 참여하는 장으로 바로 가고, 아니면 어느 화면에서든 그 위에 로그아웃하고 넘어가라는 안내 시트가 선다.
+  // 다른 서버의 초대는 함께 들 수 없다(I-15). 로그인이 하나면 그 시트로 넘어가고(ADR-0227 D8), 둘 이상이면 로그아웃 하나로는 넘어가지 못하니 참여하는 장이 모두 로그아웃하는 방법을 말한다.
   const joinFromLink = useCallback(
-    (invite: JoinPrefill) => openWorkspacePage({kind: 'join', serverUrl: invite.serverUrl, inviteCode: invite.inviteCode}),
-    [openWorkspacePage],
+    ({serverUrl, inviteCode}: JoinPrefill): boolean => {
+      if (sameServer(serverUrl) ? !canAdd : accounts.length < 2) return false;
+      openWorkspacePage({kind: 'join', serverUrl, inviteCode});
+      return true;
+    },
+    [accounts.length, canAdd, openWorkspacePage],
   );
-  const inviteLink = useInviteLink(canAdd ? joinFromLink : null);
+  const inviteLink = useInviteLink(joinFromLink);
 
   const onOpenConversation = useCallback(
     (

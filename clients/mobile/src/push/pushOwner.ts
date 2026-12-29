@@ -1,4 +1,4 @@
-import {rotateAccountOutcome} from '@momo/core/lib/api';
+import {rotateAccountOutcome, type SignOutOutcome} from '@momo/core/lib/api';
 import type {LedgerRow} from '@momo/core/lib/accountSet';
 import {fetchWithDeadline} from '@momo/core/lib/http';
 import {currentAccount} from '@momo/core/lib/sessionStamp';
@@ -22,6 +22,8 @@ import {isPushOptedOut, subscribePushOptOut} from './pushOptOut';
 //   - 등록 · 끄기 · 알림 확장의 토큰 · 잠금 화면 승인의 토큰은 모두 알림 계정의 이름으로 간다. 그 계정을 보고 있지 않으면 보안 저장소에서 꺼내 한 번 돌려 쓴다: 두
 //     토큰은 여섯 시간이라, 앱이 앞에 있는 동안 새로 받지 않으면 끊긴다.
 //   - 받은 것은 놓기 직전에 그 계정이 아직 알림 계정인지 다시 본다(I-3).
+//   - 로그인 화면에서 알림 계정을 같은 워크스페이스의 다른 멤버로 바꾸면(D1), 서버는 앞사람의 등록이 살아 있는 동안 새 사람의 것을 거절한다. 앞사람을 끝내는 일이 돌아온
+//     뒤 한 번 더 등록하고, 그래도 안 되면 그렇다고 말한다(`usePushStuckNotice.ts`).
 // =============================================================================
 
 export interface PushOwner {
@@ -88,6 +90,37 @@ export function subscribeRinging(listener: () => void): () => void {
   };
 }
 
+// ---- 알림 계정이던 사람이 바뀔 때 --------------------------------------------------------
+
+/** 앞사람을 서버에서 끝내는 일. 끝내지 못했으면 다음 등록이 될 때까지 들고 있다. */
+let leaving: Promise<SignOutOutcome> | null = null;
+/** 앞사람의 등록이 서버에 남아, 새 사람의 등록이 거절되었다. */
+let stuck = false;
+
+function noteStuck(next: boolean): void {
+  if (next === stuck) return;
+  stuck = next;
+  for (const listener of [...listeners]) listener();
+}
+
+/** 알림 계정을 바꾸려고 앞사람을 내보냈다. */
+export function pushLeaves(server: Promise<SignOutOutcome>): void {
+  leaving = server;
+  void server.then(answer => {
+    if (leaving === server && answer !== 'unconfirmed') leaving = null;
+  });
+}
+
+export const pushIsStuck = (): boolean => stuck;
+/** 사람이 그 말을 걷었다. */
+export const clearPushStuck = (): void => noteStuck(false);
+
+/** 시험 이음새: 앱을 껐다 켠 것처럼. */
+export function __resetPushLeaving(): void {
+  leaving = null;
+  stuck = false;
+}
+
 // ---- 알림 계정의 이름으로 하는 일 --------------------------------------------------------
 
 export interface PushHand {
@@ -148,8 +181,20 @@ export function asPushOwner({workspaceId, memberId}: PushOwner): PushHand {
     },
     async register(input) {
       const account = await awake();
-      const outcome = account === null ? ASLEEP : await registerDevice({...input, account});
-      if (outcome.kind === 'registered') claim();
+      if (account === null) return ASLEEP;
+      const before = leaving;
+      let outcome = await registerDevice({...input, account});
+      if (outcome.kind === 'rejected' && before !== null) {
+        const left = await before;
+        if (!still()) return outcome;
+        outcome = await registerDevice({...input, account});
+        if (outcome.kind === 'rejected' && left === 'unconfirmed') noteStuck(true);
+      }
+      if (outcome.kind === 'registered') {
+        leaving = null;
+        noteStuck(false);
+        claim();
+      }
       return outcome;
     },
     async revoke(deviceId) {

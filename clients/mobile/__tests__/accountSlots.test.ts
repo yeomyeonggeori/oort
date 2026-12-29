@@ -8,6 +8,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {addAccount, moveOn, moveTo} from '../src/session/accountMove';
+import {signInBeside} from '../src/session/accounts';
 import {
   accountPort,
   accountRows,
@@ -50,6 +51,7 @@ import {
 import {BASE_URL} from './testkit/ids';
 
 const A = person(1);
+const A2 = person(1, 'b');
 const B = person(2);
 const C = person(3);
 const OTHER = 'https://other.example.com';
@@ -83,14 +85,14 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 describe('첫 칸은 앞 판의 로그인 그대로다 (I-7)', () => {
-  it('앞 판이 남긴 로그인: 토큰을 옮기지도 다시 쓰지도 않고 장부 한 줄과 서버 고정만 더한다', async () => {
+  it('앞 판이 남긴 로그인: 토큰을 옮기지도 다시 쓰지도 않고 장부 한 줄과 사람의 표만 더한다', async () => {
     mmkv.set(SERVER_KEY, BASE_URL);
     mmkv.set(META, JSON.stringify({realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket', member: A}));
     keychain.__items.set(TOKEN, {password: 'refresh-old'});
     await start();
     expect([shown(), getRefreshToken(), getCurrentSlot()]).toEqual([A.displayName, 'refresh-old', 1]);
     expect(keychainTouched('setGenericPassword')).toEqual([PIN]);
-    expect(kept()).toEqual({[TOKEN]: 'refresh-old', [PIN]: BASE_URL});
+    expect(kept()).toEqual({[TOKEN]: 'refresh-old', [PIN]: JSON.stringify([BASE_URL, A.workspaceId, A.id])});
     expect(ledgerOnDisk()).toEqual([`1 ${A.displayName} ok`]);
   });
 
@@ -106,7 +108,7 @@ describe('첫 칸은 앞 판의 로그인 그대로다 (I-7)', () => {
 describe('둘째 칸부터', () => {
   it('토큰 · 서버 · 신원이 보안 저장소의 항목 하나에 있고, 기기 저장소에는 토큰이 없다', async () => {
     await two();
-    expect(kept()).toEqual({[TOKEN]: 'refresh-p1a-1', [PIN]: BASE_URL, [item(2)]: 'refresh-p2a-2'});
+    expect(kept()).toEqual({[TOKEN]: 'refresh-p1a-1', [PIN]: JSON.stringify([BASE_URL, A.workspaceId, A.id]), [item(2)]: 'refresh-p2a-2'});
     expect(JSON.parse(keychain.__items.get(item(2))!.password)).toMatchObject({base: BASE_URL, member: {id: B.id, workspaceId: B.workspaceId}});
     expect(ledgerOnDisk()).toEqual([`1 ${A.displayName} ok`, `2 ${B.displayName} ok`]);
     expect([...mmkv.values()].join()).not.toMatch(/refresh-|access-/);
@@ -212,7 +214,7 @@ describe('보고 있는 계정의 로그인이 끝나면', () => {
   });
 
   it('둘째 칸부터는 쓸 수 없는 토큰을 보안 저장소에서 바로 지우고, 줄은 다시 로그인을 기다린다', async () => {
-    expect([getAuthExpired(), listed()[1], kept()]).toEqual([true, `2 ${B.displayName} reauth`, {[TOKEN]: 'refresh-p1a-1', [PIN]: BASE_URL}]);
+    expect([getAuthExpired(), listed()[1], kept()]).toEqual([true, `2 ${B.displayName} reauth`, {[TOKEN]: 'refresh-p1a-1', [PIN]: JSON.stringify([BASE_URL, A.workspaceId, A.id])}]);
     await start();
     expect([getCurrentSlot(), shown()]).toEqual([1, A.displayName]);
   });
@@ -221,7 +223,7 @@ describe('보고 있는 계정의 로그인이 끝나면', () => {
     await login(emailOf(A), 'pw');
     await quiet();
     expect([getCurrentSlot(), shown(), listed()]).toEqual([1, A.displayName, [`1 ${A.displayName} ok`, '2 - reauth']]);
-    expect(kept()).toEqual({[TOKEN]: getRefreshToken(), [PIN]: BASE_URL});
+    expect(kept()).toEqual({[TOKEN]: getRefreshToken(), [PIN]: JSON.stringify([BASE_URL, A.workspaceId, A.id])});
   });
 
   it('지운 사람의 이름은 기기에 남지 않는다. 어디였는지는 그 목록을 볼 다른 계정이 있을 때만 남는다', async () => {
@@ -388,6 +390,29 @@ describe('지우는 중 (D3 · I-5)', () => {
     expect([listed(), ledgerOnDisk(), kept()]).toEqual([[`2 ${B.displayName} ok`], [`2 ${B.displayName} ok`], {[item(2)]: 'refresh-p2a-2'}]);
   });
 
+  it('첫 칸의 사람을 바꾸다 꺼지면, 새 사람의 이름에 앞사람의 토큰이 붙지 않는다: 남은 토큰을 지우고 다시 로그인을 묻는다', async () => {
+    server = accountServer([A, A2, B]);
+    await two();
+    const {newcomer} = await signInBeside({workspace: A.workspaceId, email: emailOf(A2), password: 'pw'});
+    // 앞 토큰을 지우는 일이 끝나지 않은 채 앱이 꺼진다.
+    const honest = keychainRefuses('resetGenericPassword');
+    keychain.resetGenericPassword.mockImplementation(() => new Promise(() => {}));
+    expect(await newcomer!.takeOver()).toMatchObject({ok: true});
+    expect([shown(), kept()[TOKEN], ledgerOnDisk()[0]]).toEqual([A2.displayName, 'refresh-p1a-1', '1 ? removing']);
+    // 그사이 새 홈이 워크스페이스의 이름을 읽어 장부에 적어도, 남은 토큰의 표는 디스크에 그대로다.
+    copyAccountFace(A2.workspaceId, {name: '아침상자', slug: 'achim', iconUrl: null});
+    expect(ledgerOnDisk()[0]).toBe('1 ? removing');
+    honest();
+    server.said.length = 0;
+    await start();
+    expect([getCurrentSlot(), shown(), listed()]).toEqual([2, B.displayName, [`2 ${B.displayName} ok`]]);
+    expect([kept()[TOKEN], accountPort(1).getRefreshToken(), server.said]).toEqual([undefined, null, []]);
+    // 그 사람이 다시 로그인하면 제 칸이다.
+    expect(await add(A2)).toMatchObject({ok: true, value: {slot: 1}});
+    await quiet();
+    expect([shown(), kept()[TOKEN]?.split('-')[1]]).toEqual([A2.displayName, A2.handle]);
+  });
+
   it('둘째 칸도 같다: 아무도 그 칸을 열지 않아도 켜는 그때 마저 지운다', async () => {
     await two();
     await moveTo(1);
@@ -431,7 +456,7 @@ describe('한 칸의 일은 그 칸에서 끝난다', () => {
     await quiet();
     expect([shown(), listed(), ledgerOnDisk()]).toEqual([B.displayName, [`2 ${B.displayName} ok`], [`2 ${B.displayName} ok`]]);
     expect(kept()).toEqual({[item(2)]: 'refresh-p2a-2'});
-    expect(keychainTouched('resetGenericPassword')).toEqual([TOKEN, PIN]);
+    expect(keychainTouched('resetGenericPassword')).toEqual([PIN, TOKEN]);
     expect(server.said).toEqual(['p1a POST /v1/auth/logout']);
   });
 
@@ -442,7 +467,7 @@ describe('한 칸의 일은 그 칸에서 끝난다', () => {
     expect(await signOutSlot(2)).toBe('revoked');
     expect(server.said).toEqual(['p2a POST /v1/auth/refresh', 'p2a POST /v1/auth/logout']);
     await quiet();
-    expect(kept()).toEqual({[TOKEN]: 'refresh-p1a-1', [PIN]: BASE_URL});
+    expect(kept()).toEqual({[TOKEN]: 'refresh-p1a-1', [PIN]: JSON.stringify([BASE_URL, A.workspaceId, A.id])});
   });
 
   it('돌려 쓰는 중에 계정을 옮겨도 새 토큰은 제 칸으로 간다', async () => {
@@ -549,7 +574,7 @@ describe('한 칸의 일은 그 칸에서 끝난다', () => {
     expect(await rotateAccountOutcome(accountPort(2))).toBe('rejected');
     await quiet();
     expect([shown(), getAuthExpired(), listed()]).toEqual([A.displayName, false, [`1 ${A.displayName} ok`, '2 - reauth']]);
-    expect(kept()).toEqual({[TOKEN]: 'refresh-p1a-1', [PIN]: BASE_URL});
+    expect(kept()).toEqual({[TOKEN]: 'refresh-p1a-1', [PIN]: JSON.stringify([BASE_URL, A.workspaceId, A.id])});
   });
 
   it('서버를 바꾸면 모든 칸이 저마다의 토큰으로 앞 서버에서 끝나고, 남는 것이 없다 (I-15)', async () => {
@@ -573,19 +598,17 @@ describe('한 칸의 일은 그 칸에서 끝난다', () => {
   });
 });
 
-describe('적는 차례: 토큰 → 서버 고정 → 장부', () => {
-  it('서버 고정을 적지 못하면 장부도 적지 않는다. 다시 켜면 여전히 로그인되어 있다', async () => {
+describe('적는 차례: 토큰 → 사람의 표 → 세션 기록 → 장부', () => {
+  it('표를 적지 못하면 세션 기록과 장부도 적지 않는다. 다시 켜면 로그인을 묻는다', async () => {
     const allow = keychainRefuses('setGenericPassword', service => service === PIN);
     setServerBase(BASE_URL);
-    await login(emailOf(A), 'pw');
+    await login(emailOf(A), crypto.randomUUID());
     copyAccountFace(A.workspaceId, {name: '우리 팀', slug: 'team', iconUrl: null});
     await quiet();
-    expect([ledgerOnDisk(), kept()]).toEqual([[], {[TOKEN]: 'refresh-p1a-1'}]);
-    await start();
-    expect([shown(), getRefreshToken()]).toEqual([A.displayName, 'refresh-p1a-1']);
+    expect([shown(), ledgerOnDisk(), mmkv.has(META)]).toEqual([A.displayName, [], false]);
     allow();
     await start();
-    expect([ledgerOnDisk(), kept()[PIN]]).toEqual([[`1 ${A.displayName} ok`], BASE_URL]);
+    expect([shown(), getRefreshToken()]).toEqual([null, null]);
   });
 
   it('둘째 칸의 항목을 적지 못하면 장부에도 없다: 다시 켠 폰에 열 수 없는 줄이 서지 않는다', async () => {

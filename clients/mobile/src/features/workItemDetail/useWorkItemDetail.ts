@@ -1,3 +1,4 @@
+import {captureSlotGeneration} from '../../storage/secureSession';
 import {getProject, listProjectWork, projectQueryKeys} from '@momo/core/features/projects/api';
 import {getWorkLinks, getWorkSteps, type WorkSteps} from '@momo/core/features/projects/steps';
 import {
@@ -111,17 +112,20 @@ export type WorkItemChange = {kind: 'close'; state: 'done' | 'cancelled'} | {kin
 export function useWorkItemChange(workspaceId: string, number: number) {
   const client = useQueryClient();
   return useMutation({
+    onMutate: () => captureSlotGeneration(),
     mutationFn: (change: WorkItemChange): Promise<WorkItem | null> =>
       change.kind === 'close'
         ? closeWorkItem(workspaceId, number, change.state)
         : setWorkItemAssignee(workspaceId, number, change.memberId),
-    onSuccess: item => {
+    onSuccess: (item, _change, stillHere) => {
+      if (!stillHere?.()) return;
       if (item !== null) client.setQueryData(workItemQueryKeys.one(workspaceId, number), item);
       void client.invalidateQueries({queryKey: workItemQueryKeys.lists(workspaceId)});
       void client.invalidateQueries({queryKey: workItemQueryKeys.events(workspaceId, number)});
     },
     // 거절(403) · 이미 닫힘(409) 뒤에는 화면의 업무가 낡았을 수 있다 — 다시 읽어 지금 상태 · 권한으로 줄을 다시 세운다.
-    onError: () => {
+    onError: (_error, _change, stillHere) => {
+      if (!stillHere?.()) return;
       void client.invalidateQueries({queryKey: workItemQueryKeys.one(workspaceId, number)});
     },
   });

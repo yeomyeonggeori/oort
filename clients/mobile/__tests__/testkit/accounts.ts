@@ -1,6 +1,8 @@
 import type {LoginResponse, Member} from '@momo/core/lib/api';
 
+import {__resetAskBooks} from '../../src/features/quickAsk/askBook';
 import {__forgetParkedPushFetchToken} from '../../src/push/pushFetchSession';
+import {__resetPushLeaving} from '../../src/push/pushOwner';
 import {__resetAccountStage} from '../../src/session/accountMove';
 import {__resetSessionStore, keychainSettled} from '../../src/storage/secureSession';
 import {__resetServerBaseCache} from '../../src/storage/serverBase';
@@ -22,7 +24,7 @@ export const person = (n: number, seat = 'a'): Member =>
 export const emailOf = (who: Member): string => `${who.handle}@example.com`;
 
 export type Reply = {status: number; body?: unknown};
-type Special = (call: {who: string; method: string; path: string}) => Promise<Reply | undefined> | Reply | undefined;
+type Special = (call: {who: string; method: string; path: string; body: Record<string, string>}) => Promise<Reply | undefined> | Reply | undefined;
 
 export interface AccountServer {
   /** `사람 방법 주소` 의 차례. 토큰이 없으면 `-`, 다른 서버로 갔으면 그 주소가 앞에 붙는다. */
@@ -32,6 +34,8 @@ export interface AccountServer {
   special: Special;
   /** 이 사람의 로그인을 서버에서 끝낸다. */
   end(who: Member): void;
+  /** 로그인 말고 다른 길(초대 · 기기 연결)의 답에 쓸 새 로그인 하나. */
+  issue(who: Member): LoginResponse;
 }
 
 /** `globalThis.fetch` 를 이 서버로 바꾼다. */
@@ -53,6 +57,7 @@ export function accountServer(people: readonly Member[]): AccountServer {
     end(who) {
       for (const [token, held] of owner) if (held.id === who.id) owner.delete(token);
     },
+    issue,
   };
   globalThis.fetch = jest.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -64,7 +69,7 @@ export function accountServer(people: readonly Member[]): AccountServer {
     server.said.push(`${url.origin === BASE_URL ? '' : `${url.origin} `}${who} ${method} ${url.pathname}`);
     const answer = (status: number, body: unknown = {}) =>
       ({status, ok: status < 300, type: 'basic', text: async () => JSON.stringify(body)}) as unknown as Response;
-    const special = await server.special({who, method, path: url.pathname});
+    const special = await server.special({who, method, path: url.pathname, body: sent});
     if (special !== undefined) return answer(special.status, special.body);
     if (url.pathname === '/v1/auth/login') {
       const found = people.find(one => emailOf(one) === sent.email);
@@ -151,6 +156,8 @@ export function forgetProcess(): void {
   __resetServerBaseCache();
   __resetAccountStage();
   __forgetParkedPushFetchToken();
+  __resetPushLeaving();
+  __resetAskBooks();
 }
 
 /** 새 폰. */

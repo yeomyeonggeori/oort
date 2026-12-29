@@ -18,6 +18,8 @@ import {
 } from "./api";
 import { AccountOriginRefused } from "./accountSet";
 import { AuthRedirectRefused, NetworkError } from "./http";
+import { AccountWorkspaceRefused } from "./requestBinding";
+import { listProjects } from "../features/projects/api";
 import { listReminders } from "../features/reminders/api";
 import { fetchProviderLink } from "../features/settings/api";
 import { listMemoryDigests } from "../features/memory/api";
@@ -37,6 +39,8 @@ let base = OTHER;
 let fetchMock: ReturnType<typeof vi.fn>;
 /** The access token the session answers; null = a request that carries none. */
 let access: string | null = "at-a";
+/** What the host says the token was issued for; undefined = a host that does not say. */
+let issuedFor: string | undefined;
 
 function session(): SessionPort {
   return {
@@ -52,12 +56,14 @@ function session(): SessionPort {
     markAuthExpired: () => {},
     clearSession: () => {},
     accountOrigin: () => PINNED,
+    ...(issuedFor === undefined ? {} : { accountWorkspace: () => issuedFor ?? null }),
   };
 }
 
 beforeEach(() => {
   base = OTHER;
   access = "at-a";
+  issuedFor = undefined;
   installCoreHost({
     apiBase: () => base,
     absoluteApiBase: () => base,
@@ -125,6 +131,41 @@ describe("I-1 — a token never leaves for another origin", () => {
   it("the refresh token in a rotation's body is not posted to another origin", async () => {
     await expect(refreshSessionOutcome()).resolves.toBe("unreachable");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("I-2 — a token is not spent on another workspace (#4289)", () => {
+  const install = (next: string) => {
+    issuedFor = next;
+    installCoreHost({ apiBase: () => base, absoluteApiBase: () => base, buildMode: () => "test", session: session() });
+  };
+  const naming = readSites.filter(([name]) => !/단발|authedRequest\)|settings|deviceLink|실시간/.test(name));
+
+  it.each(naming)("%s: refused before the network", async (_name, call) => {
+    base = PINNED;
+    install("00000000-0000-0000-0000-0000000000b2");
+    await expect(call()).rejects.toBeInstanceOf(AccountWorkspaceRefused);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(naming)("%s: goes out for the token's own workspace, whatever the case of its id", async (_name, call) => {
+    base = PINNED;
+    install(WS.toUpperCase());
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ token: "t", items: [] }), { status: 200 }));
+    await call().catch(() => {});
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it("a read of two steps whose account was left in between: the second step is not sent with the next account's token", async () => {
+    base = PINNED;
+    install(WS);
+    fetchMock.mockImplementation(async () => {
+      access = "at-b";
+      install("00000000-0000-0000-0000-0000000000b2");
+      return new Response(JSON.stringify({ projects: [], nextCursor: null }), { status: 200 });
+    });
+    await expect(listProjects(WS)).rejects.toBeInstanceOf(AccountWorkspaceRefused);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 

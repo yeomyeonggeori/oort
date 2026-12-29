@@ -1,5 +1,6 @@
 import type {Member} from '@momo/core/lib/api';
 import {ApiError} from '@momo/core/lib/api';
+import {createDeferred} from '@momo/core/testkit';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
@@ -8,13 +9,16 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {TEAM_QUERY_KEY} from '../src/features/aiConnect/AiConnectCard';
+import {CreateForm} from '../src/features/workspace/add/AddForms';
 import {WorkspacePages} from '../src/features/workspace/add/WorkspacePages';
+import {ACTIVATE_PX} from '../src/nav/edgeSwipe';
 import type {WorkspacePage} from '../src/nav/state';
 import {AccountsOverride, type AccountFailure, type AccountsDoor} from '../src/session/accounts';
 import {SessionProvider} from '../src/session/useSession';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {accountsDoor} from './fixtures/accountsDoor';
+import {finger, pane} from './fixtures/finger';
 import {releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
 
 // =============================================================================
@@ -23,6 +27,7 @@ import {releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
 //   - 다른 서버의 초대는 아무것도 보내지 않고 그 자리에서 말한다.
 //   - 비밀번호는 로그인 화면과 같은 규칙이고, 틀렸다는 답이면 비운다.
 //   - 만든 뒤 들어가기가 안 되어도 다시 만들지 않는다.
+//   - 보낸 답을 기다리는 동안에는 뒤로 가지 않는다: 떠난 뒤에 온 답이 보던 화면을 바꾸거나, 안 된 까닭이 사라지지 않게.
 // =============================================================================
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -31,7 +36,7 @@ const CODE = 'Invite-Code-0123456789abcdef';
 const SELF: Member = {id: '11111111-1111-4111-8111-111111111111', workspaceId: WS, kind: 'human', displayName: '한지후', handle: 'jihu'};
 
 type Answer = {status: number; body: unknown};
-let answers: Record<string, () => Answer>;
+let answers: Record<string, () => Answer | Promise<Answer>>;
 let sent: {method: string; url: string; body: string}[];
 let client: QueryClient;
 
@@ -51,7 +56,7 @@ beforeEach(async () => {
     sent.push({method, url, body: String(init?.body ?? '')});
     const answer = answers[`${method} ${url.replace(HERE, '')}`];
     if (answer === undefined) throw new TypeError('Network request failed');
-    const {status, body} = answer();
+    const {status, body} = await answer();
     return {ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body), headers: {get: () => 'application/json'}};
   }) as unknown as typeof fetch;
   client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: Infinity, staleTime: Infinity}}});
@@ -187,7 +192,8 @@ describe('초대로 참여', () => {
     expect(lockedOf('workspace-join-submit')).toBe(true);
     await type('workspace-password', 'a-new-example');
     await press('workspace-join-submit');
-    expect(door.addByInvite).toHaveBeenCalledWith({code: CODE, email: 'jihu@example.com', password: 'a-new-example', server: HERE});
+    // 이름은 묻지 않고, 지금 이 계정에서 쓰는 이름을 넘긴다. 이메일에서 짓지 않는다.
+    expect(door.addByInvite).toHaveBeenCalledWith({code: CODE, email: 'jihu@example.com', password: 'a-new-example', displayName: '한지후', server: HERE});
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
@@ -201,6 +207,7 @@ describe('초대로 참여', () => {
   it('다른 서버의 초대면 칸이 서지 않고, 아무것도 보내지 않는다', async () => {
     const door = await open(link('https://other.example.com'));
     expect(screen.getByTestId('workspace-invite-problem')).toHaveTextContent('이 앱은 지금 한 서버의 워크스페이스만 함께 써요.');
+    expect(screen.queryByTestId('workspace-email')).toBeNull();
     expect(screen.queryByTestId('workspace-password')).toBeNull();
     expect(screen.queryByTestId('workspace-join-submit')).toBeNull();
     expect(door.addByInvite).not.toHaveBeenCalled();
@@ -208,10 +215,13 @@ describe('초대로 참여', () => {
   });
 
   it('붙여 넣은 링크는 바로 읽고, 치는 글은 「이동」 을 눌러야 읽는다', async () => {
-    await open({kind: 'add'});
+    const door = await open({kind: 'add'});
     await press('workspace-add-join');
     await type('workspace-invite-input', `여기로 오세요 ${HERE}/join?code=${CODE} 내일 봐요`);
     expect(screen.getByTestId('workspace-invite-server')).toHaveTextContent('team.example.com 초대');
+    await type('workspace-password', 'a-new-example');
+    await press('workspace-join-submit');
+    expect(door.addByInvite).toHaveBeenCalledWith(expect.objectContaining({code: CODE, displayName: '한지후'}));
     await press('workspace-invite-clear');
     let typed = '';
     for (const letter of 'team') {
@@ -246,6 +256,72 @@ describe('초대로 참여', () => {
     expect(JSON.stringify(screen.toJSON())).not.toContain('has expired');
     expect(screen.getByTestId('workspace-password').props.value).toBe('a-new-example');
     expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it('이미 쓰인 초대면 무엇을 받아야 하는지 말한다: 「로그인하세요」 라고만 하면 적을 영문 이름을 알 길이 없다', async () => {
+    await open(link(HERE), accountsDoor({
+      addByInvite: jest.fn(async () => ({ok: false, reason: 'refused', cause: new ApiError(409, 'invite code was already redeemed by this member')})) as never,
+    }));
+    await type('workspace-password', 'a-new-example');
+    await press('workspace-join-submit');
+    expect(failure()).toHaveTextContent('이미 이 초대로 가입한 계정이에요. 초대한 사람에게 워크스페이스의 영문 이름이나 새 초대를 받아 주세요.');
+  });
+});
+
+describe('보내는 동안', () => {
+  const slow = createDeferred<never>();
+  const steps: [string, string, string, () => Promise<void>, string][] = [
+    ['초대로 참여', 'join', 'workspace-join', async () => type('workspace-invite-input', `${HERE}/join?code=${CODE}`), 'workspace-join-submit'],
+    ['이미 계정이 있어요', 'sign-in', 'workspace-sign-in', async () => type('workspace-slug', 'paper-boat'), 'workspace-sign-in-submit'],
+    ['새 워크스페이스 만들기', 'create', 'workspace-create', async () => {
+      await type('workspace-name', '겨울 공방');
+      await type('workspace-slug', 'winter-studio');
+    }, 'workspace-create-submit'],
+  ];
+  /** 왼쪽 끝에서 민 손가락을 이 층이 가져갔는가. 놓지는 않는다. */
+  const swipes = (): boolean => {
+    const touch = finger(pane('workspace-add-step'));
+    touch.down(6, 400);
+    return touch.move(6 + ACTIVATE_PX, 400);
+  };
+
+  it.each(steps)('%s: ‹ · 밀기 · 화면을 읽어 주는 기능의 뒤로가 모두 쉰다. 안 됐으면 까닭이 서고 다시 갈 수 있다', async (_, row, form, fill, submit) => {
+    const answer = createDeferred<{ok: false; reason: 'unreachable'}>();
+    const waits = jest.fn(() => answer.promise) as never;
+    answers['POST /v1/workspaces'] = async () => {
+      await answer.promise;
+      return {status: 500, body: {}};
+    };
+    await open({kind: 'add'}, accountsDoor({addByInvite: waits, addByLogin: waits}));
+    await press(`workspace-add-${row}`);
+    await fill();
+    if (row !== 'create') await type('workspace-password', 'a-new-example');
+    await press(submit);
+    expect(lockedOf(`${form}-back`)).toBe(true);
+    await press(`${form}-back`);
+    await act(async () => {
+      fireEvent(screen.getByTestId(form), 'accessibilityEscape');
+    });
+    expect([swipes(), screen.getByTestId(form)]).toEqual([false, expect.anything()]);
+    await act(async () => answer.resolve({ok: false, reason: 'unreachable'}));
+    expect(failure()).toBeTruthy();
+    expect([lockedOf(`${form}-back`), swipes()]).toEqual([false, true]);
+    await press(`${form}-back`);
+    expect(screen.queryByTestId(form)).toBeNull();
+  });
+
+  it('만든 뒤 들어가는 장도 그렇다', async () => {
+    answers['POST /v1/workspaces'] = () => ({status: 201, body: {workspaceId: 'ws-new', name: '겨울 공방', slug: 'winter-studio'}});
+    await open({kind: 'add'}, accountsDoor({addByLogin: jest.fn(() => slow.promise) as never}));
+    await press('workspace-add-create');
+    await type('workspace-name', '겨울 공방');
+    await type('workspace-slug', 'winter-studio');
+    await press('workspace-create-submit');
+    expect(lockedOf('workspace-made-back')).toBe(false);
+    await type('workspace-password', 'a-new-example');
+    await press('workspace-made-submit');
+    await press('workspace-made-back');
+    expect([lockedOf('workspace-made-back'), swipes(), screen.getByTestId('workspace-made')]).toEqual([true, false, expect.anything()]);
   });
 });
 
@@ -315,6 +391,26 @@ describe('새 워크스페이스 만들기', () => {
   };
   const made = () => sent.filter(one => one.method === 'POST' && one.url.endsWith('/v1/workspaces'));
 
+  it('만들기를 두 번 눌러도 한 번만 보내고 떠난 뒤에는 다음 장을 열지 않는다', async () => {
+    const wait = createDeferred<Answer>();
+    const onMade = jest.fn();
+    answers['POST /v1/workspaces'] = () => wait.promise;
+    const form = render(<CreateForm onMade={onMade} onBack={onBack} />);
+    await type('workspace-name', '겨울 공방');
+    await type('workspace-slug', 'winter-studio');
+    const submit = screen.getByTestId('workspace-create-submit');
+    await act(async () => {
+      fireEvent.press(submit);
+      fireEvent.press(submit);
+    });
+    expect(made()).toHaveLength(1);
+    form.unmount();
+    await act(async () => {
+      wait.resolve({status: 201, body: {workspaceId: 'ws-made', slug: 'winter-studio', name: '겨울 공방'}});
+    });
+    expect(onMade).not.toHaveBeenCalled();
+  });
+
   it('영문 이름은 비어 있고, 쓸 수 없는 모양이면 눌리지 않는다', async () => {
     await open({kind: 'add'});
     await press('workspace-add-create');
@@ -336,12 +432,15 @@ describe('새 워크스페이스 만들기', () => {
     await press('workspace-create-submit');
     expect(screen.getByText('겨울 공방')).toBeTruthy();
     expect(onBack).not.toHaveBeenCalled();
-    await type('workspace-password', 'example');
+    const password = crypto.randomUUID();
+    await type('workspace-password', password);
+    expect(screen.getByTestId('workspace-password').props.secureTextEntry).toBe(true);
+    expect([...mmkvStore.values()].some(value => value.includes(password))).toBe(false);
     await press('workspace-made-submit');
     expect(failure()).toHaveTextContent(/서버에 닿지 못했어요/);
     await press('workspace-made-submit');
     expect(login).toHaveBeenCalledTimes(2);
-    expect(login).toHaveBeenLastCalledWith({workspace: 'ws-made', email: 'jihu@example.com', password: 'example'});
+    expect(login).toHaveBeenLastCalledWith({workspace: 'ws-made', email: 'jihu@example.com', password});
     expect(made()).toHaveLength(1);
     expect(onBack).toHaveBeenCalledTimes(1);
   });

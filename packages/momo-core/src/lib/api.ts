@@ -2031,6 +2031,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return responseRecord(res.json<unknown>()) as T;
 }
 
+/**
+ * How a JSON call goes out. The default reads the account on screen when it is
+ * called; a caller whose work takes several steps hands in one that is bound to
+ * the account that started it (ADR-0227 I-2), so a later step cannot carry
+ * another account's token.
+ */
+export type JsonRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
+
+/** The answer's error envelope as an `ApiError`, for a requester of one's own. */
+export function apiErrorOf(res: HttpResponse): ApiError {
+  return parseError(res);
+}
+
 /** Login / join / PATCH members/me `member` object. */
 export function memberFromWire(value: unknown): Member {
   const kind = str(value, "kind");
@@ -2382,6 +2395,28 @@ export async function redeemDeviceLink(
   device: { name: string; platform: string }
 ): Promise<DeviceLinkRedeemResult> {
   const base = apiBase();
+  const result = await exchangeDeviceLink(token, device, base);
+  if (result.pendingSas) {
+    // A held session is not adopted yet, but it is the redeeming server's all
+    // the same: when the device already points elsewhere it is never activated.
+    refuseIfServerMoved(result.session, base);
+  } else {
+    adoptSignIn(result.session, base);
+  }
+  return result;
+}
+
+/**
+ * POST /v1/auth/device-link/redeem WITHOUT adopting the answer (ADR-0227 D8 ·
+ * I-8): the QR analogue of `authenticate`. A phone that still holds other
+ * accounts seats the session itself. `base` is the server the voucher goes to
+ * and the caller admits its origin first (I-15). Nothing is stored here.
+ */
+export async function exchangeDeviceLink(
+  token: string,
+  device: { name: string; platform: string },
+  base: string
+): Promise<DeviceLinkRedeemResult> {
   const res = await rawRequest(
     "/v1/auth/device-link/redeem",
     {
@@ -2400,15 +2435,7 @@ export async function redeemDeviceLink(
     true
   );
   if (!res.ok) throw parseError(res);
-  const result = deviceLinkRedeemFromWire(res.json<unknown>(), base);
-  if (result.pendingSas) {
-    // A held session is not adopted yet, but it is the redeeming server's all
-    // the same: when the device already points elsewhere it is never activated.
-    refuseIfServerMoved(result.session, base);
-  } else {
-    adoptSignIn(result.session, base);
-  }
-  return result;
+  return deviceLinkRedeemFromWire(res.json<unknown>(), base);
 }
 
 /**
@@ -2764,15 +2791,19 @@ export interface OpenedDirectMessage {
  * 부르기 칸에 둔 내 에이전트 (ADR-0239 D7). `null` 은 공간의 기본(코메토)이다. 읽을 때마다 서버가 지금도 고를 수 있는 에이전트인지 다시 보므로 떠난 ·
  * 보관된 에이전트는 `null` 로 온다. 길이 없는 옛 서버는 404 다.
  */
-export function fetchMainAgent(workspaceId: string): Promise<string | null> {
-  return request<{ agentMemberId: string | null }>(
+export function fetchMainAgent(workspaceId: string, ask: JsonRequest = request): Promise<string | null> {
+  return ask<{ agentMemberId: string | null }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`
   ).then((answer) => answer.agentMemberId ?? null);
 }
 
 /** 고른다. 지금 고를 수 없는 에이전트는 404 다. */
-export function setMainAgent(workspaceId: string, agentMemberId: string | null): Promise<string | null> {
-  return request<{ agentMemberId: string | null }>(
+export function setMainAgent(
+  workspaceId: string,
+  agentMemberId: string | null,
+  ask: JsonRequest = request
+): Promise<string | null> {
+  return ask<{ agentMemberId: string | null }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/members/me/main-agent`,
     { method: "PUT", body: JSON.stringify({ agentMemberId }) }
   ).then((answer) => answer.agentMemberId ?? null);
@@ -6686,9 +6717,10 @@ export function workSpawnBody(body: WorkSpawnBody): WorkSpawnBody {
 
 export async function postWorkSpawn(
   workspaceId: string,
-  body: WorkSpawnBody
+  body: WorkSpawnBody,
+  ask: JsonRequest = request
 ): Promise<WorkSpawnResult> {
-  return request<WorkSpawnResult>(
+  return ask<WorkSpawnResult>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-spawns`,
     { method: "POST", body: JSON.stringify(workSpawnBody(body)) }
   );

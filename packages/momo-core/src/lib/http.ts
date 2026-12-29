@@ -23,6 +23,8 @@
 // expects, so a cancelled query is not reported as a broken network.
 // =============================================================================
 
+import { absoluteApiBase } from "../runtime/host";
+import { originOfRequestUrl } from "./accountSet";
 import type { LocaleService } from "../i18n/context";
 import type { MessageKey } from "../i18n/generated/messages";
 import type { MessageRef, PlainMessageKey } from "../i18n/keys";
@@ -381,12 +383,17 @@ export async function fetchWithDeadline(
   // whose body carries the credential declares it with `redirect: "manual"`.
   const authed = new Headers(init.headers).has("Authorization") || init.redirect === "manual";
   try {
+    const sentTo = authed ? originOfRequestUrl(url, "") ?? originOfRequestUrl(url, absoluteApiBase()) : null;
     const res = await fetch(url, {
       ...init,
       ...(authed ? { redirect: "manual" as RequestRedirect } : {}),
       signal: controller.signal,
     });
     if (authed && (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400))) {
+      throw new AuthRedirectRefused();
+    }
+    // Native fetch can expose only the final response even with manual redirects.
+    if (authed && res.url && (sentTo === null || originOfRequestUrl(res.url, "") !== sentTo)) {
       throw new AuthRedirectRefused();
     }
     // Still under the same signal: a body that stalls after the headers is the

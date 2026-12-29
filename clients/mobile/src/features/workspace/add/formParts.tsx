@@ -18,15 +18,17 @@ import {useStyles} from '../../../design/theme';
 import {SAFE_GUTTER, space, WORKSPACE_PANE, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
-import {useLayerClose} from '../../../nav/EdgeSwipeBack';
+import {useHoldEdgeSwipe, useLayerClose} from '../../../nav/EdgeSwipeBack';
 import {Canvas} from '../../../shell/ShellChrome';
 
 // 「추가」 장들이 함께 쓰는 틀과 칸 (#4289, 확정 시안 phone-home-3 의 `hm-page`).
 
 /** 장 하나: 머리의 ‹ 와 제목, 그 아래 굴러가는 몸. 닫을 때는 층의 움직임을 쓴다. */
-export function AddPage({title, onBack, children, testID}: {
+export function AddPage({title, onBack, busy = false, children, testID}: {
   title: string;
   onBack: () => void;
+  /** 보낸 답을 기다린다. 이미 시작한 일이라 뒤로 가도 멈추지 않는다: 떠난 뒤에 온 답은 보던 화면을 바꾸고, 안 된 까닭은 말할 자리가 없다. 그래서 뒤로가 쉰다. */
+  busy?: boolean;
   children: React.ReactNode;
   testID: string;
 }): React.JSX.Element {
@@ -35,6 +37,7 @@ export function AddPage({title, onBack, children, testID}: {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotionRef();
   const goBack = useLayerClose() ?? onBack;
+  useHoldEdgeSwipe(busy);
   const scroll = useRef<ScrollView>(null);
   // 단추가 늘 칸 바로 아래에 있다. 자판이 다 올라오면 끝까지 내려, 적는 칸과 단추가 함께 보인다. 다 보이면 움직이지 않는다.
   useEffect(() => {
@@ -42,12 +45,12 @@ export function AddPage({title, onBack, children, testID}: {
     return () => shown.remove();
   }, [reduceMotion]);
   return (
-    <View style={styles.root} onAccessibilityEscape={goBack} testID={testID}>
+    <View style={styles.root} onAccessibilityEscape={() => (busy ? undefined : goBack())} testID={testID}>
       <Canvas>
         <Screen onCanvas>
           <PageHeader
             title={title}
-            back={{label: formatMessage('auth.navigation.back'), onPress: goBack, testID: `${testID}-back`}}
+            back={{label: formatMessage('auth.navigation.back'), onPress: goBack, disabled: busy, testID: `${testID}-back`}}
             titleTestID={`${testID}-title`}
           />
           <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

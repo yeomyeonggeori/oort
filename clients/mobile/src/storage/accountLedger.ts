@@ -40,6 +40,8 @@ let loaded = false;
 let foreign = false;
 /** 비밀이 적힌 것을 아직 보지 못한 줄의 세대. 이 줄들은 디스크에 없다. */
 const unsure = new Set<string>();
+/** 새 줄을 다 적을 때까지 디스크에는 그 칸에 적혀 있던 줄이 선다: 앞사람의 「지우는 중」 줄이거나, 돌아온 사람의 앞 줄이다(I-5). */
+const covered = new Map<string, LedgerRow>();
 
 function parseFaces(raw: string): Faces {
   const value = (JSON.parse(raw) as {faces?: unknown}).faces;
@@ -82,13 +84,14 @@ export function ledgerIsForeign(): boolean {
   return foreign;
 }
 
-function keep(): void {
-  if (foreign) return;
+function keep(): boolean {
+  if (foreign) return false;
   try {
-    const rows = (ledger?.rows ?? []).filter(row => !unsure.has(row.generation));
+    // 「지우는 중」 은 늘 적는다. 비밀을 보지 못한 줄이어도 그 칸에 무엇이 적히다 만 것인지 모른다.
+    const rows = (ledger?.rows ?? []).flatMap(row => (unsure.has(row.generation) && !row.removing ? (covered.get(row.generation) ?? []) : row));
     if (ledger === null || rows.length === 0) {
       nonSecretStore().remove(NON_SECRET_KEYS.accountLedger);
-      return;
+      return nonSecretStore().getString(NON_SECRET_KEYS.accountLedger) === undefined;
     }
     // 나가는 사람과 로그인이 끝난 사람의 이름은 적지 않는다. 목록을 볼 계정이 하나도 없으면 어디였는지(이름 · 그림)도 적지 않는다: 로그인이 모두 끝난 폰에는 번호만 남는다(#4253).
     const signedIn = (row: LedgerRow) => row.state === 'ok' && !row.removing;
@@ -99,44 +102,53 @@ function keep(): void {
       workspaceName: row.removing || !watched ? undefined : row.workspaceName,
     }));
     const known = Object.entries(faces).filter(([generation]) => lines.some(line => line.generation === generation && line.workspaceName !== undefined));
-    nonSecretStore().set(
-      NON_SECRET_KEYS.accountLedger,
-      JSON.stringify({
-        ...ledger,
-        rows: lines,
-        ...(known.length === 0 ? {} : {faces: Object.fromEntries(known)}),
-        ...(rows.some(row => row.generation === bell) ? {push: bell} : {}),
-      }),
-    );
+    const raw = JSON.stringify({
+      ...ledger,
+      rows: lines,
+      ...(known.length === 0 ? {} : {faces: Object.fromEntries(known)}),
+      ...(rows.some(row => row.generation === bell) ? {push: bell} : {}),
+    });
+    nonSecretStore().set(NON_SECRET_KEYS.accountLedger, raw);
+    return nonSecretStore().getString(NON_SECRET_KEYS.accountLedger) === raw;
   } catch {
-    // 이번 실행은 메모리의 장부로 간다. 다음에 켤 때는 첫 칸의 로그인만 남는다.
+    return false;
   }
 }
 
 /** 새 줄이 든 장부. `generation` 의 줄은 그 비밀이 적힌 것을 볼 때까지(`sureOf`) 메모리에만 있다. */
 export function holdLedger(next: AccountLedger, generation: string): void {
   load();
+  const seat = next.rows.find(row => row.generation === generation);
+  const before = seat === undefined ? null : rowOf(ledger, seat.slot);
+  const written = before === null ? undefined : before.removing || !unsure.has(before.generation) ? before : covered.get(before.generation);
+  if (written !== undefined) covered.set(generation, written);
   ledger = next;
   unsure.add(generation);
 }
 
 /** 그 줄의 비밀이 적힌 것을 보았다: 이제 디스크에도 있다. */
-export function sureOf(generation: string): void {
-  if (unsure.delete(generation)) keep();
+export function sureOf(generation: string): boolean {
+  if (!unsure.delete(generation)) return true;
+  if (!keep()) {
+    unsure.add(generation);
+    return false;
+  }
+  covered.delete(generation);
+  return true;
 }
 
 /** 비밀을 기다릴 것이 없는 바뀜: 지우는 중 · 로그인이 끝남 · 마지막에 보던 칸 · 이름의 사본. */
-export function putLedger(next: AccountLedger | null): void {
+export function putLedger(next: AccountLedger | null): boolean {
   load();
   ledger = next === null || next.rows.length === 0 ? null : next;
-  keep();
+  return keep();
 }
 
 /** 그 줄의 로그인이 끝났고, 그 사람의 것도 지웠다. 줄은 같은 사람을 기다리며 남지만 사람의 이름은 함께 나간다(#4253). */
-export function restLine(slot: number): void {
+export function restLine(slot: number): boolean {
   const row = rowOf(accountLedger(), slot);
-  if (row === null) return;
-  putLedger(withRow(ledger, {...row, state: 'reauth', displayName: undefined}));
+  if (row === null) return true;
+  return putLedger(withRow(ledger, {...row, state: 'reauth', displayName: undefined}));
 }
 
 /**
@@ -185,11 +197,12 @@ export function copyFace(slot: number, workspaceId: string, {name, slug, iconUrl
 }
 
 interface Seated {
+  /** 나가는 칸은 그 비밀이 다 지워질 때까지 「지우는 중」 으로 여기 남는다. */
   readonly ledger: AccountLedger;
   readonly row: LedgerRow;
   /** 이 칸에 있던 다른 계정. 그 사람의 것은 새 사람이 들어서기 전에 비워야 한다(I-5). */
   readonly replaced: LedgerRow | null;
-  /** 함께 있을 수 없게 된 다른 칸: 같은 워크스페이스거나 다른 서버다(D1 · I-15). 장부에서는 이미 빠졌다. */
+  /** 함께 있을 수 없게 된 다른 칸: 같은 워크스페이스거나 다른 서버다(D1 · I-15). */
   readonly displaced: readonly LedgerRow[];
 }
 
@@ -203,11 +216,13 @@ export function seatSignIn(
 ): Seated {
   const previous = rowOf(before, slot);
   const returns = previous !== null && !previous.removing && sameAccount(previous, identity);
+  // 이미 나가는 칸은 누구와 함께 있을 수 있는지를 정하지 않는다
+  const staying = before === null ? null : {...before, rows: before.rows.filter(other => other.slot === slot || !other.removing)};
   let next: AccountLedger;
   if (slot === FIRST_SLOT) {
-    next = reconcileFirstSlot(before, {kind: 'present', identity}, fresh, false, true).ledger ?? before!;
+    next = reconcileFirstSlot(staying, {kind: 'present', identity}, fresh, false, true).ledger ?? staying!;
   } else {
-    next = withRow(before, {
+    next = withRow(staying, {
       slot,
       generation: returns ? previous.generation : fresh.generation,
       ...identity,
@@ -221,11 +236,12 @@ export function seatSignIn(
     }
   }
   const row: LedgerRow = {...rowOf(next, slot)!, base: identity.base, displayName};
+  const leaving = (before?.rows ?? []).filter(other => rowOf(next, other.slot) === null);
   return {
-    ledger: {...withRow(next, row), lastSlot: slot},
+    ledger: leaving.reduce<AccountLedger>((kept, other) => withRow(kept, {...other, removing: true}), {...withRow(next, row), lastSlot: slot}),
     row,
     replaced: previous === null || previous.removing || returns ? null : previous,
-    displaced: (before?.rows ?? []).filter(other => other.slot !== slot && rowOf(next, other.slot) === null),
+    displaced: leaving.filter(other => !other.removing),
   };
 }
 
@@ -237,4 +253,5 @@ export function __resetAccountLedger(): void {
   loaded = false;
   foreign = false;
   unsure.clear();
+  covered.clear();
 }

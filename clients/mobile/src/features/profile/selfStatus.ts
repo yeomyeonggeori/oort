@@ -1,3 +1,4 @@
+import {captureSlotGeneration} from '../../storage/secureSession';
 import {
   setPresenceStatus,
   uuidEq,
@@ -173,7 +174,9 @@ export function useSetPresence(workspaceId: string, selfId: string) {
   return useMutation({
     mutationFn: (write: PresenceWrite) => setPresenceStatus(workspaceId, write),
     onMutate: async (write: PresenceWrite) => {
+      const holds = captureSlotGeneration();
       await client.cancelQueries({queryKey: key});
+      if (!holds()) throw new Error('Account changed');
       const previous = client.getQueryData<RosterMember[]>(key);
       const previousSelf = previous?.find(row => uuidEq(row.id, selfId));
       const serverConfirmedAtSeq =
@@ -181,10 +184,10 @@ export function useSetPresence(workspaceId: string, selfId: string) {
       client.setQueryData<RosterMember[]>(key, rows =>
         patchSelf(rows, selfId, write),
       );
-      return {previousSelf, serverConfirmedAtSeq};
+      return {holds, previousSelf, serverConfirmedAtSeq};
     },
     onError: (_error, _write, context) => {
-      if (!context?.previousSelf) return;
+      if (!context?.holds() || !context.previousSelf) return;
       if (
         getRosterServerSnapshot(workspaceId).confirmedAtSeq >
         context.serverConfirmedAtSeq
@@ -196,6 +199,7 @@ export function useSetPresence(workspaceId: string, selfId: string) {
       );
     },
     onSettled: (_data, _error, write, context) => {
+      if (!context?.holds()) return;
       void client.invalidateQueries({queryKey: key});
       // 방해 금지에 들어가거나 나오면 서버가 알림 일시 중지를 함께 바꾼다(증보 2). 규칙을
       // 다시 읽지 않으면 스위치가 옛 값(꺼짐)으로 남아 멈춘 알림을 숨긴다. 쓰는 것이 아니라
@@ -255,7 +259,9 @@ export function usePauseNotifications(workspaceId: string) {
         change.paused ? {dnd: true, dndUntilMs: change.untilMs} : {dnd: false},
       ),
     onMutate: async (change: PauseChange) => {
+      const holds = captureSlotGeneration();
       await client.cancelQueries({queryKey: key});
+      if (!holds()) throw new Error('Account changed');
       const previous = client.getQueryData<NotificationRules>(key);
       if (previous) {
         // 꺼지면 기한도 사라진다(서버가 지운다). 켜면 고른 기한이 옛 기한을 덮는다.
@@ -264,13 +270,13 @@ export function usePauseNotifications(workspaceId: string) {
         else delete next.dndUntilMs;
         client.setQueryData<NotificationRules>(key, next);
       }
-      return {previous};
+      return {holds, previous};
     },
     onError: (_error, _change, context) => {
-      if (context?.previous) client.setQueryData(key, context.previous);
+      if (context?.holds() && context.previous) client.setQueryData(key, context.previous);
     },
-    onSuccess: saved => {
-      client.setQueryData(key, saved);
+    onSuccess: (saved, _change, context) => {
+      if (context?.holds()) client.setQueryData(key, saved);
     },
     onSettled: () => {
       inFlightRef.current = false;
@@ -341,16 +347,18 @@ export function usePushKinds(workspaceId: string) {
     mutationFn: (workComplete: boolean) =>
       patchPushKinds(workspaceId, {workComplete}),
     onMutate: async (workComplete: boolean) => {
+      const holds = captureSlotGeneration();
       await client.cancelQueries({queryKey: key});
+      if (!holds()) throw new Error('Account changed');
       const previous = client.getQueryData<PushKinds>(key);
       client.setQueryData<PushKinds>(key, {workComplete});
-      return {previous};
+      return {holds, previous};
     },
     onError: (_error, _next, context) => {
-      if (context?.previous) client.setQueryData(key, context.previous);
+      if (context?.holds() && context.previous) client.setQueryData(key, context.previous);
     },
-    onSuccess: saved => {
-      client.setQueryData(key, saved);
+    onSuccess: (saved, _change, context) => {
+      if (context?.holds()) client.setQueryData(key, saved);
     },
   });
   const kinds = query.data;
