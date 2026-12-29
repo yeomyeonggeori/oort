@@ -42,6 +42,8 @@ it('개인(classification=personal) 비서는 주인에게 「○○ · 나만�
   ];
   const ownView = buildAgentRows({members, channels: [], dms: [], sessions: undefined, formatMessage, viewerId: 'seoyeon'});
   const peerView = buildAgentRows({members, channels: [], dms: [], sessions: undefined, formatMessage, viewerId: 'doyun'});
-  expect(agentRowMeta(ownView[0]).startsWith('이서연 · 나만')).toBe(true);
-  expect(agentRowMeta(peerView[0]).startsWith('이서연 · 활성')).toBe(true);
+  const onlyMe = formatMessage('hostedAgents.invite.scopePersonal');
+  expect(agentRowMeta(ownView[0]).split(' · ').slice(0, 2)).toEqual(['이서연', onlyMe]);
+  expect(agentRowMeta(peerView[0])).toMatch(/^이서연 · /);
+  expect(agentRowMeta(peerView[0])).not.toContain(onlyMe);
 });
