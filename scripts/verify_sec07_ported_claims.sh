@@ -28,7 +28,7 @@ oort_pg_owned_start
 run_ported_file() {
   local file="$1" minimum="$2" out passed
   out="$(mktemp "${TMPDIR:-/tmp}/momo-sec07-ported-out.XXXXXX")"
-  if ! (cd server-rust && cargo test -p momo-server --test "$file" -- --ignored --test-threads=1 --nocapture) 2>&1 | tee "$out"; then
+  if ! (cd server-rust && cargo test -p momo-server --test momo_server_integration "$file::" -- --ignored --test-threads=1 --nocapture) 2>&1 | tee "$out"; then
     rm -f -- "$out"
     return 1
   fi

@@ -6,16 +6,17 @@
 #             (파일 존재·#[ignore] 존재·여섯 영역 모두 ≥1·중복 없음). 빈 선택이 초록이 되는 것을 막는다.
 #   list      선택된 `패키지 타깃` 쌍을 출력(SECURITY_PACK_SHARD 지정 시 해당 조각만).
 #   setup     DATABASE_URL(슈퍼유저)에 마이그레이션 + bootstrap_roles.sql 적용.
+#   build     선택한 시험을 한 번에 짓고 모듈별 실행 목록을 저장한다.
 #   run       선택 시험을 `--ignored --test-threads=1` 로 실행. 타깃마다 `N passed`(N>0)·failed 0 을 요구한다.
 #             기본은 타깃 SECURITY_PACK_JOBS(4)개씩 **동시에**, 타깃마다 템플릿 복제 DB 에서 돈다(#5495). 판정은 타깃마다 남긴
-#             결과 파일과 선택 목록의 집합 대조라서 한 타깃이라도 빠지면 어느 타깃인지 찍고 빨강이다. JOBS=1 은 예전 방식.
+#             결과 파일과 선택 목록의 집합 대조라서 한 타깃이라도 빠지면 어느 타깃인지 찍고 빨강이다. JOBS=1 도 대상마다 DB를 나눈다.
 #             SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2)로 나누면 선택 목록을 줄 순서대로 빠짐·겹침 없이 분할해 돌고(#6389),
 #             SECURITY_PACK_RAN_FILE 이 주어지면 실제로 통과가 확인된 `<패키지>/<타깃>` 목록을 정렬해 기록한다.
 #   negative  이미 setup 된 깨끗한 원본 DB 를 복제해 FORCE 없는 테넌트 테이블 픽스처를 얹고 tenant_catalog_pg 가
 #             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패, #6389).
-#   nightly   선택 밖 PG 시험까지 전부(`--workspace --ignored`) — 야간 잡용. 시험 실행 파일마다 새 DB(템플릿 복제,
+#   nightly   선택 밖 PG 시험까지 전부(`--workspace --ignored`) — 야간 잡용. 모듈마다 새 DB(템플릿 복제,
 #             infra/security-pack/nightly-target-db.sh)에서 돌아 타깃 간 오염이 없다. 끝에 요약(report)을 낸다.
-#             SECURITY_PACK_SHARD=<번호>/<전체> 이면 실행 파일을 이름으로 조각에 나눠 제 몫만 돈다(#7245, 트랙 야간).
+#             SECURITY_PACK_SHARD=<번호>/<전체> 이면 모듈 이름으로 조각에 나눠 제 몫만 돈다(#7245, 트랙 야간).
 #             prod_role 따로 실행 · 격리 실행은 조각 1 만 하고, 통과 하한은 MIN_PASSED/(2×전체) 로 낮춘다.
 #   report    야간 로그를 읽어 요약(markdown)·실패 시험 상세·격리 현황을 낸다.
 #             `report <전량 로그> <prod_role 로그> <격리 로그>` — DB·cargo 없이 돌아서 시험할 수 있다.
@@ -31,7 +32,7 @@
 #       SECURITY_PACK_ROOT(기본 레포 루트, 시험 편의), SECURITY_PACK_OUT(로그 디렉터리),
 #       SECURITY_PACK_TODAY(YYYY-MM-DD, 기한 판정용 오늘 — 시험 편의),
 #       SECURITY_PACK_TARGET_DB(0 이면 야간도 한 DB 에서 전부, `run` 도 동시에 못 돌고 차례로 — 진단·시험 편의, 기본 1),
-#       SECURITY_PACK_JOBS(`run` 이 동시에 돌 타깃 수, 기본 4. 1 이면 한 DB 에서 차례로),
+#       SECURITY_PACK_JOBS(`run` 이 동시에 돌 타깃 수, 기본 4. 1 이면 차례로),
 #       SECURITY_PACK_SHARD(`list`·`run`·`nightly` 분할 조각 `<번호>/<전체>`, 예: `1/2`, 기본 미설정=전량),
 #       SECURITY_PACK_REF·SECURITY_PACK_SHA(야간 요약에 적을 참조·커밋 — 다른 가지를 꺼내 돌 때, 기본 GITHUB_REF_NAME·GITHUB_SHA),
 #       SECURITY_PACK_RAN_FILE(`run` 성공 시 통과 확인된 `<패키지>/<타깃>` 정렬 목록을 쓸 파일 경로),
@@ -45,6 +46,7 @@ ROOT="${SECURITY_PACK_ROOT:-$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)}"
 SELECTION="${SECURITY_PACK_SELECTION:-$ROOT/infra/security-pack/selection.txt}"
 OUT="${SECURITY_PACK_OUT:-${TMPDIR:-/tmp}/security-pack}"
 MANIFEST="$ROOT/server-rust/Cargo.toml"
+MODULES="$SCRIPT_DIR/../infra/security-pack/modules.py"
 REQUIRED_DOMAINS="tenant-isolation auth approval push attachment webhook"
 NEG_TABLE="sec03_negative_unforced"
 
@@ -226,7 +228,7 @@ export_pg_env() {
 run_target() {
   local pkg="$1" test="$2" log="$3" line passed failed
   export_pg_env "$DATABASE_URL"
-  cargo test --locked --manifest-path "$MANIFEST" -p "$pkg" --test "$test" -- --ignored --test-threads=1 >"$log" 2>&1 \
+  python3 "$MODULES" run "$OUT" "$pkg" "$test" >"$log" 2>&1 \
     || { tail -n 40 "$log" >&2; die "빨강: $pkg/$test (전체 로그: $log)"; }
   line="$(grep -E '^test result: ' "$log" | tail -n 1)"
   passed="$(printf '%s' "$line" | sed -E 's/.* ([0-9]+) passed.*/\1/')"
@@ -234,33 +236,24 @@ run_target() {
   case "$passed:$failed" in *[!0-9:]*|:*|*:) die "결과 줄을 해석할 수 없어요: $pkg/$test" ;; esac
   [ "$failed" = 0 ] || die "failed=$failed: $pkg/$test"
   [ "$passed" -gt 0 ] || die "0개를 실행했어요(빈 초록): $pkg/$test"
+  grep -Fxq "selected $passed tests" "$log" || die "선택 수와 통과 수가 달라요: $pkg/$test"
+  grep -Fxq "running $passed tests" "$log" || grep -Fxq "running $passed test" "$log" \
+    || die "실행 수와 통과 수가 달라요: $pkg/$test"
   echo "$passed"
 }
 
-# 측정용 출력(#4696). ok 줄의 `seconds` 는 cargo 한 번(컴파일·링크 + 시험 실행)의 합이라 「준비」와 「시험」이
-# 안 갈렸다. cargo 가 로그에 남기는 두 시간을 덧붙여 CI 로그만으로 대상별 고정비를 읽게 한다:
-# build = `Finished … in`(컴파일·링크, `1m 02s` 꼴도 초로), run = libtest `finished in`(시험 실행).
-# 어느 쪽도 판정에 쓰지 않는다. 못 찾으면 `?`.
-log_build_secs() {
-  local v
-  v="$(sed -nE 's/^[[:space:]]*Finished .* in (([0-9]+)m )?([0-9.]+)s$/\2 \3/p' "$1" 2>/dev/null \
-    | tail -n 1 | awk 'NF == 2 { print $1 * 60 + $2; next } NF == 1 { print $1 }')" || true
-  echo "${v:-?}"
-}
 log_run_secs() {
   local v
   v="$(sed -nE 's/^test result: .* finished in ([0-9.]+)s$/\1/p' "$1" 2>/dev/null | tail -n 1)" || true
   echo "${v:-?}"
 }
 
-# 동시에 돌 대상 수(#5495). 1 이거나 SECURITY_PACK_TARGET_DB=0 이면 예전처럼 한 DB 에서 차례로 돈다.
+# 동시에 돌 대상 수(#5495). SECURITY_PACK_TARGET_DB=0 이면 예전처럼 한 DB 에서 차례로 돈다.
 JOBS="${SECURITY_PACK_JOBS:-4}"
 
 # 격리 표현 자식(#6145 · #6343). 이모티콘 그림·움직임을 디코드/조립하는 시험은 프로필 디렉터리(target/debug)의
 # `momo-expression-decoder` · `momo-expression-assembler` 를 찾는다(server-rust/bins/momo-server/tests/common/expression_children.rs).
-# 대상마다의 `cargo test -p … --test …` 는 다른 패키지(momo-expressions)의 bin 을 빌드하지 않고, 야간 전량 실행도
-# 같은 준비 길을 쓰지 않으면 bin 준비가 워크스페이스 컴파일 순서에 기대게 된다. `run` 과 `nightly` 모두 이 함수 하나로
-# `cargo build -p momo-expressions --bins` 를 먼저 실행한다(`run` 은 선택된 시험이 둘 중 하나를 쓸 때만, `nightly` 는 항상).
+# 자식 실행 파일은 시험 전에 준비한다. PR 은 선택된 시험에서 쓸 때만, 야간은 항상 빌드한다.
 EXPRESSION_CHILDREN_RE='momo-expression-decoder|momo-expression-assembler'
 needs_expression_children() {
   local pkg test dir
@@ -282,6 +275,13 @@ build_expression_children() {
     || { tail -n 40 "$log" >&2; die "빨강: 디코더 자식 빌드 (전체 로그: $log)"; }
 }
 
+cmd_build() {
+  parse_shard
+  mkdir -p "$OUT"
+  build_expression_children --if-selected
+  cmd_list | python3 "$MODULES" build "$MANIFEST" "$OUT"
+}
+
 cmd_run() {
   local shard_count
   parse_shard
@@ -290,12 +290,11 @@ cmd_run() {
   case "$JOBS" in ''|*[!0-9]*|0|0[0-9]*) die "SECURITY_PACK_JOBS 는 1 이상의 정수여야 해요: '$JOBS'" ;; esac
   shard_count="$(shard_entries | wc -l | tr -d ' ')"
   [ "$shard_count" -gt 0 ] || die "조각 ${SHARD_INDEX}/${SHARD_TOTAL} 에 배정된 대상이 0개예요(빈 초록 방지)"
-  mkdir -p "$OUT"
-  build_expression_children --if-selected
+  cmd_build
   if [ "$JOBS" -gt 1 ] && [ "${SECURITY_PACK_TARGET_DB:-1}" = 0 ]; then
     echo "[security-pack] SECURITY_PACK_TARGET_DB=0 이면 대상끼리 DB 를 나누지 않아서 동시에 못 돌아요 — 차례로 돌아요"
   fi
-  if [ "$JOBS" -gt 1 ] && [ "${SECURITY_PACK_TARGET_DB:-1}" != 0 ]; then cmd_run_parallel; else cmd_run_serial; fi
+  if [ "${SECURITY_PACK_TARGET_DB:-1}" != 0 ]; then cmd_run_parallel; else cmd_run_serial; fi
 }
 
 # 한 DB 에서 대상을 차례로(예전 방식 — 진단·비교용). 첫 빨강에서 멈춘다.
@@ -309,7 +308,7 @@ cmd_run_serial() {
     n="$(run_target "$pkg" "$test" "$log")"
     total=$((total + n)); targets=$((targets + 1))
     ran_list="${ran_list}${pkg}/${test}"$'\n'
-    echo "[security-pack] ok $pkg/$test passed=$n seconds=$(( $(date +%s) - t0 )) build=$(log_build_secs "$log") run=$(log_run_secs "$log")"
+    echo "[security-pack] ok $pkg/$test passed=$n seconds=$(( $(date +%s) - t0 )) run=$(log_run_secs "$log")"
   done < <(shard_entries)
   [ "$targets" -eq "$want_n" ] || die "직렬 실행 빨강: 예상 ${want_n}개 · 통과 ${targets}개"
   if [ -n "${SECURITY_PACK_RAN_FILE:-}" ]; then
@@ -351,7 +350,10 @@ cmd_negative() {
     || die "음성 대조용 복제 DB 상태를 확인할 수 없어요: $NEG_DB"
   [ "$migrated" = t ] || die "원본 DB('$curdb')에 마이그레이션이 적용되지 않았어요 — 먼저 scripts/security_pack.sh setup 을 실행해요"
   "$NEG_PSQL" "$url" -v ON_ERROR_STOP=1 -q -f "$ROOT/infra/security-pack/negative/unforced_tenant_table.sql"
-  if DATABASE_URL="$url" PGDATABASE="$NEG_DB" cargo test --locked --manifest-path "$MANIFEST" -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1 >"$log" 2>&1; then
+  if ! grep -Fq '"momo-db/tenant_catalog_pg"' "$OUT/modules.json" 2>/dev/null; then
+    echo "momo-db tenant_catalog_pg" | python3 "$MODULES" build "$MANIFEST" "$OUT"
+  fi
+  if DATABASE_URL="$url" PGDATABASE="$NEG_DB" python3 "$MODULES" run "$OUT" momo-db tenant_catalog_pg >"$log" 2>&1; then
     tail -n 30 "$log" >&2
     die "음성 대조 실패: FORCE 없는 테넌트 테이블이 있는데 tenant_catalog_pg 가 초록이에요"
   fi
@@ -543,6 +545,26 @@ cmd_report() {
 # 격리 시험을 따로 돈다 — 결과는 요약에만 쓰고 종료 코드에는 영향이 없다. 전량 실행 뒤에 돌아서 격리 시험이
 # 남기는 잔여물이 야간 결과에 닿지 않는다. 한 묶음은 20분을 넘기지 않는다.
 with_cap() { local secs="$1"; shift; if command -v timeout >/dev/null 2>&1; then timeout "$secs" "$@"; else "$@"; fi; }
+nightly_extra() (
+  local pkg="$1" target="$2" dir binary exe
+  shift 2
+  if [ "${SECURITY_PACK_TARGET_DB:-1}" = 0 ]; then
+    binary="$target"
+    if dir="$(package_dir "$pkg")"; then binary="$(python3 "$MODULES" target "$dir" "$target")"; fi
+    with_cap 1200 cargo test --locked --manifest-path "$MANIFEST" -p "$pkg" --test "$binary" -- --ignored --test-threads=1 "$@"
+    exit $?
+  fi
+  dir="$(package_dir "$pkg")" || exit 1
+  binary="$(python3 "$MODULES" target "$dir" "$target")" || exit 1
+  read -r exe <"$NIGHTLY_BIN_DIR/${dir##*/}.$binary" || exit 1
+  unset NIGHTLY_BIN_DIR
+  cd "$dir" || exit 1
+  export CARGO_MANIFEST_DIR="$PWD"
+  with_cap 1200 "$NIGHTLY_RUNNER" "$exe" --ignored --test-threads=1 "$@" || {
+    echo "error: test failed, to rerun pass \`-p $pkg --test $binary\`"
+    exit 1
+  }
+)
 nightly_quarantine_pass() {
   local groups pkg target filters
   : >"$OUT/nightly-quarantine.log"
@@ -552,7 +574,7 @@ nightly_quarantine_pass() {
     filters="$(quarantine_entries | awk -v p="$pkg" -v t="$target" '$1==p && $2==t {printf "%s ", $3}')"
     echo "##### $pkg/$target $filters" >>"$OUT/nightly-quarantine.log"
     # shellcheck disable=SC2086
-    with_cap 1200 cargo test --locked --manifest-path "$MANIFEST" -p "$pkg" --test "$target" -- --ignored --test-threads=1 $filters \
+    nightly_extra "$pkg" "$target" $filters \
       >>"$OUT/nightly-quarantine.log" 2>&1 || true
   done <<<"$groups"
 }
@@ -598,16 +620,13 @@ nightly_target_db_setup() {
   fi
   [ -x "$NIGHTLY_RUNNER" ] || die "야간 실행기가 없거나 실행 권한이 없어요: $NIGHTLY_RUNNER"
   export "$var=$NIGHTLY_RUNNER"
-  echo "[security-pack] 시험 실행 파일마다 새 DB 에서 돌려요(템플릿 $NIGHTLY_TEMPLATE ← $curdb, 실행기 $var)"
+  echo "[security-pack] 모듈마다 새 DB 에서 돌려요(템플릿 $NIGHTLY_TEMPLATE ← $curdb, 실행기 $var)"
 }
 nightly_target_db_teardown() { nightly_admin "DROP DATABASE IF EXISTS \"$NIGHTLY_TEMPLATE\" WITH (FORCE)" 2>/dev/null || true; }
 
 # ── 대상 병렬 실행 (#5495) ────────────────────────────────────────────────────
 # `run` 은 선택 대상을 SECURITY_PACK_JOBS(기본 4)개씩 동시에 돈다. 대상마다 야간과 같은 「템플릿 복제 DB」(위
 # nightly_target_db_setup)에서 돌아서, 동시에 도는 대상끼리 행·잠금을 보지 않고 앞 대상의 찌꺼기도 뒤 대상에 안 닿는다.
-# 대상 하나의 명령은 직렬 때와 같다(`cargo test -p … --test … -- --ignored --test-threads=1` — 대상 안은 여전히 시험 하나씩).
-# `cargo test` 는 시험을 실행하기 전에 빌드 디렉터리 잠금을 풀어서(cargo 1.95 실측: 느린 시험이 도는 중에 다른 `cargo test`
-# 가 1초 만에 끝났다) 컴파일은 잠금에서 차례를 기다리고 시험 실행만 겹친다.
 # 판정은 xargs 종료 코드가 아니라 **대상마다 남기는 결과 파일**과 선택 목록의 집합 대조로 한다 — 한 대상이라도 결과가 없으면
 # (안 돌았든 죽었든) 어느 대상인지 찍고 빨강이다. 통과 개수가 0 이거나 숫자가 아닌 결과, 선택에 없는 결과도 빨강이다.
 cmd_run_parallel() {
@@ -628,7 +647,7 @@ cmd_run_parallel() {
     echo "[security-pack] 대상 ${want_n}개를 ${JOBS}개씩 동시에 돌려요(결과 파일: $res)"
   fi
   export SECURITY_PACK_OUT="$OUT" SECURITY_PACK_RESULTS="$res"
-  shard_entries | awk '{print $2, $3}' \
+  cmd_list | python3 "$MODULES" order \
     | xargs -n 2 -P "$JOBS" bash "$SCRIPT_DIR/security_pack.sh" run-one || rc=$?
 
   want="$(shard_entries | awk '{print $2 "/" $3}' | LC_ALL=C sort)"
@@ -677,7 +696,7 @@ cmd_run_one() {
   log="$OUT/$pkg.$test.log"; t0="$(date +%s)"
   if n="$(run_target "$pkg" "$test" "$log" 2>"$res/$pkg.$test.err")"; then
     printf '%s/%s passed=%s\n' "$pkg" "$test" "$n" >"$res/$pkg.$test.ok"
-    echo "[security-pack] ok $pkg/$test passed=$n seconds=$(( $(date +%s) - t0 )) build=$(log_build_secs "$log") run=$(log_run_secs "$log")"
+    echo "[security-pack] ok $pkg/$test passed=$n seconds=$(( $(date +%s) - t0 )) run=$(log_run_secs "$log")"
   else
     echo "[security-pack] 빨강 $pkg/$test (전체 로그: $log)" >&2
     return 1
@@ -693,7 +712,7 @@ cmd_nightly() {
     [ "${SECURITY_PACK_TARGET_DB:-1}" != 0 ] || die "조각으로 나눈 nightly 는 타깃마다 새 DB 실행기가 있어야 해요(SECURITY_PACK_TARGET_DB=0 과 함께 못 써요)"
     MIN_PASSED=$((MIN_PASSED / (2 * SHARD_TOTAL)))
     [ "$SHARD_INDEX" = 1 ] || own_extra=0
-    echo "[security-pack] 조각 ${SHARD_INDEX}/${SHARD_TOTAL}: 실행 파일 이름으로 나눈 제 몫만 돌아요(prod_role · 격리는 조각 1 몫)"
+    echo "[security-pack] 조각 ${SHARD_INDEX}/${SHARD_TOTAL}: 모듈 이름으로 나눈 제 몫만 돌아요(prod_role · 격리는 조각 1 몫)"
   fi
   cmd_quarantine_lint
   mkdir -p "$OUT"
@@ -704,6 +723,8 @@ cmd_nightly() {
   # 됐고 perf-nightly.yml 이 릴리스 빌드로 돌린다. 여기서는 건너뛰기만 한다(디버그 빌드로 164초를 또 쓰지 않는다).
   skips=" --skip handshake_echo_latency_and_reconnect_over_loopback_tcp"
   if [ "${SECURITY_PACK_TARGET_DB:-1}" != 0 ]; then
+    NIGHTLY_BIN_DIR="$(mktemp -d "$OUT/binaries.XXXXXX")"
+    export NIGHTLY_BIN_DIR
     nightly_target_db_setup
     trap nightly_target_db_teardown EXIT
   fi
@@ -726,7 +747,7 @@ cmd_nightly() {
     >"$OUT/nightly.log" 2>&1 || rc=1
   : >"$OUT/nightly-prod-role.log"; : >"$OUT/nightly-quarantine.log"
   if [ "$own_extra" = 1 ]; then
-    cargo test --locked --manifest-path "$MANIFEST" -p momo-notifier --test prod_role_conformance_pg -- --ignored --test-threads=1 \
+    nightly_extra momo-notifier prod_role_conformance_pg \
       >"$OUT/nightly-prod-role.log" 2>&1 || rc=1
     nightly_quarantine_pass
   fi
@@ -744,10 +765,11 @@ case "${1:-}" in
   lint) cmd_lint ;;
   list) cmd_list ;;
   setup) cmd_setup ;;
+  build) cmd_build ;;
   run) cmd_run ;;
   run-one) shift; cmd_run_one "$@" ;; # 내부 명령 — `run` 의 병렬 실행기가 대상마다 부른다
   negative) cmd_negative ;;
   nightly) cmd_nightly ;;
   report) shift; cmd_report "$@" ;;
-  *) die "usage: scripts/security_pack.sh {lint|list|setup|run|negative|nightly|report}" ;;
+  *) die "usage: scripts/security_pack.sh {lint|list|setup|build|run|negative|nightly|report}" ;;
 esac

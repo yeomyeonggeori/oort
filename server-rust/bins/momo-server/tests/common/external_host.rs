@@ -32,7 +32,7 @@ use momo_server::{build_app, AppState};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::apps_pg::TEST_JWT_SECRET;
+use super::apps_pg::TEST_JWT_SECRET;
 
 pub const MODERN: &str = "2026-07-28";
 pub const LEGACY: &str = "2025-11-25";
@@ -429,7 +429,7 @@ pub async fn say(
 
 /// 이 에이전트에게 쌓인 맡긴 일(outbox `agent_job`) 수.
 pub async fn jobs_of(su: &PgPool, workspace: Uuid, agent: Uuid) -> i64 {
-    crate::apps_pg::jobs_for(su, workspace, agent).await
+    super::apps_pg::jobs_for(su, workspace, agent).await
 }
 
 // ---------------------------------------------------------------------------

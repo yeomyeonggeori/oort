@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Print repo-relative files that Rust sources read from outside their cargo lane.
 
-Companion to test_pr_ci_guardrails.sh (#4055). The pr-ci `changes` job decides
-`rust=true` from changed paths, so every file a Rust test or build reads from
-OUTSIDE `server-rust/` and `clients/desktop/src-tauri/` has to be in that
-filter, otherwise a PR touching only that file skips cargo and goes red on base.
+The changes job must select the full Rust lane or the dedicated job for
+a known input whose only reader is covered by that job.
 
-Two kinds of reference are extracted from every `.rs` file in the two roots:
+Three kinds of reference are extracted from every `.rs` file in the two roots:
   * `include_str!` / `include_bytes!` / `include!` with a string literal,
     resolved against the including file's directory (rustc semantics);
   * string literals in a statement that mentions `CARGO_MANIFEST_DIR`
@@ -94,7 +92,7 @@ def inside_roots(rel):
     return any(rel == r or rel.startswith(r + "/") for r in ROOTS)
 
 
-def scan_external_inputs(repo):
+def scan_external_inputs(repo, readers=None):
     found = set()
 
     def consider(abs_path):
@@ -105,6 +103,8 @@ def scan_external_inputs(repo):
         if inside_roots(rel) or not os.path.exists(abs_path):
             return
         found.add(rel + ("/" if os.path.isdir(abs_path) else ""))
+        if readers is not None:
+            readers.setdefault(rel, set()).add(os.path.relpath(path, repo))
 
     for root in ROOTS:
         for dirpath, dirnames, filenames in os.walk(os.path.join(repo, root)):
@@ -184,12 +184,12 @@ def extract_job_block(workflow_text, job_name):
     return "\n".join(lines)
 
 
-def extract_rust_lane_pattern(workflow_text):
+def extract_rust_lane_pattern(workflow_text, lane='rust'):
     changes = extract_job_block(workflow_text, "changes")
     if not changes:
         return None
     m = re.search(
-        r"lane_hit\s+\\\n\s+'([^']+)'\s+\\\n\s+&&\s+rust=true\b",
+        r"lane_hit\s+\\\n\s+'([^']+)'\s+\\\n\s+&&\s+" + lane + r"=true\b",
         changes,
     )
     return m.group(1) if m else None
@@ -207,7 +207,8 @@ def check_pr_ci(repo, workflow_path):
         )
         return 1
 
-    inputs = scan_external_inputs(repo)
+    readers = {}
+    inputs = scan_external_inputs(repo, readers)
     if len(inputs) < MIN_RUST_INPUTS:
         print(
             f"[rust-pr-ci-guard] FAIL: only {len(inputs)} external rust inputs found (expected >= {MIN_RUST_INPUTS})",
@@ -232,6 +233,25 @@ def check_pr_ci(repo, workflow_path):
         )
         return 1
     uncovered = [line for line in proc.stdout.splitlines() if line.strip()]
+    # Narrow lanes cover only these readers. New readers still require the full lane.
+    narrow = {
+        "clients/desktop/src-tauri/src/rotation_hold.rs": (
+            "rust_inputs", "python3 scripts/tests/test_rotation_bound.py",
+            {"packages/momo-core/src/lib/http.ts", "clients/web/src/lib/session.ts"}),
+        "server-rust/crates/momo-push/tests/vocabulary_parity.rs": (
+            "push_inputs", "cargo test --locked --manifest-path server-rust/Cargo.toml -p momo-push --test vocabulary_parity",
+            {"clients/mobile/src/push/contract.ts", "clients/mobile/ios/MomoPushKit/PushNotification.swift",
+             "clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore.swift",
+             "clients/mobile/modules/momo-push-action-native/sim-check/main.swift"}),
+    }
+    job = extract_job_block(workflow_text, "rust_inputs")
+    for reader, (lane, command, paths) in narrow.items():
+        regex = extract_rust_lane_pattern(workflow_text, lane)
+        if not regex or command not in job:
+            continue
+        for path in paths:
+            if path in uncovered and readers.get(path) == {reader} and re.search(regex, path):
+                uncovered.remove(path)
     if uncovered:
         print(
             "[rust-pr-ci-guard] FAIL: Rust sources read files outside server-rust/ and src-tauri/ "
@@ -261,7 +281,7 @@ def check_pr_ci(repo, workflow_path):
             return 1
 
     print(
-        f"[rust-pr-ci-guard] PASS: {len(inputs)} external Rust inputs covered by rust filter; "
+        f"[rust-pr-ci-guard] PASS: {len(inputs)} external Rust inputs covered by Rust lanes; "
         f"executable doc fences={len(fences)}"
     )
     return 0

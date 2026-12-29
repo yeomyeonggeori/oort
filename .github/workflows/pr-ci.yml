@@ -102,6 +102,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
+      rust_inputs: ${{ steps.filter.outputs.rust_inputs }}
+      push_inputs: ${{ steps.filter.outputs.push_inputs }}
       node: ${{ steps.filter.outputs.node }}
       policy: ${{ steps.filter.outputs.policy }}
       maestro: ${{ steps.filter.outputs.maestro }}
@@ -125,6 +127,8 @@ jobs:
             echo "→ rust=true node=true policy=true maestro=true guard_security_pack=true guard_track_guardrails=true guard_advisories_online=true guard_security_claims=true guard_unsafe_policy=true header_fit=true theme_bundle=true ($1)"
             {
               echo "rust=true"
+              echo "rust_inputs=true"
+              echo "push_inputs=true"
               echo "node=true"
               echo "policy=true"
               echo "maestro=true"
@@ -260,7 +264,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/migrate\.sh$|scripts/check_migration_numbers\.sh$|scripts/migration_number\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|scripts/openapi_parts\.py$|scripts/openapi_shape_check\.py$|scripts/tests/test_openapi_parts\.py$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/rust/Caddyfile[^/]*$|infra/railway/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/settings/model\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/expressions/fixtureData\.json$|packages/momo-core/src/features/messengerMap/generated/messengerMap\.json$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|adapters/oort-plugin/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/migrate\.sh$|scripts/check_migration_numbers\.sh$|scripts/migration_number\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/verify_rls\.sh$|scripts/tests/test_verify_rls_catalog\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/openapi\.parts/|scripts/openapi_parts\.py$|scripts/openapi_shape_check\.py$|scripts/tests/test_openapi_parts\.py$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/rust/Caddyfile[^/]*$|infra/railway/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/features/settings/model\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/expressions/fixtureData\.json$|packages/momo-core/src/features/messengerMap/generated/messengerMap\.json$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -381,9 +385,20 @@ jobs:
             '^(packages/momo-core/src/design/|clients/web/src/design/themes/|clients/web/src/design/theme\.ts$|clients/web/src/design/themeCache\.ts$|clients/web/src/design/userThemes\.ts$|clients/web/src/design/userThemesWrite\.ts$|clients/web/src/main\.tsx$|clients/web/src/features/settings/AppearanceSection\.tsx$|clients/web/src/features/settings/appearance/|clients/web/src/features/settings/shell/ThemePreviewCard\.tsx$|clients/web/src/features/timeline/ThemeFileCard\.tsx$|clients/web/src/features/timeline/ThemeFileCardBody\.tsx$|clients/web/gates/gate-theme-bundle\.mjs$|clients/web/vite\.config\.ts$|clients/web/package\.json$|clients/web/package-lock\.json$|\.github/workflows/pr-ci\.yml$)' \
             && theme_bundle=true
 
+          push_inputs=false
+          lane_hit \
+            '^(clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$|scripts/tests/pr_ci_rust_external_inputs\.py$)' \
+            && push_inputs=true
+          rust_inputs="$push_inputs"
+          lane_hit \
+            '^(packages/momo-core/src/lib/http\.ts$|clients/web/src/lib/session\.ts$|clients/desktop/src-tauri/src/rotation_hold\.rs$|scripts/tests/test_rotation_bound\.py$)' \
+            && rust_inputs=true
+
           echo "→ rust=$rust node=$node policy=$policy maestro=$maestro guard_security_pack=$guard_security_pack guard_track_guardrails=$guard_track_guardrails guard_advisories_online=$guard_advisories_online guard_security_claims=$guard_security_claims guard_unsafe_policy=$guard_unsafe_policy header_fit=$header_fit theme_bundle=$theme_bundle"
           {
             echo "rust=$rust"
+            echo "rust_inputs=$rust_inputs"
+            echo "push_inputs=$push_inputs"
             echo "node=$node"
             echo "policy=$policy"
             echo "maestro=$maestro"
@@ -809,15 +824,22 @@ jobs:
         run: bash scripts/tests/test_advisory_gate.sh
 
   # ── ② Rust 레인 ─────────────────────────────────────────────────────────
-  # `cargo test --workspace` + 카고 라이선스 게이트.
-  #
-  # 공개 전환 전에는 `cargo check`이었다. `cargo test`는 그것을 포함하면서
-  # 회귀까지 잡으므로 대체이지 추가가 아니다 — 두 명령을 함께 두면 같은
-  # 크레이트를 두 번 컴파일한다.
-  #
-  # DB가 필요한 conformance 테스트는 전부 `#[ignore]`라 여기서 자동으로
-  # 빠진다(파일 37개·`#[ignore]` 수가 `#[test]` 수 이상임을 실측). 그것들은
-  # 실제 pgvector/pg18 컨테이너를 세우는 로컬 게이트 몫이다.
+  rust_inputs:
+    name: Rust — 화면과 공유하는 계약
+    needs: changes
+    if: needs.changes.outputs.rust_inputs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .
+      - run: python3 scripts/tests/test_rotation_bound.py
+      - name: 푸시 문구 계약
+        if: needs.changes.outputs.push_inputs == 'true'
+        run: cargo test --locked --manifest-path server-rust/Cargo.toml -p momo-push --test vocabulary_parity
+
   rust:
     name: cargo test + 카고 라이선스 게이트
     needs: changes
@@ -887,13 +909,7 @@ jobs:
           # 캐시를 저장하는 곳은 `ci-cache-warm.yml` 하나다(같은 키를 두 곳이 먼저 저장하려고 다투지 않게).
           save-if: ${{ github.event_name == 'workflow_dispatch' }}
 
-      # 시험은 nextest 로 돌린다(#5495, F4). #6388: PR에서 한 개도 돌지 않는 `#[ignore]` 전용 통합 시험 실행 파일(전체의 약 73%)은
-      # 아래 `cargo check --workspace --all-targets` 로 examples까지 포함해 컴파일 확인만 하고, `cargo nextest run` 은 `--lib --bins` 와 소스에서 자동으로 뽑은
-      # 비-ignore 통합 시험 타깃만 링크·실행한다(정적 분류는 허용 목록 밖이면 실행 쪽으로 닫고, 놓친 것은 야간
-      # `security-nightly.yml`의 실행 기준 대조가 잡는다). `ci-cache-warm.yml` 의 `rust` 잡도
-      # 같은 `cargo check --workspace --all-targets` + `cargo test --lib --bins "${pr_test_args[@]}" --no-run` 으로 `.rmeta`·`.rlib` 를 함께
-      # 데워 캐시 키·산출물이 그대로 맞는다. 설치는 `cargo-deny` 와 같은 액션 핀·버전 고정이다(0.9.143 은 이 핀의 매니페스트에 있어
-      # 체크섬 검증됨). CI 전용 도구라 앱 번들·NOTICE 에는 들어가지 않는다(Apache-2.0 OR MIT, 라이선스 게이트 대상 아님).
+      # --all-targets로 lib, bin, 통합 시험과 예제를 함께 컴파일한다.
       # **nextest 는 doc 시험을 돌리지 않는다.** 이 워크스페이스에는 지금 doc 시험이 0개다(이전 로그의 `Doc-tests … running 0 tests`
       # 33개 크레이트; 문서 주석의 코드 펜스는 전부 ```text·```json 이라 rustdoc 이 시험으로 돌리지 않는다). 실행되는 펜스(info 가 없거나
       # rust 속성뿐)가 생기면 `cargo test --doc --workspace --locked --manifest-path server-rust/Cargo.toml` 단계를 아래에 더해야 하고,
@@ -903,27 +919,11 @@ jobs:
         with:
           tool: cargo-nextest@0.9.143
 
-      - name: cargo check --workspace --all-targets (server-rust — #[ignore] 전용 · examples 포함 전량 컴파일 확인)
-        # PR에서 링크하지 않는 #[ignore] 전용 통합 시험 파일과 examples도 컴파일이 깨지면 여기서 바로 빨강이 된다(#6388).
-        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml
-
-      - name: cargo nextest run --workspace --lib --bins + PR 실행 통합 시험 (server-rust)
-        # --locked: Cargo.lock을 고쳐야 하는 매니페스트 변경이 락 커밋 없이
-        # 들어오면 여기서 빨강. 락 갱신은 리뷰 대상이지 CI의 부작용이 아니다.
-        # --no-fail-fast: 빨강이 여러 개여도 한 번에 보인다(다시 돌리는 왕복 한 번이 7~10분이다).
-        # 앞뒤 `df -h /`는 러너 디스크 여유의 증거다(#5182).
+      - name: Rust 전 타깃 컴파일과 DB 없는 시험
         run: |
           set -euo pipefail
-          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"
-          [ -n "$targets_out" ] || { echo "::error::no runnable Rust integration test targets extracted" >&2; exit 1; }
-          pr_test_args=()
-          while IFS= read -r target; do
-            [ -n "$target" ] || continue
-            pr_test_args+=(--test "$target")
-          done <<<"$targets_out"
-          echo "PR Rust integration targets: $(( ${#pr_test_args[@]} / 2 ))"
           df -h /
-          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-fail-fast
+          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --all-targets --no-fail-fast
           df -h /
 
       - name: cargo-deny 설치
@@ -1667,6 +1667,7 @@ jobs:
       - guard_security_claims
       - guard_unsafe_policy
       - rust
+      - rust_inputs
       - security_pack_1
       - security_pack_2
       - node_core
@@ -1689,6 +1690,8 @@ jobs:
       GUARD_ADVISORIES_ONLINE_RESULT: ${{ needs.guard_advisories_online.result }}
       GUARD_SECURITY_CLAIMS_RESULT: ${{ needs.guard_security_claims.result }}
       GUARD_UNSAFE_POLICY_RESULT: ${{ needs.guard_unsafe_policy.result }}
+      RUST_INPUTS_RESULT: ${{ needs.rust_inputs.result }}
+      RUST_INPUTS_SELECTED: ${{ needs.changes.outputs.rust_inputs }}
       RUST_RESULT: ${{ needs.rust.result }}
       SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}
       SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}
@@ -1739,6 +1742,7 @@ jobs:
           require_optional_lane "$GUARD_SECURITY_CLAIMS_SELECTED" "$GUARD_SECURITY_CLAIMS_RESULT" guard_security_claims
           require_optional_lane "$GUARD_UNSAFE_POLICY_SELECTED" "$GUARD_UNSAFE_POLICY_RESULT" guard_unsafe_policy
           require_optional_lane "$RUST_SELECTED" "$RUST_RESULT" rust
+          require_optional_lane "$RUST_INPUTS_SELECTED" "$RUST_INPUTS_RESULT" rust_inputs
           require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_1_RESULT" security_pack_1
           require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_2_RESULT" security_pack_2
           # 조각 합집합 대조(#6389 · #8031): 조각마다 실제로 통과한 목록(ran)과 나누지 않은 전체 목록(expected)을 받아

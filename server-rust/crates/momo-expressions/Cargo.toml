@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-expressions"
 edition.workspace = true
 version.workspace = true
@@ -42,3 +43,11 @@ base64.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "momo_expressions_integration"
+path = "integration.rs"
+
+[[test]]
+name = "assemble"
+path = "tests/assemble.rs"
