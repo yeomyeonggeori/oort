@@ -47,6 +47,11 @@
  * dependency than it would have bound lazily.
  */
 const fs = require('fs');
+// 설정 모듈만 읽어 각 시험의 jest.mock보다 먼저 RN과 렌더러를 불러오지 않는다.
+const {configure} = require('@testing-library/react-native/build/config');
+
+// #8435: 바쁜 CI에서 설정 화면의 404 응답 처리가 waitFor·findBy의 기본 1초를 넘겼다.
+configure({asyncUtilTimeout: 5_000});
 
 /**
  * Hang guard for the warm-up itself, not a performance budget. Measured (loading

@@ -306,7 +306,7 @@ const mmkvStore = (
   jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}
 ).__store;
 
-/** RNTL 기본값(`config.asyncUtilTimeout` = 1000). 붙잡아 둔 Promise 위에만
+/** RNTL의 원래 기본값(1초)을 유지한다. 붙잡아 둔 Promise 위에만
  *  존재하는 상태(로딩, 보내는 중)에 쓴다. 이 예산을 전역으로 올리면 그 상태가
  *  지나간 뒤에야 단정이 돌아가 빨강이 된다 — pr-ci.yml #1268 실측. */
 const TRANSIENT_TIMEOUT_MS = 1_000;

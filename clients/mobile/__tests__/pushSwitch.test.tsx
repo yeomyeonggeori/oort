@@ -5,7 +5,6 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
   cleanup,
-  configure,
   fireEvent,
   render,
   screen,
@@ -60,9 +59,6 @@ jest.mock('../src/push/native', () => ({
 // 살아 있는가)는 가짜가 **기억한다** — 「껐는데 서버에는 살아 있다」가 그 상태로 보이게.
 // =============================================================================
 
-// 이 파일의 첫 시험은 모듈 적재와 권한 읽기·토큰·등록의 연쇄를 한꺼번에 치른다 — 부하가 높은
-// 기계에서 기본 1초는 모자란다. 기다림의 상한만 넓히고, 부정(「POST 0」)은 `settle()` 로 잰다.
-configure({asyncUtilTimeout: 5000});
 jest.setTimeout(20000);
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -297,7 +293,7 @@ const pushSwitch = () =>
 /** 비동기 연쇄(권한 읽기 → 토큰 → 등록)가 끝까지 갈 시간을 준다. */
 async function settle() {
   await act(async () => {
-    await new Promise(resolve => setTimeout(resolve, 60));
+    await new Promise(resolve => setTimeout(resolve, 250));
   });
 }
 
