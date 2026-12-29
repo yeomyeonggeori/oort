@@ -28,6 +28,7 @@
 //! split `mention.rs` documents for the paused line.
 
 use crate::classification::{resolve_agent_axes, AgentAxisInput, AgentReadAxes};
+use crate::teammate_call::TEAMMATES_OPEN_SQL;
 use momo_db::DbError;
 use serde_json::{json, Value};
 use sqlx::PgConnection;
@@ -809,7 +810,8 @@ pub struct AgentReadFacts {
     pub agent_member_id: Uuid,
     pub brain: AgentBrain,
     pub callable_by: &'static str,
-    /// `(member id, display name)` — `owner_only` agents only (subscription and personal-key).
+    /// `(member id, display name)` — agents that are one person's: `owner_only` ones (subscription and personal-key), a shared
+    /// runner's profile and somebody's own external agent (#8092).
     pub owner: Option<(Uuid, String)>,
     /// `Some` only for an agent that dials in; see [`HOSTED_RECENTLY_SEEN_SQL`].
     pub host_online: Option<bool>,
@@ -918,6 +920,8 @@ pub async fn load_agent_read_facts_in_tx(
                            AND atc.owner_member_id = a.owner_human_id \
                            AND atc.enabled_since IS NOT NULL) \
                   AS shared_runner_teammate_call_enabled, \
+                (a.personal_external_owner_id IS NOT NULL) AS personal_external, \
+                {TEAMMATES_OPEN_SQL} AS personal_external_teammates_open, \
                 {HOSTED_RECENTLY_SEEN_SQL} AS host_online \
            FROM member m \
            JOIN agent a ON a.member_id = m.id AND a.workspace_id = m.workspace_id \
@@ -979,8 +983,17 @@ pub async fn load_agent_read_facts_in_tx(
         let is_shared_runner_profile: bool = row.try_get("is_shared_runner_profile")?;
         let shared_runner_teammate_call_enabled: bool =
             row.try_get("shared_runner_teammate_call_enabled")?;
-        let effective_callable_by = if is_shared_runner_profile {
-            if shared_runner_teammate_call_enabled {
+        // Somebody's own external agent (ADR-0162 증보 13) is stored with 089's `workspace` value, which says nothing about who
+        // calls it: its owner does, and a teammate only where the owner opened one of its places (#8092).
+        let personal_external: bool = row.try_get("personal_external")?;
+        let opened_to_teammates = if personal_external {
+            row.try_get("personal_external_teammates_open")?
+        } else {
+            shared_runner_teammate_call_enabled
+        };
+        let owner_decides = is_shared_runner_profile || personal_external;
+        let effective_callable_by = if owner_decides {
+            if opened_to_teammates {
                 CALLABLE_BY_EVERYONE
             } else {
                 CALLABLE_BY_OWNER_ONLY
@@ -992,7 +1005,7 @@ pub async fn load_agent_read_facts_in_tx(
             agent_member_id: row.try_get("agent_id")?,
             brain: derive_brain(&scope, hosted, is_card, &model_source, uses_owner_key),
             callable_by: effective_callable_by,
-            owner: match (owner_only || is_shared_runner_profile, owner_id, owner_name) {
+            owner: match (owner_only || owner_decides, owner_id, owner_name) {
                 (true, Some(id), Some(name)) => Some((id, name)),
                 _ => None,
             },

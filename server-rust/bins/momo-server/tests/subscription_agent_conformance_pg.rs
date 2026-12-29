@@ -10,7 +10,7 @@
 //!
 //! | test | proves | branch |
 //! |---|---|---|
-//! | `non_owner_calls_are_not_delivered_and_answered_once` | ① mention/DM/thread reply/work request → 0 delivered, 1 notice | `owner_only_gate` non-owner arm, inbox fan-out owner predicate, work-run owner check |
+//! | `non_owner_calls_are_silent_until_team_classification` | ① personal subscription → silent, team classification → throttled notice | `owner_only_gate` non-owner arm, inbox fan-out owner predicate, work-run owner check |
 //! | same | ② 10-min re-call → +0 notice; after 10 min → +1 | `lock_and_find_recent_notice_in_tx` |
 //! | `the_owners_call_is_delivered_with_no_notice` | ③ owner → 1 job, 0 notice | (gate does not block everyone) |
 //! | `an_offline_owner_call_is_queued_answered_once_and_claimed_on_reconnect` | ④ queued, claimed on reconnect, liveness moves | `recently_seen` offline branch |
@@ -31,7 +31,7 @@
 //! | `the_legacy_create_route_honours_the_claude_opt_in_too` (review F1) | `POST …/hosted-agent-connections` with claude_code → 409 coded, 0 rows; codex → 201 | Claude check in `hosted_agent_connections::create` |
 //! | `an_existing_claude_subscription_agent_is_not_driven_until_the_instance_opts_in` (#3397 결재) | agent registered before the flag: mention/work request/thread reply/Agent Port → refused with `claude_subscription_agent_paused` + one notice; Codex agent unaffected; flag on → delivered | `owner_only_gate` Claude arm, `tool_view_for` Claude arm, `agent_runs::create` Claude check |
 //! | `the_claude_pause_also_covers_welcome_dm_state_and_queued_work` (#3397 review M3) | welcome speaker, DM delivery state, work queued while ON not claimable while OFF | `load_welcome_agent_in_tx` Claude predicate, `hosted_dm_delivery` Claude arm, `tool_view_for` Claude arm |
-//! | `a_guest_sees_neither_the_owner_nor_liveness_of_an_agent_it_shares` (review F2) | guest roster: brain/callableBy yes; owner/hostOnline no when owner is not visible | guest narrowing in `roster` |
+//! | `a_guest_sees_neither_the_owner_nor_liveness_of_an_agent_it_shares` (review F2) | guest roster omits the subscription | guest narrowing in `roster` |
 //! | `a_registered_but_unconnected_subscription_agent_is_never_a_worker_job` (#2924/#2940 regression) | owner call to a freshly registered agent → 0 jobs | `OR a.invocation_scope = 'owner_only'` hosted predicates |
 
 mod common;
@@ -552,12 +552,24 @@ async fn work_request(client: &reqwest::Client, base: &str, f: &Fixture, jwt: &s
 }
 
 // ---------------------------------------------------------------------------
-// ① ② — a non-owner is never delivered, and hears whose agent this is once
+// A team classification makes the name visible. Invocation still follows its own gate.
 // ---------------------------------------------------------------------------
+
+async fn classify_as_team(pool: &PgPool, f: &Fixture) {
+    sqlx::query(
+        "UPDATE agent SET classification='team', classification_source='team_registration' \
+                 WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(f.workspace)
+    .bind(f.agent)
+    .execute(pool)
+    .await
+    .unwrap();
+}
 
 #[tokio::test]
 #[ignore = "needs an isolated PostgreSQL 18 (2815-*)"]
-async fn non_owner_calls_are_not_delivered_and_answered_once() {
+async fn non_owner_calls_are_silent_until_team_classification() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let f = seed(&su).await;
@@ -565,6 +577,56 @@ async fn non_owner_calls_are_not_delivered_and_answered_once() {
     let client = reqwest::Client::new();
     let mention = format!("@{} 이거 봐 줄래?", f.agent_handle);
 
+    let root = send(
+        &client,
+        &base,
+        &f,
+        &f.teammate_jwt,
+        f.channel,
+        &mention,
+        None,
+    )
+    .await;
+    send(
+        &client,
+        &base,
+        &f,
+        &f.teammate_jwt,
+        f.channel,
+        &mention,
+        Some(root),
+    )
+    .await;
+    send(&client, &base, &f, &f.teammate_jwt, f.dm, "안녕?", None).await;
+    assert!(notices(&su, &f).await.is_empty());
+    assert_eq!(jobs(&su, &f).await, 0);
+    assert_eq!(inbox_message_events(&su, &f).await, 0);
+
+    // ① a work request.
+    assert_eq!(
+        work_request(&client, &base, &f, &f.teammate_jwt).await,
+        403,
+        "a non-owner's work request is refused by the owner gate"
+    );
+    assert_eq!(
+        work_request(&client, &base, &f, &f.owner_jwt).await,
+        409,
+        "the owner passes the owner gate and meets the existing hosted refusal"
+    );
+    let runs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(f.workspace)
+    .bind(f.agent)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        runs, 0,
+        "no run for anyone but the owner, and none from a refused one"
+    );
+
+    classify_as_team(&su, &f).await;
     // ① mention, top level.
     let first = send(
         &client,
@@ -747,30 +809,6 @@ async fn non_owner_calls_are_not_delivered_and_answered_once() {
     .await
     .unwrap();
     assert_eq!(dm_notices, 1);
-
-    // ① a work request.
-    assert_eq!(
-        work_request(&client, &base, &f, &f.teammate_jwt).await,
-        403,
-        "a non-owner's work request is refused by the owner gate"
-    );
-    assert_eq!(
-        work_request(&client, &base, &f, &f.owner_jwt).await,
-        409,
-        "the owner passes the owner gate and meets the existing hosted refusal"
-    );
-    let runs: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2",
-    )
-    .bind(f.workspace)
-    .bind(f.agent)
-    .fetch_one(&su)
-    .await
-    .unwrap();
-    assert_eq!(
-        runs, 0,
-        "no run for anyone but the owner, and none from a refused one"
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -987,7 +1025,7 @@ async fn an_owner_call_before_the_connection_is_live_says_the_future_sentence_on
         "no 「이어서」: nothing was queued"
     );
 
-    // A teammate in the same state hears only whose agent this is.
+    // A teammate's mention adds no notice.
     send(
         &client,
         &base,
@@ -999,8 +1037,7 @@ async fn an_owner_call_before_the_connection_is_live_says_the_future_sentence_on
     )
     .await;
     let posted = notices(&su, &pending_fixture).await;
-    assert_eq!(posted.len(), 2);
-    assert_eq!(posted[1].0, NON_OWNER_BODY);
+    assert_eq!(posted.len(), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1329,6 +1366,7 @@ async fn a_notice_is_one_write_and_another_workspace_sees_zero_rows() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let f = seed(&su).await;
+    classify_as_team(&su, &f).await;
     let other = seed(&su).await;
     let app = momo_app_pool().await;
     let base = start_server(app.clone(), true).await;
@@ -1884,8 +1922,8 @@ async fn the_roster_reports_brain_callable_by_owner_and_host_online() {
     let client = reqwest::Client::new();
     let url = format!("{base}/v1/workspaces/{}/roster", f.workspace);
 
-    // A plain member (not the owner, not an admin) reads the same facts.
-    let (status, roster) = get_json(&client, &url, &f.teammate_jwt).await;
+    // The owner reads the subscription alongside the workspace agents.
+    let (status, roster) = get_json(&client, &url, &f.owner_jwt).await;
     assert_eq!(status, 200, "{roster}");
     let sub = roster_row(&roster, f.agent);
     assert_eq!(sub["brain"], "subscription");
@@ -1924,7 +1962,7 @@ async fn the_roster_reports_brain_callable_by_owner_and_host_online() {
         .execute(&su)
         .await
         .unwrap();
-    let (_, roster) = get_json(&client, &url, &f.teammate_jwt).await;
+    let (_, roster) = get_json(&client, &url, &f.owner_jwt).await;
     assert_eq!(roster_row(&roster, f.agent)["hostOnline"], false);
 
     // The hosted-connection list (admin) carries the same four.
@@ -2651,7 +2689,7 @@ async fn claude_registration_is_paused_by_default_and_codex_is_not() {
 
     // Status field: only a Claude subscription agent, only while the opt-in is off.
     let url = format!("{off}/v1/workspaces/{}/roster", f.workspace);
-    let (_, roster) = get_json(&client, &url, &f.teammate_jwt).await;
+    let (_, roster) = get_json(&client, &url, &f.owner_jwt).await;
     assert_eq!(
         roster_row(&roster, f.agent)["brainUnavailableReason"],
         "claude_subscription_agent_paused"
@@ -2687,7 +2725,7 @@ async fn claude_registration_is_paused_by_default_and_codex_is_not() {
     let (_, roster) = get_json(
         &client,
         &format!("{on}/v1/workspaces/{}/roster", f.workspace),
-        &f.teammate_jwt,
+        &f.owner_jwt,
     )
     .await;
     assert!(roster_row(&roster, f.agent)
@@ -2774,14 +2812,7 @@ async fn a_guest_sees_neither_the_owner_nor_liveness_of_an_agent_it_shares() {
     )
     .await;
     assert_eq!(status, 200, "{roster}");
-    let row = roster_row(&roster, f.agent);
-    assert_eq!(row["brain"], "subscription");
-    assert_eq!(row["callableBy"], "owner_only");
-    assert!(row.get("owner").is_none(), "owner leaked to a guest: {row}");
-    assert!(
-        row.get("hostOnline").is_none(),
-        "liveness leaked to a guest: {row}"
-    );
+    assert!(!roster.to_string().contains(&f.agent.to_string()));
     assert!(
         !roster["members"]
             .as_array()

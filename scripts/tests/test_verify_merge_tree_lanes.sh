@@ -11,8 +11,10 @@
 #     pre-#6808 table, row for row (regression 0 for --typecheck-only callers).
 #   * When either lane is on, the other one is listed as skip with a reason.
 #   * The cargo target lives outside the throw-away merge tree and survives it.
-#   * The cargo command is the PR CI rust job's line, verbatim; the i18n lane
-#     calls the core package's existing i18n:check script.
+#   * The cargo check covers exactly what the PR CI rust job compiles: the same
+#     workspace, targets, lockfile and manifest as its nextest line (#8031 folded
+#     the job's own cargo check into that build). The i18n lane calls the core
+#     package's existing i18n:check script.
 #
 # The script under test is the real file, copied into a synthetic repository
 # with a bare origin. No network: the gate's fetch hits the local bare origin.
@@ -45,12 +47,19 @@ unset MERGE_TREE_CARGO_TARGET MERGE_TREE_BASE MERGE_TREE_HEAD CARGO_TARGET_DIR
 PR_CI="$REPO_ROOT/.github/workflows/pr-ci.yml"
 rust_job="$(awk '/^  rust:$/{on=1; print; next} on && /^  [A-Za-z0-9_-]+:$/{exit} on{print}' "$PR_CI")"
 [ -n "$rust_job" ] || fail "rust job not found in $PR_CI"
-ci_line="$(grep -E '^        run: cargo check ' <<<"$rust_job" || true)"
-[ "$(grep -c . <<<"$ci_line")" = "1" ] || fail "expected exactly one cargo check run line in the rust job: $ci_line"
-ci_cmd="${ci_line#        run: }"
-grep -Fq "\"\$CARGO_TARGET\" $ci_cmd" "$GATE" \
-  || fail "verify_merge_tree.sh --rust-check is not the PR CI command verbatim: $ci_cmd"
-pass "--rust-check runs the PR CI rust job's cargo check line verbatim"
+ci_line="$(grep -E '^ +cargo nextest run ' <<<"$rust_job" || true)"
+[ "$(grep -c . <<<"$ci_line")" = "1" ] || fail "expected exactly one cargo nextest run line in the rust job: $ci_line"
+gate_line="$(grep -E 'run_lane "rust check \(cargo check\)"' "$GATE" || true)"
+[ "$(grep -c . <<<"$gate_line")" = "1" ] || fail "expected exactly one --rust-check lane in verify_merge_tree.sh: $gate_line"
+# What is compiled, as sorted words. --no-fail-fast only says how the tests run.
+scope_words() { tr -s ' ' '\n' | grep -vxF -- '--no-fail-fast' | LC_ALL=C sort; }
+ci_scope="$(sed -E 's/^ +cargo nextest run //' <<<"$ci_line" | scope_words)"
+gate_scope="$(sed -E 's/^.*"\$CARGO_TARGET" cargo check //' <<<"$gate_line" | scope_words)"
+[ "$ci_scope" = "$gate_scope" ] \
+  || fail "verify_merge_tree.sh --rust-check does not compile what the PR CI rust job compiles:
+CI:   $(tr '\n' ' ' <<<"$ci_scope")
+gate: $(tr '\n' ' ' <<<"$gate_scope")"
+pass "--rust-check compiles what the PR CI rust job compiles"
 
 core_check="$(node -e 'const p=require(process.argv[1]); process.stdout.write(p.scripts&&p.scripts["i18n:check"]||"")' \
   "$REPO_ROOT/packages/momo-core/package.json")"

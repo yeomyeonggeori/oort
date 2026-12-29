@@ -4,10 +4,12 @@
       operationId: createAgentInvite
       summary: Create a pre-approved agent invite for this channel (ADR-0162 증보 18, #8079).
       description: >
-        Creating the invite **is** the approval. Full human app session of an active workspace
+        For a team agent, creating the invite approves its channel seat. Full human app session of an active workspace
         `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
         `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
-        paused team agent, a `pairing_pending` connection and the invite. The approval is one of two
+        paused agent, a `pairing_pending` connection and the invite. A personal agent enters its
+        owner's direct message. First connection requests a seat for another admin to approve
+        (except with all eight scopes and the channel access layer off, when no request is made). The approval is one of two
         closed sets (ADR-0162 증보 20, #8092): the five an invite grants when `approvedScopes` is left
         out, or all eight a connection may hold when the maker says so. `code` is returned only
         here, works once, and expires after one hour. The screen builds the address as
@@ -38,7 +40,7 @@
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: "`forbidden` — not an active workspace admin on a full app session."
+          description: "`forbidden` — not an active workspace admin on a full app session. `personal_external_connections_disabled` for a personal invite with R87 off."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -63,7 +65,7 @@
         Active workspace admins only. Newest first, at most 50: invites the caller made, invites to
         channels the caller is an active member of, and invites the caller was sent an
         `invite_entered` / `invite_reused` notification about. Never carries a code or credential.
-        Works while the switch is off.
+        Only the maker sees a personal invite. Works while the switch is off.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -169,7 +171,7 @@
       summary: Copy a new invite for the same agent, channel and permissions (ADR-0162 증보 18, #8079).
       description: >
         Only the inviter, who must still be a workspace admin and a member of the channel. Ends the
-        previous invite and returns a new id and code for the same agent. Refused with
+        previous invite and returns a new id and code for the same agent and classification. Refused with
         `409 agent_invite_already_used` once the invite was entered or its connection disconnected.
         No body.
       security: [{bearerAuth: []}]
@@ -191,7 +193,7 @@
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: "`forbidden` — not the inviter, or no longer an admin."
+          description: "`forbidden` — not the inviter, or no longer an admin. `personal_external_connections_disabled` for a personal invite with R87 off."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}

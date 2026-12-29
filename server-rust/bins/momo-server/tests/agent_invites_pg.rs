@@ -1437,9 +1437,16 @@ async fn only_an_admin_of_the_channel_makes_an_invite_and_only_for_an_eligible_c
         )
         .await;
         assert_eq!(shown["workspace"]["agentInvitesEnabled"], false, "{shown}");
+        assert!(shown["workspace"]
+            .get("agentInviteClassifications")
+            .is_none());
     }
     let (_, _, shown) = w.get(&w.admin.token, "").await;
     assert_eq!(shown["workspace"]["agentInvitesEnabled"], true, "{shown}");
+    assert_eq!(
+        shown["workspace"]["agentInviteClassifications"],
+        json!(["team", "personal"])
+    );
     assert_eq!(w.count(&agents).await, 0);
 
     // The made one: paused, seated nowhere, nothing granted, its connection naming it.
@@ -3512,6 +3519,7 @@ async fn the_five_say_and_leave_the_same_words() {
                 "agentMemberId",
                 "approvedScopes",
                 "channelId",
+                "classification",
                 "connectionId",
                 "createdAtMs",
                 "entry",
@@ -3522,6 +3530,7 @@ async fn the_five_say_and_leave_the_same_words() {
                 "status",
             ]
         );
+        assert_eq!(invite["classification"], "team");
         assert_eq!(invite["approvedScopes"], json!(FIVE));
         assert_eq!(invite["entry"], "direct");
         let made = Made {

@@ -3389,6 +3389,15 @@ async fn legacy_dm_with_three_or_more_cumulative_memberships_blocks_unseated_age
     let personal_agent = w
         .seed_agent(ws, alice.id, "앨리스개인봇", "owner_only", true, false)
         .await;
+    // Keep the alias visible so both room shapes exercise the notice delivery gate.
+    sqlx::query(
+        "UPDATE agent SET classification='team', classification_status='classified', \
+                 classification_source='team_registration', classified_at=now() WHERE member_id=$1",
+    )
+    .bind(personal_agent)
+    .execute(&w.su)
+    .await
+    .unwrap();
     let personal_handle = w.agent_handle(personal_agent).await;
 
     // 1. Positive control: genuine 1:1 DM (unprefixed dm_key, 2 cumulative memberships).

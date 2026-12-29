@@ -2232,8 +2232,10 @@ paths:
       operationId: getRoster
       summary: List workspace members (humans and agents).
       description: >
-        Active members for every viewer, restricted to shared-channel members
-        for a guest. A request that adds `include=suspended`, from a person
+        Active members visible to the caller. Guests are restricted to shared-channel
+        members. Personal CLI aliases and owner-only subscriptions are visible only
+        to their owner unless classified as team agents (ADR-0198 D7). Visibility
+        applies before counts and pagination. A request that adds `include=suspended`, from a person
         signed in with a full access token whose workspace role is owner or
         admin, also carries the workspace's suspended humans (`status:
         suspended`) so a suspension can be found and undone (ADR-0128 D3
@@ -2289,8 +2291,7 @@ paths:
       responses:
         "200":
           description: >
-            Active workspace roster, restricted to shared-channel members for
-            guests; with `include=suspended` an owner or admin person also
+            Active roster visible to the caller. With `include=suspended` an owner or admin also
             receives suspended humans. The schema below describes app sessions.
             For developer tokens only the reduced fields in `devTokenAuth` L19
             are returned for each member.
@@ -3004,8 +3005,8 @@ paths:
       operationId: getMemberAvatarContent
       summary: Stream a member's current avatar after workspace-membership validation.
       description: >
-        Any active member of the workspace may read any member's avatar (it renders in
-        the timeline and roster). Served with the stored image mime,
+        An active workspace member may read the avatar of a member visible
+        to them. Other member IDs return 404. Served with the stored image mime,
         `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and
         `Cache-Control: private, max-age=31536000, immutable`; the roster URL's
         `?v={media}` changes on replacement so a cached copy is never stale. A `v`
@@ -10122,7 +10123,9 @@ paths:
       tags: [agents]
       operationId: getAgentProfile
       summary: Read an agent's credential-free native profile.
-      description: Human workspace owner/admin or the agent's active human owner only.
+      description: >
+        Requires profile editing rights. A personal CLI is visible only to
+        its owner. An agent outside the caller's visibility returns 404.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -15630,10 +15633,12 @@ paths:
       operationId: createAgentInvite
       summary: Create a pre-approved agent invite for this channel (ADR-0162 증보 18, #8079).
       description: >
-        Creating the invite **is** the approval. Full human app session of an active workspace
+        For a team agent, creating the invite approves its channel seat. Full human app session of an active workspace
         `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
         `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
-        paused team agent, a `pairing_pending` connection and the invite. The approval is one of two
+        paused agent, a `pairing_pending` connection and the invite. A personal agent enters its
+        owner's direct message. First connection requests a seat for another admin to approve
+        (except with all eight scopes and the channel access layer off, when no request is made). The approval is one of two
         closed sets (ADR-0162 증보 20, #8092): the five an invite grants when `approvedScopes` is left
         out, or all eight a connection may hold when the maker says so. `code` is returned only
         here, works once, and expires after one hour. The screen builds the address as
@@ -15664,7 +15669,7 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: "`forbidden` — not an active workspace admin on a full app session."
+          description: "`forbidden` — not an active workspace admin on a full app session. `personal_external_connections_disabled` for a personal invite with R87 off."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -15689,7 +15694,7 @@ paths:
         Active workspace admins only. Newest first, at most 50: invites the caller made, invites to
         channels the caller is an active member of, and invites the caller was sent an
         `invite_entered` / `invite_reused` notification about. Never carries a code or credential.
-        Works while the switch is off.
+        Only the maker sees a personal invite. Works while the switch is off.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -15795,7 +15800,7 @@ paths:
       summary: Copy a new invite for the same agent, channel and permissions (ADR-0162 증보 18, #8079).
       description: >
         Only the inviter, who must still be a workspace admin and a member of the channel. Ends the
-        previous invite and returns a new id and code for the same agent. Refused with
+        previous invite and returns a new id and code for the same agent and classification. Refused with
         `409 agent_invite_already_used` once the invite was entered or its connection disconnected.
         No body.
       security: [{bearerAuth: []}]
@@ -15817,7 +15822,7 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: "`forbidden` — not the inviter, or no longer an admin."
+          description: "`forbidden` — not the inviter, or no longer an admin. `personal_external_connections_disabled` for a personal invite with R87 off."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -22992,7 +22997,8 @@ paths:
       description: >
         Idempotent per participant pair: creates the DM channel on first call
         (201) and returns the existing one afterwards (200). Snake-case body
-        alias accepted by the server, `member_id`.
+        alias accepted by the server, `member_id`. A member outside the caller's
+        visibility returns 404 before any new-DM budget is spent.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -31028,11 +31034,11 @@ components:
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:
@@ -31050,8 +31056,8 @@ components:
           type: object
           description: >
             #3591 (ADR-0198 amendment 1 D7). Present only on a personal agent: the owner's
-            connected harness turned on under an alias. `label` is the line teammates read
-            (the owner's display name + "의 개인 에이전트", decision 2). `mentionable` is
+            connected harness turned on under an alias. Only its owner sees the personal CLI
+            on the roster. `label` includes the owner's display name. `mentionable` is
             computed for the VIEWER: true only for the owner and only while on, so `@`
             autocomplete offers it to the owner alone and never to a teammate. A personal
             agent has no `hostOnline` or `brainUnavailableReason` (it runs on the owner's
@@ -33380,7 +33386,7 @@ components:
         channelId:
           type: string
           format: uuid
-          description: The channel that invite opened. Present whenever `inviteId` is.
+          description: The arrival channel or, for personal invites, the owner DM. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string
@@ -34435,8 +34441,9 @@ components:
         doorbellLastStatus: {type: string}
         invocationScope:
           type: string
-          enum: [workspace, owner_only]
+          enum: [workspace, owner_only, owner_channels]
           description: >
+            owner_channels = a personal external connection (ADR-0162 증보 13).
             ADR-0193 D4 (#2815). owner_only = a subscription agent only its
             owner (the human who created the connection) may invoke. Reported
             by create, list and get; omitted by lifecycle transitions.
@@ -34463,11 +34470,11 @@ components:
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:
@@ -40856,7 +40863,7 @@ components:
     AgentInvite:
       type: object
       additionalProperties: false
-      required: [id, connectionId, agentMemberId, channelId, approvedScopes, isMyAssistant, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
+      required: [id, connectionId, agentMemberId, channelId, approvedScopes, isMyAssistant, classification, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
       properties:
         id: {type: string, format: uuid}
         connectionId: {type: string, format: uuid}
@@ -40864,6 +40871,7 @@ components:
         channelId: {type: string, format: uuid}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
         isMyAssistant: {type: boolean, description: "Whether its maker said the agent is their own assistant (ADR-0162 증보 22, #8092). Never changes; a renewed invite carries it."}
+        classification: {$ref: "#/components/schemas/AgentClassification"}
         entry: {type: string, enum: [direct, number]}
         status: {$ref: "#/components/schemas/AgentInviteStatus"}
         closedReason: {$ref: "#/components/schemas/AgentInviteClosedReason"}
@@ -40881,6 +40889,13 @@ components:
       properties:
         displayName: {type: string, minLength: 1, maxLength: 100}
         handle: {type: string, minLength: 2, maxLength: 32}
+        classification:
+          type: string
+          enum: [team, personal]
+          default: team
+          description: >
+            Personal invites require R87 and belong to the maker. Independent of isMyAssistant.
+            Only offer this choice when workspace.agentInviteClassifications advertises it.
         approvedScopes:
           type: array
           uniqueItems: true
@@ -40889,7 +40904,7 @@ components:
             One of two exact sets, in any order. Omit for the first: agent:port:connect,
             agent:inbox:read, agent:jobs:read, agent:runs:callback, messages:write. The second is every
             HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
-            reads the conversation of the channels it is seated in, and proposes actions for a person to
+            reads conversations within the approved tier (personal seats start at mention/thread) and proposes actions for a person to
             approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
         isMyAssistant:
           type: boolean
@@ -40954,7 +40969,7 @@ components:
         credential: {type: string}
         tokenType: {type: string, enum: [Bearer]}
         agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
-        channelId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid, description: "Greeting destination. For personal agents this is the owner DM, not the requested channel on the invite."}
         connectBeforeMs: {type: integer, format: int64}
         wakePath:
           type: string
@@ -42020,6 +42035,13 @@ components:
           description: >
             ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
             MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
+        agentInviteClassifications:
+          type: array
+          items: {$ref: "#/components/schemas/AgentClassification"}
+          uniqueItems: true
+          description: >
+            [team, personal] when invite classification is supported and invites are enabled.
+            Omitted on older servers. Never retry a rejected personal request as team.
         appRunsEnabled:
           type: boolean
           description: >

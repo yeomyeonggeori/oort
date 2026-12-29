@@ -15,7 +15,7 @@
     AgentInvite:
       type: object
       additionalProperties: false
-      required: [id, connectionId, agentMemberId, channelId, approvedScopes, isMyAssistant, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
+      required: [id, connectionId, agentMemberId, channelId, approvedScopes, isMyAssistant, classification, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
       properties:
         id: {type: string, format: uuid}
         connectionId: {type: string, format: uuid}
@@ -23,6 +23,7 @@
         channelId: {type: string, format: uuid}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
         isMyAssistant: {type: boolean, description: "Whether its maker said the agent is their own assistant (ADR-0162 증보 22, #8092). Never changes; a renewed invite carries it."}
+        classification: {$ref: "#/components/schemas/AgentClassification"}
         entry: {type: string, enum: [direct, number]}
         status: {$ref: "#/components/schemas/AgentInviteStatus"}
         closedReason: {$ref: "#/components/schemas/AgentInviteClosedReason"}
@@ -40,6 +41,13 @@
       properties:
         displayName: {type: string, minLength: 1, maxLength: 100}
         handle: {type: string, minLength: 2, maxLength: 32}
+        classification:
+          type: string
+          enum: [team, personal]
+          default: team
+          description: >
+            Personal invites require R87 and belong to the maker. Independent of isMyAssistant.
+            Only offer this choice when workspace.agentInviteClassifications advertises it.
         approvedScopes:
           type: array
           uniqueItems: true
@@ -48,7 +56,7 @@
             One of two exact sets, in any order. Omit for the first: agent:port:connect,
             agent:inbox:read, agent:jobs:read, agent:runs:callback, messages:write. The second is every
             HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
-            reads the conversation of the channels it is seated in, and proposes actions for a person to
+            reads conversations within the approved tier (personal seats start at mention/thread) and proposes actions for a person to
             approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
         isMyAssistant:
           type: boolean
@@ -113,7 +121,7 @@
         credential: {type: string}
         tokenType: {type: string, enum: [Bearer]}
         agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
-        channelId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid, description: "Greeting destination. For personal agents this is the owner DM, not the requested channel on the invite."}
         connectBeforeMs: {type: integer, format: int64}
         wakePath:
           type: string

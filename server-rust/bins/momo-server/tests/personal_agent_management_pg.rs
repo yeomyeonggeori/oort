@@ -2667,15 +2667,9 @@ async fn three_role_read_comparison_hides_instructions_model_and_connection_from
             !row_str.contains(secret_instructions),
             "{label} roster leaked instructions"
         );
-        let hosted_row = roster["members"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|m| m["id"] == json!(hosted_agent_id.to_string()))
-            .expect("hosted agent on viewer roster");
         assert!(
-            hosted_row.get("agentModel").is_none(),
-            "{label} roster leaked hosted personal agentModel: {hosted_row}"
+            !roster.to_string().contains(&hosted_agent_id.to_string()),
+            "{label}"
         );
 
         let prof = http
