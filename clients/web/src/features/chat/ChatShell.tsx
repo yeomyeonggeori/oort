@@ -18,6 +18,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  cancelWorkspaceChannelsRefresh,
+  scheduleWorkspaceChannelsRefresh,
+} from "@/features/workspace/DmMembersLiveSync";
 import { useDraftFilled } from "./draftStore";
 import { surfaceKey, useAttachmentSurface } from "@/features/attachments/draftStore";
 import { returnRejectedToComposer } from "@/features/timeline/rejectedToComposer";
@@ -450,13 +455,18 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const messages = stressCount > 0 ? stressMessages : timeline.state.messages;
   // 글이 다 와도 제안 카드의 묶음을 4초까지 기다린다(#8029). 그동안 대화는 받는 중의 뼈대다.
   const cardsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
-  const refetchChannels = channelsQuery.refetch;
-  const refetchDirectory = directoryQuery.refetch;
+  const membershipQueryClient = useQueryClient();
   const membershipRevision = messages.filter((m) => m.type === "system" && m.props?.kind === "dm_agent_membership").map((m) => m.id).join(",");
+  const dmRoomChannelId = channel?.kind === "dm" ? channel.id : undefined;
   useEffect(() => {
     if (membershipRevision === "") return;
-    void refetchChannels(); void refetchDirectory();
-  }, [membershipRevision, refetchChannels, refetchDirectory]);
+    const owner = Symbol("chat-membership-revision");
+    scheduleWorkspaceChannelsRefresh(membershipQueryClient, workspaceId, owner, {
+      includeRoster: true,
+      seatChannelId: dmRoomChannelId,
+    });
+    return () => cancelWorkspaceChannelsRefresh(membershipQueryClient, workspaceId, owner);
+  }, [membershipRevision, membershipQueryClient, workspaceId, dmRoomChannelId]);
 
   const welcome = useWelcomeKickoff({
     workspaceId,
