@@ -2143,6 +2143,7 @@ async fn read_responses_add_classification_and_execution_place_without_leaking_o
     let guest_room = seed_channel(&su, f.ws, "public", Some("guest-only"), None, f.admin).await;
     join_channel(&su, f.ws, guest_room, guest, "member").await;
     join_channel(&su, f.ws, guest_room, f.alias_agent, "member").await;
+    join_channel(&su, f.ws, guest_room, f.assigned_key_agent, "member").await;
     join_channel(&su, f.ws, guest_room, f.cohosted_agent, "member").await;
 
     assert_eq!(run_sql_backfill(&app, f.ws).await, (6, 0));
@@ -2164,27 +2165,30 @@ async fn read_responses_add_classification_and_execution_place_without_leaking_o
         .unwrap();
 
     let guest_members = guest_roster["members"].as_array().unwrap();
-    let alias_row = guest_members
+    assert!(!guest_roster
+        .to_string()
+        .contains(&f.alias_agent.to_string()));
+    let key_row = guest_members
         .iter()
-        .find(|m| m["id"] == json!(f.alias_agent.to_string()))
-        .expect("alias visible in shared room");
-    assert_eq!(alias_row["classification"], "personal");
-    assert_eq!(alias_row["classificationStatus"], "classified");
-    assert!(alias_row.get("owner").is_none(), "{alias_row}");
-    assert!(alias_row.get("ownerHumanId").is_none(), "{alias_row}");
-    assert!(alias_row.get("personalAgent").is_none(), "{alias_row}");
-    assert!(alias_row.get("hostOnline").is_none(), "{alias_row}");
+        .find(|m| m["id"] == json!(f.assigned_key_agent.to_string()))
+        .expect("key agent visible in shared room");
+    assert_eq!(key_row["classification"], "personal");
+    assert_eq!(key_row["classificationStatus"], "classified");
+    assert!(key_row.get("owner").is_none(), "{key_row}");
+    assert!(key_row.get("ownerHumanId").is_none(), "{key_row}");
+    assert!(key_row.get("personalAgent").is_none(), "{key_row}");
+    assert!(key_row.get("hostOnline").is_none(), "{key_row}");
     assert!(
-        alias_row.get("executionPlace").is_none(),
-        "guest must not receive executionPlace when owner is hidden: {alias_row}"
+        key_row.get("executionPlace").is_none(),
+        "guest must not receive executionPlace when owner is hidden: {key_row}"
     );
     assert!(
-        alias_row.get("authLocation").is_none(),
-        "guest must not receive authLocation when owner is hidden: {alias_row}"
+        key_row.get("authLocation").is_none(),
+        "guest must not receive authLocation when owner is hidden: {key_row}"
     );
-    let alias_text = alias_row.to_string();
-    assert!(!alias_text.contains("팀원"), "{alias_text}");
-    assert!(!alias_text.contains(&f.member.to_string()), "{alias_text}");
+    let key_text = key_row.to_string();
+    assert!(!key_text.contains("팀원"), "{key_text}");
+    assert!(!key_text.contains(&f.member.to_string()), "{key_text}");
 
     let guest_hermes = guest_members
         .iter()
@@ -2209,12 +2213,15 @@ async fn read_responses_add_classification_and_execution_place_without_leaking_o
         .await
         .unwrap();
     let admin_members = admin_roster["members"].as_array().unwrap();
-    let admin_alias = admin_members
+    assert!(!admin_roster
+        .to_string()
+        .contains(&f.alias_agent.to_string()));
+    let admin_key = admin_members
         .iter()
-        .find(|m| m["id"] == json!(f.alias_agent.to_string()))
-        .expect("alias visible to admin");
-    assert_eq!(admin_alias["executionPlace"], "local_machine");
-    assert_eq!(admin_alias["authLocation"], "local_device");
+        .find(|m| m["id"] == json!(f.assigned_key_agent.to_string()))
+        .expect("key agent visible to admin");
+    assert_eq!(admin_key["executionPlace"], "shared_runner");
+    assert_eq!(admin_key["authLocation"], "server_vault");
 
     let admin_hermes = admin_members
         .iter()
@@ -2246,36 +2253,36 @@ async fn read_responses_add_classification_and_execution_place_without_leaking_o
         .json()
         .await
         .unwrap();
-    let shared_alias = guest_roster_shared["members"]
+    assert!(!guest_roster_shared
+        .to_string()
+        .contains(&f.alias_agent.to_string()));
+    let shared_key = guest_roster_shared["members"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|m| m["id"] == json!(f.alias_agent.to_string()))
-        .expect("alias still visible in shared room");
+        .find(|m| m["id"] == json!(f.assigned_key_agent.to_string()))
+        .expect("key agent still visible in shared room");
     assert_eq!(
-        shared_alias["owner"]["id"],
+        shared_key["owner"]["id"],
         json!(f.member.to_string()),
-        "positive control: owner id stays when owner is on guest's roster: {shared_alias}"
+        "positive control: owner id stays when owner is on guest's roster: {shared_key}"
     );
     assert_eq!(
-        shared_alias["owner"]["displayName"],
+        shared_key["owner"]["displayName"],
         json!("팀원"),
-        "positive control: owner displayName stays when owner is on guest's roster: {shared_alias}"
+        "positive control: owner displayName stays when owner is on guest's roster: {shared_key}"
     );
     assert_eq!(
-        shared_alias["ownerHumanId"],
+        shared_key["ownerHumanId"],
         json!(f.member.to_string()),
-        "positive control: ownerHumanId stays when owner is on guest's roster: {shared_alias}"
+        "positive control: ownerHumanId stays when owner is on guest's roster: {shared_key}"
     );
+    assert!(shared_key.get("personalAgent").is_none());
+    assert_eq!(shared_key["executionPlace"], "shared_runner");
+    assert_eq!(shared_key["authLocation"], "server_vault");
     assert!(
-        shared_alias.get("personalAgent").is_some(),
-        "positive control: personalAgent stays when owner is on guest's roster: {shared_alias}"
-    );
-    assert_eq!(shared_alias["executionPlace"], "local_machine");
-    assert_eq!(shared_alias["authLocation"], "local_device");
-    assert!(
-        shared_alias.get("hostOnline").is_none(),
-        "liveness stays hidden from guests even when owner is visible: {shared_alias}"
+        shared_key.get("hostOnline").is_none(),
+        "liveness stays hidden from guests even when owner is visible: {shared_key}"
     );
 }
 
@@ -3456,15 +3463,15 @@ async fn guest_reads_non_owner_notice_without_owner_name_or_id_while_member_keep
     let personal_agent = seed_legacy_agent_row(
         &su,
         ws,
-        "owner-alias",
+        "owner-key",
         "personal",
         "https://personal.invalid/disabled",
         Some(owner),
         INVOCATION_SCOPE_OWNER_ONLY,
-        Some("claude_code"),
-        true,
+        None,
         false,
-        json!({"execution_mode": "member_host"}),
+        true,
+        json!({}),
     )
     .await;
     sqlx::query(

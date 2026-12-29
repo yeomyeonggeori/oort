@@ -1671,7 +1671,7 @@ async fn roster_online_is_absent_not_false_when_the_broker_cannot_answer() {
 
 /// #7168 (ADR-0229 D1-6 · R12): the four agent-identity doors judge the same sample the same way.
 /// A guest shares two rooms with one agent (its owner is in neither) and no room with a teammate's
-/// owner-only personal agent; a plain teammate (not its owner) sees both; another workspace sees
+/// personal key agent; a plain teammate (not its owner) sees both; another workspace sees
 /// neither. Sabotage:
 /// drop the guest predicate from the roster query, the verdict from `list_by_agent`, or the
 /// `addressed.retain` filter in `route_agent_mentions_in_tx` — the matching block goes red.
@@ -1695,7 +1695,7 @@ async fn agent_identity_doors_share_one_reader_verdict() {
     let shared = seed_agent(&su, ws, owner.id, "doors-shared").await;
     let hidden = seed_agent(&su, ws, owner.id, "doors-hidden").await;
     sqlx::query(
-        "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = 'claude_code', \
+        "UPDATE agent SET invocation_scope = 'owner_only', uses_owner_key = true, \
                 classification = 'personal', classification_status = 'classified', \
                 classification_source = 'self_registration', classified_at = now() \
           WHERE workspace_id = $1 AND member_id = $2",
@@ -1898,9 +1898,8 @@ async fn seed_applied_agent_avatar(su: &PgPool, workspace: Uuid, agent: Uuid) ->
 /// #7424 (ADR-0229 D1-1 · D1-6 · R12 · 「아8·아9 · 명부」): all eight identity doors agree on the
 /// exact same sample (one positive + one negative per door), three roles (owner, regular teammate,
 /// guest) receive exact unique counts with zero hidden-member count leak, a guest sharing rooms
-/// only with an agent sees 0 owner names/ids and 0 added response fields, and an owner-only
-/// personal agent stays visible to teammates in the same workspace while invisible to other
-/// workspaces.
+/// only with an agent sees 0 owner names/ids and 0 added response fields, and only the owner
+/// sees the personal subscription.
 ///
 /// Sabotage: remove `members_visible_to_viewer_in_tx` from `member_avatar::content`,
 /// `agents::allowed_models`, `agent_runs::list_by_agent`, `agent_mentions::route_agent_mentions_in_tx`,
@@ -2102,7 +2101,7 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
     // ---- Door 1: Management list (GET /roster & /members) — 3 roles unique counts + guest zero growth
     for (label, token, exp_humans, exp_agents) in [
         ("owner", &owner_t, 3u64, 2u64),
-        ("member", &mate_t, 3u64, 2u64),
+        ("member", &mate_t, 3u64, 1u64),
         ("guest", &guest_t, 1u64, 1u64),
     ] {
         let resp = get(&http, &base, token, &format!("/v1/workspaces/{ws}/roster")).await;
@@ -2124,13 +2123,7 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
         );
         let ids = agent_ids(&resp.body);
         assert_eq!(ids.len() as u64, exp_agents, "{label}: unique agent rows");
-        if label == "member" {
-            // Owner-only personal agent is visible to teammates in the same workspace (positive).
-            assert!(
-                ids.contains(&hidden.to_string()),
-                "teammate must see owner-only personal agent"
-            );
-        }
+        assert_eq!(ids.contains(&hidden.to_string()), label == "owner");
         if label == "guest" {
             assert_eq!(ids, vec![shared.to_string()], "two rooms → one row");
             let text = resp.body.to_string();
@@ -2270,8 +2263,8 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
         .bearer_auth(&mate_t)
         .send()
         .await
-        .expect("teammate visible avatar");
-    assert_eq!(avatar_mate.status().as_u16(), 200);
+        .expect("teammate avatar request");
+    assert_eq!(avatar_mate.status().as_u16(), 404);
     let avatar_neg = get(
         &http,
         &base,
@@ -2464,10 +2457,8 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
         }
         other => panic!("expected Data from guest list_members, got {other:?}"),
     }
-    // A guest room lists its own members, so the list above holds no hidden name to drop. In the
-    // helper's 1:1 DM the same call reads the workspace's names: the teammate's list has the hidden
-    // agent and the owner, the guest's does not (#8022).
-    for (viewer, sees_hidden) in [(mate.id, true), (guest.id, false)] {
+    // In a helper DM the requester reads workspace names through the same roster rule.
+    for viewer in [owner.id, mate.id, guest.id] {
         let dm = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
@@ -2497,8 +2488,8 @@ async fn eight_agent_identity_doors_agree_on_same_sample() {
             panic!("expected Data from the helper DM, got {list:?}");
         };
         assert!(text.contains("shared7424"), "visible agent listed: {text}");
-        assert_eq!(text.contains("hidden7424"), sees_hidden, "{text}");
-        assert_eq!(text.contains(&owner.display), sees_hidden, "{text}");
+        assert_eq!(text.contains("hidden7424"), viewer == owner.id, "{text}");
+        assert_eq!(text.contains(&owner.display), viewer != guest.id, "{text}");
     }
     assert!(
         matches!(guest_runs_pos, ToolOutcome::Data(_)),
@@ -2685,11 +2676,11 @@ async fn roster_overview_zero_one_four_and_five_sections_empty_vs_forbidden() {
     let owner_p2 = seed_agent(&su, ws, owner.id, "owner-p2-7424").await;
     for (aid, exec_mode) in [
         (my_local, "member_host"),
-        (owner_p1, "member_host"),
+        (owner_p1, "hosted_dial_in"),
         (owner_p2, "shared_runner"),
     ] {
         sqlx::query(
-            "UPDATE agent SET invocation_scope = 'owner_only', subscription_harness = 'claude_code', \
+            "UPDATE agent SET personal_external_owner_id = CASE WHEN $3 = 'hosted_dial_in' THEN owner_human_id END, \
                     classification = 'personal', classification_status = 'classified', classification_source = 'self_registration', \
                     classified_at = now(), \
                     config = jsonb_set(COALESCE(config, '{}'::jsonb), '{execution_mode}', to_jsonb($3::text)) \
@@ -2736,4 +2727,235 @@ async fn roster_overview_zero_one_four_and_five_sections_empty_vs_forbidden() {
         .map(|s| s["count"].as_u64().unwrap())
         .sum();
     assert_eq!(section_sum, 4);
+}
+
+/// ADR-0198 D7 · ADR-0229 R12. Handles sort private rows first, including one in
+/// the guest's room. The first page must fill from the same set as the full list.
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL"]
+async fn personal_cli_visibility_across_roster_and_direct_reads() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let ws = seed_workspace(&su, "cli-roster").await;
+    let mut people = Vec::new();
+    for (name, role) in [
+        ("holder", "member"),
+        ("peer", "member"),
+        ("admin", "admin"),
+        ("owner", "owner"),
+        ("guest", "guest"),
+    ] {
+        people.push(seed_person(&su, ws, Some(role), name, name, MEMBER_PASSWORD).await);
+    }
+    let holder = people[0].id;
+    let shared = seed_channel(&su, ws, "public", "shared", None, holder, false).await;
+    let room = seed_channel(&su, ws, "public", "mentions", None, holder, false).await;
+    for person in &people {
+        for channel in [shared, room] {
+            seed_channel_member(&su, ws, channel, person.id, "member", false).await;
+        }
+    }
+
+    let mut cases = Vec::new();
+    // Handle, harness, alias flag, visible to other readers.
+    for (handle, harness, alias, public) in [
+        ("a-seated", Some("claude_code"), true, false),
+        ("b-enabled", Some("codex"), true, false),
+        ("c-disabled", Some("grok_build"), true, false),
+        ("d-unpaired", Some("antigravity"), true, false),
+        ("e-legacy", Some("codex"), false, false),
+        ("f-pending", Some("claude_code"), false, false),
+        ("g-team", Some("codex"), false, true),
+        ("h-server", None, false, true),
+        ("i-external", None, false, true),
+        ("j-key", None, false, true),
+    ] {
+        let id = seed_agent(&su, ws, holder, handle).await;
+        let active = handle != "c-disabled";
+        let mode = match handle {
+            "i-external" | "e-legacy" | "g-team" => "hosted_dial_in",
+            _ if alias => "member_host",
+            _ => "shared_runner",
+        };
+        sqlx::query(
+            "UPDATE agent SET invocation_scope = CASE WHEN $2::text IS NOT NULL OR $3 THEN 'owner_only' ELSE 'workspace' END, \
+                    subscription_harness = $2, uses_owner_key = $3, personal_agent = $4, \
+                    config = jsonb_build_object('execution_mode', $5::text), \
+                    classification = CASE WHEN $6 THEN NULL WHEN $7 THEN 'team' ELSE 'personal' END, \
+                    classification_status = CASE WHEN $6 THEN 'pending' ELSE 'classified' END, \
+                    classification_source = CASE WHEN $6 THEN NULL WHEN $7 THEN 'team_registration' ELSE 'self_registration' END, \
+                    classified_at = CASE WHEN NOT $6 THEN now() END, \
+                    personal_external_owner_id = CASE WHEN $8 THEN owner_human_id END \
+              WHERE member_id = $1",
+        )
+        .bind(id)
+        .bind(harness)
+        .bind(handle == "j-key")
+        .bind(alias)
+        .bind(mode)
+        .bind(handle == "f-pending")
+        .bind(handle == "g-team")
+        .bind(handle == "i-external")
+        .execute(&su)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by) VALUES ($1,$2,$3)",
+        )
+        .bind(id)
+        .bind(ws)
+        .bind(holder)
+        .execute(&su)
+        .await
+        .unwrap();
+        if handle == "b-enabled" {
+            // Keep the earlier connection on a converted alias.
+            sqlx::query(
+                "UPDATE agent SET model='hosted-agent', base_url='https://hosted-agent.invalid/disabled', \
+                 config=jsonb_build_object('execution_mode','hosted_dial_in') WHERE member_id=$1",
+            )
+            .bind(id)
+            .execute(&su)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO hosted_agent_connection (workspace_id, agent_member_id, status, created_by, \
+                      pairing_consumed_at, detected_at, detected_by) \
+                 VALUES ($1,$2,'expired',$3,now(),now(),$2)",
+            )
+            .bind(ws)
+            .bind(id)
+            .bind(holder)
+            .execute(&su)
+            .await
+            .unwrap();
+            sqlx::query(
+                "UPDATE agent SET config=jsonb_build_object('execution_mode','member_host') WHERE member_id=$1",
+            )
+            .bind(id)
+            .execute(&su)
+            .await
+            .unwrap();
+        }
+        if public || matches!(handle, "a-seated" | "e-legacy" | "f-pending") {
+            seed_channel_member(&su, ws, shared, id, "member", false).await;
+        }
+        let image = seed_applied_agent_avatar(&su, ws, id).await;
+        if !active {
+            sqlx::query("UPDATE member SET status='suspended' WHERE id=$1")
+                .bind(id)
+                .execute(&su)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE agent SET personal_disabled_at=now() WHERE member_id=$1")
+                .bind(id)
+                .execute(&su)
+                .await
+                .unwrap();
+        }
+        cases.push((handle, id, image, active, public));
+    }
+
+    let base = start_server(momo_app_pool().await).await;
+    let http = reqwest::Client::new();
+    let path = format!("/v1/workspaces/{ws}");
+    for person in &people {
+        let token = login(&http, &base, ws, &person.email, MEMBER_PASSWORD).await;
+        let mine = person.id == holder;
+        let expected: Vec<_> = cases
+            .iter()
+            .filter(|(_, _, _, active, public)| *active && (mine || *public))
+            .map(|(_, id, ..)| id.to_string())
+            .collect();
+        for limit in [1, 500] {
+            let page = get(
+                &http,
+                &base,
+                &token,
+                &format!("{path}/roster?kind=agent&limit={limit}"),
+            )
+            .await;
+            assert_eq!(page.status, 200, "{}", page.body);
+            let ids = &expected[..limit.min(expected.len())];
+            assert_eq!(ids_of(&page.body), ids, "{} limit {limit}", person.display);
+            assert_eq!(page.body["agentCount"], json!(ids.len()));
+            if person.display != "guest" {
+                assert_eq!(page.body["agentOverview"]["totalCount"], json!(ids.len()));
+            }
+        }
+        let open = |id: Uuid| {
+            send(
+                http.post(format!("{base}{path}/dms"))
+                    .bearer_auth(&token)
+                    .json(&json!({"memberId": id})),
+            )
+        };
+        let missing = open(Uuid::new_v4()).await;
+        assert_eq!(missing.status, 404);
+        for &(handle, id, image, active, public) in &cases {
+            let label = format!("{} / {handle}", person.display);
+            let visible = mine || public;
+            let listed = visible && active;
+            let runs = get(&http, &base, &token, &format!("{path}/agents/{id}/runs")).await;
+            assert_eq!(runs.status, if listed { 200 } else { 404 }, "{label} runs");
+            let profile = get(&http, &base, &token, &format!("{path}/agents/{id}/profile")).await;
+            let editor = mine
+                || (handle == "g-team" && matches!(person.display.as_str(), "owner" | "admin"));
+            assert_eq!(
+                profile.status,
+                if !listed {
+                    404
+                } else if editor {
+                    200
+                } else {
+                    403
+                },
+                "{label} profile {}",
+                profile.body
+            );
+            let avatar = get(
+                &http,
+                &base,
+                &token,
+                &format!("{path}/members/{id}/avatar/content?v={image}"),
+            )
+            .await;
+            assert_eq!(
+                avatar.status,
+                if visible { 200 } else { 404 },
+                "{label} avatar"
+            );
+
+            // The mention room has no agent seats. A visible name reaches the delivery
+            // gate and leaves a skip, while an invisible name addresses nobody.
+            let sent = send(
+                http.post(format!("{base}{path}/channels/{room}/messages"))
+                    .bearer_auth(&token)
+                    .json(
+                        &json!({"clientMsgId": Uuid::new_v4(), "body": format!("@{handle} 확인")}),
+                    ),
+            )
+            .await;
+            assert_eq!(sent.status, 201, "{label} {}", sent.body);
+            let message: Uuid = serde_json::from_value(sent.body["id"].clone()).unwrap();
+            let addressed: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM audit_log WHERE workspace_id=$1 AND target_id=$2 \
+                  AND subject_member_id=$3 AND action='agent.mention.skipped')",
+            )
+            .bind(ws)
+            .bind(message)
+            .bind(id)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+            assert_eq!(addressed, listed, "{label} mention");
+            let dm = open(id).await;
+            if listed {
+                assert_eq!(dm.status, 201, "{label} DM {}", dm.body);
+            } else {
+                assert_eq!((dm.status, &dm.body), (404, &missing.body), "{label} DM");
+                assert!(!sent.body.to_string().contains(&id.to_string()), "{label}");
+            }
+        }
+    }
 }
