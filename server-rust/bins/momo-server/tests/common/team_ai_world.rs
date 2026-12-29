@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::{routing::post, Json, Router};
 use momo_agent_worker::provider::http_provider;
 use momo_agent_worker::{AgentWorker, WorkerConfig};
@@ -41,7 +42,12 @@ const MASTER_KEY: &str = "team-ai-world-master";
 // the model: a loopback HTTP server
 // ---------------------------------------------------------------------------
 
+pub const MODEL_CREDENTIAL: &str = "team-model-fixture";
+
 pub enum Reply {
+    Disconnect,
+    Stall,
+    Limited(&'static str),
     Say(&'static str),
     Call(&'static str, Value),
     /// The provider says no: the status, the `Retry-After` it sends if any, and the body.
@@ -66,15 +72,12 @@ impl Drop for FakeModel {
     }
 }
 
-async fn complete(
-    State(state): State<ModelState>,
-    Json(request): Json<Value>,
-) -> (StatusCode, HeaderMap, Json<Value>) {
+async fn complete(State(state): State<ModelState>, Json(request): Json<Value>) -> Response {
     state.seen.lock().unwrap().push((Instant::now(), request));
     let reply = state.script.lock().unwrap().pop_front();
     let message = match reply.unwrap_or(Reply::Say("네, 했어요.")) {
         Reply::Refuse(status, retry_after, body) => {
-            let headers = retry_after
+            let headers: HeaderMap = retry_after
                 .map(|wait| {
                     let value = HeaderValue::from_str(&wait).expect("a header value");
                     (HeaderName::from_static("retry-after"), value)
@@ -82,7 +85,23 @@ async fn complete(
                 .into_iter()
                 .collect();
             let status = StatusCode::from_u16(status).expect("a status");
-            return (status, headers, Json(body));
+            return (status, headers, Json(body)).into_response();
+        }
+        Reply::Disconnect => {
+            let chunks = futures::stream::iter([
+                Ok("{"),
+                Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
+            ]);
+            return Response::new(axum::body::Body::from_stream(chunks));
+        }
+        Reply::Stall => {
+            return std::future::pending().await;
+        }
+        Reply::Limited(text) => {
+            return Json(json!({"choices": [{
+                "message": {"role": "assistant", "content": text}, "finish_reason": "length"
+            }]}))
+            .into_response();
         }
         Reply::Say(text) => json!({"role": "assistant", "content": text}),
         Reply::Call(name, arguments) => json!({
@@ -103,6 +122,7 @@ async fn complete(
             "usage": {"prompt_tokens": 10, "completion_tokens": 5},
         })),
     )
+        .into_response()
 }
 
 impl FakeModel {
@@ -393,7 +413,7 @@ pub async fn world_with(change: impl FnOnce(&mut WorkerConfig)) -> World {
     // The team's own link is the fake model; the operator's co-hosted Hermes is a second one.
     let model = FakeModel::start().await;
     let hermes = FakeModel::start().await;
-    let sealed = seal_bearer("sk-team-ai-world-a1b2c3", MASTER_KEY).expect("seal");
+    let sealed = seal_bearer(MODEL_CREDENTIAL, MASTER_KEY).expect("seal");
     let mut conn = su.acquire().await.expect("acquire");
     upsert_link(
         &mut conn,

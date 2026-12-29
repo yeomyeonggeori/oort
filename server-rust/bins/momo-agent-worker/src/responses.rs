@@ -715,6 +715,14 @@ impl ResponseStream {
                 // deltas already spell the answer, and losing it over a missing
                 // audit object would be the wrong half to keep.
                 let payload = event.get("response").cloned().unwrap_or_else(|| json!({}));
+                if kind == "response.incomplete"
+                    && payload
+                        .pointer("/incomplete_details/reason")
+                        .and_then(Value::as_str)
+                        == Some("max_output_tokens")
+                {
+                    sink.stopped("max_output_tokens");
+                }
                 self.outcome = Some(decode_response(&payload, &self.text));
             }
             "response.failed" => {
