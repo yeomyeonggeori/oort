@@ -6,7 +6,7 @@ import {centrifugoAgentChannelName} from '@momo/core/lib/realtimeEvents';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {AccessibilityInfo, Animated, AppState, Keyboard, Linking, ScrollView, StyleSheet, TextInput, type AppStateStatus} from 'react-native';
+import {AccessibilityInfo, Animated, AppState, Dimensions, Keyboard, Linking, ScrollView, StyleSheet, TextInput, type AppStateStatus} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -490,6 +490,24 @@ describe('층', () => {
     fireEvent(screen.getByRole('button', {name: '닫기'}), 'accessibilityTap');
     await pass(400);
     expect(layer()).toBeNull();
+  });
+
+  // 네이티브의 안내 글은 칸보다 길면 저 혼자 작아진다(#8126). 우리 글이 칸의 높이를 정하고 배율에는 한도가 없다.
+  it.each([['보통', 1, 1], ['가장 큰 접근성 글자', 3.571, 4]])('안내 글은 우리 글이다 (%s): 큰 글자에서는 작아지지 않고 줄을 바꾸며 칸이 따라 커지고, 쓰기 시작하면 걷혀 쓰는 글이 높이를 정한다', async (_name, fontScale, lines) => {
+    const window = {...Dimensions.get('window'), fontScale};
+    jest.spyOn(Dimensions, 'get').mockImplementation(() => window);
+    await openAsk();
+    const input = () => screen.getByTestId('quick-ask-input');
+    const hint = () => screen.queryByTestId('quick-ask-placeholder', HIDDEN);
+    expect(input().props.placeholder).toBeUndefined();
+    expect(hint()).toHaveTextContent('시킬 일');
+    expect([hint()!.props.numberOfLines, hint()!.props.adjustsFontSizeToFit, hint()!.props.maxFontSizeMultiplier]).toEqual([lines, lines === 1, undefined]);
+    // 빈 칸: 안내 글이 흐름에 서서 높이를 정하고 입력칸은 그 위를 덮는다. 고정한 높이는 어디에도 없다.
+    const flow = (node: {props: {style?: unknown}}) => (({position, height, maxHeight}) => [position, height, maxHeight])(StyleSheet.flatten(node.props.style as never) as Record<string, unknown>);
+    expect([flow(hint()!), flow(input())]).toEqual([[undefined, undefined, undefined], ['absolute', undefined, undefined]]);
+    expect(input().props.accessibilityHint).toBe('시킬 일');
+    fireEvent.changeText(input(), '디자인 채널');
+    expect([hint(), flow(input()), input().props.accessibilityHint]).toEqual([null, [undefined, undefined, undefined], undefined]);
   });
 
   it('빈 곳을 누르면 닫히고, 쓰던 말은 다시 열 때 그대로 있다', async () => {
@@ -2003,6 +2021,15 @@ describe('말로 시키기 (#8098, ADR-0232 증보 1)', () => {
     await waitFor(() => expect(world.sent).toEqual(['손으로 쓴 말']));
   });
 
+  it('빈 칸에서 듣는 동안 안내 글은 보이지 않는다: 물결과 들은 글이 그 자리에 선다', async () => {
+    seatVoice();
+    await openVoice();
+    const hintOpacity = () => StyleSheet.flatten(screen.getByTestId('quick-ask-placeholder', HIDDEN).props.style).opacity;
+    expect(hintOpacity()).toBeUndefined();
+    await press();
+    expect(hintOpacity()).toBe(0);
+  });
+
   it('누르면 자판이 내려가고 들은 말이 쓰던 글 뒤에 보인다. 다시 누르면 그 글이 남고, 스스로 보내지 않는다', async () => {
     const voice = seatVoice();
     const down = jest.spyOn(Keyboard, 'dismiss');
@@ -2014,8 +2041,7 @@ describe('말로 시키기 (#8098, ADR-0232 증보 1)', () => {
     expect(voice.calls.start).toHaveBeenCalledTimes(1);
     expect(mic()!.props.accessibilityLabel).toBe('그만 듣기');
     await voice.hear('다음 주 배송이');
-    expect(screen.getByTestId('quick-ask-hearing')).toHaveTextContent('급한 일: 다음 주 배송이');
-    // 아직 쓰던 글이 아니다.
+    expect(screen.getByTestId('quick-ask-hearing')).toHaveTextContent('급한 일: 다음 주 배송이');    // 아직 쓰던 글이 아니다.
     expect(screen.getByTestId('quick-ask-input', HIDDEN).props.value).toBe('급한 일:');
     await press();
     expect(voice.calls.stop).toHaveBeenCalledTimes(1);

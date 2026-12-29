@@ -1,6 +1,7 @@
 import {agentSubscriptionPairs} from '@momo/core/features/agents/agentRail';
 import {useEffect, useMemo} from 'react';
 import {useRealtime} from '../../realtime/RealtimeProvider';
+import {nudgeRunProgress} from '../agents/agentRunProgressStore';
 import {useSession} from '../../session/useSession';
 import {usePendingApprovalLedgerKeeper} from '../conversation/usePendingApprovals';
 import {useChannels, useDirectory} from '../workspace/queries';
@@ -82,6 +83,8 @@ export function ApprovalsLiveSync(): null {
         onMessage: event => {
           if (event.payload.type === 'approval_request') {
             refresh();
+            // 그 실행의 기록도 바뀌었다(기다린다 · 이어서 한다). 30초마다 다시 읽는 주기를 기다리지 않는다(#8126).
+            nudgeRunProgress(channelId);
           }
         },
       }),

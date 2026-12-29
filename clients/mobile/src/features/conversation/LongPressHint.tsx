@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -74,7 +74,7 @@ export const LONG_PRESS_HINT_MS = 6000;
 // 없다. 그래서:
 //
 //   * **한 번만 뜬다.** 뜨는 순간 배운 것으로 적는다 — 다음 방문에는 없다.
-//   * **스스로 물러난다**(`LONG_PRESS_HINT_MS`). 누르면 바로 닫힌다.
+//   * **스스로 물러난다**(`LONG_PRESS_HINT_MS`). 누르거나 새 글이 오면 바로 닫힌다.
 //   * **목록을 밀지 않는다.** 컴포저 위에 떠 있는 알약이라(절대 배치) 나타나고
 //     사라질 때 대화가 움직이지 않는다.
 //
@@ -85,15 +85,25 @@ export const LONG_PRESS_HINT_MS = 6000;
 export function LongPressHint({
   visible,
   onDismiss,
+  newestAtMs = null,
 }: {
   visible: boolean;
   onDismiss: () => void;
+  /** 대화의 마지막 글이 생긴 때(이 기기의 시계). 안내가 뜬 뒤에 온 글은 이 알약 밑에 깔리므로 안내가 물러난다(#8126). */
+  newestAtMs?: number | null;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const {fontScale} = useWindowDimensions();
   const formatMessage = useFormatMessage();
   const hint = formatMessage(HINT_KEY);
+  const [shownAtMs] = useState(() => Date.now());
+  const reading = useRef(false);
+  const covers = visible && newestAtMs !== null && newestAtMs > shownAtMs;
+  // 글이 서는 그 장에 비킨다. 화면을 읽어 주는 기능을 쓰는 사람에게는 가려지는 것이 없고, 닿기 전에 사라지면 안 된다(아래 M-5).
+  useLayoutEffect(() => {
+    if (covers && !reading.current) onDismiss();
+  }, [covers, onDismiss]);
   useEffect(() => {
     if (!visible) return;
     let alive = true;
@@ -104,6 +114,7 @@ export function LongPressHint({
     AccessibilityInfo.isScreenReaderEnabled().then(
       reader => {
         if (!alive) return;
+        reading.current = reader;
         if (reader) {
           AccessibilityInfo.announceForAccessibility(hint);
         } else {

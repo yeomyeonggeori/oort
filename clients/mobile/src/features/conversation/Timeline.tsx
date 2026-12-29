@@ -1058,6 +1058,7 @@ function TimelineInner({
   working,
   workBelow,
   onOpenWork,
+  workOpensAgents = false,
   reactions,
   pins,
   unfurls,
@@ -1066,6 +1067,7 @@ function TimelineInner({
   onVisibleMessages,
   signalStates,
   approvalGates,
+  asking,
   approvalReceipts,
   approvalOffline,
   approvalsProvided,
@@ -1179,8 +1181,12 @@ function TimelineInner({
   working?: readonly {memberId: string}[];
   /** 에이전트와 1:1에서 하는 일을 맨 아래 줄 하나가 말한다(#8126, `workBelow.ts`). 그동안 부른 글 곁의 칩과 그 아래 줄이 비켜선다. 값이 같으면 같은 객체다. */
   workBelow?: WorkBelow | null;
-  /** 그 줄을 누르면 하던 일을 연다. 없으면(채널) 줄은 눌리지 않는다. */
+  /** 그 줄을 누르면 하던 일을 연다. 없으면 줄은 눌리지 않는다. */
   onOpenWork?: (memberId: string) => void;
+  /** 그 문이 작업 기록이 아니라 「일하는 에이전트」를 연다(채널, `OpenWork`). */
+  workOpensAgents?: boolean;
+  /** 지금 사람의 답을 기다리는 승인들(`approvalAsking.ts`). 막 선 카드까지 든다. */
+  asking?: ReadonlySet<string>;
   reactions?: ReactionMap;
   /**
    * 이슈 #1112 — 채널의 고정들. 행마다의 `pinned` 는 여기서 유도한다: 행이 지도를
@@ -1749,7 +1755,10 @@ function TimelineInner({
         // 스레드 화면이면 루트를 가리키는 인용도 거른다(#5381, 웹 `MessageRow` 와 같은 함수·같은 값).
         ...(threadRootId !== undefined ? {threadRootId} : {}),
       });
-      return {quote, quoteRedundant};
+      // 에이전트의 답이 부탁한 글 바로 다음이면 답글 줄도 같은 까닭으로 접는다(#8126). 사람의 답글은 그대로다: 스레드에 한 말이라는 것을 그 줄이 말한다.
+      const above = aboveIds.get(message.id.toLowerCase());
+      const replyHomeRedundant = above !== undefined && uuidEq(message.rootId, above) && memberFor(directory, message.authorMemberId)?.kind === 'agent';
+      return {quote, quoteRedundant, replyHomeRedundant};
     },
     [formatMessage, quoteLookup, directory, aboveIds, threadRootId],
   );
@@ -3495,14 +3504,16 @@ function TimelineInner({
     const held = new Set([...calls.values()].flatMap(({runId}) => (runId === undefined ? [] : [runId.toLowerCase()])));
     return held.size === 0 ? everyRun : everyRun.filter(run => !held.has(run.id.toLowerCase()));
   }, [everyRun, calls]);
-  const runsByMessage = useMemo(() => runsByTriggerMessage(channelRuns), [channelRuns]);
-  const requests = useMemo(() => requestLoopIndex(messages, channelRuns), [messages, channelRuns]);
-  // 답이 대화에 바로 서는 곳인가(#8097). 웹과 같은 코어 함수다. 에이전트와의 1:1은 화면이 준 `workBelow`가 칩과 칸을 함께 정하고, 스레드 화면에는 맨 아래 줄이 없다.
+  const requests = useMemo(() => requestLoopIndex(messages, channelRuns, asking), [messages, channelRuns, asking]);
+  const runsByMessage = useMemo(() => runsByTriggerMessage(requests.runs), [requests]);
+  // 답이 대화에 바로 서는 곳인가(#8097). 웹과 같은 코어 함수다. 에이전트와의 1:1은 화면이 준 `workBelow`가 칩과 칸을 함께 정한다.
   const answersInTalk = useMemo(
     () => threadRootId === undefined && workBelow == null && dmAnswersInTalk(channels?.find(each => uuidEq(each.id, timelineChannelId ?? undefined)), directory),
     [threadRootId, workBelow, channels, timelineChannelId, directory],
   );
-  const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, answersInTalk);
+  // 하는 일을 맨 아래의 줄이 말하는 목록인가(#8126): 1:1이 아닌 모든 대화다. 스레드 화면에는 그 줄이 없다.
+  const saysBelow = threadRootId === undefined && workBelow == null;
+  const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, saysBelow);
   // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 받지 않았어요」로 바뀌어야 한다 — `nowMs`는
   // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
   // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).
@@ -3515,16 +3526,16 @@ function TimelineInner({
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
       // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
-      // 1:1에서 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126). 두 사람과 에이전트의 대화도 같다(#8097).
+      // 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126). 답이 대화에 바로 서는 곳에서는 승인도 대화의 카드가 말한다(#8097). 채널의 승인은 칩이 말한다.
       const unsaid = (requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs).filter(run => {
         const known = {...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot;
-        return quietOf(known) === undefined && !(answersInTalk && chipRepeats(known, working, requests.asksFor(run, approvalGates)));
+        return quietOf(known) === undefined && !(saysBelow && chipRepeats(known, requests.runs, working)) && !(answersInTalk && requests.asksFor(run));
       });
       const chip = triggerChip(unsaid, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, {...requests, formatMessage});
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, answersInTalk, working, approvalGates]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, saysBelow, answersInTalk, working]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3562,10 +3573,10 @@ function TimelineInner({
         const worker = memberFor(directory, item.memberId);
         // 코메토는 온몸으로 앉아 일한다(#8097). 다른 에이전트는 지금 모습 그대로다.
         if (timelineChannelId !== null && worker !== null && wearsCometto(worker)) {
-          return <ComettoWorkingRow channelId={timelineChannelId} memberId={item.memberId} name={worker.displayName} nowMs={nowMs} onOpen={onOpenWork} />;
+          return <ComettoWorkingRow channelId={timelineChannelId} memberId={item.memberId} name={worker.displayName} nowMs={nowMs} onOpen={onOpenWork} opensAgents={workOpensAgents} />;
         }
         if (timelineChannelId !== null && onOpenWork !== undefined) {
-          return <TalkWorkingRow channelId={timelineChannelId} memberId={item.memberId} directory={directory} nowMs={nowMs} isOver={isOver} onOpen={onOpenWork} />;
+          return <TalkWorkingRow channelId={timelineChannelId} memberId={item.memberId} directory={directory} nowMs={nowMs} isOver={isOver} onOpen={onOpenWork} opensAgents={workOpensAgents} />;
         }
         return <WorkingRow memberId={item.memberId} directory={directory} />;
       }
@@ -3702,7 +3713,7 @@ function TimelineInner({
       }
       const requestKey = item.message.id.toLowerCase();
       // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).
-      const {quote, quoteRedundant} = quoteFor(item.message);
+      const {quote, quoteRedundant, replyHomeRedundant} = quoteFor(item.message);
       const requestRuns = runsByMessage.get(requestKey) ?? NO_RUNS;
       const leadingRun = requestRuns.find(run => run.id === requestChips.get(requestKey)?.runIds[0]) ?? requestRuns[0];
       if (requestRuns.length > 0 || (channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
@@ -3758,6 +3769,7 @@ function TimelineInner({
           replyParent={
             markReplies ? parentOf(item.message, threads) : undefined
           }
+          replyHomeRedundant={replyHomeRedundant}
           quote={quote}
           quoteRedundant={quoteRedundant}
           quoteAttachmentCount={
@@ -3849,6 +3861,7 @@ function TimelineInner({
       quietOf,
       isOver,
       onOpenWork,
+      workOpensAgents,
       channelKind,
       channelArchived,
       viewingThreadId,

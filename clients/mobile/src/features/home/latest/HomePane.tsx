@@ -11,7 +11,7 @@ import {LiftedPressable} from '../../../design/LiftedPress';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../../../design/refresh';
 import {GroupCard, ListRow, RowIcon} from '../../../design/sheetParts';
 import {useStyles} from '../../../design/theme';
-import {font, HOME_PANE, line, PRESSED_OPACITY, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../../design/tokens';
+import {font, HOME_PANE, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
@@ -271,7 +271,8 @@ const buildStyles = (color: Palette) =>
     content: {paddingTop: HOME_PANE.peoplePadY, ...PULL_FILL},
     // 안내 카드는 제 양옆 여백이 없다(예전 목록이 주던 것). 위의 「답할 것」 카드와 같은 선에 선다.
     guide: {paddingHorizontal: space.md},
-    start: {marginTop: HOME_PANE.startTop, paddingHorizontal: SAFE_GUTTER},
+    // 첫 칸도 위아래의 안내 카드와 같은 선이다(#8126).
+    start: {marginTop: HOME_PANE.startTop, paddingHorizontal: space.md},
     emptyWord: {paddingTop: space.xl, paddingHorizontal: space.xl, fontSize: font.body, lineHeight: line.body, color: color.textMuted, textAlign: 'center'},
     end: {minHeight: TOUCH_TARGET + space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: HOME_PANE.padX},
     endPressed: {backgroundColor: color.surfacePressed},

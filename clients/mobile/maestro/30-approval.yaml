@@ -203,3 +203,8 @@ name: 30-approval
     notVisible:
       id: "composer-working"
     timeout: 120000
+# Once approved the run is working again, and then the row at the bottom says so (#8126).
+- extendedWaitUntil:
+    notVisible:
+      id: "working-row-${AGENT_MEMBER_ID}"
+    timeout: 120000

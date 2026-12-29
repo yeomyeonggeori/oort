@@ -718,11 +718,12 @@ describe('연결이 끊기면 화면이 그렇다고 말한다 (2R H2·M4)', () 
 
     await deliver(statusFrame(), 20);
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 45);
+    // 살아 있는 동안에는 대화의 맨 아래 줄이 말한다(#8126).
     await waitFor(() =>
-      expect(screen.getByTestId('composer-working')).toBeTruthy(),
+      expect(screen.getByTestId(`working-row-${KIM_AGENT}`)).toBeTruthy(),
     );
-    // 레일의 글자에는 시계가 없다(#4620): 살아 있는 동안에도 초 단위 숫자가 없다.
-    expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/\d+\s*(s|초)/);
+    // 글자에는 시계가 없다(#4620): 살아 있는 동안에도 초 단위 숫자가 없다.
+    expect(screen.getByTestId('talk-doing')).not.toHaveTextContent(/\d+\s*(s|초)/);
     expect(screen.queryByTestId('composer-working-stale')).toBeNull();
 
     await cutSocket();
@@ -768,7 +769,8 @@ describe('연결이 끊기면 화면이 그렇다고 말한다 (2R H2·M4)', () 
   });
 });
 
-describe('대화 화면 — 입력창 바로 위에서 턴을 말한다', () => {
+describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 맨 아래 줄이, 사람을 기다리면 입력창 바로 위가 (#8126)', () => {
+  const row = () => screen.getByTestId(`working-row-${KIM_AGENT}`);
   async function openGeneral() {
     renderShell();
     await waitFor(() => expect(screen.getByTestId('sidebar-list')).toBeTruthy());
@@ -786,28 +788,21 @@ describe('대화 화면 — 입력창 바로 위에서 턴을 말한다', () => 
     await deliver(statusFrame(), 20);
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 40);
 
-    await waitFor(() =>
-      expect(screen.getByTestId('composer-working')).toBeTruthy(),
-    );
-    // 헤드라인이 아직 없다 — 그래도 "김인턴이 답하는 중"은 참이고 읽는 사람이
-    // 원하는 것이다. 없는 헤드라인을 지어내지 않는다. (#4020: 대화 화면의 이 줄은
-    // 「작업 중」 대신 「답하는 중」이고, 얼굴과 점이 붙는다.)
-    const bar = screen.getByTestId('composer-working');
-    expect(bar).toHaveTextContent(/김인턴/);
-    expect(bar).toHaveTextContent(new RegExp(RAIL_WORD.working));
-    expect(within(bar).getByTestId('composer-working-avatars')).toBeTruthy();
+    await waitFor(() => expect(row()).toBeTruthy());
+    // 헤드라인이 아직 없다 — 그래도 김인턴이 일하는 중인 것은 참이고 읽는 사람이
+    // 원하는 것이다. 없는 헤드라인을 지어내지 않는다.
+    expect(row()).toHaveTextContent(/김인턴/);
+    expect(row()).toHaveTextContent(new RegExp(RAIL_WORD.working));
     // 점은 보조기술에서 숨겨져 있다(문장이 상태를 말한다): 숨은 원소까지 찾는다.
     expect(
-      within(bar).getByTestId('responding-dots', {includeHiddenElements: true}),
+      within(row()).getByTestId('responding-dots', {includeHiddenElements: true}),
     ).toBeTruthy();
+    // 입력창 위는 같은 말을 되풀이하지 않는다.
+    expect(screen.queryByTestId('composer-working')).toBeNull();
 
     // 에이전트가 한 줄을 흘리면 그 줄이 문장을 대신한다.
     await deliver(partialFrame({text: '테스트 3개 남았습니다'}), 30);
-    await waitFor(() =>
-      expect(screen.getByTestId('composer-working')).toHaveTextContent(
-        /테스트 3개 남았습니다/,
-      ),
-    );
+    await waitFor(() => expect(row()).toHaveTextContent(/테스트 3개 남았습니다/));
   });
 
   it('승인을 기다리는 턴은 승인을 기다린다고 말한다 — 그리고 헤드라인을 버린다', async () => {
@@ -815,11 +810,7 @@ describe('대화 화면 — 입력창 바로 위에서 턴을 말한다', () => 
     await deliver(statusFrame(), 20);
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 40);
     await deliver(partialFrame({text: '파일을 지울까요'}), 25);
-    await waitFor(() =>
-      expect(screen.getByTestId('composer-working')).toHaveTextContent(
-        /파일을 지울까요/,
-      ),
-    );
+    await waitFor(() => expect(row()).toHaveTextContent(/파일을 지울까요/));
 
     await deliver(
       statusFrame({phase: 'thinking', run_status: 'awaiting_approval'}),
@@ -897,11 +888,9 @@ describe('대화 화면 — 입력창 바로 위에서 턴을 말한다', () => 
       await openGeneral();
       await deliver(statusFrame(), 20);
       await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 40);
-      await waitFor(() =>
-        expect(screen.getByTestId('composer-working')).toHaveTextContent(new RegExp(RAIL_WORD.working)),
-      );
-      // 바탕: 프레임만 있으면 줄은 「답하는 중」이고 답이 나타날 자리에 「작업 중…」 자리표시가 선다.
-      expect(screen.getByTestId(`working-row-${KIM_AGENT}`)).toBeTruthy();
+      // 바탕: 프레임만 있으면 답이 나타날 자리에 「작업 중」 줄이 서고 입력창 위는 비어 있다.
+      await waitFor(() => expect(row()).toHaveTextContent(new RegExp(RAIL_WORD.working)));
+      expect(screen.queryByTestId('composer-working')).toBeNull();
     }
     const seedLedger = (approvals: unknown[]) =>
       act(() => {
@@ -929,8 +918,8 @@ describe('대화 화면 — 입력창 바로 위에서 턴을 말한다', () => 
       await act(async () => {
         await new Promise(resolve => setTimeout(resolve, 50));
       });
-      expect(screen.getByTestId('composer-working')).toHaveTextContent(new RegExp(RAIL_WORD.working));
-      expect(screen.getByTestId(`working-row-${KIM_AGENT}`)).toBeTruthy();
+      expect(row()).toHaveTextContent(new RegExp(RAIL_WORD.working));
+      expect(screen.queryByTestId('composer-working')).toBeNull();
     });
 
     it('기한이 지나는 순간 승인 낱말이 걷힌다 — 다른 사건이 없어도(예전 5초 격자 시계의 몫을 마감 시계가 이어받는다, #4620)', async () => {
@@ -941,10 +930,10 @@ describe('대화 화면 — 입력창 바로 위에서 턴을 말한다', () => 
       );
       // 기한이 지나면 프레임이 말하던 「작업 중」으로 돌아온다. 이 사이에 소켓 프레임도 원장 갱신도 없다.
       await waitFor(
-        () => expect(screen.getByTestId('composer-working')).toHaveTextContent(new RegExp(RAIL_WORD.working)),
+        () => expect(row()).toHaveTextContent(new RegExp(RAIL_WORD.working)),
         {timeout: 3_000},
       );
-      expect(screen.getByTestId('composer-working')).not.toHaveTextContent(new RegExp(RAIL_WORD.approval));
+      expect(screen.queryByTestId('composer-working')).toBeNull();
     });
 
     it('다른 에이전트의 승인·다른 채널의 승인·대기가 아닌 승인은 이 에이전트의 턴을 바꾸지 않는다', async () => {

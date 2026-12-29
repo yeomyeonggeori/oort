@@ -90,6 +90,7 @@ export function ThreadPanel({
   onReaderTookList,
   memory,
   approvalGates,
+  asking,
   approvalReceipts,
   approvalsProvided,
   onApprovalSettled,
@@ -108,6 +109,7 @@ export function ThreadPanel({
    */
   followable?: boolean;
   approvalGates?: ReadonlyMap<string, ApprovalGate>;
+  asking?: ReadonlySet<string>;
   approvalReceipts?: ReadonlyMap<string, ApprovalReceipt>;
   approvalsProvided?: boolean;
   onApprovalSettled?: (approvalId: string, outcome: DecisionOutcome) => void;
@@ -682,6 +684,7 @@ export function ThreadPanel({
                 requestThoughts
                 requestRootId={liveRoot && hasAgentRequest(liveRoot, directory) ? root.id : undefined}
                 approvalGates={approvalGates}
+                asking={asking}
                 approvalReceipts={approvalReceipts}
                 approvalOffline={!gates.canDecide}
                 approvalsProvided={approvalsProvided}

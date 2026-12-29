@@ -385,9 +385,9 @@ describe('대화 화면이 다시 그려질 때 메시지 행이 치르는 값',
     }
     await settle();
 
-    // 활동 줄은 살아 있다 = 화면은 정말로 다시 그려졌다. 0은 "아무 일도 없었다"가
-    // 아니라 "목록에 닿지 않았다"이다.
-    expect(screen.getByTestId('composer-working')).toBeTruthy();
+    // 줄이 마지막 말을 하고 있다 = 갱신은 정말로 왔다. 0은 "아무 일도 없었다"가
+    // 아니라 "목록에 닿지 않았다"이다(줄이 스스로 듣는다, `doingNow.ts`).
+    expect(screen.getByTestId('talk-doing')).toHaveTextContent('커밋 중');
     // 두 층 모두 0. 자리표시가 헤드라인이나 시계를 실었다면 여기가 즉시 깨진다 —
     // #999 가 #997 을 되돌리지 못하게 막는 자리가 이 줄이다.
     expect(timelineRenderItemCount()).toBe(0);
