@@ -5,7 +5,6 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 import { acquireBrowser, serveStaticAssets, type StaticServerHandle } from "@/testing/browserRig";
-import { waitForReactRender } from "@/testing/waitForSettle";
 import { installSlowPage, slowDown, slowRate } from "../../../gates/slow-page.mjs";
 
 /**
@@ -232,6 +231,9 @@ const setTop = (page: Page, value: number) =>
 
 const wait = (page: Page, ms: number) => page.waitForTimeout(ms);
 
+/** 빈 대화에 머문 시간. 그려지기를 기다리는 것이 아니라 「머문 뒤 옮겨 간다」는 장면의 조건이다. */
+const STAYED_MS = 400;
+
 /** 「long <seq>」 줄(실패 줄이 서기 전 맨 위 줄 — 옛 쪽을 `n` 번 읽었으면 `251 - 50n`)의 화면 위치(px, 창 기준 — 스크롤러째 밀려도 잡는다). 없으면 null. */
 const rowTop = (page: Page, seq: number): Promise<number | null> =>
   page.evaluate(
@@ -328,7 +330,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general", true);
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await waitForReactRender(page);
+      await wait(page, STAYED_MS);
       await page.evaluate(() => window.__timelineOlder.open("long"));
       await settleBottom(page, 10);
       expect(await requests(page), `${label(cell)} 진입 중 읽기`).toEqual([]);
@@ -348,7 +350,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general", true);
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await waitForReactRender(page);
+      await wait(page, STAYED_MS);
       await page.evaluate(() => window.__timelineOlder.open("short"));
       const list = await waitRequests(page, 1, 3_000);
       expect(list.length, `${label(cell)} 진입 뒤 읽기 수`).toBeGreaterThanOrEqual(1);
@@ -367,7 +369,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
       try {
         if (via) {
           await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-          await waitForReactRender(page);
+          await wait(page, STAYED_MS);
           await page.evaluate(() => window.__timelineOlder.open("replies"));
         }
         const list = await waitRequests(page, 2, 4_000);
@@ -402,7 +404,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
         try {
           if (scene.via) {
             await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-            await waitForReactRender(page);
+            await wait(page, STAYED_MS);
           }
           await page.evaluate((older) => window.__timelineOlder.setDelays({ older }), scene.delay);
           if (scene.via) await page.evaluate((name) => window.__timelineOlder.open(name), scene.from);
@@ -453,7 +455,7 @@ describe.skipIf(ENGINES.length === 0)("옛 쪽 읽기 — 실패 뒤 · 진입 �
     const via = await openHarness(cell.engine, cell.viewport, "general", true);
     try {
       await via.page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await waitForReactRender(via.page);
+      await wait(via.page, STAYED_MS);
       await via.page.evaluate(() => window.__timelineOlder.open("long"));
       await settleBottom(via.page, 10);
       await wait(via.page, 400);
@@ -565,7 +567,7 @@ describe.skipIf(ENGINES.length === 0)("느린 기계에서 짧은 대화에 들�
     const { page, close, errors } = await openHarness(cell.engine, cell.viewport, "general", false, true, undefined, true);
     try {
       await page.locator(`${SCROLLER} [data-index]`).first().waitFor({ state: "attached", timeout: 5_000 });
-      await waitForReactRender(page);
+      await wait(page, STAYED_MS);
       const rate = slowRate(8);
       await slowDown(page, rate);
       const seen = await page.evaluate(async (selector) => {
