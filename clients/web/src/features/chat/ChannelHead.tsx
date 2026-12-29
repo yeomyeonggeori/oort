@@ -162,7 +162,7 @@ export function HeadInfoButton({ channel, name, directory, members }: {
         <p className="text-meta text-ink-muted">{heading}</p>
         <p className="break-words font-semibold">{name}</p>
         {!dm && channel.topic && <p className="break-words text-ink-muted">{channel.topic}</p>}
-        <ul className="mt-2 max-h-64 overflow-y-auto">
+        <ul className="mt-2 overflow-y-auto">
           {open && people.map((person) => person.kind === "human" && person.status === "active" && (
             <li key={person.id} className="break-words">
               {person.displayName} <span className="text-ink-muted">@{person.handle}</span>

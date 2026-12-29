@@ -203,9 +203,9 @@ function PickRows({door, directory, onDone, onWritten, onSeen}: {
 }
 
 /** 채널 판에서 추가 단계를 펼칠 때만 초대 권한과 대기 중인 요청을 읽는다. */
-export function ChannelAgentPicker({onClose, ...props}: Parameters<typeof useChannelAgentAdd>[0] & {onClose: () => void}) {
-  const door = useChannelAgentAdd(props);
-  return <View testID="agent-add-drop"><PickRows directory={props.directory} door={door} onDone={onClose} /></View>;
+export function ChannelAgentPicker({onClose, ...options}: Parameters<typeof useChannelAgentAdd>[0] & {onClose: () => void}) {
+  const door = useChannelAgentAdd(options);
+  return <View testID="agent-add-drop"><PickRows directory={options.directory} door={door} onDone={onClose} /></View>;
 }
 
 const buildStyles = (color: Palette) =>

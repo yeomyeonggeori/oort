@@ -237,6 +237,9 @@ beforeEach(async () => {
     revoked: [],
   };
   installFetch();
+  // 셸이 조회를 마치고 sidebar-list를 그릴 때까지 기다려요. 다시 그리기에 걸린 실시간이
+  // waitFor의 기본 1초를 소진하지 않도록 같은 조건을 앱 시계에서 확인해요(#3796).
+  installAppClock();
 });
 
 afterEach(() => {
@@ -252,6 +255,11 @@ afterEach(() => {
     status: 'granted',
   }));
   jest.restoreAllMocks();
+  // 셸을 내린 뒤 남은 앱 타이머를 비우고 실제 시계로 돌아가요.
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  jest.useRealTimers();
 });
 
 async function openPage() {
@@ -1027,20 +1035,6 @@ describe('층의 움직임 배선 — 셸 안에서 (#4457)', () => {
   // 폴링하면 한 번에 50ms 가짜 시간 + 한 번의 act 라서 오히려 느려진다(같은 조건 실측 퇴장당 ~1.25초). 폴링 없이 **타이머의 길이만큼 시계를
   // 밀어** 한 번의 act 안에서 걷힘을 끝낸다: 벽시계에도 머신 속도에도 기대지 않고, 「한 틱 모자라면 아직 서 있고 정확히 그 길이에 걷힌다」까지
   // 단정한다.
-  beforeEach(() => {
-    installAppClock();
-  });
-
-  // 순서는 `layerMotion4457.test.tsx` 와 같다: 먼저 내리고(층의 퇴장 타이머는 언마운트가 거둔다), 남은 가짜 타이머를 비운 뒤에 진짜 시계로
-  // 돌아간다. 가짜 시계 아래서 만든 타이머를 진짜 시계로 바꾼 뒤에 거두면 아무도 거두지 않는다.
-  afterEach(() => {
-    cleanup();
-    act(() => {
-      jest.runOnlyPendingTimers();
-    });
-    jest.useRealTimers();
-  });
-
   /** 앱 시계를 `ms` 만큼 밀어 그 사이의 타이머를 한 번의 act 안에서 끝낸다 — 폴링도 벽시계도 없다. */
   const advance = (ms: number) =>
     act(async () => {

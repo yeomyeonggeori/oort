@@ -3184,7 +3184,9 @@
 }
 @utility head-agents {
   position: relative;
-  z-index: 1;
+  /* 이름 알약 전체를 덮는 프로필 단추보다 앞에서 누름을 받는다. */
+  --layer-head-agents: 1;
+  z-index: var(--layer-head-agents);
   display: inline-flex;
   flex: none;
   align-items: center;

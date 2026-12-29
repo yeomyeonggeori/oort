@@ -32,6 +32,11 @@ describe("대표 얼굴", () => {
   it("내가 고른 에이전트가 팀 기본 신원과 명단 첫 자리보다 앞선다", () => {
     expect(representativeAgent([dot, team, com], "COM")).toBe(com);
   });
+  it("계정을 바꾸면 앞 계정의 선택과 발화자를 기억하지 않고 현재 명단에서 고른다", () => {
+    expect(representativeAgent([dot, team, com], "com", "dot")).toBe(dot);
+    const current = [dot, team, com].map((member) => ({ ...member, workspaceId: "other" }));
+    expect(representativeAgent(current, undefined)).toBe(current[1]);
+  });
   it("내가 고른 에이전트가 여기 없거나 아직 모르면 팀 기본 신원이다", () => {
     for (const choice of ["mus", null, undefined]) expect(representativeAgent([dot, team], choice)).toBe(team);
   });
