@@ -711,6 +711,17 @@ pub async fn get_profile(
         "agents.get_profile",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
+                if !momo_messaging::members_visible_to_viewer_in_tx(
+                    conn,
+                    workspace_id,
+                    actor_member_id,
+                    &[agent_member_id],
+                )
+                .await?
+                .contains(&agent_member_id)
+                {
+                    return Ok(Err(ApiError::not_found("active agent not found")));
+                }
                 if let Err(rejection) = require_profile_editor_in_tx(
                     conn,
                     workspace_id,
