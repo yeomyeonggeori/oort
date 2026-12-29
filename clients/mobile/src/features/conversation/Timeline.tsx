@@ -3877,6 +3877,7 @@ function TimelineInner({
       requestThoughts,
       requestRootId,
       rootAnswered,
+      workBelow,
       quietOf,
       isOver,
       onOpenWork,
