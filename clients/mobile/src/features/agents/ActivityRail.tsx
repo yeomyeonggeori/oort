@@ -93,8 +93,6 @@ export function ActivityRailSlot({
 }: {
   rail: ActivityRail | null;
   live: boolean;
-  /** @deprecated 빈 칸 예약은 #8126 에서 걷었다. 호출부 호환용으로만 남겨 둔다. */
-  reserved?: boolean;
   directory: Directory;
   onPress?: () => void;
 }): React.JSX.Element | null {
@@ -367,7 +365,6 @@ export function ConversationActivityRail({
   hushed = false,
   openRef,
   opensAgents = false,
-  reserved,
   directory,
   renderStop,
   stopOutcome,
@@ -385,8 +382,6 @@ export function ConversationActivityRail({
   openRef?: React.RefObject<OpenWork | null>;
   /** 그 문이 늘 「일하는 에이전트」를 연다(채널). */
   opensAgents?: boolean;
-  /** @deprecated 빈 칸 예약은 #8126 에서 걷었다. 호출부 호환용으로만 남겨 둔다. */
-  reserved?: boolean;
   directory: Directory;
   renderStop?: StopRender;
   /** 화면이 쥔 가장 최근 중단·취소 결과. 시트가 화면의 영수증 자리를 덮으므로 시트 안 그 에이전트 행 아래에서도 말한다. */
@@ -429,7 +424,6 @@ export function ConversationActivityRail({
       <ActivityRailSlot
         rail={hushed ? null : rail}
         live={live}
-        reserved={reserved}
         directory={directory}
         onPress={rail === null ? undefined : () => setOpen(true)}
       />
@@ -476,7 +470,6 @@ export function TurnsActivityRail({
   directory,
   nowMs,
   live = true,
-  reserved = true,
   runs = [],
   renderStop,
   stopOutcome,
@@ -486,7 +479,6 @@ export function TurnsActivityRail({
   directory: Directory;
   nowMs: number;
   live?: boolean;
-  reserved?: boolean;
   runs?: readonly AgentRunProgress[];
   renderStop?: StopRender;
   stopOutcome?: StopOutcome | null;
@@ -509,7 +501,6 @@ export function TurnsActivityRail({
       turns={turns}
       runs={runs}
       live={live}
-      reserved={reserved}
       directory={directory}
       renderStop={renderStop}
       stopOutcome={stopOutcome}

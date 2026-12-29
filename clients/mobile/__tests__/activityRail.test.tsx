@@ -21,7 +21,6 @@ import {
 } from '../src/features/agents/ActivityRail';
 import {
   channelHasAgent,
-  isRailReserved,
   nextRailDeadlineMs,
   RAIL_HIT_SLOP,
   railSlotHeight,
@@ -100,7 +99,7 @@ const flat = (id: string) =>
 
 function slot(rail: ReturnType<typeof railOf>, extra: Partial<React.ComponentProps<typeof ActivityRailSlot>> = {}) {
   return (
-    <ActivityRailSlot rail={rail} live reserved directory={DIRECTORY} onPress={() => {}} {...extra} />
+    <ActivityRailSlot rail={rail} live directory={DIRECTORY} onPress={() => {}} {...extra} />
   );
 }
 
@@ -136,18 +135,7 @@ describe('입력창 레일 칸 (#4620 A)', () => {
     expect(railSlotHeight(10)).toBeLessThan(line.meta * 2);
   });
 
-  it('예약하지 않은 대화(사람만 있는 대화)에서는 줄이 없으면 칸도 없다 — 죽은 세로 띠를 만들지 않는다', () => {
-    render(slot(null, {reserved: false}));
-    expect(screen.queryByTestId('composer-rail')).toBeNull();
-  });
-
-  it('예약은 에이전트가 있는 대화에서만이다: 에이전트 DM이거나 활동 중인 에이전트 멤버가 이 채널에 있을 때', () => {
-    const human = makeDirectory([
-      {...agentMember(DAL, '달무리봇'), kind: 'human'} as RosterMember,
-      agentMember(MORAE, '쉬는봇', ['other-channel']),
-    ]);
-    expect(isRailReserved({dmAgent: null, directory: human, channelId: CHANNEL})).toBe(false);
-    expect(isRailReserved({dmAgent: {kind: 'agent'}, directory: human, channelId: CHANNEL})).toBe(true);
+  it('활동 중인 에이전트 멤버가 이 채널에 있을 때만 에이전트가 있는 채널이다', () => {
     expect(channelHasAgent(DIRECTORY, CHANNEL.toUpperCase())).toBe(true);
     const inactive = makeDirectory([{...agentMember(DAL, '꺼진봇'), status: 'suspended'} as RosterMember]);
     expect(channelHasAgent(inactive, CHANNEL)).toBe(false);
@@ -208,7 +196,6 @@ describe('입력창 레일 글 (#4620 A)', () => {
         <ActivityRailSlot
           rail={railOf([working()])}
           live
-          reserved
           directory={DIRECTORY}
           onPress={onRailPress}
         />
@@ -268,7 +255,6 @@ describe('초 단위 갱신이 없다 (#4620 A, #4613의 뿌리)', () => {
           turns={[working()]}
           runs={[]}
           live
-          reserved
           directory={DIRECTORY}
         />
       </Profiler>,
@@ -350,7 +336,6 @@ describe('보조기술: 국면이 바뀔 때만 알린다 (#4620)', () => {
         turns={turns}
         runs={[]}
         live
-        reserved
         directory={DIRECTORY}
       />
     );
@@ -400,7 +385,6 @@ describe('레일을 누르면 시트가 열린다 (#4620 A)', () => {
         turns={turns}
         runs={[runOf(RUN_A)]}
         live
-        reserved
         directory={DIRECTORY}
         renderStop={stop}
         onOpenActivity={activity}
@@ -457,7 +441,7 @@ describe('레일을 누르면 시트가 열린다 (#4620 A)', () => {
   it('일이 다 끝나 줄이 사라지면 시트도 걷힌다', () => {
     const turns = [working()];
     const view = (rail: ReturnType<typeof railOf>) => (
-      <ConversationActivityRail rail={rail} turns={turns} runs={[]} live reserved directory={DIRECTORY} />
+      <ConversationActivityRail rail={rail} turns={turns} runs={[]} live directory={DIRECTORY} />
     );
     const {rerender} = render(view(railOf(turns)));
     fireEvent.press(screen.getByTestId('composer-working'));

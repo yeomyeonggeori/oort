@@ -600,7 +600,7 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
   });
 
   it('레일 칸은 비어 있으면 아무것도 그리지 않고(빈 16pt 없음), 줄이 설 때만 흐름 안의 고정 높이 상자다 (#8126)', () => {
-    const empty = render(<ActivityRailSlot rail={null} live reserved directory={DIRECTORY} />);
+    const empty = render(<ActivityRailSlot rail={null} live directory={DIRECTORY} />);
     expect(screen.queryByTestId('composer-rail')).toBeNull();
     empty.unmount();
     render(

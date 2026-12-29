@@ -7,7 +7,6 @@ import {
   isUntakenHumanRun,
   uncollectedDeadlineMs,
 } from '@momo/core/features/agents/runWaiting';
-import type {RosterMember} from '@momo/core/lib/api';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import {useEffect} from 'react';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
@@ -96,18 +95,6 @@ export function channelHasAgent(directory: Directory, channelId: string): boolea
     }
   }
   return false;
-}
-
-/**
- * 이 대화가 레일 칸을 **미리 잡는가**(웹 `isRailReserved`, planner 결정 4). 에이전트가 있는 대화에서만이다: 에이전트 DM이거나
- * 활동 중인 에이전트 멤버가 이 채널에 있을 때. 사람만 있는 대화는 칸도 없고 마지막 행 → 알약 간격은 그대로 20이다.
- */
-export function isRailReserved(options: {
-  dmAgent: Pick<RosterMember, 'kind'> | null;
-  directory: Directory;
-  channelId: string;
-}): boolean {
-  return options.dmAgent !== null || channelHasAgent(options.directory, options.channelId);
 }
 
 /**
