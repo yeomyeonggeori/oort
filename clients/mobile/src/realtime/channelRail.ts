@@ -1,6 +1,9 @@
 import type {Centrifuge, Subscription} from 'centrifuge';
 import {isTerminalProgressFrame} from '@momo/core/features/agents/agentRail';
-import {readStateRailChannelName} from '@momo/core/features/inbox/serverInbox';
+import {
+  dmMembersChangedChannelId,
+  readStateRailChannelName,
+} from '@momo/core/features/inbox/serverInbox';
 import {
   readExpressionChangedVersion,
   readExpressionChangeDetail,
@@ -122,6 +125,8 @@ export type ChannelRail = Pick<
   | 'subscribeWorkSession'
   // 프로젝트 업무의 신호(#8202, ADR-0236 D10). 방이 없는 업무라 내 개인 채널로 온다. 코어에서 선택 칸이다.
   | 'subscribePersonal'
+  // DM 참여자 바뀜 신호(#8126). 같은 개인 채널 구독을 나눠 쓴다.
+  | 'subscribeDmMembers'
 > & {
   /**
    * 작업공간 출석부에 **세어진다**(ADR-0160 ② 가용성, #4692). `online:ws<WS>` 에 붙어 있는 동안 Centrifugo 의
@@ -352,6 +357,27 @@ export function createChannelRail(
           sub.on('subscribed', onSubscribed);
           sub.on('publication', onPublication);
           if (sub.state === 'subscribed') handlers.onResync();
+          return () => {
+            sub.off('subscribed', onSubscribed);
+            sub.off('publication', onPublication);
+          };
+        },
+      );
+    },
+
+    // DM 참여자 바뀜 신호(#8126). 새 구독을 만들지 않고 이미 듣는 개인 채널 구독을 나눠 쓴다.
+    subscribeDmMembers(memberId, handlers) {
+      return attach(
+        readStateRailChannelName(memberId),
+        {recoverable: true, positioned: true},
+        sub => {
+          const onSubscribed = () => handlers.onResync();
+          const onPublication = (ctx: {data?: unknown}) => {
+            const channelId = dmMembersChangedChannelId(ctx.data);
+            if (channelId !== null) handlers.onSignal(channelId);
+          };
+          sub.on('subscribed', onSubscribed);
+          sub.on('publication', onPublication);
           return () => {
             sub.off('subscribed', onSubscribed);
             sub.off('publication', onPublication);
