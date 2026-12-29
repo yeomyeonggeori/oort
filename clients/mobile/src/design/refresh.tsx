@@ -27,6 +27,7 @@ import {
   type RefreshControlProps,
   type ScrollViewProps,
 } from 'react-native';
+import {useComettoFloor, type ComettoPullPlace} from '../features/agents/comettoFloor';
 import {haptics, hapticScope} from '../lib/haptics';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
 import {OortLoader, pullCometOpacity} from './brand/OortLoader';
@@ -190,7 +191,7 @@ interface PullRefreshOptions {
   /**
    * 이 화면이 지금 보이는가. 기본 true.
    *
-   * 거짓이 되면 서 있던 실패 안내를 거둔다(「화면을 떠날 때까지」). 탭 화면과 층은 언마운트되지 않고 숨기만 해서
+   * 거짓이 되면 서 있던 실패 안내를 거두고(「화면을 떠날 때까지」), 로더가 아직 돌아도 다른 화면의 코메토를 멈추지 않는다(`comettoFloor`). 탭 화면과 층은 언마운트되지 않고 숨기만 해서
    * 언마운트로는 떠남을 알 수 없다 — `AppShell` 이 이미 `active` 를 아는 화면은 그 값을, 아니면 셸이 넘긴 값을 건다.
    */
   active?: boolean;
@@ -206,6 +207,8 @@ interface PullRefreshOptions {
   enabled?: boolean;
   /** 떠 있는 머리가 가리는 만큼(pt). 목록이 머리 밑까지 올라가 있으면 넘친 자리도 머리 밑에서 열린다: 로더는 그 아래에 선다. 기본 0. */
   inset?: number;
+  /** 로더의 층(`comettoFloor`). 대화의 목록만 `talkPull` 이다. 기본 `pull`. */
+  place?: ComettoPullPlace;
 }
 
 /** 어느 끝에서 불렀나. */
@@ -284,7 +287,7 @@ export function usePullRefresh(
   testID?: string,
   options: PullRefreshOptions = {},
 ): PullRefresh {
-  const {active = true, resetKey, enabled = true, inset = 0} = options;
+  const {active = true, resetKey, enabled = true, inset = 0, place = 'pull'} = options;
   const queryClient = useContext(QueryClientContext);
   const reduceMotion = useReduceMotionRef();
   const [refreshing, setRefreshing] = useState<PullEnd | null>(null);
@@ -599,6 +602,8 @@ export function usePullRefresh(
       refreshing={refreshing === 'top'}
       onRefresh={enabled ? handleRefresh : undefined}
       shown={shown}
+      place={place}
+      live={active}
       pull={pull}
       inset={inset}
       testID={testID}
@@ -617,21 +622,30 @@ export function usePullRefresh(
   return {refreshControl, scrollProps, notice, refreshing, begin, pull, pulling: shown};
 }
 
+type OwnScroll = Pick<ScrollViewProps, 'onScroll' | 'onScrollBeginDrag' | 'onScrollEndDrag'>;
+
 /**
- * 같은 목록이 이미 쓰는 `onScroll` 과 당김의 것을 합친다. 목록의 것이 먼저, 당김의 것이 뒤다.
- * (펼치기 `{...scrollProps}` 가 목록 자신의 `onScroll` 을 덮어쓰지 못하게 하는 자리.)
+ * 같은 목록이 이미 쓰는 스크롤 · 끌기 처리와 당김의 것을 합친다. 목록의 것이 먼저, 당김의 것이 뒤다.
+ * (펼치기 `{...scrollProps}` 와 목록 자신의 처리는 뒤에 적힌 쪽이 앞의 것을 지운다. 둘 다 있으면 여기로 온다.)
  */
 export function withPullScroll(
-  ownOnScroll: ScrollViewProps['onScroll'],
+  own: ScrollViewProps['onScroll'] | OwnScroll,
   pull: PullScrollProps | undefined,
 ): PullScrollProps {
-  if (pull === undefined) return {onScroll: ownOnScroll};
+  const mine: OwnScroll = typeof own === 'object' ? own : {onScroll: own};
+  if (pull === undefined) return mine;
   return {
     scrollEventThrottle: pull.scrollEventThrottle,
-    onScrollBeginDrag: pull.onScrollBeginDrag,
-    onScrollEndDrag: pull.onScrollEndDrag,
+    onScrollBeginDrag: event => {
+      mine.onScrollBeginDrag?.(event);
+      pull.onScrollBeginDrag?.(event);
+    },
+    onScrollEndDrag: event => {
+      mine.onScrollEndDrag?.(event);
+      pull.onScrollEndDrag?.(event);
+    },
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      ownOnScroll?.(event);
+      mine.onScroll?.(event);
       pull.onScroll?.(event);
     },
   };
@@ -648,11 +662,15 @@ function PullRefreshControl({
   refreshing,
   onRefresh,
   shown,
+  place,
+  live,
   pull,
   inset,
   testID,
 }: RefreshControlProps & {
   shown: boolean;
+  place: ComettoPullPlace;
+  live: boolean;
   pull: Animated.Value;
   inset: number;
 }): React.JSX.Element {
@@ -668,7 +686,7 @@ function PullRefreshControl({
         />
       )}
       <PullHeaderSlot>
-        {shown && onRefresh !== undefined ? <PullHeader pull={pull} inset={inset} refreshing={refreshing} /> : null}
+        {shown && onRefresh !== undefined ? <PullHeader place={place} live={live} pull={pull} inset={inset} refreshing={refreshing} /> : null}
       </PullHeaderSlot>
     </>
   );
@@ -713,14 +731,20 @@ export function pullBusyProps(refreshing: boolean) {
 
 /** 목록 위로 넘친 자리의 작은 혜성 로더. 당긴 만큼 점이 돌고, 새로고침이 서면 계속 돈다. */
 function PullHeader({
+  place,
+  live,
   pull,
   inset,
   refreshing,
 }: {
+  place: ComettoPullPlace;
+  live: boolean;
   pull: Animated.Value;
   inset: number;
   refreshing: boolean;
 }): React.JSX.Element {
+  // 로더가 선 동안 그 화면의 일하는 코메토는 가만히 있는다: 한 화면에 큰 움직임은 하나다.
+  useComettoFloor(place, live);
   /** 새로고침하는 동안 1: 스프링백으로 오프셋이 줄어도 온전히 보인다. 끝나면 옅어진다. */
   const open = useRef(new Animated.Value(refreshing ? 1 : 0)).current;
   const lines = useMemo(() => {
