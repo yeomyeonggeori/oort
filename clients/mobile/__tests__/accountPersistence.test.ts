@@ -295,14 +295,16 @@ it('다른 사람의 로그인은 앞사람의 기록과 표와 토큰을 비운
     if (record) expect([slip, token]).toEqual([true, is]);
   }
   await restart(initial);
-  const drop = mmkv.delete.bind(mmkv);
+  const [drop, set] = [mmkv.delete.bind(mmkv), mmkv.set.bind(mmkv)];
   const remove = jest.spyOn(mmkv, 'delete').mockImplementation(key => key !== META && drop(key));
+  const write = jest.spyOn(mmkv, 'set').mockImplementation((key, value) => (key === META ? mmkv : set(key, value)));
   try {
     save();
     await keychainSettled();
     expect(held(snapshot())).toEqual([true, false, null, false]);
   } finally {
     remove.mockRestore();
+    write.mockRestore();
   }
 });
 

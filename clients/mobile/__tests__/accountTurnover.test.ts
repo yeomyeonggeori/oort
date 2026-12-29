@@ -4,6 +4,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {pushHolder} from '../src/storage/accountLedger';
+import {nonSecretStore} from '../src/storage/kv';
 import {
   accountPort,
   accountRows,
@@ -67,20 +68,40 @@ async function oldPhoneLocked() {
   return people;
 }
 
+// 거절은 앱이 부르는 저장소에, 관찰(`cuts`)은 그 아래의 표에 건다. 한곳에 걸면 뒤의 것이 앞의 것을 덮는다.
 function refuseLedger(times = Infinity) {
-  const set = mmkv.set.bind(mmkv);
-  return jest.spyOn(mmkv, 'set').mockImplementation((key, value) => {
+  const store = nonSecretStore();
+  const set = store.set.bind(store);
+  return jest.spyOn(store, 'set').mockImplementation((key, value) => {
     if (key === LEDGER && times-- > 0) throw new Error('write refused');
     return set(key, value);
   });
 }
-function refuseRecordRemoval() {
-  const drop = mmkv.delete.bind(mmkv);
-  return jest.spyOn(mmkv, 'delete').mockImplementation(key => key !== META && drop(key));
+/** 첫 칸의 기록이 지워지지 않는다. `all` 이면 덮어쓰지도 못한다. */
+function refuseRecord(all = false): () => void {
+  const store = nonSecretStore();
+  const [set, remove] = [store.set.bind(store), store.remove.bind(store)];
+  const spies = [
+    jest.spyOn(store, 'remove').mockImplementation(key => key !== META && remove(key)),
+    jest.spyOn(store, 'set').mockImplementation((key, value) => {
+      if (all && key === META) throw new Error('write refused');
+      return set(key, value);
+    }),
+  ];
+  return () => spies.forEach(spy => spy.mockRestore());
+}
+/** 그 글을 읽지 못한다. `when` 이면 그때만. */
+function failRead(key: string, times = Infinity, when: () => boolean = () => true) {
+  const store = nonSecretStore();
+  const get = store.getString.bind(store);
+  return jest.spyOn(store, 'getString').mockImplementation(asked => {
+    if (asked === key && when() && times-- > 0) throw new Error('read refused');
+    return get(asked);
+  });
 }
 
 /** 남는 쓰기 하나하나의 앞과 뒤. 보안 저장소의 쓰기는 지우기와 넣기 둘이라 그 사이도 본다. */
-async function cuts(run: () => void): Promise<{event: string; image: Image}[]> {
+async function cuts(run: () => unknown): Promise<{event: string; image: Image}[]> {
   const out: {event: string; image: Image}[] = [];
   const around = <T>(event: string, work: () => T): T => {
     out.push({event: `before ${event}`, image: snap()});
@@ -100,7 +121,7 @@ async function cuts(run: () => void): Promise<{event: string; image: Image}[]> {
   });
   keychain.resetGenericPassword.mockImplementation(options => around(`reset ${options.service}`, () => reset(options)));
   try {
-    run();
+    await run();
     await keychainSettled();
     return out;
   } finally {
@@ -167,14 +188,81 @@ describe('어느 쓰기에서 끊겨도', () => {
 });
 
 describe('저장소가 거절해도', () => {
-  it('기록이 지워지지 않으면 새 로그인을 적지 않고, 앞사람의 토큰과 표는 지운다', async () => {
+  it('기록이 지워지지 않으면 비우고, 새 로그인은 그대로 남는다', async () => {
     const {x} = await seed();
-    const refused = refuseRecordRemoval();
+    const allow = refuseRecord();
+    applyLogin(x);
+    expect(mmkv.get(META)).toBe('');
+    await keychainSettled();
+    allow();
+    await boot();
+    expect([token(), line().memberId, await openSlot(2)]).toEqual([x.refreshToken, X.id, 'ready']);
+  });
+
+  it('기록을 지우지도 비우지도 못하면 새 로그인을 적지 않고, 앞사람의 토큰과 표는 지운다', async () => {
+    const {x} = await seed();
+    const allow = refuseRecord(true);
     applyLogin(x);
     await keychainSettled();
-    refused.mockRestore();
+    allow();
     expect([token(), kept()[TOKEN], kept()[PIN]]).toEqual([x.refreshToken, undefined, undefined]);
     await boot();
+    expect([token(), await openSlot(2)]).toEqual([null, 'ready']);
+  });
+
+  it('기록이 지워졌는지 한 번 읽지 못하고 장부도 안 적힌 로그아웃은, 어디서 끊겨도 다른 칸을 데려가지 않는다', async () => {
+    await seed();
+    const [refused, unread] = [refuseLedger(), failRead(META, 1, () => !mmkv.has(META))];
+    const history = await cuts(() => first().clearSession('signed-out'));
+    refused.mockRestore();
+    unread.mockRestore();
+    for (const {event, image} of history.slice(1)) {
+      await boot(image);
+      await boot();
+      expect([event, token(), await openSlot(2)]).toEqual([event, null, 'ready']);
+    }
+  });
+
+  it.each(['같은 사람', '다른 사람'])('앞사람의 토큰이 지워지지 않으면, 이어서 온 %s의 로그인도 적지 않는다', async who => {
+    const {x, y, server} = await seed();
+    const next = who === '같은 사람' ? server.issue(X) : y;
+    const reset = keychainRefuses('resetGenericPassword', key => key === TOKEN);
+    keychain.setGenericPassword.mockClear();
+    applyLogin(x);
+    applyLogin(next);
+    await keychainSettled();
+    reset();
+    expect([token(), keychain.setGenericPassword.mock.calls]).toEqual([next.refreshToken, []]);
+    await boot();
+    expect([token(), await openSlot(2)]).toEqual([null, 'ready']);
+  });
+
+  it('돌아온 사람은 장부가 한 번 안 적혀도 남는다', async () => {
+    const {server} = await seed();
+    const again = server.issue(A);
+    const refused = refuseLedger(1);
+    applyLogin(again);
+    await keychainSettled();
+    refused.mockRestore();
+    await boot();
+    expect([token(), await openSlot(2)]).toEqual([again.refreshToken, 'ready']);
+  });
+
+  it('잠긴 첫 칸에서 나가면, 장부가 안 적히고 바로 꺼져도 다시 서지 않는다', async () => {
+    const {server} = await seed();
+    forgetProcess();
+    const unlock = keychainRefuses('getGenericPassword', key => key === PIN);
+    await initSessionStore();
+    await keychainSettled();
+    unlock();
+    server.special = ({path}) => (path === '/v1/auth/logout' ? {status: 503} : undefined);
+    const refused = refuseLedger(1);
+    const leaving = signOutSlot(1);
+    const cut = snap();
+    await leaving;
+    await keychainSettled();
+    refused.mockRestore();
+    await boot(cut);
     expect([token(), await openSlot(2)]).toEqual([null, 'ready']);
   });
 
@@ -193,10 +281,11 @@ describe('저장소가 거절해도', () => {
     expect([token(), kept()[TOKEN], await openSlot(2)]).toEqual([null, undefined, 'ready']);
   });
 
-  it('장부가 한 번 안 적히고 바로 꺼져도 앞사람은 서지 않는다', async () => {
+  it.each(['바뀜', '로그아웃'])('장부가 한 번 안 적히고 바로 꺼져도 앞사람은 서지 않는다: %s', async mode => {
     const {x} = await seed();
     const refused = refuseLedger(1);
-    applyLogin(x);
+    if (mode === '바뀜') applyLogin(x);
+    else first().clearSession('signed-out');
     const cut = snap();
     await keychainSettled();
     refused.mockRestore();
@@ -264,11 +353,11 @@ describe('저장소가 거절해도', () => {
   it('밀려난 첫 칸의 줄은 비밀이 지워질 때까지 다른 일로 장부를 적어도 「지우는 중」 으로 남는다', async () => {
     const {x} = await seed();
     givePushTo(line().generation);
-    const refused = refuseRecordRemoval();
+    const allow = refuseRecord(true);
     accountPort(3).applyLogin(x);
     const cut = snap();
     await keychainSettled();
-    refused.mockRestore();
+    allow();
     await boot(cut);
     expect([token(), await openSlot(2)]).toEqual([null, 'ready']);
   });
@@ -321,17 +410,36 @@ describe('칸이 없던 앞 판의 로그인을 아직 읽지 못했을 때', ()
       if (key === META) throw new Error('read refused');
       return get(key);
     });
-    const refused = refuseRecordRemoval();
+    const allow = refuseRecord(true);
     applyLogin(server.issue(A));
     await keychainSettled();
     read.mockRestore();
-    refused.mockRestore();
+    allow();
     await boot();
     expect(token()).toBe(a.refreshToken);
   });
 
-  it('다른 사람이 들어오면 알림 확장과 함께 쓰던 묶음의 토큰도 지운다', async () => {
-    const {a, x} = await seed(false);
+  it.each([
+    ['기록을', META],
+    ['장부를', LEDGER],
+  ])('%s 읽지 못하는 동안은 기다린다. 로그인은 남는다', async (_name, key) => {
+    const {a} = await seed(false);
+    mmkv.delete(LEDGER);
+    keychain.__items.delete(PIN);
+    forgetProcess();
+    const unread = failRead(key);
+    expect(await openSlot(1)).toBe('locked');
+    await keychainSettled();
+    unread.mockRestore();
+    expect(await openSlot(1)).toBe('ready');
+    await keychainSettled();
+    await boot();
+    expect(token()).toBe(a.refreshToken);
+  });
+
+  it.each(['지워짐', '지워지지 않음'])('알림 확장과 함께 쓰던 묶음의 토큰은 새 사람의 것과 함께 있지 않는다: %s', async mode => {
+    const {a, x, server} = await seed(false);
+    const stuck = mode === '지워지지 않음';
     const [shared, appOnly] = ['TEAM123456.app.momo.ios.shared', 'TEAM123456.app.momo.ios.devicekey'];
     jest.spyOn(require('../src/push/native'), 'keychainAccessGroup').mockReturnValue(shared);
     mmkv.delete(LEDGER);
@@ -347,6 +455,7 @@ describe('칸이 없던 앞 판의 로그인을 아직 읽지 못했을 때', ()
         return {service: options.service};
       });
       keychain.resetGenericPassword.mockImplementation(async (options: Options) => {
+        if (stuck && options.service === TOKEN) throw new Error('refused');
         for (const key of at(options)) vault.delete(key);
         return true;
       });
@@ -360,11 +469,33 @@ describe('칸이 없던 앞 판의 로그인을 아직 읽지 못했을 때', ()
       locked = false;
       applyLogin(x);
       await keychainSettled();
-      expect([vault.get(`${TOKEN}|${appOnly}`), vault.has(`${TOKEN}|${shared}`)]).toEqual([x.refreshToken, false]);
+      const again = server.issue(X);
+      applyLogin(again);
+      await keychainSettled();
+      expect([vault.get(`${TOKEN}|${appOnly}`), vault.has(`${TOKEN}|${shared}`)]).toEqual(stuck ? [undefined, true] : [again.refreshToken, false]);
+      if (!stuck) return;
+      forgetProcess();
+      await initSessionStore();
+      expect(token()).toBeNull();
     } finally {
       for (const [mock, implementation] of real) mock.mockImplementation(implementation);
     }
   });
+});
+
+it('앞 판에서 로그아웃한 폰은 어느 쓰기에서 끊겨도 모든 칸이 끝난다', async () => {
+  await seed();
+  // 앞 판의 로그아웃은 제 기록과 토큰만 지운다.
+  mmkv.delete(META);
+  keychain.__items.delete(TOKEN);
+  forgetProcess();
+  const history = await cuts(initSessionStore);
+  expect([token(), token(2)]).toEqual([null, null]);
+  expect(history.length).toBeGreaterThan(0);
+  for (const {event, image} of history) {
+    await boot(image);
+    expect([event, token(), await openSlot(2)]).toEqual([event, null, 'empty']);
+  }
 });
 
 describe('늦게 온 답은 새 사람의 것이 아니다', () => {

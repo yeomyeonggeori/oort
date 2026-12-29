@@ -35,6 +35,8 @@ import {
   holdLedger,
   holdPush,
   ledgerIsForeign,
+  ledgerOnDisk,
+  ledgerUnread,
   putLedger,
   restLine,
   seatSignIn,
@@ -142,31 +144,28 @@ const KEYCHAIN_ACCOUNT = 'refreshToken';
 
 // ---- slot 1's two records, as the build before slots kept them -----------------
 
-function readMetadata(): ReturnType<typeof parsePersistedMetadata> {
+/** What slot 1's record holds. An emptied one is no record; one that could not be read is not absent (I-5). */
+function recordText(): string | null | undefined {
   try {
-    return parsePersistedMetadata(
-      nonSecretStore().getString(NON_SECRET_KEYS.sessionMetadata) ?? null,
-    );
+    return nonSecretStore().getString(NON_SECRET_KEYS.sessionMetadata) || null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-/** The record is truly not there. One that is there and cannot be read is not absent (I-5). */
-function metadataIsGone(): boolean {
-  try {
-    return nonSecretStore().getString(NON_SECRET_KEYS.sessionMetadata) === undefined;
-  } catch {
-    return false;
-  }
-}
+const metadataIsGone = (): boolean => recordText() === null;
 
 function writeMetadata(value: PersistedSession | null): boolean {
   try {
     const store = nonSecretStore();
     const key = NON_SECRET_KEYS.sessionMetadata;
     if (value === null) {
-      store.remove(key);
+      try {
+        store.remove(key);
+      } catch {
+        // What it holds now is what counts.
+      }
+      if (!metadataIsGone()) store.set(key, '');
       return metadataIsGone();
     }
     const raw = JSON.stringify(sessionMetadataOf(value));
@@ -288,10 +287,11 @@ let sharedSweepPending = false;
  *
  * Two states mean something else on this phone, so the order never passes through them, wherever it is cut off:
  *   no record, no token, the slip    the build before slots signed out (it does not know the slip): every slot ends
+ *                                    (read so only where the ledger has a line for slot 1)
  *   record and token, no slip        the build before slots signed in: a phone without a ledger adopts them
  */
-async function clearFirst(recordGone: boolean): Promise<boolean> {
-  const [one, two] = recordGone ? [ORIGIN_SERVICE, KEYCHAIN_SERVICE] : [KEYCHAIN_SERVICE, ORIGIN_SERVICE];
+async function clearFirst(): Promise<boolean> {
+  const [one, two] = ledgerOnDisk() ? [ORIGIN_SERVICE, KEYCHAIN_SERVICE] : [KEYCHAIN_SERVICE, ORIGIN_SERVICE];
   return (await clearItem(one)) && clearItem(two);
 }
 
@@ -399,8 +399,15 @@ function createStore(slot: number): SlotStore {
   let changes = 0;
   // Only a fully stored sign-in may update the two legacy records independently.
   let savedOwner: string | null = null;
-  /** Whom slot 1's record named, on the server this phone pointed at when it was read. */
-  let recordOwner: string | null = null;
+  /** Whom slot 1's record names, as far as this run knows: the same person's next sign-in is written over what is there. */
+  let standing: string | null = null;
+  /** Somebody else's may still be in slot 1: they have not been seen to go. */
+  let uncleared = false;
+  const clearLeft = async (): Promise<boolean> => {
+    const gone = await clearFirst();
+    if (gone) uncleared = false;
+    return gone;
+  };
   /** What was read is no longer the newest: a second reading of one sign-in must not bring back a token that has been spent since. */
   const stale = (stamp: number): boolean => stamp !== changes || persisted !== null;
 
@@ -428,10 +435,11 @@ function createStore(slot: number): SlotStore {
     expired = false;
     bound = null;
     savedOwner = null;
+    standing = null;
     // In the same tick: without its record slot 1 opens for nobody, even where the ledger would not take a mark.
     const recordGone = !first || writeMetadata(null);
     return new Promise<boolean>(answer => {
-      queue(async () => answer((await (first ? clearFirst(recordGone) : clearSlot(slot))) && recordGone));
+      queue(async () => answer((await (first ? clearLeft() : clearSlot(slot))) && recordGone));
     });
   }
 
@@ -488,10 +496,9 @@ function createStore(slot: number): SlotStore {
     const before = accountLedger();
     const previous = rowOf(before, slot);
     const owner = origin === null ? null : firstOwner(origin, session.member);
-    const returning = owner !== null && savedOwner === owner;
+    /** The same person, with nobody else's in the way: what is stored stays good until it is written over. */
+    let returning = owner !== null && standing === owner;
     savedOwner = null;
-    /** Somebody else's sign-in may still be stored in this slot. */
-    let replaces = previous?.removing === true;
     if (origin !== null) {
       const {id: memberId, workspaceId, displayName} = response.member;
       const seated = seatSignIn(before, slot, {origin, base, workspaceId, memberId}, displayName, fresh());
@@ -501,13 +508,20 @@ function createStore(slot: number): SlotStore {
       const leaving = seated.replaced === null ? seated.displaced : [seated.replaced, ...seated.displaced];
       if (before !== null && leaving.length > 0) putLedger(leaving.reduce((kept, row) => markRemoving(kept, row.slot), before));
       holdLedger(seated.ledger, generation);
-      if (seated.replaced !== null || (first && previous === null && !metadataIsGone() && recordOwner !== owner)) replaces = true;
-      if (first && !returning && !metadataIsGone()) writeMetadata(null);
+      if (first) {
+        if (seated.replaced !== null || previous?.removing || (previous === null && !returning && !metadataIsGone())) uncleared = true;
+        returning &&= !uncleared;
+        if (!returning) {
+          standing = null;
+          if (!metadataIsGone()) writeMetadata(null);
+        }
+      }
       bound = {base, origin};
       if (seated.replaced !== null) announceLeft({slot, row: seated.replaced, how: 'replaced'});
       for (const row of seated.displaced) storeFor(row.slot).erase(row);
     }
     if (first) {
+      const replaces = uncleared;
       queue(async () => {
         if (!owner || !generation) return;
         if (returning) {
@@ -516,15 +530,16 @@ function createStore(slot: number): SlotStore {
           // Neither a cut here nor an old build may pair a new token with the old record. The one who left goes whole,
           // even when somebody newer has come in meanwhile.
           const recordGone = metadataIsGone() || writeMetadata(null);
-          if (replaces ? !(await clearFirst(recordGone)) : recordGone && !(await clearItem(ORIGIN_SERVICE))) return;
+          if (!(await (replaces ? clearLeft() : clearItem(ORIGIN_SERVICE)))) return;
           if (!recordGone || stamp !== changes) return;
         }
         if (!(await storeToken(session.refreshToken)) || stamp !== changes) return;
         if (!(await writeOrigin(owner)) || stamp !== changes) return;
         if (!returning && !writeMetadata(session)) return;
         // A future ledger format stays untouched. The two legacy items and
-        // their owner still suffice for a single sign-in on this build.
-        if (ledgerIsForeign() || sureOf(generation)) savedOwner = owner;
+        // their owner still suffice for a single sign-in on this build, and
+        // whoever is back still has the line they had.
+        if (ledgerIsForeign() || sureOf(generation) || returning) standing = savedOwner = owner;
         else writeMetadata(null);
       });
     } else {
@@ -536,14 +551,16 @@ function createStore(slot: number): SlotStore {
   /** Slot 1: only an upgrade from the build without slots can have neither ledger nor owner. */
   async function openFirst(): Promise<SlotOpened> {
     const stamp = changes;
-    const metadata = readMetadata();
+    const text = recordText();
     const ledger = accountLedger();
+    if (text === undefined || ledgerUnread()) return 'locked';
+    const metadata = parsePersistedMetadata(text);
     const firstRow = rowOf(ledger, slot);
     const base = apiBase();
     if (!metadata && !ledger && !base) return 'empty';
     const here = originOfBase(base);
     const owner = here && metadata ? firstOwner(here, metadata.member) : null;
-    recordOwner = owner;
+    standing = owner;
     const pin = await readOrigin();
     const superseded = (): SlotOpened => persisted === null ? 'empty' : 'ready';
     if (stale(stamp)) return superseded();
@@ -574,9 +591,10 @@ function createStore(slot: number): SlotStore {
       // so a good line with nothing beside it is slot 1's own loss.
       const {origin, memberId: id, workspaceId} = firstRow;
       if (usable(firstRow) && (pin.kind !== 'present' || pin.secret !== firstOwner(origin, {id, workspaceId}))) return rejectFirst();
-      for (const left of reconcileFirstSlot(ledger, {kind: 'absent'}, fresh(), true).erase) {
-        storeFor(left).erase(lineOf(left));
-      }
+      // Marked in one write, so that a run cut off here still ends every one of them.
+      const left = reconcileFirstSlot(ledger, {kind: 'absent'}, fresh(), true).erase.map(at => ({at, row: lineOf(at)}));
+      if (ledger !== null) putLedger(left.reduce((kept, {at}) => markRemoving(kept, at), ledger));
+      for (const {at, row} of left) storeFor(at).erase(row);
       return 'empty';
     }
     // An idle expired slot may still have both records if removing the first one failed.
@@ -1004,6 +1022,8 @@ export function signOutSlot(slot: number, options: LogoutOptions = {}): Promise<
   const reading = store.open();
   const ledger = accountLedger();
   if (ledger !== null) putLedger(markRemoving(ledger, slot));
+  // The read has its copy already.
+  if (slot === FIRST_SLOT) writeMetadata(null);
   notify();
   return reading.then(read => {
     // Somebody signed in here while it was read. They stay, and whoever left could not be told of.

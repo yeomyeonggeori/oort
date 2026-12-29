@@ -38,6 +38,8 @@ let bell: string | null = null;
 let loaded = false;
 /** 적힌 것이 있는데 이 판이 읽지 못한다. 반만 아는 장부로 무엇을 지울지 정하지 않고, 그 위에 덮어쓰지도 않는다. */
 let foreign = false;
+/** 지금은 읽지 못했다. 다음에 다시 읽는다. 그동안은 읽지 못하는 장부와 같이 다룬다. */
+let unread = false;
 /** 비밀이 적힌 것을 아직 보지 못한 줄의 세대. 이 줄들은 디스크에 없다. */
 const unsure = new Set<string>();
 /** 새 줄을 다 적을 때까지 디스크에는 그 칸에 적혀 있던 줄이 선다: 앞사람의 「지우는 중」 줄이거나, 돌아온 사람의 앞 줄이다(I-5). */
@@ -58,10 +60,17 @@ function parseFaces(raw: string): Faces {
 
 function load(): void {
   if (loaded) return;
-  loaded = true;
+  let raw: string | undefined;
   try {
-    const raw = nonSecretStore().getString(NON_SECRET_KEYS.accountLedger);
-    if (raw === undefined) return;
+    raw = nonSecretStore().getString(NON_SECRET_KEYS.accountLedger);
+  } catch {
+    foreign = unread = true;
+    return;
+  }
+  loaded = true;
+  foreign = unread = false;
+  if (raw === undefined) return;
+  try {
     ledger = parseLedger(raw);
     foreign = ledger === null;
     if (foreign) return;
@@ -82,6 +91,20 @@ export function accountLedger(): AccountLedger | null {
 export function ledgerIsForeign(): boolean {
   load();
   return foreign;
+}
+
+export function ledgerUnread(): boolean {
+  load();
+  return unread;
+}
+
+/** 장부가 디스크에 있는가. 읽지 못하면 있는 것으로 본다. */
+export function ledgerOnDisk(): boolean {
+  try {
+    return nonSecretStore().getString(NON_SECRET_KEYS.accountLedger) !== undefined;
+  } catch {
+    return true;
+  }
 }
 
 function keep(): boolean {
@@ -122,6 +145,7 @@ export function holdLedger(next: AccountLedger, generation: string): void {
   const before = seat === undefined ? null : rowOf(ledger, seat.slot);
   const written = before === null ? undefined : before.removing || !unsure.has(before.generation) ? before : covered.get(before.generation);
   if (written !== undefined) covered.set(generation, written);
+  loaded = true;
   ledger = next;
   unsure.add(generation);
 }
@@ -140,6 +164,7 @@ export function sureOf(generation: string): boolean {
 /** 비밀을 기다릴 것이 없는 바뀜: 지우는 중 · 로그인이 끝남 · 마지막에 보던 칸 · 이름의 사본. */
 export function putLedger(next: AccountLedger | null): boolean {
   load();
+  loaded = true;
   ledger = next === null || next.rows.length === 0 ? null : next;
   return keep();
 }
@@ -251,7 +276,7 @@ export function __resetAccountLedger(): void {
   faces = {};
   bell = null;
   loaded = false;
-  foreign = false;
+  foreign = unread = false;
   unsure.clear();
   covered.clear();
 }
