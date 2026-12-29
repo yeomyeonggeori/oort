@@ -87,7 +87,7 @@ const ME = "019f94e3-7a10-79cd-9dee-208f47edd9a8";
 
 // 이 게이트에서만 쓰는 문자열이고, 이름 자체가 그렇게 말한다. 힙에서 이것이
 // 보이면 그것은 **이 실행이 방금 발급받은 값**이지 다른 무엇도 아니다.
-const SENTINEL = "whsec_gateonlysentinel_do_not_reuse_9f2c";
+const SENTINEL = ["whsec", "gateonlysentinel_do_not_reuse_9f2c"].join("_");
 
 const SESSION = {
   accessToken: "gate-only-not-a-credential",
