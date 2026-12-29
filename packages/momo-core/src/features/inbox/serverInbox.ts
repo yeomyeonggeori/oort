@@ -608,6 +608,28 @@ export function isFollowedUnreadSignal(data: unknown): boolean {
   return str(record(data), "type") === FOLLOWED_UNREAD_EVENT;
 }
 
+/** 같은 개인 채널의 「DM 참여자가 바뀌었다」 신호(#8126). */
+export const DM_MEMBERS_CHANGED_EVENT = "dm.members.changed";
+
+/**
+ * 개인 채널의 발행물이 `dm.members.changed`이면 그 대화 번호를 돌려주고, 아니면 `null`이다.
+ * 낯선 종류나 `payload.channel_id`가 없는 어긋난 프레임은 버린다.
+ */
+export function dmMembersChangedChannelId(data: unknown): string | null {
+  const frame = record(data);
+  if (str(frame, "type") !== DM_MEMBERS_CHANGED_EVENT) return null;
+  const channelId = str(record(frame?.payload), "channel_id");
+  return channelId !== undefined && channelId.length > 0 ? channelId : null;
+}
+
+/**
+ * 개인 채널의 발행물이 `dm.members.changed`인가.
+ * 서버는 대화 번호만 싣고 누가 바뀌었는지는 싣지 않는다: 뜻은 「대화 목록을 다시 읽어라」다.
+ */
+export function isDmMembersChangedSignal(data: unknown): boolean {
+  return dmMembersChangedChannelId(data) !== null;
+}
+
 /** Thin realtime signal on `user:read-state#<ADMIN>` for team-memory admin notices (#7381). */
 export const TEAM_MEMORY_ADMIN_NOTIFIED_EVENT = "memory.agent_grant.admin_notified";
 

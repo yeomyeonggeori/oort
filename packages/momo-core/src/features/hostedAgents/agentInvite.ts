@@ -4,9 +4,10 @@ import { uuidEq, type Channel, type Message, type RosterMember } from "../../lib
 import { directionParticle, takesFinalForm } from "../../lib/koreanParticle";
 import { arrayField, num, record, str, stringArrayField } from "../../lib/wire";
 import { GROUP_MENTION_TOKEN_RE } from "../timeline/mentionRenotify";
+import { memberFor, type Directory } from "../workspace/directory";
 import { numberedAgentHandle, type AgentNameOwner } from "../agents/ownedAgentName";
 import { assistantName, isAssistantKind, numberedIdentitySeed, outsideAgentSeed, type AssistantKind } from "./externalPresets";
-import { boundedLabel, hasFullHostedAccess, type HostedAgentConnection } from "./model";
+import { boundedLabel, hasFullHostedAccess, HOSTED_AGENT_SCOPES, type HostedAgentConnection } from "./model";
 import { agentPortEndpoint, type HostedPresetId } from "./presets";
 import { hasChannelGuests } from "./quickAdd";
 
@@ -22,6 +23,10 @@ import { hasChannelGuests } from "./quickAdd";
 
 const STATUSES = ["pending", "number_pending", "redeemed", "entered", "expired", "cancelled", "closed"] as const;
 export type AgentInviteStatus = (typeof STATUSES)[number];
+
+/** 초대로 데려올 때 누가 부를 수 있는지(ADR-0162 증보 18). */
+export const AGENT_INVITE_CLASSIFICATIONS = ["team", "personal"] as const;
+export type AgentInviteClassification = (typeof AGENT_INVITE_CLASSIFICATIONS)[number];
 
 export interface AgentInvite {
   id: string;
@@ -39,6 +44,8 @@ export interface AgentInvite {
   fullAccess?: true;
   /** 만든 사람이 「내 비서예요」를 골랐다(증보 22 WK6). 만든 뒤에는 바뀌지 않고, 새로 복사하면 따라간다. */
   isMyAssistant?: true;
+  /** 「팀 모두 / 나만」 분류(ADR-0162 증보 18). 옛 서버의 답에는 없고, 없을 때는 팀이다. */
+  classification?: AgentInviteClassification;
 }
 
 export function parseAgentInvite(value: unknown): AgentInvite | null {
@@ -60,6 +67,8 @@ export function parseAgentInvite(value: unknown): AgentInvite | null {
   const closedReason = str(row, "closedReason");
   const enteredAtMs = num(row, "enteredAtMs");
   const reusedAtMs = num(row, "reusedAtMs");
+  const classificationRaw = str(row, "classification");
+  const classification = AGENT_INVITE_CLASSIFICATIONS.find((word) => word === classificationRaw);
   return {
     id, connectionId, agentMemberId, channelId, status, invitedByMemberId, createdAtMs, expiresAtMs,
     ...(closedReason ? { closedReason } : {}),
@@ -67,7 +76,89 @@ export function parseAgentInvite(value: unknown): AgentInvite | null {
     ...(reusedAtMs !== undefined ? { reusedAtMs } : {}),
     ...(hasFullHostedAccess(stringArrayField(row, "approvedScopes") ?? []) ? { fullAccess: true } : {}),
     ...(row?.isMyAssistant === true ? { isMyAssistant: true } : {}),
+    ...(classification ? { classification } : {}),
   };
+}
+
+/** 초대 창에 「누가 부르나요」 고르개를 세울지와 「나만」 줄이 열렸는지(ADR-0162 증보 18). */
+export interface AgentInviteScopeChoice {
+  /** `workspace.agentInviteClassifications`에 `"personal"`이 있을 때만 참. */
+  visible: boolean;
+  /** `canRegister === true`일 때만 「나만」을 고를 수 있다. */
+  personalEnabled: boolean;
+  /** `canRegister === false`이면 공간 설정에서 켜야 한다. */
+  personalLocked: boolean;
+}
+
+export function agentInviteScopeChoice(input: {
+  classifications?: readonly string[] | null;
+  canRegister?: boolean | null;
+}): AgentInviteScopeChoice {
+  const visible = Array.isArray(input.classifications) && input.classifications.includes("personal");
+  if (!visible) return { visible: false, personalEnabled: false, personalLocked: false };
+  if (input.canRegister === true) return { visible: true, personalEnabled: true, personalLocked: false };
+  if (input.canRegister === false) return { visible: true, personalEnabled: false, personalLocked: true };
+  return { visible: true, personalEnabled: false, personalLocked: false };
+}
+
+export interface AgentInviteCreateOptions {
+  fullAccess?: boolean;
+  isMyAssistant?: boolean;
+  classification?: AgentInviteClassification;
+}
+
+/**
+ * 초대 만들기 요청 본문. 기본(`team` · 옛 서버)은 `classification`을 싣지 않아 예전 요청과 글자까지 같다.
+ */
+export function buildAgentInviteCreateBody(
+  { displayName, handle }: Pick<AgentInviteDraft, "displayName" | "handle">,
+  options: AgentInviteCreateOptions = {}
+): Record<string, unknown> {
+  return {
+    displayName,
+    handle,
+    ...(options.fullAccess ? { approvedScopes: HOSTED_AGENT_SCOPES } : {}),
+    ...(options.isMyAssistant ? { isMyAssistant: true } : {}),
+    ...(options.classification === "personal" ? { classification: "personal" } : {}),
+  };
+}
+
+/** 「나만」으로 만든 초대인가. 칸이 없거나 `"team"`이면 거짓이다. */
+export function isPersonalAgentInvite(invite: Pick<AgentInvite, "classification"> | null | undefined): boolean {
+  return invite?.classification === "personal";
+}
+
+/** 들어온 뒤의 다음 자리. 「나만」은 1:1로 들어가고, 고른 채널에 대기 중인 앉히기 요청이 있으면 그 채널만 알린다. */
+export type AgentInviteEnteredNext =
+  | { kind: "channel" }
+  | { kind: "openDm"; agentMemberId: string; pendingSeatChannelId: string | null };
+
+export function agentInviteEnteredNext(
+  invite: Pick<AgentInvite, "classification" | "agentMemberId" | "channelId">,
+  seatRequests?: readonly { channelId: string; status: string }[] | null
+): AgentInviteEnteredNext {
+  if (!isPersonalAgentInvite(invite)) return { kind: "channel" };
+  const pending =
+    seatRequests?.some((row) => row.status === "pending" && uuidEq(row.channelId, invite.channelId)) ?? false;
+  return {
+    kind: "openDm",
+    agentMemberId: invite.agentMemberId,
+    pendingSeatChannelId: pending ? invite.channelId : null,
+  };
+}
+
+/** 초대 목록 · 초대 창에서 「나만」 초대의 이름표(「○○ · 나만」). 남에게는 주인 이름만, 팀 초대는 `null`이다. */
+export function agentInviteOwnerBadge(
+  invite: Pick<AgentInvite, "classification" | "invitedByMemberId">,
+  directory: Directory | undefined,
+  viewerId: string | null | undefined,
+  onlyMeLabel: string
+): string | null {
+  if (!isPersonalAgentInvite(invite)) return null;
+  const owner = directory === undefined ? null : memberFor(directory, invite.invitedByMemberId)?.displayName.trim() || null;
+  const isOwner = viewerId != null && uuidEq(invite.invitedByMemberId, viewerId);
+  if (!isOwner) return owner;
+  return owner !== null ? `${owner} · ${onlyMeLabel}` : onlyMeLabel;
 }
 
 // ---- 응답 -------------------------------------------------------------------
@@ -174,9 +265,19 @@ export function agentInviteFailureKey(failed: AgentInviteFailure): PlainMessageK
       return "hostedAgents.invite.nameInvalid";
     case "channel_not_eligible":
       return agentInviteChannelReasonKey(failed.reason);
+    case "personal_external_connections_disabled":
+      return "hostedAgents.invite.scopePersonalDisabled";
     default:
       return "hostedAgents.invite.failed";
   }
+}
+
+/** 「나만」 초대를 받지 못한 거절. 400 `invalid_request`가 와도 칸을 빼고 다시 보내지 않는다(팀으로 만들어진다). */
+export function isPersonalInviteRefused(failed: AgentInviteFailure): boolean {
+  return (
+    failed.kind === "refused" &&
+    (failed.code === "personal_external_connections_disabled" || failed.code === "invalid_request")
+  );
 }
 
 /** 전 권한 초대를 아직 만들지 못하는 서버의 답이다. 이름 · 핸들이 틀렸다는 400과는 코드가 다르다. */
@@ -452,7 +553,8 @@ export function lostAgentInvite(
   viewerId: string,
   channelId: string,
   fullAccess = false,
-  isMyAssistant = false
+  isMyAssistant = false,
+  classification: AgentInviteClassification = "team"
 ): AgentInvite | null {
   return (
     invites.find(
@@ -461,6 +563,7 @@ export function lostAgentInvite(
         !known.has(invite.id) &&
         (invite.fullAccess ?? false) === fullAccess &&
         (invite.isMyAssistant ?? false) === isMyAssistant &&
+        (invite.classification ?? "team") === classification &&
         uuidEq(invite.invitedByMemberId, viewerId) &&
         uuidEq(invite.channelId, channelId)
     ) ?? null

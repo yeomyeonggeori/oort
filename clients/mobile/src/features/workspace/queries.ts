@@ -16,8 +16,8 @@ import {
   makeDirectory,
   type Directory,
 } from '@momo/core/features/workspace/directory';
-import {useQueryClient, type QueryClient} from '@tanstack/react-query';
-import {useCallback, useEffect, useMemo, useSyncExternalStore} from 'react';
+import {replaceEqualDeep, useQueryClient, type QueryClient} from '@tanstack/react-query';
+import {useCallback, useEffect, useMemo, useRef, useSyncExternalStore} from 'react';
 
 // =============================================================================
 // The three reads every signed-in surface in this batch shares.
@@ -445,6 +445,10 @@ export interface ChannelGroups {
   dms: Channel[];
 }
 
+const sameRows = (before?: Channel[], now?: Channel[]): boolean =>
+  before === now ||
+  (before !== undefined && now !== undefined && before.length === now.length && before.every((row, at) => row === now[at]));
+
 export function useChannels(workspaceId: string) {
   const queryClient = useQueryClient();
   const wsKey = workspaceAuthKey(workspaceId);
@@ -480,7 +484,11 @@ export function useChannels(workspaceId: string) {
         if (signal.aborted || isWorkspaceAuthStale(workspaceId, startedAtSeq)) {
           throw new ApiError(403, 'forbidden');
         }
-        const freshRows = [...rows];
+        // 배열은 늘 새것이고(어느 읽기가 준 답인지 배열로 가린다), 내용이 같은 줄은 있던 것을 쓴다. 다시 읽었다고 열린 대화가 다시 그려지지 않는다(#8126).
+        const before = new Map(
+          queryClient.getQueryData<Channel[]>(workspaceKeys.channels(workspaceId))?.map(row => [row.id, row]),
+        );
+        const freshRows = rows.map(row => replaceEqualDeep(before.get(row.id), row));
         confirmedChannelRows.set(freshRows, {wsKey, startedAtSeq});
         settledWithRows = true;
         return freshRows;
@@ -556,7 +564,11 @@ export function useChannels(workspaceId: string) {
     channelsFetchVersionSnapshot,
     denyChannels,
   ]);
-  const data = channelsBlocked ? undefined : query.data;
+  const rows = channelsBlocked ? undefined : query.data;
+  // 줄이 모두 그대로면 보이던 배열을 그대로 준다.
+  const shown = useRef(rows);
+  if (!sameRows(shown.current, rows)) shown.current = rows;
+  const data = shown.current;
   const groups = useMemo<ChannelGroups>(() => {
     // Archived channels are gone from the person's view, not from the server.
     // Same filter the web client applies, so the two sidebars list one set.
