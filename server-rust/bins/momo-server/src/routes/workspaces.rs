@@ -457,7 +457,14 @@ pub async fn leave(
                     RevocationCause::Left,
                 )
                 .await?;
-                terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
+                let left_channels =
+                    terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
+                momo_messaging::dm::emit_dm_members_changed_in_tx(
+                    conn,
+                    workspace_id,
+                    &left_channels,
+                )
+                .await?;
                 // ADR-0236 D8 (#8191): what their tools hold is let go of.
                 super::work_item_take::let_go_for_member_in_tx(conn, workspace_id, member_id)
                     .await?;

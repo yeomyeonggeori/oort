@@ -672,6 +672,12 @@ pub(super) async fn remove_in_tx(
         .await?
     {
         Ok(applied) => {
+            momo_messaging::dm::emit_dm_members_changed_in_tx(
+                conn,
+                workspace_id,
+                &applied.left_channels,
+            )
+            .await?;
             super::agent_invites::close_locked_invites_in_tx(
                 conn,
                 &agent_invites,
@@ -1190,6 +1196,7 @@ async fn leave_group_dm_in_tx(
         archived = true;
     }
 
+    momo_messaging::dm::emit_dm_members_changed_in_tx(conn, workspace_id, &[channel_id]).await?;
     Ok(Ok(ChannelLeaveApplied {
         membership_id,
         channel_id,
