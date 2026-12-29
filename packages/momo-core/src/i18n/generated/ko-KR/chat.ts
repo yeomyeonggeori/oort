@@ -1015,6 +1015,17 @@ export const catalog: MessageCatalog = {
       "value": "부르지 못했어요. 다시 시도해 주세요."
     }
   ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "chat.dmAgents.description": [
     {
       "type": 0,
@@ -2255,6 +2266,26 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 채널 정보 열기"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 대화 정보 열기"
+    }
+  ],
   "chat.shell.openProfile": [
     {
       "type": 1,
@@ -2348,6 +2379,21 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "답글 쓰기"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": ", 에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "chat.thread.replies": [

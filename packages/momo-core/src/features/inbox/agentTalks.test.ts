@@ -121,16 +121,16 @@ describe("대화의 줄이 말하는 것 (#8126)", () => {
     expect(dmRowSource(ko)).toBe("DM");
   });
 
-  it("사람이 든 대화는 그 사람의 이름 뒤에 에이전트가 이름표로 서고, 누가 쓴 글인지는 미리보기가 말한다", () => {
+  it("사람이 든 대화는 그 사람의 이름 뒤에 에이전트가 대표 얼굴과 수로 서고, 누가 쓴 글인지는 미리보기가 말한다", () => {
     const [entry] = fold([row(WITH_YUN, COMETTO, 3, "눈사람 쪽이 여백이 넓어요.", { kind: "dm" })]);
     const said = words(entry!);
     expect(said).toMatchObject({ title: "윤서", spoken: "윤서, 코메토 함께", preview: "코메토: 눈사람 쪽이 여백이 넓어요." });
     expect(said.agents.map((agent) => agent.id)).toEqual([COMETTO]);
   });
 
-  it("사람이 나뿐이면 에이전트들의 이름이고 이름표는 없다", () => {
+  it("사람이 나뿐이면 나와 에이전트 수로 표시한다", () => {
     const [entry] = fold([row(TWO_AGENTS, HERMES, 3, "화요일이 가장 빨라요.")]);
-    expect(words(entry!)).toMatchObject({ title: "코메토, 헤르메스", agents: [], preview: "헤르메스: 화요일이 가장 빨라요." });
+    expect(words(entry!)).toMatchObject({ title: "나", spoken: "나, 코메토, 헤르메스 함께", preview: "헤르메스: 화요일이 가장 빨라요." });
   });
 });
 

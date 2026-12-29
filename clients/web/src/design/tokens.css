@@ -619,8 +619,8 @@
 
   /* 대화 머리의 상대 얼굴 28 (#8126 ④, 폰 대화 머리와 같다). 넓은 창의 이름 알약(40) 안에서 위아래 · 왼쪽이 모두 6이다. `size-head-face`. */
   --spacing-head-face: 28px;
-  /* 이름 뒤 이름표의 에이전트 얼굴 14 (#8126). 이름표의 높이는 20이고 줄의 높이를 넘지 않는다(`agent-tag`). `size-tag-face`. */
-  --spacing-tag-face: 14px;
+  /* 머리의 에이전트 단추 (#8126). */
+  --spacing-tag-face: 18px;
 
   /* Control heights are a separate dimension from spacing. */
   --spacing-control-xs: 26px; /* 데스크탑에만 있는 빽빽한 줄(대화 옆 터미널의 머리 38, #8091)의 단추와 탭 */
@@ -3167,33 +3167,52 @@
     block-size: 0.875rem;
   }
 }
-/* 이름 뒤의 이름표 (#8126, 확정 시안 2 B): 함께 있는 에이전트의 얼굴 14와 이름, 둘 이상이면 「+N」. 사이드바의 줄 · 대화 머리 · ⌘K가 같은 것을 쓰고
- * 이름과의 틈은 6이다(줄의 틈 4 + 2). 자리가 모자라면 이름표의 이름이 먼저 준다: 줄어드는 몫이 곁의 이름의 10만 배이고, 가운데 칸만 0까지 줄어 얼굴과
- * 「+N」은 남는다. 이름표의 얼굴은 원이다: 여기 서는 것은 모두 에이전트라 모양으로 사람과 가를 일이 없다. */
+/* 목록은 줄의 틈 4에 1을 더한다. 대표 얼굴과 수는 한 덩어리로 남는다. */
 @utility agent-tag {
-  display: inline-grid;
-  flex: 0 100000 auto;
-  grid-template-columns: auto minmax(0, max-content);
-  grid-auto-flow: column;
-  grid-auto-columns: auto;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   align-self: center;
-  gap: 4px;
-  min-inline-size: min-content;
-  block-size: 20px;
-  margin-inline-start: 2px;
-  padding-inline: 3px 7px;
-  border-radius: 10px;
-  background-color: var(--agent-soft);
+  gap: 3px;
+  margin-inline-start: 1px;
   font-size: var(--text-meta);
   line-height: 16px;
   font-weight: 600;
   letter-spacing: 0;
   white-space: nowrap;
-  color: var(--agent);
+  color: var(--ink-muted);
+}
+@utility head-agents {
+  position: relative;
+  /* 이름 알약 전체를 덮는 프로필 단추보다 앞에서 누름을 받는다. */
+  --layer-head-agents: 1;
+  z-index: var(--layer-head-agents);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--spacing-control-sm);
+  block-size: var(--spacing-control-sm);
+  border-radius: 9999px;
+  color: var(--ink-muted);
 
-  & > [data-avatar-size] {
-    border-radius: 50%;
+  /* 폰 폭에서는 보이는 28 둘레 8까지 눌린다(44). */
+  @media (width < 600px) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -8px;
+    }
+  }
+  & > .agent-tag {
+    gap: 5px;
+    margin: 0;
+    padding-inline: 5px 9px;
+    font-size: var(--text-code);
+  }
+  & > svg {
+    inline-size: 14px;
+    block-size: 14px;
   }
 }
 /* 여럿 대화의 얼굴: 24 둘이 6 겹친다. 뒤 얼굴이 앞 얼굴을 덮는 자리는 색 고리로 두르지 않고 2 떨어지게 파낸다(`avatar-status`와 같은 까닭:
@@ -3218,7 +3237,7 @@
     }
   }
 }
-/* 1:1 대화의 이름 단추. 넓은 창에서는 이름 알약 전체가 상대의 프로필을 연다: 누르는 면은 알약을 덮고, 올림 · 누름 · 초점 고리도 알약이 입는다
+/* 대화와 채널의 이름 단추. 넓은 창에서는 에이전트 단추를 뺀 알약이 프로필이나 정보를 연다: 누르는 면은 알약을 덮고, 올림 · 누름 · 초점 고리도 알약이 입는다
  * (채움은 유리 위에 얹는 한 겹이다: `channel-head-main`의 `--head-state`). 눌림에 줄어들지 않는다(줄어들면 면의 기준이 단추로 바뀌어 누름이 새어
  * 나간다, `request-card-open`과 같다). */
 @utility head-name-button {
@@ -3244,10 +3263,6 @@
       inset: 0;
       border-radius: 9999px;
     }
-    /* 얼굴이 따로 단추인 알약(에이전트가 든 대화)에서는 얼굴의 오른쪽부터가 이름 단추다. */
-    .channel-head-main:has(> .head-face-button) &::after {
-      inset-inline-start: calc(var(--head-lead) + var(--spacing-head-face));
-    }
     &&:focus-visible {
       outline-color: transparent;
     }
@@ -3258,23 +3273,7 @@
   }
 }
 
-/* 에이전트가 든 대화의 얼굴: 이름은 함께 있는 에이전트의 판을 열고, 그 사람의 프로필은 얼굴이 연다. 누르는 면은 알약의 왼쪽 둥근 끝까지다. */
-@utility head-face-button {
-  position: relative;
-  flex: none;
-  border-radius: 9999px;
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: -8px;
-
-    @media (width >= 600px) {
-      inset: -6px 0 -6px -6px;
-    }
-  }
-}
-/* 함께 있는 에이전트의 판 (확정 시안 2 B): 이름 알약의 바로 아래. 폭 292 · 안쪽 8 · 줄 44(손가락의 폭에서는 52). 얼굴은 이름표와 같은 원이다. */
+/* 에이전트 단추 아래에 뜨는 판. */
 @utility agents-panel {
   inline-size: 292px;
   max-inline-size: calc(100vw - var(--spacing-4));
@@ -3331,9 +3330,10 @@
     --head-lead: 14px;
     --head-mark: 18px;
     --head-flags: 0px;
+    --head-agents: 0px;
     position: relative;
     padding-inline: var(--head-lead) 16px;
-    flex-basis: calc(var(--text-heading) * 8 + var(--head-lead) + var(--head-mark) + var(--head-flags) + 24px);
+    flex-basis: calc(var(--text-heading) * 8 + var(--head-lead) + var(--head-mark) + var(--head-flags) + var(--head-agents) + 24px);
     max-inline-size: max-content;
 
     &:has(> [data-head-icon="face"]) {
@@ -3344,8 +3344,19 @@
       --head-lead: 6px;
       --head-mark: 42px;
     }
+    /* 에이전트 단추로 끝나면 단추의 안쪽 여백과 합쳐 왼쪽 여백과 같아 보인다. 위아래도 6이다. */
+    &:has(.head-agents + .sr-only:last-child) {
+      padding-inline-end: 6px;
+    }
     /* 표시의 폭은 제목의 8자 몫에 더해 잡는다. 좁은 머리(안쪽 25rem · 판 432 미만)에서는 제목이 낸다: 표시 하나 때문에 단추가 아랫줄로 내려가지 않는다. */
     @container channel-head (inline-size >= 25rem) {
+      /* 에이전트 단추도 같다: 틈 8 + 28(＋) 또는 두 자리 수까지의 54. */
+      &:has(.head-agents) {
+        --head-agents: 36px;
+      }
+      &:has(.head-agents > .agent-tag) {
+        --head-agents: 62px;
+      }
       &:has(.channel-head-flag) {
         --head-flags: 22px;
       }
@@ -3375,6 +3386,15 @@
   inline-size: 0;
   min-inline-size: 3rem;
 
+  /* 줄지 않는 에이전트 단추가 제목의 바닥 3rem을 먹지 않게 그 몫을 더한다(틈 8 + 28 또는 두 자리 수까지의 54). */
+  @media (width < 600px) {
+    &:has(> .head-agents) {
+      min-inline-size: calc(3rem + 36px);
+    }
+    &:has(> .head-agents > .agent-tag) {
+      min-inline-size: calc(3rem + 62px);
+    }
+  }
   @media (width >= 600px) {
     flex-basis: auto;
     inline-size: auto;

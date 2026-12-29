@@ -69,7 +69,7 @@ export function SentPlacesCards({
           );
         }
         const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId ?? "");
-        // 조사가 붙는 문장이라 이름은 사람의 것이고, 함께 있는 에이전트는 문장 뒤의 이름표다(#8126).
+        // 조사가 붙는 문장이라 이름은 사람의 것이고, 함께 있는 에이전트는 문장 뒤의 얼굴과 수로 선다(#8126).
         const sentTo = formatMessage("timeline.sentPlaces.sentTo", { channel: channel.kind === "dm" ? labelName(parts) : `#${labelName(parts)}` });
         const href = sentPlaceHref(place);
         const clock = place.state === "ready" && typeof place.createdAtMs === "number" ? timeLabel(place.createdAtMs) : null;
@@ -79,7 +79,7 @@ export function SentPlacesCards({
               <div className="flex items-center gap-1 text-meta font-medium text-ink">
                 <Send className="size-3 shrink-0 text-ink-muted" aria-hidden="true" />
                 {parts.agents ? (
-                  <DmNameWithAgents channelId={channel.id} name={sentTo} handle={null} agents={parts.agents} spoken={labelSpoken(formatMessage, parts, directory, sentTo)} />
+                  <DmNameWithAgents name={sentTo} handle={null} agents={parts.agents} spoken={labelSpoken(formatMessage, parts, directory, sentTo)} />
                 ) : (
                   <span className="min-w-0 truncate">{sentTo}</span>
                 )}

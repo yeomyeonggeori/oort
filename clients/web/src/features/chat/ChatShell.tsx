@@ -91,11 +91,11 @@ import { isActiveOriginRefParticipant } from "@/features/timeline/OriginRefLine"
 import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
-import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote } from "@/features/chat/ChannelHead";
-import { DmAgentsHeadName, type DmAgentsDoor } from "@/features/chat/DmAgentsPanel";
+import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote, HeadInfoButton } from "@/features/chat/ChannelHead";
+import { DmAgentsButton, type DmAgentsDoor } from "@/features/chat/DmAgentsPanel";
 import { seedComposerMention } from "@/features/chat/draftStore";
-import { DmAgentTag } from "@/features/common/DmAgentTag";
-import { canAddDmAgent, dmAgentLead, dmAgentPicks, dmPanelAgents, noteDmAgentLead } from "@momo/core/features/agents/dmAgents";
+import { canAddChannelAgent, channelAgents } from "@momo/core/features/agents/channelAgents";
+import { canAddDmAgent, dmAgentPicks } from "@momo/core/features/agents/dmAgents";
 import { ChannelHeaderMenu } from "@/features/chat/ChannelHeaderMenu";
 import { ConversationFindBar } from "@/features/search/ConversationFindBar";
 import { FindHighlightContext, revealFindMatch } from "@/features/search/findHighlight";
@@ -372,24 +372,24 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const label = labelParts
     ? labelSpoken(formatMessage, labelParts, directory)
     : formatMessage("chat.shell.channelFallback");
-  // 말을 거는 이름: 입력칸 · 대화의 소개. 함께 있는 에이전트는 이름이 아니라 이름표라서 여기에 섞이지 않는다(#8126).
+  // 말을 거는 이름: 입력칸 · 대화의 소개. 함께 있는 에이전트는 여기에 섞이지 않는다(#8126).
   const calledName = labelParts ? labelName(labelParts) : label;
   // 상대가 **진짜 하나**인 대화의 그 하나. 프로필 · 설정 · 나가기 · 기억의 자격이 이것을 읽는다. 에이전트가 함께 있으면 없다.
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
   // 머리의 얼굴 · 점 · 한 마디의 주인(#8126). 나 혼자인 대화에서는 나, 에이전트가 함께 있는 대화에서는 그 사람이라 `peer`와 갈린다.
   const headFace = channel ? dmFace(channel, directory, session.member.id) : null;
-  // 이름을 누르면 여는 판의 에이전트들. 비어 있으면(1:1 · 사람끼리의 대화) 이름은 하던 일을 그대로 한다.
-  const panelAgents = useMemo(
-    () => (channel ? dmPanelAgents(channel, directory, session.member.id) : []),
-    [channel, directory, session.member.id]
-  );
+  // 이름 단추는 프로필을 열고 에이전트 단추는 별도의 판을 연다.
+  const panelAgents = labelParts?.agents ?? [];
   // ⋮ 메뉴의 「에이전트 추가」가 서는 대화인가. 허락할 사람이 있고 부를 에이전트가 있는 대화만이고, 폰의 ＋와 같은 판정이다.
   const canAddAgent = useMemo(
     () => channel !== null && canAddDmAgent(dmAgentPicks(channel, directory, session.member.id)),
     [channel, directory, session.member.id]
   );
   const agentsDoorRef = useRef<DmAgentsDoor | null>(null);
-  const headPillRef = useRef<HTMLDivElement | null>(null);
+  const channelCanAdd = useMemo(
+    () => channel?.kind !== "dm" && canAddChannelAgent(channelAgents(channel, directory, session.member.id)),
+    [channel, directory, session.member.id]
+  );
   // 상대가 내 개인 에이전트인가(#8124). 목록은 말하지 않고, 연 대화의 소개와 설정 문이 읽는다.
   const peerOnlyMine = peer !== null && myPersonalAgent(peer, session.member.id) !== null;
   // 머리 ⋮ 의 「에이전트 설정 열기」. 내 개인 에이전트는 내 도구 화면, 그 밖에는 그 에이전트의 설정 창이다.
@@ -452,11 +452,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const cardsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
   const refetchChannels = channelsQuery.refetch;
   const refetchDirectory = directoryQuery.refetch;
-  // 이름표의 앞자리는 마지막으로 말한 에이전트다. 글을 가진 이 화면이 정하고 목록이 함께 읽는다.
-  const panelChannelId = channel?.id;
-  useEffect(() => {
-    if (panelChannelId !== undefined && panelAgents.length > 1) noteDmAgentLead(panelChannelId, dmAgentLead(panelAgents, messages));
-  }, [panelChannelId, panelAgents, messages]);
   const membershipRevision = messages.filter((m) => m.type === "system" && m.props?.kind === "dm_agent_membership").map((m) => m.id).join(",");
   useEffect(() => {
     if (membershipRevision === "") return;
@@ -1714,20 +1709,29 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       huddle !== null &&
       huddleNamesTarget(huddle, offline) !== null);
 
-  // 함께 있는 에이전트가 없는 대화의 이름. 1:1은 상대의 프로필을 여는 단추다.
+  const profile = peer ?? labelParts?.person;
+  const infoName = channel && (channel.kind !== "dm" || labelParts?.group) ? (
+    <HeadInfoButton
+      key={channel.id}
+      channel={channel}
+      name={labelParts?.group?.names ?? labelParts?.text ?? label}
+      directory={directory}
+      members={channelMembers}
+    />
+  ) : null;
   const plainHeadName =
-    stressCount === 0 && channel?.kind === "dm" && peer ? (
+    stressCount === 0 && channel?.kind === "dm" && profile ? (
       // DM 제목의 마우스 올림 글(`title`)은 핸들까지 담은 전체 이름(`label`)이다(#5206): 좁은 폭에서 구분용
       // 핸들이 통째로 숨어도 같은 이름의 두 DM을 마우스로 구별할 수 있다. 낭독 이름(단추의 `aria-label`)도 `label`이다.
       <h1
         className="channel-head-title flex min-w-0 items-center"
-        title={label}
+        title={calledName}
       >
         <DmNameButton
-          peer={peer}
-          label={label}
+          peer={profile}
+          label={calledName}
           mayAct={mayActOnAgents}
-          onOpen={(anchor) => openMemberProfile(peer.id, anchor)}
+          onOpen={(anchor) => openMemberProfile(profile.id, anchor)}
         >
           {labelParts?.text ?? label}
         </DmNameButton>
@@ -1743,7 +1747,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
         {/* 여럿은 이름만 제목이고 「N명」은 뒤의 한 마디다. `title`은 둘을 합친 전문이다. */}
         {stressCount > 0
           ? formatMessage("chat.shell.scrollMeasure", { count: stressCount })
-          : labelParts?.group?.names ?? labelParts?.text ?? label}
+          : infoName ?? <span>{labelParts?.text ?? label}</span>}
       </h1>
     );
 
@@ -1763,7 +1767,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
         data-testid="channel-header"
         className="channel-head flex min-w-0 flex-wrap items-center gap-y-1 py-row-fixed"
       >
-        <div ref={headPillRef} className="channel-head-main flex items-center gap-2">
+        <div className="channel-head-main flex items-center gap-2">
           {/* 폰에서 채널 목록으로 돌아가는 길 (goal B6). 사이드바가 열이 아니라
               서랍이므로, 목록은 이 컨트롤로만 다시 열린다. */}
           <SidebarDrawerToggle />
@@ -1773,7 +1777,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             directory={directory}
             selfId={session.member.id}
             mayAct={mayActOnAgents}
-            onOpenProfile={openMemberProfile}
           />
           {/* 제목 칸(`channel-head-body`): 서랍 단추·아이콘 뒤에서 남는 폭을 전부 받는다. 안에서는 제목이 글 폭만큼
               서고 토픽이 그 뒤 남은 자리를 받는다. 칸의 기본 폭은 0이라 긴 이름·긴 토픽이 윗 묶음의 폭을 부풀리지
@@ -1788,12 +1791,11 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               className="channel-head-title min-w-0 truncate text-ink outline-none focus-visible:focus-ring"
               title={labelParts?.text ?? label}
             >
-              {labelParts?.text ?? label}
+              {infoName}
             </h1>
-          ) : stressCount === 0 && channel && labelParts ? (
-            // 모든 대화의 머리(#8126). 에이전트가 함께 있으면 이름과 이름표가 한 단추이고 누르면 그 에이전트들의 판이 뜬다. 없으면 이름은 하던 일 그대로이고,
-            // 판은 ⋮ 메뉴의 「에이전트 추가」가 고르는 목록에서 연다.
-            <DmAgentsHeadName
+          ) : plainHeadName}
+          {stressCount === 0 && channel && (
+            <DmAgentsButton
               key={channel.id}
               workspaceId={workspaceId}
               channel={channel}
@@ -1801,22 +1803,21 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               selfId={session.member.id}
               messages={messages}
               membershipRevision={membershipRevision}
-              label={label}
-              face={headFace}
-              mayAct={mayActOnAgents}
-              anchorRef={headPillRef}
+              agents={panelAgents}
+              onAddChannel={channelCanAdd ? (opener, onAfterClose) => openAddMember({
+                id: channel.id,
+                name: channel.name ?? calledName,
+                kind: channel.kind === "private" ? "private" : "public",
+                initialTab: "agents",
+                opener,
+                onAfterClose,
+              }) : undefined}
               onChanged={() => Promise.all([channelsQuery.refetch(), directoryQuery.refetch()])}
               onSeedMention={(agent) => seedComposerMention(workspaceId, channel.id, `@${agent.handle} `)}
               focusComposer={focusComposer}
               focusMenu={() => headerMenuTriggerRef.current?.focus()}
               doorRef={agentsDoorRef}
-              alone={plainHeadName}
-            >
-              <span className="min-w-0 truncate">{labelParts.group?.names ?? labelParts.text}</span>
-              {labelParts.agents && <DmAgentTag channelId={channel.id} agents={labelParts.agents} />}
-            </DmAgentsHeadName>
-          ) : (
-            plainHeadName
+            />
           )}
           {archived && (
             <span className="shrink-0 text-meta text-ink-muted" data-testid="channel-archived-tag">
@@ -1841,7 +1842,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4), 여럿의 「N명」. 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
           {stressCount === 0 && channel && <ChannelHeadFlags channel={channel} />}
           {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} mayAct={mayActOnAgents} />}
-          {stressCount === 0 && labelParts?.group && <GroupHeadNote count={labelParts.group.count} />}
+          {stressCount === 0 && labelParts?.group && labelParts.group.count > 1 && <GroupHeadNote count={labelParts.group.count} />}
           <span className="sr-only" data-testid="message-count">
             {formatMessage("chat.shell.messageCount", { count: messages.length })}
           </span>

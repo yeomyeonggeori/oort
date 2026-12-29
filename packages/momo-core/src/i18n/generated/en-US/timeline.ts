@@ -3878,32 +3878,29 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.emptyChannel.dmDetailGroupAgents": [
     {
-      "type": 0,
-      "value": "Messages here are seen by the "
-    },
-    {
       "type": 6,
       "value": "count",
       "options": {
-        "one": {
+        "=1": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " person"
+              "value": "You are the only person here."
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "Messages here are seen by the "
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " people"
+              "value": " people in this conversation."
             }
           ]
         }
@@ -3913,7 +3910,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " in this conversation. Agents only see what is written after they join."
+      "value": " Agents only see what is written after they join."
     }
   ],
   "timeline.emptyChannel.dmDetailOnlyMe": [

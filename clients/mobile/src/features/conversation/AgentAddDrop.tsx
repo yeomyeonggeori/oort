@@ -22,7 +22,7 @@ import type {MenuOrigin} from './MoreMenu';
 import type {DmAgentCalls} from './useDmAgents';
 
 // =============================================================================
-// 이름 옆의 ＋를 누르면 머리 바로 아래에 펴지는 고르는 목록 (#8126, 확정 시안 phone-1228 5 B, ADR-0217 증보 3). 목록은 이름의 판 · 대화 정보와 같은 부품
+// 이름 옆의 ＋를 누르면 머리 바로 아래에 펴지는 고르는 목록 (#8126, ADR-0217 증보 4). 목록은 에이전트 판 · 대화 정보와 같은 부품
 // (`AgentPickList`)이고 여기는 문이다.
 //
 //   사람과의 대화   「부르기」. 이 화면이 든 부름(`useDmAgentCalls`)을 그대로 써서, 여기서 부른 것이 판에서도 「승인 기다리는 중」이다
@@ -57,7 +57,7 @@ export const ADDED_SEEN_MS = 700;
 
 interface DropProps {
   directory: Directory;
-  /** 누른 머리(이름 알약과 ＋)의 자리. 재지 못했으면 `null` 이다. */
+  /** 누른 ＋ 단추의 자리. 재지 못했으면 `null` 이다. */
   head: MenuOrigin['anchor'] | null;
   /** 입력칸에 부름을 남겼다. 목록이 걷힌 뒤 초점을 준다. */
   onWritten: () => void;
@@ -110,7 +110,6 @@ function SeatDrop({workspaceId, channel, selfMemberId, onSeated, ...drop}: DropP
 }
 
 function Drop({door, directory, head, onWritten, onClose}: DropProps & {door: AgentAddDoor}): React.JSX.Element {
-  const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const reduceMotion = useReduceMotionRef();
   const place = useHeadDropPlace(head, DM_AGENTS.pickWidth, useKeyboardHeight());
@@ -140,23 +139,6 @@ function Drop({door, directory, head, onWritten, onClose}: DropProps & {door: Ag
   };
   const away = locked ? undefined : () => leave();
 
-  const pick = async (agent: RosterMember) => {
-    haptics.selection();
-    const {kind, said} = await door.pick(agent);
-    if (!alive.current) return;
-    if (said !== undefined) {
-      const {name, handle} = memberNameParts(directory, agent.id, agent.displayName);
-      AccessibilityInfo.announceForAccessibility(`${handle ? `${name} ${handle}` : name}, ${said}`);
-    }
-    if (kind === 'stay') return;
-    if (kind === 'seen') {
-      setLeaving(true);
-      await new Promise(resolve => setTimeout(resolve, ADDED_SEEN_MS));
-      if (!alive.current) return;
-    }
-    leave(kind === 'written' ? onWritten : undefined);
-  };
-
   return (
     <View
       accessibilityViewIsModal
@@ -167,20 +149,63 @@ function Drop({door, directory, head, onWritten, onClose}: DropProps & {door: Ag
       testID="agent-add-layer">
       <TapAway onPress={away} testID="agent-add-away" />
       <HeadDrop place={place} open={open} stage="pick" stageTestID="agent-add-list" testID="agent-add-drop">
-        <AgentPickList
-          picks={door.picks}
-          directory={directory}
-          actionLabel={door.actionLabel}
-          actionSpoken={door.actionSpoken}
-          say={door.say}
-          pendingId={door.pendingId}
-          onPick={agent => void pick(agent)}
-        />
-        {door.notice === null ? null : <Sentence maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.notice} testID="agent-add-notice">{door.notice}</Sentence>}
-        {door.error === null ? null : <Sentence accessibilityRole="alert" maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.error} testID="agent-add-error">{door.error}</Sentence>}
+        <PickRows door={door} directory={directory} onDone={leave} onSeen={() => setLeaving(true)} onWritten={onWritten} />
       </HeadDrop>
     </View>
   );
+}
+
+function PickRows({door, directory, onDone, onWritten, onSeen}: {
+  door: AgentAddDoor;
+  directory: Directory;
+  onDone: (then?: () => void) => void;
+  onWritten?: () => void;
+  onSeen?: () => void;
+}) {
+  const styles = useStyles(buildStyles);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  const pick = async (agent: RosterMember) => {
+    haptics.selection();
+    const {kind, said} = await door.pick(agent);
+    if (!alive.current) return;
+    if (said !== undefined) {
+      const {name, handle} = memberNameParts(directory, agent.id, agent.displayName);
+      AccessibilityInfo.announceForAccessibility(`${handle ? `${name} ${handle}` : name}, ${said}`);
+    }
+    if (kind === 'stay') return;
+    if (kind === 'seen') {
+      onSeen?.();
+      await new Promise(resolve => setTimeout(resolve, ADDED_SEEN_MS));
+      if (!alive.current) return;
+    }
+    onDone(kind === 'written' ? onWritten : undefined);
+  };
+
+  return (
+    <>
+      <AgentPickList
+        picks={door.picks}
+        directory={directory}
+        actionLabel={door.actionLabel}
+        actionSpoken={door.actionSpoken}
+        say={door.say}
+        pendingId={door.pendingId}
+        onPick={agent => void pick(agent)}
+      />
+      {door.notice === null ? null : <Sentence maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.notice} testID="agent-add-notice">{door.notice}</Sentence>}
+      {door.error === null ? null : <Sentence accessibilityRole="alert" maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.error} testID="agent-add-error">{door.error}</Sentence>}
+    </>
+  );
+}
+
+/** 채널 판에서 추가 단계를 펼칠 때만 초대 권한과 대기 중인 요청을 읽는다. */
+export function ChannelAgentPicker({onClose, ...options}: Parameters<typeof useChannelAgentAdd>[0] & {onClose: () => void}) {
+  const door = useChannelAgentAdd(options);
+  return <View testID="agent-add-drop"><PickRows directory={options.directory} door={door} onDone={onClose} /></View>;
 }
 
 const buildStyles = (color: Palette) =>

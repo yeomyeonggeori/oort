@@ -77,6 +77,7 @@ export function ThreadPanel({
   channelKind, dmGroup,
   landOn,
   place,
+  agents,
   notice,
   timeline,
   directory,
@@ -138,6 +139,7 @@ export function ThreadPanel({
   landOn?: {messageId: string; token: number};
   /** 이 스레드가 있는 대화의 이름(#8126). 머리의 이름 알약에 함께 선다. */
   place?: string;
+  agents?: React.ComponentProps<typeof ConversationHeader>['agents'];
   /**
    * 그 착지가 무엇에 내려앉았는지의 한 문장 (#2584 리뷰 N-2) — 지금은 「이 알림의
    * 메시지는 삭제됐습니다」 하나다. 채널과 같은 상자·같은 testID 를 쓴다: 같은 사실을
@@ -563,6 +565,7 @@ export function ThreadPanel({
           <ThreadHeader
             title={formatMessage('chat.thread.title')}
             place={place}
+            agents={agents}
             kind={undefined}
             directory={directory}
             railStatus="connected"
@@ -612,6 +615,7 @@ export function ThreadPanel({
           <ThreadHeader
             title={formatMessage('chat.thread.title')}
             place={place}
+            agents={agents}
             kind={undefined}
             directory={directory}
             railStatus="connected"
