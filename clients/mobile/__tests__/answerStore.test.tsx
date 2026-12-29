@@ -233,7 +233,7 @@ describe('기기의 작은 저장소도 세션이 끝나면 지운 값을 파일
     expect(kept.file()).not.toContain(member.displayName);
   });
 
-  it('만료된 사람 뒤에 다른 사람이 들어오면, 앞 사람의 글과 이름이 파일에 남지 않는다', () => {
+  it('만료된 사람 뒤에 다른 사람이 들어오면, 앞 사람의 글과 이름이 파일에 남지 않는다', async () => {
     const kept = appendingStore();
     __setNonSecretStore(kept);
     sessionPort.applyLogin(LOGIN_BODY);
@@ -246,9 +246,15 @@ describe('기기의 작은 저장소도 세션이 끝나면 지운 값을 파일
         <SessionProvider member={next as never}>{null}</SessionProvider>
       </QueryClientProvider>,
     );
+    // 새 사람의 이름은 그 사람의 비밀을 적은 뒤에 적힌다. 앞 사람의 것은 그 전에 이미 없다.
+    const gone = () => {
+      expect(kept.file()).not.toContain('쓰다 만 글');
+      expect(kept.file()).not.toContain(member.displayName);
+    };
+    gone();
+    await act(async () => keychainSettled());
     expect(kept.file()).toContain('이서연');
-    expect(kept.file()).not.toContain('쓰다 만 글');
-    expect(kept.file()).not.toContain(member.displayName);
+    gone();
   });
 });
 
