@@ -250,7 +250,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       expect(await focusedTestId(page)).toBe("update-card");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Space");
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();
@@ -268,7 +268,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       await page.locator('[data-testid="update-card"]').waitFor({ state: "detached" });
       await waitForFocusSettle(page);
       for (const key of ["Enter", "Enter", "Space", "Space"]) await page.keyboard.press(key);
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect(await relaunches(page)).toBe(0);
       expect(await page.locator('[data-testid="composer-input"]').inputValue()).toBe("오늘 배포 전에 확인할 것");
     } finally {
@@ -288,7 +288,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       expect(await focusedTestId(page)).toBe("composer-input");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Enter");
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();
@@ -308,7 +308,7 @@ describe.skipIf(ENGINES.length === 0)("업데이트 카드의 초점 길 넷 —
       expect(await focusedTestId(page)).not.toBe("update-pill");
       await page.keyboard.press("Space");
       await page.keyboard.press("Space");
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();
@@ -499,7 +499,7 @@ describe.skipIf(ENGINES.length === 0)("카드의 Tab은 카드가 직접 단추�
       await page.locator('[data-testid="update-card"]').focus();
       await page.keyboard.press("Shift+Tab");
       expect(await focusedTestId(page)).toBe("update-card-now");
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect(await relaunches(page)).toBe(0);
     } finally {
       await close();

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
-import { waitForReactRender, waitForRectSettle } from "@/testing/waitForSettle";
+import { waitForRectSettle } from "@/testing/waitForSettle";
 
 // =============================================================================
 // #8092 — 뮤즈와 닷츠를 고르는 자리를 처음 온 사람처럼 걷는다(ADR-0162 증보 18 · 20 · 21).
@@ -684,7 +684,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
         if (channelId === HIDDEN) await shot(page, rig, "21-private", options, '[data-testid="agent-invite-section"]');
         await waitForRectSettle(page, '[data-testid="agent-invite-muse"]');
         await page.getByTestId("agent-invite-muse").click({ force: true });
-        await waitForReactRender(page);
+        await page.waitForTimeout(200);
         expect([await page.locator(INVITE).count(), backend.creates]).toEqual([0, []]);
         if (channelId === HIDDEN) {
           await press(page, "agent-invite-other-way");
@@ -800,7 +800,7 @@ describe("채널에서 뮤즈와 닷츠를 고른다 (#8092)", () => {
       expect(await kinds(page)).toEqual(["muse", "hermes", "grok", "generic"]);
       await shot(page, rig, "27-member", options, TAB);
       await page.getByTestId("agent-invite-muse").click({ force: true });
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect([await page.locator(INVITE).count(), backend.creates]).toEqual([0, []]);
     });
   }, 600_000);

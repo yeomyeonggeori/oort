@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
-import { waitForReactRender } from "@/testing/waitForSettle";
 
 // =============================================================================
 // 웹으로 온 초대: 새로 고쳐도 남고, 끝나면 0 (ADR-0243 D9 · I-10 · 받아들임 10, #4253) — 진짜 앱을 진짜 엔진에서.
@@ -214,7 +213,7 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
       // 「계속」의 누름이 다음 장의 빈 폼까지 보내지 않는다(#8126): 첫 칸이 비었다는 말 없이 열린다.
       await page.getByTestId("add-workspace-link-continue").click();
       await page.getByTestId("add-workspace-email").waitFor();
-      await waitForReactRender(page);
+      await page.waitForTimeout(300);
       expect(await page.getByTestId("add-workspace-email-error").count()).toBe(0);
       await page.getByTestId("add-workspace-account-back").click();
       await dialog.waitFor();
@@ -223,7 +222,7 @@ describe.each(ENGINES.map((engine) => [engine] as const))("웹으로 온 초대 
       expect(await left(page)).not.toContain(CODE);
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.getByTestId("workspace-current").waitFor({ state: "attached" });
-      await waitForReactRender(page);
+      await page.waitForTimeout(300);
       expect(await dialog.count()).toBe(0);
       expect(heard.join("\n")).not.toContain(CODE);
     } finally {

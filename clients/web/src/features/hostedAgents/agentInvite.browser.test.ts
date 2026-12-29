@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
 import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
-import { waitForReactRender, waitForRectSettle } from "@/testing/waitForSettle";
+import { waitForRectSettle } from "@/testing/waitForSettle";
 
 // =============================================================================
 // #8153 — 채널에서 시작한 에이전트 초대(ADR-0162 증보 18 AO-3의 IV-U1 · U2 · U3 · U4 · U6 · U7 · U8).
@@ -594,7 +594,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         await press(page, "agent-invite-hermes");
         await page.getByTestId("agent-invite-copy").waitFor();
         await look("w2");
-        await waitForReactRender(page);
+        await page.waitForTimeout(200);
         expect(backend.creates, "창을 연 것만으로는 만들지 않는다").toEqual([]);
 
         await press(page, "agent-invite-copy");
@@ -823,7 +823,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         const dialog = page.getByTestId("agent-invite-dialog");
         expect(await dialog.getAttribute("aria-describedby"), "묻는 장면이 지나면 설명도 없다").toBeNull();
         await page.getByTestId("agent-invite-copy").click({ force: true });
-        await waitForReactRender(page);
+        await page.waitForTimeout(200);
         expect(backend.creates).toEqual([]);
         await expect.poll(() => [...backend.noticeReads].sort()).toEqual(backend.notices.map((one) => one.id).sort());
         await press(page, "agent-invite-channel-change");
@@ -875,7 +875,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
       await reason.waitFor();
       await shot(page, rig, "channel-locked", options);
       await forcePress(page, "agent-invite-hermes");
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect(await page.getByTestId("agent-invite-dialog").count()).toBe(0);
       expect(backend.creates).toEqual([]);
       await press(page, "agent-invite-other-way");
@@ -938,7 +938,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
       await page.getByTestId("agent-invite-locked").waitFor();
       await shot(page, rig, "member", options);
       await forcePress(page, "agent-invite-hermes");
-      await waitForReactRender(page);
+      await page.waitForTimeout(200);
       expect(await page.getByTestId("agent-invite-dialog").count()).toBe(0);
       expect(backend.listReads).toBe(0);
     });
@@ -1173,7 +1173,7 @@ describe("바깥 에이전트를 다른 채널에 앉히기 (#8092)", () => {
         expect(backend.seated).toEqual([{ memberId: agentId(1), role: "member" }]);
         // 누른 단추가 그대로 「대화로」가 된다. 명부를 다시 읽어도 줄은 제자리다.
         await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("quick-add-go-channel");
-        await waitForReactRender(page);
+        await page.waitForTimeout(300);
         expect(await row.count()).toBe(1);
         await shotWidths(page, rig, "6-added", options);
         words.push(await dialogWords(page));

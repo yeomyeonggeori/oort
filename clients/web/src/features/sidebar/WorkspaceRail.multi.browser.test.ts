@@ -1112,18 +1112,13 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
         const seen = { beside: new Set<boolean>(), clear: new Set<boolean>() };
         for (const id of RAIL_ORDER) {
           await page.getByTestId(id).hover();
+          await page.waitForTimeout(700);
           // 가리키면서 묶음이 구를 수 있다: 자리는 가리킨 뒤에 잰다.
           const cell = (await rectOf(page, id))!;
-          const middle = (cell.top + cell.bottom) / 2;
-          const isClear = cell.bottom < card.top || cell.top > card.bottom;
-          if (isClear) {
-            await page.getByTestId("tooltip").waitFor({ state: "visible", timeout: 1_500 }).catch(() => undefined);
-          } else {
-            await page.waitForTimeout(300);
-          }
           const shown = (await rectOf(page, "tooltip")) !== null;
+          const middle = (cell.top + cell.bottom) / 2;
           if (middle > card.top && middle < card.bottom) seen.beside.add(shown);
-          else if (isClear) seen.clear.add(shown);
+          else if (cell.bottom < card.top || cell.top > card.bottom) seen.clear.add(shown);
         }
         expect(seen, `${rig.engine}: 카드 옆 칸은 뜨지 않고, 비켜 있는 칸은 뜬다`).toEqual({ beside: new Set([false]), clear: new Set([true]) });
 
