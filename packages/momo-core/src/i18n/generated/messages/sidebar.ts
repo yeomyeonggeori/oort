@@ -76,7 +76,10 @@ export const messageKeys = [
   "sidebar.fixture.offlineNotice",
   "sidebar.latest.approval",
   "sidebar.latest.card",
+  "sidebar.latest.expression",
+  "sidebar.latest.files",
   "sidebar.latest.inviteLink",
+  "sidebar.latest.photos",
   "sidebar.latest.videos",
   "sidebar.list.phoneEmpty",
   "sidebar.list.phoneEmptyDetail",
@@ -303,7 +306,14 @@ export const argumentSpecs = {
   "sidebar.fixture.offlineNotice": {},
   "sidebar.latest.approval": {},
   "sidebar.latest.card": {},
+  "sidebar.latest.expression": {},
+  "sidebar.latest.files": {
+    "count": "number"
+  },
   "sidebar.latest.inviteLink": {},
+  "sidebar.latest.photos": {
+    "count": "number"
+  },
   "sidebar.latest.videos": {
     "count": "number"
   },
@@ -603,7 +613,10 @@ export interface MessageArgs {
   "sidebar.fixture.offlineNotice": Record<string, never>;
   "sidebar.latest.approval": Record<string, never>;
   "sidebar.latest.card": Record<string, never>;
+  "sidebar.latest.expression": Record<string, never>;
+  "sidebar.latest.files": { count: number };
   "sidebar.latest.inviteLink": Record<string, never>;
+  "sidebar.latest.photos": { count: number };
   "sidebar.latest.videos": { count: number };
   "sidebar.list.phoneEmpty": Record<string, never>;
   "sidebar.list.phoneEmptyDetail": Record<string, never>;

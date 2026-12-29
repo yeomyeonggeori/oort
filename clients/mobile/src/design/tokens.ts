@@ -1071,10 +1071,10 @@ export const COMETTO_WORK = {
 } as const;
 
 /**
- * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, owner 확정 시안 phone-home-3 — 2026-12-24).
+ * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, 확정 시안 phone-home-3 · 2026-12-29 두 줄 목록 A).
  *
- * 색은 전부 `Palette` 역할이다. `title`(26)과 `small`(14)은 `font` 표에 없는 시안의 글자 크기라, 쓰는 세 파일이 `designSystem.test.ts` 의
- * `FONT_REMAINING` 에 까닭과 함께 적혀 있다.
+ * 색은 전부 `Palette` 역할이다. `title`(26) · `preview`(15) · `small`(14)은 `font` 표에 없는 시안의 글자 크기라, 쓰는 세 파일이
+ * `designSystem.test.ts` 의 `FONT_REMAINING` 에 까닭과 함께 적혀 있다.
  */
 export const HOME_PANE = {
   /** 머리의 두 제목: 글자 · 자간 · 둘 사이 · 옆 수와의 틈. */
@@ -1085,17 +1085,33 @@ export const HOME_PANE = {
   /** 제목의 누름 44 가 위아래로 넘치는 만큼 · 이름과 제목 두 줄이 로고(44)보다 높은 만큼. 머리의 높이는 그대로다. */
   titlePull: -6,
   headPull: -2,
-  /** 찾기 단추 · # 타일의 아이콘. */
+  /** 찾기 단추 · 답할 것 카드 타일의 아이콘. */
   icon: 20,
-  /** 채널 줄의 둘째 줄과 카드 아래 「N건 더」의 글자. */
+  /** 채널 # · 자물쇠 타일 안 아이콘. */
+  tileIcon: 22,
+  /** 카드 아래 「N건 더」의 글자. */
   small: 14,
+  /** 둘째 줄 미리 보기와 여럿 수의 글자 크기 · 줄 높이 · 오른쪽 안 읽은 수와의 틈. */
+  preview: 15,
+  previewLine: 20,
+  previewGap: 10,
   /** 안 읽은 수 알약(높이 · 가장 좁은 폭)과 옆 여백. */
   count: 22,
   countPadX: 6,
-  /** 한 줄의 높이. 어느 줄이나 같다(`homeRowHeight`). */
-  rowHeight: 68,
+  /** 한 줄의 높이 · 위아래 기본 여백 · 목록 첫 줄 위 숨 · 좌우 여백 · 얼굴과 글 사이 · 두 줄 사이. */
+  rowHeight: 72,
+  rowPadY: space.md,
+  listTop: space.sm,
   padX: 20,
-  face: TOUCH_TARGET,
+  face: 48,
+  faceGap: 14,
+  lineGap: 3,
+  /** 이름의 자간. */
+  nameTracking: -0.2,
+  /** 여럿이 있는 대화의 겹친 두 얼굴: 한 얼굴(48 의 68%) · 뒤 얼굴 파임(2pt) · 모서리 반경. */
+  groupFace: 33,
+  groupCut: 2,
+  groupCorner: radius.badge,
   /** 첫째 줄 조각 사이 · 고정과 알림 끔 표시 · 표시가 뒤 조각으로 당겨지는 만큼. */
   headGap: 6,
   mark: 14,
@@ -1104,18 +1120,14 @@ export const HOME_PANE = {
   markGap: 2,
   /** 상태 한마디가 이보다 좁아지면 「…」 만 남기지 않고 사라진다. */
   noteLeast: 36,
-  /** 말풍선: 이름과의 틈 · 안쪽 여백 · 반경 · 얼굴 쪽 아래 모서리 · 한 줄 높이 · 옆 수를 글에 맞추는 만큼. */
-  bubbleTop: 2,
-  bubblePadX: 13,
-  bubblePadY: 7,
-  bubbleRadius: 18,
-  bubbleTail: 6,
-  bubble: 36,
-  bubbleCountLift: 7,
-  /** 사람 줄 · 채널 줄의 위아래 여백. */
-  peoplePadY: 6,
-  roomPadY: space.sm,
-  /** 일하는 채널의 둘째 줄과 카드 아래 줄의 작은 얼굴 · 모서리 · 겹침. */
+  /** 일하는 채널의 둘째 줄 작은 얼굴 · 모서리 · 조각 사이. */
+  workFace: 20,
+  workCorner: radius.sm,
+  workGap: 7,
+  /** 맨 아래 「채널 둘러보기」 줄의 높이와 아이콘. */
+  tailHeight: 56,
+  tailIcon: 18,
+  /** 카드 아래 줄의 작은 얼굴 · 모서리 · 겹침. */
   tinyFace: 22,
   tinyCorner: 7,
   tinyOverlap: -5,
@@ -1343,16 +1355,13 @@ export const PEEK_SKY = {
   lipShade: 'inset 0px 1px 0px #ffffff47, 0px -2px 5px #0000003d',
 } as const;
 
-/** 읽은 말풍선 면의 짙기(시안 62%). 나머지만큼 뒤의 바탕이 비친다. */
-const RESTING_BUBBLE = 0.62;
-
 /** 떠 보이는 면 위의 가는 선: 그 면에 얹은 잉크의 몫(시안 `--hairline`). 밤의 `border` 는 한 단 밝은 면과 같은 밝기라 보이지 않는다. */
 const LIFT_LINE = {light: 0.08, dark: 0.1} as const;
 
-/** 홈에서 떠 보이는 면(안 읽은 말풍선 · 카드 · 찾기 단추): 낮에는 종이, 밤에는 보조 단추와 같은 한 단 밝은 면이다. `resting` 은 읽은 말풍선, `line` 은 그 면을 가르는 선. */
-export function homeLook(palette: Palette): {lift: string; resting: string; line: string} {
+/** 홈에서 떠 보이는 면(카드 · 찾기 단추 · 타일): 낮에는 종이, 밤에는 보조 단추와 같은 한 단 밝은 면이다. `line` 은 그 면을 가르는 선. */
+export function homeLook(palette: Palette): {lift: string; line: string} {
   const lift = controlLook(palette).fill;
-  return {lift, resting: lift + Math.round(RESTING_BUBBLE * 255).toString(16), line: blend(palette.text, lift, LIFT_LINE[palette.mode])};
+  return {lift, line: blend(palette.text, lift, LIFT_LINE[palette.mode])};
 }
 
 /**

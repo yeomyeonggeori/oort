@@ -259,37 +259,43 @@ describe('한 줄', () => {
     }
     expect(seen).toHaveLength(10);
     expect(new Set(seen)).toEqual(new Set([homeRowHeight(scale)]));
-    if (scale === 1) expect(seen[0]).toBe(68);
-    else expect(seen[0]).toBeGreaterThan(68);
+    if (scale === 1) expect(seen[0]).toBe(72);
+    else expect(seen[0]).toBeGreaterThan(72);
   });
 
-  it('멤버 칸은 말풍선, 채널 칸은 「이름: 글」이다. 내가 마지막에 말했으면 「나: 」', async () => {
+  it('멤버와 채널이 같은 두 줄 모양이다. 말풍선은 없고, 내가 마지막에 말했으면 「나: 」', async () => {
     await openHome(world());
     await answered();
     expect(words('dm-jian')).toBe('첫 줄만 봐 주세요');
     expect(words('dm-doyun')).toBe('나: 네, 이따 볼게요');
     // 셋 넘게 모인 대화는 누가 말했는지 적는다.
     expect(words('dm-group')).toBe(`윤서우: ${LONG}`);
-    expect(row('dm-jian').getByTestId('home-row-bubble')).toBeTruthy();
+    expect(row('dm-jian').queryByTestId('home-row-bubble')).toBeNull();
     // 글이 없는 대화는 이름만 선다.
-    expect(row('dm-seou').queryByTestId('home-row-bubble')).toBeNull();
+    expect(row('dm-seou').queryByTestId('home-row-words')).toBeNull();
     toPane('rooms');
     expect(words('ch-box')).toBe('강도윤: 안내문만 정해지면 오늘 인쇄 넘길게요');
     expect(row('ch-box').queryByTestId('home-row-bubble')).toBeNull();
     expect([row('ch-box').queryByTestId('home-row-hash') !== null, row('ch-pay').queryByTestId('home-row-lock') !== null]).toEqual([true, true]);
   });
 
-  it('에이전트가 일하는 동안에는 마지막 글 자리에 그 일과 점 셋이 선다. 채널은 작은 얼굴과 이름이다', async () => {
+  it('에이전트가 일하는 동안에는 마지막 글 자리에 이름과 점 셋이 에이전트 색으로 선다. 채널에만 작은 얼굴(20)이 붙는다', async () => {
     const state = world({runs: [run('dm-route'), run('ch-ship')]});
     await openHome(state);
     await answered();
     await waitFor(() => expect(row('dm-route').getByTestId('responding-dots', HIDDEN)).toBeTruthy());
-    expect(words('dm-route')).toContain('배송 길잡이');
+    expect(words('dm-route')).toBe('배송 길잡이');
     expect(words('dm-route')).not.toContain('48건');
+    expect(flatOf(row('dm-route').getByTestId('home-row-words')).color).toBe(lightPalette.agent);
+    // 1:1 에서는 큰 얼굴 하나뿐이고 둘째 줄에 작은 얼굴을 겹쳐 세우지 않는다.
+    expect(row('dm-route').getAllByTestId('avatar-agent', HIDDEN)).toHaveLength(1);
     expect(row('dm-jian').queryByTestId('responding-dots', HIDDEN)).toBeNull();
     toPane('rooms');
     expect(row('ch-ship').getByTestId('responding-dots', HIDDEN)).toBeTruthy();
     expect(words('ch-ship')).toBe('배송 길잡이');
+    expect(flatOf(row('ch-ship').getByTestId('home-row-words')).color).toBe(lightPalette.agent);
+    // 이름 옆의 대표 얼굴이 아니라 둘째 줄의 일하는 얼굴이다.
+    expect(flatOf(within(row('ch-ship').getByTestId('home-row-sub')).getByTestId('avatar-agent', HIDDEN))).toMatchObject({width: 20, height: 20, borderRadius: 6});
   });
 
   it('일하는 것이 코메토면 얼굴 자리에 몸으로 서고 줄의 높이는 그대로다. 다른 에이전트의 얼굴은 바뀌지 않는다 (#8097)', async () => {
@@ -303,16 +309,16 @@ describe('한 줄', () => {
     expect(row('dm-route').queryByTestId(/^cometto-/, HIDDEN)).toBeNull();
   });
 
-  it('안 읽은 줄은 이름과 글이 굵고 말풍선이 뜬다. 알림을 끈 대화는 굵어지지 않고 수가 흐리다', async () => {
+  it('안 읽은 줄은 이름이 굵고 글이 본문색이다. 알림을 끈 대화는 굵어지지 않고 글과 수가 흐리다', async () => {
     await openHome(world());
     await answered();
     const look = (id: string) => ({
       name: flatOf(row(id).getByTestId('home-row-name')).fontWeight,
-      words: flatOf(row(id).getByTestId('home-row-words')).fontWeight,
-      lifted: flatOf(row(id).getByTestId('home-row-bubble')).boxShadow !== undefined,
+      wordsColor: flatOf(row(id).getByTestId('home-row-words')).color,
+      bubble: row(id).queryByTestId('home-row-bubble') !== null,
     });
-    expect(look('dm-jian')).toEqual({name: '700', words: '600', lifted: true});
-    expect(look('dm-doyun')).toEqual({name: '600', words: undefined, lifted: false});
+    expect(look('dm-jian')).toEqual({name: '700', wordsColor: lightPalette.text, bubble: false});
+    expect(look('dm-doyun')).toEqual({name: '600', wordsColor: lightPalette.textMuted, bubble: false});
     expect(look('dm-group')).toEqual(look('dm-doyun'));
     expect(row('dm-group').getByTestId('home-badge-muted')).toHaveTextContent('6');
     expect(flatOf(row('dm-group').getByTestId('home-badge-muted')).backgroundColor).toBe(lightPalette.surfaceMuted);
@@ -337,7 +343,7 @@ describe('한 줄', () => {
     for (const id of ['ch-box', 'ch-ship', 'ch-pay']) expect(label(id)).not.toMatch(/온라인|오프라인|자리 비움|연결/);
   });
 
-  it('이모티콘만 보낸 글은 「이모티콘」이다: 여러 개를 이어 보내 서버가 끝을 잘랐어도 그렇다. 말이 섞였거나 모르는 이름이면 적힌 그대로다', async () => {
+  it('이모티콘만 보낸 글은 「(이모티콘)」이다: 여러 개를 이어 보내 서버가 끝을 잘랐어도 그렇다. 말이 섞였거나 모르는 이름이면 적힌 그대로다', async () => {
     const state = world({answer: ({path}) => (path.endsWith('/expressions')
       ? jsonResponse(200, {workspaceId: WS_ID, version: '3', baseVersion: null, reset: true, addPolicy: 'members', items: FIXTURE_EXPRESSIONS.map(item => ({...item, workspaceId: WS_ID}))})
       : undefined)});
@@ -351,33 +357,141 @@ describe('한 줄', () => {
     };
     state.rooms = state.rooms.map((room): Room => (says[room.id] === undefined ? room : {...room, said: said(room.id === 'dm-doyun' ? ME : SEOU, says[room.id], 3)}));
     await openHome(state);
-    await waitFor(() => expect(words('dm-jian')).toBe('이모티콘'));
-    expect(words('dm-route')).toBe('이모티콘');
-    expect(words('dm-group')).toBe('윤서우: 이모티콘');
+    await waitFor(() => expect(words('dm-jian')).toBe('(이모티콘)'));
+    expect(words('dm-route')).toBe('(이모티콘)');
+    expect(words('dm-group')).toBe('윤서우: (이모티콘)');
     expect(words('dm-doyun')).toBe('나: 좋아요 :thumbs_up:');
     expect(words('dm-seou')).toBe(':nobody_knows:');
     // 화면 읽기도 같은 말이다.
-    expect(screen.getByTestId('home-row-dm-jian').props.accessibilityLabel).toMatch(/이모티콘/);
+    expect(screen.getByTestId('home-row-dm-jian').props.accessibilityLabel).toMatch(/\(이모티콘\)/);
     expect(screen.getByTestId('home-row-dm-jian').props.accessibilityLabel).not.toContain('party_parrot');
   });
 
-  it('여섯이 모인 긴 이름에 고정과 알림 끔이 다 붙어도 표시와 시각은 줄지 않는다: 상태 한마디 → 이름 차례로 준다', async () => {
+  it('여섯이 모인 긴 이름에 사람 수 · 고정 · 알림 끔이 다 붙어도 표시와 시각은 줄지 않는다: 상태 한마디 → 이름 차례로 준다', async () => {
     await openHome(world({pins: ['dm-group', 'dm-jian']}));
     await waitFor(() => expect(rowIds()[0]).toBe('dm-group'));
     const group = row('dm-group');
     const head = group.getByTestId('home-row-name').parent!.parent!;
-    const order = within(head).getAllByTestId(/^home-row-(name|pinned|muted|note|time)$/).map(node => node.props.testID);
-    // 이름 바로 옆에 고정 → 알림 끔, 시각은 오른쪽 끝에 혼자.
-    expect(order).toEqual(['home-row-name', 'home-row-pinned', 'home-row-muted', 'home-row-time']);
+    const order = within(head).getAllByTestId(/^home-row-(name|count|pinned|muted|note|time)$/).map(node => node.props.testID);
+    // 이름 바로 옆에 사람 수 → 고정 → 알림 끔, 시각은 오른쪽 끝에 혼자.
+    expect(order).toEqual(['home-row-name', 'home-row-count', 'home-row-pinned', 'home-row-muted', 'home-row-time']);
     expect(group.getByTestId('home-row-name')).toHaveTextContent(/강도윤.*윤서우/);
+    expect(group.getByTestId('home-row-name')).not.toHaveTextContent(/6명/);
+    expect(group.getByTestId('home-row-count')).toHaveTextContent('6');
     const shrink = (id: string, of = group) => flatOf(of.getByTestId(id)).flexShrink;
-    expect([shrink('home-row-name'), shrink('home-row-pinned'), shrink('home-row-muted'), shrink('home-row-time')]).toEqual([1, 0, 0, 0]);
+    expect([shrink('home-row-name'), shrink('home-row-count'), shrink('home-row-pinned'), shrink('home-row-muted'), shrink('home-row-time')]).toEqual([1, 0, 0, 0, 0]);
     expect(flatOf(group.getByTestId('home-row-time')).marginLeft).toBe('auto');
     // 상태 한마디는 남은 자리만 쓴다(제 폭을 조르지 않는다). 이름은 제 폭에서 시작해, 한마디가 사라진 뒤에야 준다.
     const note = row('dm-jian').getByTestId('home-row-note');
     expect(note).toHaveTextContent('오전엔 촬영장');
     expect(flatOf(note.parent!.parent!)).toMatchObject({flexBasis: 0, flexShrink: 1, overflow: 'hidden'});
     expect(flatOf(row('dm-jian').getByTestId('home-row-name')).flexBasis).toBeUndefined();
+  });
+
+  it('시각과 안 읽은 수의 오른쪽 끝이 한 줄(여백 20)에 서고, 채널 둘러보기(높이 56)의 글은 이름과 같은 세로선에 선다', async () => {
+    letters(1);
+    await openHome(world());
+    await answered();
+    const rowNode = screen.getByTestId('home-row-dm-jian');
+    expect(flatOf(rowNode)).toMatchObject({paddingHorizontal: 20, gap: 14, height: 72});
+    const time = row('dm-jian').getByTestId('home-row-time');
+    const sub = row('dm-jian').getByTestId('home-row-sub');
+    const badge = row('dm-jian').getByTestId('home-badge-unread');
+    const wordsNode = row('dm-jian').getByTestId('home-row-words');
+    // 첫 줄의 시각과 둘째 줄의 수가 같은 열(flex: 1)의 오른쪽 끝에서 끝난다.
+    expect(flatOf(time)).toMatchObject({marginLeft: 'auto', flexShrink: 0, fontSize: 13, fontWeight: '500'});
+    expect(flatOf(sub)).toMatchObject({flexDirection: 'row', alignItems: 'center', minHeight: 22});
+    expect(flatOf(wordsNode)).toMatchObject({flex: 1, minWidth: 0, fontSize: 15, lineHeight: 20});
+    expect(flatOf(badge)).toMatchObject({flexShrink: 0, minWidth: 22, minHeight: 22, paddingHorizontal: 6});
+    expect(within(sub).getByTestId('home-badge-unread')).toBeTruthy();
+
+    toPane('rooms');
+    const browse = screen.getByTestId('home-end-browse');
+    expect(flatOf(browse)).toMatchObject({minHeight: 56, paddingHorizontal: 20, gap: 14});
+    // 아이콘 칸 폭 48 + 틈 14 + 여백 20 = 82 — 다른 줄의 이름과 같은 세로선이다.
+    const iconRoom = browse.findAll((node: typeof browse) => typeof node.type === 'string' && flatOf(node).width === 48);
+    expect(iconRoom.length).toBeGreaterThanOrEqual(1);
+    expect(flatOf(row('ch-box').getByTestId('home-row-hash'))).toMatchObject({width: 48, height: 48, borderRadius: 14});
+  });
+
+  it('여럿이 있는 대화는 이름 차례 앞 둘의 얼굴(33)이 겹치고, 뒤 얼굴은 바탕색 테두리 없이 2pt 파인다', async () => {
+    const state = world();
+    state.rooms.push({id: 'dm-with-ai', kind: 'dm', others: [JIAN, ROUTE], admitted: true, said: said(JIAN, '같이 봐요', 2)});
+    await openHome(state);
+    await answered();
+    const group = row('dm-group');
+    const box = group.getByTestId('home-row-group-face');
+    expect(flatOf(box)).toMatchObject({width: 48, height: 48});
+    const back = group.getByTestId('home-group-face-back');
+    const front = group.getByTestId('home-group-face-front');
+    expect(flatOf(back)).toMatchObject({position: 'absolute', left: 0, top: 0, width: 33, height: 33});
+    expect(flatOf(front)).toMatchObject({position: 'absolute', right: 0, bottom: 0, width: 33, height: 33});
+    // 48 - 33/2 = 31.5, 33/2 + 2 = 18.5 — 바탕색 테두리가 아니라 2pt 투명 파임이다.
+    expect(back.props).toMatchObject({holeX: 31.5, holeY: 31.5, holeRadius: 18.5});
+    for (const face of [back, front]) {
+      expect(flatOf(face).borderWidth).toBeUndefined();
+      expect(flatOf(face).borderColor).toBeUndefined();
+    }
+    // 이름 차례 앞 둘: 강도윤(강) → 백지안(백).
+    expect(within(back).getByTestId('avatar-initial', HIDDEN)).toHaveTextContent('강');
+    expect(within(front).getByTestId('avatar-initial', HIDDEN)).toHaveTextContent('백');
+    // 사람 하나 + 에이전트는 겹친 두 얼굴이 아니라 한 얼굴 + 대표 얼굴과 수다.
+    expect(row('dm-with-ai').queryByTestId('home-row-group-face')).toBeNull();
+    expect(row('dm-with-ai').getByTestId('dm-agent-tag', HIDDEN)).toBeTruthy();
+  });
+
+  it('미리 보기의 여섯 가지 말과 실시간 사진(images: 0 → 장수 바로잡힘)이 줄에 그대로 선다', async () => {
+    const wire = jest.requireMock('centrifuge') as {__clients: {subs: Map<string, {__emit: (event: string, ctx: unknown) => void}>}[]; __reset: () => void};
+    wire.__reset();
+    const state = world({rooms: [
+      {id: 'dm-photo1', kind: 'dm', others: [JIAN], unread: 1, said: {who: JIAN, ago: 1, attachments: {images: 1, videos: 0, files: 0}}},
+      {id: 'dm-photo3', kind: 'dm', others: [DOYUN], said: {who: ME, ago: 2, attachments: {images: 3, videos: 0, files: 0}}},
+      {id: 'dm-video', kind: 'dm', others: [HARIN], unread: 2, said: {who: HARIN, ago: 3, attachments: {images: 0, videos: 1, files: 0}}},
+      {id: 'dm-file1', kind: 'dm', others: [TAEGYEONG], said: {who: TAEGYEONG, ago: 4, attachments: {images: 0, videos: 0, files: 1}}},
+      {id: 'dm-file2', kind: 'dm', others: [SEOU], said: {who: SEOU, ago: 5, attachments: {images: 0, videos: 0, files: 2}}},
+      {id: 'dm-appr', kind: 'dm', others: [ROUTE], unread: 1, said: {who: ROUTE, ago: 6, type: 'approval_request'}},
+    ]});
+    await openHome(state);
+    await answered();
+    expect(words('dm-photo1')).toBe('(사진)');
+    expect(words('dm-photo3')).toBe('나: (사진 3장)');
+    expect(words('dm-video')).toBe('(동영상)');
+    expect(words('dm-file1')).toBe('(파일)');
+    expect(words('dm-file2')).toBe('(파일 2개)');
+    expect(words('dm-appr')).toBe('(승인 요청)');
+
+    // 실시간 사진이 장수 없이(images: 0) 도착해도 먼저 「(사진)」이 서고, 다시 읽은 뒤 장수가 바로잡힌다.
+    await waitFor(() => expect(wire.__clients.at(-1)!.subs.has(centrifugoChannelName(WS_ID, 'dm-file1'))).toBe(true));
+    const sub = wire.__clients.at(-1)!.subs.get(centrifugoChannelName(WS_ID, 'dm-file1'))!;
+    state.rooms = state.rooms.map(room => (room.id === 'dm-file1' ? {...room, said: {who: TAEGYEONG, ago: 0, seq: 105, attachments: {images: 3, videos: 0, files: 0}}} : room));
+    act(() => sub.__emit('publication', {data: {
+      type: 'message.new', v: 1, ts: Date.now(), seq: 105,
+      payload: {id: 'live-photo', channel_id: 'dm-file1', seq: 105, type: 'image', body: '', author_member_id: TAEGYEONG, hlc_ts: 1, hlc_count: 0, created_at_ms: Date.now()},
+    }}));
+    expect(words('dm-file1')).toBe('(사진)');
+    await settle(2_500);
+    await waitFor(() => expect(words('dm-file1')).toBe('(사진 3장)'));
+  });
+
+  it('320 폭과 가장 큰 글자에서도 이름만 줄어들고 수 · 표시 · 시각 · 안 읽은 수는 줄지 않는다', async () => {
+    const savedScreen = Dimensions.get('screen');
+    act(() => Dimensions.set({window: {...window, width: 320, fontScale: 3}, screen: {...savedScreen, width: 320, fontScale: 3}}));
+    try {
+      const state = world({pins: ['dm-group']});
+      state.rooms = state.rooms.map(room => (room.id === 'dm-group' ? {...room, others: [DOYUN, JIAN, HARIN, TAEGYEONG, SEOU, ROUTE], admitted: true, unread: 12} : room));
+      await openHome(state);
+      await waitFor(() => expect(rowIds()[0]).toBe('dm-group'));
+      const group = row('dm-group');
+      expect(flatOf(screen.getByTestId('home-row-dm-group')).height).toBe(homeRowHeight(3));
+      expect(group.getByTestId('home-row-name').props.numberOfLines).toBe(1);
+      expect(flatOf(group.getByTestId('home-row-name')).flexShrink).toBe(1);
+      for (const id of ['home-row-count', 'dm-agent-tag', 'home-row-pinned', 'home-row-muted', 'home-row-time', 'home-badge-muted']) {
+        expect([id, flatOf(group.getByTestId(id, HIDDEN)).flexShrink]).toEqual([id, 0]);
+      }
+      expect(group.getByTestId('home-row-words').props.numberOfLines).toBe(1);
+    } finally {
+      act(() => Dimensions.set({window, screen: savedScreen}));
+    }
   });
 });
 

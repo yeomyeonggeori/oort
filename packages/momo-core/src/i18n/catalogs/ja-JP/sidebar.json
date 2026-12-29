@@ -29,8 +29,11 @@
   "sidebar.turn.activityRespondingSuffix": "が返信中{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": "が待機中{josa, select, final {} other {}}",
   "sidebar.now.stepWaiting": "決定待ち",
-  "sidebar.latest.videos": "動画{count, number}件",
-  "sidebar.latest.approval": "承認リクエスト",
-  "sidebar.latest.inviteLink": "招待リンク",
-  "sidebar.latest.card": "カード"
+  "sidebar.latest.photos": "{count, plural, =1 {(写真)} other {(写真#枚)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(動画)} other {(動画#件)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(ファイル)} other {(ファイル#件)}}",
+  "sidebar.latest.expression": "(スタンプ)",
+  "sidebar.latest.approval": "(承認リクエスト)",
+  "sidebar.latest.inviteLink": "(招待リンク)",
+  "sidebar.latest.card": "(カード)"
 }

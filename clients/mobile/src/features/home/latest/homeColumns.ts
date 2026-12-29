@@ -50,12 +50,11 @@ export function listenOrder(columns: Readonly<Record<HomePaneKey, HomeColumn>>):
 }
 
 /**
- * 한 줄의 높이. 승인을 기다리든 에이전트가 일하든 글이 길든 **어느 줄이나 이 값**이다: 글은 한 줄로 자르고, 큰 글자에서도 모든 줄이 같이 자란다.
- * 두 갈래(말풍선 · # 타일) 가운데 큰 쪽을 쓴다 — 칸을 넘겨도 줄이 어긋나지 않게.
+ * 한 줄의 높이. 멤버와 채널이 같은 두 줄 모양이고, 승인을 기다리든 에이전트가 일하든 글이 길든 **어느 줄이나 이 값**이다: 글은 한 줄로 자르고,
+ * 큰 글자에서도 모든 줄이 같이 자란다.
  */
 export function homeRowHeight(fontScale: number): number {
   const scale = Math.max(1, fontScale);
-  const people = 2 * HOME_PANE.peoplePadY + line.label * scale + HOME_PANE.bubbleTop + Math.max(HOME_PANE.bubble, line.heading * scale + 2 * HOME_PANE.bubblePadY);
-  const room = 2 * HOME_PANE.roomPadY + line.body * scale + line.heading * scale;
-  return Math.max(HOME_PANE.rowHeight, Math.ceil(people), Math.ceil(room));
+  const text = line.heading * scale + HOME_PANE.lineGap + Math.max(HOME_PANE.count, HOME_PANE.previewLine * scale);
+  return Math.max(HOME_PANE.rowHeight, Math.ceil(2 * HOME_PANE.rowPadY + text));
 }
