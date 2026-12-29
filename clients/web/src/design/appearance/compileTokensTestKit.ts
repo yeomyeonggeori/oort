@@ -34,26 +34,53 @@ function engineMissing(name: EngineName): string | null {
   }
 }
 
-export const ENGINES: EngineName[] = (["webkit", "chromium"] as const).filter((name) => {
+function requestedEngines(): readonly EngineName[] {
+  const raw = (process.env.WEB_NIGHTLY_ENGINES || "").trim();
+  if (!raw) return ["webkit", "chromium"];
+  const picked = raw
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part): part is EngineName => part === "webkit" || part === "chromium");
+  return picked.length > 0 ? [...new Set(picked)] : ["webkit", "chromium"];
+}
+
+export const ENGINES: EngineName[] = requestedEngines().filter((name) => {
   const missing = engineMissing(name);
   if (missing !== null) console.warn(`tokens browser tests: Playwright ${name} missing (${missing})`);
   return missing === null;
 });
 
+const stylesheetCache = new Map<string, string>();
+const compiledCache = new Map<string, string>();
+
+function readStylesheet(path: string): string {
+  const hit = stylesheetCache.get(path);
+  if (hit !== undefined) return hit;
+  const content = readFileSync(path, "utf8");
+  stylesheetCache.set(path, content);
+  return content;
+}
+
 async function loadStylesheet(id: string, base: string) {
   if (id === "tailwindcss" || id.endsWith("tailwindcss/index.css")) {
     const path = require_.resolve("tailwindcss/index.css");
-    return { path, base: dirname(path), content: readFileSync(path, "utf8") };
+    return { path, base: dirname(path), content: readStylesheet(path) };
   }
   const path = id.startsWith(".") || id.startsWith("/") ? `${base}/${id}` : id;
-  return { path, base: dirname(path), content: readFileSync(path, "utf8") };
+  return { path, base: dirname(path), content: readStylesheet(path) };
 }
 
 /** `tokens.css`(와 그것이 `@import`하는 조각들)를 컴파일하고, 후보 클래스에 해당하는 유틸리티를 만든다. */
 export async function compileTokensCss(candidates: Iterable<string>): Promise<string> {
-  const compiler = await compile(readFileSync(TOKENS_PATH, "utf8"), {
+  const unique = [...new Set(candidates)].sort();
+  const key = unique.join("\0");
+  const cached = compiledCache.get(key);
+  if (cached !== undefined) return cached;
+  const compiler = await compile(readStylesheet(TOKENS_PATH), {
     base: DESIGN_DIR,
     loadStylesheet,
   });
-  return compiler.build([...new Set(candidates)]);
+  const css = compiler.build(unique);
+  compiledCache.set(key, css);
+  return css;
 }
