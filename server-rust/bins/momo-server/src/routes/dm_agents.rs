@@ -13,6 +13,7 @@ use chrono::Utc;
 use momo_agent::{
     actions::{action_by_id, action_row, workspace_action_payload, ACTION_DM_AGENT_ADMIT},
     approval::LockedApproval,
+    dm_follow::take_the_rooms_answer_mode_in_tx,
     korean::{attach_particle, ParticlePair},
     MentionCandidate,
 };
@@ -1436,6 +1437,8 @@ pub(crate) async fn vote_in_tx(
         .fetch_one(&mut *conn)
         .await?;
     lock_agent_seat(conn, approval.workspace_id, approval.channel_id, agent_id).await?;
+    take_the_rooms_answer_mode_in_tx(conn, approval.workspace_id, approval.channel_id, agent_id)
+        .await?;
     sqlx::query("UPDATE dm_agent_admission SET admitted_at = clock_timestamp(), admitted_after_seq = $3 WHERE workspace_id = $1 AND id = $2 AND admitted_at IS NULL AND revoked_at IS NULL").bind(approval.workspace_id).bind(id).bind(cutover).execute(&mut *conn).await?;
     let joined: bool = sqlx::query_scalar(
         "INSERT INTO membership (workspace_id, channel_id, member_id, role, joined_at) \
@@ -1524,9 +1527,9 @@ pub(crate) async fn vote_in_tx(
     Ok(Ok(status))
 }
 
-/// A line about an agent that came or went, or that now answers at other times (`dm_agent_answers`, #8097). `event` is
-/// `{"event": …}` and what else a client needs to say it in its reader's language. `false`: the conversation takes nothing
-/// new, and there is none (ADR-0241 D6, #8175).
+/// A line about an agent that came or went, or that now answers at other times (`dm_agent_answers`, `dm_speaker`, #8097).
+/// `event` is `{"event": …}` and what else a client needs to say it in its reader's language. `false`: the conversation takes
+/// nothing new, and there is none (ADR-0241 D6, #8175).
 pub(super) async fn system_line(
     conn: &mut PgConnection,
     ws: Uuid,

@@ -421,6 +421,9 @@ impl ActiveRunScope {
 /// counts. The page and the per-agent counts both read through it, so a row
 /// can never be counted that cannot be listed, or listed that is not counted.
 ///
+/// A run nobody called for ([`crate::dm_listen::LISTEN_ADDRESSING`]) is seen once it has begun: nobody
+/// waits for one that has not, and it may well end without a word (ADR-0217 증보 3, #8097).
+///
 /// Binds: `$1` workspace, `$2` viewer member, `$3` mine-only flag.
 const ACTIVE_VISIBLE_FROM: &str = "FROM agent_run r \
      JOIN channel c \
@@ -431,6 +434,7 @@ const ACTIVE_VISIBLE_FROM: &str = "FROM agent_run r \
 
 const ACTIVE_VISIBLE_WHERE: &str = "WHERE r.workspace_id = $1 \
       AND r.status IN ('queued','running','awaiting_approval','paused') \
+      AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = 'dm_listen', false)) \
       AND ($3::boolean = false \
            OR EXISTS (SELECT 1 FROM message tm \
                        WHERE tm.workspace_id = r.workspace_id AND tm.id = r.trigger_message_id \
@@ -598,7 +602,8 @@ pub async fn visible_active_run_counts_in_tx(
 /// id, channel, requester or title of a run the viewer cannot see.
 ///
 /// A run that only holds a request to let its agent into a DM is no work of the agent's and is not counted (ADR-0217 증보 2,
-/// #8126): it can wait for a day, and nobody outside that DM is told that an agent was called into one.
+/// #8126): it can wait for a day, and nobody outside that DM is told that an agent was called into one. Nor is one that
+/// nobody called for and that has not begun.
 pub async fn workspace_active_run_totals_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -612,10 +617,12 @@ pub async fn workspace_active_run_totals_in_tx(
           WHERE r.workspace_id = $1 AND r.agent_member_id = ANY($2) \
             AND r.status IN ('queued','running','awaiting_approval','paused') \
             AND NOT (r.status = 'awaiting_approval' AND r.input->>'dm_admission_id' IS NOT NULL) \
+            AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = $3, false)) \
           GROUP BY r.agent_member_id",
     )
     .bind(workspace_id)
     .bind(agents)
+    .bind(crate::dm_listen::LISTEN_ADDRESSING)
     .fetch_all(&mut *conn)
     .await?;
     let mut totals = HashMap::with_capacity(rows.len());

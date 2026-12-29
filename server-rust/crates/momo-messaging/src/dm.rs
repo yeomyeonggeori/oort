@@ -181,10 +181,13 @@ pub const DM_AGENT_MEMBERSHIP_EVENT_JOINED: &str = "joined";
 pub const DM_AGENT_MEMBERSHIP_EVENT_REMOVED: &str = "removed";
 /// Somebody chose when a seated agent answers in this conversation (증보 2026-12-28, #8097).
 pub const DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE: &str = "answer_mode";
+/// Somebody chose which agent answers here without being called, or that none does (증보 3, #8097).
+pub const DM_AGENT_MEMBERSHIP_EVENT_SPEAKER: &str = "speaker";
 pub const DM_AGENT_MEMBERSHIP_SILENT_EVENTS: &[&str] = &[
     DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
     DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE,
+    DM_AGENT_MEMBERSHIP_EVENT_SPEAKER,
 ];
 
 /// A direct-message channel as the DM surface projects it (Swift `ChannelDTO`
@@ -2006,8 +2009,8 @@ mod tests {
         let events: BTreeSet<&str> = DM_AGENT_MEMBERSHIP_SILENT_EVENTS.iter().copied().collect();
         assert_eq!(
             events,
-            BTreeSet::from(["joined", "removed", "answer_mode"]),
-            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the three ADR-0217 outcome events"
+            BTreeSet::from(["joined", "removed", "answer_mode", "speaker"]),
+            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the four ADR-0217 outcome events"
         );
         assert_eq!(events.len(), DM_AGENT_MEMBERSHIP_SILENT_EVENTS.len());
     }

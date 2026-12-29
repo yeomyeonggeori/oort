@@ -161,6 +161,7 @@ use momo_agent::approval::{
     login_handoff_session_id_dropped_detail, HandoffSessionId, NewApproval,
     AUDIT_LOGIN_HANDOFF_SESSION_ID_DROPPED, AUDIT_SCHEMA_LOGIN_HANDOFF_SESSION_ID_DROPPED,
 };
+use momo_agent::dm_listen::WhyNot;
 use momo_agent::tools::{
     ApprovalReason, ToolCall, ACTION_TYPE_TOOL_CALL, PRIVATE_TOOL_CALL_CAP_NOTICE,
     PRIVATE_TOOL_CHARS_CAP_NOTICE, PRIVATE_TOOL_MAX_CALLS, PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS,
@@ -223,6 +224,7 @@ use provider::{
     ProviderError, ProviderToolCall, ProviderWire,
 };
 use spend::{turn_report, SpendBook, Spent};
+pub use team_ai::gate_request;
 use thinking::output_ceiling;
 use tool_exec::{CallOf, ToolContext};
 
@@ -1228,6 +1230,11 @@ impl AgentWorker {
                 return settlement;
             }
         }
+        // ADR-0217 증보 3 (#8097): a turn nobody called for is the team AI's own, and otherwise nobody's.
+        let (job, payload) = (&prepared.job, &prepared.payload);
+        if let Some(ended) = Box::pin(self.end_unasked(job, payload, WhyNot::AgentAway)).await {
+            return ended;
+        }
         let mut assembled = None;
         let early = Box::pin(self.assemble_prepared_turn(*prepared, &mut assembled)).await;
         let Some(assembled) = assembled else {
@@ -1268,6 +1275,11 @@ impl AgentWorker {
             channel_id = %payload.channel_id,
             "processing agent_job"
         );
+
+        // ADR-0217 증보 3 (#8097): nobody called for this turn. One that may not speak any more ends before it is seen.
+        if let Some(ended) = Box::pin(self.end_if_nobody_listens(&job, &payload)).await {
+            return ended;
+        }
 
         // ADR-0229 R22 (#6666) — a job queued in a channel that has since been
         // archived is closed here, before anything speaks or calls a model: the
@@ -5500,6 +5512,10 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> Settlement {
         let reason = redact_secrets(reason, &endpoint.bearer);
+        // ADR-0217 증보 3 (#8097): a turn nobody called for is not tried again.
+        if let Some(ended) = Box::pin(self.end_failed_if_unasked(job)).await {
+            return ended;
+        }
         if job.attempts >= self.config.max_attempts {
             return self.settle_last_attempt(job, &reason).await;
         }
@@ -5589,6 +5605,9 @@ impl AgentWorker {
     /// is also where a job goes that comes back after its last attempt (ADR-0245 CQ3-3), because the worker
     /// that had it died with it, or before it could say the sentence.
     async fn settle_last_attempt(&self, job: &ClaimedAgentJob, reason: &str) -> Settlement {
+        if let Some(ended) = Box::pin(self.end_failed_if_unasked(job)).await {
+            return ended;
+        }
         tracing::error!(
             outbox_id = job.id,
             attempts = job.attempts,
@@ -5734,6 +5753,10 @@ impl AgentWorker {
         outcome: TurnOutcome,
         note: String,
     ) -> Settlement {
+        // ADR-0217 증보 3 (#8097): nobody called for this turn, so nobody is told that it failed.
+        if let Some(ended) = Box::pin(self.end_unasked(job, payload, WhyNot::NoAnswer)).await {
+            return ended;
+        }
         let code = outcome.failure_code().unwrap_or(PROVIDER_FAILED);
         let props = failure_props(payload, run_id, code);
         let told = self
@@ -7100,6 +7123,10 @@ impl AgentWorker {
         error: Value,
         sleeping: Option<momo_workspace_actions::cometto_scripted::ScriptedLine>,
     ) -> Settlement {
+        // ADR-0217 증보 3 (#8097): nor why it could not begin.
+        if let Some(ended) = Box::pin(self.end_unasked(job, payload, WhyNot::NoModel)).await {
+            return ended;
+        }
         let author_member_id = payload.author_member_id;
         let now = self.scripted_clock.as_ref().map(|clock| clock());
         let code = error
@@ -8788,6 +8815,7 @@ impl AgentWorker {
             self.run_approval_expiry_loop(stop_rx.clone()),
             self.close_shut_drawing_doors(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
+            self.run_dm_listen_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_read_scope_retention_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),

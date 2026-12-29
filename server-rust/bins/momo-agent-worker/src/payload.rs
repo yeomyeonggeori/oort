@@ -147,6 +147,9 @@ pub struct AgentJobPayload {
     /// Server-owned wake reason (`"signal"` for inbound signal runs, ADR-0235 D4 · #7742).
     #[serde(default)]
     pub wake_reason: Option<String>,
+    /// A listening turn may only answer the words it was created for.
+    #[serde(default)]
+    pub listen_body_digest: Option<String>,
     /// Server-owned signal metadata attached by `enqueue_signal_turn_in_tx` (#7742).
     #[serde(default)]
     pub signal: Option<serde_json::Value>,

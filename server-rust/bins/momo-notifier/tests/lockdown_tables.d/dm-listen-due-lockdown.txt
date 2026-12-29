@@ -1,0 +1,5 @@
+# dm-listen-due-lockdown (#8097; ADR-0217 증보 3): momo_app marks a conversation (no DELETE), momo_worker takes the
+# mark away when it is time (no INSERT); every other role holds nothing.
+dm_listen_due
+allow dm_listen_due momo_app SELECT,INSERT,UPDATE
+allow dm_listen_due momo_worker SELECT,UPDATE,DELETE

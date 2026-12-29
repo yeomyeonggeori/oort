@@ -39,6 +39,8 @@ mod helper_read_scope_revocation_pg;
 mod hermes_door_pg;
 #[path = "tests/hosted_door_pg.rs"]
 mod hosted_door_pg;
+#[path = "tests/listen_bodies.rs"]
+mod listen_bodies;
 #[path = "tests/live_key_failover_pg.rs"]
 mod live_key_failover_pg;
 #[path = "tests/memory_consolidate_conformance_pg.rs"]
