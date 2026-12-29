@@ -134,6 +134,21 @@ describe("넘기는 줄과 맡기기 버튼 (ADR-0201 D5)", () => {
     expect(parseDelegate(delegateProps({ reason: "mystery" }))?.reasonLine).toBeNull();
   });
 
+  // 고치기 전에는 세 이유 코드가 표에 없어 reason과 reasonLine이 모두 null이 되어 빨개진다.
+  it("AI 서비스 오류 이유 셋을 각각 정해진 문장으로 푼다", () => {
+    const auth = parseDelegate(delegateProps({ reason: "provider_auth_failed" }));
+    expect(auth?.reason).toBe("provider_auth_failed");
+    expect(auth?.reasonLine).toBe("넘긴 이유: AI 서비스가 키를 거절함");
+
+    const limit = parseDelegate(delegateProps({ reason: "provider_rate_limited" }));
+    expect(limit?.reason).toBe("provider_rate_limited");
+    expect(limit?.reasonLine).toBe("넘긴 이유: AI 서비스의 요청 한도에 걸림");
+
+    const failed = parseDelegate(delegateProps({ reason: "provider_failed" }));
+    expect(failed?.reason).toBe("provider_failed");
+    expect(failed?.reasonLine).toBe("넘긴 이유: AI 서비스가 응답하지 못함");
+  });
+
   // 한도에 닿은 줄(#4944): 이유 코드는 `over_budget` 그대로이고 `props.limit = {source, window}` 만 더해진다.
   // 「오늘」이라고만 하면 월 한도와 운영자 끔에는 틀린 말이다.
   describe("한도에 닿은 줄은 props.limit 로 이유를 고른다", () => {

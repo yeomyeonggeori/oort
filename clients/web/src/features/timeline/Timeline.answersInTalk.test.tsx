@@ -159,7 +159,8 @@ describe("두 사람과 에이전트의 대화 (#8097)", () => {
     }
     const decided = card({ props: { ...card().props, status: "approved" } });
     await next([call, decided, answer()], [work("succeeded", { finishedAtMs: Date.now() })]);
-    expect(speaking()).toMatchObject({ rail: null, under: [expect.stringContaining("코메토")] });
+    // 대화에 선 답이 끝을 말한다. 부른 글 아래에 같은 일을 또 적지 않는다.
+    expect(speaking()).toMatchObject({ rail: null, under: [] });
     expect(rowOf(answer()).textContent).toContain("결정은 세 가지예요");
     expect(within(rowOf(call)).queryByTestId("thread-anchor")).toBeNull();
     noSheet();

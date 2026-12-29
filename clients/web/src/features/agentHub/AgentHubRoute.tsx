@@ -276,7 +276,7 @@ function AgentListRow({
               {agent.displayName}
             </span>
             {lifecycleTone === null ? (
-              <span className="shrink-0 text-timestamp text-ink-muted">{lifecycle}</span>
+              <span className="shrink-0 whitespace-nowrap text-timestamp text-ink-muted">{lifecycle}</span>
             ) : (
               <StatusChip tone={lifecycleTone}>{lifecycle}</StatusChip>
             )}

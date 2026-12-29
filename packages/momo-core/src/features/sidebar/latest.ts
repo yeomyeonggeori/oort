@@ -210,8 +210,6 @@ export function conversationLineFromMessage(message: Message): ConversationLine 
 }
 
 /** 마지막 글이 하는 말. 글이 있으면 글, 없으면 사진 · 동영상 · 파일 · 카드의 이름. 아직 모르면 `null`. */
-export function conversationLineText(formatMessage: MessageService["formatMessage"], line: ConversationLine): string | null {
-/** 마지막 글이 하는 말. 글이 있으면 글, 없으면 사진 · 파일 · 카드의 이름. 아직 모르면 `null`. */
 export function conversationLineText(
   formatMessage: MessageService["formatMessage"],
   line: ConversationLine,

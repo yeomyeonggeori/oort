@@ -1,5 +1,8 @@
 import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
+import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {createLocaleService, resolveLocaleContext} from '@momo/core/i18n';
 import type {LocaleService} from '@momo/core/i18n/context';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {centrifugoChannelName, type MessageNewEvent} from '@momo/core/lib/realtimeEvents';
 import {nextSessionEpoch} from '@momo/core/lib/sessionStamp';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -18,7 +21,8 @@ import {AppUpdateBanner} from '../src/features/appUpdate/AppUpdateBanner';
 import {useAppUpdateOffer} from '../src/features/appUpdate/useAppUpdateOffer';
 import {resetAgentWorking} from '../src/features/agents/workingSignal';
 import {homeColumns, homeRowHeight, listenOrder} from '../src/features/home/latest/homeColumns';
-import {initialOf, type HomeRow} from '../src/features/home/latest/homeRows';
+import {homeRows, initialOf, type HomeRow} from '../src/features/home/latest/homeRows';
+import {resetPhoneOnboardingMarksForTest} from '../src/features/onboarding/phoneOnboardingMarks';
 import {LATEST_HOME} from '../src/features/home/latest/layout';
 import {useLatestConversations, useListenToRooms} from '../src/features/home/latest/useLatestConversations';
 import {usePins, type PinOutcome} from '../src/features/home/latest/usePins';
@@ -31,7 +35,7 @@ import {
   approval, choose, COMETTO, DOYUN, flatOf, HARIN, HIDDEN, hold, JIAN, landedOn, launch, LONG, ME, openHome, relaunch, ROUTE, rowIds, run, said, scrollTo, SELF, sent, SEOU, serve, TAEGYEONG, toPane, world, type HomeWorld, type Room,
 } from './fixtures/homeServer';
 import {menuRow, menuRowKeys, pressMenuBackdrop} from './fixtures/moreMenu';
-import {drainRender, installAppClock, jsonResponse, makeQueryClient, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
+import {drainRender, installAppClock, jsonResponse, makeQueryClient, member, resetSession, settle, SHELL_WAIT_TEST_TIMEOUT_MS, signIn, WS_ID} from './testkit';
 
 // 폰 홈의 목록 (#8126, 확정 시안 phone-home-3 · ADR-0239). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 재는 것은 틀리면 조용히 새거나 잃는 것들이다: 옛 서버의
 // 예전 목록 · 두 모습이 번갈아 서지 않는 것 · 줄의 높이 · 미리 보기 글이 남지 않는 것 · 늦은 답이 새 글을 덮지 않는 것 · 읽지 못한 고정을 덮어쓰지 않는 것.
@@ -309,6 +313,62 @@ describe('한 줄', () => {
     expect(row('dm-route').queryByTestId(/^cometto-/, HIDDEN)).toBeNull();
   });
 
+  // 고치기 전에는 homeRows가 conversationLineText에 viewerId·nameOf를 넘기지 않고, 앞의 「나: 」·이름 접두도 그대로 붙여 빨개진다.
+  it('에이전트를 부른 줄은 부른 사람을 명부에서 풀어 적고 앞에 「나: 」나 이름을 또 붙이지 않는다', () => {
+    const locale = createLocaleService(resolveLocaleContext('ko-KR', {languages: ['ko-KR'], timeZone: 'Asia/Seoul'}));
+    locale.updateContext({...locale.context, messageLocale: 'ko-KR', catalog: koCatalog});
+    const directory = makeDirectory([
+      member({id: ME, displayName: '사용자A', handle: 'user-a'}),
+      member({id: JIAN, displayName: '동료B', handle: 'user-b'}),
+      member({id: COMETTO, kind: 'agent', displayName: '코메토', handle: 'cometto'}),
+    ]);
+    const nowMs = Date.UTC(2026, 11, 30, 3, 0, 0);
+    const makeSectionRow = (id: string, kind: 'channel' | 'dm') => ({
+      key: `${kind}:${id}`,
+      kind,
+      targetId: id,
+      title: kind === 'channel' ? '일반' : '대화',
+      handle: null,
+      avatarMemberId: kind === 'dm' ? JIAN : null,
+      isAgent: false,
+      labelKind: kind === 'channel' ? ('channel' as const) : ('peer' as const),
+      isPrivate: false,
+      muted: false,
+      unreadCount: 0,
+      mentionCount: 0,
+      emphasis: {bold: false, dim: false, chip: null},
+      accessibilityLabel: '대화',
+      searchText: '대화',
+    });
+    const rows = homeRows({
+      sections: [{key: 'channels', labelKey: 'sidebar.section.channels', data: [makeSectionRow('ch-other', 'channel'), makeSectionRow('ch-mine', 'channel')]}],
+      lines: {
+        'ch-other': {
+          id: 'm-1', seq: 1, authorMemberId: JIAN, createdAtMs: nowMs, type: 'approval_request',
+          agentCall: {agentMemberId: COMETTO, requestedBy: JIAN}, edited: false, images: 0, videos: 0, files: 0,
+        },
+        'ch-mine': {
+          id: 'm-2', seq: 2, authorMemberId: ME, createdAtMs: nowMs - 1_000, type: 'approval_request',
+          agentCall: {agentMemberId: COMETTO, requestedBy: ME}, edited: false, images: 0, videos: 0, files: 0,
+        },
+      },
+      working: {},
+      directory,
+      expressions: [],
+      selfMemberId: ME,
+      groupDms: new Set(),
+      locale,
+      nowMs,
+    });
+    const byOther = rows.find(r => r.id === 'ch-other');
+    const byMine = rows.find(r => r.id === 'ch-mine');
+    expect(byOther?.words).toBe('동료B 님이 코메토를 불렀어요');
+    expect(byOther?.lead).toBeNull();
+    expect(byMine?.words).toBe('코메토를 불렀어요');
+    expect(byMine?.lead).toBeNull();
+  });
+
+  // 고치기 전에는 목록에 에이전트가 있어도 개인 에이전트만 세어 맥 앱 연결 안내 카드가 서서 빨개진다.
   it('안 읽은 줄은 이름이 굵고 글이 본문색이다. 알림을 끈 대화는 굵어지지 않고 글과 수가 흐리다', async () => {
     await openHome(world());
     await answered();

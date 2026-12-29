@@ -130,9 +130,26 @@ export function homeRows({sections, lines, working, directory, expressions, self
     else if (worker !== null) sentence = whole(formatMessage('mobile.home.working', {name: worker.displayName}));
     else if (veiled) sentence = whole(book === null ? null : formatMessage('moderation.hidden.text'));
     else if (line !== null) {
-      const said = line.text !== undefined && isExpression(line.text, expressions) ? formatMessage('sidebar.latest.expression') : conversationLineText(formatMessage, line);
+      const nameOf = (memberId: string) => memberFor(directory, memberId)?.displayName;
+      const said =
+        line.text !== undefined && isExpression(line.text, expressions)
+          ? formatMessage('sidebar.latest.expression')
+          : conversationLineText(formatMessage, line, {viewerId: selfMemberId, nameOf});
       const author = memberFor(directory, line.authorMemberId);
+      // 에이전트를 부른 문장은 이미 누가 불렀는지 말하므로 앞에 「나: 」나 이름을 또 붙이지 않는다.
+      const calledAgent =
+        line.agentCall !== undefined &&
+        line.text === undefined &&
+        line.images + line.videos + line.files === 0 &&
+        line.type !== 'image' &&
+        line.type !== 'video' &&
+        line.type !== 'file' &&
+        Boolean(
+          (line.agentCall.agentMemberId ? nameOf(line.agentCall.agentMemberId)?.trim() : undefined) ||
+            line.agentCall.agentName?.trim(),
+        );
       if (said === null) sentence = whole(null);
+      else if (calledAgent) sentence = whole(said);
       else if (uuidEq(line.authorMemberId, selfMemberId)) sentence = inFrame(text => formatMessage('inbox.mailbox.previewMine', {text}), said);
       else if ((kind === 'channel' || groupDms.has(id)) && author !== null) sentence = inFrame(text => formatMessage('inbox.row.previewAuthor', {author: author.displayName, text}), said);
       else sentence = whole(said);
