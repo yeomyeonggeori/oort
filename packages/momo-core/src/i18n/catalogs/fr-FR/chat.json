@@ -38,5 +38,13 @@
   "chat.dmAgents.callLimit": "Vous avez atteint le nombre d’appels possibles aujourd’hui. Réessayez demain.",
   "chat.dmAgents.callDeclined": "La demande a été refusée. Vous pourrez l’appeler à nouveau ici dans un jour.",
   "chat.dmAgents.callFailed": "Appel impossible. Réessayez.",
-  "chat.dmAgents.answerFailed": "Modification impossible. Réessayez."
+  "chat.dmAgents.answerFailed": "Modification impossible. Réessayez.",
+  "chat.dmAgents.speakerTitle": "Répondre sans l’appeler",
+  "chat.dmAgents.speakerNone": "Aucun",
+  "chat.dmAgents.speakerNotice": "Les messages sans mention sont aussi envoyés à {company} pour décider s’il faut répondre. Tout le monde peut le désactiver.{josa, select, euro {} other {}}",
+  "chat.dmAgents.speakerNoticeTeam": "Les messages sans mention sont aussi envoyés au fournisseur d’IA de l’équipe pour décider s’il faut répondre. Tout le monde peut le désactiver.",
+  "chat.dmAgents.speakerNotAvailable": "Impossible de le choisir pour le moment.",
+  "chat.dmAgents.speakerUnavailable": "Impossible de modifier cela dans cette conversation pour le moment.",
+  "chat.dmAgents.speakerNotFound": "Impossible de modifier cela pour le moment.",
+  "chat.dmAgents.speakerRateLimited": "Trop de demandes. Réessayez dans un instant."
 }

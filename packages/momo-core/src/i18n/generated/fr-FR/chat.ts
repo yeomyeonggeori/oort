@@ -160,6 +160,74 @@ export const catalog: MessageCatalog = {
       "value": "Cette conversation est complète."
     }
   ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "Aucun"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "Impossible de le choisir pour le moment."
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "Impossible de modifier cela pour le moment."
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "Les messages sans mention sont aussi envoyés à "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " pour décider s’il faut répondre. Tout le monde peut le désactiver."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "Les messages sans mention sont aussi envoyés au fournisseur d’IA de l’équipe pour décider s’il faut répondre. Tout le monde peut le désactiver."
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "Trop de demandes. Réessayez dans un instant."
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "Répondre sans l’appeler"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "Impossible de modifier cela dans cette conversation pour le moment."
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,

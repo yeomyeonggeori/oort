@@ -135,6 +135,74 @@ export const catalog: MessageCatalog = {
       "value": "この会話は満員です。"
     }
   ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "今は選べません。"
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "今は変更できません。"
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "呼んでいないメッセージも "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " に送って、答えるべきか判断します。誰でもオフにできます。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "呼んでいないメッセージもチームの AI 会社に送って、答えるべきか判断します。誰でもオフにできます。"
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "リクエストが多すぎます。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "呼ばなくても答える"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "今はこの会話では変更できません。"
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,

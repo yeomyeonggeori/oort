@@ -1135,6 +1135,84 @@ export const catalog: MessageCatalog = {
       "value": "대화가 가득 찼어요."
     }
   ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "지금은 고를 수 없어요."
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "지금은 바꿀 수 없어요."
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "부르지 않은 말도 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": [
+            {
+              "type": 0,
+              "value": "으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "부르지 않은 말도 팀 AI 회사로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "부르지 않아도 답하기"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "지금은 이 대화에서 바꿀 수 없어요."
+    }
+  ],
   "chat.editor.cancel": [
     {
       "type": 0,

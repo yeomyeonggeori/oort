@@ -160,6 +160,74 @@ export const catalog: MessageCatalog = {
       "value": "Esta conversación está llena."
     }
   ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "Ninguno"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "No se puede elegir en este momento."
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "No se puede cambiar en este momento."
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "Los mensajes sin mención también se envían a "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " para decidir si responder. Cualquiera puede desactivarlo."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "Los mensajes sin mención también se envían al proveedor de IA del equipo para decidir si responder. Cualquiera puede desactivarlo."
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "Demasiadas solicitudes. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "Responder sin llamarlo"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "No se puede cambiar en esta conversación en este momento."
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,

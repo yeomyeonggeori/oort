@@ -143,6 +143,74 @@ export const catalog: MessageCatalog = {
       "value": "此對話已滿。"
     }
   ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "現在無法選擇。"
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "現在無法變更。"
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "未呼叫的訊息也會傳送給 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": "，以判斷是否需要回答。任何人都可以關閉。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "未呼叫的訊息也會傳送給團隊的 AI 供應商，以判斷是否需要回答。任何人都可以關閉。"
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "請求過於頻繁，請稍後再試。"
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "不呼叫也回答"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "現在無法在此對話中變更。"
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,

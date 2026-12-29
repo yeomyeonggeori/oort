@@ -38,5 +38,13 @@
   "chat.dmAgents.callLimit": "今天的呼叫次数已用完，请明天再试。",
   "chat.dmAgents.callDeclined": "请求被拒绝了。一天后可以在这里再次呼叫。",
   "chat.dmAgents.callFailed": "呼叫失败，请重试。",
-  "chat.dmAgents.answerFailed": "更改失败，请重试。"
+  "chat.dmAgents.answerFailed": "更改失败，请重试。",
+  "chat.dmAgents.speakerTitle": "不呼叫也回答",
+  "chat.dmAgents.speakerNone": "无",
+  "chat.dmAgents.speakerNotice": "未呼叫的消息也会发送给 {company}，以判断是否需要回答。任何人都可以关闭。{josa, select, euro {} other {}}",
+  "chat.dmAgents.speakerNoticeTeam": "未呼叫的消息也会发送给团队的 AI 提供方，以判断是否需要回答。任何人都可以关闭。",
+  "chat.dmAgents.speakerNotAvailable": "现在无法选择。",
+  "chat.dmAgents.speakerUnavailable": "现在无法在此对话中更改。",
+  "chat.dmAgents.speakerNotFound": "现在无法更改。",
+  "chat.dmAgents.speakerRateLimited": "请求过于频繁，请稍后再试。"
 }

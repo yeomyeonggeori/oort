@@ -9,7 +9,7 @@ import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
 import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
 import { TIMELINE_CARD_LEDGER } from "./cardLedger";
-import { isSystemLine, systemLineText } from "./systemLine";
+import { isSystemLine, systemLineFaceMemberId, systemLineText } from "./systemLine";
 
 // #8126 — 서버가 방에 알리는 줄은 작성자 칸의 사람이 한 말이 아니다. props는 서버가 싣는 모양 그대로다(`dm_agents.rs` · `dm.rs`).
 
@@ -44,6 +44,8 @@ const removed = (agent: string) =>
 /** 서버의 본문은 한국어로 굳어 있고 낱말도 스위치와 다르다(`dm_agent_answers.rs`). */
 const answers = (agent: string, mode: unknown) =>
   line("코메토는 이제 이어 쓴 글에도 답해요", { kind: "dm_agent_membership", agent_member_id: agent, event: "answer_mode", answer_mode: mode });
+const speaker = (state: unknown, agent: string = COMETTO, actor: string = ADMITTER, body = "박도윤 님이 켰어요. 이제 부르지 않아도 코메토가 답해요") =>
+  line(body, { kind: "dm_agent_membership", event: "speaker", speaker: state, agent_member_id: agent, actor_member_id: actor });
 const renamed = (name: string | null) =>
   line("박도윤님이 이름을 \"옛 이름\"로 바꿨어요", { kind: "renamed", actor_member_id: ADMITTER, old_name: null, new_name: name });
 
@@ -52,6 +54,8 @@ const FIVE: [string, ReturnType<typeof line>, string][] = [
   ["내보냄", removed(COMETTO), "코메토를 내보냈어요"],
   ["태그 없이도 답하기 켬", answers(COMETTO, "follow_up"), "코메토가 이제 태그 없이도 답해요"],
   ["태그 없이도 답하기 끔", answers(COMETTO, "called_only"), "코메토는 이제 부를 때만 답해요"],
+  ["부르지 않아도 답하기 켬", speaker("on"), "박도윤 님이 켰어요. 이제 부르지 않아도 코메토가 답해요"],
+  ["부르지 않아도 답하기 끔", speaker("off", COMETTO, ADMITTER, "박도윤 님이 껐어요. 이제 부를 때만 답해요"), "박도윤 님이 껐어요. 이제 부를 때만 답해요"],
   ["부름", line("박도윤님이 코메토를 이 대화에 부르고 싶어 해요", { kind: "agent_invited", actor_member_id: ADMITTER, agent_member_id: COMETTO }), "박도윤 님이 코메토를 불렀어요"],
   ["만듦", line("박도윤님이 이 대화를 만들었어요", { kind: "group_created", actor_member_id: ADMITTER }), "박도윤 님이 이 대화를 만들었어요"],
   ["이름 바꿈", renamed("출시방"), "박도윤 님이 대화 이름을 「출시방」으로 바꿨어요"],
@@ -155,6 +159,21 @@ describe("systemLineText", () => {
     expect(say(joined(GONE, "코메토가 들어왔어요"))).toBe("코메토가 들어왔어요");
     expect(say(line("누군가 나갔어요", { kind: "member_left", actor_member_id: GONE }))).toBe("누군가 나갔어요");
     expect(say(line("서버 본문", { kind: "dm_agent_membership", agent_member_id: COMETTO, event: "다른 일" }))).toBe("서버 본문");
+  });
+
+  // 되돌리면 빨개지는 줄: `systemLine.ts`의 `event === "speaker"` 켬 · 끔 · 이름 모름 분기와 `systemLineFaceMemberId`를 빼면 실패한다.
+  it("부르지 않아도 답하기 줄: 켬은 이름과 조사를 맞추고, 끔은 끈 사람으로 말하며, 이름을 모르면 서버 글을 그대로 쓴다", () => {
+    expect(say(speaker("on", INTERN, ADMITTER))).toBe("박도윤 님이 켰어요. 이제 부르지 않아도 김인턴이 답해요");
+    expect(say(speaker("off", INTERN, ADMITTER, "서버 끔 문장"))).toBe("박도윤 님이 껐어요. 이제 부를 때만 답해요");
+    expect(say(speaker("on", GONE, ADMITTER, "서버 켬 문장"))).toBe("서버 켬 문장");
+    expect(say(speaker("on", COMETTO, GONE, "서버 켬 문장"))).toBe("서버 켬 문장");
+    expect(say(speaker("off", COMETTO, GONE, "서버 끔 문장"))).toBe("서버 끔 문장");
+    expect(say(speaker("unknown", COMETTO, ADMITTER, "서버 문장"))).toBe("서버 문장");
+
+    expect(systemLineFaceMemberId(speaker("on", COMETTO))).toBe(COMETTO);
+    expect(systemLineFaceMemberId(speaker("off", COMETTO))).toBeNull();
+    expect(systemLineFaceMemberId(joined(COMETTO))).toBeNull();
+    expect(systemLineFaceMemberId({ ...speaker("on", COMETTO), type: "text" })).toBeNull();
   });
 
   it.each(TAGS.filter((tag) => tag !== "ko-KR"))("%s: 서버의 한국어 본문이 섞이지 않는다", (tag) => {

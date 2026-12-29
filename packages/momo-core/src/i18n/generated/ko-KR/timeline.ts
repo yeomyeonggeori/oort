@@ -5807,6 +5807,12 @@ export const catalog: MessageCatalog = {
       "value": "신호 소실"
     }
   ],
+  "timeline.runPhase.stayedQuiet": [
+    {
+      "type": 0,
+      "value": "답할 것이 없어 쉬었어요"
+    }
+  ],
   "timeline.runPhase.succeeded": [
     {
       "type": 0,
@@ -6695,6 +6701,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 바꿨어요"
+    }
+  ],
+  "timeline.systemLine.speakerOff": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 껐어요. 이제 부를 때만 답해요"
+    }
+  ],
+  "timeline.systemLine.speakerOn": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 켰어요. 이제 부르지 않아도 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 답해요"
     }
   ],
   "timeline.teamAi.delegateButton": [

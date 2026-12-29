@@ -38,5 +38,13 @@
   "chat.dmAgents.callLimit": "Ya usaste todos los intentos de llamarlo por hoy. Vuelve a intentarlo mañana.",
   "chat.dmAgents.callDeclined": "Rechazaron la solicitud. Podrás llamarlo de nuevo aquí en un día.",
   "chat.dmAgents.callFailed": "No se pudo llamar. Inténtalo de nuevo.",
-  "chat.dmAgents.answerFailed": "No se pudo cambiar. Inténtalo de nuevo."
+  "chat.dmAgents.answerFailed": "No se pudo cambiar. Inténtalo de nuevo.",
+  "chat.dmAgents.speakerTitle": "Responder sin llamarlo",
+  "chat.dmAgents.speakerNone": "Ninguno",
+  "chat.dmAgents.speakerNotice": "Los mensajes sin mención también se envían a {company} para decidir si responder. Cualquiera puede desactivarlo.{josa, select, euro {} other {}}",
+  "chat.dmAgents.speakerNoticeTeam": "Los mensajes sin mención también se envían al proveedor de IA del equipo para decidir si responder. Cualquiera puede desactivarlo.",
+  "chat.dmAgents.speakerNotAvailable": "No se puede elegir en este momento.",
+  "chat.dmAgents.speakerUnavailable": "No se puede cambiar en esta conversación en este momento.",
+  "chat.dmAgents.speakerNotFound": "No se puede cambiar en este momento.",
+  "chat.dmAgents.speakerRateLimited": "Demasiadas solicitudes. Inténtalo de nuevo en un momento."
 }

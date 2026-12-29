@@ -1,6 +1,8 @@
 import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageService } from "../../i18n/types";
 import { ApiError, type Channel, type Message, type RosterMember } from "../../lib/api";
-import { arrayField, bool, num, str, WireShapeError } from "../../lib/wire";
+import { directionParticle } from "../../lib/koreanParticle";
+import { arrayField, bool, num, record, str, stringArrayField, WireShapeError } from "../../lib/wire";
 import { serverSaysAbsent } from "../capabilities/serverSurfaces";
 import { settingsRequest } from "../settings/api";
 import { dmCompany, idKey, memberFor, type Directory } from "../workspace/directory";
@@ -40,6 +42,21 @@ export interface DmAgentSeat {
   changeable: boolean;
 }
 
+export interface DmSpeaker {
+  /** 지금 부르지 않아도 답하는 에이전트. `null`이면 「없음」이다. */
+  agentMemberId: string | null;
+  /** 지금 고를 수 있는 에이전트 번호들. 비어 있지 않다. */
+  candidates: readonly string[];
+  /** 부르지 않은 말이 가는 AI 회사 이름. `null`이면 「팀 AI 회사」로 말한다. */
+  company: string | null;
+}
+
+export interface DmAgentSeats {
+  agents: DmAgentSeat[];
+  /** 없거나 모양이 틀리면 `undefined`다. */
+  speaker?: DmSpeaker;
+}
+
 function seatFromWire(value: unknown): DmAgentSeat | null {
   const agentMemberId = str(value, "agentMemberId");
   const answerMode = str(value, "answerMode");
@@ -47,20 +64,94 @@ function seatFromWire(value: unknown): DmAgentSeat | null {
   return { agentMemberId, answerMode, changeable: bool(value, "changeable") === true };
 }
 
-/** 앉은 에이전트마다의 값. 이 길이 없는 서버면 `null`이다. */
-export async function fetchDmAgentSeats(workspaceId: string, channelId: string): Promise<DmAgentSeat[] | null> {
+function speakerFromWire(value: unknown): DmSpeaker | undefined {
+  const row = record(value);
+  if (row === null) return undefined;
+  const rawAgent = row["agentMemberId"];
+  const agentMemberId =
+    rawAgent === null ? null : typeof rawAgent === "string" && rawAgent.trim() !== "" ? rawAgent : undefined;
+  if (agentMemberId === undefined) return undefined;
+  const candidates = stringArrayField(row, "candidates");
+  if (candidates === null || candidates.length === 0 || candidates.some((id) => id.trim() === "")) return undefined;
+  if (agentMemberId !== null && !candidates.some((id) => idKey(id) === idKey(agentMemberId))) return undefined;
+  const rawCompany = row["company"];
+  const company =
+    rawCompany === null ? null : typeof rawCompany === "string" && rawCompany.trim() !== "" ? rawCompany.trim() : undefined;
+  if (company === undefined) return undefined;
+  return { agentMemberId, candidates, company };
+}
+
+function seatsFromWire(value: unknown): DmAgentSeats | null {
+  const body = record(value);
+  const rows = arrayField(body, "agents");
+  if (rows === null) return null;
+  const agents = rows.map(seatFromWire).filter((seat): seat is DmAgentSeat => seat !== null);
+  const speaker = speakerFromWire(body?.["speaker"]);
+  return speaker === undefined ? { agents } : { agents, speaker };
+}
+
+/** 앉은 에이전트마다의 값과 부르지 않아도 답할 자리. 이 길이 없는 서버면 `null`이다. */
+export async function fetchDmAgentSeats(workspaceId: string, channelId: string): Promise<DmAgentSeats | null> {
   try {
-    const rows = arrayField(await settingsRequest<unknown>(path(workspaceId, channelId)), "agents");
-    return rows === null ? null : rows.map(seatFromWire).filter((seat): seat is DmAgentSeat => seat !== null);
+    return seatsFromWire(await settingsRequest<unknown>(path(workspaceId, channelId)));
   } catch (error) {
     if (serverSaysAbsent(error)) return null;
     throw error;
   }
 }
 
+/** 부르지 않아도 답할 하나를 고르거나(`agentMemberId`) 끈다(`null`). 답의 전체 모양을 그대로 돌려준다. */
+export async function setDmSpeaker(
+  workspaceId: string,
+  channelId: string,
+  agentMemberId: string | null
+): Promise<DmAgentSeats> {
+  const answer = await settingsRequest<unknown>(`${path(workspaceId, channelId)}/speaker`, {
+    method: "PUT",
+    body: JSON.stringify({ agentMemberId }),
+  });
+  const parsed = seatsFromWire(answer);
+  if (parsed === null) throw new WireShapeError();
+  return parsed;
+}
+
+/** 고르기 실패를 화면 문장 열쇠로 바꾼다. */
+export function dmSpeakerErrorKey(error: unknown): PlainMessageKey {
+  if (error instanceof ApiError) {
+    if (error.status === 409) {
+      if (error.code === "dm_speaker_not_available") return "chat.dmAgents.speakerNotAvailable";
+      if (error.code === "dm_unavailable") return "chat.dmAgents.speakerUnavailable";
+    }
+    if (error.status === 404) return "chat.dmAgents.speakerNotFound";
+    if (error.status === 429) return "chat.dmAgents.speakerRateLimited";
+  }
+  return "chat.dmAgents.answerFailed";
+}
+
+/** 404와 409 `dm_speaker_not_available`은 상태가 달라졌을 수 있어 다시 읽는다. */
+export function dmSpeakerErrorNeedsRefresh(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status === 404 || (error.status === 409 && error.code === "dm_speaker_not_available"))
+  );
+}
+
+/** 「없음」이 아닐 때 고르는 자리 아래에 보이는 한 문장. 회사 이름에 맞춰 조사(로 · 으로)를 붙인다. */
+export function dmSpeakerNoticeText(
+  company: string | null,
+  formatMessage: MessageService["formatMessage"]
+): string {
+  if (company === null) return formatMessage("chat.dmAgents.speakerNoticeTeam");
+  return formatMessage("chat.dmAgents.speakerNotice", {
+    company,
+    josa: directionParticle(company).length > 1 ? "euro" : "other",
+  });
+}
+
 /** 스위치의 모습. 에이전트가 여럿이어도 하나다: 하나라도 켜져 있으면 켜짐. 바꿀 수 있는 것이 없으면 `null`이고 스위치를 세우지 않는다. */
-export function dmAnswerSwitch(seats: readonly DmAgentSeat[] | null | undefined): boolean | null {
-  const mine = (seats ?? []).filter((seat) => seat.changeable);
+export function dmAnswerSwitch(seats: DmAgentSeats | readonly DmAgentSeat[] | null | undefined): boolean | null {
+  const rows: readonly DmAgentSeat[] = seats == null ? [] : "agents" in seats ? seats.agents : seats;
+  const mine = rows.filter((seat) => seat.changeable);
   return mine.length === 0 ? null : mine.some((seat) => seat.answerMode === "follow_up");
 }
 
