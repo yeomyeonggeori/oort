@@ -1,4 +1,7 @@
 {
+  "chat.composer.placeholderPlace": "Enviar mensaje a {name}",
+  "chat.composer.placeholderPerson": "Enviar mensaje a {name}",
+  "chat.composer.placeholderGroup": "Enviar mensaje a {name} y {count, plural, one {# persona más} other {# personas más}}",
   "chat.typing.one": "{name} está escribiendo",
   "chat.typing.two": "{name} y {second} están escribiendo",
   "chat.typing.many": "{name} y {count, plural, one {# persona más} other {# personas más}} están escribiendo",
@@ -19,6 +22,10 @@
   "chat.pressMenu.back": "Atrás",
   "chat.thread.replies": "Respuestas",
   "chat.thread.inDm": "Conversación con {name}",
+  "chat.thread.placeWithAgents": "{place}, {count, plural, one {# agente} other {# agentes}}",
+  "chat.shell.openChannelInfo": "{name}, abrir la información del canal",
+  "chat.shell.openConversationInfo": "{name}, abrir la información de la conversación",
+  "chat.dmAgents.count": "Agentes {count, number}",
   "chat.dmAgents.panel": "Agentes en esta conversación",
   "chat.dmAgents.openDm": "Abrir chat privado",
   "chat.dmAgents.answerAll": "Responder sin etiqueta",

@@ -13,9 +13,8 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { MemoryRouter } from "react-router-dom";
 import { channelLabelParts } from "@momo/core/features/workspace/directory";
-import { DmAgentTag } from "@/features/common/DmAgentTag";
-import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote } from "./ChannelHead";
-import { DmAgentsHeadName } from "./DmAgentsPanel";
+import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote, HeadInfoButton } from "./ChannelHead";
+import { DmAgentsButton } from "./DmAgentsPanel";
 
 // =============================================================================
 // 대화 머리의 이름 알약: 얼굴 · 점 · 이름 · 표시 · 한 마디의 **자리** (#8126 ④ A, ADR-0189 증보 10).
@@ -53,7 +52,6 @@ function html(node: ReactElement): string {
   client.setQueryData(agentLivenessQueryKey(WS, HERMES), { agentMemberId: HERMES, state: "responsive", lastSignalAtMs: Date.now() });
   return renderToStaticMarkup(createElement(LocaleProvider, { locale: ko, children: createElement(MemoryRouter, null, createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, node))) }));
 }
-const openProfile = () => undefined;
 
 /** 머리 하나. 단추 묶음은 앱의 실제 폭이다: 대화(찾기 · 허들 · ⋮) 121, 채널(멤버가 더 선다) 154. */
 const frame = (id: string, mark: string, body: string, tools = 121) =>
@@ -64,24 +62,26 @@ function dm(id: string, peer: RosterMember, channelId = PLAIN, muted = false): s
   const directory = makeDirectory([member(ME, "한지후"), peer]);
   return frame(
     id,
-    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true, onOpenProfile: openProfile })),
+    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true })),
     `<h1 class="channel-head-title flex min-w-0 items-center">${html(createElement(DmNameButton, { peer, label: peer.displayName, mayAct: true, onOpen: () => undefined, children: peer.displayName }))}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(DmHeadNote, { member: peer, mayAct: true }))}`
   );
 }
-/** 에이전트가 함께 있는 대화(#8126): 진짜 이름표와 진짜 이름 단추. 사람이 하나면 그 사람의 얼굴 · 한 마디, 여럿이면 겹친 얼굴과 「N명」이다. */
+/** 에이전트가 함께 있는 대화(#8126): 이름과 대표 단추. 사람이 하나면 그 사람의 얼굴 · 한 마디, 여럿이면 겹친 얼굴과 「N명」이다. */
 function seated(id: string, people: RosterMember[], agents: RosterMember[]): string {
   const channel = { id: PLAIN, workspaceId: WS, kind: "dm", muted: false, dmKey: "admitted:x", memberIds: [ME, ...people, ...agents].map((one) => (typeof one === "string" ? one : one.id)) } as Channel;
   const directory = makeDirectory([member(ME, "한지후"), ...people, ...agents]);
   const parts = channelLabelParts(koreanFormatMessage, channel, directory, ME);
-  const name = createElement(DmAgentsHeadName, {
-    workspaceId: WS, channel, directory, selfId: ME, messages: [], membershipRevision: "", label: parts.text, face: parts.person ?? null, mayAct: true, anchorRef: { current: null },
-    onChanged: async () => undefined, onSeedMention: () => undefined, focusComposer: () => undefined, focusMenu: () => undefined, alone: null,
-    children: [createElement("span", { key: "name", className: "min-w-0 truncate" }, parts.group?.names ?? parts.text), createElement(DmAgentTag, { key: "tag", channelId: PLAIN, agents: parts.agents ?? [] })],
+  const name = parts.person
+    ? html(createElement(DmNameButton, { peer: parts.person, label: parts.text, mayAct: true, onOpen: () => undefined, children: parts.text }))
+    : html(createElement(HeadInfoButton, { channel, directory, name: parts.group!.names, members: [] }));
+  const control = createElement(DmAgentsButton, {
+    workspaceId: WS, channel, directory, selfId: ME, messages: [], membershipRevision: "", agents,
+    onChanged: async () => undefined, onSeedMention: () => undefined, focusComposer: () => undefined, focusMenu: () => undefined,
   });
   return frame(
     id,
-    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true, onOpenProfile: openProfile })),
-    `${html(name)}${parts.person ? html(createElement(DmHeadNote, { member: parts.person, mayAct: true })) : ""}${parts.group ? html(createElement(GroupHeadNote, { count: parts.group.count })) : ""}`
+    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true })),
+    `<h1 class="channel-head-title flex min-w-0 items-center">${name}</h1>${html(control)}${parts.person ? html(createElement(DmHeadNote, { member: parts.person, mayAct: true })) : ""}${parts.group ? html(createElement(GroupHeadNote, { count: parts.group.count })) : ""}`
   );
 }
 function group(id: string, muted: boolean, second: RosterMember = doyun, firstName = "이서연"): string {
@@ -90,16 +90,16 @@ function group(id: string, muted: boolean, second: RosterMember = doyun, firstNa
   const directory = makeDirectory([member(ME, "한지후"), first, second]);
   return frame(
     id,
-    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true, onOpenProfile: openProfile })),
-    `<h1 class="channel-head-title min-w-0 truncate">${firstName}, ${second.displayName}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(GroupHeadNote, { count: 3 }))}`
+    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true })),
+    `<h1 class="channel-head-title min-w-0 truncate">${html(createElement(HeadInfoButton, { channel, directory, name: firstName + ", " + second.displayName, members: [] }))}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(GroupHeadNote, { count: 3 }))}`
   );
 }
 function room(id: string, name: string, topic: string, channelId = STARRED, muted = true): string {
   const channel = { id: channelId, workspaceId: WS, kind: "public", name, muted } as Channel;
   return frame(
     id,
-    html(createElement(ChannelHeadMark, { channel, directory: makeDirectory([]), selfId: ME, mayAct: true, onOpenProfile: openProfile })),
-    `<h1 class="channel-head-title min-w-0 truncate">${name}</h1>${html(createElement(ChannelHeadFlags, { channel }))}<div class="channel-head-tail"><span data-topic class="channel-head-topic wide-only ms-px flex-1">${topic}</span></div>`,
+    html(createElement(ChannelHeadMark, { channel, directory: makeDirectory([]), selfId: ME, mayAct: true })),
+    `<h1 class="channel-head-title min-w-0 truncate">${html(createElement(HeadInfoButton, { channel, directory: makeDirectory([]), name, members: [] }))}</h1>${html(createElement(ChannelHeadFlags, { channel }))}<div class="channel-head-tail"><span data-topic class="channel-head-topic wide-only ms-px flex-1">${topic}</span></div>`,
     154
   );
 }
@@ -246,8 +246,7 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
     }
   }, 60_000);
 
-  // 에이전트가 함께 있는 대화(#8126). 값은 확정 시안 2 B: 이름표 20 · 모서리 10 · 얼굴 14가 왼쪽 3 안쪽 · 이름에서 6.
-  it.each(ENGINES)("%s: 이름표는 이름 뒤 6에 20으로 서고, 얼굴은 프로필 · 나머지는 이름 단추다. 에이전트 수가 알약의 높이를 바꾸지 않는다", async (engine) => {
+  it.each(ENGINES)("%s: 이름은 프로필, 대표 얼굴과 수는 에이전트 판만 연다", async (engine) => {
     const browser = await (await import("playwright"))[engine].launch();
     try {
       const yun = member(SEOYEON, "이서연");
@@ -257,26 +256,29 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
         const root = document.getElementById(name)!;
         const box = (el: Element) => el.getBoundingClientRect();
         const n = (v: number) => Math.round(v * 100) / 100;
-        const pill = box(root.querySelector(".channel-head-main")!), tag = root.querySelector('[data-testid="dm-agent-tag"]')!, face = tag.firstElementChild!;
-        const hit = (x: number) => document.elementFromPoint(pill.left + x, pill.top + 20)?.closest("button")?.getAttribute("data-testid") ?? null;
+        const pill = box(root.querySelector(".channel-head-main")!);
+        const button = root.querySelector('[data-testid="dm-agents-trigger"]')!;
+        const face = box(button.querySelector('[data-testid="member-avatar"]')!);
+        const count = button.querySelector("[data-numeric]")!;
+        const hit = (x: number) => document.elementFromPoint(x, pill.top + 20)?.closest("button")?.getAttribute("data-testid") ?? null;
         return {
-          height: n(pill.height), text: tag.textContent, tag: [n(box(tag).left - box(tag.previousElementSibling!).right), n(box(tag).height), n(box(tag).top - pill.top)], face: [n(box(face).left - box(tag).left), n(box(face).width), n(box(face).height), getComputedStyle(face).borderTopLeftRadius],
-          cut: [tag.previousElementSibling!, tag.children[1]!].map((el) => el.scrollWidth > el.clientWidth), hits: [hit(3), hit(20), hit(36), hit(pill.width - 6)],
+          height: n(pill.height), text: count.textContent, button: n(box(button).height),
+          face: [n(face.left - box(button).left), n(face.width), n(face.height)],
+          gap: n(box(count).left - face.right), end: n(box(button).right - box(count).right),
+          hits: [hit(pill.left + 3), hit(pill.left + 38), hit(face.left + 5), hit(box(count).left + 1)],
         };
       }, id);
-      const seat = { height: 40, tag: [6, 20, 10], face: [3, 14, 14, "50%"], cut: [false, false] };
-      const mine = ["dm-face-profile", "dm-face-profile", "dm-agents-trigger", "dm-agents-trigger"];
-      expect(await read("one")).toEqual({ ...seat, text: "헤헤르메스", hits: mine });
-      expect(await read("two")).toEqual({ ...seat, text: "헤헤르메스+1", hits: mine });
-      expect(await read("four")).toEqual({ ...seat, text: "헤헤르메스+3", hits: mine });
-      // 사람이 여럿이면 프로필이 하나가 아니다: 알약 전체가 판을 연다.
-      expect(await read("room")).toEqual({ ...seat, text: "헤헤르메스", hits: Array(4).fill("dm-agents-trigger") });
+      const seat = { height: 40, button: 28, face: [5, 18, 18], gap: 5, end: 9 };
+      const mine = ["dm-profile-trigger", "dm-profile-trigger", "dm-agents-trigger", "dm-agents-trigger"];
+      for (const [id, text] of [["one", "1"], ["two", "2"], ["four", "4"]] as const)
+        expect(await read(id)).toEqual({ ...seat, text, hits: mine });
+      expect((await read("room")).hits).toEqual(["head-info-trigger", "head-info-trigger", ...mine.slice(2)]);
     } finally {
       await browser.close();
     }
   }, 60_000);
 
-  it.each(ENGINES)("%s: 좁아지면 이름표의 이름이 먼저 줄고 얼굴과 「+N」은 남으며, 사람의 이름은 마지막에 준다", async (engine) => {
+  it.each(ENGINES)("%s: 좁아지면 사람 이름이 줄고 대표 얼굴과 수는 남는다", async (engine) => {
     const browser = await (await import("playwright"))[engine].launch();
     try {
       const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
@@ -285,20 +287,46 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
       for (let pane = 368; pane <= 640; pane += 8) {
         await p.addStyleTag({ content: `.pane { width: ${pane}px; }` });
         const seen = await p.evaluate(() => [...document.querySelectorAll(".pane")].map((root) => {
-          const tag = root.querySelector('[data-testid="dm-agent-tag"]')!, [face, name, more] = [...tag.children] as HTMLElement[], person = tag.previousElementSibling!;
+          const tag = root.querySelector('[data-testid="dm-agents-trigger"]')!;
+          const face = tag.querySelector('[data-testid="member-avatar"]')!;
+          const count = tag.querySelector("[data-numeric]")!;
+          const person = root.querySelector('[data-testid="dm-profile-trigger"]')!;
           const main = root.querySelector(".channel-head-main")!.getBoundingClientRect(), tools = root.querySelector(".channel-head-tools")!.getBoundingClientRect(), box = tag.getBoundingClientRect();
-          return { id: root.id, row: Math.abs(main.top - tools.top) < 1, inside: box.right <= main.right + 0.5, high: box.height, face: face!.getBoundingClientRect().width, name: name!.getBoundingClientRect().width, more: more ? more.scrollWidth <= more.clientWidth + 1 && more.getBoundingClientRect().right <= box.right : true, personCut: person.scrollWidth > person.clientWidth + 1 };
+          return { id: root.id, row: Math.abs(main.top - tools.top) < 1, inside: box.right <= main.right + 0.5, high: box.height,
+            face: face.getBoundingClientRect().width, more: count.scrollWidth <= count.clientWidth + 1 && count.getBoundingClientRect().right <= box.right,
+            personCut: person.scrollWidth > person.clientWidth + 1 };
         }));
         for (const m of seen) {
           const at = `${pane} ${m.id}`;
-          expect([at, m.row, m.inside, m.high, m.face, m.more]).toEqual([at, true, true, 20, 14, true]);
-          // 사람의 이름이 잘렸다면 이름표의 이름은 이미 다 물러난 뒤다.
-          if (m.personCut) expect([at, m.name < 1]).toEqual([at, true]);
-          if (m.name < 1) squeezed += 1;
+          expect([at, m.row, m.inside, m.high, m.face, m.more]).toEqual([at, true, true, 28, 18, true]);
+          if (m.personCut) squeezed += 1;
         }
         expect([pane, seen[0]!.personCut]).toEqual([pane, false]);
       }
       expect(squeezed).toBeGreaterThan(0);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  // 통화가 선 폰 폭의 단추 묶음은 186이다. 에이전트 단추가 제목의 바닥을 먹으면 이름이 한 글자도 남지 않는다.
+  it.each(ENGINES)("%s: 폰 폭에서 통화가 함께 서도 제목 48은 남고 단추는 위아래 44로 눌린다", async (engine) => {
+    const browser = await (await import("playwright"))[engine].launch();
+    try {
+      const sections = [seated("one", [member(SEOYEON, LONG)], [helper]), seated("many", [member(SEOYEON, LONG), doyun], [helper, hermes, maru])].join("");
+      const p = await browser.newPage({ viewport: { width: 320, height: 900 } });
+      await p.setContent(await page(sections, 320));
+      // 앱에서는 앞에 선 서랍 단추(44)가 줄의 높이를 정한다.
+      await p.addStyleTag({ content: ".tools { width: 186px; height: 34px; } .channel-head-main { min-height: 44px; }" });
+      for (const width of [320, 360, 390, 430]) {
+        await p.setViewportSize({ width, height: 900 });
+        await p.addStyleTag({ content: `.pane { width: ${width}px; }` });
+        for (const m of await p.evaluate(() => [...document.querySelectorAll(".pane")].map((root) => {
+          const button = root.querySelector(".head-agents"), box = button?.getBoundingClientRect(), main = root.querySelector(".channel-head-main")!.getBoundingClientRect();
+          const hit = (y: number) => box !== undefined && document.elementFromPoint(box.x + box.width / 2, y)?.closest("button") === button;
+          return { id: root.id, title: root.querySelector("h1")!.getBoundingClientRect().width, inside: box === undefined || box.right <= main.right + 0.5, tall: box === undefined || (hit(box.top - 7) && hit(box.bottom + 7)) };
+        }))) expect([width, m.id, m.title >= 47.5, m.inside, m.tall]).toEqual([width, m.id, true, true, true]);
+      }
     } finally {
       await browser.close();
     }

@@ -1,4 +1,7 @@
 {
+  "chat.composer.placeholderPlace": "Envoyer un message dans {name}",
+  "chat.composer.placeholderPerson": "Envoyer un message à {name}",
+  "chat.composer.placeholderGroup": "Envoyer un message à {name} et {count, plural, one {# autre} other {# autres}}",
   "chat.typing.one": "{name} est en train d'écrire",
   "chat.typing.two": "{name} et {second} sont en train d'écrire",
   "chat.typing.many": "{name} et {count, plural, one {# autre} other {# autres}} sont en train d'écrire",
@@ -19,6 +22,10 @@
   "chat.pressMenu.back": "Retour",
   "chat.thread.replies": "Réponses",
   "chat.thread.inDm": "Conversation avec {name}",
+  "chat.thread.placeWithAgents": "{place}, {count, plural, one {# agent} other {# agents}}",
+  "chat.shell.openChannelInfo": "{name}, ouvrir les infos du canal",
+  "chat.shell.openConversationInfo": "{name}, ouvrir les infos de la conversation",
+  "chat.dmAgents.count": "Agents {count, number}",
   "chat.dmAgents.panel": "Agents de cette conversation",
   "chat.dmAgents.openDm": "Ouvrir en privé",
   "chat.dmAgents.answerAll": "Répondre sans mention",

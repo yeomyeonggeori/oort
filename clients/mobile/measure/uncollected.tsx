@@ -277,7 +277,6 @@ function UncollectedDm(): React.JSX.Element {
               directory={DIRECTORY}
               nowMs={now}
               live
-              reserved
               renderStop={turn => (
                 <StopTurnControl
                   runId={turn.runId}

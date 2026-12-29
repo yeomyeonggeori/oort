@@ -104,6 +104,7 @@ export const messageKeys = [
   "chat.composer.mentionAffordance",
   "chat.composer.mentionTool",
   "chat.composer.offline",
+  "chat.composer.placeholderGroup",
   "chat.composer.placeholderPerson",
   "chat.composer.placeholderPlace",
   "chat.composer.secretKeyBlocked",
@@ -122,6 +123,7 @@ export const messageKeys = [
   "chat.dmAgents.call",
   "chat.dmAgents.callAria",
   "chat.dmAgents.callFailed",
+  "chat.dmAgents.count",
   "chat.dmAgents.description",
   "chat.dmAgents.here",
   "chat.dmAgents.manage",
@@ -274,6 +276,8 @@ export const messageKeys = [
   "chat.shell.emptyCreate",
   "chat.shell.emptyNoPermission",
   "chat.shell.messageCount",
+  "chat.shell.openChannelInfo",
+  "chat.shell.openConversationInfo",
   "chat.shell.openProfile",
   "chat.shell.scrollMeasure",
   "chat.shell.terminal",
@@ -287,6 +291,7 @@ export const messageKeys = [
   "chat.thread.loadFailed",
   "chat.thread.loadFailedDetail",
   "chat.thread.placeholder",
+  "chat.thread.placeWithAgents",
   "chat.thread.replies",
   "chat.thread.send",
   "chat.thread.title",
@@ -478,6 +483,10 @@ export const argumentSpecs = {
   "chat.composer.mentionAffordance": {},
   "chat.composer.mentionTool": {},
   "chat.composer.offline": {},
+  "chat.composer.placeholderGroup": {
+    "count": "number",
+    "name": "string"
+  },
   "chat.composer.placeholderPerson": {
     "name": "string"
   },
@@ -511,6 +520,9 @@ export const argumentSpecs = {
     "name": "string"
   },
   "chat.dmAgents.callFailed": {},
+  "chat.dmAgents.count": {
+    "count": "number"
+  },
   "chat.dmAgents.description": {},
   "chat.dmAgents.here": {},
   "chat.dmAgents.manage": {},
@@ -746,6 +758,12 @@ export const argumentSpecs = {
   "chat.shell.messageCount": {
     "count": "number"
   },
+  "chat.shell.openChannelInfo": {
+    "name": "string"
+  },
+  "chat.shell.openConversationInfo": {
+    "name": "string"
+  },
   "chat.shell.openProfile": {
     "name": "string"
   },
@@ -765,6 +783,10 @@ export const argumentSpecs = {
   "chat.thread.loadFailed": {},
   "chat.thread.loadFailedDetail": {},
   "chat.thread.placeholder": {},
+  "chat.thread.placeWithAgents": {
+    "count": "number",
+    "place": "string"
+  },
   "chat.thread.replies": {},
   "chat.thread.send": {},
   "chat.thread.title": {},
@@ -898,6 +920,7 @@ export interface MessageArgs {
   "chat.composer.mentionAffordance": Record<string, never>;
   "chat.composer.mentionTool": Record<string, never>;
   "chat.composer.offline": Record<string, never>;
+  "chat.composer.placeholderGroup": { count: number; name: string };
   "chat.composer.placeholderPerson": { name: string };
   "chat.composer.placeholderPlace": { name: string };
   "chat.composer.secretKeyBlocked": Record<string, never>;
@@ -916,6 +939,7 @@ export interface MessageArgs {
   "chat.dmAgents.call": Record<string, never>;
   "chat.dmAgents.callAria": { name: string };
   "chat.dmAgents.callFailed": Record<string, never>;
+  "chat.dmAgents.count": { count: number };
   "chat.dmAgents.description": Record<string, never>;
   "chat.dmAgents.here": Record<string, never>;
   "chat.dmAgents.manage": Record<string, never>;
@@ -1068,6 +1092,8 @@ export interface MessageArgs {
   "chat.shell.emptyCreate": Record<string, never>;
   "chat.shell.emptyNoPermission": Record<string, never>;
   "chat.shell.messageCount": { count: number };
+  "chat.shell.openChannelInfo": { name: string };
+  "chat.shell.openConversationInfo": { name: string };
   "chat.shell.openProfile": { name: string };
   "chat.shell.scrollMeasure": { count: number };
   "chat.shell.terminal": Record<string, never>;
@@ -1081,6 +1107,7 @@ export interface MessageArgs {
   "chat.thread.loadFailed": Record<string, never>;
   "chat.thread.loadFailedDetail": Record<string, never>;
   "chat.thread.placeholder": Record<string, never>;
+  "chat.thread.placeWithAgents": { count: number; place: string };
   "chat.thread.replies": Record<string, never>;
   "chat.thread.send": Record<string, never>;
   "chat.thread.title": Record<string, never>;

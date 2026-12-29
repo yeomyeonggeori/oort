@@ -543,6 +543,22 @@ export interface CreatedWorkspace {
   name: string;
 }
 
+/** 이 서버가 초대 만들기에서 받는 `classification` 값(ADR-0162 증보 18). */
+export type AgentInviteClassificationCapability = "team" | "personal";
+
+function parseAgentInviteClassifications(
+  value: unknown
+): AgentInviteClassificationCapability[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: AgentInviteClassificationCapability[] = [];
+  for (const item of value) {
+    if ((item === "team" || item === "personal") && !out.includes(item)) {
+      out.push(item);
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 export interface WorkspaceIdentity {
   id: string;
   slug: string;
@@ -580,6 +596,8 @@ export interface WorkspaceIdentity {
   subscriptionAgentsEnabled: boolean;
   /** 미리 승인한 에이전트 초대를 이 서버가 받는가(ADR-0162 증보 18). 참으로 명시된 때만 켬이다. */
   agentInvitesEnabled?: boolean;
+  /** 초대 만들기에서 고를 수 있는 분류 목록(ADR-0162 증보 18). `personal`이 있을 때만 고르개를 세운다. */
+  agentInviteClassifications?: AgentInviteClassificationCapability[];
   /** 이 서버가 앱이 꺼진 횟수를 받는가(ADR-0238 증보 1). 참으로 명시된 때만 켬이고, 칸이 없는 옛 서버는 받지 않음이다. */
   appRunsEnabled?: boolean;
   /** 이 서버를 둔 사람의 문의처(ADR-0241 6절). 적어 두지 않은 서버와 옛 서버에는 없다. 쓰는 쪽이 `contactUrl`로 거른다. */
@@ -617,10 +635,12 @@ export async function fetchWorkspace(
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
     agentInvitesEnabled?: unknown;
+    agentInviteClassifications?: unknown;
     appRunsEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
+  const agentInviteClassifications = parseAgentInviteClassifications(raw.agentInviteClassifications);
   const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
@@ -631,6 +651,8 @@ export async function fetchWorkspace(
   };
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
+  if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
+  else delete normalized.agentInviteClassifications;
   if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
   else delete normalized.appRunsEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
@@ -661,10 +683,12 @@ export async function renameWorkspace(
     welcomePrompt?: unknown;
     subscriptionAgentsEnabled?: unknown;
     agentInvitesEnabled?: unknown;
+    agentInviteClassifications?: unknown;
     appRunsEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
+  const agentInviteClassifications = parseAgentInviteClassifications(raw.agentInviteClassifications);
   const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
@@ -675,6 +699,8 @@ export async function renameWorkspace(
   };
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
+  if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
+  else delete normalized.agentInviteClassifications;
   if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
   else delete normalized.appRunsEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;

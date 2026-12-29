@@ -39,6 +39,26 @@ describe("누구의 것인지 (#8092)", () => {
   it("두 사람의 뮤즈는 주인으로 갈리고, 팀이 함께 쓰는 코메토는 팀의 것이다", () => {
     expect(["seoyeon-muse", "doyun-muse", "cometto"].map((handle) => by(rows, handle).ownerLabel)).toEqual(["주인: 나", "주인: 박도윤", "팀"]);
   });
+
+  it("개인(classification=personal) 외부 비서는 callableBy가 everyone이어도 주인에게 「○○ · 나만」과 나만 호출로 보인다", () => {
+    const personal = {
+      brain: "external",
+      callableBy: "everyone",
+      executionPlace: "external_connection",
+      classification: "personal",
+      classificationStatus: "classified",
+    } as const;
+    const members = [
+      { ...agent(ME, "이서연"), kind: "human" as const },
+      { ...agent(OTHER, "박도윤"), kind: "human" as const },
+      agent("a-personal", "뮤즈", { ...personal, handle: "seoyeon-muse", ownerHumanId: ME }),
+    ];
+    const own = by(agentTableRows(koreanFormatMessage, members, [], ME), "seoyeon-muse");
+    const other = by(agentTableRows(koreanFormatMessage, members, [], OTHER), "seoyeon-muse");
+    expect(own.ownerLabel).toBe("이서연 · 나만");
+    expect(own.labels.callable).toBe("나만");
+    expect(other.ownerLabel).toBe("주인: 이서연");
+  });
 });
 
 describe("에이전트 표 행: 서버 값 → core 라벨", () => {

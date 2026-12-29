@@ -1,4 +1,7 @@
 {
+  "chat.composer.placeholderPlace": "{name}にメッセージを送る",
+  "chat.composer.placeholderPerson": "{name}にメッセージを送る",
+  "chat.composer.placeholderGroup": "{name}ほか{count, number}名にメッセージを送る",
   "chat.typing.one": "{name} が入力中",
   "chat.typing.two": "{name}、{second} が入力中",
   "chat.typing.many": "{name} ほか{count, number}名が入力中",
@@ -19,6 +22,10 @@
   "chat.pressMenu.back": "戻る",
   "chat.thread.replies": "返信",
   "chat.thread.inDm": "{name}さんとの会話",
+  "chat.thread.placeWithAgents": "{place}、エージェント {count, number}",
+  "chat.shell.openChannelInfo": "{name}、チャンネル情報を開く",
+  "chat.shell.openConversationInfo": "{name}、会話情報を開く",
+  "chat.dmAgents.count": "エージェント {count, number}",
   "chat.dmAgents.panel": "この会話のエージェント",
   "chat.dmAgents.openDm": "1対1を開く",
   "chat.dmAgents.answerAll": "タグなしでも答える",

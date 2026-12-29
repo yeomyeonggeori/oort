@@ -1,4 +1,7 @@
 {
+  "chat.composer.placeholderPlace": "在 {name} 傳訊息",
+  "chat.composer.placeholderPerson": "傳訊息給 {name}",
+  "chat.composer.placeholderGroup": "傳訊息給 {name} 與其他{count, number}人",
   "chat.typing.one": "{name} 正在輸入",
   "chat.typing.two": "{name}、{second} 正在輸入",
   "chat.typing.many": "{name} 與其他{count, number}人正在輸入",
@@ -19,6 +22,10 @@
   "chat.pressMenu.back": "返回",
   "chat.thread.replies": "回覆",
   "chat.thread.inDm": "與{name}的對話",
+  "chat.thread.placeWithAgents": "{place}，代理 {count, number}",
+  "chat.shell.openChannelInfo": "{name}，開啟頻道資訊",
+  "chat.shell.openConversationInfo": "{name}，開啟對話資訊",
+  "chat.dmAgents.count": "代理 {count, number}",
   "chat.dmAgents.panel": "此對話中的代理",
   "chat.dmAgents.openDm": "開啟私訊",
   "chat.dmAgents.answerAll": "不用標記也回答",

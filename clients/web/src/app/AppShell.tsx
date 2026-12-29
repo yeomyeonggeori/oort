@@ -10,6 +10,7 @@ import {
 } from "@/lib/realtime";
 import { DecisionStageHost } from "@/features/decisionStage/DecisionStageHost";
 import { SessionProvider, type SignOutOptions } from "@/app/session";
+import { MainAgentProvider } from "@/features/common/DmAgentTag";
 import { HiddenProvider } from "@/features/moderation/HiddenProvider";
 import {
   ROUTE_REGION_DOM_ID,
@@ -70,6 +71,7 @@ import { DesktopNotifications } from "@/features/notifications/DesktopNotificati
 import { ApprovalsLiveSync } from "@/features/inbox/ApprovalsLiveSync";
 import { WorkConfirmationsLiveSync } from "@/features/inbox/useWorkConfirmations";
 import { ReadStateLiveSync } from "@/features/workspace/ReadStateLiveSync";
+import { DmMembersLiveSync } from "@/features/workspace/DmMembersLiveSync";
 import { WorkspaceDefaultAppearanceSync } from "@/features/workspace/WorkspaceDefaultAppearanceSync";
 import { HuddleChannelListSync } from "@/features/huddles/HuddleChannelListSync";
 import { HuddleHotkeys } from "@/features/huddles/HuddleHotkeys";
@@ -410,6 +412,7 @@ export function AppShell({
       }}
     >
       {/* 내가 신고한 글을 가리는 목록(ADR-0241 D5). 글과 배너가 서는 모든 자리보다 바깥이어야 답이 오기 전에 한 번도 비치지 않는다. */}
+      <MainAgentProvider workspaceId={session.member.workspaceId} selfId={session.member.id} enabled={!stress}>
       <HiddenProvider enabled={!stress}>
       {/* 연결 상태 모델은 앱에 하나다(#5220). 위의 connStatus(`?agentwork=` 덮어쓰기까지 거친 값)를 읽으므로
        * 세션 공급자 **안**에 서고, 쓰기 게이트(`useOffline`)와 연결 카드·띠가 모두 이 한 벌을 읽는다. */}
@@ -619,6 +622,8 @@ export function AppShell({
           <WorkspaceDefaultAppearanceSync workspaceId={session.member.workspaceId} />
           {/* 사이드바 줄의 「통화 중」 표지를 개인 채널의 허들 신호로 다시 읽는다(#2766). */}
           {!stress && <HuddleChannelListSync />}
+          {/* DM 참여자가 바뀌었다는 신호가 오면 대화 목록(열어 둔 대화면 명부 · 에이전트 자리도)을 다시 읽는다(#8126). */}
+          {!stress && <DmMembersLiveSync />}
           {/* ⌘/Ctrl+Shift+H 시작 · 참가 · 나가기, ⌘/Ctrl+Shift+Space 마이크(#2766). 아무것도 그리지 않는다. */}
           <HuddleHotkeys />
           {!stress && <DockBadge />}
@@ -673,6 +678,7 @@ export function AppShell({
       </HuddleSessionProvider>
       </ConnectionProvider>
       </HiddenProvider>
+      </MainAgentProvider>
     </SessionProvider>
   );
 }

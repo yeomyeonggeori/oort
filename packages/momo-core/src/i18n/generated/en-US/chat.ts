@@ -1017,6 +1017,50 @@ export const catalog: MessageCatalog = {
       "value": "You're offline, so you can't send right now. Your draft stays here, and you can send it once you're connected."
     }
   ],
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 0,
+      "value": "Message "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "chat.composer.placeholderPerson": [
     {
       "type": 0,
@@ -1219,6 +1263,17 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn’t call it. Try again."
+    }
+  ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "Agents "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "chat.dmAgents.description": [
@@ -2793,6 +2848,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open channel info"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open conversation info"
+    }
+  ],
   "chat.shell.openProfile": [
     {
       "type": 0,
@@ -2890,6 +2965,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Write a reply"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.thread.replies": [

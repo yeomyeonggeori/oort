@@ -414,8 +414,8 @@ describe('입력창 레일 (#4620)', () => {
 
   it('아무도 가져가지 않은 채 유예(5분)를 넘은 사람 요청은 레일에서 빠진다 — 그 말은 메시지 아래 예외 줄이 한다', () => {
     rail([signalOf({queuePosition: 1})]);
-    // 칸은 예약돼 있고 줄은 없다. 「아직 받지 않았어요」를 레일과 예외 줄이 다르게 말하는 순간이 없다.
-    expect(screen.getByTestId('composer-rail')).toBeTruthy();
+    // 줄도 빈 칸도 없다. 「아직 받지 않았어요」를 레일과 예외 줄이 다르게 말하는 순간이 없다.
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
     expect(screen.queryByTestId('composer-working')).toBeNull();
   });
 

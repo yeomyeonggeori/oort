@@ -1401,6 +1401,18 @@ export const catalog: MessageCatalog = {
       "value": "Voir"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "Ouvrir le 1:1"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le 1:1. Réessayez."
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1487,6 +1499,62 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "La même invitation a été réutilisée"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "Changer qui peut appeler"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "Activer dans les réglages de l’espace"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "Moi seulement"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "Activez d’abord l’inscription personnelle de connexions externes dans les réglages de l’espace"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas encore créer d’invitations personnelles"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "Qui peut appeler · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "Toute l’équipe"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "En attente d’approbation dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
     }
   ],
   "hostedAgents.invite.teamAi": [

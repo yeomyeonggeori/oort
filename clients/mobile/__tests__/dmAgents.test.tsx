@@ -11,8 +11,8 @@ import {
 import {modalLowered} from './fixtures/moreMenu';
 import {installAppClock, jsonResponse, SHELL_WAIT_TEST_TIMEOUT_MS} from './testkit';
 
-// 에이전트가 함께 있는 대화 (#8126, ADR-0217 증보 3). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 처음부터 에이전트가 둘인 대화로 잰다: 사람의 이름 · 얼굴이 서고
-// 에이전트는 이름표로 서는 것, 보는 중에 들어오고 나가면 그 자리에서 바뀌는 것, 이름을 누르면 뜨는 판. 이름표의 폭과 자리는 `headerSize.test.tsx` 가 잰다.
+// 에이전트가 함께 있는 대화 (#8126, ADR-0217 증보 4). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 처음부터 에이전트가 둘인 대화로 잰다: 사람의 이름 · 얼굴이 서고
+// 에이전트는 대표 얼굴과 수로 서는 것, 보는 중에 들어오고 나가면 그 자리에서 바뀌는 것, 대표 단추로 여는 판. 대표 얼굴과 수의 폭과 자리는 `headerSize.test.tsx` 가 잰다.
 
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 beforeEach(() => {
@@ -52,9 +52,9 @@ function agentsServer(rooms: Room[] = [DUO, ALONE, TRIO, MINE], {modes = {[ROUTE
 }
 const inRow = (id: string) => within(screen.getByTestId(`home-row-${id}`));
 const tagOf = (at: {queryAllByTestId: typeof screen.queryAllByTestId}) =>
-  ['dm-agent-tag-name', 'dm-agent-tag-more'].map(id => at.queryAllByTestId(id, HIDDEN)[0]?.props.children ?? null);
+  at.queryAllByTestId('dm-agent-count', HIDDEN)[0]?.props.children ?? null;
 const head = () => within(screen.getByTestId('conversation-header', HIDDEN));
-const named = () => String(head().getByTestId('dm-agents-button').props.accessibilityLabel);
+const named = () => String(head().getByTestId('conversation-info-button', HIDDEN).props.accessibilityLabel);
 const written = () => screen.getByTestId('composer-input').props.value;
 const asks = () => screen.getByTestId('composer-placeholder', HIDDEN);
 
@@ -73,32 +73,32 @@ async function openPanel(id = 'dm-duo', state = agentsServer()) {
 }
 
 describe('이름과 얼굴', () => {
-  it('홈의 줄: 사람의 이름 뒤에 이름표가 서고, 같은 사람과의 두 대화는 이름표와 낭독으로 갈린다. 「3명」은 없다', async () => {
+  it('홈의 줄: 사람의 이름 뒤에 대표 얼굴과 수가 서고, 같은 사람과의 두 대화는 대표 얼굴과 수와 낭독으로 갈린다. 「3명」은 없다', async () => {
     await openHome(agentsServer());
     await waitFor(() => expect(rowIds()).toHaveLength(4));
-    const seen = (id: string) => [inRow(id).getByTestId('home-row-name').props.children, ...tagOf(inRow(id))];
-    // 마지막으로 말한 에이전트가 앞이다. 명부의 차례로는 배송 길잡이가 먼저다.
-    expect(seen('dm-duo')).toEqual(['백지안', '코메토', '+1']);
-    expect(seen('dm-jian')).toEqual(['백지안', null, null]);
+    const seen = (id: string) => [inRow(id).getByTestId('home-row-name').props.children, tagOf(inRow(id))];
+    expect(inRow('dm-duo').queryByText('코메토', HIDDEN)).toBeNull();
+    expect(seen('dm-duo')).toEqual(['백지안', 2]);
+    expect(seen('dm-jian')).toEqual(['백지안', null]);
     // 셋 이상이면 사람의 이름과 사람의 수다.
-    expect(seen('dm-trio')).toEqual(['백지안, 윤서우 · 3명', '코메토', null]);
-    // 사람이 나뿐이면 지금처럼 에이전트의 이름들이고 이름표가 없다.
-    expect(seen('dm-mine')).toEqual(['배송 길잡이, 코메토 · 3명', null, null]);
+    expect(seen('dm-trio')).toEqual(['백지안, 윤서우 · 3명', 1]);
+    // 사람이 나뿐이어도 함께 있는 에이전트는 수로 표시한다.
+    expect(seen('dm-mine')).toEqual(['나', 2]);
     const spoken = (id: string) => String(screen.getByTestId(`home-row-${id}`).props.accessibilityLabel);
     expect(spoken('dm-duo')).toContain('다이렉트 메시지 백지안, 배송 길잡이, 코메토 함께');
     expect(spoken('dm-jian')).not.toContain('함께');
   });
 
-  it('연 대화: 머리와 입력칸이 사람을 부르고, 얼굴은 그 사람의 대화 정보를 연다', async () => {
+  it('연 대화: 머리와 입력칸이 사람을 부르고, 이름은 그 사람의 대화 정보를 연다', async () => {
     await enter('dm-duo');
     await waitFor(() => expect(head().queryByTestId('dm-agents-button')).not.toBeNull());
-    expect(named()).toBe('백지안, 배송 길잡이, 코메토 함께');
-    expect(within(head().getByTestId('dm-agents-button')).getByText('백지안', HIDDEN)).toBeTruthy();
-    expect(tagOf(head())).toEqual(['코메토', '+1']);
+    expect(named()).toContain('백지안, 배송 길잡이, 코메토 함께');
+    expect(within(head().getByTestId('conversation-info-button')).getByText('백지안', HIDDEN)).toBeTruthy();
+    expect(tagOf(head())).toEqual(2);
     expect(asks()).toHaveTextContent(/^백지안에게 메시지 보내기/);
-    const face = head().getByTestId('conversation-title-face-button');
-    expect(face.props.accessibilityLabel).toBe('백지안 프로필 열기');
-    fireEvent.press(face);
+    expect(head().getByTestId('dm-agents-button').props.accessibilityLabel).toBe('에이전트 2');
+    expect(head().queryByText('코메토', HIDDEN)).toBeNull();
+    fireEvent.press(head().getByTestId('conversation-info-button'));
     expect(await screen.findByTestId('conversation-info-name')).toHaveTextContent('백지안');
     expect(screen.queryByTestId('dm-agents-panel')).toBeNull();
   });
@@ -106,26 +106,26 @@ describe('이름과 얼굴', () => {
   it('보는 중에 들어오고 나가면 머리가 바로 따라간다. 연 순간의 이름에 머물지 않는다', async () => {
     const state = agentsServer();
     const {client} = launch(state, {conversation: {channelId: 'dm-duo', title: '연 순간의 이름'}});
-    await waitFor(() => expect(named()).toBe('백지안, 배송 길잡이, 코메토 함께'));
+    await waitFor(() => expect(named()).toContain('백지안, 배송 길잡이, 코메토 함께'));
     expect(screen.queryByText('연 순간의 이름', HIDDEN)).toBeNull();
     const now = async (others: string[]) => {
       state.rooms[0].others = others;
       await act(async () => void (await client.refetchQueries()));
     };
     await now([JIAN, COMETTO]);
-    await waitFor(() => expect(named()).toBe('백지안, 코메토 함께'));
-    expect(tagOf(head())).toEqual(['코메토', null]);
+    await waitFor(() => expect(named()).toContain('백지안, 코메토 함께'));
+    expect(tagOf(head())).toEqual(1);
     await now([JIAN, ROUTE, COMETTO]);
-    await waitFor(() => expect(tagOf(head())).toEqual(['코메토', '+1']));
-    // 마지막 에이전트가 나가면 이름표도 판도 없는 그 사람과의 대화다.
+    await waitFor(() => expect(tagOf(head())).toEqual(2));
+    // 마지막 에이전트가 나가면 대표 얼굴과 수도 판도 없는 그 사람과의 대화다.
     await now([JIAN]);
     await waitFor(() => expect(head().queryByTestId('dm-agents-button')).toBeNull());
-    expect(tagOf(head())).toEqual([null, null]);
+    expect(tagOf(head())).toEqual(null);
     expect(asks()).toHaveTextContent(/^백지안에게/);
   });
 });
 
-describe('이름을 누르면 뜨는 판', () => {
+describe('대표 단추로 여는 판', () => {
   it('함께 있는 에이전트가 모두 한 줄씩이고, 「1:1 열기」는 그 에이전트와의 대화로 간다', async () => {
     const {state} = await openPanel();
     const panel = within(screen.getByTestId('dm-agents-panel'));
@@ -141,7 +141,7 @@ describe('이름을 누르면 뜨는 판', () => {
     expect(screen.queryByTestId('dm-agents-panel')).toBeNull();
   });
 
-  it('내보내기는 그 자리에서 한 번 묻는다. 취소는 아무것도 보내지 않고, 내보내면 이름표에서도 빠진다', async () => {
+  it('내보내기는 그 자리에서 한 번 묻는다. 취소는 아무것도 보내지 않고, 내보내면 대표 얼굴과 수에서도 빠진다', async () => {
     const {state} = await openPanel();
     const gone = () => state.calls.filter(call => call.method === 'DELETE' && call.path.includes('/dm-agents/'));
     const ask = () => fireEvent.press(screen.getByTestId('dm-agents-evict-cometto'));
@@ -155,7 +155,7 @@ describe('이름을 누르면 뜨는 판', () => {
     await act(async () => fireEvent.press(screen.getByTestId('dm-agent-evict-confirm')));
     await waitFor(() => expect(screen.getAllByTestId(/^dm-agents-row-/)).toHaveLength(1));
     expect(gone().map(call => call.path.split('/').at(-1))).toEqual([COMETTO]);
-    expect(tagOf(head())).toEqual(['배송 길잡이', null]);
+    expect(tagOf(head())).toEqual(1);
   });
 
   it('에이전트 추가: 고르면 글 없이 부르고 그 줄이 「승인 기다리는 중」이 된다. 입력칸은 건드리지 않는다', async () => {
@@ -204,7 +204,8 @@ describe('이름을 누르면 뜨는 판', () => {
   it('사람이 셋 이상이면 스위치가 없다', async () => {
     await openPanel('dm-trio', agentsServer(undefined, {modes: {[COMETTO]: 'called_only'}, changeable: false}));
     // 이름 안의 수는 사람의 수 하나다. 에이전트까지 센 다른 수를 덧붙여 읽지 않는다.
-    expect(named()).toBe('백지안, 윤서우 · 3명, 코메토 함께');
+    expect(named()).toContain('백지안, 윤서우 · 3명, 코메토 함께');
+    expect(named()).toContain('대화 정보 열기');
     expect(screen.queryByTestId('dm-agents-answer-all')).toBeNull();
     expect(screen.getByTestId('dm-agents-add')).toBeTruthy();
   });
@@ -242,12 +243,12 @@ describe('이름으로 찾기', () => {
     expect(screen.getAllByTestId('search-person-jian')).toHaveLength(1);
     expect(await find('나간')).toEqual(['dm-gone']);
     expect(await find('아무도 아닌 이름')).toEqual([]);
-    // 이름표의 이름으로도 찾는다. 앞의 셋만 서고 나머지는 「더 보기」 뒤다: 여기서는 에이전트 자신의 줄이 첫째다.
+    // 에이전트 이름으로도 찾는다. 앞의 셋만 서고 나머지는 「더 보기」 뒤다: 여기서는 에이전트 자신의 줄이 첫째다.
     expect(await find('코메토')).toEqual(['dm-duo', 'dm-trio']);
 
     await find('도윤');
     await act(async () => fireEvent.press(screen.getByTestId('search-room-dm-hidden')));
-    await waitFor(() => expect(asks()).toHaveTextContent(/^강도윤, 문태경/));
+    await waitFor(() => expect(asks()).toHaveTextContent('강도윤 외 1명에게 메시지 보내기'));
     // 열면 숨김이 풀린다.
     await waitFor(() => expect(sent(state, 'DELETE', '/closure').map(call => call.path)).toEqual([expect.stringContaining('/channels/dm-hidden/closure')]));
   });

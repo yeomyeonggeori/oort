@@ -35,7 +35,7 @@ export interface PickerItem {
   kind: 'channel' | 'private' | 'dm';
   /** 1:1 의 얼굴(`dmFace`). */
   faceId: string | null;
-  /** 이름 뒤에 이름표로 서는 에이전트들과, 그들까지 말하는 낭독 이름(#8126). 이름 거르기도 낭독 이름으로 한다. */
+  /** 이름 뒤에 대표 얼굴과 수로 서는 에이전트들과, 그들까지 말하는 낭독 이름(#8126). 이름 거르기도 낭독 이름으로 한다. */
   agentIds?: readonly string[];
   spoken?: string;
 }
@@ -160,7 +160,7 @@ function PickerBody({
               leadingWidth={AVATAR_SIZE}
               leadingAlign="center"
               title={item.title}
-              titleNote={item.agentIds === undefined ? undefined : <RowAgentTag channelId={item.id} agentIds={item.agentIds} directory={directory} />}
+              titleNote={item.agentIds === undefined ? undefined : <RowAgentTag agentIds={item.agentIds} directory={directory} />}
               accessibilityLabel={item.spoken}
               detail={item.subtitle}
               selected={selectedId !== null && item.id === selectedId}

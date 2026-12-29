@@ -1,11 +1,10 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Browser, Page } from "playwright";
-import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
-import { browserLaunchBlocked } from "@/testing/agentSandbox";
+import type { Browser, BrowserContext, Page } from "playwright";
+import { compileTokensCss, ENGINES } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, serveStaticAssets, setColorScheme, type StaticServerHandle } from "@/testing/browserRig";
 import { APPEARANCE_SECTION_ID } from "./appearanceSections";
 
 /**
@@ -23,25 +22,12 @@ import { APPEARANCE_SECTION_ID } from "./appearanceSections";
  * 3. 영어 화면(`en-US`)에서도 건너뛰기 줄 알약 이름과 실제 도착한 묶음 제목이 모두 같은지 잰다.
  */
 
-const require_ = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = join(HERE, "../../../..");
 const SRC = join(WEB_ROOT, "src");
 const CORE_SRC = join(WEB_ROOT, "../../packages/momo-core/src");
 
-function chromiumMissing(): string | null {
-  const blocked = browserLaunchBlocked();
-  if (blocked !== null) return blocked;
-  try {
-    const exe = (require_("playwright") as typeof import("playwright")).chromium.executablePath();
-    return existsSync(exe) ? null : exe;
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
-  }
-}
-
-const missing = chromiumMissing();
-if (missing !== null) console.warn(`appearance jump bar browser test: Playwright chromium missing (${missing})`);
+const HAS_CHROMIUM = ENGINES.includes("chromium");
 
 function collectSourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -118,8 +104,9 @@ void boot();
 `;
 
 type Assets = { js: string; css: string };
-let assets: Assets | null = null;
+let staticServer: StaticServerHandle | null = null;
 let browser: Browser | null = null;
+let sharedContext: BrowserContext | null = null;
 
 async function buildAssets(): Promise<Assets> {
   const esbuild = await import("esbuild");
@@ -132,6 +119,7 @@ async function buildAssets(): Promise<Assets> {
       sourcefile: "appearanceJumpBar.harness.tsx",
     },
     bundle: true,
+    minify: true,
     write: false,
     outfile: "appearance-jump-bar-harness.js",
     format: "iife",
@@ -170,34 +158,14 @@ async function buildAssets(): Promise<Assets> {
   return { js, css };
 }
 
-beforeAll(async () => {
-  if (missing !== null) return;
-  assets = await buildAssets();
-  const playwright = await import("playwright");
-  browser = await playwright.chromium.launch();
-}, 120_000);
-
-afterAll(async () => {
-  await browser?.close();
-  browser = null;
-}, 30_000);
-
-async function openScene(opts: {
-  theme: "light" | "dark";
-  locale: "ko-KR" | "en-US";
-  viewport: { width: number; height: number };
-}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const context = await browser!.newContext({ viewport: opts.viewport, reducedMotion: "reduce" });
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
-  const boot = JSON.stringify({ locale: opts.locale });
-  await page.setContent(
-    `<!doctype html>
-    <html data-theme="${opts.theme}">
+function sceneHtml(theme: "light" | "dark", locale: "ko-KR" | "en-US"): string {
+  const boot = JSON.stringify({ locale });
+  return `<!doctype html>
+    <html data-theme="${theme}">
     <head>
       <meta charset="utf-8">
-      <style>html,body,#root{margin:0;height:100%;overflow:hidden;font-family:-apple-system,sans-serif}#root{display:flex;flex-direction:column}${assets!.css}</style>
+      <link rel="stylesheet" href="/styles.css">
+      <style>html,body,#root{margin:0;height:100%;overflow:hidden;font-family:-apple-system,sans-serif}#root{display:flex;flex-direction:column}</style>
     </head>
     <body>
       <div id="root"></div>
@@ -220,11 +188,52 @@ async function openScene(opts: {
           window.__appearanceJumpOpts = ${boot};
         })();
       </script>
+      <script src="/harness.js"></script>
     </body>
-    </html>`,
-    { waitUntil: "domcontentloaded" }
-  );
-  await page.addScriptTag({ content: assets!.js });
+    </html>`;
+}
+
+beforeAll(async () => {
+  if (!HAS_CHROMIUM) return;
+  const assets = await buildAssets();
+  staticServer = await serveStaticAssets((pathname, url) => {
+    if (pathname === "/harness.js") {
+      return { body: assets.js, contentType: "application/javascript; charset=utf-8" };
+    }
+    if (pathname === "/styles.css") {
+      return { body: assets.css, contentType: "text/css; charset=utf-8" };
+    }
+    if (pathname === "/") {
+      const theme = url.searchParams.get("theme") === "dark" ? "dark" : "light";
+      const locale = url.searchParams.get("locale") === "en-US" ? "en-US" : "ko-KR";
+      return { body: sceneHtml(theme, locale), contentType: "text/html; charset=utf-8" };
+    }
+    return null;
+  });
+  browser = await acquireBrowser("chromium");
+  sharedContext = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+}, 120_000);
+
+afterAll(async () => {
+  await sharedContext?.close();
+  sharedContext = null;
+  await browser?.close();
+  browser = null;
+  await staticServer?.close();
+  staticServer = null;
+}, 30_000);
+
+async function openScene(opts: {
+  theme: "light" | "dark";
+  locale: "ko-KR" | "en-US";
+  viewport: { width: number; height: number };
+}): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
+  const page = await sharedContext!.newPage();
+  await page.setViewportSize(opts.viewport);
+  await page.emulateMedia({ colorScheme: opts.theme, reducedMotion: "reduce" });
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err instanceof Error ? err.message : String(err)));
+  await page.goto(`${staticServer!.origin}/?theme=${opts.theme}&locale=${opts.locale}`, { waitUntil: "domcontentloaded" });
   try {
     await page.waitForFunction(
       () => Boolean((window as unknown as { __appearanceJumpReady?: boolean }).__appearanceJumpReady),
@@ -232,7 +241,7 @@ async function openScene(opts: {
       { timeout: 10_000 }
     );
   } catch (err) {
-    await context.close();
+    await page.close();
     throw new Error(
       `appearance jump bar harness did not boot. pageerror=${JSON.stringify(errors)} ${
         err instanceof Error ? err.message : String(err)
@@ -240,26 +249,40 @@ async function openScene(opts: {
     );
   }
   if (errors.length > 0) {
-    await context.close();
+    await page.close();
     throw new Error(`appearance jump bar pageerror: ${errors.join("; ")}`);
   }
   // 지연 청크 카드(이 세팅 · 내 테마)의 실제 첫 컨트롤이 DOM에 설 때까지 기다린다.
   await page.locator('[data-testid="this-setting-export"]').waitFor({ timeout: 10_000 });
   await page.locator('[data-testid="my-themes-create"]').waitFor({ timeout: 10_000 });
-  return { page, errors, close: () => context.close() };
+  return { page, errors, close: () => page.close() };
 }
 
-describe.skipIf(missing !== null)("모양 건너뛰기 줄 — 실제 컴포넌트(Chromium) 겹침 · 자판 · 포인터 · 영어 일치", () => {
+describe.skipIf(!HAS_CHROMIUM)("모양 건너뛰기 줄 — 실제 컴포넌트(Chromium) 겹침 · 자판 · 포인터 · 영어 일치", () => {
   it("밝게·어둡게 × 넓은 폭(1280)·중간 폭(720)·좁은 폭(390)에서 겹침·가로 넘침 0건이고 자판·포인터로 처음/마지막 묶음에 도착한다", async () => {
-    for (const theme of ["light", "dark"] as const) {
-      for (const viewport of [
-        { width: 1280, height: 800 },
-        { width: 720, height: 640 },
-        { width: 390, height: 844 },
-      ]) {
-        const label = `${theme}@${viewport.width}`;
-        const { page, errors, close } = await openScene({ theme, locale: "ko-KR", viewport });
-        try {
+    const { page, errors, close } = await openScene({
+      theme: "light",
+      locale: "ko-KR",
+      viewport: { width: 1280, height: 800 },
+    });
+    try {
+      for (const theme of ["light", "dark"] as const) {
+        await setColorScheme(page, theme);
+        for (const viewport of [
+          { width: 1280, height: 800 },
+          { width: 720, height: 640 },
+          { width: 390, height: 844 },
+        ]) {
+          const label = `${theme}@${viewport.width}`;
+          await page.setViewportSize(viewport);
+          await page.evaluate(() => {
+            (document.activeElement as HTMLElement | null)?.blur();
+            const vp = document.querySelector<HTMLElement>("[data-settings-scroll-viewport]");
+            if (vp) vp.scrollTop = 0;
+            return new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+            );
+          });
           // 1. 실제 컴포넌트 배치 · 겹침 · 가로 넘침 검사
           const layout = await page.evaluate((firstSectionId) => {
             const vp = document.querySelector<HTMLElement>("[data-settings-scroll-viewport]")!;
@@ -401,10 +424,10 @@ describe.skipIf(missing !== null)("모양 건너뛰기 줄 — 실제 컴포넌�
           ).toBe(true);
 
           expect(errors, `${label} pageerror`).toEqual([]);
-        } finally {
-          await close();
         }
       }
+    } finally {
+      await close();
     }
   }, 120_000);
 

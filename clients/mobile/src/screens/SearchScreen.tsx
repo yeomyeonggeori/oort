@@ -280,8 +280,8 @@ export default function SearchScreen({
     [mayBrowse, browse.data, groups.channels, trimmed],
   );
 
-  // 대화의 이름과, 그 뒤에 이름표로 서는 에이전트들(#8126). 낭독은 모두의 이름을 말한다.
-  const namedDm = useCallback(
+  // 대화의 이름과, 그 뒤에 대표 얼굴과 수로 서는 에이전트들(#8126). 낭독은 모두의 이름을 말한다.
+  const namedRoom = useCallback(
     (channel: Channel): {title: string; agentIds?: string[]; spoken?: string} => {
       const label = channelLabelParts(formatMessage, channel, directory, member.id);
       const spoken = labelSpoken(formatMessage, label, directory);
@@ -297,18 +297,19 @@ export default function SearchScreen({
       if (channel === undefined) continue;
       tiles.push({
         channelId: channel.id,
-        ...namedDm(channel),
+        ...namedRoom(channel),
         kind: channel.kind === 'dm' ? 'dm' : channel.kind === 'private' ? 'private' : 'channel',
         faceId: dmFace(channel, directory, member.id)?.id ?? null,
       });
     }
     return tiles;
-  }, [recents.conversations, groups, directory, member.id, namedDm]);
+  }, [recents.conversations, groups, directory, member.id, namedRoom]);
 
   const pickerItems = useMemo<PickerItem[]>(() => {
     const channels: PickerItem[] = groups.channels
       .map(channel => ({
         id: channel.id,
+        ...namedRoom(channel),
         title: channel.name ?? formatMessage('search.row.fallbackTitle'),
         subtitle: formatMessage(
           channel.kind === 'private' ? 'search.picker.channelPrivate' : 'search.picker.channelPublic',
@@ -322,7 +323,7 @@ export default function SearchScreen({
         const peer = dmPeer(dm, directory, member.id);
         return {
           id: dm.id,
-          ...namedDm(dm),
+          ...namedRoom(dm),
           subtitle: formatMessage(peer?.kind === 'agent' ? 'search.picker.agent' : 'search.picker.dm'),
           kind: 'dm' as const,
           faceId: dmFace(dm, directory, member.id)?.id ?? null,
@@ -330,7 +331,7 @@ export default function SearchScreen({
       })
       .sort((a, b) => a.title.localeCompare(b.title, 'ko'));
     return [...channels, ...dms];
-  }, [groups, directory, member.id, formatMessage, byChannelName, namedDm]);
+  }, [groups, directory, member.id, formatMessage, byChannelName, namedRoom]);
 
   const scope = useMemo(() => {
     if (scopeId === null) return null;
@@ -799,6 +800,7 @@ function HomeBody(view: SearchViewProps): React.JSX.Element {
         <>
           {suggestedChannels.length > 0 ? (
             <SuggestedChannels
+              directory={view.directory}
               title={formatMessage('search.suggest.channels')}
               channels={suggestedChannels}
               onOpen={channel => view.onOpenSuggestedChannel?.(channel)}
@@ -893,6 +895,7 @@ function AllBody(view: SearchViewProps): React.JSX.Element {
           <FeedWell testID="search-card-channels">
             {channels.shown.map(match => (
               <ChannelRow
+                directory={view.directory}
                 key={match.channel.id}
                 id={match.channel.id}
                 name={match.name}
@@ -1071,6 +1074,7 @@ function ChannelsBody(view: SearchViewProps): React.JSX.Element {
       contentContainerStyle={{paddingBottom: view.clearance}}
       renderItem={({item}) => (
         <ChannelRow
+          directory={view.directory}
           id={item.channel.id}
           name={item.name}
           isPrivate={item.channel.kind === 'private'}

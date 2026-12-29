@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
+import {
+  cancelWorkspaceChannelsRefresh,
+  scheduleWorkspaceChannelsRefresh,
+} from "@/features/workspace/DmMembersLiveSync";
 
 // =============================================================================
 // 사이드바의 「통화 중」 표지를 살아 있게 한다 (#2766, ADR-0122 증보 D-H6).
@@ -19,8 +23,6 @@ import { useSession } from "@/app/session";
 // 아무것도 그리지 않는다.
 // =============================================================================
 
-const DEBOUNCE_MS = 250;
-
 export function HuddleChannelListSync() {
   const { session, workspaceId, realtime } = useSession();
   const client = useQueryClient();
@@ -28,15 +30,9 @@ export function HuddleChannelListSync() {
 
   useEffect(() => {
     if (!realtime?.subscribeHuddleSignals) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    const owner = Symbol("huddle-channel-list-sync");
     let firstResync = true;
-    const refresh = () => {
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        void client.invalidateQueries({ queryKey: ["channels", workspaceId] });
-      }, DEBOUNCE_MS);
-    };
+    const refresh = () => scheduleWorkspaceChannelsRefresh(client, workspaceId, owner);
     const off = realtime.subscribeHuddleSignals(selfId, {
       onSignal: refresh,
       onResync: () => {
@@ -49,7 +45,7 @@ export function HuddleChannelListSync() {
     });
     return () => {
       off();
-      if (timer !== null) clearTimeout(timer);
+      cancelWorkspaceChannelsRefresh(client, workspaceId, owner);
     };
   }, [realtime, selfId, workspaceId, client]);
 

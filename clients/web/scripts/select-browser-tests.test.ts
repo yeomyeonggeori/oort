@@ -18,6 +18,7 @@ const spaTests = [
   "src/features/getApp/getApp.browser.test.ts",
   "src/features/hostedAgents/agentInvite.browser.test.ts",
   "src/features/hostedAgents/dotsBring.browser.test.ts",
+  "src/features/hostedAgents/inviteScope.browser.test.ts",
   "src/features/hostedAgents/museBring.browser.test.ts",
   "src/features/huddles/HuddlePanel.browser.test.ts",
   "src/features/sidebar/WorkspaceRail.multi.browser.test.ts",

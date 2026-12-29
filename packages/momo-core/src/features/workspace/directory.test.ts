@@ -149,7 +149,7 @@ describe("channelLabelParts · DM 이름 해석", () => {
   });
 });
 
-// #8126 (ADR-0217 증보 3). 에이전트가 든 대화는 사람의 이름과 얼굴이고, 에이전트는 이름표로 따로 나온다. 처음부터 둘 이상을 잰다.
+// #8126 (ADR-0217 증보 3). 에이전트가 든 대화는 사람의 이름과 얼굴이고, 에이전트는 대표 얼굴과 수로 따로 나온다. 처음부터 둘 이상을 잰다.
 describe("에이전트가 든 대화의 이름", () => {
   const id = (n: number) => `00000000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
   const [YUN, MUN, COM, DOT, MUS, HER] = [1, 2, 11, 12, 13, 14].map(id) as [string, string, string, string, string, string];
@@ -173,7 +173,7 @@ describe("에이전트가 든 대화의 이름", () => {
       expect(dmFace(dm(ids), dir, ME)).toBe(yun);
       expect(labelRecipientKind(parts)).toBe("person");
     }
-    // 이름표를 못 그리는 자리는 함께 말한다. 같은 사람과의 대화 둘이 이 말로만 갈린다.
+    // 대표 얼굴과 수를 못 그리는 자리는 함께 말한다. 같은 사람과의 대화 둘이 이 말로만 갈린다.
     expect(channelLabel(ko, dm([ME, YUN, COM]), dir, ME)).toBe("윤서, 코메토 함께");
     expect(channelLabel(ko, dm([ME, YUN, COM, DOT]), dir, ME)).toBe("윤서, 코메토, 닷츠 함께");
     expect(channelLabel(en, dm([ME, YUN, COM]), dir, ME)).toBe("윤서, with 코메토");
@@ -192,12 +192,24 @@ describe("에이전트가 든 대화의 이름", () => {
     expect(label([ME, YUN, MUN])).toEqual({ text: "윤서, 문태경 · 3명", handle: null, isAgent: false, kind: "group", group: { names: "윤서, 문태경", count: 3 } });
   });
 
-  it("사람이 나뿐이면 지금처럼 에이전트들의 이름과 수이고 이름표가 없다", () => {
+  it("나와 에이전트들만 있으면 이름은 나이고 명단은 따로다", () => {
     const parts = label([ME, COM, DOT]);
-    expect(parts).toMatchObject({ text: "코메토, 닷츠 · 3명", group: { names: "코메토, 닷츠", count: 3 } });
-    expect(parts.agents).toBeUndefined();
-    expect(channelLabel(ko, dm([ME, COM, DOT]), dir, ME)).toBe("코메토, 닷츠 · 3명");
+    expect(parts).toMatchObject({ text: "나", agents: [com, dot] });
+    expect(channelLabel(ko, dm([ME, COM, DOT]), dir, ME)).toBe("나, 코메토, 닷츠 함께");
+    // 「나에 메시지 보내기」가 되지 않는다.
+    expect(labelRecipientKind(parts)).toBe("person");
+    // 소개 문구가 세는 수도 이름과 같다: 에이전트는 사람으로 세지 않는다.
+    expect(parts.group?.count).toBe(1);
+    expect(dmPeopleCount(dmGroupFacts(dm([ME, COM, DOT]), dir)!)).toBe(1);
+  });
+
+  it("채널은 추가 권한에 관계없이 해당 채널에 있는 활성 에이전트만 센다", () => {
+    const room = { ...dm([]), id: "ROOM", kind: "public", name: "배송" } as Channel;
+    const roster = makeDirectory([{ ...dot, channelIds: ["room"] }, com, { ...yun, channelIds: ["room"] }]);
+    const parts = channelLabelParts(ko, room, roster, ME);
+    expect(parts.agents?.map((one) => one.id)).toEqual([DOT]);
     expect(labelRecipientKind(parts)).toBe("place");
+    expect(labelName(parts)).toBe("배송");
   });
 
   it("에이전트와의 1:1 · 사람끼리의 1:1 · 채널은 이 판정 밖이다", () => {

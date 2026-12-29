@@ -1,23 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type Channel, type Message, type RosterMember } from "../../lib/api";
+import { ApiError, type Channel, type RosterMember } from "../../lib/api";
 import { makeDirectory } from "../workspace/directory";
 import * as settings from "../settings/api";
 import {
   callDmAgent,
   canAddDmAgent,
   dmAgentCallErrorKey,
-  dmAgentLead,
-  dmAgentLeadOf,
   dmAgentPicks,
-  dmAgentsInOrder,
   dmAgentsWaiting,
-  dmAgentTagText,
   dmAnswerSwitch,
   dmPanelAgents,
+  representativeAgent,
   fetchDmAgentSeats,
-  noteDmAgentLead,
   setDmAnswerSwitch,
-  watchDmAgentLeads,
   type DmAgentSeat,
 } from "./dmAgents";
 
@@ -30,51 +25,28 @@ const [com, dot, mus] = ["com", "dot", "mus"].map((id) => agent(id)) as [RosterM
 const directory = makeDirectory([me, yun, mun, com, dot, mus]);
 const dm = (memberIds: string[], over: Partial<Channel> = {}): Channel => ({ id: "dm", workspaceId: "ws", kind: "dm", muted: false, memberIds, ...over });
 
-let seq = 0;
-const say = (authorMemberId: string, over: Partial<Message> = {}) => ({ authorMemberId, type: "text" as const, seq: ++seq, ...over }) as Message;
-const line = (event: string, id: string) => say("yun", { type: "system", props: { kind: "dm_agent_membership", event, agent_member_id: id } });
-
 afterEach(() => vi.restoreAllMocks());
 
-describe("이름표의 차례", () => {
-  it("앞에 서는 것은 마지막으로 말한 에이전트다. 사람 · 시스템 줄 · 도구 기록 · 스레드의 답 · 나간 에이전트는 세지 않는다", () => {
-    const rows = [say("com"), say("dot"), say("yun"), say("com", { type: "tool_call" }), say("com", { rootId: "root" }), line("answer_mode", "com"), say("mus")];
-    expect(dmAgentLead([com, dot], rows)).toBe("dot");
-    // 읽은 글의 차례가 뒤섞여 있어도 seq가 정한다. id의 큰 글자와 작은 글자는 같다.
-    expect(dmAgentLead([com, dot], [...rows].reverse())).toBe("dot");
-    expect(dmAgentLead([agent("COM"), dot], [say("Com")])).toBe("com");
+describe("대표 얼굴", () => {
+  const team = agent("team", { defaultIdentity: true });
+  it("내가 고른 에이전트가 팀 기본 신원과 명단 첫 자리보다 앞선다", () => {
+    expect(representativeAgent([dot, team, com], "COM")).toBe(com);
   });
-
-  it("말한 적이 없으면 먼저 들어온 에이전트, 그것도 모르면 명단의 차례다", () => {
-    const rows = [line("joined", "dot"), line("joined", "com"), say("yun")];
-    expect(dmAgentLead([com, dot], rows)).toBe("dot");
-    // 나갔다 다시 들어온 것은 나중 자리다.
-    expect(dmAgentLead([com, dot], [...rows, line("removed", "dot"), line("joined", "dot")])).toBe("com");
-    expect(dmAgentLead([com, dot], [say("yun")])).toBeNull();
-    expect(dmAgentsInOrder([com, dot, mus], "DOT").map((one) => one.id)).toEqual(["dot", "com", "mus"]);
-    expect(dmAgentsInOrder([com, dot], null)).toEqual([com, dot]);
-    // 앞에 세울 에이전트가 이미 나갔으면 명단 그대로다.
-    expect(dmAgentsInOrder([com, dot], "mus")).toEqual([com, dot]);
+  it("계정을 바꾸면 앞 계정의 선택과 발화자를 기억하지 않고 현재 명단에서 고른다", () => {
+    expect(representativeAgent([dot, team, com], "com", "dot")).toBe(dot);
+    const current = [dot, team, com].map((member) => ({ ...member, workspaceId: "other" }));
+    expect(representativeAgent(current, undefined)).toBe(current[1]);
   });
-
-  it("하나면 이름, 둘이면 +1, 넷이면 +3이다", () => {
-    expect(dmAgentTagText([com])).toEqual({ name: "com", more: null });
-    expect(dmAgentTagText([com, dot])).toEqual({ name: "com", more: "+1" });
-    expect(dmAgentTagText([com, dot, mus, agent("her")])).toEqual({ name: "com", more: "+3" });
+  it("내가 고른 에이전트가 여기 없거나 아직 모르면 팀 기본 신원이다", () => {
+    for (const choice of ["mus", null, undefined]) expect(representativeAgent([dot, team], choice)).toBe(team);
   });
-
-  it("대화가 알게 된 앞자리를 목록이 함께 읽는다. 모르는 답은 아는 것을 지우지 않는다", () => {
-    const heard = vi.fn();
-    const stop = watchDmAgentLeads(heard);
-    noteDmAgentLead("Room", "Dot");
-    noteDmAgentLead("room", "dot");
-    noteDmAgentLead("room", null);
-    expect(dmAgentLeadOf("ROOM")).toBe("dot");
-    expect(dmAgentLeadOf("other")).toBeNull();
-    expect(heard).toHaveBeenCalledTimes(1);
-    stop();
-    noteDmAgentLead("room", "com");
-    expect(heard).toHaveBeenCalledTimes(1);
+  it("둘 다 없으면 명단 순서이고 명부에 없는 자리는 세지 않는다", () => {
+    const seated = dmPanelAgents(dm(["me", "yun", "hidden", "dot", "com"]), directory, "me");
+    expect(seated).toEqual([dot, com]);
+    expect(representativeAgent(seated, "hidden")).toBe(dot);
+  });
+  it("보이는 에이전트가 없으면 대표도 없다", () => {
+    expect(representativeAgent(dmPanelAgents(dm(["me", "yun", "hidden"]), directory, "me"), "com")).toBeNull();
   });
 });
 

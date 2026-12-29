@@ -291,4 +291,31 @@ describe("MemberRow: the default identity (#6826)", () => {
       host = null;
     }
   });
+
+  it("개인(classification=personal) 외부 비서는 callableBy가 everyone이어도 주인에게 「○○ · 나만」, 남에게는 주인 이름만 적는다 (#8092)", () => {
+    const me = member({ id: ME, displayName: "박서연", handle: "seoyeon", role: "owner" });
+    const other = member({ id: PEER, displayName: "이도현", handle: "dohyun", role: "member" });
+    const mine = member({
+      id: AGENT,
+      kind: "agent",
+      displayName: "뮤즈",
+      handle: "seoyeon-muse",
+      ownerHumanId: ME,
+      brain: "external",
+      executionPlace: "external_connection",
+      classification: "personal",
+      classificationStatus: "classified",
+      callableBy: "everyone",
+    });
+    const theirs = { ...mine, id: "00000000-0000-7000-8000-000000000104", handle: "dohyun-muse", ownerHumanId: PEER };
+    const roster = [me, other, mine, theirs];
+    const ownEl = render(mine, "connected", roster);
+    expect(subtitle(ownEl)).toBe("@seoyeon-muse · 박서연 · 나만");
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    host = null;
+    const peerEl = render(theirs, "connected", roster);
+    expect(subtitle(peerEl)).toBe("@dohyun-muse · 이도현");
+  });
 });

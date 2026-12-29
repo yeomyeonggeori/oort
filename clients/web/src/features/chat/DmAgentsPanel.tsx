@@ -1,4 +1,5 @@
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, LogOut, Plus } from "lucide-react";
 import { agentNameParts } from "@momo/core/features/agents/agentOwner";
 import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
@@ -9,7 +10,6 @@ import {
   dmAgentPicks,
   dmAgentsWaiting,
   dmAnswerSwitch,
-  dmPanelAgents,
   fetchDmAgentSeats,
   setDmAnswerSwitch,
 } from "@momo/core/features/agents/dmAgents";
@@ -18,28 +18,27 @@ import { removeDmAgent, uuidEq, type Channel, type Message, type RosterMember } 
 import type { Directory } from "@momo/core/features/workspace/directory";
 import { ConfirmStage } from "@/design/ui/confirm-dialog";
 import { IconButton } from "@/design/ui/icon-button";
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { type DialogFocusTarget } from "@/design/ui/dialog";
 import { Switch } from "@/design/ui/switch";
 import { AgentPickList, AgentsPanelRow } from "@/features/agents/AgentPickList";
-import { useHeadTitle } from "@/features/chat/ChannelHead";
+import { DmAgentTag } from "@/features/common/DmAgentTag";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import {
+  cancelWorkspaceChannelsRefresh,
+  scheduleDmSeatsRefresh,
+} from "@/features/workspace/DmMembersLiveSync";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 
 // =============================================================================
-// 대화 머리의 이름을 누르면 바로 아래에 뜨는 판 (#8126, 확정 시안 2 B, ADR-0217 증보 3). 폰의 판과 같은 순서이고 무엇이 서는지는 코어(`dmAgents.ts`)가
-// 정한다.
-//
+// 대표 얼굴과 수를 누르면 단추 아래에 뜨는 판 (#8126, ADR-0217 증보 4).
 //   에이전트마다 한 줄   얼굴 · 이름 · 「1:1 열기」 · 내보내기(그 자리에서 한 번 묻는다)
 //   에이전트 추가        고르는 목록이 이 판에서 펴지고, 고르면 끝이다. 글 없이 부르는 길이 없는 서버면 입력칸에 `@이름`을 남긴다
 //   태그 없이도 답하기   에이전트가 여럿이어도 하나이고 모두에게 적용된다. 바꿀 수 없는 대화와 옛 서버에는 없다
 //
-// 사람의 프로필은 여기에 없다. 얼굴과 ⋮ 메뉴가 연다.
-//
-// 에이전트가 아직 없는 대화에는 이름에 붙은 판이 없고, ⋮ 메뉴의 「에이전트 추가」가 이 판을 고르는 목록에서 바로 연다(`DmAgentsDoor`). 그래서 모든 대화의 머리에
-// 하나가 서 있다: 목록도 부름도 둘로 갈리지 않고, 마지막 에이전트가 나가도 초점을 돌려보낼 자리가 남는다.
+// 채널은 기존 멤버 추가 창의 에이전트 탭을 연다. DM의 스위치와 내보내기는 없다.
 // =============================================================================
 
 /** ⋮ 메뉴가 쥐는 손. 고르는 목록을 바로 열고, 닫히면 초점이 `opener` 로 돌아간다. */
@@ -50,24 +49,20 @@ export interface DmAgentsDoor {
 type Stage = { kind: "agents" } | { kind: "pick" } | { kind: "remove"; agent: RosterMember };
 const AGENTS: Stage = { kind: "agents" };
 
-export function DmAgentsHeadName({
+export function DmAgentsButton({
   workspaceId,
   channel,
   directory,
   selfId,
   messages,
   membershipRevision,
-  label,
-  face,
-  mayAct,
-  anchorRef,
+  agents,
+  onAddChannel,
   onChanged,
   onSeedMention,
   focusComposer,
   focusMenu,
   doorRef,
-  alone,
-  children,
 }: {
   workspaceId: string;
   channel: Channel;
@@ -77,26 +72,17 @@ export function DmAgentsHeadName({
   messages: readonly Message[];
   /** 들어옴 · 나감 · 답하는 방식이 바뀐 줄들. 값이 바뀌면 스위치를 다시 읽는다. */
   membershipRevision: string;
-  /** 단추의 낭독 이름(`labelSpoken`). */
-  label: string;
-  /** 상태를 말할 사람. 사람이 하나가 아니면 `null`이다. */
-  face: RosterMember | null;
-  mayAct: boolean;
-  /** 판이 붙는 곳: 이름 알약 전체. */
-  anchorRef: RefObject<HTMLElement | null>;
+  agents: readonly RosterMember[];
+  onAddChannel?: (opener: HTMLButtonElement, onClose: () => void) => void;
   /** 명단이 바뀌었다. 대화와 명부를 다시 읽는다. */
   onChanged: () => Promise<unknown>;
   /** 옛 서버: 입력칸에 부름을 남긴다. */
   onSeedMention: (agent: RosterMember) => void;
   /** 부름을 입력칸에 남겼거나, 마지막 에이전트를 내보내 이 판이 사라질 때 초점이 갈 곳. */
   focusComposer: () => void;
-  /** 판을 연 채로 마지막 에이전트가 나가 이름의 단추가 사라졌을 때 초점이 갈 곳: ⋮ 단추. */
+  /** 판을 연 채로 마지막 에이전트가 나가 판이 닫혔을 때 초점이 갈 곳: ⋮ 단추. */
   focusMenu: () => void;
   doorRef?: Ref<DmAgentsDoor>;
-  /** 함께 있는 에이전트가 없는 대화의 이름. 하던 일(프로필 열기)을 그대로 한다. */
-  alone: ReactNode;
-  /** 보이는 이름과 이름표. */
-  children: ReactNode;
 }) {
   const formatMessage = useFormatMessage();
   const [open, setOpen] = useState(false);
@@ -111,33 +97,45 @@ export function DmAgentsHeadName({
   // ⋮ 메뉴로 열었으면 온 곳. 「뒤로」와 Esc가 앞 단계가 아니라 그리로 돌아간다.
   const [opener, setOpener] = useState<DialogFocusTarget | null>(null);
   const switchId = useId();
-  const title = useHeadTitle(face, label, mayAct);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [addingChannel, setAddingChannel] = useState(false);
+  const isDm = channel.kind === "dm";
   const dm = useOpenDm();
 
-  // 줄의 차례는 명단 그대로다: 이름표처럼 말한 차례를 따르면 판이 열려 있는 동안 줄이 손 밑에서 바뀐다.
-  const agents = useMemo(() => dmPanelAgents(channel, directory, selfId), [channel, directory, selfId]);
   const removable = useMemo(() => removableDmAgents(channel, directory), [channel, directory]);
   // 판을 열기 전에 읽어 둔다: 연 뒤에 줄이 끼어들어 판이 움직이지 않게. 아픈 서버면 스위치만 서지 않는다.
   const seats = useGuardedCachedQuery({
     queryKey: ["dm-agent-seats", workspaceId, channel.id],
     queryFn: () => fetchDmAgentSeats(workspaceId, channel.id),
-    enabled: agents.length > 0,
+    enabled: isDm && agents.length > 0,
     keepPrevious: true,
     retry: false,
   });
   // 명단이나 방식이 바뀌면 다시 읽는다. 그동안에는 보이던 값 그대로다.
+  const queryClient = useQueryClient();
   const { refetch: readSeats } = seats;
   const readAt = useRef(membershipRevision);
   useEffect(() => {
-    if (readAt.current === membershipRevision) return;
+    if (!isDm || readAt.current === membershipRevision) return;
     readAt.current = membershipRevision;
-    void readSeats();
-  }, [membershipRevision, readSeats]);
-  const answers = wanted ?? dmAnswerSwitch(seats.data);
+    const owner = Symbol("dm-agents-panel-seats");
+    scheduleDmSeatsRefresh(queryClient, workspaceId, channel.id, owner);
+    return () => cancelWorkspaceChannelsRefresh(queryClient, workspaceId, owner);
+  }, [isDm, membershipRevision, queryClient, workspaceId, channel.id]);
+  const answers = isDm ? wanted ?? dmAnswerSwitch(seats.data) : null;
+  const onlyMeLabel = formatMessage("hostedAgents.invite.scopePersonal");
   const picks = useMemo(
-    () => dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent)),
-    [channel, directory, selfId, messages, sent]
+    () => isDm ? dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent), onlyMeLabel) : [],
+    [isDm, channel, directory, selfId, messages, sent, onlyMeLabel]
   );
+
+  const canAdd = isDm ? canAddDmAgent(picks) : onAddChannel !== undefined;
+  const addChannel = () => {
+    if (!trigger.current || !onAddChannel) return;
+    setOpen(false);
+    setAddingChannel(true);
+    onAddChannel(trigger.current, () => setAddingChannel(false));
+  };
 
   // 판 안에서 단계가 바뀌거나 부른 줄이 글로 바뀌면 누르던 단추가 사라진다. 초점을 다음 자리로 옮긴다(내보내기의 확인은 스스로 취소를 잡는다).
   useEffect(() => {
@@ -157,7 +155,7 @@ export function DmAgentsHeadName({
   useEffect(() => {
     if (leftWhileAsking) goTo(AGENTS, "button");
   }, [leftWhileAsking]);
-  // 보여 줄 것이 없어지면(마지막 에이전트나 상대가 나갔다) 빈 판을 남기지 않고 바로 걷는다. 돌아갈 이름의 단추도 함께 사라졌으니 초점은 ⋮로 보낸다.
+  // 보여 줄 것이 없어지면(마지막 에이전트나 상대가 나갔다) 빈 판을 남기지 않고 바로 걷는다. 판을 연 단추가 사라지므로 초점은 ⋮로 보낸다.
   // 다른 대화로 옮긴 것이면 이 판이 통째로 바뀌어 여기에 오지 않는다: 초점을 끌어오지 않는다.
   const empty = stage.kind === "pick" ? picks.length === 0 : agents.length === 0;
   useEffect(() => {
@@ -180,7 +178,7 @@ export function DmAgentsHeadName({
   );
   const back = () => {
     if (busy !== null) return;
-    if (opener !== null) {
+    if (opener !== null || agents.length === 0) {
       setOpen(false);
       return;
     }
@@ -243,10 +241,28 @@ export function DmAgentsHeadName({
     setWanted(null);
   }
 
-  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
+  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent, { viewerId: selfId, onlyMeLabel });
   const failure = error ?? dm.error?.message ?? null;
   const addLabel = formatMessage("hostedAgents.quickAdd.mentionAddRow");
 
+  const plus = agents.length === 0;
+  const label = plus ? addLabel : formatMessage("chat.dmAgents.count", { count: agents.length });
+  const buttonClass = "head-agents hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring";
+  if (plus && !canAdd && !open) return null;
+  const direct = plus && !isDm;
+  const button = (
+    <button
+      type="button"
+      ref={trigger}
+      data-testid={direct ? "add-channel-agent" : plus ? "dm-agents-plus" : "dm-agents-trigger"}
+      className={buttonClass}
+      aria-label={label}
+      {...(direct && { "aria-expanded": addingChannel, onClick: addChannel })}
+    >
+      {plus ? <Plus aria-hidden="true" /> : <DmAgentTag agents={agents} header />}
+    </button>
+  );
+  if (direct) return button;
   return (
     <Popover
       open={open}
@@ -254,42 +270,26 @@ export function DmAgentsHeadName({
         // 앞에 열었을 때의 단계와 실패는 다음 열기까지 따라오지 않는다. 닫히는 동안에는 보이던 그대로다.
         if (next) {
           toComposer.current = false;
-          goTo(AGENTS);
+          goTo(plus ? { kind: "pick" } : AGENTS);
           setOpener(null);
           dm.clearError();
         }
         setOpen(next);
       }}
     >
-      <PopoverAnchor virtualRef={anchorRef as RefObject<HTMLElement>} />
-      {agents.length === 0 ? (
-        alone
-      ) : (
-        <h1 className="channel-head-title flex min-w-0 items-center" title={title}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              data-testid="dm-agents-trigger"
-              aria-label={label}
-              className="head-name-button press flex min-w-0 items-center gap-1 rounded-sm text-ink focus-visible:focus-ring"
-            >
-              {children}
-            </button>
-          </PopoverTrigger>
-        </h1>
-      )}
+      <PopoverTrigger asChild>{button}</PopoverTrigger>
       {!empty && (
         <PopoverContent
           ref={content}
           align="start"
-          sideOffset={8}
+          sideOffset={14}
           opener={opener}
-          aria-label={opener === null ? formatMessage("chat.dmAgents.panel") : addLabel}
+          aria-label={!plus && opener === null ? formatMessage("chat.dmAgents.panel") : addLabel}
           data-testid="dm-agents-panel"
           data-stage={stage.kind}
           className={stage.kind === "remove" ? "agents-panel p-0" : "agents-panel p-2"}
           onEscapeKeyDown={(event) => {
-            if (stage.kind === "agents" || opener !== null) {
+            if (stage.kind === "agents" || plus || opener !== null) {
               if (busy !== null) event.preventDefault();
               return;
             }
@@ -300,6 +300,7 @@ export function DmAgentsHeadName({
             if (busy !== null) event.preventDefault();
           }}
           onCloseAutoFocus={(event) => {
+            if (addingChannel) event.preventDefault();
             if (toComposer.current) {
               toComposer.current = false;
               event.preventDefault();
@@ -365,7 +366,7 @@ export function DmAgentsHeadName({
                         </span>
                         <span className="shrink-0 text-meta font-semibold text-signal-text">{formatMessage("chat.dmAgents.openDm")}</span>
                       </AgentsPanelRow>
-                      {removable.some((other) => uuidEq(other.id, agent.id)) && (
+                      {isDm && removable.some((other) => uuidEq(other.id, agent.id)) && (
                         <IconButton
                           label={formatMessage("hostedAgents.invite.evictAria", { name: handle ? `${name} ${handle}` : name })}
                           tooltip={formatMessage("hostedAgents.invite.evict")}
@@ -381,10 +382,10 @@ export function DmAgentsHeadName({
                   );
                 })}
               </ul>
-              {canAddDmAgent(picks) && (
+              {canAdd && (
                 <AgentsPanelRow
                   data-testid="dm-agents-add"
-                  onClick={() => goTo({ kind: "pick" }, '[data-testid="dm-agents-pick-back"]')}
+                  onClick={!isDm ? addChannel : () => goTo({ kind: "pick" }, '[data-testid="dm-agents-pick-back"]')}
                   className="font-medium"
                 >
                   <span aria-hidden="true" className="flex size-control-sm shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink">

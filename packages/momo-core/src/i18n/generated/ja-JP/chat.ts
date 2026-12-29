@@ -3,6 +3,45 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "名にメッセージを送る"
+    }
+  ],
+  "chat.composer.placeholderPerson": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にメッセージを送る"
+    }
+  ],
+  "chat.composer.placeholderPlace": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "にメッセージを送る"
+    }
+  ],
   "chat.dmAgents.answerAll": [
     {
       "type": 0,
@@ -35,6 +74,17 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "呼べませんでした。もう一度お試しください。"
+    }
+  ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "エージェント "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "chat.dmAgents.here": [
@@ -203,6 +253,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、チャンネル情報を開く"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、会話情報を開く"
+    }
+  ],
   "chat.thread.inDm": [
     {
       "type": 1,
@@ -211,6 +281,21 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "さんとの会話"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": "、エージェント "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "chat.thread.replies": [

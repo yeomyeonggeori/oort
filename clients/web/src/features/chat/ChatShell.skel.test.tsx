@@ -9,6 +9,7 @@ import {
   type Ref,
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
@@ -239,16 +240,21 @@ async function mount(): Promise<HTMLElement> {
   const tree: ReactElement = createElement(
     SessionProvider,
     { value: sessionValue() },
+    // 참여자 신호의 다시 읽기(#8126)는 QueryClient 가 필요하다. 이 시험이 보는 것이 아니다.
     createElement(
-      MemoryRouter,
-      { initialEntries: ["/"] },
+      QueryClientProvider,
+      { client: new QueryClient() },
       createElement(
-        Routes,
-        null,
-        createElement(Route, {
-          path: "/",
-          element: createElement(ChatShell),
-        })
+        MemoryRouter,
+        { initialEntries: ["/"] },
+        createElement(
+          Routes,
+          null,
+          createElement(Route, {
+            path: "/",
+            element: createElement(ChatShell),
+          })
+        )
       )
     )
   );

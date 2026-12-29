@@ -778,8 +778,10 @@ describe("empty surface copy", () => {
     expect(emptyChannelCopy("dm", null, { count: 4, agentCount: 1 }).detail).toBe(
       "이 대화에 있는 3명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
     );
-    // 사람이 나뿐인 대화는 이름이 곧 에이전트들이라 모두 센다.
-    expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 2 }).detail).toContain("3명");
+    // 사람이 나뿐이면 수를 말하지 않는다. 머리의 이름도 「나」다.
+    expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 2 }).detail).toBe(
+      "사람은 나뿐이에요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
+    );
     expect(emptyChannelCopy("dm", null, { count: 3, agentCount: 0 }).detail).toBe(
       "이 대화에 있는 3명이 함께 봐요."
     );

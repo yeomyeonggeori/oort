@@ -1,7 +1,7 @@
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { RosterMember } from "../../lib/api";
-import { agentOwnerName } from "../agents/agentOwner";
+import { agentOwnerBadge, agentOwnerName, isPersonalClassifiedAgent } from "../agents/agentOwner";
 import type { Directory } from "../workspace/directory";
 import {
   aiAgentLabels,
@@ -76,6 +76,22 @@ export function mentionAnnotation(
   if (member.kind !== "agent") return null;
   const c = classifyRosterAgent(member, viewerHumanId);
   const labels = aiAgentLabels(formatMessage, c);
+  const personal = isPersonalClassifiedAgent(member);
+  const onlyMe = formatMessage("hostedAgents.invite.scopePersonal");
+  // 개인(`classification: "personal"`) 외부 에이전트는 「○○ · 나만」(주인) / 「○○」(남)으로 시작하고 「팀원 누구나」로 덮어쓰지 않는다(#8092).
+  if (personal && c.cost !== "owner") {
+    const badge = agentOwnerBadge(member, directory, viewerHumanId, onlyMe);
+    const tail = c.brain === "external" ? formatMessage("aiHub.labels.external") : null;
+    const line = [badge, tail].filter(Boolean).join(" · ") || null;
+    if (line === null) return null;
+    return {
+      line,
+      lineStatusFirst: line,
+      badge: labels.mentionBadge,
+      locked: labels.lockedForViewer,
+      lockedHint: labels.lockedForViewer ? formatMessage(MENTION_LOCKED_HINT_KEY) : null,
+    };
+  }
   const owner = c.cost === "owner" || directory === undefined ? null : agentOwnerName(member, directory);
   const owned = (line: string | null) => [owner, line].filter(Boolean).join(" · ") || null;
   const line = owned(labels.mentionLine);

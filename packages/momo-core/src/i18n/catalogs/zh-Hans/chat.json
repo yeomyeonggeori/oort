@@ -1,4 +1,7 @@
 {
+  "chat.composer.placeholderPlace": "在 {name} 中发消息",
+  "chat.composer.placeholderPerson": "给 {name} 发消息",
+  "chat.composer.placeholderGroup": "给 {name} 和其他{count, number}人发消息",
   "chat.typing.one": "{name} 正在输入",
   "chat.typing.two": "{name}、{second} 正在输入",
   "chat.typing.many": "{name} 和其他{count, number}人正在输入",
@@ -19,6 +22,10 @@
   "chat.pressMenu.back": "返回",
   "chat.thread.replies": "回复",
   "chat.thread.inDm": "与{name}的对话",
+  "chat.thread.placeWithAgents": "{place}，智能体 {count, number}",
+  "chat.shell.openChannelInfo": "{name}，打开频道信息",
+  "chat.shell.openConversationInfo": "{name}，打开对话信息",
+  "chat.dmAgents.count": "智能体 {count, number}",
   "chat.dmAgents.panel": "此对话中的智能体",
   "chat.dmAgents.openDm": "打开私聊",
   "chat.dmAgents.answerAll": "不用标记也回答",
