@@ -4275,7 +4275,7 @@ function TimelineInner({
   // 연결 상태를 따라 뒤집힌다(#4783). 자리를 비우지 않고 다른 뷰로 바꿔 끼워도 안 된다: iOS 가 내용 컨테이너를 잃는다
   // (`refresh.tsx` 의 `PullHeaderSlot`).
   const {refreshControl, scrollProps, notice, refreshing: pulledFrom, begin: beginRefresh, pull, pulling} = usePullRefresh(
-    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled, inset: contentTopInset},
+    onRefresh ?? noRefresh, 'timeline-refresh', {resetKey: channelId, enabled: pullEnabled, inset: contentTopInset, place: 'talkPull'},
   );
   // 맨 아래에서 끌어올려 새로고침(#8097). `onRefresh` 가 있으면 **늘** 받는다: 위 당김(`pullEnabled`)은 연결돼 있으면 이전 글을 끝까지 읽은 뒤에야 켜지는데,
   // 맨 아래는 이전 글과 무관하다. 요청 · 햅틱 · 상한 · 실패 안내는 위 당김과 한 벌이다.

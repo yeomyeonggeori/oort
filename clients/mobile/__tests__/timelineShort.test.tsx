@@ -249,11 +249,11 @@ describe('당김 로더는 스크롤뷰의 내용을 빼앗지 않는다 (#8126)
   it('손 없이 위로 넘친 것은 당김이 아니다: 새 줄이 밀려 올라오는 동안 로더가 비치지 않는다', async () => {
     mount({messages: rows(2)});
     await enter(WINDOW.height);
-    reportScroll(-130, WINDOW.height);
+    reportScroll(-60, WINDOW.height);
     expect(loader()).toBeNull();
-    // 반대쪽: 손으로 당기면 선다. 위의 null 이 「아예 못 서서」가 아니다.
+    // 반대쪽: 손으로 당기면 선다. 위의 null 이 「아예 못 서서」가 아니다. 새로고침이 서는 거리(70)에는 못 미친다.
     fingerDown();
-    reportScroll(-130, WINDOW.height);
+    reportScroll(-60, WINDOW.height);
     expect(loader()).not.toBeNull();
     const opacity = () => StyleSheet.flatten(loader()?.props.style as object as {opacity?: number}).opacity;
     expect(opacity()).toBeGreaterThan(0.9);

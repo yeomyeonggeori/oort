@@ -97,7 +97,7 @@ export function conversationTailHeight(_fontScale?: number): number {
  */
 export function typingBottomOffset(fontScale: number, scrolledUp: boolean): number {
   if (scrolledUp) return 0;
-  return -Math.min(
+  return 0 - Math.min(
     CONV.composerTopAir,
     Math.max(0, typingSlotHeight(fontScale) - typingSlotHeight(1)),
   );
