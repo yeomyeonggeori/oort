@@ -88,7 +88,7 @@ import {
   type RosterMember,
 } from "@momo/core/lib/api";
 import { agentAiHeading, outsideModelLine } from "@momo/core/features/agents/agentModelLine";
-import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import { dmListedAgent } from "@momo/core/features/agents/dmAdmission";
 import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import {
@@ -557,7 +557,12 @@ export function AgentHubRoute() {
                       }
                     }}
                     viewerId={session.member.id}
-                    owner={agentOwnerName(agent, directoryQuery.directory)}
+                    owner={agentOwnerBadge(
+                      agent,
+                      directoryQuery.directory,
+                      session.member.id,
+                      formatMessage("hostedAgents.invite.scopePersonal")
+                    )}
                   />
                 );
               })}

@@ -29,14 +29,52 @@ export function agentOwnerName(agent: RosterMember, directory?: Directory): stri
 }
 
 /**
- * 에이전트의 이름과, 그 곁의 둘째 줄. 주인이 있으면 주인의 이름이다. 핸들은 이름이 같은 둘을 주인으로도 가를 수 없을 때에만 선다: 좁은 판에서는 앞의
- * 것이 남고 뒤의 것이 잘린다.
+ * 「나만」 이름표를 달 에이전트인가(#8092, ADR-0162 증보 18).
+ * 명부의 `classification`으로만 가른다: 옛 서버는 개인 바깥 연결에도 `callableBy: "everyone"`을 싣기 때문에 `callableBy`는 믿지 않는다.
  */
-export function agentNameParts(directory: Directory, agent: RosterMember): MemberNameParts {
+export function isPersonalClassifiedAgent(
+  agent: Pick<RosterMember, "classification" | "classificationStatus">
+): boolean {
+  return agent.classification === "personal" && agent.classificationStatus !== "pending";
+}
+
+/**
+ * 에이전트 이름 아래 둘째 줄 이름표(#8092).
+ * - 개인(`classification === "personal"`)이고 보는 사람이 주인이면 「○○ · 나만」(주인 이름을 모르면 「나만」).
+ * - 남에게는 서버가 준 주인 이름으로 지금 규칙대로 선다.
+ * - 팀으로 데려온 비서도 지금 규칙대로 주인 이름만, 코메토와 팀 러너 에이전트는 `null`이다.
+ */
+export function agentOwnerBadge(
+  agent: RosterMember,
+  directory: Directory | undefined,
+  viewerId: string | null | undefined,
+  onlyMeLabel: string
+): string | null {
+  const owner = agentOwnerName(agent, directory);
+  if (!isPersonalClassifiedAgent(agent)) return owner;
+  const ownerId = agent.ownerHumanId ?? agent.owner?.id;
+  const isOwner = viewerId != null && ownerId != null && uuidEq(ownerId, viewerId);
+  if (!isOwner) return owner;
+  return owner !== null ? `${owner} · ${onlyMeLabel}` : onlyMeLabel;
+}
+
+/**
+ * 에이전트의 이름과, 그 곁의 둘째 줄. 주인이 있으면 주인의 이름(내 개인 에이전트는 「○○ · 나만」)이다. 핸들은 이름이 같은 둘을
+ * 주인으로도 가를 수 없을 때에만 선다: 좁은 판에서는 앞의 것이 남고 뒤의 것이 잘린다.
+ */
+export function agentNameParts(
+  directory: Directory,
+  agent: RosterMember,
+  options?: { viewerId?: string | null; onlyMeLabel?: string }
+): MemberNameParts {
   const { name, handle } = memberNameParts(directory, agent.id, agent.displayName);
   const owner = agentOwnerName(agent, directory);
-  if (owner === null) return handle ? { name, handle } : { name };
+  const badge =
+    options?.onlyMeLabel !== undefined
+      ? agentOwnerBadge(agent, directory, options.viewerId, options.onlyMeLabel)
+      : owner;
+  if (badge === null) return handle ? { name, handle } : { name };
   const twin = (other: RosterMember) =>
     !uuidEq(other.id, agent.id) && other.displayName.trim().toLowerCase() === name.trim().toLowerCase() && agentOwnerName(other, directory) === owner;
-  return { name, handle: handle && directory.members.some(twin) ? `${handle} · ${owner}` : owner };
+  return { name, handle: handle && owner !== null && directory.members.some(twin) ? `${handle} · ${badge}` : badge };
 }

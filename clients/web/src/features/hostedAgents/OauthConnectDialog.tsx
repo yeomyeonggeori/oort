@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInRouterContext, type NavigateFunction } from "react-router-dom";
 import { Check, CircleAlert, Clock, Copy, Info, KeyRound, Link2 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
@@ -32,8 +33,12 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { ApiError } from "@momo/core/lib/api";
+import type { AgentInviteClassification } from "@momo/core/features/hostedAgents/agentInvite";
 import type { NumberedIdentity } from "@momo/core/features/hostedAgents/externalPresets";
-import { createHostedOauthConnection } from "@momo/core/features/hostedAgents/api";
+import {
+  createHostedOauthConnection,
+  personalExternalRegistrationQueryKey,
+} from "@momo/core/features/hostedAgents/api";
 import { hostedFailureMessage, type HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { hostedOauthWizard } from "@momo/core/features/hostedAgents/oauthWizard";
 import { agentPortEndpoint } from "@momo/core/features/hostedAgents/presets";
@@ -42,6 +47,12 @@ import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import { chatgptHref } from "./chatgptApp";
 import { ChoiceList } from "./ChoiceList";
 import { hostedListQueryKey, writeHostedListRow } from "./hostedCredentialScope";
+import {
+  InviteScopeRow,
+  RouterNavigateCapture,
+  useInviteScopeChoice,
+  WORKSPACE_REGISTRATION_SETTINGS_PATH,
+} from "./InviteScopeRow";
 import { OauthWaitPage, useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
 
 // =============================================================================
@@ -149,17 +160,20 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   next: OauthDoorNext | null;
   dots: DotsBring | null;
 }) {
-  const { workspaceId } = useSession();
+  const { workspaceId, session } = useSession();
   const client = useQueryClient();
   const offline = useOffline();
   const formatMessage = useFormatMessage();
   const locale = useLocaleService();
   const formId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const inRouter = useInRouterContext();
+  const navRef = useRef<NavigateFunction | null>(null);
   // 같은 틱에 두 번 눌러도 요청은 하나다(busy 단추는 다시 그린 뒤에야 누름을 막는다).
   const inFlight = useRef(false);
   const [picked, setPicked] = useState<Method>("address");
   const [method, setMethod] = useState<Method | undefined>(dots === null ? undefined : "address");
+  const [scope, setScope] = useState<AgentInviteClassification>("team");
   const [seed, setSeed] = useState(dots?.seed ?? null);
   const [again, setAgain] = useState(dots?.again ?? false);
   const [draft, setDraft] = useState({ displayName: seed?.displayName ?? "", handle: seed?.handle ?? "" });
@@ -171,6 +185,10 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   const [pasted, setPasted] = useState(resume !== null && dots === null);
   const [connection, setConnection] = useState(resume);
 
+  const scopeChoice = useInviteScopeChoice(dots !== null && connection === null);
+  const activeScope: AgentInviteClassification =
+    scopeChoice.visible && scopeChoice.personalEnabled && scope === "personal" ? "personal" : "team";
+
   const create = useMutation({
     mutationFn: async () => {
       let identity = { displayName: draft.displayName.trim(), handle: normalizeAgentHandle(draft.handle) };
@@ -179,8 +197,12 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
       let auto = seed !== null && identity.displayName === seed.displayName && identity.handle === seed.handle ? seed : null;
       for (let retries = SEED_RETRIES; ; retries -= 1) {
         try {
-          return { ...(await createHostedOauthConnection(workspaceId, identity)), identity };
+          const payload = activeScope === "personal" ? { ...identity, classification: "personal" as const } : identity;
+          return { ...(await createHostedOauthConnection(workspaceId, payload)), identity };
         } catch (error) {
+          if (error instanceof ApiError && error.code === "personal_external_connections_disabled") {
+            void client.invalidateQueries({ queryKey: personalExternalRegistrationQueryKey(workspaceId, session.member.id) });
+          }
           if (!(error instanceof ApiError && error.status === 409) || dots === null || auto === null || retries <= 0) throw error;
           auto = dots.next(auto);
           identity = { displayName: auto.displayName, handle: auto.handle };
@@ -242,6 +264,8 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   // 이름 · 핸들 거절은 띠가 아니라 그 칸 옆 오류다. 코드 없는 400은 일반 거절 문장이다.
   const refusal = error instanceof ApiError && error.status === 400 ? error.code : undefined;
   const refused = refusal === "hosted_oauth_disabled";
+  const personalDisabled = error instanceof ApiError && error.code === "personal_external_connections_disabled";
+  const personalUnsupported = activeScope === "personal" && refusal === "invalid_request";
   const nameRefused = refusal === "display_name_invalid";
   const handleRefused = refusal === "handle_invalid";
   const retryable = error !== null && !(error instanceof ApiError && error.status < 500);
@@ -251,6 +275,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   function restart() {
     create.reset();
     setMethod("address");
+    setScope("team");
     setConnection(null);
     setPasted(false);
     setCopied(false);
@@ -290,9 +315,13 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
 
   const failure = nameRefused || handleRefused
     ? null
-    : refused
-      ? formatMessage(dots === null ? "hostedAgents.oauthName.createFailed" : "hostedAgents.dots.serverClosed")
-      : error !== null ? hostedFailureMessage(formatMessage, "create", error) : null;
+    : personalDisabled
+      ? formatMessage("hostedAgents.invite.scopePersonalDisabled")
+      : personalUnsupported
+        ? formatMessage("hostedAgents.invite.scopePersonalUnsupported")
+        : refused
+          ? formatMessage(dots === null ? "hostedAgents.oauthName.createFailed" : "hostedAgents.dots.serverClosed")
+          : error !== null ? hostedFailureMessage(formatMessage, "create", error) : null;
 
   return (
     <DialogContent
@@ -304,6 +333,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
       data-testid="oauth-connect"
       data-step={view.step}
     >
+      {inRouter && <RouterNavigateCapture navRef={navRef} />}
       <div className="flex min-w-0 flex-wrap items-center gap-2 px-6 pt-4">
         <div className="onboarding-dots" aria-hidden="true">
           {stepKeys.map((key, index) => (
@@ -431,6 +461,27 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
                 data-testid="oauth-handle"
               />
             </Field>
+            {dots !== null && scopeChoice.visible && (
+              <div className="divide-y divide-line overflow-hidden rounded-lg bg-sheet">
+                <InviteScopeRow
+                  scope={activeScope}
+                  onChange={(next) => {
+                    setScope(next);
+                    if (personalDisabled || personalUnsupported) create.reset();
+                  }}
+                  choice={scopeChoice}
+                  busy={create.isPending}
+                  onOpenSettings={
+                    inRouter
+                      ? () => {
+                          onClose();
+                          navRef.current?.(WORKSPACE_REGISTRATION_SETTINGS_PATH);
+                        }
+                      : null
+                  }
+                />
+              </div>
+            )}
             {(dots === null || again) && (
               <DialogNote kind="scope" icon={<Info aria-hidden="true" className="size-4" />}>
                 {formatMessage("hostedAgents.oauthName.newAgentNote")}

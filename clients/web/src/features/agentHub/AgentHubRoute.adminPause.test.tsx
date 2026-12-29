@@ -228,7 +228,7 @@ describe("에이전트 목록의 둘째 줄 (#8092)", () => {
     mount(mkSession(OWNER, "한지후"), "cometto");
     const lines = () => [...document.querySelectorAll('[data-testid="agent-hub-row-line"]')].map((node) => node.textContent).sort();
     await waitFor(() => expect(lines()).toHaveLength(5));
-    expect(lines()).toEqual(["@admin-muse · 관리자", "@cometto", "@jihu-bot · 한지후", "@jihu-muse · 한지후", "@team-bot"]);
+    expect(lines()).toEqual(["@admin-muse · 관리자", "@cometto", "@jihu-bot · 한지후 · 나만", "@jihu-muse · 한지후", "@team-bot"]);
     await waitFor(() => expect(q("agent-hub-instructions")).not.toBeNull());
     expect(q("agent-hub-owner-summary")).toBeNull();
   });

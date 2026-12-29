@@ -22,7 +22,7 @@ import {
   canRequestChannelPersonalAgent,
   canViewTeamQuickAdd,
 } from "@momo/core/features/hostedAgents/quickAdd";
-import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import { applyKeyboardModality } from "@/design/focusModality";
 import { Button } from "@/design/ui/button";
@@ -99,9 +99,10 @@ function CandidateRow({
   /** This row just flipped to "멤버"; the panel decides where the caret goes. */
   onBecameMember: (memberId: string, rowEl: HTMLElement) => void;
 }) {
+  const { session } = useSession();
   const formatMessage = useFormatMessage();
   const isAgent = member.kind === "agent";
-  const owner = agentOwnerName(member, directory);
+  const owner = agentOwnerBadge(member, directory, session.member.id, formatMessage("hostedAgents.invite.scopePersonal"));
   const already = isChannelMember(member, channelId);
 
   // 낙관적 추가로 [추가] 버튼이 "멤버" 표시로 바뀌면 그 버튼은 언마운트되고

@@ -6,6 +6,7 @@ import {
   agentInviteChannelReasonKey,
   agentInviteKindName,
   agentInviteMinutesLeft,
+  agentInviteOwnerBadge,
   agentInvitePhase,
   agentInviteRows,
   knownAgentInviteBlock,
@@ -148,14 +149,22 @@ export function AgentInviteSection({
   return (
     <div className="flex flex-col gap-2">
       <ListGroup label={formatMessage("hostedAgents.invite.outsideGroup")} surface="sheet" testId="agent-invite-section">
-        {rows.map(({ invite, name }) => (
+        {rows.map(({ invite, name }) => {
+          const scopeBadge = agentInviteOwnerBadge(
+            invite,
+            directory,
+            session.member.id,
+            formatMessage("hostedAgents.invite.scopePersonal")
+          );
+          const subtitle = [scopeBadge, inviteRowLine(formatMessage, invite, now)].filter(Boolean).join(" · ");
+          return (
           <StaticListRow
             key={invite.id}
             data-testid="agent-invite-row"
             data-phase={agentInvitePhase(invite, now)}
             leading={<AgentBrandTile verifiedBrandBadge={null} size="sm" />}
             title={<span className="min-w-0 truncate font-semibold text-ink">{name}</span>}
-            subtitle={inviteRowLine(formatMessage, invite, now)}
+            subtitle={subtitle}
             trailing={
               <Button
                 type="button"
@@ -170,7 +179,8 @@ export function AgentInviteSection({
               </Button>
             }
           />
-        ))}
+          );
+        })}
         {kinds.map(({ kind, name, says, label, locked, because, busy, go }) => (
           <StaticListRow
             key={kind}

@@ -4,7 +4,6 @@ import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
 import {
-  HOSTED_AGENT_SCOPES,
   parseHostedConnection,
   type HostedAgentConnection,
   type HostedInvocationScope,
@@ -20,9 +19,11 @@ import {
   type HostedSeatWithdrawResult,
 } from "./seatRequest";
 import {
+  buildAgentInviteCreateBody,
   parseAgentInviteAnswer,
   parseAgentInviteList,
   parseAgentInviteWithCode,
+  type AgentInviteClassification,
   type AgentInviteDraft,
   type AgentInviteListResult,
   type AgentInviteResult,
@@ -128,6 +129,8 @@ export interface CreateHostedConnectionInput {
    */
   invocationScope?: HostedInvocationScope;
   subscriptionHarness?: SubscriptionHarnessWire;
+  /** ADR-0162 증보 18. 「나만」을 고른 때에만 `"personal"`을 싣는다. */
+  classification?: AgentInviteClassification;
 }
 
 /**
@@ -196,10 +199,13 @@ function oauthConnectionFailure(error: unknown): never {
 /** ADR-0162 OA1. Keep the 201 deadline on the connection for subsequent reads. */
 export async function createHostedOauthConnection(
   workspaceId: string,
-  { displayName, handle }: Pick<CreateHostedConnectionInput, "displayName" | "handle">
+  { displayName, handle, classification }: Pick<CreateHostedConnectionInput, "displayName" | "handle" | "classification">
 ) {
   const wire = await createHostedConnection(workspaceId, {
-    displayName, handle, authMode: "oauth",
+    displayName,
+    handle,
+    authMode: "oauth",
+    ...(classification === "personal" ? { classification: "personal" } : {}),
   }).catch(oauthConnectionFailure);
   const connection = parseHostedConnection(wire);
   const authorizationExpiresAtMs = num(wire, "authorizationExpiresAtMs");
@@ -641,17 +647,13 @@ function inviteCollection(workspaceId: string): string {
 export async function createAgentInvite(
   workspaceId: string,
   channelId: string,
-  { displayName, handle }: AgentInviteDraft,
+  draft: AgentInviteDraft,
   fullAccess = false,
-  isMyAssistant = false
+  isMyAssistant = false,
+  classification?: AgentInviteClassification
 ): Promise<AgentInviteWithCodeResult> {
   const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/agent-invites`;
-  const body = JSON.stringify({
-    displayName,
-    handle,
-    ...(fullAccess && { approvedScopes: HOSTED_AGENT_SCOPES }),
-    ...(isMyAssistant && { isMyAssistant }),
-  });
+  const body = JSON.stringify(buildAgentInviteCreateBody(draft, { fullAccess, isMyAssistant, classification }));
   const res = await seatExchange(path, { method: "POST", body });
   return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }

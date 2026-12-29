@@ -1,4 +1,4 @@
-import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
+import {agentOwnerBadge} from '@momo/core/features/agents/agentOwner';
 import type {RosterMember} from '@momo/core/lib/api';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {Directory} from '@momo/core/features/workspace/directory';
@@ -247,6 +247,7 @@ function SheetBody({
             <CandidateRow
               member={item}
               directory={directory}
+              viewerId={member.id}
               channelId={target.id}
               index={index}
               count={rows.length}
@@ -270,6 +271,7 @@ function SheetBody({
 function CandidateRow({
   member,
   directory,
+  viewerId,
   channelId,
   index,
   count,
@@ -279,6 +281,7 @@ function CandidateRow({
 }: {
   member: RosterMember;
   directory: Directory;
+  viewerId: string;
   channelId: string;
   index: number;
   count: number;
@@ -300,7 +303,12 @@ function CandidateRow({
   const reading = seatLine === 'loading';
   const seat = seatLine !== null && !reading ? formatMessage(seatLine.key, seatLine.values as never) : undefined;
   // 데려온 에이전트는 누구의 것인지도 말한다. 사람과 코메토에는 없다(#8092).
-  const owner = agentOwnerName(member, directory);
+  const owner = agentOwnerBadge(
+    member,
+    directory,
+    viewerId,
+    formatMessage('hostedAgents.invite.scopePersonal'),
+  );
   const base = [member.displayName, `@${member.handle}`, kind, owner].filter(Boolean).join(', ');
   const spoken = [base, dot?.label, seat, value].filter(Boolean).join(', ');
   return (

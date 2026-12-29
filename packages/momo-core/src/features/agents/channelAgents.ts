@@ -42,11 +42,14 @@ export function channelAgents(
   {
     waiting = new Set(),
     adding = new Set(),
+    onlyMeLabel,
   }: {
     /** 추가를 요청해 허락을 기다리는 내 에이전트. */
     waiting?: ReadonlySet<string>;
     /** 지금 넣고 있는 에이전트. 명부에는 먼저 적히지만, 서버가 받을 때까지는 여기 있는 것이 아니다. */
     adding?: ReadonlySet<string>;
+    /** 개인 에이전트 이름표(「나만」). 주면 내 개인 에이전트는 「○○ · 나만」이 된다. */
+    onlyMeLabel?: string;
   } = {}
 ): ChannelAgents {
   const viewer = memberFor(directory, selfId);
@@ -61,7 +64,12 @@ export function channelAgents(
   const picks: ChannelAgentPick[] = [];
   let adminOnly = false;
   const put = (member: RosterMember, state: DmAgentPick["state"], way: ChannelAgentWay | null) =>
-    picks.push({ member, state, way, handle: agentNameParts(directory, member).handle ?? null });
+    picks.push({
+      member,
+      state,
+      way,
+      handle: agentNameParts(directory, member, onlyMeLabel === undefined ? undefined : { viewerId: selfId, onlyMeLabel }).handle ?? null,
+    });
   for (const member of directory.members) {
     if (member.kind !== "agent" || member.status !== "active") continue;
     if (isChannelMember(member, channel.id) && !has(adding, member)) {

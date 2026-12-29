@@ -115,9 +115,10 @@ export function DmAgentsButton({
     void readSeats();
   }, [isDm, membershipRevision, readSeats]);
   const answers = isDm ? wanted ?? dmAnswerSwitch(seats.data) : null;
+  const onlyMeLabel = formatMessage("hostedAgents.invite.scopePersonal");
   const picks = useMemo(
-    () => isDm ? dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent)) : [],
-    [isDm, channel, directory, selfId, messages, sent]
+    () => isDm ? dmAgentPicks(channel, directory, selfId, dmAgentsWaiting(messages, Date.now(), sent), onlyMeLabel) : [],
+    [isDm, channel, directory, selfId, messages, sent, onlyMeLabel]
   );
 
   const canAdd = isDm ? canAddDmAgent(picks) : onAddChannel !== undefined;
@@ -232,7 +233,7 @@ export function DmAgentsButton({
     setWanted(null);
   }
 
-  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent);
+  const nameOf = (agent: RosterMember) => agentNameParts(directory, agent, { viewerId: selfId, onlyMeLabel });
   const failure = error ?? dm.error?.message ?? null;
   const addLabel = formatMessage("hostedAgents.quickAdd.mentionAddRow");
 
