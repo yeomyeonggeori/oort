@@ -280,6 +280,31 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     ]);
   });
 
+  it('개인(classification=personal) 외부 비서는 주인에게 「이서연 · 나만 · 외부 서비스」, 남에게는 「박도윤 · 외부 서비스」다', () => {
+    const personal = (handle: string, ownerHumanId: string) =>
+      member({
+        handle,
+        displayName: '뮤즈',
+        ownerHumanId,
+        brain: 'external',
+        callableBy: 'everyone',
+        executionPlace: 'external_connection',
+        classification: 'personal',
+        classificationStatus: 'classified',
+      });
+    composer([
+      member({id: VIEWER, kind: 'human', handle: 'seoyeon', displayName: '이서연'}),
+      member({id: OWNER, kind: 'human', handle: 'doyun', displayName: '박도윤'}),
+      personal('seoyeon-muse', VIEWER),
+      personal('doyun-muse', OWNER),
+    ]);
+    openSheet();
+    expect(screen.getAllByTestId('mention-agent-line').map(n => n.props.children)).toEqual([
+      '이서연 · 나만 · 외부 서비스',
+      '박도윤 · 외부 서비스',
+    ]);
+  });
+
   it('보조 줄과 칩은 코어가 만든 문장 그대로다 — 폰에 새 문장이 없다', () => {
     composer([human, teamKey, mineSub, otherSub, otherKey, pausedMine]);
     openSheet();

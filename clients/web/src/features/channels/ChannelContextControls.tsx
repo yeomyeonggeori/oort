@@ -12,7 +12,7 @@ import {
 } from "@momo/core/features/channels/memberPanel";
 import { canRemoveFromChannel } from "@momo/core/features/channels/memberRemove";
 import type { RailPhase } from "@momo/core/features/agents/activityRail";
-import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import type { ChannelAgentNow } from "@momo/core/features/agents/channelAgentNow";
 import type { ElapsedParts } from "@momo/core/features/agents/runPhase";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
@@ -614,7 +614,7 @@ function ChannelMemberList({
                 line={now.lines.get(member.id.toLowerCase())}
                 stale={now.stale}
                 duplicateName={duplicateAgentNames.has(member.displayName.trim())}
-                owner={agentOwnerName(member, directory)}
+                owner={agentOwnerBadge(member, directory, session.member.id, formatMessage("hostedAgents.invite.scopePersonal"))}
                 mayAct={mayAct}
                 nowMs={now.nowMs}
                 formatMessage={formatMessage}

@@ -4,12 +4,13 @@ import type {
   ChannelActionKey,
 } from '@momo/core/features/channels/actionModel';
 import type {ChannelMediaItem} from '@momo/core/features/attachments/channelMedia';
+import {agentOwnerBadge, isPersonalClassifiedAgent} from '@momo/core/features/agents/agentOwner';
 import {canAddDmAgent} from '@momo/core/features/agents/dmAgents';
 import {roleLabel, type RoleLabels} from '@momo/core/features/directory/model';
 import {agentInviteJosa} from '@momo/core/features/hostedAgents/agentInvite';
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
 import {memberFor, memberNameParts, missingMemberLabelKey, type Directory} from '@momo/core/features/workspace/directory';
-import type {Channel, RosterMember} from '@momo/core/lib/api';
+import {uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Animated,
@@ -128,6 +129,7 @@ export interface ConversationInfoPageProps {
   peer?: RosterMember | null;
   /** 상대가 내 개인 에이전트다(#8124). 관리하는 사람 대신 「나만 부를 수 있어요」를 말한다. */
   peerOnlyMine?: boolean;
+  selfMemberId?: string | null;
   /** DM 상대의 상태 점(머리의 점과 같은 코어 판정 — 화면이 한 번 하고 둘이 나눠 쓴다). */
   status?: PeerStatus | null;
   /** 한 줄 상태의 만료를 가르는 시각. */
@@ -227,6 +229,7 @@ function InfoBody({
   onClose,
   peer = null,
   peerOnlyMine = false,
+  selfMemberId = null,
   status = null,
   nowMs,
   roleLabels,
@@ -358,7 +361,18 @@ function InfoBody({
   const isAgent = peer?.kind === 'agent';
   // 팀이 함께 쓰는 코메토에는 주인이 없다(#8092).
   const ownable = isAgent && !isDefaultIdentity(peer);
-  const owner = peer?.ownerHumanId ? memberFor(directory, peer.ownerHumanId) : null;
+  const owner = peer ? memberFor(directory, peer.ownerHumanId ?? peer.owner?.id) : null;
+  const ownerName = owner?.displayName.trim() || peer?.owner?.displayName.trim() || null;
+  const personalOwner =
+    isAgent &&
+    peer !== null &&
+    isPersonalClassifiedAgent(peer) &&
+    selfMemberId !== null &&
+    uuidEq(peer.ownerHumanId ?? peer.owner?.id, selfMemberId);
+  const personalBadge =
+    personalOwner && peer !== null
+      ? agentOwnerBadge(peer, directory, selfMemberId, formatMessage('hostedAgents.invite.scopePersonal'))
+      : null;
   // 기본 신원(코메토)이 잠든 동안의 상태 글(#6826). 다른 사람 프로필 시트와 같은 판정이다.
   const asleepKey = peer ? defaultIdentityStatusKey(peer) : null;
   const kindWord = peer
@@ -403,6 +417,12 @@ function InfoBody({
               <>
                 <Text>{' · '}</Text>
                 <Text testID="conversation-info-role">{kindWord}</Text>
+              </>
+            ) : null}
+            {personalBadge !== null ? (
+              <>
+                <Text>{' · '}</Text>
+                <Text testID="conversation-info-personal-badge">{personalBadge}</Text>
               </>
             ) : null}
           </HeroMeta>
@@ -529,9 +549,15 @@ function InfoBody({
           {ownable ? (
             <ListRow
               leading={<RowIcon source={PROFILE_ICONS.user} />}
-              title={peerOnlyMine
-                ? formatMessage('timeline.emptyChannel.dmDetailOnlyMe')
-                : owner ? formatMessage('chat.info.owner', {name: owner.displayName}) : formatMessage('chat.info.ownerUnknown')}
+              title={
+                peerOnlyMine
+                  ? formatMessage('timeline.emptyChannel.dmDetailOnlyMe')
+                  : personalBadge !== null
+                    ? personalBadge
+                    : ownerName !== null
+                      ? formatMessage('chat.info.owner', {name: ownerName})
+                      : formatMessage('chat.info.ownerUnknown')
+              }
               testID="conversation-info-owner"
             />
           ) : null}

@@ -1,7 +1,8 @@
 import { Loader2, MessageSquare } from "lucide-react";
-import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import type { Directory } from "@momo/core/features/workspace/directory";
 import type { RosterMember } from "@momo/core/lib/api";
+import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { Avatar } from "@/features/timeline/MessageRow";
@@ -55,13 +56,14 @@ export function OutsideSeatRow({ member, directory, seats, offline, onAdded, onG
   onAdded?: (handle: string) => void;
   onGoToChannel: () => void;
 }) {
+  const { session } = useSession();
   const formatMessage = useFormatMessage();
   const seated = seats.seated(member.id);
   const pending = seats.pendingIds.has(member.id);
   const failure = seats.failures.get(member.id);
   const locked = offline && !seated;
   /** 두 사람이 같은 비서를 데려왔으면 이름만으로는 갈리지 않는다. 곁의 카드가 계정을 적는 그 줄이다. */
-  const owner = agentOwnerName(member, directory);
+  const owner = agentOwnerBadge(member, directory, session.member.id, formatMessage("hostedAgents.invite.scopePersonal"));
   const add = async () => {
     if (!locked && (await seats.add(member.id))) onAdded?.(member.handle);
   };

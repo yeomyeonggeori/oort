@@ -323,7 +323,13 @@ function channelRow(
     kind,
     targetId: channel.id,
     title: label.text,
-    handle: label.isAgent && person !== null ? agentNameParts(input.directory, person).handle ?? null : label.handle,
+    handle:
+      label.isAgent && person !== null
+        ? agentNameParts(input.directory, person, {
+            viewerId: input.selfMemberId,
+            onlyMeLabel: input.formatMessage('hostedAgents.invite.scopePersonal'),
+          }).handle ?? null
+        : label.handle,
     avatarMemberId: kind === 'dm' ? dmFace(channel, input.directory, input.selfMemberId)?.id ?? null : null,
     ...(agents.length > 0 ? {agentIds: agents.map(agent => agent.id)} : {}),
     isAgent: label.isAgent,
@@ -351,6 +357,7 @@ function agentRow(
   formatMessage: MessageService['formatMessage'],
   member: RosterMember,
   directory: Directory,
+  selfMemberId: string,
 ): SidebarRow {
   return withLabel(formatMessage, {
     key: `agent:${idKey(member.id)}`,
@@ -359,7 +366,11 @@ function agentRow(
     title: member.displayName,
     // An agent row is a destination list. It names the owner, and the handle only where two rows
     // would still be twins (`agentNameParts`), the same rule the DM row above reads.
-    handle: agentNameParts(directory, member).handle ?? null,
+    handle:
+      agentNameParts(directory, member, {
+        viewerId: selfMemberId,
+        onlyMeLabel: formatMessage('hostedAgents.invite.scopePersonal'),
+      }).handle ?? null,
     avatarMemberId: member.id,
     isAgent: true,
     labelKind: 'peer',
@@ -420,7 +431,7 @@ export function buildSidebarSections(input: SidebarInput): SidebarSection[] {
     input.directory,
     input.selfMemberId,
   )
-    .map(member => agentRow(input.formatMessage, member, input.directory))
+    .map(member => agentRow(input.formatMessage, member, input.directory, input.selfMemberId))
     .filter(row => matches(row, needle));
 
   // 에이전트가 앞이다 (시안 A `#a-home` DM 섹션). 안에서는 각자 받은 순서 그대로 —

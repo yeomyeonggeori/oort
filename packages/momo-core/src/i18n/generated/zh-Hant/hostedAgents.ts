@@ -1390,6 +1390,18 @@ export const catalog: MessageCatalog = {
       "value": "查看"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "開啟 1:1"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "未能開啟 1:1，請再試一次。"
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1476,6 +1488,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "同一邀請被再次使用"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "更改可呼叫的人"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "在工作區設定中開啟"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "僅自己"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "請先在工作區設定中開啟個人外部連線註冊"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器還不能建立「僅自己」的邀請"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "誰可以呼叫 · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "全隊"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中等待核准"
     }
   ],
   "hostedAgents.invite.teamAi": [

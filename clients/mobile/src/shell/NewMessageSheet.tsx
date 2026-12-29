@@ -1,4 +1,4 @@
-import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
+import {agentOwnerBadge} from '@momo/core/features/agents/agentOwner';
 import {openDirectMessage, uuidEq, type RosterMember} from '@momo/core/lib/api';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import {channelLabel, type Directory} from '@momo/core/features/workspace/directory';
@@ -177,6 +177,7 @@ function SheetBody({
           <PersonRow
             member={item}
             directory={directoryQuery.directory}
+            viewerId={member.id}
             index={index}
             count={people.length}
             busy={openDm.isPending && openDm.variables === item.id}
@@ -198,6 +199,7 @@ function SheetBody({
 function PersonRow({
   member,
   directory,
+  viewerId,
   index,
   count,
   busy,
@@ -206,6 +208,7 @@ function PersonRow({
 }: {
   member: RosterMember;
   directory: Directory;
+  viewerId: string;
   index: number;
   count: number;
   busy: boolean;
@@ -216,7 +219,12 @@ function PersonRow({
   const kind = member.kind === 'agent' ? formatMessage('directory.profile.kindAgent') : formatMessage('mobile.addMember.kindHuman');
   const dot = useHumanStatusDot(member);
   // 데려온 에이전트는 누구의 것인지도 말한다. 사람과 코메토에는 없다(#8092).
-  const owner = agentOwnerName(member, directory);
+  const owner = agentOwnerBadge(
+    member,
+    directory,
+    viewerId,
+    formatMessage('hostedAgents.invite.scopePersonal'),
+  );
   const base = [member.displayName, `@${member.handle}`, kind, owner].filter(Boolean).join(', ');
   return (
     <GroupCardItem index={index} count={count} inset={AVATAR_SIZE}>
