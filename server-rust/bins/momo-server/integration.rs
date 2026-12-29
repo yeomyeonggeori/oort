@@ -169,6 +169,10 @@ mod dm_leave_conformance_pg;
 mod dm_leave_copies_pg;
 #[path = "tests/dm_leave_read_paths.rs"]
 mod dm_leave_read_paths;
+#[path = "tests/dm_listen_pg.rs"]
+mod dm_listen_pg;
+#[path = "tests/dm_speaker_pg.rs"]
+mod dm_speaker_pg;
 #[path = "tests/dm_stay_quiet_pg.rs"]
 mod dm_stay_quiet_pg;
 #[path = "tests/dm_unavailable_lines_pg.rs"]

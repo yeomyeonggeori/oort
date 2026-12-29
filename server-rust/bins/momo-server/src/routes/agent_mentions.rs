@@ -148,6 +148,7 @@ use super::invited_requests::{self, Joined};
 use crate::error::ApiError;
 
 mod follow;
+mod listen;
 
 /// `audit_log.detail.schema` shared by all three mention outcomes (Swift
 /// `mentionDiagnosticDetail` :2767).
@@ -222,6 +223,8 @@ pub(crate) struct MentionSend<'a> {
     /// of an agent's. Only such a message goes on from an agent's answer without calling it ([`follow`]): what a
     /// schedule, a developer's key or the server sends in a person's name could answer every answer, and never stop.
     pub typed_now: bool,
+    /// #8097 (ADR-0217 증보 3): this server asks about such a message when no rule woke anybody with it ([`listen`]).
+    pub dm_listen: Option<bool>,
 }
 
 impl MentionSend<'_> {
@@ -348,6 +351,7 @@ pub(crate) async fn route_to_in_tx(
         };
         let mut candidates = candidates;
         candidates.retain(|agent| !called_only.contains(&agent.member_id));
+        listen::mark_in_tx(&mut *conn, &send, &candidates, &audience).await?;
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by
         // the DM rule — so this is the only exit where a plain thread reply may
         // wake the agent that opened the thread.
@@ -1296,6 +1300,7 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
         routing: None,
         called_from_app: false,
         typed_now: false,
+        dm_listen: None,
     };
     if !signal_agent_allowed(agent) {
         return Ok(None);
@@ -3666,6 +3671,7 @@ fn admission_send<'a>(
         routing: None,
         called_from_app: false,
         typed_now: false,
+        dm_listen: None,
     }
 }
 
@@ -4279,6 +4285,7 @@ mod tests {
             inplace_grant_enabled: false,
             called_from_app: false,
             typed_now: false,
+            dm_listen: None,
         }
     }
 
@@ -4935,6 +4942,7 @@ mod tests {
             routing: None,
             called_from_app: false,
             typed_now: false,
+            dm_listen: None,
         };
         let allows = |agent: &MentionCandidate, author: Uuid| {
             let send = make_send(author);

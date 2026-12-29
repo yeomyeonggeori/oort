@@ -1557,6 +1557,11 @@ pub fn agent_model_from_env() -> String {
     env("AGENT_MODEL").unwrap_or_default()
 }
 
+/// `DM_LISTEN_ENABLED` at start-up (ADR-0217 증보 3, #8097), read by the one function the worker reads it by.
+pub fn dm_listen_from_env() -> bool {
+    momo_agent::dm_listen::switched_on(env(momo_agent::dm_listen::SWITCH_ENV).as_deref())
+}
+
 /// Environment variable controlling the three-tier channel access layer
 /// (#6646, ADR-0229 D3 「처음 값은 꺼짐」).
 pub const CHANNEL_ACCESS_LAYER_ENV: &str = "MOMO_CHANNEL_ACCESS_LAYER_ENABLED";

@@ -9652,6 +9652,11 @@
         above do not describe such a DM. With three or more people `answerMode` is
         `called_only`, and what wakes an agent is an `@` or a reply in a thread it opened, not
         its name alone. In a 1:1 `answerMode` is `follow_up`, and the agent answers every message.
+
+
+        `speaker` says which agent also answers here without being called (ADR-0217 증보 3), and is
+        there only where one can be chosen: the server does this at all, exactly two active people
+        share the DM, and at least one agent of it may be.
       security: [{bearerAuth: []}]
       parameters:
         - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
@@ -9668,6 +9673,7 @@
                   agents:
                     type: array
                     items: {$ref: '#/components/schemas/DmAgent'}
+                  speaker: {$ref: '#/components/schemas/DmSpeaker'}
         '400': {description: A path id is not a UUID.}
         '401': {description: Authentication required.}
         '403': {description: A person's full app session is required.}
@@ -9827,6 +9833,67 @@
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429': {$ref: '#/components/responses/RateLimited'}
 
+  /v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker:
+    put:
+      operationId: chooseDmSpeaker
+      summary: Choose which agent answers in this DM without being called (ADR-0217 증보 3).
+      description: >
+        Any active person who sits in this DM, on a full app session. An agent, a developer
+        token, a push token and a signed host are refused, and somebody who does not sit there
+        gets 404 whatever their role in the workspace is. One agent of `speaker.candidates`, or
+        `null` for nobody. It counts at once: nobody is asked first.
+
+
+        From then on what the two write there without calling anybody goes, once they are quiet
+        for a moment, to the AI company of the workspace, which says whether the agent should
+        answer. Only what was written after this choice is sent. Choosing again after it was off
+        begins anew.
+
+
+        A change writes one system line in the DM (`props.kind = dm_agent_membership`,
+        `props.event = speaker`, `props.speaker = on | off`, `props.agent_member_id`,
+        `props.actor_member_id`), which notifies nobody, and one audit row. Choosing what is so
+        already writes neither. Every choice sets all agents of the DM back to `follow_up`.
+        Turning it off always goes through, also where nothing new can be said; there the line is
+        left out.
+
+
+        It ends by itself, without a line, when somebody comes or goes, the agent too: `speaker`
+        then says nobody.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: ch, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agentMemberId]
+              properties:
+                agentMemberId: {type: string, format: uuid, nullable: true}
+      responses:
+        '200':
+          description: The DM as listDmAgents answers it now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents]
+                properties:
+                  agents:
+                    type: array
+                    items: {$ref: '#/components/schemas/DmAgent'}
+                  speaker: {$ref: '#/components/schemas/DmSpeaker'}
+        '400': {description: The body is not one agentMemberId, or a path id is not a UUID.}
+        '401': {description: Authentication required.}
+        '403': {description: A person's full app session is required.}
+        '404': {description: No such DM that the caller sits in, or this server does not do this.}
+        '409': {description: "`dm_speaker_not_available`: this agent cannot be chosen here now. `dm_unavailable`: nothing new can be said here, so it cannot be turned on."}
+        '429': {$ref: '#/components/responses/RateLimited'}
+
   /v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode:
     put:
       operationId: chooseDmAgentAnswerMode
@@ -9837,7 +9904,8 @@
         writes one system line in the conversation (`props.kind = dm_agent_membership`,
         `props.event = answer_mode`, `props.answer_mode`), which notifies nobody, and one audit
         row. Choosing what is so already writes neither. In a DM that takes nothing new
-        (`dm_unavailable`) the choice is kept and there is no line.
+        (`dm_unavailable`) the choice is kept and there is no line. `called_only` for the agent
+        that is the DM's `speaker` also ends that: afterwards nobody is.
       security: [{bearerAuth: []}]
       parameters:
         - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}

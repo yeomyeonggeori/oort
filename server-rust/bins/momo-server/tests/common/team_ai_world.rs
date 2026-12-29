@@ -36,7 +36,10 @@ use momo_server::AppState;
 
 use crate::common::{serve_state_with_connect_info, DEFAULT_REALTIME_URL, TEST_JWT_SECRET};
 
-const MASTER_KEY: &str = "team-ai-world-master";
+pub fn master_key() -> &'static str {
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| Uuid::new_v4().to_string())
+}
 
 // ---------------------------------------------------------------------------
 // the model: a loopback HTTP server
@@ -358,7 +361,7 @@ pub async fn open_dm(
 }
 
 /// The api as a self-hosted instance runs it — jobs go to our worker — with the door for hosted agents open.
-async fn start_api(pool: PgPool) -> String {
+pub async fn start_api(pool: PgPool, change: impl FnOnce(AppState) -> AppState) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
@@ -376,7 +379,7 @@ async fn start_api(pool: PgPool) -> String {
         hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
         oauth: Default::default(),
     });
-    serve_state_with_connect_info(state).await
+    serve_state_with_connect_info(change(state)).await
 }
 
 pub async fn world() -> World {
@@ -385,6 +388,14 @@ pub async fn world() -> World {
 
 /// [`world`], with the worker set up as `change` says.
 pub async fn world_with(change: impl FnOnce(&mut WorkerConfig)) -> World {
+    world_of(change, |state| state).await
+}
+
+/// [`world_with`], and with the api set up as `api` says.
+pub async fn world_of(
+    change: impl FnOnce(&mut WorkerConfig),
+    api: impl FnOnce(AppState) -> AppState,
+) -> World {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     reset_instance(&su).await;
@@ -406,14 +417,14 @@ pub async fn world_with(change: impl FnOnce(&mut WorkerConfig)) -> World {
     .await
     .expect("switch the team AI on");
     let channel = seed_channel(&su, workspace, &[me.id, mate.id, helper]).await;
-    let base = start_api(momo_app_pool_with_max(8).await).await;
+    let base = start_api(momo_app_pool_with_max(8).await, api).await;
     let http = reqwest::Client::new();
     let dm = open_dm(&http, &base, workspace, &me, helper).await;
 
     // The team's own link is the fake model; the operator's co-hosted Hermes is a second one.
     let model = FakeModel::start().await;
     let hermes = FakeModel::start().await;
-    let sealed = seal_bearer(MODEL_CREDENTIAL, MASTER_KEY).expect("seal");
+    let sealed = seal_bearer(MODEL_CREDENTIAL, master_key()).expect("seal");
     let mut conn = su.acquire().await.expect("acquire");
     upsert_link(
         &mut conn,
@@ -435,9 +446,9 @@ pub async fn world_with(change: impl FnOnce(&mut WorkerConfig)) -> World {
             ..HermesDeclarations::default()
         })
         .with_hermes_daily_cap(HermesCeiling::Ceiling(30));
-    config.provider_link_master_key = Some(MASTER_KEY.to_string());
+    config.provider_link_master_key = Some(master_key().to_string());
     config.provider.base_url = hermes.base_url.clone();
-    config.provider.bearer = "hermes-bearer-for-the-team-ai-world".to_string();
+    config.provider.bearer = Uuid::new_v4().to_string();
     config.egress = policy.clone();
     change(&mut config);
     let worker = AgentWorker::new(

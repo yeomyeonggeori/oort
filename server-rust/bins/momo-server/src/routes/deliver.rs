@@ -106,6 +106,8 @@ pub(crate) struct DeliverGates {
     pub inplace_grant_enabled: bool,
     /// #7791: operator-configured model allow-list offered by the shared runner.
     pub shared_runner_allowed_models: Vec<String>,
+    /// #8097 (ADR-0217 증보 3): a line nobody called the team AI with may be asked about ([`AppState::listens`]).
+    pub dm_listen: Option<bool>,
 }
 
 impl DeliverGates {
@@ -126,6 +128,9 @@ impl DeliverGates {
             context_max_messages: state.mentions.context_max_messages,
             inplace_grant_enabled: state.mentions.hosted_inplace_grant_enabled,
             shared_runner_allowed_models: state.shared_runner_allowed_models.clone(),
+            dm_listen: state
+                .listens()
+                .then(|| state.settings.env_provider.key_configured()),
         }
     }
 }
@@ -404,6 +409,7 @@ pub(crate) async fn deliver_message_via_in_tx(
                 routing: requested_routing.as_ref(),
                 called_from_app,
                 typed_now,
+                dm_listen: gates.dm_listen,
             },
             not_delivered,
         )

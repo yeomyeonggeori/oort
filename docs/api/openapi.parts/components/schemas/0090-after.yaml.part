@@ -3189,6 +3189,28 @@
           type: boolean
           description: False with three or more people in the DM and in a 1:1, where the choice means nothing.
 
+    DmSpeaker:
+      type: object
+      required: [agentMemberId, candidates, company]
+      description: Which agent answers in one DM without being called (ADR-0217 증보 3).
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The agent that does so now, one of `candidates`; `null` for nobody.
+        candidates:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+          description: The agents that can be chosen now.
+        company:
+          type: string
+          nullable: true
+          description: >
+            The AI company that what is said there goes to now, for example `OpenAI`; `null` when it
+            has no name the server knows. Its address is never told.
+
     DmAgentCall:
       type: object
       required: [status, created, agentMemberId, request]

@@ -457,6 +457,7 @@ impl House {
             requester,
             message: asked.id,
             folded: Vec::new(),
+            unasked: false,
         }
     }
 

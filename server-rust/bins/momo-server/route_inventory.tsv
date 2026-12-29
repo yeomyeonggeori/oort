@@ -527,6 +527,7 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out	routes::a
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery	routes::agent_team_memory_grants::put_teammate_device_delivery	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/media	routes::attachment_media::set_media	auth::require_principal	member_write(rate_limit::MemberWrite::MediaWrite)
 PUT	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker	routes::dm_speaker::choose	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
 PUT	/v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode	routes::dm_agent_answers::choose	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
 PUT	/v1/workspaces/{ws}/channels/{ch}/dm-leave	routes::dm_leave::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/messages/{root}/follow	routes::thread_follow::follow	auth::require_principal	-
