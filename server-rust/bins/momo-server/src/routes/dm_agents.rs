@@ -1437,8 +1437,17 @@ pub(crate) async fn vote_in_tx(
         .await?;
     lock_agent_seat(conn, approval.workspace_id, approval.channel_id, agent_id).await?;
     sqlx::query("UPDATE dm_agent_admission SET admitted_at = clock_timestamp(), admitted_after_seq = $3 WHERE workspace_id = $1 AND id = $2 AND admitted_at IS NULL AND revoked_at IS NULL").bind(approval.workspace_id).bind(id).bind(cutover).execute(&mut *conn).await?;
-    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id, role, joined_at) VALUES ($1,$2,$3,'member',clock_timestamp()) ON CONFLICT (channel_id,member_id) DO UPDATE SET left_at = NULL, joined_at = EXCLUDED.joined_at")
-        .bind(approval.workspace_id).bind(approval.channel_id).bind(agent_id).execute(&mut *conn).await?;
+    let joined: bool = sqlx::query_scalar(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role, joined_at) \
+         VALUES ($1,$2,$3,'member',clock_timestamp()) \
+         ON CONFLICT (channel_id,member_id) DO UPDATE SET left_at = NULL, joined_at = EXCLUDED.joined_at \
+         RETURNING old.id IS NULL OR old.left_at IS NOT NULL",
+    )
+    .bind(approval.workspace_id)
+    .bind(approval.channel_id)
+    .bind(agent_id)
+    .fetch_one(&mut *conn)
+    .await?;
     // The original pair may start a new private 1:1. This conversation keeps its id.
     sqlx::query(
         "UPDATE channel SET dm_key = 'admitted:' || id::text WHERE workspace_id = $1 AND id = $2",
@@ -1474,6 +1483,14 @@ pub(crate) async fn vote_in_tx(
     {
         // Asked above, and nobody could shut it since. An agent is not let in without a word.
         return Err(sqlx::Error::Protocol("DM took no line about its new agent".into()).into());
+    }
+    if joined {
+        momo_messaging::dm::emit_dm_members_changed_in_tx(
+            conn,
+            approval.workspace_id,
+            &[approval.channel_id],
+        )
+        .await?;
     }
     if !is_admission_only(&approval.run_input) {
         let trigger: Uuid = row.try_get("trigger_message_id")?;
@@ -1614,6 +1631,10 @@ async fn remove_seated_agent_under_room_lock_in_tx(
     }
     if membership_changed > 0 {
         momo_outbox::emit_room_release_in_tx(conn, ws, channel, agent).await?;
+        // Bulk removal belongs to the human leave transaction, which signals once at the end.
+        if require_admitted_row {
+            momo_messaging::dm::emit_dm_members_changed_in_tx(conn, ws, &[channel]).await?;
+        }
     }
     let name: String =
         sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")

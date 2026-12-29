@@ -1665,7 +1665,7 @@ async fn a_wire_that_cannot_see_pictures_says_so_and_reads_nothing() {
 /// #4970 review L4: a wire that can carry a picture says nothing about the model behind it. When the call
 /// that carries the picture is refused because of the request itself (400, 413, 415, 422) the person is told
 /// the model cannot read pictures — and the delegate buttons are still there; a refusal that has nothing to
-/// do with pictures (a rate limit, the provider's own fault) stays 「제때 답하지 못했어요」.
+/// do with pictures (a rate limit, the provider's own fault) keeps its own reason.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn a_model_that_refuses_the_picture_is_said_not_to_read_pictures() {
@@ -1682,8 +1682,8 @@ async fn a_model_that_refuses_the_picture_is_said_not_to_read_pictures() {
     for (status, expected) in [
         (400_u16, FallbackReason::ImageRefused),
         (422, FallbackReason::ImageRefused),
-        (429, FallbackReason::Slow),
-        (500, FallbackReason::Slow),
+        (429, FallbackReason::ProviderRateLimited),
+        (500, FallbackReason::ProviderFailed),
     ] {
         let (_run, trigger) = enqueue(
             &pool,

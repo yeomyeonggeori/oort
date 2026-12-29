@@ -8397,10 +8397,7 @@ impl AgentWorker {
                     token_endpoint = %momo_settings::redacted_endpoint_label(&token_endpoint),
                     account_label = ?account_label,
                     retryable = error.is_retryable(),
-                    // An OAuth `error_description` is provider-authored text and
-                    // is free to quote the token it just refused, so the grant is
-                    // stripped before this reaches a log sink.
-                    error = %redact_secrets(&error.to_string(), &refresh_token),
+                    // The endpoint's description may quote credentials.
                     "oauth token refresh failed"
                 );
                 return Err(error);
