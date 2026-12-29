@@ -87,15 +87,15 @@ patch_source() {
 export DATABASE_URL="postgres://momo:momo@127.0.0.1:${PG_PORT}/momo"
 
 run_inbound() {
-  ( cd server-rust && cargo test -p momo-server --test webhook_inbound_conformance_pg \
+  ( cd server-rust && cargo test -p momo-server --test momo_server_integration webhook_inbound_conformance_pg:: \
       -- --ignored --test-threads=1 )
 }
 
 run_suites() {
-  ( cd server-rust && cargo test -p momo-server --test webhook_admin_conformance_pg \
+  ( cd server-rust && cargo test -p momo-server --test momo_server_integration webhook_admin_conformance_pg:: \
       -- --ignored --test-threads=1 ) || return 1
   run_inbound || return 1
-  ( cd server-rust && cargo test -p momo-webhook-sender --test webhook_delivery_conformance_pg \
+  ( cd server-rust && cargo test -p momo-webhook-sender --test momo_webhook_sender_integration webhook_delivery_conformance_pg:: \
       -- --include-ignored --test-threads=1 ) || return 1
   ( cd server-rust && cargo test -p momo-webhook ) || return 1
   return 0

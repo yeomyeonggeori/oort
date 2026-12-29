@@ -41,7 +41,7 @@ export HOSTED_INBOX_MIGRATIONS_DIR="$REPO_ROOT/server/Migrations"
   cd server-rust
   # Layer 1 — the DB-level producer closures (migration 071) plus HAP-E4's own
   # token audience/actor/connection axes.
-  cargo test -p momo-messaging --test hosted_inbox_producer_pg \
+  cargo test -p momo-messaging --test momo_messaging_integration hosted_inbox_producer_pg:: \
     -- --ignored --test-threads=1 --nocapture
   # Layer 2 — the real Axum router: catalog intersection per lifecycle state,
   # all eight tools, single write path, lease races, terminal rules, the mixed
@@ -49,16 +49,16 @@ export HOSTED_INBOX_MIGRATIONS_DIR="$REPO_ROOT/server/Migrations"
   # The expression cases spawn the isolated decoder/assembler children
   # (`momo-expressions` bins); `cargo test -p … --test …` does not build them (#4947).
   cargo build -p momo-expressions --bins
-  cargo test -p momo-server --test agent_port_tools_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration agent_port_tools_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
   # Layer 3 — ADR-0162 증보 3 D10 (#3515): a work request to a hosted agent, the
   # refusals that write nothing, owner_only / Claude conservative mode unchanged.
-  cargo test -p momo-server --test hosted_work_request_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration hosted_work_request_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
   # Layer 4 — ADR-0162 증보 5 G1~G6 (#3857): the in-place 「이 채널에서 쓰기」
   # card — held run with no job, exactly one job on approval, expiry/reject/
   # cancel write no job, who may decide.
-  cargo test -p momo-server --test hosted_inplace_grant_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration hosted_inplace_grant_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
 )
 

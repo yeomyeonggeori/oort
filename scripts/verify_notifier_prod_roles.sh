@@ -51,11 +51,12 @@ oort_pg_fixed_start
 bash scripts/tests/test_notifier_role_grants.sh >/dev/null
 
 export DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$PG_PORT/$POSTGRES_DB"
+for module in share_retention_conformance_pg avatar_reclaim_conformance_pg attachment_reclaim_conformance_pg; do
+  cargo test --manifest-path server-rust/Cargo.toml -p momo-notifier \
+    --test momo_notifier_integration "${module}::" -- --ignored --test-threads=1 --nocapture
+done
 cargo test --manifest-path server-rust/Cargo.toml -p momo-notifier \
   --test prod_role_conformance_pg \
-  --test share_retention_conformance_pg \
-  --test avatar_reclaim_conformance_pg \
-  --test attachment_reclaim_conformance_pg \
   -- --ignored --test-threads=1 --nocapture
 
 echo "[notifier-roles] PASS: every notifier job iteration ran as its production role"

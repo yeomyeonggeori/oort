@@ -597,6 +597,31 @@ run_runner() { # <작업 디렉터리> <실행 파일> [인자…] — 종료 �
 rd() { d="$TMP/rn-$1"; mkdir -p "$d"; mk_fake_psql "$d/bin" "$d/psql.log"; : >"$d/psql.log"; : >"$d/ran.log"; mk_fake_exe "$d/exe" "$d/ran.log" "$2" "$3"; }
 clone_name() { sed -n 's/.*CREATE DATABASE "\([^"]*\)".*/\1/p' "$1/psql.log" | head -1; }
 
+rd grouped yes 0
+cat >"$d/grouped.rs" <<'RS'
+mod one {
+    #[test] #[ignore] fn first() {}
+    #[test] #[ignore] fn quarantine() { panic!("isolated"); }
+}
+mod more_one {
+    #[test] #[ignore] fn second() {}
+    #[test] fn ordinary() { panic!("not ignored"); }
+}
+RS
+exe="$d/demo_integration-abc"
+rustc --edition=2021 --test "$d/grouped.rs" -o "$exe"
+for k in 1 2; do
+  NIGHTLY_SHARD="$k/2" run_runner "$d" "$exe" --ignored --test-threads=1 --skip quarantine >>"$d/ran.log" \
+    || fail "실행기: 합친 모듈의 조각 $k/2 실패"
+done
+for name in one::first more_one::second; do
+  [ "$(grep -Fc "test $name ... ok" "$d/ran.log")" = 1 ] || fail "실행기: $name 누락 또는 중복"
+done
+[ "$(grep 'CREATE DATABASE' "$d/psql.log" | sort -u | wc -l | tr -d ' ')" = 2 ] || fail "실행기: 모듈마다 새 DB 가 필요해요"
+[ "$(grep -c 'DROP DATABASE' "$d/psql.log")" = 2 ] || fail "실행기: 모듈 DB 를 남겼어요"
+if run_runner "$d" "$exe" --ignored quarantine >"$d/quar.log" 2>&1; then fail "실행기: 모듈의 실패가 사라졌어요"; fi
+grep -Fq 'one::quarantine ... FAILED' "$d/quar.log" || fail "실행기: 격리 시험이 빠졌어요"
+
 rd noignore no 0
 run_runner "$d" "$d/exe" --ignored --test-threads=1 || fail "실행기: #[ignore] 없는 실행 파일이 빨강"
 [ ! -s "$d/psql.log" ] || fail "실행기: #[ignore] 없는 실행 파일에 DB 를 만들었어요 — $(cat "$d/psql.log")"
@@ -669,11 +694,24 @@ done
 mk_iso_bin() { # <bin 디렉터리> <cargo 호출 기록> <psql 기록>
   mkdir -p "$1"; mk_fake_psql "$1" "$3"
   printf '#!/usr/bin/env bash\n[ "$1" = -vV ] && echo "host: x86_64-unknown-linux-gnu"\n' >"$1/rustc"
+  mkdir -p "$1/../server-rust/bins/momo-notifier"
+  echo 'name = "momo-notifier"' >"$1/../server-rust/bins/momo-notifier/Cargo.toml"
+  cat >"$1/prod_role_conformance_pg-abc" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = --list ]; then echo 'role: test'; exit 0; fi
+echo "replay prod_role_conformance_pg SHARD=\${NIGHTLY_SHARD:-none}" >>"$2"
+echo 'test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.0s'
+EOF
+  chmod +x "$1/prod_role_conformance_pg-abc"
   cat >"$1/cargo" <<EOF
 #!/usr/bin/env bash
 echo "\$* | RUNNER=\${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER:-unset} TPL=\${NIGHTLY_DB_TEMPLATE:-unset}" >>"$2"
 case "\$*" in
-  *--workspace*) echo 'test result: ok. 2000 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.0s' ;;
+  *--workspace*)
+    if [ -n "\${NIGHTLY_BIN_DIR:-}" ]; then
+      echo "$1/prod_role_conformance_pg-abc" >"\$NIGHTLY_BIN_DIR/momo-notifier.prod_role_conformance_pg"
+    fi
+    echo 'test result: ok. 2000 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.0s' ;;
   *prod_role_conformance_pg*) echo 'test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.0s' ;;
 esac
 EOF
@@ -685,13 +723,14 @@ iso_nightly() { # <루트> <bin> — 격리를 켠 채(SECURITY_PACK_TARGET_DB �
 }
 ri="$TMP/iso"; mk_quar_tree "$ri"; : >"$ri/cargo.log"; : >"$ri/psql.log"; mk_iso_bin "$ri/bin" "$ri/cargo.log" "$ri/psql.log"
 out="$(iso_nightly "$ri" "$ri/bin")" || fail "nightly(격리): 초록이어야 해요 — $out"
-want_in "nightly(격리 안내)" "$out" '시험 실행 파일마다 새 DB' 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER'
+want_in "nightly(격리 안내)" "$out" '모듈마다 새 DB' 'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER'
 grep -Fq 'DROP DATABASE IF EXISTS "nt_template" WITH (FORCE)' "$ri/psql.log" || fail "nightly(격리): 옛 템플릿을 지우지 않았어요 — $(cat "$ri/psql.log")"
 grep -Fq 'CREATE DATABASE "nt_template" TEMPLATE "db" ALLOW_CONNECTIONS false' "$ri/psql.log" || fail "nightly(격리): setup 이 끝난 DB(db)에서 템플릿을 만들지 않았어요 — $(cat "$ri/psql.log")"
 [ "$(grep -c 'DROP DATABASE IF EXISTS "nt_template"' "$ri/psql.log")" = 2 ] || fail "nightly(격리): 끝에 템플릿을 지우지 않았어요 — $(cat "$ri/psql.log")"
 grep -Eq '^build .* -p momo-expressions --bins \|' "$ri/cargo.log" || fail "nightly(격리): 표현 자식 빌드가 빠졌어요 — $(cat "$ri/cargo.log")"
 [ "$(grep -c '^test .*RUNNER=.*/infra/security-pack/nightly-target-db.sh TPL=nt_template' "$ri/cargo.log")" = "$(grep -c '^test ' "$ri/cargo.log")" ] \
   || fail "nightly(격리): 모든 cargo test 호출에 실행기를 걸지 않았어요 — $(cat "$ri/cargo.log")"
+[ "$(grep -c '^test ' "$ri/cargo.log")" = 1 ] || fail "nightly: 전량 실행 파일을 다시 빌드했어요"
 runner_path="$(sed -n 's/^test .*RUNNER=\([^ ]*\) TPL=.*/\1/p' "$ri/cargo.log" | head -1)"
 [ -x "$runner_path" ] || fail "nightly(격리): cargo 에 건 실행기 경로가 실행 파일이 아니에요 — '$runner_path'"
 ro="$TMP/iso-off"; mk_quar_tree "$ro"; : >"$ro/cargo.log"; : >"$ro/psql.log"; mk_iso_bin "$ro/bin" "$ro/cargo.log" "$ro/psql.log"
@@ -707,7 +746,7 @@ for k in 1 2; do
   grep -Eq -- "^test .*--workspace.* SHARD=$k/4$" "$rsh/cargo.log" || fail "nightly(조각 $k/4): 전량 실행에 제 조각을 넘기지 않았어요 — $(cat "$rsh/cargo.log")"
   want_in "nightly(조각 $k/4)" "$out" "- 조각: $k/4" '통과 하한 150'
   if [ "$k" = 1 ]; then
-    grep -Eq -- '^test .*prod_role_conformance_pg.* SHARD=none$' "$rsh/cargo.log" || fail "nightly(조각 1/4): prod_role 을 조각 없이 따로 돌지 않았어요 — $(cat "$rsh/cargo.log")"
+    grep -Eq -- '^replay prod_role_conformance_pg SHARD=none$' "$rsh/cargo.log" || fail "nightly(조각 1/4): prod_role 을 조각 없이 따로 돌지 않았어요 — $(cat "$rsh/cargo.log")"
   else
     if grep -Fq 'prod_role_conformance_pg' "$rsh/cargo.log"; then fail "nightly(조각 2/4): prod_role 은 조각 1 몫이에요"; fi
     if grep -Fq 'quar_pg' "$rsh/cargo.log"; then fail "nightly(조각 2/4): 격리 실행은 조각 1 몫이에요"; fi
@@ -724,10 +763,32 @@ mk_run_bin() { # <bin 디렉터리> <상태 디렉터리> — 가짜 cargo(동�
   mkdir -p "$1" "$2/running"; : >"$2/conc.log"; : >"$2/calls.log"; : >"$2/psql.log"
   mk_fake_psql "$1" "$2/psql.log"
   printf '#!/usr/bin/env bash\n[ "$1" = -vV ] && echo "host: x86_64-unknown-linux-gnu"\n' >"$1/rustc"
+  local m crate="${1%/bin}/server-rust/crates/fake"
+  for m in good_pg good_pg2 good_pg3 good_pg4 good_pg5 good_pg6; do
+    printf '#[path = "tests/%s.rs"]\nmod %s;\n' "$m" "$m"
+  done >"$crate/integration.rs"
   cat >"$1/cargo" <<EOF
 #!/usr/bin/env bash
-target=""; prev=""
-for a in "\$@"; do [ "\$prev" = --test ] && target="\$a"; prev="\$a"; done
+echo "\$*" >>"$2/builds"
+echo '{"reason":"compiler-artifact","target":{"kind":["test"],"name":"fake_integration"},"manifest_path":"$crate/Cargo.toml","executable":"$1/fake_integration-123"}'
+EOF
+  cat >"$1/fake_integration-123" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = --list ]; then
+  for t in good_pg good_pg2 good_pg3 good_pg4 good_pg5 good_pg6; do
+    [ "\$t" != "\${FAKE_MISSING:-}" ] || continue
+    for n in a b c; do echo "\$t::\$n: test"; done
+  done
+  exit 0
+fi
+target="\${4%%::*}"
+[ "\$*" = "--ignored --test-threads=1 --exact \$target::a \$target::b \$target::c" ] || exit 8
+if [ "\${FAKE_SHORT:-}" = "\$target" ]; then
+  echo 'running 2 tests'
+  echo 'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.10s'
+  exit 0
+fi
+echo 'running 3 tests'
 touch "$2/running/\$\$"
 ls "$2/running" | wc -l | tr -d ' ' >>"$2/conc.log"
 echo "\$target RUNNER=\${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER:-unset} TPL=\${NIGHTLY_DB_TEMPLATE:-unset} PSQL=\$(command -v psql)" >>"$2/calls.log"
@@ -743,7 +804,7 @@ if [ "\${FAKE_CARGO_ZERO:-}" = "\$target" ]; then
 fi
 echo 'test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s'
 EOF
-  chmod +x "$1/rustc" "$1/cargo"
+  chmod +x "$1/rustc" "$1/cargo" "$1/fake_integration-123"
 }
 run_pack() { # <루트> <bin> <packer 스크립트> [VAR=값…] — 출력과 종료 코드를 그대로 낸다
   local r="$1" bin="$2" packer="$3"; shift 3
@@ -755,7 +816,10 @@ rp="$TMP/par"; mk_quar_tree "$rp"; mk_run_bin "$rp/bin" "$rp/st"
 out="$(run_pack "$rp" "$rp/bin" "$PACK" SECURITY_PACK_JOBS=4 FAKE_CARGO_SLEEP=1)" || fail "병렬: 초록이어야 해요 — $out"
 want_in "병렬(초록)" "$out" '대상 6개를 4개씩 동시에' 'PASS targets=6 tests=18 ' ' jobs=4 retries=0'
 [ "$(grep -c '^\[security-pack\] ok fake/' <<<"$out")" = 6 ] || fail "병렬: 대상마다 ok 줄이 하나씩이어야 해요 — $out"
-[ "$(wc -l <"$rp/st/calls.log" | tr -d ' ')" = 6 ] || fail "병렬: cargo 를 대상마다 한 번씩 부르지 않았어요 — $(cat "$rp/st/calls.log")"
+[ "$(wc -l <"$rp/st/calls.log" | tr -d ' ')" = 6 ] || fail "병렬: 실행 파일을 모듈마다 한 번씩 부르지 않았어요 — $(cat "$rp/st/calls.log")"
+[ "$(wc -l <"$rp/st/builds")" -eq 1 ] && grep -Fq -- '--no-run --message-format=json-render-diagnostics -p fake --test fake_integration' "$rp/st/builds" || fail "한 번에 짓지 않았어요"
+if missing="$(run_pack "$rp" "$rp/bin" "$PACK" FAKE_MISSING=good_pg3)"; then fail "실행 파일에 없는 모듈이 초록"; fi
+want_in "모듈 누락" "$missing" '빈 초록' 'fake/good_pg3'
 [ "$(max_conc "$rp/st")" -ge 2 ] || fail "병렬: 대상이 겹쳐 돌지 않았어요(동시 개수 최대 $(max_conc "$rp/st")) — 직렬과 같아요"
 [ "$(max_conc "$rp/st")" -le 4 ] || fail "병렬: 동시 개수가 상한 4 를 넘었어요($(max_conc "$rp/st"))"
 [ "$(grep -c 'RUNNER=.*/infra/security-pack/nightly-target-db.sh TPL=nt_template' "$rp/st/calls.log")" = 6 ] \
@@ -770,7 +834,7 @@ out_r="$(run_pack "$rr" "$rr/bin" "$PACK" FAKE_CARGO_RETRY=good_pg3)" || fail "�
 want_in "병렬(재시도 표시)" "$out_r" 'PASS targets=6 tests=18 ' ' jobs=4 retries=1'
 # 직렬(JOBS=1)과 같은 대상·같은 시험 수 — 같은 선택 목록·같은 가짜 cargo 에서 숫자가 정확히 같아야 한다.
 rs="$TMP/ser"; mk_quar_tree "$rs"; mk_run_bin "$rs/bin" "$rs/st"
-out_s="$(run_pack "$rs" "$rs/bin" "$PACK" SECURITY_PACK_JOBS=1)" || fail "직렬: 초록이어야 해요 — $out_s"
+out_s="$(run_pack "$rs" "$rs/bin" "$PACK" SECURITY_PACK_JOBS=1 SECURITY_PACK_TARGET_DB=0)" || fail "직렬: 초록이어야 해요 — $out_s"
 want_in "직렬(초록)" "$out_s" 'PASS targets=6 tests=18 '
 [ "$(max_conc "$rs/st")" = 1 ] || fail "직렬: 대상이 겹쳐 돌았어요(최대 $(max_conc "$rs/st"))"
 [ ! -s "$rs/st/psql.log" ] || fail "직렬: DB 를 만졌어요(예전 방식은 한 DB 에서 차례로) — $(cat "$rs/st/psql.log")"
@@ -834,6 +898,8 @@ grep -Fq '[security-pack] ok fake/good_pg6 ' <<<"$out_f" || fail "병렬: 한 �
 rz="$TMP/par-zero"; mk_quar_tree "$rz"; mk_run_bin "$rz/bin" "$rz/st"
 if out_z="$(run_pack "$rz" "$rz/bin" "$PACK" FAKE_CARGO_ZERO=good_pg2)"; then fail "병렬: 0개를 실행한 대상인데 초록"; fi
 want_in "병렬(0개)" "$out_z" '빈 초록' 'fake/good_pg2'
+if short="$(run_pack "$rz" "$rz/bin" "$PACK" FAKE_SHORT=good_pg2)"; then fail "시험 일부만 통과했는데 초록"; fi
+want_in "일부 누락" "$short" '선택 수와 통과 수' 'fake/good_pg2'
 # ── psql 대리인(infra/security-pack/shim/psql) ───────────────────────────────────────────
 # 시험 실행 파일이 시작 때 `psql -f bootstrap_roles.sql` 로 클러스터 전역 역할 DDL 을 다시 적용하므로, 대상을 동시에 시작하면
 # `tuple concurrently updated` 로 죽는다(실측). 대리인은 그 호출에서 **그 오류 하나만** 다시 시도하고 나머지는 그대로 넘긴다.
@@ -890,7 +956,7 @@ EOF
 mut_pack() { # <이름> <바꿀 줄> — 사본 스크립트 경로를 낸다
   local m="$TMP/mutpack-$1"
   mkdir -p "$m/scripts" "$m/infra/security-pack/shim"
-  cp "$RUNNER" "$m/infra/security-pack/nightly-target-db.sh"; cp "$SHIM" "$m/infra/security-pack/shim/psql"
+  cp "$REPO_ROOT/infra/security-pack/modules.py" "$m/infra/security-pack/"; cp "$RUNNER" "$m/infra/security-pack/nightly-target-db.sh"; cp "$SHIM" "$m/infra/security-pack/shim/psql"
   OLD="$OK_OLD" NEW="$2" awk '$0 == ENVIRON["OLD"] { print ENVIRON["NEW"]; next } { print }' "$PACK" >"$m/scripts/security_pack.sh"
   chmod +x "$m/scripts/security_pack.sh"
   cmp -s "$PACK" "$m/scripts/security_pack.sh" && fail "$1: 변이가 적용되지 않았어요(결과를 적는 줄이 바뀜)"
@@ -916,7 +982,7 @@ fi
 want_in "병렬(선택에 없는 결과)" "$out_m" '선택에 없는 결과: fake/ghost' '결과가 없는 대상: fake/good_pg6'
 # 대조군: 줄을 같은 내용으로 "바꾼" 사본(같은 복사 절차)은 초록이어야 변이 시험이 "사본이라서 빨강"이 아니라는 것이 보인다.
 m="$TMP/mutpack-control"; mkdir -p "$m/scripts" "$m/infra/security-pack/shim"
-cp "$PACK" "$m/scripts/security_pack.sh"; cp "$RUNNER" "$m/infra/security-pack/nightly-target-db.sh"; cp "$SHIM" "$m/infra/security-pack/shim/psql"
+cp "$PACK" "$m/scripts/security_pack.sh"; cp "$REPO_ROOT/infra/security-pack/modules.py" "$m/infra/security-pack/"; cp "$RUNNER" "$m/infra/security-pack/nightly-target-db.sh"; cp "$SHIM" "$m/infra/security-pack/shim/psql"
 rm_="$TMP/par-control"; mk_quar_tree "$rm_"; mk_run_bin "$rm_/bin" "$rm_/st"
 out_m="$(run_pack "$rm_" "$rm_/bin" "$m/scripts/security_pack.sh")" || fail "병렬: 변이 없는 사본(대조군)이 빨강 — $out_m"
 want_in "병렬(대조군)" "$out_m" 'PASS targets=6 tests=18 '
@@ -1054,8 +1120,16 @@ case "\$*" in
 esac
 exit 0
 EOF
+  mkdir -p "$r/server-rust/crates/momo-db"
+  touch "$r/server-rust/crates/momo-db/Cargo.toml"
+  echo 'mod tenant_catalog_pg;' >"$r/server-rust/crates/momo-db/integration.rs"
   cat >"$r/bin/cargo" <<EOF
 #!/usr/bin/env bash
+echo '{"reason":"compiler-artifact","target":{"kind":["test"],"name":"momo_db_integration"},"manifest_path":"$r/server-rust/crates/momo-db/Cargo.toml","executable":"$r/bin/catalog"}'
+EOF
+  cat >"$r/bin/catalog" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = --list ]; then echo 'tenant_catalog_pg::probe: test'; exit 0; fi
 echo "DATABASE_URL=\${DATABASE_URL:-} PGDATABASE=\${PGDATABASE:-} ARGS=\$*" >>"$r/cargo.log"
 case "$cmode" in
   expected_red)
@@ -1070,7 +1144,7 @@ case "$cmode" in
     exit 101 ;;
 esac
 EOF
-  chmod +x "$r/bin/psql" "$r/bin/cargo"
+  chmod +x "$r/bin/psql" "$r/bin/cargo" "$r/bin/catalog"
 }
 run_neg() { # <루트> [DATABASE_URL]
   local r="$1" dburl="${2:-postgres://momo:momo@localhost:5432/momo}"
@@ -1090,7 +1164,7 @@ grep -Fq "postgres://momo:momo@localhost:5432/$neg_db?sslmode=disable |" "$rn_ok
   || fail "음성 대조: 복제 DB 에 픽스처를 적용하지 않았어요 — $(cat "$rn_ok/psql.log")"
 grep -Fq "unforced_tenant_table.sql" "$rn_ok/psql.log" || fail "음성 대조: 픽스처 SQL 이 적용되지 않았어요"
 grep -Fq "bootstrap_roles.sql" "$rn_ok/psql.log" && fail "음성 대조: 복제 방식인데 bootstrap_roles.sql 을 다시 돌렸어요"
-grep -Fq "DATABASE_URL=postgres://momo:momo@localhost:5432/$neg_db?sslmode=disable PGDATABASE=$neg_db ARGS=test --locked --manifest-path $rn_ok/server-rust/Cargo.toml -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1" "$rn_ok/cargo.log" \
+grep -Fq "DATABASE_URL=postgres://momo:momo@localhost:5432/$neg_db?sslmode=disable PGDATABASE=$neg_db ARGS=--ignored --test-threads=1 --exact tenant_catalog_pg::probe" "$rn_ok/cargo.log" \
   || fail "음성 대조: cargo test 인자·DB URL 이 달라졌어요 — $(cat "$rn_ok/cargo.log")"
 grep -Fq "DROP DATABASE IF EXISTS \"$neg_db\" WITH (FORCE)" "$rn_ok/psql.log" \
   || fail "음성 대조: 종료 시 복제 DB 를 지우지 않았어요 — $(cat "$rn_ok/psql.log")"

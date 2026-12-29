@@ -72,7 +72,7 @@ unset MOMO_AGENT_PORT_OAUTH_CLIENTS
 unset MOMO_HOSTED_DELIVERY_ENABLED
 (
   cd server-rust
-  cargo test -p momo-server --test agent_port_oauth_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration agent_port_oauth_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
 )
 

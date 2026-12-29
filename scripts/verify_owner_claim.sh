@@ -122,9 +122,9 @@ echo "[owner-claim] migrate-time bootstrap planted claim-pending owner + credent
 
 (
   cd server-rust
-  cargo test -p momo-server --test claim_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration claim_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
-  cargo test -p momo-server --test password_reset_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration password_reset_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
 )
 

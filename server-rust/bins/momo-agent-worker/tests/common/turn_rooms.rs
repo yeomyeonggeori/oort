@@ -3,7 +3,7 @@
 //! can kill it between two instructions, ask it to stop, or run two of them, and what it leaves behind is
 //! what a machine would have left behind.
 //!
-//! The model it talks to is always [`crate::slow_model::SlowModel`], over real HTTP on the loopback.
+//! The model it talks to is always [`super::slow_model::SlowModel`], over real HTTP on the loopback.
 
 // a test file takes the parts of this module it needs; the others are another file's
 #![allow(dead_code)]
@@ -24,7 +24,7 @@ use serde_json::json;
 use tokio::sync::Barrier;
 use uuid::Uuid;
 
-use crate::slow_model::SlowModel;
+use super::slow_model::SlowModel;
 
 pub const MASTER_KEY: &str = "conformance-8097-turns-master-key-0123456789";
 const BEARER: &str = "sk-conformance-8097-turns-a1b2c3";

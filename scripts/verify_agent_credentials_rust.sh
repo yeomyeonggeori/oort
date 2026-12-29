@@ -31,7 +31,7 @@ oort_pg_owned_start
 
 (
   cd server-rust
-  cargo test -p momo-server --test agent_credential_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration agent_credential_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
 )
 

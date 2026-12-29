@@ -27,7 +27,7 @@
 #
 # Rust 키가 둘인 이유(#5495 F5 뒤에도): 환경은 이제 같다 — 두 잡 모두 `CARGO_PROFILE_*_DEBUG=line-tables-only`(#5182, F5). 하지만
 # `rust` 잡은 `clients/desktop/src-tauri` workspace 가 더 있고(락 해시가 다르다), 컴파일 명령도 다르다(`--workspace` 한 번 ↔
-# `security_pack`(PR 의 `security_pack_1`·`security_pack_2`)은 선택 쌍마다 `-p … --test …`). 호출마다 의존 크레이트의 기능 합집합이 달라서 한 키로 합치면 먼저 저장한 쪽
+# `security_pack`(PR 의 `security_pack_1`·`security_pack_2`)은 선택한 패키지와 통합 시험을 한 번에 빌드). 호출마다 의존 크레이트의 기능 합집합이 달라서 한 키로 합치면 먼저 저장한 쪽
 # 산출물만 남고 다른 잡은 자기 것과 맞지 않는 캐시를 받아 다시 빌드한다. 컴파일 명령을 같게 만들 수 있을 때만 합친다.
 #
 # 같은 키가 이미 있으면 컴파일·설치를 건너뛴다(rust-cache 의 `cache-hit`, npm 은 `lookup-only` 조회). GitHub 캐시는 한 번
@@ -78,30 +78,9 @@ jobs:
             clients/desktop/src-tauri
           shared-key: oort-rust-test
 
-      # pr-ci `rust` 잡은 (#6388):
-      #   1) `cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml` 로
-      #      `#[ignore]` 전용 통합 시험과 examples까지 전량 컴파일 확인(.rmeta)을 하고,
-      #   2) `scripts/rust_pr_test_targets.py --list-run-targets` 로 뽑은 PR 실행 통합 시험과
-      #      `--lib --bins` 만 `cargo nextest run` 으로 링크·실행한다.
-      # nextest 는 실행 전에 `cargo test --no-run` 과 같은 컴파일을 하므로, 데우기도 두 명령을 같은 인자·
-      # 환경(위 `env:`)으로 돌려 서드파티 의존의 `.rmeta` 와 `.rlib` 를 모두 한 캐시에 담는다.
-      - name: cargo check --workspace --all-targets 데우기 (pr-ci rust 잡과 같다)
+      - name: Rust 전 타깃 컴파일
         if: steps.rust_cache.outputs.cache-hit != 'true'
-        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml
-
-      - name: cargo test --workspace --lib --bins + PR 실행 통합 시험 컴파일만(--no-run — pr-ci rust 잡의 nextest 와 같다)
-        if: steps.rust_cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"
-          [ -n "$targets_out" ] || { echo "실행 대상 통합 시험 목록이 비었어요" >&2; exit 1; }
-          pr_test_args=()
-          while IFS= read -r target; do
-            [ -n "$target" ] || continue
-            pr_test_args+=(--test "$target")
-          done <<<"$targets_out"
-          echo "데우는 PR Rust 통합 시험 대상: $(( ${#pr_test_args[@]} / 2 ))"
-          cargo test --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-run
+        run: cargo test --workspace --locked --manifest-path server-rust/Cargo.toml --all-targets --no-run
 
   # ── Rust: pr-ci `security_pack_1`·`security_pack_2` 잡(Security pack (1/2)·(2/2))의 캐시 ──
   # 두 조각은 `save-if: false`로 수동 실행 포함 저장하지 않으며, 전량을 `--no-run`으로 데우는 이 잡만 저장한다(#6443).
@@ -126,24 +105,9 @@ jobs:
           workspaces: server-rust
           shared-key: oort-security-pack
 
-      # pr-ci 의 `scripts/security_pack.sh run` 은 선택 목록의 `패키지 타깃` 쌍마다 `cargo test --locked --manifest-path
-      # server-rust/Cargo.toml -p <패키지> --test <타깃> -- --ignored --test-threads=1` 을 따로 돈다. 의존 크레이트의 기능
-      # 합집합(feature unification)이 호출마다 달라서 `--workspace` 한 번으로는 같은 산출물이 안 나온다. 그래서 같은 쌍을
-      # 같은 순서로, 시험 실행(`-- --ignored …`)만 빼고 `--no-run` 으로 컴파일한다. DB 는 필요 없다.
-      - name: 보안 팩 대상 컴파일만(--no-run — 선택 목록 그대로)
+      - name: 보안 팩 실행 파일 준비
         if: steps.rust_cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          pairs="$(scripts/security_pack.sh list)"
-          [ -n "$pairs" ] || { echo "선택 목록이 비었어요" >&2; exit 1; }
-          count=0
-          while read -r pkg target; do
-            echo "::group::$pkg / $target"
-            cargo test --locked --manifest-path "$PWD/server-rust/Cargo.toml" -p "$pkg" --test "$target" --no-run
-            echo "::endgroup::"
-            count=$((count + 1))
-          done <<<"$pairs"
-          echo "컴파일한 대상: $count"
+        run: scripts/security_pack.sh build
 
   # ── npm: pr-ci `node_core`·`node_web`·`node_mobile`(+`header_fit`)의 캐시 ──────────
   # 잠금 파일 해시가 키라서 잠금 파일이 같으면 키가 같다. 키가 이미 있으면(`lookup-only` 조회) 설치도 저장도 건너뛴다. 없으면

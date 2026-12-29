@@ -27,8 +27,8 @@
 #                    락파일이 병합으로 바뀌면 자동으로 이 모드가 된다.
 #   --typecheck-only 스위트를 건너뛰고 3종 컴파일만 본다(빠른 사전 확인용).
 #   --keep           끝나고 임시 워크트리를 남긴다(디버깅 전용).
-#   --rust-check     병합 결과에서 server-rust 를 cargo check 한다(#6808). 명령은
-#                    PR CI `rust` 잡의 같은 단계와 글자까지 같다. target 폴더는
+#   --rust-check     병합 결과에서 server-rust 를 cargo check 한다(#6808). 컴파일하는
+#                    범위는 PR CI `rust` 잡의 nextest 빌드와 같다. target 폴더는
 #                    MERGE_TREE_CARGO_TARGET(절대 경로), 없으면 임시 나무 밖의
 #                    ${XDG_CACHE_HOME:-~/.cache}/momo-merge-tree/cargo-target 이라
 #                    다음 실행이 이어 쓴다.
@@ -320,8 +320,8 @@ if [ "$RUST_CHECK" = "1" ] || [ "$I18N_CHECK" = "1" ]; then
     RESULTS+=("skip   i18n check (--i18n-check 꺼짐)")
   fi
   if [ "$RUST_CHECK" = "1" ]; then
-    # 명령은 .github/workflows/pr-ci.yml `rust` 잡의 같은 단계와 글자까지 같다
-    # (scripts/tests/test_verify_merge_tree_lanes.sh 가 두 글자를 견준다).
+    # 컴파일하는 범위는 .github/workflows/pr-ci.yml `rust` 잡의 nextest 빌드와 같다
+    # (scripts/tests/test_verify_merge_tree_lanes.sh 가 두 범위를 견준다).
     mkdir -p "$CARGO_TARGET"
     echo "[merge-tree] cargo target $CARGO_TARGET"
     rust_started=$SECONDS

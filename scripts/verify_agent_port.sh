@@ -407,7 +407,7 @@ note "phase 1/2: real momo_app RLS router + PG18 conformance"
     PGPASSWORD="$PG_PASSWORD" \
   DATABASE_URL="postgres://momo:$PG_PASSWORD@127.0.0.1:$PG_PORT/momo" \
     MOMO_APP_PASSWORD=momo_app_dev_pw \
-    cargo test -p momo-server --test agent_port_conformance_pg \
+    cargo test -p momo-server --test momo_server_integration agent_port_conformance_pg:: \
       -- --ignored --test-threads=1 --nocapture
 )
 

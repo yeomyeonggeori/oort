@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-relay"
 edition.workspace = true
 version.workspace = true
@@ -45,3 +46,7 @@ chrono.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "momo_relay_integration"
+path = "integration.rs"
