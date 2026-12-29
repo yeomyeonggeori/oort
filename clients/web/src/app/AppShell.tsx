@@ -71,6 +71,7 @@ import { DesktopNotifications } from "@/features/notifications/DesktopNotificati
 import { ApprovalsLiveSync } from "@/features/inbox/ApprovalsLiveSync";
 import { WorkConfirmationsLiveSync } from "@/features/inbox/useWorkConfirmations";
 import { ReadStateLiveSync } from "@/features/workspace/ReadStateLiveSync";
+import { DmMembersLiveSync } from "@/features/workspace/DmMembersLiveSync";
 import { WorkspaceDefaultAppearanceSync } from "@/features/workspace/WorkspaceDefaultAppearanceSync";
 import { HuddleChannelListSync } from "@/features/huddles/HuddleChannelListSync";
 import { HuddleHotkeys } from "@/features/huddles/HuddleHotkeys";
@@ -621,6 +622,8 @@ export function AppShell({
           <WorkspaceDefaultAppearanceSync workspaceId={session.member.workspaceId} />
           {/* 사이드바 줄의 「통화 중」 표지를 개인 채널의 허들 신호로 다시 읽는다(#2766). */}
           {!stress && <HuddleChannelListSync />}
+          {/* DM 참여자가 바뀌었다는 신호가 오면 대화 목록(열어 둔 대화면 명부 · 에이전트 자리도)을 다시 읽는다(#8126). */}
+          {!stress && <DmMembersLiveSync />}
           {/* ⌘/Ctrl+Shift+H 시작 · 참가 · 나가기, ⌘/Ctrl+Shift+Space 마이크(#2766). 아무것도 그리지 않는다. */}
           <HuddleHotkeys />
           {!stress && <DockBadge />}
