@@ -3,7 +3,7 @@
 //!
 //! The real router on a `momo_app` (NOBYPASSRLS) pool. What the choice does to a line is `dm_listen_pg.rs`'s.
 //!
-//! Isolated database only: `cargo test -p momo-server --test dm_speaker_pg -- --ignored --test-threads=1` with `DATABASE_URL`.
+//! Isolated database only: `cargo test -p momo-server --test momo_server_integration dm_speaker_pg:: -- --include-ignored --test-threads=1` with `DATABASE_URL`.
 
 mod common;
 #[path = "common/dm_rooms.rs"]
@@ -179,17 +179,22 @@ async fn whoever_sits_there_turns_it_on_and_off() {
     let _guard = test_lock().await;
     let t = Table::laid().await;
     let (su, luna) = (&t.rig.w.su, t.luna);
-    let agents = |ids: [Uuid; 2]| {
-        let mut ids = ids;
+    let shown = |on: Option<Uuid>, off: bool| {
+        let mut ids = [luna, t.cometto];
         ids.sort_unstable();
-        ids.map(|id| json!({"agentMemberId": id, "answerMode": "follow_up", "changeable": true}))
-    };
-    let shown = |on: Option<Uuid>| {
-        json!({"agents": agents([luna, t.cometto]),
+        let agents = ids.map(|id| {
+            let mode = if off && id == luna {
+                "called_only"
+            } else {
+                "follow_up"
+            };
+            json!({"agentMemberId": id, "answerMode": mode, "changeable": true})
+        });
+        json!({"agents": agents,
                "speaker": {"agentMemberId": on, "candidates": [luna], "company": "Anthropic (Claude)"}})
     };
     let read = t.read(&t.jieun.jwt, t.room).await;
-    assert_eq!((read.status, read.body), (200, shown(None)));
+    assert_eq!((read.status, read.body), (200, shown(None, false)));
 
     // Each says it twice, and it is one line for each change.
     let seqs = format!(
@@ -197,15 +202,15 @@ async fn whoever_sits_there_turns_it_on_and_off() {
         t.room
     );
     let before: i64 = one(su, &seqs).await;
-    for (who, agent) in [
-        (&t.minsu, None),
-        (&t.jieun, Some(luna)),
-        (&t.minsu, Some(luna)),
-        (&t.minsu, None),
-        (&t.jieun, None),
+    for (who, agent, off) in [
+        (&t.minsu, None, false),
+        (&t.jieun, Some(luna), false),
+        (&t.minsu, Some(luna), false),
+        (&t.minsu, None, true),
+        (&t.jieun, None, true),
     ] {
         assert_eq!(t.chosen(who, t.room, agent).await, json!(agent));
-        assert_eq!(t.read(&t.jieun.jwt, t.room).await.body, shown(agent));
+        assert_eq!(t.read(&t.jieun.jwt, t.room).await.body, shown(agent, off));
     }
     assert_eq!(one::<i64>(su, &seqs).await - before, 2);
     let lines: Vec<(Uuid, Value)> = sqlx::query_as(
@@ -472,7 +477,7 @@ async fn it_is_never_on_without_a_line() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
-async fn the_other_choice_does_not_stay_behind() {
+async fn only_the_chosen_agents_mode_changes() {
     let _guard = test_lock().await;
     let t = Table::laid().await;
     let (luna, room) = (t.luna, t.room);
@@ -490,15 +495,21 @@ async fn the_other_choice_does_not_stay_behind() {
                 .await;
         }
     }
-    // Choosing none also restores the room's follow-up mode without an announcement.
+    // None when nobody is chosen leaves both modes alone.
     t.chosen(&t.minsu, room, None).await;
-    assert_eq!(modes(t.read(&t.minsu.jwt, room).await), ["follow_up"; 2]);
+    assert_eq!(modes(t.read(&t.minsu.jwt, room).await), ["called_only"; 2]);
     assert!(t.told(room).await.is_empty());
-    t.choose_answers(&t.jieun, room, luna, "called_only").await;
-    // A screen that shows who speaks has no other switch, so none is left behind here. Another conversation is as it was.
+    assert!(t.audited(room).await.is_empty());
     t.chosen(&t.minsu, room, Some(luna)).await;
     let read = t.read(&t.minsu.jwt, room).await;
-    assert_eq!(modes(read), ["follow_up"; 2]);
+    for agent in read.body["agents"].as_array().unwrap() {
+        let mode = if agent["agentMemberId"] == json!(luna) {
+            "follow_up"
+        } else {
+            "called_only"
+        };
+        assert_eq!(agent["answerMode"], mode);
+    }
     let read = t.read(&t.minsu.jwt, elsewhere).await;
     assert_eq!(modes(read), ["called_only"; 2]);
 

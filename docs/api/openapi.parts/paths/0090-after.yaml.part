@@ -9656,7 +9656,7 @@
 
         `speaker` says which agent also answers here without being called (ADR-0217 증보 3), and is
         there only where one can be chosen: the server does this at all, exactly two active people
-        share the DM, and at least one agent of it may be.
+        share the DM, a team agent can answer, and a model is available to judge the conversation.
       security: [{bearerAuth: []}]
       parameters:
         - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
@@ -9846,14 +9846,18 @@
 
         From then on what the two write there without calling anybody goes, once they are quiet
         for a moment, to the AI company of the workspace, which says whether the agent should
-        answer. Only what was written after this choice is sent. Choosing again after it was off
-        begins anew.
+        answer. Only the two people's words are sent for that decision. Earlier agent replies
+        retain only their time, name and “(답함)”. Only lines after the choice are eligible.
+        While the agent or model is unavailable the choice remains, and listening resumes
+        after the last line a person wrote during that time.
 
 
         A change writes one system line in the DM (`props.kind = dm_agent_membership`,
         `props.event = speaker`, `props.speaker = on | off`, `props.agent_member_id`,
         `props.actor_member_id`), which notifies nobody, and one audit row. Choosing what is so
-        already writes neither. Every choice sets all agents of the DM back to `follow_up`.
+        already writes neither and leaves all answer modes unchanged. Turning an agent on
+        sets only that agent in this DM to `follow_up`. Turning it off with `null` sets it to
+        `called_only`. With no agent selected, `null` does nothing. The initial mode is `follow_up`.
         Turning it off always goes through, also where nothing new can be said; there the line is
         left out.
 

@@ -1,12 +1,7 @@
 //! A line nobody called an agent with, in a DM two people share with the team AI (ADR-0217 증보 3, #8097).
 //!
-//! The last exit of the mention pass: nobody was addressed and no rule of [`super::follow`] says that the line was said to an
-//! agent. Where one of the two chose it as the agent that answers without being called, the conversation is marked as one to
-//! ask about once nobody has written for a moment. **That one statement is all a send pays.** Asking, answering, and every judgement that may have changed by then
-//! are `momo-agent-worker`'s; what a line has to be is read here, from what the send already knows.
-//!
-//! The team AI and no other ([`may_be_chosen`]): an agent outside this server is woken by nothing here, and is sent nothing
-//! more than what it is called with.
+//! Only a person writing in the conversation can move its listening boundary. Every such line
+//! counts, including a photo or a call. Only a line that wakes nobody can start a question.
 
 use momo_agent::dm_listen::{mark_in_tx as mark_the_room_in_tx, Heard};
 use momo_messaging::called::{has_words, tags_somebody};
@@ -14,26 +9,41 @@ use momo_workspace_actions::team_ai_listen::may_be_chosen;
 
 use super::*;
 
-/// Mark the conversation, if this is a line to ask about. `candidates` are the agents that answer here without being called.
+/// An audience is supplied only when neither a call nor a follow-up took the line.
 pub(super) async fn mark_in_tx(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     candidates: &[MentionCandidate],
-    audience: &DmAudience,
+    audience: Option<&DmAudience>,
 ) -> Result<(), DbError> {
-    if !may_be_asked_about(send, audience) {
-        return Ok(());
-    }
-    let Some(team_ai) = candidates.iter().find(|agent| may_be_chosen(agent)) else {
+    let Some((agent_member_id, env_link)) = send.dm_listen else {
         return Ok(());
     };
     let heard = Heard {
         workspace_id: send.workspace_id,
         channel_id: send.channel_id,
-        agent_member_id: team_ai.member_id,
+        agent_member_id,
         message_id: send.message_id,
     };
-    mark_the_room_in_tx(conn, &heard, send.dm_listen.unwrap_or_default()).await?;
+    let ready = candidates
+        .iter()
+        .any(|agent| agent.member_id == agent_member_id && may_be_chosen(agent));
+    let ask = audience.is_some_and(|here| may_be_asked_about(send, here));
+    sqlx::query("SAVEPOINT listen_mark")
+        .execute(&mut *conn)
+        .await?;
+    if mark_the_room_in_tx(conn, &heard, env_link, ready, ask)
+        .await
+        .is_err()
+    {
+        sqlx::query("ROLLBACK TO SAVEPOINT listen_mark")
+            .execute(&mut *conn)
+            .await?;
+        tracing::warn!(message_id = %heard.message_id, "could not mark a DM for listening");
+    }
+    sqlx::query("RELEASE SAVEPOINT listen_mark")
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 
@@ -104,7 +114,7 @@ mod tests {
             routing: None,
             called_from_app: false,
             typed_now: true,
-            dm_listen: Some(false),
+            dm_listen: Some((Uuid::from_u128(101), false)),
         };
         change(&mut send);
         may_be_asked_about(&send, audience)

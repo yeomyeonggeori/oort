@@ -101,8 +101,7 @@ fn here_sql() -> String {
 /// off, by it; `None` when it was so already, and nothing was written.
 ///
 /// Whoever is on already stays on from when it was turned on. Where somebody has come or gone since, nobody is on any more,
-/// so the same agent begins anew: what was said meanwhile was not said to it. With a change every agent here answers to what
-/// goes on again (`dm_agent_answer_mode`): a screen that shows this choice has no other switch.
+/// so the same agent begins anew. Only the chosen agent's answer mode changes.
 ///
 /// The caller holds the conversation's counter, so two people who choose at one moment are taken one after the other, and
 /// `since` is later than every line that was there before.
@@ -121,17 +120,24 @@ pub async fn choose_speaker_in_tx(
     .bind(channel_id)
     .fetch_optional(&mut *conn)
     .await?;
-    sqlx::query(
-        "UPDATE dm_agent_answer_mode SET mode = 'follow_up', updated_at = now() \
-          WHERE workspace_id = $1 AND channel_id = $2 AND mode = 'called_only'",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .execute(&mut *conn)
-    .await?;
     if on == wanted {
         return Ok(None);
     }
+    let mode = if wanted.is_some() {
+        crate::dm_follow::AnswerMode::FollowUp
+    } else {
+        crate::dm_follow::AnswerMode::CalledOnly
+    };
+    sqlx::query(
+        "INSERT INTO dm_agent_answer_mode (workspace_id, channel_id, agent_member_id, mode) VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (workspace_id, channel_id, agent_member_id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now()",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(wanted.or(on))
+    .bind(mode.as_wire())
+    .execute(&mut *conn)
+    .await?;
     sqlx::query(
         "INSERT INTO dm_speaker (workspace_id, channel_id, agent_member_id, since, chosen_by) \
            VALUES ($1, $2, $3, CASE WHEN $3::uuid IS NOT NULL THEN clock_timestamp() END, $4) \
@@ -156,37 +162,47 @@ pub struct Heard {
     pub message_id: Uuid,
 }
 
-/// Mark the conversation as one to be asked about, now that `heard.message_id` was written. **One statement, and all that a
-/// send pays**: nothing is written where the agent does not read ([`here_sql`]), nor for a line that quotes somebody else.
-///
-/// A line moves the time on, up to [`LONGEST_WAIT_SECONDS`] from the first one. A mark that was never taken, because no
-/// worker was there, begins anew with the next line.
+/// Advance the boundary for every human line the chosen agent cannot hear, even one
+/// that would never start a question. Never move it past a change of membership:
+/// doing so would revive a choice that ended when the seats changed.
 pub async fn mark_in_tx(
     conn: &mut PgConnection,
     heard: &Heard,
     env_link: bool,
-) -> Result<bool, DbError> {
-    let marked = sqlx::query(&format!(
-        "INSERT INTO dm_listen_due AS due \
+    ready: bool,
+    ask: bool,
+) -> Result<(), DbError> {
+    sqlx::query(&format!(
+        "WITH line AS MATERIALIZED ( \
+            SELECT said.id, said.created_at, said.author_member_id, said.reply_to_id, \
+                   (here.why IS NULL AND $9 \
+                    AND NOT EXISTS (SELECT 1 FROM agent_provider_pin pin WHERE pin.workspace_id = $1 \
+                                    AND pin.agent_member_id = $3 AND pin.kind = 'operator_env') \
+                    AND dm_listen_has_model(said.author_member_id, $8)) AS available \
+              FROM ({here}) here \
+              JOIN message said ON said.workspace_id = $1 AND said.channel_id = $2 AND said.id = $4 \
+             WHERE here.since < said.created_at AND said.root_id IS NULL \
+        ), advanced AS ( \
+            UPDATE dm_speaker speaker SET since = line.created_at FROM line \
+             WHERE speaker.workspace_id = $1 AND speaker.channel_id = $2 AND speaker.agent_member_id = $3 \
+               AND NOT line.available AND NOT {MOVED_SINCE_SQL} \
+        ) \
+        INSERT INTO dm_listen_due AS due \
            (workspace_id, channel_id, agent_member_id, first_at, ask_at, last_message_id) \
-         SELECT said.workspace_id, said.channel_id, $3, \
-                said.created_at, said.created_at + make_interval(secs => $5), said.id \
-           FROM ({here}) here \
-           JOIN message said ON said.workspace_id = $1 AND said.channel_id = $2 AND said.id = $4 \
-          WHERE here.why IS NULL AND here.since < said.created_at \
-            AND NOT EXISTS (SELECT 1 FROM agent_provider_pin pin WHERE pin.workspace_id = $1 \
-                             AND pin.agent_member_id = $3 AND pin.kind = 'operator_env') \
-            AND dm_listen_has_model(said.author_member_id, $8) \
+         SELECT $1, $2, $3, line.created_at, line.created_at + make_interval(secs => $5), line.id \
+           FROM line \
+          WHERE line.available AND $10 \
             AND NOT EXISTS (SELECT 1 FROM message quoted \
-                             WHERE quoted.workspace_id = said.workspace_id AND quoted.id = said.reply_to_id \
-                               AND quoted.author_member_id NOT IN (said.author_member_id, $3)) \
+                             WHERE quoted.workspace_id = $1 AND quoted.id = line.reply_to_id \
+                               AND quoted.author_member_id NOT IN (line.author_member_id, $3)) \
          ON CONFLICT (workspace_id, channel_id, agent_member_id) DO UPDATE \
             SET last_message_id = EXCLUDED.last_message_id, \
                 first_at = CASE WHEN due.ask_at < EXCLUDED.first_at - make_interval(secs => $7) \
                                 THEN EXCLUDED.first_at ELSE due.first_at END, \
                 ask_at = CASE WHEN due.ask_at < EXCLUDED.first_at - make_interval(secs => $7) \
                               THEN EXCLUDED.ask_at \
-                              ELSE LEAST(EXCLUDED.ask_at, due.first_at + make_interval(secs => $6)) END",
+                              ELSE GREATEST(due.first_at, LEAST(EXCLUDED.ask_at, \
+                                        due.first_at + make_interval(secs => $6))) END",
         here = here_sql()
     ))
     .bind(heard.workspace_id)
@@ -197,9 +213,11 @@ pub async fn mark_in_tx(
     .bind(f64::from(LONGEST_WAIT_SECONDS))
     .bind(f64::from(ASK_WITHIN_SECONDS))
     .bind(env_link)
+    .bind(ready)
+    .bind(ask)
     .execute(&mut *conn)
     .await?;
-    Ok(marked.rows_affected() > 0)
+    Ok(())
 }
 
 /// A mark whose time has come.
@@ -274,6 +292,8 @@ pub enum WhyNot {
     NewerLine,
     /// The line was taken down.
     LineGone,
+    /// The words differ from the ones the turn was made for.
+    LineEdited,
     /// It is too old by now.
     TooLate,
     /// Nothing new can be said in the conversation (ADR-0241 D6), and so nothing of it is sent to anybody.
@@ -306,6 +326,7 @@ impl WhyNot {
             WhyNot::AgentAway => "agent_away",
             WhyNot::NewerLine => "newer_line",
             WhyNot::LineGone => "line_gone",
+            WhyNot::LineEdited => "line_edited",
             WhyNot::TooLate => "too_late",
             WhyNot::RoomShut => "room_shut",
             WhyNot::CallsAnother => "calls_another",
@@ -355,9 +376,13 @@ pub struct Line {
     pub author_member_id: Uuid,
     pub body: String,
     pub hlc_ts: i64,
-    /// The agent has written after it. That is no reason to leave a line that was found worth an answer; it is one not to ask
-    /// whether this one is.
-    pub spoke_since: bool,
+}
+
+impl Line {
+    /// Compare the live words without copying them into a job.
+    pub fn body_digest(&self) -> String {
+        momo_wire::sha256_hex(self.body.as_bytes())
+    }
 }
 
 /// People's words are in it: a stray `{:?}` is not how they reach a log.
@@ -372,7 +397,7 @@ impl std::fmt::Debug for Line {
 }
 
 /// **May the agent speak to this line now?** [`listening_in_tx`], and the line itself: a person wrote it in the conversation
-/// after the agent was turned on, it is still there, nobody but the agent has written since, and it is not older than
+/// after the agent was turned on, it is still there, nobody has written since, and it is not older than
 /// `within_seconds`.
 ///
 /// Before writing, the caller holds the conversation's counter: a line that was being sent is there by then, or comes after
@@ -427,6 +452,9 @@ pub async fn why_not_in_tx(
     if row.try_get("newer")? {
         return Ok(Err(WhyNot::NewerLine));
     }
+    if row.try_get("spoke")? {
+        return Ok(Err(WhyNot::SpokeSince));
+    }
     if row.try_get("late")? {
         return Ok(Err(WhyNot::TooLate));
     }
@@ -435,7 +463,6 @@ pub async fn why_not_in_tx(
         author_member_id: row.try_get("author_member_id")?,
         body: row.try_get("body")?,
         hlc_ts: row.try_get("hlc_ts")?,
-        spoke_since: row.try_get("spoke")?,
     }))
 }
 
@@ -509,6 +536,7 @@ mod tests {
             WhyNot::AgentAway,
             WhyNot::NewerLine,
             WhyNot::LineGone,
+            WhyNot::LineEdited,
             WhyNot::TooLate,
             WhyNot::RoomShut,
             WhyNot::CallsAnother,
@@ -537,7 +565,6 @@ mod tests {
             author_member_id: Uuid::nil(),
             body: "비밀-말".to_string(),
             hlc_ts: 0,
-            spoke_since: false,
         };
         let shown = format!("{line:?}");
         assert!(

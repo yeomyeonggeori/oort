@@ -2419,6 +2419,7 @@ impl AgentWorker {
             let turn = trace.as_ref();
             (
                 heard,
+                payload.listen_body_digest.clone(),
                 turn.map(|trace| trace.audit_detail(usage, team_ai_quiet::STAYED_QUIET)),
             )
         });
@@ -2574,8 +2575,14 @@ impl AgentWorker {
                 }
                 // ADR-0217 증보 3 (#8097): nobody called for this answer. Somebody may have written meanwhile, or taken the line
                 // back, or turned it off, and then it is not said.
-                if let Some((heard, turn)) = unasked {
-                    let late = listen_turn::too_late_to_speak_in_tx(conn, heard, run_id, turn);
+                if let Some((heard, digest, turn)) = unasked {
+                    let late = listen_turn::too_late_to_speak_in_tx(
+                        conn,
+                        heard,
+                        run_id,
+                        turn,
+                        digest.as_deref(),
+                    );
                     if let Some(quietly) = late.await? {
                         quietly.write_in_tx(conn, workspace_id).await?;
                         let why = Some(team_ai_quiet::STAYED_QUIET);

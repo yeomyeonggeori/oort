@@ -335,6 +335,7 @@ pub(crate) async fn deliver_message_via_in_tx(
             also_in_channel,
             // ADR-0241 D6 (#8175): the server's own template carries a person's name and not their words.
             by_person: author_is_human && sent_via != Some(SentVia::ServerTemplate),
+            read_dm_speaker: gates.dm_listen.is_some(),
         },
         sent_via,
     )
@@ -379,7 +380,12 @@ pub(crate) async fn deliver_message_via_in_tx(
     // parse, and an empty body cannot mention anyone. The run is enqueued after the
     // broadcast so `props.mention_member_ids` — the human-facing half of the same
     // decision — is already on the row it describes.
-    if !sent.deduped && message_type == MessageType::Text && !mention_body.is_empty() {
+    // A photo with no caption can still move the boundary of a chosen conversation.
+    let dm_listen = sent.dm_speaker.zip(gates.dm_listen);
+    if !sent.deduped
+        && message_type == MessageType::Text
+        && (!mention_body.is_empty() || dm_listen.is_some())
+    {
         // A refused `routing` block rolls the send back with it (Swift :1976-1981):
         // the caller chose a model this workspace does not permit, and delivering
         // the message under a different one would substitute the single decision
@@ -409,7 +415,7 @@ pub(crate) async fn deliver_message_via_in_tx(
                 routing: requested_routing.as_ref(),
                 called_from_app,
                 typed_now,
-                dm_listen: gates.dm_listen,
+                dm_listen,
             },
             not_delivered,
         )

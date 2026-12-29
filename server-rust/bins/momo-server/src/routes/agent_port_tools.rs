@@ -2661,6 +2661,7 @@ async fn message_post(
                         // (`rootId`) and does not carry 「대화에도 보내기」 — a person's choice.
                         also_in_channel: false,
                         by_person: false,
+                        read_dm_speaker: false,
                     },
                     None,
                     move |conn, message, deduped| {

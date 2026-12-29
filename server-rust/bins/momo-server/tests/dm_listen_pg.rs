@@ -4,7 +4,7 @@
 //! a model that is a loopback HTTP server or, where something has to happen while it thinks, a scripted one. What a model is
 //! asserted to know is what it was **sent**. When a real one speaks is not a thing these tests can say.
 //!
-//! Isolated database only: `cargo test -p momo-server --test dm_listen_pg -- --ignored --test-threads=1` with `DATABASE_URL`.
+//! Isolated database only: `cargo test -p momo-server --test momo_server_integration dm_listen_pg:: -- --include-ignored --test-threads=1` with `DATABASE_URL`.
 
 mod common;
 #[path = "common/team_ai_world.rs"]
@@ -312,6 +312,7 @@ struct Act {
 struct Scripted {
     su: momo_db::PgPool,
     acts: Mutex<VecDeque<Act>>,
+    pause_next: Mutex<Option<Arc<tokio::sync::Barrier>>>,
     seen: Mutex<Vec<(ProviderEndpoint, ChatRequest)>>,
 }
 
@@ -332,6 +333,11 @@ impl ChatProvider for Scripted {
             .unwrap()
             .pop_front()
             .expect("nobody expected another call");
+        let pause = self.pause_next.lock().unwrap().take();
+        if let Some(pause) = pause {
+            pause.wait().await;
+            pause.wait().await;
+        }
         for request in act.meanwhile {
             let done = request.send().await.expect("the api answers").status();
             assert!(done.is_success(), "{done}");
@@ -403,6 +409,7 @@ async fn scripted(
     let model = Arc::new(Scripted {
         su: w.su.clone(),
         acts: Mutex::new(acts.into()),
+        pause_next: Mutex::default(),
         seen: Mutex::default(),
     });
     let pool = momo_worker_pool_with_max(4).await;
@@ -1550,23 +1557,43 @@ async fn nobody_goes_on_from_an_answer_nobody_asked_for() {
     assert_eq!(w.triggers().await.last(), Some(&quoted));
     assert_eq!(w.called_turns(room).await, 1);
     w.drain().await;
+}
 
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn the_called_turn_answers_once_when_a_line_arrives_while_it_works() {
+    let w = listening_world().await;
     // A line it was heard with, and not called with, was not said to it. This one speaks of the other person, so what comes
     // after the answer to an earlier call is said to them as well.
     let room = w.listened_to().await;
     w.say(&w.me, room, None, "@oort-helper 회의록 정리해 줘")
         .await;
-    w.model.script([yes()]);
-    w.say(&w.me, room, None, "내일 민수 일정이 어떻게 되더라")
-        .await;
-    w.it_is_time().await;
-    w.worker.dm_listen_sweep().await;
-    w.model.script([
-        Reply::Say("정리했어요."),
-        Reply::Call("stay_quiet", json!({})),
-    ]);
-    w.drain().await;
+    let acts = vec![
+        act(says("정리했어요.", &[])),
+        act(says(YES, &[])),
+        act(says("한 번 더 답해요.", &[])),
+    ];
+    let (worker, model) = scripted(&w, &w.model.base_url, &Uuid::new_v4().to_string(), acts).await;
+    let pause = Arc::new(tokio::sync::Barrier::new(2));
+    *model.pause_next.lock().unwrap() = Some(pause.clone());
+    let while_called = async {
+        pause.wait().await;
+        w.say(&w.me, room, None, "내일 민수 일정이 어떻게 되더라")
+            .await;
+        w.it_is_time().await;
+        assert_eq!(worker.dm_listen_sweep().await, 1);
+        assert_eq!(w.turns(room).await, ["queued"]);
+        pause.wait().await;
+    };
+    let both = async { tokio::join!(worker.drain_once(), while_called) };
+    let (called, ()) = tokio::time::timeout(Duration::from_secs(15), both)
+        .await
+        .expect("called turn");
+    assert_eq!(called.unwrap().claimed, 1);
+    assert_eq!(worker.drain_once().await.unwrap().claimed, 1);
     assert_eq!(w.said(room).await, ["정리했어요."]);
+    assert_eq!(w.skips(room).await, ["agent_spoke_since"]);
+    assert_eq!(model.requests().len(), 2);
     assert_eq!(w.turns(room).await, ["cancelled stayed_quiet"]);
     w.say(&w.me, room, None, "표로도 줘").await;
     assert_eq!(w.called_turns(room).await, 1, "only the call itself");
@@ -1822,11 +1849,11 @@ async fn switched_off_it_is_as_if_it_were_not_there() {
         .with(count.clone())
         .set_default();
 
-    // A send costs what it cost. Where the switch is on it is one statement more, chosen or not, and that is all of it.
+    // Only a chosen conversation pays for a statement inside a savepoint.
     let (chosen, nobody) = (off.listened_to().await, off.couple(false).await);
     for (place, room, more) in [
-        ("it is chosen", chosen, 1),
-        ("nobody is", nobody, 1),
+        ("it is chosen", chosen, 3),
+        ("nobody is", nobody, 0),
         ("a 1:1", off.dm, 0),
         ("a channel", off.channel, 0),
     ] {
@@ -1991,4 +2018,279 @@ async fn the_measured_conversations_as_they_go_out() {
         .await;
     answered.expect("an answer");
     assert_eq!(&w.model.requests()[1], sent);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn listening_resumes_after_the_last_line_it_could_not_answer() {
+    let w = listening_world().await;
+    let (ws, helper, me) = (w.workspace, w.helper, w.me.id);
+    let room = w.listened_to().await;
+    let pause = format!("INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by, paused) VALUES ('{helper}', '{ws}', '{me}', true) ON CONFLICT (agent_member_id) DO UPDATE SET paused = true");
+    w.sql(&pause).await;
+    let floor = "SELECT since = (SELECT created_at FROM message WHERE channel_id = $1 AND root_id IS NULL ORDER BY seq DESC LIMIT 1) FROM dm_speaker WHERE channel_id = $1";
+    let first = w.say(&w.me, room, None, "쉬는 동안").await;
+    w.say(&w.me, room, Some(first), "스레드").await;
+    assert_eq!(w.all::<bool>(floor, room).await, [true]);
+    for line in ["ㅋㅋㅋ", "@민수 내일 보자"] {
+        w.say(&w.me, room, None, line).await;
+        assert_eq!(w.all::<bool>(floor, room).await, [true], "{line}");
+    }
+    let photo = w.seed_file(room, "image/png").await;
+    w.say_with_files(room, "", &[photo]).await;
+    assert_eq!(w.all::<bool>(floor, room).await, [true], "photo");
+    w.sql(&format!("UPDATE agent_profile SET paused = false WHERE agent_member_id = '{helper}'; UPDATE workspace SET settings = jsonb_set(settings, '{{team_ai_fast_path}}', 'false') WHERE id = '{ws}'")).await;
+    w.say(&w.mate, room, None, "팀 AI 꺼짐").await;
+    assert_eq!(w.all::<bool>(floor, room).await, [true], "off");
+    w.sql(&format!("UPDATE workspace SET settings = jsonb_set(settings, '{{team_ai_fast_path}}', 'true') WHERE id = '{ws}'; UPDATE member SET status = 'suspended' WHERE id = '{helper}'")).await;
+    w.say(&w.me, room, None, "정지 중").await;
+    assert_eq!(w.all::<bool>(floor, room).await, [true], "suspended");
+    w.sql(&format!(
+        "UPDATE member SET status = 'active' WHERE id = '{helper}'; DELETE FROM provider_link"
+    ))
+    .await;
+    w.say(&w.me, room, None, "모델 없음").await;
+    assert_eq!(w.all::<bool>(floor, room).await, [true], "no model");
+    w.sql(&format!("INSERT INTO scheduled_message (workspace_id, channel_id, author_member_id, body, send_at, client_request_id) VALUES ('{ws}', '{room}', '{me}', '예약한 말', now() - interval '1 second', gen_random_uuid())")).await;
+    let app = momo_app_pool_with_max(4).await;
+    let state = AppState::new(app.clone(), String::new(), String::new()).with_dm_listen(true);
+    let (_sender, stop) = tokio::sync::watch::channel(false);
+    momo_server::scheduler::run_tick(
+        &app,
+        &state,
+        &Default::default(),
+        &mut Default::default(),
+        &stop,
+    )
+    .await
+    .expect("scheduled delivery");
+    assert_eq!(
+        w.all::<String>(
+            "SELECT body FROM message WHERE channel_id = $1 ORDER BY seq DESC LIMIT 1",
+            room
+        )
+        .await,
+        ["예약한 말"]
+    );
+    assert_eq!(w.all::<bool>(floor, room).await, [true], "scheduled");
+    assert!(w.marked(room).await.is_empty());
+    let sealed = seal_bearer(team_ai_world::MODEL_CREDENTIAL, team_ai_world::master_key()).unwrap();
+    let mut conn = w.su.acquire().await.expect("a connection");
+    upsert_link(&mut conn, &w.model.base_url, &sealed, "external-hermes", me)
+        .await
+        .expect("the model returns");
+    drop(conn);
+    w.say(&w.me, room, None, ASKED).await;
+    w.model.script([
+        yes(),
+        Reply::Call("read_conversation", json!({})),
+        Reply::Say("여덟 시예요."),
+    ]);
+    assert_eq!(w.hear().await, 1);
+    let requests = w.model.requests();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(heard(&requests[0]).len(), 1);
+    for request in requests {
+        for word in [
+            "쉬는 동안",
+            "ㅋㅋㅋ",
+            "내일 보자",
+            "팀 AI 꺼짐",
+            "정지 중",
+            "모델 없음",
+            "예약한 말",
+        ] {
+            assert!(!request.to_string().contains(word), "{word}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_prior_agent_line_keeps_only_its_time_name_and_place() {
+    let w = listening_world().await;
+    let room = w.listened_to().await;
+    w.written(w.helper, room, None, "대답의 본문").await;
+    w.say(&w.mate, room, None, "그렇구나").await;
+    w.say(
+        &w.me,
+        room,
+        None,
+        &format!("처음{}끝의 물음?", "가".repeat(700)),
+    )
+    .await;
+    w.model.script([no()]);
+    w.hear().await;
+    let lines = heard(&w.model.requests()[0]);
+    let name = &w
+        .all::<String>("SELECT display_name FROM member WHERE id = $1", w.helper)
+        .await[0];
+    assert_eq!(lines.len(), 3);
+    assert!(lines[0].ends_with(&format!(" {name}: (답함)")), "{lines:?}");
+    assert!(
+        lines[2].contains("처음") && lines[2].contains('…') && lines[2].ends_with("끝의 물음?")
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn the_answer_is_for_the_words_that_started_the_turn() {
+    let w = listening_world().await;
+    for before in [true, false] {
+        let room = w.listened_to().await;
+        let line = w.say(&w.me, room, None, ASKED).await;
+        let edit = format!("UPDATE message SET body = '다른 물음' WHERE id = '{line}'");
+        let mut answer = act(says("저녁 8시까지예요.", &[]));
+        answer.sql = (!before).then(|| edit.clone());
+        let (worker, _) = scripted(
+            &w,
+            &w.model.base_url,
+            &Uuid::new_v4().to_string(),
+            vec![act(says(YES, &[])), answer],
+        )
+        .await;
+        w.it_is_time().await;
+        worker.dm_listen_sweep().await;
+        if before {
+            w.sql(&edit).await;
+        }
+        worker.drain_once().await.expect("drain");
+        assert!(w.said(room).await.is_empty());
+        assert_eq!(w.skips(room).await, ["line_edited"]);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn an_earlier_send_can_take_the_second_sequence() {
+    let w = listening_world().await;
+    let room = w.listened_to().await;
+    // Give the first writer to take the counter a later transaction clock.
+    w.sql(&format!("CREATE FUNCTION later_clock() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NOT EXISTS (SELECT FROM dm_listen_due WHERE channel_id = NEW.channel_id) THEN
+            NEW.created_at := NEW.created_at + interval '10 seconds';
+        END IF; RETURN NEW; END $$;
+        CREATE TRIGGER later_clock BEFORE INSERT ON message FOR EACH ROW WHEN (NEW.channel_id = '{room}') EXECUTE FUNCTION later_clock()")).await;
+    let (a, b) = tokio::join!(
+        w.line_of(&w.mate, room, "언제였지").send(),
+        w.line_of(&w.me, room, ASKED).send()
+    );
+    w.sql("DROP TRIGGER later_clock ON message; DROP FUNCTION later_clock()")
+        .await;
+    for response in [a, b] {
+        assert!(response.unwrap().status().is_success());
+    }
+    let second = w
+        .all::<Uuid>(
+            "SELECT id FROM message WHERE channel_id = $1 ORDER BY seq DESC LIMIT 1",
+            room,
+        )
+        .await[0];
+    assert_eq!(w.marked(room).await, [second]);
+    assert_eq!(
+        w.all::<bool>(
+            "SELECT ask_at = first_at FROM dm_listen_due WHERE channel_id = $1",
+            room
+        )
+        .await,
+        [true]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_send_stands_even_when_the_mark_cannot_be_written() {
+    let w = listening_world().await;
+    let room = w.listened_to().await;
+    w.sql("ALTER TABLE dm_listen_due ADD CONSTRAINT refuse_mark CHECK (false) NOT VALID")
+        .await;
+    let sent = w.line_of(&w.me, room, ASKED).send().await.unwrap();
+    w.sql("ALTER TABLE dm_listen_due DROP CONSTRAINT refuse_mark")
+        .await;
+    assert!(sent.status().is_success(), "{}", sent.status());
+    assert!(w.marked(room).await.is_empty());
+    assert_eq!(
+        w.all::<String>(
+            "SELECT body FROM message WHERE channel_id = $1 ORDER BY seq DESC LIMIT 1",
+            room
+        )
+        .await,
+        [ASKED]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn an_unwritten_quiet_end_releases_the_lease_and_waits() {
+    let w = listening_world().await;
+    let room = w.listened_to().await;
+    w.say(&w.me, room, None, ASKED).await;
+    w.model.script([yes()]);
+    w.it_is_time().await;
+    w.worker.dm_listen_sweep().await;
+    w.turn(room, None).await;
+    w.sql("ALTER TABLE audit_log ADD CONSTRAINT refuse_skip CHECK (action <> 'dm.listen.skipped') NOT VALID").await;
+    let pass = w.worker.drain_once().await.expect("drain");
+    w.sql("ALTER TABLE audit_log DROP CONSTRAINT refuse_skip")
+        .await;
+    assert_eq!(pass.claimed, 1);
+    assert_eq!(w.all::<bool>("SELECT status = 'pending' AND lease_owner IS NULL AND available_at > now() AND attempts = 1 FROM outbox WHERE kind = 'agent_job' AND workspace_id = $1", w.workspace).await, [true]);
+    assert_eq!(w.worker.drain_once().await.expect("drain").claimed, 0);
+    w.sql("UPDATE outbox SET available_at = now() WHERE kind = 'agent_job' AND status = 'pending'")
+        .await;
+    w.drain().await;
+    assert_eq!(w.skips(room).await, ["not_chosen"]);
+    assert_eq!(w.model.requests().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_reply_while_the_model_thinks_is_the_only_reply() {
+    let w = listening_world().await;
+    let room = w.listened_to().await;
+    let helper = w.helper;
+    w.say(&w.me, room, None, ASKED).await;
+    let mut answer = act(says("두 번째 대답", &[]));
+    answer.sql = Some(format!("WITH next AS (UPDATE channel_seq SET last_seq = last_seq + 1 WHERE channel_id = '{room}' RETURNING last_seq)
+        INSERT INTO message (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, type, body)
+        SELECT '{}', '{room}', last_seq, 0, 0, '{helper}', 'text', '첫 대답' FROM next", w.workspace));
+    let (worker, _) = scripted(
+        &w,
+        &w.model.base_url,
+        &Uuid::new_v4().to_string(),
+        vec![act(says(YES, &[])), answer],
+    )
+    .await;
+    heard_by(&w, &worker).await;
+    assert_eq!(w.said(room).await, ["첫 대답"]);
+    assert_eq!(w.skips(room).await, ["agent_spoke_since"]);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn turning_listening_off_requires_a_call_and_on_allows_follow_up() {
+    let w = listening_world().await;
+    let room = w.couple(false).await;
+    let path = format!("/channels/{room}/dm-agents/speaker");
+    for (step, agent) in [Some(w.helper), None, Some(w.helper)]
+        .into_iter()
+        .enumerate()
+    {
+        let (status, body) = w
+            .ask_api(Method::PUT, &w.me, &path, json!({"agentMemberId": agent}))
+            .await;
+        assert_eq!(status, 200, "{body}");
+        if step == 0 {
+            continue;
+        }
+        w.say(&w.me, room, None, "@oort-helper 알려줘").await;
+        w.drain().await;
+        let called = w.called_turns(room).await;
+        w.say(&w.me, room, None, "표로도 줘").await;
+        assert_eq!(
+            w.called_turns(room).await,
+            called + i64::from(agent.is_some())
+        );
+        w.drain().await;
+    }
 }

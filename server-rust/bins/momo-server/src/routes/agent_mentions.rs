@@ -223,8 +223,8 @@ pub(crate) struct MentionSend<'a> {
     /// of an agent's. Only such a message goes on from an agent's answer without calling it ([`follow`]): what a
     /// schedule, a developer's key or the server sends in a person's name could answer every answer, and never stop.
     pub typed_now: bool,
-    /// #8097 (ADR-0217 증보 3): this server asks about such a message when no rule woke anybody with it ([`listen`]).
-    pub dm_listen: Option<bool>,
+    /// Chosen speaker and whether the environment supplies a model (ADR-0217 증보 3).
+    pub dm_listen: Option<(Uuid, bool)>,
 }
 
 impl MentionSend<'_> {
@@ -292,7 +292,8 @@ pub(crate) async fn route_to_in_tx(
     candidates.retain(|candidate| only.is_none_or(|agent| candidate.member_id == agent));
     // A workspace with no agents has nothing either path could address, so it
     // does not pay for the channel read below.
-    if candidates.is_empty() {
+    if candidates.is_empty() || send.body.is_empty() {
+        listen::mark_in_tx(conn, &send, &candidates, None).await?;
         return Ok(Ok(Vec::new()));
     }
 
@@ -345,13 +346,16 @@ pub(crate) async fn route_to_in_tx(
         let followed =
             follow::follow_up_in_tx(&mut *conn, &send, &candidates, &audience, said_to_it).await?;
         let called_only = match followed {
-            Ok(follow::FollowUp::Judged(woken)) => return Ok(Ok(woken.into_iter().collect())),
+            Ok(follow::FollowUp::Judged(woken)) => {
+                listen::mark_in_tx(conn, &send, &candidates, None).await?;
+                return Ok(Ok(woken.into_iter().collect()));
+            }
             Ok(follow::FollowUp::SaidToNobody { called_only }) => called_only,
             Err(invalid) => return Ok(Err(invalid)),
         };
         let mut candidates = candidates;
         candidates.retain(|agent| !called_only.contains(&agent.member_id));
-        listen::mark_in_tx(&mut *conn, &send, &candidates, &audience).await?;
+        listen::mark_in_tx(conn, &send, &candidates, Some(&audience)).await?;
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by
         // the DM rule — so this is the only exit where a plain thread reply may
         // wake the agent that opened the thread.
@@ -360,6 +364,7 @@ pub(crate) async fn route_to_in_tx(
         queued.extend(woken);
         return Ok(Ok(queued));
     }
+    listen::mark_in_tx(conn, &send, &candidates, None).await?;
 
     let trigger = MentionTrigger {
         workspace_id: send.workspace_id,

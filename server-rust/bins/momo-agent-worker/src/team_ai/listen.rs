@@ -215,7 +215,6 @@ impl AgentWorker {
             Box::pin(async move {
                 let (ws, room) = (heard.workspace_id, heard.channel_id);
                 let (line, agent) = match may_speak_in_tx(conn, &heard, ASK_WITHIN_SECONDS).await? {
-                    Ok((line, _)) if line.spoke_since => return Ok(Err(WhyNot::SpokeSince)),
                     Ok(may) => may,
                     Err(why) => return Ok(Err(why)),
                 };
@@ -412,6 +411,7 @@ impl AgentWorker {
                 let mut job =
                     mention_job_payload(&trigger, &agent, &routing, run.id, &[], 0, "worker");
                 job["wake_reason"] = json!(LISTEN_ADDRESSING);
+                job["listen_body_digest"] = json!(line.body_digest());
                 momo_outbox::emit_outbox(
                     conn,
                     ws,

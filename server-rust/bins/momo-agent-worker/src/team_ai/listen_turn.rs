@@ -35,10 +35,20 @@ pub(super) async fn too_late_to_speak_in_tx(
     heard: Heard,
     run_id: Uuid,
     turn: Option<Value>,
+    digest: Option<&str>,
 ) -> Result<Option<Quietly>, DbError> {
     momo_messaging::lock_channel_counter_in_tx(conn, heard.channel_id).await?;
     let may = may_speak_in_tx(conn, &heard, ANSWER_WITHIN_SECONDS).await?;
+    let may = may.and_then(|(line, _)| unchanged(line, digest));
     Ok(may.err().map(|why| quietly(heard, run_id, turn, why)))
+}
+
+fn unchanged(line: Line, digest: Option<&str>) -> Result<Line, WhyNot> {
+    if digest.is_some_and(|original| original == line.body_digest()) {
+        Ok(line)
+    } else {
+        Err(WhyNot::LineEdited)
+    }
 }
 
 fn quietly(heard: Heard, run_id: Uuid, turn: Option<Value>, why: WhyNot) -> Quietly {
@@ -60,8 +70,10 @@ impl AgentWorker {
         payload: &AgentJobPayload,
     ) -> Option<Settlement> {
         let heard = heard_by(job, payload)?;
-        let why = match self.may_still_speak(heard).await {
-            Ok(Ok(_)) => return None,
+        let why = match self.may_still_speak(heard, payload).await {
+            Ok(Ok(_)) if job.attempts == 1 => return None,
+            // A retry can settle a quiet end, but never asks the model for another answer.
+            Ok(Ok(_)) => WhyNot::NoAnswer,
             Ok(Err(why)) => why,
             Err(error) => {
                 tracing::warn!(outbox_id = job.id, error = %error, "a listen turn could not be judged");
@@ -92,23 +104,39 @@ impl AgentWorker {
         self.end_unasked(job, &payload, WhyNot::NoAnswer).await
     }
 
-    /// Nobody waits for such a turn: one whose end cannot be written is left where it is. Its job comes back once its lease
-    /// has run out, and is judged again by then.
+    /// Release the lease and delay the next attempt, even when only the quiet end remains.
     async fn leave(&self, job: &ClaimedAgentJob, quietly: Quietly) -> Settlement {
+        let run_id = quietly.run_id;
         match self.end_quietly(job, quietly).await {
             Ok(settlement) => settlement,
             Err(error) => {
                 tracing::warn!(outbox_id = job.id, error = %error, "a listen turn could not be ended");
-                Settlement::Requeued
+                if job.attempts >= self.config.max_attempts {
+                    return self
+                        .close_failed_run_with_usage(job, run_id, "listen_end_failed")
+                        .await;
+                }
+                self.hand_back(
+                    job,
+                    crate::backoff_seconds(job.attempts),
+                    "listen_end_failed",
+                    true,
+                    None,
+                )
+                .await
             }
         }
     }
 
-    async fn may_still_speak(&self, heard: Heard) -> Result<Result<Line, WhyNot>, DbError> {
+    async fn may_still_speak(
+        &self,
+        heard: Heard,
+        payload: &AgentJobPayload,
+    ) -> Result<Result<Line, WhyNot>, DbError> {
         if let Err(why) = self.listen_model(heard.workspace_id).await {
             return Ok(Err(why));
         }
-        with_tenant_tx(&self.pool, heard.workspace_id, move |conn| {
+        let may = with_tenant_tx(&self.pool, heard.workspace_id, move |conn| {
             Box::pin(async move {
                 let (ws, room) = (heard.workspace_id, heard.channel_id);
                 let shut = momo_messaging::room_shut_in_tx(conn, ws, room, DmWriter::AgentOrServer);
@@ -119,7 +147,8 @@ impl AgentWorker {
                 Ok(may.map(|(line, _)| line))
             })
         })
-        .await
+        .await?;
+        Ok(may.and_then(|line| unchanged(line, payload.listen_body_digest.as_deref())))
     }
 
     /// The loop. The bounds are a called turn's: so many calls, so many readings, each call under its cut and all of it under
@@ -235,7 +264,10 @@ impl AgentWorker {
             {
                 return Err(WhyNot::NoAnswer);
             }
-            let line = self.may_still_speak(heard).await.map_err(failed)??;
+            let line = self
+                .may_still_speak(heard, payload)
+                .await
+                .map_err(failed)??;
             let live = self.check_run_liveness(heard.workspace_id, run_id).await;
             if !matches!(live, Ok(crate::RunLiveness::Live)) {
                 return Err(WhyNot::NoAnswer);

@@ -49,7 +49,17 @@ impl HeardLine {
         (at, utc_offset_minutes): (DateTime<Utc>, i32),
         who: &str,
         words: &str,
+        attachments: (i64, i64),
+    ) -> Option<HeardLine> {
+        Self::at_position((at, utc_offset_minutes), who, words, attachments, true)
+    }
+
+    fn at_position(
+        (at, utc_offset_minutes): (DateTime<Utc>, i32),
+        who: &str,
+        words: &str,
         (pictures, files): (i64, i64),
+        last: bool,
     ) -> Option<HeardLine> {
         let pictures = (pictures > 0).then(|| format!("사진 {pictures}장"));
         let files = (files > 0).then(|| format!("파일 {files}개"));
@@ -59,7 +69,23 @@ impl HeardLine {
             false => format!(" ({})", attached.join(" · ")),
         };
         let room = HEARD_LINE_CHARS_MAX - 1 - attached.chars().count();
-        let said = data_text(words.trim(), room) + &attached;
+        let words = if last {
+            // Mask links and fence characters before splitting the question.
+            let clean = data_text(words.trim(), usize::MAX);
+            let count = clean.chars().count();
+            if count > room + 1 {
+                let head = room / 2;
+                let mut both: String = clean.chars().take(head).collect();
+                both.push('…');
+                both.extend(clean.chars().skip(count - (room - head)));
+                both
+            } else {
+                clean
+            }
+        } else {
+            data_text(words.trim(), room)
+        };
+        let said = words + &attached;
         let said = said.trim_start().to_string();
         (!said.is_empty()).then(|| HeardLine {
             at: clock(at, utc_offset_minutes),
@@ -100,13 +126,17 @@ async fn last_lines_in_tx(
     moment: Moment,
     utc_offset_minutes: i32,
 ) -> Result<Option<Vec<HeardLine>>, DbError> {
+    // Only a person's row supplies words or an id to count attachments against.
     let sql = format!(
         "SELECT x.*, {ATTACHED} \
-           FROM (SELECT m.workspace_id, m.id, m.seq, m.created_at, m.author_member_id, m.body \
+           FROM (SELECT m.workspace_id, m.seq, m.created_at, m.author_member_id, \
+                        CASE WHEN author.kind = 'human' THEN m.id END AS id, \
+                        CASE WHEN author.kind = 'human' THEN m.body ELSE '(답함)' END AS body \
                    FROM message m \
+                   JOIN member author ON author.workspace_id = m.workspace_id AND author.id = m.author_member_id \
                   WHERE m.workspace_id = $1 AND m.channel_id = $2 \
                     AND m.seq <= $4 AND m.seq > $4 - $5 AND m.created_at > $3 \
-                    AND m.type = 'text' AND m.deleted_at IS NULL AND (m.root_id IS NULL OR m.also_in_channel) \
+                    AND m.type = 'text' AND m.deleted_at IS NULL AND m.root_id IS NULL AND author.kind IN ('human', 'agent') \
                   ORDER BY m.seq DESC \
                   LIMIT $6) x \
           ORDER BY x.seq",
@@ -130,7 +160,13 @@ async fn last_lines_in_tx(
         let who = names.get(&row.author).map_or("?", String::as_str);
         let words = row.body.as_deref().unwrap_or_default();
         let at = (row.created_at, utc_offset_minutes);
-        HeardLine::new(at, who, words, (row.pictures, row.files))
+        HeardLine::at_position(
+            at,
+            who,
+            words,
+            (row.pictures, row.files),
+            row.seq == moment.seq,
+        )
     };
     // What is asked about is the last line. Without it, or with nothing left in it, there is nothing to ask.
     let asked = rows.last().filter(|row| row.seq == moment.seq);
@@ -191,6 +227,10 @@ mod tests {
             let said = line("지은", &"가".repeat(letters)).expect("a line").said;
             assert_eq!(said.chars().count(), letters.min(HEARD_LINE_CHARS_MAX));
         }
+        let question = format!("앞{}마지막 물음?", "가".repeat(700));
+        let sent = line("지은", &question).unwrap().said;
+        assert!(sent.starts_with('앞') && sent.contains('…') && sent.ends_with("마지막 물음?"));
+        assert_eq!(sent.chars().count(), HEARD_LINE_CHARS_MAX);
         let long = "가".repeat(HEARD_LINE_CHARS_MAX);
         let lines: Vec<HeardLine> = (0..HEARD_LINES_MAX)
             .filter_map(|nth| line(&format!("이름{nth}"), &long))

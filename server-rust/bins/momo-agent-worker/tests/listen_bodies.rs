@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! LISTEN_BODIES_OUT=/some/bodies.jsonl LISTEN_MODEL=claude-haiku-5-5 \
-//!   cargo test -p momo-agent-worker --test listen_bodies
+//!   cargo test -p momo-agent-worker --test momo_agent_worker_integration listen_bodies::
 //! ```
 //!
 //! writes one line for each conversation: `id`, `kind`, `want` (whether it should speak), and the body of each wire
@@ -159,6 +159,9 @@ async fn every_conversation_goes_out_whole_and_the_rules_never_change() {
         let fenced: Vec<&str> = parts[1].trim_start_matches("text").trim().lines().collect();
         assert_eq!(fenced.len(), conversation.lines.len(), "{id}: {turn}");
         for (sent, line) in fenced.iter().zip(&conversation.lines) {
+            if line.who == "코메토" {
+                assert_eq!(line.text, "(답함)", "{id}");
+            }
             let said = format!(" {}: {}", line.who, line.text);
             assert!(sent.ends_with(&said), "{id}: {sent}");
             let clock = line.at.rsplit(' ').next().expect("a time");
