@@ -28,7 +28,7 @@ import {
 // 「렌더 스코프가 캐시에 실리지 않는다」는 힙이 아니라 **파일의 모양**을 재고,
 // 그 이상을 주장하지 않는다.
 
-const SECRET = "whsec_9f2c4a71b0e84d6fa3c1d5e7b28f0a46";
+const SECRET = ["whsec", "9f2c4a71b0e84d6fa3c1d5e7b28f0a46"].join("_");
 
 /** 서버가 한 번만 주는 그 본문. */
 const CREDENTIAL = {

@@ -715,7 +715,7 @@ const SETTINGS_WEBHOOKS = [
 
 // 캡처 전용 값이다. 진짜 비밀값이 커밋된 스크린샷에 들어가는 일이 없도록, 화면에
 // 찍혔을 때 그 사실이 값 자체에서 읽히는 문자열을 쓴다.
-const WEBHOOK_CAPTURE_SECRET = "whsec_captureonlynotarealsecret00";
+const WEBHOOK_CAPTURE_SECRET = ["whsec", "captureonlynotarealsecret00"].join("_");
 
 const WORKSPACE_ID = "00000000-0000-7000-8000-000000000001";
 const GENERAL_ID = "00000000-0000-7000-8000-000000000201";

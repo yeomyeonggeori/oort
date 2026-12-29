@@ -336,3 +336,18 @@ c28b30539710eef82ef53a9d6ffbf534a5796461:server-rust/bins/momo-server/src/config
 ffe0463690af6a90d3cf2ac959371164fbd0f678:server-rust/bins/momo-agent-worker/src/photo_keys.rs:generic-api-key:641
 ffe0463690af6a90d3cf2ac959371164fbd0f678:server-rust/bins/momo-agent-worker/src/photo_keys.rs:generic-api-key:653
 ffe0463690af6a90d3cf2ac959371164fbd0f678:server-rust/bins/momo-agent-worker/src/photo_keys.rs:generic-api-key:660
+
+# 2026-12-29 #8092 — 웹훅 시험과 화면 캡처에 쓰인 가짜 서명 비밀 6건.
+# Rust 시험은 고정 바이트로 서명 확인과 키 교체를 검증한다. 웹과 코어는 화면 표시와 노출 방지를 확인하는 예시다.
+#   clients/web/scripts/capture-screens.mjs:199  [webhook-signing-secret]
+9a6feea23a4f303c86cb52ca846498ec38e67b56:clients/web/scripts/capture-screens.mjs:webhook-signing-secret:199
+#   clients/web/src/features/settings/webhookCredentialScope.test.ts:20  [webhook-signing-secret]
+29bb451a5a9724a12aac9cd0931237743ace6761:clients/web/src/features/settings/webhookCredentialScope.test.ts:webhook-signing-secret:20
+#   packages/momo-core/src/features/webhooks/model.test.ts:22  [webhook-signing-secret]
+9a6feea23a4f303c86cb52ca846498ec38e67b56:packages/momo-core/src/features/webhooks/model.test.ts:webhook-signing-secret:22
+#   server-rust/bins/momo-server/tests/agent_port_events/fixture.rs:20  [webhook-signing-secret]
+af111143328d0cbdbec2eeafdfa2ce5ab288f8ab:server-rust/bins/momo-server/tests/agent_port_events/fixture.rs:webhook-signing-secret:20
+#   server-rust/bins/momo-webhook-sender/tests/agent_events_conformance_pg.rs:42  [webhook-signing-secret]
+af111143328d0cbdbec2eeafdfa2ce5ab288f8ab:server-rust/bins/momo-webhook-sender/tests/agent_events_conformance_pg.rs:webhook-signing-secret:42
+#   server-rust/bins/momo-webhook-sender/tests/agent_events_conformance_pg.rs:45  [webhook-signing-secret]
+6704995ee63cd989d11f75aee56d7a87f4f3476e:server-rust/bins/momo-webhook-sender/tests/agent_events_conformance_pg.rs:webhook-signing-secret:45

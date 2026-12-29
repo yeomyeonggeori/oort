@@ -397,7 +397,7 @@ impl Host<'_> {
         let mut params = json!({
             "name": EVENT_NAME,
             "arguments": {},
-            "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET},
+            "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET.as_str()},
             "cursor": null,
             "ttlMs": ttl_ms
         });
