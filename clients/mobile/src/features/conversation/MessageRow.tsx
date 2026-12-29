@@ -306,6 +306,7 @@ import {spawnHostGate} from '@momo/core/features/timeline/spawnHostChoice';
 import {LinkOnce} from './LinkOnce';
 import {BAR_CONTROL_MAX_SCALE, OutlineButton, Sentence} from '../../design/atoms';
 import {AttachmentList} from '../attachments/AttachmentList';
+import {notDeliveredNoticeKey} from '@momo/core/features/timeline/agentCall';
 import {
   approvalCardNote,
   waitsForParticipant,
@@ -2260,7 +2261,7 @@ function AgentCard({
               <LinkOnce secret={receipt.secretOnce} onCopied={receipt.onSecretCopied} />
             ) : null}
           </>
-        ) : approval !== null ? (
+        ) : approval !== null && approval.canDecide !== false ? (
           <ApprovalDecision
             approvalId={approval.approvalId}
             approveDisabled={avatarKey !== null && !(avatarReady?.key === avatarKey && avatarReady.ready)}
@@ -3147,7 +3148,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       approvalOffline,
       approvalsProvided,
     });
-    if (read.note !== null || read.approval === null) return null;
+    if (read.note !== null || read.approval === null || read.approval.canDecide === false) return null;
     if (hasRequestBundle(card)) {
       const bundle = phoneRequestBundle(formatMessage, card, directory, readerId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
       if (!bundle.canDecide || (bundle.decisionMode === 'open' && actions?.onOpenDecision)) return null;
@@ -4643,6 +4644,18 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             ) : null}
           </View>
         ) : null}
+
+        {/* 에이전트 부르기 허락을 기다리는 사이 보낸 @ 글: 보낸 사람에게만 미전달 안내 한 줄(#8126). */}
+        {(() => {
+          const notDeliveredKey = notDeliveredNoticeKey(message, readerId);
+          return notDeliveredKey === null ? null : (
+            <Text
+              style={[styles.rowReceipt, sideMine && styles.notDeliveredMine]}
+              testID="message-not-delivered">
+              {formatMessage(notDeliveredKey)}
+            </Text>
+          );
+        })()}
 
         {/* 상태 줄은 말풍선 보기에서 알약 아래, 줄 보기에서 칩 위에 선다. */}
         {requestThinking ? (
@@ -6350,6 +6363,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 내 글의 실패 상자는 내용 폭 상자(`alignSelf: flex-end` + 폭 상한)라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 문장이 사라진다(#6413) — `flex` 를 걷고 줄어들기만 한다(`flexBasis: auto` 만으로는 `flex > 0` 이 basis 0 을 되살린다).
   rowFailureTextMine: {flex: undefined, flexGrow: 0, flexShrink: 1},
   rowReceipt: {fontSize: font.meta, color: color.textMuted, paddingTop: space.xs},
+  notDeliveredMine: {alignSelf: 'flex-end', textAlign: 'right'},
   renotifyRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -17,6 +17,7 @@ import {
   type FeedItem,
 } from '@momo/core/features/inbox/model';
 import {serverSaysAbsent} from '@momo/core/features/capabilities/serverSurfaces';
+import {canDecideApproval} from '@momo/core/features/approvals/canDecide';
 import {agentCallItem, isOthersAgentCall} from '@momo/core/features/inbox/agentCallItem';
 import {
   mailboxPlace,
@@ -285,6 +286,8 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   const items = useMemo(() => {
     return orderFeed(
       (query.data ?? []).flatMap(approval => {
+        // 막 끝난 승인은 원장을 다시 읽을 때까지 결과를 말하며 남는다.
+        if (approval.status === 'pending' && !canDecideApproval(approval, member.id)) return [];
         const item = agentCallItem(
           approvalItem(
             formatMessage,
@@ -296,6 +299,7 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
               run: progress
                 .get(approval.channelId.toLowerCase())
                 ?.find(run => uuidEq(run.id, approval.runId)),
+              viewerId: member.id,
             },
           ),
           approval,
@@ -501,7 +505,7 @@ export function useMentions(enabled: boolean): Feed {
 
 export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
   const formatMessage = useFormatMessage();
-  const {workspaceId} = useSession();
+  const {member, workspaceId} = useSession();
   const context = useFeedContext();
   const progress = useSyncExternalStore(
     subscribeRunProgress,
@@ -588,6 +592,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
               run: progress
                 .get(approval.channelId.toLowerCase())
                 ?.find(run => uuidEq(run.id, approval.runId)),
+              viewerId: member.id,
             },
           ),
           approval.requestMessageId,
@@ -607,7 +612,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
       );
     }
     return orderFeed(rows);
-  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, nowMs, progress, formatMessage, mask, maskRun]);
+  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, nowMs, progress, formatMessage, mask, maskRun, member.id]);
 
   // Invalidation rather than a list of `refetch()` calls: this feed fans out
   // over four approval status pages and up to twelve channels, and the fan-out

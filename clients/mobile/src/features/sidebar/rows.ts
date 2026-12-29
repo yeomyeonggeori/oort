@@ -12,6 +12,7 @@ import {
 import {
   channelLabelKind,
   channelLabelParts,
+  dmCompany,
   dmCounterpart,
   dmFace,
   dmPeer,
@@ -121,6 +122,12 @@ export interface SidebarRow {
    * 유일한 구별이라 낭독(`accessibilityLabel`)과 이름 거르기(`searchText`)에도 들어 있다.
    */
   agentIds?: readonly string[];
+  /** 여럿이 있는 대화의 사람 이름(수 빼고). 첫 화면 목록은 이름과 수를 따로 세운다(#8126). */
+  groupNames?: string;
+  /** 여럿이 있는 대화의 사람 수(나 포함, 둘 이상). */
+  memberCount?: number;
+  /** 여럿이 있는 대화의 겹친 얼굴 둘(이름 차례의 앞 둘). */
+  groupFaceIds?: readonly string[];
   isAgent: boolean;
   /**
    * 이름이 어디서 왔나(`channelLabelParts().kind`). 얼굴을 못 그리는 DM 이 어떤 이유인지
@@ -308,6 +315,10 @@ function channelRow(
   const person =
     kind === 'dm' ? dmCounterpart(channel, input.directory, input.selfMemberId) : null;
   const agents = label.agents ?? [];
+  const company = kind === 'dm' && label.group !== undefined && label.group.count > 1
+    ? dmCompany(channel, input.directory, input.selfMemberId)
+    : null;
+  const groupFaces = company !== null && company.peopleIds.length >= 2 ? company.peopleIds.slice(0, 2) : null;
   // The channel being read has nothing unread in it, whatever the projection
   // still says. The server catches up on the next read-state poll; until then a
   // badge on the row you are looking at is just wrong.
@@ -332,6 +343,8 @@ function channelRow(
         : label.handle,
     avatarMemberId: kind === 'dm' ? dmFace(channel, input.directory, input.selfMemberId)?.id ?? null : null,
     ...(agents.length > 0 ? {agentIds: agents.map(agent => agent.id)} : {}),
+    ...(label.group !== undefined && label.group.count > 1 ? {groupNames: label.group.names, memberCount: label.group.count} : {}),
+    ...(groupFaces !== null ? {groupFaceIds: groupFaces} : {}),
     isAgent: label.isAgent,
     labelKind: label.kind,
     isPrivate: channel.kind === 'private',

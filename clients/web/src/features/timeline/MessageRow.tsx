@@ -8,6 +8,7 @@ import {
   evaluateMentionRenotify,
 } from "@momo/core/features/timeline/mentionRenotify";
 import { originRefStub, resolvedOriginRef, type ResolvedMessageRef } from "@momo/core/features/timeline/originRef";
+import { notDeliveredNoticeKey } from "@momo/core/features/timeline/agentCall";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { OriginRefLine } from "./OriginRefLine";
 import { useMentionRenotifyForMessage } from "./useMentionRenotify";
@@ -1762,6 +1763,18 @@ function OpenMessageRow({
             )}
           </div>
         )}
+        {/* 에이전트 부르기 허락을 기다리는 사이 보낸 @ 글: 보낸 사람에게만 미전달 안내 한 줄(#8126). */}
+        {(() => {
+          const notDeliveredKey = notDeliveredNoticeKey(message, viewerId ?? undefined);
+          return notDeliveredKey === null ? null : (
+            <p
+              className={cn("mt-1 break-keep text-meta text-ink-muted", bubble && "bubble-tail")}
+              data-testid="message-not-delivered"
+            >
+              {formatMessage(notDeliveredKey)}
+            </p>
+          );
+        })()}
         {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM에서는
             입력창 위 줄이(#8126), 스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
         {runStatus !== undefined && (
