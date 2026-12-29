@@ -1560,17 +1560,9 @@ mod icon_tests {
     const INK: [u8; 3] = [0x17, 0x16, 0x1a];
     const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 
-    // The renderer owns the two badge reds. Changing one requires regenerating the PNGs.
-    fn dot_color(name: &str) -> [u8; 3] {
-        let script = include_str!("../../../../scripts/desktop/render_tray_icons.sh");
-        let prefix = format!("{name}='#");
-        let digits = script
-            .lines()
-            .find_map(|line| line.strip_prefix(&prefix))
-            .and_then(|value| value.strip_suffix('\''))
-            .unwrap_or_else(|| panic!("missing {name} in render_tray_icons.sh"));
-        hex::decode(digits).unwrap().try_into().expect("RGB")
-    }
+    // The two reds `render_tray_icons.sh` paints. Changing one there means the PNGs are made again and this follows.
+    const DOT_LIGHT: [u8; 3] = [0xff, 0x3b, 0x30];
+    const DOT_DARK: [u8; 3] = [0xff, 0x45, 0x3a];
 
     fn pixels(bytes: &[u8], side: u32) -> Vec<[u8; 4]> {
         let (rgba, width, height) = decode_png(bytes).unwrap();
@@ -1626,8 +1618,6 @@ mod icon_tests {
 
     #[test]
     fn unread_icons_share_the_lower_right_dot_and_cutout() {
-        let light_red = dot_color("DOT_LIGHT");
-        let dark_red = dot_color("DOT_DARK");
         for (side, plain, template, light, dark) in [
             (18, PLAIN_1X, UNREAD_1X, ON_LIGHT_1X, ON_DARK_1X),
             (36, PLAIN_2X, UNREAD_2X, ON_LIGHT_2X, ON_DARK_2X),
@@ -1662,8 +1652,8 @@ mod icon_tests {
                 }
 
                 for (bar, color, face, red) in [
-                    ("light", light[i], INK, light_red),
-                    ("dark", dark[i], WHITE, dark_red),
+                    ("light", light[i], INK, DOT_LIGHT),
+                    ("dark", dark[i], WHITE, DOT_DARK),
                 ] {
                     assert_eq!(
                         color[3], alpha,
