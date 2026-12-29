@@ -217,6 +217,7 @@ export const messageKeys = [
   "mobile.invite.title",
   "mobile.inviteLink.close",
   "mobile.inviteLink.next",
+  "mobile.inviteLink.nextAll",
   "mobile.inviteLink.openSettings",
   "mobile.inviteLink.title",
   "mobile.ios.cameraUsage",
@@ -297,6 +298,7 @@ export const messageKeys = [
   "mobile.workspaces.invalid",
   "mobile.workspaces.inviteMembers",
   "mobile.workspaces.inviteTo",
+  "mobile.workspaces.joinedBefore",
   "mobile.workspaces.locked",
   "mobile.workspaces.loginQr",
   "mobile.workspaces.needInvite",
@@ -304,6 +306,11 @@ export const messageKeys = [
   "mobile.workspaces.otherServer",
   "mobile.workspaces.pushFrom",
   "mobile.workspaces.refused",
+  "mobile.workspaces.replaceAsk",
+  "mobile.workspaces.replaceDetail",
+  "mobile.workspaces.replaceGo",
+  "mobile.workspaces.replaceKeep",
+  "mobile.workspaces.replacing",
   "mobile.workspaces.samePassword",
   "mobile.workspaces.samePlace",
   "mobile.workspaces.scan",
@@ -653,6 +660,7 @@ export const argumentSpecs = {
   "mobile.invite.title": {},
   "mobile.inviteLink.close": {},
   "mobile.inviteLink.next": {},
+  "mobile.inviteLink.nextAll": {},
   "mobile.inviteLink.openSettings": {},
   "mobile.inviteLink.title": {},
   "mobile.ios.cameraUsage": {},
@@ -743,6 +751,7 @@ export const argumentSpecs = {
   "mobile.workspaces.inviteTo": {
     "server": "string"
   },
+  "mobile.workspaces.joinedBefore": {},
   "mobile.workspaces.locked": {},
   "mobile.workspaces.loginQr": {},
   "mobile.workspaces.needInvite": {},
@@ -752,6 +761,13 @@ export const argumentSpecs = {
     "name": "string"
   },
   "mobile.workspaces.refused": {},
+  "mobile.workspaces.replaceAsk": {
+    "name": "string"
+  },
+  "mobile.workspaces.replaceDetail": {},
+  "mobile.workspaces.replaceGo": {},
+  "mobile.workspaces.replaceKeep": {},
+  "mobile.workspaces.replacing": {},
   "mobile.workspaces.samePassword": {},
   "mobile.workspaces.samePlace": {},
   "mobile.workspaces.scan": {},
@@ -992,6 +1008,7 @@ export interface MessageArgs {
   "mobile.invite.title": Record<string, never>;
   "mobile.inviteLink.close": Record<string, never>;
   "mobile.inviteLink.next": Record<string, never>;
+  "mobile.inviteLink.nextAll": Record<string, never>;
   "mobile.inviteLink.openSettings": Record<string, never>;
   "mobile.inviteLink.title": Record<string, never>;
   "mobile.ios.cameraUsage": Record<string, never>;
@@ -1072,6 +1089,7 @@ export interface MessageArgs {
   "mobile.workspaces.invalid": Record<string, never>;
   "mobile.workspaces.inviteMembers": Record<string, never>;
   "mobile.workspaces.inviteTo": { server: string };
+  "mobile.workspaces.joinedBefore": Record<string, never>;
   "mobile.workspaces.locked": Record<string, never>;
   "mobile.workspaces.loginQr": Record<string, never>;
   "mobile.workspaces.needInvite": Record<string, never>;
@@ -1079,6 +1097,11 @@ export interface MessageArgs {
   "mobile.workspaces.otherServer": Record<string, never>;
   "mobile.workspaces.pushFrom": { name: string };
   "mobile.workspaces.refused": Record<string, never>;
+  "mobile.workspaces.replaceAsk": { name: string };
+  "mobile.workspaces.replaceDetail": Record<string, never>;
+  "mobile.workspaces.replaceGo": Record<string, never>;
+  "mobile.workspaces.replaceKeep": Record<string, never>;
+  "mobile.workspaces.replacing": Record<string, never>;
   "mobile.workspaces.samePassword": Record<string, never>;
   "mobile.workspaces.samePlace": Record<string, never>;
   "mobile.workspaces.scan": Record<string, never>;

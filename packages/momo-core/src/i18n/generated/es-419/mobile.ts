@@ -1102,6 +1102,12 @@ export const catalog: MessageCatalog = {
       "value": "Para unirte, cierra sesión en Configuración y vuelve a abrir este enlace."
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "Para unirte, cierra sesión en todas las cuentas y vuelve a abrir este enlace."
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1346,6 +1352,12 @@ export const catalog: MessageCatalog = {
       "value": "server"
     }
   ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "Esta cuenta ya se unió con esta invitación. Pide a quien te invitó el nombre en inglés del espacio o una invitación nueva."
+    }
+  ],
   "mobile.workspaces.locked": [
     {
       "type": 0,
@@ -1390,6 +1402,44 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No se pudo completar. Inténtalo en un momento."
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 0,
+      "value": "¿Cambiar a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "Se borran los borradores de la cuenta que ya estaba aquí."
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "Cambiar"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "Cambiando…"
     }
   ],
   "mobile.workspaces.samePassword": [

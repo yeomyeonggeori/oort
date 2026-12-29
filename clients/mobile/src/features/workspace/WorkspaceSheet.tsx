@@ -31,15 +31,19 @@ import {accountFailureText, placeName} from './accountCopy';
 // - 바꾸는 동안 시트와 앞 화면은 그대로 서 있고 고른 줄에만 도는 표시가 선다. 되면 화면이 통째로 새로 서며 이 시트도 내려간다. 안 되면 시트가 남고 까닭을 말한다.
 // - 할 수 없는 줄은 세우지 않는다: 더 넣을 수 없으면 「추가」 가, 초대할 수 없는 사람이면 「멤버 초대하기」 가 없다.
 // - 줄을 꾹 누르면 「이 폰에서 로그아웃」 이다. 한 번 묻는다. 화면을 읽어 주는 기능에는 줄의 동작으로 있다.
+// - 로그인 화면에서도 선다: 다른 계정이 이 폰에 남아 있으면 이 목록으로 돌아간다. 그때는 이 폰에 든 워크스페이스만 있다.
 // =============================================================================
 
 const SIGN_OUT = 'workspace:sign-out';
 
 interface Doors {
-  /** 멤버를 초대할 수 있는 사람인가(소유자 · 관리자). */
-  canInvite: boolean;
-  onAdd: () => void;
-  onInvite: () => void;
+  /** 로그인 화면에서 열면 아직 들어간 곳이 없어 선택 표시를 하지 않는다. */
+  signedOut?: boolean;
+  /** 멤버를 초대할 수 있는 사람인가(소유자 · 관리자). 로그인 화면에는 그런 사람이 없다. */
+  canInvite?: boolean;
+  /** 없으면 줄도 없다: 로그인 화면은 이 시트를 내리면 곧 더하는 자리다. */
+  onAdd?: () => void;
+  onInvite?: () => void;
   /** 로그인이 끝난 워크스페이스에 다시 들어간다. */
   onSignIn: (account: PhoneAccount) => void;
 }
@@ -62,7 +66,7 @@ export function WorkspaceSheet({onClose, ...doors}: Doors & {onClose: () => void
   );
 }
 
-function Body({canInvite, onAdd, onInvite, onSignIn, onClosed}: Doors & {onClosed: () => void}): React.JSX.Element {
+function Body({signedOut = false, canInvite = false, onAdd, onInvite, onSignIn, onClosed}: Doors & {onClosed: () => void}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const {accounts, switching, switchTo, signOut, canAdd} = useAccounts();
@@ -79,6 +83,7 @@ function Body({canInvite, onAdd, onInvite, onSignIn, onClosed}: Doors & {onClose
     };
   }, []);
 
+  const visibleAccounts = signedOut ? accounts.map(account => ({...account, active: false})) : accounts;
   const moving = switching ?? picked;
   const tell = (sentence: string) => {
     haptics.error();
@@ -89,7 +94,7 @@ function Body({canInvite, onAdd, onInvite, onSignIn, onClosed}: Doors & {onClose
   const choose = async (account: PhoneAccount) => {
     if (moving !== null) return;
     if (account.needsLogin) return leave(() => onSignIn(account));
-    if (account.active) return close();
+    if (account.active && !signedOut) return close();
     setFailure(null);
     setPicked(account.key);
     const result = await switchTo(account.key);
@@ -116,7 +121,7 @@ function Body({canInvite, onAdd, onInvite, onSignIn, onClosed}: Doors & {onClose
     <>
       <SheetScroll contentContainerStyle={styles.body}>
         <GroupCard inset={WORKSPACE_PANE.logo + WORKSPACE_PANE.rowGap - SHEET.iconGap}>
-          {accounts.map(account => (
+          {visibleAccounts.map(account => (
             <AccountRow
               key={account.key}
               account={account}
@@ -127,7 +132,7 @@ function Body({canInvite, onAdd, onInvite, onSignIn, onClosed}: Doors & {onClose
               onSignOut={() => setHeld({account, origin: null, asking: true})}
             />
           ))}
-          {canAdd ? (
+          {canAdd && onAdd !== undefined ? (
             <PickRow
               lead={<DashedLead source={CONV_ICONS.plus} size={CONV_ICON_SIZE.plus} />}
               title={formatMessage('workspace.add.title')}
@@ -141,7 +146,7 @@ function Body({canInvite, onAdd, onInvite, onSignIn, onClosed}: Doors & {onClose
         {failure === null ? null : (
           <Sentence accessibilityRole="alert" style={styles.failure} testID="workspace-failure">{failure}</Sentence>
         )}
-        {canInvite ? (
+        {canInvite && onInvite !== undefined ? (
           <GroupCard>
             <PickRow
               lead={<PickIcon source={WORKSPACE_ICONS.invite} size={WORKSPACE_ICON_SIZE.invite} />}

@@ -69,6 +69,13 @@ export interface SessionPort {
    */
   accountBase?(): string;
   /**
+   * The workspace the stored session's token was issued for (ADR-0227 I-2,
+   * #4289). A host that answers has requests naming another workspace refused
+   * before the network (`lib/requestBinding.ts`). Null when no session is
+   * stored. Optional: a host that omits it is not checked.
+   */
+  accountWorkspace?(): string | null;
+  /**
    * The current account as its own port (ADR-0227 D4 · I-2, #6176). A host
    * that holds several accounts answers the current one's store; the core
    * captures it when a request is stamped and when a rotation starts, and

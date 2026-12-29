@@ -1790,6 +1790,12 @@ export const catalog: MessageCatalog = {
       "value": "To join, sign out in Settings, then open this link again."
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "To join, sign out of all accounts, then open this link again."
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -2294,6 +2300,12 @@ export const catalog: MessageCatalog = {
       "value": "server"
     }
   ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "This account has already joined with this invite. Ask the person who invited you for the workspace’s English name or a new invite."
+    }
+  ],
   "mobile.workspaces.locked": [
     {
       "type": 0,
@@ -2338,6 +2350,44 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "That didn’t go through. Try again in a moment."
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 0,
+      "value": "Switch to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "Drafts from the account that was here first are erased."
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "Switch"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "Switching…"
     }
   ],
   "mobile.workspaces.samePassword": [

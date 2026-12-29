@@ -1,6 +1,8 @@
-import {rotateAfterUnauthorized} from '@momo/core/lib/api';
+import {apiErrorOf, rotateAfterUnauthorized, type JsonRequest} from '@momo/core/lib/api';
+import {fetchWithDeadline} from '@momo/core/lib/http';
 import {bindingOfAccount, credentialUrl} from '@momo/core/lib/requestBinding';
 import {accountStillHolds, anotherSessionStored, currentAccount, sessionStamp, type SessionStamp} from '@momo/core/lib/sessionStamp';
+import {responseRecord} from '@momo/core/lib/wire';
 import type {AccountPort} from '@momo/core/runtime/host';
 
 // =============================================================================
@@ -61,5 +63,24 @@ export function bindSend(account: AccountPort = currentAccount()): BoundSend {
     expire() {
       if (!replaced()) account.markAuthExpired();
     },
+  };
+}
+
+/**
+ * 코어의 JSON 함수에 넘겨, 여러 걸음짜리 일의 모든 걸음을 시작한 계정의 것으로 묶는다. 일을 시작하는 그 자리에서 한 번 만든다: 기다린 뒤에 만들면 그때 보고 있는
+ * 계정의 것이 된다. 답과 실패의 모양은 코어와 같다.
+ */
+export function boundRequest(send: BoundSend = bindSend()): JsonRequest {
+  return async <T>(path: string, init: RequestInit = {}) => {
+    const once = () =>
+      fetchWithDeadline(send.url(path), {...init, headers: new Headers({'Content-Type': 'application/json', ...send.headers()})});
+    let answer = await once();
+    if (answer.status === 401) {
+      // 새 토큰으로도 401 이면 이 요청이 거절된 것이지 로그인이 끝난 것이 아니다(ADR-0227 D7).
+      if (await send.revive()) answer = await once();
+      else send.expire();
+    }
+    if (!answer.ok) throw apiErrorOf(answer);
+    return responseRecord(answer.json<unknown>()) as T;
   };
 }

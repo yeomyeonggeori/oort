@@ -582,6 +582,28 @@ describe('행 시트 — 실패 (D21)', () => {
     await waitFor(() => expect(leaveCalls()).toHaveLength(2));
   });
 
+  it.each([204, 404])('나간 계정의 대화 정리 응답(%i)은 새로 쓴 초안을 지우지 않는다', async leaveStatus => {
+    await mountShell({holdLeave: true, leaveStatus});
+    await openRowSheet(ROW.human);
+    await waitFor(() => expect(menuRow('channel-sheet-leave-dm', 'channel-sheet')).toBeTruthy());
+    fireEvent.press(menuRow('channel-sheet-leave-dm', 'channel-sheet'));
+    await screen.findByTestId('channel-dm-leave-confirm');
+    await arm();
+    fireEvent.press(screen.getByTestId('channel-dm-leave-confirm-button'));
+    await waitFor(() => expect(leaveCalls()).toHaveLength(1));
+    act(() => sessionPort.applyLogin({
+      accessToken: crypto.randomUUID(),
+      refreshToken: crypto.randomUUID(),
+      realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
+      member: {...SELF, id: crypto.randomUUID()},
+    }));
+    const key = channelDraftKey('ch-dm-human');
+    saveDraft(key, '다음 인사');
+    releaseHeld();
+    await act(async () => { jest.advanceTimersByTime(5_000); });
+    expect(readDrafts()[key]?.body).toBe('다음 인사');
+  });
+
   it('진행 중에는 「취소」가 먹지 않고 확정 단추가 잠긴다', async () => {
     await mountShell({holdLeave: true});
     await openRowSheet(ROW.human);

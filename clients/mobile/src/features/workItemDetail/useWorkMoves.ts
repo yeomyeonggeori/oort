@@ -1,3 +1,4 @@
+import {captureSlotGeneration} from '../../storage/secureSession';
 import {withTaken} from '@momo/core/features/inbox/workArrivals';
 import {projectQueryKeys, type WorkWaiting} from '@momo/core/features/projects/api';
 import {cameLate, MOVE_SETTLES, moveFailureKey, type MoveKind, type Settled} from '@momo/core/features/projects/words';
@@ -68,9 +69,11 @@ export function useWorkMoves(workspaceId: string, number: number, projectId: str
     running.current = true;
     setBusy(kind);
     setFailure(null);
+    const holds = captureSlotGeneration();
     const settles = kind === 'edit' ? undefined : MOVE_SETTLES[kind];
     try {
       const saved = await call();
+      if (!holds()) return false;
       if (stepId !== undefined) spent.current.add(stepId);
       // 인박스의 줄과 수는 다시 읽는 답을 기다리지 않는다. 목록이 온 때는 그대로 둔다: 서버의 답이 아니다.
       if (kind === 'take') {
@@ -80,11 +83,13 @@ export function useWorkMoves(workspaceId: string, number: number, projectId: str
       if (saved !== null) {
         const queryKey = workItemQueryKeys.one(workspaceId, number);
         await client.cancelQueries({queryKey, exact: true});
+        if (!holds()) return false;
         // 답에는 `activity`가 없다. 하고 있던 업무가 잠깐 쉬는 것으로 보이지 않게 앞의 것을 지킨다. 놓은 업무는 예외다.
         client.setQueryData<WorkItem | null>(queryKey, old => (old && kind !== 'release' ? {...saved, dots: old.dots} : saved));
       }
       return settles ?? 'done';
     } catch (error) {
+      if (!holds()) return false;
       if (settles && cameLate(error)) {
         if (stepId !== undefined) spent.current.add(stepId);
         return 'already';
@@ -95,7 +100,7 @@ export function useWorkMoves(workspaceId: string, number: number, projectId: str
       running.current = false;
       setBusy(null);
       // 거절은 「이제 못 봄」이나 「그 사이 바뀜」일 수 있다. 어느 쪽이든 지금의 사실을 다시 읽는다.
-      refreshWork(client, workspaceId, number, projectId);
+      if (holds()) refreshWork(client, workspaceId, number, projectId);
     }
   };
   const dismiss = useCallback(() => setFailure(null), []);

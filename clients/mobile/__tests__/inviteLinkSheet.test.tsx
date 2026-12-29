@@ -23,7 +23,7 @@ import {
   sessionPort,
 } from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
-import {accountsDoor} from './fixtures/accountsDoor';
+import {accountsDoor, phoneAccount} from './fixtures/accountsDoor';
 import {describeCloseContract, releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
 
 // =============================================================================
@@ -218,9 +218,9 @@ describe('초대 링크 하나', () => {
   });
 });
 
-describe('워크스페이스를 더 넣을 수 있는 폰', () => {
-  it('시트 대신 참여하는 장으로 초대를 그대로 넘긴다. 아무것도 보내지 않는다', async () => {
-    const joined = jest.fn();
+describe('초대마다 먼저 묻는다: 이 폰에 함께 들 수 있는가', () => {
+  it('들 수 있으면 시트 대신 초대를 그대로 넘긴다. 아무것도 보내지 않는다', async () => {
+    const joined = jest.fn(() => true);
     function Wired(): React.JSX.Element {
       const invite = useInviteLink(joined);
       return <Text testID="met">{String(invite.met)}{String(invite.server)}</Text>;
@@ -238,6 +238,18 @@ describe('워크스페이스를 더 넣을 수 있는 폰', () => {
     await arrive(link(TEAM, ''));
     expect(joined).toHaveBeenCalledTimes(1);
     off();
+  });
+
+  it('초대마다 답이 다를 수 있다: 서 있던 시트는 넘겨받은 초대에 자리를 내준다', async () => {
+    const joined = jest.fn(({serverUrl}: {serverUrl: string}) => serverUrl === TEAM);
+    function Wired(): React.JSX.Element {
+      return <Text testID="server">{String(useInviteLink(joined).server)}</Text>;
+    }
+    render(<Wired />);
+    await arrive(link('https://other.example.com'));
+    expect(screen.getByTestId('server')).toHaveTextContent('https://other.example.com');
+    await arrive(link(TEAM));
+    expect(screen.getByTestId('server')).toHaveTextContent('null');
   });
 });
 
@@ -309,8 +321,7 @@ describe('셸 위에서', () => {
     expect(getPersistedSession()?.member.id).toBe(SELF.id);
   });
 
-  it('워크스페이스를 더 넣을 수 있으면 시트 대신 참여하는 장이 바로 서고, ‹ 는 있던 탭으로 돌아온다', async () => {
-    const door = accountsDoor();
+  async function shellWith(door: ReturnType<typeof accountsDoor>) {
     render(
       <QueryClientProvider client={client}>
         <AccountsOverride.Provider value={door}>
@@ -319,12 +330,40 @@ describe('셸 위에서', () => {
       </QueryClientProvider>,
     );
     fireEvent.press(await screen.findByTestId('release-notes-close', {}, SETTLE));
-    // 다른 서버의 초대다: 어디인지와 까닭만 보이고, 그 서버로는 아무것도 가지 않는다.
+    return door;
+  }
+
+  it('로그인이 하나면 다른 서버의 초대는 로그아웃하고 넘어가는 안내이고(D8), 같은 서버의 초대는 참여하는 장이다', async () => {
+    const door = await shellWith(accountsDoor());
+    await arrive(link(TEAM));
+    await waitFor(() => expect(sheet()).toBeTruthy(), SETTLE);
+    shown();
+    expect(screen.getByTestId('invite-link-next')).toHaveTextContent('설정에서 로그아웃한 뒤 이 링크를 다시 열면 참여할 수 있어요.');
+    expect(screen.queryByTestId('workspace-join')).toBeNull();
+    await arrive(link('https://api.example.com'));
+    await waitFor(() => expect(screen.getByTestId('workspace-password')).toBeTruthy(), SETTLE);
+    expect(sheet()).toBeNull();
+    expect(fetchMock.mock.calls.some(call => String(call[0]).includes('team.example.com'))).toBe(false);
+    expect(door.addByInvite).not.toHaveBeenCalled();
+  });
+
+  it('더 넣을 자리가 없으면 같은 서버의 초대도 안내 시트다', async () => {
+    await shellWith(accountsDoor({canAdd: false, accounts: Array.from({length: 9}, (_, at) => phoneAccount(at + 1))}));
+    await arrive(link('https://api.example.com'));
+    await waitFor(() => expect(sheet()).toBeTruthy(), SETTLE);
+    expect(screen.queryByTestId('workspace-join')).toBeNull();
+  });
+
+  it('로그인이 둘 이상이면 다른 서버의 초대에 참여하는 방법을 말하고, ‹ 는 있던 탭으로 돌아온다', async () => {
+    const door = await shellWith(accountsDoor({accounts: [phoneAccount(1), phoneAccount(2)]}));
+    // 어디인지와 참여하는 방법이 보이고, 그 서버로는 아무것도 가지 않는다.
     await arrive(link(TEAM));
     await waitFor(() => expect(screen.getByTestId('workspace-join')).toBeTruthy(), SETTLE);
     expect(sheet()).toBeNull();
     expect(screen.getByTestId('workspace-invite-server')).toHaveTextContent('team.example.com 초대');
-    expect(screen.getByTestId('workspace-invite-problem')).toBeTruthy();
+    expect(screen.getByTestId('workspace-invite-problem')).toHaveTextContent('이 앱은 지금 한 서버의 워크스페이스만 함께 써요.');
+    expect(screen.getByTestId('workspace-invite-next')).toHaveTextContent('모두 로그아웃한 뒤 이 링크를 다시 열면 참여할 수 있어요.');
+    expect(screen.queryByTestId('workspace-password')).toBeNull();
     // 그 사이 온 둘째 초대는 그 자리에서 새로 선다.
     await arrive(link('https://api.example.com'));
     await waitFor(() => expect(screen.getByTestId('workspace-invite-server')).toHaveTextContent('api.example.com 초대'), SETTLE);

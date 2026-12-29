@@ -9,7 +9,7 @@ import {appOnlyGroupFrom} from './keychainGroups';
 // 칸마다의 보안 항목 (#4289, ADR-0227 D2 · I-1 · I-5).
 //
 //   첫 칸          지금 항목 그대로다(`secureSession.ts`, `KEYCHAIN_SERVICE`). 앞 판이 읽는 항목이라 모양도 값도 바꾸지 않는다. 더하는 것은 그 토큰이
-//                  갈 수 있는 서버 하나이고 따로 된 항목에 둔다(`….origin`).
+//                  갈 수 있는 서버와 그 사람의 표이고 따로 된 항목에 둔다(`….origin`).
 //   둘째 칸부터    토큰 · 서버 주소 · 신원을 항목 하나에 함께 둔다(`….slot2` …). 토큰이 어느 서버의 것인지가 토큰과 떨어질 일이 없다.
 //
 // 서버 주소를 기기 저장소가 아니라 여기서 읽는 까닭: 토큰이 어디로 가는지는 토큰만큼 지켜야 한다. 기기 저장소의 주소는 비밀이 아니고 백업에 실리므로 토큰이 갈 곳을
@@ -20,7 +20,7 @@ import {appOnlyGroupFrom} from './keychainGroups';
 
 /** 첫 칸의 항목. 화면 밖의 시험대(`gate/harness.tsx`)가 이 이름으로 직접 읽는다. */
 export const KEYCHAIN_SERVICE = 'app.momo.ios.rn.session';
-/** 첫 칸의 토큰이 갈 수 있는 서버(스킴 · 호스트 · 포트). */
+/** 첫 칸의 토큰을 받은 사람의 표(서버 · 워크스페이스 · 멤버). */
 export const ORIGIN_SERVICE = `${KEYCHAIN_SERVICE}.origin`;
 
 /**
@@ -67,12 +67,15 @@ async function writeItem(service: string, account: string, secret: string): Prom
 /** 지워졌거나 처음부터 없으면 참. 지우지 못했으면 거짓이고, 그 칸은 「지우는 중」 으로 남아 다음에 켤 때 마저 지운다. */
 export async function clearItem(service: string): Promise<boolean> {
   try {
-    await resetGenericPassword({service});
-    return true;
+    if (await resetGenericPassword({service})) return true;
+    return (await readItem(service)).kind === 'absent';
   } catch {
     return false;
   }
 }
+
+export const firstOwner = (origin: string, member: Pick<PersistedSession['member'], 'id' | 'workspaceId'>): string =>
+  JSON.stringify([origin, member.workspaceId.toLowerCase(), member.id.toLowerCase()]);
 
 export const readOrigin = (): Promise<VaultRead> => readItem(ORIGIN_SERVICE, appOnly().accessGroup);
 
