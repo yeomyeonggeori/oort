@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import type { MessageNewEvent } from "../../lib/realtimeEvents";
+import { createMessageCopy } from "../../testkit";
 import { readInviteShapes } from "../../testkit/inviteShapes";
-import { conversationLineFromFrame } from "./latest";
+import { conversationLineFromFrame, conversationLineText, type ConversationLine } from "./latest";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US" });
 
 // 값은 실행 때 조립한다: 원문 모양이 소스에 있으면 비밀 스캐너가 이력째 잡는다.
 const SECRET = "Zq7".repeat(15).slice(0, 43);
@@ -53,5 +58,87 @@ describe("실시간 글로 만드는 첫 화면의 줄 (ADR-0239 D2, #8079)", ()
     for (const said of ["내일 10시에 봐요", "50% 할인이에요", "momo 저장소를 봤어요"]) {
       expect(conversationLineFromFrame(frame(said))).toMatchObject({ words: true, line: { text: said } });
     }
+  });
+});
+
+const line = (patch: Partial<ConversationLine> = {}): ConversationLine => ({
+  id: "m1",
+  seq: 1,
+  authorMemberId: "a1",
+  createdAtMs: 10,
+  type: "text",
+  edited: false,
+  images: 0,
+  videos: 0,
+  files: 0,
+  ...patch,
+});
+
+describe("목록 미리 보기의 말과 실시간 사진 (#8126)", () => {
+  it("글 없이 온 사진 · 동영상 · 파일 · 이모티콘 · 승인 요청을 괄호 말과 장수로 적고, 글이 있으면 글이 먼저다", () => {
+    expect(conversationLineText(ko, line({ images: 1 }))).toBe("(사진)");
+    expect(conversationLineText(ko, line({ images: 3 }))).toBe("(사진 3장)");
+    expect(conversationLineText(ko, line({ videos: 1 }))).toBe("(동영상)");
+    expect(conversationLineText(ko, line({ videos: 2 }))).toBe("(동영상 2개)");
+    expect(conversationLineText(ko, line({ files: 1 }))).toBe("(파일)");
+    expect(conversationLineText(ko, line({ files: 2 }))).toBe("(파일 2개)");
+    expect(ko("sidebar.latest.expression")).toBe("(이모티콘)");
+    expect(conversationLineText(ko, line({ type: "approval_request" }))).toBe("(승인 요청)");
+    expect(conversationLineText(ko, line({ cardKind: "team_ai_invite_link" }))).toBe("(초대 링크)");
+    expect(conversationLineText(ko, line({ text: "견본 사진이에요", images: 3 }))).toBe("견본 사진이에요");
+
+    expect(conversationLineText(en, line({ images: 1 }))).toBe("(Photo)");
+    expect(conversationLineText(en, line({ images: 3 }))).toBe("(3 photos)");
+    expect(conversationLineText(en, line({ videos: 1 }))).toBe("(Video)");
+    expect(conversationLineText(en, line({ files: 1 }))).toBe("(File)");
+    expect(conversationLineText(en, line({ files: 2 }))).toBe("(2 files)");
+    expect(en("sidebar.latest.expression")).toBe("(Emoticon)");
+    expect(conversationLineText(en, line({ type: "approval_request" }))).toBe("(Approval request)");
+  });
+
+  it("알림과 답글 카드가 쓰는 열쇠는 바뀌지 않는다", () => {
+    expect(ko("attachments.preview.photos", { count: 1 })).toBe("사진 1장");
+    expect(ko("attachments.preview.files", { count: 1 })).toBe("파일 1개");
+    expect(ko("reply.card.excerptExpression")).toBe("이모티콘");
+  });
+
+  it("실시간으로 온 사진이 처음에 images: 0 이어도 「(사진)」이 서고, 장수가 오면 바로잡힌다", () => {
+    const barePhoto = conversationLineFromFrame({
+      type: "message.new",
+      v: 1,
+      ts: 10,
+      seq: 2,
+      payload: { id: "m2", channel_id: "C1", seq: 2, type: "image", body: "", author_member_id: "a1", hlc_ts: 10, hlc_count: 0 },
+    });
+    expect(barePhoto).toMatchObject({ words: false, line: { type: "image", images: 0 } });
+    expect(conversationLineText(ko, barePhoto!.line)).toBe("(사진)");
+    expect(conversationLineText(ko, { ...barePhoto!.line, images: 3 })).toBe("(사진 3장)");
+
+    // 첨부 배열이 함께 온 프레임은 처음부터 장수를 세고, 서버 답으로 다시 맞춘다.
+    const withAttachments = conversationLineFromFrame({
+      type: "message.new",
+      v: 1,
+      ts: 11,
+      seq: 3,
+      payload: {
+        id: "m3",
+        channel_id: "C1",
+        seq: 3,
+        type: "text",
+        body: "",
+        author_member_id: "a1",
+        hlc_ts: 11,
+        hlc_count: 0,
+        attachments: [
+          { id: "att-1", name: "a.jpg", mime: "image/jpeg", sizeBytes: 100 },
+          { id: "att-2", name: "b.png", mime: "image/png", sizeBytes: 200 },
+          { id: "att-3", name: "c.webp", mime: "image/webp", sizeBytes: 300 },
+        ],
+      },
+    });
+    expect(withAttachments).toMatchObject({ words: false, line: { images: 3, videos: 0, files: 0 } });
+    expect(conversationLineText(ko, withAttachments!.line)).toBe("(사진 3장)");
+    // 지우거나 가린 글(빈 text, 첨부 0)은 사진으로 읽지 않는다.
+    expect(conversationLineText(ko, line())).toBeNull();
   });
 });
