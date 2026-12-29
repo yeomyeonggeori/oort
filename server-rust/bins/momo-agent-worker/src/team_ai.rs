@@ -712,9 +712,8 @@ impl AgentWorker {
         }
 
         // D4 pre-flight for an OAuth link (internal dogfood only): refresh first.
-        if transport.needs_refresh(crate::now_ms())
-            && self.refresh_and_reseal(transport).await.is_err()
-        {
+        let renews = transport.needs_refresh(crate::now_ms());
+        if renews && self.refresh_and_reseal(transport).await.is_err() {
             return Some(
                 self.team_ai_fallback(
                     job,
@@ -727,6 +726,11 @@ impl AgentWorker {
                 )
                 .await,
             );
+        }
+        // #8092: and then read. Nothing is written up to here, and the request may have been edited or deleted while the
+        // login's company was waited for.
+        if renews && !transport.needs_refresh(crate::now_ms()) {
+            return Box::pin(self.run_team_ai_turn(job, payload, run_id, transport)).await;
         }
 
         let model = payload.model_or(&self.config.default_model).to_string();

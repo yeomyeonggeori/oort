@@ -1969,6 +1969,9 @@ async fn send_cancel_line_in_tx(
     Ok(sent.map(|sent| sent.message.id))
 }
 
+/// Why the runs of an agent that has left the room, or the workspace, are over.
+pub(super) const AGENT_DEPARTED: &str = "agent_departed";
+
 /// The standard stop, shared by human cancellation and agent departure. The
 /// caller owns authorization; run, jobs, approvals, cards and hosted reference
 /// are settled atomically here, before it announces the departure.
@@ -2151,7 +2154,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
             channel,
             agent_member_id,
             run_id,
-            &json!({"code":"agent_departed", "cancelled_by":actor}),
+            &json!({"code": AGENT_DEPARTED, "cancelled_by": actor}),
             message_refs_enabled,
         )
         .await?;
