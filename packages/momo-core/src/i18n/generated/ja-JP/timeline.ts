@@ -235,6 +235,12 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "承認を待っているため、このメッセージはまだ届いていません"
+    }
+  ],
   "timeline.agentCall.place": [
     {
       "type": 1,
@@ -252,7 +258,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " をこの会話に入れてもいいですか？"
+      "value": " を入れてもいいですか？"
     },
     {
       "type": 5,
@@ -307,6 +313,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "参加後のメッセージと、呼んだメッセージ1件だけを見ます。いつでも外せます。"
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "参加後のメッセージだけを見ます。いつでも外せます。"
     }
   ],
   "timeline.agentCall.someAgent": [

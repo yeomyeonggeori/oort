@@ -235,6 +235,12 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "Aún se espera aprobación, así que este mensaje todavía no se entregó"
+    }
+  ],
   "timeline.agentCall.place": [
     {
       "type": 0,
@@ -256,7 +262,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " entre en esta conversación?"
+      "value": " entre?"
     },
     {
       "type": 5,
@@ -311,6 +317,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Solo ve lo que se diga después de entrar y el mensaje con el que lo llamaron. Puedes sacarlo cuando quieras."
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "Solo ve lo que se diga después de entrar. Puedes sacarlo cuando quieras."
     }
   ],
   "timeline.agentCall.someAgent": [

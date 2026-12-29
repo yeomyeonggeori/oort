@@ -201,6 +201,8 @@
   "sidebar.turn.activityQueuedSuffix": " is queued{josa, select, final {} other {}}",
   "sidebar.latest.videos": "{count, plural, one {# video} other {# videos}}",
   "sidebar.latest.approval": "Approval request",
+  "sidebar.latest.agentCalledMine": "Called {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} called {agent}{josa, select, final {} other {}}",
   "sidebar.latest.inviteLink": "Invite link",
   "sidebar.latest.card": "Card"
 }

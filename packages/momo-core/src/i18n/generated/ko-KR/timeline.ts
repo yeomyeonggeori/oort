@@ -545,6 +545,12 @@ export const catalog: MessageCatalog = {
       "value": " 들여도 될까요?"
     }
   ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "허락을 기다리는 중이라 이 글은 아직 전해지지 않아요"
+    }
+  ],
   "timeline.agentCall.place": [
     {
       "type": 1,
@@ -584,7 +590,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 이 대화에 들여도 될까요?"
+      "value": " 들여도 될까요?"
     }
   ],
   "timeline.agentCall.rejected": [
@@ -627,6 +633,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요."
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "들어온 뒤의 글만 봐요. 언제든 내보낼 수 있어요."
     }
   ],
   "timeline.agentCall.someAgent": [

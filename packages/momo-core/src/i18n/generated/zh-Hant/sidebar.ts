@@ -39,6 +39,54 @@ export const catalog: MessageCatalog = {
       "value": "無法開啟對話。"
     }
   ],
+  "sidebar.latest.agentCalledBy": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 呼叫了 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.latest.agentCalledMine": [
+    {
+      "type": 0,
+      "value": "呼叫了 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "sidebar.latest.approval": [
     {
       "type": 0,

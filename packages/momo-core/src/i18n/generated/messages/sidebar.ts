@@ -74,6 +74,8 @@ export const messageKeys = [
   "sidebar.dms.reopenAriaOpen",
   "sidebar.fixture.liveNotice",
   "sidebar.fixture.offlineNotice",
+  "sidebar.latest.agentCalledBy",
+  "sidebar.latest.agentCalledMine",
   "sidebar.latest.approval",
   "sidebar.latest.card",
   "sidebar.latest.inviteLink",
@@ -301,6 +303,15 @@ export const argumentSpecs = {
   },
   "sidebar.fixture.liveNotice": {},
   "sidebar.fixture.offlineNotice": {},
+  "sidebar.latest.agentCalledBy": {
+    "actor": "string",
+    "agent": "string",
+    "josa": "string"
+  },
+  "sidebar.latest.agentCalledMine": {
+    "agent": "string",
+    "josa": "string"
+  },
   "sidebar.latest.approval": {},
   "sidebar.latest.card": {},
   "sidebar.latest.inviteLink": {},
@@ -601,6 +612,8 @@ export interface MessageArgs {
   "sidebar.dms.reopenAriaOpen": { name: string };
   "sidebar.fixture.liveNotice": Record<string, never>;
   "sidebar.fixture.offlineNotice": Record<string, never>;
+  "sidebar.latest.agentCalledBy": { actor: string; agent: string; josa: string };
+  "sidebar.latest.agentCalledMine": { agent: string; josa: string };
   "sidebar.latest.approval": Record<string, never>;
   "sidebar.latest.card": Record<string, never>;
   "sidebar.latest.inviteLink": Record<string, never>;

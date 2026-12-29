@@ -3509,10 +3509,10 @@ function TimelineInner({
   }, [everyRun, calls]);
   const requests = useMemo(() => requestLoopIndex(messages, channelRuns, asking), [messages, channelRuns, asking]);
   const runsByMessage = useMemo(() => runsByTriggerMessage(requests.runs), [requests]);
-  // 답이 대화에 바로 서는 곳인가(#8097). 웹과 같은 코어 함수다. 에이전트와의 1:1은 화면이 준 `workBelow`가 칩과 칸을 함께 정한다.
+  // 답이 대화에 바로 서는 곳인가(#8097 · #8126). 웹과 같은 코어 함수다. 1:1과 여럿의 대화 모두 승인 카드가 선 동안은 칩을 세우지 않는다.
   const answersInTalk = useMemo(
-    () => threadRootId === undefined && workBelow == null && dmAnswersInTalk(channels?.find(each => uuidEq(each.id, timelineChannelId ?? undefined)), directory),
-    [threadRootId, workBelow, channels, timelineChannelId, directory],
+    () => threadRootId === undefined && dmAnswersInTalk(channels?.find(each => uuidEq(each.id, timelineChannelId ?? undefined)), directory),
+    [threadRootId, channels, timelineChannelId, directory],
   );
   // 하는 일을 맨 아래의 줄이 말하는 목록인가(#8126): 1:1이 아닌 모든 대화다. 스레드 화면에는 그 줄이 없다.
   const saysBelow = threadRootId === undefined && workBelow == null;
@@ -3804,7 +3804,13 @@ function TimelineInner({
           requestCardTarget={leadingRun ? requests.cardFor(leadingRun) : undefined}
           requestRun={requestRun}
           requestThinking={thinking}
-          requestQuiet={thinking ? (slotSettled ? 'folded' : quietOf(requestRun, item.message)) : undefined}
+          requestQuiet={
+            thinking
+              ? slotSettled || (workBelow != null && requestRun !== undefined && requests.asksFor(requestRun))
+                ? 'folded'
+                : quietOf(requestRun, item.message)
+              : undefined
+          }
           // 필이 착지한 행에 초점을 줄 때만 읽는다(R1 M-3). 필이 없는 표면에서는
           // 모을 이유가 없다.
           registerRowNode={jumpPills ? registerRowNode : undefined}

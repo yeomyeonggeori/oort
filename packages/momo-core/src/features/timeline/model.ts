@@ -295,6 +295,10 @@ function keepHeldProjection(held: Message, incoming: Message): Message {
     );
     if (surviving.length > 0) kept.resolvedRefs = surviving;
   }
+  // 전송 응답(201)에만 보낸 사람 기준으로 실리는 미전달 안내. 목록 · 실시간 · 편집 투영이 지우지 않게 잇는다.
+  if (incoming.notDeliveredTo === undefined && held.notDeliveredTo !== undefined && held.notDeliveredTo.length > 0) {
+    kept.notDeliveredTo = held.notDeliveredTo;
+  }
 
   return Object.keys(kept).length === 0 ? incoming : { ...incoming, ...kept };
 }

@@ -68,7 +68,7 @@ describe('한 장', () => {
     await openHome(world({approvals: [approval('ap-1', call(ME)), approval('ap-2', call(JIAN))]}));
     await screen.findByTestId('home-waiting-approve-ap-1');
     expect(card().getByText('백지안 님과의 대화')).toBeTruthy();
-    expect(card().getByText(/이 대화에 들여도 될까요\?$/)).toBeTruthy();
+    expect(card().getByText(/들여도 될까요\?$/)).toBeTruthy();
     expect(screen.queryByTestId('home-waiting-more')).toBeNull();
   });
 

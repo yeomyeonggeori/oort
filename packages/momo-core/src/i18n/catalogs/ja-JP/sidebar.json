@@ -31,6 +31,8 @@
   "sidebar.now.stepWaiting": "決定待ち",
   "sidebar.latest.videos": "動画{count, number}件",
   "sidebar.latest.approval": "承認リクエスト",
+  "sidebar.latest.agentCalledMine": "{agent} を呼びました{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} さんが {agent} を呼びました{josa, select, final {} other {}}",
   "sidebar.latest.inviteLink": "招待リンク",
   "sidebar.latest.card": "カード"
 }
