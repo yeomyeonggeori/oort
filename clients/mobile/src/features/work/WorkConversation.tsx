@@ -308,13 +308,15 @@ export function WorkConversationView({
           <ScrollView
             ref={scrollRef}
             contentContainerStyle={styles.listBody}
-            {...withPullScroll(onScroll, scrollProps)}
-            onScrollBeginDrag={() => {
-              userScrolling.current = true;
-            }}
-            onScrollEndDrag={() => {
-              userScrolling.current = false;
-            }}
+            {...withPullScroll({
+              onScroll,
+              onScrollBeginDrag: () => {
+                userScrolling.current = true;
+              },
+              onScrollEndDrag: () => {
+                userScrolling.current = false;
+              },
+            }, scrollProps)}
             onMomentumScrollBegin={() => {
               userScrolling.current = true;
             }}

@@ -27,12 +27,20 @@ import {
   type RefreshControlProps,
   type ScrollViewProps,
 } from 'react-native';
-import type {ComettoPullPlace} from '../features/agents/comettoFloor';
+import {useComettoFloor, type ComettoPullPlace} from '../features/agents/comettoFloor';
 import {haptics, hapticScope} from '../lib/haptics';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {ComettoPull, pullLook} from './brand/ComettoPull';
+import {OortLoader, pullCometOpacity} from './brand/OortLoader';
 import {PULL_FOOT, PULL_FOOT_CLOSE_MS} from './motion';
-import {PULL_HEADER_HEIGHT, PULL_SEEN, PULL_TRIGGER, pullProgress, refreshFailed} from './pullRefresh';
+import {
+  PULL_HEADER_HEIGHT,
+  PULL_LOADER_SIZE,
+  PULL_SEEN,
+  PULL_TRIGGER_TOP,
+  pullCrossed,
+  pullProgress,
+  refreshFailed,
+} from './pullRefresh';
 
 // 화면이 `usePullRefresh` 를 가져오는 한 줄에서 같이 가져오게 다시 내보낸다.
 export {PULL_FILL} from './pullRefresh';
@@ -59,13 +67,16 @@ import {font, radius, SAFE_GUTTER, space, type Palette} from './tokens';
 // 그렇게 되는 순간 「화면이 말하는 것」과 「당기면 나오는 것」이 서로 다른 코드에서
 // 오게 되고, 둘이 어긋나는 날 어느 쪽이 진실인지 말할 수 있는 사람이 없다.
 //
-// ## 표시는 작은 코메토다 (#8097 · #8126)
+// ## 표시는 작은 혜성 로더다 (#3962 · #8126)
 //
-// 시스템 스피너는 감춘다(`tintColor` 투명). 대신 목록 **위로 넘친 자리**에 로더 머리를 둔다: 많이 당기면 앉은 코메토가 짙어지고(조금 당긴 것으로는 아무것도
-// 없다, `PULL_SEEN`), 임계를 넘어 새로고침이 서면(손가락이 아직 닿아 있어도) 좌우로 흔들리며, 끝나면 옅어지며 내용과 함께 올라간다(`brand/ComettoPull`). 머리는 스크롤뷰의
-// 자식이다(iOS 는 `refreshControl` 을 스크롤뷰의 자식으로 그린다). 레이아웃은 내용 맨 위에 두고
-// `transform` 으로 올려 넘치지 않으면 보이지 않고 넘친 만큼만 드러나게 한다(`layout.header` 의 이유).
-// 새로고침 중에는 `UIRefreshControl` 이 열어 두는 자리(약 60pt) 안에 선다.
+// 시스템 스피너는 감춘다(`tintColor` 투명). 대신 목록 **위로 넘친 자리**에 로더 머리를 둔다:
+// 크기 34의 작은 혜성(고리 하나와 도는 점 셋, `brand/OortLoader`)이 당기는 만큼 점을 돌리며
+// 짙어지고(`PULL_SEEN`), 위 문턱(70pt)을 넘는 순간(손가락이 닿은 채로) 가벼운 진동과 함께
+// 계속 돌며, 끝나면 사라진다. 아래에서 끌어올릴 때도 같은 로더를 쓴다(`pullFoot.tsx`, 문턱 100pt).
+//
+// 시스템 `RefreshControl` 은 자체 문턱(약 147pt)을 따로 들고 있으므로, 손가락이 닿은 끌기에서
+// 70pt 를 넘어 먼저 시작한 경우에는 같은 끌기의 뒤늦은 `onRefresh` 를 막아 두 번 시작하지 않게 한다.
+// VoiceOver 등 직접 `onRefresh` 를 부르는 길은 그대로 열린다.
 //
 // 당긴 거리를 따라 짙어지려면 스크롤 오프셋이 필요하고 `RefreshControl` 은 그것을 말해 주지 않는다.
 // 그래서 훅이 **목록에 펼칠 스크롤 props**(`scrollProps`)도 돌려준다. 빼먹어도 새로고침과 햅틱은 되고
@@ -170,8 +181,11 @@ const FAILED_COPY = '새로고침하지 못했어요. 다시 당겨 보세요.';
 /** 오프라인이면 같은 처방(「다시 당겨 보세요」)이 같은 결과를 부르므로 연결을 말한다. 오너 확정: 그대로다. */
 const OFFLINE_COPY = '연결이 없어요. 연결되면 다시 당겨 보세요.';
 
-/** 목록에 펼치는 스크롤 props. 로더가 당긴 거리를 따라 짙어지도록 오프셋을 읽는 길이다. */
-export type PullScrollProps = Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'>;
+/** 목록에 펼치는 스크롤 props. 로더가 당긴 거리를 따라 돌고 70pt 문턱에서 시작하도록 오프셋과 끌기를 읽는 길이다. */
+export type PullScrollProps = Pick<
+  ScrollViewProps,
+  'onScroll' | 'onScrollBeginDrag' | 'onScrollEndDrag' | 'scrollEventThrottle'
+>;
 
 interface PullRefreshOptions {
   /**
@@ -312,6 +326,12 @@ export function usePullRefresh(
   /** 당김 진행도 0~1. 오프셋이 음수일 때만 갱신한다(평소 스크롤은 건드리지 않는다). */
   const pull = useRef(new Animated.Value(0)).current;
   const overscrollRef = useRef(false);
+  /** 손가락이 끌고 있는가. 손가락 없이 오프셋만 바뀐 스크롤은 문턱을 넘어도 시작하지 않는다. */
+  const fingerRef = useRef(false);
+  /** 이번 끌기에서 아직 시작하지 않았다. 70pt 에서 먼저 시작한 뒤 시스템 컨트롤(~147pt)이 두 번 시작하는 것을 막는다. */
+  const armedRef = useRef(false);
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
 
   useEffect(
     () => () => {
@@ -469,7 +489,12 @@ export function usePullRefresh(
       () => finish(true),
     );
   }, [onRefresh, queryClient, setNotice]);
-  const handleRefresh = useCallback(() => begin('top'), [begin]);
+  const handleRefresh = useCallback(() => {
+    // 이번 끌기에서 이미 70pt 문턱을 넘어 시작했으면 시스템 컨트롤의 뒤늦은 onRefresh 는 무시한다.
+    if (fingerRef.current && !armedRef.current) return;
+    armedRef.current = false;
+    begin('top');
+  }, [begin]);
 
   // 화면을 떠났다(탭·층이 숨었다): 서 있던 실패는 이 화면 사람에게 더 말하지 않는다.
   useEffect(() => {
@@ -539,13 +564,24 @@ export function usePullRefresh(
       // `RCTScrollViewComponentView.mm` `updateProps`: 1/60초 이하는 0) — 목록의 기본값(0.0001)과 같은 뜻이라
       // 이벤트가 버려지지 않는다. 이 값은 그 기본이 바뀌어도 프레임마다 오게 하는 명시다.
       scrollEventThrottle: 16,
+      onScrollBeginDrag: () => {
+        fingerRef.current = true;
+        armedRef.current = true;
+      },
+      onScrollEndDrag: () => {
+        fingerRef.current = false;
+      },
       onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         const y = event.nativeEvent.contentOffset.y;
         if (y < 0) {
           overscrollRef.current = true;
-          const pulled = pullProgress(y);
+          const pulled = pullProgress(y, PULL_TRIGGER_TOP);
           if (pulled > PULL_SEEN.from) setShown(true);
           pull.setValue(pulled);
+          if (enabledRef.current && fingerRef.current && armedRef.current && pullCrossed(-y, PULL_TRIGGER_TOP)) {
+            armedRef.current = false;
+            begin('top');
+          }
         } else if (overscrollRef.current) {
           overscrollRef.current = false;
           pull.setValue(0);
@@ -553,7 +589,7 @@ export function usePullRefresh(
         }
       },
     }),
-    [pull],
+    [pull, begin],
   );
 
   // 새로고침이 끝나고 내용이 제자리로 돌아오면(오프셋이 0 이상) 머리를 걷는다.
@@ -586,19 +622,30 @@ export function usePullRefresh(
   return {refreshControl, scrollProps, notice, refreshing, begin, pull, pulling: shown};
 }
 
+type OwnScroll = Pick<ScrollViewProps, 'onScroll' | 'onScrollBeginDrag' | 'onScrollEndDrag'>;
+
 /**
- * 같은 목록이 이미 쓰는 `onScroll` 과 당김의 것을 합친다. 목록의 것이 먼저, 당김의 것이 뒤다.
- * (펼치기 `{...scrollProps}` 가 목록 자신의 `onScroll` 을 덮어쓰지 못하게 하는 자리.)
+ * 같은 목록이 이미 쓰는 스크롤 · 끌기 처리와 당김의 것을 합친다. 목록의 것이 먼저, 당김의 것이 뒤다.
+ * (펼치기 `{...scrollProps}` 와 목록 자신의 처리는 뒤에 적힌 쪽이 앞의 것을 지운다. 둘 다 있으면 여기로 온다.)
  */
 export function withPullScroll(
-  ownOnScroll: ScrollViewProps['onScroll'],
+  own: ScrollViewProps['onScroll'] | OwnScroll,
   pull: PullScrollProps | undefined,
-): Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'> {
-  if (pull === undefined) return {onScroll: ownOnScroll};
+): PullScrollProps {
+  const mine: OwnScroll = typeof own === 'object' ? own : {onScroll: own};
+  if (pull === undefined) return mine;
   return {
     scrollEventThrottle: pull.scrollEventThrottle,
+    onScrollBeginDrag: event => {
+      mine.onScrollBeginDrag?.(event);
+      pull.onScrollBeginDrag?.(event);
+    },
+    onScrollEndDrag: event => {
+      mine.onScrollEndDrag?.(event);
+      pull.onScrollEndDrag?.(event);
+    },
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      ownOnScroll?.(event);
+      mine.onScroll?.(event);
       pull.onScroll?.(event);
     },
   };
@@ -682,7 +729,7 @@ export function pullBusyProps(refreshing: boolean) {
   } as const;
 }
 
-/** 목록 위로 넘친 자리의 로더. 당긴 만큼 짙어지고, 새로고침이 서면 흔들린다. */
+/** 목록 위로 넘친 자리의 작은 혜성 로더. 당긴 만큼 점이 돌고, 새로고침이 서면 계속 돈다. */
 function PullHeader({
   place,
   live,
@@ -696,10 +743,12 @@ function PullHeader({
   inset: number;
   refreshing: boolean;
 }): React.JSX.Element {
+  // 로더가 선 동안 그 화면의 일하는 코메토는 가만히 있는다: 한 화면에 큰 움직임은 하나다.
+  useComettoFloor(place, live);
   /** 새로고침하는 동안 1: 스프링백으로 오프셋이 줄어도 온전히 보인다. 끝나면 옅어진다. */
   const open = useRef(new Animated.Value(refreshing ? 1 : 0)).current;
   const lines = useMemo(() => {
-    const {ink, scale} = pullLook(pull, open);
+    const ink = pullCometOpacity(pull, open);
     return {
       opacity: ink,
       // 넘친 자리의 가운데에 선다: 내용이 내려온 만큼의 절반을 되돌린다.
@@ -707,15 +756,14 @@ function PullHeader({
         {
           translateY: pull.interpolate({
             inputRange: [0, 1],
-            outputRange: [inset - PULL_HEADER_HEIGHT / 2, inset - (PULL_HEADER_HEIGHT + PULL_TRIGGER) / 2],
+            outputRange: [inset - PULL_HEADER_HEIGHT / 2, inset - (PULL_HEADER_HEIGHT + PULL_TRIGGER_TOP) / 2],
             extrapolate: 'clamp',
           }),
         },
-        {scale},
       ],
     };
   }, [pull, open, inset]);
-  // 한 번 흔들리기 시작했으면 머리가 걷힐 때까지 흔들린다. 머리가 걷히면 이 요소가 사라져 걸쇠도 풀린다.
+  // 한 번 돌기 시작했으면 머리가 걷힐 때까지 계속 돈다. 머리가 걷히면 이 요소가 사라져 걸쇠도 풀린다.
   const spun = useRef(false);
   if (refreshing) spun.current = true;
   useLayoutEffect(() => {
@@ -732,7 +780,7 @@ function PullHeader({
       {...pullBusyProps(refreshing)}
       style={[layout.header, lines]}
       testID="pull-refresh-header">
-      <ComettoPull rolling={refreshing || spun.current} place={place} live={live} testID="pull-refresh-loader" />
+      <OortLoader size={PULL_LOADER_SIZE} progress={pull} spinning={refreshing || spun.current} testID="pull-refresh-loader" />
     </Animated.View>
   );
 }

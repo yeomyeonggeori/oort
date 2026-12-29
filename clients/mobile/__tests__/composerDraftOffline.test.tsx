@@ -1402,10 +1402,9 @@ describe('컴포저 카피가 한 벌이다 (#1384)', () => {
         'utf8',
       ),
     );
-    // 문장이 아니라 **절**을 받는다 (#1479). 이 클라가 절 예산을 부르면서 소비
-    // 지점이 `composerPlaceholder` 에서 `composerPlaceholderClauses` 로 내려갔고,
-    // 그것이 여전히 코어의 이름인 것이 이 단정이 지키는 전부다.
-    expect(code).toContain('composerPlaceholderClauses(formatMessage, channelLabel, recipient, agentSeated)');
+    // 문장이 아니라 **절**을 받는다 (#1479). 누구에게 보내는지는 대화와 명부로 코어가 정한다(#8126).
+    expect(code).toContain('conversationComposerClauses(formatMessage, {');
+    expect(code).not.toMatch(/\bcomposerPlaceholderClauses\(/);
     expect(code).toContain('composerFieldLabel(formatMessage, channelLabel, recipient)');
     // 이음쇠도 코어의 것이다 — 절을 이어 붙이는 것은 `fitComposerPlaceholder`
     // 이고, 이 파일이 이음쇠를 적으면 그것이 두 번째 정본이다.

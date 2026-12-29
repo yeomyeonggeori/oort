@@ -1,11 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { waitForRectSettle } from "@/testing/waitForSettle";
 
@@ -142,30 +140,19 @@ function seat(n: number, over: Record<string, unknown> = {}, name = "Hermes", ha
 
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
-let vite: ViteDevServer | null = null;
-let http: Server | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-agent-invite-vite-"));
-  vite = await createServer({ cacheDir, logLevel: "error", appType: "spa", server: { middlewareMode: true, hmr: false } });
-  const server = createHttpServer(vite.middlewares);
-  http = server;
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+  spa = await acquireSpaOrigin();
+  origin = spa.origin;
+  for (const engine of ENGINES) rigs.push({ engine, browser: await acquireBrowser(engine) });
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+  await spa?.close();
 }, 60_000);
 
 const FAKE_SOCKET = `
@@ -352,7 +339,7 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       backend.seats.push(made);
       if (options.loseFirstAnswer && backend.creates.length === 1) return route.abort("connectionreset");
       // 답은 늦게 온다. 그동안 누른 자리의 권한이 살아 있기를 기대하면 안 된다.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise((resolve) => setTimeout(resolve, 80));
       backend.answeredAt = Date.now();
       return json(route, { invite: made.invite, code: code(n) }, 201);
     }
@@ -485,25 +472,50 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
   page.setDefaultTimeout(60_000);
   await page.addInitScript({ content: FAKE_SOCKET });
   await page.addInitScript({ content: EFFORT });
-  await page.addInitScript((server: string) => {
-    try {
-      localStorage.setItem("momo.web.server.v1", server);
-    } catch {
-      /* ignore */
-    }
-  }, origin);
-  await page.goto(origin, { waitUntil: "domcontentloaded" });
-  await page
-    .locator('[data-testid="onboarding-welcome"], [data-testid="onboarding-sign-in"], [data-testid="onboarding-join"]')
-    .first()
-    .waitFor({ state: "visible", timeout: 120_000 });
-  if (await page.getByTestId("onboarding-welcome").isVisible()) await page.getByTestId("connect-entry-submit").click();
-  await page.getByTestId("login-email").fill("jihu@example.test");
-  await page.getByTestId("login-password").fill("fixture-only");
-  await page.getByTestId("login-submit").click();
-  await page.locator(`[data-testid="channel-item"][data-channel-id="${channelId}"]`).click();
+  await page.addInitScript(
+    ({ server, workspaceId, memberId }) => {
+      try {
+        if (sessionStorage.getItem("fixture.seeded")) return;
+        localStorage.setItem("momo.web.server.v1", server);
+        localStorage.setItem(
+          "momo.accounts.ledger.v1",
+          JSON.stringify({
+            version: 1,
+            lastSlot: 1,
+            rows: [
+              {
+                slot: 1,
+                generation: "g1",
+                origin: server,
+                base: server,
+                workspaceId,
+                memberId,
+                workspaceName: "새벽팀",
+                addedAtMs: 1,
+                state: "ok",
+              },
+            ],
+          })
+        );
+        localStorage.setItem(
+          "momo.web.session.v1",
+          JSON.stringify({
+            refreshToken: "fixture",
+            realtimeWebSocketUrl: "ws://fixture.invalid/connection/websocket",
+            accountGeneration: "g1",
+            member: { id: memberId, workspaceId, kind: "human", displayName: "한지후", handle: "jihu" },
+          })
+        );
+        sessionStorage.setItem("fixture.seeded", "1");
+      } catch {
+        /* ignore */
+      }
+    },
+    { server: origin, workspaceId: WS, memberId: ME }
+  );
+  await page.goto(`${origin}/#/c/${channelId}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction((id) => window.location.hash === `#/c/${id}`, channelId);
-  await page.getByTestId("channel-member-count").waitFor({ state: "visible" });
+  await page.getByTestId("channel-member-count").waitFor({ state: "visible", timeout: 120_000 });
   await page.evaluate((blocked) => {
     const effort = (window as unknown as { __effort: { on: boolean; blocked: boolean } }).__effort;
     effort.on = true;

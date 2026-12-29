@@ -13,6 +13,7 @@ import {NEUTRAL_ANCHOR_TEST_ID} from '../src/features/conversation/neutralAnchor
 import {Timeline} from '../src/features/conversation/Timeline';
 import * as progressStore from '../src/features/agents/agentRunProgressStore';
 import {RequestStatusChip} from '../src/features/agents/RequestStatusChip';
+import * as thinkingLine from '../src/features/agents/RequestThinkingLine';
 import {hasAgentRequest} from '../src/features/conversation/requestLoop';
 
 // =============================================================================
@@ -106,6 +107,37 @@ describe('요청 묶음의 채널 칩과 스레드 자리', () => {
     expect(hasAgentRequest({...request, body: '@hermes 소개를 바꿔 줘'}, DIRECTORY)).toBe(true);
     renderTimeline({messages: [request], showRollup: false, requestThoughts: true});
     expect(screen.queryByTestId('request-thinking-slot')).toBeNull();
+  });
+  it('부른 원글 아래의 칸은 막 보냈을 때만 비워 두고, 답이 서거나 할 말이 없으면 접어요', () => {
+    const agent = 'cccccccc-1111-4111-8111-cccccccccccc';
+    const asked = (createdAtMs: number) => message(1, {authorMemberId: SELF_ID, body: '@hermes 배웅해 줘', createdAtMs});
+    const thread = (messages: Message[]) => (
+      <Timeline messages={messages} directory={DIRECTORY} status="ready" myMemberId={SELF_ID} nowMs={Date.now()}
+        showRollup={false} threadRootId="msg-1" requestThoughts requestRootId="msg-1" />
+    );
+    const room = () => StyleSheet.flatten(screen.getByTestId('request-thinking-slot').props.style)?.minHeight ?? 0;
+    const now = Date.now();
+    const view = render(thread([asked(now)]));
+    expect(room()).toBeGreaterThanOrEqual(44);
+    // 사람의 답글은 에이전트의 답이 아니다.
+    view.rerender(thread([asked(now), message(2, {rootId: 'msg-1', createdAtMs: now})]));
+    expect(room()).toBeGreaterThanOrEqual(44);
+    view.rerender(thread([asked(now), message(2, {rootId: 'msg-1', authorMemberId: agent, createdAtMs: now})]));
+    expect(room()).toBe(0);
+    view.unmount();
+    render(thread([asked(now - 60_000)]));
+    expect(room()).toBe(0);
+  });
+  it.each(['running', 'succeeded'] as const)('원글이 부른 일이 %s면 답이 있어도 그 줄은 접지 않아요', phase => {
+    const agent = 'cccccccc-1111-4111-8111-cccccccccccc';
+    const line = jest.spyOn(thinkingLine, 'RequestThinkingLine').mockReturnValue(<></>);
+    jest.spyOn(progressStore, 'useChannelRuns').mockReturnValue([{...run, agentMemberId: agent, approvalId: undefined, status: phase, phase}]);
+    renderTimeline({
+      messages: [{...request, body: '@hermes 배웅해 줘'}, message(2, {rootId: 'msg-1', authorMemberId: agent})],
+      showRollup: false, threadRootId: 'msg-1', requestThoughts: true, requestRootId: 'msg-1',
+    });
+    expect(line.mock.calls.map(([props]) => [props.progress?.phase, props.quiet])).toContainEqual([phase, undefined]);
+    expect(line.mock.calls.every(([props]) => props.quiet === undefined)).toBe(true);
   });
   it('채널에는 칩만 서고, 칩·요약 줄이 같은 스레드 카드로 가요', () => {
     jest.spyOn(progressStore, 'useChannelRuns').mockReturnValue([run]);

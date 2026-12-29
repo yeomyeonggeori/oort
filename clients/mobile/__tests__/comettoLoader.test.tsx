@@ -185,7 +185,8 @@ describe('서는 자리는 닫힌 목록이다 (ADR-0179 증보)', () => {
     expect(users('ComettoLoader')).toEqual(['features/waiting/ComettoWait.tsx']);
     expect(users('ComettoSmall')).toEqual(['features/conversation/EntryWait.tsx']);
     expect(users('ComettoWait')).toEqual(['boot/LaunchLayer.tsx', 'features/conversation/EntryWait.tsx']);
-    expect(users('ComettoPull')).toEqual(['design/pullFoot.tsx', 'design/refresh.tsx']);
+    expect(users('ComettoPull')).toEqual([]);
+    expect(users('OortLoader')).toEqual(['design/pullFoot.tsx', 'design/refresh.tsx']);
   });
 
   it('단추 안의 「하는 중」은 기기의 돌림 표시 그대로다', () => {

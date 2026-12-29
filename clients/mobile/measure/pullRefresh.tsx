@@ -2,7 +2,7 @@ import {onlineManager} from '@tanstack/react-query';
 import React, {useEffect, useRef} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {EmptyState, Screen, ScreenHeader, TapRow} from '../src/design/atoms';
-import {PULL_TRIGGER} from '../src/design/pullRefresh';
+import {PULL_TRIGGER_TOP} from '../src/design/pullRefresh';
 import {PULL_FILL, usePullRefresh} from '../src/design/refresh';
 import {useStyles} from '../src/design/theme';
 import {font, space, type Palette} from '../src/design/tokens';
@@ -52,8 +52,8 @@ export function PullRefreshSurface({which}: {which: string}): React.JSX.Element 
   // `scrollToOffset` 은 음수 오프셋을 `-contentInset.top`(0)으로 잘라 버리고, 위쪽 여백 없이 준 음수 `contentOffset` 도 적용되지 않았다
   // (iOS 26.5, 둘 다 쉬는 자리 그대로였다). 위쪽 여백(`contentInset.top`)을 같은 크기로 주고 오프셋을 그 음수에 두면 그 자리가 쉬는 자리가 된다.
   const pin = which.startsWith('pin-') ? Number(which.slice('pin-'.length)) / 100 : null;
-  // 100% 는 임계(-147.3)를 넘지 않게 1pt 아래에 둔다.
-  const pinOffset = pin === null ? null : pin >= 1 ? -(PULL_TRIGGER - 1) : -PULL_TRIGGER * pin;
+  // 100% 는 위 문턱을 넘지 않게 1pt 아래에 둔다.
+  const pinOffset = pin === null ? null : pin >= 1 ? -(PULL_TRIGGER_TOP - 1) : -PULL_TRIGGER_TOP * pin;
   useEffect(() => {
     if (pinOffset === null) return undefined;
     // 쉬는 자리에 둔 오프셋은 스크롤 이벤트를 내지 않는다(훅이 머리를 세우려면 이벤트가 와야 한다): 1pt 밀었다가 되돌려 이벤트를 낸다.

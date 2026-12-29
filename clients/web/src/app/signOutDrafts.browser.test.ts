@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
 // 로그아웃하면 이 기기에 쓰다 만 글이 남지 않는다 (#5799) — 실제 엔진에서 앱 전체를 띄워 잰다.
@@ -72,32 +68,20 @@ type Rig = { engine: EngineName; browser: Browser };
 type ServerState = { expire: boolean };
 type Fixture = { context: BrowserContext; page: Page; heldPosts: Route[]; server: ServerState };
 const rigs: Rig[] = [];
-let vite: ViteDevServer | null = null;
-let http: Server | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-signout-drafts-vite-"));
-  // 미들웨어로만 붙이고 포트는 운영체제가 고른다: 설정의 고정 개발 포트(5173)를 이 시험이 차지하지 않게.
-  vite = await createServer({ cacheDir, logLevel: "error", appType: "spa", server: { middlewareMode: true, hmr: false } });
-  const server = createHttpServer(vite.middlewares);
-  http = server;
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
+  spa = await acquireSpaOrigin();
+  origin = spa.origin;
   console.info(`sign-out drafts: real engines = ${ENGINES.join(", ")}`);
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+  for (const engine of ENGINES) rigs.push({ engine, browser: await acquireBrowser(engine) });
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+  await spa?.close();
 }, 60_000);
 
 const FAKE_SOCKET = `

@@ -1,11 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, setColorScheme, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
 // #6657 (시안 5 K1 · Acceptance #1 · #2 · #3 · #4 · #6) — 실제 브라우저 엔진
@@ -44,53 +41,32 @@ const ELSEWHERE_ID = "00000000-0000-7000-8000-0000000002f0";
 
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
-let vite: ViteDevServer | null = null;
-let http: Server | null = null;
+let spa: SpaOriginHandle | null = null;
+let viteSpa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
+
+async function ensureViteOrigin(): Promise<string> {
+  if (!spa?.isDist) return origin;
+  viteSpa ??= await acquireSpaOrigin({ fallbackOnly: true });
+  return viteSpa.origin;
+}
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-workspace-rail-multi-vite-"));
-  // 미들웨어로만 붙이고 포트는 운영체제가 고른다(`accountSwitchDrafts.browser.test.ts`와 같은 틀).
-  vite = await createServer({
-    cacheDir,
-    logLevel: "error",
-    appType: "spa",
-    server: { middlewareMode: true, hmr: false, ws: false },
-  });
-  const server = createHttpServer((req, res) => {
-    const pathname = req.url?.split("?")[0] ?? "";
-    if (pathname.startsWith("/v1/") || pathname === "/health") {
-      // vite.config.ts의 개발 프록시(127.0.0.1:28000)로 새지 않도록 앞단에서 끊는다.
-      res.writeHead(404, { "content-type": "application/json" });
-      res.end("{}");
-      return;
-    }
-    vite!.middlewares(req, res);
-  });
-  http = server;
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") {
-    throw new Error("브라우저 시험 포트가 없어요");
-  }
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
+  spa = await acquireSpaOrigin();
+  origin = spa.origin;
   for (const engine of ENGINES) {
     rigs.push({
       engine,
-      browser: await playwright[engine].launch({ headless: true, timeout: 60_000 }),
+      browser: await acquireBrowser(engine),
     });
   }
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  http?.closeAllConnections?.();
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+  await viteSpa?.close();
+  await spa?.close();
 }, 60_000);
 
 const FAKE_SOCKET = `
@@ -138,8 +114,11 @@ async function openSeededApp(
     collapsed?: boolean;
     /** 지금 워크스페이스에 안 읽은 글이 있는 채널을 하나 더 둔다(열려 있지 않아 저절로 읽히지 않는다). */
     unreadElsewhere?: boolean;
+    /** `import("/src/...")`로 앱 내부 모듈을 직접 부르는 시험은 개발 서버를 쓴다. */
+    useVite?: boolean;
   }
 ): Promise<{ context: BrowserContext; page: Page }> {
+  const appOrigin = options.useVite ? await ensureViteOrigin() : origin;
   const context = await rig.browser.newContext({
     viewport: options.viewport,
     locale: "ko-KR",
@@ -377,7 +356,7 @@ async function openSeededApp(
       }
     },
     {
-      server: origin,
+      server: appOrigin,
       list: seeds,
       scheme: options.colorScheme,
       reauthSlots: [...reauthSet],
@@ -389,7 +368,7 @@ async function openSeededApp(
   const pageErrors: string[] = [];
   page.on("pageerror", (err) => pageErrors.push(err.message));
 
-  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  await page.goto(appOrigin, { waitUntil: "domcontentloaded" });
   try {
     await page
       .locator('[data-testid="channel-header"]')
@@ -417,15 +396,20 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
   it("밝게 · 어둡게에서 9타일 계산값(레일 56 · 타일 44 · 모서리 10 · 사이 8 · 17/24 600 · 막대 3×24)과 0px 자리 이동을 지킨다", async () => {
     if (rigs.length === 0) return;
     for (const rig of rigs) {
-      for (const colorScheme of ["light", "dark"] as const) {
-        const { context, page } = await openSeededApp(rig, {
-          count: 9,
-          viewport: { width: 1280, height: 800 },
-          colorScheme,
-        });
-        try {
-          await page.getByTestId("workspace-tile-list").waitFor({ state: "visible", timeout: 30_000 });
-          await page.getByTestId("workspace-current-marker").waitFor({ state: "visible", timeout: 30_000 });
+      const { context, page } = await openSeededApp(rig, {
+        count: 9,
+        viewport: { width: 1280, height: 800 },
+        colorScheme: "light",
+      });
+      try {
+        await page.getByTestId("workspace-tile-list").waitFor({ state: "visible", timeout: 30_000 });
+        await page.getByTestId("workspace-current-marker").waitFor({ state: "visible", timeout: 30_000 });
+        for (const colorScheme of ["light", "dark"] as const) {
+          if (colorScheme === "dark") {
+            await page.mouse.move(0, 0);
+            await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+            await setColorScheme(page, colorScheme);
+          }
           await expect
             .poll(() => page.locator("[data-workspace-tile]").count(), {
               timeout: 15_000,
@@ -515,9 +499,9 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
               { timeout: 10_000, message: `${rig.engine} ${colorScheme}: 호버·초점 자리 이동 0px` }
             )
             .toEqual(metrics.rectsBefore);
-        } finally {
-          await context.close();
         }
+      } finally {
+        await context.close();
       }
     }
   }, 240_000);
@@ -618,51 +602,56 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
       );
     const captureDir = process.env.RAIL_IDLE_CAPTURE_DIR;
     for (const rig of rigs) {
-      for (const colorScheme of ["light", "dark"] as const) {
-        // 확인기는 쉬는 칸 전체의 갱신을 60초에 둘까지만 하므로, 넷째 칸부터는 첫 1분 동안 「모름」이다.
-        let releaseHold = () => {};
-        const hold = new Promise<void>((resolve) => {
-          releaseHold = resolve;
+      // 확인기는 쉬는 칸 전체의 갱신을 60초에 둘까지만 하므로, 넷째 칸부터는 첫 1분 동안 「모름」이다.
+      let releaseHold = () => {};
+      const hold = new Promise<void>((resolve) => {
+        releaseHold = resolve;
+      });
+      const variants = [
+        { name: "ready", idleReads: { 2: "mentions", 3: "unread" } as const, holdSlot2Refresh: undefined, want: [null, "3", "amber", null] },
+        { name: "none-error", idleReads: { 2: "none", 3: "error" } as const, holdSlot2Refresh: undefined, want: [null, null, null, null] },
+        { name: "loading", idleReads: { 3: "none" } as const, holdSlot2Refresh: hold, want: [null, null, null, null] },
+      ];
+      const labelsByScheme: Record<"light" | "dark", Record<string, string[]>> = { light: {}, dark: {} };
+      for (const variant of variants) {
+        const { context, page } = await openSeededApp(rig, {
+          count: 4,
+          viewport: { width: 1280, height: 800 },
+          colorScheme: "light",
+          idleReads: variant.idleReads,
+          holdSlot2Refresh: variant.holdSlot2Refresh,
         });
-        const variants = [
-          { name: "ready", idleReads: { 2: "mentions", 3: "unread" } as const, holdSlot2Refresh: undefined, want: [null, "3", "amber", null] },
-          { name: "none-error", idleReads: { 2: "none", 3: "error" } as const, holdSlot2Refresh: undefined, want: [null, null, null, null] },
-          { name: "loading", idleReads: { 3: "none" } as const, holdSlot2Refresh: hold, want: [null, null, null, null] },
-        ];
-        const labels: Record<string, string[]> = {};
-        for (const variant of variants) {
-          const tag = `${rig.engine} ${colorScheme} ${variant.name}`;
-          const { context, page } = await openSeededApp(rig, {
-            count: 4,
-            viewport: { width: 1280, height: 800 },
-            colorScheme,
-            idleReads: variant.idleReads,
-            holdSlot2Refresh: variant.holdSlot2Refresh,
-          });
-          try {
-            await page.getByTestId("workspace-tile-list").waitFor({ state: "visible", timeout: 30_000 });
-            // 칸 2 · 칸 3은 병렬로 확인하므로(오류 500이 정상 200 두 건보다 먼저 끝날 수 있다),
-            // 칸 2를 붙잡아 두는 `loading`을 빼면 두 칸 모두 「확인 전/중」을 벗어날 때까지 기다린다.
+        try {
+          await page.getByTestId("workspace-tile-list").waitFor({ state: "visible", timeout: 30_000 });
+          // 칸 2 · 칸 3은 병렬로 확인하므로(오류 500이 정상 200 두 건보다 먼저 끝날 수 있다),
+          // 칸 2를 붙잡아 두는 `loading`을 빼면 두 칸 모두 「확인 전/중」을 벗어날 때까지 기다린다.
+          await expect
+            .poll(async () => (await read(page))[2]?.label ?? "", { timeout: 30_000, message: `${rig.engine} ${variant.name}: 칸 3 확인 끝` })
+            .not.toMatch(/확인 (?:전|중)$/);
+          if (!variant.holdSlot2Refresh) {
             await expect
-              .poll(async () => (await read(page))[2]?.label ?? "", { timeout: 30_000, message: `${tag}: 칸 3 확인 끝` })
+              .poll(async () => (await read(page))[1]?.label ?? "", { timeout: 30_000, message: `${rig.engine} ${variant.name}: 칸 2 확인 끝` })
               .not.toMatch(/확인 (?:전|중)$/);
-            if (!variant.holdSlot2Refresh) {
-              await expect
-                .poll(async () => (await read(page))[1]?.label ?? "", { timeout: 30_000, message: `${tag}: 칸 2 확인 끝` })
-                .not.toMatch(/확인 (?:전|중)$/);
-            }
+          }
+          for (const colorScheme of ["light", "dark"] as const) {
+            if (colorScheme === "dark") await setColorScheme(page, colorScheme);
+            const tag = `${rig.engine} ${colorScheme} ${variant.name}`;
             const tiles = await read(page);
-            labels[variant.name] = tiles.map((t) => t.label);
+            labelsByScheme[colorScheme][variant.name] = tiles.map((t) => t.label);
             expect(tiles.map((t) => t.pill ?? t.dot), tag).toEqual(variant.want);
             // 넷째 칸은 갱신 차례를 기다리는 「모름」: 표지 0, 이름이 그 상태를 말한다.
             expect(tiles[3]!.label, tag).toBe("보안팀, 안 읽은 글 확인 전");
             if (captureDir) {
               await page.getByTestId("workspace-rail").screenshot({ path: join(captureDir, `rail-states-${rig.engine}-${colorScheme}-${variant.name}.png`) });
             }
-            if (variant.name === "ready") {
-              // 접힌 레일(⌘B): 타일 칸은 같은 노드라 표지가 그대로 서고 레일 밖으로 나가지 않는다.
-              await page.getByTestId("sidebar-toggle").click();
-              await page.getByTestId("rail-destinations").waitFor({ state: "visible", timeout: 10_000 });
+          }
+          if (variant.name === "ready") {
+            // 접힌 레일(⌘B): 타일 칸은 같은 노드라 표지가 그대로 서고 레일 밖으로 나가지 않는다.
+            await page.getByTestId("sidebar-toggle").click();
+            await page.getByTestId("rail-destinations").waitFor({ state: "visible", timeout: 10_000 });
+            for (const colorScheme of ["light", "dark"] as const) {
+              await setColorScheme(page, colorScheme);
+              const tag = `${rig.engine} ${colorScheme} ${variant.name}`;
               const inside = await page.evaluate(() => {
                 const rail = document.querySelector('[data-testid="workspace-rail"]')!.getBoundingClientRect();
                 return ["workspace-tile-2-badge", "workspace-tile-3-dot"].map((id) => {
@@ -675,11 +664,14 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
                 await page.getByTestId("workspace-rail").screenshot({ path: join(captureDir, `rail-states-${rig.engine}-${colorScheme}-collapsed.png`) });
               }
             }
-          } finally {
-            if (variant.holdSlot2Refresh) releaseHold();
-            await context.close();
           }
+        } finally {
+          if (variant.holdSlot2Refresh) releaseHold();
+          await context.close();
         }
+      }
+      for (const colorScheme of ["light", "dark"] as const) {
+        const labels = labelsByScheme[colorScheme];
         expect(labels.ready![1], rig.engine).toBe("제품본부, 나를 부른 글 3개");
         expect(labels.ready![2], rig.engine).toBe("플랫폼실, 안 읽은 글 있음");
         expect(labels["none-error"]![1], rig.engine).toBe("제품본부, 안 읽은 글 없음");
@@ -692,46 +684,56 @@ describe("실제 브라우저 — 시안 5 K1 레일 다중 타일 · 계산값 
 
   it("좁은 폭(390 · 320)에서 타일이 1개일 때와 9개일 때 대화 머리와 카드 글 칸 폭 차이가 0px이다", async () => {
     if (rigs.length === 0) return;
-    const measureForCount = async (rig: Rig, width: number, count: number) => {
+    const measureWidthsForCount = async (rig: Rig, count: number) => {
       const { context, page } = await openSeededApp(rig, {
         count,
-        viewport: { width, height: 844 },
+        viewport: { width: 390, height: 844 },
         colorScheme: "light",
       });
       try {
         await page.locator('[data-testid="channel-header"]').waitFor({ state: "visible", timeout: 30_000 });
         await page.locator('[data-testid="timeline-message"]').first().waitFor({ state: "visible", timeout: 30_000 });
-        await expect
-          .poll(
-            () =>
-              page.evaluate(() =>
-                Math.round(
-                  document.querySelector<HTMLElement>('[data-testid="timeline-message"]')?.getBoundingClientRect()
-                    .width ?? 0
-                )
-              ),
-            { timeout: 15_000, message: `${rig.engine} ${width}px count=${count}: 카드 폭 안정화` }
-          )
-          .toBeGreaterThan(0);
-        return await page.evaluate(() => {
-          const head = document.querySelector<HTMLElement>('[data-testid="channel-header"]')!;
-          const main = document.querySelector<HTMLElement>("main")!;
-          const msg = document.querySelector<HTMLElement>('[data-testid="timeline-message"]')!;
-          return {
-            headWidth: Math.round(head.getBoundingClientRect().width),
-            mainWidth: Math.round(main.getBoundingClientRect().width),
-            msgWidth: Math.round(msg.getBoundingClientRect().width),
-          };
-        });
+        const result: Record<number, { headWidth: number; mainWidth: number; msgWidth: number }> = {};
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.evaluate(
+            () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+          );
+          await expect
+            .poll(
+              () =>
+                page.evaluate(() =>
+                  Math.round(
+                    document.querySelector<HTMLElement>('[data-testid="timeline-message"]')?.getBoundingClientRect()
+                      .width ?? 0
+                  )
+                ),
+              { timeout: 15_000, message: `${rig.engine} ${width}px count=${count}: 카드 폭 안정화` }
+            )
+            .toBeGreaterThan(0);
+          result[width] = await page.evaluate(() => {
+            const head = document.querySelector<HTMLElement>('[data-testid="channel-header"]')!;
+            const main = document.querySelector<HTMLElement>("main")!;
+            const msg = document.querySelector<HTMLElement>('[data-testid="timeline-message"]')!;
+            return {
+              headWidth: Math.round(head.getBoundingClientRect().width),
+              mainWidth: Math.round(main.getBoundingClientRect().width),
+              msgWidth: Math.round(msg.getBoundingClientRect().width),
+            };
+          });
+        }
+        return result;
       } finally {
         await context.close();
       }
     };
 
     for (const rig of rigs) {
+      const one = await measureWidthsForCount(rig, 1);
+      const nine = await measureWidthsForCount(rig, 9);
       for (const width of [390, 320]) {
-        const a = await measureForCount(rig, width, 1);
-        const b = await measureForCount(rig, width, 9);
+        const a = one[width]!;
+        const b = nine[width]!;
         expect(a.msgWidth, `${rig.engine} ${width}px single message width`).toBeGreaterThan(0);
         expect(b.headWidth, `${rig.engine} ${width}px header`).toBe(a.headWidth);
         expect(b.mainWidth, `${rig.engine} ${width}px main`).toBe(a.mainWidth);
@@ -1062,7 +1064,7 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
 
   it("Tab은 보이는 차례로 걷고, 닿은 칸의 이름이 오른쪽에 뜨며, 열린 카드와 겹치면 뜨지 않는다", async () => {
     for (const rig of rigs) {
-      const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1280, height: 500 }, colorScheme: "light", collapsed: true, idleReads: { 1: "mentions" }, unreadElsewhere: true });
+      const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1280, height: 500 }, colorScheme: "light", collapsed: true, idleReads: { 1: "mentions" }, unreadElsewhere: true, useVite: true });
       try {
         await page.getByTestId("rail-inbox-badge").waitFor({ timeout: 30_000 });
         // 이름은 낭독이 읽는 것이 정본이다: 수와 점의 뜻까지 함께 읽힌다.
@@ -1127,7 +1129,7 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
   it("업데이트 네 상태 × 접음 · 펼침: 내 이름과 얼굴의 자리가 그대로이고, 낮은 창에서도 창 안이다 (워크스페이스 1 · 8)", async () => {
     for (const rig of rigs) {
       for (const count of [1, 8]) {
-        const { context, page } = await openSeededApp(rig, { count, viewport: { width: 1280, height: 860 }, colorScheme: "light" });
+        const { context, page } = await openSeededApp(rig, { count, viewport: { width: 1280, height: 860 }, colorScheme: "light", useVite: true });
         try {
           // 이름 아래 줄(워크스페이스 이름)은 서버의 답을 받고 선다. 느린 기계에서는 첫 자리를 적은 뒤에 와서 카드가 6px 자랐다.
           await page.getByTestId("self-subline").waitFor();
@@ -1203,7 +1205,7 @@ describe("접은 왼쪽 메뉴와 「업데이트」 (#8126)", () => {
 
   it("상태를 못 바꿨다는 한 줄은 「업데이트」 줄을 덮지 않고, 서 있는 동안 업데이트가 뜨고 져도 바로 위에 선다", async () => {
     for (const rig of rigs) {
-      const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1280, height: 860 }, colorScheme: "light" });
+      const { context, page } = await openSeededApp(rig, { count: 1, viewport: { width: 1280, height: 860 }, colorScheme: "light", useVite: true });
       try {
         await page.route("**/presence**", (route) => (route.request().method() === "GET" ? route.fallback() : json(route, {}, 500)));
         await page.getByTestId("profile-card").click();
