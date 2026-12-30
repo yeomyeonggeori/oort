@@ -127,7 +127,8 @@ export function RequestBundleCard({
     useContext(ApprovalsCheckingContext) && gate === null && receipt === undefined && offline !== true;
   const role = card.action?.requiredRole;
   const roleLine = role ? approvalRoleCopy(role, formatMessage) : null;
-  const lead = card.action === null ? formatMessage('inbox.approval.phoneDefaultLead') : roleLine;
+  /** 누가 정할 수 있는지는 정할 수 없는 사람에게만 바로 말한다(웹과 같다). 정할 수 있는 사람은 카드를 펴면 본다. */
+  const lead = card.action === null ? formatMessage('inbox.approval.phoneDefaultLead') : null;
   /** 카드는 이미 끝났는데 결정의 답은 아직 오는 중이다. 한 번만 보이는 값이 그 답에 실려 온다. */
   const receiving =
     useContext(DecisionFlightContext)?.ids.has(card.approvalId ?? '') === true &&
@@ -156,9 +157,9 @@ export function RequestBundleCard({
         )
       : undefined;
   const proposalAuthority = proposal ? formatMessage(TEAM_AI_PROPOSAL_AUTHORITY_KEY) : undefined;
-  // 대기 중에는 권한을 결정 자리에서만 말한다.
+  // 대기 중에 정할 수 없는 사람에게는 상태 줄이 이미 말한다. 두 번 말하지 않는다.
   const facts = expanded && card.action
-    ? approvalActionRows(card.action, card, agentName, formatMessage, !pending)
+    ? approvalActionRows(card.action, card, agentName, formatMessage, !pending || model.canDecide)
     : [];
   const resultRows = model.state === 'done' ? card.bundle?.result?.rows ?? [] : [];
   // 관리자에게만 코어가 골라 준 공개 필드를 한 번 더 접어 보여 준다.
@@ -285,7 +286,7 @@ export function RequestBundleCard({
         style={styles.head}
         accessibilityRole="button"
         accessibilityState={{expanded: false}}
-        accessibilityLabel={[model.proposer, headline, status, waitingFor].filter(Boolean).join('. ')}
+        accessibilityLabel={[model.proposer, headline, status, model.canDecide ? '' : waitingFor].filter(Boolean).join('. ')}
         onPress={onExpandAsk}
         testID="request-bundle-folded"
       >
@@ -295,7 +296,7 @@ export function RequestBundleCard({
             {headline}
           </Sentence>
           <Sentence style={styles.meta}>
-            {[model.proposer, status, waitingFor].filter(Boolean).join(' · ')}
+            {[model.proposer, status, model.canDecide ? '' : waitingFor].filter(Boolean).join(' · ')}
           </Sentence>
         </View>
       </Pressable>
@@ -489,7 +490,6 @@ export function RequestBundleCard({
                 <RequestStateFace state={model.state} />
                 {model.remainingLine ? <Text style={styles.meta}>{model.remainingLine}</Text> : null}
                 {warning ? <Sentence style={styles.warning}>{warning}</Sentence> : null}
-                {openStage && lead ? <Sentence style={styles.meta}>{lead}</Sentence> : null}
                 {!model.canDecide && !receiving ? (
                   <Sentence style={styles.meta} testID="request-bundle-waiting">
                     {waitingFor}

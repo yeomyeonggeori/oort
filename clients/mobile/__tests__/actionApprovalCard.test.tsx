@@ -558,13 +558,23 @@ describe('#1084 — 403 은 「관리자가 승인해야 해요」라는 조용�
 describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지로만 말한다', () => {
   const DEFAULT_LEAD = '실행하기 전에 승인이 필요해요.';
 
-  it('행동 승인 카드는 기본 머리 문장(「승인이 필요해요」)을 세우지 않는다 — 결정 권한 행과 부딪친다', () => {
+  it('정할 수 있는 사람의 카드는 기본 머리 문장도 결정 권한도 접힌 채 말하지 않고, 펴면 권한을 말한다', () => {
     renderRow({});
     const card = screen.getByTestId('request-bundle-card');
-    expect(within(card).getByText('관리자만 승인할 수 있어요.')).toBeTruthy();
+    expect(within(card).queryByText('관리자만 승인할 수 있어요.')).toBeNull();
+    expect(card.props.accessibilityLabel).not.toContain('관리자만 승인할 수 있어요.');
     expect(within(card).queryByText(DEFAULT_LEAD)).toBeNull();
+    expect(within(expandFacts()).getAllByText('관리자만 승인할 수 있어요.')).toHaveLength(1);
     // 컨트롤은 그대로 선다.
     expect(within(card).getByTestId(`${PREFIX}-approve`)).toBeTruthy();
+  });
+
+  it('정할 수 없는 사람에게는 펴지 않아도 누가 정하는지 한 번 말한다', () => {
+    renderRow({gates: new Map([[APPROVAL_ID, {...GATE, canDecide: false}]])});
+    const card = screen.getByTestId('request-bundle-card');
+    expect(within(card).getAllByText('관리자만 승인할 수 있어요.')).toHaveLength(1);
+    expandFacts();
+    expect(within(card).getAllByText('관리자만 승인할 수 있어요.')).toHaveLength(1);
   });
 
   it('403 뒤에도 서로 반박하는 문장이 함께 서지 않는다', async () => {

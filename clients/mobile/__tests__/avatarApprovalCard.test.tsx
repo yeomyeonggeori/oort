@@ -223,6 +223,7 @@ describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
   it('결정 권한 줄은 관리자가 아니라 사진 주인 본인을 말한다', async () => {
     renderRow(approvalMessage(avatarProps()));
     await screen.findByTestId('approval-avatar-image');
+    fireEvent.press(screen.getByTestId('request-bundle-details-toggle'));
     expect(screen.getByText('요청한 본인만 승인할 수 있어요.')).toBeTruthy();
     expect(JSON.stringify(screen.toJSON())).not.toContain('requesting_member');
   });
