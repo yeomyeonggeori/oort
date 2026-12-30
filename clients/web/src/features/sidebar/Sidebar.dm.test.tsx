@@ -623,7 +623,7 @@ describe("사이드바 DM 구획 (#3662)", () => {
     expect(dmRow(host, DM_ID(1)).querySelector('[data-testid="dm-peer-dot"]')).toBeNull();
   });
 
-  it("에이전트가 함께 있는 대화는 그 사람의 얼굴 · 이름 · 상태 점이고, 에이전트는 대표 얼굴과 수로 선다. 같은 사람과의 대화 둘이 대표 얼굴과 수와 낭독으로 갈린다 (#8126)", async () => {
+  it("에이전트가 함께 있는 대화는 그 사람의 얼굴 · 이름 · 상태 점이고, 에이전트의 얼굴과 수는 서지 않는다. 같은 사람과의 대화 둘은 옅은 이름과 낭독으로 갈린다 (#8126)", async () => {
     const [MARU, SAE] = ["00000000-0000-7000-8000-000000000115", "00000000-0000-7000-8000-000000000116"];
     roster.push(member(MARU!, { displayName: "마루", handle: "maru", kind: "agent" }), member(SAE!, { displayName: "새벽이", handle: "sae", kind: "agent" }));
     const rooms = [dm(DM_ID(3), [PEER_AWAY]), dm(DM_ID(7), [PEER_AWAY, PEER_AGENT]), dm(DM_ID(8), [PEER_AWAY, PEER_AGENT, MARU!, SAE!]), dm(DM_ID(9), [PEER_AWAY, PEER_PLAIN, MARU!])];
@@ -634,16 +634,15 @@ describe("사이드바 DM 구획 (#3662)", () => {
       const row = dmRow(host, id);
       const heard = row.cloneNode(true) as HTMLElement;
       heard.querySelectorAll('[aria-hidden="true"], [data-row-icon]').forEach((node) => node.remove());
-      const tag = row.querySelector<HTMLElement>('[data-testid="dm-agent-tag"]');
-      return { heard: heard.textContent, tag: tag && [...tag.children].slice(1).map((part) => part.textContent), face: row.querySelector('[data-testid="dm-avatar"]')!.textContent, tone: row.querySelector('[data-testid="dm-avatar"]')!.getAttribute("data-status-tone") };
+      return { heard: heard.textContent, note: row.querySelector('[data-testid="row-handle"]')?.textContent ?? null, face: row.querySelector('[data-testid="dm-avatar"]')!.textContent, tone: row.querySelector('[data-testid="dm-avatar"]')!.getAttribute("data-status-tone") };
     };
-    expect(read(DM_ID(3))).toEqual({ heard: "최민수, 자리 비움", tag: null, face: "최", tone: "warn" });
-    expect(read(DM_ID(7))).toEqual({ heard: "최민수, 김인턴 함께, 자리 비움", tag: ["1"], face: "최", tone: "warn" });
-    // 넷이어도 표시는 하나이고, 낭독은 모두를 말한다.
-    expect(read(DM_ID(8))).toEqual({ heard: "최민수, 김인턴, 마루, 새벽이 함께, 자리 비움", tag: ["3"], face: "최", tone: "warn" });
+    expect(read(DM_ID(3))).toEqual({ heard: "최민수, 자리 비움", note: null, face: "최", tone: "warn" });
+    expect(read(DM_ID(7))).toEqual({ heard: "최민수, 김인턴 함께, 자리 비움", note: "김인턴", face: "최", tone: "warn" });
+    // 셋이어도 옅은 이름은 하나이고, 낭독은 모두를 말한다.
+    expect(read(DM_ID(8))).toEqual({ heard: "최민수, 김인턴, 마루, 새벽이 함께, 자리 비움", note: "김인턴 외 2", face: "최", tone: "warn" });
     // 사람이 여럿이면 이름과 수가 사람의 것이다. 얼굴 하나로 부르지 않는다.
-    expect(read(DM_ID(9))).toMatchObject({ heard: "최민수, 이도현 · 3명, 마루 함께", tag: ["1"], tone: null });
-    expect(document.querySelector('[data-testid="dm-agent-tag"]')?.textContent).not.toContain("김인턴");
+    expect(read(DM_ID(9))).toMatchObject({ heard: "최민수, 이도현 · 3명, 마루 함께", note: null, tone: null });
+    expect(host.querySelector('[data-testid="dm-agent-tag"]')).toBeNull();
   });
 
   it("정체불명 「다이렉트 메시지」 행은 없다: 나 혼자의 DM은 「이름 (나)」, 명부에 없는 상대는 「나간 멤버」", async () => {
