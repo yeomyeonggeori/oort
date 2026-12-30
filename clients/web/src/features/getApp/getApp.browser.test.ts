@@ -300,12 +300,12 @@ describe.each(ENGINES.map((engine) => [engine] as const))("앱 받기 (%s)", (en
       const box = (await dialog(page).boundingBox())!;
       expect([Math.round(box.y), Math.round(box.height)]).toEqual([32, 390 - 64]);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.wheel(0, 400);
+      // 글꼴이 넓은 기계에서는 글이 길어져 더 굴러야 하고, 구르는 동안에 재면 아직 덜 올라와 있다.
+      await page.mouse.wheel(0, 1200);
       const body = dialog(page).locator('[data-dialog-body][data-scroll-top="true"]');
       await body.waitFor();
       expect(await body.evaluate((el) => getComputedStyle(el, "::before").top)).toBe("0px");
-      const qr = (await page.getByTestId("get-app-qr").boundingBox())!;
-      expect(qr.y + qr.height).toBeLessThanOrEqual(box.y + box.height);
+      await expect.poll(async () => { const qr = (await page.getByTestId("get-app-qr").boundingBox())!; return qr.y + qr.height; }, { timeout: 5_000 }).toBeLessThanOrEqual(box.y + box.height);
     } finally {
       await context.close();
     }

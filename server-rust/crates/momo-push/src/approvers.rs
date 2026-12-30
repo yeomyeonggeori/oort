@@ -6,6 +6,9 @@
 //! button that answers 403. The audience is now the people who **may approve**,
 //! and `canDecide` on every read of approvals is the same answer (ADR-0186 v6 R-f).
 //!
+//! The notifier cannot inspect credentials. If a token alone was revoked while its
+//! connection still says active, a push may arrive. Reads and decisions recheck it.
+//!
 //! ## One rule, two readers
 //!
 //! This module does not hold the rule. The rule is the decision route's
@@ -84,6 +87,15 @@ fn plugin_id(payload: &Value) -> Option<&str> {
         .flatten()
 }
 
+/// Only push judgment may opt out of credential reads. The API and Live Activities
+/// always use the strict public entry points.
+#[derive(Clone, Copy, Default)]
+enum AudienceUse {
+    #[default]
+    Strict,
+    Push,
+}
+
 /// Live owners by (connection, agent). A connection is valid only for the agent that raised the card.
 #[derive(Default)]
 struct InitiativeOwners {
@@ -91,20 +103,54 @@ struct InitiativeOwners {
     expressions: bool,
 }
 impl InitiativeOwners {
-    async fn load(conn: &mut PgConnection, ws: Uuid, ids: &[Uuid]) -> Result<Self, DbError> {
+    async fn load(
+        conn: &mut PgConnection,
+        ws: Uuid,
+        ids: &[Uuid],
+        usage: AudienceUse,
+    ) -> Result<Self, DbError> {
         use momo_agent::initiative;
         if ids.is_empty() {
             return Ok(Self::default());
         }
-        let settings: Option<Value> =
-            sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1")
-                .bind(ws)
-                .fetch_optional(&mut *conn)
-                .await?;
-        if !initiative::switch_is_on(settings.as_ref()) {
+        let (enabled, expressions) = match usage {
+            AudienceUse::Strict => {
+                let settings: Option<Value> =
+                    sqlx::query_scalar("SELECT settings FROM workspace WHERE id = $1")
+                        .bind(ws)
+                        .fetch_optional(&mut *conn)
+                        .await?;
+                (
+                    initiative::switch_is_on(settings.as_ref()),
+                    momo_expressions::self_register::switch_is_on(settings.as_ref()),
+                )
+            }
+            AudienceUse::Push => sqlx::query_as::<_, (bool, bool)>(
+                "SELECT initiative, expressions FROM public.notifier_initiative_switches($1)",
+            )
+            .bind(ws)
+            .fetch_optional(&mut *conn)
+            .await?
+            .unwrap_or_default(),
+        };
+        if !enabled {
             return Ok(Self::default());
         }
-        let live = momo_auth::hosted_connection::standing_connections_in_tx(conn, ws, ids).await?;
+        let live = match usage {
+            AudienceUse::Strict => {
+                momo_auth::hosted_connection::standing_connections_in_tx(conn, ws, ids).await?
+            }
+            AudienceUse::Push => sqlx::query_as::<_, (Uuid, Uuid)>(
+                "SELECT id, agent_member_id FROM hosted_agent_connection \
+                 WHERE workspace_id=$1 AND id=ANY($2) AND status='active'",
+            )
+            .bind(ws)
+            .bind(ids)
+            .fetch_all(&mut *conn)
+            .await?
+            .into_iter()
+            .collect(),
+        };
         if live.is_empty() {
             return Ok(Self::default());
         }
@@ -122,7 +168,7 @@ impl InitiativeOwners {
                 .filter(|(k, _)| live.contains(k) && scoped.contains(k))
                 .map(|(k, f)| (k, f.owner_member_id))
                 .collect(),
-            expressions: momo_expressions::self_register::switch_is_on(settings.as_ref()),
+            expressions,
         })
     }
 
@@ -174,11 +220,28 @@ pub struct CardAudience {
 }
 
 impl CardAudience {
-    /// Resolve live conditions once for all notification recipients.
+    /// Resolve live conditions for a read or decision, including credential checks.
     pub async fn resolve(
         conn: &mut PgConnection,
         workspace_id: Uuid,
         card: &ApprovalCard,
+    ) -> Result<CardAudience, DbError> {
+        Self::resolve_one(conn, workspace_id, card, AudienceUse::default()).await
+    }
+
+    pub(crate) async fn resolve_for_push(
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        card: &ApprovalCard,
+    ) -> Result<CardAudience, DbError> {
+        Self::resolve_one(conn, workspace_id, card, AudienceUse::Push).await
+    }
+
+    async fn resolve_one(
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        card: &ApprovalCard,
+        usage: AudienceUse,
     ) -> Result<CardAudience, DbError> {
         let agent = if offers_host_choice(&card.payload)
             || momo_agent::initiative::is_agent_initiated(&card.payload)
@@ -193,7 +256,8 @@ impl CardAudience {
             Uuid::nil()
         };
         let cards = [(card.action_type.as_str(), &card.payload, agent)];
-        let mut resolved = CardAudience::resolve_all(conn, workspace_id, &cards, false).await?;
+        let mut resolved =
+            CardAudience::resolve_all(conn, workspace_id, &cards, false, usage).await?;
         Ok(resolved.remove(0))
     }
 
@@ -203,6 +267,7 @@ impl CardAudience {
         workspace_id: Uuid,
         cards: &[(&str, &Value, Uuid)],
         claude_enabled: bool,
+        usage: AudienceUse,
     ) -> Result<Vec<CardAudience>, DbError> {
         use momo_agent::initiative::{card_connection_id, is_agent_initiated};
         let choices: Vec<_> = cards
@@ -242,7 +307,7 @@ impl CardAudience {
             .filter(|(_, p, _)| is_agent_initiated(p))
             .filter_map(|(_, p, _)| card_connection_id(p))
             .collect();
-        let initiative = InitiativeOwners::load(conn, workspace_id, &ids).await?;
+        let initiative = InitiativeOwners::load(conn, workspace_id, &ids, usage).await?;
         Ok(cards
             .iter()
             .map(|&(action_type, payload, agent)| {
@@ -419,7 +484,14 @@ pub async fn may_approve_each_in_tx(
             )
         })
         .collect();
-    let audiences = CardAudience::resolve_all(conn, workspace_id, &cards, claude_enabled).await?;
+    let audiences = CardAudience::resolve_all(
+        conn,
+        workspace_id,
+        &cards,
+        claude_enabled,
+        AudienceUse::default(),
+    )
+    .await?;
     let person = Standing::read(conn, workspace_id, member_id, &audiences).await?;
     Ok(approvals
         .iter()

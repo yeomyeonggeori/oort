@@ -76,12 +76,14 @@ async fn pushed(w: &World, approval: Uuid, who: Person) -> bool {
         &momo_test_support::role_password("MOMO_NOTIFIER_PASSWORD", "momo_notifier_dev_pw"),
     )
     .await;
-    let mut c = pool.acquire().await.unwrap();
-    momo_push::judge_targets(&mut c, w.ws, msg)
-        .await
-        .unwrap()
-        .iter()
-        .any(|t| t.member_id == w.ids[&who])
+    let ws = w.ws;
+    momo_db::with_tenant_tx(&pool, ws, move |conn| {
+        Box::pin(async move { momo_push::judge_targets(conn, ws, msg).await })
+    })
+    .await
+    .unwrap()
+    .iter()
+    .any(|t| t.member_id == w.ids[&who])
 }
 
 async fn hosted(w: &World, a: Uuid, owner: Uuid, room: Uuid) -> Uuid {
@@ -309,7 +311,25 @@ async fn initiative_queries_are_batched_and_push_rechecks_ownership() {
         "UPDATE token SET revoked_at = now() WHERE actor_member_id = (SELECT requested_by FROM \
            approval WHERE id=$1)";
     exec(&w.su, revoke, &[first]).await;
-    assert!(!pushed(&w, first, Admin).await);
+    // Until reconciliation the connection is active. Only the push skips the token check.
+    assert!(pushed(&w, first, Admin).await);
+    // The revoked card need not be in the inbox's first twenty rows.
+    let (status, page) = w.get(Admin, "approvals").await;
+    assert_eq!(status, 200);
+    let rows = page["approvals"].as_array().unwrap();
+    assert_eq!(
+        rows.iter().find(|row| row["id"] == json!(first)).unwrap()["canDecide"],
+        false
+    );
+    let (status, inbox) = w.get(Admin, "inbox").await;
+    assert_eq!(status, 200);
+    assert_eq!(inbox["todoCount"], 99);
+    let (status, refusal) = w.press(Admin, first, true, Value::Null).await;
+    assert_eq!(
+        (status, refusal["status"].as_str()),
+        (409, Some("action_args_invalid"))
+    );
+    assert_eq!(w.status(first).await, "pending");
     exec(&w.su, "UPDATE token SET revoked_at=NULL WHERE actor_member_id=(SELECT requested_by FROM approval \
            WHERE id=$1)", &[first]).await;
     let before = pushed(&w, first, Admin).await;

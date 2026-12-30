@@ -309,16 +309,15 @@ fn error_to_rpc(id: Value, error: &CliError) -> Value {
 
 /// Put a 2026-07-28 result that the door wrote in its own shape into the specification's.
 ///
-/// The door repeats the method in `resultType` and keeps the lifetime in a `cache` object; its
-/// `server/discover` has `protocolVersion` and `serverInfo` where that era's has `supportedVersions`
-/// and a `_meta` entry. A client that reads the specification closely cannot get past that: Codex
-/// 0.177 stops at the handshake, and Claude Code 2.1 refuses the tool list once the handshake is right.
-/// All three answers are put right together, or none: a door that already writes the specification's
-/// shape is not touched.
+/// Older doors repeated the method in `resultType`. The current door says `complete` but
+/// still includes the compatibility `cache` and, on discovery, `protocolVersion` and
+/// `serverInfo`. Normalize both shapes, leaving legacy and already normalized results alone.
 fn to_specification(forward: &Forward, result: &mut Map<String, Value>) {
-    let is_the_doors_own = forward.modern.is_some()
-        && result.get("resultType").and_then(Value::as_str) == Some(&forward.method);
-    if !is_the_doors_own {
+    let kind = result.get("resultType").and_then(Value::as_str);
+    if forward.modern.is_none()
+        || !(kind == Some(&forward.method)
+            || (kind == Some("complete") && result.contains_key("cache")))
+    {
         return;
     }
     result.insert("resultType".into(), json!("complete"));
@@ -327,17 +326,27 @@ fn to_specification(forward: &Forward, result: &mut Map<String, Value>) {
         return;
     }
     let seconds = cache["ttlSeconds"].as_u64().unwrap_or(0);
-    result.insert("ttlMs".into(), json!(seconds.saturating_mul(1000)));
+    result
+        .entry("ttlMs")
+        .or_insert_with(|| json!(seconds.saturating_mul(1000)));
     let scope = cache["scope"].as_str().unwrap_or("private");
-    result.insert("cacheScope".into(), json!(scope));
+    result.entry("cacheScope").or_insert_with(|| json!(scope));
     if forward.method == DISCOVER {
         // One command line serves every folder, and what it answers is this folder's: never kept.
         result.insert("ttlMs".into(), json!(0));
         if let Some(version) = result.remove("protocolVersion") {
-            result.insert("supportedVersions".into(), json!([version]));
+            result
+                .entry("supportedVersions")
+                .or_insert_with(|| json!([version]));
         }
         if let Some(info) = result.remove("serverInfo") {
-            result.insert("_meta".into(), json!({ META_SERVER_INFO_KEY: info }));
+            if let Some(meta) = result
+                .entry("_meta")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+            {
+                meta.entry(META_SERVER_INFO_KEY).or_insert(info);
+            }
         }
     }
 }
