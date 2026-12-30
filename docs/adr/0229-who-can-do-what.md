@@ -30,6 +30,7 @@
 - 증보 2026-12-27 (`#8175`, 구현 칸 나1이 기안 — **Accepted** 2026-12-27): 사람 차단 줄 하나(`R128`, 122줄 · 854칸)를 D2에 더한다. 새 결정이 아니라 [ADR-0241](0241-report-block-and-moderation.md) D6 · D9를 표에 옮긴 것이다. 금칙어의 줄 하나는 그 길을 여는 칸이 더한다. 세부는 파일 끝 「증보 2026-12-27 (#8175)」 절.
 - 증보 포인터 2026-12-27 (`#8092`, [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat), **Accepted**): 채널에 팀 바깥 에이전트를 앉히는 사람이 그 채널에서 승인 카드를 누를 수 있으면 그 앉히기가 승인이다. 채널에서 빼면 그 승인도 함께 끝난다. 전 권한 초대를 만드는 사람은 다섯짜리와 같다(`R01`에 「그 채널의 활성 멤버」를 더함). 채널에 넣고 빼는 사람(`R30`)과 카드를 누르는 사람의 조건은 바뀌지 않는다. 새 역할 · 새 권한 행 · 기대값 변경은 없다(`docs/api/permission-matrix.golden.json` 불변). `R30` 비고에 포인터만 달았다.
 - 증보 2026-12-28 (`#8092`, 신호 주소 칸이 기안 — **Accepted** 2026-12-28): 바깥 연결의 신호 주소 줄 하나(`R129`, 123줄 · 861칸)를 D2에 더한다. 새 결정이 아니라 ADR-0162 증보 22의 WK4 · WK5 · WK9를 표에 옮긴 것이다. 세부는 파일 끝 「증보 2026-12-28 (#8092)」 절.
+- 증보 포인터 2026-12-30 (`#8091`, **Proposed**): [ADR-0250](0250-project-running-tools-and-records.md) D1 · D5~8에서 D2 R07~08 · R107~124 · R128과 함께 볼 칸 · 기록 권한을 새 행으로 정하고 구현 때 권한 표 파일도 맞추자고 제안해요.
 - owner(2026-12-02): 등록한 사람과 용도로 개인·팀을 가르고, 승격·자료 접근·팀 비용·보관은 각각 권한 표로 정한다.
 - 함께 읽을 증보는 [등록과 승격 D8·D9](0198-agents-vs-harnesses-work-request-routing.md), [명부와 채널 읽기 N1·N2](0162-external-agent-reception-agent-port.md), [호출과 비용 D19](0193-onboarding-2-subscription-agent-boundary.md), [프로필 결정 Q1·Q2](0186-agent-workspace-actions.md), [열린 일감의 인계 F1](0222-work-ledger-and-orchestrator-view.md), [사람의 개발자 연결 — 범위 · 상한 · 게스트는 읽기만](0216-oort-cli-terminal-access.md)이다.
 
