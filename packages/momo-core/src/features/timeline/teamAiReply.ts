@@ -46,6 +46,14 @@ import type { PlainMessageKey } from "../../i18n/keys";
 import { appsUsedFromWire, type AppsUsedEntry, type Message } from "../../lib/api";
 import { isAgentAuthored, type AuthorKind } from "./serverResultAuthor";
 
+/** 짧은 답에도 진행 기록과 같은 실행 번호가 실린다. 위임 카드는 답이 아니다. */
+export function teamAiReplyRunId(message: Pick<Message, "state" | "props">, authorKind: AuthorKind): string | null {
+  const props = message.props;
+  if (message.state !== "sent" || !isAgentAuthored(authorKind) || props?.["source"] !== "team_ai" || props["kind"] === "team_ai.delegate.v1") return null;
+  const id = props["run_id"];
+  return typeof id === "string" && id !== "" ? id.toLowerCase() : null;
+}
+
 type Props = Record<string, unknown> | undefined;
 
 /** H4-1 읽기 도구 8개 + H5 웹 검색. 이름은 서버 도구 이름 그대로다. */

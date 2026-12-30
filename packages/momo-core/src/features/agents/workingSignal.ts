@@ -408,12 +408,15 @@ function sameId(a: string, b: string): boolean {
  *   시계(`startedAtMs`)는 지어내지 않는다.
  * - 기한이 지난 승인은 기다림이 아니다. 서버가 만료시키기 전의 몇 초도 사람을
  *   기다리는 것으로 말하지 않는다.
+ * - `keepNewerRuns`: 카드가 다른 실행의 것이면 지금 하는 일을 덮지 않는다. 에이전트와 단둘인
+ *   대화는 카드를 따로 말하므로(#8097), 카드를 둔 채 새로 부탁한 일이 멈춘 것으로 보이면 안 된다.
  */
 export function applyApprovalWaits(
   turns: readonly AgentWorkingSignal[],
   channelId: string,
   waits: readonly ApprovalWait[],
-  nowMs: number
+  nowMs: number,
+  { keepNewerRuns = false }: { keepNewerRuns?: boolean } = {}
 ): AgentWorkingSignal[] {
   const live = waits.filter(
     (wait) =>
@@ -424,7 +427,11 @@ export function applyApprovalWaits(
 
   const out = turns.map((turn) =>
     turn.state === "working" &&
-    live.some((wait) => sameId(wait.requestedBy, turn.memberId))
+    live.some(
+      (wait) =>
+        sameId(wait.requestedBy, turn.memberId) &&
+        !(keepNewerRuns && wait.runId !== undefined && turn.runId !== undefined && !sameId(wait.runId, turn.runId))
+    )
       ? { ...turn, state: "awaiting_approval" as const, headlines: [] }
       : turn
   );

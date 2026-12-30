@@ -78,6 +78,18 @@ export const catalog: MessageCatalog = {
       "value": "Recibido"
     }
   ],
+  "chat.agentDm.record": [
+    {
+      "type": 0,
+      "value": "Registro de trabajo"
+    }
+  ],
+  "chat.agentDm.steps": [
+    {
+      "type": 0,
+      "value": "Ver el progreso"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 0,

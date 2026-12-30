@@ -15,6 +15,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
 
 ### Changed
+- 폰에서 에이전트와 단둘이 대화할 때 이름 아래에 진행 상황이 보여요. 승인 카드가 화면 밖에 있으면 ‘보기’로 찾아갈 수 있어요. (#8097)
 - 웹과 맥에서 에이전트와 단둘이 대화할 때 옆에서 진행 상황과 허락할 일을 볼 수 있어요. 창이 좁아지면 위쪽 이름을 눌러 확인해요. (#8097)
 - 폰 대화와 인박스에서 첫 부탁만 카드로 펼치고, 홈에서도 되돌릴 수 없는 일은 열어서 정해요. (#8126)
 - 웹과 맥 대화에서 날짜가 글자만으로 보이고, 상대가 쓰는 동안 나타난 점 셋이 그 자리에서 도착한 글로 바뀌어요. (#8126)

@@ -10,7 +10,7 @@ import '../src/boot/coreHost';
 
 import {nudgeRunProgress, resetRunProgress} from '../src/features/agents/agentRunProgressStore';
 import {resetEndedRuns} from '../src/features/agents/endedRuns';
-import {resetAgentWorking} from '../src/features/agents/workingSignal';
+import {markAgentWorking, resetAgentWorking} from '../src/features/agents/workingSignal';
 import {stopSendLine} from '../src/features/conversation/sendLine';
 import AppShell from '../src/shell/AppShell';
 import {__setNonSecretStore} from '../src/storage/kv';
@@ -25,7 +25,7 @@ jest.mock('../src/features/conversation/searchSpread', () => ({
   frameWithin: () => (mockLineTop === null ? null : {top: mockLineTop, height: 44}),
 }));
 
-// 에이전트와 1:1에서 일하는 동안 같은 말은 맨 아래 한 번만 선다 (#8126, 확정 시안 「일하는 코메토」의 대화 장면). 가짜는 서버의 답과 소켓이 실어 온 것뿐이고,
+// 에이전트와 1:1에서 일하는 동안 같은 말은 이름 알약에 한 번만 선다 (#8126, 확정 시안 「일하는 코메토」의 대화 장면). 가짜는 서버의 답과 소켓이 실어 온 것뿐이고,
 // 화면 · 신호 · 레일 · 목록은 제품의 것이다. 그래서 어느 자리가 다시 말하기 시작해도 여기서 센 수가 늘어난다.
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -181,44 +181,113 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-const AGENTS = [
-  ['코메토', COMETTO, TALK, 'cometto-doing', '코메토가 하고 있어요: 사진 고르는 중'],
-  ['Hermes', HERMES, TALK2, 'talk-doing', 'Hermes가 하고 있어요: 사진 고르는 중'],
-] as const;
+const AGENTS = [['코메토', COMETTO, TALK], ['Hermes', HERMES, TALK2]] as const;
+const header = () => screen.getByTestId('conversation-info-button');
+const dots = () => screen.queryByTestId('typing-bubble', HIDDEN);
+const indent = () => StyleSheet.flatten(screen.getByTestId('agent-dm-words', HIDDEN).props.style).paddingLeft;
 
-describe('일하는 동안 말은 맨 아래 하나다', () => {
-  it.each(AGENTS)('맡긴 일 — %s: 칩도 글 아래 줄도 레일도 비켜서고, 줄을 누르면 작업 기록이 열린다', async (name, agent, talk, doing, label) => {
+describe('맨 아래에서 이름 알약은 손으로 올려 읽을 때만 작아진다', () => {
+  const list = () => screen.getByTestId('timeline-list');
+  const move = (height: number, y: number, event = 'scroll') => {
+    fireEvent(list(), event, {nativeEvent: {contentOffset: {x: 0, y}, contentSize: {width: 402, height},
+      layoutMeasurement: {width: 402, height: 760}, velocity: {x: 0, y: 0}}});
+  };
+  it.each([
+    ['전송 뒤 자동 이동', [2180]],
+    ['긴 답이 자라는 동안', [2040, 2100, 2190, 2260, 2310]],
+    ['쓰는 중 줄의 등장과 퇴장', [2056, 2000]],
+    ['승인 카드 삽입', [2420]],
+  ] as const)('%s', async (_name, heights) => {
+    await openTalk(TALK);
+    const seated = indent();
+    let y = 1240;
+    move(2000, y);
+    for (const height of heights) {
+      act(() => list().props.onContentSizeChange(402, height));
+      expect(indent()).toBe(seated);
+      move(height, y, 'momentumScrollBegin');
+      move(height, y);
+      expect(indent()).toBe(seated);
+      move(height, (y + height - 760) / 2);
+      expect(indent()).toBe(seated);
+      y = height - 760;
+      move(height, y);
+      move(height, y, 'momentumScrollEnd');
+      expect(indent()).toBe(seated);
+    }
+  });
+  it('손을 뗀 뒤 이어진 관성만 인정하고 자동으로 바닥에 닿으면 돌아온다', async () => {
+    await openTalk(TALK);
+    move(2000, 1240);
+    const seated = indent();
+    move(2000, 1240, 'scrollBeginDrag');
+    move(2000, 1220);
+    expect(indent()).toBe(seated);
+    move(2000, 1220, 'scrollEndDrag');
+    move(2000, 1220, 'momentumScrollBegin');
+    move(2000, 1200);
+    expect(indent()).toBeGreaterThan(seated);
+    move(2000, 1200, 'momentumScrollEnd');
+    move(2000, 1240);
+    expect(indent()).toBe(seated);
+    move(2200, 1240);
+    expect(indent()).toBe(seated);
+  });
+});
+
+describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
+  it.each(AGENTS)('맡긴 일 — %s의 아래 칸은 점 셋만 보이고 위에서 작업 기록을 연다', async (name, agent, talk) => {
     world.runs = [work(talk, agent)];
     await openTalk(talk);
     await frame(talk, agent, 'running');
     await pass(400);
-    expect(screen.getByTestId(doing)).toHaveTextContent('사진 고르는 중');
-    // 두 줄로 접혀도 낱말 가운데서 끊지 않는다.
-    expect(screen.getByTestId(doing).props.lineBreakStrategyIOS).toBe('hangul-word');
-    expect(busyWords()).toEqual(['사진 고르는 중']);
-    // 칸까지 접혔다: 글과 줄 사이에 빈 자리가 남지 않는다.
+    expect(row(agent)).toBeNull();
+    expect(header().props.accessibilityLabel).toBe(`${name}, 사진 고르는 중`);
+    expect(busyWords()).toEqual([]);
     expect(slots()).toEqual(['folded']);
-    expect(row(agent)!.props).toMatchObject({accessibilityRole: 'button', accessibilityLabel: label});
-    expect(row(agent)!.props.accessibilityHint).toBe(`${name} 작업 기록 열기`);
-    fireEvent.press(row(agent)!);
+    const slot = within(screen.getByTestId('typing-slot'));
+    expect(slot.getByTestId('composer-typing', HIDDEN).props).toMatchObject({
+      accessible: false, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants',
+    });
+    expect(slot.queryAllByText(/./, HIDDEN)).toHaveLength(0);
+    expect(slot.getAllByTestId(/^responding-dot-/, HIDDEN)).toHaveLength(3);
+    expect(slot.queryByTestId('cometto-sprite', HIDDEN)).toBeNull();
+    fireEvent.press(header());
+    fireEvent.press(screen.getByTestId('agent-dm-record'));
     expect(await screen.findByTestId('run-ledger-sheet')).toBeTruthy();
   });
 
-  it.each(AGENTS)('짧은 답 — %s: 기록이 없는 일도 한 줄이고, 줄을 누르면 그만하기가 있는 시트가 열린다', async (_name, agent, talk, doing) => {
+  it.each(AGENTS)('짧은 답 — %s의 이름에서 그만하기를 열고 완료 직후 답이 같은 칸을 받는다', async (name, agent, talk) => {
     await openTalk(talk);
     await frame(talk, agent, 'running');
     await pass(400);
-    expect(busyWords()).toEqual([screen.getByTestId(doing).props.children]);
+    expect(header().props.accessibilityLabel).toBe(`${name}, 작업 중`);
+    expect(busyWords()).toEqual([]);
     expect(slots()).toEqual(['folded']);
-    expect(row(agent)!.props.accessibilityHint).toBe('일하는 에이전트 보기');
-    fireEvent.press(row(agent)!);
-    expect(await screen.findByTestId('composer-working-sheet')).toBeTruthy();
+    const slot = screen.getByTestId('typing-slot');
+    expect(dots()).toBeTruthy();
+    fireEvent.press(header());
+    expect(screen.queryByTestId('agent-dm-record')).toBeNull();
     expect(screen.getByTestId(`turn-stop-${agent}-arm`)).toBeTruthy();
     await frame(talk, agent, 'succeeded');
-    // 짧은 답이 끝나도 접힌 칸이 도로 열리지 않는다.
     await answer(talk, agent, 2);
     await pass(400);
     expect(slots()).toEqual(['folded']);
+    expect(dots()).toBeNull();
+    expect(screen.getByTestId('typing-slot', HIDDEN) === slot).toBe(true);
+    expect(within(slot).getByText('열두 장 골랐어요', HIDDEN)).toBeTruthy();
+  });
+
+  it('실행 번호가 없는 신호도 답이 차지한 칸을 다음 글에서 다시 열지 않는다', async () => {
+    await openTalk(TALK);
+    act(() => markAgentWorking({channelId: TALK, memberId: COMETTO, state: 'working', source: 'typing',
+      lastActivityAtMs: Date.now(), headlines: []}));
+    const slot = screen.getByTestId('typing-slot');
+    await arrive(said(TALK, 2, COMETTO, '열두 장 골랐어요'));
+    expect(dots()).toBeNull();
+    expect(within(slot).getByText('열두 장 골랐어요')).toBeTruthy();
+    await arrive(said(TALK, 3, ME, '고마워요'));
+    expect(dots()).toBeNull();
   });
 
   it('들어올 때 이미 일하고 있었어도 한 줄이다', async () => {
@@ -229,7 +298,9 @@ describe('일하는 동안 말은 맨 아래 하나다', () => {
     fireEvent.press(await screen.findByTestId(`sidebar-row-dm:${TALK}`));
     await screen.findByText('새해 상자에 넣을 사진 골라 주세요');
     await pass(400);
-    expect(busyWords()).toEqual(['작업 중…']);
+    expect(header().props.accessibilityLabel).toBe('코메토, 작업 중');
+    expect(dots()).toBeTruthy();
+    expect(busyWords()).toEqual([]);
     expect(slots()).toEqual(['folded']);
   });
 
@@ -259,11 +330,9 @@ describe('일하는 동안 말은 맨 아래 하나다', () => {
     await openTalk(TALK2);
     await frame(TALK2, HERMES, 'running');
     await read([work(TALK2, HERMES)]);
-    const dots = () => within(row(HERMES)!).queryByTestId('responding-dots', HIDDEN);
     expect(dots()).toBeTruthy();
     await read([work(TALK2, HERMES, {leaseState: 'stale', lastEventAtMs: Date.now() - 4.5 * 60_000})]);
-    expect(screen.getByTestId('talk-doing')).toHaveTextContent('4분째 소식 없음');
-    expect(row(HERMES)!.props.accessibilityLabel).toBe('Hermes · 4분째 소식 없음');
+    expect(header().props.accessibilityLabel).toBe('Hermes, 4분째 소식 없음');
     expect(dots()).toBeNull();
   });
 
@@ -274,11 +343,12 @@ describe('일하는 동안 말은 맨 아래 하나다', () => {
     await pass(400);
     const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
     await act(async () => socket().disconnect());
-    expect(row(COMETTO)).toBeNull();
+    expect(dots()).toBeNull();
     expect(busyWords()).toEqual(['작업 중', '코메토 · 생각 중 · 사진 고르는 중']);
     await act(async () => socket().connect());
     await pass(400);
-    expect(busyWords()).toEqual(['사진 고르는 중']);
+    expect(header().props.accessibilityLabel).toBe('코메토, 사진 고르는 중');
+    expect(dots()).toBeTruthy();
     // 국면은 그대로다: 끊겼다 붙었다고 같은 말을 또 읽지 않는다.
     expect(heard.mock.calls).toEqual([]);
   });
@@ -301,10 +371,12 @@ describe('그대로 말하는 것', () => {
     await pass(400);
     expect(screen.queryByTestId('request-waiting-line', HIDDEN)).toBeNull();
     expect(slots()).toEqual(['folded', 'folded']);
-    expect(busyWords()).toEqual(['작업 중…']);
+    expect(header().props.accessibilityLabel).toBe('코메토, 작업 중');
+    expect(dots()).toBeTruthy();
+    expect(busyWords()).toEqual([]);
   });
 
-  it('「앞에 N건」은 한 번만 선다: 글 아래 줄이 보이면 입력창 위가 비켜서고(빈 자리도 없다), 화면 밖이면 이어 말한다', async () => {
+  it('1:1에서 「앞에 N건」은 올려 읽을 때도 알약이 말하고 입력창 위는 비어 있다', async () => {
     world.rows.push(said(TALK, 2, ME, '표지도 골라 주세요'));
     world.runs = [waiting(TALK, COMETTO, {ours: 'mine'})];
     await openTalk(TALK);
@@ -316,18 +388,17 @@ describe('그대로 말하는 것', () => {
       screen.queryByTestId('rail-fade') !== null,
       screen.queryByTestId('composer-rail') !== null,
     ];
-    // 잴 수 없으면 둘 다 말한다: 아무도 말하지 않는 것보다 낫다.
-    expect(rail()).toEqual([true, true, true]);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('코메토 · 앞에 1건');
+    expect(rail()).toEqual([false, false, false]);
+    expect(screen.getByTestId('conversation-info-button').props.accessibilityLabel).toBe('코메토, 앞에 1건');
     mockLineTop = 1_000;
     await scrollTo(700);
     expect(rail()).toEqual([false, false, false]);
-    // 위로 지나가 머리 뒤에 들면, 아래로 지나가 도크 뒤에 들면 입력창 위가 말한다.
+    // 글이 머리나 도크 뒤에 들어가도 입력창 위는 비어 있다.
     await scrollTo(990);
-    expect(rail()).toEqual([true, true, true]);
+    expect(rail()).toEqual([false, false, false]);
     await scrollTo(700);
     await scrollTo(340);
-    expect(rail()).toEqual([true, true, true]);
+    expect(rail()).toEqual([false, false, false]);
   });
 
   it('승인을 기다리는 동안에는 줄이 없고 글 아래가 말한다', async () => {
@@ -545,7 +616,7 @@ describe('승인이 필요해진 순간', () => {
     expect(slots()).toEqual(['folded']);
     // 승인 목록도 진행 기록도 아직 모른다. 시계는 가지 않았다.
     await arrive(card(TALK));
-    expect([row(COMETTO), chip(), slots(), busyWords()]).toEqual([null, null, ['folded'], []]);
+    expect([dots(), chip(), slots(), busyWords()]).toEqual([null, null, ['folded'], []]);
     expect(screen.getAllByTestId('request-bundle-card')).toHaveLength(1);
     expect(screen.getAllByText(/승인 필요/)).toHaveLength(1);
     // 목록과 기록이 따라와도 카드 하나만 말한다.
@@ -587,7 +658,7 @@ describe('승인이 필요해진 순간', () => {
       approval_id: APPROVAL, run_id: RUN, action_type: 'workspace_action', status: 'pending', title: '에이전트를 이 대화에 들이기', origin: 'dm_agent_admission', decision_mode: 'open',
       dm_admission_id: APPROVAL, agent_member_id: HERMES, requested_by: ME, waiting_member_ids: [YUN], target_member_id: YUN, action: {id: 'dm.agent.admit', required_role: 'dm_participant', target_member_id: YUN, rows: []},
     }}));
-    expect([row(COMETTO) !== null, screen.queryAllByText(/승인 필요/)]).toEqual([true, []]);
+    expect([dots() !== null, screen.queryAllByText(/승인 필요/)]).toEqual([true, []]);
   });
 
   it('승인 목록을 다시 읽은 뒤에는 목록만 믿는다: 이미 끝난 승인이면 하던 일을 말한다', async () => {
@@ -597,7 +668,7 @@ describe('승인이 필요해진 순간', () => {
     await pass(2_000);
     await arrive(card(TALK));
     await pass(1_000);
-    expect([row(COMETTO) !== null, busyWords()]).toEqual([true, ['사진 고르는 중']]);
+    expect([dots() !== null, header().props.accessibilityLabel]).toEqual([true, '코메토, 사진 고르는 중']);
   });
 
   it('여기서 승인하면 목록을 다시 읽지 못해도 「승인 필요」가 바로 걷힌다', async () => {
@@ -630,10 +701,10 @@ describe('승인이 필요해진 순간', () => {
     world.approvals = ledger(TALK).map(each => ({...each, expires_at_ms: until}));
     await arrive(card(TALK));
     await pass(1_000);
-    expect([row(COMETTO), slots()]).toEqual([null, ['folded']]);
+    expect([dots(), slots()]).toEqual([null, ['folded']]);
     await pass(5_000);
     await pass(1_000);
-    expect([row(COMETTO) !== null, slots(), chip()]).toEqual([true, ['folded'], null]);
+    expect([dots() !== null, slots(), chip()]).toEqual([true, ['folded'], null]);
   });
 
   it('부른 글의 스레드를 열어 두었으면 그 안의 줄도 그 장에 바뀐다', async () => {
@@ -656,7 +727,7 @@ describe('승인이 필요해진 순간', () => {
     await openTalk(TALK);
     await frame(TALK, COMETTO, 'running');
     await pass(400);
-    expect([row(COMETTO) !== null, busyWords()]).toEqual([true, ['사진 고르는 중']]);
+    expect([dots() !== null, header().props.accessibilityLabel]).toEqual([true, '코메토, 사진 고르는 중']);
   });
 });
 
@@ -666,12 +737,14 @@ describe('끝나는 순간', () => {
     await openTalk(talk);
     await frame(talk, agent, 'running');
     await pass(400);
+    const slot = screen.getByTestId('typing-slot');
     await answer(talk, agent, 2);
     // 끝났다는 기록이 오기 전이다: 칸은 이미 열려 있고 아직 아무 말도 하지 않는다.
     expect(slots()).toEqual(['open']);
     expect(screen.queryByTestId('request-thinking-line')).toBeNull();
-    // 마지막 모습이 있는 코메토만 남고, 다른 에이전트의 줄은 답과 함께 걷힌다.
-    expect(row(agent) === null).toBe(agent === HERMES);
+    expect(dots()).toBeNull();
+    expect(screen.getByTestId('typing-slot') === slot).toBe(true);
+    expect(within(slot).getByText('열두 장 골랐어요')).toBeTruthy();
     const now = Date.now();
     world.runs = [work(talk, agent, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', startedAtMs: now - 20_000, finishedAtMs: now})];
     await frame(talk, agent, 'succeeded');
@@ -680,7 +753,7 @@ describe('끝나는 순간', () => {
     expect(busyWords()).toEqual([]);
   });
 
-  it('낭독은 국면마다 한 번이다: 시작은 레일이, 끝은 답 곁의 한 줄이 말한다', async () => {
+  it('낭독은 국면마다 한 번이다: 시작은 이름 알약이, 끝은 답 곁의 한 줄이 말한다', async () => {
     const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     await openTalk(TALK);
     heard.mockClear();
@@ -691,7 +764,18 @@ describe('끝나는 순간', () => {
     await frame(TALK, COMETTO, 'succeeded');
     await read([work(TALK, COMETTO, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', finishedAtMs: Date.now()})]);
     await pass(5_000);
-    expect(heard.mock.calls.map(([words]) => words)).toEqual(['코메토 에이전트가 일을 아직 가져가지 않았어요.', '코메토 에이전트가 작업 중이에요.', '코메토 · 끝']);
+    expect(heard.mock.calls.map(([words]) => words)).toEqual(['코메토, 받았어요', '코메토, 작업 중', '코메토 · 끝']);
+  });
+
+  it('종료 신호를 놓쳐도 다시 읽은 성공 직후 온 답은 같은 점 셋 자리에 선다', async () => {
+    await openTalk(TALK);
+    await frame(TALK, COMETTO, 'running');
+    await read([work(TALK, COMETTO)]);
+    const slot = screen.getByTestId('typing-slot');
+    await read([work(TALK, COMETTO, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', finishedAtMs: Date.now()})]);
+    await answer(TALK, COMETTO, 2);
+    expect(screen.queryByTestId('typing-slot') === slot).toBe(true);
+    expect(within(slot).getByText('열두 장 골랐어요')).toBeTruthy();
   });
 
   it('끝났다는 소식을 놓치고 다시 읽은 기록으로 알았어도 끝을 읽는다', async () => {

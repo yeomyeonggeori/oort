@@ -29,6 +29,8 @@ export const messageKeys = [
   "chat.agentDm.history",
   "chat.agentDm.queued",
   "chat.agentDm.received",
+  "chat.agentDm.record",
+  "chat.agentDm.steps",
   "chat.aiCard.addKey",
   "chat.aiCard.apiKey",
   "chat.aiCard.changeKey",
@@ -375,6 +377,8 @@ export const argumentSpecs = {
   },
   "chat.agentDm.queued": {},
   "chat.agentDm.received": {},
+  "chat.agentDm.record": {},
+  "chat.agentDm.steps": {},
   "chat.aiCard.addKey": {},
   "chat.aiCard.apiKey": {},
   "chat.aiCard.changeKey": {},
@@ -892,6 +896,8 @@ export interface MessageArgs {
   "chat.agentDm.history": { count: number };
   "chat.agentDm.queued": Record<string, never>;
   "chat.agentDm.received": Record<string, never>;
+  "chat.agentDm.record": Record<string, never>;
+  "chat.agentDm.steps": Record<string, never>;
   "chat.aiCard.addKey": Record<string, never>;
   "chat.aiCard.apiKey": Record<string, never>;
   "chat.aiCard.changeKey": Record<string, never>;

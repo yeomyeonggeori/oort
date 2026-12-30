@@ -9,6 +9,8 @@
   "chat.agentDm.received": "已收到",
   "chat.agentDm.confirm": "请确认",
   "chat.agentDm.done": "已完成",
+  "chat.agentDm.record": "工作记录",
+  "chat.agentDm.steps": "查看工作进展",
   "chat.agentDm.details": "任务详情",
   "chat.composer.placeholderPlace": "在 {name} 中发消息",
   "chat.composer.placeholderPerson": "给 {name} 发消息",
