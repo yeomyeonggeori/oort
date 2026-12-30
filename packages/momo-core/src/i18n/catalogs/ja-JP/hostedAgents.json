@@ -155,7 +155,7 @@
   "hostedAgents.entry.disabledAdmin": "個人用の外部エージェント接続がオフになっています。オンにすると、自分と他のメンバーがそれぞれエージェントを接続できます。",
   "hostedAgents.entry.settings": "接続設定を開く",
   "hostedAgents.entry.teamHint": "チーム全員が呼べる接続はこれまでどおり AI 画面の「外部接続」で作成します。",
-  "hostedAgents.entry.registration": "メンバーによる個人用の外部エージェント接続を許可",
+  "hostedAgents.entry.registration": "メンバーが「自分だけ」で使う外部エージェントの接続を許可",
   "hostedAgents.entry.memberHint": "メンバーを追加できるのは所有者と管理者です。自分のエージェントの追加は申請できます。",
   "hostedAgents.entry.lockedCard": "所有者か管理者が有効にするとここから開始できます。",
   "hostedAgents.entry.offline": "オフラインのため今は接続を開始できません。",

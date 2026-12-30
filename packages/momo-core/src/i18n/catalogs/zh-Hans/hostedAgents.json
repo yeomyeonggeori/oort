@@ -155,7 +155,7 @@
   "hostedAgents.entry.disabledAdmin": "成员的个人外部代理连接已关闭。开启后，你和其他成员都可以各自连接自己的代理。",
   "hostedAgents.entry.settings": "打开连接设置",
   "hostedAgents.entry.teamHint": "团队共用的连接仍在 AI 页面的“外部连接”中创建。",
-  "hostedAgents.entry.registration": "允许成员连接自己的外部代理",
+  "hostedAgents.entry.registration": "允许成员连接“仅自己”使用的外部代理",
   "hostedAgents.entry.memberHint": "由所有者和管理员添加频道成员。你可以申请添加自己的智能体。",
   "hostedAgents.entry.lockedCard": "所有者或管理员启用后即可在此开始。",
   "hostedAgents.entry.offline": "当前离线，无法开始连接。",

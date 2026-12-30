@@ -720,7 +720,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "メンバーによる個人用の外部エージェント接続を許可"
+      "value": "メンバーが「自分だけ」で使う外部エージェントの接続を許可"
     }
   ],
   "hostedAgents.entry.request": [
