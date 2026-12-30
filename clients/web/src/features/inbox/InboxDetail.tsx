@@ -311,7 +311,7 @@ function ReplyBox({
 
 type SeatNote = (note: { tone: "neutral" | "error"; text: string }) => boolean;
 
-function SeatDecision({ row, blocked, onResult }: { row: HostedSeatInboxRow; blocked: boolean; onResult: SeatNote }) {
+export function SeatDecision({ row, blocked, onResult }: { row: HostedSeatInboxRow; blocked: boolean; onResult: SeatNote }) {
   const { workspaceId, session } = useSession();
   const client = useQueryClient();
   const t = useFormatMessage();

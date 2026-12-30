@@ -259,10 +259,10 @@ export function InboxRoute() {
   } = useMailboxReadActions();
   const offline = useOffline();
   const [confirmingAll, setConfirmingAll] = useState(false);
-  const seatScope = useMemo(() => ({}), [session.member.id, session.member.workspaceId]);
+  const seatScope = `${session.member.workspaceId}|${session.member.id}`;
   const currentSeatScope = useRef(seatScope);
   currentSeatScope.current = seatScope;
-  const [receipt, setNote] = useState<(DecisionNote & { seatScope?: object }) | null>(null);
+  const [receipt, setNote] = useState<(DecisionNote & { seatScope?: string }) | null>(null);
   const note = receipt?.seatScope && receipt.seatScope !== seatScope ? null : receipt;
   const [readError, setReadError] = useState<string | null>(null);
   const [readBusy, setReadBusy] = useState(false);

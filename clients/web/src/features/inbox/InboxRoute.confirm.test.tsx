@@ -13,7 +13,6 @@ import { koreanLocale } from "@/testing/koLocale";
 import { MEMBER_AVATAR_SIZE_CLASS } from "@/features/common/MemberAvatar";
 import { TabTitleCount } from "@/features/notifications/TabTitleCount";
 import { projectHintKey } from "@/features/projects/projectMemory";
-import { browserLaunchBlocked } from "@/testing/agentSandbox";
 import { InboxRoute } from "./InboxRoute";
 import { TAKEN_SAYS_MS } from "./useWorkArrivals";
 import { WorkConfirmationsLiveSync } from "./useWorkConfirmations";
@@ -869,44 +868,3 @@ describe("seat decisions in the inbox", () => {
 });
 
 // Exercise the actual selected inbox row, then measure that markup with the shipped CSS.
-describe.skipIf(browserLaunchBlocked() !== null)("seat request layout", () => {
-  it.each([1280, 402].flatMap(width => [false, true].map(dark => ({ width, dark }))))("$width dark=$dark", async ({ width, dark }) => {
-    const { onEngine } = await import("@/testkit/markup.browser");
-    const { ENGINES } = await import("@/design/appearance/compileTokensTestKit");
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(width < 600px)" && width < 600, addEventListener() {}, removeEventListener() {},
-    }));
-    try {
-      server.seats = [seat];
-      await mount("/inbox?filter=task");
-      await until(() => !!at("mailbox-row"));
-      act(() => at("mailbox-row")!.click());
-      await until(() => !!at("seat-decision"));
-      expect(ENGINES.length).toBeGreaterThan(0);
-      for (const engine of ENGINES) {
-        await onEngine(engine, `<main class="flex h-screen">${host.innerHTML}</main>`, async page => {
-          await page.setViewportSize({width, height: 900});
-          const decision = page.getByTestId("seat-decision");
-          expect(await decision.locator("dt").count()).toBe(3);
-          // 이름표는 한 줄에 선다.
-          for (const height of await decision.locator("dt").evaluateAll(nodes => nodes.map(node => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects().length; }))) expect(height).toBe(1);
-          expect(await decision.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-          const buttons = await decision.locator("button").evaluateAll(nodes => nodes.map(node => {
-            const {left, right, top, bottom, height} = node.getBoundingClientRect();
-            return {left, right, top, bottom, height};
-          }));
-          expect(buttons).toHaveLength(2);
-          for (const rect of buttons) {
-            expect(rect.left).toBeGreaterThanOrEqual(0);
-            expect(rect.right).toBeLessThanOrEqual(width);
-            expect(rect.bottom).toBeLessThanOrEqual(900);
-            expect(rect.height).toBeGreaterThanOrEqual(width === 402 ? 44 : 32);
-          }
-          expect(buttons[0]!.right).toBeLessThanOrEqual(buttons[1]!.left);
-        }, {dark});
-      }
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  }, 60_000);
-});

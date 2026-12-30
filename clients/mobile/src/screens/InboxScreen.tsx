@@ -1082,10 +1082,10 @@ export default function InboxScreen({
     [client, onOpenMyWork, onOpenWorkItem, workspaceId],
   );
 
-  const seatScope = useMemo(() => ({}), [workspaceId, member.id]);
+  const seatScope = `${workspaceId}|${member.id}`;
   const currentSeatScope = useRef(seatScope);
   currentSeatScope.current = seatScope;
-  const [seatNote, setSeatNote] = useState<{scope: object; text: string} | null>(null);
+  const [seatNote, setSeatNote] = useState<{scope: string; text: string} | null>(null);
   const renderTodoEntry = useCallback(
     (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger', above: string) => {
       if (todo.kind === 'seat') {
