@@ -34,7 +34,7 @@ export function TypingFaces({ writers, directory }: { writers: readonly { id: st
   return (
     <span aria-hidden="true" className="flex items-center gap-1" data-testid="typing-faces">
       {writers.map(({ id }) => (
-        <Avatar key={id} member={memberFor(directory, id)} className="size-6 -ms-2 first:ms-0" testId="typing-face" />
+        <Avatar key={id} member={memberFor(directory, id)} className="size-6 -ms-2 first:ms-0" faceSize={24} testId="typing-face" />
       ))}
       <RespondingDots human />
     </span>
