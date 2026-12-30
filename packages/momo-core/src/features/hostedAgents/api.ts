@@ -34,6 +34,7 @@ import {
   parseQuickAddList,
   type QuickAddApproveResult,
   type QuickAddListResult,
+  type VerifiedAgentBrandBadge,
 } from "./quickAdd";
 
 // =============================================================================
@@ -119,6 +120,7 @@ function connection(workspaceId: string, connectionId: string): string {
 }
 
 export interface CreateHostedConnectionInput {
+  product?: "dots";
   displayName: string;
   handle: string;
   authMode: string;
@@ -199,12 +201,13 @@ function oauthConnectionFailure(error: unknown): never {
 /** ADR-0162 OA1. Keep the 201 deadline on the connection for subsequent reads. */
 export async function createHostedOauthConnection(
   workspaceId: string,
-  { displayName, handle, classification }: Pick<CreateHostedConnectionInput, "displayName" | "handle" | "classification">
+  { displayName, handle, classification, product }: Pick<CreateHostedConnectionInput, "displayName" | "handle" | "classification" | "product">
 ) {
   const wire = await createHostedConnection(workspaceId, {
     displayName,
     handle,
     authMode: "oauth",
+    product,
     ...(classification === "personal" ? { classification: "personal" } : {}),
   }).catch(oauthConnectionFailure);
   const connection = parseHostedConnection(wire);
@@ -647,13 +650,13 @@ function inviteCollection(workspaceId: string): string {
 export async function createAgentInvite(
   workspaceId: string,
   channelId: string,
-  draft: AgentInviteDraft,
+  draft: AgentInviteDraft & { product?: VerifiedAgentBrandBadge },
   fullAccess = false,
   isMyAssistant = false,
   classification?: AgentInviteClassification
 ): Promise<AgentInviteWithCodeResult> {
   const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/agent-invites`;
-  const body = JSON.stringify(buildAgentInviteCreateBody(draft, { fullAccess, isMyAssistant, classification }));
+  const body = JSON.stringify(buildAgentInviteCreateBody(draft, { fullAccess, isMyAssistant, classification, product: draft.product }));
   const res = await seatExchange(path, { method: "POST", body });
   return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }
@@ -676,10 +679,10 @@ export async function cancelAgentInvite(workspaceId: string, inviteId: string): 
   return res === null ? { kind: "failed" } : parseAgentInviteAnswer(res.status, res.jsonOrNull());
 }
 
-/** 본문이 없다. 앞의 초대를 닫고 같은 에이전트의 새 초대와 코드를 준다. */
-export async function renewAgentInvite(workspaceId: string, inviteId: string): Promise<AgentInviteWithCodeResult> {
+/** 제품을 고르지 않았으면 본문 없이 새로 복사해 앞의 선택을 유지한다. */
+export async function renewAgentInvite(workspaceId: string, inviteId: string, product?: VerifiedAgentBrandBadge): Promise<AgentInviteWithCodeResult> {
   const path = `${inviteCollection(workspaceId)}/${encodeURIComponent(inviteId)}/renew`;
-  const res = await seatExchange(path, { method: "POST" });
+  const res = await seatExchange(path, { method: "POST", body: product ? JSON.stringify({ product }) : undefined });
   return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }
 

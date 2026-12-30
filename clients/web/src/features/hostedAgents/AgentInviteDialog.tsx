@@ -45,7 +45,7 @@ import {
   type AgentInviteWithCodeResult,
 } from "@momo/core/features/hostedAgents/agentInvite";
 import { upsertChannel } from "@momo/core/features/directory/model";
-import { canViewTeamQuickAdd } from "@momo/core/features/hostedAgents/quickAdd";
+import { canViewTeamQuickAdd, resolveVerifiedBrandBadge, type VerifiedAgentBrandBadge } from "@momo/core/features/hostedAgents/quickAdd";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { openDirectMessage, uuidEq, type Channel } from "@momo/core/lib/api";
 import { useSession } from "@/app/session";
@@ -74,6 +74,7 @@ import { everyWhileVisible } from "@/features/common/everyWhileVisible";
 import { useOffline } from "@/features/common/useOffline";
 import { memberFor, rosterQueryKey, useChannels, useDirectory, workspaceIdentityKey } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { AgentBrandTile } from "./AgentBrandTile";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { copyWhenReady } from "@/lib/copyWhenReady";
 import { absoluteApiBase } from "@/lib/serverBase";
@@ -83,6 +84,7 @@ import {
   InviteScopeRow,
   RouterNavigateCapture,
   useInviteScopeChoice,
+  useSendableProduct,
   WORKSPACE_REGISTRATION_SETTINGS_PATH,
 } from "./InviteScopeRow";
 import { useOwnHostedSeatRequests } from "./seatRequests";
@@ -206,6 +208,7 @@ function AgentInvitePanel({
   /** 이 사람이 제 비서를 데려온다(증보 22 WK6). 어느 길로 연 창이든 꺼진 채로 시작하고, 이 장에서 켠 것만이다. */
   const [mine, setMine] = useState(false);
   const [kind, setKind] = useState<AgentInviteKind>(launch.mode === "new" ? launch.kind : "generic");
+  const [reinviteProduct, setReinviteProduct] = useState<VerifiedAgentBrandBadge>();
   /** 채워 준 이름과 핸들. 이름을 고쳤다 되돌리거나 이름에 쓸 글자가 없으면 이리로 돌아온다. */
   const again = launch.mode === "new" ? launch.again : undefined;
   const [seed, setSeed] = useState<AgentInviteDraft>(() =>
@@ -288,6 +291,10 @@ function AgentInvitePanel({
   }, [answerReuse, closedByReuse]);
 
   const agent = memberFor(directory, invite?.agentMemberId);
+  const product = resolveVerifiedBrandBadge(kind === "grok" ? "grokbot" : kind) ?? reinviteProduct;
+  const sentProduct = useSendableProduct(product);
+  const face = product ?? agent?.product;
+  const headerIcon = face ? <AgentBrandTile verifiedBrandBadge={face} /> : <Bot aria-hidden="true" />;
   const kindName = agentInviteKindName(formatMessage, kind);
   const name = agent?.displayName || issuedName || draft?.displayName.trim() || kindName;
 
@@ -334,6 +341,7 @@ function AgentInvitePanel({
     if (listed.kind !== "ok") return { kind: "failed" };
     const lost = lostAgentInvite(listed.invites, knownRef.current, viewerId, channel.id, fullAccess, isMyAssistant, activeScope);
     unsureRef.current = false;
+    // 다른 창에서 만든 초대일 수도 있다. 자동 복구는 만들 때 저장한 제품을 그대로 둔다.
     return lost === null ? null : renewAgentInvite(workspaceId, lost.id);
   };
 
@@ -347,10 +355,11 @@ function AgentInvitePanel({
     }
     let next = first;
     for (let attempt = 0; attempt < HANDLE_ATTEMPTS; attempt += 1) {
+      const request = sentProduct ? { ...next, product: sentProduct } : next;
       const answer =
         activeScope === "personal"
-          ? await createAgentInvite(workspaceId, channel.id, next, fullAccess, isMyAssistant, "personal")
-          : await createAgentInvite(workspaceId, channel.id, next, fullAccess, isMyAssistant);
+          ? await createAgentInvite(workspaceId, channel.id, request, fullAccess, isMyAssistant, "personal")
+          : await createAgentInvite(workspaceId, channel.id, request, fullAccess, isMyAssistant);
       if (answer.kind === "refused" && answer.code === "agent_handle_taken") {
         next = nextAgentInviteDraft(next);
         continue;
@@ -444,7 +453,7 @@ function AgentInvitePanel({
   const onRenew = () => {
     if (invite === null) return;
     issue(
-      () => renewAgentInvite(workspaceId, invite.id),
+      () => renewAgentInvite(workspaceId, invite.id, sentProduct),
       (answer) => {
         if (answer.kind === "ok") return;
         setErrorKey(isAgentInviteSwitchedOff(answer) ? "hostedAgents.invite.closedDisabled" : agentInviteFailureKey(answer));
@@ -491,6 +500,7 @@ function AgentInvitePanel({
     const next =
       agent === null ? agentInviteSeed("generic", formatMessage, directory.members, owner) : reinvitedAgentDraft(agent, directory.members);
     setKind("generic");
+    setReinviteProduct(face);
     setAccess("base");
     setScope("team");
     setMine(false);
@@ -569,7 +579,7 @@ function AgentInvitePanel({
     return (
       <>
         {routerCapture}
-        <DialogHeader icon={<Bot aria-hidden="true" />} iconTone="agent" title={formatMessage("hostedAgents.invite.title", { name: reinvited ?? kindName })} />
+        <DialogHeader icon={headerIcon} iconTone="agent" title={formatMessage("hostedAgents.invite.title", { name: reinvited ?? kindName })} />
         <DialogBody>
           <div className="flex flex-col gap-1">
             <label htmlFor="agent-invite-name" className="text-label text-ink-muted">
@@ -776,11 +786,7 @@ function AgentInvitePanel({
   const agentCard = (detail: string | undefined, testId: string) => (
     <div className="overflow-hidden rounded-lg bg-sheet">
       <Fact
-        icon={
-          <span aria-hidden="true" className="grid size-control-lg place-items-center rounded-md bg-agent-soft text-agent">
-            <Bot className="size-6" />
-          </span>
-        }
+        icon={<AgentBrandTile verifiedBrandBadge={face} />}
         title={name}
         detail={detail}
         testId={testId}
@@ -805,7 +811,7 @@ function AgentInvitePanel({
     return (
       <>
         <DialogHeader
-          icon={<Bot aria-hidden="true" />}
+          icon={headerIcon}
           iconTone="agent"
           title={formatMessage(address === null ? "hostedAgents.invite.title" : "hostedAgents.invite.pasteTitle", { name })}
         />

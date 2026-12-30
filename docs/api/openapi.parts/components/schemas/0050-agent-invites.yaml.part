@@ -34,6 +34,13 @@
         enteredAtMs: {type: integer, format: int64}
         reusedAtMs: {type: integer, format: int64, description: When the code was used a second time. Absent if it never was.}
 
+    AssistantProduct:
+      type: string
+      enum: [muse, dots, grokbot, pickle]
+      description: >
+        Product selected by a person for the agent's face only (ADR-0193 D28).
+        Independent of names, permissions and wake decisions.
+
     CreateAgentInviteRequest:
       type: object
       additionalProperties: false
@@ -41,6 +48,7 @@
       properties:
         displayName: {type: string, minLength: 1, maxLength: 100}
         handle: {type: string, minLength: 2, maxLength: 32}
+        product: {$ref: "#/components/schemas/AssistantProduct"}
         classification:
           type: string
           enum: [team, personal]

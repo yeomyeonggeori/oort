@@ -6,6 +6,7 @@ import {
   type AgentInviteClassification,
   type AgentInviteScopeChoice,
 } from "@momo/core/features/hostedAgents/agentInvite";
+import type { VerifiedAgentBrandBadge } from "@momo/core/features/hostedAgents/brand";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
 import {
@@ -51,6 +52,13 @@ export function useInviteScopeChoice(enabled: boolean): AgentInviteScopeChoice {
     classifications: enabled ? classifications : undefined,
     canRegister,
   });
+}
+
+/** 고른 제품 가운데 이 서버가 받는 것만 요청에 싣는다(ADR-0193 D28). 칸을 모르는 옛 서버는 초대를 통째로 거절한다. */
+export function useSendableProduct(product: VerifiedAgentBrandBadge | undefined): VerifiedAgentBrandBadge | undefined {
+  const { workspaceId } = useSession();
+  const known = useGuardedCachedQuery({ ...hostedWorkspaceQuery(workspaceId), enabled: product !== undefined }).data?.hostedAgentProducts;
+  return product !== undefined && known?.includes(product) ? product : undefined;
 }
 
 /**

@@ -132,12 +132,18 @@ function DefaultIdentityFace({
 
 // =============================================================================
 // 에이전트 얼굴의 공식 표시 (#8170, ADR-0193 D28 증보 2026-12-22) — 웹 `AgentBrandFace`와 같은 규칙이다.
-// 어느 표시인지는 코어 `agentBrandFace`가 서버가 확인한 사실로만 정한다. 받은 파일을 그대로 싣고 색 · 모양을 고치지 않는다.
+// 어느 표시인지는 코어 `agentBrandFace`가 실행 정보와 사람이 고른 제품으로 정한다. Claude만 표식 둘레에 여백을 둔다.
 // 출처 · 사용 조건: `legal/THIRD_PARTY_NOTICES.md` 「Agent face marks (#8170)」. 못 뜨면 이니셜이 선다.
 // =============================================================================
 
-const HERMES_ART = require('../../design/brand/agents/hermes.png') as ImageSourcePropType;
-const CLAUDE_ART = require('../../design/brand/agents/claude.png') as ImageSourcePropType;
+const ART: Record<AgentBrand, ImageSourcePropType> = {
+  hermes: require('../../design/brand/agents/hermes.png') as ImageSourcePropType,
+  claude: require('../../design/brand/agents/claude.png') as ImageSourcePropType,
+  muse: require('../../design/brand/agents/muse.png') as ImageSourcePropType,
+  dots: require('../../design/brand/agents/dots.png') as ImageSourcePropType,
+  grokbot: require('../../design/brand/agents/grokbot.png') as ImageSourcePropType,
+  pickle: require('../../design/brand/agents/pickle.png') as ImageSourcePropType,
+};
 /** 표식 둘레의 빈자리: 상자에서 그림이 차지하는 비율(웹 `agent-brand-mark`와 같다). */
 const MARK_RATIO = 0.64;
 
@@ -152,11 +158,11 @@ function AgentBrandFace({
 }): React.JSX.Element {
   const [failed, setFailed] = useState(false);
   if (failed) return <>{fallback}</>;
-  const side = brand === 'hermes' ? size : Math.round(size * MARK_RATIO);
+  const side = brand === 'claude' ? Math.round(size * MARK_RATIO) : size;
   return (
     <Image
-      source={brand === 'hermes' ? HERMES_ART : CLAUDE_ART}
-      resizeMode="contain"
+      source={ART[brand]}
+      resizeMode={brand === 'claude' ? 'contain' : 'cover'}
       style={{width: side, height: side}}
       onError={() => setFailed(true)}
       testID={`avatar-brand-${brand}`}

@@ -274,11 +274,12 @@ pub async fn create_hosted_oauth_connection_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
     created_by: Uuid,
+    product: Option<&str>,
 ) -> Result<HostedOauthPendingIssuance, sqlx::Error> {
     let sql = format!(
         "INSERT INTO hosted_agent_connection \
-           (workspace_id, agent_member_id, auth_mode, pairing_expires_at, created_by) \
-         VALUES ($1, $2, 'oauth', now() + ($3::bigint * interval '1 second'), $4) \
+           (workspace_id, agent_member_id, auth_mode, pairing_expires_at, created_by, product) \
+         VALUES ($1, $2, 'oauth', now() + ($3::bigint * interval '1 second'), $4, $5) \
          RETURNING {PROJECTION}, \
            (EXTRACT(EPOCH FROM pairing_expires_at) * 1000)::bigint AS authorization_expires_at_ms"
     );
@@ -287,6 +288,7 @@ pub async fn create_hosted_oauth_connection_in_tx(
         .bind(agent_member_id)
         .bind(HOSTED_OAUTH_PENDING_TTL_SECONDS)
         .bind(created_by)
+        .bind(product)
         .fetch_one(&mut *conn)
         .await?;
     Ok(HostedOauthPendingIssuance {

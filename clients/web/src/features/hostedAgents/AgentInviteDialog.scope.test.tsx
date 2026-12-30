@@ -112,7 +112,9 @@ const makeWorkspace = (
   welcomePrompt: "",
   subscriptionAgentsEnabled: false,
   agentInvitesEnabled: true,
-  ...(classifications !== undefined ? { agentInviteClassifications: classifications } : {}),
+  ...(classifications !== undefined
+    ? { agentInviteClassifications: classifications, hostedAgentProducts: ["muse", "dots", "grokbot", "pickle"] as const satisfies WorkspaceIdentity["hostedAgentProducts"] }
+    : {}),
 });
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -246,6 +248,28 @@ const openScopeMenu = async () => {
   fireEvent.keyDown(one("agent-invite-scope-change")!, { key: "Enter" });
   await settle();
 };
+
+it.each([
+  ["muse", "muse"], ["grok", "grokbot"], ["dots", "dots"], ["pickle", "pickle"],
+] as const)("고른 %s의 그림과 제품을 새로 복사할 때까지 유지한다", async (kind, product) => {
+  server.create.mockResolvedValue(okInvite({ status: "expired" }));
+  await mountInvite({ launch: { mode: "new", kind, channel: { id: CH, name: "일반" } } });
+  expect(one("agent-brand-tile")?.dataset.brandId).toBe(product);
+  await press("agent-invite-copy");
+  expect(server.create.mock.calls[0]?.[2].product).toBe(product);
+  await press("agent-invite-renew");
+  expect(server.renew).toHaveBeenCalledWith(WS, makeInvite().id, product);
+});
+
+it("제품 칸을 모르는 옛 서버에는 싣지 않는다. 그림은 그대로 보인다", async () => {
+  server.create.mockResolvedValue(okInvite({ status: "expired" }));
+  await mountInvite({ classifications: null });
+  expect(one("agent-brand-tile")?.dataset.brandId).toBe("muse");
+  await press("agent-invite-copy");
+  expect(server.create.mock.calls[0]?.[2]).not.toHaveProperty("product");
+  await press("agent-invite-renew");
+  expect(server.renew).toHaveBeenCalledWith(WS, makeInvite().id, undefined);
+});
 
 describe("초대 창의 「누가 부르나요 · 팀 모두 / 나만」 (#8092)", () => {
   it("옛 서버(능력 칸 없음)와 team만 있는 서버에는 고르개가 서지 않고 요청에 칸을 싣지 않는다", async () => {
@@ -396,6 +420,7 @@ describe("초대 창의 「누가 부르나요 · 팀 모두 / 나만」 (#8092)
     expect(server.createOauth).toHaveBeenCalledWith(WS, {
       displayName: "이서연의 닷츠",
       handle: "seoyeon-dots",
+      product: "dots",
       classification: "personal",
     });
   });

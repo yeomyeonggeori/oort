@@ -26,6 +26,7 @@ import { absoluteApiBase } from "../../runtime/host";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import { arrayField, responseRecord } from "../../lib/wire";
 import { parseRoleLabels, type RoleLabels } from "../directory/model";
+import { resolveVerifiedBrandBadge, type VerifiedAgentBrandBadge } from "../hostedAgents/brand";
 import {
   parseWorkspaceDefaultAppearance,
   type WorkspaceDefaultAppearance,
@@ -559,6 +560,13 @@ function parseAgentInviteClassifications(
   return out.length > 0 ? out : undefined;
 }
 
+/** 서버가 받는 비서 제품만 남긴다(ADR-0193 D28). 칸이 없는 옛 서버는 `undefined`다. */
+function parseHostedAgentProducts(value: unknown): VerifiedAgentBrandBadge[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const known = value.flatMap((item) => resolveVerifiedBrandBadge(item) ?? []);
+  return known.length > 0 ? [...new Set(known)] : undefined;
+}
+
 export interface WorkspaceIdentity {
   id: string;
   slug: string;
@@ -598,6 +606,8 @@ export interface WorkspaceIdentity {
   agentInvitesEnabled?: boolean;
   /** 초대 만들기에서 고를 수 있는 분류 목록(ADR-0162 증보 18). `personal`이 있을 때만 고르개를 세운다. */
   agentInviteClassifications?: AgentInviteClassificationCapability[];
+  /** 초대 · 연결에 실어 보낼 수 있는 비서 제품(ADR-0193 D28). 여기 없는 값을 보내면 옛 서버는 초대를 거절한다. */
+  hostedAgentProducts?: VerifiedAgentBrandBadge[];
   /** 이 서버가 앱이 꺼진 횟수를 받는가(ADR-0238 증보 1). 참으로 명시된 때만 켬이고, 칸이 없는 옛 서버는 받지 않음이다. */
   appRunsEnabled?: boolean;
   /** 이 서버를 둔 사람의 문의처(ADR-0241 6절). 적어 두지 않은 서버와 옛 서버에는 없다. 쓰는 쪽이 `contactUrl`로 거른다. */
@@ -636,11 +646,13 @@ export async function fetchWorkspace(
     subscriptionAgentsEnabled?: unknown;
     agentInvitesEnabled?: unknown;
     agentInviteClassifications?: unknown;
+    hostedAgentProducts?: unknown;
     appRunsEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
   const agentInviteClassifications = parseAgentInviteClassifications(raw.agentInviteClassifications);
+  const hostedAgentProducts = parseHostedAgentProducts(raw.hostedAgentProducts);
   const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
@@ -653,6 +665,8 @@ export async function fetchWorkspace(
   else delete normalized.agentInvitesEnabled;
   if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
   else delete normalized.agentInviteClassifications;
+  if (hostedAgentProducts) normalized.hostedAgentProducts = hostedAgentProducts;
+  else delete normalized.hostedAgentProducts;
   if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
   else delete normalized.appRunsEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;
@@ -684,11 +698,13 @@ export async function renameWorkspace(
     subscriptionAgentsEnabled?: unknown;
     agentInvitesEnabled?: unknown;
     agentInviteClassifications?: unknown;
+    hostedAgentProducts?: unknown;
     appRunsEnabled?: unknown;
     defaultAppearance?: unknown;
   };
   const defaultAppearance = parseWorkspaceDefaultAppearance(raw.defaultAppearance);
   const agentInviteClassifications = parseAgentInviteClassifications(raw.agentInviteClassifications);
+  const hostedAgentProducts = parseHostedAgentProducts(raw.hostedAgentProducts);
   const normalized: WorkspaceIdentity = {
     ...workspace,
     roleLabels: parseRoleLabels(raw.roleLabels),
@@ -701,6 +717,8 @@ export async function renameWorkspace(
   else delete normalized.agentInvitesEnabled;
   if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
   else delete normalized.agentInviteClassifications;
+  if (hostedAgentProducts) normalized.hostedAgentProducts = hostedAgentProducts;
+  else delete normalized.hostedAgentProducts;
   if (raw.appRunsEnabled === true) normalized.appRunsEnabled = true;
   else delete normalized.appRunsEnabled;
   if (defaultAppearance) normalized.defaultAppearance = defaultAppearance;

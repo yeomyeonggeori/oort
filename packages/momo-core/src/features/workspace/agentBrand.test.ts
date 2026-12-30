@@ -14,6 +14,20 @@ const HERMES = { executionPlace: "same_server", authLocation: "hermes" };
 const personal = (harness: string) => ({ personalAgent: { label: "내 것", ownerId: "o", harness, enabled: true } });
 
 describe("verifiedAgentBrand", () => {
+  it("뮤즈라는 이름은 얼굴의 근거가 아니다", () => {
+    const named = agent({ displayName: "뮤즈", handle: "muse", detectedClientName: "muse" });
+    expect(agentBrandFace(named, avatarIdentity(named))).toBeNull();
+    expect(avatarIdentity(named).fallback).toEqual({ kind: "initial", text: "뮤" });
+    expect(verifiedAgentBrand(agent({ product: "unknown" }))).toBeNull();
+  });
+
+  it.each(["muse", "dots", "grokbot", "pickle"])("별칭을 지어도 %s 얼굴이고 사진이 먼저다", (product) => {
+    const alias = agent({ displayName: "쥬쥬", product });
+    expect(agentBrandFace(alias, avatarIdentity(alias))).toBe(product);
+    const photo = agent({ ...alias, avatarUrl: "/v1/workspaces/w/members/a1/avatar/content?v=1" });
+    expect(agentBrandFace(photo, avatarIdentity(photo))).toBeNull();
+  });
+
   it("이름과 핸들만 Hermes · Claude인 에이전트에는 붙지 않는다", () => {
     expect(verifiedAgentBrand(agent({ displayName: "Hermes", handle: "hermes" }))).toBeNull();
     expect(verifiedAgentBrand(agent({ displayName: "Claude Code", handle: "claude" }))).toBeNull();

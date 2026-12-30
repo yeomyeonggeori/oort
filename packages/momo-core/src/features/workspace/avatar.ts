@@ -1,23 +1,12 @@
+import { resolveVerifiedBrandBadge, type VerifiedAgentBrandBadge } from "../hostedAgents/brand";
 import type { RosterMember } from "../../lib/api";
 
 // =============================================================================
 // 아바타의 계약 — 무엇을 그리고, 무엇으로 물러나며, 무엇을 절대 그리지 않는가
 // (chat-ui-audit H-11).
 //
-// ## 진단이 실측한 결함 셋
-//
-//   1. 웹의 아바타는 `size-6`(24×24) 정사각에 이니셜 한 글자다. Slack의 36px 대비
-//      너무 작아 아바타로 읽히지 않고, 캡처 `chat-light.png` 에서 워크스페이스
-//      스위처의 「구」와 메시지 아바타의 「구」가 **같은 크기·같은 모양**으로 충돌한다.
-//   2. 폰에는 아바타가 아예 없다.
-//   3. 작성자를 명부에서 못 찾으면 이니셜이 **uuid 첫 글자**가 된다
-//      (`MessageRow.tsx:184`, `name.slice(0,1)` 에 uuid 앞 8자가 들어간다).
-//   4. 그리고 **실제 이미지 경로 자체가 없다**: `RosterMember.avatarUrl` 은 타입에
-//      선언돼 있으나 소비처 0, `<img>` 0.
-//
-// 3·4가 이 파일이 있는 이유다. 크기와 모양은 화면의 것이지만, **무엇을 이니셜로
-// 삼는가**와 **어떤 주소를 이미지로 믿는가**는 판정이고, 두 클라가 각자 답하면
-// 각자 다르게 틀린다 — 특히 4는 틀리는 방식이 조용하다.
+// 웹과 폰이 같은 명부에서 사진 경로와 이니셜을 정한다. 에이전트는 사진이 없으면 코메토,
+// 서버가 확인한 실행 정보나 사람이 고른 제품의 공식 표시, 이니셜 순으로 그린다.
 //
 // ## `avatarUrl` 을 그대로 믿지 않는 이유 (CSP)
 //
@@ -27,14 +16,12 @@ import type { RosterMember } from "../../lib/api";
 // 콘솔에만 위반이 찍히며, 사람은 「아바타가 없는 사람」과 「아바타가 막힌 사람」을
 // 구별할 수 없다.
 //
-// 그래서 여기서 **먼저 판정한다**: 실을 수 없는 주소는 애초에 이미지가 아니고,
-// 그 자리는 이니셜이 선다. 이니셜은 언제나 성립하는 폴백이므로 화면은 어느 경우에도
-// 빈칸을 그리지 않는다.
+// 실을 수 없는 주소는 사진으로 쓰지 않는다. 에이전트는 위의 순서대로 얼굴을 찾고,
+// 마지막에는 이름에서 얻은 이니셜이나 미상 표시가 선다.
 //
 // CSP를 넓히는 것은 이 배치의 결정이 아니다 — 배포 헤더 변경은 경계 변경이고
 // Accepted ADR 없이 머지되지 않는다(ADR-0100). 그때까지 이 함수가 참인 것만 통과
-// 시킨다. 서버가 자기 오리진으로 아바타를 서빙하기 시작하면 이 함수는 그날 아무
-// 변경 없이 그 주소를 통과시킨다.
+// 시킨다. 인가가 필요한 사진은 호스트가 따로 가져온다.
 // =============================================================================
 
 /** 아바타가 누구의 것인가. 색과 모양이 이 값에 따라 갈린다. */
@@ -185,7 +172,7 @@ export const AVATAR_SIZE = 32;
  * 모양 **둘로** 나른다.
  *
  * 방향이 이쪽인 이유: 원은 사진이 들어갈 자리의 관례이고 사람에게는 사진이 있다.
- * 에이전트에게는 사진이 없고 앞으로도 「얼굴」이 아니라 표식이므로 둥근 사각이다.
+ * 에이전트는 사진과 공식 표시도 같은 둥근 사각 안에 그린다.
  *
  * `unknown` 은 사람 쪽 모양을 빌리되 **정체 색을 쓰지 않는다.** 모양은 색보다
  * 약한 주장이라(대부분의 미해결 작성자는 사람이다) 빌려도 거짓이 되지 않지만,
@@ -249,9 +236,8 @@ export function defaultIdentityFace(
 // =============================================================================
 // 공식 표시가 서는 에이전트의 얼굴 (#8170, ADR-0193 D28 증보 2026-12-22)
 //
-// 서버가 확인한 연결 사실만 읽는다. 이름 · 핸들 · 소개 글은 근거가 아니다: 누구나 에이전트 이름을 「Hermes」로 지을 수
-// 있다. 사실이 없으면(손님에게는 서버가 싣지 않는다 · 옛 서버) 지금의 이니셜이다.
-//
+// 이름 · 핸들 · 에이전트가 알린 클라이언트 이름은 읽지 않는다. 근거가 없으면 이니셜이다.
+//   product  사람이 고른 뮤즈 · 닷츠 · 그록봇 · 피클. 손님도 볼 수 있고 연결이 끊겨도 유지된다(2026-12-30, #8092).
 //   hermes  같은 서버의 Hermes. 서버가 `executionPlace: same_server` + `authLocation: hermes`로 말한다(ADR-0228 D1)
 //   claude  Claude Code로 도는 개인 에이전트. 명부 `personalAgent.harness: claude_code`(보는 사람과 무관하게 같다)
 //
@@ -259,15 +245,17 @@ export function defaultIdentityFace(
 // 차례: 사람이 올린 사진(받는 중 포함) → 기본 신원(코메토) → 공식 표시 → 이니셜.
 // =============================================================================
 
-export type AgentBrand = "hermes" | "claude";
+export type AgentBrand = "hermes" | "claude" | VerifiedAgentBrandBadge;
 
 /** 서버가 확인해 준 사실로 이 에이전트가 무엇인지. 모르면 `null`. */
 export function verifiedAgentBrand(member: RosterMember | null | undefined): AgentBrand | null {
   if (member?.kind !== "agent" || isDefaultIdentity(member)) return null;
   if (member.executionPlace === "same_server" && member.authLocation === "hermes") return "hermes";
   const personal = (member as { personalAgent?: unknown }).personalAgent;
-  if (typeof personal !== "object" || personal === null) return null;
-  return (personal as { harness?: unknown }).harness === "claude_code" ? "claude" : null;
+  if (typeof personal === "object" && personal !== null && (personal as { harness?: unknown }).harness === "claude_code") {
+    return "claude";
+  }
+  return resolveVerifiedBrandBadge(member.product);
 }
 
 /** 이 얼굴 자리에 서는 공식 표시. 사진이 있으면(받는 중 포함) `null`이다. */
