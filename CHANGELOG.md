@@ -16,6 +16,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Changed
 - 폰 대화와 인박스에서 첫 부탁만 카드로 펼치고, 홈에서도 되돌릴 수 없는 일은 열어서 정해요. (#8126)
+- 웹과 맥 대화에서 날짜가 글자만으로 보이고, 상대가 쓰는 동안 나타난 점 셋이 그 자리에서 도착한 글로 바뀌어요. (#8126)
 - Web: the screen that lets an outside app into your workspace is one short card: who joins, the verified address, and one line for each thing it can do. Channels start empty and are optional, and the request survives switching accounts (#8092, ADR-0162).
 - 웹과 맥에서 허락을 묻는 카드에 값과 상태가 함께 보이고, 인박스에서는 첫 부탁만 펼쳐져요. 정한 결과는 그 자리에 남아요. (#8126)
 - Phone: opening the app now shows a night sky that a comet splits to reveal your conversations before it lands on cometto's button in the bottom bar. The list no longer waits for the opening animation to finish; with Reduce Motion the sky simply fades (#8097).
