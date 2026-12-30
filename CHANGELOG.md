@@ -11,6 +11,9 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+### Added
+- Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
+
 ### Changed
 - Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
 

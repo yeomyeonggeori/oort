@@ -1845,6 +1845,24 @@ export const catalog: MessageCatalog = {
       "value": "Service d’IA"
     }
   ],
+  "aiHub.teamKeys.creditLeft": [
+    {
+      "type": 0,
+      "value": "Reste "
+    },
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": " · limite "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "aiHub.teamKeys.disconnect": [
     {
       "type": 0,
@@ -1875,6 +1893,64 @@ export const catalog: MessageCatalog = {
       "value": "Activée"
     }
   ],
+  "aiHub.teamKeys.keyExpired": [
+    {
+      "type": 0,
+      "value": "Clé expirée"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresInDays": [
+    {
+      "type": 0,
+      "value": "Expire dans "
+    },
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jour"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jours"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresOn": [
+    {
+      "type": 0,
+      "value": "Expire le "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresToday": [
+    {
+      "type": 0,
+      "value": "Expire aujourd’hui"
+    }
+  ],
   "aiHub.teamKeys.keysHeading": [
     {
       "type": 0,
@@ -1885,6 +1961,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Interne · ne peut plus être créée"
+    }
+  ],
+  "aiHub.teamKeys.limitResetDaily": [
+    {
+      "type": 0,
+      "value": "Réinitialisé chaque jour"
+    }
+  ],
+  "aiHub.teamKeys.limitResetMonthly": [
+    {
+      "type": 0,
+      "value": "Réinitialisé chaque mois"
+    }
+  ],
+  "aiHub.teamKeys.limitResetWeekly": [
+    {
+      "type": 0,
+      "value": "Réinitialisé chaque semaine"
     }
   ],
   "aiHub.teamKeys.mockLine": [

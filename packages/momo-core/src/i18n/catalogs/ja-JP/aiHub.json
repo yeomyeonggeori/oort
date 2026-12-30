@@ -258,5 +258,13 @@
   "aiHub.agents.ownerNamed": "所有者: {owner}",
   "aiHub.agents.ownerTeam": "チーム",
   "aiHub.overview.agentsPreviewLabel": "表示できるエージェント",
-  "aiHub.overview.agentsForbidden": "このスペースのエージェント名簿を表示する権限がありません。"
+  "aiHub.overview.agentsForbidden": "このスペースのエージェント名簿を表示する権限がありません。",
+  "aiHub.teamKeys.creditLeft": "残り{left} · 上限{limit}",
+  "aiHub.teamKeys.limitResetDaily": "毎日リセットされます",
+  "aiHub.teamKeys.limitResetWeekly": "毎週リセットされます",
+  "aiHub.teamKeys.limitResetMonthly": "毎月リセットされます",
+  "aiHub.teamKeys.keyExpired": "期限切れのキーです",
+  "aiHub.teamKeys.keyExpiresToday": "今日期限が切れます",
+  "aiHub.teamKeys.keyExpiresInDays": "{days, number}日後に期限が切れます",
+  "aiHub.teamKeys.keyExpiresOn": "{date}に期限が切れます"
 }

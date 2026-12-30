@@ -258,5 +258,13 @@
   "aiHub.agents.ownerNamed": "Propriétaire : {owner}",
   "aiHub.agents.ownerTeam": "Équipe",
   "aiHub.overview.agentsPreviewLabel": "Agents visibles",
-  "aiHub.overview.agentsForbidden": "Vous n’avez pas l’autorisation de voir la liste des agents de cet espace."
+  "aiHub.overview.agentsForbidden": "Vous n’avez pas l’autorisation de voir la liste des agents de cet espace.",
+  "aiHub.teamKeys.creditLeft": "Reste {left} · limite {limit}",
+  "aiHub.teamKeys.limitResetDaily": "Réinitialisé chaque jour",
+  "aiHub.teamKeys.limitResetWeekly": "Réinitialisé chaque semaine",
+  "aiHub.teamKeys.limitResetMonthly": "Réinitialisé chaque mois",
+  "aiHub.teamKeys.keyExpired": "Clé expirée",
+  "aiHub.teamKeys.keyExpiresToday": "Expire aujourd’hui",
+  "aiHub.teamKeys.keyExpiresInDays": "Expire dans {days, plural, one {# jour} other {# jours}}",
+  "aiHub.teamKeys.keyExpiresOn": "Expire le {date}"
 }
