@@ -1,27 +1,16 @@
 //! Explicit calls in channels and larger DMs (#8097). No lookup, model, or changes to the original body.
-use super::{first_word, is_address, is_comma, is_hangul, spellings, tags_somebody, Named};
+use super::{first_word, is_comma, is_hangul, spellings, Named};
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 /// Server decision shared by the mention ledger and the router. A blocked call must not
-/// fall through to a thread wake. Only Tags changes which text is scanned for @s.
+/// fall through to a thread wake.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Call {
     #[default]
     Original,
-    Tags(String),
     Name(Uuid),
     Blocked,
-}
-
-impl Call {
-    pub fn tags<'a>(&'a self, body: &'a str) -> &'a str {
-        match self {
-            Self::Original => body,
-            Self::Tags(text) => text,
-            Self::Name(_) | Self::Blocked => "",
-        }
-    }
 }
 
 pub struct Seat {
@@ -29,7 +18,6 @@ pub struct Seat {
     pub product: Option<String>,
     pub chosen: bool,
     pub owned: bool,
-    pub callable: bool,
 }
 
 fn product_names(product: Option<&str>) -> &'static [&'static str] {
@@ -90,7 +78,7 @@ fn tag_only(name: &str) -> bool {
 /// Avoid reading a roster for ordinary prose without a possible delimiter.
 /// Include the vowels of decomposed 아 and 야 before NFC.
 pub fn might_call(body: &str) -> bool {
-    body.contains(['@', ',', '，', '、', '아', '야', 'ᅡ', 'ᅣ'])
+    !body.contains('@') && body.contains([',', '，', '、', '아', '야', 'ᅡ', 'ᅣ'])
 }
 
 fn normalized(s: &str) -> String {
@@ -119,20 +107,6 @@ fn after_call<'a>(text: &'a str, name: &str) -> Option<&'a str> {
             c.is_whitespace() || is_comma(c) || matches!(c, '!' | '?' | '！' | '？')
         }))
     .then(|| rest.strip_prefix(is_comma).unwrap_or(rest))
-}
-
-/// Limit per-agent permission reads to names that could actually be called.
-/// Keep every other seat in the room for list and namesake detection.
-pub fn possible_opener(body: &str) -> impl Fn(&Named, Option<&str>) -> bool {
-    let text = normalized(body.trim_start());
-    move |agent, product| {
-        agent
-            .names()
-            .any(|name| after_call(&text, &normalized(name)).is_some())
-            || product_names(product)
-                .iter()
-                .any(|name| after_call(&text, name).is_some())
-    }
 }
 
 fn list_continues(after: &str, next: &str) -> bool {
@@ -168,13 +142,28 @@ fn list_continues(after: &str, next: &str) -> bool {
             ))
 }
 
-/// Only the first vocative is acted on. Resolve a product tie among callable seats only.
-/// An ordinary shared name, including a collision between a product and an unrelated
-/// display name, cannot be disambiguated by ownership.
-pub fn room_call(body: &str, seats: &[Seat]) -> Call {
-    let tags = tag_text(body);
-    if tags_somebody(&tags) {
-        return Call::Tags(tags);
+/// Use compatibility forms for comparing names only. A spelling still has to
+/// match the original opening under the usual NFC and case rules to be called.
+fn comparison_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_whitespace())
+        .nfkc()
+        .collect::<String>()
+        .to_lowercase()
+}
+
+fn addressed_form(longer: &str, shorter: &str) -> bool {
+    matches!(
+        longer.strip_prefix(shorter),
+        Some("야" | "아" | "이야" | "님" | "씨" | "さん" | "ちゃん" | "くん")
+    )
+}
+
+/// Only a seat may be called. Visible agents elsewhere count only in lists.
+/// Choose among all matching seats before the server checks the winner's gates.
+pub fn room_call(body: &str, seats: &[Seat], elsewhere: &[Named]) -> Call {
+    if !might_call(body) {
+        return Call::Original;
     }
     let text = normalized(body.trim_start());
     let mut names = Vec::new();
@@ -192,109 +181,52 @@ pub fn room_call(body: &str, seats: &[Seat]) -> Call {
         .filter_map(|(name, _)| after_call(&text, name).map(|rest| (name, rest)))
         .max_by_key(|(name, _)| name.len())
     else {
-        return if body.contains('@') {
-            Call::Blocked
-        } else {
-            Call::Original
-        };
+        return Call::Original;
     };
-    if tag_only(name) || names.iter().any(|(next, _)| list_continues(after, next)) {
-        return Call::Blocked;
-    }
-    let mut targets = Vec::<&Seat>::new();
-    for (_, seat) in names.iter().filter(|(other, _)| other == name) {
-        if !seat.named.is_agent {
-            return Call::Blocked;
-        }
-        // All spellings of one seat are adjacent, including duplicate aliases.
-        if seat.callable
-            && targets
-                .last()
-                .is_none_or(|s| s.named.member_id != seat.named.member_id)
-        {
-            targets.push(seat);
-        }
-    }
-    if targets.len() > 1 {
-        if !targets
+    if tag_only(name)
+        || names.iter().any(|(next, _)| list_continues(after, next))
+        || elsewhere
             .iter()
-            .all(|seat| product_names(seat.product.as_deref()).contains(&name.as_str()))
+            .flat_map(Named::names)
+            .any(|next| list_continues(after, &normalized(next)))
+    {
+        return Call::Original;
+    }
+
+    let mut targets: Vec<_> = names
+        .iter()
+        .filter(|(other, seat)| other == name && seat.named.is_agent)
+        .map(|(_, seat)| *seat)
+        .collect();
+    // Spellings of the same seat are adjacent, including duplicate aliases.
+    targets.dedup_by_key(|seat| seat.named.member_id);
+    let key = comparison_key(name);
+    for (other, seat) in &names {
+        if targets.is_empty() && !seat.named.is_agent {
+            continue;
+        }
+        let spelling = comparison_key(other);
+        if addressed_form(&key, &spelling)
+            || addressed_form(&spelling, &key)
+            || (key == spelling
+                && !targets
+                    .iter()
+                    .any(|t| t.named.member_id == seat.named.member_id))
         {
             return Call::Blocked;
         }
-        let chosen = targets.iter().any(|s| s.chosen);
-        targets.retain(|seat| if chosen { seat.chosen } else { seat.owned });
+    }
+
+    if targets.iter().any(|seat| seat.chosen) {
+        targets.retain(|seat| seat.chosen);
+    } else if targets.iter().any(|seat| seat.owned) {
+        targets.retain(|seat| seat.owned);
     }
     match targets.as_slice() {
+        [] => Call::Original,
         [seat] => Call::Name(seat.named.member_id),
         _ => Call::Blocked,
     }
-}
-
-/// Mask inert @s without joining words or moving a later name to the beginning.
-/// The quoted message itself is a separate row. This handles pasted text, too.
-fn tag_text(body: &str) -> String {
-    if !body.contains('@') {
-        return String::new();
-    }
-    let mut text = body.to_owned();
-    let mut until = 0;
-    let mut offset = 0;
-    for line in body.split_inclusive('\n') {
-        let end = offset + line.len();
-        let trimmed = line.trim_start();
-        if [
-            "-----Original Message-----",
-            "---------- Forwarded message",
-            "전달한 메시지",
-            "전달된 메시지",
-            "Fwd:",
-        ]
-        .iter()
-        .any(|header| trimmed.starts_with(header))
-        {
-            until = body.len();
-        }
-        if trimmed.starts_with('>') {
-            until = until.max(end);
-        }
-        let last_link = line.rfind("](");
-        for (i, c) in line.char_indices() {
-            let at = offset + i;
-            if at >= until {
-                let rest = &body[at..];
-                let close = match c {
-                    '`' if rest.starts_with("```") => Some(("```", "```")),
-                    '~' if rest.starts_with("~~~") => Some(("~~~", "~~~")),
-                    '`' => Some(("`", "`")),
-                    '“' => Some(("“", "”")),
-                    '「' => Some(("「", "」")),
-                    '『' => Some(("『", "』")),
-                    '«' => Some(("«", "»")),
-                    '"' => Some(("\"", "\"")),
-                    '‘' => Some(("‘", "’")),
-                    '[' if last_link.is_some_and(|pos| i < pos) => Some(("[", ")")),
-                    _ => None,
-                };
-                if let Some((open, close)) = close {
-                    let start = at + open.len();
-                    until = body[start..]
-                        .find(close)
-                        .map_or(body.len(), |n| start + n + close.len());
-                } else if rest.starts_with("https://")
-                    || rest.starts_with("http://")
-                    || rest.starts_with("www.")
-                {
-                    until = at + rest.find(char::is_whitespace).unwrap_or(rest.len());
-                }
-            }
-            if c == '@' && (at < until || is_address(&body[..at], &body[at + 1..])) {
-                text.replace_range(at..at + 1, " ");
-            }
-        }
-        offset = end;
-    }
-    text
 }
 
 #[cfg(test)]
@@ -312,7 +244,66 @@ mod tests {
             product: None,
             chosen: false,
             owned: false,
-            callable: true,
+        }
+    }
+
+    #[test]
+    fn forms_of_address_are_checked_in_both_directions() {
+        for ending in ["야", "아", "이야", "님", "씨", "さん", "ちゃん", "くん"] {
+            let longer = format!("코메토{ending}");
+            let mut seats = [seat(1, "코메토", &[]), seat(2, &longer, &[])];
+            assert_eq!(
+                room_call(&format!("{longer}, 확인"), &seats, &[]),
+                Call::Blocked,
+                "{ending}"
+            );
+            seats[1].named.is_agent = false;
+            assert_eq!(
+                room_call("코메토, 확인", &seats, &[]),
+                Call::Blocked,
+                "{ending}"
+            );
+        }
+    }
+
+    #[test]
+    fn product_and_alias_comparisons_ignore_case_spacing_width_and_composition() {
+        let mut helper = seat(1, "비서", &["Músa"]);
+        helper.product = Some("muse".into());
+        let mut seats = [
+            helper,
+            seat(
+                2,
+                "상대",
+                &["Ｍu SE　님", "ＭU\u{301} saちゃん", "뮤 즈 야"],
+            ),
+        ];
+        for line in [
+            "Ｍu SE　님, help",
+            "ＭU\u{301} saちゃん、確認",
+            "뮤 즈 야, 확인",
+        ] {
+            assert_eq!(room_call(line, &seats, &[]), Call::Blocked, "{line}");
+        }
+        seats[1].named.is_agent = false;
+        for line in ["Muse, help", "Músa, aide", "뮤즈야"] {
+            assert_eq!(room_call(line, &seats, &[]), Call::Blocked, "{line}");
+        }
+    }
+
+    #[test]
+    fn at_signs_always_use_the_original_message() {
+        let seats = [seat(1, "코메토", &[])];
+        for body in [
+            "코메토야, user@example.org",
+            "코메토야, `@민수`",
+            "코메토, @",
+            "“@민수",
+            "`@민수",
+            "Fwd: @민수",
+        ] {
+            assert_eq!(room_call(body, &seats, &[]), Call::Original, "{body}");
+            assert!(!might_call(body), "{body}");
         }
     }
 
@@ -373,34 +364,15 @@ mod tests {
             ("Cometto, tu peux vérifier ?", 1, "Cometto a répondu"),
             ("MuseBot, résume ça", 2, "« MuseBot, résume ça »"),
         ] {
-            assert!(might_call(yes), "{yes}");
-            if !yes.starts_with('@') {
-                assert!(
-                    seats.iter().any(|s| s.named.member_id.as_u128() == id
-                        && possible_opener(yes)(&s.named, s.product.as_deref())),
-                    "{yes}"
-                );
-            }
-            let actual = match room_call(yes, &seats) {
-                Call::Tags(tags)
-                    if crate::contains_mention(&tags, "muse2", "", Uuid::from_u128(2)) =>
-                {
+            let actual = match room_call(yes, &seats, &[]) {
+                Call::Original if crate::contains_mention(yes, "muse2", "", Uuid::from_u128(2)) => {
                     2
                 }
                 Call::Name(id) => id.as_u128(),
                 other => panic!("{yes}: {other:?}"),
             };
             assert_eq!(actual, id, "{yes}");
-            assert!(
-                matches!(
-                    room_call(no, &seats),
-                    Call::Original | Call::Blocked | Call::Tags(_)
-                ),
-                "{no}"
-            );
-            if let Call::Tags(tags) = room_call(no, &seats) {
-                assert!(!tags_somebody(&tags), "{no}");
-            }
+            assert!(!matches!(room_call(no, &seats, &[]), Call::Name(_)), "{no}");
         }
     }
 
@@ -417,7 +389,7 @@ mod tests {
             agent.product = Some(product.to_string());
             for words in [korean, latin] {
                 assert_eq!(
-                    room_call(words, std::slice::from_ref(&agent)),
+                    room_call(words, std::slice::from_ref(&agent), &[]),
                     Call::Name(agent.named.member_id),
                     "{words}"
                 );
@@ -432,10 +404,14 @@ mod tests {
             seat(2, "도담", &[]),
             seat(3, "May", &["봄", "林", "오늘"]),
         ];
+        for text in ["코메토야", "  MU\u{301}SA, bien", "코메토야, 도담아"] {
+            assert_eq!(
+                room_call(text, &seats, &[]),
+                Call::Name(Uuid::from_u128(1)),
+                "{text}"
+            );
+        }
         for text in [
-            "코메토야",
-            "  MU\u{301}SA, bien",
-            "코메토야, 도담아",
             "코메토, mail@example.com",
             "코메토, `@도담`",
             "코메토야\n> @도담",
@@ -443,14 +419,6 @@ mod tests {
             "코메토, “@도담”",
             "코메토야\n---------- Forwarded message ---------\n@도담",
             "코메토, https://example.org/@도담",
-        ] {
-            assert_eq!(
-                room_call(text, &seats),
-                Call::Name(Uuid::from_u128(1)),
-                "{text}"
-            );
-        }
-        for text in [
             "May, please",
             "봄아",
             "林、好",
@@ -470,7 +438,10 @@ mod tests {
             "전달한 메시지\n코메토야",
             "“그래” 코메토야",
         ] {
-            assert!(!matches!(room_call(text, &seats), Call::Name(_)), "{text}");
+            assert!(
+                !matches!(room_call(text, &seats, &[]), Call::Name(_)),
+                "{text}"
+            );
         }
     }
 }

@@ -336,7 +336,7 @@ pub(crate) async fn route_to_in_tx(
             .map(|agent| (agent, Addressing::Mention))
             .collect(),
         RoomCall::Blocked => Vec::new(),
-        _ => addressed_agents(&candidates, call.tags(send.body), dm_target),
+        RoomCall::Original => addressed_agents(&candidates, send.body, dm_target),
     };
     // ADR-0229 D1-6 · R12 (#7168): a name typed in a message addresses only an agent its author
     // may see — the roster's own verdict, asked before any refusal sentence or audit row could

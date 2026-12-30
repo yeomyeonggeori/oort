@@ -736,7 +736,6 @@ pub(crate) async fn record_call_in_tx(
     body: Option<&str>,
     reply_to_id: Option<Uuid>,
 ) -> Result<Vec<Uuid>, DbError> {
-    let body = body.map(|text| call.tags(text));
     let called = match call {
         crate::called::room::Call::Name(id) => Some(*id),
         _ => None,

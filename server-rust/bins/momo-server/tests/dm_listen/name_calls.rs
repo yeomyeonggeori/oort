@@ -122,7 +122,6 @@ async fn namesake_and_inert_text_never_wake_an_agent() {
     for body in [
         "“코메토야, 도와줘”",
         "> 코메토야\n코메토야",
-        "`@oort-helper`",
         "코메토야 @nobody",
         "코메토가 알려 줬어",
     ] {
@@ -145,7 +144,7 @@ async fn namesake_and_inert_text_never_wake_an_agent() {
     check(
         &w,
         w.say(&w.me, w.channel, None, "코메토야, `@nobody`").await,
-        Some(w.helper),
+        None,
     )
     .await;
 }
@@ -288,4 +287,171 @@ async fn a_folded_name_call_keeps_its_addressee_after_a_change_of_speaker() {
     w.turn(room, Some(other)).await;
     w.delete(&w.me, trigger).await;
     check(&w, folded, Some(first)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_list_includes_visible_agents_outside_the_room() {
+    let w = setup(false).await;
+    let outside = seed_agent(&w.su, w.workspace, "도담", w.me.id).await;
+    for body in ["코메토, 도담 중에 누가 해?", "코메토, 도담, 안녕"] {
+        check(&w, w.say(&w.me, w.channel, None, body).await, None).await;
+    }
+    check(
+        &w,
+        w.say(&w.me, w.channel, None, "코메토, 도담한테 물어봐")
+            .await,
+        Some(w.helper),
+    )
+    .await;
+    w.sql(&format!("UPDATE agent SET invocation_scope='owner_only', subscription_harness='codex', personal_agent=true WHERE member_id='{outside}'")).await;
+    check(
+        &w,
+        w.say(&w.mate, w.channel, None, "코메토, 도담 중에 누가 해?")
+            .await,
+        Some(w.helper),
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_product_is_chosen_before_checking_availability() {
+    let w = setup(false).await;
+    let mine = muse(&w, w.me.id).await;
+    let other = muse(&w, w.mate.id).await;
+    w.sql(&format!(
+        "INSERT INTO agent_profile (workspace_id,agent_member_id,updated_by,paused)
+         VALUES ('{}','{mine}','{}',true)
+         ON CONFLICT (agent_member_id) DO UPDATE SET paused=true",
+        w.workspace, w.me.id
+    ))
+    .await;
+    let room = w.channel;
+    check(&w, w.say(&w.me, room, None, "뮤즈야").await, None).await;
+    w.turn(room, Some(mine)).await;
+    check(&w, w.say(&w.mate, room, None, "뮤즈야").await, None).await;
+    w.turn(room, Some(other)).await;
+    check(&w, w.say(&w.me, room, None, "뮤즈야").await, Some(other)).await;
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn shared_display_names_use_the_same_order_as_products() {
+    let w = setup(false).await;
+    let mine = seed_agent(&w.su, w.workspace, "도담", w.me.id).await;
+    let other = seed_agent(&w.su, w.workspace, "도담", w.mate.id).await;
+    let room = seed_channel(&w.su, w.workspace, &[w.me.id, w.mate.id, mine, other]).await;
+    check(&w, w.say(&w.me, room, None, "도담아").await, Some(mine)).await;
+    w.turn(room, Some(other)).await;
+    check(&w, w.say(&w.me, room, None, "도담아").await, Some(other)).await;
+}
+
+// Fresh threads keep a previous waiting turn from folding the next reply into it.
+// Compare the same members, including the human's inbox and unread badge. Only the
+// per-send identifiers in the audit detail differ between the two rooms.
+async fn reply_outcome(w: &World, body: &str) -> Value {
+    let room = seed_channel(&w.su, w.workspace, &[w.me.id, w.mate.id, w.helper]).await;
+    let root = w.written(w.helper, room, None, "진행할까요?").await;
+    let id = w.say(&w.me, room, Some(root), body).await;
+    sqlx::query_scalar(
+        "SELECT jsonb_build_object(
+            'runs', (SELECT jsonb_agg(jsonb_build_array(agent_member_id,status,input->'addressing',called_via) ORDER BY agent_member_id)
+                     FROM agent_run WHERE trigger_message_id=m.id),
+            'badge', (SELECT mention_count FROM read_state WHERE channel_id=m.channel_id AND member_id=$2),
+            'inbox', (SELECT jsonb_agg(jsonb_build_array(kind,reasons) ORDER BY kind) FROM inbox_item
+                      WHERE message_id=m.id AND member_id=$2),
+            'mentions', m.props->'mention_member_ids',
+            'audits', (SELECT jsonb_agg(jsonb_build_array(action,actor_member_id,subject_member_id,target_type,
+                       detail - ARRAY['channel_id','message_id','run_id','idempotency_key']) ORDER BY action,subject_member_id)
+                       FROM audit_log WHERE target_id=m.id),
+            'listen', EXISTS(SELECT FROM dm_listen_due WHERE last_message_id=m.id)
+         ) FROM message m WHERE id=$1"
+    ).bind(id).bind(w.mate.id).fetch_one(&w.su).await.unwrap()
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn non_calls_have_identical_results_with_the_switch_on_and_off() {
+    let mut w = setup(true).await;
+    let mut results = Vec::new();
+    let mut saw_badge = false;
+    let mut saw_thread = false;
+    for body in [
+        "그대로 해 줘",
+        "@민수 확인해 줘",
+        "@oort-helper 확인해 줘",
+        "@민수 @oort-helper",
+        "코메토야, @민수",
+        "코메토야, @unknown",
+        "코메토야, mail@example.org",
+        "메일은 mail@example.org",
+        "코메토야 @",
+        "문자 @ 하나",
+        "(@민수)",
+        "(@oort-helper)",
+        "[괄호] @민수",
+        "[메모](https://example.org) @민수",
+        "[@민수](https://example.org)",
+        "https://example.org/@민수",
+        "www.example.org/@oort-helper",
+        "> @민수",
+        "> @oort-helper\n그대로",
+        "“@민수”",
+        "‘@oort-helper’",
+        "「@민수」",
+        "『@oort-helper』",
+        "« @민수 »",
+        "\"@민수\"",
+        "\"확인 @민수",
+        "“확인 @oort-helper",
+        "`확인 @민수",
+        "`@민수`",
+        "`@oort-helper`",
+        "```\n@민수\n```",
+        "```\n@oort-helper",
+        "~~~\n@민수\n~~~",
+        "코메토야, `@민수`",
+        "코메토야, `@unknown`",
+        "Fwd: @민수",
+        "-----Original Message-----\n@oort-helper",
+        "전달한 메시지\n@민수",
+        "---------- Forwarded message ---------\n@민수",
+        "전달된 메시지\n@oort-helper",
+        "“코메토야, 봐 줘”",
+        "코메토가 썼어",
+        "코메토, 민수 중에 누가 해?",
+    ] {
+        results.push((body, reply_outcome(&w, body).await));
+    }
+    w.base = start_api(momo_app_pool_with_max(4).await, |s| s.with_dm_listen(true)).await;
+    let mut differences = Vec::new();
+    for (body, enabled) in results {
+        let disabled = reply_outcome(&w, body).await;
+        saw_badge |= disabled["badge"] == 1;
+        saw_thread |= disabled["runs"][0][2] == "thread_reply";
+        if enabled != disabled {
+            differences.push((body, enabled, disabled));
+        }
+    }
+    assert!(differences.is_empty(), "{differences:#?}");
+    assert!(saw_badge && saw_thread);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn overlapping_forms_of_address_stay_quiet_in_a_thread() {
+    let w = setup(false).await;
+    let longer = seed_agent(&w.su, w.workspace, "코메토야", w.me.id).await;
+    let room = seed_channel(&w.su, w.workspace, &[w.me.id, w.helper, longer]).await;
+    let root = w.written(w.helper, room, None, "확인할까요?").await;
+    for body in ["코메토야, 확인해 줘", "코메토, 확인해 줘"] {
+        check(&w, w.say(&w.me, room, Some(root), body).await, None).await;
+    }
+    let person = seed_member(&w.su, w.workspace, "human", "코메토야", "member").await;
+    let room = seed_channel(&w.su, w.workspace, &[w.me.id, w.helper, person]).await;
+    let root = w.written(w.helper, room, None, "확인할까요?").await;
+    for body in ["코메토야, 확인해 줘", "코메토, 확인해 줘"] {
+        check(&w, w.say(&w.me, room, Some(root), body).await, None).await;
+    }
 }
