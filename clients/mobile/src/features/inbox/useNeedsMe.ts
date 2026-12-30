@@ -1,4 +1,5 @@
 import {decidableApprovalIds} from '@momo/core/features/approvals/canDecide';
+import {unreadAgentArrivalIds} from '@momo/core/features/hostedAgents/inviteNotices';
 import {needsMe, waitingNoticeIds, waitingSignalIds, type NeedsMe} from '@momo/core/features/inbox/needsMe';
 import type {FeedItem} from '@momo/core/features/inbox/model';
 import type {ServerWorkArrival, ServerWorkConfirmation} from '@momo/core/features/inbox/serverInbox';
@@ -10,6 +11,7 @@ import {useMemo} from 'react';
 
 import {MINUTE_MS, useNow} from '../../lib/useNow';
 import {useSession} from '../../session/useSession';
+import {useAgentArrivals} from '../hostedAgents/useInviteNotices';
 import {useOpenReports} from '../moderation/useOpenReports';
 import {memberFor} from '@momo/core/features/workspace/directory';
 import {useChannels, useDirectory, useReadStates} from '../workspace/queries';
@@ -46,6 +48,8 @@ export function needsMeFrom(sources: {
   /** 나에게 온 업무(#8202). 접혀서 안 보이는 줄도 센다. */
   arrivals?: readonly ServerWorkArrival[];
   unreadMentions: number;
+  /** 아직 안 읽은 「초대를 받고 들어왔어요」(#8079 · #8126). 인박스의 줄과 같은 읽기다. */
+  unreadArrivalIds?: readonly string[];
   /** 처리함에 열려 있는 신고. */
   openReports?: number;
   /** 인박스의 「처리할 일」에 서는 신호와 팀 기억 알림. 줄과 같은 판정으로 고른 id다(#8126). */
@@ -58,6 +62,7 @@ export function needsMeFrom(sources: {
     waitingPaneIds: [],
     unreadMentions: sources.unreadMentions,
     workArrivalKeys: sources.arrivals?.map(workArrivalKey),
+    unreadArrivalIds: sources.unreadArrivalIds,
     openReports: sources.openReports,
     signalIds: sources.signalIds,
     noticeIds: sources.noticeIds,
@@ -122,16 +127,27 @@ export function usePhoneNeedsMe(): PhoneNeedsMe {
   // 두 자리가 한 번만 묻는다.
   const needsAction = useNeedsAction(isSurfaceProvided('approvals'));
   const {rows: confirmations, seats, arrivals} = useWorkConfirmations();
+  const agentArrivals = useAgentArrivals();
   const unreadMentions = useMentionCount();
   const readStates = useReadStates(workspaceId);
   const homeUnread = hasUnread(readStates.data ?? []);
   const {count: reports} = useOpenReports();
   return useMemo(
     () => ({
-      ...needsMeFrom({approvalItems: needsAction.items, seatIds: seats?.map(row => `seat:${row.seatRequestId}`), confirmations, arrivals, unreadMentions, openReports: reports, signalIds, noticeIds}),
+      ...needsMeFrom({
+        approvalItems: needsAction.items,
+        seatIds: seats?.map(row => `seat:${row.seatRequestId}`),
+        confirmations,
+        arrivals,
+        unreadMentions,
+        unreadArrivalIds: unreadAgentArrivalIds(agentArrivals),
+        openReports: reports,
+        signalIds,
+        noticeIds,
+      }),
       homeUnread,
       reports,
     }),
-    [needsAction.items, confirmations, seats, arrivals, unreadMentions, homeUnread, reports, signalIds, noticeIds],
+    [needsAction.items, confirmations, seats, arrivals, agentArrivals, unreadMentions, homeUnread, reports, signalIds, noticeIds],
   );
 }

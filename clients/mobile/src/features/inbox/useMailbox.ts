@@ -47,6 +47,7 @@ import {
   type MailboxFilter,
 } from '@momo/core/features/inbox/mailbox';
 import {
+  focusManager,
   useQueries,
   useQueryClient,
   type InfiniteData,
@@ -54,6 +55,7 @@ import {
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNow} from '../../lib/useNow';
 import {invalidateAndReport} from '../../query/invalidateReport';
+import {useRealtime} from '../../realtime/RealtimeProvider';
 import {useSession} from '../../session/useSession';
 import {useConnectionGates} from '../connection/useConnectionGates';
 import {useChannels, useReadStates} from '../workspace/queries';
@@ -76,8 +78,9 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 //               모은다. 읽은 멘션은 못 보여 주는 한계가 있다.
 //
 // 어느 쪽인지는 세션 동안 **한 번만** 묻는다. 404만 「없는 서버」고 5xx·네트워크 오류는
-// 장애로 보여 준다. 폰은 개인 채널 구독이 아직 없다(`subscribeInbox` 미연결): 화면이
-// 보이게 될 때·앱이 앞으로 돌아올 때(`InboxScreen`)와 당겨서 새로고침할 때 다시 읽는다.
+// 장애로 보여 준다. 인박스가 보이는 동안에는 개인 채널 구독(`subscribeInbox`, 웹과 같은
+// 250ms 묶기)으로 새 글·읽음 신호를 듣고, 안 보이는 동안에는 가만히 두었다가 다시 보일 때·
+// 앱이 앞으로 돌아올 때(`InboxScreen`)와 당겨서 새로고침할 때 다시 읽는다.
 // 대기 중 승인은 어느 쪽에서나 따로 합친다(서버 투영에 저장되지 않는 상태 사실, D2).
 //
 // ## 점은 두 사실을 합쳐 정한다 (#5331)
@@ -99,6 +102,7 @@ const THREAD_CHANNEL_CAP = 12;
 const THREAD_PAGE = 50;
 const THREAD_ROOT_CAP = 10;
 const STALE_MS = 15_000;
+const INBOX_REALTIME_DEBOUNCE_MS = 250;
 
 export type MailboxSource = 'probing' | 'server' | 'composed';
 
@@ -343,11 +347,44 @@ export function useInboxSurface(enabled: boolean) {
   });
 }
 
+/** 개인 채널 신호(`inbox_item.*`)를 받으면 목록을 다시 조회한다. 웹 `useMailbox.ts`와 같은 규칙이다(#8126). */
+function useInboxRealtime(enabled: boolean): void {
+  const {member, workspaceId} = useSession();
+  const {rail, subscriptionsWanted} = useRealtime();
+  const client = useQueryClient();
+  const selfId = member.id;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!enabled || !subscriptionsWanted || !rail?.subscribeInbox) return undefined;
+    // 글이 몰아서 오거나 재접속 때 지난 신호가 한꺼번에 재생되면 한 번의 조회로 합친다.
+    const refresh = () => {
+      if (!focusManager.isFocused()) return;
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        if (!focusManager.isFocused()) return;
+        void client.invalidateQueries({queryKey: ['inbox', workspaceId]});
+      }, INBOX_REALTIME_DEBOUNCE_MS);
+    };
+    const off = rail.subscribeInbox(selfId, {
+      onEvent: refresh,
+      onResync: refresh,
+    });
+    return () => {
+      off();
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = null;
+    };
+  }, [enabled, subscriptionsWanted, rail, selfId, workspaceId, client]);
+}
+
 export function useMailbox(
   enabled: boolean,
   filter: MailboxFilter = 'all',
   displayFilter?: string,
   active = true,
+  visible = active,
 ): Mailbox {
   const formatMessage = useFormatMessage();
   const {member, workspaceId} = useSession();
@@ -454,6 +491,7 @@ export function useMailbox(
   const surface = useInboxSurface(enabled);
   const absent = surface.data === 'absent';
   const serverOn = enabled && !absent && (surface.data === 'present' || (surface.isError && !surface.denied));
+  useInboxRealtime(enabled && visible && surface.data === 'present');
   const nowMs = useNow();
   const readStates = useReadStates(workspaceId);
 

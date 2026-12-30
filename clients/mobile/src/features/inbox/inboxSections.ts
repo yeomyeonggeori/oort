@@ -281,22 +281,22 @@ export function startOfLocalDayMs(nowMs: number): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-export interface DayPartition {
-  today: MailboxEntry[];
-  earlier: MailboxEntry[];
+export interface DayPartition<T = MailboxEntry> {
+  today: T[];
+  earlier: T[];
 }
 
 /**
  * 메시지 항목(처리할 일 제외)을 로컬 달력 기준 「오늘」과 「어제 · 이전」으로 나눈다(AC2 · Q8 가).
  * 같은 대화의 서로 다른 항목도 합치지 않고 각각 1줄씩 유지한다. 에이전트가 든 대화만 이미 한 줄로 접혀서 온다(`foldAgentTalks`, #8126).
  */
-export function partitionMessagesByDay(
-  entries: readonly MailboxEntry[],
+export function partitionMessagesByDay<T extends {kind: string; atMs: number}>(
+  entries: readonly T[],
   nowMs: number,
-): DayPartition {
+): DayPartition<T> {
   const todayStart = startOfLocalDayMs(nowMs);
-  const today: MailboxEntry[] = [];
-  const earlier: MailboxEntry[] = [];
+  const today: T[] = [];
+  const earlier: T[] = [];
 
   for (const entry of entries) {
     if (entry.kind === 'task') continue;
