@@ -1,0 +1,6 @@
+{
+  "name": "momo-launch-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module (#8097). The night sky and the comet that open the app: laid over the window natively before React Native draws, so a busy JavaScript thread cannot make them stutter. No JS entry point on purpose: callers use src/boot/launchSky.ts."
+}

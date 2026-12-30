@@ -5,6 +5,7 @@ import {
   type ImageSourcePropType, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 
+import {LAUNCH_VIEW} from '../../../boot/launchSky';
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../../design/atoms';
 import {CONV_ICONS, HOME_ICONS} from '../../../design/icons';
 import {LiftedPressable} from '../../../design/LiftedPress';
@@ -226,6 +227,7 @@ export function HomePane({
         contentContainerStyle={[styles.content, {paddingBottom: clearance}]}
         refreshControl={refreshControl}
         {...scrollProps}
+        nativeID={LAUNCH_VIEW.rows}
         testID={`home-list-${pane}`}
       />
       </HomeLive.Provider>

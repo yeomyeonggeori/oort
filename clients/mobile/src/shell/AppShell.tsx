@@ -661,7 +661,7 @@ export function Shell({
     nav.teamMemoryGrants ||
     nav.workspacePage !== null;
   coveredRef.current = covered;
-  // 앱을 켠 코메토가 뛰어들 자리(#8097): 부르기 칸의 얼굴이 코메토이고, 줄의 칸이 다 정해졌고, 아무것도 덮지 않았을 때만이다. 「시키기」 층이 뛰어나오는 자리와 같다.
+  // 앱을 켠 혜성이 앉을 자리(#8097): 부르기 칸의 얼굴이 코메토이고, 줄의 칸이 다 정해졌고, 아무것도 덮지 않았을 때만이다. 「시키기」 층이 뛰어나오는 자리와 같다.
   const summonSlots = barSlots(work, summon !== null);
   const summonAt = summonCenter(screen.width, screen.height, summonSlots);
   const cometto = summon !== null && summon !== 'pending' && isDefaultIdentity(summon.agent);
