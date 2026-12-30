@@ -45,7 +45,12 @@ import {
   type MailboxEntry,
   type MailboxFilter,
 } from "@momo/core/features/inbox/mailbox";
-import { findAgentArrivalLine, type AgentInviteNotice } from "@momo/core/features/hostedAgents/inviteNotices";
+import {
+  findAgentArrivalLineBounded,
+  unreadAgentArrivalIds,
+  visibleAgentArrivals,
+  type AgentInviteNotice,
+} from "@momo/core/features/hostedAgents/inviteNotices";
 import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
 import { mailboxSource, mailboxSourceLine } from "@momo/core/features/inbox/source";
 import {
@@ -187,9 +192,6 @@ const INBOX_LIST_PX = 352;
 // 눌렸다(#5754). 문턱은 자리 608 = 사이드바를 편 창 940이다(창 900×600 · 사이드바 펼침은 한 칸).
 const INBOX_DETAIL_FLOOR_PX = 256;
 const INBOX_SPLIT_MIN_PX = INBOX_LIST_PX + INBOX_DETAIL_FLOOR_PX;
-
-/** 도착 줄을 찾는 동안 누른 사람을 세워 두는 가장 긴 때. 넘으면 채널만 연다. */
-const ARRIVAL_LOOKUP_MS = 1_500;
 
 /** 이 상자의 폭이 두 칸에 모자란가. 폭을 모르면(0 · ResizeObserver 없음) 모자라다고 하지 않는다. */
 function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
@@ -489,27 +491,26 @@ export function InboxRoute() {
   const arrivals = useAgentArrivals();
   const readNotices = useReadInviteNotices();
   const arrivalsHere = filter === "all" || filter === "unread";
-  const unreadArrivals = arrivals.filter((notice) => !notice.read);
+  const unreadArrivalIds = unreadAgentArrivalIds(arrivals);
   const arrivalRows = useMemo<ArrivalRow[]>(() => {
-    if (!arrivalsHere) return [];
-    // 아직 다 읽지 않은 목록의 끝보다 오래된 읽은 줄은 「더 보기」가 그 자리를 채울 때 선다.
-    const oldest = mailbox.hasMore ? (mailbox.entries.at(-1)?.atMs ?? 0) : 0;
-    return arrivals
-      .filter((notice) => !notice.read || (filter === "all" && notice.createdAtMs >= oldest))
-      .map((notice) => ({
-        kind: "arrival",
-        key: notice.id,
-        member: memberFor(context.directory, notice.agentMemberId) ?? null,
-        actor: actorToken(context.actorFor(notice.agentMemberId)),
-        actorIsAgent: true,
-        sourceLine: mailboxSourceLine(mailboxSource("mention", context.placeFor(notice.channelId), false), formatMessage),
-        preview: formatMessage("hostedAgents.invite.enteredNotice"),
-        atMs: notice.createdAtMs,
-        timeLabel: relativeLabel(formatMessage, notice.createdAtMs, Date.now()),
-        unread: !notice.read,
-        unreadCount: notice.read ? 0 : 1,
-      }));
-  }, [arrivals, arrivalsHere, context, filter, formatMessage, mailbox.entries, mailbox.hasMore]);
+    return visibleAgentArrivals(arrivals, {
+      filter,
+      hasMore: mailbox.hasMore,
+      oldestEntryAtMs: mailbox.entries.at(-1)?.atMs,
+    }).map((notice) => ({
+      kind: "arrival",
+      key: notice.id,
+      member: memberFor(context.directory, notice.agentMemberId) ?? null,
+      actor: actorToken(context.actorFor(notice.agentMemberId)),
+      actorIsAgent: true,
+      sourceLine: mailboxSourceLine(mailboxSource("mention", context.placeFor(notice.channelId), false), formatMessage),
+      preview: formatMessage("hostedAgents.invite.enteredNotice"),
+      atMs: notice.createdAtMs,
+      timeLabel: relativeLabel(formatMessage, notice.createdAtMs, Date.now()),
+      unread: !notice.read,
+      unreadCount: notice.read ? 0 : 1,
+    }));
+  }, [arrivals, context, filter, formatMessage, mailbox.entries, mailbox.hasMore]);
   // 누르면 읽은 것이 되고, 그 채널의 도착 줄(「내보내기」가 선 자리)로 간다. 줄을 못 찾아도 채널은 연다.
   const openingArrival = useRef(false);
   const mounted = useRef(true);
@@ -523,10 +524,7 @@ export function InboxRoute() {
     async (notice: AgentInviteNotice) => {
       if (openingArrival.current) return;
       openingArrival.current = true;
-      const line = await Promise.race([
-        findAgentArrivalLine(session.member.workspaceId, notice).catch(() => null),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), ARRIVAL_LOOKUP_MS)),
-      ]);
+      const line = await findAgentArrivalLineBounded(session.member.workspaceId, notice);
       openingArrival.current = false;
       // 떠날 때 적는다: 먼저 적으면 「안 읽음」 탭에서 누른 줄이 손 밑에서 사라진 채 기다린다. 적지 못했으면 다시 안 읽음으로 선다.
       if (!notice.read && !offline) void readNotices([notice.id]).catch(() => undefined);
@@ -541,7 +539,7 @@ export function InboxRoute() {
     if (isServer) {
       // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다. 「두 번 쓰였어요」는 답해야 닫히므로 여기서 읽지 않는다.
       setReadError(null);
-      const seen = arrivalsHere ? arrivals.flatMap((notice) => (notice.read ? [] : [notice.id])) : [];
+      const seen = arrivalsHere ? unreadArrivalIds : [];
       void Promise.all([markAllServerRead(mailFilter ?? "all"), readNotices(seen)]).catch(() => {
         setReadError(formatMessage("inbox.error.markAllRead"));
       });
@@ -550,14 +548,14 @@ export function InboxRoute() {
     for (const channel of unreadChannels) {
       void markMentionsRead(channel.channelId, channel.seq);
     }
-  }, [arrivals, arrivalsHere, mailFilter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadChannels]);
+  }, [arrivalsHere, mailFilter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadArrivalIds, unreadChannels]);
 
   // 서버 경로는 읽어 온 쪽만 알 수 있어서 종류별 수를 지어내지 않는다. 서버가 센
   // 전체 안 읽음 수(와 이 목록에 함께 서는 들어온 에이전트)만 「전체」·「안 읽음」에 쓴다.
   const serverUnread =
-    mailbox.serverUnreadCount === null && unreadArrivals.length === 0
+    mailbox.serverUnreadCount === null && unreadArrivalIds.length === 0
       ? undefined
-      : (mailbox.serverUnreadCount ?? 0) + unreadArrivals.length;
+      : (mailbox.serverUnreadCount ?? 0) + unreadArrivalIds.length;
   const tabCounts: Partial<Record<(typeof tabs)[number], number>> = isServer
     ? {
         all: serverUnread,

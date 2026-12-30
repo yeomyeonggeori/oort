@@ -839,14 +839,14 @@ function Author({
         {overrideName ?? parts.name}
       </Text>
       {mark}
-      {overrideName === undefined && parts.handle ? (
+      {overrideName === undefined && !owner && parts.handle ? (
         <Text style={styles.authorHandle} numberOfLines={1}>
           {parts.handle}
         </Text>
       ) : null}
       {owner ? (
         <Text style={styles.authorMeta} numberOfLines={1}>
-          {formatMessage('chat.row.owner', {name: owner})}
+          {formatMessage('timeline.message.managedBy', {name: owner})}
         </Text>
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
@@ -5476,14 +5476,14 @@ export function WorkingRow({
             numberOfLines={1}>
             {parts.name}
           </Text>
-          {parts.handle ? (
+          {!owner && parts.handle ? (
             <Text style={styles.authorHandle} numberOfLines={1}>
               {parts.handle}
             </Text>
           ) : null}
           {owner ? (
             <Text style={styles.authorMeta} numberOfLines={1}>
-              {formatMessage('chat.row.owner', {name: owner})}
+              {formatMessage('timeline.message.managedBy', {name: owner})}
             </Text>
           ) : null}
         </View>
