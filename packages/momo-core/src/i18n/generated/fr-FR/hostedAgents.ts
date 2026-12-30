@@ -751,7 +751,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Autoriser les membres à connecter leurs propres agents externes"
+      "value": "Autoriser les membres à connecter des agents externes « Moi seulement »"
     }
   ],
   "hostedAgents.entry.request": [
@@ -1510,7 +1510,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.scopeEnableInSettings": [
     {
       "type": 0,
-      "value": "Activer dans les réglages de l’espace"
+      "value": "Activer dans les réglages de l’espace de travail"
     }
   ],
   "hostedAgents.invite.scopePersonal": [

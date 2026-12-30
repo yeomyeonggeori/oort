@@ -63,7 +63,7 @@ describeCloseContract({
 describe('목록', () => {
   it('이름과 지금 보는 곳의 표시가 서고, 하나뿐이어도 열린다', () => {
     open(accountsDoor({accounts: three}));
-    expect(row(1)).toHaveTextContent('아침상자');
+    expect(within(row(1)).getByText('아침상자')).toBeTruthy();
     expect(row(1).props.accessibilityState).toMatchObject({selected: true});
     expect(row(2).props.accessibilityState).toMatchObject({selected: false});
     expect(screen.getAllByTestId('workspace-chosen', {includeHiddenElements: true})).toHaveLength(1);

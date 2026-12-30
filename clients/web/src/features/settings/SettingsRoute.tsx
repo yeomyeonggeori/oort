@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useSession } from "@/app/session";
 import { useSurfaceProvidedPredicate } from "@/features/capabilities/useSurfaceProvided";
 import { currentQueryClient } from "@/app/queryClient";
@@ -67,10 +67,20 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 
 export function SettingsRoute() {
   const { session, workspaceId } = useSession();
+  const location = useLocation();
   const navigate = useNavigate();
   // ?section=updates lets the sidebar badge (and a bug report) land on one
   // panel instead of "open 설정 and click the fourth item".
   const [params] = useSearchParams();
+  const requestedFocus = params.get("focus");
+  const lastLocationKey = useRef(location.key);
+  const [focusTarget, setFocusTarget] = useState<string | null>(() => requestedFocus);
+  useEffect(() => {
+    if (lastLocationKey.current === location.key) return;
+    lastLocationKey.current = location.key;
+    setFocusTarget(requestedFocus);
+  }, [location.key, requestedFocus]);
+  const clearFocusTarget = useCallback(() => setFocusTarget(null), []);
   // 걸러진 목록의 정본은 `settingsNav` 다 (R2 M-R2-1). 이 화면이 자기 필터를
   // 들고 있는 동안, 그 목록으로 문을 세울지 정하는 쪽(결과 카드·팔레트)은
   // 원표를 읽고 있었고 그래서 `updates`·`code` 에 문이 섰다.
@@ -245,7 +255,10 @@ export function SettingsRoute() {
     if (item.link === "ai-hub") navigate(aiHubSection("accounts").path);
     else if (item.link === "memory-settings") {
       navigate(MEMORY_SETTINGS_PATH, { state: memorySettingsLinkState("settings") });
-    } else setSection(item.id);
+    } else {
+      setFocusTarget(null);
+      setSection(item.id);
+    }
   }
 
   const current = sections.find((item) => item.id === section) ?? sections[0];
@@ -317,6 +330,8 @@ export function SettingsRoute() {
             memberId={session.member.id}
             workPolicy={workPolicy}
             fromProject={params.get("project")}
+            focusTarget={focusTarget}
+            onFocusHandled={clearFocusTarget}
           />
         </RenderErrorBoundary>
       </SettingsShell>
@@ -337,6 +352,8 @@ function SectionPage({
   memberId,
   workPolicy = false,
   fromProject,
+  focusTarget,
+  onFocusHandled,
 }: {
   section: SettingsSectionId;
   offline: boolean;
@@ -345,6 +362,9 @@ function SectionPage({
   workPolicy?: boolean;
   /** `?section=devTools&project=`: 프로젝트 화면이 건넨 프로젝트(#8202). */
   fromProject: string | null;
+  /** `?section=workspace&focus=`: 링크로 들어왔을 때 맞출 카드(#8092). */
+  focusTarget: string | null;
+  onFocusHandled: () => void;
 }) {
   switch (section) {
     case "profile":
@@ -377,7 +397,14 @@ function SectionPage({
     case "myReports":
       return <MyReportsSection />;
     case "workspace":
-      return <WorkspaceSection workspaceId={workspaceId} offline={offline} />;
+      return (
+        <WorkspaceSection
+          workspaceId={workspaceId}
+          offline={offline}
+          focusTarget={focusTarget}
+          onFocusHandled={onFocusHandled}
+        />
+      );
     case "members":
       return <InviteSection workspaceId={workspaceId} offline={offline} />;
     // No `offline` prop: 사용량 is a read, and the realtime rail being down says nothing

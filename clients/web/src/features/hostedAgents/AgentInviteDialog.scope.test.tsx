@@ -275,16 +275,17 @@ describe("초대 창의 「누가 부르나요 · 팀 모두 / 나만」 (#8092)
     expect(server.create.mock.calls[0]?.[5]).toBe("personal");
   });
 
-  it("canRegister가 거짓이면 나만 줄이 잠기고 「공간 설정에서 켜기」가 공간 설정을 연다", async () => {
+  it("canRegister가 거짓이면 나만 줄이 잠기고 「워크스페이스 설정에서 켜기」가 스위치 자리로 연다", async () => {
     server.canRegister.mockResolvedValue(false);
     const onClose = vi.fn();
     await mountInvite({ onClose });
     await openScopeMenu();
     const personalItem = one("agent-invite-scope-personal")!;
     expect(personalItem.getAttribute("aria-disabled")).toBe("true");
+    expect(one("agent-invite-scope-settings")!.textContent).toContain("워크스페이스 설정에서 켜기");
     await press("agent-invite-scope-settings");
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(one("router-location")!.textContent).toBe("/settings?section=workspace");
+    expect(one("router-location")!.textContent).toBe("/settings?section=workspace&focus=member-registration");
   });
 
   it("400 invalid_request가 와도 칸을 빼고 다시 보내지 않는다", async () => {
