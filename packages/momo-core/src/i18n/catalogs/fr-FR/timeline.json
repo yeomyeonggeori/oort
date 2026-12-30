@@ -205,6 +205,8 @@
   "timeline.approval.approve": "Approuver",
   "timeline.approval.reject": "Refuser",
   "timeline.approval.sending": "Envoi",
+  "timeline.requestBundle.approvedBy": "Approbation de {name}",
+  "timeline.requestBundle.ask": "Autoriser cette action ? {action}",
   "timeline.requestBundle.openDecision": "Ouvrir pour décider",
   "timeline.requestBundle.waitingNamed": "En attente de l’approbation de {name}",
   "timeline.requestBundle.waitingAdmin": "En attente de l’approbation d’un administrateur",

@@ -158,7 +158,8 @@ describe("대화 곁의 자리", () => {
     }))! as AgentApprovalCard;
 
   it("글을 고정하자는 카드: 말과 이름만 비우고, 그 글로 가는 문과 결정 단추는 남는다", async () => {
-    await masked(<AgentCard card={pinProposal()} directory={directory} viewerMemberId={ME} />, [MARK.body, MARK.name], {
+    // 되돌릴 수 있다고 서버가 말한 일만 카드에서 바로 정한다(#8126). 고정은 그런 일이다.
+    await masked(<AgentCard card={{ ...pinProposal(), isReversible: true }} directory={directory} viewerMemberId={ME} />, [MARK.body, MARK.name], {
       act: () => document.querySelectorAll("details").forEach((details) => { details.open = true; fireEvent(details, new Event("toggle")); }),
     });
     expect(document.body.textContent).toContain(HIDDEN);

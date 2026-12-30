@@ -103,7 +103,7 @@ describe("every other bundle card keeps the sentence it had (#4914)", () => {
   });
   it("a card with a failure code that still waits for a decision keeps asking and says no failure line", () => {
     const view = draw(closedCard({ code: "assembly_busy", status: "pending" }), AS_MEMBER);
-    expect(view.getByTestId("approval-approve")).toBeTruthy();
+    expect(view.getByRole("button", { name: "열어서 결정" })).toBeTruthy();
     expect(view.queryByTestId("request-bundle-result")).toBeNull();
     expect(within(view.container).queryByText("지금 다른 그림을 처리하고 있어요. 잠시 뒤에 다시 해 주세요")).toBeNull();
   });

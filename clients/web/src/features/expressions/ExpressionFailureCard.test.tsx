@@ -75,8 +75,8 @@ describe("the request loop's failure card for a generated or assembled picture",
   });
   it("is the same card that still offers the decision while it waits, so the missing buttons mean something", () => {
     const view = draw(failureMessage("assembly_busy", "pending"));
-    expect(view.getByTestId("approval-approve")).toBeTruthy();
-    expect(view.getByTestId("approval-reject")).toBeTruthy();
+    // 그림을 봐야 정하는 일이라 서버는 되돌릴 수 있다고도, 바로 정해도 된다고도 말하지 않는다. 카드의 단추는 「열어서 결정」 하나다(#8126).
+    expect(view.getByRole("button", { name: "열어서 결정" })).toBeTruthy();
     expect(within(view.container).queryByText("지금 다른 그림을 처리하고 있어요. 잠시 뒤에 다시 해 주세요")).toBeNull();
   });
   it("stands with the measured size on the card, and shows that size as a number nowhere", () => {

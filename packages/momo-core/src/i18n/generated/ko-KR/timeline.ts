@@ -5426,6 +5426,26 @@ export const catalog: MessageCatalog = {
       "value": "승인 요청"
     }
   ],
+  "timeline.requestBundle.approvedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 승인"
+    }
+  ],
+  "timeline.requestBundle.ask": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": ", 승인할까요?"
+    }
+  ],
   "timeline.requestBundle.cancelled": [
     {
       "type": 0,

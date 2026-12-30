@@ -1,3 +1,4 @@
+import { useArrivalGuard } from "@/features/common/arrivalGuard";
 import { decideHostedAgentSeat } from "@momo/core/features/hostedAgents/api";
 import { seatWords, type HostedSeatInboxRow } from "@momo/core/features/inbox/serverInbox";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
@@ -338,10 +339,10 @@ export function SeatDecision({ row, blocked, onResult }: { row: HostedSeatInboxR
     ...(words.callers ? [[t("hostedAgents.entry.callers"), words.callers]] : []),
   ];
   return (
-    <div role="group" aria-label={words.request} className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-hover px-4 py-3" data-testid="seat-decision">
-      <div className="min-w-pane-sm flex-1 break-words">
+    <div role="group" aria-label={words.request} className="flex flex-wrap items-center justify-end gap-3 rounded-xl border border-line bg-surface px-3 py-3" data-testid="seat-decision">
+      <div className="min-w-0 w-full break-words">
         <p className="text-body font-semibold">{words.asks}</p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pt-1 text-label">
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg bg-muted-soft p-2 text-label">
           {fields.map(([label, value, id]) => (
             <Fragment key={label}>
               <dt className="text-ink-muted">{label}</dt>
@@ -498,6 +499,7 @@ export function InboxDetail({
   // 위의 `inbox-decision-note`(role=status)가 한 번 읽어 주므로 초점은 결과 줄이 아니라
   // 패널 자신에게 놓는다: 같은 문장이 라이브 리전과 초점으로 두 번 들리지 않는다.
   const panelRef = useRef<HTMLElement | null>(null);
+  const { onPointerDownCapture, onClickCapture } = useArrivalGuard();
 
   const agentCall = entry.hidden ? undefined : entry.task?.agentCall;
   const decision = decideHere && entry.task && (
@@ -576,12 +578,13 @@ export function InboxDetail({
         className="relative min-h-0 flex-1 overflow-y-auto px-2 py-3"
       >
         {entry.kind === "task" ? (
-          <div className="flex flex-col gap-3 px-2" data-testid="inbox-task">
+          <div className="flex min-w-0 flex-col gap-3 break-words px-2" data-testid="inbox-task"
+            onPointerDownCapture={onPointerDownCapture} onClickCapture={onClickCapture}>
             {seat && onSeatResult ? (
               <SeatDecision row={seat} blocked={offline || !!seatUnavailable} onResult={onSeatResult} />
             ) : agentCall !== undefined ? (
               // 에이전트를 부르는 요청(#8126): 누구를 어느 대화에 들이는지와 두 단추뿐이다.
-              <div role="group" aria-label={agentCall.question} data-testid="inbox-agent-call" className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-hover px-4 py-3">
+              <div role="group" aria-label={agentCall.question} data-testid="inbox-agent-call" className="flex flex-wrap items-center justify-end gap-3 rounded-xl border border-line bg-surface px-3 py-3">
                 <Avatar member={memberFor(directory, entry.actorMemberId)} />
                 <div className="flex min-w-pane-sm flex-1 flex-col gap-1">
                   <p className="break-keep text-body font-semibold text-ink">{agentCall.question}</p>

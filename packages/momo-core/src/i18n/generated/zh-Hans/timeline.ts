@@ -1439,6 +1439,30 @@ export const catalog: MessageCatalog = {
       "value": "批准请求"
     }
   ],
+  "timeline.requestBundle.approvedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 已批准"
+    }
+  ],
+  "timeline.requestBundle.ask": [
+    {
+      "type": 0,
+      "value": "要批准“"
+    },
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": "”吗？"
+    }
+  ],
   "timeline.requestBundle.openDecision": [
     {
       "type": 0,

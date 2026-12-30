@@ -5690,6 +5690,26 @@ export const catalog: MessageCatalog = {
       "value": "Approval request"
     }
   ],
+  "timeline.requestBundle.approvedBy": [
+    {
+      "type": 0,
+      "value": "Approved by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.requestBundle.ask": [
+    {
+      "type": 0,
+      "value": "Approve this action? "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "timeline.requestBundle.cancelled": [
     {
       "type": 0,

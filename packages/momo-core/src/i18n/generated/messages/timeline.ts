@@ -622,6 +622,8 @@ export const messageKeys = [
   "timeline.renotify.retry",
   "timeline.renotify.unsupported",
   "timeline.requestBundle.approvalRequest",
+  "timeline.requestBundle.approvedBy",
+  "timeline.requestBundle.ask",
   "timeline.requestBundle.cancelled",
   "timeline.requestBundle.chipAfterOnly",
   "timeline.requestBundle.chipBeforeAfter",
@@ -1970,6 +1972,12 @@ export const argumentSpecs = {
   "timeline.renotify.retry": {},
   "timeline.renotify.unsupported": {},
   "timeline.requestBundle.approvalRequest": {},
+  "timeline.requestBundle.approvedBy": {
+    "name": "string"
+  },
+  "timeline.requestBundle.ask": {
+    "action": "string"
+  },
   "timeline.requestBundle.cancelled": {},
   "timeline.requestBundle.chipAfterOnly": {
     "after": "string",
@@ -3251,6 +3259,8 @@ export interface MessageArgs {
   "timeline.renotify.retry": Record<string, never>;
   "timeline.renotify.unsupported": Record<string, never>;
   "timeline.requestBundle.approvalRequest": Record<string, never>;
+  "timeline.requestBundle.approvedBy": { name: string };
+  "timeline.requestBundle.ask": { action: string };
   "timeline.requestBundle.cancelled": Record<string, never>;
   "timeline.requestBundle.chipAfterOnly": { after: string; label: string };
   "timeline.requestBundle.chipBeforeAfter": { after: string; before: string; label: string };
