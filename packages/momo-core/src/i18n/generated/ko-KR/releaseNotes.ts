@@ -3156,7 +3156,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantChanged": [
     {
       "type": 0,
-      "value": "뮤즈나 ChatGPT의 닷츠를 대화로 들여요. 여럿이 데려와도 주인 이름으로 갈리고, 「팀 모두」와 「나만」 가운데 부를 사람을 골라요."
+      "value": "뮤즈나 ChatGPT의 닷츠를 대화로 들여요. 별칭을 지어도 얼굴은 그대로라 알아보기 쉽고, 「팀 모두」와 「나만」 가운데 부를 사람을 골라요."
     }
   ],
   "releaseNotes.v0155.bringAssistantTitle": [

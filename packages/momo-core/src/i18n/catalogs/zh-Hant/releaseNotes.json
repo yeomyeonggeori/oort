@@ -256,7 +256,7 @@
   "releaseNotes.v0155.talkTopChanged": "與人的對話頂端保留對方的頭像和名字，旁邊顯示代表代理的頭像與總數。如果還沒有代理，點 ＋ 就能立刻呼叫。",
   "releaseNotes.v0155.talkTopTryIt": "在與人的對話頂端，點代理頭像或 ＋ 試試。",
   "releaseNotes.v0155.bringAssistantTitle": "把常用的助手直接帶進對話",
-  "releaseNotes.v0155.bringAssistantChanged": "可以把 Muse 或 ChatGPT 的 Dots 帶進頻道。多人帶來也會按主人名字區分，還能選「全隊」或「僅自己」可以呼叫。",
+  "releaseNotes.v0155.bringAssistantChanged": "可以把 Muse 或 ChatGPT 的 Dots 帶進頻道。取了暱稱頭像也不變，還能選「全隊」或「僅自己」可以呼叫。",
   "releaseNotes.v0155.bringAssistantTryIt": "如果你是管理員，點頻道右上角的人數，在「新增成員」裡選「代理」試試。需要伺服器開啟。",
   "releaseNotes.v0155.askByVoiceTitle": "在手機上用說的向 cometto 提問",
   "releaseNotes.v0155.askByVoiceChanged": "提問面板更小了，點麥克風說話會在裝置本機轉成文字。看過內容後由你自己點傳送。",

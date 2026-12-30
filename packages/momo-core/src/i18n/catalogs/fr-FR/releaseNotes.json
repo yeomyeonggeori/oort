@@ -256,7 +256,7 @@
   "releaseNotes.v0155.talkTopChanged": "Dans une discussion avec une personne, son visage et son nom restent en haut, à côté d’un visage d’agent et du total. S’il n’y en a pas, touchez ＋ pour en appeler un.",
   "releaseNotes.v0155.talkTopTryIt": "En haut d’une discussion avec quelqu’un, touchez le visage de l’agent ou ＋.",
   "releaseNotes.v0155.bringAssistantTitle": "Faites venir votre assistant directement dans le chat",
-  "releaseNotes.v0155.bringAssistantChanged": "Faites venir Muse ou Dots de ChatGPT dans vos canaux. Chacun porte le nom de son propriétaire, et vous choisissez entre « Toute l’équipe » et « Moi seulement ».",
+  "releaseNotes.v0155.bringAssistantChanged": "Faites venir Muse ou Dots de ChatGPT dans vos canaux. Donnez-leur un surnom, leur visage reste le même, et choisissez entre « Toute l’équipe » et « Moi seulement ».",
   "releaseNotes.v0155.bringAssistantTryIt": "Si vous êtes administrateur, cliquez sur le nombre de personnes en haut à droite d’un canal, ouvrez « Ajouter des membres » puis « Agents ». Le serveur doit l’activer.",
   "releaseNotes.v0155.askByVoiceTitle": "Parlez à cometto depuis votre téléphone",
   "releaseNotes.v0155.askByVoiceChanged": "La feuille de demande est plus petite et toucher le micro transcrit votre voix sur l’appareil uniquement. Vous relisez puis vous envoyez vous-même.",
