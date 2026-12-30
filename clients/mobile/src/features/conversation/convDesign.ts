@@ -103,8 +103,8 @@ export const CONV = {
   mentionFace: 18,
   /** 얼굴이 줄에서 차지하는 높이. 16pt 글자의 키보다 낮아서 줄 사이를 밀지 않는다. */
   mentionFaceSeat: 11,
-  /** `Text` 안 인라인 `View`는 베이스라인에 앉아 16pt 글자보다 약간 높다 — 3pt(× fontScale) 내려 광학 중심을 맞춘다. */
-  mentionFaceOffset: 3,
+  /** `Text` 안 인라인 `View`는 줄의 바닥 쪽에 앉는다. 1pt(× fontScale) 내리면 이름과 가운데가 맞는다. */
+  mentionFaceOffset: 1,
 
   // ---- 파일 카드 (`.a-file`) ------------------------------------------------
   /** `.a-file{border-radius:16px;padding:10px 12px;gap:11px;max-width:250px}`. */
