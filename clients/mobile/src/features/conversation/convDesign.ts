@@ -44,14 +44,12 @@ export const CONV = {
   // ---- 머리 오른쪽의 단추 묶음과 허들 칩 (#6423) — 값은 부품 곁(`design/headerParts.ts`)에 있다 ---------
   ...HEADER_PARTS,
 
-  // ---- 날짜 알약 (`.a-day`) -------------------------------------------------
-  /** `.a-day span{padding:3px 11px}`. */
-  dayPadY: 3,
-  dayPadX: 11,
-  /** `.a-day{margin:2px 0 12px}`. */
-  dayGapBelow: 12,
-  /** 떠 있는 알약이 머리 밑에서 떨어진 거리. 시안 `.a-msgs{top:120px}` − 머리 끝 116 ≈ 4 + 알약 위 여백 4. */
+  // 날짜 A. 안전 영역 62 + 머리 62 + 8 = 132, 글 아래 4부터 30에 걸쳐 사라진다.
   dayFloatTop: 8,
+  dayFade: 30,
+  rowPadY: 3,
+  typingWidth: 58,
+  typingDot: 6,
 
   // ---- 메시지 (`.a-m`) ------------------------------------------------------
   /** DS2-4 규격 아바타 40px(Buzz 실측 ≈41). 시안 `.a-m .av` 는 36 — 규격이 우선한다. */
@@ -103,8 +101,8 @@ export const CONV = {
   mentionFace: 18,
   /** 얼굴이 줄에서 차지하는 높이. 16pt 글자의 키보다 낮아서 줄 사이를 밀지 않는다. */
   mentionFaceSeat: 11,
-  /** `Text` 안 인라인 `View`는 베이스라인에 앉아 16pt 글자보다 약간 높다 — 3pt(× fontScale) 내려 광학 중심을 맞춘다. */
-  mentionFaceOffset: 3,
+  /** `Text` 안 인라인 `View`는 줄의 바닥 쪽에 앉는다. 1pt(× fontScale) 내리면 이름과 가운데가 맞는다. */
+  mentionFaceOffset: 1,
 
   // ---- 파일 카드 (`.a-file`) ------------------------------------------------
   /** `.a-file{border-radius:16px;padding:10px 12px;gap:11px;max-width:250px}`. */
@@ -208,15 +206,14 @@ export const CONV = {
    */
   listPillGap: 20,
   /**
-   * 대화 화면의 목록 꼬리 높이(`Timeline` 의 `tailGap`, #6149 · #8126). 「작성 중」 줄은 도크에서 빠져
-   * 목록 칸 아래 끝에 겹쳐 뜨고 빈 레일 자리도 두지 않으므로, 모든 대화에서 마지막 행 → 입력 알약 간격은
+   * 대화 화면의 목록 꼬리 높이(`Timeline` 의 `tailGap`, #6149 · #8126). 「작성 중」까지 목록에 들어가므로, 모든 대화에서 마지막 행 → 입력 알약 간격은
    * `conversationTail`(12) + `composerTopAir`(8) = 20pt 다.
    * `Timeline` 의 기본 꼬리(8, `space.sm`)는 스레드 패널과 계측 표면의 값이고 그대로다.
    */
   conversationTail: 12,
   /**
    * 컴포저가 자기 위에 늘 비워 두는 여백(`Composer` 의 `root.paddingTop` 과 `DOCK_CHROME` 의 한 항, 시트가 앉는 자리).
-   * `space.sm` 과 같은 값이지만 **이 이름으로 한 번만** 적는다 — 시트 예산 산수와 「작성 중」 줄의 예약이 같은 수를 읽는다.
+   * `space.sm` 과 같은 값이지만 **이 이름으로 한 번만** 적는다 — 시트 예산 산수와 아래로 단추가 같은 수를 읽는다.
    */
   composerTopAir: 8,
   /**

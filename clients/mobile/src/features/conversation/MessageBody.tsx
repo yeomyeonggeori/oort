@@ -52,6 +52,7 @@ import {
   searchMatchFor,
 } from './bubble';
 import {CONV} from './convDesign';
+import {Growing, GrowBubble} from './TypingBar';
 import {BubbleFlowFill, useInBubbleFlow} from './bubbleFlow';
 import {matchRing, useMatchHop} from './searchMatchRing';
 import {useSpreadBubble} from './searchSpread';
@@ -399,6 +400,14 @@ function MentionTag({
   );
 }
 
+/**
+ * 줄의 첫 글자가 그림이면 iOS는 그 문단에서 줄 높이를 잃는다(말풍선이 3pt 낮아지고 여러 줄의
+ * 간격이 좁아진다). 글이 아닌 것으로 시작하는 줄 앞에 보이지 않는 글자를 하나 둔다.
+ */
+function lineLead(nodes: Inline[]): string | null {
+  return nodes.length > 0 && nodes[0].kind !== 'text' ? '\u200B' : null;
+}
+
 function InlineNodes({
   nodes,
   mentions,
@@ -706,6 +715,7 @@ function BlockNode({
               lineBreakStrategyIOS={WORD_WRAP}
               style={[styles.listText, lead && styles.lead, muted && styles.muted, inkStyle]}
               {...paragraphProbeProps(probe, `${probeKey}.${index}`, probeBody)}>
+              {lineLead(item)}
               <InlineNodes nodes={item} mentions={mentions} />
             </Text>
           </View>
@@ -723,6 +733,7 @@ function BlockNode({
       {block.lines.map((line, index) => (
         <React.Fragment key={index}>
           {index > 0 ? '\n' : null}
+          {lineLead(line)}
           <InlineNodes nodes={line} mentions={mentions} />
         </React.Fragment>
       ))}
@@ -1000,6 +1011,7 @@ export function MessageBody({
   );
   const probe = useContext(BubbleProbeContext);
   const lead = useContext(ThreadLeadContext);
+  const growing = useContext(Growing);
   const {palette, tokens, tone, mine, flow, shadow, claim} = useBubbleTone(bubble, muted);
   const sendCorner = useSendCorner(mine ? corners : undefined);
   const ink = useMemo(
@@ -1178,7 +1190,7 @@ export function MessageBody({
       // 시각이 다른 줄로 가도(`beside` 가 `null`) 줄을 그대로 둔다 — 줄을 빼면 말풍선이 새로 마운트된다(수리 1).
       return (
         <View key={key} style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
-          {shell}
+          {growing ? <GrowBubble fill={tone.bg} radius={tokens.radius} topLeft={corners?.topLeft}>{shell}</GrowBubble> : shell}
           {endEdge.beside}
         </View>
       );

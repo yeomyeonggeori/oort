@@ -38,6 +38,7 @@ import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
 import {WorkLiveSync} from '../features/workItems/WorkLiveSync';
 import {DmMembersLiveSync} from '../features/workspace/DmMembersLiveSync';
+import {InviteNoticesLiveSync} from '../features/hostedAgents/useInviteNotices';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
 import {isDefaultIdentity} from '@momo/core/features/workspace/avatar';
 import {useLaunchSeat} from '../boot/launch';
@@ -770,6 +771,8 @@ export function Shell({
       <WorkLiveSync />
       {/* Renders nothing. DM 참여자가 바뀌었다는 신호가 오면 대화 목록을 다시 읽는다(#8126). */}
       <DmMembersLiveSync />
+      {/* Renders nothing. 내가 초대한 에이전트가 들어왔다는 신호가 오면 초대 알림과 명부를 다시 읽는다(#8079 · #8126). */}
+      <InviteNoticesLiveSync />
       {/* Renders nothing and receives nothing. 이 폰이 작업공간 출석부에 세어져서 동료의 점에 「온라인」으로
           보이게 한다(ADR-0160 ②, #4692). 구독 하나이고 소켓을 따라 오르내린다. */}
       <OnlineRollCall />
@@ -787,7 +790,8 @@ export function Shell({
           (`covered` 가 거짓) 펼치는 것이 없어져 같은 자리 그대로 낭독에 돌아온다. */}
       <TabBarClearanceProvider>
         <HomeDockProvider value={homeDock}>
-        <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
+        {/* 켜 둔 채 iOS의 글자 크기를 바꾸면 내용이 그대로인 글은 처음 잰 상자에 남아 잘린다(#8126). 탭 화면만 새 배율로 다시 세운다: 대화 층은 이미 맞고, 쓰던 글을 잃지 않게 건드리지 않는다. */}
+        <View key={`text-${screen.fontScale}`} style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
             <TopBandSurfaceScope surfaceId="tab:home">
               <SidebarScreen

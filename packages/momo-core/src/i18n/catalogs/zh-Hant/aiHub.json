@@ -258,5 +258,13 @@
   "aiHub.agents.ownerNamed": "擁有者：{owner}",
   "aiHub.agents.ownerTeam": "團隊",
   "aiHub.overview.agentsPreviewLabel": "可見代理",
-  "aiHub.overview.agentsForbidden": "沒有權限查看此空間的代理名冊。"
+  "aiHub.overview.agentsForbidden": "沒有權限查看此空間的代理名冊。",
+  "aiHub.teamKeys.creditLeft": "剩餘 {left} · 限額 {limit}",
+  "aiHub.teamKeys.limitResetDaily": "每日重設",
+  "aiHub.teamKeys.limitResetWeekly": "每週重設",
+  "aiHub.teamKeys.limitResetMonthly": "每月重設",
+  "aiHub.teamKeys.keyExpired": "金鑰已過期",
+  "aiHub.teamKeys.keyExpiresToday": "今天過期",
+  "aiHub.teamKeys.keyExpiresInDays": "{days, number} 天後過期",
+  "aiHub.teamKeys.keyExpiresOn": "{date} 過期"
 }

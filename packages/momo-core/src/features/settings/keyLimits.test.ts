@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { createLocaleService, type LocaleService } from "../../i18n/context";
+import { catalog as en } from "../../i18n/generated/en-US";
+import { catalog as ko } from "../../i18n/generated/ko-KR";
+import { resolveLocaleContext } from "../../i18n/locale";
 import type { ProviderLimits } from "./api";
 import {
   CONSOLE_BILLING,
   budgetHint,
+  describeKeyExpiry,
+  keyCreditLimitResetText,
+  keyCreditLimitText,
   limitsBlock,
   limitsCompanyOf,
   parseBudgetUsd,
+  parseCreditLimitReset,
   usdFromMicro,
 } from "./keyLimits";
 import { teamProbeDetailAt } from "./teamKeyForm";
@@ -154,5 +162,121 @@ describe("한도·남은 크레딧 블록", () => {
   it("micro-USD를 달러 두 자리로", () => {
     expect(usdFromMicro(1_234_567)).toBe("$1.23");
     expect(usdFromMicro(0)).toBe("$0.00");
+  });
+});
+
+function makeLocale(language: "ko-KR" | "en-US", timeZone: string): LocaleService {
+  return createLocaleService({
+    ...resolveLocaleContext(language, { languages: [language], timeZone, hourCycle: "h23" }),
+    catalog: language === "ko-KR" ? ko : en,
+  });
+}
+
+describe("키 한도 주기와 만료일 (#8108)", () => {
+  const seoul = makeLocale("ko-KR", "Asia/Seoul");
+  const la = makeLocale("en-US", "America/Los_Angeles");
+  // 한국 시간 2026-01-07 15:00 (= UTC 06:00, LA 2026-01-06 22:00).
+  const now = Date.UTC(2026, 0, 7, 6, 0);
+
+  it("아는 주기만 남기고 모르는 주기나 한도 없는 키(limit: null)는 버린다", () => {
+    expect(parseCreditLimitReset("daily")).toBe("daily");
+    expect(parseCreditLimitReset("weekly")).toBe("weekly");
+    expect(parseCreditLimitReset("monthly")).toBe("monthly");
+    expect(parseCreditLimitReset("yearly")).toBeUndefined();
+    expect(parseCreditLimitReset(null)).toBeUndefined();
+
+    expect(keyCreditLimitResetText({ creditLimit: 20, creditLimitReset: "daily" }, seoul)).toBe("매일 다시 차요");
+    expect(keyCreditLimitResetText({ creditLimit: 20, creditLimitReset: "weekly" }, seoul)).toBe("매주 다시 차요");
+    expect(keyCreditLimitResetText({ creditLimit: 20, creditLimitReset: "monthly" }, seoul)).toBe("매달 다시 차요");
+    expect(keyCreditLimitResetText({ creditLimit: null, creditLimitReset: "monthly" }, seoul)).toBeNull();
+    expect(keyCreditLimitResetText({ creditLimit: 20 }, seoul)).toBeNull();
+
+    // 남은 양은 공급사가 둘 다 준 때만 말한다. 0도 말한다(다 쓴 키).
+    expect(keyCreditLimitText({ creditLimit: 50, creditRemaining: 31.2, creditLimitReset: "monthly" }, seoul)).toBe("$31.20 남음 · 한도 $50.00 · 매달 다시 차요");
+    expect(keyCreditLimitText({ creditLimit: 50, creditRemaining: 0 }, seoul)).toBe("$0.00 남음 · 한도 $50.00");
+    expect(keyCreditLimitText({ creditLimit: 50, creditLimitReset: "daily" }, seoul)).toBe("매일 다시 차요");
+    expect(keyCreditLimitText({ creditLimit: null, creditRemaining: 3 }, seoul)).toBeNull();
+    expect(keyCreditLimitText(null, seoul)).toBeNull();
+
+    const limited = teamProbeDetailAt(
+      probeWith(0, { credit: { limit: 20, limitRemaining: 10, usage: 10, limitReset: "monthly", expiresAtMs: now + 86_400_000 } }),
+      0
+    );
+    expect(limited?.creditLimitReset).toBe("monthly");
+    expect(limited?.creditExpiresAtMs).toBe(now + 86_400_000);
+
+    const uncapped = teamProbeDetailAt(
+      probeWith(0, { credit: { limit: null, limitRemaining: null, usage: 5, limitReset: "monthly" } }),
+      0
+    );
+    expect(uncapped?.creditLimitReset).toBeUndefined();
+
+    const unknownReset = teamProbeDetailAt(
+      probeWith(0, { credit: { limit: 20, limitRemaining: 10, usage: 10, limitReset: "quarterly" } }),
+      0
+    );
+    expect(unknownReset?.creditLimitReset).toBeUndefined();
+  });
+
+  it("만료일 경계: 어제 · 오늘 · 7일 · 8일 · 없음", () => {
+    // 어제 (지났음)
+    expect(describeKeyExpiry(Date.UTC(2026, 0, 6, 6, 0), now, seoul)).toEqual({
+      kind: "expired",
+      tone: "bad",
+      text: "끝난 키예요",
+    });
+    // 오늘이지만 이미 지난 시각
+    expect(describeKeyExpiry(Date.UTC(2026, 0, 7, 5, 59), now, seoul)).toEqual({
+      kind: "expired",
+      tone: "bad",
+      text: "끝난 키예요",
+    });
+    // 오늘 (한국 시간 같은 날 23:00)
+    expect(describeKeyExpiry(Date.UTC(2026, 0, 7, 14, 0), now, seoul)).toEqual({
+      kind: "today",
+      tone: "warn",
+      text: "오늘 끝나요",
+    });
+    // 7일 안 (3일 · 7일)
+    expect(describeKeyExpiry(Date.UTC(2026, 0, 10, 6, 0), now, seoul)).toEqual({
+      kind: "soon",
+      days: 3,
+      tone: "warn",
+      text: "3일 뒤 끝나요",
+    });
+    expect(describeKeyExpiry(Date.UTC(2026, 0, 14, 6, 0), now, seoul)).toEqual({
+      kind: "soon",
+      days: 7,
+      tone: "warn",
+      text: "7일 뒤 끝나요",
+    });
+    // 8일 (그 밖: 날짜)
+    expect(describeKeyExpiry(Date.UTC(2026, 0, 15, 6, 0), now, seoul)).toEqual({
+      kind: "later",
+      tone: "mute",
+      text: "키는 1월 15일까지예요",
+    });
+    // 없음
+    expect(describeKeyExpiry(undefined, now, seoul)).toBeNull();
+    expect(describeKeyExpiry(null, now, seoul)).toBeNull();
+    expect(describeKeyExpiry(Number.NaN, now, seoul)).toBeNull();
+  });
+
+  it("날짜는 보는 사람의 지역 시간을 따른다", () => {
+    // UTC 2026-01-07 16:00 → 서울은 2026-01-08 01:00(내일), LA는 2026-01-07 08:00(LA 기준 다음 날).
+    const seoulTomorrow = Date.UTC(2026, 0, 7, 16, 0);
+    expect(describeKeyExpiry(seoulTomorrow, now, seoul)).toEqual({
+      kind: "soon",
+      days: 1,
+      tone: "warn",
+      text: "1일 뒤 끝나요",
+    });
+    // UTC 2026-01-07 06:30 → LA는 2026-01-06 22:30(오늘).
+    const laToday = Date.UTC(2026, 0, 7, 6, 30);
+    expect(describeKeyExpiry(laToday, now, la)).toEqual({
+      kind: "today",
+      tone: "warn",
+      text: "Expires today",
+    });
   });
 });

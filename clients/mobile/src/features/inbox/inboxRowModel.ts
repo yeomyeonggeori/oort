@@ -1,15 +1,18 @@
+import type {AgentInviteNotice} from '@momo/core/features/hostedAgents/inviteNotices';
 import {
   entryAriaLabel,
   type MailboxEntry,
 } from '@momo/core/features/inbox/mailbox';
 import {
+  actorToken,
   approvalOpensOnCard,
   relativeLabel,
+  type ActorNames,
   type FeedItem,
 } from '@momo/core/features/inbox/model';
 import type {TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 import {dmRowSource, dmRowWords} from '@momo/core/features/inbox/agentTalks';
-import {mailboxSourceLine} from '@momo/core/features/inbox/source';
+import {mailboxSource, mailboxSourceLine, type MailboxPlace} from '@momo/core/features/inbox/source';
 import {
   AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
@@ -19,6 +22,7 @@ import {
   dmCounterpart,
   dmFace,
   idKey,
+  memberFor,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {uuidEq, type Channel} from '@momo/core/lib/api';
@@ -435,6 +439,54 @@ export function feedItemRowView(input: {
     previewLines: 1,
     lead,
     badge,
+    unread,
+    chevron: false,
+    accessibilityLabel,
+  };
+}
+
+/** 초대를 받고 들어온 에이전트 줄(#8079 · #8126). 웹 `InboxRoute.tsx`와 같은 말과 출처를 쓴다. */
+export function agentArrivalRowView(input: {
+  notice: AgentInviteNotice;
+  formatMessage: FormatMessage;
+  directory: Directory;
+  actorFor: (memberId: string) => ActorNames;
+  placeFor: (channelId: string) => MailboxPlace;
+  nowMs: number;
+}): FeedRowPresentation {
+  const {notice, formatMessage, directory, actorFor, placeFor, nowMs} = input;
+  const title = actorToken(actorFor(notice.agentMemberId));
+  const source = mailboxSourceLine(
+    mailboxSource('mention', placeFor(notice.channelId), false),
+    formatMessage,
+  );
+  const time = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
+  const preview = formatMessage('hostedAgents.invite.enteredNotice');
+  const unread = !notice.read;
+  const member = memberFor(directory, notice.agentMemberId);
+  const lead: FeedLeadSpec =
+    member !== null
+      ? {kind: 'member', directory, memberId: notice.agentMemberId}
+      : {kind: 'fallback', isAgent: true, initial: firstInitial(title)};
+  const spokenActor = formatMessage('inbox.row.agentActorAria', {name: title});
+  const accessibilityLabel = formatMessage('inbox.mailbox.ariaLabel', {
+    unread: unread ? 'one' : 'none',
+    count: unread ? 1 : 0,
+    showKind: 'no',
+    kind: '',
+    source,
+    actor: spokenActor,
+    time,
+    preview,
+  });
+
+  return {
+    title,
+    source,
+    time,
+    preview,
+    previewLines: 1,
+    lead,
     unread,
     chevron: false,
     accessibilityLabel,
