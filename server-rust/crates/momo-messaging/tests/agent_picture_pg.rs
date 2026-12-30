@@ -4028,6 +4028,7 @@ async fn the_mark_lockdown_takes_back_a_stray_grant_from_every_role_the_worker_m
     assert_eq!(
         settable,
         vec![
+            "momo_cometto_worker".to_string(),
             "momo_github_signal_pr_worker".to_string(),
             "momo_helper_read".to_string(),
             "momo_key_ledger_worker".to_string(),
@@ -4037,6 +4038,7 @@ async fn the_mark_lockdown_takes_back_a_stray_grant_from_every_role_the_worker_m
         "the roles the worker may SET to (a new one belongs in the block's role list too, or in the `unnamed` pin below)"
     );
 
+    // `momo_cometto_worker` (351, dedicated role and operation locks),
     // `momo_github_signal_pr_worker` (299, RLS-bound GitHub signal branch/PR ledger),
     // `momo_key_ledger_worker` (232, the run-bound key-ledger functions), and
     // `momo_workspace_key_worker` (306, RLS-bound workspace team provider keys) are SET ROLE
@@ -4050,6 +4052,7 @@ async fn the_mark_lockdown_takes_back_a_stray_grant_from_every_role_the_worker_m
     assert_eq!(
         unnamed,
         vec![
+            "momo_cometto_worker",
             "momo_github_signal_pr_worker",
             "momo_key_ledger_worker",
             "momo_workspace_key_worker",

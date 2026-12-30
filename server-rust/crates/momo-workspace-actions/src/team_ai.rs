@@ -298,8 +298,7 @@ pub async fn enable_in_tx(
     workspace_id: Uuid,
     operator_member_id: Uuid,
 ) -> Result<Uuid, DbError> {
-    // B10 (#4966): every writer of the helper's aliases takes this lock before anything else, so
-    // a rename racing a switch-on or switch-off orders itself instead of deadlocking.
+    // As on rename and switch-off, lock settings and aliases before the helper's member row.
     momo_messaging::team_ai_alias::lock_aliases_in_tx(conn, workspace_id).await?;
     let existing = read_state_in_tx(conn, workspace_id).await?;
     let member_id = match existing.member_id {

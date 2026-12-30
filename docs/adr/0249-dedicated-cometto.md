@@ -32,7 +32,7 @@
 
 | 첫째 단계 | 기록할 것 |
 |---|---|
-| `member`, `agent` | `kind='agent'`, 분류 확정된 `team`과 등록자를 적어요. 전용 등록 함수에서만 개인 주인과 공동 관리자를 NULL로 둬요. `model_source='instance_default'`로 기본 AI의 `team_agent` 행을 따라요 |
+| `member`, `agent` | `kind='agent'`, 분류 확정된 `team`과 등록자를 적어요. 새 팀 에이전트를 개인 주인과 공동 관리자 없이 등록하는 길은 전용 등록 함수뿐이에요. 주인 없던 기존 행의 팀 확정은 그대로 되고 전용이 되지 않아요. `model_source='instance_default'`로 기본 AI의 `team_agent` 행을 따라요 |
 | `agent_profile`, `team_agent_lifecycle` | 맡을 일은 `instructions`에 넣어요. 프로필 판과 일시정지, 활동 · 쉼 · 보관 상태를 함께 봐요 |
 | `membership`, `agent_channel_read_grant`, `project_member` | 채널 자리와 읽기 단계, 프로젝트 멤버 자리를 각각 기록해요. 카드에 목록을 복제하지 않아요 |
 | 새 `dedicated_cometto` | 공간과 멤버 번호가 키예요. 역할 키와 한 줄 소개, 바탕색과 판을 적어요. 등록자와 요청 번호, 내용 해시를 남기고 내보내면 `retired_at`을 채워요 |
