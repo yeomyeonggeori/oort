@@ -1285,43 +1285,27 @@ describe('the app icon App Store Connect requires (#2643)', () => {
   });
 });
 
-describe('the launch screen is the boot background and one standing picture (#2668, #8097)', () => {
+describe('the launch screen is a night sky the app opens from (#2668, #8097)', () => {
   // TestFlight build 3023.1 opened on the RN template's launch screen:
   // 「MomoMobile」 and 「Powered by React Native」 on system white, unchanged since
-  // the scaffold (faebfcaf). Apple's HIG asks for a launch screen that is the
-  // first screen with its content taken out — no words, no logo — so the only
-  // thing this one may carry is the background the boot screen paints next.
+  // the scaffold (faebfcaf). Apple's HIG asks for a launch screen with no words and
+  // no logo.
   //
-  // Three surfaces paint that background before any content exists, in order:
-  // the launch storyboard, the React root view (React Native paints it
-  // `systemBackgroundColor`, pure white or black, until JS draws its first frame
-  // — RCTRootViewFactory.mm), and the boot screen (`Booting` in App.tsx, token
-  // `bg`). One named colour feeds the first two and has to equal the token that
-  // feeds the third, or opening the app blinks. Every assertion below is on a
-  // file, because a blink is invisible to every test that renders React.
+  // #8097 (owner 2026-12-30) made it a night sky with stars. A native layer lays the
+  // same storyboard over the window as soon as the window exists and takes it away
+  // when the first screen is up (modules/momo-launch-native), so the launch screen no
+  // longer has to match anything JS paints: it has to match that layer, and it does
+  // because it is the same file. What this suite holds is that the layer loads this
+  // file, that the sky has no words, no logo and no picture of a fixed size, and that
+  // the stars are the ones the confirmed mock-up has.
   //
-  // #4526 (ADR-0189 amendment 5, owner 2026-10-26) changed what "equal" means.
-  // The colour used to have a light and a dark variant, each equal to the
-  // palette `bg` of the same name, on the premise that the variant iOS picks (the
-  // device's appearance) is the scheme the app boots in. That held only while
-  // the phone's default was "follow the system". Once the default became light, a
-  // dark device that never chose opened on a dark launch screen and then flipped
-  // to the light app — and this suite stayed green, because it only compared
-  // each variant with its palette and never looked at the premise. The decision
-  // is that the launch screen is LIGHT whatever the device says, so the asset is
-  // now ONE colour with no appearance variant, equal to the light `bg` (what a
-  // phone that never chose boots in), and the premise is asserted below. The
-  // mirror cost is accepted: a phone that chose dark (or follows a dark system)
-  // sees one light surface before its first dark frame.
-  //
-  // #8097 (owner 2026-12-25) put one thing on that background: Cometto standing
-  // by the star it is about to roll, which is exactly the first frame of what JS
-  // draws next. It is still not a logo and still says nothing. What this suite
-  // holds is that it stays ONE named picture, centred at a fixed size, and that
-  // the app paints the same screen behind React until JS takes the picture over
-  // (`launchFrame.test.tsx` holds the other half: that JS puts it in the same place).
+  // Behind the app there is one more colour: the React root view, which React Native
+  // paints pure white or pure black (RCTRootViewFactory.mm). It has its own asset now,
+  // AppBackground, equal to the light `bg`, with no dark variant (#4526, ADR-0189
+  // amendment 5, owner 2026-10-26).
   const IOS_APP = join(APP_ROOT, 'ios/MomoMobile');
-  const COLOR_NAME = 'LaunchBackground';
+  const COLOR_NAME = 'LaunchNight';
+  const ROOT_COLOR = 'AppBackground';
   const plist = readFileSync(join(IOS_APP, 'Info.plist'), 'utf8');
   const storyboardName = plist.match(
     /<key>UILaunchStoryboardName<\/key>\s*<string>([^<]*)<\/string>/,
@@ -1351,34 +1335,61 @@ describe('the launch screen is the boot background and one standing picture (#26
     expect(storyboard()).toContain('launchScreen="YES"');
   });
 
-  it('carries no words, and one picture', () => {
+  it('carries no words and no logo: one sky and its stars', () => {
     const xml = storyboard();
     expect(xml).not.toContain('Powered by React Native');
     expect(xml).not.toContain('MomoMobile');
-    // Not only labels: a button title or a text view is text too. The view has
-    // one child and it is the picture.
+    // Not only labels: a button title or a text view is text too.
     const [, inside] = xml.match(/<subviews>([\s\S]*?)<\/subviews>/) ?? [];
-    expect(inside?.match(/<([a-zA-Z]+View|label|button)\b/g)).toEqual(['<imageView']);
-    expect(inside).toContain('image="ComettoLaunch"');
+    expect(new Set(inside?.match(/<([a-zA-Z]+View|label|button)\b/g))).toEqual(new Set(['<imageView']));
+    expect([...inside!.matchAll(/image="([^"]+)"/g)].map(each => each[1])).toEqual(['LaunchSky', ...STARS.map(() => 'LaunchStar')]);
     expect(xml).not.toMatch(/\btext="/);
   });
 
-  it('stands that picture in the centre at the size it was drawn for', () => {
+  // The mock-up's stars: x · y · radius on a 402 × 874 screen, and depth (1 is nearest).
+  const STARS = (JSON.parse(readFileSync(join(APP_ROOT, 'modules/momo-launch-native/sim-check/launchCases.json'), 'utf8')) as {stars: number[][]}).stars;
+
+  it('fits every screen: the sky holds the four edges and a star keeps its share of the width and the height', () => {
     const xml = storyboard();
-    const id = xml.match(/<imageView\b[^>]*\bid="([^"]+)"/)![1];
-    for (const axis of ['centerX', 'centerY']) {
-      expect(xml).toMatch(new RegExp(`<constraint firstItem="${id}" firstAttribute="${axis}" secondItem="[^"]+" secondAttribute="${axis}"[^>]*/>`));
+    const pin = (id: string, edge: string) => xml.match(new RegExp(`<constraint firstItem="${id}" firstAttribute="${edge}" secondItem="Ze5-6b-2t3" secondAttribute="([a-z]+)"(?: multiplier="([0-9.]+)")?`));
+    const views = [...xml.matchAll(/<imageView ([^>]*)>/g)].map(each => each[1]!);
+    const attribute = (view: string, name: string) => view.match(new RegExp(`\\b${name}="([^"]+)"`))?.[1];
+    const sky = attribute(views[0]!, 'id')!;
+    for (const edge of ['leading', 'trailing', 'top', 'bottom']) expect(pin(sky, edge)?.[1]).toBe(edge);
+    STARS.forEach(([x, y, r, depth], order) => {
+      const star = views[order + 1]!;
+      const id = attribute(star, 'id')!;
+      expect([pin(id, 'centerX')?.[1], pin(id, 'centerY')?.[1]]).toEqual(['trailing', 'bottom']);
+      expect(Number(pin(id, 'centerX')?.[2]) * 402).toBeCloseTo(x!, 2);
+      expect(Number(pin(id, 'centerY')?.[2]) * 874).toBeCloseTo(y!, 2);
+      expect(Number(attribute(star, 'alpha'))).toBeCloseTo(0.42 + 0.5 * depth!, 4);
+      expect(Number(attribute(star, 'tag'))).toBe(Math.round(depth! * 100));
+      expect(xml.slice(xml.indexOf(`id="${id}"`))).toMatch(new RegExp(`^[\\s\\S]*?firstAttribute="width" constant="${Math.round(2 * r! * 10) / 10}"`));
+    });
+  });
+
+  it('keeps its pictures out of the asset catalog, as files of the app', () => {
+    // Right after an update iOS can still hold the previous app's catalog while it draws the new launch screen. A picture
+    // that is only in the new catalog is then missing, and the plain colour it draws instead stays for later launches
+    // (seen on the simulator, 2026-12-30). A loose file is read from the new app.
+    const pbxproj = readFileSync(PBXPROJ, 'utf8');
+    for (const name of ['LaunchSky', 'LaunchStar']) {
+      expect(existsSync(join(IOS_APP, `${name}.png`))).toBe(true);
+      expect(existsSync(join(IOS_APP, `Images.xcassets/${name}.imageset`))).toBe(false);
+      expect(pbxproj.match(new RegExp(`/\\* ${name}\\.png in Resources \\*/,`, 'g'))).toHaveLength(1);
     }
-    for (const side of ['width', 'height']) expect(xml).toMatch(new RegExp(`<constraint firstAttribute="${side}" constant="188"`));
-    // No 1x (no such phone), and no dark variant: the screen is light whatever the device says.
-    const set = join(IOS_APP, 'Images.xcassets/ComettoLaunch.imageset');
-    const pictures = (JSON.parse(readFileSync(join(set, 'Contents.json'), 'utf8')).images as Array<{filename?: string; scale: string; appearances?: unknown}>).filter(each => each.filename);
-    expect(pictures.map(each => each.scale)).toEqual(['2x', '3x']);
-    expect(pictures.every(each => each.appearances === undefined)).toBe(true);
-    for (const {filename, scale} of pictures) {
-      const png = readFileSync(join(set, filename!));
-      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([188 * parseInt(scale, 10), 188 * parseInt(scale, 10)]);
-    }
+  });
+
+  it('is laid over the window as soon as the window exists, from the same file', () => {
+    const scene = readFileSync(join(IOS_APP, 'SceneDelegate.swift'), 'utf8');
+    expect(scene).toMatch(/super\.scene\(scene, willConnectTo: session, options: connectionOptions\)\n\s*if let window \{ MomoLaunch\.begin\(in: window\) \}/);
+    const layer = readFileSync(join(APP_ROOT, 'modules/momo-launch-native/ios/MomoLaunchView.swift'), 'utf8');
+    expect(layer).toMatch(new RegExp(`^\\s*guard let sky = UIStoryboard\\(name: "${storyboardName}"`, 'm'));
+  });
+
+  it('writes the clock in light ink from the first frame', () => {
+    // The sky is dark whatever the theme is. App.tsx hands the status bar back to the theme once the sky has left it.
+    expect(plist).toMatch(/<key>UIStatusBarStyle<\/key>\s*<string>UIStatusBarStyleLightContent<\/string>/);
   });
 
   it('paints one named colour, not a system one', () => {
@@ -1390,19 +1401,17 @@ describe('the launch screen is the boot background and one standing picture (#26
     expect(backgrounds[0]).not.toContain('systemColor=');
   });
 
-  it('stands on the phone booting light when nothing was chosen', () => {
-    // The asset below is pinned light BECAUSE the phone's default is light. If
-    // the default moves, this colour has to move with it, and so does the
-    // decision recorded in ADR-0189 amendment 5. Without this line the next
-    // change of default would leave the suite green over a launch screen that
-    // contradicts it — the state #4526 started from.
+  it('stands behind a phone that is light when nothing was chosen', () => {
+    // AppBackground is pinned light BECAUSE the phone's default is light. If the default
+    // moves, this colour has to move with it, and so does the decision recorded in
+    // ADR-0189 amendment 5.
     expect(DEFAULT_THEME_CHOICE).toBe('light');
   });
 
-  it('is one light colour with no variant for the device appearance, byte for byte', () => {
+  it.each([[COLOR_NAME, '#21295e'], [ROOT_COLOR, lightPalette.bg]])('%s is one colour with no variant for the device appearance, byte for byte', (name, want) => {
     const colors = JSON.parse(
       readFileSync(
-        join(IOS_APP, `Images.xcassets/${COLOR_NAME}.colorset/Contents.json`),
+        join(IOS_APP, `Images.xcassets/${name}.colorset/Contents.json`),
         'utf8',
       ),
     ).colors as Array<{
@@ -1411,8 +1420,7 @@ describe('the launch screen is the boot background and one standing picture (#26
       color: { 'color-space': string; components: Record<string, string> };
     }>;
     // ONE entry, and no `appearances` key on it. iOS picks a dark (or high
-    // contrast) variant on a device in that mode: that is the dark launch screen
-    // over a light app this asset used to cause. The count alone would not say
+    // contrast) variant on a device in that mode. The count alone would not say
     // so, because a lone dark variant is also one entry; the second check does.
     expect(colors).toHaveLength(1);
     expect(colors.every(entry => entry.appearances === undefined)).toBe(true);
@@ -1423,7 +1431,7 @@ describe('the launch screen is the boot background and one standing picture (#26
     expect(only.idiom).toBe('universal');
     expect(only.color['color-space']).toBe('srgb');
     expect(componentByte(only.color.components.alpha)).toBe(255);
-    expect(hex(only.color.components)).toBe(lightPalette.bg);
+    expect(hex(only.color.components)).toBe(want);
   });
 
   it('is not undone by pinning the whole app to one interface style', () => {
@@ -1455,21 +1463,10 @@ describe('the launch screen is the boot background and one standing picture (#26
     expect(callers).toEqual([]);
   });
 
-  it('is what the React root view paints until the first frame', () => {
+  it('leaves the React root view the colour of the app', () => {
     // A statement at the start of a line, so a comment naming it does not count.
     const swift = readFileSync(join(IOS_APP, 'AppDelegate.swift'), 'utf8');
-    // The same screen lies behind React, so there is no frame without the picture
-    // between the launch screen and JS's first one. It is the storyboard itself,
-    // not a second drawing of it.
-    expect(swift).toMatch(/^\s*layLaunchScene\(behind: rootView\)/m);
-    expect(swift).toContain(`UIStoryboard(name: "${storyboardName}"`);
-    expect(swift).toMatch(/^\s*rootView\.insertSubview\(scene, at: 0\)/m);
-    expect(swift).toMatch(
-      new RegExp(
-        `^\\s*rootView\\.backgroundColor\\s*=\\s*UIColor\\(named:\\s*"${COLOR_NAME}"\\)`,
-        'm',
-      ),
-    );
+    expect(swift).toMatch(new RegExp(`^\\s*rootView\\.backgroundColor\\s*=\\s*UIColor\\(named:\\s*"${ROOT_COLOR}"\\)`, 'm'));
   });
 });
 

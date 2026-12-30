@@ -1,33 +1,29 @@
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
-import {WAIT_WORDS} from '@momo/core/features/waiting/ladder';
+import {WAIT_WORDS, type WaitAct} from '@momo/core/features/waiting/ladder';
 import {WAIT_SIZE} from '@momo/core/features/waiting/roller';
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Easing, PixelRatio, StyleSheet, useWindowDimensions, View} from 'react-native';
+import {AccessibilityInfo, StyleSheet, useWindowDimensions, View} from 'react-native';
 
 import {PrimaryButton} from '../design/atoms';
-import {LAUNCH_COVER_MS} from '../design/motion';
-import {LaunchAppearance, paletteFor} from '../design/theme';
+import {useTheme} from '../design/theme';
 import {space} from '../design/tokens';
 import {useOnline} from '../features/inbox/useOnline';
-import {ComettoWait} from '../features/waiting/ComettoWait';
+import {ComettoWait, type WaitWords} from '../features/waiting/ComettoWait';
 import {useWait} from '../features/waiting/useWait';
-import {useReduceMotion} from '../lib/useReduceMotion';
-import {beginLaunch, covers, endLaunch, landLaunch, useLaunch, type Launch} from './launch';
+import {haptics} from '../lib/haptics';
+import {beginLaunch, endLaunch, lightLaunch, useLaunch, type Launch} from './launch';
+import {launchSky} from './launchSky';
 
 // =============================================================================
-// 앱을 켤 때의 코메토 (#8097, 확정 시안 logo-motion B 「굴러와요」). 앱 바깥의 층 하나가 처음부터 끝까지 그린다.
+// 앱 바깥의 기다림 (#8097). 둘 가운데 하나다.
 //
-//   1 네이티브 화면   밝은 한 색 가운데에 별을 짚고 선 코메토(`LaunchScreen.storyboard`). 같은 그림이 앱의 뒤에도 한 겹 깔려 있다(`AppDelegate`)
-//   2 이어받기        자바스크립트의 그림이 다 풀리면 그 자리 · 그 크기에서 바탕까지 한 번에 바꾸고 구르기 시작한다. 그때까지 앱은 투명하다:
-//                     앱이 먼저 칠해지면 그 사이에 코메토가 없는 장이 낀다
-//   3 앱의 틀         홈의 머리와 하단 줄이 서면 밝은 바탕이 걷히고, 코메토는 그 위에서 목록을 기다린다. 틀은 이때부터 눌린다
-//   4 준비됨          별은 굴러 나가고 코메토는 하단 줄의 제 단추로 뛰어든다. 그 단추가 코메토가 아니거나 없으면 옅어진다. 홈의 목록은 그 뒤에 선다
+//   앱을 켤 때      네이티브의 밤하늘이 그린다(확정 시안 「혜성이 하늘을 가르고 코메토 자리에 앉아요」, `launchSky`). 여기는 말과 끊김을 건네고 소식을 받는다
+//   그 뒤의 기다림   로그인을 다시 되살릴 때. 앱을 덮지 않고, 0.3초가 지나면 코메토가 가운데에서 별을 굴린다. 하늘이 없는 옛 빌드에서는 켤 때도 이쪽이다:
+//                   앱이 바로 보인다
 //
-// 켜는 화면은 고른 테마도 스킴도 따르지 않는다: 네이티브 화면이 자바스크립트보다 먼저 칠해져 고른 테마를 모르기 때문이다(owner 2026-12-25 「지금의 밝은 한 색」).
+// 무엇을 말할지는 둘이 같다(`useTold`).
 // =============================================================================
 
-/** 그림이 이만큼 안에 풀리지 않으면 기다리지 않고 앱을 보인다. */
-const PICTURE_LIMIT_MS = 500;
 /** 기기가 돌아온 뒤 스스로 다시 이을 틈. 그래도 서버가 답하지 않으면 그렇게 말한다. */
 const REJOIN_MS = 1_000;
 
@@ -35,36 +31,19 @@ export function LaunchLayer({children}: {children: React.ReactNode}): React.JSX.
   // 처음 그리기 전에 한 번: 앱을 켜는 기다림은 누가 붙들기 전에 이미 시작돼 있다.
   useState(beginLaunch);
   const launch = useLaunch();
-  const [up, setUp] = useState(false);
-  // 그림보다 앱이 먼저 준비됐으면 그림을 기다리지 않는다.
-  const unseen = launch?.id === 0 && !up && !launch.done;
-  useEffect(() => {
-    if (!unseen) return undefined;
-    const timer = setTimeout(() => setUp(true), PICTURE_LIMIT_MS);
-    return () => clearTimeout(timer);
-  }, [unseen]);
   return (
     <>
-      <View style={[layout.fill, unseen && layout.unseen]}>{children}</View>
-      {launch === null ? null : (
-        <LaunchAppearance on={covers(launch)}>
-          <Scene key={launch.id} launch={launch} up={!unseen} onUp={() => setUp(true)} />
-        </LaunchAppearance>
-      )}
+      <View style={layout.fill}>{children}</View>
+      {launch === null ? null : launch.sky ? <Sky key={launch.id} launch={launch} /> : <Scene key={launch.id} launch={launch} />}
     </>
   );
 }
 
-/** 점에 맞춘 자리. 네이티브 화면의 그림이 선 점과 같다(가운데가 반 점에 걸리는 폭에서도). */
-const snap = (at: number) => Math.round(at * PixelRatio.get()) / PixelRatio.get();
-
-function Scene({launch, up, onUp}: {launch: Launch; up: boolean; onUp: () => void}): React.JSX.Element {
-  const {width, height} = useWindowDimensions();
-  const reduceMotion = useReduceMotion();
+/** 지금 무엇을 하고 무슨 말을 하나. */
+function useTold(launch: Launch): {act: WaitAct; words: WaitWords | null; retry: string | null} {
   const offline = !useOnline();
-  const first = launch.id === 0;
   const stopped = launch.retry !== null;
-  const {act, word} = useWait({since: launch.since, offline: offline || stopped, ready: launch.done, carried: first});
+  const {act, word} = useWait({since: launch.since, offline: offline || stopped, ready: launch.done, carried: launch.sky});
   // 멈춘 까닭이 기기인가. 기기가 돌아오면 로그인은 스스로 다시 이어지므로(`useAuthGate`) 그사이에는 말을 바꾸지 않는다.
   const [cut, setCut] = useState(offline);
   if (offline && !cut) setCut(true);
@@ -82,48 +61,61 @@ function Scene({launch, up, onUp}: {launch: Launch; up: boolean; onUp: () => voi
     : word === null || (word === 'back' && !cut)
       ? null
       : WAIT_WORDS[word];
-  const words = speak === null || told === null ? null : {title: speak(told.title), detail: told.detail && speak(told.detail)};
+  return {
+    act,
+    words: speak === null || told === null ? null : {title: speak(told.title), detail: told.detail && speak(told.detail)},
+    retry: halted && speak !== null ? speak(CONNECTION_KEYS.retry) : null,
+  };
+}
 
-  const cover = useRef(new Animated.Value(1)).current;
-  const lifts = up && !covers(launch);
+/** 켤 때. 그리는 것은 없다. */
+function Sky({launch}: {launch: Launch}): null {
+  const {act, words, retry} = useTold(launch);
+  const {title, detail} = words ?? {};
+  const again = useRef(launch.retry);
+  again.current = launch.retry;
+  useEffect(
+    () =>
+      launchSky.listen(turn => {
+        if (turn === 'ink') lightLaunch();
+        else if (turn === 'retry') again.current?.();
+        else endLaunch();
+      }),
+    [],
+  );
+  // 소식을 듣기 전에 이미 걷혔으면(시험용 화면이 걷은 때) 기다릴 것이 없다.
   useEffect(() => {
-    if (lifts) Animated.timing(cover, {toValue: 0, duration: LAUNCH_COVER_MS, easing: Easing.linear, isInteraction: false, useNativeDriver: true}).start();
-  }, [lifts, cover]);
+    if (!launchSky.standing()) endLaunch();
+  }, []);
+  const {scheme} = useTheme();
+  useEffect(() => launchSky.prepare(scheme === 'light', haptics.allows('launchLanded')), [scheme]);
+  const rests = act === 'off';
+  useEffect(() => launchSky.rest(rests), [rests]);
+  useEffect(() => {
+    launchSky.say(title === undefined ? null : {title, detail, action: retry ?? undefined});
+    // iOS에는 live region이 없다. 말이 설 때 한 번 알린다.
+    if (title !== undefined) AccessibilityInfo.announceForAccessibility([title, detail].filter(Boolean).join('. '));
+  }, [title, detail, retry]);
+  return null;
+}
 
-  const seat = first && !reduceMotion && launch.seat !== null ? {x: launch.seat.x - width / 2, y: launch.seat.y - height / 2} : null;
-  const [landed, setLanded] = useState(false);
+function Scene({launch}: {launch: Launch}): React.JSX.Element {
+  const {width, height} = useWindowDimensions();
+  const {act, words, retry} = useTold(launch);
   const left = launch.done && act === 'none';
-  const leaping = left && seat !== null && !landed;
   useEffect(() => {
-    if (left && !leaping) endLaunch();
-  }, [left, leaping]);
-
+    if (left) endLaunch();
+  }, [left]);
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="launch">
-      {first ? (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, !up && layout.unseen]}>
-          <Animated.View style={[layout.fill, {backgroundColor: paletteFor('light').bg, opacity: cover}]} testID="launch-cover" />
-        </View>
-      ) : null}
-      {act === 'none' && !leaping ? null : (
-        <View pointerEvents="box-none" style={[layout.center, {left: snap((width - WAIT_SIZE.hero) / 2), top: snap((height - WAIT_SIZE.hero) / 2)}]}>
-          <ComettoWait
-            act={act === 'none' ? 'leave' : act}
-            words={words}
-            carried={first}
-            hold={!up}
-            seat={seat}
-            onShown={onUp}
-            onLanded={() => {
-              landLaunch();
-              setLanded(true);
-            }}
-            testID="launch-cometto">
-            {halted && speak !== null ? (
+      {act === 'none' ? null : (
+        <View pointerEvents="box-none" style={[layout.center, {left: (width - WAIT_SIZE.hero) / 2, top: (height - WAIT_SIZE.hero) / 2}]}>
+          <ComettoWait act={act} words={words} testID="launch-cometto">
+            {retry === null ? null : (
               <View style={layout.retry}>
-                <PrimaryButton label={speak(CONNECTION_KEYS.retry)} onPress={() => launch.retry?.()} testID="restore-retry" />
+                <PrimaryButton label={retry} onPress={() => launch.retry?.()} testID="restore-retry" />
               </View>
-            ) : null}
+            )}
           </ComettoWait>
         </View>
       )}
@@ -133,7 +125,6 @@ function Scene({launch, up, onUp}: {launch: Launch; up: boolean; onUp: () => voi
 
 const layout = StyleSheet.create({
   fill: {flex: 1},
-  unseen: {opacity: 0},
   center: {position: 'absolute'},
   retry: {marginTop: space.lg},
 });

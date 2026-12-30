@@ -11,10 +11,8 @@ packages/momo-core/src/features/cometto/motion.ts 에 있어요. 새로 그린 �
 - 웹은 156의 2배인 312 칸이에요.
 - 줄 안의 한 색 얼굴(cometto-mini)은 메뉴 막대의 얼굴(app-icon/menubar.svg)의 두건이에요. 눈과 방울은 폰이 따로 그려요: 눈은 감고, 방울은 늦게 따라와요.
   색은 폰이 입혀요(tintColor). 웹은 같은 선을 코드에 들고 있어요(clients/web/src/design/brand/ComettoMini.tsx).
-- 켜는 화면(ComettoLaunch)은 앱의 첫 그림과 같은 장면이에요: 굴리기의 첫 칸과 바닥의 점선 셋. 앱이 늘리는 방법(이웃한 두 점 사이를 섞기)으로 늘려서,
-  이어받는 순간에 자리도 선명한 정도도 바뀌지 않아요. 자리가 맞는지는 clients/mobile/__tests__/launchFrame.test.tsx 가 지켜요.
+- 켜는 화면은 밤하늘이에요(render-launch.py). 여기서는 만들지 않아요.
 """
-import json
 import os
 import re
 from PIL import Image, ImageDraw
@@ -22,21 +20,11 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 PHONE = os.path.join(ROOT, "clients", "mobile", "src", "design", "brand", "cometto-motion")
-LAUNCH = os.path.join(ROOT, "clients", "mobile", "ios", "MomoMobile", "Images.xcassets", "ComettoLaunch.imageset")
 WEB = os.path.join(ROOT, "clients", "web", "src", "assets", "brand", "cometto", "motion")
 FACE = os.path.join(HERE, "app-icon", "menubar.svg")
 
 COLUMNS, CELL = 4, 384
 AWAKE, ASLEEP = 7, 8
-
-# 켜는 화면: 로더의 한 변 · 그림을 담는 정사각형의 한 변(pt) · 굴리는 그림의 자리(칸 한 변에 견준 비율, motion.ts 의 COMETTO_ROLL_AT).
-HERO, LAUNCH_SIDE = 156, 188
-ROLL_AT = (-0.1, -0.035)
-# 바닥의 점선 첫 장면(roller.ts 의 FLOOR · FLOOR_TRACKS): 가운데에서 옆으로(칸 한 변에 견준 비율) · 길이의 배수.
-DASHES = ((-0.2625, 0.55), (0.0, 1.0), (0.2625, 0.55))
-DASH, THICK, LIFT, INK = 18, 3, 1, 0.8
-# 밝은 테마의 흐린 글자색. 켜는 화면은 늘 밝은 한 색이다.
-INK_MUTED = (0x5A, 0x5C, 0x64)
 
 
 def sheet(name):
@@ -99,33 +87,6 @@ def stand(roll):
     return both
 
 
-def launch(roll, scale):
-    """앱의 첫 그림과 같은 점. 그림의 자리는 앱처럼 기기의 점에 맞춘다."""
-    side, pane = LAUNCH_SIDE * scale, HERO * scale
-    edge = (side - pane) // 2
-    left, top = edge + round(ROLL_AT[0] * pane), edge + round(ROLL_AT[1] * pane)
-    first = Image.new("RGBA", (CELL + 2, CELL + 2), (0, 0, 0, 0))
-    first.paste(cell(roll, 0), (1, 1))
-    ratio = CELL / pane
-    place = (ratio, 0, 1 - left * ratio, 0, ratio, 1 - top * ratio)
-    body = first.convert("RGBa").transform((side, side), Image.AFFINE, place, resample=Image.BILINEAR).convert("RGBA")
-    big = 8
-    floor = Image.new("L", (side * big, side * big), 0)
-    for at, wide in DASHES:
-        middle = edge + (0.5 + at) * pane
-        half, bottom = DASH * wide * scale / 2, edge + pane - LIFT * scale
-        # 앱은 토막을 가로로만 줄인다: 둥근 끝도 함께 눌린다. 두 타원과 네모 하나로 그린다.
-        end = THICK / 2 * wide * scale
-        draw = ImageDraw.Draw(floor)
-        up, down = (bottom - THICK * scale) * big, bottom * big - 1
-        for near, far in ((middle - half, middle - half + 2 * end), (middle + half - 2 * end, middle + half)):
-            draw.ellipse([near * big, up, far * big - 1, down], fill=round(255 * INK))
-        draw.rectangle([(middle - half + end) * big, up, (middle + half - end) * big - 1, down], fill=round(255 * INK))
-    dashes = Image.new("RGBA", (side, side), INK_MUTED + (0,))
-    dashes.putalpha(floor.resize((side, side), Image.BOX))
-    return Image.alpha_composite(dashes, body)
-
-
 def mini(side):
     """두건만. 얼굴의 둥근 창과 방울이 앉는 자리는 비운다(방울이 흔들려도 닿지 않게 메뉴 막대 판보다 0.33칸 비켜 둔다)."""
     line = re.search(r'<path fill-rule="evenodd" d="([^"]+)"', open(FACE, encoding="utf-8").read()).group(1)
@@ -166,8 +127,7 @@ def write(picture, *path, quality=84):
 def main():
     roll = sheet("roll")
     rolling, two, one = cells(roll), stand(roll), ball(roll)
-    for folder in (LAUNCH, WEB):
-        os.makedirs(folder, exist_ok=True)
+    os.makedirs(WEB, exist_ok=True)
     write(grid(two, CELL, 2), PHONE, "stand.webp", quality=88)
     write(one, PHONE, "ball.webp", quality=92)
     write(grid(rolling, 312), WEB, "roll.webp")
@@ -177,15 +137,6 @@ def main():
     write(fit(one, 88), WEB, "ball.webp", quality=92)
     for scale, suffix in ((1, ""), (2, "@2x"), (3, "@3x")):
         write(mini(24 * scale), PHONE, "..", f"cometto-mini{suffix}.png")
-    images = []
-    for scale in (2, 3):
-        name = f"cometto-launch@{scale}x.png"
-        write(launch(roll, scale), LAUNCH, name)
-        images.append({"filename": name, "idiom": "universal", "scale": f"{scale}x"})
-    images.insert(0, {"idiom": "universal", "scale": "1x"})
-    with open(os.path.join(LAUNCH, "Contents.json"), "w", encoding="utf-8") as contents:
-        json.dump({"images": images, "info": {"author": "xcode", "version": 1}}, contents, indent=2, separators=(",", " : "))
-        contents.write("\n")
 
 
 if __name__ == "__main__":
