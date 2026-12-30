@@ -13,8 +13,15 @@ type Extractor = {
   NEWS_VERSIONS_IN_MAP: number;
   generateMessengerMap(options?: { fileOverrides?: Record<string, string> }): { document: MessengerMapDocument };
 };
-// @ts-expect-error a build script, not a module of the package
-const extractor = (await import("../../../../scripts/lib/messengerMapExtractor.mjs")) as Extractor;
+// A build script, not a module of the package: read by its address on disk, as messengerMap.test.ts does.
+const nodeModule = async <T>(name: string): Promise<T> => (await import(/* @vite-ignore */ name)) as T;
+const { existsSync } = await nodeModule<{ existsSync(path: string): boolean }>("node:fs");
+const { join, resolve } = await nodeModule<Record<"join" | "resolve", (...paths: string[]) => string>>("node:path");
+const { pathToFileURL } = await nodeModule<{ pathToFileURL(path: string): { href: string } }>("node:url");
+const SCRIPT = "packages/momo-core/scripts/lib/messengerMapExtractor.mjs";
+const root = [".", "..", "../..", "../../.."].map((up) => resolve(up)).find((dir) => existsSync(join(dir, SCRIPT)));
+if (!root) throw new Error("Cannot locate repository root");
+const extractor = await nodeModule<Extractor>(pathToFileURL(join(root, SCRIPT)).href);
 const committed = (await import("../generated/messengerMap.json")).default as unknown as MessengerMapDocument;
 
 const CHAT = "packages/momo-core/src/i18n/catalogs/ko-KR/timeline.json";
