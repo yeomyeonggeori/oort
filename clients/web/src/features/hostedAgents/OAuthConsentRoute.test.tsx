@@ -319,16 +319,29 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
     const approve = host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-approve"]')!;
     const hint = () => host.querySelector('[data-testid="oauth-consent-channel-hint"]')?.textContent;
     expect(pill(CH_GENERAL)?.getAttribute("aria-pressed")).toBe("false");
-    expect(approve.disabled).toBe(false);
+    expect(approve.getAttribute("aria-disabled")).toBeNull();
     expect(hint()).toBe("You can choose channels later");
     act(() => pill(CH_LOCKED)!.click());
-    expect(approve.disabled).toBe(false);
+    expect(approve.getAttribute("aria-disabled")).toBeNull();
     expect(hint()).not.toBe("You can choose channels later");
     act(() => pill(CH_GENERAL)!.click());
     expect(pill(CH_GENERAL)?.getAttribute("aria-pressed")).toBe("true");
     expect(hint()).toBeUndefined();
     act(() => pill(CH_GENERAL)!.click());
     expect(hint()).toBe("You can choose channels later");
+  });
+
+  it("고를 수 없는 1:1은 알약으로 세우지 않는다", async () => {
+    const direct = "00000000-0000-7000-8000-000000000299";
+    vi.mocked(listChannels).mockResolvedValue([
+      ...makeChannels(),
+      { id: direct, workspaceId: WS, name: null, kind: "dm", muted: false, browseListed: false } as unknown as Channel,
+    ]);
+    const { host } = mountRoute();
+    const pill = (id: string) => host.querySelector(`[data-testid="oauth-channel-pill-${id}"]`);
+    await waitFor(() => pill(CH_GENERAL) !== null, "channel pills");
+    expect(pill(CH_LOCKED)).not.toBeNull();
+    expect(pill(direct)).toBeNull();
   });
 
   it.each([true, false])("채널을 고르지 않아도 빈 목록으로 승인한다 (후보 채널 %s)", async (available) => {
@@ -338,7 +351,7 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
     const { host } = mountRoute();
     await waitFor(() => host.textContent?.includes("You can choose channels later") === true, "optional channels");
     const approve = host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-approve"]')!;
-    expect(approve.disabled).toBe(false);
+    expect(approve.getAttribute("aria-disabled")).toBeNull();
     await advancePastGuard();
     await act(async () => approve.click());
     expect(approveHostedOauthConsent).toHaveBeenCalledWith(WS, expect.objectContaining({
@@ -471,16 +484,16 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
 
     expect(c1.checked).toBe(false);
     expect(c2.checked).toBe(false);
-    expect(approve.disabled).toBe(true);
-    expect(deny.disabled).toBe(true);
+    expect(approve.getAttribute("aria-disabled")).toBe("true");
+    expect(deny.getAttribute("aria-disabled")).toBe("true");
 
     expect(host.querySelector('[data-brand="dots"]')).toBeNull();
     expect(host.querySelector('fieldset [data-brand="pickle"]')).not.toBeNull();
     // 후보만 고르면 두 결정이 모두 열린다.
     act(() => c2.click());
     expect(c2.checked).toBe(true);
-    expect(deny.disabled).toBe(false);
-    expect(approve.disabled).toBe(false);
+    expect(deny.getAttribute("aria-disabled")).toBeNull();
+    expect(approve.getAttribute("aria-disabled")).toBeNull();
     expect(host.querySelector('header [data-brand="pickle"]')).not.toBeNull();
 
     await waitFor(
@@ -492,7 +505,7 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
         .querySelector<HTMLButtonElement>(`[data-testid="oauth-channel-pill-${CH_GENERAL}"]`)
         ?.click()
     );
-    expect(approve.disabled).toBe(false);
+    expect(approve.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("로그인 전 · 만료 · 대기 연결 없음 · 열 수 없음(비관리자 등) · 이미 처리됨 · 누락 장면을 그린다", async () => {

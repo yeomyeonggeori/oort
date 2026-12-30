@@ -309,7 +309,7 @@ function ConsentShell({ children, clickGuard }: { children: ReactNode; clickGuar
         }
       }}
     >
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <EntrySky />
       </div>
       <p className="absolute left-4 top-3 flex items-center gap-1 sm:left-6 sm:top-4">
@@ -317,7 +317,8 @@ function ConsentShell({ children, clickGuard }: { children: ReactNode; clickGuar
         <OortWord className="h-4 w-auto" />
         <span className="sr-only">{formatMessage("auth.entry.brand")}</span>
       </p>
-      {children}
+      {/* 하늘과 로고 뒤에 그려 z-index 없이 위에 선다. */}
+      <div className="relative flex size-full items-center justify-center">{children}</div>
     </main>
   );
 }
@@ -376,7 +377,7 @@ function ConsentEndCard({
       <h1 className={titleClass}>{headline}</h1>
       <p className="text-body text-ink-muted">{detail}</p>
       {progress ? <Loader2 className="spinner-busy" aria-hidden="true" /> : null}
-      {action && <div className="mt-2 w-full">{action}</div>}
+      {action && <div className="mt-2 grid w-full">{action}</div>}
       {account}
     </Card>
   );
@@ -535,9 +536,9 @@ function ConsentLoginCard({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={busy}
+            aria-disabled={busy || undefined}
             data-testid="oauth-login-other-workspace"
-            onClick={() => setShowWorkspace(true)}
+            onClick={() => { if (!busy) setShowWorkspace(true); }}
           >
             {formatMessage("auth.signIn.otherWorkspace")}
           </Button>
@@ -545,8 +546,8 @@ function ConsentLoginCard({
 
         <Button
           type="submit"
-          className="w-full"
-          disabled={offline}
+          className={cn(offline && "opacity-50")}
+          aria-disabled={offline || busy || undefined}
           busy={busy}
           data-testid="oauth-login-submit"
         >
@@ -698,10 +699,11 @@ function ConsentBody({
     [groups.channels, groups.dms, agentChannelIds, rosterUnread, formatMessage]
   );
 
-  const channelChoices = useMemo(
-    () => channelApprovalChoices(channelInputs),
-    [channelInputs]
-  );
+  // 고를 수 없는 1:1은 세우지 않는다. 이름도 없이 잠긴 줄만 늘고, 여기서 할 수 있는 일이 없다.
+  const channelChoices = useMemo(() => {
+    const direct = new Set(groups.dms.map((channel) => channel.id));
+    return channelApprovalChoices(channelInputs).filter((choice) => !choice.disabled || !direct.has(choice.id));
+  }, [channelInputs, groups.dms]);
 
   // 선택된 에이전트가 바뀌어 자격이 달라지면 승인 불가 채널을 선택에서 뺀다.
   useEffect(() => {
@@ -866,7 +868,6 @@ function ConsentBody({
             <Button
               type="button"
               variant="secondary"
-              className="w-full"
               data-testid="oauth-retry-preview"
               onClick={() => {
                 void preview.refetch();
@@ -916,7 +917,6 @@ function ConsentBody({
           action={
             <Button
               type="button"
-              className="w-full"
               data-testid="oauth-open-workspace"
               onClick={() => {
                 window.location.assign("/");
@@ -941,7 +941,6 @@ function ConsentBody({
           action={
             <Button
               type="button"
-              className="w-full"
               data-testid="oauth-switch-account"
               onClick={() => {
                 onSwitchAccount();
@@ -1102,8 +1101,8 @@ function ConsentBody({
               {visibleChannelChoices.map((choice) => {
                 const checked = selectedChannels.includes(choice.id);
                 return (
-                  <Button key={choice.id} type="button" size="sm" variant={choice.disabled ? "ghost" : checked ? "default" : "secondary"}
-                    className={cn("tap-target h-auto min-h-control max-w-full gap-1 whitespace-normal px-3 py-1", choice.disabled && "bg-muted-soft text-ink-muted")} aria-pressed={choice.disabled ? undefined : checked}
+                  <Button key={choice.id} type="button" size="sm" variant={checked && !choice.disabled ? "default" : "secondary"}
+                    className={cn("tap-target h-auto min-h-control max-w-full gap-1 whitespace-normal px-3 py-1", choice.disabled && "text-ink-muted")} aria-pressed={choice.disabled ? undefined : checked}
                     aria-disabled={choice.disabled || undefined} aria-description={formatMessage(choice.detailKey)}
                     data-testid={`oauth-channel-pill-${choice.id}`} onClick={() => onChannelPillClick(choice)}>
                     {choice.disabled ? <Lock aria-hidden="true" /> : checked ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
@@ -1190,7 +1189,8 @@ function ConsentBody({
           </p>
         )}
         <ButtonRow className="grid grid-cols-2">
-          <Button type="button" variant="secondary" disabled={!canDecide} busy={deny.isPending}
+          <Button type="button" variant="secondary" aria-disabled={!canDecide || undefined} busy={deny.isPending}
+            className={cn(!canDecide && !deny.isPending && "opacity-50")}
             data-testid="oauth-consent-deny" onClick={() => {
               if (!canDecide || decided.current || performance.now() < decisionReadyAt.current) return;
               setFailure(null);
@@ -1198,7 +1198,8 @@ function ConsentBody({
             }}>
             {deny.isPending ? formatMessage("hostedAgents.oauthConsent.denyBusy") : formatMessage("hostedAgents.oauthConsent.deny")}
           </Button>
-          <Button type="button" disabled={!canDecide} busy={approve.isPending}
+          <Button type="button" aria-disabled={!canDecide || undefined} busy={approve.isPending}
+            className={cn(!canDecide && !approve.isPending && "opacity-50")}
             aria-describedby={channelHint ? "oauth-consent-channel-hint" : undefined}
             data-testid="oauth-consent-approve" onClick={() => {
               if (!canDecide || decided.current || performance.now() < decisionReadyAt.current) return;
@@ -1212,7 +1213,7 @@ function ConsentBody({
           {account}
           <span aria-hidden="true">·</span>
           <Button type="button" variant="ghost" size="sm" className="shrink-0 px-1 underline"
-            data-testid="oauth-switch-account" disabled={busy} onClick={onSwitchAccount}>
+            data-testid="oauth-switch-account" aria-disabled={busy || undefined} onClick={() => { if (!busy) onSwitchAccount(); }}>
             {formatMessage("hostedAgents.oauthConsent.otherAccount")}
           </Button>
         </div>

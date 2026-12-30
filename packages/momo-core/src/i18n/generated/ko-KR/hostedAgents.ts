@@ -2178,13 +2178,13 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capMakeFull": [
     {
       "type": 0,
-      "value": "글을 쓰고, 부르지 않아도 제안해요. 바꿀 일은 승인받아요"
+      "value": "글을 쓰고 먼저 제안해요. 바꿀 일은 승인받아요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeInitOnly": [
     {
       "type": 0,
-      "value": "부르지 않아도 제안해요"
+      "value": "먼저 제안해요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeNone": [
@@ -2196,7 +2196,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capMakeProposeInit": [
     {
       "type": 0,
-      "value": "부르지 않아도 제안해요. 바꿀 일은 승인받아요"
+      "value": "먼저 제안해요. 바꿀 일은 승인받아요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeProposeOnly": [
@@ -2208,7 +2208,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capMakeWriteInit": [
     {
       "type": 0,
-      "value": "글을 쓰고, 부르지 않아도 제안해요"
+      "value": "글을 쓰고 먼저 제안해요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteOnly": [

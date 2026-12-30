@@ -576,7 +576,7 @@ describe("oauthConsentCapabilities — 켠 권한만으로 첫 화면 사람 말
   // 1:1을 읽는 조건(주인이 승인할 때)은 「자세히」의 줄이 말한다(증보 26). 사전 키 대신 화면에 찍히는 능력별 표현을 검사한다. 순서는 알림, 일 읽기, 답,
   // 지난 대화, 주인과의 1:1, 새 글 쓰기, 변경 승인, 먼저 제안이다.
   it.each([
-    ["ko-KR", koCatalog, ["새 글 소식", /부르면 읽|부른 글을 읽/, "답해요", "고른 채널", "주인과의 1:1", /글을 [쓰써]/, "바꿀 일은 승인", "부르지 않아도 제안"]],
+    ["ko-KR", koCatalog, ["새 글 소식", /부르면 읽|부른 글을 읽/, "답해요", "고른 채널", "주인과의 1:1", /글을 [쓰써]/, "바꿀 일은 승인", "먼저 제안해요"]],
     ["en-US", enUS, ["new post alerts", /reads calls/i, "replies", "selected channels", "owner’s private chat", "Posts in channels", "approval for changes", "unprompted"]],
     ["es-419", es419, ["llamadas y mensajes nuevos", "sus mensajes y tareas", "responde donde", "canales elegidos", "chat privado con su propietario", "Publica en canales", "aprobación para los cambios", "por iniciativa propia"]],
     ["fr-FR", frFR, ["d’appel et de nouveau message", "ses messages et tâches", "répond là où", "canaux choisis", "conversation privée avec son propriétaire", "Publie dans les canaux", "accord avant tout changement", "spontanées"]],
