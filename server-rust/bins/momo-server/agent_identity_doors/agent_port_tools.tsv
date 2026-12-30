@@ -21,3 +21,5 @@ tool	agent-port	oort_reaction_set	internal:self reaction write; no workspace ros
 tool	agent-port	oort_expression_names	internal:workspace expression names only; no member identity@bins/momo-server/src/routes/agent_port_tools.rs
 tool	agent-port	oort_ping	internal:liveness ping; no member identity@bins/momo-server/src/routes/agent_port_tools.rs
 tool	agent-port	oort_wake_setup	internal:self wake address; no member identity@bins/momo-server/src/routes/agent_wake.rs
+tool	agent-port	oort_map_search	internal:the product's own guide built into the server; no member identity@bins/momo-server/src/routes/agent_port_tools.rs
+tool	agent-port	oort_map_read	internal:the product's own guide built into the server; no member identity@bins/momo-server/src/routes/agent_port_tools.rs

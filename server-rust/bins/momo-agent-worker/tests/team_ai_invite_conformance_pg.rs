@@ -1116,3 +1116,6 @@ fn call_search(query: &str) -> ChatCompletion {
         ..ChatCompletion::default()
     }
 }
+
+#[path = "team_ai_invite_conformance_pg/messenger_map.rs"]
+mod messenger_map;

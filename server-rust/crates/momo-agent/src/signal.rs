@@ -656,6 +656,8 @@ mod tests {
             "oort_expression_register",
             "oort_reaction_set",
             "oort_expression_names",
+            "oort_map_search",
+            "oort_map_read",
             "oort_picture_upload_begin",
             "oort_run_event",
             "oort_inbox_read",

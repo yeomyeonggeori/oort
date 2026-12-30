@@ -79,7 +79,9 @@ pub struct MemoryOperatorSwitches {
     pub agent_default_enabled: bool,
 }
 
-fn parse_default_off_switch(
+/// The reading of a switch that starts off (module docs, 「Values」). The Messenger Map's own switch is read by it too
+/// (ADR-0230 증보 2026-12-30).
+pub fn parse_default_off_switch(
     var_name: &'static str,
     raw: Option<OsString>,
 ) -> Result<bool, MemoryOperatorSwitchError> {
