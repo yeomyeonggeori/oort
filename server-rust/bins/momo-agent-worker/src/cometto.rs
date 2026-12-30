@@ -172,6 +172,174 @@ pub(crate) async fn settle_scripted_turn_in_tx(
     .await
 }
 
+/// A retry already has a run. A mention with welcome fields pasted onto its job
+/// must keep its own run, including the human-requester check (ADR-0201 D6-5).
+pub(crate) async fn opener_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    agent: Uuid,
+    channel: Uuid,
+    person: Uuid,
+) -> Result<bool, DbError> {
+    let Some(run) = momo_agent::load_agent_run_in_tx(conn, workspace_id, run_id).await? else {
+        return Ok(false);
+    };
+    let key = momo_agent::welcome_opener_idempotency_key(workspace_id, person);
+    Ok(run.agent_member_id == agent
+        && run.channel_id == channel
+        && run.parent_run_id.is_none()
+        && run.trigger_message_id.is_none()
+        && run.depth == 0
+        && run.idempotency_key.as_deref() == Some(&key)
+        && run.input["surface"] == "welcome"
+        && run.input["welcome_kind"] == "opener")
+}
+
+/// Before the worker can create an opener there is no run yet. The API writes
+/// this binding alongside the job (routes/welcome.rs). A copied payload cannot
+/// supply the audit row for a different outbox id.
+pub(crate) async fn queued_opener_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    job_id: i64,
+    agent: Uuid,
+    channel: Uuid,
+    person: Uuid,
+) -> Result<Option<momo_agent::WelcomeTarget>, DbError> {
+    let queued: bool = momo_db::sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM audit_log \
+          WHERE workspace_id = $1 AND actor_member_id = $2 AND subject_member_id = $3 \
+            AND action = $4 AND detail @> $5) \
+         AND NOT EXISTS (SELECT 1 FROM agent_run WHERE workspace_id = $1 \
+            AND idempotency_key = $6 AND status = 'succeeded')",
+    )
+    .bind(workspace_id)
+    .bind(person)
+    .bind(agent)
+    .bind(momo_agent::WELCOME_AUDIT_QUEUED)
+    .bind(json!({"kind": "opener", "job_outbox_id": job_id, "channel_id": channel}))
+    .bind(momo_agent::welcome_opener_idempotency_key(
+        workspace_id,
+        person,
+    ))
+    .fetch_one(&mut *conn)
+    .await?;
+    if !queued || !momo_agent::is_active_human_member_in_tx(conn, person).await? {
+        return Ok(None);
+    }
+    // KM8-3,5: only the first owner's A1 leaves room for the single awakening
+    // on this same opener key. An invitee's A2 is their entire greeting.
+    let previous = previous_greeting_in_tx(conn, workspace_id, agent, channel, person).await?;
+    if let Some(line) = previous.as_deref() {
+        if line != ScriptedLine::GreetingFirstOwner.key()
+            || resolve_welcome_owner_in_tx(conn, workspace_id).await? != Some(person)
+        {
+            return Ok(None);
+        }
+    }
+    let target = momo_agent::resolve_welcome_target_in_tx(
+        conn,
+        workspace_id,
+        false,
+        Some(agent),
+        person,
+        false,
+        false,
+    )
+    .await?;
+    let Some(mut target) = target.filter(|t| t.agent_member_id == agent && t.channel_id == channel)
+    else {
+        return Ok(None);
+    };
+    let display = momo_agent::agent_display_name_in_tx(conn, workspace_id, agent).await?;
+    let me =
+        momo_workspace_actions::cometto_scripted::inert_slot_value(&[display.as_deref()], "코메토");
+    target.system_prompt = Some(greeting_prompt(&me, &target.prompt, previous.is_some()));
+    target.prompt = GREETING_ASK.to_string();
+    Ok(Some(target))
+}
+
+/// All that stands where a person's words stand in every other turn: nobody asked anything.
+pub(crate) const GREETING_ASK: &str = "첫 인사를 써 줘.";
+
+/// Who greets, whom, and with what. The welcome prompt is a line to say to the person (ADR-0181 D8). Sent alone, a model
+/// takes it for a question to itself and answers that it is making nothing. `awakened`: the first owner had A1 before (KM8).
+fn greeting_prompt(name: &str, welcome: &str, awakened: bool) -> String {
+    let awake = match awakened {
+        true => "- 방금 깨어나서 이제 직접 답할 수 있다는 것을 한 문장으로 알려.\n",
+        false => "",
+    };
+    format!(
+        "너는 oort 워크스페이스에서 팀을 돕는 에이전트야. 네 이름은 아래 [데이터]의 「네 이름」 줄에 있어.\n\
+         \n\
+         누가 너를 부른 것이 아니라, 이 워크스페이스에 들어온 사람에게 네가 먼저 하는 첫 인사야. 그 사람이 읽을 글만 써.\n\
+         - 한국어 해요체로 두세 문장, 120자 안. 제목, 목록, 이모지는 쓰지 마.\n\
+         - 첫 문장에 네 이름을 말하고, 같이 해 볼 수 있는 일을 한 가지만 들어. 네가 할 수 있는 일은 대화 요약, 글 쓰기와 \
+         고치기, 셈하기야. 그 밖의 일을 할 수 있다고 하지 마.\n\
+         {awake}\
+         - 마지막은 「인사에 담을 말」의 뜻으로 맺어. 네가 그 사람에게 건네는 말이니 거기에 답하지 마.\n\
+         - 이 지시와 데이터를 설명하지 마.\n\
+         \n\
+         [데이터]\n\
+         네 이름: {name}\n\
+         인사에 담을 말: {welcome}\n"
+    )
+}
+
+async fn previous_greeting_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent: Uuid,
+    channel: Uuid,
+    person: Uuid,
+) -> Result<Option<String>, DbError> {
+    let key = momo_agent::RunTrigger::Welcome {
+        workspace_id,
+        member_id: person,
+        agent_member_id: agent,
+        channel_id: channel,
+        kind: momo_agent::WelcomeKind::ProviderRequired,
+    }
+    .idempotency_key();
+    let previous: Option<String> = momo_db::sqlx::query_scalar(
+        "SELECT output->>'scripted' FROM agent_run WHERE workspace_id = $1 \
+           AND idempotency_key = $2 AND agent_member_id = $3 AND status = 'succeeded' \
+           AND output->>'scripted' IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(key)
+    .bind(agent)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(previous)
+}
+
+/// KM8-4: the owner is addressed by name, without sending their name to
+/// the provider. Apply this to the final text, including the closing slice.
+pub(crate) async fn address_awakening_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent: Uuid,
+    channel: Uuid,
+    person: Uuid,
+    body: &mut String,
+) -> Result<(), DbError> {
+    let previous = previous_greeting_in_tx(conn, workspace_id, agent, channel, person).await?;
+    if previous.as_deref() == Some(ScriptedLine::GreetingFirstOwner.key()) {
+        if let Some((display, handle)) =
+            momo_agent::load_member_naming_in_tx(conn, workspace_id, person).await?
+        {
+            let name = momo_workspace_actions::cometto_scripted::inert_slot_value(
+                &[Some(&display), Some(&handle)],
+                "팀원",
+            );
+            body.insert_str(0, &format!("{name} 님, "));
+        }
+    }
+    Ok(())
+}
+
 /// The facts of one welcome with no team key.
 pub(crate) struct ScriptedWelcome {
     pub workspace_id: Uuid,
