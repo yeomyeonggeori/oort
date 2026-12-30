@@ -78,9 +78,12 @@ export function mentionAnnotation(
   const labels = aiAgentLabels(formatMessage, c);
   const personal = isPersonalClassifiedAgent(member);
   const onlyMe = formatMessage("hostedAgents.invite.scopePersonal");
-  // 개인(`classification: "personal"`) 외부 에이전트는 「○○ · 나만」(주인) / 「○○」(남)으로 시작하고 「팀원 누구나」로 덮어쓰지 않는다(#8092).
+  // 개인(`classification: "personal"`) 외부 에이전트는 「○○ · 나만」(주인) / 「○○ 님만」(남)으로 시작하고 「팀원 누구나」로 덮어쓰지 않는다(#8092).
   if (personal && c.cost !== "owner") {
-    const badge = agentOwnerBadge(member, directory, viewerHumanId, onlyMe);
+    const name = agentOwnerName(member, directory);
+    const badge = name !== null && c.ownership !== "mine"
+      ? formatMessage("aiHub.labels.onlyOwnerNamed", { owner: name })
+      : agentOwnerBadge(member, directory, viewerHumanId, onlyMe);
     const tail = c.brain === "external" ? formatMessage("aiHub.labels.external") : null;
     const line = [badge, tail].filter(Boolean).join(" · ") || null;
     if (line === null) return null;

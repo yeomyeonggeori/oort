@@ -280,7 +280,7 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     ]);
   });
 
-  it('개인(classification=personal) 외부 비서는 주인에게 「이서연 · 나만 · 외부 서비스」, 남에게는 「박도윤 · 외부 서비스」다', () => {
+  it('개인(classification=personal) 외부 비서는 주인에게 「이서연 · 나만 · 외부 서비스」, 남에게는 「박도윤 님만 · 외부 서비스」다', () => {
     const personal = (handle: string, ownerHumanId: string) =>
       member({
         handle,
@@ -301,7 +301,7 @@ describe('멘션 시트 — 에이전트 행의 보조 줄·칩·잠금', () => 
     openSheet();
     expect(screen.getAllByTestId('mention-agent-line').map(n => n.props.children)).toEqual([
       '이서연 · 나만 · 외부 서비스',
-      '박도윤 · 외부 서비스',
+      '박도윤 님만 · 외부 서비스',
     ]);
   });
 
