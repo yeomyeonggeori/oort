@@ -11,6 +11,9 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+### Fixed
+- Phone: refresh Inbox live on incoming messages while open, show "Joined from your invite" arrival rows in Inbox with shared core rules, update Home titles, rows and banners live when text size changes, and hide `@handle` on agent message headers in conversations (#8126).
+
 ## [0.1.55] - 2026-12-30
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).

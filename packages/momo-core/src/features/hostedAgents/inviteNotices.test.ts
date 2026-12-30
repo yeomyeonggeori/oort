@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMessages, type AgentOwnerNotification } from "../../lib/api";
-import { agentArrivalNotices, answeredInviteNotices, findAgentArrivalLine, isAgentInviteNoticeFrame, openReuseNotices } from "./inviteNotices";
+import {
+  agentArrivalNotices,
+  answeredInviteNotices,
+  findAgentArrivalLine,
+  findAgentArrivalLineBounded,
+  isAgentInviteNoticeFrame,
+  markInviteNoticeRowsRead,
+  mergeWithAgentArrivals,
+  openReuseNotices,
+  unreadAgentArrivalIds,
+  visibleAgentArrivals,
+} from "./inviteNotices";
 
 vi.mock("../../lib/api", async (original) => ({ ...(await original<typeof import("../../lib/api")>()), fetchMessages: vi.fn() }));
 
@@ -93,5 +104,62 @@ describe("도착 줄 찾기", () => {
     vi.mocked(fetchMessages).mockResolvedValue({ messages: [line(9)], nextBefore: 9 } as never);
     expect(await findAgentArrivalLine(WS, notice)).toBeNull();
     expect(fetchMessages).toHaveBeenCalledTimes(5);
+  });
+
+  it("시간 제한 안에 못 찾거나 실패하면 null을 돌려준다 (#8126)", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetchMessages).mockReturnValueOnce(new Promise(() => undefined) as never);
+      const pending = findAgentArrivalLineBounded(WS, notice, 50);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(await pending).toBeNull();
+
+      vi.mocked(fetchMessages).mockRejectedValueOnce(new Error("offline"));
+      expect(await findAgentArrivalLineBounded(WS, notice, 50)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("인박스 공용 셈과 줄 규칙 (#8126)", () => {
+  it("안 읽은 도착 줄 id만 고르고, 탭과 끝 시각에 맞는 줄만 남긴다", () => {
+    const arrivals = agentArrivalNotices(
+      [
+        row("unread-new", { createdAtMs: AT }),
+        row("read-mid", { createdAtMs: AT - 5_000, readAtMs: AT }),
+        row("read-old", { createdAtMs: AT - 20_000, readAtMs: AT }),
+      ],
+      AT
+    );
+    expect(unreadAgentArrivalIds(arrivals)).toEqual(["unread-new"]);
+    expect(
+      ids(visibleAgentArrivals(arrivals, { filter: "all", hasMore: true, oldestEntryAtMs: AT - 10_000 }))
+    ).toEqual(["unread-new", "read-mid"]);
+    expect(
+      ids(visibleAgentArrivals(arrivals, { filter: "all", hasMore: false, oldestEntryAtMs: AT - 10_000 }))
+    ).toEqual(["unread-new", "read-mid", "read-old"]);
+    expect(ids(visibleAgentArrivals(arrivals, { filter: "unread", hasMore: false }))).toEqual(["unread-new"]);
+    expect(visibleAgentArrivals(arrivals, { filter: "dm", hasMore: false })).toEqual([]);
+  });
+
+  it("처리할 일 아래에서 도착 줄을 시간 차례로 끼워 넣고, 캐시 읽음 갱신은 안 읽은 줄만 적는다", () => {
+    const merged = mergeWithAgentArrivals(
+      [
+        { kind: "task", key: "t1", atMs: 10 },
+        { kind: "dm", key: "m1", atMs: 300 },
+        { kind: "mention", key: "m2", atMs: 100 },
+      ],
+      [
+        { kind: "arrival", key: "a1", atMs: 200 },
+        { kind: "arrival", key: "a2", atMs: 400 },
+      ]
+    );
+    expect(merged.map((item) => item.key)).toEqual(["t1", "a2", "m1", "a1", "m2"]);
+
+    const rows = [row("a"), row("b", { readAtMs: AT - 1 }), row("c")];
+    const next = markInviteNoticeRowsRead(rows, ["a", "b"], AT);
+    expect(next?.map((one) => one.readAtMs)).toEqual([AT, AT - 1, undefined]);
+    expect(markInviteNoticeRowsRead(undefined, ["a"], AT)).toBeUndefined();
   });
 });

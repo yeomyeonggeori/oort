@@ -887,14 +887,14 @@ function Author({
         {overrideName ?? parts.name}
       </Text>
       {mark}
-      {overrideName === undefined && parts.handle ? (
+      {overrideName === undefined && !isAgent && parts.handle ? (
         <Text style={styles.authorHandle} numberOfLines={1}>
           {parts.handle}
         </Text>
       ) : null}
       {owner ? (
         <Text style={styles.authorMeta} numberOfLines={1}>
-          {formatMessage('chat.row.owner', {name: owner})}
+          {formatMessage('timeline.message.managedBy', {name: owner})}
         </Text>
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
@@ -4043,6 +4043,9 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     ? resolvedOriginRef(message, resolvedOriginRefs, {ignoreInline: resolvedOriginRefs !== undefined})
     : null;
   const originSpoken = originAnswer ? originLineCopy(originAnswer, {directory, channels, myMemberId: readerId, formatMessage, hidden: verdictOf(originAnswer.messageId) !== null}).spoken : null;
+  const authorMember = signal === null ? memberFor(directory, message.authorMemberId) : null;
+  const authorIsAgent = authorMember?.kind === 'agent';
+  const authorOwner = authorIsAgent && authorMember ? agentOwnerName(authorMember, directory) : null;
   const rowLabel = [
       ...(hidden ? [formatMessage('moderation.hidden.mark')] : []),
       rowAccessibilityLabel({
@@ -4053,7 +4056,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         body: signalSummarySpoken ?? hiddenText(presentation.card?.kind === 'approval' ? presentation.card.action?.messagePreview?.messageId : undefined, spokenExpression(body)),
       },
       authorLabel,
-      authorIsAgent: signal === null && memberFor(directory, message.authorMemberId)?.kind === 'agent',
+      authorIsAgent,
+      authorOwner,
       signalOrigin: signalOriginSpoken,
       origin: originSpoken,
       chips: chips.map(chip => ({...chip, emoji: spokenExpression(chip.emoji)})),
@@ -5386,6 +5390,7 @@ export function rowAccessibilityLabel({
   message,
   authorLabel,
   authorIsAgent = false,
+  authorOwner = null,
   chips,
   tail,
   deleted,
@@ -5406,6 +5411,8 @@ export function rowAccessibilityLabel({
    * 이 라벨 한 곳이다.
    */
   authorIsAgent?: boolean;
+  /** 개인 비서 에이전트를 관리하는 사람 이름(#8126). 눈의 「· 이름 님이 관리」와 같이 낭독한다. */
+  authorOwner?: string | null;
   chips: ReactionChip[];
   tail: string[];
   deleted: boolean;
@@ -5438,6 +5445,7 @@ export function rowAccessibilityLabel({
   const photos = !deleted && message.attachments?.every(showsInlinePreview) && message.attachments.length > 1;
   const parts = [
     authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
+    authorOwner ? formatMessage('chat.row.owner', {name: authorOwner}) : '',
     timeLabel(message.createdAtMs),
     ...(signalOrigin ?? []),
     origin ?? '',
@@ -5510,8 +5518,12 @@ export function WorkingRow({
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
       accessible={body === undefined}
-      accessibilityLabel={formatMessage('chat.working.spoken', {
-        name:parts.name})}
+      accessibilityLabel={[
+        formatMessage('chat.working.spoken', {name: parts.name}),
+        owner ? formatMessage('chat.row.owner', {name: owner}) : '',
+      ]
+        .filter(Boolean)
+        .join(', ')}
       style={[styles.row, styles.rowStartsGroup]}
       testID={body === undefined ? `working-row-${memberId}` : undefined}>
       <View style={[styles.rowInner, styles.rowAvatarReserve]}>
@@ -5524,14 +5536,9 @@ export function WorkingRow({
             numberOfLines={1}>
             {parts.name}
           </Text>
-          {parts.handle ? (
-            <Text style={styles.authorHandle} numberOfLines={1}>
-              {parts.handle}
-            </Text>
-          ) : null}
           {owner ? (
             <Text style={styles.authorMeta} numberOfLines={1}>
-              {formatMessage('chat.row.owner', {name: owner})}
+              {formatMessage('timeline.message.managedBy', {name: owner})}
             </Text>
           ) : null}
         </View>
