@@ -105,6 +105,9 @@ BEGIN
                 AND tm.workspace_id = t.workspace_id
               WHERE t.workspace_id = w.id
                 AND tm.kind = 'human');
+    IF FOUND THEN
+      PERFORM public.initialize_agent_memory_default('00000000-0000-7000-8000-000000000001');
+    END IF;
     RAISE NOTICE 'MOMO_BOOTSTRAP_OWNER=created bootstrap owner password set from the environment';
     RETURN;
   END IF;

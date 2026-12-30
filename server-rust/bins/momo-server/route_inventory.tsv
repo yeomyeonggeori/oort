@@ -431,6 +431,7 @@ POST	/v1/workspaces/{ws}/members/me/avatar/{id}/complete	routes::member_avatar::
 POST	/v1/workspaces/{ws}/members/{member}/password-reset	routes::password::issue_password_reset	auth::require_principal	-
 POST	/v1/workspaces/{ws}/members/{member}/reinstate	routes::member_lifecycle::reinstate	auth::require_principal	-
 POST	/v1/workspaces/{ws}/members/{member}/suspend	routes::member_lifecycle::suspend	auth::require_principal	-
+POST	/v1/workspaces/{ws}/memory/agent-default/ask/later	routes::agent_team_memory_grants::ask_later	auth::require_principal	-
 POST	/v1/workspaces/{ws}/memory/items/{id}/events/{event}/revert	routes::memory::revert_item_event	auth::require_principal	-
 POST	/v1/workspaces/{ws}/memory/proposals/{id}/accept	routes::memory::accept_proposal	auth::require_principal	-
 POST	/v1/workspaces/{ws}/memory/proposals/{id}/reject	routes::memory::reject_proposal	auth::require_principal	-
@@ -547,6 +548,7 @@ PUT	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::put	aut
 PUT	/v1/workspaces/{ws}/members/me/blocks/{member}	routes::member_blocks::put	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 PUT	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/memory/agent-default	routes::agent_team_memory_grants::put_default	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/messages/{id}/pin	routes::messages::pin_message	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}	routes::messages::add_reaction	auth::require_principal	dev_credential::dev_path_only_gate
 PUT	/v1/workspaces/{ws}/model-key-limits/{key_ref_id}	routes::model_key_limits::put	auth::require_principal	-

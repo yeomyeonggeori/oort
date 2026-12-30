@@ -4,6 +4,8 @@
 //! and ADR-0229 R55 · R56.
 //!
 //! ```text
+//! PUT    /v1/workspaces/{ws}/memory/agent-default                              admin choice (R130)
+//! POST   /v1/workspaces/{ws}/memory/agent-default/ask/later                    dismiss for this admin (R130)
 //! GET    /v1/workspaces/{ws}/memory/agent-grants                               admin eligible list (R55)
 //! GET    /v1/workspaces/{ws}/agents/{agent}/team-memory-grant                  one agent's current state (R55 admin or R56 owner)
 //! PUT    /v1/workspaces/{ws}/agents/{agent}/team-memory-grant                  admin grant (R55)
@@ -37,6 +39,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use chrono::Utc;
+use momo_agent::team_memory_grant as grants;
 use momo_agent::{
     apply_admin_team_memory_grant_in_tx, apply_admin_teammate_device_delivery_in_tx,
     apply_owner_team_memory_opt_out_in_tx, authorize_team_memory_admin,
@@ -132,6 +135,9 @@ pub struct PutTeammateDeviceDeliveryRequest {
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTeamMemoryGrantDto {
+    pub reason: String,
+    pub default_eligible: bool,
+    pub model_provider: Option<String>,
     pub agent_id: String,
     pub handle: String,
     pub display_name: String,
@@ -171,6 +177,7 @@ pub struct AgentTeamMemoryGrantDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTeamMemoryGrantListResponse {
+    pub agent_default: grants::AgentMemoryDefault,
     pub schema: &'static str,
     pub agents: Vec<AgentTeamMemoryGrantDto>,
 }
@@ -218,6 +225,9 @@ fn grant_dto(view: &AgentTeamMemoryGrantView) -> AgentTeamMemoryGrantDto {
     let (model_name, model_unknown_reason) = view.model.to_wire_fields();
 
     AgentTeamMemoryGrantDto {
+        reason: view.reason.clone(),
+        default_eligible: view.default_eligible,
+        model_provider: view.model_provider.clone(),
         agent_id: view.agent_member_id.to_string(),
         handle: view.handle.clone(),
         display_name: view.display_name.clone(),
@@ -272,6 +282,7 @@ fn build_grant_audit(
             json!({
                 "agent_member_id": view.agent_member_id.to_string(),
                 "action": kind.detail_action(),
+                "reason": "person",
                 "admin_granted": admin_granted,
                 "owner_opted_out": owner_opted_out,
                 "can_read_team_memory": view.can_read_team_memory,
@@ -308,6 +319,77 @@ pub(crate) async fn emit_team_memory_admin_notification_frame_in_tx(
 // Handlers
 // ---------------------------------------------------------------------------
 
+/// R130 / MG8. Only the middleware's full-session marker admits a human here.
+async fn authorize_default_change(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    actor: Uuid,
+) -> Result<Result<(), ApiError>, DbError> {
+    let role = momo_auth::active_workspace_role_for_update(conn, ws, actor).await?;
+    Ok(authorize_team_memory_admin(TeamMemoryAdminCaller {
+        is_human: true,
+        is_full_person_session: true,
+        caller_workspace_id: ws,
+        target_workspace_id: ws,
+        workspace_role_in_target: role.map(to_caller_role),
+    })
+    .map_err(map_refusal))
+}
+
+pub async fn put_default(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    Json(request): Json<grants::SetAgentDefault>,
+) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
+    let ws = require_full_human_session(&principal, session.as_ref(), &workspace)?;
+    let actor = principal.member_id;
+    let enabled = state.memory_operator_switches.agent_default_enabled;
+    let outcome = agent_tenant_tx(&state.pool, ws, move |conn| {
+        Box::pin(async move {
+            if let Err(e) = authorize_default_change(conn, ws, actor).await? {
+                return Ok(Err(e));
+            }
+            Ok(Ok(grants::change_default_in_tx(
+                conn, ws, actor, enabled, request,
+            )
+            .await?))
+        })
+    })
+    .await;
+    Ok(match settle_db("memory.put_default", outcome)? {
+        Ok(value) => (StatusCode::OK, Json(json!({"agentDefault":value}))),
+        Err(value) => (
+            StatusCode::CONFLICT,
+            Json(
+                json!({"error":{"code":"agent_default_conflict","message":"다른 관리자가 먼저 정했어요."},"agentDefault":value}),
+            ),
+        ),
+    })
+}
+
+pub async fn ask_later(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ws = require_full_human_session(&principal, session.as_ref(), &workspace)?;
+    let actor = principal.member_id;
+    let outcome = agent_tenant_tx(&state.pool, ws, move |conn| {
+        Box::pin(async move {
+            if let Err(e) = authorize_default_change(conn, ws, actor).await? {
+                return Ok(Err(e));
+            }
+            Ok(Ok(grants::ask_later_in_tx(conn, ws, actor).await?))
+        })
+    })
+    .await;
+    let changed = settle_db("memory.ask_later", outcome)?;
+    Ok(Json(json!({"changed":changed})))
+}
+
 /// `GET /v1/workspaces/{ws}/memory/agent-grants` — workspace admin eligible
 /// agents list (R55). Refuses all non-admin roles with 403 (zero rows).
 pub async fn list(
@@ -324,7 +406,7 @@ pub async fn list(
     let caller_workspace_id = principal.workspace_id;
     let agent_default_ok = state.memory_operator_switches.agent_default_enabled;
 
-    let outcome: DbRejectable<Vec<AgentTeamMemoryGrantView>> =
+    let outcome: DbRejectable<(grants::AgentMemoryDefault, Vec<AgentTeamMemoryGrantView>)> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let role = active_workspace_role(conn, workspace_id, actor_member_id).await?;
@@ -337,6 +419,8 @@ pub async fn list(
                 }) {
                     return Ok(Err(map_refusal(refusal)));
                 }
+                let default =
+                    grants::read_default_in_tx(conn, workspace_id, agent_default_ok, false).await?;
                 let views = list_agent_team_memory_grants_in_tx(
                     conn,
                     workspace_id,
@@ -344,14 +428,15 @@ pub async fn list(
                     agent_default_ok,
                 )
                 .await?;
-                Ok(Ok(views))
+                Ok(Ok((default, views)))
             })
         })
         .await;
 
-    let views = settle_db("agent_team_memory_grants.list", outcome)?;
+    let (agent_default, views) = settle_db("agent_team_memory_grants.list", outcome)?;
     Ok(Json(AgentTeamMemoryGrantListResponse {
         schema: SCHEMA_LIST,
+        agent_default,
         agents: views.iter().map(grant_dto).collect(),
     }))
 }
@@ -756,6 +841,9 @@ mod tests {
         let admin = Uuid::from_u128(0x6668_0003);
         let owner = Uuid::from_u128(0x6668_0004);
         let view = AgentTeamMemoryGrantView {
+            reason: "direct_grant".into(),
+            default_eligible: false,
+            model_provider: None,
             agent_member_id: agent,
             handle: "helper-personal".to_string(),
             display_name: "Personal Helper".to_string(),

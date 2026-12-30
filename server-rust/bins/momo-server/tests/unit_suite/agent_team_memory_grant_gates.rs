@@ -4,16 +4,15 @@
 //!
 //! Runs in plain `cargo test --workspace` without PostgreSQL or sockets:
 //! * Agent bearer (`required_agent_scope`) and developer token (`required_dev_scope`)
-//!   allow-lists have no entry for any of the three routes with any HTTP verb.
+//!   allow-lists have no entry for any of the routes with any HTTP verb.
 //! * Non-human principals, humans without `FullPersonSession`, foreign workspace
 //!   paths, and malformed workspace/agent UUIDs are refused before touching the DB.
 //! * Positive control: a valid full human session reaches the lazy dead pool (500),
 //!   proving the refusals above are the handlers' own gates.
 //! * `infra/rust/sql/bootstrap_roles.sql` and `infra/rust/sql/bootstrap_runtime_roles.sql`
 //!   carry byte-for-byte identical `agent-team-memory-grant-lockdown` blocks.
-//! * `docs/api/openapi.yaml` documents all 3 routes, 5 operations, and 5 schemas.
-//! * Slice 1 boundary (Acceptance #10): D7 automatic serving (`momo-agent/src/memory.rs`)
-//!   does not branch on `agent_team_memory_grant` yet.
+//! * `docs/api/openapi.yaml` documents grant and workspace default operations and schemas.
+//! * D7 automatic serving uses the SQL verdict. MG5 restoration paths write an explicit off.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -63,12 +62,18 @@ fn full_session(full: bool) -> Option<Extension<FullPersonSession>> {
 #[test]
 fn agent_and_dev_tables_exclude_all_agent_team_memory_grant_routes() {
     let concrete_paths = [
+        format!("/v1/workspaces/{WORKSPACE}/memory/agent-default"),
+        format!("/v1/workspaces/{WORKSPACE}/memory/agent-default/ask/later"),
         format!("/v1/workspaces/{WORKSPACE}/memory/agent-grants"),
         format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant"),
         format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant/owner-opt-out"),
-        format!("/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant/teammate-device-delivery"),
+        format!(
+            "/v1/workspaces/{WORKSPACE}/agents/{AGENT}/team-memory-grant/teammate-device-delivery"
+        ),
     ];
     let templates = [
+        "/v1/workspaces/{ws}/memory/agent-default",
+        "/v1/workspaces/{ws}/memory/agent-default/ask/later",
         "/v1/workspaces/{ws}/memory/agent-grants",
         "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
         "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out",
@@ -119,6 +124,34 @@ async fn non_human_narrow_session_foreign_workspace_and_bad_ids_are_refused_befo
         (PrincipalKind::WorkHost, false),
     ] {
         let p = principal(kind);
+        assert_eq!(
+            agent_team_memory_grants::put_default(
+                State(state.clone()),
+                Extension(p.clone()),
+                full_session(full),
+                Path(ws.clone()),
+                Json(
+                    serde_json::from_value(serde_json::json!({"choice":"all_on","expectedSeq":0}))
+                        .unwrap()
+                )
+            )
+            .await
+            .unwrap_err()
+            .status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            agent_team_memory_grants::ask_later(
+                State(state.clone()),
+                Extension(p.clone()),
+                full_session(full),
+                Path(ws.clone())
+            )
+            .await
+            .unwrap_err()
+            .status,
+            StatusCode::FORBIDDEN
+        );
         assert_eq!(
             agent_team_memory_grants::list(
                 State(state.clone()),
@@ -365,7 +398,8 @@ fn bootstrap_role_files_share_identical_agent_team_memory_notification_lockdown_
 }
 
 #[test]
-fn bootstrap_role_files_and_migration_share_identical_team_memory_default_ai_model_lockdown_block() {
+fn bootstrap_role_files_and_migration_share_identical_team_memory_default_ai_model_lockdown_block()
+{
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let extract = |relative: &str| {
         let text = std::fs::read_to_string(root.join(relative))
@@ -459,6 +493,11 @@ fn openapi_declares_agent_team_memory_grant_routes_and_schemas() {
         "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant:",
         "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/owner-opt-out:",
         "/v1/workspaces/{workspaceId}/agents/{agentId}/team-memory-grant/teammate-device-delivery:",
+        "operationId: setAgentMemoryDefault",
+        "operationId: deferAgentMemoryDefaultAsk",
+        "agent_default_ask",
+        "required: [choice, expectedSeq]",
+        "keptOffCount:",
         "operationId: listAgentTeamMemoryGrants",
         "operationId: getAgentTeamMemoryGrant",
         "operationId: grantAgentTeamMemory",
@@ -598,6 +637,7 @@ fn no_rust_statement_outside_the_write_paths_names_the_grant_table() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut found = std::collections::BTreeSet::new();
     let mut files = 0;
+    let mut restorations = Vec::new();
     for group in ["crates", "bins"] {
         for member in std::fs::read_dir(root.join(group)).expect("workspace group") {
             let src = member.expect("member").path().join("src");
@@ -614,18 +654,37 @@ fn no_rust_statement_outside_the_write_paths_names_the_grant_table() {
                     .expect("under server-rust")
                     .to_string_lossy()
                     .into_owned();
+                // MG5. A new deleted-member restoration needs its own revocation check.
+                let compact = source
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                    .flat_map(str::chars)
+                    .filter(|c| !c.is_whitespace() && *c != '\\')
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                for _ in compact.match_indices("deleted_at=null") {
+                    restorations.push(file.clone());
+                    assert!(compact.contains("revoke_standing_grants_in_tx(conn,"));
+                    assert!(compact.contains("team_memory_grant::revoke_returned_in_tx("));
+                }
                 for function in functions_naming_the_table(&source) {
                     found.insert(format!("{file}::{function}"));
                 }
             }
         }
     }
+    assert_eq!(
+        restorations,
+        ["crates/momo-workspace-actions/src/team_ai.rs"]
+    );
     assert!(files > 200, "the scan saw only {files} source files");
     let expected: std::collections::BTreeSet<String> = [
+        "inherit_memory_off_in_tx",
+        "revoke_in_tx",
         "apply_admin_team_memory_grant_in_tx",
         "apply_admin_teammate_device_delivery_in_tx",
         "apply_owner_team_memory_opt_out_in_tx",
-        // Reads the stored row for the three writers above; private to the module.
+        // Reads a stored row for the writers above, including a departed seat.
         "load_team_memory_grant_in_tx",
     ]
     .iter()
@@ -641,7 +700,9 @@ fn no_rust_statement_outside_the_write_paths_names_the_grant_table() {
     // The scan itself sees a statement split over lines, and is not fooled by longer names.
     let split = "pub async fn sneaky(\n) {\n    sqlx::query(\n        \"SELECT 1 FROM \\\n           agent_team_memory_grant g\");\n}\n// fn x agent_team_memory_grant\nfn fine() { get_agent_team_memory_grant_view(); }\n";
     assert_eq!(
-        functions_naming_the_table(split).into_iter().collect::<Vec<_>>(),
+        functions_naming_the_table(split)
+            .into_iter()
+            .collect::<Vec<_>>(),
         ["sneaky"]
     );
 
@@ -652,6 +713,6 @@ fn no_rust_statement_outside_the_write_paths_names_the_grant_table() {
             .matches("load_team_memory_grant_in_tx(conn, workspace_id, agent_member_id)")
             .count(),
         3,
-        "only the three write paths read the stored row"
+        "three writers read the current agent row"
     );
 }

@@ -9753,6 +9753,7 @@
       properties:
         runId: {type: string, format: uuid}
         channelId: {type: string, format: uuid}
+        grantReason: {type: string, enum: [direct_grant, workspace_default, workspace_default_owner_calls], description: "Permission at serving time. Absent for older receipts."}
         servedCount: {type: integer, format: int32, description: Everything the run was served, digests and items (the chip's n).}
         digestIds:
           type: array
@@ -10085,6 +10086,7 @@
       properties:
         enabled: {type: boolean}
         paused: {type: boolean}
+        agentDefaultOn: {type: boolean, description: "Effective agent default. Omitted for guests."}
         sending: {type: boolean, description: "enabled && !paused && summary.configured — message text is (or will be) sent to the summary provider."}
         resetEpoch: {type: integer, format: int64}
         summary:
@@ -10186,9 +10188,30 @@
         id: {type: string, format: uuid}
         displayName: {type: string}
 
+    AgentMemoryDefault:
+      type: object
+      required: [defaultOn, seq, operatorEnabled, eligibleCount, keptOffCount, setPlace, setByMemberId]
+      properties:
+        defaultOn: {type: boolean, nullable: true, description: "Null until decided."}
+        seq: {type: integer, format: int64, minimum: 0}
+        operatorEnabled: {type: boolean, description: "False suspends the default only."}
+        eligibleCount: {type: integer, format: int64, minimum: 0, description: "Active eligible agents excluding explicit opt-outs."}
+        keptOffCount: {type: integer, format: int64, minimum: 0, description: "Agents kept off by an owner or admin exception, counted once."}
+        setPlace: {type: string, nullable: true, enum: [creation, settings, onboarding, one_time_ask, null]}
+        setByMemberId: {type: string, format: uuid, nullable: true}
+
+    AgentMemoryDefaultResponse:
+      type: object
+      required: [agentDefault]
+      properties:
+        agentDefault: {$ref: "#/components/schemas/AgentMemoryDefault"}
+
     AgentTeamMemoryGrant:
       type: object
       required:
+        - reason
+        - defaultEligible
+        - modelProvider
         - agentId
         - handle
         - displayName
@@ -10256,6 +10279,9 @@
         ownerOptedOutAtMs: {type: integer, format: int64}
         teammateDeviceDeliveryAllowed: {type: boolean}
         canReadTeamMemory: {type: boolean}
+        reason: {type: string, enum: [agent_not_found, agent_inactive, owner_off, admin_off, direct_grant, grant_site_changed, teammate_call_not_granted, workspace_default, workspace_default_owner_calls, needs_grant]}
+        defaultEligible: {type: boolean, description: "Matches the MG3 server allow-list, before individual choices."}
+        modelProvider: {type: string, nullable: true, description: "Verified model provider if known to an administrator."}
 
     TeamMemoryAdminNotice:
       type: object
@@ -10263,7 +10289,9 @@
         One team-memory administrator notification merged on the first page of
         `GET /v1/workspaces/{workspaceId}/inbox` (`teamMemoryNotices`, full human
         person session only; #7381). Carries only the agent name and the changed
-        fact — never memory titles, bodies, or counts.
+        fact. agent_default_ask is actionable for 30 days until a decision or
+        personal dismissal. agent_default_reading is informational. Legacy
+        rollout_required rows are suppressed from both list and count.
       required:
         - id
         - kind
@@ -10272,7 +10300,7 @@
         - readAt
       properties:
         id: {type: string, format: uuid}
-        kind: {type: string, enum: [rollout_required, teammate_call_enabled]}
+        kind: {type: string, enum: [rollout_required, teammate_call_enabled, agent_default_ask, agent_default_reading]}
         agentMemberId: {type: string, format: uuid}
         actorMemberId: {type: string, format: uuid}
         summaryLine: {type: string, maxLength: 280}
@@ -10281,8 +10309,9 @@
 
     AgentTeamMemoryGrantListResponse:
       type: object
-      required: [schema, agents]
+      required: [schema, agents, agentDefault]
       properties:
+        agentDefault: {$ref: "#/components/schemas/AgentMemoryDefault"}
         schema: {type: string, enum: [momo.memory.agent_grants.v1]}
         agents:
           type: array

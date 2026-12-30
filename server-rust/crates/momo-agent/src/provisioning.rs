@@ -474,6 +474,7 @@ pub async fn create_agent_identity_in_tx(
     .execute(&mut *conn)
     .await?;
 
+    crate::team_memory_grant::inherit_memory_off_in_tx(conn, workspace_id, agent_id, input).await?;
     Ok(AgentCreation::Created(AgentMember {
         id: agent_id,
         handle: input.handle.clone(),

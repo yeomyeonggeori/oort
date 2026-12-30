@@ -528,6 +528,7 @@ async fn claim_path_seats_one_cometto_in_the_default_channel_and_queues_one_welc
         .expect("access token")
         .to_string();
 
+    assert_initial_memory_default(&su, born.workspace).await;
     // One team AI member, the default identity, owned by the first owner.
     let seated = agents(&su, born.workspace).await;
     assert_eq!(seated.len(), 1, "exactly one agent: {seated:?}");
@@ -704,6 +705,7 @@ async fn operator_path_seats_cometto_and_adds_the_first_welcome() {
     .await
     .expect("new owner");
 
+    assert_initial_memory_default(&su, workspace).await;
     let seated = agents(&su, workspace).await;
     assert_eq!(seated.len(), 1, "{seated:?}");
     assert_eq!(seated[0].display_name, DEFAULT_IDENTITY_DISPLAY_NAME);
@@ -1601,7 +1603,7 @@ async fn live_grants(su: &PgPool, workspace: Uuid, agent: Uuid) -> [i64; 3] {
 async fn reads_team_memory(app: &PgPool, workspace: Uuid, agent: Uuid) -> bool {
     with_tenant_tx(app, workspace, move |conn| {
         Box::pin(async move {
-            momo_agent::can_agent_read_team_memory_in_tx(conn, workspace, agent, false).await
+            momo_agent::can_agent_read_team_memory_in_tx(conn, workspace, agent, true).await
         })
     })
     .await
@@ -1954,6 +1956,21 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
         let helper = agents(&su, ws).await[0].id;
         let member_url = format!("{base}/v1/workspaces/{ws}/members/{helper}");
         allow_everything(&su, ws, owner, helper).await;
+        let by_default = case == "cometto-removed";
+        if by_default {
+            exec(
+                &su,
+                "DELETE FROM agent_team_memory_grant WHERE workspace_id=$1 AND agent_member_id=$2",
+                ws,
+                helper,
+            )
+            .await;
+            sqlx::query("SELECT initialize_agent_memory_default($1)")
+                .bind(ws)
+                .execute(&su)
+                .await
+                .unwrap();
+        }
         assert!(reads_team_memory(&app, ws, helper).await, "{case}: allowed");
         let done = match case {
             "switched-off" => {
@@ -2021,7 +2038,11 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
         };
         assert_eq!(done, 200, "{case}: set up");
 
-        assert_eq!(live_grants(&su, ws, helper).await, [1; 3], "{case}");
+        assert_eq!(
+            live_grants(&su, ws, helper).await,
+            [i64::from(!by_default), 1, 1],
+            "{case}"
+        );
         let before = footprint(&su, ws).await;
         let status_before = member_status(&su, helper).await;
         for body in [json!({}), json!({ "confirm": false })] {
@@ -2051,6 +2072,11 @@ async fn a_stopped_or_removed_team_ai_is_asked_about_first() {
         assert_eq!(default_channel_seats(&su, ws, helper).await, 1, "{case}");
         // Removed: what administrators had allowed it does not come back with it. Stopped: it does.
         let removed = case == "removed" || case == "cometto-removed";
+        if by_default {
+            let reason:String=sqlx::query_scalar("SELECT revoked_reason FROM agent_team_memory_grant WHERE workspace_id=$1 AND agent_member_id=$2")
+                .bind(ws).bind(helper).fetch_one(&su).await.unwrap();
+            assert_eq!(reason, "returned");
+        }
         let kept = i64::from(!removed);
         assert_eq!(live_grants(&su, ws, helper).await, [kept; 3], "{case}");
         assert_eq!(
@@ -2181,6 +2207,8 @@ fn run_owner_bootstrap() {
 /// Put the seeded workspace back to "migrated, nobody has a password, nobody ever came in".
 async fn reset_first_workspace(su: &PgPool) {
     for sql in [
+        "DELETE FROM workspace_agent_memory_default WHERE workspace_id=$1 AND $2::uuid IS NOT NULL",
+        "DELETE FROM audit_log WHERE workspace_id=$1 AND action='memory.agent_default.changed' AND $2::uuid IS NOT NULL",
         "UPDATE human SET password_hash = NULL WHERE workspace_id = $1 AND member_id = $2",
         "DELETE FROM token WHERE workspace_id = $1 AND actor_member_id = $2",
         "DELETE FROM member_handle_alias WHERE workspace_id = $1 AND member_id <> $2",
@@ -2230,6 +2258,7 @@ async fn a_password_installed_server_seats_once_at_its_first_boot() {
     reset_first_workspace(&su).await;
     let jobs = welcome_jobs(&su, FIRST_WORKSPACE).await;
     run_owner_bootstrap();
+    assert_initial_memory_default(&su, FIRST_WORKSPACE).await;
     assert!(pending(&settings(&su, FIRST_WORKSPACE).await));
     assert_eq!(live_comettos(&su).await, 0, "the SQL makes no member");
     tokio::join!(boot(&on), boot(&on));
@@ -2275,6 +2304,10 @@ async fn a_password_installed_server_seats_once_at_its_first_boot() {
     run_owner_bootstrap();
     assert!(!pending(&settings(&su, FIRST_WORKSPACE).await));
 
+    assert_eq!(
+        audits(&su, FIRST_WORKSPACE, "memory.agent_default.changed").await,
+        0
+    );
     // An instance that declined spends the note, so turning it on later seats nothing.
     reset_first_workspace(&su).await;
     run_owner_bootstrap();
@@ -2283,4 +2316,12 @@ async fn a_password_installed_server_seats_once_at_its_first_boot() {
     boot(&on).await;
     assert_eq!(live_comettos(&su).await, 0);
     reset_first_workspace(&su).await;
+}
+
+async fn assert_initial_memory_default(su: &PgPool, ws: Uuid) {
+    let row:(bool,i64,String,Option<Uuid>)=sqlx::query_as(
+        "SELECT default_on,seq,set_place,set_by_member_id FROM workspace_agent_memory_default WHERE workspace_id=$1")
+        .bind(ws).fetch_one(su).await.unwrap();
+    assert_eq!(row, (true, 1, "creation".to_string(), None));
+    assert_eq!(audits(su, ws, "memory.agent_default.changed").await, 1);
 }

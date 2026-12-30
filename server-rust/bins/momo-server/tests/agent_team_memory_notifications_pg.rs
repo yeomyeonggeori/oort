@@ -1299,3 +1299,367 @@ async fn acc9_notification_tables_enforce_rls_force_immutability_and_lockdown() 
         "guard trigger must keep summary_line immutable"
     );
 }
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn mg2_choice_order_and_concurrent_first_decision_over_http() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(6).await;
+    let app = momo_app_pool_with_max(6).await;
+    let ws = seed_workspace(&su, "mg2").await;
+    let a = seed_human(&su, ws, "owner", "mg-owner").await;
+    let b = seed_human(&su, ws, "admin", "mg-admin").await;
+    let team = seed_team_agent(&su, ws, a.id, None, COHOSTED_HERMES_BASE_URL, "mg-team").await;
+    let device = seed_personal_alias_agent(&su, ws, a.id, "codex", "mg-device").await;
+    let state = AppState::new(
+        app.clone(),
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    );
+    let closed = serve_state_with_connect_info(state.clone()).await;
+    let base = serve_state_with_connect_info(state.with_memory_operator_switches(
+        momo_agent::MemoryOperatorSwitches {
+            agent_default_enabled: true,
+            ..Default::default()
+        },
+    ))
+    .await;
+    let http = reqwest::Client::new();
+    let owner = login(&http, &base, ws, &a.email).await;
+    let admin = login(&http, &base, ws, &b.email).await;
+    let root = format!("{base}/v1/workspaces/{ws}");
+    let url = format!("{root}/memory/agent-default");
+    let list = format!("{root}/memory/agent-grants");
+    let team_url = format!("{root}/agents/{team}/team-memory-grant");
+    let device_url = format!("{root}/agents/{device}/team-memory-grant");
+    let request = |choice: &str, seq: i64| Some(json!({"choice":choice,"expectedSeq":seq}));
+    let check = |body: &Value, id: Uuid, reason: &str, reads: bool| {
+        let grant = body["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["agentId"] == id.to_string())
+            .unwrap();
+        assert_eq!(grant["reason"], reason, "{body}");
+        assert_eq!(grant["canReadTeamMemory"], reads);
+    };
+    let (status, before) = call_json(&http, Method::GET, list.clone(), &owner, None).await;
+    assert_eq!(status, 200, "{before}");
+    assert_eq!(before["agentDefault"]["seq"], 0);
+    assert_eq!(before["agentDefault"]["eligibleCount"], 1);
+    assert!(before["agentDefault"]["defaultOn"].is_null());
+    check(&before, team, "needs_grant", false);
+    with_tenant_tx(&app, ws, move |c| {
+        Box::pin(async move { emit_team_memory_rollout_notices_in_tx(c, ws).await })
+    })
+    .await
+    .unwrap();
+    let (first, second) = tokio::join!(
+        call_json(
+            &http,
+            Method::PUT,
+            url.clone(),
+            &owner,
+            request("all_on", 0)
+        ),
+        call_json(
+            &http,
+            Method::PUT,
+            url.clone(),
+            &admin,
+            request("one_by_one", 0)
+        )
+    );
+    let (winner, loser) = if first.0 == 200 {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert_eq!((winner.0, loser.0), (200, 409), "{winner:?} {loser:?}");
+    assert_eq!(winner.1["agentDefault"], loser.1["agentDefault"]);
+    assert_eq!(winner.1["agentDefault"]["seq"], 1);
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action='memory.agent_default.changed'")
+        .bind(ws).fetch_one(&su).await.unwrap();
+    assert_eq!(count, 1);
+    for token in [&owner, &admin] {
+        let (st, inbox) = call_json(&http, Method::GET, format!("{root}/inbox"), token, None).await;
+        assert_eq!(st, 200);
+        assert_eq!(inbox["unreadCount"], 0);
+        assert!(inbox.get("teamMemoryNotices").is_none());
+    }
+    let (_, on) = call_json(
+        &http,
+        Method::PUT,
+        url.clone(),
+        &admin,
+        request("all_on", 1),
+    )
+    .await;
+    let seq = on["agentDefault"]["seq"].as_i64().unwrap();
+    let (_, after) = call_json(&http, Method::GET, list.clone(), &owner, None).await;
+    check(&after, team, "workspace_default", true);
+    check(&after, device, "needs_grant", false);
+    let (_, halted) = call_json(
+        &http,
+        Method::GET,
+        format!("{closed}/v1/workspaces/{ws}/memory/agent-grants"),
+        &owner,
+        None,
+    )
+    .await;
+    check(&halted, team, "needs_grant", false);
+    let (_, off) = call_json(&http, Method::DELETE, team_url.clone(), &admin, None).await;
+    assert_eq!(off["grant"]["reason"], "admin_off");
+    let (_, granted) = call_json(&http, Method::PUT, device_url.clone(), &admin, None).await;
+    assert_eq!(granted["grant"]["reason"], "direct_grant");
+    let opt_out = format!("{device_url}/owner-opt-out");
+    let (_, paused) = call_json(
+        &http,
+        Method::PUT,
+        opt_out.clone(),
+        &owner,
+        Some(json!({"optedOut":true})),
+    )
+    .await;
+    assert_eq!(paused["grant"]["reason"], "owner_off");
+    sqlx::query("UPDATE member SET status='suspended' WHERE id=$1")
+        .bind(device)
+        .execute(&su)
+        .await
+        .unwrap();
+    check(
+        &call_json(&http, Method::GET, list.clone(), &owner, None)
+            .await
+            .1,
+        device,
+        "agent_inactive",
+        false,
+    );
+    sqlx::query("UPDATE member SET status='active' WHERE id=$1")
+        .bind(device)
+        .execute(&su)
+        .await
+        .unwrap();
+    assert_eq!(
+        call_json(
+            &http,
+            Method::PUT,
+            opt_out,
+            &owner,
+            Some(json!({"optedOut":false}))
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        call_json(
+            &http,
+            Method::PUT,
+            url.clone(),
+            &owner,
+            request("all_off", seq)
+        )
+        .await
+        .0,
+        200
+    );
+    let (_, again) = call_json(&http, Method::PUT, url, &owner, request("all_on", seq + 1)).await;
+    assert_eq!(again["agentDefault"]["keptOffCount"], 1);
+    let (_, final_list) = call_json(&http, Method::GET, list, &owner, None).await;
+    check(&final_list, team, "admin_off", false);
+    check(&final_list, device, "needs_grant", false);
+    let (_, new_grant) = call_json(&http, Method::PUT, device_url, &admin, None).await;
+    assert_eq!(new_grant["grant"]["reason"], "direct_grant");
+}
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn mg7_legacy_inbox_later_expiry_and_individual_answers() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(6).await;
+    let app = momo_app_pool_with_max(6).await;
+    let base = serve_state_with_connect_info(AppState::new(
+        app,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    ))
+    .await;
+    let http = reqwest::Client::new();
+    for (method, expired) in [
+        (Method::PUT, false),
+        (Method::DELETE, false),
+        (Method::GET, true),
+    ] {
+        let ws = seed_workspace(&su, "mg7").await;
+        let a = seed_human(&su, ws, "owner", "first").await;
+        let b = seed_human(&su, ws, "admin", "second").await;
+        let agent =
+            seed_team_agent(&su, ws, a.id, None, COHOSTED_HERMES_BASE_URL, "mg-agent").await;
+        let owner = login(&http, &base, ws, &a.email).await;
+        let admin = login(&http, &base, ws, &b.email).await;
+        let root = format!("{base}/v1/workspaces/{ws}");
+        let inbox = format!("{root}/inbox");
+        sqlx::query("INSERT INTO agent_team_memory_rollout(workspace_id,ask_started_at) VALUES ($1,now()-CASE WHEN $2 THEN interval '30 days' ELSE interval '1 day' END)")
+            .bind(ws).bind(expired).execute(&su).await.unwrap();
+        sqlx::query("INSERT INTO agent_team_memory_notification(workspace_id,recipient_member_id,kind,dedup_key,summary_line)
+            VALUES ($1,$2,'rollout_required','rollout_v1','old')")
+            .bind(ws).bind(b.id).execute(&su).await.unwrap();
+        if !expired {
+            for token in [&owner, &admin] {
+                let (_, page) = call_json(&http, Method::GET, inbox.clone(), token, None).await;
+                assert_eq!(page["unreadCount"], 1, "{page}");
+                assert_eq!(page["teamMemoryNotices"][0]["kind"], "agent_default_ask");
+            }
+            for changed in [true, false] {
+                let (status, result) = call_json(
+                    &http,
+                    Method::POST,
+                    format!("{root}/memory/agent-default/ask/later"),
+                    &owner,
+                    None,
+                )
+                .await;
+                assert_eq!(status, 200, "{result}");
+                assert_eq!(result["changed"], changed);
+            }
+            for (token, count) in [(&owner, 0), (&admin, 1)] {
+                let (_, page) = call_json(&http, Method::GET, inbox.clone(), token, None).await;
+                assert_eq!(page["unreadCount"], count);
+            }
+            let (status, result) = call_json(
+                &http,
+                method,
+                format!("{root}/agents/{agent}/team-memory-grant"),
+                &owner,
+                None,
+            )
+            .await;
+            assert_eq!(status, 200, "{result}");
+        }
+        for token in [&owner, &admin] {
+            let (status, page) = call_json(&http, Method::GET, inbox.clone(), token, None).await;
+            assert_eq!(status, 200);
+            assert_eq!(page["unreadCount"], 0, "{page}");
+            assert!(page.get("teamMemoryNotices").is_none(), "{page}");
+        }
+        let defaults: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM workspace_agent_memory_default WHERE workspace_id=$1",
+        )
+        .bind(ws)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(defaults, 0);
+    }
+}
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn mg1_upgrade_never_creates_a_default_or_opens_a_reader() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let ws = seed_workspace(&su, "mg1").await;
+    let owner = seed_human(&su, ws, "owner", "old").await;
+    let bot = seed_team_agent(&su, ws, owner.id, None, COHOSTED_HERMES_BASE_URL, "old-bot").await;
+    let migration = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../server/Migrations/352_agent_memory_choices.sql");
+    let mut tx = su.begin().await.unwrap();
+    sqlx::raw_sql(&std::fs::read_to_string(migration).unwrap())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let state: (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (SELECT FROM workspace_agent_memory_default WHERE workspace_id=$1),
+        v.allowed FROM mem_agent_memory_verdict($1,$2,NULL,true,true) v",
+    )
+    .bind(ws)
+    .bind(bot)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(state, (false, false));
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn mg5_hermes_replacement_inherits_off_and_non_admin_never_opens_it() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let app = momo_app_pool_with_max(2).await;
+    for (admin, off, expected) in [
+        (true, true, Some("inherited")),
+        (false, false, Some("not_admin_added")),
+        (true, false, None),
+    ] {
+        let ws = seed_workspace(&su, "mg5").await;
+        let owner = seed_human(&su, ws, "owner", "first").await.id;
+        let other = seed_human(&su, ws, "admin", "other").await.id;
+        let actor = if admin {
+            owner
+        } else {
+            seed_human(&su, ws, "member", "operator").await.id
+        };
+        let old = seed_team_agent(&su, ws, owner, None, COHOSTED_HERMES_BASE_URL, "before").await;
+        if off {
+            sqlx::query("INSERT INTO agent_team_memory_grant(workspace_id,agent_member_id,revoked_at,revoked_by_member_id) VALUES ($1,$2,now(),$3)")
+                .bind(ws).bind(old).bind(owner).execute(&su).await.unwrap();
+        }
+        sqlx::query("UPDATE member SET status='deleted',deleted_at=now() WHERE id=$1")
+            .bind(old)
+            .execute(&su)
+            .await
+            .unwrap();
+        let id = with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(async move {
+                use momo_agent::team_memory_grant::{
+                    initialize_default_in_tx, memory_on_join_in_tx,
+                };
+                initialize_default_in_tx(conn, ws).await?;
+                let input = momo_agent::NewAgentMember {
+                    handle: "replacement".into(),
+                    display_name: "replacement".into(),
+                    model: "hermes-agent".into(),
+                    model_source: momo_agent::ModelSource::Agent,
+                    base_url: COHOSTED_HERMES_BASE_URL.into(),
+                    system_prompt: None,
+                    config: json!({}),
+                    owner_human_id: actor,
+                    registration: momo_agent::AgentRegistrationMetadata::team(actor, Some(actor)),
+                };
+                let momo_agent::AgentCreation::Created(agent) =
+                    momo_agent::create_agent_identity_in_tx(conn, ws, &input).await?
+                else {
+                    panic!("agent not created")
+                };
+                for _ in 0..2 {
+                    assert_eq!(
+                        memory_on_join_in_tx(conn, ws, agent.id, actor, true).await?,
+                        expected.is_none()
+                    );
+                }
+                Ok(agent.id)
+            })
+        })
+        .await
+        .unwrap();
+        let reason:Option<String>=sqlx::query_scalar("SELECT revoked_reason FROM agent_team_memory_grant WHERE workspace_id=$1 AND agent_member_id=$2")
+            .bind(ws).bind(id).fetch_optional(&su).await.unwrap();
+        assert_eq!(reason.as_deref(), expected);
+        let recipients:Vec<Uuid>=sqlx::query_scalar("SELECT recipient_member_id FROM agent_team_memory_notification WHERE workspace_id=$1 AND kind='agent_default_reading'")
+            .bind(ws).fetch_all(&su).await.unwrap();
+        assert_eq!(
+            recipients,
+            if expected.is_none() {
+                vec![other]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
