@@ -1121,6 +1121,8 @@ fn map_probe_door_entry(entry: ProbeDoorEntry) -> ProviderChainProbeDto {
                 usage: credit.usage,
                 usage_monthly: credit.usage_monthly,
                 is_free_tier: credit.is_free_tier,
+                limit_reset: credit.limit_reset,
+                expires_at_ms: credit.expires_at_ms,
             }),
             account_credit: detail
                 .account_credit
@@ -1940,6 +1942,41 @@ mod tests {
         let down = map_probe_client_error(SealClientError::Unreachable);
         assert_eq!(down.status, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(down.code, Some(MODEL_VAULT_SEALER_UNAVAILABLE_CODE));
+    }
+
+    #[test]
+    fn probe_key_timing_matches_operator_openapi() {
+        let spec = include_str!("../../../../../docs/api/openapi.operator.yaml");
+        let schema = spec
+            .split_once("    ProviderKeyCredit:\n")
+            .unwrap()
+            .1
+            .lines()
+            .take_while(|line| line.starts_with("      "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(schema.contains("required: [limit, limitRemaining, usage]"));
+        assert!(schema.contains(
+            "limitReset:\n          type: string\n          enum: [daily, weekly, monthly]"
+        ));
+        assert!(schema.contains("expiresAtMs:\n          type: integer\n          format: int64"));
+        for reset in [None, Some("daily"), Some("weekly"), Some("monthly")] {
+            let mut credit =
+                serde_json::json!({"limit": null, "limitRemaining": null, "usage": 1.0});
+            if let Some(reset) = reset {
+                credit["limitReset"] = reset.into();
+                credit["expiresAtMs"] = 946684800123_i64.into();
+            }
+            let entry = serde_json::from_value(serde_json::json!({
+                "position": 0, "source": "provider_link", "mode": "external-hermes",
+                "endpointLabel": "openrouter.ai", "enabled": true, "ok": true, "disposition": "ok",
+                "probe": {"outcome": "ok", "method": "key", "latencyMs": 1, "probedAtMs": 2,
+                    "cached": false, "credit": credit}
+            }))
+            .unwrap();
+            let value = serde_json::to_value(map_probe_door_entry(entry)).unwrap();
+            assert_eq!(value["probe"]["credit"], credit);
+        }
     }
 
     #[test]

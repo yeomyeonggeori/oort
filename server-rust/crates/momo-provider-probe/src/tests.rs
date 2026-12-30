@@ -157,7 +157,8 @@ async fn mock() -> (u16, Arc<AtomicUsize>) {
                     return echo_refusal(&key);
                 }
                 axum::Json(serde_json::json!({
-                    "data": {"label": "k", "limit": 20.0, "limit_remaining": 12.5, "usage": 7.5}
+                    "data": {"label": "k", "limit": 20.0, "limit_remaining": 12.5, "usage": 7.5,
+                        "limit_reset": "weekly", "expires_at": "2000-01-01T00:00:00.123Z"}
                 }))
                 .into_response()
             }),
@@ -452,6 +453,8 @@ async fn openrouter_is_checked_on_key_because_its_model_list_is_public() {
         good.credit,
         Some(KeyCredit {
             limit: Some(20.0),
+            limit_reset: Some(momo_settings::model_vault_probe::KeyLimitReset::Weekly),
+            expires_at_ms: Some(946684800123),
             limit_remaining: Some(12.5),
             usage: Some(7.5),
             usage_monthly: None,
@@ -989,4 +992,47 @@ fn model_ids_drops_any_id_carrying_an_eight_byte_piece_of_the_key() {
         "abc",
     );
     assert_eq!(ids, vec!["ab".to_string()]);
+}
+
+#[test]
+fn openrouter_key_timing_is_optional_and_independent() {
+    use momo_settings::model_vault_probe::KeyLimitReset::{Daily, Monthly, Weekly};
+    use serde_json::json;
+
+    for (data, reset, expiry) in [
+        (json!({}), None, None),
+        (json!({"limit_reset": {"daily": null}}), None, None),
+        (json!({"limit_reset": null, "expires_at": null}), None, None),
+        (json!({"limit_reset": [], "expires_at": 123}), None, None),
+        (
+            json!({"limit_reset": "unexpected", "expires_at": "1970-01-01T00:00:01Z"}),
+            None,
+            Some(1000),
+        ),
+        (
+            json!({"limit_reset": "daily", "expires_at": "2025-02-30T00:00:00Z"}),
+            Some(Daily),
+            None,
+        ),
+        (
+            json!({"limit_reset": "weekly", "expires_at": "invalid"}),
+            Some(Weekly),
+            None,
+        ),
+        (
+            json!({"limit_reset": "monthly", "expires_at": "1970-01-01T01:00:00.123456+01:00"}),
+            Some(Monthly),
+            Some(123),
+        ),
+    ] {
+        let (_, credit) = read_body(ProbeMethod::Key, &json!({"data": data})).unwrap();
+        let credit = credit.unwrap();
+        assert_eq!((credit.limit_reset, credit.expires_at_ms), (reset, expiry));
+        assert!(!format!("{credit:?}").contains("unexpected"));
+    }
+    let models = json!({"data": [{"limit_reset": "daily", "expires_at": "1970-01-01T00:00:01Z"}]});
+    assert_eq!(
+        read_body(ProbeMethod::Models, &models),
+        Some((Some(1), None))
+    );
 }

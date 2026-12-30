@@ -1009,6 +1009,25 @@ async fn handle_photo(
     }
 }
 
+fn encode_probe_reply(
+    headers: &HeaderMap,
+    mut reply: momo_settings::ModelVaultProbeResponse,
+) -> serde_json::Result<Vec<u8>> {
+    // Only select a representation. Authentication and signing are unchanged.
+    if headers
+        .get(momo_settings::model_vault_probe::KEY_TIMING_HEADER)
+        .is_none_or(|v| v != "1")
+    {
+        for entry in &mut reply.entries {
+            if let Some(credit) = entry.probe.as_mut().and_then(|probe| probe.credit.as_mut()) {
+                credit.limit_reset = None;
+                credit.expires_at_ms = None;
+            }
+        }
+    }
+    serde_json::to_vec(&reply)
+}
+
 /// The connection-check probe operation (#7436). The API has already verified operator authority,
 /// enforced the per-operator rate limit, and decided hops that need no socket; this door opens
 /// the team keys itself, enforces fail-closed v2 reading, runs the egress-guarded read-only probe
@@ -1123,7 +1142,7 @@ async fn handle_probe(
     .await;
 
     match outcome {
-        Ok(reply) => match serde_json::to_vec(&reply) {
+        Ok(reply) => match encode_probe_reply(&headers, reply) {
             Ok(bytes) => signed_json_response(
                 StatusCode::OK,
                 authenticated.auth_key,
@@ -3839,6 +3858,39 @@ mod tests {
                 expected_updated_at_ms: None,
             },
         }
+    }
+
+    #[test]
+    fn probe_key_timing_requires_opt_in_for_strict_legacy_apis() {
+        let reply: momo_settings::ModelVaultProbeResponse = serde_json::from_value(serde_json::json!({
+            "entries": [{
+                "position": 0, "source": "provider_link", "mode": "external-hermes",
+                "endpointLabel": "openrouter.ai", "enabled": true, "ok": true, "disposition": "ok",
+                "probe": {"outcome": "ok", "method": "key", "latencyMs": 1, "probedAtMs": 2,
+                    "cached": false, "credit": {"limit": 5.0, "usage": 1.0, "limitRemaining": 4.0,
+                        "limitReset": "weekly", "expiresAtMs": 123}}
+            }]
+        })).unwrap();
+        let mut headers = HeaderMap::new();
+        let old = encode_probe_reply(&headers, reply.clone()).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&old).unwrap();
+        assert_eq!(
+            value["entries"][0]["probe"]["credit"],
+            serde_json::json!({
+                "limit": 5.0, "usage": 1.0, "limitRemaining": 4.0
+            })
+        );
+        let legacy: momo_settings::ModelVaultProbeResponse = serde_json::from_slice(&old).unwrap();
+        assert_eq!(serde_json::to_value(legacy).unwrap(), value);
+        headers.insert(
+            momo_settings::model_vault_probe::KEY_TIMING_HEADER,
+            "1".parse().unwrap(),
+        );
+        let new = encode_probe_reply(&headers, reply).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&new).unwrap();
+        let credit = &value["entries"][0]["probe"]["credit"];
+        assert_eq!(credit["limitReset"], "weekly");
+        assert_eq!(credit["expiresAtMs"], 123);
     }
 
     #[tokio::test]
