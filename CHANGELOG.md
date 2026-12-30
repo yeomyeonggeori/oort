@@ -77,8 +77,8 @@ GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. S
   - Migration 343 (`#8458`) updates a trigger function without locking tables.
   - Migration 346 (`#8473`) adds a new tenant table with RLS FORCE, policies, and role grants; re-apply the role SQL after migrating.
   - Migration 349 (`#8541`) adds one nullable column to `hosted_agent_connection` without rewriting the table.
-- **New environment variables**: `MOMO_AGENT_WAKE_ENABLED` (`#8473`) and `DM_LISTEN_ENABLED` (`#8518`), both **off by default**. To turn on `DM_LISTEN_ENABLED`, set it on the agent worker first and then on the API server (see `docs/runbooks/team-ai-listen.md`).
-- **Deploy order**: deploy the server before clients so the server recognizes the new team AI notice version `2026-12-28.v4`; older notice versions remain accepted (`#8470`).
+- **New environment variables**: `MOMO_AGENT_WAKE_ENABLED` (`#8473`) and `DM_LISTEN_ENABLED` (`#8518`), both **off by default**. Optional beside them: `MOMO_AGENT_WAKE_PREVIOUS_SECRET` while `JWT_HMAC` changes, and `DM_LISTEN_DAILY_TOKEN_CAP` (100,000 when empty). To turn on `DM_LISTEN_ENABLED`, set it on the agent worker first and then on the API server (see `docs/runbooks/team-ai-listen.md`).
+- **Deploy order**: `api` before `agent-worker` this time, because the new worker calls a function added by migration 340. Deploy the server before clients so the server recognizes the new team AI notice version `2026-12-28.v4`; older notice versions remain accepted (`#8470`).
 - **Summary catch-up**: on servers that previously had only a team API key configured without choosing a separate summary AI, channel and team memory summaries will start running and catch up over the past 14 days within the daily token cap (`#8461`).
 
 ## [0.1.54] - 2026-12-28
