@@ -1,5 +1,5 @@
 import { ShieldQuestion } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AskHistory, RecordLine } from "./InboxRoute";
 import { Link } from "react-router-dom";
 import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
@@ -40,6 +40,15 @@ export function InboxAskStack({ entries, seats, records, active, directory, view
   const rows: (MailboxEntry | RecordLine)[] = [...pending];
   for (const line of history.filter(row => visit.has(row.key)).sort((a, b) => a.position - b.position)) rows.splice(line.position, 0, line);
   const done = history.filter(row => !visit.has(row.key));
+  // 초점을 든 물음이 목록에서 빠지면(다른 사람이 정했거나 때가 지남) 지금 펼친 물음이 이어받는다. 내가 정한 것은 결과 줄이,
+  // 옆에 열어 둔 것은 인박스가 맡는다. 다른 곳에 있는 초점은 뺏지 않는다.
+  const held = useRef<string>();
+  useEffect(() => {
+    const key = held.current;
+    if (key === undefined || key === active || rows.some(row => row.key === key)) return;
+    held.current = undefined;
+    if (document.activeElement === document.body) list.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+  });
   const record = (row: RecordLine) => (
     <li key={row.key} className="flex min-w-0 items-center gap-2 rounded-lg px-3 py-3 text-label text-ink focus-visible:focus-ring" data-testid="ask-record" data-record-key={row.key} tabIndex={-1}>
       <span className="min-w-0 break-words">{row.text}</span>
@@ -48,7 +57,12 @@ export function InboxAskStack({ entries, seats, records, active, directory, view
   );
   return (
     <section className="min-w-0 p-2">
-      <ul ref={list} {...guard} className="divide-y divide-line" data-testid="ask-stack" onKeyDown={event => {
+      <ul ref={list} {...guard} className="divide-y divide-line" data-testid="ask-stack" onFocusCapture={event => {
+        held.current = event.target.closest("li")?.querySelector<HTMLElement>("[data-entry-key]")?.dataset.entryKey ??
+          event.target.closest<HTMLElement>("[data-entry-key]")?.dataset.entryKey;
+      }} onBlurCapture={event => {
+        if (event.target.isConnected && !event.currentTarget.contains(event.relatedTarget)) held.current = undefined;
+      }} onKeyDown={event => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-mailbox-row]"));
         const index = buttons.indexOf(document.activeElement as HTMLElement);
@@ -111,7 +125,7 @@ export function InboxAskStack({ entries, seats, records, active, directory, view
                       {t("timeline.requestBundle.openDecision")}
                     </Link>
                   </Button>
-                ) : !opened && control?.kind === "decide" && task?.reversible === true ? (
+                ) : !opened && control?.kind === "decide" && (task?.reversible === true || task?.decisionMode === "inline") ? (
                   <InboxApprovalActions approvalId={control.approvalId} execution={task.execution}
                     lead="" decisionLabel={question} className="decision-pills min-w-0 p-0"
                     onSettled={outcome => {

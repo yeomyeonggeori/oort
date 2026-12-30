@@ -127,8 +127,8 @@ describe("요청에서 결정 무대로 연결", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it.each([undefined, false])("되돌릴 수 있음이 확인되지 않으면(%s) inline도 열어서 결정한다", async reversible => {
-    mount({ card: approval("inline", { is_reversible: reversible }) });
+  it.each([["inline", false], [undefined, undefined], [undefined, false]] as const)("되돌릴 수 없거나(%s · %s), 서버가 아무 말도 안 했으면 열어서 결정한다", async (mode, reversible) => {
+    mount({ card: approval(mode, { is_reversible: reversible }) });
     const card = within(originalCard());
     expect(card.queryByTestId("approval-approve")).toBeNull();
     expect(card.queryByTestId("approval-reject")).toBeNull();
@@ -136,6 +136,13 @@ describe("요청에서 결정 무대로 연결", () => {
     await click(card.getByRole("button", { name: "열어서 결정" }));
     expect(stage()).toBeTruthy();
     expect(api.authedResponse).not.toHaveBeenCalled();
+  });
+
+  it("서버가 바로 정해도 된다고 한 일은 되돌릴 수 있는지 말하지 않아도 카드에서 바로 정한다", () => {
+    mount({ card: approval("inline") });
+    const card = within(originalCard());
+    expect(card.getByTestId("approval-approve")).toBeTruthy();
+    expect(card.queryByRole("button", { name: "열어서 결정" })).toBeNull();
   });
 
   it("되돌릴 수 있고 decision_mode 없는 서버: 카드의 인라인 승인·거부는 남고 승인 필요 칩이 그 run의 대기 카드만 열어요", async () => {

@@ -2,6 +2,7 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MessageActionAvailability } from "@momo/core/features/timeline/model";
@@ -429,7 +430,7 @@ describe("web mentionRenotify R3 InboxRoute section & jump", () => {
               MemoryRouter,
               { initialEntries: [initialPath] },
               createElement(LocationSpy),
-              createElement(InboxRoute)
+              createElement(QueryClientProvider, { client: new QueryClient() }, createElement(InboxRoute))
             )
           ),
         })
@@ -587,7 +588,7 @@ describe("web mentionRenotify R3 InboxRoute section & jump", () => {
             createElement(
               MemoryRouter,
               { initialEntries: ["/inbox"] },
-              createElement(InboxRoute)
+              createElement(QueryClientProvider, { client: new QueryClient() }, createElement(InboxRoute))
             )
           ),
         })

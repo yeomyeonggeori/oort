@@ -625,8 +625,10 @@ function ApprovalBody({
     }`,
  }, formatMessage);
 
-  // 서버가 가역이라고 확인한 일만 바로 정한다. open과 자격·연결 차단은 그대로 우선한다.
-  const openStage = note === null && (card.bundle?.decisionMode === "open" || reversible !== true) ? (event?: React.MouseEvent<HTMLButtonElement>) => {
+  // 바로 정해도 되는지는 서버의 한 판정(`decision_mode`)이 먼저다. 그 말이 없는 카드는 되돌릴 수 있다고 확인된 일만 바로 정하고,
+  // 되돌릴 수 없다고 확인된 일은 언제나 열어서 정한다.
+  const mode = card.bundle?.decisionMode;
+  const openStage = note === null && (reversible === false || mode === "open" || (mode !== "inline" && reversible !== true)) ? (event?: React.MouseEvent<HTMLButtonElement>) => {
     if (onOpenStage) { onOpenStage(); return; }
     openApprovalDecisionStage({ formatMessage, card: effectiveCard, member: session.member, directory, workspaceId,
       opener: event?.currentTarget ?? null, source: () => cardRef.current });
