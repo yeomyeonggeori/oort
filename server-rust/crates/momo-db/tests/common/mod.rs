@@ -31,6 +31,10 @@ pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
         "installation-wide counts of a day per (surface, version, build) (ADR-0238 D6, #8174), no sender, device or workspace; RLS is off and no role that logs in holds a privilege, momo_app only calls three definer functions (app-runs-lockdown)",
     ),
     (
+        "public.cometto_operation",
+        "installation-wide switch and version only (ADR-0249 D1, #8097), function access only, no tenant data or history",
+    ),
+    (
         "public.github_app",
         "instance-wide GitHub App singleton; RLS keyed on app.github_app_admin / app.github_ingress GUCs (140)",
     ),
@@ -220,6 +224,9 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     // into a new group. Yes or no, never who.
     "momo_block_private.blocked_with_any(uuid, uuid, uuid[])",
     "momo_block_private.dm_blocked(uuid, uuid)",
+    // ADR-0249 D1 (#8097): read the installation switch and register in the bound workspace.
+    "momo_cometto_private.operation()",
+    "momo_cometto_private.register(uuid, uuid, uuid, bytea, bigint, text, text, text, text, text, text)",
     // #7462 (ADR-0229 증보 2026-12-15 D-3): workspace owner/admin single-column model_id lookup for team default AI.
     "momo_default_ai_private.workspace_admin_team_agent_model_id()",
     "momo_join_private.device_link_workspace_id(text)",

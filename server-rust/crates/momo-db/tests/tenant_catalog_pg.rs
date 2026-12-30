@@ -366,6 +366,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("agent_team_memory_grant", &["SELECT", "INSERT", "UPDATE"], "#6668"),
     ("agent_team_memory_notification", &["SELECT", "INSERT", "UPDATE"], "#7381"),
     ("apns_token_purpose", &["SELECT", "INSERT"], "#7520"),
+    ("dedicated_cometto", &["SELECT", "INSERT"], "#8097"),
     ("event_subscription_notice", &["SELECT", "INSERT", "UPDATE"], "#7733"),
     ("hosted_quick_add_preview_consumption", &["SELECT", "INSERT", "DELETE"], "#7505"),
     ("live_activity_registration", &["SELECT", "INSERT", "UPDATE", "DELETE"], "#7520"),
@@ -391,6 +392,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
 /// `(signature, issue)`. One function per line, sorted (#6811).
 #[rustfmt::skip]
 const APP_ONLY_FUNCTIONS: &[(&str, &str)] = &[
+    ("momo_cometto_private.register(uuid,uuid,uuid,bytea,bigint,text,text,text,text,text,text)", "#8097"),
     ("public.backfill_workspace_agent_channel_read_grants(uuid)", "#6646"),
     ("public.backfill_workspace_agent_classifications(uuid)", "#6521"),
     ("public.mem_agent_default_reach(uuid,uuid)", "#8222"),
@@ -399,7 +401,8 @@ const APP_ONLY_FUNCTIONS: &[(&str, &str)] = &[
 
 /// The runtime roles the two lists above are judged against (a role that does not exist in
 /// this database is skipped).
-const LOCKDOWN_ROLES: [&str; 7] = [
+const LOCKDOWN_ROLES: [&str; 8] = [
+    "momo_cometto_worker",
     "momo_app",
     "momo_relay",
     "momo_worker",

@@ -1,0 +1,7 @@
+# ADR-0249 D1 (#8097). Only the app can read the roster metadata directly.
+# The operation row is available through a shared-lock function alone.
+cometto_operation
+dedicated_cometto
+allow cometto_operation momo_app NONE
+allow dedicated_cometto momo_app SELECT,INSERT
+col-update dedicated_cometto momo_app role_key,introduction,background_color,role_version,retired_at
