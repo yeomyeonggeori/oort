@@ -9,6 +9,8 @@
   "chat.agentDm.received": "받았어요",
   "chat.agentDm.confirm": "확인해 주세요",
   "chat.agentDm.done": "다 했어요",
+  "chat.agentDm.record": "작업 기록",
+  "chat.agentDm.steps": "지금까지 한 일 보기",
   "chat.agentDm.details": "작업 패널",
   "chat.composer.offline": "연결이 끊겨 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요.",
   "chat.composer.placeholderPlace": "{name}에 메시지 보내기",

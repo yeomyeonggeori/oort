@@ -542,6 +542,7 @@ const PINNED_WIRE = {
 };
 
 interface Routes {
+  groupDm?: boolean;
   /** 서버가 닫기를 싣는 투영(`latest_readable_seq`·`closed_at_seq` 가 모든 행에 있다)인가. 기본은 옛 서버 — 닫기를 내밀지 않는다. */
   serverClosure?: boolean;
   /** 사람 DM 에 안 읽은 메시지가 있다(닫기는 안 읽은 것이 없을 때만 내밀어진다). */
@@ -642,6 +643,7 @@ function installFetch(routes: Routes = {}) {
     CHANNELS.filter(channel => !left.has(channel.id)).map(channel => ({
       ...channel,
       muted: muted.has(channel.id),
+      ...(routes.groupDm && channel.id === 'ch-dm-agent' ? {memberIds: [SELF_ID, HUMAN_ID, AGENT_ID]} : null),
       ...(routes.channelInfo && channel.id === 'ch-general'
         ? {memberIds: [SELF_ID, HUMAN_ID, AGENT_ID], topic: CHANNEL_TOPIC}
         : null),
@@ -1352,13 +1354,30 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     }
   });
 
-  it('에이전트 DM: 머리 알약과 정보 페이지가 같은 상태 낱말을 말한다 — 같은 판정을 나눠 쓴다', async () => {
+  it.each([ROW.general, ROW.human])('채널과 사람 DM은 기존 정보 알약을 쓴다 (%s)', async row => {
+    await mountShell();
+    await openConversation(row);
+    expect(screen.queryByTestId('agent-dm-header')).toBeNull();
+    await openInfoPage();
+  });
+
+  it('사람과 에이전트가 함께 있는 그룹 대화는 기존 머리를 쓴다', async () => {
+    await mountShell({groupDm: true});
+    await openConversation(ROW.agent);
+    expect(screen.queryByTestId('agent-dm-header')).toBeNull();
+    expect(screen.getByTestId('dm-agents-button')).toBeTruthy();
+  });
+
+  it('에이전트 DM: 쉴 때는 이름만, 연결 상태는 정보를 열어 본다', async () => {
     const base = Dimensions.get('window');
     Dimensions.set({window: {...base, fontScale: 1}, screen: {...base, fontScale: 1}});
     try {
       await mountShell({agentOnline: true});
       await openConversation(ROW.agent);
-      await waitFor(() => expect(screen.getByTestId('conversation-title-status')).toHaveTextContent('연결됨'));
+      await screen.findByTestId('agent-dm-header');
+      expect(screen.getByTestId('conversation-info-button').props.accessibilityLabel).toBe('달무리 도우미');
+      expect(screen.queryByTestId('conversation-title-status')).toBeNull();
+      expect(screen.queryByTestId('agent-dm-status', {includeHiddenElements: true})).toBeNull();
       await openInfoPage();
       expect(screen.getByTestId('conversation-info-status')).toHaveTextContent('연결됨');
       // 에이전트: 관리자 줄과 「에이전트 정보」 행.

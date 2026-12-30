@@ -9,6 +9,8 @@
   "chat.agentDm.received": "受け取りました",
   "chat.agentDm.confirm": "確認してください",
   "chat.agentDm.done": "終わりました",
+  "chat.agentDm.record": "作業記録",
+  "chat.agentDm.steps": "これまでの作業を見る",
   "chat.agentDm.details": "作業の詳細",
   "chat.composer.placeholderPlace": "{name}にメッセージを送る",
   "chat.composer.placeholderPerson": "{name}にメッセージを送る",

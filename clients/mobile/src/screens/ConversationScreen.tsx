@@ -1,5 +1,7 @@
 import {haptics} from '../lib/haptics';
-import {useChannelRuns} from '../features/agents/agentRunProgressStore';
+import {AgentDmHeader, dmListInset} from '../features/conversation/AgentDmHeader';
+import {createDmSight} from '../features/conversation/agentDmSight';
+import {nudgeRunProgress, useChannelRuns} from '../features/agents/agentRunProgressStore';
 import {
   dmMembershipRevision,
   removableDmAgents,
@@ -93,7 +95,7 @@ import type {ProfilePhoto} from '../features/directory/profileHero';
 import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
-import {railHushed, railRepeats, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
+import {railRepeats, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
@@ -416,6 +418,7 @@ export default function ConversationScreen({
   onOpenConversation,
   onOpenAgent,
   onDelegateWork,
+  shellCovered = false,
   onAskMac,
   onOpenWorkSession,
   onOpenWorkList,
@@ -454,6 +457,8 @@ export default function ConversationScreen({
    * 뒤로가기는 여전히 한 겹이다(`navReducer`).
    */
   onOpenConversation?: (channelId: string, title: string) => void;
+  /** 셸이 대화 위에 연 시트가 있으면 코메토와 상태 낭독을 멈춘다. */
+  shellCovered?: boolean;
   /**
    * 이 DM의 에이전트에게 「작업 맡기기」 시트를 연다 (#3588). 에이전트와 이 DM 채널이 정해진
    * 채로 열린다. 서버가 DM 채널의 `agent-runs`를 구조상 받아 주므로(채널 종류를 거르지
@@ -629,6 +634,8 @@ export default function ConversationScreen({
   // DM 머리의 상대 상태 점 (#4016). 홈 DM 줄과 같은 core 판정(`dmPeerStatusDot`)이고 같은 쿼리 키
   // (`useAgentLiveness`)라 요청을 나눠 쓴다. 사람은 스스로 정한 상태가 먼저이고 그 밖에는 명부의 접속 여부(#4692), 모르면 점이 없다.
   const peerAgentId = peer?.kind === 'agent' ? peer.id : null;
+  const dmSight = useMemo(() => peerAgentId === null ? undefined : createDmSight(), [peerAgentId]);
+  const [workOpen, setWorkOpen] = useState(false);
   const peerLiveness = useAgentLiveness(peerAgentId);
   const peerStatus = dmPeerStatusDot({
     formatMessage,
@@ -682,6 +689,7 @@ export default function ConversationScreen({
   // 중」이다. 사람을 기다리는 카드가 이 채널에 있으면 그 에이전트의 턴은 승인 대기이고, 자리표시(`turnPlaceholderKey`)와
   // 레일(`isRespondingLine`)이 둘 다 이 목록을 읽어서 「작업 중…」·「답하는 중」을 세우지 않는다(#5066, 검증 줄 H2).
   const {
+    approvals: pendingApprovals,
     gates: approvalGates,
     waits: approvalWaitList,
     callRunIds: approvalCallRunIds,
@@ -714,8 +722,9 @@ export default function ConversationScreen({
         channelId,
         allWaits,
         evalNowMs,
+        {keepNewerRuns: peerAgentId !== null},
       ).filter(turn => turn.state !== 'awaiting_approval' || turn.runId === undefined || !hiddenCallRunIds.has(turn.runId.toLowerCase())),
-    [signals, channelId, allWaits, evalNowMs, hiddenCallRunIds],
+    [signals, channelId, allWaits, evalNowMs, hiddenCallRunIds, peerAgentId],
   );
   const fireClock = useCallback(() => setClockTick(tick => tick + 1), []);
   useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, allWaits), fireClock,);
@@ -737,16 +746,18 @@ export default function ConversationScreen({
   //
   // 키로 memo 하는 이유는 `Timeline` 의 `working` prop 주석에 있다: 스트리밍
   // 청크마다 새 배열을 만들면 goal RN-P2a(#997)의 수리가 그대로 풀린다.
-  // 코메토의 줄은 끝난 뒤에도 마지막 모습(신남 한 번)까지 선다(#8097).
-  const workingKey = useComettoFinale(channelId, railLive ? turnPlaceholderKey(turns) : '', turns, directory);
+  // Only channels and group conversations play the finale in the list.
+  // In an agent DM the pending slot belongs to the peer's current run.
+  const workingKey = useComettoFinale(channelId, railLive && !dmSight ? turnPlaceholderKey(turns) : '', turns, directory);
+  const writing = railLive && peerAgentId ? turns.find(turn => uuidEq(turn.memberId, peerAgentId)
+    && turn.state === 'working' && turn.server?.leaseState !== 'stale') : undefined;
+  const writerId = writing?.memberId;
+  const writerRun = writing?.runId;
   const working = useMemo(
-    () => parseTurnPlaceholderKey(workingKey),
-    [workingKey],
+    () => writerId ? [{memberId: writerId, runId: writerRun}] : parseTurnPlaceholderKey(workingKey),
+    [workingKey, writerId, writerRun],
   );
-  // 일하는 동안에는 그 줄만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
   const workBelow = useWorkBelow(channelId, dmAgent?.id ?? null, turns, railLive, timeline.state.messages.at(-1)?.seq ?? null);
-  // 글 아래 「앞에 N건」이 보이는 동안에는 레일이 같은 말을 하지 않는다. 보임이 바뀔 때만 이 화면이 다시 그려진다.
-  const {sight: waitingSight, seen: waitingSeen} = useWaitingSight();
   const openWork = useRef<OpenWork | null>(null);
   const onOpenWork = useCallback((memberId: string) => openWork.current?.(memberId), []);
   const workOpensAgents = dmAgent === null && !answersInTalk;
@@ -2818,21 +2829,10 @@ export default function ConversationScreen({
               turn.runId === undefined ||
               !undecidableRuns.has(turn.runId.toLowerCase()),
           );
-    if (dmAgent === null) return visibleTurns;
-    const messageIds = new Set(timeline.state.messages.map(message => message.id.toLowerCase()),);
-    const shown = new Set<string>();
-    const runIds = new Set<string>();
-    for (const run of requestRuns) {
-      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일에 남긴다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다. 둘이 함께 보이면 글만 비운다(`railHushed`).
-      if (run.ours !== undefined) continue;
-      const trigger = run.triggerMessageId?.toLowerCase();
-      if (trigger === undefined || !messageIds.has(trigger) || shown.has(trigger)) continue;
-      shown.add(trigger);
-      runIds.add(run.id.toLowerCase());
-    }
-    // 맨 아래 줄이 말하는 턴은 남긴다(#8126): 레일의 글은 비지만(`hushed`) 시트와 낭독이 그 턴을 읽는다.
-    return visibleTurns.filter(turn => (railLive && turn.state === 'working') || turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
-  }, [dmAgent, turns, requestRuns, approvalGates, timeline.state.messages, railLive]);
+    // An agent DM no longer has a second line above the composer. Keep its
+    // full signal for the name and the existing work sheet.
+    return peerAgentId === null ? visibleTurns : visibleTurns.filter(turn => uuidEq(turn.memberId, peerAgentId));
+  }, [peerAgentId, turns, requestRuns, approvalGates]);
   // 입력창 레일(#4620): 코어 `activityRail`이 한 줄을 정한다(낱말·합치기·유예). 칸은 에이전트가 있는 대화에서만 미리 잡는다.
   const workRail = useMemo(
     () =>
@@ -2844,11 +2844,13 @@ export default function ConversationScreen({
       ),
     [railTurns, directory, evalNowMs, formatMessage],
   );
-  const railQuiet = railHushed(workRail, workBelow, waitingSeen) || (dmAgent === null && railLive && railRepeats(railTurns, working));
+  const railQuiet = dmSight !== undefined || (railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
+  const talkCovered = shellCovered || layoutCovered || avatarViewer !== null || infoOpen || mediaOpen || pinsOpen || adeOpen || person !== null || workOpen ||
+    liveActivityLedger !== null || rowActions.active !== null || agentsPanel !== null || adding !== null;
   const {fontScale} = useWindowDimensions();
   const tailGap = conversationTailHeight(fontScale);
   const railOverlay = useMemo(() => railFloor === undefined ? null : <RailFade floor={railFloor} reach={tailGap} />, [railFloor, tailGap]);
@@ -2857,7 +2859,7 @@ export default function ConversationScreen({
     <TypingLiveBar channelId={channelId} myMemberId={member.id} directory={directory} hidden={convSearch.active}>
     <ChannelAudienceContext.Provider value={channelAudience}>
     <MakeLandingContext.Provider value={landOnMadeDm}>
-    <DecisionStageScope key={`${workspaceId}:${channelId}`} messages={messages} runs={requestRuns} directory={directory} viewerMemberId={member.id}
+    <DecisionStageScope talkCovered={dmSight ? talkCovered : undefined} key={`${workspaceId}:${channelId}`} messages={messages} runs={requestRuns} directory={directory} viewerMemberId={member.id}
       gates={approvalGates} receipts={approvalReceipts} nowMs={nowMs} offline={!gates.canDecide} onSettled={onApprovalSettled}>
     <Screen style={styles.screen}>
       {/* 사용자 배경(ADR-0189 증보 2) — 꺼져 있으면 아무것도 그리지 않는다. */}
@@ -2877,6 +2879,19 @@ export default function ConversationScreen({
       <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="conversation-header-overlay">
       <ConversationHeader
         title={title}
+        agentDm={dmSight && peer ? (
+          <AgentDmHeader key={channelId} peer={peer} title={title} channelId={channelId} directory={directory}
+            sight={dmSight} turn={railTurns[0]} lead={workRail?.lead} messages={messages} runs={requestRuns}
+            approvals={pendingApprovals} asking={asking} nowMs={nowMs} live={railLive} keyboardHeight={keyboardHeight}
+            covered={talkCovered}
+            onInfo={openInfo} onRecord={setLiveActivityLedger}
+            onJump={(id, answer) => requestJump(answer ? 'quote' : 'approval', id, messages.find(m => uuidEq(m.id, id))?.seq ?? null)}
+            onOutcome={(runId, outcome) => {
+              setStopOutcome({runId, memberId: peer.id, outcome});
+              nudgeRunProgress(channelId);
+            }}
+          />
+        ) : undefined}
         memberCount={channelMemberCountLabel(formatMessage,channel)}
         kind={channel?.kind}
         peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
@@ -3019,9 +3034,9 @@ export default function ConversationScreen({
               tailGap={tailGap}
               headerContent={topNotice}
               bottomOverlay={railOverlay}
-              contentTopInset={headerInset + topBandClearance}
+              contentTopInset={(dmSight && !convSearch.active ? dmListInset(insets.top, fontScale) : headerInset) + topBandClearance}
               bottomInset={insets.bottom}
-              waitingSight={dmAgent === null ? undefined : waitingSight}
+              dmSight={dmSight}
               topPillInset={floatTop + (convSearch.active ? 0 : digestInset)}
               // 위 「안읽음으로」·아래 「최신으로」 (#1892). 위 필의 N 은 위의
               // 동결 스냅샷(`unreadCount`) 그대로다 — 구분선과 같은 수.
@@ -3137,11 +3152,7 @@ export default function ConversationScreen({
                 foldForKey={composerKeyBlocked}
               />
             ) : null}
-            {/* Directly above the input, which is where the answer matters: this
-                is the line that tells you whether to wait or to type. It sits
-                over the composer rather than in the header for the same reason
-                the web bar does — the header is where the channel's identity
-                lives, and a turn is not an identity. */}
+            {/* In agent DMs the pill speaks. Keep the existing sheet for its details button. */}
             <ConversationActivityRail
               rail={workRail}
               turns={railTurns}
@@ -3149,6 +3160,7 @@ export default function ConversationScreen({
               requesterIdByRunId={requesterIdByRunId}
               live={railLive}
               hushed={railQuiet}
+              onSheetChange={dmSight ? setWorkOpen : undefined}
               openRef={openWork}
               opensAgents={workOpensAgents}
               directory={directory}

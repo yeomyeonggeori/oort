@@ -78,6 +78,18 @@ export const catalog: MessageCatalog = {
       "value": "已收到"
     }
   ],
+  "chat.agentDm.record": [
+    {
+      "type": 0,
+      "value": "工作记录"
+    }
+  ],
+  "chat.agentDm.steps": [
+    {
+      "type": 0,
+      "value": "查看工作进展"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 0,

@@ -300,10 +300,10 @@ describe('「AI와 만들기」 요청 뒤 (#4962)', () => {
 
     // 대화가 바뀌었다: 머리가 DM 이다(얼굴 + 이름) — 목록이 아직 새 DM 을 모르는데도(채널 목록 읽기가 더는 안 온다).
     await waitFor(() =>
-      expect(screen.getByTestId('conversation-title-face')).toBeTruthy(),
+      expect(screen.getByTestId('conversation-title-face', hidden)).toBeTruthy(),
     );
     expect(
-      within(screen.getByTestId('conversation-header')).getByText('달무리 도우미'),
+      within(screen.getByTestId('conversation-header')).getByLabelText('달무리 도우미'),
     ).toBeTruthy();
     // 옛 방의 스레드 판은 새 DM 위에 남지 않는다.
     expect(screen.queryByTestId('thread-title')).toBeNull();
