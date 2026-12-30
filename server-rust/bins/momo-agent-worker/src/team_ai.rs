@@ -125,6 +125,7 @@ fn plain_answer(text: &str, limited: bool) -> String {
 
 /// What the first read of a team-AI turn found.
 struct Gathered {
+    opener: bool,
     state: TeamAiWorkspace,
     requester: Option<momo_agent::card_suggest::SuggestionRequester>,
     trigger_text: String,
@@ -441,6 +442,7 @@ impl AgentWorker {
         let trigger_message_id = payload.trigger_message_id;
         let folded_message_ids = payload.folded_message_ids.clone();
         let unasked = payload.is_listen();
+        let recipient = payload.author_member_id.filter(|_| payload.is_welcome());
 
         // ADR-0201 증보 v4 (#5369): has the operator opened the delegation on this process? Without it the
         // door is shut whatever the database says, so nothing of it is read.
@@ -585,7 +587,22 @@ impl AgentWorker {
                         momo_messaging::MakeRequest::AppIcon,
                     )
                     .await?;
+                let opener = match recipient {
+                    Some(person) if default_identity => {
+                        crate::cometto::opener_in_tx(
+                            conn,
+                            workspace_id,
+                            run_id,
+                            agent,
+                            channel_id,
+                            person,
+                        )
+                        .await?
+                    }
+                    _ => false,
+                };
                 Ok(Some(Gathered {
+                    opener,
                     icon_request,
                     searches_today,
                     recent_requests,
@@ -631,7 +648,9 @@ impl AgentWorker {
         // channel. `mem_settings` is not `momo_worker`'s to read, so the switch is read in a memory tx
         // (`SET LOCAL ROLE momo_memory`) — and only for the default identity with the `memory` bundle
         // on, so every other turn reads nothing more. Unreadable = off: no line, the turn goes on.
-        if Persona::reads_team_memory_switch(gathered.default_identity, &gathered.state.roles) {
+        if !gathered.opener
+            && Persona::reads_team_memory_switch(gathered.default_identity, &gathered.state.roles)
+        {
             let team_memory_on = match momo_agent::memory::with_memory_tx(
                 &self.pool,
                 workspace_id,
@@ -698,6 +717,30 @@ impl AgentWorker {
                     .await,
             );
         }
+        let caps = self.config.team_ai_caps();
+        let usage = Usage {
+            tokens_today: gathered.used_today,
+            month_micro_usd: gathered.month_micro_usd,
+        };
+        let limit = team_ai_limits::judge(&gathered.state.limits, &caps, &usage);
+        // KM6-10: this is the worker's ordinary opener, not an instruction.
+        // No human principal, delegation candidates, or team-AI tool loop.
+        if gathered.opener {
+            let hit = limit?;
+            return Some(
+                self.team_ai_finish(
+                    job,
+                    payload,
+                    run_id,
+                    Some(hit.sentence().to_string()),
+                    json!({"limit":{"source":hit.source(),"window":hit.window()}}),
+                    None,
+                    Ending::Closed(FallbackReason::OverBudget.as_str()),
+                    None,
+                )
+                .await,
+            );
+        }
         // D6-5: only a human's own message is an instruction. An agent-authored
         // trigger (or a human who left the channel) ends the run silently — this is
         // also the loop guard between agents.
@@ -710,12 +753,7 @@ impl AgentWorker {
         // ADR-0201 증보 v3 B9 (#4944): BYOK — the team decides. With no limit set and no operator
         // ceiling nothing here ever stops a turn; the limits are judged BEFORE the model is asked,
         // so a limit that is hit means zero model calls.
-        let caps = self.config.team_ai_caps();
-        let usage = Usage {
-            tokens_today: gathered.used_today,
-            month_micro_usd: gathered.month_micro_usd,
-        };
-        if let Some(hit) = team_ai_limits::judge(&gathered.state.limits, &caps, &usage) {
+        if let Some(hit) = limit {
             return Some(
                 self.team_ai_limit_reached(
                     job,
