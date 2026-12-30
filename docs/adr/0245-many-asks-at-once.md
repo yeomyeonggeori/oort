@@ -786,3 +786,18 @@ self.give_seats_back(seats, held).await;          // CQ5
 | OpenClaw의 줄 | CQ8 · CQ13 | https://github.com/openclaw/openclaw/blob/main/docs/concepts/queue.md |
 | Docker가 끄는 법 · Railway가 끄는 법 | CQ5 | https://docs.docker.com/reference/cli/docker/container/stop/ · https://docs.railway.com/deployments/deployment-teardown |
 | PG 18의 READ COMMITTED | CQ10 17번 · CQ13 | https://www.postgresql.org/docs/18/transaction-iso.html |
+
+## 증보 2026-12-30 (#8097) — 전용 코메토에 나누는 일과 호출 예약
+
+- Status: **Accepted** (2026-12-30)
+- CQ1-5·CQ7·CQ13에서 [ADR-0249](0249-dedicated-cometto.md) D7의 자식은 뿌리 차례 안에서 사람별 상한과 남은 자리를 지켜요. 앞에 선 일로 따로 세거나 보여 주지 않아요. 기다리는 부모는 자리를 내주고 `live_key_failover`의 한 자리에서도 차례로 끝내요.
+- CQ2-7의 잠금은 ADR-0249 7절을 따라요. 자식 거래도 뿌리부터 잡아요. 승인 결정·만료·취소 모두 실행 뒤에 승인을 잠가 다시 보고 일감은 맨 끝에 잠가요. CQ3-2의 승인 뒤 재개 일감도 같은 거래에서 새 `method`로 넣어요.
+- CQ2-8에서 시작한 몫은 재수령해도 다시 돌리지 않아요. 마지막 종결과 정리 작업은 같은 키로 살아 있는 뿌리만 한 번 깨워요. CQ2-9·CQ16-1·CQ-X와 달리 팀 AI는 전송 전에 최대량을 예약하고 표시 없이 임대가 끝나면 풀어요. 표시 뒤 불명이면 어림값이나 재전송 없이 원래 기간에 묶고 확인한 양만 한 번 적어요.
+- CQ19~23의 이름 없는 갈래는 그대로예요. 이름 있는 몫만 자식 실행을 두고 한 층에서 셋까지, 동시에 둘까지 맡아요. 둘 다 뿌리의 예산·기한·읽기 표지와 멈춤을 함께 써요.
+
+### CQ-A · 전용 코메토 (실제 PG와 가짜 모델)
+
+| # | 단정 | 지우면 빨개지는 것 |
+|---|---|---|
+| 1 | 한 자리에서 차례로 끝내도, 마지막 두 몫이 함께 끝나도 합치기 한 번, 중단 뒤에는 0번이에요 | 대기 자리 반환과 뿌리별 유일 키 |
+| 2 | 마지막 한도에 둘이 몰려도 한 번만 보내고 불명 확인과 늦은 완료가 겹쳐도 한 번만 적어요 | 공간별 예약과 시도별 정산 |
