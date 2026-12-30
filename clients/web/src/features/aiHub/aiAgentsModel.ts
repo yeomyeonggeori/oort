@@ -189,14 +189,19 @@ function withPersonalExternalLabels(
   formatMessage: FormatMessage,
   agent: RosterMember,
   classification: AiAgentClassification,
+  owner: string | null,
   labels: AiAgentLabels
 ): AiAgentLabels {
   if (!isPersonalClassifiedAgent(agent) || classification.brain !== "external") return labels;
-  const onlyMe = formatMessage("hostedAgents.invite.scopePersonal");
   if (classification.ownership === "mine") {
-    return { ...labels, callable: onlyMe };
+    return { ...labels, callable: formatMessage("hostedAgents.invite.scopePersonal") };
   }
-  return labels;
+  return {
+    ...labels,
+    callable: owner === null
+      ? formatMessage("aiHub.labels.onlyOwnerCreator")
+      : formatMessage("aiHub.labels.onlyOwnerNamed", { owner }),
+  };
 }
 
 function buildAgentRow(
@@ -217,6 +222,7 @@ function buildAgentRow(
     formatMessage,
     agent,
     classification,
+    owner,
     withHermesBrain(formatMessage, agent, aiAgentLabels(formatMessage, classification))
   );
   const mark = classification.harness
