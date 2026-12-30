@@ -68,8 +68,9 @@ RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_t
 $$;
 
 -- An invoker trigger sees the role executing the INSERT, including inside register().
--- A caller-set session variable cannot confer registration authority. Preserve legacy
--- ownerless rows on unrelated edits without ever converting them to dedicated agents.
+-- A caller-set session variable cannot confer registration authority. A pending agent
+-- without an owner may still be confirmed as team, and deleting a co-manager can
+-- still SET NULL. Only the dedicated_cometto row confers dedicated status.
 CREATE FUNCTION momo_cometto_private.registration_only()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -77,8 +78,7 @@ BEGIN
     IF TG_TABLE_NAME = 'dedicated_cometto' THEN
       RAISE EXCEPTION 'dedicated registration required' USING ERRCODE = '23514';
     ELSIF NEW.classification = 'team' AND NEW.owner_human_id IS NULL AND NEW.co_managing_owner_id IS NULL
-       AND (TG_OP = 'INSERT' OR OLD.classification IS DISTINCT FROM 'team'
-            OR OLD.owner_human_id IS NOT NULL OR OLD.co_managing_owner_id IS NOT NULL) THEN
+       AND (TG_OP = 'INSERT' OR OLD.owner_human_id IS NOT NULL) THEN
       RAISE EXCEPTION 'ownerless team registration required' USING ERRCODE = '23514';
     END IF;
   END IF;
@@ -112,8 +112,9 @@ BEGIN
     UPDATE public.workspace SET settings = settings WHERE id = ws
       RETURNING settings ->> 'team_ai_agent_member_id' INTO STRICT candidate;
   END IF;
-  -- Uuid::parse_str also accepts the urn form. Malformed legacy settings name nobody.
-  candidate := regexp_replace(candidate, '^urn:uuid:', '', 'i');
+  -- Uuid::parse_str also accepts the urn form, and the memory functions trim the value before
+  -- comparing. Malformed legacy settings name nobody.
+  candidate := regexp_replace(btrim(candidate, E' \t\r\n'), '^urn:uuid:', '', 'i');
   IF pg_input_is_valid(candidate, 'uuid') THEN
     default_id := candidate::uuid;
     IF TG_TABLE_NAME = 'workspace' THEN
@@ -203,8 +204,10 @@ BEGIN
   PERFORM set_config('app.workspace_id', NEW.workspace_id::text, true);
   FOREACH target IN ARRAY targets LOOP
     CONTINUE WHEN target IS NULL;
-    IF EXISTS (SELECT FROM public.dedicated_cometto WHERE workspace_id = NEW.workspace_id AND member_id = target)
-       OR NOT EXISTS (SELECT FROM public.member WHERE workspace_id = NEW.workspace_id AND id = target) THEN
+    IF NOT EXISTS (SELECT FROM public.member WHERE workspace_id = NEW.workspace_id AND id = target) THEN
+      RAISE EXCEPTION 'member unavailable in workspace' USING ERRCODE = '23503';
+    END IF;
+    IF EXISTS (SELECT FROM public.dedicated_cometto WHERE workspace_id = NEW.workspace_id AND member_id = target) THEN
       RAISE EXCEPTION 'ineligible external agent' USING ERRCODE = '23514';
     END IF;
   END LOOP;
@@ -259,7 +262,6 @@ BEGIN
   END IF;
   -- Same keys as lock_membership_mutation (adds a roster seat) and lock_aliases_in_tx.
   PERFORM pg_advisory_xact_lock(hashtextextended(p_workspace::text, 128));
-  PERFORM pg_advisory_xact_lock(hashtextextended('team-ai-alias:' || p_workspace::text, 0));
   PERFORM FROM public.workspace WHERE id = p_workspace AND deleted_at IS NULL FOR NO KEY UPDATE;
   IF NOT FOUND OR NOT EXISTS (
     SELECT FROM public.member m JOIN public.workspace_membership wm
@@ -269,6 +271,7 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'active administrator required' USING ERRCODE = '42501';
   END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('team-ai-alias:' || p_workspace::text, 0));
   SELECT member_id, content_hash INTO previous, previous_hash FROM public.dedicated_cometto
     WHERE workspace_id = p_workspace AND registered_by_member_id = actor AND request_id = p_request;
   IF FOUND THEN

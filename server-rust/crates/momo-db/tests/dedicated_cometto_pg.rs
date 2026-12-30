@@ -167,6 +167,17 @@ async fn registration_is_atomic_tenant_bound_and_preserves_ordinary_agents() {
     ).fetch_one(&mut *tx).await.unwrap();
     assert_eq!(count, 1);
     denied(&mut tx, &seat.make_default(id), "23514", "overlap").await;
+    // The memory functions trim the setting before comparing it, so surrounding space is no way round.
+    denied(
+        &mut tx,
+        &format!(
+            "UPDATE workspace SET settings=settings || jsonb_build_object('team_ai_agent_member_id',E' {id}\\n') WHERE id='{}'",
+            seat.ws
+        ),
+        "23514",
+        "overlap",
+    )
+    .await;
     let basic = Uuid::new_v4();
     let team = Uuid::new_v4();
     for (other, name) in [(basic, "cometto"), (team, "ordinary")] {
@@ -304,6 +315,43 @@ async fn registration_is_atomic_tenant_bound_and_preserves_ordinary_agents() {
 
 #[tokio::test]
 #[ignore = "isolated migrated PG18"]
+async fn confirming_an_ownerless_agent_and_losing_its_co_manager_do_not_make_it_dedicated() {
+    let _guard = test_lock().await;
+    let pool = superuser_pool_with_max(1).await;
+    let mut tx = pool.begin().await.unwrap();
+    let seat = Seat::seed(&mut tx).await;
+    let Seat { ws, id, .. } = seat;
+    let manager = Uuid::new_v4();
+    seat.bind(&mut tx).await;
+    exec(&mut tx, &format!(
+        "INSERT INTO member(workspace_id,id,kind,status,display_name,handle) VALUES
+           ('{ws}','{id}','agent','active','Legacy','legacy'),
+           ('{ws}','{manager}','human','active','Manager','manager');
+         INSERT INTO workspace_membership(workspace_id,member_id,role) VALUES ('{ws}','{manager}','member');
+         INSERT INTO agent(workspace_id,member_id,model,base_url,classification_status,classification_pending_reason)
+           VALUES ('{ws}','{id}','legacy','https://legacy.invalid','pending','missing_owner');
+         UPDATE agent SET classification='team',classification_status='classified',
+           classification_source='legacy_team_registration',classification_pending_reason=NULL,
+           classified_at=now(),co_managing_owner_id=NULL WHERE member_id='{id}';
+         UPDATE agent SET co_managing_owner_id='{manager}' WHERE member_id='{id}';
+         RESET ROLE; DELETE FROM member WHERE id='{manager}'; SET LOCAL ROLE momo_app"
+    )).await;
+    let ordinary: bool = sqlx::query_scalar(
+        "SELECT classification='team' AND owner_human_id IS NULL AND co_managing_owner_id IS NULL
+           AND NOT EXISTS (SELECT FROM dedicated_cometto WHERE workspace_id=$1 AND member_id=$2)
+         FROM agent WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(ws)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert!(ordinary);
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "isolated migrated PG18"]
 async fn dedicated_identity_cannot_acquire_an_owner_or_external_connection() {
     let _guard = test_lock().await;
     let pool = superuser_pool_with_max(1).await;
@@ -322,6 +370,10 @@ async fn dedicated_identity_cannot_acquire_an_owner_or_external_connection() {
             "owner_human_id='{actor}',subscription_harness='codex',invocation_scope='owner_only'"
         ),
         "model_source='agent'".into(),
+        "registered_by_member_id=NULL".into(),
+        "classification_source='legacy_team_registration'".into(),
+        "model='different-model'".into(),
+        "base_url='https://different.invalid/v1'".into(),
         "config=jsonb_build_object('execution_mode','hosted_dial_in')".into(),
     ] {
         denied(
@@ -342,6 +394,7 @@ async fn dedicated_identity_cannot_acquire_an_owner_or_external_connection() {
     // Some of these writes normally come from a different runtime role. Exercise the
     // trigger even with table privileges and BYPASSRLS, before unrelated NOT NULL checks.
     exec(&mut tx, "RESET ROLE; SET LOCAL app.workspace_id=''").await;
+    let other_ws = Seat::seed(&mut tx).await.ws;
     for (table, key) in [
         ("hosted_agent_connection", "agent_member_id"),
         ("hosted_oauth_authorization_request", "agent_member_id"),
@@ -372,6 +425,13 @@ async fn dedicated_identity_cannot_acquire_an_owner_or_external_connection() {
             &format!("INSERT INTO {table}(workspace_id,{key}) VALUES ('{ws}','{id}')"),
             "23514",
             "ineligible external",
+        )
+        .await;
+        denied(
+            &mut tx,
+            &format!("INSERT INTO {table}(workspace_id,{key}) VALUES ('{other_ws}','{id}')"),
+            "23503",
+            "member unavailable",
         )
         .await;
     }
@@ -437,6 +497,17 @@ async fn race(pool: &PgPool, registration_first: bool) {
                 "RESET ROLE; UPDATE cometto_operation SET enabled=false",
             )
             .await;
+        } else {
+            // A settings writer must still be able to take the alias lock while
+            // registration waits for its workspace row.
+            let available: bool = sqlx::query_scalar(
+                "SELECT pg_try_advisory_xact_lock(hashtextextended('team-ai-alias:' || $1::text, 0))",
+            )
+            .bind(seat.ws.to_string())
+            .fetch_one(&mut *first)
+            .await
+            .unwrap();
+            assert!(available, "registration locked aliases before settings");
         }
         first.commit().await.unwrap();
     };
@@ -467,6 +538,66 @@ async fn settings_and_registration_serialize_in_both_orders() {
     let pool = superuser_pool_with_max(2).await;
     race(&pool, true).await;
     race(&pool, false).await;
+}
+
+#[tokio::test]
+#[ignore = "isolated migrated PG18"]
+async fn worker_shared_locks_hold_both_versions_until_transaction_end() {
+    let _guard = test_lock().await;
+    let pool = superuser_pool_with_max(2).await;
+    let mut setup = pool.begin().await.unwrap();
+    let seat = Seat::seed(&mut setup).await;
+    let Seat { ws, id, .. } = seat;
+    exec(&mut setup, "UPDATE cometto_operation SET enabled=true").await;
+    seat.bind(&mut setup).await;
+    exec(&mut setup, &seat.register()).await;
+    exec(
+        &mut setup,
+        "RESET ROLE; UPDATE cometto_operation SET enabled=false",
+    )
+    .await;
+    setup.commit().await.unwrap();
+
+    // Neither session owns the setup writes. Two readers can share each row,
+    // but neither version may change until the other reader finishes.
+    let mut reader = pool.begin().await.unwrap();
+    let mut writer = pool.begin().await.unwrap();
+    for tx in [&mut reader, &mut writer] {
+        seat.bind(tx).await;
+        exec(
+            tx,
+            "SET LOCAL ROLE momo_cometto_worker; SET LOCAL lock_timeout='250ms'",
+        )
+        .await;
+        let locked: bool = sqlx::query_scalar(
+            "SELECT momo_cometto_private.lock_role($1,$2,1) FROM momo_cometto_private.operation()",
+        )
+        .bind(ws)
+        .bind(id)
+        .fetch_one(&mut **tx)
+        .await
+        .unwrap();
+        assert!(locked);
+    }
+    exec(&mut writer, "RESET ROLE").await;
+    let updates = [
+        "UPDATE cometto_operation SET operation_version=2".to_owned(),
+        format!("UPDATE dedicated_cometto SET role_version=2 WHERE workspace_id='{ws}' AND member_id='{id}'"),
+    ];
+    for update in &updates {
+        denied(&mut writer, update, "55P03", "").await;
+    }
+    reader.commit().await.unwrap();
+    for update in &updates {
+        let result = sqlx::query(update).execute(&mut *writer).await.unwrap();
+        assert_eq!(result.rows_affected(), 1);
+    }
+    writer.rollback().await.unwrap();
+    sqlx::query("DELETE FROM workspace WHERE id=$1")
+        .bind(ws)
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
