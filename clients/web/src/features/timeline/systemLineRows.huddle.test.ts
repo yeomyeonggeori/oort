@@ -25,8 +25,7 @@ describe("허들 기록 글의 줄 판정", () => {
     expect(isSystemLineMessage(msg({ ...known, v: 99 }, { body: " " }))).toBe(false);
   });
 
-  it("허들이 아닌 system 글과 일반 글은 건드리지 않는다", () => {
-    expect(isSystemLineMessage(msg({ kind: "something_else" }))).toBe(false);
+  it("사람이 흉내 낸 글과 종류 없는 글은 건드리지 않는다", () => {
     expect(isSystemLineMessage(msg(known, { type: "text" }))).toBe(false);
     expect(isRowlessSystemMessage(msg(undefined))).toBe(false);
   });

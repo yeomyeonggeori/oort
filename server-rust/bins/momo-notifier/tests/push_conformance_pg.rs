@@ -2999,11 +2999,16 @@ async fn an_unasked_card_with_no_standing_connection_pushes_nobody() {
     assert_eq!(people_woken(&room, &sent, unnamed), BTreeSet::new());
     assert_eq!(people_woken(&room, &sent, unknown), BTreeSet::new());
 
-    sqlx::query("UPDATE token SET revoked_at = now() WHERE hosted_connection_id = $1")
-        .bind(connection)
-        .execute(&su)
-        .await
-        .expect("end the connection");
+    // Ending it, the way `momo_auth::hosted_disconnect` does. The notifier never reads the credential
+    // (ADR-0186 R-f), so the connection's own state is what it judges by.
+    sqlx::query(
+        "UPDATE hosted_agent_connection SET status = 'cleanup_pending', active_token_id = NULL \
+          WHERE id = $1 AND status = 'active'",
+    )
+    .bind(connection)
+    .execute(&su)
+    .await
+    .expect("end the connection");
     let ended = raise(unasked("channel.member.add", Some(connection))).await;
     let sent = drain_room(&su, &pool, &room).await;
     assert_eq!(people_woken(&room, &sent, ended), BTreeSet::new());

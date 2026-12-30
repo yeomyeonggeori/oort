@@ -563,6 +563,8 @@ pub struct RosterMember {
     /// `card` for an agent with a confirmed A2A card registration, `local` for
     /// any other agent, `None` for a human.
     pub origin: Option<String>,
+    /// Last human-selected face, including disconnected agents (ADR-0193 D28).
+    pub product: Option<String>,
     pub email: Option<String>,
     pub time_zone: Option<String>,
     pub agent_model: Option<String>,
@@ -635,6 +637,7 @@ fn decode_roster_member(row: &sqlx::postgres::PgRow) -> Result<RosterMember, sql
         channel_ids: row.try_get("channel_ids")?,
         capabilities: row.try_get("capabilities")?,
         origin: row.try_get("origin")?,
+        product: row.try_get("product")?,
         email: row.try_get("email")?,
         time_zone: row.try_get("time_zone")?,
         agent_model: row.try_get("agent_model")?,
@@ -857,6 +860,12 @@ pub async fn list_workspace_roster_with_status(
                   WHEN m.kind = 'agent' THEN 'local' \
                   ELSE NULL \
                 END AS origin, \
+                CASE WHEN m.kind = 'agent' THEN ( \
+                  SELECT hc.product FROM hosted_agent_connection hc \
+                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
+                     AND hc.product IS NOT NULL \
+                   ORDER BY hc.created_at DESC, hc.id DESC LIMIT 1 \
+                ) END AS product, \
                 h.email, \
                 h.tz AS time_zone, \
                 a.model AS agent_model, \

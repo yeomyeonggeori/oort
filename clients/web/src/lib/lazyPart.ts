@@ -29,6 +29,25 @@ export interface LazyPart<P> {
   retry(): Promise<void>;
 }
 
+/** 미리 받을 수 있는 것: `createLazyPart` · `lazyScreen` · `lazyDialog`가 낸 부품. */
+interface Preloadable {
+  preload(): Promise<void>;
+}
+
+/**
+ * 곧 누를 것을 받아 둔다(#8029): 그것을 여는 메뉴가 열릴 때. 오프라인이면 받지 않는다(브라우저가 실패를 기억할 수 있다, `preloadWhenIdle`과 같은
+ * 까닭).
+ */
+export function warm(...parts: readonly Preloadable[]): void {
+  if (navigator.onLine !== false) for (const part of parts) void part.preload();
+}
+
+/** 마우스가 올라오거나 초점이 오면 받아 두게 하는 속성. 누르는 자리나 그것을 감싼 칸에 펼친다. */
+export function warmOn(...parts: readonly Preloadable[]): { onPointerEnter: () => void; onFocus: () => void } {
+  const now = () => warm(...parts);
+  return { onPointerEnter: now, onFocus: now };
+}
+
 export function createLazyPart<P>(
   load: Load<P>,
   /** 새 문서로 간다. 가지 못하면(서버가 답하지 않음) `false`다. */

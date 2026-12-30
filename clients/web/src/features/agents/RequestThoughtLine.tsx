@@ -4,7 +4,7 @@ import { comettoSpoken } from "@momo/core/features/cometto/spoken";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { railWord } from "@momo/core/features/agents/activityRail";
 import { agentLabel, unknownAgentName } from "@momo/core/features/agents/turnCopy";
-import { isOpenRunPhase, REQUEST_WORD, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
+import { isOpenRunPhase, requestWord, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
 import { requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { IDLE_CUTOFF_MS } from "@momo/core/features/agents/workingSignal";
 import { RUN_LEDGER_KEPT_SENTENCE } from "@momo/core/features/agents/runLedger";
@@ -48,8 +48,8 @@ function WaitingLine({ run, directory }: { run: AgentRunProgress; directory: Dir
 }
 
 /**
- * 부른 글 아래의 줄. 스레드 판에는 요청 때부터 끝까지 서고, 에이전트와의 1:1에는 승인을 기다릴 때와 끝난 뒤에만 선다(`hushed`, #8126): 일하는 동안은
- * 입력창 위 줄이 말하고, 낭독도 그 줄이 한다. 코메토도 다른 에이전트처럼 작은 얼굴이다: 온몸(48)은 입력창 위에만 선다.
+ * 부른 글 아래의 줄. 스레드 판에는 요청 때부터 끝까지 서고, 에이전트와의 1:1에는 끝난 뒤에만 선다(`hushed`, #8126): 그 전에는 입력창 위 줄과 승인
+ * 카드가 말하고, 낭독도 그 줄이 한다. 코메토도 다른 에이전트처럼 작은 얼굴이다: 온몸(48)은 입력창 위에만 선다.
  */
 export function RequestThoughtLine({ run, directory, hushed = false }: { run: AgentRunProgress; directory: Directory; hushed?: boolean }) {
   return run.ours === undefined ? <ThoughtLine run={run} directory={directory} hushed={hushed} /> : <WaitingLine run={run} directory={directory} />;
@@ -75,6 +75,7 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
   const working = !terminalHere && open && (state === "thinking" || state === "executing");
   const live = connStatus === "connected";
   const formatMessage = useFormatMessage();
+  const word = requestWord(state, formatMessage);
   const ledger = useRunLedger(run.id, serverFactsOf(effectiveRun));
   useVisibleThoughtRun(run.id);
   useSpokenThoughtRun(hushed ? null : run.id);
@@ -123,8 +124,9 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
   const name = memberFor(directory, run.agentMemberId)?.displayName ?? "에이전트";
   const duration = run.finishedAtMs === undefined ? undefined : Math.max(0, run.finishedAtMs - (run.startedAtMs ?? run.createdAtMs));
   // 요약의 숫자는 에이전트가 말한 것만이에요(단계·활동 합계). oort가 잰 호출 수는 출처가 달라 섞지 않아요(#4654).
-  const summary = duration === undefined ? REQUEST_WORD[state] : runReportChipText(duration, ledger.report ?? NO_REPORT, formatMessage);
-  const stageLabel = `${REQUEST_WORD[state]}${stage ? ` · ${stage}` : ""}`;
+  const summary = duration === undefined ? word : runReportChipText(duration, ledger.report ?? NO_REPORT, formatMessage);
+  // 단계가 있으면 단계만 말한다(입력창 위 줄 · 폰과 같다). 승인을 기다리는 것은 단계가 대신하지 못한다.
+  const stageLabel = !stage ? word : working ? stage : `${word} · ${stage}`;
   // 마감 안내는 stage **뒤**에 같은 줄의 꼬리로 붙는다(줄 높이 24 그대로 — 대화가 밀리지 않는다). 몸(이름·stage)이 먼저 줄임표를
   // 받고 꼬리의 안내는 남는다. 줄 칸이 24rem보다 좁으면(스레드 패널 320·폭 390) 꼬리는 짧은 글이다 — 긴 글은 그 폭에서 이름까지
   // 밀어낸다(#5375 수리 1회차, 검수 M2). 낭독 이름은 늘 긴 글 전체다.
@@ -137,12 +139,12 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
   const said = useRef<string | null>(null);
   if (!cometto || !working) said.current = null;
   else if (stage) said.current ??= comettoSpoken(formatMessage, name, stage);
-  const spoken = said.current ?? `${name} ${REQUEST_WORD[state]}`;
+  const spoken = said.current ?? `${name} ${word}`;
   const announce = hushed ? {} : ({ role: "status", "aria-live": "polite" } as const);
   if (!open) {
     return (
       <div className="flex h-6 min-w-0 shrink-0 items-center" data-testid="request-thought-slot" data-run-id={run.id}>
-        <span {...announce} className="sr-only">{name} {REQUEST_WORD[state]}</span>
+        <span {...announce} className="sr-only">{name} {word}</span>
         <button
           type="button"
           aria-label={formatMessage("timeline.workSummary.openPanel", { name, summary: label })}

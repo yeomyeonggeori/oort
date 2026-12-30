@@ -2924,6 +2924,10 @@
       "ko": 0,
       "en": 0
     },
+    "clients/mobile/src/screens/AgentDetailScreen.tsx": {
+      "ko": 23,
+      "en": 0
+    },
     "clients/mobile/src/screens/ConnectScreen.tsx": {
       "ko": 0,
       "en": 0
@@ -3005,7 +3009,7 @@
       "en": 0
     },
     "clients/web/src/features/agentHub/AgentHubRoute.tsx": {
-      "ko": 75,
+      "ko": 71,
       "en": 2
     },
     "clients/web/src/features/agentHub/CreateAgentDialog.tsx": {
@@ -3406,6 +3410,14 @@
     },
     "clients/web/src/features/routing/AgentProfileDialog.tsx": {
       "ko": 19,
+      "en": 0
+    },
+    "clients/web/src/features/routing/MentionRoutingBar.tsx": {
+      "ko": 0,
+      "en": 0
+    },
+    "clients/web/src/features/routing/capability.ts": {
+      "ko": 11,
       "en": 0
     },
     "clients/web/src/features/scheduled/ScheduledRoute.tsx": {
@@ -4000,6 +4012,10 @@
       "ko": 38,
       "en": 0
     },
+    "packages/momo-core/src/features/agents/dmAdmission.ts": {
+      "ko": 0,
+      "en": 0
+    },
     "packages/momo-core/src/features/agents/hubModel.ts": {
       "ko": 4,
       "en": 0
@@ -4172,6 +4188,10 @@
       "ko": 0,
       "en": 0
     },
+    "packages/momo-core/src/features/hostedAgents/dmApproval.ts": {
+      "ko": 35,
+      "en": 0
+    },
     "packages/momo-core/src/features/hostedAgents/doorbell.ts": {
       "ko": 40,
       "en": 0
@@ -4217,7 +4237,7 @@
       "en": 0
     },
     "packages/momo-core/src/features/onboarding/aiConnect.ts": {
-      "ko": 1,
+      "ko": 0,
       "en": 0
     },
     "packages/momo-core/src/features/onboarding/guide.ts": {
@@ -4257,6 +4277,14 @@
       "en": 0
     },
     "packages/momo-core/src/features/reminders/presets.ts": {
+      "ko": 0,
+      "en": 0
+    },
+    "packages/momo-core/src/features/routing/routingModel.ts": {
+      "ko": 19,
+      "en": 0
+    },
+    "packages/momo-core/src/features/routing/tierAxis.ts": {
       "ko": 0,
       "en": 0
     },

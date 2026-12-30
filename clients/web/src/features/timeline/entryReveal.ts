@@ -162,6 +162,10 @@ export function revealWhenPlaced(
     }
     seenTop = scroller.scrollTop;
     seenHeight = scroller.scrollHeight;
+    // 목록은 이 뒤의 프레임 콜백에서 바닥으로 마저 가기도 한다(크기는 그대로라 알림이 없다). 다시 보기 시작한 상자는 이 프레임을 그리기 직전에 반드시 알려 오므로,
+    // 닿은 바로 그 프레임에 보인다.
+    observer.unobserve(scroller);
+    observer.observe(scroller);
     frame = requestAnimationFrame(watchFrame);
   };
 

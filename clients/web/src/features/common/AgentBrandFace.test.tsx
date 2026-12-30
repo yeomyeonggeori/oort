@@ -10,6 +10,7 @@ import { RespondingAvatar } from "@/features/agents/RespondingIndicator";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
 import { DmAvatar } from "@/features/sidebar/DmAvatar";
 import { Avatar } from "@/features/timeline/MessageRow";
+import jolly from "@/assets/brand/agents/muse.png";
 import { MemberAvatar } from "./MemberAvatar";
 
 vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
@@ -54,6 +55,12 @@ const FACES: Record<string, (member: RosterMember) => ReactElement> = {
 };
 
 describe.each(Object.entries(FACES))("%s 얼굴", (_name, face) => {
+  it("별칭을 지은 뮤즈는 졸리다", () => {
+    const view = render(face({ ...base, kind: "agent", status: "active", displayName: "쥬쥬", product: "muse" }));
+    expect(view.querySelector('img[data-brand="muse"]')?.getAttribute("src")).toBe(jolly);
+    expect(view.textContent).toBe("");
+  });
+
   it("Hermes는 늘 흰 판 위의 그림 하나, Claude Code는 표식 하나이고 이니셜은 없다", () => {
     const hermes = render(face(HERMES));
     expect([...hermes.querySelectorAll("img")].map((img) => img.dataset.brand)).toEqual(["hermes"]);

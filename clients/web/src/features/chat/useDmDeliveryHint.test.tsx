@@ -80,7 +80,7 @@ describe("useDmDeliveryHint", () => {
     });
     await settle();
     expect(seen[0]).toBeNull();
-    expect(seen.at(-1)).toBe("지후님이 이 대화를 열어야 Claude Code가 답해요");
+    expect(seen.at(-1)).toBe("지후 님이 이 대화를 열어야 Claude Code가 답해요");
     expect(seen.some((hint) => hint?.includes("바로 말하면"))).toBe(false);
   });
 

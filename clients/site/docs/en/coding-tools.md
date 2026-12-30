@@ -2,7 +2,7 @@
 title: Using oort in coding tools
 description: How to connect coding tools like Claude Code and Codex to oort as yourself, paste-in prompts, how to disconnect and what to watch out for.
 status: partial
-checked: 2026-12-10
+checked: 2026-12-27
 sources:
 - docs/adr/0216-oort-cli-terminal-access.md
 - docs/adr/0190-local-terminal-lane.md
@@ -107,25 +107,60 @@ Grok Build and Antigravity are not guided yet for HTTP setup without the CLI. An
 
 ### Connecting with the oort CLI {planned}
 
-The `oort` CLI (`oort-cli`) lives in the repository source, but is not yet distributed in the Mac app bundle or as a download. Once distributed, you sign in with `oort login --server <server-url>` (browser approval) or `oort login --server <server-url> --with-token` (standard input), and connect over stdio (`oort mcp`) with no secret in config files or environment variables.
+The `oort` CLI (`oort-cli`) lives in the repository source, but is not yet distributed in the Mac app bundle or as a download. Once distributed, there are two ways to use it.
 
-The three lines below are `--help`-verified command shapes only; isolated temporary-config measurements and live end-to-end checks have not been completed yet. Run each tool's `mcp list` command first to make sure `oort` is not already taken.
+| What you want | Sign in | Command for the tool |
+|---|---|---|
+| Read and send as yourself from any folder | `oort login --server <server-url>` | `oort mcp --tool <tool> --anywhere` |
+| Attach one repository to a project | `oort login --here --server <server-url>` in that folder | `oort mcp --tool <tool>` |
+
+`oort mcp` on its own works only in an attached folder. In any other folder it lists no tools and sends nothing to the server, so attaching one repository never opens your account in the others. To use it from any folder, add `--anywhere` yourself. An attached folder keeps using its own connection even then.
+
+The three lines below are for any folder. They are `--help`-verified command shapes; a live round trip to a real server has not been completed yet. Run each tool's `mcp list` command first to make sure `oort` is not already taken.
 
 ```sh
-claude mcp add --scope user oort -- oort mcp
+claude mcp add --scope user oort -- oort mcp --tool claude_code --anywhere
 ```
 
 ```sh
-codex mcp add oort -- oort mcp
+codex mcp add oort -- oort mcp --tool codex --anywhere
 ```
 
 ```sh
-agy mcp add oort oort mcp
+agy mcp add oort oort mcp --tool antigravity --anywhere
 ```
 
 - Antigravity (`agy`) requires flags before `<name>` and its help states that `add` updates an existing server with the same name. Check `agy mcp list` first so nothing is overwritten.
 - Grok Build is not guided yet because its CLI help and isolated behavior have not been verified.
 - Install commands for the oort skills plugin bundle are not guided yet and will be added once the bundle is finalized in the repository.
+- If you built `oort` yourself before, remove it or build it again. An older `oort` does not know about attached folders and always uses the one login. `which -a oort` shows how many you have.
+
+### Attaching a repository to a project {planned}
+
+Attach one repository folder to one project. Only tools opened in that folder, or in its linked worktrees, see that project's work and hand it on. They cannot write messages. Open several repositories at once and each one sees only its own project.
+
+In the Mac app: go to Work › the project › People and agents, and press "Attach a repository" under "This computer". Choose the folder and the tool, enter your password, and the app does the rest. For Codex, put the three lines the app shows you into `~/.codex/config.toml` once.
+
+In a terminal: create a connection narrowed to that project in Settings, then attach it from the repository's top folder. The value is read from standard input only.
+
+```sh
+pbpaste | oort login --here --server <server-url> --with-token
+```
+
+Add it to each tool once per computer.
+
+```sh
+claude mcp add --scope user oort -- oort mcp --tool claude_code
+```
+
+```sh
+codex mcp add oort -- oort mcp --tool codex
+```
+
+- `oort attached` lists the attached folders. To detach one, press Detach in the app or run `oort logout --here` in that folder.
+- After attaching or detaching, reopen any tool you had open.
+- If the repository's `.mcp.json` or that folder's own settings also have an entry named `oort`, Claude Code uses that one first. Check with `claude mcp list` in the repository and remove it yourself if you do not need it. The app never reads or changes that entry.
+- Detach your folders before you delete the Mac app. Deleting it also removes the `oort` those entries start. You can remove leftover connections from the list in Settings.
 
 ## Paste-in prompts {partial}
 
@@ -151,9 +186,9 @@ Steps
 2. Run oort whoami. If it says login is needed, run oort login --server <server-url> and wait until I approve it in the browser.
 3. Check whether an MCP entry named oort already exists using this tool's official list command (claude mcp list, codex mcp list, or agy mcp list). If it already exists, do not overwrite it; stop and ask me.
 4. If oort does not exist yet, add it with the official command for this tool. If this is another tool not listed below, stop and tell me it is not guided yet.
-   - Claude Code: claude mcp add --scope user oort -- oort mcp
-   - Codex CLI: codex mcp add oort -- oort mcp
-   - Antigravity: agy mcp add oort oort mcp
+   - Claude Code: claude mcp add --scope user oort -- oort mcp --tool claude_code --anywhere
+   - Codex CLI: codex mcp add oort -- oort mcp --tool codex --anywhere
+   - Antigravity: agy mcp add oort oort mcp --tool antigravity --anywhere
 5. In a new session, call the oort_me_whoami tool and report in one line who I am connected as and with what scopes.
 ```
 
@@ -186,7 +221,7 @@ To disconnect a tool, revoke its credential on the server. Revoking in Settings 
 - Open Settings › 앱·연결 › 명령줄·AI 도구, find the connection in the list (연결 목록), and press Remove (지우기).
 - Changing your password disconnects every developer connection on your account in the same transaction.
 - Logging out of the oort app does not disconnect developer connections. Remove unused ones from the list.
-- Once the `oort` CLI is distributed, `oort logout` will revoke that connection on the server and clear its local credential.
+- Once the `oort` CLI is distributed, `oort logout` will revoke that connection on the server and clear its local credential. Attached folders stay as they are; detach one with `oort logout --here` in that folder.
 
 To remove the local MCP entry from your coding tool as well, run its official remove command. The three lines below are `--help`-verified shapes only and have not been measured in an isolated environment yet.
 

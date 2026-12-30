@@ -323,6 +323,7 @@ export const SessionList = forwardRef<SessionListHandle, SessionListProps>(funct
         title: p.title,
         harness: p.harness,
         status: p.status,
+        ...(p.quiet ? { quiet: true } : {}),
         shared: p.shared,
         worktree: null,
         branch: null,
@@ -660,8 +661,8 @@ function SessionRowButton({
   onMaximize: (paneId: string) => void;
   menu?: readonly SessionRowMenuEntry[] | null;
 }) {
-  const mark = rowMark(row);
-  const label = PANE_MARK_LABEL[mark];
+  const mark = row.quiet ? null : rowMark(row);
+  const label = mark === null ? null : PANE_MARK_LABEL[mark];
   // 평탄화된 줄(worktree에 세션 하나, 또는 상태로 묶기)은 worktree 줄을 함께 싣는다.
   const withWorktree = row.worktree !== null || row.repo !== null;
   const where = [
@@ -683,13 +684,13 @@ function SessionRowButton({
       data-in-group={group ?? undefined}
       data-session-row=""
       data-session-pane={row.paneId}
-      data-status={row.status}
+      data-status={row.quiet ? undefined : row.status}
       data-depth={row.depth}
       data-with-worktree={withWorktree || checking ? "" : undefined}
       data-checking={checking ? "" : undefined}
       data-testid="session-list-row"
       aria-current={current ? "true" : undefined}
-      aria-label={`${row.index}번 칸, ${row.title}, ${label}, ${row.harness}${row.shared ? ", 공유됨" : ""}${where ? `, ${where}` : ""}`}
+      aria-label={`${row.index}번 칸, ${row.title}${label === null ? "" : `, ${label}`}, ${row.harness}${row.shared ? ", 공유됨" : ""}${where ? `, ${where}` : ""}`}
       // 상태가 그 프로그램의 말이면 칸 머리처럼 출처를 조용히 단다(ADR-0220, #5584 r2 M3).
       aria-description={row.source}
       tabIndex={tabStop ? 0 : -1}
@@ -721,11 +722,13 @@ function SessionRowButton({
         {row.shared ? <Radio className="sl-shr" /> : null}
         <span className="sl-h">{row.harness}</span>
         {/* 상태는 글자 칩이 말한다(#3338, 표시 문법): 팀 작업 목록·구획 B와 같은 컴포넌트다. */}
-        <SessionStateChip
-          status={mark}
-          testId="session-row-chip"
-          {...(row.source ? { title: `${label} · ${row.source}` } : {})}
-        />
+        {mark === null ? null : (
+          <SessionStateChip
+            status={mark}
+            testId="session-row-chip"
+            {...(row.source ? { title: `${label} · ${row.source}` } : {})}
+          />
+        )}
       </span>
     </button>
   );

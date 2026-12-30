@@ -183,6 +183,9 @@ describe("프로젝트 업무 (#8202)", () => {
     ], needs: [], stageChoices: [] });
     expect(evidenceFor(steps, "b")).toMatchObject({ note: { done: "옮겼어요" } });
     expect(evidenceFor(steps, "c")).toBeUndefined();
+    // 어느 연결이 쥐었는지는 주인에게만 온다. 말하지 않는 서버에서는 모르는 것이다.
+    const held = (over: object) => workStepsFromWire({ steps: [{ id: "x", seq: 1, stageId: "s", stageName: "만들기", actor: "agent", outcome: "open", agentReport: false, note: {}, holderMemberId: PEER, ...over }], needs: [], stageChoices: [] }).steps[0]!.holderConnectionId;
+    expect([held({ holderConnectionId: "c-1" }), held({}), held({ holderConnectionId: null })]).toEqual(["c-1", null, null]);
     expect(evidenceFor(undefined, "b")).toBeUndefined();
     expect(evidenceFor({ ...steps, steps: steps.steps.slice(0, 1) }, "b")).toBeNull();
   });

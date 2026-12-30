@@ -90,14 +90,14 @@ export function useAgentLivenessLookup(
   const results = useQueries({
     queries: ids.map(id => agentLivenessQuery(workspaceId, id)),
   });
-  // 답의 지문: 상태와 마지막 신호 시각. 같으면 같은 함수를 돌려준다.
+  // 답의 지문: 상태 · 마지막 신호 시각 · 부를 때만 오는 비서의 상태. 같으면 같은 함수를 돌려준다.
   const fingerprint = results
     .map(result =>
       result.data === undefined
         ? 'u'
         : result.data === null
           ? 'n'
-          : `${result.data.state}:${result.data.lastSignalAtMs ?? ''}`,
+          : `${result.data.state}:${result.data.lastSignalAtMs ?? ''}:${Object.values(result.data.wake ?? {}).join()}`,
     )
     .join('|');
   return useMemo(() => {

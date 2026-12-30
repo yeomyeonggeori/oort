@@ -331,7 +331,7 @@ export function MemorySettingsSection({
                 {formatMessage("memory.settings.blocked")}
               </p>
             )}
-            <ButtonRow>
+            <ButtonRow className="justify-end">
               <Button
                 ref={enableConfirmRef}
                 type="button"
@@ -349,7 +349,7 @@ export function MemorySettingsSection({
               </Button>
               <Button
                 type="button"
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 onClick={() => setAskingEnable(false)}
                 data-testid="memory-enable-cancel"

@@ -5,7 +5,9 @@ import type {
   RosterMember,
   WorkspaceRosterMeta,
 } from "@momo/core/lib/api";
+import { agentHasOwner, agentOwnerBadge, agentOwnerName, isPersonalClassifiedAgent } from "@momo/core/features/agents/agentOwner";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
+import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import {
   AI_AGENTS_PANE_KEYS as KEYS,
@@ -155,14 +157,20 @@ function executionPlaceLabelFor(
 
 function ownerLabelFor(
   formatMessage: FormatMessage,
+  agent: RosterMember,
+  owner: string | null,
+  badge: string | null,
   classification: AiAgentClassification,
   section: RosterAgentSectionId
 ): string | null {
-  if (classification.ownership === "mine") {
+  if (isPersonalClassifiedAgent(agent) && classification.ownership === "mine" && badge !== null) {
+    return badge;
+  }
+  if (agentHasOwner(agent) && classification.ownership === "mine") {
     return formatMessage("aiHub.agents.ownerMe");
   }
-  if (classification.ownerName) {
-    return formatMessage("aiHub.agents.ownerNamed", { owner: classification.ownerName });
+  if (owner !== null) {
+    return formatMessage("aiHub.agents.ownerNamed", { owner });
   }
   if (section === "team_agents") {
     return formatMessage("aiHub.agents.ownerTeam");
@@ -177,19 +185,46 @@ function withHermesBrain(formatMessage: FormatMessage, agent: RosterMember, labe
     : labels;
 }
 
+function withPersonalExternalLabels(
+  formatMessage: FormatMessage,
+  agent: RosterMember,
+  classification: AiAgentClassification,
+  owner: string | null,
+  labels: AiAgentLabels
+): AiAgentLabels {
+  if (!isPersonalClassifiedAgent(agent) || classification.brain !== "external") return labels;
+  if (classification.ownership === "mine") {
+    return { ...labels, callable: formatMessage("hostedAgents.invite.scopePersonal") };
+  }
+  return {
+    ...labels,
+    callable: owner === null
+      ? formatMessage("aiHub.labels.onlyOwnerCreator")
+      : formatMessage("aiHub.labels.onlyOwnerNamed", { owner }),
+  };
+}
+
 function buildAgentRow(
   formatMessage: FormatMessage,
   agent: RosterMember,
   section: RosterAgentSectionId,
   conn: HostedAgentConnection | undefined,
   connectionsKnown: boolean,
-  viewerHumanId: string
+  viewerHumanId: string,
+  owner: string | null,
+  badge: string | null
 ): AgentTableRow {
   const classification = classifyAiAgent(
     factsFor(agent, conn, connectionsKnown, viewerHumanId),
     { humanId: viewerHumanId }
   );
-  const labels = withHermesBrain(formatMessage, agent, aiAgentLabels(formatMessage, classification));
+  const labels = withPersonalExternalLabels(
+    formatMessage,
+    agent,
+    classification,
+    owner,
+    withHermesBrain(formatMessage, agent, aiAgentLabels(formatMessage, classification))
+  );
   const mark = classification.harness
     ? classification.harness === "codex"
       ? "X"
@@ -201,7 +236,7 @@ function buildAgentRow(
     resolveAgentExecutionPlaceKind(agent, section),
     classification
   );
-  const ownerLabel = ownerLabelFor(formatMessage, classification, section);
+  const ownerLabel = ownerLabelFor(formatMessage, agent, owner, badge, classification, section);
   // 주인만 부를 수 있는 줄에서 다른 팀원에게는 호출이 허용되지 않는다(0건).
   const callableAllowedForViewer =
     !labels.lockedForViewer &&
@@ -236,6 +271,7 @@ export function agentSectionViews(
 ): AgentSectionView[] {
   const byAgent = new Map<string, HostedAgentConnection>();
   for (const conn of connections ?? []) byAgent.set(conn.agentMemberId.toLowerCase(), conn);
+  const directory = makeDirectory([...members]);
   const projected = projectAgentRosterView({
     members,
     workspaceId: options.workspaceId,
@@ -258,7 +294,9 @@ export function agentSectionViews(
               section.section,
               byAgent.get(agent.id.toLowerCase()),
               connections !== null,
-              viewerHumanId
+              viewerHumanId,
+              agentOwnerName(agent, directory),
+              agentOwnerBadge(agent, directory, viewerHumanId, formatMessage("hostedAgents.invite.scopePersonal"))
             )
           )
         : [],

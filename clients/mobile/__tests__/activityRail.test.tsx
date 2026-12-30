@@ -21,7 +21,6 @@ import {
 } from '../src/features/agents/ActivityRail';
 import {
   channelHasAgent,
-  isRailReserved,
   nextRailDeadlineMs,
   RAIL_HIT_SLOP,
   railSlotHeight,
@@ -100,7 +99,7 @@ const flat = (id: string) =>
 
 function slot(rail: ReturnType<typeof railOf>, extra: Partial<React.ComponentProps<typeof ActivityRailSlot>> = {}) {
   return (
-    <ActivityRailSlot rail={rail} live reserved directory={DIRECTORY} onPress={() => {}} {...extra} />
+    <ActivityRailSlot rail={rail} live directory={DIRECTORY} onPress={() => {}} {...extra} />
   );
 }
 
@@ -112,11 +111,14 @@ afterEach(async () => {
 });
 
 describe('입력창 레일 칸 (#4620 A)', () => {
-  it('칸의 높이는 비어 있어도·한 에이전트여도·합친 줄이어도·끊긴 줄이어도 같다 — 줄이 서고 질 때 목록이 움직이지 않는 이유', () => {
+  it('비어 있을 때는 빈 16pt 자리를 남기지 않고, 줄이 서면 한 에이전트·합친 줄·끊긴 줄의 높이가 같다 (#4620 · #8126)', () => {
     const expected = railSlotHeight(Dimensions.get('window').fontScale);
+    // 비어 있으면 아무것도 그리지 않는다(빈 16pt 자리 없음).
+    const empty = render(slot(null));
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
+    empty.unmount();
     const heights: number[] = [];
     const cases = [
-      slot(null),
       slot(railOf([working()])),
       slot(railOf([working(), approval()])),
       slot(railOf([working()]), {live: false}),
@@ -126,25 +128,14 @@ describe('입력창 레일 칸 (#4620 A)', () => {
       heights.push(Number(flat('composer-rail').height));
       unmount();
     }
-    expect(heights).toEqual([expected, expected, expected, expected]);
+    expect(heights).toEqual([expected, expected, expected]);
     expect(CONV.agentRailSlot).toBe(line.meta);
     // 칸이 글자 배율을 따라 커지되 상한이 있다(바 단추와 같다).
     expect(railSlotHeight(1)).toBe(line.meta);
     expect(railSlotHeight(10)).toBeLessThan(line.meta * 2);
   });
 
-  it('예약하지 않은 대화(사람만 있는 대화)에서는 줄이 없으면 칸도 없다 — 죽은 세로 띠를 만들지 않는다', () => {
-    render(slot(null, {reserved: false}));
-    expect(screen.queryByTestId('composer-rail')).toBeNull();
-  });
-
-  it('예약은 에이전트가 있는 대화에서만이다: 에이전트 DM이거나 활동 중인 에이전트 멤버가 이 채널에 있을 때', () => {
-    const human = makeDirectory([
-      {...agentMember(DAL, '달무리봇'), kind: 'human'} as RosterMember,
-      agentMember(MORAE, '쉬는봇', ['other-channel']),
-    ]);
-    expect(isRailReserved({dmAgent: null, directory: human, channelId: CHANNEL})).toBe(false);
-    expect(isRailReserved({dmAgent: {kind: 'agent'}, directory: human, channelId: CHANNEL})).toBe(true);
+  it('활동 중인 에이전트 멤버가 이 채널에 있을 때만 에이전트가 있는 채널이다', () => {
     expect(channelHasAgent(DIRECTORY, CHANNEL.toUpperCase())).toBe(true);
     const inactive = makeDirectory([{...agentMember(DAL, '꺼진봇'), status: 'suspended'} as RosterMember]);
     expect(channelHasAgent(inactive, CHANNEL)).toBe(false);
@@ -152,16 +143,16 @@ describe('입력창 레일 칸 (#4620 A)', () => {
 });
 
 describe('입력창 레일 글 (#4620 A)', () => {
-  it('한 에이전트: 「이름 · 낱말 · 단계」 한 줄이고 초 단위·분 단위 숫자가 없다', () => {
+  it('한 에이전트: 「이름 · 단계」 한 줄이고(단계를 알면 「작업 중」을 되풀이하지 않는다, #8126) 초 단위·분 단위 숫자가 없다', () => {
     const first = render(slot(railOf([working()])));
     const text = screen.getByTestId('composer-working-text');
-    expect(text).toHaveTextContent('달무리봇 · 작업 중 · 설계 문서 읽는 중');
+    expect(text).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
     expect(text.props.numberOfLines).toBe(1);
     expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/\d/);
     // 경과(「5초째」)는 줄에 없다: 같은 run이 한참 뒤에도 같은 글이다.
     first.unmount();
     render(slot(railOf([working()], NOW + 42 * 60_000)));
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 작업 중 · 설계 문서 읽는 중');
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
   });
 
   it('여럿은 「이름 +N」으로 합치고, 이끄는 쪽이 사람을 기다리면(승인) 그 낱말을 남긴다(색에만 기대지 않는다)', () => {
@@ -205,7 +196,6 @@ describe('입력창 레일 글 (#4620 A)', () => {
         <ActivityRailSlot
           rail={railOf([working()])}
           live
-          reserved
           directory={DIRECTORY}
           onPress={onRailPress}
         />
@@ -265,7 +255,6 @@ describe('초 단위 갱신이 없다 (#4620 A, #4613의 뿌리)', () => {
           turns={[working()]}
           runs={[]}
           live
-          reserved
           directory={DIRECTORY}
         />
       </Profiler>,
@@ -276,7 +265,7 @@ describe('초 단위 갱신이 없다 (#4620 A, #4613의 뿌리)', () => {
     });
     expect(spy).not.toHaveBeenCalled();
     expect(commits).toBe(first);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 작업 중 · 설계 문서 읽는 중');
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
   });
 
   it('시간이 사실을 바꾸는 순간은 마감에 **한 번**만 불린다 — 만료(마지막 활동 + 90초 + 1ms)와 유예(5분)', () => {
@@ -347,7 +336,6 @@ describe('보조기술: 국면이 바뀔 때만 알린다 (#4620)', () => {
         turns={turns}
         runs={[]}
         live
-        reserved
         directory={DIRECTORY}
       />
     );
@@ -397,7 +385,6 @@ describe('레일을 누르면 시트가 열린다 (#4620 A)', () => {
         turns={turns}
         runs={[runOf(RUN_A)]}
         live
-        reserved
         directory={DIRECTORY}
         renderStop={stop}
         onOpenActivity={activity}
@@ -454,14 +441,14 @@ describe('레일을 누르면 시트가 열린다 (#4620 A)', () => {
   it('일이 다 끝나 줄이 사라지면 시트도 걷힌다', () => {
     const turns = [working()];
     const view = (rail: ReturnType<typeof railOf>) => (
-      <ConversationActivityRail rail={rail} turns={turns} runs={[]} live reserved directory={DIRECTORY} />
+      <ConversationActivityRail rail={rail} turns={turns} runs={[]} live directory={DIRECTORY} />
     );
     const {rerender} = render(view(railOf(turns)));
     fireEvent.press(screen.getByTestId('composer-working'));
     expect(screen.getByTestId('composer-working-sheet')).toBeTruthy();
     rerender(view(null));
     expect(screen.queryByTestId('composer-working-sheet')).toBeNull();
-    // 칸은 남는다(예약).
-    expect(screen.getByTestId('composer-rail')).toBeTruthy();
+    // 줄이 지면 칸도 자리를 남기지 않는다(#8126).
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
   });
 });

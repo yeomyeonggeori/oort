@@ -56,7 +56,7 @@ import type {AgentRunProgress} from '@momo/core/lib/api';
 import type {NotificationLanding} from '../push/tapArrival';
 
 /**
- * 탭 — 홈 · 내 업무 · 인박스, 그리고 하단 줄에 칸이 없는 검색 (#8126, owner 2026-12-24).
+ * 탭 — 홈 · 인박스 · 내 업무, 그리고 하단 줄에 칸이 없는 검색 (#8126, 차례는 owner 2026-12-28 — 웹 메뉴와 같다).
  *
  *   내 업무   홈의 한 줄이 여는 층이던 것이 탭이 되었다. 업무가 꺼진 서버와 게스트에게는 칸이 없다(`visibleTabs`).
  *   검색      홈 머리의 찾기 단추가 연다. 탭으로 남은 까닭: 결과에서 연 대화의 뒤로 가기가 결과로 돌아온다(ADR-0189 D1). 보는 동안
@@ -65,7 +65,7 @@ import type {NotificationLanding} from '../push/tapArrival';
  */
 export type Tab = 'home' | 'work' | 'inbox' | 'search';
 
-const BAR_TABS: readonly Tab[] = ['home', 'work', 'inbox'];
+const BAR_TABS: readonly Tab[] = ['home', 'inbox', 'work'];
 const BAR_TABS_WITHOUT_WORK: readonly Tab[] = ['home', 'inbox'];
 
 /** 하단 줄에 서는 탭, 왼쪽부터. 「내 업무」는 이 워크스페이스에서 업무를 쓰는 멤버에게만 있다. */
@@ -317,9 +317,23 @@ export interface NavState {
    * 인박스의 관리자 알림 줄에서만 연다. 닫으면 인박스 탭으로 돌아온다.
    */
   teamMemoryGrants: boolean;
+  /** 워크스페이스의 장. 여는 길은 모두 새 입구라 층을 걷고 하나만 선다. `seq` 는 열 때마다 새 화면을 세우는 키다. */
+  workspacePage: {page: WorkspacePage; seq: number} | null;
   /** 신고 알림을 누른 횟수(ADR-0241 D7). 칩은 인박스가 쥐므로, 여기에는 「처리함을 열어 달라」는 말만 싣는다: 오를 때마다 연다. */
   reportsAsked: number;
 }
+
+/**
+ * 워크스페이스의 장 (#4289, ADR-0227). 홈의 워크스페이스 시트가 열고, 로그인된 폰에 온 초대 링크도 바로 `join` 으로 온다(ADR-0243 D9). 「추가」 안의 걸음(초대 ·
+ * 로그인 · 만들기)은 그 장이 스스로 쥔다. 초대 코드는 이 값에만 있고 장이 걷히면 사라진다.
+ */
+export type WorkspacePage =
+  | {kind: 'add'}
+  | {kind: 'join'; serverUrl: string; inviteCode: string}
+  /** 로그인이 끝난 워크스페이스에 다시 들어간다. */
+  | {kind: 'signIn'; workspaceId: string; name: string; slug: string | null}
+  /** 멤버 초대. */
+  | {kind: 'invite'};
 
 export interface OpenChannelPreview {
   channelId: string;
@@ -344,6 +358,7 @@ const NO_LAYERS = {
   channelBrowse: null,
   channelPreview: null,
   teamMemoryGrants: false,
+  workspacePage: null,
 } as const;
 
 export const INITIAL_NAV: NavState = {
@@ -382,6 +397,7 @@ export type NavAction =
   | {type: 'openSettings'}
   | {type: 'openSettingsFromConversation'}
   | {type: 'openTeamMemoryGrants'}
+  | {type: 'openWorkspacePage'; page: WorkspacePage}
   | {type: 'openChannelBrowse'; initialQuery?: string}
   | {type: 'openChannelPreview'; preview: OpenChannelPreview}
   | {type: 'openChannelFromBrowse'; conversation: OpenConversation}
@@ -404,7 +420,8 @@ function hasLayers(state: NavState): boolean {
     state.settings ||
     state.channelBrowse !== null ||
     state.channelPreview !== null ||
-    state.teamMemoryGrants
+    state.teamMemoryGrants ||
+    state.workspacePage !== null
   );
 }
 
@@ -619,6 +636,9 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       // 인박스 알림 줄에서 여는 관리자 허용 목록 페이지(#7411). 이미 열려 있으면 같은 상태를 돌려준다.
       if (state.teamMemoryGrants) return state;
       return {...state, teamMemoryGrants: true};
+    case 'openWorkspacePage':
+      // 층을 걷고 하나만 세운다. 홈의 시트에서 열 때는 걷을 층이 없고, 초대 링크는 알림처럼 새 입구다: 뒤로 한 번이면 있던 탭이다.
+      return {...state, ...NO_LAYERS, workspacePage: {page: action.page, seq: (state.workspacePage?.seq ?? 0) + 1}};
     case 'openChannelBrowse':
       // 홈이나 찾기(층 없음)에서만 문이 선다. 여는 순간마다 새 화면이다(`seq`).
       return {
@@ -683,6 +703,7 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       if (state.channelPreview !== null) return {...state, channelPreview: null};
       if (state.channelBrowse !== null) return {...state, channelBrowse: null};
       if (state.teamMemoryGrants) return {...state, teamMemoryGrants: false};
+      if (state.workspacePage !== null) return {...state, workspacePage: null};
       // 설정은 가장 아래 층이다 — 위에 무엇이 얹혀 있든 그것들이 먼저 벗겨진 뒤에 닫힌다.
       if (state.settings) return {...state, settings: false};
       return state;

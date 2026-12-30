@@ -6,6 +6,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, describe, expect, it } from "vitest";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale } from "@/i18n/localeStore";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import type { AgentRunProgress, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
@@ -119,7 +121,7 @@ beforeAll(async () => {
 });
 
 /** 레일을 실제로 한 번 그려 마크업을 얻는다(시험이 적은 사본이 아니라 컴포넌트가 낸 것). */
-function markupOf(s: Scenario): string {
+function markupOf(s: Scenario, locale = koLocale): string {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -127,7 +129,7 @@ function markupOf(s: Scenario): string {
   act(() =>
     root.render(
       createElement(LocaleProvider, {
-        locale: koLocale,
+        locale,
         children: createElement(ActivityRailView, { rail: s.rail, live: s.live, directory, channelId: CH }),
       })
     )
@@ -325,6 +327,41 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
         }
       }
       expect(problems).toEqual([]);
+    },
+    120_000
+  );
+
+  it.skipIf(ENGINES.length === 0)(
+    "영어의 끊김 문장도 잘리지 않는다: 폰 폭에서는 같은 칸 안에서 두 줄로 선다 (#8126)",
+    async () => {
+      const en = await createAppLocale(
+        { readPreference: () => "en-US", writePreference: () => undefined, readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }) },
+        { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+      );
+      const html = markupOf(SCENARIOS.find((x) => x.name.startsWith("연결이 끊김"))!, en);
+      expect(html).toContain("Disconnected");
+      const css = await compileTokensCss([...HARNESS_CLASSES, ...classesOf(html)]);
+      const playwright = await import("playwright");
+      for (const engine of ENGINES) {
+        const browser = await playwright[engine].launch();
+        try {
+          for (const [width, rail] of [[320, RAIL_PHONE], [375, RAIL_PHONE], [390, RAIL_PHONE], [599, RAIL_PHONE], [600, RAIL], [900, RAIL]] as const) {
+            const p = await browser.newPage({ viewport: { width, height: 700 } });
+            await p.setContent(page(css, html).replace("width: 720px", `width: ${width}px`));
+            const g = await p.evaluate(() => {
+              const shell = document.querySelector<HTMLElement>('[data-testid="composer-working"]')!;
+              const stale = shell.querySelector<HTMLElement>('[data-testid="composer-working-stale"]')!;
+              const box = stale.getBoundingClientRect();
+              const around = shell.getBoundingClientRect();
+              return { cut: [stale.scrollWidth - stale.clientWidth, stale.scrollHeight - stale.clientHeight], inside: box.top >= around.top && box.bottom <= around.bottom, shell: Math.round(around.height) };
+            });
+            expect([engine, width, g]).toEqual([engine, width, { cut: [0, 0], inside: true, shell: rail }]);
+            await p.close();
+          }
+        } finally {
+          await browser.close();
+        }
+      }
     },
     120_000
   );

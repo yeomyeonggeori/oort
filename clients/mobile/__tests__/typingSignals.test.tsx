@@ -3,6 +3,7 @@ import type {RosterMember} from '@momo/core/lib/api';
 import {
   centrifugoChannelName,
   centrifugoTypingChannelName,
+  type MessageNewEvent,
 } from '@momo/core/lib/realtimeEvents';
 import {
   PHONE_TYPING_KEYS,
@@ -12,11 +13,11 @@ import {
   makeDirectory,
   memberFor,
 } from '@momo/core/features/workspace/directory';
-import {act, cleanup, render, screen} from '@testing-library/react-native';
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 
 import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
-import {createChannelRail} from '../src/realtime/channelRail';
+import {createChannelRail, type ChannelRail} from '../src/realtime/channelRail';
 import {TypingBar} from '../src/features/conversation/TypingBar';
 import {
   markTyping,
@@ -25,6 +26,14 @@ import {
   typingSnapshot,
   useTypists,
 } from '../src/features/conversation/typingSignals';
+import {useTimeline} from '../src/features/conversation/useTimeline';
+
+jest.mock('@momo/core/lib/api', () => ({
+  ...jest.requireActual('@momo/core/lib/api'),
+  fetchMessages: jest.fn(async () => ({messages: [], nextBefore: undefined})),
+  fetchChannelPins: jest.fn(async () => []),
+  fetchReactionSnapshot: jest.fn(async () => ({})),
+}));
 
 // =============================================================================
 // 「작성 중」 — 사람만, 그리고 스스로 잊는가 (ADR-0149, goal B3 M2).
@@ -350,5 +359,72 @@ describe('레일 — 새 소켓을 열지 않는다', () => {
     sub?.__emit('publication', {data: {type: 'ephemeral.typing'}});
     expect(seen).toEqual([]);
     off();
+  });
+});
+
+describe('새 글이 서면 작성 중을 같은 프레임에 걷는다 (폰)', () => {
+  // 고치기 전에는 message.new를 받아도 clearTyping을 부르지 않아 글이 선 뒤에도 그 사람의 작성 중이 남아 빨개진다.
+  it('같은 방에 그 사람의 새 글이 서면 그 프레임에서 그 사람만 걷고 다른 사람의 작성 중은 남긴다', async () => {
+    let onMessage: ((event: MessageNewEvent) => void) | undefined;
+    const rail = {
+      subscribeChannel: jest.fn((_ws: string, _ch: string, handlers: {onMessage: (event: MessageNewEvent) => void}) => {
+        onMessage = handlers.onMessage;
+        return () => undefined;
+      }),
+    } as unknown as ChannelRail;
+
+    const msgId = '0199aa11-0000-7000-8000-000000000021';
+    const frames: Array<{hasMessage: boolean; typists: string[]}> = [];
+    const eligible = (id: string) => memberFor(DIRECTORY, id)?.kind === 'human';
+
+    function Probe() {
+      const timeline = useTimeline(rail, WS, CH, SELF);
+      const typists = useTypists({channelId: CH, nowMs: NOW, myMemberId: SELF, isEligible: eligible});
+      frames.push({
+        hasMessage: timeline.state.messages.some(m => m.id === msgId),
+        typists,
+      });
+      return null;
+    }
+
+    render(<Probe />);
+    await waitFor(() => expect(onMessage).toBeDefined());
+
+    act(() => {
+      markTyping(frame(HUMAN, NOW));
+      markTyping(frame(HUMAN2, NOW + 10));
+    });
+    expect(frames.at(-1)?.typists).toEqual([HUMAN, HUMAN2]);
+
+    frames.length = 0;
+    act(() => {
+      onMessage?.({
+        type: 'message.new',
+        v: 1,
+        ts: NOW + 20,
+        seq: 1,
+        payload: {
+          id: msgId,
+          channel_id: CH,
+          seq: 1,
+          type: 'text',
+          body: '방금 보냈어요',
+          author_member_id: HUMAN,
+          hlc_ts: NOW + 20,
+          hlc_count: 0,
+          created_at_ms: NOW + 20,
+        },
+      });
+    });
+
+    // 글이 선 프레임에 작성 중이 함께 보이는 중간 프레임이 없어야 한다.
+    expect(frames.some(entry => entry.hasMessage && entry.typists.includes(HUMAN))).toBe(false);
+    expect(frames.at(-1)).toEqual({hasMessage: true, typists: [HUMAN2]});
+
+    // 다른 사람의 작성 중은 시간이 지나도 그대로 남는다.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 250));
+    });
+    expect(frames.at(-1)?.typists).toEqual([HUMAN2]);
   });
 });

@@ -93,7 +93,7 @@ function jsonResponse(status: number, body: unknown, message?: string): Response
 
 interface Routes {
   /** 생존 판정: 에이전트 id → 상태. 적지 않은 에이전트는 404(= 호스티드가 아님). */
-  liveness?: Record<string, string>;
+  liveness?: Record<string, string | {state: string; wake: unknown}>;
   /** 취소 POST의 답. 생략하면 200. */
   cancel?: () => Response | Promise<Response>;
 }
@@ -111,8 +111,8 @@ function installFetch(routes: Routes = {}): FetchLog {
       if (state === undefined) return jsonResponse(404, {}, 'not found');
       return jsonResponse(200, {
         agentMemberId: live[1],
-        state,
         lastSignalAtMs: Date.now() - 3 * HOUR,
+        ...(typeof state === 'string' ? {state} : state),
       });
     }
     if (url.includes('/cancel')) {
@@ -282,6 +282,19 @@ describe('홈 카드: 아직 받지 않았어요', () => {
     expect(screen.getByTestId('home-working-line')).toHaveTextContent('#general · 17시간째 기다려요');
     expect(screen.queryByTestId('home-working-reason')).toBeNull();
     expect(screen.getByTestId(ARM)).toBeTruthy();
+  });
+
+  it('가져간 뒤 답 없이 맡은 시간이 끝난 일: 부를 때만 오는 비서면 소식이 없다고 말한다 (ADR-0162 증보 22 WK9)', async () => {
+    await mountHome({liveness: {[BOT_ID]: {state: 'unresponsive', wake: {state: 'quiet', by: 'look'}}}});
+    const at = Date.now() - 34 * 60_000 - 1000;
+    act(() =>
+      markAgentWorking(
+        waiting({state: 'working', server: {phase: 'running', leaseState: 'stale', queuedAtMs: at, claimedAtMs: at, startedAtMs: at, lastEventAtMs: at}}),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('home-working-line')).toHaveTextContent('#general · 가져간 뒤 34분째 소식이 없어요'),
+    );
   });
 
   it('5분이 안 된 요청은 「대기 중」 그대로이고 취소가 없다', async () => {

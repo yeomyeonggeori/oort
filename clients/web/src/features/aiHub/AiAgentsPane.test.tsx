@@ -457,4 +457,19 @@ describe("명부 모양 (시안 10 H6)", () => {
     const pane = q("ai-hub-pane-agents") as HTMLElement;
     expect([...pane.querySelectorAll("button, a")].filter((el) => el.className.includes(PRIMARY))).toEqual([]);
   });
+
+  // 고치기 전에는 일시정지 상태 글자에 whitespace-nowrap과 shrink-0이 없어 좁은 폭에서 가운데가 꺾여 빨개진다.
+  it("멈춘 에이전트의 상태 낱말은 줄바꿈 없이 한 줄을 지키고 줄어들지 않는다", async () => {
+    vi.mocked(fetchRoster).mockResolvedValue([
+      person(ME, "사용자A", "owner"),
+      bot("a-paused", "외부비서", { brain: "external", callableBy: "everyone", paused: true }),
+    ]);
+    mount();
+    await until("ai-agents-table");
+    const status = q("ai-agent-status-외부비서")?.querySelector<HTMLElement>("[data-tone='mute']");
+    expect(status?.textContent).toBe("일시정지");
+    const tokens = (status?.className ?? "").split(/\s+/);
+    expect(tokens).toContain("whitespace-nowrap");
+    expect(tokens).toContain("shrink-0");
+  });
 });

@@ -177,7 +177,7 @@ async function installServer(context, backend, lines) {
   };
 }
 
-async function open(browser, origin, { width, lines = ONE, runs = [], colorScheme = "light", layout = "bubble", locale = "ko-KR" }) {
+async function open(browser, origin, { width, lines = ONE, runs = [], colorScheme = "light", layout = "bubble", locale = "ko-KR", wide = false }) {
   const context = await browser.newContext({
     viewport: VIEWPORTS[width], colorScheme, reducedMotion: "reduce", locale, timezoneId: "Asia/Seoul", deviceScaleFactor: outDir ? 2 : 1,
   });
@@ -195,6 +195,8 @@ async function open(browser, origin, { width, lines = ONE, runs = [], colorSchem
   await page.evaluate((id) => { window.location.hash = `#/c/${id}`; }, generalId);
   await page.getByTestId("composer-input").waitFor();
   await page.locator(`[data-message-id="${messageId(lines.length - 1)}"]`).waitFor();
+  // 글이 넓은 기계(한글 한 글자가 1em 인 리눅스의 글꼴)를 이 맥의 넓은 글꼴로 흉내 낸다(#8126).
+  if (wide) await page.addStyleTag({ content: "* { font-family: Verdana, sans-serif !important; letter-spacing: 0.16em !important; }" });
   const deadline = Date.now() + 15_000;
   while (!backend.subscribed("ch:")) {
     if (Date.now() > deadline) throw new Error("실시간 구독이 서지 않았다");
@@ -207,8 +209,8 @@ async function open(browser, origin, { width, lines = ONE, runs = [], colorSchem
 // ---------------------------------------------------------------------------------------------- 재기
 
 /**
- * 보이는 대화 줄의 위 끝과 입력창 카드를 프레임마다 **그린 뒤에** 적는다. 가상 목록은 줄이 자란 것을 그리기 직전(ResizeObserver)에
- * 바로잡으므로 rAF 안에서 읽으면 화면에 나온 적 없는 중간 자리를 센다.
+ * 보이는 대화 줄의 위 끝과 입력창 카드를 프레임마다 **그리기 직전에** 적는다(`still-measure` 와 같은 때). 가상 목록은 줄이 자란 것을 그리기 직전(ResizeObserver)에
+ * 바로잡으므로 rAF 안에서 읽으면 화면에 나온 적 없는 중간 자리를 센다. 그린 뒤의 태스크에서 읽어도 같다: 느린 기계에서는 다음 그림의 DOM 이 먼저 바뀌어 있을 수 있다(#8126).
  */
 async function record(page, act) {
   await page.evaluate(() => {
@@ -224,8 +226,9 @@ async function record(page, act) {
     const rec = { base: read(), max: {}, steps: {}, last: null, frames: 0, on: true };
     rec.last = rec.base;
     window.__rec = rec;
-    const painted = new MessageChannel();
-    painted.port1.onmessage = () => {
+    const probe = document.documentElement.appendChild(document.createElement("div"));
+    probe.style.cssText = "position:fixed;left:-9px;top:0;width:1px;height:1px;pointer-events:none";
+    const sample = () => {
       if (!rec.on) return;
       rec.frames += 1;
       const now = read();
@@ -235,9 +238,17 @@ async function record(page, act) {
         if (rec.last[key] !== undefined && Math.abs(now[key] - rec.last[key]) > 0.01) rec.steps[key] = (rec.steps[key] ?? 0) + 1;
       }
       rec.last = now;
+    };
+    // 새 관찰자는 목록의 맨 끝이라, 그 프레임의 다른 관찰자가 바로잡은 뒤 · 그리기 앞에 돈다.
+    const tick = () => {
+      if (!rec.on) return probe.remove();
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        sample();
+      });
+      observer.observe(probe);
       requestAnimationFrame(tick);
     };
-    const tick = () => painted.port2.postMessage(0);
     requestAnimationFrame(tick);
   });
   await act();
@@ -316,7 +327,7 @@ async function measure(browser, origin, engine, width) {
     check(below <= 0.01, `${at} 장이 섬: 장 아래 글이나 입력창이 ${below}px 움직였다`);
     check(Math.abs(above - (tall + 8)) <= 0.5 && rise.steps[messageId(T)] === 1, `${at} 장이 섬: 부른 글이 ${above}px를 ${rise.steps[messageId(T)]}번에 움직였다(장 ${tall})`);
     console.log(`  ${at} 장이 섬: 아래 글 · 입력창 ${below}px · 부른 글과 그 위 ${above}px 한 번(장 ${tall} + 틈 8)`);
-    await wait(200);
+    await wait(250);
     check(!(await railSays(page)), `${at}: 장이 보이는데 입력창 위 줄이 같은 일을 말한다`);
     await fits(page, `${at} 진행 중`);
 
@@ -335,7 +346,7 @@ async function measure(browser, origin, engine, width) {
     check(!(await page.locator("body").innerText()).includes("승인 필요"), `${at}: 화면에 「승인 필요」가 있다`);
     await fits(page, `${at} 물음`);
     await page.getByTestId("request-card-approval-approve").click({ force: true });
-    await wait(150);
+    await wait(250);
     check(server.state.decisions.length === 0, `${at}: 막 선 1초 동안의 누름이 결정을 보냈다`);
     await wait(1100);
     await still(page, `${at} 결정함`, async () => {
@@ -475,10 +486,10 @@ async function standing(browser, origin, engine, width) {
   }
 }
 
-/** 장의 자리와 말이 달라도 넘치거나 겹치거나 높이가 바뀌지 않는다: 줄 보기 · 남이 부른 글 · 영어(앱이 지금 띄우는 다른 언어). */
+/** 장의 자리와 말이 달라도 넘치거나 겹치거나 높이가 바뀌지 않는다: 줄 보기 · 남이 부른 글 · 넓은 글꼴 · 영어(앱이 지금 띄우는 다른 언어). */
 async function shapes(browser, origin, engine) {
   const theirs = ONE.map((line) => (line === CALL ? [jihun, CALL[1]] : line));
-  for (const [name, options] of [["줄 보기", { layout: "row" }], ["남이 부른 글", { lines: theirs }], ["영어", { locale: "en-US" }]]) {
+  for (const [name, options] of [["줄 보기", { layout: "row" }], ["남이 부른 글", { lines: theirs }], ["넓은 글꼴", { lines: theirs, wide: true }], ["영어", { locale: "en-US" }]]) {
     for (const width of [1280, 390]) {
       const at = `${engine} ${width} ${name}`;
       const { context, page, server } = await open(browser, origin, { width, ...options });
@@ -526,8 +537,18 @@ async function reads(browser, origin, engine) {
     try {
       await page.getByTestId("request-card").first().waitFor();
       for (let step = 0; step < 5; step += 1) {
+        // 노드에서 300ms를 띄워도 브라우저에 250ms 안에 닿으면 ApprovalsLiveSync가 두 신호를 합친다.
+        // 단계마다 진행과 대기 원장의 응답을 모두 받은 뒤 다음 신호를 보낸다. 첫 조회부터 전부 센다.
+        const progress = page.waitForResponse(
+          (response) => response.ok() && new URL(response.url()).pathname.endsWith(`/${generalId}/agent-runs/progress`),
+          { timeout: 8_000 }
+        );
+        const ledger = page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return response.ok() && url.pathname.endsWith("/approvals") && url.searchParams.get("status") === "pending";
+        }, { timeout: 8_000 });
         server.set(server.state.runs.map((r) => ({ ...r, latestStage: `${step}번째 단계`, updatedAtMs: Date.now() })));
-        await wait(300);
+        await Promise.all([wait(300), progress, ledger]);
       }
       // 장을 모두 한 번씩 그린다(가상 목록이 위쪽 줄을 세운다).
       await page.evaluate(() => { document.querySelector('[data-testid="timeline-virtuoso"]').scrollTop = 0; });

@@ -136,7 +136,11 @@ export function DraftRow({
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 flex-wrap items-baseline gap-2">
+            {item.destination.spoken !== undefined && (
+              <span className="sr-only">{item.destination.spoken}</span>
+            )}
             <span
+              aria-hidden={item.destination.spoken !== undefined ? true : undefined}
               className={cn(
                 "min-w-0 truncate text-body font-semibold",
                 item.destination.isAgent ? "text-agent" : "text-ink"
@@ -145,7 +149,10 @@ export function DraftRow({
               {item.destination.text}
             </span>
             {item.destination.handle && (
-              <span className="min-w-0 truncate text-meta text-ink-muted">
+              <span
+                aria-hidden={item.destination.spoken !== undefined ? true : undefined}
+                className="min-w-0 truncate text-meta text-ink-muted"
+              >
                 {item.destination.handle}
               </span>
             )}

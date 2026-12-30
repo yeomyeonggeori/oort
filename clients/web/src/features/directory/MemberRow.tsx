@@ -12,6 +12,7 @@ import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
 import { AvatarWithPresence } from "@/features/presence/HumanPresence";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
 import { CHIP_CLASS } from "@/features/common/chip";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
 import {
   memberRowLabel,
@@ -27,7 +28,7 @@ import {
 //   title     name (agent ink for an agent) · 「나」 on my own row · the custom
 //             status emoji · a 초대됨/정지됨/삭제됨 chip when the member is not active
 //   subtitle  people: 「@핸들 · 이메일」 (the email only when this viewer may see
-//             it, `profileEmail`) / agents: 「@핸들 · ○○ 님이 관리」
+//             it, `profileEmail`) / agents: 「@핸들 · 주인의 이름」, nothing after the handle for one the team shares (`agentHasOwner`, #8092)
 //   trailing  people: the role in plain text, owners and admins only (#8108) / agents: the liveness chip (ADR-0200 D4)
 //
 // Exactly two layers, always: the row's height is the two line boxes, so the
@@ -36,9 +37,8 @@ import {
 // stays in the accessible name and in the profile.
 //
 // Identity follows the timeline exactly: the shared Avatar carries --agent for
-// an agent and nothing else does, and an agent is attributed to the human
-// accountable for it with the same "{owner} 님이 관리" line the message row and
-// the inbox already use.
+// an agent and nothing else does, and an agent names the human
+// it belongs to. The accessible name still says it in a full sentence.
 //
 // The row IS the action: the whole thing opens the shared identity card, so
 // people, agents, self, and inactive members all have one row shape and one
@@ -65,7 +65,7 @@ export function MemberRow({
   const labels = useRoleLabels(workspaceId);
   const isAgent = member.kind === "agent";
   const isSelf = uuidEq(member.id, selfMemberId);
-  const owner = isAgent ? memberFor(directory, member.ownerHumanId) : null;
+  const owner = agentOwnerBadge(member, directory, selfMemberId, t("hostedAgents.invite.scopePersonal"));
   const viewerRole = memberFor(directory, selfMemberId)?.role;
   const email = profileEmail(viewerRole, member);
   const role = roleLabel(member, labels, t);
@@ -79,11 +79,7 @@ export function MemberRow({
   const subtitle = [
     `@${member.handle}`,
     email,
-    asleepKey
-      ? t(asleepKey)
-      : owner
-        ? t("memberList.row.ownedBy", { name: owner.displayName })
-        : null,
+    asleepKey ? t(asleepKey) : owner,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
@@ -98,7 +94,7 @@ export function MemberRow({
     t,
     // 점이 눈에 말하는 것을 이름이 이어 말한다. 자기 행의 접속 여부는 이 클라이언트의 연결이다.
     withOwnConnection(member, selfMemberId, connStatus === "connected"),
-    owner?.displayName ?? null,
+    owner,
     labels,
     nowMs
   ).replace(/, [^,]*$/, "");

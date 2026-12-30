@@ -765,15 +765,12 @@ export function controlLook(palette: Palette): {fill: string; line: string} {
 export const SHEET = {
   /**
    * 머리 줄 높이. Buzz `buzzNavigationRowHeight` 56 에서 손잡이 띠(`PageSheet` 의 위 여백)가 이미
-   * 들고 있는 몫을 덜어 `TOUCH_TARGET + space.sm`(52). 단추 40 이 줄 가운데에 선다.
+   * 들고 있는 몫을 덜어 `TOUCH_TARGET + space.sm`(52). 원 44(`headerParts.ts`)가 줄 가운데에 선다.
    */
   headerRow: TOUCH_TARGET + space.sm,
-  /** 원형 단추의 눈에 보이는 지름 — Buzz `IosGlassNavigationButton.controlSize` 40. 눌림 영역은 44. */
-  circle: 40,
   /**
-   * 머리 줄 아래에서 첫 내용까지 더하는 위 여백. 머리 줄(52)에서 원(40)이 위아래 6 만 남기므로 원 아래 끝에서 첫
-   * 내용까지는 6 + 12 = 18 이다(Buzz 약 19 · 페이지 전시의 머리→타일 18). 이 값이 없으면 6 이라 원이 첫 카드의
-   * 모서리에 닿을 듯했다(design-review #4318 r1 M1).
+   * 머리 줄 아래에서 첫 내용까지 더하는 위 여백. 머리 줄(52)에서 원(44)이 위아래 4 만 남기므로 원 아래 끝에서 첫
+   * 내용까지는 4 + 12 = 16 이다. 이 값이 없으면 원이 첫 카드의 모서리에 닿을 듯했다(design-review #4318 r1 M1).
    */
   bodyTop: space.md,
   /** 카드 안쪽 가로 여백 — Buzz `AppListCard._inset` 16. 우리 공용 여백과 같은 값이다. */
@@ -1013,6 +1010,32 @@ export const SEARCH_CHROME = {
   emptyDetailMaxWidth: 280,
 } as const;
 
+/** 워크스페이스 시트와 「추가」 장 (#4289, 확정 시안 phone-home-3). */
+export const WORKSPACE_PANE = {
+  /** 한 줄: 높이 · 위아래 여백 · 그림과 글자 사이. */
+  rowHeight: 60,
+  rowPadY: space.sm,
+  rowGap: space.md,
+  /** 줄의 그림과 그 모서리. 「추가」 의 점선 네모도 같은 크기다. */
+  logo: 40,
+  logoRadius: 13,
+  dash: 1.5,
+  /** 묶음 사이. */
+  gap: space.md,
+  /** 장의 큰 그림과 모서리. */
+  hero: 84,
+  heroRadius: 26,
+  /** 시스템 「붙여 넣기」 단추의 폭. 글은 iOS 가 쓴다. */
+  paste: 120,
+  /** 이름과 값이 한 줄에 서는 칸의 높이. */
+  field: 56,
+  /** 홈의 한 줄 알림 앞에 겹쳐 서는 두 그림: 한 변 · 모서리 · 겹침 · 둘레. */
+  pair: 30,
+  pairRadius: 10,
+  pairOverlap: -7,
+  pairRing: 2,
+} as const;
+
 /** 「멤버 초대」 페이지 (ADR-0243 D13, 확정 시안 phone-home-3 의 초대 장, 2026-12-24). 색은 QR과 카드가 늘 밝은 종이인 것 말고 모두 `Palette` 역할이다. */
 export const INVITE_PANE = {
   /** QR이 놓이는 종이의 한 변과 모서리. 아래의 카드 미리보기도 같은 폭이다. */
@@ -1048,10 +1071,10 @@ export const COMETTO_WORK = {
 } as const;
 
 /**
- * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, owner 확정 시안 phone-home-3 — 2026-12-24).
+ * 폰 홈의 두 칸과 「답할 것」 카드 규격 (#8126, 확정 시안 phone-home-3 · 2026-12-29 두 줄 목록 A).
  *
- * 색은 전부 `Palette` 역할이다. `title`(26)과 `small`(14)은 `font` 표에 없는 시안의 글자 크기라, 쓰는 세 파일이 `designSystem.test.ts` 의
- * `FONT_REMAINING` 에 까닭과 함께 적혀 있다.
+ * 색은 전부 `Palette` 역할이다. `title`(26) · `preview`(15) · `small`(14)은 `font` 표에 없는 시안의 글자 크기라, 쓰는 세 파일이
+ * `designSystem.test.ts` 의 `FONT_REMAINING` 에 까닭과 함께 적혀 있다.
  */
 export const HOME_PANE = {
   /** 머리의 두 제목: 글자 · 자간 · 둘 사이 · 옆 수와의 틈. */
@@ -1062,35 +1085,49 @@ export const HOME_PANE = {
   /** 제목의 누름 44 가 위아래로 넘치는 만큼 · 이름과 제목 두 줄이 로고(44)보다 높은 만큼. 머리의 높이는 그대로다. */
   titlePull: -6,
   headPull: -2,
-  /** 찾기 단추 · # 타일의 아이콘. */
+  /** 찾기 단추 · 답할 것 카드 타일의 아이콘. */
   icon: 20,
-  /** 채널 줄의 둘째 줄과 카드 아래 「N건 더」의 글자. */
+  /** 채널 # · 자물쇠 타일 안 아이콘. */
+  tileIcon: 22,
+  /** 카드 아래 「N건 더」의 글자. */
   small: 14,
+  /** 둘째 줄 미리 보기와 여럿 수의 글자 크기 · 줄 높이 · 오른쪽 안 읽은 수와의 틈. */
+  preview: 15,
+  previewLine: 20,
+  previewGap: 10,
   /** 안 읽은 수 알약(높이 · 가장 좁은 폭)과 옆 여백. */
   count: 22,
   countPadX: 6,
-  /** 한 줄의 높이. 어느 줄이나 같다(`homeRowHeight`). */
-  rowHeight: 68,
+  /** 한 줄의 높이 · 위아래 기본 여백 · 목록 첫 줄 위 숨 · 좌우 여백 · 얼굴과 글 사이 · 두 줄 사이. */
+  rowHeight: 72,
+  rowPadY: space.md,
+  listTop: space.sm,
   padX: 20,
-  face: TOUCH_TARGET,
+  face: 48,
+  faceGap: 14,
+  lineGap: 3,
+  /** 이름의 자간. */
+  nameTracking: -0.2,
+  /** 여럿이 있는 대화의 겹친 두 얼굴: 한 얼굴(48 의 68%) · 뒤 얼굴 파임(2pt) · 모서리 반경. */
+  groupFace: 33,
+  groupCut: 2,
+  groupCorner: radius.badge,
   /** 첫째 줄 조각 사이 · 고정과 알림 끔 표시 · 표시가 뒤 조각으로 당겨지는 만큼. */
   headGap: 6,
   mark: 14,
   markPull: -2,
+  /** 머리의 이름과 그 옆 ⌄ 사이. */
+  markGap: 2,
   /** 상태 한마디가 이보다 좁아지면 「…」 만 남기지 않고 사라진다. */
   noteLeast: 36,
-  /** 말풍선: 이름과의 틈 · 안쪽 여백 · 반경 · 얼굴 쪽 아래 모서리 · 한 줄 높이 · 옆 수를 글에 맞추는 만큼. */
-  bubbleTop: 2,
-  bubblePadX: 13,
-  bubblePadY: 7,
-  bubbleRadius: 18,
-  bubbleTail: 6,
-  bubble: 36,
-  bubbleCountLift: 7,
-  /** 사람 줄 · 채널 줄의 위아래 여백. */
-  peoplePadY: 6,
-  roomPadY: space.sm,
-  /** 일하는 채널의 둘째 줄과 카드 아래 줄의 작은 얼굴 · 모서리 · 겹침. */
+  /** 일하는 채널의 둘째 줄 작은 얼굴 · 모서리 · 조각 사이. */
+  workFace: 20,
+  workCorner: radius.sm,
+  workGap: 7,
+  /** 맨 아래 「채널 둘러보기」 줄의 높이와 아이콘. */
+  tailHeight: 56,
+  tailIcon: 18,
+  /** 카드 아래 줄의 작은 얼굴 · 모서리 · 겹침. */
   tinyFace: 22,
   tinyCorner: 7,
   tinyOverlap: -5,
@@ -1110,39 +1147,54 @@ export const HOME_PANE = {
 } as const;
 
 /**
- * 「시키기」 층의 치수 (#8126, 확정 시안 ask-cometto B 「코메토는 위」). 402 x 874 에서 잰 값이고 색은 `Palette` 와 `homeLook` 만 쓴다.
- * 자리는 `features/quickAsk/askGeometry.ts` 가 이 표에서 셈한다.
+ * 「시키기」 층의 치수 (#8126, 확정 시안 phone-1228 1 A 「작은 얼굴과 이름」). 402 x 874 에서 잰 값이고 색은 `Palette` 와 `homeLook` 만 쓴다(코메토의 밤하늘만 그림이다).
+ * 자리는 `features/quickAsk/askGeometry.ts` 가 이 표에서 셈한다. **위쪽의 크기는 언제나 같다**: 자판도 답도 바꾸지 않는다.
  */
 export const ASK_LAYER = {
-  /** 안전 영역에서 머리 알약까지 · 입력칸 줄이 쉬는 바닥 · 자판 위의 틈. */
-  top: 2,
+  /** 안전 영역에서 위쪽 동그라미까지 · 입력칸 줄이 쉬는 바닥 · 자판 위의 틈. */
+  top: 4,
   rest: 30,
   keyboardGap: 10,
-  /** 머리 알약: 높이 · 그 아래 틈 · 가장 넓은 폭 · 안쪽 여백 · 반경. */
-  tag: 36,
-  tagGap: 10,
-  tagMaxWidth: 320,
-  tagPadX: 14,
-  tagPadY: 6,
-  tagRadius: 18,
-  /** 코메토의 키: 처음 · 답이 온 뒤. 자판이 떠서 자리가 모자라면 각각 `least` 까지 줄고, 남겨 두는 높이가 `room` 이다. */
-  seat: 150,
-  seatLeast: 116,
-  seatRoom: 232,
-  seatAnswer: 104,
-  seatAnswerLeast: 56,
-  seatAnswerRoom: 420,
-  /** 그림 칸 한 변 · 그 안에서 코메토의 키와 가운데(재서 넣은 값) · 하단 줄의 얼굴에서 뛰어나올 때의 크기. */
-  bot: 216,
-  botFigure: 0.69,
-  botMiddle: 0.508,
-  botFrom: 0.27,
-  /** 다른 에이전트의 얼굴 판(그림 칸 안): 한 변 · 도톰한 옆면 · 칸의 위에서 판까지. */
-  plate: 112,
-  plateThick: 9,
-  plateTop: 47,
-  /** 말이 이어지는 자리: 코메토 아래의 틈 · 안쪽 위아래 · 입력칸 위의 틈 · 잘리는 끝이 흐려지는 높이. */
-  talkTop: 2,
+  /** 위쪽의 동그라미: 지름 · 그 안에서 코메토의 그림 칸이 시작하는 자리와 한 변. */
+  face: 62,
+  spriteAt: 5,
+  sprite: 54,
+  /** 일하는 동안의 테두리: 동그라미 밖으로 · 굵기. */
+  ring: 5,
+  ringWidth: 2.5,
+  /** 이름 알약: 높이 · 동그라미에 겹치는 만큼 · 반경 · 안쪽 앞뒤(화살표가 있으면 뒤가 좁다) · 글자와 줄 · 화살표와의 사이 · 이름의 가장 넓은 폭. */
+  name: 32,
+  nameOverlap: 5,
+  nameRadius: 16,
+  namePad: 13,
+  namePadOpen: 9,
+  nameFont: 14,
+  nameLine: 20,
+  nameGap: 3,
+  nameMaxWidth: 220,
+  /** 누르는 자리는 보이는 것보다 넓다: 알약의 양옆 · 아래. */
+  nameReach: 10,
+  nameDrop: 8,
+  /** 안 본 답의 점: 지름 · 알약의 모서리 밖으로. */
+  dot: 10,
+  dotOut: 1,
+  /** 상대 목록: 알약과의 틈 · 폭 · 반경 · 안쪽 · 줄의 높이와 반경 · 한 번에 보이는 줄 · 얼굴 · 얼굴과 이름의 사이 · 줄 안의 앞뒤. */
+  menuGap: 8,
+  menuWidth: 236,
+  menuRadius: 22,
+  menuPad: 6,
+  menuRow: 52,
+  menuRowRadius: 16,
+  menuRows: 6,
+  menuFace: 36,
+  menuFaceGap: 11,
+  menuRowStart: 8,
+  menuRowEnd: 12,
+  menuNameLine: 22,
+  /** 지금은 시킬 수 없는 얼굴과 이름의 짙기. */
+  off: 0.38,
+  /** 말이 이어지는 자리: 이름 알약 아래의 틈 · 안쪽 위아래 · 입력칸 위의 틈 · 잘리는 끝이 흐려지는 높이. */
+  talkTop: 21,
   talkPadY: 12,
   talkBottom: 10,
   fade: 28,
@@ -1150,9 +1202,19 @@ export const ASK_LAYER = {
   turnJoin: 2,
   turnGap: 16,
   cardGap: 10,
-  /** 쉬는 까닭의 말풍선. */
+  /** 기다리는 말풍선: 반경 · 점 셋의 안쪽(앞뒤 · 위아래) · 점의 지름과 사이 · 글이 설 때의 안쪽. */
+  waitRadius: 18,
+  waitDotsX: 14,
+  waitDotsY: 15,
+  waitDot: 7,
+  waitDotGap: 5,
+  waitPadX: 13,
+  waitPadY: 10,
+  /** 쉬는 까닭의 말풍선 · 서버가 남긴 한 줄. */
   restMaxWidth: 250,
   restPadY: 10,
+  noticeMaxWidth: 300,
+  noticeRadius: 18,
   /** 아래로 쓸기: 끌기로 보는 거리 · 놓으면 닫히는 거리. */
   pullStart: 8,
   pullClose: 70,
@@ -1162,28 +1224,65 @@ export const ASK_LAYER = {
   restBottom: 34,
   /** 입력칸의 글이 시작하는 자리(둥근 끝 안쪽). */
   inputPad: 19,
-  /** 누구에게 시킬지 고르는 얼굴 줄: 누르는 칸 · 얼굴 · 사이 · 입력칸 위의 틈. */
-  who: TOUCH_TARGET,
-  whoFace: 36,
-  whoGap: 6,
-  whoBottom: 12,
-  /** 얼굴 줄이 이름을 말해 머리 알약이 없을 때 코메토 위를 비우는 만큼. */
-  whoTop: 14,
-  /** 얼굴 줄이 서 있으면 자리가 그만큼 모자란다: 가장 작은 키 · 남겨 두는 높이. */
-  whoSeatLeast: 88,
-  whoSeatRoom: 258,
-  /** 시킨 뒤에 다시 고르는 동안에는 머리 알약과 시킨 말 한 줄이 설 만큼을 더 남긴다. */
-  whoSeatAsked: 100,
-  /** 쉬거나 끊긴 얼굴의 짙기. */
-  whoOff: 0.38,
-  /** 일하고 있는 얼굴의 테두리(얼굴 밖으로 나가는 만큼) · 새 답의 점(지름 · 모서리 밖으로). */
-  whoRing: 3,
-  whoDot: 12,
-  whoDotOut: 3,
-  /** 서버가 남긴 한 줄의 가장 넓은 폭. */
-  noticeMaxWidth: 300,
   /** 전에 시킨 일의 알약 하나의 가장 넓은 폭. */
   pastMaxWidth: 240,
+} as const;
+
+/** 대화와 채널의 대표 얼굴과 수, 에이전트 판 (#8126, ADR-0217 증보 4). */
+export const DM_AGENTS = {
+  tagFace: 16,
+  tagGap: 3,
+  tagBefore: 5,
+  headFace: 22,
+  headGap: 5,
+  headStart: 6,
+  headEnd: 11,
+  headText: {fontSize: 14},
+  /** 판: 머리 줄과의 틈 · 폭 · 반경 · 안쪽 · 뒤를 덮는 바탕색의 짙기. */
+  panelGap: space.xs,
+  panelWidth: 312,
+  panelRadius: 26,
+  panelPad: space.sm,
+  veil: 0.3,
+  /** 판의 줄: 에이전트 · 추가와 뒤로의 높이 · 반경 · 얼굴 · 얼굴과 이름의 사이 · 앞뒤. */
+  agentRow: 52,
+  addRow: 48,
+  rowRadius: 16,
+  face: 36,
+  faceGap: 11,
+  rowStart: space.sm,
+  rowEnd: 6,
+  /** 스위치 줄과 가름선의 옆 · 가름선의 위아래. 스위치 줄은 시트의 토글 줄(`ListRow`)이다. */
+  switchPad: 10,
+  lineGap: 6,
+  /** 고르는 줄의 「부르기」(가장 좁은 폭 · 안쪽 · 반경)와 이미 있는 줄의 짙기. */
+  callWidth: 52,
+  callPadX: space.md,
+  callPadY: 5,
+  callRadius: 16,
+  settled: 0.72,
+  /** 이름 알약 옆의 ＋(확정 시안 phone-1228 5 B): 지름 · 그림 · 알약과의 틈 · 바로 여는 고르는 목록의 폭. */
+  add: 34,
+  addGlyph: 16,
+  addGap: 6,
+  pickWidth: 268,
+} as const;
+
+/** 위쪽 동그라미에서 코메토가 앉은 밤하늘(시안의 두 색). 낮에도 밤이다: 얼굴 그림의 바탕과 같은 하늘이다. */
+export const ASK_SKY = 'radial-gradient(circle farthest-corner at 34% 24%, #2c3a78 0%, #141a3c 68%)';
+
+/** 말로 시키는 동안 입력칸의 물결(확정 시안 phone-1228 「말로 시킬 때」): 막대 수 · 굵기 · 가장 높을 때 · 앞뒤로 비우는 만큼 · 짙기, 멈춤 표지의 한 변과 반경. */
+export const VOICE_BAR = {
+  bars: 26,
+  thick: 3,
+  high: 34,
+  start: 20,
+  end: 92,
+  least: 0.15,
+  opacity: 0.5,
+  tint: 0.38,
+  stop: 12,
+  stopRadius: 3,
 } as const;
 
 /**
@@ -1198,7 +1297,8 @@ export const ASK_PEEK = {
   side: 16,
   sideOfTwo: 26,
   foot: 10,
-  /** 코메토의 그림 칸 · 아래로 숨는 만큼 · 가운데에서 왼쪽으로 가는 만큼. */
+  /** 코메토의 그림을 그리는 크기(작게 줄여 세운다) · 세우는 칸 · 아래로 숨는 만큼 · 가운데에서 왼쪽으로 가는 만큼. */
+  sprite: 216,
   bot: 78,
   botSink: 9,
   botShift: 36,
@@ -1230,23 +1330,20 @@ const PAPER = '#fffefc';
 const LIGHT = mixOklab('#3b80ce', PAPER, 0.32);
 
 /**
- * 도톰한 얼굴 판의 색 (#8126, 확정 시안 ask-other). 앞면은 앱이 그 얼굴을 그리는 그대로이고, 옆면은 그 채움을 에이전트 색으로 짙게 한 것이다.
+ * 하단 줄에서 고개를 내미는 도톰한 얼굴 판의 색 (#8126, 확정 시안 ask-other 3 A). 앞면은 앱이 그 얼굴을 그리는 그대로이고, 옆면은 그 채움을 에이전트 색으로 짙게 한 것이다.
  * `mark` 는 흰 판 위에 앉는 공식 표시(Hermes · Claude)다.
  */
-export function platePaint(color: Palette, mark: boolean): {side: string; light: string; haze: string; top: string; bottom: string} {
+export function platePaint(color: Palette, mark: boolean): {side: string; light: string; top: string; bottom: string} {
   const dark = color.mode === 'dark';
   return {
     side: mark ? mixOklab(dark ? '#737782' : '#e5e4e2', color.agent, dark ? 0.34 : 0.24) : mixOklab(color.agentSurface, color.agent, 0.38),
     light: LIGHT,
-    haze: dark ? LIGHT : mark ? PAPER : mixOklab(LIGHT, PAPER, 0.45),
     top: dark ? '#ffffff4d' : '#ffffff85',
     bottom: dark ? '#00000000' : '#0000001f',
   };
 }
 
-/** 판 밑의 그늘(가운데 · 중간 · 가장자리)과 옆면의 어둠. 옆면은 어느 벌에서나 같은 그늘이다. */
-export const plateShade = (color: Palette): readonly [string, string, string] =>
-  color.mode === 'dark' ? ['#000000b8', '#00000052', '#00000000'] : ['#0b0d1259', '#0b0d1220', '#00000000'];
+/** 판의 옆면의 어둠. 어느 벌에서나 같은 그늘이다. */
 export const PLATE_SIDE = {photo: '#00000061', foot: 'inset 0px -1px 0px #0000002e'} as const;
 
 /** 고개를 내민 뒤의 밤하늘 칸과, 얼굴 판을 끼운 앞턱(코메토 얼굴 그림의 바탕색). */
@@ -1258,16 +1355,13 @@ export const PEEK_SKY = {
   lipShade: 'inset 0px 1px 0px #ffffff47, 0px -2px 5px #0000003d',
 } as const;
 
-/** 읽은 말풍선 면의 짙기(시안 62%). 나머지만큼 뒤의 바탕이 비친다. */
-const RESTING_BUBBLE = 0.62;
-
 /** 떠 보이는 면 위의 가는 선: 그 면에 얹은 잉크의 몫(시안 `--hairline`). 밤의 `border` 는 한 단 밝은 면과 같은 밝기라 보이지 않는다. */
 const LIFT_LINE = {light: 0.08, dark: 0.1} as const;
 
-/** 홈에서 떠 보이는 면(안 읽은 말풍선 · 카드 · 찾기 단추): 낮에는 종이, 밤에는 보조 단추와 같은 한 단 밝은 면이다. `resting` 은 읽은 말풍선, `line` 은 그 면을 가르는 선. */
-export function homeLook(palette: Palette): {lift: string; resting: string; line: string} {
+/** 홈에서 떠 보이는 면(카드 · 찾기 단추 · 타일): 낮에는 종이, 밤에는 보조 단추와 같은 한 단 밝은 면이다. `line` 은 그 면을 가르는 선. */
+export function homeLook(palette: Palette): {lift: string; line: string} {
   const lift = controlLook(palette).fill;
-  return {lift, resting: lift + Math.round(RESTING_BUBBLE * 255).toString(16), line: blend(palette.text, lift, LIFT_LINE[palette.mode])};
+  return {lift, line: blend(palette.text, lift, LIFT_LINE[palette.mode])};
 }
 
 /**

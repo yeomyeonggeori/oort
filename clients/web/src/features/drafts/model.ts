@@ -3,6 +3,7 @@ import type { Channel } from "@momo/core/lib/api";
 import type { DraftRecord } from "@/features/chat/draftStore";
 import {
   channelLabelParts,
+  labelSpoken,
   type Directory,
 } from "@/features/workspace/useWorkspace";
 
@@ -21,6 +22,8 @@ export interface DraftDestination {
   handle: string | null;
   kind: DraftKind;
   isAgent: boolean;
+  /** 에이전트가 든 DM의 낭독 이름(「윤서, 코메토 함께」). */
+  spoken?: string;
 }
 
 export interface DraftViewItem {
@@ -107,11 +110,16 @@ export function draftDestination(
   selfMemberId: string
 ): DraftDestination {
   const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId);
+  const spoken =
+    parts.agents && channel.kind === "dm"
+      ? labelSpoken(formatMessage, parts, directory)
+      : undefined;
   return {
     text: parts.text,
     handle: parts.handle,
     kind: channel.kind,
     isAgent: parts.isAgent,
+    ...(spoken !== undefined ? { spoken } : {}),
   };
 }
 

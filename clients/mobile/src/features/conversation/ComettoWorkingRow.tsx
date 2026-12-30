@@ -19,18 +19,20 @@ import {endedRunResult} from '../agents/endedRuns';
 //
 // 하는 일은 초 단위로 바뀌므로 이 줄이 스스로 듣는다(`useDoingNow`).
 //
-// 1:1에서는 일하는 동안의 말이 이 줄 하나다(#8126, `workBelow.ts`). 그래서 누르면 작업 기록이 열리고, 소식이 끊긴 것도 이 줄이 말한다.
+// 일하는 동안의 말은 이 줄 하나다(#8126, `workBelow.ts`). 그래서 누르면 하던 일이 열리고, 소식이 끊긴 것도 이 줄이 말한다.
 //
 // 답은 이 줄 위에 선다. 턴이 끝나면 말이 먼저 지고(더는 하고 있지 않다) 코메토가 한 번 신난 뒤 줄이 접히며 걷힌다(`useComettoFinale`).
 // =============================================================================
 
-export function ComettoWorkingRow({channelId, memberId, name, nowMs, onOpen}: {
+export function ComettoWorkingRow({channelId, memberId, name, nowMs, onOpen, opensAgents = false}: {
   channelId: string;
   memberId: string;
   name: string;
   nowMs: number;
-  /** 1:1에서 이 일의 기록을 연다. 채널의 줄에는 없다. */
+  /** 이 일을 연다. 없으면 눌리지 않는다. */
   onOpen?: (memberId: string) => void;
+  /** 문이 「일하는 에이전트」를 연다(채널). */
+  opensAgents?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -76,7 +78,7 @@ export function ComettoWorkingRow({channelId, memberId, name, nowMs, onOpen}: {
         <Pressable
           {...said}
           accessibilityRole="button"
-          accessibilityHint={doorHint(formatMessage, name, doing)}
+          accessibilityHint={doorHint(formatMessage, name, doing, opensAgents)}
           disabled={over}
           onPress={() => onOpen(memberId)}
           unstable_pressDelay={PRESS_VISUAL_DELAY_MS}

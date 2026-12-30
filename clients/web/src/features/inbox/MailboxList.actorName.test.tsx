@@ -132,6 +132,18 @@ describe("웹 받은함 에이전트 표시 이름 (#7511 AC4)", () => {
     }
   });
 
+  it("주인은 데려온 에이전트에만 있다. 코메토에는 없다 (#8092)", async () => {
+    const { service } = await koreanLocaleForTest();
+    const seat = (id: string, over: Partial<RosterMember>) => ({ ...directory.members[0]!, id, ...over }) as RosterMember;
+    const mine = makeDirectory([
+      seat("owner", { kind: "human", displayName: "한지후", handle: "jihu" }),
+      seat(BOT, { displayName: "뮤즈", ownerHumanId: "owner", executionPlace: "external_connection" }),
+      seat(BLANK_BOT, { displayName: "코메토", ownerHumanId: "owner", defaultIdentity: true }),
+    ]);
+    const ownerOf = (id: string) => actorNamesIn(service.formatMessage, mine, id).ownerName;
+    expect([ownerOf(BOT), ownerOf(BLANK_BOT), ownerOf("owner")]).toEqual(["한지후", undefined, undefined]);
+  });
+
   it("표시 이름이 비어 있는 에이전트는 핸들로, 명부 누락 멤버는 대체 문구로 물러선다", async () => {
     const locale = await koreanLocaleForTest();
     const formatMessage = locale.service.formatMessage;

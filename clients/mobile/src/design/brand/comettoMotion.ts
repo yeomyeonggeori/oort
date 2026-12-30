@@ -14,8 +14,7 @@ export {
 //
 // - 움직임 일곱 장(384px 칸, 1.4MB): 「시키기」 층 · 하단 줄의 고개 · 본문 가운데의 기다림이 함께 쓴다.
 // - 서 있는 두 칸(뜬 눈 · 감은 눈)과 떼어 낸 별: 굴리는 그림에서 떠낸 것이다. 기다리는 코메토가 멈추거나 물러날 때 쓴다.
-// - `band` 는 지난 글과 당김의 띠(58)를 위한 작은 판(174px 칸)이다: 작은 자리에 큰 그림을 풀면 끌어당기는 도중에 한 장이 떨어진다.
-// 뒤의 둘은 `docs/brand/cometto/render-wait.py` 가 떠낸다. 보이는 한 장만 푼다(`ComettoSprite` · `ComettoLoader`).
+// 뒤의 것은 `docs/brand/cometto/render-wait.py` 가 떠낸다. 보이는 한 장만 푼다(`ComettoSprite` · `ComettoLoader`).
 // =============================================================================
 
 type Sheet = ComettoSheet & {readonly source: ImageSourcePropType};
@@ -32,22 +31,14 @@ export const COMETTO_SHEETS: Readonly<Record<ComettoMove, Sheet>> = {
   roll: {...COMETTO_SHEET.roll, source: picture(require('./cometto-motion/roll.webp'))},
 };
 
-/** 기다리는 코메토의 그림: 별을 굴리는 장 · 서 있는 두 칸 · 별. */
+/** 별을 굴리며 기다리는 코메토가 멈추거나 물러날 때의 그림: 서 있는 두 칸 · 별. */
 export const COMETTO_WAIT_ART = {
-  hero: {
-    roll: COMETTO_SHEETS.roll.source,
-    stand: picture(require('./cometto-motion/stand.webp')),
-    ball: picture(require('./cometto-motion/ball.webp')),
-  },
-  band: {
-    roll: picture(require('./cometto-motion/roll-band.webp')),
-    stand: picture(require('./cometto-motion/stand-band.webp')),
-    ball: picture(require('./cometto-motion/ball-band.webp')),
-  },
+  stand: picture(require('./cometto-motion/stand.webp')),
+  ball: picture(require('./cometto-motion/ball.webp')),
 } as const;
 
 /**
- * 일하는 자리(대화 48 · 홈 62)의 작은 판. 144px 칸이고 선이 굵다(`docs/brand/cometto/render-work.py`): 큰 그림을 48에 줄이면 바깥선이 사라진다. 업무의 96은
+ * 작은 자리(일하는 대화 48 · 홈 62, 「시키기」 층의 동그라미 54, 새로 받기와 지난 글 38)의 작은 판. 144px 칸이고 선이 굵다(`docs/brand/cometto/render-work.py`): 큰 그림을 48에 줄이면 바깥선이 사라진다. 업무의 96은
  * 위의 큰 그림을 쓴다.
  */
 export const COMETTO_SMALL_ART: Readonly<Partial<Record<ComettoMove, ImageSourcePropType>>> = {

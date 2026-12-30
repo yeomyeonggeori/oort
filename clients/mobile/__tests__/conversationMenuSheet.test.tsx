@@ -713,6 +713,7 @@ function installFetch(routes: Routes = {}) {
     }
     if (url.includes('/pins')) return jsonResponse(200, {pins: routes.pins ?? []});
     if (url.includes('/messages')) return jsonResponse(200, {messages: []});
+    if (url.includes('/dm-agents')) return jsonResponse(404, {error: {message: 'not found'}});
     if (url.includes('/channels')) return jsonResponse(200, {channels: channelList()});
     if (url.includes('/roster')) {
       return jsonResponse(200, {
@@ -1716,13 +1717,14 @@ describe('셸 — 프로필의 빠른 동작과 줄이 대화로 이어진다 (#
     expect(screen.getByTestId('conversation-search-input')).toBeTruthy();
   });
 
-  it('에이전트 추가: 고르면 대화로 돌아가 입력창에 「@핸들 」이 들어가 있다 — 보내는 것은 사람이다', async () => {
+  // 이 서버는 글 없이 부르는 길을 모른다(404). 그 길이 있는 서버는 `dmAgents.test.tsx` 가 잰다.
+  it('에이전트 추가, 옛 서버: 고르면 대화로 돌아가 입력창에 「@핸들 」이 들어가 있다 — 보내는 것은 사람이다', async () => {
     await mountShell();
     await openConversation(ROW.human);
     await openInfoPage();
     fireEvent.press(await screen.findByTestId('conversation-info-add-agent'));
-    const [first] = screen.getAllByTestId(/^dm-agent-add-(?!sheet|scroll|lead|list|close|backdrop)/);
-    fireEvent.press(first);
+    const [first] = within(screen.getByTestId('agent-pick-list')).getAllByTestId(/^agent-pick-(?!list)/);
+    await act(async () => fireEvent.press(first));
     await waitFor(() => expect(screen.queryByTestId('conversation-info-page')).toBeNull());
     expect(String(screen.getByTestId('composer-input').props.value)).toMatch(/^@\S+ $/);
     expect(calls.filter(call => call.method === 'POST' && call.url.includes('/messages'))).toHaveLength(0);

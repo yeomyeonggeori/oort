@@ -19,7 +19,7 @@ export interface WaitWords {
   readonly detail?: string;
 }
 
-export function ComettoWait({words, children, ...loader}: Omit<ComettoLoaderProps, 'size' | 'ink'> & {
+export function ComettoWait({words, children, ...loader}: Omit<ComettoLoaderProps, 'ink'> & {
   words: WaitWords | null;
   /** 말 아래의 단추. */
   children?: React.ReactNode;

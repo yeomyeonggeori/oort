@@ -6,6 +6,8 @@ import type {
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import type {SecretOnce} from '@momo/core/features/approvals/secretOnce';
 import type {ApprovalWait} from '@momo/core/features/agents/workingSignal';
+import {canDecideApproval} from '@momo/core/features/approvals/canDecide';
+import {AGENT_CALL_ACTION} from '@momo/core/features/timeline/agentCall';
 
 // =============================================================================
 // 타임라인 승인 카드가 결정 가능한가
@@ -65,6 +67,8 @@ import type {ApprovalWait} from '@momo/core/features/agents/workingSignal';
  */
 export interface ApprovalGate {
   approvalId: string;
+  /** 지금 보는 사람이 이 승인을 결정할 수 있는가(`canDecideApproval`). 생략 시 기존처럼 참으로 본다. */
+  canDecide?: boolean;
   /** 서버가 **명시적으로** 가역이라 말했을 때만 참 (2R B1 의 fail-closed). */
   reversible: boolean;
   /** 서버가 기한을 실었을 때만. 없으면 모르는 것이고, 모르면 지어내지 않는다. */
@@ -81,6 +85,7 @@ export interface ApprovalGate {
 export function approvalGates(
   approvals: readonly Approval[] | undefined,
   channelId: string,
+  viewerId?: string,
 ): ReadonlyMap<string, ApprovalGate> {
   const gates = new Map<string, ApprovalGate>();
   for (const approval of approvals ?? []) {
@@ -90,6 +95,7 @@ export function approvalGates(
     if (approval.status !== 'pending') continue;
     gates.set(approval.id, {
       approvalId: approval.id,
+      canDecide: canDecideApproval(approval, viewerId),
       reversible: approval.isReversible === true,
       expiresAtMs: approval.expiresAtMs ?? null,
     });
@@ -109,6 +115,8 @@ export function approvalGates(
  * 「이 채널의 대기 승인」은 `approvalGates` 가 이미 정한 판정이다(채널로 거르고, 대기가 아닌 것은 대기로 읽지 않는다 — 「모르면
  * 기다림으로 세우지 않는다」). 그 판정을 한 번 더 쓰지 않고 그 결과를 읽는다: 컨트롤이 서는 승인과 줄이 기다린다고 말하는 승인이
  * 갈라질 길이 없다. 기한이 지난 승인을 거르는 것은 시계가 있는 쪽(`applyApprovalWaits`)의 일이다.
+ *
+ * 에이전트를 부르는 요청은 세지 않는다(#8126): 아직 들어오지 않은 에이전트라 이 대화에 하던 일이 없고, 대화 가운데의 줄이 말한다.
  */
 export function approvalWaits(
   approvals: readonly Approval[] | undefined,
@@ -117,7 +125,8 @@ export function approvalWaits(
   const waits: ApprovalWait[] = [];
   const pending = approvalGates(approvals, channelId);
   for (const approval of approvals ?? []) {
-    if (!pending.has(approval.id)) continue;
+    // 내가 정할 수 없는 승인도 기다림은 기다림이다. 빼면 그 일이 「작업 중」으로 읽힌다. 「승인 필요」를 누구에게 세울지는 읽는 쪽이 정한다(#8126).
+    if (!pending.has(approval.id) || approval.workspaceActionId === AGENT_CALL_ACTION) continue;
     waits.push({
       channelId: approval.channelId,
       requestedBy: approval.requestedBy,
@@ -128,6 +137,24 @@ export function approvalWaits(
     });
   }
   return waits;
+}
+
+/** 이 채널의 대기 중인 에이전트 부르기(`dm.agent.admit`)가 붙들고 있는 run id(소문자). 입력창 위 레일에서 뺀다. */
+export function agentCallRunIds(
+  approvals: readonly Approval[] | undefined,
+  channelId: string,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const approval of approvals ?? []) {
+    if (
+      approval.channelId === channelId &&
+      approval.status === 'pending' &&
+      approval.workspaceActionId === AGENT_CALL_ACTION
+    ) {
+      ids.add(approval.runId.toLowerCase());
+    }
+  }
+  return ids;
 }
 
 /**

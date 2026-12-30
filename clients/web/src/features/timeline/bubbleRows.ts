@@ -3,12 +3,10 @@ import { BIG_EMOJI_WEB_MAX_VERSION, isBigEmojiBody } from "@momo/core/features/t
 import { echoAtMs, type TimelineItem } from "@momo/core/features/timeline/model";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
 import type { AuthorKind } from "@momo/core/features/timeline/serverResultAuthor";
-import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
-import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { uuidEq, type Message } from "@momo/core/lib/api";
 import type { HiddenRunFields } from "@momo/core/features/moderation/hiddenRuns";
 import type { AttachmentBubble } from "./AttachmentList";
-import { isSystemLineMessage } from "./systemLineRows";
+import { isRowlessSystemMessage } from "./systemLineRows";
 import { isSignalMessage } from "@momo/core/features/timeline/signal";
 
 // =============================================================================
@@ -95,9 +93,7 @@ function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
   if (item.kind !== "message") return { kind: item.kind };
   const { message } = item;
   if (isHazy(item)) return { kind: "system" };
-  if (isSystemLineMessage(message) || huddleRecordOf(message) !== null || hostedSeatRequestCard(message) !== null) {
-    return { kind: "system" };
-  }
+  if (isRowlessSystemMessage(message)) return { kind: "system" };
   return {
     kind: "message",
     authorMemberId: message.authorMemberId,

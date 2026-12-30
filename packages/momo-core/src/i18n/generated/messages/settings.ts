@@ -437,58 +437,6 @@ export const messageKeys = [
   "settings.buttonShape.samplePrimary",
   "settings.buttonShape.square",
   "settings.buttonShape.title",
-  "settings.claudeAssist.cancelAction",
-  "settings.claudeAssist.cardDesc",
-  "settings.claudeAssist.cardTitle",
-  "settings.claudeAssist.checking",
-  "settings.claudeAssist.cleanupServerFailed",
-  "settings.claudeAssist.cleanupStoreFailed",
-  "settings.claudeAssist.connectAction",
-  "settings.claudeAssist.connectedAnnounce",
-  "settings.claudeAssist.connectedSummary",
-  "settings.claudeAssist.connecting",
-  "settings.claudeAssist.dialogDesc",
-  "settings.claudeAssist.dialogTitle",
-  "settings.claudeAssist.disconnectAction",
-  "settings.claudeAssist.disconnectCliFailed",
-  "settings.claudeAssist.disconnectCliRemoved",
-  "settings.claudeAssist.disconnectCliSkipped",
-  "settings.claudeAssist.disconnectedNotice",
-  "settings.claudeAssist.disconnecting",
-  "settings.claudeAssist.disconnectPartialNotice",
-  "settings.claudeAssist.disconnectServerFailed",
-  "settings.claudeAssist.disconnectServerRemoved",
-  "settings.claudeAssist.disconnectStoreFailed",
-  "settings.claudeAssist.disconnectStoreRemoved",
-  "settings.claudeAssist.disconnectStoreSkipped",
-  "settings.claudeAssist.itemCommandLabel",
-  "settings.claudeAssist.itemCommandNote",
-  "settings.claudeAssist.itemPasswordLabel",
-  "settings.claudeAssist.itemRevokeLabel",
-  "settings.claudeAssist.itemRevokeValue",
-  "settings.claudeAssist.itemScopeLabel",
-  "settings.claudeAssist.itemScopeValue",
-  "settings.claudeAssist.itemStorageLabel",
-  "settings.claudeAssist.itemStorageValue",
-  "settings.claudeAssist.itemToolLabel",
-  "settings.claudeAssist.itemToolValue",
-  "settings.claudeAssist.manualFailedTitle",
-  "settings.claudeAssist.manualGuidance",
-  "settings.claudeAssist.manualToggle",
-  "settings.claudeAssist.openAction",
-  "settings.claudeAssist.reasonApprovalMissing",
-  "settings.claudeAssist.reasonAssistDisabled",
-  "settings.claudeAssist.reasonCliFailed",
-  "settings.claudeAssist.reasonCliMissing",
-  "settings.claudeAssist.reasonCliTimeout",
-  "settings.claudeAssist.reasonEndpointNotAllowed",
-  "settings.claudeAssist.reasonHelperPathNotAllowed",
-  "settings.claudeAssist.reasonLegacyNotRetired",
-  "settings.claudeAssist.reasonPreviewPathChanged",
-  "settings.claudeAssist.reasonStoreFailed",
-  "settings.claudeAssist.reasonUnsupported",
-  "settings.claudeAssist.reasonUserCancelled",
-  "settings.claudeAssist.unverifiedNote",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -586,6 +534,7 @@ export const messageKeys = [
   "settings.devAccess.factDevice",
   "settings.devAccess.factKind",
   "settings.devAccess.factLastUsed",
+  "settings.devAccess.factNumber",
   "settings.devAccess.factTool",
   "settings.devAccess.fieldCurrentPassword",
   "settings.devAccess.fieldExpiry",
@@ -629,6 +578,7 @@ export const messageKeys = [
   "settings.devAccess.rosterLoading",
   "settings.devAccess.sayNext",
   "settings.devAccess.secretValueLabel",
+  "settings.devAccess.thisMac",
   "settings.deviceKeys.bindDelivered",
   "settings.deviceKeys.bindHostOff",
   "settings.deviceKeys.bindOtherHost",
@@ -1591,17 +1541,18 @@ export const messageKeys = [
   "settings.updates.badgeInstalledCut",
   "settings.updates.badgeInstalling",
   "settings.updates.badgeInstallingUnknown",
+  "settings.updates.cardDownloading",
+  "settings.updates.cardDraftStays",
   "settings.updates.cardSeeAll",
-  "settings.updates.cardSublineAvailable",
-  "settings.updates.cardSublineInstalling",
-  "settings.updates.cardSublineRestart",
+  "settings.updates.cardStopAtLeast",
+  "settings.updates.cardStopMixed",
+  "settings.updates.cardStopSessions",
+  "settings.updates.cardStopTerminals",
+  "settings.updates.cardStopUnknown",
   "settings.updates.cardTitleAvailable",
   "settings.updates.cardTitleChecking",
   "settings.updates.cardTitleCurrent",
   "settings.updates.cardTitleFailed",
-  "settings.updates.cardTitleInstalling",
-  "settings.updates.cardTitleRestart",
-  "settings.updates.cardTransition",
   "settings.updates.checkAction",
   "settings.updates.checkFailed",
   "settings.updates.chipAvailable",
@@ -1963,14 +1914,19 @@ export const argumentSpecs = {
     "limit": "number"
   },
   "settings.aiLimits.cleared": {},
-  "settings.aiLimits.delegationsHint": {},
+  "settings.aiLimits.delegationsHint": {
+    "agent": "string",
+    "josa": "string"
+  },
   "settings.aiLimits.delegationsLabel": {},
   "settings.aiLimits.delegationsToday": {
     "limit": "number",
     "used": "number"
   },
   "settings.aiLimits.delegationsValueLabel": {},
-  "settings.aiLimits.description": {},
+  "settings.aiLimits.description": {
+    "agent": "string"
+  },
   "settings.aiLimits.errorEmpty": {},
   "settings.aiLimits.errorInvalidCount": {},
   "settings.aiLimits.errorInvalidDelegations": {},
@@ -1998,7 +1954,9 @@ export const argumentSpecs = {
     "time": "string"
   },
   "settings.aiLimits.retry": {},
-  "settings.aiLimits.rowHint": {},
+  "settings.aiLimits.rowHint": {
+    "agent": "string"
+  },
   "settings.aiLimits.save": {},
   "settings.aiLimits.saved": {},
   "settings.aiLimits.saveFailed": {},
@@ -2014,8 +1972,14 @@ export const argumentSpecs = {
   },
   "settings.aiLimits.searchesUnit": {},
   "settings.aiLimits.searchesValueLabel": {},
-  "settings.aiLimits.searchHint": {},
-  "settings.aiLimits.stopHint": {},
+  "settings.aiLimits.searchHint": {
+    "agent": "string",
+    "josa": "string"
+  },
+  "settings.aiLimits.stopHint": {
+    "agent": "string",
+    "josa": "string"
+  },
   "settings.aiLimits.title": {},
   "settings.aiLimits.tokensLabel": {},
   "settings.aiLimits.tokensOfLimit": {
@@ -2040,7 +2004,10 @@ export const argumentSpecs = {
   "settings.aiLimits.usdInactive": {},
   "settings.aiLimits.usdLabel": {},
   "settings.aiLimits.usdModelUnpriced": {},
-  "settings.aiLimits.usdNoUsageYet": {},
+  "settings.aiLimits.usdNoUsageYet": {
+    "agent": "string",
+    "josa": "string"
+  },
   "settings.aiLimits.usdOfLimit": {
     "limit": "string",
     "spent": "string"
@@ -2408,64 +2375,6 @@ export const argumentSpecs = {
   "settings.buttonShape.samplePrimary": {},
   "settings.buttonShape.square": {},
   "settings.buttonShape.title": {},
-  "settings.claudeAssist.cancelAction": {},
-  "settings.claudeAssist.cardDesc": {},
-  "settings.claudeAssist.cardTitle": {},
-  "settings.claudeAssist.checking": {},
-  "settings.claudeAssist.cleanupServerFailed": {},
-  "settings.claudeAssist.cleanupStoreFailed": {},
-  "settings.claudeAssist.connectAction": {},
-  "settings.claudeAssist.connectedAnnounce": {},
-  "settings.claudeAssist.connectedSummary": {},
-  "settings.claudeAssist.connecting": {},
-  "settings.claudeAssist.dialogDesc": {},
-  "settings.claudeAssist.dialogTitle": {},
-  "settings.claudeAssist.disconnectAction": {},
-  "settings.claudeAssist.disconnectCliFailed": {},
-  "settings.claudeAssist.disconnectCliRemoved": {},
-  "settings.claudeAssist.disconnectCliSkipped": {},
-  "settings.claudeAssist.disconnectedNotice": {},
-  "settings.claudeAssist.disconnecting": {},
-  "settings.claudeAssist.disconnectPartialNotice": {},
-  "settings.claudeAssist.disconnectServerFailed": {},
-  "settings.claudeAssist.disconnectServerRemoved": {},
-  "settings.claudeAssist.disconnectStoreFailed": {},
-  "settings.claudeAssist.disconnectStoreRemoved": {},
-  "settings.claudeAssist.disconnectStoreSkipped": {},
-  "settings.claudeAssist.itemCommandLabel": {},
-  "settings.claudeAssist.itemCommandNote": {
-    "placeholder": "string"
-  },
-  "settings.claudeAssist.itemPasswordLabel": {},
-  "settings.claudeAssist.itemRevokeLabel": {},
-  "settings.claudeAssist.itemRevokeValue": {},
-  "settings.claudeAssist.itemScopeLabel": {},
-  "settings.claudeAssist.itemScopeValue": {
-    "days": "string"
-  },
-  "settings.claudeAssist.itemStorageLabel": {},
-  "settings.claudeAssist.itemStorageValue": {},
-  "settings.claudeAssist.itemToolLabel": {},
-  "settings.claudeAssist.itemToolValue": {},
-  "settings.claudeAssist.manualFailedTitle": {
-    "reason": "string"
-  },
-  "settings.claudeAssist.manualGuidance": {},
-  "settings.claudeAssist.manualToggle": {},
-  "settings.claudeAssist.openAction": {},
-  "settings.claudeAssist.reasonApprovalMissing": {},
-  "settings.claudeAssist.reasonAssistDisabled": {},
-  "settings.claudeAssist.reasonCliFailed": {},
-  "settings.claudeAssist.reasonCliMissing": {},
-  "settings.claudeAssist.reasonCliTimeout": {},
-  "settings.claudeAssist.reasonEndpointNotAllowed": {},
-  "settings.claudeAssist.reasonHelperPathNotAllowed": {},
-  "settings.claudeAssist.reasonLegacyNotRetired": {},
-  "settings.claudeAssist.reasonPreviewPathChanged": {},
-  "settings.claudeAssist.reasonStoreFailed": {},
-  "settings.claudeAssist.reasonUnsupported": {},
-  "settings.claudeAssist.reasonUserCancelled": {},
-  "settings.claudeAssist.unverifiedNote": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -2581,6 +2490,7 @@ export const argumentSpecs = {
   "settings.devAccess.factDevice": {},
   "settings.devAccess.factKind": {},
   "settings.devAccess.factLastUsed": {},
+  "settings.devAccess.factNumber": {},
   "settings.devAccess.factTool": {},
   "settings.devAccess.fieldCurrentPassword": {},
   "settings.devAccess.fieldExpiry": {},
@@ -2626,6 +2536,7 @@ export const argumentSpecs = {
   "settings.devAccess.rosterLoading": {},
   "settings.devAccess.sayNext": {},
   "settings.devAccess.secretValueLabel": {},
+  "settings.devAccess.thisMac": {},
   "settings.deviceKeys.bindDelivered": {},
   "settings.deviceKeys.bindHostOff": {},
   "settings.deviceKeys.bindOtherHost": {},
@@ -3851,22 +3762,30 @@ export const argumentSpecs = {
     "percent": "number"
   },
   "settings.updates.badgeInstallingUnknown": {},
+  "settings.updates.cardDownloading": {
+    "percent": "number"
+  },
+  "settings.updates.cardDraftStays": {},
   "settings.updates.cardSeeAll": {},
-  "settings.updates.cardSublineAvailable": {},
-  "settings.updates.cardSublineInstalling": {},
-  "settings.updates.cardSublineRestart": {},
+  "settings.updates.cardStopAtLeast": {
+    "count": "number"
+  },
+  "settings.updates.cardStopMixed": {
+    "count": "number"
+  },
+  "settings.updates.cardStopSessions": {
+    "count": "number"
+  },
+  "settings.updates.cardStopTerminals": {
+    "count": "number"
+  },
+  "settings.updates.cardStopUnknown": {},
   "settings.updates.cardTitleAvailable": {
     "version": "string"
   },
   "settings.updates.cardTitleChecking": {},
   "settings.updates.cardTitleCurrent": {},
   "settings.updates.cardTitleFailed": {},
-  "settings.updates.cardTitleInstalling": {},
-  "settings.updates.cardTitleRestart": {},
-  "settings.updates.cardTransition": {
-    "from": "string",
-    "to": "string"
-  },
   "settings.updates.checkAction": {},
   "settings.updates.checkFailed": {},
   "settings.updates.chipAvailable": {},
@@ -4222,11 +4141,11 @@ export interface MessageArgs {
   "settings.aiLimits.ceilingSearches": { limit: number };
   "settings.aiLimits.ceilingTokens": { limit: number };
   "settings.aiLimits.cleared": Record<string, never>;
-  "settings.aiLimits.delegationsHint": Record<string, never>;
+  "settings.aiLimits.delegationsHint": { agent: string; josa: string };
   "settings.aiLimits.delegationsLabel": Record<string, never>;
   "settings.aiLimits.delegationsToday": { limit: number; used: number };
   "settings.aiLimits.delegationsValueLabel": Record<string, never>;
-  "settings.aiLimits.description": Record<string, never>;
+  "settings.aiLimits.description": { agent: string };
   "settings.aiLimits.errorEmpty": Record<string, never>;
   "settings.aiLimits.errorInvalidCount": Record<string, never>;
   "settings.aiLimits.errorInvalidDelegations": Record<string, never>;
@@ -4244,7 +4163,7 @@ export interface MessageArgs {
   "settings.aiLimits.resetsDate": { date: string; time: string };
   "settings.aiLimits.resetsDay": { day: string; time: string };
   "settings.aiLimits.retry": Record<string, never>;
-  "settings.aiLimits.rowHint": Record<string, never>;
+  "settings.aiLimits.rowHint": { agent: string };
   "settings.aiLimits.save": Record<string, never>;
   "settings.aiLimits.saved": Record<string, never>;
   "settings.aiLimits.saveFailed": Record<string, never>;
@@ -4255,8 +4174,8 @@ export interface MessageArgs {
   "settings.aiLimits.searchesToday": { used: number };
   "settings.aiLimits.searchesUnit": Record<string, never>;
   "settings.aiLimits.searchesValueLabel": Record<string, never>;
-  "settings.aiLimits.searchHint": Record<string, never>;
-  "settings.aiLimits.stopHint": Record<string, never>;
+  "settings.aiLimits.searchHint": { agent: string; josa: string };
+  "settings.aiLimits.stopHint": { agent: string; josa: string };
   "settings.aiLimits.title": Record<string, never>;
   "settings.aiLimits.tokensLabel": Record<string, never>;
   "settings.aiLimits.tokensOfLimit": { limit: number; used: number };
@@ -4270,7 +4189,7 @@ export interface MessageArgs {
   "settings.aiLimits.usdInactive": Record<string, never>;
   "settings.aiLimits.usdLabel": Record<string, never>;
   "settings.aiLimits.usdModelUnpriced": Record<string, never>;
-  "settings.aiLimits.usdNoUsageYet": Record<string, never>;
+  "settings.aiLimits.usdNoUsageYet": { agent: string; josa: string };
   "settings.aiLimits.usdOfLimit": { limit: string; spent: string };
   "settings.aiLimits.usdThisMonth": { spent: string };
   "settings.aiLimits.usdUnavailableNow": Record<string, never>;
@@ -4573,58 +4492,6 @@ export interface MessageArgs {
   "settings.buttonShape.samplePrimary": Record<string, never>;
   "settings.buttonShape.square": Record<string, never>;
   "settings.buttonShape.title": Record<string, never>;
-  "settings.claudeAssist.cancelAction": Record<string, never>;
-  "settings.claudeAssist.cardDesc": Record<string, never>;
-  "settings.claudeAssist.cardTitle": Record<string, never>;
-  "settings.claudeAssist.checking": Record<string, never>;
-  "settings.claudeAssist.cleanupServerFailed": Record<string, never>;
-  "settings.claudeAssist.cleanupStoreFailed": Record<string, never>;
-  "settings.claudeAssist.connectAction": Record<string, never>;
-  "settings.claudeAssist.connectedAnnounce": Record<string, never>;
-  "settings.claudeAssist.connectedSummary": Record<string, never>;
-  "settings.claudeAssist.connecting": Record<string, never>;
-  "settings.claudeAssist.dialogDesc": Record<string, never>;
-  "settings.claudeAssist.dialogTitle": Record<string, never>;
-  "settings.claudeAssist.disconnectAction": Record<string, never>;
-  "settings.claudeAssist.disconnectCliFailed": Record<string, never>;
-  "settings.claudeAssist.disconnectCliRemoved": Record<string, never>;
-  "settings.claudeAssist.disconnectCliSkipped": Record<string, never>;
-  "settings.claudeAssist.disconnectedNotice": Record<string, never>;
-  "settings.claudeAssist.disconnecting": Record<string, never>;
-  "settings.claudeAssist.disconnectPartialNotice": Record<string, never>;
-  "settings.claudeAssist.disconnectServerFailed": Record<string, never>;
-  "settings.claudeAssist.disconnectServerRemoved": Record<string, never>;
-  "settings.claudeAssist.disconnectStoreFailed": Record<string, never>;
-  "settings.claudeAssist.disconnectStoreRemoved": Record<string, never>;
-  "settings.claudeAssist.disconnectStoreSkipped": Record<string, never>;
-  "settings.claudeAssist.itemCommandLabel": Record<string, never>;
-  "settings.claudeAssist.itemCommandNote": { placeholder: string };
-  "settings.claudeAssist.itemPasswordLabel": Record<string, never>;
-  "settings.claudeAssist.itemRevokeLabel": Record<string, never>;
-  "settings.claudeAssist.itemRevokeValue": Record<string, never>;
-  "settings.claudeAssist.itemScopeLabel": Record<string, never>;
-  "settings.claudeAssist.itemScopeValue": { days: string };
-  "settings.claudeAssist.itemStorageLabel": Record<string, never>;
-  "settings.claudeAssist.itemStorageValue": Record<string, never>;
-  "settings.claudeAssist.itemToolLabel": Record<string, never>;
-  "settings.claudeAssist.itemToolValue": Record<string, never>;
-  "settings.claudeAssist.manualFailedTitle": { reason: string };
-  "settings.claudeAssist.manualGuidance": Record<string, never>;
-  "settings.claudeAssist.manualToggle": Record<string, never>;
-  "settings.claudeAssist.openAction": Record<string, never>;
-  "settings.claudeAssist.reasonApprovalMissing": Record<string, never>;
-  "settings.claudeAssist.reasonAssistDisabled": Record<string, never>;
-  "settings.claudeAssist.reasonCliFailed": Record<string, never>;
-  "settings.claudeAssist.reasonCliMissing": Record<string, never>;
-  "settings.claudeAssist.reasonCliTimeout": Record<string, never>;
-  "settings.claudeAssist.reasonEndpointNotAllowed": Record<string, never>;
-  "settings.claudeAssist.reasonHelperPathNotAllowed": Record<string, never>;
-  "settings.claudeAssist.reasonLegacyNotRetired": Record<string, never>;
-  "settings.claudeAssist.reasonPreviewPathChanged": Record<string, never>;
-  "settings.claudeAssist.reasonStoreFailed": Record<string, never>;
-  "settings.claudeAssist.reasonUnsupported": Record<string, never>;
-  "settings.claudeAssist.reasonUserCancelled": Record<string, never>;
-  "settings.claudeAssist.unverifiedNote": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;
@@ -4722,6 +4589,7 @@ export interface MessageArgs {
   "settings.devAccess.factDevice": Record<string, never>;
   "settings.devAccess.factKind": Record<string, never>;
   "settings.devAccess.factLastUsed": Record<string, never>;
+  "settings.devAccess.factNumber": Record<string, never>;
   "settings.devAccess.factTool": Record<string, never>;
   "settings.devAccess.fieldCurrentPassword": Record<string, never>;
   "settings.devAccess.fieldExpiry": Record<string, never>;
@@ -4765,6 +4633,7 @@ export interface MessageArgs {
   "settings.devAccess.rosterLoading": Record<string, never>;
   "settings.devAccess.sayNext": Record<string, never>;
   "settings.devAccess.secretValueLabel": Record<string, never>;
+  "settings.devAccess.thisMac": Record<string, never>;
   "settings.deviceKeys.bindDelivered": Record<string, never>;
   "settings.deviceKeys.bindHostOff": Record<string, never>;
   "settings.deviceKeys.bindOtherHost": Record<string, never>;
@@ -5727,17 +5596,18 @@ export interface MessageArgs {
   "settings.updates.badgeInstalledCut": { cut: string };
   "settings.updates.badgeInstalling": { percent: number };
   "settings.updates.badgeInstallingUnknown": Record<string, never>;
+  "settings.updates.cardDownloading": { percent: number };
+  "settings.updates.cardDraftStays": Record<string, never>;
   "settings.updates.cardSeeAll": Record<string, never>;
-  "settings.updates.cardSublineAvailable": Record<string, never>;
-  "settings.updates.cardSublineInstalling": Record<string, never>;
-  "settings.updates.cardSublineRestart": Record<string, never>;
+  "settings.updates.cardStopAtLeast": { count: number };
+  "settings.updates.cardStopMixed": { count: number };
+  "settings.updates.cardStopSessions": { count: number };
+  "settings.updates.cardStopTerminals": { count: number };
+  "settings.updates.cardStopUnknown": Record<string, never>;
   "settings.updates.cardTitleAvailable": { version: string };
   "settings.updates.cardTitleChecking": Record<string, never>;
   "settings.updates.cardTitleCurrent": Record<string, never>;
   "settings.updates.cardTitleFailed": Record<string, never>;
-  "settings.updates.cardTitleInstalling": Record<string, never>;
-  "settings.updates.cardTitleRestart": Record<string, never>;
-  "settings.updates.cardTransition": { from: string; to: string };
   "settings.updates.checkAction": Record<string, never>;
   "settings.updates.checkFailed": Record<string, never>;
   "settings.updates.chipAvailable": Record<string, never>;

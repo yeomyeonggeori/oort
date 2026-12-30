@@ -187,6 +187,19 @@ describe("buildChannelIntro", () => {
     expect(intro.body).toContain(DM_DETAIL);
   });
 
+  it("답하지 않을 에이전트와의 빈 대화는 첫 일도 첫 메시지도 권하지 않는다", () => {
+    const intro = buildChannelIntro({
+      kind: "dm",
+      name: "김인턴",
+      peer: { displayName: "김인턴", kind: "agent" },
+      peerSilent: true,
+      canAddMember: false,
+      empty: true,
+    });
+    expect(intro.body).toBe(`${DM_INTRO_STARTED}\n\n${DM_DETAIL}`);
+    expect(intro.actions).toEqual([]);
+  });
+
   it("drops first-message copy on a non-empty DM and keeps the contract", () => {
     const intro = buildChannelIntro({
       kind: "dm",
@@ -202,23 +215,23 @@ describe("buildChannelIntro", () => {
     expect(intro.body).not.toContain("시작하세요");
   });
 
-  // #4912 (S3 묶음 검증 R3). 머리가 「정하윤, 코메토 · 3명」인 그룹 DM의 소개가 「둘만 봅니다」라고 말하던 자리다.
+  // #4912 (S3 묶음 검증 R3). 에이전트가 함께 있는 대화의 소개가 「둘만 봅니다」라고 말하던 자리다. 수는 머리와 같은 사람의 수다(#8126).
   // 비어 있든 기록이 있든 같은 사실을 말한다.
   it("does not tell a group DM that two people see it, empty or with history (#4912)", () => {
     for (const empty of [true, false]) {
       const intro = buildChannelIntro({
         kind: "dm",
-        name: "정하윤, 코메토 · 3명",
+        name: "정하윤",
         peer: null,
         canAddMember: false,
         dmGroup: { count: 3, agentCount: 1 },
         empty,
       });
       expect(intro.surface).toBe("dm");
-      expect(intro.title).toBe("정하윤, 코메토 · 3명");
+      expect(intro.title).toBe("정하윤");
       expect(intro.body).not.toContain("둘만 봅니다");
       expect(intro.body).not.toContain("이 둘로 고정");
-      expect(intro.body).toContain("이 대화에 있는 3명이 함께 봐요.");
+      expect(intro.body).toContain("이 대화에 있는 2명이 함께 봐요.");
       expect(intro.body).toContain("에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요.");
       expect(intro.body).toContain(empty ? "다이렉트 메시지를 시작하세요." : DM_INTRO_STARTED);
       expect(intro.actions.map((a) => a.kind)).toEqual(empty ? ["write"] : []);

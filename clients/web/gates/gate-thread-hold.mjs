@@ -51,6 +51,7 @@ import { loadavg } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
+import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
@@ -337,6 +338,7 @@ async function installPage(page) {
       H.frames = [];
       H.marks = [];
       H.dropped = 0;
+      H.scripted = 0;
       H.t0 = performance.now();
       // 그려진 모양만 센다: 이 프레임의 rAF 뒤로 DOM 이 바뀌었으면 그 표본은 아직 그려지지 않은 중간 상태다(버린다).
       let dirty = false;
@@ -375,8 +377,32 @@ async function installPage(page) {
     };
     H.stop = () => {
       H.gen += 1;
-      return { frames: H.frames, marks: H.marks, dropped: H.dropped };
+      return { frames: H.frames, marks: H.marks, dropped: H.dropped, scripted: H.scripted };
     };
+    /**
+     * 스크립트가 이 목록을 옮긴 거리의 합(px). 전체 이동에서 이것을 빼면 휠이 옮긴 거리다. 리눅스의 WebKit 은 휠 한 칸을 약 35ms 에 걸쳐 옮기고, 그 사이에
+     * 스크립트가 스크롤하면(`scrollTop =` 이든 `scrollBy` 든) 나머지를 버린다(#8126, 앱 없는 빈 쪽에서 잰 값). 그만큼은 앱이 잃은 것이 아니다.
+     */
+    H.scripted = 0;
+    const topOf = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    const counted = (el, run) => {
+      const before = topOf.get.call(el);
+      const out = run();
+      if (el === H.node) H.scripted += topOf.get.call(el) - before;
+      return out;
+    };
+    Object.defineProperty(Element.prototype, "scrollTop", {
+      ...topOf,
+      set(value) {
+        counted(this, () => topOf.set.call(this, value));
+      },
+    });
+    for (const name of ["scrollTo", "scrollBy"]) {
+      const native = Element.prototype[name];
+      Element.prototype[name] = function (...args) {
+        return counted(this, () => native.apply(this, args));
+      };
+    }
     // L8: 타임라인 안 요소의 focus() 호출 — 언제 · 어느 단추 · 스크롤을 막았는지(#5747). 지나가기만 한다(동작은 그대로).
     H.focusLog = [];
     const nativeFocus = HTMLElement.prototype.focus;
@@ -422,11 +448,15 @@ async function openChannel(page, backend) {
 
 /** 스레드를 연다. 연 뒤 **게이트가 스크롤을 건드리기 전의** scrollTop 을 돌려준다(T0: 열면 맨 위). */
 async function openThread(page, rootId = ROOT_MSG, rowCount = 31) {
-  await page.locator(TIMELINE).evaluate((node) => {
-    node.scrollTop = Math.round((node.scrollHeight - node.clientHeight) * 0.5);
-  });
-  await wait(500);
   const rootRow = page.locator(`${TIMELINE} [data-testid="timeline-message"][data-message-id="${rootId}"]`);
+  // 루트는 목록 가운데에 있다. 아직 들어가는 중이면(느린 기계에서는 몇 초, #8126) 목록이 바닥으로 되돌아가므로, 그 줄이 그려질 때까지 다시 옮긴다.
+  for (let i = 0; i < 30; i += 1) {
+    await page.locator(TIMELINE).evaluate((node) => {
+      node.scrollTop = Math.round((node.scrollHeight - node.clientHeight) * 0.5);
+    });
+    await wait(500);
+    if ((await rootRow.count()) > 0) break;
+  }
   await rootRow.scrollIntoViewIfNeeded();
   await rootRow.hover();
   await rootRow.getByTestId("toolbar-reply").click();
@@ -497,7 +527,21 @@ function motionOf(series) {
 }
 
 const record = (page) => page.evaluate(() => window.__hold.start());
-const stop = (page) => page.evaluate(() => window.__hold.stop());
+/** 바뀐 뒤로 그려진 것을 이만큼은 보아야 잰 것이다. */
+const LEAST_FRAMES = 10;
+/**
+ * 그만 적는다. 느린 기계(리눅스의 WebKit)는 1초에 한두 장만 그리기도 한다(#8126): 마지막으로 바꾼 때(`mark`)부터 열 장이 찰 때까지, 늦어도 5초까지 더 본다.
+ * `after` 는 그 뒤로 적은 프레임 수다.
+ */
+async function stop(page) {
+  await page
+    .waitForFunction((least) => window.__hold.frames.length - (window.__hold.marks.at(-1)?.frame ?? 0) >= least, LEAST_FRAMES, { timeout: 5_000, polling: 50 })
+    .catch(() => {});
+  const { frames, marks, dropped, scripted } = await page.evaluate(() => window.__hold.stop());
+  return { frames, marks, dropped, scripted, after: frames.length - (marks.at(-1)?.frame ?? 0) };
+}
+/** 줄 높이가 아닌 것(창 높이 · 새 답글)을 바꾸기 직전에 부른다. */
+const mark = (page, name) => page.evaluate((name) => window.__hold.mark(name), name);
 
 async function park(page, selector, fraction) {
   await page.locator(selector).evaluate((node, f) => {
@@ -523,10 +567,10 @@ async function readingScene(page, list, rows) {
     const before = await page.evaluate(() => window.__hold.node.scrollHeight);
     await page.evaluate(step.act, GROW_PX);
     await wait(700);
-    const { frames, dropped } = await stop(page);
+    const { frames, dropped, after } = await stop(page);
     const grew = (frames[frames.length - 1]?.height ?? before) - before;
     const m = motionOf(frames.map((frame) => frame.watch));
-    const built = Math.abs(grew - step.want) <= 1 && m !== null && m.samples >= 10;
+    const built = Math.abs(grew - step.want) <= 1 && m !== null && after >= LEAST_FRAMES;
     const ok = built && m.range <= LIMIT.readingPx && m.reversals === 0;
     out.push({
       scene: `${list.name} 위 읽기 ${step.name}`,
@@ -561,18 +605,26 @@ async function wheelRun(page, list, { dy, inject, preGrown }) {
     await wait(WHEEL.gapMs);
   }
   await wait(600);
-  const { frames, marks, dropped } = await stop(page);
+  const { frames, marks, scripted } = await stop(page);
   const m = motionOf(frames.map((frame) => frame.watch));
+  const scrolled = frames.length > 0 ? round2(frames[frames.length - 1].top - frames[0].top) : 0;
   return {
     m,
     marks,
-    dropped,
-    scrolled: frames.length > 0 ? round2(frames[frames.length - 1].top - frames[0].top) : 0,
+    scrolled,
+    /** 휠이 옮긴 거리: 스크립트가 옮긴 것을 뺀다. */
+    hand: round2(scrolled - scripted),
     height: frames.length > 0 ? frames[frames.length - 1].height - frames[0].height : 0,
   };
 }
 
-/** 스크롤 중 A/B: 같은 휠 열을 자람 없이(A) · 자람과 함께(B). 보던 줄의 처음→끝 이동이 같아야 하고(≤2px) 거꾸로 간 프레임이 없어야 한다. */
+/** 휠을 옮기는 도중에 스크립트가 스크롤하면 그 칸의 나머지를 버리는 엔진인가(`H.scripted` 의 설명). 맥의 WebKit 과 Chromium 은 버리지 않는다. */
+const dropsWheel = (page) => process.platform === "linux" && page.context().browser()?.browserType().name() === "webkit";
+
+/**
+ * 스크롤 중 A/B: 같은 휠 열을 자람 없이(A) · 자람과 함께(B). 보던 줄은 휠이 옮긴 만큼만 움직이고(≤2px) 거꾸로 간 프레임이 없어야 한다. 휠이 옮긴 거리도 두 번이
+ * 같아야 한다. 엔진이 버리는 것(`dropsWheel`)은 한 칸 안에서만 봐준다: 바로잡기는 한 번이다.
+ */
 async function scrollingScene(page, list, rows, { dy, change, recordOnly = false }) {
   const scene = `${list.name} 휠로 ${dy > 0 ? "내리는" : "올리는"} 중 ${change === "grow" ? "+" : "−"}${GROW_PX}px`;
   const base = await wheelRun(page, list, { dy, inject: null, preGrown: change === "shrink" });
@@ -583,19 +635,22 @@ async function scrollingScene(page, list, rows, { dy, change, recordOnly = false
     return result;
   }
   const want = change === "grow" ? GROW_PX : -GROW_PX;
-  // 사람이 간 거리는 같다: 자람이 있는 쪽의 scrollTop 변화는 「기준 + 지킨 만큼」이다(지키지 않으면 기준 그대로).
-  const diff = round2(Math.abs(withChange.m.net - base.m.net));
+  // 지키지 않으면 자란 만큼(120px), 휠이 옮긴 것까지 되돌리면 그만큼 어긋난다.
+  const diff = round2(Math.abs(withChange.m.net + withChange.hand));
+  const lost = round2((base.hand - withChange.hand) * Math.sign(dy));
+  const carried = Math.abs(lost) <= LIMIT.readingPx || (dropsWheel(page) && lost > 0 && lost < Math.abs(dy));
   // 거꾸로 간 프레임: 내리는 중이면 줄은 위로만 간다(아래로 간 프레임 변화가 기준보다 2px 넘게 크면 튄 것이다).
   const against = round2(dy > 0 ? withChange.m.maxDown - base.m.maxDown : withChange.m.maxUp - base.m.maxUp);
   const built = Math.abs(withChange.height - want) <= 1 && withChange.marks.length === 1 && Math.abs(base.scrolled) >= WHEEL.dy;
-  const ok = built && diff <= LIMIT.readingPx && against <= LIMIT.readingPx && withChange.m.reversals === base.m.reversals;
+  const ok = built && carried && diff <= LIMIT.readingPx && against <= LIMIT.readingPx && withChange.m.reversals === base.m.reversals;
   const result = {
     scene,
     verdict: recordOnly ? "기록" : ok ? "PASS" : "FAIL",
     movedPx: diff,
     reversals: withChange.m.reversals - base.m.reversals,
     note:
-      `${built ? "" : "장면을 못 만들었다 · "}보던 줄 처음→끝 기준 ${base.m.net}px · 변화와 함께 ${withChange.m.net}px · 거꾸로 간 프레임 ${against}px · ` +
+      `${built ? "" : "장면을 못 만들었다 · "}보던 줄 처음→끝 기준 ${base.m.net}px · 변화와 함께 ${withChange.m.net}px · 휠이 옮긴 거리 ${base.hand}px · ${withChange.hand}px` +
+      `${lost > LIMIT.readingPx && carried ? `(엔진이 버린 휠 ${lost}px)` : ""} · 거꾸로 간 프레임 ${against}px · ` +
       `scrollTop 기준 ${base.scrolled >= 0 ? "+" : ""}${base.scrolled} · 변화와 함께 ${withChange.scrolled >= 0 ? "+" : ""}${withChange.scrolled} · 목록 높이 ${withChange.height >= 0 ? "+" : ""}${withChange.height}px`,
   };
   rows.push(result);
@@ -622,11 +677,12 @@ async function justStoppedScene(page, list, rows, { dy, change, recordOnly = fal
   await page.mouse.wheel(0, dy);
   await wait(WHEEL.gapMs);
   await page.mouse.wheel(0, dy);
-  // 마지막 휠의 스크롤이 실제로 끝난 순간(마지막 scroll 이벤트)에서 60ms 를 센다.
+  // 두 휠이 모두 목록을 옮긴 뒤, 마지막 스크롤 이벤트에서 60ms 를 센다. 느린 기계에서는 둘째 휠이 그보다 늦게 옮겨, 자란 뒤의 이동에 섞였다(#8126).
   const info = await page.evaluate(
-    ([change, px]) =>
+    ([change, px, topBefore, goal]) =>
       new Promise((done) => {
         const H = window.__hold;
+        const giveUpAt = performance.now() + 5_000;
         let last = performance.now();
         const on = () => {
           last = performance.now();
@@ -634,25 +690,25 @@ async function justStoppedScene(page, list, rows, { dy, change, recordOnly = fal
         H.node.addEventListener("scroll", on, { passive: true });
         const poll = () => {
           const quiet = performance.now() - last;
-          if (quiet < 60) return setTimeout(poll, 4);
+          const arrived = Math.abs(H.node.scrollTop - topBefore) >= goal - 1 || performance.now() > giveUpAt;
+          if (quiet < 60 || !arrived) return setTimeout(poll, 4);
           H.node.removeEventListener("scroll", on);
           const height = H.node.scrollHeight;
           if (change === "grow") H.grow(px);
           else H.ungrow();
-          done({ quietMs: Math.round(quiet), height });
+          done({ quietMs: Math.round(quiet), height, arrived: performance.now() <= giveUpAt });
         };
         setTimeout(poll, 30);
       }),
-    [change, GROW_PX]
+    [change, GROW_PX, topBefore, 2 * Math.abs(dy)]
   );
   await wait(700);
-  const { frames, marks, dropped } = await stop(page);
+  const { frames, marks, dropped, after } = await stop(page);
   const from = Math.max(0, (marks[marks.length - 1]?.frame ?? 0) - 1);
   const m = motionOf(frames.slice(from).map((frame) => frame.watch));
   const grew = (frames[frames.length - 1]?.height ?? info.height) - info.height;
-  const scrolled = (frames[frames.length - 1]?.top ?? topBefore) - topBefore;
   const want = change === "grow" ? GROW_PX : -GROW_PX;
-  const built = Math.abs(grew - want) <= 1 && m !== null && m.samples >= 10 && info.quietMs < 150 && Math.abs(scrolled) >= Math.abs(dy);
+  const built = Math.abs(grew - want) <= 1 && m !== null && after >= LEAST_FRAMES && info.quietMs < 150 && info.arrived;
   const ok = built && m.range <= LIMIT.readingPx && m.reversals === 0;
   rows.push({
     scene,
@@ -673,13 +729,14 @@ async function bottomScene(page, rows, scene, act, built) {
   await record(page);
   await wait(150);
   const before = await page.evaluate(() => ({ height: window.__hold.node.scrollHeight, gap: window.__hold.node.scrollHeight - window.__hold.node.scrollTop - window.__hold.node.clientHeight }));
+  await mark(page, "act");
   await act();
   await wait(900);
-  const { frames, dropped } = await stop(page);
+  const { frames, dropped, after } = await stop(page);
   const gaps = frames.map((frame) => frame.gap);
   const worst = gaps.length > 0 ? round2(Math.max(...gaps)) : null;
   const grew = (frames[frames.length - 1]?.height ?? before.height) - before.height;
-  const sceneBuilt = before.gap <= 1 && frames.length >= 10 && (await built(grew));
+  const sceneBuilt = before.gap <= 1 && after >= LEAST_FRAMES && (await built(grew));
   rows.push({
     scene,
     verdict: sceneBuilt && worst !== null && worst <= LIMIT.bottomPx ? "PASS" : "FAIL",
@@ -710,13 +767,14 @@ async function threadScenes(page, backend, rows, tag, measured) {
     await wait(150);
     await page.setViewportSize({ width: viewport.width, height: 640 });
     await wait(500);
+    await mark(page, "resize");
     await page.setViewportSize(viewport);
     await wait(500);
-    const { frames } = await stop(page);
+    const { frames, after } = await stop(page);
     const m = motionOf(frames.map((frame) => frame.watch));
     rows.push({
       scene: `스레드${tag} 창 높이 800→640→800 — 위 읽기`,
-      verdict: m !== null && m.samples >= 10 && m.range <= LIMIT.readingPx && m.reversals === 0 ? "PASS" : "FAIL",
+      verdict: m !== null && after >= LEAST_FRAMES && m.range <= LIMIT.readingPx && m.reversals === 0 ? "PASS" : "FAIL",
       movedPx: m?.range ?? null,
       reversals: m?.reversals ?? null,
       note: `프레임 ${m?.samples ?? 0}`,
@@ -786,7 +844,7 @@ async function threadScenes(page, backend, rows, tag, measured) {
   const worstTop = tops.length > 0 ? Math.max(...tops) : null;
   rows.push({
     scene: shortScene,
-    verdict: overflow >= 400 && tops.length >= 10 && worstTop !== null && worstTop <= 1 ? "PASS" : "FAIL",
+    verdict: overflow >= 400 && grown.after >= LEAST_FRAMES && worstTop !== null && worstTop <= 1 ? "PASS" : "FAIL",
     note: `${overflow >= 400 ? "" : "장면을 못 만들었다 · "}넘친 높이 ${overflow}px · 가장 큰 scrollTop ${worstTop} · 프레임 ${tops.length}`,
   });
   await threadSwitchScene(page, backend, rows, tag, measured);
@@ -873,8 +931,9 @@ async function ownReplyScene(browser, rows) {
       .then(() => true)
       .catch(() => false);
     // 손이 바닥으로 옮기고(부드러운 스크롤이어도) 자리를 잡을 만큼 기다린다. 그동안 응답은 붙잡혀 있다.
+    await mark(page, "echo");
     await wait(900);
-    const { frames, dropped } = await stop(page);
+    const { frames, dropped, after } = await stop(page);
     const answeredWhileMeasuring = backend.answered;
     const held = backend.held.length;
     const gapNow = await page.locator(THREAD).evaluate((node) => Math.round((node.scrollHeight - node.scrollTop - node.clientHeight) * 100) / 100);
@@ -882,7 +941,7 @@ async function ownReplyScene(browser, rows) {
     await wait(300);
     const tail = frames.slice(-5).map((frame) => frame.gap);
     const worstTail = tail.length > 0 ? round2(Math.max(...tail)) : null;
-    const built = gapBefore >= 200 && echoed && answeredWhileMeasuring === 0 && held >= 1 && frames.length >= 10;
+    const built = gapBefore >= 200 && echoed && answeredWhileMeasuring === 0 && held >= 1 && after >= LEAST_FRAMES;
     rows.push({
       scene,
       verdict: built && worstTail !== null && worstTail <= LIMIT.bottomPx && gapNow <= LIMIT.bottomPx ? "PASS" : "FAIL",
@@ -1245,28 +1304,47 @@ async function timelineScenes(page, rows) {
   await tabWalkScenes(page, rows);
 }
 
-async function runEngine(browser, engine) {
+async function runEngine(keeper, engine) {
   const rows = [];
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR", colorScheme: "light" });
-  const backend = await installBackend(context);
-  const page = await context.newPage();
-  await installPage(page);
-  await openChannel(page, backend);
-  if (sets.includes("timeline")) await timelineScenes(page, rows);
-  if (sets.includes("thread")) await threadScenes(page, backend, rows, "", await measureLongRoot(browser));
-  await context.close();
+  // 묶음마다 따로 연 창에서 재고, 다 잰 뒤에 줄을 모은다: 도중에 브라우저가 꺼지면 그 묶음만 처음부터 다시 잰다.
+  const part = async (name, scenes) => {
+    const own = await keeper.run(name, async (browser) => {
+      const measured = [];
+      await scenes(browser, measured);
+      return measured;
+    });
+    rows.push(...(own ?? []));
+  };
+  const open = async (browser, options = {}) => {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR", colorScheme: "light", ...options });
+    const backend = await installBackend(context);
+    const page = await context.newPage();
+    await installPage(page);
+    await openChannel(page, backend);
+    return { context, backend, page };
+  };
+  if (sets.includes("timeline")) {
+    await part("타임라인", async (browser, own) => {
+      const { context, page } = await open(browser);
+      await timelineScenes(page, own);
+      await context.close();
+    });
+  }
   if (sets.includes("thread")) {
+    await part("스레드", async (browser, own) => {
+      const { context, backend, page } = await open(browser);
+      await threadScenes(page, backend, own, "", await measureLongRoot(browser));
+      await context.close();
+    });
     // T6 움직임 줄이기: 같은 위 읽기 장면을 한 번.
-    const reduced = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "ko-KR", colorScheme: "light", reducedMotion: "reduce" });
-    const reducedBackend = await installBackend(reduced);
-    const reducedPage = await reduced.newPage();
-    await installPage(reducedPage);
-    await openChannel(reducedPage, reducedBackend);
-    await openThread(reducedPage);
-    await readingScene(reducedPage, { name: "스레드(움직임 줄이기)", selector: THREAD, rowSelector: "[data-message-id]", park: 0.5 }, rows);
-    await reduced.close();
+    await part("스레드(움직임 줄이기)", async (browser, own) => {
+      const { context, page } = await open(browser, { reducedMotion: "reduce" });
+      await openThread(page);
+      await readingScene(page, { name: "스레드(움직임 줄이기)", selector: THREAD, rowSelector: "[data-message-id]", park: 0.5 }, own);
+      await context.close();
+    });
     // T9 위를 읽다 내 답글을 보냄(따로 연 맥락).
-    await ownReplyScene(browser, rows);
+    await part("스레드 내 답글", ownReplyScene);
   }
   return rows.map((entry) => ({ engine, ...entry }));
 }
@@ -1279,13 +1357,14 @@ async function main() {
     extraArgs: distOverride ? ["--outDir", resolve(distOverride)] : [],
   });
   const table = [];
+  const unmeasured = [];
   const loadStart = load1();
   try {
     for (const name of engineNames) {
-      const browser = await (name === "webkit" ? webkit : chromium).launch({ headless: true });
+      const keeper = keepBrowser(() => (name === "webkit" ? webkit : chromium).launch({ headless: true }), `thread-hold ${name}`);
       try {
-        console.log(`[엔진 ${name} ${browser.version()}] 1분 부하 ${load1()}`);
-        const rows = await runEngine(browser, name);
+        console.log(`[엔진 ${name} ${await keeper.run("판", (browser) => browser.version())}] 1분 부하 ${load1()}`);
+        const rows = await runEngine(keeper, name);
         for (const entry of rows) {
           const numbers = [
             entry.movedPx === undefined || entry.movedPx === null ? null : `이동 ${entry.movedPx}px`,
@@ -1295,8 +1374,9 @@ async function main() {
           console.log(`[${name}] ${entry.verdict} ${entry.scene}${numbers.length > 0 ? ` — ${numbers.join(" · ")}` : ""} (${entry.note})`);
         }
         table.push(...rows);
+        unmeasured.push(...keeper.lost.map((part) => `${name} ${part}: 브라우저가 두 번 꺼졌다`));
       } finally {
-        await browser.close();
+        await keeper.close();
       }
     }
   } finally {
@@ -1307,7 +1387,7 @@ async function main() {
   const failed = table.filter((entry) => entry.verdict === "FAIL");
   const passed = table.filter((entry) => entry.verdict === "PASS");
   const tail = `${engineNames.join("·")} · ${sets.join("+")} · 1분 부하 ${loadStart}→${loadEnd}${forceNone ? " · 스레드 상자 대조(인라인 none)" : ""}`;
-  if (passed.length === 0) {
+  if (passed.length === 0 && unmeasured.length === 0) {
     console.error(`FAIL thread-hold: 통과한 장면이 0개다(${table.length}칸) — ${tail}`);
     process.exit(1);
   }
@@ -1316,6 +1396,7 @@ async function main() {
     console.error(`FAIL thread-hold: ${failed.length}/${table.length}칸 — ${tail}`);
     process.exit(1);
   }
+  if (unmeasured.length > 0) process.exit(outcome("thread-hold", { unmeasured }));
   console.log(
     `PASS thread-hold: ${table.length}칸(단정 ${passed.length} · 기록 ${table.length - passed.length}) — 위 읽기 · 스크롤 중 ≤${LIMIT.readingPx}px · 되돌아옴 0 · 바닥 ≤${LIMIT.bottomPx}px — ${tail}`
   );

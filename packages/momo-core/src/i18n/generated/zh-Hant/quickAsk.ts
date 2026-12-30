@@ -456,10 +456,52 @@ export const catalog: MessageCatalog = {
       "value": "正在回覆"
     }
   ],
+  "quickAsk.voice.denied": [
+    {
+      "type": 0,
+      "value": "允許使用麥克風和語音辨識後才能用語音交辦"
+    }
+  ],
+  "quickAsk.voice.failed": [
+    {
+      "type": 0,
+      "value": "沒有聽到，請再點一次麥克風。"
+    }
+  ],
+  "quickAsk.voice.listening": [
+    {
+      "type": 0,
+      "value": "正在聆聽"
+    }
+  ],
+  "quickAsk.voice.openSettings": [
+    {
+      "type": 0,
+      "value": "開啟設定"
+    }
+  ],
+  "quickAsk.voice.start": [
+    {
+      "type": 0,
+      "value": "用語音交辦"
+    }
+  ],
+  "quickAsk.voice.stop": [
+    {
+      "type": 0,
+      "value": "停止聆聽"
+    }
+  ],
   "quickAsk.who.asleep": [
     {
       "type": 0,
       "value": "沒有可用的 AI"
+    }
+  ],
+  "quickAsk.who.idle": [
+    {
+      "type": 0,
+      "value": "休息中"
     }
   ],
   "quickAsk.who.paused": [

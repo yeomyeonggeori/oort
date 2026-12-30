@@ -125,7 +125,7 @@ const classesOf = (html: string) => [...html.matchAll(/class="([^"]*)"/g)].flatM
 const WIDTHS = [192, 320, 390, 600, 1200] as const;
 const CASES = [
   { name: "생각 중", body: "응", stage: undefined, says: "코메토 · 생각 중" },
-  { name: "마감 안내", body: "응", stage: "위임: 팀 Hermes · 그림", says: "코메토 · 생각 중" },
+  { name: "마감 안내", body: "응", stage: "위임: 팀 Hermes · 그림", says: "코메토 · 위임: 팀 Hermes · 그림" },
   { name: "긴 글 아래", body: "앱 아이콘을 눈 오는 밤으로 바꿔 줘 ".repeat(8), stage: undefined, says: "코메토 · 생각 중" },
 ] as const;
 

@@ -3755,14 +3755,10 @@ async fn oa_t2_an_enabled_server_creates_a_waiting_oauth_connection_with_no_secr
         "every refusal above wrote nothing"
     );
 
-    let (status, value, cache, text) = create_hosted(
-        &client,
-        &base,
-        fixture.workspace,
-        &fixture.owner_jwt,
-        create_body("oauth"),
-    )
-    .await;
+    let mut dots = create_body("oauth");
+    dots["product"] = json!("dots");
+    let (status, value, cache, text) =
+        create_hosted(&client, &base, fixture.workspace, &fixture.owner_jwt, dots).await;
     assert_eq!(status, 201, "{text}");
     assert_eq!(cache, "no-store");
     let keys: std::collections::BTreeSet<&str> = value
@@ -3796,6 +3792,16 @@ async fn oa_t2_an_enabled_server_creates_a_waiting_oauth_connection_with_no_secr
     let connection_id = Uuid::parse_str(connection["id"].as_str().expect("id")).expect("uuid");
     let agent =
         Uuid::parse_str(connection["agentMemberId"].as_str().expect("agent")).expect("uuid");
+
+    let product: Option<String> = sqlx::query_scalar(
+        "SELECT product FROM hosted_agent_connection WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(fixture.workspace)
+    .bind(connection_id)
+    .fetch_one(&super_pool)
+    .await
+    .unwrap();
+    assert_eq!(product.as_deref(), Some("dots"));
 
     // The consent deadline is read back on the waiting connection itself: the
     // create's own row, the admin list and the detail all carry the same value.

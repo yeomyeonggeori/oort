@@ -77,6 +77,7 @@ export function serverFactsOf(progress: AgentRunProgress): ServerRunFacts {
       : {}),
     ...(progress.aheadTotal !== undefined ? { aheadTotal: progress.aheadTotal } : {}),
     ...(progress.turnsAhead !== undefined ? { turnsAhead: progress.turnsAhead } : {}),
+    ...(progress.waitingReason !== undefined ? { waitingReason: progress.waitingReason } : {}),
     ...(progress.ours !== undefined ? { ours: progress.ours } : {}),
     ...(progress.claimedAtMs !== undefined ? { claimedAtMs: progress.claimedAtMs } : {}),
     ...(progress.latestStage !== undefined ? { latestStage: progress.latestStage } : {}),
@@ -232,6 +233,7 @@ const END_REASON_TEXT: Record<string, string> = {
 export function endReasonText(code: string | undefined, formatMessage: MessageService["formatMessage"]): string | undefined {
   if (code === undefined) return undefined;
   if (code === "approval_expired") return formatMessage(APPROVAL_EXPIRED_SENTENCE_KEY);
+  if (code === "stayed_quiet") return formatMessage("timeline.runPhase.stayedQuiet");
   return END_REASON_TEXT[code];
 }
 
@@ -308,7 +310,9 @@ export function runPhaseLabel(
     case "failed":
       return requestWord("failed", formatMessage);
     case "cancelled":
-      return formatMessage("timeline.runPhase.cancelled");
+      return facts.endReason === "stayed_quiet"
+        ? formatMessage("timeline.runPhase.stayedQuiet")
+        : formatMessage("timeline.runPhase.cancelled");
     case "timed_out":
       return isSignalLostByServer(facts)
         ? formatMessage("timeline.runPhase.signalLost")
@@ -373,7 +377,10 @@ export function runPhaseDetail(
       return undefined;
     default: {
       // 「3분 12초 걸림 · 멤버가 취소했어요」. 사유는 닫힌 코드일 때만 붙는다.
-      const reason = endReasonText(facts.endReason, formatMessage);
+      const reason =
+        facts.phase === "cancelled" && facts.endReason === "stayed_quiet"
+          ? undefined
+          : endReasonText(facts.endReason, formatMessage);
       const took = runTookText(facts);
       return reason === undefined ? took : `${took} · ${reason}`;
     }

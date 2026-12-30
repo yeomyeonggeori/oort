@@ -300,24 +300,27 @@ describe("컴포저 후보 목록은 그릇 카드의 가장자리에 선다 (#5
 });
 
 // =============================================================================
-// 입력칸의 양 끝은 대화 칸의 양 끝이다 (#8126 ⑤, ADR-0189 증보 10).
+// 입력칸의 양 끝은 대화의 양 끝이고, 대화는 판의 양 끝에 선다 (#8126 ⑤, ADR-0189 증보 10 · 11).
 //
-// 말풍선 꼴의 대화는 가운데 최대 720이다. 상대 얼굴의 왼쪽 끝과 내 글의 오른쪽 끝이 입력 카드의 양 끝과 한 선에 서고, 카드 위에 서는 줄(작업 중 ·
-// 미리 보기 · 추천 · 후보 목록)과 카드 자리를 대신하는 줄(보관한 채널 · 첫 대화의 띠)도 같은 선이다. 재는 것은 진짜 `Composer`의 마크업과 실제 엔진이
-// 계산한 상자이고, 판의 폭은 그 창에서 목록 324가 펼쳐진 앱의 실측이다. 사보타주: `composer-dock`의 `[data-talk-lane]` 규칙을 지우면 1720 · 1440이,
-// `bubble-row`의 최대 폭을 바꾸면 얼굴 쪽이 붉다.
+// 말풍선 꼴의 대화 칸은 판 전체다. 상대 얼굴의 왼쪽 끝과 내 글의 오른쪽 끝이 입력 카드의 양 끝과 한 선에 서고 그 선은 판의 끝에서 24다. 카드 위에 서는
+// 줄(작업 중 · 미리 보기 · 추천 · 후보 목록)과 카드 자리를 대신하는 줄(보관한 채널 · 첫 대화의 띠)도 같은 선이다. 재는 것은 진짜 `Composer`의 마크업과 실제
+// 엔진이 계산한 상자이고, 판의 폭은 그 창에서 목록 324가 펼쳐진 앱의 실측이다. 사보타주: `bubble-row`나 `composer-dock`의 줄에 가운데 최대 폭을 되돌리면
+// 큰 판이, `talk-lane-pad` · `cometto-band`에서 막대의 몫을 빼면 막대가 선 판이 붉다.
 // =============================================================================
-describe("입력칸과 대화는 양 끝이 같다 (#8126 ⑤)", () => {
+describe("입력칸과 대화는 판의 양 끝에 같이 선다 (#8126 ⑤)", () => {
   const bubble = (id: string, side: string) =>
     `<div class="bubble-row" data-bubble-side="${side}" data-bubble-shape="single"><div data-row-body class="min-w-0 flex-1"><div class="bubble-line">${side === "other" ? `<span class="bubble-avatar"><span id="${id}-face" class="flex size-bubble-avatar"></span></span>` : ""}<div class="bubble-anchor"><div id="${id}-shape" class="bubble-shape">${"배포 노트 초안 ".repeat(20)}</div></div></div></div></div>`;
   const tray = '<div class="attachment-tray"><div id="tray-in">미리 보기</div></div>';
   const foot = '<div id="foot" class="talk-lane-pad flex border-t border-line px-4 py-3"><span id="foot-in" class="min-w-0 flex-1">보관한 채널</span></div>';
   const talk = `<div class="timeline-inset">${bubble("o", "other")}${bubble("m", "mine")}</div>`;
+  // 「안 읽은 동안」 카드는 부품이 단 클래스를 그대로 읽어 세운다: 부품이 다른 여백으로 돌아가면 여기서 어긋난다.
+  const missedClass = /data-testid="missed-summary-card"\s*className="([^"]+)"/.exec(readFileSync(join(HERE, "../memory/MissedSummaryCard.tsx"), "utf8"))?.[1] ?? "";
+  const missed = `<section id="missed" class="${missedClass}"><p id="missed-text">${"안 읽은 동안의 요약 글이에요. ".repeat(20)}</p></section>`;
   const region = (composer: string, lane: boolean) =>
-    `<div id="pane" class="chat-region flex flex-1 flex-col"${lane ? ' data-talk-lane=""' : ""}>${talk}<div id="band" class="cometto-band">띠</div>${foot}${composer}</div>`;
+    `<div id="pane" class="chat-region flex flex-1 flex-col"${lane ? ' data-talk-lane=""' : ""}>${missed}${talk}<div id="band" class="cometto-band">띠</div>${foot}${composer}</div>`;
 
   it.skipIf(ENGINES.length === 0)(
-    "1720 · 1440 · 1000 · 760 · 스레드나 터미널이 옆에 섰을 때 차이 0. 줄 보기와 폰 폭은 판 전체 그대로",
+    "2560 ~ 760 · 스레드나 터미널이 옆에 섰을 때 판의 끝에서 24이고 서로의 차이 0. 줄 보기와 폰 폭은 예전 그대로",
     async () => {
       // 에이전트가 있는 채널이라야 「작업 중」 칸이 선다.
       const agent = { ...member("00000000-0000-7000-8000-000000000301", "헤르메스"), kind: "agent" } as RosterMember;
@@ -325,16 +328,16 @@ describe("입력칸과 대화는 양 끝이 같다 (#8126 ⑤)", () => {
       expect(composer).toContain('data-testid="composer-working"');
       const css = `${await compileTokensCss([...classesOf(region(composer, true)), ...classesOf(tray)])}\n${readFileSync(join(HERE, "../expressions/expressions.css"), "utf8")}`;
       const CASES = [
-        { name: "창 1720", viewport: 1720, pane: 1388, card: 688 },
-        { name: "창 1440", viewport: 1440, pane: 1108, card: 688 },
-        { name: "창 1440 · 스레드 열림", viewport: 1440, pane: 788, card: 688 },
-        { name: "창 1440 · 터미널 옆", viewport: 1440, pane: 600, card: 552 },
-        { name: "창 1200 · 터미널 옆", viewport: 1200, pane: 400, card: 352 },
-        { name: "창 1000", viewport: 1000, pane: 668, card: 620 },
-        { name: "창 1000 · 스레드 열림", viewport: 1000, pane: 368, card: 320 },
-        { name: "창 760", viewport: 760, pane: 428, card: 380 },
-        // 판이 칸(720 + 16)과 딱 같은 자리: 바깥 여백이 사라지는 문턱에서도 한 선이다.
-        { name: "문턱 736", viewport: 1068, pane: 736, card: 688 },
+        { name: "창 2560", viewport: 2560, pane: 2228 },
+        { name: "창 1720", viewport: 1720, pane: 1388 },
+        { name: "창 1440", viewport: 1440, pane: 1108 },
+        { name: "창 1288", viewport: 1288, pane: 956 },
+        { name: "창 1440 · 스레드 열림", viewport: 1440, pane: 788 },
+        { name: "창 1440 · 터미널 옆", viewport: 1440, pane: 600 },
+        { name: "창 1200 · 터미널 옆", viewport: 1200, pane: 400 },
+        { name: "창 1000", viewport: 1000, pane: 668 },
+        { name: "창 1000 · 스레드 열림", viewport: 1000, pane: 368 },
+        { name: "창 760", viewport: 760, pane: 428 },
       ];
       const playwright = await import("playwright");
       for (const engine of ENGINES) {
@@ -361,32 +364,33 @@ html, body { margin: 0; } body { width: ${pane}px; display: flex; }
               const card = shell.querySelector('[data-testid="composer-frame"]')!;
               return {
                 pane: pane.width, width: card.getBoundingClientRect().width, card: box(card), talk: [id("o-face")[0], id("m-shape")[1]],
-                list: box(shell.querySelector('[data-composer-popover="list"]')!)[0], rail: inner(rail), tray: id("tray-in"), suggest: id("suggest"), band: id("band"), foot: inner(document.getElementById("foot")!),
+                list: box(shell.querySelector('[data-composer-popover="list"]')!)[0], rail: inner(rail), tray: id("tray-in"), suggest: id("suggest"), band: id("band"), missed: id("missed"), summary: document.getElementById("missed-text")!.getBoundingClientRect().width, foot: inner(document.getElementById("foot")!),
               };
             }, tray);
           };
           for (const c of CASES) {
             const m = await measure(c.viewport, c.pane, true);
             const at = `${engine} ${c.name}`;
-            expect([at, m.pane, m.width]).toEqual([at, c.pane, c.card]);
-            expect([at, m.card]).toEqual([at, m.talk]);
-            // 카드 위의 줄과 카드 자리를 대신하는 줄도 같은 선이다(보관한 채널의 줄은 좁은 판에서 예전 여백 16 그대로).
-            const wide = c.pane >= 736;
-            expect([at, m.list, m.rail, m.tray, m.suggest, m.band]).toEqual([at, m.card[0], m.card, m.card, m.card, m.card]);
-            expect([at, m.foot]).toEqual([at, wide ? m.card : [16, 16]]);
+            expect([at, m.pane, m.width]).toEqual([at, c.pane, c.pane - 48]);
+            expect([at, m.card, m.talk]).toEqual([at, [24, 24], [24, 24]]);
+            // 카드 위의 줄과 카드 자리를 대신하는 줄도 같은 선이다.
+            expect([at, m.list, m.rail, m.tray, m.suggest, m.band, m.foot]).toEqual([at, m.card[0], m.card, m.card, m.card, m.card, m.card]);
+            // 요약 카드는 판을 따라 넓어져도 글은 654에서 멈춘다(카드 안쪽은 좌우 16 + 테두리 1).
+            expect([at, "안 읽은 동안", m.missed, m.summary]).toEqual([at, "안 읽은 동안", m.card, Math.min(654, c.pane - 48 - 34)]);
           }
-          // 막대가 자리를 차지하는 브라우저: 목록이 막대(11)만큼 좁아져도 입력칸이 따라가 차이가 0이다(폭은 `classicScrollbars.ts`가 잰다).
+          // 막대가 자리를 차지하는 브라우저: 목록이 막대(11)만큼 좁아져도 모두 따라가 차이가 0이다(폭은 `classicScrollbars.ts`가 잰다).
           for (const pane of [1388, 668]) {
             const m = await measure(pane + 332, pane, true, 11);
-            expect([engine, pane, m.card, m.list]).toEqual([engine, pane, m.talk, m.card[0]]);
-            expect(m.card[1]).toBeCloseTo(m.card[0]! + 11, 2);
+            expect([engine, pane, m.card, m.talk]).toEqual([engine, pane, [24, 35], [24, 35]]);
+            expect([engine, pane, m.list, m.rail, m.tray, m.suggest, m.band, m.foot, m.missed]).toEqual([engine, pane, m.card[0], m.card, m.card, m.card, m.card, m.card, m.card]);
           }
           // 줄 보기: 글이 판 끝까지 가므로 입력칸도 판 전체다(좌우 24).
           const row = await measure(1720, 1388, false);
-          expect([row.card, row.rail, row.tray, row.suggest, row.band, row.foot]).toEqual([[24, 24], [24, 24], [24, 24], [24, 24], [24, 24], [16, 16]]);
+          expect([row.card, row.rail, row.tray, row.suggest, row.band, row.missed, row.foot]).toEqual([[24, 24], [24, 24], [24, 24], [24, 24], [24, 24], [24, 24], [16, 16]]);
+          expect(row.summary).toBe(1388 - 48 - 34);
           // 폰 폭은 예전 그릇이다: 폼 여백 12.
           const phone = await measure(500, 500, true);
-          expect([phone.card, phone.suggest, phone.foot]).toEqual([[12, 12], [12, 12], [16, 16]]);
+          expect([phone.card, phone.suggest, phone.missed, phone.foot]).toEqual([[12, 12], [12, 12], [16, 16], [16, 16]]);
         } finally {
           await browser.close();
         }

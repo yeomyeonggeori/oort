@@ -20,6 +20,8 @@ import {
   type RoutineHint,
 } from "./runWaiting";
 
+import { waitingReasonText } from "./waitingReason";
+
 // =============================================================================
 // 타임라인에 남기는 「예외」 한 줄의 판정 (#4619, #4577 권장 D).
 //
@@ -130,7 +132,7 @@ export interface RunExceptionContext {
   /** 에이전트의 확인 박자(#4621). 모르면 undefined. */
   routine?: RoutineHint;
   /** 서버의 생존 판정(D4). 아직 모르면 undefined, 호스티드가 아니면 null. */
-  liveness?: Pick<AgentLiveness, "state"> | null;
+  liveness?: Pick<AgentLiveness, "state" | "wake"> | null;
   /**
    * 원장이 말하는 깨우는 신호의 사실(`doorbellFactOf`). 아직 못 읽었거나 행이 없으면 undefined/null.
    * 지어내지 않는다: 모르면 「깨우는 신호가 닿지 않음」 줄은 서지 않는다.
@@ -142,7 +144,7 @@ export interface RunExceptionContext {
  * 한 run이 타임라인 예외 줄을 얻는가. 아니면 null이다.
  *
  * 이유 문장의 순서(아직 받지 않았어요): 루틴 박자를 알면 그 말(「다음 확인 때 가져가요」), 아니면 원장이
- * 깨우는 신호가 닿지 않았다고 말하면 그 말, 아니면 서버의 생존 판정에 근거가 있을 때만 「연결이 꺼져
+ * 깨우는 신호가 닿지 않았다고 말하면 그 말, 아니면 서버가 관리하는 사람에게 준 까닭(「쉬고 있을 수 있어요」), 아니면 서버의 생존 판정에 근거가 있을 때만 「연결이 꺼져
  * 있을 수 있어요」, 그 밖에는 이유를 붙이지 않는다. 끝난 run의 이유는 서버가 쓴 닫힌 종료 코드에서만
  * 나온다(모르는 코드는 문장을 만들지 않는다).
  *
@@ -178,7 +180,9 @@ export function runException(
       if (isUncollected(facts, nowMs, context.routine, context.graceMs)) {
         const reason =
           waitReason ??
-          (doorbellFailed ? DOORBELL_FAILED_TEXT : uncollectedReason(context.liveness));
+          (doorbellFailed
+            ? DOORBELL_FAILED_TEXT
+            : (waitingReasonText(facts, formatMessage) ?? uncollectedReason(context.liveness)));
         return {
           ...base,
           kind: "uncollected",

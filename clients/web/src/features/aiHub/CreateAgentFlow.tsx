@@ -16,7 +16,11 @@ import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import { hostedOauthAvailableQuery } from "@/features/hostedAgents/hostedCredentialScope";
 import { OauthConnectDialog } from "@/features/hostedAgents/OauthConnectDialog";
-import { externalPresetSeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { useMuseInvite } from "@/features/hostedAgents/useMuseInvite";
+import { agentInviteChannelReasonKey } from "@momo/core/features/hostedAgents/agentInvite";
+import { externalPresetSeed, nextNumberedIdentity, outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
+import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
+import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { ExternalPresetPicker } from "./ExternalPresetPicker";
 import { createKindOptions, type CreateKindId, type CreateKindOption } from "./aiAgentsModel";
 
@@ -25,7 +29,9 @@ import { createKindOptions, type CreateKindId, type CreateKindOption } from "./a
 //
 // 새 서버 길이 없다. 고른 종류가 이미 있는 창을 연다:
 //   팀 에이전트       → CreateAgentDialog (팀 AI 키로 답하는 멤버를 만든다)
-//   다른 곳에서 도는 에이전트 → ExternalPresetPicker(그록봇·일반·dots 곧) → HostedAgentWizard (연결 값 발급, #3523)
+//   다른 곳에서 도는 에이전트 → ExternalPresetPicker(그록봇·일반·닷츠) → HostedAgentWizard (연결 값 발급, #3523)
+//     닷츠는 서버의 문이 열렸을 때만 고를 수 있고, 연결 값 대신 주소 연결 창으로 간다(#8092).
+//     뮤즈는 서버가 초대를 받을 때만 서고, 셸의 초대 창으로 간다(`useMuseInvite`).
 // 잠긴 종류는 숨기지 않고 사유를 보여 준다.
 // =============================================================================
 
@@ -132,7 +138,15 @@ export function CreateAgentFlow({
   const openerRef = useRef<HTMLElement | null>(null);
   const externalProvided = isExternalProvided();
   // 서버가 주소 연결을 쓸 수 있다고 알려 준 때만 새 흐름이 선다. 모르거나 못 쓰면 지금 흐름 그대로다.
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
+  const { directory } = useDirectory(workspaceId);
+  const owner = memberFor(directory, session.member.id) ?? session.member;
+  /** 그록봇은 주인의 이름으로 채워 두고(#8092), 그 밖은 사람이 짓는다. */
+  const externalLaunchOf = (presetId: HostedPresetId): HostedWizardLaunch => {
+    if (presetId !== "grok") return { presetId, ...externalPresetSeed(presetId) };
+    const { number, ...identity } = outsideAgentSeed(presetId, formatMessage, owner, directory.members);
+    return { presetId, ...identity, seedNumber: number };
+  };
   // 목록과 같은 캐시를 읽는다: 목록이 이미 있으면 요청 0(#6952).
   const oauthQuery = useQuery({
     ...hostedOauthAvailableQuery(workspaceId),
@@ -148,6 +162,10 @@ export function CreateAgentFlow({
     : oauthQuery.data === undefined && (oauthQuery.isError || oauthQuery.errorUpdateCount > 0) ? "failed"
     : oauthQuery.data === undefined && oauthQuery.isFetching ? "reading" : "off";
   const [oauth, setOauth] = useState(false);
+  const [dots, setDots] = useState(false);
+  // 뮤즈는 채널에서 쓰는 그 초대 창으로 간다. 채널을 아직 모르면 고를 수 있는지도 몰라서 줄이 없다.
+  const { open: museOpen, start: museStart, bring: bringMuse } = useMuseInvite();
+  const museChannel = museStart !== null && "channel" in museStart ? museStart.channel : null;
   const options = createKindOptions(formatMessage, { mayCreate, externalProvided });
 
   const choose = (id: CreateKindId) => {
@@ -193,11 +211,37 @@ export function CreateAgentFlow({
         onCreated={(created) => onCreated?.(created)}
       />
       <ExternalPresetPicker
-        open={flow === "external" && !oauthOpen && externalLaunch === null}
+        open={flow === "external" && !oauthOpen && !dots && externalLaunch === null}
         onOpenChange={(next) => {
           if (!next) setFlow(null);
         }}
-        onChoose={(presetId) => setExternalLaunch({ presetId, ...externalPresetSeed(presetId) })}
+        onChoose={(id) => {
+          if (id === "dots") setDots(true);
+          else if (id !== "muse") setExternalLaunch(externalLaunchOf(id));
+          else if (museChannel !== null) {
+            setFlow(null);
+            bringMuse(museChannel, null, opener ?? openerRef.current);
+          }
+        }}
+        opener={opener ?? openerRef.current}
+        dotsOpen={oauthQuery.data === true}
+        muse={
+          museOpen && museStart !== null
+            ? { blocked: "reason" in museStart ? agentInviteChannelReasonKey(museStart.reason) : null }
+            : null
+        }
+      />
+      <OauthConnectDialog
+        open={flow === "external" && dots}
+        onOpenChange={(next) => {
+          if (next) return;
+          setFlow(null);
+          setDots(false);
+        }}
+        dots={{
+          seed: outsideAgentSeed("dots", formatMessage, owner, directory.members),
+          next: (seed) => nextNumberedIdentity(seed, directory.members),
+        }}
         opener={opener ?? openerRef.current}
       />
       <OauthConnectDialog

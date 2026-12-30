@@ -1,6 +1,7 @@
 import { ApiError, authedResponse } from "../../lib/api";
 import { fetchWithDeadline, type HttpResponse } from "../../lib/http";
-import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
+import type { HostedSeatInboxRow } from "../inbox/serverInbox";
+import { bool, num, record, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
 import {
@@ -19,9 +20,11 @@ import {
   type HostedSeatWithdrawResult,
 } from "./seatRequest";
 import {
+  buildAgentInviteCreateBody,
   parseAgentInviteAnswer,
   parseAgentInviteList,
   parseAgentInviteWithCode,
+  type AgentInviteClassification,
   type AgentInviteDraft,
   type AgentInviteListResult,
   type AgentInviteResult,
@@ -32,6 +35,7 @@ import {
   parseQuickAddList,
   type QuickAddApproveResult,
   type QuickAddListResult,
+  type VerifiedAgentBrandBadge,
 } from "./quickAdd";
 
 // =============================================================================
@@ -117,6 +121,7 @@ function connection(workspaceId: string, connectionId: string): string {
 }
 
 export interface CreateHostedConnectionInput {
+  product?: "dots";
   displayName: string;
   handle: string;
   authMode: string;
@@ -127,6 +132,8 @@ export interface CreateHostedConnectionInput {
    */
   invocationScope?: HostedInvocationScope;
   subscriptionHarness?: SubscriptionHarnessWire;
+  /** ADR-0162 증보 18. 「나만」을 고른 때에만 `"personal"`을 싣는다. */
+  classification?: AgentInviteClassification;
 }
 
 /**
@@ -195,10 +202,14 @@ function oauthConnectionFailure(error: unknown): never {
 /** ADR-0162 OA1. Keep the 201 deadline on the connection for subsequent reads. */
 export async function createHostedOauthConnection(
   workspaceId: string,
-  { displayName, handle }: Pick<CreateHostedConnectionInput, "displayName" | "handle">
+  { displayName, handle, classification, product }: Pick<CreateHostedConnectionInput, "displayName" | "handle" | "classification" | "product">
 ) {
   const wire = await createHostedConnection(workspaceId, {
-    displayName, handle, authMode: "oauth",
+    displayName,
+    handle,
+    authMode: "oauth",
+    product,
+    ...(classification === "personal" ? { classification: "personal" } : {}),
   }).catch(oauthConnectionFailure);
   const connection = parseHostedConnection(wire);
   const authorizationExpiresAtMs = num(wire, "authorizationExpiresAtMs");
@@ -558,6 +569,24 @@ async function seatExchange(path: string, init: RequestInit): Promise<HttpRespon
   }
 }
 
+/** A missing response is not proof of either outcome. Never retry this POST automatically. */
+export async function decideHostedAgentSeat(workspaceId: string, row: HostedSeatInboxRow, approve: boolean): Promise<
+  "hostedAgents.seat.unknown" | "hostedAgents.seat.denied" | "hostedAgents.seat.gone" |
+  "hostedAgents.seat.conflict" | "hostedAgents.seat.uncertain" |
+  "hostedAgents.entry.statusApproved" | "hostedAgents.entry.statusDeclined"
+> {
+  if (approve && !row.read) return "hostedAgents.seat.unknown";
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/hosted-seat-requests/${encodeURIComponent(row.seatRequestId)}/decision`;
+  const res = await seatExchange(path, { method: "POST", body: JSON.stringify({ approve }) });
+  if (res?.status === 403 || res?.status === 401) return "hostedAgents.seat.denied";
+  if (res?.status === 404) return "hostedAgents.seat.gone";
+  if (res?.status === 409) return "hostedAgents.seat.conflict";
+  const body = record(res?.jsonOrNull());
+  if (res?.status !== 200 || body?.seatRequestId !== row.seatRequestId ||
+      body.status !== (approve ? "approved" : "declined")) return "hostedAgents.seat.uncertain";
+  return approve ? "hostedAgents.entry.statusApproved" : "hostedAgents.entry.statusDeclined";
+}
+
 /** POST …/seat-requests, 본문은 `{channelId}` 하나. */
 export async function requestHostedAgentSeat(
   workspaceId: string,
@@ -633,13 +662,21 @@ function inviteCollection(workspaceId: string): string {
   return `/v1/workspaces/${encodeURIComponent(workspaceId)}/agent-invites`;
 }
 
+/**
+ * 기본 초대는 `approvedScopes`를 싣지 않는다. 옛 서버는 여덟을 받지 않는다(`isFullAccessInviteRefused`). 「내 비서예요」도 고른 때에만
+ * 싣는다(`isMyAssistantInviteRefused`).
+ */
 export async function createAgentInvite(
   workspaceId: string,
   channelId: string,
-  { displayName, handle }: AgentInviteDraft
+  draft: AgentInviteDraft & { product?: VerifiedAgentBrandBadge },
+  fullAccess = false,
+  isMyAssistant = false,
+  classification?: AgentInviteClassification
 ): Promise<AgentInviteWithCodeResult> {
   const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels/${encodeURIComponent(channelId)}/agent-invites`;
-  const res = await seatExchange(path, { method: "POST", body: JSON.stringify({ displayName, handle }) });
+  const body = JSON.stringify(buildAgentInviteCreateBody(draft, { fullAccess, isMyAssistant, classification, product: draft.product }));
+  const res = await seatExchange(path, { method: "POST", body });
   return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }
 
@@ -661,10 +698,10 @@ export async function cancelAgentInvite(workspaceId: string, inviteId: string): 
   return res === null ? { kind: "failed" } : parseAgentInviteAnswer(res.status, res.jsonOrNull());
 }
 
-/** 본문이 없다. 앞의 초대를 닫고 같은 에이전트의 새 초대와 코드를 준다. */
-export async function renewAgentInvite(workspaceId: string, inviteId: string): Promise<AgentInviteWithCodeResult> {
+/** 제품을 고르지 않았으면 본문 없이 새로 복사해 앞의 선택을 유지한다. */
+export async function renewAgentInvite(workspaceId: string, inviteId: string, product?: VerifiedAgentBrandBadge): Promise<AgentInviteWithCodeResult> {
   const path = `${inviteCollection(workspaceId)}/${encodeURIComponent(inviteId)}/renew`;
-  const res = await seatExchange(path, { method: "POST" });
+  const res = await seatExchange(path, { method: "POST", body: product ? JSON.stringify({ product }) : undefined });
   return res === null ? { kind: "failed" } : parseAgentInviteWithCode(res.status, res.jsonOrNull());
 }
 

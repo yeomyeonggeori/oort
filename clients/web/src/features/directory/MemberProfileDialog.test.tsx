@@ -474,10 +474,37 @@ describe("멤버 프로필 구성 (#5780)", () => {
     mountProfile({ viewer: OWNER, targetId: AGENT_ID, roster: [OWNER, cometto] });
     await waitForDialog();
     expect(byId("member-profile-asleep")?.textContent ?? null).toBe(text);
-    expect(byId("member-profile-owner")?.textContent).toBe("김도현 님이 관리");
+    // 팀이 함께 쓰는 코메토에는 주인이 없다: 「관리자 정보 없음」도 서지 않는다(#8092).
+    expect(byId("member-profile-owner")).toBeNull();
     const face = byId("profile-avatar");
     expect(face?.getAttribute("data-brand-face")).toBe("badge");
     expect(face?.querySelector('[data-testid="default-identity-badge"]')).not.toBeNull();
+  });
+
+  it("개인(classification=personal) 에이전트는 주인에게 「○○ · 나만」, 남에게는 주인 관리 줄로 선다 (#8092)", async () => {
+    const personal = rosterMember({
+      ...AGENT,
+      displayName: "이서연의 뮤즈",
+      handle: "seoyeon-muse",
+      ownerHumanId: ADMIN_ID,
+      brain: "external",
+      executionPlace: "external_connection",
+      classification: "personal",
+      classificationStatus: "classified",
+      callableBy: "everyone",
+    });
+    mountProfile({ viewer: ADMIN, targetId: AGENT_ID, roster: [OWNER, ADMIN, personal] });
+    await waitForDialog();
+    expect(byId("member-profile-handle")?.textContent).toBe("@seoyeon-muse · 에이전트 · 이서연 · 나만");
+    expect(byId("member-profile-owner")?.textContent).toBe("이서연 · 나만");
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+    mountedHost = null;
+    mountProfile({ viewer: OWNER, targetId: AGENT_ID, roster: [OWNER, ADMIN, personal] });
+    await waitForDialog();
+    expect(byId("member-profile-handle")?.textContent).toBe("@seoyeon-muse · 에이전트");
+    expect(byId("member-profile-owner")?.textContent).toBe("이서연 님이 관리");
   });
 });
 

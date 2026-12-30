@@ -3,6 +3,167 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT App"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "管理"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "帶過來"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "先在 oort 的 AI › 外部連線 › 個人助理中把 Dots 帶過來，再到 ChatGPT 按「連接」。"
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "核准後會跳出開啟 ChatGPT 的提示。按「開啟」就完成了。"
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "核准後，此工作區的訊號也會開啟。呼叫時會通知已登入連線的應用程式。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "核准後，此工作區的訊號也會開啟。呼叫時會通知已登入連線的應用程式，包括已連線的 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 個應用程式。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "請在 ChatGPT 再按一次「連接」。"
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "連線已中斷"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "還沒進來"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "開啟 ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "如果已經填過網址，只要在 ChatGPT 按「連接」。"
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "選擇新增自訂 MCP 伺服器，然後在開啟的 oort 畫面上核准即可。"
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "在 ChatGPT App › 外掛程式 › 新增中填入這個網址"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "在開啟 ChatGPT 的提示中按「開啟」就完成了。"
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "請在瀏覽器中按「開啟」"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "可讀所選頻道的過往對話 · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "重新連線"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "無法建立連線。此伺服器目前不接受 Dots。"
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "時間已過"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "重新連線後，在 ChatGPT 按「連接」。"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -575,7 +736,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "允許成員連線自己的外部代理"
+      "value": "允許成員連線「僅自己」使用的外部代理"
     }
   ],
   "hostedAgents.entry.request": [
@@ -771,6 +932,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "等待核准"
+    }
+  ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "基本"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "只讀取呼叫它的訊息和後續回覆"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "更改權限"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "全部權限"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "也會讀取以前的對話"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器還不能建立全部權限的邀請"
     }
   ],
   "hostedAgents.invite.action": [
@@ -1139,6 +1336,18 @@ export const catalog: MessageCatalog = {
       "value": "目前無法再邀請。請取消未使用的邀請，或明天再試。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "這是我的助手"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器還不支援「這是我的助手」"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1181,6 +1390,18 @@ export const catalog: MessageCatalog = {
       "value": "查看"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "開啟 1:1"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "未能開啟 1:1，請再試一次。"
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1212,7 +1433,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 裡用一句話打個招呼。之後只要有人在 oort 裡叫你，就請回答，直到有人請你停下為止。"
+      "value": " 裡用一句話打個招呼，如果說明裡有訊號掛鉤，也請建好。之後只要有人在 oort 裡叫你，就請回答，直到有人請你停下為止。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -1267,6 +1488,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "同一邀請被再次使用"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "更改可呼叫的人"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "在工作區設定中開啟"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "僅自己"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "請先在工作區設定中開啟個人外部連線註冊"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "此伺服器還不能建立「僅自己」的邀請"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "誰可以呼叫 · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "全隊"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中等待核准"
     }
   ],
   "hostedAgents.invite.teamAi": [
@@ -2231,7 +2512,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "檢查 oort inbox，如有任務則先 claim，用 oort_run_event 的 stage 記錄進度，用 oort_run_complete 的 body 傳送結果。對話中只寫結果、阻礙和需要人來做的事，不寫「收到」之類的空泛問候，也不播報進度。自己發訊息時，在被詢問的位置回答（1:1 DM 在主對話中，thread 內在同一 thread，頻道頂層提及和群組 DM 在該訊息下的新 thread）。"
+      "value": "檢查 oort inbox，如有任務則先 claim，用 oort_run_event 的 stage 記錄進度，用 oort_run_complete 的 body 傳送結果。對話中只寫結果、阻礙和需要人來做的事，不寫「收到」之類的空泛問候，也不播報進度。自己發訊息時，在被詢問的位置回答（thread 內在同一 thread，不超過兩個人的私訊不帶 rootId、直接在對話中，頻道頂層提及和三個人以上的群組 DM 在該訊息下的新 thread）。不知道私訊裡有幾個人時，不要帶 rootId。"
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [
@@ -2909,6 +3190,20 @@ export const catalog: MessageCatalog = {
       "value": "個人代理僅能透過申請加入頻道。"
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "也會讀取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 以前的對話"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3077,6 +3372,12 @@ export const catalog: MessageCatalog = {
       "value": "重試"
     }
   ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "第一次呼叫時會詢問一次"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -3140,7 +3441,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "無法直接新增 · 請透過原有核准流程或連線設定確認讀取範圍。"
+      "value": "無法直接新增 · 請在核准卡片或連線設定中確認讀取範圍。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
@@ -3341,6 +3642,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "回報所領任務的進度，並在呼叫它的地方回答。"
+    }
+  ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "這是機密頻道。加入後也無法開啟檔案。"
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "連線或頻道狀態已變更，無法新增。"
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "你無權處理此請求。"
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "請求已處理、已撤回或你已無法查看。"
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "只能讀取這個頻道允許的內容。"
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "可以讀取所有過往訊息。"
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "在收件匣中處理"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "無法讀取頻道的過往訊息。"
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "可以讀取自"
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "起的訊息。"
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "只能讀取呼叫它的訊息及其討論串。"
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "未收到回應。請查看請求狀態。"
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "無法確認權限。"
     }
   ],
   "hostedAgents.wizard.activationLead": [

@@ -9,14 +9,11 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 const FAILED_LINE_GAP = 8;
 /** 창 가장자리에서 띄우는 여백(팝오버의 `collisionPadding`과 같다). */
 const FAILED_LINE_EDGE = 8;
-/** 접힌 사이드바에서 대화 판의 왼쪽 끝과 한 줄 사이. 판이 좁을 때 입력창 카드가 서는 자리와 같다(`composer-dock`). */
-const FAILED_LINE_INSET = 24;
 
 /**
  * 접힌 사이드바에서 한 줄이 기대는 입력창: 대화 영역의 입력창 가운데 가장 왼쪽(스레드 판의 입력창이 아니라 본 대화의 것).
- * 왼쪽 끝은 입력창 카드(`.composer-card`)에 맞추되 판에서 24를 넘지 않는다: 큰 창의 카드는 대화와 함께 가운데 서므로(#8126 ⑤) 거기까지 따라가면
- * 내 얼굴에서 멀어지고 마지막 말풍선을 덮는다. 아래 끝은 독(`[data-composer-shell]`) 위 끝 위에 둔다 — 독 안의 예약 배너 · 상태 줄 · 링크 카드도
- * 덮지 않게.
+ * 왼쪽 끝은 입력창 카드(`.composer-card`)에 맞추고(대화와 함께 판의 끝에서 24, ADR-0189 증보 11), 아래 끝은 독(`[data-composer-shell]`) 위 끝 위에
+ * 둔다 — 독 안의 예약 배너 · 상태 줄 · 링크 카드도 덮지 않게.
  */
 function composerAnchor(): { left: number; top: number } | null {
   let best: { left: number; top: number } | null = null;
@@ -24,7 +21,7 @@ function composerAnchor(): { left: number; top: number } | null {
     const box = shell.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) continue;
     const card = shell.querySelector(".composer-card")?.getBoundingClientRect();
-    const anchor = { left: card && card.width > 0 ? Math.min(card.left, box.left + FAILED_LINE_INSET) : box.left, top: box.top };
+    const anchor = { left: card && card.width > 0 ? card.left : box.left, top: box.top };
     if (best === null || anchor.left < best.left) best = anchor;
   }
   return best;

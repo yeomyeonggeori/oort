@@ -23,6 +23,7 @@ export function ComposerHostChip({ host }: { host: ComposerContextHost }) {
       data-testid="composer-context-host"
       data-online={host.online ? "" : undefined}
       data-routine={host.routine === true ? "" : undefined}
+      title={host.meaning}
     >
       <span
         aria-hidden="true"

@@ -3,6 +3,231 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 0,
+      "value": "Envoyer un message à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.composer.placeholderPerson": [
+    {
+      "type": 0,
+      "value": "Envoyer un message à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.composer.placeholderPlace": [
+    {
+      "type": 0,
+      "value": "Envoyer un message dans "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "Répondre sans mention"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "Modification impossible. Réessayez."
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "Appeler"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 0,
+      "value": "Appeler "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "La demande a été refusée. Vous pourrez l’appeler à nouveau ici dans un jour."
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "Appel impossible. Réessayez."
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "Vous avez atteint le nombre d’appels possibles aujourd’hui. Réessayez demain."
+    }
+  ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "Agents "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "Déjà ici"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "Impossible de l’appeler pour le moment."
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "Ouvrir en privé"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "Agents de cette conversation"
+    }
+  ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "Une fois retiré, il ne verra plus cette conversation."
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "Cette conversation est complète."
+    }
+  ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "Aucun"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "Impossible de le choisir pour le moment."
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "Impossible de modifier cela pour le moment."
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "Les messages sans mention sont aussi envoyés à "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " pour décider s’il faut répondre. Tout le monde peut le désactiver."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "Les messages sans mention sont aussi envoyés au fournisseur d’IA de l’équipe pour décider s’il faut répondre. Tout le monde peut le désactiver."
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "Trop de demandes. Réessayez dans un instant."
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "Répondre sans l’appeler"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "Impossible de modifier cela dans cette conversation pour le moment."
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,
@@ -159,6 +384,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", ouvrir les infos du canal"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", ouvrir les infos de la conversation"
+    }
+  ],
   "chat.thread.inDm": [
     {
       "type": 0,
@@ -167,6 +412,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "name"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.thread.replies": [

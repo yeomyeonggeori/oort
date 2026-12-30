@@ -64,6 +64,12 @@ const settle = async () => {
   });
 };
 
+/** 느린 기계에서는 정한 시간 안에 답이 안 올 수 있다. 시간이 아니라 답이 온 것을 기다린다. */
+const until = async (ready: () => boolean) => {
+  for (let i = 0; i < 400 && !ready(); i += 1) await settle();
+  expect(ready()).toBe(true);
+};
+
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
@@ -87,7 +93,7 @@ describe("useAgentLivenessLookup", () => {
     });
     mount([A, B, "pending-agent"]);
     expect(latest?.(A)).toBeUndefined();
-    await settle();
+    await until(() => latest?.(A) !== undefined && latest?.(B) !== undefined);
     expect(latest?.(A)?.state).toBe("woken_not_collected");
     expect(latest?.(B)).toBeNull();
     expect(latest?.("pending-agent")).toBeUndefined();
@@ -98,7 +104,7 @@ describe("useAgentLivenessLookup", () => {
   it("다른 표면이 같은 키로 이미 읽은 답을 다시 묻지 않고 쓴다", async () => {
     fetchLiveness.mockResolvedValue({ agentMemberId: A, state: "responsive" });
     mount([A]);
-    await settle();
+    await until(() => latest?.(A) !== undefined);
     expect(fetchLiveness).toHaveBeenCalledTimes(1);
     expect(client.getQueryData(["agent-liveness", WS, A])).toEqual({
       agentMemberId: A,
@@ -109,11 +115,20 @@ describe("useAgentLivenessLookup", () => {
   it("답이 같으면 다시 그려도 같은 함수를 돌려준다", async () => {
     fetchLiveness.mockResolvedValue({ agentMemberId: A, state: "responsive" });
     const draw = mount([A]);
-    await settle();
+    await until(() => latest?.(A) !== undefined);
     const first = latest;
     draw([A]);
     draw([A]);
     expect(latest).toBe(first);
+  });
+
+  it("부를 때만 오는 비서의 상태만 바뀌어도 새 답을 돌려준다", async () => {
+    fetchLiveness.mockResolvedValue({ agentMemberId: A, state: "quiet", wake: { state: "ready", by: "look" } });
+    mount([A]);
+    await until(() => latest?.(A) !== undefined);
+    fetchLiveness.mockResolvedValue({ agentMemberId: A, state: "quiet", wake: { state: "ended", by: "look" } });
+    await act(async () => client.invalidateQueries());
+    await until(() => latest?.(A)?.wake?.state === "ended");
   });
 
   it("읽을 에이전트가 없으면 요청을 보내지 않는다", async () => {

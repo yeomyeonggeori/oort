@@ -2586,3 +2586,108 @@ async fn the_pairing_code_arrives_in_a_one_to_one_and_nowhere_else() {
         .unwrap();
     assert_eq!(body, words);
 }
+
+async fn roster_agent(w: &World, viewer: &Person, agent: Uuid) -> Value {
+    let (status, _, page) = w.get(&viewer.token, "/roster").await;
+    assert_eq!(status, 200, "{page}");
+    page["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == json!(agent))
+        .expect("visible agent")
+        .clone()
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn product_is_a_closed_choice_and_a_copy_keeps_or_replaces_it() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let old = w.invite().await;
+    assert!(roster_agent(&w, &w.admin, old.agent)
+        .await
+        .get("product")
+        .is_none());
+    for bad in [json!("claude"), json!("Muse"), json!(true), Value::Null] {
+        let body = json!({"displayName":"뮤즈", "handle":"badchoice", "product":bad});
+        let (status, _, answer) = w.create(&w.admin, w.channel, body).await;
+        assert_eq!(status, 400, "{answer}");
+        assert_eq!(answer["error"]["code"], "invalid_request");
+    }
+    let made = w
+        .invite_saying(
+            &w.admin,
+            w.channel,
+            json!({"product":"muse", "displayName":"쥬쥬"}),
+        )
+        .await;
+    assert_eq!(
+        roster_agent(&w, &w.admin, made.agent).await["product"],
+        "muse"
+    );
+    let mut id = made.id;
+    for (body, expected) in [
+        (Some(json!({"product":"grokbot"})), "grokbot"),
+        (None, "grokbot"),
+        (Some(json!({"product":"hermes"})), "hermes"),
+        (Some(json!({"product":"pickle"})), "pickle"),
+    ] {
+        let path = format!("/agent-invites/{id}/renew");
+        let (status, _, answer) = w
+            .call(reqwest::Method::POST, &w.admin.token, &path, body)
+            .await;
+        assert_eq!(status, 201, "{answer}");
+        id = uuid(&answer["invite"]["id"]);
+        assert_eq!(
+            roster_agent(&w, &w.admin, made.agent).await["product"],
+            expected
+        );
+    }
+    assert_eq!(
+        w.post(&w.admin.token, &format!("/agent-invites/{id}/cancel"))
+            .await
+            .0,
+        200
+    );
+    assert_eq!(
+        roster_agent(&w, &w.admin, made.agent).await["product"],
+        "pickle"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn product_cannot_be_changed_by_the_agent_and_is_visible_to_a_guest() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let made = w
+        .invite_saying(&w.admin, w.channel, json!({"product":"muse"}))
+        .await;
+    let credential = w.enter(&made).await;
+    for (path, body) in [
+        (
+            format!("/agent-invites/{}/renew", made.id),
+            json!({"product":"dots"}),
+        ),
+        (
+            format!("/channels/{}/agent-invites", w.channel),
+            json!({"displayName":"Dots","handle":"otherdots","product":"dots"}),
+        ),
+    ] {
+        let (status, _, _) = w
+            .call(reqwest::Method::POST, &credential, &path, Some(body))
+            .await;
+        assert!(matches!(status, 401 | 403), "{path}: {status}");
+    }
+    assert_eq!(
+        roster_agent(&w, &w.admin, made.agent).await["product"],
+        "muse"
+    );
+    let guest = w.person("guest").await;
+    seat(&w.su, w.ws, w.channel, guest.id, "guest").await;
+    assert_eq!(
+        roster_agent(&w, &guest, made.agent).await["product"],
+        "muse"
+    );
+}

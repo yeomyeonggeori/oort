@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "14aef330aa2eaf1d274bb84cd0c4d22696cfa9a7f88ecce8a8efffc2a3fee90b",
+  "revision": "5453e9b5239ef92de6d7338ca4a4e289f43966cb36882fac06ae617392dea6fc",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "14aef330aa2eaf1d274bb84cd0c4d22696cfa9a7f88ecce8a8efffc2a3fee90b",
+    "revision": "5453e9b5239ef92de6d7338ca4a4e289f43966cb36882fac06ae617392dea6fc",
     "categories": [
       {
         "category": "commands",
@@ -82,7 +82,7 @@
     ]
   },
   "index": {
-    "revision": "14aef330aa2eaf1d274bb84cd0c4d22696cfa9a7f88ecce8a8efffc2a3fee90b",
+    "revision": "5453e9b5239ef92de6d7338ca4a4e289f43966cb36882fac06ae617392dea6fc",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -173,7 +173,7 @@
         "path": "commands/action/dm.agent.admit",
         "category": "commands",
         "title": "에이전트 들이기",
-        "summary": "대화의 다른 사람이 모두 허락하면 에이전트가 들어와 이후 대화를 봐요.",
+        "summary": "DM에도 에이전트를 초대할 수 있어요(둘만의 대화 · 1:1). 그 대화에서 @이름으로 부르거나, 폰은 대화 위 이름 옆의 ＋를, 웹 · 맥은 ⋮ → 「에이전트 추가」를 눌러요. 다른 사람이 모두 허락하면 들어와 그 뒤의 글만 봐요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -207,7 +207,7 @@
         "path": "commands/action/expression.set.create",
         "category": "commands",
         "title": "팀 표현 세트 추가",
-        "summary": "도우미가 만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
+        "summary": "만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -224,7 +224,7 @@
         "path": "commands/action/expression.set.plan",
         "category": "commands",
         "title": "표현 세트 만들기 계획",
-        "summary": "도우미가 만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
+        "summary": "만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -373,8 +373,8 @@
       {
         "path": "commands/action/team_ai.roles.set",
         "category": "commands",
-        "title": "도우미 역할 켜고 끄기",
-        "summary": "도우미가 할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
+        "title": "역할 켜고 끄기",
+        "summary": "할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -384,7 +384,7 @@
           "team_ai.roles.set",
           "team_ai_only",
           "관리자",
-          "도우미 역할 켜고 끄기"
+          "역할 켜고 끄기"
         ]
       },
       {
@@ -2241,7 +2241,7 @@
       "category": "commands",
       "id": "dm.agent.admit",
       "title": "에이전트 들이기",
-      "summary": "대화의 다른 사람이 모두 허락하면 에이전트가 들어와 이후 대화를 봐요.",
+      "summary": "DM에도 에이전트를 초대할 수 있어요(둘만의 대화 · 1:1). 그 대화에서 @이름으로 부르거나, 폰은 대화 위 이름 옆의 ＋를, 웹 · 맥은 ⋮ → 「에이전트 추가」를 눌러요. 다른 사람이 모두 허락하면 들어와 그 뒤의 글만 봐요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -2299,7 +2299,7 @@
       "category": "commands",
       "id": "expression.set.create",
       "title": "팀 표현 세트 추가",
-      "summary": "도우미가 만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
+      "summary": "만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -2328,7 +2328,7 @@
       "category": "commands",
       "id": "expression.set.plan",
       "title": "표현 세트 만들기 계획",
-      "summary": "도우미가 만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
+      "summary": "만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -2588,8 +2588,8 @@
       "path": "commands/action/team_ai.roles.set",
       "category": "commands",
       "id": "team_ai.roles.set",
-      "title": "도우미 역할 켜고 끄기",
-      "summary": "도우미가 할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
+      "title": "역할 켜고 끄기",
+      "summary": "할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -2609,7 +2609,7 @@
         "initiative": false,
         "teamAiAllowed": true,
         "serverRaised": false,
-        "effect": "도우미의 역할 묶음 하나를 표시된 대로 켜거나 꺼요",
+        "effect": "역할 묶음 하나를 표시된 대로 켜거나 꺼요",
         "unavailableReason": null
       }
     },

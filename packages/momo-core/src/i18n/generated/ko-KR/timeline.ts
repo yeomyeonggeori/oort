@@ -293,6 +293,496 @@ export const catalog: MessageCatalog = {
       "value": "나중에"
     }
   ],
+  "timeline.agentCall.again": [
+    {
+      "type": 0,
+      "value": "다시 요청"
+    }
+  ],
+  "timeline.agentCall.againFailed": [
+    {
+      "type": 5,
+      "value": "reason",
+      "options": {
+        "declined": {
+          "value": [
+            {
+              "type": 0,
+              "value": "거절됐어요. 하루 뒤에 다시 요청할 수 있어요."
+            }
+          ]
+        },
+        "limit": {
+          "value": [
+            {
+              "type": 0,
+              "value": "다시 요청할 수 있는 횟수를 다 썼어요. 내일 다시 해 주세요."
+            }
+          ]
+        },
+        "deleted": {
+          "value": [
+            {
+              "type": 0,
+              "value": "부른 글이 지워져서 다시 요청할 수 없어요."
+            }
+          ]
+        },
+        "full": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 대화에는 더 들어올 자리가 없어요."
+            }
+          ]
+        },
+        "agent": {
+          "value": [
+            {
+              "type": 0,
+              "value": "지금은 이 에이전트를 부를 수 없어요."
+            }
+          ]
+        },
+        "room": {
+          "value": [
+            {
+              "type": 0,
+              "value": "지금은 이 대화에서 요청할 수 없어요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "다시 요청하지 못했어요. 잠시 뒤에 다시 해 주세요."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.againLabel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " 다시 요청"
+    }
+  ],
+  "timeline.agentCall.asking": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 님이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "누군가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 부르고 싶어 해요"
+    }
+  ],
+  "timeline.agentCall.cancelled": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 부르는 요청이 취소됐어요"
+    }
+  ],
+  "timeline.agentCall.expired": [
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 부르기에 답이 없어 만료됐어요"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 부르기가 시간이 지나 만료됐어요"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.inboxQuestion": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 님과의 대화에"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 대화에"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 들여도 될까요?"
+    }
+  ],
+  "timeline.agentCall.notDeliveredAwaitingConsent": [
+    {
+      "type": 0,
+      "value": "허락을 기다리는 중이라 이 글은 아직 전해지지 않아요"
+    }
+  ],
+  "timeline.agentCall.place": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님과의 대화"
+    }
+  ],
+  "timeline.agentCall.question": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 들여도 될까요?"
+    }
+  ],
+  "timeline.agentCall.rejected": [
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 부르기를 거부했어요"
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 님이 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 부르기를 거부했어요"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 부르기가 거부됐어요"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "timeline.agentCall.scope": [
+    {
+      "type": 0,
+      "value": "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요."
+    }
+  ],
+  "timeline.agentCall.scopeAfterOnly": [
+    {
+      "type": 0,
+      "value": "들어온 뒤의 글만 봐요. 언제든 내보낼 수 있어요."
+    }
+  ],
+  "timeline.agentCall.someAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "timeline.agentCall.waiting": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "by",
+      "options": {
+        "me": {
+          "value": [
+            {
+              "type": 0,
+              "value": "불렀어요"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "부르는 중이에요"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 5,
+      "value": "who",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 님의 승인을 기다려요"
+            }
+          ]
+        },
+        "more": {
+          "value": [
+            {
+              "type": 1,
+              "value": "name"
+            },
+            {
+              "type": 0,
+              "value": " 님 외 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "명의 승인을 기다려요"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "승인을 기다려요"
+            }
+          ]
+        }
+      }
+    }
+  ],
   "timeline.agentCard.action": [
     {
       "type": 0,
@@ -1833,6 +2323,12 @@ export const catalog: MessageCatalog = {
       "value": "응답 필요"
     }
   ],
+  "timeline.ask.view": [
+    {
+      "type": 0,
+      "value": "보기"
+    }
+  ],
   "timeline.avatar.after": [
     {
       "type": 0,
@@ -3370,16 +3866,40 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.emptyChannel.dmDetailGroupAgents": [
     {
-      "type": 0,
-      "value": "이 대화에 있는 "
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "사람은 나뿐이에요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이 대화에 있는 "
+            },
+            {
+              "type": 1,
+              "value": "count"
+            },
+            {
+              "type": 0,
+              "value": "명이 함께 봐요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     },
     {
-      "type": 1,
-      "value": "count"
-    },
-    {
       "type": 0,
-      "value": "명이 함께 봐요. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
+      "value": " 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요."
     }
   ],
   "timeline.emptyChannel.dmDetailOnlyMe": [
@@ -5311,6 +5831,12 @@ export const catalog: MessageCatalog = {
       "value": "신호 소실"
     }
   ],
+  "timeline.runPhase.stayedQuiet": [
+    {
+      "type": 0,
+      "value": "답할 것이 없어 쉬었어요"
+    }
+  ],
   "timeline.runPhase.succeeded": [
     {
       "type": 0,
@@ -5945,6 +6471,312 @@ export const catalog: MessageCatalog = {
       "value": "응답이 끊김"
     }
   ],
+  "timeline.systemLine.agentInvited": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 불렀어요"
+    }
+  ],
+  "timeline.systemLine.agentJoined": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 들어왔어요"
+    }
+  ],
+  "timeline.systemLine.agentRemoved": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 내보냈어요"
+    }
+  ],
+  "timeline.systemLine.answersUntagged": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이제 태그 없이도 답해요"
+    }
+  ],
+  "timeline.systemLine.answersWhenCalled": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 이제 부를 때만 답해요"
+    }
+  ],
+  "timeline.systemLine.byAuthor": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "body"
+    }
+  ],
+  "timeline.systemLine.groupCreated": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 이 대화를 만들었어요"
+    }
+  ],
+  "timeline.systemLine.memberLeft": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 나갔어요"
+    }
+  ],
+  "timeline.systemLine.nameCleared": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 대화 이름을 지웠어요"
+    }
+  ],
+  "timeline.systemLine.renamed": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 대화 이름을 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": [
+            {
+              "type": 0,
+              "value": "으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 바꿨어요"
+    }
+  ],
+  "timeline.systemLine.speakerOff": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 껐어요. 이제 부를 때만 답해요"
+    }
+  ],
+  "timeline.systemLine.speakerOn": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " 님이 켰어요. 이제 부르지 않아도 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 답해요"
+    }
+  ],
   "timeline.teamAi.delegateButton": [
     {
       "type": 1,
@@ -5994,19 +6826,101 @@ export const catalog: MessageCatalog = {
   "timeline.teamAi.limitOperatorOff": [
     {
       "type": 0,
-      "value": "서버 운영자가 도우미를 멈춰 둠"
+      "value": "서버 운영자가 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 멈춰 둠"
     }
   ],
   "timeline.teamAi.limitTeamMonth": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "이번 달 도우미 사용량을 다 씀"
+      "value": " 이번 달 사용량을 다 씀"
     }
   ],
   "timeline.teamAi.limitUnknown": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미 사용량 한도에 닿음"
+      "value": " 사용량 한도에 닿음"
     }
   ],
   "timeline.teamAi.proposalAuthority": [
@@ -6023,8 +6937,12 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.proposalLine": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "도우미 제안 · 요청: "
+      "value": " 제안 · 요청: "
     },
     {
       "type": 1,
@@ -6033,14 +6951,44 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.proposalLineUnknown": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "도우미 제안 · 요청한 사람을 확인하지 못했어요"
+      "value": " 제안 · 요청한 사람을 확인하지 못했어요"
     }
   ],
   "timeline.teamAi.rationaleLabel": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 쓴 사유"
+      "value": " 쓴 사유"
     }
   ],
   "timeline.teamAi.rationaleNote": [
@@ -6057,14 +7005,84 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.reasonOutOfScope": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 바로 하기엔 큰 일"
+      "value": " 바로 하기엔 큰 일"
     }
   ],
   "timeline.teamAi.reasonOverBudget": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "오늘 도우미 사용량을 다 씀"
+      "value": " 오늘 사용량을 다 씀"
+    }
+  ],
+  "timeline.teamAi.reasonProviderAuthFailed": [
+    {
+      "type": 0,
+      "value": "AI 서비스가 키를 거절함"
+    }
+  ],
+  "timeline.teamAi.reasonProviderFailed": [
+    {
+      "type": 0,
+      "value": "AI 서비스가 응답하지 못함"
+    }
+  ],
+  "timeline.teamAi.reasonProviderRateLimited": [
+    {
+      "type": 0,
+      "value": "AI 서비스의 요청 한도에 걸림"
     }
   ],
   "timeline.teamAi.reasonRateLimited": [
@@ -6075,8 +7093,34 @@ export const catalog: MessageCatalog = {
   ],
   "timeline.teamAi.reasonSlow": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미가 제때 답하지 못함"
+      "value": " 제때 답하지 못함"
     }
   ],
   "timeline.teamAiDelegate.failed": [
@@ -6236,16 +7280,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "명에게 보여요"
-    }
-  ],
-  "timeline.teamAiReply.modelChip": [
-    {
-      "type": 0,
-      "value": "팀 AI · "
-    },
-    {
-      "type": 1,
-      "value": "model"
     }
   ],
   "timeline.teamAiReply.onBehalfOf": [

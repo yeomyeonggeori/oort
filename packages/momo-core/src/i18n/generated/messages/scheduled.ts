@@ -108,7 +108,6 @@ export const messageKeys = [
   "scheduled.lock.reason",
   "scheduled.menu.custom",
   "scheduled.menu.customDetail",
-  "scheduled.menu.routingNote",
   "scheduled.menu.zone",
   "scheduled.nav.badgeLabel",
   "scheduled.nav.label",
@@ -284,7 +283,6 @@ export const argumentSpecs = {
   "scheduled.lock.reason": {},
   "scheduled.menu.custom": {},
   "scheduled.menu.customDetail": {},
-  "scheduled.menu.routingNote": {},
   "scheduled.menu.zone": {
     "zone": "string"
   },
@@ -457,7 +455,6 @@ export interface MessageArgs {
   "scheduled.lock.reason": Record<string, never>;
   "scheduled.menu.custom": Record<string, never>;
   "scheduled.menu.customDetail": Record<string, never>;
-  "scheduled.menu.routingNote": Record<string, never>;
   "scheduled.menu.zone": { zone: string };
   "scheduled.nav.badgeLabel": { count: number };
   "scheduled.nav.label": Record<string, never>;

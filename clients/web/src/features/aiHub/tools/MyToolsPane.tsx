@@ -16,6 +16,7 @@ import { ButtonRow } from "@/design/ui/button-row";
 import { Card } from "@/design/ui/card";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { openGetApp } from "@/features/getApp/getAppStore";
 import { useWorkHosts } from "@/features/settings/workHostsQuery";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { IS_TAURI } from "@/lib/env";
@@ -160,10 +161,14 @@ export function MyToolsPane({
             testId="my-tools-web-band"
           />
           <ButtonRow>
-            <Button asChild size="sm" className="tap-target">
-              <a href={AI_HUB_DESKTOP_APP.downloadUrl} target="_blank" rel="noreferrer" data-testid="ai-accounts-get-app">
-                {formatMessage(TOOLS_KEYS.webGetApp)}
-              </a>
+            <Button
+              type="button"
+              size="sm"
+              className="tap-target"
+              onClick={(event) => openGetApp(event.currentTarget)}
+              data-testid="ai-accounts-get-app"
+            >
+              {formatMessage(TOOLS_KEYS.webGetApp)}
             </Button>
             <Button asChild size="sm" variant="ghost" className="tap-target">
               <a href={AI_HUB_DESKTOP_APP.openUrl} data-testid="ai-accounts-open-app">

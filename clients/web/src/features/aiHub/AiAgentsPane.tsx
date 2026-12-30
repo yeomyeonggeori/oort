@@ -50,12 +50,12 @@ function CellLabel({ children }: { children: string }) {
 
 function StatusCell({ status }: { status: AgentStatusView | null }) {
   const formatMessage = useFormatMessage();
-  if (!status) return <span className="text-meta text-ink-muted">{formatMessage(KEYS.statusUnknown)}</span>;
+  if (!status) return <span className="shrink-0 whitespace-nowrap text-meta text-ink-muted">{formatMessage(KEYS.statusUnknown)}</span>;
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       {/* `data-tone` 은 표의 세 톤(ok · warn · mute)을 그대로 남긴다: 칩의 뜻(`data-status-chip`)과 따로 읽는 시험이 있다. */}
       {status.tone === "mute" ? (
-        <span className="text-body text-ink-muted" data-tone="mute">{status.label}</span>
+        <span className="shrink-0 whitespace-nowrap text-body text-ink-muted" data-tone="mute">{status.label}</span>
       ) : (
         <StatusChip tone={CHIP_TONE[status.tone]} data-tone={status.tone}>
           {status.label}

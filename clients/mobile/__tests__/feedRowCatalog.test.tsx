@@ -12,6 +12,8 @@ import {
   mentionItem,
   resolveActorNames,
 } from '@momo/core/features/inbox/model';
+import {dmNamesTitle} from '@momo/core/features/inbox/agentTalks';
+import {mailboxPlace} from '@momo/core/features/inbox/source';
 import {
   createLocaleService,
   resolveLocaleContext,
@@ -19,6 +21,7 @@ import {
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 import {
+  channelLabel,
   memberFor,
   missingMemberLabelKey,
 } from '@momo/core/features/workspace/directory';
@@ -46,7 +49,6 @@ import {FixedScheme} from '../src/design/theme';
 import {darkPalette, FEED_ROW, lightPalette, TOUCH_TARGET} from '../src/design/tokens';
 import {
   feedItemRowView,
-  formatDmGroupTitle,
   mailboxRowView,
 } from '../src/features/inbox/inboxRowModel';
 import {ChannelRow, PersonRow, ResultRow} from '../src/features/search/SearchRows';
@@ -452,9 +454,9 @@ describe('AC3: DM 2가지(1:1 상대/나 · 그룹 DM) 제목 · 나: 접두 · 
   });
 
   it('그룹 DM은 이름 최대 2개 + 남은 인원 수, 미리보기에는 글쓴이를 보인다', () => {
-    expect(formatDmGroupTitle(['한서연', '이지후'], koFormat)).toBe('한서연, 이지후');
-    expect(formatDmGroupTitle(['한서연', '이지후', '하루'], koFormat)).toBe('한서연, 이지후 외 1명');
-    expect(formatDmGroupTitle(['한서연', '이지후', '하루', '다온'], koFormat)).toBe('한서연, 이지후 외 2명');
+    expect(dmNamesTitle(['한서연', '이지후'], koFormat)).toBe('한서연, 이지후');
+    expect(dmNamesTitle(['한서연', '이지후', '하루'], koFormat)).toBe('한서연, 이지후 외 1명');
+    expect(dmNamesTitle(['한서연', '이지후', '하루', '다온'], koFormat)).toBe('한서연, 이지후 외 2명');
 
     const groupView = mailboxRowView({
       entry: serverEntry(
@@ -485,6 +487,39 @@ describe('AC3: DM 2가지(1:1 상대/나 · 그룹 DM) 제목 · 나: 접두 · 
     expect(groupView.source).toBe('DM');
     expect(groupView.preview).toBe('한서연: 시안 올려 둘게요');
     expect(groupView.lead.kind).toBe('group');
+  });
+
+  it('에이전트가 함께 있는 DM도 사람의 이름과 얼굴만 보인다. 마지막 글을 에이전트가 썼어도 사람을 에이전트라고 읽지 않는다 (#8126)', () => {
+    const channel = {...CH_DM_GROUP, id: 'dm-together', memberIds: [SPECIMEN_SELF.id, SPECIMEN_SEOYEON.id, SPECIMEN_BOT.id]};
+    const view = mailboxRowView({
+      entry: serverEntry(
+        {
+          id: 'srv-r3',
+          kind: 'dm',
+          reasons: ['dm'],
+          channel: {id: channel.id, name: null, kind: 'dm'},
+          message: {id: 'm-t1', seq: 9, authorMemberId: SPECIMEN_BOT.id, preview: '아홉 장이에요', deleted: false},
+          actorMemberId: SPECIMEN_BOT.id,
+          createdAtMs: NOW - 60_000,
+          readAtMs: null,
+        },
+        {
+          actor: resolveActorNames(SPECIMEN_BOT, '나간 멤버'),
+          channelLabel: channelLabel(koFormat, channel, SPECIMEN_DIRECTORY, SPECIMEN_SELF.id),
+          place: mailboxPlace({channel, directory: SPECIMEN_DIRECTORY, selfMemberId: SPECIMEN_SELF.id, formatMessage: koFormat}),
+          nowMs: NOW,
+          formatMessage: koFormat,
+        },
+      ),
+      formatMessage: koFormat,
+      directory: SPECIMEN_DIRECTORY,
+      channel,
+      selfMemberId: SPECIMEN_SELF.id,
+    });
+    expect([view.title, view.preview]).toEqual(['한서연', '김인턴: 아홉 장이에요']);
+    expect(view.lead).toEqual({kind: 'member', directory: SPECIMEN_DIRECTORY, memberId: SPECIMEN_SEOYEON.id});
+    expect(view.accessibilityLabel).toContain('한서연, 김인턴 함께');
+    expect(view.accessibilityLabel).not.toContain('에이전트');
   });
 });
 
@@ -771,7 +806,7 @@ describe('AC7: 7개 언어 사전 · 영어 화면 한글 0건 · 가장 큰 글
     const fm = enService.formatMessage;
     const hangul = /[\u3131-\u318e\uac00-\ud7a3]/;
 
-    expect(formatDmGroupTitle(['Alice', 'Bob', 'Cara'], fm)).not.toMatch(hangul);
+    expect(dmNamesTitle(['Alice', 'Bob', 'Cara'], fm)).not.toMatch(hangul);
     expect(fm('inbox.row.previewAuthor', {author: 'Alice', text: 'Ready'})).not.toMatch(hangul);
     expect(fm('inbox.row.sourceApproval', {channel: '#deploy'})).not.toMatch(hangul);
     expect(fm('inbox.row.sourceExpressionSet', {channel: '#design'})).not.toMatch(hangul);
@@ -810,8 +845,8 @@ describe('AC7: 7개 언어 사전 · 영어 화면 한글 0건 · 가장 큰 글
 
     await renderWithLocale(
       <FeedWell>
-        <ChannelRow id="c-en" name="deploy" isPrivate={false} ranges={[]} onPress={() => {}} />
-        <ChannelRow id="c-en-priv" name="secret" isPrivate={true} ranges={[]} onPress={() => {}} />
+        <ChannelRow directory={SPECIMEN_DIRECTORY} id="c-en" name="deploy" isPrivate={false} ranges={[]} onPress={() => {}} />
+        <ChannelRow directory={SPECIMEN_DIRECTORY} id="c-en-priv" name="secret" isPrivate={true} ranges={[]} onPress={() => {}} />
         <PersonRow
           member={{...SPECIMEN_LUNA, displayName: 'Luna', handle: 'luna'}}
           directory={SPECIMEN_DIRECTORY}

@@ -102,12 +102,13 @@ function pxOf(value: string): number {
 export function useFittedComposerPlaceholder(
   ref: RefObject<HTMLTextAreaElement | null>,
   channelLabel: string,
-  recipient: RecipientKind
+  recipient: RecipientKind,
+  agentSeated: boolean
 ): string {
   const formatMessage = useFormatMessage();
   const clauses = useMemo(
-    () => composerPlaceholderClauses(formatMessage, channelLabel, recipient),
-    [formatMessage, channelLabel, recipient]
+    () => composerPlaceholderClauses(formatMessage, channelLabel, recipient, agentSeated),
+    [formatMessage, channelLabel, recipient, agentSeated]
   );
   // 절을 다 실은 문장. 이음쇠를 손으로 적지 않으려고 코어의 규칙에 "다 든다"고
   // 답한다 — 이 파일이 `", "` 를 들면 그것이 두 번째 사본이다.

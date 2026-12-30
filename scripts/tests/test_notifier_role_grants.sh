@@ -53,6 +53,8 @@ printf '%s\n' "$granted" | grep -Fxq reaction && \
 # definer function; momo_notifier holds no `workspace.settings` column.
 grep -Fq 'GRANT EXECUTE ON FUNCTION public.notifier_personal_registration_on(uuid) TO momo_notifier;' "$BOOTSTRAP" || \
   fail "no EXECUTE on notifier_personal_registration_on(uuid) for momo_notifier (#7144)"
+grep -Fq 'GRANT EXECUTE ON FUNCTION public.notifier_initiative_switches(uuid) TO momo_notifier;' "$BOOTSTRAP" || \
+  fail "no EXECUTE on notifier_initiative_switches(uuid) for momo_notifier (#8126)"
 grep -E 'GRANT SELECT \([^)]*settings[^)]*\) ON (public\.)?workspace TO momo_notifier' "$BOOTSTRAP" >/dev/null && \
   fail "momo_notifier reads workspace.settings (#7144: one value through the definer function only)"
 pass "parsed GRANT ON TABLE allowlist ($(printf '%s\n' "$granted" | grep -c .))"
@@ -235,11 +237,43 @@ SCAN_SCOPE = [
     {
         # ADR-0204 D7 (#3928): judge_targets narrows an approval's audience to the
         # people the decision route would let through, by calling the same reads the
-        # route calls. approvers.rs holds no SQL of its own; the three scopes below
-        # are the functions it calls.
+        # route calls, including the default host and tool checks (#8126).
         "path": "server-rust/crates/momo-push/src/approvers.rs",
         "mode": "all",
-        "why": "judgment.rs judge_targets → may_approve_in_tx (no SQL; calls the three reads below)",
+        "column_reads": {
+            "plugin_registry": ["plugin_id", "manifest", "official", "revoked_at", "manifest_digest"],
+            "hosted_agent_connection": ["workspace_id", "id", "agent_member_id", "status"],
+        },
+        "why": "judgment.rs judge_targets → CardAudience::resolve_for_push / allows",
+    },
+    {
+        "path": "server-rust/crates/momo-agent/src/initiative.rs",
+        "mode": "symbols",
+        "symbols": ["initiative_connections_in_tx", "initiative_facts_for_connections_in_tx"],
+        "column_reads": {
+            "hosted_agent_connection": ["workspace_id", "id", "agent_member_id", "approved_scopes", "confirmed_by"],
+            "agent_profile": ["workspace_id", "agent_member_id", "paused"],
+            "workspace_membership": ["workspace_id", "member_id"],
+        },
+        "why": "initiative scope, active agent and confirmed owner",
+    },
+    {
+        "path": "server-rust/crates/momo-expressions/src/store.rs",
+        "mode": "symbols",
+        "symbols": ["adder_in_tx"],
+        "column_reads": {
+            "workspace_membership": ["workspace_id", "member_id", "role"],
+            "expression_catalog": ["workspace_id", "add_policy"],
+        },
+        "why": "Standing::read → adder_in_tx",
+    },
+    {
+        "path": "server-rust/crates/momo-agent/src/classification.rs",
+        "mode": "symbols",
+        "symbols": ["member_qualification_in_tx", "load_agent_edit_subjects_in_tx"],
+        "function_bodies_only": True,  # The next function's docs quote unrelated UPDATEs.
+        "column_reads": {"workspace_membership": ["workspace_id", "member_id", "role"]},
+        "why": "Standing::read → agents_editable_by_in_tx",
     },
     {
         "path": "server-rust/crates/momo-messaging/src/identity.rs",
@@ -269,8 +303,9 @@ SCAN_SCOPE = [
     {
         "path": "server-rust/crates/momo-t3/src/work_control.rs",
         "mode": "symbols",
-        "symbols": ["remote_host_owner_in_tx"],
-        "why": "approvers.rs may_approve_in_tx: ADR-0188 D3 host owner (work_host, already granted)",
+        "symbols": ["eligible_spawn_defaults_in_tx", "personal_host_only_tool_sql", "claude_tool_sql"],
+        "column_reads": {"work_tool_profile": ["workspace_id", "tool_key", "launch_template"]},
+        "why": "approvers.rs CardAudience::resolve_all: ADR-0186 R-f default host and tool eligibility",
     },
     {
         "path": "server-rust/crates/momo-push/src/dispatch_log.rs",
@@ -374,11 +409,9 @@ SCAN_SCOPE = [
     {
         "path": "server-rust/crates/momo-messaging/src/message.rs",
         "mode": "symbols",
-        "symbols": ["insert_message_in_tx", "send_message_in_tx"],
-        "why": (
-            "approval_sweep.rs:222 send_message_in_tx → insert_message_in_tx "
-            "(UPDATE channel_seq + INSERT message). Thread/attachment SQL is REST-only."
-        ),
+        "symbols": ["insert_message_in_tx", "send_message_in_tx", "send_line_or_skip_in_tx"],
+        "strip_person_dm_speaker": True,
+        "why": "work_notice and run_stall_sweep → send_line_or_skip_in_tx → insert_message_in_tx",
     },
     {
         # #3982 (#4822): the expiry sweep settles the card in place through the
@@ -586,7 +619,7 @@ LADDER_SITES = (
 )
 
 NOT_SCANNED = [
-    "momo-t3/reattach.rs, terminal_attach.rs, work_control.rs (except remote_host_owner_in_tx, scanned since #3928), provision.rs, cloud_host.rs — R2: not on the notifier call graph",
+    "momo-t3/reattach.rs, terminal_attach.rs, work_control.rs (except eligible_spawn_defaults_in_tx and its two tool predicates, #8126), provision.rs, cloud_host.rs — R2: not on the notifier call graph",
     "billing.rs topup/admission/start_usage — REST / agent-worker",
     "approval.rs create_pending / approval_decision — REST human decision",
     "message.rs thread/attachment/list — REST send extras; notifier uses ThreadPolicy::Skip",
@@ -690,7 +723,7 @@ def strip_lock_work_pool(text):
     return "".join(out)
 
 
-def slice_symbols(text, names):
+def slice_symbols(text, names, bodies_only=False):
     wanted = set(names)
     matches = list(ITEM_RE.finditer(text))
     chunks = []
@@ -698,6 +731,8 @@ def slice_symbols(text, names):
         if m.group(2) not in wanted:
             continue
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        if bodies_only:
+            end = brace_cut(text, text.index("{", m.end(), end))
         chunks.append(text[m.start():end])
     missing = wanted - {m.group(2) for m in matches}
     if missing:
@@ -738,11 +773,24 @@ def corpus_for(entry, extra_text=""):
             text = strip_cfg_test(text)
         if entry.get("strip_lock_work_pool"):
             text = strip_lock_work_pool(text)
+        if entry.get("strip_person_dm_speaker"):
+            # Both notice writers use send_line_or_skip_in_tx, which passes read_dm_speaker=false.
+            guard = "if read_dm_speaker && door.dm && by == DmWriter::Person && input.root_id.is_none()"
+            caller = slice_symbols(text, ["send_line_or_skip_in_tx"])
+            call = "insert_message_in_tx(conn, workspace_id, input, None, false, by, false)"
+            if text.count(guard) != 1 or caller.count("insert_message_in_tx(") != 1 or call not in caller:
+                fail("recheck the human DM speaker branch and notifier call sites")
+            after_guard = text.index(guard) + len(guard)
+            start = text.index("{", after_guard)
+            end = brace_cut(text, start)
+            if text[after_guard:start].strip() or not text[end:].lstrip().startswith("else {"):
+                fail("recheck the human DM speaker condition")
+            text = text[:start] + "{}" + text[end:]
         mode = entry["mode"]
         if mode == "all":
             pieces.append(text)
         elif mode == "symbols":
-            pieces.append(slice_symbols(text, entry["symbols"]))
+            pieces.append(slice_symbols(text, entry["symbols"], entry.get("function_bodies_only")))
         elif mode == "sql_function":
             pieces.append(load_sql_functions(text, entry["symbols"]))
         else:
@@ -1725,16 +1773,21 @@ print(
     "in scanned source → RED (statement DELETE is always forbidden)"
 )
 
-# (d) grant a table no statement uses (workspace after trim) → RED
+# (d) The API reads settings directly. Push can only ask the definer for its two switches.
 grants_d = {t: set(vs) for t, vs in grants.items()}
 grants_d["workspace"] = {"SELECT"}
+grants_d["dm_speaker"] = {"SELECT"}
 probs_d = compare(used_real, grants_d, real)
-if not any("over-grant table workspace" in p for p in probs_d):
-    fail(f"sabotage GRANT workspace SELECT stayed GREEN (problems={probs_d})")
-print(
-    "[test-notifier-role-grants] ok: sabotage GRANT SELECT ON workspace "
-    f"(no scanned statement) → RED ({[p for p in probs_d if 'workspace' in p][0]})"
-)
+for expected in ("table-level SELECT workspace", "over-grant table dm_speaker"):
+    if not any(expected in p for p in probs_d):
+        fail(f"sabotage {expected} stayed GREEN (problems={probs_d})")
+# A read anywhere outside the human-only branch must still require a grant.
+used_dm, _ = collect_used(extra_by_path={
+    "server-rust/crates/momo-messaging/src/message.rs": "SELECT agent_member_id FROM dm_speaker"
+})
+if not any("statement SELECT dm_speaker" in p for p in compare(used_dm, grants, real)):
+    fail("sabotage a notifier read of dm_speaker stayed GREEN")
+print("[test-notifier-role-grants] ok: workspace / dm_speaker table grants or a new speaker read → RED")
 
 # (d2) unused INSERT verb on a used table
 grants_d2 = {t: set(vs) for t, vs in grants.items()}

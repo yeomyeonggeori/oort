@@ -10,8 +10,8 @@ import {
 } from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from './atoms';
-import {HEADER_PARTS, PAGE_PARTS} from './headerParts';
-import {CONV_ICON_SIZE, CONV_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
+import {HEADER_PARTS} from './headerParts';
+import {CONV_ICONS, SHEET_ICON_SIZE, SHEET_ICONS} from './icons';
 import {usePageSheetClose, usePageSheetDrag} from './PageSheet';
 import {circleLook} from './sheetModel';
 import {usePalette, useStyles} from './theme';
@@ -39,9 +39,8 @@ import {
 // 페이지 머리의 나가는 문은 두 모양이다(#4457, planner 결정): **X**(오른쪽)는 「이 페이지 전체를 닫는다」(스택의
 // 첫 페이지·모달 페이지), **‹ 뒤로**(왼쪽)는 「한 겹만 벗긴다」(그 위에 쌓인 안쪽 장). iOS 의 관례와 같다 — X 는
 // 나가는 문, ‹ 는 온 곳으로 한 걸음. 둘은 같은 원(같은 크기·채움·그림자)이고 글리프와 **자리**만 다르다(X 오른쪽,
-// ‹ 왼쪽). 한 머리에 둘이 함께 서지 않는다(타입이 막는다). 페이지의 원은 36 · 글리프 19 다(`PAGE_PARTS`). 대화에서 연 페이지
-// (`talk`: 대화 정보 · 사진과 파일 · 고정한 메시지)는 대화 머리의 원과 같은 크기라(`HEADER_PARTS`, #8126) 들어가고 나와도 뒤로 단추가
-// 커지거나 작아지지 않는다. 시트의 원은 40 그대로다.
+// ‹ 왼쪽). 한 머리에 둘이 함께 서지 않는다(타입이 막는다). 원은 어디서나 대화 머리의 원과 같은 크기다(`HEADER_PARTS`, 44 · 글리프 22,
+// #8126): 페이지에 들어가고 나와도, 시트를 열어도 단추가 커지거나 작아지지 않는다.
 //
 // **한 칸은 한 가지만 든다**(#4691): X 의 칸(오른쪽)은 X 가 갖는다 — 그래서 X 머리에는 `trailing` 이 없다(타입이
 // 막는다). ‹ 머리의 오른쪽 칸은 비어 있거나 `trailing`(페이지의 동작 하나)이 선다. X 머리의 왼쪽 칸은 비워 둔다 —
@@ -56,23 +55,15 @@ import {
 // 그림자가 안 보이므로 한 단 위 `surfaceMuted` + 가장자리 한 줄.
 // =============================================================================
 
-/** 떠 있는 원 하나 — X 와 ‹ 가 같은 상자를 쓴다(글리프만 다르다). 눌림 영역은 어느 크기든 44(`slopTo`). */
+/** 떠 있는 원 하나 — X 와 ‹ 가 같은 상자를 쓴다(글리프만 다르다). */
 function HeaderCircle({
   glyph,
-  glyphSize,
-  page = false,
-  talk = false,
   label,
   onPress,
   disabled = false,
   testID,
 }: {
   glyph: ImageSourcePropType;
-  glyphSize: number;
-  /** 페이지 머리의 원. */
-  page?: boolean;
-  /** 대화에서 연 페이지 — 대화 머리의 원과 같은 크기. */
-  talk?: boolean;
   label: string;
   onPress?: () => void;
   /** 잠금(#5903) — 요청이 가는 동안처럼 눌러도 닫히지 않을 때. 흐려지고 `accessibilityState.disabled` 가 선다(같은 단계의 「취소」·잠긴 행과 같은 방식). */
@@ -80,38 +71,28 @@ function HeaderCircle({
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const parts = talk ? HEADER_PARTS : page ? PAGE_PARTS : null;
-  const size = parts?.glyph ?? glyphSize;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={disabled ? {disabled: true} : undefined}
       disabled={disabled}
-      hitSlop={slopTo(parts?.circle ?? SHEET.circle)}
+      hitSlop={slopTo(HEADER_PARTS.circle)}
       onPress={onPress}
-      style={({pressed}) => [styles.circle, page && styles.pageCircle, talk && styles.talkCircle, pressed && styles.pressed, disabled && styles.locked]}
+      style={({pressed}) => [styles.circle, pressed && styles.pressed, disabled && styles.locked]}
       testID={testID}>
-      <Image
-        source={glyph}
-        style={[styles.glyph, {width: size, height: size}]}
-      />
+      <Image source={glyph} style={styles.glyph} />
     </Pressable>
   );
 }
 
-/**
- * 떠 있는 원형 X. 눈에 보이는 원은 시트 40 · 페이지 36, 눌림 영역은 44(`slopTo` 가 채운다).
- */
+/** 떠 있는 원형 X. */
 export function CloseCircle({
   label,
-  page,
   onPress,
   disabled,
   testID,
 }: {
-  /** 페이지 머리에 선다. */
-  page?: boolean;
   /** 보조기술 이름 — 「메시지 액션 닫기」처럼 무엇을 닫는지 말한다. */
   label: string;
   /** 생략하면 그릇(`PageSheet`)의 슬라이드 닫기. 시트 밖(페이지)에서는 필수다. */
@@ -124,8 +105,6 @@ export function CloseCircle({
   return (
     <HeaderCircle
       glyph={SHEET_ICONS.close}
-      glyphSize={SHEET_ICON_SIZE.close}
-      page={page}
       label={label}
       onPress={onPress ?? sheetClose ?? undefined}
       disabled={disabled}
@@ -140,16 +119,10 @@ export function CloseCircle({
  */
 export function BackCircle({
   label,
-  page,
-  talk,
   onPress,
   disabled,
   testID,
 }: {
-  /** 페이지 머리에 선다. 시트 안의 장(`ExpressionChapter`)은 시트의 원을 쓴다. */
-  page?: boolean;
-  /** 대화에서 연 페이지의 머리에 선다 — 대화 머리의 뒤로와 같은 크기. */
-  talk?: boolean;
   /** 보조기술 이름 — 어디로 돌아가는지 말한다(「설정으로 돌아가기」). 「닫기」가 아니다: 닫는 것이 아니라 돌아간다. */
   label: string;
   onPress: () => void;
@@ -160,9 +133,6 @@ export function BackCircle({
   return (
     <HeaderCircle
       glyph={CONV_ICONS.left}
-      glyphSize={CONV_ICON_SIZE.left}
-      page={page}
-      talk={talk}
       label={label}
       onPress={onPress}
       disabled={disabled}
@@ -201,7 +171,7 @@ export function ConfirmCheck({
       accessibilityLabel={label}
       accessibilityState={{disabled: inert, busy}}
       disabled={inert}
-      hitSlop={slopTo(SHEET.circle)}
+      hitSlop={slopTo(HEADER_PARTS.circle)}
       onPress={onPress}
       style={({pressed}) => [styles.check, pressed && styles.pressed]}
       testID={testID}>
@@ -315,15 +285,12 @@ export function PageHeader({
   closeDisabled,
   back,
   trailing,
-  talk,
   titleTestID,
   subtitleTestID,
   testID,
 }: {
   title: string;
   subtitle?: string;
-  /** 대화에서 연 페이지 — 나가는 원이 대화 머리의 원과 같은 크기다. */
-  talk?: boolean;
   titleTestID?: string;
   subtitleTestID?: string;
   testID?: string;
@@ -334,8 +301,6 @@ export function PageHeader({
       <View style={styles.side}>
         {back ? (
           <BackCircle
-            page
-            talk={talk}
             label={back.label}
             onPress={back.onPress}
             disabled={back.disabled}
@@ -354,7 +319,6 @@ export function PageHeader({
           (trailing ?? null)
         ) : (
           <CloseCircle
-            page
             label={closeLabel}
             onPress={onClose}
             disabled={closeDisabled}
@@ -450,9 +414,9 @@ const buildStyles = (color: Palette) => {
       fontVariant: ['tabular-nums'],
     },
     circle: {
-      width: SHEET.circle,
-      height: SHEET.circle,
-      borderRadius: SHEET.circle / 2,
+      width: HEADER_PARTS.circle,
+      height: HEADER_PARTS.circle,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: look.fill,
@@ -460,12 +424,10 @@ const buildStyles = (color: Palette) => {
       borderColor: look.ring,
       boxShadow: color.elevationRest,
     },
-    pageCircle: {width: PAGE_PARTS.circle, height: PAGE_PARTS.circle, borderRadius: radius.pill},
-    talkCircle: {width: HEADER_PARTS.circle, height: HEADER_PARTS.circle, borderRadius: radius.pill},
-    glyph: {tintColor: color.text},
+    glyph: {width: HEADER_PARTS.glyph, height: HEADER_PARTS.glyph, tintColor: color.text},
     check: {
-      width: SHEET.circle,
-      height: SHEET.circle,
+      width: HEADER_PARTS.circle,
+      height: HEADER_PARTS.circle,
       alignItems: 'center',
       justifyContent: 'center',
     },

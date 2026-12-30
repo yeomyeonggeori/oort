@@ -425,6 +425,24 @@ async fn an_approved_1_to_1_lets_the_other_member_call_the_connection_as_a_teamm
     let agent = w.personal_connection(owner.id).await;
     let other_dm = w.open_dm(&other, agent).await;
     let third_dm = w.open_dm(&third, agent).await;
+    // ADR-0229 R12: a guest must already share a room with the connection to see it.
+    let before_open = w.rooms(agent).await;
+    let (status, body) = w
+        .post(&guest, "/dms".into(), json!({"memberId": agent}))
+        .await;
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(w.rooms(agent).await, before_open);
+    sqlx::query(
+        "WITH room AS (INSERT INTO channel (workspace_id, kind, name) \
+            VALUES ($1, 'private', 'shared') RETURNING id) \
+         INSERT INTO membership (workspace_id, channel_id, member_id) \
+         SELECT $1, room.id, m.id FROM room CROSS JOIN unnest($2::uuid[]) AS m(id)",
+    )
+    .bind(w.ws)
+    .bind([guest.id, agent])
+    .execute(&w.su)
+    .await
+    .expect("share a room with the guest");
     let guest_dm = w.open_dm(&guest, agent).await;
     let plus = |base: &[i64], n: i64| vec![base[0] + n, base[1] + n, base[2], base[3]];
 

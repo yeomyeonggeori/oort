@@ -57,6 +57,7 @@ src-tauri/
   src/keychain.rs     # refresh token in the OS credential store
   src/updater.rs      # check / install / relaunch over the minisign manifest
   src/app_runs.rs     # macOS: how often the app is used and goes down, counts of a day in one file (#8174, ADR-0238)
+  src/repo_attach/    # macOS: a repository attached to a project: four fixed commands on a press, one read (#8080, ADR-0190 D3-l)
   src/pty.rs          # local terminal lane: PTY spawn/write/resize/kill (#2772)
   src/git_read.rs     # eight fixed read-only git commands in a pane's folder (#2855)
   src/shell_contract.rs # tests: what capabilities/ + tauri.conf.json owe the web
@@ -71,7 +72,7 @@ src-tauri/
                       # allow-<command> per app command. build.rs declares an
                       # app ACL manifest (#2772), so an app command without a
                       # grant is refused.
-                      # pty.json: the five pty_* commands, main webview,
+                      # pty.json: the six pty_* commands, main webview,
                       # local origin only, no remote URLs (ADR-0190 D1)
                       # git-read.json: workbench_git_read, same fence (D3-c)
                       # workbench-start.json: folder pick/inspect + worktree add, same fence (#2775)
@@ -80,15 +81,16 @@ src-tauri/
                       # downloads.json: the five download_* commands, same fence (#4587)
                       # app-icon.json: the five app_icon_* commands, same fence, macOS only (#8158)
                       # app-runs.json: the eight app_runs_* commands, same fence, macOS only (#8174)
+                      # repo-attach.json: the ten repo_attach_* commands, same fence, macOS only (#8080)
   icons/              # desktop app icons (icns, ico, size PNGs, Windows logos) and `app-icon.png`,
                       # generated from the one Cometto picture (`docs/brand/cometto/app-icon/cometto.png`)
                       # by `scripts/desktop/render_app_icons.sh` (`--check` verifies parity, #8158).
   icons/choices/      # the icons to choose from in 설정 › 모양 (512, same tile as `app-icon.png`), from the same script.
                       # `src/app_icon.rs` embeds them; 밤하늘 is the bundle's own icon and has no file here (#8158).
   icons/tray/         # the menu-bar icon's eight PNGs (18pt: @1x 18x18, @2x 36x36), made from the same face by
-                      # `scripts/desktop/render_tray_icons.sh` (`--check` compares them with its source and the `--signal` token).
-                      # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (face + dot, the safe fallback).
-                      # Color, not templates: `oort-tray-unread-on-light` / `-on-dark` (face for the bar, ball on the hood in `--signal`).
+                      # `scripts/desktop/render_tray_icons.sh` (`--check` verifies all eight against a fresh render).
+                      # Templates (black + alpha): `oort-tray` (nothing unread) and `oort-tray-unread` (monochrome fallback).
+                      # `oort-tray-unread-on-light` / `-on-dark` show a red dot at bottom right. The fallback keeps the same dot and gap.
                       # `src/tray.rs` embeds the @2x files and picks one by unread x the bar's look (`icon_kind`).
 ```
 
@@ -96,8 +98,8 @@ src-tauri/
 
 **This section is the contract `clients/web` codes against.** The web half lives
 in `clients/web/src/lib/tauri.ts` (typed wrappers, browser-safe fallbacks; the
-`app_icon_*` part is `tauriAppIcon.ts` next to it, loaded with the screens that
-need it) and `clients/web/src/lib/session.ts` (keychain consumer). A renamed command or event
+`app_icon_*` part is `tauriAppIcon.ts` and the `repo_attach_*` part
+`tauriRepoAttach.ts` next to it, loaded with the screens that need them) and `clients/web/src/lib/session.ts` (keychain consumer). A renamed command or event
 fails at runtime, not at compile time — change all three together.
 
 All payloads are camelCase. Commands are invoked by the exact names below.
@@ -120,9 +122,9 @@ interface DiscoveredServer {
 }
 
 interface HostedAgentProbe {
-  id: string              // allowlisted detector id; v1 is "grok"
-  bundlePresent: boolean  // app bundle path or bundle id matched
-  processRunning: boolean // process name matched; names only, never argv
+  id: string              // allowlisted detector id: "muse", "dots" (the ChatGPT app) or "grok"
+  bundlePresent: boolean  // app bundle path or bundle id matched; muse and dots by the app's own bundle id only
+  processRunning: boolean // process name matched (muse and dots: that same app's executable), never argv
 }
 ```
 
@@ -164,7 +166,7 @@ interface HostedAgentProbe {
 | `download_reveal` | `{ request: { fileName: string } }` | `void` \| error | Shows one saved file in Finder (`open -R`; Windows/Linux open the folder). The name is a bare file name resolved inside the Downloads folder; both are canonicalised and the file must be a regular file (not a symlink, wherever it points) that is a direct child. Errors: `refused: …`, `missing`, `failed`. |
 | `download_open` | `{ request: { fileName: string } }` | `void` \| error | Opens one saved file with its default application, by the same resolution as `download_reveal`. Refused (`refused: this kind of file is not opened from here`) for extensions whose handler runs or installs what it is given (`.command`, `.terminal`, `.pkg`, `.mobileconfig`, `.jar`, scripts, `.exe`, local `.html`/`.svg`, …; closed list `NOT_OPENED_EXTENSIONS` in `downloads.rs`): those can still be revealed. |
 | `download_folder_open` | — | `void` \| error | Opens the Downloads folder itself. No argument. |
-| `detect_hosted_agents` | — | `HostedAgentProbe[]` | Passive allowlist only (app bundle path, bundle id, process name). Never scans ports. Empty-flags, not an error, when nothing matches. Desktop only. |
+| `detect_hosted_agents` | — | `HostedAgentProbe[]` | Passive allowlist only (app bundle path, bundle id, process name): Muse (`com.meta.endo`), dots (`com.openai.codex`, not the older `com.openai.chat`) and Grok Bot (#8092). What it finds stays on this Mac: no request, log or error report carries it. Never scans ports. Empty-flags, not an error, when nothing matches. Desktop only. |
 | `detect_local_harnesses` | — | `{ id: "claude" \| "codex" \| "grok" \| "antigravity", installed: boolean, auth: "logged_in" \| "needs_login" \| "unknown" }[]` | Finds four allowlisted CLIs on the inherited PATH plus fixed install folders (no login-shell probe): `claude` and `codex` run only `claude auth status` / `codex login status` by absolute path, no shell, fixed arguments, 6 s limit each (in parallel), exit code only (0 = logged in, CLI ran and exited non-zero = needs login, missing/failed to start/permission denied/126·127/signal/timed out = unknown); `grok` (Grok Build) and `antigravity` (Antigravity, executable `agy`) check PATH presence only with zero status commands executed (`auth` is always `unknown`). stdout/stderr are discarded, credential files and auth env values are never opened (ADR-0190 D3-a·D3-b, ADR-0191 D2, ADR-0228 D1·로1 and its 2026-12-10 amendment, #2813, #6494, #7187). Desktop only. |
 | `app_version` | — | `string` | The running build, e.g. `0.1.0-next.1`. |
 | `updater_check` | — | `AvailableUpdate \| null` \| error | `null` = already newest. **Rejects** on a failed check; see below. A build without the channel flag (local, dev, debug, `--public` DMG) never asks the feed and rejects with the closed code `updater_disabled` — not `null`, so it is never shown as up to date (#5661). |
@@ -186,6 +188,16 @@ interface HostedAgentProbe {
 | `agent_port_replace_credential` | `{ request: { agentId, credential } }` | `boolean` | ADR-0193 D16: after the owner's `confirm`, the active credential replaces the stored one. No CLI command. `false` when the app made no entry for that agent. |
 | `agent_port_retire_legacy` | — | `{ outcome: "already_done"\|"cleaned"\|"pending"\|"gave_up", removedMcp: boolean }` | #3567 (ADR-0198 증보 1 D2 4): the one-time cleanup of what the old app registered. Runs `claude mcp remove --scope user oort` **only** when a store entry carries the `added` mark and that agent owns the `oort` slot (a hand-made `oort` entry is left alone), then deletes every store entry and writes the marker `legacy-retired-v1` so it never runs again. A failing `remove` keeps the entries and retries on the next launch, three launches at most. Granted by `capabilities/agent-port.json`. Desktop only. |
 | `agent_port_disconnect` | `{ request: { agentId } }` | `boolean` | Deletes the app's entry and runs `claude mcp remove --scope user oort` **only** when the app added the setting itself (the entry's `added` mark); a hand-made `oort` entry is left alone. |
+| `repo_attach_list` | — | `Listed` | What is attached on this Mac (#8080, ADR-0190 D3-l to D3-q; the section below). Runs `oort attached --json` once. The shapes and every closed word are in `src-tauri/tests/fixtures/repo_attach.json`, which both sides' tests read. Granted only by `capabilities/repo-attach.json` (main webview, local origin, macOS). |
+| `repo_attach_prepare` | `{ request: { tool: "claude_code"\|"codex", folder, projectId } }` | `{ outcome: "ready", prepared, reach, rows }` \| `{ outcome: "blocked", reason }` | Everything that can stand in the way, before the page asks the server for a connection. Runs the read and none of the four. |
+| `repo_attach_hold` | `{ request: { prepared, connectionId, workspaceId, memberId, value } }` | `boolean` | The value of the connection that was just made, once. Kept in memory. `false`: not taken, and the page ends the connection. |
+| `repo_attach_run` | `{ request: { prepared }, onStep: Channel<{ step, state, line }> }` | `Answer` | 「붙이기」 and 「다시」. |
+| `repo_attach_detach` | `{ request: { connectionId } }` | `Answer` | 「떼기」. |
+| `repo_attach_stop` | — | `void` | The pane was closed: what runs is ended and nothing more is started. The value stays for 「다시」. |
+| `repo_attach_forget` | — | `void` | Signed out, or another account: the values go. |
+| `repo_attach_codex_placed` | — | `boolean` | The lines for Codex were copied and their window closed. |
+| `repo_attach_leftovers` | — | `{ workspaceId, memberId, connectionId }[]` | Asked at sign-in: connections to end with this person's session. Runs the read only when one is written down. |
+| `repo_attach_ended` | `{ request: { connectionId } }` | `boolean` | That one is over on the server. |
 | `harness_profile_list` | — | `{ harness: "claude"\|"codex", label: string }[]` | Account profile folders (ADR-0191 D1, ADR-0190 D3-f, #2878) under `~/Library/Application Support/oort/profiles/<harness>/<label>/`: folder names only (real directories, valid labels), nothing inside is opened. Granted only by `capabilities/harness-profile.json` (main webview, local origin). Desktop only. |
 | `harness_profile_create` | `{ profile: { harness, label } }` | `void` \| error | Makes a new empty profile folder (0700), one step at a time from `oort` down, refusing a symlink at any step and an existing label. Label: 1–32 characters, no `/` `\` `:`, control or invisible character, no leading dot or edge space. |
 | `harness_profile_status` | `{ profile: { harness, label } }` | `LocalHarnessProbe` \| error | `detect_local_harnesses`' status command for that one profile folder (its variable set, the rest of the environment as for the probe). |
@@ -194,6 +206,7 @@ interface HostedAgentProbe {
 | `pty_resize` | `{ id, cols, rows }` | `void` \| error | Same bounds as spawn. |
 | `pty_kill` | `{ id }` | `void` \| error | SIGHUP to every process in the session (each job's group included), SIGKILL 0.5 s later to what is left. The exit arrives on `onExit`. App exit (`RunEvent::Exit`) does this for every session. |
 | `pty_ack` | `{ id, bytes }` | `void` \| error | The page drew `bytes` more output of session `id` (flow control, see `pty_spawn`). Batch it (e.g. every 64 KiB or 16 ms): one ack per output chunk costs an IPC round trip per ~1 KiB (#2824 R1 smoke: per-chunk acks took the app to ~700 MB RSS on 200 MB of output; batched acks held it at ~110 MB). |
+| `pty_in_front` | `{ id }` | `bool` \| error | Is a program running in front of session `id`'s shell (#8126)? One `tcgetpgrp`; it does not say which program, and there is no write next to it. The page asks before ending a session: an idle shell closes at once. An error means the terminal did not say, and the page then asks the person. |
 | `work_host_status` | — | `LocalWorkHostStatus` \| error | This Mac as a work host (ADR-0188 D2 · R1, #2778). `{ sidecar, registered: {hostId, workspaceId, ownerMemberId, serverUrl} \| null, running, heartbeat: {lastOkAtMs, failing} \| null, adapters: [{key, executable, found}], workFolder, displayNameSuggestion }`. `sidecar` is true only for a Mach-O `momo-workd` next to the app executable. `heartbeat` comes from workd over the control socket and only when the socket's peer pid is the child this app started. macOS only (`capabilities/work-host.json`); other desktops answer `unsupported_platform`. |
 | `work_host_register` | `{ request: { serverUrl, workspaceId, displayName, accessToken } }` | `LocalWorkHostStatus` \| error code | Writes `<app data>/work-host/workd.json` (0600, folder 0700): the server origin, workspace, name, `~/oort-work` as the one allowed folder, and the ACP adapters found on the search PATH (`claude-agent-acp`, `codex-acp`; none found = `no_acp_adapter`). Runs `momo-workd register --token-stdin --sign-stdin` with the token as **one line on that child's stdin** (never argv, env, a file or a log; another same-user process can read a running child's environment but not its stdin). **Root-key signature (#3120, ADR-0146 D-8):** once the child has made its host key it prints one JSON line asking for the workspace root key's `host_register` signature; the shell answers on the same pipe after a native dialog that shows the host key (fingerprint plus every character), the whole host id and the label, then Touch ID. The workspace and the label are the shell's own; the child supplies only its public key, and a page never reaches this path (`device_key_sign_control` still refuses `host_register`). With no root key bound for the workspace the registration goes unsigned and the server's `MOMO_HOST_REGISTER_SIGNATURE_REQUIRED` decides (403 `device_signature_required` when on). Then `work_host_start`. `http://` is accepted for a loopback server in debug builds only. One registration at a time. Error codes: `sidecar_missing`, `already_registered`, `server_url_invalid`, `workspace_id_invalid`, `display_name_invalid`, `not_signed_in`, `timeout` (90 s), `register_failed: <workd's last stderr line>`. |
 | `work_host_start` | — | `LocalWorkHostStatus` \| error | `momo-workd run --config … --control-socket <app data>/work-host/workd.sock` as the app's child (env cleared to HOME/USER/LOGNAME/SHELL/TMPDIR/LANG/PATH), with a new control secret as the one line on its stdin (#5619). Debug builds add `--dev-key-file` and `--dev-unsigned-peer`; release builds never do. Also run at app start when registered; the child is stopped at app exit. |
@@ -596,8 +609,8 @@ request without them and does not start without the stdin line.
 
 Signing and notarization (owner approval per build, M7): `publish_next_build.sh`
 signs inside out — the helper with the workd profile embedded and
-`Entitlements.workd.plist`, then the outer app with its profile and
-`Entitlements.app.plist` (no `--deep`) — and checks both with
+`Entitlements.workd.plist`, the `oort` tool (below), then the outer app with its
+profile and `Entitlements.app.plist` (no `--deep`) — and checks workd and the app with
 `check_provisioning_profile.sh --verify-app … --workd-profile …` and
 `build_workd_sidecar.sh --verify-bundle … --require-signed`. Notarization covers
 the whole app. Checks, read only:
@@ -611,6 +624,70 @@ scripts/desktop/build_workd_sidecar.sh --dry-run-sign <oort.app>   # prints the 
 helper's embedded profile (workd launches), the helper creating and reading the
 ThisDeviceOnly host key without `errSecMissingEntitlement` (-34018), and workd
 accepting the signed app on the control socket.
+
+## The `oort` command-line tool (#8080, ADR-0190 D3-o, ADR-0216 D11)
+
+The app carries `oort` (`server-rust/bins/oort-cli`) as a second helper bundle,
+`oort.app/Contents/Helpers/oort-cli.app/Contents/MacOS/oort`. `cargo tauri build`
+builds it with `scripts/desktop/build_oort_cli_helper.sh`, right after workd.
+
+**The path and the identifier `app.momo.desktop.cli` do not change.** The path is
+written into people's coding-tool settings, and a keychain item is bound to the
+signature of the program that wrote it. The identifier is not the app's: workd
+knows the app by its identifier.
+
+- No entitlements and no provisioning profile (it uses the login keychain).
+  Hardened runtime from the first ad-hoc seal on.
+- `src-tauri/src/bundled_oort.rs` works the path out from the app's own
+  executable. PATH, environment variables, settings and the webview have no say,
+  and there is no debug override. It refuses the tool when the app was moved while
+  running, when macOS runs the app from its read-only temporary place or it was
+  opened inside a disk image, and when the path breaks the D3-h rule.
+- 「명령줄 도구 설치」 in the app menu links that file as `~/.local/bin/oort`. It
+  asks for no password, replaces nothing that has the name, and edits no shell file.
+  There is no command for it: the webview cannot reach it.
+- `cargo tauri dev` runs outside a bundle, so there is no tool and no menu item.
+
+`publish_next_build.sh` signs it between workd and the outer app. Checks, read only
+(all but the team are held on an ad-hoc bundle too: identifier, seal, hardened
+runtime, no entitlements, the app's architectures, `--version`):
+
+```sh
+scripts/desktop/build_oort_cli_helper.sh --verify-bundle <oort.app> [--require-signed]
+bash scripts/tests/test_oort_cli_helper.sh   # what the check refuses, and the publish script's signing order
+```
+
+**runtime-unverified** until an owner-approved signed build: the Developer ID
+signature and notarization with this helper inside, and whether macOS asks before
+the tool reads its keychain items after an update.
+
+## Attaching a repository (#8080, ADR-0190 D3-l to D3-q)
+
+`src-tauri/src/repo_attach/` runs, for the person who pressed the button, what they
+would have typed. It is no terminal: no PTY, no shell, nothing typed reaches a
+program, and of what a program prints only the fields of one JSON document are read.
+
+- **Four commands and one read**, spelled out in `COMMANDS` and `LIST`. Only the
+  button of the attaching window, 「다시」 and 「떼기」 lead to them. The page names a
+  tool, a folder, a project and numbers; a request with anything else is refused.
+- **The value** comes in once and leaves once, on the standard input of `oort login`.
+  It is in memory only, and goes when the folder is attached or detached, at
+  sign-out, on another account, when the page loads again and when the app ends.
+- **`~/Library/Application Support/oort/repo-attach/notes.json`** (0600) has no
+  secret: the connections still to be ended on the server, and which `oort` was put
+  into Claude Code and Codex. The page ends the connections, because only it has the
+  person's session (`clients/web/src/features/projects/repoAttach/`).
+- An `oort` entry of Claude Code that has no note here is the person's own and is not removed.
+- `momo-desktop me …` (the header helper of D3-j, never shipped) prints `{}` and ends.
+
+`cargo test` uses a made-up `oort` and `claude`. Once through with the real tool and a
+server that stands in for ours (never with a tool built without `test-places`: that
+one uses the account's home and keychain):
+
+```sh
+(cd server-rust && cargo build -p oort-cli --features test-places)
+OORT_ATTACH_TEST_TOOL=<target>/debug/oort cargo test --lib the_real_oort -- --ignored
+```
 
 ## Device key, the R2 root (#3025)
 

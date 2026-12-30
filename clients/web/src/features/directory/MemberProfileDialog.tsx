@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { ArrowRight, AtSign, Check, Copy, Flag, Mail, MessageSquare, Moon, SlidersHorizontal, UserRound, X } from "lucide-react";
-import { defaultIdentityStatusKey } from "@momo/core/features/workspace/avatar";
+import { defaultIdentityStatusKey, isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import { uuidEq, type RosterMember, type WorkspaceMemberLifecycle } from "@momo/core/lib/api";
 import {
   assignableWorkspaceRoles,
@@ -56,6 +56,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { agentOwnerBadge, isPersonalClassifiedAgent } from "@momo/core/features/agents/agentOwner";
 import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { AI_CONNECT_HUB_PATH } from "@momo/core/features/commands/registry";
 import { myPersonalAgent } from "@/features/work/personalAgentCalling";
@@ -249,7 +250,17 @@ function MembershipChip({ member }: { member: RosterMember }) {
   );
 }
 
-function ProfileHero({ member: shown, removed, t }: { member: RosterMember; removed: boolean; t: Format }) {
+function ProfileHero({
+  member: shown,
+  removed,
+  personalBadge,
+  t,
+}: {
+  member: RosterMember;
+  removed: boolean;
+  personalBadge: string | null;
+  t: Format;
+}) {
   // 내보낸 사람은 이 워크스페이스에 더는 없다: 접속 점·낱말을 세우지 않는다(검수 r1 M5 — 코어 `humanPresenceDot` 은 활성이
   // 아닌 사람에게 점이 없다). 칩은 세우지 않는다(「삭제됨」으로 말하지 않는다 — 결과 문장이 말한다).
   const member: RosterMember = removed ? { ...shown, status: "deleted" } : shown;
@@ -290,6 +301,7 @@ function ProfileHero({ member: shown, removed, t }: { member: RosterMember; remo
         <p className="min-w-0 max-w-full break-all text-body text-ink-muted" data-testid="member-profile-handle">
           @{member.handle}
           {kindWord ? ` · ${kindWord}` : ""}
+          {personalBadge ? ` · ${personalBadge}` : ""}
         </p>
         {declared || custom ? (
           <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta text-ink-muted">
@@ -354,11 +366,27 @@ function IconAction({
   );
 }
 
-function InfoGroup({ member, email, owner, onlyMine, t }: { member: RosterMember; email: string | null; owner: RosterMember | null; onlyMine: boolean; t: Format }) {
+function InfoGroup({
+  member,
+  email,
+  ownerName,
+  personalBadge,
+  onlyMine,
+  t,
+}: {
+  member: RosterMember;
+  email: string | null;
+  ownerName: string | null;
+  personalBadge: string | null;
+  onlyMine: boolean;
+  t: Format;
+}) {
   const emailCopy = useClipboardCopy(email ?? "");
   const isAgent = member.kind === "agent";
   const asleepKey = defaultIdentityStatusKey(member);
-  if (email === null && !isAgent) return null;
+  // 팀이 함께 쓰는 코메토에는 주인이 없다(#8092).
+  const ownable = isAgent && !isDefaultIdentity(member);
+  if (email === null && !ownable && asleepKey === null) return null;
   // 묶음 상자 자체가 `dl` 이다(`dl > div > dt + dd`). 감싸는 `display: contents` 는 WebKit 에서 목록 뜻을 잃을 수 있다.
   return (
     <Group as="dl" testId="member-profile-info">
@@ -381,7 +409,7 @@ function InfoGroup({ member, email, owner, onlyMine, t }: { member: RosterMember
             </dd>
           </div>
         ) : null}
-        {isAgent ? (
+        {ownable ? (
           <div className={ROW_CLASS}>
             <dt className="flex shrink-0 items-center text-ink-muted">
               <UserRound aria-hidden="true" className="size-4" />
@@ -390,9 +418,11 @@ function InfoGroup({ member, email, owner, onlyMine, t }: { member: RosterMember
             <dd className="min-w-0 flex-1 break-keep text-body text-ink" data-testid="member-profile-owner">
               {onlyMine
                 ? t("timeline.emptyChannel.dmDetailOnlyMe")
-                : owner
-                  ? t("directory.profile.ownerLine", { name: owner.displayName })
-                  : t("directory.profile.ownerUnknown")}
+                : personalBadge !== null
+                  ? personalBadge
+                  : ownerName !== null
+                    ? t("directory.profile.ownerLine", { name: ownerName })
+                    : t("directory.profile.ownerUnknown")}
             </dd>
           </div>
         ) : null}
@@ -874,8 +904,16 @@ function ReadyProfile({
   const onlyMine = myPersonalAgent(member, session.member.id) !== null;
   const owner =
     member.kind === "agent"
-      ? memberFor(directory, member.ownerHumanId)
+      ? memberFor(directory, member.ownerHumanId ?? member.owner?.id)
       : null;
+  const ownerName = owner?.displayName.trim() || member.owner?.displayName.trim() || null;
+  const personalOwner =
+    member.kind === "agent" &&
+    isPersonalClassifiedAgent(member) &&
+    uuidEq(member.ownerHumanId ?? member.owner?.id, session.member.id);
+  const personalBadge = personalOwner
+    ? agentOwnerBadge(member, directory, session.member.id, t("hostedAgents.invite.scopePersonal"))
+    : null;
   const viewer = memberFor(directory, session.member.id);
   const viewerRole = viewer?.role;
   const assignable = assignableWorkspaceRoles(viewerRole, session.member.id, member);
@@ -1084,7 +1122,7 @@ function ReadyProfile({
           aria-hidden={resetUp || undefined}
           data-testid="member-profile-scroll"
         >
-          <ProfileHero member={member} removed={removed} t={t} />
+          <ProfileHero member={member} removed={removed} personalBadge={personalBadge} t={t} />
           <div className="grid min-w-0 grid-cols-1 grid-rows-1" data-testid="member-profile-frame">
             <div
               className={cn("col-start-1 row-start-1 flex min-w-0 flex-col gap-6", underHero && "invisible")}
@@ -1172,7 +1210,14 @@ function ReadyProfile({
                 />
               )}
 
-              <InfoGroup member={member} email={email} owner={owner} onlyMine={onlyMine} t={t} />
+              <InfoGroup
+                member={member}
+                email={email}
+                ownerName={ownerName}
+                personalBadge={personalBadge}
+                onlyMine={onlyMine}
+                t={t}
+              />
 
               {member.kind === "agent" && (
                 <AgentTeamMemoryProfileRow

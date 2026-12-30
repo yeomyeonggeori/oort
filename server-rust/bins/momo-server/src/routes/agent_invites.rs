@@ -576,7 +576,34 @@ fn classification_of(invite: &AgentInvite) -> momo_agent::AgentClassification {
     }
 }
 
+/// The products a person can pick for the face (ADR-0193 D28). Told to the app (`workspace.hostedAgentProducts`):
+/// a server without the key refuses the field, so an app sends it only where the server names it.
+pub const PRODUCTS: [&str; 5] = ["muse", "dots", "grokbot", "pickle", "hermes"];
+
+// Only the invite maker's selection can set the face.
+fn parse_product(value: Option<&Value>) -> Result<Option<&'static str>, InviteRefusal> {
+    let Some(value) = value else { return Ok(None) };
+    PRODUCTS
+        .into_iter()
+        .find(|product| value.as_str() == Some(*product))
+        .map(Some)
+        .ok_or_else(|| invalid("unknown product"))
+}
+
+fn renew_product(bytes: &[u8]) -> Result<Option<&'static str>, InviteRefusal> {
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    let object: serde_json::Map<String, Value> =
+        serde_json::from_slice(bytes).map_err(|_| invalid("the body must be a JSON object"))?;
+    if object.keys().any(|key| key != "product") {
+        return Err(invalid("the body accepts product only"));
+    }
+    parse_product(object.get("product"))
+}
+
 struct CreateInput {
+    product: Option<&'static str>,
     display_name: String,
     handle: String,
     /// Whose agent it will be: the team's, or its maker's own.
@@ -591,7 +618,8 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
     let object = value
         .as_object()
         .ok_or_else(|| invalid("the body must be a JSON object"))?;
-    const KEYS: [&str; 5] = [
+    const KEYS: [&str; 6] = [
+        "product",
         "displayName",
         "handle",
         "approvedScopes",
@@ -600,7 +628,7 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
     ];
     if object.keys().any(|key| !KEYS.contains(&key.as_str())) {
         return Err(invalid(
-            "the body accepts displayName, handle, approvedScopes, isMyAssistant and classification only",
+            "the body accepts displayName, handle, approvedScopes, isMyAssistant, classification and product only",
         ));
     }
     let text = |key: &str| object.get(key).and_then(Value::as_str);
@@ -641,6 +669,7 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
             .ok_or_else(|| invalid("classification must be team or personal"))?,
     };
     Ok(CreateInput {
+        product: parse_product(object.get("product"))?,
         display_name: requested_display_name(display_name)?,
         handle: requested_handle(handle)?,
         classification,
@@ -773,8 +802,14 @@ pub async fn create(
                 {
                     close_in_tx(conn, &overdue, overdue.overdue_end()).await?;
                 }
-                let connection_id =
-                    create_invite_connection_in_tx(conn, workspace_id, agent.id, member_id).await?;
+                let connection_id = create_invite_connection_in_tx(
+                    conn,
+                    workspace_id,
+                    agent.id,
+                    member_id,
+                    input.product,
+                )
+                .await?;
                 write_connection_created_audit(
                     conn,
                     workspace_id,
@@ -1065,7 +1100,7 @@ pub async fn renew(
         .await,
     )?;
     open_switches(&state)?;
-    require_empty_body(&body)?;
+    let product = renew_product(&body)?;
     let (invite, code) = settle(
         "agent_invites.renew",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -1146,8 +1181,13 @@ pub async fn renew(
                         .await?;
                     }
                 }
-                if !reopen_invite_connection_in_tx(conn, workspace_id, previous.connection_id)
-                    .await?
+                if !reopen_invite_connection_in_tx(
+                    conn,
+                    workspace_id,
+                    previous.connection_id,
+                    product,
+                )
+                .await?
                 {
                     return Err(DbError::from(sqlx::Error::RowNotFound));
                 }

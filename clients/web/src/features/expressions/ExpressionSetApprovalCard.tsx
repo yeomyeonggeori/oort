@@ -61,7 +61,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return rows;
 }
 
-export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentApprovalCard; set: ExpressionSetApproval | null; result: ExpressionSetResult | null }) {
+export function ExpressionSetApprovalCard({ card, set, result, agentName }: { card: AgentApprovalCard; set: ExpressionSetApproval | null; result: ExpressionSetResult | null; /** 세트를 올린 팀 AI의 지금 이름. */ agentName: string }) {
   const { store, offline } = useExpressions();
   const formatMessage = useFormatMessage();
   const remembered = useSettledApproval(card.approvalId);
@@ -176,7 +176,7 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
     } finally { lock.current = false; setBusy(false); }
   }
 
-  if (!store) return <p className="text-body">{formatMessage("expressions.set.unreadable")}</p>;
+  if (!store) return <p className="text-body">{formatMessage("expressions.set.unreadable", { agent: agentName })}</p>;
   const title = usable?.title ?? card.title;
   const shownResult = localResult ?? result;
   const resultRef = shownResult ? expressionSetResultRef(shownResult) : null;
@@ -192,7 +192,7 @@ export function ExpressionSetApprovalCard({ card, set, result }: { card: AgentAp
       {summary !== null && pending && <p className="text-meta text-ink-muted" data-numeric data-testid="expression-set-summary">{summary}</p>}
     </header>
     {pending && usable === null && <>
-      <p role="alert" className="text-body" data-testid="expression-set-unreadable">{formatMessage("expressions.set.unreadable")}</p>
+      <p role="alert" className="text-body" data-testid="expression-set-unreadable">{formatMessage("expressions.set.unreadable", { agent: agentName })}</p>
       <div className="flex justify-end">
         <Button type="button" variant="secondary" disabled={blocked} onClick={() => { void decide(false); }} data-testid="expression-set-decline">{formatMessage("expressions.set.decline")}</Button>
       </div>

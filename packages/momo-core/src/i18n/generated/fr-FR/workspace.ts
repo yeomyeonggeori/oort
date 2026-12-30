@@ -19,6 +19,12 @@ export const catalog: MessageCatalog = {
       "value": "Les autres personnes rejoignent avec un lien d'invitation. « Se connecter » demande votre mot de passe une fois."
     }
   ],
+  "workspace.add.createTitle": [
+    {
+      "type": 0,
+      "value": "Créer un espace de travail"
+    }
+  ],
   "workspace.add.emailHint": [
     {
       "type": 0,
@@ -53,6 +59,12 @@ export const catalog: MessageCatalog = {
       "value": "L'e-mail que vous utiliserez dans cet espace de travail."
     }
   ],
+  "workspace.add.joinField": [
+    {
+      "type": 0,
+      "value": "Adresse ou lien d’invitation"
+    }
+  ],
   "workspace.add.joinPasswordHint": [
     {
       "type": 0,
@@ -63,6 +75,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Rejoindre et se connecter"
+    }
+  ],
+  "workspace.add.joinTitle": [
+    {
+      "type": 0,
+      "value": "Rejoindre avec une invitation"
     }
   ],
   "workspace.add.linkBody": [
@@ -117,6 +135,12 @@ export const catalog: MessageCatalog = {
       "value": "Serveur"
     }
   ],
+  "workspace.add.signInExample": [
+    {
+      "type": 0,
+      "value": "ex. : my-team"
+    }
+  ],
   "workspace.add.signInLead": [
     {
       "type": 0,
@@ -135,10 +159,34 @@ export const catalog: MessageCatalog = {
       "value": "Nom en anglais"
     }
   ],
+  "workspace.add.title": [
+    {
+      "type": 0,
+      "value": "Ajouter un espace de travail"
+    }
+  ],
   "workspace.add.workspaceHint": [
     {
       "type": 0,
       "value": "Le nom en anglais choisi à la création. L'ID de l'espace de travail fonctionne aussi."
+    }
+  ],
+  "workspace.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "workspace.create.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Seul l’opérateur de ce serveur peut créer un espace de travail."
+    }
+  ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "Créer l’espace de travail"
     }
   ],
   "workspace.delegate.actionNew": [
@@ -517,6 +565,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Par exemple : Corriger le bug de connexion"
+    }
+  ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", avec "
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    }
+  ],
+  "workspace.menu.fallbackTitle": [
+    {
+      "type": 0,
+      "value": "Espace de travail"
+    }
+  ],
+  "workspace.menu.phoneHeading": [
+    {
+      "type": 0,
+      "value": "Espace de travail "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.rail.addressCopied": [

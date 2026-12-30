@@ -135,13 +135,12 @@ describe("#5577 — 정착한 턴 기록(제공자 전환 줄·기억 영수증)
   });
 });
 
-describe("#5577 — 도우미 답의 꼬리(「팀 AI · 모델」·찾아본 것·출처)", () => {
-  it("에이전트가 쓴 도우미 답은 칩과 꼬리가 그대로다", () => {
+describe("#5577 — 도우미 답의 꼬리(찾아본 것·출처)", () => {
+  it("에이전트가 쓴 도우미 답은 꼬리가 그대로다", () => {
     const meta = teamAiReplyMetaFor(msg(HELPER_ANSWER), undefined, "agent");
-    expect(meta?.modelChip).toBe("팀 AI · Claude Sonnet 4.5");
     expect(meta?.toolsLine).toBe("찾아본 것: 웹 검색");
     expect(meta?.citations.map((item) => item.host)).toEqual(["example.com"]);
-    expect(parseTeamAiReplyMeta(HELPER_ANSWER, undefined, "agent")?.modelChip).toBe(meta?.modelChip);
+    expect(parseTeamAiReplyMeta(HELPER_ANSWER, undefined, "agent")).toEqual(meta);
   });
 
   it("사람이 같은 값을 쓰면, 또는 작성자를 모르면 아무것도 없다", () => {

@@ -1,3 +1,4 @@
+import {captureSlotGeneration} from '../../storage/secureSession';
 import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   ApiError,
@@ -561,8 +562,10 @@ export function useChannelRowActions(
       target.held?.().messageIds ?? [],
     );
     setDmLeave({...step, pending: true, error: null});
+    const holds = captureSlotGeneration();
     void leaveDm(workspaceId, channelId, seenSeq)
       .then(() => {
+        if (!holds()) return;
         // 서버는 끝났다(204). 정리는 화면이 사라졌어도 돈다(머리말 4).
         runDmLeaveCleanup(
           phoneDmLeaveCleanupPort({client, workspaceId, selfMemberId, threadRootIds}),
@@ -576,6 +579,7 @@ export function useChannelRowActions(
         onLeft?.(channelId);
       })
       .catch(cause => {
+        if (!holds()) return;
         const failure = settleDmLeaveFailure(workspaceId, cause);
         if (failure === 'missing') {
           // 404 = 이미 나갔거나 없는 대화. 다시 눌러도 같은 답이라 나간 것과 같게 정리하고 시트를 닫는다 - 문장 없이(웹·채널 나가기와 같다).

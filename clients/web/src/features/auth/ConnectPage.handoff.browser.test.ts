@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
 // 로그인 화면의 첫 그림 전 초점과, 데스크탑에서 다른 서버로 가는 길 (#5785): 진짜 앱을 진짜 엔진에서.
@@ -24,7 +20,6 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 // 서버가 바뀔 때 비밀번호를 비우지 않으면 본문 단정이 붉다(사보타주 표는 인계). 엔진이 없으면 건너뛴다(다른 브라우저 시험과 같은 규약).
 // =============================================================================
 
-const WEB_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const CODE_B = "Q".repeat(24);
 const B = "https://next.example.com";
 const LINK_B = `${B}/?code=${CODE_B}`;
@@ -40,47 +35,36 @@ const A_SHAPES = [
 
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
-let server: ViteDevServer | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-connect-handoff-vite-"));
-  server = await createServer({
-    root: WEB_ROOT,
-    cacheDir,
-    logLevel: "silent",
-    server: { host: "127.0.0.1", port: 0, strictPort: false, hmr: false },
-  });
-  await server.listen();
-  const address = server.httpServer!.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
-  // 개발 서버를 한 번 데운다: 차가운 첫 열기는 의존성 묶기 · 변환에 CI 러너에서 10초 넘게 걸리고, 새 의존성을 찾으면 쪽을 다시 읽는다.
-  // 시험이 재는 것은 첫 프레임의 초점이지 첫 열기의 시간이 아니므로, 그 비용은 여기서 치르고 시험은 데워진 서버에서 연다(#7022).
-  const warm = await rigs[0]!.browser.newContext({ serviceWorkers: "block" });
-  try {
-    await warm.route("**/*", (route) => {
-      const url = new URL(route.request().url());
-      if (url.origin === origin && !url.pathname.startsWith("/v1") && url.pathname !== "/healthz") return route.continue();
-      return route.fulfill({ status: 401, headers: { "content-type": "application/json" }, body: "{}" });
-    });
-    const page = await warm.newPage();
-    await page.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
-    await page.getByTestId("connect-entry").waitFor({ state: "visible", timeout: 150_000 });
-  } finally {
-    await warm.close();
+  spa = await acquireSpaOrigin({ logLevel: "silent" });
+  origin = spa.origin;
+  for (const engine of ENGINES) rigs.push({ engine, browser: await acquireBrowser(engine) });
+  if (!spa.isDist) {
+    // 개발 서버일 때만 차가운 첫 열기(의존성 묶기 · 변환)를 미리 치른다(#7022).
+    const warm = await rigs[0]!.browser.newContext({ serviceWorkers: "block" });
+    try {
+      await warm.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin === origin && !url.pathname.startsWith("/v1") && url.pathname !== "/healthz") return route.continue();
+        return route.fulfill({ status: 401, headers: { "content-type": "application/json" }, body: "{}" });
+      });
+      const page = await warm.newPage();
+      await page.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
+      await page.getByTestId("connect-entry").waitFor({ state: "visible", timeout: 150_000 });
+    } finally {
+      await warm.close();
+    }
   }
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  await server?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
-});
+  await spa?.close();
+}, 60_000);
 
 type Call = { host: string; path: string; method: string; body: string };
 type Frame = { field: string | null; active: string | null };

@@ -4,7 +4,8 @@
 //
 // 이 게이트가 지키는 것(감사 문서 §8의 화면 몫):
 //   A 실시간만 끊김: 1초 안은 침묵, 1초부터 「연결 중」(단추 없음), 10초부터 「끊김」(단추 있음) — 그리고
-//     그 내내 보내기와 승인이 **열려 있다**(결정 ③). 다시 연결을 누르면 붙고 2초 「다시 연결됐어요」.
+//     그 내내 보내기와 승인이 **열려 있다**(결정 ③). 다시 연결을 누르면 그 누름이 새 연결을 열고, 붙으면 2초 「다시 연결됐어요」.
+//     앱은 누르지 않아도 스스로 다시 잇는다. 어느 쪽이 연 것인지 가르지 못한 회차는 다시 만들고, 세 번 못 가르면 「재지 않음」(종료 코드 3)이다.
 //   B 기기 오프라인: 즉시 「오프라인」(단추 없음, 마크 정지), 보내기가 막히고 초안은 남는다. 입력창 위 줄과 승인 줄이
 //     「오프라인이라 …」를 말한다(#5239).
 //   C 서버에 닿지 못함: 서로 다른 요청 3건이 실패하면 카드(단추 있음), 보내기가 막힌다. 응답 한 건에 풀린다. 입력창 위
@@ -20,6 +21,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import {
   CHANNELS,
@@ -47,6 +49,9 @@ function koLine(key) {
 const textOf = async (locator) => ((await locator.textContent()) ?? "").replace(/\s+/g, " ").trim();
 
 const results = [];
+const unmeasured = [];
+/** 거절된 자동 시도 뒤 이만큼은 앱이 스스로 다시 잇지 않는다(`longestBackoff` 를 켜면 「끊김」이 선 뒤의 간격이 8.5초부터다). */
+const OWN_MS = 8_000;
 /** 목록 열 접기(⌘B / Ctrl+B)의 수식 키는 브라우저가 알리는 플랫폼을 따른다(Playwright는 실행 호스트 그대로다). */
 const TOGGLE_LIST = `${process.platform === "darwin" ? "Meta" : "Control"}+b`;
 
@@ -91,6 +96,34 @@ async function trySend(page, backend, text) {
   return backend.state.sends.length - before;
 }
 
+/** 스스로 다시 잇는 간격(0.5초 × 2ⁿ 안에서 무작위)을 늘 가장 길게 한다. */
+const longestBackoff = (page) => page.evaluate(() => void (Math.random = () => 0.999999));
+
+/**
+ * 「지금 다시 연결」을 누르고, 그 누름이 연 연결을 답 없이 붙잡은 채 돌려준다. 서버는 누를 때까지 계속 거절한다. 자동 시도가 막 거절된 뒤에 눌러,
+ * 다음 자동 시도보다 먼저 온 연결만 누름의 것으로 친다. 누르는 데 오래 걸려 가르지 못한 회차는 다시 만든다(세 번까지, 그 뒤에는 거짓).
+ */
+async function pressReconnect(page, backend) {
+  const { state } = backend;
+  await page.evaluate(() => addEventListener("click", () => (window.__pressedAt = Date.now()), true));
+  for (let round = 1; round <= 3; round += 1) {
+    await waitTone(page, "down", 20_000); // 앞 회차에서 눌렸으면 다시 10초를 센다
+    const seen = state.attempts;
+    await until(() => state.attempts > seen, "앱이 스스로 다시 잇는 시도", { timeout: 40_000 });
+    const refusedAt = state.attemptAt;
+    backend.socket("hold");
+    await page.getByTestId("connection-card-action").click();
+    const pressedAt = await page.evaluate(() => window.__pressedAt);
+    while (state.attemptAt < pressedAt && Date.now() < refusedAt + OWN_MS) await sleep(25);
+    if (state.attemptAt >= pressedAt && state.attemptAt < refusedAt + OWN_MS) return true;
+    check(pressedAt > refusedAt + OWN_MS / 2, `누른 뒤 ${OWN_MS - (pressedAt - refusedAt)}ms 안에 새 연결을 열지 않았다`);
+    console.log(`[A] 누름을 못 잼(${round}번째): 자동 시도 뒤 ${pressedAt - refusedAt}ms 만에 눌렸다`);
+    backend.socket("refuse");
+    backend.dropSockets();
+  }
+  return false;
+}
+
 async function scenarioRealtimeOnly(browser) {
   const { context, backend, page } = await fresh(browser);
   try {
@@ -98,6 +131,7 @@ async function scenarioRealtimeOnly(browser) {
     await sleep(6_000); // 붙은 지 5초가 지나야 첫 틈이 풀린다
     check((await card(page).count()) === 0, "정상일 때 카드가 서 있다(건강은 침묵)");
 
+    await longestBackoff(page);
     backend.socket("refuse");
     backend.dropSockets();
     const { at: dropped } = await until(async () => (await pageSocketStatus(page)) === "disconnected", "소켓 끊김");
@@ -124,21 +158,22 @@ async function scenarioRealtimeOnly(browser) {
     check(sent === 1, `실시간만 끊긴 채 보낸 글이 ${sent}건 나갔다(1건이어야 한다)`);
 
     // 결정 ③: 승인도 열려 있다.
-    const approve = page.getByTestId("approval-approve");
-    check((await approve.count()) >= 1, "승인 카드의 「승인」 단추가 없다(실시간만 끊겼을 때 열려 있어야 한다)");
+    const approve = page.getByTestId("agent-call-approve");
+    check((await approve.count()) >= 1, "부르기 줄의 「승인」 단추가 없다(실시간만 끊겼을 때 열려 있어야 한다)");
     check((await approve.first().getAttribute("aria-disabled")) !== "true", "승인 단추가 잠겨 있다");
 
     // 다시 연결: 누르면 「연결 중」, 붙으면 2초 「다시 연결됐어요」, 그리고 사라진다.
-    backend.socket("ok");
-    const handshakes = backend.state.handshakes;
-    await page.getByTestId("connection-card-action").click();
-    // 가짜 서버가 곧바로 받아 주므로 「연결 중」은 한두 프레임이다(그 장면은 단위 시험이 잰다). 여기서는 결과를 본다.
+    if (!(await pressReconnect(page, backend))) {
+      unmeasured.push("A 「지금 다시 연결」을 누름 — 세 번 모두 앱이 스스로 잇는 것과 가르지 못했다");
+      return;
+    }
+    await waitTone(page, "connecting", 4_000);
+    backend.releaseSockets();
     const recovered = await waitTone(page, "recovered", 15_000);
     check((await card(page).locator('[data-connection-mark="check"]').count()) === 1, "복구 표시에 확인 마크가 없다");
     await until(async () => (await card(page).count()) === 0, "복구 표시가 사라짐", { timeout: 4_000 });
     check(Date.now() - recovered.at >= 1_500, "복구 표시가 2초를 못 채우고 사라졌다");
-    check(backend.state.handshakes > handshakes, "누른 뒤 실시간 연결을 다시 열지 않았다");
-    results.push(`A 실시간만 끊김: 「연결 중」 ${connectingMs}ms · 「끊김」 ${downMs}ms · 보내기 열림 · 승인 열림 · 복구 2초`);
+    results.push(`A 실시간만 끊김: 「연결 중」 ${connectingMs}ms · 「끊김」 ${downMs}ms · 보내기 열림 · 승인 열림 · 누르면 바로 새 연결 · 복구 2초`);
   } finally {
     await context.close();
   }
@@ -164,8 +199,8 @@ async function scenarioDeviceOffline(browser) {
       "기기 오프라인인데 입력창 줄이 「오프라인이라 …」가 아니다"
     );
     check(
-      (await page.getByTestId("approval-note-offline").count()) === 1 &&
-        (await textOf(page.getByTestId("approval-note-offline"))) === koLine("connection.approval.offline"),
+      (await page.getByTestId("agent-call-offline").count()) === 1 &&
+        (await textOf(page.getByTestId("agent-call-offline"))) === koLine("connection.approval.offline"),
       "기기 오프라인인데 승인 줄이 「오프라인이라 …」가 아니다"
     );
     check(
@@ -298,6 +333,7 @@ async function main() {
     await server.stop();
   }
   for (const line of results) console.log(`GATE PASS: ${line}`);
+  process.exitCode = outcome("connection", { unmeasured });
 }
 
 main().catch((error) => {

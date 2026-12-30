@@ -39,8 +39,12 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
-import { ChannelMemberPanel } from "./ChannelContextControls";
+import { ChannelMemberPanel } from "./ChannelMemberPanel";
 import { activeAgentRunsQueryKey } from "./useChannelMemberNow";
+import { ChannelMemberDialog } from "./LazyChannelDialogs";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ChannelMemberDialog.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000201";

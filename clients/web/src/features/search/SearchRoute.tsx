@@ -17,7 +17,7 @@ import { relativeLabel } from "@momo/core/features/inbox/model";
 import { useArchivedChannels } from "@/features/channels/useChannelArchive";
 import {
   channelLabel,
-  dmPeer,
+  dmCounterpart,
   memberFor,
   useChannels,
   useDirectory,
@@ -174,10 +174,10 @@ export function SearchRoute() {
     }
     // DM 상대는 **사람 행 자체**로 든다. 라벨은 상대를 못 찾으면 「다이렉트
     // 메시지」, 동명이인이면 「김민지 @minji」라, 거기에 존칭을 붙이면 사람이
-    // 아닌 것에 「님」이 붙는다(R1 H-2).
+    // 아닌 것에 「님」이 붙는다(R1 H-2). 에이전트가 함께 있어도 그 사람과의 대화다(#8126).
     const peer =
       channel.kind === "dm"
-        ? dmPeer(channel, directoryQuery.directory, session.member.id)
+        ? dmCounterpart(channel, directoryQuery.directory, session.member.id)
         : null;
     return {
       channelId: channel.id,

@@ -12,7 +12,7 @@ import type {
 } from "./agentCardModel";
 import { approvalCardTitle, approvalHeadTitle } from "./agentInitiative";
 import { roleDisplayName } from "../approvals/actionRole";
-import { toolDisplayName } from "../agents/toolCatalog";
+import { toolDisplayName, toolNameKey } from "../agents/toolCatalog";
 import { expressionFailureKey } from "../expressions/cardCopy";
 import { EXPIRY_WARN_MS } from "../approvals/expiry";
 import {
@@ -504,8 +504,9 @@ export function requestBundleModel(
   const titleIntent = "titleKey" in card
     ? title
     : !showInitiative && card.title === "도구 실행 · 실패" ? undefined : publicCopy(title);
+  const knownTool = "titleKey" in card && bundle?.toolName !== undefined && toolNameKey(bundle.toolName) === card.titleKey;
   const intent =
-    bundle?.intent ??
+    (knownTool ? title : bundle?.intent) ??
     titleIntent ??
     (bundle?.toolName
       ? formatMessage("timeline.requestBundle.toolRunNamed", {

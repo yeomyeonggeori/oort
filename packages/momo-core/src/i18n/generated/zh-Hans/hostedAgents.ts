@@ -3,6 +3,167 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT 应用"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "管理"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": " 的 "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "带过来"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "先在 oort 的 AI › 外部连接 › 个人助理中把 Dots 带过来，再在 ChatGPT 里按“连接”。"
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "批准后会弹出打开 ChatGPT 的提示。按“打开”就完成了。"
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "批准后，此工作区的信号也会打开。呼叫时会通知已登录连接的应用。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "批准后，此工作区的信号也会打开。呼叫时会通知已登录连接的应用，包括已连接的 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 个应用。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "请在 ChatGPT 里再按一次“连接”。"
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "连接已断开"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "还没进来"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "打开 ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "如果已经填过地址，只需在 ChatGPT 里按“连接”。"
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "选择添加自定义 MCP 服务器，然后在打开的 oort 页面上批准即可。"
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "在 ChatGPT 应用 › 插件 › 添加中填入这个地址"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "在打开 ChatGPT 的提示中按“打开”就完成了。"
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "请在浏览器中按“打开”"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "可读所选频道的过往对话 · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "重新连接"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "无法创建连接。此服务器目前不接受 Dots。"
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "时间已过"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "重新连接后，在 ChatGPT 里按“连接”。"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -575,7 +736,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "允许成员连接自己的外部代理"
+      "value": "允许成员连接“仅自己”使用的外部代理"
     }
   ],
   "hostedAgents.entry.request": [
@@ -771,6 +932,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "等待批准"
+    }
+  ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "基本"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "只读取呼叫它的消息和后续回复"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "更改权限"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "全部权限"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "也会读取以前的对话"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器还不能创建全部权限的邀请"
     }
   ],
   "hostedAgents.invite.action": [
@@ -1139,6 +1336,18 @@ export const catalog: MessageCatalog = {
       "value": "目前无法再邀请。请取消未使用的邀请，或明天再试。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "这是我的助手"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器还不支持“这是我的助手”"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1181,6 +1390,18 @@ export const catalog: MessageCatalog = {
       "value": "查看"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "打开 1:1"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "未能打开 1:1，请再试一次。"
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1212,7 +1433,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 里用一句话打个招呼。之后只要有人在 oort 里叫你，就请回答，直到有人让你停下为止。"
+      "value": " 里用一句话打个招呼，如果说明里有信号钩子，也请建好。之后只要有人在 oort 里叫你，就请回答，直到有人让你停下为止。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -1267,6 +1488,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "同一邀请被再次使用"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "更改可呼叫的人"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "在工作区设置中开启"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "仅自己"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "请先在工作区设置中开启个人外部连接注册"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "此服务器还不能创建“仅自己”的邀请"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "谁可以呼叫 · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "全队"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "在 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 中等待批准"
     }
   ],
   "hostedAgents.invite.teamAi": [
@@ -2231,7 +2512,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "检查 oort inbox，如有任务则先 claim，用 oort_run_event 的 stage 记录进度，用 oort_run_complete 的 body 发送结果。对话中只写结果、阻碍和需要人来做的事，不写“收到”之类的空泛问候，也不播报进度。自己发消息时，在被询问的位置回答（1:1 DM 在主对话中，thread 内在同一 thread，频道顶层提及和群组 DM 在该消息下的新 thread）。"
+      "value": "检查 oort inbox，如有任务则先 claim，用 oort_run_event 的 stage 记录进度，用 oort_run_complete 的 body 发送结果。对话中只写结果、阻碍和需要人来做的事，不写“收到”之类的空泛问候，也不播报进度。自己发消息时，在被询问的位置回答（thread 内在同一 thread，不超过两个人的私信不带 rootId、直接在对话中，频道顶层提及和三个人以上的群组 DM 在该消息下的新 thread）。不知道私信里有几个人时，不要带 rootId。"
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [
@@ -2909,6 +3190,20 @@ export const catalog: MessageCatalog = {
       "value": "个人智能体只能通过申请方式添加到频道。"
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "也会读取 #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 以前的对话"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3077,6 +3372,12 @@ export const catalog: MessageCatalog = {
       "value": "重试"
     }
   ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "第一次呼叫时会询问一次"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -3140,7 +3441,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "无法直接添加 · 请通过原有审批流程或连接设置确认读取范围。"
+      "value": "无法直接添加 · 请在审批卡片或连接设置中确认读取范围。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
@@ -3341,6 +3642,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "汇报所领任务的进度，并在呼叫它的地方回答。"
+    }
+  ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "这是机密频道。加入后也无法打开文件。"
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "连接或频道状态已更改，无法添加。"
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "你无权处理此请求。"
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "请求已处理、已撤回或你已无法查看。"
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "只能读取此频道允许的内容。"
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "可以读取所有历史消息。"
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "在收件箱中处理"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "无法读取频道的历史消息。"
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "可以读取自"
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "起的消息。"
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "只能读取呼叫它的消息及其讨论串。"
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "未收到响应。请查看请求状态。"
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "无法确认权限。"
     }
   ],
   "hostedAgents.wizard.activationLead": [

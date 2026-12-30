@@ -87,8 +87,8 @@ export function TrayStatus() {
     unread,
     compose: true,
     readAll: targets.length > 0 || threadShare || unreadArrivals.length > 0,
-    // 열려 있는 신고도 「처리할 일」이다: 신고만 남았을 때도 점이 왜 켜졌는지 말한다.
-    left: { approvals: needs.approvals, panes: needs.panes, arrivals: needs.arrivals + openReports },
+    // 열려 있는 신고와 신호 · 팀 기억 알림도 「처리할 일」이다: 그것만 남았을 때도 점이 왜 켜졌는지 말한다.
+    left: { approvals: needs.approvals, panes: needs.panes, arrivals: needs.arrivals + needs.signals + openReports },
     items,
     copy: trayCopy(formatMessage),
     rowIds,

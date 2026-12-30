@@ -1,6 +1,7 @@
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
 import { uuidEq, type AgentProfile, type AgentRunStatus, type AgentRunSummary, type MembershipRole, type RosterMember } from "../../lib/api";
+import { isPlaceholderModel } from "../routing/routingModel";
 import { isStaleSignal, type AgentWorkingSignal } from "./workingSignal";
 
 // =============================================================================
@@ -78,8 +79,12 @@ const RUN_STATUS_KEYS: Readonly<Record<AgentRunStatus, PlainMessageKey>> = {
 
 export function runStatusLabel(
   status: AgentRunStatus,
-  formatMessage: MessageService["formatMessage"]
+  formatMessage: MessageService["formatMessage"],
+  endReason?: string
 ): string {
+  if (status === "cancelled" && endReason === "stayed_quiet") {
+    return formatMessage("timeline.runPhase.stayedQuiet");
+  }
   return formatMessage(RUN_STATUS_KEYS[status]);
 }
 
@@ -90,16 +95,17 @@ export function runStatusLabel(
 // three functions: "기본값 사용"과 "확인하지 못함"은 다른 말이고, 후자를 전자로
 // 적으면 화면이 서버가 한 적 없는 말을 하게 된다.
 
-/** What this agent is running now. `null` profile = 아직 읽지 못한 상태. */
+/** What this agent is running now. `null` profile = 아직 읽지 못한 상태. `follows` = 고른 모델이 없을 때의 글(`modelFollowLabel`). */
 export function effectiveModelLabel(
   profile: AgentProfile | null,
-  agent: RosterMember
+  agent: RosterMember,
+  follows: string
 ): string {
   const inherited = agent.agentModel?.trim() ?? "";
   const preferred = profile?.modelPref?.trim() ?? "";
-  if (preferred !== "") return preferred;
-  if (inherited !== "") return `${inherited} (에이전트 기본)`;
-  return "지정된 모델 없음";
+  if (!isPlaceholderModel(preferred)) return preferred;
+  if (inherited === "") return "지정된 모델 없음";
+  return isPlaceholderModel(inherited) ? follows : `${inherited} (에이전트 기본)`;
 }
 
 /**

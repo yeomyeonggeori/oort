@@ -31,6 +31,7 @@ import {
   type TeamAiLimitsChange,
   type TeamAiLimitsStatus,
 } from "./teamAiLimits";
+import { teamAiNameArgs, type TeamAiNamedKey } from "./teamAiName";
 
 /** 화면의 행 순서. 서버 설정 키의 필드 이름 그대로다. */
 export const TEAM_AI_LIMIT_FIELDS = [
@@ -229,7 +230,7 @@ const HINT_KEY = {
   dailyTokens: "settings.aiLimits.stopHint",
   dailySearches: "settings.aiLimits.searchHint",
   monthlyUsd: "settings.aiLimits.stopHint",
-} as const satisfies Record<TeamAiLimitField, MessageKey>;
+} as const satisfies Record<TeamAiLimitField, TeamAiNamedKey>;
 
 const VALUE_LABEL_KEY = {
   dailyTokens: "settings.aiLimits.tokensValueLabel",
@@ -307,7 +308,8 @@ function usdCopy(
   row: LimitRow,
   status: TeamAiLimitsStatus,
   locale: LimitsLocale,
-  nowMs: number
+  nowMs: number,
+  agentName: string
 ): Pick<LimitRowCopy, "headline" | "detail" | "resets" | "notes"> {
   const t = locale.formatMessage;
   const micro = status.usage.monthCostMicroUsd;
@@ -321,11 +323,9 @@ function usdCopy(
     notes.push(
       row.inactive
         ? t("settings.aiLimits.usdInactive")
-        : t(
-            row.usdBlocker === "no_usage_yet"
-              ? "settings.aiLimits.usdNoUsageYet"
-              : "settings.aiLimits.usdModelUnpriced"
-          )
+        : row.usdBlocker === "no_usage_yet"
+          ? t("settings.aiLimits.usdNoUsageYet", teamAiNameArgs(agentName))
+          : t("settings.aiLimits.usdModelUnpriced")
     );
   } else if (status.usage.monthUnpricedRuns > 0) {
     notes.push(t("settings.aiLimits.usdUnpricedRuns", { count: status.usage.monthUnpricedRuns }));
@@ -353,21 +353,22 @@ function usdCopy(
   };
 }
 
-/** 행 하나의 모든 문장. `nowMs` 는 호출자가 준다(시험이 고정하고, 화면은 `Date.now()`). */
+/** 행 하나의 모든 문장. `nowMs` 는 호출자가 준다(시험이 고정하고, 화면은 `Date.now()`). `agentName` 은 한도가 걸리는 팀 AI의 이름이다. */
 export function limitRowCopy(
   row: LimitRow,
   status: TeamAiLimitsStatus,
   locale: LimitsLocale,
-  nowMs: number
+  nowMs: number,
+  agentName: string
 ): LimitRowCopy {
   const t = locale.formatMessage;
   const body =
     row.field === "monthlyUsd"
-      ? usdCopy(row, status, locale, nowMs)
+      ? usdCopy(row, status, locale, nowMs, agentName)
       : countCopy(row, status, locale, nowMs);
   return {
     label: t(LABEL_KEY[row.field]),
-    hint: t(HINT_KEY[row.field]),
+    hint: t(HINT_KEY[row.field], teamAiNameArgs(agentName)),
     valueLabel: t(VALUE_LABEL_KEY[row.field]),
     unit: t(UNIT_KEY[row.field]),
     ...body,

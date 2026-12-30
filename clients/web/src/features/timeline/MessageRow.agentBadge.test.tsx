@@ -220,9 +220,10 @@ describe("기본 신원의 대화 줄 (#6826)", () => {
     return host;
   }
 
-  it("이름 줄은 「@cometto」, 얼굴은 배지, 낭독 낱말은 지금 그대로", () => {
+  it("이름 줄은 핸들이 아니라 이름, 얼굴은 배지, 낭독 낱말은 지금 그대로", () => {
     const root = mountCometto();
-    expect(root.textContent).toContain("@cometto");
+    expect(root.textContent).toContain("코메토");
+    expect(root.textContent).not.toContain("@cometto");
     const face = root.querySelector('[data-testid="row-avatar"]');
     expect(face?.getAttribute("aria-hidden")).toBe("true");
     expect(face?.getAttribute("data-brand-face")).toBe("badge");

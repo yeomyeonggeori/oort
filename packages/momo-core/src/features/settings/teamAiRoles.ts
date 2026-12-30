@@ -108,9 +108,10 @@ export const TEAM_AI_ROLES_NOTICE_KEY = "team_ai_roles_notice";
  * 더한다**(옛 판은 지우지 않는다: 설치된 클라이언트가 아직 옛 문구를 보일 수 있다).
  *
  * `2026-11-06.v2`는 `hermes` 고지를 더한 판이고(증보 v4.1), `2026-12-28.v3`은 그 고지에 앱 아이콘 문장을 더한 판이다(ADR-0240 D2,
- * #8158). 파일·기억 줄은 세 판이 같은 글자다. 서버의 판과 글자까지 맞는지는 웹의 `teamAiHermesNoticeDrift.test.ts`가 견준다.
+ * #8158). 파일·기억 줄은 이 세 판이 같은 글자다. `2026-12-28.v4`는 세 고지에서 「도우미」를 걷은 판이다(#8097): 화면은 팀 AI의
+ * 이름을 넣고 서버 카드는 부르는 말 없이 쓴다. 무엇이 어디로 가는지는 바뀌지 않았다. 서버의 판과 글자까지 맞는지는 웹의 `teamAiHermesNoticeDrift.test.ts`가 견준다.
  */
-export const TEAM_AI_NOTICE_VERSION = "2026-12-28.v3";
+export const TEAM_AI_NOTICE_VERSION = "2026-12-28.v4";
 
 /** 고지 줄을 보인 화면. 서버의 `ScreenNotice`와 같고, 카드는 승인 자신의 기록이라 여기 없다. */
 export type TeamAiNoticeVia = "onboarding" | "settings";

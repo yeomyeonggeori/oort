@@ -9,10 +9,11 @@ import {
   LOCAL_TOOL_IDS,
   LOCAL_TOOL_NAME,
   hostedAgentDetected,
+  hostedAgentFound,
   hostedAgentSignature,
   hostedPresetIdForMember,
   isAuthCheckedToolId,
-  matchHostedAgentMember,
+  matchHostedAgentMembers,
   normalizeLocalHarnessProbes,
   normalizeLocalToolProbes,
   planHostedInvite,
@@ -51,6 +52,12 @@ function connection(
   };
 }
 
+const ME = "00000000-0000-7000-8000-000000000101";
+const OTHER = "00000000-0000-7000-8000-000000000102";
+const SEED = { displayName: "이서연의 그록봇", handle: "seoyeon-grokbot", number: 1 };
+/** 이서연의 화면. */
+const plan = (input: Omit<Parameters<typeof planHostedInvite>[0], "viewerId" | "seed">) => planHostedInvite({ viewerId: ME, seed: SEED, ...input });
+
 function member(overrides: Partial<RosterMember> = {}): RosterMember {
   return {
     id: AGENT,
@@ -68,15 +75,26 @@ function member(overrides: Partial<RosterMember> = {}): RosterMember {
   };
 }
 
-describe("레지스트리 v1 은 Grok Bot 하나다", () => {
-  it("시그니처 id 는 grok 하나이고 핸들은 서버 알파벳을 지킨다", () => {
-    expect(HOSTED_AGENT_SIGNATURES.map((row) => row.id)).toEqual(["grok"]);
-    const grok = hostedAgentSignature(GROK_HOSTED_AGENT_ID);
-    expect(grok?.identity).toEqual({ displayName: "그록봇", handle: "grokbot" });
-    expect(grok?.identity.handle).toMatch(/^[a-z0-9_-]+$/);
-    expect(grok?.bundlePaths).toEqual(["/Applications/Grok Bot.app"]);
-    expect(grok?.bundleIds).toEqual(["com.anysphere.sand"]);
-    expect(grok?.processNames).toEqual(["Grok Bot"]);
+describe("이 맥에서 찾는 비서는 뮤즈 · 닷츠 · 그록봇 셋이다", () => {
+  it("차례와 시그니처, 핸들과 회사를 고정한다", () => {
+    expect(
+      HOSTED_AGENT_SIGNATURES.map(({ id, identity, company, bundlePaths, bundleIds, processNames }) => ({
+        id, handle: identity.handle, company, bundlePaths, bundleIds, processNames,
+      }))
+    ).toEqual([
+      { id: "muse", handle: "muse", company: "Meta", bundlePaths: [], bundleIds: ["com.meta.endo"], processNames: ["Muse"] },
+      { id: "dots", handle: "dots", company: "OpenAI", bundlePaths: [], bundleIds: ["com.openai.codex"], processNames: ["ChatGPT"] },
+      {
+        id: "grok",
+        handle: "grokbot",
+        company: undefined,
+        bundlePaths: ["/Applications/Grok Bot.app"],
+        bundleIds: ["com.anysphere.sand"],
+        processNames: ["Grok Bot"],
+      },
+    ]);
+    for (const row of HOSTED_AGENT_SIGNATURES) expect(row.identity.handle).toMatch(/^[a-z0-9_-]+$/);
+    expect(hostedAgentSignature(GROK_HOSTED_AGENT_ID)?.identity.displayName).toBe("그록봇");
   });
 
   it("목록 행 정체성에서 grok preset 을 고른다", () => {
@@ -87,17 +105,18 @@ describe("레지스트리 v1 은 Grok Bot 하나다", () => {
       "generic"
     );
     expect(hostedPresetIdForMember(null)).toBe("generic");
+    // 주인의 이름이 붙은 것도, 번호가 붙은 것도 그록봇이다(#8092).
+    for (const handle of ["seoyeon-grokbot", "seoyeon-grokbot-2", "grokbot-3", "SEOYEON-GROKBOT"])
+      expect(hostedPresetIdForMember({ handle, displayName: "우리 봇" }), handle).toBe("grok");
+    for (const handle of ["grokbot-lab", "notgrokbot"]) expect(hostedPresetIdForMember({ handle, displayName: "우리 봇" }), handle).toBe("generic");
   });
 
   it("초대 문장은 패킷의 원클릭 질문이고 엠대시·과장어가 없다", () => {
     const grok = hostedAgentSignature(GROK_HOSTED_AGENT_ID);
-    expect(grok?.invitePrompt).toBe("그록봇을 팀에 초대할까요?");
-    expect(grok?.inviteActionLabel).toBe("팀에 초대하기");
+    expect(grok?.invite?.prompt).toBe("그록봇을 팀에 초대할까요?");
+    expect(grok?.invite?.actionLabel).toBe("팀에 초대하기");
     const copy = HOSTED_AGENT_SIGNATURES.flatMap((row) => [
-      row.invitePrompt,
-      row.inviteActionLabel,
-      row.recoverPrompt,
-      row.recoverActionLabel,
+      ...Object.values(row.invite ?? {}),
       row.identity.displayName,
     ]).join("\n");
     expect(copy).not.toMatch(/[—–]/);
@@ -118,6 +137,15 @@ describe("감지는 수동적 시그니처만 본다", () => {
     ).toBe(false);
   });
 
+  it("찾았는지는 그 비서의 줄로만 답한다: 다른 비서를 찾은 것은 답이 아니다", () => {
+    const muse = probe({ id: "muse" });
+    expect(hostedAgentFound([muse], "muse")).toBe(true);
+    expect(hostedAgentFound([muse], "grok")).toBe(false);
+    expect(hostedAgentFound([muse, probe({ bundlePresent: false })], "grok")).toBe(false);
+    expect(hostedAgentFound([muse, probe()], "grok")).toBe(true);
+    expect(hostedAgentFound([], "grok")).toBe(false);
+  });
+
   it("시그니처 표는 경로·번들 id·프로세스 이름만 들고 포트를 들지 않는다", () => {
     for (const row of HOSTED_AGENT_SIGNATURES) {
       const blob = JSON.stringify(row);
@@ -133,34 +161,32 @@ describe("명부 매칭", () => {
       member({ id: "a1", displayName: "그록봇", handle: "other" }),
       member({ id: "a2", displayName: "다른 이름", handle: "grokbot" }),
     ];
-    expect(matchHostedAgentMember(rows, { displayName: "그록봇", handle: "grokbot" })?.id).toBe(
-      "a2"
-    );
+    expect(matchHostedAgentMembers(rows, { displayName: "그록봇", handle: "grokbot" }).map((row) => row.id)).toEqual(["a2", "a1"]);
   });
 
   it("삭제·정지 멤버와 사람은 고르지 않는다", () => {
     expect(
-      matchHostedAgentMember(
+      matchHostedAgentMembers(
         [member({ status: "deleted" })],
         { displayName: "그록봇", handle: "grokbot" }
       )
-    ).toBeNull();
+    ).toEqual([]);
     expect(
-      matchHostedAgentMember(
+      matchHostedAgentMembers(
         [member({ kind: "human" })],
         { displayName: "그록봇", handle: "grokbot" }
       )
-    ).toBeNull();
+    ).toEqual([]);
   });
 });
 
 describe("초대 계획은 미설치에서 침묵하고 활성 연결을 다시 만들지 않는다", () => {
   it("프로브가 없거나 둘 다 거짓이면 그리지 않는다", () => {
     expect(
-      planHostedInvite({ probes: [], members: [], connections: [] })
+      plan({ probes: [], members: [], connections: [] })
     ).toBeNull();
     expect(
-      planHostedInvite({
+      plan({
         probes: [probe({ bundlePresent: false, processRunning: false })],
         members: [],
         connections: [],
@@ -168,54 +194,69 @@ describe("초대 계획은 미설치에서 침묵하고 활성 연결을 다시 
     ).toBeNull();
   });
 
+  it("뮤즈나 닷츠만 찾은 맥에는 그록봇도, 그 둘도 이 자리에서 권하지 않는다", () => {
+    for (const id of ["muse", "dots"]) {
+      const probes = [probe({ id }), probe({ bundlePresent: false })];
+      expect(plan({ probes, members: [], connections: [] })).toBeNull();
+      expect(plan({ probes, members: [], connections: [], signatureId: id })).toBeNull();
+    }
+  });
+
   it("감지됐고 연결이 없으면 원클릭 초대다", () => {
-    const plan = planHostedInvite({
+    const made = plan({
       probes: [probe()],
       members: [],
       connections: [],
     });
-    expect(plan).toMatchObject({
+    expect(made).toMatchObject({
       kind: "invite",
       autoAdvance: "create",
-      handle: "grokbot",
       prompt: "그록봇을 팀에 초대할까요?",
     });
-    expect(plan?.connectionId).toBeUndefined();
+    expect(made?.connectionId).toBeUndefined();
   });
 
-  it("핸들이 이미 쓰이면 만들기를 자동으로 밟지 않는다", () => {
-    const asExistingAgent = planHostedInvite({
-      probes: [probe()],
-      members: [member()],
-      connections: [],
+  it("이름과 핸들은 주인의 것이고, 번호를 함께 넘겨 겹치면 이어 갈 수 있다 (#8092)", () => {
+    expect(plan({ probes: [probe()], members: [], connections: [] })).toMatchObject({
+      displayName: "이서연의 그록봇",
+      handle: "seoyeon-grokbot",
+      seedNumber: 1,
+      autoAdvance: "create",
     });
-    expect(asExistingAgent).toMatchObject({ kind: "invite" });
-    expect(asExistingAgent?.autoAdvance).toBeUndefined();
+  });
 
-    const asHumanHandle = planHostedInvite({
-      probes: [probe()],
-      members: [
-        member({
-          id: "human-1",
-          kind: "human",
-          displayName: "사람",
-          handle: "grokbot",
-        }),
-      ],
-      connections: [],
+  it("남이 이미 데려온 그록봇은 내 것을 막지 않고, 남의 재발급을 내게 권하지도 않는다 (#8092)", () => {
+    const theirs = member({ ownerHumanId: OTHER, displayName: "박도윤의 그록봇", handle: "doyun-grokbot" });
+    for (const status of ["active", "pairing_pending", "detected", "expired", "cleanup_pending", "disconnected"] as const) {
+      expect(plan({ probes: [probe()], members: [theirs], connections: [connection({ status })] }), status).toMatchObject({
+        kind: "invite",
+        handle: "seoyeon-grokbot",
+      });
+    }
+  });
+
+  it("내가 데려온 것은 주인의 이름이 붙었어도 알아본다: 살아 있으면 침묵, 멈췄으면 그 이름으로 복구다 (#8092)", () => {
+    const mine = member({ ownerHumanId: ME.toUpperCase(), displayName: "이서연의 그록봇", handle: "seoyeon-grokbot" });
+    const theirs = member({ id: "theirs", ownerHumanId: OTHER });
+    const members = [theirs, mine];
+    const active = connection({ id: "c-theirs", agentMemberId: "theirs", status: "active" });
+    expect(plan({ probes: [probe()], members, connections: [active, connection({ status: "active" })] })).toBeNull();
+    expect(plan({ probes: [probe()], members, connections: [active, connection({ status: "expired" })] })).toMatchObject({
+      kind: "recover",
+      connectionId: CONNECTION,
+      displayName: "이서연의 그록봇",
+      handle: "seoyeon-grokbot",
     });
-    expect(asHumanHandle).toMatchObject({ kind: "invite" });
-    expect(asHumanHandle?.autoAdvance).toBeUndefined();
   });
 
   it("재발급 가능한 연결이면 복구 경로다", () => {
     for (const status of ["pairing_pending", "detected", "expired"] as const) {
-      const plan = planHostedInvite({
+      const made = plan({
         probes: [probe()],
         members: [member()],
         connections: [connection({ status })],
       });
-      expect(plan).toMatchObject({
+      expect(made).toMatchObject({
         kind: "recover",
         autoAdvance: "regenerate",
         connectionId: CONNECTION,
@@ -227,7 +268,7 @@ describe("초대 계획은 미설치에서 침묵하고 활성 연결을 다시 
   it("활성·해제 계열은 초대 UI 를 그리지 않는다", () => {
     for (const status of ["active", "cleanup_pending", "disconnected"] as const) {
       expect(
-        planHostedInvite({
+        plan({
           probes: [probe()],
           members: [member()],
           connections: [connection({ status })],

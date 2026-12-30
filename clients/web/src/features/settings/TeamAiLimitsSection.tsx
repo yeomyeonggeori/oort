@@ -34,12 +34,15 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { delegationOf } from "@momo/core/features/settings/teamAiLimits";
 import { hermesLimitItemVisible } from "@momo/core/features/settings/teamAiHermesView";
+import { teamAiNameOf } from "@momo/core/features/settings/teamAiName";
+import { readTeamAiSwitch } from "@momo/core/features/settings/teamAiSwitch";
+import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { TeamAiDelegationLimitItem } from "./TeamAiDelegationLimitItem";
 
 // =============================================================================
 // 설정 › AI › 팀 AI 키 › 「사용 한도」 (#5026, #4944의 화면 몫, ADR-0201 증보 v3 B9).
 //
-// 도우미가 쓰는 양에 한도를 거는 곳이다. **기본은 제한 없음**이고(BYOK: 팀 키로 쓰는 만큼 팀이 정한다),
+// 팀 AI가 쓰는 양에 한도를 거는 곳이다. **기본은 제한 없음**이고(BYOK: 팀 키로 쓰는 만큼 팀이 정한다),
 // 관리자가 원하면 하루 토큰·하루 웹 검색·한 달 금액을 따로 켠다. 판단(켤 수 있는가·입력 상한·0 거절·사용 %·
 // 초기화 시각)과 문장은 전부 코어 `teamAiLimitsView.ts` 가 한다. 이 파일은 그리고 부르기만 한다.
 //
@@ -275,6 +278,7 @@ export function TeamAiLimitsSection({
   const client = useQueryClient();
   const formatMessage = useFormatMessage();
   const locale = useLocaleService();
+  const directory = useDirectory(workspaceId);
   const titleId = useId();
   const key = teamAiLimitsQueryKey(workspaceId);
   const bag = useQuery({
@@ -309,6 +313,11 @@ export function TeamAiLimitsSection({
   const status: TeamAiLimitsStatus | null = readTeamAiLimitsStatus(bag.data);
   if (status === null) return null;
 
+  // 가방은 서버만 쓰는 멤버 id 를 함께 싣는다: 문장은 그 멤버의 지금 이름을 부른다(#8097).
+  const agentName = teamAiNameOf(
+    formatMessage,
+    memberFor(directory.directory, readTeamAiSwitch(bag.data).memberId ?? undefined)
+  );
   const now = Date.now();
   const headerNote = limitsHeaderNote(status, locale);
   const failureOf = (field: TeamAiLimitField): string | null =>
@@ -323,7 +332,7 @@ export function TeamAiLimitsSection({
         <h3 id={titleId} className="text-body font-bold text-ink">
           {formatMessage("settings.aiLimits.title")}
         </h3>
-        <span className="break-keep text-meta text-ink-muted">{formatMessage("settings.aiLimits.description")}</span>
+        <span className="break-keep text-meta text-ink-muted">{formatMessage("settings.aiLimits.description", { agent: agentName })}</span>
       </div>
       {headerNote !== null ? (
         <p className="break-keep border-b border-line px-2 py-3 text-body text-ink" role="status" data-testid="team-ai-limits-operator-off">
@@ -340,7 +349,7 @@ export function TeamAiLimitsSection({
           <LimitItem
             key={row.field}
             row={row}
-            copy={limitRowCopy(row, status, locale, now)}
+            copy={limitRowCopy(row, status, locale, now, agentName)}
             locale={locale}
             offline={offline}
             pendingHere={save.isPending && save.variables?.field === row.field}
@@ -356,6 +365,7 @@ export function TeamAiLimitsSection({
         {hermesLimitItemVisible(delegationOf(status)) && (
           <TeamAiDelegationLimitItem
             workspaceId={workspaceId}
+            agentName={agentName}
             status={delegationOf(status)}
             offline={offline}
             locked={status.operatorCeiling.helperOff}

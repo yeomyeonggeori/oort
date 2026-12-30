@@ -1,170 +1,160 @@
-/* oort 내려받기 페이지 첫 장 (#8171 「가」): 앱의 첫 화면 장면에서 시작해 내리면 앱 화면, 끝은 직접 설치.
-   문서(docs.html)는 site.css 를 쓰고 이 파일은 index.html 만 쓴다. 외부 글꼴·스크립트 없음.
-   사파리 17.0~17.4(macOS 14)는 light-dark() 를 몰라서 색은 prefers-color-scheme 로 가른다. */
+:root, [data-theme="light"] {
+  --surface: #fffefc;
+  --surface-muted: #f3f1ee;
+  --sheet: #f4f2ef;
+  --ink: #16171b;
+  --ink-muted: #5a5c64;
+  --primary: #16171b;
+  --on-primary: #fffefc;
+  --signal: #c2410c;
+  --tag-fill: #16171b0f;
+  --hairline: #16171b14;
+  --elevation-rest: 0 1px 2px rgba(40,30,20,.05), 0 8px 24px -10px rgba(40,30,20,.14);
+  --elevation-float: 0 16px 40px -12px rgba(30,24,20,.28), 0 2px 6px rgba(30,24,20,.06);
+}
+[data-theme="dark"] {
+  --surface: #1b1e25;
+  --surface-muted: #252933;
+  --sheet: #14171d;
+  --ink: #f1f1f3;
+  --ink-muted: #a4a7b0;
+  --primary: #f1f1f3;
+  --on-primary: #16171b;
+  --signal: #ff8a4c;
+  --tag-fill: #f1f1f30f;
+  --hairline: #f1f1f31a;
+  --elevation-rest: inset 0 1px 0 rgba(255,255,255,.04), 0 10px 28px -12px rgba(0,0,0,.6);
+  --elevation-float: inset 0 1px 0 rgba(255,255,255,.06), 0 18px 44px -12px rgba(0,0,0,.75);
+}
 :root {
-  color-scheme: light dark;
-  --bg: #fffefc; --ink: #14161b; --mut: #5f5f63; --btn: #14161b; --bti: #fffefc; --soft: #f0eeea; --line: #dcd8d0; --panel: #fffefc;
-  --accent: #ff9f55; --focus: #c2410c; --sat: #c2410c;
-  --sky1: #a5d0f6; --sky2: #d9e9f6; --g1: #ffb98a; --g2: #ffd3b0; --g3: rgba(255, 227, 204, 0); --word: #1b2450;
-  --star: #fffefc; --star-warm: #ffdcb8; --dust: #fffefc; --dust-cool: #fffefc; --dust-warm: #fffefc; --halo: #ffc692;
-  --edge: rgba(255, 254, 252, .9); --shade: rgba(185, 136, 96, .2);
-  --d1: #ffb98a; --d2: #ffd3b0; --d3: rgba(255, 227, 204, 0); --ring: rgba(20, 22, 27, .1); --drop: rgba(70, 50, 30, .2);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f141c; --ink: #f4f2ee; --mut: #a6a8b0; --btn: #f4f2ee; --bti: #14161b; --soft: #1c222c; --line: #2f3643; --panel: #1b1e25;
-    --focus: #ff8a4c; --sat: #ff8a4c;
-    --sky1: #0a1024; --sky2: #18214a; --g1: #f08a5e; --g2: #a7506a; --g3: #3c3568; --word: #fbf2e4;
-    --dust: #ffe3df; --dust-cool: #c3d8ff; --dust-warm: #ffc48f; --halo: #ffb070;
-    --edge: rgba(255, 250, 240, .19); --shade: rgba(10, 13, 24, .6);
-    --d1: #f08a5e; --d2: #a7506a; --d3: rgba(60, 53, 104, 0); --ring: rgba(255, 255, 255, .12); --drop: rgba(0, 0, 0, .6);
-  }
+*{box-sizing:border-box}html{color-scheme:light;background:var(--surface);color:var(--ink);-webkit-text-size-adjust:100%}html[data-theme=dark]{color-scheme:dark}
+body,h1,h2,h3,p,figure,pre{margin:0}body{font:16px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+:lang(ko){word-break:keep-all}button,input,select,textarea{color:inherit;font:inherit}button,summary,select{cursor:pointer}button{display:inline-flex;justify-content:center;align-items:center;gap:9px;min-height:44px;padding:0 10px;background:transparent;border:0;border-radius:12px;font-weight:600;transition:transform .18s}
+button:active{transform:scale(.97)}button:hover{background:var(--tag-fill)}:focus-visible{outline:3px solid var(--signal);outline-offset:3px}button:disabled{cursor:default}
+[hidden]{display:none!important}.ic{width:1.2em;height:1.2em;flex:none;display:inline-block;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.22em}
+.brand,.wd{display:block}.brand{width:76px}.wd{width:100%}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;tab-size:2}
+.prefs{display:flex;align-items:center;font-size:14px;color:var(--ink-muted);gap:4px}.prefs button{min-width:44px}.prefs .ic{width:18px;height:18px}
+[data-theme=dark] .moon,[data-theme=light] .sun,[hidden]{display:none}
+.primary{background:var(--primary);color:var(--on-primary);border-radius:999px;min-height:50px;font-weight:680;padding:12px 23px;line-height:1.25}
+.primary:hover{background:var(--primary);transform:translateY(-2px);box-shadow:var(--elevation-rest)}.primary:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+:root{--eye:url(/assets/cometto-perch-eyes.webp);--app:url(/assets/apple-touch-icon.png);--dust:url(/assets/sky-ring-light.webp);--orb:url(/assets/sky-moon-light.webp)}
+[data-theme=dark]{--dust:url(/assets/sky-ring-dark.webp);--orb:url(/assets/sky-moon-dark.webp)}:root{--space-a:#a5d0f6;--space-b:#d9e9f6;--dusk:#ffb98a;--dawn:#ffd3b0;--edge:#ffe3cc00;--type:#1b2450;--shadow:#4e4d8c35;--planet:#fffefc}
+[data-theme=dark]{--space-a:#0a1024;--space-b:#18214a;--dusk:#f08a5e;--dawn:#a7506a;--edge:#3c3568;--type:#fbf2e4;--shadow:#080c2377;--planet:#10141c}
+html,body{background:var(--planet)}
+#stage{position:relative;isolation:isolate;overflow:hidden;min-height:100svh;display:grid;align-items:center}
+.sky,.stardust,#stars,.art{position:absolute;inset:0;pointer-events:none}
+.sky{background:radial-gradient(60% 74% at 38% 102%,var(--dusk),var(--dawn) 32%,var(--edge) 62%,transparent 86%),linear-gradient(var(--space-a),var(--space-b) 70%);isolation:isolate;overflow:hidden}
+.stardust{background:var(--dust) center bottom/cover;mix-blend-mode:screen}
+.orb{position:absolute;left:42%;bottom:65%;width:clamp(22px,2.3vw,46px);aspect-ratio:1;background:var(--orb) center/contain no-repeat;animation:orbit 12s ease-in-out infinite alternate}
+#stars i{position:absolute;display:block;border-radius:50%;background:#fffcf2;box-shadow:0 0 7px #ffe2ae;animation:glint 2.6s ease-out infinite alternate}
+@keyframes orbit{to{transform:translate(45%, -50%)}}
+@keyframes glint{from{opacity:.24}to{opacity:1}}
+.planet{position:absolute;left:53.5%;top:-45%;width:120%;height:190%;border-radius:50%;background:var(--planet);box-shadow:-1px 0 0 #fffcf833,-26px 0 80px var(--shadow);transition:transform .8s cubic-bezier(.25,.7,.18,1)}
+.art{--w:50vw;--u:calc(var(--w)/378);--h:min(56svh,46vw);--lift:0px;user-select:none;z-index:3}
+h1{width:var(--w);color:var(--type);bottom:calc(var(--lift) - 10 * var(--u));left:2.4vw;position:absolute;transform-origin:bottom;transition:transform .6s ease,opacity .35s .1s}
+#cometto{position:absolute;left:calc(2.4vw + 16 * var(--u));bottom:calc(var(--lift) + 96 * var(--u) - .122 * var(--h));height:var(--h);aspect-ratio:820/855}
+.bob{position:absolute;inset:0;transform-origin:40% 86.6%;animation:breathe 3s ease-in-out infinite alternate}
+.bob img{width:100%;height:100%;display:block}
+.bob i{position:absolute;left:6.94%;top:24.3%;width:38.53%;height:37.32%;background:var(--eye) 0 0 /600% 100%;transform-origin:50% 62.5%;animation:blink 5.4s linear infinite}
+#stage:has(.get:hover,#sendMac:hover,#get-mac:focus-visible,#sendMac:focus-visible) .bob i,.flying .bob i{background-position-x:20%;animation:none}
+@keyframes breathe{to{transform:scale(1.012)}}
+@keyframes blink{0%,94%,97.4%,100%{transform:none}95.6%{transform:scaleY(.06)}}
+#stage:not([data-scene=home]) .planet{transform:translateX(46vw)}
+#stage:not([data-scene=home]) h1{transform:translate(-10%,62%) scale(.78);opacity:0}
+#stage:not([data-scene=home]) #cometto{opacity:0}
+#hero,#trip{position:relative;grid-area:1/1;min-width:0}
+#hero{margin:0 3.4vw 0 61.5vw;padding:64px 0 90px;z-index:1}
+.intro{max-width:570px}
+.identity{display:flex;align-items:center;gap:9px}
+.app{display:block;background:var(--app) center/contain no-repeat;aspect-ratio:1;width:94px;flex:none;border-radius:23%;box-shadow:var(--elevation-rest)}
+.identity .app{width:40px}.identity .brand{margin-top:-4px;width:79px}
+h2{font-size:clamp(24px,2.2vw,32px);line-height:1.16;letter-spacing:-.038em;text-wrap:balance}
+.intro h2{font-size:clamp(31px,3.86vw,64px);font-weight:750;letter-spacing:-.055em;line-height:1.06;margin:29px 0 18px}
+:lang(ko) .intro h2{line-height:1.14;letter-spacing:-.05em}
+.intro>p,.soft,.note,footer{color:var(--ink-muted)}
+.intro>p{font-size:clamp(16px,1.36vw,21px);margin-bottom:32px;max-width:24em;text-wrap:pretty;letter-spacing:-.015em}
+.note{font-size:14px;margin:13px 0 8px;line-height:1.55}
+.mobile{display:none}
+.get{display:inline-flex;align-items:stretch;max-width:100%;background:var(--primary);color:var(--on-primary);border-radius:32px;box-shadow:var(--elevation-rest)}
+.get label{display:flex;align-items:center;position:relative;flex:none}
+.get label:before{content:"";position:absolute;left:0;height:44%;border-left:1px solid currentColor;opacity:.36}
+.get select{font-size:14px;appearance:none;background:none;border:0;color:inherit;font-weight:580;min-height:44px;align-self:stretch;padding:0 36px 0 17px;border-radius:0 32px 32px 0}
+option{background:var(--surface);color:var(--ink)}
+.get label:after{content:'';position:absolute;right:20px;top:calc(50% - 5px);width:7px;height:7px;border:solid currentColor;border-width:0 1.75px 1.75px 0;transform:rotate(45deg);pointer-events:none}
+
+#get-mac{min-height:59px;font-size:clamp(16px,1.28vw,20px);padding:13px 21px 13px 25px;border-radius:32px 0 0 32px;letter-spacing:-.02em}
+#get-mac:hover{transform:none;box-shadow:none}#get-mac:hover .ic{animation:nudge .7s infinite alternate}
+@keyframes nudge{to{transform:translateY(3px)}}
+.quiet{font-size:15px;color:var(--ink);line-height:1.3}.quiet .right{width:16px}
+.intro .quiet{margin-left:-10px}
+#tools{position:absolute;bottom:16px;right:3vw;left:61.5vw;font-size:13px;display:flex;align-items:center;justify-content:space-between;color:var(--ink-muted)}
+#tools .prefs{margin-left:-8px}
+footer{padding:26px 5vw;font-size:13px;line-height:1.65;text-align:center;text-wrap:balance;border-top:1px solid var(--hairline)}
+@media(max-width:1090px) and (min-width:761px){
+ #hero{margin-left:60.5vw;margin-right:2vw}.intro h2{font-size:3.98vw}
+ #get-mac{padding:12px 13px;font-size:15px;min-height:54px;gap:6px}.get select{font-size:13px;padding:0 25px 0 10px}.get label:after{right:12px}
 }
-* { box-sizing: border-box; margin: 0; }
-html { -webkit-text-size-adjust: 100%; background: var(--bg); }
-body {
-  background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; overflow-wrap: anywhere;
-  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Apple SD Gothic Neo", "Hiragino Sans", "PingFang SC", "Noto Sans", sans-serif;
+@media(max-width:760px){
+ .desktop,.intro .identity{display:none}.mobile{display:block}
+ #hero{margin:0 auto;width:min(100%,480px);padding:calc(var(--top) + min(10vw,48px)) 24px 83px}
+ #stage{--top:clamp(265px,41svh,410px);align-items:start}
+ .sky{height:calc(var(--top) + 120px)}.orb{left:80%;bottom:68%}
+ .planet{left:-65vw;top:var(--top);height:230vw;width:230vw;box-shadow:0 0 0 1px #fff4,0 -16px 50px var(--shadow)}
+ .planet:after{content:'';position:absolute;top:50%;height:120vh;left:0;right:0;background:var(--planet)}
+ #stage:not([data-scene=home]) .sky{height:100%}
+ #stage:not([data-scene=home]) .planet{transform:translateY(140vh)}
+ .art{--w:min(80vw,41svh,420px);--h:calc((var(--top) - .23 * var(--w)) * 1.04);--lift:calc(100% - var(--top) + 2px)}
+ h1{left:calc(50% - .5 * var(--w))}
+ #cometto{left:calc(50% - .5 * var(--w) + 16 * var(--u))}
+ .intro h2{font-size:clamp(28px,8.95vw,43px);margin:0 0 12px}.intro>p{font-size:16px;margin-bottom:21px}
+ #sendMac{width:100%;font-size:17px;min-height:55px}
+ .note{font-size:13px;margin-bottom:2px}
+ #tools{left:24px;right:24px;bottom:10px}
 }
-:lang(ko) body, :lang(ja) body { word-break: keep-all; }
-:lang(ja) body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif; line-break: strict; }
-:lang(zh-Hans) body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; line-break: strict; }
-:lang(zh-Hant) body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; line-break: strict; }
-:lang(zh-Hans) h1, :lang(zh-Hant) h1, :lang(zh-Hans) h2, :lang(zh-Hant) h2 { word-break: keep-all; }
-a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
-img, svg { display: block; }
-h1, h2 { font-weight: 750; letter-spacing: -.035em; line-height: 1.12; text-wrap: balance; }
-:lang(ko) h1, :lang(ko) h2 { letter-spacing: -.045em; }
-:lang(ja) h1, :lang(ja) h2, :lang(zh-Hans) h1, :lang(zh-Hans) h2, :lang(zh-Hant) h1, :lang(zh-Hant) h2 { letter-spacing: -.02em; line-height: 1.24; }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: 8px; }
-.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
-.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.brand { display: inline-flex; align-items: center; gap: 9px; }
-.brand .mark { width: 28px; height: 28px; fill: currentColor; }
-.brand .mark-sat { fill: var(--sat); }
-.brand .wd { height: 19px; width: auto; margin-top: 1px; }
+@media(max-width:360px){#hero{padding-inline:17px}}
+#stage{grid-template-columns:minmax(0,1fr)}
 
-/* 장면: 큰 oort 글자에 앉은 코메토와 행성. --a(행성이 다가옴)와 --b(앱 화면이 내려앉음)는 home.js 가 스크롤에서 준다 */
-.trip { height: 270vh; }
-.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; container-type: size; background: var(--bg); }
-.art { position: absolute; inset: 0; overflow: hidden; container-type: size; --w: 50cqw; --u: calc(var(--w) / 378); --h: min(56cqh, 46cqw); --lift: 0px; -webkit-user-select: none; user-select: none; }
-/* 하늘은 앱의 첫 화면과 같은 「별먼지 고리」(#5665): 그라데이션 위에 구운 고리 한 장(.ring), 그 위에 home.js 가 그리는 별 · 먼지 · 위성(.live).
-   자리의 단위는 그림과 같은 1000 × 800 이고(--s 가 한 칸) 바닥에 맞춰 넘치게 채운다. 그림은 다 읽은 뒤에 차오르고(.lit), 못 받으면 그라데이션만 남는다. */
-.sky {
-  position: absolute; left: 0; right: 0; top: 0; height: 100%; isolation: isolate; --s: max(.1cqw, .125cqh);
-  background: radial-gradient(60% 74% at 38% 102%, var(--g1) 0, var(--g2) 32%, var(--g3) 62%, transparent 86%), linear-gradient(180deg, var(--sky1), var(--sky2) 70%);
+a{display:inline-flex;align-items:center;justify-content:center;color:inherit;min-height:44px;min-width:44px;text-decoration:none}
+a:hover:not(.primary){text-decoration:underline}
+button{min-width:44px}
+.pop{position:relative}
+.menu{width:max-content;position:absolute;z-index:9;bottom:100%;left:0;list-style:none;padding:5px;margin:0;min-width:164px;background:var(--surface);color:var(--ink);border-radius:16px;box-shadow:var(--elevation-float);max-height:min(75svh,360px);overflow:auto}
+.menu a{justify-content:start;width:100%;padding:0 12px;border-radius:12px}
+.menu a:hover,.menu [aria-current]{background:var(--tag-fill)}
+@media(max-width:960px){.lang-btn span{display:none}}
+
+.primary,.quiet{gap:9px;font-weight:650;text-align:center}
+.identity .app{background-image:url(/assets/favicon-32.png)}
+#tools{z-index:4}
+#stage.paused *{animation-play-state:paused}
+@media(min-width:761px) and (max-width:940px){
+ .get{display:flex}
+ #get-mac{flex:1;padding-inline:8px}
+ #get-mac svg{display:none}
 }
-.ring, .live { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-/* 검은 바탕에 구운 그림이라 빛만 얹는다 */
-.ring { object-fit: cover; object-position: 50% 100%; mix-blend-mode: screen; }
-/* 오른쪽 36% 는 늘 행성 뒤라 그리지 않는다. 제 층이라야 한 장 바뀔 때 아래까지 다시 칠하지 않는다 */
-.live { width: 64%; will-change: transform; }
-/* 처음 자리의 위성. 스크립트가 꺼졌을 때만 보이고, 켜져 있으면 .live 가 그린다 */
-.moon { position: absolute; left: calc(50% - 86.3 * var(--s)); bottom: calc(518.1 * var(--s)); width: calc(22.9 * var(--s)); height: auto; }
-.ring, .moon { opacity: 0; }
-.lit .ring { opacity: 1; }
-.lit .ring, .live { animation: rise .48s linear backwards; }
-@keyframes rise { from { opacity: 0; } }
-.bigword { position: absolute; left: 2.4cqw; bottom: calc(var(--lift) - 10 * var(--u)); width: var(--w); color: var(--word); }
-.bigword svg { width: 100%; height: auto; }
-.sit { position: absolute; left: calc(2.4cqw + 16 * var(--u)); bottom: calc(var(--lift) + 96 * var(--u) - .122 * var(--h)); height: var(--h); aspect-ratio: 820 / 855; }
-.bigword, .sit { translate: calc(var(--a, 0) * -9cqw) calc(var(--a, 0) * 6cqh); }
-.sit > div { position: absolute; inset: 0; transform-origin: 40% 86.6%; animation: breathe 3.8s ease-in-out infinite alternate; }
-.sit img { width: 100%; height: 100%; }
-.sit i { position: absolute; left: 6.94%; top: 24.3%; width: 38.53%; height: 37.32%; background: url({{b}}assets/cometto-perch-eyes.webp) 0 0 / 600% 100%; transform-origin: 50% 62.5%; animation: blink 5.4s linear infinite; }
-.sit.happy i { background-position-x: 20%; animation: none; }
-@keyframes breathe { to { transform: scale(.994, 1.013); } }
-@keyframes blink { 0%, 94%, 97.4%, 100% { transform: none; } 95.6% { transform: scaleY(.06); } }
-.planet {
-  position: absolute; border-radius: 50%; background: var(--bg); box-shadow: -1px 0 0 var(--edge), -26px 0 80px var(--shade);
-  left: calc(53.5cqw - var(--a, 0) * 88cqw); top: calc(-45cqh - var(--a, 0) * 60cqh); width: calc(120cqw + var(--a, 0) * 110cqw); height: calc(190cqh + var(--a, 0) * 120cqh);
+.land{text-align:center;padding:9vh 0 5vh}
+.land a{font-size:15px;font-weight:600}
+.win{position:relative;width:min(1180px,88vw);aspect-ratio:1200/760;margin:32px auto;border-radius:18px;overflow:hidden;box-shadow:var(--elevation-float)}
+.win img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .5s}
+.win .on img{opacity:1}
+footer nav{display:flex;flex-wrap:wrap;gap:0 22px;justify-content:center}
+:lang(ja) h2,:lang(zh) h2{word-break:keep-all}
+[data-phone] .desktop{display:none}
+[data-phone] .mobile{display:block}
+@media(max-width:760px){
+ .win{width:calc(100% - 24px);aspect-ratio:1}
+ .win img{width:244%;height:auto;left:-126%;top:-32%}
+ .land h2{padding-inline:24px}
 }
-
-/* 머리: 문서 · GitHub · 언어 */
-.top { position: absolute; z-index: 5; top: 0; right: 0; padding: 18px 24px; display: flex; align-items: center; gap: 4px; font-weight: 600; }
-.top a, .lang-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 10px; }
-/* 밤하늘에서는 별이 글자 바로 뒤에 올 수 있다: 글자 둘레만 하늘색으로 덮는다 */
-@media (prefers-color-scheme: dark) { .top > a, .lang-btn { text-shadow: 0 0 2px var(--sky1), 0 0 3px var(--sky1), 0 0 6px var(--sky1); } }
-.pop { position: relative; }
-.menu { position: absolute; z-index: 10; right: 0; top: calc(100% + 6px); min-width: 220px; margin: 0; padding: 6px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px -16px var(--drop); }
-.menu[hidden] { display: none; }
-.menu a { display: flex; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 12px; font-weight: 500; white-space: nowrap; }
-.menu a[aria-current] { font-weight: 700; }
-.menu .tick { visibility: hidden; } .menu a[aria-current] .tick { visibility: visible; }
-.menu a:focus-visible { outline-offset: -3px; }
-
-/* 첫 화면의 말과 받기 */
-.say { position: absolute; z-index: 3; left: 62cqw; right: 4cqw; top: 50%; translate: 0 -50%; opacity: calc(1 - var(--a, 0) * 2.6); visibility: var(--sv, visible); }
-.say .brand { margin-bottom: 28px; }
-.say h1 { font-size: clamp(30px, 3.9cqw, 64px); }
-/* 한 구절(「人とエージェントが」 아홉 글자)이 한 줄에 드는 크기 */
-:lang(ja) .say h1, :lang(zh-Hans) .say h1, :lang(zh-Hant) .say h1 { font-size: clamp(26px, 3.4cqw, 56px); }
-.get { display: inline-flex; align-items: center; justify-content: center; min-height: 60px; padding: 10px 32px; border-radius: 99px; background: var(--btn); color: var(--bti); font-size: 19px; line-height: 1.2; font-weight: 700; margin-top: 32px; text-align: center; transition: transform .12s; }
-.get:active { transform: scale(.98); }
-.chip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin-top: 14px; color: var(--mut); }
-.chip button { min-height: 44px; display: inline-flex; align-items: center; }
-.chip button span { padding: 3px 0; border-bottom: 2px solid transparent; }
-.chip button[aria-pressed="true"] { color: var(--ink); font-weight: 650; }
-.chip button[aria-pressed="true"] span { border-color: var(--accent); }
-.phone { display: none; }
-.phone p { margin-top: 18px; color: var(--mut); }
-html[data-phone] .mac { display: none; }
-html[data-phone] .phone { display: block; }
-
-/* 내려앉으면 앱 화면 */
-.land { position: absolute; z-index: 4; inset: 0; padding-top: 24px; display: grid; justify-items: center; align-content: center; gap: 4cqh; transform: translateY(calc((1 - var(--b, 0)) * 104cqh)); }
-.stage::after {
-  content: ""; position: absolute; z-index: 3; inset: 0; pointer-events: none; opacity: var(--b, 0);
-  background: radial-gradient(70cqw 62cqh at 50% 108%, var(--d1), var(--d2) 34%, var(--d3) 74%);
-  -webkit-mask: linear-gradient(#000 62%, transparent); mask: linear-gradient(#000 62%, transparent);
+@media(max-height:700px) and (max-width:760px){
+ #stage{--top:34svh}
+ .art{--w:min(74vw,38svh)}
+ .intro h2{font-size:26px}
+ .intro>p{margin-bottom:14px}
 }
-.land h2 { font-size: clamp(28px, 4cqw, 58px); text-align: center; padding: 0 24px; }
-.win { position: relative; width: min(1180px, 86cqw, 108cqh); aspect-ratio: 1200 / 760; border-radius: 18px; overflow: hidden; background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 40px 90px var(--drop); }
-.win img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; }
-.win .on img { opacity: 1; }
-
-/* 직접 설치 */
-.own { padding: 16vh 6vw 14vh; display: grid; grid-template-columns: 1fr 1.15fr; gap: 5vw; align-items: center; max-width: 1360px; margin: auto; }
-.own h2 { font-size: clamp(32px, 4.2vw, 60px); }
-.own p { text-wrap: balance; font-size: 19px; line-height: 1.6; color: var(--mut); margin-top: 18px; }
-.line { background: var(--soft); border-radius: 22px; padding: 26px 28px; font-size: 16px; line-height: 1.75; min-width: 0; }
-.line code { display: block; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
-.line button { margin-top: 10px; min-height: 44px; font-weight: 700; }
-.line button span { border-bottom: 2px solid var(--accent); padding-bottom: 3px; }
-
-.foot { max-width: 1360px; margin: auto; padding: 34px 6vw 44px; font-size: 15px; color: var(--mut); border-top: 1px solid var(--line); }
-.foot .brand { color: var(--ink); }
-.foot-row { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; justify-content: space-between; }
-.foot nav { display: flex; flex-wrap: wrap; gap: 0 22px; }
-.foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
-.foot nav a[aria-current] { color: var(--ink); font-weight: 600; }
-.foot p { margin-top: 10px; }
-
-@media (max-width: 760px) {
-  .trip { height: 230vh; }
-  .art { --w: 74cqw; --h: 29cqh; --lift: 56.5cqh; }
-  .sky { height: 54%; --s: max(.1cqw, .0675cqh); }
-  .live { width: 100%; }
-  .planet { left: calc(-65cqw - var(--a, 0) * 40cqw); top: calc(41cqh - var(--a, 0) * 75cqh); width: calc(230cqw + var(--a, 0) * 80cqw); height: calc(230cqw + var(--a, 0) * 150cqh); box-shadow: 0 -1px 0 var(--edge), 0 -16px 50px var(--shade); }
-  .top { padding: 8px 10px; }
-  .lang-btn .lang-name { display: none; }
-  .say { left: 24px; right: 24px; top: 52cqh; translate: none; }
-  .say .brand { display: none; }
-  .say h1, :lang(ja) .say h1, :lang(zh-Hans) .say h1, :lang(zh-Hant) .say h1 { font-size: clamp(27px, 8.6cqw, 40px); }
-  .get { width: 100%; margin-top: 22px; }
-  .land { gap: 26px; }
-  .win { width: calc(100cqw - 24px); aspect-ratio: 1 / 1; border-radius: 16px; }
-  .win img { width: 244%; max-width: none; height: auto; inset: auto; left: -126%; top: -32%; }
-  .own { grid-template-columns: minmax(0, 1fr); padding: 10vh 24px; gap: 28px; }
-  .own p { font-size: 17px; }
-  .line { padding: 22px 20px; font-size: 14px; }
-  .foot { padding: 24px 24px 40px; }
-}
-/* 대비를 높인 사람에게는 한 색만 두고 무늬를 걷는다(걷힌 그림은 받지도 않는다) */
-@media (prefers-contrast: more) { .sky { background: var(--sky1); } .ring, .moon, .live { display: none; } }
-@media (max-width: 760px) and (max-height: 620px) { .say { top: 50cqh; } .say h1 { font-size: 26px; } .get { min-height: 52px; margin-top: 14px; } .chip { margin-top: 4px; } .phone p { margin-top: 10px; } }
-@media (min-width: 761px) and (max-height: 560px) { .say .brand { margin-bottom: 14px; } .say h1 { font-size: 30px; } .get { margin-top: 18px; min-height: 52px; } }
-@media (hover: hover) { .top a:hover, .lang-btn:hover, .menu a:hover { background: var(--soft); } .get:hover { opacity: .9; } .foot nav a:hover, .line button:hover { text-decoration: underline; text-underline-offset: 4px; } }
+@media(prefers-contrast:more),(forced-colors:active){.sky{display:none}}
+@media(prefers-reduced-motion:reduce){button:active,.primary:hover,.primary:active{transform:none}}

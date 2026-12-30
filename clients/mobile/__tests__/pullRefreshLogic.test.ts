@@ -1,33 +1,65 @@
-import {PULL_TRIGGER, pullProgress, refreshFailed} from '../src/design/pullRefresh';
+import {
+  PULL_HEADER_HEIGHT,
+  PULL_LOADER_SIZE,
+  PULL_SEEN,
+  PULL_TRIGGER,
+  PULL_TRIGGER_BOTTOM,
+  PULL_TRIGGER_TOP,
+  pullCrossed,
+  pullProgress,
+  pullTriggerFor,
+  refreshFailed,
+} from '../src/design/pullRefresh';
 
 // =============================================================================
-// 당겨서 새로고침의 순수 판정 (#3962): 거리 → 진행도, 재조회 결과가 실패인가.
-// 화면·햅틱·타이머 없이 값만 잰다.
+// 당겨서 새로고침의 순수 판정 (#3962 · #8126): 문턱 둘(위 70 · 아래 100),
+// 열린 자리 56, 로더 크기 34, 거리 → 진행도, 문턱 통과, 재조회 실패 판정.
 //
 // red proof (이 파일이 지키는 것):
+//   - 문턱을 옛 값(147)으로 되돌리면 → 「문턱과 열린 자리」가 붉다
 //   - `pullProgress` 의 clamp 를 지우면 → 「1 을 넘지 않는다」가 붉다
+//   - `pullCrossed` 경계를 바꾸면 → 「문턱 통과」가 붉다
 //   - `refreshFailed` 가 배열을 안 훑으면 → 「묶음 재조회」가 붉다
-//   - `PULL_TRIGGER` 를 잰 값이 아닌 것으로 바꾸면 → 「잰 값」이 붉다
 // =============================================================================
 
-describe('진행도', () => {
-  it('임계는 잰 값이다: iPhone 16e 시뮬레이터(iOS 26.5)에서 표준 컨트롤이 onRefresh 를 부른 오프셋 -147.3', () => {
-    // 같은 당김을 세 번 되풀이해 세 번 모두 같았다. 바꾸려면 다시 재고 PR 본문의 측정도 고친다.
-    expect(PULL_TRIGGER).toBe(147);
+describe('문턱과 열린 자리 (#8126)', () => {
+  it('위 문턱 70, 아래 문턱 100, 열린 자리 56, 작은 혜성 크기 34 다', () => {
+    expect(PULL_TRIGGER_TOP).toBe(70);
+    expect(PULL_TRIGGER_BOTTOM).toBe(100);
+    expect(PULL_TRIGGER).toBe(PULL_TRIGGER_TOP);
+    expect(PULL_HEADER_HEIGHT).toBe(56);
+    expect(PULL_LOADER_SIZE).toBe(34);
+    expect(PULL_SEEN).toEqual({from: 0.16, whole: 0.46});
+    expect(pullTriggerFor('top')).toBe(70);
+    expect(pullTriggerFor('bottom')).toBe(100);
   });
 
-  it('넘치지 않으면 0, 임계에서 1, 그 너머로도 1 이다', () => {
+  it('문턱을 넘는 순간 참이다(1pt 모자라면 거짓)', () => {
+    expect(pullCrossed(PULL_TRIGGER_TOP - 1, PULL_TRIGGER_TOP)).toBe(false);
+    expect(pullCrossed(PULL_TRIGGER_TOP, PULL_TRIGGER_TOP)).toBe(true);
+    expect(pullCrossed(PULL_TRIGGER_BOTTOM - 1, PULL_TRIGGER_BOTTOM)).toBe(false);
+    expect(pullCrossed(PULL_TRIGGER_BOTTOM, PULL_TRIGGER_BOTTOM)).toBe(true);
+    expect(pullCrossed(0, PULL_TRIGGER_TOP)).toBe(false);
+    expect(pullCrossed(-10, PULL_TRIGGER_TOP)).toBe(false);
+  });
+});
+
+describe('진행도', () => {
+  it('넘치지 않으면 0, 문턱에서 1, 그 너머로도 1 이다', () => {
     expect(pullProgress(0)).toBe(0);
     expect(pullProgress(24)).toBe(0); // 아래로 스크롤(양수)은 당김이 아니다
     expect(pullProgress(Number.NaN)).toBe(0);
-    expect(pullProgress(-PULL_TRIGGER / 2)).toBeCloseTo(0.5, 10);
-    expect(pullProgress(-PULL_TRIGGER)).toBe(1);
-    expect(pullProgress(-PULL_TRIGGER * 3)).toBe(1);
+    expect(pullProgress(-PULL_TRIGGER_TOP / 2)).toBeCloseTo(0.5, 10);
+    expect(pullProgress(-PULL_TRIGGER_TOP)).toBe(1);
+    expect(pullProgress(-PULL_TRIGGER_TOP * 3)).toBe(1);
+    expect(pullProgress(-50, PULL_TRIGGER_BOTTOM)).toBeCloseTo(0.5, 10);
+    expect(pullProgress(-PULL_TRIGGER_BOTTOM, PULL_TRIGGER_BOTTOM)).toBe(1);
   });
 
   it('거리에 비례한다', () => {
     for (const f of [0.1, 0.25, 0.75]) {
-      expect(pullProgress(-PULL_TRIGGER * f)).toBeCloseTo(f, 10);
+      expect(pullProgress(-PULL_TRIGGER_TOP * f)).toBeCloseTo(f, 10);
+      expect(pullProgress(-PULL_TRIGGER_BOTTOM * f, PULL_TRIGGER_BOTTOM)).toBeCloseTo(f, 10);
     }
   });
 });

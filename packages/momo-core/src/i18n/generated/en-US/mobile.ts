@@ -1144,6 +1144,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "Send the first message"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1231,7 +1237,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "People"
+      "value": "Members"
     }
   ],
   "mobile.home.pin": [
@@ -1784,6 +1790,12 @@ export const catalog: MessageCatalog = {
       "value": "To join, sign out in Settings, then open this link again."
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "To join, sign out of all accounts, then open this link again."
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1817,7 +1829,7 @@ export const catalog: MessageCatalog = {
   "mobile.ios.microphoneUsage": [
     {
       "type": 0,
-      "value": "oort does not record audio. All features work without microphone access."
+      "value": "Use the microphone only to turn what you say into text. Audio is not saved."
     }
   ],
   "mobile.ios.photoLibraryAddUsage": [
@@ -1830,6 +1842,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Read your photo library to show recent photos for conversation attachments. Only photos you select are uploaded."
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort does not send your voice to Apple. It turns speech into text only on this device."
     }
   ],
   "mobile.jumpSeek.cancel": [
@@ -2024,12 +2042,6 @@ export const catalog: MessageCatalog = {
       "value": "Close Add agent"
     }
   ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "Pick one to put its name in the message box. When you send, the other person is asked first."
-    }
-  ],
   "mobile.profile.huddle": [
     {
       "type": 0,
@@ -2218,6 +2230,270 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Checked again, but the signing setting still couldn’t be read."
+    }
+  ],
+  "mobile.workspaces.busy": [
+    {
+      "type": 0,
+      "value": "Already switching workspaces. Try again in a moment."
+    }
+  ],
+  "mobile.workspaces.clearInvite": [
+    {
+      "type": 0,
+      "value": "Clear invite"
+    }
+  ],
+  "mobile.workspaces.close": [
+    {
+      "type": 0,
+      "value": "Close workspaces"
+    }
+  ],
+  "mobile.workspaces.closed": [
+    {
+      "type": 0,
+      "value": "You can’t add a workspace right now."
+    }
+  ],
+  "mobile.workspaces.entered": [
+    {
+      "type": 0,
+      "value": "You’re in "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.full": [
+    {
+      "type": 0,
+      "value": "You can keep up to nine workspaces."
+    }
+  ],
+  "mobile.workspaces.gone": [
+    {
+      "type": 0,
+      "value": "You’re already signed out of that workspace on this phone."
+    }
+  ],
+  "mobile.workspaces.invalid": [
+    {
+      "type": 0,
+      "value": "Check what you entered."
+    }
+  ],
+  "mobile.workspaces.inviteMembers": [
+    {
+      "type": 0,
+      "value": "Invite members"
+    }
+  ],
+  "mobile.workspaces.inviteTo": [
+    {
+      "type": 0,
+      "value": "Invite to "
+    },
+    {
+      "type": 1,
+      "value": "server"
+    }
+  ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "This account has already joined with this invite. Ask the person who invited you for the workspace’s English name or a new invite."
+    }
+  ],
+  "mobile.workspaces.locked": [
+    {
+      "type": 0,
+      "value": "The sign-in saved on this phone can’t be read right now. Try again in a moment."
+    }
+  ],
+  "mobile.workspaces.loginQr": [
+    {
+      "type": 0,
+      "value": "Sign-in QR codes can’t add a workspace yet. Tap “I already have an account.”"
+    }
+  ],
+  "mobile.workspaces.needInvite": [
+    {
+      "type": 0,
+      "value": "Enter an invite link. If you have an account, go back and sign in."
+    }
+  ],
+  "mobile.workspaces.needsLogin": [
+    {
+      "type": 0,
+      "value": "Sign in again"
+    }
+  ],
+  "mobile.workspaces.otherServer": [
+    {
+      "type": 0,
+      "value": "For now, this app keeps workspaces from one server at a time."
+    }
+  ],
+  "mobile.workspaces.pushFrom": [
+    {
+      "type": 0,
+      "value": "This phone only gets notifications from "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.refused": [
+    {
+      "type": 0,
+      "value": "That didn’t go through. Try again in a moment."
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 0,
+      "value": "Switch to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "Drafts from the account that was here first are erased."
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "Switch"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "Switching…"
+    }
+  ],
+  "mobile.workspaces.samePassword": [
+    {
+      "type": 0,
+      "value": "Same as your current password"
+    }
+  ],
+  "mobile.workspaces.samePlace": [
+    {
+      "type": 0,
+      "value": "You’re signed in to this workspace with another account. Sign out of that one first."
+    }
+  ],
+  "mobile.workspaces.scan": [
+    {
+      "type": 0,
+      "value": "Scan a QR code"
+    }
+  ],
+  "mobile.workspaces.signOut": [
+    {
+      "type": 0,
+      "value": "Sign out on this phone"
+    }
+  ],
+  "mobile.workspaces.signOutAsk": [
+    {
+      "type": 0,
+      "value": "Sign out of "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "mobile.workspaces.signOutDetail": [
+    {
+      "type": 0,
+      "value": "Drafts on this phone are erased."
+    }
+  ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "Drafts in this workspace are erased. Your other workspaces stay as they are."
+    }
+  ],
+  "mobile.workspaces.signOutDetailRinging": [
+    {
+      "type": 0,
+      "value": "Drafts on this phone are erased, and this phone stops getting notifications."
+    }
+  ],
+  "mobile.workspaces.signOutLeft": [
+    {
+      "type": 0,
+      "value": "Couldn’t reach the server. This phone may still be registered there for notifications."
+    }
+  ],
+  "mobile.workspaces.slugRule": [
+    {
+      "type": 0,
+      "value": "Lowercase letters, numbers, and hyphens"
+    }
+  ],
+  "mobile.workspaces.slugTaken": [
+    {
+      "type": 0,
+      "value": "That English name is taken. Try another."
+    }
+  ],
+  "mobile.workspaces.switch": [
+    {
+      "type": 0,
+      "value": "Switch workspace"
+    }
+  ],
+  "mobile.workspaces.switchedClosed": [
+    {
+      "type": 0,
+      "value": "Switched to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.switchedOpen": [
+    {
+      "type": 0,
+      "value": "Switched to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.unreachable": [
+    {
+      "type": 0,
+      "value": "Couldn’t reach the server. Try again in a moment."
     }
   ]
 };
