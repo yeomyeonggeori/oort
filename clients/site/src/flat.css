@@ -1,11 +1,15 @@
-/* 움직임을 줄였거나 스크립트가 꺼졌을 때: 붙박이 장면 대신 위에서 아래로 그냥 읽힌다(build.py 가 두 자리에 넣는다) */
-.trip { height: auto; }
-.stage { position: relative; height: auto; overflow: hidden; container-type: inline-size; }
-.art, .planet, .say { --flat: 1; }
-.art { height: 100vh; height: 100svh; bottom: auto; }
-.stage::after { display: none; }
-.first { position: relative; height: 100vh; height: 100svh; overflow: hidden; container-type: size; }
-.land { position: relative; inset: auto; transform: none; padding: 12vh 0; gap: 32px; }
-.win { width: min(1180px, 88cqw); }
-.sit > div, .sit i, .lit .ring, .live { animation: none; }
-.win img { transition: none; }
+/* 스크립트가 없으면 두 파일과 두 설치 방법을 한 페이지에 놓는다. */
+#stage{display:block}
+#trip[hidden],#host[hidden],#manual[hidden],.desktop{display:block!important}
+.mobile,.get label,#tools button,.route,.bar,#steps,.switch,[data-copy]{display:none!important}
+#tools{position:static;padding:16px;justify-content:center;gap:16px;flex-wrap:wrap}
+#tools .menu{display:flex!important;position:static;width:auto;flex-wrap:wrap;justify-content:center;background:none;box-shadow:none}
+.get #get-mac{border-radius:32px}
+#trip{position:relative;margin:0 auto;padding-bottom:16px}
+#fine{background:var(--surface)}
+.art{max-height:100svh}
+@media(prefers-color-scheme:dark){
+ :root{--planet:#10141c;--ink:#f1f1f3;--primary:#f1f1f3;--on-primary:#16171b;--ink-muted:#a4a7b0;--surface:#1b1e25;--surface-muted:#252933;--type:#fbf2e4;--space-a:#0a1024;--space-b:#18214a;--dusk:#f08a5e;--dawn:#a7506a;--edge:#3c3568;--dust:url(/assets/sky-ring-dark.webp);--orb:url(/assets/sky-moon-dark.webp)}
+}
+@media(min-width:761px){#hero{min-height:100svh;display:grid;align-items:center}}
+*,*::before,*::after{animation:none!important;transition:none!important}

@@ -1,0 +1,7 @@
+<div class="pop" data-pop>
+  <button class="lang-btn" aria-expanded="false" aria-controls="lang-list" aria-label="{{t.lang_button}} ({{t.lang_name}})"><svg class="ic lang" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h12M7 2h1m-3 6 6 6M4 14l6-6 2-3m10 17-5-10-5 10m2-4h6"/></svg><span>{{t.lang_name}}</span></button>
+  <ul class="menu lang-list" id="lang-list" hidden>
+{{lang_items}}
+  </ul>
+</div>
+<button id="mode" data-light="{{t.make_light}}" data-dark="{{t.make_dark}}"><svg class="ic moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.99 12.76A9 9 0 0 1 11.24 3a9 9 0 1 0 9.75 9.76Z"/></svg><svg class="ic sun" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0Z"/></svg></button>
