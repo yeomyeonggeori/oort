@@ -388,11 +388,16 @@ describe("닷츠를 데려오는 길 (#8092)", () => {
       await consent.getByTestId("oauth-consent-approve").waitFor();
       expect(await consent.getByTestId("oauth-consent-opens").count()).toBe(1);
       expect(await consent.getByTestId("oauth-consent-signals").count()).toBe(1);
-      const picked = consent.getByTestId("oauth-scopes").getByRole("checkbox");
+      expect(await consent.getByTestId("oauth-consent-capabilities").getByRole("listitem").count()).toBe(3);
+      await press(consent, "oauth-details-toggle");
+      const picked = consent.getByTestId("oauth-scopes").getByRole("switch");
       expect(await picked.count()).toBe(SCOPES.length);
-      expect(await picked.evaluateAll((found) => found.every((el) => (el as HTMLInputElement).checked))).toBe(true);
+      expect(await picked.evaluateAll((found) => found.every((el) => el.getAttribute("aria-checked") === "true"))).toBe(true);
+      await press(consent, "oauth-details-toggle");
       expect(await primaries(consent, "body")).toHaveLength(1);
       await shot(consent, rig, "05-approve", options, '[data-testid="oauth-consent-approve"]');
+      // 단추가 선 뒤 0.4초 안의 누름은 받지 않는다(ADR-0162 증보 26). 사람처럼 그 뒤에 누른다.
+      await consent.waitForTimeout(600);
       await consent.getByTestId("oauth-consent-approve").click();
       await consent.waitForURL(`${CALLBACK}**`);
       expect(backend.approvals).toHaveLength(1);

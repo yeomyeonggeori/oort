@@ -14325,7 +14325,7 @@ async function captureConsent(browser, scheme) {
   await page.goto(ORIGIN, { waitUntil: "networkidle" });
   await signIn(page);
   for (const [request, testId, name] of [
-    ["preview-ok", "oauth-consent-form", "preview"],
+    ["preview-ok", "oauth-consent-card", "preview"],
     ["preview-empty", "oauth-consent-no-candidate", "no-candidate"],
     ["preview-expired", "oauth-consent-expired", "expired"],
     // 404 == the OAuth-disabled answer too (non-enumerable).
