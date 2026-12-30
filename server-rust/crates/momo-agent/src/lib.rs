@@ -149,6 +149,7 @@ pub mod app_tool_grants;
 pub mod approval;
 pub mod approval_outcome;
 pub mod approval_sentence;
+pub mod audience;
 pub mod card_suggest;
 pub mod channel_access_request;
 pub mod channel_read_grant;

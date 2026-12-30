@@ -3442,38 +3442,23 @@ async fn context_history_floor_in_tx(
     agent_member_id: Option<Uuid>,
     first_person: Option<Uuid>,
 ) -> Result<Option<i64>, DbError> {
-    let floor: Option<i64> = sqlx::query_scalar(
-        "SELECT max(ms.history_from_seq) \
+    // Keep the pre-run window's optional actors (including the first person) and role
+    // predicate. Only the combination of known bounds is shared with ADR-0249.
+    let (people, agent, guests): (Option<i64>, Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT max(ms.history_from_seq) FILTER (WHERE ms.member_id = COALESCE( \
+                    NULLIF(current_setting('app.requester_member_id', true), '')::uuid, $2) \
+                    OR ms.member_id = $4), \
+                max(ms.history_from_seq) FILTER (WHERE ms.member_id = $3), \
+                max(ms.history_from_seq) FILTER (WHERE ms.left_at IS NULL \
+                    AND mm.kind = 'human' AND mm.status = 'active' AND mm.deleted_at IS NULL \
+                    AND (ms.role = 'guest' OR EXISTS ( \
+                      SELECT 1 FROM workspace_membership wm \
+                       WHERE wm.workspace_id = ms.workspace_id AND wm.member_id = ms.member_id \
+                         AND wm.role = 'guest'))) \
            FROM membership ms \
-           JOIN member mm \
-             ON mm.id = ms.member_id \
-            AND mm.workspace_id = ms.workspace_id \
+           JOIN member mm ON mm.id = ms.member_id AND mm.workspace_id = ms.workspace_id \
           WHERE ms.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid \
-            AND ms.channel_id = $1 \
-            AND ms.history_from_seq IS NOT NULL \
-            AND ( \
-              ms.member_id = COALESCE( \
-                NULLIF(current_setting('app.requester_member_id', true), '')::uuid, \
-                $2::uuid \
-              ) \
-              OR ($3::uuid IS NOT NULL AND ms.member_id = $3::uuid) \
-              OR ($4::uuid IS NOT NULL AND ms.member_id = $4::uuid) \
-              OR ( \
-                ms.left_at IS NULL \
-                AND mm.kind = 'human' \
-                AND mm.status = 'active' \
-                AND mm.deleted_at IS NULL \
-                AND ( \
-                  ms.role = 'guest' \
-                  OR EXISTS ( \
-                    SELECT 1 FROM workspace_membership wm \
-                     WHERE wm.workspace_id = ms.workspace_id \
-                       AND wm.member_id = ms.member_id \
-                       AND wm.role = 'guest' \
-                  ) \
-                ) \
-              ) \
-            )",
+            AND ms.channel_id = $1 AND ms.history_from_seq IS NOT NULL",
     )
     .bind(channel_id)
     .bind(trigger_requester_id)
@@ -3481,7 +3466,7 @@ async fn context_history_floor_in_tx(
     .bind(first_person)
     .fetch_one(&mut *conn)
     .await?;
-    Ok(floor)
+    Ok(momo_db::guest::latest_history_start(people, agent, guests))
 }
 
 /// The G2 counter: how many auto replies this agent has made since a human last
