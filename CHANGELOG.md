@@ -11,6 +11,9 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+### Changed
+- Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
+
 ## [0.1.55] - 2026-12-30
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).
