@@ -47,6 +47,7 @@ import {saveDraft} from '../src/features/conversation/drafts';
 import {CLAUDE_SUBSCRIPTION_AGENT_PAUSED} from '@momo/core/features/ai/aiHubModel';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
+import {Writers} from '../src/features/conversation/TypingLiveBar';
 import {conversationTailHeight, TypingBar} from '../src/features/conversation/TypingBar';
 import {MessageBody} from '../src/features/conversation/MessageBody';
 import {MessageEditorSheet} from '../src/features/conversation/MessageEditorSheet';
@@ -2672,41 +2673,20 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       );
     case 'typing-one':
       return (
-        <Frame label="작성 중 · 1인 — 맨 아래 바탕 없음 / 올려 읽는 중 작은 유리 알약 (왼쪽 12 · 모서리 10)">
+        <Frame label="작성 중 · 한 사람의 다음 말풍선">
           <View style={styles.typingStage}>
             <TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)} />
-          </View>
-          <View style={styles.typingStage}>
-            <TypingBar
-              parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['김민수'], PHONE_TYPING_KEYS)}
-              scrolledUp
-            />
           </View>
         </Frame>
       );
     case 'typing-many':
       return (
-        <Frame label="작성 중 · 이름 둘 / 외 2명 — 최대 폭 칸 폭−24 유리 알약">
-          <View style={styles.typingStage}>
-            <TypingBar
-              parts={typingLineParts(
-                MEASURE_FORMAT_MESSAGE,
-                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재'],
-                PHONE_TYPING_KEYS,
-              )}
-              scrolledUp
-            />
-          </View>
-          <View style={styles.typingStage}>
-            <TypingBar
-              parts={typingLineParts(
-                MEASURE_FORMAT_MESSAGE,
-                ['한지후 플랫폼엔지니어링 리드 겸 인프라 운영 총괄', '오민재', '정하린'],
-                PHONE_TYPING_KEYS,
-              )}
-              scrolledUp
-            />
-          </View>
+        <Frame label="작성 중 · 두 사람은 따로, 세 사람은 함께">
+          {['오민재', '정하린'].map(name => (
+            <TypingBar key={name} parts={typingLineParts(MEASURE_FORMAT_MESSAGE, [name], PHONE_TYPING_KEYS)} />
+          ))}
+          <TypingBar item={{kind: 'typing', key: 'many', memberId: '', atMs: NOW, names: ['한지후', '오민재', '정하린']}}
+            parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['한지후', '오민재', '정하린'], PHONE_TYPING_KEYS)} />
         </Frame>
       );
     case 'markdown':
@@ -4628,17 +4608,18 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           <AdeSummaryLine onPress={() => {}} />
           <ConversationLayout
             list={
-              <Timeline
-                messages={ADE_TIMELINE}
-                directory={ADE_DIRECTORY}
-                status="ready"
-                channelKind="public"
-                myMemberId={SELF}
-                nowMs={NOW + 900_000}
-                // 대화 화면과 같은 꼬리(#6149 · #6506 · #6560) — 배율 1 이하 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
-                tailGap={conversationTailHeight(fontScale)}
-                bottomOverlay={<TypingBar parts={typingLineParts(MEASURE_FORMAT_MESSAGE, ['박서연'], PHONE_TYPING_KEYS)} />}
-              />
+              <Writers.Provider value={[{memberId: OTHER, name: '박서연', sentAtMs: NOW + 900_000}]}>
+                <Timeline
+                  messages={ADE_TIMELINE}
+                  directory={ADE_DIRECTORY}
+                  status="ready"
+                  channelKind="public"
+                  myMemberId={SELF}
+                  nowMs={NOW + 900_000}
+                  // 대화 화면과 같은 꼬리(#6149 · #6506 · #6560) — 배율 1 이하 12, 큰 글자에서는 늘어난 글줄만큼 자란다.
+                  tailGap={conversationTailHeight(fontScale)}
+                />
+              </Writers.Provider>
             }
             composer={
               <>

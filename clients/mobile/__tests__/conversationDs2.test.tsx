@@ -44,7 +44,7 @@ import {SessionProvider} from '../src/session/useSession';
 // DS2-4 #2716 — 폰 대화 화면 (시안 A `#a-conv` + owner 피드백 표, Buzz 대조).
 //
 // 이 파일은 이 배치가 **새로 세운 약속**만 잰다: 머리(원형 뒤로·⋮ 메뉴·허들 자리·
-// 연결 띠), 떠 있는 알약 컴포저, 첫 1회 코치마크, 떠 있는 날짜 알약의 판정, 에이전트
+// 연결 띠), 떠 있는 알약 컴포저, 첫 1회 코치마크, 떠 있는 날짜의 판정, 에이전트
 // 카드 단계 표지, 새 글자·바탕 쌍의 대비. 옮긴 기존 기능은 원래 시험들이 계속 잰다.
 // =============================================================================
 
@@ -912,9 +912,9 @@ describe('길게 누르기 안내 — 상주 줄이 아니라 첫 1회 코치마
   });
 });
 
-// ---- 4. 떠 있는 날짜 알약의 판정 ---------------------------------------------
+// ---- 4. 떠 있는 날짜의 판정 ---------------------------------------------
 
-describe('떠 있는 날짜 알약 — 창 맨 위 행이 속한 날', () => {
+describe('떠 있는 날짜 — 창 맨 위 행이 속한 날', () => {
   const day = (key: string, atMs: number) => ({kind: 'day' as const, key, atMs});
   const row = (key: string) => ({kind: 'message', key} as never);
   const ITEMS = [day('d1', 1), row('m1'), row('m2'), day('d2', 2), row('m3'), row('m4')];
@@ -939,17 +939,23 @@ describe('떠 있는 날짜 알약 — 창 맨 위 행이 속한 날', () => {
   });
 });
 
-describe('떠 있는 날짜 알약은 스크롤 중에만 선다 (검수 B-1)', () => {
-  it('S1 #4789 날짜는 큰 글자의 유리이고 투명도 줄이기에서는 불투명이다', async () => {
-    const reduce = jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockResolvedValue(true);
-    const {FloatingDayPill} = jest.requireActual('../src/features/conversation/MessageRow');
-    render(<FloatingDayPill atMs={1_760_000_000_000} nowMs={1_760_000_000_000} />);
-    await act(async () => {});
+describe('떠 있는 날짜는 스크롤 중에만 선다 (검수 B-1)', () => {
+  it('두 날짜는 같은 글자이고 위의 날짜는 지나가는 글과 낭독을 가린다', () => {
+    const {DayDivider, FloatingDayPill} = jest.requireActual('../src/features/conversation/MessageRow');
+    const props = {atMs: 1_760_000_000_000, nowMs: 1_760_000_000_000};
+    render(<><DayDivider {...props} /><FloatingDayPill {...props} inset={124} /></>);
     const hidden = {includeHiddenElements: true};
-    expect(flatten(screen.getByTestId('floating-day-glass-opaque', hidden).props.style).backgroundColor).toBe(darkPalette.surface);
-    expect(flatten(screen.getByText('오늘', hidden).props.style).fontSize).toBe(font.heading);
-    expect(screen.getByTestId('floating-day', hidden).props.pointerEvents).toBe('none');
-    reduce.mockResolvedValue(false);
+    const labels = screen.getAllByText('오늘', hidden).map(n => flatten(n.props.style));
+    expect(labels).toHaveLength(2);
+    expect(labels[0]).toEqual(labels[1]);
+    expect(labels[0]).toMatchObject({fontSize: 12, lineHeight: 16, fontWeight: '500', color: darkPalette.textMuted});
+    for (const id of ['day-divider', 'floating-day']) {
+      const style = flatten(screen.getByTestId(id, hidden).props.style);
+      expect(style.backgroundColor).toBeUndefined();
+      expect(style.borderWidth).toBeUndefined();
+    }
+    expect(screen.getByTestId('floating-day', hidden).props).toMatchObject({pointerEvents: 'none', accessibilityElementsHidden: true});
+    expect(screen.queryByTestId('floating-day-glass', hidden)).toBeNull();
   });
 });
 
@@ -1108,7 +1114,23 @@ describe.each([
     p.surface,
   ];
 
-  it('유리(머리·컴포저·날짜 알약) 위 글자가 4.5 이상 — 제목·부제·입력·날짜', () => {
+  it('날짜는 바탕 양 끝과 머리 아래에서 대비 4.5 이상이고 글 아래부터 옅어진다', () => {
+    const {FloatingDayPill, DayDivider} = jest.requireActual('../src/features/conversation/MessageRow');
+    setWindow({height: 874, fontScale: 1});
+    const props = {atMs: 1_760_000_000_000, nowMs: 1_760_000_000_000};
+    render(<FixedScheme scheme={_mode}><DayDivider {...props} /><FloatingDayPill {...props} inset={124} /></FixedScheme>);
+    const hidden = {includeHiddenElements: true};
+    const labels = screen.getAllByText('오늘', hidden);
+    expect(labels.map(n => flatten(n.props.style).color)).toEqual([p.textMuted, p.textMuted]);
+    const veil = String(flatten(screen.getByTestId('day-fade', hidden).props.style).experimental_backgroundImage);
+    expect(veil).toMatch(/#[0-9a-f]{6} 28px, #[0-9a-f]{6}00 58px/i);
+    expect(flatten(screen.getByTestId('floating-day', hidden).props.style).paddingTop).toBe(8);
+    for (const ground of [...grounds, ...(veil.match(/#[0-9a-f]{6}/gi) ?? [])]) {
+      expect(contrast(p.textMuted, ground)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('유리(머리·컴포저) 위 글자가 4.5 이상 — 제목·부제·입력', () => {
     for (const ground of glassGrounds) {
       for (const ink of [p.text, p.textMuted]) {
         expect(contrast(ink, ground)).toBeGreaterThanOrEqual(4.5);
@@ -1151,7 +1173,7 @@ describe.each([
 });
 
 describe('치수가 시안에서 온다', () => {
-  it('날짜 알약 글자는 최대 글씨에서 1.6 배에서 멈춘다 — 떠 있는 알약이 줄을 덮지 않게', () => {
+  it('날짜 글자는 최대 글씨에서 1.6 배에서 멈춘다 — 떠 있는 날짜가 줄을 덮지 않게', () => {
     const {FloatingDayPill, DayDivider} = jest.requireActual(
       '../src/features/conversation/MessageRow',
     );

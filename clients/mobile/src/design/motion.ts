@@ -461,18 +461,11 @@ export const REQUEST_SLOT_FOLD_MS = 240;
 export const WORKING_ROW_FOLD_MS = 240;
 
 // =============================================================================
-// 대화 「작성 중」 띠 (#6149, 시안 1 P1) — 짧은 세로 이동만, 불투명도 애니메이션 0건.
-//
-// 올려 읽는 중 띠 바탕이 `GlassSurface`(iOS 26 `GlassView`)이므로 조상에 알파를 걸지 않는다
-// (`glass.tsx`). 사다리 `modal-close`/`TAB_FADE_MS`(150ms) · `EASE_OUT` 으로 `translateY` 만
-// 짧게 올라와 앉고, 「동작 줄이기」에서는 애니메이션 없이 바로 선다.
-// =============================================================================
-
-/** 「작성 중」 띠가 서는 짧은 이동 시간(ms). */
-export const TYPING_BAND_ENTER_MS = 150;
-
-/** 「작성 중」 띠가 올라오는 짧은 거리(pt). */
-export const TYPING_BAND_ENTER_OFFSET = 8;
+// 다음 말풍선 (#8126). 서는 스프링과 글로 자라는 스프링은 질량 1.
+export const TYPING_OPEN = {stiffness: 520, damping: 36, mass: 1} as const;
+export const TYPING_GROW = {stiffness: 620, damping: 40, mass: 1} as const;
+export const TYPING_TEXT_MS = 150;
+export const TYPING_TIME = {delay: 120, duration: 140} as const;
 
 // =============================================================================
 // 이모티콘 추천 줄 (#8110, 시안 「치는 동안 뜨는 이모티콘」). 입력창 바로 위에 떠서 짧게 올라오고 내려간다 — 자리를 먹지 않으므로 입력창과 대화는

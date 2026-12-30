@@ -27,7 +27,6 @@ import {
 import {
   dividerText,
   recoveryDividerSegments,
-  DIVIDER_LABEL_SIDE,
   DIVIDER_SPACE,
   DIVIDER_TONE,
   DIVIDER_TONE_SPEC,
@@ -1028,8 +1027,7 @@ describe('#1083 H-4·M-2 — 구분선은 코어 판정을 소비한다', () => 
     const old = day(BASE_MS - 40 * 24 * 3_600_000);
     expect(old.queryByText('오늘')).toBeNull();
     expect(old.queryByText('어제')).toBeNull();
-    // 숫자 조각이 자기 `Text` 로 서 있다(자릿폭 고정을 걸어야 하므로).
-    expect(old.getAllByText(/^\d+$/).length).toBeGreaterThanOrEqual(2);
+    expect(flatten(old.getByText(/\d+월 \d+일/).props.style).fontVariant).toEqual(['tabular-nums']);
   });
 
   it('보이는 글자와 읽히는 글자가 다르다 — 라벨은 절대 날짜를 함께 말한다', () => {
@@ -1042,17 +1040,10 @@ describe('#1083 H-4·M-2 — 구분선은 코어 판정을 소비한다', () => 
     expect(label).toMatch(/\d{4}년 \d{1,2}월 \d{1,2}일/);
   });
 
-  it('라벨이 앞에 서고 rule 은 하나다 — 가운데 라벨은 글자 수만큼 움직인다', () => {
-    const view = render(<DayDivider atMs={BASE_MS} nowMs={BASE_MS} />);
-    const kids = view.getByTestId('day-divider').props.children;
-    expect(DIVIDER_LABEL_SIDE).toBe('leading');
-    // 양쪽 rule 은 라벨을 가운데 고정할 때만 뜻이 있다. 소스에 둘이 남아 있으면
-    // 폰만 다시 가운데로 돌아간 것이다.
-    const source = codeOnly(SRC('MessageRow.tsx'));
-    expect(source).not.toMatch(
-      /<View style=\{styles\.dividerLine\} \/>\s*\n\s*<DividerLabel/,
-    );
-    expect(kids).toBeTruthy();
+  it('날짜는 가운데 글자만 서고 첫날 위 여백은 8이다', () => {
+    const view = render(<DayDivider first atMs={BASE_MS} nowMs={BASE_MS} />);
+    expect(flatten(view.getByTestId('day-divider').props.style)).toMatchObject({alignItems: 'center', paddingTop: 8});
+    expect(flatten(view.getByText('오늘').props.style).backgroundColor).toBeUndefined();
   });
 
   it('숫자만 자릿폭을 고정한다 — 조사·단위가 함께 받으면 음절이 벌어진다', () => {
@@ -1076,7 +1067,7 @@ describe('#1083 H-4·M-2 — 구분선은 코어 판정을 소비한다', () => 
       render(<UnreadDivider count={1} />).getByTestId('unread-divider').props
         .style,
     );
-    expect(Number(day.paddingTop)).toBe(DIVIDER_SPACE.day.blockStart);
+    expect(Number(day.paddingTop)).toBe(34);
     expect(Number(unread.paddingTop)).toBe(DIVIDER_SPACE.marker.blockStart);
     expect(Number(day.paddingTop)).toBeGreaterThan(Number(unread.paddingTop));
   });
@@ -1193,12 +1184,9 @@ describe('D-2 — 구분선의 색이 코어가 정한 역할을 만족한다', 
     // 라벨과 rule 이 **같은** 색이다. 둘이 다르면 한 경계가 두 색이 된다.
     expect(boundaryRule).toBe(boundaryLabel);
 
-    // 날짜는 DS2-4 부터 rule 이 아니라 가운데 유리 알약이다(시안 A `.a-day`). 조용한
-    // 표지라는 역할은 그대로라 경계색을 빌리지 않는다 — 알약의 면은 유리 틴트다.
     const day = render(<DayDivider atMs={BASE_MS} nowMs={BASE_MS} />);
-    const pill = ruleStyle(day, 'day-divider').backgroundColor;
-    expect(pill).toBe(color.glass);
-    expect(pill).not.toBe(boundaryRule);
+    expect(labelStyle(day, 'day-divider', /오늘|년/).color).toBe(color.textMuted);
+    expect(flatten(day.getByTestId('day-divider').props.style).backgroundColor).toBeUndefined();
   });
 
   it('boundary 가 quiet · agent · danger 와 다르다 (mustDifferFrom)', () => {

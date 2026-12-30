@@ -141,7 +141,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from 'react-native';
-import {GlassSurface} from '../../design/glass';
+import {blend} from '@momo/core/design/scrim';
 import {font, line, PRESSED_OPACITY, radius, reactionPill, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {landedFace, pressFace, ROW_FACE} from './rowFace';
 import {bubbleFor, conversationFloor} from './bubble';
@@ -445,7 +445,7 @@ import {useMobileMentionRenotifyForMessage} from './useMentionRenotify';
  * 웹과 공유하는 값이라 건드리지 않고, 폰만 Buzz 처럼 문단 간격으로 줄인다. 위·아래
  * 패딩이 절반씩 문다. 시험이 상한(8)을 지킨다 — 다시 벌어지면 빨개진다.
  */
-const CONTINUATION_GAP = 6;
+const CONTINUATION_GAP = 2 * CONV.rowPadY;
 
 // 묶음 바깥과 목록 끝은 기존 여백을 지키고 맞닿는 두 행만 간격을 나눠 갖는다.
 function startsShape(startsGroup: boolean, shape?: PhoneShape) {
@@ -538,10 +538,7 @@ const AVATAR_HIT_SLOP = {
 function DividerLabel({
   segments,
   tone = 'quiet',
-  strong = false,
 }: {
-  /** 날짜 알약 글자 — 시안 `.a-day span{font-weight:600}`. */
-  strong?: boolean;
   segments: readonly DividerSegment[];
   /**
    * 코어가 정한 **역할** (design-review U4-4 D-2). 옛 이름은 `'warn'` 이라 폰
@@ -554,12 +551,8 @@ function DividerLabel({
   const styles = useStyles(buildStyles);
   return (
     <Text
-      // 날짜 알약은 도형이다 — 최대 글씨에서 끝없이 자라면 떠 있는 알약이 창 위쪽
-      // 줄들을 덮는다(AX 캡처). 바의 컨트롤과 같은 1.6 배에서 멈춘다.
-      maxFontSizeMultiplier={strong ? BAR_CONTROL_MAX_SCALE : undefined}
       style={[
         styles.dividerLabel,
-        strong && styles.dividerLabelStrong,
         tone === 'boundary' && styles.dividerLabelBoundary,
       ]}>
       {segments.map((segment, index) =>
@@ -575,85 +568,44 @@ function DividerLabel({
   );
 }
 
-/**
- * 하루가 바뀌는 자리.
- *
- * ## 문구도 배치도 코어가 정한다 (감사 H-4·M-2)
- *
- * 첫 판은 `${y}년 ${m}월 ${d}일` 절대 표기 **고정**이었다. 오늘 대화를 보면서
- * 「2026년 8월 5일」을 읽고 그게 오늘인지 계산해야 했고, 아픈 것은 상대 표기
- * 함수가 **같은 파일에 이미 있었다**는 점이다(`relativeLabel` — 스레드 롤업만
- * 그걸 썼고, 요약 줄에서 시간 문구가 빠지며 #4878이 지웠다).
- *
- * 그리고 배치가 웹과 달랐다(폰=가운데 라벨+양쪽 rule, 웹=좌측 라벨+우측 rule).
- * 통일값은 **`leading`** 이고 그 판정은 `divider.ts` 가 든다 — 가운데 라벨은
- * 글자 수(「오늘」 두 글자 ↔ 「2025년 12월 31일」 열두 글자)에 따라 좌우로
- * 움직여서, 같은 자리에 반복해 나타나야 할 표지가 매번 다른 x 에 선다.
- *
- * 보이는 글자와 **읽히는 글자가 다르다**: 라벨은 언제나 절대 날짜를 함께 말한다
- * (`dayDividerLabel`). 「오늘」은 눈에는 가장 값싼 낱말이지만 귀에는 어느 날인지
- * 알려주지 않는다.
- */
-export function DayDivider({
-  atMs,
-  nowMs,
-}: {
-  atMs: number;
-  nowMs: number;
-}): React.JSX.Element {
-  const formatMessage = useFormatMessage();
+type DayProps = {atMs: number; nowMs: number};
+
+function DayLabel({atMs, nowMs}: DayProps) {
+  const format = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
-    <View
-      accessibilityRole="text"
-      accessibilityLabel={dayDividerLabel(formatMessage, atMs, nowMs)}
-      style={[styles.dayRow, styles.dividerDay]}
-      testID="day-divider">
-      {/* 시안 A `.a-day` — 가운데 유리 알약(DS2-4 #2716). 위 「앞 라벨 + rule 하나」
-          (`DIVIDER_LABEL_SIDE`)는 **맨 글자** 라벨이 글자 수만큼 좌우로 움직이는
-          문제의 답이었다. 알약은 자기 폭을 가진 도형이라 가운데에 서도 그 문제가
-          없다 — 날짜가 바뀌는 자리는 늘 화면 가운데의 같은 모양이다. 안 읽음·복구
-          표지는 여전히 앞 라벨 + rule 이다(웹과 같은 문법). */}
-      <View style={styles.dayPill}>
-        <DividerLabel
-          segments={dayDividerSegments(formatMessage, atMs, nowMs)}
-          tone={DIVIDER_TONE.day}
-          strong
-        />
-      </View>
+    <Text style={styles.dayLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1}>
+      {dayDividerSegments(format, atMs, nowMs).map(segment => segment.text).join('')}
+    </Text>
+  );
+}
+
+/** 날짜는 한 번만 읽고, 「오늘」에도 절대 날짜를 함께 말한다. */
+export function DayDivider({atMs, nowMs, first}: DayProps & {first?: boolean}) {
+  const format = useFormatMessage();
+  const styles = useStyles(buildStyles);
+  return (
+    <View accessible accessibilityRole="text" accessibilityLabel={dayDividerLabel(format, atMs, nowMs)}
+      style={[styles.dayRow, first && styles.dayFirst]} testID="day-divider">
+      <DayLabel atMs={atMs} nowMs={nowMs} />
     </View>
   );
 }
 
-/**
- * 떠 있는 날짜 알약 — 목록 위쪽에 머무는 `.a-day` (DS2-4 규격: 스크롤 중 상단 고정되는 떠 있는 날짜
- * 알약). 어느 날인지는 `Timeline` 의 `floatingDayFor` 가 정한다.
- *
- * 보조기술에는 숨긴다: 목록 안 날짜 구분선이 이미 같은 날을 절대 날짜로 말하고,
- * 스크롤할 때마다 바뀌는 떠 있는 표지를 로터에 두면 같은 사실이 두 번, 움직이는
- * 자리에서 읽힌다. 누를 것도 아니다(`pointerEvents="none"`) — 행을 가리지 않는다.
- */
-export function FloatingDayPill({
-  atMs,
-  nowMs,
-}: {
-  atMs: number;
-  nowMs: number;
-}): React.JSX.Element {
-  const formatMessage = useFormatMessage();
+/** 머리 뒤의 바탕을 날짜 아래까지 잇는다. 대화 바탕과 같이 창 높이의 1/4에서 바닥색이 된다. */
+export function FloatingDayPill({atMs, nowMs, inset = 0}: DayProps & {inset?: number}) {
   const styles = useStyles(buildStyles);
+  const color = usePalette();
+  const {height, fontScale} = useWindowDimensions();
+  const solid = CONV.dayFloatTop + line.meta * Math.min(fontScale, BAR_CONTROL_MAX_SCALE) + space.xs;
+  const end = solid + CONV.dayFade;
+  const ground = (y: number) => blend(conversationFloor(color), color.canvasTop, Math.min(1, (inset + y) / (height * 0.25)));
+  const veil = `linear-gradient(180deg, ${ground(0)} 0px, ${ground(solid)} ${solid}px, ${ground(end)}00 ${end}px)`;
   return (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={styles.dayFloat}
-      testID="floating-day">
-      <GlassSurface radius={radius.pill} style={styles.dayPillFloat} testID="floating-day-glass">
-        <Text style={styles.dayFloatLabel} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>
-          {dayDividerSegments(formatMessage, atMs, nowMs).map(segment => segment.text).join('')}
-        </Text>
-      </GlassSurface>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={styles.dayFloat} testID="floating-day">
+      <View style={[StyleSheet.absoluteFill, {height: end, experimental_backgroundImage: veil}]} testID="day-fade" />
+      <DayLabel atMs={atMs} nowMs={nowMs} />
     </View>
   );
 }
@@ -6470,11 +6422,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingTop: DIVIDER_SPACE.marker.blockStart,
     paddingBottom: DIVIDER_SPACE.marker.blockEnd,
   },
-  // 날짜는 **가장 큰 경계**라 더 연다. 셋이 같은 여백이면 위계가 사라진다.
-  dividerDay: {
-    paddingTop: DIVIDER_SPACE.day.blockStart,
-    paddingBottom: DIVIDER_SPACE.day.blockEnd,
-  },
   dividerLine: {
     flex: 1,
     height: DIVIDER_SPACE.ruleThickness,
@@ -6484,39 +6431,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   dividerLineBoundary: {backgroundColor: color.warn},
   // `textFaint` 는 배경 대비 3.562:1 로 본문 AA 미달이다(U4-2 M-6 실측).
   dividerLabel: {fontSize: font.meta, color: color.textMuted},
-  dividerLabelStrong: {fontWeight: '600'},
-  /** 날짜 줄 — 알약을 가운데에 세운다. 위아래 여백은 코어 `DIVIDER_SPACE.day`. */
-  dayRow: {alignItems: 'center', paddingHorizontal: SAFE_GUTTER},
-  /**
-   * 시안 `.a-day span{background:var(--glass);border:1px solid var(--glassLine);
-   * border-radius:999px;padding:3px 11px}`. 목록 안 알약은 흐림 없이 틴트만 —
-   * 바닥이 이미 평평해 흐릴 것이 없다. 선은 `line` 이다: 라이트의 `glassLine`(흰 70%)은
-   * 흰 바닥 위에서 사라져 알약이 맨 글자로 보였다(실데이터 캡처).
-   */
-  dayPill: {
-    paddingVertical: CONV.dayPadY,
-    paddingHorizontal: CONV.dayPadX,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: color.border,
-    backgroundColor: color.glass,
-  },
-  /** 떠 있는 알약의 자리 — 목록 틀 위쪽 가운데. */
-  dayFloat: {
-    position: 'absolute',
-    top: CONV.dayFloatTop,
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-  },
-  /** 떠 있는 유리 알약. 공용 재료가 투명도 줄이기에서는 불투명 surface로 물러난다. */
-  dayPillFloat: {
-    paddingVertical: space.sm,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-    boxShadow: color.elevationRest,
-  },
-  dayFloatLabel: {fontSize: font.heading, lineHeight: line.heading, fontWeight: '600', color: color.text},
+  dayRow: {alignItems: 'center', paddingHorizontal: SAFE_GUTTER, paddingTop: CONV.dayBetween, paddingBottom: CONV.dayBelow},
+  dayFirst: {paddingTop: CONV.dayFirst},
+  dayFloat: {position: 'absolute', top: 0, left: 0, right: 0, paddingTop: CONV.dayFloatTop, alignItems: 'center'},
+  dayLabel: {fontSize: font.meta, lineHeight: line.meta, fontWeight: '500', letterSpacing: -0.03, color: color.textMuted, fontVariant: ['tabular-nums']},
   /** 숫자만 자릿폭 고정 — 조사·단위가 함께 받으면 음절 사이가 벌어진다. */
   dividerFigure: {fontVariant: ['tabular-nums']},
   dividerLabelBoundary: {color: color.warn, fontWeight: '600'},
