@@ -396,6 +396,8 @@ describe("닷츠를 데려오는 길 (#8092)", () => {
       await press(consent, "oauth-details-toggle");
       expect(await primaries(consent, "body")).toHaveLength(1);
       await shot(consent, rig, "05-approve", options, '[data-testid="oauth-consent-approve"]');
+      // 단추가 선 뒤 0.4초 안의 누름은 받지 않는다(ADR-0162 증보 26). 사람처럼 그 뒤에 누른다.
+      await consent.waitForTimeout(600);
       await consent.getByTestId("oauth-consent-approve").click();
       await consent.waitForURL(`${CALLBACK}**`);
       expect(backend.approvals).toHaveLength(1);
