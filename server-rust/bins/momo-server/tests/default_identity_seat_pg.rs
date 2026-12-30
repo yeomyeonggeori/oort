@@ -2325,3 +2325,58 @@ async fn assert_initial_memory_default(su: &PgPool, ws: Uuid) {
     assert_eq!(row, (true, 1, "creation".to_string(), None));
     assert_eq!(audits(su, ws, "memory.agent_default.changed").await, 1);
 }
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn claim_never_initializes_memory_after_a_human_session_or_team_ai_decision() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let base = start(
+        momo_app_pool().await,
+        Server {
+            seat: false,
+            operator_email: None,
+            env_key: false,
+            master_key: false,
+        },
+    )
+    .await;
+    let http = reqwest::Client::new();
+    for key in [
+        None,
+        Some("team_ai_fast_path"),
+        Some("team_ai_agent_member_id"),
+        Some("team_ai_default_identity_member_id"),
+    ] {
+        let born = seed_claim_pending(&su, "existing", "first-owner").await;
+        if let Some(key) = key {
+            sqlx::query(
+                "UPDATE workspace SET settings=jsonb_build_object($2::text,null) WHERE id=$1",
+            )
+            .bind(born.workspace)
+            .bind(key)
+            .execute(&su)
+            .await
+            .unwrap();
+        } else {
+            let (other, _) = seed_person(&su, born.workspace, "other", "member").await;
+            exec(&su, "INSERT INTO token (workspace_id,kind,actor_member_id,token_hash,scopes,label,revoked_at)
+                  VALUES ($1,'session',$2,digest(gen_random_uuid()::text,'sha256'),ARRAY['messages:write'],'old',now())",
+                  born.workspace,other).await;
+        }
+        assert!(claim(&http, &base, &born.token).await["accessToken"].is_string());
+        let defaults: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM workspace_agent_memory_default WHERE workspace_id=$1",
+        )
+        .bind(born.workspace)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(defaults, 0, "{key:?}");
+        assert_eq!(
+            audits(&su, born.workspace, "memory.agent_default.changed").await,
+            0
+        );
+    }
+}

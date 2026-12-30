@@ -746,3 +746,106 @@ async fn the_table_writes_only_inside_the_operator_transaction_and_isolates_tena
     assert_eq!(pin_count(&su, agent_a).await, 1);
     reset_instance(&su).await;
 }
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn non_admin_pin_keeps_the_agent_off_without_overwriting_existing_choices() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_instance(&su).await;
+    let f = seed(&su, "pin-memory").await;
+    let ws = f.workspace;
+    let (actor, email) = seed_human(&su, ws, "member", "operator").await;
+    let base = start_server(momo_app_pool().await, &email, ENV_URL).await;
+    let http = reqwest::Client::new();
+    let api = Api {
+        http: &http,
+        base: &base,
+        workspace: ws,
+    };
+    let operator = login(&http, &base, ws, &email).await;
+    sqlx::query("SELECT initialize_agent_memory_default($1)")
+        .bind(ws)
+        .execute(&su)
+        .await
+        .unwrap();
+    for (existing, expected, allowed) in [
+        (None, "not_admin_added", false),
+        (Some(true), "direct_grant", true),
+        (Some(false), "person", false),
+    ] {
+        let agent = seed_agent(&su, &f, "agent", false).await;
+        sqlx::query("UPDATE agent SET classification='team',classification_status='classified',
+                     classification_source='team_registration',registered_by_member_id=$2,classified_at=now()
+                     WHERE member_id=$1").bind(agent).bind(f.owner).execute(&su).await.unwrap();
+        if let Some(on) = existing {
+            let statement = if on {
+                "INSERT INTO agent_team_memory_grant(workspace_id,agent_member_id,granted_at,granted_by_member_id) VALUES ($1,$2,now(),$3)"
+            } else {
+                "INSERT INTO agent_team_memory_grant(workspace_id,agent_member_id,revoked_at,revoked_by_member_id) VALUES ($1,$2,now(),$3)"
+            };
+            sqlx::query(statement)
+                .bind(ws)
+                .bind(agent)
+                .bind(f.owner)
+                .execute(&su)
+                .await
+                .unwrap();
+        }
+        // The outer gate already requires an admin. Exercise the gap between
+        // that transaction and the pin write without ever weakening the gate.
+        assert_eq!(
+            api.put(&operator, agent, json!({"kind":"operator_env"}))
+                .await
+                .0,
+            403
+        );
+        for _ in 0..2 {
+            sqlx::query("UPDATE workspace_membership SET role='admin' WHERE workspace_id=$1 AND member_id=$2")
+                .bind(ws).bind(actor).execute(&su).await.unwrap();
+            let mut hold = su.begin().await.unwrap();
+            sqlx::query("LOCK TABLE agent_provider_pin IN ACCESS EXCLUSIVE MODE")
+                .execute(&mut *hold)
+                .await
+                .unwrap();
+            let ((status, body), ()) = tokio::join!(
+                api.put(&operator, agent, json!({"kind":"operator_env"})),
+                async {
+                    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                        while !sqlx::query_scalar::<_, bool>(
+                            "SELECT EXISTS (SELECT FROM pg_locks
+                              WHERE relation='agent_provider_pin'::regclass AND NOT granted
+                                AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                        )
+                        .fetch_one(&mut *hold)
+                        .await
+                        .unwrap()
+                        {
+                            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                        }
+                    })
+                    .await
+                    .expect("operator passed the entry gate and reached the pin transaction");
+                    sqlx::query("UPDATE workspace_membership SET role='member' WHERE workspace_id=$1 AND member_id=$2")
+                        .bind(ws).bind(actor).execute(&mut *hold).await.unwrap();
+                    hold.commit().await.unwrap();
+                }
+            );
+            assert_eq!(status, 200, "{body}");
+            let result: (String, bool) = sqlx::query_as(
+                "SELECT coalesce((v.grant_row).revoked_reason,v.reason),v.allowed
+                   FROM mem_agent_memory_verdict($1,$2,NULL,true,true) v",
+            )
+            .bind(ws)
+            .bind(agent)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+            assert_eq!(result, (expected.to_owned(), allowed));
+        }
+        let audits:i64=sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE workspace_id=$1
+           AND target_id=$2 AND action='memory.agent_grant.revoked' AND detail->>'reason'='not_admin_added'")
+            .bind(ws).bind(agent).fetch_one(&su).await.unwrap();
+        assert_eq!(audits, i64::from(existing.is_none()));
+    }
+}

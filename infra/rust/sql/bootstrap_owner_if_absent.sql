@@ -93,18 +93,7 @@ BEGIN
        SET settings = COALESCE(w.settings, '{}'::jsonb)
                       || jsonb_build_object('team_ai_first_seat_pending', true)
      WHERE w.id = '00000000-0000-7000-8000-000000000001'
-       AND NOT (COALESCE(w.settings, '{}'::jsonb) ?| ARRAY[
-             'team_ai_agent_member_id',
-             'team_ai_fast_path',
-             'team_ai_default_identity_member_id'])
-       AND NOT EXISTS (
-             SELECT 1
-               FROM token t
-               JOIN member tm
-                 ON tm.id = t.actor_member_id
-                AND tm.workspace_id = t.workspace_id
-              WHERE t.workspace_id = w.id
-                AND tm.kind = 'human');
+       AND public.agent_memory_first_owner_eligible(w.id);
     IF FOUND THEN
       PERFORM public.initialize_agent_memory_default('00000000-0000-7000-8000-000000000001');
     END IF;

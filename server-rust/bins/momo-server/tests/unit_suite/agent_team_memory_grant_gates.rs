@@ -680,6 +680,7 @@ fn no_rust_statement_outside_the_write_paths_names_the_grant_table() {
     assert!(files > 200, "the scan saw only {files} source files");
     let expected: std::collections::BTreeSet<String> = [
         "inherit_memory_off_in_tx",
+        "memory_on_operator_pin_in_tx",
         "revoke_in_tx",
         "apply_admin_team_memory_grant_in_tx",
         "apply_admin_teammate_device_delivery_in_tx",

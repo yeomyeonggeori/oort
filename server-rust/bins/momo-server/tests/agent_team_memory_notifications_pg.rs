@@ -898,7 +898,7 @@ async fn acc4_acc6_rollout_notices_surface_in_existing_inbox_and_mark_read() {
         assert_eq!(notices.len(), 1, "{label} must see 1 rollout notice");
         assert_eq!(notices[0]["kind"], TEAM_MEMORY_NOTIF_KIND_ROLLOUT);
         assert!(notices[0]["readAt"].is_null());
-        assert_eq!(inbox["unreadCount"], 1);
+        assert_eq!(inbox["unreadCount"], 0);
     }
 
     // Ordinary member sees 0 notices; agentless workspace admin sees 0 notices.
@@ -925,22 +925,50 @@ async fn acc4_acc6_rollout_notices_surface_in_existing_inbox_and_mark_read() {
     assert_eq!(st_e, 200);
     assert!(inbox_e.get("teamMemoryNotices").is_none());
 
-    // Admin 1 marks the notice read through existing PUT /inbox/{id}/read; unreadCount drops to 0.
+    // An older client clears ordinary unread items without answering the ask.
+    let (status, body) = call_json(
+        &http,
+        Method::POST,
+        format!("{base}/v1/workspaces/{ws_with_agent}/inbox/read-all"),
+        &admin1_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let (_, page) = call_json(
+        &http,
+        Method::GET,
+        format!("{base}/v1/workspaces/{ws_with_agent}/inbox"),
+        &admin1_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(page["teamMemoryNotices"][0]["kind"], "agent_default_ask");
+    assert_eq!(page["unreadCount"], 0);
+
+    // A targeted read is a personal dismissal. A retry must still succeed.
     let notice_id = notices_a1
         .iter()
         .find(|n| n.recipient_member_id == admin1.id)
         .unwrap()
         .id;
-    let (st_read, body_read) = call_json(
-        &http,
-        Method::PUT,
-        format!("{base}/v1/workspaces/{ws_with_agent}/inbox/{notice_id}/read"),
-        &admin1_jwt,
-        None,
-    )
-    .await;
-    assert_eq!(st_read, 200, "mark notice read: {body_read}");
-    assert_eq!(body_read["unreadCount"], 0);
+    let mut previous = None;
+    for _ in 0..2 {
+        let (st_read, body_read) = call_json(
+            &http,
+            Method::PUT,
+            format!("{base}/v1/workspaces/{ws_with_agent}/inbox/{notice_id}/read"),
+            &admin1_jwt,
+            None,
+        )
+        .await;
+        assert_eq!(st_read, 200, "mark notice read: {body_read}");
+        assert_eq!(body_read["unreadCount"], 0);
+        if let Some(first) = previous {
+            assert_eq!(body_read, first);
+        }
+        previous = Some(body_read);
+    }
     // Admin 2 cannot mark Admin 1's notice read (404 non-disclosing).
     let (st_other, _) = call_json(
         &http,
@@ -1502,6 +1530,20 @@ async fn mg7_legacy_inbox_later_expiry_and_individual_answers() {
         let admin = login(&http, &base, ws, &b.email).await;
         let root = format!("{base}/v1/workspaces/{ws}");
         let inbox = format!("{root}/inbox");
+        sqlx::query("UPDATE agent SET created_at=now()-interval '90 days' WHERE member_id=$1")
+            .bind(agent)
+            .execute(&su)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO audit_log(workspace_id,action,created_at)
+             VALUES ($1,'memory.agent_grant.granted',now()-interval '60 days'),
+                    ($1,'memory.agent_grant.revoked',now()-interval '59 days')",
+        )
+        .bind(ws)
+        .execute(&su)
+        .await
+        .unwrap();
         sqlx::query("INSERT INTO agent_team_memory_rollout(workspace_id,ask_started_at) VALUES ($1,now()-CASE WHEN $2 THEN interval '30 days' ELSE interval '1 day' END)")
             .bind(ws).bind(expired).execute(&su).await.unwrap();
         sqlx::query("INSERT INTO agent_team_memory_notification(workspace_id,recipient_member_id,kind,dedup_key,summary_line)
@@ -1510,7 +1552,7 @@ async fn mg7_legacy_inbox_later_expiry_and_individual_answers() {
         if !expired {
             for token in [&owner, &admin] {
                 let (_, page) = call_json(&http, Method::GET, inbox.clone(), token, None).await;
-                assert_eq!(page["unreadCount"], 1, "{page}");
+                assert_eq!(page["unreadCount"], 0, "{page}");
                 assert_eq!(page["teamMemoryNotices"][0]["kind"], "agent_default_ask");
             }
             for changed in [true, false] {
@@ -1527,7 +1569,13 @@ async fn mg7_legacy_inbox_later_expiry_and_individual_answers() {
             }
             for (token, count) in [(&owner, 0), (&admin, 1)] {
                 let (_, page) = call_json(&http, Method::GET, inbox.clone(), token, None).await;
-                assert_eq!(page["unreadCount"], count);
+                assert_eq!(page["unreadCount"], 0);
+                assert_eq!(
+                    page.get("teamMemoryNotices")
+                        .and_then(Value::as_array)
+                        .map_or(0, Vec::len),
+                    count
+                );
             }
             let (status, result) = call_json(
                 &http,
@@ -1662,4 +1710,43 @@ async fn mg5_hermes_replacement_inherits_off_and_non_admin_never_opens_it() {
             }
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "isolated PG18 (#8120)"]
+async fn mg7_old_marker_waits_for_first_agent_then_expires_once() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool_with_max(2).await;
+    let ws = seed_workspace(&su, "late").await;
+    let owner = seed_human(&su, ws, "owner", "late-owner").await;
+    sqlx::query(
+        "INSERT INTO agent_team_memory_rollout(workspace_id,ask_started_at)
+                 VALUES ($1,now()-interval '60 days')",
+    )
+    .bind(ws)
+    .execute(&su)
+    .await
+    .unwrap();
+    let open = || {
+        sqlx::query_scalar::<_, bool>("SELECT agent_memory_ask_open($1)")
+            .bind(ws)
+            .fetch_one(&su)
+    };
+    assert!(!open().await.unwrap());
+    let first = seed_team_agent(&su, ws, owner.id, None, COHOSTED_HERMES_BASE_URL, "first").await;
+    assert!(open().await.unwrap());
+    sqlx::query("UPDATE agent SET created_at=now()-interval '31 days' WHERE member_id=$1")
+        .bind(first)
+        .execute(&su)
+        .await
+        .unwrap();
+    assert!(!open().await.unwrap());
+    sqlx::query("UPDATE member SET status='deleted', deleted_at=now() WHERE id=$1")
+        .bind(first)
+        .execute(&su)
+        .await
+        .unwrap();
+    seed_team_agent(&su, ws, owner.id, None, COHOSTED_HERMES_BASE_URL, "later").await;
+    assert!(!open().await.unwrap());
 }

@@ -393,6 +393,8 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
 #[rustfmt::skip]
 const APP_ONLY_FUNCTIONS: &[(&str, &str)] = &[
     ("momo_cometto_private.register(uuid,uuid,uuid,bytea,bigint,text,text,text,text,text,text)", "#8097"),
+    ("public.agent_memory_default_available(uuid)", "#8120"),
+    ("public.agent_memory_is_dedicated(uuid,uuid)", "#8120"),
     ("public.backfill_workspace_agent_channel_read_grants(uuid)", "#6646"),
     ("public.backfill_workspace_agent_classifications(uuid)", "#6521"),
     ("public.mem_agent_default_reach(uuid,uuid)", "#8222"),
@@ -2188,6 +2190,21 @@ async fn the_real_database_locks_down_channel_file_policy() {
     let pool = pool().await;
 
     let table = "channel_file_policy";
+    // #8120 MG4: the memory role only needs the tenant key and the flag.
+    let columns: Vec<String> = sqlx::query_scalar(
+        "SELECT attname::text FROM pg_attribute
+          WHERE attrelid='public.channel_file_policy'::regclass AND attnum > 0 AND NOT attisdropped
+            AND has_column_privilege('mem_definer',attrelid,attnum,'SELECT') ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(columns, ["is_confidential", "workspace_id"]);
+    let excess: bool = sqlx::query_scalar(
+        "SELECT has_table_privilege('mem_definer','public.channel_file_policy','SELECT,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+             OR has_any_column_privilege('mem_definer','public.channel_file_policy','INSERT,UPDATE,REFERENCES')",
+    ).fetch_one(&pool).await.unwrap();
+    assert!(!excess);
     let row: Option<(bool, bool, bool)> = sqlx::query_as(
         "SELECT c.relrowsecurity, \
                 c.relforcerowsecurity, \

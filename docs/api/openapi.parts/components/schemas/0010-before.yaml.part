@@ -10279,8 +10279,8 @@
         ownerOptedOutAtMs: {type: integer, format: int64}
         teammateDeviceDeliveryAllowed: {type: boolean}
         canReadTeamMemory: {type: boolean}
-        reason: {type: string, enum: [agent_not_found, agent_inactive, owner_off, admin_off, direct_grant, grant_site_changed, teammate_call_not_granted, workspace_default, workspace_default_owner_calls, needs_grant]}
-        defaultEligible: {type: boolean, description: "Matches the MG3 server allow-list, before individual choices."}
+        reason: {type: string, enum: [agent_not_found, agent_inactive, owner_off, admin_off, direct_grant, grant_site_changed, teammate_call_not_granted, workspace_default, workspace_default_owner_calls, needs_grant, confidential_channel, dedicated_cometto]}
+        defaultEligible: {type: boolean, description: "Eligible for the workspace default before individual choices. False for dedicated identities and for workspaces with any confidential channel."}
         modelProvider: {type: string, nullable: true, description: "Verified model provider if known to an administrator."}
 
     TeamMemoryAdminNotice:
@@ -10290,7 +10290,8 @@
         `GET /v1/workspaces/{workspaceId}/inbox` (`teamMemoryNotices`, full human
         person session only; #7381). Carries only the agent name and the changed
         fact. agent_default_ask is actionable for 30 days until a decision or
-        personal dismissal. agent_default_reading is informational. Legacy
+        personal dismissal. Count asks from this list. They are excluded from
+        unreadCount and read-all. agent_default_reading is informational. Legacy
         rollout_required rows are suppressed from both list and count.
       required:
         - id

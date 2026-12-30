@@ -423,6 +423,8 @@ pub async fn create_agent_identity_in_tx(
         }
     }
 
+    // Match dedicated registration (351): workspace before the unique handle.
+    crate::team_memory_grant::lock_default_parent(conn, workspace_id, false).await?;
     let agent_id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO member (workspace_id, kind, status, display_name, handle) \
          VALUES ($1, 'agent', 'active', $2, $3) \

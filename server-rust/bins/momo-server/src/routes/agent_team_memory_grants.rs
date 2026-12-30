@@ -95,6 +95,11 @@ fn require_full_human_session(
 
 fn map_refusal(refusal: TeamMemoryGrantRefusal) -> ApiError {
     match refusal {
+        TeamMemoryGrantRefusal::DedicatedCometto => ApiError::coded(
+            StatusCode::CONFLICT,
+            "dedicated_cometto",
+            "전용 코메토에는 팀 기억을 허용할 수 없어요.",
+        ),
         TeamMemoryGrantRefusal::WorkspaceAdminRequired => {
             ApiError::forbidden("workspace admin required")
         }
@@ -348,6 +353,7 @@ pub async fn put_default(
     let enabled = state.memory_operator_switches.agent_default_enabled;
     let outcome = agent_tenant_tx(&state.pool, ws, move |conn| {
         Box::pin(async move {
+            grants::lock_default_parent(conn, ws, true).await?;
             if let Err(e) = authorize_default_change(conn, ws, actor).await? {
                 return Ok(Err(e));
             }

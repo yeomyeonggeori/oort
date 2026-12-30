@@ -535,6 +535,10 @@ impl AgentTeamMemoryGrant {
 /// the ADR, first match wins; the two refusals inside step 4 keep today's off-server conditions apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentMemoryVerdictReason {
+    /// ADR-0196 #8097 excludes dedicated identities before the six steps.
+    DedicatedCometto,
+    /// MG4 blocks the workspace default until source filtering is available.
+    ConfidentialChannel,
     /// Step 1 — no such agent in this workspace.
     AgentNotFound,
     /// Step 1 — the agent is not active.
@@ -562,6 +566,8 @@ pub enum AgentMemoryVerdictReason {
 impl AgentMemoryVerdictReason {
     pub fn from_db(code: &str) -> Self {
         match code {
+            "dedicated_cometto" => Self::DedicatedCometto,
+            "confidential_channel" => Self::ConfidentialChannel,
             "agent_not_found" => Self::AgentNotFound,
             "agent_inactive" => Self::AgentInactive,
             "owner_off" => Self::OwnerOff,
@@ -581,7 +587,11 @@ impl AgentMemoryVerdictReason {
     const fn without_direct_grant(self) -> bool {
         matches!(
             self,
-            Self::WorkspaceDefault | Self::WorkspaceDefaultOwnerCalls | Self::NeedsGrant
+            Self::WorkspaceDefault
+                | Self::WorkspaceDefaultOwnerCalls
+                | Self::NeedsGrant
+                | Self::ConfidentialChannel
+                | Self::DedicatedCometto
         )
     }
 }
@@ -637,7 +647,9 @@ impl AgentMemoryVerdict {
             return TeamMemoryReadVerdict::Allow;
         }
         TeamMemoryReadVerdict::Deny(match self.reason {
-            AgentMemoryVerdictReason::AgentNotFound => TeamMemoryReadDenyReason::NoGrant,
+            AgentMemoryVerdictReason::AgentNotFound
+            | AgentMemoryVerdictReason::DedicatedCometto
+            | AgentMemoryVerdictReason::ConfidentialChannel => TeamMemoryReadDenyReason::NoGrant,
             AgentMemoryVerdictReason::AgentInactive => TeamMemoryReadDenyReason::AgentInactive,
             AgentMemoryVerdictReason::OwnerOff => TeamMemoryReadDenyReason::OwnerOptedOut,
             AgentMemoryVerdictReason::AdminOff => TeamMemoryReadDenyReason::AdminGrantRevoked,
@@ -665,7 +677,9 @@ impl AgentMemoryVerdict {
         match self.reason {
             AgentMemoryVerdictReason::WorkspaceDefault
             | AgentMemoryVerdictReason::WorkspaceDefaultOwnerCalls => TeamMemoryGrantState::Granted,
-            AgentMemoryVerdictReason::NeedsGrant => TeamMemoryGrantState::NotGranted,
+            AgentMemoryVerdictReason::NeedsGrant
+            | AgentMemoryVerdictReason::ConfidentialChannel
+            | AgentMemoryVerdictReason::DedicatedCometto => TeamMemoryGrantState::NotGranted,
             _ => resolve_grant_state(self.grant.as_ref()),
         }
     }
@@ -678,6 +692,8 @@ impl AgentMemoryVerdict {
 /// Closed refusal reasons for R55/R56 operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamMemoryGrantRefusal {
+    /// Dedicated identities cannot receive a direct grant (ADR-0196 #8097).
+    DedicatedCometto,
     /// R55 requires an active human workspace owner/admin of the target workspace.
     WorkspaceAdminRequired,
     /// R56 requires the target agent's own active, non-deleted, non-guest human owner.
@@ -1062,6 +1078,7 @@ pub struct TeamMemoryGrantMutationOutcome {
 /// Locked target-agent snapshot inside a tenant transaction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockedTeamMemoryAgent {
+    dedicated: bool,
     pub agent_member_id: Uuid,
     pub effective_owner_id: Option<Uuid>,
 }
@@ -1237,7 +1254,8 @@ pub async fn lock_team_memory_agent_in_tx(
     agent_member_id: Uuid,
 ) -> Result<Option<LockedTeamMemoryAgent>, DbError> {
     let row = sqlx::query(
-        "SELECT a.member_id, a.classification, a.classification_status, \
+        "SELECT public.agent_memory_is_dedicated(a.workspace_id,a.member_id) AS dedicated, \
+                a.member_id, a.classification, a.classification_status, \
                 a.classification_pending_reason, a.owner_human_id, \
                 CASE WHEN a.classification_status = 'classified' \
                       AND a.classification = 'team' \
@@ -1293,6 +1311,7 @@ pub async fn lock_team_memory_agent_in_tx(
     );
 
     Ok(Some(LockedTeamMemoryAgent {
+        dedicated: row.try_get("dedicated")?,
         agent_member_id: row.try_get("member_id")?,
         effective_owner_id,
     }))
@@ -1328,7 +1347,7 @@ async fn load_team_memory_grant_in_tx(
 
 // ADR-0196 MG9. Lock the parent too: FOR SHARE on an absent default
 // cannot serialize a first all_off with a simultaneous individual grant.
-async fn lock_default_parent(
+pub async fn lock_default_parent(
     conn: &mut PgConnection,
     ws: Uuid,
     exclusive: bool,
@@ -1352,7 +1371,8 @@ pub async fn initialize_default_in_tx(conn: &mut PgConnection, ws: Uuid) -> Resu
 
 pub async fn effective_default_in_tx(conn: &mut PgConnection, ws: Uuid) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(
-        "SELECT default_on FROM workspace_agent_memory_default WHERE workspace_id=$1",
+        "SELECT default_on AND public.agent_memory_default_available(workspace_id)
+           FROM workspace_agent_memory_default WHERE workspace_id=$1",
     )
     .bind(ws)
     .fetch_optional(conn)
@@ -1620,6 +1640,48 @@ pub(crate) async fn inherit_memory_off_in_tx(
             }),
         );
     momo_db::audit::write_audit(conn, &entry).await?;
+    Ok(())
+}
+
+/// MG5 also applies when an operator pins an existing agent. Serialize with
+/// individual choices and retain any prior row, including an owner's opt-out.
+pub async fn memory_on_operator_pin_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    actor: Uuid,
+) -> Result<(), DbError> {
+    share_lock_workspace_default_in_tx(conn, ws).await?;
+    let admin = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM workspace_membership w JOIN member m
+           ON m.workspace_id=w.workspace_id AND m.id=w.member_id
+          WHERE w.workspace_id=$1 AND w.member_id=$2 AND w.role IN ('owner','admin')
+            AND m.kind='human' AND m.status='active' AND m.deleted_at IS NULL
+          FOR SHARE OF w,m",
+    )
+    .bind(ws)
+    .bind(actor)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if admin.is_some() {
+        return Ok(());
+    }
+    lock_team_memory_agent_in_tx(conn, ws, agent).await?;
+    let inserted = sqlx::query(
+        "INSERT INTO agent_team_memory_grant (workspace_id,agent_member_id,revoked_at,revoked_reason)
+         VALUES ($1,$2,clock_timestamp(),'not_admin_added')
+         ON CONFLICT (workspace_id,agent_member_id) DO NOTHING",
+    ).bind(ws).bind(agent).execute(&mut *conn).await?;
+    if inserted.rows_affected() == 1 {
+        let entry = momo_db::audit::AuditEntry::new(ws, AUDIT_AGENT_TEAM_MEMORY_REVOKED)
+            .about(agent)
+            .target("agent", agent)
+            .with_schema(
+                AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
+                json!({"reason":"not_admin_added"}),
+            );
+        momo_db::audit::write_audit(conn, &entry).await?;
+    }
     Ok(())
 }
 
@@ -2127,7 +2189,13 @@ async fn load_views_with_policy_in_tx(
             None
         };
         views.push(AgentTeamMemoryGrantView {
-            reason: row.try_get("v_reason")?,
+            reason: if !viewer_is_workspace_admin
+                && verdict.reason == AgentMemoryVerdictReason::ConfidentialChannel
+            {
+                "needs_grant".to_owned()
+            } else {
+                row.try_get("v_reason")?
+            },
             default_eligible: row.try_get("default_eligible")?,
             model_provider,
             agent_member_id,
@@ -2259,10 +2327,14 @@ pub async fn apply_admin_team_memory_grant_in_tx(
     agent_default_ok: bool,
 ) -> Result<Result<TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal>, DbError> {
     let default = share_lock_workspace_default_in_tx(conn, workspace_id).await?;
-    let Some(_locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
+    let Some(locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
     else {
         return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
     };
+
+    if allow && locked.dedicated {
+        return Ok(Err(TeamMemoryGrantRefusal::DedicatedCometto));
+    }
 
     let Some(live_site) =
         load_live_execution_site_binding_in_tx(conn, workspace_id, agent_member_id).await?
@@ -3000,6 +3072,7 @@ pub async fn unread_team_memory_admin_notice_count_in_tx(
            FROM agent_team_memory_notification \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
+            AND kind <> 'agent_default_ask' \
             AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,read_at) \
             AND read_at IS NULL",
     )
@@ -3023,7 +3096,7 @@ pub async fn mark_team_memory_admin_notice_read_in_tx(
             SET read_at = COALESCE(read_at, GREATEST(now(), created_at)) \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
-            AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,read_at) \
+            AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,NULL) \
             AND id = $3 \
           RETURNING read_at",
     )
@@ -3046,6 +3119,7 @@ pub async fn mark_all_team_memory_admin_notices_read_in_tx(
             SET read_at = GREATEST(now(), created_at) \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
+            AND kind <> 'agent_default_ask' \
             AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,read_at) \
             AND read_at IS NULL",
     )

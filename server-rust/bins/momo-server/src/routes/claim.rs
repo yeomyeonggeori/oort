@@ -220,8 +220,17 @@ pub async fn claim(
                 .await?;
                 let mut seated = false;
                 if outcome.claim_kind == momo_auth::CLAIM_KIND_OWNER_BOOTSTRAP {
-                    momo_agent::team_memory_grant::initialize_default_in_tx(conn, workspace_id)
-                        .await?;
+                    // Check history before seating the team AI or issuing the first session.
+                    if momo_db::sqlx::query_scalar::<_, bool>(
+                        "SELECT public.agent_memory_first_owner_eligible($1)",
+                    )
+                    .bind(workspace_id)
+                    .fetch_one(&mut *conn)
+                    .await?
+                    {
+                        momo_agent::team_memory_grant::initialize_default_in_tx(conn, workspace_id)
+                            .await?;
+                    }
                     // #6772: the workspace's first owner has an account now — seat the default
                     // identity before the welcome resolves its speaker, so the first welcome is
                     // its. Idempotent, and a no-op for a workspace whose team AI was decided. A
