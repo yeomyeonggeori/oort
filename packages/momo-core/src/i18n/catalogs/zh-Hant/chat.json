@@ -35,6 +35,8 @@
   "chat.dmAgents.removeBody": "移除後將無法再看到此對話。",
   "chat.dmAgents.notCallable": "現在無法呼叫。",
   "chat.dmAgents.roomFull": "此對話已滿。",
+  "chat.dmAgents.callLimit": "今天的呼叫次數已用完，請明天再試。",
+  "chat.dmAgents.callDeclined": "請求被拒絕了。一天後可以在這裡再次呼叫。",
   "chat.dmAgents.callFailed": "呼叫失敗，請再試一次。",
   "chat.dmAgents.answerFailed": "變更失敗，請再試一次。",
   "chat.dmAgents.speakerTitle": "不呼叫也回答",

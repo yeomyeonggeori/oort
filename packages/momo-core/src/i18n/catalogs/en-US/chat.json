@@ -219,6 +219,8 @@
   "chat.dmAgents.removeBody": "Once removed, it can no longer see this conversation.",
   "chat.dmAgents.notCallable": "It can’t be called right now.",
   "chat.dmAgents.roomFull": "This conversation is full.",
+  "chat.dmAgents.callLimit": "You’ve called it as many times as you can today. Try again tomorrow.",
+  "chat.dmAgents.callDeclined": "The request was declined. You can call it here again in a day.",
   "chat.dmAgents.callFailed": "Couldn’t call it. Try again.",
   "chat.dmAgents.answerFailed": "Couldn’t change this. Try again.",
   "chat.dmAgents.speakerTitle": "Reply without a tag",

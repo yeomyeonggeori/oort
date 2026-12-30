@@ -195,6 +195,45 @@ describe("같은 말은 한 번만", () => {
   });
 });
 
+describe("한 부름은 한 줄이다: 글 없이 불렀다는 줄", () => {
+  const called = (agent = COM, by = CALLER) =>
+    message({ type: "system", body: "정하윤님이 코메토를 이 대화에 부르고 싶어 해요", props: { kind: "agent_invited", actor_member_id: by, agent_member_id: agent } });
+  const ids = (messages: Message[], viewer = CALLER) => foldAgentCalls(rows(...messages), directory, viewer).items.map(({ message: m }) => m.id);
+
+  it("바로 뒤의 카드와 짝이라 카드의 줄만 남는다. 들어온 뒤에도, 셋이 있는 대화에서도 하나다", () => {
+    const list = [called(), card()];
+    for (const viewer of [CALLER, ASKED]) expect(ids(list, viewer)).toEqual([list[1]!.id]);
+    const done = [called(), card({ status: "approved" }), membership("joined")];
+    expect(ids(done)).toEqual([done[1]!.id]);
+    const group = [called(), card(), card({ target: THIRD })];
+    expect(ids(group)).toEqual([group[1]!.id]);
+  });
+
+  it("다시 요청해서 빠진 카드도 짝이고, 새 줄은 여전히 들어온 뒤의 글만 본다고 말한다", () => {
+    const again = [called(), card({ status: "expired", superseded: "adm-2" }), message({}), card({ admission: "adm-2" })];
+    expect(ids(again)).toEqual([again[2]!.id, again[3]!.id]);
+    expect(views(ASKED, again)[0]?.scope).toBe("들어온 뒤의 글만 봐요. 언제든 내보낼 수 있어요.");
+    // 새 카드가 아직 안 읽혔어도 빠진 카드가 처음 줄을 가져간다.
+    expect(ids([called(), card({ status: "expired", superseded: "adm-2" })])).toEqual([]);
+  });
+
+  it("카드가 없으면(허락을 묻지 않고 들어왔거나 카드가 안 읽혔다) 줄이 그대로 선다", () => {
+    const alone = [called(), membership("joined")];
+    expect(ids(alone)).toEqual(alone.map((m) => m.id));
+  });
+
+  it("부른 사람이나 에이전트가 다르면 짝이 아니다. 부른 사람을 적지 않은 옛 카드는 아무 줄도 가져가지 않는다", () => {
+    for (const list of [[called(DOTS), card()], [called(COM, THIRD), card()], [called(), card({ old: true })]]) expect(ids(list)).toEqual(list.map((m) => m.id));
+  });
+
+  it("한 부름은 한 줄만 가져간다: 두 번 불렀으면 두 줄이 제 카드와 짝이고, 카드 없는 줄은 남는다", () => {
+    const twice = [called(), card({ status: "rejected" }), called(), card({ admission: "adm-2" })];
+    expect(ids(twice)).toEqual([twice[1]!.id, twice[3]!.id]);
+    const extra = [called(), called(), card(), card({ target: THIRD })];
+    expect(ids(extra)).toEqual([extra[0]!.id, extra[2]!.id]);
+  });
+});
+
 it("방금 낸 결정은 서버가 카드를 고쳐 주기 전에도 줄에 보인다", () => {
   const wait = [card()];
   expect(says(ASKED, wait, { decided: () => "approved" })).toEqual(["코메토가 들어왔어요"]);
@@ -209,6 +248,7 @@ it("다시 요청이 안 됐을 때: 이미 새 요청이 섰으면 할 말이 �
   expect(says_("dm_agent_request_waiting")).toBeNull();
   expect(says_("dm_agent_request_not_expired")).toBeNull();
   expect(says_("dm_agent_request_limit")).toContain("횟수");
+  expect(says_("dm_agent_request_declined")).toContain("거절");
   expect(says_("dm_agent_call_deleted")).toContain("부른 글이 지워져서");
   expect(says_()).toBe("다시 요청하지 못했어요. 잠시 뒤에 다시 해 주세요.");
   expect(agentCallAgainFailure(new Error("offline"), ko)).toBe("다시 요청하지 못했어요. 잠시 뒤에 다시 해 주세요.");

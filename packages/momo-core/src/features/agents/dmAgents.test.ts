@@ -275,6 +275,9 @@ describe("에이전트 추가", () => {
     await expect(callDmAgent("w", "c", "com")).rejects.toBe(full);
     expect(dmAgentCallErrorKey(full)).toBe("chat.dmAgents.roomFull");
     expect(dmAgentCallErrorKey(new ApiError(409, "", "dm_agent_not_callable"))).toBe("chat.dmAgents.notCallable");
+    // 하루 동안 다시 눌러도 안 되는 두 거절은 다시 해 보라고 하지 않는다.
+    expect(dmAgentCallErrorKey(new ApiError(409, "", "dm_agent_request_limit"))).toBe("chat.dmAgents.callLimit");
+    expect(dmAgentCallErrorKey(new ApiError(409, "", "dm_agent_request_declined"))).toBe("chat.dmAgents.callDeclined");
     expect(dmAgentCallErrorKey(new Error("offline"))).toBe("chat.dmAgents.callFailed");
   });
 });

@@ -247,3 +247,10 @@ it("허락을 기다리는 실행은 부른 글 아래에 상태나 장으로 �
   expect(screen.queryAllByTestId("message-run-status-slot").map((slot) => slot.textContent).join("")).toBe("");
   expect(text()).toBe("코메토를 불렀어요 · 윤서 님의 승인을 기다려요");
 });
+
+it("글 없이 부르면 대화에 한 줄뿐이다: 서버의 「불렀어요」 줄과 카드의 줄이 겹치지 않는다", () => {
+  const invited = row({ type: "system", body: "정하윤님이 코메토를 이 대화에 부르고 싶어 해요", props: { kind: "agent_invited", actor_member_id: CALLER, agent_member_id: COM } });
+  draw(CALLER, [row({}), invited, card()]);
+  expect(document.body.textContent?.match(/불렀어요/g)).toHaveLength(1);
+  expect(lines()).toHaveLength(1);
+});
