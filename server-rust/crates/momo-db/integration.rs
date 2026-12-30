@@ -5,6 +5,8 @@
 mod attachment_content_sha256_pg;
 #[path = "tests/conformance_pg.rs"]
 mod conformance_pg;
+#[path = "tests/dedicated_cometto_pg.rs"]
+mod dedicated_cometto_pg;
 #[path = "tests/member_block_pg.rs"]
 mod member_block_pg;
 #[path = "tests/moderation_intake_pg.rs"]
