@@ -4,7 +4,7 @@
 - Date: 2026-12-24 (고침 2026-12-26: 칸 1 · 1c를 만들며 확인한 F26 · CQ2-7 · CQ2-8, 칸 6 · 8을 만들며 정한 CQ7-2 · CQ8-7 · 고침 2026-12-27: 칸 2 · 3b를 만들며 정한 CQ6-1 · CQ6-7, 칸 4를 검수하며 바꾼 CQ1-7 · 고침 2026-12-28: 코메토의 시간이 20초 · 45초에서 40초 · 90초가 되어(ADR-0201 증보 2026-12-28) 다시 셈한 F3 · F19 · CQ14-6 · CQ15 · CQ16-2 · CQ18 · CQ19-2 · CQ20 · CQ24)
 - 나갈 판: 1단계 v0.1.53 · 2단계 v0.1.54 · 3단계 v0.1.55
 - owner의 말: 「한 10명이 동시에 헤비한 작업이나 채팅을 요청했다고 가정했을 때 … 어떻게 할 생각이야?」 · 「다른 에이전트나 봇처럼 서브에이전트나 멀티 에이전트 구조로 병렬 작업 처리도 효율적으로 처리하는 방향을 탐색해보는 건 어때 ?」
-- 관계: 바꾸는 조항은 CQ24에 모았어요. [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md)(코메토의 차례 · 작업 · 위임) · [ADR-0200](0200-honest-agent-run-state-and-liveness.md) D3(순번) · [ADR-0222](0222-work-ledger-and-orchestrator-view.md) N3(처음 요청한 사람) · [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 5 W2(접기) · [ADR-0219](0219-workspace-guests.md) P-7(손님) · [ADR-0224](0224-memory-kinds-and-origin-gate.md) D13(방에서 말해도 되는 범위)
+- 관계: 바꾸는 조항은 CQ24에 모았어요. [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md)(코메토의 차례 · 작업 · 위임) · [ADR-0200](0200-honest-agent-run-state-and-liveness.md) D3(순번) · [ADR-0222](0222-work-ledger-and-orchestrator-view.md) N3(처음 요청한 사람) · [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 5 W2(접기) · [ADR-0219](0219-workspace-guests.md) P-7(손님) · [ADR-0224](0224-public-channel-browse-and-self-join.md) D13(방에서 말해도 되는 범위)
 - 코드 기준: `track/engine` `a156ef7f7`. 화면 줄 번호도 이 커밋의 것이에요.
 - 조항 이름: `CQ`. 「CQ4」처럼 불러요.
 - 표기: `[V]` 코드를 열어 본 것 · `[바깥]` 바깥 글을 직접 연 것 · `[계산]` 재지 않고 셈한 것 · `[추정]` 근거가 약해 재 봐야 하는 것 · `[확인 필요]` 만들 사람이 먼저 볼 것. 빌드도 시험도 돌리지 않았어요. 그래서 설계는 모두 `runtime-unverified` 예요.
