@@ -97,6 +97,23 @@ fn here_sql() -> String {
     )
 }
 
+/// The room's current choice, independent of whether automatic listening is enabled.
+pub async fn chosen_speaker_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    let on: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT agent_member_id FROM dm_speaker speaker \
+          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id IS NOT NULL AND NOT {MOVED_SINCE_SQL}"
+    ))
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(on)
+}
+
 /// `by` chooses who answers in this conversation without being called: one agent, or `None`. The agent that was turned on, or
 /// off, by it; `None` when it was so already, and nothing was written.
 ///
@@ -112,14 +129,7 @@ pub async fn choose_speaker_in_tx(
     wanted: Option<Uuid>,
     by: Uuid,
 ) -> Result<Option<Uuid>, DbError> {
-    let on: Option<Uuid> = sqlx::query_scalar(&format!(
-        "SELECT agent_member_id FROM dm_speaker speaker \
-          WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id IS NOT NULL AND NOT {MOVED_SINCE_SQL}"
-    ))
-    .bind(workspace_id)
-    .bind(channel_id)
-    .fetch_optional(&mut *conn)
-    .await?;
+    let on = chosen_speaker_in_tx(conn, workspace_id, channel_id).await?;
     if on == wanted {
         return Ok(None);
     }

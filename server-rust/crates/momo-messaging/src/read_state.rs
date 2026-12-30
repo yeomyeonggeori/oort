@@ -710,6 +710,37 @@ pub async fn record_mentions_in_tx(
     body: Option<&str>,
     reply_to_id: Option<Uuid>,
 ) -> Result<Vec<Uuid>, DbError> {
+    record_call_in_tx(
+        &crate::called::room::Call::Original,
+        conn,
+        workspace_id,
+        channel_id,
+        message_id,
+        message_seq,
+        author_member_id,
+        body,
+        reply_to_id,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn record_call_in_tx(
+    call: &crate::called::room::Call,
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    message_id: Uuid,
+    message_seq: i64,
+    author_member_id: Uuid,
+    body: Option<&str>,
+    reply_to_id: Option<Uuid>,
+) -> Result<Vec<Uuid>, DbError> {
+    let body = body.map(|text| call.tags(text));
+    let called = match call {
+        crate::called::room::Call::Name(id) => Some(*id),
+        _ => None,
+    };
     let body = body.filter(|text| !text.is_empty());
 
     // Resolved before the candidate scan so the loop below stays a single pass.
@@ -732,7 +763,7 @@ pub async fn record_mentions_in_tx(
 
     // A quote with an empty body still names someone, so the early exit tests
     // both inputs rather than the body alone.
-    if body.is_none() && quoted_author.is_none() {
+    if body.is_none() && quoted_author.is_none() && called.is_none() {
         return Ok(Vec::new());
     }
 
@@ -780,7 +811,7 @@ pub async fn record_mentions_in_tx(
         // `@`s them names them once. The list feeds a jsonb array the recount
         // asks membership questions of, and a duplicate id there would let one
         // utterance raise two badges.
-        if named_in_body || quoted_author == Some(id) {
+        if called == Some(id) || named_in_body || quoted_author == Some(id) {
             recipients.push(id);
         }
     }

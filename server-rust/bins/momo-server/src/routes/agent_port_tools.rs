@@ -2791,6 +2791,7 @@ async fn message_post(
                             typed_now: false,
                             dm_listen: None,
                         },
+                        &Default::default(),
                         // An agent's message asks nobody to let another one in.
                         &mut Vec::new(),
                     )

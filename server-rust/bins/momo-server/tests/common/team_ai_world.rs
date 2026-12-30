@@ -714,6 +714,10 @@ pub async fn set_run(w: &World, run: Uuid, status: &str) {
 
 /// An agent that dials in from outside, live and approved for `channel`. Returns its handle.
 pub async fn seed_hosted(w: &World, channel: Uuid) -> String {
+    seed_hosted_via(w, channel, "pairing").await
+}
+
+pub async fn seed_hosted_via(w: &World, channel: Uuid, entry: &str) -> String {
     let agent = seed_member(&w.su, w.workspace, "agent", "그록봇", "member").await;
     let handle = format!("h{}", &agent.simple().to_string()[..10]);
     for (sql, extra) in [
@@ -754,8 +758,8 @@ pub async fn seed_hosted(w: &World, channel: Uuid) -> String {
     sqlx::query(
         "INSERT INTO hosted_agent_connection( \
            id,workspace_id,agent_member_id,status,pairing_consumed_at,detected_at,detected_by, \
-           confirmed_by,confirmed_at,approved_channel_ids,approved_scopes,created_by) \
-         VALUES($1,$2,$3,'detected',now(),now(),$4,$4,now(),$5,$6,$4)",
+           confirmed_by,confirmed_at,approved_channel_ids,approved_scopes,created_by,entry_path) \
+         VALUES($1,$2,$3,'detected',now(),now(),$4,$4,now(),$5,$6,$4,$7)",
     )
     .bind(connection)
     .bind(w.workspace)
@@ -763,6 +767,7 @@ pub async fn seed_hosted(w: &World, channel: Uuid) -> String {
     .bind(w.me.id)
     .bind(vec![channel])
     .bind(&scopes)
+    .bind(entry)
     .execute(&w.su)
     .await
     .expect("seed a hosted connection");

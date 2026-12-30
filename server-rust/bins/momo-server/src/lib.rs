@@ -350,6 +350,8 @@ pub struct AppState {
     /// ADR-0217 증보 3 (#8097) — the operator's switch for asking whether the team AI should answer what nobody called it
     /// with (`DM_LISTEN_ENABLED`, default **off**). The worker is given the same value. Go by [`Self::listens`].
     pub dm_listen: bool,
+    /// Explicit name calls in channels and larger DMs (#8097), independent of listening.
+    pub agent_name_calls: bool,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -644,6 +646,7 @@ impl AppState {
             shared_runner_allowed_models: Vec::new(),
             agent_model: String::new(),
             dm_listen: false,
+            agent_name_calls: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             agent_invites_enabled: false,
@@ -1205,6 +1208,11 @@ impl AppState {
     /// Say what the worker was told as `AGENT_MODEL` (#8097). Default: nothing.
     pub fn with_agent_model(mut self, model: impl Into<String>) -> Self {
         self.agent_model = model.into();
+        self
+    }
+
+    pub fn with_agent_name_calls(mut self, enabled: bool) -> Self {
+        self.agent_name_calls = enabled;
         self
     }
 

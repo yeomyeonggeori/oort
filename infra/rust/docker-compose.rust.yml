@@ -506,6 +506,8 @@ services:
       # default 30) is the cap. A positive number is a ceiling no workspace value gets past; `0` turns the delegation off.
       # The template ships it EMPTY. Same value on api and agent-worker.
       TEAM_AI_HERMES_DAILY_CAP: ${TEAM_AI_HERMES_DAILY_CAP:-}
+      # Explicit name calls in channels and larger DMs (#8097). API only, off by default.
+      AGENT_NAME_CALLS_ENABLED: ${AGENT_NAME_CALLS_ENABLED:-}
       # #8097 (ADR-0217 증보 3): in a DM two people share with the team AI, and where one of them turned it on, a model is asked
       # whether to answer what nobody called it with. OFF by default; only lowercase `true` turns it on. The agent-worker asks
       # and answers; the api takes the choice and marks the conversation. Give both services the same value.
