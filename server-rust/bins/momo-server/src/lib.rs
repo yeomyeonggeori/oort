@@ -350,6 +350,8 @@ pub struct AppState {
     /// ADR-0217 증보 3 (#8097) — the operator's switch for asking whether the team AI should answer what nobody called it
     /// with (`DM_LISTEN_ENABLED`, default **off**). The worker is given the same value. Go by [`Self::listens`].
     pub dm_listen: bool,
+    /// Explicit name calls in channels and larger DMs (#8097), independent of listening.
+    pub agent_name_calls: bool,
     /// The Messenger Map as this server has it (ADR-0230 증보 2026-12-30, #8097): `MESSENGER_MAP_ENABLED` (default **off**),
     /// the switches a guide leans on and `MOMO_VERSION`. The worker is given the same values.
     pub messenger_map: momo_workspace_actions::messenger_map_switches::MapSettings,
@@ -647,6 +649,7 @@ impl AppState {
             shared_runner_allowed_models: Vec::new(),
             agent_model: String::new(),
             dm_listen: false,
+            agent_name_calls: false,
             messenger_map: Default::default(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
@@ -1209,6 +1212,11 @@ impl AppState {
     /// Say what the worker was told as `AGENT_MODEL` (#8097). Default: nothing.
     pub fn with_agent_model(mut self, model: impl Into<String>) -> Self {
         self.agent_model = model.into();
+        self
+    }
+
+    pub fn with_agent_name_calls(mut self, enabled: bool) -> Self {
+        self.agent_name_calls = enabled;
         self
     }
 

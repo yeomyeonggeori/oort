@@ -341,7 +341,7 @@
         "insert_picked_refs_in_tx": ["agent.port_post"]
       },
       "crates/momo-messaging/src/read_state.rs": {
-        "record_mentions_in_tx": ["message.send"]
+        "record_call_in_tx": ["message.send"]
       },
       "crates/momo-messaging/src/scheduled.rs": {
         "insert_schedule_in_tx": ["schedule.create"],
