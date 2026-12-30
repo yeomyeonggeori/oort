@@ -6,7 +6,8 @@
 #             (파일 존재·#[ignore] 존재·여섯 영역 모두 ≥1·중복 없음). 빈 선택이 초록이 되는 것을 막는다.
 #   list      선택된 `패키지 타깃` 쌍을 출력(SECURITY_PACK_SHARD 지정 시 해당 조각만).
 #   setup     DATABASE_URL(슈퍼유저)에 마이그레이션 + bootstrap_roles.sql 적용.
-#   build     선택한 시험을 한 번에 짓고 모듈별 실행 목록을 저장한다.
+#   build     모듈별 실행 목록을 저장한다. SECURITY_PACK_PREBUILT=1이면 PR 빌드를 쓰고, 기본은 직접 짓는다.
+#   check-archive / verify-parts   PR 빌드의 경로와 분할 전후의 실제 시험 이름을 확인한다.
 #   run       선택 시험을 `--ignored --test-threads=1` 로 실행. 타깃마다 `N passed`(N>0)·failed 0 을 요구한다.
 #             기본은 타깃 SECURITY_PACK_JOBS(4)개씩 **동시에**, 타깃마다 템플릿 복제 DB 에서 돈다(#5495). 판정은 타깃마다 남긴
 #             결과 파일과 선택 목록의 집합 대조라서 한 타깃이라도 빠지면 어느 타깃인지 찍고 빨강이다. JOBS=1 도 대상마다 DB를 나눈다.
@@ -71,11 +72,19 @@ parse_shard() {
     || die "SECURITY_PACK_SHARD 번호($SHARD_INDEX)가 전체($SHARD_TOTAL)보다 커요: '$spec'"
 }
 
+work_entries() {
+  if [ "${SECURITY_PACK_PREBUILT:-}" = 1 ]; then
+    entries | python3 "$MODULES" split
+  else
+    entries
+  fi
+}
+
 shard_entries() {
   if [ -z "$SHARD_INDEX" ]; then
-    entries
+    work_entries
   else
-    entries | python3 "$MODULES" shard "$SHARD_INDEX" "$SHARD_TOTAL"
+    work_entries | python3 "$MODULES" shard "$SHARD_INDEX" "$SHARD_TOTAL"
   fi
 }
 
@@ -278,7 +287,7 @@ build_expression_children() {
 cmd_build() {
   parse_shard
   mkdir -p "$OUT"
-  build_expression_children --if-selected
+  if [ "${SECURITY_PACK_PREBUILT:-}" != 1 ]; then build_expression_children --if-selected; fi
   cmd_list | python3 "$MODULES" build "$MANIFEST" "$OUT"
 }
 
@@ -765,11 +774,13 @@ case "${1:-}" in
   lint) cmd_lint ;;
   list) cmd_list ;;
   setup) cmd_setup ;;
+  check-archive) python3 "$MODULES" check-archive "$ROOT/server-rust" ;;
+  verify-parts) entries | python3 "$MODULES" verify-parts "$ROOT/server-rust" ;;
   build) cmd_build ;;
   run) cmd_run ;;
   run-one) shift; cmd_run_one "$@" ;; # 내부 명령 — `run` 의 병렬 실행기가 대상마다 부른다
   negative) cmd_negative ;;
   nightly) cmd_nightly ;;
   report) shift; cmd_report "$@" ;;
-  *) die "usage: scripts/security_pack.sh {lint|list|setup|build|run|negative|nightly|report}" ;;
+  *) die "usage: scripts/security_pack.sh {lint|list|setup|check-archive|verify-parts|build|run|negative|nightly|report}" ;;
 esac

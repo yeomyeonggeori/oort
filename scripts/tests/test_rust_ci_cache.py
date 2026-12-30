@@ -20,6 +20,7 @@ class CacheTest(unittest.TestCase):
             saved = Path(target) / "saved"
             env = dict(os.environ, CARGO_TARGET_DIR=str(active), CARGO_INCREMENTAL="0",
                        PROBE="env1", GENERATED="gen1")
+            env.pop("CARGO_PROFILE_TEST_STRIP", None)
 
             def run(*args, check=True):
                 proc = subprocess.run(args, cwd=root, env=env, text=True,
@@ -44,7 +45,7 @@ class CacheTest(unittest.TestCase):
                     for name in run("git", "ls-files").stdout.splitlines():
                         os.utime(root / name, (1, 1) if dirty else None)
                     cache("restore")
-                rows = run("cargo", "build", "-j", "6", "--locked", "--offline",
+                rows = run("cargo", "build", "-j", "4", "--locked", "--offline",
                            "--manifest-path", "server-rust/Cargo.toml", "--message-format=json").stdout
                 artifacts = [r for r in map(json.loads, rows.splitlines())
                              if r["reason"] == "compiler-artifact"]
@@ -80,6 +81,9 @@ class CacheTest(unittest.TestCase):
             run("git", "add", "-A")
             original = run("git", "write-tree").stdout.strip()
             key = cache("key").splitlines()[0]
+            env["CARGO_PROFILE_TEST_STRIP"] = "symbols"
+            self.assertNotEqual(key, cache("key").splitlines()[0])
+            env.pop("CARGO_PROFILE_TEST_STRIP")
             cache("record")
             both = ["dep", "app"]
             build(None, [*both, "other"])
@@ -125,7 +129,7 @@ class CacheTest(unittest.TestCase):
             (root / "data").unlink()
             run("git", "add", "-A")
             cache("restore")
-            missing = run("cargo", "build", "-j", "6", "--locked", "--offline",
+            missing = run("cargo", "build", "-j", "4", "--locked", "--offline",
                           "--manifest-path", "server-rust/Cargo.toml", check=False)
             self.assertNotEqual(missing.returncode, 0)
             self.assertIn("data", missing.stderr)
