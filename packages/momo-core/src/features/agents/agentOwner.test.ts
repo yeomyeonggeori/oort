@@ -3,7 +3,7 @@ import { createMessageService, loadMessageCatalog, type LocaleService } from "..
 import type { Channel, RosterMember } from "../../lib/api";
 import { mentionAnnotation } from "../ai/aiMention";
 import { makeDirectory } from "../workspace/directory";
-import { agentHasOwner, agentNameParts, agentOwnerBadge, agentOwnerName, isPersonalClassifiedAgent } from "./agentOwner";
+import { agentHasOwner, agentNameParts, agentOwnerBadge, agentOwnerName, isOthersPersonalAgent, isPersonalClassifiedAgent } from "./agentOwner";
 import { dmAgentPicks } from "./dmAgents";
 
 const SEOYEON = "00000000-0000-7000-8000-000000000101", DOYUN = "00000000-0000-7000-8000-000000000102";
@@ -130,6 +130,14 @@ describe("「○○ · 나만」 이름표 판정 (ADR-0162 증보 18, #8092)", 
     expect(isPersonalClassifiedAgent(personal({ classification: "team", callableBy: "owner_only" }))).toBe(false);
     expect(isPersonalClassifiedAgent(personal({ classification: undefined, callableBy: "owner_only" }))).toBe(false);
     expect(isPersonalClassifiedAgent(personal({ classificationStatus: "pending" }))).toBe(false);
+  });
+
+  it("남의 「나만」만 부를 수 없는 것으로 본다. 주인을 모르면 그렇다고 하지 않는다", () => {
+    expect(isOthersPersonalAgent(personal(), DOYUN)).toBe(true);
+    expect(isOthersPersonalAgent(personal(), SEOYEON)).toBe(false);
+    expect(isOthersPersonalAgent(personal({ classification: "team" }), DOYUN)).toBe(false);
+    expect(isOthersPersonalAgent(personal({ ownerHumanId: undefined, owner: undefined }), DOYUN)).toBe(false);
+    expect(isOthersPersonalAgent(personal(), null)).toBe(false);
   });
 
   it("고르는 자리와 @ 목록도 주인에게는 「이서연 · 나만」, 남에게는 「이서연」이고 팀원 누구나로 덮어쓰지 않는다", () => {

@@ -127,9 +127,9 @@ function Row({
       data-assistant-id={entry.id}
       data-state={entry.state}
     >
-      {entry.id !== "grok" && !soon && action?.kind !== "manage" ? (
-        // 제품 안내용 그림은 아직 안 들어온 동안에만 선다. 들어온 뒤의 얼굴은 이니셜이다(ADR-0193 D28).
-        <AgentBrandTile verifiedBrandBadge={entry.id} size="sm" testId="assistant-mark" />
+      {!soon ? (
+        // 사람이 고른 제품이라 들어오기 전과 뒤의 얼굴이 같다(ADR-0193 D28 증보 2026-12-30).
+        <AgentBrandTile verifiedBrandBadge={entry.id === "grok" ? "grokbot" : entry.id} size="sm" testId="assistant-mark" />
       ) : (
         <span
           aria-hidden="true"

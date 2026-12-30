@@ -30,13 +30,13 @@ describe("DM composer hint (#2891)", () => {
       expect(hint ?? "").not.toMatch(/[—–]/);
     }
     expect(dmComposerHint("awaiting_owner", names)).toBe(
-      "민수님이 이 대화를 열어야 Claude Code가 답해요"
+      "민수 님이 이 대화를 열어야 Claude Code가 답해요"
     );
     expect(dmComposerHint("awaiting_owner", { ...names, ownerName: null })).toBe(
       "소유자가 이 대화를 열어야 Claude Code가 답해요"
     );
     expect(dmComposerHint("owner_only", names)).toBe(
-      "민수님의 개인 에이전트라 이 대화에는 답하지 않아요"
+      "민수 님의 개인 에이전트라 이 대화에는 답하지 않아요"
     );
   });
 

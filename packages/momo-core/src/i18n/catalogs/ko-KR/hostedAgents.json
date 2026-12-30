@@ -172,7 +172,7 @@
   "hostedAgents.seat.denied": "이 요청을 결정할 권한이 없어요.",
   "hostedAgents.seat.conflict": "연결이나 채널 상태가 바뀌어 추가할 수 없어요.",
   "hostedAgents.seat.uncertain": "응답을 받지 못했어요. 요청 상태를 확인해 주세요.",
-  "hostedAgents.seat.inbox": "받은편지함에서 결정하기",
+  "hostedAgents.seat.inbox": "인박스에서 결정하기",
   "hostedAgents.entry.statusApproved": "승인됨",
   "hostedAgents.entry.statusDeclined": "거부됨",
   "hostedAgents.entry.statusWithdrawn": "거둠",

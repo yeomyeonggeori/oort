@@ -220,6 +220,7 @@ describe("개인 비서 목록 (#3773)", () => {
     const byId = (id: string) => rows.find((row) => row.getAttribute("data-assistant-id") === id)!;
     expect(byId("grok").querySelectorAll("button")).toHaveLength(1);
     expect(byId("grok").textContent).toContain("연결 안 됨");
+    expect(byId("grok").querySelector('[data-testid="assistant-mark"]')?.getAttribute("data-brand-id")).toBe("grokbot");
     for (const id of ["dots", "muse"]) {
       expect(byId(id).querySelectorAll("button")).toHaveLength(0);
       expect(byId(id).textContent).toContain("곧");

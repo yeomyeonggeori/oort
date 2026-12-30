@@ -176,7 +176,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "无人答复，请求已过期"
+              "value": "无人答复，呼叫 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 的请求已过期"
             }
           ]
         },
@@ -184,7 +192,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "时间已过，请求已过期"
+              "value": "呼叫 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 的请求已过期"
             }
           ]
         }
@@ -306,7 +322,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "你已拒绝"
+              "value": "你已拒绝呼叫 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 的请求"
             }
           ]
         },
@@ -318,7 +342,15 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " 已拒绝"
+              "value": " 已拒绝呼叫 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 的请求"
             }
           ]
         },
@@ -326,7 +358,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "请求已被拒绝"
+              "value": "呼叫 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 的请求已被拒绝"
             }
           ]
         }

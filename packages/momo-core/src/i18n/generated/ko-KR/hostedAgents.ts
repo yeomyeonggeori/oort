@@ -3816,7 +3816,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.seat.inbox": [
     {
       "type": 0,
-      "value": "받은편지함에서 결정하기"
+      "value": "인박스에서 결정하기"
     }
   ],
   "hostedAgents.seat.none": [

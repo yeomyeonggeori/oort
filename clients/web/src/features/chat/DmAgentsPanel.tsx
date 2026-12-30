@@ -1,7 +1,7 @@
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, LogOut, Plus } from "lucide-react";
-import { agentNameParts } from "@momo/core/features/agents/agentOwner";
+import { agentNameParts, isOthersPersonalAgent } from "@momo/core/features/agents/agentOwner";
 import { removableDmAgents } from "@momo/core/features/agents/dmAdmission";
 import {
   callDmAgent,
@@ -416,22 +416,34 @@ export function DmAgentsButton({
               <ul>
                 {agents.map((agent) => {
                   const { name, handle } = nameOf(agent);
+                  // 주인만 부르는 남의 비서는 1:1을 열어도 답하지 않는다. 길 대신 누구만 부르는지를 적는다.
+                  const ownerOnly = isOthersPersonalAgent(agent, selfId);
+                  const said = ownerOnly && handle ? formatMessage("aiHub.labels.onlyOwnerNamed", { owner: handle }) : handle;
+                  const who = (
+                    <>
+                      <MemberAvatar member={agent} size="pair" />
+                      <span className="flex min-w-0 flex-1 items-baseline gap-1 overflow-hidden">
+                        <span className="max-w-full shrink-0 truncate font-semibold">{name}</span>
+                        {said && <span className="min-w-0 truncate text-meta text-ink-muted">{said}</span>}
+                      </span>
+                    </>
+                  );
                   return (
                     <li key={agent.id} className="flex items-center" data-testid="dm-agents-row" data-member-id={agent.id}>
-                      <AgentsPanelRow
-                        aria-busy={dm.pendingMemberId === agent.id || undefined}
-                        onClick={() => {
-                          if (dm.pendingMemberId === null) void dm.openDm(agent);
-                        }}
-                        className="min-w-0 flex-1"
-                      >
-                        <MemberAvatar member={agent} size="pair" />
-                        <span className="flex min-w-0 flex-1 items-baseline gap-1 overflow-hidden">
-                          <span className="max-w-full shrink-0 truncate font-semibold">{name}</span>
-                          {handle && <span className="min-w-0 truncate text-meta text-ink-muted">{handle}</span>}
-                        </span>
-                        <span className="shrink-0 text-meta font-semibold text-signal-text">{formatMessage("chat.dmAgents.openDm")}</span>
-                      </AgentsPanelRow>
+                      {ownerOnly ? (
+                        <div className="agents-panel-row min-w-0 flex-1">{who}</div>
+                      ) : (
+                        <AgentsPanelRow
+                          aria-busy={dm.pendingMemberId === agent.id || undefined}
+                          onClick={() => {
+                            if (dm.pendingMemberId === null) void dm.openDm(agent);
+                          }}
+                          className="min-w-0 flex-1"
+                        >
+                          {who}
+                          <span className="shrink-0 text-meta font-semibold text-signal-text">{formatMessage("chat.dmAgents.openDm")}</span>
+                        </AgentsPanelRow>
+                      )}
                       {isDm && removable.some((other) => uuidEq(other.id, agent.id)) && (
                         <IconButton
                           label={formatMessage("hostedAgents.invite.evictAria", { name: handle ? `${name} ${handle}` : name })}

@@ -318,10 +318,10 @@ export function agentCallView(
       case "rejected": {
         const by = call.cards.find((card) => statusOf(card) === "rejected")?.targetMemberId;
         const name = nameOf(by);
-        return formatMessage("timeline.agentCall.rejected", { who: uuidEq(by, viewerId) ? "me" : name ? "one" : "other", name: name ?? "" });
+        return formatMessage("timeline.agentCall.rejected", { agent: named.agent, who: uuidEq(by, viewerId) ? "me" : name ? "one" : "other", name: name ?? "" });
       }
       case "expired":
-        return formatMessage("timeline.agentCall.expired", { by: mine ? "me" : "other" });
+        return formatMessage("timeline.agentCall.expired", { agent: named.agent, by: mine ? "me" : "other" });
       case "cancelled":
         return formatMessage("timeline.agentCall.cancelled", named);
     }

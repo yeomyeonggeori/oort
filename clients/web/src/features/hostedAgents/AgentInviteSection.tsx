@@ -170,7 +170,7 @@ export function AgentInviteSection({
                 type="button"
                 size="sm"
                 variant="secondary"
-                className="shrink-0"
+                className="tap-target shrink-0"
                 aria-label={formatMessage("hostedAgents.invite.title", { name })}
                 onClick={() => onOpenInvite(invite)}
                 data-testid="agent-invite-open"
@@ -193,7 +193,7 @@ export function AgentInviteSection({
                 type="button"
                 size="sm"
                 variant="secondary"
-                className={cn("shrink-0", locked && "opacity-50")}
+                className={cn("tap-target shrink-0", locked && "opacity-50")}
                 busy={busy}
                 aria-label={says === undefined ? formatMessage("hostedAgents.invite.title", { name }) : `${name} ${label}`}
                 aria-disabled={locked || undefined}

@@ -329,6 +329,13 @@ describe("맥락 띠", () => {
     expect(off.querySelector('[data-testid="composer-context-host"]')?.textContent).toBe("일하는 곳 · 연결 안 됨");
   });
 
+  it("남의 「나만」 비서의 상태는 주인만 안다. 모르는 것을 「연결 안 됨」으로 말하지 않는다", async () => {
+    api.fetchAgentLiveness.mockResolvedValue(null);
+    const root = await mount({ dmAgent: { ...agent(false), classification: "personal", ownerHumanId: "00000000-0000-7000-8000-00000000abcd" } as RosterMember });
+    await settled();
+    expect(root.querySelector('[data-testid="composer-context-host"]')).toBeNull();
+  });
+
   it("부를 때만 오는 비서: 답이 오기 전에는 칩이 없고, 오면 「연결 안 됨」 대신 서버의 말이 선다. 옛 서버의 답이면 지금 칩이다", async () => {
     let answer: (value: unknown) => void = () => undefined;
     api.fetchAgentLiveness.mockReturnValue(new Promise((resolve) => (answer = resolve)));
