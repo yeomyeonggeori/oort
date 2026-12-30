@@ -9,6 +9,7 @@ import { koreanLocale } from "@/testing/koLocale";
 import type { HostedSeatListResult, HostedSeatRequestStatus } from "@momo/core/features/hostedAgents/seatRequest";
 import { makeDirectory, type Directory } from "@momo/core/features/workspace/directory";
 import type { Message } from "@momo/core/lib/api";
+import { MemoryRouter } from "react-router-dom";
 import { Timeline } from "@/features/timeline/Timeline";
 import { isRowlessSystemMessage } from "@/features/timeline/systemLineRows";
 
@@ -21,7 +22,10 @@ const OTHER = "00000000-0000-4000-8000-0000000000e2";
 const AGENT = "00000000-0000-4000-8000-0000000000d1";
 const CONN = "00000000-0000-4000-8000-0000000000c1";
 const SEAT = "00000000-0000-4000-8000-0000000000b1";
-const api = vi.hoisted(() => ({ own: vi.fn() }));
+const api = vi.hoisted(() => ({ own: vi.fn(), eligible: false }));
+vi.mock("@/features/inbox/useWorkConfirmations", () => ({
+  useWorkConfirmations: () => ({ seats: api.eligible ? [{ seatRequestId: SEAT }] : [] }),
+}));
 vi.mock("@momo/core/features/hostedAgents/api", async (orig) => ({
   ...(await orig<typeof import("@momo/core/features/hostedAgents/api")>()),
   listOwnHostedAgentSeatRequests: api.own,
@@ -63,7 +67,7 @@ async function mount(viewer: string, message = cardMessage(), directory: Directo
     <LocaleProvider locale={ko}>
     <QueryClientProvider client={client}>
       <SessionProvider value={session}>
-        <Timeline messages={[message]} directory={directory} status="ready" channelKind="public" channelName="general" canAddMember />
+        <MemoryRouter><Timeline messages={[message]} directory={directory} status="ready" channelKind="public" channelName="general" canAddMember /></MemoryRouter>
       </SessionProvider>
     </QueryClientProvider>
     </LocaleProvider>
@@ -73,6 +77,7 @@ async function mount(viewer: string, message = cardMessage(), directory: Directo
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  api.eligible = false;
   api.own.mockReset().mockResolvedValue({ kind: "ok", requests: [rowOf("pending")] } satisfies HostedSeatListResult);
 });
 afterEach(() => cleanup());
@@ -107,6 +112,7 @@ describe("채널의 「추가 요청」 카드 (#7204)", () => {
     expect(q("seat-request-headline")?.textContent).toBe("사용자 님이 도우미를 이 채널에 추가하려고 해요");
     expect(q("seat-request-callers")?.textContent).toContain("처음에는 사용자 님만");
     expect(q("seat-request-tail")?.textContent).toBe("공간 관리자가 결정해요.");
+    expect(q("seat-request-card")!.querySelector("a, button")).toBeNull();
     expect(q("seat-request-guests")?.textContent).toBe("게스트가 있는 채널이에요.");
   });
 
@@ -129,15 +135,33 @@ describe("채널의 「추가 요청」 카드 (#7204)", () => {
     await mount(ME);
     expect(q("seat-request-status-loading")).toBeNull();
     expect(q("seat-request-status")).toBeNull();
-    expect(q("seat-request-scope")?.textContent).toContain("지난 글은 읽지 않아요");
+    expect(q("seat-request-scope")?.textContent).toContain("이 채널에서 허용한 범위만 읽어요");
+  });
+
+  it("받은편지함에 있는 요청만 해당 줄로 이동하며 카드에서는 결정할 수 없다", async () => {
+    api.eligible = true;
+    await mount(OTHER);
+    expect(q("seat-request-card")!.querySelector("a")?.getAttribute("href")).toBe(`/inbox?filter=task&seat=${SEAT}`);
+    expect(q("seat-request-card")!.querySelector("button")).toBeNull();
+  });
+
+  it.each([ME, OTHER])("카드 갱신은 늦은 대기 목록보다 우선한다 (%s)", async viewer => {
+    api.eligible = true;
+    await mount(viewer, cardMessage({status: "declined"}));
+    expect(q("seat-request-status")?.textContent).toBe("거부됨");
+    expect(q("seat-request-tail")).toBeNull();
+    expect(q("seat-request-card")!.querySelector("a, button")).toBeNull();
   });
 
   it("명부에 이름이 없으면 대체 이름을 쓰고 빈 이름표 · 빈 핸들을 그리지 않는다", async () => {
+    const refresh = vi.spyOn(QueryClient.prototype, "refetchQueries");
     await mount(OTHER, cardMessage(), makeDirectory([{ id: OTHER, displayName: "동료", handle: "peer", kind: "human" }] as never));
     const card = q("seat-request-card")!;
     expect(card.textContent).not.toContain(" @");
     for (const label of card.querySelectorAll("dt")) expect(label.textContent?.trim()).not.toBe("");
-    expect(q("seat-request-agent")?.textContent).toContain("꺼진 에이전트");
+    expect(q("seat-request-agent")?.textContent).not.toContain("꺼진");
+    expect(refresh.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === "roster")).toHaveLength(1);
+    refresh.mockRestore();
     expect(q("seat-request-requester")?.textContent).toBe("요청한 사람나간 멤버");
   });
 });

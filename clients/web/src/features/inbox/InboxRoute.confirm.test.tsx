@@ -36,6 +36,8 @@ const joined = () => ({ kind: "joined", projectId: PROJECT, projectName: "새 �
 
 const server = vi.hoisted(() => ({
   /** `workConfirmationsPending`. null이면 칸이 없다(기능이 꺼진 서버). */
+  seats: [] as unknown[],
+  status: 200,
   turns: null as unknown[] | null,
   /** `workArrivalsPending`. null이면 칸이 없다. */
   came: null as Record<string, unknown>[] | null,
@@ -59,7 +61,15 @@ vi.mock("@momo/core/lib/api", async (original) => {
       server.reads += 1;
       await server.slow;
       if (server.fails) throw new real.ApiError(500, "x");
-      return parseInboxPage({ items: [], nextCursor: null, unreadCount: 0, todoCount: server.turns?.length ?? 0, ...(server.turns ? { workConfirmationsPending: server.turns } : {}), ...(server.came ? { workArrivalsPending: server.came } : {}) });
+      return parseInboxPage({ items: [], hostedSeatRequestsPending: server.seats, nextCursor: null, unreadCount: 0, todoCount: server.seats.length, ...(server.turns ? { workConfirmationsPending: server.turns } : {}), ...(server.came ? { workArrivalsPending: server.came } : {}) });
+    },
+    authedResponse: async (path: string, init: {body: string}) => {
+      const body = JSON.parse(init.body);
+      server.posts.push({ path, body });
+      await server.sending;
+      if (!server.status) throw new TypeError("offline");
+      server.seats = [];
+      return { status: server.status, jsonOrNull: () => ({seatRequestId: SEAT_ID, status: body.approve ? "approved" : "declined"}) };
     },
     authedRequest: async (path: string, init?: { method?: string; body?: string }) => {
       if (init?.method !== "POST") {
@@ -166,6 +176,7 @@ function stack() {
 /** jsdom에는 배치가 없다. 이 상자가 화면에서 서 있는 높이를 준다. */
 const stands = (el: HTMLElement, height: number) => { el.getBoundingClientRect = () => ({ height }) as DOMRect; };
 
+let switchViewer: (workspaceId?: string) => void;
 async function mount(path = "/inbox") {
   const session = {
     session: { accessToken: "a", refreshToken: "r", member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" }, realtimeWebSocketUrl: "wss://example.test" },
@@ -177,6 +188,10 @@ async function mount(path = "/inbox") {
   root = createRoot(host);
   const page = createElement(MemoryRouter, { initialEntries: [path] }, createElement(WorkConfirmationsLiveSync), createElement(TabTitleCount), createElement(InboxRoute));
   const korean = await koreanLocale();
+  switchViewer = (workspaceId = WS) => {
+    const other = { ...session, workspaceId, session: { ...session.session, member: { ...session.session.member, workspaceId, id: BY } } };
+    act(() => root!.render(createElement(LocaleProvider, { locale: korean, children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: other }, page)) })));
+  };
   act(() => root!.render(createElement(LocaleProvider, { locale: korean, children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, page)) })));
   await settle();
 }
@@ -185,7 +200,7 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
-  Object.assign(server, { turns: null, came: null, fails: false, reads: 0, posts: [], steps: undefined, reading: null, slow: null, sending: null });
+  Object.assign(server, { seats: [], status: 200, turns: null, came: null, fails: false, reads: 0, posts: [], steps: undefined, reading: null, slow: null, sending: null });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -767,3 +782,89 @@ describe("인박스의 「나에게 온 업무」 (#8202, ADR-0236 증보 #work-
     }
   });
 });
+
+const SEAT_ID = "00000000-0000-4000-8000-000000000501";
+const seat = {
+  kind: "hosted_seat_request", seatRequestId: SEAT_ID, requestedAt: "2026-12-16T03:00:00.123456Z",
+  requester: { memberId: "00000000-0000-4000-8000-000000000502", displayName: "요청자", handle: "member" },
+  agent: { memberId: "00000000-0000-4000-8000-000000000503", displayName: "도우미", handle: "helper",
+    classification: "personal", executionPlace: "external_connection", verifiedBrandBadge: null },
+  channel: { id: "00000000-0000-4000-8000-000000000504", name: "출시", kind: "private", hasGuests: true, isConfidential: true },
+  effectiveScopes: ["agent:inbox:read", "agent:port:connect", "messages:read", "messages:write"],
+  effectiveReadTier: "mention_thread", effectiveReadGrantId: null, effectiveReadApprovedAtMs: null,
+  canWriteMessages: true, canReportRuns: false, canReceiveInbox: true, canClaimJobs: false,
+  canProposeWorkspaceActions: false, callableAudience: "owner_only",
+};
+
+describe("seat decisions in the inbox", () => {
+  async function openSeat() {
+    server.seats = [seat];
+    await mount("/inbox?filter=task");
+    await until(() => !!at("mailbox-row"));
+    act(() => at("mailbox-row")!.click());
+    await until(() => !!at("seat-approve"));
+  }
+  it("locks both directions on a double click until the verified response, then refreshes the count", async () => {
+    const [wait, finish] = held();
+    server.sending = wait;
+    await openSeat();
+    expect(count()).toBe("1");
+    expect(at("seat-decision")!.querySelectorAll("dt")).toHaveLength(3);
+    for (const word of ["요청자 님이 도우미를 이 채널에 추가하려고 해요", "도우미 @helper", "처음에는 요청자 님만", "게스트", "기밀", "스레드"]) {
+      expect(at("seat-decision")!.textContent).toContain(word);
+    }
+    act(() => { at("seat-approve")!.click(); at("seat-reject")!.click(); });
+    await settle();
+    expect(server.posts).toEqual([{path: `/v1/workspaces/${WS}/hosted-seat-requests/${SEAT_ID}/decision`, body: {approve: true}}]);
+    for (const id of ["seat-approve", "seat-reject"]) expect(at(id)?.getAttribute("aria-disabled")).toBe("true");
+    expect(at("inbox-decision-note")).toBeNull();
+    await finish();
+    await until(() => !at("mailbox-row") && count() === null);
+    expect(at("inbox-decision-note")?.textContent).toContain("승인됨");
+    expect(at("seat-decision")).toBeNull();
+  });
+  it.each([[409, "연결이나"], [403, "권한"], [404, "거둔"], [0, "응답을"]] as const)("rereads on %s", async (status, why) => {
+    server.status = status;
+    await openSeat();
+    const reads = server.reads;
+    act(() => at("seat-reject")!.click());
+    await until(() => !!at("inbox-decision-note") && server.reads > reads);
+    expect(at("inbox-decision-note")!.textContent).toContain(why);
+    expect(at("inbox-decision-note")!.textContent).not.toContain("거부됨");
+  });
+  it("shows only the requested eligible row and can decline without verified permissions", async () => {
+    server.seats = [{...seat, callableAudience: "future"}];
+    await mount(`/inbox?filter=task&seat=${SEAT_ID}`);
+    await until(() => !!at("seat-approve"));
+    expect(host.textContent).toContain("권한을 확인할 수 없어요");
+    act(() => at("seat-approve")!.click());
+    expect(server.posts).toHaveLength(0);
+    act(() => at("seat-reject")!.click());
+    await until(() => !at("mailbox-row"));
+    expect(server.posts.map(post => post.body)).toEqual([{approve: false}]);
+  });
+  it("does not offer a decision to the requester", async () => {
+    server.seats = [{...seat, requester: {...seat.requester, memberId: ME}}];
+    await mount(`/inbox?filter=task&seat=${SEAT_ID}`);
+    await until(() => !!at("inbox-empty"));
+    expect(at("mailbox-row")).toBeNull();
+    expect(at("seat-approve")).toBeNull();
+    expect(count()).toBeNull();
+  });
+  it.each([WS, PROJECT])("keeps late decisions out of the next account in %s", async (workspaceId) => {
+    const [wait, finish] = held();
+    server.sending = wait;
+    await openSeat();
+    act(() => at("seat-reject")!.click());
+    await until(() => server.posts.length === 1);
+    server.seats = [];
+    switchViewer(workspaceId);
+    expect(at("seat-decision")).toBeNull();
+    await finish();
+    await settle();
+    expect(at("mailbox-row")).toBeNull();
+    expect(at("inbox-decision-note")).toBeNull();
+  });
+});
+
+// Exercise the actual selected inbox row, then measure that markup with the shipped CSS.

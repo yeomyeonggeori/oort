@@ -1,7 +1,7 @@
 import type {MailboxEntry, MailboxFilter} from '@momo/core/features/inbox/mailbox';
 import type {FeedItem, InboxFilter} from '@momo/core/features/inbox/model';
 import {needsMeTodo} from '@momo/core/features/inbox/needsMe';
-import type {ServerWorkConfirmation, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import type {HostedSeatInboxRow, ServerWorkConfirmation, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 
 import type {InboxSignalItem} from './inboxSignalModel';
 import type {ArrivalOnScreen} from './useWorkArrivals';
@@ -108,6 +108,7 @@ export function sliceDoneTodoItems(
 }
 
 export type InboxTodoEntry =
+  | {kind: 'seat'; key: string; atMs: number; settled: false; row: HostedSeatInboxRow}
   | {
       kind: 'approval';
       key: string;
@@ -189,6 +190,7 @@ export function partitionTodoItems(input: {
   mailboxTaskByKey?: ReadonlyMap<string, MailboxEntry>;
   teamMemoryNotices: readonly TeamMemoryAdminNotice[];
   signals: readonly InboxSignalItem[];
+  seats?: readonly HostedSeatInboxRow[];
   confirmations?: readonly ServerWorkConfirmation[];
   arrivals?: readonly ArrivalOnScreen[];
   /**
@@ -231,6 +233,10 @@ export function partitionTodoItems(input: {
       item,
       mailboxEntry: input.mailboxTaskByKey?.get(item.key),
     });
+  }
+
+  for (const row of input.seats ?? []) {
+    pushUnique({kind: 'seat', key: `seat:${row.seatRequestId}`, atMs: row.requestedAtMs, settled: false, row});
   }
 
   for (const row of input.confirmations ?? []) {

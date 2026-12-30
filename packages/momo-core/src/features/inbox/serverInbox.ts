@@ -1,4 +1,8 @@
-import { arrayField, bool, num, record, str } from "../../lib/wire";
+import { takesFinalForm } from "../../lib/koreanParticle";
+import { isHostedScope } from "../hostedAgents/scopes";
+import type { MessageService } from "../../i18n/types";
+import type { MessageRef } from "../../i18n/keys";
+import { arrayField, bool, num, record, str, stringArrayField } from "../../lib/wire";
 import type {
   ServerInboxSignalItem,
   ServerSignalAutomationStage,
@@ -41,6 +45,7 @@ export type InboxServerFilter =
 export interface InboxQuery {
   filter?: InboxServerFilter;
   cursor?: string;
+  seatRequestsCursor?: string;
   limit?: number;
   muted?: "hide" | "show";
 }
@@ -146,7 +151,103 @@ export type ServerWorkArrival =
   | (WorkArrivalItem & { kind: "returned"; reason: string | null })
   | (WorkArrivalFrom & { kind: "joined" });
 
+/** Only the authenticated inbox grants a place in the decision list. Never infer eligibility from roles. */
+type SeatRead = MessageRef<"hostedAgents.seat.none" | "hostedAgents.seat.thread" | "hostedAgents.seat.since" | "hostedAgents.seat.history">;
+
+export interface HostedSeatInboxRow {
+  seatRequestId: string;
+  requestedAtMs: number;
+  requester: { memberId: string; displayName: string; handle: string };
+  agent: { memberId: string; displayName: string; handle: string };
+  channel: { id: string; name: string; hasGuests: boolean; isConfidential: boolean };
+  /** No approval when we cannot explain every permission. Declining is still safe. */
+  read: SeatRead | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function seatMember(value: unknown) {
+  const memberId = str(value, "memberId");
+  const displayName = str(value, "displayName")?.trim();
+  const handle = str(value, "handle")?.trim();
+  return memberId && UUID.test(memberId) && displayName && handle ? { memberId, displayName, handle } : null;
+}
+
+function seatRead(raw: Record<string, unknown>): SeatRead | null {
+  const agent = record(raw.agent);
+  const target = record(raw.channel);
+  const grant = raw.effectiveReadGrantId;
+  const date = raw.effectiveReadApprovedAtMs;
+  if (
+    agent?.classification !== "personal" || agent.executionPlace !== "external_connection" ||
+    agent.verifiedBrandBadge !== null || raw.callableAudience !== "owner_only" ||
+    (target?.kind !== "public" && target?.kind !== "private") ||
+    typeof target.hasGuests !== "boolean" || typeof target.isConfidential !== "boolean" ||
+    (grant !== null && (typeof grant !== "string" || !UUID.test(grant))) ||
+    (date !== null && (typeof date !== "number" || !Number.isSafeInteger(date) || date > 8.64e15))
+  ) return null;
+  // evaluate_personal_seat_scopes_and_read_tier permits connect-only and existing grants.
+  const scopes = stringArrayField(raw, "effectiveScopes");
+  if (!scopes?.every(isHostedScope) || !scopes.includes("agent:port:connect") ||
+      scopes.includes("messages:write") !== raw.canWriteMessages ||
+      scopes.includes("agent:runs:callback") !== raw.canReportRuns ||
+      scopes.includes("agent:inbox:read") !== raw.canReceiveInbox ||
+      scopes.includes("agent:jobs:read") !== raw.canClaimJobs ||
+      scopes.includes("workspace:propose") !== raw.canProposeWorkspaceActions) return null;
+  if (!scopes.includes("messages:read")) {
+    return raw.effectiveReadTier === "none" && grant === null && date === null
+      ? { key: "hostedAgents.seat.none" } : null;
+  }
+  if ((grant === null) !== (date === null) || (date !== null && date <= 0)) return null;
+  if (raw.effectiveReadTier === "mention_thread") return { key: "hostedAgents.seat.thread" };
+  if (date === null) return null;
+  if (raw.effectiveReadTier === "since_approved") return { key: "hostedAgents.seat.since", values: { date } };
+  if (raw.effectiveReadTier === "history") return { key: "hostedAgents.seat.history" };
+  return null;
+}
+
+export function seatWords(row: HostedSeatInboxRow, t: MessageService["formatMessage"]) {
+  const owner = row.requester.displayName;
+  const channel = row.channel.name ? `#${row.channel.name}` : t("hostedAgents.entry.channelGroup");
+  const agent = `${row.agent.displayName} @${row.agent.handle}`;
+  const risk = [
+    row.channel.hasGuests && t("hostedAgents.entry.cardGuests"),
+    row.channel.isConfidential && t("hostedAgents.seat.confidential"),
+  ].filter(Boolean).join(" ");
+  const unknown = t("hostedAgents.seat.unknown");
+  const read = row.read ? t(row.read.key, row.read.values as never) : unknown;
+  const callers = row.read ? t("hostedAgents.entry.initialOwner", { owner }) : "";
+  const request = t("hostedAgents.entry.request");
+  const asks = t("hostedAgents.entry.otherHead", {
+    requester: owner,
+    agent: row.agent.displayName,
+    agentJosa: takesFinalForm(row.agent.displayName) ? "final" : "other",
+  });
+  return { owner, channel, agent, risk, read, callers, request, asks };
+}
+
+function parseSeatRequest(value: unknown): HostedSeatInboxRow | null {
+  const raw = record(value);
+  if (raw?.kind !== "hosted_seat_request") return null;
+  const seatRequestId = str(raw, "seatRequestId");
+  const requestedAtMs = parseInboxTimeMs(str(raw, "requestedAt"));
+  const requester = seatMember(raw.requester);
+  const agent = seatMember(raw.agent);
+  const id = str(raw.channel, "id");
+  const name = str(raw.channel, "name")?.trim();
+  if (!seatRequestId || !UUID.test(seatRequestId) || requestedAtMs === null ||
+      !requester || !agent || !id || !UUID.test(id)) return null;
+  return {
+    seatRequestId, requestedAtMs, requester, agent,
+    channel: { id, name: name ?? "", hasGuests: bool(raw.channel, "hasGuests") === true, isConfidential: bool(raw.channel, "isConfidential") === true },
+    read: name ? seatRead(raw) : null,
+  };
+}
+
 export interface ServerInboxPage {
+  hostedSeatRequestsPending?: HostedSeatInboxRow[];
+  hostedSeatRequestsNextCursor?: string | null;
+  todoCount?: number;
   items: ServerInboxItem[];
   nextCursor: string | null;
   /** 보이는 안 읽음 수(서버 상한 1000). 필터와 무관한 전체 수다. */
@@ -491,6 +592,8 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
   const items = arrayField(raw, "items");
   if (items === null) return null;
   const nextCursor = str(raw, "nextCursor");
+  const seats = arrayField(raw, "hostedSeatRequestsPending");
+  const todoCount = num(raw, "todoCount");
   const rawNotices = arrayField(raw, "teamMemoryNotices");
   const teamMemoryNotices =
     rawNotices === null
@@ -518,6 +621,11 @@ export function parseInboxPage(raw: unknown): ServerInboxPage | null {
       .filter((item): item is ServerInboxItem => item !== null),
     nextCursor: nextCursor === undefined || nextCursor === "" ? null : nextCursor,
     unreadCount: Math.max(0, num(raw, "unreadCount") ?? 0),
+    ...(seats === null ? {} : {
+      hostedSeatRequestsPending: seats.map(parseSeatRequest).filter((row): row is HostedSeatInboxRow => row !== null),
+      hostedSeatRequestsNextCursor: str(raw, "hostedSeatRequestsNextCursor") || null,
+    }),
+    ...(todoCount === undefined ? {} : { todoCount }),
     ...(teamMemoryNotices.length > 0 ? { teamMemoryNotices } : {}),
     ...(mentionRenotify !== null ? { mentionRenotify } : {}),
     ...(signalItems.length > 0 ? { signalItems } : {}),
@@ -544,6 +652,7 @@ export function inboxQueryString(query: InboxQuery): string {
   if (query.filter !== undefined && query.filter !== "all") {
     params.set("filter", query.filter);
   }
+  if (query.seatRequestsCursor !== undefined) params.set("seatRequestsCursor", query.seatRequestsCursor);
   if (query.cursor !== undefined) params.set("cursor", query.cursor);
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.muted !== undefined) params.set("muted", query.muted);
