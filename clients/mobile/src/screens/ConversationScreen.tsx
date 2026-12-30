@@ -2851,24 +2851,10 @@ export default function ConversationScreen({
   const layoutCovered = thread !== null;
   const {fontScale} = useWindowDimensions();
   const tailGap = conversationTailHeight(fontScale);
-  // 「작성 중」 띠(#6149): 입력 도크에서 빼 목록 칸 아래 끝에 겹쳐 띄운다.
-  // `useMemo` 로 참조를 고정해 `Timeline` 의 memo 가 풀리지 않게 한다(RN-P2a).
-  const typingOverlay = useMemo(
-    () => (
-      <>
-        {railFloor === undefined ? null : <RailFade floor={railFloor} reach={tailGap} />}
-        <TypingLiveBar
-          channelId={channelId}
-          myMemberId={member.id}
-          directory={directory}
-          hidden={convSearch.active}
-        />
-      </>
-    ),
-    [channelId, member.id, directory, convSearch.active, railFloor, tailGap],
-  );
+  const railOverlay = useMemo(() => railFloor === undefined ? null : <RailFade floor={railFloor} reach={tailGap} />, [railFloor, tailGap]);
 
   return (
+    <TypingLiveBar channelId={channelId} myMemberId={member.id} directory={directory} hidden={convSearch.active}>
     <ChannelAudienceContext.Provider value={channelAudience}>
     <MakeLandingContext.Provider value={landOnMadeDm}>
     <DecisionStageScope key={`${workspaceId}:${channelId}`} messages={messages} runs={requestRuns} directory={directory} viewerMemberId={member.id}
@@ -3032,7 +3018,7 @@ export default function ConversationScreen({
               // 목록 꼬리는 모든 대화 · 모든 글자 크기에서 12pt 다(#6149 · #8126). 컴포저 위 여백 8pt 와 합쳐 20pt 를 지킨다.
               tailGap={tailGap}
               headerContent={topNotice}
-              bottomOverlay={typingOverlay}
+              bottomOverlay={railOverlay}
               contentTopInset={headerInset + topBandClearance}
               bottomInset={insets.bottom}
               waitingSight={dmAgent === null ? undefined : waitingSight}
@@ -3570,6 +3556,7 @@ export default function ConversationScreen({
     </DecisionStageScope>
     </MakeLandingContext.Provider>
     </ChannelAudienceContext.Provider>
+    </TypingLiveBar>
   );
 }
 

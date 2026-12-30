@@ -3,6 +3,7 @@ import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {act, cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
+import {Timeline} from '../src/features/conversation/Timeline';
 import {TypingLiveBar} from '../src/features/conversation/TypingLiveBar';
 import {markTyping, resetTyping} from '../src/features/conversation/typingSignals';
 
@@ -52,6 +53,14 @@ function liveTicks(spies: {set: jest.SpyInstance; clear: jest.SpyInstance}): num
   return ids.filter(id => !cleared.includes(id)).length;
 }
 
+function Room() {
+  return (
+    <TypingLiveBar channelId={CH} myMemberId={SELF} directory={DIRECTORY}>
+      <Timeline messages={[]} status="ready" channelId={CH} directory={DIRECTORY} myMemberId={SELF} nowMs={NOW} />
+    </TypingLiveBar>
+  );
+}
+
 function lineSays(): boolean {
   return screen.queryByLabelText(/김도현/) !== null;
 }
@@ -78,14 +87,14 @@ describe('작성 중 시계 (#5756)', () => {
   });
 
   it('치는 사람이 없으면 1초 타이머가 걸려 있지 않다', () => {
-    render(<TypingLiveBar channelId={CH} myMemberId={SELF} directory={DIRECTORY} />);
+    render(<Room />);
     expect(liveTicks(spies)).toBe(0);
     act(() => jest.advanceTimersByTime(60_000));
     expect(liveTicks(spies)).toBe(0);
   });
 
   it('신호가 멈추면 만료(6초) + 1초 안에 줄이 내려가고 타이머도 풀린다', () => {
-    render(<TypingLiveBar channelId={CH} myMemberId={SELF} directory={DIRECTORY} />);
+    render(<Room />);
     act(() => sendFrame());
     expect(lineSays()).toBe(true);
     expect(liveTicks(spies)).toBe(1);
@@ -93,7 +102,8 @@ describe('작성 중 시계 (#5756)', () => {
     act(() => jest.advanceTimersByTime(5_000));
     expect(lineSays()).toBe(true);
 
-    act(() => jest.advanceTimersByTime(2_000));
+    act(() => jest.advanceTimersByTime(1_000));
+    act(() => jest.advanceTimersByTime(1_000));
     expect(lineSays()).toBe(false);
     expect(liveTicks(spies)).toBe(0);
   });
@@ -102,7 +112,7 @@ describe('작성 중 시계 (#5756)', () => {
     let parentRenders = 0;
     function Parent(): React.JSX.Element {
       parentRenders += 1;
-      return <TypingLiveBar channelId={CH} myMemberId={SELF} directory={DIRECTORY} />;
+      return <Room />;
     }
     render(<Parent />);
     act(() => sendFrame());
