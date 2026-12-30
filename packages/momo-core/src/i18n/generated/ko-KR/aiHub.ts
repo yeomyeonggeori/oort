@@ -3087,6 +3087,20 @@ export const catalog: MessageCatalog = {
       "value": "쓰는 곳"
     }
   ],
+  "aiHub.teamKeys.creditLeft": [
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": " 남음 · 한도 "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "aiHub.teamKeys.disconnect": [
     {
       "type": 0,
@@ -3153,6 +3167,43 @@ export const catalog: MessageCatalog = {
       "value": "켜짐"
     }
   ],
+  "aiHub.teamKeys.keyExpired": [
+    {
+      "type": 0,
+      "value": "끝난 키예요"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresInDays": [
+    {
+      "type": 2,
+      "value": "days",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일 뒤 끝나요"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresOn": [
+    {
+      "type": 0,
+      "value": "키는 "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "까지예요"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresToday": [
+    {
+      "type": 0,
+      "value": "오늘 끝나요"
+    }
+  ],
   "aiHub.teamKeys.keyNone": [
     {
       "type": 0,
@@ -3169,6 +3220,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내부용 · 새로 만들 수 없음"
+    }
+  ],
+  "aiHub.teamKeys.limitResetDaily": [
+    {
+      "type": 0,
+      "value": "매일 다시 차요"
+    }
+  ],
+  "aiHub.teamKeys.limitResetMonthly": [
+    {
+      "type": 0,
+      "value": "매달 다시 차요"
+    }
+  ],
+  "aiHub.teamKeys.limitResetWeekly": [
+    {
+      "type": 0,
+      "value": "매주 다시 차요"
     }
   ],
   "aiHub.teamKeys.mockLine": [

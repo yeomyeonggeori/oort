@@ -85,6 +85,13 @@ import {
   decisionReceiptCopy,
 } from '../features/inbox/ApprovalDecision';
 import {
+  findAgentArrivalLineBounded,
+  mergeWithAgentArrivals,
+  visibleAgentArrivals,
+  type AgentInviteNotice,
+} from '@momo/core/features/hostedAgents/inviteNotices';
+import {
+  agentArrivalRowView,
   feedItemRowView,
   HIDDEN_LEAD,
   mailboxRowView,
@@ -144,7 +151,13 @@ import {useOpenReports} from '../features/moderation/useOpenReports';
 import {seeProject} from '../features/workItems/useProjectSeen';
 import {useNow} from '../lib/useNow';
 import {
+  useAgentArrivals,
+  useInvalidateInviteNotices,
+  useReadInviteNotices,
+} from '../features/hostedAgents/useInviteNotices';
+import {
   useAgentFeed,
+  useFeedContext,
   useInvalidateApprovals,
   useInvalidateInboxLedgers,
   useMarkRead,
@@ -240,7 +253,8 @@ type MailboxListBlock =
     }
   | {kind: 'quiet-messages'; key: string}
   | {kind: 'day-header'; key: string; section: 'today' | 'earlier'; label: string}
-  | {kind: 'message'; key: string; entry: MailboxEntry};
+  | {kind: 'message'; key: string; entry: MailboxEntry}
+  | {kind: 'agent-arrival'; key: string; notice: AgentInviteNotice};
 
 type TodoTabBlock =
   | {
@@ -443,8 +457,13 @@ export default function InboxScreen({
       isMailboxViewTab(tab) ? tab : filter === 'mentions' ? 'mention' : 'all',
       tab,
       active,
+      visible,
     ),
   );
+  const feedContext = useFeedContext();
+  const agentArrivals = useAgentArrivals();
+  const readInviteNotices = useReadInviteNotices();
+  const refreshInviteNotices = useInvalidateInviteNotices();
   const signalHandlers = useMemo<MobileInboxSignalHandlers>(
     () => ({
       onClaim: item => {
@@ -598,9 +617,30 @@ export default function InboxScreen({
     return {all, shown: tab === 'all' ? all.slice(0, TODO_ALL_PREVIEW_CAP) : all};
   }, [mailboxTodoPartition.active, places, tab]);
 
+  const visibleAgentArrivalNotices = useMemo(
+    () =>
+      visibleAgentArrivals(agentArrivals, {
+        filter: tab,
+        hasMore: mailbox.hasMore,
+        oldestEntryAtMs: mailbox.entries.at(-1)?.atMs,
+      }),
+    [agentArrivals, tab, mailbox.hasMore, mailbox.entries],
+  );
+
   const mailboxMessages = useMemo(
-    () => mailboxShown.filter(entry => entry.kind !== 'task'),
-    [mailboxShown],
+    () =>
+      mergeWithAgentArrivals(
+        mailboxShown
+          .filter(entry => entry.kind !== 'task')
+          .map(entry => ({kind: 'message' as const, key: entry.key, atMs: entry.atMs, entry})),
+        visibleAgentArrivalNotices.map(notice => ({
+          kind: 'agent-arrival' as const,
+          key: `arrival:${notice.id}`,
+          atMs: notice.createdAtMs,
+          notice,
+        })),
+      ),
+    [mailboxShown, visibleAgentArrivalNotices],
   );
 
   const dayGroups = useMemo(
@@ -613,6 +653,14 @@ export default function InboxScreen({
     const blocks: MailboxListBlock[] = [];
     const hasTodo = mailboxTodo.all.length > 0;
     const todoCount = todoCountOf(mailboxTodo.all);
+
+    const pushMessageItem = (item: (typeof mailboxMessages)[number]) => {
+      if (item.kind === 'agent-arrival') {
+        blocks.push({kind: 'agent-arrival', key: item.key, notice: item.notice});
+      } else {
+        blocks.push({kind: 'message', key: item.entry.key, entry: item.entry});
+      }
+    };
 
     if (tab === 'all') {
       if (hasTodo) {
@@ -636,9 +684,7 @@ export default function InboxScreen({
           section: 'today',
           label: formatMessage('inbox.section.today'),
         });
-        for (const entry of today) {
-          blocks.push({kind: 'message', key: entry.key, entry});
-        }
+        for (const item of today) pushMessageItem(item);
       }
       if (earlier.length > 0) {
         blocks.push({
@@ -647,9 +693,7 @@ export default function InboxScreen({
           section: 'earlier',
           label: formatMessage('inbox.section.earlier'),
         });
-        for (const entry of earlier) {
-          blocks.push({kind: 'message', key: entry.key, entry});
-        }
+        for (const item of earlier) pushMessageItem(item);
       }
       return blocks;
     }
@@ -663,9 +707,7 @@ export default function InboxScreen({
         showSeeAll: hasTodoChip,
       });
     }
-    for (const entry of mailboxMessages) {
-      blocks.push({kind: 'message', key: entry.key, entry});
-    }
+    for (const item of mailboxMessages) pushMessageItem(item);
     return blocks;
   }, [
     mailboxActive,
@@ -788,7 +830,7 @@ export default function InboxScreen({
   const refetchDesk = reports.refresh;
   const refetchCurrent = useCallback(() => {
     if (deskOpen) return refetchDesk();
-    if (mailboxActive) return Promise.all([mailbox.refetch(), refetchConfirmations()]);
+    if (mailboxActive) return Promise.all([mailbox.refetch(), refetchConfirmations(), refreshInviteNotices()]);
     if (filter === 'needs-action') {
       return Promise.all([
         needsAction.refetch(),
@@ -801,7 +843,7 @@ export default function InboxScreen({
       return Promise.all([feed.refetch(), mailbox.refetch()]);
     }
     return feed.refetch();
-  }, [deskOpen, refetchDesk, mailboxActive, filter, mailbox, needsAction, settledApprovals, feed, refetchConfirmations]);
+  }, [deskOpen, refetchDesk, mailboxActive, filter, mailbox, needsAction, settledApprovals, feed, refetchConfirmations, refreshInviteNotices]);
 
   const {refreshControl, scrollProps: pullScrollProps, notice} = usePullRefresh(
     refetchCurrent,
@@ -823,6 +865,17 @@ export default function InboxScreen({
   const refreshMailbox = useInvalidateMailbox();
 
   const wasActiveRef = useRef(false);
+  const wasVisibleRef = useRef(visible);
+  useEffect(() => {
+    const wasVisible = wasVisibleRef.current;
+    wasVisibleRef.current = visible;
+    // 인박스를 덮고 있던 대화에서 돌아오면 보이지 않는 사이 온 새 글도 바로 맞춘다(#8126).
+    if (!wasVisible && visible && active && wasActiveRef.current) {
+      void refreshMailbox();
+      void refreshInviteNotices();
+    }
+  }, [visible, active, refreshMailbox, refreshInviteNotices]);
+
   useEffect(() => {
     if (!active) {
       wasActiveRef.current = false;
@@ -832,16 +885,20 @@ export default function InboxScreen({
     wasActiveRef.current = true;
     void refreshMailbox();
     void refetchConfirmations();
+    void refreshInviteNotices();
     if (feedStateRef.current.isLoading || feedStateRef.current.absent) return;
     invalidateLedgers();
-  }, [active, invalidateLedgers, refetchConfirmations, refreshMailbox]);
+  }, [active, invalidateLedgers, refetchConfirmations, refreshInviteNotices, refreshMailbox]);
 
   useEffect(() => {
     if (!active) return undefined;
     return focusManager.subscribe(focused => {
-      if (focused) void refreshMailbox();
+      if (focused) {
+        void refreshMailbox();
+        void refreshInviteNotices();
+      }
     });
-  }, [active, refreshMailbox]);
+  }, [active, refreshInviteNotices, refreshMailbox]);
 
   const markRead = useMarkRead();
   const marking = useMutation({
@@ -1068,6 +1125,33 @@ export default function InboxScreen({
       receipts,
       styles,
     ],
+  );
+
+  // 초대를 받고 들어온 에이전트 줄: 누르면 도착 줄을 찾고 떠날 때 읽음으로 적는다(웹 `InboxRoute.tsx`와 같은 규칙, #8079 · #8126).
+  const openingAgentArrivalRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const openAgentArrival = useCallback(
+    async (notice: AgentInviteNotice) => {
+      if (openingAgentArrivalRef.current) return;
+      openingAgentArrivalRef.current = true;
+      const line = await findAgentArrivalLineBounded(workspaceId, notice);
+      openingAgentArrivalRef.current = false;
+      // 떠날 때 적는다: 먼저 적으면 「안 읽음」 탭에서 누른 줄이 손 밑에서 사라진 채 기다린다.
+      if (!notice.read && online) void readInviteNotices([notice.id]).catch(() => undefined);
+      if (!mountedRef.current) return;
+      onOpenConversation(
+        notice.channelId,
+        feedContext.labelFor(notice.channelId),
+        line === null ? undefined : {messageId: line.id, seq: line.seq},
+      );
+    },
+    [feedContext, onOpenConversation, online, readInviteNotices, workspaceId],
   );
 
   const client = useQueryClient();
@@ -1405,6 +1489,20 @@ export default function InboxScreen({
                   />
                 );
               }
+              if (block.kind === 'agent-arrival') {
+                return (
+                  <AgentArrivalRow
+                    notice={block.notice}
+                    directory={directoryQuery.directory}
+                    actorFor={feedContext.actorFor}
+                    placeFor={feedContext.placeFor}
+                    nowMs={nowMs}
+                    onPress={() => {
+                      void openAgentArrival(block.notice);
+                    }}
+                  />
+                );
+              }
               return (
                 <MailboxRow
                   entry={block.entry}
@@ -1694,6 +1792,53 @@ function MailboxRow({
         sourceTestID={`mailbox-source-${entry.key}`}
         previewTestID={`mailbox-preview-${entry.key}`}
         unreadTestID={`mailbox-unread-${entry.key}`}
+      />
+    </View>
+  );
+}
+
+function AgentArrivalRow({
+  notice,
+  directory,
+  actorFor,
+  placeFor,
+  nowMs,
+  onPress,
+}: {
+  notice: AgentInviteNotice;
+  directory: Directory;
+  actorFor: ReturnType<typeof useFeedContext>['actorFor'];
+  placeFor: ReturnType<typeof useFeedContext>['placeFor'];
+  nowMs: number;
+  onPress: () => void;
+}): React.JSX.Element {
+  const formatMessage = useFormatMessage();
+  const view = agentArrivalRowView({
+    notice,
+    formatMessage,
+    directory,
+    actorFor,
+    placeFor,
+    nowMs,
+  });
+
+  return (
+    <View testID={`mailbox-row-arrival-${notice.id}`}>
+      <FeedListRow
+        lead={view.lead}
+        title={view.title}
+        source={view.source}
+        time={view.time}
+        preview={view.preview}
+        previewLines={view.previewLines}
+        unread={view.unread}
+        chevron={view.chevron}
+        onPress={onPress}
+        accessibilityLabel={view.accessibilityLabel}
+        titleTestID={`mailbox-title-arrival-${notice.id}`}
+        sourceTestID={`mailbox-source-arrival-${notice.id}`}
+        previewTestID={`mailbox-preview-arrival-${notice.id}`}
+        unreadTestID={`mailbox-unread-arrival-${notice.id}`}
       />
     </View>
   );

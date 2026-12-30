@@ -1,4 +1,4 @@
-import React, {createContext, useState} from 'react';
+import React, {createContext, useContext, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {font, line, space, type Palette} from '../../design/tokens';
@@ -8,6 +8,7 @@ import {HELD_HIDDEN, useHeldMessage} from './rowContexts';
 import {ROW_FACE} from './rowFace';
 import {MATCH_RING} from './searchMatchRing';
 import {SEND_MARK} from './sendMark';
+import {Growing, GrowTime} from './TypingBar';
 
 // =============================================================================
 // 말풍선 바깥 아래의 한 칸 — 시각 · 느린 전송 표시 · 에이전트를 부른 글의 상태 칩 (#6187, 시안 6 B1 · B2 · B3, 2026-11-30 확정).
@@ -78,6 +79,7 @@ export function BubbleSideMeta({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const held = useHeldMessage();
+  const growing = useContext(Growing);
   const [room, setRoom] = useState<number | undefined>(undefined);
   if (time === undefined && !mark && !chip && !holdTime) return null;
   const start = side === 'start';
@@ -116,8 +118,10 @@ export function BubbleSideMeta({
         {time}
       </Text>
     );
+  // 쓰는 중이던 자리에서 자라는 글만 시각이 늦게 선다. 한 줄의 생애 동안 바뀌지 않는다.
+  const Slot = growing ? GrowTime : View;
   return (
-    <View
+    <Slot
       onLayout={event => {
         const width = event.nativeEvent.layout.width;
         if (width !== room) setRoom(width);
@@ -131,7 +135,7 @@ export function BubbleSideMeta({
           {start ? timeText : mark}
         </View>
       ) : null}
-    </View>
+    </Slot>
   );
 }
 

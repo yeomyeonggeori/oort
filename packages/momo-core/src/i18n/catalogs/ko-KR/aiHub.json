@@ -426,5 +426,13 @@
   "aiHub.agents.ownerNamed": "주인: {owner}",
   "aiHub.agents.ownerTeam": "팀",
   "aiHub.overview.agentsPreviewLabel": "볼 수 있는 에이전트",
-  "aiHub.overview.agentsForbidden": "이 공간의 에이전트 목록을 볼 권한이 없어요."
+  "aiHub.overview.agentsForbidden": "이 공간의 에이전트 목록을 볼 권한이 없어요.",
+  "aiHub.teamKeys.creditLeft": "{left} 남음 · 한도 {limit}",
+  "aiHub.teamKeys.limitResetDaily": "매일 다시 차요",
+  "aiHub.teamKeys.limitResetWeekly": "매주 다시 차요",
+  "aiHub.teamKeys.limitResetMonthly": "매달 다시 차요",
+  "aiHub.teamKeys.keyExpired": "끝난 키예요",
+  "aiHub.teamKeys.keyExpiresToday": "오늘 끝나요",
+  "aiHub.teamKeys.keyExpiresInDays": "{days, number}일 뒤 끝나요",
+  "aiHub.teamKeys.keyExpiresOn": "키는 {date}까지예요"
 }

@@ -20,7 +20,7 @@ import {resetFileCardStoreForTest} from '../src/features/attachments/fileCardSto
 import {resetThemeFileCardsForTest} from '../src/features/attachments/ThemeFileCard';
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {timeLabel} from '../src/features/conversation/MessageActionSheet';
-import {MessageRow, PendingRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
+import {MessageRow, PendingRow, WorkingRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
 import {SEND_ACTIONS_ROOM} from '../src/features/conversation/sendMark';
 import {Timeline} from '../src/features/conversation/Timeline';
@@ -1732,5 +1732,54 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     row(message(3, SELF, '', BASE, {state: 'deleted', deletedAtMs: BASE + 1_000}), {}, ROW_LAYOUT);
     const rowModeStyle = flat(screen.getByTestId('tombstone').props.style);
     expect(rowModeStyle.alignSelf).not.toBe('flex-end');
+  });
+
+  // 되돌리면 빨개지는 줄: `MessageRow.tsx`의 `Author`·`WorkingRow`·`rowAccessibilityLabel`에서 에이전트 핸들 제외 또는 「· 이름 님이 관리」 표시·낭독을 되돌리면 실패한다.
+  it('관리하는 사람이 보이는 에이전트의 이름 줄에는 @핸들을 덜고 「· 관리」만 세운다 (#8126)', () => {
+    const OWNER = 'cccccccc-1111-4111-8111-cccccccccccc';
+    const MUSE_A = 'dddddddd-1111-4111-8111-dddddddddddd';
+    const MUSE_B = 'eeeeeeee-1111-4111-8111-eeeeeeeeeeee';
+    const HUMAN_B = 'ffffffff-1111-4111-8111-ffffffffffff';
+    const dir = makeDirectory([
+      member({id: SELF, displayName: '나', handle: 'me'}),
+      member({id: OTHER, displayName: '김도현', handle: 'dohyun-1'}),
+      member({id: HUMAN_B, displayName: '김도현', handle: 'dohyun-2'}),
+      member({id: OWNER, displayName: '정하윤', handle: 'hayoon'}),
+      member({
+        id: MUSE_A,
+        displayName: '쥬쥬',
+        handle: 'hayoon-muse-3',
+        kind: 'agent',
+        ownerHumanId: OWNER,
+      }),
+      member({
+        id: MUSE_B,
+        displayName: '쥬쥬',
+        handle: 'other-muse',
+        kind: 'agent',
+        ownerHumanId: OTHER,
+      }),
+    ]);
+
+    const agentMsg = message(1, MUSE_A, '초안을 정리했어요', BASE);
+    const view = row(agentMsg, {directory: dir});
+    expect(screen.getByText('쥬쥬')).toBeTruthy();
+    expect(screen.getByText('· 정하윤 님이 관리')).toBeTruthy();
+    expect(screen.queryByText('@hayoon-muse-3')).toBeNull();
+    const groupedLabel = String(screen.getByTestId('message-row').props.accessibilityLabel);
+    expect(groupedLabel).toContain('쥬쥬, 에이전트');
+    view.unmount();
+
+    // 작업 중 줄도 같은 이름 줄을 따른다.
+    const working = render(<WorkingRow memberId={MUSE_A} directory={dir} />);
+    expect(screen.getByText('쥬쥬')).toBeTruthy();
+    expect(screen.getByText('· 정하윤 님이 관리')).toBeTruthy();
+    expect(screen.queryByText('@hayoon-muse-3')).toBeNull();
+    working.unmount();
+
+    // 동명이인 사람의 @핸들 구분은 그대로 남는다.
+    row(message(2, OTHER, '확인했어요', BASE), {directory: dir});
+    expect(screen.getByText('김도현')).toBeTruthy();
+    expect(screen.getByText('@dohyun-1')).toBeTruthy();
   });
 });

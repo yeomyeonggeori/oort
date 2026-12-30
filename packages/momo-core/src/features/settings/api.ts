@@ -135,6 +135,9 @@ export interface ProviderRateLimit {
   tokensRemaining?: number;
 }
 
+/** `ProviderKeyCredit.limitReset`: 한도가 다시 차는 주기(#8108). */
+export type ProviderKeyCreditLimitReset = "daily" | "weekly" | "monthly";
+
 /** `ProviderKeyCredit`: OpenRouter `GET /key` (credits). `limit: null` = no cap. */
 export interface ProviderKeyCredit {
   limit: number | null;
@@ -143,6 +146,10 @@ export interface ProviderKeyCredit {
   /** #3886: 이 키가 이번 달(UTC) 쓴 크레딧. */
   usageMonthly?: number;
   isFreeTier?: boolean;
+  /** #8108: 한도가 다시 차는 주기. 없으면 생략. */
+  limitReset?: ProviderKeyCreditLimitReset;
+  /** #8108: 키 만료 시각(epoch ms). 없으면 생략. */
+  expiresAtMs?: number;
 }
 
 /** #3886: OpenRouter `GET /credits`. 관리 키로 확인했을 때만 온다(계정 전체 숫자). */

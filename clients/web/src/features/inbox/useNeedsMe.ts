@@ -12,6 +12,7 @@ import type { PaneAttentionEntry } from "@/features/workbench/local/paneAttentio
 import { useLocalPaneAttention } from "@/features/workbench/local/paneAttentionFeed";
 import { isDesktop } from "@/lib/tauri";
 import { approvalRowControl, awaitedApprovalId } from "./approvalsPanel";
+import { unreadAgentArrivalIds } from "@momo/core/features/hostedAgents/inviteNotices";
 import { useAgentArrivals } from "@/features/hostedAgents/useInviteNotices";
 import { useSignalClock } from "./useSignalClock";
 import { useSession } from "@/app/session";
@@ -181,7 +182,7 @@ export function useNeedsMe(): NeedsMe {
         arrivals,
         paneEntries,
         unreadMentions,
-        unreadArrivalIds: joined.flatMap((notice) => (notice.read ? [] : [notice.id])),
+        unreadArrivalIds: unreadAgentArrivalIds(joined),
         openReports,
         signalIds,
         noticeIds,

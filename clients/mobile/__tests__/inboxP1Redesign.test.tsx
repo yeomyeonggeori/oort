@@ -749,7 +749,7 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
       {key: 'a', kind: 'dm', atMs: NOW - 10 * MIN},
       {key: 'b', kind: 'mention', atMs: NOW - 30 * HOUR},
       {key: 'c', kind: 'task', atMs: NOW - 5 * MIN},
-    ] as unknown as Parameters<typeof partitionMessagesByDay>[0];
+    ];
     const res = partitionMessagesByDay(entries, NOW);
     expect(res.today.map(e => e.key)).toEqual(['a']);
     expect(res.earlier.map(e => e.key)).toEqual(['b']);
