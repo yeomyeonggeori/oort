@@ -135,6 +135,12 @@ export const catalog: MessageCatalog = {
       "value": "Serveur"
     }
   ],
+  "workspace.add.signInExample": [
+    {
+      "type": 0,
+      "value": "ex. : my-team"
+    }
+  ],
   "workspace.add.signInLead": [
     {
       "type": 0,

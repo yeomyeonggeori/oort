@@ -47,6 +47,7 @@ export const messageKeys = [
   "workspace.add.operatorContact",
   "workspace.add.passwordHint",
   "workspace.add.serverLabel",
+  "workspace.add.signInExample",
   "workspace.add.signInLead",
   "workspace.add.signInTitle",
   "workspace.add.slugLabel",
@@ -255,6 +256,7 @@ export const argumentSpecs = {
   "workspace.add.operatorContact": {},
   "workspace.add.passwordHint": {},
   "workspace.add.serverLabel": {},
+  "workspace.add.signInExample": {},
   "workspace.add.signInLead": {},
   "workspace.add.signInTitle": {},
   "workspace.add.slugLabel": {},
@@ -503,6 +505,7 @@ export interface MessageArgs {
   "workspace.add.operatorContact": Record<string, never>;
   "workspace.add.passwordHint": Record<string, never>;
   "workspace.add.serverLabel": Record<string, never>;
+  "workspace.add.signInExample": Record<string, never>;
   "workspace.add.signInLead": Record<string, never>;
   "workspace.add.signInTitle": Record<string, never>;
   "workspace.add.slugLabel": Record<string, never>;

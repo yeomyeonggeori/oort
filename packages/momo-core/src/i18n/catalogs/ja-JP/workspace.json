@@ -16,6 +16,7 @@
   "workspace.switch.reauthReplaceBlocked": "このワークスペースには別のアカウントでログインしています。元のアカウントで再ログインしてください。",
   "workspace.switch.reauthSlotsFull": "この端末では最大9つのワークスペースまでログインできます。",
   "workspace.switch.dismiss": "閉じる",
+  "workspace.add.signInExample": "例: my-team",
   "workspace.add.signInTitle": "すでにアカウントがあります",
   "workspace.add.signInLead": "ワークスペース名・メールアドレス・パスワードでサインインします。今のワークスペースはそのままです。",
   "workspace.add.accountBody": "{server} · 今のワークスペースはサインインしたままです。",

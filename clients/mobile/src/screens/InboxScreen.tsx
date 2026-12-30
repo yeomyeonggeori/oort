@@ -1664,7 +1664,7 @@ function MailboxRow({
   const footnote =
     entry.task && (agentCallScope || entry.task.note || entry.task.managedBy) ? (
       <View style={styles.footnoteGroup}>
-        {agentCallScope ? <Sentence style={styles.managed}>{agentCallScope}</Sentence> : null}
+        {agentCallScope ? <Sentence style={styles.scope}>{agentCallScope}</Sentence> : null}
         {entry.task.note ? <Sentence style={styles.note}>{entry.task.note}</Sentence> : null}
         {entry.task.managedBy ? (
           <Sentence style={styles.managed}>
@@ -1972,7 +1972,7 @@ function FeedRow({
   const footnote =
     agentCallScope || item.note || item.managedBy ? (
       <View style={styles.footnoteGroup}>
-        {agentCallScope ? <Sentence style={styles.managed}>{agentCallScope}</Sentence> : null}
+        {agentCallScope ? <Sentence style={styles.scope}>{agentCallScope}</Sentence> : null}
         {item.note ? <Sentence style={styles.note}>{item.note}</Sentence> : null}
         {item.managedBy ? (
           <Sentence style={styles.managed}>
@@ -2118,6 +2118,8 @@ const buildStyles = (color: Palette) =>
     listContent: {paddingBottom: space.lg, ...PULL_FILL},
     footnoteGroup: {gap: space.xs},
     note: {fontSize: font.meta, color: color.warn},
+    // 허락하기 전에 읽어야 하는 말이라 흐린 글자를 쓰지 않는다.
+    scope: {fontSize: font.meta, color: color.textMuted},
     managed: {fontSize: font.meta, color: color.textFaint},
     receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
     openWrap: {alignSelf: 'flex-start'},
