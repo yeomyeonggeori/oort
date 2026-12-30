@@ -224,7 +224,10 @@ afterEach(() => {
 });
 
 const rowKeys = () =>
-  screen.queryAllByTestId(/^mailbox-row-/).map(node => String(node.props.testID).replace('mailbox-row-', ''));
+  screen.queryAllByTestId(/^mailbox-row-/)
+    // 카드 안의 열기·접기 단추도 같은 접두사를 쓴다. 가장 바깥 행만 센다.
+    .filter(node => !/^mailbox-row-approval:.*-(review|value|cancel)$/.test(node.props.testID))
+    .map(node => String(node.props.testID).replace('mailbox-row-', ''));
 
 describe('인박스 「전체」 (#3663)', () => {
   it('종류가 섞인 목록: 처리할 일이 맨 앞, DM·스레드·멘션이 뒤따르고 읽은 DM도 남는다', async () => {

@@ -61,7 +61,7 @@ import {
   FeedSectionHeader,
   FeedWell,
 } from '../design/feedRowParts';
-import {GroupLabel, useArmed} from '../design/sheetParts';
+import {GroupLabel} from '../design/sheetParts';
 import {CONV_ICONS, SHELL_ICONS} from '../design/icons';
 import {formatRenotifyClockLabel} from '@momo/core/features/timeline/mentionRenotify';
 import {useLocaleService} from '../i18n/useLocaleService';
@@ -79,6 +79,8 @@ import {
 } from '../design/tokens';
 import {useStyles} from '../design/theme';
 import {useFormatMessage} from '../i18n/useFormatMessage';
+import {InboxAsk} from '../features/inbox/InboxAsk';
+import {useDecisionGuard} from '../features/inbox/useDecisionGuard';
 import {SET_ID} from '../features/expressions/setWords';
 import {
   ApprovalDecision,
@@ -104,6 +106,8 @@ import {
   keepPlaces,
   partitionMessagesByDay,
   partitionTodoItems,
+  withAskRecords,
+  type AskRecord,
   sliceDoneTodoItems,
   todoCountOf,
   todosAbove,
@@ -270,17 +274,19 @@ type TodoTabBlock =
       hasMore: boolean;
     };
 
-function SeatTodo({row, directory, above, blocked, onResult}: {
+function SeatTodo({row, directory, above, blocked, onResult, onExpand}: {
+  onExpand?: () => void;
   row: HostedSeatInboxRow;
   directory: Directory;
   above: string;
   blocked: boolean;
-  onResult: (text: string) => boolean;
+  onResult: (text: string, settled: boolean) => boolean;
 }) {
   const {workspaceId, member} = useSession();
   const client = useQueryClient();
   const t = useFormatMessage();
-  const armed = useArmed(above);
+  const [reviewing, setReviewing] = useState(false);
+  const guard = useDecisionGuard([above, reviewing, blocked].join('|'));
   const styles = useStyles(buildStyles);
   const account = sessionStamp();
   const mutationKey = ['seat-decision', account.epoch, workspaceId, member.id, row.seatRequestId];
@@ -289,26 +295,21 @@ function SeatTodo({row, directory, above, blocked, onResult}: {
     mutationKey, retry: false, networkMode: 'always',
     mutationFn: (approve: boolean) => decideHostedAgentSeat(workspaceId, row, approve),
     onSuccess: async key => {
-      if (!isCurrentSession(account) || !onResult(t(key))) return;
+      if (!isCurrentSession(account) || !onResult(t(key), key === 'hostedAgents.entry.statusApproved' || key === 'hostedAgents.entry.statusDeclined')) return;
       await Promise.all([
         client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)}),
         client.invalidateQueries({queryKey: ['inbox', workspaceId]}),
       ]);
     },
   });
-  const {owner, request, channel, agent, read, callers, risk} = seatWords(row, t);
-  const summary = [agent, read, callers].filter(Boolean).join(' · ');
-  const source = `${request} · ${channel}`;
+  const {owner, asks, channel, agent, read, callers, risk} = seatWords(row, t);
   return (
-    <FeedListRow
-      testID={`seat-row-${row.seatRequestId}`}
-      lead={{kind: 'member', directory, memberId: row.requester.memberId}}
-      title={owner} titleLines={0} source={source} time={relativeLabel(t, row.requestedAtMs, Date.now())}
-      unread preview={<Sentence style={styles.seatSummary}>{summary}</Sentence>}
-      footnote={risk ? <Sentence style={styles.note}>{risk}</Sentence> : undefined}
-      accessibilityLabel={`${owner} ${source}. ${summary} ${risk}`}
-      actions={
-        <View style={styles.signalActions}>
+    <InboxAsk testID={`seat-row-${row.seatRequestId}`} directory={directory} viewer={member.id}
+      actorId={row.requester.memberId} actor={owner} source={channel} question={asks} value={read}
+      details={[agent, callers, risk].filter(Boolean).join(' · ')} time={relativeLabel(t, row.requestedAtMs, Date.now())}
+      review onAsking={setReviewing} blocked={blocked} onExpand={onExpand}
+      actions={(
+        <View style={styles.signalActions} onLayout={guard.onLayout} onTouchStart={guard.onTouchStart}>
           {[false, true].map(approve => {
             const Action = approve ? PrimaryButton : OutlineButton;
             const disabled = blocked || sending || (approve && !row.read);
@@ -318,14 +319,14 @@ function SeatTodo({row, directory, above, blocked, onResult}: {
                 accessibilityLabel={t(approve ? 'inbox.approval.approveSubject' : 'inbox.approval.rejectSubject', {subject: `${agent} · ${channel}`})}
                 busyLabel={t('common.state.sending')} busy={sending && decision.variables === approve}
                 disabled={disabled}
-                onPress={armed(() => {
-                  if (!disabled && !client.isMutating({mutationKey}) && isCurrentSession(account)) decision.mutate(approve);
-                })}
+                onPress={() => {
+                  if (guard.ready() && !disabled && !client.isMutating({mutationKey}) && isCurrentSession(account)) decision.mutate(approve);
+                }}
               />
             );
           })}
         </View>
-      }
+      )}
     />
   );
 }
@@ -364,7 +365,7 @@ export default function InboxScreen({
   initialConfirmApprovalId?: string;
 }): React.JSX.Element {
   const clearance = useTabBarClearance();
-  const {height: windowHeight} = useWindowDimensions();
+  const {height: windowHeight, width: windowWidth} = useWindowDimensions();
   const styles = useStyles(buildStyles);
   const {member, workspaceId} = useSession();
   const directoryQuery = useDirectory(workspaceId);
@@ -586,6 +587,39 @@ export default function InboxScreen({
     return map;
   }, [mailboxShown]);
 
+  const scope = `${workspaceId}|${member.id}`;
+  const [pickedAsk, pickAsk] = useState<string>();
+  const [records, setRecords] = useState<{scope: string; history: AskRecord[]; visit: Set<string>}>(
+    () => ({scope, history: [], visit: new Set()}),
+  );
+  const listHeight = useRef(0);
+  const [listFloor, setListFloor] = useState(0);
+  // 끝까지 내린 채 카드가 줄어도 OS가 굴림 양을 줄이지 않게 한다. 폭이 달라지면 다시 잰다.
+  const onContentSizeChange = useCallback((_width: number, height: number) => {
+    listHeight.current = height;
+  }, []);
+  useEffect(() => {
+    pickAsk(undefined);
+    listHeight.current = 0;
+    setListFloor(0);
+    setRecords(previous => ({scope, history: previous.scope === scope ? previous.history : [], visit: new Set()}));
+  }, [tab, visible, scope]);
+  useEffect(() => { listHeight.current = 0; setListFloor(0); }, [windowWidth]);
+  const remember = useCallback((key: string, note: string, position: number, action?: string, atMs?: number) => {
+    setListFloor(listHeight.current);
+    const record: AskRecord = {
+      kind: 'ask-record', key, position, settled: true, atMs: atMs ?? Date.now(),
+      note: [note, action].filter(Boolean).join(' · '),
+    };
+    setRecords(previous => previous.scope !== scope ? previous : {
+      scope, history: [record, ...previous.history.filter(row => row.key !== key)].slice(0, 200),
+      visit: new Set(previous.visit).add(key),
+    });
+    AccessibilityInfo.announceForAccessibility(note);
+  }, [scope]);
+  const placeRecords = useCallback((partition: ReturnType<typeof partitionTodoItems>) =>
+    records.scope === scope ? withAskRecords(partition, records.history, records.visit) : partition, [scope, records]);
+
   const mailboxTodoPartition = useMemo(() => {
     if (tab !== 'all' && tab !== 'unread') {
       return {active: [] as InboxTodoEntry[], settled: [] as InboxTodoEntry[]};
@@ -597,7 +631,7 @@ export default function InboxScreen({
       tab === 'unread'
         ? signalItems.filter(signal => !signal.settled && signal.unread)
         : signalItems.filter(signal => !signal.settled);
-    return partitionTodoItems({
+    return placeRecords(partitionTodoItems({
       approvals: approvalItems,
       mailboxTaskByKey,
       teamMemoryNotices: visibleTeamMemoryNotices,
@@ -606,8 +640,8 @@ export default function InboxScreen({
       confirmations: confirmations.rows,
       arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: false,
-    });
-  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.seats, confirmations.rows, arrivals.shown]);
+    }));
+  }, [placeRecords, tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.seats, confirmations.rows, arrivals.shown]);
 
   // 답하는 동안에는 줄의 자리를 지킨다(#8202). 그 사이 온 줄은 아래에 서고 수만 바뀌며, 답하거나 취소하면 새것부터의 차례로 돌아간다.
   const [asking, setAsking] = useState<{count: number; places: readonly string[]} | null>(null);
@@ -724,7 +758,7 @@ export default function InboxScreen({
     if (mailboxActive || filter !== 'needs-action') {
       return {active: [] as InboxTodoEntry[], settled: [] as InboxTodoEntry[]};
     }
-    return partitionTodoItems({
+    return placeRecords(partitionTodoItems({
       approvals: [...needsAction.items, ...settledApprovals.items],
       teamMemoryNotices: visibleTeamMemoryNotices,
       signals: signalItems,
@@ -732,8 +766,9 @@ export default function InboxScreen({
       confirmations: confirmations.rows,
       arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: true,
-    });
+    }));
   }, [
+    placeRecords,
     mailboxActive,
     filter,
     needsAction.items,
@@ -923,18 +958,20 @@ export default function InboxScreen({
     if (askingRef.current === id) askingRef.current = null;
   }, []);
   const onDecided = useCallback(
-    (approvalId: string, outcome: DecisionOutcome) => {
+    (approvalId: string, outcome: DecisionOutcome, position: number, action?: string) => {
       stopAsking(approvalId);
       confirmScrollOffsetsRef.current.delete(approvalId);
       const note = decisionReceiptCopy(outcome, formatMessage);
-      setReceipts(previous => [
-        ...previous.filter(entry => entry.id !== approvalId),
-        {id: approvalId, note},
-      ]);
-      AccessibilityInfo.announceForAccessibility(note);
+      if (outcome.status && outcome.status !== 'pending') {
+        remember(`approval:${approvalId}`, note, position, action, outcome.decidedAtMs);
+      } else {
+        // 결과가 없는 응답은 끝난 일로 옮기지 않는다. 원장이 알려 줄 때까지 보낸 사실만 남긴다.
+        setReceipts(previous => [...previous.filter(entry => entry.id !== approvalId), {id: approvalId, note}]);
+        AccessibilityInfo.announceForAccessibility(note);
+      }
       invalidateApprovals();
     },
-    [formatMessage, invalidateApprovals, stopAsking],
+    [formatMessage, invalidateApprovals, stopAsking, remember],
   );
   const onConfirmed = useCallback(
     (stepId: string, note: string, title: string) => {
@@ -1015,13 +1052,13 @@ export default function InboxScreen({
       testID="inbox-decision-note"
     />
   );
-  // 아래쪽 줄에 답하면 목록이 내려가 있다. 줄이 사라지고 영수증이 맨 위에 설 때 그것이 보이게 올린다.
+  // 업무의 답만 알림으로 올린다. 승인 목록은 보던 자리를 지킨다.
   const orphanId = orphanReceipt?.id;
   useEffect(() => {
-    if (orphanId === undefined || askingRef.current !== null) return;
+    if (orphanId === undefined || orphanReceipt?.title === undefined || askingRef.current !== null) return;
     const activeList = mailboxActive ? mailboxListRef.current : todoListRef.current;
     activeList?.scrollToOffset({offset: 0, animated: true});
-  }, [orphanId, mailboxActive]);
+  }, [orphanId, orphanReceipt?.title, mailboxActive]);
   /** 묶음 머리의 수. 마지막으로 받은 줄이 「받았어요」를 말하는 동안에는 0이라 적지 않는다. */
   const headCount = (title: PlainMessageKey, count: number) =>
     count === 0 ? {} : {count, headerAccessibilityLabel: formatMessage('inbox.section.headerWithCount', {title: formatMessage(title), count})};
@@ -1035,11 +1072,11 @@ export default function InboxScreen({
   // 한 승인 행의 결정 컨트롤. 전체(all) · 안 읽음(unread) · 처리할 일(needs-action) 양쪽에서
   // 확인 1회 뒤 요청 1회(취소 시 0회)로 동작하고, 에이전트 탭에서는 안내 문장만 세운다.
   const renderDecision = useCallback(
-    (item: FeedItem, allowInlineDecision: boolean): React.ReactNode => {
+    (item: FeedItem, allowInlineDecision: boolean, position = 0, place?: string): React.ReactNode => {
       if (item.kind !== 'approval' || !item.pending) return null;
       // 무엇을 허락하는지 가려진 채로는 정하지 않는다(ADR-0241 D5). 대화에서 펼친 다음에 정한다.
       if (item.hidden) return null;
-      const baseControl = approvalRowControl(item, {offline: false});
+      const baseControl = approvalRowControl(item, {offline: false, viewerId: member.id});
       if (baseControl.kind === 'none') return null;
       if (!approvalsProvided) {
         return (
@@ -1052,7 +1089,7 @@ export default function InboxScreen({
         return (
           <View style={styles.openWrap}>
             <OutlineButton
-              label={formatMessage('inbox.approval.open')}
+              label={formatMessage('timeline.requestBundle.openDecision')}
               onPress={() =>
                 onOpenConversation(
                   item.channelId,
@@ -1076,15 +1113,9 @@ export default function InboxScreen({
       }
       if (baseControl.kind !== 'decide') return null;
       const approvalId = baseControl.approvalId;
-      const receipt = receipts.find(entry => entry.id === approvalId);
-      if (receipt) {
-        return (
-          <Sentence style={styles.receipt} testID={`decision-receipt-${item.key}`}>
-            {receipt.note}
-          </Sentence>
-        );
-      }
-      const control = approvalRowControl(item, {offline: !online});
+      const sent = receipts.find(entry => entry.id === approvalId);
+      if (sent) return <Sentence style={styles.receipt}>{sent.note}</Sentence>;
+      const control = approvalRowControl(item, {offline: !online, viewerId: member.id});
       if (control.kind === 'offline') {
         return (
           <Sentence style={styles.managed} testID={`decision-offline-${item.key}`}>
@@ -1099,15 +1130,16 @@ export default function InboxScreen({
           execution={item.execution ?? null}
           deadlinePassed={item.deadlinePassed}
           lead={null}
-          shape="pill"
-          confirmBeforeCommit
+          shape="request"
+          arrivalPlace={place}
+          confirmBeforeCommit={initialConfirmApprovalId === approvalId || item.execution != null}
           initialConfirm={
             initialConfirmApprovalId === approvalId ? 'approve' : null
           }
           onConfirmOpen={() => onConfirmOpen(approvalId)}
           onConfirmCancel={collapsedHeight => onConfirmCancel(approvalId, collapsedHeight)}
           onAsking={onAsking}
-          onSettled={outcome => onDecided(approvalId, outcome)}
+          onSettled={outcome => onDecided(approvalId, outcome, position, item.approvalAction)}
           testIDPrefix={`inbox-approval-${approvalId}`}
         />
       );
@@ -1116,13 +1148,14 @@ export default function InboxScreen({
       approvalsProvided,
       formatMessage,
       initialConfirmApprovalId,
+      member.id,
       onAsking,
       onConfirmCancel,
       onConfirmOpen,
       onDecided,
+      receipts,
       onOpenConversation,
       online,
-      receipts,
       styles,
     ],
   );
@@ -1165,19 +1198,31 @@ export default function InboxScreen({
     [client, onOpenMyWork, onOpenWorkItem, workspaceId],
   );
 
-  const seatScope = `${workspaceId}|${member.id}`;
+  const seatScope = scope;
   const currentSeatScope = useRef(seatScope);
   currentSeatScope.current = seatScope;
   const [seatNote, setSeatNote] = useState<{scope: string; text: string} | null>(null);
   const renderTodoEntry = useCallback(
-    (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger', above: string) => {
+    (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger', above: string, position: number, onExpand?: () => void) => {
+      if (todo.kind === 'ask-record') {
+        return (
+          <View key={todo.key} style={styles.askRecord} testID={`decision-receipt-${todo.key}`}>
+            <Sentence style={styles.receipt} testID={todo.key.startsWith('seat:') ? 'seat-note' : undefined}>
+              {todo.note}{' · '}{relativeLabel(formatMessage, todo.atMs, nowMs)}
+            </Sentence>
+          </View>
+        );
+      }
       if (todo.kind === 'seat') {
         return (
-          <SeatTodo key={todo.key} row={todo.row} above={above} directory={directoryQuery.directory}
+          <SeatTodo key={todo.key + (onExpand ? '-line' : '-card')} onExpand={onExpand} row={todo.row} above={above} directory={directoryQuery.directory}
             blocked={!online || !connectionGates.canDecide || confirmations.isError}
-            onResult={text => {
+            onResult={(text, settled) => {
               if (currentSeatScope.current !== seatScope) return false;
-              setSeatNote({scope: seatScope, text});
+              if (settled) {
+                setSeatNote(null);
+                remember(todo.key, text, position, formatMessage('hostedAgents.entry.request'));
+              } else setSeatNote({scope: seatScope, text});
               return true;
             }}
           />
@@ -1245,7 +1290,32 @@ export default function InboxScreen({
           />
         );
       }
-      // 승인 줄
+      const item = todo.item;
+      if (!todo.settled && !item.hidden && !todo.mailboxEntry?.hidden) {
+        const directory = directoryQuery.directory;
+        const channel = allChannels.find(candidate => uuidEq(candidate.id, item.channelId));
+        const source = feedItemRowView({item, formatMessage, directory, channel}).source;
+        const question = item.agentCall?.question ?? (item.approvalAction
+          ? formatMessage('timeline.requestBundle.ask', {action: item.approvalAction}) : item.predicate);
+        const prefix = mode === 'mailbox' ? 'mailbox' : 'feed';
+        return (
+          <InboxAsk key={todo.key + (onExpand ? '-line' : '-card')} directory={directory} viewer={member.id} actor={item.actor}
+            actorId={item.actorMemberId} item={item} question={question} source={source}
+            value={item.agentCall?.scope ?? item.detail}
+            details={item.agentCall?.place}
+            time={item.timeLabel} testID={`${prefix}-row-${todo.key}`} sourceID={`${prefix}-source-${todo.key}`}
+            titleID={`${prefix}-title-${todo.key}`} previewID={`${prefix}-preview-${todo.key}`} onExpand={onExpand} onAsking={onAsking}
+            review={approvalsProvided && initialConfirmApprovalId !== item.approvalId &&
+              approvalRowControl(item, {offline: !online, viewerId: member.id}).kind === 'decide'}
+            onOpen={() => {
+              if (todo.mailboxEntry) markItemRead(todo.mailboxEntry);
+              onOpenConversation(item.channelId, item.channelLabel, item.messageId ? {messageId: item.messageId, seq: item.seq} : undefined);
+            }}
+            actions={expanded => renderDecision(item, true, position, [above, expanded].join('|'))}
+          />
+        );
+      }
+      // 끝난 일과 가린 글은 기존 표시를 지킨다.
       if (mode === 'mailbox' && todo.mailboxEntry !== undefined) {
         const entry = todo.mailboxEntry;
         return (
@@ -1255,7 +1325,7 @@ export default function InboxScreen({
             directory={directoryQuery.directory}
             channel={allChannels.find(candidate => uuidEq(candidate.id, entry.channelId))}
             selfMemberId={member.id}
-            decision={renderDecision(todo.item, true)}
+            decision={null}
             onPress={() => {
               markItemRead(entry);
               onOpenConversation(entry.channelId, entry.channelLabel);
@@ -1271,7 +1341,7 @@ export default function InboxScreen({
           channel={allChannels.find(candidate => uuidEq(candidate.id, todo.item.channelId))}
           busy={false}
           onPress={() => onRowPress(todo.item)}
-          decision={todo.settled ? null : renderDecision(todo.item, true)}
+          decision={null}
         />
       );
     },
@@ -1282,6 +1352,12 @@ export default function InboxScreen({
       connectionGates.canDecide,
       confirmations.isError,
       seatScope,
+      styles.askRecord,
+      styles.receipt,
+      remember,
+      formatMessage,
+      approvalsProvided,
+      initialConfirmApprovalId,
       canManageSignalAddress,
       channelsReady,
       directoryQuery.directory,
@@ -1306,7 +1382,10 @@ export default function InboxScreen({
   const renderTodos = (items: readonly InboxTodoEntry[], mode: 'mailbox' | 'ledger') => {
     const above = todosAbove(items, id => receipts.find(entry => entry.id === id)?.note);
     // 정해진 말이 목록 맨 위에 서면 목록이 스스로 맨 위로 올라가, 줄이 모두 움직인다.
-    return items.map((todo, at) => renderTodoEntry(todo, mode, [orphanId, above[at]].join('|')));
+    const asks = items.filter(todo => todo.kind === 'seat' || (todo.kind === 'approval' && !todo.settled && !todo.item.hidden && !todo.mailboxEntry?.hidden));
+    const first = asks.find(todo => todo.key === pickedAsk) ?? asks[0];
+    return items.map((todo, at) => renderTodoEntry(todo, mode, [orphanId, above[at]].join('|'), at,
+      todo === first ? undefined : () => pickAsk(todo.key)));
   };
 
   const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
@@ -1539,7 +1618,9 @@ export default function InboxScreen({
                 ) : null}
               </>
             }
-            contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
+            onContentSizeChange={onContentSizeChange}
+            maintainVisibleContentPosition={{minIndexForVisible: 0}}
+            contentContainerStyle={[styles.listContent, {minHeight: listFloor, paddingBottom: space.lg + clearance}]}
             // 수정 요청의 까닭을 쓰는 칸이 자판 뒤로 숨지 않고, 보내기를 한 번에 누른다.
             automaticallyAdjustKeyboardInsets
             keyboardShouldPersistTaps="handled"
@@ -1613,7 +1694,9 @@ export default function InboxScreen({
                 </View>
               )
             }
-            contentContainerStyle={[styles.listContent, {paddingBottom: space.lg + clearance}]}
+            onContentSizeChange={onContentSizeChange}
+            maintainVisibleContentPosition={{minIndexForVisible: 0}}
+            contentContainerStyle={[styles.listContent, {minHeight: listFloor, paddingBottom: space.lg + clearance}]}
             // 수정 요청의 까닭을 쓰는 칸이 자판 뒤로 숨지 않고, 보내기를 한 번에 누른다.
             automaticallyAdjustKeyboardInsets
             keyboardShouldPersistTaps="handled"
@@ -2268,7 +2351,7 @@ const buildStyles = (color: Palette) =>
     managed: {fontSize: font.meta, color: color.textFaint},
     receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
     openWrap: {alignSelf: 'flex-start'},
-    seatSummary: {fontSize: font.label, lineHeight: line.label, color: color.text},
+    askRecord: {minHeight: TOUCH_TARGET, justifyContent: 'center', padding: space.md},
     signalActions: {
       width: '100%',
       flexShrink: 1,

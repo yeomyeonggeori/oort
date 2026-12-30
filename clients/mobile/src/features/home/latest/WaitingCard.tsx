@@ -1,3 +1,6 @@
+import {askDecisionMode, ARRIVAL_GUARD_MS} from '@momo/core/features/timeline/requestBundle';
+import {memberFor} from '@momo/core/features/workspace/directory';
+import {useSession} from '../../../session/useSession';
 import {approvalRowControl, awaitedApprovalId} from '@momo/core/features/approvals/canDecide';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import type {FeedItem} from '@momo/core/features/inbox/model';
@@ -11,7 +14,6 @@ import {PrimaryButton, Sentence, STACK_PILL_SCALE} from '../../../design/atoms';
 import {HOME_ICONS, SHEET_ICONS} from '../../../design/icons';
 import {MODERATION_ICONS} from '../../../design/icons/moderationIcons';
 import {LiftedPressable} from '../../../design/LiftedPress';
-import {CONFIRM_ARM_MS} from '../../../design/sheetParts';
 import {useStyles} from '../../../design/theme';
 import {font, HOME_PANE, homeLook, line, radius, space, TOUCH_TARGET, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
@@ -31,7 +33,7 @@ import {useHidden} from '../../moderation/hiddenContext';
 // - 「승인」은 이 자리에서 한 번 더 묻고 보낸다(#7512) — 결정은 되돌릴 수 없다. 글 쪽을 누르면 묻기를 거두고 그 글로 간다.
 // - 여기서 다 보이지 않는 것은 여기서 정하지 않는다: 카드에서만 정하는 승인(#5462) · 실행할 곳을 고르는 승인 · 기한이 지난 승인은 「보기」로 그
 //   글에, 쪽지를 읽고 정하는 업무 확인은 「보기」로 인박스에 간다.
-// - 묻기가 선 뒤 `CONFIRM_ARM_MS` 동안은 두 대답도 글 쪽도 눌림을 받지 않는다: 「승인」을 두 번 누른 손이 물음을 읽기 전에 정하거나 떠나지 않게.
+// - 묻기가 선 뒤 `ARRIVAL_GUARD_MS` 동안은 두 대답도 글 쪽도 눌림을 받지 않는다: 「승인」을 두 번 누른 손이 물음을 읽기 전에 정하거나 떠나지 않게.
 // - 카드는 하단 줄 위까지만 큰다(`most`). 글이 더 길면 카드 안에서 글만 굴러가고, 단추는 늘 보인다.
 // - 묻고 있는 것은 맨 앞에 붙든다. 그 물음이 사라지면 묻기도 걷힌다 — 늦게 온 답은 제 물음만 정하고, 새로 온 물음을 건드리지 않는다.
 // =============================================================================
@@ -69,6 +71,7 @@ export function useWaitingWork(): WaitingWork {
 const decidesHere = (entry: Item): boolean =>
   entry.kind === 'approval' &&
   approvalRowControl(entry.item, {offline: false}).kind === 'decide' &&
+  askDecisionMode(entry.item.decisionMode, entry.item.reversible) === 'inline' &&
   entry.item.execution == null &&
   entry.item.deadlinePassed !== true &&
   !entry.item.hidden;
@@ -86,6 +89,7 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
   onOpenInbox: () => void;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
+  const {member} = useSession();
   const formatMessage = useFormatMessage();
   const reduceMotion = useReduceMotionRef();
   const online = useOnline();
@@ -149,7 +153,7 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
   const faces = [...new Set(rest.flatMap(actorOf))].filter(id => !actorOf(front).includes(id)).slice(0, MORE_FACES);
   const here = decidesHere(front);
   const go = () => {
-    if (asking && Date.now() - askedAt.current < CONFIRM_ARM_MS) return;
+    if (asking && Date.now() - askedAt.current < ARRIVAL_GUARD_MS) return;
     setAskingId(null);
     if (front.kind === 'confirm') return onOpenInbox();
     const {channelId, channelLabel, messageId, seq} = front.item;
@@ -157,9 +161,15 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
     onOpenConversation(channelId, channelLabel, messageId === undefined ? undefined : {messageId, seq});
   };
   const veiled = front.kind === 'approval' && front.item.hidden === true;
+  const item = front.kind === 'approval' && !veiled ? front.item : undefined;
+  const requester = memberFor(directory, item?.onBehalfOf);
+  const request = requester && (requester.id.toLowerCase() === member.id.toLowerCase()
+    ? formatMessage('timeline.origin.requesterSelf')
+    : formatMessage('timeline.origin.requester', {name: requester.displayName}));
   const {who, question} = front.kind === 'confirm'
     ? {who: `${front.row.projectName} · ${front.row.stageName}`, question: front.row.title}
-    : veiled ? {who: '', question: front.item.actor} : {who: front.item.agentCall?.place ?? front.item.actor, question: front.item.predicate};
+    : veiled ? {who: '', question: front.item.actor} : {who: front.item.agentCall?.place ?? front.item.actor, question: front.item.agentCall?.question ??
+      (front.item.approvalAction ? formatMessage('timeline.requestBundle.ask', {action: front.item.approvalAction}) : front.item.predicate)};
   return (
     <View style={[styles.card, most !== undefined && {maxHeight: most}]} testID="home-waiting">
       <View style={styles.main} testID={`home-waiting-${front.key}`}>
@@ -181,7 +191,7 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
               <View style={styles.tile}><Image source={veiled ? MODERATION_ICONS.flagRow : front.kind === 'confirm' ? HOME_ICONS.layers : HOME_ICONS.bot} style={styles.tileIcon} /></View>
             )}
             <View style={styles.text}>
-              {who ? <Text numberOfLines={1} style={styles.who}>{who}</Text> : null}
+              {who ? <Text numberOfLines={stack ? undefined : 1} style={styles.who}>{[who, request].filter(Boolean).join(' · ')}</Text> : null}
               {note !== null ? (
                 // 결과는 물음의 자리에 선다 — 단추가 걷혀도 카드의 키가 그대로다.
                 <View style={styles.receipt} testID={`home-waiting-receipt-${front.key}`}>
@@ -190,8 +200,13 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
                 </View>
               ) : (
                 // 카드는 목록 위에 늘 서 있어 두 줄까지다. 정하기 직전에는 물음을 자르지 않는다.
-                <Text numberOfLines={asked !== null ? undefined : 2} lineBreakStrategyIOS="hangul-word" style={styles.question}>{question}</Text>
+                <Text numberOfLines={stack || asked !== null ? undefined : 2} lineBreakStrategyIOS="hangul-word" style={styles.question}>{question}</Text>
               )}
+              {item && !note ? (
+                <Text style={styles.status} numberOfLines={stack || asking ? undefined : 1}>
+                  {[formatMessage('inbox.feedOutcome.approval'), item.note ?? item.agentCall?.scope ?? item.detail ?? item.timeLabel].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
             </View>
           </LiftedPressable>
           {note !== null || asked !== null ? null : here ? (
@@ -210,7 +225,7 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
               testID={`home-waiting-approve-${front.key}`}
             />
           ) : (
-            <PrimaryButton size="small" label={formatMessage('mobile.home.open')} onPress={go} testID={`home-waiting-open-${front.key}`} />
+            <PrimaryButton size="small" label={formatMessage(item && !item.deadlinePassed ? 'timeline.requestBundle.openDecision' : 'mobile.home.open')} onPress={go} testID={`home-waiting-open-${front.key}`} />
           )}
         </ScrollView>
         {note === null && here && !online ? <Sentence style={styles.offline}>{formatMessage(APPROVAL_OFFLINE_KEY)}</Sentence> : null}
@@ -261,7 +276,8 @@ const buildStyles = (color: Palette) =>
     tileIcon: {width: HOME_PANE.icon, height: HOME_PANE.icon, tintColor: color.icon},
     text: {flex: 1, minWidth: 0},
     who: {fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.text},
-    question: {fontSize: font.body, lineHeight: line.heading, fontWeight: '600', color: color.warn},
+    status: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
+    question: {fontSize: font.body, lineHeight: line.heading, fontWeight: '600', color: color.text},
     offline: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
     receipt: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
     receiptText: {flexShrink: 1, fontSize: font.body, lineHeight: line.heading, fontWeight: '600', color: color.text},

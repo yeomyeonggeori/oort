@@ -109,6 +109,7 @@ const BASE: MessageRowProps = {
 const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   requestChip: {requestChip: {kind: 'approval', word: '승인 필요', mark: 'none', tone: 'warn', label: '승인 필요', runIds: ['run']}},
   requestCardTarget: {requestCardTarget: message(3)},
+  onExpandAsk: {onExpandAsk: jest.fn()},
   requestRun: {requestRun: {id: 'run'} as never},
   requestThinking: {requestThinking: true},
   // #8126. 1:1에서 맨 아래 줄이 말하기 시작하거나 그치면 글 아래 칸이 접히고 열린다. 비교자가 이것을 안 보면 같은 말이 두 번 서 있거나 칸이 열리지 않는다.

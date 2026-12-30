@@ -4,6 +4,7 @@ import type { AskHistory, RecordLine } from "./InboxRoute";
 import { Link } from "react-router-dom";
 import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
 import { seatWords, type HostedSeatInboxRow } from "@momo/core/features/inbox/serverInbox";
+import { askDecisionMode } from "@momo/core/features/timeline/requestBundle";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import { Button } from "@/design/ui/button";
 import { ListRow } from "@/design/ui/list-row";
@@ -125,7 +126,7 @@ export function InboxAskStack({ entries, seats, records, active, directory, view
                       {t("timeline.requestBundle.openDecision")}
                     </Link>
                   </Button>
-                ) : !opened && control?.kind === "decide" && (task?.reversible === true || task?.decisionMode === "inline") ? (
+                ) : !opened && control?.kind === "decide" && task && askDecisionMode(task.decisionMode, task.reversible) === "inline" ? (
                   <InboxApprovalActions approvalId={control.approvalId} execution={task.execution}
                     lead="" decisionLabel={question} className="decision-pills min-w-0 p-0"
                     onSettled={outcome => {

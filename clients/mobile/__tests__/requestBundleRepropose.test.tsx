@@ -144,7 +144,7 @@ describe('폰 묶음 카드의 「다시 요청」 — 웹 `AgentCard` 와 같�
 
   it('기한이 시계로 지난 대기 카드도 만료로 읽어 「다시 요청」을 건넨다 — 서버가 정리하기 전에도', () => {
     const onRepropose = renderCard(closedCard('pending', {expires_at_ms: BASE_MS + 30_000}));
-    expect(screen.getByTestId('request-state-expired')).toHaveTextContent('만료');
+    expect(screen.getByTestId('request-state-expired')).toHaveTextContent(/만료/);
     fireEvent.press(button()!);
     expect(onRepropose).toHaveBeenCalledWith(reproposeDraft('kim-intern', 'expired'));
   });
@@ -154,7 +154,7 @@ describe('폰 묶음 카드의 「다시 요청」 — 웹 `AgentCard` 와 같�
     renderCard(closedCard('pending'), {
       receipts: new Map([['ap-1', {status: 'rejected', note: '거부를 기록했어요.', decidedByMemberId: SELF_ID}]]),
     });
-    expect(screen.getByTestId('request-state-declined')).toHaveTextContent('거부');
+    expect(screen.getByTestId('request-state-declined')).toHaveTextContent(/거부/);
     expect(button()).toBeNull();
   });
 
@@ -162,6 +162,7 @@ describe('폰 묶음 카드의 「다시 요청」 — 웹 `AgentCard` 와 같�
     renderCard(closedCard('pending'), {
       receipts: new Map([['ap-1', {status: 'rejected', note: '다른 곳에서 먼저 결정됐어요.', decidedByMemberId: OTHER_ID}]]),
     });
+    fireEvent.press(screen.getByTestId('request-bundle-details-toggle'));
     expect(screen.getByTestId('request-bundle-receipt')).toHaveTextContent('다른 곳에서 먼저 결정됐어요.');
     expect(button()).toHaveTextContent('다시 요청');
   });
@@ -173,7 +174,8 @@ describe('폰 묶음 카드의 「다시 요청」 — 웹 `AgentCard` 와 같�
     renderCard(closedCard('pending'), {
       receipts: new Map([['ap-1', {status: 'expired', note: '기한이 지나 만료로 기록됐어요.', decidedByMemberId: SELF_ID}]]),
     });
-    expect(screen.getByTestId('request-state-expired')).toHaveTextContent('만료');
+    expect(screen.getByTestId('request-state-expired')).toHaveTextContent(/만료/);
+    fireEvent.press(screen.getByTestId('request-bundle-details-toggle'));
     expect(screen.getByTestId('request-bundle-receipt')).toHaveTextContent('기한이 지나 만료로 기록됐어요.');
     expect(button()).toBeNull();
     expect(screen.queryByTestId('request-bundle-closed-next')).toBeNull();
@@ -188,6 +190,7 @@ describe('폰 묶음 카드의 「다시 요청」 — 웹 `AgentCard` 와 같�
     renderCard(closedCard('approved', {decided_by: SELF_ID, result: {status: 'failed'}}), {
       receipts: new Map([['ap-1', {status: 'approved', note: '승인을 기록했어요.', decidedByMemberId: SELF_ID}]]),
     });
+    fireEvent.press(screen.getByTestId('request-bundle-details-toggle'));
     expect(screen.getByTestId('request-bundle-receipt')).toHaveTextContent('승인을 기록했어요.');
     expect(button()).toHaveTextContent('다시 요청');
   });

@@ -107,7 +107,17 @@ export function sliceDoneTodoItems(
   return {visible, remaining, hasMore: remaining > 0};
 }
 
+export interface AskRecord {
+  kind: 'ask-record';
+  key: string;
+  atMs: number;
+  settled: true;
+  note: string;
+  position: number;
+}
+
 export type InboxTodoEntry =
+  | AskRecord
   | {kind: 'seat'; key: string; atMs: number; settled: false; row: HostedSeatInboxRow}
   | {
       kind: 'approval';
@@ -154,7 +164,7 @@ type TimedTodo = Exclude<InboxTodoEntry, {kind: 'work-arrival'}>;
  * 빠졌다)과 읽은 팀 기억 알림(「전체」는 읽은 것도 그 자리에 둔다).
  */
 export const todoCountOf = (items: readonly InboxTodoEntry[]): number =>
-  items.filter(todo => (todo.kind === 'work-arrival' ? !todo.stand.gone : todo.kind !== 'team-memory' || todo.notice.readAtMs === null)).length;
+  items.filter(todo => todo.kind !== 'ask-record' && (todo.kind === 'work-arrival' ? !todo.stand.gone : todo.kind !== 'team-memory' || todo.notice.readAtMs === null)).length;
 
 /**
  * 줄마다 그 위에 선 것들. 이 글이 달라졌으면 윗줄이 빠졌거나 끼었거나 낮아져, 그 줄의 단추가 방금 손 밑으로 왔을 수 있다(`useArmed`). 받은 것은 넣지
@@ -169,7 +179,7 @@ export function todosAbove(items: readonly InboxTodoEntry[], receiptOf: (id: str
       seen.push([todo.key, row.projectName, row.kind === 'joined' ? null : row.title, row.kind === 'returned' ? row.reason : null]);
     } else {
       const id = todo.kind === 'work-confirm' ? todo.row.stepId : todo.kind === 'approval' ? todo.item.approvalId : undefined;
-      seen.push([todo.key, receiptOf(id) ?? null]);
+      seen.push([todo.key, todo.kind === 'ask-record' ? todo.note : receiptOf(id) ?? null]);
     }
     return above;
   });
@@ -273,6 +283,19 @@ export function keepPlaces(
   const at = new Map(places.map((key, index) => [key, index]));
   const place = ({key}: InboxTodoEntry) => at.get(key) ?? places.length;
   return [...active].sort((a, b) => place(a) - place(b));
+}
+
+// 명시적인 결정 응답만 남긴다. 목록에서 사라졌다는 이유로 결과를 추측하지 않는다.
+export function withAskRecords(partition: TodoPartition, history: readonly AskRecord[], visit: ReadonlySet<string>): TodoPartition {
+  if (!history.length) return partition;
+  const keys = new Set(history.map(row => row.key));
+  const active = partition.active.filter(row => !keys.has(row.key));
+  const settled = partition.settled.filter(row => !visit.has(row.key));
+  const known = new Set(settled.map(row => row.key));
+  for (const row of history.filter(line => visit.has(line.key)).sort((a, b) => a.position - b.position)) {
+    active.splice(row.position, 0, row);
+  }
+  return {active, settled: [...history.filter(row => !visit.has(row.key) && !known.has(row.key)), ...settled]};
 }
 
 /** 로컬 달력 기준 오늘 자정(00:00:00.000)의 epoch ms. */
