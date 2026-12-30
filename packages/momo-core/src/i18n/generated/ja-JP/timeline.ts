@@ -24,6 +24,14 @@ export const catalog: MessageCatalog = {
       "type": 5,
       "value": "reason",
       "options": {
+        "declined": {
+          "value": [
+            {
+              "type": 0,
+              "value": "断られました。1日後にまた頼めます。"
+            }
+          ]
+        },
         "limit": {
           "value": [
             {

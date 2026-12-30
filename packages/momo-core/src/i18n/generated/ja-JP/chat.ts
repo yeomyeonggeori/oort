@@ -70,10 +70,22 @@ export const catalog: MessageCatalog = {
       "value": " を呼ぶ"
     }
   ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "断られました。ここからは1日後にまた呼べます。"
+    }
+  ],
   "chat.dmAgents.callFailed": [
     {
       "type": 0,
       "value": "呼べませんでした。もう一度お試しください。"
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "今日呼べる回数を使い切りました。明日またお試しください。"
     }
   ],
   "chat.dmAgents.count": [

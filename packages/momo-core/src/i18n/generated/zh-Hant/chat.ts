@@ -78,10 +78,22 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "請求被拒絕了。一天後可以在這裡再次呼叫。"
+    }
+  ],
   "chat.dmAgents.callFailed": [
     {
       "type": 0,
       "value": "呼叫失敗，請再試一次。"
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "今天的呼叫次數已用完，請明天再試。"
     }
   ],
   "chat.dmAgents.count": [
