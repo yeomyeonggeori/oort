@@ -789,7 +789,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "멤버가 개인용 외부 에이전트를 연결하도록 허용"
+      "value": "멤버가 「나만」 쓰는 외부 에이전트를 연결하도록 허용"
     }
   ],
   "hostedAgents.entry.request": [
@@ -1629,7 +1629,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.invite.scopeEnableInSettings": [
     {
       "type": 0,
-      "value": "공간 설정에서 켜기"
+      "value": "워크스페이스 설정에서 켜기"
     }
   ],
   "hostedAgents.invite.scopePersonal": [

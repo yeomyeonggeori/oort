@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
@@ -30,11 +31,25 @@ import { CardBody } from "./workTierPolicy";
 // 때만 그린다. 그 길은 바꾼 뒤 다시 읽어 입구의 잠김이 곧바로 풀리거나 서게 한다.
 // =============================================================================
 
+const CARD_ID = "workspace-member-registration-card";
+const SWITCH_ID = "workspace-member-registration";
+
 function settingsPath(workspaceId: string): string {
   return `/v1/workspaces/${encodeURIComponent(workspaceId)}/settings`;
 }
 
-export function MemberRegistrationSetting({ workspaceId, offline }: { workspaceId: string; offline: boolean }) {
+export function MemberRegistrationSetting({
+  workspaceId,
+  offline,
+  focusOnReady = false,
+  onFocusHandled,
+}: {
+  workspaceId: string;
+  offline: boolean;
+  /** 링크로 들어왔을 때 카드가 선 뒤 한 번만 화면 가운데로 맞추고 스위치에 초점을 준다(#8092). */
+  focusOnReady?: boolean;
+  onFocusHandled?: () => void;
+}) {
   const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const { session } = useSession();
@@ -68,7 +83,60 @@ export function MemberRegistrationSetting({ workspaceId, offline }: { workspaceI
     },
   });
 
-  if (!canEdit || bag.data === undefined || typeof registration.data !== "boolean") return null;
+  const ready = canEdit && bag.data !== undefined && typeof registration.data === "boolean";
+  const handledFocusRef = useRef(false);
+  const userScrolledRef = useRef(false);
+  const onFocusHandledRef = useRef(onFocusHandled);
+  onFocusHandledRef.current = onFocusHandled;
+
+  // 두 번 읽기(설정 가방 → 등록 여부)를 기다리는 동안 사람이 직접 굴렸으면, 카드가 선 뒤 끌어오지 않는다.
+  useEffect(() => {
+    if (!focusOnReady) {
+      handledFocusRef.current = false;
+      userScrolledRef.current = false;
+      return;
+    }
+    if (ready || handledFocusRef.current) return;
+    const viewport = document.querySelector<HTMLElement>("[data-settings-scroll-viewport]");
+    const target: EventTarget = viewport ?? window;
+    const markScrolled = () => {
+      userScrolledRef.current = true;
+    };
+    target.addEventListener("scroll", markScrolled, { passive: true });
+    target.addEventListener("wheel", markScrolled, { passive: true });
+    target.addEventListener("touchmove", markScrolled, { passive: true });
+    return () => {
+      target.removeEventListener("scroll", markScrolled);
+      target.removeEventListener("wheel", markScrolled);
+      target.removeEventListener("touchmove", markScrolled);
+    };
+  }, [focusOnReady, ready]);
+
+  // 카드가 선 다음에 한 번만 가운데로 맞추고 스위치에 초점을 준다(움직임 줄이기 존중, `appearanceSections.ts`와 같은 꼴).
+  useEffect(() => {
+    if (!focusOnReady || !ready || handledFocusRef.current) return;
+    handledFocusRef.current = true;
+    onFocusHandledRef.current?.();
+    const viewport = document.querySelector<HTMLElement>("[data-settings-scroll-viewport]");
+    if (userScrolledRef.current || (viewport !== null && viewport.scrollTop > 0)) return;
+    const card = document.getElementById(CARD_ID);
+    const control = document.getElementById(SWITCH_ID);
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card?.scrollIntoView?.({
+      block: "center",
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+    if (control instanceof HTMLButtonElement && !control.disabled) {
+      control.focus({ preventScroll: true });
+    } else {
+      card?.focus({ preventScroll: true });
+    }
+  }, [focusOnReady, ready]);
+
+  if (!ready) return null;
 
   const nameId = "workspace-member-registration-name";
   const descId = "workspace-member-registration-desc";
@@ -78,7 +146,7 @@ export function MemberRegistrationSetting({ workspaceId, offline }: { workspaceI
     save.isPending && typeof save.variables === "boolean" ? save.variables : readMemberRegistration(bag.data);
 
   return (
-    <SettingsSection testId="workspace-member-registration-card">
+    <SettingsSection id={CARD_ID} testId="workspace-member-registration-card">
       <SettingsRow
         label={formatMessage("hostedAgents.entry.registration")}
         description={formatMessage("hostedAgents.entry.teamHint")}
@@ -87,7 +155,7 @@ export function MemberRegistrationSetting({ workspaceId, offline }: { workspaceI
         keep
       >
         <Switch
-          id="workspace-member-registration"
+          id={SWITCH_ID}
           testId="workspace-member-registration"
           checked={shownEnabled}
           disabled={offline}

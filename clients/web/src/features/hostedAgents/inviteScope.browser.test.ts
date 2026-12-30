@@ -14,7 +14,7 @@ import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestK
 //   1. 능력 칸 있음 + 등록 켜짐 → 「누가 부르나요 · 팀 모두 [바꾸기]」 → 「나만」 → 초대 복사(classification=personal)
 //      → 들어옴 → 「○○에는 승인을 기다려요」 + 「1:1 열기」 → 1:1 대화 열림
 //   2. 앉히기 요청 없음(전 권한 등) → 승인 대기 줄 없이 「1:1 열기」만
-//   3. 등록 꺼짐(canRegister=false) → 「나만」 잠김 + 「공간 설정에서 켜기」 → 공간 설정
+//   3. 등록 꺼짐(canRegister=false) → 「나만」 잠김 + 「워크스페이스 설정에서 켜기」 → 워크스페이스 설정 스위치
 //   4. 옛 서버(능력 칸 없음) → 고르개 없음 + 요청에 classification 없음
 // =============================================================================
 
@@ -493,7 +493,7 @@ describe.skipIf(ENGINES.length === 0)("초대 「팀 모두 / 나만」 브라�
     }
   }, 180_000);
 
-  it("등록 꺼짐(canRegister=false): 「나만」이 잠기고 「공간 설정에서 켜기」가 공간 설정으로 간다", async () => {
+  it("등록 꺼짐(canRegister=false): 「나만」이 잠기고 「워크스페이스 설정에서 켜기」가 스위치에 초점을 맞춘다", async () => {
     for (const rig of rigs) {
       const { context, page } = await openApp(rig, { canRegister: false });
       try {
@@ -501,8 +501,40 @@ describe.skipIf(ENGINES.length === 0)("초대 「팀 모두 / 나만」 브라�
         await page.getByTestId("agent-invite-scope-change").click();
         await page.getByTestId("agent-invite-scope-personal").waitFor();
         expect(await page.getByTestId("agent-invite-scope-personal").getAttribute("aria-disabled")).toBe("true");
+        expect(await page.getByTestId("agent-invite-scope-settings").textContent()).toContain(
+          "워크스페이스 설정에서 켜기"
+        );
         await page.getByTestId("agent-invite-scope-settings").click();
-        await page.waitForFunction(() => window.location.hash.includes("/settings?section=workspace"));
+        await page.waitForFunction(() =>
+          window.location.hash.includes("/settings?section=workspace&focus=member-registration")
+        );
+        await page.getByTestId("workspace-member-registration-card").waitFor();
+        expect(await page.getByTestId("workspace-member-registration-card").textContent()).toContain(
+          "멤버가 「나만」 쓰는 외부 에이전트를 연결하도록 허용"
+        );
+        await page.waitForFunction(
+          () => document.activeElement?.getAttribute("data-testid") === "workspace-member-registration"
+        );
+        const inView = await page.evaluate(() => {
+          const viewport = document.querySelector<HTMLElement>("[data-settings-scroll-viewport]");
+          const card = document.querySelector<HTMLElement>('[data-testid="workspace-member-registration-card"]');
+          if (!viewport || !card) return false;
+          const vr = viewport.getBoundingClientRect();
+          const cr = card.getBoundingClientRect();
+          return cr.top >= vr.top && cr.bottom <= vr.bottom;
+        });
+        expect(inView).toBe(true);
+
+        // 보통으로 워크스페이스 설정을 열 때는 스위치에 초점이 가지 않는다.
+        await page.getByTestId("settings-back-to-app").click();
+        await page.waitForFunction((id) => window.location.hash === `#/c/${id}`, GENERAL);
+        await page.evaluate(() => {
+          window.location.hash = "#/settings?section=workspace";
+        });
+        await page.getByTestId("workspace-member-registration-card").waitFor();
+        expect(
+          await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))
+        ).not.toBe("workspace-member-registration");
       } finally {
         await context.close();
       }
