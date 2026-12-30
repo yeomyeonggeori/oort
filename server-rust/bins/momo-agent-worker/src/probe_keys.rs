@@ -355,6 +355,8 @@ fn probed_entry(
                 usage: credit.usage,
                 usage_monthly: credit.usage_monthly,
                 is_free_tier: credit.is_free_tier,
+                limit_reset: credit.limit_reset,
+                expires_at_ms: credit.expires_at_ms,
             }),
             account_credit: report
                 .account_credit
