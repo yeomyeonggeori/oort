@@ -6045,6 +6045,10 @@ pub struct ProviderKeyCreditDto {
     pub usage_monthly: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_free_tier: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_reset: Option<momo_settings::model_vault_probe::KeyLimitReset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at_ms: Option<i64>,
 }
 
 /// OpenRouter `GET /credits` → `data.total_credits` / `data.total_usage` (USD).
