@@ -13,7 +13,7 @@ import {useReduceMotion} from '../../lib/useReduceMotion';
 import {RespondingDots} from '../agents/RespondingDots';
 import {Avatar} from './Avatar';
 import {bubbleFor, conversationFloor} from './bubble';
-import {bubbleColumn, CONV} from './convDesign';
+import {bubbleColumn, bubbleStack, CONV} from './convDesign';
 import type {PhoneShape} from './groupEnds';
 import {JUMP_LATEST_GAP} from './JumpPill';
 import type {TypingItem} from './TypingLiveBar';
@@ -238,14 +238,14 @@ export function GrowTime({style, ...rest}: ViewProps) {
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
-  row: {paddingHorizontal: SAFE_GUTTER, paddingTop: CONV.groupGap - CONV.rowPadY, paddingBottom: CONV.rowPadY},
-  joined: {paddingTop: CONV.bubbleGap / 2},
+  row: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.lg - CONV.rowPadY, paddingBottom: CONV.rowPadY},
+  joined: {paddingTop: bubbleStack.gap / 2},
   line: {flexDirection: 'row', alignItems: 'flex-end'},
   face: {width: bubbleColumn, alignItems: 'flex-start'},
-  column: {alignItems: 'flex-start', flexShrink: 1, gap: CONV.bubbleGap},
-  name: {paddingLeft: CONV.bubblePadX, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.textMuted},
+  column: {alignItems: 'flex-start', flexShrink: 1, gap: bubbleStack.gap},
+  name: {paddingLeft: space.md, fontSize: font.label, lineHeight: line.label, fontWeight: '600', color: color.textMuted},
   bubble: {justifyContent: 'center'},
-  summary: {maxWidth: '100%', minHeight: line.body + 2 * CONV.bubblePadY, paddingHorizontal: CONV.bubblePadX, paddingVertical: CONV.bubblePadY},
+  summary: {maxWidth: '100%', minHeight: line.body + 2 * CONV.bubblePadY, paddingHorizontal: space.md, paddingVertical: space.sm},
   countLine: {flexDirection: 'row', alignItems: 'center'},
   count: {fontSize: font.meta, lineHeight: line.meta},
   mini: {position: 'absolute', left: SAFE_GUTTER, right: '50%', bottom: JUMP_LATEST_GAP - CONV.composerTopAir, paddingRight: space.xl, alignItems: 'flex-start'},

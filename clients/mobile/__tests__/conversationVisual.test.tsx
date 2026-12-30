@@ -1067,7 +1067,7 @@ describe('#1083 H-4·M-2 — 구분선은 코어 판정을 소비한다', () => 
       render(<UnreadDivider count={1} />).getByTestId('unread-divider').props
         .style,
     );
-    expect(Number(day.paddingTop)).toBe(34);
+    expect(Number(day.paddingTop)).toBe(32);
     expect(Number(unread.paddingTop)).toBe(DIVIDER_SPACE.marker.blockStart);
     expect(Number(day.paddingTop)).toBeGreaterThan(Number(unread.paddingTop));
   });

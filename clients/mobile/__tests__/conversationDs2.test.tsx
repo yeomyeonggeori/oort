@@ -9,7 +9,7 @@ import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AccessibilityInfo, ActionSheetIOS, Dimensions, StyleSheet} from 'react-native';
 
-import {darkPalette, font, lightPalette, slopTo, TOUCH_TARGET} from '../src/design/tokens';
+import {darkPalette, lightPalette, slopTo, TOUCH_TARGET} from '../src/design/tokens';
 import {FixedScheme} from '../src/design/theme';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';

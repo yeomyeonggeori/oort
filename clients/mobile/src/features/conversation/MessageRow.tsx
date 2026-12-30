@@ -597,7 +597,7 @@ export function FloatingDayPill({atMs, nowMs, inset = 0}: DayProps & {inset?: nu
   const styles = useStyles(buildStyles);
   const color = usePalette();
   const {height, fontScale} = useWindowDimensions();
-  const solid = CONV.dayFloatTop + line.meta * Math.min(fontScale, BAR_CONTROL_MAX_SCALE) + space.xs;
+  const solid = space.sm + line.meta * Math.min(fontScale, BAR_CONTROL_MAX_SCALE) + space.xs;
   const end = solid + CONV.dayFade;
   const ground = (y: number) => blend(conversationFloor(color), color.canvasTop, Math.min(1, (inset + y) / (height * 0.25)));
   const veil = `linear-gradient(180deg, ${ground(0)} 0px, ${ground(solid)} ${solid}px, ${ground(end)}00 ${end}px)`;
@@ -6431,9 +6431,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   dividerLineBoundary: {backgroundColor: color.warn},
   // `textFaint` 는 배경 대비 3.562:1 로 본문 AA 미달이다(U4-2 M-6 실측).
   dividerLabel: {fontSize: font.meta, color: color.textMuted},
-  dayRow: {alignItems: 'center', paddingHorizontal: SAFE_GUTTER, paddingTop: CONV.dayBetween, paddingBottom: CONV.dayBelow},
-  dayFirst: {paddingTop: CONV.dayFirst},
-  dayFloat: {position: 'absolute', top: 0, left: 0, right: 0, paddingTop: CONV.dayFloatTop, alignItems: 'center'},
+  dayRow: {alignItems: 'center', paddingHorizontal: SAFE_GUTTER, paddingTop: 2 * space.lg, paddingBottom: space.md},
+  dayFirst: {paddingTop: space.sm},
+  dayFloat: {position: 'absolute', top: 0, left: 0, right: 0, paddingTop: space.sm, alignItems: 'center'},
   dayLabel: {fontSize: font.meta, lineHeight: line.meta, fontWeight: '500', letterSpacing: -0.03, color: color.textMuted, fontVariant: ['tabular-nums']},
   /** 숫자만 자릿폭 고정 — 조사·단위가 함께 받으면 음절 사이가 벌어진다. */
   dividerFigure: {fontVariant: ['tabular-nums']},

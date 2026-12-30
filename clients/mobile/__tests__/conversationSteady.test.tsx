@@ -464,7 +464,7 @@ describe('메시지가 오지 않는 동안 목록은 제자리다', () => {
     expect(messageRowRenderCount()).toBe(0);
   });
 
-  it('타이핑·다른 방의 작업 신호·앱 전환이 쏟아져도 목록은 한 번도 다시 그려지지 않는다', async () => {
+  it('타이핑·다른 방의 작업 신호·앱 전환이 쏟아져도 쓰는 중 칸이 한 번 서고 메시지 줄은 한 번도 다시 그려지지 않는다', async () => {
     const probe = await openDm();
     const appStateHandlers: ((status: string) => void)[] = [];
     jest.spyOn(AppState, 'addEventListener').mockImplementation(((
@@ -524,9 +524,11 @@ describe('메시지가 오지 않는 동안 목록은 제자리다', () => {
     }
 
     expect(probe.maxRecoveryRows()).toBe(0);
-    expect(probe.contentChanges() - changesAtRest).toBe(0);
-    expect(probe.corrections() - correctionsAtRest).toBe(0);
-    expect(timelineRenderItemCount()).toBe(0);
+    // 「쓰는 중」은 목록의 마지막 칸이라(#8126) 처음 설 때 한 번 바뀐다. 3초마다 되풀이되는 신호에는 그대로다.
+    expect(probe.contentChanges() - changesAtRest).toBe(1);
+    // 그 한 번만 끝을 따라 내려간다. 되풀이되는 신호에는 스크롤을 보정하지 않는다.
+    expect(probe.corrections() - correctionsAtRest).toBe(1);
+    expect(timelineRenderItemCount()).toBeLessThanOrEqual(1);
     expect(messageRowRenderCount()).toBe(0);
   });
 });

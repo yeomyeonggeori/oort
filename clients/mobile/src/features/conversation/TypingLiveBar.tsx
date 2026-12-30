@@ -91,11 +91,19 @@ function reconcile(previous: State, room: string, messages: readonly Message[], 
 
 export type TypingItem = {kind: 'typing'; key: string; atMs: number; memberId: string; names: string[]; closing?: boolean};
 
+/** 보이는 것이 같은 두 칸. 쓰는 동안 3초마다 오는 신호는 끝나는 때만 늦춘다. */
+function sameItem(a: TypingItem, b: TypingItem) {
+  return a.key === b.key && a.memberId === b.memberId && a.closing === b.closing && a.atMs === b.atMs
+    && a.names.length === b.names.length && a.names.every((name, index) => name === b.names[index]);
+}
+
 export function useTypingTail(room: string, messages: readonly Message[], reduce: React.RefObject<boolean>) {
   const writers = useContext(Writers);
   const previous = useRef(EMPTY);
+  const shown = useRef(NO_TAIL);
   const [tick, wake] = useReducer(n => n + 1, 0);
   const {state, tail, deadline} = useMemo(() => {
+    void tick; // 신호가 끝나는 때에 시계가 깨우면 지금 시각으로 다시 셈한다.
     const now = Date.now();
     const foldMs = reduce.current ? 0 : TYPING_TEXT_MS;
     // 검색을 열어도 글이 물려받은 열쇠는 유지한다. 점만 머무름 없이 바로 걷는다.
@@ -107,12 +115,15 @@ export function useTypingTail(room: string, messages: readonly Message[], reduce
     const {seats, summaryKey} = next;
     const closing = (seat: Seat) => seat.until !== undefined && seat.until <= now;
     const deadline = Math.min(...seats.map(s => (s.until ?? Infinity) + (closing(s) ? foldMs : 0)));
-    const tail: TypingItem[] = !seats.length ? NO_TAIL : summaryKey
+    const current: TypingItem[] = !seats.length ? NO_TAIL : summaryKey
       ? [{kind: 'typing', key: summaryKey, memberId: '', atMs: seats[0].atMs, names: seats.map(s => s.name), closing: seats.every(closing)}]
       : seats.map(s => ({kind: 'typing', key: s.key, memberId: s.memberId, atMs: s.atMs, names: [s.name], closing: closing(s)}));
+    // 보이는 것이 그대로면 배열도 그대로 둔다: 목록이 신호마다 칸을 다시 그리지 않는다.
+    const kept = shown.current;
+    const tail = current.length === kept.length && current.every((item, index) => sameItem(item, kept[index])) ? kept : current;
     return {state: next, tail, deadline};
   }, [room, messages, writers, tick, reduce]);
-  useLayoutEffect(() => { previous.current = state; }, [state]);
+  useLayoutEffect(() => { previous.current = state; shown.current = tail; }, [state, tail]);
   useEffect(() => {
     if (!Number.isFinite(deadline)) return;
     const timer = setTimeout(wake, Math.max(0, deadline - Date.now()));

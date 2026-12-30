@@ -47,9 +47,6 @@ export const CONV = {
   // 날짜 A. 안전 영역 62 + 머리 62 + 8 = 132, 글 아래 4부터 30에 걸쳐 사라진다.
   dayFloatTop: 8,
   dayFade: 30,
-  dayFirst: 8,
-  dayBetween: 18 + 16,
-  dayBelow: 12,
   rowPadY: 3,
   typingWidth: 58,
   typingDot: 6,
