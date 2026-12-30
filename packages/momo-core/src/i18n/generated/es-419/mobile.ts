@@ -1486,6 +1486,12 @@ export const catalog: MessageCatalog = {
       "value": "Se borran los borradores de este teléfono."
     }
   ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "Se borran los borradores de este espacio de trabajo. Los demás siguen igual."
+    }
+  ],
   "mobile.workspaces.signOutDetailRinging": [
     {
       "type": 0,

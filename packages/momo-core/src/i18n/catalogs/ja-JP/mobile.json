@@ -21,6 +21,7 @@
   "mobile.workspaces.signOut": "この端末からログアウト",
   "mobile.workspaces.signOutAsk": "{name}からログアウトしますか？",
   "mobile.workspaces.signOutDetail": "この端末の書きかけの文は消えます。",
+  "mobile.workspaces.signOutDetailOthersStay": "このワークスペースの書きかけの文は消えます。ほかのワークスペースはそのままです。",
   "mobile.workspaces.signOutDetailRinging": "この端末の書きかけの文は消え、この端末に通知は届かなくなります。",
   "mobile.workspaces.signOutLeft": "サーバーに接続できませんでした。この端末の通知登録がサーバーに残っている可能性があります。",
   "mobile.workspaces.pushFrom": "この端末に届く通知は{name}のものだけです",

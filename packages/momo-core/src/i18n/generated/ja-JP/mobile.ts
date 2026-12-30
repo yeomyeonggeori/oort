@@ -1392,6 +1392,12 @@ export const catalog: MessageCatalog = {
       "value": "この端末の書きかけの文は消えます。"
     }
   ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "このワークスペースの書きかけの文は消えます。ほかのワークスペースはそのままです。"
+    }
+  ],
   "mobile.workspaces.signOutDetailRinging": [
     {
       "type": 0,

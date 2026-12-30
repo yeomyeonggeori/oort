@@ -136,6 +136,7 @@
   "mobile.workspaces.signOut": "이 폰에서 로그아웃",
   "mobile.workspaces.signOutAsk": "{name}에서 로그아웃할까요?",
   "mobile.workspaces.signOutDetail": "이 폰에 쓰다 만 글은 지워져요.",
+  "mobile.workspaces.signOutDetailOthersStay": "이 워크스페이스에서 쓰다 만 글이 지워져요. 다른 워크스페이스는 그대로예요.",
   "mobile.workspaces.signOutDetailRinging": "이 폰에 쓰다 만 글은 지워지고, 이제 이 폰에는 알림이 오지 않아요.",
   "mobile.workspaces.signOutLeft": "서버에 닿지 못했어요. 이 폰의 알림 등록이 서버에 남아 있을 수 있어요.",
   "mobile.workspaces.pushFrom": "이 폰의 알림은 {name} 것만 와요",
