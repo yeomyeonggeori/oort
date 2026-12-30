@@ -2887,7 +2887,20 @@ function TimelineInner({
         // a far 「최신으로」 are met by the stale anchor the moment `setChasingTail`
         // above puts it back; an entry by an end that can still grow — see
         // `holdLanding` for both, and `TimelineCell`'s note for the table.
-        if (arrived) holdLanding(Date.now() + roundMs);
+        //
+        // **An entry is held even when it ran out of road** (#8126). The deadline is
+        // wall-clock, and one long commit (a room whose rows are slow to mount) can
+        // spend all of `CONVERGE_IDLE_MS` before the first round has run. The hop
+        // still lands on the end, and then the prop coming back shoves the list by
+        // however far the anchor row moved while it was off: where the first batch
+        // was shorter than the window it had been resting on the floor, so that is
+        // the whole gap above it (measured: a room of 26 short lines, −122pt). With
+        // nobody holding, the newest message stayed behind the composer. Entry has
+        // one destination, and a finger still ends the hold at once. Its reports from
+        // under the expired pin may have read as the reader leaving (−272pt on the way
+        // down); nobody left, so it follows again.
+        if (!arrived && mode === 'entry') noteFollowing(true);
+        if (arrived || mode === 'entry') holdLanding(Date.now() + roundMs);
         if (mode !== 'latest') return;
         // The pill that had VoiceOver's focus is gone; the row it brought the
         // reader to takes it (#1892 R1 M-3). When the travel could not finish
