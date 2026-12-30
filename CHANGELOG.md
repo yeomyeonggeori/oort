@@ -15,7 +15,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
 
 ### Changed
-- Web: redesigned the external-app OAuth consent screen into a single-card layout showing three plain-language permission summaries, the verified app host, empty-by-default channel pills that gate approval, and a collapsible Details panel keeping all individual scope switches and registered addresses, with a 0.4-second button-swap click guard (#8092; ADR-0162).
+- Web: external app consent shows the verified return address and all enabled capabilities, including unprompted suggestions. Channels start empty and remain optional. The request stays in tab memory across sign-in changes. Approval and denial wait 0.4 seconds after the controls appear (#8092, ADR-0162).
 - Phone conversations now show dates as plain text and turn typing dots into the incoming message in place (#8126).
 - Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
 

@@ -148,6 +148,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
@@ -182,6 +183,7 @@ describe("OAuthConsentRoute ChoiceList 잠금", () => {
       '[data-testid="oauth-scopes"]'
     );
     expect(unlocked?.disabled).toBe(false);
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 400);
     act(() => {
       host
         .querySelector<HTMLButtonElement>(`[data-testid="oauth-channel-pill-${GENERAL}"]`)

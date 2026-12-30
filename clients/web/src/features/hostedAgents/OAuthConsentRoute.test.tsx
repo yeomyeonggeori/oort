@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 
+import "@/lib/coreHost";
+import { AccountQueryProvider } from "@/app/AccountQueryProvider";
+import { useRestoredSession } from "@/app/session";
+import { clearSession, markAuthExpired } from "@/lib/session";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, listChannels, login, type Channel, type LoginResponse } from "@momo/core/lib/api";
+import { ApiError, adoptAuthenticated, fetchRoster, listChannels, login, restoreSession, type Channel, type LoginResponse } from "@momo/core/lib/api";
 import {
   approveHostedOauthConsent,
   denyHostedOauthConsent,
@@ -62,6 +66,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   return {
     ...actual,
     login: vi.fn(),
+    restoreSession: vi.fn(),
     fetchRoster: vi.fn(async () => []),
     listChannels: vi.fn(),
   };
@@ -156,11 +161,12 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
 
 function mountRoute(props: {
   missing?: boolean;
+  request?: string;
   status?: "restoring" | "anonymous" | "signed-in";
   session?: LoginResponse | null;
   onLoggedIn?: (session: LoginResponse) => void;
 } = {}): { host: HTMLElement; rerender: (next: typeof props) => void } {
-  window.history.replaceState(null, "", props.missing ? "/oauth/consent" : `/oauth/consent?request=${REQUEST}`);
+  window.history.replaceState(null, "", props.missing ? "/oauth/consent" : `/oauth/consent?request=${props.request ?? REQUEST}`);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -192,6 +198,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(previewHostedOauthConsent).mockReset();
   window.localStorage.clear();
   window.sessionStorage.clear();
   window.history.replaceState(null, "", `/oauth/consent?request=${REQUEST}`);
@@ -217,46 +224,141 @@ afterEach(() => {
   mountedHost = null;
 });
 
+function startConsentClock() {
+  vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+}
+
+async function advancePastGuard() {
+  await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+}
+
+async function submitLogin(host: HTMLElement) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    for (const [id, value] of [["email", "test@example.test"], ["password", "example"]]) {
+      const input = host.querySelector(`#oauth-login-${id}`)!;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-testid="oauth-login-submit"]')!.click();
+  });
+}
+
+function RestoredConsent() {
+  const { status, session, signIn } = useRestoredSession();
+  return <OAuthConsentRoute status={status} session={session} onLoggedIn={signIn} />;
+}
+
+describe("AccountQueryProvider 계정 교체", () => {
+  afterEach(() => {
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    clearSession();
+  });
+
+  it.each(["승인 화면", "404", "결정 중 401", "보는 중 만료"])("%s 뒤 새 계정으로 같은 요청만 이어 간다", async (scene) => {
+    startConsentClock();
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    const find = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="oauth-${id}"]`);
+    const wait = (id: string) => waitFor(() => find(id) !== null, id);
+    const signIn = async (next: LoginResponse) => {
+      await wait("consent-login-card");
+      vi.mocked(restoreSession).mockResolvedValue(next);
+      vi.mocked(login).mockImplementationOnce(async () => {
+        adoptAuthenticated(next, "");
+        return next;
+      });
+      await submitLogin(host);
+    };
+    if (scene === "404") vi.mocked(previewHostedOauthConsent).mockRejectedValueOnce(new ApiError(404, "missing"));
+    act(() => mountedRoot!.render(<AccountQueryProvider><RestoredConsent /></AccountQueryProvider>));
+    await signIn(signedInSession);
+    await wait(scene === "404" ? "consent-unavailable" : "consent-card");
+    await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+    if (scene === "결정 중 401") {
+      vi.mocked(denyHostedOauthConsent).mockRejectedValueOnce(new ApiError(401, "expired"));
+      await act(async () => find("consent-deny")!.click());
+    } else if (scene === "보는 중 만료") {
+      act(() => markAuthExpired());
+    } else {
+      act(() => find("switch-account")!.click());
+    }
+    await wait("consent-login-card");
+    await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+    const nextPreview = makePreview();
+    nextPreview.candidates[0].agentDisplayName = "Pickle";
+    let resolvePreview!: (value: OauthConsentPreview) => void;
+    vi.mocked(previewHostedOauthConsent).mockImplementationOnce(() => new Promise((resolve) => { resolvePreview = resolve; }));
+    await signIn({
+      ...signedInSession,
+      member: { ...signedInSession.member, id: "00000000-0000-7000-8000-000000000102", displayName: "Second" },
+    });
+    await waitFor(() => vi.mocked(previewHostedOauthConsent).mock.calls.length === 2, "second preview");
+    expect(previewHostedOauthConsent).toHaveBeenLastCalledWith(WS, REQUEST);
+    expect(host.textContent).not.toContain("Dots");
+    expect(host.textContent).not.toContain(signedInSession.member.displayName);
+    await act(async () => resolvePreview(nextPreview));
+    await wait("consent-card");
+    expect(find("consent-title")?.textContent).toContain("Pickle");
+    expect(host.textContent).toContain("Second");
+    expect(location.search).toBe("");
+    expect(JSON.stringify([history.state, localStorage, sessionStorage, host.innerHTML])).not.toContain(REQUEST);
+  });
+});
+
 describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
-  it("채널은 빈 채로 열리고, 고르기 전에는 승인 단추가 막히며 안내 한 줄이 보인다", async () => {
+  it("채널은 빈 채로 열리고, 잠긴 채널을 눌러도 승인은 열려 있다", async () => {
     const { host } = mountRoute();
-    await waitFor(
-      () => host.querySelector(`[data-testid="oauth-channel-pill-${CH_GENERAL}"]`) !== null,
-      "channel pills"
-    );
-
+    const pill = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="oauth-channel-pill-${id}"]`);
+    await waitFor(() => pill(CH_GENERAL) !== null, "channel pills");
     const approve = host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-approve"]')!;
-    const deny = host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-deny"]')!;
-    const generalPill = host.querySelector<HTMLButtonElement>(
-      `[data-testid="oauth-channel-pill-${CH_GENERAL}"]`
-    )!;
-    const lockedPill = host.querySelector<HTMLButtonElement>(
-      `[data-testid="oauth-channel-pill-${CH_LOCKED}"]`
-    )!;
-
-    // 채널은 빈 채로 열리고 승인은 비활성, 거부는 활성.
-    expect(generalPill.getAttribute("aria-pressed")).toBe("false");
-    expect(deny.disabled).toBe(false);
-    expect(host.querySelector('[data-testid="oauth-consent-channel-hint"]')?.textContent).toBe(
-      "Choose at least one channel"
-    );
-
-    // 고르기 전 승인을 눌러도 요청이 나가지 않는다.
-    await act(async () => { approve.click(); });
-    expect(approveHostedOauthConsent).not.toHaveBeenCalled();
-    expect(approve.disabled).toBe(true);
-
-    // 잠긴 채널을 누르면 사유가 보이고 승인은 여전히 막힌다.
-    act(() => lockedPill.click());
-    expect(approve.disabled).toBe(true);
-    expect(host.querySelector('[data-testid="oauth-consent-channel-hint"]')?.textContent).not.toBe(
-      "Choose at least one channel"
-    );
-
-    // 채널을 고르면 승인이 열린다.
-    act(() => generalPill.click());
-    expect(generalPill.getAttribute("aria-pressed")).toBe("true");
+    const hint = () => host.querySelector('[data-testid="oauth-consent-channel-hint"]')?.textContent;
+    expect(pill(CH_GENERAL)?.getAttribute("aria-pressed")).toBe("false");
     expect(approve.disabled).toBe(false);
+    expect(hint()).toBe("You can choose channels later");
+    act(() => pill(CH_LOCKED)!.click());
+    expect(approve.disabled).toBe(false);
+    expect(hint()).not.toBe("You can choose channels later");
+    act(() => pill(CH_GENERAL)!.click());
+    expect(pill(CH_GENERAL)?.getAttribute("aria-pressed")).toBe("true");
+    expect(hint()).toBeUndefined();
+    act(() => pill(CH_GENERAL)!.click());
+    expect(hint()).toBe("You can choose channels later");
+  });
+
+  it.each([true, false])("채널을 고르지 않아도 빈 목록으로 승인한다 (후보 채널 %s)", async (available) => {
+    startConsentClock();
+    vi.mocked(listChannels).mockResolvedValue(available ? makeChannels() : []);
+    vi.mocked(approveHostedOauthConsent).mockImplementation(() => new Promise(() => undefined));
+    const { host } = mountRoute();
+    await waitFor(() => host.textContent?.includes("You can choose channels later") === true, "optional channels");
+    const approve = host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-approve"]')!;
+    expect(approve.disabled).toBe(false);
+    await advancePastGuard();
+    await act(async () => approve.click());
+    expect(approveHostedOauthConsent).toHaveBeenCalledWith(WS, expect.objectContaining({
+      request: REQUEST, connectionId: CONN_1, approvedChannelIds: [],
+    }));
+  });
+
+  it("이름의 길이와 방향을 가두고 HTTP 주소는 프로토콜까지 읽어 준다", async () => {
+    const preview = makePreview({ redirectUri: "http://127.0.0.1:9100/path" });
+    preview.candidates[0].agentDisplayName = "A\n\u2069\u202e" + "B".repeat(70);
+    vi.mocked(previewHostedOauthConsent).mockResolvedValue(preview);
+    const { host } = mountRoute();
+    await waitFor(() => host.querySelector("h1") !== null, "title");
+    const title = host.querySelector("h1")!.textContent!;
+    expect(title).toContain(`\u2068A ${"B".repeat(58)}…\u2069`);
+    expect(title).not.toContain("\u202e");
+    expect(title).toContain("\u2068Dawn Team\u2069");
+    const address = host.querySelector('[data-testid="oauth-consent-host"]')!;
+    expect(address.textContent).toBe("http://127.0.0.1:9100");
+    expect(address.getAttribute("aria-label")).toBe("http://127.0.0.1:9100 (verified address)");
   });
 
   it("첫 화면은 사람 말 셋과 호스트만 보이고, 「자세히」에 모든 권한 스위치와 주소 넷이 있다", async () => {
@@ -269,6 +371,7 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
       "capabilities"
     );
 
+    expect(host.querySelector('[data-brand="dots"]')).not.toBeNull();
     // 첫 화면 호스트와 사람 말 셋.
     expect(host.querySelector('[data-testid="oauth-consent-host"]')?.textContent).toBe(
       "chatgpt.com"
@@ -302,6 +405,12 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
         ?.getAttribute("data-active")
     ).toBe("false");
 
+    const make = () => host.querySelector('[data-capability="make"]')?.textContent;
+    expect(make()).toContain("unprompted");
+    act(() => switches.at(-1)!.click());
+    expect(make()).not.toContain("unprompted");
+    expect(make()).toContain("approval");
+
     const factsText = host.querySelector('[data-testid="oauth-consent-facts"]')?.textContent ?? "";
     expect(factsText).toContain(preview.redirectUri);
     expect(factsText).toContain(preview.clientId);
@@ -326,6 +435,10 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
   });
 
   it("기다리는 연결이 둘이면 미리 고르지 않고, 고르기 전에는 승인 · 거부 모두 막힌다", async () => {
+    vi.mocked(fetchRoster).mockResolvedValueOnce([{
+      id: AGENT_2, workspaceId: WS, displayName: "Pickle", product: "pickle", kind: "agent",
+      handle: "pickle", status: "active", createdAtMs: 0, updatedAtMs: 0, channelCount: 0, channelIds: [], capabilities: [],
+    }]);
     vi.mocked(previewHostedOauthConsent).mockResolvedValue(
       makePreview({
         candidates: [
@@ -361,11 +474,14 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
     expect(approve.disabled).toBe(true);
     expect(deny.disabled).toBe(true);
 
-    // 하나를 고르면 거부가 열리고, 채널까지 고르면 승인이 열린다.
+    expect(host.querySelector('[data-brand="dots"]')).toBeNull();
+    expect(host.querySelector('fieldset [data-brand="pickle"]')).not.toBeNull();
+    // 후보만 고르면 두 결정이 모두 열린다.
     act(() => c2.click());
     expect(c2.checked).toBe(true);
     expect(deny.disabled).toBe(false);
-    expect(approve.disabled).toBe(true);
+    expect(approve.disabled).toBe(false);
+    expect(host.querySelector('header [data-brand="pickle"]')).not.toBeNull();
 
     await waitFor(
       () => host.querySelector(`[data-testid="oauth-channel-pill-${CH_GENERAL}"]`) !== null,
@@ -381,6 +497,7 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
 
   it("로그인 전 · 만료 · 대기 연결 없음 · 열 수 없음(비관리자 등) · 이미 처리됨 · 누락 장면을 그린다", async () => {
     // 1) 로그인 전 한 장 카드
+    startConsentClock();
     const { host } = mountRoute({ status: "anonymous", session: null });
     expect(host.querySelector('[data-testid="oauth-consent-login-card"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="oauth-consent-signin"]')).not.toBeNull();
@@ -437,6 +554,7 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
       () => decidedHost.querySelector('[data-testid="oauth-consent-deny"]') !== null,
       "deny ready"
     );
+    await advancePastGuard();
     act(() => {
       decidedHost.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-deny"]')?.click();
     });
@@ -454,11 +572,13 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
   });
 
   it.each(["approve", "deny"] as const)("%s 뒤에는 결정을 다시 보낼 수 없다", async (action) => {
+    startConsentClock();
     const send = action === "approve" ? approveHostedOauthConsent : denyHostedOauthConsent;
     vi.mocked(send).mockResolvedValue({ connectionId: CONN_1, redirectTo: window.location.origin + "/oauth/consent#done" });
     const { host } = mountRoute();
     const pill = () => host.querySelector<HTMLButtonElement>(`[data-testid="oauth-channel-pill-${CH_GENERAL}"]`);
     await waitFor(() => pill() !== null, "channel");
+    await advancePastGuard();
     if (action === "approve") act(() => pill()!.click());
     act(() => host.querySelector<HTMLButtonElement>(`[data-testid="oauth-consent-${action}"]`)!.click());
     await waitFor(() => host.querySelector('[data-testid="oauth-consent-returning"]') !== null, "returning");
@@ -466,14 +586,24 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
     expect(host.querySelector('[data-testid="oauth-consent-approve"]')).toBeNull();
     expect(host.querySelector('[data-testid="oauth-consent-deny"]')).toBeNull();
     expect(send).toHaveBeenCalledTimes(1);
+    if (action === "approve") {
+      expect(approveHostedOauthConsent).toHaveBeenCalledWith(WS, expect.objectContaining({ approvedChannelIds: [CH_GENERAL] }));
+    }
+    act(() => mountedRoot!.unmount());
+    host.remove();
+    expect(mountRoute({ missing: true }).host.querySelector('[data-testid="oauth-consent-missing"]')).not.toBeNull();
   });
 
-  it("로그인 뒤 0.4초 안에 단추를 바로 눌러도 첫 누름을 세지 않고, 0.4초 뒤에 누르면 결정한다", async () => {
-    vi.useFakeTimers();
+  it("0.8초 걸린 로그인 뒤 승인 화면이 뜬 지 0.4초 안에 단추를 바로 눌러도 첫 누름을 세지 않고, 0.4초 뒤에 누르면 결정한다", async () => {
+    startConsentClock();
     vi.setSystemTime(new Date("2026-12-30T12:00:00Z"));
     vi.mocked(previewHostedOauthConsent).mockResolvedValue(makePreview());
+    vi.mocked(approveHostedOauthConsent).mockImplementation(() => new Promise(() => undefined));
     vi.mocked(denyHostedOauthConsent).mockImplementation(() => new Promise(() => undefined));
-    vi.mocked(login).mockResolvedValue(signedInSession);
+    vi.mocked(login).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return signedInSession;
+    });
 
     const onLoggedIn = vi.fn();
     const { host, rerender } = mountRoute({
@@ -482,23 +612,9 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
       onLoggedIn,
     });
 
-    const email = host.querySelector<HTMLInputElement>("#oauth-login-email")!;
-    const password = host.querySelector<HTMLInputElement>("#oauth-login-password")!;
-    const submit = host.querySelector<HTMLButtonElement>('[data-testid="oauth-login-submit"]')!;
-
-    // React controlled input 값 채우기
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    act(() => {
-      setter?.call(email, "jihu@dawn.example");
-      email.dispatchEvent(new Event("input", { bubbles: true }));
-      setter?.call(password, "pw-value");
-      password.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      submit.click();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await submitLogin(host);
+    expect(onLoggedIn).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
     expect(onLoggedIn).toHaveBeenCalledWith(signedInSession);
 
     // 같은 인스턴스에서 세션이 채워지며 승인 카드로 전환
@@ -508,15 +624,18 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
       "post-login consent"
     );
 
-    // 로그인 후 150ms: 앞 단추(login)가 내려간 직후라 0.4초 안에 누른 단추는 무시된다.
-    vi.advanceTimersByTime(150);
+    vi.advanceTimersByTime(50);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-approve"]')!.click();
+    });
+    expect(approveHostedOauthConsent).not.toHaveBeenCalled();
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-deny"]')?.click();
     });
     expect(denyHostedOauthConsent).not.toHaveBeenCalled();
 
     // 400ms가 지나면 정상 동작한다.
-    vi.advanceTimersByTime(300);
+    vi.advanceTimersByTime(350);
     act(() => {
       host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-deny"]')?.click();
     });
@@ -524,6 +643,23 @@ describe("OAuthConsentRoute 한 장 카드 (#8092)", () => {
       () => vi.mocked(denyHostedOauthConsent).mock.calls.length === 1,
       "deny after guard interval"
     );
+  });
+
+  it("새 요청이 오면 앞 요청을 버리고, 로그인 중에도 미리 보기 만료 시각에 비운다", async () => {
+    vi.useFakeTimers();
+    const { host } = mountRoute({ session: null });
+    act(() => mountedRoot!.unmount());
+    host.remove();
+    vi.mocked(previewHostedOauthConsent).mockResolvedValue(makePreview({ expiresAtMs: Date.now() + 2_000 }));
+    const second = mountRoute({ request: "replacement" }).host;
+    await waitFor(() => second.querySelector("footer") !== null, "second form");
+    expect(previewHostedOauthConsent).toHaveBeenLastCalledWith(WS, "replacement");
+    act(() => second.querySelector<HTMLButtonElement>('[data-testid="oauth-switch-account"]')!.click());
+    expect(second.querySelector('[data-testid="oauth-consent-login-card"]')).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    act(() => mountedRoot!.unmount());
+    second.remove();
+    expect(mountRoute({ missing: true }).host.querySelector('[data-testid="oauth-consent-missing"]')).not.toBeNull();
   });
 
   it("일회용 request 봉투는 화면 · 저장소 어디에도 남지 않고, 좁은 폭(402x714)에서도 카드 · 하단 단추가 함께 존재한다", async () => {

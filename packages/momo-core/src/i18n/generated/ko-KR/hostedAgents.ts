@@ -56,7 +56,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "승인하면 이 워크스페이스의 신호도 켜져요. 부르면 로그인으로 붙은 앱에 알려요."
+              "value": "승인하면 부를 때 앱에 바로 알려요."
             }
           ]
         },
@@ -64,7 +64,7 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "승인하면 이 워크스페이스의 신호도 켜져요. 부르면 로그인으로 붙은 앱에 알려요. 이미 붙은 앱 "
+              "value": "승인하면 부를 때 앱에 바로 알려요. 이미 붙은 앱 "
             },
             {
               "type": 7
@@ -2139,88 +2139,88 @@ export const catalog: MessageCatalog = {
       "value": "기다리는 연결"
     }
   ],
-  "hostedAgents.oauthConsent.capCallAnswerOnly": [
-    {
-      "type": 0,
-      "value": "알림도 부른 글도 받지 못해요"
-    }
-  ],
   "hostedAgents.oauthConsent.capCallFull": [
     {
       "type": 0,
-      "value": "부르면 알고 답해요"
+      "value": "새 글 소식을 받고, 부르면 읽고 답해요"
     }
   ],
   "hostedAgents.oauthConsent.capCallNone": [
     {
       "type": 0,
-      "value": "접속만 하고, 불러도 몰라요"
+      "value": "불러도 몰라요"
     }
   ],
   "hostedAgents.oauthConsent.capCallNoNotify": [
     {
       "type": 0,
-      "value": "알림은 못 받고, 와서 볼 때만 답해요"
-    }
-  ],
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
-    {
-      "type": 0,
-      "value": "부르면 알지만, 부른 글은 못 읽어요"
+      "value": "들를 때만 부른 글을 읽고 답해요"
     }
   ],
   "hostedAgents.oauthConsent.capCallNotifyOnly": [
     {
       "type": 0,
-      "value": "부르면 알기만 해요"
+      "value": "새 글 소식만 받아요"
     }
   ],
   "hostedAgents.oauthConsent.capCallOwnOnly": [
     {
       "type": 0,
-      "value": "자기에게 온 글을 읽기만 해요"
+      "value": "들를 때만 부른 글을 읽어요"
     }
   ],
   "hostedAgents.oauthConsent.capCallReadOnly": [
     {
       "type": 0,
-      "value": "부르면 알고 읽지만, 답은 못 해요"
+      "value": "새 글 소식을 받고, 부르면 읽기만 해요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeFull": [
     {
       "type": 0,
-      "value": "채널에 글을 쓰고, 바꿀 일은 먼저 승인을 받아요"
+      "value": "글을 쓰고, 부르지 않아도 제안해요. 바꿀 일은 승인받아요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeInitOnly": [
     {
       "type": 0,
-      "value": "글은 못 쓰고, 부르지 않아도 먼저 제안해요"
+      "value": "부르지 않아도 제안해요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeNone": [
     {
       "type": 0,
-      "value": "채널에 글을 쓰지 못해요"
+      "value": "채널에 글은 쓰지 않아요"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeInit": [
+    {
+      "type": 0,
+      "value": "부르지 않아도 제안해요. 바꿀 일은 승인받아요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeProposeOnly": [
     {
       "type": 0,
-      "value": "글은 못 쓰고, 바꿀 일만 승인을 받아서 해요"
+      "value": "바꿀 일은 승인받아요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteInit": [
     {
       "type": 0,
-      "value": "채널에 글을 쓰고, 부르지 않아도 먼저 제안해요"
+      "value": "글을 쓰고, 부르지 않아도 제안해요"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteOnly": [
     {
       "type": 0,
-      "value": "채널에 글만 써요"
+      "value": "채널에 글을 써요"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWritePropose": [
+    {
+      "type": 0,
+      "value": "글을 쓰고, 바꿀 일은 승인받아요"
     }
   ],
   "hostedAgents.oauthConsent.capPastOff": [
@@ -2232,7 +2232,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capPastOn": [
     {
       "type": 0,
-      "value": "고른 채널의 지난 대화까지 읽어요"
+      "value": "고른 채널의 지난 대화와 주인과의 1:1을 읽어요"
     }
   ],
   "hostedAgents.oauthConsent.channelFallback": [
@@ -2502,6 +2502,12 @@ export const catalog: MessageCatalog = {
       "value": "다른 계정"
     }
   ],
+  "hostedAgents.oauthConsent.pastDetail": [
+    {
+      "type": 0,
+      "value": "고른 채널의 지난 메시지를 읽어요. 주인이 승인하면 주인과의 1:1도 읽어요."
+    }
+  ],
   "hostedAgents.oauthConsent.pickCandidate": [
     {
       "type": 0,
@@ -2511,7 +2517,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.pickChannel": [
     {
       "type": 0,
-      "value": "들어갈 채널을 골라 주세요"
+      "value": "채널은 나중에도 고를 수 있어요"
     }
   ],
   "hostedAgents.oauthConsent.returningDetail": [
@@ -2696,7 +2702,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " (확인된 앱)"
+      "value": " (확인된 주소)"
     }
   ],
   "hostedAgents.oauthConsent.workspaceFallback": [

@@ -1991,88 +1991,88 @@ export const catalog: MessageCatalog = {
       "value": "等待中的连接"
     }
   ],
-  "hostedAgents.oauthConsent.capCallAnswerOnly": [
-    {
-      "type": 0,
-      "value": "不会收到呼叫通知，也不会读取呼叫消息"
-    }
-  ],
   "hostedAgents.oauthConsent.capCallFull": [
     {
       "type": 0,
-      "value": "被呼叫时会知晓并回复"
+      "value": "接收呼叫和新消息通知，阅读发给自己的消息和任务并在被呼叫处回复"
     }
   ],
   "hostedAgents.oauthConsent.capCallNone": [
     {
       "type": 0,
-      "value": "仅连接，被呼叫时不会知晓"
+      "value": "不接收呼叫通知，也不领取任务"
     }
   ],
   "hostedAgents.oauthConsent.capCallNoNotify": [
     {
       "type": 0,
-      "value": "不会收到即时通知，仅在查看时回复"
-    }
-  ],
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
-    {
-      "type": 0,
-      "value": "被呼叫时会知晓，但无法读取呼叫消息"
+      "value": "查看时阅读发给自己的消息和任务并在被呼叫处回复"
     }
   ],
   "hostedAgents.oauthConsent.capCallNotifyOnly": [
     {
       "type": 0,
-      "value": "仅在被呼叫时收到通知"
+      "value": "接收呼叫和新消息通知"
     }
   ],
   "hostedAgents.oauthConsent.capCallOwnOnly": [
     {
       "type": 0,
-      "value": "仅读取发给自己的消息"
+      "value": "阅读发给自己的消息和任务"
     }
   ],
   "hostedAgents.oauthConsent.capCallReadOnly": [
     {
       "type": 0,
-      "value": "被呼叫时会知晓并读取，但不能回复"
+      "value": "接收呼叫和新消息通知并阅读发给自己的消息和任务"
     }
   ],
   "hostedAgents.oauthConsent.capMakeFull": [
     {
       "type": 0,
-      "value": "在所选频道发言，变更操作会先请求批准"
+      "value": "在频道发帖，无需呼叫也会主动提议，更改前会请求批准"
     }
   ],
   "hostedAgents.oauthConsent.capMakeInitOnly": [
     {
       "type": 0,
-      "value": "不能在频道发言，但可主动发起审批提议"
+      "value": "无需呼叫也会主动提议"
     }
   ],
   "hostedAgents.oauthConsent.capMakeNone": [
     {
       "type": 0,
-      "value": "不能在频道中发言"
+      "value": "不能在频道发新帖"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeInit": [
+    {
+      "type": 0,
+      "value": "无需呼叫也会主动提议，更改前会请求批准"
     }
   ],
   "hostedAgents.oauthConsent.capMakeProposeOnly": [
     {
       "type": 0,
-      "value": "不能在频道发言，仅可提议变更等待批准"
+      "value": "更改前会请求批准"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteInit": [
     {
       "type": 0,
-      "value": "在所选频道发言，也可主动发起审批提议"
+      "value": "在频道发帖，无需呼叫也会主动提议"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteOnly": [
     {
       "type": 0,
-      "value": "仅在所选频道中发言"
+      "value": "在频道发帖"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWritePropose": [
+    {
+      "type": 0,
+      "value": "在频道发帖，更改前会请求批准"
     }
   ],
   "hostedAgents.oauthConsent.capPastOff": [
@@ -2084,7 +2084,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capPastOn": [
     {
       "type": 0,
-      "value": "可读取所选频道的历史消息"
+      "value": "读取所选频道的历史对话和与所有者的私聊"
     }
   ],
   "hostedAgents.oauthConsent.channelFallback": [
@@ -2344,6 +2344,12 @@ export const catalog: MessageCatalog = {
       "value": "切换账号"
     }
   ],
+  "hostedAgents.oauthConsent.pastDetail": [
+    {
+      "type": 0,
+      "value": "读取所选频道的历史消息。若由所有者批准，也会读取与所有者的私聊。"
+    }
+  ],
   "hostedAgents.oauthConsent.pickCandidate": [
     {
       "type": 0,
@@ -2353,7 +2359,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.pickChannel": [
     {
       "type": 0,
-      "value": "请选择要加入的频道"
+      "value": "稍后也可以选择频道"
     }
   ],
   "hostedAgents.oauthConsent.returningDetail": [
@@ -2499,7 +2505,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "（已验证应用）"
+      "value": "（已验证的地址）"
     }
   ],
   "hostedAgents.oauthConsent.workspaceFallback": [

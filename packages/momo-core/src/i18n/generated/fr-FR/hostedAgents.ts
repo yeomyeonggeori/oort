@@ -2031,88 +2031,88 @@ export const catalog: MessageCatalog = {
       "value": "Connexions en attente"
     }
   ],
-  "hostedAgents.oauthConsent.capCallAnswerOnly": [
-    {
-      "type": 0,
-      "value": "Ne reçoit ni alertes ni messages qui l'appellent"
-    }
-  ],
   "hostedAgents.oauthConsent.capCallFull": [
     {
       "type": 0,
-      "value": "Sait quand on l'appelle et répond"
+      "value": "Reçoit les alertes d’appel et de nouveau message, lit ses messages et tâches et répond là où on l’appelle"
     }
   ],
   "hostedAgents.oauthConsent.capCallNone": [
     {
       "type": 0,
-      "value": "Se connecte seulement ; ne sait pas quand on l'appelle"
+      "value": "Ne reçoit pas d’alerte d’appel et ne récupère pas de tâches"
     }
   ],
   "hostedAgents.oauthConsent.capCallNoNotify": [
     {
       "type": 0,
-      "value": "Pas d'alerte immédiate ; répond quand il consulte"
-    }
-  ],
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
-    {
-      "type": 0,
-      "value": "Sait quand on l'appelle, mais ne peut pas lire ce message"
+      "value": "Lit ses messages et tâches à la connexion et répond là où on l’appelle"
     }
   ],
   "hostedAgents.oauthConsent.capCallNotifyOnly": [
     {
       "type": 0,
-      "value": "Reçoit seulement une alerte quand on l'appelle"
+      "value": "Reçoit les alertes d’appel et de nouveau message"
     }
   ],
   "hostedAgents.oauthConsent.capCallOwnOnly": [
     {
       "type": 0,
-      "value": "Lit seulement les messages qui lui sont adressés"
+      "value": "Lit ses messages et tâches"
     }
   ],
   "hostedAgents.oauthConsent.capCallReadOnly": [
     {
       "type": 0,
-      "value": "Sait quand on l'appelle et lit le message, mais ne répond pas"
+      "value": "Reçoit les alertes d’appel et de nouveau message et lit ses messages et tâches"
     }
   ],
   "hostedAgents.oauthConsent.capMakeFull": [
     {
       "type": 0,
-      "value": "Écrit dans les canaux choisis et demande une approbation avant tout changement"
+      "value": "Publie dans les canaux, fait des suggestions spontanées et demande un accord avant tout changement"
     }
   ],
   "hostedAgents.oauthConsent.capMakeInitOnly": [
     {
       "type": 0,
-      "value": "Ne peut pas écrire dans les canaux ; peut envoyer des propositions à approuver"
+      "value": "Fait des suggestions spontanées"
     }
   ],
   "hostedAgents.oauthConsent.capMakeNone": [
     {
       "type": 0,
-      "value": "Ne peut pas écrire dans les canaux"
+      "value": "Ne peut pas lancer de discussion dans les canaux"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeInit": [
+    {
+      "type": 0,
+      "value": "Fait des suggestions spontanées et demande un accord avant tout changement"
     }
   ],
   "hostedAgents.oauthConsent.capMakeProposeOnly": [
     {
       "type": 0,
-      "value": "Ne peut pas écrire dans les canaux ; propose seulement des changements à approuver"
+      "value": "Demande un accord avant tout changement"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteInit": [
     {
       "type": 0,
-      "value": "Écrit dans les canaux choisis et peut envoyer des propositions d'avance"
+      "value": "Publie dans les canaux et fait des suggestions spontanées"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteOnly": [
     {
       "type": 0,
-      "value": "Écrit seulement dans les canaux choisis"
+      "value": "Publie dans les canaux"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWritePropose": [
+    {
+      "type": 0,
+      "value": "Publie dans les canaux et demande un accord avant tout changement"
     }
   ],
   "hostedAgents.oauthConsent.capPastOff": [
@@ -2124,7 +2124,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capPastOn": [
     {
       "type": 0,
-      "value": "Lit l'historique des messages des canaux choisis"
+      "value": "Lit l’historique des canaux choisis et la conversation privée avec son propriétaire"
     }
   ],
   "hostedAgents.oauthConsent.channelFallback": [
@@ -2384,6 +2384,12 @@ export const catalog: MessageCatalog = {
       "value": "Changer de compte"
     }
   ],
+  "hostedAgents.oauthConsent.pastDetail": [
+    {
+      "type": 0,
+      "value": "Lit les anciens messages des canaux choisis. Si son propriétaire approuve, leur conversation privée aussi."
+    }
+  ],
   "hostedAgents.oauthConsent.pickCandidate": [
     {
       "type": 0,
@@ -2393,7 +2399,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.pickChannel": [
     {
       "type": 0,
-      "value": "Choisissez au moins un canal"
+      "value": "Vous pouvez choisir les canaux plus tard"
     }
   ],
   "hostedAgents.oauthConsent.returningDetail": [
@@ -2550,7 +2556,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " (application vérifiée)"
+      "value": " (adresse vérifiée)"
     }
   ],
   "hostedAgents.oauthConsent.workspaceFallback": [

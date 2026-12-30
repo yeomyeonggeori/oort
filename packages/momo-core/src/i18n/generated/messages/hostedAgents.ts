@@ -237,20 +237,20 @@ export const messageKeys = [
   "hostedAgents.oauthConsent.candidateAgo",
   "hostedAgents.oauthConsent.candidateJustNow",
   "hostedAgents.oauthConsent.candidatesLabel",
-  "hostedAgents.oauthConsent.capCallAnswerOnly",
   "hostedAgents.oauthConsent.capCallFull",
   "hostedAgents.oauthConsent.capCallNone",
   "hostedAgents.oauthConsent.capCallNoNotify",
-  "hostedAgents.oauthConsent.capCallNotifyNoRead",
   "hostedAgents.oauthConsent.capCallNotifyOnly",
   "hostedAgents.oauthConsent.capCallOwnOnly",
   "hostedAgents.oauthConsent.capCallReadOnly",
   "hostedAgents.oauthConsent.capMakeFull",
   "hostedAgents.oauthConsent.capMakeInitOnly",
   "hostedAgents.oauthConsent.capMakeNone",
+  "hostedAgents.oauthConsent.capMakeProposeInit",
   "hostedAgents.oauthConsent.capMakeProposeOnly",
   "hostedAgents.oauthConsent.capMakeWriteInit",
   "hostedAgents.oauthConsent.capMakeWriteOnly",
+  "hostedAgents.oauthConsent.capMakeWritePropose",
   "hostedAgents.oauthConsent.capPastOff",
   "hostedAgents.oauthConsent.capPastOn",
   "hostedAgents.oauthConsent.channelFallback",
@@ -281,6 +281,7 @@ export const messageKeys = [
   "hostedAgents.oauthConsent.offlineNote",
   "hostedAgents.oauthConsent.openWorkspace",
   "hostedAgents.oauthConsent.otherAccount",
+  "hostedAgents.oauthConsent.pastDetail",
   "hostedAgents.oauthConsent.pickCandidate",
   "hostedAgents.oauthConsent.pickChannel",
   "hostedAgents.oauthConsent.returningDetail",
@@ -923,20 +924,20 @@ export const argumentSpecs = {
   },
   "hostedAgents.oauthConsent.candidateJustNow": {},
   "hostedAgents.oauthConsent.candidatesLabel": {},
-  "hostedAgents.oauthConsent.capCallAnswerOnly": {},
   "hostedAgents.oauthConsent.capCallFull": {},
   "hostedAgents.oauthConsent.capCallNone": {},
   "hostedAgents.oauthConsent.capCallNoNotify": {},
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": {},
   "hostedAgents.oauthConsent.capCallNotifyOnly": {},
   "hostedAgents.oauthConsent.capCallOwnOnly": {},
   "hostedAgents.oauthConsent.capCallReadOnly": {},
   "hostedAgents.oauthConsent.capMakeFull": {},
   "hostedAgents.oauthConsent.capMakeInitOnly": {},
   "hostedAgents.oauthConsent.capMakeNone": {},
+  "hostedAgents.oauthConsent.capMakeProposeInit": {},
   "hostedAgents.oauthConsent.capMakeProposeOnly": {},
   "hostedAgents.oauthConsent.capMakeWriteInit": {},
   "hostedAgents.oauthConsent.capMakeWriteOnly": {},
+  "hostedAgents.oauthConsent.capMakeWritePropose": {},
   "hostedAgents.oauthConsent.capPastOff": {},
   "hostedAgents.oauthConsent.capPastOn": {},
   "hostedAgents.oauthConsent.channelFallback": {},
@@ -984,6 +985,7 @@ export const argumentSpecs = {
     "workspace": "string"
   },
   "hostedAgents.oauthConsent.otherAccount": {},
+  "hostedAgents.oauthConsent.pastDetail": {},
   "hostedAgents.oauthConsent.pickCandidate": {},
   "hostedAgents.oauthConsent.pickChannel": {},
   "hostedAgents.oauthConsent.returningDetail": {},
@@ -1653,20 +1655,20 @@ export interface MessageArgs {
   "hostedAgents.oauthConsent.candidateAgo": { minutes: number };
   "hostedAgents.oauthConsent.candidateJustNow": Record<string, never>;
   "hostedAgents.oauthConsent.candidatesLabel": Record<string, never>;
-  "hostedAgents.oauthConsent.capCallAnswerOnly": Record<string, never>;
   "hostedAgents.oauthConsent.capCallFull": Record<string, never>;
   "hostedAgents.oauthConsent.capCallNone": Record<string, never>;
   "hostedAgents.oauthConsent.capCallNoNotify": Record<string, never>;
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": Record<string, never>;
   "hostedAgents.oauthConsent.capCallNotifyOnly": Record<string, never>;
   "hostedAgents.oauthConsent.capCallOwnOnly": Record<string, never>;
   "hostedAgents.oauthConsent.capCallReadOnly": Record<string, never>;
   "hostedAgents.oauthConsent.capMakeFull": Record<string, never>;
   "hostedAgents.oauthConsent.capMakeInitOnly": Record<string, never>;
   "hostedAgents.oauthConsent.capMakeNone": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeProposeInit": Record<string, never>;
   "hostedAgents.oauthConsent.capMakeProposeOnly": Record<string, never>;
   "hostedAgents.oauthConsent.capMakeWriteInit": Record<string, never>;
   "hostedAgents.oauthConsent.capMakeWriteOnly": Record<string, never>;
+  "hostedAgents.oauthConsent.capMakeWritePropose": Record<string, never>;
   "hostedAgents.oauthConsent.capPastOff": Record<string, never>;
   "hostedAgents.oauthConsent.capPastOn": Record<string, never>;
   "hostedAgents.oauthConsent.channelFallback": Record<string, never>;
@@ -1697,6 +1699,7 @@ export interface MessageArgs {
   "hostedAgents.oauthConsent.offlineNote": Record<string, never>;
   "hostedAgents.oauthConsent.openWorkspace": { workspace: string };
   "hostedAgents.oauthConsent.otherAccount": Record<string, never>;
+  "hostedAgents.oauthConsent.pastDetail": Record<string, never>;
   "hostedAgents.oauthConsent.pickCandidate": Record<string, never>;
   "hostedAgents.oauthConsent.pickChannel": Record<string, never>;
   "hostedAgents.oauthConsent.returningDetail": Record<string, never>;

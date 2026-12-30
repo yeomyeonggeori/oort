@@ -1991,88 +1991,88 @@ export const catalog: MessageCatalog = {
       "value": "等待中的連線"
     }
   ],
-  "hostedAgents.oauthConsent.capCallAnswerOnly": [
-    {
-      "type": 0,
-      "value": "不會收到呼叫通知，也不會讀取呼叫訊息"
-    }
-  ],
   "hostedAgents.oauthConsent.capCallFull": [
     {
       "type": 0,
-      "value": "被呼叫時會知曉並回覆"
+      "value": "接收呼叫和新訊息通知，閱讀發給自己的訊息和任務並在被呼叫處回覆"
     }
   ],
   "hostedAgents.oauthConsent.capCallNone": [
     {
       "type": 0,
-      "value": "僅連線，被呼叫時不會知曉"
+      "value": "不接收呼叫通知，也不領取任務"
     }
   ],
   "hostedAgents.oauthConsent.capCallNoNotify": [
     {
       "type": 0,
-      "value": "不會收到即時通知，僅在查看時回覆"
-    }
-  ],
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
-    {
-      "type": 0,
-      "value": "被呼叫時會知曉，但無法讀取呼叫訊息"
+      "value": "查看時閱讀發給自己的訊息和任務並在被呼叫處回覆"
     }
   ],
   "hostedAgents.oauthConsent.capCallNotifyOnly": [
     {
       "type": 0,
-      "value": "僅在被呼叫時收到通知"
+      "value": "接收呼叫和新訊息通知"
     }
   ],
   "hostedAgents.oauthConsent.capCallOwnOnly": [
     {
       "type": 0,
-      "value": "僅讀取發給自己的訊息"
+      "value": "閱讀發給自己的訊息和任務"
     }
   ],
   "hostedAgents.oauthConsent.capCallReadOnly": [
     {
       "type": 0,
-      "value": "被呼叫時會知曉並讀取，但不能回覆"
+      "value": "接收呼叫和新訊息通知並閱讀發給自己的訊息和任務"
     }
   ],
   "hostedAgents.oauthConsent.capMakeFull": [
     {
       "type": 0,
-      "value": "在所選頻道發言，變更操作會先請求核准"
+      "value": "在頻道發文，無需呼叫也會主動提議，變更前會請求核准"
     }
   ],
   "hostedAgents.oauthConsent.capMakeInitOnly": [
     {
       "type": 0,
-      "value": "不能在頻道發言，但可主動發起核准提議"
+      "value": "無需呼叫也會主動提議"
     }
   ],
   "hostedAgents.oauthConsent.capMakeNone": [
     {
       "type": 0,
-      "value": "不能在頻道中發言"
+      "value": "不能在頻道發新文章"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeInit": [
+    {
+      "type": 0,
+      "value": "無需呼叫也會主動提議，變更前會請求核准"
     }
   ],
   "hostedAgents.oauthConsent.capMakeProposeOnly": [
     {
       "type": 0,
-      "value": "不能在頻道發言，僅可提議變更等待核准"
+      "value": "變更前會請求核准"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteInit": [
     {
       "type": 0,
-      "value": "在所選頻道發言，也可主動發起核准提議"
+      "value": "在頻道發文，無需呼叫也會主動提議"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteOnly": [
     {
       "type": 0,
-      "value": "僅在所選頻道中發言"
+      "value": "在頻道發文"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWritePropose": [
+    {
+      "type": 0,
+      "value": "在頻道發文，變更前會請求核准"
     }
   ],
   "hostedAgents.oauthConsent.capPastOff": [
@@ -2084,7 +2084,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capPastOn": [
     {
       "type": 0,
-      "value": "可讀取所選頻道的歷史訊息"
+      "value": "讀取所選頻道的過往對話和與擁有者的私訊"
     }
   ],
   "hostedAgents.oauthConsent.channelFallback": [
@@ -2344,6 +2344,12 @@ export const catalog: MessageCatalog = {
       "value": "切換帳號"
     }
   ],
+  "hostedAgents.oauthConsent.pastDetail": [
+    {
+      "type": 0,
+      "value": "讀取所選頻道的過往訊息。若由擁有者核准，也會讀取與擁有者的私訊。"
+    }
+  ],
   "hostedAgents.oauthConsent.pickCandidate": [
     {
       "type": 0,
@@ -2353,7 +2359,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.pickChannel": [
     {
       "type": 0,
-      "value": "請選擇要加入的頻道"
+      "value": "稍後也可以選擇頻道"
     }
   ],
   "hostedAgents.oauthConsent.returningDetail": [
@@ -2499,7 +2505,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "（已驗證應用程式）"
+      "value": "（已驗證的位址）"
     }
   ],
   "hostedAgents.oauthConsent.workspaceFallback": [

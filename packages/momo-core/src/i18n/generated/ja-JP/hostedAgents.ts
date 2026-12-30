@@ -1951,88 +1951,88 @@ export const catalog: MessageCatalog = {
       "value": "待機中の接続"
     }
   ],
-  "hostedAgents.oauthConsent.capCallAnswerOnly": [
-    {
-      "type": 0,
-      "value": "呼び出し通知も呼び出し投稿も受け取りません"
-    }
-  ],
   "hostedAgents.oauthConsent.capCallFull": [
     {
       "type": 0,
-      "value": "呼ばれると気づいて返答します"
+      "value": "呼び出しと新着の通知を受け取り、自分宛てのメッセージと依頼を読んで呼ばれた場所で返信します"
     }
   ],
   "hostedAgents.oauthConsent.capCallNone": [
     {
       "type": 0,
-      "value": "接続のみで、呼ばれても気づきません"
+      "value": "呼び出しの通知も依頼の受け取りもありません"
     }
   ],
   "hostedAgents.oauthConsent.capCallNoNotify": [
     {
       "type": 0,
-      "value": "通知は受け取らず、確認したときだけ返答します"
-    }
-  ],
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
-    {
-      "type": 0,
-      "value": "呼ばれたことは分かりますが、投稿内容は読めません"
+      "value": "確認時に自分宛てのメッセージと依頼を読み、呼ばれた場所で返信します"
     }
   ],
   "hostedAgents.oauthConsent.capCallNotifyOnly": [
     {
       "type": 0,
-      "value": "呼ばれた通知だけを受け取ります"
+      "value": "呼び出しと新着の通知を受け取ります"
     }
   ],
   "hostedAgents.oauthConsent.capCallOwnOnly": [
     {
       "type": 0,
-      "value": "自分宛ての投稿を読むだけです"
+      "value": "自分へのメッセージと依頼を読みます"
     }
   ],
   "hostedAgents.oauthConsent.capCallReadOnly": [
     {
       "type": 0,
-      "value": "呼ばれると気づいて読みますが、返答はしません"
+      "value": "呼び出しと新着の通知を受け取り、自分へのメッセージと依頼を読みます"
     }
   ],
   "hostedAgents.oauthConsent.capMakeFull": [
     {
       "type": 0,
-      "value": "選んだチャンネルに投稿し、変更は先に承認を求めます"
+      "value": "チャンネルに投稿し、呼ばれなくても提案し、変更には承認を求めます"
     }
   ],
   "hostedAgents.oauthConsent.capMakeInitOnly": [
     {
       "type": 0,
-      "value": "チャンネルには投稿せず、承認カードを先に提案できます"
+      "value": "呼ばれなくても提案します"
     }
   ],
   "hostedAgents.oauthConsent.capMakeNone": [
     {
       "type": 0,
-      "value": "チャンネルに投稿しません"
+      "value": "チャンネルに新規投稿はできません"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeInit": [
+    {
+      "type": 0,
+      "value": "呼ばれなくても提案し、変更には承認を求めます"
     }
   ],
   "hostedAgents.oauthConsent.capMakeProposeOnly": [
     {
       "type": 0,
-      "value": "チャンネルには投稿せず、変更の承認提案だけを行います"
+      "value": "変更には承認を求めます"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteInit": [
     {
       "type": 0,
-      "value": "選んだチャンネルに投稿し、先に提案も送れます"
+      "value": "チャンネルに投稿し、呼ばれなくても提案します"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteOnly": [
     {
       "type": 0,
-      "value": "選んだチャンネルに投稿するだけです"
+      "value": "チャンネルに投稿します"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWritePropose": [
+    {
+      "type": 0,
+      "value": "チャンネルに投稿し、変更には承認を求めます"
     }
   ],
   "hostedAgents.oauthConsent.capPastOff": [
@@ -2044,7 +2044,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capPastOn": [
     {
       "type": 0,
-      "value": "選んだチャンネルの過去のメッセージも読みます"
+      "value": "選んだチャンネルの過去の会話と、所有者との1:1を読みます"
     }
   ],
   "hostedAgents.oauthConsent.channelFallback": [
@@ -2296,6 +2296,12 @@ export const catalog: MessageCatalog = {
       "value": "別のアカウント"
     }
   ],
+  "hostedAgents.oauthConsent.pastDetail": [
+    {
+      "type": 0,
+      "value": "選んだチャンネルの過去のメッセージを読みます。所有者が承認すると、所有者との1:1も読みます。"
+    }
+  ],
   "hostedAgents.oauthConsent.pickCandidate": [
     {
       "type": 0,
@@ -2305,7 +2311,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.pickChannel": [
     {
       "type": 0,
-      "value": "入るチャンネルを選んでください"
+      "value": "チャンネルは後からでも選べます"
     }
   ],
   "hostedAgents.oauthConsent.returningDetail": [
@@ -2455,7 +2461,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "（確認済みアプリ）"
+      "value": "（確認済みのアドレス）"
     }
   ],
   "hostedAgents.oauthConsent.workspaceFallback": [

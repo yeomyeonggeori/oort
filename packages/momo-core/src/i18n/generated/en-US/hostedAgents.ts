@@ -2019,88 +2019,88 @@ export const catalog: MessageCatalog = {
       "value": "Waiting connections"
     }
   ],
-  "hostedAgents.oauthConsent.capCallAnswerOnly": [
-    {
-      "type": 0,
-      "value": "Won’t get call alerts or read messages calling it"
-    }
-  ],
   "hostedAgents.oauthConsent.capCallFull": [
     {
       "type": 0,
-      "value": "Knows when called and replies"
+      "value": "Gets new post alerts, reads calls and replies"
     }
   ],
   "hostedAgents.oauthConsent.capCallNone": [
     {
       "type": 0,
-      "value": "Connects only; won’t know when called"
+      "value": "Won’t know when called"
     }
   ],
   "hostedAgents.oauthConsent.capCallNoNotify": [
     {
       "type": 0,
-      "value": "No instant alerts; replies when it checks in"
-    }
-  ],
-  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
-    {
-      "type": 0,
-      "value": "Knows when called, but can’t read the calling message"
+      "value": "Reads calls when it checks in and replies"
     }
   ],
   "hostedAgents.oauthConsent.capCallNotifyOnly": [
     {
       "type": 0,
-      "value": "Only gets notified when called"
+      "value": "Only gets new post alerts"
     }
   ],
   "hostedAgents.oauthConsent.capCallOwnOnly": [
     {
       "type": 0,
-      "value": "Only reads messages directed to it"
+      "value": "Reads calls when it checks in"
     }
   ],
   "hostedAgents.oauthConsent.capCallReadOnly": [
     {
       "type": 0,
-      "value": "Knows when called and reads it, but can’t reply"
+      "value": "Gets new post alerts and reads calls"
     }
   ],
   "hostedAgents.oauthConsent.capMakeFull": [
     {
       "type": 0,
-      "value": "Posts in chosen channels and asks approval before changes"
+      "value": "Posts in channels, makes suggestions unprompted and seeks approval for changes"
     }
   ],
   "hostedAgents.oauthConsent.capMakeInitOnly": [
     {
       "type": 0,
-      "value": "Can’t post in channels; can send proposals first for approval"
+      "value": "Makes suggestions unprompted"
     }
   ],
   "hostedAgents.oauthConsent.capMakeNone": [
     {
       "type": 0,
-      "value": "Can’t post in channels"
+      "value": "Can’t start new posts in channels"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeInit": [
+    {
+      "type": 0,
+      "value": "Makes suggestions unprompted and seeks approval for changes"
     }
   ],
   "hostedAgents.oauthConsent.capMakeProposeOnly": [
     {
       "type": 0,
-      "value": "Can’t post in channels; can propose changes for approval"
+      "value": "Seeks approval for changes"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteInit": [
     {
       "type": 0,
-      "value": "Posts in chosen channels and can send proposals first"
+      "value": "Posts in channels and makes suggestions unprompted"
     }
   ],
   "hostedAgents.oauthConsent.capMakeWriteOnly": [
     {
       "type": 0,
-      "value": "Posts in chosen channels only"
+      "value": "Posts in channels"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWritePropose": [
+    {
+      "type": 0,
+      "value": "Posts in channels and seeks approval for changes"
     }
   ],
   "hostedAgents.oauthConsent.capPastOff": [
@@ -2112,7 +2112,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.capPastOn": [
     {
       "type": 0,
-      "value": "Reads earlier messages in chosen channels"
+      "value": "Reads selected channels’ history and its owner’s private chat"
     }
   ],
   "hostedAgents.oauthConsent.channelFallback": [
@@ -2372,6 +2372,12 @@ export const catalog: MessageCatalog = {
       "value": "Switch account"
     }
   ],
+  "hostedAgents.oauthConsent.pastDetail": [
+    {
+      "type": 0,
+      "value": "Reads past messages in the channels you pick. If its owner approves, their private chat too."
+    }
+  ],
   "hostedAgents.oauthConsent.pickCandidate": [
     {
       "type": 0,
@@ -2381,7 +2387,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.oauthConsent.pickChannel": [
     {
       "type": 0,
-      "value": "Choose at least one channel"
+      "value": "You can choose channels later"
     }
   ],
   "hostedAgents.oauthConsent.returningDetail": [
@@ -2538,7 +2544,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " (verified app)"
+      "value": " (verified address)"
     }
   ],
   "hostedAgents.oauthConsent.workspaceFallback": [

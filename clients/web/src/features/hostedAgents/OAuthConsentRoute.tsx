@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -53,7 +54,6 @@ import {
   classifyOauthDecisionError,
   isOauthSessionExpired,
   normalizeOauthScopes,
-  oauthCanApprove,
   oauthCanDecide,
   oauthConsentCapabilities,
   oauthConsentFactSpecs,
@@ -67,6 +67,7 @@ import {
   type OauthConsentCandidate,
   type OauthDecisionTerminal,
 } from "@momo/core/features/hostedAgents/oauthConsent";
+import { boundedLabel, hostedAgentFactLabel } from "@momo/core/features/hostedAgents/model";
 import { avatarInitial } from "@momo/core/features/workspace/avatar";
 import { OortMark } from "@/design/brand/OortMark";
 import { OortWord } from "@/design/brand/OortWord";
@@ -93,6 +94,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { SessionRestoreStatus } from "@/app/session";
 import { hostedWorkspaceQuery } from "./hostedCredentialScope";
 import {
+  CLICK_SWAP_GUARD_MS,
   createClickSwapGuard,
   isRepeatActivationKey,
   type ClickSwapGuard,
@@ -114,9 +116,9 @@ import { AGENT_BRAND_SURFACE, AgentBrandFace } from "@/features/common/AgentBran
 //
 //   - URL 에서 읽는 것은 서버가 서명한 opaque request id 하나뿐이다. 화면 · 저장소 ·
 //     히스토리 · 로그 어디에도 남기지 않는다(`readOauthRequestId`).
-//   - 첫 화면은 사람 말 셋과 확인된 앱 호스트만 보여 주고, 개별 권한 스위치와
+//   - 첫 화면은 사람 말 셋과 확인된 돌아갈 주소만 보여 주고, 개별 권한 스위치와
 //     운영자 등록 주소 넷 · 보안 안내는 「자세히」 안에 그대로 남긴다.
-//   - 채널은 빈 채로 열리며, 하나 이상 고르기 전에는 승인 단추가 막힌다.
+//   - 채널은 빈 채로 열리며, 고르지 않아도 승인할 수 있다.
 //   - 단추 자리에 다른 단추가 오면 0.4초 안의 두 번째 누름은 세지 않는다.
 //   - 결정은 하나만 낸다(`decided` ref + 서버 409). 성공 시 `location.replace`.
 // =============================================================================
@@ -146,7 +148,7 @@ function fallbackAgentMember(
     workspaceId,
     kind: "agent",
     status: "active",
-    displayName: candidate.agentDisplayName,
+    displayName: hostedAgentFactLabel(cleanName(candidate.agentDisplayName)),
     handle: "",
     createdAtMs: candidate.createdAtMs,
     updatedAtMs: candidate.createdAtMs,
@@ -167,6 +169,55 @@ function capabilityIcon(id: OauthCapabilityGroupId) {
   }
 }
 
+// AccountQueryProvider가 계정별로 화면을 다시 세워도 이 탭의 요청 하나만 이어 간다.
+// 미리 보기 전에는 서버의 최대 수명(HOSTED_OAUTH_REQUEST_TTL_SECONDS)을 상한으로 둔다.
+interface PendingRequest {
+  value: string | null;
+  until: number;
+}
+
+let heldRequest: PendingRequest | null = null;
+let expiryTimer: number | undefined;
+
+function releaseRequest(request: PendingRequest) {
+  request.value = null;
+  if (heldRequest !== request) return;
+  window.clearTimeout(expiryTimer);
+  heldRequest = null;
+}
+
+function scheduleExpiry(request: PendingRequest, until: number) {
+  if (request !== heldRequest) return;
+  request.until = Math.min(request.until, until);
+  window.clearTimeout(expiryTimer);
+  const left = request.until - Date.now();
+  if (left <= 0) releaseRequest(request);
+  else expiryTimer = window.setTimeout(() => releaseRequest(request), left);
+}
+
+function currentRequest() {
+  const search = window.location.search;
+  if (search) {
+    const value = readOauthRequestId(search);
+    return value ? { value, until: Date.now() + 10 * 60_000 } : null;
+  }
+  return heldRequest && heldRequest.until > Date.now() ? heldRequest : null;
+}
+
+function requestValue(request: PendingRequest): string {
+  if (!request.value || request.until <= Date.now()) throw new Error("expired request");
+  return request.value;
+}
+
+// 이름 안의 방향 제어가 격리를 닫거나 뒤 문장을 바꾸지 않게 한다.
+function cleanName(raw: string) {
+  return raw.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "");
+}
+
+function isolateName(name: string) {
+  return `\u2068${name}\u2069`;
+}
+
 export function OAuthConsentRoute({
   status,
   session,
@@ -176,21 +227,24 @@ export function OAuthConsentRoute({
   session: LoginResponse | null;
   onLoggedIn: (session: LoginResponse) => void;
 }) {
-  // URL 에서 한 번만 읽고, 컴포넌트 수명 동안 붙든다. 어디에도 다시 쓰지 않는다.
-  const [requestId] = useState(() => readOauthRequestId(window.location.search));
+  const [request] = useState(currentRequest);
   const [sessionLost, setSessionLost] = useState(false);
-  // Keep the envelope only for this mount, including the sign-in step.
   useLayoutEffect(() => {
-    if (window.location.search) {
-      window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (heldRequest && heldRequest !== request) releaseRequest(heldRequest);
+    if (request?.value) {
+      heldRequest = request;
+      scheduleExpiry(request, request.until);
     }
-  }, []);
+    if (window.location.search) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [request]);
   const [clickGuard] = useState(() => createClickSwapGuard());
 
   const onSessionExpired = useCallback(() => setSessionLost(true), []);
   const formatMessage = useFormatMessage();
 
-  if (requestId === null) {
+  if (request === null || request.value === null) {
     return (
       <ConsentShell clickGuard={clickGuard}>
         <ConsentEndCard
@@ -228,7 +282,7 @@ export function OAuthConsentRoute({
     <ConsentShell clickGuard={clickGuard}>
       <ConsentBody
         session={session}
-        requestId={requestId}
+        request={request}
         onSessionExpired={onSessionExpired}
         onSwitchAccount={onSessionExpired}
       />
@@ -507,12 +561,12 @@ function ConsentLoginCard({
 
 function ConsentBody({
   session,
-  requestId,
+  request,
   onSessionExpired,
   onSwitchAccount,
 }: {
   session: LoginResponse;
-  requestId: string;
+  request: PendingRequest;
   onSessionExpired: () => void;
   onSwitchAccount: () => void;
 }) {
@@ -542,15 +596,21 @@ function ConsentBody({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const detailsRef = useRef<HTMLDivElement>(null);
   const decided = useRef(false);
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   function handleDecisionError(action: "approve" | "deny", error: unknown) {
     const outcome = classifyOauthDecisionError(formatMessage, action, error);
     if (outcome.kind === "session-expired") {
-      onSessionExpired();
+      if (active.current) onSessionExpired();
       return;
     }
     if (outcome.kind === "terminal") {
       decided.current = true;
+      if (outcome.terminal === "already-decided") releaseRequest(request);
       setDecisionTerminal(outcome.terminal);
       return;
     }
@@ -564,11 +624,13 @@ function ConsentBody({
     setFailure(outcome.message);
   }
 
+  // 새 계정에서는 항상 다시 읽고, 쿼리 키에도 일회용 값을 싣지 않는다.
+  const previewId = useId();
   const preview = useQuery({
-    queryKey: ["oauth-consent", "preview", workspaceId, requestId],
+    queryKey: ["oauth-consent", "preview", workspaceId, session.member.id, previewId],
     queryFn: async () =>
       parseOauthConsentPreview(
-        await previewHostedOauthConsent(workspaceId, requestId)
+        await previewHostedOauthConsent(workspaceId, requestValue(request))
       ),
     retry: false,
     gcTime: 0,
@@ -589,11 +651,18 @@ function ConsentBody({
     }
   }, [data]);
 
-  useEffect(() => {
-    if (data === null) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [data]);
+  useLayoutEffect(() => {
+    if (!data) return;
+    scheduleExpiry(request, data.expiresAtMs);
+    const tick = () => setNowMs(Date.now());
+    tick();
+    const expiry = window.setTimeout(tick, Math.max(0, request.until - Date.now()));
+    const timer = window.setInterval(tick, 30_000);
+    return () => {
+      window.clearTimeout(expiry);
+      window.clearInterval(timer);
+    };
+  }, [data, request]);
 
   const previewError = preview.isError ? preview.error : null;
   useEffect(() => {
@@ -648,7 +717,10 @@ function ConsentBody({
   }, [detailsOpen]);
 
   function finishDecision(outcome: "approve" | "deny", redirectTo: string) {
-    if (decided.current) return;
+    if (decided.current || heldRequest !== request) return;
+    releaseRequest(request);
+    // 요청을 보낸 뒤 계정이 바뀌었으면 앞 계정의 복귀 주소를 따라가지 않는다.
+    if (!active.current) return;
     decided.current = true;
     setReturningOutcome(outcome);
     window.location.replace(redirectTo);
@@ -658,7 +730,7 @@ function ConsentBody({
     mutationFn: async () => {
       if (data === null || connectionId === null) throw new Error("no selection");
       const body = buildOauthApprove(
-        requestId,
+        requestValue(request),
         connectionId,
         data.requestedScopes,
         scopeSelection,
@@ -680,7 +752,7 @@ function ConsentBody({
       return parseOauthDecision(
         await denyHostedOauthConsent(
           workspaceId,
-          buildOauthDeny(requestId, connectionId)
+          buildOauthDeny(requestValue(request), connectionId)
         ),
         { connectionId }
       );
@@ -694,9 +766,10 @@ function ConsentBody({
   const redirectHost = data !== null ? oauthRedirectHost(data.redirectUri) : "";
   const hostJosa = redirectHost.endsWith(".com") ? "final" : directionFinalFlag(redirectHost);
   const workspaceName =
-    workspace.data?.name ??
+    boundedLabel(cleanName(workspace.data?.name ?? "")) ||
     formatMessage("hostedAgents.oauthConsent.workspaceFallback");
 
+  const accountName = boundedLabel(cleanName(session.member.displayName));
   const faces = selectedCandidate ? [selectedCandidate] : data?.candidates.slice(0, 2) ?? [];
   const workspaceTile = (
     <span className="grid size-objet-medium place-items-center rounded-agent-face bg-surface-muted text-title font-bold">
@@ -719,10 +792,10 @@ function ConsentBody({
   const account = (
     <span className="flex min-w-0 max-w-full items-center gap-1 text-meta text-ink-muted">
       <span className="grid size-thread-face shrink-0 place-items-center rounded-full bg-surface-muted" aria-hidden="true">
-        {avatarInitial(session.member.displayName)}
+        {avatarInitial(accountName)}
       </span>
       <span className="truncate">{formatMessage("hostedAgents.oauthConsent.signedInAs", {
-        name: session.member.displayName, nameJosa: directionFinalFlag(session.member.displayName),
+        name: isolateName(accountName), nameJosa: directionFinalFlag(accountName),
       })}</span>
     </span>
   );
@@ -735,6 +808,14 @@ function ConsentBody({
     data,
     nowMs,
   });
+
+  // 로그인 요청이 오래 걸려도 결정 단추가 실제로 나타난 때부터 센다.
+  const decisionReadyAt = useRef(0);
+  useLayoutEffect(() => {
+    if (screen.kind === "form" && !busy) {
+      decisionReadyAt.current = performance.now() + CLICK_SWAP_GUARD_MS;
+    }
+  }, [screen.kind, busy]);
 
   switch (screen.kind) {
     case "loading":
@@ -829,7 +910,7 @@ function ConsentBody({
             toChatGpt
               ? formatMessage("hostedAgents.dots.consentNoConnection")
               : formatMessage("hostedAgents.oauthConsent.noCandidateDetail", {
-                  workspace: workspaceName,
+                  workspace: isolateName(workspaceName),
                 })
           }
           action={
@@ -842,7 +923,7 @@ function ConsentBody({
               }}
             >
               {formatMessage("hostedAgents.oauthConsent.openWorkspace", {
-                workspace: workspaceName,
+                workspace: isolateName(workspaceName),
               })}
             </Button>
           }
@@ -900,7 +981,6 @@ function ConsentBody({
     : formatMessage("hostedAgents.oauthConsent.timeLeft", { minutes });
 
   const selectedChannels = approvableChannelIds(channelInputs, channelSelection);
-  const approvableCount = channelChoices.filter((choice) => !choice.disabled).length;
   const decideState = {
     connectionId,
     offline,
@@ -908,13 +988,8 @@ function ConsentBody({
     decided: decided.current,
   };
   const canDecide = oauthCanDecide(decideState);
-  const canApprove = oauthCanApprove({
-    ...decideState,
-    selectedChannelCount: selectedChannels.length,
-  });
-
   const needsCandidatePick = data.candidates.length > 1;
-  const activeAgentName = data.candidates[0].agentDisplayName;
+  const activeAgentName = hostedAgentFactLabel(cleanName(data.candidates[0].agentDisplayName));
   const visibleChannelChoices = channelsExpanded
     ? channelChoices
     : channelChoices.filter(
@@ -949,25 +1024,23 @@ function ConsentBody({
   const waiting = rosterQuery.isPending || channelsQuery.isPending;
   const channelHint = lockedReason ?? (waiting
     ? formatMessage("hostedAgents.oauthConsent.channelsLoading")
-    : approvableCount === 0
-      ? formatMessage("hostedAgents.wizard.noChannels")
-      : selectedChannels.length === 0
-        ? formatMessage("hostedAgents.oauthConsent.pickChannel")
-        : null);
+    : selectedChannels.length === 0
+      ? formatMessage("hostedAgents.oauthConsent.pickChannel")
+      : null);
 
   return (
     <Card className="flex max-h-full w-full max-w-pane-command flex-col overflow-y-auto break-keep wrap-anywhere shadow-lg" data-testid="oauth-consent-card">
-      <div className="min-h-control-lg overflow-y-auto px-4 pt-6 sm:px-6" data-testid="oauth-consent-scroll">
-        <header className="flex flex-col items-center gap-2 text-center">
+      <div className={cn("min-h-control-lg overflow-y-auto px-4 pt-4 sm:px-6", !needsCandidatePick && "sm:pt-6")} data-testid="oauth-consent-scroll">
+        <header className={cn("flex flex-col items-center gap-1 text-center", !needsCandidatePick && "sm:gap-2")}>
           {identity}
           <h1 className={titleClass} data-testid="oauth-consent-title">
             {needsCandidatePick
-              ? formatMessage("hostedAgents.oauthConsent.headlineTwo", { workspace: workspaceName })
+              ? formatMessage("hostedAgents.oauthConsent.headlineTwo", { workspace: isolateName(workspaceName) })
               : formatMessage("hostedAgents.oauthConsent.headlineSingle", {
-                  agent: activeAgentName, agentJosa: josaFinalFlag(activeAgentName), workspace: workspaceName,
+                  agent: isolateName(activeAgentName), agentJosa: josaFinalFlag(activeAgentName), workspace: isolateName(workspaceName),
                 })}
           </h1>
-          <p className="flex max-w-full items-center gap-1 text-label font-semibold"
+          <p role="group" className="flex max-w-full items-center gap-1 text-label font-semibold"
             data-testid="oauth-consent-host"
             aria-label={formatMessage("hostedAgents.oauthConsent.verifiedHost", { host: redirectHost })}>
             <CheckCircle2 className="size-4 shrink-0 text-ok" aria-hidden="true" />
@@ -992,7 +1065,7 @@ function ConsentBody({
                     }}>
                     {face(candidate, true)}
                     <span className="flex min-w-0 flex-1 flex-col text-label font-semibold">
-                      {candidate.agentDisplayName}
+                      <bdi>{hostedAgentFactLabel(cleanName(candidate.agentDisplayName))}</bdi>
                       <span className="text-meta font-normal text-ink-muted">
                         {age < 1 ? formatMessage("hostedAgents.oauthConsent.candidateJustNow")
                           : formatMessage("hostedAgents.oauthConsent.candidateAgo", { minutes: age })}
@@ -1010,7 +1083,7 @@ function ConsentBody({
           </fieldset>
         )}
 
-        <ul className="my-4 grid gap-2 text-body" data-testid="oauth-consent-capabilities">
+        <ul className={cn("my-3 grid gap-1 text-body", !needsCandidatePick && "sm:my-4 sm:gap-2")} data-testid="oauth-consent-capabilities">
           {capabilities.map((cap) => (
             <li key={cap.id} className={cn("flex gap-2", !cap.active && "text-ink-muted")}
               data-capability={cap.id} data-active={cap.active}>
@@ -1057,7 +1130,7 @@ function ConsentBody({
           )}
         </fieldset>
 
-        <div ref={detailsRef} className="py-2">
+        <div ref={detailsRef} className={cn("py-1", !needsCandidatePick && "sm:py-2")}>
           <Button type="button" variant="ghost" size="sm" className="-ml-3"
             aria-expanded={detailsOpen} aria-controls="oauth-consent-details"
             data-testid="oauth-details-toggle" onClick={() => setDetailsOpen(!detailsOpen)}>
@@ -1072,7 +1145,9 @@ function ConsentBody({
                 <div key={choice.id} className="flex items-center gap-3 border-b border-line py-3">
                   <div className="flex-1">
                     <p id={choice.id} className="text-label font-semibold">{formatMessage(choice.labelKey)}</p>
-                    <p id={choice.id + "-detail"} className={hintClass}>{formatMessage(choice.detailKey)}</p>
+                    <p id={choice.id + "-detail"} className={hintClass}>
+                      {formatMessage(choice.id === "messages:read" ? "hostedAgents.oauthConsent.pastDetail" : choice.detailKey)}
+                    </p>
                   </div>
                   <Switch checked={approvedScopes.includes(choice.id)} disabled={choice.required || busy}
                     labelledBy={choice.id} describedBy={choice.id + "-detail"} testId={`oauth-scope-${choice.id}`}
@@ -1096,7 +1171,7 @@ function ConsentBody({
         </div>
       </div>
 
-      <footer className={cn("grid shrink-0 gap-2 px-4 py-3 text-center text-meta text-ink-muted sm:px-6", detailsOpen && "border-t border-line")}>
+      <footer className={cn("grid shrink-0 gap-1 px-4 py-2 text-center text-meta text-ink-muted sm:px-6", !needsCandidatePick && "sm:gap-2 sm:py-3", detailsOpen && "border-t border-line")}>
         {offline && <InlineBanner variant="band" tone="warn" testId="oauth-consent-offline"
           message={formatMessage("hostedAgents.oauthConsent.offlineNote")} />}
         {failure && <InlineBanner variant="band" tone="error" testId="oauth-consent-failure" message={failure} />}
@@ -1117,16 +1192,16 @@ function ConsentBody({
         <ButtonRow className="grid grid-cols-2">
           <Button type="button" variant="secondary" disabled={!canDecide} busy={deny.isPending}
             data-testid="oauth-consent-deny" onClick={() => {
-              if (!canDecide || decided.current) return;
+              if (!canDecide || decided.current || performance.now() < decisionReadyAt.current) return;
               setFailure(null);
               deny.mutate();
             }}>
             {deny.isPending ? formatMessage("hostedAgents.oauthConsent.denyBusy") : formatMessage("hostedAgents.oauthConsent.deny")}
           </Button>
-          <Button type="button" disabled={!canApprove} busy={approve.isPending}
+          <Button type="button" disabled={!canDecide} busy={approve.isPending}
             aria-describedby={channelHint ? "oauth-consent-channel-hint" : undefined}
             data-testid="oauth-consent-approve" onClick={() => {
-              if (!canApprove || decided.current) return;
+              if (!canDecide || decided.current || performance.now() < decisionReadyAt.current) return;
               setFailure(null);
               approve.mutate();
             }}>
@@ -1148,7 +1223,7 @@ function ConsentBody({
   function face(candidate: OauthConsentCandidate, small = false) {
     const member = memberFor(directory, candidate.agentMemberId) ?? fallbackAgentMember(candidate, workspaceId);
     const fallback = <MemberAvatar member={member} size={small ? "md" : "xl"} className={small ? "size-8" : "size-objet-medium"} />;
-    if (!toChatGpt) return fallback;
+    if (!toChatGpt || data?.candidates.length !== 1) return fallback;
     return (
       <span aria-hidden="true" className={cn("block shrink-0 overflow-hidden rounded-agent-face", AGENT_BRAND_SURFACE.dots, small ? "size-8" : "size-objet-medium")}>
         <AgentBrandFace brand="dots" fallback={fallback} />

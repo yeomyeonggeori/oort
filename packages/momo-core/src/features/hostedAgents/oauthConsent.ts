@@ -118,13 +118,14 @@ export function oauthReturnsToChatGptApp(preview: OauthConsentPreview): boolean 
 }
 
 /**
- * 승인 뒤 돌아갈 주소에서 호스트만 꺼낸다(예: `chatgpt.com`).
- * 운영자가 등록한 값(규율 3)이라 첫 화면에서는 이 호스트만 보여 주고, 온전한 주소 넷은 「자세히」에 둔다.
+ * 승인 뒤 돌아갈 주소에서 호스트를 꺼낸다(예: `chatgpt.com`).
+ * HTTPS가 아니면 프로토콜을 함께 보여 준다. 온전한 주소 넷은 「자세히」에 둔다.
  */
 export function oauthRedirectHost(redirectUri: string): string {
   try {
     const parsed = new URL(redirectUri);
-    return parsed.host || redirectUri;
+    if (!parsed.host) return redirectUri;
+    return parsed.protocol === "https:" ? parsed.host : `${parsed.protocol}//${parsed.host}`;
   } catch {
     return redirectUri;
   }
@@ -163,45 +164,37 @@ export function oauthConsentCapabilities(
   const on = new Set(approvedScopes);
   const notify = on.has("agent:inbox:read");
   const own = on.has("agent:jobs:read");
-  const answer = on.has("agent:runs:callback");
-  const callSummary: OauthCapabilitySummary =
-    notify && own && answer
-      ? { id: "call", key: "hostedAgents.oauthConsent.capCallFull", active: true, scopes: CALL_CAPABILITY_SCOPES }
-      : notify && own
-        ? { id: "call", key: "hostedAgents.oauthConsent.capCallReadOnly", active: true, scopes: CALL_CAPABILITY_SCOPES }
-        : notify && answer
-          ? { id: "call", key: "hostedAgents.oauthConsent.capCallNotifyNoRead", active: true, scopes: CALL_CAPABILITY_SCOPES }
-          : own && answer
-            ? { id: "call", key: "hostedAgents.oauthConsent.capCallNoNotify", active: true, scopes: CALL_CAPABILITY_SCOPES }
-            : notify
-              ? { id: "call", key: "hostedAgents.oauthConsent.capCallNotifyOnly", active: true, scopes: CALL_CAPABILITY_SCOPES }
-              : own
-                ? { id: "call", key: "hostedAgents.oauthConsent.capCallOwnOnly", active: true, scopes: CALL_CAPABILITY_SCOPES }
-                : answer
-                  ? { id: "call", key: "hostedAgents.oauthConsent.capCallAnswerOnly", active: false, scopes: CALL_CAPABILITY_SCOPES }
-                  : { id: "call", key: "hostedAgents.oauthConsent.capCallNone", active: false, scopes: CALL_CAPABILITY_SCOPES };
-
-  const pastSummary: OauthCapabilitySummary = on.has("messages:read")
-    ? { id: "past", key: "hostedAgents.oauthConsent.capPastOn", active: true, scopes: PAST_CAPABILITY_SCOPES }
-    : { id: "past", key: "hostedAgents.oauthConsent.capPastOff", active: false, scopes: PAST_CAPABILITY_SCOPES };
-
+  // 가져올 일이 없으면 callback만으로는 답을 올리지 못한다.
+  const reply = own && on.has("agent:runs:callback");
+  const callKey = notify
+    ? reply ? "hostedAgents.oauthConsent.capCallFull"
+      : own ? "hostedAgents.oauthConsent.capCallReadOnly"
+      : "hostedAgents.oauthConsent.capCallNotifyOnly"
+    : reply ? "hostedAgents.oauthConsent.capCallNoNotify"
+      : own ? "hostedAgents.oauthConsent.capCallOwnOnly"
+      : "hostedAgents.oauthConsent.capCallNone";
+  const past = on.has("messages:read");
   const write = on.has("messages:write");
   const propose = on.has("workspace:propose");
   const initiate = on.has("workspace:initiate");
-  const makeSummary: OauthCapabilitySummary =
-    write && propose
-      ? { id: "make", key: "hostedAgents.oauthConsent.capMakeFull", active: true, scopes: MAKE_CAPABILITY_SCOPES }
-      : write && initiate
-        ? { id: "make", key: "hostedAgents.oauthConsent.capMakeWriteInit", active: true, scopes: MAKE_CAPABILITY_SCOPES }
-        : write
-          ? { id: "make", key: "hostedAgents.oauthConsent.capMakeWriteOnly", active: true, scopes: MAKE_CAPABILITY_SCOPES }
-          : propose
-            ? { id: "make", key: "hostedAgents.oauthConsent.capMakeProposeOnly", active: true, scopes: MAKE_CAPABILITY_SCOPES }
-            : initiate
-              ? { id: "make", key: "hostedAgents.oauthConsent.capMakeInitOnly", active: true, scopes: MAKE_CAPABILITY_SCOPES }
-              : { id: "make", key: "hostedAgents.oauthConsent.capMakeNone", active: false, scopes: MAKE_CAPABILITY_SCOPES };
+  const makeKey = write
+    ? propose
+      ? initiate ? "hostedAgents.oauthConsent.capMakeFull" : "hostedAgents.oauthConsent.capMakeWritePropose"
+      : initiate ? "hostedAgents.oauthConsent.capMakeWriteInit" : "hostedAgents.oauthConsent.capMakeWriteOnly"
+    : propose
+      ? initiate ? "hostedAgents.oauthConsent.capMakeProposeInit" : "hostedAgents.oauthConsent.capMakeProposeOnly"
+      : initiate ? "hostedAgents.oauthConsent.capMakeInitOnly" : "hostedAgents.oauthConsent.capMakeNone";
 
-  return [callSummary, pastSummary, makeSummary];
+  return [
+    { id: "call", key: callKey, active: notify || own, scopes: CALL_CAPABILITY_SCOPES },
+    {
+      id: "past",
+      key: past ? "hostedAgents.oauthConsent.capPastOn" : "hostedAgents.oauthConsent.capPastOff",
+      active: past,
+      scopes: PAST_CAPABILITY_SCOPES,
+    },
+    { id: "make", key: makeKey, active: write || propose || initiate, scopes: MAKE_CAPABILITY_SCOPES },
+  ];
 }
 
 /** 요청한 scope 중 이 빌드가 이름을 아는 것만, 정규 순서로, 중복 없이. */
@@ -682,13 +675,6 @@ export function oauthCanDecide(input: OauthDecideEnablement): boolean {
     !input.busy &&
     !input.decided
   );
-}
-
-/** 승인은 채널을 하나 이상 고른 뒤에만 열린다. 거부는 채널 없이도 가능하다(`oauthCanDecide`). */
-export function oauthCanApprove(
-  input: OauthDecideEnablement & { selectedChannelCount: number }
-): boolean {
-  return oauthCanDecide(input) && input.selectedChannelCount > 0;
 }
 
 // ---- 화면이 이름을 짓지 않는 사실들 -----------------------------------------
