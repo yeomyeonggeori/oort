@@ -28,6 +28,14 @@ export const catalog: MessageCatalog = {
       "type": 5,
       "value": "reason",
       "options": {
+        "declined": {
+          "value": [
+            {
+              "type": 0,
+              "value": "请求被拒绝了。一天后可以再次请求。"
+            }
+          ]
+        },
         "limit": {
           "value": [
             {

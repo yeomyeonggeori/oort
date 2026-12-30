@@ -7,9 +7,9 @@
 
 배포는 Vercel 프로젝트 oort 가 저장소 루트에서 이 스크립트를 돌리고 clients/site/dist 를 올린다(설치 명령·프레임워크 없음).
 
-src/index.html(모양 src/home.css · src/flat.css, 움직임 src/home.js) 하나에 언어별 문구(i18n/<lang>.json)와 값(values.json)을 채워 언어마다 정적 페이지를 만든다.
+src/index.html과 src/make.html에 언어별 문구(i18n/<lang>.json)와 값(values.json)을 채워 언어마다 정적 페이지를 만든다.
 문서는 docs/<lang>/<쪽>.md(ko·en)를 아래 「문서 마크다운」 문법만으로 HTML 로 바꿔 src/docs.html 틀에 채운다(/docs/...).
-CSS·스크립트는 페이지 안에 담는다(요청 하나). 다음 중 하나라도 있으면 빌드가 실패한다(exit 1):
+설치 안내 CSS만 따로 받고 나머지 CSS와 스크립트는 페이지 안에 담는다. 다음 중 하나라도 있으면 빌드가 실패한다(exit 1):
   - 어느 언어에 키가 빠졌거나 남는 키가 있다(기준: 모든 언어 키의 합집합) · 값이 비었다
   - 문구에 줄표(U+2014, U+2013)가 있다(디자인 규칙)
   - 구절 힌트(|)가 PHRASE_LANGS 밖 언어에 있거나, 속성·<title> 안에 들어가는 키에 있다
@@ -45,6 +45,10 @@ APP_LANGS = {"ko", "en"}  # 앱 화면이 나오는 언어. 나머지 언어 페
 # 앱이 나오지 않는 언어의 페이지에는 「앱은 한국어와 영어로 나와요」 한 줄을 단다.
 SHOT_STATES = ["work", "turn", "done"]  # 앱 화면 셋(scripts/capture-app.mjs): 진행 · 그다음(한국어는 승인 물음) · 완료. 처음에는 가운데 것이 보인다.
 INSTALL_LINES = "git clone https://github.com/yeomyeonggeori/oort.git\ncd oort && scripts/self_host_env.sh"
+AGENT_PROMPT = """On this machine, under this user's account only: read
+https://raw.githubusercontent.com/yeomyeonggeori/oort/main/docs/SELF_HOST_AGENT.md
+and follow its §0 contract to install oort.
+Report done only when `scripts/oort doctor` is PASS."""
 ROOT_LANG = "en"  # 루트(/)는 영어 페이지이고, 첫 방문이면 브라우저 언어로 옮긴다.
 VALUE_KEYS = ["DMG_ARM_URL", "DMG_X64_URL", "VERSION", "MIN_MACOS", "WEB_URL", "SITE_HOST"]
 STORE_KEY = "oort.site.lang"
@@ -137,7 +141,7 @@ def esc(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-def root_redirect():
+def root_redirect(suffix):
     # 루트에서만 돈다: 고른 언어 → 브라우저 언어 → 그대로(영어). 언어 페이지는 옮기지 않는다.
     langs = json.dumps(LANGS)
     return (
@@ -148,7 +152,7 @@ def root_redirect():
         "if(x.indexOf(\"ko\")==0)s=\"ko\";else if(x.indexOf(\"ja\")==0)s=\"ja\";"
         "else if(x.indexOf(\"zh\")==0)s=/hant|-tw|-hk|-mo/.test(x)?\"zh-Hant\":\"zh-Hans\";"
         "else if(x.indexOf(\"es\")==0)s=\"es\";else if(x.indexOf(\"fr\")==0)s=\"fr\";else if(x.indexOf(\"en\")==0)s=\"en\";}}"
-        "if(s)location.replace(s+\"/\"+location.hash)})();</script>"
+        "if(s)location.replace(\"/\"+s+\"/" + suffix + "\"+location.hash)})();</script>"
     )
 
 
@@ -157,54 +161,52 @@ def docs_lang_for(lang):
     return lang if lang in DOCS_LANGS else DOCS_ROOT_LANG
 
 
-def render(lang, is_root, template, cats, values, parts, shot_size):
+def render(lang, is_root, template, cats, values, parts, shot_size, make=False):
     t = cats[lang]
-    base = "" if is_root else "../"
+    suffix = "make/" if make else ""
     host = values["SITE_HOST"]
-    hreflang = [f'<link rel="alternate" hreflang="{code}" href="https://{host}/{code}/">' for code in LANGS]
-    hreflang.append(f'<link rel="alternate" hreflang="x-default" href="https://{host}/">')
-    items, foot = [], []
+    hreflang = [f'<link rel="alternate" hreflang="{code}" href="https://{host}/{code}/{suffix}">' for code in LANGS]
+    hreflang.append(f'<link rel="alternate" hreflang="x-default" href="https://{host}/{suffix}">')
+    items = []
     for code in LANGS:
         cur = ' aria-current="page"' if code == lang else ""
         name = esc(cats[code]["lang_name"])
-        attrs = f'href="{base}{code}/" hreflang="{code}" lang="{code}" data-lang="{code}"{cur}'
-        items.append(f'        <li><a {attrs}>{name}<svg class="i tick" aria-hidden="true"><use href="#i-check"/></svg></a></li>')
-        foot.append(f"    <a {attrs}>{name}</a>")
+        attrs = f'href="/{code}/{suffix}" hreflang="{code}" lang="{code}" data-lang="{code}"{cur}'
+        items.append(f'<li><a {attrs}>{name}</a></li>')
     shot = lang if lang in APP_LANGS else "en"
     note = "" if lang in APP_LANGS else "{{t.app_lang_note}} "
     shots = []
     for state in SHOT_STATES:
         on = ' class="on"' if state == "turn" else ""
-        name = f"{base}assets/app-{shot}-{state}"
+        name = f"/assets/app-{shot}-{state}"
         shots.append(
             f'          <picture{on}><source media="(prefers-color-scheme: dark)" srcset="{name}-dark.webp">'
             f'<img src="{name}-light.webp" width="{shot_size["width"]}" height="{shot_size["height"]}" alt="" loading="lazy" decoding="async"></picture>'
         )
-    page = template
+    page = "\n".join(line.strip() for line in template.splitlines())
     fills = {
         "{{lang}}": lang,
         "{{hreflang}}": "\n".join(hreflang),
-        "{{root_redirect}}": root_redirect() if is_root else "",
+        "{{root_redirect}}": root_redirect(suffix) if is_root else "",
         "{{lang_items}}": "\n".join(items),
-        "{{foot_langs}}": "\n".join(foot),
         "{{app_lang_note}}": note,
         "{{docs_lang}}": docs_lang_for(lang),
         "{{shots}}": "\n".join(shots),
         "{{repo}}": REPO_WEB,
         "{{install_html}}": esc(INSTALL_LINES).replace("/", "/<wbr>"),  # 좁은 폭에서 주소가 / 뒤에서만 갈리게
-        "{{install_attr}}": esc(INSTALL_LINES).replace("\n", "&#10;"),
-        "{{css}}": parts["home_css"],
+        "{{agent_html}}": esc(AGENT_PROMPT).replace("/", "/<wbr>"),
+        "{{still}}": shots[SHOT_STATES.index("turn")],
+        "{{labels}}": json.dumps({k[5:]: esc(v) for k, v in t.items() if k.startswith("make_")}, ensure_ascii=False),
+        "{{css}}": parts["make_css" if make else "home_css"],
         "{{flat}}": parts["flat_css"],
-        "{{sky.html}}": parts["sky_html"],
-        "{{word.svg}}": parts["word_svg"],
+        "{{word.svg}}": parts["word_svg"].replace('<svg ', '<svg id="word" '),
         "{{js}}": parts["js"],
-        "{{home}}": parts["home_js"],
+        "{{home}}": parts["make_js" if make else "home_js"],
     }
     for k, v in fills.items():
         page = page.replace(k, v)
     page = re.sub(r"\{\{t\.([a-z0-9_]+)\}\}", lambda m: esc(t[m.group(1)]).replace(PHRASE_MARK, "<wbr>") if m.group(1) in t else m.group(0), page)
     page = re.sub(r"\{\{v\.([A-Z0-9_]+)\}\}", lambda m: esc(values[m.group(1)]) if m.group(1) in values else m.group(0), page)
-    page = page.replace("{{b}}", base)
     left = sorted(set(re.findall(r"\{\{[^{}]*\}\}", page)))
     if left:
         fail(f"{'/' if is_root else lang}: 채우지 못한 자리 {', '.join(left)}")
@@ -787,15 +789,18 @@ def main(argv):
     if "--docs-src" in argv:
         docs_src = Path(argv[argv.index("--docs-src") + 1]).resolve()
     values = load_values()
-    template = (HERE / "src" / "index.html").read_text(encoding="utf-8")
-    cats = load_catalogs(template)
+    prefs = (HERE / "src" / "prefs.html").read_text(encoding="utf-8")
+    templates = [(HERE / "src" / name).read_text(encoding="utf-8").replace("{{prefs}}", prefs)
+                 for name in ("index.html", "make.html")]
+    cats = load_catalogs("\n".join(templates))
     shot_size = load_json(HERE / "assets" / "app-shots.json")
     site_css = strip_css((HERE / "src" / "site.css").read_text(encoding="utf-8"))
     parts = {
         "home_css": strip_css((HERE / "src" / "home.css").read_text(encoding="utf-8")),
         "flat_css": strip_css((HERE / "src" / "flat.css").read_text(encoding="utf-8")),
         "home_js": strip_js((HERE / "src" / "home.js").read_text(encoding="utf-8")),
-        "sky_html": (HERE / "src" / "sky.html").read_text(encoding="utf-8").strip(),
+        "make_css": strip_css((HERE / "src" / "make.css").read_text(encoding="utf-8")),
+        "make_js": strip_js((HERE / "src" / "make.js").read_text(encoding="utf-8")),
         "word_svg": (HERE / "src" / "word.svg").read_text(encoding="utf-8").strip(),
         "docs_css": site_css + "\n" + strip_css((HERE / "src" / "docs.css").read_text(encoding="utf-8")),
         "js": strip_js((HERE / "src" / "site.js").read_text(encoding="utf-8")),
@@ -808,13 +813,19 @@ def main(argv):
         else:
             child.unlink()
     shutil.copytree(HERE / "assets", out / "assets", ignore=shutil.ignore_patterns("*.json", ".DS_Store"))
+    # 만들기 시안과 바이트까지 같은 스프라이트. 내려받기 페이지에서는 요청하지 않는다.
+    sprites = REPO / "clients/mobile/src/design/brand/cometto-motion"
+    for name in ("idle", "curious", "greeting", "surprised", "tap"):
+        shutil.copyfile(sprites / f"{name}.webp", out / "assets" / f"{name}.webp")
     # M7-S 전까지 팀 한정: 검색 엔진은 모든 경로를 읽지 않는다(페이지마다 noindex 도 있다).
     (out / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
 
     pages = [(ROOT_LANG, True, out / "index.html")] + [(lang, False, out / lang / "index.html") for lang in LANGS]
     report = []
+    pages += [(lang, root, path.parent / "make" / "index.html") for lang, root, path in pages]
     for lang, is_root, path in pages:
-        html = render(lang, is_root, template, cats, values, parts, shot_size)
+        make = path.parent.name == "make"
+        html = render(lang, is_root, templates[int(make)], cats, values, parts, shot_size, make)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(html, encoding="utf-8")
         report.append((path.relative_to(out).as_posix(), len(html.encode("utf-8"))))

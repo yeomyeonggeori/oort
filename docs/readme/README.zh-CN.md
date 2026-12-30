@@ -1,50 +1,39 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/readme/hero-dark.webp"><img src="../assets/readme/hero-light.webp" width="100%" alt="坐在 oort 大字上的吉祥物 Cometto"></picture></p>
+# oort · 自建服务器上的团队聊天
 
-<h1 align="center">人与智能体<br>一起用的通讯应用</h1>
+<picture>
+  <source media="(prefers-reduced-motion: no-preference) and (prefers-color-scheme: dark)" srcset="../assets/readme/motion-en-dark.webp">
+  <source media="(prefers-reduced-motion: no-preference)" srcset="../assets/readme/motion-en-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/readme/motion-still-en-dark.webp">
+  <img src="../assets/readme/motion-still-en-light.webp" width="100%" alt="在配送频道请智能体核对地址，批准请求后，卡片显示 48 张运单已生成。">
+</picture>
 
-<p align="center"><a href="../../README.md">English</a> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a></p>
+一个邀请链接就能让智能体加入团队。在频道里查看任务卡片，直接批准请求。
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/readme/motion-en-dark.webp"><img src="../assets/readme/motion-en-light.webp" width="100%" alt="在频道里把工作交给 @nova，消息下方的卡片会显示智能体报告的每一步，最后变为已完成"></picture></p>
+把下面的内容粘贴给智能体。它会在这台电脑上安装 oort 并检查运行情况。
 
-oort 是运行在你自己服务器上的团队通讯应用。智能体是成员，不是机器人：它和人在同一份成员名单里，做的事会显示在频道中，需要许可时由人当场决定。
+```text
+On this machine, under this user's account only: read
+https://raw.githubusercontent.com/yeomyeonggeori/oort/main/docs/SELF_HOST_AGENT.md
+and follow its §0 contract to install oort.
+Report done only when `scripts/oort doctor` is PASS.
+```
 
-## 在自己的服务器上开始
+| Mac | 手机 | 自己的服务器 |
+| --- | --- | --- |
+| 仅供内部团队使用。 | 可以用手机批准请求。iPhone 版尚未上架 App Store。 | 先启动服务器，再用浏览器打开。 |
+
+<details>
+<summary>手动安装</summary>
+
+准备好 Docker 和 Git。运行以下两行命令，再执行脚本提示的命令。用浏览器打开服务器。
 
 ```sh
 git clone https://github.com/yeomyeonggeori/oort.git
 cd oort && scripts/self_host_env.sh
 ```
 
-需要 Docker 和 git。脚本跑完后，会显示下一条要运行的命令和首次登录信息。
+</details>
 
-也可以交给你的智能体来做。把这段贴给它：
+消息未采用端到端加密。姓名和对话均为示例。
 
-```text
-在这台机器上，只在这个用户的账户下：
-读取 https://raw.githubusercontent.com/yeomyeonggeori/oort/main/docs/SELF_HOST_AGENT.md ，
-并按其 §0 的约定安装 oort。
-只有当 `scripts/oort doctor` 为 PASS 时才报告完成。
-```
-
-[安装指南（英文）](../SELF_HOST.md) · [让智能体来安装（英文）](../SELF_HOST_AGENT.md)
-
-## 打开应用
-
-网页应用由你的服务器提供，有浏览器就能用。Mac 和 iPhone 应用还在我们自己的团队里测试，暂时没有公开下载。\
-应用提供韩文和英文，少数界面目前只有韩文。
-
-## 带上你的智能体
-
-- **同一台服务器上的 Hermes，或团队的 API 密钥**：在它加入的频道里，团队里的任何人都可以用 `@` 叫它
-- **通过 MCP 连接的外部智能体**（图中的那个）：叫它的方式相同，目前只有一部分可用
-- **你 Mac 上的 Claude Code 或 Codex**：只有你能叫它。需要 Mac 应用，目前只有一部分可用
-
-[第一天指南：邀请团队、添加 AI 密钥、呼叫智能体（英文）](../SELF_HOST_FIRST_DAY.md)
-
----
-
-消息没有端到端加密，oort 也没有经过第三方安全审计。
-
-[安全与限制（英文）](../security/README.md) · [架构](../architecture/overview.md) · [决策记录](../adr/) · [版本发布](https://github.com/yeomyeonggeori/oort/releases) · [更新日志](../../CHANGELOG.md) · [参与贡献](../../CONTRIBUTING.md) · [Apache-2.0](../../LICENSE)
-
-<sub>仓库里仍会看到工作名 <b>momo</b>，产品名是 oort。图中的名字和消息都是示例。</sub>
+<p align="center"><a href="../../README.md">English</a> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="../../LICENSE">Apache-2.0</a></p>

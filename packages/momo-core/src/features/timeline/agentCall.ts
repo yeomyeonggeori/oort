@@ -10,7 +10,8 @@ import { resolveApprovalStatus, type ApprovalStatus } from "./agentCardModel";
 // 1:1과 여럿의 대화에 에이전트를 부르는 요청 (ADR-0217, #8126). 상자를 만들지 않고, 사람이 들어오고 나갈 때의 줄과 같은 자리(대화 가운데)에
 // 작은 줄로 선다. 웹 · 맥 · 폰 · 인박스가 이 판정과 이 글을 함께 읽는다.
 //
-// 서버는 허락할 사람마다 카드를 한 장 남긴다. 한 부름의 카드들은 여기서 한 줄로 접고, 그 부름으로 들어왔다는 줄도 같은 말이라 함께 접는다.
+// 서버는 허락할 사람마다 카드를 한 장 남긴다. 한 부름의 카드들은 여기서 한 줄로 접고, 글 없이 불렀다는 줄과 그 부름으로 들어왔다는 줄도 같은 말이라 함께
+// 접는다.
 // =============================================================================
 
 export const AGENT_CALL_ACTION = "dm.agent.admit";
@@ -52,6 +53,8 @@ interface ParsedCard extends AgentCallCard {
   admissionId?: string;
   superseded: boolean;
   requestedBy?: string;
+  /** 서버가 카드에 적은 부른 사람. 글쓴이로 짐작한 것이 아니다. */
+  callerOnCard?: string;
   agentMemberId?: string;
   agentText?: string;
   agentHandle?: string;
@@ -86,6 +89,7 @@ function parseCard(message: Message): ParsedCard | null {
     admissionId,
     superseded: str(props, "superseded_by") !== undefined,
     requestedBy: str(props, "requested_by") ?? message.authorMemberId,
+    callerOnCard: str(props, "requested_by"),
     agentMemberId: str(props, "agent_member_id"),
     agentText: (named?.[1] ?? row).trim() || undefined,
     agentHandle: named?.[2],
@@ -104,13 +108,19 @@ export function agentCallRunId(message: Pick<Message, "type" | "props" | "state"
   return parsed?.runId ? parsed.runId.toLowerCase() : null;
 }
 
+interface Invited {
+  messageId: string;
+  agentMemberId: string;
+  actorMemberId?: string;
+}
+
 /** 글 없이 부른 요청 직전에 서버가 남긴 `agent_invited` 시스템 줄인가. */
-function invitedTrigger(message: Message): { agentMemberId: string; actorMemberId?: string } | undefined {
+function invitedTrigger(message: Message): Invited | undefined {
   if (message.type !== "system" || message.state === "deleted") return undefined;
   if (str(message.props, "kind") !== "agent_invited") return undefined;
   const agentMemberId = str(message.props, "agent_member_id");
   if (agentMemberId === undefined) return undefined;
-  return { agentMemberId, actorMemberId: str(message.props, "actor_member_id") ?? message.authorMemberId };
+  return { messageId: message.id, agentMemberId, actorMemberId: str(message.props, "actor_member_id") ?? message.authorMemberId };
 }
 
 /** 이 부름으로 들어왔다는 서버의 줄이면 들어온 에이전트의 id. */
@@ -136,6 +146,9 @@ const NO_CALLS: ReadonlyMap<string, AgentCall> = new Map();
  *
  * 들어왔다는 줄은 하나씩 짝짓는다: 내보낸 뒤 다시 들어온 줄까지 지우지 않게, 바로 앞의 같은 에이전트 부름 하나만 가져간다. 카드가 아직 안 읽힌
  * 옛 글이면 짝이 없으니 들어왔다는 줄이 그대로 선다.
+ *
+ * 글 없이 불렀다는 줄은 뒤에 오는 카드와 짝짓고, 그 카드의 줄이 대신 말한다. 다시 요청해서 빠진 카드(`superseded_by`)도 짝이다: 처음 줄은 위에
+ * 남아 있고, 부름은 새 줄이 말한다. 부른 사람을 적지 않은 옛 카드는 아무 줄도 가져가지 않는다.
  */
 export function foldAgentCalls<T extends Row>(items: T[], directory: Directory, viewerId: string | undefined): FoldedAgentCalls<T> {
   const groups = new Map<string, { cards: ParsedCard[]; joined: boolean; noMessage: boolean }>();
@@ -143,7 +156,20 @@ export function foldAgentCalls<T extends Row>(items: T[], directory: Directory, 
   /** 아직 짝이 없는 부름, 가장 가까운 것이 앞이다. */
   const open: { cards: ParsedCard[]; joined: boolean; noMessage: boolean }[] = [];
   /** 글 없이 부르기 직전에 서버가 쓴 `agent_invited` 시스템 줄(아직 부름 카드와 짝짓지 않은 것). */
-  const invited: { agentMemberId: string; actorMemberId?: string }[] = [];
+  const invited: Invited[] = [];
+  const invitedFor = (card: ParsedCard): number => {
+    const agentId = agentOf(card, directory)?.id ?? card.agentMemberId;
+    if (agentId === undefined) return -1;
+    return invited.findIndex(
+      (entry) =>
+        uuidEq(entry.agentMemberId, agentId) &&
+        (entry.actorMemberId === undefined || card.requestedBy === undefined || uuidEq(entry.actorMemberId, card.requestedBy))
+    );
+  };
+  /** 그 줄은 카드의 줄이 대신 말한다. */
+  const saidBy = (card: ParsedCard, line: Invited | undefined) => {
+    if (line !== undefined && card.callerOnCard !== undefined) drop.add(line.messageId);
+  };
   for (const item of items) {
     if (item.message === undefined || item.kind !== "message" || item.hidden?.open === false) continue;
     const inv = invitedTrigger(item.message);
@@ -154,21 +180,15 @@ export function foldAgentCalls<T extends Row>(items: T[], directory: Directory, 
     const card = parseCard(item.message);
     if (card !== null) {
       if (card.superseded) {
+        // 줄은 접되 짝은 새 카드에게 남겨 둔다: 새 줄도 글 없이 부른 요청이라고 말해야 한다.
+        saidBy(card, invited[invitedFor(card)]);
         drop.add(card.messageId);
         continue;
       }
       let group = groups.get(card.key);
       if (group === undefined) {
-        const agentId = agentOf(card, directory)?.id ?? card.agentMemberId;
-        const matched =
-          agentId === undefined
-            ? -1
-            : invited.findIndex(
-                (entry) =>
-                  uuidEq(entry.agentMemberId, agentId) &&
-                  (entry.actorMemberId === undefined || card.requestedBy === undefined || uuidEq(entry.actorMemberId, card.requestedBy))
-              );
-        if (matched >= 0) invited.splice(matched, 1);
+        const matched = invitedFor(card);
+        if (matched >= 0) saidBy(card, invited.splice(matched, 1)[0]);
         group = { cards: [], joined: false, noMessage: card.noMessage === true || matched >= 0 };
         groups.set(card.key, group);
         open.unshift(group);
@@ -373,6 +393,7 @@ export function agentCallDeadline(call: AgentCall): number | undefined {
 export function agentCallAgainFailure(error: unknown, formatMessage: FormatMessage): string | null {
   const reasons: Readonly<Record<string, string>> = {
     dm_agent_request_limit: "limit",
+    dm_agent_request_declined: "declined",
     dm_agent_call_deleted: "deleted",
     dm_agent_room_full: "full",
     dm_agent_not_callable: "agent",

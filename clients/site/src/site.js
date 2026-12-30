@@ -3,59 +3,66 @@
   "use strict";
   var KEY = "oort.site.lang";
 
-  // 칩: 단추 둘 가운데 하나. Chromium 이 알려 주는 architecture 만 믿고, 모르면 Apple Silicon 그대로다.
-  var main = document.getElementById("get-mac");
-  var chips = document.querySelectorAll("[data-chips] button");
-  function setChip(chip) {
-    if (!main) return;
-    main.setAttribute("href", main.getAttribute(chip === "x64" ? "data-x64" : "data-arm"));
-    for (var i = 0; i < chips.length; i++) chips[i].setAttribute("aria-pressed", chips[i].getAttribute("data-chip") === chip ? "true" : "false");
+  const mode = document.getElementById("mode");
+  if (mode) {
+    const root = document.documentElement;
+    const apply = dark => {
+      root.dataset.theme = dark ? "dark" : "light";
+      mode.setAttribute("aria-label", dark ? mode.dataset.light : mode.dataset.dark);
+      document.querySelectorAll(".win source").forEach(el => el.media = dark ? "all" : "not all");
+    };
+    const follow = () => apply(systemTheme.matches);
+    follow();
+    systemTheme.addEventListener("change", follow);
+    mode.onclick = () => {
+      systemTheme.removeEventListener("change", follow);
+      apply(root.dataset.theme !== "dark");
+    };
   }
-  var picked = false;
-  for (var c = 0; c < chips.length; c++) {
-    chips[c].addEventListener("click", function (e) { picked = true; setChip(e.currentTarget.getAttribute("data-chip")); });
-  }
-  try {
-    var uad = navigator.userAgentData;
-    if (main && uad && uad.getHighEntropyValues) {
-      uad.getHighEntropyValues(["architecture"]).then(function (v) {
-        if (picked || !v) return;
-        if (v.architecture === "x86") setChip("x64");
-        else if (v.architecture === "arm") setChip("arm");
-      }, function () {});
-    }
-  } catch (e) { /* 칩을 모르면 기본값 그대로 */ }
 
-  // 복사: 되면 단추가 잠깐 「복사했어요」라고 말하고, 막혔으면 복사할 글을 그대로 보인다(손으로 고를 수 있게).
-  function copyOld(text) {
-    var area = document.createElement("textarea");
-    area.value = text;
-    area.style.cssText = "position:fixed;opacity:0";
-    document.body.appendChild(area);
-    area.select();
-    var ok = false;
-    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-    area.remove();
-    return ok;
+  const select = document.getElementById("chip");
+  if (select) {
+    const mac = document.getElementById("get-mac");
+    const arm = mac.href;
+    let picked = false;
+    function choose(chip) {
+      select.value = chip;
+      mac.href = chip === "x64" ? mac.dataset.x64 : arm;
+    }
+    select.onpointerdown = select.onkeydown = () => { picked = true; };
+    select.onchange = () => { picked = true; choose(select.value); };
+    choose(select.value);
+    navigator.userAgentData?.getHighEntropyValues?.(["architecture"]).then(({architecture}) => {
+      if (!picked && architecture === "x86") choose("x64");
+    }).catch(() => {});
   }
-  var copies = document.querySelectorAll("[data-copy]");
-  for (var p = 0; p < copies.length; p++) {
-    (function (button) {
-      var label = button.querySelector("span");
-      var first = label.textContent;
-      var timer = 0;
-      label.setAttribute("aria-live", "polite");
-      function say(ok, text) {
-        label.textContent = ok ? button.getAttribute("data-copied") : text;
-        clearTimeout(timer);
-        if (ok) timer = setTimeout(function () { label.textContent = first; }, 1800);
+
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    const label = button.querySelector("span"), first = label.textContent;
+    let timer;
+    label.setAttribute("aria-live", "polite");
+    button.onclick = async () => {
+      const text = button.dataset.copy || button.previousElementSibling.textContent;
+      if (button.id === "sendMac" && navigator.share) {
+        try { await navigator.share({url: text}); return; }
+        catch (err) { if (err.name === "AbortError") return; }
       }
-      button.addEventListener("click", function () {
-        var text = button.getAttribute("data-copy");
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { say(true); }, function () { button.focus(); say(copyOld(text), text); });
-        else say(copyOld(text), text);
-      });
-    })(copies[p]);
+      try {
+        await navigator.clipboard.writeText(text);
+        label.textContent = button.dataset.copied;
+        clearTimeout(timer);
+        timer = setTimeout(() => label.textContent = first, 1800);
+      } catch {
+        clearTimeout(timer);
+        label.textContent = first;
+        // 직접 선택할 수 있도록 설치 글을 선택하거나 주소를 표시한다.
+        if (button.dataset.copy) {
+          label.textContent = text;
+          label.style.userSelect = "all";
+        }
+        getSelection().selectAllChildren(button.dataset.copy ? label : button.previousElementSibling);
+      }
+    };
   }
 
   // 펼침 하나만 열린다. 바깥을 누르거나 Escape 면 닫힌다.
