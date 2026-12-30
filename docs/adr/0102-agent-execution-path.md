@@ -93,3 +93,12 @@ gateway 콜백 `POST .../gateway/events`와 `POST .../gateway/complete`도 같�
 - `server/Sources/MomoServer/Routes/AgentGatewayRoutes.swift` (gateway 콜백), `ApprovalDecisionRoutes.swift` (`resume_approval` outbox)
 - `docs/architecture/overview.md` (이중 경로 현황 다이어그램)
 - 2026-07-09 진단 §2/§5/§6 (SD-2, SD-5)
+
+## 증보 — 전용 코메토의 실행 경로 (#8097)
+
+> Status: **Accepted** (2026-12-30)
+
+- Option C의 managed 경로 중 [ADR-0249](0249-dedicated-cometto.md) D3의 전용·자식과 기능을 켜고 분담할 수 있는 기본 실행은 서버 워커만 맡는다. gateway 전달과 개별 bearer 발급은 없다.
+- 첫 일감부터 이어 가기·승인 뒤 재개·합치기까지 새 `method`만 쓴다. 환경과 DB가 켜지고 워커·일감·운영 판이 일치해야 수령한다. 일반 실행으로 넘기지 않는다.
+- 7절에 따라 켜고 끌 때 판을 올리고 같은 거래에서 해당 사슬을 닫는다. 읽기·분담 전인 기본의 첫 일감만 `publish`로 잇는다.
+- 미지원 판으로 되돌리기 전에 전용을 모두 쉬게 하고 DB에서 깨우기와 옛 방식의 전용 일감을 막는다. 쉼을 보장할 수 없으면 자리도 뺀다. 옛 워커의 수령 0건을 R12로 확인한다.

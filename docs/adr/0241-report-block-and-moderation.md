@@ -502,3 +502,10 @@ ADR-0229에 다섯 줄을 더해요(번호는 착륙 때, 칸의 이름과 기�
 | 다2 화면: 금칙어 [core][web][desktop][phone] | 넣는 칸, 걸린 글의 밑줄과 한 줄 | 다1의 계약 | 작음 | `clients/web/src/features/settings/WorkspaceSection.tsx` · `clients/mobile/src/features/profile/SettingsPage.tsx` · 두 앱의 `Composer.tsx` |
 
 가1과 나1은 나란히 시작할 수 있어요. 둘 다 `momo-messaging/interaction.rs`를 고쳐서(가1은 끝난 글의 `edited_at`, 나1은 고치기의 문) 뒤에 착륙하는 쪽이 맞춰요. 서버 칸은 모두 `docs/api/openapi.yaml`과 그 조각도 고쳐요.
+
+## 증보 2026-12-30 (#8097) — 처리함의 내보내기
+
+- Status: **Accepted** (2026-12-30)
+- D7의 「사람이나 사람의 글」에 전용 코메토와 그 글은 들어가지 않아요. 처리함에서 `remove_member`를 거절해요.
+- 공간에서 전용을 내보내는 일은 [ADR-0249](0249-dedicated-cometto.md) 7절의 관리자 앱에서만 해요. 신고한 글을 처리하는 규칙은 그대로예요.
+- 9절 가2와 ADR-0249 R11에서 내보내기를 거절하면 함께 청한 글 지우기와 사건 변경도 0건인지 봐요.

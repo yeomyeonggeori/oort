@@ -1,9 +1,10 @@
 # ADR-0249: 한 가지 일이나 프로젝트를 맡는 전용 코메토
 
-- Status: **Proposed**
+- Status: **Accepted** (2026-12-30)
 - Date: 2026-12-30
 - Issue: [#8097](https://github.com/yeomyeonggeori/oort/issues/8097)
-- 1절은 제품 방향이에요. 저장 방식과 상한은 제안이에요(`runtime-unverified`). 단계별 범위는 8절, 채택할 때 함께 고칠 결정은 9절에 있어요.
+- 채택 근거는 owner의 제품 결정과 독립 보안 설계 검토 통과예요.
+- 첫째 단계의 구현과 검증은 별도예요(`runtime-unverified`). 단계별 범위는 8절, 함께 고친 결정은 9절에 있어요.
 
 ## 1. 누구에게 어떻게 맡기나요
 
@@ -221,28 +222,28 @@
 | R12 · 운영 판 | 환경이나 DB 하나만 꺼도 등록과 추천, 호출 후보와 전용 기억, 새 분담 0건이에요. 전환할 때마다 한 판씩 오르고 같은 거래에서 모든 공간의 해당 사슬이 닫혀요. 대기 중 껐다 켜도 옛 실행과 카드 재개 0건이에요. 등록 자료는 남고 기본과 일반은 답해요. 기본의 첫 일감이 기다릴 때 DB나 환경 하나만 꺼도 답이나 안내는 정확히 하나, 남은 일감은 0건이에요. 옛 앱은 한 답만 읽고 보호 본문은 받지 않아요 |
 | R12 · 호환 | 기능이 없는 옛 워커를 실제로 띄워 첫 일감과 일반 재개, 이어 가기, 승인 뒤 재개와 합치기에서 전용과 자식 일감 수령 및 일반 실행 0건을 확인해요. 판이 다른 워커도 수령 0건이에요. 되돌리기 전 모두 쉬게 한 뒤 옛 서버의 멘션과 깨우기로 실행과 일감 0건이에요 |
 
-## 9. 채택할 때 어느 결정을 고치나요
+## 9. 채택하면서 어느 결정을 고쳤나요
 
-첫째 단계에 필요한 조항은 채택 때 함께 고쳐요. 둘째 단계의 예외와 세부 계약은 둘째 단계 앞에 증보로 정해요.
+첫째 단계에 필요한 규칙은 아래 결정의 2026-12-30 증보에 적었어요. 둘째 단계의 예외와 세부 계약은 둘째 단계 앞에 증보로 정해요.
 
-| 결정과 절 | 보탤 규칙 |
+| 결정과 절 | 첫째 단계에 적용할 규칙 |
 |---|---|
 | [0201 D1 · D5 · KM7 5항 · KM14](0201-team-ai-fast-path-for-simple-workspace-requests.md), H2-4와 H9-I7, B10~11 | 기본 한 명과 전용 여럿을 구별해요. 전용의 바탕색과 이름 충돌 거절, 기본의 한 층 분담을 더해요 |
 | 0201 D6-1 ②와 D6-5, H9-I2 · I6~8 · I11, B4-3과 B5-6, KM12-5 · KM16-I4 · KM17, CV6 | 초안에는 원문만, 후보에는 소개만 줘요. 역할과 위임 결과는 자료예요. 도구를 제한하고 읽기 오염은 사슬에 남겨요. 답 멘션으로 깨우지 않아요 |
-| 0201 B9 · B12 · P2 · P7과 P16-D ⑧ | 사람별 합산 호출 수와 멤버별 사용량, 공통 예약을 적용해요. 검색 소진 뒤 Hermes 검색과 게스트가 있는 방의 위임을 닫아요 |
-| [0101 결정](0101-agent-identity-credentials.md), [0102 C](0102-agent-execution-path.md), [0131 D1~4](0131-agent-profile-native-creation.md), [0235 D7~8](0235-signals-inbound-triage-auto-pr.md) | 전용의 bearer와 신호를 닫아요. 새 일감 종류와 운영 판 전환, 되돌리기 전 쉼을 정해요 |
-| [0128 D3 · D5~6](0128-membership-permission-lifecycle.md), [0216 D4](0216-oort-cli-terminal-access.md), [0241 D7](0241-report-block-and-moderation.md) | 관리 잠금과 숨은 자리 비공개를 적용해요. 개발자 연결의 관리와 신고를 통한 에이전트 내보내기는 계속 닫아요 |
-| [0217 증보 2026-12-28과 12-29, 증보 3](0217-consented-agent-group-dm.md) | 전용은 전체 이름으로 부르고 부르지 않은 말의 처리와 `stay_quiet`은 기본에만 둬요 |
-| [0198 D8](0198-agents-vs-harnesses-work-request-routing.md), [0229 D1-2 · D1-8 · R01 · R09 · R10](0229-who-can-do-what.md), R17~18과 권1 | 주인 없는 전용 등록과 관리자 관리, 복원 없는 내보내기를 더해요. 새 행동과 거절 조건을 권한표와 시험에 옮겨요 |
-| 0229 R23~28 · R30 · R32~34, [0219 D2 · D8 · D11](0219-workspace-guests.md) | 처음에는 ①만 열고 회수는 즉시 적용해요. 전용은 한 방만 읽어요. 새 표와 사본도 분류하고 모든 몫에 청중 하한을 적용해요 |
-| [0236 D1~4 · D8 · D13과 데이터 계약](0236-projects-and-work-flow.md) | D10의 채널 연결은 그대로 써요. 공간 퇴장 때 서버가 활성 프로젝트 자리도 닫아요. 둘째에 근거 가리기와 보호 답의 독자 검사를 더해요 |
-| [0222 E2-5 · E4 · E6 · N3~5](0222-work-ledger-and-orchestrator-view.md), D3과 K1 · K3 · K7, R1~2 | 기본 대상을 전용으로 좁혀요. N5 1~2항에 자식의 상속 제외와 D6의 요청자 사용 범위를 적어요. 업무는 별도 거래로 반영해요. 부분 실패는 완료로 세지 않고 다시 맡기기는 사람이 해요 |
-| [0132 D1~3](0132-agent-interaction-safety-contract.md), [0200 D1-4 · D6 · 증보 3 E4 · 증보 5와 8](0200-honest-agent-run-state-and-liveness.md) | 쉼과 취소를 진행 중인 사슬에 적용해요. 자식은 조회에서 숨기고 취소와 시간 초과 안내, 반응을 뿌리에 모아요 |
-| [0245 CQ1-5 · CQ2-7~9 · CQ3-2 · CQ7 · CQ13 · CQ16-1 · CQ19~23 · CQ-X](0245-many-asks-at-once.md) | 실행 뒤 승인, 맨 끝에 일감을 잠가요. 대기 부모는 자리를 비우고 마지막 자식이 한 번 깨워요. 뿌리 예산과 `live_key_failover` 한 자리를 지켜요. 끊긴 호출은 어림값 대신 예약을 유지해요 |
-| [0228 D1~3 · D5](0228-agent-execution-model-access-and-vault.md), [0147 12월 2일 증보](0147-chat-agent-oauth-provider.md), 0229 R37~39 | 게스트 팀 키는 공간 몫으로 공간 월 상한과 키 한도를 적용해요. 사람 몫은 0이에요. 키와 팀 AI 예약의 기간을 구분하고 추론을 한 번만 세요 |
-| [0186 D2 · V4-M](0186-agent-workspace-actions.md), [0113 E1 · E3~4 · E7 · G1~2](0113-connector-credential-plugin-boundary.md), [0211 D5~8](0211-personal-app-token-vault.md), 0201 H4 · H7 · H9-I1, 0229 R47~52 | 전용 관리는 사람에게만 열어요. 둘째에 팀 연결과 직접 호출의 쓰기 승인, 한 번만 전송하는 규칙을 정해요 |
-| [0196 D6~7 · D9 · D25~26 · D33 · MG1~10](0196-team-memory-v2.md), 0229 R53~57 | 전용과 자식은 팀 기억에서 빼요. 둘째에 자리별 영구 삭제와 프로젝트 읽기 뒤 도구 차단을 더해요 |
-| 0229 증보 #7104, [0162 D3 · 증보 4 · 13 PX3~5 · 16 · 24](0162-external-agent-reception-agent-port.md), [0193 D19 증보 T2~6](0193-onboarding-2-subscription-agent-boundary.md) | 에이전트 간 멘션의 바깥 위임 금지는 유지해요. 둘째에 주인이 연 목록에서 팀과 개인 모두 별도 승인한 몫의 완료만 받아요 |
+| 0201 B9 · B12, v4 P2 G2 · 종류 배타 · P2-R R2 · P7 · T14 · P15-A1 · P16-D ⑧ | 사람별 합산 호출 수와 멤버별 사용량, 공통 예약을 적용해요. 검색 소진 뒤 Hermes 검색과 게스트가 있는 방의 위임을 닫아요 |
+| [0101 결정 · Option A](0101-agent-identity-credentials.md), [0102 Option C](0102-agent-execution-path.md), [0131 D1~4](0131-agent-profile-native-creation.md), [0235 D4 · D7~8](0235-signals-inbound-triage-auto-pr.md) | 전용의 bearer와 신호를 닫아요. 새 일감 종류와 운영 판 전환, 되돌리기 전 쉼을 정해요 |
+| [0128 D3 · D5~6](0128-membership-permission-lifecycle.md), [0216 D4 · D17](0216-oort-cli-terminal-access.md), [0241 D7](0241-report-block-and-moderation.md) | 관리 잠금과 숨은 자리 비공개를 적용해요. 개발자 연결의 관리와 신고를 통한 에이전트 내보내기는 계속 닫아요 |
+| [0217 결정 2~7 · 12월 28일과 29일 #8097 증보 · 증보 3](0217-consented-agent-group-dm.md) | 전용은 전체 이름이나 핸들로 부르고 부르지 않은 말의 처리와 `stay_quiet`은 기본에만 둬요 |
+| [0198 D8](0198-agents-vs-harnesses-work-request-routing.md), [0229 D1-2 · D1-8 · R01 · R09 · R10](0229-who-can-do-what.md), D2의 요청자와 개발자 연결, R17~18과 권1 | 주인 없는 전용 등록과 관리자 관리, 복원 없는 내보내기를 더해요. 새 행동과 거절 조건은 구현 칸에서 D2와 권한표 파일, 시험에 함께 옮겨요 |
+| 0229 R23~28 · R30 · R32~34, [0219 D2 · D8 · D11 · 4.4절](0219-workspace-guests.md) | 처음에는 ①만 열고 회수는 즉시 적용해요. 전용은 한 방만 읽어요. 새 표와 사본도 분류하고 모든 몫에 청중 하한을 적용해요 |
+| 0229 R109, [0236 D1~4 · D8 · D10 · D13과 데이터 계약](0236-projects-and-work-flow.md) | 프로젝트 자리와 고른 연결 채널의 자리를 구별해요. 공간에서 내보낼 때 서버가 활성 프로젝트 자리도 닫아요 |
+| [0222 E2 3·5항 · E4 · E6 · N3~5](0222-work-ledger-and-orchestrator-view.md), D3과 K1 · K3 · K7, R1~2 | 기본 대상을 전용으로 좁혀요. N5 1~2항에 자식의 상속 제외와 0249 D6의 요청자 기록 사용 범위를 적어요. 업무는 별도 거래로 반영해요. 부분 실패는 완료로 세지 않고 다시 맡기기는 사람이 해요 |
+| [0132 D1~3 · D5](0132-agent-interaction-safety-contract.md), [0200 D1-4 · D2~3 · D6 · #3838 R1 · 증보 3 E4 · 증보 5와 8](0200-honest-agent-run-state-and-liveness.md) | 쉼과 취소를 진행 중인 사슬에 적용해요. 자식은 조회에서 숨기고 취소와 시간 초과 안내, 반응을 뿌리에 모아요 |
+| [0245 CQ1-5 · CQ2-7~9 · CQ3-2 · CQ7 · CQ13 · CQ16-1 · CQ19~23 · CQ-X · CQ-A](0245-many-asks-at-once.md) | 실행 뒤 승인, 맨 끝에 일감을 잠가요. 대기 부모는 자리를 비우고 마지막 자식이 한 번 깨워요. 뿌리 예산과 `live_key_failover` 한 자리를 지켜요. 끊긴 호출은 어림값 대신 예약을 유지해요 |
+| [0228 D1~3 · D5](0228-agent-execution-model-access-and-vault.md), [0147 12월 2일 증보 D1~3 · 13일과 14일 증보](0147-chat-agent-oauth-provider.md), 0229 D1-7 · R37~39 | 게스트 팀 키는 공간 몫으로 공간 월 상한과 키 한도를 적용해요. 사람 몫은 0이에요. 키와 팀 AI 예약의 기간을 구분하고 추론을 한 번만 세요 |
+| [0186 D2 · V4-M · v11 Q1~2](0186-agent-workspace-actions.md), [0113 E1 · E3~4 · E7 · G1~2](0113-connector-credential-plugin-boundary.md), [0211 D5~8](0211-personal-app-token-vault.md), 0201 H4 · H7 · H9-I1, 0229 R47~52 | 전용 관리는 관리자 앱 세션에서만 해요. 전용과 자식은 개인 앱 연결을 쓰지 않아요 |
+| [0196 D6~7 · D9 · D25~26 · D31 · D33 · MG1~10](0196-team-memory-v2.md), 0229 R53~57 | 전용과 자식은 팀 기억 기본값과 개별 허용에서 빼고 자동 삽입과 검색, 제안을 닫아요 |
+| 0229 증보 #7104, [0162 D3 · 증보 4 · 13 PX3~5 · 16 · 24](0162-external-agent-reception-agent-port.md), [0193 D19 증보 T2~6](0193-onboarding-2-subscription-agent-boundary.md) | 에이전트 간 멘션의 바깥 위임 금지는 유지해요. 팀원의 직접 호출 허락으로 코메토가 맡길 수 없어요 |
 
 ## 10. 고르지 않은 길
 

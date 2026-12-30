@@ -65,3 +65,10 @@ Slack의 봇은 **앱 단위 bot token(`xoxb-`)** — 워크스페이스별 발�
 - `server/Sources/MomoServer/Routes/AgentGatewayRoutes.swift` (bearer actor/run binding + opt-in legacy 이관 경계)
 - `adapters/hermes/momo_adapter.py` (`MOMO_AGENT_TOKEN` bearer 단일 경로)
 - Slack: OAuth & bot token 모델 (api.slack.com/authentication) — 스코프·회전·폐기의 업계 기본선
+
+## 증보 — 전용 코메토의 신원 (#8097)
+
+> Status: Accepted — 2026-12-30
+
+Option A의 managed worker 중 [ADR-0249](0249-dedicated-cometto.md) D1의 전용 코메토는 서버 안에서만 실행한다. 자기 멤버 번호로 답하고 등록자의 자격을 물려받지 않는다.
+전용에는 `agent_bearer`를 발급하지 않는다. 관리자가 발급을 청해도 거절한다(7절·R11).
