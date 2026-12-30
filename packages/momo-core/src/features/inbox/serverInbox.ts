@@ -1,5 +1,5 @@
 import { takesFinalForm } from "../../lib/koreanParticle";
-import { isHostedScope } from "../hostedAgents/model";
+import { isHostedScope } from "../hostedAgents/scopes";
 import type { MessageService } from "../../i18n/types";
 import type { MessageRef } from "../../i18n/keys";
 import { arrayField, bool, num, record, str, stringArrayField } from "../../lib/wire";
