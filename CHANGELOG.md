@@ -12,6 +12,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 ## [Unreleased]
 
 ### Changed
+- Phone conversations now show dates as plain text and turn typing dots into the incoming message in place (#8126).
 - Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
 
 ### Fixed
