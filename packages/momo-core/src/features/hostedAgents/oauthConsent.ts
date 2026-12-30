@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
@@ -114,6 +115,93 @@ export function oauthReturnsToChatGptApp(preview: OauthConsentPreview): boolean 
   } catch {
     return false;
   }
+}
+
+/**
+ * 승인 뒤 돌아갈 주소에서 호스트만 꺼낸다(예: `chatgpt.com`).
+ * 운영자가 등록한 값(규율 3)이라 첫 화면에서는 이 호스트만 보여 주고, 온전한 주소 넷은 「자세히」에 둔다.
+ */
+export function oauthRedirectHost(redirectUri: string): string {
+  try {
+    const parsed = new URL(redirectUri);
+    return parsed.host || redirectUri;
+  } catch {
+    return redirectUri;
+  }
+}
+
+export type OauthCapabilityGroupId = "call" | "past" | "make";
+
+export interface OauthCapabilitySummary {
+  id: OauthCapabilityGroupId;
+  key: PlainMessageKey;
+  /** 이 묶음에 해당하는 권한이 하나 이상 켜져 있어 실제 행동이 열리는가. */
+  active: boolean;
+  scopes: readonly HostedAgentScope[];
+}
+
+const CALL_CAPABILITY_SCOPES: readonly HostedAgentScope[] = [
+  "agent:port:connect",
+  "agent:inbox:read",
+  "agent:jobs:read",
+  "agent:runs:callback",
+];
+const PAST_CAPABILITY_SCOPES: readonly HostedAgentScope[] = ["messages:read"];
+const MAKE_CAPABILITY_SCOPES: readonly HostedAgentScope[] = [
+  "messages:write",
+  "workspace:propose",
+  "workspace:initiate",
+];
+
+/**
+ * 첫 화면의 사람 말 셋(부름 · 지난 대화 · 쓰기와 제안).
+ * 켠 권한만으로 문장을 고르므로 꺼진 것을 할 수 있다고 말하지 않는다.
+ */
+export function oauthConsentCapabilities(
+  approvedScopes: readonly HostedAgentScope[]
+): OauthCapabilitySummary[] {
+  const on = new Set(approvedScopes);
+  const notify = on.has("agent:inbox:read");
+  const own = on.has("agent:jobs:read");
+  const answer = on.has("agent:runs:callback");
+  const callSummary: OauthCapabilitySummary =
+    notify && own && answer
+      ? { id: "call", key: "hostedAgents.oauthConsent.capCallFull", active: true, scopes: CALL_CAPABILITY_SCOPES }
+      : notify && own
+        ? { id: "call", key: "hostedAgents.oauthConsent.capCallReadOnly", active: true, scopes: CALL_CAPABILITY_SCOPES }
+        : notify && answer
+          ? { id: "call", key: "hostedAgents.oauthConsent.capCallNotifyNoRead", active: true, scopes: CALL_CAPABILITY_SCOPES }
+          : own && answer
+            ? { id: "call", key: "hostedAgents.oauthConsent.capCallNoNotify", active: true, scopes: CALL_CAPABILITY_SCOPES }
+            : notify
+              ? { id: "call", key: "hostedAgents.oauthConsent.capCallNotifyOnly", active: true, scopes: CALL_CAPABILITY_SCOPES }
+              : own
+                ? { id: "call", key: "hostedAgents.oauthConsent.capCallOwnOnly", active: true, scopes: CALL_CAPABILITY_SCOPES }
+                : answer
+                  ? { id: "call", key: "hostedAgents.oauthConsent.capCallAnswerOnly", active: false, scopes: CALL_CAPABILITY_SCOPES }
+                  : { id: "call", key: "hostedAgents.oauthConsent.capCallNone", active: false, scopes: CALL_CAPABILITY_SCOPES };
+
+  const pastSummary: OauthCapabilitySummary = on.has("messages:read")
+    ? { id: "past", key: "hostedAgents.oauthConsent.capPastOn", active: true, scopes: PAST_CAPABILITY_SCOPES }
+    : { id: "past", key: "hostedAgents.oauthConsent.capPastOff", active: false, scopes: PAST_CAPABILITY_SCOPES };
+
+  const write = on.has("messages:write");
+  const propose = on.has("workspace:propose");
+  const initiate = on.has("workspace:initiate");
+  const makeSummary: OauthCapabilitySummary =
+    write && propose
+      ? { id: "make", key: "hostedAgents.oauthConsent.capMakeFull", active: true, scopes: MAKE_CAPABILITY_SCOPES }
+      : write && initiate
+        ? { id: "make", key: "hostedAgents.oauthConsent.capMakeWriteInit", active: true, scopes: MAKE_CAPABILITY_SCOPES }
+        : write
+          ? { id: "make", key: "hostedAgents.oauthConsent.capMakeWriteOnly", active: true, scopes: MAKE_CAPABILITY_SCOPES }
+          : propose
+            ? { id: "make", key: "hostedAgents.oauthConsent.capMakeProposeOnly", active: true, scopes: MAKE_CAPABILITY_SCOPES }
+            : initiate
+              ? { id: "make", key: "hostedAgents.oauthConsent.capMakeInitOnly", active: true, scopes: MAKE_CAPABILITY_SCOPES }
+              : { id: "make", key: "hostedAgents.oauthConsent.capMakeNone", active: false, scopes: MAKE_CAPABILITY_SCOPES };
+
+  return [callSummary, pastSummary, makeSummary];
 }
 
 /** 요청한 scope 중 이 빌드가 이름을 아는 것만, 정규 순서로, 중복 없이. */
@@ -596,6 +684,13 @@ export function oauthCanDecide(input: OauthDecideEnablement): boolean {
   );
 }
 
+/** 승인은 채널을 하나 이상 고른 뒤에만 열린다. 거부는 채널 없이도 가능하다(`oauthCanDecide`). */
+export function oauthCanApprove(
+  input: OauthDecideEnablement & { selectedChannelCount: number }
+): boolean {
+  return oauthCanDecide(input) && input.selectedChannelCount > 0;
+}
+
 // ---- 화면이 이름을 짓지 않는 사실들 -----------------------------------------
 
 /**
@@ -610,6 +705,22 @@ export interface OauthConsentFact {
   value: string;
   /** 식별자·경로처럼 아무 데서나 끊어도 되는 값인가. */
   token?: boolean;
+}
+
+export interface OauthConsentFactSpec {
+  labelKey: PlainMessageKey;
+  value: string;
+  token: true;
+}
+
+/** 「자세히」 안의 서버 사실 넷(7개 언어 사전 키). 온전한 주소와 클라이언트 식별자를 빠짐없이 둔다. */
+export function oauthConsentFactSpecs(preview: OauthConsentPreview): OauthConsentFactSpec[] {
+  return [
+    { labelKey: "hostedAgents.oauthConsent.factRedirectUri", value: preview.redirectUri, token: true },
+    { labelKey: "hostedAgents.oauthConsent.factClientId", value: preview.clientId, token: true },
+    { labelKey: "hostedAgents.oauthConsent.factResource", value: preview.resource, token: true },
+    { labelKey: "hostedAgents.oauthConsent.factIssuer", value: preview.issuer, token: true },
+  ];
 }
 
 export function oauthConsentFacts(preview: OauthConsentPreview): OauthConsentFact[] {

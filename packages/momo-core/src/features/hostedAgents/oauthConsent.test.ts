@@ -13,11 +13,15 @@ import {
   isOauthRequestUnavailable,
   isOauthSessionExpired,
   normalizeOauthScopes,
+  oauthCanApprove,
   oauthCanDecide,
+  oauthConsentCapabilities,
   oauthConsentConsequence,
   oauthConsentFacts,
+  oauthConsentFactSpecs,
   oauthConsentFailureMessage,
   oauthConsentScreen,
+  oauthRedirectHost,
   oauthRequestExpiry,
   oauthReturnsToChatGptApp,
   oauthScopeChoices,
@@ -538,5 +542,94 @@ describe("oauthCanDecide — 지금 결정을 누를 수 있는가", () => {
     expect(oauthCanDecide({ ...ready, busy: true })).toBe(false);
     // 결정이 떠 있는 동안 approve 는 불활성이다(decided-ref guard).
     expect(oauthCanDecide({ ...ready, decided: true })).toBe(false);
+  });
+});
+
+describe("oauthCanApprove — 채널을 고르기 전에는 승인이 열리지 않는다", () => {
+  const ready = { connectionId: "c1", offline: false, busy: false, decided: false };
+
+  it("채널이 0개면 거부는 열려도 승인은 막힌다", () => {
+    expect(oauthCanDecide(ready)).toBe(true);
+    expect(oauthCanApprove({ ...ready, selectedChannelCount: 0 })).toBe(false);
+  });
+
+  it("채널을 하나 이상 고르면 승인이 열린다", () => {
+    expect(oauthCanApprove({ ...ready, selectedChannelCount: 1 })).toBe(true);
+    expect(oauthCanApprove({ ...ready, connectionId: null, selectedChannelCount: 1 })).toBe(false);
+  });
+});
+
+describe("oauthRedirectHost — 운영자 등록 돌아갈 주소에서 호스트만 꺼낸다", () => {
+  it("https 주소에서 호스트를 꺼낸다", () => {
+    expect(oauthRedirectHost("https://chatgpt.com/connector_platform_oauth_redirect")).toBe(
+      "chatgpt.com"
+    );
+    expect(oauthRedirectHost("https://app.example:8443/cb")).toBe("app.example:8443");
+  });
+
+  it("잘못된 URL 은 원문을 그대로 돌려준다", () => {
+    expect(oauthRedirectHost("not-a-url")).toBe("not-a-url");
+  });
+});
+
+describe("oauthConsentCapabilities — 켠 권한만으로 첫 화면 사람 말 셋을 고른다", () => {
+  it("전부 켠 경우 셋 다 활성 요약이다", () => {
+    const caps = oauthConsentCapabilities([
+      "agent:port:connect",
+      "agent:inbox:read",
+      "messages:read",
+      "messages:write",
+      "agent:jobs:read",
+      "agent:runs:callback",
+      "workspace:propose",
+      "workspace:initiate",
+    ]);
+    expect(caps.map((c) => [c.id, c.key, c.active])).toEqual([
+      ["call", "hostedAgents.oauthConsent.capCallFull", true],
+      ["past", "hostedAgents.oauthConsent.capPastOn", true],
+      ["make", "hostedAgents.oauthConsent.capMakeFull", true],
+    ]);
+  });
+
+  it("접속만 남으면 셋 다 비활성 요약이다", () => {
+    const caps = oauthConsentCapabilities(["agent:port:connect"]);
+    expect(caps.map((c) => [c.id, c.key, c.active])).toEqual([
+      ["call", "hostedAgents.oauthConsent.capCallNone", false],
+      ["past", "hostedAgents.oauthConsent.capPastOff", false],
+      ["make", "hostedAgents.oauthConsent.capMakeNone", false],
+    ]);
+  });
+
+  it("부분 권한을 꺼진 것을 약속하지 않는 문장으로 매핑한다", () => {
+    const caps = oauthConsentCapabilities([
+      "agent:port:connect",
+      "agent:jobs:read",
+      "agent:runs:callback",
+      "messages:write",
+    ]);
+    expect(caps.map((c) => [c.id, c.key, c.active])).toEqual([
+      ["call", "hostedAgents.oauthConsent.capCallNoNotify", true],
+      ["past", "hostedAgents.oauthConsent.capPastOff", false],
+      ["make", "hostedAgents.oauthConsent.capMakeWriteOnly", true],
+    ]);
+  });
+});
+
+describe("oauthConsentFactSpecs — 「자세히」 안의 서버 사실 넷", () => {
+  it("운영자 등록 돌아갈 주소 · 앱 식별자 · 접속 주소 · 승인 서버 넷을 모두 싣는다", () => {
+    const preview = parseOauthConsentPreview(previewWire());
+    const specs = oauthConsentFactSpecs(preview);
+    expect(specs.map((s) => s.labelKey)).toEqual([
+      "hostedAgents.oauthConsent.factRedirectUri",
+      "hostedAgents.oauthConsent.factClientId",
+      "hostedAgents.oauthConsent.factResource",
+      "hostedAgents.oauthConsent.factIssuer",
+    ]);
+    expect(specs.map((s) => s.value)).toEqual([
+      preview.redirectUri,
+      preview.clientId,
+      preview.resource,
+      preview.issuer,
+    ]);
   });
 });

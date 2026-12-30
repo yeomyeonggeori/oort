@@ -1945,6 +1945,608 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "hostedAgents.oauthConsent.addressesHeading": [
+    {
+      "type": 0,
+      "value": "Registered addresses"
+    }
+  ],
+  "hostedAgents.oauthConsent.alreadyDecidedDetail": [
+    {
+      "type": 0,
+      "value": "Only one decision is recorded for a request. Start the connection again from the external app if needed."
+    }
+  ],
+  "hostedAgents.oauthConsent.alreadyDecidedHeadline": [
+    {
+      "type": 0,
+      "value": "This request was already decided"
+    }
+  ],
+  "hostedAgents.oauthConsent.approve": [
+    {
+      "type": 0,
+      "value": "Approve"
+    }
+  ],
+  "hostedAgents.oauthConsent.approveBusy": [
+    {
+      "type": 0,
+      "value": "Approving"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidateAgo": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "m ago"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "m ago"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidateJustNow": [
+    {
+      "type": 0,
+      "value": "Just now"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidatesLabel": [
+    {
+      "type": 0,
+      "value": "Waiting connections"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallAnswerOnly": [
+    {
+      "type": 0,
+      "value": "Won’t get call alerts or read messages calling it"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallFull": [
+    {
+      "type": 0,
+      "value": "Knows when called and replies"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNone": [
+    {
+      "type": 0,
+      "value": "Connects only; won’t know when called"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNoNotify": [
+    {
+      "type": 0,
+      "value": "No instant alerts; replies when it checks in"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
+    {
+      "type": 0,
+      "value": "Knows when called, but can’t read the calling message"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNotifyOnly": [
+    {
+      "type": 0,
+      "value": "Only gets notified when called"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallOwnOnly": [
+    {
+      "type": 0,
+      "value": "Only reads messages directed to it"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallReadOnly": [
+    {
+      "type": 0,
+      "value": "Knows when called and reads it, but can’t reply"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeFull": [
+    {
+      "type": 0,
+      "value": "Posts in chosen channels and asks approval before changes"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeInitOnly": [
+    {
+      "type": 0,
+      "value": "Can’t post in channels; can send proposals first for approval"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeNone": [
+    {
+      "type": 0,
+      "value": "Can’t post in channels"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeOnly": [
+    {
+      "type": 0,
+      "value": "Can’t post in channels; can propose changes for approval"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWriteInit": [
+    {
+      "type": 0,
+      "value": "Posts in chosen channels and can send proposals first"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWriteOnly": [
+    {
+      "type": 0,
+      "value": "Posts in chosen channels only"
+    }
+  ],
+  "hostedAgents.oauthConsent.capPastOff": [
+    {
+      "type": 0,
+      "value": "Can’t read earlier channel messages"
+    }
+  ],
+  "hostedAgents.oauthConsent.capPastOn": [
+    {
+      "type": 0,
+      "value": "Reads earlier messages in chosen channels"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelFallback": [
+    {
+      "type": 0,
+      "value": "#channel"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsHeading": [
+    {
+      "type": 0,
+      "value": "Channels"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsLess": [
+    {
+      "type": 0,
+      "value": "Show fewer"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsLoading": [
+    {
+      "type": 0,
+      "value": "Loading channels"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsMore": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.clientNote": [
+    {
+      "type": 0,
+      "value": "The requesting app and return address were pre-registered by this workspace’s operator. Unregistered apps can’t reach this screen."
+    }
+  ],
+  "hostedAgents.oauthConsent.closingNote": [
+    {
+      "type": 0,
+      "value": "Closing this window or going back grants no access, just like denying. Access is only granted when you press Approve."
+    }
+  ],
+  "hostedAgents.oauthConsent.deniedDetail": [
+    {
+      "type": 0,
+      "value": "Returning to "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.deniedHeadline": [
+    {
+      "type": 0,
+      "value": "Denied"
+    }
+  ],
+  "hostedAgents.oauthConsent.deny": [
+    {
+      "type": 0,
+      "value": "Deny"
+    }
+  ],
+  "hostedAgents.oauthConsent.denyBusy": [
+    {
+      "type": 0,
+      "value": "Denying"
+    }
+  ],
+  "hostedAgents.oauthConsent.dmFallback": [
+    {
+      "type": 0,
+      "value": "Direct message"
+    }
+  ],
+  "hostedAgents.oauthConsent.expiredDetail": [
+    {
+      "type": 0,
+      "value": "Start “Connect” again in "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.oauthConsent.expiredHeadline": [
+    {
+      "type": 0,
+      "value": "This request timed out"
+    }
+  ],
+  "hostedAgents.oauthConsent.factClientId": [
+    {
+      "type": 0,
+      "value": "Requesting app"
+    }
+  ],
+  "hostedAgents.oauthConsent.factIssuer": [
+    {
+      "type": 0,
+      "value": "Approval server"
+    }
+  ],
+  "hostedAgents.oauthConsent.factRedirectUri": [
+    {
+      "type": 0,
+      "value": "Return address after approval"
+    }
+  ],
+  "hostedAgents.oauthConsent.factResource": [
+    {
+      "type": 0,
+      "value": "Address the app connects to"
+    }
+  ],
+  "hostedAgents.oauthConsent.headlineSingle": [
+    {
+      "type": 0,
+      "value": "Connect "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.headlineTwo": [
+    {
+      "type": 0,
+      "value": "Which agent should connect to "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "hostedAgents.oauthConsent.loadingSr": [
+    {
+      "type": 0,
+      "value": "Loading connection request."
+    }
+  ],
+  "hostedAgents.oauthConsent.missingDetail": [
+    {
+      "type": 0,
+      "value": "This link doesn’t include a connection request. Start again from the external app’s connect screen."
+    }
+  ],
+  "hostedAgents.oauthConsent.missingHeadline": [
+    {
+      "type": 0,
+      "value": "Couldn’t find a connection request"
+    }
+  ],
+  "hostedAgents.oauthConsent.noCandidateDetail": [
+    {
+      "type": 0,
+      "value": "Start “Connect an agent” in "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": " first."
+    }
+  ],
+  "hostedAgents.oauthConsent.noCandidateHeadline": [
+    {
+      "type": 0,
+      "value": "No waiting connections"
+    }
+  ],
+  "hostedAgents.oauthConsent.offlineNote": [
+    {
+      "type": 0,
+      "value": "You’re offline. Reconnect to approve or deny."
+    }
+  ],
+  "hostedAgents.oauthConsent.openWorkspace": [
+    {
+      "type": 0,
+      "value": "Open "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
+  "hostedAgents.oauthConsent.otherAccount": [
+    {
+      "type": 0,
+      "value": "Switch account"
+    }
+  ],
+  "hostedAgents.oauthConsent.pickCandidate": [
+    {
+      "type": 0,
+      "value": "Choose an agent to connect"
+    }
+  ],
+  "hostedAgents.oauthConsent.pickChannel": [
+    {
+      "type": 0,
+      "value": "Choose at least one channel"
+    }
+  ],
+  "hostedAgents.oauthConsent.returningDetail": [
+    {
+      "type": 0,
+      "value": "If your browser asks to open the app, choose Open."
+    }
+  ],
+  "hostedAgents.oauthConsent.returningHeadline": [
+    {
+      "type": 0,
+      "value": "Returning to "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.returnNote": [
+    {
+      "type": 0,
+      "value": "Approving returns you to "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "."
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.scopesHeading": [
+    {
+      "type": 0,
+      "value": "Permissions"
+    }
+  ],
+  "hostedAgents.oauthConsent.scopesHint": [
+    {
+      "type": 0,
+      "value": "You can turn off any optional permission."
+    }
+  ],
+  "hostedAgents.oauthConsent.signedInAs": [
+    {
+      "type": 0,
+      "value": "Signed in as "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "nameJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.signInDetail": [
+    {
+      "type": 0,
+      "value": "You’ll come right back to this request after signing in."
+    }
+  ],
+  "hostedAgents.oauthConsent.signInHeadline": [
+    {
+      "type": 0,
+      "value": "Sign in first"
+    }
+  ],
+  "hostedAgents.oauthConsent.signInOtherAccount": [
+    {
+      "type": 0,
+      "value": "Sign in with another account"
+    }
+  ],
+  "hostedAgents.oauthConsent.timeLeft": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min left"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min left"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.timeLeftUnderMinute": [
+    {
+      "type": 0,
+      "value": "Under 1 min left"
+    }
+  ],
+  "hostedAgents.oauthConsent.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "This request may have expired, already been handled, or can’t be opened with this account. Try signing in with another account or start again from the external app."
+    }
+  ],
+  "hostedAgents.oauthConsent.unavailableHeadline": [
+    {
+      "type": 0,
+      "value": "Can’t open this connection request"
+    }
+  ],
+  "hostedAgents.oauthConsent.verifiedHost": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " (verified app)"
+    }
+  ],
+  "hostedAgents.oauthConsent.workspaceFallback": [
+    {
+      "type": 0,
+      "value": "this workspace"
+    }
+  ],
   "hostedAgents.oauthExpired.addressKept": [
     {
       "type": 0,

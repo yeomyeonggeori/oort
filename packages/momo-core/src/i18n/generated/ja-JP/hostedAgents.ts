@@ -1888,6 +1888,582 @@ export const catalog: MessageCatalog = {
       "value": " で一度呼んでみましょう"
     }
   ],
+  "hostedAgents.oauthConsent.addressesHeading": [
+    {
+      "type": 0,
+      "value": "登録済みアドレス"
+    }
+  ],
+  "hostedAgents.oauthConsent.alreadyDecidedDetail": [
+    {
+      "type": 0,
+      "value": "このリクエストはすでに処理済みです。必要なら外部アプリから接続をやり直してください。"
+    }
+  ],
+  "hostedAgents.oauthConsent.alreadyDecidedHeadline": [
+    {
+      "type": 0,
+      "value": "このリクエストは処理済みです"
+    }
+  ],
+  "hostedAgents.oauthConsent.approve": [
+    {
+      "type": 0,
+      "value": "承認"
+    }
+  ],
+  "hostedAgents.oauthConsent.approveBusy": [
+    {
+      "type": 0,
+      "value": "承認中"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidateAgo": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "分前"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidateJustNow": [
+    {
+      "type": 0,
+      "value": "たった今"
+    }
+  ],
+  "hostedAgents.oauthConsent.candidatesLabel": [
+    {
+      "type": 0,
+      "value": "待機中の接続"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallAnswerOnly": [
+    {
+      "type": 0,
+      "value": "呼び出し通知も呼び出し投稿も受け取りません"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallFull": [
+    {
+      "type": 0,
+      "value": "呼ばれると気づいて返答します"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNone": [
+    {
+      "type": 0,
+      "value": "接続のみで、呼ばれても気づきません"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNoNotify": [
+    {
+      "type": 0,
+      "value": "通知は受け取らず、確認したときだけ返答します"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNotifyNoRead": [
+    {
+      "type": 0,
+      "value": "呼ばれたことは分かりますが、投稿内容は読めません"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallNotifyOnly": [
+    {
+      "type": 0,
+      "value": "呼ばれた通知だけを受け取ります"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallOwnOnly": [
+    {
+      "type": 0,
+      "value": "自分宛ての投稿を読むだけです"
+    }
+  ],
+  "hostedAgents.oauthConsent.capCallReadOnly": [
+    {
+      "type": 0,
+      "value": "呼ばれると気づいて読みますが、返答はしません"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeFull": [
+    {
+      "type": 0,
+      "value": "選んだチャンネルに投稿し、変更は先に承認を求めます"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeInitOnly": [
+    {
+      "type": 0,
+      "value": "チャンネルには投稿せず、承認カードを先に提案できます"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeNone": [
+    {
+      "type": 0,
+      "value": "チャンネルに投稿しません"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeProposeOnly": [
+    {
+      "type": 0,
+      "value": "チャンネルには投稿せず、変更の承認提案だけを行います"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWriteInit": [
+    {
+      "type": 0,
+      "value": "選んだチャンネルに投稿し、先に提案も送れます"
+    }
+  ],
+  "hostedAgents.oauthConsent.capMakeWriteOnly": [
+    {
+      "type": 0,
+      "value": "選んだチャンネルに投稿するだけです"
+    }
+  ],
+  "hostedAgents.oauthConsent.capPastOff": [
+    {
+      "type": 0,
+      "value": "過去のメッセージは読みません"
+    }
+  ],
+  "hostedAgents.oauthConsent.capPastOn": [
+    {
+      "type": 0,
+      "value": "選んだチャンネルの過去のメッセージも読みます"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelFallback": [
+    {
+      "type": 0,
+      "value": "#チャンネル"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsHeading": [
+    {
+      "type": 0,
+      "value": "入るチャンネル"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsLess": [
+    {
+      "type": 0,
+      "value": "折りたたむ"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsLoading": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧を読み込んでいます"
+    }
+  ],
+  "hostedAgents.oauthConsent.channelsMore": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ほか"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.clientNote": [
+    {
+      "type": 0,
+      "value": "リクエスト元のアプリと戻るアドレスは、このワークスペースの管理者が事前登録した値です。未登録のアプリはこの画面に到達できません。"
+    }
+  ],
+  "hostedAgents.oauthConsent.closingNote": [
+    {
+      "type": 0,
+      "value": "画面を閉じたり戻ったりしても権限は付与されません。承認ボタンを押したときだけ許可されます。"
+    }
+  ],
+  "hostedAgents.oauthConsent.deniedDetail": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " に戻っています"
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.deniedHeadline": [
+    {
+      "type": 0,
+      "value": "拒否しました"
+    }
+  ],
+  "hostedAgents.oauthConsent.deny": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "hostedAgents.oauthConsent.denyBusy": [
+    {
+      "type": 0,
+      "value": "拒否中"
+    }
+  ],
+  "hostedAgents.oauthConsent.dmFallback": [
+    {
+      "type": 0,
+      "value": "ダイレクトメッセージ"
+    }
+  ],
+  "hostedAgents.oauthConsent.expiredDetail": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " で「接続」をもう一度押してください"
+    }
+  ],
+  "hostedAgents.oauthConsent.expiredHeadline": [
+    {
+      "type": 0,
+      "value": "時間切れで閉じました"
+    }
+  ],
+  "hostedAgents.oauthConsent.factClientId": [
+    {
+      "type": 0,
+      "value": "接続を求めたアプリ"
+    }
+  ],
+  "hostedAgents.oauthConsent.factIssuer": [
+    {
+      "type": 0,
+      "value": "承認を扱うサーバー"
+    }
+  ],
+  "hostedAgents.oauthConsent.factRedirectUri": [
+    {
+      "type": 0,
+      "value": "承認後に戻るアドレス"
+    }
+  ],
+  "hostedAgents.oauthConsent.factResource": [
+    {
+      "type": 0,
+      "value": "アプリが接続するアドレス"
+    }
+  ],
+  "hostedAgents.oauthConsent.headlineSingle": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " を "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": " に接続しますか？"
+    },
+    {
+      "type": 5,
+      "value": "agentJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.headlineTwo": [
+    {
+      "type": 0,
+      "value": "どのエージェントを "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": " に接続しますか？"
+    }
+  ],
+  "hostedAgents.oauthConsent.loadingSr": [
+    {
+      "type": 0,
+      "value": "接続リクエストを読み込んでいます。"
+    }
+  ],
+  "hostedAgents.oauthConsent.missingDetail": [
+    {
+      "type": 0,
+      "value": "このアドレスには確認する接続リクエストがありません。外部アプリの接続画面からやり直してください。"
+    }
+  ],
+  "hostedAgents.oauthConsent.missingHeadline": [
+    {
+      "type": 0,
+      "value": "接続リクエストが見つかりません"
+    }
+  ],
+  "hostedAgents.oauthConsent.noCandidateDetail": [
+    {
+      "type": 0,
+      "value": "先に "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": " で「エージェントを接続」を押してください"
+    }
+  ],
+  "hostedAgents.oauthConsent.noCandidateHeadline": [
+    {
+      "type": 0,
+      "value": "待機中の接続がありません"
+    }
+  ],
+  "hostedAgents.oauthConsent.offlineNote": [
+    {
+      "type": 0,
+      "value": "オフラインです。再接続後に承認または拒否できます。"
+    }
+  ],
+  "hostedAgents.oauthConsent.openWorkspace": [
+    {
+      "type": 1,
+      "value": "workspace"
+    },
+    {
+      "type": 0,
+      "value": " を開く"
+    }
+  ],
+  "hostedAgents.oauthConsent.otherAccount": [
+    {
+      "type": 0,
+      "value": "別のアカウント"
+    }
+  ],
+  "hostedAgents.oauthConsent.pickCandidate": [
+    {
+      "type": 0,
+      "value": "接続するエージェントを選んでください"
+    }
+  ],
+  "hostedAgents.oauthConsent.pickChannel": [
+    {
+      "type": 0,
+      "value": "入るチャンネルを選んでください"
+    }
+  ],
+  "hostedAgents.oauthConsent.returningDetail": [
+    {
+      "type": 0,
+      "value": "ブラウザがアプリを開くか尋ねたら「開く」を選んでください"
+    }
+  ],
+  "hostedAgents.oauthConsent.returningHeadline": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " に戻っています"
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.returnNote": [
+    {
+      "type": 0,
+      "value": "承認すると "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " に戻ります"
+    },
+    {
+      "type": 5,
+      "value": "hostJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.scopesHeading": [
+    {
+      "type": 0,
+      "value": "権限"
+    }
+  ],
+  "hostedAgents.oauthConsent.scopesHint": [
+    {
+      "type": 0,
+      "value": "不要な権限はオフにできます。"
+    }
+  ],
+  "hostedAgents.oauthConsent.signedInAs": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " でログイン中"
+    },
+    {
+      "type": 5,
+      "value": "nameJosa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "hostedAgents.oauthConsent.signInDetail": [
+    {
+      "type": 0,
+      "value": "ログインするとこのリクエストにすぐ戻ります"
+    }
+  ],
+  "hostedAgents.oauthConsent.signInHeadline": [
+    {
+      "type": 0,
+      "value": "先にログインしてください"
+    }
+  ],
+  "hostedAgents.oauthConsent.signInOtherAccount": [
+    {
+      "type": 0,
+      "value": "別のアカウントでログイン"
+    }
+  ],
+  "hostedAgents.oauthConsent.timeLeft": [
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "残り"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "分"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.oauthConsent.timeLeftUnderMinute": [
+    {
+      "type": 0,
+      "value": "残り1分未満"
+    }
+  ],
+  "hostedAgents.oauthConsent.unavailableDetail": [
+    {
+      "type": 0,
+      "value": "このリクエストは期限切れか処理済み、またはこのアカウントでは開けません。別のアカウントでログインし直すか、外部アプリから接続をやり直してください。"
+    }
+  ],
+  "hostedAgents.oauthConsent.unavailableHeadline": [
+    {
+      "type": 0,
+      "value": "この接続リクエストを開けません"
+    }
+  ],
+  "hostedAgents.oauthConsent.verifiedHost": [
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": "（確認済みアプリ）"
+    }
+  ],
+  "hostedAgents.oauthConsent.workspaceFallback": [
+    {
+      "type": 0,
+      "value": "このワークスペース"
+    }
+  ],
   "hostedAgents.oauthExpired.addressKept": [
     {
       "type": 0,

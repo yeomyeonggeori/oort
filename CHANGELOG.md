@@ -12,6 +12,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 ## [Unreleased]
 
 ### Changed
+- Web: redesigned the external-app OAuth consent screen into a single-card layout showing three plain-language permission summaries, the verified app host, empty-by-default channel pills that gate approval, and a collapsible Details panel keeping all individual scope switches and registered addresses, with a 0.4-second button-swap click guard (#8092; ADR-0162).
 - Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
 
 ## [0.1.55] - 2026-12-30
