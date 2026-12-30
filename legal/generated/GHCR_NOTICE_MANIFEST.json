@@ -7,14 +7,14 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "4860ecb9665fb1fb290c625f46d68c55a81361fc3f2e6647cdcd0bee6ce44637",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "a553a6ac28336ee58499f18c37faf54f8832f0faab92d802c9d13b81ae73670d",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "f28facc303a55a79119f25b38458d1f95f1778c336143f3ea8c23ebddb4bdd35",
     "THIRD_PARTY_NOTICES.md": "175bea2561a16ed336bcedc4603b37a3e2c3bfb78a014a3b602d74884723735a"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "a01f2ac3fbba31e0a38cf603549531e5f568466a11cdac6a6fc8e15fc3f9c07c",
+    "clients_web_package_lock_sha256": "5bcdc189049bc831ff12df69da8c0b4ecc03651d107e3f01b3df40a0bf766890",
     "server_rust_cargo_lock_sha256": "090e790a6fe5cf99b9e4e12c99beef00d5405328bc2d2b9ce0741edd896e7262",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "4860ecb9665fb1fb290c625f46d68c55a81361fc3f2e6647cdcd0bee6ce44637",
-    "sha256_manifest_sha256": "94404b7c47048c20760b6dbd19b087aa373e39a68a9029716344b242f9d98dc3"
+    "bundle_sha256": "a553a6ac28336ee58499f18c37faf54f8832f0faab92d802c9d13b81ae73670d",
+    "sha256_manifest_sha256": "c3cf5ae0b64791233b1cf177f8678017200ff782a6a6d1809828c3e390b394ee"
   },
   "packages": [
     {
@@ -10141,7 +10141,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BlueOak-1.0.0",
-      "version": "1.1.0"
+      "version": "1.1.13"
     },
     {
       "copyright": "Copyright 2024 Justin Ridgewell <justin@ridgewell.name>",
@@ -12610,7 +12610,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "5.0.12"
+      "version": "5.1.6"
     },
     {
       "copyright": "Copyright 2014 Andrey Sitnik <andrey@sitnik.es> and other contributors; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER",
@@ -14530,7 +14530,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BlueOak-1.0.0",
-      "version": "11.0.10"
+      "version": "11.0.25"
     },
     {
       "copyright": "Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.",
