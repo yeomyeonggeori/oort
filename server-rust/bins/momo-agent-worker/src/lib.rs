@@ -1448,6 +1448,41 @@ impl AgentWorker {
             return Settlement::Skipped;
         }
 
+        // A job already bound to a run must never manufacture a second run
+        // by claiming to be a kickoff. Only a genuine opener may retry as one.
+        if let Some(run) = payload.run_id.filter(|_| payload.is_welcome()) {
+            let (ws, agent, channel) = (
+                job.workspace_id,
+                payload.agent_member_id,
+                payload.channel_id,
+            );
+            let opener = match payload.author_member_id {
+                Some(person) => {
+                    with_tenant_tx(&self.pool, ws, move |conn| {
+                        Box::pin(cometto::opener_in_tx(conn, ws, run, agent, channel, person))
+                    })
+                    .await
+                }
+                None => Ok(false),
+            };
+            match opener {
+                Ok(true) => {}
+                Ok(false) => {
+                    payload.welcome_kind = None;
+                    payload.created_from = None;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("welcome run check: {error}"),
+                            &personal::neutral_endpoint(),
+                        )
+                        .await
+                }
+            }
+        }
+
         if payload.is_welcome() {
             match self.prepare_welcome(&mut job, &mut payload).await {
                 WelcomePrep::Ready => {}
@@ -2361,6 +2396,11 @@ impl AgentWorker {
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
         // at all. ADR-0235 D8 (#7755): signal runs drop all tools outside the closed list.
+        // A greeting grants no capabilities, including profile and private tools.
+        if payload.is_welcome() {
+            payload.tools = None;
+            payload.enabled_tools = None;
+        }
         let mut momo_tools = if is_shared_runner_profile {
             Vec::new()
         } else {
@@ -2370,7 +2410,8 @@ impl AgentWorker {
         // built-in memory read tools are assembled through the single shared
         // `mem_run_read_tools_gate` verdict. ADR-0235 D7 5 (#7755): tainted signal runs
         // load zero team-memory tools.
-        let private_tool_defs = if !is_shared_runner_profile
+        let private_tool_defs = if !payload.is_welcome()
+            && !is_shared_runner_profile
             && input_taint.allows_team_memory()
             && !payload.is_signal()
         {
@@ -2405,7 +2446,7 @@ impl AgentWorker {
         // #3163 — team memory. The database decides who asked and what may ride this answer;
         // any error or timeout here yields empty counts and `None`, and the reply is built as before.
         // ADR-0235 D7 5 (#7755): tainted signal runs load zero team memory (0 DB reads, 0 receipts).
-        let served_memory = if input_taint.allows_team_memory() {
+        let served_memory = if !payload.is_welcome() && input_taint.allows_team_memory() {
             serving::serve_with_stats(
                 &self.pool,
                 &self.config.memory,
@@ -2488,7 +2529,9 @@ impl AgentWorker {
                 // (`AGENT_REPORT_PROTOCOL_ENABLED`, default on): opting out
                 // yields `None` here, which is the pre-#1454 context byte for
                 // byte rather than a turn carrying an emptied block.
-                report_protocol: self.config.report_protocol_block(),
+                report_protocol: (!payload.is_welcome())
+                    .then(|| self.config.report_protocol_block())
+                    .flatten(),
                 card_suggest: momo_agent::card_suggest::card_suggest_directive(&momo_tools),
                 // #3169 — the rule and the `#number` handles ride together with the tool, or not at all.
                 memory_suggest: momo_agent::memory_suggest::directive(&momo_tools),
@@ -3293,6 +3336,18 @@ impl AgentWorker {
             let Some(call) = completion.tool_calls.first().cloned() else {
                 break completion;
             };
+
+            if payload.is_welcome() {
+                return self
+                    .settle_terminal_failure(
+                        &job,
+                        &payload,
+                        run_id,
+                        "unexpected tool call on a welcome",
+                        &transport.endpoint,
+                    )
+                    .await;
+            }
 
             // ADR-0228 D2 · 로8 (#7791): layer-2 defence on shared-runner personal profiles —
             // refuse every tool/code/personal-app call before execution or approval-card creation.
@@ -4918,11 +4973,10 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let claim = job.clone();
         let spent = self.spent_so_far(job, payload, run_id);
-        // B7.2: the same text the channel gets is the text the mention parser
-        // reads. Cloned rather than re-derived, so "what the agent said" and
-        // "who the agent addressed" can never be two different strings.
-        let mention_body = body.clone().unwrap_or_default();
-        let delegates = outcome.succeeded();
+        let greeted = payload
+            .author_member_id
+            .filter(|_| payload.is_welcome() && outcome.succeeded());
+        let delegates = outcome.succeeded() && !payload.is_welcome();
         let a2a_limits = self.config.a2a;
         let gateway_enabled = self.config.gateway_enabled;
         let context_max_messages = self.config.context_max_messages;
@@ -4933,7 +4987,7 @@ impl AgentWorker {
 
         let commit = with_result_tx(&self.pool, job, move |conn| {
             let (claim, end, spent) = (claim.clone(), end.clone(), spent.clone());
-            let (body, mention_body) = (body.clone(), mention_body.clone());
+            let mut body = body.clone();
             let (props, report) = (props.clone(), report.clone());
             let failure_reason = failure_reason.clone();
             let shared_runner_allowed_models = shared_runner_allowed_models.clone();
@@ -5134,6 +5188,20 @@ impl AgentWorker {
                     }
                     completion_report::merge_into(&mut props, report);
                 }
+
+                if let (Some(person), Some(text)) = (greeted, &mut body) {
+                    cometto::address_awakening_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        channel_id,
+                        person,
+                        text,
+                    )
+                    .await?;
+                }
+                // B7.2: the same text the channel gets is the text the mention parser reads.
+                let mention_body = body.clone().unwrap_or_default();
 
                 // `client_msg_id = run_id` makes the reply exactly-once through
                 // the spine's own `(channel, author, client_msg_id)` idempotency
@@ -6254,7 +6322,9 @@ impl AgentWorker {
             self.settle_done(job, Some("welcome closer reserved")).await;
             return WelcomePrep::StaticPosted;
         }
-        let checked = self.resolve_transport_checked().await;
+        // KM4, KM8: the key may have been added since A1, inside the link
+        // cache's poll interval. Check the stored row before spending a greeting.
+        let checked = self.resolve_transport_with_cache(false).await;
         let transport = checked.transport;
         // #6773 — only the default identity greets from the closed list, so only it asks (a DB
         // error here retries rather than guess).
@@ -6269,6 +6339,57 @@ impl AgentWorker {
                     .await;
             }
         };
+        if default_identity {
+            let (ws, id, agent, channel) = (
+                job.workspace_id,
+                job.id,
+                payload.agent_member_id,
+                payload.channel_id,
+            );
+            let Some(person) = payload.author_member_id else {
+                self.settle_failed(job, "welcome missing recipient").await;
+                return WelcomePrep::Failed;
+            };
+            let target = with_tenant_tx(&self.pool, ws, move |conn| {
+                Box::pin(cometto::queued_opener_in_tx(
+                    conn, ws, id, agent, channel, person,
+                ))
+            })
+            .await;
+            match target {
+                Ok(Some(target)) => {
+                    // Rebuild from the server target. A copied window, resume, trigger,
+                    // tool grant or model override must not ride the greeting.
+                    let clean = momo_agent::welcome_job_payload(
+                        ws,
+                        person,
+                        &target,
+                        WelcomeKind::Opener,
+                        &job.method,
+                        job.created_at.timestamp_millis(),
+                        payload.run_id,
+                    );
+                    *payload = match serde_json::from_value(clean) {
+                        Ok(clean) => clean,
+                        Err(_) => {
+                            self.settle_failed(job, "invalid welcome target").await;
+                            return WelcomePrep::Failed;
+                        }
+                    };
+                    payload.model_source = Some("instance_default".into());
+                }
+                Ok(None) => {
+                    self.settle_done(job, Some("no pending Cometto greeting"))
+                        .await;
+                    return WelcomePrep::StaticPosted;
+                }
+                Err(error) => {
+                    return self
+                        .welcome_retry(job, &format!("welcome binding: {error}"), &transport)
+                        .await
+                }
+            }
+        }
         if !self.provider_is_configured(&transport)
             && !self.greets_on_the_workspaces_own_key(job, payload).await
         {
@@ -6342,9 +6463,8 @@ impl AgentWorker {
         }
     }
 
-    /// #8097 — a workspace that brought its own team keys greets on those, as its opener run is
-    /// answered (#7794): a server without a key does not silence it. The team AI is left out. Its lane
-    /// closes a run no person's message started, so the line for "no AI" is all the greeting it has.
+    /// #8097 — other agents may greet on the workspace's own keys (#7794).
+    /// Cometto checks the instance key and summary row (KM4, KM6-10).
     async fn greets_on_the_workspaces_own_key(
         &self,
         job: &ClaimedAgentJob,
@@ -8082,12 +8202,16 @@ impl AgentWorker {
     /// would *say* something about the key (#6773, the default identity's A3 · A4) needs the
     /// difference.
     async fn resolve_transport_checked(&self) -> CheckedTransport {
+        self.resolve_transport_with_cache(true).await
+    }
+
+    async fn resolve_transport_with_cache(&self, allow_cached_hit: bool) -> CheckedTransport {
         if self.check_vault_epoch_gate().await.is_err() {
             return Self::vault_closed_transport().into();
         }
         let env_transport = || self.env_transport();
 
-        {
+        if allow_cached_hit {
             let now = Instant::now();
             let entry = self.link_cache.entry();
             if let Some(cached) = entry.as_ref() {
@@ -9779,6 +9903,9 @@ fn success_props(payload: &AgentJobPayload, run_id: Uuid) -> Value {
         "source": "agent_worker.final_text.v0",
     });
     let object = props.as_object_mut().expect("json object");
+    if payload.is_welcome() {
+        object.insert("welcome_kind".into(), json!(WelcomeKind::Opener.as_key()));
+    }
     if let Some(trigger_message_id) = payload.trigger_message_id {
         object.insert("trigger_message_id".into(), json!(trigger_message_id));
     }
@@ -9810,6 +9937,7 @@ fn success_props(payload: &AgentJobPayload, run_id: Uuid) -> Value {
 fn failure_props(payload: &AgentJobPayload, run_id: Uuid, code: &str) -> Value {
     let mut props = success_props(payload, run_id);
     let object = props.as_object_mut().expect("json object");
+    object.remove("welcome_kind");
     let source = if code == PROVIDER_AUTH_FAILED {
         "agent_worker.provider_auth_failure.v0"
     } else {
