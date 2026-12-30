@@ -3,7 +3,7 @@ import {Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View
 
 import {STACK_PILL_SCALE} from './atoms';
 import {SecretInput} from './SecretInput';
-import {useKeyboardAppearance, useStyles} from './theme';
+import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {font, line, SHEET, space, TOUCH_TARGET, WORKSPACE_PANE, type Palette} from './tokens';
 
 // 흰 묶음(`GroupCard`) 안에서 값을 적는 줄들 (#4289, 확정 시안 phone-home-3 의 `hm-blank` · `hm-paste`). 칸마다 상자를 두르지 않는다: 묶음이 상자다.
@@ -13,6 +13,7 @@ type FormRowProps = Omit<TextInputProps, 'style' | 'accessibilityLabel' | 'keybo
 /** 왼쪽에 이름, 오른쪽에 값. 줄의 어디를 눌러도 적기 시작한다. 큰 글자에서는 값이 이름 아래로 내려온다. */
 export const FormRow = forwardRef<{focus: () => void}, FormRowProps>(function FormRowField({label, secret = false, testID, ...input}, ref) {
   const styles = useStyles(buildStyles);
+  const palette = usePalette();
   const stacked = useWindowDimensions().fontScale >= STACK_PILL_SCALE;
   const keyboardAppearance = useKeyboardAppearance();
   const field = useRef<TextInput>(null);
@@ -21,6 +22,7 @@ export const FormRow = forwardRef<{focus: () => void}, FormRowProps>(function Fo
     ...input,
     ref: field,
     accessibilityLabel: label,
+    placeholderTextColor: palette.textMuted,
     autoCapitalize: input.autoCapitalize ?? ('none' as const),
     autoCorrect: false,
     style: [styles.value, stacked && styles.valueStacked],

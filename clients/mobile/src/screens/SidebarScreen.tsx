@@ -51,7 +51,6 @@ import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
 import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {type Directory} from '@momo/core/features/workspace/directory';
 import {
-  DM_AGENTS,
   ds2Radius,
   font,
   radius,
@@ -68,7 +67,6 @@ import {useExpressionItems} from '../features/expressions/ExpressionProvider';
 import {LoadFailureBox, LoadFailureLine} from '../features/connection/LoadFailureBox';
 import {useReadFailureOf} from '../features/connection/readFailure';
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
-import {RowAgentTag} from '../features/agents/DmAgentTag';
 import {useAgentLiveness} from '../features/agents/useAgentLiveness';
 import {
   useAgentWorkingSignals,
@@ -1664,6 +1662,7 @@ function Row(props: RowProps): React.JSX.Element {
   });
   // 이름·아이콘의 회색과 굵기, 오른쪽 칩은 `rows.ts` 가 줄마다 계산해 둔 한 값이다(`rowEmphasis.ts`).
   const {emphasis} = row;
+  const rowNote = [row.handle, row.agentNote].filter(Boolean).join(' · ');
   const rowNameParts = (
     <>
       <Text
@@ -1676,10 +1675,12 @@ function Row(props: RowProps): React.JSX.Element {
         ellipsizeMode="tail">
         {row.title}
       </Text>
-      <RowAgentTag agentIds={row.agentIds} directory={directory} style={styles.rowTag} />
-      {row.handle ? (
-        <Text style={styles.rowHandle} numberOfLines={1}>
-          {row.handle}
+      {rowNote !== '' ? (
+        <Text
+          style={styles.rowHandle}
+          numberOfLines={1}
+          testID={row.agentNote ? 'sidebar-agent-note' : undefined}>
+          {rowNote}
         </Text>
       ) : null}
     </>
@@ -2289,7 +2290,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   rowPressed: {backgroundColor: color.surfacePressed},
   rowHeld: {backgroundColor: color.surface, boxShadow: color.elevationFloat},
   rowName: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs},
-  rowTag: {marginLeft: DM_AGENTS.tagBefore - space.xs},
   rowTitle: {
     flexShrink: 1,
     fontSize: font.heading,

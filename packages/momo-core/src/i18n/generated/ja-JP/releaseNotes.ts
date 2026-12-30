@@ -1506,7 +1506,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantChanged": [
     {
       "type": 0,
-      "value": "MuseやChatGPTのDotsをチャンネルに迎えられます。複数いても持ち主の名前で見分けられ、呼べる人を「チーム全員」か「自分だけ」から選べます。"
+      "value": "MuseやChatGPTのDotsをチャンネルに迎えられます。ニックネームを付けても顔はそのままで、呼べる人を「チーム全員」か「自分だけ」から選べます。"
     }
   ],
   "releaseNotes.v0155.bringAssistantTitle": [

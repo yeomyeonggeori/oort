@@ -1506,7 +1506,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantChanged": [
     {
       "type": 0,
-      "value": "可以把 Muse 或 ChatGPT 的 Dots 帶進頻道。多人帶來也會按主人名字區分，還能選「全隊」或「僅自己」可以呼叫。"
+      "value": "可以把 Muse 或 ChatGPT 的 Dots 帶進頻道。取了暱稱頭像也不變，還能選「全隊」或「僅自己」可以呼叫。"
     }
   ],
   "releaseNotes.v0155.bringAssistantTitle": [

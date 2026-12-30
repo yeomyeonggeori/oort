@@ -13,8 +13,9 @@ import {
 import {modalLowered} from './fixtures/moreMenu';
 import {installAppClock, jsonResponse, SHELL_WAIT_TEST_TIMEOUT_MS, WS_ID} from './testkit';
 
-// 에이전트가 함께 있는 대화 (#8126, ADR-0217 증보 4). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 처음부터 에이전트가 둘인 대화로 잰다: 사람의 이름 · 얼굴이 서고
-// 에이전트는 대표 얼굴과 수로 서는 것, 보는 중에 들어오고 나가면 그 자리에서 바뀌는 것, 대표 단추로 여는 판. 대표 얼굴과 수의 폭과 자리는 `headerSize.test.tsx` 가 잰다.
+// 에이전트가 함께 있는 대화 (#8126, ADR-0217 증보 4 · 증보 5). 셸 전체를 세우고 가짜는 서버의 답뿐이다. 처음부터 에이전트가 둘인 대화로 잰다:
+// 목록에는 대표 얼굴과 수가 서지 않고 같은 사람과의 대화가 둘일 때만 에이전트 이름이 옅은 글로 서는 것, 머리에는 대표 얼굴과 수가 그대로 서고
+// 보는 중에 들어오고 나가면 그 자리에서 바뀌는 것, 대표 단추로 여는 판. 대표 얼굴과 수의 폭과 자리는 `headerSize.test.tsx` 가 잰다.
 
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 beforeEach(() => {
@@ -111,21 +112,37 @@ async function openPanel(id = 'dm-duo', state = agentsServer()) {
 }
 
 describe('이름과 얼굴', () => {
-  it('홈의 줄: 사람의 이름 뒤에 대표 얼굴과 수가 서고, 같은 사람과의 두 대화는 대표 얼굴과 수와 낭독으로 갈린다. 「3명」은 없다', async () => {
+  it('홈의 줄: 대표 얼굴과 수는 서지 않고, 같은 사람과의 대화가 둘일 때만 에이전트 이름이 옅은 글로 선다. 낭독은 그대로이고 「3명」은 없다', async () => {
     await openHome(agentsServer());
     await waitFor(() => expect(rowIds()).toHaveLength(4));
-    const seen = (id: string) => [inRow(id).getByTestId('home-row-name').props.children, tagOf(inRow(id))];
-    expect(inRow('dm-duo').queryByText('코메토', HIDDEN)).toBeNull();
-    expect(seen('dm-duo')).toEqual(['백지안', 2]);
-    expect(seen('dm-jian')).toEqual(['백지안', null]);
-    // 셋 이상이면 사람의 이름과 사람의 수다.
-    expect(seen('dm-trio')).toEqual(['백지안, 윤서우', 1]);
+    const seen = (id: string) => [
+      inRow(id).getByTestId('home-row-name').props.children,
+      tagOf(inRow(id)),
+      inRow(id).queryByTestId('home-row-agent-note', HIDDEN)?.props.children ?? null,
+    ];
+    expect(inRow('dm-duo').queryByTestId('dm-agent-tag', HIDDEN)).toBeNull();
+    // 백지안 대화가 둘(dm-duo · dm-jian)이므로 에이전트가 든 쪽에만 옅은 글이 선다.
+    expect(seen('dm-duo')).toEqual(['백지안', null, '배송 길잡이 외 1']);
+    expect(seen('dm-jian')).toEqual(['백지안', null, null]);
+    // 셋 이상이면 사람의 이름과 사람의 수다. 같은 사람 조합이 하나뿐이라 옅은 글도 없다.
+    expect(seen('dm-trio')).toEqual(['백지안, 윤서우', null, null]);
     expect(inRow('dm-trio').getByTestId('home-row-count')).toHaveTextContent('3');
-    // 사람이 나뿐이어도 함께 있는 에이전트는 수로 표시한다.
-    expect(seen('dm-mine')).toEqual(['나', 2]);
+    // 사람이 나뿐인 대화도 하나뿐이면 옅은 글이 없고 얼굴과 수도 없다.
+    expect(seen('dm-mine')).toEqual(['나', null, null]);
     const spoken = (id: string) => String(screen.getByTestId(`home-row-${id}`).props.accessibilityLabel);
     expect(spoken('dm-duo')).toContain('다이렉트 메시지 백지안, 배송 길잡이, 코메토 함께');
     expect(spoken('dm-jian')).not.toContain('함께');
+  });
+
+  it('홈의 줄: 같은 사람과의 대화가 하나뿐이면 옅은 글도 서지 않고 낭독만 유지한다', async () => {
+    await openHome(agentsServer([DUO, TRIO, MINE]));
+    await waitFor(() => expect(rowIds()).toHaveLength(3));
+    expect(inRow('dm-duo').getByTestId('home-row-name')).toHaveTextContent('백지안');
+    expect(inRow('dm-duo').queryByTestId('dm-agent-tag', HIDDEN)).toBeNull();
+    expect(inRow('dm-duo').queryByTestId('home-row-agent-note', HIDDEN)).toBeNull();
+    expect(String(screen.getByTestId('home-row-dm-duo').props.accessibilityLabel)).toContain(
+      '다이렉트 메시지 백지안, 배송 길잡이, 코메토 함께',
+    );
   });
 
   it('연 대화: 머리와 입력칸이 사람을 부르고, 이름은 그 사람의 대화 정보를 연다', async () => {
@@ -484,6 +501,10 @@ describe('이름으로 찾기', () => {
     expect(screen.getByTestId('search-room-dm-hidden').props.accessibilityLabel).toBe('다이렉트 메시지 강도윤, 문태경 · 3명');
     expect(await find('지안')).toEqual(['dm-duo', 'dm-trio']);
     expect(screen.getByTestId('search-room-dm-duo').props.accessibilityLabel).toBe('다이렉트 메시지 백지안, 배송 길잡이, 코메토 함께');
+    expect(within(screen.getByTestId('search-room-dm-duo')).queryByTestId('dm-agent-tag', HIDDEN)).toBeNull();
+    expect(within(screen.getByTestId('search-room-dm-duo')).getByTestId('room-agent-note')).toHaveTextContent('배송 길잡이 외 1');
+    expect(within(screen.getByTestId('search-room-dm-trio')).queryByTestId('dm-agent-tag', HIDDEN)).toBeNull();
+    expect(within(screen.getByTestId('search-room-dm-trio')).queryByTestId('room-agent-note')).toBeNull();
     expect(screen.getAllByTestId('search-person-jian')).toHaveLength(1);
     expect(await find('나간')).toEqual(['dm-gone']);
     expect(await find('아무도 아닌 이름')).toEqual([]);

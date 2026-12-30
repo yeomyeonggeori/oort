@@ -127,6 +127,12 @@ export const catalog: MessageCatalog = {
       "value": "サーバー"
     }
   ],
+  "workspace.add.signInExample": [
+    {
+      "type": 0,
+      "value": "例: my-team"
+    }
+  ],
   "workspace.add.signInLead": [
     {
       "type": 0,

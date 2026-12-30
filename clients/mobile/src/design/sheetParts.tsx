@@ -28,7 +28,6 @@ import {usePageSheetAction, usePageSheetKeyboard, usePageSheetScrollProps} from 
 import {cardPosition, cardRing, dividerIndent, menuPairLayout, type CardInset} from './sheetModel';
 import {useKeyboardAppearance, usePalette, useStyles, useTheme} from './theme';
 import {
-  DM_AGENTS,
   ds2Radius,
   font,
   line,
@@ -1109,7 +1108,7 @@ const buildStyles = (color: Palette) =>
     },
     rowEmoji: {fontSize: font.heading, lineHeight: line.heading, textAlign: 'center'},
     rowText: {flex: 1},
-    choiceTitleLine: {flexDirection: 'row', alignItems: 'center', gap: DM_AGENTS.tagBefore},
+    choiceTitleLine: {flexDirection: 'row', alignItems: 'baseline', gap: space.xs},
     choiceTitle: {flexShrink: 1},
     rowTitleLine: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm},
     rowTitle: {fontSize: font.body, lineHeight: line.body, color: color.text},

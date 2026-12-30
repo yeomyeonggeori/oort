@@ -4,6 +4,7 @@ import {rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {
   channelLabel,
   channelLabelParts,
+  dmAgentNote,
   dmFace,
   dmPeer,
   idKey,
@@ -280,14 +281,23 @@ export default function SearchScreen({
     [mayBrowse, browse.data, groups.channels, trimmed],
   );
 
-  // 대화의 이름과, 그 뒤에 대표 얼굴과 수로 서는 에이전트들(#8126). 낭독은 모두의 이름을 말한다.
+  // 대화의 이름과, 같은 사람과의 대화가 둘 이상일 때 붙는 옅은 에이전트 이름(#8126 증보 5). 낭독은 모두의 이름을 말한다.
   const namedRoom = useCallback(
-    (channel: Channel): {title: string; agentIds?: string[]; spoken?: string} => {
+    (channel: Channel): {title: string; agentNote?: string; spoken?: string} => {
       const label = channelLabelParts(formatMessage, channel, directory, member.id);
       const spoken = labelSpoken(formatMessage, label, directory);
-      return label.agents === undefined ? {title: spoken} : {title: labelName(label), agentIds: label.agents.map(agent => agent.id), spoken};
+      const agentNote =
+        channel.kind === 'dm'
+          ? dmAgentNote(formatMessage, channel, groups.dms, directory, member.id)
+          : null;
+      if (label.agents === undefined) return {title: spoken};
+      return {
+        title: labelName(label),
+        ...(agentNote !== null ? {agentNote} : {}),
+        ...(channel.kind === 'dm' ? {spoken} : {}),
+      };
     },
-    [formatMessage, directory, member.id],
+    [formatMessage, groups.dms, directory, member.id],
   );
   const recentTiles = useMemo<RecentTile[]>(() => {
     const known = [...groups.channels, ...groups.dms];
@@ -295,9 +305,11 @@ export default function SearchScreen({
     for (const id of recents.conversations) {
       const channel = known.find(candidate => uuidEq(candidate.id, id));
       if (channel === undefined) continue;
+      const {title, spoken} = namedRoom(channel);
       tiles.push({
         channelId: channel.id,
-        ...namedRoom(channel),
+        title,
+        ...(spoken !== undefined ? {spoken} : {}),
         kind: channel.kind === 'dm' ? 'dm' : channel.kind === 'private' ? 'private' : 'channel',
         faceId: dmFace(channel, directory, member.id)?.id ?? null,
       });
@@ -309,7 +321,6 @@ export default function SearchScreen({
     const channels: PickerItem[] = groups.channels
       .map(channel => ({
         id: channel.id,
-        ...namedRoom(channel),
         title: channel.name ?? formatMessage('search.row.fallbackTitle'),
         subtitle: formatMessage(
           channel.kind === 'private' ? 'search.picker.channelPrivate' : 'search.picker.channelPublic',

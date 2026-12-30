@@ -5,9 +5,10 @@ import type { Channel, ReadState, RosterMember } from "../../lib/api";
 // 문구는 `i18n/catalogs/<언어>/workspace.json`과 `common.json`에 있다.
 // `channelLabelParts`·`channelLabel`은 사용자 이름·인원·사전 낱말을 한 줄로 엮으므로 `formatMessage`를 첫 인자로 받는다.
 //
-// ## 대화의 이름은 사람의 것이다 (#8126, ADR-0217 증보 3)
+// ## 대화의 이름은 사람의 것이다 (#8126, ADR-0217 증보 3 · 증보 5)
 //
-// 에이전트가 든 대화도 이름 · 얼굴 · 상태 점은 **사람**의 것이고, 에이전트는 이름 뒤에 대표 얼굴과 수로 선다(`ChannelLabelParts.agents`). 바뀌는 것은 대화가
+// 에이전트가 든 대화도 이름 · 얼굴 · 상태 점은 **사람**의 것이다. 대화의 머리 · 정보는 `ChannelLabelParts.agents`를 대표 얼굴과 수로 보이고,
+// 목록은 이름만 둔다. 목록에서 같은 사람과의 대화가 둘 이상일 때만 `dmAgentNote`가 에이전트 이름을 옅은 글로 돌려준다. 바뀌는 것은 대화가
 // 무엇으로 불리는지뿐이다. 누가 썼는지(말풍선 · 미리보기의 이름), 부르지 않으면 답하지 않는 것, 셋 이상인 대화의 배치는 `dmGroupFacts` 그대로다.
 type FormatMessage = LocaleService["formatMessage"];
 
@@ -350,8 +351,8 @@ export interface ChannelLabelParts {
   /** 사람 하나와 에이전트들의 대화만(`dmPersonWithAgents`): 이 이름의 주인. */
   person?: RosterMember;
   /**
-   * 대표 얼굴과 수로 표시할 에이전트들(채널 또는 셋 이상인 DM, 명단 순서). `text`에는 들어 있지 않다: 이름만 적는 자리는
-   * `labelSpoken`으로 함께 말해야 같은 사람과의 대화 둘이 갈린다.
+   * 대화 머리 · 정보의 대표 얼굴과 수로 표시할 에이전트들(채널 또는 셋 이상인 DM, 명단 순서). `text`에는 들어 있지 않다:
+   * 목록은 `dmAgentNote`(같은 사람의 대화가 둘 이상일 때)와 `labelSpoken`(낭독)으로 가른다.
    */
   agents?: RosterMember[];
 }
@@ -547,6 +548,60 @@ export function labelSpoken(
   return formatMessage("workspace.directory.withAgents", {
     name,
     agents: memberNames(directory, parts.agents.map((agent) => agent.id), ""),
+  });
+}
+
+/**
+ * DM이 누구의 이름으로 불리는가를 나타내는 사람의 키. 에이전트를 뺀 사람 집합이다.
+ * 나 혼자뿐인 DM(「이름 (나)」), 에이전트와의 1:1(에이전트 이름), 채널은 비교 대상이 아니라 `null`이다.
+ */
+function dmPeopleKey(
+  channel: Channel,
+  directory: Directory,
+  selfMemberId: string
+): string | null {
+  if (channel.kind !== "dm") return null;
+  const ids = channel.memberIds ?? [];
+  if (ids.length < 2) return null;
+  const others = ids.filter((id) => idKey(id) !== idKey(selfMemberId));
+  if (others.length === 0) return null;
+  if (ids.length === 2 && dmPeer(channel, directory, selfMemberId)?.kind === "agent") return null;
+  const people = new Set<string>();
+  for (const id of others) {
+    if (memberFor(directory, id)?.kind === "agent") continue;
+    people.add(idKey(id));
+  }
+  return [...people].sort().join(",");
+}
+
+/**
+ * 목록에서 같은 사람과의 대화가 둘 이상일 때만 에이전트 이름을 옅은 글로 돌려준다(#8126, ADR-0217 증보 5).
+ *
+ * 목록에는 대표 얼굴과 수를 그리지 않으므로, 같은 사람과의 대화가 여럿이면 에이전트가 든 줄이 1:1과 똑같아 보인다.
+ * 그때만 첫 에이전트 이름(둘 이상이면 「이름 외 N」)을 붙이고, 같은 사람의 대화가 하나뿐이면 `null`이다.
+ */
+export function dmAgentNote(
+  formatMessage: FormatMessage,
+  channel: Channel,
+  channels: readonly Channel[],
+  directory: Directory,
+  selfMemberId: string
+): string | null {
+  const company = dmCompany(channel, directory, selfMemberId);
+  if (company === null || company.agents.length === 0) return null;
+  const key = dmPeopleKey(channel, directory, selfMemberId);
+  if (key === null) return null;
+  const hasTwin = channels.some(
+    (other) =>
+      idKey(other.id) !== idKey(channel.id) &&
+      dmPeopleKey(other, directory, selfMemberId) === key
+  );
+  if (!hasTwin) return null;
+  const first = company.agents[0]!.displayName;
+  if (company.agents.length === 1) return first;
+  return formatMessage("workItems.field.participantsMore", {
+    name: first,
+    count: company.agents.length - 1,
   });
 }
 

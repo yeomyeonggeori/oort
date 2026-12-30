@@ -262,6 +262,7 @@ export function SignInForm({place, email: known, onDone, onBack}: {
           <FormRow
             // 웹 `AddWorkspaceDialog` 의 같은 화면(`sign-in`)과 같은 말이다(#4289).
             label={formatMessage('auth.signIn.workspaceId')}
+            placeholder={formatMessage('workspace.add.signInExample')}
             value={slug}
             onChangeText={setSlug}
             keyboardType="ascii-capable"

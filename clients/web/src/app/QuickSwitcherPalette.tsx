@@ -38,9 +38,9 @@ import {
 } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useArchivedChannels } from "@/features/channels/useChannelArchive";
-import { DmNameWithAgents } from "@/features/common/DmAgentTag";
 import {
   channelLabelParts,
+  dmAgentNote,
   dmPeer,
   labelSpoken,
   memberFor,
@@ -901,9 +901,7 @@ export function QuickSwitcherPalette({
             ) : (
               <Hash className="size-4 opacity-70" />
             )}
-            {label.agents ? (
-              <DmNameWithAgents name={label.text} handle={null} agents={label.agents} spoken={label.text} />
-            ) : label.text}
+            {label.text}
           </Command.Item>
           );
         })}
@@ -944,6 +942,18 @@ export function QuickSwitcherPalette({
               session.member.id
             );
             const spoken = labelSpoken(formatMessage, label, directory);
+            const agentNote = dmAgentNote(
+              formatMessage,
+              channel,
+              groups.dms,
+              directory,
+              session.member.id
+            );
+            const rowNote =
+              label.handle && agentNote
+                ? `${label.handle} · ${agentNote}`
+                : (label.handle ?? agentNote);
+            const hasSpoken = label.agents !== undefined;
             return (
               <Command.Item role="option"
                 key={channel.id}
@@ -955,16 +965,19 @@ export function QuickSwitcherPalette({
                 onSelect={() => go(`/c/${channel.id}`)}
               >
                 <MessageSquare className="size-4 shrink-0 opacity-70" />
-                {label.agents ? (
-                  <DmNameWithAgents name={label.text} handle={label.handle} agents={label.agents} spoken={spoken} />
-                ) : (
-                  <span className={label.isAgent ? "text-agent" : undefined}>
-                    {label.text}
-                  </span>
-                )}
-                {!label.agents && label.handle && (
-                  <span className="text-meta text-ink-muted">
-                    {label.handle}
+                {hasSpoken && <span className="sr-only">{spoken}</span>}
+                <span
+                  aria-hidden={hasSpoken ? true : undefined}
+                  className={label.isAgent ? "text-agent" : undefined}
+                >
+                  {label.text}
+                </span>
+                {rowNote && (
+                  <span
+                    aria-hidden={hasSpoken ? true : undefined}
+                    className="text-meta text-ink-muted"
+                  >
+                    {rowNote}
                   </span>
                 )}
               </Command.Item>
