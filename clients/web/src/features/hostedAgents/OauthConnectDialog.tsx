@@ -51,6 +51,7 @@ import {
   InviteScopeRow,
   RouterNavigateCapture,
   useInviteScopeChoice,
+  useSendableProduct,
   WORKSPACE_REGISTRATION_SETTINGS_PATH,
 } from "./InviteScopeRow";
 import { OauthWaitPage, useOauthWatch, type OauthDoorNext } from "./OauthWaitPages";
@@ -185,6 +186,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   const [pasted, setPasted] = useState(resume !== null && dots === null);
   const [connection, setConnection] = useState(resume);
 
+  const sentProduct = useSendableProduct(dots !== null ? ("dots" as const) : undefined);
   const scopeChoice = useInviteScopeChoice(dots !== null && connection === null);
   const activeScope: AgentInviteClassification =
     scopeChoice.visible && scopeChoice.personalEnabled && scope === "personal" ? "personal" : "team";
@@ -197,7 +199,11 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
       let auto = seed !== null && identity.displayName === seed.displayName && identity.handle === seed.handle ? seed : null;
       for (let retries = SEED_RETRIES; ; retries -= 1) {
         try {
-          const payload = activeScope === "personal" ? { ...identity, classification: "personal" as const } : identity;
+          const payload = {
+            ...identity,
+            ...(activeScope === "personal" ? { classification: "personal" as const } : {}),
+            ...(sentProduct ? { product: sentProduct } : {}),
+          };
           return { ...(await createHostedOauthConnection(workspaceId, payload)), identity };
         } catch (error) {
           if (error instanceof ApiError && error.code === "personal_external_connections_disabled") {

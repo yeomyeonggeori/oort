@@ -426,8 +426,8 @@ export function DmAgentsButton({
                         className="min-w-0 flex-1"
                       >
                         <MemberAvatar member={agent} size="pair" />
-                        <span className="flex min-w-0 flex-1 items-baseline gap-1">
-                          <span className="min-w-0 truncate font-semibold">{name}</span>
+                        <span className="flex min-w-0 flex-1 items-baseline gap-1 overflow-hidden">
+                          <span className="max-w-full shrink-0 truncate font-semibold">{name}</span>
                           {handle && <span className="min-w-0 truncate text-meta text-ink-muted">{handle}</span>}
                         </span>
                         <span className="shrink-0 text-meta font-semibold text-signal-text">{formatMessage("chat.dmAgents.openDm")}</span>

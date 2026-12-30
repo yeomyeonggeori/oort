@@ -15802,7 +15802,16 @@ paths:
         Only the inviter, who must still be a workspace admin and a member of the channel. Ends the
         previous invite and returns a new id and code for the same agent and classification. Refused with
         `409 agent_invite_already_used` once the invite was entered or its connection disconnected.
-        No body.
+        An omitted product keeps the previous face. A supplied product replaces it.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                product: {$ref: "#/components/schemas/AssistantProduct"}
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -15816,7 +15825,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/AgentInviteWithCodeResponse"}
         "400":
-          description: "`invalid_request` — a body was sent."
+          description: "`invalid_request` — invalid body or product."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -30972,6 +30981,9 @@ components:
         - createdAtMs
         - updatedAtMs
       properties:
+        product:
+          allOf: [{$ref: "#/components/schemas/AssistantProduct"}]
+          description: Last selection for a visible agent, including disconnected agents and guest views. Omitted when unknown.
         id:
           type: string
           format: uuid
@@ -34881,6 +34893,10 @@ components:
       additionalProperties: false
       required: [displayName, handle]
       properties:
+        product:
+          type: string
+          enum: [dots]
+          description: Only for an explicit Dots selection with authMode oauth (ADR-0193 D28).
         displayName: {type: string, minLength: 1}
         handle: {type: string, minLength: 1}
         authMode:
@@ -40954,6 +40970,13 @@ components:
         enteredAtMs: {type: integer, format: int64}
         reusedAtMs: {type: integer, format: int64, description: When the code was used a second time. Absent if it never was.}
 
+    AssistantProduct:
+      type: string
+      enum: [muse, dots, grokbot, pickle, hermes]
+      description: >
+        Product selected by a person for the agent's face only (ADR-0193 D28).
+        Independent of names, permissions and wake decisions.
+
     CreateAgentInviteRequest:
       type: object
       additionalProperties: false
@@ -40961,6 +40984,7 @@ components:
       properties:
         displayName: {type: string, minLength: 1, maxLength: 100}
         handle: {type: string, minLength: 2, maxLength: 32}
+        product: {$ref: "#/components/schemas/AssistantProduct"}
         classification:
           type: string
           enum: [team, personal]
@@ -42115,6 +42139,13 @@ components:
           description: >
             [team, personal] when invite classification is supported and invites are enabled.
             Omitted on older servers. Never retry a rejected personal request as team.
+        hostedAgentProducts:
+          type: array
+          items: {type: string, enum: [muse, dots, grokbot, pickle, hermes]}
+          uniqueItems: true
+          description: >
+            ADR-0193 D28 (#8092). The values `product` takes when a person invites or connects an outside
+            agent. Absent on older servers, which refuse the field: send `product` only when it is listed here.
         appRunsEnabled:
           type: boolean
           description: >

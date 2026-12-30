@@ -7,7 +7,7 @@ import {Image, StyleSheet, View, type ImageSourcePropType} from 'react-native';
 
 import {MENU_ICONS} from '../../design/icons';
 import {useStyles} from '../../design/theme';
-import {radius, type Palette} from '../../design/tokens';
+import {AGENT_BRAND_PLATE, radius, type Palette} from '../../design/tokens';
 
 // =============================================================================
 // 폰 초대 카드용 에이전트 로고 타일 (시안 I2 · 44×44 모서리 13, #7506).
@@ -27,6 +27,7 @@ export const VERIFIED_MOBILE_BRAND_LOGOS: Partial<
   muse: require('../../design/brand/agents/muse.png') as ImageSourcePropType,
   dots: require('../../design/brand/agents/dots.png') as ImageSourcePropType,
   pickle: require('../../design/brand/agents/pickle.png') as ImageSourcePropType,
+  hermes: require('../../design/brand/agents/hermes.png') as ImageSourcePropType,
 };
 
 const TILE_SIZE = 44;
@@ -48,7 +49,7 @@ export function AgentBrandTile({
   if (source) {
     return (
       <View
-        style={styles.verifiedTile}
+        style={[styles.verifiedTile, verified === 'hermes' && styles.hermesPlate]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         testID={testID}>
@@ -90,6 +91,8 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    /** Hermes 그림은 모서리가 투명해서 늘 흰 판 위에 앉는다(`Avatar`와 같다). */
+    hermesPlate: {backgroundColor: AGENT_BRAND_PLATE},
     logoImage: {
       width: TILE_SIZE,
       height: TILE_SIZE,

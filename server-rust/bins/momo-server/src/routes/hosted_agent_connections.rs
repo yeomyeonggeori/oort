@@ -656,25 +656,30 @@ pub(crate) async fn provision_hosted_agent_in_tx(
     Ok(Provisioned::Created(member, Box::new(issuance)))
 }
 
+struct OauthIdentity {
+    display_name: String,
+    handle: String,
+    product: Option<String>,
+}
+
 /// ADR-0162 증보 11 OA1 — the same dedicated paused identity as
 /// [`provision_hosted_agent_in_tx`], born beside a waiting `oauth` connection
 /// instead of a pairing challenge. One transaction supplied by the caller; no
 /// secret is minted, so there is none to return, store, audit or log.
-pub(crate) async fn provision_hosted_oauth_agent_in_tx(
+async fn provision_hosted_oauth_agent_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: uuid::Uuid,
     actor_member_id: uuid::Uuid,
     via_token_id: Option<uuid::Uuid>,
-    display_name: String,
-    handle: String,
+    identity: OauthIdentity,
     classification: momo_agent::AgentClassification,
 ) -> Result<Result<momo_auth::HostedOauthPendingIssuance, Provisioned>, momo_db::DbError> {
     let member = match provision_paused_identity_in_tx(
         conn,
         workspace_id,
         actor_member_id,
-        display_name,
-        handle,
+        identity.display_name,
+        identity.handle,
         None,
         classification,
     )
@@ -683,9 +688,14 @@ pub(crate) async fn provision_hosted_oauth_agent_in_tx(
         Ok(member) => member,
         Err(refused) => return Ok(Err(refused)),
     };
-    let issuance =
-        create_hosted_oauth_connection_in_tx(conn, workspace_id, member.id, actor_member_id)
-            .await?;
+    let issuance = create_hosted_oauth_connection_in_tx(
+        conn,
+        workspace_id,
+        member.id,
+        actor_member_id,
+        identity.product.as_deref(),
+    )
+    .await?;
     write_connection_created_audit(
         conn,
         workspace_id,
@@ -875,6 +885,9 @@ pub async fn create(
         if request.auth_mode != "static_bearer" {
             return Err(ApiError::bad_request("authMode must equal static_bearer"));
         }
+        if request.product.is_some() {
+            return Err(ApiError::bad_request("product requires oauth"));
+        }
         return create_personal_external(state, principal, workspace_id, request).await;
     }
     let actor_member_id = principal.member_id;
@@ -891,6 +904,13 @@ pub async fn create(
         .await,
     )?;
     let oauth = requested_oauth_mode(&request.auth_mode, &state.agent_port.config.oauth)?;
+    if let Some(product) = &request.product {
+        if !oauth || product != "dots" {
+            return Err(ApiError::bad_request(
+                "only dots with oauth accepts product",
+            ));
+        }
+    }
     let owner_only = requested_owner_only(&request)?;
     // ADR-0162 증보 11 OA1 opens the OAuth arm for the team connection only. A
     // subscription agent dials in from the owner's own device with a pairing
@@ -933,8 +953,11 @@ pub async fn create(
             workspace_id,
             actor_member_id,
             via_token_id,
-            display_name,
-            handle,
+            OauthIdentity {
+                display_name,
+                handle,
+                product: request.product,
+            },
             classification,
         )
         .await;
@@ -1023,8 +1046,7 @@ async fn create_oauth(
     workspace_id: Uuid,
     actor_member_id: Uuid,
     via_token_id: Option<Uuid>,
-    display_name: String,
-    handle: String,
+    identity: OauthIdentity,
     classification: momo_agent::AgentClassification,
 ) -> Result<Response, ApiError> {
     let issuance = settle_db(
@@ -1034,7 +1056,7 @@ async fn create_oauth(
                 if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
                     return Ok(Err(error));
                 }
-                if is_handle_banned_in_tx(conn, &handle).await? {
+                if is_handle_banned_in_tx(conn, &identity.handle).await? {
                     return Ok(Err(ApiError::forbidden(
                         "member is banned from this workspace",
                     )));
@@ -1044,8 +1066,7 @@ async fn create_oauth(
                     workspace_id,
                     actor_member_id,
                     via_token_id,
-                    display_name,
-                    handle,
+                    identity,
                     classification,
                 )
                 .await?
@@ -3929,6 +3950,7 @@ mod tests {
             CreateHostedAgentConnectionRequest {
                 display_name: "테스트".into(),
                 handle: "test-agent".into(),
+                product: None,
                 auth_mode: "static_bearer".into(),
                 invocation_scope: scope.map(str::to_string),
                 subscription_harness: harness.map(str::to_string),

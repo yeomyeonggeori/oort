@@ -6,6 +6,7 @@ import { arrayField, num, record, str, stringArrayField } from "../../lib/wire";
 import { GROUP_MENTION_TOKEN_RE } from "../timeline/mentionRenotify";
 import { memberFor, type Directory } from "../workspace/directory";
 import { numberedAgentHandle, ownedAgentHandle, ownedAgentName, type AgentNameOwner } from "../agents/ownedAgentName";
+import type { VerifiedAgentBrandBadge } from "./brand";
 import { assistantName, isAssistantKind, numberedIdentitySeed, outsideAgentSeed, type AssistantKind } from "./externalPresets";
 import { boundedLabel, hasFullHostedAccess, HOSTED_AGENT_SCOPES, type HostedAgentConnection } from "./model";
 import { agentPortEndpoint, type HostedPresetId } from "./presets";
@@ -102,6 +103,7 @@ export function agentInviteScopeChoice(input: {
 }
 
 export interface AgentInviteCreateOptions {
+  product?: VerifiedAgentBrandBadge;
   fullAccess?: boolean;
   isMyAssistant?: boolean;
   classification?: AgentInviteClassification;
@@ -117,6 +119,7 @@ export function buildAgentInviteCreateBody(
   return {
     displayName,
     handle,
+    ...(options.product ? { product: options.product } : {}),
     ...(options.fullAccess ? { approvedScopes: HOSTED_AGENT_SCOPES } : {}),
     ...(options.isMyAssistant ? { isMyAssistant: true } : {}),
     ...(options.classification === "personal" ? { classification: "personal" } : {}),

@@ -98,7 +98,7 @@ export function AgentInviteSection({
   const rows = standing
     .map((invite) => {
       const member = memberFor(directory, invite.agentMemberId);
-      return { invite, name: member?.displayName ?? formatMessage("hostedAgents.wizard.defaultName"), handle: member?.handle ?? "" };
+      return { invite, name: member?.displayName ?? formatMessage("hostedAgents.wizard.defaultName"), handle: member?.handle ?? "", product: member?.product };
     })
     .filter((row) => matches(row.name, row.handle));
 
@@ -149,7 +149,7 @@ export function AgentInviteSection({
   return (
     <div className="flex flex-col gap-2">
       <ListGroup label={formatMessage("hostedAgents.invite.outsideGroup")} surface="sheet" testId="agent-invite-section">
-        {rows.map(({ invite, name }) => {
+        {rows.map(({ invite, name, product }) => {
           const scopeBadge = agentInviteOwnerBadge(
             invite,
             directory,
@@ -162,7 +162,7 @@ export function AgentInviteSection({
             key={invite.id}
             data-testid="agent-invite-row"
             data-phase={agentInvitePhase(invite, now)}
-            leading={<AgentBrandTile verifiedBrandBadge={null} size="sm" />}
+            leading={<AgentBrandTile verifiedBrandBadge={product} size="sm" />}
             title={<span className="min-w-0 truncate font-semibold text-ink">{name}</span>}
             subtitle={subtitle}
             trailing={
@@ -245,7 +245,7 @@ interface KindRow {
 const KIND_MARK: Partial<Record<AgentInviteKind, ReactNode>> = {
   muse: <AgentBrandTile verifiedBrandBadge="muse" size="sm" />,
   dots: <AgentBrandTile verifiedBrandBadge="dots" size="sm" />,
-  hermes: <AgentBrandTile verifiedBrandBadge={null} size="sm" />,
+  hermes: <AgentBrandTile verifiedBrandBadge="hermes" size="sm" />,
   grok: <AgentBrandTile verifiedBrandBadge="grokbot" size="sm" />,
   generic: (
     <span aria-hidden="true" className="grid size-8 place-items-center rounded-md bg-agent-soft text-agent">

@@ -22,6 +22,7 @@
 // screen can point this device at another server, and the Tauri shell must.
 // =============================================================================
 
+import { resolveVerifiedBrandBadge, type VerifiedAgentBrandBadge } from "../features/hostedAgents/brand";
 import {
   fetchWithDeadline,
   NetworkError,
@@ -168,6 +169,8 @@ export function isPresenceStatus(value: unknown): value is PresenceStatus {
  * (display name, handle, owner) instead of a raw uuid prefix.
  */
 export interface RosterMember {
+  /** 사람이 고른 에이전트 얼굴. 연결이 끊겨도 명부에 남는다. */
+  product?: VerifiedAgentBrandBadge;
   id: string;
   workspaceId: string;
   kind: "human" | "agent";
@@ -315,6 +318,10 @@ export interface RosterMember {
 function sanitizeRosterMember(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
   let row = value as Record<string, unknown>;
+  if ("product" in row && (row.kind !== "agent" || resolveVerifiedBrandBadge(row.product) === null)) {
+    const { product: _unknown, ...rest } = row;
+    row = rest;
+  }
   // A `paused` that is not a boolean drops out (see the doc above), keeping the
   // member on the roster rather than deleting them over one unreadable column.
   if ("paused" in row && typeof row.paused !== "boolean") {
