@@ -127,6 +127,9 @@ interface Options {
   notices?: Notice[];
 }
 
+/** 새로 초대하는 Hermes의 처음 이름은 초대하는 사람의 것이다(#8092). */
+const mine = (locale: string) => ({ displayName: locale === "ko-KR" ? "한지후의 Hermes" : "한지후's Hermes", handle: "jihu-hermes" });
+
 function seat(n: number, over: Record<string, unknown> = {}, name = "Hermes", handle = "hermes", connection = "pairing_pending"): Seat {
   const createdAtMs = Date.now() - 60_000;
   return {
@@ -604,7 +607,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         expect(effort.characters).toBe(0);
         expect(effort.copies).toHaveLength(1);
         expect(effort.heldAt[0], "답이 오기 전, 누른 자리에서 클립보드를 건다").toBeLessThan(backend.answeredAt);
-        expect(backend.creates).toEqual([{ displayName: "Hermes", handle: "hermes" }]);
+        expect(backend.creates).toEqual([mine(locale)]);
         const [sentence, address] = (effort.copies[0] ?? "").split("\n");
         expect(sentence).toContain("#general");
         expect(address).toBe(`${origin}/v1/agent-invites/${inviteId(1)}#${code(1)}`);
@@ -624,7 +627,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         backend.enter();
         await comeBack(page);
         await page.getByTestId("agent-invite-entered").waitFor();
-        await expect.poll(() => page.getByTestId("agent-invite-entered").innerText()).toContain("@hermes");
+        await expect.poll(() => page.getByTestId("agent-invite-entered").innerText()).toContain("@jihu-hermes");
         await look("entered");
         await press(page, "agent-invite-close");
         await page.getByTestId("agent-invite-dialog").waitFor({ state: "detached" });
@@ -1027,7 +1030,7 @@ describe("초대의 권한 고르기 (#8092)", () => {
         await page.getByTestId("agent-invite-preview").waitFor();
         expect(backend.creates).toHaveLength(1);
         const { approvedScopes, ...rest } = backend.creates[0]!;
-        expect(rest).toEqual({ displayName: "Hermes", handle: "hermes" });
+        expect(rest).toEqual(mine(locale));
         expect([...(approvedScopes as string[])].sort()).toEqual([...FULL_SCOPES].sort());
         // 만든 뒤의 창도 같은 말을 한다. 고르기는 사라졌고, 이제 초대가 말한다.
         expect(await page.getByTestId("agent-invite-full-access").innerText()).toBe(full.join(" · "));
@@ -1057,7 +1060,7 @@ describe("초대의 권한 고르기 (#8092)", () => {
       await press(page, "agent-invite-copy");
       await page.getByTestId("agent-invite-preview").waitFor();
       expect(await refused.count()).toBe(0);
-      expect(backend.creates[1]).toEqual({ displayName: "Hermes", handle: "hermes" });
+      expect(backend.creates[1]).toEqual(mine(locale));
     });
   }, 300_000);
 
@@ -1075,7 +1078,7 @@ describe("초대의 권한 고르기 (#8092)", () => {
       await press(page, "agent-invite-copy");
       await page.getByTestId("agent-invite-preview").waitFor();
       expect(backend.renews).toBe(0);
-      expect(backend.creates.at(-1)).toEqual({ displayName: "Hermes", handle: "hermes-2" });
+      expect(backend.creates.at(-1)).toEqual({ ...mine("ko-KR"), handle: "jihu-hermes-2" });
       const copied = (await readEffort(page)).copies;
       expect(copied).toHaveLength(1);
       const made = backend.seats.find((row) => copied[0]!.includes(`${row.invite.id}#`));

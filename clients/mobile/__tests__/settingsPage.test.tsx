@@ -33,6 +33,7 @@ import {LAYER_POP_MS, LAYER_PUSH_MS, LAYER_RISE_MS, LAYER_SINK_MS} from '../src/
 import {dividerIndent} from '../src/design/sheetModel';
 import {ChoiceRow, ConfirmStep} from '../src/design/sheetParts';
 import {ThemeProvider} from '../src/design/theme';
+import {accountsDoor, phoneAccount} from './fixtures/accountsDoor';
 import {installAppClock} from './fixtures/fakeClock';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 import {English} from './testkit/english';
@@ -48,6 +49,7 @@ import {
 } from '../src/features/profile/SettingsPage';
 import {
 } from '../src/push/presentation';
+import {AccountsOverride} from '../src/session/accounts';
 import AppShell from '../src/shell/AppShell';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
 import {
@@ -583,6 +585,72 @@ describe('설정 페이지', () => {
     fireEvent.press(screen.getByTestId('sign-out'));
     fireEvent.press(screen.getByTestId('sign-out-confirm'));
     expect(getPersistedSession()).toBeNull();
+  });
+
+  it('워크스페이스가 둘 이상이면 로그아웃 물음에 지금 워크스페이스 이름과 다른 곳은 그대로임을 말한다 (#4289)', async () => {
+    const onSignOut = jest.fn();
+    queryClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+    });
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AccountsOverride.Provider
+            value={accountsDoor({
+              accounts: [
+                phoneAccount(1, {workspaceId: WS, workspaceName: '저녁산책', active: true}),
+                phoneAccount(2, {workspaceName: '아침상자', active: false}),
+              ],
+            })}>
+            <SettingsPage
+              workspaceId={WS}
+              member={SELF}
+              directory={makeDirectory(ROSTER as unknown as RosterMember[])}
+              connected
+              onSignOut={onSignOut}
+              onClose={() => {}}
+            />
+          </AccountsOverride.Provider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    fireEvent.press(await screen.findByTestId('sign-out'));
+    expect(screen.getByText('저녁산책에서 로그아웃할까요?')).toBeTruthy();
+    expect(
+      screen.getByText('이 워크스페이스에서 쓰다 만 글이 지워져요. 다른 워크스페이스는 그대로예요.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('로그아웃할까요?')).toBeNull();
+    fireEvent.press(screen.getByTestId('sign-out-confirm'));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('워크스페이스가 하나뿐이면 기존 로그아웃 물음을 그대로 쓴다 (#4289)', async () => {
+    queryClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+    });
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AccountsOverride.Provider
+            value={accountsDoor({
+              accounts: [phoneAccount(1, {workspaceId: WS, workspaceName: '저녁산책', active: true})],
+            })}>
+            <SettingsPage
+              workspaceId={WS}
+              member={SELF}
+              directory={makeDirectory(ROSTER as unknown as RosterMember[])}
+              connected
+              onSignOut={() => {}}
+              onClose={() => {}}
+            />
+          </AccountsOverride.Provider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    fireEvent.press(await screen.findByTestId('sign-out'));
+    expect(screen.getByText('로그아웃할까요?')).toBeTruthy();
+    expect(screen.getByText('로그아웃하면 이 기기에 쓰다 만 초안이 지워져요.')).toBeTruthy();
+    expect(screen.queryByText('저녁산책에서 로그아웃할까요?')).toBeNull();
   });
 
   it('로그아웃은 내 사진 배경 파일을 지우고 선택을 없음으로 되돌린다 (ADR-0189 증보 2)', async () => {

@@ -1518,7 +1518,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantTryIt": [
     {
       "type": 0,
-      "value": "如果你是管理員，在頻道的「新增成員」裡選「代理」試試。需要伺服器開啟。"
+      "value": "如果你是管理員，點頻道右上角的人數，在「新增成員」裡選「代理」試試。需要伺服器開啟。"
     }
   ],
   "releaseNotes.v0155.conversationsLine1": [

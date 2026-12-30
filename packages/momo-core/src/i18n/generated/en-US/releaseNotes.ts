@@ -3168,7 +3168,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantTryIt": [
     {
       "type": 0,
-      "value": "If you’re an admin, open “Add members” in a channel and choose “Agents”. The server needs this turned on first."
+      "value": "If you’re an admin, click the member count at the top right of a channel, open “Add members”, and choose “Agents”. The server needs this turned on first."
     }
   ],
   "releaseNotes.v0155.conversationsLine1": [
