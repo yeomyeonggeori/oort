@@ -92,7 +92,7 @@ use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
 use momo_db::PgConnection;
-use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
+use momo_messaging::{send_line_or_skip_in_tx, DmWriter, MessageType, NewMessage};
 use momo_outbox::{emit_outbox, retire_pending_agent_jobs_for_run_in_tx, OutboxKind};
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
@@ -227,7 +227,7 @@ pub async fn create(
                     return Ok(Err(ApiError::coded(
                         StatusCode::CONFLICT,
                         TEAM_AI_USE_MENTION,
-                        "도우미는 멘션이나 DM으로 불러 주세요",
+                        "이 에이전트는 멘션이나 DM으로 불러 주세요",
                     )));
                 }
                 // ADR-0113 증보 2 E3 (#3938) — an agent that runs its owner's
@@ -504,6 +504,16 @@ pub async fn create(
                 }
 
                 // Eligibility conflicts apply to a genuinely NEW run only.
+                // ADR-0241 D6 (#8175): the title and the text of a request are read by whoever else sits in the room.
+                if let Err(refusal) =
+                    crate::routes::messages::takes_something_new_in_tx(conn, workspace_id, channel_id)
+                        .await?
+                {
+                    sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                        .execute(&mut *conn)
+                        .await?;
+                    return Ok(Err(refusal));
+                }
                 if agent.paused {
                     sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
                         .execute(&mut *conn)
@@ -1000,7 +1010,7 @@ pub async fn progress(
     let limit = validated_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
     let now = Utc::now();
-    let projects = state.projects_enabled;
+    let ask = ProgressAsk::of(&state, with_waiting);
 
     let rows = settle_db(
         "agent_runs.progress",
@@ -1028,16 +1038,8 @@ pub async fn progress(
                     limit,
                 )
                 .await?;
-                let (rows, _) = assemble_progress_in_tx(
-                    conn,
-                    workspace_id,
-                    projects,
-                    member_id,
-                    with_waiting,
-                    base,
-                    now,
-                )
-                .await?;
+                let (rows, _) =
+                    assemble_progress_in_tx(conn, workspace_id, member_id, ask, base, now).await?;
                 Ok(Ok(rows))
             })
         })
@@ -1052,6 +1054,28 @@ pub async fn progress(
     }))
 }
 
+/// What this server has open, and what the request asked for, as far as a progress row goes.
+struct ProgressAsk {
+    state: AppState,
+    /// ADR-0222: projects are open.
+    projects: bool,
+    /// ADR-0162 증보 22 (#8092): wake addresses are open.
+    wake: bool,
+    /// `include=waiting`.
+    with_waiting: bool,
+}
+
+impl ProgressAsk {
+    fn of(state: &AppState, with_waiting: bool) -> Self {
+        ProgressAsk {
+            state: state.clone(),
+            projects: state.projects_enabled,
+            wake: state.agent_wake.is_some(),
+            with_waiting,
+        }
+    }
+}
+
 /// Join run-side progress facts with the delivery job's lease and the agent's
 /// claimable queue — the half that lives in `momo-outbox`, read with the claim's
 /// own predicate and handed to the pure assembly as plain facts (momo-agent owns
@@ -1064,14 +1088,13 @@ pub async fn progress(
 async fn assemble_progress_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    projects: bool,
     member_id: Uuid,
-    with_waiting: bool,
+    ask: ProgressAsk,
     base: Vec<RunProgressBase>,
     now: chrono::DateTime<Utc>,
 ) -> Result<(Vec<ProgressItem>, bool), momo_db::DbError> {
     let guest = momo_db::guest::is_guest_in_tx(conn, workspace_id, member_id).await?;
-    let turns_ahead = if with_waiting && !guest {
+    let turns_ahead = if ask.with_waiting && !guest {
         turns_ahead_in_tx(conn, workspace_id, member_id, &base).await?
     } else {
         HashMap::new()
@@ -1123,7 +1146,8 @@ async fn assemble_progress_in_tx(
 
     let rows = assemble_run_progress(base, &jobs, &queue, &turns_ahead, &visible, guest);
     let run_ids: Vec<Uuid> = rows.iter().map(|row| row.summary.id).collect();
-    let mut bundles = run_bundles_in_tx(conn, workspace_id, member_id, &run_ids, now).await?;
+    let mut bundles =
+        run_bundles_in_tx(conn, &ask.state, workspace_id, member_id, &run_ids, now).await?;
     // ADR-0201 v3 B12 (#4968): the run's own ledger sums, for a team-AI task run only — one
     // grouped read for the whole page, keyed by run id and by nothing else.
     let mut spent =
@@ -1138,19 +1162,39 @@ async fn assemble_progress_in_tx(
     let item_numbers = visible_item_numbers_in_tx(
         conn,
         workspace_id,
-        Reach::App { projects },
+        Reach::App {
+            projects: ask.projects,
+        },
         member_id,
         rows.iter().filter_map(|row| row.work_item_id),
     )
     .await?;
+    // ADR-0162 증보 22 WK9 (#8092): why a call the agent could take and has not may still wait.
+    let untaken = rows.iter().filter(|row| row.queue_position.is_some());
+    let untaken = untaken.map(|row| row.agent_member_id).collect();
+    let reasons =
+        super::agent_wake::waiting_reasons_in_tx(ask.wake, conn, workspace_id, member_id, &untaken)
+            .await?;
     let rows = rows
         .into_iter()
         .map(|mut row| {
+            row.waiting_reason = row
+                .queue_position
+                .and_then(|_| reasons.get(&row.agent_member_id).copied());
             row.spent = spent.remove(&row.summary.id);
             row.work_item_number = row
                 .work_item_id
                 .and_then(|item| item_numbers.get(&item).copied());
             let bundle = bundles.remove(&row.summary.id);
+            // A concurrent vote may also have changed which card the run is waiting for.
+            if !row.approval_id.is_some_and(|id| {
+                bundle
+                    .as_ref()
+                    .is_some_and(|b| b.approval_id == id.to_string())
+            }) {
+                row.approval_id = None;
+                row.approval_expires_at = None;
+            }
             let invoker = invokers.remove(&row.summary.id);
             (row, bundle, invoker)
         })
@@ -1264,6 +1308,7 @@ fn progress_dto(
             })
             .collect(),
         turns_ahead: row.turns_ahead,
+        waiting_reason: row.waiting_reason.map(|reason| reason.as_wire()),
         plan_done: row.plan.map(|plan| plan.done),
         plan_total: row.plan.map(|plan| plan.total),
         result: row.result.as_ref().map(result_dto),
@@ -1350,7 +1395,7 @@ pub async fn active(
     let limit = validated_active_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
     let now = Utc::now();
-    let projects = state.projects_enabled;
+    let ask = ProgressAsk::of(&state, with_waiting);
 
     let (rows, next_cursor, counts, totals, claimed) = settle_db(
         "agent_runs.active",
@@ -1379,16 +1424,8 @@ pub async fn active(
                     limit,
                 )
                 .await?;
-                let (rows, guest) = assemble_progress_in_tx(
-                    conn,
-                    workspace_id,
-                    projects,
-                    member_id,
-                    with_waiting,
-                    base,
-                    now,
-                )
-                .await?;
+                let (rows, guest) =
+                    assemble_progress_in_tx(conn, workspace_id, member_id, ask, base, now).await?;
 
                 let counts =
                     visible_active_run_counts_in_tx(conn, workspace_id, member_id, scope).await?;
@@ -1472,7 +1509,7 @@ pub async fn active(
 ///
 /// A row's `approvalId` — and with it that row's `actorMemberId` and `code` — is told to a
 /// caller only under the rule `AgentRunProgress.approvalId` follows: they are an active member
-/// of the channel **the approval** was raised in, which need not be the run's (#5007). The row
+/// of the approval's own channel and can read the card within their history. The row
 /// itself (`ordinal`, `kind`, `createdAtMs`) stays, and a row that names no approval is as it
 /// was.
 pub async fn events(
@@ -1599,6 +1636,7 @@ fn summary_dto(row: &AgentRunSummaryRow) -> AgentRunSummaryDto {
         trigger_message_id: row.trigger_message_id.map(|id| id.to_string()),
         trigger_summary: row.trigger_summary.clone(),
         status: row.status.as_db_label().to_string(),
+        end_reason: row.end_reason.clone(),
         started_at_ms: row.started_at.map(epoch_ms),
         finished_at_ms: row.finished_at.map(epoch_ms),
         created_at_ms: epoch_ms(row.created_at),
@@ -1791,6 +1829,11 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // cleanup before it takes the run's job and the asker's message — both of which a message that is being
     // written in this room at this moment may want while it holds the counter.
     momo_messaging::lock_channel_counter_in_tx(conn, run.channel_id).await?;
+    let only_asks = super::dm_agents::run_only_asks_in_tx(conn, workspace_id, run_id).await?;
+    if only_asks {
+        super::dm_agents::say_who_takes_it_back_in_tx(conn, workspace_id, run_id, member_id)
+            .await?;
+    }
     let cancelled = cancel_run_and_cleanup_in_tx(
         conn,
         workspace_id,
@@ -1833,22 +1876,28 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     // below commit as usual. Read under `KEY SHARE` (archive holds `FOR UPDATE`): a channel
     // read as live stays live until this transaction ends, so the spine below cannot refuse
     // for the archive and any refusal it returns is still an error that rolls back.
+    //
+    // ADR-0241 D6 (#8175): a conversation that takes nothing new gets no line either.
+    //
+    // ADR-0217 증보 2 (#8126): nor does a request for an agent that is taken back. Its cards say so and by whom, no work was
+    // stopped, and this line would ring whoever was asked.
     let archived = momo_messaging::channel_archived_key_share_in_tx(conn, run.channel_id).await?;
-    let system_message_id = if archived {
+    let system_message_id = if archived || only_asks {
         None
     } else {
-        Some(
-            send_cancel_line_in_tx(
-                conn,
-                workspace_id,
-                run_id,
-                member_id,
-                (run.channel_id, run.agent_member_id),
-                &linked_json,
-            )
-            .await?,
+        send_cancel_line_in_tx(
+            conn,
+            workspace_id,
+            run_id,
+            member_id,
+            (run.channel_id, run.agent_member_id),
+            &linked_json,
         )
+        .await?
     };
+    // 증보 22 WK6 ④ (#8092): this stop is for one person's call. Others may have waited behind its card.
+    super::invited_requests::calls_behind_stopped_run_go_on_in_tx(conn, workspace_id, run_id)
+        .await?;
 
     write_audit(
         conn,
@@ -1873,7 +1922,8 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
     Ok(Ok(linked))
 }
 
-/// The stop's system line (see [`cancel_in_tx`]); returns the new message id.
+/// The stop's system line (see [`cancel_in_tx`]); returns the new message id, or `None` where the conversation takes
+/// nothing new.
 async fn send_cancel_line_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1881,7 +1931,7 @@ async fn send_cancel_line_in_tx(
     member_id: Uuid,
     (channel_id, agent_member_id): (Uuid, Uuid),
     linked_json: &[String],
-) -> Result<Uuid, momo_db::DbError> {
+) -> Result<Option<Uuid>, momo_db::DbError> {
     let props = json!({
         "kind": CANCEL_PROPS_KIND,
         "run_id": run_id.to_string(),
@@ -1890,7 +1940,7 @@ async fn send_cancel_line_in_tx(
         "linked_work_session_ids": linked_json,
         "work_sessions_terminated": false,
     });
-    let sent = send_message_in_tx(
+    let sent = send_line_or_skip_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -1913,10 +1963,14 @@ async fn send_cancel_line_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::AgentOrServer,
     )
     .await?;
-    Ok(sent.message.id)
+    Ok(sent.map(|sent| sent.message.id))
 }
+
+/// Why the runs of an agent that has left the room, or the workspace, are over.
+pub(super) const AGENT_DEPARTED: &str = "agent_departed";
 
 /// The standard stop, shared by human cancellation and agent departure. The
 /// caller owns authorization; run, jobs, approvals, cards and hosted reference
@@ -2040,6 +2094,69 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
     Ok(true)
 }
 
+/// [`cancel_run_and_cleanup_in_tx`] for a run whose conversation takes nothing new any more (ADR-0241 D6, #8175):
+/// `cancelled` with that one word, whatever the cause is. What it was writing stops with the words it has, a card it was
+/// waiting on is settled, and no line is written. The caller has locked the run and found that it is not over.
+pub(super) async fn cancel_run_for_shut_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+    message_refs_enabled: bool,
+) -> Result<(), momo_db::DbError> {
+    // The run, the channel's counter, messages, jobs (ADR-0245 CQ2-7), as a stop takes them.
+    momo_messaging::lock_channel_counter_in_tx(conn, channel_id).await?;
+    momo_messaging::stop_stream_of_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+    )
+    .await?;
+    cancel_run_and_cleanup_in_tx(
+        conn,
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+        &momo_messaging::dm_unavailable_run_error(),
+        message_refs_enabled,
+    )
+    .await?;
+    Ok(())
+}
+
+const LIVE_AGENT_RUNS: &str =
+    "SELECT id, channel_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+     AND ($3::uuid IS NULL OR channel_id=$3) \
+     AND status IN ('queued','running','awaiting_approval','paused') \
+     AND NOT ($4 AND status = 'awaiting_approval' AND EXISTS (\
+       SELECT 1 FROM approval a WHERE a.workspace_id = agent_run.workspace_id AND a.run_id = agent_run.id \
+          AND a.status = 'pending' AND a.payload->>'origin' = 'server_in_place')) ORDER BY id";
+
+/// Explicit removal locks the runs before the room counter and hosted connection/seat.
+/// Like a stop, allow a concurrent message's foreign key check (ADR-0245 CQ2-7).
+/// Cancellation reads again under the counter to include a call that just committed.
+/// `keep_calls` leaves the calls that still wait for a person to let the agent in: such a card
+/// is a request for the seat, not work of it, and whoever decides it may already hold it.
+pub(super) async fn lock_seat_runs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    keep_calls: bool,
+) -> Result<(), momo_db::DbError> {
+    sqlx::query(&format!("{LIVE_AGENT_RUNS} FOR NO KEY UPDATE"))
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(channel_id)
+        .bind(keep_calls)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Stop one agent's runs, optionally limited to the seat it is leaving. Member
 /// lifecycle routes also call this for workspace-wide suspension/removal.
 pub(super) async fn cancel_agent_runs_in_tx(
@@ -2047,19 +2164,17 @@ pub(super) async fn cancel_agent_runs_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
     channel_id: Option<Uuid>,
+    keep_calls: bool,
     actor: Uuid,
     message_refs_enabled: bool,
 ) -> Result<(), momo_db::DbError> {
-    let runs: Vec<(Uuid, Uuid)> = momo_db::sqlx::query_as(
-        "SELECT id, channel_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
-         AND ($3::uuid IS NULL OR channel_id=$3) \
-         AND status IN ('queued','running','awaiting_approval','paused') ORDER BY id FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .bind(channel_id)
-    .fetch_all(&mut *conn)
-    .await?;
+    let runs: Vec<(Uuid, Uuid)> = sqlx::query_as(&format!("{LIVE_AGENT_RUNS} FOR UPDATE"))
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(channel_id)
+        .bind(keep_calls)
+        .fetch_all(&mut *conn)
+        .await?;
     for (run_id, channel) in runs {
         cancel_run_and_cleanup_in_tx(
             conn,
@@ -2067,7 +2182,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
             channel,
             agent_member_id,
             run_id,
-            &json!({"code":"agent_departed", "cancelled_by":actor}),
+            &json!({"code": AGENT_DEPARTED, "cancelled_by": actor}),
             message_refs_enabled,
         )
         .await?;
@@ -2707,6 +2822,7 @@ mod tests {
             trigger_message_id: Some(Uuid::from_u128(3)),
             trigger_summary: Some("배포 준비".to_string()),
             status: RunStatus::Running,
+            end_reason: None,
             started_at: Some(now),
             finished_at: None,
             created_at: now,

@@ -111,7 +111,8 @@ describe("웹 말풍선 ① 행 (시안 D-2 · C-1b)", () => {
 
   it("채널 이름 줄: 에이전트 표지(낭독 낱말)가 이름 줄에 서고, 구분 줄 아래 첫 말풍선은 위 여백 0 표지를 단다 (시안 D-3b)", () => {
     const el = mount(AGENT, view({ shape: "first", showName: true, flush: true }));
-    expect(q(el, "bubble-name")?.textContent).toContain("@루미");
+    expect(q(el, "bubble-name")?.textContent).toContain("루미");
+    expect(q(el, "bubble-name")?.textContent).not.toContain("@");
     expect(q(el, "bubble-name")?.querySelector(".sr-only")?.textContent).toBe(koreanFormatMessage("timeline.message.agentSuffix"));
     expect(q(el, "row-agent-sr")).toBeNull();
     expect(q(el, "timeline-message")?.hasAttribute("data-bubble-flush")).toBe(true);

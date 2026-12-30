@@ -83,6 +83,7 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/work_sessions.rs", "transition_lifecycle_in_tx", 1, &[("ch", "work.session.idle"), ("ch", "work.session.resumed-to-running")]),
     ("bins/momo-server/src/status_reaction_sweep.rs", "sweep_workspace_channel_read_reconfirm_in_tx", 1, &[("user", "channel.access_request.admin_notified")]),
     ("crates/momo-expressions/src/store.rs", "changed_each", 2, &[("expressions", "expression.changed.detail"), ("expressions", "expression.changed")]),
+    ("crates/momo-messaging/src/dm.rs", "emit_dm_members_changed_in_tx", 1, &[("user", "dm.members.changed")]),
     // ADR-0122 증보 D-H6 (#2763): the room frame, and the same frame on each reader's personal channel.
     ("crates/momo-messaging/src/huddle.rs", "emit_huddle_event", 2, &[("ch", "huddle_started"), ("ch", "huddle_participants_changed"), ("ch", "huddle_ended"), ("user", "huddle_started"), ("user", "huddle_participants_changed"), ("user", "huddle_ended")]),
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_item_read_in_tx", 1, &[("user", "inbox_item.read")]),
@@ -104,6 +105,8 @@ const SITES: &[Site] = &[
     ("crates/momo-messaging/src/thread_follow.rs", "signal_followers_of_reply_in_tx", 1, &[("user", "followed_unread.updated")]),
     // The enum's label, not an emit site.
     ("crates/momo-outbox/src/emit.rs", "as_db_label", 1, &[]),
+    // A request to empty a workspace's history (`method='history.clear'`, #8176): never published as a frame.
+    ("crates/momo-outbox/src/history_clear.rs", "ask_to_clear_workspace_history_in_tx", 1, &[]),
     // Release rows (`method='unsubscribe'`, #5393): never published as a frame.
     ("crates/momo-outbox/src/release.rs", "emit_room_release_in_tx", 1, &[]),
     ("crates/momo-outbox/src/release.rs", "emit_workspace_release_in_tx", 2, &[]),

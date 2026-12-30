@@ -86,7 +86,6 @@
 //!   A transaction that loses a lock cycle to someone else commits nothing, and is run once more.
 
 use chrono::Utc;
-use momo_agent::LockedApproval;
 use momo_auth::{active_workspace_role, SCOPE_WORKSPACE_INITIATE};
 use momo_db::{DbError, PgConnection};
 use momo_mcp::ToolFailure;
@@ -185,10 +184,13 @@ pub async fn card_connection_stands_in_tx(
     .await
 }
 
-/// The decision's re-proof of an unasked card (ADR-0186 증보 v5 U-d 「재증명」), in the
-/// transaction of the person's tap. `Some(connection)` — **the connection the card stands on** — only
+/// The decision's re-proof of an unasked card (ADR-0186 증보 v5 U-d 「재증명」), which `agent` raised
+/// with `payload`: asked in the transaction of the person's tap, and by every read that tells a person
+/// whether the card is theirs to decide ([`super::can_decide`]).
+///
+/// `Some(connection)` — **the connection the card stands on** — only
 /// if everything that let the agent raise it still holds, judged on the facts as they are now and not
-/// on what the row says; `None` otherwise (the caller refuses with `action_args_invalid` and the
+/// on what the row says; `None` otherwise (the decision refuses with `action_args_invalid` and the
 /// approval is not spent):
 ///
 /// 1. the workspace switch is on (the very reading the door makes, [`switch_is_on`]);
@@ -212,10 +214,10 @@ pub async fn card_connection_stands_in_tx(
 pub(crate) async fn card_still_stands_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    approval: &LockedApproval,
+    agent: Uuid,
+    payload: &Value,
     decider: Uuid,
 ) -> Result<Option<Uuid>, DbError> {
-    let agent = approval.requested_by;
     // 1. the switch — and for an emoticon, the switch over agents' own expressions too (ADR-0218 §19
     // Y3 · ADR-0186 v9 X9-2, #6137): turned off, a card already standing is not run (the approval is
     // not spent, a rejection still goes through) and so no 「계속 허용」 stands either.
@@ -223,16 +225,13 @@ pub(crate) async fn card_still_stands_in_tx(
     if !momo_agent::initiative::switch_is_on(settings.as_ref()) {
         return Ok(None);
     }
-    let emoticon = approval
-        .payload
-        .pointer("/action/id")
-        .and_then(Value::as_str)
+    let emoticon = payload.pointer("/action/id").and_then(Value::as_str)
         == Some(momo_agent::actions::ACTION_EXPRESSION_CREATE);
     if emoticon && !momo_expressions::self_register::switch_is_on(settings.as_ref()) {
         return Ok(None);
     }
     // 2. the connection, the scope, the agent.
-    let Some(connection_id) = momo_agent::initiative::card_connection_id(&approval.payload) else {
+    let Some(connection_id) = momo_agent::initiative::card_connection_id(payload) else {
         return Ok(None);
     };
     if !card_connection_stands_in_tx(conn, workspace_id, agent, connection_id).await? {
@@ -895,8 +894,9 @@ async fn initiate_in_tx(
             _ => match open_direct_message_in_tx(conn, workspace_id, agent, owner).await? {
                 OpenedDirectMessage::Opened { channel, created } => (channel.id, created),
                 // The owner is not somebody a direct message can be opened with: the owner's
-                // side of the door, and nothing has been written yet.
-                OpenedDirectMessage::TargetNotFound => {
+                // side of the door, and nothing has been written yet. (Nothing is ever between an owner
+                // and their own agent, so `Unavailable` is here for the match to be whole.)
+                OpenedDirectMessage::TargetNotFound | OpenedDirectMessage::Unavailable => {
                     return refuse(RefusalReason::NoOwner, ToolFailure::Unavailable)
                         .record(conn)
                         .await;

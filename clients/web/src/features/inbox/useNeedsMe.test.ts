@@ -53,12 +53,17 @@ describe("needsMeFrom (#3337)", () => {
       unreadMentions: 0,
       desktop: false,
     });
-    expect(n).toEqual({ approvals: 1, panes: 0, mentions: 0, arrivals: 2, total: 3 });
+    expect(n).toEqual({ approvals: 1, panes: 0, mentions: 0, arrivals: 2, signals: 0, total: 3 });
   });
 
   it("처리함에 열린 신고도 합에 든다 (ADR-0241 D11)", () => {
     const n = needsMeFrom({ approvalItems: [approval("a1")], paneEntries: [], unreadMentions: 0, openReports: 2, desktop: false });
-    expect(n).toEqual({ approvals: 1, panes: 0, mentions: 0, arrivals: 0, total: 3 });
+    expect(n).toEqual({ approvals: 1, panes: 0, mentions: 0, arrivals: 0, signals: 0, total: 3 });
+  });
+
+  it("인박스의 「처리할 일」에 서는 신호와 팀 기억 알림도 합에 든다 (#8126)", () => {
+    const n = needsMeFrom({ approvalItems: [approval("a1")], paneEntries: [], unreadMentions: 0, signalIds: ["s1"], noticeIds: ["n1"], desktop: false });
+    expect(n).toMatchObject({ approvals: 1, signals: 2, total: 3 });
   });
 
   it("승인을 무시하지 않는다 (멘션만 세던 옛 배지)", () => {

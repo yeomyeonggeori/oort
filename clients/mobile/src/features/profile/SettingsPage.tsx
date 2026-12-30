@@ -73,8 +73,10 @@ import {
   pushSwitchDetailKey,
   usePushSwitch,
 } from '../../push/usePushSwitch';
+import {useAccounts} from '../../session/accounts';
 import {getServerBase} from '../../storage/serverBase';
 import {Avatar} from '../conversation/Avatar';
+import {placeName} from '../workspace/accountCopy';
 import {PROFILE_FACE, useFaceRing} from './ProfileFace';
 import {formatRealtimeDiagnostics} from '../../realtime/diagnostics';
 import {COPY_RECEIPT_MS, copyText} from '../conversation/copy';
@@ -355,7 +357,7 @@ export function SettingsPage({
               onBack={backToMain}
             />
           ) : page === AI_LIMITS_PAGE ? (
-            <TeamAiLimitsSettingsPage workspaceId={workspaceId} onBack={backToMain} />
+            <TeamAiLimitsSettingsPage workspaceId={workspaceId} directory={directory} onBack={backToMain} />
           ) : page === INVITE_PAGE ? (
             <InviteMemberPage
               workspaceId={workspaceId}
@@ -548,7 +550,7 @@ export function SettingsContent({
   onOpenLinkPreview?: () => void;
   /** 「내가 한 신고」 장을 연다(ADR-0241 D11). 없으면 행이 서지 않는다(캡처 하네스). */
   onOpenMyReports?: () => void;
-  /** 관리자의 「도우미」 장(이름·할 수 있는 일, #4945)을 연다. 없으면 행이 서지 않고 아무것도 읽지 않는다(캡처 하네스). */
+  /** 관리자의 팀 AI 장(이름·할 수 있는 일, #4945)을 연다. 없으면 행이 서지 않고 아무것도 읽지 않는다(캡처 하네스). */
   onOpenTeamAiHelper?: () => void;
   /** 「사용 한도」 장(#5026)을 연다. 없으면 행이 서지 않는다(캡처 하네스). 소유자·관리자에게만 선다. */
   onOpenAiLimits?: () => void;
@@ -674,13 +676,28 @@ export function SettingsContent({
   const themeValue = themeSummary(themeId, choice);
   // 만들 수 있거나 이미 만든 연결이 있는 사람에게만 행이 선다(`useDevToolsEntry`). 정책이 오기 전에는 서지 않는다.
   const devTools = useDevToolsEntry(workspaceId, member.id, onOpenDevTools !== undefined);
-  // 관리자(소유자·관리자)에게만 「관리자 설정」 카드가 선다. 도우미 행은 설정 가방을 읽었고 도우미가 켜져 있을 때만 선다.
+  // 관리자(소유자·관리자)에게만 「관리자 설정」 카드가 선다. 팀 AI 행은 설정 가방을 읽었고 팀 AI가 켜져 있을 때만 선다.
   const isAdmin = memberFor(directory, member.id)?.role === 'owner' || memberFor(directory, member.id)?.role === 'admin';
   const teamAi = useTeamAiHelperEntry(workspaceId, directory, isAdmin && onOpenTeamAiHelper !== undefined);
   const teamAiRow =
     teamAi.visible && onOpenTeamAiHelper ? (
       <TeamAiHelperSettingRow helperName={teamAi.helperName} onPress={onOpenTeamAiHelper} />
     ) : null;
+  const {accounts} = useAccounts();
+  const multiWorkspace = accounts.length > 1;
+  const currentAccount =
+    accounts.find(account => account.active) ??
+    accounts.find(account => account.workspaceId === workspaceId);
+  const logoutHeadline = multiWorkspace
+    ? formatMessage('mobile.workspaces.signOutAsk', {
+        name: currentAccount
+          ? placeName(formatMessage, currentAccount)
+          : formatMessage('workspace.menu.fallbackTitle'),
+      })
+    : formatMessage('sidebar.profile.logoutTitle');
+  const logoutDetail = multiWorkspace
+    ? formatMessage('mobile.workspaces.signOutDetailOthersStay')
+    : formatMessage('sidebar.profile.logoutDetail');
 
   return (
     <>
@@ -1083,7 +1100,7 @@ export function SettingsContent({
             <ListRow title={AGENT_USAGE_COPY.report} accessory="chevron" onPress={onOpenUsage} testID="settings-agent-usage" />
           ) : null}
           {teamAiRow}
-          {onOpenAiLimits ? <TeamAiLimitsSettingRow onPress={onOpenAiLimits} /> : null}
+          {onOpenAiLimits ? <TeamAiLimitsSettingRow helperName={teamAi.helperName} onPress={onOpenAiLimits} /> : null}
         </GroupCard>
       ) : null}
 
@@ -1108,9 +1125,9 @@ export function SettingsContent({
             // 이 카드가 곧 확인의 그릇이라 카드를 한 겹 더 두지 않는다.
             inMenu
             testID="sign-out-confirm-block"
-            // 웹 `ProfileCard` 의 확인 대화상자와 같은 두 문장이다 (리뷰 M5).
-            headline={formatMessage('sidebar.profile.logoutTitle')}
-            detail={formatMessage('sidebar.profile.logoutDetail')}
+            // 하나뿐이면 웹 `ProfileCard` 의 확인 대화상자와 같은 두 문장이고, 둘 이상이면 지금 워크스페이스 이름과 다른 곳은 그대로임을 말한다(#4289).
+            headline={logoutHeadline}
+            detail={logoutDetail}
             confirmLabel={formatMessage('settings.profile.logoutLabel')}
             pendingLabel={formatMessage('settings.profile.logoutLabel')}
             cancelLabel={formatMessage('common.action.cancel')}

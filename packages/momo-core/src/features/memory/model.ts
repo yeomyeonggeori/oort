@@ -7,6 +7,7 @@ import {
   stringArrayField,
   WireShapeError,
 } from "../../lib/wire";
+import { isPlaceholderModel } from "../routing/routingModel";
 
 // =============================================================================
 // Team memory v2 (ADR-0196 / #3164) — wire types and total parsers.
@@ -221,7 +222,7 @@ export interface MemoryNotice {
     /** Preset name (OpenAI, Anthropic, …), the host of a custom gateway, or 「사용자 지정」 for a guest;
     `host` is the bare host and is absent for a guest looking at a custom gateway. */
     provider?: { name: string; host?: string };
-    /** Absent = the link's default model. */
+    /** Absent = the server's default model, or one only a workspace admin is told (#8097). */
     modelId?: string;
   };
   embeddings: { model: string; location: "local"; sentToProvider: false };
@@ -325,7 +326,7 @@ export function parseMemoryDigest(value: unknown): MemoryDigest | null {
   const threadRootId = str(value, "threadRootId");
   if (threadRootId !== undefined) digest.threadRootId = threadRootId;
   const model = str(value, "model");
-  if (model !== undefined) digest.model = model;
+  if (!isPlaceholderModel(model)) digest.model = model;
   return digest;
 }
 
@@ -879,7 +880,7 @@ export function parseMemoryNotice(value: unknown): MemoryNotice {
     summary.provider = host === undefined ? { name } : { name, host };
   }
   const modelId = str(summarySource, "modelId");
-  if (modelId !== undefined) summary.modelId = modelId;
+  if (!isPlaceholderModel(modelId)) summary.modelId = modelId;
   return {
     enabled,
     paused,

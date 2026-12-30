@@ -295,6 +295,7 @@ function HuddleChip({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const [menuOpen, setMenuOpen] = useState(false);
+  const compact = width === HEADER_PARTS.groupCell;
   const text = chipText(huddle);
   const micOff = chipShowsMicOff(huddle);
   const link: HuddleLink = huddle.link;
@@ -392,14 +393,14 @@ function HuddleChip({
           testID="huddle-chip">
           <Animated.View
             pointerEvents="none"
-            style={[styles.body, {opacity: content}, bodyMotion]}
+            style={[styles.body, compact && styles.compact, {opacity: content}, bodyMotion]}
             testID="huddle-chip-body">
             <Image
               source={CONV_ICONS.headphones}
-              style={[styles.headphones, {tintColor: palette.text}]}
+              style={[styles.headphones, compact && styles.smallIcon, {tintColor: palette.text}]}
               testID="huddle-chip-icon"
             />
-            <Text style={styles.count} numberOfLines={1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="huddle-chip-count">
+            <Text style={[styles.count, compact && styles.smallCount]} numberOfLines={1} allowFontScaling={!compact} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="huddle-chip-count">
               {text}
             </Text>
             {micOff ? (
@@ -471,6 +472,10 @@ const buildStyles = (color: Palette) =>
     toneReconnecting: {backgroundColor: color.warnSurface},
     press: {width: '100%', height: HEADER_PARTS.cellHeight, alignItems: 'center', justifyContent: 'center'},
     body: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs},
+    // 폭이 모자라면 그림은 위에, 인원은 아래에 둔다. 음소거 표시는 그대로 남는다.
+    compact: {width: HEADER_PARTS.groupCell, gap: 0, marginBottom: font.meta},
+    smallIcon: {width: HEADER_PARTS.liveGlyph, height: HEADER_PARTS.liveGlyph},
+    smallCount: {position: 'absolute', top: HEADER_PARTS.liveGlyph, textAlign: 'center'},
     headphones: {width: HEADER_PARTS.glyph, height: HEADER_PARTS.glyph},
     count: {fontSize: font.meta, fontWeight: '700', color: color.text},
     micOff: {width: CONV_ICON_SIZE.micOff, height: CONV_ICON_SIZE.micOff},

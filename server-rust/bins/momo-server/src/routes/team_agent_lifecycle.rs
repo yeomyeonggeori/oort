@@ -45,8 +45,8 @@ use crate::routes::agent_owner_notifications::{
     OwnerNoticeAction,
 };
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, require_human, settle_db,
-    workspace_scope,
+    agent_tenant_tx, audit_via_token_id, epoch_ms, once_more_if_deadlocked, path_uuid,
+    require_human, settle_db, workspace_scope,
 };
 use crate::AppState;
 
@@ -182,6 +182,7 @@ async fn handle_lifecycle(
     let agent_member_id = path_uuid(&agent, "invalid agent id")?;
     let actor_member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
     let op_name = match action {
         TeamAgentLifecycleAction::Rest => "team_agent_lifecycle.rest",
         TeamAgentLifecycleAction::Wake => "team_agent_lifecycle.wake",
@@ -189,8 +190,7 @@ async fn handle_lifecycle(
         TeamAgentLifecycleAction::Restore => "team_agent_lifecycle.restore",
     };
 
-    let response = settle_db(
-        op_name,
+    let change = || {
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let actor_qual =
@@ -378,19 +378,23 @@ async fn handle_lifecycle(
                             momo_auth::AgentInviteClosedReason::AgentNotEligible,
                         )
                         .await?;
-                        let mut retired = 0i64;
+                        let archived = json!({
+                            "code": TEAM_AGENT_ARCHIVED_RUN_CODE,
+                            "reason": "the team agent was archived",
+                        });
+                        // ADR-0217 증보 2 (#8126): a run that only asks to let the agent into a DM ends
+                        // with its request and the cards of it. The others end below.
+                        let asked = super::dm_agents::cancel_pending_admissions_of_agent_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                            &archived,
+                            message_refs_enabled,
+                        )
+                        .await?;
+                        let mut retired = asked as i64;
                         for run_id in run_ids {
-                            if cancel_run_in_tx(
-                                conn,
-                                workspace_id,
-                                run_id,
-                                &json!({
-                                    "code": TEAM_AGENT_ARCHIVED_RUN_CODE,
-                                    "reason": "the team agent was archived",
-                                }),
-                            )
-                            .await?
-                            {
+                            if cancel_run_in_tx(conn, workspace_id, run_id, &archived).await? {
                                 retired += 1;
                             }
                             momo_messaging::status_reaction::on_run_terminal_in_tx(
@@ -528,8 +532,9 @@ async fn handle_lifecycle(
                 }))
             })
         })
-        .await,
-    )?;
+    };
+    // Archiving closes cards that somebody may be answering at this moment (#8126). An answer is run once more, too.
+    let response = settle_db(op_name, once_more_if_deadlocked(change).await)?;
 
     Ok(Json(response))
 }

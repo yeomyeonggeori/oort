@@ -4,11 +4,12 @@
 //! Everything that *decides* lives in `momo_workspace_actions::team_ai` (allow-list, context
 //! builder, proposal transaction, fallback copy). This module is the plumbing the
 //! worker owns: read the switch, enforce the daily ceiling, call the model under
-//! the 20-second cut, and settle the job.
+//! the cut of a call ([`team_ai::MODEL_TIMEOUT_SECS`]), and settle the job.
 //!
 //! What this turn deliberately does **not** do, compared with an ordinary agent
-//! turn: no channel history in the prompt, no memory block, no streaming, no
-//! completion-report protocol, no A2A routing of what it says. Its text is
+//! turn: no channel history in the prompt (in a conversation of at most two people
+//! it knows the lines before the request, [`conversation`]), no memory block, no
+//! streaming, no completion-report protocol, no A2A routing of what it says. Its text is
 //! posted by [`AgentWorker::team_ai_finish`], which writes one message and the
 //! ledger row and routes nothing.
 //!
@@ -17,7 +18,7 @@
 //! The helper may now read before it answers (H4) and, on a wire that has one,
 //! let the provider search the web (H5). The loop is bounded on every axis
 //! (H9-I11, H10): at most [`team_ai::MAX_MODEL_CALLS`] model calls, at most
-//! [`team_ai::MAX_TOOL_CALLS`] read calls, each call under the 20-second cut and
+//! [`team_ai::MAX_TOOL_CALLS`] read calls, each call under that cut and
 //! the whole request under [`crate::WorkerConfig::team_ai_request_deadline`]. A 429 that names its wait
 //! (`Retry-After`) is waited out once a request, inside that same deadline (ADR-0245 CQ16-2, #8097).
 //!
@@ -44,10 +45,16 @@
 //! step to run or a duplicate to drop is the **row's** verdict (`decide_step`), read at the top of
 //! [`AgentWorker::run_team_ai_turn`].
 
+mod conversation;
 mod delegate;
 pub(crate) use delegate::HermesReply;
+mod listen;
+pub use listen::gate_request;
+mod listen_turn;
+mod quiet;
 mod task;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use momo_agent::{finish_run_in_tx, lock_gateway_run_in_tx, RunStatus, RunUsageReport};
@@ -57,15 +64,18 @@ use momo_messaging::{send_thread_notice_in_tx, MessageType, NewMessage};
 use momo_outbox::{close_claimed_job_in_tx, ClaimedAgentJob, JobEnd};
 use momo_workspace_actions::cometto_persona::{self, Persona};
 use momo_workspace_actions::team_ai::{
-    self, FallbackReason, ProposalContext, ProposalRefusal, TeamAiWorkspace, ViaAi, WebSearch,
+    self, FallbackReason, ProposalContext, ProposalOk, ProposalRefusal, TeamAiWorkspace, ViaAi,
+    WebSearch,
 };
 use momo_workspace_actions::team_ai_attachments as team_ai_files;
+use momo_workspace_actions::team_ai_conversation::{ConversationPrompt, Place};
 use momo_workspace_actions::team_ai_hermes::{
     self, DelegateCode, DelegationBounds, DelegationUsage, DoorFacts, HermesKind, HermesPrompt,
     PinnedAgent, RequesterFacts, TargetResolution,
 };
 use momo_workspace_actions::team_ai_hermes_request::{self, CallVerdict, IdentityContext};
 use momo_workspace_actions::team_ai_limits::{self, LimitHit, Usage};
+use momo_workspace_actions::team_ai_quiet;
 use momo_workspace_actions::team_ai_request::{self, RequestText};
 use momo_workspace_actions::team_ai_tools::{self, ToolOutcome};
 use serde_json::{json, Value};
@@ -78,16 +88,52 @@ use crate::provider::{
     ProviderToolCall, ProviderWire,
 };
 use crate::spend::Spent;
+use crate::thinking::output_ceiling;
 use crate::{
     emit_awaiting_approval_agent_status, emit_terminal_agent_status, AgentWorker,
     ResolvedTransport, Settlement,
 };
 
+/// A plain answer is posted once. Keep only the output-limit signal from this call.
+#[derive(Default)]
+struct OutputLimit(AtomicBool);
+
+impl crate::provider::DeltaSink for OutputLimit {
+    fn text_delta(&self, _: &str) {}
+
+    fn stopped(&self, reason: &str) {
+        self.0.store(
+            matches!(reason, "length" | "max_tokens" | "max_output_tokens"),
+            Ordering::Relaxed,
+        );
+    }
+}
+
+fn plain_answer(text: &str, limited: bool) -> String {
+    // The same words as timeline.streamStop.cutOff. A single post has no open stream to close.
+    const MARK: &str = "\n\n[응답이 끊김]";
+    let text = text.trim();
+    let max = team_ai::ANSWER_CHARS_MAX;
+    if limited || text.chars().nth(max).is_some() {
+        let mut body: String = text.chars().take(max - MARK.chars().count()).collect();
+        body.push_str(MARK);
+        body
+    } else {
+        text.to_owned()
+    }
+}
+
 /// What the first read of a team-AI turn found.
 struct Gathered {
+    opener: bool,
     state: TeamAiWorkspace,
     requester: Option<momo_agent::card_suggest::SuggestionRequester>,
     trigger_text: String,
+    /// ADR-0201 증보 2026-12-28 CV (#8097): the DM the turn was asked in, whose lines it may know. `None` for a channel
+    /// and for a step of a long work: nothing is looked at there.
+    place: Option<Place>,
+    /// ADR-0217 증보 2026-12-29 (#8097): nobody called the helper with this message, so the turn may end without a word.
+    may_stay_quiet: bool,
     used_today: i64,
     /// This month's list-price spend in micro-dollars — read only when the workspace set a monthly
     /// dollar limit (B9), otherwise `0` and never queried.
@@ -238,6 +284,8 @@ struct TurnTrace {
     /// `None` (the default, and every request of an instance that did not open the delegation) adds
     /// nothing to the audit row.
     hermes: Option<HermesTrace>,
+    /// ADR-0201 증보 2026-12-28 CV4 (#8097): how much of the conversation went out, in numbers.
+    carried: conversation::Carried,
     /// #7788: verified human requester and per-channel read-floor snapshots captured at helper
     /// read-tool time for pre-publish revocation recheck (not written to audit JSON).
     requester_member_id: Option<Uuid>,
@@ -289,6 +337,9 @@ impl TurnTrace {
             // names and closed words only — never the request sentence, a result or a target's name
             detail["hermes"] = json!({"offered": hermes.offered, "results": hermes.results});
         }
+        if let Some(carried) = self.carried.to_json() {
+            detail["context"] = carried;
+        }
         detail
     }
 }
@@ -305,6 +356,8 @@ use team_ai_hermes_request::judge_call as team_ai_request_judge;
 
 /// How a run ends when what it read may no longer be said in the reply room (#7788).
 const READ_SCOPE_REVOKED: &str = "read_scope_revoked";
+/// How a run ends when the message that called it is deleted while it works: the word the delete route gives such a run.
+const REQUEST_DELETED: &str = "message_deleted";
 
 /// #8022: may words that rest on the workspace's member names still go to the reply room? `true` for a
 /// turn that never read them; without a requester to judge by, no.
@@ -388,6 +441,8 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let trigger_message_id = payload.trigger_message_id;
         let folded_message_ids = payload.folded_message_ids.clone();
+        let unasked = payload.is_listen();
+        let recipient = payload.author_member_id.filter(|_| payload.is_welcome());
 
         // ADR-0201 증보 v4 (#5369): has the operator opened the delegation on this process? Without it the
         // door is shut whatever the database says, so nothing of it is read.
@@ -428,7 +483,7 @@ impl AgentWorker {
                 };
                 // The request's own text, from the database (not from the job payload, which carries
                 // a window of other people's messages): the trigger and what was folded into it.
-                let request = match trigger_message_id {
+                let request = match trigger_message_id.filter(|_| !unasked) {
                     Some(id) => {
                         team_ai_request::request_text_in_tx(
                             conn,
@@ -442,6 +497,23 @@ impl AgentWorker {
                     None => RequestText::default(),
                 };
                 let task = momo_agent::team_ai_task::load_in_tx(conn, workspace_id, run_id).await?;
+                let place = match (&requester, trigger_message_id) {
+                    (Some(requester), Some(message)) if task.is_none() => {
+                        let place = Place {
+                            workspace_id,
+                            room: channel_id,
+                            helper: agent,
+                            requester: requester.member_id,
+                            message,
+                            folded: folded_message_ids,
+                            unasked,
+                        };
+                        place.if_a_dm_in_tx(conn).await?
+                    }
+                    _ => None,
+                };
+                let may_stay_quiet = place.is_some()
+                    && team_ai_quiet::may_stay_quiet_in_tx(conn, workspace_id, run_id).await?;
                 let run_status =
                     momo_agent::team_ai_task::run_status_in_tx(conn, workspace_id, run_id).await?;
                 let used_today =
@@ -515,13 +587,30 @@ impl AgentWorker {
                         momo_messaging::MakeRequest::AppIcon,
                     )
                     .await?;
+                let opener = match recipient {
+                    Some(person) if default_identity => {
+                        crate::cometto::opener_in_tx(
+                            conn,
+                            workspace_id,
+                            run_id,
+                            agent,
+                            channel_id,
+                            person,
+                        )
+                        .await?
+                    }
+                    _ => false,
+                };
                 Ok(Some(Gathered {
+                    opener,
                     icon_request,
                     searches_today,
                     recent_requests,
                     state,
                     requester,
                     trigger_text: request.turn,
+                    place,
+                    may_stay_quiet,
                     used_today,
                     month_micro_usd,
                     roster,
@@ -536,6 +625,11 @@ impl AgentWorker {
         })
         .await;
         let mut gathered = match gathered {
+            Ok(None) if unasked => {
+                return self
+                    .end_unasked(job, payload, momo_agent::dm_listen::WhyNot::AgentAway)
+                    .await
+            }
             Ok(None) => return None,
             Ok(Some(gathered)) => gathered,
             Err(error) => {
@@ -554,7 +648,9 @@ impl AgentWorker {
         // channel. `mem_settings` is not `momo_worker`'s to read, so the switch is read in a memory tx
         // (`SET LOCAL ROLE momo_memory`) — and only for the default identity with the `memory` bundle
         // on, so every other turn reads nothing more. Unreadable = off: no line, the turn goes on.
-        if Persona::reads_team_memory_switch(gathered.default_identity, &gathered.state.roles) {
+        if !gathered.opener
+            && Persona::reads_team_memory_switch(gathered.default_identity, &gathered.state.roles)
+        {
             let team_memory_on = match momo_agent::memory::with_memory_tx(
                 &self.pool,
                 workspace_id,
@@ -581,6 +677,12 @@ impl AgentWorker {
                 &gathered.state.roles,
                 team_memory_on,
             );
+        }
+
+        // ADR-0217 증보 3 (#8097): nobody called for this turn. It has a loop of its own, and none of what follows.
+        if let Some(heard) = listen_turn::heard_by(job, payload) {
+            let turn = self.team_ai_listen_turn(job, payload, run_id, transport, (heard, gathered));
+            return Some(Box::pin(turn).await);
         }
 
         // ADR-0201 증보 v3 B5-2 (#4967): is this job a first turn, a task step to run, or a job to
@@ -615,6 +717,30 @@ impl AgentWorker {
                     .await,
             );
         }
+        let caps = self.config.team_ai_caps();
+        let usage = Usage {
+            tokens_today: gathered.used_today,
+            month_micro_usd: gathered.month_micro_usd,
+        };
+        let limit = team_ai_limits::judge(&gathered.state.limits, &caps, &usage);
+        // KM6-10: this is the worker's ordinary opener, not an instruction.
+        // No human principal, delegation candidates, or team-AI tool loop.
+        if gathered.opener {
+            let hit = limit?;
+            return Some(
+                self.team_ai_finish(
+                    job,
+                    payload,
+                    run_id,
+                    Some(hit.sentence().to_string()),
+                    json!({"limit":{"source":hit.source(),"window":hit.window()}}),
+                    None,
+                    Ending::Closed(FallbackReason::OverBudget.as_str()),
+                    None,
+                )
+                .await,
+            );
+        }
         // D6-5: only a human's own message is an instruction. An agent-authored
         // trigger (or a human who left the channel) ends the run silently — this is
         // also the loop guard between agents.
@@ -627,12 +753,7 @@ impl AgentWorker {
         // ADR-0201 증보 v3 B9 (#4944): BYOK — the team decides. With no limit set and no operator
         // ceiling nothing here ever stops a turn; the limits are judged BEFORE the model is asked,
         // so a limit that is hit means zero model calls.
-        let caps = self.config.team_ai_caps();
-        let usage = Usage {
-            tokens_today: gathered.used_today,
-            month_micro_usd: gathered.month_micro_usd,
-        };
-        if let Some(hit) = team_ai_limits::judge(&gathered.state.limits, &caps, &usage) {
+        if let Some(hit) = limit {
             return Some(
                 self.team_ai_limit_reached(
                     job,
@@ -641,6 +762,8 @@ impl AgentWorker {
                     &requester,
                     &gathered.candidates,
                     hit,
+                    None,
+                    None,
                 )
                 .await,
             );
@@ -673,21 +796,35 @@ impl AgentWorker {
         }
 
         // D4 pre-flight for an OAuth link (internal dogfood only): refresh first.
-        if transport.needs_refresh(crate::now_ms())
-            && self.refresh_and_reseal(transport).await.is_err()
-        {
-            return Some(
-                self.team_ai_fallback(
-                    job,
-                    payload,
-                    run_id,
-                    &requester,
-                    &gathered.candidates,
-                    FallbackReason::Slow,
-                    None,
-                )
-                .await,
-            );
+        let renews = transport.needs_refresh(crate::now_ms());
+        if renews {
+            if let Err(error) = self.refresh_and_reseal(transport).await {
+                use crate::oauth::RefreshError;
+                let reason = match error {
+                    RefreshError::Rejected(_) | RefreshError::HttpStatus(401 | 403) => {
+                        FallbackReason::ProviderAuthFailed
+                    }
+                    RefreshError::HttpStatus(429) => FallbackReason::ProviderRateLimited,
+                    _ => FallbackReason::ProviderFailed,
+                };
+                return Some(
+                    self.team_ai_fallback(
+                        job,
+                        payload,
+                        run_id,
+                        &requester,
+                        &gathered.candidates,
+                        reason,
+                        None,
+                    )
+                    .await,
+                );
+            }
+        }
+        // #8092: and then read. Nothing is written up to here, and the request may have been edited or deleted while the
+        // login's company was waited for.
+        if renews && !transport.needs_refresh(crate::now_ms()) {
+            return Box::pin(self.run_team_ai_turn(job, payload, run_id, transport)).await;
         }
 
         let model = payload.model_or(&self.config.default_model).to_string();
@@ -735,12 +872,12 @@ impl AgentWorker {
         // model is offered (the tool's `actionId` enum, the tool list, the prompt) is built from
         // them; the proposal transaction and the decision read them again.
         //
-        // The system prompt is built before anything is read from `advertised_action_ids(false)`.
-        // After the request has read something (B4-3) it is built ONCE more from the same function
-        // with `tainted = true`, and from nothing else: the sensitive sentences leave it and the one
+        // The system prompt of a call is built before anything is read from `advertised_action_ids(false)`.
+        // Once the request has read something (B4-3) it is built from the same function with
+        // `tainted = true`, and from nothing else: the sensitive sentences leave it and the one
         // sentence to answer with takes their place (`team_ai::system_prompt_for`). The task-mode
-        // sentence stays: `task_continue` is reading work, not behind the read rule, so the rebuilt
-        // prompt gets the same `task_prompt` the first call got (merge of #4965 and #4967).
+        // sentence stays: `task_continue` is reading work, not behind the read rule, so the later
+        // prompts get the same `task_prompt` the first call got (merge of #4965 and #4967).
         // `a10_text_inside_a_read_is_never_an_instruction` pins that nothing the read returned is in
         // either prompt. The tool's enum, below, is cut by the same function on the same boolean.
         let roles = gathered.state.roles;
@@ -759,18 +896,30 @@ impl AgentWorker {
             Some(door) => door.prompt(tainted),
             None => HermesPrompt::Off,
         };
-        let mut messages = vec![
-            ChatMessage::system(team_ai::system_prompt_as(
+        // The prompt of a call: before the request has read anything, and after (`withheld` is what the read took away).
+        let system = |tainted: bool, conversation: ConversationPrompt| {
+            let withheld = match tainted {
+                true => roles.withheld_by_read(),
+                false => Vec::new(),
+            };
+            ChatMessage::system(team_ai::system_prompt_within(
                 &gathered.roster,
                 web,
-                &roles.advertised_action_ids(false),
+                &roles.advertised_action_ids(tainted),
                 &card_commands,
-                &[],
+                &withheld,
                 task_prompt,
                 roles.is_on(momo_agent::team_ai_roles::FILES),
-                &hermes_prompt(false),
+                &hermes_prompt(tainted),
                 gathered.persona,
-            )),
+                conversation,
+            ))
+        };
+        // CV (#8097): what is known of the conversation is looked at before every call, so the first two messages are
+        // written anew for each: the prompt, then the request with what the person said before under it.
+        let mut talk = conversation::Talk::at(gathered.place.clone());
+        let mut messages = vec![
+            system(false, talk.prompt()),
             ChatMessage::user(team_ai::user_turn(&gathered.trigger_text)),
         ];
         let mut spend: Option<Spend> = None;
@@ -778,7 +927,6 @@ impl AgentWorker {
         // #4970: the one picture this request may hold. It rides **every** model call after the read
         // (the call re-sends it), so there is at most one, and it is dropped with this function.
         let mut attached: Vec<ModelImage> = Vec::new();
-        let mut prompt_after_read = false;
         let started = Instant::now();
         let deadline = self.config.team_ai_request_deadline;
         let mut waited = false;
@@ -805,28 +953,87 @@ impl AgentWorker {
                     .await,
                 );
             }
+            // CV4 (#8097): in a DM a call after the first is made for the request as it stands by then. When the
+            // message that called the helper is gone, or the person stopped it, nothing more is asked.
+            if waited || trace.model_calls > 0 {
+                let files_on = roles.is_on(momo_agent::team_ai_roles::FILES);
+                match talk.request_again(&self.pool, files_on).await {
+                    Ok(None) => {}
+                    Ok(Some(request)) if !request.called => {
+                        trace.latency_ms = millis(started);
+                        return Some(
+                            self.team_ai_finish(
+                                job,
+                                payload,
+                                run_id,
+                                None,
+                                json!({}),
+                                spend,
+                                Ending::Closed(REQUEST_DELETED),
+                                Some(trace),
+                            )
+                            .await,
+                        );
+                    }
+                    Ok(Some(request)) => {
+                        let live = self.check_run_liveness(workspace_id, run_id).await;
+                        if !matches!(live, Ok(crate::RunLiveness::Live)) {
+                            trace.latency_ms = millis(started);
+                            return Some(
+                                self.team_ai_fallback_traced(
+                                    job,
+                                    payload,
+                                    run_id,
+                                    &requester,
+                                    &gathered.candidates,
+                                    FallbackReason::TooLong,
+                                    spend,
+                                    &trace,
+                                )
+                                .await,
+                            );
+                        }
+                        gathered.trigger_text = request.turn;
+                        if let Some(hermes) = &mut gathered.hermes {
+                            hermes.trigger_body = request.words;
+                        }
+                    }
+                    Err(error) => {
+                        return Some(
+                            self.settle_retryable(
+                                job,
+                                &format!("team ai request read failed: {error}"),
+                                &transport.endpoint,
+                            )
+                            .await,
+                        )
+                    }
+                }
+            }
+            if let Err(error) = talk.look(&self.pool, &mut trace.carried).await {
+                return Some(
+                    self.settle_retryable(
+                        job,
+                        &format!("team ai conversation read failed: {error}"),
+                        &transport.endpoint,
+                    )
+                    .await,
+                );
+            }
             // The tools this call may use. Reads stop being offered once the read
             // budget is spent; web search is never offered after a read (H5).
             //
             // B3 / B4-3: the proposal tool's `actionId` enum is the allow-list minus every
             // bundle that is off, and — once this request has read anything (a workspace read, or
             // a search the provider ran) — minus the sensitive ids too. A tool with nothing left
-            // to offer is not offered at all.
+            // to offer is not offered at all. Lines of the conversation take nothing off: what is
+            // decided from the request alone is asked again without them, below (CV6, #8097).
             let tainted = payload.is_signal() || read_used || trace.web_searches > 0;
             let offered = roles.advertised_action_ids(tainted);
-            if tainted && !prompt_after_read {
-                messages[0] = ChatMessage::system(team_ai::system_prompt_as(
-                    &gathered.roster,
-                    web,
-                    &offered,
-                    &card_commands,
-                    &roles.withheld_by_read(),
-                    task_prompt,
-                    roles.is_on(momo_agent::team_ai_roles::FILES),
-                    &hermes_prompt(true),
-                    gathered.persona,
-                ));
-                prompt_after_read = true;
+            messages[0] = system(tainted, talk.prompt());
+            talk.write(&mut messages, &gathered.trigger_text);
+            if gathered.may_stay_quiet {
+                messages[1] = ChatMessage::user(team_ai_quiet::told(&messages[1].content));
             }
             // ADR-0201 증보 v4 G1~G10: the delegation tool is on this call only if the door is open for
             // the request as it stands now (`tainted` is G7). Its `kind` enum holds exactly the kinds
@@ -850,6 +1057,7 @@ impl AgentWorker {
                     .collect();
             if trace.tools.len() < team_ai::MAX_TOOL_CALLS {
                 momo_tools.extend(team_ai_tools::read_tool_definitions());
+                momo_tools.extend(talk.tool());
             }
             // B5-3: the task-mode tool, owned by `long_research`.
             momo_tools.push(momo_agent::tools::task_continue_definition());
@@ -863,6 +1071,9 @@ impl AgentWorker {
             ));
             // The seam later slices fill: a tool a bundle owns leaves with it.
             momo_tools.retain(|tool| roles.tool_allowed(tool.name));
+            if gathered.may_stay_quiet {
+                momo_tools.push(team_ai_quiet::stay_quiet_definition());
+            }
             let mut tools: Vec<Value> = Vec::new();
             if web == WebSearch::Available && !read_used {
                 tools.push(crate::anthropic::web_search_tool(
@@ -876,6 +1087,8 @@ impl AgentWorker {
                 model: model.clone(),
                 messages: messages.clone(),
                 max_tokens: Some(team_ai::MAX_OUTPUT_TOKENS),
+                room: Some(team_ai::THOUGHT_TOKENS),
+                background: false,
                 // The profile's own `tool_schema` is operator JSON; the team AI is
                 // offered exactly these tools and nothing an operator can add.
                 tools,
@@ -886,12 +1099,16 @@ impl AgentWorker {
                 .iter()
                 .map(|message| message.content.chars().count())
                 .sum();
+            let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
+            let limit = OutputLimit::default();
             let ask = || {
                 let left = deadline.saturating_sub(started.elapsed());
                 let cut = self.config.team_ai_model_timeout.min(left);
                 tokio::time::timeout(cut, async {
                     if attached.is_empty() {
-                        self.provider.complete(&transport.endpoint, &request).await
+                        self.provider
+                            .complete_streaming(&transport.endpoint, &request, &limit)
+                            .await
                     } else {
                         self.provider
                             .complete_with_images(&transport.endpoint, &request, &attached)
@@ -899,8 +1116,8 @@ impl AgentWorker {
                     }
                 })
             };
-            let mut call_started = Instant::now();
-            let mut attempt = ask().await;
+            let call_started = Instant::now();
+            let attempt = ask().await;
             // ADR-0245 CQ16-2 (#8097): the provider is busy and said for how long. Waited out once a
             // request, if an answer still fits behind it. It is the same call, so it is counted once, and the
             // refusal cost nothing.
@@ -918,13 +1135,14 @@ impl AgentWorker {
                 // Long enough for the person to have stopped it.
                 let live = self.check_run_liveness(workspace_id, run_id).await;
                 if matches!(live, Ok(crate::RunLiveness::Live)) {
-                    call_started = Instant::now();
-                    attempt = ask().await;
+                    // …and to have taken a message back, or for somebody to have sat down: the call is made anew
+                    // from the top, and what it carries and offers is judged there (CV4, #8097).
+                    continue;
                 }
             }
             trace.model_calls += 1;
             let call_ms = millis(call_started);
-            let completion = match attempt {
+            let mut completion = match attempt {
                 Ok(Ok(completion))
                     if !(completion.text.trim().is_empty() && completion.tool_calls.is_empty()) =>
                 {
@@ -943,9 +1161,11 @@ impl AgentWorker {
                         "team ai model call produced no usable answer"
                     );
                     // The provider may well have spent tokens before it timed out
-                    // or failed: charge a conservative estimate so the daily
-                    // ceiling still moves.
-                    spend = Spend::add(spend, Spend::of(None, prompt_chars));
+                    // or failed: charge what it says, or a conservative estimate, so
+                    // the daily ceiling still moves.
+                    let (usage, searches) = left_on_the_bill(&other);
+                    trace.web_searches += searches;
+                    spend = Spend::add(spend, Spend::of(usage, prompt_chars, ceiling));
                     self.note_request_spend(
                         job,
                         payload,
@@ -955,13 +1175,11 @@ impl AgentWorker {
                         trace.web_searches,
                     );
                     trace.latency_ms = millis(started);
-                    let reason = if !attached.is_empty() && image_was_refused(&other) {
-                        FallbackReason::ImageRefused
-                    } else if started.elapsed() >= deadline && trace.model_calls > 1 {
-                        FallbackReason::TooLong
-                    } else {
-                        FallbackReason::Slow
-                    };
+                    let reason = model_failure(
+                        &other,
+                        !attached.is_empty(),
+                        started.elapsed() >= deadline && trace.model_calls > 1,
+                    );
                     return Some(
                         self.team_ai_fallback_traced(
                             job,
@@ -977,12 +1195,59 @@ impl AgentWorker {
                     );
                 }
             };
-            spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars));
+            spend = Spend::add(spend, Spend::of(completion.usage, prompt_chars, ceiling));
             trace.web_searches += completion.web_search_requests.max(0);
             self.note_request_spend(job, payload, run_id, spend, &model, trace.web_searches);
 
+            // ADR-0217 증보 2026-12-29 (#8097): it has nothing to say. Whatever came with that is not looked at.
+            let mut called = completion.tool_calls.iter();
+            if gathered.may_stay_quiet
+                && called.any(|call| team_ai_quiet::is_stay_quiet(&call.name))
+            {
+                trace.latency_ms = millis(started);
+                return Some(
+                    self.team_ai_stay_quiet(job, payload, run_id, spend, &trace)
+                        .await,
+                );
+            }
             if completion.tool_calls.is_empty() {
+                completion.text = plain_answer(&completion.text, limit.0.load(Ordering::Relaxed));
                 break (completion, None);
+            }
+            // CV6 (#8097): a sensitive card and the hand-over to Hermes are decided from the request alone. With lines of
+            // the conversation in front of the model, nothing of the answer that asks for one is used — not its words, not
+            // a card, not a read it asked for beside it — and the rest of the turn is asked as one outside the range is.
+            // After a read or a search of the turn's own, this answer's included, what those close stays closed (B4-3 ·
+            // G7): the call is refused below.
+            if talk.has_lines()
+                && !(read_used || trace.web_searches > 0)
+                && completion.tool_calls.iter().any(goes_by_the_request_alone)
+            {
+                // One more call, inside the day's limit with what this turn has spent of it. Its calls and its clock are
+                // the loop's own bounds.
+                let usage = Usage {
+                    tokens_today: gathered.used_today + spend.map_or(0, |spend| spend.tokens()),
+                    ..usage
+                };
+                if let Some(hit) = team_ai_limits::judge(&gathered.state.limits, &caps, &usage) {
+                    trace.latency_ms = millis(started);
+                    return Some(
+                        self.team_ai_limit_reached(
+                            job,
+                            payload,
+                            run_id,
+                            &requester,
+                            &gathered.candidates,
+                            hit,
+                            spend,
+                            Some(trace),
+                        )
+                        .await,
+                    );
+                }
+                trace.carried.asked_again = true;
+                talk.goes_alone(&mut messages);
+                continue;
             }
             // A proposal ends the request, whatever else the call asked for.
             if let Some(propose) = completion.tool_calls.iter().find(|call| {
@@ -1135,7 +1400,7 @@ impl AgentWorker {
             if completion
                 .tool_calls
                 .iter()
-                .any(|call| !team_ai_tools::is_read_tool(&call.name))
+                .any(|call| !team_ai_tools::is_read_tool(&call.name) && !talk.offers(&call.name))
             {
                 trace.latency_ms = millis(started);
                 return Some(
@@ -1154,16 +1419,20 @@ impl AgentWorker {
             }
 
             // The reads, as the requester. One transaction each, nothing written.
-            let mut results = Vec::with_capacity(completion.tool_calls.len());
+            let mut results: Vec<conversation::Given> =
+                Vec::with_capacity(completion.tool_calls.len());
             let mut called = Vec::with_capacity(completion.tool_calls.len());
             for tool_call in &completion.tool_calls {
                 let name = momo_agent::tools::normalize(&tool_call.name);
                 if trace.tools.len() >= team_ai::MAX_TOOL_CALLS {
                     results.push(
-                        ToolOutcome::Invalid("read budget for this request is spent").render(&name),
+                        ToolOutcome::Invalid("read budget for this request is spent")
+                            .render(&name)
+                            .into(),
                     );
                     continue;
                 }
+                let mut reading = None;
                 let read =
                     if name == momo_agent::tools::normalize(team_ai_tools::TOOL_READ_ATTACHMENT) {
                         // The `files` bundle's tool (#4970). A request that was not offered it does not
@@ -1195,6 +1464,14 @@ impl AgentWorker {
                                 Err(error) => Err(error),
                             }
                         }
+                    } else if talk.offers(&name) {
+                        // CV3 (#8097): of this room and no other, whatever the model asks for.
+                        let args = tool_call.arguments_json();
+                        talk.read(&self.pool, &args).await.map(|(outcome, made)| {
+                            reading = made;
+                            let room = (channel_id, crate::read_floor::ReadFloorSnapshot::Exempt);
+                            (outcome, vec![channel_id], vec![room], None)
+                        })
                     } else {
                         self.team_ai_read(
                             workspace_id,
@@ -1224,7 +1501,10 @@ impl AgentWorker {
                 };
                 trace.tools.push(name.clone());
                 trace.tool_codes.push(outcome.code());
-                results.push(outcome.render(&name));
+                results.push(match reading {
+                    Some(_) => conversation::Talk::given(&outcome, reading),
+                    None => outcome.render(&name).into(),
+                });
                 called.push(name);
             }
             read_used = true;
@@ -1234,7 +1514,7 @@ impl AgentWorker {
                 role: "assistant".to_string(),
                 content: format!("(읽기 도구 호출: {})", called.join(", ")),
             });
-            messages.push(ChatMessage::user(results.join("\n\n")));
+            talk.answer(&mut messages, results);
         };
         trace.latency_ms = millis(started);
         let latency_ms = trace.latency_ms;
@@ -1242,7 +1522,7 @@ impl AgentWorker {
         // ADR-0201 증보 v4 P4 (#5370): the model called `ask_hermes` and the call passed every check. The
         // turn ends here and the delegation is the NEXT step: one transaction writes the task row (with the
         // pending marker and the sentence), the stage line, the `delegate` activity and the resume job. Hermes
-        // is not called in this turn (F3: the helper's turn is 45 s, Hermes is an agent loop).
+        // is not called in this turn (F3: the helper's turn is short, Hermes is an agent loop).
         if let Some((kind, request, target)) = hermes_call {
             trace.latency_ms = millis(started);
             let display_name = gathered
@@ -1293,19 +1573,12 @@ impl AgentWorker {
         }
 
         let Some(call) = call else {
-            // A plain answer. Bounded, posted as one message.
-            let text: String = completion
-                .text
-                .trim()
-                .chars()
-                .take(team_ai::ANSWER_CHARS_MAX)
-                .collect();
             return Some(
                 self.team_ai_finish(
                     job,
                     payload,
                     run_id,
-                    Some(text),
+                    Some(completion.text),
                     json!({}),
                     spend,
                     Ending::Answered,
@@ -1445,6 +1718,22 @@ impl AgentWorker {
             let prepared_avatar = prepared_avatar.clone();
             let (claim, spent) = (claim.clone(), spent.clone());
             Box::pin(async move {
+                // ADR-0241 D6 (#8175): no card where nothing new is taken, and nothing in its place. The run, then the
+                // channel's counter (ADR-0245 CQ2-7).
+                crate::lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+                if crate::close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
+                    end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
+                    return Ok(Proposed::Silenced);
+                }
                 let context = ProposalContext {
                     workspace_id,
                     run_id,
@@ -1516,7 +1805,7 @@ impl AgentWorker {
                     close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some("awaiting approval"))
                         .await?;
                 }
-                Ok(outcome)
+                Ok(outcome.map_or(Proposed::NotAllowedToSay, Proposed::Judged))
             })
         })
         .await;
@@ -1524,7 +1813,12 @@ impl AgentWorker {
             self.spend.written(job);
         }
         match proposed {
-            Ok(None) => Some(
+            Ok(Proposed::Silenced) => {
+                self.settle_done(job, Some(crate::SUPPRESSED_DM_UNAVAILABLE))
+                    .await;
+                Some(Settlement::Skipped)
+            }
+            Ok(Proposed::NotAllowedToSay) => Some(
                 self.team_ai_finish(
                     job,
                     payload,
@@ -1537,7 +1831,7 @@ impl AgentWorker {
                 )
                 .await,
             ),
-            Ok(Some(Ok(ok))) => {
+            Ok(Proposed::Judged(Ok(ok))) => {
                 tracing::info!(
                     run_id = %run_id,
                     approval_id = %ok.approval_id,
@@ -1551,7 +1845,7 @@ impl AgentWorker {
             }
             // The tokens are already on the ledger (the proposal transaction wrote
             // the row), so the hand-off below charges nothing twice.
-            Ok(Some(Err(refusal))) => Some(match refusal {
+            Ok(Proposed::Judged(Err(refusal))) => Some(match refusal {
                 ProposalRefusal::NotAllowed => {
                     self.team_ai_fallback_traced(job, payload, run_id, &requester, &gathered.candidates, FallbackReason::OutOfScope, None, &trace).await
                 }
@@ -1602,7 +1896,7 @@ impl AgentWorker {
         }
     }
 
-    /// One read tool, as the requester (H4-2): runs inside a single `REPEATABLE READ` tenant
+    /// One read tool, as the requester (H4-2) and at their eye level: runs inside a single `REPEATABLE READ` tenant
     /// transaction so the tool read (`SET LOCAL ROLE momo_helper_read`) and each read channel's
     /// stored approval floor snapshot (`RESET ROLE` -> `seat_read_floor_snapshot_in_tx`) share
     /// one atomic PostgreSQL MVCC snapshot with zero gap between read and floor capture (#7788).
@@ -1626,83 +1920,81 @@ impl AgentWorker {
     > {
         let tool = tool.to_string();
         let args = args.clone();
-        momo_db::tenant::REQUEST_AGENT_MEMBER
-            .scope(
-                helper,
-                momo_db::with_tenant_tx_prelude(
-                    &self.pool,
-                    workspace_id,
-                    |conn| {
-                        Box::pin(async move {
-                            momo_db::sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-                                .execute(&mut *conn)
-                                .await?;
-                            Ok::<(), DbError>(())
-                        })
-                    },
-                    |_conn| Box::pin(async { Ok::<(), DbError>(()) }),
-                    move |conn| {
-                        Box::pin(async move {
-                            team_ai_tools::enter_helper_read_role(conn).await?;
-                            let scope = team_ai_tools::load_scope_in_tx(
-                                conn,
-                                workspace_id,
-                                helper,
-                                requester,
-                                reply_channel,
+        team_ai_tools::at_both_eye_levels(
+            helper,
+            requester,
+            momo_db::with_tenant_tx_prelude(
+                &self.pool,
+                workspace_id,
+                |conn| {
+                    Box::pin(async move {
+                        momo_db::sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                            .execute(&mut *conn)
+                            .await?;
+                        Ok::<(), DbError>(())
+                    })
+                },
+                |_conn| Box::pin(async { Ok::<(), DbError>(()) }),
+                move |conn| {
+                    Box::pin(async move {
+                        team_ai_tools::enter_helper_read_role(conn).await?;
+                        let scope = team_ai_tools::load_scope_in_tx(
+                            conn,
+                            workspace_id,
+                            helper,
+                            requester,
+                            reply_channel,
+                        )
+                        .await?;
+                        let (outcome, channels, roster) =
+                            team_ai_tools::execute_read_tool_traced_in_tx(
+                                conn, &scope, &tool, &args,
                             )
                             .await?;
-                            let (outcome, channels, roster) =
-                                team_ai_tools::execute_read_tool_traced_in_tx(
-                                    conn, &scope, &tool, &args,
+                        let mut floors = Vec::new();
+                        if matches!(outcome, ToolOutcome::Data(_) | ToolOutcome::Document { .. })
+                            && !channels.is_empty()
+                        {
+                            // Same REPEATABLE READ snapshot as the tool read above.
+                            momo_db::sqlx::query("RESET ROLE")
+                                .execute(&mut *conn)
+                                .await?;
+                            for &ch in &channels {
+                                if floors.iter().any(|(seen, _)| *seen == ch) {
+                                    continue;
+                                }
+                                let snap = crate::read_floor::seat_read_floor_snapshot_in_tx(
+                                    conn,
+                                    workspace_id,
+                                    ch,
+                                    helper,
+                                    true,
                                 )
                                 .await?;
-                            let mut floors = Vec::new();
-                            if matches!(
-                                outcome,
-                                ToolOutcome::Data(_) | ToolOutcome::Document { .. }
-                            ) && !channels.is_empty()
-                            {
-                                // Same REPEATABLE READ snapshot as the tool read above.
-                                momo_db::sqlx::query("RESET ROLE")
-                                    .execute(&mut *conn)
-                                    .await?;
-                                for &ch in &channels {
-                                    if floors.iter().any(|(seen, _)| *seen == ch) {
-                                        continue;
+                                if matches!(
+                                    snap,
+                                    crate::read_floor::ReadFloorSnapshot::Checked {
+                                        has_live: false,
+                                        has_revoked: true,
+                                        ..
                                     }
-                                    let snap = crate::read_floor::seat_read_floor_snapshot_in_tx(
-                                        conn,
-                                        workspace_id,
-                                        ch,
-                                        helper,
-                                        true,
-                                    )
-                                    .await?;
-                                    if matches!(
-                                        snap,
-                                        crate::read_floor::ReadFloorSnapshot::Checked {
-                                            has_live: false,
-                                            has_revoked: true,
-                                            ..
-                                        }
-                                    ) {
-                                        return Ok((
-                                            ToolOutcome::NotVisibleHere,
-                                            Vec::new(),
-                                            Vec::new(),
-                                            None,
-                                        ));
-                                    }
-                                    floors.push((ch, snap));
+                                ) {
+                                    return Ok((
+                                        ToolOutcome::NotVisibleHere,
+                                        Vec::new(),
+                                        Vec::new(),
+                                        None,
+                                    ));
                                 }
+                                floors.push((ch, snap));
                             }
-                            Ok((outcome, channels, floors, roster))
-                        })
-                    },
-                ),
-            )
-            .await
+                        }
+                        Ok((outcome, channels, floors, roster))
+                    })
+                },
+            ),
+        )
+        .await
     }
 
     /// A reply that says no to the card the model proposed: the run succeeds with the sentence
@@ -1879,7 +2171,7 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            Some(reason.sentence().to_string()),
+            Some(reason.body(&props)),
             props,
             usage,
             Ending::Closed(reason.as_str()),
@@ -1891,6 +2183,8 @@ impl AgentWorker {
     /// A usage limit was hit before the model was asked (B9): one honest sentence that says whose
     /// limit it was, the ordinary 「맡기기」 buttons (D5), and no model call. The reason stays
     /// `over_budget` — a code every client knows — and `props.limit` adds the source and window.
+    /// `usage` and `trace` are those of a turn that had asked once and is not to ask again (CV6).
+    #[allow(clippy::too_many_arguments)]
     async fn team_ai_limit_reached(
         &self,
         job: &ClaimedAgentJob,
@@ -1899,6 +2193,8 @@ impl AgentWorker {
         requester: &momo_agent::card_suggest::SuggestionRequester,
         candidates: &[(Uuid, String, String)],
         hit: LimitHit,
+        usage: Option<Spend>,
+        trace: Option<TurnTrace>,
     ) -> Settlement {
         let props = team_ai_limits::limit_fallback_props(
             hit,
@@ -1913,9 +2209,9 @@ impl AgentWorker {
             run_id,
             Some(hit.sentence().to_string()),
             props,
-            None,
+            usage,
             Ending::Closed(FallbackReason::OverBudget.as_str()),
-            None,
+            trace,
         )
         .await
     }
@@ -1945,7 +2241,7 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            Some(reason.sentence().to_string()),
+            Some(reason.body(&props)),
             props,
             usage,
             Ending::Closed(reason.as_str()),
@@ -2157,6 +2453,14 @@ impl AgentWorker {
         let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
         let spent = self.spend.of(job);
         let claim = job.clone();
+        let unasked = listen_turn::heard_by(job, payload).map(|heard| {
+            let turn = trace.as_ref();
+            (
+                heard,
+                payload.listen_body_digest.clone(),
+                turn.map(|trace| trace.audit_detail(usage, team_ai_quiet::STAYED_QUIET)),
+            )
+        });
         // B13-I5 + #6543 for a suggestion: the validated suggestion carried into the transaction
         // so the switches are re-read and props go through `command_suggest_props_in_tx`.
         let (succeeded, error_code, outcome, task_end_reason, suggested_card) = match ending {
@@ -2205,10 +2509,13 @@ impl AgentWorker {
         let picture_expected = delegate_settle
             .as_ref()
             .is_some_and(|settle| settle.picture_bytes.is_some());
-        // Workspace data or web text reached the model in this request: the answer
-        // must not make the server fetch a URL the model was steered into writing.
+        // Workspace data or web text reached the model in this request — an earlier answer that was found on the web
+        // included (CV2, #8097): the answer must not make the server fetch a URL the model was steered into writing.
         let withhold_previews = trace.as_ref().is_some_and(|trace| {
-            !trace.tools.is_empty() || trace.web_searches > 0 || trace.task_step.is_some()
+            !trace.tools.is_empty()
+                || trace.web_searches > 0
+                || trace.carried.searched
+                || trace.task_step.is_some()
         });
         // B5 (#4968): the step this request is, and what it did — a task's last step reports its
         // reads like every step before it (the ledger rows are per step, B5-7).
@@ -2244,6 +2551,7 @@ impl AgentWorker {
             let read_channels = read_channels.clone();
             let read_floors = read_floors.clone();
             let (claim, spent) = (claim.clone(), spent.clone());
+            let unasked = unasked.clone();
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
@@ -2288,6 +2596,37 @@ impl AgentWorker {
                     // …and what the request spent before the stop is on the ledger all the same.
                     end_request_in_tx(conn, &claim, spent.as_ref(), error_code).await?;
                     return Ok(error_code);
+                }
+                // ADR-0241 D6 (#8175): a conversation that takes nothing new ends the request as a stop does.
+                if crate::close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
+                    end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
+                    return Ok(why);
+                }
+                // ADR-0217 증보 3 (#8097): nobody called for this answer. Somebody may have written meanwhile, or taken the line
+                // back, or turned it off, and then it is not said.
+                if let Some((heard, digest, turn)) = unasked {
+                    let late = listen_turn::too_late_to_speak_in_tx(
+                        conn,
+                        heard,
+                        run_id,
+                        turn,
+                        digest.as_deref(),
+                    );
+                    if let Some(quietly) = late.await? {
+                        quietly.write_in_tx(conn, workspace_id).await?;
+                        let why = Some(team_ai_quiet::STAYED_QUIET);
+                        end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
+                        return Ok(why);
+                    }
                 }
                 // A suggestion is judged against the switches **as they are now**: the bundle that
                 // owns the command was on when the request began and may have been switched off
@@ -2657,6 +2996,16 @@ impl AgentWorker {
     }
 }
 
+/// What became of a card the model proposed.
+#[derive(Debug, Clone)]
+enum Proposed {
+    /// Nothing new can be said in the conversation (ADR-0241 D6, #8175): the run and the job are over.
+    Silenced,
+    /// #8022: the member names the model read may no longer be said there.
+    NotAllowedToSay,
+    Judged(Result<ProposalOk, ProposalRefusal>),
+}
+
 /// The last statements of a transaction that ends a request of the team AI, however it ends: what the request
 /// spent, and then its job.
 async fn end_request_in_tx(
@@ -2672,6 +3021,44 @@ async fn end_request_in_tx(
     Ok(())
 }
 
+/// What a call that gave no usable answer left on the bill, and the searches it made. One that answered and said
+/// nothing (a refusal, or thought up to the limit, #8097) tells; of one that never came back nothing is known, and
+/// [`Spend::of`] charges its estimate.
+fn left_on_the_bill<E>(
+    attempt: &Result<Result<ChatCompletion, ProviderError>, E>,
+) -> (Option<ChatUsage>, i32) {
+    match attempt {
+        Ok(Ok(silent)) => (silent.usage, silent.web_search_requests.max(0)),
+        _ => (None, 0),
+    }
+}
+
+/// Only a deadline means the answer was late. Never carry the provider's explanation into a turn.
+fn model_failure<E>(
+    attempt: &Result<Result<ChatCompletion, ProviderError>, E>,
+    has_image: bool,
+    tool_deadline: bool,
+) -> FallbackReason {
+    match attempt {
+        Ok(Err(ProviderError::HttpStatus(401 | 403, _))) => FallbackReason::ProviderAuthFailed,
+        Ok(Err(ProviderError::HttpStatus(429, _))) => FallbackReason::ProviderRateLimited,
+        _ if has_image && image_was_refused(attempt) => FallbackReason::ImageRefused,
+        Err(_)
+        | Ok(Err(
+            ProviderError::TimedOut(_)
+            | ProviderError::CutOff(_)
+            | ProviderError::HttpStatus(408, _),
+        )) => {
+            if tool_deadline {
+                FallbackReason::TooLong
+            } else {
+                FallbackReason::Slow
+            }
+        }
+        _ => FallbackReason::ProviderFailed,
+    }
+}
+
 /// The HTTP status a model company refused a call with — the number and nothing else: the company's own words
 /// may repeat what it was sent.
 fn refused_status<E>(attempt: &Result<Result<ChatCompletion, ProviderError>, E>) -> Option<u16> {
@@ -2679,6 +3066,19 @@ fn refused_status<E>(attempt: &Result<Result<ChatCompletion, ProviderError>, E>)
         Ok(Err(ProviderError::HttpStatus(status, _))) => Some(*status),
         _ => None,
     }
+}
+
+/// Is this call one for something that is decided from the request alone (ADR-0201 CV6, #8097): a sensitive card, or work for
+/// Hermes? Read off the call as the model made it: whether it was on offer and whether it is well-formed is judged when it
+/// is asked again.
+fn goes_by_the_request_alone(call: &ProviderToolCall) -> bool {
+    let is =
+        |tool: &str| momo_agent::tools::normalize(&call.name) == momo_agent::tools::normalize(tool);
+    is(momo_agent::tools::ASK_HERMES)
+        || is(momo_agent::tools::WORKSPACE_ACTION_PROPOSE)
+            && call.arguments_json()["actionId"]
+                .as_str()
+                .is_some_and(momo_agent::team_ai_roles::is_sensitive_action)
 }
 
 /// Outcome of resolving a [`SuggestedCard`] inside [`AgentWorker::team_ai_finish`] once the
@@ -2754,7 +3154,7 @@ fn resolve_suggested_card_outcome(
         Some(Err(_refusal)) => {
             let reason = FallbackReason::CouldNotPropose;
             SuggestedCardResolution {
-                body: Some(reason.sentence().to_string()),
+                body: Some(reason.body(&fallback_props)),
                 props: fallback_props,
                 succeeded: false,
                 error_code: Some(reason.as_str()),
@@ -2803,11 +3203,17 @@ impl Spend {
         })
     }
 
+    /// What this counts for against the day's limit (`team_ai::tokens_used_today_in_tx`).
+    fn tokens(self) -> i64 {
+        i64::from(self.usage.prompt_tokens) + i64::from(self.usage.completion_tokens)
+    }
+
     /// What the provider reported, or — when it reported nothing (timeout, error,
     /// no `usage` object) — a conservative estimate: ~3 characters per prompt
-    /// token plus the full output allowance. Never zero, so the ceiling cannot be
+    /// token plus all the request let it write and think (`ceiling`,
+    /// [`output_ceiling`]). Never zero, so the daily ceiling cannot be
     /// walked past by a provider that omits usage.
-    fn of(reported: Option<ChatUsage>, prompt_chars: usize) -> Spend {
+    fn of(reported: Option<ChatUsage>, prompt_chars: usize, ceiling: i32) -> Spend {
         match reported {
             Some(usage) => Spend {
                 usage,
@@ -2816,7 +3222,7 @@ impl Spend {
             None => Spend {
                 usage: ChatUsage {
                     prompt_tokens: i32::try_from(prompt_chars / 3 + 1).unwrap_or(i32::MAX),
-                    completion_tokens: momo_workspace_actions::team_ai::MAX_OUTPUT_TOKENS,
+                    completion_tokens: ceiling,
                     cached_tokens: 0,
                     reasoning_tokens: 0,
                 },
@@ -2854,9 +3260,10 @@ fn image_was_refused<E>(
     )
 }
 
-/// What a request keeps for the answer itself when it waits out a 429: below this the wait would only make
-/// the same 「제때 답하지 못했어요」 come later.
+/// Time reserved for the answer itself after waiting out a 429.
 const ANSWER_ROOM: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest a 429 is waited out, however much time the request has left: its seat is held meanwhile.
+const LONGEST_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
 
 /// The wait the provider asked for, if this call ended in one and `left` holds it with room for the answer.
 fn wait_that_fits<E>(
@@ -2867,7 +3274,8 @@ fn wait_that_fits<E>(
         return None;
     };
     let wait = error.wait_asked()?;
-    (wait <= left.checked_sub(ANSWER_ROOM)?).then_some(wait)
+    let fits = left.checked_sub(ANSWER_ROOM)?.min(LONGEST_WAIT);
+    (wait <= fits).then_some(wait)
 }
 
 fn millis(since: Instant) -> i64 {
@@ -2897,8 +3305,124 @@ fn answer_props(props: Value, run_id: Uuid, label: Option<Value>) -> Value {
 }
 
 #[cfg(test)]
+mod model_answer_tests {
+    use super::*;
+
+    #[test]
+    fn only_deadlines_count_as_slow() {
+        let failed = |error| model_failure(&Ok::<_, ()>(Err(error)), false, false);
+        for status in [500, 502, 503, 504, 599] {
+            assert_eq!(
+                failed(ProviderError::HttpStatus(status, "ignored".into())),
+                FallbackReason::ProviderFailed
+            );
+        }
+        assert_eq!(
+            failed(ProviderError::TimedOut(String::new())),
+            FallbackReason::Slow
+        );
+        assert_eq!(
+            failed(ProviderError::CutOff(String::new())),
+            FallbackReason::Slow
+        );
+        assert_eq!(
+            model_failure(&Err(()), false, true),
+            FallbackReason::TooLong
+        );
+        assert_eq!(
+            model_failure(&Ok::<_, ()>(Ok(ChatCompletion::default())), false, false),
+            FallbackReason::ProviderFailed
+        );
+    }
+
+    #[test]
+    fn the_responses_wire_reports_the_output_limit() {
+        let limit = OutputLimit::default();
+        let mut stream = crate::responses::ResponseStream::new();
+        let event = json!({"type":"response.incomplete", "response":{
+            "status":"incomplete", "incomplete_details":{"reason":"max_output_tokens"},
+            "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"partial"}]}]
+        }});
+        stream.push_to(format!("data: {event}\n\n").as_bytes(), &limit);
+        assert_eq!(stream.finish().unwrap().text, "partial");
+        assert!(limit.0.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn only_an_actual_cut_is_marked_and_the_mark_fits() {
+        let full = "가".repeat(team_ai::ANSWER_CHARS_MAX);
+        assert_eq!(plain_answer(&full, false), full);
+        for text in [
+            plain_answer(&format!("{full}나"), false),
+            plain_answer(&full, true),
+        ] {
+            assert!(text.ends_with("[응답이 끊김]"));
+            assert_eq!(text.chars().count(), team_ai::ANSWER_CHARS_MAX);
+        }
+    }
+}
+
+#[cfg(test)]
+mod request_alone_tests_8097 {
+    use super::*;
+
+    /// ADR-0201 CV6: every sensitive card and the hand-over, however a wire spells the tool, and also when the call is not
+    /// well-formed. No other card, no other tool.
+    #[test]
+    fn a_sensitive_card_and_the_hand_over_go_by_the_request_alone() {
+        let alone = |name: &str, arguments: &str| {
+            goes_by_the_request_alone(&ProviderToolCall {
+                id: "call".to_string(),
+                name: name.to_string(),
+                arguments: arguments.to_string(),
+            })
+        };
+        let card = |id: &str| json!({"actionId": id, "args": {}}).to_string();
+        for id in momo_agent::team_ai_roles::SENSITIVE_ACTION_IDS {
+            assert!(alone("workspace_action_propose", &card(id)), "{id}");
+            assert!(alone("Workspace-Action-Propose", &card(id)), "{id}");
+        }
+        for arguments in ["{\"kind\": \"image\"}", "", "{"] {
+            assert!(alone("ask-hermes", arguments), "{arguments:?}");
+        }
+        for (name, arguments) in [
+            ("workspace_action_propose", card("channel.create")),
+            ("workspace_action_propose", "{".to_string()),
+            ("card_suggest", card("invite.create")),
+            ("read_channel", String::new()),
+        ] {
+            assert!(!alone(name, &arguments), "{name} {arguments}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod profile_tests_4791 {
     use super::*;
+
+    /// #8097: the request has a minute and a half; a 429 is not waited for that long, and never into the time the answer
+    /// itself needs.
+    #[test]
+    fn a_429_is_waited_out_for_forty_seconds_at_most() {
+        use std::time::Duration;
+        let whole = team_ai::TOOL_PATH_DEADLINE_SECS;
+        for (asked, left, waits) in [
+            (40, whole, true),
+            (41, whole, false),
+            (60, whole, false),
+            (15, 20, true),
+            (16, 20, false),
+        ] {
+            let refused = crate::provider::StatusAnswer {
+                text: String::new(),
+                retry_after: Some(Duration::from_secs(asked)),
+            };
+            let attempt: Result<Result<ChatCompletion, ProviderError>, ()> =
+                Ok(Err(ProviderError::HttpStatus(429, refused)));
+            let wait = wait_that_fits(&attempt, Duration::from_secs(left));
+            assert_eq!(wait.is_some(), waits, "{asked} s of the {left} left");
+        }
+    }
 
     /// #4970 review L4: only a 4xx that says 「this request, as written, is not acceptable」 is the
     /// picture's doing; the key, the model, time, rate and the provider's own faults are not.
@@ -3030,6 +3554,7 @@ mod audit_row_size_tests_5873 {
                 results: vec!["invalid_arguments"; 8],
                 settle: None,
             }),
+            carried: conversation::Carried::the_most(),
             requester_member_id: None,
             read_floors: Vec::new(),
         };
@@ -3079,6 +3604,7 @@ mod suggested_card_gate_tests_6570 {
             task_step: None,
             suggested_command: Some(command_id),
             hermes: None,
+            carried: conversation::Carried::default(),
             requester_member_id: None,
             read_floors: Vec::new(),
         }
@@ -3133,7 +3659,7 @@ mod suggested_card_gate_tests_6570 {
             );
             assert_eq!(
                 resolved.body.as_deref(),
-                Some(FallbackReason::CouldNotPropose.sentence()),
+                Some("그 요청은 카드로 만들지 못했어요. 이름이나 채널을 다시 확인하거나, 다른 에이전트에게 맡길 수 있어요."),
                 "{refusal:?}: must post the hand-off sentence"
             );
             assert_eq!(

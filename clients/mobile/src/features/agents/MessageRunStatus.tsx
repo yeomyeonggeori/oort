@@ -208,7 +208,7 @@ function RunExceptionView({
   liveness,
 }: RowProps & {
   doorbell?: ReturnType<typeof doorbellFactOf>;
-  liveness?: Pick<AgentLiveness, 'state'> | null;
+  liveness?: Pick<AgentLiveness, 'state' | 'wake'> | null;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();

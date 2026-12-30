@@ -1,0 +1,5 @@
+# member-block-lockdown (#8175; ADR-0241 section 5): who a person does not want to hear from.
+# momo_app holds SELECT/INSERT/DELETE under a policy that binds the person, and rewrites nothing. The three roles that write
+# messages read no row: momo_block_private.dm_blocked answers them yes or no.
+member_block
+allow member_block momo_app SELECT,INSERT,DELETE

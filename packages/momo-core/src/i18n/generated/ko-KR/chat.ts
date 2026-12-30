@@ -857,6 +857,25 @@ export const catalog: MessageCatalog = {
       "value": "연결이 끊겨 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요."
     }
   ],
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명에게 메시지 보내기"
+    }
+  ],
   "chat.composer.placeholderPerson": [
     {
       "type": 1,
@@ -981,16 +1000,97 @@ export const catalog: MessageCatalog = {
       "value": "링크 복사됨"
     }
   ],
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "태그 없이도 답하기"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "부르기"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 부르기"
+    }
+  ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "거절됐어요. 여기서는 하루 뒤에 다시 부를 수 있어요."
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "부르지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "오늘 부를 수 있는 횟수를 다 썼어요. 내일 다시 불러 주세요."
+    }
+  ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "chat.dmAgents.description": [
     {
       "type": 0,
       "value": "에이전트 · 이후 대화를 봐요"
     }
   ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "여기 있어요"
+    }
+  ],
   "chat.dmAgents.manage": [
     {
       "type": 0,
       "value": "대화 멤버 관리"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "지금은 부를 수 없어요."
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "1:1 열기"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "이 대화의 에이전트"
     }
   ],
   "chat.dmAgents.remove": [
@@ -1011,6 +1111,12 @@ export const catalog: MessageCatalog = {
       "value": ") 내보내기"
     }
   ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "내보내면 이 대화를 더는 보지 못해요."
+    }
+  ],
   "chat.dmAgents.removeFailed": [
     {
       "type": 0,
@@ -1021,6 +1127,90 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내보내는 중이에요"
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "대화가 가득 찼어요."
+    }
+  ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "없음"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "지금은 고를 수 없어요."
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "지금은 바꿀 수 없어요."
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "부르지 않은 말도 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": [
+            {
+              "type": 0,
+              "value": "으로"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "로"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "부르지 않은 말도 팀 AI 회사로 보내서 답할 말인지 가려요. 누구나 끌 수 있어요."
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "부르지 않아도 답하기"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "지금은 이 대화에서 바꿀 수 없어요."
     }
   ],
   "chat.editor.cancel": [
@@ -1275,12 +1465,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트를 내보내지 못했어요. 연결을 확인하고 다시 시도해 주세요."
-    }
-  ],
-  "chat.info.removingAgent": [
-    {
-      "type": 0,
-      "value": "내보내는 중이에요"
     }
   ],
   "chat.jump.approvalMissing": [
@@ -2191,6 +2375,26 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 채널 정보 열기"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 대화 정보 열기"
+    }
+  ],
   "chat.shell.openProfile": [
     {
       "type": 1,
@@ -2284,6 +2488,21 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "답글 쓰기"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": ", 에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "chat.thread.replies": [

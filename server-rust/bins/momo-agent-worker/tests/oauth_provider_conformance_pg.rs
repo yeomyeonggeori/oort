@@ -45,6 +45,9 @@
 //! | `b54_7_a_grant_is_not_spent_while_the_vault_cannot_be_read` | refresh although the second look failed |
 //! | `b54_9_a_new_login_outlasts_a_database_that_stands_still` (ADR-0245 CQ1-7, #8097) | let nobody wait longer than two seconds for a connection of the pool |
 //! | `b54_8_a_turn_that_is_cut_off_puts_its_new_login_away_first` (ADR-0245 CQ4-4) | cut a turn off without asking for the lock of `refresh_and_reseal` |
+//! | `b54_10_the_conversation_is_read_when_the_new_login_is_there` (#8092) | bring the conversation up to date before `refresh_and_reseal`, not after it |
+//! | `b54_11_a_summary_reads_the_room_when_the_new_login_is_there` (#8092) | read the messages of a summary before the token is renewed |
+//! | `b54_12_the_helper_reads_its_request_when_the_new_login_is_there` (#8092) | go on with the request the helper read before the token was renewed |
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -57,12 +60,13 @@ use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_settings::{
-    decrypt_link, decrypt_link_for_vault, read_link, seal_bearer, seal_v2, upsert_link,
-    upsert_link_envelope, LinkCredential, ModelCredentialPurpose, ModelCredentialScope,
-    ModelVaultBinding, ModelVaultConfig, NewProviderLinkEnvelope, OpenAiOAuthCredential,
-    MODEL_ENVELOPE_VERSION_V2,
+    decrypt_link, decrypt_link_for_vault, read_link, redacted_endpoint_label, seal_bearer, seal_v2,
+    upsert_default_ai, upsert_link, upsert_link_envelope, DefaultAiRole, LinkCredential,
+    ModelCredentialPurpose, ModelCredentialScope, ModelVaultBinding, ModelVaultConfig,
+    NewProviderLinkEnvelope, OpenAiOAuthCredential, MODEL_ENVELOPE_VERSION_V2,
 };
 use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool, superuser_pool};
+use momo_workspace_actions::team_ai;
 use serde_json::{json, Value};
 use sqlx::Row;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -451,6 +455,8 @@ struct MockState {
     token_calls: Vec<(String, Option<String>)>,
     /// `(authorization_header, chatgpt_account_id_header)` per chat call.
     chat_calls: Vec<(String, Option<String>)>,
+    /// What each chat call asked.
+    chat_bodies: Vec<String>,
 }
 
 impl MockState {
@@ -465,6 +471,7 @@ impl MockState {
             token_arrivals: 0,
             token_calls: Vec::new(),
             chat_calls: Vec::new(),
+            chat_bodies: Vec::new(),
         }
     }
 }
@@ -544,9 +551,9 @@ async fn handle_connection(mut socket: TcpStream, state: Arc<Mutex<MockState>>) 
         tokio::time::sleep(delay).await;
         token_response(&state, &body)
     } else if target.starts_with("/v1/chat/completions") {
-        chat_response(&state, &headers, Wire::ChatCompletions)
+        chat_response(&state, &headers, &body, Wire::ChatCompletions)
     } else if target.starts_with("/v1/responses") {
-        chat_response(&state, &headers, Wire::Responses)
+        chat_response(&state, &headers, &body, Wire::Responses)
     } else {
         (404, json!({"error": {"message": "no such route"}}))
     };
@@ -623,6 +630,7 @@ const MOCK_REPLY: &str = "구독 OAuth로 답합니다";
 fn chat_response(
     state: &Arc<Mutex<MockState>>,
     headers: &HashMap<String, String>,
+    body: &str,
     wire: Wire,
 ) -> (u16, Value) {
     let authorization = headers.get("authorization").cloned().unwrap_or_default();
@@ -631,6 +639,7 @@ fn chat_response(
     state
         .chat_calls
         .push((authorization.clone(), account_id.clone()));
+    state.chat_bodies.push(body.to_string());
 
     if authorization != format!("Bearer {}", state.live_access_token) {
         return (401, json!({"error": {"message": "invalid access token"}}));
@@ -1497,4 +1506,286 @@ async fn b54_9_a_new_login_outlasts_a_database_that_stands_still() {
         stop.send(()).expect("the worker runs");
         running.await.expect("and leaves");
     }
+}
+
+const DELETED: &str =
+    "UPDATE message SET state = 'deleted', body = NULL, deleted_at = now() WHERE id = $1";
+const EDITED: &str = "UPDATE message SET body = 'LINE-NEW-8092', edited_at = now() WHERE id = $1";
+
+async fn change(su: &PgPool, sql: &str, id: Uuid) {
+    let changed = sqlx::query(sql).bind(id).execute(su).await.expect(sql);
+    assert_eq!(changed.rows_affected(), 1, "{sql}");
+}
+
+async fn say(pool: &PgPool, tenant: &Tenant, words: &str) -> (Uuid, i64) {
+    let ws = tenant.workspace_id;
+    let line = NewMessage::text(tenant.channel_id, tenant.human_id, words.to_string());
+    let said = with_tenant_tx(pool, ws, move |conn| {
+        let line = line.clone();
+        Box::pin(async move { send_message_in_tx(conn, ws, line).await })
+    })
+    .await
+    .expect("a line");
+    (said.message.id, said.message.seq)
+}
+
+/// A login whose token has run out, at a company that takes three seconds to hand out another.
+async fn slow_new_login(worker_pool: &PgPool, tenant: &Tenant) -> MockProvider {
+    let mut state = MockState::new("rt-seeded", "at-never-valid");
+    state.token_delay = std::time::Duration::from_secs(3);
+    let provider = MockProvider::start(state).await;
+    let mut credential = OpenAiOAuthCredential::from_refresh_token("rt-seeded");
+    credential.access_token = Some("at-dead".to_string());
+    credential.expires_at_ms = Some(now_ms() - 1_000);
+    credential.token_endpoint = Some(provider.token_endpoint());
+    seed_oauth_link(worker_pool, tenant, &provider.chat_base_url(), credential).await;
+    provider
+}
+
+/// Until `turn` has asked for a new token. The model has not been asked anything by then.
+async fn asks_for_a_token<T>(provider: &MockProvider, turn: &tokio::task::JoinHandle<T>) {
+    while provider.state().token_arrivals == 0 {
+        assert!(!turn.is_finished(), "the turn asks for a new token first");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+/// #8092. The token has run out, and the company takes three seconds to hand out another. A line that somebody deletes
+/// meanwhile is not in what the model is asked then, and one that is edited has its new words. Left alone, both are in it
+/// as they were queued.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn b54_10_the_conversation_is_read_when_the_new_login_is_there() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    for changed in [false, true] {
+        settle_residual_worker_jobs(&su).await;
+        clear_provider_link(&worker_pool).await;
+        let tenant = seed_tenant(&su).await;
+        let provider = slow_new_login(&worker_pool, &tenant).await;
+
+        // Two lines that stood in the room before the call, on the job as they were then.
+        let mut before = Vec::new();
+        for words in ["LINE-ONE-8092", "LINE-TWO-8092"] {
+            let (id, seq) = say(&su, &tenant, words).await;
+            before.push((id, seq, words));
+        }
+        let (run, job) = enqueue_mention_turn(&su, &tenant, "@hermes CALL-8092").await;
+        let queued: Vec<Value> = before
+            .iter()
+            .map(|(id, seq, words)| {
+                json!({
+                    "message_id": id,
+                    "channel_id": tenant.channel_id,
+                    "seq": seq,
+                    "author_member_id": tenant.human_id,
+                    "author_kind": "human",
+                    "author_display": HUMAN_DISPLAY,
+                    "type": "text",
+                    "body": words,
+                })
+            })
+            .collect();
+        sqlx::query(
+            "UPDATE outbox SET payload = jsonb_set(payload, '{recent_messages}', $2 || (payload->'recent_messages')) \
+              WHERE id = $1",
+        )
+        .bind(job)
+        .bind(Value::Array(queued))
+        .execute(&su)
+        .await
+        .expect("the conversation of the job");
+
+        let worker = Arc::new(build_worker(worker_config()).await);
+        let turn = tokio::spawn(async move { worker.drain_once().await });
+        asks_for_a_token(&provider, &turn).await;
+        if changed {
+            for (sql, (id, _, _)) in [DELETED, EDITED].into_iter().zip(&before) {
+                change(&su, sql, *id).await;
+            }
+        }
+        assert!(
+            provider.state().chat_bodies.is_empty(),
+            "the model has not been asked yet"
+        );
+        turn.await.expect("the turn").expect("drain");
+
+        assert_eq!(
+            run_status(&su, run).await,
+            "succeeded",
+            "changed: {changed}: {}",
+            run_error(&su, run).await
+        );
+        let state = provider.state();
+        assert_eq!(state.token_calls.len(), 1, "changed: {changed}");
+        let [asked] = &state.chat_bodies[..] else {
+            panic!("one question, not {}", state.chat_bodies.len());
+        };
+        let said = |words: &str| asked.contains(words);
+        assert!(said("CALL-8092"), "changed: {changed}: {asked}");
+        assert_eq!(
+            ["LINE-ONE-8092", "LINE-TWO-8092", "LINE-NEW-8092"].map(said),
+            [!changed, !changed, changed],
+            "changed: {changed}: {asked}"
+        );
+    }
+}
+
+/// #8092. The same for a summary of the room: the messages are read once the new token is there, and the model is asked
+/// once, about what there is then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn b54_11_a_summary_reads_the_room_when_the_new_login_is_there() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    for changed in [false, true] {
+        // This room is the only one there is to summarise.
+        for sql in [
+            "UPDATE channel SET archived_at = now() WHERE archived_at IS NULL",
+            "DELETE FROM provider_default_ai",
+        ] {
+            sqlx::query(sql).execute(&su).await.expect(sql);
+        }
+        clear_provider_link(&worker_pool).await;
+        let tenant = seed_tenant(&su).await;
+        let provider = slow_new_login(&worker_pool, &tenant).await;
+        // Somebody has picked this login for the summaries.
+        let mut conn = su.acquire().await.expect("acquire");
+        let label = redacted_endpoint_label(&provider.chat_base_url());
+        upsert_default_ai(
+            &mut conn,
+            DefaultAiRole::Summary,
+            0,
+            &label,
+            Some("summary-model"),
+            tenant.human_id,
+        )
+        .await
+        .expect("the summary's login");
+        drop(conn);
+        let mut ids = Vec::new();
+        for words in ["LINE-ONE-8092", "LINE-TWO-8092", "LINE-THREE-8092"] {
+            ids.push(say(&su, &tenant, words).await.0);
+        }
+
+        let mut config = worker_config();
+        config.memory.window_min_messages = 3;
+        let worker = build_worker(config).await;
+        let turn = tokio::spawn(async move { worker.summary_sweep().await });
+        asks_for_a_token(&provider, &turn).await;
+        if changed {
+            for (sql, id) in [DELETED, EDITED].into_iter().zip(&ids) {
+                change(&su, sql, *id).await;
+            }
+        }
+        assert!(
+            provider.state().chat_bodies.is_empty(),
+            "the model has not been asked yet"
+        );
+        let stats = turn.await.expect("the sweep");
+
+        assert_eq!(stats.windows, 1, "changed: {changed}: {stats:?}");
+        let state = provider.state();
+        assert_eq!(state.token_calls.len(), 1, "changed: {changed}");
+        let asked: Vec<[bool; 4]> = state
+            .chat_bodies
+            .iter()
+            .map(|asked| {
+                ["ONE", "TWO", "THREE", "NEW"].map(|n| asked.contains(&format!("LINE-{n}-8092")))
+            })
+            .collect();
+        assert_eq!(
+            asked,
+            [[!changed, !changed, true, changed]],
+            "changed: {changed}"
+        );
+    }
+    let sql = "DELETE FROM provider_default_ai";
+    sqlx::query(sql).execute(&su).await.expect(sql);
+}
+
+/// #8092. The same for the workspace's own helper, which answers from its request alone: a request that is edited while the
+/// token is renewed is answered as it reads then, and one that is deleted is not asked about at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires DATABASE_URL to a throwaway pgvector/pg18 database"]
+async fn b54_12_the_helper_reads_its_request_when_the_new_login_is_there() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker_pool = momo_worker_pool().await;
+    let mut turns = Vec::new();
+    for meanwhile in ["nothing", "edited", "deleted"] {
+        settle_residual_worker_jobs(&su).await;
+        clear_provider_link(&worker_pool).await;
+        let mut tenant = seed_tenant(&su).await;
+        let (ws, owner) = (tenant.workspace_id, tenant.human_id);
+        let seat = "INSERT INTO workspace_membership (workspace_id, member_id, role) VALUES ($1, $2, 'owner')";
+        sqlx::query(seat)
+            .bind(ws)
+            .bind(owner)
+            .execute(&su)
+            .await
+            .expect(seat);
+        tenant.agent_id = with_tenant_tx(&worker_pool, ws, move |conn| {
+            Box::pin(async move { team_ai::enable_in_tx(conn, ws, owner).await })
+        })
+        .await
+        .expect("the helper");
+        let seat =
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3) \
+                      ON CONFLICT (channel_id, member_id) DO NOTHING";
+        sqlx::query(seat)
+            .bind(ws)
+            .bind(tenant.channel_id)
+            .bind(tenant.agent_id)
+            .execute(&su)
+            .await
+            .expect(seat);
+        let provider = slow_new_login(&worker_pool, &tenant).await;
+        let (run, _) = enqueue_mention_turn(&su, &tenant, "@oort LINE-ONE-8092").await;
+        let call = "SELECT trigger_message_id FROM agent_run WHERE id = $1";
+        let call: Uuid = sqlx::query_scalar(call)
+            .bind(run)
+            .fetch_one(&su)
+            .await
+            .expect(call);
+
+        let worker = build_worker(worker_config()).await;
+        let turn = tokio::spawn(async move { worker.drain_once().await });
+        asks_for_a_token(&provider, &turn).await;
+        if meanwhile == "edited" {
+            change(&su, EDITED, call).await;
+        }
+        if meanwhile == "deleted" {
+            change(&su, DELETED, call).await;
+            // What a delete does with the run it called.
+            let ended = "UPDATE agent_run SET status = 'cancelled', error = '{\"code\": \"message_deleted\"}', finished_at = now() \
+                          WHERE id = $1";
+            change(&su, ended, run).await;
+        }
+        assert!(
+            provider.state().chat_bodies.is_empty(),
+            "the model has not been asked yet"
+        );
+        turn.await.expect("the turn").expect("drain");
+
+        assert_eq!(provider.state().token_calls.len(), 1, "{meanwhile}");
+        let asked: Vec<[bool; 2]> = provider
+            .state()
+            .chat_bodies
+            .iter()
+            .map(|asked| ["ONE", "NEW"].map(|n| asked.contains(&format!("LINE-{n}-8092"))))
+            .collect();
+        turns.push((meanwhile, asked, run_status(&su, run).await));
+    }
+    let expected = [
+        ("nothing", vec![[true, false]], "succeeded"),
+        ("edited", vec![[false, true]], "succeeded"),
+        ("deleted", vec![], "cancelled"),
+    ];
+    assert_eq!(
+        turns,
+        expected.map(|(meanwhile, asked, status)| (meanwhile, asked, status.to_string()))
+    );
 }

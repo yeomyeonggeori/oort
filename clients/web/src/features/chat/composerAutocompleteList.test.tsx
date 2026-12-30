@@ -141,6 +141,7 @@ function Probe({ channels = CHANNELS }: { channels?: Channel[] }) {
   const auto = useComposerAutocomplete({
     value,
     members: MEMBERS,
+    directory: undefined,
     channels,
     inputRef,
     onValueChange: setValue,

@@ -23,12 +23,19 @@
 // 넣으면 옛 경로로 돈다 — 그 조합에서만 스텁이 비활성이다.
 //
 //   npm run build && npm run gate:scroll
+//
+// 프레임 수는 빠른 기계가 있어야 재는 값이다 (#8126). 화면 카드가 없는 클라우드 기계는 앱 없이 같은 글을 굴려도 60에 못 미쳐 밤마다 빨강이었다.
+// 그래서 같은 창에서 기계부터 잰다. 앱이 그린 줄을 그대로 베낀 상자(리액트도 가상 목록도 없다)를 같은 빠르기로 굴린 값과, 그 줄을 붙이고 자리를 잡는 데 노드 하나가
+// 쓰는 시간이다. 어느 쪽이든 모자라면 프레임 수는 「재지 않음」(종료 코드 3)이고, 줄 수 · 바닥에 닿음은 그래도 단정한다.
+//   SCROLL_GATE_DIST=<폴더> dist 대신 이 번들 · SCROLL_GATE_SLOW=<배수> 늦춘 기계로 잰다
 // =============================================================================
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
+import { slowDown } from "./slow-page.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -104,13 +111,15 @@ async function installStubs(context) {
 
 let server = null;
 if (!EXTERNAL_BASE) {
-  if (!existsSync(resolve(WEB_ROOT, "dist/index.html"))) {
+  const dist = process.env.SCROLL_GATE_DIST;
+  if (!existsSync(resolve(WEB_ROOT, dist ?? "dist", "index.html"))) {
     throw new Error("dist/ is missing. Run `npm run build` first.");
   }
   server = await startGuardedPreview({
     webRoot: WEB_ROOT,
     port: PORT,
     portEnvVar: "SCROLL_GATE_PORT",
+    ...(dist ? { extraArgs: ["--outDir", resolve(dist)] } : {}),
   });
   process.on("exit", () => server?.child.kill("SIGTERM"));
 }
@@ -148,8 +157,31 @@ const paint = await page.evaluate(() => {
   };
 });
 
+if (process.env.SCROLL_GATE_SLOW) await slowDown(page, Number(process.env.SCROLL_GATE_SLOW));
+
+/** 프레임 사이 시간의 열(ms)을 요약한다. */
+function profile(frames) {
+  const sorted = frames.slice().sort((a, b) => a - b);
+  const pct = (q) => +sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))].toFixed(2);
+  const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
+  return {
+    frames: frames.length,
+    avgFrameMs: +avg.toFixed(2),
+    fps: +(1000 / avg).toFixed(1),
+    p50FrameMs: pct(0.5),
+    p95FrameMs: pct(0.95),
+    p99FrameMs: pct(0.99),
+    maxFrameMs: +Math.max(...frames).toFixed(2),
+    framesOver16_7ms: frames.filter((f) => f > 16.7).length,
+    framesOver33ms: frames.filter((f) => f > 33).length,
+  };
+}
+/** 줄을 붙이고 자리를 잡는 데 노드 하나가 쓰는 시간의 상한(µs). 개발 맥은 4.0~4.8이고, 두 배 늦추면(9.3) 앱이 39fps로 떨어진다. */
+const NODE_US_MAX = 6.5;
+const steady = ({ fps, framesOver33ms }) => fps >= 55 && framesOver33ms <= 2;
+
 // ---- scroll profile: continuous rAF-timed scroll top→bottom ----------------
-const scroll = await page.evaluate(async () => {
+const { frameMs, ...reached } = await page.evaluate(async () => {
   const scroller = document.querySelector('[data-testid="timeline-virtuoso"]');
   const rowSel = '[data-testid="timeline-message"]';
   // let virtuoso measure item sizes so total height reflects 1000 rows
@@ -178,11 +210,14 @@ const scroll = await page.evaluate(async () => {
     }
     requestAnimationFrame(step);
   });
+  // 느린 기계에서는 마지막 프레임 뒤에야 끝 줄의 높이를 잰다: 바닥에 닿을 때까지 조금 더 간다.
+  const newest = () => Number([...document.querySelectorAll(rowSel)].at(-1)?.getAttribute("data-seq"));
+  for (let i = 0; i < 60 && newest() !== 1000; i += 1) {
+    scroller.scrollTop = totalScroll();
+    await new Promise((r) => requestAnimationFrame(r));
+  }
 
   frames.shift(); // warmup frame
-  const sorted = frames.slice().sort((a, b) => a - b);
-  const pct = (q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-  const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
   const rows = [...document.querySelectorAll(rowSel)].map((r) =>
     Number(r.getAttribute("data-seq"))
   );
@@ -194,18 +229,58 @@ const scroll = await page.evaluate(async () => {
     scrollHeightPx: Math.round(scroller.scrollHeight),
     maxDomRowsDuringScroll: maxRows,
     bottomWindow: [rows[0], rows[rows.length - 1]],
-    frames: frames.length,
-    avgFrameMs: +avg.toFixed(2),
-    fps: +(1000 / avg).toFixed(1),
-    p50FrameMs: +pct(0.5).toFixed(2),
-    p95FrameMs: +pct(0.95).toFixed(2),
-    p99FrameMs: +pct(0.99).toFixed(2),
-    maxFrameMs: +Math.max(...frames).toFixed(2),
-    framesOver16_7ms: frames.filter((f) => f > 16.7).length,
-    framesOver33ms: frames.filter((f) => f > 33).length,
     usedJSHeapMB: mem,
+    frameMs: frames,
   };
 });
+const scroll = { ...reached, ...profile(frameMs) };
+
+// ---- 기계: 앱 없이 같은 글을 같은 빠르기로 ------------------------------------
+const { nodeUs, controlMs } = await page.evaluate(async (pxPerMs) => {
+  const scroller = document.querySelector('[data-testid="timeline-virtuoso"]');
+  const list = scroller.querySelector('[data-testid="virtuoso-item-list"]');
+  const box = document.createElement("div");
+  const { width, height } = scroller.getBoundingClientRect();
+  box.style.cssText = `position:fixed;inset:0 auto auto 0;width:${width}px;height:${height}px;overflow:auto;z-index:2147483647;background:var(--surface,#fff)`;
+  const copies = Math.ceil((pxPerMs * 1_500 + height) / list.getBoundingClientRect().height);
+  for (let i = 0; i < copies; i += 1) {
+    const copy = list.cloneNode(true);
+    copy.style.padding = "0";
+    copy.style.margin = "0";
+    box.append(copy);
+  }
+  document.body.append(box);
+  let best = Infinity;
+  for (let round = 0; round < 5; round += 1) {
+    const startedAt = performance.now();
+    for (let i = 0; i < 10; i += 1) {
+      const copy = list.cloneNode(true);
+      box.append(copy);
+      copy.getBoundingClientRect();
+      copy.remove();
+    }
+    best = Math.min(best, performance.now() - startedAt);
+  }
+  const nodeUs = (best * 1_000) / (10 * list.querySelectorAll("*").length);
+  await new Promise((r) => setTimeout(r, 300));
+  const frames = [];
+  await new Promise((done) => {
+    let last = performance.now();
+    const start = last;
+    const step = (now) => {
+      frames.push(now - last);
+      last = now;
+      box.scrollTop = (now - start) * pxPerMs;
+      if (now - start < 1_500) requestAnimationFrame(step);
+      else done();
+    };
+    requestAnimationFrame(step);
+  });
+  box.remove();
+  frames.shift();
+  return { nodeUs, controlMs: frames };
+}, scroll.scrollHeightPx / 3_000);
+const machine = { nodeUs: +nodeUs.toFixed(2), ...profile(controlMs) };
 
 console.log(
   JSON.stringify(
@@ -215,6 +290,7 @@ console.log(
       base: BASE,
       coldStart: { timeToFirstRowMs, ...paint },
       scroll,
+      machine,
     },
     null,
     2
@@ -226,15 +302,14 @@ await server?.stop();
 // 무너져 행이 안 들어왔는데 "빠르다"고 통과하는 초록을 막는다.
 const virtualized =
   scroll.loaded === 1000 && scroll.maxDomRowsDuringScroll > 0 && scroll.maxDomRowsDuringScroll < 200;
-const smooth = scroll.fps >= 55 && scroll.framesOver33ms <= 2;
-if (!virtualized) {
-  console.error(
-    `FAIL virtualization: loaded=${scroll.loaded} maxDomRows=${scroll.maxDomRowsDuringScroll}`
-  );
+const failures = [];
+const unmeasured = [];
+if (!virtualized) failures.push(`virtualization: loaded=${scroll.loaded} maxDomRows=${scroll.maxDomRowsDuringScroll}`);
+if (scroll.bottomWindow[1] !== 1000) failures.push(`바닥에 닿지 않았다: 마지막 줄 ${scroll.bottomWindow[1]}`);
+if (!steady(scroll)) {
+  const line = `frame profile: fps=${scroll.fps} framesOver33ms=${scroll.framesOver33ms}`;
+  const control = `앱 없이 fps=${machine.fps} framesOver33ms=${machine.framesOver33ms} · 노드 하나 ${machine.nodeUs}µs(잴 수 있는 기계 ${NODE_US_MAX} 아래)`;
+  if (!steady(machine) || machine.nodeUs > NODE_US_MAX) unmeasured.push(`${line} — 이 기계로는 잴 수 없다(${control})`);
+  else failures.push(`${line} (${control})`);
 }
-if (!smooth) {
-  console.error(
-    `FAIL frame profile: fps=${scroll.fps} framesOver33ms=${scroll.framesOver33ms}`
-  );
-}
-process.exit(virtualized && smooth ? 0 : 1);
+process.exit(outcome("scroll", { failures, unmeasured }));

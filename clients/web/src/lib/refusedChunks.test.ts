@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BEFORE_RELAUNCH_EVENT } from "@/features/updates/relaunchFlush";
 import { loadChunk, reloadForRefusedChunks } from "./refusedChunks";
 
 afterEach(() => {
@@ -33,7 +34,11 @@ describe("reloadForRefusedChunks (#8029)", () => {
     vi.stubGlobal("fetch", fetch);
     // jsdom의 새로고침은 아무 일도 하지 않는다(「구현되지 않음」만 적는다).
     vi.spyOn(console, "error").mockImplementation(() => {});
+    const saved = vi.fn();
+    window.addEventListener(BEFORE_RELAUNCH_EVENT, saved, { once: true });
     expect(await reloadForRefusedChunks()).toBe(true);
+    // 쓰던 답글을 가진 입력창이 새 문서로 가기 전에 적어 둔다.
+    expect(saved).toHaveBeenCalledOnce();
     expect(fetch.mock.calls.slice(1)).toEqual([[new URL("/assets/refused.js", location.href).href, { cache: "reload" }]]);
   });
 });

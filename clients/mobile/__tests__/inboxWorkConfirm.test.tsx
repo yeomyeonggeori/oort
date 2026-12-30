@@ -29,13 +29,26 @@ const turn = (number: number, stepId: string, title = '배너 글자 크기') =>
 
 /** 확인 앞에 넘긴 쪽지. `steps: null`이면 읽기가 실패한다. */
 const NOTE = {done: '세 크기를 넣어 봤어요', caution: '아이폰 작은 화면은 못 봤어요', left: '어두운 화면 확인'};
-interface World {approvals?: Record<string, unknown>[]; steps?: null | {id?: string; note?: Record<string, string>; outcome?: string}; turns: ReturnType<typeof turn>[] | null; refuse?: {status: number; code: string}; posts: {path: string; body: Record<string, unknown>}[]}
+interface World {
+  seats?: typeof seat[];
+  deciding?: Promise<void>;
+  decisionStatus?: number;
+  reads?: number;
+  approvals?: Record<string, unknown>[]; steps?: null | {id?: string; note?: Record<string, string>; outcome?: string}; turns: ReturnType<typeof turn>[] | null; refuse?: {status: number; code: string}; posts: {path: string; body: Record<string, unknown>}[]}
 const json = (status: number, body: unknown): Response =>
   ({status, ok: status < 300, text: async () => JSON.stringify(body)}) as unknown as Response;
 
 function installFetch(world: World) {
   globalThis.fetch = jest.fn(async (url: string, init?: {method?: string; body?: string}) => {
     const {pathname} = new URL(String(url));
+    if (pathname.endsWith('/decision')) {
+      const body = JSON.parse(init?.body ?? '{}');
+      world.posts.push({path: pathname, body});
+      await world.deciding;
+      if (world.decisionStatus === 0) throw new TypeError('offline');
+      world.seats = [];
+      return json(world.decisionStatus ?? 200, {seatRequestId: SEAT_ID, status: body.approve ? 'approved' : 'declined'});
+    }
     if (pathname.endsWith('/confirm')) {
       const body = JSON.parse(init?.body ?? '{}') as Record<string, unknown>;
       world.posts.push({path: pathname, body});
@@ -55,7 +68,8 @@ function installFetch(world: World) {
       });
     }
     if (pathname.endsWith('/inbox')) {
-      return json(200, {items: [], nextCursor: null, unreadCount: 0, ...(world.turns?.length ? {workConfirmationsPending: world.turns} : {})});
+      world.reads = (world.reads ?? 0) + 1;
+      return json(200, {items: [], hostedSeatRequestsPending: world.seats, todoCount: world.seats?.length, nextCursor: null, unreadCount: 0, ...(world.turns?.length ? {workConfirmationsPending: world.turns} : {})});
     }
     if (pathname.includes('/approvals')) return json(200, {approvals: String(url).includes('pending') ? (world.approvals ?? []) : []});
     if (pathname.includes('/roster')) return json(200, {members: [{...SELF, status: 'active', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0}]});
@@ -369,5 +383,91 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
     await waitFor(() => expect(screen.getByTestId('inbox-empty')).toBeTruthy(), {timeout: 10_000});
     expect(screen.queryByTestId('inbox-section-todo')).toBeNull();
     expect(screen.queryByTestId('inbox-tab-count-needs-action')).toBeNull();
+  });
+});
+
+const SEAT_ID = '00000000-0000-4000-8000-000000000501';
+const seat = {
+  kind: 'hosted_seat_request', seatRequestId: SEAT_ID, requestedAt: '2026-12-16T03:00:00.123456Z',
+  requester: { memberId: '00000000-0000-4000-8000-000000000502', displayName: '요청자', handle: 'member' },
+  agent: { memberId: '00000000-0000-4000-8000-000000000503', displayName: '도우미', handle: 'helper',
+    classification: 'personal', executionPlace: 'external_connection', verifiedBrandBadge: null },
+  channel: { id: '00000000-0000-4000-8000-000000000504', name: '출시', kind: 'private', hasGuests: true, isConfidential: true },
+  effectiveScopes: ['agent:inbox:read', 'agent:port:connect', 'messages:read', 'messages:write'],
+  effectiveReadTier: 'mention_thread', effectiveReadGrantId: null, effectiveReadApprovedAtMs: null,
+  canWriteMessages: true, canReportRuns: false, canReceiveInbox: true, canClaimJobs: false,
+  canProposeWorkspaceActions: false, callableAudience: 'owner_only',
+};
+
+describe('seat decisions in the inbox', () => {
+  const approve = `seat-approve-${SEAT_ID}`;
+  const reject = `seat-reject-${SEAT_ID}`;
+  async function pending(world: World) {
+    await openInbox(world);
+    await waitFor(() => expect(screen.getByTestId(approve)).toBeTruthy(), {timeout: 10000});
+    fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    await waitFor(() => expect(screen.getByTestId(approve)).toBeTruthy());
+    jest.mocked(Date.now).mockReturnValue(NOW + 1000);
+  }
+  it('blocks double press and counts the seat once until the server answers', async () => {
+    let finish = () => {};
+    const deciding = new Promise<void>(r => {finish = r;});
+    const world: World = {seats: [seat], posts: [], turns: null, deciding};
+    await pending(world);
+    expect(screen.getByTestId('inbox-tab-count-needs-action')).toHaveTextContent('1');
+    expect(screen.getByText(/도우미 @helper/)).toBeTruthy();
+    expect(screen.getByTestId(`seat-row-${SEAT_ID}`)).toHaveTextContent(/#출시/);
+    expect(screen.getByText(/게스트.*기밀/)).toBeTruthy();
+    act(() => {
+      fireEvent.press(screen.getByTestId(approve));
+      fireEvent.press(screen.getByTestId(reject));
+    });
+    await waitFor(() => expect(world.posts).toHaveLength(1));
+    expect(world.posts).toEqual([{path: `/v1/workspaces/${WS}/hosted-seat-requests/${SEAT_ID}/decision`, body: {approve: true}}]);
+    await waitFor(() => expect(screen.getByTestId(reject)).toBeDisabled());
+    expect(screen.getByTestId(approve)).toBeDisabled();
+    expect(screen.queryByTestId('seat-note')).toBeNull();
+    await act(async () => finish());
+    await waitFor(() => expect(screen.queryByTestId(approve)).toBeNull());
+    expect(screen.queryByTestId('inbox-tab-count-needs-action')).toBeNull();
+    expect(screen.getByTestId('seat-note')).toHaveTextContent('승인됨');
+  });
+  it.each([[409, '연결이나'], [403, '권한'], [404, '거둔'], [0, '응답을'], [200, '거부됨']] as const)('rereads after %s', async (decisionStatus, reason) => {
+    const world: World = {seats: [seat], posts: [], turns: null, decisionStatus};
+    await pending(world);
+    const reads = world.reads!;
+    fireEvent.press(screen.getByTestId(reject));
+    await waitFor(() => expect(screen.getByTestId('seat-note')).toHaveTextContent(new RegExp(reason)));
+    expect(world.posts[0]?.body).toEqual({approve: false});
+    expect(world.reads).toBeGreaterThan(reads);
+  });
+  it('keeps unrecognized permissions closed while allowing refusal', async () => {
+    const world: World = {seats: [{...seat, effectiveReadTier: 'future'}], posts: [], turns: null};
+    await pending(world);
+    expect(screen.getByText(/권한을 확인할 수 없어요/)).toBeTruthy();
+    expect(screen.getByTestId(approve)).toBeDisabled();
+    fireEvent.press(screen.getByTestId(approve));
+    expect(world.posts).toHaveLength(0);
+    fireEvent.press(screen.getByTestId(reject));
+    await waitFor(() => expect(screen.getByTestId('seat-note')).toHaveTextContent('거부됨'));
+    expect(world.posts.map(post => post.body)).toEqual([{approve: false}]);
+  });
+  it('does not offer a decision to the requester', async () => {
+    await openInbox({seats: [{...seat, requester: {...seat.requester, memberId: ME}}], posts: [], turns: null});
+    await waitFor(() => expect(client.getQueryData(projectQueryKeys.confirmations(WS))).toMatchObject({seats: []}));
+    expect(screen.queryByTestId(approve)).toBeNull();
+  });
+  it('keeps late decisions out of another account', async () => {
+    let finish = () => {};
+    const deciding = new Promise<void>(r => {finish = r;});
+    const world: World = {seats: [seat], posts: [], turns: null, deciding};
+    await pending(world);
+    fireEvent.press(screen.getByTestId(reject));
+    await waitFor(() => expect(world.posts).toHaveLength(1));
+    screen.rerender(<QueryClientProvider client={client}><AppShell member={{...SELF, id: seat.requester.memberId}} /></QueryClientProvider>);
+    await act(async () => finish());
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(screen.queryByTestId('seat-note')).toBeNull();
+    expect(screen.queryByTestId(approve)).toBeNull();
   });
 });

@@ -260,6 +260,13 @@ export function rememberConversation(scope: string, channelId: string): void {
   });
 }
 
+/** 이 계정이 폰에서 나갔고 다른 계정은 남는다(#4289): 그 사람의 목록만 지운다. */
+export function forgetSearchRecents(scope: string): void {
+  adoptLegacy(scope);
+  const {[scope]: gone, ...rest} = table();
+  if (gone !== undefined) publish(rest);
+}
+
 /**
  * 사람이 직접 나갈 때: 모든 열쇠의 목록을 지운다. 옛 대화 안 검색 저장이 아직 남아 있어도(옮기기 전에 나갔다) 함께 지운다 —
  * 무엇을 찾았는지는 다음 사람에게 보일 일이 아니다.

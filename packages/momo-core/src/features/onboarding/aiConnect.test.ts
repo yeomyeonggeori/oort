@@ -215,10 +215,11 @@ describe("연결 명령", () => {
 describe("구독으로 쓰는 에이전트 정체성", () => {
   it("names the agent after its owner and picks a free handle", () => {
     expect(
-      subscriptionAgentIdentity("claude", { displayName: "민수", handle: "minsu" }, new Set())
+      subscriptionAgentIdentity(formatMessage, "claude", { displayName: "민수", handle: "minsu" }, new Set())
     ).toEqual({ displayName: "민수의 Claude", handle: "minsu-claude" });
     expect(
       subscriptionAgentIdentity(
+        formatMessage,
         "codex",
         { displayName: "민수", handle: "minsu" },
         new Set(["minsu-codex", "minsu-codex-2"])
@@ -228,6 +229,7 @@ describe("구독으로 쓰는 에이전트 정체성", () => {
 
   it("keeps the handle within the server rule", () => {
     const { handle } = subscriptionAgentIdentity(
+      formatMessage,
       "claude",
       { displayName: "x", handle: "a".repeat(40) },
       new Set()

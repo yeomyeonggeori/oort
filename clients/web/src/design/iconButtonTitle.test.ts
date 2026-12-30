@@ -54,7 +54,7 @@ const ALLOWED: readonly Allowed[] = [
   },
   {
     file: "features/chat/ChannelHead.tsx",
-    title: '{title.filter(Boolean).join(" · ")}',
+    title: "{title}",
     reason: "글(상대의 이름)이 보이는 대화 머리의 이름 단추. title은 핸들까지 담은 전체 이름과 상태 점의 뜻 풀이다(단추의 이름은 따로 aria-label). 아이콘 단추가 아니다.",
   },
   {

@@ -808,6 +808,20 @@ pub struct MessageDto {
     /// credentials, agent reads, or tombstones).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub resolved_refs: Vec<ResolvedMessageRefDto>,
+    /// ADR-0217 증보 2 (#8126) — the agents that this message named and that do not get it: people of the DM are still asked
+    /// about an earlier call, or the sender called the agent too often today. **Only in the answer to the send**, so only its
+    /// sender reads it: it is on no page, no frame and no edit, and a retry of the same message omits it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_delivered_to: Vec<NotDeliveredDto>,
+}
+
+/// One agent that a message named and that does not get it ([`MessageDto::not_delivered_to`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotDeliveredDto {
+    pub agent_member_id: String,
+    /// `awaiting_consent` or `request_limit`.
+    pub reason: &'static str,
 }
 
 // ---------------------------------------------------------------------------
@@ -2768,6 +2782,10 @@ pub struct AgentRunSummaryDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger_summary: Option<String>,
     pub status: String,
+    /// The closed code of a finished run, as `AgentRunProgressDto` has it. A turn of the team AI that had nothing to say is
+    /// `cancelled` with `stayed_quiet`, and nobody cancelled it (ADR-0217 증보 2026-12-29).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2872,6 +2890,10 @@ pub struct AgentRunProgressDto {
     /// has begun, and while it is not in line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turns_ahead: Option<i64>,
+    /// ADR-0162 증보 22 WK9 (#8092): why a call nobody has taken may still wait. Only for whoever manages the agent's
+    /// connection: `resting` | `earlier_work` | `asking`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_reason: Option<&'static str>,
     /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
     /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
     /// plan's text is never here (ADR-0200 증보 7 7-7).
@@ -4144,6 +4166,21 @@ pub struct MyModerationReportsResponse {
     pub reports: Vec<MyModerationReport>,
 }
 
+/// One person on the caller's own list of people they blocked (ADR-0241 D6, #8175). No name: the caller's app has the names of
+/// the people who are here, and somebody who left has none any more.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberBlockDto {
+    pub member_id: String,
+    pub blocked_at_ms: i64,
+}
+
+/// `GET …/members/me/blocks`.
+#[derive(Debug, Serialize)]
+pub struct MemberBlocksResponse {
+    pub blocks: Vec<MemberBlockDto>,
+}
+
 /// `GET …/moderation/cases?list=&cursor=`.
 #[derive(Debug, Deserialize)]
 pub struct ModerationCaseListQuery {
@@ -4554,6 +4591,25 @@ pub struct ChannelMembershipResponse {
     pub membership: ChannelMembershipDto,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_grant: Option<ChannelReadGrantDto>,
+    /// Only on an add that seated a team's outside agent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hosted_approval: Option<HostedSeatApprovalDto>,
+}
+
+/// What seating a team's outside agent did about its approval for the channel (ADR-0162 증보 20 SY2, #8092). The
+/// agent is seated either way.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedSeatApprovalDto {
+    /// The agent's connection is approved for this channel, so a call here waits for no card. A paused agent stays
+    /// paused. `false` = it is seated and no more, and its first call here still asks.
+    pub approved: bool,
+    /// How far back it reads here (`none` · `mention_thread` · `since_approved` · `history`), when approved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_read_tier: Option<&'static str>,
+    /// Why the seat approved nothing, when it did not (`routes::hosted_seat_approval::SeatNotApproved`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 // ---------------------------------------------------------------------------
@@ -4586,6 +4642,8 @@ pub struct RosterMemberDto {
     pub capabilities: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4875,6 +4933,13 @@ pub struct WorkspaceDto {
     /// ADR-0162 증보 18 (#8079) — agent invites can be made on this server: both
     /// `MOMO_AGENT_INVITES_ENABLED` and `MOMO_HOSTED_DELIVERY_ENABLED` are `true`.
     pub agent_invites_enabled: bool,
+    /// The values `classification` of an agent invite takes here (#8092). Omitted while no invite can be made; a server that
+    /// does not know the choice omits it too, and there an app offers none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_invite_classifications: Option<[&'static str; 2]>,
+    /// The values `product` takes when a person invites or connects an outside agent (#8092, ADR-0193 D28). A server that
+    /// does not know the field leaves the key out, and there an app does not send it.
+    pub hosted_agent_products: [&'static str; 5],
     /// ADR-0238 증보 1 (#8174) — this server takes how often the app was used and went down
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.
@@ -5828,8 +5893,9 @@ pub struct ProviderChainProbeDto {
 // provider default AI (#3009)
 // ---------------------------------------------------------------------------
 
-/// `GET|PUT /v1/provider/default-ai` response — the 「기본 AI」 team rows.
-/// A row that was never chosen (or was cleared) is `null`: the server decides.
+/// `GET|PUT /v1/provider/default-ai` response — the AI each team role runs on.
+/// A role nobody picked one for (or whose pick was cleared) says what answers for
+/// it instead, marked `isDefault` (#8097). `null` = nothing does: no team key.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDefaultAiResponse {
@@ -5839,7 +5905,7 @@ pub struct ProviderDefaultAiResponse {
     pub guardrail: ProviderDefaultAiGuardrailDto,
 }
 
-/// One stored team row: a link reference and a model id, nothing else.
+/// One team row: a link reference and a model id, nothing else.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDefaultAiRowDto {
@@ -5847,15 +5913,21 @@ pub struct ProviderDefaultAiRowDto {
     pub source: &'static str,
     /// Cascade position: 0 = the provider link, >= 1 = a chain hop.
     pub link_position: i32,
-    /// The redacted endpoint label the position had when it was chosen.
+    /// The redacted endpoint label the position had when it was chosen; the one
+    /// it has now when it is the team key nobody had to choose.
     pub endpoint_label: String,
     /// False when the position no longer exists or now has a different
     /// endpoint (the chain was edited after this row was saved).
     pub link_resolved: bool,
     /// `null` = the link's own default model.
     pub model_id: Option<String>,
+    /// Nobody picked this: it is what the role runs on until somebody does
+    /// (#8097). Left out of a picked row.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_default: bool,
+    /// Who picked the row and when; both `null` on a default.
     pub updated_by: Option<String>,
-    pub updated_at_ms: i64,
+    pub updated_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -6681,6 +6753,8 @@ pub struct CreateAgentResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateHostedAgentConnectionRequest {
+    /// Only an explicit Dots selection on the OAuth path.
+    pub product: Option<String>,
     pub display_name: String,
     pub handle: String,
     #[serde(default = "default_static_bearer")]
@@ -6821,6 +6895,9 @@ pub struct HostedLivenessDto {
     pub oldest_waiting_at_ms: Option<i64>,
     /// ADR-0200 증보 6 (#4621): how often this agent comes to the Agent Port.
     pub cadence: AgentCadenceDto,
+    /// ADR-0162 증보 22 WK9 (#8092): only for a connection that something wakes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake: Option<HostedAgentWakeDto>,
 }
 
 /// openapi `AgentLiveness` — what any member who shares a channel with the agent may
@@ -6835,6 +6912,36 @@ pub struct AgentLivenessDto {
     /// ADR-0200 증보 6 (#4621): how often this agent comes to the Agent Port, so a screen
     /// can say "다음 확인 때 가져가요" instead of "연결이 꺼져 있을 수 있어요".
     pub cadence: AgentCadenceDto,
+    /// ADR-0162 증보 22 WK9 (#8092): only for a connection that something wakes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake: Option<AgentWakeDto>,
+}
+
+/// openapi `AgentWake` (ADR-0162 증보 22 WK9, #8092) — what is said of an agent that comes when it is called.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentWakeDto {
+    /// `ready` | `quiet` | `ended`.
+    pub state: &'static str,
+    /// `look` (its own script looks at an address) | `signal` (oort sends it one).
+    pub by: &'static str,
+    /// The signals stopped by themselves. `true` or absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<bool>,
+}
+
+/// openapi `HostedAgentWake` — the same, and what only whoever manages the connection is told.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostedAgentWakeDto {
+    #[serde(flatten)]
+    pub wake: AgentWakeDto,
+    /// When its script last looked. Absent for `signal`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_look_at_ms: Option<i64>,
+    /// The script went on looking after the agent answered the first check. Absent for `signal`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<bool>,
 }
 
 /// openapi `AgentCadence` (ADR-0200 증보 6, #4621) — derived by the server from the agent's
@@ -7062,6 +7169,14 @@ pub struct HostedOauthConsentPreviewResponse {
     pub issuer: String,
     pub requested_scopes: Vec<String>,
     pub expires_at_ms: i64,
+    /// ADR-0162 증보 23 AS1: once this is approved, the workspace's signals are on. The switch is the
+    /// whole workspace's, not this client's: calling any agent whose host signed in and subscribed tells
+    /// that host. Also `true` where an admin had turned it on before; `false` where the workspace switch
+    /// or the server's own stays off whatever is decided here.
+    pub turns_on_signals: bool,
+    /// ADR-0162 증보 23 AS1: how many other sign-in connections those signals reach, the ones attached
+    /// already. `0` where `turnsOnSignals` is `false`, and for a caller who is no workspace admin.
+    pub signals_reach_others: i64,
     /// The `pairing_pending` OAuth connections this request may be bound to.
     pub candidates: Vec<HostedOauthCandidateDto>,
 }
@@ -7378,14 +7493,12 @@ pub struct RevokeDeviceResponse {
 // approvals (goal SRV-T1) — Swift `ApprovalDecisionRoutes.swift`
 // ---------------------------------------------------------------------------
 
-/// Swift `ApprovalProjectionDTO`, as `GET …/approvals` returns it.
+/// Swift `ApprovalProjectionDTO`, as `GET …/approvals` and the inbox's `approvalsPending`
+/// return it.
 ///
-/// `estimatedMicroUsd` and `isReversible` are lifted out of `payload` by Swift's
-/// projection SQL (:526-559) so a client can rank an inbox without parsing the
-/// payload. This batch's producer writes neither — the one tool it executes has
-/// no price table to quote and is, by the argument that chose it, *not*
-/// reversible — so both are omitted rather than guessed. A client must treat an
-/// absent `isReversible` as "unknown", never as "reversible".
+/// `estimatedMicroUsd` is lifted out of `payload` by Swift's projection SQL (:526-559) so a
+/// client can rank an inbox without parsing the payload. No producer writes it, so it is
+/// omitted rather than guessed.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalDto {
@@ -7412,6 +7525,17 @@ pub struct ApprovalDto {
     /// opened in the app). The answer of `momo_agent::actions::opens_in_app`, the one
     /// list; the client never recomputes it.
     pub decision_mode: &'static str,
+    /// Whether **this viewer** may decide it right now: pending, in time, and a person the
+    /// decision route would let through (`routes::can_decide`, #8126). The same word and the same
+    /// answer as [`AgentRunBundleDto::can_decide`].
+    pub can_decide: bool,
+    /// Whether what approving it does can be undone in the app
+    /// (`momo_agent::actions::is_reversible`). Absent is "not known", never "no".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_reversible: Option<bool>,
+    /// Only an invitation without a message to answer (ADR-0217 supplement 2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admission_only: Option<bool>,
     /// ADR-0186 v6 R-f, where it lives: the approval's channel is a DM.
     pub is_direct: bool,
     /// ADR-0186 v6 R-f, where it lives: the thread the approval card sits in.
@@ -8699,13 +8823,16 @@ mod tests {
             expires_at_ms: Some(2),
             created_at_ms: 3,
             decision_mode: "open",
+            can_decide: false,
+            is_reversible: Some(true),
+            admission_only: Some(true),
             is_direct: true,
             root_id: Some("t".into()),
             result: Some(ApprovalResultDto { line: "l".into() }),
         })
         .expect("serialize");
-        // The three keys this server never writes (the spec says so on each).
-        let never_emitted = ["estimatedMicroUsd", "isReversible", "onBehalfOf"];
+        // The two keys this server never writes (the spec says so on each).
+        let never_emitted = ["estimatedMicroUsd", "onBehalfOf"];
         let mut declared = spec_properties(&spec, &[("ApprovalProjection", 4), ("properties", 6)]);
         declared.retain(|name| !never_emitted.contains(&name.as_str()));
         assert_eq!(keys_of(&approval_full), declared);
@@ -8738,6 +8865,9 @@ mod tests {
             expires_at_ms: None,
             created_at_ms: 3,
             decision_mode: "inline",
+            can_decide: true,
+            is_reversible: None,
+            admission_only: None,
             is_direct: false,
             root_id: None,
             result: None,
@@ -8848,6 +8978,9 @@ mod tests {
             expires_at_ms: None,
             created_at_ms: 7,
             decision_mode: "inline",
+            can_decide: true,
+            is_reversible: Some(true),
+            admission_only: Some(true),
             is_direct: false,
             root_id: Some("t".into()),
             result: Some(ApprovalResultDto { line: "l".into() }),
@@ -8864,11 +8997,14 @@ mod tests {
             keys,
             vec![
                 "actionType",
+                "admissionOnly",
+                "canDecide",
                 "channelId",
                 "createdAtMs",
                 "decisionMode",
                 "id",
                 "isDirect",
+                "isReversible",
                 "payload",
                 "requestMessageId",
                 "requestedBy",
@@ -9136,6 +9272,7 @@ mod tests {
             also_in_channel: false,
             refs: Vec::new(),
             resolved_refs: Vec::new(),
+            not_delivered_to: Vec::new(),
         };
         let json = serde_json::to_value(&dto).expect("serialize");
         assert_eq!(json["seq"], 3);
@@ -9165,6 +9302,8 @@ mod tests {
         // ADR-0226 D5 — messages without references omit both `refs` and `resolvedRefs`.
         assert!(json.get("refs").is_none(), "{json}");
         assert!(json.get("resolvedRefs").is_none(), "{json}");
+        // ADR-0217 증보 2 — nor does one that every agent it names gets.
+        assert!(json.get("notDeliveredTo").is_none(), "{json}");
     }
 
     /// The two B11 keys, once they exist, are camelCase millisecond integers —
@@ -9197,6 +9336,7 @@ mod tests {
             also_in_channel: true,
             refs: Vec::new(),
             resolved_refs: Vec::new(),
+            not_delivered_to: Vec::new(),
         })
         .expect("serialize");
         assert_eq!(json["state"], "edited");
@@ -11150,6 +11290,10 @@ pub struct AgentInviteDto {
     pub agent_member_id: String,
     pub channel_id: String,
     pub approved_scopes: Vec<String>,
+    /// The person who made it said 「내 비서예요」 (증보 22). Chosen once; a renewed invite carries it.
+    pub is_my_assistant: bool,
+    /// `team` or `personal`: the team's agent, or its maker's own, called by them alone (#8092).
+    pub classification: &'static str,
     pub entry: String,
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -11191,6 +11335,9 @@ pub struct RedeemAgentInviteResponse {
     pub agent_port_path: &'static str,
     pub channel_id: String,
     pub connect_before_ms: i64,
+    /// ADR-0162 증보 22 WK5 (#8092): the wake address, given only here. Absent while the switch is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_path: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

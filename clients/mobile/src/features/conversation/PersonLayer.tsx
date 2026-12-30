@@ -81,7 +81,7 @@ export function PersonLayer({
     onChange(null);
     onEnter?.(channel, first);
   };
-  // 있는 1:1 을 연다. 숨긴 대화면 서버가 다시 보이게 한다.
+  // 있는 1:1 을 연다. 숨긴 대화였으면 열린 뒤에 홈이 푼다(`useReopenOpenedDm`).
   const {mutate: reopen, isPending, error} = useMutation({
     mutationFn: () => openDirectMessage(workspaceId, person.memberId),
   });

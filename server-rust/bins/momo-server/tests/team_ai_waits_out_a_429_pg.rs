@@ -36,7 +36,7 @@ use team_ai_world::{run_of, world, Reply, World};
 use uuid::Uuid;
 
 const ANSWER: &str = "정리했어요.";
-const SLOW: &str = "제때 답하지 못했어요";
+const LIMITED: &str = "요청 한도에 걸렸어요. 잠시 뒤에 다시 불러 주세요.";
 
 fn throttled(retry_after: Option<&str>) -> Reply {
     let body = json!({"error": {"type": "rate_limit_error", "message": "too many requests"}});
@@ -204,12 +204,12 @@ async fn a_second_429_is_the_end() {
         let (status, error) = run_row(&w, run).await;
         assert_eq!(
             (status.as_str(), &error["code"]),
-            ("failed", &json!("slow")),
+            ("failed", &json!("provider_rate_limited")),
             "{label}"
         );
         let said = said(&w).await;
         assert_eq!(said.len(), 1, "{label}: {said:?}");
-        assert!(said[0].contains(SLOW), "{label}: {said:?}");
+        assert!(said[0].contains(LIMITED), "{label}: {said:?}");
         assert_eq!(ledger(&w, run).await.len(), 1, "{label}");
     }
 }
@@ -224,7 +224,7 @@ async fn a_wait_that_does_not_fit_is_not_begun() {
     );
     for (label, refusal) in [
         ("a minute", throttled(Some("60"))),
-        ("all of the 45 seconds", throttled(Some("44"))),
+        ("longer than a seat is held for it", throttled(Some("44"))),
         ("no header", throttled(None)),
         ("a header that says nothing", throttled(Some("soon"))),
         ("a quota that is used up", quota),
@@ -239,7 +239,11 @@ async fn a_wait_that_does_not_fit_is_not_begun() {
             started.elapsed() < Duration::from_secs(5),
             "{label}: no wait"
         );
-        assert_eq!(run_row(&w, run).await.1["code"], json!("slow"), "{label}");
+        assert_eq!(
+            run_row(&w, run).await.1["code"],
+            json!("provider_rate_limited"),
+            "{label}"
+        );
     }
 }
 
@@ -289,4 +293,120 @@ async fn a_request_stopped_while_it_waits_asks_no_more() {
     assert_eq!(w.model.requests().len(), 1);
     assert_eq!(run_row(&w, run).await.0, "cancelled");
     assert!(said(&w).await.is_empty());
+}
+
+mod refusals {
+    use super::*;
+    use team_ai_world::{seed_hosted, world_with, MODEL_CREDENTIAL};
+
+    const AUTH: &str =
+        "AI 서비스가 키를 거절했어요. 관리자는 AI 키를 확인하고, 멤버는 관리자에게 알려 주세요.";
+    const FAILED: &str = "AI 서비스가 응답하지 못했어요. 잠시 뒤에 다시 불러 주세요.";
+    const SLOW: &str = "지금은 제가 제때 답하지 못했어요. 잠시 뒤에 다시 불러 주세요.";
+    const DETAIL: &str = "diagnostic supplied by the test model";
+
+    fn refusal(status: u16) -> Reply {
+        Reply::Refuse(
+            status,
+            None,
+            json!({"error": {"message": format!("{DETAIL} {MODEL_CREDENTIAL}")}}),
+        )
+    }
+
+    async fn check(reply: impl Fn() -> Reply, reason: &str, sentence: &str) {
+        for available in [false, true] {
+            let w = world_with(|config| config.team_ai_model_timeout = Duration::from_millis(500))
+                .await;
+            let who = if available {
+                seed_hosted(&w, w.channel).await;
+                &w.mate
+            } else {
+                &w.me
+            };
+            w.model.script([reply()]);
+            let trigger = w
+                .say(who, w.channel, None, "@oort-helper 회의록을 정리해 줘")
+                .await;
+            let run = run_of(&w, trigger).await;
+            let log = Log::of(w.drain()).await;
+            tokio::time::sleep(Duration::from_millis(210)).await;
+            assert_eq!(w.model.requests().len(), 1);
+            let (status, error) = run_row(&w, run).await;
+            let rows: Vec<(String, Value, Value)> = sqlx::query_as(
+                "SELECT m.body, m.props, a.detail FROM message m JOIN audit_log a \
+                 ON a.workspace_id = m.workspace_id AND a.run_id = m.run_id \
+                 WHERE m.workspace_id = $1 AND m.run_id = $2 AND a.action = 'team_ai.turn'",
+            )
+            .bind(w.workspace)
+            .bind(run)
+            .fetch_all(&w.su)
+            .await
+            .unwrap();
+            let recorded = format!("{rows:?}{error}{log}");
+            assert!(!recorded.contains(DETAIL) && !recorded.contains(MODEL_CREDENTIAL));
+            assert_eq!(rows.len(), 1);
+            let (body, props, audit) = &rows[0];
+            assert_eq!(status, "failed");
+            assert_eq!(props["reason"], reason);
+            assert_eq!(error["code"], reason);
+            assert_eq!(audit["outcome"], reason);
+            assert_eq!(
+                props["delegate"]["candidates"].as_array().unwrap().len(),
+                usize::from(available)
+            );
+            let offer = if available {
+                " 다른 에이전트에게 맡길 수 있어요."
+            } else {
+                ""
+            };
+            assert_eq!(body, &format!("{sentence}{offer}"));
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs an isolated PostgreSQL 18"]
+    async fn unauthorized() {
+        check(|| refusal(401), "provider_auth_failed", AUTH).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs an isolated PostgreSQL 18"]
+    async fn forbidden() {
+        check(|| refusal(403), "provider_auth_failed", AUTH).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs an isolated PostgreSQL 18"]
+    async fn rate_limit() {
+        check(|| refusal(429), "provider_rate_limited", LIMITED).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs an isolated PostgreSQL 18"]
+    async fn server_error() {
+        check(|| refusal(500), "provider_failed", FAILED).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs an isolated PostgreSQL 18"]
+    async fn lost_connection() {
+        check(|| Reply::Disconnect, "provider_failed", FAILED).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs an isolated PostgreSQL 18"]
+    async fn an_answer_stopped_at_the_output_limit_is_marked() {
+        let w = world().await;
+        w.model.script([Reply::Limited("여기까지")]);
+        let run = ask(&w).await;
+        w.drain().await;
+        assert_eq!(run_row(&w, run).await.0, "succeeded");
+        assert_eq!(said(&w).await, ["여기까지\n\n[응답이 끊김]"]);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs an isolated PostgreSQL 18"]
+    async fn deadline() {
+        check(|| Reply::Stall, "slow", SLOW).await;
+    }
 }

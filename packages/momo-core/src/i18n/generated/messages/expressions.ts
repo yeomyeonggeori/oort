@@ -894,7 +894,9 @@ export const argumentSpecs = {
     "gray": "string",
     "ready": "string"
   },
-  "expressions.set.unreadable": {},
+  "expressions.set.unreadable": {
+    "agent": "string"
+  },
   "expressions.sheet.close": {},
   "expressions.sheet.emptyEmoticon": {},
   "expressions.sheet.emptyGif": {},
@@ -1308,7 +1310,7 @@ export interface MessageArgs {
   "expressions.set.summaryGray": { count: number };
   "expressions.set.summaryReady": { count: number };
   "expressions.set.summaryWithGray": { gray: string; ready: string };
-  "expressions.set.unreadable": Record<string, never>;
+  "expressions.set.unreadable": { agent: string };
   "expressions.sheet.close": Record<string, never>;
   "expressions.sheet.emptyEmoticon": Record<string, never>;
   "expressions.sheet.emptyGif": Record<string, never>;

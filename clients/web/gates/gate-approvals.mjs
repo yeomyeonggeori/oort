@@ -152,7 +152,7 @@ const proveRedDefault = process.env.APPROVALS_GATE_PROVE_RED_DEFAULT === "1";
 const proveRedForbidden = process.env.APPROVALS_GATE_PROVE_RED_FORBIDDEN === "1";
 const proveRedBlocked = process.env.APPROVALS_GATE_PROVE_RED_BLOCKED === "1";
 
-// 시계는 픽스처가 소유한다. 만료 라벨("12분 후 만료")이 실행 시각에 따라 흔들리면
+// 시계는 픽스처가 소유한다. 만료 라벨("12분 남음")이 실행 시각에 따라 흔들리면
 // 이 게이트는 자기가 재지 않은 것 때문에 붉어진다.
 const nowMs = Date.UTC(2026, 7, 4, 3, 0, 0);
 
@@ -399,6 +399,15 @@ async function waitUntil(label, probe, ms = 10_000) {
   }
 }
 
+// 구독 직후의 재조회가 결정이나 「다시 시도」로 나간 조회로 세어지지 않게 한다.
+function waitForQuietLedger(state, label) {
+  return waitUntil(
+    label,
+    async () => ({ ok: state.listPending === 0 && Date.now() - state.listAt > 1_000, why: "원장 읽기가 멎지 않는다" }),
+    20_000
+  );
+}
+
 /** 지금 초점이 어디에 있는가: body · 패널 · 줄(키와 선택 여부) · 그 밖. */
 function readFocus(page) {
   return page.evaluate(() => {
@@ -560,12 +569,17 @@ async function installRoutes(context, scenario, delayMs) {
   const state = {
     decisions: [],
     listCalls: 0,
+    // 아직 답하지 않은 원장 읽기의 수와 마지막으로 읽힌 시각(`waitForQuietLedger`).
+    listPending: 0,
+    listAt: 0,
     decidedIds: new Set(),
     ledgerFails: scenario === "error",
     // 원장의 다음 답을 붙드는 문(`holdLedger`). 결정 **직후**(원장이 아직 답하기 전)와 원장이 **다시 답한 뒤**를
     // 시계가 아니라 순서로 가른다(#5116).
     ledgerGate: null,
   };
+  // 사이드바가 인박스보다 먼저 원장을 읽는다. 멘션 탭까지 확인하기 전에는 첫 답을 내주지 않는다.
+  if (scenario === "loading") state.releaseLoading = holdLedger(state);
 
   await context.route("**/v1/**", async (route) => {
     const request = route.request();
@@ -664,13 +678,18 @@ async function installRoutes(context, scenario, delayMs) {
 
     if (path.endsWith("/approvals")) {
       state.listCalls += 1;
+      state.listAt = Date.now();
+      state.listPending += 1;
+      // 다시 시도하기 전에 온 조회가 지연 중에 성공으로 바뀌면 재시도 단추를 재지 못한다.
+      const fails = state.ledgerFails;
       if (state.ledgerGate !== null) await state.ledgerGate;
       await wait(delayMs);
+      state.listPending -= 1;
       const status = url.searchParams.get("status");
       if (scenario === "absent") {
         return bodilessNotFound(route, proveRedAbsent ? 500 : 404);
       }
-      if (scenario === "error" && state.ledgerFails) {
+      if (scenario === "error" && fails) {
         return json(route, { error: { message: "internal error" } }, 500);
       }
       if (scenario === "empty") return json(route, { approvals: [] });
@@ -828,6 +847,7 @@ async function exerciseList(browser, delayMs) {
   // **실키 이벤트**. `.click()`으로는 영영 잡히지 않는 결함이다: 브라우저는 <button>
   // 위의 Enter keydown마다 click을 합성한다. 한 번의 길게 누름(repeat=true 반복 keydown)이
   // 결정을 여러 건 보내면 안 된다. Playwright는 두 번째 `down()`부터 repeat=true를 싣는다.
+  await waitForQuietLedger(state, "decision quiet ledger");
   const beforeListCalls = state.listCalls;
   // 결정 뒤에 나가는 원장 재조회의 답을 붙든다: 결정 **직후**(원장이 아직 답하지 않은 패널)를 먼저 재고, 풀어서
   // 원장이 **다시 답한 뒤**(승인이 대기에서 빠진 목록)를 잰다. 둘은 지연 시계로는 갈리지 않는다(#5116).
@@ -1431,6 +1451,9 @@ async function exerciseElsewhere(browser, delayMs) {
   }
   // 키보드로 결정하려던 손: 초점이 컨트롤에 있다. 패널이 닫히면 이 초점이 갈 곳이 있어야 한다.
   await page.getByTestId("inbox-approval-approve").first().focus();
+  // 화면이 스스로 읽는 것(구독이 서면 0.25초 뒤 한 번 더 읽는다)이 모두 답한 뒤에 결정한다. 느린 기계에서는 그 답이 결정보다 늦게 와,
+  // 신호 없이도 컨트롤이 내려가 버린다(#8126).
+  await waitForQuietLedger(state, "elsewhere quiet ledger");
   const callsBefore = state.listCalls;
 
   // 서버가 이 승인을 원장에서 뺀다(다른 기기가 결정했다). 이 클라이언트의 어떤 입력도 없다.
@@ -1535,6 +1558,7 @@ async function exerciseError(browser, delayMs) {
   await waitForEither(page, "inbox-error", "inbox-empty", "ledger error scope (처리할 일 again)");
 
   // 다시 시도는 원장을 다시 읽는다. 원장이 살아난 뒤 한 번 누르면 줄이 서야 한다.
+  await waitForQuietLedger(state, "retry quiet ledger");
   const callsBefore = state.listCalls;
   state.ledgerFails = false;
   await page.getByTestId("inbox-error").getByRole("button").click();
@@ -1588,9 +1612,7 @@ async function exerciseEmpty(browser, delayMs) {
  * 오므로, 원장을 기다리는 동안 「비어 있어요」를 말하면 대기 중인 승인을 모르는 채 하는 말이다.
  */
 async function exerciseLoading(browser) {
-  // 승인 원장은 앱이 뜰 때(사이드바 「나에게 필요한 일」 수) 이미 읽기 시작하므로 옛 900ms 창은 라우트가 열린 뒤
-  // CDP 왕복만으로도 닫혔다 — 로딩 막대를 볼 수 있을 만큼 길게 잡는다(#5048).
-  const { context, page } = await newPage(browser, "loading", 4_000, {
+  const { context, page, state } = await newPage(browser, "loading", 4_000, {
     open: false,
   });
   // 인박스 안으로 한정한다. 사이드바 채널 섹션의 끝난 스켈레톤(숨은 막대)이 문서 앞에 남아 있어 페이지 전체의
@@ -1632,6 +1654,7 @@ async function exerciseLoading(browser) {
     throw new Error("loading scope (멘션): 빈 탭 위에 로딩 막대가 보인다");
   }
   await page.getByTestId("inbox-tab-all").click();
+  state.releaseLoading();
   await page.getByTestId("inbox-list").waitFor({ timeout: 10_000 });
   if ((await visibleBars.count()) !== 0) {
     throw new Error("loading state: 목록이 온 뒤에도 스켈레톤이 보인다");

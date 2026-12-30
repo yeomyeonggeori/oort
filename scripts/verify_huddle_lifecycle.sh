@@ -51,6 +51,6 @@ oort_pg_fixed_start
 DATABASE_URL="postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:$PG_PORT/$POSTGRES_DB" \
 MOMO_APP_PASSWORD=momo_app_dev_pw \
   cargo test --manifest-path server-rust/Cargo.toml \
-    -p momo-server --test huddle_conformance_pg -- --ignored --nocapture
+    -p momo-server --test momo_server_integration huddle_conformance_pg:: -- --ignored --nocapture
 
 echo "HD-1 Rust huddle fail-closed + grant + lifecycle + outbox/audit + RLS PASS"

@@ -49,7 +49,7 @@ use momo_messaging::{
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::routes::agent_mentions::{route_agent_mentions_in_tx, MentionSend};
+use crate::routes::agent_mentions::{route_agent_mentions_in_tx, MentionSend, NotDelivered};
 use crate::AppState;
 
 /// The props key that carries an agent run's id for readers (#1166).
@@ -106,6 +106,8 @@ pub(crate) struct DeliverGates {
     pub inplace_grant_enabled: bool,
     /// #7791: operator-configured model allow-list offered by the shared runner.
     pub shared_runner_allowed_models: Vec<String>,
+    /// #8097 (ADR-0217 증보 3): a line nobody called the team AI with may be asked about ([`AppState::listens`]).
+    pub dm_listen: Option<bool>,
 }
 
 impl DeliverGates {
@@ -126,11 +128,15 @@ impl DeliverGates {
             context_max_messages: state.mentions.context_max_messages,
             inplace_grant_enabled: state.mentions.hosted_inplace_grant_enabled,
             shared_runner_allowed_models: state.shared_runner_allowed_models.clone(),
+            dm_listen: state
+                .listens()
+                .then(|| state.settings.env_provider.key_configured()),
         }
     }
 }
 
-/// One delivery's inputs.
+/// One delivery's inputs. `Clone` for the caller that runs a rolled-back delivery once more.
+#[derive(Clone)]
 pub(crate) struct DeliverRequest {
     pub workspace_id: Uuid,
     /// The row to write. `author_member_id` is the sender, `props` has already had
@@ -175,6 +181,11 @@ pub(crate) struct DeliverRequest {
     /// from the `FullPersonSession` marker, 「지금 보내기」 passes the same marker through the scheduler's
     /// delivery, and the timed tick, the lock-screen reply and the server's own template say `false`.
     pub called_from_app: bool,
+    /// #8097 (ADR-0217 증보 2026-12-28): **a person wrote this just now**, in the app or on the lock screen, so it may go
+    /// on from an agent's answer without calling it. Required for the same reason: the REST send and 「지금 보내기」 say
+    /// it from the same marker, the lock-screen reply says it when the notification was of an agent's line, and the timed
+    /// tick, a developer's key and the server's own template say `false`.
+    pub typed_now: bool,
     pub gates: DeliverGates,
 }
 
@@ -212,7 +223,7 @@ pub(crate) async fn deliver_message_in_tx(
     conn: &mut PgConnection,
     request: DeliverRequest,
 ) -> Result<Result<SentMessage, DeliverRefusal>, DbError> {
-    deliver_message_via_in_tx(conn, request, None).await
+    deliver_message_via_in_tx(conn, request, None, &mut Vec::new()).await
 }
 
 /// [`deliver_message_in_tx`], stamping **how** the message was sent (`message.sent_via`,
@@ -224,10 +235,14 @@ pub(crate) async fn deliver_message_in_tx(
 /// `Some(SentVia::Dev)` exactly when the request was authenticated by a developer token
 /// (the [`crate::dev_credential::DevCredential`] marker only the auth middleware
 /// inserts), and nothing in the request body can choose it.
+///
+/// `not_delivered` is told which agents that the message named do not get it, for a sender who is there to read that
+/// (ADR-0217 증보 2, #8126). A retry of the same message tells of none.
 pub(crate) async fn deliver_message_via_in_tx(
     conn: &mut PgConnection,
     request: DeliverRequest,
     sent_via: Option<SentVia>,
+    not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<SentMessage, DeliverRefusal>, DbError> {
     let DeliverRequest {
         workspace_id,
@@ -244,6 +259,7 @@ pub(crate) async fn deliver_message_via_in_tx(
         also_in_channel,
         suppress_unfurl,
         called_from_app,
+        typed_now,
         gates,
     } = request;
     let channel_id = message.channel_id;
@@ -317,6 +333,9 @@ pub(crate) async fn deliver_message_via_in_tx(
             subscription_agents_disabled: !gates.subscription_agents_enabled,
             claude_subscription_agents_disabled: !gates.claude_subscription_agents_enabled,
             also_in_channel,
+            // ADR-0241 D6 (#8175): the server's own template carries a person's name and not their words.
+            by_person: author_is_human && sent_via != Some(SentVia::ServerTemplate),
+            read_dm_speaker: gates.dm_listen.is_some(),
         },
         sent_via,
     )
@@ -361,7 +380,12 @@ pub(crate) async fn deliver_message_via_in_tx(
     // parse, and an empty body cannot mention anyone. The run is enqueued after the
     // broadcast so `props.mention_member_ids` — the human-facing half of the same
     // decision — is already on the row it describes.
-    if !sent.deduped && message_type == MessageType::Text && !mention_body.is_empty() {
+    // A photo with no caption can still move the boundary of a chosen conversation.
+    let dm_listen = sent.dm_speaker.zip(gates.dm_listen);
+    if !sent.deduped
+        && message_type == MessageType::Text
+        && (!mention_body.is_empty() || dm_listen.is_some())
+    {
         // A refused `routing` block rolls the send back with it (Swift :1976-1981):
         // the caller chose a model this workspace does not permit, and delivering
         // the message under a different one would substitute the single decision
@@ -390,7 +414,10 @@ pub(crate) async fn deliver_message_via_in_tx(
                 shared_runner_allowed_models: &gates.shared_runner_allowed_models,
                 routing: requested_routing.as_ref(),
                 called_from_app,
+                typed_now,
+                dm_listen,
             },
+            not_delivered,
         )
         .await?
         {

@@ -1,3 +1,4 @@
+import { isPlaceholderModel } from "../routing/routingModel";
 import type { LimitsCompany, ProviderCompanyLimits, ProviderLimits } from "./api";
 import type { TeamProbeDetail } from "./teamKeyForm";
 
@@ -220,9 +221,11 @@ export function limitsBlock(input: {
     } else {
       hint = "월 크레딧을 적어 두면 남은 양을 추정해 보여 줘요.";
     }
+    // 서버의 자리 이름은 모델의 이름이 아니라 부르지 않는다(#8126).
+    const unpricedNames = row.spendEstimate.unpricedModels.filter((model) => !isPlaceholderModel(model));
     const unpriced =
       row.spendEstimate.unpricedRuns > 0
-        ? `단가를 모르는 모델 ${count(row.spendEstimate.unpricedRuns)}회는 금액에 들어 있지 않아요(${row.spendEstimate.unpricedModels.join(", ")}).`
+        ? `단가를 모르는 모델 ${count(row.spendEstimate.unpricedRuns)}회는 금액에 들어 있지 않아요${unpricedNames.length === 0 ? "" : `(${unpricedNames.join(", ")})`}.`
         : null;
     estimate = {
       lines: est,

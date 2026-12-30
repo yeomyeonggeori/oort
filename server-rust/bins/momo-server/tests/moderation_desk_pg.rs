@@ -1859,6 +1859,36 @@ async fn what_the_author_deleted_first_is_emptied_and_the_case_ends() {
     assert_eq!(told, 1);
 }
 
+/// ADR-0217 protects system lines from their attributed authors. The desk still
+/// removes reported lines, including agent notices accepted as ordinary text.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn the_desk_can_take_down_a_system_line_and_an_adapters_notice() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let system = w
+        .say(&w.member.jwt, w.room, None, "the agent was called")
+        .await;
+    exec(
+        &w.su,
+        &format!("UPDATE message SET type = 'system' WHERE id = '{system}'"),
+    )
+    .await;
+    assert_eq!(w.delete(&w.member.jwt, system).await.status, 403);
+    let notice = w
+        .post(
+            &w.script.bearer,
+            w.room,
+            json!({"clientMsgId": Uuid::new_v4(), "type": "system", "body": "a notice"}),
+        )
+        .await;
+    for (id, kind) in [(system, "system"), (notice, "text")] {
+        w.take_down(id).await;
+        let row = format!("SELECT type::text FROM message WHERE id = '{id}' AND state = 'deleted' AND body IS NULL");
+        assert_eq!(one::<String>(&w.su, &row).await, kind);
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
 async fn a_message_looks_the_same_whoever_deleted_it() {

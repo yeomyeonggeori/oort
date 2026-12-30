@@ -4,6 +4,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
   cleanup,
+  configure,
   fireEvent,
   render,
   screen,
@@ -269,6 +270,11 @@ function renderDetail(active: boolean, realtime: RealtimeContextValue) {
 const mmkvStore = (
   jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}
 ).__store;
+
+// 진행 내역이 「도착하는지」를 보는 시험이지 1초 안에 오는지를 재는 시험이 아니다.
+// 바쁜 CI에서 첫 화면이 기본값(1초)을 넘겨 「불러오는 중」에 빨개진 적이 있다.
+configure({asyncUtilTimeout: 10_000});
+jest.setTimeout(30_000);
 
 beforeEach(() => {
   mmkvStore.clear();

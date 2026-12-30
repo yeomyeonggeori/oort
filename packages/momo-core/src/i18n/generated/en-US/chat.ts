@@ -1017,6 +1017,50 @@ export const catalog: MessageCatalog = {
       "value": "You're offline, so you can't send right now. Your draft stays here, and you can send it once you're connected."
     }
   ],
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 0,
+      "value": "Message "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "chat.composer.placeholderPerson": [
     {
       "type": 0,
@@ -1187,16 +1231,97 @@ export const catalog: MessageCatalog = {
       "value": "Link copied"
     }
   ],
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "Answer without a tag"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t change this. Try again."
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "Call"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 0,
+      "value": "Call "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "The request was declined. You can call it here again in a day."
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t call it. Try again."
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "You’ve called it as many times as you can today. Try again tomorrow."
+    }
+  ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "Agents "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "chat.dmAgents.description": [
     {
       "type": 0,
       "value": "You can remove agents that are in this conversation."
     }
   ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "Already here"
+    }
+  ],
   "chat.dmAgents.manage": [
     {
       "type": 0,
       "value": "Manage agents"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "It can’t be called right now."
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "Open DM"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "Agents in this conversation"
     }
   ],
   "chat.dmAgents.remove": [
@@ -1221,6 +1346,12 @@ export const catalog: MessageCatalog = {
       "value": ")"
     }
   ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "Once removed, it can no longer see this conversation."
+    }
+  ],
   "chat.dmAgents.removeFailed": [
     {
       "type": 0,
@@ -1231,6 +1362,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Removing…"
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "This conversation is full."
+    }
+  ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "None"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "Can’t choose this right now."
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "Can’t change this right now."
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "Unmentioned messages are also sent to "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " to decide whether to reply. Anyone can turn this off."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "Unmentioned messages are also sent to your team’s AI provider to decide whether to reply. Anyone can turn this off."
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "Too many requests. Try again in a moment."
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "Reply without a tag"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "Can’t change this in this conversation right now."
     }
   ],
   "chat.editor.cancel": [
@@ -1489,12 +1694,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The agent couldn't be removed. Check your connection and try again."
-    }
-  ],
-  "chat.info.removingAgent": [
-    {
-      "type": 0,
-      "value": "Removing"
     }
   ],
   "chat.jump.approvalMissing": [
@@ -2729,6 +2928,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open channel info"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", open conversation info"
+    }
+  ],
   "chat.shell.openProfile": [
     {
       "type": 0,
@@ -2826,6 +3045,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Write a reply"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "chat.thread.replies": [

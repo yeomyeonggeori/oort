@@ -3,17 +3,19 @@
 //!
 //! **This module owns every `usage_ledger` statement in the workspace.**
 //!
-//! ## Two writers: what an agent reports, and what our worker spent
+//! ## The writers: what an agent reports, and what our worker spent
 //!
 //! | writer | who calls it | rows |
 //! |---|---|---|
 //! | [`record_run_usage_in_tx`] | the gateway completion of an agent that runs **outside** (Swift `AgentGatewayRoutes.swift:1352`) | one per run, however often the callback is replayed |
 //! | [`record_attempt_usage_in_tx`] | our own worker | one per **attempt** that reached a model |
+//! | [`record_question_usage_in_tx`] | our own worker | one per question that no run was made for |
 //!
-//! Both run in the transaction that also writes the message and the run's status:
+//! The first two run in the transaction that also writes the message and the run's status:
 //! either all of it commits or none does. The worker's writer has one more caller, a
 //! transaction of its own, for an attempt whose result was undone — the tokens were
-//! spent whether or not anybody read the answer (ADR-0245 CQ2-9).
+//! spent whether or not anybody read the answer (ADR-0245 CQ2-9). The third writes beside the
+//! audit row that says what came of the question.
 //!
 //! So a run may have several rows. Everything here that counts *runs* counts them
 //! once (`count(DISTINCT run_id)`); everything that sums tokens or money sums the rows.
@@ -232,6 +234,39 @@ pub async fn record_attempt_usage_in_tx(
     .bind(usage.effort)
     .bind(usage.source.as_str())
     .bind(spent.web_search_requests.max(0))
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Append the row of a call no run was made for: the question whether the team AI should speak to what nobody called it with
+/// ([`crate::dm_listen`]). It is that agent's spend like any other: its limits of a day and a month count it, and whoever reads
+/// what was used sees it as one of its own. No run stands behind it, so a chain's usage does not have it.
+pub async fn record_question_usage_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    usage: &ResolvedUsage,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO usage_ledger \
+           (workspace_id, agent_member_id, channel_id, model, prompt_tokens, completion_tokens, cached_tokens, \
+            reasoning_tokens, cost_micro_usd, was_estimated, effort, source) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+    )
+    .bind(workspace_id)
+    .bind(agent_member_id)
+    .bind(channel_id)
+    .bind(&usage.model)
+    .bind(usage.prompt_tokens)
+    .bind(usage.completion_tokens)
+    .bind(usage.cached_tokens)
+    .bind(usage.reasoning_tokens)
+    .bind(usage.cost_micro_usd)
+    .bind(usage.was_estimated)
+    .bind(usage.effort)
+    .bind(usage.source.as_str())
     .execute(&mut *conn)
     .await?;
     Ok(())
@@ -955,20 +990,25 @@ pub async fn agent_month_spend_in_tx(
 /// The model of this agent's most recent ledger row — what it **actually** ran on last, which is
 /// the only tenant-readable record of the model a 「기본 AI」-following agent resolved to (the row
 /// that names the team's default model is instance-global and readable only after the
-/// instance-operator check). `None` = the agent has never been charged for a request.
+/// instance-operator check). Its runs say it first: a question whether it should speak at all ([`record_question_usage_in_tx`])
+/// may go to another model. `None` = the agent has never been charged for a request.
 pub async fn latest_ledger_model_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<String>, DbError> {
     let model: Option<String> = sqlx::query_scalar(
-        "SELECT model FROM usage_ledger \
-          WHERE workspace_id = $1 AND agent_member_id = $2 \
-          ORDER BY created_at DESC, id DESC LIMIT 1",
+        "SELECT COALESCE( \
+           (SELECT model FROM usage_ledger \
+             WHERE workspace_id = $1 AND agent_member_id = $2 AND run_id IS NOT NULL \
+             ORDER BY created_at DESC, id DESC LIMIT 1), \
+           (SELECT model FROM usage_ledger \
+             WHERE workspace_id = $1 AND agent_member_id = $2 \
+             ORDER BY created_at DESC, id DESC LIMIT 1))",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
-    .fetch_optional(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
     Ok(model)
 }

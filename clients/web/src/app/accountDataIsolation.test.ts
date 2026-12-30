@@ -346,6 +346,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     watermark.writeReminderWatermark(WS2, 200);
     projectMemory.writeProjectHint(WS2, true);
     projectMemory.writeProjectLook("p2", { quick: "doing" });
+    projectMemory.writeAttachMarks({ "c-2": { used: true } });
     notifPref.setDesktopNotificationKind("mention", false);
     firstAgent.markFirstAgentPending(WS2);
     firstAgent.writeFirstAgentMarker(WS2, "done");
@@ -387,6 +388,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     watermark.writeReminderWatermark(WS1, 100);
     projectMemory.writeProjectHint(WS1, true);
     projectMemory.writeProjectLook("p1", { quick: "blocked" });
+    projectMemory.writeAttachMarks({ "c-1": { used: true, since: 1, before: ["c-0"] } });
     notifPref.setDesktopNotificationKind("thread-reply", false);
     firstAgent.markFirstAgentPending(WS1);
     firstAgent.writeFirstAgentMarker(WS1, "done");
@@ -439,6 +441,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(localStorage.getItem(watermark.reminderWatermarkKey(2))).toBeNull();
     expect(localStorage.getItem(projectMemory.projectHintKey(WS2, 2))).toBeNull();
     expect(localStorage.getItem(projectMemory.projectLooksKey(2))).toBeNull();
+    expect(localStorage.getItem(projectMemory.attachMarksKey(2))).toBeNull();
     expect(localStorage.getItem(notifPref.desktopNotificationStorageKey(2))).toBeNull();
     expect(localStorage.getItem(firstAgent.firstAgentMarkerKey(WS2, 2))).toBeNull();
     expect(sessionStorage.getItem(slotScopedName("momo.web.firstAgentPending.v1", 2))).toBeNull();
@@ -474,6 +477,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
     expect(watermark.readReminderWatermark(WS1)).toBe(100);
     expect(projectMemory.readProjectHint(WS1)).toBe(true);
     expect(projectMemory.readProjectLook("p1")).toEqual({ quick: "blocked" });
+    expect(projectMemory.readAttachMarks()).toEqual({ "c-1": { used: true, since: 1, before: ["c-0"] } });
     expect(notifPref.desktopNotificationKinds()["thread-reply"]).toBe(false);
     expect(firstAgent.readFirstAgentMarker(WS1)).toBe("done");
     expect(phoneLink.readPhoneLinkCard(WS1)).toBe("dismissed");

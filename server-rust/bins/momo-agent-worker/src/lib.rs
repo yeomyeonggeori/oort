@@ -101,6 +101,7 @@ pub mod completion_report;
 pub mod config;
 pub mod consolidate;
 pub mod context;
+mod context_refresh;
 pub mod egress;
 pub mod embed;
 pub mod extract;
@@ -144,6 +145,7 @@ pub mod stream;
 pub mod summary;
 mod team_ai;
 mod team_ai_files;
+mod thinking;
 pub mod tool_exec;
 pub mod topics;
 pub mod vault_seal_door;
@@ -159,6 +161,7 @@ use momo_agent::approval::{
     login_handoff_session_id_dropped_detail, HandoffSessionId, NewApproval,
     AUDIT_LOGIN_HANDOFF_SESSION_ID_DROPPED, AUDIT_SCHEMA_LOGIN_HANDOFF_SESSION_ID_DROPPED,
 };
+use momo_agent::dm_listen::WhyNot;
 use momo_agent::tools::{
     ApprovalReason, ToolCall, ACTION_TYPE_TOOL_CALL, PRIVATE_TOOL_CALL_CAP_NOTICE,
     PRIVATE_TOOL_CHARS_CAP_NOTICE, PRIVATE_TOOL_MAX_CALLS, PRIVATE_TOOL_RESULT_TOTAL_MAX_CHARS,
@@ -184,23 +187,25 @@ use momo_db::sqlx::Row as _;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
     agent_context_window_for_chain_in_tx, patch_message_props_in_tx, send_message_in_tx,
-    send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, EditedFrameRefs,
-    MessageType, NewMessage, StreamCloseOutcome, StreamEdit, STREAM_PROPS_KEY,
+    send_run_line_in_tx, send_thread_notice_in_tx, stream_message_body_in_tx, DmWriter,
+    EditedFrameRefs, MessageType, NewMessage, RoomShut, StreamCloseOutcome, StreamEdit,
+    STREAM_PROPS_KEY,
 };
 use momo_outbox::{
     backoff_seconds, begin_claimed_job_in_tx, claim_agent_job_batch, close_claimed_job_in_tx,
     name_run_of_claimed_job_in_tx, settle_claimed_job, ClaimedAgentJob, JobEnd, NOTIFY_CHANNEL,
 };
 use momo_settings::{
-    check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault, decrypt_link,
-    decrypt_link_for_vault, is_unsafe_secret, read_agent_pin, read_chain, read_default_ai,
-    read_link, redacted_endpoint_label, reseal_link_credential, reseal_link_envelope, resolve_link,
-    seal_bearer, seal_v2, CryptoError, DefaultAiRole, LinkCredential, ModelCredentialPurpose,
-    ModelCredentialScope, ModelOpenError, ModelVaultBinding, ModelVaultConfig,
-    OpenAiOAuthCredential, PinKind, PinModelRoute, PinReadError, ProviderSource,
-    ResealProviderLinkEnvelope, StoredAgentPin, StoredProviderLink, VaultError,
-    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
+    answering_row, check_absent_master_key, decrypt_chain_entry, decrypt_chain_entry_for_vault,
+    decrypt_link, decrypt_link_for_vault, is_unsafe_secret, read_agent_pin, read_chain,
+    read_default_ai, read_link, redacted_endpoint_label, reseal_link_credential,
+    reseal_link_envelope, resolve_link, seal_bearer, seal_v2, CryptoError, DefaultAiRole,
+    LinkCredential, ModelCredentialPurpose, ModelCredentialScope, ModelOpenError,
+    ModelVaultBinding, ModelVaultConfig, OpenAiOAuthCredential, PinKind, PinModelRoute,
+    PinReadError, ProviderSource, ResealProviderLinkEnvelope, StoredAgentPin, StoredProviderLink,
+    VaultError, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
 };
+use momo_workspace_actions::model_name::model_to_send;
 use momo_workspace_actions::team_ai_hermes::HermesDeclarations;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -219,6 +224,8 @@ use provider::{
     ProviderError, ProviderToolCall, ProviderWire,
 };
 use spend::{turn_report, SpendBook, Spent};
+pub use team_ai::gate_request;
+use thinking::output_ceiling;
 use tool_exec::{CallOf, ToolContext};
 
 /// What the producer transaction decided about one tool call.
@@ -245,6 +252,9 @@ enum ToolDisposition {
     Refused {
         result: momo_agent::tools::ToolResult,
     },
+    /// The conversation takes nothing new (ADR-0241 D6, #8175). No call is put up, no card is raised, and the run and
+    /// the job are over with this transaction.
+    Silenced,
 }
 
 /// ADR-0181 welcome job pre-flight: create the opener run, or post the static
@@ -1203,7 +1213,7 @@ impl AgentWorker {
             return early;
         };
         // ADR-0201 — the workspace's team AI takes its own short, bounded turn
-        // (no history window, one tool, a 20-second cut). `None` = an ordinary agent.
+        // (no history window, one tool, its own clock). `None` = an ordinary agent.
         // ADR-0235 D7/D8 (#7755): signal runs never take the team-AI workspace-action path.
         if !prepared.owner_key_turn
             && !prepared.payload.is_resume()
@@ -1219,6 +1229,11 @@ impl AgentWorker {
             {
                 return settlement;
             }
+        }
+        // ADR-0217 증보 3 (#8097): a turn nobody called for is the team AI's own, and otherwise nobody's.
+        let (job, payload) = (&prepared.job, &prepared.payload);
+        if let Some(ended) = Box::pin(self.end_unasked(job, payload, WhyNot::AgentAway)).await {
+            return ended;
         }
         let mut assembled = None;
         let early = Box::pin(self.assemble_prepared_turn(*prepared, &mut assembled)).await;
@@ -1261,16 +1276,28 @@ impl AgentWorker {
             "processing agent_job"
         );
 
+        // ADR-0217 증보 3 (#8097): nobody called for this turn. One that may not speak any more ends before it is seen.
+        if let Some(ended) = Box::pin(self.end_if_nobody_listens(&job, &payload)).await {
+            return ended;
+        }
+
         // ADR-0229 R22 (#6666) — a job queued in a channel that has since been
         // archived is closed here, before anything speaks or calls a model: the
         // run `cancelled`, the job `done`. A failed read is retried, never run.
-        match self.channel_archived(&job, &payload).await {
-            Ok(false) => {}
-            Ok(true) => return self.settle_channel_archived(&job, &payload).await,
+        //
+        // ADR-0241 D6 (#8175) — so is one queued in a conversation that takes nothing new any more.
+        match self.room_shut(&job, &payload).await {
+            Ok(None) => {}
+            Ok(Some(RoomShut::Archived)) => {
+                return self.settle_channel_archived(&job, &payload).await
+            }
+            Ok(Some(RoomShut::DmUnavailable)) => {
+                return self.settle_dm_unavailable(&job, &payload).await
+            }
             Err(error) => {
                 let endpoint = self.resolve_transport().await.endpoint;
                 return self
-                    .settle_retryable(&job, &format!("channel-archived check: {error}"), &endpoint)
+                    .settle_retryable(&job, &format!("room check: {error}"), &endpoint)
                     .await;
             }
         }
@@ -1419,6 +1446,41 @@ impl AgentWorker {
             // it does not welcome, and the team's link is never spent for it.
             self.settle_done(&job, Some(PINNED_NO_WELCOME)).await;
             return Settlement::Skipped;
+        }
+
+        // A job already bound to a run must never manufacture a second run
+        // by claiming to be a kickoff. Only a genuine opener may retry as one.
+        if let Some(run) = payload.run_id.filter(|_| payload.is_welcome()) {
+            let (ws, agent, channel) = (
+                job.workspace_id,
+                payload.agent_member_id,
+                payload.channel_id,
+            );
+            let opener = match payload.author_member_id {
+                Some(person) => {
+                    with_tenant_tx(&self.pool, ws, move |conn| {
+                        Box::pin(cometto::opener_in_tx(conn, ws, run, agent, channel, person))
+                    })
+                    .await
+                }
+                None => Ok(false),
+            };
+            match opener {
+                Ok(true) => {}
+                Ok(false) => {
+                    payload.welcome_kind = None;
+                    payload.created_from = None;
+                }
+                Err(error) => {
+                    return self
+                        .settle_retryable(
+                            &job,
+                            &format!("welcome run check: {error}"),
+                            &personal::neutral_endpoint(),
+                        )
+                        .await
+                }
+            }
         }
 
         if payload.is_welcome() {
@@ -1755,6 +1817,7 @@ impl AgentWorker {
             DefaultAiOutcome::Applied {
                 hop_transport,
                 model_id,
+                ..
             } => {
                 if let Some(hop) = hop_transport {
                     transport = hop;
@@ -1778,6 +1841,10 @@ impl AgentWorker {
                     .await;
             }
         }
+
+        // #8097: where this turn goes is settled, and with it the name its model is asked for by. Whoever
+        // reads the payload from here on — the request, 코메토's lane, the ledger — reads that one.
+        payload.sent_model = Some(self.model_to_send(&transport.endpoint, &payload.model));
 
         // #7791 (ADR-0228 D2 · 로8): re-check the final effective model after pin / default-AI
         // resolution and before marking the run running or calling any provider.
@@ -2285,7 +2352,9 @@ impl AgentWorker {
                 }
             }
             match self.execute_approved_tool(&job, &payload, run_id).await {
-                Ok(note) => resumed_tool_note = Some(note),
+                Ok(Some(note)) => resumed_tool_note = Some(note),
+                // Asked when the job was taken too; somebody may have become unavailable since (#8175).
+                Ok(None) => return Box::pin(self.settle_dm_unavailable(&job, &payload)).await,
                 Err(JobTxError::NotMine) => return self.job_was_lost(&job, run_id),
                 Err(JobTxError::Db(error)) => {
                     return self
@@ -2327,6 +2396,11 @@ impl AgentWorker {
         // decides whether the model is told the connection-request rule
         // (GC-8, #2949) — so the rule and the tool are offered together or not
         // at all. ADR-0235 D8 (#7755): signal runs drop all tools outside the closed list.
+        // A greeting grants no capabilities, including profile and private tools.
+        if payload.is_welcome() {
+            payload.tools = None;
+            payload.enabled_tools = None;
+        }
         let mut momo_tools = if is_shared_runner_profile {
             Vec::new()
         } else {
@@ -2336,7 +2410,8 @@ impl AgentWorker {
         // built-in memory read tools are assembled through the single shared
         // `mem_run_read_tools_gate` verdict. ADR-0235 D7 5 (#7755): tainted signal runs
         // load zero team-memory tools.
-        let private_tool_defs = if !is_shared_runner_profile
+        let private_tool_defs = if !payload.is_welcome()
+            && !is_shared_runner_profile
             && input_taint.allows_team_memory()
             && !payload.is_signal()
         {
@@ -2352,10 +2427,26 @@ impl AgentWorker {
         };
         let private_tools_offered = !private_tool_defs.is_empty();
         momo_tools.extend(private_tool_defs);
+        // ADR-0147 결정 2: a subscription OAuth link presents an access token
+        // that dies on a timer. Minting it *before* the call — rather than
+        // waiting for the 401 — is what keeps a turn that starts after the
+        // deadline from costing the user a wasted round trip.
+        // #8092 — the token endpoint may take its time, so what the model is told
+        // (the memory, the conversation) is read after it.
+        let mut refreshed_this_turn = false;
+        if transport.needs_refresh(now_ms()) {
+            if let Err(error) = self.refresh_and_reseal(&mut transport).await {
+                return self
+                    .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
+                    .await;
+            }
+            refreshed_this_turn = true;
+        }
+
         // #3163 — team memory. The database decides who asked and what may ride this answer;
         // any error or timeout here yields empty counts and `None`, and the reply is built as before.
         // ADR-0235 D7 5 (#7755): tainted signal runs load zero team memory (0 DB reads, 0 receipts).
-        let served_memory = if input_taint.allows_team_memory() {
+        let served_memory = if !payload.is_welcome() && input_taint.allows_team_memory() {
             serving::serve_with_stats(
                 &self.pool,
                 &self.config.memory,
@@ -2405,6 +2496,24 @@ impl AgentWorker {
         } else {
             None
         };
+        // #8092 — last, right before the request is built from it: the window as it is now. A failed read is tried
+        // again, never answered from the window as it was.
+        if let Err(error) = context_refresh::refresh_recent_messages(
+            &self.pool,
+            job.workspace_id,
+            locked_agent_member_id,
+            &mut payload,
+        )
+        .await
+        {
+            return self
+                .settle_retryable(
+                    &job,
+                    &format!("context refresh failed: {error}"),
+                    &transport.endpoint,
+                )
+                .await;
+        }
         let assembled = assemble(
             &payload.recent_messages,
             payload.agent_member_id,
@@ -2420,7 +2529,9 @@ impl AgentWorker {
                 // (`AGENT_REPORT_PROTOCOL_ENABLED`, default on): opting out
                 // yields `None` here, which is the pre-#1454 context byte for
                 // byte rather than a turn carrying an emptied block.
-                report_protocol: self.config.report_protocol_block(),
+                report_protocol: (!payload.is_welcome())
+                    .then(|| self.config.report_protocol_block())
+                    .flatten(),
                 card_suggest: momo_agent::card_suggest::card_suggest_directive(&momo_tools),
                 // #3169 — the rule and the `#number` handles ride together with the tool, or not at all.
                 memory_suggest: momo_agent::memory_suggest::directive(&momo_tools),
@@ -2516,20 +2627,6 @@ impl AgentWorker {
             }
         };
 
-        // ADR-0147 결정 2: a subscription OAuth link presents an access token
-        // that dies on a timer. Minting it *before* the call — rather than
-        // waiting for the 401 — is what keeps a turn that starts after the
-        // deadline from costing the user a wasted round trip.
-        let mut refreshed_this_turn = false;
-        if transport.needs_refresh(now_ms()) {
-            if let Err(error) = self.refresh_and_reseal(&mut transport).await {
-                return self
-                    .settle_refresh_failure(&job, &payload, run_id, &error, &transport)
-                    .await;
-            }
-            refreshed_this_turn = true;
-        }
-
         *next = Some(Box::new(AssembledTurn {
             job,
             payload,
@@ -2563,7 +2660,7 @@ impl AgentWorker {
     ) -> Settlement {
         let AssembledTurn {
             job,
-            payload,
+            mut payload,
             run_id,
             read_floor_snapshot,
             owner_key_turn,
@@ -2790,7 +2887,7 @@ impl AgentWorker {
             // #7794 (ADR-0228 D3·D4) — re-verify workspace team key purpose, revocation,
             // allowed models, and direct-URL pricing immediately before outbound model calls:
             // * When live key failover is off (default):
-            //   - iteration == 0: re-resolve against the final `request.model`.
+            //   - iteration == 0: re-resolve against the model the turn asks for.
             //   - iteration > 0: re-verify the already-selected workspace key (`transport.key_ref_id`).
             // * When live key failover is on AND this is a continuation call (`iteration > 0` or
             //   `used_private_tool`) on a workspace team key: still re-verify the exact prior
@@ -2806,7 +2903,7 @@ impl AgentWorker {
                     Box::pin(self.resolve_workspace_team_transport_for_purpose(
                         job.workspace_id,
                         turn_purpose,
-                        Some(&request.model),
+                        Some(&payload.model),
                     ))
                     .await
                 } else if transport.endpoint.source == momo_settings::WORKSPACE_TEAM_KEY_SOURCE {
@@ -2822,6 +2919,11 @@ impl AgentWorker {
                 };
                 match pre_send {
                     WorkspaceTeamTransport::Selected(fresh_transport) => {
+                        // By now it may be another company's key, and a turn that asked for no model in
+                        // particular is that company's default there (#8097).
+                        let name = self.model_to_send(&fresh_transport.endpoint, &payload.model);
+                        request.model.clone_from(&name);
+                        payload.sent_model = Some(name);
                         transport = fresh_transport;
                     }
                     WorkspaceTeamTransport::Blocked(reason) => {
@@ -2894,14 +2996,7 @@ impl AgentWorker {
                         transport = used_transport;
                         completion
                     }
-                    live_key_failover::LiveCallExecution::EmptyCompletion { endpoint, usage } => {
-                        let reason = "provider returned no text";
-                        tracing::warn!(
-                            outbox_id = job.id,
-                            run_id = %run_id,
-                            reason,
-                            "empty completion"
-                        );
+                    live_key_failover::LiveCallExecution::EmptyCompletion { usage } => {
                         loop_usage.add(usage, prompt_chars);
                         self.note_spend(
                             &job,
@@ -2910,9 +3005,7 @@ impl AgentWorker {
                             loop_usage.total_usage(),
                             loop_searches,
                         );
-                        return self
-                            .settle_terminal_failure(&job, &payload, run_id, reason, &endpoint)
-                            .await;
+                        return self.settle_silent_answer(&job, &payload, run_id).await;
                     }
                     live_key_failover::LiveCallExecution::LoopTimedOut => {
                         return self
@@ -2942,6 +3035,9 @@ impl AgentWorker {
                             reason,
                             "provider call failed under live key failover policy"
                         );
+                        let so_far = (loop_usage.total_usage(), loop_searches);
+                        let sent = (&endpoint, &request, prompt_chars);
+                        self.note_cut_off(&job, &payload, run_id, so_far, sent, &error);
                         if let Some(turn) = door_turn {
                             if let Some(settlement) = self
                                 .hosted_door_provider_failed(
@@ -2963,10 +3059,12 @@ impl AgentWorker {
                 // locked `FOR SHARE` revocation re-verification) even when live key failover is
                 // off, with 0 ledger reservations.
                 if !transport.is_oauth() {
-                    let max_output_tokens = request
-                        .max_tokens
-                        .unwrap_or(self.config.max_output_tokens)
-                        .max(1) as u32;
+                    let max_output_tokens = output_ceiling(
+                        &transport.endpoint,
+                        &request,
+                        self.config.max_output_tokens,
+                    )
+                    .unsigned_abs();
                     match Box::pin(self.check_non_failover_pre_send_entitlement(
                         job.workspace_id,
                         started_address.channel_id,
@@ -3159,11 +3257,6 @@ impl AgentWorker {
                         if completion.text.trim().is_empty()
                             && completion.tool_calls.is_empty() =>
                     {
-                        // A 200 with no text is not an answer. Treating it as one would
-                        // commit an empty message and a `succeeded` run, which reads as
-                        // "the agent chose to say nothing".
-                        let reason = "provider returned no text";
-                        tracing::warn!(outbox_id = job.id, run_id = %run_id, reason, "empty completion");
                         // An empty answer is billed like any other.
                         loop_usage.add(completion.usage, prompt_chars);
                         loop_searches += completion.web_search_requests.max(0);
@@ -3174,15 +3267,7 @@ impl AgentWorker {
                             loop_usage.total_usage(),
                             loop_searches,
                         );
-                        return self
-                            .settle_terminal_failure(
-                                &job,
-                                &payload,
-                                run_id,
-                                reason,
-                                &transport.endpoint,
-                            )
-                            .await;
+                        return self.settle_silent_answer(&job, &payload, run_id).await;
                     }
                     Ok(completion) => completion,
                     Err(error) => {
@@ -3195,6 +3280,9 @@ impl AgentWorker {
                             reason,
                             "provider call failed"
                         );
+                        let so_far = (loop_usage.total_usage(), loop_searches);
+                        let sent = (&transport.endpoint, &request, prompt_chars);
+                        self.note_cut_off(&job, &payload, run_id, so_far, sent, &error);
                         // #4820 C2b review (High-1, Medium-2): a door turn's over-long answer and its
                         // deadline are the door's to settle (a closed card, a capped number of attempts);
                         // every other failure — of a door turn or of any other — is settled below as ever.
@@ -3248,6 +3336,18 @@ impl AgentWorker {
             let Some(call) = completion.tool_calls.first().cloned() else {
                 break completion;
             };
+
+            if payload.is_welcome() {
+                return self
+                    .settle_terminal_failure(
+                        &job,
+                        &payload,
+                        run_id,
+                        "unexpected tool call on a welcome",
+                        &transport.endpoint,
+                    )
+                    .await;
+            }
 
             // ADR-0228 D2 · 로8 (#7791): layer-2 defence on shared-runner personal profiles —
             // refuse every tool/code/personal-app call before execution or approval-card creation.
@@ -4034,6 +4134,16 @@ impl AgentWorker {
                 self.settle_done(job, Some("awaiting approval")).await;
                 Settlement::Skipped
             }
+            Ok(ToolDisposition::Silenced) => {
+                tracing::info!(
+                    outbox_id = job.id,
+                    run_id = %run_id,
+                    tool = %call.name,
+                    "tool call not put up: nothing new can be said in the conversation"
+                );
+                self.settle_done(job, Some(SUPPRESSED_DM_UNAVAILABLE)).await;
+                Settlement::Skipped
+            }
             Ok(ToolDisposition::StepExhausted) => {
                 // G3 said no. The run ends rather than looping, and the channel
                 // is told by the `tool_result` the same transaction wrote.
@@ -4117,7 +4227,8 @@ impl AgentWorker {
                 )
                 .await
                 {
-                    Ok(result) => {
+                    Ok(None) => self.settle_dm_unavailable(job, payload).await,
+                    Ok(Some(result)) => {
                         self.finish_tool_turn(
                             job,
                             payload,
@@ -4203,6 +4314,24 @@ impl AgentWorker {
                 // is a write to the run, and the call card before it takes the counter; a new owner of this job
                 // holds the run when it comes to the counter.
                 lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+                // ADR-0241 D6 (#8175): a call that cannot be put up is not made, and nobody is asked about it. What the
+                // turn spent to get here is on the ledger all the same.
+                if close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    if let Some(spent) = &spent {
+                        spent.record_in_tx(conn).await?;
+                    }
+                    let why = Some(SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(ToolDisposition::Silenced);
+                }
                 // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the run's cards and tool lines stand
                 // where its answer will — under the request's thread, or under the request itself at
                 // a channel's top level, the main flow in a 1:1 DM. Decided once, here, and read
@@ -4429,7 +4558,10 @@ impl AgentWorker {
             })
         })
         .await?;
-        if matches!(recorded, ToolDisposition::Parked { .. }) {
+        if matches!(
+            recorded,
+            ToolDisposition::Parked { .. } | ToolDisposition::Silenced
+        ) {
             self.spend.written(job);
         }
         Ok(recorded)
@@ -4667,15 +4799,17 @@ impl AgentWorker {
     }
 
     /// Run the tool a human approved, and return its output for the model. At a later attempt of the same job it has
-    /// run already, and what it returned then is the output (ADR-0245 CQ6-1).
+    /// run already, and what it returned then is the output (ADR-0245 CQ6-1). `None`: nothing new can be said in the
+    /// conversation (ADR-0241 D6, #8175), and the tool does not run.
     async fn execute_approved_tool(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
         run_id: Uuid,
-    ) -> Result<String, JobTxError> {
+    ) -> Result<Option<String>, JobTxError> {
         let Some(approved) = payload.approved_tool_call.as_ref() else {
-            return Ok("Tool result: the approved call was missing from the job.".to_string());
+            let missing = "Tool result: the approved call was missing from the job.";
+            return Ok(Some(missing.to_string()));
         };
         let context = ToolContext {
             workspace_id: job.workspace_id,
@@ -4708,7 +4842,7 @@ impl AgentWorker {
                     .unwrap_or("unknown"),
                 "refusing approval resume for private tool"
             );
-            return Ok(PRIVATE_TOOL_TURN_FALLBACK_REPLY.to_string());
+            return Ok(Some(PRIVATE_TOOL_TURN_FALLBACK_REPLY.to_string()));
         }
         let result = tool_exec::execute_with_output_cap(
             &self.pool,
@@ -4718,6 +4852,9 @@ impl AgentWorker {
             Some(CallOf::Approved(job.clone())),
         )
         .await?;
+        let Some(result) = result else {
+            return Ok(None);
+        };
         tracing::info!(
             outbox_id = job.id,
             run_id = %run_id,
@@ -4725,7 +4862,10 @@ impl AgentWorker {
             is_error = result.is_error,
             "approved tool executed"
         );
-        Ok(format!("Tool result ({}): {}", call.name, result.output))
+        Ok(Some(format!(
+            "Tool result ({}): {}",
+            call.name, result.output
+        )))
     }
 
     /// Close a turn whose answer was a tool result rather than model text.
@@ -4833,11 +4973,10 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let claim = job.clone();
         let spent = self.spent_so_far(job, payload, run_id);
-        // B7.2: the same text the channel gets is the text the mention parser
-        // reads. Cloned rather than re-derived, so "what the agent said" and
-        // "who the agent addressed" can never be two different strings.
-        let mention_body = body.clone().unwrap_or_default();
-        let delegates = outcome.succeeded();
+        let greeted = payload
+            .author_member_id
+            .filter(|_| payload.is_welcome() && outcome.succeeded());
+        let delegates = outcome.succeeded() && !payload.is_welcome();
         let a2a_limits = self.config.a2a;
         let gateway_enabled = self.config.gateway_enabled;
         let context_max_messages = self.config.context_max_messages;
@@ -4848,7 +4987,7 @@ impl AgentWorker {
 
         let commit = with_result_tx(&self.pool, job, move |conn| {
             let (claim, end, spent) = (claim.clone(), end.clone(), spent.clone());
-            let (body, mention_body) = (body.clone(), mention_body.clone());
+            let mut body = body.clone();
             let (props, report) = (props.clone(), report.clone());
             let failure_reason = failure_reason.clone();
             let shared_runner_allowed_models = shared_runner_allowed_models.clone();
@@ -5050,6 +5189,20 @@ impl AgentWorker {
                     completion_report::merge_into(&mut props, report);
                 }
 
+                if let (Some(person), Some(text)) = (greeted, &mut body) {
+                    cometto::address_awakening_in_tx(
+                        conn,
+                        workspace_id,
+                        agent_member_id,
+                        channel_id,
+                        person,
+                        text,
+                    )
+                    .await?;
+                }
+                // B7.2: the same text the channel gets is the text the mention parser reads.
+                let mention_body = body.clone().unwrap_or_default();
+
                 // `client_msg_id = run_id` makes the reply exactly-once through
                 // the spine's own `(channel, author, client_msg_id)` idempotency
                 // guard: a re-claimed job (crash, lease takeover, retry) returns
@@ -5173,13 +5326,18 @@ impl AgentWorker {
                 // streamed turn (the `client_msg_id` join makes it the same
                 // message), and replacing the answer with it would delete the
                 // evidence to say "something went wrong" — which the frozen
-                // message plus the terminal run already say.
+                // message plus the terminal run already say. (Unless the
+                // provider itself took the half back: then the notice stands
+                // where it was, marked failed all the same.)
                 let open_rev = open_stream_rev(&sent.message.props);
                 let closed_stream = match open_rev {
                     Some(rev) => {
                         let frozen = sent.message.body.clone().unwrap_or_default();
                         let (slice_body, close_outcome) = match outcome {
                             TurnOutcome::Succeeded => (mention_body.as_str(), None),
+                            TurnOutcome::Silent => {
+                                (mention_body.as_str(), Some(StreamCloseOutcome::Failed))
+                            }
                             TurnOutcome::Failed(_) => {
                                 (frozen.as_str(), Some(StreamCloseOutcome::Failed))
                             }
@@ -5422,6 +5580,10 @@ impl AgentWorker {
         endpoint: &ProviderEndpoint,
     ) -> Settlement {
         let reason = redact_secrets(reason, &endpoint.bearer);
+        // ADR-0217 증보 3 (#8097): a turn nobody called for is not tried again.
+        if let Some(ended) = Box::pin(self.end_failed_if_unasked(job)).await {
+            return ended;
+        }
         if job.attempts >= self.config.max_attempts {
             return self.settle_last_attempt(job, &reason).await;
         }
@@ -5511,6 +5673,9 @@ impl AgentWorker {
     /// is also where a job goes that comes back after its last attempt (ADR-0245 CQ3-3), because the worker
     /// that had it died with it, or before it could say the sentence.
     async fn settle_last_attempt(&self, job: &ClaimedAgentJob, reason: &str) -> Settlement {
+        if let Some(ended) = Box::pin(self.end_failed_if_unasked(job)).await {
+            return ended;
+        }
         tracing::error!(
             outbox_id = job.id,
             attempts = job.attempts,
@@ -5541,7 +5706,7 @@ impl AgentWorker {
                 run_id,
                 reason,
                 degraded_provider_message(),
-                PROVIDER_FAILED,
+                TurnOutcome::Failed(PROVIDER_FAILED),
                 note,
             )
             .await;
@@ -5570,8 +5735,31 @@ impl AgentWorker {
             run_id,
             &reason,
             degraded_provider_message(),
-            PROVIDER_FAILED,
+            TurnOutcome::Failed(PROVIDER_FAILED),
             reason.clone(),
+        )
+        .await
+    }
+
+    /// The provider answered and said nothing: a failure in the same words as any other, and not asked again. A 200
+    /// with no text is not an answer — treating it as one would commit an empty message and a `succeeded` run, which
+    /// reads as "the agent chose to say nothing".
+    async fn settle_silent_answer(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+    ) -> Settlement {
+        let reason = "provider returned no text";
+        tracing::warn!(outbox_id = job.id, run_id = %run_id, reason, "empty completion");
+        self.write_failure_turn(
+            job,
+            payload,
+            run_id,
+            reason,
+            degraded_provider_message(),
+            TurnOutcome::Silent,
+            reason.to_string(),
         )
         .await
     }
@@ -5614,7 +5802,8 @@ impl AgentWorker {
             (relogin_message(), PROVIDER_AUTH_FAILED)
         };
         let note = format!("token refresh failed: {reason}");
-        self.write_failure_turn(job, payload, run_id, &reason, body, code, note)
+        let outcome = TurnOutcome::Failed(code);
+        self.write_failure_turn(job, payload, run_id, &reason, body, outcome, note)
             .await
     }
 
@@ -5629,9 +5818,14 @@ impl AgentWorker {
         run_id: Uuid,
         reason: &str,
         body: &'static str,
-        code: &'static str,
+        outcome: TurnOutcome,
         note: String,
     ) -> Settlement {
+        // ADR-0217 증보 3 (#8097): nobody called for this turn, so nobody is told that it failed.
+        if let Some(ended) = Box::pin(self.end_unasked(job, payload, WhyNot::NoAnswer)).await {
+            return ended;
+        }
+        let code = outcome.failure_code().unwrap_or(PROVIDER_FAILED);
         let props = failure_props(payload, run_id, code);
         let told = self
             .commit_turn(
@@ -5640,7 +5834,7 @@ impl AgentWorker {
                 run_id,
                 Some(body.to_string()),
                 props,
-                TurnOutcome::Failed(code),
+                outcome,
                 // The provider's own words, redacted, going to the run record
                 // rather than to the channel (goal B8 H2).
                 Some(reason),
@@ -6040,6 +6234,27 @@ impl AgentWorker {
         self.spend.note(job, spent);
     }
 
+    /// An answer that was cut off while it was being written has been paid for, and nobody said how much: as much as that
+    /// call can have cost is counted on top of what the turn had spent (`so_far`), like any call that is cut off.
+    fn note_cut_off(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+        run_id: Uuid,
+        so_far: (Option<ChatUsage>, i32),
+        (endpoint, request, prompt_chars): (&ProviderEndpoint, &ChatRequest, usize),
+        error: &ProviderError,
+    ) {
+        if !matches!(error, ProviderError::CutOff(_)) {
+            return;
+        }
+        let ceiling = output_ceiling(endpoint, request, self.config.max_output_tokens);
+        let spent = self
+            .spent(job, payload, run_id, so_far.0, so_far.1)
+            .with_a_call_cut_off(prompt_chars, ceiling);
+        self.spend.note(job, spent);
+    }
+
     /// What this attempt has spent. One that never reached a model has a row to write all the same: it says
     /// that nothing was measured.
     fn spent_so_far(
@@ -6107,7 +6322,9 @@ impl AgentWorker {
             self.settle_done(job, Some("welcome closer reserved")).await;
             return WelcomePrep::StaticPosted;
         }
-        let checked = self.resolve_transport_checked().await;
+        // KM4, KM8: the key may have been added since A1, inside the link
+        // cache's poll interval. Check the stored row before spending a greeting.
+        let checked = self.resolve_transport_with_cache(false).await;
         let transport = checked.transport;
         // #6773 — only the default identity greets from the closed list, so only it asks (a DB
         // error here retries rather than guess).
@@ -6122,7 +6339,60 @@ impl AgentWorker {
                     .await;
             }
         };
-        if !self.provider_is_configured(&transport) {
+        if default_identity {
+            let (ws, id, agent, channel) = (
+                job.workspace_id,
+                job.id,
+                payload.agent_member_id,
+                payload.channel_id,
+            );
+            let Some(person) = payload.author_member_id else {
+                self.settle_failed(job, "welcome missing recipient").await;
+                return WelcomePrep::Failed;
+            };
+            let target = with_tenant_tx(&self.pool, ws, move |conn| {
+                Box::pin(cometto::queued_opener_in_tx(
+                    conn, ws, id, agent, channel, person,
+                ))
+            })
+            .await;
+            match target {
+                Ok(Some(target)) => {
+                    // Rebuild from the server target. A copied window, resume, trigger,
+                    // tool grant or model override must not ride the greeting.
+                    let clean = momo_agent::welcome_job_payload(
+                        ws,
+                        person,
+                        &target,
+                        WelcomeKind::Opener,
+                        &job.method,
+                        job.created_at.timestamp_millis(),
+                        payload.run_id,
+                    );
+                    *payload = match serde_json::from_value(clean) {
+                        Ok(clean) => clean,
+                        Err(_) => {
+                            self.settle_failed(job, "invalid welcome target").await;
+                            return WelcomePrep::Failed;
+                        }
+                    };
+                    payload.model_source = Some("instance_default".into());
+                }
+                Ok(None) => {
+                    self.settle_done(job, Some("no pending Cometto greeting"))
+                        .await;
+                    return WelcomePrep::StaticPosted;
+                }
+                Err(error) => {
+                    return self
+                        .welcome_retry(job, &format!("welcome binding: {error}"), &transport)
+                        .await
+                }
+            }
+        }
+        if !self.provider_is_configured(&transport)
+            && !self.greets_on_the_workspaces_own_key(job, payload).await
+        {
             if checked.read_failed && default_identity {
                 // A read that failed is not "no AI": A1 · A2 are once per person, so they are not
                 // spent on a guess.
@@ -6191,6 +6461,37 @@ impl AgentWorker {
                 }
             }
         }
+    }
+
+    /// #8097 — other agents may greet on the workspace's own keys (#7794).
+    /// Cometto checks the instance key and summary row (KM4, KM6-10).
+    async fn greets_on_the_workspaces_own_key(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> bool {
+        let (workspace_id, agent) = (job.workspace_id, payload.agent_member_id);
+        let team_ai = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(momo_messaging::team_ai_alias::is_team_ai_member_in_tx(
+                conn,
+                workspace_id,
+                agent,
+            ))
+        })
+        .await;
+        if !matches!(team_ai, Ok(false)) {
+            return false;
+        }
+        let model = payload.model_or(&self.config.default_model);
+        matches!(
+            self.resolve_workspace_team_transport_for_purpose(
+                workspace_id,
+                momo_settings::KeyUsagePurpose::AutomatedWork,
+                Some(model),
+            )
+            .await,
+            WorkspaceTeamTransport::Selected(_)
+        )
     }
 
     /// A welcome that cannot decide now goes back through the ordinary retry.
@@ -6341,6 +6642,20 @@ impl AgentWorker {
                 if !created.created {
                     // An earlier job greeted this person: there is nothing to say, and this job is over.
                     close_claimed_job_in_tx(conn, &claim, JobEnd::Done, None).await?;
+                    return Ok(());
+                }
+                // Asked when the job was taken too; somebody may have become unavailable since (#8175).
+                if close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    agent_member_id,
+                    created.id,
+                )
+                .await?
+                {
+                    let why = Some(SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
                     return Ok(());
                 }
                 // #6773: the sleeping default identity greets from the closed list (A1 · A2) —
@@ -6500,17 +6815,59 @@ impl AgentWorker {
     }
 
     /// ADR-0229 R22 (#6666): is the job's channel an archived public or private
-    /// channel? Read live, in the job's own workspace, at claim time.
-    async fn channel_archived(
+    /// channel? ADR-0241 D6 (#8175): or a conversation that takes nothing new? Read live, in
+    /// the job's own workspace, at claim time.
+    async fn room_shut(
         &self,
         job: &ClaimedAgentJob,
         payload: &AgentJobPayload,
-    ) -> Result<bool, momo_db::DbError> {
+    ) -> Result<Option<RoomShut>, momo_db::DbError> {
         let (workspace_id, channel_id) = (job.workspace_id, payload.channel_id);
         with_tenant_tx(&self.pool, workspace_id, move |conn| {
-            Box::pin(async move { momo_messaging::channel_archived_in_tx(conn, channel_id).await })
+            Box::pin(async move {
+                let by = DmWriter::AgentOrServer;
+                momo_messaging::room_shut_in_tx(conn, workspace_id, channel_id, by).await
+            })
         })
         .await
+    }
+
+    /// ADR-0241 D6 (#8175): close a job whose conversation takes nothing new any more: the run
+    /// `cancelled` (code `dm_unavailable`), an answer an earlier attempt had begun stopped where
+    /// it is, the job `done`. No model call, nothing posted, nothing retried.
+    async fn settle_dm_unavailable(
+        &self,
+        job: &ClaimedAgentJob,
+        payload: &AgentJobPayload,
+    ) -> Settlement {
+        let workspace_id = job.workspace_id;
+        let (channel_id, agent_member_id) = (payload.channel_id, payload.agent_member_id);
+        let run_id = payload.run_id;
+        let closed = with_tenant_tx(&self.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if let Some(run_id) = run_id {
+                    lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+                    close_run_for_shut_dm_in_tx(
+                        conn,
+                        workspace_id,
+                        channel_id,
+                        agent_member_id,
+                        run_id,
+                    )
+                    .await?;
+                }
+                Ok(())
+            })
+        })
+        .await;
+        if let Err(error) = closed {
+            let endpoint = self.resolve_transport().await.endpoint;
+            return self
+                .settle_retryable(job, &format!("dm-unavailable close: {error}"), &endpoint)
+                .await;
+        }
+        self.settle_done(job, Some(SUPPRESSED_DM_UNAVAILABLE)).await;
+        Settlement::Skipped
     }
 
     /// ADR-0229 R22 (#6666): close a job whose channel was archived after it was
@@ -6886,6 +7243,10 @@ impl AgentWorker {
         error: Value,
         sleeping: Option<momo_workspace_actions::cometto_scripted::ScriptedLine>,
     ) -> Settlement {
+        // ADR-0217 증보 3 (#8097): nor why it could not begin.
+        if let Some(ended) = Box::pin(self.end_unasked(job, payload, WhyNot::NoModel)).await {
+            return ended;
+        }
         let author_member_id = payload.author_member_id;
         let now = self.scripted_clock.as_ref().map(|clock| clock());
         let code = error
@@ -6912,6 +7273,20 @@ impl AgentWorker {
                     close_claimed_job_in_tx(conn, &claim, JobEnd::Done, Some(&note)).await?;
                     return Ok(false);
                 };
+                // Asked when the job was taken too; somebody may have become unavailable since (#8175).
+                if close_run_if_dm_is_shut_in_tx(
+                    conn,
+                    workspace_id,
+                    snapshot.channel_id,
+                    snapshot.agent_member_id,
+                    run_id,
+                )
+                .await?
+                {
+                    let why = Some(SUPPRESSED_DM_UNAVAILABLE);
+                    close_claimed_job_in_tx(conn, &claim, JobEnd::Done, why).await?;
+                    return Ok(false);
+                }
                 if let Some(line) = sleeping {
                     if momo_workspace_actions::cometto_scripted::is_default_identity_in_tx(
                         conn,
@@ -7101,7 +7476,9 @@ impl AgentWorker {
     /// Which model, and on which team link, this turn runs — when the agent chose
     /// none of its own.
     ///
-    /// Precedence: the agent's own model > the operator's row > `AGENT_MODEL`.
+    /// Precedence: the agent's own model > the operator's row > `AGENT_MODEL` —
+    /// and at the address of a company we know, a placeholder among them is
+    /// answered by [`model_to_send`](AgentWorker::model_to_send) (#8097).
     /// `agent.model` is `NOT NULL`, so the model's name cannot say whether it was
     /// chosen. The server says so on the payload (`model_source`, #3147): only
     /// `instance_default` applies the row; `agent` (or an absent key) never reads
@@ -7130,18 +7507,19 @@ impl AgentWorker {
         self.resolve_default_ai_role(role, Some(run_id), head).await
     }
 
-    /// The 「기본 AI」 row of `role` against the head transport — the part of
+    /// The 「기본 AI」 row that answers for `role` ([`answering_row`]: for the summary, the
+    /// `team_agent` row while nobody picked one, #8097) against the head transport — the part of
     /// [`resolve_default_ai`](AgentWorker::resolve_default_ai) that has nothing to do with
     /// an agent job, so the memory summary worker (#3162, role `summary`) shares the
     /// label comparison, the chain-hop decrypt and the honest-failure shape instead of
-    /// re-deriving them. `NotApplicable` = no stored row for the role.
+    /// re-deriving them. `NotApplicable` = no stored row answers for the role.
     async fn resolve_default_ai_role(
         &self,
         role: DefaultAiRole,
         run_id: Option<Uuid>,
         head: &ResolvedTransport,
     ) -> DefaultAiOutcome {
-        let (rows, chain) = {
+        let (row, chain) = {
             let mut conn = match self.pool.acquire().await {
                 Ok(conn) => conn,
                 Err(error) => return DefaultAiOutcome::ReadFailed(error.to_string()),
@@ -7150,10 +7528,10 @@ impl AgentWorker {
                 Ok(rows) => rows,
                 Err(error) => return DefaultAiOutcome::ReadFailed(error.to_string()),
             };
-            let needs_chain = rows
-                .iter()
-                .any(|row| row.role == role && row.link_position >= 1);
-            let chain = if needs_chain {
+            let Some(row) = answering_row(&rows, role).cloned() else {
+                return DefaultAiOutcome::NotApplicable;
+            };
+            let chain = if row.link_position >= 1 {
                 match read_chain(&mut conn).await {
                     Ok(chain) => chain,
                     Err(error) => return DefaultAiOutcome::ReadFailed(error.to_string()),
@@ -7161,14 +7539,11 @@ impl AgentWorker {
             } else {
                 Vec::new()
             };
-            (rows, chain)
-        };
-        let Some(row) = rows.into_iter().find(|row| row.role == role) else {
-            return DefaultAiOutcome::NotApplicable;
+            (row, chain)
         };
         let unresolved = |current: Option<String>| {
             DefaultAiOutcome::Unresolved(DefaultAiUnresolved {
-                role,
+                role: row.role,
                 position: row.link_position,
                 stored_label: row.link_endpoint_label.clone(),
                 current_label: current,
@@ -7183,6 +7558,7 @@ impl AgentWorker {
                 return unresolved(Some(now));
             }
             return DefaultAiOutcome::Applied {
+                role: row.role,
                 hop_transport: None,
                 model_id: row.model_id,
             };
@@ -7222,6 +7598,7 @@ impl AgentWorker {
         };
         tracing::debug!(run_id = ?run_id, position = row.link_position, "default ai row: chain hop");
         DefaultAiOutcome::Applied {
+            role: row.role,
             hop_transport: Some(ResolvedTransport {
                 endpoint: ProviderEndpoint {
                     base_url: hop.base_url,
@@ -7616,6 +7993,12 @@ impl AgentWorker {
         .map(|_| ())
     }
 
+    /// The name `asked` (blank: `AGENT_MODEL`) goes out as at `endpoint` — the one order of
+    /// [`momo_workspace_actions::model_name`] (#8097), for every way this worker asks a model.
+    pub(crate) fn model_to_send(&self, endpoint: &ProviderEndpoint, asked: &str) -> String {
+        model_to_send(&endpoint.base_url, asked, &self.config.default_model).to_string()
+    }
+
     /// Resolve a workspace-scoped team key for `purpose` (ADR-0228 D3/D4 발1 · #7794).
     ///
     /// * Zero workspace team keys registered → [`WorkspaceTeamTransport::NoWorkspaceKeys`]
@@ -7624,7 +8007,8 @@ impl AgentWorker {
     ///   [`WorkspaceTeamTransport::Blocked`] (0 transmissions, 0 installation fallback).
     /// * Any workspace team key registered + `model_key_issuance_enabled == true` →
     ///   selects the first active, enabled workspace key whose `usage_flags.allows(purpose)`
-    ///   and `allowed_models` permit `model` (primary 0 → fallbacks 1..=8), opened as v2 with
+    ///   and `allowed_models` permit `model` — by the name it goes out as at that key's address
+    ///   (#8097) — (primary 0 → fallbacks 1..=8), opened as v2 with
     ///   `endpoint.source = WORKSPACE_TEAM_KEY_SOURCE`.
     pub async fn resolve_workspace_team_transport_for_purpose(
         &self,
@@ -7635,36 +8019,33 @@ impl AgentWorker {
         if self.check_vault_epoch_gate().await.is_err() {
             return WorkspaceTeamTransport::Blocked("vault_restore_sync_required");
         }
-        let effective_model = model
-            .map(str::trim)
-            .filter(|m| !m.is_empty())
-            .unwrap_or(self.config.default_model.as_str())
-            .to_string();
-        let check_model = effective_model.clone();
+        let asked = model.unwrap_or_default().to_string();
+        let agent_model = self.config.default_model.clone();
         let read_result =
             momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
-                let check_model = check_model.clone();
+                let (asked, agent_model) = (asked.clone(), agent_model.clone());
                 Box::pin(async move {
-                    let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
+                    let stored = momo_settings::read_workspace_team_keys_for_worker_in_tx(
                         conn,
                         workspace_id,
                     )
                     .await?;
-                    let has_direct_url = rows.iter().any(|row| row.meta.is_direct_url);
-                    let model_priced = if has_direct_url {
-                        momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &check_model)
-                            .await?
-                            .is_some()
-                    } else {
-                        true
-                    };
-                    Ok((rows, model_priced))
+                    let mut rows = Vec::with_capacity(stored.len());
+                    for row in stored {
+                        let name =
+                            model_to_send(&row.meta.base_url, &asked, &agent_model).to_string();
+                        let priced = !row.meta.is_direct_url
+                            || momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &name)
+                                .await?
+                                .is_some();
+                        rows.push((row, name, priced));
+                    }
+                    Ok(rows)
                 })
             })
             .await;
-        let (rows, model_priced) = match read_result {
-            Ok(pair) => pair,
-            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+        let Ok(mut rows) = read_result else {
+            return WorkspaceTeamTransport::ReadFailed("query failed");
         };
         if rows.is_empty() {
             return WorkspaceTeamTransport::NoWorkspaceKeys;
@@ -7672,19 +8053,13 @@ impl AgentWorker {
         if !self.config.model_key_issuance_enabled {
             return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
         }
-        let mut sorted: Vec<&momo_settings::StoredWorkspaceTeamKey> = rows.iter().collect();
-        sorted.sort_by_key(|row| {
+        rows.sort_by_key(|(row, ..)| {
             let is_fallback =
                 u8::from(row.meta.slot_kind != momo_settings::WorkspaceTeamSlotKind::Primary);
             (is_fallback, row.meta.position)
         });
-        for row in sorted {
-            match workspace_team_key_row_eligibility(
-                &row.meta,
-                purpose,
-                &effective_model,
-                model_priced,
-            ) {
+        for (row, name, priced) in &rows {
+            match workspace_team_key_row_eligibility(&row.meta, purpose, name, *priced) {
                 WorkspaceTeamRowEligibility::Eligible => {
                     if let Some(transport) = self.open_workspace_team_key_for_execution(row) {
                         return WorkspaceTeamTransport::Selected(transport);
@@ -7722,50 +8097,36 @@ impl AgentWorker {
         if !self.config.model_key_issuance_enabled {
             return WorkspaceTeamTransport::Blocked("model_key_issuance_disabled");
         }
-        let effective_model = {
-            let trimmed = model.trim();
-            if trimmed.is_empty() {
-                self.config.default_model.clone()
-            } else {
-                trimmed.to_string()
-            }
-        };
-        let check_model = effective_model.clone();
+        let asked = model.to_string();
+        let agent_model = self.config.default_model.clone();
         let read_result =
             momo_db::with_worker_workspace_key_tx(&self.pool, workspace_id, move |conn| {
-                let check_model = check_model.clone();
+                let (asked, agent_model) = (asked.clone(), agent_model.clone());
                 Box::pin(async move {
                     let rows = momo_settings::read_workspace_team_keys_for_worker_in_tx(
                         conn,
                         workspace_id,
                     )
                     .await?;
-                    let target = rows.into_iter().find(|row| row.meta.id == target_id);
-                    let model_priced = match &target {
-                        Some(row) if row.meta.is_direct_url => {
-                            momo_settings::read_model_rate_card_in_tx(
-                                conn,
-                                workspace_id,
-                                &check_model,
-                            )
-                            .await?
-                            .is_some()
-                        }
-                        _ => true,
+                    let Some(row) = rows.into_iter().find(|row| row.meta.id == target_id) else {
+                        return Ok(None);
                     };
-                    Ok((target, model_priced))
+                    let name = model_to_send(&row.meta.base_url, &asked, &agent_model).to_string();
+                    let priced = !row.meta.is_direct_url
+                        || momo_settings::read_model_rate_card_in_tx(conn, workspace_id, &name)
+                            .await?
+                            .is_some();
+                    Ok(Some((row, name, priced)))
                 })
             })
             .await;
-        let (target, model_priced) = match read_result {
-            Ok(pair) => pair,
-            Err(_) => return WorkspaceTeamTransport::ReadFailed("query failed"),
+        let Ok(target) = read_result else {
+            return WorkspaceTeamTransport::ReadFailed("query failed");
         };
-        let Some(row) = target else {
+        let Some((row, name, priced)) = target else {
             return WorkspaceTeamTransport::Blocked("workspace_team_key_missing");
         };
-        match workspace_team_key_row_eligibility(&row.meta, purpose, &effective_model, model_priced)
-        {
+        match workspace_team_key_row_eligibility(&row.meta, purpose, &name, priced) {
             WorkspaceTeamRowEligibility::Eligible => {
                 if let Some(transport) = self.open_workspace_team_key_for_execution(&row) {
                     WorkspaceTeamTransport::Selected(transport)
@@ -7841,12 +8202,16 @@ impl AgentWorker {
     /// would *say* something about the key (#6773, the default identity's A3 · A4) needs the
     /// difference.
     async fn resolve_transport_checked(&self) -> CheckedTransport {
+        self.resolve_transport_with_cache(true).await
+    }
+
+    async fn resolve_transport_with_cache(&self, allow_cached_hit: bool) -> CheckedTransport {
         if self.check_vault_epoch_gate().await.is_err() {
             return Self::vault_closed_transport().into();
         }
         let env_transport = || self.env_transport();
 
-        {
+        if allow_cached_hit {
             let now = Instant::now();
             let entry = self.link_cache.entry();
             if let Some(cached) = entry.as_ref() {
@@ -8183,10 +8548,7 @@ impl AgentWorker {
                     token_endpoint = %momo_settings::redacted_endpoint_label(&token_endpoint),
                     account_label = ?account_label,
                     retryable = error.is_retryable(),
-                    // An OAuth `error_description` is provider-authored text and
-                    // is free to quote the token it just refused, so the grant is
-                    // stripped before this reaches a log sink.
-                    error = %redact_secrets(&error.to_string(), &refresh_token),
+                    // The endpoint's description may quote credentials.
                     "oauth token refresh failed"
                 );
                 return Err(error);
@@ -8577,6 +8939,7 @@ impl AgentWorker {
             self.run_approval_expiry_loop(stop_rx.clone()),
             self.close_shut_drawing_doors(stop_rx.clone()),
             self.run_summary_loop(stop_rx.clone()),
+            self.run_dm_listen_loop(stop_rx.clone()),
             self.run_consolidate_loop(stop_rx.clone()),
             self.run_read_scope_retention_loop(stop_rx.clone()),
             self.run_embed_loop(stop_rx.clone()),
@@ -8960,8 +9323,9 @@ async fn hold_turn_back_in_tx(
 
 /// May the agent still speak in this room, now that something of its is about to be put up? While the model was
 /// answering the channel may have been archived (ADR-0229 R22, #6666) or made private without the agent (#7794 AC4),
-/// and the agent itself may have been archived (ADR-0229 D1-8 · R18, #7658). If so the run is closed `cancelled`, and
-/// this is why: nothing is posted, and the caller still has the job to end.
+/// the agent itself may have been archived (ADR-0229 D1-8 · R18, #7658), and a conversation may take nothing new any more
+/// (ADR-0241 D6, #8175). If so the run is closed `cancelled`, and this is why: nothing is posted, and the caller still has
+/// the job to end. The caller has locked the run.
 ///
 /// A result that is put up without this question is refused by the message spine when the channel is archived — and a
 /// job that carries only its end (`finish_only`) comes back to be refused again.
@@ -8972,9 +9336,18 @@ async fn close_silenced_run_in_tx(
     channel_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<&'static str>, DbError> {
-    if momo_messaging::channel_archived_in_tx(conn, channel_id).await? {
-        close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
-        return Ok(Some(SUPPRESSED_CHANNEL_ARCHIVED));
+    let by = DmWriter::AgentOrServer;
+    match momo_messaging::room_shut_before_a_line_in_tx(conn, workspace_id, channel_id, by).await? {
+        Some(RoomShut::Archived) => {
+            close_run_for_archived_channel_in_tx(conn, workspace_id, run_id).await?;
+            return Ok(Some(SUPPRESSED_CHANNEL_ARCHIVED));
+        }
+        Some(RoomShut::DmUnavailable) => {
+            close_run_for_shut_dm_in_tx(conn, workspace_id, channel_id, agent_member_id, run_id)
+                .await?;
+            return Ok(Some(SUPPRESSED_DM_UNAVAILABLE));
+        }
+        None => {}
     }
     if private_channel_membership_missing_in_tx(conn, workspace_id, channel_id, agent_member_id)
         .await?
@@ -8987,6 +9360,88 @@ async fn close_silenced_run_in_tx(
         return Ok(Some(SUPPRESSED_TEAM_AGENT_ARCHIVED));
     }
     Ok(None)
+}
+
+/// ADR-0241 D6 (#8175) — why a turn is held back, its run is over and its job is done, when the conversation takes nothing
+/// new. One word, whatever the cause is.
+const SUPPRESSED_DM_UNAVAILABLE: &str = momo_messaging::DM_UNAVAILABLE_CODE;
+
+/// Something of an agent's is about to be put up in this conversation. If nothing new can be said there, its run is over
+/// ([`close_run_for_shut_dm_in_tx`]), and the caller ends the job. The caller has locked the run.
+async fn close_run_if_dm_is_shut_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let by = DmWriter::AgentOrServer;
+    if !momo_messaging::dm_unavailable_before_a_line_in_tx(conn, workspace_id, channel_id, by)
+        .await?
+    {
+        return Ok(false);
+    }
+    close_run_for_shut_dm_in_tx(conn, workspace_id, channel_id, agent_member_id, run_id).await?;
+    Ok(true)
+}
+
+/// Close a run whose conversation takes nothing new: `cancelled` with that one word. What it was writing stops with the words
+/// it has, its status eye is off, a longer piece of work ends with it, and the rail is told. No line is written.
+async fn close_run_for_shut_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+    run_id: Uuid,
+) -> Result<(), DbError> {
+    momo_messaging::stop_stream_of_run_in_tx(
+        conn,
+        workspace_id,
+        run_id,
+        EditedFrameRefs::OmitForNonAppRole,
+    )
+    .await?;
+    // Between two attempts a run reads `failed`. Its job is ours, so that is not its end; this is.
+    momo_agent::run::resume_run_between_attempts_in_tx(conn, run_id).await?;
+    let error = momo_messaging::dm_unavailable_run_error();
+    let ended = momo_agent::cancel_run_in_tx(conn, workspace_id, run_id, &error).await?;
+    let task_end = momo_agent::team_ai_task::END_CANCELLED;
+    momo_agent::team_ai_task::end_in_tx(conn, workspace_id, run_id, task_end).await?;
+    momo_messaging::status_reaction::on_run_terminal_in_tx(conn, workspace_id, run_id).await?;
+    if ended {
+        emit_terminal_agent_status(
+            conn,
+            workspace_id,
+            channel_id,
+            agent_member_id,
+            run_id,
+            RunStatus::Cancelled,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// [`close_run_if_dm_is_shut_in_tx`] in a transaction of its own, for what is put up while the model still speaks. The turn
+/// finds its run over when it comes to its end, and closes its job then. An error is only logged: the same end asks again.
+async fn close_run_if_dm_is_shut(pool: &PgPool, address: momo_agent::AgentRunAddress) {
+    let momo_agent::AgentRunAddress {
+        workspace_id,
+        channel_id,
+        agent_member_id,
+        run_id,
+    } = address;
+    let closed = with_tenant_tx(pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            lock_run_first_in_tx(conn, workspace_id, run_id).await?;
+            close_run_if_dm_is_shut_in_tx(conn, workspace_id, channel_id, agent_member_id, run_id)
+                .await
+        })
+    })
+    .await;
+    if let Err(error) = closed {
+        tracing::warn!(run_id = %run_id, error = %error, "a run whose conversation is shut is not closed yet");
+    }
 }
 
 /// Result of checking `agent_run` status + `deadline_at` before issuing a model
@@ -9158,7 +9613,9 @@ impl TurnCommit {
     fn closing_outcome(&self) -> Option<StreamCloseOutcome> {
         match self {
             TurnCommit::Committed { .. } => None,
-            TurnCommit::Suppressed(reason) if *reason == SUPPRESSED_RUN_CANCELLED => {
+            TurnCommit::Suppressed(reason)
+                if [SUPPRESSED_RUN_CANCELLED, SUPPRESSED_DM_UNAVAILABLE].contains(reason) =>
+            {
                 Some(StreamCloseOutcome::Cancelled)
             }
             TurnCommit::Suppressed(_) => Some(StreamCloseOutcome::Failed),
@@ -9270,11 +9727,13 @@ enum PinReadFailure {
 
 /// What the 「기본 AI」 row means for one turn (#3041).
 enum DefaultAiOutcome {
-    /// The agent has its own model, or no row is stored: the turn is unchanged.
+    /// The agent has its own model, or no stored row answers for the role: the turn is unchanged.
     NotApplicable,
     /// Run on the row's model id (`None`: the link's own default) and, for a
     /// chain hop, on that hop's transport.
     Applied {
+        /// The role of the row that answered: a summary nobody picked an AI for follows the team agent's.
+        role: DefaultAiRole,
         hop_transport: Option<ResolvedTransport>,
         model_id: Option<String>,
     },
@@ -9286,6 +9745,7 @@ enum DefaultAiOutcome {
 
 /// Non-secret facts of an unresolved row — position and redacted labels only.
 struct DefaultAiUnresolved {
+    /// The role of the row to fix: a summary that follows the team agent stops on *its* row.
     role: DefaultAiRole,
     position: i32,
     stored_label: String,
@@ -9297,6 +9757,9 @@ struct DefaultAiUnresolved {
 enum TurnOutcome {
     Succeeded,
     Failed(&'static str),
+    /// The provider answered, and what it said in the end is nothing (#8097): a refusal may come in the middle of a
+    /// sentence, and takes back what it had written.
+    Silent,
 }
 
 impl TurnOutcome {
@@ -9308,6 +9771,7 @@ impl TurnOutcome {
         match self {
             TurnOutcome::Succeeded => None,
             TurnOutcome::Failed(code) => Some(code),
+            TurnOutcome::Silent => Some(PROVIDER_FAILED),
         }
     }
 }
@@ -9439,6 +9903,9 @@ fn success_props(payload: &AgentJobPayload, run_id: Uuid) -> Value {
         "source": "agent_worker.final_text.v0",
     });
     let object = props.as_object_mut().expect("json object");
+    if payload.is_welcome() {
+        object.insert("welcome_kind".into(), json!(WelcomeKind::Opener.as_key()));
+    }
     if let Some(trigger_message_id) = payload.trigger_message_id {
         object.insert("trigger_message_id".into(), json!(trigger_message_id));
     }
@@ -9470,6 +9937,7 @@ fn success_props(payload: &AgentJobPayload, run_id: Uuid) -> Value {
 fn failure_props(payload: &AgentJobPayload, run_id: Uuid, code: &str) -> Value {
     let mut props = success_props(payload, run_id);
     let object = props.as_object_mut().expect("json object");
+    object.remove("welcome_kind");
     let source = if code == PROVIDER_AUTH_FAILED {
         "agent_worker.provider_auth_failure.v0"
     } else {
@@ -9680,6 +10148,8 @@ fn build_turn_chat_request(
                 .unwrap_or(default_max_output_tokens)
                 .max(1),
         ),
+        room: None,
+        background: false,
         tools,
         momo_tools,
     })

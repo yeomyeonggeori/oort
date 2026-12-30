@@ -1,6 +1,7 @@
 import {blend} from '@momo/core/design/scrim';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {viewWithoutRest} from '@momo/core/features/connection/screenState';
+import type {RosterMember} from '@momo/core/lib/api';
 import type {RealtimeStatus} from '@momo/core/lib/realtimeEvents';
 import {
   CONNECTION_MARK,
@@ -13,6 +14,7 @@ import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import {
   Animated,
   Image,
+  type GestureResponderEvent,
   type LayoutChangeEvent,
   Pressable,
   StyleSheet,
@@ -27,16 +29,18 @@ import {ComettoMini} from '../../design/brand/ComettoMini';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
-import {ds2Radius, font, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DM_AGENTS, ds2Radius, font, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
+import {DmAgentTag} from '../agents/DmAgentTag';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
 import {conversationFloor} from './bubble';
 import {CONV, headRow} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
-import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
+import {HEAD_ADD_ROOM, agentButtonRoom, headerEdge, headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
+import type {MenuOrigin} from './MoreMenu';
 import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined} from '../../design/HuddleChip';
 
 // =============================================================================
@@ -80,6 +84,14 @@ interface FollowSlot {
   onPress: () => void;
 }
 
+/** 대표 얼굴과 수로 표시할 에이전트들 (#8126, ADR-0217 증보 4). */
+export interface HeaderAgents {
+  /** 참여 명단 순서. */
+  agents: readonly RosterMember[];
+  /** 이름의 낭독(「윤서, 코메토 함께」). 스레드 머리에서는 장소의 낭독이다(「윤서님과의 대화, 코메토 함께」). */
+  spoken: string;
+}
+
 export function ConversationHeader({
   title,
   place,
@@ -92,6 +104,12 @@ export function ConversationHeader({
   onBack,
   onOpenMenu,
   onOpenInfo,
+  agents,
+  onOpenAgents,
+  agentsOpen = false,
+  onAddAgent,
+  addingAgent = false,
+  addAgentRef,
   onOpenSearch,
   searchRow,
   huddle,
@@ -131,6 +149,16 @@ export function ConversationHeader({
    * 이름만 선다(누르면 아무 일도 없는 단추는 없다 — ⋮·허들 자리와 같은 규칙).
    */
   onOpenInfo?: () => void;
+  agents?: HeaderAgents;
+  /** 대표 얼굴과 수를 누르면 이 단추 아래에 판을 연다. */
+  onOpenAgents?: (button: MenuOrigin['anchor'] | null) => void;
+  agentsOpen?: boolean;
+  /** 참여한 에이전트가 없을 때 ＋가 여는 목록. */
+  onAddAgent?: (head: MenuOrigin['anchor'] | null) => void;
+  /** 그 목록이 펴져 있다. */
+  addingAgent?: boolean;
+  /** 목록이 걷히면 화면을 읽어 주는 기능이 돌아올 자리. */
+  addAgentRef?: React.Ref<View>;
   /**
    * 돋보기 원을 누르면 부른다(#5364) — ⋮ 바로 왼쪽에 선다(카카오톡과 같은 자리, owner 11-05). 무엇이 열리는가(머리가 검색 줄로 바뀌고 결과가 이 대화를
    * 덮는다)는 화면의 일이다. 없으면 원을 세우지 않는다: 열 것이 없는 원은 누르면 아무 일도 안 하는 버튼이다(⋮·허들 자리와 같은 규칙).
@@ -247,9 +275,12 @@ export function ConversationHeader({
   // 차례는 따라가기(스레드) → 허들 → 찾기 → ⋮. 단추가 하나면 원, 둘 이상이면 알약 하나. 허들은 참가하면 묶음에서 빠져나와 칩이 된다.
   // 나갈 때는 칩이 묶음 칸 자리에 다 붙을 때까지(`onExitComplete`) 헤드폰 칸 복귀 · 오른쪽 칸 폭 축소 · 이름 알약 자리 바꿈을 함께 미뤄,
   // 칩과 묶음 헤드폰이 동시에 서거나 칩이 이름 알약을 덮지 않게 한다.
+  const count = agents?.agents.length ?? 0;
+  const showPanel = count > 0 && onOpenAgents !== undefined;
+  const after = showPanel ? agentButtonRoom(count) : onAddAgent ? HEAD_ADD_ROOM : 0;
   const joined = huddle?.state === 'joined' ? huddle : null;
   const joinedWidth =
-    joined === null ? null : huddleChipWidth({text: chipText(joined), micOff: chipShowsMicOff(joined), fontScale});
+    joined === null ? null : huddleChipWidth({text: chipText(joined), micOff: chipShowsMicOff(joined), fontScale, windowWidth, after});
   const lastJoinedWidthRef = useRef<number | null>(joinedWidth);
   if (joinedWidth !== null) lastJoinedWidthRef.current = joinedWidth;
   const [chipSlot, setChipSlot] = useState<{wasJoined: boolean; leavingWidth: number | null}>({
@@ -334,8 +365,8 @@ export function ConversationHeader({
   }
   const endWidth = headerEndWidth({cells: actions.length, chipWidth: activeChipWidth});
   // 보조 글: DM 은 상태 낱말, 채널은 멤버 수. 줄이 모자라면 이름이 이기고 보조 글이 통째로 숨는다(`headerPill.ts`).
-  const secondaryText = place !== undefined ? place : isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
-  const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
+  const secondaryText = place ?? (isChannel ? memberCount ?? null : isDm && hasStatus ? pillStatusWord(peerStatusLabel) : null);
+  const leading = isDm ? CONV.titleFace : isChannel ? CONV.titleGlyph : 0;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
   // 다섯 글자의 자리도 없으면 알약의 모양이 바뀐다(`fit`: 좁은 간격 → 얼굴 비킴 → 글자 배율의 끝, #8126).
   const {startWidth, showSecondary, fit} = headerLayout({
@@ -345,6 +376,7 @@ export function ConversationHeader({
     windowWidth,
     fontScale,
     endWidth,
+    after,
   });
   // 칩 진입·퇴장 동안 이름 알약이 1프레임에 8pt 튀지 않게 같은 진행값으로 미끄러진다(`huddleTransitionPillShift`).
   const pillShift =
@@ -359,14 +391,16 @@ export function ConversationHeader({
           groupCells: actions.length,
           chipWidth: activeChipWidth,
           hasRestHuddleCell: huddle !== undefined,
+          after,
         });
   // 알약은 단추 하나라 낭독도 한 문장이다: 이름 · 상태(또는 멤버 수) · 「… 정보 열기」. 점·보조 글은 안쪽에서 숨고 이 이름이 대신 읽는다.
-  const infoName = formatMessage( isDm ? 'chat.header.openConversationInfo' : 'chat.header.openChannelInfo',
-  );
-  const pillLabel = [title, isDm ? (hasStatus ? peerStatusLabel : undefined) : memberCount, infoName]
+  const infoName = formatMessage(isChannel ? 'chat.header.openChannelInfo' : 'chat.header.openConversationInfo');
+  // 스레드 머리의 제목은 「스레드」로만 읽힌다. 함께 있는 에이전트는 장소가 말한다.
+  const spokenTitle = place === undefined ? agents?.spoken ?? title : title;
+  const pillLabel = [spokenTitle, isDm ? (hasStatus ? peerStatusLabel : undefined) : isChannel ? memberCount : undefined, infoName]
     .filter(Boolean)
     .join(', ');
-  const body = (
+  const leadingMark = (
     <>
       {fit.leading === 0 ? null : isDm ? (
         <View style={styles.face} testID="conversation-title-face">
@@ -388,12 +422,16 @@ export function ConversationHeader({
           testID={`conversation-title-glyph-${kind}`}
         />
       ) : null}
+    </>
+  );
+  const words = (
+    <>
       <Text
         accessibilityRole="header"
         accessibilityLabel={
-          peerStatusTone !== null && peerStatusLabel ? `${title}, ${peerStatusLabel}` : undefined
+          peerStatusTone !== null && peerStatusLabel ? `${spokenTitle}, ${peerStatusLabel}` : spokenTitle !== title ? spokenTitle : undefined
         }
-        style={[styles.title, place !== undefined && styles.titleWhole]}
+        style={[styles.title, fit.compact && DM_AGENTS.headText, place !== undefined && styles.titleWhole]}
         numberOfLines={1}
         ellipsizeMode="tail"
         maxFontSizeMultiplier={Math.min(BAR_CONTROL_MAX_SCALE, fit.nameScale)}
@@ -402,6 +440,7 @@ export function ConversationHeader({
       </Text>
       {showSecondary || place !== undefined ? (
         <Text
+          accessibilityLabel={place !== undefined ? agents?.spoken : undefined}
           style={[styles.secondary, place !== undefined && styles.place]}
           numberOfLines={1}
           maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
@@ -409,11 +448,24 @@ export function ConversationHeader({
           {secondaryText}
         </Text>
       ) : null}
+      {agents && !showPanel ? <DmAgentTag agents={agents.agents} directory={directory} /> : null}
+    </>
+  );
+  const body = (
+    <>
+      {leadingMark}
+      {words}
     </>
   );
 
   const pillPad = {paddingHorizontal: fit.padX};
-  const centerPill = onOpenInfo ? (
+  const openButton = (event: GestureResponderEvent) => {
+    const open = showPanel ? onOpenAgents : onAddAgent;
+    const node = event?.currentTarget as View | undefined;
+    if (!node?.measureInWindow) return open?.(null);
+    node.measureInWindow((x, y, width, height) => open?.(height > 0 ? {x, y, width, height} : null));
+  };
+  const namePill = onOpenInfo ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={pillLabel}
@@ -429,13 +481,40 @@ export function ConversationHeader({
       {body}
     </GlassSurface>
   );
+  const centerPill =
+    !after ? (
+      namePill
+    ) : (
+      <View pointerEvents="box-none" style={styles.withAdd} testID="conversation-name-and-add">
+        <View pointerEvents="box-none" style={styles.beforeAdd}>
+          {namePill}
+        </View>
+        <Pressable
+          ref={addAgentRef}
+          accessibilityRole="button"
+          accessibilityLabel={showPanel ? formatMessage('chat.dmAgents.count', {count}) : formatMessage('hostedAgents.quickAdd.mentionAddRow')}
+          accessibilityState={{expanded: agentsOpen || addingAgent}}
+          onPress={openButton}
+          style={showPanel ? styles.agentButton : styles.add}
+          testID={showPanel ? 'dm-agents-button' : 'conversation-add-agent'}>
+          {({pressed}) => (
+            <View style={[styles.addFace, showPanel && {width: after - DM_AGENTS.addGap}, pressed && styles.circlePressed]} testID="conversation-add-agent-face">
+              <GlassSurface radius={DM_AGENTS.add / 2} style={StyleSheet.absoluteFill} testID="conversation-add-agent-glass" />
+              {showPanel && agents ? <DmAgentTag agents={agents.agents} directory={directory} header /> : (
+                <Image source={CONV_ICONS.plus} style={[styles.addGlyph, {tintColor: addingAgent ? palette.text : palette.icon}]} />
+              )}
+            </View>
+          )}
+        </Pressable>
+      </View>
+    );
 
   return (
     <View testID="conversation-header" pointerEvents="box-none" onLayout={onHeaderLayout} style={[styles.root, {paddingTop: insets.top}]}>
       {/* 정적인 공간 페이드다. 불투명도 애니메이션은 유리 조상에 걸지 않는다. */}
       <View pointerEvents="none" style={[styles.statusFade, statusBand(palette, insets.top, windowHeight)]} testID="conversation-status-fade" />
       {searchRow ?? (
-      <View pointerEvents="box-none" style={[styles.row, {gap: fit.gap}]} testID="conversation-header-row">
+      <View pointerEvents="box-none" style={[styles.row, {gap: fit.gap, paddingHorizontal: headerEdge(fit.gap)}]} testID="conversation-header-row">
         <View pointerEvents="box-none" style={[styles.slot, {width: startWidth}]} testID="conversation-header-start">
           <Pressable
             accessibilityRole="button"
@@ -628,6 +707,9 @@ export function statusBand(color: Palette, top: number, windowHeight: number): P
   };
 }
 
+/** 이름 알약의 안: 얼굴 · 이름 · 보조 글이 한 줄로 서는 틈. */
+const inPill = {flexDirection: 'row', alignItems: 'center', gap: CONV.headPillGap} as const;
+
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     statusFade: {position: 'absolute', top: 0, left: 0, right: 0},
@@ -652,17 +734,13 @@ const buildStyles = (color: Palette) =>
     center: {flex: 1, minWidth: 0, minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
     // 동작이 없는 이름은 같은 유리 재료지만 단추 역할·누름을 갖지 않는다.
     titleLine: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: CONV.headPillGap,
+      ...inPill,
       maxWidth: '100%',
       minHeight: CONV.circle,
     },
     // 가운데 알약 — 원(뒤로·⋮)과 같은 유리 재료다. 최소 높이가 원과 같아 머리 줄(62)이 움직이지 않는다.
     pill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: CONV.headPillGap,
+      ...inPill,
       maxWidth: '100%',
       minHeight: CONV.circle,
       borderRadius: ds2Radius.pill,
@@ -671,6 +749,28 @@ const buildStyles = (color: Palette) =>
       boxShadow: color.elevationRest,
     },
     pillPressed: {borderColor: color.textFaint},
+    agentButton: {height: TOUCH_TARGET, marginLeft: DM_AGENTS.addGap, flexShrink: 0, justifyContent: 'center'},
+    withAdd: {flexDirection: 'row', alignItems: 'center', maxWidth: '100%'},
+    beforeAdd: {flexShrink: 1, minWidth: 0},
+    add: {
+      width: TOUCH_TARGET,
+      height: TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: DM_AGENTS.addGap - slopTo(DM_AGENTS.add),
+      marginRight: -slopTo(DM_AGENTS.add),
+    },
+    addFace: {
+      width: DM_AGENTS.add,
+      height: DM_AGENTS.add,
+      borderRadius: DM_AGENTS.add / 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: color.border,
+      boxShadow: color.elevationRest,
+    },
+    addGlyph: {width: DM_AGENTS.addGlyph, height: DM_AGENTS.addGlyph},
     face: {width: CONV.titleFace, height: CONV.titleFace},
     titleGlyph: {width: CONV.titleGlyph, height: CONV.titleGlyph},
     title: {

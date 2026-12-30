@@ -563,6 +563,8 @@ pub struct RosterMember {
     /// `card` for an agent with a confirmed A2A card registration, `local` for
     /// any other agent, `None` for a human.
     pub origin: Option<String>,
+    /// Last human-selected face, including disconnected agents (ADR-0193 D28).
+    pub product: Option<String>,
     pub email: Option<String>,
     pub time_zone: Option<String>,
     pub agent_model: Option<String>,
@@ -635,6 +637,7 @@ fn decode_roster_member(row: &sqlx::postgres::PgRow) -> Result<RosterMember, sql
         channel_ids: row.try_get("channel_ids")?,
         capabilities: row.try_get("capabilities")?,
         origin: row.try_get("origin")?,
+        product: row.try_get("product")?,
         email: row.try_get("email")?,
         time_zone: row.try_get("time_zone")?,
         agent_model: row.try_get("agent_model")?,
@@ -659,9 +662,10 @@ fn decode_roster_member(row: &sqlx::postgres::PgRow) -> Result<RosterMember, sql
 }
 
 /// ADR-0229 D1-6 · R12 (#7168): the one 「may this viewer see that member」 predicate. `$2` is
-/// the viewer, `$4` whether the viewer is a workspace guest, `m` the member asked about. A
-/// non-guest sees every member of the workspace; a guest sees itself and whoever shares a channel
-/// it is still in. The roster query and [`members_visible_to_viewer_in_tx`] splice the same text,
+/// the viewer, `$4` whether the viewer is a workspace guest, `m` the member and `a` its optional
+/// agent row. Personal CLI aliases and subscriptions require a matching owner unless classified
+/// as team agents. Guests must also share a channel or be looking at themselves.
+/// The roster query and [`members_visible_to_viewer_in_tx`] splice the same text,
 /// so a list, a count and a by-id answer cannot disagree about who is visible.
 macro_rules! member_visibility_sql {
     () => {
@@ -673,7 +677,11 @@ macro_rules! member_visibility_sql {
                  AND viewer_ms.member_id = $2 \
                  AND viewer_ms.left_at IS NULL \
                WHERE target_ms.member_id = m.id \
-                 AND target_ms.left_at IS NULL))"
+                 AND target_ms.left_at IS NULL)) \
+         AND (a.owner_human_id = $2 \
+              OR (a.classification_status = 'classified' AND a.classification = 'team') \
+              OR (a.personal_agent OR (a.invocation_scope = 'owner_only' \
+                                       AND a.subscription_harness IS NOT NULL)) IS NOT TRUE)"
     };
 }
 
@@ -699,6 +707,7 @@ pub async fn members_visible_to_viewer_in_tx(
         "SELECT m.id FROM member m \
            JOIN workspace_membership wm \
              ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
+           LEFT JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
           WHERE m.workspace_id = $1 AND m.deleted_at IS NULL AND m.id = ANY($3) AND ",
         member_visibility_sql!()
     ))
@@ -851,6 +860,12 @@ pub async fn list_workspace_roster_with_status(
                   WHEN m.kind = 'agent' THEN 'local' \
                   ELSE NULL \
                 END AS origin, \
+                CASE WHEN m.kind = 'agent' THEN ( \
+                  SELECT hc.product FROM hosted_agent_connection hc \
+                   WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id \
+                     AND hc.product IS NOT NULL \
+                   ORDER BY hc.created_at DESC, hc.id DESC LIMIT 1 \
+                ) END AS product, \
                 h.email, \
                 h.tz AS time_zone, \
                 a.model AS agent_model, \
@@ -895,7 +910,7 @@ pub async fn list_workspace_roster_with_status(
            JOIN workspace_membership wm \
              ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
            LEFT JOIN human h ON h.member_id = m.id \
-           LEFT JOIN agent a ON a.member_id = m.id \
+           LEFT JOIN agent a ON a.workspace_id = m.workspace_id AND a.member_id = m.id \
            LEFT JOIN agent_profile ap \
              ON ap.workspace_id = m.workspace_id AND ap.agent_member_id = m.id \
            LEFT JOIN LATERAL ( \

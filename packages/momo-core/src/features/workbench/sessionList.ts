@@ -159,6 +159,11 @@ export interface SessionListInput {
    */
   failed?: boolean;
   /**
+   * 말할 상태가 없다(#8126): 신호가 없는 셸은 쉬는지 도는지 모른다. 줄에 표지도 글자도 세우지 않고, 상태로 묶을 때는 머리 없이 맨 앞에 선다.
+   * 정렬은 `status`를 따른다.
+   */
+  quiet?: boolean;
+  /**
    * 상태가 그 프로그램의 말일 때의 출처 한 줄(`paneStatus.paneStatusSource`, 「Codex가 알린 상태예요」). 줄의 칩
    * 툴팁과 읽기 도구의 설명에 실린다(design-review #5584 r2 M3). 없으면 생명주기나 사람의 입력이 정한 상태다.
    */
@@ -181,6 +186,8 @@ export interface SessionRow {
   status: SessionStatus;
   /** `SessionListInput.failed` 그대로. 없으면 실패가 아니다. */
   failed?: boolean;
+  /** `SessionListInput.quiet` 그대로. 없으면 상태를 말한다. */
+  quiet?: boolean;
   /** `SessionListInput.source` 그대로. 없으면 출처 줄이 없다. */
   source?: string;
   shared: boolean;
@@ -297,6 +304,7 @@ function sessionRow(
     harness: s.harness,
     status: s.status,
     ...(s.failed ? { failed: true } : {}),
+    ...(s.quiet ? { quiet: true } : {}),
     ...(s.source ? { source: s.source } : {}),
     shared: s.shared,
     worktree: withWorktree ? s.git.worktree : null,
@@ -399,8 +407,10 @@ export function buildSessionList(
       );
       for (const s of list) rows.push(sessionRow(s, 0, true, manyRepos ? label(s) : null));
     };
+    // 말할 상태가 없는 세션은 어느 머리 아래에도 들지 않는다. 뒤에 두면 앞 묶음의 줄로 읽히고 함께 접히므로 맨 앞이다.
+    for (const s of visible.filter((s) => s.quiet).sort((a, b) => a.index - b.index)) rows.push(sessionRow(s, 0, true, manyRepos ? label(s) : null));
     for (const status of SESSION_STATUS_ORDER) {
-      const list = visible.filter((s) => s.status === status).sort(compareSessions);
+      const list = visible.filter((s) => s.status === status && !s.quiet).sort(compareSessions);
       if (status !== "done") {
         pushGroup(list, status, false);
         continue;

@@ -551,10 +551,22 @@ export const catalog: MessageCatalog = {
       "value": "Scanner un code QR"
     }
   ],
+  "auth.deviceLink.settingsLabel": [
+    {
+      "type": 0,
+      "value": "Autoriser dans Réglages"
+    }
+  ],
   "auth.entry.incompleteInvite": [
     {
       "type": 0,
       "value": "Le lien d’invitation est incomplet. Copiez et collez l’adresse complète que vous avez reçue."
+    }
+  ],
+  "auth.field.email": [
+    {
+      "type": 0,
+      "value": "E-mail"
     }
   ],
   "auth.field.optionalMarker": [
@@ -563,10 +575,28 @@ export const catalog: MessageCatalog = {
       "value": " (facultatif)"
     }
   ],
+  "auth.field.password": [
+    {
+      "type": 0,
+      "value": "Mot de passe"
+    }
+  ],
   "auth.join.inviteOver": [
     {
       "type": 0,
       "value": "Cette invitation n’est pas utilisable pour le moment."
+    }
+  ],
+  "auth.join.passwordHint": [
+    {
+      "type": 0,
+      "value": "Choisissez un nouveau mot de passe pour cet espace de travail."
+    }
+  ],
+  "auth.navigation.back": [
+    {
+      "type": 0,
+      "value": "Retour"
     }
   ],
   "auth.personalCall.classificationPending": [
@@ -609,6 +639,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "L'espace de travail auquel cet appareil était connecté. Il ne peut pas être changé lors de la reconnexion."
+    }
+  ],
+  "auth.signIn.submit": [
+    {
+      "type": 0,
+      "value": "Se connecter"
     }
   ],
   "auth.signIn.tooManyAttempts": [

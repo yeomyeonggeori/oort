@@ -91,6 +91,43 @@ for probe in "$SETTINGS_PROBE" "$SETTINGS_CORE_PROBE"; do
   rm -f "$probe"
 done
 
+# 2e. 우리 팀 AI를 「도우미」라고 부르지 않는다(#8097). 웹 · 코어 · 폰 모두 RED, 이름으로 부르면 GREEN.
+for probe in "$WEB_PROBE" "$CORE_PROBE"; do
+  printf 'export const PROBE = "도우미가 답해요";\n' >"$probe"
+  [ "$(run_gate)" != "0" ] || fail "도우미: 「도우미」 in $probe but the gate stayed GREEN"
+  grep -q "legacy_term" "$OUT" || fail "도우미: RED but not by legacy_term ($probe)"
+  printf 'export const PROBE = "코메토가 답해요";\n' >"$probe"
+  [ "$(run_gate)" = "0" ] || { cat "$OUT" >&2; fail "도우미: the name must stay GREEN ($probe)"; }
+  rm -f "$probe"
+done
+printf 'export const PROBE = "도우미가 답해요";\n' >"$PHONE_PROBE"
+if node scripts/design_preflight_phone_strings.mjs >"$OUT" 2>&1; then fail "도우미: phone probe inserted but the gate stayed GREEN"; fi
+rm -f "$PHONE_PROBE"
+
+# 2f. 사전 글의 예외는 표의 keep 에 적은 키뿐이다. 실제 표를 읽고, 생성된 사전과 같은 모양의 글로 잰다.
+node --input-type=module - "$REPO_ROOT" <<'JS' || fail "도우미: the keep list exempts the wrong dictionary keys"
+const root = process.argv[2];
+const ast = await import(`${root}/scripts/design_preflight_ast.mjs`);
+const ts = ast.loadTypeScript(root);
+const category = ast.makeLegacyTermCategory(ast.loadLegacyTerms(ts, root));
+const hits = (file, key, value) =>
+  ast.scanSource(ts, file, `export const catalog = { "${key}": [{ "type": 0, "value": "${value}" }] };\n`, [category]).length;
+const dictionary = "packages/momo-core/src/i18n/generated/ko-KR/probe.ts";
+const cases = [
+  [dictionary, "teamAi.stage.keyDetail", "도우미가 답해요", 1],
+  [dictionary, "releaseNotes.v0142.agentsLine8", "도우미가 답해요", 0],
+  [dictionary, "auth.devAccessCommand.helperClaude", "헤더 도우미", 0],
+  [dictionary, "auth.devAccessCommand.manual", "헤더 도우미", 1],
+  // 비켜 주는 것은 그 말뿐이고, 사전 파일 안에서뿐이다.
+  [dictionary, "releaseNotes.v0142.agentsLine8", "오너에게 요청해요", 1],
+  ["packages/momo-core/src/features/settings/probe.ts", "releaseNotes.v0142.agentsLine8", "도우미가 답해요", 1],
+];
+for (const [file, key, value, want] of cases) {
+  const got = hits(file, key, value);
+  if (got !== want) throw new Error(`${file} ${key} 「${value}」: ${got} hits, wanted ${want}`);
+}
+JS
+
 # 3. 기계 값은 통과한다 (와이어 코드는 바꾸지 않는다).
 printf 'export const SCOPE = "owner_only";\n' >"$WEB_PROBE"
 [ "$(run_gate)" = "0" ] || { cat "$OUT" >&2; fail "bare machine code owner_only must stay GREEN"; }

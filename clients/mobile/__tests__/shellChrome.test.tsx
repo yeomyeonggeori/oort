@@ -320,8 +320,8 @@ const flat = (testID: string) =>
 /** 하단 줄의 탭, 왼쪽부터. 얼굴 칸은 인박스 바로 앞이라 인박스가 넷째 자리다. */
 const BAR = [
   ['home', '홈', 0],
-  ['work', '내 업무', 1],
-  ['inbox', '인박스', 3],
+  ['inbox', '인박스', 1],
+  ['work', '내 업무', 3],
 ] as const;
 
 // ---- 1. 탭 + FAB, 기능 손실 0 ------------------------------------------------
@@ -333,7 +333,7 @@ function openMenu() {
 }
 
 describe('탭과 + (ADR-0189 D1, #2750 · #8126)', () => {
-  it('탭은 홈 · 내 업무 · 인박스이고, 검색 · 에이전트 · 채널 탭은 없다', async () => {
+  it('탭은 홈 · 인박스 · 내 업무이고, 검색 · 에이전트 · 채널 탭은 없다', async () => {
     installFetch();
     await renderReady();
     expect(screen.getAllByRole('tab').map(node => node.props.testID)).toEqual(BAR.map(([tab]) => `tab-${tab}`));
@@ -585,6 +585,24 @@ describe('탭과 + (ADR-0189 D1, #2750 · #8126)', () => {
     await waitFor(() => expect(screen.getByTestId('new-dm-empty')).toBeTruthy());
     expect(screen.getByTestId('new-dm-empty').props.lineBreakStrategyIOS).toBe('hangul-word');
     expect(screen.getByTestId('new-dm-empty')).toHaveTextContent("'없는사람'에 맞는 사람이 없어요");
+  });
+
+  it('「새 DM」 의 에이전트 줄은 데려온 사람의 이름까지 말하고, 사람의 줄은 지금 그대로다 (#8092)', async () => {
+    const agent = ROSTER[1] as {ownerHumanId?: string; executionPlace?: string};
+    Object.assign(agent, {ownerHumanId: PERSON_ID, executionPlace: 'external_connection'});
+    try {
+      installFetch();
+      await renderReady();
+      openMenu();
+      fireEvent.press(screen.getByTestId('plus-menu-dm'));
+      const row = await screen.findByTestId('new-dm-person-kim-intern');
+      expect(row).toHaveTextContent(/@kim-intern · 에이전트 · 박세은/);
+      expect(row.props.accessibilityLabel).toContain('@kim-intern, 에이전트, 박세은');
+      expect(screen.getByTestId('new-dm-person-seeun')).toHaveTextContent(/@seeun · 사람$/);
+    } finally {
+      delete agent.ownerHumanId;
+      delete agent.executionPlace;
+    }
   });
 
   it('+ → 「새 DM」 → 사람을 고르면 DM 을 열고 그 대화로 간다', async () => {
@@ -1371,8 +1389,8 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     installFetch();
     await renderReady();
     fireEvent.press(screen.getByTestId('tab-inbox'));
-    // 한 틱도 기다리지 않는다 — 스프링·페이드가 돌았다면 아직 도중이다. 인박스는 부르기 칸 다음이라 넷째 자리다.
-    expect(capsuleX()).toBe((60 + SHELL.barGap) * 3);
+    // 한 틱도 기다리지 않는다 — 스프링·페이드가 돌았다면 아직 도중이다. 인박스는 홈 바로 다음이라 둘째 자리다.
+    expect(capsuleX()).toBe(60 + SHELL.barGap);
     expect(paneOpacity()).toBe(1);
   });
 
@@ -1399,7 +1417,7 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     });
     expect(spring).toHaveBeenCalledTimes(1);
     expect(spring.mock.calls[0][1]).toMatchObject({
-      toValue: (60 + SHELL.barGap) * 3,
+      toValue: 60 + SHELL.barGap,
       ...CAPSULE_SPRING,
       useNativeDriver: true,
     });
@@ -1431,8 +1449,8 @@ describe('탭 전환 모션 — 캡슐과 페이드 (#3580)', () => {
     fireEvent.press(screen.getByTestId('tab-work'));
     expect(screen.getByTestId('tab-work')).toHaveProp('accessibilityState', {selected: true});
     expect(spring.mock.calls.map(call => call[1].toValue)).toEqual([
-      (60 + SHELL.barGap) * 3,
       60 + SHELL.barGap,
+      (60 + SHELL.barGap) * 3,
     ]);
     expect(hapticCalls).toEqual(['selection', 'selection']);
     spring.mockRestore();
@@ -1685,6 +1703,8 @@ describe('폰 바깥 연결 입구', () => {
     await screen.findByTestId('mention-list');
     expect(queryClient?.getQueryState(registrationKey)?.fetchStatus).toBe('fetching');
     expect(screen.queryByTestId('phone-entry')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('composer-input'), '@nomatch');
+    expect(screen.queryByTestId('phone-entry')).toBeNull();
   });
 
   it.each(['member', 'admin'] as const)('등록이 꺼진 %s의 입구는 까닭만 보이고 잠긴다', async role => {
@@ -1712,7 +1732,8 @@ describe('폰 바깥 연결 입구', () => {
     const fetchMock = installFetch(0, 'member');
     await renderReady();
     fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
-    fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+    // 고를 후보가 있으면 「에이전트 추가」 한 줄만 선다. 연결 안내는 맞는 후보가 없을 때 선다.
+    fireEvent.changeText(await screen.findByTestId('composer-input'), '@nomatch');
     expect(await screen.findByTestId('phone-entry')).toBeEnabled();
     const original = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
@@ -1734,7 +1755,7 @@ describe('폰 바깥 연결 입구', () => {
       fireEvent.press(await screen.findByTestId('plus-menu-dm'));
     } else {
       fireEvent.press(await screen.findByTestId('sidebar-row-channel:ch-general'));
-      fireEvent.changeText(await screen.findByTestId('composer-input'), '@');
+      fireEvent.changeText(await screen.findByTestId('composer-input'), '@nomatch');
     }
     await screen.findByTestId('phone-entry');
     const original = fetchMock.getMockImplementation()!;

@@ -45,6 +45,10 @@ import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore"
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { ThreadComposer } from "./ThreadComposer";
 import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
+import { ScheduleDialog } from "@/features/scheduled/LazyScheduleDialog";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ScheduleDialog.preload());
 
 const NOW = new Date("2026-10-22T14:30:00+09:00").getTime();
 const TOMORROW_9 = new Date("2026-10-23T09:00:00+09:00").getTime();

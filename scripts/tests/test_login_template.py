@@ -120,10 +120,10 @@ def compare(tmp):
     env = environment(tmp)
     env.update(CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0", CARGO_INCREMENTAL="0")
     build = subprocess.check_output(
-        ["cargo", "test", "--offline", "-j", "3", "-p", "momo-server", "--test", TARGET,
+        ["cargo", "test", "--offline", "-j", "3", "-p", "momo-server", "--test", "momo_server_integration",
          "--no-run", "--message-format=json"], cwd=ROOT / "server-rust", env=env, text=True)
     exe, = [entry["executable"] for entry in map(json.loads, build.splitlines())
-            if entry.get("executable") and entry["target"]["name"] == TARGET]
+            if entry.get("executable") and entry["target"]["name"] == "momo_server_integration"]
     source = "login_bench_" + secrets.token_hex(10)
     psql = shutil.which("psql", path=env["PATH"] + ":/opt/homebrew/opt/libpq/bin:/usr/local/opt/libpq/bin")
     if not psql:
@@ -156,7 +156,7 @@ def compare(tmp):
                 if setup.returncode or not list(tmp.glob("login-*.sha256")):
                     sys.exit("fresh setup failed or missing stamp")
         ready = catalog()
-        args = ["--ignored", "--nocapture", "--test-threads=2", *CASES]
+        args = ["--ignored", "--nocapture", "--test-threads=2", *(f"{TARGET}::{case}" for case in CASES)]
         for index in range(5):
             for clone in (False, True) if index % 2 == 0 else (True, False):
                 result = invoke(env, exe, *args, bind=clone)

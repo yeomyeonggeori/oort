@@ -63,6 +63,7 @@ use crate::attachment::{
     message_attachments_in_tx, message_attachments_without_media_in_tx, AttachmentLinkRejected,
     MessageAttachment, PAGED_ATTACHMENT_COL, PAGED_ATTACHMENT_JOIN,
 };
+use crate::dm_door::DmWriter;
 use crate::error::{MessagingError, ProvenanceRejected};
 use crate::interaction::{opening_stream_props, STREAM_PROPS_KEY};
 use crate::message_ref::MessageRefStub;
@@ -316,6 +317,8 @@ fn thread_rollup(
 /// Outcome of [`send_message`] / [`send_message_in_tx`].
 #[derive(Debug, Clone)]
 pub struct SentMessage {
+    /// Internal routing hint read under the channel counter. Never part of the broadcast.
+    pub dm_speaker: Option<Uuid>,
     pub message: StoredMessage,
     /// `true` when the send hit the idempotency guard and returned an existing
     /// message rather than inserting a new one (no broadcast emitted).
@@ -689,6 +692,11 @@ pub struct SendExtras<'a> {
     /// any path that skipped that check; a send that reaches the INSERT with `true` and no
     /// `root_id` is therefore refused by the database, not silently stored as `false`.
     pub also_in_channel: bool,
+    /// ADR-0241 D6 (#8175) — a person says this. Only a 1:1 whose other side left makes a difference of it: a person's words
+    /// are refused there, and what an agent or the server still has to write is taken ([`DmWriter`]).
+    pub by_person: bool,
+    /// Read the chosen agent alongside a new top-level DM by a person (ADR-0217 증보 3).
+    pub read_dm_speaker: bool,
 }
 
 /// Why a REST send was refused before it could commit.
@@ -713,16 +721,22 @@ pub enum SendRejected {
     /// back (`crate::archive_guard`).
     #[error("this channel is archived and takes no new writes")]
     ChannelArchived,
+    /// ADR-0241 D6 (#8175): the conversation takes nothing new from this writer. Nothing was written
+    /// ([`crate::dm_door`]).
+    #[error("nothing new can be said in this conversation right now")]
+    DmUnavailable,
 }
 
 /// What the idempotent insert found.
 enum Inserted {
     /// The row — freshly written (`false`) or the earlier send of the same `client_msg_id` (`true`).
-    Row(Box<StoredMessage>, bool),
+    Row(Box<StoredMessage>, bool, Option<Uuid>),
     /// The `client_msg_id` conflicted with a row the transaction cannot read (ADR-0177 증보 D17).
     HiddenDuplicate,
     /// ADR-0229 R22 (#6666): the channel is archived. See [`insert_message_in_tx`].
     ChannelArchived,
+    /// ADR-0241 D6 (#8175): the DM takes nothing new. Judged before the insert, so nothing was written.
+    DmUnavailable,
 }
 
 impl Inserted {
@@ -730,12 +744,15 @@ impl Inserted {
     /// duplicate: `RowNotFound`.
     fn into_row(self) -> Result<(StoredMessage, bool), DbError> {
         match self {
-            Inserted::Row(message, deduped) => Ok((*message, deduped)),
+            Inserted::Row(message, deduped, _) => Ok((*message, deduped)),
             Inserted::HiddenDuplicate => Err(DbError::from(sqlx::Error::RowNotFound)),
             // ADR-0229 R22 (#6666): the paths with no rejection channel (server-composed lines, an
             // agent's answer, a run line) fail exactly as a send into an unknown channel does —
             // an error the caller propagates, so its transaction rolls back and nothing lands.
             Inserted::ChannelArchived => Err(DbError::from(sqlx::Error::RowNotFound)),
+            // ADR-0241 D6 (#8175): the same. A caller whose line may be left out asks
+            // [`send_line_or_skip_in_tx`] instead.
+            Inserted::DmUnavailable => Err(DbError::from(sqlx::Error::RowNotFound)),
         }
     }
 }
@@ -784,17 +801,24 @@ pub async fn lock_channel_counter_in_tx(
 /// is the sender's choice and only the REST send carries one, so every other caller passes
 /// `false` and writes exactly the row it always did. A `true` with no `root_id` fails the
 /// table's `message_also_in_channel_reply_ck` — the statement does not paper over it.
+///
+/// `by` (ADR-0241 D6, #8175) is the third: whether a person says this is the server's knowledge about the way in, never
+/// something the message says of itself. A DM is asked about once the counter is held, so a third person who is leaving has
+/// left or is still there, and before the insert, so a refusal writes nothing.
 async fn insert_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     input: NewMessage,
     sent_via: Option<SentVia>,
     also_in_channel: bool,
+    by: DmWriter,
+    read_dm_speaker: bool,
 ) -> Result<Inserted, DbError> {
     // ADR-0229 R22 (#6666) — an archived public/private channel takes no message, from any
     // producer. Read first so a refused send writes nothing at all (not even the seq bump), and
     // read again after the insert below (see there).
-    if crate::archive_guard::channel_archived_in_tx(&mut *conn, input.channel_id).await? {
+    let door = crate::archive_guard::channel_door_in_tx(&mut *conn, input.channel_id).await?;
+    if door.archived {
         return Ok(Inserted::ChannelArchived);
     }
     let channel_id = input.channel_id;
@@ -819,10 +843,27 @@ async fn insert_message_in_tx(
     };
     let next_seq = current_seq + 1;
 
+    // ADR-0241 D6 (#8175): what was already said is given back whatever happened since; a retry that failed would look
+    // like a message that was never sent.
+    if door.dm
+        && crate::dm_door::dm_unavailable_in_tx(&mut *conn, workspace_id, channel_id, by).await?
+        && !already_said_in_tx(&mut *conn, &input).await?
+    {
+        return Ok(Inserted::DmUnavailable);
+    }
+
     // Step 2: Idempotent insert with the candidate seq. A duplicate
     // `(channel_id, author_member_id, client_msg_id)` hits `ON CONFLICT DO NOTHING`,
     // inserts 0 rows, fires no `AFTER INSERT` triggers, and leaves `channel_seq.last_seq`
     // unchanged.
+    // The choice and the counter are serialized. Read it in the statement after taking the lock,
+    // so a send that waited for a choice sees it, even when its agent is suspended.
+    let speaker = if read_dm_speaker && door.dm && by == DmWriter::Person && input.root_id.is_none()
+    {
+        "(SELECT agent_member_id FROM dm_speaker WHERE workspace_id = $2 AND channel_id = $1)"
+    } else {
+        "NULL::uuid"
+    };
     let insert_sql = format!(
         "INSERT INTO message \
            (workspace_id, channel_id, seq, hlc_ts, hlc_count, author_member_id, \
@@ -830,7 +871,7 @@ async fn insert_message_in_tx(
             also_in_channel) \
          VALUES ($2, $1, $15, $3, $4, $5, $6::message_type, $7, $8, $9, $10, $11, $12, $13, $14) \
          ON CONFLICT (channel_id, author_member_id, client_msg_id) DO NOTHING \
-         RETURNING {STORED_COLS}"
+         RETURNING {STORED_COLS}, {speaker} AS dm_speaker"
     );
     let inserted = sqlx::query(&insert_sql)
         .bind(input.channel_id)
@@ -861,7 +902,11 @@ async fn insert_message_in_tx(
                 .bind(next_seq)
                 .execute(&mut *conn)
                 .await?;
-            Inserted::Row(Box::new(decode_stored(&row)?), false)
+            Inserted::Row(
+                Box::new(decode_stored(&row)?),
+                false,
+                row.try_get("dm_speaker")?,
+            )
         }
         None => {
             // 0 rows → idempotency hit: re-select the prior message and return
@@ -879,7 +924,7 @@ async fn insert_message_in_tx(
                 .fetch_optional(&mut *conn)
                 .await?;
             match existing {
-                Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), true),
+                Some(row) => Inserted::Row(Box::new(decode_stored(&row)?), true, None),
                 None => {
                     // `channel_seq` existed in Step 1 (unknown channels already
                     // returned `RowNotFound`), so the insert DID conflict and the
@@ -903,6 +948,22 @@ async fn insert_message_in_tx(
     }
 
     Ok(inserted)
+}
+
+/// Is this the retry of a message that is there?
+async fn already_said_in_tx(conn: &mut PgConnection, input: &NewMessage) -> Result<bool, DbError> {
+    let Some(client_msg_id) = input.client_msg_id else {
+        return Ok(false);
+    };
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message \
+          WHERE channel_id = $1 AND author_member_id = $2 AND client_msg_id = $3)",
+    )
+    .bind(input.channel_id)
+    .bind(input.author_member_id)
+    .bind(client_msg_id)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// Source tag stamped on server-composed subscription / personal-agent notices
@@ -1011,6 +1072,7 @@ async fn finish_send_in_tx(
             }
         };
         return Ok(SentMessage {
+            dm_speaker: None,
             message,
             deduped,
             outbox_id: None,
@@ -1168,6 +1230,7 @@ async fn finish_send_in_tx(
 
     let thread = own_thread_rollup(&mut *conn, &message, threads).await?;
     Ok(SentMessage {
+        dm_speaker: None,
         message,
         deduped,
         outbox_id: Some(outbox_id),
@@ -1197,9 +1260,25 @@ pub async fn send_message_in_tx(
     workspace_id: Uuid,
     input: NewMessage,
 ) -> Result<SentMessage, DbError> {
-    let (message, deduped) = insert_message_in_tx(conn, workspace_id, input, None, false)
+    send_line_or_skip_in_tx(conn, workspace_id, input, DmWriter::AgentOrServer)
         .await?
-        .into_row()?;
+        .ok_or_else(|| DbError::from(sqlx::Error::RowNotFound))
+}
+
+/// [`send_message_in_tx`], answering `None` where the conversation takes nothing new (ADR-0241 D6, #8175): nothing was
+/// written and the transaction is as it was. For a line that only tells of something: the caller leaves it out and finishes
+/// what it does. A caller for whom the line is the point of it all undoes the rest instead.
+pub async fn send_line_or_skip_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+    by: DmWriter,
+) -> Result<Option<SentMessage>, DbError> {
+    let (message, deduped) =
+        match insert_message_in_tx(conn, workspace_id, input, None, false, by, false).await? {
+            Inserted::DmUnavailable => return Ok(None),
+            inserted => inserted.into_row()?,
+        };
     finish_send_in_tx(
         conn,
         workspace_id,
@@ -1212,6 +1291,7 @@ pub async fn send_message_in_tx(
         None,
     )
     .await
+    .map(Some)
 }
 
 /// A server-composed line **in a thread**, on the raw spine (#2815).
@@ -1246,6 +1326,16 @@ pub async fn send_thread_notice_in_tx(
     send_thread_notice_with_broadcast_body_in_tx(conn, workspace_id, input, None).await
 }
 
+/// [`send_thread_notice_in_tx`], answering `None` where the conversation takes nothing new (ADR-0241 D6, #8175), as
+/// [`send_line_or_skip_in_tx`] does. A line that is there already is given back.
+pub async fn send_thread_notice_or_skip_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+) -> Result<Option<SentMessage>, DbError> {
+    thread_notice_in_tx(conn, workspace_id, input, None).await
+}
+
 /// [`send_thread_notice_in_tx`] with an optional `broadcast_body_override`
 /// emitted in the channel `message.new` outbox payload (#6521: keeps the stored
 /// member sentence in Postgres while preventing guest subscribers on a channel
@@ -1256,9 +1346,23 @@ pub async fn send_thread_notice_with_broadcast_body_in_tx(
     input: NewMessage,
     broadcast_body_override: Option<&str>,
 ) -> Result<SentMessage, DbError> {
-    let (message, deduped) = insert_message_in_tx(conn, workspace_id, input, None, false)
+    thread_notice_in_tx(conn, workspace_id, input, broadcast_body_override)
         .await?
-        .into_row()?;
+        .ok_or_else(|| DbError::from(sqlx::Error::RowNotFound))
+}
+
+async fn thread_notice_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+    broadcast_body_override: Option<&str>,
+) -> Result<Option<SentMessage>, DbError> {
+    let by = DmWriter::AgentOrServer;
+    let (message, deduped) =
+        match insert_message_in_tx(conn, workspace_id, input, None, false, by, false).await? {
+            Inserted::DmUnavailable => return Ok(None),
+            inserted => inserted.into_row()?,
+        };
     finish_send_in_tx(
         conn,
         workspace_id,
@@ -1271,6 +1375,7 @@ pub async fn send_thread_notice_with_broadcast_body_in_tx(
         broadcast_body_override,
     )
     .await
+    .map(Some)
 }
 
 /// An agent's **final answer carrying the pictures its run wrote** (ADR-0151 증보 8 W9, #5371):
@@ -1295,9 +1400,11 @@ pub async fn send_thread_notice_with_run_pictures_in_tx(
     let run_id = input.run_id;
     let channel_id = input.channel_id;
     let author_member_id = input.author_member_id;
-    let (message, deduped) = insert_message_in_tx(conn, workspace_id, input, None, false)
-        .await?
-        .into_row()?;
+    let by = DmWriter::AgentOrServer;
+    let (message, deduped) =
+        insert_message_in_tx(conn, workspace_id, input, None, false, by, false)
+            .await?
+            .into_row()?;
     if !deduped {
         if let Some(run_id) = run_id {
             let attachment_ids =
@@ -1364,10 +1471,21 @@ pub async fn send_run_line_in_tx(
     workspace_id: Uuid,
     input: NewMessage,
 ) -> Result<SentMessage, DbError> {
+    send_run_line_or_skip_in_tx(conn, workspace_id, input)
+        .await?
+        .ok_or_else(|| DbError::from(sqlx::Error::RowNotFound))
+}
+
+/// [`send_run_line_in_tx`], answering `None` where the conversation takes nothing new (ADR-0241 D6, #8175).
+pub async fn send_run_line_or_skip_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+) -> Result<Option<SentMessage>, DbError> {
     if counts_as_thread_reply(input.message_type) {
-        send_thread_notice_in_tx(conn, workspace_id, input).await
+        send_thread_notice_or_skip_in_tx(conn, workspace_id, input).await
     } else {
-        send_message_in_tx(conn, workspace_id, input).await
+        send_line_or_skip_in_tx(conn, workspace_id, input, DmWriter::AgentOrServer).await
     }
 }
 
@@ -1481,6 +1599,8 @@ where
         subscription_agents_disabled,
         claude_subscription_agents_disabled,
         also_in_channel,
+        by_person,
+        read_dm_speaker,
     } = extras;
     if let Some(signature) = signature {
         if input.client_msg_id.is_none() {
@@ -1509,12 +1629,27 @@ where
 
     let channel_id = input.channel_id;
     let author_member_id = input.author_member_id;
-    let (message, deduped) =
-        match insert_message_in_tx(conn, workspace_id, input, sent_via, also_in_channel).await? {
-            Inserted::Row(message, deduped) => (*message, deduped),
-            Inserted::HiddenDuplicate => return Ok(Err(SendRejected::BeforeHistoryFloor)),
-            Inserted::ChannelArchived => return Ok(Err(SendRejected::ChannelArchived)),
-        };
+    let by = if by_person {
+        DmWriter::Person
+    } else {
+        DmWriter::AgentOrServer
+    };
+    let (message, deduped, dm_speaker) = match insert_message_in_tx(
+        conn,
+        workspace_id,
+        input,
+        sent_via,
+        also_in_channel,
+        by,
+        read_dm_speaker,
+    )
+    .await?
+    {
+        Inserted::Row(message, deduped, speaker) => (*message, deduped, speaker),
+        Inserted::HiddenDuplicate => return Ok(Err(SendRejected::BeforeHistoryFloor)),
+        Inserted::ChannelArchived => return Ok(Err(SendRejected::ChannelArchived)),
+        Inserted::DmUnavailable => return Ok(Err(SendRejected::DmUnavailable)),
+    };
 
     if let Some(signature) = signature {
         // `client_msg_id` was checked above; the stored row is the digest's
@@ -1556,7 +1691,7 @@ where
     // via `Err`) before mentions, thread rollup, and the `message.new` broadcast are emitted.
     let ref_stubs = before_broadcast(conn, &message, deduped).await?;
 
-    let sent = finish_send_in_tx(
+    let mut sent = finish_send_in_tx(
         conn,
         workspace_id,
         message,
@@ -1568,6 +1703,8 @@ where
         None,
     )
     .await?;
+
+    sent.dm_speaker = dm_speaker;
 
     // 5. **the hosted inbox projection** (ADR-0162 / HAP-E5) — in this
     //    transaction, after the broadcast, and on the product send spine rather

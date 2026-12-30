@@ -7,6 +7,7 @@ import {
   dividerViewportRelation,
   newestSeqOf,
   reconcileDividerRelation,
+  dividerCoveredFromAbove,
   relationFromIntersection,
   firstUnreadMessageSeq,
   shouldLatchUnreadJump,
@@ -250,6 +251,18 @@ describe("relationFromIntersection", () => {
         boundingClientRect: { top: 520, bottom: 560 },
       })
     ).toBe("below");
+  });
+});
+
+describe("dividerCoveredFromAbove", () => {
+  it("보이던 구분선을 위에서 내려온 것이 덮었을 때만 참이다", () => {
+    const seen = { relation: "in", openTop: 72 } as const;
+    expect(dividerCoveredFromAbove(seen, { relation: "above", openTop: 228 })).toBe(true);
+    // 보는 칸의 위 끝이 그대로면 사람이 굴려 지나갔거나 글이 늘었다.
+    expect(dividerCoveredFromAbove(seen, { relation: "above", openTop: 72 })).toBe(false);
+    expect(dividerCoveredFromAbove(seen, { relation: "in", openTop: 228 })).toBe(false);
+    expect(dividerCoveredFromAbove({ relation: "above", openTop: 72 }, { relation: "above", openTop: 228 })).toBe(false);
+    expect(dividerCoveredFromAbove(null, { relation: "above", openTop: 228 })).toBe(false);
   });
 });
 

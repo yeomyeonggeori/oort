@@ -127,6 +127,8 @@ fn event_dto(event: SessionEvent, channel_id: Uuid, root_message_id: Uuid) -> Me
         // ADR-0226 D5 — a replayed host session event carries no message references.
         refs: Vec::new(),
         resolved_refs: Vec::new(),
+        // ADR-0217 증보 2 — nobody sends it, so nobody is told.
+        not_delivered_to: Vec::new(),
     }
 }
 

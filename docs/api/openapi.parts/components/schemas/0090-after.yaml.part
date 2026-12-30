@@ -91,6 +91,13 @@
           type: string
           enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
           default: text
+          description: >
+            The kinds only the server writes are the server's (ADR-0217 증보 2): `system` stands
+            only from an agent and only together with `harnessRefine` (ADR-0158 D2), and
+            `approval_request` only from an agent. An agent's `system` without `harnessRefine` is
+            stored and answered as `text`. Otherwise it is a `400` with
+            `error.code = message_type_not_allowed`. A developer token sends `text` alone
+            (`dev_field_not_allowed`).
         body:
           type: string
         props:
@@ -756,8 +763,9 @@
                 (`momo_agent::team_ai_roles::NOTICE_VERSIONS`, newest last); a new wording appends
                 a version and never removes one while a client can still show it. `2026-11-06.v2` added
                 the `hermes` notice (#5369) and `2026-12-28.v3` its sentence about app icons (#8158); the
-                `files` and `memory` lines are the same in all three.
-              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"]
+                `files` and `memory` lines are the same in those three. `2026-12-28.v4` calls the team AI
+                by its name in every line (#8097).
+              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3", "2026-12-28.v4"]
             via:
               type: string
               description: The screen. `card` is not here — a card's consent is the approval's own record.
@@ -971,6 +979,20 @@
           description: >
             ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
             MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
+        agentInviteClassifications:
+          type: array
+          items: {$ref: "#/components/schemas/AgentClassification"}
+          uniqueItems: true
+          description: >
+            [team, personal] when invite classification is supported and invites are enabled.
+            Omitted on older servers. Never retry a rejected personal request as team.
+        hostedAgentProducts:
+          type: array
+          items: {type: string, enum: [muse, dots, grokbot, pickle, hermes]}
+          uniqueItems: true
+          description: >
+            ADR-0193 D28 (#8092). The values `product` takes when a person invites or connects an outside
+            agent. Absent on older servers, which refuse the field: send `product` only when it is listed here.
         appRunsEnabled:
           type: boolean
           description: >
@@ -1607,6 +1629,26 @@
             every narrow credential (developer token, agent bearer, push-fetch token, push-action
             token, signed work host), on send echoes, on edits, on realtime frames, and on
             tombstones.
+        notDeliveredTo:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [agentMemberId, reason]
+            properties:
+              agentMemberId: {type: string, format: uuid}
+              reason:
+                type: string
+                enum: [awaiting_consent, request_limit]
+                description: >
+                  `awaiting_consent`: people of this DM are still asked about an earlier call of the
+                  agent. It hears what is said after it comes in, and not this message.
+                  `request_limit`: the sender called it five times within a day, and nobody is asked
+                  about this message.
+          description: >
+            The agents that this message named with an `@` in a DM they do not sit in, and that do
+            not get it (ADR-0217 증보 2). Present **only in the answer to the send**, for its sender:
+            on no page, no edit and no realtime frame. A retry of the same `clientMsgId` omits it.
 
     InboxPage:
       type: object
@@ -1627,6 +1669,10 @@
         unreadCount: {type: integer, minimum: 0, maximum: 1000}
         approvalsPending:
           type: array
+          description: >
+            Up to 20 visible pending approvals. The viewer's actionable cards come
+            first, in deadline order within each group. The count cap applies after
+            checking eligibility, independently of this page.
           items: {$ref: "#/components/schemas/ApprovalProjection"}
         hostedSeatRequestsPending:
           type: array
@@ -1652,11 +1698,11 @@
           minimum: 0
           maximum: 1000
           description: >
-            Total actionable pending todo count for this full human session: visible pending
-            approvals plus decidable pending personal seat requests (1 per distinct request ID,
-            capped at 1000, zero addition from `mentionRenotify`) plus the work items waiting for this
-            person's own confirmation (ADR-0236 D10). Always `0` for developer tokens or non-full
-            sessions.
+            Total actionable pending todo count for this full human session: the pending approvals
+            this person may decide (`canDecide`) plus decidable pending personal seat requests (1 per
+            distinct request ID, capped at 1000, zero addition from `mentionRenotify`) plus the work
+            items waiting for this person's own confirmation (ADR-0236 D10). Always `0` for developer
+            tokens or non-full sessions.
         teamMemoryNotices:
           type: array
           items: {$ref: "#/components/schemas/TeamMemoryAdminNotice"}
@@ -3129,6 +3175,113 @@
             Caller-supplied per-request retry id (`[A-Za-z0-9_-]{1,128}`). Snake-case alias
             `client_request_id` accepted.
 
+    DmAgentAnswerMode:
+      type: string
+      enum: [follow_up, called_only]
+      description: >
+        When an agent answers in a DM that at most two people share with it (ADR-0217 증보
+        2026-12-28). `follow_up`: also a message that goes on from its answer, quotes it or calls
+        it by name, with nobody mentioned. `called_only`: only when it is called, with an `@` or
+        by name. Where `changeable` is false the value says nothing about names.
+
+    DmAgent:
+      type: object
+      required: [agentMemberId, answerMode, changeable]
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+        answerMode:
+          $ref: "#/components/schemas/DmAgentAnswerMode"
+        changeable:
+          type: boolean
+          description: False with three or more people in the DM and in a 1:1, where the choice means nothing.
+
+    DmSpeaker:
+      type: object
+      required: [agentMemberId, candidates, company]
+      description: Which agent answers in one DM without being called (ADR-0217 증보 3).
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The agent that does so now, one of `candidates`; `null` for nobody.
+        candidates:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+          description: The agents that can be chosen now.
+        company:
+          type: string
+          nullable: true
+          description: >
+            The AI company that what is said there goes to now, for example `OpenAI`; `null` when it
+            has no name the server knows. Its address is never told.
+
+    DmAgentCall:
+      type: object
+      required: [status, created, agentMemberId, request]
+      description: Where one agent stands with one DM after it was called (ADR-0217 증보 2, 2026-12-28).
+      properties:
+        status:
+          type: string
+          enum: [waiting, joined]
+          description: "`waiting`: people are still asked. `joined`: the agent sits there."
+        created:
+          type: boolean
+          description: True when this call made the request (201), false when nothing was made (200).
+        agentMemberId:
+          type: string
+          format: uuid
+        request:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/DmAgentRequest"
+          description: The waiting request, `null` when `status` is `joined`.
+
+    DmAgentRequest:
+      type: object
+      required: [admissionId, agentMemberId, requestedByMemberId, expiresAtMs, waitingMemberIds, approvalIds, runId]
+      description: >
+        One request to let an agent into a DM. Its cards (`type: approval_request`, one per person
+        asked) carry the same facts in `props`: `dm_admission_id`, `agent_member_id`,
+        `requested_by`, `expires_at_ms`, `waiting_member_ids`, `run_id`, `superseded_by` once another
+        request took its place (the call was asked again, or its caller wrote to the agent with an
+        `@` while a call without a message waited), and `cancelled_by` (a member id) once somebody withdrew it, on the cards
+        that were still open. `waiting_member_ids` is rewritten on every card of the request each
+        time somebody says yes and means something only while the request waits.
+      properties:
+        admissionId:
+          type: string
+          format: uuid
+          description: The request; the cards' `props.dm_admission_id`.
+        agentMemberId:
+          type: string
+          format: uuid
+        requestedByMemberId:
+          type: string
+          format: uuid
+          description: Who called. Not always the caller of this route, when a request was waiting already.
+        expiresAtMs:
+          type: integer
+          format: int64
+          description: >
+            Epoch millisecond deadline. 24 hours after a call in a DM that exists, 15 minutes after
+            choosing the agent while creating a group.
+        waitingMemberIds:
+          type: array
+          items: {type: string, format: uuid}
+          description: The people who have not answered yet, in the order of their ids.
+        approvalIds:
+          type: array
+          items: {type: string, format: uuid}
+          description: One `dm.agent.admit` approval per person asked, in the order of their ids.
+        runId:
+          type: string
+          format: uuid
+          description: The held run; cancelling it withdraws the request.
+
     GroupDmAgentRequest:
       type: object
       required: [admissionId, agentMemberId, approvalIds, expiresAtMs]
@@ -3219,6 +3372,7 @@
         - status
         - createdAtMs
         - decisionMode
+        - canDecide
         - isDirect
       properties:
         id:
@@ -3256,7 +3410,8 @@
           type: object
           additionalProperties: true
           description: >
-            Free-form approval payload. Two keys are contractual for the spawn
+            Display fields for the action, its targets and arguments, tool and
+            host selection. Two keys are contractual for the spawn
             card (ADR-0125 D6-A, #1114) and absent everywhere else:
 
 
@@ -3285,11 +3440,21 @@
             Projected from payload when present as a number or numeric string.
             Not emitted by the Rust server: its one executable tool has no price
             table to quote.
+        admissionOnly:
+          type: boolean
+          description: >
+            True when approval only lets the agent join the conversation, with
+            no message to answer. The agent can read messages from admission
+            onward. Omitted for other requests (ADR-0217 supplement 2).
         isReversible:
           type: boolean
           description: >
-            Not emitted by the Rust server. An ABSENT value means "unknown" and
-            must never be read as "reversible".
+            Whether what approving it does can be undone in the app, by the opposite
+            action or a settings screen, as the server's action registry says
+            (ADR-0204 증보 6 D6-2). ABSENT means "not known" (a tool call, a spawn, a
+            question, a picture replacement or reset, or a conditional inverse
+            such as channel archiving). An unknown or false value for a workspace
+            action requires opening the app.
         decidedBy:
           type: string
           format: uuid
@@ -3323,6 +3488,21 @@
             choose, a name change, an agent-initiated or unknown card, ...). The
             answer of the server's one `opens_in_app` judgment, the one the lock-screen
             category and the `push_action` refusal read; a client never recomputes it.
+        canDecide:
+          type: boolean
+          description: >
+            ADR-0186 v6 R-f. Whether **this viewer** may decide it right now, the same
+            word and the same answer as `AgentRunProgress.bundle.canDecide`: `true` only
+            while it is `pending` and in time, for a person the decision route lets
+            approve it with the current defaults, including the selected host.
+            Only viewers within the card's history may see it. Draw no decision
+            buttons when the value is `false`. It is the
+            approve half (a person who could only turn it down reads `false`) and about
+            the person, not the card: a card that no longer holds for anybody, such as one
+            for an archived channel or a name taken since, is still refused at the press.
+            That is a 409, except that the owner of a team agent who is not an admin is
+            answered 403 `role_required` for a card about their agent. What a press asks for
+            beside the yes (`keepAllowing`, another `hostId`) is judged there too.
         isDirect:
           type: boolean
           description: >

@@ -66,6 +66,8 @@ pub mod attachment;
 pub mod attachment_media;
 pub mod attachment_reclaim;
 pub mod avatar_reclaim;
+/// ADR-0217 증보 2026-12-28 (#8097) — whom a message is said to when nobody is tagged in it: the half read from words.
+pub mod called;
 pub mod channel;
 pub mod channel_browse;
 pub mod channel_icon;
@@ -73,11 +75,15 @@ pub mod channel_preview;
 /// ADR-0216 D4 (#4660) — a developer token's channel restriction, as a domain argument.
 pub mod channel_restriction;
 pub mod channel_viewing;
+/// #8092 — the context window of a job, brought up to date when the job is handed out.
+pub mod context_refresh;
 /// ADR-0239 D1 ~ D4 (#8126) — the newest line of every conversation a person is in.
 pub mod conversation_latest;
 pub mod dm;
 /// ADR-0177 증보 D6·D7 / #4227 — a member's own DM closure watermark (no outbox fan-out, D10).
 pub mod dm_closure;
+/// ADR-0241 D6 (#8175) — whether something new may be said in a DM, asked by every way in.
+pub mod dm_door;
 /// ADR-0177 증보 2026-11-14 D15~D17 / #5822 — 1:1 「대화 나가기」: the requester's own read floor.
 pub mod dm_leave;
 pub mod error;
@@ -250,6 +256,7 @@ pub use channel_preview::{
 };
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
+pub use context_refresh::{refresh_context_windows_in_tx, ContextEntry};
 pub use conversation_latest::{
     latest_lines_in_tx, LatestLine, LATEST_LIMIT_MAX, LATEST_TIMEOUT_MS,
 };
@@ -262,17 +269,24 @@ pub use dm::{
     validate_direct_message_target, validate_group_dm_recipient_count, CommittedGroupDm,
     DirectMessage, DirectMessageTargetInvalid, GroupDmCapExceeded, GroupDmCapKind,
     GroupDmCreationCaps, GroupDmSpecInvalid, LockedDirectMessage, OpenedDirectMessage,
-    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_AGENT_MEMBERSHIP_EVENT_JOINED,
-    DM_AGENT_MEMBERSHIP_EVENT_REMOVED, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_LIST_LIMIT,
-    DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP, DM_SYSTEM_KIND_GROUP_CREATED,
-    DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED, GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN,
-    GROUP_DM_DAILY_WINDOW_SECS, GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY,
-    GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS, GROUP_DM_DEFAULT_MAX_PER_DAY,
-    GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS, GROUP_DM_MAX_MEMBERS,
-    GROUP_DM_MAX_RECIPIENTS, GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
-    GROUP_DM_SILENT_SYSTEM_KINDS,
+    PreparedGroupDm, ReadyGroupDm, RenamedGroupDm, DM_ADMISSION_RAISED_IN_CONVERSATION,
+    DM_ADMISSION_RAISED_IN_KEY, DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE,
+    DM_AGENT_MEMBERSHIP_EVENT_JOINED, DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+    DM_AGENT_MEMBERSHIP_EVENT_SPEAKER, DM_AGENT_MEMBERSHIP_SILENT_EVENTS, DM_CALL_WAIT,
+    DM_LIST_LIMIT, DM_SYSTEM_KIND_AGENT_INVITED, DM_SYSTEM_KIND_AGENT_MEMBERSHIP,
+    DM_SYSTEM_KIND_GROUP_CREATED, DM_SYSTEM_KIND_MEMBER_LEFT, DM_SYSTEM_KIND_RENAMED,
+    GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_CREATION_CALL_WAIT, GROUP_DM_DAILY_WINDOW_SECS,
+    GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY, GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS,
+    GROUP_DM_DEFAULT_MAX_PER_DAY, GROUP_DM_DEFAULT_MAX_PER_HOUR, GROUP_DM_HOURLY_WINDOW_SECS,
+    GROUP_DM_MAX_MEMBERS, GROUP_DM_MAX_RECIPIENTS, GROUP_DM_MIN_RECIPIENTS,
+    GROUP_DM_NAME_MAX_CHARS, GROUP_DM_SILENT_SYSTEM_KINDS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
+pub use dm_door::{
+    dm_unavailable_before_a_line_in_tx, dm_unavailable_in_tx, dm_unavailable_run_error,
+    dm_unavailable_to_run_in_tx, room_shut_before_a_line_in_tx, room_shut_in_tx, DmWriter,
+    RoomShut, DM_UNAVAILABLE_CODE, DM_UNAVAILABLE_MESSAGE,
+};
 pub use dm_leave::{
     clear_own_items_below_in_tx, dm_leave_participant_in_tx, lock_and_classify_in_tx,
     lock_own_open_schedules_in_tx, next_history_floor, raise_history_floor_in_tx, DmLeaveClass,
@@ -331,22 +345,23 @@ pub use inbox::{
     clamp_inbox_limit, delete_read_inbox_items_in_tx, inbox_event_payload,
     inbox_item_reachable_in_tx, inbox_unread_count_in_tx, inbox_unread_count_within_in_tx,
     list_inbox_in_tx, list_inbox_within_in_tx, make_preview, make_preview_within,
-    mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, workspaces_with_expired_inbox_items,
-    InboxChannel, InboxCursor, InboxFilter, InboxItemReadOutcome, InboxItemView, InboxMessage,
-    InboxPage, InboxQuoted, InboxReadAllOutcome, INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT,
-    INBOX_PREVIEW_CHARS, INBOX_READ_RETENTION_DAYS, INBOX_UNREAD_COUNT_CAP,
+    mark_inbox_item_read_in_tx, mark_inbox_read_all_in_tx, somebody_left_meanwhile,
+    workspaces_with_expired_inbox_items, InboxChannel, InboxCursor, InboxFilter,
+    InboxItemReadOutcome, InboxItemView, InboxMessage, InboxPage, InboxQuoted, InboxReadAllOutcome,
+    INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT, INBOX_PREVIEW_CHARS, INBOX_READ_RETENTION_DAYS,
+    INBOX_UNREAD_COUNT_CAP,
 };
 pub use interaction::{
     build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,
     build_reaction_payload, channel_pins, channel_reaction_snapshot, delete_message_in_tx,
     edit_message_in_tx, emit_message_edited_in_tx, is_own_live_message_in_tx, lock_message_in_tx,
     open_stream_message_for_run_in_tx, open_stream_run_id, opening_stream_props, set_pin_in_tx,
-    set_reaction_in_tx, set_reaction_within_in_tx, stream_message_body_in_tx,
-    take_down_message_in_tx, validate_reaction_emoji, DeletedMessage, EditedFrameRefs,
-    InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage, PinAction, PinDelta,
-    PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid, ReactionSnapshot,
-    StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT,
-    OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
+    set_reaction_in_tx, set_reaction_within_in_tx, stop_stream_in_tx, stop_stream_of_run_in_tx,
+    stream_message_body_in_tx, take_down_message_in_tx, validate_reaction_emoji, DeletedMessage,
+    EditedFrameRefs, InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage,
+    PinAction, PinDelta, PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid,
+    ReactionSnapshot, StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT,
+    MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
 };
 pub use main_agent::{main_agent_in_tx, set_main_agent_in_tx};
 pub use member_activity::{
@@ -422,16 +437,17 @@ pub use message::{
     list_thread_replies_within_floor, lock_channel_counter_in_tx, message_ids_in_thread_in_tx,
     message_ids_within_floor_in_tx, newest_channel_page_sql, parse_replies_cursor,
     patch_and_prune_message_props_in_tx, patch_message_props_in_tx,
-    redact_paged_messages_for_guest, redact_paged_messages_for_model, send_message,
-    send_message_in_tx, send_message_with_mentions_and_refs_in_tx,
+    redact_paged_messages_for_guest, redact_paged_messages_for_model, send_line_or_skip_in_tx,
+    send_message, send_message_in_tx, send_message_with_mentions_and_refs_in_tx,
     send_message_with_mentions_in_tx, send_message_with_mentions_via_in_tx, send_run_line_in_tx,
-    send_signed_message_in_tx, send_thread_notice_in_tx,
-    send_thread_notice_with_broadcast_body_in_tx, send_thread_notice_with_run_pictures_in_tx,
-    settle_hosted_seat_request_card_in_tx, thread_root_state_in_tx, validate_quote_target_in_tx,
-    validate_replies_root_in_tx, validate_thread_root_in_tx, BeforeBroadcastFuture,
-    ChannelPageReadFloor, HistoryCursor, MessageSignature, MessageType, NewMessage, PagedMessage,
-    QuoteTargetInvalid, QuotedMessage, RepliesCursorInvalid, SendExtras, SendRejected, SentMessage,
-    SentVia, StoredMessage, ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
+    send_run_line_or_skip_in_tx, send_signed_message_in_tx, send_thread_notice_in_tx,
+    send_thread_notice_or_skip_in_tx, send_thread_notice_with_broadcast_body_in_tx,
+    send_thread_notice_with_run_pictures_in_tx, settle_hosted_seat_request_card_in_tx,
+    thread_root_state_in_tx, validate_quote_target_in_tx, validate_replies_root_in_tx,
+    validate_thread_root_in_tx, BeforeBroadcastFuture, ChannelPageReadFloor, HistoryCursor,
+    MessageSignature, MessageType, NewMessage, PagedMessage, QuoteTargetInvalid, QuotedMessage,
+    RepliesCursorInvalid, SendExtras, SendRejected, SentMessage, SentVia, StoredMessage,
+    ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
     GUEST_CONNECTOR_NON_OWNER_NOTICE_BODY, GUEST_NON_OWNER_NOTICE_BODY, HISTORY_LIMIT_DEFAULT,
     HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX, SUBSCRIPTION_NOTICE_SOURCE,
     THREAD_SUMMARY_PARTICIPANTS,
@@ -471,10 +487,11 @@ pub use presence::{
 };
 pub use read_state::{
     build_read_state_payload, contains_mention, contains_mention_with_aliases, effective_cursor,
-    list_read_state, list_read_state_projection, mention_id_token, read_state_channel,
-    record_mentions_in_tx, speaks_to_another_in_tx, unread_count, update_read_cursor_in_tx,
-    update_read_cursor_with_intent_in_tx, MarkUnreadWrite, ReadCursorOutcome, ReadCursorUpdate,
-    ReadIntent, ReadState, ReadStateProjection, SpeaksToAnother, MENTION_PROPS_KEY,
+    first_called_in_tx, list_read_state, list_read_state_projection, mention_id_token,
+    read_state_channel, record_mentions_in_tx, speaks_to_another_in_tx, unread_count,
+    update_read_cursor_in_tx, update_read_cursor_with_intent_in_tx, MarkUnreadWrite,
+    ReadCursorOutcome, ReadCursorUpdate, ReadIntent, ReadState, ReadStateProjection,
+    SpeaksToAnother, MENTION_PROPS_KEY,
 };
 pub use refine::{
     harness_refine_client_msg_id, harness_refine_input_props, validate_harness_refine,

@@ -52,6 +52,7 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::channel_restriction::ChannelRestriction;
+use crate::dm_door::dm_unavailable_to_in_tx;
 use crate::identity::is_channel_member;
 use crate::message::{cent_channel, insert_message_ref_stubs, StoredMessage};
 use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
@@ -170,6 +171,10 @@ pub enum InteractionRefused {
     /// writes it — for anyone, the starter who authored it included.
     #[error("huddle records are written by the server")]
     HuddleRecordOwned,
+    /// Any other line of the server's (`type = 'system'`, ADR-0217 증보 2, #8126). It stands under the person or agent it is
+    /// about, and neither edit path writes it, for them included.
+    #[error("system messages are written by the server")]
+    SystemLineOwned,
     /// A fixed text the server wrote in a person's name (`message.sent_via = 'server_template'`,
     /// ADR-0222 증보 2026-12-14 H2, #7263) — the call that brings an agent added to a work item.
     /// No caller-typed text mixes into it, so neither edit path writes it, its nominal author
@@ -214,6 +219,10 @@ pub enum InteractionRefused {
     /// for edits, streamed slices and both reaction verbs.
     #[error("this channel is archived and takes no new writes")]
     ChannelArchived,
+    /// ADR-0241 D6 (#8175): the conversation takes nothing new ([`crate::dm_door`]). Judged where the archive is, and for a
+    /// pin that is put on. Deleting and taking a pin off stay open.
+    #[error("nothing new can be said in this conversation right now")]
+    DmUnavailable,
 }
 
 /// The row-locked message an interaction is about to act on (Swift
@@ -250,6 +259,11 @@ impl LockedMessage {
             && self.props_kind.as_deref() == Some(crate::huddle::HUDDLE_RECORD_KIND)
     }
 
+    /// A line of the server's, a huddle record among them ([`InteractionRefused::SystemLineOwned`]).
+    pub fn is_system_line(&self) -> bool {
+        self.message_type == crate::message::MessageType::System.as_db_label()
+    }
+
     /// Both halves of "deleted", because both are written and either alone is a
     /// half-tombstone: Swift's own guards read `state == "deleted" ||
     /// deletedAt != nil` every time.
@@ -262,9 +276,9 @@ impl LockedMessage {
     ///
     /// 1. authorship (`NotAuthorForEdit`, 403) — a non-author learns nothing about the message's
     ///    kind or tombstone state;
-    /// 2. server-owned body (`ApprovalCardOwned`, then `HuddleRecordOwned`, both 403) — checked
-    ///    before tombstone state so a deleted own approval card or huddle record keeps its
-    ///    ownership refusal;
+    /// 2. server-owned body (`ApprovalCardOwned`, then `HuddleRecordOwned`, then `SystemLineOwned`,
+    ///    all 403) — checked before tombstone state so a deleted own approval card, huddle record or
+    ///    system line keeps its ownership refusal;
     /// 3. tombstone (`EditDeleted`, 400).
     pub(crate) fn edit_refusal(&self, actor_member_id: Uuid) -> Option<InteractionRefused> {
         if self.author_member_id != actor_member_id {
@@ -275,6 +289,9 @@ impl LockedMessage {
         }
         if self.is_huddle_record() {
             return Some(InteractionRefused::HuddleRecordOwned);
+        }
+        if self.is_system_line() {
+            return Some(InteractionRefused::SystemLineOwned);
         }
         if self.is_deleted() {
             return Some(InteractionRefused::EditDeleted);
@@ -638,20 +655,59 @@ async fn lock_and_authorize(
 /// ADR-0229 R22 (#6666): [`lock_and_authorize`], then refuse when the message's channel is an
 /// archived public or private channel. The edit, the streamed slice and both reaction verbs come
 /// through here; delete and pin keep [`lock_and_authorize`] (not writes of something new).
-async fn lock_and_authorize_write(
+/// `true`: the channel is a DM, and the caller asks its door.
+async fn lock_and_authorize_unarchived(
     conn: &mut PgConnection,
     message_id: Uuid,
     actor_member_id: Uuid,
-) -> Result<Result<LockedMessage, InteractionRefused>, DbError> {
+) -> Result<Result<(LockedMessage, bool), InteractionRefused>, DbError> {
     let locked = match lock_and_authorize(&mut *conn, message_id, actor_member_id).await? {
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
-    if crate::archive_guard::channel_archived_key_share_in_tx(&mut *conn, locked.channel_id).await?
-    {
+    let door =
+        crate::archive_guard::channel_door_key_share_in_tx(&mut *conn, locked.channel_id).await?;
+    if door.archived {
         return Ok(Err(InteractionRefused::ChannelArchived));
     }
+    Ok(Ok((locked, door.dm)))
+}
+
+/// [`lock_and_authorize_unarchived`], then refuse in a DM that takes nothing new (ADR-0241 D6, #8175): other words in an old
+/// message, and a reaction to it, are something new.
+async fn lock_and_authorize_write(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<Result<LockedMessage, InteractionRefused>, DbError> {
+    let (locked, dm) =
+        match lock_and_authorize_unarchived(&mut *conn, message_id, actor_member_id).await? {
+            Ok(found) => found,
+            Err(refused) => return Ok(Err(refused)),
+        };
+    if dm
+        && dm_unavailable_to_in_tx(&mut *conn, workspace_id, locked.channel_id, actor_member_id)
+            .await?
+    {
+        return Ok(Err(InteractionRefused::DmUnavailable));
+    }
     Ok(Ok(locked))
+}
+
+/// Are these the words the message already has?
+async fn body_is_in_tx(
+    conn: &mut PgConnection,
+    message_id: Uuid,
+    body: &str,
+) -> Result<bool, DbError> {
+    let same: Option<bool> =
+        sqlx::query_scalar("SELECT body IS NOT DISTINCT FROM $2 FROM message WHERE id = $1")
+            .bind(message_id)
+            .bind(body)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(same.unwrap_or(false))
 }
 
 /// #7263 (ADR-0222 증보 2026-12-14 H2): a server template's body is the server's. Asked after
@@ -696,10 +752,13 @@ pub async fn edit_message_in_tx(
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
     }
-    let locked = match lock_and_authorize_write(&mut *conn, message_id, actor_member_id).await? {
-        Ok(locked) => locked,
-        Err(refused) => return Ok(Err(refused)),
-    };
+    let locked =
+        match lock_and_authorize_write(&mut *conn, workspace_id, message_id, actor_member_id)
+            .await?
+        {
+            Ok(locked) => locked,
+            Err(refused) => return Ok(Err(refused)),
+        };
     if let Some(refused) = locked.edit_refusal(actor_member_id) {
         return Ok(Err(refused));
     }
@@ -1182,10 +1241,19 @@ pub async fn stream_message_body_in_tx(
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
     }
-    let locked = match lock_and_authorize_write(&mut *conn, message_id, actor_member_id).await? {
-        Ok(locked) => locked,
-        Err(refused) => return Ok(Err(refused)),
-    };
+    let (locked, dm) =
+        match lock_and_authorize_unarchived(&mut *conn, message_id, actor_member_id).await? {
+            Ok(found) => found,
+            Err(refused) => return Ok(Err(refused)),
+        };
+    // ADR-0241 D6 (#8175): an answer that was growing when the conversation was shut stops with the words it has. The slice
+    // that closes it says nothing new and is let in; without it the message would be left writing for ever.
+    let shut = dm
+        && dm_unavailable_to_in_tx(&mut *conn, workspace_id, locked.channel_id, actor_member_id)
+            .await?;
+    if shut && !(edit.is_final && body_is_in_tx(&mut *conn, message_id, body).await?) {
+        return Ok(Err(InteractionRefused::DmUnavailable));
+    }
     if let Some(refused) = locked.edit_refusal(actor_member_id) {
         return Ok(Err(refused));
     }
@@ -1204,7 +1272,8 @@ pub async fn stream_message_body_in_tx(
     // Whether THIS write is the one that ends the stream's answer: decided here, under
     // the same lock, from the state it is about to end.
     let closes_the_stream = ends_the_answer(&edit, &stored_props);
-    if edit.rev <= stored_rev {
+    // Where nothing new is taken a line that is closed stays as it was closed: how it ended is not told anew either.
+    if edit.rev <= stored_rev || (shut && !stream_awaits_its_end(&stored_props)) {
         let Some(current) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
             return Ok(Err(InteractionRefused::NotFound));
         };
@@ -1273,7 +1342,9 @@ pub async fn stream_message_body_in_tx(
     // (`is_final: false`), a second final write at a higher revision, a final write on a
     // message that never streamed, and a provisional freeze all leave it false — and a stale
     // slice never reaches this line (it returned above).
-    if closes_the_stream {
+    //
+    // Nobody is woken for the end of an answer in a conversation that takes nothing new (#8175).
+    if closes_the_stream && !shut {
         let message = &projection.message;
         emit_stream_closed_push_candidate(
             &mut *conn,
@@ -1331,22 +1402,31 @@ pub async fn open_stream_message_for_run_in_tx(
     conn: &mut PgConnection,
     run_id: Uuid,
 ) -> Result<Option<OpenStreamMessage>, DbError> {
+    open_stream_message(conn, "run_id", run_id).await
+}
+
+/// [`open_stream_message_for_run_in_tx`] by `key`: the message's `run_id`, or its own `id`.
+async fn open_stream_message(
+    conn: &mut PgConnection,
+    key: &'static str,
+    value: Uuid,
+) -> Result<Option<OpenStreamMessage>, DbError> {
     /// `(id, channel_id, author_member_id, body, rev, provisional)` as Postgres hands it back.
     type OpenStreamRow = (Uuid, Uuid, Uuid, Option<String>, Option<i64>, bool);
 
-    let row: Option<OpenStreamRow> = sqlx::query_as(
+    let row: Option<OpenStreamRow> = sqlx::query_as(&format!(
         "SELECT id, channel_id, author_member_id, body, \
                 (props -> $2 ->> 'rev')::bigint, \
                 COALESCE((props -> $2 ->> 'provisional') = 'true', false) \
            FROM message \
-          WHERE run_id = $1 \
+          WHERE {key} = $1 \
             AND deleted_at IS NULL \
             AND ((props -> $2 ->> 'streaming') = 'true' \
                  OR (props -> $2 ->> 'provisional') = 'true') \
           ORDER BY seq \
-          LIMIT 1",
-    )
-    .bind(run_id)
+          LIMIT 1"
+    ))
+    .bind(value)
     .bind(STREAM_PROPS_KEY)
     .fetch_optional(&mut *conn)
     .await?;
@@ -1366,6 +1446,56 @@ pub async fn open_stream_message_for_run_in_tx(
         rev: rev.unwrap_or(0),
         provisional,
     }))
+}
+
+/// Stop what a run is writing in a conversation that takes nothing new (ADR-0241 D6, #8175): [`stop_stream_in_tx`] for the
+/// message it has open. In the caller's transaction, which ends the run: whoever sees the one sees the other. The run's row is
+/// locked before this is called.
+pub async fn stop_stream_of_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    refs_policy: EditedFrameRefs,
+) -> Result<Option<Uuid>, DbError> {
+    let Some(found) = open_stream_message_for_run_in_tx(&mut *conn, run_id).await? else {
+        return Ok(None);
+    };
+    stop_stream_in_tx(conn, workspace_id, found.message_id, refs_policy).await
+}
+
+/// Stop a message that is being written. The words it has stay, and it says no longer that more is coming. The message, or
+/// `None` where it was not being written.
+pub async fn stop_stream_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    refs_policy: EditedFrameRefs,
+) -> Result<Option<Uuid>, DbError> {
+    // A slice may be landing at this moment. With the row held, what it left is read.
+    lock_message_in_tx(&mut *conn, message_id).await?;
+    let Some(open) = open_stream_message(&mut *conn, "id", message_id).await? else {
+        return Ok(None);
+    };
+    let edit = StreamEdit {
+        rev: open.rev + 1,
+        is_final: true,
+        outcome: Some(StreamCloseOutcome::Cancelled),
+        provisional: false,
+        over_rest: false,
+        refuse_closed: false,
+    };
+    let stopped = stream_message_body_in_tx(
+        conn,
+        workspace_id,
+        open.message_id,
+        open.author_member_id,
+        &open.body,
+        edit,
+        refs_policy,
+    )
+    .await?;
+    // Refused: its writer is not in the conversation any more, or the message is gone. There is nothing to stop.
+    Ok(stopped.is_ok().then_some(open.message_id))
 }
 
 /// Outcome of [`delete_message_in_tx`].
@@ -1404,6 +1534,11 @@ pub async fn delete_message_in_tx(
     if locked.author_member_id != actor_member_id {
         return Ok(Err(InteractionRefused::NotAuthorForDelete));
     }
+    // A line of the server's is the server's to take away, whoever it is attributed to (ADR-0217). The record of a
+    // huddle stays the starter's to delete (#6262).
+    if locked.is_system_line() && !locked.is_huddle_record() {
+        return Ok(Err(InteractionRefused::SystemLineOwned));
+    }
 
     if locked.is_deleted() {
         let Some(message) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
@@ -1428,10 +1563,13 @@ pub async fn is_own_live_message_in_tx(
 ) -> Result<bool, DbError> {
     let own: Option<Uuid> = sqlx::query_scalar(
         "SELECT channel_id FROM message \
-          WHERE id = $1 AND author_member_id = $2 AND deleted_at IS NULL AND state <> 'deleted'",
+          WHERE id = $1 AND author_member_id = $2 \
+            AND (type <> 'system' OR props->>'kind' = $3) \
+            AND deleted_at IS NULL AND state <> 'deleted'",
     )
     .bind(message_id)
     .bind(actor_member_id)
+    .bind(crate::huddle::HUDDLE_RECORD_KIND)
     .fetch_optional(&mut *conn)
     .await?;
     match own {
@@ -1570,10 +1708,11 @@ pub async fn set_reaction_in_tx(
     emoji: &str,
     action: ReactionAction,
 ) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
-    let locked = match lock_and_authorize_write(&mut *conn, message_id, member_id).await? {
-        Ok(locked) => locked,
-        Err(refused) => return Ok(Err(refused)),
-    };
+    let locked =
+        match lock_and_authorize_write(&mut *conn, workspace_id, message_id, member_id).await? {
+            Ok(locked) => locked,
+            Err(refused) => return Ok(Err(refused)),
+        };
     if action == ReactionAction::Added && locked.is_deleted() {
         return Ok(Err(InteractionRefused::ReactDeleted));
     }
@@ -1935,6 +2074,15 @@ pub async fn set_pin_in_tx(
         Ok(locked) => locked,
         Err(refused) => return Ok(Err(refused)),
     };
+    // ADR-0241 D6 (#8175): a pin points everybody in the conversation at a line, so it is something new. Taking one off is not.
+    if action == PinAction::Pinned
+        && crate::archive_guard::channel_door_in_tx(&mut *conn, locked.channel_id)
+            .await?
+            .dm
+        && dm_unavailable_to_in_tx(&mut *conn, workspace_id, locked.channel_id, member_id).await?
+    {
+        return Ok(Err(InteractionRefused::DmUnavailable));
+    }
     if action == PinAction::Pinned && locked.is_deleted() {
         return Ok(Err(InteractionRefused::PinDeleted));
     }
@@ -2586,8 +2734,8 @@ mod tests {
         .is_deleted());
     }
 
-    /// #6436 — edit refusal order is authorship → server-owned (approval card, huddle record) →
-    /// deleted, shared by both ordinary and streaming edit paths.
+    /// #6436 — edit refusal order is authorship → server-owned (approval card, huddle record, any
+    /// other system line, #8126) → deleted, shared by both ordinary and streaming edit paths.
     #[test]
     fn edit_refusal_order_matches_approval_cards_and_keeps_non_authors_blind() {
         let author = Uuid::from_u128(5);
@@ -2613,6 +2761,17 @@ mod tests {
             state: "deleted".into(),
             deleted_at: DateTime::from_timestamp_millis(1),
             ..base.clone()
+        };
+        let system_line = LockedMessage {
+            message_type: "system".into(),
+            props_kind: Some("agent_invited".into()),
+            ..base.clone()
+        };
+        let deleted_system_line = LockedMessage {
+            state: "deleted".into(),
+            deleted_at: DateTime::from_timestamp_millis(1),
+            props_kind: None,
+            ..system_line.clone()
         };
         let text_with_huddle_kind = LockedMessage {
             message_type: "text".into(),
@@ -2642,6 +2801,16 @@ mod tests {
             deleted_huddle.edit_refusal(author),
             Some(InteractionRefused::HuddleRecordOwned)
         );
+        for line in [&system_line, &deleted_system_line] {
+            assert_eq!(
+                line.edit_refusal(author),
+                Some(InteractionRefused::SystemLineOwned)
+            );
+            assert_eq!(
+                line.edit_refusal(stranger),
+                Some(InteractionRefused::NotAuthorForEdit)
+            );
+        }
         assert_eq!(text_with_huddle_kind.edit_refusal(author), None);
         assert_eq!(
             deleted_text_with_huddle_kind.edit_refusal(author),
@@ -2661,6 +2830,7 @@ mod tests {
             InteractionRefused::EditDeleted,
             InteractionRefused::ApprovalCardOwned,
             InteractionRefused::HuddleRecordOwned,
+            InteractionRefused::SystemLineOwned,
             InteractionRefused::ReactDeleted,
             InteractionRefused::ReactionLimit,
             InteractionRefused::EmptyBody,

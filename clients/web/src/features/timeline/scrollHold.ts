@@ -477,9 +477,11 @@ export function holdScrollPosition(scroller: HTMLElement, options: ScrollHoldOpt
     anchor = wasAtBottom ? null : kept ? keep : readAnchor();
   };
   const place = (top: number) => {
+    const before = scroller.scrollTop;
     scroller.scrollTop = top;
     placed = scroller.scrollTop;
-    foldStill = 0;
+    // 바닥에 막혀 못 옮긴 것은 멎은 것이다. 움직인 것으로 치면 접힘이 기한(2초)까지 이어져, 그 사이에 온 새 글을 바닥에서 따라가지 않는다(#8126).
+    if (placed !== before) foldStill = 0;
   };
 
   /** 적어 둔 「보던 줄」을, 적은 뒤 scrollTop 이 옮겨진 만큼 옮긴 것: 스크롤은 줄을 그만큼 옮기는 것이 맞다. */

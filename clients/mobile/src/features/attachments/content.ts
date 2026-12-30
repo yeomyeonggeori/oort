@@ -1,9 +1,9 @@
-import { rotateAfterUnauthorized, type MessageAttachment } from '@momo/core/lib/api';
+import type { MessageAttachment } from '@momo/core/lib/api';
 import { sessionStamp } from '@momo/core/lib/sessionStamp';
 import { NetworkError } from '@momo/core/lib/http';
-import { apiBase, coreSession } from '@momo/core/runtime/host';
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
+import { bindSend, type BoundSend } from '../../session/boundSend';
 import { attachmentSizeMemory } from '../../storage/measureMemory';
 import type { BatchSaveItem, SaveFile } from './saveAttachment';
 
@@ -180,13 +180,13 @@ export function safeFileName(name: string): string {
   return cleaned === '' ? 'attachment' : cleaned.slice(0, 120);
 }
 
-/** 첨부 바이트의 주소. 영상 재생(`videoContent.ts`)이 같은 주소를 쓴다(#5208). */
-export function contentUrl(
+/** 첨부 바이트의 경로. 영상 재생(`videoContent.ts`)이 같은 경로를 쓴다(#5208). */
+export function contentPath(
   workspaceId: string,
   channelId: string,
   attachmentId: string,
 ): string {
-  return `${apiBase()}/v1/workspaces/${encodeURIComponent(
+  return `/v1/workspaces/${encodeURIComponent(
     workspaceId,
   )}/channels/${encodeURIComponent(channelId)}/attachments/${encodeURIComponent(
     attachmentId,
@@ -213,12 +213,6 @@ function destinationFor(attachment: Pick<MessageAttachment, 'id' | 'name'>): Fil
   return receivingFile(`${attachment.id}-${safeFileName(attachment.name)}`);
 }
 
-/** 지금 세션의 bearer 머리. 바이트를 받는 모든 길(내려받기·영상 포스터·영상 소스)이 이 한 곳에서 읽는다. */
-export function authHeaders(): Record<string, string> {
-  const token = coreSession().getAccessToken();
-  return token === null ? {} : { Authorization: `Bearer ${token}` };
-}
-
 function isUnauthorized(error: unknown): boolean {
   // 서버에 닿지 못한 실패(코어 `rotateAfterUnauthorized` 가 던지는 연결 오류)는 문구가 무엇이든
   // 인가 판정이 아니다. 아래 정규식은 메시지를 읽으므로, 그 문구가 훗날 바뀌어 401 처럼
@@ -230,16 +224,17 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 async function streamToFile(
-  url: string,
+  send: BoundSend,
+  path: string,
   destination: File,
   onProgress?: (progress: number | null) => void,
 ): Promise<File> {
   const generation = contentGeneration;
   const downloaded = await File.downloadFileAsync(
-    url,
+    send.url(path),
     destination,
     {
-      headers: authHeaders(),
+      headers: send.headers(),
       idempotent: true,
       onProgress: ({ bytesWritten, totalBytes }) => {
         onProgress?.(
@@ -255,45 +250,42 @@ async function streamToFile(
 }
 
 /**
- * 한 주소의 바이트를 앱 캐시 파일로 받는다. 401 은 코어의 단 한 번의 회전(`rotateAfterUnauthorized`) 뒤 한 번 더 시도하고, 실패하면
+ * 한 경로의 바이트를 앱 캐시 파일로 받는다. 401 은 코어의 단 한 번의 회전(`rotateAfterUnauthorized`) 뒤 한 번 더 시도하고, 실패하면
  * 반쯤 쓰인 파일을 지우며, 끝내 401 이면 세션 만료를 선언한다. 사진 미리보기·공유시트·영상 포스터(`videoContent.ts`)가 같은 길이다 —
  * 같은 규칙을 두 번 적지 않는다(#5208 에서 `downloadAttachmentFile` 안의 본문을 그대로 옮겼다).
+ *
+ * 주소가 아니라 경로를 받는다(#4289): 서버는 부른 그 자리의 계정 것 하나뿐이라, 토큰이 다른 곳으로 갈 길이 없다.
  */
 export async function fetchToFile(
-  url: string,
+  path: string,
   destination: File,
   onProgress?: (progress: number | null) => void,
   signal?: AbortSignal,
 ): Promise<File> {
   if (signal?.aborted) throw new Error('batch-aborted');
-  // 다시 받을 때는 처음 받은 세션으로만(#5816).
-  const sentAs = sessionStamp();
+  // 받기도, 다시 받기도, 만료를 알리는 것도 부른 그 자리의 계정으로만(#5816, #4289).
+  const send = bindSend();
   try {
     try {
-      const file = await streamToFile(url, destination, onProgress);
+      const file = await streamToFile(send, path, destination, onProgress);
       if (signal?.aborted) throw new Error('batch-aborted');
       return file;
     } catch (error: unknown) {
       if (signal?.aborted) throw new Error('batch-aborted');
-      if (
-        !isUnauthorized(error) ||
-        coreSession().getRefreshToken() === null
-      ) {
-        throw error;
-      }
+      if (!isUnauthorized(error)) throw error;
       // 회전이 어떻게 끝났는지 읽는 규칙은 코어의 것이다(#3997): 거절이면 `false` 라서
       // 원래의 401 이 바깥 catch 로 가 선언되고, 서버에 닿지 못했으면 코어가 연결
       // 오류를 던진다. 그 문구는 401 로 읽히지 않으므로 바깥 catch 가 선언하지 않고,
       // 이 다운로드만 실패한다(다음 요청이 다시 갱신한다).
-      if (!(await rotateAfterUnauthorized(sentAs))) throw error;
+      if (!(await send.revive())) throw error;
       if (signal?.aborted) throw new Error('batch-aborted');
-      const retried = await streamToFile(url, destination, onProgress);
+      const retried = await streamToFile(send, path, destination, onProgress);
       if (signal?.aborted) throw new Error('batch-aborted');
       return retried;
     }
   } catch (error: unknown) {
     if (destination.exists) destination.delete();
-    if (!signal?.aborted && isUnauthorized(error)) coreSession().markAuthExpired();
+    if (!signal?.aborted && isUnauthorized(error)) send.expire();
     throw error;
   }
 }
@@ -365,7 +357,7 @@ export async function downloadAttachmentFile(
   const generation = contentGeneration;
   const channelGen = channelGenerations.get(prefix) ?? 0;
   const request: Promise<File> = fetchToFile(
-    contentUrl(workspaceId, channelId, attachment.id),
+    contentPath(workspaceId, channelId, attachment.id),
     destination,
     progress => {
       for (const listener of listeners) listener(progress);
@@ -404,7 +396,7 @@ export async function downloadAttachmentFileFresh(
   const generation = contentGeneration;
   const channelGen = channelGenerations.get(prefix) ?? 0;
   try {
-    const file = await fetchToFile(contentUrl(workspaceId, channelId, attachment.id), destinationFor(attachment), onProgress, signal);
+    const file = await fetchToFile(contentPath(workspaceId, channelId, attachment.id), destinationFor(attachment), onProgress, signal);
     if (signal?.aborted) { if (file.exists) file.delete(); throw new Error('batch-aborted'); }
     if (generation === contentGeneration && (channelGenerations.get(prefix) ?? 0) === channelGen) {
       cached.set(key, file);

@@ -19,8 +19,15 @@ import {
   DEV_REVEAL_TOOLS,
   devGuideForTool,
   formatDevGuidePrompt,
+  PROJECT_CLI_ADD_COMMANDS,
   type DevGuideTool,
 } from "./devAccessGuide";
+
+// 이 패키지의 `tsc`에는 Node의 타입이 없다(`linkDiagnostics.server.test.ts`와 같은 길).
+const nodeModule = <T>(name: string) => import(/* @vite-ignore */ name) as Promise<T>;
+const { readFileSync } = await nodeModule<{ readFileSync(path: URL, encoding: "utf8"): string }>("node:fs");
+// eslint-disable-next-line no-restricted-syntax
+const DOCS = new URL("../../../../../clients/site/docs/", (import.meta as unknown as { url: string }).url);
 
 const ORIGIN = "https://oort.example.com";
 
@@ -145,6 +152,45 @@ describe("coding-tool connection guide (#7457)", () => {
     expect(grok.status).toBe("unverified");
     expect(grok.cliGuide).toBeNull();
     expect(grok.envGuide).toBeNull();
+  });
+
+  // ADR-0216 D35 (#8080): `oort mcp` alone opens the attached folder's connection only. A guide that forgets the flag would
+  // leave the tool with nothing, and one that adds it to a project's connection would tell people to open more than they asked.
+  it("names the tool in every entry, says --anywhere for the one login, and never for a project's connection", () => {
+    expect(PROJECT_CLI_ADD_COMMANDS).toEqual({
+      claude_code: "claude mcp add --scope user oort -- oort mcp --tool claude_code",
+      codex: "codex mcp add oort -- oort mcp --tool codex",
+      antigravity: "agy mcp add oort oort mcp --tool antigravity",
+    });
+    const ko = createLocaleService({ ...resolveLocaleContext("ko-KR", { languages: ["ko-KR"] }), catalog: koCatalog });
+    for (const tool of ["claude_code", "codex", "antigravity"] as const) {
+      const words = (project: boolean) => {
+        const cli = devGuideForTool(tool, ORIGIN, { cliVerified: true, project }).cliGuide!;
+        return { ...cli, asked: ko.formatMessage(cli.prompt.key, cli.prompt.values as never) };
+      };
+      const wide = words(false);
+      expect(wide.addCommand).toBe(`${PROJECT_CLI_ADD_COMMANDS[tool]} --anywhere`);
+      expect(wide.loginCommand).toBe(`oort login --server ${ORIGIN}`);
+      expect(wide.asked).toContain(wide.addCommand);
+      const project = words(true);
+      expect(project.addCommand).toBe(PROJECT_CLI_ADD_COMMANDS[tool]);
+      expect(project.loginCommand).toBe(`read -rs OORT_TOKEN && printf '%s' "$OORT_TOKEN" | oort login --here --server ${ORIGIN} --with-token`);
+      expect(project.loginLabelKey).toBe("auth.devAccessProject.login");
+      expect(project.asked).toContain(`${project.addCommand}\n`);
+      expect([project.addCommand, project.loginCommand, project.asked].join("\n")).not.toContain("--anywhere");
+    }
+  });
+
+  it("says the same in the public guide, in both languages", () => {
+    for (const [lang, server, catalog] of [["ko", "<서버 주소>", koCatalog], ["en", "<server-url>", enCatalog]] as const) {
+      const doc = readFileSync(new URL(`${lang}/coding-tools.md`, DOCS), "utf8");
+      const lines = doc.split("\n");
+      for (const command of [...Object.values(CONFIRMED_CLI_ADD_COMMANDS), PROJECT_CLI_ADD_COMMANDS.claude_code, PROJECT_CLI_ADD_COMMANDS.codex]) expect(lines, lang).toContain(command);
+      // An entry without its tool is what an `oort` of before did.
+      expect(lines.filter((line) => /-- oort mcp$|oort oort mcp$/.test(line)), lang).toEqual([]);
+      const service = createLocaleService({ ...resolveLocaleContext(lang === "ko" ? "ko-KR" : "en-US", { languages: [lang] }), catalog });
+      for (const mode of ["with_cli", "without_cli"] as const) expect(doc, `${lang} ${mode}`).toContain(formatDevGuidePrompt(service.formatMessage, mode, server));
+    }
   });
 
   it("rejects unsafe, relative, or non-loopback HTTP server origins (negative control)", () => {

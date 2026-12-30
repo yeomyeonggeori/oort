@@ -1,4 +1,8 @@
 {
+  "workspace.add.title": "Ajouter un espace de travail",
+  "workspace.add.createTitle": "Créer un espace de travail",
+  "workspace.add.joinTitle": "Rejoindre avec une invitation",
+  "workspace.add.joinField": "Adresse ou lien d’invitation",
   "workspace.rail.reauthLabel": "{name}, reconnexion requise",
   "workspace.rail.switchingLabel": "{name}, changement en cours",
   "workspace.switch.loading": "Changement d'espace de travail",
@@ -12,6 +16,7 @@
   "workspace.switch.reauthReplaceBlocked": "Un autre compte est déjà connecté à cet espace de travail. Connectez-vous avec le compte d'origine.",
   "workspace.switch.reauthSlotsFull": "Cet appareil peut enregistrer jusqu'à 9 espaces de travail connectés.",
   "workspace.switch.dismiss": "Fermer",
+  "workspace.add.signInExample": "ex. : my-team",
   "workspace.add.signInTitle": "J'ai déjà un compte",
   "workspace.add.signInLead": "Connectez-vous avec le nom de l'espace de travail, votre e-mail et votre mot de passe. Votre espace de travail actuel reste tel quel.",
   "workspace.add.accountBody": "{server} · Votre espace de travail actuel reste connecté.",
@@ -31,6 +36,11 @@
   "workspace.add.linkBody": "Vous avez ouvert un lien. Rien n'est ajouté ni changé tant que vous ne choisissez pas « Continuer ».",
   "workspace.add.linkTargetInvite": "Un lien d'invitation pour {server}.",
   "workspace.add.linkTargetServer": "L'adresse de {server}.",
+  "workspace.create.operatorOnly": "Seul l’opérateur de ce serveur peut créer un espace de travail.",
+  "workspace.menu.fallbackTitle": "Espace de travail",
+  "workspace.create.nameLabel": "Nom",
+  "workspace.create.submit": "Créer l’espace de travail",
+  "workspace.menu.phoneHeading": "Espace de travail {name}",
   "workspace.rail.menuLabel": "Menu de {name}",
   "workspace.rail.signOutOf": "Se déconnecter de {name}",
   "workspace.rail.addressCopied": "Adresse du serveur de {name} copiée",
@@ -107,5 +117,6 @@
   "workspace.delegate.failInvalid": "Le serveur n’a pas accepté la saisie. Vérifiez le titre et la description, puis réessayez.",
   "workspace.delegate.failSignedOut": "Votre session a expiré. Reconnectez-vous, puis confiez le travail.",
   "workspace.delegate.failTooMany": "Trop de demandes. Réessayez dans un instant.",
-  "workspace.delegate.failServer": "Un problème est survenu sur le serveur. Nous ne savons pas si la demande est arrivée. Renvoyer le même contenu ne compte qu’une fois."
+  "workspace.delegate.failServer": "Un problème est survenu sur le serveur. Nous ne savons pas si la demande est arrivée. Renvoyer le même contenu ne compte qu’une fois.",
+  "workspace.directory.withAgents": "{name}, avec {agents}"
 }

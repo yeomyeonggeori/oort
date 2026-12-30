@@ -1,0 +1,5 @@
+# dm-speaker-lockdown (#8097; ADR-0217 증보 3): momo_app chooses who answers without being called (no DELETE), momo_worker
+# reads it. Every other role holds nothing.
+dm_speaker
+allow dm_speaker momo_app SELECT,INSERT,UPDATE
+allow dm_speaker momo_worker SELECT

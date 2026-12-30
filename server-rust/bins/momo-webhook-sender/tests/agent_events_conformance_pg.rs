@@ -16,10 +16,13 @@
 //! the seam hands the transport the vetted address, and these tests assert that address and the
 //! resolver call count.
 
+#[path = "../../momo-server/tests/agent_port_events/signing.rs"]
+mod signing;
+
 use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use momo_db::sqlx;
@@ -35,15 +38,12 @@ use momo_webhook_sender::agent_events::{
     EventSenderConfig, EventSignalWorker, EventTransport, TransportAnswer,
 };
 use serde_json::Value;
+use signing::{signing_secret, KEY, SECRET};
 use uuid::Uuid;
 
 const MASTER_KEY: &str = "agent-events-conformance-master-key";
-/// `whsec_` + base64 of 32 bytes of 7.
-const SECRET: &str = "whsec_BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
-const KEY: [u8; 32] = [7u8; 32];
-/// The secret a host changes to: `whsec_` + base64 of 32 bytes of 8.
-const NEXT_SECRET: &str = "whsec_CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=";
 const NEXT_KEY: [u8; 32] = [8u8; 32];
+static NEXT_SECRET: LazyLock<String> = LazyLock::new(|| signing_secret(NEXT_KEY));
 const RECEIVER_HOST: &str = "receiver.example.com";
 const CALLBACK: &str = "https://receiver.example.com/oort/events";
 const PUBLIC_IP: IpAddr = IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34));
@@ -291,6 +291,11 @@ async fn seed(su: &PgPool, app: &PgPool) -> Fixture {
         .execute(su)
         .await
         .expect("workspace");
+    seed_in(su, app, workspace).await
+}
+
+/// One more connection, with an agent, an owner and a channel of its own, in a workspace that exists.
+async fn seed_in(su: &PgPool, app: &PgPool, workspace: Uuid) -> Fixture {
     let human = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO member(id, workspace_id, kind, display_name, handle) \
@@ -351,9 +356,10 @@ async fn seed(su: &PgPool, app: &PgPool) -> Fixture {
     .await
     .expect("profile");
     let channel = Uuid::new_v4();
-    sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1,$2,'public','ev')")
+    sqlx::query("INSERT INTO channel(id, workspace_id, kind, name) VALUES($1,$2,'public',$3)")
         .bind(channel)
         .bind(workspace)
+        .bind(format!("ev-{}", channel.simple()))
         .execute(su)
         .await
         .expect("channel");
@@ -517,7 +523,7 @@ async fn count_attempt(app: &PgPool, f: &Fixture) -> bool {
 }
 
 async fn begin(app: &PgPool, f: &Fixture, url: &str) -> BeginSubscribe {
-    begin_with(app, f, url, SECRET).await
+    begin_with(app, f, url, &SECRET).await
 }
 
 async fn begin_with(app: &PgPool, f: &Fixture, url: &str, secret: &'static str) -> BeginSubscribe {
@@ -560,7 +566,7 @@ async fn finish(
 }
 
 async fn subscribe(app: &PgPool, f: &Fixture, w: &Worker, url: &str) -> Result<Subscribed, String> {
-    subscribe_with(app, f, w, url, SECRET).await
+    subscribe_with(app, f, w, url, &SECRET).await
 }
 
 /// The api's subscribe call end to end, with the sender's drain standing in for the wait: door →
@@ -782,7 +788,7 @@ async fn reinsert_subscription(su: &PgPool, f: &Fixture, subscription_id: &str) 
         "drop row",
     )
     .await;
-    let sealed = events::seal_signing_secret(SECRET, MASTER_KEY).expect("seal");
+    let sealed = events::seal_signing_secret(&SECRET, MASTER_KEY).expect("seal");
     let seq = inbox_seq(su, f).await;
     sqlx::query(
         "INSERT INTO agent_port_event_subscription \
@@ -1194,7 +1200,7 @@ async fn ev_t5_a_subscribe_call_that_comes_back_while_its_connection_ends_makes_
     let (su, app, _) = pools().await;
     let f = seed(&su, &app).await;
     let BeginSubscribe::Verifying { verification_id } =
-        begin_with(&app, &f, CALLBACK, SECRET).await
+        begin_with(&app, &f, CALLBACK, &SECRET).await
     else {
         panic!("verified before it stands");
     };
@@ -1645,7 +1651,7 @@ async fn ev_t13_a_changed_secret_keeps_the_id_and_a_changed_address_does_not() {
     let w = worker(&relay, &receiver, &resolver, true);
     let first = subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
 
-    let rotated = subscribe_with(&app, &f, &w, CALLBACK, NEXT_SECRET)
+    let rotated = subscribe_with(&app, &f, &w, CALLBACK, &NEXT_SECRET)
         .await
         .expect("verified with the next secret");
     assert_eq!(rotated.subscription_id, first.subscription_id);
@@ -1662,7 +1668,7 @@ async fn ev_t13_a_changed_secret_keeps_the_id_and_a_changed_address_does_not() {
         assert!(signed.signed_by(&NEXT_KEY));
     }
 
-    let moved = subscribe_with(&app, &f, &w, ELSEWHERE, NEXT_SECRET)
+    let moved = subscribe_with(&app, &f, &w, ELSEWHERE, &NEXT_SECRET)
         .await
         .expect("verified at the other address");
     assert_ne!(moved.subscription_id, first.subscription_id);
@@ -1688,10 +1694,11 @@ async fn end_lines(su: &PgPool, f: &Fixture) -> Vec<(String, Option<Uuid>, Value
 /// EV-T13 · EV4 (ADR-0162 증보 21 DP6): the row of an ended subscription is gone, and its id is not.
 /// The same connection subscribing again with the same address is checked under the id the receiver
 /// filed its secret under, whichever way the subscription ended: unsubscribed, run out, answered
-/// `410`, switched off. Another address, and another connection with the same address, have other
-/// ids. EV10: each end the host did not ask for left one line that names the host and says why. RED:
-/// a random id in `begin_subscribe_in_tx`; an id derived without the address or without the
-/// connection; `delete_expired_subscriptions` or `set_workspace_switch_in_tx` without its line.
+/// `410`, switched off. Another address, and another connection of the same workspace with the same
+/// address, have other ids. EV10: each end the host did not ask for left one line that names the host
+/// and says why. RED: a random id in `begin_subscribe_in_tx`; an id derived without the address or
+/// without the connection; `delete_expired_subscriptions` or `set_workspace_switch_in_tx` without its
+/// line.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone() {
@@ -1758,7 +1765,15 @@ async fn ev_t13_the_same_address_has_the_same_id_after_the_subscription_is_gone(
         let moved = subscribe(&app, &f, &w, ELSEWHERE).await.expect("moved");
         let back = subscribe(&app, &f, &w, CALLBACK).await.expect("back");
         assert_eq!(back.subscription_id, first.subscription_id, "{end}");
-        seen.extend([first.subscription_id, moved.subscription_id]);
+        let next_to_it = seed_in(&su, &app, ws).await;
+        let other = subscribe(&app, &next_to_it, &w, CALLBACK)
+            .await
+            .expect("other");
+        seen.extend([
+            first.subscription_id,
+            moved.subscription_id,
+            other.subscription_id,
+        ]);
     }
     let all = seen.len();
     seen.sort();
@@ -1781,7 +1796,7 @@ async fn ev_t13_a_signal_due_while_a_changed_secret_is_checked_waits_for_the_che
     let first = subscribe(&app, &f, &w, CALLBACK).await.expect("subscribed");
 
     append_job(&su, &f).await;
-    let rotated = subscribe_with(&app, &f, &w, CALLBACK, NEXT_SECRET)
+    let rotated = subscribe_with(&app, &f, &w, CALLBACK, &NEXT_SECRET)
         .await
         .expect("verified with the next secret");
     assert_eq!(rotated.subscription_id, first.subscription_id);
@@ -1803,7 +1818,7 @@ async fn ev_t13_a_signal_due_while_a_changed_secret_is_checked_waits_for_the_che
     append_job(&su, &f).await;
     receiver.then(Answer::WrongEcho);
     assert_eq!(
-        subscribe_with(&app, &f, &w, CALLBACK, SECRET).await,
+        subscribe_with(&app, &f, &w, CALLBACK, &SECRET).await,
         Err("challenge_failed".to_string())
     );
     assert_eq!(receiver.deliveries().len(), 1, "held during the check");
@@ -1814,7 +1829,7 @@ async fn ev_t13_a_signal_due_while_a_changed_secret_is_checked_waits_for_the_che
     rewind_window(&su, &f).await;
     append_job(&su, &f).await;
     assert!(matches!(
-        begin_with(&app, &f, CALLBACK, SECRET).await,
+        begin_with(&app, &f, CALLBACK, &SECRET).await,
         BeginSubscribe::Verifying { .. }
     ));
     assert_eq!(w.drain_once().await.expect("under way").sent, 0);
@@ -1877,7 +1892,7 @@ impl EventTransport for SubscribesMeanwhile {
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn ev_t13_a_delivery_under_way_does_not_touch_the_subscription_whose_secret_changed() {
-    a_delivery_under_way_belongs_to_what_it_left_for(false, NEXT_SECRET, &NEXT_KEY).await;
+    a_delivery_under_way_belongs_to_what_it_left_for(false, &NEXT_SECRET, &NEXT_KEY).await;
 }
 
 /// The same of a subscription that ended meanwhile and was made again with the very secret it had:
@@ -1887,7 +1902,7 @@ async fn ev_t13_a_delivery_under_way_does_not_touch_the_subscription_whose_secre
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn ev_t13_a_delivery_under_way_does_not_touch_the_subscription_made_again_after_the_end() {
-    a_delivery_under_way_belongs_to_what_it_left_for(true, SECRET, &KEY).await;
+    a_delivery_under_way_belongs_to_what_it_left_for(true, &SECRET, &KEY).await;
 }
 
 async fn a_delivery_under_way_belongs_to_what_it_left_for(
@@ -1961,7 +1976,11 @@ async fn ev_t15_a_new_secret_at_every_early_refresh_never_reaches_the_verificati
     let halfway = granted / 2;
     let rounds = 3 * 60 * 60 / halfway;
     for round in 0..rounds {
-        let secret = if round % 2 == 0 { SECRET } else { NEXT_SECRET };
+        let secret = if round % 2 == 0 {
+            &SECRET
+        } else {
+            &NEXT_SECRET
+        };
         assert!(!count_attempt(&app, &f).await, "round {round}: capped");
         let verification_id = match begin_lasting(&app, &f, CALLBACK, secret, granted).await {
             BeginSubscribe::Verifying { verification_id } => verification_id,
@@ -2046,7 +2065,7 @@ async fn ev_t13_a_subscription_past_its_end_is_checked_again_before_it_resumes()
     // The end comes while the next secret is being checked. The call takes the place of the row before
     // the sweep gets there, and what the sweep then finds has not ended.
     let BeginSubscribe::Verifying { verification_id } =
-        begin_with(&app, &f, CALLBACK, NEXT_SECRET).await
+        begin_with(&app, &f, CALLBACK, &NEXT_SECRET).await
     else {
         panic!("a changed secret is verified");
     };

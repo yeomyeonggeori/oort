@@ -1197,6 +1197,54 @@ export const catalog: MessageCatalog = {
       "value": "읽기 + 보내기"
     }
   ],
+  "auth.devAccessProject.login": [
+    {
+      "type": 0,
+      "value": "저장소의 맨 위 폴더에서 로그인"
+    }
+  ],
+  "auth.devAccessProject.promptWithCli": [
+    {
+      "type": 0,
+      "value": "oort(우리 팀 메신저)를 이 저장소에 연결해 줘. 아래 차례대로 하고, 한 단계라도 실패하면 거기서 멈추고 무엇이 실패했는지만 알려 줘.\n\n지킬 것\n- 토큰이나 비밀번호를 나에게 묻지 마. 화면, 파일, 명령 인자에 적지도 마. 로그인은 내가 직접 해.\n- 도구의 설정 파일을 직접 고치지 말고, 이 도구의 공식 명령만 써.\n- oort라는 이름의 MCP 항목이 이미 있으면 덮어쓰지 말고 거기서 멈춰서 나에게 물어봐.\n- 한 단계라도 실패하면 바로 멈추고 실패한 이유만 알려 줘.\n\n차례\n1. oort --version으로 명령줄 도구가 있는지 확인해. 없으면 거기서 멈추고 oort 명령줄 도구가 아직 설치되지 않았다고 알려 줘.\n2. oort attached로 이 저장소가 붙어 있는지 확인해. 없으면 거기서 멈추고, 저장소의 맨 위 폴더에서 oort login --here로 먼저 붙여야 한다고 알려 줘.\n3. 이 도구의 공식 MCP 목록 명령(claude mcp list, codex mcp list, agy mcp list)으로 oort 항목이 이미 있는지 먼저 확인해. 이미 있으면 덮어쓰지 말고 멈춰서 나에게 물어봐.\n4. oort 항목이 없으면 이 도구에 맞는 공식 명령 한 줄로 더해. 아래에 없는 도구는 아직 안내하지 않으니 멈추고 알려 줘.\n   - Claude Code: "
+    },
+    {
+      "type": 1,
+      "value": "claudeAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Codex CLI: "
+    },
+    {
+      "type": 1,
+      "value": "codexAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n   - Antigravity: "
+    },
+    {
+      "type": 1,
+      "value": "antigravityAddCommand"
+    },
+    {
+      "type": 0,
+      "value": "\n5. 이 저장소에서 연 새 세션에서 oort_me_work_list 도구를 불러 연결을 확인하고, 어느 프로젝트의 업무가 보이는지 한 줄로 알려 줘."
+    }
+  ],
+  "auth.devAccessProject.title": [
+    {
+      "type": 0,
+      "value": "저장소에 붙이기"
+    }
+  ],
+  "auth.devAccessProject.use": [
+    {
+      "type": 0,
+      "value": "그 폴더에서 이렇게 써요."
+    }
+  ],
   "auth.devAccessRestriction.help": [
     {
       "type": 0,

@@ -52,6 +52,7 @@ use crate::classification::{
 use crate::mention::resolve_agent_model;
 use crate::provisioning::ModelSource;
 use crate::subscription::SubscriptionHarness;
+use crate::teammate_call::TEAMMATES_OPEN_SQL;
 
 /// Audit action when a workspace admin grants team memory reading to an agent (R55).
 pub const AUDIT_AGENT_TEAM_MEMORY_GRANTED: &str = "memory.agent_grant.granted";
@@ -1518,28 +1519,7 @@ async fn load_views_with_policy_in_tx(
                   AS server_teammates_open, \
                 (a.personal_external_owner_id IS NOT NULL) AS has_personal_external_owner, \
                 (a.connector_owner_human_id IS NOT NULL) AS has_connector_owner, \
-                ( \
-                  EXISTS ( \
-                    SELECT 1 \
-                      FROM hosted_channel_call_policy hcp \
-                      JOIN hosted_agent_connection hc \
-                        ON hc.workspace_id = hcp.workspace_id \
-                       AND hc.agent_member_id = hcp.agent_member_id \
-                       AND hc.status = 'active' \
-                     WHERE hcp.workspace_id = m.workspace_id \
-                       AND hcp.agent_member_id = m.id \
-                       AND hcp.value IN ('teammates', 'confirm_first') \
-                       AND hcp.channel_id = ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
-                  ) \
-                  OR EXISTS ( \
-                    SELECT 1 \
-                      FROM hosted_agent_connection hc \
-                     WHERE hc.workspace_id = m.workspace_id \
-                       AND hc.agent_member_id = m.id \
-                       AND hc.status = 'active' \
-                       AND cardinality(hc.approved_dm_channel_ids) > 0 \
-                  ) \
-                ) AS personal_external_teammates_open, \
+                {TEAMMATES_OPEN_SQL} AS personal_external_teammates_open, \
                 (op_pin.agent_member_id IS NOT NULL) AS has_operator_env_pin, \
                 op_pin.model_provider AS hermes_pin_model_provider, \
                 op_pin.model_id AS hermes_pin_model_id, \

@@ -42,7 +42,7 @@ export const catalog: MessageCatalog = {
   "teamAi.delegation.reasonAmbiguous": [
     {
       "type": 0,
-      "value": "More than one Hermes is connected, so the helper cannot tell which one to use."
+      "value": "More than one Hermes is connected, so there is no telling which one to use."
     }
   ],
   "teamAi.delegation.reasonCeilingUnset": [
@@ -327,10 +327,16 @@ export const catalog: MessageCatalog = {
       "value": "This name cannot be used as a call name."
     }
   ],
+  "teamAi.helper.defaultName": [
+    {
+      "type": 0,
+      "value": "Cometto"
+    }
+  ],
   "teamAi.helper.description": [
     {
       "type": 0,
-      "value": "Set the helper name and what it can do."
+      "value": "Set the name and what it can do."
     }
   ],
   "teamAi.helper.nameErrorForbidden": [
@@ -372,7 +378,7 @@ export const catalog: MessageCatalog = {
   "teamAi.helper.nameLabel": [
     {
       "type": 0,
-      "value": "Helper name"
+      "value": "Name"
     }
   ],
   "teamAi.helper.nameSave": [
@@ -396,7 +402,7 @@ export const catalog: MessageCatalog = {
   "teamAi.helper.rolesForbidden": [
     {
       "type": 0,
-      "value": "Only an owner or admin can change what the helper does."
+      "value": "Only an owner or admin can change what it does."
     }
   ],
   "teamAi.helper.rolesHeading": [
@@ -408,7 +414,27 @@ export const catalog: MessageCatalog = {
   "teamAi.helper.rolesHint": [
     {
       "type": 0,
-      "value": "When off, the helper does not do that. Only admins turn these on or off."
+      "value": "When off, "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " does not do that. Only admins turn these on or off."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "teamAi.helper.rolesMemoryOff": [
@@ -426,7 +452,7 @@ export const catalog: MessageCatalog = {
   "teamAi.helper.rolesSaveFailed": [
     {
       "type": 0,
-      "value": "Could not change what the helper does. Check your connection and try again."
+      "value": "Could not change what it does. Check your connection and try again."
     }
   ],
   "teamAi.nextStep.privateChannel": [
@@ -442,19 +468,13 @@ export const catalog: MessageCatalog = {
   "teamAi.phone.loadFailed": [
     {
       "type": 0,
-      "value": "Could not load helper settings."
+      "value": "Could not load settings."
     }
   ],
   "teamAi.phone.loading": [
     {
       "type": 0,
-      "value": "Loading helper settings."
-    }
-  ],
-  "teamAi.phone.rowTitle": [
-    {
-      "type": 0,
-      "value": "Helper"
+      "value": "Loading settings."
     }
   ],
   "teamAi.roles.alwaysOn": [
@@ -478,7 +498,7 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.codeHint": [
     {
       "type": 0,
-      "value": "Prefills a work request card for code tasks. The helper does not run code itself."
+      "value": "Prefills a work request card for code tasks. It does not run code itself."
     }
   ],
   "teamAi.roles.codeName": [
@@ -550,25 +570,105 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeBoth": [
     {
       "type": 0,
-      "value": "Turning on Files and Memory sends the content of attachments the helper reads and team memory it finds to the AI company that issued the team key."
+      "value": "Turning on Files and Memory sends the content of attachments "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " reads and team memory it finds to the AI company that issued the team key."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "teamAi.roles.noticeFiles": [
     {
       "type": 0,
-      "value": "Turning on Files sends the content of attachments the helper reads to the AI company that issued the team key."
+      "value": "Turning on Files sends the content of attachments "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " reads to the AI company that issued the team key."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "teamAi.roles.noticeHermes": [
     {
       "type": 0,
-      "value": "Turning on Hermes help sends the request sentence the helper hands over to the AI company Hermes uses (OpenAI or others). A request for an app icon is passed on exactly as it was written. Hermes keeps the request sentence and its result in its own record (state.db). The server operator, not oort, decides how long they are kept and when they are deleted."
+      "value": "Turning on Hermes help sends the request sentence "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " hands over to the AI company Hermes uses (OpenAI or others). A request for an app icon is passed on exactly as it was written. Hermes keeps the request sentence and its result in its own record (state.db). The server operator, not oort, decides how long they are kept and when they are deleted."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "teamAi.roles.noticeMemory": [
     {
       "type": 0,
-      "value": "Turning on Memory sends the content of team memory the helper finds to the AI company that issued the team key."
+      "value": "Turning on Memory sends the content of team memory "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " finds to the AI company that issued the team key."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "teamAi.roles.workspaceAdminHint": [
@@ -603,14 +703,30 @@ export const catalog: MessageCatalog = {
   ],
   "teamAi.stage.doneLine": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
       "type": 0,
-      "value": "The helper is on."
+      "value": " is on."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "teamAi.stage.enable": [
     {
       "type": 0,
-      "value": "Turn helper on"
+      "value": "Turn Cometto on"
     }
   ],
   "teamAi.stage.enableFailedDetail": [
@@ -622,7 +738,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.enableFailedLine": [
     {
       "type": 0,
-      "value": "Could not turn the helper on."
+      "value": "Could not turn Cometto on."
     }
   ],
   "teamAi.stage.enabling": [
@@ -634,13 +750,13 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.enablingLine": [
     {
       "type": 0,
-      "value": "Turning the helper on."
+      "value": "Turning Cometto on."
     }
   ],
   "teamAi.stage.keyDetail": [
     {
       "type": 0,
-      "value": "With a key, a helper in chat answers questions and raises changes as approval cards. If you skip, the helper stays off."
+      "value": "With a key, Cometto answers questions in chat and raises changes as approval cards. If you skip, Cometto stays off."
     }
   ],
   "teamAi.stage.keyFailedLine": [
@@ -682,7 +798,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.notOperatorDetail": [
     {
       "type": 0,
-      "value": "Once the operator adds a key under Settings › AI, you can turn the helper on. You can skip this for now."
+      "value": "Once the operator adds a key under Settings › AI, you can turn Cometto on. You can skip this for now."
     }
   ],
   "teamAi.stage.notOperatorLine": [
@@ -694,7 +810,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.reentry": [
     {
       "type": 0,
-      "value": "You can skip. Add a key and turn the helper on any time under Settings › AI."
+      "value": "You can skip. Add a key and turn Cometto on any time under Settings › AI."
     }
   ],
   "teamAi.stage.retry": [
@@ -712,13 +828,13 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.setupLine": [
     {
       "type": 0,
-      "value": "Name the helper and choose what it does."
+      "value": "Name Cometto and choose what it does."
     }
   ],
   "teamAi.stage.setupUnverifiedDetail": [
     {
       "type": 0,
-      "value": "This server does not check the key directly. You will know it works when the helper first answers."
+      "value": "This server does not check the key directly. You will know it works when Cometto first answers."
     }
   ],
   "teamAi.stage.verifyingLine": [

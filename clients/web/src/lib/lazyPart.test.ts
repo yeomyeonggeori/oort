@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { createLazyPart } from "./lazyPart";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLazyPart, warmOn } from "./lazyPart";
 
 const Part = () => null;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -60,5 +60,23 @@ describe("createLazyPart (#8029)", () => {
     expect(part.getState().status).toBe("waiting");
     await settle();
     expect(part.getState().status).toBe("ready");
+  });
+});
+
+describe("warmOn (#8029)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("마우스가 올라오거나 초점이 오면 받아 두고, 끊겨 있으면 받지 않는다", () => {
+    const [first, second] = [{ preload: vi.fn(async () => {}) }, { preload: vi.fn(async () => {}) }];
+    const warm = warmOn(first, second);
+    vi.stubGlobal("navigator", { onLine: false });
+    warm.onPointerEnter();
+    warm.onFocus();
+    expect(first.preload).not.toHaveBeenCalled();
+    vi.stubGlobal("navigator", { onLine: true });
+    warm.onPointerEnter();
+    warm.onFocus();
+    expect(first.preload).toHaveBeenCalledTimes(2);
+    expect(second.preload).toHaveBeenCalledTimes(2);
   });
 });

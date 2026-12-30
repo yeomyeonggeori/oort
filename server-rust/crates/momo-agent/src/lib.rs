@@ -157,6 +157,10 @@ pub mod classification;
 pub mod connector_trial;
 pub mod decider;
 pub mod dm;
+/// ADR-0217 증보 2026-12-28 (#8097) — what a message without a mention comes after, in a DM with at most two people.
+pub mod dm_follow;
+/// ADR-0217 증보 3 (#8097) — a message nobody called the team AI with, and whether it may be asked about.
+pub mod dm_listen;
 /// ADR-0240 D1 (#8158) — whether an agent came back with a picture the last time it was asked for one.
 pub mod drawing;
 pub mod effort;
@@ -169,6 +173,7 @@ pub mod hosted_liveness;
 pub mod hosted_notice;
 pub mod in_place_grant;
 pub mod initiative;
+pub mod invited_request;
 pub mod korean;
 pub mod memory;
 pub mod memory_cons;
@@ -205,6 +210,8 @@ pub mod teammate_call;
 pub mod thread_wake;
 pub mod tools;
 pub mod usage;
+pub mod wake_state;
+pub mod wake_value;
 pub mod welcome;
 pub mod woken;
 
@@ -225,10 +232,10 @@ pub use actions::{
     ACTION_RESULT_EXECUTED, ACTION_RESULT_NEXT_HREF, ACTION_RESULT_NEXT_LABEL,
     ACTION_RESULT_PROPS_KEY, ACTION_RESULT_VERSION, ACTION_TYPE_WORKSPACE_ACTION,
     AUDIT_ACTION_APPROVED, AUDIT_CHANNELS_GRANTED, AUDIT_CHANNELS_GRANTED_SCHEMA,
-    AUDIT_CHANNEL_CREATED, AUDIT_CHANNEL_CREATED_SCHEMA, AUDIT_CHANNEL_MEMBER_ADDED,
-    AUDIT_CHANNEL_MEMBER_ADDED_SCHEMA, DEFAULT_INVITE_EXPIRES_IN_DAYS, INVITE_RESULT_NEXT,
-    LAST_ATTEMPT_PROPS_KEY, MAX_PENDING_WORKSPACE_ACTIONS, REF_TYPE_INVITE, ROLE_REQUIRED,
-    SECRET_ONCE_INVITE_LINK,
+    AUDIT_CHANNELS_REVOKED, AUDIT_CHANNELS_REVOKED_SCHEMA, AUDIT_CHANNEL_CREATED,
+    AUDIT_CHANNEL_CREATED_SCHEMA, AUDIT_CHANNEL_MEMBER_ADDED, AUDIT_CHANNEL_MEMBER_ADDED_SCHEMA,
+    DEFAULT_INVITE_EXPIRES_IN_DAYS, INVITE_RESULT_NEXT, LAST_ATTEMPT_PROPS_KEY,
+    MAX_PENDING_WORKSPACE_ACTIONS, REF_TYPE_INVITE, ROLE_REQUIRED, SECRET_ONCE_INVITE_LINK,
 };
 pub use agent_port_memory_gate::{
     call_mem_agent_port_gate_in_tx, AgentPortMemoryGateCode, AgentPortMemoryGateVerdict,
@@ -311,7 +318,7 @@ pub use channel_read_reconfirm::{
 pub use classification::{
     active_co_managing_owner_in_tx, admin_can_manage_personal_agent_owner,
     agent_connection_manager_authorizes, agent_editor_allows_in_tx, agent_editor_authorizes,
-    authorize_agent_registration, authorize_pending_list_viewer,
+    agents_editable_by_in_tx, authorize_agent_registration, authorize_pending_list_viewer,
     classification_settlement_audit_detail, classify_legacy_agent_row,
     co_managing_owner_authorizes, confirm_agent_classification_in_tx, decide_personal_agent_pause,
     decide_team_co_owner_notice_recipient, evaluate_classification_settlement,
@@ -616,18 +623,20 @@ pub use subscription::{
     SUBSCRIPTION_NOTICE_THROTTLE_SECONDS,
 };
 pub use thread_wake::{
-    find_unclaimed_dm_run_in_tx, find_unclaimed_team_ai_turns_in_tx,
-    find_unclaimed_thread_run_in_tx, load_thread_wake_target_in_tx, FoldPlace, UnclaimedTeamAiTurn,
-    UnclaimedThreadTurn, THREAD_REPLY_WAKE_REASON,
+    find_unclaimed_dm_run_in_tx, find_unclaimed_follow_up_run_in_tx,
+    find_unclaimed_team_ai_turns_in_tx, find_unclaimed_thread_run_in_tx,
+    load_thread_wake_target_in_tx, FoldPlace, UnclaimedTeamAiTurn, UnclaimedThreadTurn,
+    THREAD_REPLY_WAKE_REASON,
 };
 pub use usage::{
     agent_month_spend_in_tx, agent_usage_in_tx, budget_state, chain_usage_in_tx,
     latest_ledger_model_in_tx, pricing_available_for_model_in_tx, provider_spend_in_tx,
-    record_attempt_usage_in_tx, record_run_usage_in_tx, usage_summary_in_tx,
-    usage_summary_visible_in_tx, validated_window, AgentMonthSpend, AgentUsageRow, AttemptUsage,
-    ChainUsage, ProviderModelSpend, ResolvedUsage, RunUsageReport, UsageAgentRow, UsageBucket,
-    UsageBucketRow, UsageBudget, UsageModelRow, UsageSource, UsageSummary, UsageTotals,
-    UsageWindow, UsageWindowError, DEFAULT_LOOKBACK_DAYS, MAX_RANGE_DAYS,
+    record_attempt_usage_in_tx, record_question_usage_in_tx, record_run_usage_in_tx,
+    usage_summary_in_tx, usage_summary_visible_in_tx, validated_window, AgentMonthSpend,
+    AgentUsageRow, AttemptUsage, ChainUsage, ProviderModelSpend, ResolvedUsage, RunUsageReport,
+    UsageAgentRow, UsageBucket, UsageBucketRow, UsageBudget, UsageModelRow, UsageSource,
+    UsageSummary, UsageTotals, UsageWindow, UsageWindowError, DEFAULT_LOOKBACK_DAYS,
+    MAX_RANGE_DAYS,
 };
 pub use welcome::{
     configure_welcome_hosted_signal_hours, ensure_agent_in_general_in_tx,

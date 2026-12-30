@@ -83,12 +83,12 @@ const AGENTS_OF_MESSAGE_SQL: &str =
        FROM agent_run r \
       WHERE r.workspace_id = $1 AND r.trigger_message_id = $2";
 
-fn room_rail(workspace_id: Uuid, channel_id: Uuid) -> String {
+pub(crate) fn room_rail(workspace_id: Uuid, channel_id: Uuid) -> String {
     format!("ch:ws{}.{}", upper(workspace_id), upper(channel_id))
 }
 
 /// The agent's private rail: a run is waiting for it.
-fn doorbell_rail(workspace_id: Uuid, agent: Uuid) -> String {
+pub(crate) fn doorbell_rail(workspace_id: Uuid, agent: Uuid) -> String {
     format!("agentwork:ws{}.{}", upper(workspace_id), upper(agent))
 }
 
@@ -123,7 +123,9 @@ pub fn repeats(payload: &BroadcastPayload) -> Option<Repeats> {
     SAYS_ITS_RUN.contains(&kind).then_some(Repeats::Run(run))
 }
 
-/// Of the frames that were claimed, the ones that only repeat what is gone by now: a message, or a run that ended with it.
+/// Of the frames that were claimed, the ones that only repeat what is gone by now: a message, or a run that ended with its
+/// message, or one whose call or answer was deleted later. A run that was over for another reason keeps that reason, so the
+/// messages themselves are looked at. What was only edited is not gone: a frame goes out as it was sent.
 pub async fn frames_of_what_is_gone<E>(
     pool: &PgPool,
     claimed: &[(ClaimedRow, Result<BroadcastPayload, E>)],
@@ -169,7 +171,14 @@ pub async fn frames_of_what_is_gone<E>(
             "SELECT f.id \
                FROM unnest($1::bigint[], $2::uuid[], $3::uuid[]) AS f (id, workspace_id, run_id) \
                JOIN agent_run r ON r.id = f.run_id AND r.workspace_id = f.workspace_id \
-              WHERE r.status = 'cancelled' AND r.error->>'code' = $4",
+              WHERE (r.status = 'cancelled' AND r.error->>'code' = $4) \
+                 OR EXISTS (SELECT 1 FROM message m \
+                             WHERE m.id = r.trigger_message_id AND m.workspace_id = r.workspace_id \
+                               AND m.state = 'deleted') \
+                 OR EXISTS (SELECT 1 FROM message m \
+                             WHERE m.channel_id = r.channel_id AND m.author_member_id = r.agent_member_id \
+                               AND m.client_msg_id = r.id AND m.workspace_id = r.workspace_id \
+                               AND m.state = 'deleted')",
         )
         .bind(run_ids)
         .bind(run_workspaces)

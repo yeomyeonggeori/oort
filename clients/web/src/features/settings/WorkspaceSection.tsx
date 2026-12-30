@@ -1206,9 +1206,14 @@ function ServerAddressRow() {
 export function WorkspaceSection({
   workspaceId,
   offline,
+  focusTarget = null,
+  onFocusHandled,
 }: {
   workspaceId: string;
   offline: boolean;
+  /** `?section=workspace&focus=`로 들어왔을 때 맞출 카드(#8092). */
+  focusTarget?: string | null;
+  onFocusHandled?: () => void;
 }) {
   const formatMessage = useFormatMessage();
   const query = useQuery({
@@ -1343,7 +1348,12 @@ export function WorkspaceSection({
 
       <AgentInitiativeSetting workspaceId={workspaceId} offline={offline} />
 
-      <MemberRegistrationSetting workspaceId={workspaceId} offline={offline} />
+      <MemberRegistrationSetting
+        workspaceId={workspaceId}
+        offline={offline}
+        focusOnReady={focusTarget === "member-registration"}
+        onFocusHandled={onFocusHandled}
+      />
 
       {query.data && (
         <WorkspaceDefaultAppearanceCard

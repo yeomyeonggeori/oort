@@ -164,7 +164,9 @@ Centrifugo의 WebSocket 프레임 압축(`permessage-deflate` · `compression`) 
 
 ### 끝난 outbox 행 잔류 현황 · 삭제 경로 · 읽기 경로 조사 (#7337)
 
-`outbox`는 **삭제 없이 관측만** 수행해 잔류 규모와 의존 경로를 먼저 확정한다(정리 정책·보존 기한·역할 권한 변경은 ADR 증보 후 별도 작업 범위). 측정은 #7336과 같은 소유자 연결·읽기 전용 트랜잭션 도구(`scripts/measure_broadcast_payload.sh`, `--now YYYY-MM-DDTHH:MM:SSZ` 기준 시각 고정 지원)의 「남은 행(`remaining_rows`)」 표로 수행한다. 나이 구간은 `created_at` 기준으로 `1일 안(<= 1d)` · `7일 안(1d 초과 ~ 7d 이하)` · `30일 안(7d 초과 ~ 30d 이하)` · `그 밖(> 30d)`으로 나누며, **정확히 7일 된 행은 「7일 안(`within_7d`)」 구간에 속한다.**
+**지금(#8176, ADR-0242 D8)**: 끝난 지 24시간이 지난 `broadcast` 행은 `done`이든 `failed`든 `momo-relay`가 지우고, `agent_job` 행은 남기되 말이 든 칸과 `last_error`를 비운다(`server-rust/crates/momo-outbox/src/forget.rs`). 끝나지 않은 행과 푸시 · 웹훅 행은 건드리지 않는다. 방송 행이 하루만 남으므로 `scripts/measure_broadcast_payload.sh`의 온전한 날 표는 이 판부터 대개 「표본 없음」이다. 아래는 그 전에 한 조사 기록이다.
+
+조사 때는 `outbox`를 **삭제 없이 관측만** 해서 잔류 규모와 의존 경로를 먼저 확정했다(정리 정책·보존 기한·역할 권한 변경은 ADR 증보 후 별도 작업 범위). 측정은 #7336과 같은 소유자 연결·읽기 전용 트랜잭션 도구(`scripts/measure_broadcast_payload.sh`, `--now YYYY-MM-DDTHH:MM:SSZ` 기준 시각 고정 지원)의 「남은 행(`remaining_rows`)」 표로 수행한다. 나이 구간은 `created_at` 기준으로 `1일 안(<= 1d)` · `7일 안(1d 초과 ~ 7d 이하)` · `30일 안(7d 초과 ~ 30d 이하)` · `그 밖(> 30d)`으로 나누며, **정확히 7일 된 행은 「7일 안(`within_7d`)」 구간에 속한다.**
 
 #### ① 남은 행 · 크기 · 8KB 스트리밍 사본 측정값
 
@@ -184,8 +186,8 @@ Centrifugo의 WebSocket 프레임 압축(`permessage-deflate` · `compression`) 
 
 - **찾은 범위**: `server-rust/` · `server/Migrations/` · `scripts/` · `infra/` · `.github/` 전체에서 `DELETE FROM outbox`, `TRUNCATE ... outbox`, `purge`, `retention`, `ON DELETE CASCADE` 전수 검색.
 - **결과**:
-  - **`broadcast` · `agent_job` · `push_candidate` · `push_system` 행을 주기적으로 지우는 경로는 없다.**
-  - **유일한 프로덕션 정리 경로**: `webhook_delivery`의 끝난 행(`status IN ('done', 'failed')`)만 기본 7일(`DEFAULT_WEBHOOK_RETENTION_SECONDS`) 경과 후 배치 삭제한다 — `server-rust/crates/momo-outbox/src/webhook.rs:330, 515-540`(`purge_finished_webhook_deliveries`), 호출부 `server-rust/bins/momo-webhook-sender/src/lib.rs:1243-1259`(`purge_expired`), 부분 색인 `server/Migrations/230_event_subscription_delivery.sql:88-90`(`outbox_webhook_delivery_finished_idx`).
+  - **`push_candidate` · `push_system` 행을 주기적으로 지우는 경로는 없다.** `broadcast`와 `agent_job`은 위 「지금」을 본다.
+  - **조사 때 유일했던 프로덕션 정리 경로**: `webhook_delivery`의 끝난 행(`status IN ('done', 'failed')`)만 기본 7일(`DEFAULT_WEBHOOK_RETENTION_SECONDS`) 경과 후 배치 삭제한다 — `server-rust/crates/momo-outbox/src/webhook.rs:330, 515-540`(`purge_finished_webhook_deliveries`), 호출부 `server-rust/bins/momo-webhook-sender/src/lib.rs:1243-1259`(`purge_expired`), 부분 색인 `server/Migrations/230_event_subscription_delivery.sql:88-90`(`outbox_webhook_delivery_finished_idx`).
   - **구조적 연쇄/제약(정리 경로 아님)**: `outbox.workspace_id`의 `ON DELETE CASCADE`(`server/Migrations/001_init.sql:417`)는 워크스페이스 하드 삭제 시에만 동작한다. `hosted_agent_inbox_event_outbox_fk`(`ON DELETE RESTRICT`, `server/Migrations/071_hosted_agent_inbox_producer_binding.sql:39-54`, anti-join 계약 및 색인 `server/Migrations/073_hosted_lifecycle_hygiene.sql:68-90, 247-249`)는 생성 열 `source_outbox_kind`가 `event_kind = 'agent_job'`일 때만 `'agent_job'`을 가지므로 `agent_job` 참조 행만 보호하고 `broadcast` 행에는 걸리지 않는다.
   - **프로덕션 밖 테스트/검증 전용 삭제**: `server-rust/crates/momo-messaging/tests/hosted_inbox_producer_pg.rs:453, 735, 754`, `scripts/verify_openapi_contract_rust.sh:2964`.
 

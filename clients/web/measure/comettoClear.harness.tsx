@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AgentRunProgress, Channel, Message, RosterMember } from "@momo/core/lib/api";
 import { COMETTO_COLUMNS, COMETTO_SHEET, type ComettoMove } from "@momo/core/features/cometto/motion";
 import { SEAM } from "@momo/core/features/waiting/roller";
-import { makeDirectory } from "@momo/core/features/workspace/directory";
+import { dmAnswersInTalk, makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { COMETTO_WORK_ART } from "@/design/brand/comettoMotionArt";
 import { AgentWorkingRail } from "@/features/agents/AgentWorkingRail";
@@ -27,7 +27,9 @@ import "@/design/tokens.css";
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
 const HELPER = "00000000-0000-7000-8000-000000000301";
-const ROOMS = { dm: "00000000-0000-7000-8000-000000000201", channel: "00000000-0000-7000-8000-000000000202" } as const;
+const FRIEND = "00000000-0000-7000-8000-000000000102";
+/** `pair`는 두 사람과 에이전트의 대화다(#8097). */
+const ROOMS = { dm: "00000000-0000-7000-8000-000000000201", channel: "00000000-0000-7000-8000-000000000202", pair: "00000000-0000-7000-8000-000000000203" } as const;
 const RUN = "0199aa11-2222-7000-8000-0000000000b1";
 /** 뜻이 없는 채움 글자(글을 적으면 화면의 직접 문구로 세어진다). */
 const filler = (letters: number) => String.fromCodePoint(0xac00).repeat(letters);
@@ -41,10 +43,11 @@ const member = (id: string, kind: "human" | "agent", more: object = {}) =>
     id, workspaceId: WS, kind, status: "active", displayName: filler(3), handle: id.slice(-4), role: "member", channelCount: 2, channelIds: Object.values(ROOMS), capabilities: [], createdAtMs: 1, updatedAtMs: 1, ...more,
   }) as unknown as RosterMember;
 const helper = member(HELPER, "agent", { defaultIdentity: true });
-const directory = makeDirectory([member(ME, "human"), helper]);
+const directory = makeDirectory([member(ME, "human"), member(FRIEND, "human"), helper]);
 const channels = [
   { id: ROOMS.dm, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, HELPER] },
   { id: ROOMS.channel, workspaceId: WS, kind: "public", name: filler(2), muted: false },
+  { id: ROOMS.pair, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, FRIEND, HELPER] },
 ] as Channel[];
 const session = {
   session: { accessToken: "a", refreshToken: "r", member: { id: ME, workspaceId: WS, kind: "human", displayName: filler(3), handle: "me" }, realtimeWebSocketUrl: "wss://example.test/connection/websocket" },
@@ -61,7 +64,12 @@ let runs: AgentRunProgress[] = [];
 window.fetch = async (input: RequestInfo | URL) => {
   const { pathname } = new URL(String(input), "https://example.test");
   const channelId = /\/channels\/([0-9a-f-]+)\/agent-runs\/progress$/.exec(pathname)?.[1];
-  const body = channelId === undefined ? { approvals: [], scheduled: [], messages: [], hosts: [], commands: [] } : { runs: runs.filter((run) => run.channelId === channelId) };
+  // 명단은 30초마다 다시 읽는다(`useDirectory`). 여기서 비면 에이전트가 없는 것이 되어 진행을 더는 듣지 않는다: 느린 기계에서 30초를 넘긴 뒤의 장면이 앞 장면의 부탁에 머물렀다.
+  const body =
+    channelId !== undefined ? { runs: runs.filter((run) => run.channelId === channelId) }
+    : pathname.endsWith("/roster") ? { members: directory.members }
+    : pathname.endsWith("/channels") ? { channels }
+    : { approvals: [], scheduled: [], messages: [], hosts: [], commands: [] };
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 };
 
@@ -75,6 +83,8 @@ function Column({ scene }: { scene: ComettoClearScene }) {
   useTalkChrome(column);
   const { room, layout, last, answered = false } = scene;
   const channelId = ROOMS[room];
+  // `ChatShell`처럼 목록과 입력창 위 줄이 같은 값을 읽는다.
+  const answersInTalk = dmAnswersInTalk(channels.find((each) => each.id === channelId), directory);
   const messages = [
     ...Array.from({ length: CALL - 1 }, (_, i) => row(channelId, i + 1, i % 3 === 0 ? ME : HELPER, 4 + ((i * 7) % 40))),
     row(channelId, CALL, ME, last),
@@ -89,11 +99,12 @@ function Column({ scene }: { scene: ComettoClearScene }) {
             messages={messages}
             directory={directory}
             status="ready"
-            channelKind={room === "dm" ? "dm" : "public"}
+            channelKind={room === "channel" ? "public" : "dm"}
             messageLayout={layout}
             channelName={filler(2)}
             channels={channels}
             peer={room === "dm" ? helper : null}
+            answersInTalk={answersInTalk}
             actions={actions}
           />
         </RequestCardAsksProvider>
@@ -106,6 +117,7 @@ function Column({ scene }: { scene: ComettoClearScene }) {
         channelLabel={filler(2)}
         recipient="place"
         dmAgent={room === "dm" ? helper : null}
+        answersInTalk={answersInTalk}
         quote={null}
         onCancelQuote={nothing}
         onSend={nothing}

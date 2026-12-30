@@ -1023,12 +1023,6 @@ export const catalog: MessageCatalog = {
       "value": "Choose a date and time"
     }
   ],
-  "scheduled.menu.routingNote": [
-    {
-      "type": 0,
-      "value": "The model you pick isn't saved with a scheduled message"
-    }
-  ],
   "scheduled.menu.zone": [
     {
       "type": 0,

@@ -24,7 +24,9 @@ use base64::Engine as _;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-use crate::hosted_connection::{hosted_identity_is_live_in_tx, invalidate_hosted_lifecycle_in_tx};
+use crate::hosted_connection::{
+    hosted_identity_is_live_in_tx, invalidate_hosted_lifecycle_in_tx, HOSTED_AGENT_SCOPES,
+};
 use crate::{mint_agent_bearer, HOSTED_AGENT_PORT_AUDIENCE};
 
 /// The envelope of an invite code. It is a credential nowhere: only the redeem door reads it.
@@ -37,7 +39,7 @@ pub const AGENT_INVITE_FIRST_CONNECT_TTL_SECONDS: i64 = 10 * 60;
 pub const AGENT_INVITE_OPEN_LIMIT: i64 = 10;
 /// Dedicated agents one person may create by invite in 24 hours without any of them entering.
 pub const AGENT_INVITE_DAILY_AGENT_LIMIT: i64 = 50;
-/// The closed five a direct invite grants, exactly (IV6). Migration 310 holds the same set.
+/// The closed five an invite grants unless its maker chose everything (IV6).
 pub const AGENT_INVITE_DIRECT_SCOPES: [&str; 5] = [
     "agent:port:connect",
     "agent:inbox:read",
@@ -47,6 +49,47 @@ pub const AGENT_INVITE_DIRECT_SCOPES: [&str; 5] = [
 ];
 const SECRET_BYTES: usize = 32;
 const SECRET_CHARS: usize = 43;
+
+/// The two sets an invite may carry straight in (IV6, ADR-0162 증보 20 SY1). Nothing between them: migration 342 holds
+/// the same two, and any other set is refused before a row is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentInviteGrant {
+    /// [`AGENT_INVITE_DIRECT_SCOPES`]: hear what calls it, and answer.
+    Basic,
+    /// [`HOSTED_AGENT_SCOPES`]: the five, reading the conversation of the channels it is seated in, and proposing.
+    Full,
+}
+
+impl AgentInviteGrant {
+    pub const ALL: [Self; 2] = [Self::Basic, Self::Full];
+
+    pub const fn scopes(self) -> &'static [&'static str] {
+        match self {
+            Self::Basic => &AGENT_INVITE_DIRECT_SCOPES,
+            Self::Full => &HOSTED_AGENT_SCOPES,
+        }
+    }
+
+    /// The set these scopes are, in any order — exactly, so one more, one fewer or one twice is none.
+    pub fn of<S: AsRef<str>>(scopes: &[S]) -> Option<Self> {
+        Self::ALL.into_iter().find(|grant| {
+            let set = grant.scopes();
+            scopes.len() == set.len()
+                && set
+                    .iter()
+                    .all(|scope| scopes.iter().any(|given| given.as_ref() == *scope))
+        })
+    }
+}
+
+/// What the person who makes an invite chooses for it. A renewed invite is made with the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentInviteChoices {
+    pub grant: AgentInviteGrant,
+    /// 「내 비서예요」 (ADR-0162 증보 22, #8092): the agent works for the person who makes this invite. It widens
+    /// nothing; it is one of the three facts behind `work.askedByInviter`.
+    pub is_my_assistant: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentInviteStatus {
@@ -150,6 +193,11 @@ pub struct AgentInvite {
     pub channel_id: Uuid,
     pub invited_by_member_id: Uuid,
     pub approved_scopes: Vec<String>,
+    pub is_my_assistant: bool,
+    /// Its maker's own agent, called by them alone (ADR-0162 증보 13 · 18, #8092). Not a column of the invite: it is what the
+    /// dedicated agent is (`agent.personal_external_owner_id`), so what an invite says and what every delivery path reads
+    /// cannot disagree, and a renewed invite, being for the same agent, says the same.
+    pub personal: bool,
     pub entry: String,
     pub status: AgentInviteStatus,
     pub closed_reason: Option<String>,
@@ -184,6 +232,19 @@ impl AgentInvite {
         }
         (self.status.as_str(), self.closed_reason.clone())
     }
+
+    /// Which of the two sets the stored approval is.
+    pub fn grant(&self) -> Option<AgentInviteGrant> {
+        AgentInviteGrant::of(&self.approved_scopes)
+    }
+
+    /// What its maker chose, for the invite that renews it. `None` when the stored approval is neither set.
+    pub fn choices(&self) -> Option<AgentInviteChoices> {
+        Some(AgentInviteChoices {
+            grant: self.grant()?,
+            is_my_assistant: self.is_my_assistant,
+        })
+    }
 }
 
 /// The workspace an invite code *claims*, or `None` when the string is not exactly one invite
@@ -214,9 +275,10 @@ fn mint_code(workspace_id: Uuid) -> Result<String, sqlx::Error> {
     ))
 }
 
-/// `i` = agent_invite, `hc` = its connection.
+/// `i` = agent_invite, `hc` = its connection, `a` = its dedicated agent.
 const COLUMNS: &str = "i.id, i.workspace_id, i.connection_id, i.agent_member_id, i.channel_id, \
-    i.invited_by_member_id, i.approved_scopes, i.entry, i.status, i.closed_reason, \
+    i.invited_by_member_id, i.approved_scopes, i.is_my_assistant, \
+    (a.personal_external_owner_id IS NOT NULL) AS personal, i.entry, i.status, i.closed_reason, \
     (EXTRACT(EPOCH FROM i.created_at) * 1000)::bigint AS created_at_ms, \
     (EXTRACT(EPOCH FROM i.expires_at) * 1000)::bigint AS expires_at_ms, \
     (EXTRACT(EPOCH FROM i.redeemed_at) * 1000)::bigint AS redeemed_at_ms, \
@@ -228,7 +290,8 @@ const COLUMNS: &str = "i.id, i.workspace_id, i.connection_id, i.agent_member_id,
       WHEN 'redeemed' THEN hc.pairing_expires_at <= clock_timestamp() \
       ELSE false END, true) AS overdue";
 const FROM: &str = "FROM agent_invite i JOIN hosted_agent_connection hc \
-    ON hc.workspace_id = i.workspace_id AND hc.id = i.connection_id";
+    ON hc.workspace_id = i.workspace_id AND hc.id = i.connection_id \
+    JOIN agent a ON a.workspace_id = i.workspace_id AND a.member_id = i.agent_member_id";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<AgentInvite, sqlx::Error> {
     let status: String = row.try_get("status")?;
@@ -240,6 +303,8 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<AgentInvite, sqlx::Error> {
         channel_id: row.try_get("channel_id")?,
         invited_by_member_id: row.try_get("invited_by_member_id")?,
         approved_scopes: row.try_get("approved_scopes")?,
+        is_my_assistant: row.try_get("is_my_assistant")?,
+        personal: row.try_get("personal")?,
         entry: row.try_get("entry")?,
         status: AgentInviteStatus::parse(&status)
             .ok_or_else(|| sqlx::Error::Protocol("unknown agent_invite status".to_string()))?,
@@ -264,17 +329,19 @@ pub async fn create_invite_connection_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
     created_by: Uuid,
+    product: Option<&str>,
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO hosted_agent_connection \
-           (workspace_id, agent_member_id, auth_mode, entry_path, pairing_expires_at, created_by) \
-         VALUES ($1, $2, 'static_bearer', 'invite', now() + ($3::bigint * interval '1 second'), $4) \
+           (workspace_id, agent_member_id, auth_mode, entry_path, pairing_expires_at, created_by, product) \
+         VALUES ($1, $2, 'static_bearer', 'invite', now() + ($3::bigint * interval '1 second'), $4, $5) \
          RETURNING id",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
     .bind(AGENT_INVITE_TTL_SECONDS)
     .bind(created_by)
+    .bind(product)
     .fetch_one(&mut *conn)
     .await
 }
@@ -287,14 +354,15 @@ pub async fn insert_agent_invite_in_tx(
     agent_member_id: Uuid,
     channel_id: Uuid,
     invited_by_member_id: Uuid,
+    choices: AgentInviteChoices,
 ) -> Result<(AgentInvite, String), sqlx::Error> {
     let raw = mint_code(workspace_id)?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO agent_invite \
            (workspace_id, connection_id, agent_member_id, channel_id, invited_by_member_id, \
-            approved_scopes, entry, code_hash, expires_at) \
+            approved_scopes, entry, code_hash, expires_at, is_my_assistant) \
          VALUES ($1, $2, $3, $4, $5, $6, 'direct', digest($7::text, 'sha256'), \
-                 now() + ($8::bigint * interval '1 second')) \
+                 now() + ($8::bigint * interval '1 second'), $9) \
          RETURNING id",
     )
     .bind(workspace_id)
@@ -302,9 +370,17 @@ pub async fn insert_agent_invite_in_tx(
     .bind(agent_member_id)
     .bind(channel_id)
     .bind(invited_by_member_id)
-    .bind(AGENT_INVITE_DIRECT_SCOPES.map(str::to_string).to_vec())
+    .bind(
+        choices
+            .grant
+            .scopes()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<String>>(),
+    )
     .bind(&raw)
     .bind(AGENT_INVITE_TTL_SECONDS)
+    .bind(choices.is_my_assistant)
     .fetch_one(&mut *conn)
     .await?;
     let invite = get_agent_invite_in_tx(conn, workspace_id, id)
@@ -320,6 +396,7 @@ pub async fn reopen_invite_connection_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
+    product: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query(
         "UPDATE token SET revoked_at = clock_timestamp() \
@@ -333,7 +410,7 @@ pub async fn reopen_invite_connection_in_tx(
     .execute(&mut *conn)
     .await?;
     let reopened = sqlx::query(
-        "UPDATE hosted_agent_connection SET status = 'pairing_pending', \
+        "UPDATE hosted_agent_connection SET status = 'pairing_pending', product = COALESCE($4, product), \
            pairing_expires_at = now() + ($3::bigint * interval '1 second'), \
            pairing_consumed_at = NULL, detected_at = NULL, detected_by = NULL, \
            confirmed_by = NULL, confirmed_at = NULL, approved_scopes = '{}', \
@@ -345,6 +422,7 @@ pub async fn reopen_invite_connection_in_tx(
     .bind(workspace_id)
     .bind(connection_id)
     .bind(AGENT_INVITE_TTL_SECONDS)
+    .bind(product)
     .execute(&mut *conn)
     .await?;
     Ok(reopened.rows_affected() == 1)
@@ -415,6 +493,8 @@ pub async fn get_agent_invite_in_tx(
 /// of, and the ones a notice was sent to them about. That the viewer is a workspace admin **now**
 /// is the caller's check. `only` narrows to one invite, so the list and the single read cannot
 /// disagree on who sees what.
+///
+/// An invite of somebody's own agent is seen by its maker alone, as that agent's connection is (ADR-0229 R04, #8092).
 pub async fn list_visible_agent_invites_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -427,6 +507,7 @@ pub async fn list_visible_agent_invites_in_tx(
           WHERE i.workspace_id = $1 \
             AND ($3::uuid IS NULL OR i.channel_id = $3) \
             AND ($4::uuid IS NULL OR i.id = $4) \
+            AND (a.personal_external_owner_id IS NULL OR i.invited_by_member_id = $2) \
             AND (i.invited_by_member_id = $2 \
               OR EXISTS (SELECT 1 FROM membership ms \
                           WHERE ms.workspace_id = i.workspace_id AND ms.channel_id = i.channel_id \
@@ -912,5 +993,30 @@ mod tests {
         assert_eq!(crate::agent_bearer_workspace_id(&raw), None);
         assert_eq!(crate::pairing_workspace_id(&raw), None);
         assert_eq!(crate::hosted_oauth_access_workspace_id(&raw), None);
+    }
+
+    /// Exactly one of two sets, however it is ordered; every neighbour of either is none.
+    #[test]
+    fn an_invite_carries_one_of_two_exact_sets() {
+        for grant in AgentInviteGrant::ALL {
+            let mut set = grant.scopes().to_vec();
+            assert_eq!(AgentInviteGrant::of(&set), Some(grant));
+            set.reverse();
+            assert_eq!(AgentInviteGrant::of(&set), Some(grant));
+            for at in 0..set.len() {
+                let mut fewer = set.clone();
+                fewer.remove(at);
+                assert_eq!(AgentInviteGrant::of(&fewer), None, "{fewer:?}");
+                let mut twice = set.clone();
+                twice[at] = set[(at + 1) % set.len()];
+                assert_eq!(AgentInviteGrant::of(&twice), None, "{twice:?}");
+            }
+            for more in HOSTED_AGENT_SCOPES.into_iter().chain(["admin:everything"]) {
+                let mut wider = set.clone();
+                wider.push(more);
+                assert_eq!(AgentInviteGrant::of(&wider), None, "{wider:?}");
+            }
+        }
+        assert_eq!(AgentInviteGrant::of::<&str>(&[]), None);
     }
 }

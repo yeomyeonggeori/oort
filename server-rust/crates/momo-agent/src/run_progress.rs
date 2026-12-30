@@ -147,6 +147,9 @@ pub struct RunProgressRow {
     /// before its turn. Only for the person who asked — with a per-person limit it says something
     /// about them — and only while the job is in line.
     pub turns_ahead: Option<i64>,
+    /// Why a run nobody has taken may still wait (ADR-0162 증보 22 WK9), only for whoever manages the agent's connection. The
+    /// pure assembly leaves it `None`; the route fills it for a run that has a [`RunProgressRow::queue_position`].
+    pub waiting_reason: Option<crate::wake_state::WaitingReason>,
     /// What the run has spent, **only for a team-AI task run** (ADR-0201 증보 v3 B12; one run, never
     /// a person — [`crate::team_ai_task::RunSpent`]). The pure assembly leaves it `None`; the route
     /// fills it from the ledger in the same transaction as the read.
@@ -233,10 +236,6 @@ impl QueueEntry {
 fn progress_select_sql() -> String {
     format!(
         "SELECT {SUMMARY_COLS}, r.agent_member_id, r.step_count, \
-                CASE WHEN {RUN_ENDED} \
-                      AND jsonb_typeof(r.error -> 'code') = 'string' \
-                      AND (r.error ->> 'code') ~ '^[a-z0-9_]{{1,64}}$' \
-                     THEN r.error ->> 'code' END AS end_reason, \
                 (SELECT max(e.created_at) FROM agent_run_event e \
                   WHERE e.workspace_id = r.workspace_id AND e.run_id = r.id \
                     AND e.kind = 'claimed') AS claimed_at, \
@@ -283,7 +282,7 @@ const PROGRESS_APPROVAL_JOIN: &str = "LEFT JOIN LATERAL ( \
                  WHERE r.status = 'awaiting_approval' \
                    AND a.workspace_id = r.workspace_id AND a.run_id = r.id \
                    AND a.status = 'pending' \
-                 ORDER BY a.created_at DESC LIMIT 1 \
+                 ORDER BY a.created_at DESC, a.id DESC LIMIT 1 \
            ) ap ON true ";
 
 fn decode_progress_base(row: &sqlx::postgres::PgRow) -> Result<RunProgressBase, DbError> {
@@ -322,6 +321,9 @@ fn decode_progress_base(row: &sqlx::postgres::PgRow) -> Result<RunProgressBase, 
 /// The team AI's quick answers (no row; seconds) stay out, exactly as every other managed or BYOA
 /// run does — until they have to wait: `waiting` are runs to list while they are `queued`, whoever
 /// runs them (ADR-0245 CQ7, `include=waiting`). Empty is the read as it was.
+///
+/// A run nobody called for ([`crate::dm_listen::LISTEN_ADDRESSING`]) is listed once it has begun, as in
+/// the "running now" read: nobody waits for one that has not, and it may well end without a word.
 pub async fn list_channel_run_progress_base_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -340,6 +342,7 @@ pub async fn list_channel_run_progress_base_in_tx(
                  OR EXISTS (SELECT 1 FROM team_ai_task t \
                              WHERE t.workspace_id = r.workspace_id AND t.run_id = r.id) \
                  OR (r.status = 'queued' AND r.id = ANY($5))) \
+            AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = 'dm_listen', false)) \
             AND ($3::boolean = false OR r.status IN ('queued','running','awaiting_approval','paused')) \
           ORDER BY r.created_at DESC, r.id DESC \
           LIMIT $4",
@@ -422,6 +425,9 @@ impl ActiveRunScope {
 /// counts. The page and the per-agent counts both read through it, so a row
 /// can never be counted that cannot be listed, or listed that is not counted.
 ///
+/// A run nobody called for ([`crate::dm_listen::LISTEN_ADDRESSING`]) is seen once it has begun: nobody
+/// waits for one that has not, and it may well end without a word (ADR-0217 증보 3, #8097).
+///
 /// Binds: `$1` workspace, `$2` viewer member, `$3` mine-only flag.
 const ACTIVE_VISIBLE_FROM: &str = "FROM agent_run r \
      JOIN channel c \
@@ -432,6 +438,7 @@ const ACTIVE_VISIBLE_FROM: &str = "FROM agent_run r \
 
 const ACTIVE_VISIBLE_WHERE: &str = "WHERE r.workspace_id = $1 \
       AND r.status IN ('queued','running','awaiting_approval','paused') \
+      AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = 'dm_listen', false)) \
       AND ($3::boolean = false \
            OR EXISTS (SELECT 1 FROM message tm \
                        WHERE tm.workspace_id = r.workspace_id AND tm.id = r.trigger_message_id \
@@ -597,6 +604,10 @@ pub async fn visible_active_run_counts_in_tx(
 /// channel, every requester — as one number (R1 `activeTotal`). The same class
 /// of leak as D3's `ahead_total` ("this agent is busy"), and nothing else: no
 /// id, channel, requester or title of a run the viewer cannot see.
+///
+/// A run that only holds a request to let its agent into a DM is no work of the agent's and is not counted (ADR-0217 증보 2,
+/// #8126): it can wait for a day, and nobody outside that DM is told that an agent was called into one. Nor is one that
+/// nobody called for and that has not begun.
 pub async fn workspace_active_run_totals_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -609,10 +620,13 @@ pub async fn workspace_active_run_totals_in_tx(
         "SELECT r.agent_member_id, count(*) AS total FROM agent_run r \
           WHERE r.workspace_id = $1 AND r.agent_member_id = ANY($2) \
             AND r.status IN ('queued','running','awaiting_approval','paused') \
+            AND NOT (r.status = 'awaiting_approval' AND r.input->>'dm_admission_id' IS NOT NULL) \
+            AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = $3, false)) \
           GROUP BY r.agent_member_id",
     )
     .bind(workspace_id)
     .bind(agents)
+    .bind(crate::dm_listen::LISTEN_ADDRESSING)
     .fetch_all(&mut *conn)
     .await?;
     let mut totals = HashMap::with_capacity(rows.len());
@@ -646,15 +660,7 @@ pub async fn visible_channels_in_tx(
     .collect())
 }
 
-/// The ONE rule that decides whether a viewer is told **which** approval a run asked, by id
-/// (and, for the one a run is parked on, its deadline): only when the viewer is an active
-/// member of the channel the approval was raised in, whichever channel the run itself is in.
-/// `visible` is the viewer's channels among the ones in question ([`visible_channels_in_tx`]);
-/// an approval whose channel is not known (`None`) is named to no one.
-///
-/// The run progress read ([`assemble_run_progress`]), the `bundle` (`run_bundle.rs`) and the run
-/// event ledger ([`redact_unseen_approvals_in_tx`]) all ask exactly this, so they cannot
-/// disagree about who is told.
+/// Preliminary channel filter. The route also requires the exact visible card in the bundle.
 pub fn approval_is_named_to_viewer(
     approval_channel_id: Option<Uuid>,
     visible: &HashSet<Uuid>,
@@ -733,6 +739,7 @@ pub fn assemble_run_progress(
                 ahead_total,
                 ahead,
                 turns_ahead: turns_ahead.get(&run.summary.id).copied().filter(|_| !guest),
+                waiting_reason: None,
                 agent_member_id: run.agent_member_id,
                 summary: run.summary,
                 spent: None,
@@ -1208,33 +1215,19 @@ pub async fn redact_unseen_approvals_in_tx(
     if named.is_empty() {
         return Ok(());
     }
-    let approval_channels =
-        crate::approval::approval_channels_in_tx(conn, workspace_id, &named).await?;
-    let channels: Vec<Uuid> = approval_channels
-        .values()
-        .copied()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let visible = visible_channels_in_tx(conn, workspace_id, viewer_member_id, &channels).await?;
-    redact_ledger_approvals(events, &approval_channels, &visible);
+    let visible =
+        crate::approval::visible_approvals_in_tx(conn, workspace_id, viewer_member_id, &named)
+            .await?;
+    redact_ledger_approvals(events, &visible);
     Ok(())
 }
 
-/// The pure half of [`redact_unseen_approvals_in_tx`]. `approval_channels` maps an approval to
-/// the channel it was raised in; an id with no entry (a soft reference, no foreign key) is
-/// named to no one. One verdict per row, applied to all three fields at once; a row that names
-/// no approval is not touched.
-fn redact_ledger_approvals(
-    events: &mut [RunEventRow],
-    approval_channels: &HashMap<Uuid, Uuid>,
-    visible: &HashSet<Uuid>,
-) {
+fn redact_ledger_approvals(events: &mut [RunEventRow], visible: &HashSet<Uuid>) {
     for event in events {
         let Some(approval) = event.approval_id else {
             continue;
         };
-        if !approval_is_named_to_viewer(approval_channels.get(&approval).copied(), visible) {
+        if !visible.contains(&approval) {
             event.approval_id = None;
             event.actor_member_id = None;
             event.code = None;
@@ -1260,6 +1253,7 @@ mod tests {
                 trigger_message_id: None,
                 trigger_summary: None,
                 status: RunStatus::AwaitingApproval,
+                end_reason: None,
                 started_at: Some(at(1)),
                 finished_at: None,
                 created_at: at(1),
@@ -1385,9 +1379,12 @@ mod tests {
 
     /// `rooms` = `(approval, the channel it was raised in)`; `visible` = the viewer's channels.
     fn redact(events: &mut [RunEventRow], rooms: &[(Uuid, Uuid)], visible: &[Uuid]) {
-        let rooms: HashMap<Uuid, Uuid> = rooms.iter().copied().collect();
-        let visible: HashSet<Uuid> = visible.iter().copied().collect();
-        redact_ledger_approvals(events, &rooms, &visible);
+        let ids = rooms
+            .iter()
+            .filter(|(_, room)| visible.contains(room))
+            .map(|(id, _)| *id)
+            .collect();
+        redact_ledger_approvals(events, &ids);
     }
 
     /// What a viewer is shown of a row: `(ordinal, kind, code, actor, approval)`.

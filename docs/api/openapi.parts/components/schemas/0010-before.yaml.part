@@ -3524,6 +3524,9 @@
         - createdAtMs
         - updatedAtMs
       properties:
+        product:
+          allOf: [{$ref: "#/components/schemas/AssistantProduct"}]
+          description: Last selection for a visible agent, including disconnected agents and guest views. Omitted when unknown.
         id:
           type: string
           format: uuid
@@ -3658,11 +3661,11 @@
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:
@@ -3680,8 +3683,8 @@
           type: object
           description: >
             #3591 (ADR-0198 amendment 1 D7). Present only on a personal agent: the owner's
-            connected harness turned on under an alias. `label` is the line teammates read
-            (the owner's display name + "의 개인 에이전트", decision 2). `mentionable` is
+            connected harness turned on under an alias. Only its owner sees the personal CLI
+            on the roster. `label` includes the owner's display name. `mentionable` is
             computed for the VIEWER: true only for the owner and only while on, so `@`
             autocomplete offers it to the owner alone and never to a teammate. A personal
             agent has no `hostOnline` or `brainUnavailableReason` (it runs on the owner's
@@ -4241,6 +4244,41 @@
           $ref: "#/components/schemas/ChannelMembership"
         readGrant:
           $ref: "#/components/schemas/ChannelReadGrant"
+        hostedApproval:
+          $ref: "#/components/schemas/HostedSeatApproval"
+
+    HostedSeatApproval:
+      type: object
+      required: [approved]
+      additionalProperties: false
+      description: >
+        What seating a team's outside agent did about its approval for the channel (ADR-0162 증보 20,
+        #8092). Absent for a person, an agent this server runs, and somebody's personal agent.
+      properties:
+        approved:
+          type: boolean
+          description: >
+            The agent's connection is approved for this channel, so a call here waits for no card. It
+            does not say the agent answers now: one that is paused stays paused. `false`: it is seated
+            and no more, and its first call here still asks (the 「이 채널에서 쓰기」 card, where one can
+            be raised).
+        effectiveReadTier:
+          type: string
+          enum: [none, mention_thread, since_approved, history]
+          description: >
+            Present with `approved: true`. How far back it reads this channel now: the tier chosen
+            with `readTier`, else the one the read floor gives. `none` when its connection was not
+            given `messages:read`.
+        reason:
+          type: string
+          enum: [hosted_delivery_disabled, approver_not_eligible, connection_not_ready, channel_not_eligible, channel_limit_reached, approval_pending]
+          description: >
+            Present with `approved: false`, the first that applies. The door is closed on this server;
+            the caller could not approve the card here (not in the channel, or not a full app session);
+            no live, proved connection, or the agent is paused or archived, answers its owner alone, or
+            works with one person's connected apps; a guest is in the channel or it is confidential; the
+            connection holds 50 channels; a card waits here and could not be decided just now, or the
+            agent was taken out before it was.
 
     AuditEvent:
       type: object
@@ -5975,7 +6013,7 @@
         channelId:
           type: string
           format: uuid
-          description: The channel that invite opened. Present whenever `inviteId` is.
+          description: The arrival channel or, for personal invites, the owner DM. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string
@@ -6075,6 +6113,13 @@
         status:
           type: string
           enum: [queued, running, awaiting_approval, paused, succeeded, failed, cancelled, timed_out]
+        endReason:
+          type: string
+          description: >
+            Machine code the server wrote for a finished run, as in `AgentRunProgress`;
+            never agent-supplied text. Absent otherwise. A `cancelled` run with
+            `stayed_quiet` was not cancelled by anybody: the team AI had nothing to say
+            to a line that did not call it (ADR-0217).
         startedAtMs: {type: integer, format: int64}
         finishedAtMs: {type: integer, format: int64}
         createdAtMs: {type: integer, format: int64}
@@ -6241,6 +6286,17 @@
             login: whoever has just had a turn there, with either agent, goes behind the others.
             Absent for everybody else, once the run has begun, and while it has no place in line (it
             waits to be tried again).
+        waitingReason:
+          type: string
+          enum: [resting, earlier_work, asking]
+          description: >
+            ADR-0162 증보 22 WK9 (#8092). Why a call nobody has taken may still wait. The server does not
+            know, so a client words each as a guess: `resting` = the agent may be resting (its
+            `wake.state` is `quiet`); `earlier_work` = it may be at another job, which it holds;
+            `asking` = neither, so its app may be asking its person something. Only beside a
+            `queuePosition`, only for an agent with `AgentLiveness.wake` whose connection stands, and
+            only for whoever manages that connection (a team connection's workspace `owner`/`admin`,
+            the owner of a member's own). Absent for everybody else.
         planDone:
           type: integer
           minimum: 0
@@ -6634,7 +6690,8 @@
         the handle's channel and grants nothing more),
         `agent:jobs:read` -> oort_jobs_claim/oort_job_start/oort_job_renew/oort_job_release
         (oort_job_start also re-proves agent:runs:callback for its start report and
-        messages:read for its conversation inside the call),
+        messages:read for its conversation inside the call; with agent:runs:callback it
+        also opens oort_wake_setup, ADR-0162 증보 22),
         `agent:runs:callback` -> oort_run_event/oort_run_complete,
         `workspace:propose` -> oort_action_propose (ADR-0186 D2: propose only —
         it opens no REST route at all, and the change it asks for is executed by
@@ -6652,7 +6709,7 @@
     WorkspaceActionId:
       type: string
       description: >
-        `dm.agent.admit` is raised only by the server after a human DM mention,
+        `dm.agent.admit` is raised only by the server when a person calls an agent into a DM,
         with one approval per other human participant (ADR-0217); agents cannot propose it.
         The closed set of workspace actions an agent may propose (ADR-0186 D1).
         The canonical list is `momo_agent::actions::ACTIONS`; this enum and that
@@ -7011,8 +7068,9 @@
         doorbellLastStatus: {type: string}
         invocationScope:
           type: string
-          enum: [workspace, owner_only]
+          enum: [workspace, owner_only, owner_channels]
           description: >
+            owner_channels = a personal external connection (ADR-0162 증보 13).
             ADR-0193 D4 (#2815). owner_only = a subscription agent only its
             owner (the human who created the connection) may invoke. Reported
             by create, list and get; omitted by lifecycle transitions.
@@ -7039,11 +7097,11 @@
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:
@@ -7102,8 +7160,9 @@
             passed, claimable work is waiting and nothing was taken. `work_waiting` = claimable work
             has waited past the responsive window and nothing was claimed since it was queued, even
             if the agent is polling or pinging. `quiet` = some signal inside the
-            quiet window (default 60 min). `unresponsive` = none, or never. `error` = the newest fact
-            is a refused call. `inactive` = the connection is not active.
+            quiet window (default 60 min). `unresponsive` = none, or never; never said of a connection
+            with `wake`. `error` = the newest fact is a refused call. `inactive` = the connection is
+            not active.
         lastSignalAtMs: {type: integer, format: int64}
         lastWorkSignalAtMs: {type: integer, format: int64}
         lastPingAtMs: {type: integer, format: int64}
@@ -7118,6 +7177,8 @@
         oldestWaitingAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/HostedAgentWake"
 
     AgentLiveness:
       type: object
@@ -7134,6 +7195,8 @@
         lastSignalAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/AgentWake"
 
     AgentCadence:
       type: object
@@ -7146,7 +7209,7 @@
         a routine agent is waiting for its next beat, not switched off, so a screen says "다음 확인 때
         가져가요" instead of "연결이 꺼져 있을 수 있어요". `routine` carries all of `typicalMinutes`,
         `expectedCheckAtMs` and `late`; `realtime` and `unknown` carry none of them. A connection that is
-        not `active` reads `unknown`. A server that has amendment 6 always sends it; it is not `required`
+        not `active` reads `unknown`, and so does one with `wake`: it comes when it is called. A server that has amendment 6 always sends it; it is not `required`
         so that a client still reads the answer of an older server (read that as `unknown`).
       properties:
         kind:
@@ -7362,12 +7425,21 @@
           type: string
           nullable: true
           enum: [not_hosted, open, awaiting_owner, owner_only, not_approvable, connection_unavailable, delivery_disabled, subscription_disabled, claude_subscription_agent_paused, null]
+        canSend:
+          type: boolean
+          description: >
+            Present only for a person who sits in this DM and asks from the app
+            (a full session). An older server never sends it.
 
     CreateHostedAgentConnectionRequest:
       type: object
       additionalProperties: false
       required: [displayName, handle]
       properties:
+        product:
+          type: string
+          enum: [dots]
+          description: Only for an explicit Dots selection with authMode oauth (ADR-0193 D28).
         displayName: {type: string, minLength: 1}
         handle: {type: string, minLength: 1}
         authMode:
@@ -8287,10 +8359,12 @@
         schema: {type: string, enum: [momo.provider.default_ai.v0]}
         teamAgent:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         summary:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         guardrail: {$ref: "#/components/schemas/ProviderDefaultAiGuardrail"}
@@ -8303,7 +8377,7 @@
         linkPosition: {type: integer, minimum: 0}
         endpointLabel:
           type: string
-          description: Redacted endpoint label the position had when it was chosen.
+          description: Redacted endpoint label the position had when it was chosen; the one it has now on the head link nobody had to pick.
         linkResolved:
           type: boolean
           description: False when the position is gone or now has a different endpoint.
@@ -8312,8 +8386,11 @@
           nullable: true
           pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$"
           description: "`null` = the link's own default model."
-        updatedBy: {type: string, nullable: true, format: uuid}
-        updatedAtMs: {type: integer, format: int64}
+        isDefault:
+          type: boolean
+          description: "Nobody picked this row: it is what the role runs on until somebody does (#8097). Absent on a picked row."
+        updatedBy: {type: string, nullable: true, format: uuid, description: "Who picked the row. `null` with `isDefault`."}
+        updatedAtMs: {type: integer, nullable: true, format: int64, description: "When it was picked. `null` with `isDefault`."}
     ProviderDefaultAiGuardrail:
       type: object
       additionalProperties: false
@@ -8991,6 +9068,22 @@
         reports:
           type: array
           items: {$ref: "#/components/schemas/MyModerationReport"}
+    MemberBlock:
+      type: object
+      additionalProperties: false
+      required: [memberId, blockedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        blockedAtMs: {type: integer, format: int64}
+    MemberBlocksResponse:
+      type: object
+      additionalProperties: false
+      required: [blocks]
+      properties:
+        blocks:
+          type: array
+          maxItems: 500
+          items: {$ref: "#/components/schemas/MemberBlock"}
     ModerationOutcome:
       type: string
       nullable: true
@@ -9613,7 +9706,7 @@
         toSeq: {type: integer, format: int64}
         body: {type: string}
         sourceCount: {type: integer, format: int32, description: Number of evidence messages.}
-        model: {type: string}
+        model: {type: string, description: "The model that wrote the digest. Workspace owner and admins only (#8097): absent for everyone else, whichever row the model came from."}
         createdAtMs: {type: integer, format: int64}
         evidence:
           type: array
@@ -9998,14 +10091,14 @@
           type: object
           required: [configured]
           properties:
-            configured: {type: boolean, description: "A 기본 AI summary row exists. Without one the worker calls no model."}
+            configured: {type: boolean, description: "The summaries have an AI to go to, picked or not (#8097). False = no team key: the worker calls no model."}
             provider:
               type: object
               required: [name]
               properties:
-                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter), else the host; a guest looking at a custom gateway gets 사용자 지정."}
+                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter, Google), else the host; a guest looking at a custom gateway gets 사용자 지정."}
                 host: {type: string, description: "Host of the redacted endpoint label — no scheme, port, path, query or userinfo. Absent for a guest looking at a custom (non-preset) gateway."}
-            modelId: {type: string, description: "Absent = the link's default model."}
+            modelId: {type: string, description: "Absent = the server's default model, or a model the caller may not see: while the `team_agent` row answers (nobody picked a `summary` row), its model is told to the workspace owner and admins only (#8097)."}
         embeddings:
           type: object
           required: [model, location, sentToProvider]

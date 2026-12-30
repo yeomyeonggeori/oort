@@ -21,7 +21,8 @@ export function approvalBundleContext(
   card: { bundle?: AgentApprovalCardModel["bundle"]; approvalId?: string | null },
   member: Member,
   directory: Directory,
-  run?: Pick<AgentRunProgress, "bundle" | "phase" | "endReason">
+  run?: Pick<AgentRunProgress, "bundle" | "phase" | "endReason">,
+  ledgerCanDecide?: boolean
 ): Omit<RequestBundleContext, "nowMs" | "formatMessage"> {
   const viewer = memberFor(directory, member.id) ?? member;
   const role = memberFor(directory, member.id)?.role;
@@ -29,7 +30,10 @@ export function approvalBundleContext(
     showInitiativeInTitle: true,
     viewerMemberId: member.id,
     viewerKind: viewer.kind,
-    canDecide: (card.bundle?.canDecide ?? true) && runBundleCanDecide(run, card.approvalId) !== false,
+    canDecide:
+      ledgerCanDecide !== false &&
+      (card.bundle?.canDecide ?? true) &&
+      runBundleCanDecide(run, card.approvalId) !== false,
     isWorkspaceAdmin: role === "owner" || role === "admin",
     nameFor: (id) => memberFor(directory, id)?.displayName,
     ...(run === undefined ? {} : { run }),

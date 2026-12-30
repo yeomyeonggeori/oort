@@ -102,13 +102,13 @@ describe('대화 안 「추가 요청」 카드', () => {
     expect(screen.queryByTestId('seat-request-requester')).toBeNull();
   });
 
-  it('사전에 낱말이 없는 상태(들어감)와 못 읽은 목록은 상태 칸을 그리지 않는다 — 빈 글도 없다', async () => {
+  it('결정된 요청은 상태를 표시하고 못 읽은 목록은 상태 칸을 그리지 않는다', async () => {
     listOwn.mockResolvedValue(row('approved'));
     const first = renderCard(seatMessage(), REQUESTER);
     await waitFor(() => expect(listOwn).toHaveBeenCalled());
     await act(async () => {});
     expect(screen.getByTestId('seat-request-headline')).toBeTruthy();
-    expect(screen.queryByTestId('seat-request-status')).toBeNull();
+    await waitFor(() => expect(screen.getByText('승인됨')).toBeTruthy());
     first.unmount();
 
     listOwn.mockResolvedValue({kind: 'failed'});
@@ -119,10 +119,22 @@ describe('대화 안 「추가 요청」 카드', () => {
     expect(screen.getByTestId('seat-request-tail')).toBeTruthy();
   });
 
+  it.each([OTHER, REQUESTER])('서버가 고친 상태는 늦은 대기 목록보다 우선한다 (%s)', async viewer => {
+    listOwn.mockResolvedValue(row('pending'));
+    renderCard(seatMessage({props: {...seatMessage().props, status: 'declined'}}), viewer);
+    await act(async () => {});
+    expect(screen.getByText('거부됨')).toBeTruthy();
+    expect(screen.queryByTestId('seat-request-tail')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('명부에 없는 에이전트는 대체 이름으로, 게스트가 있는 채널이면 그 한 줄을 더한다', () => {
+    const refresh = jest.spyOn(QueryClient.prototype, 'refetchQueries');
     const props = {...seatMessage().props, has_guests: true};
     renderCard(seatMessage({props}), OTHER, makeDirectory([member(REQUESTER, '요청자', 'req'), member(OTHER, '동료', 'peer')]));
-    expect(screen.getByText('꺼진 에이전트')).toBeTruthy();
+    expect(screen.getByText('에이전트')).toBeTruthy();
+    expect(refresh.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === 'roster')).toHaveLength(1);
+    refresh.mockRestore();
     expect(screen.getByTestId('seat-request-guests')).toBeTruthy();
     expect(screen.queryAllByText('')).toHaveLength(0);
     // 그 밖의 사람은 제공자가 있어도 내 요청 목록을 읽지 않는다.

@@ -52,14 +52,16 @@ use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
 use momo_db::{DbError, PgConnection};
-use momo_messaging::{MessageType, NewMessage, SentVia};
+use momo_messaging::{MessageType, NewMessage, SendRejected, SentVia};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::error::ApiError;
-use crate::routes::deliver::{deliver_message_via_in_tx, DeliverGates, DeliverRequest};
+use crate::routes::deliver::{
+    deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
+};
 use crate::routes::messages::delivery_refusal;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, epoch_ms, workspace_scope, DbRejectable,
@@ -432,7 +434,9 @@ async fn add_writes_in_tx(
         )
         .await?
         {
-            Ok((run, message)) => (run, Some(message)),
+            Ok(Some((run, message))) => (run, Some(message)),
+            // ADR-0241 D6 (#8175): the agent takes part, and nobody calls it in a conversation that takes nothing new.
+            Ok(None) => (None, None),
             Err(refusal) => return Ok(Err(refusal)),
         }
     } else {
@@ -473,7 +477,8 @@ async fn add_writes_in_tx(
 
 /// The server's call, in the caller's name, through the ordinary send spine. Returns the root run
 /// it woke (an agent the caller could not call in a conversation wakes none, and the room gets the
-/// same notice it would get there) and the message id.
+/// same notice it would get there) and the message id. `None`: the conversation takes nothing new, and
+/// there is no call and no run (the spine refuses before it writes).
 #[allow(clippy::too_many_arguments)]
 async fn call_agent_in_tx(
     conn: &mut PgConnection,
@@ -485,7 +490,7 @@ async fn call_agent_in_tx(
     home_channel_id: Uuid,
     agent: Uuid,
     gates: DeliverGates,
-) -> DbRejectable<(Option<Uuid>, Uuid)> {
+) -> DbRejectable<Option<(Option<Uuid>, Uuid)>> {
     let message = NewMessage {
         channel_id: home_channel_id,
         author_member_id: caller,
@@ -519,13 +524,21 @@ async fn call_agent_in_tx(
         suppress_unfurl: false,
         // The server wrote this text (H12-7): its run already carries the item and has no requester.
         called_from_app: false,
+        typed_now: false,
         gates,
     };
-    let sent =
-        match deliver_message_via_in_tx(conn, delivery, Some(SentVia::ServerTemplate)).await? {
-            Ok(sent) => sent,
-            Err(refusal) => return Ok(Err(delivery_refusal(refusal))),
-        };
+    let sent = match deliver_message_via_in_tx(
+        conn,
+        delivery,
+        Some(SentVia::ServerTemplate),
+        &mut Vec::new(),
+    )
+    .await?
+    {
+        Ok(sent) => sent,
+        Err(DeliverRefusal::Send(SendRejected::DmUnavailable)) => return Ok(Ok(None)),
+        Err(refusal) => return Ok(Err(delivery_refusal(refusal))),
+    };
     let message_id = sent.message.id;
     // Fail closed: the call names one agent, so it may wake that agent's root run and nothing
     // else, and that run must carry this item.
@@ -547,7 +560,7 @@ async fn call_agent_in_tx(
             format_args!("the call woke {} unexpected root run(s)", runs.len()),
         )));
     }
-    Ok(Ok((runs.first().map(|(id, _, _)| *id), message_id)))
+    Ok(Ok(Some((runs.first().map(|(id, _, _)| *id), message_id))))
 }
 
 /// The fixed fallback text of the call: the agent's id token (what the mention pass matches, and

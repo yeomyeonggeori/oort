@@ -53,6 +53,9 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { IconButton } from "@/design/ui/icon-button";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
+import { RemindDialog } from "@/features/reminders/LazyRemindDialog";
+import { warm, warmOn } from "@/lib/lazyPart";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 
@@ -109,6 +112,9 @@ import {
   type MessageActionItem,
   type MessageActionItemKey,
 } from "./messageActionModel";
+
+// 마우스나 초점이 단추에 오면 그 단추가 여는 것을, 메뉴를 열면 「나중에 다시 알림」의 창을 받아 둔다(#8029).
+const WARM_PICKER = warmOn(EmojiPickerDialog);
 
 export interface MessageActionCallbacks {
   onReply: () => void;
@@ -518,6 +524,7 @@ export function MessageHoverToolbar({
           label={formatMessage("timeline.actions.moreReactions")}
           tooltipSide={tipSide}
           onClick={(event) => onOpenPicker(event.currentTarget)}
+          {...WARM_PICKER}
           className={toolbarItemClass}
         >
           <SmilePlus className={toolbarIconClass} aria-hidden="true" />
@@ -557,7 +564,10 @@ export function MessageHoverToolbar({
       {hasMenu && (
         <DropdownMenu
           open={menuOpen}
-          onOpenChange={onMenuOpenChange}
+          onOpenChange={(open) => {
+            if (open) warm(RemindDialog);
+            onMenuOpenChange(open);
+          }}
           modal={false}
         >
           <Tooltip label={formatMessage("timeline.actions.more")} side={tipSide} align="end">
@@ -629,6 +639,7 @@ export function MessageActionContextMenu({
   const [open, setOpen] = useState(false);
   const setMenuOpen = (next: boolean) => {
     setOpen(next);
+    if (next) warm(RemindDialog);
     onOpenChange?.(next);
   };
   useEscapeLayer(open, () => setMenuOpen(false));
@@ -643,6 +654,12 @@ export function MessageActionContextMenu({
       <ContextMenuContent
         data-testid="message-context-menu"
         aria-label={formatMessage("timeline.actions.group")}
+        // 고른 항목이 초점을 옮겨 놓았으면(고치는 칸 · 입력창) 닫히는 메뉴는 그것을 가져가지 않는다(#8126). Radix 는 포인터가 항목을 떠나면 판에 초점을
+        // 주는데, 판은 닫히는 움직임 동안 남아 있다가 초점을 쥔 채 사라졌다: WebKit 에서 「고치기」 뒤에 글이 안 쳐졌다.
+        onFocus={(event) => {
+          const from = event.relatedTarget;
+          if (!open && from instanceof HTMLElement && !event.currentTarget.contains(from)) from.focus();
+        }}
       >
         <MessageActionMenuItems
           surface="context"

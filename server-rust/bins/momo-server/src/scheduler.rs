@@ -204,6 +204,8 @@ fn failure_of_refusal(refusal: &DeliverRefusal) -> ScheduleFailure {
         // (nothing is deleted); restoring the channel does not re-arm it — the author can.
         // `failure_reason` is a CHECK-closed set (migration 145), so no new value is written here.
         | DeliverRefusal::Send(SendRejected::ChannelArchived)
+        // ADR-0241 D6 (#8175): the same reason as every other "you may not": the row says nothing new to its author.
+        | DeliverRefusal::Send(SendRejected::DmUnavailable)
         | DeliverRefusal::QuoteTarget(_)
         | DeliverRefusal::RunBinding(_)
         | DeliverRefusal::NoSigningKey
@@ -291,6 +293,8 @@ pub(crate) async fn deliver_schedule_in_tx(
         // either — a timed message gets its cards as before.
         suppress_unfurl: false,
         called_from_app,
+        // 「지금 보내기」 is a person's too; what the tick sends was written some other time (#8097).
+        typed_now: called_from_app,
         gates: gates.clone(),
     };
     let outcome = deliver_message_in_tx(conn, request).await?;

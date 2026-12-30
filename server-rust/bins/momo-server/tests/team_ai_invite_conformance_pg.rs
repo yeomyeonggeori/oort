@@ -33,6 +33,7 @@
 //! | `i13_a_members_forged_link_marker_is_stripped_by_the_route` | r1 Low-1 | drop `is_server_owned_props_entry` from `props_value` |
 //! | `i14_the_helper_raises_no_admin_link_and_a_card_that_says_admin_is_refused_at_the_decision` | r1 admin link | drop the role check from the proposal, or from `team_ai_card_gate_in_tx` |
 //! | `i15_a_link_the_helper_makes_without_numbers_is_one_use_for_one_day` | r1 default numbers | drop `team_ai_door_args` from the proposal |
+//! | `i18_where_nothing_new_is_taken_the_approver_alone_gets_the_link` | ADR-0241 D6 | let the refused link message undo the approval, or drop the link |
 //! | `i17_an_agent_credential_gets_no_realtime_connection_token` | B13-I2 | give `/v1/auth/realtime-token` a row in `required_agent_scope` |
 //! | `i16_the_link_stays_on_its_message_and_on_no_copy_of_it` | B4-2, B13-I2 | drop the mask from any one read: inbox (message, quote), search, pins, quoted line, channel preview, agent or developer-token history |
 
@@ -694,9 +695,7 @@ async fn i1_the_helpers_invite_link_is_one_message_in_the_same_transaction() {
     let rows = card_props["action"]["rows"].to_string();
     assert!(rows.contains("링크 받는 곳"), "{rows}");
     assert!(
-        rows.contains(
-            "승인하면 도우미가 이 대화에 링크를 올려요. 대화에 있는 사람은 모두 볼 수 있어요"
-        ),
+        rows.contains("승인하면 이 대화에 링크가 올라가요. 대화에 있는 사람은 모두 볼 수 있어요"),
         "{rows}"
     );
     assert!(
@@ -864,7 +863,7 @@ async fn i1_the_helpers_invite_link_is_one_message_in_the_same_transaction() {
     assert!(
         result["rows"]
             .to_string()
-            .contains("도우미가 이 대화에 링크를 올렸어요"),
+            .contains("이 대화에 링크를 올렸어요"),
         "{result}"
     );
 
@@ -1539,6 +1538,108 @@ async fn i12_the_link_message_in_a_dm_wakes_nobody_while_an_ordinary_line_wakes_
         vec![],
         "the link message is a quiet line: no lock screen shows it ({props})"
     );
+}
+
+/// ADR-0241 D6 (#8175): where nothing new is taken the link is put nowhere. The invite is made all the same, and whoever
+/// approved it gets the link once, in their answer.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn i18_where_nothing_new_is_taken_the_approver_alone_gets_the_link() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = app_pool().await;
+    let logs = log_capture();
+    for (blocks, away) in [(false, false), (true, false), (false, true)] {
+        let what = format!("blocks: {blocks}, away: {away}");
+        let h = harness(None, &app, &su).await;
+        let dm = seed_dm(&su, h.workspace, h.owner, &[h.owner, h.member, h.helper]).await;
+        let card = h
+            .raise_in(
+                dm,
+                h.owner,
+                INVITE,
+                json!({"role": "member", "maxUses": 5, "expiresInDays": 7}),
+                &[],
+                0,
+            )
+            .await
+            .expect("an admin's direct request in the conversation is a card");
+        if blocks {
+            sqlx::raw_sql(&format!(
+                "SELECT set_config('app.workspace_id', '{0}', true); \
+                 INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{0}', '{1}', '{2}')",
+                h.workspace, h.member, h.owner
+            ))
+            .execute(&su)
+            .await
+            .expect("they are apart");
+        }
+        if away {
+            sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
+                .bind(h.member)
+                .execute(&su)
+                .await
+                .expect("they are away");
+        }
+        let shut = blocks || away;
+        let said = "SELECT count(*) FROM message WHERE channel_id = $1";
+        let before: i64 = sqlx::query_scalar(said)
+            .bind(dm)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        let from = capture_offset(&logs);
+        let decided = h.decide(&h.owner_token, card.approval_id, true).await;
+        assert_eq!(decided.status, 200, "{what}: {}", decided.body);
+        assert_eq!(h.invites().await, 1, "{what}: the invite is made");
+        let after: i64 = sqlx::query_scalar(said)
+            .bind(dm)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+        assert_eq!(after - before, i64::from(!shut), "{what}: a line about it");
+        let once = &decided.body["result"]["secretOnce"];
+        if !shut {
+            assert!(once.is_null(), "{what}: {}", decided.body);
+            continue;
+        }
+        assert!(decided.no_store, "{what}: nobody on the way keeps it");
+        assert_eq!(
+            once["kind"],
+            json!("invite_link"),
+            "{what}: {}",
+            decided.body
+        );
+        let link = once["value"].as_str().expect("the link");
+        let code = link
+            .split("/join?code=")
+            .nth(1)
+            .expect("a join link")
+            .to_string();
+        assert_eq!(
+            h.where_it_lives(&code).await,
+            [],
+            "{what}: it is written nowhere"
+        );
+        assert!(
+            !captured_since(&logs, from).contains(&code),
+            "{what}: nor in a log"
+        );
+        // The card says who has it.
+        let row: String = sqlx::query_scalar("SELECT props::text FROM message WHERE id = $1")
+            .bind(card.card_message_id)
+            .fetch_one(&su)
+            .await
+            .expect("the card");
+        assert!(
+            row.contains(momo_agent::actions::PAIRING_DELIVERY_APPROVER_TEXT)
+                && !row.contains(momo_agent::actions::INVITE_CONVERSATION_RESULT_TEXT),
+            "{what}: {row}"
+        );
+        // Pressed again, it says that it was decided, and gives the link to nobody.
+        let again = h.decide(&h.owner_token, card.approval_id, true).await;
+        assert!(!again.body.to_string().contains(&code), "{what}: once");
+    }
 }
 
 /// r1 Low-1: a person cannot write the helper's marker. The route strips `kind:

@@ -102,7 +102,8 @@ const TRY_AGAIN_AFTER: [Duration; 3] = [
 ];
 
 /// Would the same transaction be refused the same way a moment later? The row it needs is not there, and the database is
-/// well: a person has stopped the run, or archived the channel. Trying that again only keeps everybody else waiting.
+/// well: a person has stopped the run, archived the channel, or shut the conversation (ADR-0241 D6). Trying that again only
+/// keeps everybody else waiting.
 fn is_for_good(error: &DbError) -> bool {
     matches!(error, DbError::Sqlx(momo_db::sqlx::Error::RowNotFound))
 }

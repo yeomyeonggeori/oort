@@ -15,7 +15,8 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { ComposerActivityRail } from "./ActivityRail";
 import { resetRunProgress, startRunProgress } from "./agentRunProgressStore";
-import { resetAgentWorking } from "./agentWorkingSignal";
+import { setRequestCardVisible } from "./requestCardStore";
+import { markAgentWorking, resetAgentWorking } from "./agentWorkingSignal";
 
 // 입력창 위에서 묻고 답하는 줄 (#8066)의 판정과 배선. 원장은 진짜 쿼리 경로, 자격은 진짜 진행 저장소, 결정은 진짜 부품이고 가짜인 것은
 // 네트워크뿐이다. 높이 · 폭 · 0px은 `gates/gate-answer-in-place.mjs`가 실제 앱에서 잰다.
@@ -75,7 +76,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function mount(runs: AgentRunProgress[] | (() => AgentRunProgress[]), connStatus = "connected") {
+async function mount(runs: AgentRunProgress[] | (() => AgentRunProgress[]), connStatus = "connected", alone = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const session = { session: { member: { id: ME, kind: "human" } }, workspaceId: WS, realtime: null, connStatus } as unknown as SessionContextValue;
   const wrap = (children: ReactNode) => (
@@ -89,7 +90,7 @@ async function mount(runs: AgentRunProgress[] | (() => AgentRunProgress[]), conn
   );
   await act(async () => {
     stop = startRunProgress({ workspaceId: WS, channelIds: [CH], realtime: null, fetchProgress: async () => (typeof runs === "function" ? runs() : runs) });
-    render(wrap(<ComposerActivityRail channelId={CH} directory={directory} reserved live={connStatus === "connected"} />));
+    render(wrap(<ComposerActivityRail channelId={CH} directory={directory} reserved live={connStatus === "connected"} alone={alone} />));
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   await act(async () => {
@@ -117,6 +118,35 @@ describe("입력창 위에서 답하는 줄 (#8066)", () => {
     expect(screen.getByRole("button", { name: `${QUESTION} 거부` })).toBeTruthy();
     expect(screen.queryByTestId("composer-ask-more")).toBeNull();
     expect(screen.getByTestId("composer-ask-announce").textContent).toBe(`Hermes, 응답 필요: ${QUESTION}`);
+  });
+
+  it.each([["답할 사람", ME], ["부른 사람", PEER]])("에이전트를 부르는 요청은 입력창 위에 서지 않는다: 대화 가운데의 줄이 묻는다 (%s)", async (_who, target) => {
+    const call = { workspaceActionId: "dm.agent.admit", pinnedTargetId: target, actionType: "workspace_action" };
+    ledger = [ask("a", call)];
+    markAgentWorking({
+      channelId: CH,
+      memberId: AGENT,
+      runId: "run-a",
+      state: "awaiting_approval",
+      source: "run",
+      startedAtMs: Date.now() - 5_000,
+      lastActivityAtMs: Date.now(),
+      headlines: [],
+    });
+    await mount([run("a", { decisionMode: "open", canDecide: target === ME })]);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 220)));
+    expect(screen.queryByTestId("composer-ask-name")).toBeNull();
+    expect(screen.queryByTestId("composer-working-text")).toBeNull();
+    expect(document.body.textContent).toBe("");
+    cleanup();
+    stop?.();
+    resetRunProgress();
+    resetAgentWorking();
+    // 같은 대화의 다른 물음은 그대로 선다.
+    ledger = [ask("a", call), ask("b")];
+    await mount([run("a", { decisionMode: "open" }), run("b")]);
+    expect(screen.getByTestId("composer-ask-question").textContent).toBe(QUESTION);
+    expect(screen.queryByTestId("composer-ask-more")).toBeNull();
   });
 
   it("한 줄에 안 들어가거나 카드를 봐야 하는 물음은 「열어서 결정」이고 그 카드로 간다", async () => {
@@ -235,5 +265,50 @@ describe("입력창 위에서 답하는 줄 (#8066)", () => {
     expect(screen.queryByTestId("composer-ask-actions")).toBeNull();
     expect(screen.queryByTestId("composer-ask-state")).toBeNull();
     expect(screen.getByTestId("composer-ask-blocked").textContent).toContain("결정할 수 없");
+  });
+});
+
+describe("에이전트와의 1:1에서 승인 카드와 이 줄 (#8126)", () => {
+  const see = (id: string, shown: boolean) => act(() => setRequestCardVisible(id, shown));
+  const idle = () => {
+    expect(screen.getByTestId("composer-working").getAttribute("data-state")).toBe("idle");
+    expect(screen.getByTestId("composer-working").textContent).toBe("");
+  };
+
+  it("카드가 다 보이는 동안 이 줄은 비고, 화면 밖이면 물음과 「보기」가 선다. 승인 · 거부는 카드에만 있다", async () => {
+    ledger = [ask("a")];
+    await mount([run("a")], "connected", true);
+    expect(screen.getByTestId("composer-ask-question").textContent).toBe(QUESTION);
+    expect(screen.queryByTestId("composer-ask-actions")).toBeNull();
+    const view = screen.getByRole("link", { name: `${QUESTION} 보기` });
+    expect(view.textContent).toBe("보기");
+    expect(view.getAttribute("href")).toContain("msg=0199aa11-2222-7000-8000-0000000000c1");
+    see("a", true);
+    idle();
+    see("a", false);
+    expect(screen.getByRole("link", { name: `${QUESTION} 보기` })).toBeTruthy();
+  });
+
+  it("남이 결정할 카드가 다 보이면 기다린다는 말도 카드가 한다", async () => {
+    ledger = [ask("a")];
+    await mount([run("a", { canDecide: false })], "connected", true);
+    expect(screen.getByTestId("composer-working-text").textContent).toBe("Hermes · 관리자의 승인을 기다려요");
+    see("a", true);
+    idle();
+    see("a", false);
+  });
+
+  it("보이는 카드가 다른 물음의 것이면 이 줄은 그대로다", async () => {
+    ledger = [ask("new", { runId: "run-a" })];
+    await mount([run("a", { approvalId: "new" })], "connected", true);
+    see("old", true);
+    expect(screen.getByTestId("composer-ask-question").textContent).toBe(QUESTION);
+    see("old", false);
+  });
+
+  it("어느 글의 카드인지 모르면 데려갈 곳이 없으므로 이 줄에서 답한다", async () => {
+    ledger = [ask("a", { requestMessageId: undefined })];
+    await mount([run("a")], "connected", true);
+    expect(screen.getByRole("button", { name: `${QUESTION} 승인` })).toBeTruthy();
   });
 });

@@ -928,6 +928,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExpressionDraft'
+        '409':
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         '503':
           description: >
             The picture decoder is busy (both of its slots are taken): the server's own retryable
@@ -2226,8 +2232,10 @@ paths:
       operationId: getRoster
       summary: List workspace members (humans and agents).
       description: >
-        Active members for every viewer, restricted to shared-channel members
-        for a guest. A request that adds `include=suspended`, from a person
+        Active members visible to the caller. Guests are restricted to shared-channel
+        members. Personal CLI aliases and owner-only subscriptions are visible only
+        to their owner unless classified as team agents (ADR-0198 D7). Visibility
+        applies before counts and pagination. A request that adds `include=suspended`, from a person
         signed in with a full access token whose workspace role is owner or
         admin, also carries the workspace's suspended humans (`status:
         suspended`) so a suspension can be found and undone (ADR-0128 D3
@@ -2283,8 +2291,7 @@ paths:
       responses:
         "200":
           description: >
-            Active workspace roster, restricted to shared-channel members for
-            guests; with `include=suspended` an owner or admin person also
+            Active roster visible to the caller. With `include=suspended` an owner or admin also
             receives suspended humans. The schema below describes app sessions.
             For developer tokens only the reduced fields in `devTokenAuth` L19
             are returned for each member.
@@ -2998,8 +3005,8 @@ paths:
       operationId: getMemberAvatarContent
       summary: Stream a member's current avatar after workspace-membership validation.
       description: >
-        Any active member of the workspace may read any member's avatar (it renders in
-        the timeline and roster). Served with the stored image mime,
+        An active workspace member may read the avatar of a member visible
+        to them. Other member IDs return 404. Served with the stored image mime,
         `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and
         `Cache-Control: private, max-age=31536000, immutable`; the roster URL's
         `?v={media}` changes on replacement so a cached copy is never stale. A `v`
@@ -4121,6 +4128,16 @@ paths:
         (400) — channel ownership is minted at create. Closed-world body
         (`deny_unknown_fields`): an unknown key is 422, not a silently
         dropped intent. `member_id` is accepted as an alias of `memberId`.
+
+        **A team's outside agent (ADR-0162 증보 20, #8092).** Seated by a workspace owner/admin who
+        is in the channel, on a full app session — whoever could approve the in-place 「이 채널에서
+        쓰기」 card of its first call there — the seat is that approval: the same transaction adds the
+        channel to what the agent's connection is approved for, no card is raised, and
+        `hosted_connection.channels_granted` is audited with `via: admin_seat`. If a card already waits
+        in the channel, seating the agent again decides it and the call that waited goes on; one that
+        can no longer be approved is closed with its call.
+        `hostedApproval` says what was approved, or why nothing was; the agent is seated either way.
+        Taking the agent out of the channel ends the approval with the seat.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -4136,7 +4153,8 @@ paths:
           description: >
             Live channel membership. Wrapper `{membership}` — role defaults
             to `member` when omitted; `leftAtMs` is absent on a live row
-            (agent_ops_conformance_pg).
+            (agent_ops_conformance_pg). `readGrant` only with `readTier`;
+            `hostedApproval` only for a team's outside agent.
           content:
             application/json:
               schema:
@@ -9902,6 +9920,12 @@ paths:
         exactly one agent, so a non-member learns nothing about the room.
         For a guest and an agent that runs outside this server it is
         `not_approvable` (ADR-0219 D8), unless the agent answers its owner only.
+        It is `not_approvable` too while an agent whose connection covers this DM
+        is paused.
+        `canSend` (ADR-0241 D6) says of any DM, also one without an agent,
+        whether the caller can say something new in it now. A send is judged by
+        the same rule and is refused with 409 `dm_unavailable` where this is
+        `false`; neither says why.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10099,7 +10123,9 @@ paths:
       tags: [agents]
       operationId: getAgentProfile
       summary: Read an agent's credential-free native profile.
-      description: Human workspace owner/admin or the agent's active human owner only.
+      description: >
+        Requires profile editing rights. A personal CLI is visible only to
+        its owner. An agent outside the caller's visibility returns 404.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -10266,7 +10292,8 @@ paths:
       summary: Archive a classified team agent without deleting seats, history, or connections (behind MOMO_TEAM_AGENT_ARCHIVE_ENABLED).
       description: >
         ADR-0229 D1-8 · R18 · D3 · ADR-0228 D1. Archives a classified team agent by recording
-        `team_agent_lifecycle.state = 'archived'` and retiring pending runs/jobs while keeping
+        `team_agent_lifecycle.state = 'archived'` and retiring pending runs/jobs (requests to let the
+        agent into a DM that still wait are closed with them, ADR-0217 증보 2) while keeping
         channel memberships, past message authorship, subscriptions, keys, and app connection
         rows intact. Excluded from workspace roster and mention candidates; all delivery, model,
         app, direct message read, and inbox read doors are closed while archived. Controlled by
@@ -10401,6 +10428,9 @@ paths:
         callers must use the existing work.control kill path separately.
         Cancelling an already-cancelled run answers 200 with the same body and
         writes nothing: no second system line and no second audit row.
+        A run that only holds a request to let an agent into a DM (ADR-0217) is
+        withdrawn the same way: its cards become `cancelled` and no system line is
+        written, because no work was stopped.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -12198,6 +12228,99 @@ paths:
         "503":
           description: The server is busy; retry after `Retry-After`.
           content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/members/me/blocks:
+    get:
+      tags: [moderation]
+      operationId: listMyBlocks
+      summary: The people the caller blocked.
+      description: >
+        ADR-0241 D6. Newest first and complete. Read by the caller only: an owner or an administrator has no other way to it.
+        Somebody who left the workspace since is still listed, so what they wrote stays hidden.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: The caller's own list.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MemberBlocksResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+  /v1/workspaces/{workspaceId}/members/me/blocks/{memberId}:
+    put:
+      tags: [moderation]
+      operationId: blockMember
+      summary: Block a person.
+      description: >
+        ADR-0241 D6. The two can say nothing new to each other in a direct message with nobody else in it: whoever tries gets
+        409 `dm_unavailable`, which is also what a direct message with somebody who left or is suspended answers. Once this
+        has answered, nothing new lands there. The other person is told nothing. Doing it again gives the same answer. Guests
+        may.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: memberId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The line of the caller's list, new or not.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MemberBlock"}
+        "400":
+          description: Not a member id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "404":
+          description: Nobody the caller can see, or somebody who left.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "409":
+          description: "`block_limit_reached`: 500 people are on the list."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "422":
+          description: "`block_target_is_you` or `block_target_is_agent`: an agent is reported or put to rest, not blocked."
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    delete:
+      tags: [moderation]
+      operationId: unblockMember
+      summary: Unblock a person.
+      description: >
+        ADR-0241 D6. Nothing that was refused in the meantime arrives now. The answer is the same whether or not they were on
+        the list.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: memberId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: They are not on the list.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+        "400":
+          description: Not a member id.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not an active member's full app session.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+        "503":
+          description: The server is busy; retry after `Retry-After`.
+          content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
   /v1/workspaces/{workspaceId}/moderation/cases:
     get:
       tags: [moderation]
@@ -12801,6 +12924,7 @@ paths:
             than 3 seconds for a lock or lost a lock race; retry with the same
             `clientRequestId`), or an attachment that is not complete or is
             already linked to a message.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -12947,6 +13071,8 @@ paths:
             `scheduled_busy` (the row was locked by a send or a sign-in ending for
             more than 3 seconds, or the request lost a lock race; retry), or
             `pending_limit_reached` when re-arming a failed row.
+            `dm_unavailable` (ADR-0241 D6) when re-arming a failed row of a direct message that takes nothing
+            new now.
           content:
             application/json:
               schema:
@@ -13540,14 +13666,18 @@ paths:
       summary: What team memory sends, and to which provider (the team notice).
       description: >
         ADR-0196 D9 consent ② 「팀 고지」. Any active human member of the workspace
-        (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id of
-        the operator's 「기본 AI」 `summary` row — the only place memory content is sent —
+        (guests included) may read it. It names the provider (a guest sees a custom gateway only as 사용자 지정, never its host) and the model id
+        (the `team_agent` row's only to the workspace owner and admins) of
+        the AI that writes the summaries — the only place memory content is sent —
         whether memory is on or paused, that embeddings are computed locally and never
-        sent, and machine codes for what is and is not read. The provider is the host of
-        the stored, already redacted endpoint label: never a key, a link, a path, a query
-        or any operator-only field. `sending` is `enabled && !paused && summary.configured`;
-        without a `summary` row the worker calls no model. Whether the link the row points
-        to has changed since is an operator concern and is not part of this read.
+        sent, and machine codes for what is and is not read. That AI is the workspace's own
+        team key when it registered one, else the operator's 「기본 AI」 `summary` row, else the
+        `team_agent` row, else the server's own team link (#8097). The provider is a host:
+        never a key, a link, a path, a query or any operator-only field. `sending` is
+        `enabled && !paused && summary.configured`; without a team key the worker calls no
+        model. Whether the link a row points to has changed since is an operator concern and
+        is not part of this read, and neither is whether the workspace's own key may be used
+        for the worker's model: the notice names the first live key.
       security:
         - bearerAuth: []
       parameters:
@@ -15319,6 +15449,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -15375,6 +15511,8 @@ paths:
             `huddle_full`, ADR-0122 증보 2026-11-30 D-H14): no grant is issued
             and no participant row is written. A member already in the huddle
             is re-issued a grant and never refused by the limit.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now. Whoever is in the huddle
+            comes back into it.
           content:
             application/json:
               schema:
@@ -15495,10 +15633,14 @@ paths:
       operationId: createAgentInvite
       summary: Create a pre-approved agent invite for this channel (ADR-0162 증보 18, #8079).
       description: >
-        Creating the invite **is** the approval. Full human app session of an active workspace
+        For a team agent, creating the invite approves its channel seat. Full human app session of an active workspace
         `owner`/`admin` who is also an active member of `{channelId}`; anyone else gets
         `403 forbidden`, an admin outside the channel `404 not_found`. One transaction creates a
-        paused team agent, a `pairing_pending` connection and the invite. `code` is returned only
+        paused agent, a `pairing_pending` connection and the invite. A personal agent enters its
+        owner's direct message. First connection requests a seat for another admin to approve
+        (except with all eight scopes and the channel access layer off, when no request is made). The approval is one of two
+        closed sets (ADR-0162 증보 20, #8092): the five an invite grants when `approvedScopes` is left
+        out, or all eight a connection may hold when the maker says so. `code` is returned only
         here, works once, and expires after one hour. The screen builds the address as
         `<API base>/v1/agent-invites/{invite.id}#<code>`; the server does not know its own public
         address. Order of refusals: permission, switch, content. Off unless both
@@ -15527,7 +15669,7 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: "`forbidden` — not an active workspace admin on a full app session."
+          description: "`forbidden` — not an active workspace admin on a full app session. `personal_external_connections_disabled` for a personal invite with R87 off."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -15552,7 +15694,7 @@ paths:
         Active workspace admins only. Newest first, at most 50: invites the caller made, invites to
         channels the caller is an active member of, and invites the caller was sent an
         `invite_entered` / `invite_reused` notification about. Never carries a code or credential.
-        Works while the switch is off.
+        Only the maker sees a personal invite. Works while the switch is off.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -15658,9 +15800,18 @@ paths:
       summary: Copy a new invite for the same agent, channel and permissions (ADR-0162 증보 18, #8079).
       description: >
         Only the inviter, who must still be a workspace admin and a member of the channel. Ends the
-        previous invite and returns a new id and code for the same agent. Refused with
+        previous invite and returns a new id and code for the same agent and classification. Refused with
         `409 agent_invite_already_used` once the invite was entered or its connection disconnected.
-        No body.
+        An omitted product keeps the previous face. A supplied product replaces it.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                product: {$ref: "#/components/schemas/AssistantProduct"}
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -15674,13 +15825,13 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/AgentInviteWithCodeResponse"}
         "400":
-          description: "`invalid_request` — a body was sent."
+          description: "`invalid_request` — invalid body or product."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403":
-          description: "`forbidden` — not the inviter, or no longer an admin."
+          description: "`forbidden` — not the inviter, or no longer an admin. `personal_external_connections_disabled` for a personal invite with R87 off."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -15770,6 +15921,100 @@ paths:
           description: "`agent_invite_busy` — the code was not used; retry after `Retry-After`."
           headers:
             Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+
+  /v1/agent-wake:
+    get:
+      tags: [agents]
+      operationId: lookAtAgentWakeAddress
+      summary: Ask whether an outside agent has a reason to wake (ADR-0162 증보 22, #8092).
+      description: >
+        Public; the address is the only authority, and it is not a credential. The small script in the agent's own app looks
+        here on a timer and starts the agent only for a `v` it has not seen before. Send nothing but `k`: no
+        `Authorization`, no other query name, and `k` once. The answer comes at once; nothing is held open.
+
+        A look takes no work, marks nothing read, and leaves no run, liveness or audit row. The server only notes when the
+        address was first and last looked at. `v` is worked out from when the waiting reasons arose, so it says neither what
+        waits nor how much: a call the agent can take, a call it took and let go (twice at most per call), a proposal of its
+        that a person decided, or the first look at a new address. The first waiting reason gives a new `v` at once, after 3
+        minutes and after 15 minutes; one that arrives in between gives one too, at least 3 minutes after the last. One new
+        `v` stands for everything that has arrived by then.
+
+        `v` is null while the agent is paused or archived, before its first connection, and for a minute after an answer gave
+        it something to do (a job, or the `next` of the agent port's tools).
+        The same address asked again within 3 seconds gets the same answer. Order of refusals: switch, method, shape and
+        signature, `Origin` (as at the invite door), then the database. Not mounted unless `MOMO_AGENT_WAKE_ENABLED` is
+        exactly `true`.
+      security: []
+      parameters:
+        - name: k
+          in: query
+          required: true
+          description: >
+            `momo_wake_v1.{workspaceId}.{signature}.{key}`, exactly as `wakePath` gave it. Weakly secret: whoever has it
+            learns when work comes and goes and whether the connection ended, and can read, take or change nothing.
+          schema: {type: string, pattern: '^momo_wake_v1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}$'}
+      responses:
+        "200":
+          description: Whether there is a reason to wake the agent.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentWakeResponse"}
+        "403":
+          description: Untrusted `Origin`. No body.
+        "404":
+          description: >
+            No body, the same bytes for an unknown address, a workspace that does not exist, a wrong shape and the switch being
+            off. An address the server did not sign never reaches the database.
+        "405":
+          description: Any method but `GET`, `HEAD` included. No body, and the look is not noted.
+        "410":
+          description: The address has ended.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentWakeEndedResponse"}
+        "503":
+          description: The door is full or the database is slow. No body. Nothing was looked at; look again after `Retry-After`.
+          headers:
+            Retry-After: {schema: {type: integer}}
+  /v1/workspaces/{workspaceId}/hosted-agent-connections/{connectionId}/wake-address:
+    delete:
+      tags: [agents]
+      operationId: endAgentWakeAddress
+      summary: End the wake address of a hosted connection (ADR-0162 증보 22, #8092).
+      description: >
+        Whoever manages the connection: an active workspace `owner`/`admin` for a team connection, its owner for a member's own.
+        The connection and its credential stay as they are; the address answers `410` with `connectionEnded: false` within 3
+        seconds, and the agent can ask for a new one with `oort_wake_setup`. Answers the same `204` when there is no address to
+        end. Works while the switch is off. No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: connectionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: No live address is left.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+        "400":
+          description: "`invalid_request` — not a connection id."
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not somebody who manages this connection.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: No such connection, or one the caller may not see.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -16887,6 +17132,7 @@ paths:
             For capacity refusals, error.message is the stable machine-readable
             reason pool_exhausted or member_limit. v0 does not enqueue or emit an
             outbox event; automatic queue start and waiting-card UX are follow-ups.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -17577,6 +17823,7 @@ paths:
             work_host_revoked, instruction_nonce_reused (the nonce is on
             another instruction, or already a chat message's clientMsgId), or
             device_nonce_replayed.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -17690,6 +17937,7 @@ paths:
             resend the same signed statement later), spawn_host_ambiguous,
             spawn_nonce_reused, device_nonce_replayed, pool_exhausted or
             member_limit.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -18093,7 +18341,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The session has ended (code share_session_ended).
+          description: >
+            The session has ended (code share_session_ended).
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            Unsharing is still 200.
           content:
             application/json:
               schema:
@@ -18508,6 +18759,8 @@ paths:
             answers the approval decision, work-session create/resume and the
             host's pending-controls poll withholds such rows. Codex and
             member-scoped hosts are not affected.
+            On a `spawn` also `dm_unavailable` (ADR-0241 D6): the direct message it would be told in takes
+            nothing new now, and nothing was written.
           content:
             application/json:
               schema:
@@ -20616,10 +20869,10 @@ paths:
         returns a keyset token to pass back in `seatRequestsCursor` to reach every remaining request
         without omissions or duplicates. Empty (`[]`, `hostedSeatRequestsNextCursor: null`) on
         message-only `cursor` continuation pages, other filters, developer tokens, and non-eligible
-        viewers. `todoCount` counts visible pending approvals plus decidable pending personal seat
-        requests (1 per distinct request ID, capped at 1000, zero addition from `mentionRenotify`,
-        `0` for developer tokens). Carries zero connection values, tokens, URLs, or external
-        `clientInfo`.
+        viewers. `todoCount` counts the pending approvals this person may decide (`canDecide`) plus
+        decidable pending personal seat requests (1 per distinct request ID, capped at 1000, zero
+        addition from `mentionRenotify`, `0` for developer tokens). Carries zero connection values,
+        tokens, URLs, or external `clientInfo`.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -20898,10 +21151,10 @@ paths:
         "403":
           description: >
             Not the author/channel member, or workspace scope mismatch. Also an
-            approval card (`approval_request`) or a huddle record message
-            (`type = "system"` with `props.kind = "huddle"`): its body is the
+            approval card (`approval_request`) or a line of the server's
+            (`type = "system"`, a huddle record among them): its body is the
             server's, so its author may neither rewrite it nor stream into it
-            (#4980, #6262, #6436).
+            (#4980, #6262, #6436, ADR-0217 증보 2).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -20914,6 +21167,8 @@ paths:
           description: >
             `work_item_lock_conflict`: a work item titled by this message was being written at the
             same moment. Nothing changed; retry after `Retry-After`.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            With `stream` the answer that was growing is closed with the words it had.
           headers:
             Retry-After:
               schema: {type: integer, minimum: 1}
@@ -21167,7 +21422,9 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: The message already has the maximum 200 reaction rows.
+          description: >
+            The message already has the maximum 200 reaction rows.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -21208,6 +21465,12 @@ paths:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "404":
           description: Message not found.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -21257,7 +21520,9 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: The channel already has the maximum 100 pinned messages.
+          description: >
+            The channel already has the maximum 100 pinned messages.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
@@ -21816,7 +22081,8 @@ paths:
             entries as sent (repeats included) — or, with `error.code =
             expression_make_not_allowed` (ADR-0218 §22), an `expressionMake: true`
             that is not a person's own app session sending words alone, or
-            `app_icon_make_not_allowed` for `appIconMake` (ADR-0240). Nothing is
+            `app_icon_make_not_allowed` for `appIconMake` (ADR-0240), or, with
+            `message_type_not_allowed`, a `type` that only the server writes. Nothing is
             stored. For a
             developer token also (ADR-0216 R12): `error.code`
             `dev_field_not_allowed` for a key outside its allow-list or a `type`
@@ -21859,6 +22125,8 @@ paths:
             leaving this 1:1, which is below the sender's own read floor.
             Nothing is stored and no seq is spent; the client drops that
             pending send. Other conflicts of this route keep their own codes.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            A retry of a line that was sent before still answers with that line.
           content:
             application/json:
               schema:
@@ -22738,7 +23006,8 @@ paths:
       description: >
         Idempotent per participant pair: creates the DM channel on first call
         (201) and returns the existing one afterwards (200). Snake-case body
-        alias accepted by the server, `member_id`.
+        alias accepted by the server, `member_id`. A member outside the caller's
+        visibility returns 404 before any new-DM budget is spent.
       security:
         - bearerAuth: []
         - devTokenAuth: []
@@ -22779,6 +23048,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): no new direct message is made with this person now. One that is
+            there opens as before.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -22806,7 +23082,8 @@ paths:
         request uniformly with `400 group_dm_agent_not_callable` and creates 0 rooms/requests.
         Otherwise, humans are seated immediately and each selected agent receives an
         admission-only pre-admission consent request (`agentRequests`) requiring unanimous
-        approval from every other active human participant (ADR-0221 D6). Until ADR-0219
+        approval from every other active human participant within 15 minutes (ADR-0221 D6).
+        Until ADR-0219
         `visible_person` lands, all human participants must be non-guest workspace members
         (`404` otherwise).
 
@@ -22817,7 +23094,8 @@ paths:
         creator advisory lock; `RATE_LIMIT_GROUP_DM_CREATE_PER_DAY` default 60 + DB 24-hour
         backstop), per-(creator, recipient) 24-hour pair cap
         (`RATE_LIMIT_GROUP_DM_CREATE_PAIR_PER_DAY` default 5), and concurrent pending-admission
-        rooms cap (`RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` default 3). Replays with
+        rooms cap (`RATE_LIMIT_GROUP_DM_MAX_PENDING_ADMISSION_ROOMS` default 3; only requests
+        raised by creating a group count, ADR-0217 증보 2). Replays with
         the same `clientRequestId` still spend the per-member write budget
         (`RATE_LIMIT_GROUP_DM_CREATE_PER_MEMBER`), while consuming no additional creation-cap
         budget. Exceeding any cap answers `429` with `Retry-After` and records a
@@ -22869,6 +23147,8 @@ paths:
           description: >
             `group_dm_request_conflict` (same `clientRequestId` with different body) or
             `group_dm_replay_unavailable` (creator left or room archived; no room info).
+            `dm_unavailable` (ADR-0241 D6): the caller makes no group with one of these people now, and nothing
+            was written.
           content:
             application/json:
               schema:
@@ -22927,6 +23207,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `dm_unavailable` (ADR-0241 D6): two people are left in this group and it takes nothing new now, a
+            name included.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -22961,6 +23248,11 @@ paths:
         channel grant the caller requested (or owns the agent of) is listed under
         `mine` even when they are not an owner or admin, though `team` lists it only
         to one: it is theirs to follow, not theirs to decide.
+
+
+        **Who may decide.** Visible cards follow current membership and the
+        viewer's history in the card's own room. Each row's `canDecide` applies
+        to approval without changing the selection.
       security:
         - bearerAuth: []
       parameters:
@@ -23178,7 +23470,9 @@ paths:
             Decision committed (or identical idempotent retry), or an already
             cancelled approval acknowledged with `status: cancelled` (ADR-0217).
             A cancelled receipt does not execute an action, record a new vote,
-            widen a grant, or create a job.
+            widen a grant, or create a job. The person whom a `dm.agent.admit` card
+            names is answered the same way when they press it after the request ended
+            (ADR-0217 증보 2): `status` is `cancelled` or `expired`, and no vote is recorded.
           headers:
             Cache-Control:
               description: Always `no-store` (ADR-0186 D4).
@@ -23269,6 +23563,9 @@ paths:
             `expression_quota`, and — after an approved link not fetched yet gave no
             picture (#5899) — that link's closed `source_*` reason; the approval stays
             `pending`.
+            `dm_unavailable` (ADR-0241 D6): this yes, or the sentence with the decision, would say something new
+            in a direct message that takes nothing new now; the approval stays `pending`, and it can still be
+            turned down.
           headers:
             Cache-Control:
               description: Always `no-store` (ADR-0186 D4).
@@ -25229,18 +25526,27 @@ paths:
     get:
       tags: [agents]
       operationId: getProviderDefaultAi
-      summary: Read the 「기본 AI」 team rows (team agent answer, channel summary).
+      summary: Read which AI the team rows run on (team agent answer, channel summary).
       description: >
-        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28).
+        #3009 (ADR-0147 증보 2026-09-28, ADR-0190 증보 2026-09-28), #8097
+        (ADR-0196 증보 2026-12-28).
         Instance-global operator surface with the same boundary as
         `/v1/provider/link` (MOMO-583): a human carrying platform:read, or an
         owner/admin whose verified email is on the instance operator allowlist.
         Everyone else gets 403 and no values — the same verdict the settings
         table uses. A row holds a team link reference (cascade position plus
         the endpoint label it had when chosen) and a model id; never a bearer,
-        path or token. `null` = never chosen, the server decides. The agent
-        worker does not read these rows yet (precedence when it does: the
-        agent's own model, then `teamAgent.modelId`, then `AGENT_MODEL`).
+        path or token. A row nobody picked is answered too, with what the
+        server runs that role on: `summary` follows the `teamAgent` row, and
+        either of them the head team link while no row is stored. Such a row
+        carries `isDefault: true`. `null` = no team key that can be used, so
+        nothing runs. The agent worker reads the rows on every turn: the agent's
+        own model first, then `teamAgent.modelId`, then `AGENT_MODEL`; at the
+        address of a known company a placeholder in `AGENT_MODEL` gives way to
+        that company's default model, and `modelId` of a row nobody picked is
+        the name that goes out (ADR-0147 증보 2026-12-28). A row with
+        `linkResolved: false` stops the role; no other link stands in for it. A
+        workspace with team keys of its own runs on those instead.
       security: [{bearerAuth: []}]
       responses:
         "200":
@@ -25257,7 +25563,8 @@ paths:
       summary: Change 「기본 AI」 team rows (patch per row).
       description: >
         Same operator boundary as the read. Each row is a patch: omitted keeps
-        it, `null` clears it, an object replaces it. `source` must be
+        it, `null` clears it (the role follows its default again), an object
+        replaces it. `source` must be
         `team_link` — a team row never runs on a personal subscription
         (brief §4.5 invariant 2; the table CHECK refuses it again).
         `linkPosition` must name a configured hop (0 = the provider link or its
@@ -25345,6 +25652,312 @@ paths:
         '401': {description: Authentication required.}
         '403': {description: An active human DM participant is required.}
         '404': {description: No current consented agent seat visible to this participant.}
+
+  /v1/workspaces/{ws}/channels/{ch}/dm-agents:
+    get:
+      operationId: listDmAgents
+      summary: Say when each agent in this DM answers (ADR-0217 증보 2026-12-28).
+      description: >
+        Any active person who sits in this DM, on a full app session. An agent, a developer
+        token, a push token and a signed host are refused, and somebody who does not sit
+        there gets 404 whatever their role in the workspace is.
+
+
+        `follow_up`: where at most two people share the DM with agents, an agent also answers
+        a message that mentions nobody when it calls the agent by name, quotes one of its
+        messages, or goes on from its answer to that same person within five minutes.
+        `called_only`: there it answers when it is called, with an `@` or by name.
+
+
+        Read `changeable` first. It is false where the choice means nothing, and the two values
+        above do not describe such a DM. With three or more people `answerMode` is
+        `called_only`, and what wakes an agent is an `@` or a reply in a thread it opened, not
+        its name alone. In a 1:1 `answerMode` is `follow_up`, and the agent answers every message.
+
+
+        `speaker` says which agent also answers here without being called (ADR-0217 증보 3), and is
+        there only where one can be chosen: the server does this at all, exactly two active people
+        share the DM, a team agent can answer, and a model is available to judge the conversation.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: ch, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The agents that sit in this DM, in the order of their ids.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents]
+                properties:
+                  agents:
+                    type: array
+                    items: {$ref: '#/components/schemas/DmAgent'}
+                  speaker: {$ref: '#/components/schemas/DmSpeaker'}
+        '400': {description: A path id is not a UUID.}
+        '401': {description: Authentication required.}
+        '403': {description: A person's full app session is required.}
+        '404': {description: No such DM that the caller sits in.}
+    post:
+      operationId: callDmAgent
+      summary: Call an agent into this DM without a message (ADR-0217 증보 2, 2026-12-28).
+      description: >
+        Any active person who sits in this DM, on a full app session. An agent, a developer
+        token, a push token and a signed host are refused, and somebody who does not sit
+        there gets 404 whatever their role in the workspace is.
+
+
+        The same consent as calling it with an `@`: every other active person of the DM gets
+        one `dm.agent.admit` card, and the agent comes in when all of them say yes within
+        **24 hours**. The server writes one line in place of a calling message
+        (`props.kind = agent_invited`); it is the only earlier line the agent can read, and
+        coming in starts no work.
+
+
+        Pressing again is safe. When the agent already sits there or a request for it is
+        waiting, nothing is written and that state is answered with `200` and `created: false`.
+        What a call has to pass is what an `@` has to pass, asked now: an agent the caller may
+        not see or may not call, one that is paused, and one whose connection is gone are one
+        and the same `dm_agent_not_callable`.
+
+
+        A waiting request can no longer be granted once somebody it needs is not there any more,
+        somebody is there who was not asked, the agent was removed or archived, or the external
+        connection it runs on ended or was replaced. A call, an `@`, asking again or a yes in that
+        DM closes such a request (`cancelled`), and a call then asks whoever sits there now. An
+        agent that is only paused keeps its request.
+
+
+        One person makes at most **five requests a day** for one agent in one DM: calls without a
+        message, an `@` and asking again count together. For a day after somebody said no to a
+        request of the caller, the caller can call that agent there with an `@` in a new message
+        and not without one, nor ask an earlier call without a message again.
+
+
+        When the caller then writes to the agent with an `@` while this request waits, that
+        message takes its place: this request closes, and one new card per person asks about the
+        message.
+
+
+        Whoever called withdraws a waiting request with
+        `POST /v1/workspaces/{ws}/agent-runs/{runId}/cancel`. Spends the same per-member
+        budget as sending a message.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: ch, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agentMemberId]
+              properties:
+                agentMemberId: {type: string, format: uuid}
+      responses:
+        '201':
+          description: A new request stands and its cards are in the conversation (`created` is true).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DmAgentCall'}
+        '200':
+          description: Nothing was made. The agent sits there already, or a request for it is waiting.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DmAgentCall'}
+        '400': {description: The body is not one agentMemberId, or a path id is not a UUID.}
+        '401': {description: Authentication required.}
+        '403': {description: A person's full app session is required.}
+        '404': {description: No such DM that the caller sits in.}
+        '409':
+          description: >
+            `dm_agent_nobody_to_ask`: the caller is the only person there.
+            `dm_agent_not_callable`: the caller cannot call this agent into this DM now, for whatever reason.
+            `dm_agent_room_full`: ten members sit there already.
+            `dm_agent_request_declined`: somebody said no to a request of the caller for this agent here within a day.
+            `dm_agent_request_limit`: the caller made five requests for this agent here within a day.
+            `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+
+  /v1/workspaces/{ws}/channels/{ch}/dm-agent-requests/{admission}/again:
+    post:
+      operationId: askDmAgentAgain
+      summary: Ask again after nobody answered a call for an agent (ADR-0217 증보 2, 2026-12-28).
+      description: >
+        Only the person who called, on a full app session, and only when the newest request of
+        that call **ran out**. A call is one agent, one DM and one calling message: an `@`
+        message, or the server's line of a call without a message. After a no, a withdrawal
+        or the agent coming in there is nothing to ask again.
+
+
+        Nothing that ended comes back. A new request and new cards stand at the bottom of the
+        conversation for 24 hours, with the same calling message and the model chosen then, and
+        the cards of the request before it carry `props.superseded_by`. What the call had to
+        pass is asked again now, and whoever sits there now is asked. At most three times a day
+        for one call, and each counts as one of the caller's five requests a day for that agent
+        in that DM.
+
+
+        Two presses at the same moment make one request; the second is answered with it
+        (`200`, `created: false`). Spends the same per-member budget as sending a message.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: ch, in: path, required: true, schema: {type: string, format: uuid}}
+        - name: admission
+          in: path
+          required: true
+          description: The request that ran out, as `request.admissionId` or the card's `props.dm_admission_id` names it.
+          schema: {type: string, format: uuid}
+      responses:
+        '201':
+          description: A new request stands (`created` is true).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DmAgentCall'}
+        '200':
+          description: Nothing was made. This call was asked again already and that request is waiting, or the agent sits there.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DmAgentCall'}
+        '400': {description: A path id is not a UUID.}
+        '401': {description: Authentication required.}
+        '403':
+          description: A person's full app session is required, or `dm_agent_request_not_yours`, somebody else called.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: No such DM that the caller sits in, or `dm_agent_request_not_found`, no such request in it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: >
+            `dm_agent_request_waiting`: a request for this agent is still waiting.
+            `dm_agent_request_not_expired`: the newest request of this call ended another way.
+            `dm_agent_call_deleted`: the calling message is gone.
+            `dm_agent_request_declined`: the call has no message, and somebody said no to a request of the
+            caller for this agent here within a day.
+            `dm_agent_request_limit`: this call was asked again three times within a day, or the
+            caller made five requests for this agent here within a day.
+            `dm_agent_nobody_to_ask`, `dm_agent_not_callable`, `dm_agent_room_full` and
+            `dm_unavailable` as when calling.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+
+  /v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker:
+    put:
+      operationId: chooseDmSpeaker
+      summary: Choose which agent answers in this DM without being called (ADR-0217 증보 3).
+      description: >
+        Any active person who sits in this DM, on a full app session. An agent, a developer
+        token, a push token and a signed host are refused, and somebody who does not sit there
+        gets 404 whatever their role in the workspace is. One agent of `speaker.candidates`, or
+        `null` for nobody. It counts at once: nobody is asked first.
+
+
+        From then on what the two write there without calling anybody goes, once they are quiet
+        for a moment, to the AI company of the workspace, which says whether the agent should
+        answer. Only the two people's words are sent for that decision. Earlier agent replies
+        retain only their time, name and “(답함)”. Only lines after the choice are eligible.
+        While the agent or model is unavailable the choice remains, and listening resumes
+        after the last line a person wrote during that time.
+
+
+        A change writes one system line in the DM (`props.kind = dm_agent_membership`,
+        `props.event = speaker`, `props.speaker = on | off`, `props.agent_member_id`,
+        `props.actor_member_id`), which notifies nobody, and one audit row. Choosing what is so
+        already writes neither and leaves all answer modes unchanged. Turning an agent on
+        sets only that agent in this DM to `follow_up`. Turning it off with `null` sets it to
+        `called_only`. With no agent selected, `null` does nothing. The initial mode is `follow_up`.
+        Turning it off always goes through, also where nothing new can be said; there the line is
+        left out.
+
+
+        It ends by itself, without a line, when somebody comes or goes, the agent too: `speaker`
+        then says nobody.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: ch, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agentMemberId]
+              properties:
+                agentMemberId: {type: string, format: uuid, nullable: true}
+      responses:
+        '200':
+          description: The DM as listDmAgents answers it now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents]
+                properties:
+                  agents:
+                    type: array
+                    items: {$ref: '#/components/schemas/DmAgent'}
+                  speaker: {$ref: '#/components/schemas/DmSpeaker'}
+        '400': {description: The body is not one agentMemberId, or a path id is not a UUID.}
+        '401': {description: Authentication required.}
+        '403': {description: A person's full app session is required.}
+        '404': {description: No such DM that the caller sits in, or this server does not do this.}
+        '409': {description: "`dm_speaker_not_available`: this agent cannot be chosen here now. `dm_unavailable`: nothing new can be said here, so it cannot be turned on."}
+        '429': {$ref: '#/components/responses/RateLimited'}
+
+  /v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode:
+    put:
+      operationId: chooseDmAgentAnswerMode
+      summary: Choose when an agent answers in this DM (ADR-0217 증보 2026-12-28).
+      description: >
+        Any active person who sits in this DM, on a full app session, for one agent that sits
+        there. One value per conversation and agent; the first one is `follow_up`. A change
+        writes one system line in the conversation (`props.kind = dm_agent_membership`,
+        `props.event = answer_mode`, `props.answer_mode`), which notifies nobody, and one audit
+        row. Choosing what is so already writes neither. In a DM that takes nothing new
+        (`dm_unavailable`) the choice is kept and there is no line. `called_only` for the agent
+        that is the DM's `speaker` also ends that: afterwards nobody is.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: ws, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: ch, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: agent, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answerMode]
+              properties:
+                answerMode: {$ref: '#/components/schemas/DmAgentAnswerMode'}
+      responses:
+        '200':
+          description: How the agent answers in this DM now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DmAgent'}
+        '400': {description: The body is not one answerMode, or a path id is not a UUID.}
+        '401': {description: Authentication required.}
+        '403': {description: A person's full app session is required.}
+        '404': {description: No such DM that the caller sits in, or the agent does not sit there.}
+        '409': {description: "`dm_agent_answer_mode_not_changeable`: three or more people sit there, or it is a 1:1."}
+        '429': {$ref: '#/components/responses/RateLimited'}
 
   /v1/workspaces/{workspace}/shared-runner/profile-creators:
     get:
@@ -30368,6 +30981,9 @@ components:
         - createdAtMs
         - updatedAtMs
       properties:
+        product:
+          allOf: [{$ref: "#/components/schemas/AssistantProduct"}]
+          description: Last selection for a visible agent, including disconnected agents and guest views. Omitted when unknown.
         id:
           type: string
           format: uuid
@@ -30502,11 +31118,11 @@ components:
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:
@@ -30524,8 +31140,8 @@ components:
           type: object
           description: >
             #3591 (ADR-0198 amendment 1 D7). Present only on a personal agent: the owner's
-            connected harness turned on under an alias. `label` is the line teammates read
-            (the owner's display name + "의 개인 에이전트", decision 2). `mentionable` is
+            connected harness turned on under an alias. Only its owner sees the personal CLI
+            on the roster. `label` includes the owner's display name. `mentionable` is
             computed for the VIEWER: true only for the owner and only while on, so `@`
             autocomplete offers it to the owner alone and never to a teammate. A personal
             agent has no `hostOnline` or `brainUnavailableReason` (it runs on the owner's
@@ -31085,6 +31701,41 @@ components:
           $ref: "#/components/schemas/ChannelMembership"
         readGrant:
           $ref: "#/components/schemas/ChannelReadGrant"
+        hostedApproval:
+          $ref: "#/components/schemas/HostedSeatApproval"
+
+    HostedSeatApproval:
+      type: object
+      required: [approved]
+      additionalProperties: false
+      description: >
+        What seating a team's outside agent did about its approval for the channel (ADR-0162 증보 20,
+        #8092). Absent for a person, an agent this server runs, and somebody's personal agent.
+      properties:
+        approved:
+          type: boolean
+          description: >
+            The agent's connection is approved for this channel, so a call here waits for no card. It
+            does not say the agent answers now: one that is paused stays paused. `false`: it is seated
+            and no more, and its first call here still asks (the 「이 채널에서 쓰기」 card, where one can
+            be raised).
+        effectiveReadTier:
+          type: string
+          enum: [none, mention_thread, since_approved, history]
+          description: >
+            Present with `approved: true`. How far back it reads this channel now: the tier chosen
+            with `readTier`, else the one the read floor gives. `none` when its connection was not
+            given `messages:read`.
+        reason:
+          type: string
+          enum: [hosted_delivery_disabled, approver_not_eligible, connection_not_ready, channel_not_eligible, channel_limit_reached, approval_pending]
+          description: >
+            Present with `approved: false`, the first that applies. The door is closed on this server;
+            the caller could not approve the card here (not in the channel, or not a full app session);
+            no live, proved connection, or the agent is paused or archived, answers its owner alone, or
+            works with one person's connected apps; a guest is in the channel or it is confidential; the
+            connection holds 50 channels; a card waits here and could not be decided just now, or the
+            agent was taken out before it was.
 
     AuditEvent:
       type: object
@@ -32819,7 +33470,7 @@ components:
         channelId:
           type: string
           format: uuid
-          description: The channel that invite opened. Present whenever `inviteId` is.
+          description: The arrival channel or, for personal invites, the owner DM. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string
@@ -32919,6 +33570,13 @@ components:
         status:
           type: string
           enum: [queued, running, awaiting_approval, paused, succeeded, failed, cancelled, timed_out]
+        endReason:
+          type: string
+          description: >
+            Machine code the server wrote for a finished run, as in `AgentRunProgress`;
+            never agent-supplied text. Absent otherwise. A `cancelled` run with
+            `stayed_quiet` was not cancelled by anybody: the team AI had nothing to say
+            to a line that did not call it (ADR-0217).
         startedAtMs: {type: integer, format: int64}
         finishedAtMs: {type: integer, format: int64}
         createdAtMs: {type: integer, format: int64}
@@ -33085,6 +33743,17 @@ components:
             login: whoever has just had a turn there, with either agent, goes behind the others.
             Absent for everybody else, once the run has begun, and while it has no place in line (it
             waits to be tried again).
+        waitingReason:
+          type: string
+          enum: [resting, earlier_work, asking]
+          description: >
+            ADR-0162 증보 22 WK9 (#8092). Why a call nobody has taken may still wait. The server does not
+            know, so a client words each as a guess: `resting` = the agent may be resting (its
+            `wake.state` is `quiet`); `earlier_work` = it may be at another job, which it holds;
+            `asking` = neither, so its app may be asking its person something. Only beside a
+            `queuePosition`, only for an agent with `AgentLiveness.wake` whose connection stands, and
+            only for whoever manages that connection (a team connection's workspace `owner`/`admin`,
+            the owner of a member's own). Absent for everybody else.
         planDone:
           type: integer
           minimum: 0
@@ -33478,7 +34147,8 @@ components:
         the handle's channel and grants nothing more),
         `agent:jobs:read` -> oort_jobs_claim/oort_job_start/oort_job_renew/oort_job_release
         (oort_job_start also re-proves agent:runs:callback for its start report and
-        messages:read for its conversation inside the call),
+        messages:read for its conversation inside the call; with agent:runs:callback it
+        also opens oort_wake_setup, ADR-0162 증보 22),
         `agent:runs:callback` -> oort_run_event/oort_run_complete,
         `workspace:propose` -> oort_action_propose (ADR-0186 D2: propose only —
         it opens no REST route at all, and the change it asks for is executed by
@@ -33496,7 +34166,7 @@ components:
     WorkspaceActionId:
       type: string
       description: >
-        `dm.agent.admit` is raised only by the server after a human DM mention,
+        `dm.agent.admit` is raised only by the server when a person calls an agent into a DM,
         with one approval per other human participant (ADR-0217); agents cannot propose it.
         The closed set of workspace actions an agent may propose (ADR-0186 D1).
         The canonical list is `momo_agent::actions::ACTIONS`; this enum and that
@@ -33855,8 +34525,9 @@ components:
         doorbellLastStatus: {type: string}
         invocationScope:
           type: string
-          enum: [workspace, owner_only]
+          enum: [workspace, owner_only, owner_channels]
           description: >
+            owner_channels = a personal external connection (ADR-0162 증보 13).
             ADR-0193 D4 (#2815). owner_only = a subscription agent only its
             owner (the human who created the connection) may invoke. Reported
             by create, list and get; omitted by lifecycle transitions.
@@ -33883,11 +34554,11 @@ components:
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:
@@ -33946,8 +34617,9 @@ components:
             passed, claimable work is waiting and nothing was taken. `work_waiting` = claimable work
             has waited past the responsive window and nothing was claimed since it was queued, even
             if the agent is polling or pinging. `quiet` = some signal inside the
-            quiet window (default 60 min). `unresponsive` = none, or never. `error` = the newest fact
-            is a refused call. `inactive` = the connection is not active.
+            quiet window (default 60 min). `unresponsive` = none, or never; never said of a connection
+            with `wake`. `error` = the newest fact is a refused call. `inactive` = the connection is
+            not active.
         lastSignalAtMs: {type: integer, format: int64}
         lastWorkSignalAtMs: {type: integer, format: int64}
         lastPingAtMs: {type: integer, format: int64}
@@ -33962,6 +34634,8 @@ components:
         oldestWaitingAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/HostedAgentWake"
 
     AgentLiveness:
       type: object
@@ -33978,6 +34652,8 @@ components:
         lastSignalAtMs: {type: integer, format: int64}
         cadence:
           $ref: "#/components/schemas/AgentCadence"
+        wake:
+          $ref: "#/components/schemas/AgentWake"
 
     AgentCadence:
       type: object
@@ -33990,7 +34666,7 @@ components:
         a routine agent is waiting for its next beat, not switched off, so a screen says "다음 확인 때
         가져가요" instead of "연결이 꺼져 있을 수 있어요". `routine` carries all of `typicalMinutes`,
         `expectedCheckAtMs` and `late`; `realtime` and `unknown` carry none of them. A connection that is
-        not `active` reads `unknown`. A server that has amendment 6 always sends it; it is not `required`
+        not `active` reads `unknown`, and so does one with `wake`: it comes when it is called. A server that has amendment 6 always sends it; it is not `required`
         so that a client still reads the answer of an older server (read that as `unknown`).
       properties:
         kind:
@@ -34206,12 +34882,21 @@ components:
           type: string
           nullable: true
           enum: [not_hosted, open, awaiting_owner, owner_only, not_approvable, connection_unavailable, delivery_disabled, subscription_disabled, claude_subscription_agent_paused, null]
+        canSend:
+          type: boolean
+          description: >
+            Present only for a person who sits in this DM and asks from the app
+            (a full session). An older server never sends it.
 
     CreateHostedAgentConnectionRequest:
       type: object
       additionalProperties: false
       required: [displayName, handle]
       properties:
+        product:
+          type: string
+          enum: [dots]
+          description: Only for an explicit Dots selection with authMode oauth (ADR-0193 D28).
         displayName: {type: string, minLength: 1}
         handle: {type: string, minLength: 1}
         authMode:
@@ -35131,10 +35816,12 @@ components:
         schema: {type: string, enum: [momo.provider.default_ai.v0]}
         teamAgent:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         summary:
           nullable: true
+          description: "`null` = no team key that can be used."
           allOf:
             - {$ref: "#/components/schemas/ProviderDefaultAiRow"}
         guardrail: {$ref: "#/components/schemas/ProviderDefaultAiGuardrail"}
@@ -35147,7 +35834,7 @@ components:
         linkPosition: {type: integer, minimum: 0}
         endpointLabel:
           type: string
-          description: Redacted endpoint label the position had when it was chosen.
+          description: Redacted endpoint label the position had when it was chosen; the one it has now on the head link nobody had to pick.
         linkResolved:
           type: boolean
           description: False when the position is gone or now has a different endpoint.
@@ -35156,8 +35843,11 @@ components:
           nullable: true
           pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$"
           description: "`null` = the link's own default model."
-        updatedBy: {type: string, nullable: true, format: uuid}
-        updatedAtMs: {type: integer, format: int64}
+        isDefault:
+          type: boolean
+          description: "Nobody picked this row: it is what the role runs on until somebody does (#8097). Absent on a picked row."
+        updatedBy: {type: string, nullable: true, format: uuid, description: "Who picked the row. `null` with `isDefault`."}
+        updatedAtMs: {type: integer, nullable: true, format: int64, description: "When it was picked. `null` with `isDefault`."}
     ProviderDefaultAiGuardrail:
       type: object
       additionalProperties: false
@@ -35835,6 +36525,22 @@ components:
         reports:
           type: array
           items: {$ref: "#/components/schemas/MyModerationReport"}
+    MemberBlock:
+      type: object
+      additionalProperties: false
+      required: [memberId, blockedAtMs]
+      properties:
+        memberId: {type: string, format: uuid}
+        blockedAtMs: {type: integer, format: int64}
+    MemberBlocksResponse:
+      type: object
+      additionalProperties: false
+      required: [blocks]
+      properties:
+        blocks:
+          type: array
+          maxItems: 500
+          items: {$ref: "#/components/schemas/MemberBlock"}
     ModerationOutcome:
       type: string
       nullable: true
@@ -36457,7 +37163,7 @@ components:
         toSeq: {type: integer, format: int64}
         body: {type: string}
         sourceCount: {type: integer, format: int32, description: Number of evidence messages.}
-        model: {type: string}
+        model: {type: string, description: "The model that wrote the digest. Workspace owner and admins only (#8097): absent for everyone else, whichever row the model came from."}
         createdAtMs: {type: integer, format: int64}
         evidence:
           type: array
@@ -36842,14 +37548,14 @@ components:
           type: object
           required: [configured]
           properties:
-            configured: {type: boolean, description: "A 기본 AI summary row exists. Without one the worker calls no model."}
+            configured: {type: boolean, description: "The summaries have an AI to go to, picked or not (#8097). False = no team key: the worker calls no model."}
             provider:
               type: object
               required: [name]
               properties:
-                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter), else the host; a guest looking at a custom gateway gets 사용자 지정."}
+                name: {type: string, description: "A known preset name (OpenAI, Anthropic, xAI, OpenRouter, Google), else the host; a guest looking at a custom gateway gets 사용자 지정."}
                 host: {type: string, description: "Host of the redacted endpoint label — no scheme, port, path, query or userinfo. Absent for a guest looking at a custom (non-preset) gateway."}
-            modelId: {type: string, description: "Absent = the link's default model."}
+            modelId: {type: string, description: "Absent = the server's default model, or a model the caller may not see: while the `team_agent` row answers (nobody picked a `summary` row), its model is told to the workspace owner and admins only (#8097)."}
         embeddings:
           type: object
           required: [model, location, sentToProvider]
@@ -40245,13 +40951,15 @@ components:
     AgentInvite:
       type: object
       additionalProperties: false
-      required: [id, connectionId, agentMemberId, channelId, approvedScopes, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
+      required: [id, connectionId, agentMemberId, channelId, approvedScopes, isMyAssistant, classification, entry, status, invitedByMemberId, createdAtMs, expiresAtMs]
       properties:
         id: {type: string, format: uuid}
         connectionId: {type: string, format: uuid}
         agentMemberId: {type: string, format: uuid}
         channelId: {type: string, format: uuid}
         approvedScopes: {type: array, uniqueItems: true, items: {$ref: "#/components/schemas/HostedAgentScope"}}
+        isMyAssistant: {type: boolean, description: "Whether its maker said the agent is their own assistant (ADR-0162 증보 22, #8092). Never changes; a renewed invite carries it."}
+        classification: {$ref: "#/components/schemas/AgentClassification"}
         entry: {type: string, enum: [direct, number]}
         status: {$ref: "#/components/schemas/AgentInviteStatus"}
         closedReason: {$ref: "#/components/schemas/AgentInviteClosedReason"}
@@ -40262,6 +40970,13 @@ components:
         enteredAtMs: {type: integer, format: int64}
         reusedAtMs: {type: integer, format: int64, description: When the code was used a second time. Absent if it never was.}
 
+    AssistantProduct:
+      type: string
+      enum: [muse, dots, grokbot, pickle, hermes]
+      description: >
+        Product selected by a person for the agent's face only (ADR-0193 D28).
+        Independent of names, permissions and wake decisions.
+
     CreateAgentInviteRequest:
       type: object
       additionalProperties: false
@@ -40269,13 +40984,32 @@ components:
       properties:
         displayName: {type: string, minLength: 1, maxLength: 100}
         handle: {type: string, minLength: 2, maxLength: 32}
+        product: {$ref: "#/components/schemas/AssistantProduct"}
+        classification:
+          type: string
+          enum: [team, personal]
+          default: team
+          description: >
+            Personal invites require R87 and belong to the maker. Independent of isMyAssistant.
+            Only offer this choice when workspace.agentInviteClassifications advertises it.
         approvedScopes:
           type: array
           uniqueItems: true
           items: {$ref: "#/components/schemas/HostedAgentScope"}
           description: >
-            Omit for the only set open today: agent:port:connect, agent:inbox:read, agent:jobs:read,
-            agent:runs:callback, messages:write. Any other set is `400 agent_invite_scope_not_open`.
+            One of two exact sets, in any order. Omit for the first: agent:port:connect,
+            agent:inbox:read, agent:jobs:read, agent:runs:callback, messages:write. The second is every
+            HostedAgentScope: those five and messages:read, workspace:propose, workspace:initiate. It also
+            reads conversations within the approved tier (personal seats start at mention/thread) and proposes actions for a person to
+            approve. Any other set is `400 agent_invite_scope_not_open`. A renewed invite keeps the set.
+        isMyAssistant:
+          type: boolean
+          default: false
+          description: >
+            The maker says the agent is their own assistant (ADR-0162 증보 22, #8092). It grants nothing.
+            Work handed to the agent then says `askedByInviter: true` when this person asked for it
+            themselves in the app and is still an active member. Left out, it is `false`. A renewed
+            invite keeps it.
 
     AgentInviteResponse:
       type: object
@@ -40331,9 +41065,91 @@ components:
         credential: {type: string}
         tokenType: {type: string, enum: [Bearer]}
         agentPortPath: {type: string, enum: [/v1/mcp/agent-port]}
-        channelId: {type: string, format: uuid}
+        channelId: {type: string, format: uuid, description: "Greeting destination. For personal agents this is the owner DM, not the requested channel on the invite."}
         connectBeforeMs: {type: integer, format: int64}
+        wakePath:
+          type: string
+          description: >
+            ADR-0162 증보 22 (#8092). The path and query of this connection's wake address (`GET /v1/agent-wake`), given only
+            here. Absent while `MOMO_AGENT_WAKE_ENABLED` is off.
 
+
+    # ---- Wake addresses (ADR-0162 증보 22, #8092) ------------------------------
+    AgentWakeResponse:
+      type: object
+      additionalProperties: false
+      required: [v]
+      properties:
+        v:
+          type: [string, "null"]
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          description: >
+            Null when there is no reason to wake the agent. Otherwise a value to compare with the ones already seen; it means
+            nothing else, and it changes when the server's own key changes.
+
+    AgentWakeEndedResponse:
+      type: object
+      additionalProperties: false
+      required: [connectionEnded]
+      properties:
+        connectionEnded:
+          type: boolean
+          description: >
+            True when the address ended with its connection or the connection's credential is no longer good, false when only
+            the address was ended (made again, ended by a person, or replaced by an event subscription or a doorbell).
+
+    AgentWake:
+      type: object
+      additionalProperties: false
+      required: [state, by]
+      description: >
+        WK9. What people are told of an agent that comes when it is called, beside the `state` of its liveness. A client says
+        `state: error` first and this in place of every other `state`: hours without a call from such an agent are how it should
+        be. Whoever may read the liveness reads this. Present only while wake addresses are open on the server, once the
+        connection has been made, and only when something wakes it: its script looked at its wake address at least once, or
+        oort sends it a signal (an event subscription or a doorbell).
+      properties:
+        state:
+          type: string
+          enum: [ready, quiet, ended]
+          description: >
+            `ready` = it comes at once if it is up: its script looked within 3 minutes, or the last signal was received or none
+            was sent yet. `quiet` = the connection stands and that is not so. `ended` = the connection is over or its credential
+            is dead, and it has to be brought in again. The server does not know whether the agent rests, lost its hook or has a
+            question on somebody's screen, and a client says none of that as a fact.
+        by:
+          type: string
+          enum: [look, signal]
+          description: What wakes it. `look` = its own script looks at a wake address; `signal` = oort sends it a signal.
+        stopped:
+          type: boolean
+          enum: [true]
+          description: >
+            Present (and `true`) only when the signals stopped by themselves after too many failures: the agent has to subscribe
+            again. Its `state` is then `quiet` or `ended`.
+
+    HostedAgentWake:
+      type: object
+      additionalProperties: false
+      required: [state, by]
+      description: >
+        `AgentWake`, and what only whoever manages the connection is told. When the agent's script last looked is nowhere in what
+        a member reads.
+      properties:
+        state: {type: string, enum: [ready, quiet, ended], description: As `AgentWake.state`.}
+        by: {type: string, enum: [look, signal], description: As `AgentWake.by`.}
+        stopped: {type: boolean, enum: [true], description: As `AgentWake.stopped`.}
+        lastLookAtMs:
+          type: integer
+          format: int64
+          description: >
+            When its script last looked, at this address or one before it, to within 30 seconds. Only with `by: look`. Older
+            than a day, the hook may have been removed.
+        confirmed:
+          type: boolean
+          description: >
+            Whether its script went on looking for more than a minute after the agent had answered the first check, so that the
+            hook runs by itself. The server cannot tell a look by hand from one of the script. Only with `by: look`.
 
     # ---- Messages ----------------------------------------------------------------
     SendMessageRequest:
@@ -40428,6 +41244,13 @@ components:
           type: string
           enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
           default: text
+          description: >
+            The kinds only the server writes are the server's (ADR-0217 증보 2): `system` stands
+            only from an agent and only together with `harnessRefine` (ADR-0158 D2), and
+            `approval_request` only from an agent. An agent's `system` without `harnessRefine` is
+            stored and answered as `text`. Otherwise it is a `400` with
+            `error.code = message_type_not_allowed`. A developer token sends `text` alone
+            (`dev_field_not_allowed`).
         body:
           type: string
         props:
@@ -41093,8 +41916,9 @@ components:
                 (`momo_agent::team_ai_roles::NOTICE_VERSIONS`, newest last); a new wording appends
                 a version and never removes one while a client can still show it. `2026-11-06.v2` added
                 the `hermes` notice (#5369) and `2026-12-28.v3` its sentence about app icons (#8158); the
-                `files` and `memory` lines are the same in all three.
-              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3"]
+                `files` and `memory` lines are the same in those three. `2026-12-28.v4` calls the team AI
+                by its name in every line (#8097).
+              enum: ["2026-11-01.v1", "2026-11-06.v2", "2026-12-28.v3", "2026-12-28.v4"]
             via:
               type: string
               description: The screen. `card` is not here — a card's consent is the approval's own record.
@@ -41308,6 +42132,20 @@ components:
           description: >
             ADR-0162 증보 18 (#8079). true only while both MOMO_AGENT_INVITES_ENABLED and
             MOMO_HOSTED_DELIVERY_ENABLED are true. Absent on older servers.
+        agentInviteClassifications:
+          type: array
+          items: {$ref: "#/components/schemas/AgentClassification"}
+          uniqueItems: true
+          description: >
+            [team, personal] when invite classification is supported and invites are enabled.
+            Omitted on older servers. Never retry a rejected personal request as team.
+        hostedAgentProducts:
+          type: array
+          items: {type: string, enum: [muse, dots, grokbot, pickle, hermes]}
+          uniqueItems: true
+          description: >
+            ADR-0193 D28 (#8092). The values `product` takes when a person invites or connects an outside
+            agent. Absent on older servers, which refuse the field: send `product` only when it is listed here.
         appRunsEnabled:
           type: boolean
           description: >
@@ -41944,6 +42782,26 @@ components:
             every narrow credential (developer token, agent bearer, push-fetch token, push-action
             token, signed work host), on send echoes, on edits, on realtime frames, and on
             tombstones.
+        notDeliveredTo:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [agentMemberId, reason]
+            properties:
+              agentMemberId: {type: string, format: uuid}
+              reason:
+                type: string
+                enum: [awaiting_consent, request_limit]
+                description: >
+                  `awaiting_consent`: people of this DM are still asked about an earlier call of the
+                  agent. It hears what is said after it comes in, and not this message.
+                  `request_limit`: the sender called it five times within a day, and nobody is asked
+                  about this message.
+          description: >
+            The agents that this message named with an `@` in a DM they do not sit in, and that do
+            not get it (ADR-0217 증보 2). Present **only in the answer to the send**, for its sender:
+            on no page, no edit and no realtime frame. A retry of the same `clientMsgId` omits it.
 
     InboxPage:
       type: object
@@ -41964,6 +42822,10 @@ components:
         unreadCount: {type: integer, minimum: 0, maximum: 1000}
         approvalsPending:
           type: array
+          description: >
+            Up to 20 visible pending approvals. The viewer's actionable cards come
+            first, in deadline order within each group. The count cap applies after
+            checking eligibility, independently of this page.
           items: {$ref: "#/components/schemas/ApprovalProjection"}
         hostedSeatRequestsPending:
           type: array
@@ -41989,11 +42851,11 @@ components:
           minimum: 0
           maximum: 1000
           description: >
-            Total actionable pending todo count for this full human session: visible pending
-            approvals plus decidable pending personal seat requests (1 per distinct request ID,
-            capped at 1000, zero addition from `mentionRenotify`) plus the work items waiting for this
-            person's own confirmation (ADR-0236 D10). Always `0` for developer tokens or non-full
-            sessions.
+            Total actionable pending todo count for this full human session: the pending approvals
+            this person may decide (`canDecide`) plus decidable pending personal seat requests (1 per
+            distinct request ID, capped at 1000, zero addition from `mentionRenotify`) plus the work
+            items waiting for this person's own confirmation (ADR-0236 D10). Always `0` for developer
+            tokens or non-full sessions.
         teamMemoryNotices:
           type: array
           items: {$ref: "#/components/schemas/TeamMemoryAdminNotice"}
@@ -43466,6 +44328,113 @@ components:
             Caller-supplied per-request retry id (`[A-Za-z0-9_-]{1,128}`). Snake-case alias
             `client_request_id` accepted.
 
+    DmAgentAnswerMode:
+      type: string
+      enum: [follow_up, called_only]
+      description: >
+        When an agent answers in a DM that at most two people share with it (ADR-0217 증보
+        2026-12-28). `follow_up`: also a message that goes on from its answer, quotes it or calls
+        it by name, with nobody mentioned. `called_only`: only when it is called, with an `@` or
+        by name. Where `changeable` is false the value says nothing about names.
+
+    DmAgent:
+      type: object
+      required: [agentMemberId, answerMode, changeable]
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+        answerMode:
+          $ref: "#/components/schemas/DmAgentAnswerMode"
+        changeable:
+          type: boolean
+          description: False with three or more people in the DM and in a 1:1, where the choice means nothing.
+
+    DmSpeaker:
+      type: object
+      required: [agentMemberId, candidates, company]
+      description: Which agent answers in one DM without being called (ADR-0217 증보 3).
+      properties:
+        agentMemberId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The agent that does so now, one of `candidates`; `null` for nobody.
+        candidates:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+          description: The agents that can be chosen now.
+        company:
+          type: string
+          nullable: true
+          description: >
+            The AI company that what is said there goes to now, for example `OpenAI`; `null` when it
+            has no name the server knows. Its address is never told.
+
+    DmAgentCall:
+      type: object
+      required: [status, created, agentMemberId, request]
+      description: Where one agent stands with one DM after it was called (ADR-0217 증보 2, 2026-12-28).
+      properties:
+        status:
+          type: string
+          enum: [waiting, joined]
+          description: "`waiting`: people are still asked. `joined`: the agent sits there."
+        created:
+          type: boolean
+          description: True when this call made the request (201), false when nothing was made (200).
+        agentMemberId:
+          type: string
+          format: uuid
+        request:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/DmAgentRequest"
+          description: The waiting request, `null` when `status` is `joined`.
+
+    DmAgentRequest:
+      type: object
+      required: [admissionId, agentMemberId, requestedByMemberId, expiresAtMs, waitingMemberIds, approvalIds, runId]
+      description: >
+        One request to let an agent into a DM. Its cards (`type: approval_request`, one per person
+        asked) carry the same facts in `props`: `dm_admission_id`, `agent_member_id`,
+        `requested_by`, `expires_at_ms`, `waiting_member_ids`, `run_id`, `superseded_by` once another
+        request took its place (the call was asked again, or its caller wrote to the agent with an
+        `@` while a call without a message waited), and `cancelled_by` (a member id) once somebody withdrew it, on the cards
+        that were still open. `waiting_member_ids` is rewritten on every card of the request each
+        time somebody says yes and means something only while the request waits.
+      properties:
+        admissionId:
+          type: string
+          format: uuid
+          description: The request; the cards' `props.dm_admission_id`.
+        agentMemberId:
+          type: string
+          format: uuid
+        requestedByMemberId:
+          type: string
+          format: uuid
+          description: Who called. Not always the caller of this route, when a request was waiting already.
+        expiresAtMs:
+          type: integer
+          format: int64
+          description: >
+            Epoch millisecond deadline. 24 hours after a call in a DM that exists, 15 minutes after
+            choosing the agent while creating a group.
+        waitingMemberIds:
+          type: array
+          items: {type: string, format: uuid}
+          description: The people who have not answered yet, in the order of their ids.
+        approvalIds:
+          type: array
+          items: {type: string, format: uuid}
+          description: One `dm.agent.admit` approval per person asked, in the order of their ids.
+        runId:
+          type: string
+          format: uuid
+          description: The held run; cancelling it withdraws the request.
+
     GroupDmAgentRequest:
       type: object
       required: [admissionId, agentMemberId, approvalIds, expiresAtMs]
@@ -43556,6 +44525,7 @@ components:
         - status
         - createdAtMs
         - decisionMode
+        - canDecide
         - isDirect
       properties:
         id:
@@ -43593,7 +44563,8 @@ components:
           type: object
           additionalProperties: true
           description: >
-            Free-form approval payload. Two keys are contractual for the spawn
+            Display fields for the action, its targets and arguments, tool and
+            host selection. Two keys are contractual for the spawn
             card (ADR-0125 D6-A, #1114) and absent everywhere else:
 
 
@@ -43622,11 +44593,21 @@ components:
             Projected from payload when present as a number or numeric string.
             Not emitted by the Rust server: its one executable tool has no price
             table to quote.
+        admissionOnly:
+          type: boolean
+          description: >
+            True when approval only lets the agent join the conversation, with
+            no message to answer. The agent can read messages from admission
+            onward. Omitted for other requests (ADR-0217 supplement 2).
         isReversible:
           type: boolean
           description: >
-            Not emitted by the Rust server. An ABSENT value means "unknown" and
-            must never be read as "reversible".
+            Whether what approving it does can be undone in the app, by the opposite
+            action or a settings screen, as the server's action registry says
+            (ADR-0204 증보 6 D6-2). ABSENT means "not known" (a tool call, a spawn, a
+            question, a picture replacement or reset, or a conditional inverse
+            such as channel archiving). An unknown or false value for a workspace
+            action requires opening the app.
         decidedBy:
           type: string
           format: uuid
@@ -43660,6 +44641,21 @@ components:
             choose, a name change, an agent-initiated or unknown card, ...). The
             answer of the server's one `opens_in_app` judgment, the one the lock-screen
             category and the `push_action` refusal read; a client never recomputes it.
+        canDecide:
+          type: boolean
+          description: >
+            ADR-0186 v6 R-f. Whether **this viewer** may decide it right now, the same
+            word and the same answer as `AgentRunProgress.bundle.canDecide`: `true` only
+            while it is `pending` and in time, for a person the decision route lets
+            approve it with the current defaults, including the selected host.
+            Only viewers within the card's history may see it. Draw no decision
+            buttons when the value is `false`. It is the
+            approve half (a person who could only turn it down reads `false`) and about
+            the person, not the card: a card that no longer holds for anybody, such as one
+            for an archived channel or a name taken since, is still refused at the press.
+            That is a 409, except that the owner of a team agent who is not an admin is
+            answered 403 `role_required` for a card about their agent. What a press asks for
+            beside the yes (`keepAllowing`, another `hostId`) is judged there too.
         isDirect:
           type: boolean
           description: >

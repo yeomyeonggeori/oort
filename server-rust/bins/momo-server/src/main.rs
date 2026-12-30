@@ -591,9 +591,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = state.with_channel_access_layer_enabled(
         momo_server::config::channel_access_layer_enabled_from_env(),
     );
-    let state = state.with_shared_runner_allowed_models(
-        momo_server::config::shared_runner_allowed_models_from_env(),
-    );
+    let state = state
+        .with_shared_runner_allowed_models(
+            momo_server::config::shared_runner_allowed_models_from_env(),
+        )
+        .with_agent_model(momo_server::config::agent_model_from_env())
+        .with_dm_listen(momo_server::config::dm_listen_from_env());
     // ADR-0162 증보 17 OD-Q4 · QA2 §4 (#7505): hosted team channel quick-add ships off;
     // exact `true` (together with MOMO_HOSTED_DELIVERY_ENABLED=true) opens the surface,
     // using the domain-separated 32-byte HMAC-SHA256 preview signing key.
@@ -692,6 +695,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ));
     }
     let state = state.with_inbox_wait(std::sync::Arc::clone(&inbox_wait));
+    // ADR-0162 증보 22 (#8092): the wake addresses of outside agents. Their looks have a pool of their own, so that however
+    // many scripts look, the requests keep their connections. Neither is there while the switch is off.
+    tracing::info!(
+        agent_wake_enabled = config.agent_wake.enabled,
+        "wake addresses of outside agents"
+    );
+    let state = if config.agent_wake.enabled {
+        let pool = momo_db::connect(&momo_db::PoolConfig {
+            max_connections: momo_server::routes::agent_wake::WAKE_DOOR_CONNECTIONS,
+            ..config.db.clone()
+        })
+        .await?;
+        state.with_agent_wake(pool, config.agent_wake.previous_secret.as_deref())
+    } else {
+        state
+    };
     // ADR-0208 D5: the scheduled-message tick lives in this process, on **its own two-connection
     // pool** so it never competes with requests. It connects as the same `momo_app` role
     // (NOBYPASSRLS) as the request pool, and `scheduler::start` refuses to run on a role that

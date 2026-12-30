@@ -1,6 +1,46 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useInRouterContext, useNavigate } from "react-router-dom";
-import { ArrowDownToLine, Check, CircleAlert, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import {
+  ArrowDownToLine,
+  Bell,
+  Bot,
+  Calendar,
+  Check,
+  ChevronRight,
+  Flag,
+  Folder,
+  GitBranch,
+  Globe,
+  Hash,
+  Headphones,
+  Image,
+  Inbox,
+  KeyRound,
+  Languages,
+  ListChecks,
+  Loader2,
+  Lock,
+  MessageSquare,
+  Mic,
+  Monitor,
+  Palette,
+  Paperclip,
+  Pencil,
+  Plug,
+  QrCode,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Smartphone,
+  Smile,
+  Sparkles,
+  SquareTerminal,
+  UserPlus,
+  Users,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import {
   RELEASE_NOTES_SETTINGS_PAGE,
   type ReleaseNote,
@@ -9,21 +49,22 @@ import { RELEASE_NOTES } from "@momo/core/features/releaseNotes/notes";
 import { applyKeyboardModality } from "@/design/focusModality";
 import { Button } from "@/design/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
+import { APP_ICON_LOOK } from "@/features/appIcon/appIconLook";
+import { useAppIcons } from "@/features/appIcon/appIconStore";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAppLocale } from "@/i18n/localeContext";
 import {
   cardChanges,
   type CardChange,
-  cardVersionLine,
+  type CardChangeIcon,
+  cardStopLine,
   pillGlyph,
   pillTooltip,
   pillWord,
   pillWorthShowing,
   RAIL_CARD_GAP,
   railCardBottomPadding,
-  progressLabel,
   progressPercent,
-  restartCutLine,
   type UpdateState,
 } from "./model";
 import {
@@ -47,13 +88,14 @@ import type { LocaleService } from "@momo/core/i18n";
 // 받는 동안에는 단추의 면이 왼쪽부터 받은 만큼 차오르고 퍼센트가 선다. 둘은 동시에 마운트되지 않는다. 브라우저 탭에서는
 // 업데이트 상태가 생기지 않아(`startUpdateWatch` 는 데스크탑 전용) 아무것도 그리지 않는다.
 //
-// 누르면: 새 버전이면 받기를 시작하고, 어떤 상태든 단추 위쪽에 카드가 열린다. 받는
-// 동안은 게이지, 끝나면 「다시 시작할까요?」와 「나중에 · 지금 다시 시작」(#8115, owner 2026-12-22: 앱이 스스로
-// 다시 시작하지 않는다), 실패하면 이유와 「다시 확인」. 이 맥에서 로컬 작업이 돌면 지금 누를 때 무엇이 끊기는지
-// 한 줄을 보인다(#5661, 판정은 코어 `localWork.ts`). 「나중에」 뒤에는 단추만 남고, 누르면 같은 물음이 열린다.
+// 누르면: 새 버전이면 받기를 시작하고, 어떤 상태든 단추 위쪽에 카드가 열린다. 카드는 하나다(확정 시안 A 「창 하나로」, #8126):
+// 머리(앱 아이콘 · 새 버전 · 한 줄)와 바뀐 점은 받는 중부터 다시 시작까지 그대로 서 있고, 아래 두 단추의 글과 색만 바뀐다. 오른쪽 단추가
+// 「받는 중 42%」로 차오르다가 다 받으면 같은 자리에서 「다시 시작」이 된다. 앱이 스스로 다시 시작하지 않는다(#8115, owner 2026-12-22).
+// 이 맥에서 로컬 작업이 돌면 머리의 한 줄이 지금 누를 때 무엇이 멈추는지로 바뀐다(#5661, 판정은 코어 `localWork.ts`). 실패하면 이유와
+// 「다시 확인」. 「나중에」 뒤에는 단추만 남고, 누르면 같은 카드가 열린다.
 //
 // 설명은 공용 툴팁이 눈에, 단추의 이름(「업데이트. <설명>」)이 낭독에 말한다. 카드가 열리면 툴팁은 물러난다.
-// 차오르는 면과 카드의 게이지는 `<progress>` 의 value/max 속성이라 인라인 스타일이 필요 없다.
+// 차오르는 면은 `<progress>` 의 value/max 속성이라 인라인 스타일이 필요 없다.
 // =============================================================================
 
 function cardTitle(
@@ -62,11 +104,9 @@ function cardTitle(
 ): string {
   switch (state.kind) {
     case "available":
-      return cardVersionLine(state, formatMessage) ?? formatMessage("settings.updates.cardTitleAvailable", { version: state.update.version });
     case "installing":
-      return cardVersionLine(state, formatMessage) ?? formatMessage("settings.updates.cardTitleInstalling");
     case "installed":
-      return formatMessage("settings.updates.cardTitleRestart");
+      return formatMessage("settings.updates.cardTitleAvailable", { version: state.update.version });
     case "failed":
       return formatMessage("settings.updates.cardTitleFailed");
     case "checking":
@@ -84,16 +124,21 @@ function cardSubline(
 ): string | null {
   switch (state.kind) {
     case "available":
-      return formatMessage("settings.updates.cardSublineAvailable");
     case "installing":
-      return formatMessage("settings.updates.cardSublineInstalling");
     case "installed":
-      return formatMessage("settings.updates.cardSublineRestart");
+      return formatMessage("settings.updates.cardDraftStays");
     case "failed":
       return formatMessage(state.messageKey);
     default:
       return null;
   }
+}
+
+/** 받는 중에서 다시 시작으로 넘어가도 머리의 글이 그대로라, 눈으로 단추를 보지 않는 사람에게는 이 줄이 말한다. 퍼센트마다 읽지 않게 수는 뺀다. */
+function cardSpoken(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string | null {
+  if (state.kind === "installing") return formatMessage("settings.updates.tooltipInstallingUnknown");
+  if (state.kind === "installed") return formatMessage("settings.updates.tooltipInstalled");
+  return null;
 }
 
 /** 레일 카드의 아래 여백을 지금 화면에서 잰다(순수 판정은 `model.ts` `railCardBottomPadding`). */
@@ -103,13 +148,48 @@ function readRailCardBottomPadding(pill: HTMLElement | null): number {
   return railCardBottomPadding(pill.getBoundingClientRect().right, window.innerHeight, composers);
 }
 
-function CardIcon({ state }: { state: UpdateState }) {
-  const cls = "size-4";
-  if (state.kind === "installed") return <Check className={cls} aria-hidden="true" />;
-  if (state.kind === "failed")
-    return <CircleAlert className={`${cls} text-danger`} aria-hidden="true" />;
-  return <ArrowDownToLine className={`${cls} text-signal-text`} aria-hidden="true" />;
+/** 카드 머리의 그림: 이 맥에서 고른 앱 아이콘(#8158). 아직 모르거나 맥이 아니면 처음 아이콘이다. 카드가 설 때만 셸에 묻는다. */
+function CardAppIcon() {
+  const { worn, made } = useAppIcons();
+  const chosen = worn === null ? null : APP_ICON_LOOK[worn]?.tile ?? made.find(({ id }) => id === worn)?.picture;
+  return <img src={chosen ?? APP_ICON_LOOK.night!.tile} alt="" draggable={false} className="update-app" data-testid="update-card-app-icon" />;
 }
+
+/** 피드가 고른 그림(`CARD_CHANGE_ICONS`)과 그 부품. 이름이 하나라도 빠지면 타입이 막는다. */
+const CHANGE_ICON: Record<CardChangeIcon, LucideIcon> = {
+  bell: Bell,
+  bot: Bot,
+  calendar: Calendar,
+  flag: Flag,
+  folder: Folder,
+  "git-branch": GitBranch,
+  globe: Globe,
+  hash: Hash,
+  headphones: Headphones,
+  image: Image,
+  inbox: Inbox,
+  "key-round": KeyRound,
+  languages: Languages,
+  "list-checks": ListChecks,
+  lock: Lock,
+  "message-square": MessageSquare,
+  mic: Mic,
+  monitor: Monitor,
+  palette: Palette,
+  paperclip: Paperclip,
+  pencil: Pencil,
+  plug: Plug,
+  "qr-code": QrCode,
+  search: Search,
+  settings: Settings,
+  "shield-check": ShieldCheck,
+  smartphone: Smartphone,
+  smile: Smile,
+  "square-terminal": SquareTerminal,
+  "user-plus": UserPlus,
+  users: Users,
+  zap: Zap,
+};
 
 /** 단추의 그림. 크기를 모르는 받는 중에는 차오를 면도 퍼센트도 없어 도는 표시가 상태를 말한다. */
 function PillIcon({ state }: { state: UpdateState }) {
@@ -119,12 +199,23 @@ function PillIcon({ state }: { state: UpdateState }) {
   return <ArrowDownToLine aria-hidden="true" data-pill-glyph={glyph} />;
 }
 
-/** 카드의 단추. 글이 카드보다 넓으면(큰 글자 · 긴 낱말) 카드 밖으로 나가지 않고 글이 접힌다(#8126). */
-const CARD_BUTTON = "h-auto min-h-control max-w-full whitespace-normal py-1";
+/** 방금까지 기다리던 단추가 「다시 시작」으로 바뀐 뒤, 이만큼 안의 누름은 앞 단추를 누른 것으로 치고 버린다(밀리초). */
+const RESTART_SETTLE = 400;
 
 /**
- * 카드의 바뀐 점(#6083): 새로 생긴 것은 반짝임, 고친 것은 체크 한 칸과 한 줄 제목, 그 아래 「전체 보기」. 세 줄을 넘지 않고
- * 줄이 없으면 이 묶음 자체를 그리지 않는다(부르는 쪽).
+ * 단추의 글. 상태마다 글이 바뀌어도 폭과 높이가 그대로이게, 같은 단추에 설 다른 긴 글을 보이지 않게 함께 세운다(`tokens.css` `update-fit`).
+ */
+function Fit({ text, longest }: { text: string; longest: string }) {
+  return (
+    <span className="update-fit" data-longest={longest}>
+      <span data-numeric>{text}</span>
+    </span>
+  );
+}
+
+/**
+ * 카드의 바뀐 점(#6083): 그림 한 칸과 한 줄 제목, 그 아래 「전체 보기」. 그림은 피드가 고른 것이고, 없으면 새로 생긴 것은 반짝임, 고친 것은 체크다.
+ * 세 줄을 넘지 않고, 줄이 없으면 이 묶음 자체를 그리지 않는다(부르는 쪽). 자리가 모자라면 목록만 밀린다.
  */
 function CardChanges({
   items,
@@ -136,31 +227,25 @@ function CardChanges({
   formatMessage: LocaleService["formatMessage"];
 }) {
   return (
-    <div className="flex flex-col gap-1" data-testid="update-card-changes">
-      <ul className="flex flex-col gap-1">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-start gap-2 text-meta text-ink" data-change-kind={item.kind}>
-            {item.kind === "fix" ? (
-              <Check aria-hidden="true" className="mt-px size-4 shrink-0 text-ink-muted" />
-            ) : (
-              <Sparkles aria-hidden="true" className="mt-px size-4 shrink-0 text-ink-muted" />
-            )}
-            <span className="min-w-0 break-keep">{item.text}</span>
-          </li>
-        ))}
+    <>
+      <ul className="update-news" data-testid="update-card-changes">
+        {items.map((item) => {
+          const Icon = item.icon !== null ? CHANGE_ICON[item.icon] : item.kind === "fix" ? Check : Sparkles;
+          return (
+            <li key={item.id} data-change-kind={item.kind}>
+              <Icon aria-hidden="true" />
+              <span className="break-keep">{item.text}</span>
+            </li>
+          );
+        })}
       </ul>
       {onSeeAll && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ml-3 self-start text-signal-text"
-          onClick={onSeeAll}
-          data-testid="update-card-see-all"
-        >
+        <Button size="sm" variant="ghost" className="update-all text-ink-muted hover:bg-transparent hover:text-ink" onClick={onSeeAll} data-testid="update-card-see-all">
           {formatMessage("settings.updates.cardSeeAll")}
+          <ChevronRight aria-hidden="true" />
         </Button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -179,11 +264,11 @@ function RoutedCardChanges({
 
 /**
  * 카드 안에서 Tab은 카드가 직접 옮긴다(#5708): 틀(초점은 여기서 시작) → 첫 단추 → … → 마지막 단추 → 첫 단추, Shift+Tab은 거꾸로(틀에서는
- * 마지막 단추). WebKit 기본 설정은 Tab이 단추에 서지 않아(맥 「키보드 탐색」 꺼짐) 브라우저 순서에 맡기면 초점이 `body`로 나가 카드가 닫힌다.
+ * 마지막 단추). 기다리는 단추(「받는 중」)에는 서지 않는다: 초점이 머무는 사이에 그 자리가 「다시 시작」으로 바뀐다(#8126). WebKit 기본 설정은 Tab이 단추에 서지 않아(맥 「키보드 탐색」 꺼짐) 브라우저 순서에 맡기면 초점이 `body`로 나가 카드가 닫힌다.
  */
 function moveCardFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
-  const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)"));
+  const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled, [aria-disabled="true"])'));
   if (stops.length === 0) return;
   event.preventDefault();
   const at = stops.indexOf(document.activeElement as HTMLElement);
@@ -220,6 +305,10 @@ export function UpdateButton({
   // 누른 곳(입력창)으로 갔고, 알약에 남은 초점은 다음 Enter·Space 두 번을 묻지 않는 「지금 다시 시작」으로 바꾼다. Esc로 닫을 때만 연 곳으로.
   const closedFromOutside = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const goRef = useRef<HTMLButtonElement>(null);
+  // 열린 카드에서 「받는 중」이 「다시 시작」으로 바뀐 때(#8126).
+  const readyAt = useRef(0);
   const cutId = useId();
   const textId = useId();
   const actionsId = useId();
@@ -241,8 +330,17 @@ export function UpdateButton({
     }
   }, [state.kind]);
 
-  const cutLine = state.kind === "installed" && cut !== null ? restartCutLine(cut, formatMessage) : null;
-  const subline = cutLine ?? cardSubline(state, formatMessage);
+  // 같은 단추가 그 자리에서 「다시 시작」이 된다(#8126). 받는 중에 누르던 손과 초점이 그대로 다시 시작이 되지 않게, 그 단추에 있던 초점은 카드 틀로
+  // 옮기고(다시 시작 단추는 첫 초점을 받지 않는다, #5661 H1) 바뀐 때를 적어 둔다.
+  useLayoutEffect(() => {
+    if (state.kind !== "installed" || !openRef.current) return;
+    readyAt.current = Date.now();
+    if (goRef.current !== null && document.activeElement === goRef.current) cardRef.current?.focus({ preventScroll: true });
+  }, [state.kind]);
+
+  const stopLine = state.kind === "installed" && cut !== null ? cardStopLine(cut, formatMessage) : null;
+  const subline = stopLine ?? cardSubline(state, formatMessage);
+  const spoken = cardSpoken(state, formatMessage);
 
   // 카드가 열려 있는 동안은 상태가 확인 중·최신·확인 실패로 바뀌어도 단추를 유지한다.
   // 「다시 확인」을 누른 사람이 결과를 보기 전에 줄이 사라지면 아무 일도 없었던 것처럼 읽힌다.
@@ -255,8 +353,6 @@ export function UpdateButton({
   const percent =
     state.kind === "installing" ? progressPercent(state.downloaded, state.total) : null;
   const amount = percent === null ? null : formatMessage("settings.updates.pillPercent", { percent });
-  // 단추 줄은 설치를 마친 카드에만 이름을 단다(낭독 설명에 이어 붙임). 다른 상태의 단추는 그대로.
-  const cardHasActions = state.kind === "installed";
   const changes = cardChanges(notes, state, messageLocale, formatMessage);
 
   const onPill = (event: MouseEvent<HTMLButtonElement>) => {
@@ -267,10 +363,38 @@ export function UpdateButton({
     setOpen(true);
     if (state.kind === "available") void installUpdate();
   };
-  // 닫는 길은 셋(「나중에」·Esc·바깥 누름)이고 뜻은 하나다: 다시 마운트돼도 저절로 열지 않는다(수리 2회차).
-  const onLater = () => {
+  // 닫는 길은 넷(「나중에」 · 「전체 보기」 · Esc · 바깥 누름)이고 뜻은 하나다: 다시 마운트돼도 저절로 열지 않는다(수리 2회차).
+  const onClose = () => {
     setOpen(false);
     noteUpdateCardClosed();
+  };
+
+  const installed = state.kind === "installed";
+  const [close, later] = [formatMessage("common.action.close"), formatMessage("settings.updates.later")];
+  // 오른쪽 단추 하나가 모든 상태를 산다. 누를 것이 없는 동안(`press: null`)은 기다리는 단추다.
+  const go = (() => {
+    switch (state.kind) {
+      case "available":
+        return { id: "update-card-install", text: formatMessage("settings.updates.downloadNow"), press: () => void installUpdate() };
+      case "installing":
+        return {
+          id: "update-card-wait",
+          text: percent === null ? formatMessage("settings.updates.progressUnknown") : formatMessage("settings.updates.cardDownloading", { percent }),
+          press: null,
+        };
+      case "installed":
+        return { id: "update-card-now", text: formatMessage("settings.updates.restartLabel"), press: () => void relaunchIntoUpdate() };
+      case "failed":
+      case "checking":
+      case "current":
+        return { id: "update-card-recheck", text: formatMessage("common.action.checkAgain"), press: () => void checkForUpdate() };
+      default:
+        return null;
+    }
+  })();
+  const onGo = () => {
+    if (installed && Date.now() - readyAt.current < RESTART_SETTLE) return;
+    go?.press?.();
   };
 
   return (
@@ -348,97 +472,65 @@ export function UpdateButton({
 
         onKeyDown={moveCardFocus}
         aria-label={formatMessage("settings.updates.appLabel")}
-        aria-describedby={cardHasActions ? `${textId} ${actionsId}` : textId}
+        aria-describedby={installed ? `${textId} ${actionsId}` : textId}
+        ref={cardRef}
         data-testid="update-card"
+        data-placement={placement}
         data-update-state={state.kind}
-        className="update-card flex flex-col gap-3 p-4 focus-visible:focus-ring"
+        className="update-card p-4 focus-visible:focus-ring"
       >
-        <div className="flex items-start gap-3">
-          <span className="mt-1 flex size-6 shrink-0 items-center justify-center rounded-md bg-surface-muted">
-            <CardIcon state={state} />
-          </span>
+        <div className="update-head">
+          <CardAppIcon />
           <div id={textId} className="min-w-0 flex-1" aria-live="polite">
-            <p
-              className="break-keep text-body font-semibold text-ink"
-              data-numeric={cardVersionLine(state, formatMessage) !== null ? true : undefined}
-              data-testid="update-card-title"
-            >
+            <p className="update-title break-keep text-ink" data-numeric data-testid="update-card-title">
               {cardTitle(state, formatMessage)}
             </p>
             {subline && (
-              <p id={cutId} className="break-keep text-meta text-ink-muted" data-testid="update-card-subline">
+              <p id={cutId} className="update-sub break-keep" data-warn={stopLine === null ? undefined : ""} data-testid="update-card-subline">
+                {stopLine !== null && <SquareTerminal aria-hidden="true" />}
                 {subline}
               </p>
             )}
+            {spoken && <p className="sr-only">{spoken}</p>}
           </div>
         </div>
 
         {changes.length > 0 &&
           (inRouter ? (
-            <RoutedCardChanges items={changes} close={() => setOpen(false)} formatMessage={formatMessage} />
+            <RoutedCardChanges items={changes} close={onClose} formatMessage={formatMessage} />
           ) : (
             <CardChanges items={changes} onSeeAll={null} formatMessage={formatMessage} />
           ))}
 
-        {state.kind === "installing" && (
-          <div className="flex flex-col gap-1" data-testid="update-card-progress">
-            {/* value 를 빼면 네이티브 불확정(indeterminate) 막대다: 길이를 모르는데
-                채워진 척하는 막대는 거짓이다. */}
-            <progress
-              className="progress-bar"
-              {...(percent !== null && state.total !== null
-                ? { value: state.downloaded, max: state.total }
-                : {})}
-              aria-label={formatMessage("settings.updates.downloadingLabel")}
-            />
-            <p
-              className={`flex justify-between ${percent !== null ? "font-mono " : ""}text-meta text-ink-muted`}
-              data-numeric={percent !== null ? true : undefined}
-            >
-              <span>{progressLabel(state.downloaded, state.total, formatMessage)}</span>
-              {percent !== null && <span>{percent}%</span>}
-            </p>
-          </div>
-        )}
-
-        {state.kind === "available" && (
-          <div className="flex justify-end">
-            <Button size="sm" className={CARD_BUTTON} onClick={() => void installUpdate()} data-testid="update-card-install">
-              {formatMessage("settings.updates.downloadNow")}
-            </Button>
-          </div>
-        )}
-        {state.kind === "installed" && (
-          // 이 폭에는 두 단추가 겨우 한 줄이다. 왼쪽 여백을 12까지 나눠 쓰고, 그래도 모자라면 두 줄로 접는다(#8126).
-          <div id={actionsId} className="-ms-3 flex flex-wrap justify-end gap-2">
-            <Button size="sm" variant="secondary" className={CARD_BUTTON} onClick={onLater} data-testid="update-card-later">
-              {formatMessage("settings.updates.later")}
-            </Button>
+        <div id={actionsId} className="update-acts">
+          <Button size="sm" variant="secondary" onClick={onClose} data-testid="update-card-later">
+            <Fit text={installed ? later : close} longest={installed ? close : later} />
+          </Button>
+          {go && (
             <Button
+              ref={goRef}
               size="sm"
-              className={CARD_BUTTON}
-              onClick={() => void relaunchIntoUpdate()}
-              // 무엇이 끊기는지(위 부제)를 단추와 함께 읽힌다.
-              aria-describedby={cutLine ? cutId : undefined}
-              data-testid="update-card-now"
+              className="update-go"
+              busy={state.kind === "checking"}
+              onClick={onGo}
+              {...(go.press === null ? { "aria-disabled": true, "data-wait": "" } : {})}
+              // 무엇이 멈추는지(머리의 한 줄)를 단추와 함께 읽힌다.
+              aria-describedby={stopLine === null ? undefined : cutId}
+              data-testid={go.id}
             >
-              <RefreshCw aria-hidden="true" />
-              {formatMessage("settings.updates.restartNow")}
+              {(state.kind === "installing" || installed) && (
+                // value 를 빼면 네이티브 불확정(indeterminate) 막대다: 길이를 모르는데 채워진 척하는 막대는 거짓이다. 다 받은 뒤에는 옅어지며 물러난다.
+                <progress
+                  className="update-fill"
+                  {...(installed ? { value: 1, max: 1 } : percent !== null && state.total !== null ? { value: state.downloaded, max: state.total } : {})}
+                  aria-hidden="true"
+                  data-testid="update-card-progress"
+                />
+              )}
+              <Fit text={go.text} longest={state.kind === "installing" || installed ? formatMessage("settings.updates.cardDownloading", { percent: 100 }) : go.text} />
             </Button>
-          </div>
-        )}
-        {state.kind === "failed" && (
-          <div className="flex justify-end">
-            <Button
-              size="sm"
-              className={CARD_BUTTON}
-              onClick={() => void checkForUpdate()}
-              data-testid="update-card-recheck"
-            >
-              {formatMessage("common.action.checkAgain")}
-            </Button>
-          </div>
-        )}
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   );

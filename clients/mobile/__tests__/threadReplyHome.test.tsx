@@ -43,9 +43,11 @@ function member(over: Partial<RosterMember> & {id: string}): RosterMember {
     ...over,
   } as RosterMember;
 }
+const AGENT = 'dddddddd-1111-4111-8111-00000000000d';
 const DIRECTORY = makeDirectory([
   member({id: SELF, displayName: '이서준', handle: 'seojun'}),
   member({id: OTHER, displayName: '김인턴', handle: 'intern-kim'}),
+  member({id: AGENT, kind: 'agent', displayName: '달무리봇', handle: 'dal'}),
 ]);
 
 function message(over: Partial<Message> = {}): Message {
@@ -117,6 +119,26 @@ describe('대화(본류)에 서는 행', () => {
     expect(screen.getByText('옛 서버의 답글')).toBeTruthy();
     expect(screen.getByText('또 다른 답글')).toBeTruthy();
     expect(screen.getAllByTestId('reply-marker')).toHaveLength(2);
+  });
+
+  // 부탁한 글 바로 다음에 선 답이 그 글을 한 번 더 인용하면 같은 말이 위아래로 두 번이다(#8126).
+  it('에이전트의 답이 부탁한 글 바로 다음이면 답글 줄을 접는다: 보이지도 읽히지도 않고, 스레드로 가는 문은 남는다', () => {
+    const onOpenThread = jest.fn();
+    channel([rootWith(SUMMARY_OLD), reply(11, '정리했어요', {authorMemberId: AGENT}), reply(12, '하나 더 있어요', {authorMemberId: AGENT})], {actions: actions(onOpenThread)});
+    // 둘째 답의 바로 위는 부탁한 글이 아니다. 그 줄은 그대로 선다.
+    expect(screen.getAllByTestId('reply-marker')).toHaveLength(1);
+    const spoken = screen.getAllByTestId(/^message-row/).map(row => String(row.props.accessibilityLabel ?? '')).filter(label => /정리했어요|하나 더 있어요/.test(label));
+    expect(spoken.map(label => label.includes('스레드에 답글'))).toEqual([false, true]);
+    fireEvent.press(screen.getByText('정리했어요'));
+    expect(onOpenThread.mock.calls.map(([root]) => root.id)).toEqual([ROOT_ID]);
+  });
+
+  it.each([
+    ['사이에 다른 말이 끼면', [message({id: 'eeeeeeee-1111-4111-8111-000000000001', seq: 11, body: '점심 뭐 먹죠'}), reply(12, '정리했어요', {authorMemberId: AGENT})]],
+    ['사람의 답글이면', [reply(11, '내가 단 답글')]],
+  ])('%s 답글 줄이 그대로 선다', (_name, rows) => {
+    channel([rootWith(SUMMARY_OLD), ...rows]);
+    expect(screen.getAllByTestId('reply-marker')).toHaveLength(1);
   });
 
   it('스레드 화면(mainFlow=false)은 서버가 아는 서버여도 답글 전부가 선다 — 옛 「대화에도 보낸」 답글 포함', () => {

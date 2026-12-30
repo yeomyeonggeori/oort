@@ -144,6 +144,10 @@ export const messageKeys = [
   "auth.devAccessPreset.readLabel",
   "auth.devAccessPreset.readWriteDescription",
   "auth.devAccessPreset.readWriteLabel",
+  "auth.devAccessProject.login",
+  "auth.devAccessProject.promptWithCli",
+  "auth.devAccessProject.title",
+  "auth.devAccessProject.use",
   "auth.devAccessRestriction.help",
   "auth.devAccessRestriction.label",
   "auth.devAccessReveal.expiryWithDate",
@@ -640,6 +644,14 @@ export const argumentSpecs = {
   "auth.devAccessPreset.readLabel": {},
   "auth.devAccessPreset.readWriteDescription": {},
   "auth.devAccessPreset.readWriteLabel": {},
+  "auth.devAccessProject.login": {},
+  "auth.devAccessProject.promptWithCli": {
+    "antigravityAddCommand": "string",
+    "claudeAddCommand": "string",
+    "codexAddCommand": "string"
+  },
+  "auth.devAccessProject.title": {},
+  "auth.devAccessProject.use": {},
   "auth.devAccessRestriction.help": {},
   "auth.devAccessRestriction.label": {},
   "auth.devAccessReveal.expiryWithDate": {
@@ -1131,6 +1143,10 @@ export interface MessageArgs {
   "auth.devAccessPreset.readLabel": Record<string, never>;
   "auth.devAccessPreset.readWriteDescription": Record<string, never>;
   "auth.devAccessPreset.readWriteLabel": Record<string, never>;
+  "auth.devAccessProject.login": Record<string, never>;
+  "auth.devAccessProject.promptWithCli": { antigravityAddCommand: string; claudeAddCommand: string; codexAddCommand: string };
+  "auth.devAccessProject.title": Record<string, never>;
+  "auth.devAccessProject.use": Record<string, never>;
   "auth.devAccessRestriction.help": Record<string, never>;
   "auth.devAccessRestriction.label": Record<string, never>;
   "auth.devAccessReveal.expiryWithDate": { date: string; expiry: string };

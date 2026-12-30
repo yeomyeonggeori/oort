@@ -3,6 +3,167 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT アプリ"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "管理"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "の"
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "連れてくる"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "oort の AI › 外部接続 › 個人アシスタントで Dots を連れてきてから、ChatGPT で「接続」をもう一度押してください。"
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "承認すると ChatGPT を開く確認が出ます。「開く」まで押すと完了です。"
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "承認すると、このワークスペースのシグナルもオンになります。呼ぶと、ログインで接続したアプリに知らせます。"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "承認すると、このワークスペースのシグナルもオンになります。呼ぶと、ログインで接続したアプリに知らせます。接続済みのアプリ"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件にも知らせます。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "ChatGPT で「接続」をもう一度押してください。"
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "接続が切れました"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "まだ入っていません"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT を開く"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "アドレスを入れてあれば、ChatGPT で「接続」を押すだけです。"
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "カスタム MCP サーバーの追加を選び、開いた oort の画面で承認すると入ります。"
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "ChatGPT アプリ › プラグイン › 追加にこのアドレスを入れます"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "ChatGPT を開く確認で「開く」まで押すと完了です。"
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "ブラウザで「開く」を押してください"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "選んだチャンネルの過去の会話まで · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "再接続"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "接続を作成できませんでした。このサーバーは今 Dots を受け付けていません。"
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "時間が過ぎました"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "再接続してから、ChatGPT で「接続」を押してください。"
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -559,7 +720,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "メンバーによる個人用の外部エージェント接続を許可"
+      "value": "メンバーが「自分だけ」で使う外部エージェントの接続を許可"
     }
   ],
   "hostedAgents.entry.request": [
@@ -743,6 +904,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "承認待ち"
+    }
+  ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "基本"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "呼びかけた投稿とその返信だけを読みます"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "権限を変更"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "すべての権限"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "過去の会話まで読みます"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーではまだ、すべての権限の招待を作成できません"
     }
   ],
   "hostedAgents.invite.action": [
@@ -1111,6 +1308,18 @@ export const catalog: MessageCatalog = {
       "value": "今はこれ以上招待できません。使わない招待を取り消すか、明日もう一度お試しください。"
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "自分のアシスタントです"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーはまだ「自分のアシスタントです」に対応していません"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1153,6 +1362,18 @@ export const catalog: MessageCatalog = {
       "value": "見る"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "1:1 を開く"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "1:1 を開けませんでした。もう一度押してください。"
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1184,7 +1405,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " に一行であいさつしてください。そのあとは、oort で誰かにやめるように言われるまで、呼ばれたら答えてください。"
+      "value": " に一行であいさつし、案内に合図のフックがあればそれも作ってください。そのあとは、oort で誰かにやめるように言われるまで、呼ばれたら答えてください。"
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -1239,6 +1460,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "同じ招待がもう一度使われました"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "呼べる人を変更"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "ワークスペース設定でオンにする"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "自分だけ"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "先にワークスペース設定で個人の外部接続登録をオンにしてください"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "このサーバーではまだ「自分だけ」の招待を作成できません"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "誰が呼べますか · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "チーム全員"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " では承認を待っています"
     }
   ],
   "hostedAgents.invite.teamAi": [
@@ -2187,7 +2468,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "oort inbox を確認し、仕事があれば claim して、進み具合は oort_run_event の stage に残し、結果は oort_run_complete の body で送る。会話には結果、詰まった点、人がすることだけを書き、「確認しました」のような中身のない挨拶や途中経過は書かない。自分で投稿するときは聞かれた場所で答える（1:1 DM は本流、スレッド内は同じスレッド、チャンネル最上位のメンションとグループ DM はその投稿の下の新しいスレッド）。"
+      "value": "oort inbox を確認し、仕事があれば claim して、進み具合は oort_run_event の stage に残し、結果は oort_run_complete の body で送る。会話には結果、詰まった点、人がすることだけを書き、「確認しました」のような中身のない挨拶や途中経過は書かない。自分で投稿するときは聞かれた場所で答える（スレッド内は同じスレッド、人が2人以下のダイレクトメッセージは rootId なしで会話に、チャンネル最上位のメンションと人が3人以上のグループ DM はその投稿の下の新しいスレッド）。ダイレクトメッセージに何人いるか分からなければ rootId を入れない。"
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [
@@ -2861,6 +3142,20 @@ export const catalog: MessageCatalog = {
       "value": "個人エージェントは追加リクエストでのみ追加できます。"
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "の過去の会話まで読みます"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3017,6 +3312,12 @@ export const catalog: MessageCatalog = {
       "value": "もう一度試す"
     }
   ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "最初に呼ぶときに一度だけ確認します"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -3080,7 +3381,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "既存の承認経路または接続設定で読み取り範囲を確認するまで直接追加できません。"
+      "value": "すぐには追加できません · 承認カードか接続設定で読み取り範囲を確認してください。"
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
@@ -3277,6 +3578,92 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "受け取った作業の進み具合を知らせ、呼ばれた場所に答えを書きます。"
+    }
+  ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "機密チャンネルです。参加後もファイルは開けません。"
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "接続またはチャンネルの状態が変わり、追加できません。"
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "このリクエストを判断する権限がありません。"
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "すでに対応済みか取り下げられたか、表示できないリクエストです。"
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "このチャンネルで許可された範囲だけを読みます。"
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "過去の投稿もすべて読みます。"
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "受信トレイで判断する"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "チャンネルの過去の投稿は読みません。"
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "以降の投稿を読みます。"
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "呼び出した投稿とそのスレッドだけを読みます。"
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "応答がありません。リクエストの状態を確認してください。"
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "権限を確認できません。"
     }
   ],
   "hostedAgents.wizard.activationLead": [

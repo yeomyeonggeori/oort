@@ -1310,9 +1310,11 @@ async fn a_row_naming_another_workspaces_room_is_not_sent() {
     let stats = drain(&relay).await;
     assert_eq!((stats.published, stats.failed), (0, 1), "{stats:?}");
     assert!(mock.deliveries.lock().unwrap().is_empty(), "sent nowhere");
+    // Opening the other conversation told its two people that they are in it (ADR-0124 D11). Those
+    // rows went out on their own personal channels; the forged room row is the only one refused.
     let rows = rows_of(&su, other.ws).await;
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0].0, "failed");
+    let refused = rows.iter().filter(|row| row.0 == "failed").count();
+    assert_eq!((rows.len(), refused), (3, 1), "{rows:?}");
 }
 
 /// The two partial indexes the floor reads stand on (migrations 181, 182) are exactly what the

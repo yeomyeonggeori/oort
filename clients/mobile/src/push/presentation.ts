@@ -2,6 +2,7 @@ import type {Channel, RosterMember} from '@momo/core/lib/api';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import {useSyncExternalStore} from 'react';
 
+import {pushHolder} from '../storage/accountLedger';
 import {NON_SECRET_KEYS, nonSecretStore} from '../storage/kv';
 import {absoluteApiBase} from '../storage/serverBase';
 
@@ -18,7 +19,10 @@ import {absoluteApiBase} from '../storage/serverBase';
 //                네이티브로 한 번 더 쓴다(확장은 MMKV 를 읽지 못한다).
 //   사진         앱이 이미 받아 둔 얼굴 파일(`memberAvatarImage`). 멤버·미디어 버전(`?v=`) 키로 한 번만.
 //   채널 이름    푸시는 채널 id 만 싣는다. 이름·종류(DM 인가)는 앱이 아는 것을 그대로 건넨다.
-//   비우기       로그아웃·계정 전환·「보낸 사람 표시」 끄기: 캐시를 지우고 시스템에 기부한 기록을 지우라고 한다.
+//   비우기       알림 계정의 로그인이 끝남·「보낸 사람 표시」 끄기: 캐시를 지우고 시스템에 기부한 기록을 지우라고 한다.
+//
+// 로그인이 여럿이면 알림은 한 계정의 것만 온다(#4289, `pushOwner.ts`). 그 계정의 얼굴과 채널만 건넨다: 다른 계정으로
+// 바꿔도 건넨 것은 남고, 바꾼 계정의 것은 확장이 그릴 일이 없다.
 //
 // 어느 호출도 던지지 않고, 기다리게 하지 않는다. 쓰지 못해도 알림은 간다 — 확장이 찾거나 그릴 수 있는
 // 것으로 그려진 조금 못한 알림이지, 없는 알림이 아니다. 네이티브 모듈이 없는 빌드(시험·옛 바이너리)에서는
@@ -145,6 +149,12 @@ function forgetExports(): void {
   exportedChannels.clear();
 }
 
+/** 알림이 오는 워크스페이스인가. 아직 정해지지 않았으면 지금 보고 있는 곳이 그곳이 될 수 있다. */
+export function mayRing(workspaceId: string): boolean {
+  const holder = pushHolder();
+  return holder === null || holder.workspaceId.toLowerCase() === workspaceId.toLowerCase();
+}
+
 // ---- 사진 ----------------------------------------------------------------------------------------------
 
 /** `/v1/workspaces/{ws}/members/{member}/avatar/content?v={media}` — 확장이 읽는 모양과 같다. */
@@ -158,7 +168,7 @@ const AVATAR_PATH = /^\/v1\/workspaces\/([^/?#]+)\/members\/([^/?#]+)\/avatar\/c
 export function exportAvatarForPush(path: string, fileUri: string): void {
   if (!isPushShowSenderOn()) return;
   const found = AVATAR_PATH.exec(path);
-  if (found === null || !fileUri.startsWith('file://')) return;
+  if (found === null || !fileUri.startsWith('file://') || !mayRing(found[1])) return;
   const module = native();
   if (typeof module?.exportAvatar !== 'function') return;
   const baseUrl = absoluteApiBase();
@@ -219,7 +229,7 @@ export function presentationChannels(
 
 /** 채널 목록 전체를 확장 몫으로 건넨다. 지난번과 같으면 다시 쓰지 않는다. */
 export function exportChannelsForPush(workspaceId: string, channels: PresentationChannel[]): void {
-  if (!isPushShowSenderOn()) return;
+  if (!isPushShowSenderOn() || !mayRing(workspaceId)) return;
   const module = native();
   if (typeof module?.exportChannels !== 'function') return;
   const serialized = JSON.stringify(channels);
@@ -234,7 +244,7 @@ export function exportChannelsForPush(workspaceId: string, channels: Presentatio
 // ---- 비우기 --------------------------------------------------------------------------------------------
 
 /**
- * 로그아웃·계정 전환·「보낸 사람 표시」 끄기: 이 폰에 건넨 얼굴과 채널 이름을 지우고, 시스템에 기부한
+ * 알림 계정의 로그인이 끝남·「보낸 사람 표시」 끄기: 이 폰에 건넨 얼굴과 채널 이름을 지우고, 시스템에 기부한
  * 커뮤니케이션 기록을 지우라고 한다(끝나지 못하면 네이티브가 다음 실행에 다시 시도한다). 설정 둘은
  * 이 폰의 선택이라 남는다. 참이면 시스템이 지웠다고 답한 것이다.
  */

@@ -2643,6 +2643,15 @@ async fn dm_rooms_between(w: &World, a: Uuid, b: Uuid) -> i64 {
     .expect("count DM rooms")
 }
 
+async fn private_subscription(w: &World, owner: Uuid) -> Uuid {
+    let id = seed_managed_agent(&w.su, w.ws, owner, "개인구독").await.id;
+    sqlx::query("UPDATE agent SET invocation_scope='owner_only', subscription_harness='codex', \
+                  classification='personal', classification_status='classified', \
+                  classification_source='legacy_owner_subscription', classified_at=now() WHERE member_id=$1")
+        .bind(id).execute(&w.su).await.unwrap();
+    id
+}
+
 /// 증보 D22 · D25 · R27 · R33 (the audit half): the tool and the REST row open the same room and
 /// answer the same body; a second call finds it (200, `created: false`), spends no cap and writes
 /// no audit row; a person and an agent are both reachable; a self-DM is 400 and a stranger 404
@@ -2736,6 +2745,12 @@ async fn a_connection_opens_one_room_per_person_caps_new_rooms_and_audits_only_c
             .await;
     assert_eq!(served.status, 201, "{served:?}");
 
+    let hidden = private_subscription(&s.w, s.colleague.id).await;
+    let target = json!({"memberId": hidden});
+    let absent = s.w.rest(Method::POST, "dms", &card, Some(&target)).await;
+    assert_eq!(absent.status, 404);
+    assert_eq!(dm_rooms_between(&s.w, s.holder.id, hidden).await, 0);
+
     // The cap: an agent and eight more people make ten changes this hour (the first room above
     // was one); the next new person is refused and nothing is stored.
     let agent = seed_managed_agent(&s.w.su, s.w.ws, s.holder.id, "달무리봇").await;
@@ -2756,6 +2771,9 @@ async fn a_connection_opens_one_room_per_person_caps_new_rooms_and_audits_only_c
         assert_eq!(reply.status, 201, "{n}: {reply:?}");
     }
     assert_eq!(audit_rows_of(&s.w, audit).await, 10);
+    let still_absent = s.w.rest(Method::POST, "dms", &card, Some(&target)).await;
+    assert_eq!(still_absent.status, 404);
+    assert_eq!(still_absent.json(), absent.json());
     let late = s.w.person("member", "늦은동료").await;
     let capped =
         s.w.rest(
@@ -2842,6 +2860,7 @@ async fn the_roster_a_connection_reads_is_narrowed_to_the_allowed_keys_and_is_th
     let s = studio().await;
     let card = s.full_card().await;
     let agent = seed_managed_agent(&s.w.su, s.w.ws, s.holder.id, "명부봇").await;
+    let hidden = private_subscription(&s.w, s.colleague.id).await;
     let gone = s.w.person("member", "쉬는동료").await;
     sqlx::query("UPDATE member SET status = 'suspended' WHERE id = $1")
         .bind(gone.id)
@@ -2861,6 +2880,7 @@ async fn the_roster_a_connection_reads_is_narrowed_to_the_allowed_keys_and_is_th
         .collect();
     assert!(ids.contains(&agent.id.to_string()) && ids.contains(&s.third.id.to_string()));
     assert!(!ids.contains(&gone.id.to_string()), "no suspended person");
+    assert!(!ids.contains(&hidden.to_string()));
     for member in members {
         let keys: BTreeSet<String> = member.as_object().expect("row").keys().cloned().collect();
         if member["kind"] == "agent" {

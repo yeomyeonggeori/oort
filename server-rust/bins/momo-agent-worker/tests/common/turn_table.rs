@@ -1,6 +1,6 @@
 //! One room, one model and everything else swept away: what the suites of ADR-0245 (#8097) that watch a single
-//! request do it with. The worker is the shipped binary ([`crate::turn_rooms::Worker`]), the model a real HTTP
-//! server on the loopback ([`crate::slow_model`]).
+//! request do it with. The worker is the shipped binary ([`super::turn_rooms::Worker`]), the model a real HTTP
+//! server on the loopback ([`super::slow_model`]).
 
 // a test file takes the parts of this module it needs; the others are another file's
 #![allow(dead_code)]
@@ -12,8 +12,8 @@ use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, 
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::slow_model::{Answer, Asked, Door, SlowModel};
-use crate::turn_rooms::{link, send, sweep, until_over, Room, Sent, Told, Worker, PROPOSE};
+use super::slow_model::{Answer, Asked, Door, SlowModel};
+use super::turn_rooms::{link, send, sweep, until_over, Room, Sent, Told, Worker, PROPOSE};
 
 pub const SOON: Duration = Duration::from_millis(20);
 

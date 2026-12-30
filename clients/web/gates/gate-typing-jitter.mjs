@@ -24,6 +24,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { printEngineAnchorHeader } from "./engine-anchor.mjs";
+import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
@@ -732,18 +733,20 @@ async function main() {
     extraArgs: distOverride ? ["--outDir", resolve(distOverride)] : [],
   });
   const all = [];
+  const unmeasured = [];
   try {
     for (const name of engineNames) {
       const type = name === "webkit" ? webkit : name === "chromium" ? chromium : null;
       if (type === null) throw new Error(`모르는 엔진: ${name}`);
-      const browser = await type.launch({ headless: true });
+      const keeper = keepBrowser(() => type.launch({ headless: true }), `typing-jitter ${name}`);
       try {
-        await printEngineAnchorHeader(browser, name);
+        await keeper.run("판", (browser) => printEngineAnchorHeader(browser, name));
         for (const viewport of viewports) {
-          all.push(...(await runScenario(browser, name, viewport)));
+          all.push(...((await keeper.run(`${viewport.width}x${viewport.height}`, (browser) => runScenario(browser, name, viewport))) ?? []));
         }
+        unmeasured.push(...keeper.lost.map((part) => `${name} ${part}: 브라우저가 두 번 꺼졌다`));
       } finally {
-        await browser.close();
+        await keeper.close();
       }
     }
   } finally {
@@ -759,11 +762,8 @@ async function main() {
     console.log(`프레임 기록: ${resolve(outDir, "typing-jitter.json")}`);
   }
   if (measureOnly) return;
-  const failures = judge(all);
-  if (failures.length > 0) {
-    for (const failure of failures) console.error(`FAIL ${failure}`);
-    process.exit(1);
-  }
+  const code = outcome("typing-jitter", { failures: judge(all), unmeasured });
+  if (code !== 0) process.exit(code);
   console.log(`PASS typing-jitter: ${engineNames.join("·")} × ${viewports.length}폭, 목록 흔들림 0 · 한 줄 입력창 높이 변화 0`);
 }
 

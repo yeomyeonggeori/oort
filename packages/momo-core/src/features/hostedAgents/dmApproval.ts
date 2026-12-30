@@ -16,8 +16,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 //   * 다른 멤버와의 DM은 소유자가 한 DM씩 연다. 기본은 닫힘.
 //   * 구독으로 쓰는 에이전트(소유자 전용)는 소유자 DM만. 다른 DM은 열 수 없다.
 //
-// 컴포저 힌트는 「멘션 없이 바로 말하면 …가 답합니다」를 **전달이 열린 DM에서만**
-// 쓴다. 호스티드 에이전트에게 그 문장은 승인 전까지 거짓이었다(#2891).
+// 컴포저 힌트는 **답이 오지 않을 때만** 말한다. 답하는 대화의 입력칸에는 아무 안내도 서지 않는다(#4016, #8126).
 // =============================================================================
 
 export type HostedDmApprovalState =
@@ -225,18 +224,18 @@ export function dmDeliveryAnswers(state: AgentDmDeliveryState): boolean {
 }
 
 /**
- * 힌트 문장. `agentSubject`는 조사가 붙은 이름(「hermes가」), `agentName`은
+ * 힌트 문장. 답하는 상태면 `null`이다. `agentSubject`는 조사가 붙은 이름(「hermes가」), `agentName`은
  * 조사 없는 이름, `ownerName`은 소유자 표시 이름(없으면 「소유자」).
  */
 export function dmComposerHint(
   state: AgentDmDeliveryState,
   names: { agentSubject: string; agentName: string; ownerName: string | null }
-): string {
-  const owner = names.ownerName === null ? "소유자" : `${names.ownerName}님`;
+): string | null {
+  const owner = names.ownerName === null ? "소유자" : `${names.ownerName} 님`;
   switch (state) {
     case "not_hosted":
     case "open":
-      return `멘션 없이 바로 말하면 ${names.agentSubject} 답해요`;
+      return null;
     case "awaiting_owner":
       return `${attachParticle(owner)} 이 대화를 열어야 ${names.agentSubject} 답해요`;
     case "owner_only":

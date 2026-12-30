@@ -232,7 +232,7 @@ export function WorkPartsGallery() {
             {[COMETTO, HERMES, CLAUDE, JIHU, SEOYEON, JIHUN].map((of) => <span key={of.id} className="inline-flex items-center gap-2 text-label"><MemberAvatar member={of} size="lg" />{of.displayName}</span>)}
           </div>
         </Specimen>
-        <Specimen title="크기 16 · 20 · 24 · 28 · 32 · 40 · 44, 꺼짐, 빈 자리">
+        <Specimen title="크기 14 · 16 · 20 · 24 · 28 · 32 · 40 · 44, 꺼짐, 빈 자리">
           <div className="flex flex-col gap-3">
             {[DODAM, MARU, COMETTO, HERMES, CLAUDE, JIHU].map((of) => (
               <span key={of.id} className="flex flex-wrap items-center gap-3">

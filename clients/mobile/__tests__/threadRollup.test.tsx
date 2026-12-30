@@ -213,7 +213,7 @@ function panelTimeline(messages: Message[]): UseTimelineResult {
   } as unknown as UseTimelineResult;
 }
 
-async function renderPanel(messages: Message[]) {
+async function renderPanel(messages: Message[], over: Partial<React.ComponentProps<typeof ThreadPanel>> = {}) {
   render(
     <ThreadPanel
       root={SERVED_ROOT}
@@ -222,6 +222,7 @@ async function renderPanel(messages: Message[]) {
       myMemberId={SELF}
       nowMs={BASE_MS + 120_000}
       onClose={() => {}}
+      {...over}
     />,
   );
   // `loadReplies` 가 풀리고 status 가 'ready' 가 되는 프레임.
@@ -265,6 +266,17 @@ describe('스레드 화면에서 개수는 원글과 답글 사이 한 줄에만
   it('화면 제목은 그대로 「스레드」다 — 여기가 어디인지는 계속 말한다', async () => {
     await renderPanel([SERVED_ROOT, REPLY]);
     expect(screen.getByTestId('thread-title').props.children).toBe('스레드');
+  });
+
+  it.each([
+    ['윤서님과의 대화', '윤서님과의 대화, 코메토 함께'],
+    ['#배송', '#배송, 에이전트 1'],
+  ])('에이전트가 있는 곳(%s)에서도 제목의 낭독은 「스레드」이고, 에이전트는 장소가 말한다', async (place, spoken) => {
+    await renderPanel([SERVED_ROOT, REPLY], {place, agents: {agents: [DIRECTORY.members[1]!], spoken}});
+    const title = screen.getByTestId('thread-title');
+    expect(title.props.accessibilityLabel ?? title.props.children).toBe('스레드');
+    expect(screen.getByTestId('conversation-title-place').props).toMatchObject({children: place, accessibilityLabel: spoken});
+    expect(within(screen.getByTestId('thread-header-overlay')).getByTestId('dm-agent-count', {includeHiddenElements: true})).toHaveTextContent('1');
   });
 
   it('답글이 없는 스레드에는 안내 문장이 없다 — 입력창의 자리 표시 「답글 쓰기」만 남는다 (#4690)', async () => {

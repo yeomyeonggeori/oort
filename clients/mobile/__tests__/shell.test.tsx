@@ -9,8 +9,10 @@ import '../src/boot/coreHost';
 import {ActionSheetIOS} from 'react-native';
 import * as deviceKeyHook from '../src/features/deviceKey/useDeviceKey';
 import AppShell from '../src/shell/AppShell';
+import {faceOf} from '../src/storage/accountLedger';
 import {
   __resetSessionStore,
+  accountRows,
   getPersistedSession,
   sessionPort,
 } from '../src/storage/secureSession';
@@ -122,6 +124,7 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 interface RouteOverrides {
+  workspace?: () => Response | Promise<Response>;
   channels?: () => Response | Promise<Response>;
   roster?: () => Response | Promise<Response>;
   readState?: () => Response | Promise<Response>;
@@ -175,6 +178,7 @@ function installFetch(overrides: RouteOverrides = {}): jest.Mock {
         ? overrides.approvals()
         : jsonResponse(200, {approvals: []});
     }
+    if (overrides.workspace && url.endsWith(`/v1/workspaces/${WS}`)) return overrides.workspace();
     if (overrides.workHosts && url.endsWith('/work-hosts')) return overrides.workHosts();
     if (overrides.workSessions && url.endsWith('/work-sessions')) return overrides.workSessions();
     if (overrides.signingContext && url.endsWith('/signing-context')) {
@@ -274,6 +278,17 @@ describe('the 대화 list, end to end', () => {
       /김인턴@intern-kim/,
     );
     expect(screen.getAllByText('김인턴')).toHaveLength(2);
+  });
+
+  it('keeps a copy of the workspace’s name and picture for the list of accounts (#4289)', async () => {
+    const avatarUrl = `/v1/workspaces/${WS}/avatar/content?v=1`;
+    installFetch({
+      workspace: () => jsonResponse(200, {workspace: {id: WS, slug: 'moon', name: '달빛 스튜디오', updatedAtMs: 0, avatarUrl}}),
+    });
+    renderShell();
+    await waitFor(() =>
+      expect(accountRows().map(faceOf)).toEqual([{name: '달빛 스튜디오', slug: 'moon', iconUrl: avatarUrl}]),
+    );
   });
 
   it('hides an archived channel', async () => {
@@ -528,9 +543,29 @@ describe('opening a conversation', () => {
     fireEvent.press(screen.getByTestId('sidebar-row-dm:ch-dm-group'));
     await waitFor(() => expect(screen.getByTestId('timeline-empty')).toBeTruthy());
     expect(screen.getByTestId('timeline-empty')).toHaveTextContent(
-      /이 대화에 있는 3명이 함께 봐요\. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요\./,
+      /이 대화에 있는 2명이 함께 봐요\. 에이전트는 이 대화에 들어온 뒤에 쓴 글만 봐요\./,
     );
     expect(screen.getByTestId('timeline-empty')).not.toHaveTextContent(/둘만 보는/);
+  });
+
+  it.each([
+    ['대화', 'sidebar-row-dm:ch-dm-group', '김인턴 @intern-kim님과의 대화', '김인턴 @intern-kim님과의 대화, 헤르메스 함께'],
+    ['채널', 'sidebar-row-channel:ch-general', '#general', '#general, 에이전트 1'],
+  ])('에이전트가 있는 %s의 스레드는 「스레드」로 읽히고, 어디인지와 에이전트는 장소가 말한다 (#8126)', async (_name, row, place, spoken) => {
+    const hermes = 'dddddddd-1111-4111-8111-dddddddddddd';
+    installFetch({
+      channels: () => jsonResponse(200, {channels: [...CHANNELS,
+        {id: 'ch-dm-group', workspaceId: WS, kind: 'dm', muted: false, memberIds: [SELF_ID, 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb', hermes]}]}),
+      roster: () => jsonResponse(200, {members: ROSTER.map(one => ('id' in one && one.id === hermes ? {...one, channelIds: ['ch-general']} : one))}),
+      messages: () => jsonResponse(200, {messages: [{id: 'm-root', channelId: row.split(':')[1], seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb',
+        type: 'text', body: '상자가 왔어요', createdAtMs: Date.now() - 60_000, thread: {reply_count: 1, last_reply_seq: 2, last_reply_at: Date.now() - 30_000}}]}),
+    });
+    renderShell();
+    fireEvent.press(await screen.findByTestId(row));
+    fireEvent.press(await screen.findByTestId('thread-rollup'));
+    const title = await screen.findByTestId('thread-title');
+    expect(title.props.accessibilityLabel ?? title.props.children).toBe('스레드');
+    expect(screen.getByTestId('conversation-title-place').props).toMatchObject({children: place, accessibilityLabel: spoken});
   });
 
   it('asks the SERVER which channel an agent DM is, then opens it', async () => {

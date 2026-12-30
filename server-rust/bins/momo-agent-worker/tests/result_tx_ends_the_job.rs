@@ -1,18 +1,18 @@
 //! ADR-0245 CQ2-1, CQ-A 17 (#8097): **the transaction that writes a turn's result ends the turn's job, as its
 //! last statement — and which functions those are is written down here.**
 //!
-//! There are fourteen, and nothing in the language says so: five of them neither end a run nor name it. One that
+//! There are fifteen, and nothing in the language says so: five of them neither end a run nor name it. One that
 //! forgot to end the job would still work on every ordinary day, because the statement after the commit ends it
 //! too; it would only answer twice on the day a worker dies in between. So this file holds the names itself, and
-//! reads the worker's sources against them, both ways: each of the fourteen has to end the job before every way
+//! reads the worker's sources against them, both ways: each of the fifteen has to end the job before every way
 //! out that is a result, and whatever else ends a run, raises a card or puts a job in line has to be one of the
-//! fourteen or stand below with a reason. No database: it reads the sources.
+//! fifteen or stand below with a reason. No database: it reads the sources.
 //!
 //! | test | what turns it red |
 //! |---|---|
 //! | `every_result_ends_its_job` | a name of the table gone; its transaction opened any other way; a way out that ends no job and is not in the table; a function that writes a result and is in neither table; a call of a statement that ends a job by its number alone; a job that is closed because the database refused its result, or a refusal nobody looks at (CQ2-8) |
 //! | `the_eye_goes_on_after_the_card` | the eye put back before the card in any of the four that raise one (CQ2-7); a fifth that nobody has named |
-//! | `the_reading_is_not_blind` | the reading itself: each of the fourteen with its last statement taken out, a new way out, a new function, an old statement, a refused result whose job is closed — each has to be found |
+//! | `the_reading_is_not_blind` | the reading itself: each of the fifteen with its last statement taken out, a new way out, a new function, an old statement, a refused result whose job is closed — each has to be found |
 
 use std::path::{Path, PathBuf};
 
@@ -28,7 +28,7 @@ struct Result_ {
     needs: &'static [&'static str],
 }
 
-const RESULTS: [Result_; 14] = [
+const RESULTS: [Result_; 15] = [
     // the answer of a turn, and the sentence of one that failed
     Result_ {
         file: "lib.rs",
@@ -94,6 +94,13 @@ const RESULTS: [Result_; 14] = [
         open: &[],
         needs: &[],
     },
+    // …and that it has nothing to say, or that nobody asked it to
+    Result_ {
+        file: "team_ai/quiet.rs",
+        function: "end_quietly",
+        open: &[],
+        needs: &[],
+    },
     // its longer work: the result is the next step's job
     Result_ {
         file: "team_ai/task.rs",
@@ -150,7 +157,7 @@ const RESULTS: [Result_; 14] = [
 ];
 
 /// Functions that end a run, raise a card or put a job in line and are no turn's result, and why.
-const BESIDE: [(&str, &str, &str); 8] = [
+const BESIDE: [(&str, &str, &str); 9] = [
     (
         "lib.rs",
         "close_ineligible_resume_run_in_tx",
@@ -175,6 +182,11 @@ const BESIDE: [(&str, &str, &str); 8] = [
         "a2a.rs",
         "route_a2a_mentions_with_shared_runner_in_tx",
         "the jobs of other agents' runs; part of commit_turn",
+    ),
+    (
+        "team_ai/listen.rs",
+        "give_it_a_turn",
+        "the job of a turn that nobody called for, made by a loop that holds no job itself",
     ),
     (
         "partial.rs",
@@ -745,7 +757,7 @@ fn the_reading_is_not_blind() {
         );
     };
 
-    // each of the fourteen, with the statement that ends its job taken out
+    // each of the fifteen, with the statement that ends its job taken out
     for result in &RESULTS {
         let without = with(result.file, result.function, |body| {
             ENDS_THE_JOB.iter().fold(body.to_string(), |body, name| {

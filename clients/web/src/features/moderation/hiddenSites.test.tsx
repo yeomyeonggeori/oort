@@ -19,7 +19,7 @@ import { MessageTriggerChip } from "@/features/agents/TriggerChip";
 import { useChannelAsks } from "@/features/agents/useChannelAsks";
 import { MessageHitsGroup } from "@/app/QuickSwitcherMessages";
 import { PreviewRow } from "@/features/channels/ChannelPreviewScreen";
-import { ChannelMemberPanel } from "@/features/channels/ChannelContextControls";
+import { ChannelMemberPanel } from "@/features/channels/ChannelMemberPanel";
 import { DecisionStage } from "@/features/decisionStage/DecisionStage";
 import { InboxRoute } from "@/features/inbox/InboxRoute";
 import { useWorkDecisions } from "@/features/inbox/useNeedsMe";
@@ -40,6 +40,10 @@ import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { ASKER, BOT, CH, directory, hiding, installDom, leaks, LOUD, loud, MARK, ME, messageId, PEER, quietClient, roster, say, within, WS } from "./hiddenTestKit";
 import { HiddenRow } from "./hiddenParts";
 import { useMaskEntry } from "./maskInbox";
+import { ChannelMemberDialog } from "@/features/channels/LazyChannelDialogs";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ChannelMemberDialog.preload());
 
 // 대화 밖에서 이름과 말이 실려 오는 자리마다 하나씩 (ADR-0241 D5의 「이름과 말이 따로 실려 오는 자리」 · 「에이전트를 부른 말」). 화면은 제품의
 // 것이고 서버만 가짜다. 시험마다 먼저 표식이 **보이는 것**을 확인하고, 같은 화면에서 그 글을 신고한 다음 0인지 센다.

@@ -295,6 +295,8 @@ describe("설정 › 멤버와 초대", () => {
     await vi.waitFor(() => expect(byId(h, "invite-card-preview")).not.toBeNull());
     expect(byId(h, "invite-card-preview")?.textContent).toContain("백지안님이 보냈어요.");
     const primary = [...h.querySelectorAll("button")].filter((button) => /\bbg-primary\b/.test(button.className));
+    // 「복사했어요」의 폭을 잡아 두는 글은 보이지도 읽히지도 않는다(#8126).
+    for (const button of primary) for (const kept of button.querySelectorAll('[aria-hidden="true"]')) kept.remove();
     expect(primary.map((button) => button.textContent)).toEqual(["초대 복사"]);
   });
 

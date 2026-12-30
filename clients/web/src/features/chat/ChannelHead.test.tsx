@@ -24,6 +24,7 @@ const ME = "00000000-0000-7000-8000-000000000101";
 const SEOYEON = "00000000-0000-7000-8000-000000000102";
 const DOYUN = "00000000-0000-7000-8000-000000000103";
 const HERMES = "00000000-0000-7000-8000-000000000301";
+const MARU = "00000000-0000-7000-8000-000000000302";
 const CH = "00000000-0000-7000-8000-000000000201";
 const NOW = 1_800_000_000_000;
 
@@ -175,11 +176,32 @@ describe("맨 앞의 그림: 방마다 하나", () => {
     expect(el.querySelector('[data-head-icon=""] svg')?.getAttribute("class")).toContain("lucide-lock");
   });
 
-  it("여럿은 나를 뺀 앞의 둘이 이름 차례 그대로 겹치고, 점은 없다", async () => {
+  const pair = (el: HTMLElement) => [...el.querySelectorAll('[data-head-icon="faces"] > [data-testid="dm-avatar-face"]')].map((face) => [face.textContent, face.getAttribute("data-face-size")]);
+
+  it("여럿은 나를 뺀 앞의 **사람** 둘이 이름 차례 그대로 겹치고, 점은 없다. 에이전트는 따로 센다", async () => {
     const el = await render(mark({ memberIds: [SEOYEON, ME, HERMES, DOYUN] }));
-    const faces = [...el.querySelectorAll('[data-head-icon="faces"] > [data-testid="dm-avatar-face"]')];
-    expect(faces.map((face) => [face.textContent, face.getAttribute("data-face-size")])).toEqual([["이", "24"], ["헤", "24"]]);
+    expect(pair(el)).toEqual([["이", "24"], ["박", "24"]]);
     expect(q(el, "head-peer-dot")).toBeNull();
+    expect(q(el, "dm-face-profile")).toBeNull();
+  });
+
+  it("사람 하나와 에이전트 여럿이면 그 사람의 얼굴 28과 점이고, 이름 알약으로 그 사람의 프로필을 연다(#8126)", async () => {
+    const el = await render(mark({ memberIds: [HERMES, ME, SEOYEON, MARU] }, [member(ME, "한지후"), seoyeon({ online: true }), hermes, member(MARU, "마루", { kind: "agent" })]));
+    expect(q(el, "dm-avatar-face")?.textContent).toBe("이");
+    expect(q(el, "head-peer-dot")?.dataset.tone).toBe("ok");
+    expect(pair(el)).toEqual([]);
+    expect(q(el, "dm-face-profile")).toBeNull();
+    expect(el.querySelector("button")).toBeNull();
+  });
+
+  it("사람이 나뿐이면 앞의 그림이 없고(에이전트는 이름 뒤에 선다), 나간 사람은 지어내지 않은 얼굴이다", async () => {
+    let el = await render(mark({ memberIds: [HERMES, ME, MARU] }, [member(ME, "한지후"), hermes, member(MARU, "마루", { kind: "agent" })]));
+    expect(el.querySelector("[data-head-icon], [data-testid='dm-avatar-face']")).toBeNull();
+    act(() => root?.unmount());
+    el.remove();
+    el = await render(mark({ memberIds: [HERMES, ME, DOYUN] }, [member(ME, "한지후"), hermes]));
+    expect(q(el, "dm-avatar-default")).not.toBeNull();
+    expect(q(el, "dm-face-profile")).toBeNull();
   });
 
   it("나 혼자인 대화는 내 얼굴이고, 점은 이 창의 연결이다", async () => {

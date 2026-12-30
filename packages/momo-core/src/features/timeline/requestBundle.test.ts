@@ -20,6 +20,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const NOW = 1_800_000_000_000;
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 const after = (ms: number) => remainingTime(NOW + ms, NOW, ko);
 
 describe("조용한 줄의 남은 시간 (#4986)", () => {
@@ -78,6 +79,28 @@ describe("묶음 모델의 남은 시간 줄 (#4986)", () => {
     expect(closed.quietLine).toBe("자세히");
     const unknown = agentRequestBundle(approval(NOW, { expires_at_ms: undefined }), context)!;
     expect("remainingLine" in unknown).toBe(false);
+  });
+});
+
+describe("아는 도구의 승인 카드 제목 (#8126)", () => {
+  const props = { approval_id: "approval", action_type: "tool_call", tool_name: "work.session.end", title: "도구 「work.session.end」 실행", status: "pending", arguments: '{"session_id":"s"}' };
+  const card = (extra: Record<string, unknown> = {}): Message => ({
+    id: "m", channelId: "c", seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: "agent", type: "approval_request", body: "", state: "sent", createdAtMs: 1, props: { ...props, ...extra },
+  } as Message);
+  const headline = (locale: typeof ko, extra?: Record<string, unknown>) =>
+    agentRequestBundle(card(extra), { nowMs: NOW, formatMessage: locale, viewerMemberId: "human", viewerKind: "human", nameFor: () => "코메토" })!.headline;
+
+  it("서버가 지은 제목보다 사람 이름이 먼저고, 영어 화면에는 한국어가 남지 않는다", () => {
+    expect(headline(ko)).toBe("코메토 · 작업 세션 종료");
+    expect(headline(en)).toBe("코메토 · End work session");
+    // 서버가 묻는 문장에도 원래 이름이 있으면 같다.
+    expect(headline(ko, { intent: "도구 「work.session.end」 실행" })).toBe("코메토 · 작업 세션 종료");
+    // 끝난 카드도 서버가 제목을 다시 적지만 같은 이름이다.
+    expect(headline(ko, { status: "rejected" })).toBe("코메토 · 작업 세션 종료");
+  });
+
+  it("모르는 도구는 서버의 제목 그대로다", () => {
+    expect(headline(ko, { tool_name: "shell", title: "도구 「shell」 실행" })).toBe("코메토 · 도구 「shell」 실행");
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   fetchHumanControlSignatureRequired,
+  fetchSigningContext,
   listDeviceKeys,
   type DeviceKey,
 } from '@momo/core/features/auth/deviceKeys';
@@ -21,6 +22,7 @@ import {
   type LocalDeviceKey,
 } from '../../../deviceKey/enrollment';
 import {phoneSigner} from '../../../deviceKey/signer';
+import {boundRequest} from '../../../session/boundSend';
 import {KEY_NOT_READY_DETAIL} from './model';
 import type {SpawnOutcome, SpawnPort, SpawnRequest} from './spawnPort';
 
@@ -37,6 +39,9 @@ import type {SpawnOutcome, SpawnPort, SpawnRequest} from './spawnPort';
 //
 // 신원(워크스페이스·멤버·기기 키)은 부팅 때가 아니라 **보낼 때** 읽는다 — 포트는 로그인 전에
 // 등록되고, 키는 보내는 순간에 승인 상태일 수 있다.
+//
+// 보내기는 여러 걸음이고(서명이 필요한가 · 키 목록 · 서버의 시계 · 보내기) 사이에 Face ID 가 뜬다. 누른 그 순간의
+// 계정에 묶어(`boundRequest`) 그사이 다른 워크스페이스로 옮겨 가도 모든 걸음이 누른 사람의 것으로 나간다(#4289).
 // =============================================================================
 
 /** 서버가 서명 요구를 꺼 둔 것(403 `signed_spawn_disabled`) — Face ID 전에 알아낸 경우. */
@@ -60,19 +65,17 @@ export interface PhoneSpawnDeps {
   post: typeof postWorkSpawn;
 }
 
-const DEFAULT_PHONE_SPAWN_DEPS: PhoneSpawnDeps = {
-  readLocal: readLocalDeviceKey,
-  listRows: listDeviceKeys,
-  signatureRequired: async workspaceId => {
-    try {
-      return await fetchHumanControlSignatureRequired(workspaceId);
-    } catch {
-      return null;
-    }
-  },
-  makeSigner: identity => phoneSigner(identity),
-  post: postWorkSpawn,
-};
+/** 누른 자리에서 부른다: 여기서 지금 계정에 묶인다. */
+function depsOfNow(): PhoneSpawnDeps {
+  const ask = boundRequest();
+  return {
+    readLocal: readLocalDeviceKey,
+    listRows: workspaceId => listDeviceKeys(workspaceId, ask),
+    signatureRequired: workspaceId => fetchHumanControlSignatureRequired(workspaceId, ask),
+    makeSigner: identity => phoneSigner(identity, {context: workspaceId => fetchSigningContext(workspaceId, ask)}),
+    post: (workspaceId, body) => postWorkSpawn(workspaceId, body, ask),
+  };
+}
 
 /** 지금 서명할 수 있는 이 폰의 키 행 id. 승인되지 않았거나 Face ID가 꺼져 있으면 `null`. */
 export async function approvedDeviceKeyId(
@@ -102,7 +105,7 @@ export async function approvedDeviceKeyId(
  */
 export function lazyPhoneSigner(
   identity: {workspaceId: string; memberId: string},
-  deps: PhoneSpawnDeps = DEFAULT_PHONE_SPAWN_DEPS,
+  deps: PhoneSpawnDeps = depsOfNow(),
 ): HumanControlSigner {
   return {
     async sign(control) {
@@ -131,13 +134,12 @@ function outcomeFromError(error: unknown): SpawnOutcome {
 }
 
 /** 부팅에서 `registerSpawnPort`로 꽂는 포트. `wired`가 입구(FAB·AI 시트)를 연다. */
-export function createPhoneSpawnPort(
-  deps: PhoneSpawnDeps = DEFAULT_PHONE_SPAWN_DEPS,
-): SpawnPort {
+export function createPhoneSpawnPort(given?: PhoneSpawnDeps): SpawnPort {
   return {
     wired: true,
     async spawn(request: SpawnRequest): Promise<SpawnOutcome> {
       try {
+        const deps = given ?? depsOfNow();
         // 서명과 몸이 **같은 글자**여야 한다: 코어가 서명할 NFC 본문과 제목을 먼저 확정한다.
         const prompt = spawnPromptText(request.prompt);
         const label = spawnLabelText(request.label);

@@ -35,7 +35,7 @@
 
 use std::time::Duration;
 
-use momo_agent::{context_window_size, A2aLimits};
+use momo_agent::{context_window_size, dm_listen, A2aLimits};
 use momo_outbox::DEFAULT_WORKER_LEASE_SECONDS;
 use momo_settings::ProviderConfig;
 
@@ -198,10 +198,17 @@ pub struct WorkerConfig {
     /// = no workspace value gets past `n`. `Some(0)` = the operator's emergency switch: every
     /// request falls back at once.
     pub team_ai_daily_token_cap: Option<i64>,
-    /// ADR-0201 D7 hard cut for the team AI's model call (default 20 s). A field
-    /// so a conformance test can prove the cut without waiting twenty seconds.
+    /// `DM_LISTEN_ENABLED` — the operator's switch for asking whether the team AI should answer what nobody called it with
+    /// (ADR-0217 증보 3, #8097), read by the one function the api reads it by. Go by [`Self::listens`].
+    pub dm_listen: bool,
+    /// `DM_LISTEN_DAILY_TOKEN_CAP` — what the questions of one workspace may take in a UTC day. `0` asks nothing.
+    pub dm_listen_daily_token_cap: i64,
+    /// ADR-0201 D7 hard cut for the team AI's model call (default
+    /// [`MODEL_TIMEOUT_SECS`](momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS)). A field
+    /// so a conformance test can prove the cut without waiting that long.
     pub team_ai_model_timeout: Duration,
-    /// ADR-0201 증보 v2 H10: the whole tool path's wall clock (default 45 s).
+    /// ADR-0201 증보 v2 H10: the whole tool path's wall clock (default
+    /// [`TOOL_PATH_DEADLINE_SECS`](momo_workspace_actions::team_ai::TOOL_PATH_DEADLINE_SECS)).
     pub team_ai_request_deadline: Duration,
     /// `TEAM_AI_DAILY_SEARCH_CAP` — the operator's ceiling on the provider-side web searches the
     /// team AI may make per UTC day (B9-3). Same reading as the token cap, except that `Some(0)`
@@ -232,7 +239,7 @@ pub struct WorkerConfig {
     /// drawn at once have been measured (CQ16-7). Zero or negative values refuse worker boot.
     pub hermes_calls_max: usize,
     /// How long the one request to Hermes may take, by kind (ADR-0201 증보 v4 P4 「시간」 [추정]): the search
-    /// 60 seconds, the picture 120. Counted **apart** from the helper's own 「호출당 20초·전체 45초」. The
+    /// 60 seconds, the picture 120. Counted **apart** from the helper's own two clocks. The
     /// default is not an environment variable on purpose: the numbers are estimates to be measured and
     /// amended in the ADR, and a deployment that wants other ones is a deployment that has measured.
     pub hermes_deadlines: HermesDeadlines,
@@ -391,6 +398,12 @@ impl HermesDeadlines {
 }
 
 impl WorkerConfig {
+    /// Is it asked at all whether the team AI should answer what nobody called it with? Not where jobs go to somebody else's
+    /// gateway: what the turn after a yes may do is held by this worker and by nobody else.
+    pub fn listens(&self) -> bool {
+        self.dm_listen && !self.gateway_enabled
+    }
+
     /// The operator ceilings as one value (the shape `momo_workspace_actions::team_ai_limits`
     /// judges with). `daily_delegations` is the third, with its own type (#5685: unset = no ceiling, `0` = off).
     pub fn team_ai_caps(&self) -> momo_workspace_actions::team_ai_limits::OperatorCaps {
@@ -417,9 +430,10 @@ impl WorkerConfig {
 /// is the plan's number; an operator can only make the loop slower, cheaper or off.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MemoryConfig {
-    /// `MEMORY_SUMMARY_ENABLED` (**on**; `0|false|no|off` turns it off). On means "runs when the
-    /// team 「기본 AI」 summary row resolves" — with no row it records a visible
-    /// `mem.summary.unconfigured` audit row and calls no model.
+    /// `MEMORY_SUMMARY_ENABLED` (**on**; `0|false|no|off` turns it off). On means "runs wherever the
+    /// team agent can answer" (`summary.rs`, 「Which AI writes the summaries」) — with no team key, or
+    /// a 「기본 AI」 row that no longer resolves, it records a visible `mem.summary.unconfigured` audit
+    /// row and calls no model.
     pub enabled: bool,
     /// `MEMORY_SUMMARY_POLL_SECONDS` (60) — how often a sweep looks for work.
     pub poll_interval: Duration,
@@ -1278,6 +1292,11 @@ impl WorkerConfig {
                 env("MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED").as_deref(),
             ),
             team_ai_daily_token_cap: operator_cap("TEAM_AI_DAILY_TOKEN_CAP")?,
+            dm_listen: dm_listen::switched_on(env(dm_listen::SWITCH_ENV).as_deref()),
+            dm_listen_daily_token_cap: env_number(
+                dm_listen::DAILY_TOKEN_CAP_ENV,
+                dm_listen::DAILY_TOKEN_CAP_DEFAULT,
+            )?,
             team_ai_model_timeout: Duration::from_secs(
                 momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS,
             ),
@@ -1355,6 +1374,8 @@ impl WorkerConfig {
             memory: MemoryConfig::default(),
             claude_subscription_agents_enabled: false,
             team_ai_daily_token_cap: None,
+            dm_listen: false,
+            dm_listen_daily_token_cap: dm_listen::DAILY_TOKEN_CAP_DEFAULT,
             team_ai_model_timeout: Duration::from_secs(
                 momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS,
             ),

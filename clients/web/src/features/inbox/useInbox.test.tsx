@@ -6,6 +6,7 @@ import type {AgentRunProgress} from '@momo/core/lib/api';
 import {LocaleProvider} from '@/i18n/LocaleProvider';
 import {koreanLocale} from '@/testing/koLocale';
 import {useAgentFeed, useFeedContext, useNeedsAction} from './useInbox';
+import {decidableApprovals} from './useNeedsMe';
 
 const data = vi.hoisted(() => ({
   approval: {id: 'approval', workspaceId: 'workspace', runId: 'run', channelId: 'channel', requestedBy: 'agent', actionType: 'tool_call', status: 'approved' as const},
@@ -46,7 +47,8 @@ it.each(['needs-action', 'agent'] as const)('%s는 타임라인 진행 입력의
   const wrapper = ({children}: {children: ReactNode}) => <LocaleProvider locale={ko}>{children}</LocaleProvider>;
   const {result} = renderHook(() => useFeed(true), {wrapper});
   const outcome = () => result.current.items.find(item => item.key === 'approval:approval')?.outcome;
-  expect(outcome()).toBe('실행 중');
+  // 실행 소식이 아직 없다: 「실행 중」이라고 말하지 않는다(#8126).
+  expect(outcome()).toBe('승인함');
   for (const [phase, endReason, word] of [
     ['running', undefined, '실행 중'],
     ['succeeded', undefined, '끝'],
@@ -62,6 +64,21 @@ it.each(['needs-action', 'agent'] as const)('%s는 타임라인 진행 입력의
       data.listeners.forEach(listener => listener());
     });
     expect(outcome()).toBe(word);
+  }
+});
+
+// 남이 답할 부르기 요청은 내 인박스의 줄도 배지도 되지 않는다(#8126). 원장은 방의 모든 대기 승인을 주기 때문이다.
+it.each([['human', 1], ['someone-else', 0]])('에이전트를 부르는 요청은 답할 사람(%s)에게만 줄이 된다', async (target, count) => {
+  const ko = await koreanLocale();
+  const wrapper = ({children}: {children: ReactNode}) => <LocaleProvider locale={ko}>{children}</LocaleProvider>;
+  const before = data.approval;
+  data.approval = {...before, actionType: 'workspace_action', status: 'pending', workspaceActionId: 'dm.agent.admit', pinnedTargetId: target} as never;
+  try {
+    const {result} = renderHook(() => useNeedsAction(true), {wrapper});
+    expect(result.current.items).toHaveLength(count);
+    expect(decidableApprovals(result.current.items)).toHaveLength(count);
+  } finally {
+    data.approval = before;
   }
 });
 

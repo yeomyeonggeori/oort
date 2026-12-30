@@ -148,6 +148,7 @@ import { focusPermissionCardWhenReady } from "../agent/focusPermissionCard";
 import { DOCK_SESSION_KEY, localSessions, type LocalSessions } from "./localSessions";
 import { HARNESS_LABEL, LocalTerminalPane, localPaneTitle, runningPaneNotice } from "./LocalTerminalPane";
 import { closeDock, openDock, returnCaret, toggleDock, useDockState } from "./dockState";
+import { useDockGuest } from "./dockGuest";
 import { dockPlaceSnapshot, setDockMax, setDockPrefs, setDockView, useDockPlace } from "./dockPlace";
 import { DockFrame, useDockAt } from "./DockFrame";
 import { DockPanes, type DockPaneChrome } from "./DockPanes";
@@ -290,8 +291,13 @@ export function LocalTerminalDock({
   const place = useDockPlace();
   const { at, under, movable } = useDockAt();
   const tab = presentation === "tab";
+  /** 터미널 자리에 잠깐 선 붙이기 칸(`dockGuest`). 서 있는 동안 세션은 숨긴 것과 같다. */
+  const visiting = useDockGuest();
+  const guest = tab ? null : visiting;
+  const guestRef = useRef(guest);
+  guestRef.current = guest;
   /** 칸을 그리는가. 「작업」 화면은 늘 그린다. */
-  const active = tab || dock.open;
+  const active = tab || (dock.open && guest === null);
   /** 세션의 목록과 차례. 「작업」 화면은 이것을 격자로 그대로 그린다. */
   const { layout, storage, setLayout } = useWorkbenchLayout(DOCK_SESSION_KEY);
   const layoutRef = useRef(layout);
@@ -500,6 +506,23 @@ export function LocalTerminalDock({
     [setLayout]
   );
 
+  /** 세션으로 가려는 사람에게 자리를 내준다. 명령이 도는 중이면 끊지 않고, 터미널은 그 칸을 닫은 뒤에 선다. */
+  const letSessionsIn = useCallback(() => {
+    const standing = guestRef.current;
+    if (standing?.busy !== false) return;
+    guestRef.current = null; // 다시 그려지기 전에 또 부르지 않는다.
+    standing.onClose();
+  }, []);
+  // 붙이기 칸이 선 채로 다른 곳(「찾거나 시키기」)에서 터미널을 열었다.
+  useEffect(() => {
+    if (dock.open) letSessionsIn();
+  }, [dock, letSessionsIn]);
+  // 칸은 본문 곁에 선다: 붙는 줄이 보이게 키운 판을 되돌린다.
+  const hasGuest = guest !== null;
+  useEffect(() => {
+    if (hasGuest) setDockMax(false);
+  }, [hasGuest]);
+
   /** 그 세션으로 간다: 「작업」의 격자에서는 활성 칸으로, 대화 옆에서는 지금 칸의 자리에. 캐럿도 따라간다. `from`은 숨길 때 돌아갈 곳이다. */
   const goTo = useCallback(
     (id: PaneId, from?: Element | null) => {
@@ -510,12 +533,13 @@ export function LocalTerminalDock({
         layoutRef.current = result.layout;
         setLayout(result.layout);
       } else {
+        letSessionsIn();
         openDock(from);
         showView(showTab(viewRef.current, id));
       }
       focusFocusedPane();
     },
-    [focusFocusedPane, setLayout, showView, tab]
+    [focusFocusedPane, letSessionsIn, setLayout, showView, tab]
   );
 
   // 지금 배치에 없는 칸이 남긴 스크롤백을 한 번 치운다.
@@ -587,7 +611,10 @@ export function LocalTerminalDock({
     (fill: (id: PaneId) => void, way?: SplitAxis): boolean => {
       const current = layoutRef.current;
       const ids = paneIds(current.root);
-      if (!tab) openDock();
+      if (!tab) {
+        letSessionsIn();
+        openDock();
+      }
       if (ids.length === 1 && !sessions.has(ids[0]!) && !agentOfRef.current(ids[0]!)) {
         fill(ids[0]!);
         // 「작업」 화면은 마지막 세션을 끝내도 같은 id의 빈 칸이 그대로 서 있다. 칸은 설 때 한 번만 시작하므로 다시 세운다.
@@ -621,7 +648,7 @@ export function LocalTerminalDock({
       setLayout(result.layout);
       return true;
     },
-    [focusFocusedPane, formatMessage, sessions, setLayout, showView, tab]
+    [focusFocusedPane, formatMessage, letSessionsIn, sessions, setLayout, showView, tab]
   );
 
   /** 묻지 않고 여는 셸(처음 열기, 앱을 다시 켠 뒤의 탭)이 시작할 곳: 마지막에 쓴 폴더. */
@@ -773,6 +800,14 @@ export function LocalTerminalDock({
 
   const runDock = useCallback(
     (command: DockCommand) => {
+      const standing = guestRef.current;
+      if (standing !== null) {
+        // ⌃`는 머리의 ×와 같다. 나머지는 세션의 키라, 도는 명령이 있으면 삼키고 없으면 자리를 내준 뒤 그대로 한다.
+        if (command.type === "toggle-dock") return standing.onClose();
+        if (command.type === "toggle-fullscreen") return setDockMax(!dockPlaceSnapshot().max);
+        if (standing.busy) return;
+        letSessionsIn();
+      }
       switch (command.type) {
         case "toggle-dock":
           // 「작업」 화면에는 여닫을 판이 없다. 키는 삼킨다(터미널에 NUL이
@@ -807,7 +842,7 @@ export function LocalTerminalDock({
         }
       }
     },
-    [active, dock.open, formatMessage, goTo, newSession, tab, toggleMax, openListAndFocus]
+    [active, dock.open, formatMessage, goTo, letSessionsIn, newSession, tab, toggleMax, openListAndFocus]
   );
 
   // 전역 키: 창의 캡처 단계. 컴포저에서든 터미널 안에서든 먼저 본다.
@@ -875,10 +910,13 @@ export function LocalTerminalDock({
     setNotice(null);
   }, [active]);
 
+  /** 셸의 답을 기다리는 세션. 그사이 같은 키가 또 와도 한 번만 끝낸다. */
+  const endingRef = useRef(new Set<PaneId>());
+  const activeRef = useRef(active);
+  activeRef.current = active;
   /**
-   * 세션을 끝낸다. 대화 옆에서는 실행 중이거나 답을 기다리면 먼저 묻고(턴을 끝낸 도구는 묻지 않는다), 「작업」 화면에서는 앞 판처럼
-   * 프로세스가 살아 있으면 묻는다. 앱을 다시 켠 뒤 아직 열지 않은 탭에 되살릴 화면이 남아 있어도 묻는다: 보지 못한 채 지워진다.
-   * 끝낸 뒤의 자리는 `close`가 맡는다.
+   * 세션을 끝낸다. 안에서 무엇이 돌고 있으면 한 번 묻고, 빈 셸이면 바로 끝낸다(`isBusy`, #8126). 앱을 다시 켠 뒤 아직 열지 않은 탭에 되살릴
+   * 화면이 남아 있어도 묻는다: 보지 못한 채 지워진다. 끝낸 뒤의 자리는 `close`가 맡는다.
    */
   const requestClose = useCallback(
     (paneId: PaneId, close: () => void) => {
@@ -888,18 +926,26 @@ export function LocalTerminalDock({
         close();
         return;
       }
-      const view = sessionMap.get(paneId);
-      const status = paneStatusOf(view);
-      const busy = tab ? view?.phase === "running" : status === "running" || status === "waiting";
       const closeIt = () => {
         sessions.close(paneId);
         close();
       };
       const saved = sessions.hasSaved(paneId);
-      if (busy || saved) setConfirm({ paneId, saved, close: closeIt });
-      else closeIt();
+      const go = (busy: boolean) => {
+        if (busy || saved) setConfirm({ paneId, saved, close: closeIt });
+        else closeIt();
+      };
+      if (endingRef.current.has(paneId)) return;
+      const busy = sessions.isBusy(paneId);
+      if (typeof busy === "boolean") return go(busy);
+      endingRef.current.add(paneId);
+      void busy.then((answer) => {
+        endingRef.current.delete(paneId);
+        // 답이 오는 사이 판을 숨겼으면 묻는 창을 세우지 않는다. 세션은 그대로다.
+        if (activeRef.current) go(answer);
+      });
     },
-    [sessionMap, sessions, tab]
+    [sessions]
   );
 
   // 「작업」 화면은 닫히지 않는다. 빈 칸 하나로 돌아가 새 세션을 기다린다.
@@ -1087,12 +1133,88 @@ export function LocalTerminalDock({
       onPick={goTo}
       onNew={(from) => {
         if (tab) return void newSession({ kind: "shell" });
+        letSessionsIn();
         openDock(from);
         setNewOpen(true);
       }}
       onSettle={settleCaret}
     />
   );
+
+  const moveButton = movable ? (
+    <HeadButton
+      label={formatMessage(at === "right" ? "desktop.terminal.moveBottom" : "desktop.terminal.moveRight")}
+      testId="local-terminal-move"
+      onClick={() => {
+        setDockPrefs({ place: at === "right" ? "bottom" : "right" });
+        focusFocusedPane();
+      }}
+    >
+      {at === "right" ? <PanelBottom aria-hidden="true" /> : <PanelRight aria-hidden="true" />}
+    </HeadButton>
+  ) : null;
+  const max = at === "max";
+  const growButton = (onClick: () => void) => (
+    <HeadButton
+      label={formatMessage(max ? "desktop.terminal.shrink" : "desktop.terminal.grow")}
+      keys={["⌃", "⇧", "`"]}
+      aria="Control+Shift+`"
+      aria-pressed={max}
+      testId="local-terminal-fullscreen"
+      onClick={onClick}
+    >
+      {max ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+    </HeadButton>
+  );
+
+  if (guest !== null) {
+    // 세션이 아니라서 탭 · 새 세션 · 나누기가 없다. ⌘W는 이 칸을 닫는다(그냥 두면 앱 메뉴의 「창 닫기」가 받는다).
+    const onGuestKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+      const command = resolveWorkbenchKey(event, platform);
+      // 이 칸은 글자를 받지 않는다. 여기서 친 글자가 화면의 한 글자 키(새 업무 등)로 새지도 않게 한다.
+      if (command === null && event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) event.stopPropagation();
+      if (command === null || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (command.type === "close") guest.onClose();
+      else if (command.type === "toggle-maximize") setDockMax(!max);
+    };
+    return (
+      <>
+        <DockFrame
+          rootRef={rootRef}
+          at={at}
+          under={under}
+          movable={movable}
+          waiting={false}
+          scheme={terminalSchemeAttribute(terminalTheme)}
+          label={guest.title}
+          onKeyDown={onGuestKeyDown}
+          ghost={<><SessionIcon><SquareTerminal /></SessionIcon>{guest.title}</>}
+          head={
+            <>
+              <span className="dock-tab min-w-0" data-shown="" data-testid="dock-guest-name">
+                <span className="dock-guest-name">
+                  <SessionIcon><SquareTerminal /></SessionIcon>
+                  <span className="dock-tab-name">{guest.title}</span>
+                  <span className="dock-folder">{guest.folder}</span>
+                </span>
+              </span>
+              <span className="local-dock-space" />
+              {moveButton}
+              {growButton(() => setDockMax(!max))}
+              <HeadButton label={formatMessage("common.action.close")} keys={["⌘", "W"]} aria="Meta+W" testId="dock-guest-close" onClick={guest.onClose}>
+                <X aria-hidden="true" />
+              </HeadButton>
+            </>
+          }
+        >
+          {guest.body}
+        </DockFrame>
+        {pill}
+      </>
+    );
+  }
 
   if (!active) {
     return (
@@ -1125,7 +1247,8 @@ export function LocalTerminalDock({
     }
     const view = sessionMap.get(pane.id);
     const status = paneStatusOf(view);
-    const mark = paneMarkOf(view);
+    // 신호가 없는 셸은 쉬는지 도는지 모른다. 옆 터미널의 탭처럼 아무 표지도 세우지 않는다(`drawnMark`, #8126).
+    const mark = drawnMark(view);
     if (!view || !status || !mark) return null;
     const waiting =
       status === "waiting"
@@ -1462,7 +1585,7 @@ export function LocalTerminalDock({
           index: i + 1,
           title: view.title ?? programName,
           harness,
-          status: paneStatusOf(view) ?? "idle",
+          ...(drawnMark(view) === undefined ? { status: "idle" as const, quiet: true } : { status: paneStatusOf(view) ?? "idle" }),
           ...(isFailedMark(paneMarkOf(view)) ? { failed: true } : {}),
           ...(source === null ? {} : { source }),
           // L 세션 공유(ADR-0190 D4-b): 기본 꺼짐. 사람이 「채널에 공유」를 골라야 켜진다(#2867).
@@ -1585,7 +1708,6 @@ export function LocalTerminalDock({
   // 닫았는지는 이름이 아니라 세션 id로 견준다. 도구는 일이 바뀔 때마다 제목을 바꾸고, 그때마다 닫은 말이 다시 서면 안 된다.
   const lingeringKey = runningPaneNotice(sessionMap, ids, (id) => id) ?? unsaved;
   const message = notice ?? (lingeringKey === dismissed ? null : lingering);
-  const max = at === "max";
   const splitWays: SplitAxis[] = !canBeside ? [] : max ? ["row", "column"] : [axis];
 
   return (
@@ -1661,28 +1783,8 @@ export function LocalTerminalDock({
               {way === "row" ? <Columns2 aria-hidden="true" /> : <Rows2 aria-hidden="true" />}
             </HeadButton>
           ))}
-          {movable ? (
-            <HeadButton
-              label={formatMessage(at === "right" ? "desktop.terminal.moveBottom" : "desktop.terminal.moveRight")}
-              testId="local-terminal-move"
-              onClick={() => {
-                setDockPrefs({ place: at === "right" ? "bottom" : "right" });
-                focusFocusedPane();
-              }}
-            >
-              {at === "right" ? <PanelBottom aria-hidden="true" /> : <PanelRight aria-hidden="true" />}
-            </HeadButton>
-          ) : null}
-          <HeadButton
-            label={formatMessage(max ? "desktop.terminal.shrink" : "desktop.terminal.grow")}
-            keys={["⌃", "⇧", "`"]}
-            aria="Control+Shift+`"
-            aria-pressed={max}
-            testId="local-terminal-fullscreen"
-            onClick={toggleMax}
-          >
-            {max ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-          </HeadButton>
+          {moveButton}
+          {growButton(toggleMax)}
           <HeadButton
             label={formatMessage("desktop.terminal.hide")}
             keys={["⌃", "`"]}

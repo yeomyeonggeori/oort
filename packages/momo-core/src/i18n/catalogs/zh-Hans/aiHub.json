@@ -201,7 +201,7 @@
   "aiHub.defaults.unsetTeamAgentAbsent": "没有团队 API 密钥，代理无法回复。不会使用你的订阅。",
   "aiHub.defaults.unsetTeamAgentTopKey": "使用列表中的第一个团队 API 密钥和服务器默认模型。不会使用你的订阅。",
   "aiHub.defaults.unsetSummaryNoKey": "没有团队 API 密钥，摘要已停止，问候语将使用预设文本。",
-  "aiHub.defaults.unsetSummaryTopKey": "问候语使用第一个团队 API 密钥。频道摘要需在此选择 AI 后才会生成。",
+  "aiHub.defaults.unsetSummaryTopKey": "问候语和频道摘要使用与团队代理相同的 AI。",
   "aiHub.defaults.unsetAskEachTime": "每次都会让你选择账号。",
   "aiHub.glossary.teamAiKeyTerm": "团队 API 密钥",
   "aiHub.glossary.teamAiKeyMeaning": "由服务器运营者添加的 API 密钥，由团队共享并承担费用。",

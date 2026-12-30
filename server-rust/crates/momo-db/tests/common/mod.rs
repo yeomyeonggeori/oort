@@ -184,9 +184,11 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
     // #7462 (ADR-0229 증보 2026-12-15 D-3): adds SELECT-only policy for NOLOGIN
     // NOBYPASSRLS role `momo_default_ai_model_definer` (`role = 'team_agent'`,
     // `role`/`model_id` columns only).
+    // #8097 (ADR-0196 증보 2026-12-28): `mem_definer` reads the `team_agent` row beside the
+    // `summary` one (label and model only), for the members' notice.
     (
         "public.provider_default_ai",
-        "a0ce4ce30f01a41f382114f774cfb388",
+        "94ccd8bec14ebef76c9013b4de5f011a",
     ),
     (
         "public.provider_key_budget",
@@ -214,6 +216,10 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer)",
     "momo_app_runs_private.purge_app_runs()",
     "momo_app_runs_private.sum_app_runs_week(date, date)",
+    // #8175 (ADR-0241 5절): may the people of one DM not write to each other, and may this person not put any of the others
+    // into a new group. Yes or no, never who.
+    "momo_block_private.blocked_with_any(uuid, uuid, uuid[])",
+    "momo_block_private.dm_blocked(uuid, uuid)",
     // #7462 (ADR-0229 증보 2026-12-15 D-3): workspace owner/admin single-column model_id lookup for team default AI.
     "momo_default_ai_private.workspace_admin_team_agent_model_id()",
     "momo_join_private.device_link_workspace_id(text)",

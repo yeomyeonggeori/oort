@@ -1639,7 +1639,6 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
                 nowMs={turnNowMs}
                 live
                 // 에이전트 대화는 칸을 미리 잡고(서고 사라져도 맨 아래 행이 움직이지 않는다), 사람 대화는 칸이 없다 — 대화 화면의 `isRailReserved`와 같다.
-                reserved={agentDm && !channelScene}
                 renderStop={renderStop}
               />
             </View>

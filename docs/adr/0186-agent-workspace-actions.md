@@ -18,6 +18,8 @@
 - 증보 포인터(**Accepted(2026-12-15)**, #7504): [ADR-0162 증보 17](0162-external-agent-reception-agent-port.md#team-channel-quick-add)이 관리자의 팀 바깥 연결 채널 빠른 추가(일감 0 · 명시적 미리 보기 승인)를 정한다. V5의 `approved_channel_ids` 단일 쓰기 경로(`confirm · consent · grant` 셋, `momo-auth` 도메인 쓰기 함수 재사용)와 V8-2의 「일반 멤버 추가(`POST .../members`)는 승인 집합을 건드리지 않는다」 원칙은 그대로 유지한다. 본문은 바꾸지 않았다.
 - 증보 포인터(**Accepted(2026-12-22)**, #8064): [ADR-0162 증보 18](0162-external-agent-reception-agent-port.md#agent-invite)의 미리 승인한 초대는 첫 접속 때 V5의 grant 함수를 불러 채널 하나를 앉힌다. 승인 집합을 쓰는 길은 confirm · consent · grant 셋 그대로다. 본문은 바꾸지 않았다.
 - 증보 포인터(**Accepted(2026-12-25)**, #4253): [ADR-0243](0243-invite-page-card-and-qr.md) D3이 `invite.create`의 한도와 승인할 수 있는 사람을 좁힌다. 관리자로 들어오는 초대는 소유자가 승인해야 하고(아니면 403) 한 명 · 7일까지다. 넘는 카드는 409로 답하고 다시 부탁하게 한다. 부록 C의 링크 모양은 그대로다. 본문은 바꾸지 않았다.
+- 증보 포인터(**Accepted(2026-12-27)**, #8092): [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat)이 V5와 V8 2번, v5 U-b를 만난다. 그 채널에서 승인 카드를 누를 수 있는 사람이 바깥 에이전트를 채널에 앉히면 그것이 승인이고(V5의 grant 함수를 부른다), 채널에서 빼면 승인도 끝난다. 「멤버십이 곧 승인 채널은 아니다」와 `channel.member.add`는 그대로다. 전 권한 초대에서는 초대를 만드는 관리자의 고르기가 `workspace:initiate`의 승인이다. 세 자리에 포인터만 달았다.
+- 증보 포인터(**Accepted(2026-12-28)**, #8092): [ADR-0162 증보 21](0162-external-agent-reception-agent-port.md#oauth-host-as-is) DP1이 D2와 U-b-1의 「기본 요청에 넣지 않는다」를 로그인으로 붙는 연결에서 바꾼다. 켜진 서버의 401은 `workspace:propose` · `workspace:initiate`까지 여덟을 청하라고 말하고, 동의 화면에서 사람이 덜어 낸다. 페어링의 기본 요청과 「사람이 승인한 것만 토큰에 실린다」는 그대로다. 두 자리에 표시만 달았다.
 - 발제: 성재 2026-09-22 「에이전트한테 웹훅 발급해줘 같은 내부 기능을 요청해도 수행하고, OpenUI 같은 철학 기반으로 gen UI로 뭔가 보여주면 좋겠다(테마 바꿔줘·누구 초대해줘·훅 발급하고 연동해줘). 유즈케이스 기반으로 AI 활용도를 극대화」
 - Consumes: ADR-0101(에이전트=1급 멤버) · ADR-0114(승인 게이트) · ADR-0162(Agent Port·hosted durable inbox) · ADR-0171(도어벨) · ADR-0174(외양=이 기기 localStorage) · ADR-0182(일시 확인 3형, 토스트 금지) · ADR-0004 증보 4(webhook 마스터키 분리 — `webhook.create` 실행기의 선행) · ADR-0159(디자인 시스템 네 상태)
 - 시장 근거(2026-09-22 조사, `docs/planning/2026-09-22-plan-revision.md` §2): Meta Muse의 「백그라운드로 일하다 승인이 필요할 때 돌아온다 + 전체 감사 기록」, Slack Code의 Plan/Task **Block Kit 허용목록 카드**, OpenUI 「State of Generative UI」의 **선언형 카탈로그 기본·오픈엔드 HTML은 샌드박스 슬롯 한정** 권고
@@ -57,7 +59,7 @@ Agent Port 도구는 7개다(`server-rust/crates/momo-mcp/src/tools.rs`): `oort_
 - v1 `ACTIONS` = `invite.create` 하나. `DECLARED_NOT_EXECUTABLE` = `webhook.create`(ADR-0004 증보 4 랜딩 뒤) · `channel.create` · `member.role.set`.
 
 ### D2. 제안 → 승인 → 실행 — 기존 폐곡선 재사용, run은 park
-- 새 스코프 **`workspace:propose`**(momo-mcp `SCOPE_WORKSPACE_PROPOSE`). 기본 페어링은 요청하지 않는다. 에이전트가 요청하면 동의 화면(`packages/momo-core/src/features/hostedAgents/model.ts` 스코프 목록·라벨)에 「워크스페이스 변경을 **제안**할 수 있음(실행은 사람 승인)」으로 표시된다. 이 스코프는 어떤 REST도 열지 않는다.
+- 새 스코프 **`workspace:propose`**(momo-mcp `SCOPE_WORKSPACE_PROPOSE`). 기본 페어링은 요청하지 않는다(로그인으로 붙는 연결은 다르다: 서버의 401이 범위 여덟을 모두 청하라고 말하고, 승인하는 사람이 덜어 낸다 — [ADR-0162 증보 21](0162-external-agent-reception-agent-port.md#oauth-host-as-is) DP1). 에이전트가 요청하면 동의 화면(`packages/momo-core/src/features/hostedAgents/model.ts` 스코프 목록·라벨)에 「워크스페이스 변경을 **제안**할 수 있음(실행은 사람 승인)」으로 표시된다. 이 스코프는 어떤 REST도 열지 않는다.
 - 새 Agent Port 도구 **`oort_action_propose { handle, actionId, args, rationale }`** (`handle` = `oort_jobs_claim`의 lease handle, `bound_handle` 검사 동일). 서버는 같은 tx에서 ①`args`를 레지스트리 스키마로 검증 ②`approval` 행 생성(`action_type='workspace_action'`, `payload = {action:{id,args,rationale}, proposed_by}`, `run_id` = handle의 run, `channel_id` = run 채널, `expires_at` = 기존 TTL) ③에이전트 명의 `approval_request` 메시지(부록 A props) ④run → `awaiting_approval`. 응답 `{approvalId, status:"pending", expiresAtMs, cardMessageId}`. **→ 증보 2026-10-27(v5, Accepted)**: 이 도구의 handle 필수는 그대로다. 사람이 부르지 않은 제안은 handle이 없는 새 도구 `oort_action_initiate`로 한다(U-a).
 - **run 가드**: `awaiting_approval`인 run에 `oort_run_complete`·`oort_job_release`가 오면 도구 실패 `approval_pending`(409 계열). 에이전트는 「승인 기다리는 중」이라고 말하고 turn을 끝내면 된다. 사람의 run cancel(`agent_runs.rs`)은 기존대로 pending 승인을 함께 취소한다.
 - **결정**은 기존 라우트 2개 그대로다(`POST …/approvals/{id}/decision`, `POST /v1/agent-runs/{run}/approval-decisions`). `action_type='workspace_action'` 분기만 신설한다:
@@ -404,6 +406,7 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 - 승인자는 admin(ADR-0162의 「채널 승인 권한 주체는 관리자」를 그대로 지킨다). 카드는 채널 이름·공개 범위·**인원 수**·현재 승인 채널 수를 행으로 보인다.
 - 실행: `momo-auth`의 새 도메인 함수 `grant_hosted_channels_in_tx(conn, ws, connection, channels, actor)`. connection 행을 `FOR UPDATE`로 잠그고(`status='active' AND proved_at IS NOT NULL`), confirm과 같은 모양으로 배열 합집합 + `membership`(`ON CONFLICT … left_at=NULL`)을 쓴다. `confirmed_by`·`confirmed_at`·`active_token_id`·`approved_scopes`·`approved_dm_channel_ids`는 **쓰지 않는다**(DM 규칙 불변). 합계 50개 상한.
 - 이 함수가 생기는 순간 「confirm에서만 쓰이는」 배열에 쓰기 경로가 하나 늘어난다. 정본 정의가 SQL 함수이므로 읽는 쪽 변경은 없고, 시험이 「쓰기 경로 = confirm·consent·grant 셋」을 고정한다.
+- 증보 포인터(2026-12-27, #8092): [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat). **넓히는** 길은 그대로 셋이고, 카드를 누를 수 있는 사람의 채널 앉히기(SY2)가 이 함수를 부른다. **좁히는** 길 하나가 생긴다. 에이전트를 채널에서 빼면 그 채널이 배열에서 빠진다(SY4).
 
 ### V6. 감사와 결과
 감사는 행동마다 **`action.approved` 1행(기존)과 도메인 행 1행 이상**이다. 이름은 이 증보가 정한다:
@@ -436,6 +439,7 @@ v1의 모든 워크스페이스 행동은 `approval`이다. 「관리자 위임�
 ### V8. 기각한 대안과 업계 비교
 1. **에이전트에게 `channels:manage` 같은 스코프를 주고 직접 실행**: Slack(`channels:manage`)·Discord(`MANAGE_CHANNELS`) 봇 모델이다. 설치 때 한 번 동의하면 이후 호출마다 사람의 확인이 없다. oort는 에이전트 토큰 유출 = 워크스페이스 장악을 막으려고 D2에서 기각했고, 여기서도 같다. Slack Workflow Builder류의 「사람이 승인 단계를 누르는 흐름」에 가깝다. **행동마다 사람 승인 + 승인자 권한 실행**이 oort의 위치다.
 2. **membership = 승인 채널**: `channel.member.add`가 에이전트를 넣으면 자동으로 읽고 쓰게 하는 단순한 모양. ADR-0162가 사람의 경계로 만든 `approved_channel_ids`를 이름 모를 admin 한 명의 멤버 추가가 조용히 넓히게 된다. 기각.
+   - 증보 포인터(2026-12-27, #8092): 이 기각은 그대로이고 `channel.member.add`는 여전히 승인을 만들지 않는다. [ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat) SY2가 여는 것은 하나다. 그 채널에서 승인 카드를 누를 수 있는 바로 그 사람이 에이전트를 채널에 앉히면 그것을 승인으로 받고, 답과 감사가 그렇게 말한다.
 3. **세 장 카드로 쪼개기(만들기 → 나 넣기 → 승인 채널 올리기)**: 한 run은 한 번만 제안하므로 세 run이 필요하고 중간 상태가 사람에게 보인다. V3의 합성이 대신한다.
 4. **에이전트가 uuid를 인자로**: 에이전트가 id를 알려면 roster·채널 목록 읽기가 필요한데 hosted 토큰에는 그런 스코프가 없다. 이름·핸들을 서버가 해석한다(V1-a).
 5. **에이전트 rename에 기존 `normalized_join_display_name` 사용**: 링크 주입(1819)·멘션 가로채기를 막지 못한다. V4.
@@ -872,11 +876,13 @@ Accepted 본문의 수치·모양 중 구현에서 측정으로 바뀐 것만 �
 
 | 안 | 모양 | 장점 | 비용 |
 |---|---|---|---|
-| **P1 연결 scope (권장)** | 새 scope `workspace:initiate`. 관리자가 연결을 confirm(또는 OAuth consent)할 때 한 번 승인한다. 기본 요청에는 넣지 않는다 | ADR-0162 D3·D4의 방식 그대로다. `tools/list`가 토큰∩승인 교집합만 보이므로 허가 없는 연결에는 도구가 목록에도 호출에도 없다(unknown tool). 기존 연결은 승인 범위가 그대로라 조용한 승격이 없다. 「이 연결이 무엇을 할 수 있나」를 승인 화면 한 곳에서 읽는다 | hosted scope CHECK 3개(069·074·074) 재작성 migration 1건(087 방식), Rust 상수 `HOSTED_AGENT_SCOPES`(`momo-auth/src/hosted_connection.rs:32`, 7개에서 8개로)와 OpenAPI `HostedAgentScope`·`momo-mcp` scope 시험·동의 화면 줄(`hostedAgents/model.ts`·`approval.ts`), ADR-0162 D3 닫힌 표 한 줄. 바꾸려면 재연결이다 |
+| **P1 연결 scope (권장)** | 새 scope `workspace:initiate`. 관리자가 연결을 confirm(또는 OAuth consent)할 때 한 번 승인한다. 기본 요청에는 넣지 않는다(로그인 연결의 401은 말하고 사람이 덜어 낸다: ADR-0162 증보 21 DP1) | ADR-0162 D3·D4의 방식 그대로다. `tools/list`가 토큰∩승인 교집합만 보이므로 허가 없는 연결에는 도구가 목록에도 호출에도 없다(unknown tool). 기존 연결은 승인 범위가 그대로라 조용한 승격이 없다. 「이 연결이 무엇을 할 수 있나」를 승인 화면 한 곳에서 읽는다 | hosted scope CHECK 3개(069·074·074) 재작성 migration 1건(087 방식), Rust 상수 `HOSTED_AGENT_SCOPES`(`momo-auth/src/hosted_connection.rs:32`, 7개에서 8개로)와 OpenAPI `HostedAgentScope`·`momo-mcp` scope 시험·동의 화면 줄(`hostedAgents/model.ts`·`approval.ts`), ADR-0162 D3 닫힌 표 한 줄. 바꾸려면 재연결이다 |
 | P2 에이전트 열 | `agent.initiative_enabled boolean NOT NULL DEFAULT false`(134 `thread_reply_wake` 선례). 기존 `workspace:propose`로 도구가 보이고 호출 때 열을 증명한다. 소유자·admin이 프로필 PUT 선택 필드로 켜고 끈다 | CHECK 무접촉. 아무 때나 켜고 끌 수 있다. 재연결이 필요 없다 | 능력이 자격증명에 적히지 않아 승인 화면에서 읽을 수 없다. `workspace:propose`를 가진 연결의 도구 목록에는 꺼져 있어도 늘 보여 모델이 시도한다. 재연결 때 값을 되돌리는 규칙이 따로 필요하다 |
 | P3 워크스페이스 스위치만 | 에이전트별 구분 없음 | 가장 단순하다 | 한 에이전트를 열면 모두 열린다. 기각 |
 
 **권장: P1.** 이유는 이 문이 Agent Port에서 처음 생기는 「시키지 않아도 사람을 부르는」 능력이라는 점이다. Agent Port의 능력은 지금까지 전부 사람이 승인한 scope로 자격증명에 적혀 왔다(`workspace:propose`·`messages:write` 등). 이번만 열에 적으면 「이 연결이 할 수 있는 일」이 두 곳으로 갈린다. P1의 비용(CHECK migration, 재연결)은 087이 한 번 치른 모양 그대로이고, planner 연결(#4616)을 이 기능이 나온 뒤에 하면 재연결 마찰도 없다. 먼저 했다면 한 번 다시 연결한다. 순간 끄기는 U-b-3의 끄개와 에이전트 정지가 맡는다.
+
+- 증보 포인터(2026-12-27, #8092): 관리자가 한 번 승인하는 자리는 confirm · OAuth consent에 하나가 더 있다. 전 권한 초대([ADR-0162 증보 20](0162-external-agent-reception-agent-port.md#full-invite-and-seat) SY1)에서는 초대를 만드는 관리자가 그 초대에서 전 권한을 고르는 것이 이 scope의 승인이다. 기본 요청에 넣지 않는 것은 그대로다.
 
 **U-b-2. 먼저 제안이 닫힌 목록 (정의는 한 곳)**
 
@@ -1209,6 +1215,8 @@ planner 위임 기본값(결재 질문이 아님, 이탈 시 보고): 카드 자
 | 트리거 없는 run(작업 run) | 없음 | 없음 |
 | 먼저 제안(U-c) | 없음(소유자 1:1 DM의 본류) | 없음 |
 
+> 증보 포인터(2026-12-28, #8097): 앉은 활성 사람이 둘 이하인 DM은 1:1이 아니어도 본류다([ADR-0148](0148-quote-reply-vs-thread.md) 증보 2026-12-28). 사람이 셋 이상인 DM은 채널 최상위와 같다. 정하는 곳은 그대로 `answer_place_root` 하나다.
+
 1. **한 곳이 정한다.** `GatewayRunSnapshot::trigger_root_id`를 `{스레드 root | 트리거 자신 | 본류}`를 말하는 값으로 넓히고(채널 종류를 같은 잠근 문장에서 읽는다), 다음 쓰기가 모두 그 값을 읽는다: 최종 답 네 경로(REST 콜백 · `oort_run_complete` · 관리형 워커의 커밋과 스트림 열기 · 팀 AI), 승인 카드 생산자(외부 Agent Port의 행동 제안 · 관리형 도구 승인 카드와 tool_call 카드 · 팀 AI 도우미 카드), 정지 줄(결과 · 거부 · 만료 줄은 R-b가 더 쓰지 않는다). 종결 패치는 카드의 `root_id`와 `reply_to_id`를 바꾸지 않는다(트리거가 지워져도 한 묶음이 한 스레드에 남는다).
 2. 롤업과 `thread.updated`를 지키는 쓰기(`send_thread_notice_in_tx`)를 쓴다(ADR-0148 증보). `root_id`만 넣고 롤업을 건너뛰지 않는다.
 3. **인용.** `reply_to_id`는 그대로 쓴다(푸시 판정이 읽는다). 스레드 root 자신을 가리키는 인용 블록은 중복이라 클라이언트가 그리지 않는다 [Accepted: 「전부 권장으로」].
@@ -1262,11 +1270,15 @@ planner 위임 기본값(결재 질문이 아님, 이탈 시 보고): 카드 자
 | `receipt.line` | 결정 응답(영수증) | 잠금 화면 결과 알림 문장. 구버전 폴백 있음 |
 | `AgentRunProgress.bundle{approvalId,status,decisionMode,canDecide,line}` (+ `actionType`·`intent`) | run 진행 읽기 | 채널의 상태 칩과 스레드 요약 줄. `canDecide`는 보는 사람 기준. `actionType`(이미 공개인 `ApprovalProjection.actionType`과 같은 닫힌 낱말 — 승인된 도구 호출이 아직 도는 run을 「끝」으로 읽지 않게)과 `intent`(대기 중에만, `line`과 같은 문장 — 착륙한 웹 요약 줄·칩이 읽음)는 planner가 2026-11-01 #4763 착륙 때 더한 가산 키다(독립 검수 L2) |
 | 승인 목록: 모든 상태 · 결정자 · 결정 시각 · 결과 요약 · 자리(채널 · root · DM 여부) · 쪽매김 | 승인 읽기 | 인박스 「승인」 칸. 채널 멤버십으로 서버가 거른다(ADR-0199 D4의 조회 시 가시성 재판정, D5의 수신자 격리와 같은 규칙). #4763: 기본 `scope=team`(`mine` = 내가 결정·요청·담당), `pending`은 옛 순서(마감 임박순·쪽매김 없음), 확정 상태와 `all`은 마지막으로 움직인 때 최신순 키셋(`nextCursor`는 위치일 뿐 권한이 아니다) |
+| `canDecide` · `isReversible` (2026-12-29, #8126) | 승인 목록 · 인박스의 `approvalsPending` | 진행 묶음과 같은 함수로 지금 그대로 승인할 수 있는지 판단한다. **결정할 수 있는 사람에게만 결정 단추가 선다.** 기한, 등록된 역할, 앱 설치 정책, 부르기의 참여자와 에이전트 상태, 기본 기기, 먼저 제안한 에이전트의 현재 연결·소유자·설정을 확인한다. `dm_participant`는 `pins.target`에 지목된 한 사람만 승인·거절한다. 거절이나 기기 변경만 가능하면 거짓이다. 누를 때 대상의 변경 등은 다시 검사한다(409, 팀 에이전트의 관리자 아닌 주인에게는 #6651에 따라 403). 받은함은 내가 정할 수 있는 승인을 먼저 놓고, 그 수를 센 뒤 상한을 적용한다. `isReversible`은 ADR-0204 증보 6 D6-2에 따르며 없으면 모름이다 |
 | `announce`(행동 속성) | 레지스트리 | R-e |
 | `push_candidate` 페이로드의 `source` 값 하나(승인 종결) | outbox | 세 번째 생산자(ADR-0204 증보 6 D6-5). 새 outbox 종류가 아니다. 판정이 이 값을 읽는다(R-0 13) |
 
 - 새 테이블 · 새 컬럼 · 새 outbox 종류 · BYPASSRLS가 없다. `push_candidate`의 세 번째 생산자 하나가 늘고, 그 목록(`docs/architecture/overview.md` · `OutboxKind::PushCandidate` 문서)은 구현 PR이 함께 고친다(D8-a의 같은 의무). 모든 쓰기는 기존 `agent_tenant_tx` / `momo_app` 트랜잭션 안이고, 만료 스윕은 기존대로 `momo_notifier`의 워크스페이스별 tenant tx 안이다.
+- **승인 알림의 기본 기기 판정**(#8126, ADR-0204 D7)에서 `momo_notifier`는 `work_tool_profile`의 `workspace_id`, `tool_key`, `launch_template` 세 열만 읽는다.
+- **설치·표정·먼저 제안한 카드의 알림**(#8126, ADR-0204 D7). 설치 정책과 무결성은 `plugin_registry(plugin_id, manifest, official, revoked_at, manifest_digest)`, 표정은 `expression_catalog(workspace_id, add_policy)`, 일시 정지는 `agent_profile(workspace_id, agent_member_id, paused)`로 확인한다. 먼저 제안한 카드의 두 스위치는 ADR-0200 E7의 정의자 역할이 현재 공간에서만 읽는다. 알림은 활성 연결·승인 범위·확인한 주인을 보고, 목록과 결정은 U-d의 토큰 재증명을 유지한다. 토큰 회수와 연결 상태 반영 사이에 알림이 가도 승인할 수 없다.
 - **notifier의 카드 패치.** `momo_notifier`는 `message`와 `outbox`에 `SELECT, INSERT, UPDATE` 테이블 권한이 있고(R-0 15) 남은 확인은 `UPDATE message SET props = …, body = …`가 그 역할의 RLS 정책을 통과하고 `props` UPDATE 트리거 둘(R-0 15의 ② ③)이 그 역할로 권한 오류 없이 도는지다. U-f가 인박스 표 grant 때문에 만료를 뺐던 것과 같은 종류의 위험이라서, 이 시험은 앱 역할이 아니라 **운영 역할 스위트**로 돈다 [확인 필요]. 옛 줄이 이제 없으므로 통과하지 못하면 스윕 만료가 아무 흔적도 남기지 못한다. 그래서 이 수리가 스윕에서 줄을 지우는 변경의 **선행 조건**이다: 정책을 고친 뒤에만 스윕의 `tool_result` 쓰기를 지운다. #3982는 그 역할 정책 수리와 함께 푼다.
+- **승인 카드의 범위 (2026-12-29, #8126).** 카드를 볼 수 있는 사람만 그 승인을 다룬다(ADR-0177 D17). 승인 목록·받은함과 `approval.decided` 방송의 `payload`에는 카드에 필요한 행동과 대상, 표시할 인자, 도구 이름, 기기 선택 정보만 담는다. 진행과 실행 이벤트는 같은 기준으로 승인 정보와 그 행위자·결과 코드를 표시한다. 두 결정 경로는 승인 행을 잠근 뒤 쓰기 전에 카드의 열람 범위를 확인한다.
 - **노출.** `result`와 `body`는 `message.edited` 전행 프레임으로 채널 전체에 나간다. 옛 실행됨 카드도 같은 사람들에게 같은 내용을 보였으므로 새 노출은 아니다. 시험은 모든 행동의 `result`와 `body`에 1회 값 · 원본 코드 · 해시 · 프리뷰가 없음을 단정한다(R-j).
 - 진행 메모 40자: 서버 `stage` 검증(80자)은 이 증보가 바꾸지 않는다. 화면이 40자를 넘는 메모를 한 줄에서 줄이고 전문은 펼침에서 보인다. 상한을 40으로 줄일지는 #4655 증보가 `activities[].label ≤40`과 한 번에 정한다.
 

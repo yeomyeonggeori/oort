@@ -184,7 +184,7 @@ def main() -> int:
 
     expect_red("missing-messenger-map-header", drop_header, "messengerMapContract 객체가 없어요")
 
-    # 12. ADR-0229 D2 extra row (a reserved number, R100 -> 122 rows)
+    # 12. ADR-0229 D2 extra row (a reserved number, R100 -> 123 rows)
     def adr_extra_r100(text: str) -> str:
         target = "| R99 |"
         idx = text.index(target)
@@ -204,7 +204,7 @@ def main() -> int:
 
     expect_red_adr("adr-extra-non-r-row", adr_extra_non_r, "예상 밖의 여분 줄 ID가 있어요: 'X01'")
 
-    # 14. ADR-0229 D2 duplicate row (adds a second R19 -> 122 rows)
+    # 14. ADR-0229 D2 duplicate row (adds a second R19 -> 123 rows)
     def adr_dup_r19(text: str) -> str:
         lines = text.splitlines(keepends=True)
         out = []
@@ -224,12 +224,12 @@ def main() -> int:
 
     expect_red_adr("adr-duplicate-row-same-count-95", adr_dup_keeping_95, "ADR-0229 D2에 중복된 줄 ID가 있어요: R94")
 
-    # 16. ADR-0229 D2 missing row (drop R95 -> 120 rows)
+    # 16. ADR-0229 D2 missing row (drop R95 -> 121 rows)
     def adr_drop_r95(text: str) -> str:
         lines = text.splitlines(keepends=True)
         return "".join(ln for ln in lines if not ln.startswith("| R95 |"))
 
-    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 121개가 아니에요")
+    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 123개가 아니에요")
 
     # 17. Verified row pointing to another row's real test function (name exists, wrong row ID)
     def wrong_row_test_fn(doc):
@@ -248,11 +248,13 @@ def main() -> int:
     #     or in a file that never reads the permission matrix.
     with tempfile.TemporaryDirectory() as td:
         fake_repo = Path(td)
-        # Copy real permission_matrix_pg.rs so the other 7 verified rows stay valid
-        real_pg = ROOT / "server-rust/bins/momo-server/tests/permission_matrix_pg.rs"
-        dst_pg = fake_repo / "server-rust/bins/momo-server/tests/permission_matrix_pg.rs"
-        dst_pg.parent.mkdir(parents=True)
-        dst_pg.write_text(real_pg.read_text(encoding="utf-8"), encoding="utf-8")
+        # Copy the test files the verified rows name, so that the other rows stay valid
+        rows = json.loads(MATRIX.read_text(encoding="utf-8"))["rows"]
+        selectors = [sel for row in rows for sel in row["ledger"].get("tests", [])]
+        for rel_path in sorted({sel.split("#", 1)[0] for sel in selectors}):
+            copied = fake_repo / rel_path
+            copied.parent.mkdir(parents=True, exist_ok=True)
+            copied.write_text((ROOT / rel_path).read_text(encoding="utf-8"), encoding="utf-8")
 
         fake_rs = fake_repo / "server-rust/bins/momo-server/tests/row_binding_cases.rs"
         fake_rs.write_text(

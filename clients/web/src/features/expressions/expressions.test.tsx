@@ -270,7 +270,7 @@ describe("team expressions web/desktop port", () => {
     const store = makeStore(); await store.refresh();
     function Harness() {
       const [value, setValue] = useState(""); const ref = useRef<HTMLTextAreaElement>(null);
-      const autocomplete = useComposerAutocomplete({ value, members: [], channels: [], inputRef: ref, onValueChange: setValue });
+      const autocomplete = useComposerAutocomplete({ value, members: [], directory: undefined, channels: [], inputRef: ref, onValueChange: setValue });
       return <><textarea ref={ref} value={value} onChange={(event) => autocomplete.onTextChange(event.target.value, event.target.selectionStart)} onKeyDown={(event) => { if (event.key === "Enter") autocomplete.handleIntent("mention-accept"); }} /><span data-testid="candidates">{autocomplete.candidates.map((item) => item.lead).join(",")}</span></>;
     }
     const view = render(wrapper(store, <Harness />)); const input = view.getByRole("textbox");

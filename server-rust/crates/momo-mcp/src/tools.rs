@@ -293,6 +293,10 @@ pub const TOOL_EXPRESSION_NAMES: &str = "oort_expression_names";
 /// The two tools the agent reaction setting opens (ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10): a view whose
 /// agent's effective value is not 「자유롭게」 lists and calls neither ([`ToolView::without`]).
 pub const AGENT_REACTION_TOOLS: [&str; 2] = [TOOL_REACTION_SET, TOOL_EXPRESSION_NAMES];
+/// ADR-0162 증보 22 WK5 (#8092) — get, or get again, the address the agent's event hook looks at. Opened by `agent:jobs:read`
+/// (no new scope) together with `agent:runs:callback`, and served only while the operator's switch is on and nothing else wakes
+/// the connection: any other view lists and calls it no more than a name that does not exist ([`ToolView::without`]).
+pub const TOOL_WAKE_SETUP: &str = "oort_wake_setup";
 /// `oort_reaction_set.emoji`'s byte ceiling: the reaction row's 32 characters at 4 bytes each.
 pub const MAX_REACTION_EMOJI_BYTES: u64 = 128;
 /// `oort_reaction_set.action`'s two words.
@@ -1783,9 +1787,18 @@ fn expression_names_schema() -> Value {
     })
 }
 
+/// `oort_wake_setup` — ADR-0162 증보 22 WK5: nothing to say. Whose address it is comes from the credential.
+fn wake_setup_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+    })
+}
+
 /// The complete catalog. Order is the `tools/list` order and is stable so a
 /// client diffing two listings sees only real capability changes.
-pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
+pub const TOOL_CATALOG: [ToolDescriptor; 20] = [
     ToolDescriptor {
         name: TOOL_INBOX_READ,
         title: "Read the hosted inbox",
@@ -1819,9 +1832,10 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
         name: TOOL_MESSAGE_POST,
         title: "Post a message",
         // #4622 (ADR-0200 증보 5): what a message may carry, and where it goes — #4646
-        // (ADR-0148 증보 2026-11-05) made the place one rule: a 1:1 DM stays in the main
-        // flow, a thread stays its thread, anything else opens a thread under the message
-        // that called the agent. The golden in
+        // (ADR-0148 증보 2026-11-05) made the place one rule: a thread stays its thread, a DM
+        // stays in the main flow while at most two people sit in it (a 1:1, and since #8097 two
+        // people and the agent), anything else opens a thread under the message that called the
+        // agent. The golden in
         // `bins/momo-server/tests/agent_conversation_rules.rs` holds the key words of each
         // rule; keep the two in step.
         description: "Post one message into an approved channel through the canonical send \
@@ -1830,12 +1844,13 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
                       bare acknowledgement (\"got it\", \"on it\", \"확인했어요\") or progress \
                       (report steps with oort_run_event stage), and do not repeat a run's \
                       final answer here: oort_run_complete body is posted for you. Answer \
-                      where you were asked: in a 1:1 direct message, at the top level (no \
-                      rootId); inside a thread, rootId is the thread's root (the rootId of the \
-                      message you answer); anywhere else (a top-level mention in a channel, a \
-                      group direct message), rootId is the id of the message that called you, \
-                      so your message opens a thread under it. If a top-level message might \
-                      be a 1:1 direct message and you cannot tell, leave rootId out. To show \
+                      where you were asked: inside a thread, rootId is the thread's root (the \
+                      rootId of the message you answer); in a direct message with at most two \
+                      people (a 1:1 direct message, or two people and you), at the top level (no \
+                      rootId); anywhere else (a top-level mention in a channel, a group direct \
+                      message with three or more people), rootId is the id of the message that \
+                      called you, so your message opens a thread under it. If you cannot tell how \
+                      many people are in a direct message, leave rootId out. To show \
                       pictures, pass attachmentIds from oort_picture_upload_begin (at most 4), \
                       always with a body that says what they show, and only as many as needed. \
                       When the work you hold asks you to post somewhere other than where you were \
@@ -2159,6 +2174,35 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
         schema: expression_names_schema,
         annotations: None,
     },
+    ToolDescriptor {
+        name: TOOL_WAKE_SETUP,
+        title: "Get your wake address",
+        // ADR-0162 증보 22 WK5 (#8092): the order of the change and the rules of the hook (WK8, step 4).
+        description: "Get wakePath, the address an event hook of your app looks at so that you \
+                      are started only when something waits for you. An event hook is a small \
+                      script your app runs by itself, without starting you. Each call makes a new \
+                      address and ends the one you had, so change over in this order: turn the old \
+                      hook off, call this, put the new address in the script, turn the hook on. \
+                      The hook runs at the shortest interval your app allows but not under 5 \
+                      seconds. All it does is GET this server's address followed by wakePath (in \
+                      quotes: it has a \"?\"), with no credential and nothing else attached. 200 and \
+                      \"v\" is a string it has not saved before: save it to a small file, then wake \
+                      you. The very first one counts. If it cannot be saved, do not wake. Keep the \
+                      last 20. 410 and connectionEnded is true: the same, saving the word \"ended\". \
+                      Anything else, or no answer: end quietly; after a whole day of only 404 or \
+                      410, look once an hour. When it wakes you, call oort_job_start. Its answer and \
+                      the one of oort_run_complete have next, the one tool to call now: follow it \
+                      until it is null, then stop. If an answer has no next, do the job it gave you \
+                      and call oort_run_complete; if it gave you none, stop. The GET takes no work \
+                      and marks nothing read; the server only notes when it was last looked at. Keep \
+                      wakePath in that script and out of messages. Never make a schedule that starts \
+                      you just to look for work; if your app has no such hook, do not call this. A \
+                      connection gets at most five a day. A refusal ends nothing: the address you \
+                      have still works.",
+        required_scope: SCOPE_JOBS_READ,
+        schema: wake_setup_schema,
+        annotations: None,
+    },
 ];
 
 /// `oort_message_post` as a server with the picture switch off serves it (ADR-0162 증보 7 I3): the
@@ -2205,6 +2249,7 @@ impl ToolCapability {
             TOOL_PICTURE_UPLOAD_BEGIN,
             TOOL_REACTION_SET,
             TOOL_EXPRESSION_NAMES,
+            TOOL_WAKE_SETUP,
         ],
     };
 
@@ -2231,6 +2276,7 @@ impl ToolCapability {
             TOOL_PING,
             TOOL_REACTION_SET,
             TOOL_EXPRESSION_NAMES,
+            TOOL_WAKE_SETUP,
         ],
     };
 
@@ -3847,6 +3893,8 @@ mod tests {
                 // #6068 (ADR-0162 증보 8 R1 · R10)
                 "oort_reaction_set",
                 "oort_expression_names",
+                // #8092 (ADR-0162 증보 22 WK5)
+                "oort_wake_setup",
             ]
         );
     }
@@ -3902,7 +3950,7 @@ mod tests {
             SCOPE_WORKSPACE_INITIATE,
         ]);
         let view = ToolView::intersect(&all, &all, ToolCapability::FULL);
-        assert_eq!(view.names().len(), 19);
+        assert_eq!(view.names().len(), 20);
         for (name, scope) in [
             (TOOL_INBOX_READ, SCOPE_INBOX_READ),
             (TOOL_CONVERSATION_READ, SCOPE_MESSAGES_READ),
@@ -3925,6 +3973,8 @@ mod tests {
             // ADR-0162 증보 8 R2 · R10: no new scope for the agent's own reaction.
             (TOOL_REACTION_SET, SCOPE_MESSAGES_WRITE),
             (TOOL_EXPRESSION_NAMES, SCOPE_MESSAGES_READ),
+            // ADR-0162 증보 22 WK5 (#8092): no new scope for the wake address.
+            (TOOL_WAKE_SETUP, SCOPE_JOBS_READ),
         ] {
             assert_eq!(view.callable(name).expect(name).required_scope, scope);
         }
@@ -5818,6 +5868,7 @@ mod tests {
             TOOL_CARD_SUGGEST,
             TOOL_PING,
             TOOL_REACTION_SET,
+            TOOL_WAKE_SETUP,
         ];
         assert_eq!(
             writers.len() + 3,

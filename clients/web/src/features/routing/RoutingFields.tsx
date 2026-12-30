@@ -1,8 +1,6 @@
-import { cn } from "@/design/lib/cn";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import {
   applyModelChange,
-  clearUnsupportedEffort,
   effectiveModel,
   effortLabel,
   effortsForModel,
@@ -14,13 +12,12 @@ import {
 // =============================================================================
 // 모델 + 추론 강도, 한 쌍 (ADR-0134 D2·D3).
 //
-// 에이전트 프로필 다이얼로그와 컴포저 1회 오버라이드가 같은 컴포넌트를 쓴다.
+// 에이전트 화면과 에이전트 프로필 다이얼로그가 같은 컴포넌트를 쓴다.
 // 두 화면이 상속을 다르게 쓰면 사람이 같은 단어를 두 가지로 배우게 되고,
 // 자동 클리어 규칙도 두 벌이 되어 한쪽만 고쳐지는 순간이 온다.
 //
 // 상속은 첫 번째 옵션이고 빈 문자열이며, 라벨에 실제로 적용될 값이 함께 적힌다
-// (D3 "상속 (실제값 병기)"). 그 문구는 화면마다 상속의 상대가 달라서
-// (프로필 편집은 에이전트 기본, 컴포저는 프로필) 위에서 내려받는다.
+// (D3 "상속 (실제값 병기)").
 //
 // 모델을 바꾸면 강도 유효값이 바뀐다. 새 모델이 지금 강도를 받지 않으면
 // applyModelChange가 강도를 상속으로 비우고 무엇을 비웠는지 돌려주며, 이 컴포넌트
@@ -56,23 +53,6 @@ export function RoutingFields({
   modelError = null,
   /** agent별 allow-list를 온전한 모양으로 받았을 때만 true다. */
   allowedModelsReceived = false,
-  /**
-   * 고른 모델(`null` = 상속)에서 **고를 수 있는 강도들**. 한 명을 부른 화면은
-   * 넘기지 않고, 그때 기준은 표에 적힌 그 모델의 행이다.
-   *
-   * 여럿을 부른 컴포저만 이것을 넘긴다. 그 줄이 보내는 `routing` 블록 하나는
-   * 부른 모두에게 같이 가므로, 유효한 강도는 각자의 표 행이 아니라 그 교집합이다
-   * (`sharedEfforts`). 목록과 자동 클리어 판정이 **같은 함수**를 보게 해서, 상자에
-   * 올라온 값과 비워지는 값이 갈라지지 않는다.
-   */
-  effortsFor,
-  /**
-   * `stack`은 다이얼로그(512px 패널에서 한 칸씩), `row`는 컴포저다. 컴포저에서
-   * 세로로 쌓으면 1600px 창에서 모델 상자 하나가 1500px이 되는데, 모델 핸들은
-   * 20자를 넘지 않으므로 그 폭은 전부 빈 곳이고 라벨과 값이 멀어진다
-   * (tokens.md §4: 라벨에서 멀어진 값은 행이 아니라 배너로 읽힌다).
-   */
-  layout = "stack",
 }: {
   idPrefix: string;
   /** 강도 유효값을 재는 자. 없으면 강도 축 자체를 모르는 서버다. */
@@ -92,8 +72,6 @@ export function RoutingFields({
   clearedNotice?: string | null;
   ignoredNotice?: string | null;
   modelError?: string | null;
-  layout?: "stack" | "row";
-  effortsFor?: (modelOverride: string | null) => readonly string[];
 }) {
   const modelId = `${idPrefix}-model`;
   const effortId = `${idPrefix}-effort`;
@@ -105,11 +83,7 @@ export function RoutingFields({
   const modelErrorId = `${idPrefix}-model-error`;
 
   const model = effectiveModel(draft, inheritedModel);
-  const efforts = table
-    ? effortsFor
-      ? effortsFor(draft.model)
-      : effortsForModel(table, model).efforts
-    : [];
+  const efforts = table ? effortsForModel(table, model).efforts : [];
   // 표가 없으면 고를 수 있는 강도가 하나도 없다. 그때는 서버가 준 것이 없다는
   // 사실 그대로 상속 하나만 남은 상자를 잠근다. 임의의 목록을 지어내면 서버가
   // 400으로 거절할 값을 사람에게 권하는 셈이 된다.
@@ -124,9 +98,7 @@ export function RoutingFields({
       onChange({ ...draft, model: next }, null);
       return;
     }
-    const result = effortsFor
-      ? clearUnsupportedEffort(draft, next, effortsFor(next))
-      : applyModelChange(table, draft, next, inheritedModel);
+    const result = applyModelChange(table, draft, next, inheritedModel);
     onChange(result.draft, result.clearedEffort);
   }
 
@@ -150,8 +122,7 @@ export function RoutingFields({
   const orphanEffortUnusable =
     orphanEffort !== null && table !== null && !efforts.includes(orphanEffort);
 
-  const row = layout === "row";
-  const fieldClass = row ? "flex min-w-0 flex-1 flex-col gap-1" : "flex min-w-0 flex-col gap-1";
+  const fieldClass = "flex min-w-0 flex-col gap-1";
 
   // 모델 상자 밑 한 줄. agent별 allow-list를 받지 못했을 때만 아래의
   // 호환 완화책을 쓴다.
@@ -187,17 +158,13 @@ export function RoutingFields({
     return present.length > 0 ? present.join(" ") : undefined;
   };
 
-  // 거절 문장은 **거절당한 상자 바로 밑**에 선다. 나머지 안내가 두 상자 아래로
-  // 내려가 있는 것은 컴포저(`row`)에서 문장이 좁은 칸 안에 갇혀 세 줄로 접히기
-  // 때문인데, 다이얼로그(`stack`)에는 그 칸이 없다. 그 자리에 그대로 두면 모델에
-  // 대한 빨간 줄이 추론 강도 상자 밑에 붙어, 무엇을 고쳐야 하는지를 정확히 잃는다
-  // (실측: artifacts/routing/agent-profile-model-rejected-*). `row`에서는 지금처럼
-  // 줄 아래에 남는다.
+  // 거절 문장은 **거절당한 상자 바로 밑**에 선다. 두 상자 아래에 두면 모델에
+  // 대한 빨간 줄이 추론 강도 상자 밑에 붙어, 무엇을 고쳐야 하는지를 정확히 잃는다.
   const modelErrorLine = modelError ? (
     <p
       id={modelErrorId}
       role="alert"
-      className={cn("text-meta text-danger", row && "mt-2")}
+      className="text-meta text-danger"
       data-testid={`${idPrefix}-model-error`}
     >
       {modelError}
@@ -206,11 +173,7 @@ export function RoutingFields({
 
   return (
     <div className="flex flex-col">
-      <div
-        className={cn(
-          row ? "flex max-w-pane-lg flex-wrap items-end gap-3" : "flex flex-col gap-3"
-        )}
-      >
+      <div className="flex flex-col gap-3">
         <div className={fieldClass}>
           <label id={`${modelId}-label`} htmlFor={modelId} className="text-meta text-ink-muted">
             모델
@@ -236,7 +199,7 @@ export function RoutingFields({
             data-testid={modelId}
             data-override={draft.model !== null ? "" : undefined}
           />
-          {!row && modelErrorLine}
+          {modelErrorLine}
         </div>
 
         <div className={fieldClass}>
@@ -298,7 +261,6 @@ export function RoutingFields({
           {ignoredNotice}
         </p>
       )}
-      {row && modelErrorLine}
       {modelSourceNotice && (
         <p
           id={modelSourceId}

@@ -8,6 +8,7 @@
 //! |---|---|---|
 //! | `two_messages_in_a_dm_reach_the_model_in_one_request` (CQ-A 20) | two bubbles, one turn, one request that holds both in order | the fold stops naming the message, or the worker reads the trigger alone |
 //! | `two_replies_in_a_thread_reach_the_model_in_one_request` (CQ-A 20) | the same in a thread the team AI opened | the thread fold stops naming the message |
+//! | `a_message_that_was_refused_joins_no_turn` (#8175, ADR-0241 D6) | two people who may not write to each other, and a turn of the team AI that waits: what is said after is refused and is not in it | the fold is asked before the message is written, or for a message that was not |
 //! | `another_persons_reply_is_a_turn_of_its_own` (CQ-A 20) | A, B, A in one thread: B gets a turn, A's second joins A's first | the "same person" condition is dropped |
 //! | `a_line_to_a_colleague_is_in_no_request_of_the_work` (CQ-A 30) | a two-step work, a line to a colleague in its thread: no request of the work holds it — in a thread the team AI opened it still wakes a turn of its own (ADR-0162 W1) | the worker reads the conversation instead of the listed ids |
 //! | `a_line_that_calls_somebody_else_is_in_no_request_while_mine_waits` (CQ-A 30) | the line names a teammate, a colleague outside the room or gone from it, a suspended agent, by handle, name, id or 「@민수님」: no turn, no request, and the requests around it are one | the names are read from the room, exactly, or of people alone; or the line gets a turn |
@@ -42,10 +43,20 @@ mod team_ai_world;
 
 use momo_db::sqlx;
 use serde_json::{json, Value};
-use team_ai_world::{open_dm, seed_agent, seed_person, sent_anywhere, user_turn, world, Reply};
+use team_ai_world::{
+    open_dm, seed_agent, seed_channel, seed_person, sent_anywhere, user_turn, world, Reply,
+};
 use uuid::Uuid;
 
 const TURN_CHARS: usize = 1_500;
+
+/// What each request asks. In a 1:1 the lines before the request stand under it as data (ADR-0201 CV2): what was asked in
+/// another turn is there too, and is not asked again.
+fn asked(turns: &[String]) -> Vec<&str> {
+    let under = "\n\n[데이터 — 앞줄.";
+    let request = turns.iter().map(|turn| turn.split(under).next());
+    request.flatten().collect()
+}
 
 // ---------------------------------------------------------------------------
 // CQ-A 20: two messages, one answer
@@ -93,6 +104,53 @@ async fn two_replies_in_a_thread_reach_the_model_in_one_request() {
     assert_eq!(folded, vec![vec![second, third]]);
     assert_eq!(w.audits("agent.thread_wake.coalesced", second).await, 1);
     assert_eq!(w.audits("agent.thread_wake.coalesced", third).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18"]
+async fn a_message_that_was_refused_joins_no_turn() {
+    let w = world().await;
+    // The three of them in a group conversation, where everybody said yes to the team AI.
+    let (ws, me, mate, helper) = (w.workspace, w.me.id, w.mate.id, w.helper);
+    let room = seed_channel(&w.su, ws, &[me, mate, helper]).await;
+    let opener = w.written(helper, room, None, "정리해 둘까요?").await;
+    sqlx::raw_sql(&format!(
+        "UPDATE channel SET kind = 'dm', name = NULL, browse_listed = false, dm_key = 'group:{room}' WHERE id = '{room}'; \
+         INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, \
+                                         required_human_ids, expires_at, admitted_at, admitted_after_seq) \
+         VALUES ('{ws}', '{room}', '{helper}', '{me}', '{opener}', ARRAY['{mate}']::uuid[], now() + interval '1 day', now(), 0)"
+    ))
+    .execute(&w.su)
+    .await
+    .expect("a group");
+    let first = w.say(&w.me, room, Some(opener), "지난주 것부터").await;
+    let second = w.say(&w.me, room, Some(opener), "표로").await;
+    assert_eq!(w.triggers().await, vec![first]);
+    assert_eq!(w.folded().await, vec![vec![second]]);
+
+    sqlx::raw_sql(&format!(
+        "SELECT set_config('app.workspace_id', '{ws}', true); \
+         INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{ws}', '{mate}', '{me}')"
+    ))
+    .execute(&w.su)
+    .await
+    .expect("block");
+    let refused = w
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/channels/{room}/messages",
+            w.base
+        ))
+        .bearer_auth(&w.me.jwt)
+        .json(&json!({"clientMsgId": Uuid::new_v4(), "body": "이 말도 넣어 줘", "rootId": opener}))
+        .send()
+        .await
+        .expect("an answer");
+    assert_eq!(refused.status().as_u16(), 409);
+    let refused: Value = refused.json().await.expect("a body");
+    assert_eq!(refused["error"]["code"], json!("dm_unavailable"));
+    assert_eq!(w.triggers().await, vec![first]);
+    assert_eq!(w.folded().await, vec![vec![second]]);
 }
 
 #[tokio::test]
@@ -575,7 +633,7 @@ async fn a_turn_waiting_to_be_tried_again_takes_no_new_message() {
     let mut turns = w.model.turns();
     turns.sort();
     assert_eq!(
-        turns,
+        asked(&turns),
         vec!["표로 만들어 줘", "회의록을 정리해 줘"],
         "nothing is lost"
     );
@@ -669,7 +727,7 @@ async fn a_message_that_would_be_cut_gets_a_turn_of_its_own() {
     w.drain().await;
     let turns = w.model.turns();
     assert_eq!(turns[0], format!("{long}\n\n{fits}"), "whole");
-    assert_eq!(turns[1], "끝에 붙인 한마디");
+    assert_eq!(asked(&turns)[1], "끝에 붙인 한마디");
 }
 
 #[tokio::test]

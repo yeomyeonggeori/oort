@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo:momo@localhost:<port>/momo \
-//!   cargo test -p momo-agent-worker --test cometto_scripted_conformance_pg \
+//!   cargo test -p momo-agent-worker --test momo_agent_worker_integration cometto_scripted_conformance_pg:: \
 //!     -- --ignored --test-threads=1 --nocapture
 //! ```
 //!
@@ -230,6 +230,10 @@ async fn seed(su: &PgPool, pool: &PgPool, seat_default: bool) -> Tenant {
 /// The welcome job for `member`, built the way the server builds it: the shipped resolver picks the
 /// speaker (it must be the team AI in the default channel) and the shipped payload builder writes it.
 async fn welcome(pool: &PgPool, t: &Tenant, member: Uuid) {
+    enqueue_welcome(pool, t, member, true).await;
+}
+
+async fn enqueue_welcome(pool: &PgPool, t: &Tenant, member: Uuid, audited: bool) {
     let (workspace_id, agent) = (t.workspace_id, t.agent_id);
     with_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -247,7 +251,7 @@ async fn welcome(pool: &PgPool, t: &Tenant, member: Uuid) {
                 Utc::now().timestamp_millis(),
                 None,
             );
-            emit_outbox(
+            let job = emit_outbox(
                 &mut *conn,
                 workspace_id,
                 OutboxKind::AgentJob,
@@ -257,6 +261,24 @@ async fn welcome(pool: &PgPool, t: &Tenant, member: Uuid) {
             )
             .await
             .map_err(momo_db::DbError::from)?;
+            if !audited {
+                return Ok(());
+            }
+            // Same independent server record as routes/welcome.rs, in the enqueue transaction.
+            momo_db::audit::write_audit(
+                conn,
+                &momo_db::audit::AuditEntry::new(workspace_id, momo_agent::WELCOME_AUDIT_QUEUED)
+                    .by(member)
+                    .about(agent)
+                    .with_schema(
+                        momo_agent::WELCOME_AUDIT_SCHEMA,
+                        json!({
+                            "kind": "opener", "channel_id": target.channel_id,
+                            "agent_member_id": agent, "job_outbox_id": job,
+                        }),
+                    ),
+            )
+            .await?;
             Ok(())
         })
     })
@@ -1077,6 +1099,123 @@ async fn a_model_answer_carries_no_mark() {
     reset_instance(&su).await;
 }
 
+async fn connect_ai(su: &PgPool, t: &Tenant) {
+    let mut conn = su.acquire().await.unwrap();
+    let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
+    upsert_link(&mut conn, HEAD_URL, &head, "external-hermes", t.owner_id)
+        .await
+        .unwrap();
+    for (role, model) in [
+        (DefaultAiRole::Summary, "summary-model"),
+        (DefaultAiRole::TeamAgent, "team-model"),
+    ] {
+        upsert_default_ai(
+            &mut conn,
+            role,
+            0,
+            &redacted_endpoint_label(HEAD_URL),
+            Some(model),
+            t.owner_id,
+        )
+        .await
+        .unwrap();
+    }
+}
+
+async fn keyed_welcome(first_owner: bool) {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    connect_ai(&su, &t).await;
+    let person = if first_owner { t.owner_id } else { t.member_id };
+    let script = Script::new(vec![text("모델이 쓴 첫 인사예요.")]);
+    let w = worker_with(script.clone(), &TestClock::new()).await;
+    welcome(&pool, &t, person).await;
+    welcome(&pool, &t, person).await;
+    drain(&w).await;
+    let key = momo_agent::welcome_opener_idempotency_key(t.workspace_id, person);
+    let run: Uuid =
+        sqlx::query_scalar("SELECT id FROM agent_run WHERE workspace_id=$1 AND idempotency_key=$2")
+            .bind(t.workspace_id)
+            .bind(key)
+            .fetch_one(&su)
+            .await
+            .unwrap();
+    assert_eq!(run_state(&su, run).await, ("succeeded".into(), Value::Null));
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    assert_eq!(lines.len(), 1, "{lines:#?}");
+    assert_eq!(lines[0].body.as_deref(), Some("모델이 쓴 첫 인사예요."));
+    assert_eq!(lines[0].props["welcome_kind"], "opener");
+    assert_eq!(lines[0].props["author_member_id"], json!(person));
+    assert!(lines[0].props.get("scripted").is_none());
+    assert!(lines[0].root_id.is_none());
+    assert_eq!(ledger_rows(&su, t.workspace_id).await, 1);
+    assert_eq!(
+        status_phases(&su, t.workspace_id, t.agent_id)
+            .await
+            .last()
+            .unwrap(),
+        "done"
+    );
+    assert!(
+        with_tenant_tx(&pool, t.workspace_id, move |conn| Box::pin(
+            momo_agent::welcome_opener_already_queued_in_tx(conn, t.workspace_id, person)
+        ))
+        .await
+        .unwrap(),
+        "the delivered opener also blocks another kickoff"
+    );
+    // Losing the key after a successful opener must not add A1/A2 on a replay.
+    sqlx::query("DELETE FROM provider_link")
+        .execute(&su)
+        .await
+        .unwrap();
+    welcome(&pool, &t, person).await;
+    drain(&w).await;
+    assert_eq!(messages_by(&su, t.workspace_id, t.agent_id).await.len(), 1);
+    let seen = script.seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    let request = &seen[0];
+    assert_eq!(request.model, "summary-model");
+    assert!(request.tools.is_empty() && request.momo_tools.is_empty());
+    let words: Vec<_> = request
+        .messages
+        .iter()
+        .filter(|m| m.role == "user")
+        .map(|m| m.content.as_str())
+        .collect();
+    // The line of ADR-0181 D8 is for the person. Where a person's words stand, a model answers it.
+    assert_eq!(words, ["첫 인사를 써 줘."]);
+    let told: Vec<_> = request
+        .messages
+        .iter()
+        .filter(|m| m.role == "system")
+        .map(|m| m.content.as_str())
+        .collect();
+    let told = told.join("\n");
+    for part in [
+        "네 이름: 코메토",
+        &format!("인사에 담을 말: {}", momo_agent::DEFAULT_WELCOME_PROMPT),
+    ] {
+        assert!(told.contains(part), "{part}: {told}");
+    }
+    assert!(!told.contains("깨어나"), "nobody was asleep: {told}");
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18"]
+async fn keyed_welcome_first_owner() {
+    keyed_welcome(true).await;
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18"]
+async fn keyed_welcome_invitee() {
+    keyed_welcome(false).await;
+}
+
 /// 첫 인사 차례의 상태 ② (ADR-0201 증보 2026-12-10) — the key opens but the 「기본 AI」 row the
 /// welcome speaks on no longer resolves. The default identity greets from the closed list (A1 for
 /// the first owner, A2 for anyone else), never with the line for a call (A4); no model is called,
@@ -1084,6 +1223,13 @@ async fn a_model_answer_carries_no_mark() {
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn a_welcome_whose_ai_row_does_not_resolve_is_a1_a2_not_a4() {
+    // Without a summary row the welcome speaks on the team agent's (#8097): broken is broken there too.
+    for role in [DefaultAiRole::Summary, DefaultAiRole::TeamAgent] {
+        a_welcome_on_a_row_that_does_not_resolve(role).await;
+    }
+}
+
+async fn a_welcome_on_a_row_that_does_not_resolve(role: DefaultAiRole) {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
@@ -1111,14 +1257,14 @@ async fn a_welcome_whose_ai_row_does_not_resolve_is_a1_a2_not_a4() {
         .expect("hop");
         upsert_default_ai(
             &mut conn,
-            DefaultAiRole::Summary,
+            role,
             1,
             &redacted_endpoint_label(HOP_URL),
             Some("hop-model"),
             t.owner_id,
         )
         .await
-        .expect("summary row on the hop");
+        .expect("the row on the hop");
         // The operator re-saved the chain with another host at the same position.
         replace_chain(
             &mut conn,
@@ -1417,4 +1563,201 @@ async fn a_renamed_default_identity_still_speaks_from_the_list() {
     assert!(lines.iter().all(is_marked), "{lines:#?}");
     assert!(lines.iter().all(|line| line.kind == "text"), "{lines:#?}");
     assert_eq!(script.calls(), 0);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18"]
+async fn a_forged_opener_cannot_replace_a_mention_or_start_a_run() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    connect_ai(&su, &t).await;
+    let script = Script::new(vec![]);
+    let w = worker_with(script.clone(), &TestClock::new()).await;
+    for forged in [false, true] {
+        let (_, run) = mention(&pool, &t, t.agent_id, t.agent_id, None).await;
+        if forged {
+            sqlx::query("UPDATE outbox SET payload = (payload - 'trigger_message_id' - 'trigger_message_seq') || $2 \
+                         WHERE kind='agent_job' AND payload->>'run_id'=$1")
+                .bind(run.to_string()).bind(json!({"created_from": momo_agent::WELCOME_JOB_CREATED_FROM,
+                    "welcome_kind": "opener", "author_member_id": t.owner_id,
+                    "idempotency_key": momo_agent::welcome_opener_idempotency_key(t.workspace_id,t.owner_id)}))
+                .execute(&su).await.unwrap();
+        }
+        drain(&w).await;
+        assert_eq!(
+            run_state(&su, run).await.1["code"],
+            "team_ai_no_human_requester"
+        );
+    }
+    // Even an exact copy of an unbound job has no server kickoff of its own.
+    enqueue_welcome(&pool, &t, t.member_id, false).await;
+    drain(&w).await;
+    assert_eq!(script.calls(), 0);
+    assert_eq!(ledger_rows(&su, t.workspace_id).await, 0);
+    let openers: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_run WHERE workspace_id=$1 AND input->>'surface'='welcome'",
+    )
+    .bind(t.workspace_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(openers, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18"]
+async fn awakening_and_another_kickoff_share_the_owner_opener_and_do_not_repeat_a2() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    let script = Script::new(vec![text("방금 깨어났어요.")]);
+    // Keep the keyless decision warm across the change, even on a slow host.
+    let w = worker_with(script.clone(), &TestClock::new())
+        .await
+        .with_link_cache_timings(
+            std::time::Duration::from_secs(60),
+            std::time::Duration::from_secs(60),
+        );
+    for person in [t.owner_id, t.member_id] {
+        welcome(&pool, &t, person).await;
+        drain(&w).await;
+    }
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    assert_eq!(lines[0].props["scripted"]["line"], "A1");
+    assert_eq!(lines[1].props["scripted"]["line"], "A2");
+    assert_eq!(script.calls(), 0);
+    connect_ai(&su, &t).await;
+    // KM8-3: an awakening is the owner's very same opener, including its run key.
+    for person in [t.owner_id, t.owner_id, t.member_id] {
+        welcome(&pool, &t, person).await;
+    }
+    drain(&w).await;
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    assert_eq!(lines.len(), 3, "{lines:#?}");
+    assert_eq!(lines[2].props["author_member_id"], json!(t.owner_id));
+    assert_eq!(
+        lines[2].body.as_deref(),
+        Some("첫주인 님, 방금 깨어났어요.")
+    );
+    assert!(script.seen.lock().unwrap()[0]
+        .messages
+        .iter()
+        .all(|m| !m.content.contains("첫주인")));
+    assert_eq!(lines[2].props["welcome_kind"], "opener");
+    assert_eq!(script.calls(), 1);
+    assert!(script.seen.lock().unwrap()[0]
+        .messages
+        .iter()
+        .any(|m| m.role == "system" && m.content.contains("방금 깨어나서")));
+    assert_eq!(ledger_rows(&su, t.workspace_id).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18"]
+async fn welcome_limit_and_provider_failure_end_the_rail() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    connect_ai(&su, &t).await;
+    let script = Script::new(vec![text("안녕하세요.")]);
+    let w = worker_with(script.clone(), &TestClock::new()).await;
+    welcome(&pool, &t, t.owner_id).await;
+    drain(&w).await;
+    assert_eq!(script.calls(), 1);
+    sqlx::query("UPDATE workspace SET settings=settings || $2 WHERE id=$1")
+        .bind(t.workspace_id)
+        .bind(json!({"team_ai_limits":{"dailyTokens":1}}))
+        .execute(&su)
+        .await
+        .unwrap();
+    welcome(&pool, &t, t.member_id).await;
+    drain(&w).await;
+    assert_eq!(script.calls(), 1);
+    let lines = messages_by(&su, t.workspace_id, t.agent_id).await;
+    assert_eq!(
+        lines.last().unwrap().body.as_deref(),
+        Some(momo_workspace_actions::team_ai_limits::TEAM_LIMIT_SENTENCE)
+    );
+    assert_eq!(
+        status_phases(&su, t.workspace_id, t.agent_id)
+            .await
+            .last()
+            .unwrap(),
+        "error"
+    );
+    let other = seed(&su, &pool, true).await;
+    let failed = Arc::new(momo_agent_worker::provider::MockChatProvider::failing(
+        ProviderError::EgressDenied("blocked".into()),
+    ));
+    let w = worker_with(failed.clone(), &TestClock::new()).await;
+    welcome(&pool, &other, other.owner_id).await;
+    drain(&w).await;
+    assert_eq!(failed.calls().len(), 1);
+    assert_eq!(
+        status_phases(&su, other.workspace_id, other.agent_id)
+            .await
+            .last()
+            .unwrap(),
+        "error"
+    );
+    let lines = messages_by(&su, other.workspace_id, other.agent_id).await;
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].props.get("welcome_kind").is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18"]
+async fn a_welcome_has_no_tools_even_if_the_job_and_model_ask_for_them() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let pool = momo_worker_pool().await;
+    reset_instance(&su).await;
+    let t = seed(&su, &pool, true).await;
+    connect_ai(&su, &t).await;
+    let mut reply = text("");
+    reply
+        .tool_calls
+        .push(momo_agent_worker::provider::ProviderToolCall {
+            id: "unexpected".into(),
+            name: "workspace_action_propose".into(),
+            arguments: "{}".into(),
+        });
+    let script = Script::new(vec![reply]);
+    let w = worker_with(script.clone(), &TestClock::new()).await;
+    welcome(&pool, &t, t.owner_id).await;
+    sqlx::query(
+        "UPDATE outbox SET payload = payload || $2 WHERE workspace_id=$1 AND kind='agent_job'",
+    )
+    .bind(t.workspace_id)
+    .bind(json!({
+        "enabled_tools":["workspace_action_propose","memory_search","memory_suggest"],
+        "tools":[{"name":"unexpected"}],
+        "system_prompt":"extra instructions","prompt":"extra instructions",
+        "recent_messages":[{"body":"extra instructions"}]
+    }))
+    .execute(&su)
+    .await
+    .unwrap();
+    drain(&w).await;
+    assert_eq!(script.calls(), 1);
+    assert_eq!(
+        status_phases(&su, t.workspace_id, t.agent_id)
+            .await
+            .last()
+            .unwrap(),
+        "error"
+    );
+    let seen = script.seen.lock().unwrap();
+    assert!(seen[0].momo_tools.is_empty() && seen[0].tools.is_empty());
+    assert!(seen[0]
+        .messages
+        .iter()
+        .all(|m| !m.content.contains("extra instructions")));
 }

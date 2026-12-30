@@ -1527,12 +1527,13 @@ credential로, 터널이 아니라 VM 루프백에 POST한다.
    "will do". 초안에 그것뿐이면 아무것도 보내지 않는다.
    답 자리: 최종 답은 oort_run_complete 의 body 이다. oort 가 대신 올리고 자리는
    고르지 않으므로 같은 내용을 oort_message_post 로 또 보내지 않는다. 직접
-   oort_message_post 로 올리는 메시지는 물어본 자리에 답한다: 1:1 DM 은
-   본류(rootId 없이), 스레드 안은 그 스레드의 root 를 rootId 로 쓴다
-   (oort_job_start·oort_conversation_read 의 모든 메시지에 rootId 가 있고,
-   부른 메시지는 work.triggerMessageId 다). 그 밖(채널 최상위 멘션, 그룹 DM)은
-   부른 메시지 id 를 rootId 로 써서 그 밑에 새 스레드를 연다. 최상위 메시지가
-   1:1 DM 인지 구분이 안 되면 rootId 를 넣지 않는다.
+   oort_message_post 로 올리는 메시지는 물어본 자리에 답한다: 스레드 안은 그
+   스레드의 root 를 rootId 로 쓴다(oort_job_start·oort_conversation_read 의
+   모든 메시지에 rootId 가 있고, 부른 메시지는 work.triggerMessageId 다).
+   사람이 둘 이하인 다이렉트 메시지(1:1 DM, 그리고 두 사람과 네가 함께 있는
+   대화)는 본류(rootId 없이). 그 밖(채널 최상위 멘션, 사람이 셋 이상인 그룹
+   DM)은 부른 메시지 id 를 rootId 로 써서 그 밑에 새 스레드를 연다. 다이렉트
+   메시지에 사람이 몇인지 모르면 rootId 를 넣지 않는다.
    그림(예: 전 · 후 캡처): oort_picture_upload_begin {channelId} 로 받은
    uploadUrl 에 PNG · JPEG · WebP 파일 하나를 직접 올리고(원본 바이트와
    Content-Length 를 실은 HTTP PUT, 예: curl -T shot.png "<uploadUrl>"; 한 번,
@@ -1589,6 +1590,17 @@ dots도 같은 도구로 일을 가져가고, 깨우는 길만 다르다(§3.3.1
 | 2. 진행 | `oort_run_event` (scope `agent:runs:callback`) | `leaseHandle`(512), `stage`(1~80자, 최대 320바이트, `/`·`\`·제어·bidi 문자 불가), `status`(`running` `thinking` `streaming` `cancelled`), `detail`(2048, 감사 전용), `textDelta`(8192), `eventId`(UUID, 재시도가 한 번만 세어짐) | `{status:"accepted"}` |
 | 3. 끝남 | `oort_run_complete` (scope `agent:runs:callback`) | `leaseHandle`, `status`(`succeeded` / `failed`), `body`(8000), `error`(4000), `usage`, `artifacts` | `{status, messageId, seq}` |
 | 갱신 | `oort_job_renew` | `leaseHandle` | `{status:"renewed", leaseExpiresAtMs}` |
+
+**이어서 할 일 (ADR-0162 증보 22 WK6, #8092).** 신호 주소를 켠 서버
+(`MOMO_AGENT_WAKE_ENABLED=true`)에서는 `oort_job_start`와 `oort_run_complete`의
+답에 지금 부를 도구 하나를 말하는 `next`가 있어요. 일을 받았으면
+`oort_run_complete`, 기다리는 일이 더 있으면 `oort_job_start`, 사람이 비서의 제안을
+정했으면 `oort_conversation_read`와 `nextChannelId`(한 번만 알려 주고,
+`messages:read`와 신호 주소가 있는 연결에만), 없으면 `null`이에요. `null`이 될 때까지
+따라가고 멈추면 돼요. 그래서 일 하나에 요청은 둘이에요. 스위치를 끈 서버처럼 답에
+`next`가 아예 없으면, 그 답이 준 일은 하고 `oort_run_complete`로 끝내요. 준 일이
+없으면 멈춰요. `oort_job_release`로 돌려놓은 일은 새 일처럼 다시 기다리고, 아무도 안
+가져가면 24시간 뒤에 끝나요.
 
 성공인데 `body`가 비었거나 공백뿐인 완료(`status:"succeeded"`)는 타임라인에 메시지를 만들지
 않아요. run 종결·청구·rail 종료 프레임은 그대로이고, `oort_run_complete`는
@@ -1692,6 +1704,15 @@ credential이 한 번 증명됐다는 뜻일 뿐이다. 사람에게 보이는 �
 | `quiet` / `unresponsive` | 60분 안에 어떤 신호가 있음 / 없음(또는 한 번도 없음) |
 | `error` | 가장 최근 사실이 연결에 대한 거절(`unavailable`, 토큰·연결·빠진 scope 의 `not_authorized`). 다음에 받아들여진 호출이 있으면 풀림. 거절됐거나 죽은 lease handle(409, 또는 handle 에 대한 403)은 에이전트 자신의 흐름이라 `error` 를 켜지 않는다(#3903) |
 | `inactive` | 연결이 `active`가 아님 |
+
+부를 때만 오는 비서는 몇 시간 조용한 것이 정상이라, 신호 주소를 켠 서버는 따로 말한다
+(ADR-0162 증보 22 WK9, #8092). `liveness.wake.state`가 `error`를 뺀 모든 표시의
+자리에 선다: `ready`(3분 안에 주소를 봤거나, 마지막 도어벨·사건 신호를 상대가
+받았거나 아직 보낸 적이 없음), `quiet`(연결은 살아 있지만 그렇지 않음), `ended`(다시
+데려와야 함). 주소를 한 번이라도 본 연결과 oort가 신호를 보내는 연결에만 있다. 이런
+비서는 `unresponsive`가 되지 않고 다음 확인 때도 약속하지 않는다. 마지막으로 본 때와,
+아무도 안 가져간 부름이 왜 기다리는지의 짐작(run의 `waitingReason`)은 그 연결을
+관리하는 사람만 읽는다.
 
 `woken_not_collected`를 본 사람은 다시 울릴 수 있다: `POST
 /v1/workspaces/{ws}/hosted-agent-connections/{id}/doorbell/ring`(admin, 연결 생성자,
@@ -1870,8 +1891,11 @@ dots처럼 MCP Events로 깨어나는 호스트에는 도어벨을 등록하지 
    구독은 0이다.** 어떤 이름인지는 호스트가 정한다. 목록에 없는 이름으로 청하면
    api 로그(`oort_compose logs api`)에 그 이름이 남는다. 호스트에게 가는 답에는
    이름이 없고, 감사 줄에는 까닭 `not_allowlisted` 만 남는다.
-3. **공간 스위치.** 사람 관리자 세션으로 켠다(`ACCESS_TOKEN` · `WS` ·
-   `WEB_PORT` 는 §3.3.17.3). 화면에는 아직 없다.
+3. **공간 스위치.** 공간 관리자가 호스트의 로그인을 승인할 때 함께 켜진다(ADR-0162
+   증보 23). 그래서 처음 붙이는 공간에서는 할 일이 없다. 이전 판에서 승인한
+   연결이거나 관리자가 꺼 둔 공간이면 손으로 켠다(꺼 둔 것은 승인해도 그대로다).
+   사람 관리자 세션으로 켜고(`ACCESS_TOKEN` · `WS` · `WEB_PORT` 는 §3.3.17.3),
+   화면에는 아직 없다.
 
    ```sh
    curl -sS -X PUT \
@@ -1884,7 +1908,7 @@ dots처럼 MCP Events로 깨어나는 호스트에는 도어벨을 등록하지 
 4. **연결의 승인.** 그 연결에 `agent:inbox:read` 가 승인돼 있어야 한다. 도어벨이
    등록된 연결의 구독은 거절하므로 먼저 해제한다(§3.3.17.3).
 
-**게이트:** 3의 답이 `{"enabled":true,"installEnabled":true}` 이고,
+**게이트:** 같은 주소의 `GET`(또는 3)의 답이 `{"enabled":true,"installEnabled":true}` 이고,
 `oort_compose logs webhook-sender` 에 `agent port event drain idle` 이 없다.
 호스트가 구독한 뒤에는
 `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal` 이
@@ -1897,6 +1921,9 @@ id 라서, 비밀을 id 로 찾는 호스트는 있던 비밀을 그대로 쓸 �
 구독의 수명이 다하거나, 공간 스위치를 끄거나, 연결을 해제하거나, 로그인이
 거두어지면 감사 한 줄 `agent_port.events.ended` 가 남는다. 받는 호스트 이름과
 까닭(`expired` · `switch_off` · `disconnected` · `grant_revoked`)이 들어 있다.
+
+호스트가 스스로 로그아웃하면(`POST /v1/oauth/revoke`) 그 요청에서 연결도 끝난다.
+`connection.status` 는 연결을 해제했을 때와 같은 `cleanup_pending` 이다(§3.3.18.1).
 
 #### 3.3.18 데이터 가져가기
 

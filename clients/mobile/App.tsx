@@ -1,18 +1,21 @@
 import {QueryClientProvider} from '@tanstack/react-query';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {StatusBar, StyleSheet, View} from 'react-native';
 import {initialWindowMetrics, SafeAreaProvider} from 'react-native-safe-area-context';
 import {LaunchLayer} from './src/boot/LaunchLayer';
 import {useLaunchCovers, useLaunchHold} from './src/boot/launch';
 import {bootSpawnPort} from './src/boot/spawnPort';
+import {useRejoin} from './src/boot/useRejoin';
 import type {Palette} from './src/design/tokens';
 import {useRetainReduceMotion} from './src/lib/useReduceMotion';
 import {BrandAppearance, ThemeProvider, usePalette, useStyles, useTheme} from './src/design/theme';
-import {createQueryClient, installReactQueryBridges} from './src/query/queryClient';
+import {installReactQueryBridges} from './src/query/queryClient';
 import ConnectScreen from './src/screens/ConnectScreen';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
+import {WorkspaceArrivalProvider} from './src/features/workspace/arrival';
 import {useFormatMessage} from './src/i18n/useFormatMessage';
 import {useAppRunsServer} from './src/features/appRuns/useAppRuns';
+import {useAccountStage} from './src/session/accountMove';
 import {useAuthGate} from './src/session/useSession';
 import AppShell from './src/shell/AppShell';
 import {installJoinLinkInbox} from './src/deeplink/joinLink';
@@ -71,7 +74,7 @@ function AppChrome(): React.JSX.Element {
   const palette = usePalette();
   const {scheme} = useTheme();
   const launching = useLaunchCovers();
-  const queryClient = useMemo(() => createQueryClient(), []);
+  const {queryClient, turn, down} = useAccountStage();
   const [booted, setBooted] = useState(false);
 
   // 「동작 줄이기」를 앱이 시작할 때 한 번 읽어 앱이 사는 동안 간직한다(#4293 M-1). 새로 서는 화면(사진
@@ -121,15 +124,28 @@ function AppChrome(): React.JSX.Element {
         barStyle={launching || scheme === 'light' ? 'dark-content' : 'light-content'}
         backgroundColor={palette.bg}
       />
+      {/* 화면 캐시는 계정마다 따로다. 계정이 바뀔 때는 앞 화면부터 내려가고, 새 화면은 처음부터 선다(#4289). */}
       <QueryClientProvider client={queryClient}>
-        {booted ? <Gate /> : <Booting testID="booting" />}
+        {!booted ? (
+          <Booting testID="booting" />
+        ) : (
+          // 화면이 새로 서도 남아서, 어디에 들어왔는지를 새 홈에 건넨다.
+          <WorkspaceArrivalProvider>{down ? <Between /> : <Gate key={turn} />}</WorkspaceArrivalProvider>
+        )}
       </QueryClientProvider>
     </SafeAreaProvider>
   );
 }
 
+/** 앞 계정의 화면이 내려가고 새 계정의 화면이 서기까지. 기다리는 일이 없는 사이라 바탕만 둔다. */
+function Between(): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  return <View style={styles.booting} testID="account-between" />;
+}
+
 function Gate(): React.JSX.Element {
   const {gate, retry} = useAuthGate();
+  const rejoin = useRejoin(gate.kind === 'restoring' && gate.unreachable, retry);
   const formatMessage = useFormatMessage();
   useAppRunsServer(gate.kind);
   if (gate.kind === 'restoring') {
@@ -140,7 +156,7 @@ function Gate(): React.JSX.Element {
     return gate.unreachable ? (
       <Booting
         label={formatMessage(CONNECTION_KEYS.bootUnreachable)}
-        onRetry={retry}
+        onRetry={rejoin}
         testID="session-unreachable"
       />
     ) : (

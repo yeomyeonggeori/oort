@@ -575,6 +575,10 @@ D2 · D3 · D4 · 5절에서 이미 막은 것은 다시 적지 않아요.
 
 차단의 표 `member_block`(그 문서의 5절)이 들어오면 목록 파일에 이대로 더해요: 차단한 사람이 나인 줄은 나가기가 지우고, 차단된 사람이 나인 줄은 번호만 남아요. 이 문서의 ①이 더하는 표도 넣어요. 끝난 줄에 남는 것은 5절대로예요.
 
+둘이 쓰는 대화에서 에이전트가 언제 답하는지의 표 `dm_agent_answer_mode`([ADR-0217](0217-consented-agent-group-dm.md) 증보 2026-12-28)는 에이전트를 가리키는 열 하나(`agent_member_id`)와 정해진 낱말 하나(`mode`)뿐이에요. 사람의 번호도 글도 없어요. 에이전트의 `workspace_membership` 줄이 지워지면 함께 지워지고, 그 전에는 번호만 남아요.
+
+부르지 않아도 답하는 에이전트의 표 `dm_speaker`(같은 문서의 증보 3)는 대화마다 많아야 한 줄이고, 고른 에이전트(`agent_member_id`)와 마지막으로 바꾼 사람의 번호(`chosen_by`), 켠 때뿐이에요. 그 사람의 `workspace_membership` 줄이 지워지면 번호를 비우고, 줄은 남은 사람들의 것이라 그대로 둬요. 물을 대화를 적는 표 `dm_listen_due`에는 사람의 번호도 글도 없고 마지막 글의 번호만 있어요. 줄은 몇 초에서 몇 분 안에 worker가 지우고, 대화나 에이전트가 없어지면 함께 지워져요.
+
 ### 감사 기록에서 비울 칸
 
 시험을 뺀 서버 코드에서 감사 줄을 쓰는 자리를 모두 보고 골랐어요. 여기에 없는 행위에는 사람이 쓴 말도 사람의 이름도 없어요. ADR-0241이 더한 행위(`moderation.case_opened` · `moderation.case_handled`)에도 번호와 정해진 낱말뿐이에요. 칸은 `audit_log.detail`의 키예요. 접속 주소(`ip_addr` `001:373`)는 행위를 안 가리고 비워요.
@@ -584,7 +588,7 @@ D2 · D3 · D4 · 5절에서 이미 막은 것은 다시 적지 않아요.
 | `member.renamed` · `member.handle_changed` | `old` · `new`. 내 개인 에이전트의 이름도요 | `routes/self_profile.rs` · `routes/approvals.rs` · 에이전트는 `routes/agents.rs` |
 | `approval.requested` · `approval.approved` · `approval.rejected` · `approval.expired` | 내가 시킨 일이면 `tool_call` · `execution` · `payload`, 내가 정한 것이면 `decision_reason`, 남이 나를 대상으로 올린 카드면 D8의 목록대로. 종류(`action_type`)와 번호는 남아요 | `momo-agent-worker/lib.rs` · `routes/approvals.rs` · `momo-notifier/approval_sweep.rs` |
 | `agent.gateway.status` | `detail`(바깥 에이전트가 적은 말). 내가 부른 실행과 내 개인 에이전트의 것 | `routes/agent_gateway.rs` |
-| `agent.mention.*` · `agent.thread_wake.*` · `agent.dm.coalesced` · `agent.signal.queued` | 내 개인 에이전트의 `agent_handle` · `agent_display_name` | `momo-agent/mention.rs`(이름은 `routes/agent_mentions.rs` · `momo-agent-worker/a2a.rs`) |
+| `agent.mention.*` · `agent.thread_wake.*` · `agent.dm_wake.*` · `agent.dm.coalesced` · `agent.signal.queued` | 내 개인 에이전트의 `agent_handle` · `agent_display_name` | `momo-agent/mention.rs`(이름은 `routes/agent_mentions.rs` · `momo-agent-worker/a2a.rs`) |
 | `member.avatar_upload_started` · `workspace.avatar_upload_started` | `name`(올린 파일의 이름) | `momo-messaging/member_avatar.rs` · `momo-messaging/workspace_avatar.rs` |
 | `invite.join` · `invite.revoked` · `device.linked` | `user_agent` · `reason` · `device.name` | `routes/join.rs` · `routes/invites.rs` · `routes/device_link.rs` |
 | `device.registered` · `live_activity.registered` · `live_activity.unregistered` | `apns_token_suffix` · `token_suffix` · `activity_id` | `momo-push/device.rs` · `momo-push/live_activity.rs` |

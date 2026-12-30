@@ -23,6 +23,7 @@ const tauri = vi.hoisted(() => ({
 
 vi.mock("@/lib/tauri", () => ({
   isDesktop: () => true,
+  isMacDesktop: () => false,
   appVersion: () => Promise.resolve("0.1.28"),
   desktopUpdater: {
     check: tauri.check,
@@ -139,7 +140,7 @@ describe("업데이트 받는 중 게이지: shell 진행 이벤트가 화면까
     expect(gauge(el)?.hasAttribute("value")).toBe(false);
   });
 
-  it("사이드바 카드: 같은 이벤트가 알약 카드의 게이지도 움직인다", async () => {
+  it("사이드바 카드: 같은 이벤트가 카드의 차오르는 단추도 움직인다", async () => {
     await mount(UpdateButton);
     await startInstall();
     const pill = document.querySelector('[data-testid="update-pill"]') as HTMLButtonElement;
@@ -152,8 +153,7 @@ describe("업데이트 받는 중 게이지: shell 진행 이벤트가 화면까
     expect(card().textContent).not.toContain("0 B");
     act(() => emit({ downloaded: 5_000_000, total: 10_000_000 }));
     expect(gauge(card())?.getAttribute("value")).toBe("5000000");
-    expect(card().textContent).toContain("5.0 / 10.0 MB");
-    expect(card().textContent).toContain("50%");
+    expect(text(card(), "update-card-wait")).toBe("받는 중 50%");
   });
 
   it("끝난 설치(installed)의 뒤늦은 이벤트는 상태를 되돌리지 않는다", async () => {

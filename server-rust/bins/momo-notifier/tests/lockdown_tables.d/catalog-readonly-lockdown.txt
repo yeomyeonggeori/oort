@@ -7,6 +7,7 @@ allow plugin_registry momo_app SELECT
 allow plugin_registry momo_relay SELECT
 allow plugin_registry momo_worker SELECT
 allow plugin_registry momo_helper_read SELECT
+col-select plugin_registry momo_notifier plugin_id,manifest,official,revoked_at,manifest_digest
 allow schema_migrations momo_app SELECT
 allow schema_migrations momo_relay SELECT
 allow schema_migrations momo_worker SELECT

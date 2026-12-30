@@ -1223,13 +1223,17 @@ docs_pr_step_rule() {
       ;;
     "PR CI track/contract wiring regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE=".github/workflows/* | scripts/security_pack.sh | scripts/rust_pr_test_targets.py | scripts/verify_policy_integrity.sh | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | clients/web/scripts/shard.mjs | scripts/tests/fixtures/advisories/* | scripts/tests/fixtures/policy-integrity/* | docs/REVIEW.md | AGENTS.md | server-rust/* | clients/desktop/src-tauri/* | (+ 10 Rust external-input anchors)"
+      DOCS_STEP_RULE=".github/workflows/* | scripts/security_pack.sh | scripts/rust_pr_test_targets.py | scripts/rust_ci_cache.py | scripts/tests/test_rust_ci_cache.py | scripts/mobile_test_lists.mjs | scripts/verify_policy_integrity.sh | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | scripts/tests/test_rotation_bound.py | clients/web/scripts/shard.mjs | scripts/tests/fixtures/advisories/* | scripts/tests/fixtures/policy-integrity/* | docs/REVIEW.md | AGENTS.md | server-rust/* | clients/desktop/src-tauri/* | (+ 10 Rust external-input anchors)"
       DOCS_STEP_PATTERNS=(
         ".github/workflows/*"
         "scripts/security_pack.sh"
         "scripts/rust_pr_test_targets.py"
+        "scripts/rust_ci_cache.py"
+        "scripts/tests/test_rust_ci_cache.py"
+        "scripts/mobile_test_lists.mjs"
         "scripts/verify_policy_integrity.sh"
         "scripts/tests/test_pr_ci_guardrails.sh"
+        "scripts/tests/test_rotation_bound.py"
         "scripts/tests/pr_ci_rust_external_inputs.py"
         "clients/web/scripts/shard.mjs"
         "scripts/tests/fixtures/advisories/*"
@@ -1984,7 +1988,7 @@ add_runtime_db_commands() {
 
 add_runtime_relay_commands() {
   add_runtime_bootstrap_commands
-  add_cmd "Rust outbox relay conformance" "cargo test --manifest-path server-rust/Cargo.toml -p momo-relay --test relay_conformance_pg"
+  add_cmd "Rust outbox relay conformance" "cargo test --manifest-path server-rust/Cargo.toml -p momo-relay --test momo_relay_integration relay_conformance_pg::"
   add_cmd "PushRelay signed dispatch runtime verification (MOMO-461, kept for #1255 Rust port)" "scripts/verify_push_relay.sh"
   add_cmd "PushRelay Rust wire contract (SH-10 #1255)" "scripts/tests/test_push_relay_contract.sh"
   add_note_once coverage "MOMO-461 PushRelay via scripts/verify_push_relay.sh: kept through LS-1 (성재 2026-09-07) while the Swift source is retired and #1255 ports the binary to Rust. Env/signing/id-only contract unchanged."

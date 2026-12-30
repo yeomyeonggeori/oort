@@ -46,8 +46,8 @@ export function MemoryNoticeBody({ notice }: { notice: MemoryNotice }) {
   const provider = !summary.configured ? formatMessage("memory.notice.unset")
     : summary.provider?.name === undefined ? formatMessage("memory.notice.unknown")
     : memoryNoticeView(notice).provider;
-  const model = !summary.configured ? formatMessage("memory.notice.none")
-    : summary.modelId ?? formatMessage("memory.notice.defaultModel");
+  // No model named = the server's default, or a model only a workspace admin is told (#8097): no row, not a guess.
+  const model = summary.configured ? summary.modelId : formatMessage("memory.notice.none");
   const sends = summary.configured ? memoryNoticeLines(notice.sends, {
     channel_message_text: formatMessage("memory.notice.channelMessageText"),
     author_display_name: formatMessage("memory.notice.authorDisplayName"),
@@ -75,7 +75,7 @@ export function MemoryNoticeBody({ notice }: { notice: MemoryNotice }) {
       <KeyValueRows
         rows={[
           { key: formatMessage("memory.notice.provider"), value: provider, prose: true },
-          { key: formatMessage("memory.notice.model"), value: model },
+          ...(model === undefined ? [] : [{ key: formatMessage("memory.notice.model"), value: model }]),
         ]}
       />
       <SentenceList title={formatMessage("memory.notice.sends")} lines={sends} testId="memory-notice-sends" />

@@ -37,10 +37,9 @@ import 'react-native-url-polyfill/auto';
 //
 // React Native provides no `crypto` global at all: there is no reference to one
 // anywhere in the `react-native` package, and Hermes does not supply it. The
-// core calls `crypto.randomUUID()` in three places, and they are not obscure:
+// core calls `crypto.randomUUID()`, and the place is not obscure:
 //
-//   features/timeline/approvalDecision.ts:61   the approval flow — a v0 feature
-//   lib/api.ts:2732-2733                       the send-routing capability probe
+//   features/timeline/approvalDecision.ts   the approval flow — a v0 feature
 //
 // So this would have thrown `ReferenceError: crypto is not defined` the first
 // time someone approved anything. It is fixed here, in the host, for the same
@@ -118,7 +117,7 @@ export function customSchemeUrlSupported(): boolean {
   }
 }
 
-/** Can the core mint the ids it needs (`approvalDecision`, send routing)? */
+/** Can the core mint the ids it needs (`approvalDecision`)? */
 export function randomUuidSupported(): boolean {
   try {
     const value = crypto.randomUUID();

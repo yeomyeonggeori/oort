@@ -2773,7 +2773,15 @@ export const catalog: MessageCatalog = {
   "expressions.set.unreadable": [
     {
       "type": 0,
-      "value": "Could not read this picture set. Ask the assistant to make it again."
+      "value": "Could not read this picture set. Ask "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " to make it again."
     }
   ],
   "expressions.sheet.close": [

@@ -66,10 +66,10 @@ use momo_messaging::{
     clamp_history_limit, is_channel_member, list_channel_page, list_channel_page_for_thread,
     list_channel_page_within_floor, list_hosted_inbox_within_floors_in_tx,
     list_message_origins_in_tx, list_message_ref_stubs_in_tx, message_ids_in_thread_in_tx,
-    message_ids_within_floor_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
-    validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor, MessageOrigin, MessageRefKind,
-    MessageRefRole, MessageRefStub, MessageType, NewMessage, SendExtras,
-    HOSTED_INBOX_LIMIT_DEFAULT,
+    message_ids_within_floor_in_tx, send_thread_notice_in_tx, send_thread_notice_or_skip_in_tx,
+    validate_quote_target_in_tx, validate_thread_root_in_tx, ChannelPageReadFloor, HistoryCursor,
+    MessageOrigin, MessageRefKind, MessageRefRole, MessageRefStub, MessageType, NewMessage,
+    SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -129,16 +129,20 @@ pub enum ConditionalHostedToolGate {
     /// workspace `agent_self_expressions` switch, and wide rendition table server setting
     /// (ADR-0218 증보 13 §19 Y2.2 · Y2.4).
     ExpressionRegister,
+    /// Operator switch (`MOMO_AGENT_WAKE_ENABLED`), a fixed credential that may take a job and answer it, and
+    /// nothing that pushes to the connection (ADR-0162 증보 22 WK5 · WK7).
+    WakeAddress,
 }
 
 /// Every conditionally gated Agent Port tool in [`tool_view_for`], paired with the runtime gate
 /// that opens it.
 ///
-/// [`tool_view_for`] closes these through the picture capability, the reaction-setting read, and
-/// [`register_door_open`]. The pin test at the bottom of this file keeps this table equal to those
-/// three sources, and the hosted-disconnect conformance suite iterates over it, so a new
-/// conditionally gated hosted tool cannot be added without the disconnect test covering it.
-pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
+/// [`tool_view_for`] closes these through the picture capability, the reaction-setting read,
+/// [`register_door_open`] and [`crate::routes::agent_wake::setup_is_offered`]. The pin test at the
+/// bottom of this file keeps this table equal to those four sources, and the hosted-disconnect
+/// conformance suite iterates over it, so a new conditionally gated hosted tool cannot be added
+/// without the disconnect test covering it.
+pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 5] = [
     (
         momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN,
         ConditionalHostedToolGate::PictureUpload,
@@ -154,6 +158,10 @@ pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
     (
         momo_mcp::TOOL_EXPRESSION_REGISTER,
         ConditionalHostedToolGate::ExpressionRegister,
+    ),
+    (
+        momo_mcp::TOOL_WAKE_SETUP,
+        ConditionalHostedToolGate::WakeAddress,
     ),
 ];
 
@@ -230,6 +238,13 @@ pub async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
                 &identity.token_scopes,
                 capability,
             );
+            // ADR-0162 증보 22 WK5 (#8092): a closed one is a tool that does not exist, as on a server without it.
+            let view =
+                if crate::routes::agent_wake::setup_is_offered(state, caller, &identity).await {
+                    view
+                } else {
+                    view.without(&[momo_mcp::TOOL_WAKE_SETUP])
+                };
             // ADR-0162 증보 11 OA4 (P-A): an OAuth connection's listing carries the read-only
             // hint; a static connection's keeps its bytes. The hint is not read by any call.
             if identity.oauth {
@@ -426,11 +441,13 @@ async fn hosted_identity(
 pub(crate) async fn execute(
     state: &AppState,
     caller: HostedCaller,
-    call: ToolCall,
+    mut call: ToolCall,
 ) -> (momo_mcp::HttpResponse, Option<&'static str>) {
     // ADR-0200 증보 2026-10-15 T1: the server's own monotonic measure, from the
     // moment the dispatcher takes the call to the moment its verdict is known.
     let started = std::time::Instant::now();
+    // ADR-0162 증보 22 WK4 (#8092): no key of oort gets into what people read.
+    super::posted_keys::take_keys_out(call.tool.name, &mut call.arguments);
     // ADR-0162 증보 13 PX5 ② (#6760): a teammate's job's sealed handle opens the seven tools only.
     // ADR-0235 D8 · ADR-0162 증보 10 (#7755): a signal job's sealed handle opens the closed signal
     // tool list only, and signal-only tools require a signal lease handle. Both run before dispatch
@@ -475,7 +492,16 @@ pub(crate) async fn execute(
         }
         momo_mcp::TOOL_REACTION_SET => reaction_set(state, caller, &call.arguments).await,
         momo_mcp::TOOL_EXPRESSION_NAMES => expression_names(state, caller, &call.arguments).await,
+        momo_mcp::TOOL_WAKE_SETUP => crate::routes::agent_wake::setup(state, caller).await,
         _ => Err(ToolFailure::InvalidArguments),
+    };
+    // ADR-0162 증보 22 WK6 (#8092): the one tool the agent calls now, in the answers it works from.
+    let result = match result {
+        Ok(answer) => {
+            let tool = call.tool.name;
+            Ok(crate::routes::agent_wake::with_next(state, caller, tool, answer).await)
+        }
+        refused => refused,
     };
     let elapsed = started.elapsed();
     record_liveness(state, caller, call.tool.name, &result).await;
@@ -2386,7 +2412,6 @@ async fn message_post(
         return Err(ToolFailure::InvalidArguments);
     }
     let secret = state.agent_port.envelope_secret().to_string();
-    let mention_body = body.clone();
     let gateway_enabled = state.agent_gateway.enabled();
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
@@ -2434,6 +2459,7 @@ async fn message_post(
                 // job's channel, at the run's answer root (the called message's thread; a 1:1's main
                 // flow). Anywhere else: refused, nothing written, one audit row. Such a post also
                 // routes no mention: what the agent writes in that work wakes no other agent.
+                let mut root_id = root_id;
                 let mut teammate_post = false;
                 let mut signal_post = false;
                 let mut teammate_scope = None;
@@ -2476,6 +2502,20 @@ async fn message_post(
                     let scope =
                         handle_job_scope_in_tx(conn, caller, run.job_id, run.run_id).await?;
                     if matches!(scope, momo_agent::teammate_call::JobScope::Teammate { .. }) {
+                        // #8097 (ADR-0148 증보 2026-12-28): the guide an agent was joined with may still say that
+                        // the message that called it is the `rootId` here. Where the run answers in the
+                        // conversation itself that means the same place, and the post goes there. It opens
+                        // no thread, and a message that is gone is refused as it always was.
+                        if let Some(called_by) = root_id.filter(|root| {
+                            run.answer_root_id.is_none() && run.trigger_message_id == Some(*root)
+                        }) {
+                            if validate_thread_root_in_tx(conn, channel_id, called_by)
+                                .await?
+                                .is_ok()
+                            {
+                                root_id = None;
+                            }
+                        }
                         if !momo_agent::teammate_call::teammate_post_place_allowed(
                             scope,
                             channel_id,
@@ -2576,6 +2616,15 @@ async fn message_post(
                     }
                 }
 
+                // ADR-0162 증보 22 WK4 (#8092): no key of oort is stored in a message.
+                let body = super::posted_keys::without_keys_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    channel_id,
+                    body,
+                )
+                .await?;
+                let mention_body = body.clone();
                 // THE send transaction — the same function `routes::messages::send`
                 // calls, so `channel_seq`, the `client_msg_id` unique index, the
                 // message INSERT and the outbox INSERT are one implementation.
@@ -2611,6 +2660,8 @@ async fn message_post(
                         // ADR-0148 증보 (#4887): an agent's `oort_message_post` chooses its own place
                         // (`rootId`) and does not carry 「대화에도 보내기」 — a person's choice.
                         also_in_channel: false,
+                        by_person: false,
+                        read_dm_speaker: false,
                     },
                     None,
                     move |conn, message, deduped| {
@@ -2684,7 +2735,27 @@ async fn message_post(
                     {
                         return Err(PostFailure::Refused(ToolFailure::AttachmentNotLinkable))
                     }
-                    Err(_) => return Ok(Err(ToolFailure::Conflict)),
+                    Err(rejected) => {
+                        // ADR-0241 D6 (#8175): nothing was written, and the run this was said for is over when the
+                        // conversation that takes nothing new is its own.
+                        let spoken_for = handle_run
+                            .as_ref()
+                            .filter(|run| run.channel_id == channel_id);
+                        if let (momo_messaging::SendRejected::DmUnavailable, Some(run)) =
+                            (rejected, spoken_for)
+                        {
+                            crate::routes::agent_runs::cancel_run_for_shut_dm_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                channel_id,
+                                caller.agent_member_id,
+                                run.run_id,
+                                message_refs_enabled,
+                            )
+                            .await?;
+                        }
+                        return Ok(Err(ToolFailure::Conflict));
+                    }
                 };
 
                 // The mention pass, exactly as the REST send runs it and with the
@@ -2717,7 +2788,11 @@ async fn message_post(
                             shared_runner_allowed_models: &shared_runner_allowed_models,
                             routing: None,
                             called_from_app: false,
+                            typed_now: false,
+                            dm_listen: None,
                         },
+                        // An agent's message asks nobody to let another one in.
+                        &mut Vec::new(),
                     )
                     .await?
                     {
@@ -2824,6 +2899,7 @@ async fn post_handle_run_in_tx(
         run_id: handle.run_id,
         job_id: handle.job_id,
         channel_id: run.channel_id,
+        trigger_message_id: run.trigger_message_id,
         answer_root_id: run.trigger_root_id,
         lease_active,
     }))
@@ -2835,6 +2911,8 @@ struct PostHandleRun {
     run_id: Uuid,
     job_id: i64,
     channel_id: Uuid,
+    /// The message that called.
+    trigger_message_id: Option<Uuid>,
     /// `agent_run`'s answer root (`GatewayRunSnapshot::trigger_root_id`) — the one place a
     /// teammate's job may post.
     answer_root_id: Option<Uuid>,
@@ -3012,6 +3090,68 @@ fn delegated_work_prompt(work: &Value) -> Option<String> {
     Some(prompt)
 }
 
+/// Up to `limit` jobs, leased to this agent. One whose conversation takes nothing new (ADR-0241 D6, #8175) is closed with its
+/// run and handed to nobody, and the next in line takes its place.
+async fn claim_open_jobs_in_tx(
+    conn: &mut PgConnection,
+    caller: HostedCaller,
+    connection_id: Uuid,
+    limit: i64,
+    lease_seconds: i64,
+    message_refs_enabled: bool,
+) -> Result<Vec<momo_outbox::ClaimedGatewayJob>, DbError> {
+    let mut open = Vec::new();
+    loop {
+        let wanted = limit - open.len() as i64;
+        let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
+            conn,
+            caller.workspace_id,
+            caller.agent_member_id,
+            connection_id,
+            wanted,
+            lease_seconds,
+        )
+        .await
+        .map_err(DbError::from)?;
+        // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
+        // longer taken comes off, in this tx.
+        momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+            conn,
+            caller.workspace_id,
+            caller.agent_member_id,
+        )
+        .await?;
+        let mut closed_one = false;
+        for job in claimed {
+            let closed = match Uuid::parse_str(job.run_id_field()) {
+                Ok(run_id) => {
+                    crate::routes::agent_gateway::closed_in_shut_dm_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        run_id,
+                        GatewayLeaseBinding {
+                            job_id: job.id,
+                            lease_id: job.lease_id,
+                        },
+                        message_refs_enabled,
+                    )
+                    .await?
+                }
+                Err(_) => false,
+            };
+            if closed {
+                closed_one = true;
+            } else {
+                open.push(job);
+            }
+        }
+        if !closed_one || open.len() as i64 >= limit {
+            return Ok(open);
+        }
+    }
+}
+
 async fn jobs_claim(
     state: &AppState,
     caller: HostedCaller,
@@ -3044,22 +3184,13 @@ async fn jobs_claim(
                 caller.agent_member_id,
             )
             .await?;
-            let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
+            let claimed = claim_open_jobs_in_tx(
                 conn,
-                caller.workspace_id,
-                caller.agent_member_id,
+                caller,
                 identity.connection_id,
                 limit,
                 lease_seconds,
-            )
-            .await
-            .map_err(DbError::from)?;
-            // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-            // longer taken comes off, in this tx.
-            momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-                conn,
-                caller.workspace_id,
-                caller.agent_member_id,
+                message_refs_enabled,
             )
             .await?;
             // PX5 ① (#6760): read once per call; `None` for every agent but a member's own
@@ -3163,6 +3294,15 @@ async fn jobs_claim(
                 } else {
                     None
                 };
+                super::invited_requests::finish_work_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    identity.connection_id,
+                    run_id,
+                    &job.payload,
+                    entry.get_mut("work"),
+                )
+                .await?;
                 // #7030 (ADR-0162 증보 16): the queued snapshot is message content — it leaves only
                 // with `messages:read`, the scope the live conversation already requires.
                 if !content_allowed
@@ -3194,8 +3334,8 @@ async fn jobs_claim(
                 // #3831 (ADR-0162 증보 4): the live latest-messages page of the
                 // job's channel, under exactly `oort_conversation_read`'s gate
                 // (`job_conversation`). Bounded: one page per job, for the first
-                // few jobs of the call. `work.recentMessages` stays what it was —
-                // the snapshot taken when the job was queued.
+                // few jobs of the call. `work.recentMessages` is the window the job
+                // was queued with, brought up to date below.
                 if content_allowed
                     && (!is_signal_job || signal_scope.is_some())
                     && jobs.len() < CLAIM_CONVERSATION_JOBS
@@ -3216,6 +3356,16 @@ async fn jobs_claim(
                 }
                 jobs.push(entry);
             }
+            // #8092: whatever the rules above left of the windows leaves as it is now — every job
+            // of the call in one statement.
+            momo_messaging::refresh_context_windows_in_tx(
+                conn,
+                caller.agent_member_id,
+                jobs.iter_mut()
+                    .filter_map(|job| job.pointer_mut("/work/recentMessages")?.as_array_mut())
+                    .collect(),
+            )
+            .await?;
             Ok(Ok(jobs))
         })
     })
@@ -3327,7 +3477,17 @@ async fn job_start(
                     // the person deciding it — `closed: run_awaiting_approval`; a run this
                     // agent can no longer see is the existing 409. The two closed values
                     // are the existing ones (ADR-0162 증보 6 S3).
-                    if momo_messaging::channel_archived_in_tx(conn, handle.channel_id).await? {
+                    //
+                    // ADR-0241 D6 (#8175): so is one of a conversation that takes nothing new
+                    // (code `dm_unavailable`).
+                    let shut = momo_messaging::room_shut_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        handle.channel_id,
+                        momo_messaging::DmWriter::AgentOrServer,
+                    )
+                    .await?;
+                    if let Some(shut) = shut {
                         let Some(run) = momo_agent::lock_gateway_run_in_tx(
                             conn,
                             caller.workspace_id,
@@ -3340,7 +3500,19 @@ async fn job_start(
                         let closed = if run.status == momo_agent::RunStatus::AwaitingApproval {
                             CLOSED_RUN_AWAITING_APPROVAL
                         } else {
-                            if !run.status.is_terminal() {
+                            if run.status.is_terminal() {
+                                // Over already.
+                            } else if shut == momo_messaging::RoomShut::DmUnavailable {
+                                crate::routes::agent_runs::cancel_run_for_shut_dm_in_tx(
+                                    conn,
+                                    caller.workspace_id,
+                                    run.channel_id,
+                                    run.agent_member_id,
+                                    handle.run_id,
+                                    message_refs_enabled,
+                                )
+                                .await?;
+                            } else {
                                 momo_agent::cancel_run_in_tx(
                                     conn,
                                     caller.workspace_id,
@@ -3432,22 +3604,13 @@ async fn job_start(
                         caller.agent_member_id,
                     )
                     .await?;
-                    let claimed = momo_outbox::claim_hosted_gateway_jobs_in_tx(
+                    let claimed = claim_open_jobs_in_tx(
                         conn,
-                        caller.workspace_id,
-                        caller.agent_member_id,
+                        caller,
                         identity.connection_id,
                         1,
                         lease_seconds,
-                    )
-                    .await
-                    .map_err(DbError::from)?;
-                    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-                    // longer taken comes off, in this tx.
-                    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-                        conn,
-                        caller.workspace_id,
-                        caller.agent_member_id,
+                        message_refs_enabled,
                     )
                     .await?;
                     match claimed.into_iter().next() {
@@ -3540,6 +3703,7 @@ async fn job_start(
                     actor_member_id: Some(caller.agent_member_id),
                     via_token_id: Some(caller.token_id),
                     hosted_lease: !is_signal_job,
+                    message_refs_enabled,
                 },
             )
             .await?
@@ -3586,6 +3750,15 @@ async fn job_start(
                 "started": started,
                 "resumed": resumed,
             });
+            super::invited_requests::finish_work_in_tx(
+                conn,
+                caller.workspace_id,
+                identity.connection_id,
+                run_id,
+                &job.payload,
+                answer.pointer_mut("/job/work"),
+            )
+            .await?;
             // #7030: the snapshot needs `messages:read` here too (same rule as the claim).
             if !content_allowed
                 || !snapshot_scope_held(&identity)
@@ -3618,6 +3791,17 @@ async fn job_start(
             if let Some(conversation) = conversation {
                 answer["conversation"] = conversation;
             }
+            // #8092: the window leaves as it is now, taken up again too.
+            momo_messaging::refresh_context_windows_in_tx(
+                conn,
+                caller.agent_member_id,
+                answer
+                    .pointer_mut("/job/work/recentMessages")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .collect(),
+            )
+            .await?;
             Ok(Ok(answer))
         })
     })
@@ -3771,6 +3955,16 @@ async fn job_lease(
                     )
                     .await
                     .map_err(DbError::from)?;
+                    // ADR-0162 증보 22 WK2 (#8092): nobody is at work on it. A run left `running` with a job nobody holds
+                    // meets none of the rules that end one; back in line, the day of an unclaimed call ends it.
+                    if released {
+                        momo_agent::run::put_run_back_in_line_in_tx(
+                            conn,
+                            caller.workspace_id,
+                            handle.run_id,
+                        )
+                        .await?;
+                    }
                     // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
                     // longer taken comes off, in this tx.
                     momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
@@ -3830,6 +4024,7 @@ async fn run_event(
     let raw_activities = raw_activities_of(args)?;
     let raw_plan = raw_plan_of(args)?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -3920,6 +4115,7 @@ async fn run_event(
                     actor_member_id: Some(caller.agent_member_id),
                     via_token_id: Some(caller.token_id),
                     hosted_lease: true,
+                    message_refs_enabled,
                 },
             )
             .await?;
@@ -4045,6 +4241,7 @@ async fn run_complete(
     let app_notice = validated_app_notice(args.get("appNotice"), None)
         .map_err(|_| ToolFailure::InvalidArguments)?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
     let subscription_agents_enabled = state.agent_port.config.subscription_agents_enabled;
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
@@ -4111,6 +4308,15 @@ async fn run_complete(
                     None
                 }
             };
+            // ADR-0162 증보 22 WK4 (#8092): no key of oort is stored in an answer.
+            let (workspace_id, channel_id) = (caller.workspace_id, handle.channel_id);
+            let body = match body {
+                Some(body) => Some(
+                    super::posted_keys::without_keys_in_tx(conn, workspace_id, channel_id, body)
+                        .await?,
+                ),
+                None => None,
+            };
             let completed = complete_gateway_run_in_tx(
                 conn,
                 caller.workspace_id,
@@ -4135,6 +4341,7 @@ async fn run_complete(
                     subscription_agents_enabled,
                     claude_subscription_agents_enabled,
                     hosted_lease: !is_signal_run,
+                    message_refs_enabled,
                 },
             )
             .await?;
@@ -4345,6 +4552,7 @@ async fn action_propose(
     let prepared_expression = prepare_expression(state, caller, &pure.args, &raw_handle).await?;
 
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
     let now = chrono::Utc::now();
     let expires_at = momo_agent::default_expires_at(now, momo_agent::DEFAULT_TTL_SECONDS);
 
@@ -4411,6 +4619,24 @@ async fn action_propose(
             // was given without holding anything for the seconds the preparation took.
             if let Err(failure) = refuse_unusable_run_in_tx(conn, caller, &handle, &run).await? {
                 return Ok(Err(failure));
+            }
+            // ADR-0241 D6 (#8175): no card where nothing new is taken, and the run that asked is over.
+            // Before anything is staged for the card.
+            if crate::routes::agent_gateway::ended_in_shut_dm_in_tx(
+                conn,
+                caller.workspace_id,
+                handle.run_id,
+                &run,
+                GatewayLeaseBinding {
+                    job_id: handle.job_id,
+                    lease_id: handle.lease_id,
+                },
+                message_refs_enabled,
+            )
+            .await?
+            .is_some()
+            {
+                return Ok(Err(ToolFailure::Conflict));
             }
             // **The two "already full" answers come first — for the two actions whose
             // text is judged against the roster** (증보 v3, security review of #3797):
@@ -6409,7 +6635,7 @@ fn suggestion_refusal_to_tool_failure(refusal: momo_agent::SuggestionRefusal) ->
 ///    to speak for a run somebody else now holds;
 /// 3. the requester is read from `agent_run.trigger_message_id` and must be a
 ///    human, or the call is `no_human_requester` with nothing written;
-/// 4. the card goes out through `send_thread_notice_in_tx` — `channel_seq`
+/// 4. the card goes out through `send_thread_notice_or_skip_in_tx` — `channel_seq`
 ///    bump, message, outbox row, and the thread rollup + `thread.updated` when
 ///    it is a reply — in the **handle's** channel.
 ///
@@ -6429,6 +6655,7 @@ async fn card_suggest(
     let suggestion = momo_agent::validate_suggestion(arguments_value, &CARD_SUGGEST_DOOR_KEYS)
         .map_err(suggestion_refusal_to_tool_failure)?;
     let secret = state.agent_port.envelope_secret().to_string();
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -6516,11 +6743,11 @@ async fn card_suggest(
                 Err(refusal) => return Ok(Err(suggestion_refusal_to_tool_failure(refusal))),
             };
 
-            // `send_thread_notice_in_tx`, not `send_message_in_tx` (#2959 M1):
+            // The thread notice, not `send_message_in_tx` (#2959 M1):
             // the same single send transaction, plus the thread rollup and
             // `thread.updated` when the card is a reply, so it shows up in the
             // thread's count and live view. No mention pass, no inbox fan-out.
-            let sent = send_thread_notice_in_tx(
+            let sent = send_thread_notice_or_skip_in_tx(
                 conn,
                 caller.workspace_id,
                 NewMessage {
@@ -6540,6 +6767,20 @@ async fn card_suggest(
                 },
             )
             .await?;
+            let Some(sent) = sent else {
+                // ADR-0241 D6 (#8175): no card where nothing new is taken, and the run is over. (A card that is up
+                // already is answered as it is, above.)
+                crate::routes::agent_runs::cancel_run_for_shut_dm_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    channel_id,
+                    caller.agent_member_id,
+                    handle.run_id,
+                    message_refs_enabled,
+                )
+                .await?;
+                return Ok(Err(ToolFailure::Conflict));
+            };
             Ok(Ok((sent.message.id, sent.message.seq, sent.deduped)))
         })
     })
@@ -7254,9 +7495,14 @@ mod tests {
         let worker = function_code(tool_exec, "\nfn card_suggest(")
             + "\n"
             + &function_code(tool_exec, "async fn card_suggest_in_tx(");
-        for (door, code) in [("hosted", &hosted), ("worker", &worker)] {
+        // Where nothing new is taken (ADR-0241 D6, #8175) the hosted door is told so and ends the run. The worker's card is
+        // refused, and with it the transaction it shares with the line of its call.
+        for (door, code, sends) in [
+            ("hosted", &hosted, "send_thread_notice_or_skip_in_tx"),
+            ("worker", &worker, "send_thread_notice_in_tx"),
+        ] {
             assert!(
-                code.contains("send_thread_notice_in_tx"),
+                code.contains(sends),
                 "{door}: the one write, with the thread rollup"
             );
             assert!(
@@ -8927,8 +9173,18 @@ mod conditional_hosted_tools_pin {
             expression_register_gated,
             vec![momo_mcp::TOOL_EXPRESSION_REGISTER]
         );
+        let wake_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::WakeAddress).then_some(name)
+            })
+            .collect();
+        assert_eq!(wake_gated, vec![momo_mcp::TOOL_WAKE_SETUP]);
         assert_eq!(
-            picture_gated.len() + reaction_gated.len() + expression_register_gated.len(),
+            picture_gated.len()
+                + reaction_gated.len()
+                + expression_register_gated.len()
+                + wake_gated.len(),
             CONDITIONAL_HOSTED_TOOLS.len(),
             "every gate variant in CONDITIONAL_HOSTED_TOOLS must be pinned"
         );

@@ -18,18 +18,19 @@
 //!
 //! The reuse window (D-3, ≤300 s) is an [`AuthWindow`]: one evaluated
 //! `LAContext` kept on the signing thread and handed to every signature for at
-//! most that long, then invalidated. `touchIDAuthenticationAllowableReuseDuration`
-//! is set to **0**: Apple's header documents it as reuse of a lock-screen
-//! unlock ("It does not allow reusing previous biometric matches in
-//! application"), so a non-zero value would let unlocking the Mac stand in for
-//! the first signature's Touch ID (security review M2).
+//! most that long, time asleep included, then invalidated.
+//! `touchIDAuthenticationAllowableReuseDuration` is set to **0**: Apple's header
+//! documents it as reuse of a lock-screen unlock ("It does not allow reusing
+//! previous biometric matches in application"), so a non-zero value would let
+//! unlocking the Mac stand in for the first signature's Touch ID (security
+//! review M2).
 //!
 //! Every Apple call here is `runtime-unverified` until an owner-approved signed
 //! build runs on a Mac with Touch ID (M7).
 
 use std::ffi::c_void;
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use block2::RcBlock;
 use core_foundation::base::{CFType, TCFType};
@@ -430,13 +431,21 @@ pub fn clamp_window(secs: u64) -> Duration {
 /// authenticated it. Lives on the signing thread only (not `Send`).
 pub struct AuthWindow {
     window: Duration,
-    held: Option<(Retained<AnyObject>, Instant)>,
+    /// Goes on while the Mac sleeps, so the window is five minutes of the day
+    /// and not five minutes of use. Not `Instant`: on a Mac it stands still.
+    clock: fn() -> Duration,
+    held: Option<(Retained<AnyObject>, Duration)>,
 }
 
 impl AuthWindow {
     pub fn new(window: Duration) -> Self {
+        Self::on_clock(window, crate::app_runs::ran)
+    }
+
+    fn on_clock(window: Duration, clock: fn() -> Duration) -> Self {
         Self {
             window: window.min(Duration::from_secs(REUSE_WINDOW_MAX_SECS)),
+            clock,
             held: None,
         }
     }
@@ -445,16 +454,17 @@ impl AuthWindow {
         self.window
     }
 
-    /// Whether a context authenticated at `at` may still be used `now`.
-    pub fn reusable(window: Duration, at: Instant, now: Instant) -> bool {
-        !window.is_zero() && now.saturating_duration_since(at) < window
+    /// Whether a context authenticated at `at` may still be used `now`. A
+    /// clock that went back answers no.
+    pub fn reusable(window: Duration, at: Duration, now: Duration) -> bool {
+        now.checked_sub(at).is_some_and(|age| age < window)
     }
 
     /// The context for the next signature: the held one if still inside the
     /// window, else a fresh one (the old one is invalidated first).
     pub fn context(&mut self, reason: &str) -> Result<Retained<AnyObject>, EnclaveError> {
         if let Some((context, at)) = &self.held {
-            if Self::reusable(self.window, *at, Instant::now()) {
+            if Self::reusable(self.window, *at, (self.clock)()) {
                 return Ok(context.clone());
             }
         }
@@ -470,7 +480,7 @@ impl AuthWindow {
             None => true,
         };
         if fresh && !self.window.is_zero() {
-            self.held = Some((context, Instant::now()));
+            self.held = Some((context, (self.clock)()));
         } else if self.window.is_zero() {
             invalidate(&context);
         }
@@ -687,8 +697,8 @@ mod tests {
         assert_eq!(WORKD.matches("<key>").count(), 3, "{WORKD}");
         // The helper ships where work_host.rs looks for it.
         assert_eq!(
-            conf["bundle"]["macOS"]["files"],
-            serde_json::json!({ "Helpers/momo-workd.app": "binaries/momo-workd.app" })
+            conf["bundle"]["macOS"]["files"]["Helpers/momo-workd.app"],
+            "binaries/momo-workd.app"
         );
     }
 
@@ -736,14 +746,48 @@ mod tests {
     fn the_reuse_window_is_at_most_five_minutes_and_zero_means_every_time() {
         assert_eq!(clamp_window(3600), Duration::from_secs(300));
         assert_eq!(clamp_window(120), Duration::from_secs(120));
-        let at = Instant::now();
+        let at = Duration::from_secs(1_000);
         let w = Duration::from_secs(300);
         assert!(AuthWindow::reusable(w, at, at + Duration::from_secs(299)));
         assert!(!AuthWindow::reusable(w, at, at + Duration::from_secs(300)));
+        assert!(!AuthWindow::reusable(w, at, at - Duration::from_secs(1)));
         assert!(!AuthWindow::reusable(Duration::ZERO, at, at));
         assert_eq!(
             AuthWindow::new(Duration::from_secs(900)).window(),
             Duration::from_secs(300)
+        );
+    }
+
+    /// The lid is closed right after a signature and opened later: the time
+    /// asleep is part of the five minutes. Measured on the held context, with
+    /// a clock the test moves; the clock the app reads is the last line, and
+    /// `app_runs.rs` measures that one against the time since the Mac started.
+    #[test]
+    fn a_confirmation_does_not_last_through_a_sleep_longer_than_its_window() {
+        use std::cell::Cell;
+        thread_local! {
+            static NOW: Cell<Duration> = const { Cell::new(Duration::from_secs(1_000)) };
+        }
+        let mut auth = AuthWindow::on_clock(Duration::from_secs(300), || NOW.with(Cell::get));
+        let confirmed = auth.context("test").unwrap();
+        auth.authenticated(confirmed.clone());
+        let asks_again = |auth: &mut AuthWindow| {
+            let next = auth.context("test").unwrap();
+            !std::ptr::eq(&*next, &*confirmed)
+        };
+
+        NOW.set(Duration::from_secs(1_299));
+        assert!(!asks_again(&mut auth), "still inside the five minutes");
+        // Signing again inside the window does not start another one.
+        auth.authenticated(confirmed.clone());
+        NOW.set(Duration::from_secs(1_300));
+        assert!(asks_again(&mut auth), "asleep past the end of the window");
+        assert!(auth.held.is_none(), "and the old confirmation is gone");
+
+        let clock = AuthWindow::new(Duration::from_secs(300)).clock;
+        assert!(
+            std::ptr::fn_addr_eq(clock, crate::app_runs::ran as fn() -> Duration),
+            "the app's window runs on the clock that goes on during sleep"
         );
     }
 }

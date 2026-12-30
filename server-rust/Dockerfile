@@ -343,6 +343,8 @@ COPY server/Fixtures /src/server/Fixtures
 # repo-relative path (`../../../../../docs/api/*.golden.json`, #3006 GC-8 and
 # #3035 permission decision). Only the JSON contract files (goldens and signing vectors, #3123), not the rest of docs/ (#3037).
 COPY docs/api/*.json /src/docs/api/
+# The words the Mac shell and the web share when a repository is attached (#8080).
+COPY clients/desktop/src-tauri/tests/fixtures/repo_attach.json /src/clients/desktop/src-tauri/tests/fixtures/repo_attach.json
 COPY clients/web/ ./
 
 ARG MOMO_BUILD_SHA=unknown

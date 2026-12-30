@@ -18,7 +18,7 @@ import '../src/boot/coreHost';
 
 import {AI_CONNECT_CARD_KEYS} from '../src/features/aiConnect/AiConnectCard';
 import {MacAgentHomeCard, myAgentSpot} from '../src/features/home/myAgentSpot';
-import {NotificationPrimerGate} from '../src/features/onboarding/NotificationPrimer';
+import {CHECKING_PATIENCE_MS, NotificationPrimerGate} from '../src/features/onboarding/NotificationPrimer';
 import {PhoneFinish} from '../src/features/onboarding/PhoneFinish';
 import {
   isPhoneOnboardingHeld,
@@ -208,6 +208,30 @@ describe('P3 — the notification line is what the system says', () => {
       node = node.parent;
     }
     expect(modal).toBe(true);
+  });
+});
+
+describe('while iOS has not answered yet', () => {
+  it('covers the shell only for a moment, then gets out of the way; a late answer still brings the page', async () => {
+    let answer: (value: ReturnType<typeof settings>) => void = () => undefined;
+    getPermissions.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    noteConnectRoute('signIn');
+    jest.useFakeTimers();
+    try {
+      mount();
+      await settle();
+      expect(screen.getByTestId('notify-primer-checking')).toBeTruthy();
+      act(() => { jest.advanceTimersByTime(CHECKING_PATIENCE_MS - 1); });
+      expect(screen.getByTestId('notify-primer-checking')).toBeTruthy();
+      act(() => { jest.advanceTimersByTime(1); });
+      // 누를 것 없는 바닥이 걷혔다. 권한을 모르니 알림 한 줄이 있는 P3도 서지 않는다.
+      expect(screen.queryByTestId('notify-primer-checking')).toBeNull();
+      expect(screen.queryByTestId('phone-finish')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+    await act(async () => { answer(settings('undetermined', NOT_DETERMINED)); });
+    await waitFor(() => expect(screen.getByTestId('notify-primer')).toBeTruthy());
   });
 });
 

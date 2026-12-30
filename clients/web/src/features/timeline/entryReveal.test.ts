@@ -174,6 +174,35 @@ describe("느린 기계에서도 자리 잡은 모양부터 보인다 (#8126)", 
     expect(reason()).toBe("bottom");
   });
 
+  it("목록이 같은 프레임에서 우리보다 늦게 바닥에 닿아도 그 프레임에 보인다", () => {
+    const waiting = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(readonly run: () => void) {}
+        observe() {
+          waiting.add(this.run);
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    /** 프레임의 끝: 새로 보기 시작한 상자를 알린다. */
+    const beforePaint = () => {
+      const runs = [...waiting];
+      waiting.clear();
+      for (const run of runs) run();
+    };
+    renderLast();
+    revealWhenPlaced(scroller, toBottom);
+    beforePaint();
+    frames(1);
+    expect(reason()).toBeNull();
+    scroller.scrollTop = bottom();
+    beforePaint();
+    expect(reason()).toBe("bottom");
+  });
+
   it("목록이 그 몇 px 를 끝내 메우지 않으면 오래 가리지 않고 그 자리에서 보인다", () => {
     renderLast();
     scroller.scrollTop = bottom() - 4;

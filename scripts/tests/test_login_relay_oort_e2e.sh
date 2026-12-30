@@ -50,7 +50,7 @@ cd "$ROOT/server-rust"
 OUT="$(mktemp "${TMPDIR:-/tmp}/login-relay-e2e-secrets.XXXXXX")"
 trap 'docker rm -fv "$NAME" >/dev/null 2>&1 || true; rm -f "$OUT"' EXIT
 LOGIN_RELAY_E2E_URL="http://127.0.0.1:${PORT}" LOGIN_RELAY_E2E_KEY="$KEY" LOGIN_RELAY_E2E_OUT="$OUT" \
-  cargo test -p momo-server --test login_relay_conformance_pg the_real_sidecar_logs_an_app_in_and_no_secret_crosses_oort \
+  cargo test -p momo-server --test momo_server_integration login_relay_conformance_pg::the_real_sidecar_logs_an_app_in_and_no_secret_crosses_oort \
   -- --ignored --nocapture --test-threads=1 2>&1 | tee "${TMPDIR:-/tmp}/login-relay-e2e.out" | grep -E "^(test |E2E_MARKER|test result)|panicked|FAILED" || true
 grep -q "^test result: ok. 1 passed" "${TMPDIR:-/tmp}/login-relay-e2e.out" || fail "the e2e test did not pass"
 [ -s "$OUT" ] || fail "the test recorded no markers"

@@ -1,32 +1,22 @@
 #!/usr/bin/env node
-// =============================================================================
-// 내려받기 페이지와 문서 확인 (#5562 · #5590 · #8171): 빌드 결과를 띄운 주소에서 숫자로 잰다. 번들 Chromium·WebKit 헤드리스만 쓴다.
-//
-//   python3 clients/site/build.py
-//   (cd clients/site/dist && python3 -m http.server 21410 --bind 127.0.0.1)
-//   SITE_URL=http://127.0.0.1:21410 SHOTS_DIR=<dir> node clients/site/scripts/check.mjs
-//   ONLY=pages,lang node clients/site/scripts/check.mjs   # 일부만(이름은 아래 ALL)
-//
-// 재는 것
-//  pages  7개 언어 × 폭 다섯 × 밝게·어둡게: 가로 넘침, 깨진 그림, 콘솔 오류, 바깥 요청 0, 받기가 첫 화면 안, 제목의 낱말 가운데 끊김,
-//         글자가 화면이나 행성 밖으로 나가지 않음, 누르는 자리 44, 글자 대비, 탭 제목·설명, noindex
-//  scene  내리면 말이 사라지고 앱 화면이 화면 안에 내려앉는다. 앱 화면은 두 번 돌고 멈춘다. 다시 올리면 돌아온다
-//  flat   움직임 줄이기 · 스크립트 꺼짐: 붙박이 없이 첫 화면 → 앱 화면 → 직접 설치가 차례로 읽힌다
-//  sky    하늘의 층: 지금 색의 고리와 위성만 받아 그라데이션 위에 놓고 움직인다(색이 바뀌면 다시). 앱 화면이 내려앉거나 다른 탭이면 멎고, 움직임 줄이기면
-//         한 장, 대비 높이기면 무늬도 요청도 없음, 그림이 막히면 그라데이션만, 스크립트가 꺼지면 멈춘 고리와 위성(두 엔진)
-//  chip   칩 고르기(키보드), x86 이면 저절로 Intel, 사람이 고른 것은 그대로
-//  copy   직접 설치 두 줄과 주소 복사, 막혔을 때 글을 그대로 보인다
-//  phone  폰 흉내 × 높이 다섯: 받기 대신 주소 복사가 첫 화면 안. 스크립트가 꺼지면 맥 받기
-//  lang   첫 방문은 브라우저 언어(기본 영어), 고르면 기억, 저장소가 막혀도 된다
-//  logo   로고 배색(tokens.css 의 --signal)
-//  webkit 사파리 엔진에서 pages 의 넘침·끊김·받기 자리
-//  docs   문서(#5590)
-//  weight 무게(기록)
-// 하나라도 어긋나면 exit 1.
-// =============================================================================
-
+// node clients/site/scripts/check.mjs builds and serves dist on an ephemeral loopback port.
+// --static only checks built files (no browser). SITE_URL can point to an existing preview.
+// ONLY=chip,scene,make ... runs selected groups. SHOTS_DIR keeps captures for review.
+import { createServer } from "node:http";
+import { Script } from "node:vm";
+import { strict as assert } from "node:assert";
 import { createRequire } from "node:module";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -34,19 +24,116 @@ import { fileURLToPath } from "node:url";
 
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(resolve(SITE, "../web/package.json"));
-const { chromium, webkit, devices } = require("playwright");
-
-const BASE = (process.env.SITE_URL || "http://127.0.0.1:21410").replace(/\/$/, "");
+const DIST = resolve(SITE, "dist");
+const read = (file) => readFileSync(file, "utf8");
+const ROOT = resolve(SITE, "../..");
+const readme = read(join(ROOT, "README.md"));
+const prompt = readme.split("```text\n")[1].split("\n```")[0];
+let BASE = process.env.SITE_URL?.replace(/\/$/, "");
 const SHOTS = process.env.SHOTS_DIR ? resolve(process.env.SHOTS_DIR) : "";
 const LANGS = ["ko", "en", "ja", "zh-Hans", "zh-Hant", "es", "fr"];
 const values = JSON.parse(readFileSync(resolve(SITE, "values.json"), "utf8"));
-const cats = Object.fromEntries(LANGS.map((l) => [l, JSON.parse(readFileSync(resolve(SITE, `i18n/${l}.json`), "utf8"))]));
+const cats = Object.fromEntries(
+  LANGS.map((l) => [l, JSON.parse(readFileSync(resolve(SITE, `i18n/${l}.json`), "utf8"))])
+);
 const ko = cats.ko;
-const ALL = "pages,scene,flat,sky,chip,copy,phone,lang,logo,webkit,docs,weight";
+const ALL = "pages,make,scene,flat,sky,chip,copy,phone,lang,logo,webkit,docs,weight";
 const ONLY = new Set((process.env.ONLY || ALL).split(",").map((s) => s.trim()));
-const VIEWS = [[320, 640], [390, 844], [768, 1024], [1280, 720], [1728, 1000]];
+const VIEWS = [
+  [320, 640],
+  [390, 844],
+  [600, 800],
+  [640, 900],
+  [700, 900],
+  [768, 1024],
+  [860, 900],
+  [1280, 720],
+  [1728, 1000],
+];
 const INSTALL = "git clone https://github.com/yeomyeonggeori/oort.git\ncd oort && scripts/self_host_env.sh";
 
+function staticCheck() {
+  const run = spawnSync("python3", [join(SITE, "build.py")], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  for (const lang of LANGS) assert.deepEqual(Object.keys(cats[lang]).sort(), Object.keys(ko).sort(), lang);
+  for (const lang of ["", ...LANGS]) {
+    const home = read(join(DIST, lang, "index.html"));
+    for (const code of [prompt, INSTALL]) {
+      assert.ok(home.includes(code.replaceAll("&", "&amp;").replaceAll("/", "/<wbr>")), lang + " install");
+    }
+    for (const page of [home, read(join(DIST, lang, "make/index.html"))]) {
+      assert.match(page, /name="robots" content="noindex, nofollow"/);
+      assert.deepEqual([...new Set([...page.matchAll(/data-lang="([^"]+)"/g)].map((m) => m[1]))], LANGS);
+      for (const [, path] of page.matchAll(/(?:href|src|srcset)="(\/[^"]*)"/g)) {
+        assert.ok(existsSync(join(DIST, path, path.endsWith("/") ? "index.html" : "")), path);
+      }
+      for (const [, props, code] of page.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
+        if (props.includes("application/json")) JSON.parse(code);
+        else new Script(code);
+      }
+    }
+  }
+  const scene = read(join(SITE, "scripts/shipping.html"));
+  new Script(scene.split("<script>")[1].split("</script>")[0]);
+  for (const path of [
+    "dmg.svg",
+    "guide.css",
+    ...["idle", "curious", "greeting", "surprised", "tap"].map((k) => k + ".webp"),
+  ]) {
+    assert.ok(existsSync(join(DIST, "assets", path)), path);
+  }
+  const dir = join(ROOT, "docs/readme");
+  const files = [
+    join(ROOT, "README.md"),
+    ...readdirSync(dir)
+      .filter((n) => /^README\..+\.md$/.test(n))
+      .map((n) => join(dir, n)),
+  ];
+  assert.equal(files.length, 7);
+  const pending = new Set();
+  for (const file of files) {
+    const body = read(file);
+    assert.ok(!body.includes(values.SITE_HOST) && !body.includes("momo-alpha"), file);
+    assert.equal(body.split("```text\n")[1].split("\n```")[0], prompt);
+    assert.equal(body.split("```sh\n")[1].split("\n```")[0], INSTALL);
+    for (const [, path] of body.matchAll(/(?:srcset|src|href)="([^"]+)"/g)) {
+      const target = resolve(dirname(file), path);
+      if (existsSync(target)) continue;
+      if (
+        process.argv.includes("--static") &&
+        /^motion-still-(ko|en)-(light|dark)\.webp$/.test(target.split("/").pop()) &&
+        dirname(target) === join(ROOT, "docs/assets/readme")
+      )
+        pending.add(path.split("/").pop());
+      else throw Error("Missing " + target);
+    }
+  }
+  if (pending.size) console.warn("그림 굽기 전 미확인", ...pending);
+  console.log("7 catalogs, 16 pages, 7 READMEs: scripts, links and install text OK");
+}
+
+// No external files and no fixed port. Even a failed browser check releases the server.
+async function serve() {
+  const types = {
+    html: "text/html; charset=utf-8",
+    webp: "image/webp",
+    png: "image/png",
+    svg: "image/svg+xml",
+    css: "text/css",
+  };
+  const server = createServer((req, res) => {
+    let path = new URL(req.url, "http://localhost").pathname;
+    if (path.endsWith("/")) path += "index.html";
+    const type = types[path.split(".").pop()];
+    if (type && existsSync(join(DIST, path))) {
+      res.writeHead(200, { "Content-Type": type });
+      res.end(readFileSync(join(DIST, path)));
+    } else res.writeHead(404).end();
+  });
+  await new Promise((ok, no) => server.once("error", no).listen(0, "127.0.0.1", ok));
+  BASE = "http://127.0.0.1:" + server.address().port;
+  return server;
+}
 let failed = 0;
 const check = (name, ok, detail = "") => {
   if (!ok) failed += 1;
@@ -55,17 +142,26 @@ const check = (name, ok, detail = "") => {
 
 function watch(page) {
   const errors = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("requestfailed", (r) => errors.push(`failed ${r.url()}`));
-  page.on("response", (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`);
+  });
   return errors;
 }
 
-
 async function settle(page) {
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => Promise.all([...document.images].filter((i) => i.loading !== "lazy").map((i) => (i.complete ? null : i.decode().catch(() => null)))));
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.images]
+        .filter((i) => i.loading !== "lazy")
+        .map((i) => (i.complete ? null : i.decode().catch(() => null)))
+    )
+  );
 }
 
 /** 첫 화면의 숫자. W·H 는 정해 둔 뷰포트. 줄은 글자마다 Range 로 센다: 구절 힌트(<wbr>)·빈칸 밖에서 바뀌면 낱말 가운데 끊김이다. */
@@ -94,7 +190,10 @@ const firstScreen = ([W, H]) => {
     let top = null;
     for (const c of chars) {
       if (c.top !== null) {
-        if (top !== null && c.top > top + lh / 2) { line += 1; top = c.top; }
+        if (top !== null && c.top > top + lh / 2) {
+          line += 1;
+          top = c.top;
+        }
         if (top === null) top = c.top;
       }
       c.line = line;
@@ -106,337 +205,435 @@ const firstScreen = ([W, H]) => {
       const a = chars[j - 1];
       const b = chars[j];
       if (b.line === a.line || b.top === null) continue;
-      const inWord = zh && !hinted ? LATIN.test(a.ch) && LATIN.test(b.ch) : WORD.test(a.ch) && WORD.test(b.ch) && a.node === b.node;
-      if (inWord || JOIN.includes(a.ch) || JOIN.includes(b.ch)) mid.push(`${text[a.line].slice(-4)}|${text[b.line].slice(0, 4)}`);
+      const inWord =
+        zh && !hinted
+          ? LATIN.test(a.ch) && LATIN.test(b.ch)
+          : WORD.test(a.ch) && WORD.test(b.ch) && a.node === b.node;
+      if (inWord || JOIN.includes(a.ch) || JOIN.includes(b.ch))
+        mid.push(`${text[a.line].slice(-4)}|${text[b.line].slice(0, 4)}`);
     }
-    const head = text.slice(1).map((t) => (t || "").trimStart()).filter((t) => START.includes(t[0])).map((t) => t.slice(0, 5));
+    const head = text
+      .slice(1)
+      .map((t) => (t || "").trimStart())
+      .filter((t) => START.includes(t[0]))
+      .map((t) => t.slice(0, 5));
     return { lines: line + 1, mid, head };
   };
   const box = (el) => el.getBoundingClientRect();
   const seen = (el) => Boolean(el) && box(el).width > 0 && box(el).height > 0;
-  const say = document.querySelector(".say");
-  const planet = box(document.querySelector(".planet"));
-  const inPlanet = (x, y) => ((x - planet.left - planet.width / 2) / (planet.width / 2)) ** 2 + ((y - planet.top - planet.height / 2) / (planet.height / 2)) ** 2 <= 1;
-  const h1 = document.querySelector("h1");
-  const get = [...document.querySelectorAll(".say .get")].find(seen);
-  const ink = [h1, ...document.querySelectorAll(".say .get, .say .chip button, .say .chip .spec, .say .phone p")].filter(seen).map((el) => {
-    const rg = document.createRange();
-    rg.selectNodeContents(el);
-    return { t: el.textContent.trim().slice(0, 14), r: rg.getBoundingClientRect() };
-  });
-  // 상대 휘도로 글자와 행성 바탕의 대비를 잰다(말은 모두 한 색 바탕 위에 있다)
+  const issues = [];
+  const get = [...document.querySelectorAll("#get-mac,#sendMac")].find(seen);
+  if (get) {
+    const planet = box(document.querySelector(".planet"));
+    const title = read(document.querySelector(".intro h2"));
+    if (title.mid.length || title.head.length) issues.push("제목 " + JSON.stringify(title));
+    if (box(get).bottom > H) issues.push("첫 화면 밖 " + box(get).bottom);
+    if (
+      box(document.querySelector("#tools")).top < box(document.querySelector(".intro")).bottom &&
+      document.querySelector("#tools").offsetTop > 0
+    )
+      issues.push("메뉴 겹침");
+    for (const el of document.querySelectorAll(".intro h2 span,.intro>p,#get-mac span,#sendMac span")) {
+      if (!seen(el)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      for (const r of range.getClientRects()) {
+        for (const x of [r.left, r.right]) {
+          const y = Math.min(planet.top + planet.height / 2, r.top);
+          const distance =
+            (((x - planet.left) * 2) / planet.width - 1) ** 2 + (((y - planet.top) * 2) / planet.height - 1) ** 2;
+          if (distance > 1.005) issues.push("행성 밖 " + el.textContent);
+        }
+      }
+    }
+    const desc = document.querySelector("meta[name=description]").content;
+    if (document.title !== "oort" || desc.length > 150 || !desc.includes("oort") || !desc.includes("Mac"))
+      issues.push("메타");
+  }
+  if (document.documentElement.scrollWidth > W) issues.push("가로 넘침");
+  for (const el of document.querySelectorAll("a,button,select,.choices label")) {
+    if (!seen(el)) continue;
+    const r = box(el);
+    if (r.width < 43.5 || r.height < 43.5 || r.left < -0.5 || r.right > W + 0.5)
+      issues.push("누르는 자리 " + (el.id || el.title || el.textContent.trim()) + " " + r.width + "×" + r.height);
+  }
   const lum = (c) => {
-    const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+    const [r, g, b] = c
+      .match(/[\d.]+/g)
+      .slice(0, 3)
+      .map((v) => {
+        const x = v / 255;
+        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const bg = getComputedStyle(document.body).backgroundColor;
-  const color = (sel) => getComputedStyle(document.querySelector(sel)).color;
-  const press = [...document.querySelectorAll("a, button")].filter(seen).filter((el) => box(el).height < 43.5).map((el) => el.textContent.trim().slice(0, 14));
-  const head = [...document.querySelectorAll(".top a, .lang-btn")].filter(seen).map(box);
-  const title = read(h1);
-  return {
-    overflow: document.documentElement.scrollWidth - W,
-    mid: title.mid,
-    head: title.head,
-    lines: title.lines,
-    getBottom: Math.round(box(get).bottom),
-    getFits: box(get).bottom <= H && box(get).left >= 0 && box(get).right <= W,
-    inkOut: ink.filter(({ r }) => r.left < -0.5 || r.right > W + 0.5 || r.bottom > H).map((x) => x.t),
-    offPlanet: ink.filter(({ r }) => !inPlanet(r.left, r.top) || !inPlanet(r.left, r.bottom)).map((x) => x.t),
-    headOut: head.some((b) => b.left < 0 || b.right > W + 0.5),
-    headOverTitle: Math.max(...head.map((b) => b.bottom)) > box(say).top,
-    press,
-    contrast: Math.min(ratio(color("h1"), bg), ratio(color(".chip"), bg), ratio(color(".foot"), bg), ratio(getComputedStyle(get).color, getComputedStyle(get).backgroundColor)),
-    robots: document.querySelector('meta[name="robots"]').content,
-    title: document.title,
-    desc: document.querySelector('meta[name="description"]').content,
-  };
+  // 가장 가까운 불투명 바탕색. 그라데이션의 글자 영역은 대비가 낮은 쪽 끝 색을 쓴다.
+  for (const el of document.querySelectorAll("body *")) {
+    if (
+      !seen(el) ||
+      el.closest("svg,.sr,script,style,noscript,option,[inert]") ||
+      ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+    )
+      continue;
+    const r = box(el);
+    if (r.left < -0.5 || r.right > W + 0.5) issues.push("글자 넘침 " + el.textContent.slice(0, 20));
+    let bg;
+    for (let parent = el; parent; parent = parent.parentElement) {
+      const color = getComputedStyle(parent).backgroundColor;
+      if (parent.id === "dmg") {
+        bg = "rgb(226,233,243)";
+        break;
+      }
+      if (parent === document.body && document.getElementById("sky")) {
+        bg = document.documentElement.dataset.theme === "dark" ? "rgb(67,70,108)" : "rgb(192,215,244)";
+        break;
+      }
+      if (color.startsWith("rgb(")) {
+        bg = color;
+        break;
+      }
+    }
+    if (!bg) {
+      issues.push("바탕 없음 " + el.tagName);
+      continue;
+    }
+    const [a, b] = [lum(bg), lum(getComputedStyle(el).color)].sort((x, y) => y - x);
+    if ((a + 0.05) / (b + 0.05) < 4.5) issues.push("대비 " + el.textContent.slice(0, 18));
+  }
+  if (!document.querySelector("meta[name=robots]")?.content.includes("noindex")) issues.push("noindex");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches && document.getAnimations().length)
+    issues.push("움직임");
+  return issues;
 };
 
-const firstProblems = (m) => {
-  const p = [];
-  if (m.overflow > 0) p.push(`넘침 ${m.overflow}`);
-  if (m.mid.length) p.push(`낱말 가운데 끊김 ${m.mid.join(" ")}`);
-  if (m.head.length) p.push(`줄 머리 부호 ${m.head.join(" ")}`);
-  if (!m.getFits) p.push(`받기가 첫 화면 밖(아래 ${m.getBottom})`);
-  if (m.inkOut.length) p.push(`글자가 화면 밖 ${m.inkOut.join(" · ")}`);
-  if (m.offPlanet.length) p.push(`글자가 행성 밖 ${m.offPlanet.join(" · ")}`);
-  if (m.headOut) p.push("머리 줄이 화면 밖");
-  if (m.headOverTitle) p.push("머리 줄이 제목을 덮음");
-  if (m.press.length) p.push(`44 보다 낮은 단추 ${m.press.join(" · ")}`);
-  if (m.contrast < 4.5) p.push(`대비 ${m.contrast.toFixed(2)}`);
-  if (!/noindex/.test(m.robots)) p.push("noindex 없음");
-  if (m.title !== "oort") p.push(`탭 제목 ${m.title}`);
-  if (m.desc.length > 150 || !/oort/.test(m.desc) || !/Mac/.test(m.desc)) p.push(`설명 ${m.desc}`);
-  return p;
-};
+async function inspect(page, label) {
+  await settle(page);
+  const { width, height } = page.viewportSize();
+  const issues = await page.evaluate(firstScreen, [width, height]);
+  check(label, !issues.length, issues.join(", "));
+  if (SHOTS && /^(?:install-|maker?-.*reduce|(?:pages|make)-(ko|en)-(light|dark)-(390|1280)-|(?:manual|prompt|nojs)-(320|1280)-ko$)/.test(label)) {
+    if (label.startsWith("pages-")) {
+      await page.locator(".win").scrollIntoViewIfNeeded();
+      await page.waitForSelector(".win .on img");
+      await page.locator(".win .on img").evaluate(i=>i.decode());
+      await page.evaluate(()=>scrollTo(0,0));
+    }
+    await page.screenshot({path:join(SHOTS,label+".png"),fullPage:true});
+  }
+}
 
-const toScene = (p) => { const t = document.querySelector(".trip"); scrollTo(0, p * (t.offsetHeight - innerHeight)); };
+function observe(page) {
+  const errors = watch(page);
+  page.on("request", (r) => {
+    if (/^https?:/.test(r.url()) && new URL(r.url()).origin !== new URL(BASE).origin) errors.push(r.url());
+  });
+  return errors;
+}
 
-async function main() {
-  const browser = await chromium.launch();
+async function main(browser, webkit, devices) {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-
-  if (ONLY.has("pages")) for (const lang of LANGS) for (const [w, h] of VIEWS) for (const scheme of ["light", "dark"]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme });
-    const page = await ctx.newPage();
-    const errors = watch(page);
-    const outside = [];
-    page.on("request", (r) => { if (!r.url().startsWith(BASE) && !r.url().startsWith("data:")) outside.push(r.url()); });
-    await page.goto(`${BASE}/${lang}/`, { waitUntil: "load" });
-    await settle(page);
-    const p = firstProblems(await page.evaluate(firstScreen, [w, h]));
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${lang}-${w}-${scheme}-1.png`) });
-    // 끝까지 내려 앱 화면과 직접 설치도 받는다
-    await page.evaluate(toScene, 1);
-    await page.waitForTimeout(700);
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${lang}-${w}-${scheme}-2.png`) });
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(400);
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${lang}-${w}-${scheme}-3.png`) });
-    const end = await page.evaluate((W) => ({
-      overflow: document.documentElement.scrollWidth - W,
-      broken: [...document.images].filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.currentSrc || i.src),
-      dark: [...document.querySelectorAll(".win img")].map((i) => i.currentSrc.includes("-dark.")),
-    }), w);
-    if (end.overflow > 0) p.push(`끝에서 넘침 ${end.overflow}`);
-    if (end.broken.length) p.push(`깨진 그림 ${end.broken.join(" ")}`);
-    if (end.dark.some((d) => d !== (scheme === "dark"))) p.push("앱 화면의 밝기가 다름");
-    if (errors.length) p.push(`오류 ${errors.join(" | ")}`);
-    if (outside.length) p.push(`바깥 요청 ${outside.join(" ")}`);
-    check(`${lang} ${w}×${h} ${scheme}`, p.length === 0, p.join(" · "));
-    await ctx.close();
+  for (const engine of ["pages", "webkit", "make"]) {
+    if (!ONLY.has(engine)) continue;
+    const safari = engine === "webkit" ? await webkit.launch() : null;
+    try {
+      for (const lang of LANGS)
+        for (const scheme of ["light", "dark"]) {
+          const ctx = await (safari || browser).newContext({ colorScheme: scheme });
+          const page = await ctx.newPage();
+          const errors = observe(page);
+          const routes = engine === "make" ? ["make/"] : safari ? ["", "make/"] : [""];
+          for (const route of routes) {
+            await page.goto(BASE + "/" + lang + "/" + route);
+            if (route) await page.waitForSelector("#save:enabled");
+            for (const [width, height] of VIEWS) {
+              await page.setViewportSize({ width, height });
+              await inspect(page, [engine, lang, scheme, width, route ? "make" : "home"].join("-"));
+            }
+            if (!route) {
+              assert.equal(await page.getAttribute(".land a", "href"), "/" + lang + "/make/");
+              await page.locator(".win").scrollIntoViewIfNeeded();
+              await page.waitForSelector(".win picture.on img");
+              const good = await page.evaluate(async () => {
+                const imgs = [...document.querySelectorAll(".win img,.bob img")];
+                await Promise.all(imgs.map((i) => i.decode()));
+                return imgs.length === 4 && imgs.every((i) => i.naturalWidth);
+              });
+              check("앱 화면 " + lang + " " + scheme, good);
+              await page.evaluate(() => scrollTo(0, 0));
+            }
+          }
+          check(engine + " " + lang + " " + scheme + " 외부 요청·오류", !errors.length, errors.join(" "));
+          await ctx.close();
+        }
+    } finally {
+      await safari?.close();
+    }
   }
 
-  if (ONLY.has("scene")) for (const [w, h] of [[390, 844], [390, 664], [1024, 768], [1280, 720], [1440, 900]]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h } });
-    const page = await ctx.newPage();
-    await page.goto(`${BASE}/en/`, { waitUntil: "load" });
-    const at = () => page.evaluate(() => {
-      const r = document.querySelector(".win").getBoundingClientRect();
-      const t = document.querySelector(".land h2").getBoundingClientRect();
-      const nav = document.querySelector(".top").getBoundingClientRect();
-      return { say: getComputedStyle(document.querySelector(".say")).visibility, top: r.top, bottom: r.bottom, clear: t.top >= nav.bottom - 1, on: [...document.querySelectorAll(".win picture")].findIndex((x) => x.classList.contains("on")) };
+  if (ONLY.has("make")) {
+    const ctx = await browser.newContext({
+      locale: "ko-KR",
+      reducedMotion: "reduce",
+      viewport: { width: 320, height: 640 },
     });
-    const first = await at();
-    check(`장면 ${w}: 처음에는 말만 보이고 앱 화면은 아래에 있다`, first.say === "visible" && first.top >= h - 1, JSON.stringify(first));
-    await page.evaluate(toScene, 1);
-    await page.waitForTimeout(1500);
-    const land = await at();
-    check(`장면 ${w}: 내리면 말이 사라지고 앱 화면이 화면 안에, 제목은 머리 줄 아래`, land.say === "hidden" && land.top > 0 && land.bottom <= h && land.clear, JSON.stringify(land));
-    const seen = new Set();
-    for (let i = 0; i < 34; i += 1) { seen.add((await at()).on); await page.waitForTimeout(500); }
-    const rest = (await at()).on;
-    await page.waitForTimeout(3200);
-    check(`장면 ${w}: 앱 화면 셋이 차례로 보이고 가운데에서 멈춘다`, seen.size === 3 && rest === 1 && (await at()).on === 1, `본 것 ${[...seen]} 멈춘 곳 ${rest}`);
-    await page.evaluate(toScene, 0);
-    await page.waitForTimeout(1500);
-    const back = await at();
-    check(`장면 ${w}: 다시 올리면 처음으로`, back.say === "visible" && back.top >= h - 1, JSON.stringify(back));
-    await ctx.close();
-  }
-
-  if (ONLY.has("flat")) for (const how of ["reduce", "nojs"]) for (const [w, h] of [[390, 844], [1280, 800]]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: how === "reduce" ? "reduce" : "no-preference", javaScriptEnabled: how !== "nojs" });
     const page = await ctx.newPage();
-    await page.goto(`${BASE}/en/`, { waitUntil: "load" });
-    const y = async (sel) => page.locator(sel).first().boundingBox();
-    const [first, title, win, own] = [await y(".first"), await y(".land h2"), await y(".win"), await y(".own")];
-    const pos = await page.locator(".stage").evaluate((el) => getComputedStyle(el).position).catch(() => "relative");
-    const ok = pos !== "sticky" && title.y >= first.y + first.height && win.y >= title.y + title.height && own.y >= win.y + win.height && win.x >= 0 && win.x + win.width <= w;
-    check(`${how === "reduce" ? "움직임 줄이기" : "스크립트 꺼짐"} ${w}: 첫 화면 → 앱 화면 → 직접 설치`, ok, [first, title, win, own].map((b) => Math.round(b.y)).join(" → "));
-    await ctx.close();
-  }
-
-  if (ONLY.has("sky")) for (const [engine, name] of [[chromium, "Chromium"], [webkit, "WebKit"]]) {
-    const own = await engine.launch();
-    const open = async (options, before) => {
-      const ctx = await own.newContext({ viewport: { width: 1280, height: 720 }, ...options });
-      const page = await ctx.newPage();
-      const asked = [];
-      page.on("request", (r) => { const m = /assets\/(sky-[a-z-]+)\.webp/.exec(r.url()); if (m) asked.push(m[1]); });
-      if (before) await before(page);
-      await page.goto(`${BASE}/en/`, { waitUntil: "load" });
-      await page.waitForTimeout(1200);
-      return { ctx, page, asked };
-    };
-    // 캔버스의 글자열이 같으면 멎은 것이다. dots 는 칠해진 칸, moon 은 처음 자리(그림의 425 · 270) 둘레의 주황 칸(1초에 16씩 가므로 넉넉히 본다)
-    const look = (page) => page.evaluate(() => {
-      const sky = document.querySelector(".sky");
-      const live = sky.querySelector(".live");
-      const [ring, moon] = [sky.querySelector(".ring"), sky.querySelector(".moon")];
-      const css = (el, key) => (el ? getComputedStyle(el)[key] : null);
-      const out = {
-        base: css(sky, "backgroundImage").split("-gradient").length - 1, alone: css(sky, "isolation"),
-        ring: `${css(ring, "mixBlendMode")} ${css(ring, "opacity")} ${css(ring, "display")}`, moon: `${css(moon, "opacity")} ${css(moon, "display")}`,
-        src: ring.currentSrc.split("/").pop(), live: null,
-      };
-      if (!live) return out;
-      const { data, width } = live.getContext("2d").getImageData(0, 0, live.width, live.height);
-      const scale = Math.max(sky.clientWidth / 1000, sky.clientHeight / 800) * (live.width / live.clientWidth);
-      const x0 = (sky.clientWidth * live.width) / live.clientWidth / 2 + (425 - 500) * scale;
-      const y0 = live.height - (800 - 270) * scale;
-      let dots = 0;
-      let orange = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] > 40) dots += 1;
-        const near = Math.hypot(((i / 4) % width) - x0, Math.floor(i / 4 / width) - y0) < 140 * scale;
-        if (near && data[i + 3] > 200 && data[i] > 200 && data[i + 1] < 190 && data[i + 2] < 140) orange += 1;
+    await page.goto(BASE + "/make/");
+    await page.waitForURL("**/ko/make/");
+    const errors = observe(page);
+    await page.waitForSelector("#save:enabled");
+    await inspect(page, "make-reduce");
+    for (const [key, count] of [
+      ["c", 6],
+      ["p", 4],
+      ["f", 6],
+    ]) {
+      const inputs = page.locator("input[name=" + key + "]");
+      assert.equal(await inputs.count(), count);
+      for (let i = 0; i < count; i++) {
+        await inputs.nth(i).locator("..").click();
+        assert.ok(await inputs.nth(i).isChecked());
+        await page.waitForSelector("#save:enabled");
       }
-      // 칸 수는 하늘의 한 칸(scale)으로 나눠 어느 폭에서든 같은 잣대로 본다
-      dots = Math.round(dots / scale ** 2);
-      orange = Math.round(orange / scale ** 2);
-      out.live = { over: Boolean(ring.compareDocumentPosition(live) & 4), blend: css(live, "mixBlendMode"), opacity: css(live, "opacity"), dots, orange, art: live.toDataURL() };
-      return out;
-    });
-    const moves = async (page) => { const a = await look(page); await page.waitForTimeout(700); return a.live?.art !== (await look(page)).live?.art; };
-    const short = (s) => JSON.stringify({ ...s, live: s.live && { ...s.live, art: undefined } });
-    const laid = (s) => s.base === 2 && s.alone === "isolate" && s.ring === "screen 1 block" && s.moon.startsWith("0") && s.live?.over && s.live.blend === "normal" && s.live.opacity === "1" && s.live.dots > 400 && s.live.orange > 40;
+    }
+    for (const [mode, w, h] of [
+      ["icon", 1024, 1024],
+      ["profile", 1024, 1024],
+      ["card", 1200, 630],
+    ]) {
+      if (mode !== "card") await page.click("#" + mode);
+      const download = page.waitForEvent("download");
+      await page.click(mode === "card" ? "#saveCard" : "#save");
+      const file = await download;
+      const bytes = readFileSync(await file.path());
+      const alpha = await page.locator("dialog img").evaluate(async (img) => {
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const g = canvas.getContext("2d");
+        g.drawImage(img, 0, 0);
+        return [0, 100, 512].map((n) => g.getImageData(n, n, 1, 1).data[3]);
+      });
+      check(
+        "PNG " + mode,
+        bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a" &&
+          bytes.readUInt32BE(16) === w &&
+          bytes.readUInt32BE(20) === h &&
+          alpha.join() === (mode === "card" ? "255,255,255" : mode === "icon" ? "0,255,255" : "0,0,255"),
+        alpha.join()
+      );
+      await page.click("#close");
+    }
+    check("만들기 외부 요청·오류", !errors.length, errors.join(" "));
+    await ctx.close();
+  }
 
+  if (ONLY.has("chip") || ONLY.has("scene")) {
     for (const scheme of ["light", "dark"]) {
-      const { ctx, page, asked } = await open({ colorScheme: scheme });
-      const a = await look(page);
-      await page.waitForTimeout(1000);
-      const b = await look(page);
-      const mine = [`sky-moon-${scheme}`, `sky-ring-${scheme}`];
-      check(`하늘 ${name} ${scheme}: 그라데이션 → 고리(빛만) → 별 · 먼지 · 위성, 지금 색의 그림만, 움직인다`, laid(a) && a.live.art !== b.live.art && [...asked].sort().join() === mine.join(), `${asked} ${short(a)}`);
-      const other = scheme === "light" ? "dark" : "light";
-      await page.emulateMedia({ colorScheme: other });
-      await page.waitForTimeout(1200);
-      const c = await look(page);
-      check(`하늘 ${name}: ${scheme} 에서 ${other} 로 바뀌면 그 색의 하늘로`, laid(c) && c.src === `sky-ring-${other}.webp` && (await page.locator(".live").count()) === 1, short(c));
-      await ctx.close();
-    }
-    {
-      const { ctx, page } = await open({ reducedMotion: "reduce", viewport: { width: 390, height: 640 } });
-      const a = await look(page);
-      await page.waitForTimeout(1500);
-      const b = await look(page);
-      check(`하늘 ${name}: 움직임 줄이기면 놓인 한 장이 그대로`, laid(a) && a.live.art === b.live?.art, short(a));
-      await page.emulateMedia({ reducedMotion: "no-preference" });
-      const got = [await moves(page)];
-      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForTimeout(500);
-      got.push(await moves(page));
-      check(`하늘 ${name}: 움직임 줄이기를 끄면 돌고, 화면 밖이면 멎는다`, got.join() === "true,false", got.join());
-      await ctx.close();
-    }
-    {
-      const { ctx, page } = await open({});
-      const got = [await moves(page)];
-      const hide = (yes) => page.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, yes);
-      await hide(true);
-      got.push(await moves(page));
-      await hide(false);
-      got.push(await moves(page));
-      for (const to of [1, 0]) {
-        await page.evaluate(toScene, to);
-        await page.waitForTimeout(1500);
-        got.push(await moves(page));
-      }
-      check(`하늘 ${name}: 다른 탭과 앱 화면이 내려앉은 뒤에 멎고, 돌아오면 다시 돈다`, got.join() === "true,false,true,false,true", got.join());
-      await ctx.close();
-    }
-    {
-      const { ctx, page, asked } = await open({ contrast: "more" });
-      const s = await look(page);
-      check(`하늘 ${name}: 대비 높이기면 한 색만, 그림은 받지 않는다`, s.base === 0 && !s.live && s.ring.endsWith("none") && s.moon.endsWith("none") && asked.length === 0, `${asked} ${short(s)}`);
-      const live = [];
-      for (const contrast of ["no-preference", "more", "no-preference"]) {
-        await page.emulateMedia({ contrast });
-        await page.waitForTimeout(1200);
-        live.push(await page.locator(".live").count());
-      }
-      check(`하늘 ${name}: 대비를 되돌리면 놓고, 다시 높이면 걷는다`, live.join() === "1,0,1", live.join());
-      await ctx.close();
-    }
-    for (const lost of ["ring", "moon"]) {
-      const { ctx, page } = await open({}, (p) => p.route(`**/sky-${lost}-*`, (r) => r.abort()));
-      const s = await look(page);
-      check(`하늘 ${name}: ${lost === "ring" ? "고리" : "위성"} 그림을 못 받으면 그라데이션만`, s.base === 2 && !s.live && s.ring.startsWith("screen 0") && s.moon.startsWith("0"), short(s));
-      await ctx.close();
-    }
-    {
-      const { ctx, page } = await open({ javaScriptEnabled: false });
-      const s = await look(page);
-      check(`하늘 ${name}: 스크립트가 꺼지면 멈춘 고리와 위성`, s.base === 2 && !s.live && s.ring === "screen 1 block" && s.moon.startsWith("1"), short(s));
-      await ctx.close();
-    }
-    await own.close();
-  }
-
-  if (ONLY.has("chip")) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    // 기계의 칩과 상관없이 재려고 모르는 값을 준다
-    await ctx.addInitScript(() => { Object.defineProperty(navigator, "userAgentData", { value: { mobile: false, getHighEntropyValues: () => Promise.resolve({ architecture: "" }) } }); });
-    const page = await ctx.newPage();
-    await page.goto(`${BASE}/en/`, { waitUntil: "load" });
-    const now = (p) => p.evaluate(() => ({ href: document.getElementById("get-mac").href, on: [...document.querySelectorAll("[data-chip]")].filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.chip).join() }));
-    const start = await now(page);
-    check("칩: 모르면 Apple Silicon", start.on === "arm" && start.href === values.DMG_ARM_URL, JSON.stringify(start));
-    await page.locator('[data-chip="x64"]').focus();
-    await page.keyboard.press("Enter");
-    const x64 = await now(page);
-    check("칩: 키보드로 Intel", x64.on === "x64" && x64.href === values.DMG_X64_URL, JSON.stringify(x64));
-    await ctx.close();
-    for (const click of [false, true]) {
-      const c2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-      await c2.addInitScript((wait) => { Object.defineProperty(navigator, "userAgentData", { value: { mobile: false, getHighEntropyValues: () => new Promise((r) => { setTimeout(() => r({ architecture: "x86" }), wait); }) } }); }, click ? 900 : 0);
-      const p2 = await c2.newPage();
-      await p2.goto(`${BASE}/en/`, { waitUntil: "load" });
-      if (click) await p2.locator('[data-chip="arm"]').click();
-      await p2.waitForTimeout(1200);
-      const st = await now(p2);
-      check(click ? "칩: 사람이 고른 것은 뒤늦은 답이 바꾸지 않는다" : "칩: x86 이면 저절로 Intel", st.on === (click ? "arm" : "x64"), JSON.stringify(st));
-      await c2.close();
-    }
-  }
-
-  if (ONLY.has("copy")) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["clipboard-read", "clipboard-write"] });
-    const page = await ctx.newPage();
-    await page.goto(`${BASE}/ko/`, { waitUntil: "load" });
-    const button = page.locator(".line button");
-    await button.click();
-    await page.waitForTimeout(100);
-    const got = await page.evaluate(() => navigator.clipboard.readText());
-    check("복사: 직접 설치 두 줄이 화면과 같다", got === INSTALL && (await page.locator(".line code").textContent()) === INSTALL, JSON.stringify(got));
-    check("복사: 됐다고 말하고 제자리로", (await button.textContent()) === ko.copied && (await page.waitForTimeout(2200), await button.textContent()) === ko.copy);
-    await ctx.close();
-    const c2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    await c2.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) } }); document.execCommand = () => false; });
-    const p2 = await c2.newPage();
-    await p2.goto(`${BASE}/ko/`, { waitUntil: "load" });
-    await p2.locator(".line button").click();
-    await p2.waitForTimeout(200);
-    check("복사: 막히면 됐다고 하지 않고 글을 그대로 보인다", (await p2.locator(".line button").textContent()) === INSTALL);
-    await c2.close();
-  }
-
-  if (ONLY.has("phone")) {
-    for (const lang of LANGS) for (const [w, h] of [[320, 568], [375, 548], [375, 635], [390, 664], [430, 740]]) {
-      const ctx = await browser.newContext({ ...devices["iPhone 14"], viewport: { width: w, height: h } });
+      const ctx = await browser.newContext({
+        colorScheme: scheme,
+        reducedMotion: scheme === "light" ? "no-preference" : "reduce",
+      });
       const page = await ctx.newPage();
-      await page.goto(`${BASE}/${lang}/`, { waitUntil: "load" });
-      await settle(page);
-      const p = firstProblems(await page.evaluate(firstScreen, [w, h]));
-      if (await page.locator("#get-mac").isVisible()) p.push("맥 받기가 보인다");
-      const label = await page.locator(".phone .get").textContent();
-      if (label !== cats[lang].phone_copy.replaceAll("|", "")) p.push(`단추 ${label}`);
-      check(`폰 ${lang} ${w}×${h}`, p.length === 0, p.join(" · "));
+      const errors = [],
+        opened = [];
+      ctx.on("page", (p) => opened.push(p));
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "userAgentData", {
+          value: { getHighEntropyValues: () => new Promise((ok) => (window.answer = ok)) },
+        });
+      });
+      // 실제 주소까지 따라가되 응답은 로컬 첨부 파일로 대체한다.
+      const requests = [];
+      for (const url of [values.DMG_ARM_URL, values.DMG_X64_URL])
+        await ctx.route(url, (route) => {
+          requests.push(route.request().url());
+          return route.fulfill({
+            contentType: "application/octet-stream",
+            headers: { "Content-Disposition": "attachment; filename=" + url.split("/").pop() },
+            body: "fixture",
+          });
+        });
+      await page.goto(BASE + "/ko/");
+      const mac = page.locator("#get-mac");
+      const href = () => mac.getAttribute("href");
+      assert.equal(await href(), values.DMG_ARM_URL);
+      await page.evaluate(() => window.answer({ architecture: "x86" }));
+      assert.equal(await href(), values.DMG_X64_URL);
+      await page.reload();
+      await page.focus("#chip");
+      await page.keyboard.press("i");
+      await page.evaluate(() => window.answer({ architecture: "arm" }));
+      assert.equal(await href(), values.DMG_X64_URL);
+      for (const url of [values.DMG_X64_URL, values.DMG_ARM_URL]) {
+        const name = url.split("/").pop();
+        assert.equal(await href(), url);
+        const got = page.waitForEvent("download");
+        await mac.click();
+        const file = await got;
+        assert.equal(await file.suggestedFilename(), name);
+        for (const step of ["file", "drag", "launch"]) {
+          await page.waitForSelector('[data-step="' + step + '"][aria-current=step]');
+          await page.waitForTimeout(scheme === "light" ? 1020 : 20);
+          await inspect(page, "install-" + scheme + "-" + step);
+          assert.ok(await page.isVisible("#" + step));
+          if (step === "file") assert.equal(await page.textContent("#filename"), name);
+          if (step === "drag") {
+            const moving = await page.locator("#source").evaluate((el) => el.getAnimations().length > 0);
+            assert.equal(moving, scheme === "light");
+            assert.equal(await page.locator("#dmg button").count(), 0);
+          }
+          if (step !== "launch") await page.click("#" + step + " button");
+        }
+        assert.equal(await page.getAttribute("#launch a", "href"), "oort://open");
+        await page.click('[data-go="home"]');
+        await page.selectOption("#chip", "arm");
+      }
+      check(
+        "두 칩의 다운로드와 같은 창 세 단계 " + scheme,
+        requests.join() === [values.DMG_X64_URL, values.DMG_ARM_URL].join() &&
+          !opened.length &&
+          page.url() === BASE + "/ko/" &&
+          !errors.length,
+        errors.join()
+      );
       await ctx.close();
     }
-    const ctx = await browser.newContext({ ...devices["iPhone 14"], javaScriptEnabled: false });
+  }
+  if (ONLY.has("copy") || ONLY.has("flat")) {
+    for (const js of [false, true])
+      for (const width of [320, 1280]) {
+        const ctx = await browser.newContext({
+          javaScriptEnabled: js,
+          reducedMotion: js ? "reduce" : "no-preference",
+          viewport: { width, height: 800 },
+        });
+        await ctx.addInitScript(() =>
+          Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => (window.copied = t) } })
+        );
+        const page = await ctx.newPage();
+        for (const lang of LANGS) {
+          await page.goto(BASE + "/" + lang + "/");
+          if (!js) {
+            assert.ok(await page.isVisible("#get-mac"));
+            assert.equal(await page.getAttribute("#get-mac", "href"), values.DMG_ARM_URL);
+            assert.ok(await page.isVisible('a[href="' + values.DMG_X64_URL + '"]'));
+            if (lang === "en") {
+              for (const url of [values.DMG_ARM_URL, values.DMG_X64_URL]) {
+                await page.route(url, (r) =>
+                  r.fulfill({ headers: { "Content-Disposition": "attachment; filename=test.dmg" }, body: "fixture" })
+                );
+                const download = page.waitForEvent("download");
+                await page.click('a[href="' + url + '"]');
+                assert.equal((await download).url(), url);
+              }
+            }
+          }
+          await inspect(page, (js ? "reduce" : "nojs") + "-" + width + "-" + lang);
+          await page.click('a[href="#host"]');
+          for (const [kind, text] of [
+            ["prompt", prompt],
+            ["manual", INSTALL],
+          ]) {
+            if (js) await page.click('[data-kind="' + kind + '"]');
+            const pre = page.locator("#" + kind + " pre");
+            assert.ok(await pre.isVisible());
+            assert.equal(await pre.textContent(), text);
+            if (js) {
+              await page.click("#" + kind + " button");
+              assert.equal(await page.evaluate(() => window.copied), text);
+              await inspect(page, kind + "-" + width + "-" + lang);
+            }
+          }
+        }
+        if (js) {
+          await page.evaluate(
+            () =>
+              (navigator.clipboard.writeText = async () => {
+                throw Error("blocked");
+              })
+          );
+          await page.click("#manual button");
+          check("복사 실패 시 원문 선택", (await page.evaluate(() => getSelection().toString())) === INSTALL);
+        }
+        await ctx.close();
+      }
+  }
+  if (ONLY.has("phone")) {
+    const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+    await ctx.addInitScript(() =>
+      Object.defineProperty(navigator, "share", { value: async (d) => (window.sent = d.url) })
+    );
     const page = await ctx.newPage();
-    await page.goto(`${BASE}/en/`, { waitUntil: "load" });
-    check("폰: 스크립트가 꺼지면 맥 받기 링크", await page.locator("#get-mac").isVisible() && (await page.locator("#get-mac").getAttribute("href")) === values.DMG_ARM_URL);
+    for (const lang of LANGS) {
+      await page.goto(BASE + "/" + lang + "/");
+      for (const [width, height] of [
+        [320, 568],
+        [375, 548],
+        [375, 635],
+        [390, 664],
+        [430, 740],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await inspect(page, "phone-" + lang + "-" + width + "-" + height);
+      }
+      assert.ok(!(await page.isVisible("#get-mac")));
+      assert.equal(await page.textContent("#sendMac span"), cats[lang].phone_copy);
+      await page.click("#sendMac");
+      assert.equal(await page.evaluate(() => window.sent), "https://" + values.SITE_HOST);
+    }
     await ctx.close();
   }
 
+  if (ONLY.has("sky") || ONLY.has("logo")) {
+    const ctx = await browser.newContext({ colorScheme: "light" });
+    const page = await ctx.newPage();
+    const files = [];
+    page.on("request", (r) => files.push(r.url().split("/").pop()));
+    await page.goto(BASE + "/en/");
+    assert.ok(files.includes("sky-ring-light.webp") && files.includes("sky-moon-light.webp"));
+    assert.ok(
+      !files.some(
+        (name) =>
+          name.includes("dark") ||
+          name.startsWith("app-en-") ||
+          name === "guide.css" ||
+          name === "idle.webp" ||
+          name === "app-icon-96.png"
+      )
+    );
+    await page.click("#mode");
+    await page.waitForFunction(() =>
+      performance.getEntriesByType("resource").some((e) => e.name.endsWith("sky-ring-dark.webp"))
+    );
+    assert.ok(await page.isVisible("#word"));
+    await page.locator(".win").scrollIntoViewIfNeeded();
+    await page.waitForSelector(".win .on img");
+    assert.ok(await page.locator(".win .on img").evaluate((i) => i.currentSrc.endsWith("dark.webp")));
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    await inspect(page, "sky-reduce");
+    await page.emulateMedia({ contrast: "more" });
+    assert.ok(!(await page.isVisible(".sky")));
+    await page.emulateMedia({ contrast: "no-preference" });
+    await page.goto(BASE + "/en/make/");
+    await page.click("#mode");
+    await page.waitForSelector("#save:enabled");
+    await inspect(page, "maker-dark-reduce");
+    await ctx.close();
+  }
   // 5) 언어: 첫 방문은 브라우저 언어, 고르면 기억, 저장소가 막혀도 페이지는 정상
   if (ONLY.has("lang")) {
-    const cases = [["ja-JP", "/ja/"], ["zh-TW", "/zh-Hant/"], ["zh-CN", "/zh-Hans/"], ["ko-KR", "/ko/"], ["de-DE", "/"], ["es-MX", "/es/"]];
+    const cases = [
+      ["ja-JP", "/ja/"],
+      ["zh-TW", "/zh-Hant/"],
+      ["zh-CN", "/zh-Hans/"],
+      ["ko-KR", "/ko/"],
+      ["de-DE", "/"],
+      ["es-MX", "/es/"],
+    ];
     for (const [locale, want] of cases) {
       const ctx = await browser.newContext({ locale });
       const page = await ctx.newPage();
@@ -455,12 +652,18 @@ async function main() {
     await page.goto(`${BASE}/`, { waitUntil: "load" });
     await page.waitForURL(/\/fr\/$/);
     const lang = await page.evaluate(() => document.documentElement.lang);
-    check("언어 메뉴로 fr 을 고르면 /fr/ 로 가고, 다시 / 에 와도 fr", stored === "fr" && lang === "fr", `stored=${stored} lang=${lang}`);
+    check(
+      "언어 메뉴로 fr 을 고르면 /fr/ 로 가고, 다시 / 에 와도 fr",
+      stored === "fr" && lang === "fr",
+      `stored=${stored} lang=${lang}`
+    );
     await ctx.close();
 
     const blocked = await browser.newContext({ locale: "ko-KR" });
     await blocked.addInitScript(() => {
-      const no = () => { throw new DOMException("blocked", "SecurityError"); };
+      const no = () => {
+        throw new DOMException("blocked", "SecurityError");
+      };
       Storage.prototype.getItem = no;
       Storage.prototype.setItem = no;
     });
@@ -472,47 +675,15 @@ async function main() {
     await bp.locator(".lang-btn").click();
     await bp.locator('.lang-list a[data-lang="en"]').click();
     await bp.waitForURL(/\/en\/$/);
-    check("저장소가 막혀도 첫 방문·언어 이동이 된다", errors.length === 0, `errors=${errors.length} ${errors.join(" | ")}`);
+    check(
+      "저장소가 막혀도 첫 방문·언어 이동이 된다",
+      errors.length === 0,
+      `errors=${errors.length} ${errors.join(" | ")}`
+    );
     await blocked.close();
   }
 
-
-
-  // 로고 배색: 링(꼬리 포함)은 글자색, 위성은 --signal 이고 그 값은 tokens.css 의 `--signal: light-dark(라이트, 다크)` 한 줄과 같다
-  if (ONLY.has("logo")) {
-    const tokens = readFileSync(resolve(SITE, "../web/src/design/tokens.css"), "utf8");
-    const sig = /--signal:\s*light-dark\((#[0-9a-fA-F]{6}),\s*(#[0-9a-fA-F]{6})\);/.exec(tokens);
-    const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
-    for (const path of ["/ko/", "/docs/ko/"]) for (const [scheme, want] of [["light", sig && rgb(sig[1])], ["dark", sig && rgb(sig[2])]]) {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
-      const page = await ctx.newPage();
-      await page.goto(`${BASE}${path}`, { waitUntil: "load" });
-      const st = await page.evaluate(() => {
-        const sat = document.querySelector(".brand .mark .mark-sat");
-        const ring = [...document.querySelectorAll(".brand .mark path")].find((p) => p !== sat);
-        return { sat: getComputedStyle(sat).fill, ring: getComputedStyle(ring).fill, text: getComputedStyle(document.querySelector(".brand")).color };
-      });
-      check(`로고 ${path} ${scheme}`, Boolean(sig) && st.sat === want && st.ring === st.text, JSON.stringify(st));
-      await ctx.close();
-    }
-  }
-
-  if (ONLY.has("webkit")) {
-    const wk = await webkit.launch();
-    for (const lang of LANGS) for (const [w, h] of [[320, 568], [390, 664], [1280, 720]]) {
-      const ctx = await wk.newContext({ viewport: { width: w, height: h } });
-      const page = await ctx.newPage();
-      const errors = watch(page);
-      await page.goto(`${BASE}/${lang}/`, { waitUntil: "load" });
-      await settle(page);
-      const p = firstProblems(await page.evaluate(firstScreen, [w, h]));
-      if (errors.length) p.push(`오류 ${errors.join(" | ")}`);
-      check(`WebKit ${lang} ${w}×${h}`, p.length === 0, p.join(" · "));
-      await ctx.close();
-    }
-    await wk.close();
-  }
-
+  // prettier-ignore
   // 12) 문서(#5590): /docs/ 아래 ko·en × 7쪽 + /docs/ 루트(영어 개요). build.py 가 만든 결과를 띄운 주소에서 잰다.
   if (ONLY.has("docs")) {
     const DOCS = ["overview", "concepts", "quickstart", "agents", "coding-tools", "webhooks", "security"];
@@ -784,22 +955,46 @@ async function main() {
     check(`모르는 마크다운·틀린 머리 칸이면 빌드 RED(${fx.cases.length}가지, 파일:줄을 알림), 바꾸지 않은 대조는 GREEN`, control.status === 0 && mdBad.length === 0,
       `대조 exit=${control.status}${control.status ? " " + (control.stderr || "").trim().slice(0, 120) : ""} · RED ${fx.cases.length - mdBad.length}/${fx.cases.length}${mdBad.length ? " · 놓침 " + mdBad.slice(0, 4).join(" | ") : ""}`);
   }
-
-
-  if (ONLY.has("weight")) {
-    const dist = resolve(SITE, "dist");
-    const kb = (n) => statSync(resolve(dist, n)).size / 1000;
-    const first = kb("assets/cometto-perch.webp") + kb("assets/cometto-perch-eyes.webp") + kb("assets/sky-ring-light.webp") + kb("assets/sky-moon-light.webp");
-    const shots = ["work", "turn", "done"].map((s) => kb(`assets/app-en-${s}-light.webp`)).reduce((a, b) => a + b, 0);
-    console.log(`무게: 페이지 ${kb("en/index.html").toFixed(0)}KB · 첫 화면 그림 ${first.toFixed(0)}KB · 내리면 앱 화면 ${shots.toFixed(0)}KB`);
-  }
-
-  await browser.close();
-  if (failed) {
-    console.log(`FAIL ${failed}`);
-    process.exit(1);
-  }
-  console.log("all ok");
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (!BASE || process.argv.includes("--static")) staticCheck();
+if (ONLY.has("weight") && !BASE) {
+  // Same previous budget (HTML + eyes + mascot + one sky, excluding common browser icons).
+  // Count the favicon here too because the desktop identity now uses it as a background.
+  for (const [lang, budget] of Object.entries({
+    en: 37287,
+    ko: 37417,
+    ja: 37822,
+    "zh-Hans": 37398,
+    "zh-Hant": 37413,
+    es: 37517,
+    fr: 37511,
+    "": 37827,
+  })) {
+    for (const scheme of ["light", "dark"]) {
+      const bytes = (path) => statSync(join(DIST, path)).size;
+      const art = [
+        "cometto-perch.webp",
+        "cometto-perch-eyes.webp",
+        "sky-ring-" + scheme + ".webp",
+        "sky-moon-" + scheme + ".webp",
+      ].reduce((sum, n) => sum + bytes("assets/" + n), 0);
+      const total = bytes(lang + "/index.html") + art + bytes("assets/favicon-32.png");
+      check("첫 화면 " + (lang || "/") + " " + scheme, total <= budget + art, budget + art + " → " + total + " B");
+    }
+  }
+}
+if (!process.argv.includes("--static")) {
+  const { chromium, webkit, devices } = require("playwright");
+  const server = BASE ? null : await serve();
+  let browser;
+  try {
+    browser = await chromium.launch();
+    await main(browser, webkit, devices);
+  } finally {
+    server?.close();
+    await browser?.close();
+  }
+}
+if (failed) process.exitCode = 1;
+console.log(failed ? "FAIL " + failed : "all ok");

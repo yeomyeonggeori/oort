@@ -383,7 +383,8 @@ it("승인 종결은 카드·칩·인박스·문장이 같은 낱말이고 예�
 });
 
 it.each([
-  { name: "승인 직후(run 미수신)", status: "approved", state: "executing", word: "실행 중", chipKind: "working", chipWord: "작업 중" },
+  // 인박스만 「승인함」까지다: 끝난 일도 남는 자리라, 앱을 새로 켜서 실행 소식이 없으면 「실행 중」이 거짓이 된다(#8126).
+  { name: "승인 직후(run 미수신)", status: "approved", state: "executing", word: "실행 중", inboxWord: "승인함", chipKind: "working", chipWord: "작업 중" },
   { name: "승인 직후(대기 run)", status: "approved", phase: "awaiting_approval", state: "executing", word: "실행 중", chipKind: "working", chipWord: "작업 중" },
   { name: "실행 중", status: "approved", phase: "running", state: "executing", word: "실행 중", chipKind: "working", chipWord: "작업 중" },
   // 성공(「끝」)은 카드·인박스가 말하고 칩은 없다(#5382).
@@ -411,7 +412,7 @@ it.each([
   const chip = triggerChip([r ?? run({})], nameFor, T, { bundleFor: () => bundle });
   expect(card.state).toBe(row.state);
   expect(card.word).toBe(row.word);
-  expect(inbox.outcome).toBe(row.word);
+  expect(inbox.outcome).toBe("inboxWord" in row ? row.inboxWord : row.word);
   if (row.chipKind === null) expect(chip).toBeNull();
   else expect(chip).toMatchObject({ kind: row.chipKind, word: row.chipWord });
 });

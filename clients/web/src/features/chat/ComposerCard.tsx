@@ -4,6 +4,7 @@ import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { AttachButton } from "@/features/attachments/AttachmentTray";
 import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import {
   ScheduleSendMenu,
   type ScheduleSendMenuHandle,
@@ -11,6 +12,7 @@ import {
 } from "@/features/scheduled/ScheduleSendMenu";
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { warmOn } from "@/lib/lazyPart";
 
 // =============================================================================
 // 입력창의 카드 (#5324, owner 2026-11-05). 채널 입력창(`Composer`)과 스레드 패널 답글 입력창(`ThreadComposer`)이 **같은 카드**다.
@@ -32,6 +34,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
  */
 export const COMPOSER_TEXTAREA_CLASS =
   "tap-target composer-placeholder block w-full min-w-0 resize-none rounded-sm bg-transparent px-3 py-2 text-body leading-relaxed outline-none placeholder:text-ink-muted focus-visible:outline-none";
+
+const WARM_PICKER = warmOn(EmojiPickerDialog);
 
 /** 카드 안에서 누른 곳이 자기 액션을 가진 컨트롤(단추·첨부 카드)이 아니면 캐럿을 글 칸으로 돌려준다. */
 function focusInputUnlessControl(event: MouseEvent, inputRef: RefObject<HTMLTextAreaElement | null>) {
@@ -159,6 +163,7 @@ export function ComposerTools({
           aria-label={formatMessage("chat.composer.insertEmoticon")}
           data-testid={`${testIdPrefix}-emoji-trigger`}
           onClick={(event) => onOpenEmoji(event.currentTarget)}
+          {...WARM_PICKER}
         >
           <Smile aria-hidden="true" />
         </Button>

@@ -23,11 +23,12 @@ use momo_auth::{
     create_hosted_oauth_connection_in_tx, evaluate_personal_seat_scopes_and_read_tier,
     expire_stale_oauth_pending_in_tx, get_hosted_connection_in_tx, list_hosted_artifacts_in_tx,
     list_hosted_connections_in_tx, lock_hosted_connection_auth_mode_in_tx,
-    regenerate_pairing_in_tx, start_hosted_disconnect_in_tx, validate_artifact_evidence,
-    validate_artifact_seeds, validate_artifact_status, validate_channel_ids,
-    validate_hosted_scopes, HostedArtifact, HostedArtifactAck, HostedArtifactAcknowledgement,
-    HostedArtifactSeed, HostedConnection, HostedDisconnectCompletion, HostedDisconnectStart,
-    HostedDisconnectStarted, HostedMutation, Principal, QuickAddScopeError,
+    reconcile_hosted_connection_in_tx, regenerate_pairing_in_tx, start_hosted_disconnect_in_tx,
+    validate_artifact_evidence, validate_artifact_seeds, validate_artifact_status,
+    validate_channel_ids, validate_hosted_scopes, HostedArtifact, HostedArtifactAck,
+    HostedArtifactAcknowledgement, HostedArtifactSeed, HostedConnection,
+    HostedDisconnectCompletion, HostedDisconnectStart, HostedDisconnectStarted, HostedMutation,
+    Principal, QuickAddScopeError,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx::{self, Row};
@@ -336,18 +337,18 @@ async fn cadence_calls(
     }
 }
 
-/// The beat of one agent: derived from its admitted Agent Port calls, and only for an active
-/// connection (anything else is `unknown`, never a promise). The ONE place that rule lives. The
-/// routes also skip the read for an inactive connection (no wasted query), so a route-level test
-/// cannot tell the two apart: `an_inactive_connection_is_promised_no_beat_whatever_it_did` pins
-/// this check on its own.
+/// The beat of one agent: derived from its admitted Agent Port calls, and only for a connection
+/// that `comes` by itself: an active one that nothing wakes when it is called (ADR-0162 증보 22 WK9).
+/// Anything else is `unknown`, never a promise. The ONE place that rule lives. The routes also skip
+/// the read for the others (no wasted query), so a route-level test cannot tell the two apart:
+/// `an_inactive_connection_is_promised_no_beat_whatever_it_did` pins this check on its own.
 fn cadence_for(
     now: chrono::DateTime<chrono::Utc>,
-    active: bool,
+    comes: bool,
     calls: Option<&Vec<chrono::DateTime<chrono::Utc>>>,
     params: &momo_agent::CadenceParams,
 ) -> momo_agent::Cadence {
-    if !active {
+    if !comes {
         return momo_agent::Cadence::unknown();
     }
     momo_agent::derive_cadence(now, calls.map_or(&[][..], Vec::as_slice), params)
@@ -358,24 +359,30 @@ fn cadence_for(
 /// One read of `hosted_agent_liveness` for the whole page; the doorbell fact is the one
 /// `attach_doorbell` already put on the DTO (call it first), and "work waiting" is the
 /// claim's own predicate asked for one job — the same definition the queue position uses.
+///
+/// `wake_on`: wake addresses are open on this server. What something wakes when it is called is then said so (`wake`, ADR-0162
+/// 증보 22 WK9), and is promised no beat.
 pub(crate) async fn attach_liveness(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     dtos: &mut [HostedAgentConnectionDto],
     thresholds: &momo_agent::LivenessThresholds,
+    wake_on: bool,
 ) -> Result<(), momo_db::DbError> {
     let ids: Vec<Uuid> = dtos
         .iter()
         .filter_map(|dto| Uuid::parse_str(&dto.id).ok())
         .collect();
     let rows = momo_agent::load_liveness_rows_in_tx(conn, workspace_id, &ids).await?;
+    let woken = super::agent_wake::woken_in_tx(wake_on, conn, workspace_id, &ids).await?;
+    let is_woken = |id: &str| Uuid::parse_str(id).is_ok_and(|id| woken.contains_key(&id));
     let now = chrono::Utc::now();
     // ADR-0200 증보 6 (#4621): the beat. Who may be promised one is decided in `cadence_for` and
     // nowhere else, so the read below is for every agent on the page.
     let cadence_params = momo_agent::CadenceParams::default();
     let agent_ids: Vec<Uuid> = dtos
         .iter()
-        .filter(|dto| dto.status == "active")
+        .filter(|dto| dto.status == "active" && !is_woken(&dto.id))
         .filter_map(|dto| Uuid::parse_str(&dto.agent_member_id).ok())
         .collect();
     let calls = cadence_calls(conn, workspace_id, &agent_ids, now, &cadence_params).await?;
@@ -409,6 +416,7 @@ pub(crate) async fn attach_liveness(
             &doorbell,
             waiting_since,
             thresholds,
+            woken.contains_key(&id),
         );
         dto.liveness = Some(crate::dto::HostedLivenessDto {
             state: liveness.state.as_wire().to_string(),
@@ -422,10 +430,11 @@ pub(crate) async fn attach_liveness(
             oldest_waiting_at_ms: waiting_since.map(super::shared::epoch_ms),
             cadence: crate::dto::AgentCadenceDto::from(&cadence_for(
                 now,
-                active,
+                active && !woken.contains_key(&id),
                 calls.get(&agent),
                 &cadence_params,
             )),
+            wake: woken.get(&id).map(|woken| woken.to_managers()),
         });
     }
     Ok(())
@@ -647,25 +656,30 @@ pub(crate) async fn provision_hosted_agent_in_tx(
     Ok(Provisioned::Created(member, Box::new(issuance)))
 }
 
+struct OauthIdentity {
+    display_name: String,
+    handle: String,
+    product: Option<String>,
+}
+
 /// ADR-0162 증보 11 OA1 — the same dedicated paused identity as
 /// [`provision_hosted_agent_in_tx`], born beside a waiting `oauth` connection
 /// instead of a pairing challenge. One transaction supplied by the caller; no
 /// secret is minted, so there is none to return, store, audit or log.
-pub(crate) async fn provision_hosted_oauth_agent_in_tx(
+async fn provision_hosted_oauth_agent_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: uuid::Uuid,
     actor_member_id: uuid::Uuid,
     via_token_id: Option<uuid::Uuid>,
-    display_name: String,
-    handle: String,
+    identity: OauthIdentity,
     classification: momo_agent::AgentClassification,
 ) -> Result<Result<momo_auth::HostedOauthPendingIssuance, Provisioned>, momo_db::DbError> {
     let member = match provision_paused_identity_in_tx(
         conn,
         workspace_id,
         actor_member_id,
-        display_name,
-        handle,
+        identity.display_name,
+        identity.handle,
         None,
         classification,
     )
@@ -674,9 +688,14 @@ pub(crate) async fn provision_hosted_oauth_agent_in_tx(
         Ok(member) => member,
         Err(refused) => return Ok(Err(refused)),
     };
-    let issuance =
-        create_hosted_oauth_connection_in_tx(conn, workspace_id, member.id, actor_member_id)
-            .await?;
+    let issuance = create_hosted_oauth_connection_in_tx(
+        conn,
+        workspace_id,
+        member.id,
+        actor_member_id,
+        identity.product.as_deref(),
+    )
+    .await?;
     write_connection_created_audit(
         conn,
         workspace_id,
@@ -866,6 +885,9 @@ pub async fn create(
         if request.auth_mode != "static_bearer" {
             return Err(ApiError::bad_request("authMode must equal static_bearer"));
         }
+        if request.product.is_some() {
+            return Err(ApiError::bad_request("product requires oauth"));
+        }
         return create_personal_external(state, principal, workspace_id, request).await;
     }
     let actor_member_id = principal.member_id;
@@ -882,6 +904,13 @@ pub async fn create(
         .await,
     )?;
     let oauth = requested_oauth_mode(&request.auth_mode, &state.agent_port.config.oauth)?;
+    if let Some(product) = &request.product {
+        if !oauth || product != "dots" {
+            return Err(ApiError::bad_request(
+                "only dots with oauth accepts product",
+            ));
+        }
+    }
     let owner_only = requested_owner_only(&request)?;
     // ADR-0162 증보 11 OA1 opens the OAuth arm for the team connection only. A
     // subscription agent dials in from the owner's own device with a pairing
@@ -924,8 +953,11 @@ pub async fn create(
             workspace_id,
             actor_member_id,
             via_token_id,
-            display_name,
-            handle,
+            OauthIdentity {
+                display_name,
+                handle,
+                product: request.product,
+            },
             classification,
         )
         .await;
@@ -1014,8 +1046,7 @@ async fn create_oauth(
     workspace_id: Uuid,
     actor_member_id: Uuid,
     via_token_id: Option<Uuid>,
-    display_name: String,
-    handle: String,
+    identity: OauthIdentity,
     classification: momo_agent::AgentClassification,
 ) -> Result<Response, ApiError> {
     let issuance = settle_db(
@@ -1025,7 +1056,7 @@ async fn create_oauth(
                 if let Err(error) = require_admin(conn, workspace_id, actor_member_id).await? {
                     return Ok(Err(error));
                 }
-                if is_handle_banned_in_tx(conn, &handle).await? {
+                if is_handle_banned_in_tx(conn, &identity.handle).await? {
                     return Ok(Err(ApiError::forbidden(
                         "member is banned from this workspace",
                     )));
@@ -1035,8 +1066,7 @@ async fn create_oauth(
                     workspace_id,
                     actor_member_id,
                     via_token_id,
-                    display_name,
-                    handle,
+                    identity,
                     classification,
                 )
                 .await?
@@ -1082,6 +1112,44 @@ async fn create_oauth(
             authorization_expires_at_ms: issuance.authorization_expires_at_ms,
         },
     ))
+}
+
+/// The one refusal of somebody's own external agent while the workspace's switch R87 is off.
+pub(crate) fn personal_external_disabled() -> ApiError {
+    ApiError::coded(
+        StatusCode::FORBIDDEN,
+        momo_agent::teammate_call::CODE_PERSONAL_EXTERNAL_DISABLED,
+        "this workspace does not let members register their own external connections",
+    )
+}
+
+/// The row beside `hosted_agent.connection.created` that says whose own agent this is.
+pub(crate) async fn write_personal_registered_audit(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    agent_member_id: Uuid,
+    connection_id: Uuid,
+) -> Result<(), DbError> {
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.connection.personal_registered")
+            .by(owner_member_id)
+            .about(agent_member_id)
+            .target("hosted_agent_connection", connection_id)
+            .via_token(via_token_id)
+            .with_schema(
+                "momo.hosted_agent.connection.personal_registered.v1",
+                json!({
+                    "classification": "personal",
+                    "invocation": momo_agent::teammate_call::INVOCATION_SCOPE_OWNER_CHANNELS,
+                    "owner_member_id": owner_member_id,
+                }),
+            ),
+    )
+    .await?;
+    Ok(())
 }
 
 /// `POST …/hosted-agent-connections` with `invocationScope: "owner_channels"` (#6760).
@@ -1131,16 +1199,14 @@ async fn create_personal_external(
                 match active_workspace_role(conn, workspace_id, actor_member_id).await? {
                     Some(role) if role != momo_auth::WorkspaceRole::Guest => {}
                     _ => {
-                        return Ok(Err(ApiError::forbidden("non-guest workspace member required")))
+                        return Ok(Err(ApiError::forbidden(
+                            "non-guest workspace member required",
+                        )))
                     }
                 }
                 let settings = momo_settings::read_workspace_settings(conn, workspace_id).await?;
                 if !momo_settings::member_personal_hosted_connections_enabled(settings.as_ref()) {
-                    return Ok(Err(ApiError::coded(
-                        StatusCode::FORBIDDEN,
-                        momo_agent::teammate_call::CODE_PERSONAL_EXTERNAL_DISABLED,
-                        "this workspace does not let members register their own external connections",
-                    )));
+                    return Ok(Err(personal_external_disabled()));
                 }
                 if is_handle_banned_in_tx(conn, &handle).await? {
                     return Ok(Err(ApiError::forbidden(
@@ -1168,9 +1234,7 @@ async fn create_personal_external(
                         )
                         .await?
                         {
-                            return Err(momo_db::DbError::from(
-                                momo_db::sqlx::Error::RowNotFound,
-                            ));
+                            return Err(momo_db::DbError::from(momo_db::sqlx::Error::RowNotFound));
                         }
                         *issuance
                     }
@@ -1182,21 +1246,13 @@ async fn create_personal_external(
                     }
                     Provisioned::Rejected(error) => return Ok(Err(error)),
                 };
-                write_audit(
+                write_personal_registered_audit(
                     conn,
-                    &AuditEntry::new(workspace_id, "hosted_agent.connection.personal_registered")
-                        .by(actor_member_id)
-                        .about(issuance.connection.agent_member_id)
-                        .target("hosted_agent_connection", issuance.connection.id)
-                        .via_token(via_token_id)
-                        .with_schema(
-                            "momo.hosted_agent.connection.personal_registered.v1",
-                            json!({
-                                "classification": "personal",
-                                "invocation": momo_agent::teammate_call::INVOCATION_SCOPE_OWNER_CHANNELS,
-                                "owner_member_id": actor_member_id,
-                            }),
-                        ),
+                    workspace_id,
+                    actor_member_id,
+                    via_token_id,
+                    issuance.connection.agent_member_id,
+                    issuance.connection.id,
                 )
                 .await?;
                 Ok(Ok(issuance))
@@ -1589,10 +1645,11 @@ pub async fn get_connection_teammate_calls(
     })))
 }
 
-/// The `readTier` the two teammate-call reads say for one seat (#7085): the floor the Agent Port
-/// reads enforce there ([`crate::routes::agent_port_tools::agent_port_floor_in_tx`] — the same
-/// judgment, the same access-layer switch), in tier words.
-async fn said_read_tier_in_tx(
+/// The `readTier` the two teammate-call reads and an approving seat (ADR-0162 증보 20) say for one
+/// seat (#7085): the floor the Agent Port reads enforce there
+/// ([`crate::routes::agent_port_tools::agent_port_floor_in_tx`] — the same judgment, the same
+/// access-layer switch), in tier words.
+pub(crate) async fn said_read_tier_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
@@ -1617,6 +1674,81 @@ const SEAT_REQUEST_CARD_PENDING_BODY: &str =
 const SEAT_REQUEST_CARD_WITHDRAWN_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청을 거뒀어요.";
 const SEAT_REQUEST_CARD_APPROVED_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청이 승인됐어요.";
 const SEAT_REQUEST_CARD_DECLINED_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청이 거부됐어요.";
+
+/// Ask for a seat of somebody's own agent in one channel (R91): the pending row and, when it is new, the one card in that
+/// channel and its audit row. `actor` is the connection's owner. Whoever asks by the route and an agent that came in by its
+/// maker's own invite (ADR-0162 증보 18, #8092) leave the same words.
+pub(crate) async fn raise_seat_request_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    channel_id: Uuid,
+    actor: Uuid,
+    via_token_id: Option<Uuid>,
+) -> Result<momo_agent::teammate_call::SeatRequestOutcome, DbError> {
+    use momo_agent::teammate_call::SeatRequestOutcome;
+    let outcome = momo_agent::teammate_call::request_seat_in_tx(
+        conn,
+        workspace_id,
+        connection_id,
+        channel_id,
+        actor,
+    )
+    .await?;
+    let SeatRequestOutcome::Created { id, has_guests } = outcome else {
+        return Ok(outcome);
+    };
+    // The request above locked this row, so it is there.
+    let agent_member_id = get_hosted_connection_in_tx(conn, workspace_id, connection_id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?
+        .agent_member_id;
+    momo_messaging::send_thread_notice_in_tx(
+        conn,
+        workspace_id,
+        momo_messaging::NewMessage {
+            channel_id,
+            author_member_id: actor,
+            message_type: momo_messaging::MessageType::System,
+            body: Some(SEAT_REQUEST_CARD_PENDING_BODY.to_string()),
+            props: json!({
+                "source": SEAT_REQUEST_CARD_SOURCE,
+                "seat_request_id": id,
+                "connection_id": connection_id,
+                "agent_member_id": agent_member_id,
+                "requested_by_member_id": actor,
+                "has_guests": has_guests,
+                "status": momo_agent::teammate_call::SEAT_REQUEST_STATUS_PENDING,
+                "decided_at": serde_json::Value::Null,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: Some(id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.seat.requested")
+            .by(actor)
+            .about(agent_member_id)
+            .target("hosted_agent_connection", connection_id)
+            .via_token(via_token_id)
+            .with_schema(
+                "momo.hosted_agent.seat_request.v1",
+                json!({
+                    "seat_request_id": id,
+                    "channel_id": channel_id,
+                    "has_guests": has_guests,
+                }),
+            ),
+    )
+    .await?;
+    Ok(outcome)
+}
 
 /// `POST /v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests` (#6760,
 /// ADR-0162 증보 13 PX2 · ADR-0229 R91).
@@ -1652,70 +1784,24 @@ pub async fn request_seat(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 use momo_agent::teammate_call::SeatRequestOutcome;
-                match momo_agent::teammate_call::request_seat_in_tx(
+                match raise_seat_request_in_tx(
                     conn,
                     workspace_id,
                     connection_id,
                     channel_id,
                     actor,
+                    via_token_id,
                 )
                 .await?
                 {
                     SeatRequestOutcome::Created { id, has_guests } => {
-                        let Some(row) =
-                            get_hosted_connection_in_tx(conn, workspace_id, connection_id).await?
-                        else {
-                            return Ok(Err(ApiError::not_found("hosted connection not found")));
-                        };
-                        momo_messaging::send_thread_notice_in_tx(
-                            conn,
-                            workspace_id,
-                            momo_messaging::NewMessage {
-                                channel_id,
-                                author_member_id: actor,
-                                message_type: momo_messaging::MessageType::System,
-                                body: Some(SEAT_REQUEST_CARD_PENDING_BODY.to_string()),
-                                props: json!({
-                                    "source": SEAT_REQUEST_CARD_SOURCE,
-                                    "seat_request_id": id,
-                                    "connection_id": connection_id,
-                                    "agent_member_id": row.agent_member_id,
-                                    "requested_by_member_id": actor,
-                                    "has_guests": has_guests,
-                                    "status": momo_agent::teammate_call::SEAT_REQUEST_STATUS_PENDING,
-                                    "decided_at": serde_json::Value::Null,
-                                }),
-                                root_id: None,
-                                reply_to_id: None,
-                                client_msg_id: Some(id),
-                                run_id: None,
-                                hlc_ts: None,
-                                hlc_count: None,
-                            },
-                        )
-                        .await?;
-                        write_audit(
-                            conn,
-                            &AuditEntry::new(workspace_id, "hosted_agent.seat.requested")
-                                .by(actor)
-                                .about(row.agent_member_id)
-                                .target("hosted_agent_connection", connection_id)
-                                .via_token(via_token_id)
-                                .with_schema(
-                                    "momo.hosted_agent.seat_request.v1",
-                                    json!({
-                                        "seat_request_id": id,
-                                        "channel_id": channel_id,
-                                        "has_guests": has_guests,
-                                    }),
-                                ),
-                        )
-                        .await?;
                         Ok(Ok((StatusCode::CREATED, id, Some(has_guests))))
                     }
                     SeatRequestOutcome::AlreadyPending { id } => Ok(Ok((StatusCode::OK, id, None))),
                     SeatRequestOutcome::NotOwner | SeatRequestOutcome::ChannelNotEligible => {
-                        Ok(Err(ApiError::not_found("hosted connection or channel not found")))
+                        Ok(Err(ApiError::not_found(
+                            "hosted connection or channel not found",
+                        )))
                     }
                     SeatRequestOutcome::AlreadySeated => Ok(Err(ApiError::new(
                         StatusCode::CONFLICT,
@@ -2529,6 +2615,7 @@ pub async fn list(
     let doorbell_enabled = state.webhook.doorbell_enabled;
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
     let liveness_thresholds = crate::config::liveness_thresholds();
+    let wake_on = state.agent_wake.is_some();
     // ADR-0162 증보 11 OA1 · P2: the one cell that tells the admin screen whether
     // to offer the OAuth arm. Absent — not `false` — while the switch is off, so
     // a disabled server's list is byte for byte what it was. A server setting,
@@ -2587,7 +2674,8 @@ pub async fn list(
                     })
                     .collect();
                 attach_invocation_scopes(conn, workspace_id, &mut dtos, claude_enabled).await?;
-                attach_liveness(conn, workspace_id, &mut dtos, &liveness_thresholds).await?;
+                let thresholds = &liveness_thresholds;
+                attach_liveness(conn, workspace_id, &mut dtos, thresholds, wake_on).await?;
                 Ok(Ok((dtos, caller_is_admin)))
             })
         })
@@ -2611,6 +2699,7 @@ pub async fn get(
     let doorbell_enabled = state.webhook.doorbell_enabled;
     let claude_enabled = state.agent_port.config.claude_subscription_agents_enabled;
     let liveness_thresholds = crate::config::liveness_thresholds();
+    let wake_on = state.agent_wake.is_some();
     let (connection, artifacts) = settle_db(
         "hosted_agent_connections.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -2642,7 +2731,8 @@ pub async fn get(
                 let mut projected = [attach_doorbell(dto(row), doorbell)];
                 attach_invocation_scopes(conn, workspace_id, &mut projected, claude_enabled)
                     .await?;
-                attach_liveness(conn, workspace_id, &mut projected, &liveness_thresholds).await?;
+                let thresholds = &liveness_thresholds;
+                attach_liveness(conn, workspace_id, &mut projected, thresholds, wake_on).await?;
                 let [projected] = projected;
                 Ok(Ok((projected, artifacts)))
             })
@@ -2676,6 +2766,7 @@ pub async fn agent_liveness(
     let doorbell_enabled = state.webhook.doorbell_enabled;
     let thresholds = crate::config::liveness_thresholds();
     let cadence_params = momo_agent::CadenceParams::default();
+    let wake_on = state.agent_wake.is_some();
     let dto = settle_db(
         "hosted_agent_connections.agent_liveness",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -2727,6 +2818,10 @@ pub async fn agent_liveness(
                 } else {
                     None
                 };
+                let ids = [connection_id];
+                let woken = super::agent_wake::woken_in_tx(wake_on, conn, workspace_id, &ids)
+                    .await?
+                    .remove(&connection_id);
                 let fact = momo_agent::DoorbellFact {
                     last_fired_at: doorbell.as_ref().and_then(|bell| bell.last_fired_at),
                     last_status: doorbell.and_then(|bell| bell.last_status),
@@ -2738,20 +2833,23 @@ pub async fn agent_liveness(
                     &fact,
                     waiting_since,
                     &thresholds,
+                    woken.is_some(),
                 );
                 // ADR-0200 증보 6 (#4621): the beat, from the agent's admitted Agent Port calls.
                 // `cadence_for` alone decides whether this connection may be promised one.
-                let calls = if active {
+                let comes = active && woken.is_none();
+                let calls = if comes {
                     cadence_calls(conn, workspace_id, &[agent_id], now, &cadence_params).await?
                 } else {
                     std::collections::HashMap::new()
                 };
-                let cadence = cadence_for(now, active, calls.get(&agent_id), &cadence_params);
+                let cadence = cadence_for(now, comes, calls.get(&agent_id), &cadence_params);
                 Ok(Ok(AgentLivenessDto {
                     agent_member_id: agent_id.to_string(),
                     state: liveness.state.as_wire().to_string(),
                     last_signal_at_ms: liveness.last_signal_at.map(super::shared::epoch_ms),
                     cadence: crate::dto::AgentCadenceDto::from(&cadence),
+                    wake: woken.map(|woken| woken.to_members()),
                 }))
             })
         })
@@ -2774,18 +2872,7 @@ async fn settle_disconnect_started_in_tx(
     trigger: &str,
 ) -> Result<(), momo_db::DbError> {
     let agent_member_id = started.connection.agent_member_id;
-    let suppression =
-        momo_outbox::suppress_hosted_agent_jobs_in_tx(conn, workspace_id, agent_member_id)
-            .await
-            .map_err(momo_db::DbError::from)?;
-    // ADR-0200 증보 8 L3 (#6067): a lease handed back (or a job closed) — the eye of a run no
-    // longer taken comes off, in this tx.
-    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
-        conn,
-        workspace_id,
-        agent_member_id,
-    )
-    .await?;
+    let suppression = take_back_agent_work_in_tx(conn, workspace_id, agent_member_id).await?;
     write_audit(
         conn,
         &AuditEntry::new(workspace_id, "hosted_agent.connection.disconnect_started")
@@ -2807,6 +2894,76 @@ async fn settle_disconnect_started_in_tx(
     )
     .await?;
     Ok(())
+}
+
+/// The work already handed out to an agent that is no longer connected: jobs suppressed, leases
+/// released, and the eye of a run no longer taken off (ADR-0200 증보 8 L3, #6067).
+async fn take_back_agent_work_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<momo_outbox::HostedWorkSuppression, momo_db::DbError> {
+    let suppression =
+        momo_outbox::suppress_hosted_agent_jobs_in_tx(conn, workspace_id, agent_member_id)
+            .await
+            .map_err(momo_db::DbError::from)?;
+    momo_messaging::status_reaction::on_agent_jobs_released_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+    )
+    .await?;
+    Ok(suppression)
+}
+
+/// End an `active` connection that stands on nothing any more, by nobody's hand (HAP-E6): its host
+/// revoked the sign-in (`host_revoked`), or a call came in on a credential that is no longer good
+/// (`credential_invalidated`). The same end as a disconnect start, in the caller's transaction, with
+/// `trigger` in the one audit row.
+///
+/// The event subscription goes first: the change of state takes its row away, and with it the name of
+/// the host its last line has to say ([`end_event_subscription_in_tx`]).
+///
+/// Returns how many live credentials were revoked. `None`: the connection was not `active`, and it is
+/// left as it was.
+pub(crate) async fn end_fallen_connection_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    trigger: &str,
+) -> Result<Option<u64>, momo_db::DbError> {
+    end_event_subscription_in_tx(
+        conn,
+        workspace_id,
+        connection_id,
+        EndReason::GrantRevoked,
+        None,
+    )
+    .await?;
+    let Some(ended) = reconcile_hosted_connection_in_tx(conn, workspace_id, connection_id)
+        .await
+        .map_err(momo_db::DbError::from)?
+    else {
+        return Ok(None);
+    };
+    let suppression = take_back_agent_work_in_tx(conn, workspace_id, ended.agent_member_id).await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.connection.disconnect_started")
+            .about(ended.agent_member_id)
+            .target("hosted_agent_connection", connection_id)
+            .with_schema(
+                "momo.hosted_agent.connection.disconnect_started.v1",
+                json!({
+                    "status": "cleanup_pending",
+                    "suppressed_job_count": suppression.suppressed_jobs,
+                    "released_lease_count": suppression.released_leases,
+                    "trigger": trigger
+                }),
+            ),
+    )
+    .await?;
+    Ok(Some(ended.revoked_credential_count))
 }
 
 /// Why a personal external connection's owner stopped being an active non-guest member
@@ -3793,6 +3950,7 @@ mod tests {
             CreateHostedAgentConnectionRequest {
                 display_name: "테스트".into(),
                 handle: "test-agent".into(),
+                product: None,
                 auth_mode: "static_bearer".into(),
                 invocation_scope: scope.map(str::to_string),
                 subscription_harness: harness.map(str::to_string),

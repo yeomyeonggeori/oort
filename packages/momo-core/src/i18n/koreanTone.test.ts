@@ -63,7 +63,7 @@ describe("한국어 사전의 말투와 낱말", () => {
 
   it("안에서만 쓰는 말이 없다", async () => {
     const hits = (await koreanTexts()).flatMap(([key, text]) => [
-      ...findLegacyTerms(text).map((term) => `${key}: ${term.old} → ${term.next}`),
+      ...findLegacyTerms(text, key).map((term) => `${key}: ${term.old} → ${term.next}`),
       ...Object.keys(INSIDE_WORDS)
         .filter((word) => text.includes(word))
         .map((word) => `${key}: ${word} → ${INSIDE_WORDS[word]}`),

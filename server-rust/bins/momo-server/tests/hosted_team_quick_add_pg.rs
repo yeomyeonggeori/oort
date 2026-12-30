@@ -96,6 +96,7 @@ impl World {
             ..Default::default()
         })
         .with_channel_access_layer_enabled(knobs.channel_access_layer_enabled)
+        .with_team_agent_archive_enabled(true)
         .with_hosted_quick_add_enabled(knobs.hosted_quick_add_enabled)
         .with_hosted_quick_add_preview_key(knobs.preview_key);
         let base = serve_state_with_connect_info(state).await;
@@ -233,6 +234,66 @@ impl World {
         }
     }
 
+    /// A team connection whose host signed in: an access token for half an hour and a refresh token for
+    /// thirty days, in the shape the code exchange leaves them.
+    async fn signed_in_connection(&self, creator: Uuid, name: &str) -> HostedSeed {
+        let seed = self
+            .team_connection(creator, name, DEFAULT_TEAM_SCOPES, &[])
+            .await;
+        let (ws, agent, conn) = (self.ws, seed.agent_id, seed.connection_id);
+        let (access, request) = (Uuid::new_v4(), Uuid::new_v4());
+        let scopes = format!("'{{{}}}'::text[]", DEFAULT_TEAM_SCOPES.join(","));
+        let token = |id: Uuid, class: &str, life: &str| {
+            format!(
+                "INSERT INTO token (id, workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+                                    credential_class, hosted_connection_id, audience, expires_at, \
+                                    oauth_client_id, oauth_request_id) \
+                   VALUES ('{id}', '{ws}', 'agent_bearer', '{agent}', digest('{id}', 'sha256'), {scopes}, \
+                           'hosted agent port', '{class}', '{conn}', '/v1/mcp/agent-port', \
+                           now() + interval '{life}', 'qa-client', '{request}');"
+            )
+        };
+        sqlx::raw_sql(&format!(
+            "UPDATE token SET revoked_at = now() WHERE id = '{old}'; \
+             UPDATE hosted_agent_connection SET auth_mode = 'oauth', pairing_consumed_at = NULL \
+              WHERE id = '{conn}'; \
+             INSERT INTO hosted_oauth_authorization_request (id, workspace_id, hosted_connection_id, \
+                 agent_member_id, request_nonce, client_id, redirect_uri, resource, requested_scopes, \
+                 approved_scopes, code_challenge, code_challenge_method, status, decided_by, code_hash, \
+                 code_expires_at) \
+               VALUES ('{request}', '{ws}', '{conn}', '{agent}', '{request}', 'qa-client', \
+                       'https://client.example/callback', '/v1/mcp/agent-port', {scopes}, {scopes}, \
+                       repeat('c', 43), 'S256', 'approved', '{creator}', digest('{request}', 'sha256'), \
+                       now() + interval '10 minutes'); \
+             {access_row} {refresh_row} \
+             UPDATE hosted_agent_connection SET active_token_id = '{access}' WHERE id = '{conn}';",
+            old = seed.token_id,
+            access_row = token(access, "hosted_oauth_access", "30 minutes"),
+            refresh_row = token(Uuid::new_v4(), "hosted_oauth_refresh", "30 days"),
+        ))
+        .execute(&self.su)
+        .await
+        .expect("the host signs in");
+        HostedSeed {
+            token_id: access,
+            ..seed
+        }
+    }
+
+    /// The credential of `class` is a minute past its end, as if the clock had been turned.
+    async fn pass_the_end(&self, seed: &HostedSeed, class: &str) {
+        let moved = sqlx::query(
+            "UPDATE token SET expires_at = now() - interval '1 minute' \
+              WHERE hosted_connection_id = $1 AND credential_class = $2",
+        )
+        .bind(seed.connection_id)
+        .bind(class)
+        .execute(&self.su)
+        .await
+        .expect("turn the clock");
+        assert_eq!(moved.rows_affected(), 1, "{class}");
+    }
+
     async fn personal_connection(&self, owner: Uuid, name: &str) -> HostedSeed {
         let (ws, agent, conn, tok) = (self.ws, Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
         sqlx::raw_sql(&format!(
@@ -328,6 +389,16 @@ impl World {
             .await
             .expect("count query")
     }
+}
+
+/// The preview token of one connection in the list, when it is listed.
+fn preview_of(body: &Value, seed: &HostedSeed) -> Option<Value> {
+    body["candidates"]
+        .as_array()
+        .expect("candidates")
+        .iter()
+        .find(|candidate| candidate["connectionId"] == seed.connection_id.to_string())
+        .map(|candidate| candidate["previewToken"].clone())
 }
 
 fn error_code(body: &Value) -> Option<&str> {
@@ -599,6 +670,154 @@ async fn qa_t2_t3_switches_channel_exclusions_and_connection_readiness() {
         .await,
         0
     );
+}
+
+/// QA-T3 (ADR-0162 증보 21 DP2): a host that signed in and rests past its access token is attached, so
+/// it is listed, one press seats it, and a call in that channel queues its work. With the refresh token
+/// past its end too it is neither listed nor taken, also by a preview that was read while it was. RED:
+/// the access token's own end, by hand, in the list (0 candidates) or in the confirmation (409).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB with hosted_quick_add_preview_consumption"]
+async fn qa_t3_a_host_that_rests_past_its_access_token_is_listed_seated_and_called() {
+    let _guard = test_lock().await;
+    let w = World::boot(ServerKnobs::default()).await;
+    let admin = w.human("Admin", "owner").await;
+    let ch = w.channel("rest", "public", true, false).await;
+    w.seat(ch, admin.id, "member").await;
+    let resting = w.signed_in_connection(admin.id, "Resting").await;
+    let gone = w.signed_in_connection(admin.id, "Gone").await;
+    for seed in [&resting, &gone] {
+        w.pass_the_end(seed, "hosted_oauth_access").await;
+    }
+
+    let (st, _, body) = w.get_addable(&admin.token, ch).await;
+    assert_eq!(st, 200, "{body}");
+    let while_it_rested = preview_of(&body, &gone).expect("resting, so listed");
+
+    w.pass_the_end(&gone, "hosted_oauth_refresh").await;
+    let (_, _, body) = w.get_addable(&admin.token, ch).await;
+    assert_eq!(
+        preview_of(&body, &gone),
+        None,
+        "nothing left to renew: {body}"
+    );
+    let (st, _, refused) = w
+        .post_approve(
+            &admin.token,
+            ch,
+            gone.connection_id,
+            json!({"previewToken": while_it_rested}),
+        )
+        .await;
+    assert_eq!(
+        (st, error_code(&refused)),
+        (409, Some(CODE_CONNECTION_NOT_READY))
+    );
+
+    let preview = preview_of(&body, &resting).expect("still listed");
+    let (st, _, seated) = w
+        .post_approve(
+            &admin.token,
+            ch,
+            resting.connection_id,
+            json!({"previewToken": preview}),
+        )
+        .await;
+    assert_eq!(st, 200, "{seated}");
+    let handle: String = sqlx::query_scalar("SELECT handle FROM member WHERE id = $1")
+        .bind(resting.agent_id)
+        .fetch_one(&w.su)
+        .await
+        .expect("handle");
+    let sent = w
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{}/channels/{ch}/messages",
+            w.base, w.ws
+        ))
+        .bearer_auth(&admin.token)
+        .json(&json!({"clientMsgId": Uuid::new_v4(), "body": format!("@{handle} 정리해 주세요")}))
+        .send()
+        .await
+        .expect("send");
+    assert!(sent.status().is_success(), "{}", sent.status());
+    assert_eq!(
+        w.count_sql(&format!(
+            "SELECT count(*) FROM outbox WHERE workspace_id = '{}' AND kind = 'agent_job' \
+                AND partition_key = '{}'",
+            w.ws, resting.agent_id
+        ))
+        .await,
+        1,
+        "the call is queued for it"
+    );
+}
+
+/// QA-T3 (증보 17 QA1 ②): an archived agent's connection stays attached while its host rests, and the
+/// agent is neither listed nor seated, also by a preview that was read before the archive. Restored, it is
+/// both again. RED: either archive clause, the list's or `WideningTarget::is_ready`'s.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a migrated pg18 DB with hosted_quick_add_preview_consumption"]
+async fn qa_t3_an_archived_agent_is_neither_listed_nor_seated_until_it_is_restored() {
+    let _guard = test_lock().await;
+    let w = World::boot(ServerKnobs::default()).await;
+    let admin = w.human("Admin", "owner").await;
+    let ch = w.channel("archive", "public", true, false).await;
+    w.seat(ch, admin.id, "member").await;
+    let seed = w.signed_in_connection(admin.id, "Archived").await;
+    w.pass_the_end(&seed, "hosted_oauth_access").await;
+    let turn = |to: &'static str| {
+        let (w, admin, seed) = (&w, &admin, &seed);
+        async move {
+            let answer = w
+                .http
+                .post(format!(
+                    "{}/v1/workspaces/{}/agents/{}/{to}",
+                    w.base, w.ws, seed.agent_id
+                ))
+                .bearer_auth(&admin.token)
+                .send()
+                .await
+                .expect(to);
+            assert_eq!(answer.status().as_u16(), 200, "{to}");
+        }
+    };
+    let press = |preview: Value| {
+        let (w, admin, seed) = (&w, &admin, &seed);
+        async move {
+            let (st, _, body) = w
+                .post_approve(
+                    &admin.token,
+                    ch,
+                    seed.connection_id,
+                    json!({"previewToken": preview}),
+                )
+                .await;
+            (st, error_code(&body).map(str::to_string))
+        }
+    };
+    let seats = format!(
+        "SELECT (SELECT count(*) FROM membership WHERE member_id = '{}') \
+              + (SELECT cardinality(approved_channel_ids) FROM hosted_agent_connection WHERE id = '{}')",
+        seed.agent_id, seed.connection_id
+    );
+
+    let (_, _, body) = w.get_addable(&admin.token, ch).await;
+    let before = preview_of(&body, &seed).expect("working, so listed");
+    turn("archive").await;
+    let (_, _, body) = w.get_addable(&admin.token, ch).await;
+    assert_eq!(
+        (preview_of(&body, &seed).is_some(), press(before).await),
+        (false, (409, Some(CODE_CONNECTION_NOT_READY.to_string()))),
+        "{body}"
+    );
+    assert_eq!(w.count_sql(&seats).await, 0, "no seat and no approval");
+
+    turn("restore").await;
+    let (_, _, body) = w.get_addable(&admin.token, ch).await;
+    let again = preview_of(&body, &seed).expect("restored, so listed");
+    assert_eq!(press(again).await, (200, None));
+    assert_eq!(w.count_sql(&seats).await, 2, "one seat and its approval");
 }
 
 #[tokio::test]
@@ -1325,14 +1544,17 @@ async fn qa_t11_t12_t13_closed_body_v82_and_d13_boundary() {
         );
     }
 
-    // QA-T12 (ADR-0186 V8-2): ordinary POST .../members does NOT widen approved_channel_ids
+    // QA-T12 (ADR-0186 V8-2, narrowed by ADR-0162 증보 20 SY2): an ordinary POST .../members by an
+    // administrator who could not approve there seats the agent and does NOT widen approved_channel_ids.
+    // By one who could, it does: `agent_invites_pg::seat_is_approval_8092`.
+    let outside_admin = w.human("OutsideAdmin", "admin").await;
     let add_resp = w
         .http
         .post(format!(
             "{}/v1/workspaces/{}/channels/{priv_ch}/members",
             w.base, w.ws
         ))
-        .bearer_auth(&admin.token)
+        .bearer_auth(&outside_admin.token)
         .json(&json!({"memberId": team.agent_id}))
         .send()
         .await

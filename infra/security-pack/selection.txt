@@ -6,9 +6,14 @@
 tenant-isolation momo-db conformance_pg
 tenant-isolation momo-db tenant_catalog_pg
 tenant-isolation momo-db moderation_intake_pg
+tenant-isolation momo-db member_block_pg
 tenant-isolation momo-server moderation_reports_pg
 tenant-isolation momo-server moderation_desk_pg
 tenant-isolation momo-server moderation_cases_pg
+tenant-isolation momo-server member_blocks_pg
+tenant-isolation momo-server dm_unavailable_pg
+tenant-isolation momo-server dm_unavailable_lines_pg
+tenant-isolation momo-server dm_unavailable_quiet_pg
 tenant-isolation momo-server http_smoke_pg
 tenant-isolation momo-server scheduled_message_boot_pg
 tenant-isolation momo-server search_scope_conformance_pg
@@ -41,6 +46,7 @@ tenant-isolation momo-server mem_proposal_evidence_shared_pg
 tenant-isolation momo-server agent_read_origin_pg
 tenant-isolation momo-server message_ref_origin_pg
 tenant-isolation momo-agent-worker team_ai_tools_conformance_pg
+tenant-isolation momo-agent-worker team_ai_conversation_pg
 tenant-isolation momo-agent-worker worker_read_tier_pg
 auth momo-server claim_conformance_pg
 auth momo-server default_identity_seat_pg

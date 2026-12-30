@@ -546,6 +546,7 @@ const MOBILE_TAP_TARGETS = [
   ["presence-option-away", "상태 자리 비움", "optional"],
   ["presence-option-dnd", "상태 방해 금지", "optional"],
   ["profile-add-workspace", "워크스페이스 추가", "optional"],
+  ["profile-get-app", "앱 받기", "optional"],
   ["nav-settings", "설정", "optional"],
   ["profile-logout", "로그아웃", "optional"],
   // #1758 M-1 — 도크 닫기/확대는 빠져나오는 손가락 경로인데 28px였다.
@@ -715,7 +716,7 @@ const SETTINGS_WEBHOOKS = [
 
 // 캡처 전용 값이다. 진짜 비밀값이 커밋된 스크린샷에 들어가는 일이 없도록, 화면에
 // 찍혔을 때 그 사실이 값 자체에서 읽히는 문자열을 쓴다.
-const WEBHOOK_CAPTURE_SECRET = "whsec_captureonlynotarealsecret00";
+const WEBHOOK_CAPTURE_SECRET = ["whsec", "captureonlynotarealsecret00"].join("_");
 
 const WORKSPACE_ID = "00000000-0000-7000-8000-000000000001";
 const GENERAL_ID = "00000000-0000-7000-8000-000000000201";

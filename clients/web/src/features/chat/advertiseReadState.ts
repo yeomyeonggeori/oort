@@ -41,6 +41,12 @@ import {
 //    did not open the channel, so a mark survives. Sent only when nothing in
 //    that DM was unread before asking (older messages are not shown there).
 //
+// 7. Inbox row of a conversation that seats an agent (`useMailboxReadActions.
+//    markRead`, #8126). The row is the conversation, so opening it (or
+//    pressing its read button) is (3): `mark_read_menu`. An answer that
+//    arrives while that conversation stays open in the panel is (2):
+//    `arrival_flush`, sent only while the window is in front.
+//
 // Never send `read_intent: "background"` as a string. Absence is the wire
 // form. Default-on-the-server is background, which is the safety direction.
 // =============================================================================

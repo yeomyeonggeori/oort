@@ -30,6 +30,8 @@
 use std::collections::BTreeSet;
 
 use momo_db::DbError;
+use momo_outbox::{emit_outbox_batch, OutboxKind};
+use momo_wire::payload::BroadcastPayload;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Row};
@@ -38,8 +40,63 @@ use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 use uuid::Uuid;
 
 use crate::channel::ChannelKind;
+use crate::dm_door::{dm_unavailable_in_tx, may_not_gather_in_tx, DmWriter};
 use crate::identity::WorkspaceRole;
-use crate::message::{send_message_in_tx, MessageType, NewMessage};
+use crate::message::{send_line_or_skip_in_tx, send_message_in_tx, MessageType, NewMessage};
+use crate::read_state::read_state_channel;
+
+/// ADR-0124 D11: call once after the transaction's last seat change. ANY and membership_uniq
+/// yield one row per (room, person) even when several changes name the same room.
+/// The seats are read, not locked: a group leave holds `channel_seq` and a workspace departure
+/// does not, so two of them locking each other's seat would wait in a circle. The frame names
+/// the conversation only, so someone leaving at the same moment learns nothing from it.
+pub async fn emit_dm_members_changed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_ids: &[Uuid],
+) -> Result<(), DbError> {
+    if channel_ids.is_empty() {
+        return Ok(());
+    }
+    let recipients: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT ms.channel_id, ms.member_id \
+           FROM membership ms \
+           JOIN channel c ON c.workspace_id = ms.workspace_id AND c.id = ms.channel_id \
+           JOIN member m ON m.workspace_id = ms.workspace_id AND m.id = ms.member_id \
+          WHERE ms.workspace_id = $1 AND ms.channel_id = ANY($2) AND ms.left_at IS NULL \
+            AND c.kind = 'dm' AND c.archived_at IS NULL \
+            AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
+          ORDER BY ms.channel_id, ms.member_id",
+    )
+    .bind(workspace_id)
+    .bind(channel_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let frames = recipients
+        .into_iter()
+        .map(|(room, member)| {
+            let frame = BroadcastPayload {
+                channel: read_state_channel(member),
+                data: json!({
+                    "type": "dm.members.changed",
+                    "payload": {"channel_id": room.to_string().to_uppercase()},
+                }),
+                version: None,
+                idempotency_key: Some(Uuid::new_v4().to_string()),
+            };
+            (json!(frame), Some(member))
+        })
+        .collect::<Vec<_>>();
+    emit_outbox_batch(
+        conn,
+        workspace_id,
+        OutboxKind::Broadcast,
+        "publish",
+        &frames,
+    )
+    .await?;
+    Ok(())
+}
 
 /// The same seat check as the INSERT trigger, for server notices that can be
 /// omitted after departure. Lock in send/removal order; retain it through the
@@ -83,6 +140,16 @@ pub const GROUP_DM_DEFAULT_MAX_PER_DAY: u32 = 60;
 pub const GROUP_DM_DEFAULT_MAX_PAIR_PER_DAY: u32 = 5;
 /// Default cap on distinct live DM rooms with pending agent admission requests per creator (ADR-0221 D2 ③).
 pub const GROUP_DM_DEFAULT_MAX_PENDING_ADMISSION_ROOMS: u32 = 3;
+/// How long a call into a DM that already exists waits for the people there: a day (ADR-0217 증보 2, #8126).
+pub const DM_CALL_WAIT: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+/// How long the request for an agent chosen while a group is being made waits (ADR-0221 D6).
+pub const GROUP_DM_CREATION_CALL_WAIT: std::time::Duration =
+    std::time::Duration::from_secs(15 * 60);
+/// Where a DM agent request was raised: this key of its approvals' payload, written by the server alone. A request
+/// without it was raised while its group was made, or before the key was there.
+pub const DM_ADMISSION_RAISED_IN_KEY: &str = "raised_in";
+/// [`DM_ADMISSION_RAISED_IN_KEY`] of a request raised in a DM that existed: by `@`, without a message, or asked again.
+pub const DM_ADMISSION_RAISED_IN_CONVERSATION: &str = "conversation";
 /// Window width of the hourly group DM creation cap in seconds (1 hour).
 pub const GROUP_DM_HOURLY_WINDOW_SECS: u64 = 3600;
 /// Window width of the daily and pair group DM creation caps in seconds (24 hours).
@@ -112,9 +179,15 @@ pub const GROUP_DM_SILENT_SYSTEM_KINDS: &[&str] = &[
 pub const DM_SYSTEM_KIND_AGENT_MEMBERSHIP: &str = "dm_agent_membership";
 pub const DM_AGENT_MEMBERSHIP_EVENT_JOINED: &str = "joined";
 pub const DM_AGENT_MEMBERSHIP_EVENT_REMOVED: &str = "removed";
+/// Somebody chose when a seated agent answers in this conversation (증보 2026-12-28, #8097).
+pub const DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE: &str = "answer_mode";
+/// Somebody chose which agent answers here without being called, or that none does (증보 3, #8097).
+pub const DM_AGENT_MEMBERSHIP_EVENT_SPEAKER: &str = "speaker";
 pub const DM_AGENT_MEMBERSHIP_SILENT_EVENTS: &[&str] = &[
     DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
+    DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE,
+    DM_AGENT_MEMBERSHIP_EVENT_SPEAKER,
 ];
 
 /// A direct-message channel as the DM surface projects it (Swift `ChannelDTO`
@@ -160,6 +233,9 @@ pub enum OpenedDirectMessage {
         channel: DirectMessage,
         created: bool,
     },
+    /// ADR-0241 D6 (#8175): there is no such conversation yet and it would take nothing new, so none was made. One that is
+    /// there opens.
+    Unavailable,
 }
 
 /// Why [`validate_direct_message_target`] refused before any DB access.
@@ -239,6 +315,11 @@ fn decode_direct_message(row: &sqlx::postgres::PgRow) -> Result<DirectMessage, s
 /// Runs on a caller-supplied connection so the membership authorization and this
 /// write share one tenant transaction, matching Swift's
 /// `withTenantTransaction` block.
+///
+/// ADR-0241 D6 (#8175): a conversation that would take nothing new is not made ([`OpenedDirectMessage::Unavailable`]). It is
+/// made first and judged as it stands, by the function every line in it is judged by, and undone; a second way to work out who
+/// may talk to whom could disagree with it. Whether the other one is active is asked before that: the other way round the
+/// answer would tell whether somebody who is suspended had blocked the caller.
 pub async fn open_direct_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -273,6 +354,9 @@ pub async fn open_direct_message_in_tx(
         .execute(&mut *conn)
         .await?;
 
+    sqlx::query("SAVEPOINT new_direct_message")
+        .execute(&mut *conn)
+        .await?;
     let row = sqlx::query(
         "WITH requested AS ( \
            SELECT encode(digest($2::text, 'sha256'), 'hex') AS dm_key \
@@ -317,7 +401,7 @@ pub async fn open_direct_message_in_tx(
              FROM selected_channel \
              CROSS JOIN LATERAL unnest(ARRAY[$4, $5]::uuid[]) AS participant(member_id) \
            ON CONFLICT (channel_id, member_id) DO UPDATE SET left_at = NULL \
-           RETURNING channel_id \
+           RETURNING channel_id, old.id IS NULL OR old.left_at IS NOT NULL AS joined \
          ) \
          SELECT selected_channel.id, \
                 selected_channel.workspace_id, \
@@ -328,6 +412,7 @@ pub async fn open_direct_message_in_tx(
                 false AS is_group, \
                 selected_channel.created_by, \
                 selected_channel.created, \
+                EXISTS (SELECT 1 FROM upserted_memberships WHERE joined) AS members_changed, \
                 ARRAY[$4, $5]::uuid[] AS member_ids, \
                 EXISTS ( \
                   SELECT 1 FROM notification_pref np \
@@ -372,10 +457,20 @@ pub async fn open_direct_message_in_tx(
     // rather than that the caller asked for something impossible.
     let row = row.ok_or_else(|| DbError::from(sqlx::Error::RowNotFound))?;
     let created: bool = row.try_get("created").map_err(DbError::from)?;
-    Ok(OpenedDirectMessage::Opened {
-        channel: decode_direct_message(&row).map_err(DbError::from)?,
-        created,
-    })
+    let channel = decode_direct_message(&row).map_err(DbError::from)?;
+    if created && dm_unavailable_in_tx(conn, workspace_id, channel.id, DmWriter::Person).await? {
+        sqlx::query("ROLLBACK TO SAVEPOINT new_direct_message")
+            .execute(&mut *conn)
+            .await?;
+        return Ok(OpenedDirectMessage::Unavailable);
+    }
+    sqlx::query("RELEASE SAVEPOINT new_direct_message")
+        .execute(&mut *conn)
+        .await?;
+    if row.try_get("members_changed")? {
+        emit_dm_members_changed_in_tx(conn, workspace_id, &[channel.id]).await?;
+    }
+    Ok(OpenedDirectMessage::Opened { channel, created })
 }
 
 /// ADR-0216 증보 D22: whether [`open_direct_message_in_tx`] for this pair would **change
@@ -774,6 +869,8 @@ pub enum RenamedGroupDm {
     NotFound,
     /// Caller is an active participant, but the room is a 1:1 DM (`400`).
     NotGroupDm,
+    /// ADR-0241 D6 (#8175): the conversation takes nothing new, and a name is something people read. Nothing was written.
+    Unavailable,
     /// Requested name equals the stored name (`200`, no write, no system line, no audit).
     Unchanged { channel: DirectMessage },
     /// Name was updated or cleared (`200`, 1 system line written in-tx).
@@ -966,6 +1063,9 @@ async fn check_group_dm_db_window_caps_in_tx(
 /// Matches `routes::dm_agents::propose_in_tx`'s pending-request definition and
 /// filters on `requested_by = actor_member_id` so another member's pending
 /// request in an old room cannot DoS this creator.
+///
+/// Only what making a group raises counts (#8126, ADR-0217 증보 2): a call in a DM that exists waits a day
+/// ([`DM_CALL_WAIT`]), and three of those would keep their caller from making any group for that day.
 async fn check_group_dm_pending_admission_rooms_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -993,7 +1093,8 @@ async fn check_group_dm_pending_admission_rooms_in_tx(
                  WHERE a.workspace_id = d.workspace_id \
                    AND a.channel_id = d.channel_id \
                    AND a.payload->>'dm_admission_id' = d.id::text \
-                   AND a.status IN ('rejected', 'expired', 'cancelled') \
+                   AND (a.status IN ('rejected', 'expired', 'cancelled') \
+                        OR a.payload->>$4 = $5) \
               ) \
             GROUP BY d.channel_id \
          ), \
@@ -1010,6 +1111,8 @@ async fn check_group_dm_pending_admission_rooms_in_tx(
     .bind(workspace_id)
     .bind(actor_member_id)
     .bind(offset)
+    .bind(DM_ADMISSION_RAISED_IN_KEY)
+    .bind(DM_ADMISSION_RAISED_IN_CONVERSATION)
     .fetch_one(&mut *conn)
     .await?;
 
@@ -1330,12 +1433,19 @@ where
 /// D2 · D4 · D6 · D8): inserts the channel (`group:<id>`), `channel_seq`,
 /// **human-only** `membership` rows (selected agents are never seated before
 /// unanimous consent), and the `group_created` system line.
+///
+/// `None` (ADR-0241 D6, #8175): the creator and somebody they chose may not write to each other, and nothing was written.
+/// Asked here and not in [`prepare_group_dm_in_tx`], last of all: a refusal that came before the agents are proved could be
+/// had over and over without ever making a room.
 pub async fn commit_group_dm_in_tx(
     conn: &mut PgConnection,
     ready: &ReadyGroupDm,
-) -> Result<CommittedGroupDm, DbError> {
+) -> Result<Option<CommittedGroupDm>, DbError> {
     let workspace_id = ready.workspace_id;
     let actor_member_id = ready.actor_member_id;
+    if may_not_gather_in_tx(&mut *conn, workspace_id, actor_member_id, &ready.human_ids).await? {
+        return Ok(None);
+    }
 
     // Create channel with `dm_key = 'group:' || id::text` from birth.
     let channel_id: Uuid = sqlx::query_scalar(
@@ -1415,10 +1525,11 @@ pub async fn commit_group_dm_in_tx(
 
     let channel =
         load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id).await?;
-    Ok(CommittedGroupDm {
+    emit_dm_members_changed_in_tx(conn, workspace_id, &[channel_id]).await?;
+    Ok(Some(CommittedGroupDm {
         channel,
         creator_name,
-    })
+    }))
 }
 
 /// Rename (or clear the name of) a group DM inside one tenant transaction (ADR-0221 D3).
@@ -1509,6 +1620,9 @@ pub async fn rename_group_dm_in_tx(
     }
     let previous_name: Option<String> = locked.try_get("name")?;
 
+    if dm_unavailable_in_tx(&mut *conn, workspace_id, channel_id, DmWriter::Person).await? {
+        return Ok(RenamedGroupDm::Unavailable);
+    }
     if previous_name.as_deref() == new_name {
         let channel =
             load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id)
@@ -1581,6 +1695,8 @@ pub fn group_dm_member_left_body(actor_name: &str) -> String {
 /// The caller must already hold the room's `channel_seq` row lock (`FOR UPDATE`).
 /// Migration 146 keeps `channel_seq.last_readable_seq` unchanged for `system`
 /// lines, and `GROUP_DM_SILENT_SYSTEM_KINDS` suppresses DM push rows.
+///
+/// ADR-0241 D6 (#8175): where the two who are left may not write to each other the line is left out, and the leaving stands.
 pub async fn post_group_dm_member_left_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1588,7 +1704,7 @@ pub async fn post_group_dm_member_left_in_tx(
     actor_member_id: Uuid,
     actor_name: &str,
 ) -> Result<(), DbError> {
-    send_message_in_tx(
+    send_line_or_skip_in_tx(
         &mut *conn,
         workspace_id,
         NewMessage {
@@ -1607,6 +1723,7 @@ pub async fn post_group_dm_member_left_in_tx(
             hlc_ts: None,
             hlc_count: None,
         },
+        DmWriter::AgentOrServer,
     )
     .await?;
     Ok(())
@@ -1892,8 +2009,8 @@ mod tests {
         let events: BTreeSet<&str> = DM_AGENT_MEMBERSHIP_SILENT_EVENTS.iter().copied().collect();
         assert_eq!(
             events,
-            BTreeSet::from(["joined", "removed"]),
-            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the two ADR-0217 outcome events"
+            BTreeSet::from(["joined", "removed", "answer_mode", "speaker"]),
+            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the four ADR-0217 outcome events"
         );
         assert_eq!(events.len(), DM_AGENT_MEMBERSHIP_SILENT_EVENTS.len());
     }

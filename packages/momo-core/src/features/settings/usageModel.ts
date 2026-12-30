@@ -19,7 +19,9 @@
 //     which side of a limit a workspace is on.
 // =============================================================================
 
+import type { LocaleService } from "../../i18n/context";
 import { HOSTED_AGENT_MISSING_NAME } from "../hostedAgents/model";
+import { isPlaceholderModel } from "../routing/routingModel";
 
 /** Time grain the server aggregates into. `month` exists in the contract but
  *  is not offered for the 7/30-day ranges this panel asks for. */
@@ -391,8 +393,26 @@ export function agentRowLabel(
 }
 
 /** Same rule for a model row: an empty string is a row with no label at all. */
-export function modelRowLabel(model: string): string {
-  return model.trim() || "이름 없는 모델";
+export function modelRowLabel(formatMessage: LocaleService["formatMessage"], model: string): string {
+  if (model.trim() === "") return "이름 없는 모델";
+  return isPlaceholderModel(model) ? formatMessage("aiHub.glossary.defaultAiTerm") : model.trim();
+}
+
+/**
+ * The model rows to draw. The server's placeholder names all read 「기본 AI」 (`modelRowLabel`), so they are one row (#8126):
+ * two rows under one name would look like the same money listed twice. The order stays the ledger's, largest cost first.
+ */
+export function usageModelRows(rows: readonly UsageByModel[]): UsageByModel[] {
+  const unnamed = rows.filter((row) => row.model.trim() !== "" && isPlaceholderModel(row.model));
+  if (unnamed.length < 2) return [...rows];
+  const sum = (pick: (row: UsageByModel) => number) => unnamed.reduce((total, row) => total + pick(row), 0);
+  const one: UsageByModel = {
+    model: unnamed[0].model,
+    costMicroUsd: sum((row) => row.costMicroUsd),
+    promptTokens: sum((row) => row.promptTokens),
+    completionTokens: sum((row) => row.completionTokens),
+  };
+  return [...rows.filter((row) => !unnamed.includes(row)), one].sort((a, b) => b.costMicroUsd - a.costMicroUsd);
 }
 
 // ---- budget ------------------------------------------------------------------

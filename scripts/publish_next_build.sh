@@ -46,6 +46,9 @@
 #             번들로 들어간다. 안쪽부터 서명한다: 헬퍼(프로파일 + Entitlements.workd.plist)
 #             → 바깥 .app(프로파일 + Entitlements.app.plist). 앱은 workd 그룹을,
 #             헬퍼는 기기 키 그룹을 갖지 않는다(ADR-0146 D-3).
+#   oort 명령줄 도구  Contents/Helpers/oort-cli.app(ADR-0190 D3-o, #8080). 로그인
+#             키체인만 쓰므로 프로파일도 entitlement 도 없다. workd 다음, 바깥
+#             .app 앞에 서명한다. 붙인 연결의 키체인 항목이 이 식별자에 묶인다.
 #   Developer ID  codesign(hardened runtime) → notarytool → stapler. 업데이터가 받는
 #             tar.gz 안의 .app 은 다운로드 페이지가 주는 .app 과 동일한 스테이플된
 #             번들이다. 자동 업데이트 후 Gatekeeper 판정이 수동 설치와 같아야 한다.
@@ -230,6 +233,14 @@ codesign --force --options runtime --timestamp \
     tail -20 "$WORK/codesign.log" >&2
     echo "[next-publish] signing the workd helper with $WORKD_ENTITLEMENTS failed" >&2
     exit 1; }
+CLI_HELPER_PATH="$APP_PATH/Contents/Helpers/oort-cli.app"
+[ -d "$CLI_HELPER_PATH" ] || { echo "[next-publish] oort helper not found at $CLI_HELPER_PATH" >&2; exit 1; }
+codesign --force --options runtime --timestamp \
+  --identifier app.momo.desktop.cli --sign "$SIGN_IDENTITY" "$CLI_HELPER_PATH" \
+  >>"$WORK/codesign.log" 2>&1 || {
+    tail -20 "$WORK/codesign.log" >&2
+    echo "[next-publish] signing the oort helper failed" >&2
+    exit 1; }
 install -m 0644 "$PROVISIONING_PROFILE" "$APP_PATH/Contents/embedded.provisionprofile"
 xattr -c "$APP_PATH/Contents/embedded.provisionprofile"
 codesign --force --options runtime --timestamp \
@@ -244,6 +255,9 @@ codesign --force --options runtime --timestamp \
   exit 1; }
 scripts/desktop/build_workd_sidecar.sh --verify-bundle "$APP_PATH" --require-signed || {
   echo "[next-publish] signed app failed the workd helper check" >&2
+  exit 1; }
+scripts/desktop/build_oort_cli_helper.sh --verify-bundle "$APP_PATH" --require-signed || {
+  echo "[next-publish] signed app failed the oort helper check" >&2
   exit 1; }
 # 번들러 dmg 에는 다시 서명하기 전 .app 이 들어 있다. 같은 경로에 새로 만든다
 # (아래에서 Developer ID 로 서명·검증한다).

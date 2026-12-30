@@ -367,6 +367,10 @@ assert "LOG_FORMAT: ${LOG_FORMAT:-}" in api_block, "api missing optional LOG_FOR
 # #8079 (ADR-0162 증보 18): the invite switch reaches api, with no value of its own.
 assert "MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}\n" in api_block, "api missing optional MOMO_AGENT_INVITES_ENABLED"
 assert "MOMO_AGENT_INVITES_ENABLED" not in outside_api, "MOMO_AGENT_INVITES_ENABLED passed outside api"
+# #8092 (ADR-0162 증보 22): so do the switch of the wake addresses and the secret their signature had before.
+for name in ("MOMO_AGENT_WAKE_ENABLED", "MOMO_AGENT_WAKE_PREVIOUS_SECRET"):
+    assert "%s: ${%s:-}\n" % (name, name) in api_block, "api missing optional " + name
+    assert name not in outside_api, name + " passed outside api"
 # #4253 (ADR-0243 D15): the switch of the invite page reaches api, with no value of its own (off).
 assert "MOMO_JOIN_PAGE_ENABLED: ${MOMO_JOIN_PAGE_ENABLED:-}\n" in api_block, "api missing optional MOMO_JOIN_PAGE_ENABLED"
 assert "MOMO_JOIN_PAGE_ENABLED" not in outside_api, "MOMO_JOIN_PAGE_ENABLED passed outside api"

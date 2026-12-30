@@ -64,8 +64,6 @@ export interface ScheduleGateInput {
   quoting: boolean;
   /** 내 대기 예약 수(한도 판정). */
   pendingCount: number;
-  /** 모델 지정(`routing`)이 켜져 있다. 예약은 되지만 모델 지정은 담기지 않는다. */
-  routingSet: boolean;
 }
 
 /** 이유 줄(한 문장, 입력창의 한 줄 슬롯)과 다음 행동 줄(`title`·낭독). */
@@ -89,8 +87,6 @@ export interface ScheduleGate {
   limitReached: boolean;
   /** 글이 키처럼 보인다. 단추는 켜져 있고, 고르면 기존 키 차단 줄이 선다(첫 문장만 `secretKey.lead`). */
   secretKey: boolean;
-  /** 메뉴 안내 줄 「모델 지정은 예약에 담기지 않아요」를 보인다. */
-  routingNote: boolean;
 }
 
 /** 첨부 실패의 다음 행동 줄: 다시 올릴 수 있는 실패가 있으면 「다시 올리거나 지우면」, 없으면 「지우면」. */
@@ -138,7 +134,6 @@ export function scheduleGate(input: ScheduleGateInput): ScheduleGate {
       lines: null,
       limitReached: false,
       secretKey: false,
-      routingNote: false,
     };
   }
   const readiness = contentReadiness(input.text, input.attachments);
@@ -157,7 +152,6 @@ export function scheduleGate(input: ScheduleGateInput): ScheduleGate {
     lines: block === null ? null : linesFor(block, input.attachments),
     limitReached: input.pendingCount >= SCHEDULED_PENDING_LIMIT,
     secretKey: containsSecretKey(input.text),
-    routingNote: input.routingSet,
   };
 }
 

@@ -33,6 +33,7 @@ import {LAYER_POP_MS, LAYER_PUSH_MS, LAYER_RISE_MS, LAYER_SINK_MS} from '../src/
 import {dividerIndent} from '../src/design/sheetModel';
 import {ChoiceRow, ConfirmStep} from '../src/design/sheetParts';
 import {ThemeProvider} from '../src/design/theme';
+import {accountsDoor, phoneAccount} from './fixtures/accountsDoor';
 import {installAppClock} from './fixtures/fakeClock';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 import {English} from './testkit/english';
@@ -48,6 +49,7 @@ import {
 } from '../src/features/profile/SettingsPage';
 import {
 } from '../src/push/presentation';
+import {AccountsOverride} from '../src/session/accounts';
 import AppShell from '../src/shell/AppShell';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
 import {
@@ -237,6 +239,9 @@ beforeEach(async () => {
     revoked: [],
   };
   installFetch();
+  // 셸이 조회를 마치고 sidebar-list를 그릴 때까지 기다려요. 다시 그리기에 걸린 실시간이
+  // waitFor의 기본 1초를 소진하지 않도록 같은 조건을 앱 시계에서 확인해요(#3796).
+  installAppClock();
 });
 
 afterEach(() => {
@@ -252,6 +257,11 @@ afterEach(() => {
     status: 'granted',
   }));
   jest.restoreAllMocks();
+  // 셸을 내린 뒤 남은 앱 타이머를 비우고 실제 시계로 돌아가요.
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  jest.useRealTimers();
 });
 
 async function openPage() {
@@ -575,6 +585,72 @@ describe('설정 페이지', () => {
     fireEvent.press(screen.getByTestId('sign-out'));
     fireEvent.press(screen.getByTestId('sign-out-confirm'));
     expect(getPersistedSession()).toBeNull();
+  });
+
+  it('워크스페이스가 둘 이상이면 로그아웃 물음에 지금 워크스페이스 이름과 다른 곳은 그대로임을 말한다 (#4289)', async () => {
+    const onSignOut = jest.fn();
+    queryClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+    });
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AccountsOverride.Provider
+            value={accountsDoor({
+              accounts: [
+                phoneAccount(1, {workspaceId: WS, workspaceName: '저녁산책', active: true}),
+                phoneAccount(2, {workspaceName: '아침상자', active: false}),
+              ],
+            })}>
+            <SettingsPage
+              workspaceId={WS}
+              member={SELF}
+              directory={makeDirectory(ROSTER as unknown as RosterMember[])}
+              connected
+              onSignOut={onSignOut}
+              onClose={() => {}}
+            />
+          </AccountsOverride.Provider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    fireEvent.press(await screen.findByTestId('sign-out'));
+    expect(screen.getByText('저녁산책에서 로그아웃할까요?')).toBeTruthy();
+    expect(
+      screen.getByText('이 워크스페이스에서 쓰다 만 글이 지워져요. 다른 워크스페이스는 그대로예요.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('로그아웃할까요?')).toBeNull();
+    fireEvent.press(screen.getByTestId('sign-out-confirm'));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('워크스페이스가 하나뿐이면 기존 로그아웃 물음을 그대로 쓴다 (#4289)', async () => {
+    queryClient = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {retry: false, gcTime: 0}},
+    });
+    render(
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AccountsOverride.Provider
+            value={accountsDoor({
+              accounts: [phoneAccount(1, {workspaceId: WS, workspaceName: '저녁산책', active: true})],
+            })}>
+            <SettingsPage
+              workspaceId={WS}
+              member={SELF}
+              directory={makeDirectory(ROSTER as unknown as RosterMember[])}
+              connected
+              onSignOut={() => {}}
+              onClose={() => {}}
+            />
+          </AccountsOverride.Provider>
+        </QueryClientProvider>
+      </ThemeProvider>,
+    );
+    fireEvent.press(await screen.findByTestId('sign-out'));
+    expect(screen.getByText('로그아웃할까요?')).toBeTruthy();
+    expect(screen.getByText('로그아웃하면 이 기기에 쓰다 만 초안이 지워져요.')).toBeTruthy();
+    expect(screen.queryByText('저녁산책에서 로그아웃할까요?')).toBeNull();
   });
 
   it('로그아웃은 내 사진 배경 파일을 지우고 선택을 없음으로 되돌린다 (ADR-0189 증보 2)', async () => {
@@ -1027,20 +1103,6 @@ describe('층의 움직임 배선 — 셸 안에서 (#4457)', () => {
   // 폴링하면 한 번에 50ms 가짜 시간 + 한 번의 act 라서 오히려 느려진다(같은 조건 실측 퇴장당 ~1.25초). 폴링 없이 **타이머의 길이만큼 시계를
   // 밀어** 한 번의 act 안에서 걷힘을 끝낸다: 벽시계에도 머신 속도에도 기대지 않고, 「한 틱 모자라면 아직 서 있고 정확히 그 길이에 걷힌다」까지
   // 단정한다.
-  beforeEach(() => {
-    installAppClock();
-  });
-
-  // 순서는 `layerMotion4457.test.tsx` 와 같다: 먼저 내리고(층의 퇴장 타이머는 언마운트가 거둔다), 남은 가짜 타이머를 비운 뒤에 진짜 시계로
-  // 돌아간다. 가짜 시계 아래서 만든 타이머를 진짜 시계로 바꾼 뒤에 거두면 아무도 거두지 않는다.
-  afterEach(() => {
-    cleanup();
-    act(() => {
-      jest.runOnlyPendingTimers();
-    });
-    jest.useRealTimers();
-  });
-
   /** 앱 시계를 `ms` 만큼 밀어 그 사이의 타이머를 한 번의 act 안에서 끝낸다 — 폴링도 벽시계도 없다. */
   const advance = (ms: number) =>
     act(async () => {

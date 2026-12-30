@@ -46,7 +46,8 @@ import {getPersistedSession} from '../../storage/secureSession';
 //
 //   `DRAFT_TTL_MS`    마지막으로 손댄 지 30일. 한 달 전에 쓰다 만 한 줄을
 //                     복원하는 것은 보존이 아니라 놀람이다.
-//   `DRAFT_LIMIT`     최근 20개. 넘으면 **가장 오래된 것부터** 버린다.
+//   `DRAFT_LIMIT`     최근 20개. 넘으면 **가장 오래된 것부터** 버린다. 사람마다 센다(#4289): 한 폰에 로그인이 여럿이어도
+//                     한 계정에서 쓰는 글이 다른 계정에서 쓰던 글을 밀어내지 않는다.
 //
 // 두 값 다 「사람이 실제로 돌아올 대화」보다 넉넉하고, 「이 지도가 커져서 문제가
 // 되는」 크기보다는 훨씬 작다. 청소는 **쓸 때** 일어난다 — 앱 시작에 훑는 패스를
@@ -64,7 +65,7 @@ import {getPersistedSession} from '../../storage/secureSession';
 /** 마지막으로 손댄 지 이만큼 지난 초안은 복원하지 않는다. */
 export const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** 동시에 들고 있는 초안 수의 상한. 넘으면 오래된 것부터 버린다. */
+/** 한 사람이 동시에 들고 있는 초안 수의 상한. 넘으면 오래된 것부터 버린다. */
 export const DRAFT_LIMIT = 20;
 
 /** 한 자리의 초안. */
@@ -82,7 +83,7 @@ export interface Draft {
 }
 
 // 누구의 초안인가 (#5799, 웹 `chat/draftStore.ts`의 같은 규칙). 토큰 만료로 나가면 초안은 남는다 — 같은 사람이 다시 들어와 이어 쓰게.
-// 그래서 쓴 사람을 적고, 읽을 때 지금 사람과 다르면 돌려주지 않으며, 다른 사람이 들어오면 그때 앞 사람 것을 지운다(`keepOnlyDraftsOf`).
+// 그래서 쓴 사람을 적고, 읽을 때 지금 사람과 다르면 돌려주지 않으며, 세션이 설 때 이 폰에 없는 사람의 것을 지운다(`keepOnlyDraftsOf`).
 // 작성자를 모르는 값(이 규칙 전에 저장된 것)은 누구의 것으로도 치지 않는다 — 한 번의 초안 손실보다 다른 사람에게 보이는 쪽이 크다.
 //
 // 지금 사람은 세션 저장소가 든 사람이다. 폰은 키를 누를 때만 적고(머리말) 그때는 언제나 세션이 서 있다. 그리고 입력창의 첫 렌더가
@@ -124,9 +125,16 @@ export function pruneDrafts(map: DraftMap, nowMs: number): DraftMap {
     ([, draft]) =>
       draft.body !== '' && nowMs - draft.savedAtMs < DRAFT_TTL_MS,
   );
-  // 최근 것부터. `DRAFT_LIMIT` 을 넘는 꼬리를 버린다.
+  // 최근 것부터. 사람마다 `DRAFT_LIMIT` 을 넘는 꼬리를 버린다.
   alive.sort((a, b) => b[1].savedAtMs - a[1].savedAtMs);
-  return Object.fromEntries(alive.slice(0, DRAFT_LIMIT));
+  const held = new Map<string | undefined, number>();
+  return Object.fromEntries(
+    alive.filter(([, {author}]) => {
+      const count = (held.get(author) ?? 0) + 1;
+      held.set(author, count);
+      return count <= DRAFT_LIMIT;
+    }),
+  );
 }
 
 /**
@@ -351,19 +359,29 @@ export function clearDraftsOfChannel(channelId: string, nowMs: number = Date.now
   }
 }
 
-/**
- * 세션이 섰다(#5799). 이 사람이 쓴 초안만 남기고 다른 사람의 것(작성자를 모르는 값 포함)은 지운다. 같은 사람이 만료 뒤 다시 들어오면 그대로
- * 이어 쓴다.
- */
-export function keepOnlyDraftsOf(memberId: string): void {
+function keepDrafts(stays: (author: string | undefined) => boolean): void {
   try {
-    const me = memberId.toLowerCase();
     const map = readDrafts();
-    const mine = Object.fromEntries(Object.entries(map).filter(([, draft]) => draft.author === me));
-    if (Object.keys(mine).length !== Object.keys(map).length) writeDrafts(mine);
+    const kept = Object.fromEntries(Object.entries(map).filter(([, draft]) => stays(draft.author)));
+    if (Object.keys(kept).length !== Object.keys(map).length) writeDrafts(kept);
   } catch {
     // 위와 같다. 읽을 때도 거르므로(`readDraft`) 다른 사람에게 보이지는 않는다.
   }
+}
+
+/**
+ * 세션이 섰다(#5799). 이 폰에 로그인된 사람들(`memberIds`, #4289)이 쓴 초안만 남기고 다른 사람의 것(작성자를 모르는 값 포함)은 지운다. 로그인이 끝나
+ * 기다리는 사람도 그 가운데 하나다: 다시 들어오면 그대로 이어 쓴다.
+ */
+export function keepOnlyDraftsOf(memberIds: readonly string[]): void {
+  const here = new Set(memberIds.map(id => id.toLowerCase()));
+  keepDrafts(author => author !== undefined && here.has(author));
+}
+
+/** 이 사람이 이 폰에서 나갔고 다른 계정은 남는다: 그 사람의 초안만 지운다(#4289). 마지막 사람이면 `clearAllDrafts` 다. */
+export function forgetDraftsOf(memberId: string): void {
+  const leaving = memberId.toLowerCase();
+  keepDrafts(author => author !== undefined && author !== leaving);
 }
 
 /**

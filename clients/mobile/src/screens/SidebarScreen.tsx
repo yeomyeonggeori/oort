@@ -3,9 +3,10 @@ import {NetworkError, networkErrorMessage} from '@momo/core/lib/http';
 import {blend} from '@momo/core/design/scrim';
 import {takesFinalForm} from '@momo/core/lib/koreanParticle';
 import {shellSpeaksFor} from '@momo/core/features/connection/shellStrip';
-import {channelLabel, channelLabelParts, idKey, memberFor} from '@momo/core/features/workspace/directory';
+import {dmListedAgent} from '@momo/core/features/agents/dmAdmission';
+import {channelLabel, idKey, memberFor} from '@momo/core/features/workspace/directory';
 import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
-import {DM_CLOSED_LIST_KEY, dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
+import {dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
 import {canBrowseChannelsNow} from '@momo/core/features/channels/browse';
 import {
   dmLeaveMode,
@@ -43,7 +44,7 @@ import {
   Sentence,
   STACK_PILL_SCALE,
 } from '../design/atoms';
-import {useLaunchHold, useLaunching} from '../boot/launch';
+import {useLaunchHold, useLaunching, useLaunchLeaving} from '../boot/launch';
 import {GlassSurface} from '../design/glass';
 import {CONV_ICONS, HOME_ICONS, HOME_ICON_SIZE, type HomeIconName} from '../design/icons';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../design/refresh';
@@ -105,6 +106,7 @@ import {useHomeTop} from '../features/home/useHomeTop';
 import {useHidden} from '../features/moderation/hiddenContext';
 import {WorkingCardStop} from '../features/home/WorkingCardStop';
 import {workspaceHeading} from '../features/home/workspaceLogo';
+import {useSayArrival} from '../features/workspace/arrival';
 import {WORKSPACE_LOGO, WorkspaceLogoSlot} from '../features/home/WorkspaceLogoSlot';
 import {
   buildSidebarSections,
@@ -113,10 +115,9 @@ import {
 } from '../features/sidebar/rows';
 import {CHIP_TONE, type ChipTone, type RowChip} from '@momo/core/features/sidebar/rowEmphasis';
 import {useGoneUnreadVerdicts} from '../features/sidebar/useGoneUnreadVerdicts';
-import {dmClosedEntries, dmClosureMode, dmVerdicts} from '../features/sidebar/dmVerdicts';
-import {DmClosedSheet} from '../features/sidebar/DmClosedSheet';
+import {dmClosureMode, dmVerdicts} from '../features/sidebar/dmVerdicts';
 import {useDmClosedCacheInitial, useDmClosedCacheWrite} from '../features/sidebar/dmClosedCache';
-import {useDmReopen} from '../features/sidebar/useDmReopen';
+import {useReopenOpenedDm} from '../features/sidebar/useReopenOpenedDm';
 import {
   useChannels,
   useDirectory,
@@ -153,6 +154,7 @@ import {haptics} from '../lib/haptics';
 import {useReduceMotion} from '../lib/useReduceMotion';
 import {useTabBarClearance} from '../shell/ShellChrome';
 import {useRealtime} from '../realtime/RealtimeProvider';
+import {useAccounts} from '../session/accounts';
 import {useSession} from '../session/useSession';
 import {myToolsGateOpen} from '../features/ai/aiSheetModel';
 import {MacAgentHomeCard, myAgentSpot} from '../features/home/myAgentSpot';
@@ -324,12 +326,12 @@ export default function SidebarScreen({
   openChannelId,
   onOpenConversation,
   onOpenSearch,
-  onOpenAgentList,
   onOpenChannelBrowse,
   onOpenWorkList,
   onStartDm,
   onOpenInbox,
   onOpenSettings,
+  onOpenWorkspaces,
   onChannelLeft,
   onDmLeftReceipt,
   dmLeftReceipt = null,
@@ -362,12 +364,6 @@ export default function SidebarScreen({
    */
   onOpenSearch: (initialQuery?: string) => void;
   /**
-   * 에이전트 목록 층을 연다 (ADR-0189 D1 — 에이전트 탭이 홈으로 흡수된 뒤의 문).
-   * DM 섹션 메뉴가 부른다(홈 맨 위의 「에이전트 부르기」 한 줄은 2026-10-16에 없앴다). 셸 밖(하네스)
-   * 에서는 없을 수 있고, 그때 그 문들은 서지 않는다.
-   */
-  onOpenAgentList?: () => void;
-  /**
    * 「채널 둘러보기」 페이지를 연다(ADR-0224 화면 폰 줄, #5846) — 「채널」 섹션 ⋯ 메뉴와 이름 검색의 「참여하지 않은 공개 채널」 줄.
    * 이름 검색에서 고르면 그 이름을 넘긴다. 셸 밖(하네스)에서는 없고, 그때 두 문은 서지 않는다.
    */
@@ -378,7 +374,7 @@ export default function SidebarScreen({
    * 문은 서지 않는다.
    */
   onOpenWorkList?: () => void;
-  /** 새 1:1 을 고르는 시트를 연다(#8126) — ＋ 메뉴의 「새 대화」와 같은 시트다. 빈 「사람」 칸의 단추가 부른다. 셸 밖(하네스)에서는 없다. */
+  /** 새 1:1 을 고르는 시트를 연다(#8126) — ＋ 메뉴의 「새 대화」와 같은 시트다. 빈 「멤버」 칸의 단추가 부른다. 셸 밖(하네스)에서는 없다. */
   onStartDm?: () => void;
   /** 인박스 탭으로 간다(#8126): 답할 것 카드의 「N건 더」와 업무 확인의 「보기」. */
   onOpenInbox?: () => void;
@@ -387,6 +383,8 @@ export default function SidebarScreen({
    * 얼굴은 눌러도 아무 일이 없다 — 설정은 셸의 층이라 이 화면이 스스로 세우지 않는다.
    */
   onOpenSettings?: () => void;
+  /** 워크스페이스 시트를 연다(#4289): 왼쪽 위 로고와 그 옆 이름. 셸 밖(하네스)에서는 없다. */
+  onOpenWorkspaces?: () => void;
   /**
    * 알림을 눌렀는데 그 대화로 갈 수 없었던 이유, 한 문장 (#2569).
    *
@@ -408,7 +406,7 @@ export default function SidebarScreen({
    * 셸 밖에서는 `visible` 과 같다.
    */
   rowsVisible?: boolean;
-  /** 홈에 있으면서 홈 탭을 다시 누른 횟수: 맨 위로, 맨 위면 「사람」 칸으로(#8126). */
+  /** 홈에 있으면서 홈 탭을 다시 누른 횟수: 맨 위로, 맨 위면 「멤버」 칸으로(#8126). */
   homeTap?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
@@ -427,6 +425,7 @@ export default function SidebarScreen({
   const identity = useWorkspaceIdentity(workspaceId);
   const formatMessage = useFormatMessage();
   const heading = workspaceHeading(formatMessage, identity);
+  const manyWorkspaces = useAccounts().accounts.length > 1;
   // 마지막 글을 주는 서버에서는 새 홈(두 칸)이 서고, 그 길이 없는 옛 서버면 아래의 채널 · DM 묶음이다(#8126, `latest.state`).
   const latest = useLatestConversations(workspaceId, rowsVisible);
   // 보던 칸과 굴린 자리는 목록이 잠깐 비켜도(불러오는 중 · 실패) 남도록 화면이 든다.
@@ -499,7 +498,7 @@ export default function SidebarScreen({
   // 마지막 투영의 닫힘 id: 첫 프레임에만 쓰는 캐시(원장 아님, `dmClosedCache.ts`).
   const cachedClosed = useDmClosedCacheInitial(workspaceId);
 
-  // DM 이 목록에 서는가: 코어 `dmVisibility` 한 함수(웹과 같다). 숨은 DM 은 「⋯ › 숨긴 대화」가 연다.
+  // DM 이 목록에 서는가: 코어 `dmVisibility` 한 함수(웹과 같다). 숨은 DM 은 새 글이 오거나 찾아 열면 돌아온다.
   const verdicts = useMemo(
     () =>
       dmVerdicts({
@@ -532,10 +531,7 @@ export default function SidebarScreen({
     ],
   );
   useDmClosedCacheWrite(workspaceId, readPhase, closureMode === 'server', verdicts);
-  const closedEntries = useMemo(
-    () => dmClosedEntries(channelsQuery.groups.dms, verdicts),
-    [channelsQuery.groups.dms, verdicts],
-  );
+  useReopenOpenedDm({workspaceId, openChannelId, mode: closureMode, phase: readPhase, byChannel: readStates.byChannel});
 
   const sectionsFor = useCallback(
     (typed: string) =>
@@ -581,8 +577,9 @@ export default function SidebarScreen({
     [channelsQuery.groups],
   );
   // 카드가 아무도 가져가지 않은 사람 요청을 말하면, 그 에이전트의 서버 생존 판정(D4)을 읽어 근거
-  // 줄 맨 앞에 싣는다(#4285). 누구를 읽을지는 카드를 만들기 전에 알아야 한다. 읽지 않는 때(다른
-  // 상태의 카드)는 쿼리가 서지 않는다.
+  // 줄 맨 앞에 싣는다(#4285). 맡은 시간이 답 없이 끝난 일도 읽는다: 부를 때만 오는 비서면 「가져간 뒤
+  // n분째 소식이 없어요」다(`silentRunFacts`). 누구를 읽을지는 카드를 만들기 전에 알아야 한다. 읽지 않는
+  // 때(다른 상태의 카드)는 쿼리가 서지 않는다.
   const cardNowMs = Date.now();
   // 승인 원장이 레일보다 이긴다(#3738, 대화 화면의 자리표시·레일과 같은 덮어쓰기 — #5066·#5085). 서버는 승인에 걸린 run 을 레일
   // 프레임으로 알리지 않아서(중간 프레임은 늘 `running`) 레일만 보면 사람을 기다리는 에이전트도 「작업 중」이다. 아래 두 호출이 **같은**
@@ -590,7 +587,7 @@ export default function SidebarScreen({
   const signals = withApprovalWaits(railSignals, approvalWaitList, cardNowMs);
   const leadTurn = leadWorkingTurn(signals, cardNowMs);
   const waitingAgentId =
-    leadTurn !== undefined && isUntakenHumanRun(leadTurn.server)
+    leadTurn !== undefined && (leadTurn.server?.leaseState === 'stale' || isUntakenHumanRun(leadTurn.server))
       ? leadTurn.memberId
       : null;
   const waitingLiveness = useAgentLiveness(waitingAgentId);
@@ -764,39 +761,8 @@ export default function SidebarScreen({
     ],
   );
 
-  // 「⋯ › 숨긴 대화」 시트(ADR-0177 증보 D11, #4367). 내가 닫은 대화와 상대가 나간 대화를 다시 연다.
-  const [closedListOpen, setClosedListOpen] = useState(false);
-  const closedItems = useMemo(
-    () =>
-      closedEntries.map(entry => ({
-        entry,
-        name: channelLabelParts(
-          formatMessage,
-          entry.channel,
-          directoryQuery.directory,
-          member.id,
-          {rosterReady},
-        ).text,
-      })),
-    [formatMessage, closedEntries, directoryQuery.directory, member.id, rosterReady],
-  );
-  const onClosedReopened = useCallback(
-    (entry: {channel: {id: string}}) => {
-      setClosedListOpen(false);
-      const item = closedItems.find(candidate => candidate.entry.channel.id === entry.channel.id);
-      onOpenConversation(entry.channel.id, item?.name ?? formatMessage('sidebar.section.dms'));
-    },
-    [closedItems, formatMessage, onOpenConversation],
-  );
-  const dmReopen = useDmReopen(workspaceId, readStates.byChannel, onClosedReopened);
-  // 시트가 열린 채 목록이 비면(다른 기기에서 다시 열었다) 빈 상태를 말한다 - 시트가 스스로 닫히지 않는다.
-  const closeClosedList = useCallback(() => {
-    setClosedListOpen(false);
-    dmReopen.clearError();
-  }, [dmReopen]);
-
   // 섹션 머리의 ⋯ (시안 `.a-sec-h .ctl`). 장식이 아니라 문이다: 헤더에서 내려온
-  // 두 검색(이름·메시지)과, DM 섹션에서는 에이전트 목록·닫은 대화로 간다.
+  // 검색(이름, 채널 섹션에서는 메시지도)과 「채널 둘러보기」로 간다.
   const openSectionMenu = useCallback(
     (section: Pick<SidebarSection, 'key' | 'labelKey'>) => {
       const items: {label: string; run: () => void}[] = [
@@ -804,20 +770,12 @@ export default function SidebarScreen({
       ];
       if (section.key === 'channels') {
         items.push({label: formatMessage(SEARCH_SURFACE_KEY), run: () => onOpenSearch()});
-        // 「채널 둘러보기」(#5846): 정식 멤버에게만. DM 섹션이 에이전트 목록 · 숨긴 대화로 가는 것과 같은 문이다.
+        // 「채널 둘러보기」(#5846): 정식 멤버에게만.
         if (browseOffered && onOpenChannelBrowse) {
           items.push({
             label: formatMessage('channels.browse.title'),
             run: () => onOpenChannelBrowse(),
           });
-        }
-      } else {
-        if (onOpenAgentList) {
-          items.push({label: formatMessage(AGENT_LIST_ACTION_KEY), run: onOpenAgentList});
-        }
-        // 닫은 대화가 없으면 문이 서지 않는다(웹 `DmClosedMenu` 와 같다): 항목이 없는 문은 문이 아니다.
-        if (closedEntries.length > 0) {
-          items.push({label: formatMessage(DM_CLOSED_LIST_KEY), run: () => setClosedListOpen(true)});
         }
       }
       ActionSheetIOS.showActionSheetWithOptions(
@@ -829,7 +787,7 @@ export default function SidebarScreen({
         index => items[index]?.run(),
       );
     },
-    [closedEntries.length, onOpenAgentList, onOpenSearch, browseOffered, onOpenChannelBrowse, formatMessage],
+    [onOpenSearch, browseOffered, onOpenChannelBrowse, formatMessage],
   );
 
   const shownSections = useMemo(
@@ -855,14 +813,27 @@ export default function SidebarScreen({
     [channelsQuery.groups.dms],
   );
   const {book} = useHidden();
+  // 글이 하나도 없는 것을 아는 방: 읽음 투영이 0이라고 하거나, 투영 뒤에 막 연 방이라 아직 거기 없다.
+  const {byChannel: readsByChannel} = readStates;
+  const blank = useCallback(
+    (id: string) => readPhase === 'ready' && (readsByChannel.get(id)?.latestSeq ?? 0) === 0,
+    [readPhase, readsByChannel],
+  );
+  const listed = useCallback(
+    (memberId: string) => {
+      const agent = memberFor(directoryQuery.directory, memberId);
+      return agent !== null && dmListedAgent(agent, member.id);
+    },
+    [directoryQuery.directory, member.id],
+  );
   const latestRows = useMemo<HomeRow[]>(
     () =>
       newHome
         ? homeRows({
-            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, book,
+            sections, lines: latest.lines, working: latest.working, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, book, blank, listed,
           })
         : [],
-    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, book],
+    [newHome, sections, latest.lines, latest.working, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, book, blank, listed],
   );
   const ahead = useReadAhead(latestRows);
   // 찾기에 내주는 줄은 예전 목록의 이름 거르기와 무관하다. 옛 서버에는 마지막 글이 없어 이름과 안 읽은 수만 선다.
@@ -871,11 +842,11 @@ export default function SidebarScreen({
       newHome
         ? ahead.rows
         : homeRows({
-            sections: sectionsFor(''), lines: {}, working: {}, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs,
+            sections: sectionsFor(''), lines: {}, working: {}, directory: directoryQuery.directory, expressions, selfMemberId: member.id, groupDms, locale, nowMs, listed,
           }),
-    [newHome, ahead.rows, sectionsFor, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs],
+    [newHome, ahead.rows, sectionsFor, directoryQuery.directory, expressions, member.id, groupDms, locale, nowMs, listed],
   );
-  const columns = useMemo(() => homeColumns(ahead.rows, pins.ids), [ahead.rows, pins.ids]);
+  const columns = useMemo(() => homeColumns(ahead.rows, pins.ids, locale), [ahead.rows, pins.ids, locale]);
   const listenIds = useMemo(() => listenOrder(columns), [columns]);
   useListenToRooms(workspaceId, listenIds, rowsVisible && newHome, latest.listen);
   // 답에 있는데 내 목록에 없는 방 = 방금 들어온 대화다. 목록을 한 번 다시 읽는다(같은 방으로 되풀이하지 않는다).
@@ -896,6 +867,7 @@ export default function SidebarScreen({
     if (on) closeRowMenu();
   }, [closeRowMenu]);
   const {say} = home;
+  useSayArrival({workspaceId, name: identity.name?.trim() ?? '', logo: heading.logo, visible: rowsVisible, say});
   const cancelRequest = useCancelRequest(
     workspaceId,
     useCallback((receipt: string) => {
@@ -912,10 +884,7 @@ export default function SidebarScreen({
   const browse = browseOffered && onOpenChannelBrowse ? () => onOpenChannelBrowse() : null;
   const roomless = columns.rooms.pins.length + columns.rooms.rest.length === 0;
   const homeTails: Record<HomePaneKey, HomeTail[]> = {
-    people: [
-      ...(closedEntries.length > 0 ? [{key: 'hidden', label: formatMessage(DM_CLOSED_LIST_KEY), icon: 'dms' as const, onPress: () => setClosedListOpen(true)}] : []),
-      ...(onOpenAgentList ? [{key: 'agents', label: formatMessage(AGENT_LIST_ACTION_KEY), icon: 'bot' as const, onPress: onOpenAgentList}] : []),
-    ],
+    people: [],
     // 빈 칸에서는 같은 문이 위의 단추로 선다.
     rooms: browse !== null && !roomless ? [{key: 'browse', label: formatMessage('channels.browse.title'), icon: 'hash', onPress: browse}] : [],
   };
@@ -958,13 +927,15 @@ export default function SidebarScreen({
         section.key === 'dms' && section.data.some(row => row.labelKind === 'gone'),
     );
 
-  // 목록이 비었나: 행이 없어도 숨은 DM 만 있는 DM 섹션은 선다(`rows.ts`) - 그 머리의 ⋯ 가 닫은 대화로 가는 문이다.
+  // 목록이 비었나: 행이 없어도 숨은 DM 만 있는 DM 섹션은 선다(`rows.ts`) - 대화가 있는 사람에게 「참여한 채널이 없다」고 말하지 않는다.
   const nothingToShow = sections.length === 0;
   const searching = query.trim() !== '';
   // 새 목록인지 예전 목록인지 모르는 동안은 어느 쪽도 그리지 않는다 — 하나를 그렸다가 갈아 끼우지 않게.
   const loading = channelsQuery.isLoading || directoryQuery.isLoading || latest.state === 'waiting' || (newHome && !pins.settled);
   // 앱을 켤 때는 켜는 코메토가 이 화면 위에서 첫 목록을 이어 기다린다(#8097). 켠 뒤에 다시 읽는 것은 아래의 표시가 말한다.
   const launching = useLaunching();
+  // 다 그려 둔 목록을 코메토가 물러난 뒤에 보인다(#8126).
+  const veiled = useLaunchLeaving();
   useLaunchHold(loading && visible, {framed: true, speak: formatMessage, joins: true});
   // The ROSTER counts as a list failure, not a detail that degrades quietly.
   // Without it every DM falls back to the handle-less "다이렉트 메시지", the
@@ -1244,11 +1215,21 @@ export default function SidebarScreen({
   return (
     <Screen onCanvas={clearance > 0}>
       <View style={styles.top} onLayout={onTopHeaderLayout}>
-        <WorkspaceLogoSlot logo={heading.logo} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={formatMessage(manyWorkspaces ? 'mobile.workspaces.switch' : 'workspace.menu.fallbackTitle')}
+          disabled={onOpenWorkspaces === undefined}
+          onPress={onOpenWorkspaces}
+          style={({pressed}) => pressed && styles.avatarPressed}
+          testID="home-workspaces">
+          <WorkspaceLogoSlot logo={heading.logo} />
+        </Pressable>
         {latest.expected ? (
           <HomeHead
             name={heading.title}
             spokenName={heading.accessibilityLabel}
+            many={manyWorkspaces}
+            onOpenWorkspaces={onOpenWorkspaces}
             panes={panes}
             unread={{people: columns.people.unread, rooms: columns.rooms.unread}}
           />
@@ -1284,6 +1265,12 @@ export default function SidebarScreen({
       {/* 영수증을 닫은 직후 그 자리로 올라온 단추를 손가락이 두 번째로 누르지 않게 잠깐 덮는다(`noticeDismissGuard.tsx`). */}
       {dismissGuard.guard}
 
+      <View
+        accessibilityElementsHidden={veiled}
+        importantForAccessibility={veiled ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={veiled ? 'none' : 'auto'}
+        style={[styles.body, veiled && styles.veiled]}
+        testID="home-body">
       {loading && launching ? (
         <View accessible accessibilityLabel={formatMessage('sidebar.list.phoneLoading')} style={styles.launching} testID="channels-loading" />
       ) : loading ? (
@@ -1349,7 +1336,7 @@ export default function SidebarScreen({
                   모호해지지 않게 한다). 머리 줄(에이전트 작업 · 모두 보기)과 카드가 한
                   묶음이고, 턴이 없으면 둘 다 없다 — 비어 있는 「작업」 머리 아래에 다른 문(에이전트
                   부르기)이 서 있던 것이 모호함의 원인이었다. 에이전트 목록·작업 목록으로 가는 문은
-                  + 메뉴(「AI」·「작업」)와 DM 섹션 메뉴에 그대로 있다. */}
+                  + 메뉴(「AI」·「작업」)에 있다. */}
               {card ? (
                 <>
                   {onOpenWorkList && !searching ? (
@@ -1489,16 +1476,7 @@ export default function SidebarScreen({
           testID="sidebar-list"
         />
       )}
-
-      {closedListOpen ? (
-        <DmClosedSheet
-          items={closedItems}
-          pendingId={dmReopen.pendingId}
-          error={dmReopen.error}
-          onReopen={dmReopen.reopen}
-          onClose={closeClosedList}
-        />
-      ) : null}
+      </View>
 
       {rowMenu}
       {home.dock}
@@ -1514,9 +1492,8 @@ export default function SidebarScreen({
   );
 }
 
-/** 섹션 메뉴의 두 낱말. 시험이 같은 상수를 누른다. */
+/** 섹션 메뉴의 낱말. */
 const FILTER_ACTION_KEY = 'sidebar.nameFilter.action';
-export const AGENT_LIST_ACTION_KEY = 'sidebar.section.phoneAgentList';
 
 // ---- 섹션 머리 (시안 `.a-sec-h`) ------------------------------------------------
 
@@ -1685,6 +1662,7 @@ function Row(props: RowProps): React.JSX.Element {
   });
   // 이름·아이콘의 회색과 굵기, 오른쪽 칩은 `rows.ts` 가 줄마다 계산해 둔 한 값이다(`rowEmphasis.ts`).
   const {emphasis} = row;
+  const rowNote = [row.handle, row.agentNote].filter(Boolean).join(' · ');
   const rowNameParts = (
     <>
       <Text
@@ -1697,9 +1675,12 @@ function Row(props: RowProps): React.JSX.Element {
         ellipsizeMode="tail">
         {row.title}
       </Text>
-      {row.handle ? (
-        <Text style={styles.rowHandle} numberOfLines={1}>
-          {row.handle}
+      {rowNote !== '' ? (
+        <Text
+          style={styles.rowHandle}
+          numberOfLines={1}
+          testID={row.agentNote ? 'sidebar-agent-note' : undefined}>
+          {rowNote}
         </Text>
       ) : null}
     </>
@@ -2213,6 +2194,8 @@ function alpha(hex: string, fraction: number): string {
 const buildStyles = (color: Palette) => StyleSheet.create({
   /** 켜는 코메토가 기다리는 동안의 목록 자리. 그리는 것이 없고 화면을 읽어 주는 이름만 있다(#8097). */
   launching: {flex: 1},
+  body: {flex: 1},
+  veiled: {opacity: 0},
   // ---- 머리 ------------------------------------------------------------------
   top: HOME_TOP,
   largeTitle: {

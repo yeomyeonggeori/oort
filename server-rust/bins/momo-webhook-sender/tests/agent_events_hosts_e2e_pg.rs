@@ -397,7 +397,7 @@ impl Host<'_> {
         let mut params = json!({
             "name": EVENT_NAME,
             "arguments": {},
-            "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET},
+            "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET.as_str()},
             "cursor": null,
             "ttlMs": ttl_ms
         });
@@ -798,7 +798,7 @@ fn chatgpt(world: &World) -> Host<'_> {
 /// DP2 · DP3: asked 31 minutes after it last spoke, the host is rung once, learns from one 401 that
 /// it is time to renew, renews, and answers once. Nobody is told it is gone. RED: the access
 /// token's own end alone in `hosted_attached_sql` (0 signals, 0 jobs and the line), or in
-/// `reconcile_dead_hosted_credential_in_tx` (the 401 ends the connection, the renewal is refused).
+/// `lock_connection_of_dead_credential_in_tx` (the 401 ends the connection, the renewal is refused).
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn a_host_that_slept_past_its_access_token_is_rung_renews_and_answers() {
@@ -843,13 +843,14 @@ async fn a_host_that_slept_past_its_access_token_is_rung_renews_and_answers() {
 }
 
 /// DP2, the other side: a connection that cannot renew is not attached. The person is told so at
-/// once, nothing is queued and nobody is rung: both credentials past their end, and the refresh
-/// token spent twice (EV10 · 불변식 6: that ends everything) while the host slept. RED: dropping
-/// `rt.expires_at > now()` or `rt.revoked_at IS NULL` from `hosted_credential_stands_sql`.
+/// once, nothing is queued and nobody is rung. While the host slept both credentials passed their
+/// end, or its refresh token alone was taken back, or that token was spent twice (EV10 · 불변식 6:
+/// that ends everything), or the host itself signed out. RED: dropping `rt.expires_at > now()` or
+/// `rt.revoked_at IS NULL` from `hosted_credential_stands_sql` turns the first or the second.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB"]
 async fn a_host_that_can_no_longer_renew_is_said_to_be_gone_and_is_not_rung() {
-    for stolen in [false, true] {
+    for end in ["both ran out", "taken back", "spent twice", "signed out"] {
         let world = world().await;
         world
             .receiver
@@ -858,17 +859,41 @@ async fn a_host_that_can_no_longer_renew_is_said_to_be_gone_and_is_not_rung() {
             .subscribe(Value::Null)
             .await
             .expect("a subscription");
-        if stolen {
-            let spent = refresh_token_of(&world.hosted);
-            assert_eq!(world.renew(&spent).await.0, 200, "the first use");
-            let (status, again) = world.renew(&spent).await;
-            assert_eq!((status, &again["error"]), (400, &json!("invalid_grant")));
-        } else {
-            world
-                .pass_the_end(&["hosted_oauth_access", "hosted_oauth_refresh"])
-                .await;
+        let refresh = refresh_token_of(&world.hosted);
+        match end {
+            "both ran out" => {
+                world
+                    .pass_the_end(&["hosted_oauth_access", "hosted_oauth_refresh"])
+                    .await;
+            }
+            "taken back" => {
+                world.pass_the_end(&["hosted_oauth_access"]).await;
+                sqlx::query(
+                    "UPDATE token SET revoked_at = now() \
+                      WHERE hosted_connection_id = $1 AND credential_class = 'hosted_oauth_refresh'",
+                )
+                .bind(world.hosted.connection)
+                .execute(&world.su)
+                .await
+                .expect("taken back");
+            }
+            "spent twice" => {
+                assert_eq!(world.renew(&refresh).await.0, 200, "the first use");
+                let (status, again) = world.renew(&refresh).await;
+                assert_eq!((status, &again["error"]), (400, &json!("invalid_grant")));
+            }
+            _ => {
+                let left = reqwest::Client::new()
+                    .post(format!("{}/v1/oauth/revoke", world.base))
+                    .form(&[("client_id", CLIENT_ID), ("token", refresh.as_str())])
+                    .send()
+                    .await
+                    .expect("revoke");
+                assert_eq!(left.status().as_u16(), 200);
+                assert_eq!(world.status().await, "cleanup_pending");
+            }
         }
         assert!(world.signals_for("아직 있나요?").await.is_empty());
-        assert_eq!(world.aftermath().await, (0, 1, 0), "stolen: {stolen}");
+        assert_eq!(world.aftermath().await, (0, 1, 0), "{end}");
     }
 }

@@ -1071,6 +1071,12 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "첫 말을 걸어 보세요"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1137,7 +1143,7 @@ export const catalog: MessageCatalog = {
   "mobile.home.people": [
     {
       "type": 0,
-      "value": "사람"
+      "value": "멤버"
     }
   ],
   "mobile.home.pin": [
@@ -1690,6 +1696,12 @@ export const catalog: MessageCatalog = {
       "value": "설정에서 로그아웃한 뒤 이 링크를 다시 열면 참여할 수 있어요."
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "모두 로그아웃한 뒤 이 링크를 다시 열면 참여할 수 있어요."
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1723,7 +1735,7 @@ export const catalog: MessageCatalog = {
   "mobile.ios.microphoneUsage": [
     {
       "type": 0,
-      "value": "oort는 소리를 녹음하지 않아요. 허용하지 않아도 모든 기능을 쓸 수 있어요."
+      "value": "말한 내용을 글로 옮길 때만 마이크를 써요. 소리는 저장하지 않아요."
     }
   ],
   "mobile.ios.photoLibraryAddUsage": [
@@ -1736,6 +1748,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "대화에 첨부할 최근 사진을 보여 주고 고르게 하려고 사진 보관함을 읽어요. 고른 사진만 올라가요."
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort는 소리를 Apple에 보내지 않아요. 이 기기 안에서만 글로 바꿔요."
     }
   ],
   "mobile.jumpSeek.cancel": [
@@ -1930,12 +1948,6 @@ export const catalog: MessageCatalog = {
       "value": "에이전트 추가 닫기"
     }
   ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "고르면 입력창에 이름이 들어가요. 메시지를 보내면 상대에게 먼저 물어봐요."
-    }
-  ],
   "mobile.profile.huddle": [
     {
       "type": 0,
@@ -2124,6 +2136,266 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 확인했지만 서명 설정을 아직 읽지 못했어요."
+    }
+  ],
+  "mobile.workspaces.busy": [
+    {
+      "type": 0,
+      "value": "다른 워크스페이스로 바꾸는 중이에요. 잠시 뒤 다시 눌러 주세요."
+    }
+  ],
+  "mobile.workspaces.clearInvite": [
+    {
+      "type": 0,
+      "value": "넣은 초대 지우기"
+    }
+  ],
+  "mobile.workspaces.close": [
+    {
+      "type": 0,
+      "value": "워크스페이스 닫기"
+    }
+  ],
+  "mobile.workspaces.closed": [
+    {
+      "type": 0,
+      "value": "지금은 워크스페이스를 추가할 수 없어요."
+    }
+  ],
+  "mobile.workspaces.entered": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에 들어왔어요"
+    }
+  ],
+  "mobile.workspaces.full": [
+    {
+      "type": 0,
+      "value": "워크스페이스는 아홉 개까지 함께 쓸 수 있어요."
+    }
+  ],
+  "mobile.workspaces.gone": [
+    {
+      "type": 0,
+      "value": "이미 이 폰에서 로그아웃된 워크스페이스예요."
+    }
+  ],
+  "mobile.workspaces.invalid": [
+    {
+      "type": 0,
+      "value": "적은 내용을 다시 확인해 주세요."
+    }
+  ],
+  "mobile.workspaces.inviteMembers": [
+    {
+      "type": 0,
+      "value": "멤버 초대하기"
+    }
+  ],
+  "mobile.workspaces.inviteTo": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 초대"
+    }
+  ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "이미 이 초대로 가입한 계정이에요. 초대한 사람에게 워크스페이스의 영문 이름이나 새 초대를 받아 주세요."
+    }
+  ],
+  "mobile.workspaces.locked": [
+    {
+      "type": 0,
+      "value": "폰에 저장된 로그인을 지금 읽지 못해요. 잠시 뒤 다시 해 주세요."
+    }
+  ],
+  "mobile.workspaces.loginQr": [
+    {
+      "type": 0,
+      "value": "로그인 QR로는 아직 추가할 수 없어요. 「이미 계정이 있어요」를 눌러 주세요."
+    }
+  ],
+  "mobile.workspaces.needInvite": [
+    {
+      "type": 0,
+      "value": "초대 링크를 넣어 주세요. 계정이 있으면 뒤로 가서 로그인해 주세요."
+    }
+  ],
+  "mobile.workspaces.needsLogin": [
+    {
+      "type": 0,
+      "value": "다시 로그인해 주세요"
+    }
+  ],
+  "mobile.workspaces.otherServer": [
+    {
+      "type": 0,
+      "value": "이 앱은 지금 한 서버의 워크스페이스만 함께 써요."
+    }
+  ],
+  "mobile.workspaces.pushFrom": [
+    {
+      "type": 0,
+      "value": "이 폰의 알림은 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 것만 와요"
+    }
+  ],
+  "mobile.workspaces.refused": [
+    {
+      "type": 0,
+      "value": "끝내지 못했어요. 잠시 뒤 다시 해 주세요."
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님으로 바꿀까요?"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "먼저 들어와 있던 계정에서 쓰다 만 글은 지워져요."
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "바꾸기"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "그만두기"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "바꾸는 중…"
+    }
+  ],
+  "mobile.workspaces.samePassword": [
+    {
+      "type": 0,
+      "value": "지금 쓰는 비밀번호와 같아요"
+    }
+  ],
+  "mobile.workspaces.samePlace": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에는 다른 계정으로 들어와 있어요. 먼저 그 계정에서 로그아웃해 주세요."
+    }
+  ],
+  "mobile.workspaces.scan": [
+    {
+      "type": 0,
+      "value": "QR 찍기"
+    }
+  ],
+  "mobile.workspaces.signOut": [
+    {
+      "type": 0,
+      "value": "이 폰에서 로그아웃"
+    }
+  ],
+  "mobile.workspaces.signOutAsk": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에서 로그아웃할까요?"
+    }
+  ],
+  "mobile.workspaces.signOutDetail": [
+    {
+      "type": 0,
+      "value": "이 폰에 쓰다 만 글은 지워져요."
+    }
+  ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 쓰다 만 글이 지워져요. 다른 워크스페이스는 그대로예요."
+    }
+  ],
+  "mobile.workspaces.signOutDetailRinging": [
+    {
+      "type": 0,
+      "value": "이 폰에 쓰다 만 글은 지워지고, 이제 이 폰에는 알림이 오지 않아요."
+    }
+  ],
+  "mobile.workspaces.signOutLeft": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 못했어요. 이 폰의 알림 등록이 서버에 남아 있을 수 있어요."
+    }
+  ],
+  "mobile.workspaces.slugRule": [
+    {
+      "type": 0,
+      "value": "영문 소문자 · 숫자 · 하이픈"
+    }
+  ],
+  "mobile.workspaces.slugTaken": [
+    {
+      "type": 0,
+      "value": "이미 쓰는 영문 이름이에요. 다른 이름을 넣어 주세요."
+    }
+  ],
+  "mobile.workspaces.switch": [
+    {
+      "type": 0,
+      "value": "워크스페이스 바꾸기"
+    }
+  ],
+  "mobile.workspaces.switchedClosed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "으로 바꿨어요"
+    }
+  ],
+  "mobile.workspaces.switchedOpen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "로 바꿨어요"
+    }
+  ],
+  "mobile.workspaces.unreachable": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 못했어요. 잠시 뒤 다시 해 주세요."
     }
   ]
 };

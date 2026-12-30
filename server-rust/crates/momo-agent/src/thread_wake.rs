@@ -22,6 +22,8 @@ use momo_db::DbError;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::dm_listen::LISTEN_ADDRESSING;
+
 /// `agent_job.payload.wake_reason`, projected to the Agent Port as
 /// `work.wakeReason`, and the run's `input.addressing` label (W2). The inbox
 /// event keeps its existing `agent_job` kind so deployed routines do not break.
@@ -225,6 +227,8 @@ pub async fn find_unclaimed_thread_run_in_tx(
 pub enum FoldPlace {
     /// The top level of their 1:1 with it: a turn the DM rule started.
     DirectMessage,
+    /// The top level of a DM with at most two people: a turn a line without a mention started (#8097).
+    FollowUp,
     /// The thread with this root.
     Thread(Uuid),
 }
@@ -246,7 +250,8 @@ pub struct UnclaimedTeamAiTurn {
 ///   rights;
 /// * **not started and not ended.** The run is `queued` and its job waits with no lease, as above, and
 ///   the job is not one that only has an ending left to write (`finish_only`);
-/// * the trigger is still there and a person typed it.
+/// * the trigger is still there and a person typed it;
+/// * somebody called for the turn: one that nobody did ([`crate::dm_listen`]) says nothing once anybody writes again.
 ///
 /// **All of them, newest first**: whether a message was said to the team AI is read from its words and the
 /// workspace's names, which are `momo_messaging`'s, so the caller asks that of the trigger and takes the
@@ -262,9 +267,10 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
     new_message_id: Uuid,
     place: FoldPlace,
 ) -> Result<Vec<UnclaimedTeamAiTurn>, DbError> {
-    let root = match place {
-        FoldPlace::DirectMessage => None,
-        FoldPlace::Thread(root) => Some(root),
+    let (root, started_by) = match place {
+        FoldPlace::DirectMessage => (None, "dm_implicit"),
+        FoldPlace::FollowUp => (None, crate::dm::FOLLOW_UP_ADDRESSING),
+        FoldPlace::Thread(root) => (Some(root), ""),
     };
     let found: Vec<(Uuid, i64, Uuid, Option<serde_json::Value>)> = sqlx::query_as(
         "SELECT r.id, o.id, tm.id, o.payload->'folded_message_ids' FROM outbox o \
@@ -283,8 +289,8 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
             AND r.status = 'queued' \
             AND tm.deleted_at IS NULL AND tm.sent_via IS DISTINCT FROM 'server_template' \
             AND CASE WHEN $5::uuid IS NULL \
-                     THEN r.input->>'addressing' = 'dm_implicit' AND tm.root_id IS NULL \
-                     ELSE COALESCE(tm.root_id, tm.id) = $5 \
+                     THEN r.input->>'addressing' = $6 AND tm.root_id IS NULL \
+                     ELSE COALESCE(tm.root_id, tm.id) = $5 AND r.input->>'addressing' IS DISTINCT FROM $7 \
                 END \
           ORDER BY r.created_at DESC \
           FOR UPDATE OF o",
@@ -294,6 +300,8 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
     .bind(channel_id)
     .bind(new_message_id)
     .bind(root)
+    .bind(started_by)
+    .bind(LISTEN_ADDRESSING)
     .fetch_all(&mut *conn)
     .await?;
     Ok(found
@@ -309,4 +317,30 @@ pub async fn find_unclaimed_team_ai_turns_in_tx(
             },
         )
         .collect())
+}
+
+/// #8097 — the turn a line that goes on from an agent's answer joins, for any agent but the team AI: the newest that
+/// another line of **the same person's** started there without a mention, and that nobody has picked up.
+///
+/// Never the other person's: whoever asked is whose rights a turn has.
+pub async fn find_unclaimed_follow_up_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    new_message_id: Uuid,
+) -> Result<Option<UnclaimedThreadTurn>, DbError> {
+    let waiting = find_unclaimed_team_ai_turns_in_tx(
+        conn,
+        workspace_id,
+        agent_member_id,
+        channel_id,
+        new_message_id,
+        FoldPlace::FollowUp,
+    )
+    .await?;
+    Ok(waiting.first().map(|turn| UnclaimedThreadTurn {
+        run_id: turn.run_id,
+        job_outbox_id: turn.job_outbox_id,
+    }))
 }

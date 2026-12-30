@@ -3091,7 +3091,8 @@ fn expression_register_args(name: &str) -> Value {
 }
 
 /// With every runtime gate that opens [`CONDITIONAL_HOSTED_TOOLS`] turned on (picture upload,
-/// free reactions, and `oort_expression_register` scope + grant + workspace/server settings):
+/// free reactions, `oort_expression_register` scope + grant + workspace/server settings, and the
+/// wake door):
 /// 1. before disconnect, every conditional tool is listed and accepts a real call;
 /// 2. after disconnect, none is listed and every call is refused with 401 (no row written),
 ///    while an active sibling connection on the same server still sees the full catalog and can
@@ -3112,11 +3113,13 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
     let mut enable_pictures = false;
     let mut enable_reactions = false;
     let mut enable_expression_register = false;
+    let mut enable_wake = false;
     for &(_, gate) in &CONDITIONAL_HOSTED_TOOLS {
         match gate {
             ConditionalHostedToolGate::PictureUpload => enable_pictures = true,
             ConditionalHostedToolGate::AgentReactionsFree => enable_reactions = true,
             ConditionalHostedToolGate::ExpressionRegister => enable_expression_register = true,
+            ConditionalHostedToolGate::WakeAddress => enable_wake = true,
         }
     }
     if enable_expression_register {
@@ -3171,7 +3174,11 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
             .expect("widen token scopes with workspace:propose");
         }
     }
+    let wake_pool = momo_app_pool().await;
     let base = start_server_with(app, |mut state| {
+        if enable_wake {
+            state = state.with_agent_wake(wake_pool, None);
+        }
         if enable_pictures {
             state = state
                 .with_agent_uploads(AgentUploadsConfig {
@@ -3263,11 +3270,13 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
         }),
         momo_mcp::TOOL_EXPRESSION_NAMES => json!({"handle": handle}),
         momo_mcp::TOOL_EXPRESSION_REGISTER => expression_register_args(expression_name),
+        momo_mcp::TOOL_WAKE_SETUP => json!({}),
         other => {
             panic!("add a pre/post-disconnect call fixture for conditional hosted tool {other}")
         }
     };
 
+    let mut wake_address = String::new();
     for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
         let (status, body) = call(
             &client,
@@ -3315,6 +3324,10 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
                     json!(EXPRESSION_BEFORE),
                     "{tool} before disconnect: {body}"
                 );
+            }
+            momo_mcp::TOOL_WAKE_SETUP => {
+                let path = structured(&body)["wakePath"].as_str().expect("wakePath");
+                wake_address = format!("{base}{path}");
             }
             other => panic!("add a success assertion for conditional hosted tool {other}"),
         }
@@ -3406,6 +3419,11 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
         .await;
         assert_eq!(status, 401, "{tool} after disconnect: {body}");
     }
+    // The address it was given says so too, to whoever looks at it without a credential.
+    let look = client.get(&wake_address).send().await.expect("a look");
+    assert_eq!(look.status(), 410);
+    let look: Value = look.json().await.expect("why it is over");
+    assert_eq!(look, json!({"connectionEnded": true}));
     let upload_tokens_after: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM agent_upload_token WHERE workspace_id=$1 AND agent_member_id=$2",
     )

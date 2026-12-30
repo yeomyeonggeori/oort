@@ -7,7 +7,6 @@
   "memberList.group.agents": "에이전트",
   "memberList.group.suspended": "이용 정지됨",
   "memberList.row.self": "나",
-  "memberList.row.ownedBy": "{name} 님이 관리",
   "memberList.row.openProfile": "프로필 열기",
   "memberList.row.openOwnProfile": "나, 프로필 열기",
   "memberList.state.offline": "연결이 끊겨 다시 연결하고 있어요. 목록은 마지막으로 받은 것이고, 새 대화는 연결이 돌아온 뒤 열려요.",

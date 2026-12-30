@@ -1574,7 +1574,8 @@ async fn preadmission_card_wording_and_hosted_reproof_on_pause_or_connection_cha
         "failed re-proof must not consume consent"
     );
 
-    // 4. D7 ⑤ re-proof on hosted connection rotation AFTER invite (consent NOT consumed).
+    // 4. D7 ⑤ re-proof on hosted connection rotation AFTER invite: what people were asked about is gone, so the request ends
+    //    for everybody and the consent is NOT consumed (ADR-0217 증보 2, #8126).
     let (hosted_rot, _) = w.seed_team_agent(ws, alice.id, "호스트교체봇").await;
     let (old_conn, _) = w
         .seed_hosted_connection(ws, hosted_rot, alice.id, true)
@@ -1612,18 +1613,20 @@ async fn preadmission_card_wording_and_hosted_reproof_on_pause_or_connection_cha
 
     let (st_fail_r, res_fail_r) = w.decide(ws, carol_card_r, &carol, true).await;
     assert_eq!(
-        st_fail_r, 403,
+        (st_fail_r, res_fail_r["status"].as_str()),
+        (200, Some("cancelled")),
         "rotated hosted connection must fail vote-time re-proof: {res_fail_r}"
     );
     assert_eq!(w.agent_seats(ws, ch_r, hosted_rot).await, 0);
-    let carol_r_status: String =
-        sqlx::query_scalar("SELECT status::text FROM approval WHERE id = $1")
+    let (carol_r_status, decided_by): (String, Option<Uuid>) =
+        sqlx::query_as("SELECT status::text, decided_by FROM approval WHERE id = $1")
             .bind(carol_card_r)
             .fetch_one(&w.su)
             .await
             .unwrap();
     assert_eq!(
-        carol_r_status, "pending",
+        (carol_r_status.as_str(), decided_by),
+        ("cancelled", None),
         "connection mismatch must not consume consent"
     );
 }

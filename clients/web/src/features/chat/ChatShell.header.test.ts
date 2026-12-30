@@ -36,7 +36,7 @@ const HUDDLE = readFileSync(
 );
 const HUDDLE_CODE = codeOnly(HUDDLE);
 const CONTROLS = readFileSync(
-  new URL("../channels/ChannelContextControls.tsx", import.meta.url),
+  new URL("../channels/ChannelMemberPanel.tsx", import.meta.url),
   "utf8"
 );
 const CONTROLS_CODE = codeOnly(CONTROLS);
@@ -67,6 +67,15 @@ const HEADER_CODE = (() => {
   const at = SHELL_CODE.indexOf('data-testid="channel-header"');
   if (at < 0) throw new Error("ChatShell에 channel-header가 없다");
   return SHELL_CODE.slice(at, SHELL_CODE.indexOf("</header>", at));
+})();
+
+/** 대화의 이름(`plainHeadName`): 머리 바로 앞에서 지어 머리 안 한 자리에 선다(#8126). 없으면 터진다. */
+const PLAIN_NAME_CODE = (() => {
+  const at = SHELL_CODE.indexOf("const plainHeadName =");
+  const end = SHELL_CODE.indexOf("const renderChannelHeader =");
+  if (at < 0 || end < at) throw new Error("ChatShell에 plainHeadName이 없다");
+  if (HEADER_CODE.split("plainHeadName").length !== 2) throw new Error("plainHeadName이 머리의 한 자리에 서지 않는다");
+  return SHELL_CODE.slice(at, end);
 })();
 
 /** `ChatShell`의 `renderControlsEnd`(멤버 수 · 허들 · ⋮) 본문. 없으면 터진다. */
@@ -144,8 +153,12 @@ describe("BZ-2 · #6680 right control group puts search, member count, huddle in
 
   it("keeps the member count on the existing list surface", () => {
     expect(CONTROLS_CODE).toMatch(/data-testid="channel-member-count"/);
-    expect(CONTROLS_CODE).toMatch(/members\.length/);
-    expect(CONTROLS_CODE).toMatch(/channel-member-panel/);
+    expect(CONTROLS_CODE).toMatch(/channelHeadCount\(members\)/);
+    // 목록 창은 단추를 누를 때 받는 따로의 파일이다(#8029).
+    expect(CONTROLS_CODE).toMatch(/<ChannelMemberDialog/);
+    const dialog = readFileSync(new URL("../channels/ChannelContextControls.tsx", import.meta.url), "utf8");
+    expect(dialog).toMatch(/members\.length/);
+    expect(dialog).toMatch(/channel-member-panel/);
     expect(CONTROLS_CODE).toMatch(/channelHeaderControlClass\(\{ wide: true, grouped \}\)/);
   });
 
@@ -298,7 +311,7 @@ describe("#4230 머리는 컨트롤 묶음이 먼저 폭을 갖고 제목이 남
   });
 
   it("제목은 한 줄 말줄임이고 전문이 title 로 남는다(채널·DM·스트레스 세 변형 모두)", () => {
-    const titles = [...HEADER.matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
+    const titles = [...(PLAIN_NAME_CODE + HEADER).matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
     expect(titles).toHaveLength(3);
     for (const open of titles) {
       expect(open).toMatch(/\btitle=\{/);
@@ -307,7 +320,7 @@ describe("#4230 머리는 컨트롤 묶음이 먼저 폭을 갖고 제목이 남
     }
     // 채널·스트레스 제목은 한 줄 말줄임을 직접 든다. DM 은 안의 단추(`DmNameButton`)가 든다.
     expect(titles.filter((open) => /\btruncate\b/.test(open))).toHaveLength(2);
-    expect(HEADER).toMatch(/title=\{label\}\s*>\s*<DmNameButton\b/);
+    expect(PLAIN_NAME_CODE).toMatch(/title=\{calledName\}\s*>\s*<DmNameButton\b/);
     expect(HEAD_CODE).toMatch(/data-testid="dm-profile-trigger"[\s\S]*?min-w-0 truncate/);
   });
 
@@ -341,7 +354,7 @@ describe("#5206 제목 몫 문턱: 폰은 3rem, 넓은 창은 제목 글자 8자
     // 바닥은 제목 칸의 최소 폭이 아니라 알약의 기본 폭에 든다: 줄바꿈 판정이 그 폭을 보고, 거기서 제 글 폭까지만 자란다.
     const main = utilityBody("channel-head-main");
     expect(main).toMatch(
-      /@media \(width >= 600px\) \{[\s\S]*flex-basis: calc\(var\(--text-heading\) \* 8 \+ var\(--head-lead\) \+ var\(--head-mark\) \+ var\(--head-flags\) \+ 24px\);\s*max-inline-size: max-content;/
+      /@media \(width >= 600px\) \{[\s\S]*flex-basis: calc\(var\(--text-heading\) \* 8 \+ var\(--head-lead\) \+ var\(--head-mark\) \+ var\(--head-flags\) \+ var\(--head-agents\) \+ 24px\);\s*max-inline-size: max-content;/
     );
     // 옛 3rem이 넓은 창에서도 이긴다면(미디어 규칙이 없다면) 720~768의 제목이 다시 53~101px로 줄어든다.
     expect(body).toMatch(/@media \(width >= 600px\) \{\s*flex-basis: auto;\s*inline-size: auto;\s*min-inline-size: 0;\s*\}/);
@@ -370,14 +383,14 @@ describe("#5206 같은 이름 DM의 핸들은 통째로 보이거나 통째로 �
   });
 
   it("DM 제목의 title은 핸들까지 담은 전체 이름(label)이고, 채널·스트레스 제목은 그대로다", () => {
-    const titles = [...HEADER_CODE.matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
+    const titles = [...(PLAIN_NAME_CODE + HEADER_CODE).matchAll(/<h1[\s\S]*?>/g)].map((match) => match[0]);
     expect(titles).toHaveLength(3);
     const dm = titles.filter((open) => /flex min-w-0 items-center/.test(open));
     expect(dm).toHaveLength(1);
-    expect(dm[0]).toMatch(/title=\{label\}/);
-    expect(titles.filter((open) => /title=\{label\}/.test(open))).toHaveLength(1);
+    expect(dm[0]).toMatch(/title=\{calledName\}/);
+    expect(titles.filter((open) => /title=\{calledName\}/.test(open))).toHaveLength(1);
     // 낭독 이름도 label(핸들 포함): 이름 단추의 aria-label.
-    expect(HEADER_CODE).toMatch(/<DmNameButton\s+peer=\{peer\}\s+label=\{label\}/);
+    expect(PLAIN_NAME_CODE).toMatch(/<DmNameButton\s+peer=\{profile\}\s+label=\{calledName\}/);
     expect(HEAD_CODE).toContain('aria-label={formatMessage("chat.shell.openProfile", { name: label })}');
     expect(koFormat("chat.shell.openProfile", { name: "김인턴" })).toBe("김인턴 프로필 열기");
   });
@@ -528,7 +541,7 @@ describe("#4591 every header control wears the design-system tooltip", () => {
       code: CONTROLS_END_CODE,
       sites: 1,
     },
-    "ChannelContextControls.tsx(멤버)": { code: CONTROLS_CODE, sites: 1 },
+    "ChannelMemberPanel.tsx(멤버)": { code: CONTROLS_CODE, sites: 1 },
     "ChannelHeaderMenu.tsx(⋮)": { code: MENU_CODE, sites: 1 },
     "HuddleHeaderControl.tsx(허들)": { code: HUDDLE_CODE, sites: 1 },
     "WorkPlanDock.tsx(계획 독, #4578)": { code: DOCK_CODE, sites: 1 },

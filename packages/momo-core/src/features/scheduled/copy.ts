@@ -107,7 +107,6 @@ export const SCHEDULED_COPY = {
     custom: "scheduled.menu.custom",
     customDetail: "scheduled.menu.customDetail",
     zone: "scheduled.menu.zone",
-    routingNote: "scheduled.menu.routingNote",
   },
   preset: {
     tomorrow: "scheduled.preset.tomorrow",

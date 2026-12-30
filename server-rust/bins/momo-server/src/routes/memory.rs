@@ -67,6 +67,7 @@ use momo_messaging::{
     TopicListFilter, MEM_ITEM_KINDS,
 };
 use momo_settings::crypto::{open_domain, seal_domain};
+use momo_settings::{automated_work_key, list_workspace_team_keys_in_tx};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -190,13 +191,15 @@ pub struct DigestDto {
     pub to_seq: i64,
     pub body: String,
     pub source_count: i32,
+    /// Workspace owner/admin only (#8097): the digest does not say which row's model wrote it, and the
+    /// `team_agent` row's is theirs alone (ADR-0229 D-3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub created_at_ms: i64,
     pub evidence: Vec<EvidenceDto>,
 }
 
-fn digest_dto(digest: &MemDigest, evidence: &[MemEvidence]) -> DigestDto {
+fn digest_dto(digest: &MemDigest, evidence: &[MemEvidence], show_model: bool) -> DigestDto {
     DigestDto {
         id: digest.id.to_string(),
         channel_id: digest.channel_id.to_string(),
@@ -206,7 +209,7 @@ fn digest_dto(digest: &MemDigest, evidence: &[MemEvidence]) -> DigestDto {
         to_seq: digest.to_seq,
         body: digest.body.clone(),
         source_count: digest.source_count,
-        model: digest.model.clone(),
+        model: digest.model.clone().filter(|_| show_model),
         created_at_ms: epoch_ms(digest.created_at),
         evidence: evidence
             .iter()
@@ -496,9 +499,9 @@ pub async fn list_digests(
     let outcome: DbRejectable<DigestListResponse> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
-                    return Ok(Err(rejection));
-                }
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("active human membership required")));
+                };
                 let after_seq = if since_last_read {
                     since_seq.max(last_read_seq_in_tx(conn, channel_id, member_id).await?)
                 } else {
@@ -526,7 +529,10 @@ pub async fn list_digests(
                 let evidence = evidence_for_digests_in_tx(conn, &ids).await?;
                 let summarized_through_seq = summarized_through_seq_in_tx(conn, channel_id).await?;
                 Ok(Ok(DigestListResponse {
-                    digests: rows.iter().map(|row| digest_dto(row, &evidence)).collect(),
+                    digests: rows
+                        .iter()
+                        .map(|row| digest_dto(row, &evidence, role.is_admin()))
+                        .collect(),
                     after_seq,
                     summarized_through_seq,
                     next_cursor,
@@ -552,14 +558,14 @@ pub async fn get_digest(
     let outcome: DbRejectable<DigestDto> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
-                    return Ok(Err(rejection));
-                }
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("active human membership required")));
+                };
                 let Some(found) = get_digest_in_tx(conn, digest_id).await? else {
                     return Ok(Err(ApiError::not_found(DIGEST_NOT_FOUND)));
                 };
                 let evidence = evidence_for_digests_in_tx(conn, &[found.id]).await?;
-                Ok(Ok(digest_dto(&found, &evidence)))
+                Ok(Ok(digest_dto(&found, &evidence, role.is_admin())))
             })
         })
         .await;
@@ -569,12 +575,13 @@ pub async fn get_digest(
     }))
 }
 
-/// A receipt with what it names, all read under the caller's row-level security.
+/// A receipt with what it names, all read under the caller's row-level security, and the caller's role.
 type ReceiptParts = (
     MemServing,
     Vec<MemDigest>,
     Vec<MemEvidence>,
     Vec<MemItemBrief>,
+    WorkspaceRole,
 );
 
 /// `GET /v1/workspaces/{ws}/agent-runs/{run}/memory-receipt`
@@ -591,9 +598,9 @@ pub async fn get_receipt(
     let outcome: DbRejectable<ReceiptParts> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
-                if let Err(rejection) = require_live_human(conn, workspace_id, member_id).await? {
-                    return Ok(Err(rejection));
-                }
+                let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
+                    return Ok(Err(ApiError::forbidden("active human membership required")));
+                };
                 let Some(serving) = get_serving_in_tx(conn, run_id).await? else {
                     return Ok(Err(ApiError::not_found(RECEIPT_NOT_FOUND)));
                 };
@@ -601,12 +608,12 @@ pub async fn get_receipt(
                 let ids: Vec<Uuid> = digests.iter().map(|digest| digest.id).collect();
                 let evidence = evidence_for_digests_in_tx(conn, &ids).await?;
                 let items = items_by_ids_in_tx(conn, &serving.item_ids).await?;
-                Ok(Ok((serving, digests, evidence, items)))
+                Ok(Ok((serving, digests, evidence, items, role)))
             })
         })
         .await;
 
-    let (serving, digests, evidence, items) = settle_mem("memory.get_receipt", outcome)?;
+    let (serving, digests, evidence, items, role) = settle_mem("memory.get_receipt", outcome)?;
     Ok(Json(ReceiptResponse {
         receipt: ReceiptDto {
             run_id: serving.run_id.to_string(),
@@ -617,7 +624,7 @@ pub async fn get_receipt(
             digest_ids: digests.iter().map(|digest| digest.id.to_string()).collect(),
             digests: digests
                 .iter()
-                .map(|digest| digest_dto(digest, &evidence))
+                .map(|digest| digest_dto(digest, &evidence, role.is_admin()))
                 .collect(),
             item_ids: items.iter().map(|item| item.id.to_string()).collect(),
             items: items.iter().map(receipt_item_dto).collect(),
@@ -1183,13 +1190,15 @@ pub async fn patch_member_settings(
 // reset + team notice (#3212, ADR-0196 D9 「초기화」 · 동의 ② 「팀 고지」, migration 110)
 // ---------------------------------------------------------------------------
 
-/// The `provider_default_ai` `summary` row is the only place memory content goes. A notice line
-/// names it by preset when the host is one of the known API roots, otherwise by host.
+/// The AI that writes the summaries ([`summary_destination_in_tx`]) is the only place memory content
+/// goes. A notice line names it by preset when the host is one of the known API roots, otherwise by
+/// host.
 const NOTICE_PRESETS: &[(&str, &str)] = &[
     ("api.openai.com", "OpenAI"),
     ("api.anthropic.com", "Anthropic"),
     ("api.x.ai", "xAI"),
     ("openrouter.ai", "OpenRouter"),
+    ("generativelanguage.googleapis.com", "Google"),
 ];
 
 /// What the summary worker puts in the prompt (worker: `read_channel_window` / `LIVE` in
@@ -1247,11 +1256,13 @@ pub struct NoticeProviderDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoticeSummaryDto {
-    /// A 「기본 AI」 `summary` row exists. Without one the worker calls no model (#3146).
+    /// The summaries have an AI to go to, picked or not (#8097). `false` = no team key: the worker
+    /// calls no model.
     pub configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<NoticeProviderDto>,
-    /// `None` = the link's default model.
+    /// `None` = the server's default model, or one this caller may not see: while nobody picked a row for
+    /// the summaries, the model of the `team_agent` row is the workspace owner's and admins' (#8097).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model_id: Option<String>,
 }
@@ -1279,9 +1290,59 @@ pub struct MemoryNoticeResponse {
     pub never_sends: Vec<&'static str>,
 }
 
-/// (endpoint label, model id) of the `summary` row.
+/// (endpoint label, model id) of the AI that writes the summaries.
 type SummaryRow = (String, Option<String>);
 type NoticeRows = (Vec<MemSettingsRow>, Option<SummaryRow>);
+
+/// The link of the server's own environment, which answers while no team link is stored.
+pub(super) fn env_link(state: &AppState) -> Option<String> {
+    let env = &state.settings.env_provider;
+    env.key_configured().then(|| env.endpoint_label())
+}
+
+/// Where this workspace's summaries go, in the order the worker keeps
+/// (`resolve_summary_model_for_workspace`, #7794 · #8097). `None` = no model is called.
+///
+/// A workspace that brought its own team keys is summarised on those and on nothing of the server's.
+/// Everybody else gets the installation's answer (`mem_summary_provider`) and, when no team link is
+/// stored there, `env_link`. A model nobody picked is the worker's own and stays unnamed.
+///
+/// Two things about workspace keys only the worker knows: whether it may use them at all, and whether
+/// a key's own list allows its model. The notice does not go quiet for them; it names the first key.
+async fn summary_destination_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    env_link: Option<String>,
+) -> Result<Option<SummaryRow>, DbError> {
+    let own_keys = list_workspace_team_keys_in_tx(conn, workspace_id).await?;
+    if !own_keys.is_empty() {
+        return Ok(automated_work_key(&own_keys).map(|key| (key.endpoint_label(), None)));
+    }
+    let stored = summary_provider_in_tx(conn).await?;
+    Ok(stored.or_else(|| env_link.map(|label| (label, None))))
+}
+
+/// Where what this server sends of its own accord goes in this workspace: the summaries, and the question whether the team AI
+/// should speak (ADR-0217 증보 3, #8097), which borrows their AI. The address without its secrets, and `None` when no model
+/// would be asked. Judged for `member_id`, whose binding ends with this read. The worker may still find that it cannot use
+/// what is there, as [`summary_destination_in_tx`] says.
+pub(super) async fn unasked_work_address_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    env_link: Option<String>,
+) -> Result<Option<String>, DbError> {
+    let held = momo_messaging::current_owner_guc(conn).await?;
+    bind_mem_reader_guc(conn, member_id).await?;
+    let destination = summary_destination_in_tx(conn, workspace_id, env_link).await?;
+    match Uuid::parse_str(&held) {
+        Ok(held) => momo_messaging::bind_owner_guc(conn, held).await?,
+        Err(_) => momo_messaging::clear_owner_guc(conn).await?,
+    }
+    Ok(destination
+        .map(|(address, _)| address)
+        .filter(|address| notice_host(address).is_some()))
+}
 
 /// What a guest sees instead of a custom provider's host.
 const NOTICE_CUSTOM_PROVIDER: &str = "사용자 지정";
@@ -1342,8 +1403,9 @@ fn notice_response(
 
 /// `GET /v1/workspaces/{ws}/memory/notice` — 「무엇이 어느 제공자로 가는지」. Any active human member
 /// (guests included: it is about their own messages). Exposes the provider host, its preset name and
-/// the model id, never a key, a link, a token or an operator-only field: the summary row is read
-/// through `mem_summary_provider` (three columns, one row), not through the operator transaction.
+/// the model id (the team agent's own only to the workspace owner and admins), never a key, a link, a
+/// token or an operator-only field: the installation's rows are read through `mem_summary_provider`
+/// (two columns, one row), not through the operator transaction.
 pub async fn get_notice(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -1352,6 +1414,7 @@ pub async fn get_notice(
     require_human(&principal, HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
+    let env_link = env_link(&state);
 
     let outcome: DbRejectable<(NoticeRows, bool)> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
@@ -1360,7 +1423,7 @@ pub async fn get_notice(
                     return Ok(Err(ApiError::forbidden("active human membership required")));
                 };
                 let settings = list_settings_in_tx(conn).await?;
-                let summary = summary_provider_in_tx(conn).await?;
+                let summary = summary_destination_in_tx(conn, workspace_id, env_link).await?;
                 Ok(Ok((
                     (settings, summary),
                     !matches!(role, WorkspaceRole::Guest),

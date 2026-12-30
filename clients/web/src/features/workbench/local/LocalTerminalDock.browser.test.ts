@@ -28,8 +28,8 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
     for (const browser of browsers.values()) await browser.close();
   });
 
-  async function open(engine: string, query: string): Promise<Page> {
-    const context = await browsers.get(engine)!.newContext({ viewport: { width: 1440, height: 860 }, locale: "en-US" });
+  async function open(engine: string, query: string, width = 1440): Promise<Page> {
+    const context = await browsers.get(engine)!.newContext({ viewport: { width, height: 860 }, locale: "en-US" });
     const page = await context.newPage();
     await openTerminalPage(page, built, query);
     await terminalReady(page);
@@ -101,6 +101,16 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
       }, 60_000);
     }
 
+    it(`${engine}: 아래에 둔 터미널은 낮은 창(480)에서 150까지 낮아지고, 창을 키우면 돌아온다 (#8126)`, async () => {
+      const page = await open(engine, "", 1100);
+      const height = () => page.locator(".local-dock").evaluate((node) => Math.round(node.getBoundingClientRect().height));
+      await page.setViewportSize({ width: 1100, height: 480 });
+      await until(height).toBe(150);
+      await page.setViewportSize({ width: 1100, height: 530 });
+      await until(height).toBeGreaterThanOrEqual(170);
+      await page.context().close();
+    }, 60_000);
+
     it(`${engine}: 올려 보던 터미널은 돌아와도 보던 자리에 있다`, async () => {
       const page = await open(engine, "");
       await fill(page);
@@ -114,8 +124,8 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
     }, 60_000);
 
     it(`${engine}: 마우스로 탭을 끌거나 그 메뉴를 닫은 뒤의 Backspace는 터미널로 간다`, async () => {
-      // 지금 세션의 도구는 턴을 끝냈다: 끝내기가 묻지 않는 때다.
-      const page = await open(engine, "?sessions=2&tools=1&done=1");
+      // 쉬는 셸이다: 끝내기가 묻지 않는 때다.
+      const page = await open(engine, "?sessions=2");
       const caret = () => page.evaluate(() => document.activeElement?.className);
       const box = (await page.locator("[role=tab][data-session=p1]").boundingBox())!;
       const at = { x: box.x + 30, y: box.y + box.height / 2 };
@@ -159,6 +169,36 @@ describe.skipIf(ENGINES.length === 0)("대화 옆 터미널, 진짜 엔진 (#809
       };
       expect(await cut("morning-api")).toEqual({ text: "morning-api", cut: false, spill: false });
       expect(await cut("a-very-long-folder-name-that-cannot-fit-in-the-head-of-the-panel")).toMatchObject({ cut: true, spill: false });
+    }, 60_000);
+
+    it(`${engine}: 붙이기 칸의 이름이 길어도 머리의 단추는 칸 안에 있고, 이름은 경로가 비켜난 뒤에만 잘린다 (#8080)`, async () => {
+      const long = "2026-holiday-delivery-landing-page-renewal";
+      const heads: Record<string, unknown> = {};
+      for (const width of [1440, 1180]) {
+        const page = await open(engine, "", width);
+        for (const folder of ["morning-app", long]) {
+          await page.evaluate((name) => (window as unknown as { standGuest: (title: string, folder: string) => void }).standGuest(`Attach ${name}`, `~/projects/${name}`), folder);
+          await page.waitForFunction((name) => document.querySelector("[data-testid=dock-guest-name]")?.textContent?.includes(name), folder);
+          heads[`${width} ${folder}`] = await page.evaluate(() => {
+            const head = document.querySelector("[data-testid=local-terminal-head]")!;
+            // 자리가 48도 안 되면 경로는 다음 줄로 넘어가 보이지 않는다: 한 글자만 남아 얼룩처럼 보이지 않게. 이름은 늘 그림 곁에 있다.
+            const see = (at: string) => {
+              const [el, line] = [head.querySelector<HTMLElement>(at)!, head.querySelector(".dock-guest-name")!.getBoundingClientRect()];
+              return el.getBoundingClientRect().bottom > line.bottom + 1 || el.clientWidth === 0 ? "gone" : el.scrollWidth <= el.clientWidth ? "whole" : el.clientWidth < 48 ? "speck" : "cut";
+            };
+            return { name: see(".dock-tab-name"), path: see(".dock-folder"), inside: [...head.querySelectorAll("button")].map((one) => one.getBoundingClientRect().right <= head.getBoundingClientRect().right) };
+          });
+        }
+        await page.context().close();
+      }
+      const inside = [true, true, true];
+      expect(heads).toEqual({
+        "1440 morning-app": { name: "whole", path: "whole", inside },
+        // 글꼴에 따라 이름이 조금 잘리거나 경로가 조금 남는다. 얼룩만은 안 된다.
+        [`1440 ${long}`]: { name: expect.stringMatching(/^(whole|cut)$/), path: expect.stringMatching(/^(gone|cut)$/), inside },
+        "1180 morning-app": { name: "whole", path: expect.stringMatching(/^(whole|cut)$/), inside },
+        [`1180 ${long}`]: { name: "cut", path: "gone", inside },
+      });
     }, 60_000);
   }
 });

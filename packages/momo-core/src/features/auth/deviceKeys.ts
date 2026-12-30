@@ -16,6 +16,7 @@
 // =============================================================================
 
 import type { PlainMessageKey } from "../../i18n/keys";
+import type { JsonRequest } from "../../lib/api";
 import { settingsRequest } from "../settings/api";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
 
@@ -131,8 +132,8 @@ function one(value: unknown): DeviceKey {
   return parseDeviceKey(source["deviceKey"]);
 }
 
-export async function listDeviceKeys(workspaceId: string): Promise<DeviceKey[]> {
-  const res = await settingsRequest<unknown>(base(workspaceId), { cache: "no-store" });
+export async function listDeviceKeys(workspaceId: string, ask: JsonRequest = settingsRequest): Promise<DeviceKey[]> {
+  const res = await ask<unknown>(base(workspaceId), { cache: "no-store" });
   const rows = arrayField(res, "deviceKeys");
   if (rows === null) throw new WireShapeError();
   return rows.map(parseDeviceKey);
@@ -285,10 +286,11 @@ export function parseSigningContext(value: unknown): SigningContext {
   };
 }
 
-export async function fetchSigningContext(workspaceId: string): Promise<SigningContext> {
-  return parseSigningContext(
-    await settingsRequest<unknown>(`${base(workspaceId)}/signing-context`, { cache: "no-store" })
-  );
+export async function fetchSigningContext(
+  workspaceId: string,
+  ask: JsonRequest = settingsRequest
+): Promise<SigningContext> {
+  return parseSigningContext(await ask<unknown>(`${base(workspaceId)}/signing-context`, { cache: "no-store" }));
 }
 
 export async function submitEndorsement(
@@ -507,13 +509,11 @@ export function deviceKeyServerKey(code: string | undefined): PlainMessageKey | 
  * closed until R1·R2 PASS, so nothing changes without the server saying so).
  */
 export async function fetchHumanControlSignatureRequired(
-  workspaceId: string
+  workspaceId: string,
+  ask?: JsonRequest
 ): Promise<boolean | null> {
   try {
-    const res = await settingsRequest<unknown>(`${base(workspaceId)}/signing-context`, {
-      cache: "no-store",
-    });
-    return parseSigningContext(res).humanControlSignatureRequired;
+    return (await fetchSigningContext(workspaceId, ask)).humanControlSignatureRequired;
   } catch {
     return null;
   }

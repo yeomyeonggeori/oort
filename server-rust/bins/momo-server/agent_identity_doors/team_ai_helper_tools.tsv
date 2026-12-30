@@ -12,3 +12,4 @@ tool	helper	get_agent_run	reader:load_agent_run_with_visibility_in_tx+audience.a
 tool	helper	list_plugins	internal:official plugin catalog + requester grant@crates/momo-workspace-actions/src/team_ai_tools.rs::list_plugins
 tool	helper	read_workspace_settings	owner:active_workspace_role@crates/momo-workspace-actions/src/team_ai_tools.rs::read_settings
 tool	helper	read_attachment	reader:find_requester_attachment_for_in_tx+audience.allows@crates/momo-workspace-actions/src/team_ai_attachments.rs::lookup_in_tx
+tool	helper	read_conversation	reader:behind_the_door+everybody_in_tx@crates/momo-workspace-actions/src/team_ai_conversation.rs::read_conversation

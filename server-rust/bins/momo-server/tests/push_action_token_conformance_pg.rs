@@ -451,9 +451,14 @@ impl World {
         .expect("count rows")
     }
 
-    /// A pending `channel.create` workspace action — executed, not resumed, and
-    /// gated on the workspace-admin role.
-    async fn seed_channel_create_approval(&self, name: &str) -> (Uuid, Uuid) {
+    /// A reversible action with an admin gate and an auditable side effect.
+    async fn seed_add_approval(&self) -> (Uuid, Uuid) {
+        let (member, _) = self.add_human("member", false).await;
+        let handle: String = sqlx::query_scalar("SELECT handle FROM member WHERE id=$1")
+            .bind(member)
+            .fetch_one(&self.su)
+            .await
+            .unwrap();
         let run: Uuid = sqlx::query_scalar(
             "INSERT INTO agent_run (workspace_id, agent_member_id, channel_id, status) \
              VALUES ($1, $2, $3, 'awaiting_approval') RETURNING id",
@@ -464,24 +469,13 @@ impl World {
         .fetch_one(&self.su)
         .await
         .expect("seed parked run");
-        // The stored form a real proposal leaves behind: the NORMALISED arguments
-        // (`channel_create_args`) plus the pins the decision compares with what
-        // the names resolve to now (`ChannelCreate` pins its member ids; there
-        // are none here). Anything less and the decision route answers
-        // `action_args_invalid` before it ever reaches the gate under test.
         let mut payload = momo_agent::actions::workspace_action_payload(
-            momo_agent::actions::ACTION_CHANNEL_CREATE,
-            &json!({
-                "name": name,
-                "kind": "public",
-                "topic": null,
-                "addProposer": true,
-                "memberHandles": [],
-            }),
+            momo_agent::actions::ACTION_CHANNEL_MEMBER_ADD,
+            &json!({"channel":"pat","memberHandles":[handle]}),
             None,
             self.agent,
         );
-        payload["action"]["pins"] = json!({"members": []});
+        payload["action"]["pins"] = json!({"channel": self.channel, "members": [member]});
         let approval: Uuid = sqlx::query_scalar(
             "INSERT INTO approval \
                (workspace_id, run_id, channel_id, requested_by, action_type, payload, \
@@ -674,26 +668,26 @@ async fn a_decision_answers_with_the_line_a_device_shows() {
     assert_eq!(again["line"], "이미 거부된 요청이에요 · 도구 실행");
 
     // A workspace action that executes: the registry's own words, never an argument.
-    let (_, create) = w.seed_channel_create_approval("pat-line-secret-name").await;
+    let (_, create) = w.seed_add_approval().await;
     let (status, receipt) = w.decide(&action, create, true, Uuid::new_v4()).await;
     assert_eq!(status, 200, "{receipt}");
-    assert_eq!(receipt["line"], "✓ 채널을 만들었어요");
+    assert_eq!(receipt["line"], "✓ 멤버를 추가했어요");
     assert!(
         !receipt["line"]
             .as_str()
             .unwrap_or_default()
-            .contains("pat-line"),
+            .contains("pat-"),
         "a line says nothing a person typed: {receipt}"
     );
     let (status, again) = w.decide(&action, create, true, Uuid::new_v4()).await;
     assert_eq!(status, 409, "{again}");
-    assert_eq!(again["line"], "이미 승인된 요청이에요 · 채널 만들기");
-    let (_, reject_create) = w.seed_channel_create_approval("pat-line-rejected").await;
+    assert_eq!(again["line"], "이미 승인된 요청이에요 · 채널에 멤버 추가");
+    let (_, reject_create) = w.seed_add_approval().await;
     let (status, receipt) = w
         .decide(&action, reject_create, false, Uuid::new_v4())
         .await;
     assert_eq!(status, 200, "{receipt}");
-    assert_eq!(receipt["line"], "채널 만들기를 거부했어요");
+    assert_eq!(receipt["line"], "채널에 멤버 추가를 거부했어요");
 
     // A refusal carries no line: the lock screen's own tap on an app-only card.
     let (_, opens) = w
@@ -1410,8 +1404,8 @@ async fn the_token_adds_no_authority() {
     let (status, receipt) = w
         .decide(&outsider_token, approval, true, Uuid::new_v4())
         .await;
-    assert_eq!(status, 403, "{receipt}");
-    assert_eq!(receipt["status"], "forbidden");
+    assert_eq!(status, 404, "{receipt}");
+    assert_eq!(receipt["status"], "not_found");
     assert_eq!(
         w.approval_state(approval).await,
         ("pending".to_string(), None),
@@ -1421,7 +1415,7 @@ async fn the_token_adds_no_authority() {
         .decide(&outsider_session.access, approval, true, Uuid::new_v4())
         .await;
     assert_eq!(
-        status, 403,
+        status, 404,
         "the control: their access token is refused the same way"
     );
     assert!(
@@ -1430,11 +1424,11 @@ async fn the_token_adds_no_authority() {
     );
 
     // A channel member without the role a workspace action needs: the role check
-    // stays in force too (`channel.create` needs a workspace admin).
+    // stays in force too (`channel.member.add` needs a workspace admin).
     let (_member, member_email) = w.add_human("member", true).await;
     let member_session = w.login_as(&member_email, TEST_PASSWORD).await;
     let member_token = w.mint_action(&member_session).await;
-    let (_, card) = w.seed_channel_create_approval("pat-not-for-members").await;
+    let (_, card) = w.seed_add_approval().await;
     let (status, receipt) = w.decide(&member_token, card, true, Uuid::new_v4()).await;
     assert_eq!(status, 403, "{receipt}");
     assert_eq!(receipt["status"], "role_required");
@@ -1444,12 +1438,12 @@ async fn the_token_adds_no_authority() {
         "role_required does not consume the approval"
     );
     let made: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM channel WHERE workspace_id = $1 AND name = 'pat-not-for-members'",
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = 'channel.member_added'",
     )
     .bind(w.workspace)
     .fetch_one(&w.su)
     .await
-    .expect("count channels");
+    .expect("count seats");
     assert_eq!(made, 0, "the action did not run");
 
     // The control: the owner's own token does decide it.
@@ -1459,12 +1453,12 @@ async fn the_token_adds_no_authority() {
     assert_eq!(status, 200, "{receipt}");
     assert_eq!(receipt["status"], "approved");
     let made: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM channel WHERE workspace_id = $1 AND name = 'pat-not-for-members'",
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = 'channel.member_added'",
     )
     .bind(w.workspace)
     .fetch_one(&w.su)
     .await
-    .expect("count channels");
+    .expect("count seats");
     assert_eq!(
         made, 1,
         "the owner's token ran the action with the owner's authority"
@@ -1534,7 +1528,7 @@ async fn a_lock_screen_tap_cannot_decide_what_must_be_opened_in_the_app() {
         w.agent,
     );
     // ADR-0186 증보 v5 U-c (#4704): a card nobody asked for is opened in the app whatever it
-    // asks — `channel.create` is otherwise an inline card; here only the origin differs.
+    // asks. Channel creation also requires opening the app on its own.
     let unasked = {
         let mut payload = momo_agent::actions::workspace_action_payload(
             momo_agent::actions::ACTION_CHANNEL_CREATE,
@@ -1692,7 +1686,7 @@ async fn a_lock_screen_tap_cannot_decide_what_must_be_opened_in_the_app() {
     assert_eq!(receipt["status"], "rejected");
 
     // The refusal sits behind the membership gate: someone outside the approval's
-    // channel is told `forbidden`, exactly as with an ordinary token, and learns
+    // channel is told `not_found`, exactly as with an ordinary token, and learns
     // nothing about what kind of card it is.
     let (_outsider, outsider_email) = w.add_human("admin", false).await;
     let outsider_session = w.login_as(&outsider_email, TEST_PASSWORD).await;
@@ -1702,7 +1696,7 @@ async fn a_lock_screen_tap_cannot_decide_what_must_be_opened_in_the_app() {
         .await;
     assert_eq!(
         (status, receipt["status"].as_str()),
-        (403, Some("forbidden"))
+        (404, Some("not_found"))
     );
 
     // The control: the in-app door is NOT refused by this guard. Rejecting is used
@@ -1819,9 +1813,7 @@ async fn the_audit_rows_say_which_door_the_decision_came_through() {
     // a workspace action is executed in the decision transaction: its decision
     // row (`action.approved`) says so, and the domain row it wrote is tied to the
     // same token row
-    let (_, card) = w
-        .seed_channel_create_approval("pat-from-the-lock-screen")
-        .await;
+    let (_, card) = w.seed_add_approval().await;
     let (status, receipt) = w.decide(&action, card, true, Uuid::new_v4()).await;
     assert_eq!(status, 200, "{receipt}");
     let rows = w.audit("action.approved", card).await;
@@ -1830,7 +1822,7 @@ async fn the_audit_rows_say_which_door_the_decision_came_through() {
     assert_eq!(rows[0].1, Some(action_row));
     let domain: Vec<(Option<Uuid>,)> = sqlx::query_as(
         "SELECT via_token_id FROM audit_log \
-          WHERE workspace_id = $1 AND action = 'channel.created'",
+          WHERE workspace_id = $1 AND action = 'channel.member_added'",
     )
     .bind(w.workspace)
     .fetch_all(&w.su)

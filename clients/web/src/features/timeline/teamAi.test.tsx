@@ -57,12 +57,15 @@ function roster(id: string, kind: "human" | "agent", displayName: string, handle
   };
 }
 
-const DIRECTORY = makeDirectory([
-  roster(ME, "human", "한지후", "jihu"),
-  roster(OTHER, "human", "김하늘", "haneul"),
-  roster(HELPER, "agent", "oort 도우미", "oort-helper"),
-  roster(GROK, "agent", "그록봇", "grokbot"),
-]);
+const directoryWith = (helperName: string) =>
+  makeDirectory([
+    roster(ME, "human", "한지후", "jihu"),
+    roster(OTHER, "human", "김하늘", "haneul"),
+    roster(HELPER, "agent", helperName, "oort-helper"),
+    roster(GROK, "agent", "그록봇", "grokbot"),
+  ]);
+// 예전에 만들어진 멤버는 만들 때의 이름을 그대로 쓴다(#8097).
+const DIRECTORY = directoryWith("oort 도우미");
 
 function sessionValue(): SessionContextValue {
   return {
@@ -187,10 +190,10 @@ function approvalProps(withVia: boolean): Record<string, unknown> {
   };
 }
 
-function mountApproval(withVia: boolean): HTMLElement {
+function mountApproval(withVia: boolean, directory = DIRECTORY): HTMLElement {
   const card = agentCardModel(message({ type: "approval_request", props: approvalProps(withVia) }));
   if (card === null) throw new Error("no card");
-  const view = mount(createElement(AgentCard, { card, directory: DIRECTORY }));
+  const view = mount(createElement(AgentCard, { card, directory }));
   openDetails(view);
   return view;
 }
@@ -200,19 +203,37 @@ function openDetails(view: HTMLElement) {
   act(() => { details.open = true; details.dispatchEvent(new Event("toggle")); });
 }
 
-describe("도우미 승인 카드 (ADR-0201 D6-3)", () => {
+describe("팀 AI 승인 카드 (ADR-0201 D6-3)", () => {
   it("누가 부탁했는지와 사유가 AI 글이라는 것을 결정 전에 말한다", () => {
     const view = mountApproval(true);
     const row = view.querySelector('[data-testid="approval-team-ai"]');
     // 디렉터리 이름이 서버가 박은 이름보다 먼저다.
-    expect(row?.textContent).toContain("도우미 제안 · 요청: 김하늘");
+    expect(row?.textContent).toContain("oort 도우미 제안 · 요청: 김하늘");
     expect(row?.textContent).toContain("승인한 사람의 권한으로 실행돼요");
     const rationale = view.querySelector('[data-testid="approval-action-rationale"]');
-    expect(rationale?.querySelector("dt")?.textContent).toBe("도우미가 쓴 사유");
+    expect(rationale?.querySelector("dt")?.textContent).toBe("oort 도우미가 쓴 사유");
     expect(view.querySelector('[data-testid="approval-team-ai-rationale-note"]')).not.toBeNull();
   });
 
-  it("도우미가 아닌 카드는 한 글자도 달라지지 않는다", () => {
+  it.each([
+    ["코메토", "코메토 제안 · 요청: 김하늘", "코메토가 쓴 사유"],
+    ["라봇", "라봇 제안 · 요청: 김하늘", "라봇이 쓴 사유"],
+  ])("그 워크스페이스의 이름 「%s」로 부른다 (#8097)", (name, proposal, rationaleLabel) => {
+    const view = mountApproval(true, directoryWith(name));
+    expect(view.querySelector('[data-testid="approval-team-ai"]')?.textContent).toContain(proposal);
+    expect(view.querySelector('[data-testid="approval-action-rationale"] dt')?.textContent).toBe(rationaleLabel);
+    expect(view.textContent).not.toContain("도우미");
+  });
+
+  it("긴 이름이 이름표에 들어도 값의 자리가 절반보다 좁아지지 않는다 (#8097)", () => {
+    // `shrink-0`만 있던 이름표는 스무 글자 이름에서 줄을 다 차지해, 390px 카드의 사유가 한두 글자씩 꺾였다.
+    const view = mountApproval(true, directoryWith("우리팀살림을맡은아주긴이름의라봇입니다요"));
+    const label = view.querySelector('[data-testid="approval-action-rationale"] dt');
+    expect(label?.textContent).toBe("우리팀살림을맡은아주긴이름의라봇입니다요가 쓴 사유");
+    expect([...(label?.classList ?? [])]).toEqual(expect.arrayContaining(["max-w-1/2", "break-words"]));
+  });
+
+  it("팀 AI가 아닌 카드는 한 글자도 달라지지 않는다", () => {
     const view = mountApproval(false);
     expect(view.querySelector('[data-testid="approval-team-ai"]')).toBeNull();
     const rationale = view.querySelector('[data-testid="approval-action-rationale"]');
@@ -237,7 +258,7 @@ const DELEGATE_PROPS = {
   },
 };
 
-function mountStrip(viewer: string | undefined, sourceBody: string | null): HTMLElement {
+function mountStrip(viewer: string | undefined, sourceBody: string | null, directory = DIRECTORY): HTMLElement {
   const delegate = parseTeamAiDelegate(DELEGATE_PROPS);
   if (delegate === null) throw new Error("no delegate");
   return mount(
@@ -248,7 +269,7 @@ function mountStrip(viewer: string | undefined, sourceBody: string | null): HTML
       authorMemberId: HELPER,
       viewerMemberId: viewer,
       sourceBody,
-      directory: DIRECTORY,
+      directory,
     })
   );
 }
@@ -258,7 +279,7 @@ describe("「그록봇에게 맡기기」 (ADR-0201 D5)", () => {
     sendMessage.mockResolvedValue({});
     const view = mountStrip(ME, "@oort-helper 이 레포 테스트 고쳐 줘");
     expect(view.querySelector('[data-testid="team-ai-delegate-reason"]')?.textContent).toBe(
-      "넘긴 이유: 도우미가 바로 하기엔 큰 일"
+      "넘긴 이유: oort 도우미가 바로 하기엔 큰 일"
     );
     const button = view.querySelector<HTMLButtonElement>('[data-testid="team-ai-delegate-button"]');
     expect(button?.textContent).toBe("그록봇에게 맡기기");
@@ -276,6 +297,11 @@ describe("「그록봇에게 맡기기」 (ADR-0201 D5)", () => {
     expect(view.querySelector('[data-testid="team-ai-delegate-sent"]')?.textContent).toContain(
       "그록봇에게 맡겼어요"
     );
+  });
+
+  it("넘긴 이유는 팀이 지은 이름으로 말한다 (#8097)", () => {
+    const view = mountStrip(ME, null, directoryWith("라봇"));
+    expect(view.querySelector('[data-testid="team-ai-delegate-reason"]')?.textContent).toBe("넘긴 이유: 라봇이 바로 하기엔 큰 일");
   });
 
   it("보내는 동안 다시 눌러도 두 번 보내지 않고, 다시 보낼 때도 같은 키를 쓴다", async () => {
@@ -359,11 +385,11 @@ describe("「그록봇에게 맡기기」 (ADR-0201 D5)", () => {
 });
 
 // ADR-0201 증보 v2 (#3893): 도우미 답의 꼬리와 새 설정 카드.
-describe("도우미 답의 꼬리 (v2 H4·H5·H9-I9)", () => {
+describe("도우미 답의 꼬리 (v2 H4·H5)", () => {
   const V2_REPLY = {
     source: "team_ai",
     run_id: "00000000-0000-7000-8000-0000000006b1",
-    // 서버가 쓰는 모양(#5600): 칩은 이 객체에서만 선다.
+    // 서버는 계속 적는다(#5600). 화면은 읽지 않는다(#8097).
     team_ai_model: servedReply.props.team_ai_model,
     tools_used: [{ name: "search_messages" }, { name: "read_channel", channel: "마케팅" }, { name: "web_search" }],
     web_citations: [
@@ -372,7 +398,7 @@ describe("도우미 답의 꼬리 (v2 H4·H5·H9-I9)", () => {
     ],
   };
 
-  it("찾아본 것 · 모델 칩 · 출처 링크를 본문 아래에 세운다", () => {
+  it("찾아본 것 · 출처 링크를 본문 아래에 세우고, 모델 이름은 세우지 않는다", () => {
     const view = mount(
       createElement(MessageRow, {
         message: message({ body: "지난주 마케팅 채널에서 정한 건 세 가지예요.", props: V2_REPLY }),
@@ -383,9 +409,7 @@ describe("도우미 답의 꼬리 (v2 H4·H5·H9-I9)", () => {
     expect(view.querySelector('[data-testid="team-ai-tools-line"]')?.textContent).toContain(
       "찾아본 것: 메시지 검색 · #마케팅 읽기 · 웹 검색"
     );
-    expect(view.querySelector('[data-testid="team-ai-model-chip"]')?.textContent).toBe(
-      "팀 AI · Claude Sonnet 4.5"
-    );
+    expect(view.textContent).not.toMatch(/Claude|팀 AI/);
     const links = view.querySelectorAll<HTMLAnchorElement>('[data-testid="team-ai-citation"]');
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe("https://www.example.com/rust-2026");
@@ -405,17 +429,22 @@ describe("도우미 답의 꼬리 (v2 H4·H5·H9-I9)", () => {
     expect(view.querySelector('[data-testid="team-ai-reply-meta"]')).toBeNull();
   });
 
-  it("서버가 쓰는 답 props(공용 픽스처, #5600)로 모델 칩이 선다", () => {
-    const view = mount(
-      createElement(MessageRow, {
-        message: message({ body: "REST는 자원을 주소로 다루는 방식이에요.", props: servedReply.props }),
-        startsGroup: true,
-        directory: DIRECTORY,
-      })
-    );
-    expect(view.querySelector('[data-testid="team-ai-model-chip"]')?.textContent).toBe(
-      "팀 AI · Claude Sonnet 4.5"
-    );
+  it("서버가 모델만 실은 답(공용 픽스처, #5600)은 보통 답과 마크업까지 같다: 꼬리도 그 자리도 없다 (#8097)", () => {
+    const rowOf = (props: Record<string, unknown>) =>
+      mount(
+        createElement(MessageRow, {
+          message: message({ body: "REST는 자원을 주소로 다루는 방식이에요.", props }),
+          startsGroup: true,
+          directory: DIRECTORY,
+        })
+      );
+    const served = rowOf(servedReply.props);
+    expect(served.textContent).toContain("REST는 자원을 주소로 다루는 방식이에요.");
+    expect(served.textContent).not.toMatch(/Claude|팀 AI/);
+    expect(served.querySelector('[data-testid="team-ai-reply-meta"]')).toBeNull();
+    const { team_ai_model: _model, ...plain } = servedReply.props;
+    void _model;
+    expect(served.innerHTML).toBe(rowOf(plain).innerHTML);
   });
 });
 
@@ -444,18 +473,15 @@ describe("사람 글은 서버 결과처럼 그려지지 않는다 (#5577)", () 
     );
   }
 
-  it("에이전트가 쓴 도우미 답에는 꼬리와 모델 칩이 선다", () => {
+  it("에이전트가 쓴 도우미 답에는 꼬리가 선다", () => {
     const view = row(TAIL, HELPER);
-    expect(view.querySelector('[data-testid="team-ai-model-chip"]')?.textContent).toBe(
-      "팀 AI · Claude Sonnet 4.5"
-    );
+    expect(view.querySelector('[data-testid="team-ai-tools-line"]')?.textContent).toContain("찾아본 것: 웹 검색");
   });
 
-  it("사람이 쓴 같은 표지에는 꼬리도 모델 칩도 없다", () => {
+  it("사람이 쓴 같은 표지에는 꼬리가 없다", () => {
     const view = row(TAIL, OTHER);
     expect(view.textContent).toContain("다 끝냈어요.");
     expect(view.querySelector('[data-testid="team-ai-reply-meta"]')).toBeNull();
-    expect(view.querySelector('[data-testid="team-ai-model-chip"]')).toBeNull();
   });
 
   it("에이전트가 쓴 실패 기록에는 「에이전트 실행 결과」 카드가 선다", () => {

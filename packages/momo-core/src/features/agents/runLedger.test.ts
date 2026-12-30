@@ -102,6 +102,13 @@ describe("원장 → 기록 줄 (ADR-0200 D2)", () => {
     expect(row?.reason).toBeUndefined();
   });
 
+  // 되돌리면 빨개지는 줄: `runLedger.ts`의 `cancelled`에서 `event.code === "stayed_quiet"` 분기를 빼면 실패한다.
+  it("stayed_quiet으로 끝난 줄은 「취소됐어요」가 아니라 「답할 것이 없어 쉬었어요」다", () => {
+    const [row] = ledgerRows([ev({ kind: "cancelled", code: "stayed_quiet" })], ko);
+    expect(row).toMatchObject({ text: "답할 것이 없어 쉬었어요", tone: "end" });
+    expect(row?.reason).toBeUndefined();
+  });
+
   it("승인 결정의 닫힌 코드마다 한 문장", () => {
     const text = (code: string) =>
       ledgerRows([ev({ kind: "approval_decided", code })], ko)[0]?.text;

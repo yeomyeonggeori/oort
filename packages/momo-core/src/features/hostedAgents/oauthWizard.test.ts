@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { coreHost, installCoreHost, resetCoreHost } from "../../runtime/host";
 import { createHostedOauthConnection, hostedOauthChecker } from "./api";
 import type { HostedAgentConnection } from "./model";
-import { hostedOauthPoll, hostedOauthPollDelay, hostedOauthWizard as wizard } from "./oauthWizard";
+import { HOSTED_OAUTH_CODE_MS, hostedOauthPoll, hostedOauthPollDelay, hostedOauthWizard as wizard } from "./oauthWizard";
 
 const connection = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -173,4 +173,18 @@ it("reads every 5 seconds while a visible open wait lasts, and the consent deadl
   const due = { ...connection, authorizationExpiresAtMs: 900_000 };
   expect(hostedOauthPollDelay(wizard({ connection: due, nowMs: 899_999 }).step, true, true)).toBe(5_000);
   expect(hostedOauthPollDelay(wizard({ connection: due, nowMs: 900_000 }).step, true, true)).toBe(0);
+});
+
+it("a flow without a 'pasted' button reads on the address page too (#8092)", () => {
+  expect(hostedOauthPollDelay("address", true, true, true)).toBe(5_000);
+  expect(hostedOauthPollDelay("address", true, false, true)).toBe(0);
+  expect(hostedOauthPollDelay("name", true, true, true)).toBe(0);
+});
+
+it("an approval whose code was never exchanged runs out, because the server leaves it as detected (#8092)", () => {
+  const detected = { ...connection, status: "detected", updatedAtMs: 200_000 } as const;
+  const at = (nowMs: number) => wizard({ connection: detected, nowMs });
+  expect(HOSTED_OAUTH_CODE_MS).toBe(600_000);
+  expect(at(799_999)).toMatchObject({ step: "finishing", lapsed: false });
+  expect(at(800_000)).toMatchObject({ step: "finishing", lapsed: true });
 });

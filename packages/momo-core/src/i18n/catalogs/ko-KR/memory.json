@@ -115,7 +115,6 @@
   "memory.notice.attachments": "첨부 파일은 읽지 않아요.",
   "memory.notice.authorDisplayName": "메시지를 쓴 사람의 표시 이름을 보내요.",
   "memory.notice.channelMessageText": "채널 대화 본문을 보내요.",
-  "memory.notice.defaultModel": "AI 서비스의 기본 모델",
   "memory.notice.deletedMessages": "삭제된 메시지는 읽지 않아요.",
   "memory.notice.digestText": "이미 만든 요약 본문을 일간·주간 요약의 재료로 보내요.",
   "memory.notice.embeddings": "기억 검색용 임베딩({model})은 이 서버 안에서 만들고 밖으로 보내지 않아요.",

@@ -1443,6 +1443,234 @@ export const catalog: MessageCatalog = {
       "value": "移動視窗並改變大小，結束應用程式後再打開看看。"
     }
   ],
+  "releaseNotes.v0155.agentsLine1": [
+    {
+      "type": 0,
+      "value": "團隊預設助手名稱統一為 cometto，已改過名字的保持不變。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine2": [
+    {
+      "type": 0,
+      "value": "修正了較長回覆在中途斷開並消失的問題。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine3": [
+    {
+      "type": 0,
+      "value": "代理未能完成工作時，現在會更準確地說明原因。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine4": [
+    {
+      "type": 0,
+      "value": "在 Mac 應用程式的專案裡可以直接附加本機儲存庫，連通資料夾與程式工具。"
+    }
+  ],
+  "releaseNotes.v0155.askAgainChanged": [
+    {
+      "type": 0,
+      "value": "超過一天過期後，可以點「再次請求」再問一次。決定是否加入的按鈕只顯示給可以回覆的人。"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTitle": [
+    {
+      "type": 0,
+      "value": "邀請代理加入的請求會等待一天"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTryIt": [
+    {
+      "type": 0,
+      "value": "在一對一對話裡點 ＋ 呼叫代理，就會先問對方是否允許加入。"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceChanged": [
+    {
+      "type": 0,
+      "value": "提問面板更小了，點麥克風說話會在裝置本機轉成文字。看過內容後由你自己點傳送。"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTitle": [
+    {
+      "type": 0,
+      "value": "在手機上用說的向 cometto 提問"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTryIt": [
+    {
+      "type": 0,
+      "value": "點手機底部的 cometto，再點麥克風試試。"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantChanged": [
+    {
+      "type": 0,
+      "value": "可以把 Muse 或 ChatGPT 的 Dots 帶進頻道。取了暱稱頭像也不變，還能選「全隊」或「僅自己」可以呼叫。"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTitle": [
+    {
+      "type": 0,
+      "value": "把常用的助手直接帶進對話"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTryIt": [
+    {
+      "type": 0,
+      "value": "如果你是管理員，點頻道右上角的人數，在「新增成員」裡選「代理」試試。需要伺服器開啟。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "有代理參與的私訊，在收件匣裡每個對話收成一行。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "加入和離開現在以小字置中顯示在對話裡。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "縮緊了手機對話裡訊息與表情反應之間、以及輸入框上方的空隙。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "移除了回覆下方的 AI 模型名稱，仍可在代理頁面查看。"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersChanged": [
+    {
+      "type": 0,
+      "value": "在兩個人和 cometto 的對話裡，叫過一次後不用再標記也能接著問。它會直接回在對話裡而不是討論串裡，也會看懂前面說過的話。"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTitle": [
+    {
+      "type": 0,
+      "value": "一起對話時 cometto 會接著回答"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTryIt": [
+    {
+      "type": 0,
+      "value": "cometto 回答後，直接接著寫就行。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine1": [
+    {
+      "type": 0,
+      "value": "手機下拉重新整理的圖案變小了，輕拉一下就能整理。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine2": [
+    {
+      "type": 0,
+      "value": "手機上回到底部的 ↓ 按鈕下移到更靠近輸入框的位置。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine3": [
+    {
+      "type": 0,
+      "value": "Mac 選單列的提醒改成了右下角的小紅點。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine4": [
+    {
+      "type": 0,
+      "value": "首次開啟網頁版時下載的資料量更少了。"
+    }
+  ],
+  "releaseNotes.v0155.lookTopic": [
+    {
+      "type": 0,
+      "value": "畫面外觀"
+    }
+  ],
+  "releaseNotes.v0155.phoneListChanged": [
+    {
+      "type": 0,
+      "value": "成員和頻道清單整理成名稱與最後一則訊息兩行。底部依序是首頁、收件匣、cometto 與我的工作（開啟工作後顯示）。"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTitle": [
+    {
+      "type": 0,
+      "value": "手機對話清單一目了然"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTryIt": [
+    {
+      "type": 0,
+      "value": "在手機首頁切換「成員」和「頻道」，長按對話再點「釘選」試試。"
+    }
+  ],
+  "releaseNotes.v0155.summary": [
+    {
+      "type": 0,
+      "value": "現在可以在手機上切換多個工作區，對話清單也更清楚。一起對話時 cometto 會接著直接回答，也能把常用助手帶進對話。"
+    }
+  ],
+  "releaseNotes.v0155.talkTopChanged": [
+    {
+      "type": 0,
+      "value": "與人的對話頂端保留對方的頭像和名字，旁邊顯示代表代理的頭像與總數。如果還沒有代理，點 ＋ 就能立刻呼叫。"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTitle": [
+    {
+      "type": 0,
+      "value": "對話頂端直接看到同在的代理"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTryIt": [
+    {
+      "type": 0,
+      "value": "在與人的對話頂端，點代理頭像或 ＋ 試試。"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowChanged": [
+    {
+      "type": 0,
+      "value": "看完更新內容就能原地下載。只有你點擊時才會重新啟動。"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTitle": [
+    {
+      "type": 0,
+      "value": "Mac 應用程式更新在一個視窗裡完成"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTryIt": [
+    {
+      "type": 0,
+      "value": "從這個版本之後的更新開始，就會用新視窗顯示。"
+    }
+  ],
+  "releaseNotes.v0155.workspacesChanged": [
+    {
+      "type": 0,
+      "value": "不用登出，就能在同一個伺服器的多個工作區之間切換。可以透過邀請加入或登入，伺服器營運者也能建立新工作區，草稿會原樣保留。"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTitle": [
+    {
+      "type": 0,
+      "value": "在手機上切換多個工作區"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTryIt": [
+    {
+      "type": 0,
+      "value": "點手機首頁左上角的圖示或工作區名稱試試。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

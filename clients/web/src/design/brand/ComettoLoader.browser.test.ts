@@ -28,20 +28,31 @@ const SRC = join(HERE, "../..");
 const CORE_SRC = join(SRC, "../../../packages/momo-core/src");
 
 const HARNESS = `
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { RestoringScreen } from "@/app/RestoringScreen";
 import { WaitLayer } from "@/app/WaitLayer";
 
+// 앱을 붙이는 데 오래 걸리는 기계: React 는 5ms 를 넘기면 뒤따르는 효과를 다음 일로 미룬다.
+const slowly = (node) => {
+  const until = performance.now() + (node ? 30 : 0);
+  while (performance.now() < until);
+};
 function App() {
   const [ready, setReady] = useState(false);
   const [taps, setTaps] = useState(0);
   window.finish = () => setReady(true);
+  // 쪽 안에서 끝낸다: 앱이 붙은 때부터 세므로, 바깥에서 부르는 사이에 기계가 늦어도 언제나 먼저 끝난다.
+  useEffect(() => {
+    if (location.hash !== "#soon") return;
+    const soon = setTimeout(() => setReady(true), ${WAIT_SHOW_MS - 100});
+    return () => clearTimeout(soon);
+  }, []);
   return (
     <>
-      {ready ? <button id="app" className="fixed inset-0" onClick={() => setTaps(taps + 1)}>{taps}</button> : <RestoringScreen />}
+      {ready ? <button id="app" ref={slowly} className="fixed inset-0" onClick={() => setTaps(taps + 1)}>{taps}</button> : <RestoringScreen />}
       <WaitLayer />
     </>
   );
@@ -100,7 +111,7 @@ afterAll(async () => {
   for (const each of browsers.values()) await (await each).close();
 });
 
-async function open(engine: EngineName, options: BrowserContextOptions = {}): Promise<{ page: Page; asked: string[]; close: () => Promise<void> }> {
+async function open(engine: EngineName, options: BrowserContextOptions = {}, hash = ""): Promise<{ page: Page; asked: string[]; close: () => Promise<void> }> {
   const context = await (await launch(engine)).newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "no-preference", ...options });
   const page = await context.newPage();
   const asked: string[] = [];
@@ -114,7 +125,7 @@ async function open(engine: EngineName, options: BrowserContextOptions = {}): Pr
       body: readFileSync(join(SRC, "assets/brand/cometto/motion", path.slice(5))),
     });
   });
-  await page.goto("http://wait.test/");
+  await page.goto(`http://wait.test/${hash}`);
   return { page, asked, close: () => context.close() };
 }
 
@@ -124,10 +135,9 @@ const rolling = (page: Page) => page.waitForSelector(`${LOADER}[data-shown="true
 describe.skipIf(ENGINES.length === 0)("기다리는 코메토", () => {
   describe.each(ENGINES)("%s", (engine) => {
     it("0.3초까지는 아무것도 없고 그림을 받으러 가지도 않는다. 그 안에 끝나면 끝까지 없다", async () => {
-      const { page, asked, close } = await open(engine);
+      const { page, asked, close } = await open(engine, {}, "#soon");
       try {
-        await page.waitForSelector("[data-testid=session-restoring]", { state: "attached" });
-        await page.evaluate(() => (window as never as { finish: () => void }).finish());
+        await page.waitForSelector("#app", { state: "attached" });
         await page.waitForTimeout(WAIT_SHOW_MS + 400);
         expect(await page.locator("[data-testid=boot-wait]").count()).toBe(0);
         expect(asked).toEqual([]);
@@ -192,14 +202,24 @@ describe.skipIf(ENGINES.length === 0)("기다리는 코메토", () => {
       const second = await open(engine);
       try {
         await rolling(second.page);
-        // 물러나는 0.3초 안에 읽어야 해서 한 번에 묻는다.
-        const { target, waiting } = await second.page.evaluate(async () => {
+        // 앱이 붙은 그 일이 끝나는 자리에서(다음 일도 다음 프레임도 기다리지 않고) 묻는다: 물러남이 한 박자 늦으면 그동안 가운데의 누름을 코메토가 받는다(#8126).
+        const { target, act } = await second.page.evaluate(async () => {
+          const mounted = new Promise<void>((done) =>
+            new MutationObserver((_, watch) => {
+              if (!document.getElementById("app")) return;
+              watch.disconnect();
+              done();
+            }).observe(document.getElementById("root")!, { childList: true, subtree: true })
+          );
           (window as never as { finish: () => void }).finish();
-          while (!document.getElementById("app")) await new Promise((done) => requestAnimationFrame(done));
-          const target = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id;
-          return { target, waiting: document.querySelectorAll("[data-testid=boot-wait]").length };
+          await mounted;
+          for (let i = 0; i < 20; i += 1) await Promise.resolve();
+          return {
+            target: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id,
+            act: document.querySelector<HTMLElement>("[data-testid=boot-wait]")?.dataset.act,
+          };
         });
-        expect(waiting).toBe(1);
+        expect(act).toBe("leave");
         expect(target).toBe("app");
       } finally {
         await second.close();

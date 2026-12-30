@@ -9,7 +9,7 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: 090e790a6fe5cf99b9e4e12c99beef00d5405328bc2d2b9ce0741edd896e7262
-# web.package-lock.sha256: a01f2ac3fbba31e0a38cf603549531e5f568466a11cdac6a6fc8e15fc3f9c07c
+# web.package-lock.sha256: 5bcdc189049bc831ff12df69da8c0b4ecc03651d107e3f01b3df40a0bf766890
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 452
@@ -526,7 +526,7 @@ npm	@humanfs/node	0.16.8	Apache-2.0	copyright notice that is included in or atta
 npm	@humanfs/types	0.15.0	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	clarify	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
 npm	@humanwhocodes/module-importer	1.0.1	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]	package-tree	c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
 npm	@humanwhocodes/retry	0.4.3	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]	package-tree	c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
-npm	@isaacs/nonrecursive-glob-match	1.1.0	BlueOak-1.0.0	copyright in it.	package-tree	8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004
+npm	@isaacs/nonrecursive-glob-match	1.1.13	BlueOak-1.0.0	copyright in it.	package-tree	8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004
 npm	@jridgewell/gen-mapping	0.3.13	MIT	Copyright 2024 Justin Ridgewell <justin@ridgewell.name>	package-tree	769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c
 npm	@jridgewell/remapping	2.3.5	MIT	Copyright 2024 Justin Ridgewell <justin@ridgewell.name>	package-tree	769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c
 npm	@jridgewell/resolve-uri	3.1.2	MIT	Copyright 2019 Justin Ridgewell <jridgewell@google.com>	package-tree	1ad100697b2b3320d602f7606be8ea5025f6c2f833879f14d77b7421dfa72cd0
@@ -680,7 +680,7 @@ npm	balanced-match	1.0.2	MIT	Copyright (c) 2013 Julian Gruber &lt;julian@juliang
 npm	balanced-match	4.0.4	MIT	copyright not stated in license file	package-tree	d408f38ffa3355c5faec517153295338892eb0f1ea43f57874bb23c6075979b5
 npm	baseline-browser-mapping	2.11.1	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]	package-tree	c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
 npm	brace-expansion	1.1.21	MIT	Copyright (c) 2013 Julian Gruber <julian@juliangruber.com>	package-tree	68f12f6e2c33688699249c01d8f9623c534da20aa71989c57b061b7bc1676d14
-npm	brace-expansion	5.0.12	MIT	Copyright Julian Gruber <julian@juliangruber.com>	package-tree	9c63a23124d68cd30cd316a94a1a0bca34f032786df6df69fc4b5f136bac8d2e
+npm	brace-expansion	5.1.6	MIT	Copyright Julian Gruber <julian@juliangruber.com>	package-tree	9c63a23124d68cd30cd316a94a1a0bca34f032786df6df69fc4b5f136bac8d2e
 npm	browserslist	4.28.7	MIT	Copyright 2014 Andrey Sitnik <andrey@sitnik.es> and other contributors; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	21c2679a63d7699c0e644409e2f17d0adbc7a965003feb06b3ff4b833d21f722
 npm	cac	6.7.14	MIT	Copyright (c) EGOIST <0x142857@gmail.com> (https://github.com/egoist)	package-tree	709131d7af352b81204ada2a3d812e245a83576e327b364f92ba24c578ba9408
 npm	callsites	3.1.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
@@ -800,7 +800,7 @@ npm	lru-cache	5.1.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyr
 npm	lucide-react	0.454.0	ISC	Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.; copyright notice and this permission notice appear in all copies.	package-tree	1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc
 npm	lz-string	1.5.0	MIT	Copyright (c) 2013 pieroxy	package-tree	433fc9dfe659dbfb1e91eed8351f13651e97bfa3ac6d03394c3d63f61d4bbc80
 npm	magic-string	0.30.21	MIT	Copyright 2018 Rich Harris	package-tree	1cbe51b907662f6cb1492b16c359384a595180bf0e4d101603ed525e75c4e484
-npm	minimatch	11.0.10	BlueOak-1.0.0	copyright in it.	package-tree	2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901
+npm	minimatch	11.0.25	BlueOak-1.0.0	copyright in it.	package-tree	2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901
 npm	minimatch	3.1.5	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	motion	12.23.24	MIT	Copyright (c) 2024 [Motion](https://motion.dev) B.V.	package-tree	1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1
 npm	motion-dom	12.43.0	MIT	Copyright (c) 2024 [Motion](https://motion.dev) B.V.	package-tree	1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1

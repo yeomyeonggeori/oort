@@ -23,6 +23,7 @@ const hoisted = vi.hoisted(() => ({
   panes: 0,
   workArrivals: 0,
   openReports: 0,
+  signals: 0,
   readRows: [] as unknown[],
   refetchable: false,
   arrivals: [] as { id: string; read: boolean }[],
@@ -61,6 +62,7 @@ vi.mock("@/features/inbox/useNeedsMe", () => ({
     approvals: hoisted.approvals,
     panes: hoisted.panes,
     arrivals: hoisted.workArrivals,
+    signals: hoisted.signals,
     mentions: 0,
     total: hoisted.needsMe,
   }),
@@ -174,6 +176,7 @@ beforeEach(() => {
   hoisted.panes = 0;
   hoisted.workArrivals = 0;
   hoisted.openReports = 0;
+  hoisted.signals = 0;
   hoisted.readRows = [];
   hoisted.refetchable = false;
   hoisted.arrivals = [];
@@ -381,6 +384,11 @@ describe("TrayStatus: 셸로 보내기 (#5193)", () => {
     hoisted.openReports = 2;
     render();
     expect(lastStatus()).toMatchObject({ readAll: false, remaining: "2 to-dos are still waiting for you" });
+    // 신호와 팀 기억 알림만 남아도 같다(#8126).
+    hoisted.openReports = 0;
+    hoisted.signals = 1;
+    render();
+    expect(lastStatus().remaining).toBe("1 to-do is still waiting for you");
   });
 });
 

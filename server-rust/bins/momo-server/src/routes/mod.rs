@@ -28,6 +28,7 @@ pub mod agent_runs;
 /// ADR-0196 증보 2026-12-02 불변식 4 · ADR-0229 R55 · R56 (#6668) — per-agent team memory grants.
 pub mod agent_team_memory_grants;
 pub mod agent_uploads;
+pub mod agent_wake;
 pub mod agents;
 pub mod app_notice;
 /// ADR-0238 (#8174) — how often the app was used and went down: the send and the operator's read of one week.
@@ -45,6 +46,8 @@ pub(crate) mod attachment_bytes;
 pub mod attachment_media;
 pub mod attachments;
 pub mod auth_routes;
+/// ADR-0186 v6 R-f (#8126) — `canDecide`: may the person who is reading decide this approval?
+pub(crate) mod can_decide;
 /// ADR-0229 R23 · R24 (#7663) — in-channel agent access request cards, approval/decline, and admin notices.
 pub mod channel_access_requests;
 pub mod channels;
@@ -72,10 +75,13 @@ pub mod device_link;
 pub mod devices;
 /// ADR-0165 / LIVE-1 — 관전 라이브 화면: the display half of the attach plane.
 pub mod display_attach;
+pub mod dm_agent_answers;
+pub mod dm_agent_calls;
 pub mod dm_agents;
 /// ADR-0177 증보 D7 / #4227 — `PUT|DELETE …/channels/{ch}/closure`: the member's own DM closure watermark.
 pub mod dm_closure;
 pub mod dm_leave;
+pub mod dm_speaker;
 pub mod dms;
 /// 휘발 신호 — the one route family with no Swift ancestor (ADR-0149).
 pub mod ephemeral;
@@ -94,6 +100,7 @@ pub mod health;
 pub mod hosted_agent_connections;
 pub mod hosted_agent_doorbell;
 pub mod hosted_dm_approvals;
+pub mod hosted_seat_approval;
 /// ADR-0162 증보 17 (#7505, AI-E1) — admin channel quick-add for already-connected team hosted agents.
 pub mod hosted_team_quick_add;
 /// ADR-0122 / HD-1 — voice huddle lifecycle and LiveKit room grants.
@@ -101,6 +108,7 @@ pub mod huddles;
 /// ADR-0216 D5 / #4661 — the human MCP, `POST /v1/mcp/me` (a developer token's MCP door).
 pub mod human_mcp;
 pub mod inbox;
+pub mod invited_requests;
 pub mod invites;
 pub mod join;
 /// ADR-0243 (#4253) — `GET /join`: the page an invite link opens, its card and its pictures.
@@ -119,6 +127,7 @@ pub mod member_appearance;
 /// workspace-wide read).
 pub mod member_avatar;
 /// #1768 — ADR-0128 D2/D3 member lifecycle (role/suspend/remove/bans/channel leave).
+pub mod member_blocks;
 pub mod member_lifecycle;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and settings (RLS-filtered).
 pub mod memory;
@@ -145,6 +154,7 @@ pub mod personal_agents;
 pub mod personal_links;
 /// ADR-0113 증보 2026-10-15 P-S1 (#3859) — official plugin catalog + manifest reads.
 pub mod plugins;
+pub mod posted_keys;
 /// ADR-0160 — declared presence status ③ (durable). The availability ② half is
 /// in [`ephemeral`]; the connection ① half never reaches the server.
 pub mod presence;

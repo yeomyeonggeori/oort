@@ -8,6 +8,71 @@ export const messageKeys = [
   "workItems.activity.thisWeek",
   "workItems.activity.withoutWorkItem",
   "workItems.activity.yesterday",
+  "workItems.attach.add",
+  "workItems.attach.again",
+  "workItems.attach.againOf",
+  "workItems.attach.blockAccount",
+  "workItems.attach.blockHome",
+  "workItems.attach.blockList",
+  "workItems.attach.blockMoveApp",
+  "workItems.attach.blockName",
+  "workItems.attach.blockNoClaude",
+  "workItems.attach.blockNotes",
+  "workItems.attach.blockNoTool",
+  "workItems.attach.blockOldEntry",
+  "workItems.attach.blockOther",
+  "workItems.attach.blockOutside",
+  "workItems.attach.blockReopenApp",
+  "workItems.attach.blockServer",
+  "workItems.attach.blockUndated",
+  "workItems.attach.blockUnusable",
+  "workItems.attach.busy",
+  "workItems.attach.checking",
+  "workItems.attach.codexOnce",
+  "workItems.attach.codexReplace",
+  "workItems.attach.codexShow",
+  "workItems.attach.codexTitle",
+  "workItems.attach.connectionName",
+  "workItems.attach.copied",
+  "workItems.attach.copy",
+  "workItems.attach.copyFailed",
+  "workItems.attach.detach",
+  "workItems.attach.detachBody",
+  "workItems.attach.detachFailed",
+  "workItems.attach.detaching",
+  "workItems.attach.detachTitle",
+  "workItems.attach.failed",
+  "workItems.attach.here",
+  "workItems.attach.nextOpen",
+  "workItems.attach.noAnswer",
+  "workItems.attach.otherAccount",
+  "workItems.attach.paneAdded",
+  "workItems.attach.paneAdding",
+  "workItems.attach.paneByHand",
+  "workItems.attach.paneCodex",
+  "workItems.attach.paneDone",
+  "workItems.attach.paneHasIt",
+  "workItems.attach.paneLoggedIn",
+  "workItems.attach.paneLogin",
+  "workItems.attach.paneNext",
+  "workItems.attach.paneNotAdded",
+  "workItems.attach.paneNotLoggedIn",
+  "workItems.attach.password",
+  "workItems.attach.pick",
+  "workItems.attach.profile",
+  "workItems.attach.reachBelow",
+  "workItems.attach.reachPlain",
+  "workItems.attach.reachWorktree",
+  "workItems.attach.recent",
+  "workItems.attach.running",
+  "workItems.attach.scope",
+  "workItems.attach.seeConnections",
+  "workItems.attach.submit",
+  "workItems.attach.takeOver",
+  "workItems.attach.title",
+  "workItems.attach.tool",
+  "workItems.attach.toolOn",
+  "workItems.attach.unreadable",
   "workItems.cancelConfirm.busy",
   "workItems.cancelConfirm.description",
   "workItems.cancelConfirm.keep",
@@ -386,6 +451,98 @@ export const argumentSpecs = {
   "workItems.activity.thisWeek": {},
   "workItems.activity.withoutWorkItem": {},
   "workItems.activity.yesterday": {},
+  "workItems.attach.add": {},
+  "workItems.attach.again": {},
+  "workItems.attach.againOf": {
+    "folder": "string"
+  },
+  "workItems.attach.blockAccount": {},
+  "workItems.attach.blockHome": {},
+  "workItems.attach.blockList": {},
+  "workItems.attach.blockMoveApp": {},
+  "workItems.attach.blockName": {},
+  "workItems.attach.blockNoClaude": {},
+  "workItems.attach.blockNotes": {},
+  "workItems.attach.blockNoTool": {},
+  "workItems.attach.blockOldEntry": {},
+  "workItems.attach.blockOther": {},
+  "workItems.attach.blockOutside": {},
+  "workItems.attach.blockReopenApp": {},
+  "workItems.attach.blockServer": {},
+  "workItems.attach.blockUndated": {},
+  "workItems.attach.blockUnusable": {},
+  "workItems.attach.busy": {},
+  "workItems.attach.checking": {},
+  "workItems.attach.codexOnce": {},
+  "workItems.attach.codexReplace": {},
+  "workItems.attach.codexShow": {},
+  "workItems.attach.codexTitle": {},
+  "workItems.attach.connectionName": {
+    "tool": "string"
+  },
+  "workItems.attach.copied": {},
+  "workItems.attach.copy": {},
+  "workItems.attach.copyFailed": {},
+  "workItems.attach.detach": {},
+  "workItems.attach.detachBody": {},
+  "workItems.attach.detachFailed": {},
+  "workItems.attach.detaching": {},
+  "workItems.attach.detachTitle": {
+    "folder": "string",
+    "josa": "string",
+    "tool": "string"
+  },
+  "workItems.attach.failed": {},
+  "workItems.attach.here": {},
+  "workItems.attach.nextOpen": {},
+  "workItems.attach.noAnswer": {},
+  "workItems.attach.otherAccount": {},
+  "workItems.attach.paneAdded": {
+    "tool": "string"
+  },
+  "workItems.attach.paneAdding": {
+    "tool": "string"
+  },
+  "workItems.attach.paneByHand": {
+    "tool": "string"
+  },
+  "workItems.attach.paneCodex": {},
+  "workItems.attach.paneDone": {},
+  "workItems.attach.paneHasIt": {
+    "tool": "string"
+  },
+  "workItems.attach.paneLoggedIn": {},
+  "workItems.attach.paneLogin": {},
+  "workItems.attach.paneNext": {
+    "tool": "string"
+  },
+  "workItems.attach.paneNotAdded": {
+    "tool": "string"
+  },
+  "workItems.attach.paneNotLoggedIn": {},
+  "workItems.attach.password": {},
+  "workItems.attach.pick": {},
+  "workItems.attach.profile": {},
+  "workItems.attach.reachBelow": {},
+  "workItems.attach.reachPlain": {},
+  "workItems.attach.reachWorktree": {},
+  "workItems.attach.recent": {},
+  "workItems.attach.running": {},
+  "workItems.attach.scope": {},
+  "workItems.attach.seeConnections": {},
+  "workItems.attach.submit": {},
+  "workItems.attach.takeOver": {
+    "count": "number",
+    "numbers": "string"
+  },
+  "workItems.attach.title": {
+    "folder": "string"
+  },
+  "workItems.attach.tool": {},
+  "workItems.attach.toolOn": {
+    "tool": "string"
+  },
+  "workItems.attach.unreadable": {},
   "workItems.cancelConfirm.busy": {},
   "workItems.cancelConfirm.description": {},
   "workItems.cancelConfirm.keep": {},
@@ -897,6 +1054,71 @@ export interface MessageArgs {
   "workItems.activity.thisWeek": Record<string, never>;
   "workItems.activity.withoutWorkItem": Record<string, never>;
   "workItems.activity.yesterday": Record<string, never>;
+  "workItems.attach.add": Record<string, never>;
+  "workItems.attach.again": Record<string, never>;
+  "workItems.attach.againOf": { folder: string };
+  "workItems.attach.blockAccount": Record<string, never>;
+  "workItems.attach.blockHome": Record<string, never>;
+  "workItems.attach.blockList": Record<string, never>;
+  "workItems.attach.blockMoveApp": Record<string, never>;
+  "workItems.attach.blockName": Record<string, never>;
+  "workItems.attach.blockNoClaude": Record<string, never>;
+  "workItems.attach.blockNotes": Record<string, never>;
+  "workItems.attach.blockNoTool": Record<string, never>;
+  "workItems.attach.blockOldEntry": Record<string, never>;
+  "workItems.attach.blockOther": Record<string, never>;
+  "workItems.attach.blockOutside": Record<string, never>;
+  "workItems.attach.blockReopenApp": Record<string, never>;
+  "workItems.attach.blockServer": Record<string, never>;
+  "workItems.attach.blockUndated": Record<string, never>;
+  "workItems.attach.blockUnusable": Record<string, never>;
+  "workItems.attach.busy": Record<string, never>;
+  "workItems.attach.checking": Record<string, never>;
+  "workItems.attach.codexOnce": Record<string, never>;
+  "workItems.attach.codexReplace": Record<string, never>;
+  "workItems.attach.codexShow": Record<string, never>;
+  "workItems.attach.codexTitle": Record<string, never>;
+  "workItems.attach.connectionName": { tool: string };
+  "workItems.attach.copied": Record<string, never>;
+  "workItems.attach.copy": Record<string, never>;
+  "workItems.attach.copyFailed": Record<string, never>;
+  "workItems.attach.detach": Record<string, never>;
+  "workItems.attach.detachBody": Record<string, never>;
+  "workItems.attach.detachFailed": Record<string, never>;
+  "workItems.attach.detaching": Record<string, never>;
+  "workItems.attach.detachTitle": { folder: string; josa: string; tool: string };
+  "workItems.attach.failed": Record<string, never>;
+  "workItems.attach.here": Record<string, never>;
+  "workItems.attach.nextOpen": Record<string, never>;
+  "workItems.attach.noAnswer": Record<string, never>;
+  "workItems.attach.otherAccount": Record<string, never>;
+  "workItems.attach.paneAdded": { tool: string };
+  "workItems.attach.paneAdding": { tool: string };
+  "workItems.attach.paneByHand": { tool: string };
+  "workItems.attach.paneCodex": Record<string, never>;
+  "workItems.attach.paneDone": Record<string, never>;
+  "workItems.attach.paneHasIt": { tool: string };
+  "workItems.attach.paneLoggedIn": Record<string, never>;
+  "workItems.attach.paneLogin": Record<string, never>;
+  "workItems.attach.paneNext": { tool: string };
+  "workItems.attach.paneNotAdded": { tool: string };
+  "workItems.attach.paneNotLoggedIn": Record<string, never>;
+  "workItems.attach.password": Record<string, never>;
+  "workItems.attach.pick": Record<string, never>;
+  "workItems.attach.profile": Record<string, never>;
+  "workItems.attach.reachBelow": Record<string, never>;
+  "workItems.attach.reachPlain": Record<string, never>;
+  "workItems.attach.reachWorktree": Record<string, never>;
+  "workItems.attach.recent": Record<string, never>;
+  "workItems.attach.running": Record<string, never>;
+  "workItems.attach.scope": Record<string, never>;
+  "workItems.attach.seeConnections": Record<string, never>;
+  "workItems.attach.submit": Record<string, never>;
+  "workItems.attach.takeOver": { count: number; numbers: string };
+  "workItems.attach.title": { folder: string };
+  "workItems.attach.tool": Record<string, never>;
+  "workItems.attach.toolOn": { tool: string };
+  "workItems.attach.unreadable": Record<string, never>;
   "workItems.cancelConfirm.busy": Record<string, never>;
   "workItems.cancelConfirm.description": Record<string, never>;
   "workItems.cancelConfirm.keep": Record<string, never>;

@@ -64,8 +64,8 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, MessageRefStubDto, PinDeltaDto,
-    PinListDto, PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery,
+    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, MessageRefStubDto, NotDeliveredDto,
+    PinDeltaDto, PinListDto, PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery,
     ResolveMessageRefsRequest, ResolveMessageRefsResponse, ResolvedMessageRefDto,
     SendMessageRequest, StreamEditRequest, ThreadRepliesPage, ThreadRollupDto,
 };
@@ -74,7 +74,9 @@ use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
 use crate::routes::message_delete::{self, TakeDown, TakenDownBy};
-use crate::routes::shared::{audit_via_token_id, workspace_scope};
+use crate::routes::shared::{
+    audit_via_token_id, once_more_if_deadlocked, once_more_if_somebody_left, workspace_scope,
+};
 use crate::routes::work_item_handoffs::{work_item_busy, work_item_lock_conflict};
 use crate::AppState;
 
@@ -128,6 +130,13 @@ pub(crate) fn is_server_owned_props_key(key: &str) -> bool {
         || matches!(
             key,
             "origin" | "target_member_id" | "requested_for" | "dm_admission_id"
+        )
+        // ADR-0217 증보 2 (#8126): who is still asked, and which request asks the same again. A screen folds a card and
+        // offers to ask again off these two. (`agent_member_id` and `requested_by` beside them are words that other senders
+        // use for their own things: it is `dm_admission_id` that says what card this is.)
+        || matches!(
+            key,
+            super::dm_agents::PROP_WAITING_MEMBER_IDS | super::dm_agents::PROP_SUPERSEDED_BY
         )
         // ADR-0186 증보 v6 R-e: the channel's one-line result of an approval. `announce: true`
         // is what keeps its push silent (`momo_push` judgment) and `bundle_of` names the approval
@@ -214,9 +223,9 @@ pub(crate) fn is_server_owned_props_entry(key: &str, value: &str) -> bool {
 /// * the clients draw a card or a system line off it. The core's `agentCardModel` draws a
 ///   「작업 완료 리포트」 from `completion_report` + `summary` on a message of **any** type, and the
 ///   system lines (`agent_run_cancelled`, `agent_paused`, `work_session_idle` …) are told apart by
-///   `kind` alone — `type: "system"` / `"approval_request"` is the sender's choice on this route,
-///   so the type is no proof of where a line came from. A member who could write one could post a
-///   「서버가 잰 사실」 that the server never measured (ADR-0220 P1·P3, ADR-0186 D5).
+///   `kind` alone, whatever the message's type is. A member who could write one could post a
+///   「서버가 잰 사실」 that the server never measured (ADR-0220 P1·P3, ADR-0186 D5). A type that only the
+///   server writes is held to the same rule ([`sent_message_type`]).
 /// * a server reader decides on it: the push judgment's arms (`resume_offer` is always sent to
 ///   the `owner_member_id` the props name; `work_session_idle` and `work_session_event` pick an arm
 ///   that wakes nobody else; `GROUP_DM_SILENT_SYSTEM_KINDS` suppresses DM push for group DM
@@ -507,6 +516,8 @@ fn message_dto(
         also_in_channel: message.also_in_channel,
         refs: Vec::new(),
         resolved_refs: Vec::new(),
+        // ADR-0217 증보 2 — only the answer to a send has it ([`send`]).
+        not_delivered_to: Vec::new(),
     }
 }
 
@@ -663,7 +674,33 @@ fn send_rejection(rejected: SendRejected) -> ApiError {
         ),
         // ADR-0229 R22 (#6666): one closed reason for every write into an archived channel.
         SendRejected::ChannelArchived => channel_archived_refusal(),
+        SendRejected::DmUnavailable => dm_unavailable_refusal(),
     }
+}
+
+/// ADR-0241 D6 (#8175): the one refusal of everything new in a DM that takes nothing new — a message, an edit, a reaction, a
+/// pin, a name, a huddle, a schedule, a conversation that is not there yet. It is the same for both sides and for every
+/// reason, and nothing beside it says which it was: no other code, no detail, no log line, no audit row.
+pub(crate) fn dm_unavailable_refusal() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        momo_messaging::DM_UNAVAILABLE_CODE,
+        momo_messaging::DM_UNAVAILABLE_MESSAGE,
+    )
+}
+
+/// The same, for what a person starts in `channel_id` that is not a message yet: a schedule, a request to an agent, work on
+/// their own computer. Asked in the transaction that would write it. A channel always takes it.
+pub(crate) async fn takes_something_new_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<Result<(), ApiError>, momo_db::DbError> {
+    let by = momo_messaging::DmWriter::Person;
+    if momo_messaging::dm_unavailable_in_tx(conn, workspace_id, channel_id, by).await? {
+        return Ok(Err(dm_unavailable_refusal()));
+    }
+    Ok(Ok(()))
 }
 
 /// ADR-0229 R22 (#6666): the one refusal every write into an archived public or private channel
@@ -864,6 +901,48 @@ fn opens_stream(request: &SendMessageRequest) -> Result<bool, ApiError> {
     Ok(true)
 }
 
+/// The code of a send whose `type` is not the sender's to choose.
+pub(crate) const MESSAGE_TYPE_NOT_ALLOWED: &str = "message_type_not_allowed";
+
+/// The type of a message as it is sent (ADR-0217 증보 2, #8126). What only the server writes, only the server writes:
+/// `system` is taken from an agent that announces a refinement with it (ADR-0158 D2) and from nobody else, and
+/// `approval_request` from an agent alone. Every other type is as it was. The server's own lines and cards do not come this way.
+///
+/// Adapters that are out there say a notice as `system`. From an agent that is taken as the words it is, `text`, and the
+/// answer says so: a refusal would end the turn that the notice belongs to.
+fn sent_message_type(
+    label: Option<&str>,
+    by: momo_auth::PrincipalKind,
+    refines: bool,
+) -> Result<MessageType, ApiError> {
+    let Some(label) = label else {
+        return Ok(MessageType::Text);
+    };
+    let message_type = MessageType::from_db_label(label)
+        .ok_or_else(|| ApiError::bad_request("unsupported message type"))?;
+    let an_agent = by == momo_auth::PrincipalKind::Agent;
+    if message_type == MessageType::System && an_agent && !refines {
+        return Ok(MessageType::Text);
+    }
+    let taken = match message_type {
+        MessageType::System => an_agent && refines,
+        MessageType::ApprovalRequest => an_agent,
+        MessageType::Text
+        | MessageType::ToolCall
+        | MessageType::ToolResult
+        | MessageType::Diff
+        | MessageType::Artifact => true,
+    };
+    if taken {
+        return Ok(message_type);
+    }
+    Err(ApiError::coded(
+        StatusCode::BAD_REQUEST,
+        MESSAGE_TYPE_NOT_ALLOWED,
+        "a message of this type is written by the server",
+    ))
+}
+
 /// `POST /v1/workspaces/{ws}/channels/{ch}/messages` — the single write path.
 ///
 /// **An optional `stream` block makes this the opening write of a growing
@@ -921,11 +1000,11 @@ pub async fn send(
     // caller's mistake and costs nothing to answer.
     let opens_stream = opens_stream(&request)?;
 
-    let message_type = match request.message_type.as_deref() {
-        None => MessageType::Text,
-        Some(label) => MessageType::from_db_label(label)
-            .ok_or_else(|| ApiError::bad_request("unsupported message type"))?,
-    };
+    let message_type = sent_message_type(
+        request.message_type.as_deref(),
+        principal.kind,
+        request.harness_refine.is_some(),
+    )?;
     // ADR-0158 D1~D4 — shape and vocabulary, on the same "before any connection"
     // rule. The run binding below cannot join it there: it is a tenant read.
     let refine = harness_refine(&request, message_type)?;
@@ -1041,6 +1120,7 @@ pub async fn send(
         also_in_channel,
         suppress_unfurl,
         called_from_app: full_person_session.is_some() && author_is_human,
+        typed_now: full_person_session.is_some() && author_is_human,
         gates,
     };
 
@@ -1052,80 +1132,112 @@ pub async fn send(
     //
     // The composition itself is [`deliver_message_in_tx`], shared with the
     // scheduler (ADR-0208 D4); only the refine audit below is REST's alone.
-    let sent = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            if author_is_agent
-                && momo_agent::is_agent_archived_in_tx(conn, workspace_id, principal.member_id)
-                    .await?
-            {
-                return Err(SendFailure::Rejected(ApiError::forbidden(
-                    "archived team agent cannot send messages",
-                )));
-            }
-            // ADR-0216 D4 · R11 — a channel outside a developer token's restriction is
-            // refused where, and exactly as, a channel the author is not a member of is
-            // (or one that does not exist): the same `None`, so the same 403 below, byte
-            // for byte. A restricted token cannot tell an unreachable channel from a
-            // missing one. Nothing has been written at this point.
-            if !channel_in_reach {
-                return Ok(None);
-            }
-            let sent = match deliver_message_via_in_tx(conn, delivery, sent_via).await? {
-                Ok(sent) => sent,
-                Err(DeliverRefusal::NotMember) => return Ok(None),
-                Err(refusal) => return Err(SendFailure::Rejected(delivery_refusal(refusal))),
-            };
-            // ADR-0158 D3 — the ledger half. `!deduped` for the same reason the
-            // mention pass carries it: a retried announcement is the same
-            // refinement, and a second audit row would claim a second
-            // self-modification that never happened.
-            if !sent.deduped {
-                if let Some(refine) = refine.as_ref() {
-                    record_refine_audit(
+    //
+    // A send that calls an agent can lose a lock cycle to somebody seating that agent (ADR-0162
+    // 증보 20). The loser rolled back whole, so it is run once more; `clientMsgId` keeps it one
+    // message. So is one that somebody it was about to tell walked out on (#8175).
+    let author_member_id = principal.member_id;
+    let pool = &state.pool;
+    let send = || {
+        let (delivery, refine) = (delivery.clone(), refine.clone());
+        async move {
+            let sent = tenant_tx_or_reject(pool, workspace_id, move |conn| {
+                Box::pin(async move {
+                    if author_is_agent
+                        && momo_agent::is_agent_archived_in_tx(conn, workspace_id, author_member_id)
+                            .await?
+                    {
+                        return Err(SendFailure::Rejected(ApiError::forbidden(
+                            "archived team agent cannot send messages",
+                        )));
+                    }
+                    // ADR-0216 D4 · R11 — a channel outside a developer token's restriction is
+                    // refused where, and exactly as, a channel the author is not a member of is
+                    // (or one that does not exist): the same `None`, so the same 403 below, byte
+                    // for byte. A restricted token cannot tell an unreachable channel from a
+                    // missing one. Nothing has been written at this point.
+                    if !channel_in_reach {
+                        return Ok(None);
+                    }
+                    let mut not_delivered = Vec::new();
+                    let sent = match deliver_message_via_in_tx(
                         conn,
-                        workspace_id,
-                        channel_id,
-                        sent.message.id,
-                        principal.member_id,
-                        via_token_id,
-                        refine,
+                        delivery,
+                        sent_via,
+                        &mut not_delivered,
                     )
-                    .await?;
-                }
+                    .await?
+                    {
+                        Ok(sent) => sent,
+                        Err(DeliverRefusal::NotMember) => return Ok(None),
+                        Err(refusal) => {
+                            return Err(SendFailure::Rejected(delivery_refusal(refusal)))
+                        }
+                    };
+                    // ADR-0158 D3 — the ledger half. `!deduped` for the same reason the
+                    // mention pass carries it: a retried announcement is the same
+                    // refinement, and a second audit row would claim a second
+                    // self-modification that never happened.
+                    if !sent.deduped {
+                        if let Some(refine) = refine.as_ref() {
+                            record_refine_audit(
+                                conn,
+                                workspace_id,
+                                channel_id,
+                                sent.message.id,
+                                author_member_id,
+                                via_token_id,
+                                refine,
+                            )
+                            .await?;
+                        }
+                    }
+                    Ok(Some((sent, not_delivered)))
+                })
+            })
+            .await;
+            match sent {
+                Ok(sent) => Ok(Ok(sent)),
+                Err(SendFailure::Rejected(rejection)) => Ok(Err(rejection)),
+                Err(SendFailure::Db(error)) => Err(error),
             }
-            Ok(Some(sent))
+        }
+    };
+    let sent = once_more_if_somebody_left(|error| Some(error), || once_more_if_deadlocked(&send))
+        .await
+        .map_err(|error| db_error("messages.send", error))??;
+
+    let (sent, not_delivered) =
+        sent.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
+
+    let mut echo = message_dto(
+        &sent.message,
+        Some(client_msg_id),
+        false,
+        sent.thread.as_ref(),
+        // The echo carries `replyToId` and no rendered quote: the sender
+        // picked the target and still has it on screen. See `MessageDto`.
+        None,
+        // Attachments, unlike the quote, ARE echoed: the composer holds
+        // ids, and the names/sizes it needs to draw a file card come from
+        // the rows this transaction just bound.
+        &sent.attachments,
+        // #1166 — a write path answers about the write. The run behind a
+        // message that was just opened is by construction not over, and
+        // asking would put a read inside the send transaction for an answer
+        // that is always `false` (the same trade `replyTo` above declines).
+        false,
+    );
+    // ADR-0217 증보 2 (#8126) — said to the sender and to nobody else.
+    echo.not_delivered_to = not_delivered
+        .into_iter()
+        .map(|named| NotDeliveredDto {
+            agent_member_id: named.agent_member_id.to_string(),
+            reason: named.why.as_str(),
         })
-    })
-    .await
-    .map_err(|failure| match failure {
-        SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => db_error("messages.send", error),
-    })?;
-
-    let sent = sent.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
-
+        .collect();
     // 201 in both the insert and the idempotent-retry case (openapi sendMessage).
-    Ok((
-        StatusCode::CREATED,
-        Json(message_dto(
-            &sent.message,
-            Some(client_msg_id),
-            false,
-            sent.thread.as_ref(),
-            // The echo carries `replyToId` and no rendered quote: the sender
-            // picked the target and still has it on screen. See `MessageDto`.
-            None,
-            // Attachments, unlike the quote, ARE echoed: the composer holds
-            // ids, and the names/sizes it needs to draw a file card come from
-            // the rows this transaction just bound.
-            &sent.attachments,
-            // #1166 — a write path answers about the write. The run behind a
-            // message that was just opened is by construction not over, and
-            // asking would put a read inside the send transaction for an answer
-            // that is always `false` (the same trade `replyTo` above declines).
-            false,
-        )),
-    ))
+    Ok((StatusCode::CREATED, Json(echo)))
 }
 
 // ---------------------------------------------------------------------------
@@ -1819,6 +1931,7 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
     let status = match refused {
         // ADR-0229 R22 (#6666): the same coded refusal the send answers.
         InteractionRefused::ChannelArchived => return channel_archived_refusal(),
+        InteractionRefused::DmUnavailable => return dm_unavailable_refusal(),
         InteractionRefused::NotFound => StatusCode::NOT_FOUND,
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit
@@ -1826,6 +1939,7 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         // The caller authored it and may not rewrite it: the server owns the body.
         | InteractionRefused::ApprovalCardOwned
         | InteractionRefused::HuddleRecordOwned
+        | InteractionRefused::SystemLineOwned
         | InteractionRefused::ServerTemplateOwned => StatusCode::FORBIDDEN,
         InteractionRefused::EditDeleted
         | InteractionRefused::ReactDeleted
@@ -2076,7 +2190,7 @@ async fn stream_edit(
     let message_refs_enabled = state.message_refs_enabled;
     let keep_ref_markers = agent_keeps_ref_markers(state, principal);
     let actor_is_human = principal.kind == PrincipalKind::Human;
-    let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let (outcome, ref_stubs) = match tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
                 conn,
@@ -2128,15 +2242,98 @@ async fn stream_edit(
         })
     })
     .await
-    .map_err(|failure| match failure {
-        SendFailure::Rejected(rejection) => rejection,
-        SendFailure::Db(error) => work_item_lock_conflict("messages.stream_edit", &error)
-            .unwrap_or_else(|| db_error("messages.stream_edit", error)),
-    })?;
+    {
+        Ok(written) => written,
+        Err(SendFailure::Rejected(rejection)) => {
+            if rejection.code == Some(momo_messaging::DM_UNAVAILABLE_CODE) {
+                stop_refused_answer(state, workspace_id, message_id, actor_member_id).await;
+            }
+            return Err(rejection);
+        }
+        Err(SendFailure::Db(error)) => {
+            return Err(work_item_lock_conflict("messages.stream_edit", &error)
+                .unwrap_or_else(|| db_error("messages.stream_edit", error)))
+        }
+    };
 
     let mut dto = stream_message_dto(outcome.message());
     dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
     Ok(Json(dto))
+}
+
+/// ADR-0241 D6 (#8175): a slice of an answer was refused because its conversation takes nothing new. Whoever was writing it
+/// may never come back to close it, so it is closed here: it stands with the words it has, and the run it was for is over.
+///
+/// A transaction of its own. The refused one held the message, and the run is locked first (ADR-0245 CQ2-7). An error is only
+/// logged: the slice has its answer, and the next one asks again.
+async fn stop_refused_answer(
+    state: &AppState,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    author_member_id: Uuid,
+) {
+    let message_refs_enabled = state.message_refs_enabled;
+    let stopped = momo_db::with_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            let line: Option<(Uuid, Option<Uuid>)> = momo_db::sqlx::query_as(
+                "SELECT channel_id, run_id FROM message WHERE id = $1 AND author_member_id = $2",
+            )
+            .bind(message_id)
+            .bind(author_member_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+            let Some((channel_id, run_id)) = line else {
+                return Ok(());
+            };
+            let run = match run_id {
+                Some(run_id) => {
+                    momo_agent::lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
+                }
+                None => None,
+            };
+            let by = momo_messaging::DmWriter::AgentOrServer;
+            if !momo_messaging::dm_unavailable_before_a_line_in_tx(
+                conn,
+                workspace_id,
+                channel_id,
+                by,
+            )
+            .await?
+            {
+                return Ok(());
+            }
+            // A run that waits for a person is left to that person.
+            let under_way = run.filter(|run| {
+                run.agent_member_id == author_member_id
+                    && run.channel_id == channel_id
+                    && !run.status.is_terminal()
+                    && !run.status.is_approval_held()
+            });
+            if let (Some(run), Some(run_id)) = (under_way, run_id) {
+                super::agent_runs::cancel_run_for_shut_dm_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    run.agent_member_id,
+                    run_id,
+                    message_refs_enabled,
+                )
+                .await?;
+            }
+            momo_messaging::stop_stream_in_tx(
+                conn,
+                workspace_id,
+                message_id,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await;
+    if let Err(error) = stopped {
+        tracing::warn!(message_id = %message_id, error = %error, "a refused answer is still open");
+    }
 }
 
 /// ADR-0226 증보 E2 (#7206): an agent's edit (plain or streamed) keeps exactly the markers of its
@@ -3559,6 +3756,64 @@ mod tests {
         request
     }
 
+    /// ADR-0217 증보 2 (#8126): what only the server writes, only the server writes. What our clients and adapters send
+    /// (`text`, or no type; an agent's tool lines, its question card and its refinement line) is taken as before.
+    #[test]
+    fn a_type_that_only_the_server_writes_is_not_the_senders_to_choose() {
+        use momo_auth::PrincipalKind::{Agent, Human, WorkHost};
+        let refused = |label: &str, by, refines| {
+            let error = sent_message_type(Some(label), by, refines)
+                .expect_err(&format!("{label} from {by:?}, refines: {refines}"));
+            assert_eq!(error.status, StatusCode::BAD_REQUEST);
+            assert!(!error.message.contains("routing"));
+            error.code
+        };
+        for by in [Human, Agent, WorkHost] {
+            assert_eq!(
+                sent_message_type(None, by, false).ok(),
+                Some(MessageType::Text)
+            );
+            for (label, message_type) in [
+                ("text", MessageType::Text),
+                ("tool_call", MessageType::ToolCall),
+                ("tool_result", MessageType::ToolResult),
+                ("diff", MessageType::Diff),
+                ("artifact", MessageType::Artifact),
+            ] {
+                assert_eq!(
+                    sent_message_type(Some(label), by, false).ok(),
+                    Some(message_type)
+                );
+            }
+            assert_eq!(refused("bulletin", by, false), None, "no such type at all");
+        }
+        for by in [Human, WorkHost] {
+            for refines in [false, true] {
+                assert_eq!(
+                    refused("system", by, refines),
+                    Some(MESSAGE_TYPE_NOT_ALLOWED)
+                );
+            }
+            assert_eq!(
+                refused("approval_request", by, false),
+                Some(MESSAGE_TYPE_NOT_ALLOWED)
+            );
+        }
+        assert_eq!(
+            sent_message_type(Some("system"), Agent, true).ok(),
+            Some(MessageType::System)
+        );
+        assert_eq!(
+            sent_message_type(Some("system"), Agent, false).ok(),
+            Some(MessageType::Text),
+            "a notice of an adapter that is out there"
+        );
+        assert_eq!(
+            sent_message_type(Some("approval_request"), Agent, false).ok(),
+            Some(MessageType::ApprovalRequest)
+        );
+    }
+
     /// ADR-0208 D4 — extracting the send composition into `deliver_message_in_tx`
     /// moved no byte of what REST answers: every refusal keeps the status and the
     /// sentence its inline branch produced.
@@ -4324,6 +4579,18 @@ mod tests {
         assert_eq!(
             InteractionRefused::HuddleRecordOwned.to_string(),
             "huddle records are written by the server"
+        );
+    }
+
+    /// Any other line of the server's is refused in the same shape (ADR-0217 증보 2, #8126).
+    #[test]
+    fn a_system_line_refusal_is_a_403_without_a_new_code() {
+        let error = interaction_refusal(InteractionRefused::SystemLineOwned);
+        assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
+        assert_eq!(
+            InteractionRefused::SystemLineOwned.to_string(),
+            "system messages are written by the server"
         );
     }
 

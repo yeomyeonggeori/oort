@@ -89,7 +89,7 @@ export function QuickAskConversation({
   const selfId = session.member.id;
   const formatMessage = useFormatMessage();
   const { agent, channelId, floorSeq, hadUnread, sendIds } = ask;
-  const timeline = useTimeline(realtime, workspaceId, channelId, selfId);
+  const timeline = useTimeline(realtime, workspaceId, channelId, selfId, { oneToOneAgentOf: () => agent.id });
   const ready = channelId !== null && timeline.status === "ready";
 
   // 접기 판정은 이웃을 읽으므로 받은 글 전부로 하고, 그다음 이번 것만 남긴다.

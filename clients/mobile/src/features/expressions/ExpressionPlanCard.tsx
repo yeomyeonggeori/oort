@@ -84,6 +84,7 @@ const STATUS_LINE = {
 const CHECK_BOX = 22;
 
 export function ExpressionPlanCard({
+  agentName,
   card,
   plan,
   settledStatus,
@@ -91,6 +92,8 @@ export function ExpressionPlanCard({
   nowMs,
   onSettled,
 }: {
+  /** 카드를 올린 팀 AI의 지금 이름. */
+  agentName: string;
   card: AgentApprovalCard;
   plan: ExpressionSetPlanCard | null;
   /** 이 카드가 지금 말하는 승인 상태: 이 화면이 방금 결정한 것(영수증 표)이 메시지 스냅샷보다 앞선다. */
@@ -166,7 +169,7 @@ export function ExpressionPlanCard({
   if (!store) {
     return (
       <Sentence style={styles.body} testID="expression-plan-unreadable">
-        {formatMessage('expressions.set.unreadable')}
+        {formatMessage('expressions.set.unreadable', {agent: agentName})}
       </Sentence>
     );
   }
@@ -197,7 +200,7 @@ export function ExpressionPlanCard({
       {open && usable === null ? (
         <>
           <Sentence style={styles.body} testID="expression-plan-unreadable">
-            {formatMessage('expressions.set.unreadable')}
+            {formatMessage('expressions.set.unreadable', {agent: agentName})}
           </Sentence>
           <PillRow>
             <PillButton

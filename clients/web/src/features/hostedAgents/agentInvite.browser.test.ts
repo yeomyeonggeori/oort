@@ -1,11 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { waitForRectSettle } from "@/testing/waitForSettle";
 
@@ -16,7 +14,8 @@ import { waitForRectSettle } from "@/testing/waitForSettle";
 // 가짜 클립보드는 `write`(글을 약속으로 받는 꼴)를 가졌다. 맥 앱의 WebKit은 답을 기다린 뒤의 복사를 거절하므로, 「누른 순간
 // 걸었는가」를 서버가 답한 때와 견줘 본다. 실제 WKWebView의 클립보드는 이 시험이 증명하지 않는다.
 //
-// 화면 남기기: `INVITE_SHOTS=<폴더>` 를 주면 장면마다 밝은 · 어두운 테마로 찍는다.
+// 화면 남기기: `INVITE_SHOTS=<폴더>` 를 주면 장면마다 밝은 · 어두운 테마로 찍는다. 권한 고르기와 채널에 앉히기(#8092)는 두 엔진 · 두 폭 · 두
+// 언어로 찍는다.
 // =============================================================================
 
 const SHOTS = process.env.INVITE_SHOTS ?? "";
@@ -31,11 +30,15 @@ const DESIGN = "00000000-0000-7000-8000-0000000002b2";
 const HIDDEN = "00000000-0000-7000-8000-0000000002c3";
 /** 기밀 채널. 화면은 그 사실을 모르므로 서버의 거절로만 안다. */
 const SEALED = "00000000-0000-7000-8000-0000000002d4";
+/** 시험 안에서 만드는 채널. */
+const MADE = "00000000-0000-7000-8000-0000000002e5";
 const agentId = (n: number) => `0199aaaa-0000-7000-8000-0000000003d${n}`;
 const connectionId = (n: number) => `0199aaaa-0000-7000-8000-0000000005c${n}`;
 const inviteId = (n: number) => `0199aaaa-0000-7000-8000-0000000006e${n}`;
 const code = (n: number) => `fixture-invite-code-${n}`;
 const HOUR = 3_600_000;
+const BASE_SCOPES = ["agent:port:connect", "agent:inbox:read", "agent:jobs:read", "agent:runs:callback", "messages:write"];
+const FULL_SCOPES = [...BASE_SCOPES, "messages:read", "workspace:propose", "workspace:initiate"];
 
 const channels = [
   { id: DESIGN, workspaceId: WS, kind: "public", name: "디자인", muted: false, browseListed: true },
@@ -58,6 +61,8 @@ interface Seat {
   handle: string;
   agent: number;
   connection: string;
+  /** 초대받은 채널 말고 더 앉힌 채널. */
+  also: string[];
 }
 
 /** 초대한 사람에게 가는 알림 한 줄(ADR-0162 증보 18 IV7). */
@@ -79,10 +84,14 @@ interface Backend {
   noticeReads: string[];
   noticeListReads: number;
   creates: Record<string, unknown>[];
+  /** `POST …/channels/{ch}/members`의 본문. */
+  seated: Record<string, unknown>[];
   renews: number;
   cancels: number;
   disconnects: string[];
   listReads: number;
+  /** 시험 안에서 만든 채널. */
+  made: (typeof channels)[number][];
   /** 만들기의 답이 나간 때. */
   answeredAt: number;
   redeem: (pasted: string) => boolean;
@@ -101,6 +110,16 @@ interface Options {
   seats?: Seat[];
   /** 첫 만들기는 서버에 남지만 답이 오지 않는다. */
   loseFirstAnswer?: boolean;
+  /** 만든 뒤 첫 목록 읽기도 끊긴다: 남은 초대가 있는지 모른 채로 창이 돌아온다. */
+  loseFirstList?: boolean;
+  /** 전 권한 초대를 아직 만들지 못하는 서버: 여덟을 400으로 거절한다. */
+  oldServer?: boolean;
+  /** 앉힌 답의 `hostedApproval`. 없으면 옛 서버처럼 칸이 없다. */
+  seatAnswer?: Record<string, unknown>;
+  /** 연결 목록을 읽지 못한다. */
+  connectionsDown?: boolean;
+  /** `channelId` 채널의 이름. */
+  channelName?: string;
   clipboardBlocked?: boolean;
   /** 창을 여는 사이 서버의 스위치가 꺼졌다. */
   switchedOff?: boolean;
@@ -108,44 +127,36 @@ interface Options {
   notices?: Notice[];
 }
 
+/** 새로 초대하는 Hermes의 처음 이름은 초대하는 사람의 것이다(#8092). */
+const mine = (locale: string) => ({ displayName: locale === "ko-KR" ? "한지후의 Hermes" : "한지후's Hermes", handle: "jihu-hermes" });
+
 function seat(n: number, over: Record<string, unknown> = {}, name = "Hermes", handle = "hermes", connection = "pairing_pending"): Seat {
   const createdAtMs = Date.now() - 60_000;
   return {
     invite: {
-      id: inviteId(n), connectionId: connectionId(n), agentMemberId: agentId(n), channelId: GENERAL, approvedScopes: [],
+      id: inviteId(n), connectionId: connectionId(n), agentMemberId: agentId(n), channelId: GENERAL, approvedScopes: BASE_SCOPES,
       entry: "direct", status: "pending", invitedByMemberId: ME, createdAtMs, expiresAtMs: createdAtMs + HOUR, ...over,
     },
-    name, handle, agent: n, connection,
+    name, handle, agent: n, connection, also: [],
   };
 }
 
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
-let vite: ViteDevServer | null = null;
-let http: Server | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-agent-invite-vite-"));
-  vite = await createServer({ cacheDir, logLevel: "error", appType: "spa", server: { middlewareMode: true, hmr: false } });
-  const server = createHttpServer(vite.middlewares);
-  http = server;
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+  spa = await acquireSpaOrigin();
+  origin = spa.origin;
+  for (const engine of ENGINES) rigs.push({ engine, browser: await acquireBrowser(engine) });
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
-});
+  await spa?.close();
+}, 60_000);
 
 const FAKE_SOCKET = `
 (() => {
@@ -258,7 +269,7 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
   const backend: Backend = {
     seats: options.seats ?? [],
     notices: options.notices ?? [], noticeReads: [], noticeListReads: 0,
-    creates: [], renews: 0, cancels: 0, disconnects: [], listReads: 0, answeredAt: 0,
+    creates: [], seated: [], made: [], renews: 0, cancels: 0, disconnects: [], listReads: 0, answeredAt: 0,
     redeem: (pasted) => {
       const held = backend.seats.find((row) => row.invite.status === "pending" && pasted.includes(`${row.invite.id}#`));
       if (!held) return false;
@@ -278,22 +289,23 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
     backend.seats.map((row) => ({
       id: row.invite.connectionId, agentMemberId: row.invite.agentMemberId, status: row.connection, authMode: "static_bearer",
       audience: "/v1/mcp/agent-port", approvedChannelIds: row.connection === "active" ? [row.invite.channelId] : [],
-      approvedScopes: [], inviteId: row.invite.id, createdAtMs: 1, updatedAtMs: 1,
+      approvedScopes: row.invite.approvedScopes, inviteId: row.invite.id, createdAtMs: 1, updatedAtMs: 1,
     }));
   const roster = () => {
     const agents = new Map(backend.seats.map((row) => [row.invite.agentMemberId, row]));
     return [
-      { ...person(ME, "한지후", "jihu", options.role ?? "owner"), channelIds: channels.flatMap(({ id }) => (id === options.hiddenChannelId ? [] : [id])) },
+      { ...person(ME, "한지후", "jihu", options.role ?? "owner"), channelIds: [...channels, ...backend.made].flatMap(({ id }) => (id === options.hiddenChannelId ? [] : [id])) },
       person(PEER, "박서연", "seoyeon", "member"),
       { ...person(COMETTO, "코메토", "cometto", "member"), kind: "agent", defaultIdentity: true },
       ...[...agents.values()].map((row) => ({
         ...person(row.invite.agentMemberId, row.name, row.handle, "member"),
-        kind: "agent",
-        channelIds: row.connection === "active" ? [row.invite.channelId] : [],
+        kind: "agent", executionPlace: "external_connection", classification: "team", classificationStatus: "classified",
+        channelIds: row.connection === "active" ? [row.invite.channelId, ...row.also] : [],
       })),
     ];
   };
 
+  let lostList = false;
   await context.route("**/v1/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -311,8 +323,11 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
     }
     const create = /\/channels\/([^/]+)\/agent-invites$/.exec(path);
     if (create && method === "POST") {
-      const body = request.postDataJSON() as { displayName: string; handle: string };
+      const body = request.postDataJSON() as { displayName: string; handle: string; approvedScopes?: string[] };
       backend.creates.push(body);
+      if (body.approvedScopes && (options.oldServer || [...body.approvedScopes].sort().join() !== [...FULL_SCOPES].sort().join())) {
+        return json(route, { error: { code: "agent_invite_scope_not_open", message: "x" } }, 400);
+      }
       if (options.switchedOff) return json(route, { error: { code: "agent_invites_disabled", message: "x" } }, 409);
       if (create[1] === SEALED) return json(route, { error: { code: "channel_not_eligible", reason: "confidential", message: "x" } }, 409);
       if (roster().some((member) => member.handle === body.handle)) {
@@ -321,11 +336,13 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       const n = backend.seats.length + 1;
       // 서버의 시계는 이 기계보다 조금 빠르다.
       const at = Date.now() + 500;
-      const made = seat(n, { channelId: create[1], createdAtMs: at, expiresAtMs: at + HOUR }, body.displayName, body.handle);
+      const made = seat(
+        n, { channelId: create[1], createdAtMs: at, expiresAtMs: at + HOUR, approvedScopes: body.approvedScopes ?? BASE_SCOPES }, body.displayName, body.handle
+      );
       backend.seats.push(made);
       if (options.loseFirstAnswer && backend.creates.length === 1) return route.abort("connectionreset");
       // 답은 늦게 온다. 그동안 누른 자리의 권한이 살아 있기를 기대하면 안 된다.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise((resolve) => setTimeout(resolve, 80));
       backend.answeredAt = Date.now();
       return json(route, { invite: made.invite, code: code(n) }, 201);
     }
@@ -342,7 +359,10 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
         backend.renews += 1;
         held.invite.status = "cancelled";
         const n = backend.seats.length + 1;
-        const next = seat(n, { agentMemberId: held.invite.agentMemberId, connectionId: held.invite.connectionId, createdAtMs: Date.now(), expiresAtMs: Date.now() + HOUR }, held.name, held.handle);
+        const { agentMemberId, connectionId: heldConnection, approvedScopes } = held.invite;
+        const next = seat(
+          n, { agentMemberId, connectionId: heldConnection, approvedScopes, createdAtMs: Date.now(), expiresAtMs: Date.now() + HOUR }, held.name, held.handle
+        );
         backend.seats.push(next);
         return json(route, { invite: next.invite, code: code(n) }, 201);
       }
@@ -350,6 +370,10 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
     }
     if (path.endsWith("/agent-invites")) {
       backend.listReads += 1;
+      if (options.loseFirstList && backend.creates.length === 1 && !lostList) {
+        lostList = true;
+        return route.abort("connectionreset");
+      }
       return json(route, { invites: backend.seats.map((row) => row.invite).reverse() });
     }
     if (path.endsWith("/agent-owner-notifications")) {
@@ -374,13 +398,33 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       for (const row of backend.seats) if (row.invite.connectionId === disconnect[1]) row.connection = "cleanup_pending";
       return json(route, { connection: connections()[0], cleanupArtifacts: [], startedNow: true });
     }
-    if (path.endsWith("/hosted-agent-connections")) return json(route, { connections: connections() });
+    if (path.endsWith("/hosted-agent-connections")) {
+      return options.connectionsDown ? json(route, { error: { code: "busy", message: "x" } }, 503) : json(route, { connections: connections() });
+    }
+    const adding = /\/channels\/([^/]+)\/members$/.exec(path);
+    if (adding && method === "POST") {
+      const body = request.postDataJSON() as { memberId: string };
+      backend.seated.push(body);
+      backend.seats.find((row) => row.invite.agentMemberId === body.memberId)?.also.push(adding[1] ?? "");
+      return json(route, {
+        membership: { id: "m1", workspaceId: WS, channelId: adding[1], memberId: body.memberId, role: "member", joinedAtMs: 1 },
+        ...(options.seatAnswer ? { hostedApproval: options.seatAnswer } : {}),
+      });
+    }
     if (path === "/v1/provider/effort-table") {
       return json(route, { schema: "momo.provider.effort_table.v0", levels: ["low"], fallback: { efforts: ["low"], defaultEffort: "low" }, providers: [] });
     }
     if (path.endsWith("/profile")) return json(route, { error: { code: "not_found", message: "none" } }, 404);
     if (path.endsWith("/hosted-team-agents/addable")) return json(route, { error: { code: "hosted_delivery_disabled", message: "off" } }, 409);
-    if (path.endsWith("/channels")) return json(route, { channels: channels.filter((channel) => channel.id !== options.hiddenChannelId) });
+    if (path.endsWith("/channels")) {
+      if (method === "POST") {
+        const made = { ...(request.postDataJSON() as { kind: string; name: string }), id: MADE, workspaceId: WS, muted: false, browseListed: true };
+        backend.made.push(made);
+        return json(route, { channel: made, creatorMembership: { id: "m0", workspaceId: WS, channelId: MADE, memberId: ME, role: "owner", joinedAtMs: 1 } }, 201);
+      }
+      const named = [...channels, ...backend.made].map((channel) => (options.channelName && channel.id === channelId ? { ...channel, name: options.channelName } : channel));
+      return json(route, { channels: named.filter((channel) => channel.id !== options.hiddenChannelId) });
+    }
     if (path.endsWith("/roster")) return json(route, { members: roster() });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });
@@ -431,25 +475,50 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
   page.setDefaultTimeout(60_000);
   await page.addInitScript({ content: FAKE_SOCKET });
   await page.addInitScript({ content: EFFORT });
-  await page.addInitScript((server: string) => {
-    try {
-      localStorage.setItem("momo.web.server.v1", server);
-    } catch {
-      /* ignore */
-    }
-  }, origin);
-  await page.goto(origin, { waitUntil: "domcontentloaded" });
-  await page
-    .locator('[data-testid="onboarding-welcome"], [data-testid="onboarding-sign-in"], [data-testid="onboarding-join"]')
-    .first()
-    .waitFor({ state: "visible", timeout: 120_000 });
-  if (await page.getByTestId("onboarding-welcome").isVisible()) await page.getByTestId("connect-entry-submit").click();
-  await page.getByTestId("login-email").fill("jihu@example.test");
-  await page.getByTestId("login-password").fill("fixture-only");
-  await page.getByTestId("login-submit").click();
-  await page.locator(`[data-testid="channel-item"][data-channel-id="${channelId}"]`).click();
+  await page.addInitScript(
+    ({ server, workspaceId, memberId }) => {
+      try {
+        if (sessionStorage.getItem("fixture.seeded")) return;
+        localStorage.setItem("momo.web.server.v1", server);
+        localStorage.setItem(
+          "momo.accounts.ledger.v1",
+          JSON.stringify({
+            version: 1,
+            lastSlot: 1,
+            rows: [
+              {
+                slot: 1,
+                generation: "g1",
+                origin: server,
+                base: server,
+                workspaceId,
+                memberId,
+                workspaceName: "새벽팀",
+                addedAtMs: 1,
+                state: "ok",
+              },
+            ],
+          })
+        );
+        localStorage.setItem(
+          "momo.web.session.v1",
+          JSON.stringify({
+            refreshToken: "fixture",
+            realtimeWebSocketUrl: "ws://fixture.invalid/connection/websocket",
+            accountGeneration: "g1",
+            member: { id: memberId, workspaceId, kind: "human", displayName: "한지후", handle: "jihu" },
+          })
+        );
+        sessionStorage.setItem("fixture.seeded", "1");
+      } catch {
+        /* ignore */
+      }
+    },
+    { server: origin, workspaceId: WS, memberId: ME }
+  );
+  await page.goto(`${origin}/#/c/${channelId}`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction((id) => window.location.hash === `#/c/${id}`, channelId);
-  await page.getByTestId("channel-member-count").waitFor({ state: "visible" });
+  await page.getByTestId("channel-member-count").waitFor({ state: "visible", timeout: 120_000 });
   await page.evaluate((blocked) => {
     const effort = (window as unknown as { __effort: { on: boolean; blocked: boolean } }).__effort;
     effort.on = true;
@@ -482,6 +551,18 @@ async function shot(page: Page, rig: Rig, name: string, options: Options) {
   if (!SHOTS || rig.engine !== "chromium") return;
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, `${name}-${(options.locale ?? "ko-KR").slice(0, 2)}-${options.scheme ?? "light"}.png`) });
+}
+
+/** #8092의 장면은 두 엔진 · 두 폭으로 남긴다. 창을 연 채 폭만 바꾼다. 창이 아닌 장면은 `at`을 화면 안으로 데려온다. */
+async function shotWidths(page: Page, rig: Rig, name: string, options: Options, at?: string) {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  for (const [width, height] of [[390, 844], [1280, 860]] as const) {
+    await page.setViewportSize({ width, height });
+    if (at) await page.locator(at).scrollIntoViewIfNeeded();
+    await waitForRectSettle(page, at ?? '[role="dialog"]');
+    await page.screenshot({ path: join(SHOTS, `8092-${name}-${rig.engine}-${width}-${(options.locale ?? "ko-KR").slice(0, 2)}-${options.scheme ?? "light"}.png`) });
+  }
 }
 
 async function each(options: Options | (() => Options), run: (rig: Rig, opened: Awaited<ReturnType<typeof openChannel>>, options: Options) => Promise<void>) {
@@ -526,7 +607,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         expect(effort.characters).toBe(0);
         expect(effort.copies).toHaveLength(1);
         expect(effort.heldAt[0], "답이 오기 전, 누른 자리에서 클립보드를 건다").toBeLessThan(backend.answeredAt);
-        expect(backend.creates).toEqual([{ displayName: "Hermes", handle: "hermes" }]);
+        expect(backend.creates).toEqual([mine(locale)]);
         const [sentence, address] = (effort.copies[0] ?? "").split("\n");
         expect(sentence).toContain("#general");
         expect(address).toBe(`${origin}/v1/agent-invites/${inviteId(1)}#${code(1)}`);
@@ -546,7 +627,7 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         backend.enter();
         await comeBack(page);
         await page.getByTestId("agent-invite-entered").waitFor();
-        await expect.poll(() => page.getByTestId("agent-invite-entered").innerText()).toContain("@hermes");
+        await expect.poll(() => page.getByTestId("agent-invite-entered").innerText()).toContain("@jihu-hermes");
         await look("entered");
         await press(page, "agent-invite-close");
         await page.getByTestId("agent-invite-dialog").waitFor({ state: "detached" });
@@ -899,6 +980,374 @@ describe("채널에서 시작한 에이전트 초대 (#8153)", () => {
         expect(await page.getByTestId("agent-invite-evict").count()).toBe(0);
       }
     );
+  }, 300_000);
+});
+
+// =============================================================================
+// #8092 — 초대의 권한 고르기와, 바깥 에이전트를 다른 채널에 앉히기(ADR-0162 증보 20).
+// =============================================================================
+
+const LOCALES = SHOTS ? (["ko-KR", "en-US"] as const) : (["ko-KR"] as const);
+/** 영어 화면에 남은 한글. 가짜 팀의 사람 · 채널 이름은 뺀다. */
+const hangulLeft = (words: string) => words.replaceAll(/한지후|박서연|코메토|디자인|새벽팀/g, "").match(/[^\n]*[가-힣][^\n]*/g) ?? [];
+const lines = async (page: Page, testId: string) => (await page.getByTestId(testId).innerText()).split(/\n+/);
+async function chooseFull(page: Page) {
+  await press(page, "agent-invite-access-change");
+  await press(page, "agent-invite-access-full");
+  await page.getByRole("menu").waitFor({ state: "detached" });
+}
+
+describe("초대의 권한 고르기 (#8092)", () => {
+  it.each([
+    ["ko-KR", ["기본", "부른 글과 이어진 답만 읽어요"], ["전 권한", "지난 대화까지 읽어요"]],
+    ["en-US", ["Basic", "Reads only messages that call it and their replies"], ["Full access", "Reads past messages too"]],
+  ])(
+    "%s: 기본에서 시작하고, 사람이 고른 전 권한만 여덟을 보낸다. 고른 것은 창에 적혀 있다",
+    async (locale, base, full) => {
+      await each({ enabled: true, locale }, async (rig, { page, backend }, options) => {
+        await openAgentsTab(page);
+        await press(page, "agent-invite-hermes");
+        await expect.poll(async () => (await lines(page, "agent-invite-reads")).slice(0, 2)).toEqual(base);
+        await shotWidths(page, rig, "1-pick-base", options);
+
+        // 글자판으로 연다: 지금 고른 것에 표가 있고, 고르면 초점이 연 단추로 돌아온다.
+        await page.getByTestId("agent-invite-access-change").focus();
+        await page.keyboard.press("Enter");
+        const menu = page.getByRole("menu");
+        await menu.waitFor();
+        expect(await menu.getByRole("menuitemradio").allInnerTexts()).toEqual([full.join("\n"), base.join("\n")]);
+        expect(await menu.getByRole("menuitemradio", { checked: true }).innerText()).toBe(base.join("\n"));
+        await shotWidths(page, rig, "2-pick-menu", options);
+        const seen = await page.getByTestId("agent-invite-dialog").evaluate((el) => el.textContent ?? "");
+        await page.getByTestId("agent-invite-access-full").focus();
+        await page.keyboard.press("Enter");
+        await menu.waitFor({ state: "detached" });
+        await expect.poll(async () => (await lines(page, "agent-invite-reads")).slice(0, 2)).toEqual(full);
+        await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("agent-invite-access-change");
+        await shotWidths(page, rig, "3-pick-full", options);
+
+        await press(page, "agent-invite-copy");
+        await page.getByTestId("agent-invite-preview").waitFor();
+        expect(backend.creates).toHaveLength(1);
+        const { approvedScopes, ...rest } = backend.creates[0]!;
+        expect(rest).toEqual(mine(locale));
+        expect([...(approvedScopes as string[])].sort()).toEqual([...FULL_SCOPES].sort());
+        // 만든 뒤의 창도 같은 말을 한다. 고르기는 사라졌고, 이제 초대가 말한다.
+        expect(await page.getByTestId("agent-invite-full-access").innerText()).toBe(full.join(" · "));
+        await shotWidths(page, rig, "11-copied-full", options);
+        if (locale === "en-US") expect(hangulLeft(`${seen}\n${await page.getByTestId("agent-invite-dialog").innerText()}`)).toEqual([]);
+      });
+    },
+    300_000
+  );
+
+  it.each(LOCALES)("%s: 전 권한을 못 만드는 서버면 기본으로 되돌리고 한 줄로 말하며, 다시 누르면 기본으로 들인다", async (locale) => {
+    await each({ enabled: true, locale, oldServer: true }, async (rig, { page, backend }, options) => {
+      await openAgentsTab(page);
+      await press(page, "agent-invite-hermes");
+      const [base] = await lines(page, "agent-invite-reads");
+      await chooseFull(page);
+      await press(page, "agent-invite-copy");
+      const refused = page.getByTestId("agent-invite-error");
+      await refused.waitFor();
+      expect(await refused.innerText()).toBe(
+        locale === "ko-KR" ? "이 서버는 아직 전 권한 초대를 못 만들어요" : "This server can’t create full-access invites yet"
+      );
+      expect((await lines(page, "agent-invite-reads"))[0]).toBe(base);
+      expect((await readEffort(page)).copies).toEqual([]);
+      expect(backend.creates, "저절로 다시 보내지 않는다").toHaveLength(1);
+      await shotWidths(page, rig, "4-old-server", options);
+      await press(page, "agent-invite-copy");
+      await page.getByTestId("agent-invite-preview").waitFor();
+      expect(await refused.count()).toBe(0);
+      expect(backend.creates[1]).toEqual(mine(locale));
+    });
+  }, 300_000);
+
+  it("전 권한으로 만들다 답을 잃고 기본으로 바꾸면, 남은 전 권한 초대를 내주지 않고 기본으로 새로 만든다", async () => {
+    await each({ enabled: true, loseFirstAnswer: true, loseFirstList: true }, async (_rig, { page, backend }) => {
+      await openAgentsTab(page);
+      await press(page, "agent-invite-hermes");
+      await page.getByTestId("agent-invite-copy").waitFor();
+      await chooseFull(page);
+      await press(page, "agent-invite-copy");
+      await page.getByTestId("agent-invite-error").waitFor();
+      await press(page, "agent-invite-access-change");
+      await press(page, "agent-invite-access-base");
+      expect(await page.getByTestId("agent-invite-error").count()).toBe(0);
+      await press(page, "agent-invite-copy");
+      await page.getByTestId("agent-invite-preview").waitFor();
+      expect(backend.renews).toBe(0);
+      expect(backend.creates.at(-1)).toEqual({ ...mine("ko-KR"), handle: "jihu-hermes-2" });
+      const copied = (await readEffort(page)).copies;
+      expect(copied).toHaveLength(1);
+      const made = backend.seats.find((row) => copied[0]!.includes(`${row.invite.id}#`));
+      expect(made?.invite.approvedScopes).toEqual(BASE_SCOPES);
+    });
+  }, 200_000);
+});
+
+describe("목록에서 다시 연 전 권한 초대 (#8092)", () => {
+  it.each([
+    ["ko-KR", "전 권한 · 지난 대화까지 읽어요"],
+    ["en-US", "Full access · Reads past messages too"],
+  ])("%s: 기다리는 창과 끝난 창이 전 권한을 말하고, 새로 복사한 창도 이어 말한다. 기본 초대에는 없다", async (locale, line) => {
+    const ended = { status: "expired", expiresAtMs: Date.now() - 1_000 };
+    await each(
+      () => ({
+        enabled: true, locale,
+        seats: [
+          seat(1, { approvedScopes: FULL_SCOPES }), seat(2, { ...ended, approvedScopes: FULL_SCOPES }, "Codex", "codex", "expired"), seat(3, {}, "Claude", "claude"),
+        ],
+      }),
+      async (rig, { page, backend }, options) => {
+        const reopen = async (name: string) => {
+          await page.getByTestId("agent-invite-row").filter({ hasText: name }).getByTestId("agent-invite-open").click();
+          await page.getByTestId("agent-invite-close").waitFor();
+        };
+        const said = page.getByTestId("agent-invite-full-access");
+        await openAgentsTab(page);
+        await reopen("Claude");
+        await page.getByTestId("agent-invite-status").waitFor();
+        expect(await said.count(), "기본 초대").toBe(0);
+        await press(page, "agent-invite-close");
+
+        await openAgentsTabAgain(page);
+        await reopen("Hermes");
+        expect(await said.innerText()).toBe(line);
+        await shotWidths(page, rig, "12-reopened-full", options);
+        await press(page, "agent-invite-close");
+
+        await openAgentsTabAgain(page);
+        await reopen("Codex");
+        await page.getByTestId("agent-invite-ended").waitFor();
+        expect(await said.innerText()).toBe(line);
+        await shotWidths(page, rig, "13-expired-full", options);
+        await press(page, "agent-invite-renew");
+        await page.getByTestId("agent-invite-preview").waitFor();
+        expect(backend.renews).toBe(1);
+        expect(await said.innerText()).toBe(line);
+      }
+    );
+  }, 300_000);
+
+  it("두 번 쓰인 전 권한 초대는 맞는지 묻는 창에서도 무엇이 열려 있는지 말한다", async () => {
+    await each(
+      () => ({
+        enabled: true,
+        seats: [seat(1, { status: "entered", enteredAtMs: Date.now() - 30_000, reusedAtMs: Date.now(), approvedScopes: FULL_SCOPES }, "Hermes", "hermes", "active")],
+      }),
+      async (rig, { page }, options) => {
+        await openAgentsTab(page);
+        await page.locator('[data-testid="agent-invite-row"][data-phase="reused"]').getByTestId("agent-invite-open").click();
+        await page.getByTestId("agent-invite-correct").waitFor();
+        expect(await page.getByTestId("agent-invite-full-access").innerText()).toBe("전 권한 · 지난 대화까지 읽어요");
+        await shotWidths(page, rig, "14-reused-full", options);
+      }
+    );
+  }, 200_000);
+});
+
+describe("바깥 에이전트를 다른 채널에 앉히기 (#8092)", () => {
+  /** `general`에 들어와 있는 뮤즈를 다른 채널에 앉힌다. */
+  const elsewhere = (locale: string, approvedScopes = FULL_SCOPES): Options => ({
+    enabled: true, locale, channelId: DESIGN, channelName: locale === "ko-KR" ? "배송" : "shipping",
+    seats: [seat(1, { status: "entered", enteredAtMs: Date.now() - 30_000, approvedScopes }, locale === "ko-KR" ? "뮤즈" : "Muse", "muse", "active")],
+  });
+  const dialogWords = (page: Page) => page.getByTestId("add-channel-member-dialog").innerText();
+
+  it.each([
+    ["ko-KR", "#배송의 지난 대화까지 읽어요", "#배송에 들어왔어요"],
+    ["en-US", "Reads past messages in #shipping too", "Added to #shipping"],
+  ])(
+    "%s: 전 권한 에이전트는 무엇을 읽게 되는지 말하고, 누르면 그것이 허락이라 들어왔다고 말한다",
+    async (locale, reads, entered) => {
+      await each(() => ({ ...elsewhere(locale), seatAnswer: { approved: true, effectiveReadTier: "history" } }), async (rig, { page, backend }, options) => {
+        await openAgentsTab(page);
+        const row = page.getByTestId("outside-seat-row");
+        await row.waitFor();
+        expect(await page.getByTestId("seat-reads").innerText()).toBe(reads);
+        await shotWidths(page, rig, "5-add", options);
+        const words = [await dialogWords(page)];
+        await page.getByTestId("outside-seat-add").focus();
+        await page.keyboard.press("Enter");
+        await page.getByTestId("seat-result").waitFor();
+        expect(await page.getByTestId("seat-result").innerText()).toBe(entered);
+        expect(backend.seated).toEqual([{ memberId: agentId(1), role: "member" }]);
+        // 누른 단추가 그대로 「대화로」가 된다. 명부를 다시 읽어도 줄은 제자리다.
+        await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("quick-add-go-channel");
+        await page.waitForTimeout(300);
+        expect(await row.count()).toBe(1);
+        await shotWidths(page, rig, "6-added", options);
+        words.push(await dialogWords(page));
+        if (locale === "en-US") expect(hangulLeft(words.join("\n"))).toEqual([]);
+        await press(page, "quick-add-go-channel");
+        await page.getByTestId("add-channel-member-dialog").waitFor({ state: "detached" });
+      });
+    },
+    300_000
+  );
+
+  it.each(LOCALES)("%s: 서버가 허락하지 않았거나 답에 칸이 없으면 처음 부를 때 묻는다고 말한다", async (locale) => {
+    for (const seatAnswer of [{ approved: false, reason: "connection_not_ready" }, undefined]) {
+      await each(() => ({ ...elsewhere(locale, BASE_SCOPES), seatAnswer }), async (rig, { page }, options) => {
+        await openAgentsTab(page);
+        await page.getByTestId("outside-seat-row").waitFor();
+        expect(await page.getByTestId("seat-reads").innerText()).toBe(
+          locale === "ko-KR" ? "부른 글과 이어진 답만 읽어요" : "Reads only messages that call it and their replies"
+        );
+        await press(page, "outside-seat-add");
+        await page.getByTestId("seat-result").waitFor();
+        expect(await page.getByTestId("seat-result").innerText()).toBe(
+          locale === "ko-KR" ? "처음 부를 때 한 번 물어요" : "You’ll be asked once, the first time it’s called"
+        );
+        if (seatAnswer) await shotWidths(page, rig, "7-asks-later", options);
+      });
+    }
+  }, 300_000);
+
+  it.each(LOCALES)("%s: 연결을 읽지 못하면 읽는 범위를 짐작하지 않고, 사람 칸의 줄도 같은 말을 한다", async (locale) => {
+    await each(() => ({ ...elsewhere(locale), connectionsDown: true }), async (rig, { page }, options) => {
+      await openAgentsTab(page);
+      await page.getByTestId("outside-seat-row").waitFor();
+      expect(await dialogWords(page)).not.toMatch(/지난 대화까지|이어진 답만|past messages|only messages/);
+      await shotWidths(page, rig, "8-unknown", options);
+    });
+    await each(() => ({ ...elsewhere(locale), seatAnswer: { approved: true, effectiveReadTier: "history" } }), async (rig, { page }, options) => {
+      await press(page, "channel-member-count");
+      await press(page, "channel-member-add");
+      const row = page.locator(`[data-testid="add-member-row"][data-member-id="${agentId(1)}"]`);
+      await row.getByTestId("seat-reads").waitFor();
+      await shotWidths(page, rig, "9-people", options);
+      await row.getByTestId("add-member-button").click();
+      await row.getByTestId("seat-result").waitFor();
+      expect(await row.getByTestId("add-member-present").count()).toBe(1);
+      await shotWidths(page, rig, "10-people-added", options);
+    });
+  }, 300_000);
+
+  // ---- 창 밖의 자리: 에이전트 화면 「채널에 추가」 -------------------------------------------------
+  const SECTION = '[data-testid="agent-hub-channels"]';
+  /** 에이전트 화면을 열고 채널을 고른다. 고르는 사이 단추가 움직이지 않는지도 잰다. */
+  async function pickOnAgentScreen(page: Page, channelId = DESIGN) {
+    await page.evaluate((id) => { window.location.hash = `/agents?agent=${id}`; }, agentId(1));
+    await page.getByTestId("agent-hub-channel-add").waitFor();
+    await page.getByTestId("agent-hub-channel-add").scrollIntoViewIfNeeded();
+    await waitForRectSettle(page, SECTION);
+    const top = () => page.getByTestId("agent-hub-channel-add-submit").evaluate((el) => {
+      const section = el.closest('[data-testid="agent-hub-channels"]')!.getBoundingClientRect();
+      return Math.round(el.getBoundingClientRect().top - section.top);
+    });
+    const before = await top();
+    await press(page, "agent-hub-channel-add");
+    await page.locator(`[role="option"][data-value="${channelId}"]`).click();
+    await page.getByTestId("seat-reads").waitFor();
+    expect(await top(), "한 줄이 서도 누를 단추는 제자리다").toBe(before);
+  }
+  /** 누르기 전의 한 줄(`seat-reads`)과 앉힌 뒤의 답(`seat-result`)은 굴리지 않아도 누르는 단추 바로 아래에 보여야 한다. */
+  async function underButton(page: Page, testId: "seat-reads" | "seat-result"): Promise<string> {
+    await page.getByTestId(testId).waitFor();
+    await waitForRectSettle(page, SECTION);
+    const at = await page.getByTestId(testId).evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const seen = document.elementFromPoint(box.left + 4, box.top + box.height / 2);
+      return {
+        gap: box.top - document.querySelector('[data-testid="agent-hub-channel-add-submit"]')!.getBoundingClientRect().bottom,
+        seen: seen !== null && (el === seen || el.contains(seen)),
+      };
+    });
+    expect(at.seen, "굴리지 않아도 보인다").toBe(true);
+    expect(at.gap).toBeGreaterThanOrEqual(0);
+    expect(at.gap).toBeLessThanOrEqual(16);
+    return page.getByTestId(testId).innerText();
+  }
+
+  it.each([
+    ["ko-KR", "#배송의 지난 대화까지 읽어요", "#배송에 들어왔어요"],
+    ["en-US", "Reads past messages in #shipping too", "Added to #shipping"],
+  ])("%s: 에이전트 화면에서 채널을 고르면 무엇을 읽게 되는지 말하고, 앉힌 뒤에는 들어왔다고 말한다", async (locale, reads, entered) => {
+    await each(() => ({ ...elsewhere(locale), seatAnswer: { approved: true, effectiveReadTier: "history" } }), async (rig, { page, backend }, options) => {
+      await pickOnAgentScreen(page);
+      expect(await page.getByTestId("seat-reads").innerText()).toBe(reads);
+      await shotWidths(page, rig, "15-agent-screen", options, SECTION);
+      await page.getByTestId("agent-hub-channel-add-submit").focus();
+      await page.keyboard.press("Enter");
+      expect(await underButton(page, "seat-result")).toBe(entered);
+      expect(backend.seated).toEqual([{ memberId: agentId(1), role: "member" }]);
+      // 명부를 다시 읽으면 그 채널이 위의 목록에 선다. 아래에는 앉힌 답만 남는다.
+      await page.locator(`[data-testid="agent-hub-channel-row"][data-channel-id="${DESIGN}"]`).waitFor();
+      expect(await underButton(page, "seat-result")).toBe(entered);
+      expect(await page.getByTestId("seat-reads").count()).toBe(0);
+      await shotWidths(page, rig, "16-agent-screen-added", options, SECTION);
+    });
+  }, 300_000);
+
+  it.each(LOCALES)("%s: 에이전트 화면도 허락되지 않은 답이면 처음 부를 때 묻는다고 하고, 못 읽었으면 짐작하지 않는다", async (locale) => {
+    await each(() => ({ ...elsewhere(locale, BASE_SCOPES), seatAnswer: { approved: false, reason: "channel_not_eligible" } }), async (rig, { page }, options) => {
+      await pickOnAgentScreen(page);
+      expect(await page.getByTestId("seat-reads").innerText()).toBe(
+        locale === "ko-KR" ? "부른 글과 이어진 답만 읽어요" : "Reads only messages that call it and their replies"
+      );
+      await press(page, "agent-hub-channel-add-submit");
+      expect(await underButton(page, "seat-result")).toBe(
+        locale === "ko-KR" ? "#배송 · 처음 부를 때 한 번 물어요" : "#shipping · You’ll be asked once, the first time it’s called"
+      );
+      await shotWidths(page, rig, "17-agent-screen-asks", options, SECTION);
+    });
+    await each(() => ({ ...elsewhere(locale), connectionsDown: true }), async (rig, { page }, options) => {
+      await pickOnAgentScreen(page);
+      expect(await page.locator(SECTION).innerText()).not.toMatch(/지난 대화까지|이어진 답만|past messages|only messages/);
+      await shotWidths(page, rig, "18-agent-screen-unknown", options, SECTION);
+    });
+  }, 300_000);
+
+  it.each([[1280, 560], [390, 844]])("%i 폭: 단추가 화면 맨 아래에 걸려 있어도, 누르기 전의 한 줄과 앉힌 뒤의 답이 굴리지 않고 보인다", async (width, height) => {
+    await each(() => ({ ...elsewhere("ko-KR"), seatAnswer: { approved: false, reason: "channel_not_eligible" } }), async (_rig, { page }) => {
+      await page.setViewportSize({ width, height });
+      await page.evaluate((id) => { window.location.hash = `/agents?agent=${id}`; }, agentId(1));
+      const submit = page.getByTestId("agent-hub-channel-add-submit");
+      await submit.waitFor();
+      // 이어서 앉히면 목록이 한 줄씩 길어진다.
+      for (const [channel, name] of [[DESIGN, "배송"], [HIDDEN, "인사"], [SEALED, "계약"]] as const) {
+        await submit.evaluate((el) => el.scrollIntoView({ block: "end" }));
+        expect(await submit.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom), "아래에 한 줄이 설 자리가 없다").toBeLessThan(24);
+        // 고르개를 마우스로 누르면 시험 도구가 화면을 옮긴다. 키보드로 고른다.
+        await page.getByTestId("agent-hub-channel-add").evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+        await page.keyboard.press("Enter");
+        await page.locator(`[role="option"][data-value="${channel}"]`).evaluate((el) => (el as HTMLElement).click());
+        expect(await underButton(page, "seat-reads")).toBe(`#${name}의 지난 대화까지 읽어요`);
+        expect(await page.getByTestId("seat-result").count(), "앞 채널의 답은 내려갔다").toBe(0);
+        await submit.evaluate((el) => (el as HTMLElement).click());
+        await page.locator(`[data-testid="agent-hub-channel-row"][data-channel-id="${channel}"]`).waitFor();
+        expect(await underButton(page, "seat-result")).toBe(`#${name} · 처음 부를 때 한 번 물어요`);
+      }
+    });
+  }, 300_000);
+
+  // ---- 같은 창을 여는 다른 문: 채널을 만든 직후와 입력창의 @ ---------------------------------------
+  it("채널을 만들고 이어 열린 창과 @에서 연 창에도 같은 한 줄이 선다", async () => {
+    await each(elsewhere("ko-KR"), async (rig, { page, backend }, options) => {
+      await page.getByTestId("composer-input").click();
+      await page.keyboard.type("@");
+      await press(page, "composer-mention-add-agent");
+      await page.getByTestId("outside-seat-row").waitFor();
+      expect(await page.getByTestId("seat-reads").innerText()).toBe("#배송의 지난 대화까지 읽어요");
+      await shotWidths(page, rig, "19-from-mention", options);
+      await press(page, "add-member-close");
+      await page.getByTestId("add-channel-member-dialog").waitFor({ state: "detached" });
+
+      // 만들기 단추는 채널 묶음에 다가가야 선다.
+      await page.locator('[data-testid^="sidebar-section-"][data-testid$="-header"]').filter({ hasText: "채널" }).first().hover();
+      await press(page, "new-channel");
+      await press(page, "new-channel-create");
+      await page.getByTestId("create-channel-dialog").getByRole("textbox").first().fill("launch");
+      await press(page, "create-channel-submit");
+      const row = page.locator(`[data-testid="add-member-row"][data-member-id="${agentId(1)}"]`);
+      await row.getByTestId("seat-reads").waitFor();
+      expect(await row.getByTestId("seat-reads").innerText()).toBe("#launch의 지난 대화까지 읽어요");
+      await shotWidths(page, rig, "20-after-create", options);
+      expect(backend.seated).toEqual([]);
+    });
   }, 300_000);
 });
 

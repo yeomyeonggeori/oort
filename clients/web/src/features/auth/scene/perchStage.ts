@@ -1,3 +1,4 @@
+import { onDensity } from "./density";
 import { buildPerchMesh, createPerchMotion, headShift, pointWarp, PERCH_H, PERCH_PAD, PERCH_W, warpPerch, type PerchPose } from "./perchMotion";
 
 // =============================================================================
@@ -148,6 +149,7 @@ export async function startPerch({ box, canvas, art, gaze, sparks }: PerchParts,
 
   const resized = new ResizeObserver(measure);
   resized.observe(box);
+  onDensity(measure, signal);
   const watcher = new IntersectionObserver((entries) => {
     seen = entries[entries.length - 1]?.isIntersecting ?? true;
     sync();

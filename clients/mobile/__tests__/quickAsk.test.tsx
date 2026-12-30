@@ -6,7 +6,7 @@ import {centrifugoAgentChannelName} from '@momo/core/lib/realtimeEvents';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
-import {AccessibilityInfo, Animated, AppState, Keyboard, ScrollView, StyleSheet, type AppStateStatus} from 'react-native';
+import {AccessibilityInfo, Animated, AppState, Dimensions, Keyboard, Linking, ScrollView, StyleSheet, TextInput, type AppStateStatus} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -14,8 +14,9 @@ import '../src/boot/coreHost';
 import * as runProgress from '../src/features/agents/agentRunProgressStore';
 import {seedEndedRuns} from '../src/features/agents/endedRuns';
 import {clearAgentWorking, markAgentWorking, resetAgentWorking} from '../src/features/agents/workingSignal';
-import {ASK_PEEK, SAFE_GUTTER} from '../src/design/tokens';
-import {ASK_TAG_SEEN, ASK_TAG_SPRING, COMETTO_SPRING, PEEK_BUSY_MS, PEEK_DOT_MS, PEEK_GREET_MS, PEEK_SINK_MS, SEAT_LEAVE} from '../src/design/motion';
+import {ASK_LAYER, ASK_PEEK} from '../src/design/tokens';
+import {ASK_FACE_SPRING, ASK_MENU, ASK_TAG_SEEN, ASK_TAG_SPRING, PEEK_BUSY_MS, PEEK_DOT_MS, PEEK_GREET_MS, PEEK_SINK_MS} from '../src/design/motion';
+import type {DictationEnd, DictationEvents, DictationPermission, MomoDictationNative} from '../src/lib/dictation';
 import {KEYBOARD_EASING} from '../src/lib/useKeyboard';
 import * as channelRail from '../src/realtime/channelRail';
 import {viewedConversation} from '../src/push/viewedConversation';
@@ -31,8 +32,17 @@ import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {installAppClock, SHELL_WAIT_TEST_TIMEOUT_MS} from './fixtures/fakeClock';
 
-// 폰의 「코메토에게 시키기」 (#8125 · #8126, 확정 시안 ask-cometto B): 하단 줄의 부르기 칸 → 층 → 1:1 로 보내기 → 답과 승인이 그 층 안에.
+// 폰의 「코메토에게 시키기」 (#8125 · #8126, 확정 시안 phone-1228 1 A): 하단 줄의 부르기 칸 → 층 → 1:1 로 보내기 → 답과 승인이 그 층 안에.
 // 셸 · 보내기 줄 · 타임라인 · 승인 카드는 제품의 것이고 서버만 가짜다.
+
+/** 받아쓰기의 네이티브 자리. 시험마다 새로 앉힌다. `null` 이면 그 부품이 없는 앱이다. */
+let mockVoice: MomoDictationNative | null = null;
+jest.mock('../src/lib/dictation', () => ({
+  ...jest.requireActual('../src/lib/dictation'),
+  get dictationNative() {
+    return mockVoice;
+  },
+}));
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -296,6 +306,22 @@ async function ask(text: string): Promise<void> {
   await act(async () => {});
 }
 
+/** 위쪽의 이름을 눌러 목록을 편다. 이미 펴져 있으면 그대로다. */
+const unfold = () => {
+  const who = screen.getByTestId('quick-ask-who', HIDDEN);
+  if (who.props.accessibilityState.expanded !== true) fireEvent.press(who);
+};
+/** 목록을 펴고 그 에이전트의 줄을 누른다. */
+const pick = (handle: string) => {
+  unfold();
+  fireEvent.press(screen.getByTestId(`quick-ask-agent-${handle}`));
+};
+/** 지금 누구에게 시키나: 위쪽의 이름. */
+const whom = () => screen.getByTestId('quick-ask-name', HIDDEN);
+/** 답이 올 자리의 말풍선이 하는 말. 점 셋뿐일 때도 읽어 주는 말은 있다. */
+const doing = () => screen.getByTestId('quick-ask-waiting').props.accessibilityLabel;
+const ended = () => screen.getByTestId('quick-ask-state').props.accessibilityLabel;
+
 jest.setTimeout(SHELL_WAIT_TEST_TIMEOUT_MS);
 
 beforeEach(() => {
@@ -352,7 +378,7 @@ afterEach(() => {
 });
 
 describe('부르기 칸의 자리', () => {
-  it('인박스 바로 앞의 단추다 — 탭이 아니고, 눌러도 탭이 바뀌지 않는다', async () => {
+  it('인박스 바로 다음의 단추다 — 탭이 아니고, 눌러도 탭이 바뀌지 않는다', async () => {
     await renderShell();
     await screen.findByTestId('tab-work');
     const slot = await screen.findByTestId('shell-ask');
@@ -360,7 +386,7 @@ describe('부르기 칸의 자리', () => {
     const style = StyleSheet.flatten(slot.props.style);
     const step = tabWidthFor(750, 4) + SHELL.barGap;
     expect(style.left).toBe(SHELL.barPadding + 2 * step);
-    expect(StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft).toBe(step);
+    expect(StyleSheet.flatten(screen.getByTestId('tab-work').props.style).marginLeft).toBe(step);
     fireEvent.press(slot);
     await screen.findByTestId('quick-ask-layer');
     expect(screen.getByTestId('tab-home', HIDDEN).props.accessibilityState).toEqual({selected: true});
@@ -371,7 +397,7 @@ describe('부르기 칸의 자리', () => {
     let arrive = (): void => {};
     world.rosterHeld = new Promise<void>(resolve => { arrive = resolve; });
     mountShell();
-    const places = () => ['tab-home', 'tab-work', 'tab-inbox'].map(id => {
+    const places = () => ['tab-home', 'tab-inbox', 'tab-work'].map(id => {
       const {width, marginLeft} = StyleSheet.flatten(screen.getByTestId(id).props.style) as {width: number; marginLeft: number};
       return {id, width, marginLeft};
     });
@@ -388,7 +414,7 @@ describe('부르기 칸의 자리', () => {
     world.rosterFails = true;
     mountShell();
     rememberServer(WS, {work: true});
-    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft as number;
+    const gap = () => StyleSheet.flatten(screen.getByTestId('tab-work').props.style).marginLeft as number;
     await screen.findByTestId('tab-work');
     const before = gap();
     await waitFor(() => expect(client?.getQueryState(['roster', WS])?.status).toBe('error'));
@@ -401,12 +427,12 @@ describe('부르기 칸의 자리', () => {
     expect(gap()).toBe(before);
   });
 
-  it('부를 에이전트가 없는 공간에는 칸이 없고 인박스가 내 업무 바로 옆에 선다', async () => {
+  it('부를 에이전트가 없는 공간에는 칸이 없고 내 업무가 인박스 바로 옆에 선다', async () => {
     world.members = [];
     await renderShell();
     await screen.findByTestId('tab-work');
     expect(screen.queryByTestId('shell-ask', HIDDEN)).toBeNull();
-    expect(StyleSheet.flatten(screen.getByTestId('tab-inbox').props.style).marginLeft).toBe(0);
+    expect(StyleSheet.flatten(screen.getByTestId('tab-work').props.style).marginLeft).toBe(0);
   });
 
   // AI 를 붙이는 일도 일시정지를 푸는 일도 폰에는 없다. 누르는 줄로 두면 갈 곳 없는 화면이 열린다.
@@ -464,6 +490,24 @@ describe('층', () => {
     fireEvent(screen.getByRole('button', {name: '닫기'}), 'accessibilityTap');
     await pass(400);
     expect(layer()).toBeNull();
+  });
+
+  // 네이티브의 안내 글은 칸보다 길면 저 혼자 작아진다(#8126). 우리 글이 칸의 높이를 정하고 배율에는 한도가 없다.
+  it.each([['보통', 1, 1], ['가장 큰 접근성 글자', 3.571, 4]])('안내 글은 우리 글이다 (%s): 큰 글자에서는 작아지지 않고 줄을 바꾸며 칸이 따라 커지고, 쓰기 시작하면 걷혀 쓰는 글이 높이를 정한다', async (_name, fontScale, lines) => {
+    const window = {...Dimensions.get('window'), fontScale};
+    jest.spyOn(Dimensions, 'get').mockImplementation(() => window);
+    await openAsk();
+    const input = () => screen.getByTestId('quick-ask-input');
+    const hint = () => screen.queryByTestId('quick-ask-placeholder', HIDDEN);
+    expect(input().props.placeholder).toBeUndefined();
+    expect(hint()).toHaveTextContent('시킬 일');
+    expect([hint()!.props.numberOfLines, hint()!.props.adjustsFontSizeToFit, hint()!.props.maxFontSizeMultiplier]).toEqual([lines, lines === 1, undefined]);
+    // 빈 칸: 안내 글이 흐름에 서서 높이를 정하고 입력칸은 그 위를 덮는다. 고정한 높이는 어디에도 없다.
+    const flow = (node: {props: {style?: unknown}}) => (({position, height, maxHeight}) => [position, height, maxHeight])(StyleSheet.flatten(node.props.style as never) as Record<string, unknown>);
+    expect([flow(hint()!), flow(input())]).toEqual([[undefined, undefined, undefined], ['absolute', undefined, undefined]]);
+    expect(input().props.accessibilityHint).toBe('시킬 일');
+    fireEvent.changeText(input(), '디자인 채널');
+    expect([hint(), flow(input()), input().props.accessibilityHint]).toEqual([null, [undefined, undefined, undefined], undefined]);
   });
 
   it('빈 곳을 누르면 닫히고, 쓰던 말은 다시 열 때 그대로 있다', async () => {
@@ -560,7 +604,7 @@ describe('시키기', () => {
 
     fireEvent.press(screen.getByTestId('shell-ask'));
     expect(screen.getByTestId('quick-ask-said')).toHaveTextContent('디자인 채널 만들어 줘');
-    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent(/답하는 중/);
+    expect(doing()).toBe('답하는 중');
     // 이어 보는 자리다. 자판이 글을 가리지 않는다.
     expect(screen.getByTestId('quick-ask-input').props.autoFocus).toBe(false);
     await tapAway();
@@ -614,7 +658,7 @@ describe('시키기', () => {
     await ask('줄 서는 일');
     await waitFor(() => expect(world.sent).toHaveLength(1));
     // 서버가 수를 주기 전에는 짐작하지 않는다.
-    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('답하는 중');
+    expect(doing()).toBe('답하는 중');
     line(2);
     expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('앞에 2건');
     reread.mockClear();
@@ -626,10 +670,10 @@ describe('시키기', () => {
     line(0);
     expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('대기 중');
     act(() => markAgentWorking({memberId: COMETTO, channelId: DM, state: 'working', source: 'run', runId: 'run-line', headlines: [], lastActivityAtMs: Date.now()}));
-    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('답하는 중');
+    expect(doing()).toBe('답하는 중');
     reread.mockClear();
     await pass(SLOW_ANSWER_MS - 1_500);
-    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('답하는 중');
+    expect(doing()).toBe('답하는 중');
     await pass(3_000);
     expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent(/닫아도/);
     expect(reread).not.toHaveBeenCalled();
@@ -777,28 +821,80 @@ describe('시키기', () => {
     expect(world.sent).toEqual([]);
   });
 
-  it('상대가 하나면 고르는 얼굴 줄이 없다', async () => {
+  it('상대가 하나면 이름만 있다 — 화살표도 목록도 없고, 코메토를 톡 눌러도 목록이 펴지지 않는다', async () => {
     await openAsk();
-    expect(screen.getByTestId('quick-ask-name')).toHaveTextContent('코메토');
+    expect(whom()).toHaveTextContent('코메토');
+    expect(whom().props.accessibilityRole).toBe('header');
+    expect(screen.queryByTestId('quick-ask-open')).toBeNull();
+    fireEvent.press(screen.getByTestId('quick-ask-who', HIDDEN));
     expect(screen.queryByTestId('quick-ask-choose')).toBeNull();
   });
 
-  it('상대가 둘이면 얼굴 줄에서 고르고, 고른 상대가 단추에도 남는다', async () => {
+  it('상대가 둘이면 위쪽의 이름을 눌러 고르고, 고른 상대가 하단 줄에도 남는다', async () => {
     world.members = [cometto(), helper];
     await openAsk();
+    expect(screen.getByTestId('quick-ask-who').props.accessibilityLabel).toBe('누구에게 시킬지 고르기 · 지금 코메토');
+    // 고르는 얼굴 줄은 없다. 목록은 이름을 눌러야 펴진다.
+    expect(screen.queryByTestId('quick-ask-choose')).toBeNull();
+    unfold();
+    expect(screen.getByTestId('quick-ask-who', HIDDEN).props.accessibilityState).toEqual({expanded: true});
+    // 펴져 있는 동안 화면을 읽어 주는 기능은 목록 안에만 있다.
+    expect(screen.queryByTestId('quick-ask-input')).toBeNull();
     expect(screen.getByTestId('quick-ask-agent-cometto')).toBeChecked();
-    // 이름은 화면에 한 번이다: 얼굴 줄이 말하므로 머리 위 알약은 없다.
-    expect(screen.queryByTestId('quick-ask-name')).toBeNull();
-    fireEvent.press(screen.getByTestId('quick-ask-agent-hermes'));
-    expect(screen.getByTestId('quick-ask-agent-hermes')).toBeChecked();
-    // 코메토의 몸은 코메토만 한다. 다른 에이전트는 제 얼굴로 앉고, 코메토는 비켜난다.
-    expect(screen.getByTestId('agent-plate-rest', HIDDEN)).toBeTruthy();
-    await pass(SEAT_LEAVE.ms + 50);
-    expect(screen.queryByTestId('cometto-sprite', HIDDEN)).toBeNull();
+    expect(screen.getByTestId('quick-ask-agent-hermes')).not.toBeChecked();
+    pick('hermes');
+    expect(whom()).toHaveTextContent('Hermes');
+    // 고르면 걷힌다.
+    await pass(ASK_MENU.closeMs + 50);
+    expect(screen.queryByTestId('quick-ask-choose')).toBeNull();
+    // 코메토의 몸은 코메토만 한다. 다른 에이전트는 제 얼굴이 동그라미를 채운다.
+    expect(screen.queryByTestId('quick-ask-cometto', HIDDEN)).toBeNull();
+    expect(within(screen.getByTestId('quick-ask-seat', HIDDEN)).getByTestId('avatar-agent', HIDDEN)).toBeTruthy();
     expect(screen.queryByTestId('quick-ask-starter-channel')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('shell-ask', HIDDEN).props.accessibilityLabel).toContain('Hermes'));
     // 서버에 남아 맥과 같은 얼굴이다(ADR-0239 D7).
     await waitFor(() => expect(world.mainAgentPuts).toEqual([HELPER]));
+  });
+
+  it('목록은 바깥을 누르거나 뒤로 가면 걷히고 층은 남는다', async () => {
+    world.members = [cometto(), helper];
+    await openAsk();
+    unfold();
+    await pass(ASK_MENU.openMs + 50);
+    fireEvent.press(screen.getByTestId('quick-ask-menu-away'));
+    await pass(ASK_MENU.closeMs + 50);
+    expect(screen.queryByTestId('quick-ask-choose')).toBeNull();
+    expect(layer()).toBeTruthy();
+    unfold();
+    act(() => screen.getByTestId('quick-ask-layer').props.onAccessibilityEscape());
+    await pass(400);
+    expect(screen.queryByTestId('quick-ask-choose')).toBeNull();
+    expect(layer()).toBeTruthy();
+    act(() => screen.getByTestId('quick-ask-layer').props.onAccessibilityEscape());
+    await pass(400);
+    expect(layer()).toBeNull();
+  });
+
+  it('목록은 한 번에 여섯 줄까지다 — 더 있으면 안에서 구르고, 고른 줄이 보이게 선다', async () => {
+    const more = (at: number) => member(`dddddddd-1111-4111-8111-${String(at).padStart(12, '0')}`, {displayName: `봇 ${at}`, handle: `bot${at}`, classification: 'team'});
+    world.members = [cometto(), helper, ...[1, 2, 3, 4].map(more)];
+    await openAsk();
+    unfold();
+    expect(screen.getByTestId('quick-ask-choose').props.scrollEnabled).toBe(false);
+    pick('cometto');
+    world.members = [...world.members, more(5), more(6)];
+    world.mainAgent = String((more(6) as {id: string}).id);
+    await act(async () => void (await client?.refetchQueries({queryKey: ['roster', WS]})));
+    await pass(ASK_MENU.closeMs + 50);
+    pick('bot6');
+    await pass(ASK_MENU.closeMs + 50);
+    unfold();
+    const list = screen.getByTestId('quick-ask-choose');
+    expect(list.props.scrollEnabled).toBe(true);
+    // 여덟 줄에서 여섯 줄이 보인다: 맨 아래 줄이 보이려면 두 줄을 굴린다. 큰 글자면 줄도 함께 자란다.
+    const {height} = StyleSheet.flatten(screen.getByTestId('quick-ask-agent-bot6').props.style) as {height: number};
+    expect(height).toBeGreaterThanOrEqual(ASK_LAYER.menuRow);
+    expect(list.props.contentOffset).toEqual({x: 0, y: 2 * height});
   });
 
   it('고르는 바로 그 순간에 보내도 고른 에이전트에게 간다', async () => {
@@ -806,8 +902,9 @@ describe('시키기', () => {
     await openAsk();
     fireEvent.changeText(screen.getByTestId('quick-ask-input'), '배포 상태 알려 줘');
     // 다시 그리기도, 고른 것을 서버에 적는 것도 기다리지 않는다.
-    const hermes = screen.getByTestId('quick-ask-agent-hermes');
     const input = screen.getByTestId('quick-ask-input');
+    unfold();
+    const hermes = screen.getByTestId('quick-ask-agent-hermes');
     act(() => {
       fireEvent.press(hermes);
       fireEvent(input, 'submitEditing', {nativeEvent: {text: '배포 상태 알려 줘'}});
@@ -823,10 +920,10 @@ describe('시키기', () => {
     await openAsk();
     const name = () => String(screen.getByTestId('shell-ask', HIDDEN).props.accessibilityLabel);
     await waitFor(() => expect(name()).toContain('Hermes'));
-    fireEvent.press(screen.getByTestId('quick-ask-agent-cometto'));
+    pick('cometto');
     expect(await screen.findByTestId('quick-ask-error')).toHaveTextContent(/저장하지 못했어요. 이번에는 코메토에게 가요/);
     expect(world.mainAgentPuts).toEqual([COMETTO]);
-    expect(screen.getByTestId('quick-ask-agent-cometto')).toBeChecked();
+    expect(whom()).toHaveTextContent('코메토');
     // 다음에 열 때의 얼굴은 서버에 적힌 그대로다.
     await waitFor(() => expect(name()).toContain('Hermes'));
   });
@@ -835,7 +932,7 @@ describe('시키기', () => {
     world.members = [cometto(), helper];
     world.mainAgent = 'absent';
     await openAsk();
-    fireEvent.press(screen.getByTestId('quick-ask-agent-hermes'));
+    pick('hermes');
     await act(async () => {});
     const name = () => String(screen.getByTestId('shell-ask', HIDDEN).props.accessibilityLabel);
     await waitFor(() => expect(name()).toContain('Hermes'));
@@ -879,7 +976,6 @@ const listen = () => {
   Object.defineProperty(AppState, 'currentState', {value: 'active', configurable: true, writable: true});
 };
 const face = () => screen.getByTestId('shell-ask', HIDDEN);
-const pick = (handle: string) => fireEvent.press(screen.getByTestId(`quick-ask-agent-${handle}`));
 /** 층을 열어 코메토에게 하나, 이어서 Hermes 에게 하나 시킨다. 둘 다 하는 중이다. */
 async function askBoth(): Promise<void> {
   world.members = [cometto(), helper];
@@ -895,17 +991,14 @@ async function askBoth(): Promise<void> {
   keyboard(0);
 }
 
-describe('다른 에이전트 고르기 (확정 시안 ask-other 1 C)', () => {
+describe('다른 에이전트 고르기 (확정 시안 phone-1228 1 A)', () => {
   beforeEach(listen);
 
-  it('시킨 뒤에도 자판이 올라와 있으면 다시 고를 수 있고, 하나가 일하는 동안 다른 쪽에 시킨다', async () => {
+  it('시킨 뒤에도 언제든 다시 고를 수 있고, 하나가 일하는 동안 다른 쪽에 시킨다', async () => {
     world.members = [cometto(), helper];
     await openAsk();
     await ask('코메토에게 시킨 일');
     await waitFor(() => expect(world.sent).toEqual(['코메토에게 시킨 일']));
-    // 읽는 동안에는 치워 둔다.
-    expect(screen.queryByTestId('quick-ask-choose')).toBeNull();
-    keyboard(336);
     pick('hermes');
     // 새 자리는 비어 있고, 앞의 일은 거기 그대로 있다.
     expect(screen.queryByTestId('quick-ask-turns')).toBeNull();
@@ -916,35 +1009,73 @@ describe('다른 에이전트 고르기 (확정 시안 ask-other 1 C)', () => {
     keyboard(336);
     pick('cometto');
     expect(screen.getByTestId('quick-ask-said')).toHaveTextContent('코메토에게 시킨 일');
-    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('답하는 중');
+    expect(doing()).toBe('답하는 중');
   });
 
-  it('다른 에이전트는 시킨 뒤에도 누가 무엇을 하는지를 머리에 달고, 답이 오면 이름만 남는다', async () => {
+  it('이름은 늘 위에 있고, 하는 일은 답이 올 자리에서 말한다 — 답이 오면 그 말풍선은 사라진다', async () => {
     world.members = [cometto(), helper];
     await openAsk();
     pick('hermes');
     await ask('포장 사례 알아봐 줘');
     await waitFor(() => expect(world.sent).toHaveLength(1));
-    const tag = () => screen.getByTestId('quick-ask-waiting');
-    expect(tag()).toHaveTextContent('Hermes답하는 중');
-    // 바깥 에이전트가 정말 가져간 때에만 「받았어요」다. 아직이면 줄에 있다.
+    // 답하는 중이면 점 셋뿐이다. 「답하는 중」이라는 글은 화면에 없고 화면을 읽어 주는 기능만 듣는다.
+    expect(doing()).toBe('답하는 중');
+    expect(within(screen.getByTestId('quick-ask-waiting')).queryByText('답하는 중', HIDDEN)).toBeNull();
+    expect(screen.getByTestId('quick-ask-working', HIDDEN)).toBeTruthy();
+    // 바깥 에이전트가 정말 가져간 때에만 「받았어요」다. 아직이면 줄에 있다. 하는 중이 아니므로 둘레도 숨 쉬지 않는다.
     await turnOf(HELPER, DM2, {state: 'queued', server: facts({phase: 'queued', aheadTotal: 0})});
-    expect(tag()).toHaveTextContent('Hermes대기 중');
-    expect(screen.getByTestId('agent-plate-wait', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('대기 중');
+    expect(screen.queryByTestId('quick-ask-working', HIDDEN)).toBeNull();
     await turnOf(HELPER, DM2, {state: 'queued', server: facts({phase: 'claimed', leaseState: 'live'})});
-    expect(tag()).toHaveTextContent('Hermes받았어요');
-    // 받기만 했어도 고르는 줄에서는 일하는 얼굴이다.
-    keyboard(336);
-    expect(screen.getByTestId('quick-ask-busy-hermes', HIDDEN)).toBeTruthy();
-    expect(screen.queryByTestId('quick-ask-busy-cometto', HIDDEN)).toBeNull();
-    keyboard(0);
+    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('받았어요');
     await turnOf(HELPER, DM2, {headlines: ['포장 사례 다섯 곳 보는 중'], server: facts({phase: 'running', leaseState: 'live'})});
-    expect(tag()).toHaveTextContent('Hermes포장 사례 다섯 곳 보는 중');
-    expect(screen.getByTestId('agent-plate-work', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('포장 사례 다섯 곳 보는 중');
+    expect(screen.getByTestId('quick-ask-working', HIDDEN)).toBeTruthy();
     act(() => clearAgentWorking(DM2, HELPER));
     await arrive(row2(2, HELPER, '네 가지로 모았어요'));
     expect(screen.queryByTestId('quick-ask-waiting')).toBeNull();
-    expect(screen.getByTestId('quick-ask-state')).toHaveTextContent('Hermes');
+    expect(screen.queryByTestId('quick-ask-state')).toBeNull();
+    expect(screen.queryByTestId('quick-ask-working', HIDDEN)).toBeNull();
+    expect(whom()).toHaveTextContent('Hermes');
+  });
+
+  it('위쪽은 자판이 올라도 답이 와도 같은 크기이고, 얼굴 줄은 어디에도 없다', async () => {
+    await pin(true);
+    world.members = [cometto(), helper];
+    const top = () => {
+      const seat = StyleSheet.flatten(screen.getByTestId('quick-ask-seat', HIDDEN).props.style) as {width: number; height: number; transform: Record<string, number>[]};
+      return {width: seat.width, height: seat.height, scale: seat.transform.find(each => 'scale' in each)!.scale};
+    };
+    await openAsk();
+    const small = {width: ASK_LAYER.face, height: ASK_LAYER.face, scale: 1};
+    expect(ASK_LAYER.face).toBe(62);
+    expect(top()).toEqual(small);
+    keyboard(336);
+    expect(top()).toEqual(small);
+    expect(screen.queryByTestId('quick-ask-agent-hermes', HIDDEN)).toBeNull();
+    await ask('포장 사례 알아봐 줘');
+    await waitFor(() => expect(world.sent).toHaveLength(1));
+    expect(top()).toEqual(small);
+    keyboard(0);
+    await arrive(row(2, COMETTO, '네 가지로 모았어요'));
+    expect(top()).toEqual(small);
+  });
+
+  it('다른 에이전트의 안 본 답은 이름 곁의 점과 그 줄의 점으로 알리고, 보면 걷힌다', async () => {
+    await askBoth();
+    expect(screen.queryByTestId('quick-ask-fresh', HIDDEN)).toBeNull();
+    act(() => clearAgentWorking(DM, COMETTO));
+    await arrive(row(2, COMETTO, '채널을 만들었어요'));
+    expect(screen.getByTestId('quick-ask-fresh', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('quick-ask-who').props.accessibilityLabel).toBe('누구에게 시킬지 고르기 · 지금 Hermes, 새 답');
+    unfold();
+    expect(screen.getByTestId('quick-ask-fresh-cometto', HIDDEN)).toBeTruthy();
+    expect(screen.queryByTestId('quick-ask-fresh-hermes', HIDDEN)).toBeNull();
+    pick('cometto');
+    await pass(ASK_MENU.closeMs + 50);
+    expect(screen.queryByTestId('quick-ask-fresh', HIDDEN)).toBeNull();
+    unfold();
+    expect(screen.queryByTestId('quick-ask-fresh-cometto', HIDDEN)).toBeNull();
   });
 
   it('넘치는 글 답은 시킨 말부터 보이고, 카드가 서면 단추가 보이게 끝까지 내려간다', async () => {
@@ -978,25 +1109,47 @@ describe('다른 에이전트 고르기 (확정 시안 ask-other 1 C)', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it('쉬는 에이전트는 흐리게 서고, 누르면 고르지 않고 까닭을 말한다', async () => {
+  it('시킬 수 없는 에이전트는 흐리게 서고 그 줄에 까닭이 있다. 누르면 고르지 않고 까닭을 읽어 준다', async () => {
     const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     world.members = [cometto(), member(HELPER, {displayName: 'Hermes', handle: 'hermes', classification: 'team', paused: true})];
     await openAsk();
+    unfold();
     expect(screen.getByTestId('quick-ask-off-hermes', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('quick-ask-note-hermes')).toHaveTextContent('일시정지 중이에요');
     expect(screen.getByTestId('quick-ask-agent-hermes').props.accessibilityLabel).toBe('Hermes, 일시정지 중이에요');
-    expect(screen.queryByTestId('quick-ask-why')).toBeNull();
     pick('hermes');
-    expect(screen.getByTestId('quick-ask-why')).toHaveTextContent('일시정지 중이에요');
     expect(say).toHaveBeenCalledWith('일시정지 중이에요');
+    // 목록은 그대로 펴져 있고 고른 것도 그대로다.
     expect(screen.getByTestId('quick-ask-agent-cometto')).toBeChecked();
-    // 까닭은 잠깐 펼쳐졌다 접힌다.
-    await pass(3_000);
-    expect(screen.queryByTestId('quick-ask-why')).toBeNull();
-    // 보내면 고른 채로인 코메토에게 간다.
+    expect(whom()).toHaveTextContent('코메토');
+    pick('cometto');
+    await pass(ASK_MENU.closeMs + 50);
     await ask('배포 상태 알려 줘');
     await waitFor(() => expect(world.sent).toHaveLength(1));
     expect(world.dmWith).toEqual([COMETTO]);
     expect(world.mainAgentPuts).toEqual([]);
+  });
+
+  it('한동안 오지 않은 바깥 에이전트는 「쉬는 중」이고 고를 수 있다 — 일하는 중이면 그렇게 말하지 않는다', async () => {
+    world.members = [cometto(), member(HELPER, {displayName: 'Hermes', handle: 'hermes', classification: 'team', hostOnline: false})];
+    await openAsk();
+    unfold();
+    expect(screen.getByTestId('quick-ask-note-hermes')).toHaveTextContent('쉬는 중');
+    expect(screen.queryByTestId('quick-ask-off-hermes', HIDDEN)).toBeNull();
+    pick('hermes');
+    expect(whom()).toHaveTextContent('Hermes');
+    await ask('포장 사례 알아봐 줘');
+    await waitFor(() => expect(world.sent).toHaveLength(1));
+    unfold();
+    expect(screen.queryByTestId('quick-ask-note-hermes')).toBeNull();
+  });
+
+  it('답이 선 에이전트를 고르면 자판을 올려 가리지 않고, 빈 자리면 바로 쓸 수 있다', async () => {
+    await askBoth();
+    const focus = jest.spyOn(TextInput.prototype as unknown as {focus: () => void}, 'focus');
+    focus.mockClear();
+    pick('cometto');
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it('전에 시킨 일 둘을 권하고, 누르면 채우기만 한다 — 1:1 이 없으면 새로 열지 않고 비워 둔다', async () => {
@@ -1073,41 +1226,33 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     // 에이전트가 한 말이 아니다: 말풍선도, 반김도 아니고 기다리는 중도 아니다.
     expect(screen.getByTestId('quick-ask-notice')).toHaveTextContent('Hermes의 연결이 끊겨 있어서 답하지 못했어요. 켜는 방법');
     expect(within(screen.getByTestId('quick-ask-turns')).queryByTestId('message-row')).toBeNull();
-    expect(screen.getByTestId('quick-ask-state')).toHaveTextContent('Hermes연결이 꺼져 있어요');
-    expect(screen.getByTestId('agent-plate-cut', HIDDEN)).toBeTruthy();
-    // 자판이 없어도 다시 고를 수 있다.
+    // 까닭은 한 번만 말한다.
+    expect(screen.queryByTestId('quick-ask-state')).toBeNull();
+    expect(screen.queryByTestId('quick-ask-working', HIDDEN)).toBeNull();
     pick('cometto');
     expect(typed()).toBe('요즘 포장은 어떤지 알아봐 줘');
     await ask('요즘 포장은 어떤지 알아봐 줘');
     await waitFor(() => expect(world.dmWith).toEqual([HELPER, COMETTO]));
   });
 
-  it('답이 오면 앉은 모습이 작아지며 읽을 자리를 낸다 — 서버가 남긴 한 줄도 돌아온 말이다', async () => {
-    await pin(true);
-    const scale = () => {
-      const {transform} = StyleSheet.flatten(screen.getByTestId('quick-ask-seat', HIDDEN).props.style) as {transform: Record<string, number>[]};
-      return transform.find(each => 'scale' in each)!.scale!;
-    };
-    await askHermes('요즘 포장은 어떤지 알아봐 줘');
-    const waiting = scale();
-    await arrive(skipped(2, 'hosted_connection_unavailable', 'Hermes의 연결이 끊겨 있어서 답하지 못했어요.'));
-    expect(scale()).toBeLessThan(waiting);
-  });
-
   it('끊긴 것을 안 얼굴은 다른 에이전트를 보고 있어도 흐리게 남고, 누르면 까닭을 말한다 — 다시 열면 다시 시켜 볼 수 있다', async () => {
     await askHermes('요즘 포장은 어떤지 알아봐 줘');
+    unfold();
     expect(screen.queryByTestId('quick-ask-off-hermes', HIDDEN)).toBeNull();
     await arrive(skipped(2, 'hosted_connection_unavailable', 'Hermes의 연결이 끊겨 있어서 답하지 못했어요.'));
     expect(screen.getByTestId('quick-ask-off-hermes', HIDDEN)).toBeTruthy();
     pick('cometto');
-    expect(screen.getByTestId('quick-ask-off-hermes', HIDDEN)).toBeTruthy();
-    expect(screen.queryByTestId('quick-ask-why')).toBeNull();
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     pick('hermes');
-    expect(screen.getByTestId('quick-ask-why')).toHaveTextContent('연결이 꺼져 있어요');
-    expect(screen.getByTestId('quick-ask-agent-cometto')).toBeChecked();
+    expect(screen.getByTestId('quick-ask-off-hermes', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('quick-ask-note-hermes')).toHaveTextContent('연결이 꺼져 있어요');
+    expect(say).toHaveBeenCalledWith('연결이 꺼져 있어요');
+    expect(whom()).toHaveTextContent('코메토');
+    fireEvent.press(screen.getByTestId('quick-ask-menu-away'));
     await tapAway();
     fireEvent.press(face());
     await screen.findByTestId('quick-ask-layer');
+    unfold();
     expect(screen.queryByTestId('quick-ask-off-hermes', HIDDEN)).toBeNull();
   });
 
@@ -1119,7 +1264,7 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     await pass(CUT_WAIT_MS + 100);
     expect(screen.queryByTestId('quick-ask-waiting')).toBeNull();
     expect(screen.getByTestId('quick-ask-notice')).toHaveTextContent('Hermes의 연결이 끊겨 있어서 답하지 못했어요.');
-    expect(screen.getByTestId('quick-ask-state')).toHaveTextContent('Hermes연결이 꺼져 있어요');
+    expect(screen.queryByTestId('quick-ask-state')).toBeNull();
   });
 
   it('소유자의 승인을 기다리는 대화면 그렇게 말하고, 연결 탓이라고 하지 않는다', async () => {
@@ -1127,7 +1272,7 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     await askHermes('첫 번째');
     await pass(CUT_WAIT_MS + 100);
     expect(screen.getByTestId('quick-ask-notice')).toHaveTextContent('한지후님이 이 대화를 승인해야 Hermes에게 전달돼요.');
-    expect(screen.getByTestId('quick-ask-state')).toHaveTextContent('Hermes');
+    expect(screen.queryByTestId('quick-ask-state')).toBeNull();
     expect(screen.queryByText(/꺼져/, HIDDEN)).toBeNull();
   });
 
@@ -1135,8 +1280,8 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     world.liveness = 'unresponsive';
     await askHermes('요즘 포장은 어떤지 알아봐 줘');
     await turnOf(HELPER, DM2, {state: 'queued', server: facts({phase: 'queued', aheadTotal: 0, queuedAtMs: Date.now() - 5 * 60_000 - 1})});
-    await waitFor(() => expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('Hermes아직 받지 않았어요연결이 꺼져 있을 수 있어요'));
-    expect(screen.getByTestId('agent-plate-late', HIDDEN)).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('아직 받지 않았어요연결이 꺼져 있을 수 있어요'));
+    expect(screen.queryByTestId('quick-ask-working', HIDDEN)).toBeNull();
   });
 
   it('답 없이 끝난 일은 기다리지 않는다 — 끝난 것을 본 때에만 그렇게 말하고, 앞의 일이 끝난 것으로 새 일을 끝내지 않는다', async () => {
@@ -1145,14 +1290,14 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     act(() => clearAgentWorking(DM2, HELPER));
     // 신호가 사라진 것만으로는 모른다.
     await pass(ENDED_WAIT_MS + 1_000);
-    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('Hermes답하는 중');
+    expect(doing()).toBe('답하는 중');
     act(() => seedEndedRuns(['run-one']));
     await pass(ENDED_WAIT_MS + 1_000);
-    expect(screen.getByTestId('quick-ask-state')).toHaveTextContent('Hermes답 없이 끝났어요');
+    expect(ended()).toBe('답 없이 끝났어요');
     await ask('두 번째');
     await waitFor(() => expect(world.sent).toHaveLength(2));
     await pass(ENDED_WAIT_MS + 1_000);
-    expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('Hermes답하는 중');
+    expect(doing()).toBe('답하는 중');
   });
 });
 
@@ -1343,7 +1488,7 @@ describe('닫은 뒤 (확정 시안 ask-cometto 2 C · ask-other 3 A)', () => {
     expect(screen.getByTestId('shell-ask-dot')).toBeTruthy();
     expect(face().props.accessibilityLabel).toContain('Hermes 답 없이 끝났어요');
     fireEvent.press(face());
-    expect(screen.getByTestId('quick-ask-state')).toHaveTextContent('Hermes답 없이 끝났어요');
+    expect(ended()).toBe('답 없이 끝났어요');
     await tapAway();
     expect(screen.queryByTestId('shell-ask-dot')).toBeNull();
   });
@@ -1379,7 +1524,7 @@ describe('되풀이하는 움직임은 언제 멈추나 (ADR-0179 증보 2026-12
     await pin(true);
     const loops = watchLoops();
     await askBoth();
-    expect(screen.getByTestId('agent-plate-work', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('quick-ask-working', HIDDEN)).toBeTruthy();
     expect(loops()).toBe(0);
     await tapAway();
     expect(within(face()).getByTestId('ask-peek-hermes-work')).toBeTruthy();
@@ -1460,11 +1605,11 @@ describe('쓰던 말이 다른 에이전트에게 가지 않는다', () => {
     world.members = [cometto(), helper];
     world.mainAgent = HELPER;
     await openAsk();
-    await waitFor(() => expect(screen.getByTestId('quick-ask-agent-hermes')).toBeChecked());
+    await waitFor(() => expect(whom()).toHaveTextContent('Hermes'));
     fireEvent.changeText(screen.getByTestId('quick-ask-input'), 'Hermes에게만 할 말');
     world.members = [cometto(), paused(HELPER, {displayName: 'Hermes', handle: 'hermes'})];
     await reroster();
-    expect(screen.getByTestId('quick-ask-agent-hermes')).toBeChecked();
+    expect(whom()).toHaveTextContent('Hermes');
     expect(screen.getByTestId('quick-ask-resting')).toHaveTextContent(/Hermes/);
     expect(typed()).toBe('Hermes에게만 할 말');
     await ask('Hermes에게만 할 말');
@@ -1474,7 +1619,7 @@ describe('쓰던 말이 다른 에이전트에게 가지 않는다', () => {
     await tapAway();
     fireEvent.press(face());
     expect(typed()).toBe('Hermes에게만 할 말');
-    expect(screen.getByTestId('quick-ask-agent-hermes')).toBeChecked();
+    expect(whom()).toHaveTextContent('Hermes');
     // 손으로 고른 것은 그대로 간다.
     pick('cometto');
     await ask('Hermes에게만 할 말');
@@ -1505,24 +1650,6 @@ describe('쓰던 말이 다른 에이전트에게 가지 않는다', () => {
     await waitFor(() => expect(world.dmWith).toEqual([HELPER]));
   });
 
-  it('자판이 올라와 있을 때 까닭이 서면 앉은 모습이 작아지며 읽을 자리를 낸다', async () => {
-    await pin(true);
-    world.members = [cometto(), helper];
-    world.mainAgentPutStatus = 503;
-    await openAsk();
-    keyboard(336);
-    const scale = () => {
-      const {transform} = StyleSheet.flatten(screen.getByTestId('quick-ask-seat', HIDDEN).props.style) as {transform: Record<string, number>[]};
-      return transform.find(each => 'scale' in each)!.scale!;
-    };
-    const before = scale();
-    pick('hermes');
-    await screen.findByTestId('quick-ask-error');
-    // 옮긴 값은 다음 그림에서 읽힌다.
-    fireEvent.changeText(screen.getByTestId('quick-ask-input'), 'Hermes에게만 할 말');
-    expect(scale()).toBeLessThan(before);
-  });
-
   it('서버에 적힌 상대가 늦게 와도 쓰기 시작한 뒤에는 받는 쪽이 바뀌지 않는다', async () => {
     const saved = hold();
     world.members = [cometto(), helper];
@@ -1533,7 +1660,7 @@ describe('쓰던 말이 다른 에이전트에게 가지 않는다', () => {
     await saved.let();
     // 하단 줄의 얼굴은 서버의 답을 따라갔다. 쓰던 말의 상대는 그대로다.
     await waitFor(() => expect(String(face().props.accessibilityLabel)).toContain('Hermes'));
-    expect(screen.getByTestId('quick-ask-agent-cometto')).toBeChecked();
+    expect(whom()).toHaveTextContent('코메토');
     await ask('코메토에게 쓴 말');
     await waitFor(() => expect(world.dmWith).toEqual([COMETTO]));
   });
@@ -1776,7 +1903,7 @@ describe('잘못 눌리지 않는다', () => {
     expect(touch()).toBe('box-only');
     await pass(CONFIRM_ARM_MS + 100);
     expect(touch()).toBe('auto');
-    // 이름표도 얼굴 줄도 이미 서 있어 자리는 그대로이고 줄만 는다.
+    // 자리는 그대로이고 줄만 는다.
     pick('hermes');
     await arrive(row2(2, HELPER, '받았어요'));
     await pass(CONFIRM_ARM_MS + 100);
@@ -1786,25 +1913,6 @@ describe('잘못 눌리지 않는다', () => {
     expect(touch()).toBe('box-only');
     await pass(CONFIRM_ARM_MS + 100);
     expect(touch()).toBe('auto');
-  });
-
-  it('고른 얼굴이 얼굴 줄 밖에 있으면 보이는 곳으로 옮겨 선다', async () => {
-    world.members = [cometto(), helper, scout];
-    world.mainAgent = SCOUT;
-    await openAsk();
-    await waitFor(() => expect(screen.getByTestId('quick-ask-agent-grokbot')).toBeChecked());
-    const {scrollTo} = ScrollView.prototype as unknown as {scrollTo: jest.Mock};
-    scrollTo.mockClear();
-    const layout = (id: string, x: number, width: number) => fireEvent(screen.getByTestId(id), 'layout', {nativeEvent: {layout: {x, y: 0, width, height: 44}}});
-    layout('quick-ask-agent-cometto', 16, 44);
-    layout('quick-ask-agent-grokbot', 420, 120);
-    layout('quick-ask-choose', 0, 375);
-    expect(scrollTo).toHaveBeenLastCalledWith({x: 420 + 120 + SAFE_GUTTER - 375, animated: false});
-    // 이미 보이면 옮기지 않는다.
-    scrollTo.mockClear();
-    fireEvent.scroll(screen.getByTestId('quick-ask-choose'), {nativeEvent: {contentOffset: {x: 181, y: 0}, contentSize: {width: 560, height: 44}, layoutMeasurement: {width: 375, height: 44}}});
-    layout('quick-ask-agent-grokbot', 420, 120);
-    expect(scrollTo).not.toHaveBeenCalled();
   });
 });
 
@@ -1847,6 +1955,173 @@ describe('대화를 여는 동안 쓴 둘째 글', () => {
     fireEvent.press(unsent().getByRole('button', {name: /다시 보내기/, ...HIDDEN}));
     await waitFor(() => expect(world.sent).toEqual(['둘째 글', '첫 글']));
     expect(screen.queryByTestId('quick-ask-unsent', HIDDEN)).toBeNull();
+  });
+});
+
+describe('말로 시키기 (#8098, ADR-0232 증보 1)', () => {
+  beforeEach(listen);
+  afterEach(() => {
+    mockVoice = null;
+  });
+  /** 손으로 움직이는 가짜 귀. */
+  function seatVoice({onDevice = true, permission = 'granted' as DictationPermission} = {}) {
+    const ears = new Map<keyof DictationEvents, Set<(event: never) => void>>();
+    let id = 0;
+    const calls = {start: jest.fn(), stop: jest.fn(), cancel: jest.fn()};
+    const tell = <K extends keyof DictationEvents>(event: K, body: Omit<DictationEvents[K], 'id'>) =>
+      act(async () => ears.get(event)?.forEach(hear => hear({id, ...body} as never)));
+    mockVoice = {
+      availability: async () => ({onDevice, permission}),
+      askPermission: async () => permission,
+      start: async next => {
+        id = next;
+        calls.start();
+      },
+      stop: async () => void calls.stop(),
+      cancel: async () => void calls.cancel(),
+      addListener: (event, hear) => {
+        const all = ears.get(event) ?? new Set();
+        ears.set(event, all.add(hear as never));
+        return {remove: () => void all.delete(hear as never)};
+      },
+    };
+    return {
+      calls,
+      hear: (text: string) => tell('onHeard', {text}),
+      close: (why: DictationEnd) => tell('onClosing', {why}),
+      end: async (text: string, why: DictationEnd = 'stopped') => {
+        await tell('onEnded', {text, why});
+        await pass(500);
+      },
+    };
+  }
+  const mic = () => screen.queryByTestId('quick-ask-mic');
+  const openVoice = async () => {
+    await openAsk();
+    await act(async () => {});
+  };
+  const press = () => act(async () => fireEvent.press(mic()!));
+
+  it('마이크는 보내기의 왼쪽에 있다', async () => {
+    seatVoice();
+    await openVoice();
+    expect(mic()!.props.accessibilityLabel).toBe('말로 시키기');
+    const ids = screen.getAllByTestId(/^quick-ask-(mic|send)$/).map(each => each.props.testID as string);
+    expect(ids).toEqual(['quick-ask-mic', 'quick-ask-send']);
+  });
+
+  it.each([
+    ['받아쓰기 부품이 없는 앱', () => {}],
+    ['이 언어를 스스로 알아듣지 못하는 기기', () => void seatVoice({onDevice: false})],
+  ])('안 되는 곳에는 마이크가 아예 없고 나머지는 그대로다 — %s', async (_where, seat) => {
+    seat();
+    await openVoice();
+    expect(mic()).toBeNull();
+    await ask('손으로 쓴 말');
+    await waitFor(() => expect(world.sent).toEqual(['손으로 쓴 말']));
+  });
+
+  it('빈 칸에서 듣는 동안 안내 글은 보이지 않는다: 물결과 들은 글이 그 자리에 선다', async () => {
+    seatVoice();
+    await openVoice();
+    const hintOpacity = () => StyleSheet.flatten(screen.getByTestId('quick-ask-placeholder', HIDDEN).props.style).opacity;
+    expect(hintOpacity()).toBeUndefined();
+    await press();
+    expect(hintOpacity()).toBe(0);
+  });
+
+  it('누르면 자판이 내려가고 들은 말이 쓰던 글 뒤에 보인다. 다시 누르면 그 글이 남고, 스스로 보내지 않는다', async () => {
+    const voice = seatVoice();
+    const down = jest.spyOn(Keyboard, 'dismiss');
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await openVoice();
+    fireEvent.changeText(screen.getByTestId('quick-ask-input'), '급한 일:');
+    await press();
+    expect(down).toHaveBeenCalled();
+    expect(voice.calls.start).toHaveBeenCalledTimes(1);
+    expect(mic()!.props.accessibilityLabel).toBe('그만 듣기');
+    await voice.hear('다음 주 배송이');
+    expect(screen.getByTestId('quick-ask-hearing')).toHaveTextContent('급한 일: 다음 주 배송이');    // 아직 쓰던 글이 아니다.
+    expect(screen.getByTestId('quick-ask-input', HIDDEN).props.value).toBe('급한 일:');
+    await press();
+    expect(voice.calls.stop).toHaveBeenCalledTimes(1);
+    await voice.end('다음 주 배송이 늦는 주문만 골라 줘');
+    expect(screen.queryByTestId('quick-ask-hearing')).toBeNull();
+    expect(typed()).toBe('급한 일: 다음 주 배송이 늦는 주문만 골라 줘');
+    expect(say.mock.calls.filter(([text]) => text.includes('배송'))).toEqual([['급한 일: 다음 주 배송이 늦는 주문만 골라 줘']]);
+    await pass(2_000);
+    expect(world.sent).toEqual([]);
+    // 이제 사람이 보낸다.
+    fireEvent.press(screen.getByTestId('quick-ask-send'));
+    await waitFor(() => expect(world.sent).toEqual(['급한 일: 다음 주 배송이 늦는 주문만 골라 줘']));
+  });
+
+  it('듣는 동안과 끝맺는 동안에는 단추도 자판의 보내기도 보내지 않는다', async () => {
+    const voice = seatVoice();
+    await openVoice();
+    fireEvent.changeText(screen.getByTestId('quick-ask-input'), '쓰던 글');
+    const send = () => {
+      const input = screen.getByTestId('quick-ask-input', HIDDEN);
+      // 자판의 보내기는 칸이 잠겨 있어도 늦게 올 수 있다: 받는 쪽을 바로 부른다.
+      act(() => input.props.onSubmitEditing({nativeEvent: {text: '쓰던 글'}}));
+      fireEvent.press(screen.getByTestId('quick-ask-send'));
+    };
+    await press();
+    expect(screen.getByTestId('quick-ask-send')).toBeDisabled();
+    send();
+    await voice.close('stopped');
+    expect(mic()).toBeDisabled();
+    send();
+    await pass(200);
+    expect(world.sent).toEqual([]);
+    await voice.end('');
+    send();
+    await waitFor(() => expect(world.sent).toEqual(['쓰던 글']));
+  });
+
+  it('허용되지 않았으면 눌렀을 때 까닭과 「설정 열기」를 말하고, 다시 쓰기 시작하면 걷힌다', async () => {
+    seatVoice({permission: 'denied'});
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    await openVoice();
+    // 누르기 전에는 말하지 않는다.
+    expect(screen.queryByTestId('quick-ask-deaf')).toBeNull();
+    await press();
+    expect(screen.getByTestId('quick-ask-deaf')).toHaveTextContent('마이크와 음성 인식을 허용해야 들을 수 있어요설정 열기');
+    fireEvent.press(screen.getByTestId('quick-ask-settings'));
+    expect(settings).toHaveBeenCalledTimes(1);
+    fireEvent.changeText(screen.getByTestId('quick-ask-input'), '손으로 쓴다');
+    expect(screen.queryByTestId('quick-ask-deaf')).toBeNull();
+  });
+
+  it('듣다가 멈추면 한 줄로 말하고 쓰던 글은 그대로 둔다', async () => {
+    const voice = seatVoice();
+    await openVoice();
+    fireEvent.changeText(screen.getByTestId('quick-ask-input'), '쓰던 글');
+    await press();
+    await voice.hear('다음 주');
+    await voice.end('', 'failed');
+    expect(screen.getByTestId('quick-ask-deaf')).toHaveTextContent('듣지 못했어요. 마이크를 다시 눌러 주세요.');
+    expect(screen.queryByTestId('quick-ask-settings')).toBeNull();
+    expect(typed()).toBe('쓰던 글');
+    await press();
+    expect(screen.queryByTestId('quick-ask-deaf')).toBeNull();
+    expect(voice.calls.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('듣다가 층을 닫으면 마이크가 바로 닫히고, 이미 한 말은 쓰던 글에 남는다', async () => {
+    const voice = seatVoice();
+    await openVoice();
+    await press();
+    await voice.hear('다음 주 배송');
+    await pass(CONFIRM_ARM_MS);
+    fireEvent.press(screen.getByTestId('quick-ask-close'));
+    expect(voice.calls.stop).toHaveBeenCalledTimes(1);
+    await pass(400);
+    expect(layer()).toBeNull();
+    await voice.end('다음 주 배송');
+    fireEvent.press(face());
+    expect(typed()).toBe('다음 주 배송');
+    expect(world.sent).toEqual([]);
   });
 });
 
@@ -1933,41 +2208,35 @@ describe('움직임이 이어진다', () => {
     expect(scrollTo).toHaveBeenLastCalledWith({y: 1_400 - window, animated: true});
   });
 
-  it('머리의 이름은 앉은 모습보다 위에 그려지고, 코메토와 같은 스프링의 시계로 뒤따라 나타난다', async () => {
+  it('얼굴은 하단 줄에서 위쪽으로 넘치지 않고 날아가고, 이름과 말은 같은 스프링의 시계로 그 뒤에 나타난다', async () => {
     await pin(false);
     const spring = jest.spyOn(Animated, 'spring');
     await openAsk();
-    const ids: string[] = [];
-    const walk = (node: unknown): void => {
-      if (Array.isArray(node)) return node.forEach(walk);
-      if (node === null || typeof node !== 'object') return;
-      const {props, children} = node as {props?: {testID?: string}; children?: unknown};
-      if (props?.testID !== undefined) ids.push(props.testID);
-      walk(children);
-    };
-    walk(screen.toJSON());
-    expect(ids).toContain('quick-ask-seat');
-    expect(ids.indexOf('quick-ask-name')).toBeGreaterThan(ids.indexOf('quick-ask-seat'));
-    // 길이로 도는 움직임이나 JS 의 늦춤이면, 첫 그림에서 화면이 멈칫한 만큼 이름이 건너뛰어 코메토보다 먼저 뜬다.
-    const tag = spring.mock.calls.map(([, config]) => config).find(config => 'stiffness' in config && config.stiffness === ASK_TAG_SPRING.stiffness);
+    const springs = spring.mock.calls.map(([, config]) => config);
+    const of = ({stiffness, damping}: {stiffness: number; damping: number}) =>
+      springs.filter(config => 'stiffness' in config && config.stiffness === stiffness && config.damping === damping);
+    // 자리의 스프링은 감쇠비가 1 이상이다: 넘치면 얼굴이 화면 위쪽의 검은 칸에 닿는다. 넘치는 것은 크기뿐이다.
+    expect(ASK_FACE_SPRING.damping).toBeGreaterThanOrEqual(2 * Math.sqrt(ASK_FACE_SPRING.stiffness));
+    expect(of(ASK_FACE_SPRING)).toHaveLength(1);
+    // 길이로 도는 움직임이나 JS 의 늦춤이면, 첫 그림에서 화면이 멈칫한 만큼 이름이 건너뛰어 얼굴보다 먼저 뜬다.
+    const [tag] = of(ASK_TAG_SPRING);
     expect(tag).toMatchObject({...ASK_TAG_SPRING, toValue: 1, useNativeDriver: true});
     expect(tag?.delay ?? 0).toBe(0);
-    // 코메토가 자리에 처음 닿은 뒤에 나타나기 시작한다(두 스프링 모두 0 → 1).
+    // 얼굴이 자리에 거의 다 온 뒤에 나타나기 시작한다(두 스프링 모두 0 → 1).
     const first = (at: (ms: number) => number, value: number) => {
       let ms = 0;
       while (at(ms) < value) ms += 1;
       return ms;
     };
-    const bouncy = ({stiffness, damping}: typeof COMETTO_SPRING) => (ms: number) => {
-      const own = Math.sqrt(stiffness), zeta = damping / (2 * own), swing = own * Math.sqrt(1 - zeta ** 2), t = ms / 1000;
-      return 1 - Math.exp(-zeta * own * t) * ((zeta * own * Math.sin(swing * t)) / swing + Math.cos(swing * t));
+    const steady = ({stiffness}: {stiffness: number}) => (ms: number) => {
+      const own = (Math.sqrt(stiffness) * ms) / 1000;
+      return 1 - Math.exp(-own) * (1 + own);
     };
-    const steady = (ms: number) => 1 - Math.exp((-16 * ms) / 1000) * (1 + (16 * ms) / 1000);
     expect(ASK_TAG_SPRING.damping).toBe(2 * Math.sqrt(ASK_TAG_SPRING.stiffness));
-    expect(first(steady, ASK_TAG_SEEN[0])).toBeGreaterThan(first(bouncy(COMETTO_SPRING), 1) + 50);
-    expect(first(steady, ASK_TAG_SEEN[1])).toBeLessThan(420);
+    expect(steady(ASK_FACE_SPRING)(first(steady(ASK_TAG_SPRING), ASK_TAG_SEEN[0]))).toBeGreaterThan(0.93);
+    expect(first(steady(ASK_TAG_SPRING), ASK_TAG_SEEN[1])).toBeLessThan(420);
     // 막 연 층에서는 아직 보이지 않는다.
-    expect(StyleSheet.flatten(screen.getByTestId('quick-ask-tag', HIDDEN).props.style).opacity).toBe(0);
+    expect(StyleSheet.flatten(screen.getByTestId('quick-ask-name', HIDDEN).props.style).opacity).toBe(0);
   });
 });
 
@@ -1999,7 +2268,6 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
       });
     });
   const reads = () => (globalThis.fetch as jest.Mock).mock.calls.filter(([url]) => String(url).includes(`${DM2}/agent-runs/progress`)).length;
-  const tag = () => screen.getByTestId('quick-ask-waiting');
   async function askHermes(turnsAhead: number): Promise<void> {
     await openAsk();
     pick('hermes');
@@ -2012,26 +2280,26 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
 
   it('층: 앞의 수를 말하고 5초마다 한 번만 다시 읽는다. 시작하면 바로 「답하는 중」이고 그만 읽는다', async () => {
     await askHermes(2);
-    expect(tag()).toHaveTextContent('Hermes앞에 2건');
+    expect(doing()).toBe('앞에 2건');
     wait(1);
     const before = reads();
     await pass(WAITING_REREAD_MS);
-    expect(tag()).toHaveTextContent('Hermes앞에 1건');
+    expect(doing()).toBe('앞에 1건');
     // 줄에서 기다린 시간은 오래 걸리는 것으로 치지 않고, 90초가 지나도 5분이 지나도 남는다.
     await pass(6 * 60_000);
-    expect(tag()).toHaveTextContent('Hermes앞에 1건');
+    expect(doing()).toBe('앞에 1건');
     expect(reads() - before).toBe(1 + (6 * 60_000) / WAITING_REREAD_MS);
     await frame('running');
-    expect(tag()).toHaveTextContent('Hermes답하는 중');
+    expect(doing()).toBe('답하는 중');
     const started = reads();
     await pass(SLOW_ANSWER_MS - 1_000);
-    expect(tag()).toHaveTextContent('Hermes답하는 중');
+    expect(doing()).toBe('답하는 중');
     expect(reads()).toBe(started);
   });
 
   it('층: 바로 다음이면(0) 숫자도 「대기 중」도 말하지 않는다', async () => {
     await askHermes(0);
-    expect(tag()).toHaveTextContent('Hermes답하는 중');
+    expect(doing()).toBe('답하는 중');
   });
 
   it('1:1 대화: 부른 글 아래 줄과 입력창 레일이 같은 수를 말하고, 시작하면 둘 다 비켜서고 맨 아래 줄이 잇는다', async () => {
@@ -2060,9 +2328,9 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
 
     await frame('running');
     expect(screen.queryByTestId('request-waiting-line')).toBeNull();
-    // 일하는 동안에는 맨 아래 줄 하나만 말한다(#8126). 레일은 빈 칸으로 남는다.
+    // 일하는 동안에는 맨 아래 줄 하나만 말한다(#8126). 레일은 빈 칸도 남기지 않는다.
     expect(screen.queryByTestId('composer-working-text')).toBeNull();
-    expect(screen.getByTestId('composer-rail')).toBeTruthy();
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
     expect(screen.getByTestId('talk-doing')).toHaveTextContent('작업 중');
   });
 });

@@ -1,5 +1,7 @@
+import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
-import { HOSTED_AGENT_SIGNATURES, GROK_HOSTED_AGENT_ID } from "./detect";
+import { numberedAgentHandle, ownedAgentHandle, ownedAgentName, type AgentNameOwner } from "../agents/ownedAgentName";
+import { HOSTED_AGENT_SIGNATURES, GROK_HOSTED_AGENT_ID, type HostedAgentId } from "./detect";
 import { hostedPreset, type HostedPresetId } from "./presets";
 
 // =============================================================================
@@ -12,13 +14,15 @@ import { hostedPreset, type HostedPresetId } from "./presets";
 //   1. 추천은 **감지가 실제로 앱을 봤을 때만** 붙는다. 못 찾았거나 웹이면 추천하지 않는다.
 //      못 찾은 것은 「없다」가 아니라 「이 컴퓨터에서는 못 찾았다」로만 말한다.
 //   2. 지원하지 않는 것은 **고를 수 없는 줄**로 보이고 사유를 말한다. 눌러서 위저드로
-//      들어가는 가짜 길을 만들지 않는다(dots).
+//      들어가는 가짜 길을 만들지 않는다. 닷츠는 서버가 로그인으로 붙는 문을 열었다고
+//      말한 때에만 고를 수 있고, 뮤즈의 줄은 서버가 초대를 받을 때에만 선다(#8092).
 //   3. 고르는 것은 위저드의 시작 값(프리셋·이름·핸들)뿐이다. 위저드 단계·권한은 그대로다.
 // =============================================================================
 
+/** 그록봇 앱을 찾았는가. 다른 비서를 찾은 것은 `not-found`다. */
 export type ExternalDetection = "detected" | "not-found" | "unavailable";
 
-export type ExternalPresetCardId = HostedPresetId | "dots";
+export type ExternalPresetCardId = HostedPresetId | "muse" | "dots";
 
 export interface ExternalPresetCard {
   id: ExternalPresetCardId;
@@ -45,7 +49,7 @@ export const EXTERNAL_PICKER_COPY = {
   dotsNote: "아직 연결할 수 없어요.",
 } as const;
 
-/** 고른 줄이 위저드에 넘기는 시작 값. 이름은 감지 서명과 같은 한 곳에서 온다. */
+/** 종류 그대로의 이름과 핸들. 이름은 감지 서명과 같은 한 곳에서 온다. 화면이 채우는 처음 값은 `outsideAgentSeed`다. */
 export function externalPresetSeed(id: HostedPresetId): { displayName: string; handle: string } {
   if (id === "grok") {
     const identity = HOSTED_AGENT_SIGNATURES.find((s) => s.id === GROK_HOSTED_AGENT_ID)?.identity;
@@ -55,6 +59,13 @@ export function externalPresetSeed(id: HostedPresetId): { displayName: string; h
 }
 
 const GENERIC_HANDLE = "agent";
+
+export interface NumberedIdentity {
+  displayName: string;
+  handle: string;
+  /** 이름과 핸들에 붙은 번호. 1이면 붙지 않았다. */
+  number: number;
+}
 
 /** 저절로 채울 이름의 사전 키. 화면의 언어로 짓는다. */
 export const IDENTITY_NAME_KEY = {
@@ -73,7 +84,7 @@ export function numberedIdentitySeed(
   members: readonly { displayName: string; handle: string }[],
   from = 1,
   handleBase?: string
-): { displayName: string; handle: string; number: number } {
+): NumberedIdentity {
   const handle = handleBase ?? (externalPresetSeed(id).handle || GENERIC_HANDLE);
   const fold = (raw: string) => raw.trim().toLowerCase();
   const names = new Set(members.map((member) => fold(member.displayName)));
@@ -81,12 +92,70 @@ export function numberedIdentitySeed(
   for (let number = Math.max(1, from); ; number += 1) {
     const next = number === 1
       ? { displayName: name, handle }
-      : { displayName: `${name} ${number}`, handle: `${handle}-${number}` };
+      : { displayName: `${name} ${number}`, handle: numberedAgentHandle(handle, number) };
     if (!names.has(fold(next.displayName)) && !handles.has(fold(next.handle))) return { ...next, number };
   }
 }
 
-export function externalPresetCards(detection: ExternalDetection): ExternalPresetCard[] {
+/** 서버가 그 핸들은 이미 있다고 답했다. 이름은 그대로 이어 가고(「이서연의 뮤즈」 → 「이서연의 뮤즈 2」) 다음 빈 번호를 찾는다. */
+export function nextNumberedIdentity(
+  seed: NumberedIdentity,
+  members: readonly { displayName: string; handle: string }[]
+): NumberedIdentity {
+  const bare = (text: string, mark: string) => (seed.number > 1 && text.endsWith(mark) ? text.slice(0, -mark.length) : text);
+  return numberedIdentitySeed(
+    "generic",
+    bare(seed.displayName, ` ${seed.number}`),
+    members,
+    seed.number + 1,
+    bare(seed.handle, `-${seed.number}`)
+  );
+}
+
+/** 사람이 제 앱에서 이미 쓰던 비서. 두 사람이 같은 것을 하나씩 데려올 수 있어 처음 이름이 주인의 것이다(#8092). */
+export type AssistantKind = HostedAgentId | "pickle";
+
+const ASSISTANTS = {
+  muse: { nameKey: "hostedAgents.quickAdd.guideMuseName", tail: "muse" },
+  dots: { nameKey: "hostedAgents.quickAdd.guideDotsName", tail: "dots" },
+  grok: { nameKey: "hostedAgents.quickAdd.guideGrokName", tail: "grokbot" },
+  pickle: { nameKey: "hostedAgents.quickAdd.guidePickleName", tail: "pickle" },
+} as const satisfies Record<AssistantKind, { nameKey: PlainMessageKey; tail: string }>;
+
+export function isAssistantKind(kind: string): kind is AssistantKind {
+  return Object.prototype.hasOwnProperty.call(ASSISTANTS, kind);
+}
+
+/** 비서 자체의 이름(「뮤즈」). 데려온 뒤의 이름은 `outsideAgentSeed`가 짓는다. */
+export function assistantName(formatMessage: LocaleService["formatMessage"], kind: AssistantKind): string {
+  return formatMessage(ASSISTANTS[kind].nameKey);
+}
+
+/** 밖에서 데려오는 에이전트의 처음 이름과 핸들. 비서는 주인의 것(「이서연의 뮤즈」 `seoyeon-muse`), 그 밖은 종류의 이름이다. */
+export function outsideAgentSeed(
+  kind: HostedPresetId | AssistantKind,
+  formatMessage: LocaleService["formatMessage"],
+  owner: AgentNameOwner,
+  members: readonly { displayName: string; handle: string }[]
+): NumberedIdentity {
+  return isAssistantKind(kind)
+    ? numberedIdentitySeed(
+        "generic",
+        ownedAgentName(formatMessage, owner, assistantName(formatMessage, kind)),
+        members,
+        1,
+        ownedAgentHandle(owner.handle, ASSISTANTS[kind].tail)
+      )
+    : numberedIdentitySeed(kind, formatMessage(IDENTITY_NAME_KEY[kind]), members);
+}
+
+export function externalPresetCards(
+  detection: ExternalDetection,
+  /** 서버가 로그인으로 붙는 문을 열었을 때만 넘긴다. 없으면 닷츠는 잠긴 채다. */
+  dots: { formatMessage: LocaleService["formatMessage"] } | null = null,
+  /** 서버가 초대를 받을 때만 넘긴다. `blocked`는 초대할 채널이 없는 까닭이고, 있으면 잠긴다. */
+  muse: { formatMessage: LocaleService["formatMessage"]; blocked: PlainMessageKey | null } | null = null
+): ExternalPresetCard[] {
   const copy = EXTERNAL_PICKER_COPY;
   const grokDetected = detection === "detected";
   const grokNote =
@@ -112,13 +181,32 @@ export function externalPresetCards(detection: ExternalDetection): ExternalPrese
       recommended: false,
       badge: null,
     },
-    {
-      id: "dots",
-      title: "dots",
-      note: copy.dotsNote,
-      state: "soon",
-      recommended: false,
-      badge: copy.soonBadge,
-    },
+    ...(muse === null
+      ? []
+      : [{
+          id: "muse" as const,
+          title: assistantName(muse.formatMessage, "muse"),
+          note: muse.formatMessage(muse.blocked ?? "hostedAgents.invite.accessBaseReads"),
+          state: muse.blocked === null ? ("available" as const) : ("soon" as const),
+          recommended: false,
+          badge: null,
+        }]),
+    dots === null
+      ? {
+          id: "dots",
+          title: "dots",
+          note: copy.dotsNote,
+          state: "soon",
+          recommended: false,
+          badge: copy.soonBadge,
+        }
+      : {
+          id: "dots",
+          title: assistantName(dots.formatMessage, "dots"),
+          note: dots.formatMessage("hostedAgents.dots.reads"),
+          state: "available",
+          recommended: false,
+          badge: null,
+        },
   ];
 }

@@ -20,10 +20,11 @@
 //! | `a_personal_agent_is_turned_on_by_its_owner_and_only_the_owner_can_call_it` (#3591) | drop the `owner_human_id` / `owner_only` mark of `mark_personal_agent_in_tx`, or the owner filter of `personal_agent_ok_in_tx` |
 //! | `an_alias_is_unique_and_nobody_touches_another_persons_personal_agent` (#3591) | drop the `owner_human_id` predicate of `find_owned_personal_agent_in_tx` / `mark_personal_agent_in_tx`, the `DuplicateHandle` arm, `require_human` or the one-per-harness lookup |
 //! | `a_switched_off_personal_agent_cannot_be_called_and_keeps_its_history` (#3591) | drop `status = 'suspended'` from the off switch, or the `personal_disabled_at` guard of turning back on |
-//! | `the_roster_reads_a_personal_agent_per_viewer` (#3591) | drop the owner comparison of `apply_personal_facts` |
+//! | `the_roster_reads_a_personal_agent_per_viewer` (#3591) | drop the owner comparison in roster visibility |
 //! | `conversion_is_for_owner_only_agents_with_nothing_attached` (#3591 M1) | drop the `owner_only` / attached-connection checks of `mark_personal_agent_in_tx` |
 //! | `a_deleted_personal_agent_does_not_block_turning_on_again` (#3591 M2) | drop the delete branch of `personal_agent_member_guard` (migration 123) |
 //! | `a_full_pool_is_refused_before_the_nonce_is_spent` | drop `acquire_slot_in_tx` |
+//! | `a_room_that_takes_nothing_new_starts_no_work` (#8175) | leave `takes_something_new_in_tx` out of `spawn_in_tx`, or ask it after the signature |
 //! | `shell_and_unregistered_tools_are_refused` | drop `remote_host_refuses_tool_in_tx` or `work_tool_is_enabled_in_tx` |
 //! | `a_call_leaves_the_ledger_with_its_message` (#8175) | leave `payload` alone when the message a call was made from is deleted, or when the host settles a call whose message is gone; or change the words of a call the host still has to check |
 //! | `a_call_that_was_deleted_earlier_leaves_the_ledger_too` (#8175) | leave the ledger out of `message_delete_backfill`, or count or change a call the host still has to check |
@@ -1744,6 +1745,47 @@ async fn the_thread_and_message_must_be_the_owners_own_in_this_room() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_room_that_takes_nothing_new_starts_no_work() {
+    let _lock = test_lock().await;
+    let s = stage(true).await;
+    // The room is a 1:1 with somebody who blocked its owner (ADR-0241 D6).
+    let (them, _) = seed_human(&s.su, s.workspace, "member").await;
+    sqlx::raw_sql(&format!(
+        "UPDATE channel SET kind = 'dm', name = NULL, browse_listed = false, is_default = false, dm_key = 'test:' || id::text WHERE id = '{ch}'; \
+         UPDATE membership SET left_at = now() WHERE channel_id = '{ch}' AND member_id <> '{me}'; \
+         INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ('{ws}', '{ch}', '{them}'); \
+         SELECT set_config('app.workspace_id', '{ws}', true); \
+         INSERT INTO member_block (workspace_id, blocker_id, blocked_id) VALUES ('{ws}', '{them}', '{me}')",
+        ch = s.channel, me = s.person, ws = s.workspace,
+    ))
+    .execute(&s.su)
+    .await
+    .unwrap();
+    s.host_online(s.host, true).await;
+    let (req, nonce, issued) = (s.req(), Uuid::new_v4(), now_ms());
+    let phone = s.phone_signer();
+    let signature = s.sign_for(&phone, s.host, &req, nonce, issued, issued + 300_000);
+    let call = Stage::body(&req, signature);
+    let (status, refused) = s.post(&s.spawns_path(), &s.access, call.clone()).await;
+    assert_eq!(
+        (status, code(&refused)),
+        (409, Some("dm_unavailable")),
+        "{refused}"
+    );
+    assert_eq!((s.spawn_controls().await, s.spent_nonces().await), (0, 0));
+
+    // The same statement goes through once they may talk again.
+    sqlx::query("DELETE FROM member_block")
+        .execute(&s.su)
+        .await
+        .unwrap();
+    let (status, body) = s.post(&s.spawns_path(), &s.access, call).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(s.spawn_controls().await, 1);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn a_full_pool_is_refused_before_the_nonce_is_spent() {
     let _lock = test_lock().await;
     let s = stage(true).await;
@@ -2589,6 +2631,8 @@ async fn the_roster_reads_a_personal_agent_per_viewer() {
         .call(reqwest::Method::GET, &roster, &s.other_access, None)
         .await;
     assert_eq!(status, 200, "{body}");
+    assert!(!body.to_string().contains(&agent.to_string()));
+    let (_, body) = s.call(reqwest::Method::GET, &roster, &s.access, None).await;
     let seen = find(&body);
     assert_eq!(seen["callableBy"], json!("owner_only"));
     assert_eq!(
@@ -2596,16 +2640,9 @@ async fn the_roster_reads_a_personal_agent_per_viewer() {
         json!(format!("{owner_name}의 개인 에이전트"))
     );
     assert_eq!(seen["personalAgent"]["enabled"], json!(true));
-    assert_eq!(
-        seen["personalAgent"]["mentionable"],
-        json!(false),
-        "@ autocomplete never offers it to a teammate"
-    );
+    assert_eq!(seen["personalAgent"]["mentionable"], json!(true));
     assert!(seen.get("hostOnline").is_none(), "no hosted liveness");
     assert!(seen.get("brainUnavailableReason").is_none());
-
-    let (_, body) = s.call(reqwest::Method::GET, &roster, &s.access, None).await;
-    assert_eq!(find(&body)["personalAgent"]["mentionable"], json!(true));
 
     // Off: the roster lists active members only, so it leaves the list for
     // everyone — nobody gets it as an `@` candidate. The owner still reads it
@@ -2810,7 +2847,7 @@ async fn a_deleted_personal_agent_does_not_block_turning_on_again() {
 //
 // | test | revert that makes it red |
 // |---|---|
-// | `a_teammates_call_of_a_personal_agent_is_refused_and_starts_nothing` | move the personal-agent arm of `route_agent_mentions_in_tx` after the `agent_not_channel_member` skip (the teammate then hears nothing), or drop the `NonOwner` arm of `owner_only_gate` |
+// | `a_teammates_call_of_a_personal_agent_is_refused_and_starts_nothing` | omit the reader verdict before addressing |
 // | `the_owners_mention_and_dm_start_nothing_by_themselves` | drop the personal-agent arm (the hosted selector then posts a "connection unavailable" notice) or let it create a run/job; let the two instance switches decide a personal agent (#3626 L2) |
 // | `an_agent_bearer_mention_of_a_personal_agent_starts_nothing` | move the personal arm above the `author_is_agent` skip |
 // | `a_switched_off_alias_is_not_called_at_all` | drop `m.status = 'active'` from `load_mention_candidates_in_tx` / the live check of `personal_agent_ok_in_tx` |
@@ -2978,15 +3015,7 @@ async fn a_teammates_call_of_a_personal_agent_is_refused_and_starts_nothing() {
     s.join(s.channel, s.teammate).await;
     let alias = unique_alias("owner-claude");
     let agent = s.on(&s.access, "claude_code", &alias).await;
-    let owner_name = s.display_name(s.person).await;
-    assert!(
-        s.spoken_by(agent).await.is_empty(),
-        "the alias is not a member of the room and has said nothing"
-    );
     let before = s.spawn_controls().await;
-
-    // The teammate mentions someone else's personal agent in a room the alias
-    // never joined. The owner-only sentence answers; nothing starts.
     let called = s
         .say(
             &s.other_access,
@@ -2995,28 +3024,8 @@ async fn a_teammates_call_of_a_personal_agent_is_refused_and_starts_nothing() {
             &format!("@{alias} 빌드 봐 줘"),
         )
         .await;
-    assert_eq!(
-        s.skip_reason(called, agent).await.as_deref(),
-        Some("owner_only_non_owner"),
-        "a teammate hears whose agent this is, even though the alias is not in the room"
-    );
-    let said = s.spoken_by(agent).await;
-    assert_eq!(said.len(), 1, "one sentence in the alias's name: {said:?}");
-    assert!(
-        said[0].contains(&format!("{owner_name}의 개인 에이전트")),
-        "the existing NonOwner sentence names the owner: {}",
-        said[0]
-    );
-    assert_eq!(s.spawn_controls().await, before, "no work for a teammate");
-    assert_eq!(s.runs_and_jobs().await, (0, 0), "no run and no job either");
-
-    // A DM with the alias is the same refusal.
-    let dm = s.open_dm(&s.other_access, agent).await;
-    let in_dm = s.say(&s.other_access, dm, None, "안녕, 이거 해 줘").await;
-    assert_eq!(
-        s.skip_reason(in_dm, agent).await.as_deref(),
-        Some("owner_only_non_owner")
-    );
+    assert!(s.skip_reason(called, agent).await.is_none());
+    assert!(s.spoken_by(agent).await.is_empty());
     assert_eq!(s.spawn_controls().await, before);
     assert_eq!(s.runs_and_jobs().await, (0, 0));
 
@@ -3207,15 +3216,8 @@ async fn a_non_owner_can_mention_a_personal_alias_in_a_human_dm_without_rolling_
     let called = s
         .say(&s.other_access, dm, None, &format!("@{alias} 확인해 줘"))
         .await;
-    assert_eq!(
-        s.skip_reason(called, agent).await.as_deref(),
-        Some("owner_only_non_owner")
-    );
-    assert_eq!(
-        s.spoken_by(agent).await.len(),
-        1,
-        "the alias posts its existing owner-only notice"
-    );
+    assert!(s.skip_reason(called, agent).await.is_none());
+    assert!(s.spoken_by(agent).await.is_empty());
     assert_eq!(s.runs_and_jobs().await, (0, 0));
     let persisted: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM message WHERE id=$1 AND channel_id=$2)")
@@ -3603,10 +3605,7 @@ async fn an_unseated_personal_alias_in_an_admitted_dm_skips_notice_and_refuses_s
     let other = s
         .say(&s.other_access, dm, None, &format!("@{alias} 확인해 줘"))
         .await;
-    assert_eq!(
-        s.skip_reason(other, agent).await.as_deref(),
-        Some("owner_only_non_owner")
-    );
+    assert!(s.skip_reason(other, agent).await.is_none());
     assert!(
         s.spoken_by(agent).await.is_empty(),
         "no unseated alias notice is inserted"

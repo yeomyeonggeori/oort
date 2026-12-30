@@ -86,9 +86,20 @@ export interface AgentProfileHandle {
   save: (draft: RoutingDraft) => Promise<AgentProfileSaveResult>;
 }
 
-/** GET 404 means the upsert-backed profile has not been created yet. */
-export function isAgentProfileMissing(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404;
+/**
+ * 프로필을 읽는다. GET 404는 「아직 없다」라는 **답**이라 오류가 아니라 `null`이다. 오류로 두면 다시 읽을 때마다 처음 읽는 것처럼 되어,
+ * 그 화면이 통째로 내려갔다 서며 하던 일을 잃는다(#8126).
+ */
+export async function readAgentProfile(
+  workspaceId: string,
+  agentMemberId: string
+): Promise<AgentProfile | null> {
+  try {
+    return await fetchAgentProfile(workspaceId, agentMemberId);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export function useAgentProfile(agentMemberId: string | null): AgentProfileHandle {
@@ -103,14 +114,14 @@ export function useAgentProfile(agentMemberId: string | null): AgentProfileHandl
   const key = agentMemberId?.toLowerCase() ?? null;
   const query = useQuery({
     queryKey: ["agent-profile", workspaceId.toLowerCase(), key],
-    queryFn: () => fetchAgentProfile(workspaceId, agentMemberId as string),
+    queryFn: () => readAgentProfile(workspaceId, agentMemberId as string),
     enabled: agentMemberId !== null,
     retry: false,
     staleTime: 30_000,
   });
 
   const profile = query.data ?? null;
-  const missing = isAgentProfileMissing(query.error);
+  const missing = query.data === null;
 
   const replace = useCallback(
     async (
@@ -201,7 +212,7 @@ export function useAgentProfile(agentMemberId: string | null): AgentProfileHandl
     profile,
     missing,
     isPending: agentMemberId !== null && query.isPending,
-    error: missing ? null : query.error,
+    error: query.error,
     refetch,
     saving,
     failure,

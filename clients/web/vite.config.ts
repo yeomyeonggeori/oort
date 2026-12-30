@@ -42,8 +42,9 @@ const cspGateHeader = process.env.MOMO_CSP_GATE_HEADER;
  *                          재현 가능한 채로 남고, 같은 소스를 두 번 빌드해도
  *                          쓸데없는 워커 업데이트가 생기지 않는다.
  *   __MOMO_SHELL_ASSETS__  설치 때 미리 받아 둘 셸. 문서와 진입 청크, 로그인한
- *                          사람의 첫 화면(셸 · 채널, #8029), 그 청크들이
- *                          정적으로 부르는 청크, 그리고 CSS. 지연 로드되는
+ *                          사람의 첫 화면(셸 · 채널, #8029), 거기서 처음
+ *                          누를 때 받는 판과 창, 그 청크들이 정적으로 부르는
+ *                          청크, 그리고 CSS. 지연 로드되는
  *                          나머지(설정 · AI 화면, xterm, LiveKit)는 일부러 뺀다:
  *                          쓰지도 않을 수 있는 수백 KB를 설치 순간에 내려받게
  *                          하는 것은 콜드 스타트를 줄이는 것이 아니라 늘리는 일이다.
@@ -78,6 +79,12 @@ function momoServiceWorker(): Plugin {
         for (const name of chunk.imports) add(chunks.find((other) => other.fileName === name));
       };
       roots.forEach(add);
+      // 처음 누를 때 받는 판과 창(`app/pressedParts.ts`, #8029). 전에는 셸 묶음 안에 있어 함께 받던 것이다: 빼면 처음 연 뒤 망이 끊긴 사람이
+      // 스레드를 열지 못한다.
+      const pressed = [...this.getModuleIds()].find((id) => id.endsWith("/src/app/pressedParts.ts"));
+      for (const lazy of (pressed && this.getModuleInfo(pressed)?.importedIds) || []) {
+        for (const part of this.getModuleInfo(lazy)?.dynamicallyImportedIds ?? []) add(chunks.find((chunk) => chunk.moduleIds.includes(part)));
+      }
       const locales = Object.fromEntries(["ko-KR", "en-US"].flatMap((locale) => {
         const chunk = holding(`/i18n/generated/${locale}.ts`);
         return chunk ? [[locale, `/${chunk.fileName}`]] : [];

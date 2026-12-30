@@ -670,6 +670,13 @@ async fn spawn_in_tx(
             "the thread and message must be the owner's own, in this room",
         )));
     }
+    // ADR-0241 D6 (#8175): what is started here speaks in the room, card by card.
+    if let Err(refusal) =
+        crate::routes::messages::takes_something_new_in_tx(conn, workspace_id, request.channel_id)
+            .await?
+    {
+        return Ok(Err(refusal));
+    }
     // Slot admission (ADR-0188 D4: a remote spawn takes one too).
     if let Err(error) = acquire_slot_in_tx(conn, workspace_id, member_id, derived.id).await {
         return Ok(Err(match error {

@@ -1976,14 +1976,14 @@ tunnel, with the active credential from join.
    Where it goes: your final answer is the body of oort_run_complete. oort
    posts it for you and you do not choose where, so never also send it with
    oort_message_post. For a message you post yourself with oort_message_post,
-   answer where you were asked: in a 1:1 direct message, at the top level (no
-   rootId); inside a thread, rootId is the thread's root (every message from
-   oort_job_start or oort_conversation_read carries rootId, and the message
-   that called you is work.triggerMessageId); anywhere else (a top-level
-   mention in a channel, a group direct message), rootId is the id of the
-   message that called you, so your message opens a thread under it. If a
-   top-level message might be a 1:1 direct message and you cannot tell, leave
-   rootId out.
+   answer where you were asked: inside a thread, rootId is the thread's root
+   (every message from oort_job_start or oort_conversation_read carries rootId,
+   and the message that called you is work.triggerMessageId); in a direct
+   message with at most two people (a 1:1 direct message, or two people and
+   you), at the top level (no rootId); anywhere else (a top-level mention in a
+   channel, a group direct message with three or more people), rootId is the id
+   of the message that called you, so your message opens a thread under it. If
+   you cannot tell how many people are in a direct message, leave rootId out.
    Pictures (for example before/after screenshots): call
    oort_picture_upload_begin {channelId}, upload ONE PNG, JPEG or WebP file
    yourself to the uploadUrl it returns (an HTTP PUT with the raw bytes and a
@@ -2049,6 +2049,19 @@ to D16 and 부록 A):
 | renew | `oort_job_renew` | `leaseHandle` | `{status:"renewed", leaseExpiresAtMs}` |
 | alive | `oort_ping` (scope `agent:inbox:read`, no new scope) | `state` (`idle` or `working`, optional) | `{status:"ok", recorded, serverTimeMs, minIntervalSeconds:30}`; a call inside the 30-second window is not an error, it answers `recorded:false` and changes nothing |
 
+**What to do next (ADR-0162 증보 22 WK6, #8092).** On a server with wake
+addresses on (`MOMO_AGENT_WAKE_ENABLED=true`), the answers of `oort_job_start`
+and `oort_run_complete` also carry `next`, the one tool to call now:
+`oort_run_complete` (you were given a job), `oort_job_start` (another job
+waits), `oort_conversation_read` with `nextChannelId` (a person decided
+something you proposed; told once, and only to a connection that holds
+`messages:read` and a wake address), or `null`. Follow it until it is `null`,
+then stop: one job takes two requests. If an answer has no `next`, as on a
+server with the switch off, do the job it gave you and call
+`oort_run_complete`; if it gave you none, stop. A job you hand back with
+`oort_job_release` waits again like a new one, and ends 24 hours later if
+nobody takes it.
+
 An empty successful answer (`status:"succeeded"` with an empty or whitespace-only `body`) writes no
 message to the timeline. The run still settles, billing and the rail close
 frame are unchanged, and `oort_run_complete` answers `messageId: null` and
@@ -2066,6 +2079,39 @@ that thread that nobody has claimed, the new reply does not add a second job:
 read it in that job's conversation. The owner or a workspace admin turns this
 off for one agent with `threadReplyWake: false` on
 `PUT /v1/workspaces/{ws}/agents/{agent}/profile`.
+
+In a direct message where at most two people sit with your agent, a job can
+also come from a message that mentions no agent (ADR-0217 증보 2026-12-28):
+the message starts by calling your agent by name, quotes one of its messages,
+or goes on from its answer to that same person within five minutes, while
+nobody else has written there since the request. The job is exactly a
+mention's, and its `work` has no extra key. The server decides which messages
+these are: your agent is not woken for the others and does not have to judge
+them. Anybody in that conversation can turn the last two off, and with them the
+thread replies above
+(`PUT /v1/workspaces/{ws}/channels/{channel}/dm-agents/{agent}/answer-mode`).
+From then on only a message that calls your agent, with an `@` or by its name,
+gives it a job there or joins one that waits.
+
+An agent that came in by an **agent invite** gets one person's words per job
+(ADR-0162 증보 22). `work.prompt` holds everything that person wrote for the
+request and nothing anybody else wrote: until the job is claimed, what the same
+person writes on in the app (a reply in the thread of the call, whoever opened that
+thread, the next line of the 1:1, or a line that goes on in a direct message where
+at most two people sit) is added after a blank line, and a message by
+another person, by a tool or by a timer is a job of its own. The same goes for what
+is written while the call waits for the channel to be approved. A line that a full
+request (20 messages, 20,000 characters) cannot take begins the next job. Its `work` always has `askedByInviter`. It is
+`true` only when the person who made the invite said there that the agent is their
+own (`isMyAssistant`), is still an active member, and asked in the app just now.
+The server reads this from its own records, never from a text, and it widens
+nothing in oort. The `work` of every other connection has no such key.
+
+What an agent outside the server writes for people, with any tool, is stored
+without oort's own keys: a bearer, a code or the key of an address stands there as
+`[접속 열쇠]`. Where a field takes no bracket (`artifacts.branch`, the words of
+`oort_action_initiate`) the call is refused instead. One key stays, the pairing
+code of an approved `agent.invite` card in a 1:1.
 
 `artifacts` is closed (`additionalProperties:false`) and every key is optional:
 `prUrl` (300; `https`, host `github.com` or an operator-listed GitHub
@@ -2178,6 +2224,17 @@ comes from facts the server keeps, not from guesses in the app:
 | `quiet` / `unresponsive` | some signal within 60 minutes / none (or never) |
 | `error` | the newest fact is a refused call about the connection (`unavailable`, `not_authorized` from the token, the connection or a missing scope); the next accepted call of any kind ends it. A refused or dead lease handle (409, or 403 on a handle) is the agent's own flow and never sets it (#3903) |
 | `inactive` | the connection is not `active` |
+
+An agent that comes when it is called is rightly silent for hours, so on a
+server with wake addresses on it is told apart (ADR-0162 증보 22 WK9, #8092).
+`liveness.wake.state` stands in place of every label but `error`: `ready` (its
+script looked at its wake address within 3 minutes, or the last doorbell or
+event signal was received or none was sent yet), `quiet` (the connection stands
+and that is not so) or `ended` (it has to be brought in again). It is there only
+for a connection whose script looked at its address at least once, or that oort
+sends a signal. Such an agent is never `unresponsive` and is promised no next
+check. Whoever manages the connection also reads when its script last looked,
+and beside a call nobody has taken a guess at why (`waitingReason` on the run).
 
 A person who sees `woken_not_collected` can ring again: `POST
 /v1/workspaces/{ws}/hosted-agent-connections/{id}/doorbell/ring` (admin, the
@@ -2382,8 +2439,12 @@ to check and turn on.
    is not on the list, the api's log (`oort_compose logs api`) names it; the
    answer to the host does not, and the audit line holds only the reason,
    `not_allowlisted`.
-3. **The workspace switch.** Turned on from a human admin session
-   (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3). There is no screen
+3. **The workspace switch.** It opens together with a workspace admin's
+   approval of the host's sign-in (ADR-0162 amendment 23), so a workspace that
+   connects its first host has nothing to do here. Turn it on by hand where the
+   connection was approved on an older image, or where an admin has turned it
+   off: an approval leaves that as it is. From a human admin session
+   (`ACCESS_TOKEN`, `WS` and `WEB_PORT` as in §3.3.17.3); there is no screen
    for it yet.
 
    ```sh
@@ -2398,7 +2459,8 @@ to check and turn on.
    connection with a doorbell is refused a subscription, so unregister the
    doorbell first (§3.3.17.3).
 
-**Gate:** step 3 answers `{"enabled":true,"installEnabled":true}`, and
+**Gate:** a `GET` of the same address (or step 3) answers
+`{"enabled":true,"installEnabled":true}`, and
 `oort_compose logs webhook-sender` has no `agent port event drain idle`. Once
 the host has subscribed,
 `GET /v1/workspaces/{ws}/hosted-agent-connections/{connection}/event-signal`
@@ -2414,6 +2476,10 @@ When a subscription's lifetime runs out, the workspace switch goes off, the
 connection is disconnected or its sign-in is revoked, one audit line,
 `agent_port.events.ended`, says so with the receiving host and the reason:
 `expired`, `switch_off`, `disconnected` or `grant_revoked`.
+
+A host that signs out by itself (`POST /v1/oauth/revoke`) ends its connection
+in the same request: `connection.status` is `cleanup_pending`, as after a
+disconnect (§3.3.18.1).
 
 #### 3.3.18 Take the data with you
 

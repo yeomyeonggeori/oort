@@ -1,8 +1,11 @@
 import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Browser, Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser } from "@/testing/browserRig";
+import { waitForReactRender, waitForRectSettle } from "@/testing/waitForSettle";
 import type { ComettoClearHarness, ComettoClearScene } from "../../../measure/comettoClear.harness";
 
 // =============================================================================
@@ -11,14 +14,18 @@ import type { ComettoClearHarness, ComettoClearScene } from "../../../measure/co
 //   밟지 않는다      그려진 픽셀(모든 움직임의 모든 칸, 뛰어오른 꼭대기까지)이 바로 위 글의 글자 · 시각 · 말풍선 · 얼굴, 줄의 글자, 입력창 카드의
 //                    테두리와 겹치는 넓이가 0이다. 폭 넷 · 말풍선과 줄 보기 · 1:1과 채널 · 짧은 글과 줄 폭 글과 여러 줄 글.
 //                    위로 올려 읽는 동안에는 몸 뒤만 판 색으로 받친다: 글이 비치지 않고, 독의 판이 올라와 이동 알약을 자르지도 않는다.
-//   한 번만 말한다   1:1에서 일하는 동안 지금을 말하는 줄은 입력창 위 줄 하나이고, 화면 읽기가 듣는 말도 하나다. 내 글 아래에는 빈 자리도 없다.
+//   한 번만 말한다   1:1과 두 사람 · 에이전트의 대화(#8097)에서 일하는 동안 지금을 말하는 줄은 입력창 위 줄 하나이고, 화면 읽기가 듣는 말도 하나다. 내 글 아래에는 빈 자리도 없다.
 //   움직이지 않는다  위를 읽는 동안에도 맨 아래에서도, 시작 · 단계 바뀜에 읽던 글이 0px 움직인다. 끝날 때는 답과 함께 한 번이고 그 뒤로 0px다.
 //   오른쪽 끝        내 글의 실패 줄은 말풍선과 같은 오른쪽 끝에 서고, 채널의 부탁 카드는 폭을 그대로 받는다.
 // =============================================================================
 
 const WIDTHS = [1440, 1280, 900, 390] as const;
-const CACHE = `/tmp/oort-cometto-clear-vite-${process.pid}`;
+/** 답이 대화에 바로 서는 곳 둘: 에이전트와의 1:1, 두 사람과 에이전트(#8097). */
+const TALKS = ENGINES.flatMap((engine) => (["dm", "pair"] as const).map((room) => [engine, room] as const));
+const CACHE = `${tmpdir()}/oort-cometto-clear-vite-${process.pid}`;
 const engines = new Map<EngineName, Browser>();
+const contexts = new Map<EngineName, BrowserContext>();
+const warmed = new Set<EngineName>();
 let server: ViteDevServer | null = null;
 let url = "";
 
@@ -33,6 +40,15 @@ beforeAll(async () => {
       {
         name: "cometto-clear-browser-fixture",
         configureServer(vite) {
+          // 읽기 전용 시험 동안 모듈·자산을 브라우저 캐시에 유지해 반복 열기 비용을 없앤다.
+          vite.middlewares.use((req, res, next) => {
+            if (req.url && !req.url.startsWith("/__cometto-clear")) {
+              const origSetHeader = res.setHeader.bind(res);
+              res.setHeader = ((name: string, value: number | string | readonly string[]) =>
+                origSetHeader(name, name.toLowerCase() === "cache-control" ? "public, max-age=3600, immutable" : value)) as typeof res.setHeader;
+            }
+            next();
+          });
           vite.middlewares.use("/__cometto-clear", async (_req, res) => {
             res.setHeader("Content-Type", "text/html");
             res.end(
@@ -50,27 +66,45 @@ beforeAll(async () => {
   const address = server.httpServer!.address();
   if (address === null || typeof address === "string") throw new Error("port");
   url = `http://127.0.0.1:${address.port}/__cometto-clear`;
-  const playwright = await import("playwright");
-  for (const name of ENGINES) engines.set(name, await playwright[name].launch());
+  for (const name of ENGINES) {
+    const browser = await acquireBrowser(name);
+    engines.set(name, browser);
+    contexts.set(name, await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: "no-preference" }));
+  }
 }, 120_000);
 
 afterAll(async () => {
+  for (const context of contexts.values()) await context.close();
+  contexts.clear();
   for (const browser of engines.values()) await browser.close();
+  engines.clear();
   await server?.close();
   await rm(CACHE, { recursive: true, force: true });
 });
 
+const sprite = '[data-cometto-spot="talk"][data-on] .cometto-sprite';
+
 async function open(engine: EngineName, width: number): Promise<Page> {
-  const page = await engines.get(engine)!.newPage({ viewport: { width, height: 760 }, reducedMotion: "no-preference" });
+  const page = await contexts.get(engine)!.newPage();
+  await page.setViewportSize({ width, height: 760 });
   page.setDefaultTimeout(15_000);
-  await page.goto(url);
+  await page.goto(url, { timeout: warmed.has(engine) ? 15_000 : 60_000 });
   await page.waitForFunction(() => "comettoClear" in window && document.querySelector("[data-placed]") !== null, undefined, { timeout: 60_000 });
   await page.evaluate(() => document.fonts.ready);
+  // #8461: 대화가 선 뒤 첫 턴에서야 ComettoSpot이 재생기를 받는다. 엔진별 첫 문서에서만
+  // 실제 턴으로 재생기까지 세웠다가 내린다. 이후 장면의 15초 제한은 그대로 둔다.
+  if (!warmed.has(engine)) {
+    await run(page, "running");
+    await page.waitForSelector(sprite, { timeout: 60_000 });
+    await run(page, null);
+    await page.waitForSelector(sprite, { state: "detached" });
+    warmed.add(engine);
+  }
   return page;
 }
 
-/** 두 프레임을 기다린다: 목록이 재고 바닥에 붙는 데 한 번, 그리는 데 한 번이다. */
-const settle = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60)))));
+/** React 커밋과 프레임 그리기가 끝날 때까지 기다린다. */
+const settle = (page: Page) => waitForReactRender(page);
 const scene = async (page: Page, next: ComettoClearScene) => {
   await page.evaluate((to) => (window as never as Global).comettoClear.show(to), next);
   await page.waitForSelector("[data-placed]");
@@ -80,7 +114,7 @@ const run = async (page: Page, phase: Parameters<ComettoClearHarness["run"]>[0],
   await page.evaluate(([to, more]) => (window as never as Global).comettoClear.run(to, more), [phase, over] as const);
   await settle(page);
 };
-const standing = (page: Page) => page.waitForSelector('[data-cometto-spot="talk"][data-on] .cometto-sprite');
+const standing = (page: Page) => page.waitForSelector(sprite);
 const saying = (page: Page) => page.evaluate(() => (window as never as Global).comettoClear.saying());
 const aloud = (page: Page) => page.evaluate(() => (window as never as Global).comettoClear.aloud());
 
@@ -95,9 +129,11 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
         for (const layout of ["bubble", "row"] as const)
           for (const last of [1, width < 600 ? 14 : 34, 160])
             for (const answered of [false, true]) {
-              await scene(page, { room, layout, last, answered });
-              await standing(page);
               const where = [width, room, layout, last, answered].join(" ");
+              await scene(page, { room, layout, last, answered });
+              await standing(page).catch((cause: unknown) => {
+                throw new Error(`${where}: 코메토가 서지 않았다`, { cause });
+              });
               expect([where, await page.evaluate(() => (window as never as Global).comettoClear.trodden())]).toEqual([where, {}]);
             }
       }
@@ -119,7 +155,7 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     for (const phase of ["running", "failed"] as const) {
       await run(page, phase);
       await standing(page);
-      await page.waitForTimeout(400);
+      await waitForRectSettle(page, ".talk-pill-bottom");
       const at = await page.evaluate(() => (window as never as Global).comettoClear.behind());
       expect([phase, at.pill !== null && at.pill <= at.pane + 0.5]).toEqual([phase, true]);
       expect([phase, at.out <= 0.5]).toEqual([phase, true]);
@@ -127,52 +163,58 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
     await page.close();
   }, 60_000);
 
-  it.each(ENGINES)("%s: 1:1에서는 입력창 위 줄 하나가 한 번만 말하고, 읽던 글이 움직이지 않는다", async (engine) => {
-    for (const width of [1280, 390]) {
-      const page = await open(engine, width);
-      await run(page, null);
-      await scene(page, { room: "dm", layout: "bubble", last: 4 });
-      for (const up of [0, 260]) {
+  it.each(TALKS)("%s · %s: 입력창 위 줄 하나가 한 번만 말하고, 읽던 글이 움직이지 않는다", async (engine, room) => {
+    const page = await open(engine, 1280);
+    try {
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 760 });
         await run(page, null);
-        await page.evaluate((by) => {
-          const box = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]')!;
-          box.scrollTop = box.scrollHeight - box.clientHeight - by;
-        }, up);
-        await settle(page);
-        const tops = () => page.evaluate(() => (window as never as Global).comettoClear.tops());
-        const before = await tops();
-        const kept = async (what: string) => {
-          const now = await tops();
-          const moved = Object.entries(before).filter(([id, top]) => id in now && Math.abs(now[id]! - top) > 0.5).length;
-          expect([width, up, what, moved]).toEqual([width, up, what, 0]);
-        };
-        const words = await page.evaluate(() => [6, 9].map((each) => (window as never as Global).comettoClear.filler(each)));
-        for (const [phase, over] of [["queued", { turnsAhead: 2 }], ["queued", { turnsAhead: 1 }], ["running", {}], ["running", { latestStage: words[0] }], ["running", { latestStage: words[1] }]] as const) {
-          await run(page, phase, over as never);
-          await page.waitForSelector('[data-testid="composer-working-text"]');
-          await kept(`${phase} ${JSON.stringify(over).length}`);
-          expect(await saying(page)).toEqual(["composer-working-text"]);
-          expect(await aloud(page)).toHaveLength(1);
-          expect(await page.locator('[data-testid="request-thought-reserved"]').count()).toBe(0);
+        await scene(page, { room, layout: "bubble", last: 4 });
+        for (const up of [0, 260]) {
+          await run(page, null);
+          await page.evaluate((by) => {
+            const box = document.querySelector<HTMLElement>('[data-testid="timeline-virtuoso"]')!;
+            box.scrollTop = box.scrollHeight - box.clientHeight - by;
+          }, up);
+          await settle(page);
+          const tops = () => page.evaluate(() => (window as never as Global).comettoClear.tops());
+          const before = await tops();
+          const kept = async (what: string) => {
+            const now = await tops();
+            const moved = Object.entries(before).filter(([id, top]) => id in now && Math.abs(now[id]! - top) > 0.5).length;
+            expect([width, up, what, moved]).toEqual([width, up, what, 0]);
+          };
+          const words = await page.evaluate(() => [6, 9].map((each) => (window as never as Global).comettoClear.filler(each)));
+          for (const [phase, over] of [["queued", { turnsAhead: 2 }], ["queued", { turnsAhead: 1 }], ["running", {}], ["running", { latestStage: words[0] }], ["running", { latestStage: words[1] }]] as const) {
+            await run(page, phase, over as never);
+            await page.waitForSelector('[data-testid="composer-working-text"]');
+            await kept(`${phase} ${JSON.stringify(over).length}`);
+            expect(await saying(page)).toEqual(["composer-working-text"]);
+            expect(await aloud(page)).toHaveLength(1);
+            expect(await page.locator('[data-testid="request-thought-reserved"]').count()).toBe(0);
+          }
         }
       }
+    } finally {
       await page.close();
     }
   }, 120_000);
 
-  it.each(ENGINES)("%s: 끝나면 답과 함께 한 번 움직이고, 끝난 한 줄이 그 자리를 채운다", async (engine) => {
+  it.each(TALKS)("%s · %s: 끝나면 답과 함께 한 번 움직인다. 끝난 한 줄은 1:1에만 서고, 사람들의 대화에서는 선 답이 끝을 말한다", async (engine, room) => {
     const page = await open(engine, 1280);
-    await scene(page, { room: "dm", layout: "bubble", last: 4 });
+    await scene(page, { room, layout: "bubble", last: 4 });
     await run(page, "running");
     await standing(page);
-    await scene(page, { room: "dm", layout: "bubble", last: 4, answered: true });
+    await scene(page, { room, layout: "bubble", last: 4, answered: true });
     const tops = () => page.evaluate(() => (window as never as Global).comettoClear.tops());
     const landed = await tops();
     await run(page, "succeeded");
-    await page.waitForSelector('[data-testid="request-thought-line"]');
+    if (room === "dm") await page.waitForSelector('[data-testid="request-thought-line"]');
+    else await page.waitForSelector('[data-testid="composer-working-text"]', { state: "detached" });
     const after = await tops();
     for (const [id, top] of Object.entries(landed)) expect([id, Math.abs((after[id] ?? top) - top) <= 0.5]).toEqual([id, true]);
-    expect(await saying(page)).toEqual(["request-thought-line"]);
+    expect(await saying(page)).toEqual(room === "dm" ? ["request-thought-line"] : []);
+    expect(await page.locator('[data-testid="request-thought-line"], [data-testid="request-thought-reserved"]').count()).toBe(room === "dm" ? 1 : 0);
     // 끝은 늘 서 있는 입력창 위의 낭독 자리가 말한다(막 선 줄의 낭독은 놓치는 화면 읽기가 있다).
     expect(await aloud(page)).toHaveLength(1);
     expect(await page.locator('[data-testid="request-thought-slot"] [role="status"]').count()).toBe(0);
@@ -182,27 +224,31 @@ describe.skipIf(ENGINES.length === 0)("입력창 위의 코메토와 대화 (#81
   }, 60_000);
 
   it.each(ENGINES)("%s: 내 글의 실패 줄은 말풍선의 오른쪽 끝에 서고, 채널의 부탁 카드는 폭을 그대로 받는다", async (engine) => {
-    for (const width of [1280, 390]) {
-      const page = await open(engine, width);
-      await scene(page, { room: "dm", layout: "bubble", last: 4 });
-      await run(page, "failed");
-      const line = page.locator('[data-testid="run-exception"]');
-      await line.waitFor();
-      const ends = await line.evaluate((node) => {
-        const row = node.closest(".bubble-row")!;
-        const inner = document.createRange();
-        inner.selectNodeContents(node);
-        return { line: node.getBoundingClientRect().right, ink: inner.getBoundingClientRect().right, bubble: row.querySelector(".bubble-shape")!.getBoundingClientRect().right };
-      });
-      expect(Math.abs(ends.line - ends.bubble)).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(ends.ink - ends.bubble)).toBeLessThanOrEqual(1);
-      await scene(page, { room: "channel", layout: "bubble", last: 1 });
-      await run(page, "running");
-      const card = page.locator('[data-testid="request-card"]');
-      await card.waitFor();
-      const widths = await card.evaluate((node) => [node.getBoundingClientRect().width, node.closest("[data-row-body]")!.getBoundingClientRect().width]);
-      expect(widths[0]).toBeGreaterThan(240);
-      expect(widths[0]).toBeLessThanOrEqual(widths[1]! + 0.5);
+    const page = await open(engine, 1280);
+    try {
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 760 });
+        await scene(page, { room: "dm", layout: "bubble", last: 4 });
+        await run(page, "failed");
+        const line = page.locator('[data-testid="run-exception"]');
+        await line.waitFor();
+        const ends = await line.evaluate((node) => {
+          const row = node.closest(".bubble-row")!;
+          const inner = document.createRange();
+          inner.selectNodeContents(node);
+          return { line: node.getBoundingClientRect().right, ink: inner.getBoundingClientRect().right, bubble: row.querySelector(".bubble-shape")!.getBoundingClientRect().right };
+        });
+        expect(Math.abs(ends.line - ends.bubble)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(ends.ink - ends.bubble)).toBeLessThanOrEqual(1);
+        await scene(page, { room: "channel", layout: "bubble", last: 1 });
+        await run(page, "running");
+        const card = page.locator('[data-testid="request-card"]');
+        await card.waitFor();
+        const widths = await card.evaluate((node) => [node.getBoundingClientRect().width, node.closest("[data-row-body]")!.getBoundingClientRect().width]);
+        expect(widths[0]).toBeGreaterThan(240);
+        expect(widths[0]).toBeLessThanOrEqual(widths[1]! + 0.5);
+      }
+    } finally {
       await page.close();
     }
   }, 60_000);

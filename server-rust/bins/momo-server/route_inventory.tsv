@@ -24,10 +24,12 @@ DELETE	/v1/workspaces/{ws}/file-vault/originals/{original}	routes::file_collecti
 DELETE	/v1/workspaces/{ws}/github/subscriptions/{subscription}	routes::github_ingress::unsubscribe	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/dm-approvals/{channel}	routes::hosted_dm_approvals::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell	routes::hosted_agent_doorbell::unregister	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/wake-address	routes::agent_wake::end	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/invites/{invite}	routes::invites::revoke	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/members/me	routes::workspaces::leave	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::delete	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/members/me/avatar	routes::member_avatar::remove	auth::require_principal	-
+DELETE	/v1/workspaces/{ws}/members/me/blocks/{member}	routes::member_blocks::delete	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 DELETE	/v1/workspaces/{ws}/members/{member}	routes::member_lifecycle::remove	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/memory/items/{id}	routes::memory::forget_item	auth::require_principal	-
 DELETE	/v1/workspaces/{ws}/messages/{id}	routes::messages::delete_message	auth::require_principal	-
@@ -59,6 +61,7 @@ GET	/join/art/{file}	routes::join_page::art	-	-
 GET	/metrics	routes::metrics::metrics	-	-
 GET	/v1/agent-invites/{invite}	routes::agent_invites::instructions	routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/agent-media/config	routes::agent_media::config	-	-
+GET	/v1/agent-wake	routes::agent_wake::look	-	-
 GET	/v1/auth/device-link/{id}	routes::device_link::status	auth::require_principal	-
 GET	/v1/auth/devices	routes::device_link::list_devices	auth::require_principal	-
 GET	/v1/integrations/github/app	routes::github_app::get	auth::require_principal	-
@@ -118,6 +121,7 @@ GET	/v1/workspaces/{ws}/channels/{ch}/agents/{agent}/read-grant	routes::channels
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments	routes::attachments::list	auth::require_principal	member_write(rate_limit::MemberWrite::AttachmentList)
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/content	routes::attachments::content	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/poster	routes::attachment_media::poster	auth::require_principal	-
+GET	/v1/workspaces/{ws}/channels/{ch}/dm-agents	routes::dm_agent_answers::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/file-collections	routes::file_collections::list_channel_collections	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/file-policy	routes::file_collections::get_channel_file_policy	auth::require_principal	-
 GET	/v1/workspaces/{ws}/channels/{ch}/files	routes::file_collections::list_channel_files	auth::require_principal	-
@@ -175,6 +179,7 @@ GET	/v1/workspaces/{ws}/invites/{invite}	routes::invites::get_one	auth::require_
 GET	/v1/workspaces/{ws}/members	routes::roster::roster	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/app-runtimes	routes::app_runtimes::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::get	auth::require_principal	-
+GET	/v1/workspaces/{ws}/members/me/blocks	routes::member_blocks::list	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 GET	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/personal-external-registration	routes::hosted_agent_connections::personal_registration	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::get	auth::require_principal	-
@@ -357,6 +362,8 @@ POST	/v1/workspaces/{ws}/channels/{ch}/archive	routes::channels::archive	auth::r
 POST	/v1/workspaces/{ws}/channels/{ch}/attachments/uploads	routes::attachments::create_upload	auth::require_principal	member_write(rate_limit::MemberWrite::UploadStart)
 POST	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/complete	routes::attachments::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/availability	routes::ephemeral::availability	auth::require_principal	-
+POST	/v1/workspaces/{ws}/channels/{ch}/dm-agent-requests/{admission}/again	routes::dm_agent_calls::again	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/channels/{ch}/dm-agents	routes::dm_agent_calls::call	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
 POST	/v1/workspaces/{ws}/channels/{ch}/huddles	routes::huddles::start	auth::require_principal	member_write(rate_limit::MemberWrite::HuddleStart)
 POST	/v1/workspaces/{ws}/channels/{ch}/members	routes::channels::add_member	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/members/me	routes::channels::join_channel	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelJoin)
@@ -520,6 +527,8 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out	routes::a
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery	routes::agent_team_memory_grants::put_teammate_device_delivery	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/media	routes::attachment_media::set_media	auth::require_principal	member_write(rate_limit::MemberWrite::MediaWrite)
 PUT	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker	routes::dm_speaker::choose	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
+PUT	/v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode	routes::dm_agent_answers::choose	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
 PUT	/v1/workspaces/{ws}/channels/{ch}/dm-leave	routes::dm_leave::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/messages/{root}/follow	routes::thread_follow::follow	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/messages/{root}/read	routes::thread_follow::mark_read	auth::require_principal	-
@@ -535,6 +544,7 @@ PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/dm-approvals/{chan
 PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell	routes::hosted_agent_doorbell::register	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/inbox/{item}/read	routes::inbox::read_item	auth::require_principal	dev_credential::dev_path_only_gate
 PUT	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::put	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/members/me/blocks/{member}	routes::member_blocks::put	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 PUT	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/members/me/sidebar-prefs	routes::sidebar_prefs::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/messages/{id}/pin	routes::messages::pin_message	auth::require_principal	-

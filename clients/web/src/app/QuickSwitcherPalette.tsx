@@ -40,7 +40,9 @@ import { useSession } from "@/app/session";
 import { useArchivedChannels } from "@/features/channels/useChannelArchive";
 import {
   channelLabelParts,
+  dmAgentNote,
   dmPeer,
+  labelSpoken,
   memberFor,
   useChannels,
   useDirectory,
@@ -885,7 +887,9 @@ export function QuickSwitcherPalette({
             {formatMessage("channels.browse.title")}
           </Command.Item>
         )}
-        {channelRows.map((channel) => (
+        {channelRows.map((channel) => {
+          const label = channelLabelParts(formatMessage, channel, directory, session.member.id);
+          return (
           <Command.Item role="option"
             key={channel.id}
             value={`${channel.name ?? ""} ${channel.id}`}
@@ -897,9 +901,10 @@ export function QuickSwitcherPalette({
             ) : (
               <Hash className="size-4 opacity-70" />
             )}
-            {channel.name ?? formatMessage("workspace.directory.unnamedChannel")}
+            {label.text}
           </Command.Item>
-        ))}
+          );
+        })}
       </Command.Group>
 
       {canBrowse && typed.trim() !== "" && notJoinedPublic.length > 0 && (
@@ -936,22 +941,43 @@ export function QuickSwitcherPalette({
               directory,
               session.member.id
             );
+            const spoken = labelSpoken(formatMessage, label, directory);
+            const agentNote = dmAgentNote(
+              formatMessage,
+              channel,
+              groups.dms,
+              directory,
+              session.member.id
+            );
+            const rowNote =
+              label.handle && agentNote
+                ? `${label.handle} · ${agentNote}`
+                : (label.handle ?? agentNote);
+            const hasSpoken = label.agents !== undefined;
             return (
               <Command.Item role="option"
                 key={channel.id}
-                value={`${label.text} ${label.handle ?? ""} ${channel.id}`}
+                // 함께 있는 에이전트의 이름으로도 찾아진다. 이름은 낭독에만 남는다(#8126).
+                value={`${spoken} ${channel.id}`}
                 className={itemClass}
                 data-testid="switcher-dm"
                 data-channel-id={channel.id}
                 onSelect={() => go(`/c/${channel.id}`)}
               >
-                <MessageSquare className="size-4 opacity-70" />
-                <span className={label.isAgent ? "text-agent" : undefined}>
+                <MessageSquare className="size-4 shrink-0 opacity-70" />
+                {hasSpoken && <span className="sr-only">{spoken}</span>}
+                <span
+                  aria-hidden={hasSpoken ? true : undefined}
+                  className={label.isAgent ? "text-agent" : undefined}
+                >
                   {label.text}
                 </span>
-                {label.handle && (
-                  <span className="text-meta text-ink-muted">
-                    {label.handle}
+                {rowNote && (
+                  <span
+                    aria-hidden={hasSpoken ? true : undefined}
+                    className="text-meta text-ink-muted"
+                  >
+                    {rowNote}
                   </span>
                 )}
               </Command.Item>

@@ -60,7 +60,7 @@ use momo_agent::{
     CODE_CHANNEL_ARCHIVED, CODE_CLASSIFICATION_PENDING, CODE_PERSONAL_AGENT_DIRECT_GRANT_FORBIDDEN,
     CODE_READ_GRANT_ALREADY_EXISTS, CODE_READ_TIER_UPGRADE_NOT_ALLOWED,
 };
-use momo_auth::Principal;
+use momo_auth::{lock_live_hosted_connection_in_tx, Principal, PrincipalKind};
 use momo_db::sqlx::{self, Row};
 use momo_messaging::{
     active_expression_name_in_tx, active_workspace_role, add_channel_member_in_tx,
@@ -93,9 +93,10 @@ use crate::dto::{
     UpdateNotificationPrefRequest, WorkspaceChannelsResponse,
 };
 use crate::error::ApiError;
+use crate::routes::hosted_seat_approval::{self, Seat, SeatApproval, Seating};
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
-    DbRejectable,
+    agent_tenant_tx, audit_via_token_id, once_more_if_deadlocked, path_uuid, require_human,
+    settle_db, workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -1448,6 +1449,12 @@ fn parse_read_tier_param(raw: &str) -> Result<ChannelReadTier, ApiError> {
 /// When `readTier` is omitted, behavior is unchanged: workspace owner/admin
 /// adds any active member (human or agent) with 0 read-grant rows.
 ///
+/// Either way, seating a team's outside agent by somebody who could approve the
+/// 「이 채널에서 쓰기」 card of its first call here **is** that approval (ADR-0162 증보 20
+/// SY2, #8092): the same transaction approves the channel for its connection, and
+/// `hostedApproval` says so — or says why the seat approved nothing.
+/// See [`super::hosted_seat_approval`].
+///
 /// When `readTier` is supplied:
 /// * Requires a person's full app session and `state.channel_access_layer_enabled`.
 /// * Requires both direct-add authority (workspace owner/admin) and approval
@@ -1477,6 +1484,21 @@ pub async fn add_member(
         None => None,
     };
     let member_id = request.member_id;
+    let via_token_id = audit_via_token_id(&principal);
+    let seating = Seating {
+        seat: Seat {
+            workspace_id,
+            channel_id,
+            agent_member_id: member_id,
+            actor_member_id: principal.member_id,
+            via_token_id,
+        },
+        as_guest: role == "guest",
+        full_session: principal.kind == PrincipalKind::Human && full.is_some(),
+        door_open: state.agent_port.config.hosted_delivery_enabled
+            && state.mentions.hosted_inplace_grant_enabled,
+        access_layer_enabled: state.channel_access_layer_enabled,
+    };
 
     if chosen_tier.is_some() {
         require_channel_read_grant_session(&principal, full)?;
@@ -1489,9 +1511,12 @@ pub async fn add_member(
         }
     }
 
-    let via_token_id = audit_via_token_id(&principal);
-
-    let outcome: DbRejectable<(ChannelMembership, Option<AgentChannelReadGrant>)> =
+    type Seated = (
+        ChannelMembership,
+        Option<AgentChannelReadGrant>,
+        SeatApproval,
+    );
+    let outcome: DbRejectable<Seated> = once_more_if_deadlocked(|| {
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 let Some(tier) = chosen_tier else {
@@ -1506,22 +1531,21 @@ pub async fn add_member(
                             "workspace owner or admin role required",
                         )));
                     }
-                    return match add_channel_member_in_tx(
-                        conn,
-                        workspace_id,
-                        channel_id,
-                        member_id,
-                        role,
-                    )
-                    .await?
-                    {
-                        Some(membership) => Ok(Ok((membership, None))),
-                        None => Ok(Err(ApiError::not_found("channel or member not found"))),
+                    let held = hosted_seat_approval::hold_in_tx(conn, &seating).await?;
+                    let Some(membership) =
+                        add_channel_member_in_tx(conn, workspace_id, channel_id, member_id, role)
+                            .await?
+                    else {
+                        return Ok(Err(ApiError::not_found("channel or member not found")));
                     };
+                    let approval =
+                        hosted_seat_approval::settle_in_tx(conn, &seating, held, false).await?;
+                    return Ok(Ok((membership, None, approval)));
                 };
 
                 // R30 direct add with initial read-tier grant.
-                // Lock order: workspace_membership -> channel -> member/agent -> grant.
+                // Lock order: workspace_membership -> channel -> hosted connection
+                // -> member/agent -> grant.
                 let Some(ws_role_raw) = momo_auth::active_workspace_role_for_update(
                     conn,
                     workspace_id,
@@ -1611,6 +1635,7 @@ pub async fn add_member(
                     )));
                 }
 
+                let held = hosted_seat_approval::hold_in_tx(conn, &seating).await?;
                 let target_row = sqlx::query(
                     "SELECT m.kind::text AS kind, \
                             a.classification, \
@@ -1742,15 +1767,29 @@ pub async fn add_member(
                 )
                 .await?;
 
-                Ok(Ok((membership, Some(grant))))
+                // The tier chosen above is the one the answer and the audit row say.
+                let approval =
+                    hosted_seat_approval::settle_in_tx(conn, &seating, held, false).await?;
+                Ok(Ok((membership, Some(grant), approval)))
             })
         })
-        .await;
+    })
+    .await;
 
-    let (membership, read_grant) = settle_db("channels.add_member", outcome)?;
+    let (membership, read_grant, mut approval) = settle_db("channels.add_member", outcome)?;
+    if let SeatApproval::CardWaits {
+        approval_id,
+        read_tier,
+    } = approval
+    {
+        approval =
+            hosted_seat_approval::settle_waiting_card(&state, seating, approval_id, read_tier)
+                .await;
+    }
     Ok(Json(ChannelMembershipResponse {
         membership: membership_dto(&membership),
         read_grant: read_grant.as_ref().map(channel_read_grant_dto),
+        hosted_approval: approval.dto(),
     }))
 }
 
@@ -2365,6 +2404,9 @@ pub async fn revoke_agent_read_grant(
 /// visible system line, while leaving a channel is silent and local. Both exist
 /// because they are different statements to the team.
 ///
+/// An outside agent's approval for this channel ends with its seat (ADR-0162 증보 20 SY4,
+/// #8092): the next seat here is asked for again.
+///
 /// 404 — not 204 — when there is no live membership: "already gone" and "you
 /// named the wrong channel" must not look identical to the caller.
 pub async fn remove_member(
@@ -2376,8 +2418,10 @@ pub async fn remove_member(
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let member_id = path_uuid(&member, "invalid member id")?;
     let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
+    let message_refs_enabled = state.message_refs_enabled;
+    let via_token_id = audit_via_token_id(&principal);
 
-    let outcome: DbRejectable<ChannelMembership> =
+    let outcome: DbRejectable<ChannelMembership> = once_more_if_deadlocked(|| {
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 // 1. Refuse unauthorized callers before taking the workspace membership lock.
@@ -2403,9 +2447,70 @@ pub async fn remove_member(
                         "workspace owner or admin role required",
                     )));
                 }
+                // 3. A result or a stop takes its run before the counter, then the hosted
+                // connection and membership. Keep that order while the seat is still live.
+                let agent: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2 AND kind = 'agent')",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                if agent {
+                    super::agent_runs::lock_seat_runs_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        channel_id,
+                        true,
+                    )
+                    .await?;
+                    momo_messaging::lock_channel_counter_in_tx(conn, channel_id).await?;
+                }
+                let connection =
+                    lock_live_hosted_connection_in_tx(conn, workspace_id, member_id).await?;
+                if agent {
+                    // A refusal commits, so prove and lock the exact removable seat before
+                    // writing anything. The hosted stop reference still needs this seat.
+                    let seated = sqlx::query(
+                        "SELECT 1 FROM membership ms JOIN channel c ON c.workspace_id = ms.workspace_id AND c.id = ms.channel_id \
+                          WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.member_id = $3 AND ms.left_at IS NULL \
+                            AND c.kind IN ('public','private') AND c.archived_at IS NULL \
+                          FOR SHARE OF c FOR UPDATE OF ms",
+                    )
+                    .bind(workspace_id)
+                    .bind(channel_id)
+                    .bind(member_id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+                    if seated.is_none() {
+                        return Ok(Err(ApiError::not_found("active channel membership not found")));
+                    }
+                    super::agent_runs::cancel_agent_runs_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        Some(channel_id),
+                        true,
+                        principal.member_id,
+                        message_refs_enabled,
+                    )
+                    .await?;
+                }
                 match remove_channel_member_in_tx(conn, workspace_id, channel_id, member_id).await?
                 {
                     Some(membership) => {
+                        if let Some(connection) = &connection {
+                            let seat = Seat {
+                                workspace_id,
+                                channel_id,
+                                agent_member_id: member_id,
+                                actor_member_id: principal.member_id,
+                                via_token_id,
+                            };
+                            hosted_seat_approval::end_with_seat_in_tx(conn, &seat, connection)
+                                .await?;
+                        }
                         // ADR-0229 D3 · R28 (#7437): revoking any live channel read grant on
                         // removal keeps re-joining without a tier from reviving an earlier grant
                         // and lets a subsequent direct-add with a chosen tier succeed.
@@ -2441,7 +2546,7 @@ pub async fn remove_member(
                             member_id,
                             momo_webhook::AssigneePauseReason::ChannelLeft,
                             principal.member_id,
-                            audit_via_token_id(&principal),
+                            via_token_id,
                         )
                         .await?;
                         momo_webhook::reconcile_subscriptions_after_admin_loss_in_tx(
@@ -2468,13 +2573,15 @@ pub async fn remove_member(
                 }
             })
         })
-        .await;
+    })
+    .await;
 
     let membership =
         super::work_item_handoffs::settle_work_item_db("channels.remove_member", outcome)?;
     Ok(Json(ChannelMembershipResponse {
         membership: membership_dto(&membership),
         read_grant: None,
+        hosted_approval: None,
     }))
 }
 
@@ -2823,11 +2930,12 @@ mod tests {
         let json = serde_json::to_value(ChannelMembershipResponse {
             membership: membership_dto(&membership),
             read_grant: None,
+            hosted_approval: None,
         })
         .expect("serialize");
         assert!(
-            json.get("readGrant").is_none(),
-            "membership-only responses omit readGrant for wire parity"
+            json.get("readGrant").is_none() && json.get("hostedApproval").is_none(),
+            "membership-only responses omit readGrant and hostedApproval for wire parity"
         );
         assert_eq!(
             json["membership"]["memberId"],

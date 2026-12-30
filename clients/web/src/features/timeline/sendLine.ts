@@ -184,10 +184,9 @@ function sameSessionAs(stamp: ReturnType<typeof sessionStamp>): boolean {
   return now.member === stamp.member && now.server === stamp.server;
 }
 
-/** 행이 든 선택을 요청으로 옮긴다. 다시 보낼 때도 같은 요청이다(첨부 id · 인용 · 라우팅 · 링크 미리보기 끄기). */
+/** 행이 든 선택을 요청으로 옮긴다. 다시 보낼 때도 같은 요청이다(첨부 id · 인용 · 링크 미리보기 끄기). */
 function sendOptions(row: PendingMessage): SendMessageOptions {
   return {
-    ...(row.routing ? { routing: row.routing } : {}),
     ...(row.replyToId === undefined ? {} : { replyToId: row.replyToId }),
     // ADR-0151 - 재시도가 같은 파일들을 다시 묶는다(같은 멱등 열쇠의 재전송은 첫 요청이 만든 메시지를 그대로 돌려준다).
     ...(row.attachments === undefined || row.attachments.length === 0

@@ -1152,6 +1152,25 @@ BEGIN
   IF to_regclass('public.work_permission_request') IS NOT NULL THEN
     GRANT SELECT (workspace_id,status,expires_at) ON work_permission_request TO momo_notifier;
   END IF;
+  -- #8126 (ADR-0186 R-f, ADR-0204 D7): eligible_spawn_defaults_in_tx checks the
+  -- tool's launch command and arguments before notifying anyone about a default host.
+  -- Only these columns are read. Guarded by prod_role_conformance_pg::
+  -- an_approval_audience_is_judged_as_the_production_notifier_role.
+  IF to_regclass('public.work_tool_profile') IS NOT NULL THEN
+    GRANT SELECT (workspace_id,tool_key,launch_template) ON work_tool_profile TO momo_notifier;
+  END IF;
+  -- #8126 (ADR-0186 R-f, ADR-0204 D7): the approval audience checks the official
+  -- install policy and digest, the proposer's pause state and the expression add policy.
+  -- prod_role_conformance_pg exercises all three as momo_notifier.
+  IF to_regclass('public.plugin_registry') IS NOT NULL THEN
+    GRANT SELECT (plugin_id,manifest,official,revoked_at,manifest_digest) ON plugin_registry TO momo_notifier;
+  END IF;
+  IF to_regclass('public.agent_profile') IS NOT NULL THEN
+    GRANT SELECT (workspace_id,agent_member_id,paused) ON agent_profile TO momo_notifier;
+  END IF;
+  IF to_regclass('public.expression_catalog') IS NOT NULL THEN
+    GRANT SELECT (workspace_id,add_policy) ON expression_catalog TO momo_notifier;
+  END IF;
   IF to_regclass('public.work_host') IS NOT NULL THEN
     GRANT SELECT, UPDATE ON TABLE work_host TO momo_notifier;
   END IF;
@@ -2953,6 +2972,39 @@ BEGIN
   END LOOP;
 END $$;
 -- END registration-switch-definer-lockdown
+
+-- BEGIN notifier-initiative-switches-lockdown (#8126, ADR-0186 R-f, ADR-0200 E7).
+-- Same tenant-bound owner as the registration switch. Only the notifier may ask.
+DO $$
+DECLARE
+  f constant text := 'public.notifier_initiative_switches(uuid)';
+  r text;
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner
+     WHERE p.oid = to_regprocedure(f) AND p.prosecdef
+       AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+       AND o.rolname = 'momo_registration_switch_definer'
+       AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION 'unsafe notifier initiative switch reader';
+  END IF;
+  REVOKE ALL ON FUNCTION public.notifier_initiative_switches(uuid) FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_notifier' THEN
+      GRANT EXECUTE ON FUNCTION public.notifier_initiative_switches(uuid) TO momo_notifier;
+    END IF;
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_notifier') THEN
+      RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END notifier-initiative-switches-lockdown
 
 -- BEGIN model-key-ledger-unknown-close-lockdown (#7252; ADR-0147 증보 2026-12-02 D2 5 · 6 로18 ④).
 -- Identical in the model_key_ledger_unknown_close migration, infra/rust/sql/bootstrap_roles.sql and
@@ -4912,5 +4964,264 @@ BEGIN
   END LOOP;
 END $$;
 -- END moderation-lockdown
+
+-- BEGIN dm-agent-answer-mode-lockdown (#8097; ADR-0217 증보 2026-12-28). Identical in 347_dm_agent_answer_mode.sql,
+-- bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers. When an agent answers in
+-- a conversation is said by a person who sits in it, through the api: momo_app reads it, writes it and changes it (SELECT,
+-- INSERT, UPDATE). Nobody deletes a row (the cascades that clear one run as the table owner), and nobody else holds anything,
+-- PUBLIC included. Idempotent and order-proof (a pass before the table or the roles exist finishes what it can, the pass
+-- after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'dm_agent_answer_mode';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END dm-agent-answer-mode-lockdown
+
+DO $$
+BEGIN
+  IF to_regprocedure('public.dm_listen_has_model(uuid,boolean)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION public.dm_listen_has_model(uuid, boolean) TO momo_app;
+  END IF;
+END
+$$;
+
+-- BEGIN dm-speaker-lockdown (#8097; ADR-0217 증보 3). Identical in 348_dm_listen.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. Which agent answers in a conversation without being
+-- called is said by a person who sits in it, through the api: momo_app reads it, writes it and changes it (SELECT, INSERT,
+-- UPDATE). momo_worker only reads it (SELECT). Nobody deletes a row (the cascades that clear one run as the table
+-- owner), and nobody else holds anything, PUBLIC included. Idempotent and order-proof (a pass before the table or the roles
+-- exist finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'dm_speaker';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN r = 'momo_worker' THEN ARRAY['SELECT']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END dm-speaker-lockdown
+
+-- BEGIN dm-listen-due-lockdown (#8097; ADR-0217 증보 3). Identical in 348_dm_listen.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. That a conversation has something to be asked
+-- about is written in the transaction of the message that says so: momo_app adds the row and moves its time (SELECT, INSERT,
+-- UPDATE). momo_worker takes the row when it is time: it locks it (UPDATE is what FOR UPDATE asks for) and deletes it
+-- (SELECT, UPDATE, DELETE), and makes none. Nobody else holds anything, PUBLIC included. Idempotent and order-proof (a pass
+-- before the table or the roles exist finishes what it can, the pass after lands the rest), and it fails loudly if the
+-- result is not what is written here.
+DO $$
+DECLARE
+  t text := 'dm_listen_due';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN r = 'momo_worker' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END dm-listen-due-lockdown
+
+-- BEGIN member-block-lockdown (#8175; ADR-0241 section 5). Identical in 340_member_block.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. Who keeps away from whom is told to nobody but the
+-- person who said so, and the BYPASSRLS roles skip RLS, so what each of the ten runtime roles may do is written here in full.
+-- momo_app reads, adds and removes a person's own rows under a policy that binds them, and never rewrites one. The three roles
+-- that write messages ask one question about one room and get yes or no; only momo_app asks the one before a group is made.
+-- The functions belong to a NOLOGIN NOBYPASSRLS role that reads the ids of the pairs of one workspace. dm_blocked must stay
+-- VOLATILE: only then does it read again after it waited. Idempotent and order-proof (a pass before the table, a function or
+-- the roles exist finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is
+-- written here.
+DO $$
+DECLARE
+  asked_by_writers text := 'momo_block_private.dm_blocked(uuid, uuid)';
+  asked_by_app text := 'momo_block_private.blocked_with_any(uuid, uuid, uuid[])';
+  inner_functions text[] := ARRAY[
+    'momo_block_private.pair_key(uuid, uuid, uuid)',
+    'momo_block_private.member_block_guard()'
+  ];
+  f text;
+  r text;
+  p text;
+  may boolean;
+BEGIN
+  IF to_regclass('public.member_block') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.member_block FROM PUBLIC;
+  REVOKE ALL ON SCHEMA momo_block_private FROM PUBLIC;
+  FOREACH f IN ARRAY inner_functions || asked_by_writers || asked_by_app LOOP
+    CONTINUE WHEN to_regprocedure(f) IS NULL;
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    IF NOT EXISTS (
+         SELECT 1 FROM pg_proc q JOIN pg_roles o ON o.oid = q.proowner
+          WHERE q.oid = to_regprocedure(f) AND o.rolname = 'momo_block_definer'
+            AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+       ) THEN
+      RAISE EXCEPTION '% must be owned by its own NOLOGIN NOSUPERUSER NOBYPASSRLS role', f;
+    END IF;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_proc q WHERE q.oid = to_regprocedure(asked_by_writers) AND q.provolatile <> 'v') THEN
+    RAISE EXCEPTION '% must be VOLATILE: it reads after it waited for a lock', asked_by_writers;
+  END IF;
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    IF pg_has_role(r, 'momo_block_definer', 'MEMBER') THEN
+      RAISE EXCEPTION 'runtime role % must not be a member of momo_block_definer', r;
+    END IF;
+    EXECUTE format('REVOKE ALL ON TABLE public.member_block FROM %I', r);
+    EXECUTE format('REVOKE ALL ON SCHEMA momo_block_private FROM %I', r);
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, DELETE ON TABLE public.member_block TO momo_app;
+    END IF;
+    IF r IN ('momo_app', 'momo_worker', 'momo_notifier') THEN
+      EXECUTE format('GRANT USAGE ON SCHEMA momo_block_private TO %I', r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.member_block', p)
+         IS DISTINCT FROM (r = 'momo_app' AND p IN ('SELECT', 'INSERT', 'DELETE')) THEN
+        RAISE EXCEPTION 'role % does not hold exactly what is written here: % on member_block', r, p;
+      END IF;
+    END LOOP;
+    IF has_any_column_privilege(r, 'public.member_block', 'UPDATE, REFERENCES')
+       OR has_any_column_privilege(r, 'public.member_block', 'SELECT, INSERT') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION 'role % does not hold exactly what is written here: columns of member_block', r;
+    END IF;
+    IF has_schema_privilege(r, 'momo_block_private', 'USAGE')
+       IS DISTINCT FROM (r IN ('momo_app', 'momo_worker', 'momo_notifier'))
+       OR has_schema_privilege(r, 'momo_block_private', 'CREATE') THEN
+      RAISE EXCEPTION 'role % does not hold exactly what is written here: schema momo_block_private', r;
+    END IF;
+    FOREACH f IN ARRAY inner_functions || asked_by_writers || asked_by_app LOOP
+      CONTINUE WHEN to_regprocedure(f) IS NULL;
+      may := CASE f WHEN asked_by_writers THEN r IN ('momo_app', 'momo_worker', 'momo_notifier')
+                    WHEN asked_by_app THEN r = 'momo_app'
+                    ELSE false END;
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF may THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM may THEN
+        RAISE EXCEPTION 'role % does not hold exactly what is written here: running %', r, f;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END member-block-lockdown
+
+-- BEGIN hosted-agent-wake-lockdown (#8092; ADR-0162 증보 22 「저장」). Identical in the migration that makes the table,
+-- bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers.
+-- Only the api (momo_app, RLS-bound) reads, makes and updates the wake addresses. It deletes none: an ended row answers for
+-- as long as its connection stands, and goes with it (the cascade runs as the table owner). PUBLIC and every other runtime
+-- role hold nothing. Idempotent and order-proof.
+DO $$
+DECLARE
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.hosted_agent_wake_address') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.hosted_agent_wake_address FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE'] ELSE ARRAY[]::text[] END;
+    EXECUTE format('REVOKE ALL ON TABLE public.hosted_agent_wake_address FROM %I', r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.hosted_agent_wake_address TO %I', array_to_string(allowed, ', '), r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.hosted_agent_wake_address', p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on hosted_agent_wake_address',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p;
+      END IF;
+    END LOOP;
+    IF NOT ('SELECT' = ANY (allowed))
+       AND has_any_column_privilege(r, 'public.hosted_agent_wake_address', 'SELECT, INSERT, UPDATE, REFERENCES') THEN
+      RAISE EXCEPTION 'role % must hold no column of hosted_agent_wake_address', r;
+    END IF;
+  END LOOP;
+END $$;
+-- END hosted-agent-wake-lockdown
 
 COMMIT;

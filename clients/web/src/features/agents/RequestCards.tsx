@@ -30,19 +30,18 @@ import { InboxApprovalActions } from "@/features/inbox/InboxApprovalActions";
 import { useInvalidateApprovals } from "@/features/inbox/useInbox";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { useSettledApproval } from "@/features/timeline/settledApprovals";
-import { closestToolbarScrollContainer } from "@/features/timeline/hoverToolbarModel";
-import { readTalkInsets, talkSpaces } from "@/features/timeline/talkInsets";
 import { useExpiryNow } from "@/features/timeline/useExpiryNow";
 import { memberFor, memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { nudgeRunProgress } from "./agentRunProgressStore";
-import { RequestCardAsks, setRequestCardVisible, standRequestCard } from "./requestCardStore";
+import { RequestCardAsks, standRequestCard } from "./requestCardStore";
 import { RespondingDots } from "./RespondingIndicator";
 import { StopRunControl } from "./StopRunControl";
 import { useChannelAsks } from "./useChannelAsks";
 import { useFits } from "./useFits";
 import { useRerenderAt } from "./useRerenderAt";
 import { useMayActOnRequest, useNudgeFreshSend, useRunException } from "./useRunException";
+import { useReportVisible } from "./useReportVisible";
 import { WakeAgentButton } from "./WakeAgentButton";
 import { openWorkPanel } from "./workLogStore";
 
@@ -105,43 +104,6 @@ function stopWording(formatMessage: ReturnType<typeof useFormatMessage>): Cancel
     },
     regionName: action,
   };
-}
-
-/** 이 장이 화면에 다 보이는 동안 입력창 위 줄이 비켜 준다. */
-function useReportVisible(runId: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = ref.current;
-    if (node === null || typeof IntersectionObserver === "undefined") return;
-    const scroller = closestToolbarScrollContainer(node);
-    let observer: IntersectionObserver | null = null;
-    let seen = "";
-    // 떠 있는 머리와 입력칸 뒤에 걸친 장은 다 보이는 것이 아니다. 덮인 높이가 바뀌면 다시 건다(`talkInsets.ts`).
-    const watch = () => {
-      const { top, bottom } = scroller === null ? { top: 0, bottom: 0 } : readTalkInsets(scroller);
-      const rootMargin = `-${top}px 0px -${bottom}px 0px`;
-      if (rootMargin === seen) return;
-      seen = rootMargin;
-      observer?.disconnect();
-      observer = new IntersectionObserver(
-        (entries) => {
-          const last = entries[entries.length - 1];
-          if (last !== undefined) setRequestCardVisible(runId, last.intersectionRatio >= 0.99);
-        },
-        { root: scroller, rootMargin, threshold: [0, 0.99, 1] }
-      );
-      observer.observe(node);
-    };
-    watch();
-    const sizes = scroller === null || typeof ResizeObserver === "undefined" ? null : new ResizeObserver(watch);
-    if (scroller !== null) for (const space of talkSpaces(scroller)) sizes?.observe(space);
-    return () => {
-      sizes?.disconnect();
-      observer?.disconnect();
-      setRequestCardVisible(runId, false);
-    };
-  }, [runId]);
-  return ref;
 }
 
 function CardAskActions({
@@ -227,7 +189,8 @@ function RequestCard({
   const blockedLine = useApprovalBlockedLine();
   const openAgentProfile = useContext(OpenAgentProfileContext);
   const invalidateApprovals = useInvalidateApprovals();
-  const rootRef = useReportVisible(run.id);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useReportVisible(rootRef, run.id);
   const openRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -463,7 +426,7 @@ function RequestCardSlot({
       mayAct={mayAct}
       wake={
         offers("wake") && liveness !== null && liveness !== undefined ? (
-          <WakeAgentButton agentId={run.agentMemberId} state={liveness.state} className="request-card-wake" />
+          <WakeAgentButton agentId={run.agentMemberId} state={liveness.state} wake={liveness.wake} className="request-card-wake" />
         ) : null
       }
       settingsOffered={offers("settings")}
