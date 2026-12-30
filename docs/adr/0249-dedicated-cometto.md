@@ -1,10 +1,12 @@
 # ADR-0249: 한 가지 일이나 프로젝트를 맡는 전용 코메토
 
 - Status: **Accepted** (2026-12-30)
+- 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — 3절·D4·6절·8절 R2·R5의 첫 단계 뒤 직접 부른 전용에 본인 연결과 A의 미리 허락을 열어요. 자식은 제외하고 프로젝트 자료·전용 기억과 앱은 어느 순서로도 섞지 않아요.
 - Date: 2026-12-30
 - Issue: [#8097](https://github.com/yeomyeonggeori/oort/issues/8097)
 - 채택 근거는 owner의 제품 결정과 독립 보안 설계 검토 통과예요.
 - 첫째 단계의 구현과 검증은 별도예요(`runtime-unverified`). 단계별 범위는 8절, 함께 고친 결정은 9절에 있어요.
+- 증보 포인터(2026-12-30, `#8091`, **Proposed**): [ADR-0250](0250-project-running-tools-and-records.md) D12에서 3절 · D6 · 6절의 둘째 단계에 주인이 고른 기록 한 건을 읽고 재개 뒤에도 기억과 바깥 전달을 닫자고 제안해요.
 
 ## 1. 누구에게 어떻게 맡기나요
 
