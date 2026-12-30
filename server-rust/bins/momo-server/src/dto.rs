@@ -7526,6 +7526,9 @@ pub struct ApprovalDto {
     /// (`momo_agent::actions::is_reversible`). Absent is "not known", never "no".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_reversible: Option<bool>,
+    /// Only an invitation without a message to answer (ADR-0217 supplement 2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admission_only: Option<bool>,
     /// ADR-0186 v6 R-f, where it lives: the approval's channel is a DM.
     pub is_direct: bool,
     /// ADR-0186 v6 R-f, where it lives: the thread the approval card sits in.
@@ -8815,6 +8818,7 @@ mod tests {
             decision_mode: "open",
             can_decide: false,
             is_reversible: Some(true),
+            admission_only: Some(true),
             is_direct: true,
             root_id: Some("t".into()),
             result: Some(ApprovalResultDto { line: "l".into() }),
@@ -8856,6 +8860,7 @@ mod tests {
             decision_mode: "inline",
             can_decide: true,
             is_reversible: None,
+            admission_only: None,
             is_direct: false,
             root_id: None,
             result: None,
@@ -8968,6 +8973,7 @@ mod tests {
             decision_mode: "inline",
             can_decide: true,
             is_reversible: Some(true),
+            admission_only: Some(true),
             is_direct: false,
             root_id: Some("t".into()),
             result: Some(ApprovalResultDto { line: "l".into() }),
@@ -8984,6 +8990,7 @@ mod tests {
             keys,
             vec![
                 "actionType",
+                "admissionOnly",
                 "canDecide",
                 "channelId",
                 "createdAtMs",

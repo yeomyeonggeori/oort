@@ -2418,6 +2418,7 @@ pub async fn remove_member(
     let channel_id = path_uuid(&channel, "invalid channel id")?;
     let member_id = path_uuid(&member, "invalid member id")?;
     let handoff_notifications_enabled = state.work_item_handoff_notifications_enabled;
+    let message_refs_enabled = state.message_refs_enabled;
     let via_token_id = audit_via_token_id(&principal);
 
     let outcome: DbRejectable<ChannelMembership> = once_more_if_deadlocked(|| {
@@ -2446,9 +2447,56 @@ pub async fn remove_member(
                         "workspace owner or admin role required",
                     )));
                 }
-                // 3. An outside agent's connection, before its `membership` row (the hosted canon's order).
+                // 3. A result or a stop takes its run before the counter, then the hosted
+                // connection and membership. Keep that order while the seat is still live.
+                let agent: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2 AND kind = 'agent')",
+                )
+                .bind(workspace_id)
+                .bind(member_id)
+                .fetch_one(&mut *conn)
+                .await?;
+                if agent {
+                    super::agent_runs::lock_seat_runs_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        channel_id,
+                        true,
+                    )
+                    .await?;
+                    momo_messaging::lock_channel_counter_in_tx(conn, channel_id).await?;
+                }
                 let connection =
                     lock_live_hosted_connection_in_tx(conn, workspace_id, member_id).await?;
+                if agent {
+                    // A refusal commits, so prove and lock the exact removable seat before
+                    // writing anything. The hosted stop reference still needs this seat.
+                    let seated = sqlx::query(
+                        "SELECT 1 FROM membership ms JOIN channel c ON c.workspace_id = ms.workspace_id AND c.id = ms.channel_id \
+                          WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.member_id = $3 AND ms.left_at IS NULL \
+                            AND c.kind IN ('public','private') AND c.archived_at IS NULL \
+                          FOR SHARE OF c FOR UPDATE OF ms",
+                    )
+                    .bind(workspace_id)
+                    .bind(channel_id)
+                    .bind(member_id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+                    if seated.is_none() {
+                        return Ok(Err(ApiError::not_found("active channel membership not found")));
+                    }
+                    super::agent_runs::cancel_agent_runs_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        Some(channel_id),
+                        true,
+                        principal.member_id,
+                        message_refs_enabled,
+                    )
+                    .await?;
+                }
                 match remove_channel_member_in_tx(conn, workspace_id, channel_id, member_id).await?
                 {
                     Some(membership) => {

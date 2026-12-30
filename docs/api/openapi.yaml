@@ -44561,6 +44561,12 @@ components:
             Projected from payload when present as a number or numeric string.
             Not emitted by the Rust server: its one executable tool has no price
             table to quote.
+        admissionOnly:
+          type: boolean
+          description: >
+            True when approval only lets the agent join the conversation, with
+            no message to answer. The agent can read messages from admission
+            onward. Omitted for other requests (ADR-0217 supplement 2).
         isReversible:
           type: boolean
           description: >
