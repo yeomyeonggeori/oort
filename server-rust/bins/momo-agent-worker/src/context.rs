@@ -150,6 +150,9 @@ pub struct SystemBlocks<'a> {
     /// the profile offered that tool. A rule about behaviour like the protocol,
     /// kept as its own turn for the same reason.
     pub card_suggest: Option<&'a str>,
+    /// How the product's own guide is used (ADR-0230 증보 2026-12-30, #8097), present only when the turn is offered its two
+    /// tools. A rule about behaviour.
+    pub messenger_map: Option<&'a str>,
     /// The `memory_suggest` rule (#3169), present only when the profile offered that tool —
     /// [`momo_agent::memory_suggest::MEMORY_SUGGEST_DIRECTIVE`]. A rule about behaviour, so it sits
     /// before the memory *data* block.
@@ -191,6 +194,7 @@ impl std::fmt::Debug for SystemBlocks<'_> {
             now,
             report_protocol,
             card_suggest,
+            messenger_map,
             memory_suggest,
             self_media,
             hosted_expression,
@@ -202,6 +206,7 @@ impl std::fmt::Debug for SystemBlocks<'_> {
             .field("now", now)
             .field("report_protocol", report_protocol)
             .field("card_suggest", card_suggest)
+            .field("messenger_map", messenger_map)
             .field("memory_suggest", memory_suggest)
             .field("self_media", &self_media.map(|_| "<redacted>"))
             .field("hosted_expression", hosted_expression)
@@ -247,6 +252,13 @@ pub fn assemble(
     }
     if let Some(directive) = blocks.card_suggest.map(str::trim).filter(|d| !d.is_empty()) {
         head.push(ChatMessage::system(directive));
+    }
+    if let Some(rule) = blocks
+        .messenger_map
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
+        head.push(ChatMessage::system(rule));
     }
     if let Some(directive) = blocks
         .memory_suggest
@@ -1024,6 +1036,7 @@ mod tests {
                 now: Some("현재 시각: 2026-09-29"),
                 report_protocol: Some("규칙"),
                 card_suggest: None,
+                messenger_map: None,
                 memory: Some("<기억 참고자료>\n요약\n</기억 참고자료>"),
                 ..SystemBlocks::default()
             },

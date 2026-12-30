@@ -214,6 +214,11 @@ compose's default (`${CENTRIFUGO_LOG_LEVEL:-info}`). Paste them decoded, e.g.
 | agent-worker | `TEAM_AI_DAILY_SEARCH_CAP` | optional, **not in the template** — the same value as on api |
 | agent-worker | `DM_LISTEN_ENABLED` | optional, **not in the template** — the same value as on api; this is the process that asks and answers |
 | agent-worker | `DM_LISTEN_DAILY_TOKEN_CAP` | optional, **not in the template**. What one workspace may spend on asking per UTC day. Unset or empty = 100000 tokens, `0` = it never asks; a value it cannot read refuses to boot |
+| api | `MESSENGER_MAP_ENABLED` | optional (#8097, ADR-0230), **not in the template**. `true` lets agents look up how oort is used, its settings and its news. Unset, empty or `false` = off; anything else refuses to boot. Same value on api and agent-worker; turn on agent-worker (Cometto) first |
+| api | `MOMO_VERSION` | optional, **not in the template**. This release (`0.1.55`): the guide leaves out the news of newer ones. Unset = what the image holds. Same value on agent-worker |
+| agent-worker | `MESSENGER_MAP_ENABLED`, `MOMO_VERSION` | optional, **not in the template** — the same values as on api |
+| agent-worker | `MOMO_PROJECTS_ENABLED`, `MOMO_SCHEDULER_ENABLED` | needed once `MESSENGER_MAP_ENABLED` is `true` — the same values as on api. The worker opens nothing by them: what is off here is left out of the guide |
+| agent-worker | `MESSENGER_MAP_AGENT_INVITES` | `true` when `MOMO_AGENT_INVITES_ENABLED` is on at api, which alone is given that switch. It opens nothing; Cometto then knows of bringing an assistant in |
 | agent-worker | `MOMO_AGENT_MEMORY_DEFAULT` | optional, **not in the template** — the same value as on api; this is the process that serves team memory |
 | agent-worker | `OORT_COHOSTED_AGENT_TOOLS_LOCKED` | `1` — the same declaration as on api (ADR-0201 증보 v4 G4: the worker reads it; the team AI's Hermes delegation opens only while it is true). Never different from api |
 | agent-worker | `OORT_COHOSTED_AGENT_CONNECTORS_LOCKED` | _(empty)_ — exactly what api has (team default mode: empty). A non-empty value here, even `0`, shuts the team AI's Hermes delegation; connection mode sets it on api and here together |

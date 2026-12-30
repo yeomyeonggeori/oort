@@ -132,6 +132,9 @@ pub enum ConditionalHostedToolGate {
     /// Operator switch (`MOMO_AGENT_WAKE_ENABLED`), a fixed credential that may take a job and answer it, and
     /// nothing that pushes to the connection (ADR-0162 증보 22 WK5 · WK7).
     WakeAddress,
+    /// Operator switch (`MESSENGER_MAP_ENABLED`) and `agent:port:connect` on both halves beside the tools' own
+    /// `messages:read` (ADR-0230 D2 4).
+    MessengerMap,
 }
 
 /// Every conditionally gated Agent Port tool in [`tool_view_for`], paired with the runtime gate
@@ -142,7 +145,7 @@ pub enum ConditionalHostedToolGate {
 /// bottom of this file keeps this table equal to those four sources, and the hosted-disconnect
 /// conformance suite iterates over it, so a new conditionally gated hosted tool cannot be added
 /// without the disconnect test covering it.
-pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 5] = [
+pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 7] = [
     (
         momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN,
         ConditionalHostedToolGate::PictureUpload,
@@ -162,6 +165,14 @@ pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 5] = [
     (
         momo_mcp::TOOL_WAKE_SETUP,
         ConditionalHostedToolGate::WakeAddress,
+    ),
+    (
+        momo_mcp::TOOL_MAP_SEARCH,
+        ConditionalHostedToolGate::MessengerMap,
+    ),
+    (
+        momo_mcp::TOOL_MAP_READ,
+        ConditionalHostedToolGate::MessengerMap,
     ),
 ];
 
@@ -245,6 +256,8 @@ pub async fn tool_view_for(state: &AppState, caller: HostedCaller) -> ToolView {
                 } else {
                     view.without(&[momo_mcp::TOOL_WAKE_SETUP])
                 };
+            // ADR-0230 D2 4: off, or for a connection without one of the two scopes, the guide does not exist.
+            let view = guide_in_view(view, state.messenger_map.enabled, &identity);
             // ADR-0162 증보 11 OA4 (P-A): an OAuth connection's listing carries the read-only
             // hint; a static connection's keeps its bytes. The hint is not read by any call.
             if identity.oauth {
@@ -493,6 +506,9 @@ pub(crate) async fn execute(
         momo_mcp::TOOL_REACTION_SET => reaction_set(state, caller, &call.arguments).await,
         momo_mcp::TOOL_EXPRESSION_NAMES => expression_names(state, caller, &call.arguments).await,
         momo_mcp::TOOL_WAKE_SETUP => crate::routes::agent_wake::setup(state, caller).await,
+        tool @ (momo_mcp::TOOL_MAP_SEARCH | momo_mcp::TOOL_MAP_READ) => {
+            map_look(state, caller, tool, &call.arguments).await
+        }
         _ => Err(ToolFailure::InvalidArguments),
     };
     // ADR-0162 증보 22 WK6 (#8092): the one tool the agent calls now, in the answers it works from.
@@ -1168,7 +1184,9 @@ fn handle_argument(tool: &str) -> Option<&'static str> {
         | momo_mcp::TOOL_EXPRESSION_ASSEMBLE
         | momo_mcp::TOOL_CARD_SUGGEST
         | momo_mcp::TOOL_REACTION_SET
-        | momo_mcp::TOOL_EXPRESSION_NAMES => Some("handle"),
+        | momo_mcp::TOOL_EXPRESSION_NAMES
+        | momo_mcp::TOOL_MAP_SEARCH
+        | momo_mcp::TOOL_MAP_READ => Some("handle"),
         _ => None,
     }
 }
@@ -1510,6 +1528,20 @@ pub(crate) fn internal(context: &str, error: DbError) -> ToolFailure {
 pub(crate) fn has_scope(identity: &HostedToolIdentity, scope: &str) -> bool {
     identity.token_scopes.iter().any(|value| value == scope)
         && identity.approved_scopes.iter().any(|value| value == scope)
+}
+
+/// The product's own guide takes `agent:port:connect` on both halves beside its tools' `messages:read` (ADR-0230 D2 4).
+/// The tables keep every hosted connection and credential from being without it; this does not lean on them.
+fn guide_in_view(
+    view: momo_mcp::ToolView,
+    on: bool,
+    identity: &HostedToolIdentity,
+) -> momo_mcp::ToolView {
+    if on && has_scope(identity, momo_auth::SCOPE_AGENT_PORT_CONNECT) {
+        view
+    } else {
+        view.without(&momo_mcp::MAP_TOOLS)
+    }
 }
 
 /// Re-prove the connection inside the caller's own transaction and require one
@@ -6998,6 +7030,91 @@ async fn expression_names(
     Ok(json!({"names": names, "truncated": truncated}))
 }
 
+/// `oort_map_search` and `oort_map_read` — the product's own guide for the run the caller holds (ADR-0230 D2 4 · D3).
+///
+/// Everything is proved again here, in the transaction that looks: the switch, both scopes, the sealed handle, a lease
+/// that is live and this caller's, and a run that is neither parked nor over. What it gives was built into the server, so
+/// no channel, no person and no setting is read for it, and the run's own share is counted where Cometto's is
+/// ([`momo_workspace_actions::messenger_map_tools`]). It writes the record of the call and nothing else.
+async fn map_look(
+    state: &AppState,
+    caller: HostedCaller,
+    tool: &'static str,
+    arguments_value: &Value,
+) -> Result<Value, ToolFailure> {
+    use momo_workspace_actions::messenger_map_tools::{self as map, MapCall, MapCode};
+
+    let settings = state.messenger_map.clone();
+    if !settings.enabled {
+        return Err(ToolFailure::NotAuthorized);
+    }
+    let args = arguments(arguments_value)?;
+    let raw_handle = required_str(args, "handle", 512)?.to_string();
+    let mut asked = args.clone();
+    asked.remove("handle");
+    let secret = state.agent_port.envelope_secret().to_string();
+
+    let reply = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            let identity =
+                match authorize_in_tx(conn, caller, momo_auth::SCOPE_MESSAGES_READ).await? {
+                    Ok(identity) => identity,
+                    Err(failure) => return Ok(Err(failure)),
+                };
+            if !has_scope(&identity, momo_auth::SCOPE_AGENT_PORT_CONNECT) {
+                return Ok(Err(ToolFailure::NotAuthorized));
+            }
+            let handle = match bound_handle(&identity, caller, &raw_handle, &secret) {
+                Ok(handle) => handle,
+                Err(failure) => return Ok(Err(failure)),
+            };
+            let Some(run) =
+                momo_agent::lock_gateway_run_in_tx(conn, caller.workspace_id, handle.run_id)
+                    .await?
+            else {
+                return Ok(Err(ToolFailure::Unavailable));
+            };
+            let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+                conn,
+                caller.workspace_id,
+                handle.run_id,
+                run.agent_member_id,
+                GatewayLeaseBinding {
+                    job_id: handle.job_id,
+                    lease_id: handle.lease_id,
+                },
+            )
+            .await
+            .map_err(DbError::from)?;
+            if !momo_outbox::gateway_lease_authorized_hosted(lease_snapshot, handle.lease_id, false)
+                || run.status.is_approval_held()
+                || run.status.is_terminal()
+            {
+                return Ok(Err(ToolFailure::Conflict));
+            }
+            if run.agent_member_id != caller.agent_member_id || run.channel_id != handle.channel_id
+            {
+                return Ok(Err(ToolFailure::HandleRefused));
+            }
+            let call = MapCall {
+                workspace_id: caller.workspace_id,
+                run_id: handle.run_id,
+                agent_member_id: caller.agent_member_id,
+                via_token: Some(caller.token_id),
+            };
+            map::answer_in_tx(conn, call, &settings, tool, &Value::Object(asked))
+                .await
+                .map(Ok)
+        })
+    })
+    .await
+    .map_err(|error| internal("agent_port.map_look", error))??;
+    if reply.code == MapCode::InvalidArguments {
+        return Err(ToolFailure::InvalidArguments);
+    }
+    Ok(json!({"status": reply.code.as_str(), "guide": reply.text, "more": reply.more}))
+}
+
 /// One reported token count.
 ///
 /// Two bounds, both of them the ledger's: `i32` is its column width, so a value
@@ -7379,6 +7496,41 @@ mod tests {
                 .expect("the propose tool is served")
                 .required_scope
         );
+    }
+
+    /// ADR-0230 D2 4 (#8097): the guide is there with both scopes on both halves and the switch on, and otherwise not at all.
+    #[test]
+    fn the_guide_takes_both_scopes_on_both_halves_and_the_switch() {
+        let (connect, read) = ("agent:port:connect", "messages:read");
+        let open = |on: bool, approved: &[&str], token: &[&str]| {
+            let list =
+                |scopes: &[&str]| scopes.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+            let identity = HostedToolIdentity {
+                connection_id: Uuid::from_u128(1),
+                agent_member_id: Uuid::from_u128(2),
+                token_id: Uuid::from_u128(3),
+                token_scopes: list(token),
+                approved_scopes: list(approved),
+                approved_channel_ids: Vec::new(),
+                oauth: false,
+            };
+            let view = momo_mcp::ToolView::intersect(
+                &identity.approved_scopes,
+                &identity.token_scopes,
+                momo_mcp::ToolCapability::FULL,
+            );
+            let view = guide_in_view(view, on, &identity);
+            let there = momo_mcp::MAP_TOOLS.map(|name| view.callable(name).is_some());
+            assert_eq!(there[0], there[1], "together or not at all");
+            there[0]
+        };
+        let both = [connect, read];
+        assert!(open(true, &both, &both));
+        assert!(!open(false, &both, &both));
+        for one in [connect, read] {
+            assert!(!open(true, &[one], &both), "approved for {one} alone");
+            assert!(!open(true, &both, &[one]), "a credential of {one} alone");
+        }
     }
 
     /// The park is the run guard, stated as the predicate both refusals read.
@@ -9180,11 +9332,26 @@ mod conditional_hosted_tools_pin {
             })
             .collect();
         assert_eq!(wake_gated, vec![momo_mcp::TOOL_WAKE_SETUP]);
+        let map_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::MessengerMap).then_some(name)
+            })
+            .collect();
+        assert_eq!(map_gated, momo_mcp::MAP_TOOLS);
+        // One name and one length of a question, at every door.
+        use momo_workspace_actions::{messenger_map, messenger_map_tools as map};
+        assert_eq!(
+            momo_mcp::MAP_TOOLS,
+            [map::TOOL_MAP_SEARCH, map::TOOL_MAP_READ]
+        );
+        assert!(map::PATH_MAX_CHARS.max(messenger_map::QUERY_MAX_CHARS) * 4 <= 800);
         assert_eq!(
             picture_gated.len()
                 + reaction_gated.len()
                 + expression_register_gated.len()
-                + wake_gated.len(),
+                + wake_gated.len()
+                + map_gated.len(),
             CONDITIONAL_HOSTED_TOOLS.len(),
             "every gate variant in CONDITIONAL_HOSTED_TOOLS must be pinned"
         );

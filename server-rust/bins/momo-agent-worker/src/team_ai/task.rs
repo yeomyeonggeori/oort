@@ -608,6 +608,11 @@ impl AgentWorker {
                 &task.note,
             )),
         ];
+        // ADR-0230 증보 2026-12-30 (#8097): the share of the guide is the whole work's, counted at its run, so a later step
+        // has what the ones before it left.
+        let map_served = self.config.messenger_map.enabled && !payload.is_signal();
+        let mut map_left = true;
+        let prompt = messages[0].content.clone();
         let mut spend: Option<Spend> = None;
         let mut read_used = false;
         let started = Instant::now();
@@ -631,6 +636,11 @@ impl AgentWorker {
             let mut momo_tools = vec![momo_agent::tools::task_continue_definition()];
             if !last_call && trace.tools.len() < team_ai::MAX_TOOL_CALLS {
                 momo_tools.extend(team_ai_tools::read_tool_definitions());
+            }
+            messages[0].content.clone_from(&prompt);
+            if !last_call && map_served && map_left {
+                messages[0].content = team_ai::with_guide(prompt.clone(), false);
+                momo_tools.extend(map_tools::definitions(&self.config.messenger_map));
             }
             momo_tools.retain(|tool| roles.tool_allowed(tool.name));
             // #4970 × #4967: a step reads no attachments. The bytes path (`team_ai_files`) runs in the
@@ -736,11 +746,10 @@ impl AgentWorker {
             }
             // Anything that is not a read here is the model going off script — the proposal tool
             // included: it was not offered to a step of a task.
-            if completion
-                .tool_calls
-                .iter()
-                .any(|call| !team_ai_tools::is_read_tool(&call.name))
-            {
+            if completion.tool_calls.iter().any(|call| {
+                let looks_up = map_served && map_tools::is_map_tool(&call.name);
+                !looks_up && !team_ai_tools::is_read_tool(&call.name)
+            }) {
                 break StepEnd::ProviderError;
             }
 
@@ -748,7 +757,27 @@ impl AgentWorker {
             let mut results = Vec::with_capacity(completion.tool_calls.len());
             let mut called = Vec::with_capacity(completion.tool_calls.len());
             let mut retry: Option<String> = None;
+            let mut read_here = false;
             for tool_call in &completion.tool_calls {
+                if let Some(tool) = map_tools::canonical(&tool_call.name) {
+                    let args = tool_call.arguments_json();
+                    match self
+                        .map_answer(workspace_id, run_id, agent, tool, args)
+                        .await
+                    {
+                        Ok(reply) => {
+                            map_left = reply.more;
+                            results.push(reply.for_model(tool));
+                            called.push(tool.to_owned());
+                        }
+                        Err(error) => {
+                            retry = Some(format!("messenger map look failed: {error}"));
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                read_here = true;
                 let name = momo_agent::tools::normalize(&tool_call.name);
                 if trace.tools.len() >= team_ai::MAX_TOOL_CALLS || last_call {
                     results.push(
@@ -783,10 +812,10 @@ impl AgentWorker {
             if let Some(reason) = retry {
                 break StepEnd::Retry(reason);
             }
-            read_used = true;
+            read_used |= read_here;
             messages.push(ChatMessage {
                 role: "assistant".to_string(),
-                content: format!("(읽기 도구 호출: {})", called.join(", ")),
+                content: tools_called(read_here, &called),
             });
             messages.push(ChatMessage::user(results.join("\n\n")));
         };
