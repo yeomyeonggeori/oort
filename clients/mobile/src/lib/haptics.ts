@@ -37,6 +37,9 @@ const events = {
   // 밀어서 답글(#4869): 실행 문턱을 **처음** 지나는 순간 한 번(제스처당 1회는 부르는 쪽이 지킨다). 기본·풍부 모두 `light`
   // (research-1029/haptics/report.md §5 「답글 스와이프」) — 스크롤·이동 중에는 울리지 않는다.
   replySwipeThreshold: ['light', 'basic'],
+  // 앱을 켠 혜성이 코메토 칸에 앉는 순간 한 번(#8097). 울리는 것은 네이티브(`boot/launchSky`)이고 여기는 울려도 되는지만 답한다(`allows`): 그 순간
+  // 자바스크립트는 막 선 목록으로 바빠서 여기서 울리면 늦다. 앉지 않고 지나가거나 「동작 줄이기」면 울리지 않는다.
+  launchLanded: ['light', 'rich'],
 } as const satisfies Record<string, readonly [Pattern, 'rich' | 'basic']>;
 export type HapticEvent = keyof typeof events;
 
@@ -125,6 +128,11 @@ function fire(pattern: Pattern, level: 'basic' | 'rich' = 'basic'): void {
 // Existing screens keep their patterns/counts in basic mode. New optional feedback
 // uses rich-level semantic events rather than changing these compatibility APIs.
 export const haptics = {
+  /** 네이티브가 제때 울릴 사건을 지금 울려도 되나. */
+  allows(event: HapticEvent): boolean {
+    const mode = getHapticMode();
+    return mode === 'rich' || (mode === 'basic' && events[event][1] === 'basic');
+  },
   event(event: HapticEvent): void {
     // Rich uses the threshold pulse; basic preserves the existing success feedback.
     if (event === 'refreshSucceeded' && getHapticMode() === 'rich') return;
