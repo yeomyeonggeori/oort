@@ -9,7 +9,7 @@ import {
   type Message,
 } from "@momo/core/lib/api";
 import { verdictForRequestFailure, verdictForTransferFailure } from "@momo/core/features/connection/uploadFailure";
-import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
+import { sanitizeImageFile } from "@/features/attachments/lazyImageSanitize";
 import { putAttachmentBytes, type UploadHandle, type UploadResult } from "@/features/attachments/uploadTransport";
 
 // =============================================================================

@@ -132,6 +132,8 @@ describe("agent team-memory grant model & wire parsing (#7390)", () => {
     }
     // 옛 서버: 두 필드가 아예 없다.
     expect("modelName" in model({})).toBe(false);
+    // 서버의 자리 이름은 모델 이름이 아니다(#8126).
+    expect("modelName" in model({ modelName: "hosted-agent", modelUnknownReason: null })).toBe(false);
     for (const broken of [
       { modelName: "claude-sonnet-4-6", modelUnknownReason: "unknown" },
       { modelName: "", modelUnknownReason: null },

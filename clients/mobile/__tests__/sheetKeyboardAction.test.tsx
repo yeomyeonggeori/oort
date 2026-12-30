@@ -30,6 +30,7 @@ import {
 } from 'react-native';
 
 import {ROW_GLYPH_MAX_SCALE, STRIP_GLYPH_MAX_SCALE} from '../src/design/atoms';
+import {HEADER_PARTS} from '../src/design/headerParts';
 import {
   HANDOFF_WATCHDOG_MS,
   PageSheet,
@@ -905,7 +906,7 @@ describe('ListRow 의 기본 이름·보조 줄·토글 트랙', () => {
 });
 
 describe('SheetScroll · InputPill 의 기본값', () => {
-  it('SheetScroll 은 머리 줄 아래 숨 쉴 틈을 준다 (원 아래 6 + 12 = 18)', async () => {
+  it('SheetScroll 은 머리 줄 아래 숨 쉴 틈을 준다 (원 아래 4 + 12 = 16)', async () => {
     await mount(
       <Sheet height="medium" onClose={() => {}}>
         <SheetScroll testID="scroll">
@@ -917,8 +918,8 @@ describe('SheetScroll · InputPill 의 기본값', () => {
     expect(StyleSheet.flatten(screen.getByTestId('scroll').props.contentContainerStyle).paddingTop).toBe(
       SHEET.bodyTop,
     );
-    // 머리 줄(52)에서 원(40)이 위아래로 남기는 6 과 더해 Buzz 의 약 19 에 닿는다.
-    expect((SHEET.headerRow - SHEET.circle) / 2 + SHEET.bodyTop).toBe(18);
+    // 머리 줄(52)에서 원(44)이 위아래로 4 를 남긴다.
+    expect((SHEET.headerRow - HEADER_PARTS.circle) / 2 + SHEET.bodyTop).toBe(16);
   });
 
   describe('내용이 시트를 넘치면 스크롤 막대를 한 번 보인다 (접힌 행의 단서, design-review r4 M1)', () => {

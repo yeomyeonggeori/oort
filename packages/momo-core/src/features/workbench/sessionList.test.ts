@@ -239,6 +239,15 @@ describe("buildSessionList", () => {
     expect(buildSessionList([pane(3, g, { status: "done", failed: true })], { filter: "all", grouping: "repo" }).rows.some((r) => r.kind === "group")).toBe(false);
   });
 
+  it("말할 상태가 없는 셸은 상태로 묶을 때 머리 없이 맨 앞이고, 저장소로 묶을 때는 일하는 세션 뒤다 (#8126)", () => {
+    const g = git("momo", "momo", "main");
+    const list = [pane(1, g, { status: "idle", quiet: true }), pane(2, g), pane(3, g, { status: "idle" })];
+    const byStatus = buildSessionList(list, { filter: "all", grouping: "status" });
+    expect(shape(byStatus.rows)).toEqual(["1 @main", "# 실행 중", "2 @main", "# 대기", "3 @main"]);
+    expect(sessionRowsOf(byStatus).map((r) => r.quiet === true)).toEqual([true, false, false]);
+    expect(sessionRowsOf(buildSessionList(list, { filter: "all", grouping: "repo" })).map((r) => r.index)).toEqual([2, 1, 3]);
+  });
+
   it("상태로 묶기에서 저장소가 둘이면 행마다 저장소 이름, 한 저장소를 고르면 다시 숨긴다", () => {
     const two = [pane(1, git("momo", "momo", "main")), pane(2, git("oort-site", "oort-site", "main"))];
     expect(shape(buildSessionList(two, { filter: "all", grouping: "status" }).rows)).toEqual([

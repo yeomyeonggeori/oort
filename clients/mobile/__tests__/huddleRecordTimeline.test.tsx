@@ -7,7 +7,7 @@ import {Timeline} from '../src/features/conversation/Timeline';
 import {isHuddleRecordMessage, isSystemLineMessage} from '../src/features/conversation/systemLineRows';
 
 // 서버가 허들마다 채널에 남기는 기록 글(#2768 · ADR-0122 증보 D-H5)이 진짜 `Timeline`에서 어떻게 서는가: 통화 중 = 카드, 끝남 = 한 줄,
-// 모르는 종류 · 더 높은 판 = 기존 행. 카드는 작성자(시작한 사람)의 말풍선이 아니라 묶음을 끊는다.
+// 모르는 종류 · 더 높은 판 = 가운데 줄(#8126). 카드는 작성자(시작한 사람)의 말풍선이 아니라 묶음을 끊는다.
 
 const SELF = '11111111-1111-4111-8111-111111111111';
 const BASE_MS = 1_700_000_000_000;
@@ -50,11 +50,12 @@ describe('허들 기록 글이 대화 안에 서는 모양', () => {
     expect(screen.queryByTestId('message-row')).toBeNull();
   });
 
-  it('모르는 종류 · 더 높은 판은 기존 행으로 남는다(서버 문장이 그대로 읽힌다)', () => {
+  it('모르는 종류 · 더 높은 판은 카드가 아니라 가운데 줄이다(서버 문장이 그대로 읽힌다)', () => {
     renderTimeline([record(1, {...LIVE, v: 2}), record(2, {...LIVE, kind: 'other_kind'})]);
     expect(screen.queryByTestId('huddle-record-live')).toBeNull();
     expect(screen.queryByTestId('huddle-record-ended')).toBeNull();
-    expect(screen.getAllByText('허들을 시작했습니다').length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId('system-line-text').map(line => line.props.children)).toEqual(['허들을 시작했습니다', '참가자1 · 허들을 시작했습니다']);
+    expect(screen.queryByTestId('message-row')).toBeNull();
   });
 
   it('판정: 사람이 흉내 낸 글(type text)은 기록 글이 아니다', () => {

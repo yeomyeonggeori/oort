@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NetworkError } from "@momo/core/lib/http";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
-import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
 import { CreateChannelProvider } from "./CreateChannelDialog";
 import { useOpenCreateChannel } from "./useCreateChannel";
 

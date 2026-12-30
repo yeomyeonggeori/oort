@@ -762,6 +762,8 @@ oort_notifier_grant_tables() {
   ' "$sql" | LC_ALL=C sort -u
 }
 
+# Two lockdowns use dynamic GRANTs outside the literal table list. Match the exact
+# verbs for lock_woken_job_facts_in_tx and the approval expiry follow trigger.
 oort_doctor_notifier_role_sql() {
   local tables sql_list t
   tables="$(oort_notifier_grant_tables)"
@@ -787,10 +789,18 @@ WHEN EXISTS ( \
     AND has_table_privilege('momo_notifier', 'public.' || rel, 'DELETE') \
 ) THEN 'delete' \
 WHEN EXISTS ( \
+  SELECT 1 FROM pg_attribute a \
+  WHERE a.attrelid = to_regclass('public.work_tool_profile') AND a.attnum > 0 AND NOT a.attisdropped \
+    AND has_column_privilege('momo_notifier', a.attrelid, a.attnum, 'SELECT') \
+        IS DISTINCT FROM (a.attname IN ('workspace_id','tool_key','launch_template')) \
+) THEN 'tool_profile' \
+WHEN EXISTS ( \
   SELECT 1 FROM information_schema.role_table_grants g \
   WHERE g.grantee = 'momo_notifier' AND g.table_schema = 'public' \
     AND g.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER') \
     AND g.table_name <> ALL (ARRAY[${sql_list}]::text[]) \
+    AND (g.table_name, g.privilege_type) NOT IN ( \
+      ('hosted_channel_call_policy','SELECT'), ('work_item_follow_signal','INSERT')) \
 ) THEN 'extra' \
 ELSE 'ok' END;"
 }
@@ -817,6 +827,11 @@ oort_doctor_record_notifier_role() {
       oort_doctor_record roles.momo_notifier blocker fail \
         "momo_notifier 에 DELETE 가 있다" \
         "bootstrap_runtime_roles.sql 은 SELECT/INSERT/UPDATE 만 허용한다. DELETE 를 REVOKE 하라."
+      ;;
+    tool_profile)
+      oort_doctor_record roles.momo_notifier blocker fail \
+        "momo_notifier의 work_tool_profile 읽기 권한이 맞지 않아요" \
+        "bootstrap_runtime_roles.sql에 지정한 세 열만 읽을 수 있게 설정해 주세요."
       ;;
     extra)
       oort_doctor_record roles.momo_notifier blocker fail \

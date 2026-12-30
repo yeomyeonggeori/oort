@@ -472,10 +472,52 @@ export const catalog: MessageCatalog = {
       "value": "返信中"
     }
   ],
+  "quickAsk.voice.denied": [
+    {
+      "type": 0,
+      "value": "マイクと音声認識を許可すると声で頼めます"
+    }
+  ],
+  "quickAsk.voice.failed": [
+    {
+      "type": 0,
+      "value": "聞き取れませんでした。マイクをもう一度押してください。"
+    }
+  ],
+  "quickAsk.voice.listening": [
+    {
+      "type": 0,
+      "value": "聞いています"
+    }
+  ],
+  "quickAsk.voice.openSettings": [
+    {
+      "type": 0,
+      "value": "設定を開く"
+    }
+  ],
+  "quickAsk.voice.start": [
+    {
+      "type": 0,
+      "value": "声で頼む"
+    }
+  ],
+  "quickAsk.voice.stop": [
+    {
+      "type": 0,
+      "value": "聞き取りを終える"
+    }
+  ],
   "quickAsk.who.asleep": [
     {
       "type": 0,
       "value": "使えるAIがありません"
+    }
+  ],
+  "quickAsk.who.idle": [
+    {
+      "type": 0,
+      "value": "休憩中"
     }
   ],
   "quickAsk.who.paused": [

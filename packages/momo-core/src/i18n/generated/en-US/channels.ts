@@ -949,16 +949,6 @@ export const catalog: MessageCatalog = {
       "value": "Invite members"
     }
   ],
-  "channels.memberAdd.managedBy": [
-    {
-      "type": 0,
-      "value": "Managed by "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "channels.memberAdd.network": [
     {
       "type": 0,
@@ -1287,12 +1277,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't hide the conversation. Try again in a moment."
-    }
-  ],
-  "channels.menu.dmReopenFailed": [
-    {
-      "type": 0,
-      "value": "Couldn't show the conversation again. Try again in a moment."
     }
   ],
   "channels.menu.errorGroup": [

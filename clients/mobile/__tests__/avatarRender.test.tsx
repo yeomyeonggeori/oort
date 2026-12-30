@@ -360,6 +360,14 @@ describe('에이전트 얼굴의 공식 표시 (#8170)', () => {
 
   const HERMES = {executionPlace: 'same_server', authLocation: 'hermes'};
 
+  it('별칭을 지은 뮤즈는 졸리로 상자를 채운다', () => {
+    const view = face({displayName: '쥬쥬', product: 'muse'}, 52);
+    const image = view.getByTestId('avatar-brand-muse', HIDDEN);
+    expect(image.props.source).toBe(require('../src/design/brand/agents/muse.png'));
+    expect(image).toHaveStyle({width: 52, height: 52});
+    expect(view.queryByTestId('avatar-initial', HIDDEN)).toBeNull();
+  });
+
   it('같은 서버의 Hermes는 공식 표시이고 이니셜이 없다', () => {
     const view = face(HERMES);
     expect(view.getByTestId('avatar-brand-hermes', HIDDEN)).toBeTruthy();

@@ -261,6 +261,7 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
               name: parts,
               state: turn.state,
               server: turn.server,
+              ...(liveness ? {liveness} : {}),
             },
             nowMs,
           ) ?? null);

@@ -3,7 +3,7 @@
 //
 //   1. 이 키를 팀 AI 기본으로 쓰기 — 기본 AI 표의 「팀 에이전트의 답」 줄(`teamAgent`)이
 //      저장된 키로 풀려야 도우미가 모델을 부를 수 있다(ADR-0201 D4).
-//   2. 팀 AI(oort 도우미) 켜기 — `PATCH …/settings {team_ai_fast_path: true}`(#3837).
+//   2. 팀 AI(코메토) 켜기 — `PATCH …/settings {team_ai_fast_path: true}`(#3837).
 //   3. #채널에서 @oort 불러 보기 — 채널을 열고 작성창에 이름을 채운다. 보내지 않는다.
 //
 // **카드는 확인된 뒤에만 선다** (`TeamAiSetting` 과 같은 규율). 운영자 가방을 못 읽거나,
@@ -197,7 +197,7 @@ export const TEAM_AI_NEXT_STEP_COPY = {
   step1Action: "기본 AI 표로 가기",
   step2Title: (helperName: string) => `팀 AI(${helperName}) 켜기`,
   step2Action: (helperName: string) => `${helperName} 켜기`,
-  step2Busy: "도우미 켜는 중",
+  step2Busy: (helperName: string) => `${helperName} 켜는 중`,
   step2Blocked: "1단계를 마치면 켤 수 있어요.",
   step3Title: "채널에서 불러 보기",
   enabled: (helperName: string) => `${attachParticle(helperName, "object")} 켰어요.`,
@@ -206,7 +206,7 @@ export const TEAM_AI_NEXT_STEP_COPY = {
   capLine: "사용량 한도는 정하지 않으면 없어요. 원하면 아래 「사용 한도」에서 정할 수 있어요.",
   sendsTitle: "모델에 보내는 것",
   sendsLine:
-    "부른 사람의 메시지, 채널·멤버 이름, 그리고 답에 필요할 때 부른 사람이 볼 수 있는 범위 안에서 찾아본 내용이에요. 바꾸는 일은 승인 카드를 거쳐요.",
+    "부른 사람의 메시지, 채널·멤버 이름, 그리고 답에 필요할 때 부른 사람이 볼 수 있는 범위 안에서 찾아본 내용이에요. 1:1과 두 사람 대화에서는 부른 사람이 앞서 쓴 글과 거기에 한 답도 함께 보내요. 바꾸는 일은 승인 카드를 거쳐요.",
   offline: "연결이 끊겨 지금은 켤 수 없어요.",
   stepDone: "완료",
 } as const;

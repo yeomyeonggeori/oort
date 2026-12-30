@@ -85,7 +85,7 @@ describe('external agent entry and reaction copy (#6929)', () => {
     expect(ko.formatMessage('hostedAgents.entry.disabledAdmin'), 'E-6a2').toBe('멤버의 개인용 외부 에이전트 연결이 꺼져 있어요. 켜면 나와 다른 멤버가 각자 에이전트를 연결할 수 있어요.');
     expect(ko.formatMessage('hostedAgents.entry.settings'), 'E-6a2').toBe('연결 설정 열기');
     expect(ko.formatMessage('hostedAgents.entry.teamHint'), 'E-6a2').toBe('팀 모두가 부르는 연결은 지금처럼 AI 화면의 「외부 연결」에서 만들어요.');
-    expect(ko.formatMessage('hostedAgents.entry.registration'), 'E-6 설정').toBe('멤버가 개인용 외부 에이전트를 연결하도록 허용');
+    expect(ko.formatMessage('hostedAgents.entry.registration'), 'E-6 설정').toBe('멤버가 「나만」 쓰는 외부 에이전트를 연결하도록 허용');
     expect(ko.formatMessage('hostedAgents.entry.memberHint'), 'E-6d').toBe('채널에 멤버를 추가하는 것은 소유자·관리자가 해요. 내 에이전트는 추가를 요청할 수 있어요.');
     expect(ko.formatMessage('hostedAgents.entry.lockedCard'), 'E-6e').toBe('소유자·관리자가 켜면 여기서 시작할 수 있어요.');
     expect(ko.formatMessage('hostedAgents.entry.offline'), 'E-6f').toBe('오프라인이라 지금은 연결을 시작할 수 없어요.');

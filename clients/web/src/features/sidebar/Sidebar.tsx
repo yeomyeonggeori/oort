@@ -15,7 +15,7 @@ import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { useSession } from "@/app/session";
 import { beginWorkspaceReauth, requestWorkspaceSwitch } from "@/app/workspaceSwitch";
-import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
+import { LeaveWorkspaceDialog } from "@/features/settings/LazyLeaveWorkspaceDialog";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import type { WorkspaceTileMenuActions } from "./WorkspaceTileMenu";
 import { copyTileServerAddress, leaveFromTile, signOutOfWorkspace, tileFocusTarget } from "./workspaceTileActions";
@@ -40,7 +40,9 @@ import { agentTurnBadgeCopy, turnSummary } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
 import {
+  channelLabel,
   channelLabelParts,
+  dmFace,
   dmPeer,
   memberFor,
   memberNameParts,
@@ -80,8 +82,9 @@ import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureLine, LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
-import { UpdateButton } from "@/features/updates/UpdateButton";
+import { UpdateButton } from "@/features/updates/LazyUpdateButton";
 import { SidebarRow, SidebarSection } from "./SidebarRow";
+import { sidebarRowLabel } from "./sidebarRowLabel";
 import { SidebarRowContextMenu } from "./SidebarRowContextMenu";
 import { openChannelId } from "./openChannel";
 import { roveSidebarRows } from "./sidebarRoving";
@@ -374,6 +377,7 @@ export function Sidebar({
   const profileCard = (compact: boolean) => (
     <ProfileCard
       compact={compact}
+      leaveDrawer={asDrawer ? closeDrawer : undefined}
       workspaceId={workspaceId}
       selfMemberId={session.member.id}
       selfMember={selfMember}
@@ -525,10 +529,10 @@ export function Sidebar({
         .map(({ channel, reason }) => ({
           id: channel.id,
           reason,
-          name: channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
+          name: channelLabel(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
-          }).text,
+          }),
         })),
     [formatMessage, dmVisibility.closedList, openId, directoryQuery.directory, session.member.id, rosterReady, selfName]
   );
@@ -844,18 +848,22 @@ export function Sidebar({
     // called 김인턴, so the row carries the handle whenever the name alone does
     // not decide which one it is. 이름은 어느 표면에서나 같은 한 함수(channelLabelParts)가
     // 정한다 - 상대를 못 찾아도 「다이렉트 메시지」가 아니라 「나간 멤버」 등이다(#3675).
-    const label = channelLabelParts(
+    const label = sidebarRowLabel({
       formatMessage,
       channel,
-      directoryQuery.directory,
-      session.member.id,
-      { rosterReady, selfName }
-    );
+      shownDms,
+      directory: directoryQuery.directory,
+      selfMemberId: session.member.id,
+      rosterReady,
+      selfName,
+    });
     const peer =
       channel.kind === "dm"
         ? dmPeer(channel, directoryQuery.directory, session.member.id)
         : null;
-    const dmPeerMember = label.kind === "self" ? (selfMember ?? null) : peer;
+    // 줄의 얼굴 · 점 · 숨은 상태 글의 주인. 에이전트가 함께 있는 대화도 그 사람이고, 나가기 · 닫기의 판정은 `peer`다(#8126).
+    const face =
+      channel.kind === "dm" ? dmFace(channel, directoryQuery.directory, session.member.id) : null;
     // 「대화 나가기」: 사람끼리의 1:1 · 새 서버 · 투영 준비(D20·D21). 안 읽음·별표와 무관하다(확인 창이 있어서). 터치에는 줄 메뉴가 없다.
     const leaveOffered =
       channel.kind === "dm" &&
@@ -894,7 +902,7 @@ export function Sidebar({
         icon={
           channel.kind === "dm" ? (
             <DmRowFace
-              member={dmPeerMember}
+              member={face}
               nowMs={nowMs}
               viewerMayAct={viewerMayAct}
               turns={railLive ? rowTurns : NO_TURNS}
@@ -907,6 +915,7 @@ export function Sidebar({
         }
         label={label.text}
         handle={label.handle}
+        spoken={label.spoken}
         agent={label.isAgent}
         dim={
           rowEmphasis({
@@ -926,7 +935,7 @@ export function Sidebar({
         }
         closeLabel={
           channel.kind === "dm"
-            ? formatMessage("channels.menu.dmCloseAria", dmCloseButtonRef(label.text).values)
+            ? formatMessage("channels.menu.dmCloseAria", dmCloseButtonRef(label.spoken ?? label.text).values)
             : undefined
         }
         unreadCount={counts.unreadCount}
@@ -938,7 +947,7 @@ export function Sidebar({
                 뺐다: 낱말은 툴팁과 이 글, 프로필 카드·멤버 목록의 칩이 갖는다. */}
             {channel.kind === "dm" ? (
               <DmStatusText
-                member={dmPeerMember}
+                member={face}
                 mayAct={viewerMayAct}
                 nowMs={nowMs}
               />

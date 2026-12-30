@@ -17,17 +17,30 @@ public final class MomoEdgeFadeView: ExpoView {
   var bottomFade: CGFloat = 0 {
     didSet { if bottomFade != oldValue { refresh() } }
   }
+  /// 원 모양 자리만큼 안쪽을 투명하게 파낸다(그룹 대화의 겹친 뒤 얼굴, #8126). 반지름이 0 보다 클 때만 건다.
+  var holeX: CGFloat = 0 {
+    didSet { if holeX != oldValue { refresh() } }
+  }
+  var holeY: CGFloat = 0 {
+    didSet { if holeY != oldValue { refresh() } }
+  }
+  var holeRadius: CGFloat = 0 {
+    didSet { if holeRadius != oldValue { refresh() } }
+  }
 
   /// 이 뷰 자신의 layer 가 아니라 안쪽 그릇을 옅게 한다. React Native 는 모서리나 그림자를 다시 그릴 때마다 자기 layer 의 mask 를 지운다
   /// (`RCTViewComponentView` `invalidateLayer`).
   private let content = PassingView()
   private let fade = CAGradientLayer()
+  private let hole = CAShapeLayer()
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     let clear = UIColor.clear.cgColor
     let solid = UIColor.black.cgColor
     fade.colors = [clear, solid, solid, clear]
+    hole.fillColor = solid
+    hole.fillRule = .evenOdd
     addSubview(content)
   }
 
@@ -46,8 +59,24 @@ public final class MomoEdgeFadeView: ExpoView {
   }
 
   private func refresh() {
+    guard bounds.width > 0, bounds.height > 0 else {
+      content.layer.mask = nil
+      return
+    }
+    if holeRadius > 0 {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      hole.frame = content.bounds
+      let path = UIBezierPath(rect: content.bounds)
+      let cut = CGRect(x: holeX - holeRadius, y: holeY - holeRadius, width: holeRadius * 2, height: holeRadius * 2)
+      path.append(UIBezierPath(ovalIn: cut))
+      hole.path = path.cgPath
+      if content.layer.mask !== hole { content.layer.mask = hole }
+      CATransaction.commit()
+      return
+    }
     let height = bounds.height
-    guard height > 0, topFade > 0 || bottomFade > 0 else {
+    guard topFade > 0 || bottomFade > 0 else {
       content.layer.mask = nil
       return
     }

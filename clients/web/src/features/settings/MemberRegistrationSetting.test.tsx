@@ -52,6 +52,7 @@ const KEY = "member_personal_hosted_connections";
 let ko: AppLocale;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+let originalScrollIntoView: typeof Element.prototype.scrollIntoView | undefined;
 
 beforeAll(async () => {
   ko = await koreanLocale();
@@ -61,12 +62,19 @@ beforeEach(() => {
   request.mockReset();
   reg.mockReset();
   viewer.role = "admin";
+  originalScrollIntoView = Element.prototype.scrollIntoView;
 });
 afterEach(() => {
   if (root) act(() => root?.unmount());
   root = null;
   host?.remove();
   host = null;
+  if (originalScrollIntoView === undefined) {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  } else {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  }
+  vi.unstubAllGlobals();
 });
 
 async function flush() {
@@ -91,8 +99,13 @@ function serve(o: { bag: unknown; reg: unknown; patch?: (body: Record<string, un
 const calls = (path: string, method?: string) =>
   request.mock.calls.filter((call) => call[0] === path && (call[1] as Init)?.method === method);
 
-async function mount(offline = false, seed?: (client: QueryClient) => void): Promise<HTMLElement> {
+async function mount(
+  offline = false,
+  seed?: (client: QueryClient) => void,
+  options: { focusOnReady?: boolean; onFocusHandled?: () => void; withViewport?: boolean } = {}
+): Promise<HTMLElement> {
   host = document.createElement("div");
+  if (options.withViewport) host.setAttribute("data-settings-scroll-viewport", "");
   document.body.append(host);
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -104,7 +117,16 @@ async function mount(offline = false, seed?: (client: QueryClient) => void): Pro
         children: createElement(
           QueryClientProvider,
           { client },
-          createElement(SessionProvider, { value: session }, createElement(MemberRegistrationSetting, { workspaceId: WS, offline }))
+          createElement(
+            SessionProvider,
+            { value: session },
+            createElement(MemberRegistrationSetting, {
+              workspaceId: WS,
+              offline,
+              focusOnReady: options.focusOnReady,
+              onFocusHandled: options.onFocusHandled,
+            })
+          )
         ),
       })
     );
@@ -124,7 +146,7 @@ describe("멤버의 개인 바깥 연결 등록 스위치", () => {
     const view = await mount();
     expect(card(view)).not.toBeNull();
     expect(checked(view)).toBe("false");
-    expect(card(view)?.textContent).toContain("멤버가 개인용 외부 에이전트를 연결하도록 허용");
+    expect(card(view)?.textContent).toContain("멤버가 「나만」 쓰는 외부 에이전트를 연결하도록 허용");
   });
 
   it("가방의 값이 참일 때만 켜짐, 불리언이 아닌 값은 꺼짐으로 그려요", async () => {
@@ -211,5 +233,116 @@ describe("멤버의 개인 바깥 연결 등록 스위치", () => {
     act(() => fireEvent.click(toggle(view) as HTMLButtonElement));
     await flush();
     expect(calls(BAG_PATH, "PATCH")).toHaveLength(0);
+  });
+
+  it("링크로 들어오면 가방과 등록 여부를 다 읽어 카드가 선 뒤 한 번만 가운데로 맞추고 스위치에 초점이 가요", async () => {
+    let resolveBag!: (value: unknown) => void;
+    let resolveReg!: (value: unknown) => void;
+    const bagPromise = new Promise<unknown>((resolve) => {
+      resolveBag = resolve;
+    });
+    const regPromise = new Promise<unknown>((resolve) => {
+      resolveReg = resolve;
+    });
+    request.mockImplementation((path: string, init?: Init) => {
+      if (init?.method === "PATCH") return Promise.resolve(JSON.parse(init.body ?? "{}"));
+      if (path === BAG_PATH) return bagPromise;
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    reg
+      .mockImplementationOnce(() => regPromise.then(registrationAnswer))
+      .mockImplementation(() => registrationAnswer({ canRegister: true }));
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const scrolled: Array<{ id: string; options: unknown }> = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      scrolled.push({ id: this.id, options });
+    };
+    const onFocusHandled = vi.fn();
+
+    const view = await mount(false, undefined, { focusOnReady: true, onFocusHandled, withViewport: true });
+    expect(card(view)).toBeNull();
+    expect(scrolled).toEqual([]);
+
+    resolveBag({});
+    await flush();
+    expect(card(view)).toBeNull();
+    expect(scrolled).toEqual([]);
+
+    resolveReg({ canRegister: false });
+    await flush();
+    expect(card(view)).not.toBeNull();
+    expect(scrolled).toEqual([
+      { id: "workspace-member-registration-card", options: { block: "center", behavior: "smooth" } },
+    ]);
+    expect(document.activeElement).toBe(toggle(view));
+    expect(onFocusHandled).toHaveBeenCalledTimes(1);
+
+    // 스위치를 눌러 다시 읽어도 한 번만 움직인다.
+    act(() => fireEvent.click(toggle(view) as HTMLButtonElement));
+    await flush();
+    expect(scrolled).toHaveLength(1);
+  });
+
+  it("보통으로 열면 카드가 서도 스크롤하지 않고 스위치에 초점이 가지 않아요", async () => {
+    const scrolled: unknown[] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      scrolled.push(options);
+    };
+    serve({ bag: {}, reg: { canRegister: false } });
+    const view = await mount(false, undefined, { withViewport: true });
+    expect(card(view)).not.toBeNull();
+    expect(scrolled).toEqual([]);
+    expect(document.activeElement).not.toBe(toggle(view));
+  });
+
+  it("움직임 줄이기를 켰으면 미끄러지지 않고(auto) 가운데로 맞추고 스위치에 초점이 가요", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const scrolled: unknown[] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      scrolled.push(options);
+    };
+    serve({ bag: {}, reg: { canRegister: false } });
+    const view = await mount(false, undefined, { focusOnReady: true, withViewport: true });
+    expect(scrolled).toEqual([{ block: "center", behavior: "auto" }]);
+    expect(document.activeElement).toBe(toggle(view));
+  });
+
+  it("카드가 서기 전에 사람이 손으로 굴렸으면 카드가 선 뒤에도 끌어오지 않아요", async () => {
+    let resolveReg!: (value: unknown) => void;
+    const regPromise = new Promise<unknown>((resolve) => {
+      resolveReg = resolve;
+    });
+    request.mockImplementation((path: string) =>
+      path === BAG_PATH ? Promise.resolve({}) : Promise.reject(new Error(`unexpected ${path}`))
+    );
+    reg.mockImplementationOnce(() => regPromise.then(registrationAnswer));
+    const scrolled: unknown[] = [];
+    Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
+      scrolled.push(options);
+    };
+    const onFocusHandled = vi.fn();
+
+    const view = await mount(false, undefined, { focusOnReady: true, onFocusHandled, withViewport: true });
+    expect(card(view)).toBeNull();
+    act(() => {
+      fireEvent.scroll(view);
+    });
+
+    resolveReg({ canRegister: false });
+    await flush();
+    expect(card(view)).not.toBeNull();
+    expect(scrolled).toEqual([]);
+    expect(document.activeElement).not.toBe(toggle(view));
+    expect(onFocusHandled).toHaveBeenCalledTimes(1);
   });
 });

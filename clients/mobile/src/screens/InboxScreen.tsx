@@ -1,3 +1,7 @@
+import {isCurrentSession, sessionStamp} from '@momo/core/lib/sessionStamp';
+import {decideHostedAgentSeat} from '@momo/core/features/hostedAgents/api';
+import {projectQueryKeys} from '@momo/core/features/projects/api';
+import {seatWords, type HostedSeatInboxRow} from '@momo/core/features/inbox/serverInbox';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {ServerWorkArrival, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 import {idKey, memberFor, type Directory} from '@momo/core/features/workspace/directory';
@@ -13,9 +17,9 @@ import {
   mailboxFilterLabelKey,
   type MailboxEntry,
 } from '@momo/core/features/inbox/mailbox';
+import {approvalRowControl} from '@momo/core/features/approvals/canDecide';
 import {
   agentsFeedPartial,
-  approvalOpensOnCard,
   availableInboxFilters,
   filterLabelKey,
   parseFilter,
@@ -24,7 +28,7 @@ import {
   type InboxFilter,
 } from '@momo/core/features/inbox/model';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
-import {focusManager, useMutation, useQueryClient} from '@tanstack/react-query';
+import {focusManager, useIsMutating, useMutation, useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
@@ -57,7 +61,7 @@ import {
   FeedSectionHeader,
   FeedWell,
 } from '../design/feedRowParts';
-import {GroupLabel} from '../design/sheetParts';
+import {GroupLabel, useArmed} from '../design/sheetParts';
 import {CONV_ICONS, SHELL_ICONS} from '../design/icons';
 import {formatRenotifyClockLabel} from '@momo/core/features/timeline/mentionRenotify';
 import {useLocaleService} from '../i18n/useLocaleService';
@@ -252,6 +256,66 @@ type TodoTabBlock =
       hasMore: boolean;
     };
 
+function SeatTodo({row, directory, above, blocked, onResult}: {
+  row: HostedSeatInboxRow;
+  directory: Directory;
+  above: string;
+  blocked: boolean;
+  onResult: (text: string) => boolean;
+}) {
+  const {workspaceId, member} = useSession();
+  const client = useQueryClient();
+  const t = useFormatMessage();
+  const armed = useArmed(above);
+  const styles = useStyles(buildStyles);
+  const account = sessionStamp();
+  const mutationKey = ['seat-decision', account.epoch, workspaceId, member.id, row.seatRequestId];
+  const sending = useIsMutating({mutationKey}) > 0;
+  const decision = useMutation({
+    mutationKey, retry: false, networkMode: 'always',
+    mutationFn: (approve: boolean) => decideHostedAgentSeat(workspaceId, row, approve),
+    onSuccess: async key => {
+      if (!isCurrentSession(account) || !onResult(t(key))) return;
+      await Promise.all([
+        client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)}),
+        client.invalidateQueries({queryKey: ['inbox', workspaceId]}),
+      ]);
+    },
+  });
+  const {owner, request, channel, agent, read, callers, risk} = seatWords(row, t);
+  const summary = [agent, read, callers].filter(Boolean).join(' · ');
+  const source = `${request} · ${channel}`;
+  return (
+    <FeedListRow
+      testID={`seat-row-${row.seatRequestId}`}
+      lead={{kind: 'member', directory, memberId: row.requester.memberId}}
+      title={owner} titleLines={0} source={source} time={relativeLabel(t, row.requestedAtMs, Date.now())}
+      unread preview={<Sentence style={styles.seatSummary}>{summary}</Sentence>}
+      footnote={risk ? <Sentence style={styles.note}>{risk}</Sentence> : undefined}
+      accessibilityLabel={`${owner} ${source}. ${summary} ${risk}`}
+      actions={
+        <View style={styles.signalActions}>
+          {[false, true].map(approve => {
+            const Action = approve ? PrimaryButton : OutlineButton;
+            const disabled = blocked || sending || (approve && !row.read);
+            return (
+              <Action key={String(approve)} testID={`seat-${approve ? 'approve' : 'reject'}-${row.seatRequestId}`}
+                label={t(approve ? 'timeline.approval.approve' : 'timeline.approval.reject')}
+                accessibilityLabel={t(approve ? 'inbox.approval.approveSubject' : 'inbox.approval.rejectSubject', {subject: `${agent} · ${channel}`})}
+                busyLabel={t('common.state.sending')} busy={sending && decision.variables === approve}
+                disabled={disabled}
+                onPress={armed(() => {
+                  if (!disabled && !client.isMutating({mutationKey}) && isCurrentSession(account)) decision.mutate(approve);
+                })}
+              />
+            );
+          })}
+        </View>
+      }
+    />
+  );
+}
+
 export default function InboxScreen({
   active = true,
   visible = active,
@@ -357,6 +421,7 @@ export default function InboxScreen({
   const formatMessage = useFormatMessage();
   const needsMe = usePhoneNeedsMe();
   const confirmations = useWorkConfirmations();
+  const refetchConfirmations = confirmations.refetch;
   // 내 확인 차례와 나에게 온 업무는 할 일이 섞이는 칩에 선다.
   const workHere = tab === 'all' || tab === 'unread' || tab === 'needs-action';
   const arrivals = useWorkArrivals(confirmations.arrivals, confirmations.readAt, visible && workHere);
@@ -386,6 +451,7 @@ export default function InboxScreen({
         void claimSignalHandoff(workspaceId, item.signalId)
           .then(() => {
             void mailbox.refetch();
+            void refetchConfirmations();
             onOpenConversation(item.channelId, item.messageId);
           })
           .catch(() => {});
@@ -415,13 +481,14 @@ export default function InboxScreen({
           return;
         }
         void resumeSignalAutomation(workspaceId, item.installationId)
-          .then(() => mailbox.refetch())
+          .then(() => Promise.all([mailbox.refetch(), refetchConfirmations()]))
           .catch(() => {});
       },
     }),
     [
       workspaceId,
       mailbox,
+      refetchConfirmations,
       onOpenConversation,
       viewerRole,
       viewerMemberKind,
@@ -516,11 +583,12 @@ export default function InboxScreen({
       mailboxTaskByKey,
       teamMemoryNotices: visibleTeamMemoryNotices,
       signals: filteredSignals,
+      seats: confirmations.seats,
       confirmations: confirmations.rows,
       arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: false,
     });
-  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.rows, arrivals.shown]);
+  }, [tab, mailboxShown, mailboxTaskByKey, visibleTeamMemoryNotices, signalItems, confirmations.seats, confirmations.rows, arrivals.shown]);
 
   // 답하는 동안에는 줄의 자리를 지킨다(#8202). 그 사이 온 줄은 아래에 서고 수만 바뀌며, 답하거나 취소하면 새것부터의 차례로 돌아간다.
   const [asking, setAsking] = useState<{count: number; places: readonly string[]} | null>(null);
@@ -618,6 +686,7 @@ export default function InboxScreen({
       approvals: [...needsAction.items, ...settledApprovals.items],
       teamMemoryNotices: visibleTeamMemoryNotices,
       signals: signalItems,
+      seats: confirmations.seats,
       confirmations: confirmations.rows,
       arrivals: arrivals.shown,
       splitReadTeamMemoryAsDone: true,
@@ -629,6 +698,7 @@ export default function InboxScreen({
     settledApprovals.items,
     visibleTeamMemoryNotices,
     signalItems,
+    confirmations.seats,
     confirmations.rows,
     arrivals.shown,
   ]);
@@ -713,7 +783,6 @@ export default function InboxScreen({
   const panelSurface = PANEL_SURFACE[filter];
   const syncedAtMs = deskOpen ? reports.dataUpdatedAt : mailboxActive ? mailbox.updatedAtMs : feed.updatedAtMs;
 
-  const refetchConfirmations = confirmations.refetch;
   // 당겨서 새로고침 (goal RN-B4b / #1026). 각 탭은 이미 자기를 다시 읽는 법을 알고 있다.
   // 처리할 일 탭은 승인 원장 + 서버 `/inbox` 첫 쪽(팀 기억 · 신호), 멘션 탭은 상단 「다시 알림」을 함께 갱신한다.
   const refetchDesk = reports.refresh;
@@ -913,6 +982,8 @@ export default function InboxScreen({
       if (item.kind !== 'approval' || !item.pending) return null;
       // 무엇을 허락하는지 가려진 채로는 정하지 않는다(ADR-0241 D5). 대화에서 펼친 다음에 정한다.
       if (item.hidden) return null;
+      const baseControl = approvalRowControl(item, {offline: false});
+      if (baseControl.kind === 'none') return null;
       if (!approvalsProvided) {
         return (
           <Sentence style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
@@ -920,8 +991,7 @@ export default function InboxScreen({
           </Sentence>
         );
       }
-      if (item.approvalId === undefined) return null;
-      if (approvalOpensOnCard(item)) {
+      if (baseControl.kind === 'open') {
         return (
           <View style={styles.openWrap}>
             <OutlineButton
@@ -947,7 +1017,9 @@ export default function InboxScreen({
           </Sentence>
         );
       }
-      const receipt = receipts.find(entry => entry.id === item.approvalId);
+      if (baseControl.kind !== 'decide') return null;
+      const approvalId = baseControl.approvalId;
+      const receipt = receipts.find(entry => entry.id === approvalId);
       if (receipt) {
         return (
           <Sentence style={styles.receipt} testID={`decision-receipt-${item.key}`}>
@@ -955,17 +1027,18 @@ export default function InboxScreen({
           </Sentence>
         );
       }
-      if (!online) {
+      const control = approvalRowControl(item, {offline: !online});
+      if (control.kind === 'offline') {
         return (
           <Sentence style={styles.managed} testID={`decision-offline-${item.key}`}>
             {formatMessage(APPROVAL_OFFLINE_KEY)}
           </Sentence>
         );
       }
-      const approvalId = item.approvalId;
+      if (control.kind !== 'decide') return null;
       return (
         <ApprovalDecision
-          approvalId={approvalId}
+          approvalId={control.approvalId}
           execution={item.execution ?? null}
           deadlinePassed={item.deadlinePassed}
           lead={null}
@@ -1008,8 +1081,24 @@ export default function InboxScreen({
     [client, onOpenMyWork, onOpenWorkItem, workspaceId],
   );
 
+  const seatScope = `${workspaceId}|${member.id}`;
+  const currentSeatScope = useRef(seatScope);
+  currentSeatScope.current = seatScope;
+  const [seatNote, setSeatNote] = useState<{scope: string; text: string} | null>(null);
   const renderTodoEntry = useCallback(
     (todo: InboxTodoEntry, mode: 'mailbox' | 'ledger', above: string) => {
+      if (todo.kind === 'seat') {
+        return (
+          <SeatTodo key={todo.key} row={todo.row} above={above} directory={directoryQuery.directory}
+            blocked={!online || !connectionGates.canDecide || confirmations.isError}
+            onResult={text => {
+              if (currentSeatScope.current !== seatScope) return false;
+              setSeatNote({scope: seatScope, text});
+              return true;
+            }}
+          />
+        );
+      }
       if (todo.kind === 'team-memory') {
         const noticeItem = todo.notice;
         const agentMember =
@@ -1095,6 +1184,7 @@ export default function InboxScreen({
           key={todo.key}
           item={todo.item}
           directory={directoryQuery.directory}
+          channel={allChannels.find(candidate => uuidEq(candidate.id, todo.item.channelId))}
           busy={false}
           onPress={() => onRowPress(todo.item)}
           decision={todo.settled ? null : renderDecision(todo.item, true)}
@@ -1105,6 +1195,9 @@ export default function InboxScreen({
       accessibleChannels,
       allChannels,
       arrivals.take,
+      connectionGates.canDecide,
+      confirmations.isError,
+      seatScope,
       canManageSignalAddress,
       channelsReady,
       directoryQuery.directory,
@@ -1200,6 +1293,9 @@ export default function InboxScreen({
       ) : null}
 
       <ShellConnectionStrip />
+      {seatNote?.scope === seatScope && workHere ? (
+        <NoticeBlock headline={seatNote.text} testID="seat-note" onDismiss={() => setSeatNote(null)} />
+      ) : null}
 
       {!online ? (
         <NoticeBlock
@@ -1469,6 +1565,7 @@ export default function InboxScreen({
             <FeedRow
               item={item}
               directory={directoryQuery.directory}
+              channel={allChannels.find(candidate => uuidEq(candidate.id, item.channelId))}
               busy={
                 marking.isPending &&
                 marking.variables?.channelId === item.channelId &&
@@ -1563,9 +1660,11 @@ function MailboxRow({
     selfMemberId,
   });
 
+  const agentCallScope = entry.hidden ? undefined : entry.task?.agentCall?.scope;
   const footnote =
-    entry.task && (entry.task.note || entry.task.managedBy) ? (
+    entry.task && (agentCallScope || entry.task.note || entry.task.managedBy) ? (
       <View style={styles.footnoteGroup}>
+        {agentCallScope ? <Sentence style={styles.scope}>{agentCallScope}</Sentence> : null}
         {entry.task.note ? <Sentence style={styles.note}>{entry.task.note}</Sentence> : null}
         {entry.task.managedBy ? (
           <Sentence style={styles.managed}>
@@ -1851,6 +1950,7 @@ function SignalRow({
 function FeedRow({
   item,
   directory,
+  channel,
   busy,
   onPress,
   onMarkRead,
@@ -1858,6 +1958,7 @@ function FeedRow({
 }: {
   item: FeedItem;
   directory: Directory;
+  channel?: Channel;
   busy: boolean;
   onPress: () => void;
   onMarkRead?: () => void;
@@ -1865,11 +1966,13 @@ function FeedRow({
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
-  const view = feedItemRowView({item, formatMessage, directory});
+  const view = feedItemRowView({item, formatMessage, directory, channel});
 
+  const agentCallScope = item.hidden ? undefined : item.agentCall?.scope;
   const footnote =
-    item.note || item.managedBy ? (
+    agentCallScope || item.note || item.managedBy ? (
       <View style={styles.footnoteGroup}>
+        {agentCallScope ? <Sentence style={styles.scope}>{agentCallScope}</Sentence> : null}
         {item.note ? <Sentence style={styles.note}>{item.note}</Sentence> : null}
         {item.managedBy ? (
           <Sentence style={styles.managed}>
@@ -2015,9 +2118,12 @@ const buildStyles = (color: Palette) =>
     listContent: {paddingBottom: space.lg, ...PULL_FILL},
     footnoteGroup: {gap: space.xs},
     note: {fontSize: font.meta, color: color.warn},
+    // 허락하기 전에 읽어야 하는 말이라 흐린 글자를 쓰지 않는다.
+    scope: {fontSize: font.meta, color: color.textMuted},
     managed: {fontSize: font.meta, color: color.textFaint},
     receipt: {fontSize: font.meta, color: color.text, paddingBottom: space.md},
     openWrap: {alignSelf: 'flex-start'},
+    seatSummary: {fontSize: font.label, lineHeight: line.label, color: color.text},
     signalActions: {
       width: '100%',
       flexShrink: 1,

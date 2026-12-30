@@ -9,7 +9,7 @@ import {createContext, useCallback, useMemo, useState, useSyncExternalStore} fro
 import type {View} from 'react-native';
 
 // =============================================================================
-// 에이전트와 1:1에서 일하는 동안의 말은 맨 아래 줄 하나다 (#8126, 확정 시안 「일하는 코메토」의 대화 장면).
+// 일하는 동안의 말은 맨 아래 줄 하나다 (#8126, 확정 시안 「일하는 코메토」의 대화 장면). 아래의 접히는 칸은 에이전트와의 1:1에만 있다.
 //
 // 같은 일을 넷이 말하던 자리다: 부른 글 곁의 칩 「작업 중」, 그 아래의 생각 줄, 맨 아래의 하는 일 줄, 입력창 레일. 생각 중 · 실행 중에는 맨 아래 줄만
 // 말하고 나머지는 비켜선다. 앞에 남은 일 · 받음 · 승인 · 실패 · 끝난 뒤의 한 줄은 저마다의 자리에 그대로 선다.
@@ -18,6 +18,9 @@ import type {View} from 'react-native';
 //
 // 기다리는 동안의 「앞에 N건」은 부른 글 바로 아래 줄이 말한다. 그 줄이 **보이는 동안** 입력창 위 줄은 비켜서고(`railHushed`), 화면 밖이면 입력창 위가 이어
 // 말한다. 승인을 기다릴 때는 비켜서지 않는다.
+//
+// 그 밖의 대화(채널 · 여럿의 대화)도 맨 아래 줄이 말한다. 거기에는 글 아래의 칸이 없으므로 `WorkBelow` 는 없고, 부른 글 곁의 칩(`chipRepeats`)과 입력창 위 줄
+// (`railRepeats`)이 비켜선다.
 // =============================================================================
 
 /** 이 1:1의 맨 아래 줄이 지금 무엇을 말하는가. 값이 같으면 같은 객체다. */
@@ -83,8 +86,10 @@ export function useRequestQuiet(
   messages: readonly Message[],
   directory: Directory,
   ended: ReadonlySet<string>,
+  /** 맨 아래 줄이 말하는, 1:1이 아닌 대화. 접을 칸은 없지만, 답이 선 줄은 여기서도 그 순간에 걷힌다. */
+  saysBelow = false,
 ): {quietOf: (run: AgentRunProgress | undefined, asked?: Asked) => RequestQuiet | undefined; isOver: (runId: string | undefined) => boolean} {
-  const said = below === null || below === undefined ? NONE : messages;
+  const said = !saysBelow && (below === null || below === undefined) ? NONE : messages;
   const answered = useMemo(() => {
     const runs = new Set<string>();
     for (const message of said) {
@@ -130,6 +135,14 @@ export function railHushed(rail: ActivityRail | null, below: WorkBelow | null, w
   // 앞의 수를 말하는 줄만이다. 승인 · 멈춤 · 가져감은 글 아래 줄과 다른 말이거나 답할 자리다.
   const facts = rail?.lead.server;
   return waitingSeen && rail?.extra === 0 && facts?.phase === 'queued' && (facts.turnsAhead ?? 0) > 0;
+}
+
+/**
+ * 1:1이 아닌 대화에서 입력창 위 줄이 비켜서는가(#8097 · #8126). 도는 일마다 맨 아래 줄이 서 있을 때만이다. 하나라도 사람을 기다리거나 아직 줄이 없으면
+ * 입력창 위가 말한다.
+ */
+export function railRepeats(turns: readonly Pick<AgentWorkingSignal, 'memberId' | 'state'>[], rows: readonly {memberId: string}[]): boolean {
+  return turns.length > 0 && turns.every(turn => turn.state === 'working' && rows.some(row => same(row.memberId, turn.memberId)));
 }
 
 /** 글 아래 「앞에 N건」 줄이 보이는지 아는 자리. 목록이 재고, 보임이 **바뀔 때만** 화면을 깨운다. */

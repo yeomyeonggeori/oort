@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Hash, Loader2, Lock } from "lucide-react";
 import { Button } from "@/design/ui/button";
@@ -10,12 +10,7 @@ import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { useChannels } from "@/features/workspace/useWorkspace";
-import {
-  addChannelMember,
-  removeChannelMember,
-  uuidEq,
-  type RosterMember,
-} from "@momo/core/lib/api";
+import { removeChannelMember, uuidEq, type RosterMember } from "@momo/core/lib/api";
 import {
   channelPlacement,
   placementFailure,
@@ -23,6 +18,9 @@ import {
   type PlacementAction,
 } from "@momo/core/features/agents/channelPlacement";
 import { normalizedId } from "@momo/core/features/agents/hubModel";
+import { isTeamOutsideAgent, seatedLine, type SeatLineRef } from "@momo/core/features/hostedAgents/channelSeat";
+import { SeatLineText } from "@/features/hostedAgents/OutsideSeatRow";
+import { useSeating } from "@/features/hostedAgents/useChannelSeats";
 
 // =============================================================================
 // 채널 배치 (goal B5.3b, D-4). The half of onboarding that `POST …/agents` does
@@ -41,6 +39,10 @@ import { normalizedId } from "@momo/core/features/agents/hubModel";
 //     approval card gives: the guard the rule asks for is that no destructive
 //     action fires on one unguarded click, and keeping the question in the row
 //     keeps it next to the channel name it is about.
+//
+// 관리자가 팀의 바깥 에이전트를 채널에 앉히는 것은 그 채널의 허락이기도 하다(ADR-0162 증보 20, #8092). 그래서 채널을 고르면 거기서 무엇을
+// 읽게 되는지가 단추 아래에 서고, 앉힌 뒤에는 그 자리에 서버의 답이 선다. 멤버 추가 창과 같은 함수, 같은 문장이다. 위의 띠에 두면 좁은
+// 화면이나 채널이 많은 목록에서 누른 사람의 눈 밖에 선다.
 // =============================================================================
 
 function ChannelIcon({ kind }: { kind: string }) {
@@ -53,9 +55,12 @@ function ChannelIcon({ kind }: { kind: string }) {
 
 export function AgentChannelsSection({
   agent,
+  isAdmin,
   offline,
 }: {
   agent: RosterMember;
+  /** 앉히는 것이 허락이 되는 사람(공간 소유자 · 관리자). */
+  isAdmin: boolean;
   offline: boolean;
 }) {
   const { workspaceId } = useSession();
@@ -66,6 +71,9 @@ export function AgentChannelsSection({
   const [confirmingRemoval, setConfirmingRemoval] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<string | null>(null);
+  /** 바깥 에이전트를 앉힌 뒤 서버의 답. 다음 채널을 고르거나 내보내기를 누르면 내려간다. */
+  const [seatAnswer, setSeatAnswer] = useState<{ channelId: string; line: SeatLineRef; place?: string } | null>(null);
+  const seatLineRef = useRef<HTMLDivElement>(null);
 
   const placement = useMemo(
     () =>
@@ -76,6 +84,19 @@ export function AgentChannelsSection({
       ),
     [agent, channelsQuery.groups]
   );
+  const { seat, reads } = useSeating(isAdmin && isTeamOutsideAgent(agent));
+  const target = placement.available.find((channel) => uuidEq(channel.id, addTarget));
+  const targetName = target?.name ?? "이름 없는 채널";
+  /** 고른 채널에서 이 에이전트가 무엇을 읽게 되는지. 고르기 전에는 말할 채널이 없다. */
+  const seatLine = target === undefined ? null : reads(agent, targetName);
+  const shownLine = seatLine ?? seatAnswer?.line ?? null;
+  /** 앉힌 채널이 위의 목록에 섰다. 목록이 한 줄 길어지며 답을 아래로 민다. */
+  const landed = seatAnswer !== null && placement.present.some((channel) => uuidEq(channel.id, seatAnswer.channelId));
+  // 모르고 누르지 않게, 단추가 화면 맨 아래에 걸려 있어도 그 아래의 한 줄까지 데려온다. 이미 보이면 움직이지 않는다.
+  const says = shownLine !== null;
+  useEffect(() => {
+    if (says) seatLineRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [says, addTarget, landed]);
 
   const mutation = useMutation({
     mutationFn: async (input: {
@@ -84,19 +105,22 @@ export function AgentChannelsSection({
       channelName: string;
     }) => {
       if (input.action === "add") {
-        await addChannelMember(workspaceId, input.channelId, agent.id);
-      } else {
-        await removeChannelMember(workspaceId, input.channelId, agent.id);
+        return { ...input, approved: await seat(input.channelId, agent.id, agent) };
       }
-      return input;
+      await removeChannelMember(workspaceId, input.channelId, agent.id);
+      return { ...input, approved: null };
     },
-    onSuccess: async (input) => {
+    onSuccess: async ({ action, channelId, channelName, approved }) => {
       setError(null);
       setConfirmingRemoval(null);
       setAddTarget("");
-      setReceipt(
-        placementReceipt(input.action, agent.displayName, input.channelName)
-      );
+      if (approved === null) {
+        setReceipt(placementReceipt(action, agent.displayName, channelName));
+      } else {
+        // 바깥 에이전트가 정말 허락됐는지는 서버의 답만 안다.
+        // 「처음 부를 때 한 번 물어요」는 채널을 말하지 않는다. 고르개는 이미 비어 있으니 앞에 붙인다.
+        setSeatAnswer({ channelId, line: seatedLine(approved, channelName), ...(approved ? {} : { place: `#${channelName}` }) });
+      }
       // The roster carries `channelIds`, so it is the row this edit changed.
       await client.invalidateQueries({ queryKey: ["roster", workspaceId] });
     },
@@ -231,6 +255,7 @@ export function AgentChannelsSection({
                     onClick={() => {
                       setError(null);
                       setReceipt(null);
+                      setSeatAnswer(null);
                       setConfirmingRemoval(normalizedId(channel.id));
                     }}
                     data-testid="agent-hub-channel-remove"
@@ -258,16 +283,13 @@ export function AgentChannelsSection({
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const channel = placement.available.find((candidate) =>
-              uuidEq(candidate.id, addTarget)
-            );
-            if (!channel || busy || offline) return;
+            if (!target || busy || offline || seatLine === "loading") return;
             setError(null);
             setReceipt(null);
             mutation.mutate({
               action: "add",
-              channelId: channel.id,
-              channelName: channel.name ?? "이름 없는 채널",
+              channelId: target.id,
+              channelName: targetName,
             });
           }}
         >
@@ -287,6 +309,9 @@ export function AgentChannelsSection({
               onValueChange={(next) => {
                 setAddTarget(next);
                 setError(null);
+                // 앞에 앉힌 답(「처음 부를 때 한 번 물어요」)이 새로 고른 채널의 말로 읽히지 않게 내린다.
+                setReceipt(null);
+                setSeatAnswer(null);
               }}
               placeholder={
                 placement.available.length === 0
@@ -307,8 +332,9 @@ export function AgentChannelsSection({
           <Button
             type="submit"
             size="sm"
-            disabled={offline || busy || addTarget === ""}
+            disabled={offline || busy || addTarget === "" || seatLine === "loading"}
             aria-busy={busy && mutation.variables?.action === "add" ? true : undefined}
+            aria-describedby={seatLine === null ? undefined : "agent-hub-channel-seat-line"}
             data-testid="agent-hub-channel-add-submit"
           >
             {busy && mutation.variables?.action === "add" && (
@@ -316,6 +342,11 @@ export function AgentChannelsSection({
             )}
             {busy && mutation.variables?.action === "add" ? "추가 중" : "채널에 추가"}
           </Button>
+          {shownLine !== null && (
+            <div id="agent-hub-channel-seat-line" ref={seatLineRef} className="w-full scroll-mb-4">
+              <SeatLineText line={shownLine} place={seatLine === null ? seatAnswer?.place : undefined} />
+            </div>
+          )}
         </form>
       )}
     </section>

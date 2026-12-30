@@ -1443,6 +1443,234 @@ export const catalog: MessageCatalog = {
       "value": "ウィンドウを動かして大きさを変えてから、アプリを終了してもう一度開いてみてください。"
     }
   ],
+  "releaseNotes.v0155.agentsLine1": [
+    {
+      "type": 0,
+      "value": "チームの既定のアシスタント名をcomettoにそろえました。すでに名前を付けた場所はそのままです。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine2": [
+    {
+      "type": 0,
+      "value": "長い返事が途中で切れて消えてしまう問題を直しました。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine3": [
+    {
+      "type": 0,
+      "value": "エージェントが作業を終えられなかったとき、理由をより正確に伝えます。"
+    }
+  ],
+  "releaseNotes.v0155.agentsLine4": [
+    {
+      "type": 0,
+      "value": "Macアプリのプロジェクトでリポジトリを結び付け、フォルダとコーディングツールをそのままつなげます。"
+    }
+  ],
+  "releaseNotes.v0155.askAgainChanged": [
+    {
+      "type": 0,
+      "value": "1日たって期限が切れたら「もう一度頼む」でもう一度送れます。入れるか決めるボタンは、答えられる人にだけ表示されます。"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTitle": [
+    {
+      "type": 0,
+      "value": "エージェントを迎えるリクエストは1日待ちます"
+    }
+  ],
+  "releaseNotes.v0155.askAgainTryIt": [
+    {
+      "type": 0,
+      "value": "1対1の会話で＋からエージェントを呼ぶと、相手に入れてよいか尋ねます。"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceChanged": [
+    {
+      "type": 0,
+      "value": "頼むウィンドウが小さくなり、マイクを押して話すとこの端末の中だけで文字になります。内容を読んでから自分で送信します。"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTitle": [
+    {
+      "type": 0,
+      "value": "comettoに声で頼んでみてください"
+    }
+  ],
+  "releaseNotes.v0155.askByVoiceTryIt": [
+    {
+      "type": 0,
+      "value": "スマホの下にあるcomettoを押して、マイクを押してみてください。"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantChanged": [
+    {
+      "type": 0,
+      "value": "MuseやChatGPTのDotsをチャンネルに迎えられます。ニックネームを付けても顔はそのままで、呼べる人を「チーム全員」か「自分だけ」から選べます。"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTitle": [
+    {
+      "type": 0,
+      "value": "使っているアシスタントを会話にそのまま呼べます"
+    }
+  ],
+  "releaseNotes.v0155.bringAssistantTryIt": [
+    {
+      "type": 0,
+      "value": "管理者なら、チャンネル右上の人数をクリックして「メンバーを追加」から「エージェント」を選んでみてください。サーバーで有効なとき表示されます。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "エージェントがいるDMは、受信トレイで会話ごとに1行にまとまります。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "参加や退出の案内が、会話の中央に小さな文字で出るようになりました。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "スマホの会話で、メッセージとリアクションの間、入力欄の上の余白を詰めました。"
+    }
+  ],
+  "releaseNotes.v0155.conversationsLine4": [
+    {
+      "type": 0,
+      "value": "返事の下に出ていたAIモデル名を外しました。エージェントの画面で確認できます。"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersChanged": [
+    {
+      "type": 0,
+      "value": "2人とcomettoの会話では、一度呼んだあとにメンションなしで続けて書いても答えます。スレッドではなく会話に直接返し、前のやり取りも踏まえます。"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTitle": [
+    {
+      "type": 0,
+      "value": "一緒の会話でcomettoがそのまま続けて答えます"
+    }
+  ],
+  "releaseNotes.v0155.dmAnswersTryIt": [
+    {
+      "type": 0,
+      "value": "comettoが答えたあと、そのまま続けて書いてみてください。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine1": [
+    {
+      "type": 0,
+      "value": "スマホで引っ張って更新するときの絵が小さくなり、少し引くだけで読み込めます。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine2": [
+    {
+      "type": 0,
+      "value": "スマホで一番下へ移る↓ボタンが、入力欄の近くまで下がりました。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine3": [
+    {
+      "type": 0,
+      "value": "Macのメニューバーの通知が、右下の赤い点に変わりました。"
+    }
+  ],
+  "releaseNotes.v0155.lookLine4": [
+    {
+      "type": 0,
+      "value": "ウェブを最初に開くときの読み込み量が減りました。"
+    }
+  ],
+  "releaseNotes.v0155.lookTopic": [
+    {
+      "type": 0,
+      "value": "画面の見た目"
+    }
+  ],
+  "releaseNotes.v0155.phoneListChanged": [
+    {
+      "type": 0,
+      "value": "メンバーとチャンネルが名前と最後のメッセージの2行に整いました。下のバーはホーム、受信トレイ、cometto、自分の業務の順です（業務がオンのとき表示）。"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTitle": [
+    {
+      "type": 0,
+      "value": "スマホの会話一覧がひと目で見やすくなりました"
+    }
+  ],
+  "releaseNotes.v0155.phoneListTryIt": [
+    {
+      "type": 0,
+      "value": "ホームの「メンバー」と「チャンネル」を切り替えたり、会話を長押しして「ピン留め」してみてください。"
+    }
+  ],
+  "releaseNotes.v0155.summary": [
+    {
+      "type": 0,
+      "value": "スマホで複数のワークスペースを切り替えられ、会話一覧もすっきりしました。一緒の会話ではcomettoがそのまま続けて答え、使っていたアシスタントも呼べます。"
+    }
+  ],
+  "releaseNotes.v0155.talkTopChanged": [
+    {
+      "type": 0,
+      "value": "相手との会話には相手の顔と名前が並び、その横に代表エージェントの顔と人数が出ます。まだいないときは＋からすぐ呼べます。"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTitle": [
+    {
+      "type": 0,
+      "value": "会話の上に一緒にいるエージェントが見えます"
+    }
+  ],
+  "releaseNotes.v0155.talkTopTryIt": [
+    {
+      "type": 0,
+      "value": "相手との会話の上にあるエージェントの顔か＋を押してみてください。"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowChanged": [
+    {
+      "type": 0,
+      "value": "変更点を読んでその場でダウンロードできます。再起動は自分で押したときだけです。"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTitle": [
+    {
+      "type": 0,
+      "value": "Macアプリのアップデートが1つのウィンドウで終わります"
+    }
+  ],
+  "releaseNotes.v0155.updateWindowTryIt": [
+    {
+      "type": 0,
+      "value": "この次のアップデートから新しいウィンドウで表示されます。"
+    }
+  ],
+  "releaseNotes.v0155.workspacesChanged": [
+    {
+      "type": 0,
+      "value": "ログアウトせずに同じサーバーのワークスペースを行き来できます。招待からの参加やログインに加え、サーバー運営者は新しく作れます。書きかけの文も残ります。"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTitle": [
+    {
+      "type": 0,
+      "value": "スマホで複数のワークスペースを切り替えられます"
+    }
+  ],
+  "releaseNotes.v0155.workspacesTryIt": [
+    {
+      "type": 0,
+      "value": "スマホのホーム左上のロゴか名前を押してみてください。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

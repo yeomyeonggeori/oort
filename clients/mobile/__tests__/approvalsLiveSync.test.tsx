@@ -266,6 +266,18 @@ afterEach(() => {
 });
 
 describe('승인 원장이 제때 바뀐다 (#5125)', () => {
+  it('다른 기기에서 채널 참여를 결정하면 받은편지함을 다시 읽는다', async () => {
+    await homeIsOpen();
+    const invalidate = jest.spyOn(queryClient!, 'invalidateQueries');
+    const frame = messageFrame('system');
+    await deliver({...frame, type: 'message.edited', payload: {...frame.payload, props: {
+      source: 'server.hosted_seat_request.v1', has_guests: false, status: 'approved',
+      seat_request_id: '00000000-0000-4000-8000-000000000501', connection_id: '00000000-0000-4000-8000-000000000505',
+      agent_member_id: '00000000-0000-4000-8000-000000000503', requested_by_member_id: '00000000-0000-4000-8000-000000000502',
+    }}});
+    expect(invalidate).toHaveBeenCalledWith({queryKey: ['projects', WS, 'confirmations']});
+  });
+
   it('승인 카드 프레임이 오면 원장을 다시 읽고 홈 카드가 「승인 필요」로 선다 — 레일 프레임도 인박스 열기도 없이', async () => {
     await homeIsOpen();
 

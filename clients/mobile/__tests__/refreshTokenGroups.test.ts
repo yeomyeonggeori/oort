@@ -1,5 +1,7 @@
 import type {LoginResponse} from '@momo/core/lib/api';
 
+import {ORIGIN_SERVICE} from '../src/storage/accountVault';
+import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {__setNonSecretStore, NON_SECRET_KEYS} from '../src/storage/kv';
 import {
   __resetSessionStore,
@@ -118,13 +120,15 @@ beforeEach(() => {
   store = memoryStore();
   __setNonSecretStore(store);
   __resetSessionStore();
+  __resetServerBaseCache();
+  setServerBase('https://api.example.com');
 });
 
 const inShared = () => mockKeychain.get(mockKey(KEYCHAIN_SERVICE, SHARED));
 const inAppOnly = () => mockKeychain.get(mockKey(KEYCHAIN_SERVICE, APP_ONLY));
 const anywhereElse = () =>
   [...mockKeychain.keys()].filter(
-    k => k !== mockKey(KEYCHAIN_SERVICE, SHARED) && k !== mockKey(KEYCHAIN_SERVICE, APP_ONLY),
+    k => k !== mockKey(ORIGIN_SERVICE, APP_ONLY) && k !== mockKey(KEYCHAIN_SERVICE, SHARED) && k !== mockKey(KEYCHAIN_SERVICE, APP_ONLY),
   );
 
 /** An install from before #3121: token in the shared group, metadata in MMKV. */
@@ -133,6 +137,7 @@ async function legacyInstall(token = 'refresh-legacy') {
   await keychainSettled();
   const metadata = store.map.get(NON_SECRET_KEYS.sessionMetadata) as string;
   mockKeychain.clear();
+  store.map.delete(NON_SECRET_KEYS.accountLedger);
   __resetSessionStore();
   store.map.set(NON_SECRET_KEYS.sessionMetadata, metadata);
   mockKeychain.set(mockKey(KEYCHAIN_SERVICE, SHARED), token);
@@ -145,6 +150,17 @@ describe('where the refresh token is written', () => {
     expect(inAppOnly()).toBe('refresh-1');
     expect(inShared()).toBeUndefined();
     expect(anywhereElse()).toEqual([]);
+  });
+
+  it('an app-only owner never authorizes a leftover shared credential', async () => {
+    applyLogin(LOGIN);
+    await keychainSettled();
+    mockKeychain.delete(mockKey(KEYCHAIN_SERVICE, APP_ONLY));
+    mockKeychain.set(mockKey(KEYCHAIN_SERVICE, SHARED), crypto.randomUUID());
+    __resetSessionStore();
+    await initSessionStore();
+    await keychainSettled();
+    expect(getRefreshToken()).toBeNull();
   });
 
   it('a rotation replaces it in the app-only group and never touches shared', async () => {

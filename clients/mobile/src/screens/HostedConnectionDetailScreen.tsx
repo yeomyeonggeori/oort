@@ -24,6 +24,7 @@ import {
 } from '../design/atoms';
 import {font, line, radius, SAFE_GUTTER, space, type Palette} from '../design/tokens';
 import {useStyles} from '../design/theme';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {StatusChip} from '../features/hostedAgents/StatusChip';
 import {useHostedConnection} from '../features/hostedAgents/queries';
 import {explicitTimeLabel} from '../features/work/model';
@@ -60,6 +61,7 @@ export default function HostedConnectionDetailScreen({
   const detailQuery = useHostedConnection(workspaceId, connection.connectionId);
   const directoryQuery = useDirectory(workspaceId);
   const online = useOnline();
+  const formatMessage = useFormatMessage();
 
   const agentLabel = memberNameParts(
     directoryQuery.directory,
@@ -69,7 +71,7 @@ export default function HostedConnectionDetailScreen({
 
   const view =
     detailQuery.data !== undefined
-      ? hostedDetailView(detailQuery.data, agentLabel)
+      ? hostedDetailView(detailQuery.data, agentLabel, '', {nowMs: Date.now(), formatMessage})
       : undefined;
   const denied = isHostedOperatorDenied(detailQuery.error);
 

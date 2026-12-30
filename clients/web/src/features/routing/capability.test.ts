@@ -6,32 +6,23 @@ import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import fixtures from "./routingFixtures.json";
 import {
   AGENT_EDIT_UNSUPPORTED_REASON,
-  SEND_UNSUPPORTED_REASON,
   UNSUPPORTED_REASON,
-  beginSendProbe,
   isUnknownFieldRejection,
   learnedRoutingReason,
   noteRoutingUnsupported,
   resetLearnedRoutingSupport,
-  sendProbeState,
-  settleSendProbe,
   verdictFromBody,
   verdictFromError,
   verdictFromAgentEditProbe,
-  verdictFromSendProbe,
 } from "./capability";
 
 // =============================================================================
 // capability 판정의 경계 (MOMO-626 §3 "서버 미반영 상태 정직성").
 //
-// 여기서 지키는 두 문장:
-//   ① **못 물어본 것과 아니라고 들은 것은 다른 사실이다.** 404만 "지원하지
+// 여기서 지키는 문장: **못 물어본 것과 아니라고 들은 것은 다른 사실이다.** 404만 "지원하지
 //      않습니다"가 되고, 401/403/네트워크/모르는 모양은 전부 "확인하지
 //      못했습니다"로 남는다. 이 구분이 무너지면 로그인이 만료된 순간 화면이
 //      "이 서버는 라우팅을 지원하지 않습니다"라고 거짓말한다.
-//   ② **한 표면의 200이 다른 표면의 근거가 되지 않는다.** effort-table(MOMO-621)과
-//      전송 표면 routing(MOMO-625)은 다른 커밋이고, 621만 올라간 서버가 실제로
-//      존재한다. 그래서 전송 표면은 전송 표면에게 직접 물어본 답으로만 판정한다.
 // =============================================================================
 
 const SCOPE = "http://127.0.0.1:28000|00000000-0000-7000-8000-000000000001";
@@ -97,100 +88,6 @@ describe("verdictFromError", () => {
   });
 });
 
-describe("verdictFromSendProbe", () => {
-  // 프로브는 두 세대 모두가 반드시 거절하는 요청 하나다(없는 rootId + 유효하지
-  // 않은 effort 토큰). 갈리는 지점은 "서버가 routing을 읽었는가" 하나뿐이다.
-  it("서버가 routing을 이름으로 부르며 거절하면 그 블록을 읽은 것이다", () => {
-    for (const message of [
-      "routing.effort must be one of low, medium, high, xhigh, max",
-      "routing contains unknown fields",
-      "routing must be an object",
-    ]) {
-      expect(verdictFromSendProbe(ko, new ApiError(400, message))).toEqual({
-        support: "ready",
-        reason: null,
-      });
-    }
-  });
-
-  it("routing을 건너뛰고 다음 검사로 넘어갔으면 조용히 버린 것이다", () => {
-    // momowebqa(=main 형상) 실측 응답. 메시지는 만들어지지 않는다.
-    const verdict = verdictFromSendProbe(ko, new ApiError(404, "thread root not found"));
-    expect(verdict.support).toBe("absent");
-    expect(verdict.reason).toBe(SEND_UNSUPPORTED_REASON);
-  });
-
-  it("권한과 네트워크는 기능 유무에 대한 진술이 아니다", () => {
-    expect(verdictFromSendProbe(ko, new ApiError(403, "forbidden")).support).toBe("unknown");
-    expect(verdictFromSendProbe(ko, new ApiError(401, "unauthorized")).support).toBe("unknown");
-    expect(verdictFromSendProbe(ko, new ApiError(500, "boom")).support).toBe("unknown");
-    expect(
-      verdictFromSendProbe(ko, new NetworkError("unreachable", 15_000)).support
-    ).toBe("unknown");
-  });
-
-  it("프로브가 성공하면 우리가 서버를 잘못 읽은 것이므로 ready라고 하지 않는다", () => {
-    expect(verdictFromSendProbe(ko, null).support).toBe("unknown");
-  });
-
-  it("확정하지 못한 답에 서버 원문을 싣지 않는다", () => {
-    const verdict = verdictFromSendProbe(ko, new ApiError(500, "internal error"));
-    expect(verdict.reason).not.toContain("internal error");
-    expect(verdict.reason).toContain("서버가 오류로 답했어요");
-  });
-});
-
-describe("전송 표면 프로브의 기억 (R2 H1)", () => {
-  // 여기서 지키는 문장: **unknown은 서버에 대한 사실이 아니다.** 확정(ready/absent)
-  // 만 기억하고, 확인하지 못한 물음은 다음 물음에 자리를 내준다. 이 구분이 없으면
-  // 500 한 번이 그 세션 내내 컨트롤을 잠그고, 화면은 "확인될 때까지"라고 적어 놓은
-  // 채 그 확인을 일으킬 방법을 주지 않는다.
-  const unknownVerdict = verdictFromSendProbe(ko, new ApiError(500, "internal error"));
-
-  it("확인하지 못한 답은 다음 물음을 막지 않는다", () => {
-    expect(beginSendProbe(SCOPE)).toBe(true);
-    settleSendProbe(SCOPE, unknownVerdict);
-    expect(sendProbeState(SCOPE).settled).toBeNull();
-    expect(sendProbeState(SCOPE).unsettled?.support).toBe("unknown");
-
-    // 두 번째 물음이 실제로 나간다. 이것이 [다시 확인]과 재펼침이 기대는 성질이다.
-    expect(beginSendProbe(SCOPE)).toBe(true);
-    // 물어보는 동안에는 앞 물음의 사유를 더 이상 사실처럼 들고 있지 않는다.
-    expect(sendProbeState(SCOPE).unsettled).toBeNull();
-    expect(sendProbeState(SCOPE).probing).toBe(true);
-
-    settleSendProbe(SCOPE, { support: "ready", reason: null });
-    expect(sendProbeState(SCOPE).settled?.support).toBe("ready");
-  });
-
-  it("확정된 답은 한 번만 묻는다", () => {
-    expect(beginSendProbe(SCOPE)).toBe(true);
-    settleSendProbe(SCOPE, { support: "absent", reason: SEND_UNSUPPORTED_REASON });
-    expect(beginSendProbe(SCOPE)).toBe(false);
-    expect(sendProbeState(SCOPE).settled?.reason).toBe(SEND_UNSUPPORTED_REASON);
-  });
-
-  it("날아가 있는 동안에는 두 번 쏘지 않는다", () => {
-    expect(beginSendProbe(SCOPE)).toBe(true);
-    expect(beginSendProbe(SCOPE)).toBe(false);
-  });
-
-  it("프로필 쓰기의 모양 거절은 확정이므로 앞선 unknown을 지운다", () => {
-    beginSendProbe(SCOPE);
-    settleSendProbe(SCOPE, unknownVerdict);
-    noteRoutingUnsupported(SCOPE);
-    expect(sendProbeState(SCOPE).unsettled).toBeNull();
-    expect(sendProbeState(SCOPE).settled?.support).toBe("absent");
-  });
-
-  it("다른 서버에는 물려주지 않는다", () => {
-    beginSendProbe(SCOPE);
-    settleSendProbe(SCOPE, { support: "ready", reason: null });
-    expect(sendProbeState(OTHER_SCOPE).settled).toBeNull();
-    expect(beginSendProbe(OTHER_SCOPE)).toBe(true);
-  });
-});
-
 describe("isUnknownFieldRejection", () => {
   it("closed-world 디코더의 '모르는 필드' 400을 잡는다", () => {
     expect(
@@ -236,7 +133,7 @@ describe("배운 판정 (learned downgrade)", () => {
     expect(learnedRoutingReason(SCOPE)).toBeNull();
   });
 
-  it("한 번 거절당하면 그 서버에 대해 기억하고, 두 표면이 같은 판정을 공유한다", () => {
+  it("한 번 거절당하면 그 서버에 대해 기억한다", () => {
     // 프로브가 200을 준 서버에서도 쓰기는 거절될 수 있다: effort-table은 있는데
     // agent_profile.effort_pref writer는 없는 상태가 track/engine의 현재 모습이다.
     noteRoutingUnsupported(SCOPE);

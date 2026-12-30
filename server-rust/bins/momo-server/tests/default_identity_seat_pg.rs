@@ -57,8 +57,8 @@ use momo_workspace_actions::team_ai::{
     AUDIT_DEFAULT_IDENTITY_ADOPTED, AUDIT_DEFAULT_IDENTITY_HANDLE_TAKEN,
     AUDIT_DEFAULT_IDENTITY_RETURNED, AUDIT_DEFAULT_IDENTITY_SEATED,
     AUDIT_DEFAULT_IDENTITY_SEAT_FAILED, DEFAULT_IDENTITY_DISPLAY_NAME, DEFAULT_IDENTITY_HANDLE,
-    SETTINGS_DEFAULT_IDENTITY_KEY, SETTINGS_FIRST_SEAT_PENDING_KEY, SETTINGS_KEY_OPENS_KEY,
-    TEAM_AI_DISPLAY_NAME, TEAM_AI_HANDLE,
+    LEGACY_TEAM_AI_DISPLAY_NAME, SETTINGS_DEFAULT_IDENTITY_KEY, SETTINGS_FIRST_SEAT_PENDING_KEY,
+    SETTINGS_KEY_OPENS_KEY, TEAM_AI_DISPLAY_NAME, TEAM_AI_HANDLE,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -965,10 +965,12 @@ async fn old_workspaces_are_left_as_they_were() {
         json!({"team_ai_fast_path": true}),
     )
     .await;
+    let helper = agents(&su, helper_ws).await[0].id;
+    give_the_name_from_before_8097(&su, helper_ws, helper).await;
     let helper_before = agents(&su, helper_ws).await;
     let settings_before = settings(&su, helper_ws).await;
     assert_eq!(helper_before.len(), 1);
-    assert_eq!(helper_before[0].display_name, TEAM_AI_DISPLAY_NAME);
+    assert_eq!(helper_before[0].display_name, LEGACY_TEAM_AI_DISPLAY_NAME);
     assert_eq!(helper_before[0].handle, TEAM_AI_HANDLE);
 
     // Whatever reaches the seat for an old workspace leaves it alone.
@@ -1779,6 +1781,28 @@ async fn an_admin_seats_one_cometto_however_often_they_press() {
     assert_eq!(settings(&su, taken).await, json!({}));
 }
 
+/// A team AI the switch made **before** #8097: it is called 「oort 도우미」 and has no alias of that
+/// name (the old default asked for none). Today's switch gives 「코메토」, so an old row is written here.
+async fn give_the_name_from_before_8097(su: &PgPool, workspace: Uuid, helper: Uuid) {
+    sqlx::query("UPDATE member SET display_name = $3 WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace)
+        .bind(helper)
+        .bind(LEGACY_TEAM_AI_DISPLAY_NAME)
+        .execute(su)
+        .await
+        .expect("the name from before");
+    let dropped = sqlx::query(
+        "DELETE FROM member_handle_alias \
+          WHERE workspace_id = $1 AND member_id = $2 AND alias_norm = '코메토'",
+    )
+    .bind(workspace)
+    .bind(helper)
+    .execute(su)
+    .await
+    .expect("the alias it did not have");
+    assert_eq!(dropped.rows_affected(), 1, "today's switch gave it one");
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn the_team_ai_already_there_becomes_cometto() {
@@ -1792,16 +1816,21 @@ async fn the_team_ai_already_there_becomes_cometto() {
     for (case, name_after) in [
         ("untouched", DEFAULT_IDENTITY_DISPLAY_NAME),
         ("named", "봄이"),
-        ("photo", TEAM_AI_DISPLAY_NAME),
-        ("person-named-cometto", TEAM_AI_DISPLAY_NAME),
+        ("photo", LEGACY_TEAM_AI_DISPLAY_NAME),
+        ("person-named-cometto", LEGACY_TEAM_AI_DISPLAY_NAME),
+        // The switch made it after #8097, so it goes by the name already: nothing to rename.
+        ("switched-on-since-8097", TEAM_AI_DISPLAY_NAME),
     ] {
         let (ws, owner, email) =
             seed_existing(&su, &format!("adopt-{case}"), &format!("adopt-{case}")).await;
         let token = common::login(&http, &base, ws, &email).await;
         patch_settings(&http, &base, &token, ws, json!({"team_ai_fast_path": true})).await;
+        let helper = agents(&su, ws).await[0].id;
+        if case != "switched-on-since-8097" {
+            give_the_name_from_before_8097(&su, ws, helper).await;
+        }
         let before = agents(&su, ws).await;
         assert_eq!(before.len(), 1);
-        let helper = before[0].id;
         match case {
             "named" => {
                 let renamed = http
@@ -1877,7 +1906,11 @@ async fn the_team_ai_already_there_becomes_cometto() {
         .fetch_one(&su)
         .await
         .expect("alias");
-        assert_eq!(by_name, i64::from(case == "untouched"), "{case}");
+        assert_eq!(
+            by_name,
+            i64::from(case == "untouched" || case == "switched-on-since-8097"),
+            "{case}"
+        );
 
         // The second press is quiet.
         let quiet = footprint(&su, ws).await;

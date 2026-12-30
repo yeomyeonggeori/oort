@@ -4643,6 +4643,8 @@ pub struct RosterMemberDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,
@@ -4935,6 +4937,9 @@ pub struct WorkspaceDto {
     /// does not know the choice omits it too, and there an app offers none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_invite_classifications: Option<[&'static str; 2]>,
+    /// The values `product` takes when a person invites or connects an outside agent (#8092, ADR-0193 D28). A server that
+    /// does not know the field leaves the key out, and there an app does not send it.
+    pub hosted_agent_products: [&'static str; 5],
     /// ADR-0238 증보 1 (#8174) — this server takes how often the app was used and went down
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.
@@ -6748,6 +6753,8 @@ pub struct CreateAgentResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateHostedAgentConnectionRequest {
+    /// Only an explicit Dots selection on the OAuth path.
+    pub product: Option<String>,
     pub display_name: String,
     pub handle: String,
     #[serde(default = "default_static_bearer")]

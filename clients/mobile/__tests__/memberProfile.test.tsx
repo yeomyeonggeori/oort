@@ -241,6 +241,33 @@ describe('얼굴 카드 — 가운데 큰 얼굴과 이름 (#4319)', () => {
     // 에이전트는 역할이 없다 — 이름 아래 한 줄이 「에이전트」라고 말한다(얼굴은 보조기술에서 숨는다).
     expect(screen.getByTestId('profile-role').props.children).toBe('에이전트');
   });
+
+  it('에이전트는 이름 아래 줄에 주인의 이름을 말하고, 사람과 코메토에는 없다 (#8092)', () => {
+    renderProfile(AGENT_MEMBER);
+    expect(screen.getByTestId('profile-owner').props.children).toBe(SELF_MEMBER.displayName);
+    screen.unmount();
+    renderProfile(HUMAN);
+    expect(screen.queryByTestId('profile-owner')).toBeNull();
+    screen.unmount();
+    renderProfile({...AGENT_MEMBER, displayName: '코메토', defaultIdentity: true});
+    expect(screen.queryByTestId('profile-owner')).toBeNull();
+  });
+
+  it('개인(classification=personal) 에이전트는 주인에게 「○○ · 나만」, 남에게는 주인 이름만 보인다', () => {
+    const personal = {
+      ...AGENT_MEMBER,
+      brain: 'external' as const,
+      executionPlace: 'external_connection' as const,
+      classification: 'personal' as const,
+      classificationStatus: 'classified' as const,
+      callableBy: 'everyone' as const,
+    };
+    renderProfile(personal, {selfMemberId: SELF});
+    expect(screen.getByTestId('profile-owner').props.children).toBe(`${SELF_MEMBER.displayName} · 나만`);
+    screen.unmount();
+    renderProfile(personal, {selfMemberId: OTHER});
+    expect(screen.getByTestId('profile-owner').props.children).toBe(SELF_MEMBER.displayName);
+  });
 });
 
 describe('얼굴 카드 — 상태 칩과 한 줄 상태 (#4319)', () => {

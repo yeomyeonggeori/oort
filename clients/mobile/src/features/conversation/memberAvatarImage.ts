@@ -1,12 +1,11 @@
 import {isApprovalAvatarPreviewPath} from '@momo/core/features/approvals/avatarPreview';
 import {memberAvatarContentPath} from '@momo/core/features/workspace/avatar';
-import {rotateAfterUnauthorized} from '@momo/core/lib/api';
-import {sessionStamp} from '@momo/core/lib/sessionStamp';
-import {apiBase, coreSession} from '@momo/core/runtime/host';
+import {apiBase} from '@momo/core/runtime/host';
 import {Directory, File, Paths} from 'expo-file-system';
 import {useEffect, useState} from 'react';
 
 import {exportAvatarForPush, usePushShowSender} from '../../push/presentation';
+import {bindSend} from '../../session/boundSend';
 
 // =============================================================================
 // 업로드된 멤버 아바타(ADR-0161 증보, #3277)를 폰에서 싣는 길 — 디스크 파일 캐시
@@ -182,17 +181,12 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 async function download(path: string, destination: File): Promise<File> {
-  const send = (): Promise<File> => {
-    const token = coreSession().getAccessToken();
-    return File.downloadFileAsync(`${apiBase()}${path}`, destination, {
-      headers: token === null ? {} : {Authorization: `Bearer ${token}`},
-      idempotent: true,
-    });
-  };
-  // 다시 받을 때는 처음 받은 세션으로만(#5816).
-  const sentAs = sessionStamp();
+  // 받기도, 다시 받기도, 만료를 알리는 것도 부른 그 자리의 계정으로만(#5816, #4289).
+  const send = bindSend();
+  const receive = (): Promise<File> =>
+    File.downloadFileAsync(send.url(path), destination, {headers: send.headers(), idempotent: true});
   try {
-    return await send();
+    return await receive();
   } catch (error: unknown) {
     if (!isUnauthorized(error)) throw error;
     // 401 한 번에 회전 한 번. 어떻게 끝났는지를 읽는 규칙은 코어의 것이고(#3997,
@@ -203,18 +197,18 @@ async function download(path: string, destination: File): Promise<File> {
     //                    (이니셜이 서고, 잠금 화면에서 돌아와 무선이 깨는 사이의 끊김이
     //                    로그아웃이 되지 않는다. 다음 요청이 다시 갱신한다. 같은 아바타는
     //                    실패 기억 `FAILURE_TTL_MS` 가 지난 뒤에 다시 묻는다).
-    if (coreSession().getRefreshToken() !== null && (await rotateAfterUnauthorized(sentAs))) {
+    if (await send.revive()) {
       try {
-        return await send();
+        return await receive();
       } catch (retried: unknown) {
         // 새 토큰도 거절됐다: 서버가 방금 세션을 끝냈다(재사용 탐지로 계보가 쓸려
         // 나간 경우 등). 코어 `authedResponse`·바이트 헬퍼, 첨부(`content.ts`)가
         // 이미 이 401 을 세션 종료로 선언한다 — 이 길만 조용히 지나치지 않는다.
-        if (isUnauthorized(retried)) coreSession().markAuthExpired();
+        if (isUnauthorized(retried)) send.expire();
         throw retried;
       }
     }
-    coreSession().markAuthExpired();
+    send.expire();
     throw error;
   }
 }

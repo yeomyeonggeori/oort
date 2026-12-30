@@ -184,7 +184,6 @@ function buildLiveMenuHarnessJs(): string {
         personalCall: false,
         quoting: false,
         pendingCount: 0,
-        routingSet: false,
       });
 
       const makeCard = (surface, testIdPrefix) =>

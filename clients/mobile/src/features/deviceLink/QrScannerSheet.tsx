@@ -16,6 +16,7 @@ import {OutlineButton, Sentence} from '../../design/atoms';
 import {PageHeader} from '../../design/SheetChrome';
 import {font, line, photoStage, radius, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import {useDismissOnEntry} from '../../lib/useDismissOnEntry';
 import {SCANNER_CLOSE_LABEL_KEY} from '../onboarding/phoneFlow';
 
 /** 네모의 한 변은 카메라 자리 폭의 7할이다. 큰 글자로 자리가 낮아지면 위아래 여백 안으로 줄어든다. */
@@ -68,6 +69,8 @@ export function QrScannerSheet({
   const scanned = useRef(false);
   const [ready, setReady] = useState(false);
   const [mountError, setMountError] = useState(false);
+  // 로그인된 폰의 「워크스페이스 추가」 에서도 선다(#4289): 알림이나 초대 링크로 들어오면 카메라가 새 화면을 덮고 있지 않는다.
+  useDismissOnEntry(onClose);
 
   return (
     <Modal

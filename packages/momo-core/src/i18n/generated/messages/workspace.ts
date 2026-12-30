@@ -47,6 +47,7 @@ export const messageKeys = [
   "workspace.add.operatorContact",
   "workspace.add.passwordHint",
   "workspace.add.serverLabel",
+  "workspace.add.signInExample",
   "workspace.add.signInLead",
   "workspace.add.signInTitle",
   "workspace.add.slugLabel",
@@ -135,6 +136,7 @@ export const messageKeys = [
   "workspace.directory.self",
   "workspace.directory.selfNamed",
   "workspace.directory.unnamedChannel",
+  "workspace.directory.withAgents",
   "workspace.handle.label",
   "workspace.handle.savedPreview",
   "workspace.leave.body",
@@ -254,6 +256,7 @@ export const argumentSpecs = {
   "workspace.add.operatorContact": {},
   "workspace.add.passwordHint": {},
   "workspace.add.serverLabel": {},
+  "workspace.add.signInExample": {},
   "workspace.add.signInLead": {},
   "workspace.add.signInTitle": {},
   "workspace.add.slugLabel": {},
@@ -354,6 +357,10 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workspace.directory.unnamedChannel": {},
+  "workspace.directory.withAgents": {
+    "agents": "string",
+    "name": "string"
+  },
   "workspace.handle.label": {},
   "workspace.handle.savedPreview": {
     "handle": "string"
@@ -498,6 +505,7 @@ export interface MessageArgs {
   "workspace.add.operatorContact": Record<string, never>;
   "workspace.add.passwordHint": Record<string, never>;
   "workspace.add.serverLabel": Record<string, never>;
+  "workspace.add.signInExample": Record<string, never>;
   "workspace.add.signInLead": Record<string, never>;
   "workspace.add.signInTitle": Record<string, never>;
   "workspace.add.slugLabel": Record<string, never>;
@@ -586,6 +594,7 @@ export interface MessageArgs {
   "workspace.directory.self": Record<string, never>;
   "workspace.directory.selfNamed": { name: string };
   "workspace.directory.unnamedChannel": Record<string, never>;
+  "workspace.directory.withAgents": { agents: string; name: string };
   "workspace.handle.label": Record<string, never>;
   "workspace.handle.savedPreview": { handle: string };
   "workspace.leave.body": Record<string, never>;

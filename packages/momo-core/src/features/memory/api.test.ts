@@ -616,6 +616,15 @@ describe("memory notice and reset (#3212)", () => {
     expect(notice.neverSends).toContain("human_direct_messages");
   });
 
+  it("a placeholder in the model seat is no model at all (#8126)", async () => {
+    installHost();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(200, noticeWire({ summary: { configured: true, provider: { name: "사용자 지정" }, modelId: "hermes-agent" } })))
+    );
+    expect((await getMemoryNotice(WS)).summary).toEqual({ configured: true, provider: { name: "사용자 지정" } });
+  });
+
   it("accepts a provider without a host (a guest sees 사용자 지정 only)", async () => {
     installHost();
     vi.stubGlobal(

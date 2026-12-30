@@ -125,7 +125,6 @@ export const messageKeys = [
   "channels.memberAdd.forbidden",
   "channels.memberAdd.generic",
   "channels.memberAdd.inviteMembers",
-  "channels.memberAdd.managedBy",
   "channels.memberAdd.network",
   "channels.memberAdd.noMatchDetail",
   "channels.memberAdd.noMatchHeadline",
@@ -160,7 +159,6 @@ export const messageKeys = [
   "channels.menu.dmClose",
   "channels.menu.dmCloseAria",
   "channels.menu.dmCloseFailed",
-  "channels.menu.dmReopenFailed",
   "channels.menu.errorGroup",
   "channels.menu.leave",
   "channels.menu.markRead",
@@ -396,9 +394,6 @@ export const argumentSpecs = {
   "channels.memberAdd.forbidden": {},
   "channels.memberAdd.generic": {},
   "channels.memberAdd.inviteMembers": {},
-  "channels.memberAdd.managedBy": {
-    "name": "string"
-  },
   "channels.memberAdd.network": {
     "reason": "string"
   },
@@ -452,7 +447,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "channels.menu.dmCloseFailed": {},
-  "channels.menu.dmReopenFailed": {},
   "channels.menu.errorGroup": {},
   "channels.menu.leave": {},
   "channels.menu.markRead": {},
@@ -659,7 +653,6 @@ export interface MessageArgs {
   "channels.memberAdd.forbidden": Record<string, never>;
   "channels.memberAdd.generic": Record<string, never>;
   "channels.memberAdd.inviteMembers": Record<string, never>;
-  "channels.memberAdd.managedBy": { name: string };
   "channels.memberAdd.network": { reason: string };
   "channels.memberAdd.noMatchDetail": { query: string };
   "channels.memberAdd.noMatchHeadline": Record<string, never>;
@@ -694,7 +687,6 @@ export interface MessageArgs {
   "channels.menu.dmClose": Record<string, never>;
   "channels.menu.dmCloseAria": { name: string };
   "channels.menu.dmCloseFailed": Record<string, never>;
-  "channels.menu.dmReopenFailed": Record<string, never>;
   "channels.menu.errorGroup": Record<string, never>;
   "channels.menu.leave": Record<string, never>;
   "channels.menu.markRead": Record<string, never>;

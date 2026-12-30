@@ -1,6 +1,7 @@
 import type { AgentApprovalCard, AgentApprovalCardModel, ApprovalTitle, ApprovalTitleKey } from "./agentCardModel";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
+import { teamAiNameArgs } from "../settings/teamAiName";
 import { TEAM_AI_RATIONALE_LABEL_KEY, TEAM_AI_RATIONALE_NOTE_KEY } from "./teamAi";
 
 // =============================================================================
@@ -61,24 +62,29 @@ export function resolveApprovalCard(
 export const AGENT_INITIATIVE_RATIONALE_LABEL_KEY = "timeline.agentInitiative.rationaleLabel" satisfies PlainMessageKey;
 
 export interface RationaleTag {
-  labelKey: PlainMessageKey;
+  label: string;
   /** 사유 아래 한 줄. 없으면 그리지 않는다. */
-  noteKey: PlainMessageKey | null;
+  note: string | null;
 }
 
 /**
  * 사유 줄의 이름표를 한 곳에서 고른다. 웹과 폰이 같은 갈래를 두 벌로 갖지 않게 코어에 둔다.
- * 도우미(팀 AI) 카드가 먼저고, 그다음이 먼저 제안(이름표만, 아래 줄 없음), 둘 다 아니면 지금까지의
- * 「사유」다.
+ * 팀 AI 카드가 먼저고(이름표가 그 이름을 부른다, #8097), 그다음이 먼저 제안(이름표만, 아래 줄 없음), 둘 다 아니면
+ * 지금까지의 「사유」다. `agentName` 은 카드를 올린 멤버의 지금 이름이다.
  */
 export function rationaleTag(
-  card: Pick<AgentApprovalCard, "proposedVia" | "agentInitiated">
+  formatMessage: LocaleService["formatMessage"],
+  card: Pick<AgentApprovalCard, "proposedVia" | "agentInitiated">,
+  agentName: string
 ): RationaleTag {
   if (card.proposedVia !== undefined) {
-    return { labelKey: TEAM_AI_RATIONALE_LABEL_KEY, noteKey: TEAM_AI_RATIONALE_NOTE_KEY };
+    return {
+      label: formatMessage(TEAM_AI_RATIONALE_LABEL_KEY, teamAiNameArgs(agentName)),
+      note: formatMessage(TEAM_AI_RATIONALE_NOTE_KEY),
+    };
   }
   if (card.agentInitiated === true) {
-    return { labelKey: AGENT_INITIATIVE_RATIONALE_LABEL_KEY, noteKey: null };
+    return { label: formatMessage(AGENT_INITIATIVE_RATIONALE_LABEL_KEY), note: null };
   }
-  return { labelKey: "timeline.agentInitiative.rationaleDefault", noteKey: null };
+  return { label: formatMessage("timeline.agentInitiative.rationaleDefault"), note: null };
 }

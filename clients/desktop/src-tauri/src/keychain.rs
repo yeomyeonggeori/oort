@@ -145,8 +145,8 @@ pub fn store_pinned<R: RawItem>(
     item.set(&encode_pinned(origin, token))
 }
 
-/// The single server origin pinned across active account slots (ADR-0227 I-15).
-#[cfg(desktop)]
+/// The single server origin pinned across active account slots (ADR-0227 I-15). Where a repository is attached (#8080).
+#[cfg(target_os = "macos")]
 pub fn active_pinned_origin() -> Result<Option<String>, String> {
     use crate::session_refresh::TokenStore as _;
     for slot in SLOT_MIN..=SLOT_MAX {

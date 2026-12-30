@@ -322,7 +322,7 @@ function CreateAgentPanel({
             name="model"
             value={model}
             onChange={onInput("model")}
-            placeholder="hermes-agent"
+            placeholder="claude-sonnet-5-6"
             autoComplete="off"
             spellCheck={false}
             disabled={pending}

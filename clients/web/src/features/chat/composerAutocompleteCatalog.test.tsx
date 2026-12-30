@@ -133,6 +133,7 @@ function Probe({ container = "form" }: { container?: "form" | "div" }) {
   const auto = useComposerAutocomplete({
     value,
     members: MEMBERS,
+    directory: undefined,
     channels: [],
     inputRef,
     onValueChange: setValue,

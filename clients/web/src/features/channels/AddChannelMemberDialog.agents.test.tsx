@@ -18,7 +18,8 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
-import { AddChannelMemberProvider } from "./AddChannelMemberDialog";
+import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
+import { AddChannelMemberDialog } from "./LazyAddChannelMemberDialog";
 import { useOpenAddChannelMember, type AddChannelMemberTarget } from "./useAddChannelMember";
 
 // #7506 AI-U1: 웹·데스크탑 에이전트 초대 I1~I5, 보안 경계(팀원 0 노출 · 미확인 제품 기본 아이콘 ·
@@ -186,8 +187,8 @@ let openFn: ((target: AddChannelMemberTarget) => void) | null = null;
 
 beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
-  // 연결 창은 처음 열 때 받는다(#8029). 여기서는 받아 둔 뒤의 동작을 본다.
-  await HostedAgentWizard.preload();
+  // 창은 처음 열 때 받는다(#8029 · #8092). 여기서는 받아 둔 뒤의 동작을 본다.
+  await Promise.all([HostedAgentWizard.preload(), AddChannelMemberDialog.preload()]);
   ko = await koreanLocale();
   en = await createAppLocale(
     {
@@ -948,14 +949,14 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
     expect(cardEarly.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
     expect(cardLater.querySelector('[data-testid="quick-add-team-button"]')).not.toBeNull();
 
-    // ID 또는 시각 누락 후보는 잠금(승인 단추 없음 · 기존 승인 길 안내 · 클릭해도 POST 0회).
+    // ID 또는 시각 누락 후보는 잠금(승인 단추 없음 · 승인 카드와 연결 설정 안내 · 클릭해도 POST 0회).
     for (const connId of [CONN_MISSING_SINCE, CONN_MISSING_HISTORY]) {
       const card = cards.find((c) => c.dataset.connectionId === connId)!;
       expect(card.querySelector('[data-testid="quick-add-team-button"]')).toBeNull();
       const lockedBtn = card.querySelector<HTMLButtonElement>('[data-testid="quick-add-locked-button"]')!;
       expect(lockedBtn).not.toBeNull();
       expect(lockedBtn.disabled).toBe(true);
-      expect(card.textContent).toContain("기존 승인 길");
+      expect(card.textContent).toContain("승인 카드나 연결 설정에서 읽을 수 있는 범위를 확인해 주세요");
       await act(async () => {
         lockedBtn.click();
       });
@@ -1291,7 +1292,8 @@ describe("AddChannelMemberDialog 에이전트 칸 (#7506 I1~I5)", () => {
       expect(img.getAttribute("src")).toBeTruthy();
       verifiedSrcs.add(img.getAttribute("src")!);
       const card = tile.closest<HTMLElement>('[data-testid="quick-add-team-card"]')!;
-      expect(card.querySelector('[data-testid="quick-add-account-line"]')?.textContent).toContain(expectedBrand);
+      // 제품이 확인됐어도 이 서버 밖에서 돈다는 사실은 함께 선다(QA2 「실행 자리」).
+      expect(card.querySelector('[data-testid="quick-add-account-line"]')?.textContent).toContain(`${expectedBrand} · 바깥 연결 · `);
     }
     expect(verifiedSrcs.size).toBe(4);
     expect(

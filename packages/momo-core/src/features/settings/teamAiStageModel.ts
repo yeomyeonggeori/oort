@@ -11,6 +11,7 @@
 
 import type { GuideState } from "../onboarding/guide";
 import type { ProviderLink } from "./api";
+import type { TeamAiNamedKey } from "./teamAiName";
 import type { PlainMessageKey } from "./teamAiCopyKeys";
 
 /** 이 단계가 서는 모습. 위에서부터 먼저 맞는 것이 이긴다(`teamAiStageView`). */
@@ -72,9 +73,12 @@ export interface TeamAiStageGuideInput {
   unverified: boolean;
 }
 
+/** 켠 뒤의 말만 이름을 받는다. 그 앞의 말은 만들기 전이라 처음 이름(코메토)이 사전에 적혀 있다(#8097). */
+export const TEAM_AI_STAGE_DONE_LINE = "teamAi.stage.doneLine" satisfies TeamAiNamedKey;
+
 export interface TeamAiStageGuide {
   state: GuideState;
-  line: PlainMessageKey;
+  line: PlainMessageKey | typeof TEAM_AI_STAGE_DONE_LINE;
   /** 둘째 줄의 사전 키. 없으면 null. */
   detail: PlainMessageKey | null;
   /** 둘째 줄이 사전이 아니라 확인 실패 사유 문장(`teamCheckReason`)이다. */
@@ -83,7 +87,7 @@ export interface TeamAiStageGuide {
 
 function guide(
   state: GuideState,
-  line: PlainMessageKey,
+  line: TeamAiStageGuide["line"],
   detail: PlainMessageKey | null = null,
   detailIsCheckReason = false
 ): TeamAiStageGuide {
@@ -116,7 +120,7 @@ export function teamAiStageGuide(
     case TEAM_AI_STAGE_VIEW.enabling:
       return guide("preparing", "teamAi.stage.enablingLine");
     case TEAM_AI_STAGE_VIEW.done:
-      return guide("success", "teamAi.stage.doneLine", "teamAi.stage.doneDetail");
+      return guide("success", TEAM_AI_STAGE_DONE_LINE, "teamAi.stage.doneDetail");
     default:
       return input.keyFailed
         ? guide("trouble", "teamAi.stage.keyFailedLine", null, true)
@@ -144,7 +148,7 @@ export const TEAM_AI_QUERY_KEYS = {
 } as const;
 
 /**
- * 폰 설정 페이지 위에 쌓이는 「도우미」 장의 이름표(`SettingsSubPage`). 화면 상태의 이름이라 문구가 아니다. 코어에 두는
+ * 폰 설정 페이지 위에 쌓이는 팀 AI 장의 이름표(`SettingsSubPage`). 화면 상태의 이름이라 문구가 아니다. 코어에 두는
  * 까닭은 직접 문구 장부가 한 낱말 문자열을 문구로 세기 때문이다.
  */
 export const TEAM_AI_HELPER_PAGE = "teamAiHelper" as const;

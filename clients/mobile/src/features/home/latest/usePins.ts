@@ -11,6 +11,7 @@ import {
   toggleStarredChannel,
   type SidebarPrefs,
 } from '@momo/core/features/sidebar/sidebarSections';
+import {isCurrentSession, sessionStamp} from '@momo/core/lib/sessionStamp';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
@@ -84,10 +85,14 @@ export function usePins(workspaceId: string, enabled: boolean, visible = true): 
         client.setQueryData<SidebarPrefs>(queryKey, prefs);
       };
       setWaiting(known => [...known, apply]);
+      const startedAs = sessionStamp();
       const work = line.current.then(async (): Promise<PinOutcome> => {
         try {
+          // 차례를 기다리거나 읽는 사이 다른 계정으로 옮겼으면 그친다: 다음 요청은 옮겨 간 계정의 토큰으로 나간다(#4289).
+          if (!isCurrentSession(startedAs)) return 'failed';
           const fresh = await fetchSidebarPrefs(workspaceId);
           keep(fresh);
+          if (!isCurrentSession(startedAs)) return 'failed';
           const next = apply(fresh);
           const full = next !== fresh && sidebarChannelRefCount(next) > SIDEBAR_CHANNEL_REF_MAX;
           if (!full && next !== fresh) keep(await putSidebarPrefs(workspaceId, next));

@@ -8,6 +8,7 @@ import {
   evaluateMentionRenotify,
 } from "@momo/core/features/timeline/mentionRenotify";
 import { originRefStub, resolvedOriginRef, type ResolvedMessageRef } from "@momo/core/features/timeline/originRef";
+import { notDeliveredNoticeKey } from "@momo/core/features/timeline/agentCall";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { OriginRefLine } from "./OriginRefLine";
 import { useMentionRenotifyForMessage } from "./useMentionRenotify";
@@ -18,6 +19,8 @@ import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
 import { AgentCard } from "./AgentCard";
 import { ThreadSummaryLine } from "./ThreadSummary";
+import { runException } from "@momo/core/features/agents/runException";
+import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
 import { railSpeaksFor } from "@/features/agents/railSpeaks";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
@@ -123,7 +126,7 @@ import {
   MessageHoverToolbar,
   type MessageActionCallbacks,
 } from "./MessageActions";
-import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import { useHoverNone } from "@/features/emoji/useHoverNone";
 import {
   isKeyboardFocusTarget,
@@ -181,7 +184,7 @@ import {
 } from "@momo/core/features/readState/copy";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
-import { RemindDialog } from "@/features/reminders/RemindDialog";
+import { RemindDialog } from "@/features/reminders/LazyRemindDialog";
 import { useReminderMutations } from "@/features/reminders/useReminders";
 import { useMarkUnread } from "./useMarkUnread";
 import { useTimelineLive } from "./timelineLiveContext";
@@ -191,6 +194,7 @@ import { appearanceSuggestionEnvelope, commandSuggestCard, externalConnectSugges
 import { CommandSuggestSlot, ExternalConnectSlot, ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { MessageRunStatus } from "@/features/agents/MessageRunStatus";
 import { RequestCards } from "@/features/agents/RequestCards";
+import { useReportVisible } from "@/features/agents/useReportVisible";
 import { GutterTriggerChip, MessageTriggerChip, ThreadWorkChip } from "@/features/agents/TriggerChip";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import type { HiddenRun } from "@momo/core/features/moderation/hiddenRuns";
@@ -200,8 +204,8 @@ import { HiddenNameMark, HiddenRow, HideAgain } from "@/features/moderation/hidd
 // =============================================================================
 // One message row (R-1 §3). Humans and agents share the SAME grid and the same
 // typography: agent identity is carried only by the --agent token (predawn
-// slate-blue) on the avatar and handle, plus the "{owner} 님이 관리"
-// attribution. No bubble shape, no row background tint (design-taste-web §9).
+// slate-blue) on the avatar and name, plus the "{owner} 님이 관리"
+// attribution of an agent somebody brought (`agentHasOwner`). No bubble shape, no row background tint (design-taste-web §9).
 //
 // --agent is a measured token (MOMO-597): >= 90 degrees of OKLab hue away from
 // the human --accent, so the two identities can never converge by a tweak.
@@ -472,6 +476,7 @@ function OpenMessageRow({
   showThought = false,
   railSpeaks = false,
   answered = false,
+  saidHere,
   channelKind,
   channelArchived = false,
   onOpenRemind,
@@ -605,15 +610,17 @@ function OpenMessageRow({
    * 칩과 예외 줄이 예전대로 말한다.
    */
   standingCards?: ReadonlySet<string>;
-  /** 요청 스레드 또는 에이전트 1:1 DM에서만 생각 줄을 세워요. */
+  /** 요청 스레드 또는 답이 대화에 바로 서는 곳(`dmAnswersInTalk`)에서만 생각 줄을 세워요. */
   showThought?: boolean;
   /**
-   * 에이전트와의 1:1이다(#8126): 일하는 동안의 말은 입력창 위 줄 하나가 하고, 이 글 아래에는 승인을 기다리는 줄과 끝난 한 줄만 선다. 미리 비워 두는
-   * 자리도 없어서 글 사이가 사람과의 1:1과 같다.
+   * 답이 대화에 바로 서는 곳이다(에이전트와의 1:1 #8126, 두 사람과 에이전트 #8097): 일하는 동안의 말은 입력창 위 줄 하나가 하고, 승인은 승인 카드가 묻고,
+   * 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는 자리도 없어서 글 사이가 사람과의 1:1과 같다. 스레드에 선 답이 있으면 스레드 줄은 여기서도 그대로 선다.
    */
   railSpeaks?: boolean;
   /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
   answered?: boolean;
+  /** 사람들의 대화에 답이 바로 선 run들의 id(빈칸으로 이음). 그 답이 끝을 말하므로 끝난 한 줄도 그 자리도 없다. 답이 아직이거나 멈춤 · 실패면 남는다. */
+  saidHere?: string;
   /** 가상 목록 바깥에서 알림 다시 받기 상자를 소유할 때 넘긴다(#6587). */
   onOpenRemind?: (request: MessageRowRemindRequest) => void;
   /** 신호 글(ADR-0235, #7468) 조작·원문 보기 핸들러와 멤버십 문맥. */
@@ -668,7 +675,8 @@ function OpenMessageRow({
   const signal = useMemo(() => parseSignalMessage(message), [message]);
   const isAgent = signal === null && author?.kind === "agent";
   const name = signal?.addressLabel ?? author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
-  const owner = isAgent ? memberFor(directory, author?.ownerHumanId) : null;
+  // 팀이 함께 쓰는 에이전트에는 주인이 뜻이 없다. 사람이 데려온 비서만 주인의 이름을 단다(#8126).
+  const owner = isAgent && author ? agentOwnerName(author, directory) : null;
   const viewerId = signalHandlers?.viewerMemberId ?? actions?.myMemberId ?? session?.member.id ?? null;
   const viewerMember = viewerId ? memberFor(directory, viewerId) : null;
   const viewerIsGuest = (signalHandlers?.viewerRole ?? viewerMember?.role) === "guest";
@@ -715,6 +723,9 @@ function OpenMessageRow({
   // 말하는 run(#8126)도 같다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
   const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
   const railed = (run: AgentRunProgress) => railSpeaks && railSpeaksFor(run);
+  const said = (run: AgentRunProgress) => saidHere?.split(" ").includes(run.id) === true;
+  // 1:1에서 실패 · 시간 초과로 끝난 일은 예외 줄 하나가 말한다(걸린 시간까지): 끝난 한 줄을 또 세우면 이름이 두 번 선다.
+  const excepted = (run: AgentRunProgress) => railSpeaks && runException(formatMessage, run, Date.now()) !== null;
   const chipRuns = runStatus?.filter((run) => !carded(run) && !railed(run) && !(showThought && run.ours !== undefined));
   const hasCard = runStatus?.some(carded) === true;
   const receiptRunId = receiptRunIdFor({
@@ -836,7 +847,7 @@ function OpenMessageRow({
   const idleNotice = useMemo(() => workSessionIdleNotice(message), [message]);
   // 도우미가 넘기는 줄(ADR-0201 D5). 이 키를 보내지 않는 서버에서는 늘 null 이다.
   const teamAiDelegate = useMemo(() => teamAiDelegateFor(message), [message]);
-  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처 · 모델 라벨. 칸이 없으면 null.
+  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처. 칸이 없으면 null.
   // 같은 꼬리에 「쓴 앱」 줄(E8·E10, #3950)이 붙는다: 보고가 있는 에이전트 답에만.
   const appsTail = useAppsTailContext(message, directory);
   const teamAiReply = useMemo(
@@ -1048,6 +1059,8 @@ function OpenMessageRow({
   // and its 저장/취소 belong to a focused editing context and are reached by Tab
   // like any form.
   const rowRef = useRef<HTMLElement | null>(null);
+  // 1:1에서는 승인 카드가 다 보이는 동안 입력창 위 줄이 같은 물음을 하지 않는다(#8126).
+  useReportVisible(rowRef, railSpeaks && (card?.kind === "approval" || card?.kind === "login_handoff") ? card.approvalId : null);
   const openRunStage = (opener: HTMLElement | null, runIds?: readonly string[]) => {
     openRunDecisionStage({ formatMessage, runs: (runStatus ?? []).filter((run) => !runIds || runIds.includes(run.id)),
       member: session.member, directory, workspaceId, channelId: message.channelId,
@@ -1385,12 +1398,12 @@ function OpenMessageRow({
       <div data-row-body className="min-w-0 flex-1">
         {bubble?.showName && (
           <div className={cn("bubble-name flex min-w-0 flex-wrap items-center gap-1 font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
-            <span className="truncate">{isAgent ? `@${author?.handle ?? name}` : name}</span>
+            <span className="truncate">{name}</span>
             {nameMark}
             {signal !== null && <SignalOriginBadges signal={signal} />}
             {/* 머리 줄의 에이전트 표지 → 이름 줄(시안 D-3b). 눈에는 이름 색, 귀에는 이 낱말(#4065와 같은 처리). 관리자 병기도 함께 옮긴다. */}
             {isAgent && <span className="sr-only">{formatMessage("timeline.message.agentSuffix")}</span>}
-            {owner && <span className="ms-1 font-normal text-ink-muted">{formatMessage("timeline.message.managedBy", { name: owner.displayName })}</span>}
+            {owner && <span className="ms-1 font-normal text-ink-muted">{formatMessage("timeline.message.managedBy", { name: owner })}</span>}
           </div>
         )}
         {startsGroup && !bubble && (
@@ -1416,7 +1429,7 @@ function OpenMessageRow({
                 )}
                 data-testid={signal !== null ? "signal-author-name" : undefined}
               >
-                {isAgent ? `@${author?.handle ?? name}` : name}
+                {name}
               </span>
               {nameMark}
               {signal !== null && <SignalOriginBadges signal={signal} />}
@@ -1430,7 +1443,7 @@ function OpenMessageRow({
               )}
               {owner && (
                 <span className="truncate text-meta text-ink-muted">
-                  {formatMessage("timeline.message.managedBy", { name: owner.displayName })}
+                  {formatMessage("timeline.message.managedBy", { name: owner })}
                 </span>
               )}
             </span>
@@ -1754,6 +1767,18 @@ function OpenMessageRow({
             )}
           </div>
         )}
+        {/* 에이전트 부르기 허락을 기다리는 사이 보낸 @ 글: 보낸 사람에게만 미전달 안내 한 줄(#8126). */}
+        {(() => {
+          const notDeliveredKey = notDeliveredNoticeKey(message, viewerId ?? undefined);
+          return notDeliveredKey === null ? null : (
+            <p
+              className={cn("mt-1 break-keep text-meta text-ink-muted", bubble && "bubble-tail")}
+              data-testid="message-not-delivered"
+            >
+              {formatMessage(notDeliveredKey)}
+            </p>
+          );
+        })()}
         {/* 에이전트를 부른 메시지(누가 불렀든)의 자리. 채널과 그룹 대화에서는 한 장(#8075)이 누가 · 지금 · 정할 것을 말하고, 에이전트 DM에서는
             입력창 위 줄이(#8126), 스레드 패널에서는 생각 줄이 진행을 말하므로 예외 줄(#3824 → #4619)만 선다. 행동 단추는 요청자와 owner/admin에게만. */}
         {runStatus !== undefined && (
@@ -1783,6 +1808,7 @@ function OpenMessageRow({
                 requesterId={message.authorMemberId}
                 runs={runStatus}
                 directory={directory}
+                alone={railSpeaks}
               />
             )}
           </div>
@@ -1790,8 +1816,8 @@ function OpenMessageRow({
         {showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
-            ? <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
-            : answered && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
+            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
+            : answered && !said(run) && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
         {renotifyInline && renotifyState.notice && (
           <div
             role="status"

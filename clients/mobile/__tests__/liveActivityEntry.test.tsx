@@ -363,7 +363,6 @@ describe('AC 1 — 두 입구 노출 · 타인 작업 차단 · 데스크탑 작
         runs={runs}
         requesterIdByRunId={requesterMap}
         live
-        reserved
         directory={DIRECTORY}
       />,
       {controller},
@@ -523,7 +522,6 @@ describe('AC 2 — 첫 시작 안내 1회 · 둘째 작업 교체 확인(취소 
         runs={runs}
         requesterIdByRunId={requesterMap}
         live
-        reserved
         directory={DIRECTORY}
       />,
       {controller},
@@ -598,7 +596,6 @@ describe('AC 3 — 끄기 · 잠금 화면 밀어 지우기 · 실행 계속 · 
           runs={[runA]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,
@@ -678,7 +675,6 @@ describe('AC 3 — 끄기 · 잠금 화면 밀어 지우기 · 실행 계속 · 
           runs={[runA]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,
@@ -1083,7 +1079,6 @@ describe('#7988 — 서버 지원 확인 전 새 시작 · 교체 숨김 · 이�
           runs={[runA]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,
@@ -1204,7 +1199,6 @@ describe('#7988 — 서버 지원 확인 전 새 시작 · 교체 숨김 · 이�
           runs={[runA, runB]}
           requesterIdByRunId={requesterMap}
           live
-          reserved
           directory={DIRECTORY}
         />
       </View>,

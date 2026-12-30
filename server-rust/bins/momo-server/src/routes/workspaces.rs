@@ -89,6 +89,7 @@ fn workspace_dto(
         agent_invites_enabled,
         agent_invite_classifications: agent_invites_enabled
             .then_some(super::agent_invites::CLASSIFICATIONS),
+        hosted_agent_products: super::agent_invites::PRODUCTS,
         app_runs_enabled,
         operator_contact_url,
         default_appearance: workspace.default_appearance.clone(),

@@ -133,7 +133,6 @@ export function PinListPanel({
       testID="pin-list-pane">
       <Screen>
         <PageHeader
-          talk
           title={formatMessage(headerRef.key, headerRef.values as never)}
           // 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이고, ‹ 의 이름은 돌아갈 곳을 말한다(`phone-sheets.md` §3, 「대화 정보」와 같은 이름).
           back={{label: formatMessage('chat.pin.back'), onPress: onClose, testID: 'header-back'}}

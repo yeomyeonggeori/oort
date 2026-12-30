@@ -89,7 +89,6 @@
   "sidebar.dms.emptyHint": "No conversations yet. Press ⌘⇧K to start one.",
   "sidebar.agentCoverage.hiddenTitle": "Agent activity not shown: {names}",
   "sidebar.agentCoverage.hiddenDetail": "The agent activity display reached its limit. Some channels near the bottom of the list may not show active work.",
-  "sidebar.hiddenDms.closeSheet": "Close hidden conversations",
   "sidebar.newDm.title": "New DM",
   "sidebar.newDm.close": "Close new DM",
   "sidebar.newDm.recipient": "Recipient",
@@ -169,7 +168,6 @@
   "sidebar.list.phoneEmptyDetail": "Tap + below to start a DM. Owners and admins can also create channels. Add members from the desktop app.",
   "sidebar.nameFilter.emptyDetail": "Enter part of a name to find it. If you’re looking for something someone said:",
   "sidebar.nameFilter.action": "Find by name",
-  "sidebar.section.phoneAgentList": "Agent list",
   "sidebar.section.phoneExpandHint": "Expands the section.",
   "sidebar.section.phoneCollapseHint": "Collapses the section. Unread conversations stay visible.",
   "sidebar.now.phoneOpenConversationHint": "Opens the conversation.",
@@ -201,8 +199,13 @@
   "sidebar.turn.activityApprovalSuffix": " is waiting for approval{josa, select, final {} other {}}",
   "sidebar.turn.activityRespondingSuffix": " is replying{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": " is queued{josa, select, final {} other {}}",
-  "sidebar.latest.videos": "{count, plural, one {# video} other {# videos}}",
-  "sidebar.latest.approval": "Approval request",
-  "sidebar.latest.inviteLink": "Invite link",
-  "sidebar.latest.card": "Card"
+  "sidebar.latest.photos": "{count, plural, =1 {(Photo)} other {(# photos)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(Video)} other {(# videos)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(File)} other {(# files)}}",
+  "sidebar.latest.expression": "(Emoticon)",
+  "sidebar.latest.approval": "(Approval request)",
+  "sidebar.latest.inviteLink": "(Invite link)",
+  "sidebar.latest.card": "(Card)",
+  "sidebar.latest.agentCalledMine": "Called {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} called {agent}{josa, select, final {} other {}}"
 }

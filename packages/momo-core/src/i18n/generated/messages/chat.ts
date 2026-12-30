@@ -104,6 +104,7 @@ export const messageKeys = [
   "chat.composer.mentionAffordance",
   "chat.composer.mentionTool",
   "chat.composer.offline",
+  "chat.composer.placeholderGroup",
   "chat.composer.placeholderPerson",
   "chat.composer.placeholderPlace",
   "chat.composer.secretKeyBlocked",
@@ -117,11 +118,33 @@ export const messageKeys = [
   "chat.copy.copied",
   "chat.copy.link",
   "chat.copy.linkCopied",
+  "chat.dmAgents.answerAll",
+  "chat.dmAgents.answerFailed",
+  "chat.dmAgents.call",
+  "chat.dmAgents.callAria",
+  "chat.dmAgents.callDeclined",
+  "chat.dmAgents.callFailed",
+  "chat.dmAgents.callLimit",
+  "chat.dmAgents.count",
   "chat.dmAgents.description",
+  "chat.dmAgents.here",
   "chat.dmAgents.manage",
+  "chat.dmAgents.notCallable",
+  "chat.dmAgents.openDm",
+  "chat.dmAgents.panel",
   "chat.dmAgents.remove",
+  "chat.dmAgents.removeBody",
   "chat.dmAgents.removeFailed",
   "chat.dmAgents.removing",
+  "chat.dmAgents.roomFull",
+  "chat.dmAgents.speakerNone",
+  "chat.dmAgents.speakerNotAvailable",
+  "chat.dmAgents.speakerNotFound",
+  "chat.dmAgents.speakerNotice",
+  "chat.dmAgents.speakerNoticeTeam",
+  "chat.dmAgents.speakerRateLimited",
+  "chat.dmAgents.speakerTitle",
+  "chat.dmAgents.speakerUnavailable",
   "chat.editor.cancel",
   "chat.editor.dismiss",
   "chat.editor.fieldLabel",
@@ -159,7 +182,6 @@ export const messageKeys = [
   "chat.info.privateChannel",
   "chat.info.removeAgent",
   "chat.info.removeAgentFailed",
-  "chat.info.removingAgent",
   "chat.jump.approvalMissing",
   "chat.jump.latest",
   "chat.jump.latestCount",
@@ -264,6 +286,8 @@ export const messageKeys = [
   "chat.shell.emptyCreate",
   "chat.shell.emptyNoPermission",
   "chat.shell.messageCount",
+  "chat.shell.openChannelInfo",
+  "chat.shell.openConversationInfo",
   "chat.shell.openProfile",
   "chat.shell.scrollMeasure",
   "chat.shell.terminal",
@@ -277,6 +301,7 @@ export const messageKeys = [
   "chat.thread.loadFailed",
   "chat.thread.loadFailedDetail",
   "chat.thread.placeholder",
+  "chat.thread.placeWithAgents",
   "chat.thread.replies",
   "chat.thread.send",
   "chat.thread.title",
@@ -468,6 +493,10 @@ export const argumentSpecs = {
   "chat.composer.mentionAffordance": {},
   "chat.composer.mentionTool": {},
   "chat.composer.offline": {},
+  "chat.composer.placeholderGroup": {
+    "count": "number",
+    "name": "string"
+  },
   "chat.composer.placeholderPerson": {
     "name": "string"
   },
@@ -494,14 +523,43 @@ export const argumentSpecs = {
   "chat.copy.copied": {},
   "chat.copy.link": {},
   "chat.copy.linkCopied": {},
+  "chat.dmAgents.answerAll": {},
+  "chat.dmAgents.answerFailed": {},
+  "chat.dmAgents.call": {},
+  "chat.dmAgents.callAria": {
+    "name": "string"
+  },
+  "chat.dmAgents.callDeclined": {},
+  "chat.dmAgents.callFailed": {},
+  "chat.dmAgents.callLimit": {},
+  "chat.dmAgents.count": {
+    "count": "number"
+  },
   "chat.dmAgents.description": {},
+  "chat.dmAgents.here": {},
   "chat.dmAgents.manage": {},
+  "chat.dmAgents.notCallable": {},
+  "chat.dmAgents.openDm": {},
+  "chat.dmAgents.panel": {},
   "chat.dmAgents.remove": {
     "handle": "string",
     "name": "string"
   },
+  "chat.dmAgents.removeBody": {},
   "chat.dmAgents.removeFailed": {},
   "chat.dmAgents.removing": {},
+  "chat.dmAgents.roomFull": {},
+  "chat.dmAgents.speakerNone": {},
+  "chat.dmAgents.speakerNotAvailable": {},
+  "chat.dmAgents.speakerNotFound": {},
+  "chat.dmAgents.speakerNotice": {
+    "company": "string",
+    "josa": "string"
+  },
+  "chat.dmAgents.speakerNoticeTeam": {},
+  "chat.dmAgents.speakerRateLimited": {},
+  "chat.dmAgents.speakerTitle": {},
+  "chat.dmAgents.speakerUnavailable": {},
   "chat.editor.cancel": {},
   "chat.editor.dismiss": {},
   "chat.editor.fieldLabel": {},
@@ -549,7 +607,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "chat.info.removeAgentFailed": {},
-  "chat.info.removingAgent": {},
   "chat.jump.approvalMissing": {},
   "chat.jump.latest": {},
   "chat.jump.latestCount": {
@@ -724,6 +781,12 @@ export const argumentSpecs = {
   "chat.shell.messageCount": {
     "count": "number"
   },
+  "chat.shell.openChannelInfo": {
+    "name": "string"
+  },
+  "chat.shell.openConversationInfo": {
+    "name": "string"
+  },
   "chat.shell.openProfile": {
     "name": "string"
   },
@@ -743,6 +806,10 @@ export const argumentSpecs = {
   "chat.thread.loadFailed": {},
   "chat.thread.loadFailedDetail": {},
   "chat.thread.placeholder": {},
+  "chat.thread.placeWithAgents": {
+    "count": "number",
+    "place": "string"
+  },
   "chat.thread.replies": {},
   "chat.thread.send": {},
   "chat.thread.title": {},
@@ -876,6 +943,7 @@ export interface MessageArgs {
   "chat.composer.mentionAffordance": Record<string, never>;
   "chat.composer.mentionTool": Record<string, never>;
   "chat.composer.offline": Record<string, never>;
+  "chat.composer.placeholderGroup": { count: number; name: string };
   "chat.composer.placeholderPerson": { name: string };
   "chat.composer.placeholderPlace": { name: string };
   "chat.composer.secretKeyBlocked": Record<string, never>;
@@ -889,11 +957,33 @@ export interface MessageArgs {
   "chat.copy.copied": Record<string, never>;
   "chat.copy.link": Record<string, never>;
   "chat.copy.linkCopied": Record<string, never>;
+  "chat.dmAgents.answerAll": Record<string, never>;
+  "chat.dmAgents.answerFailed": Record<string, never>;
+  "chat.dmAgents.call": Record<string, never>;
+  "chat.dmAgents.callAria": { name: string };
+  "chat.dmAgents.callDeclined": Record<string, never>;
+  "chat.dmAgents.callFailed": Record<string, never>;
+  "chat.dmAgents.callLimit": Record<string, never>;
+  "chat.dmAgents.count": { count: number };
   "chat.dmAgents.description": Record<string, never>;
+  "chat.dmAgents.here": Record<string, never>;
   "chat.dmAgents.manage": Record<string, never>;
+  "chat.dmAgents.notCallable": Record<string, never>;
+  "chat.dmAgents.openDm": Record<string, never>;
+  "chat.dmAgents.panel": Record<string, never>;
   "chat.dmAgents.remove": { handle: string; name: string };
+  "chat.dmAgents.removeBody": Record<string, never>;
   "chat.dmAgents.removeFailed": Record<string, never>;
   "chat.dmAgents.removing": Record<string, never>;
+  "chat.dmAgents.roomFull": Record<string, never>;
+  "chat.dmAgents.speakerNone": Record<string, never>;
+  "chat.dmAgents.speakerNotAvailable": Record<string, never>;
+  "chat.dmAgents.speakerNotFound": Record<string, never>;
+  "chat.dmAgents.speakerNotice": { company: string; josa: string };
+  "chat.dmAgents.speakerNoticeTeam": Record<string, never>;
+  "chat.dmAgents.speakerRateLimited": Record<string, never>;
+  "chat.dmAgents.speakerTitle": Record<string, never>;
+  "chat.dmAgents.speakerUnavailable": Record<string, never>;
   "chat.editor.cancel": Record<string, never>;
   "chat.editor.dismiss": Record<string, never>;
   "chat.editor.fieldLabel": Record<string, never>;
@@ -931,7 +1021,6 @@ export interface MessageArgs {
   "chat.info.privateChannel": Record<string, never>;
   "chat.info.removeAgent": { handle: string; name: string };
   "chat.info.removeAgentFailed": Record<string, never>;
-  "chat.info.removingAgent": Record<string, never>;
   "chat.jump.approvalMissing": Record<string, never>;
   "chat.jump.latest": Record<string, never>;
   "chat.jump.latestCount": { count: number };
@@ -1036,6 +1125,8 @@ export interface MessageArgs {
   "chat.shell.emptyCreate": Record<string, never>;
   "chat.shell.emptyNoPermission": Record<string, never>;
   "chat.shell.messageCount": { count: number };
+  "chat.shell.openChannelInfo": { name: string };
+  "chat.shell.openConversationInfo": { name: string };
   "chat.shell.openProfile": { name: string };
   "chat.shell.scrollMeasure": { count: number };
   "chat.shell.terminal": Record<string, never>;
@@ -1049,6 +1140,7 @@ export interface MessageArgs {
   "chat.thread.loadFailed": Record<string, never>;
   "chat.thread.loadFailedDetail": Record<string, never>;
   "chat.thread.placeholder": Record<string, never>;
+  "chat.thread.placeWithAgents": { count: number; place: string };
   "chat.thread.replies": Record<string, never>;
   "chat.thread.send": Record<string, never>;
   "chat.thread.title": Record<string, never>;

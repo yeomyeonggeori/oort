@@ -1,21 +1,22 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
-import { needsMe, type NeedsMe } from "@momo/core/features/inbox/needsMe";
+import { needsMe, waitingNoticeIds, waitingSignalIds, type NeedsMe } from "@momo/core/features/inbox/needsMe";
 import type { FeedItem } from "@momo/core/features/inbox/model";
 import type { ServerWorkArrival, ServerWorkConfirmation } from "@momo/core/features/inbox/serverInbox";
 import { workArrivalKey } from "@momo/core/features/inbox/workArrivals";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { runBundleCanDecide, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { runProgressSnapshot, subscribeRunProgress } from "@/features/agents/agentRunProgressStore";
-import {
-  useLocalPaneAttention,
-  type PaneAttentionEntry,
-} from "@/features/workbench/local/paneAttention";
+import type { PaneAttentionEntry } from "@/features/workbench/local/paneAttention";
+import { useLocalPaneAttention } from "@/features/workbench/local/paneAttentionFeed";
 import { isDesktop } from "@/lib/tauri";
 import { approvalRowControl, awaitedApprovalId } from "./approvalsPanel";
 import { useAgentArrivals } from "@/features/hostedAgents/useInviteNotices";
-import { useMentionCount, useNeedsAction } from "./useInbox";
+import { useSignalClock } from "./useSignalClock";
+import { useSession } from "@/app/session";
+import { memberFor } from "@/features/workspace/useWorkspace";
+import { useFeedContext, useMentionCount, useNeedsAction } from "./useInbox";
 import { useWorkConfirmations } from "./useWorkConfirmations";
 import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { useOpenReports } from "@/features/moderation/useOpenReports";
@@ -25,7 +26,7 @@ import { useOpenReports } from "@/features/moderation/useOpenReports";
 // 탭 배지, 이후의 독 배지·접힘 합산 알약은 전부 이 훅 하나를 읽는다.
 // 정의와 중복 제거는 core `needsMe`가 갖고, 여기는 웹의 세 원천을 그 입력으로
 // 옮기는 일만 한다. 여기에 내 확인을 기다리는 업무와 나에게 온 업무(#8202), 내가 초대해 들어온 에이전트(#8079), 처리함에 열려 있는
-// 신고(ADR-0241)가 더해진다.
+// 신고(ADR-0241), 나에게 온 신호와 안 읽은 팀 기억 알림(#8126)이 더해진다.
 // =============================================================================
 
 /** 내가 결정할 대기 승인 하나: 배지가 세는 id와, 그 승인을 요청한 run(있을 때). */
@@ -100,6 +101,7 @@ export function decidableApprovalRunIds(
  */
 export function needsMeFrom(sources: {
   approvalItems: readonly FeedItem[];
+  seatIds?: readonly string[];
   /** 내 확인을 기다리는 업무(#8202). 인박스의 줄과 같은 읽기다. */
   confirmations?: readonly ServerWorkConfirmation[];
   /** 나에게 온 업무(#8202). 접혀서 안 보이는 줄도 센다. */
@@ -110,10 +112,13 @@ export function needsMeFrom(sources: {
   unreadArrivalIds?: readonly string[];
   /** 처리함에 열려 있는 신고. 인박스의 「신고」 칸과 같은 읽기다. */
   openReports?: number;
+  /** 인박스의 「처리할 일」에 서는 신호와 팀 기억 알림. 줄과 같은 판정으로 고른 id다. */
+  signalIds?: readonly string[];
+  noticeIds?: readonly string[];
   desktop: boolean;
 }): NeedsMe {
   return needsMe({
-    decidableApprovalIds: decidableApprovals(sources.approvalItems).map((a) => a.approvalId),
+    decidableApprovalIds: [...decidableApprovals(sources.approvalItems).map((a) => a.approvalId), ...(sources.seatIds ?? [])],
     workConfirmationIds: sources.confirmations?.map((c) => c.stepId),
     waitingPaneIds: sources.desktop
       ? sources.paneEntries.filter((e) => e.status === "waiting").map((e) => e.paneId)
@@ -122,6 +127,8 @@ export function needsMeFrom(sources: {
     workArrivalKeys: sources.arrivals?.map(workArrivalKey),
     unreadArrivalIds: sources.unreadArrivalIds,
     openReports: sources.openReports,
+    signalIds: sources.signalIds,
+    noticeIds: sources.noticeIds,
   });
 }
 
@@ -139,22 +146,48 @@ export function useNeedsMe(): NeedsMe {
   const paneEntries = useLocalPaneAttention();
   const unreadMentions = useMentionCount();
   const desktop = isDesktop();
-  const { rows: confirmations, arrivals } = useWorkConfirmations();
+  const { rows: confirmations, seats, arrivals, signals, notices } = useWorkConfirmations();
   const joined = useAgentArrivals();
   const { count: openReports } = useOpenReports();
+  const { session } = useSession();
+  const { directory, channels, channelsReady, rosterReady, rosterError } = useFeedContext();
+  const viewer = memberFor(directory, session.member.id);
+  const role = viewer?.role;
+  const kind = session.member.kind === "human" ? viewer?.kind : session.member.kind;
+  const nowMs = useSignalClock(signals.length > 0);
+  const signalIds = useMemo(
+    () =>
+      waitingSignalIds(signals, {
+        viewerMemberId: session.member.id,
+        viewerRole: role,
+        viewerMemberKind: kind,
+        rosterReady: rosterReady ?? false,
+        rosterError,
+        accessibleChannels: channels,
+        channelsReady: channelsReady ?? false,
+        nowMs,
+      }),
+    [signals, session.member.id, role, kind, rosterReady, rosterError, channels, channelsReady, nowMs]
+  );
+  const noticeIds = useMemo(
+    () => waitingNoticeIds(notices, { provided: isSurfaceProvided("teamMemory"), rosterReady: rosterReady ?? false, role }),
+    [notices, rosterReady, role]
+  );
   return useMemo(
     () =>
       needsMeFrom({
-        approvalItems: needsAction.items,
+        approvalItems: needsAction.items, seatIds: seats?.map(row => `seat:${row.seatRequestId}`),
         confirmations,
         arrivals,
         paneEntries,
         unreadMentions,
         unreadArrivalIds: joined.flatMap((notice) => (notice.read ? [] : [notice.id])),
         openReports,
+        signalIds,
+        noticeIds,
         desktop,
       }),
-    [needsAction.items, confirmations, arrivals, paneEntries, unreadMentions, joined, openReports, desktop]
+    [needsAction.items, confirmations, seats, arrivals, paneEntries, unreadMentions, joined, openReports, signalIds, noticeIds, desktop]
   );
 }
 

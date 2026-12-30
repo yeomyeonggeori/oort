@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getAgentDmDelivery } from "@momo/core/features/hostedAgents/api";
 import {
   dmComposerHint,
-  dmDeliveryAnswers,
   parseAgentDmDelivery,
 } from "@momo/core/features/hostedAgents/dmApproval";
 import { agentLabelAsSubject, agentLabel } from "@momo/core/features/agents/turnCopy";
@@ -16,11 +15,10 @@ import {
 // =============================================================================
 // DM 컴포저 힌트의 문장 (#2891, ADR-0162 증보 2).
 //
-// 「멘션 없이 바로 말하면 …가 답합니다」는 서버가 이 DM을 에이전트에게 **전달할
-// 때만** 참이다. 호스티드 에이전트는 소유자 대화이거나 소유자가 연 대화일 때만
-// 전달되므로, 문장은 서버의 `agent-dm-delivery` 답을 따른다.
+// 호스티드 에이전트는 소유자 대화이거나 소유자가 연 대화일 때만 답한다. 답이 오지 않는
+// 대화에서만 말하고, 문장은 서버의 `agent-dm-delivery` 답을 따른다.
 //
-//   * 답을 기다리는 동안: 문장 없음. 모르는 채로 「답합니다」를 약속하지 않는다.
+//   * 답을 기다리는 동안: 문장 없음.
 //   * 조회 실패(옛 서버 404·5xx·타임아웃·오프라인): 문장 없음. 404 의 옛 문장은 정상 상태의
 //     문장이었고 아래 규칙으로 없어졌다.
 //   * 모르는 상태 단어: 문장 없음.
@@ -68,7 +66,6 @@ export function useDmDeliveryHint({
   if (delivery.data === null) return null;
   const state = delivery.data.state;
   if (state === null) return null;
-  if (dmDeliveryAnswers(state)) return null;
   const ownerId = delivery.data.ownerMemberId;
   names.ownerName =
     ownerId === null ? null : (memberFor(directory, ownerId)?.displayName ?? null);

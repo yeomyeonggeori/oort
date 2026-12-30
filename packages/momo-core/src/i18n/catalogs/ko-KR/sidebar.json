@@ -89,7 +89,6 @@
   "sidebar.dms.emptyHint": "아직 대화가 없어요. ⌘⇧K로 시작하세요.",
   "sidebar.agentCoverage.hiddenTitle": "에이전트 활동 미표시: {names}",
   "sidebar.agentCoverage.hiddenDetail": "에이전트 활동 표시가 한도에 닿았어요. 위 목록 아래쪽 채널 일부는 작업 중이어도 표시되지 않아요.",
-  "sidebar.hiddenDms.closeSheet": "숨긴 대화 목록 닫기",
   "sidebar.newDm.title": "새 DM",
   "sidebar.newDm.close": "새 DM 닫기",
   "sidebar.newDm.recipient": "받는 사람",
@@ -169,7 +168,6 @@
   "sidebar.list.phoneEmptyDetail": "아래 +에서 새 DM을 시작하고, 소유자·관리자는 새 채널도 만들 수 있어요. 멤버 추가는 데스크탑에서 할 수 있어요.",
   "sidebar.nameFilter.emptyDetail": "이름의 일부만 입력해도 찾을 수 있어요. 이름이 아니라 오간 말을 찾는 중이라면:",
   "sidebar.nameFilter.action": "이름으로 찾기",
-  "sidebar.section.phoneAgentList": "에이전트 목록",
   "sidebar.section.phoneExpandHint": "펼쳐요.",
   "sidebar.section.phoneCollapseHint": "접어요. 안 읽은 대화는 남아요.",
   "sidebar.now.phoneOpenConversationHint": "그 대화를 열어요.",
@@ -201,8 +199,13 @@
   "sidebar.turn.activityApprovalSuffix": "{josa, select, final {이} other {가}} 승인을 기다려요",
   "sidebar.turn.activityRespondingSuffix": "{josa, select, final {이} other {가}} 답하는 중",
   "sidebar.turn.activityQueuedSuffix": "{josa, select, final {이} other {가}} 대기 중",
-  "sidebar.latest.videos": "동영상 {count, number}개",
-  "sidebar.latest.approval": "승인 요청",
-  "sidebar.latest.inviteLink": "초대 링크",
-  "sidebar.latest.card": "카드"
+  "sidebar.latest.photos": "{count, plural, =1 {(사진)} other {(사진 #장)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(동영상)} other {(동영상 #개)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(파일)} other {(파일 #개)}}",
+  "sidebar.latest.expression": "(이모티콘)",
+  "sidebar.latest.approval": "(승인 요청)",
+  "sidebar.latest.inviteLink": "(초대 링크)",
+  "sidebar.latest.card": "(카드)",
+  "sidebar.latest.agentCalledMine": "{agent}{josa, select, final {을} other {를}} 불렀어요",
+  "sidebar.latest.agentCalledBy": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 불렀어요"
 }

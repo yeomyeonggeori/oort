@@ -209,6 +209,18 @@ describe("InboxDetail", () => {
     expect(unread.querySelector('[data-testid="inbox-toggle-read"]')?.textContent).toBe("읽음으로 표시");
   });
 
+  it("에이전트를 부르는 요청(#8126): 그림 · 물음 · 거부와 승인뿐이고, 도구 승인의 줄은 서지 않는다", async () => {
+    const agentCall = { place: "정하윤 님과의 대화", question: "정하윤 님과의 대화에 코메토를 들여도 될까요?", scope: "들어온 뒤의 글과 부른 글 하나만 봐요. 언제든 내보낼 수 있어요." };
+    const call = { ...task, actor: "코메토", predicate: "코메토를 들여도 될까요?", reason: agentCall.place, agentCall, workspaceActionId: "dm.agent.admit", canDecide: true };
+    const h = await mount(entry({ key: call.key, kind: "task", source: { kind: "task" }, reason: call.reason, preview: call.predicate, actor: call.actor, task: call }));
+    const card = h.querySelector('[data-testid="inbox-agent-call"]');
+    expect(card?.getAttribute("aria-label")).toBe(agentCall.question);
+    expect(card?.textContent).toBe(agentCall.question + agentCall.scope);
+    expect(card?.querySelector('[data-testid="approval-actions"]')?.getAttribute("data-id")).toBe("a1");
+    expect(h.querySelector("header")?.textContent).toContain("응답 필요정하윤 님과의 대화");
+    expect(h.querySelector('[data-testid="inbox-task"]')?.textContent).toBe(agentCall.question + agentCall.scope);
+  });
+
   it("구 서버 항목은 읽은 뒤에도 안 읽음으로 되돌릴 수 있다", async () => {
     const h = await mount(entry({ unread: false }));
     expect(h.querySelector('[data-testid="inbox-toggle-read"]')?.textContent).toBe("안 읽음으로 표시");
@@ -573,6 +585,17 @@ describe("InboxDetail: 실행 중단 시스템 줄 (#5128)", () => {
     expect(current).toHaveLength(1);
     expect(current[0]?.textContent).toContain("롤백 먼저");
     expect(cell.hasAttribute("aria-current")).toBe(false);
+  });
+
+  it("에이전트가 들어온 줄도 이 창에서 허락한 사람의 글이 아니라 같은 줄이다 (#8126)", async () => {
+    api.members.set(BOT, { id: BOT, kind: "agent", displayName: "김인턴", handle: "intern" });
+    const joined = msg(6, "김인턴이 들어왔어요 · 이후 대화를 봐요", {
+      authorMemberId: OTHER, type: "system", props: { kind: "dm_agent_membership", agent_member_id: BOT, event: "joined" },
+    });
+    api.fetchMessages.mockResolvedValue({ messages: [msg(5, "같이 볼까요?"), joined, msg(7, "이제 셋이서 봐요", { authorMemberId: OTHER })] });
+    const h = await mount(entry({ seq: 7, messageId: "m7" }));
+    expect(kindsOf(h)).toEqual(["행", "줄", "행"]);
+    expect(h.querySelector('[data-testid="system-line"]')?.textContent).toBe("김인턴이 들어왔어요");
   });
 
   it("항목 행 옆의 줄은 항목 행의 신원을 건드리지 않는다: aria-current·스크롤 기준·착지 면은 항목 행 하나에만 있다", async () => {

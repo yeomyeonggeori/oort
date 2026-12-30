@@ -11,7 +11,11 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { rosterQueryKey } from "@/features/workspace/useWorkspace";
 import { activeAgentRunsQueryKey } from "./useChannelMemberNow";
-import { ChannelMemberPanel } from "./ChannelContextControls";
+import { ChannelMemberPanel } from "./ChannelMemberPanel";
+import { ChannelMemberDialog } from "./LazyChannelDialogs";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ChannelMemberDialog.preload());
 
 // #5800 AC2 · AC3: 채널 멤버 패널이 공용 목록 줄(ListGroup surface="sheet" · StaticListRow ·
 // ListRowSkeleton)을 쓰고, 영어로 둔 화면에서 국면·생존·접속 낱말까지 한글이 남지 않는다.
@@ -197,6 +201,24 @@ async function mountAndOpen(status: "ready" | "loading" = "ready", members = MEM
   });
   await settle();
 }
+
+describe("데려온 비서의 주인 (#8092)", () => {
+  it("쉬는 비서는 핸들 뒤에 주인의 이름을 적고 낭독도 말한다. 코메토에는 없다", async () => {
+    const brought = { displayName: "Muse", executionPlace: "external_connection" as const };
+    const roster = [
+      ...MEMBERS.filter((member) => member.kind === "human"),
+      { ...makeMember(IDLE_AGENT, "agent", "Muse", "alex-muse", { ownerHumanId: ME }), ...brought },
+      { ...makeMember("muse-2", "agent", "Muse", "mina-muse", { ownerHumanId: AWAY_USER }), ...brought },
+      makeMember("cometto", "agent", "Cometto", "cometto", { ownerHumanId: ME, defaultIdentity: true }),
+    ];
+    await mountAndOpen("ready", roster);
+    const row = (id: string) => document.querySelector<HTMLElement>(`[data-testid="channel-member-item"][data-member-id="${id}"]`)!;
+    const handle = (id: string) => row(id).querySelector('[data-testid="channel-member-handle"]')?.textContent;
+    expect([handle(IDLE_AGENT), handle("muse-2"), handle("cometto")]).toEqual(["@alex-muse · Alex Park", "@mina-muse · Mina Cho", "@cometto"]);
+    expect(row("muse-2").textContent).toContain("Agent, Mina Cho");
+    expect(row("cometto").textContent).not.toContain("Alex Park");
+  });
+});
 
 describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어 화면", () => {
   it("묶음마다 시트 그릇 ListGroup 과 정적 변형 StaticListRow 를 쓰고, 영어 화면에 한글이 남지 않는다", async () => {

@@ -20,7 +20,7 @@
 //                  바이트**(`data:` 주소 동일, 자연 폭 = 원본 폭)를 쓴다. 컴포저 트레이의
 //                  초안 썸네일(캔버스 변은 소스의 `THUMB_EDGE_PX × 2`)은 타임라인에 오지 않는다.
 //
-//   장면은 말풍선(기본 꼴, 폭 상한 420)이 창 넷이고, 줄 보기는 넓은 열(1020)의 규칙을 재는 1440 창 하나다(#8054).
+//   장면은 말풍선 꼴(기본, 첨부의 폭 상한 420)이 창 넷이고, 줄 보기는 넓은 열(1020)의 규칙을 재는 1440 창 하나다(#8054).
 //
 // 이름 붙은 red proof (제품 소스가 아니라 이 판의 DOM·스타일만 건드린다):
 //   IMAGE_CARD_PROVE_RED=pill     "그림 반경이 알약(9999px)으로 돌아간다"
@@ -48,6 +48,8 @@ import { assertLayout, openLayout } from "./message-layout.mjs";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.IMAGE_CARD_GATE_PORT || 5489);
+/** `dist` 대신 띄울 번들(사보타주 · 다른 판). */
+const dist = resolve(webRoot, process.env.IMAGE_CARD_DIST || "dist");
 const origin = `http://127.0.0.1:${port}`;
 const proveRed = process.env.IMAGE_CARD_PROVE_RED || "";
 const engines = (process.env.IMAGE_CARD_ENGINES || "chromium,webkit")
@@ -436,7 +438,7 @@ async function settleAndMeasure(page, selector) {
     }
     const button = img.closest("button");
     // 그림이 쓸 수 있는 폭. 줄 보기는 첨부 칸이 곧 열이다. 말풍선은 첨부 칸이 그림을 따라 줄어들어(그것으로 재면 좁아진 그림도 제 열을
-    // 다 쓴 것이 된다) 바깥 줄에서 ADR-0189 증보 8의 폭 규칙(줄의 75%, 최대 420)으로 따로 셈한다.
+    // 다 쓴 것이 된다) 바깥 줄에서 첨부의 폭 규칙(줄의 75%, 최대 420 — ADR-0189 증보 11에서도 그대로)으로 따로 셈한다.
     const line = img.closest(".bubble-line");
     const item = img.closest("li");
     const column = line !== null ? Math.min(420, line.clientWidth * 0.75) : item === null ? null : item.clientWidth;
@@ -588,7 +590,7 @@ function expectedDisplay(fixture, column) {
 
 /**
  * 1440 창에서의 손 계산 값. 위 공식이 조용히 어긋나지 않게 못 박는다: 공식과 이 표가 둘 다 렌더 결과와 맞아야 한다.
- * 줄 보기의 열은 1020 이고(strip 은 1036×55 가 열에 맞춰 줄었다) 말풍선은 420 에서 멈춘다(가로로 긴 셋이 거기 맞춰 준다).
+ * 줄 보기의 열은 1020 이고(strip 은 1036×55 가 열에 맞춰 줄었다) 말풍선 꼴의 첨부는 420 에서 멈춘다(가로로 긴 셋이 거기 맞춰 준다).
  * 말풍선 쪽 값은 지금 화면을 적은 것이다: 가로 캡처를 420 보다 넓게 세울지는 아직 정하지 않았다(#8054). 정하면 이 표를 함께 바꾼다.
  */
 const LITERAL_STANDARD = {
@@ -708,11 +710,13 @@ function assertFixture(scenario, fixture, m) {
 
   // 3. 해상도: 표시 크기 × DPR 이하의 원본 픽셀만 그린다. 원본이 보통 상자 안에 들어가는 작은
   //    그림은 예외다 — 없는 픽셀은 만들 수 없으므로 원본 크기에서 멈추는 것(위 「원본보다 크게」)이 규칙이다.
+  //    열이 원본보다 좁으면(스크롤 막대가 자리를 차지하는 리눅스의 360 — 235) 열에 맞춰 비율대로 준다.
   if (fixture.kind === "small") {
+    const width = Math.min(fixture.w, column);
     check(
-      Math.abs(m.width - fixture.w) <= 0.5 && Math.abs(m.height - fixture.h) <= 0.5,
+      Math.abs(m.width - width) <= 0.5 && Math.abs(m.height - (fixture.h * width) / fixture.w) <= 0.5,
       `${label}: 작은 그림이 원본 크기가 아니다`,
-      `표시 ${m.width.toFixed(1)}x${m.height.toFixed(1)} / 원본 ${fixture.w}x${fixture.h}`
+      `표시 ${m.width.toFixed(1)}x${m.height.toFixed(1)} / 원본 ${fixture.w}x${fixture.h} (열 ${m.column})`
     );
   } else {
     check(
@@ -763,9 +767,15 @@ async function checkHoverOverlay(page, world, index, name, scenario) {
   }
   await figure.hover();
   const overlay = figure.getByTestId("attachment-image-actions");
-  await overlay.waitFor({ timeout: 5_000 });
-  const actions = await overlay.boundingBox();
-  const picture = await figure.locator("img").boundingBox();
+  // 느린 기계에서는 줄이 섰다가 다시 그려지는 사이에 걸려 자리를 못 읽는다: 읽힐 때까지 다시 가리킨다.
+  let actions = null;
+  let picture = null;
+  for (let attempt = 0; attempt < 20 && (actions === null || picture === null); attempt += 1) {
+    if (attempt > 0) await figure.hover();
+    await overlay.waitFor({ timeout: 5_000 }).catch(() => {});
+    actions = await overlay.boundingBox({ timeout: 500 }).catch(() => null);
+    picture = await figure.locator("img").boundingBox();
+  }
   if (actions === null || picture === null) {
     check(false, `${where}: 호버 행동 줄을 잴 수 없다`);
   } else if (picture.height >= 48) {
@@ -825,9 +835,10 @@ async function exerciseTimeline(browser, world, scenario) {
   // 낮은 그림(알약이 될 수 있는 것)만 모서리를 픽셀로 본다. 높은 그림은 반경이 높이에 비해 작아
   // 판별할 것이 없고, 색이 바탕과 비슷한 그림은 판별이 불가능하다.
   const decoder = await context.newPage();
-  for (const [fixture, m] of measured) {
+  for (const [index, [fixture, m]] of measured.entries()) {
     if (fixture.kind === "wide" && fixture.h <= 120) {
-      m.cut = await measureCornerCut(page, decoder, m);
+      // 찍기 직전의 자리를 다시 읽는다. 뒤의 그림을 재며 목록이 스크롤됐으면 앞에서 읽은 자리는 빈 바탕이다(#8126 — 글이 넓은 리눅스에서 밤마다 그랬다).
+      m.cut = await measureCornerCut(page, decoder, await settleAndMeasure(page, imageSelector(world.messages[index].id)));
     }
   }
   await decoder.close();
@@ -1009,7 +1020,7 @@ const VIEWPORTS = [
 ];
 
 async function main() {
-  if (!existsSync(resolve(webRoot, "dist/index.html"))) {
+  if (!existsSync(resolve(dist, "index.html"))) {
     throw new Error("dist/ is missing. Run npm run build first.");
   }
   if (proveRed !== "" && !["pill", "narrow", "upscale", "thumb"].includes(proveRed)) {
@@ -1019,6 +1030,7 @@ async function main() {
     webRoot,
     port,
     portEnvVar: "IMAGE_CARD_GATE_PORT",
+    extraArgs: ["--outDir", dist],
   });
   try {
     const launchers = { chromium, webkit };

@@ -46,7 +46,7 @@ describe("bubbleReactionPlan", () => {
 
   it("반응이 몇 개든 세 줄 이하이고, 보인 반응 + 「+N」 = 전체이며, 「+N」은 마지막 칸이다", () => {
     for (let count = 1; count <= 40; count++) {
-      for (const width of [45, 120, 200, 420]) {
+      for (const width of [45, 120, 200, 420, 560]) {
         const result = plan(width, Array(count).fill(33));
         const slots = result.rows.flat();
         expect(result.rows.length).toBeLessThanOrEqual(3);

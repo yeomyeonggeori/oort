@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -21,7 +22,7 @@ import {
   canRequestChannelPersonalAgent,
   canViewTeamQuickAdd,
 } from "@momo/core/features/hostedAgents/quickAdd";
-import { agentInviteFallbackPreset } from "@momo/core/features/hostedAgents/agentInvite";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
 import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import { applyKeyboardModality } from "@/design/focusModality";
 import { Button } from "@/design/ui/button";
@@ -42,25 +43,14 @@ import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor, useDirectory, type Directory } from "@/features/workspace/useWorkspace";
 import { useSession } from "@/app/session";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
-import {
-  AddChannelMemberOpenContext,
-  AddChannelMemberOpenStateContext,
-  AgentInviteOpenContext,
-  useAddChannelMember,
-  type AddChannelMemberTarget,
-  type AgentInviteRequest,
-} from "./useAddChannelMember";
+import type { AddChannelMemberTarget } from "./useAddChannelMember";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { ChannelAgentInviteTab } from "./ChannelAgentInviteTab";
-import { AgentConnectGuideDialog } from "@/features/hostedAgents/AgentConnectGuideDialog";
-import { HostedAgentWizard } from "@/features/hostedAgents/LazyHostedAgentWizard";
-import { AgentInviteDialog, type AgentInviteLaunch } from "@/features/hostedAgents/AgentInviteDialog";
+import type { AgentInviteLaunch } from "@/features/hostedAgents/AgentInviteDialog";
 import { AgentInviteSection } from "@/features/hostedAgents/AgentInviteSection";
 import { hostedWorkspaceQuery } from "@/features/hostedAgents/hostedCredentialScope";
-import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
-import { canCreateAgentNow } from "@/features/agentHub/createModel";
-import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
-import { IDENTITY_NAME_KEY, numberedIdentitySeed } from "@momo/core/features/hostedAgents/externalPresets";
+import { SeatLineText } from "@/features/hostedAgents/OutsideSeatRow";
+import { useChannelSeats, type SeatLine } from "@/features/hostedAgents/useChannelSeats";
 
 // =============================================================================
 // 채널에 멤버 추가 다이얼로그 (검수 #2). Reading this as: a roster picker for
@@ -91,6 +81,7 @@ function CandidateRow({
   failure,
   offline,
   note,
+  seatLine,
   onAdd,
   onBecameMember,
 }: {
@@ -102,13 +93,16 @@ function CandidateRow({
   offline: boolean;
   /** 핸들 옆에 서는 짧은 말(「팀 AI」). */
   note?: string;
+  /** 바깥 에이전트의 한 줄: 여기서 무엇을 읽게 되는지, 앉힌 뒤에는 서버의 답(#8092). */
+  seatLine: SeatLine;
   onAdd: (memberId: string) => void;
   /** This row just flipped to "멤버"; the panel decides where the caret goes. */
   onBecameMember: (memberId: string, rowEl: HTMLElement) => void;
 }) {
+  const { session } = useSession();
   const formatMessage = useFormatMessage();
   const isAgent = member.kind === "agent";
-  const owner = isAgent ? memberFor(directory, member.ownerHumanId) : null;
+  const owner = agentOwnerBadge(member, directory, session.member.id, formatMessage("hostedAgents.invite.scopePersonal"));
   const already = isChannelMember(member, channelId);
 
   // 낙관적 추가로 [추가] 버튼이 "멤버" 표시로 바뀌면 그 버튼은 언마운트되고
@@ -128,7 +122,7 @@ function CandidateRow({
 
   const subtitle = [
     `@${member.handle}`,
-    note ?? (owner ? formatMessage("channels.memberAdd.managedBy", { name: owner.displayName }) : null),
+    note ?? owner,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
@@ -170,8 +164,8 @@ function CandidateRow({
           <Button
             size="sm"
             variant="secondary"
-            className="shrink-0"
-            disabled={offline}
+            className="tap-target shrink-0"
+            disabled={offline || seatLine === "loading"}
             aria-busy={pending || undefined}
             aria-label={formatMessage("channels.memberAdd.addAria", {
               name: member.displayName,
@@ -191,19 +185,27 @@ function CandidateRow({
         )
       }
       after={
-        failure ? (
-          // 이 멤버에 대한 거절은 이 멤버의 행 아래에 붙는다(토스트 아님). 다시
-          // [추가]를 누르면 훅이 이 문구를 지우고 재시도한다. role="alert"라 캐럿을
-          // 훔치지 않고도 스크린리더가 실패를 읽는다.
-          <p
-            className="px-4 pb-2 text-meta text-danger"
-            role="alert"
-            data-testid="add-member-error"
-            data-member-id={member.id}
-          >
-            {failure}
-          </p>
-        ) : null
+        <>
+          {/* 얼굴 칸(32)과 간격을 비워 이름 · 핸들과 같은 세로줄에 선다. */}
+          {seatLine && (
+            <div className="px-4 pb-2">
+              <SeatLineText line={seatLine} className="ml-8 pl-3" />
+            </div>
+          )}
+          {failure && (
+            // 이 멤버에 대한 거절은 이 멤버의 행 아래에 붙는다(토스트 아님). 다시
+            // [추가]를 누르면 훅이 이 문구를 지우고 재시도한다. role="alert"라 캐럿을
+            // 훔치지 않고도 스크린리더가 실패를 읽는다.
+            <p
+              className="px-4 pb-2 text-meta text-danger"
+              role="alert"
+              data-testid="add-member-error"
+              data-member-id={member.id}
+            >
+              {failure}
+            </p>
+          )}
+        </>
       }
     />
   );
@@ -214,19 +216,20 @@ function AddChannelMemberPanel({
   onOpenChange,
   onOpenGuide,
   onAgentInvite,
+  onBringDots,
   onAgentAdded,
 }: {
   target: AddChannelMemberTarget;
   onOpenChange: (open: boolean) => void;
   onOpenGuide: () => void;
   onAgentInvite: (launch: AgentInviteLaunch) => void;
+  onBringDots: ComponentProps<typeof AgentInviteSection>["onBringDots"];
   onAgentAdded: (handle: string) => void;
 }) {
   const { session, workspaceId } = useSession();
   const navigate = useNavigate();
   const rosterQuery = useDirectory(workspaceId);
   const directory = rosterQuery.directory;
-  const { pendingIds, failures, add } = useAddChannelMember(target.id);
   const offline = useOffline();
   const [query, setQuery] = useState("");
   const [agentsBusy, setAgentsBusy] = useState(false);
@@ -234,6 +237,13 @@ function AddChannelMemberPanel({
   const viewer = memberFor(directory, session.member.id);
   const viewerRole =
     viewer?.kind === "human" && viewer.status === "active" ? viewer.role : undefined;
+  const seats = useChannelSeats({
+    channelId: target.id,
+    channelName: target.name,
+    isAdmin: canViewTeamQuickAdd(viewerRole),
+    directory,
+  });
+  const { pendingIds, failures, add, line: seatLineOf } = seats;
   // 활성 비게스트 사람이고 해당 채널의 활성 멤버임이 확인될 때만 에이전트 탭을 연다(ADR-0229 R91).
   const agentTabAllowed =
     canOpenChannelAgentInvite(viewerRole, target.kind ?? "public") &&
@@ -370,6 +380,7 @@ function AddChannelMemberPanel({
               pending={pendingIds.has(member.id)}
               failure={failures.get(member.id)}
               offline={offline}
+              seatLine={seatLineOf(member)}
               onAdd={handleAdd}
               onBecameMember={onBecameMember}
             />
@@ -377,7 +388,7 @@ function AddChannelMemberPanel({
         </ListGroup>
       );
     },
-    [directory, target.id, pendingIds, failures, offline, handleAdd, onBecameMember]
+    [directory, target.id, pendingIds, failures, offline, seatLineOf, handleAdd, onBecameMember]
   );
 
   const wanted = query.trim().toLowerCase();
@@ -623,6 +634,7 @@ function AddChannelMemberPanel({
             onAgentAdded={onAgentAdded}
             onOpenGuide={onOpenGuide}
             onBusyChange={setAgentsBusy}
+            seats={seats}
             teamAi={
               teamAi.length > 0 && (
                 <ListGroup label={formatMessage("hostedAgents.invite.teamGroup")} surface="sheet" testId="agent-invite-team">
@@ -636,6 +648,7 @@ function AddChannelMemberPanel({
                       failure={failures.get(member.id)}
                       offline={offline}
                       note={formatMessage("hostedAgents.invite.teamAi")}
+                      seatLine={seatLineOf(member)}
                       onAdd={handleAdd}
                       onBecameMember={onBecameMember}
                     />
@@ -651,10 +664,13 @@ function AddChannelMemberPanel({
                   offline={offline}
                   query={query}
                   directory={directory}
-                  onInvite={(kind) => onAgentInvite({ mode: "new", kind, channel: { id: target.id, name: target.name } })}
-                  onOpenInvite={(invite) =>
-                    onAgentInvite({ mode: "open", invite, channel: { id: target.id, name: target.name } })
+                  onInvite={(kind, again) =>
+                    onAgentInvite({ mode: "new", kind, channel: { id: target.id, name: target.name }, ...(again && { again }) })
                   }
+                  onOpenInvite={(invite, channel) =>
+                    onAgentInvite({ mode: "open", invite, channel: channel ?? { id: target.id, name: target.name } })
+                  }
+                  onBringDots={onBringDots}
                   onOtherWay={onOpenGuide}
                 />
               ) : undefined
@@ -680,181 +696,23 @@ function AddChannelMemberPanel({
 }
 
 /**
- * Holds the one add-member dialog for the whole signed-in shell and hands its
- * entry points the verb that opens it, with the channel they mean. Mirrors
- * CreateChannelProvider: one dialog, one piece of state, no entry point can go
- * stale.
+ * 멤버 추가 창. 여는 일과 닫힌 뒤는 `AddChannelMemberProvider`가 쥐고, 이 파일은 `LazyAddChannelMemberDialog`로만 부른다.
+ *
+ * 열려 있는 동안에만 속을 마운트한다: 이전에 친 검색어와 실패가 다음 열기까지 따라오지 않고, 여는 순간의 activeElement가 곧
+ * "무엇이 이걸 열었나"라 닫을 때 캐럿이 그리로 돌아간다(dialog.tsx). key로 채널·열기 회차를 갈라 이전 패널의 늦은 콜백이 현재
+ * 창의 핸들 값을 바꾸지 못하게 한다.
  */
-export function AddChannelMemberProvider({ children }: { children: ReactNode }) {
-  const { session, workspaceId } = useSession();
-  const formatMessage = useFormatMessage();
-  const { directory, isPending: rosterPending } = useDirectory(workspaceId);
-  const viewer = memberFor(directory, session.member.id);
-
-  const [target, setTarget] = useState<AddChannelMemberTarget | null>(null);
-  const [guideTarget, setGuideTarget] = useState<AddChannelMemberTarget | null>(null);
-  // 안내 창에서 고른 에이전트의 연결 창. 화면을 옮기지 않고 이 채널 위에서 끝까지 간다(#8037).
-  const [connecting, setConnecting] = useState<{
-    target: AddChannelMemberTarget;
-    launch: HostedWizardLaunch;
-  } | null>(null);
-  // 초대 한 장(시안 W2 · W3 · W5). 멤버 추가 창을 닫고 같은 자리에 선다.
-  const [inviting, setInviting] = useState<{
-    target: AddChannelMemberTarget;
-    launch: AgentInviteLaunch;
-  } | null>(null);
-  const [openSeq, setOpenSeq] = useState(0);
-  const openSeqRef = useRef(0);
-  const addedHandleRef = useRef<string | undefined>(undefined);
-  const open = target !== null;
-  const openAddMember = useCallback((next: AddChannelMemberTarget) => {
-    openSeqRef.current += 1;
-    setOpenSeq(openSeqRef.current);
-    addedHandleRef.current = undefined;
-    setGuideTarget(null);
-    setConnecting(null);
-    setInviting(null);
-    // 이 창에서 이어지는 창(에이전트 초대 · 연결 안내 · 연결)도 닫히면 처음 연 자리로 돌아간다. 부른 쪽이 말하지 않으면 지금 초점이 있는 자리다.
-    const active = document.activeElement;
-    setTarget({
-      ...next,
-      opener: next.opener ?? (active instanceof HTMLElement && active !== document.body ? active : null),
-    });
-  }, []);
-  const openAgentInvite = useCallback(({ launch, opener }: AgentInviteRequest) => {
-    openSeqRef.current += 1;
-    setTarget(null);
-    setGuideTarget(null);
-    setConnecting(null);
-    setInviting({ target: { ...launch.channel, opener }, launch });
-  }, []);
-  const onOpenChange = useCallback(
-    (next: boolean) => {
-      // 열림 상태만 여기서 되돌린다. 검색어와 진행 중 상태는 패널이 열려 있는
-      // 동안에만 존재하도록 열릴 때만 마운트한다(아래 `open &&`).
-      if (!next) {
-        openSeqRef.current += 1;
-        const closing = target;
-        const addedAgentHandle = addedHandleRef.current;
-        addedHandleRef.current = undefined;
-        setTarget(null);
-        closing?.onAfterClose?.(
-          addedAgentHandle === undefined ? {} : { addedAgentHandle }
-        );
-      }
-    },
-    [target]
-  );
-
-  const onOpenGuide = useCallback(() => {
-    if (!target) return;
-    openSeqRef.current += 1;
-    const current = target;
-    // 안내에서 고르면 바로 연결 창이 서게, 안내를 여는 동안 받아 둔다.
-    void HostedAgentWizard.preload();
-    setTarget(null);
-    setGuideTarget(current);
-  }, [target]);
-
-  const connect = (channelTarget: AddChannelMemberTarget, presetId: HostedPresetId) => {
-    const { number, ...identity } = numberedIdentitySeed(
-      presetId,
-      formatMessage(IDENTITY_NAME_KEY[presetId]),
-      directory.members
-    );
-    setConnecting({
-      target: channelTarget,
-      launch: {
-        presetId,
-        ...identity,
-        seedNumber: number,
-        autoAdvance: "create",
-        startChannelId: channelTarget.id,
-      },
-    });
-  };
-  const onConnect = (presetId: HostedPresetId) => {
-    if (!guideTarget) return;
-    connect(guideTarget, presetId);
-    setGuideTarget(null);
-  };
-
-  const onAgentInvite = (launch: AgentInviteLaunch) => {
-    if (!target) return;
-    openSeqRef.current += 1;
-    setTarget(null);
-    setInviting({ target, launch });
-  };
-  // 「불러 보기」로 끝났으면 입력 칸이 이미 @이름을 들고 초점을 받는다. 연 자리를 되돌리는 일은 하지 않는다.
-  const openedChannelRef = useRef(false);
-
+export function AddChannelMemberDialog({
+  target,
+  openSeq,
+  ...rest
+}: {
+  target: AddChannelMemberTarget | null;
+  openSeq: number;
+} & Omit<ComponentProps<typeof AddChannelMemberPanel>, "target">) {
   return (
-    <AddChannelMemberOpenContext.Provider value={openAddMember}>
-      <AddChannelMemberOpenStateContext.Provider value={open || guideTarget !== null || connecting !== null || inviting !== null}>
-        <AgentInviteOpenContext.Provider value={openAgentInvite}>{children}</AgentInviteOpenContext.Provider>
-      </AddChannelMemberOpenStateContext.Provider>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        {/* 열려 있는 동안에만 마운트한다: 이전에 친 검색어와 실패가 다음 열기까지
-            따라오지 않고, 여는 순간의 activeElement가 곧 "무엇이 이걸 열었나"라
-            닫을 때 캐럿이 그리로 돌아간다(dialog.tsx). key로 채널·열기 회차를
-            갈라 이전 패널의 늦은 콜백이 현재 창의 핸들 값을 바꾸지 못하게 한다. */}
-        {open && (
-          <AddChannelMemberPanel
-            key={`${target.id}:${openSeq}`}
-            target={target}
-            onOpenChange={onOpenChange}
-            onOpenGuide={onOpenGuide}
-            onAgentInvite={onAgentInvite}
-            onAgentAdded={(handle) => {
-              if (openSeqRef.current === openSeq) {
-                addedHandleRef.current = handle;
-              }
-            }}
-          />
-        )}
-      </Dialog>
-      <AgentConnectGuideDialog
-        open={guideTarget !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            const closing = guideTarget;
-            setGuideTarget(null);
-            closing?.onAfterClose?.({});
-          }
-        }}
-        canConnect={canCreateAgentNow(!rosterPending, session.member.kind, viewer?.role)}
-        onConnect={onConnect}
-        opener={guideTarget?.opener ?? null}
-      />
-      <AgentInviteDialog
-        launch={inviting?.launch ?? null}
-        opener={inviting?.target.opener ?? null}
-        onClose={() => {
-          const closing = inviting;
-          setInviting(null);
-          closing?.target.onAfterClose?.({});
-        }}
-        onFallback={(kind) => {
-          if (!inviting) return;
-          setInviting(null);
-          connect(inviting.target, agentInviteFallbackPreset(kind));
-        }}
-      />
-      <HostedAgentWizard
-        open={connecting !== null}
-        onOpenChange={(next) => {
-          if (next) return;
-          const closing = connecting;
-          setConnecting(null);
-          if (!openedChannelRef.current) closing?.target.onAfterClose?.({});
-          openedChannelRef.current = false;
-        }}
-        opener={connecting?.target.opener ?? null}
-        launch={connecting?.launch ?? null}
-        onOpenedChannel={() => {
-          openedChannelRef.current = true;
-        }}
-      />
-    </AddChannelMemberOpenContext.Provider>
+    <Dialog open={target !== null} onOpenChange={rest.onOpenChange}>
+      {target !== null && <AddChannelMemberPanel key={`${target.id}:${openSeq}`} target={target} {...rest} />}
+    </Dialog>
   );
 }

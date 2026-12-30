@@ -478,7 +478,7 @@ if [ "${1:-}" = "--verify-cleanup-contract" ]; then
      "risk":"approval","requiredRole":"admin","agentDelivery":"always","executable":true,"unavailableReason":null,
      "argsSchema":{"type":"object","additionalProperties":false,
        "properties":{"role":{"type":"string","enum":["member","admin"]}}}},
-    {"id":"team_ai.roles.set","title":"도우미 역할 켜고 끄기","summary":"도우미가 할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
+    {"id":"team_ai.roles.set","title":"역할 켜고 끄기","summary":"할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
      "risk":"approval","requiredRole":"admin","agentDelivery":"none","executable":true,"unavailableReason":null,
      "argsSchema":{"type":"object","additionalProperties":false,"required":["bundle","enabled"],
        "properties":{"bundle":{"type":"string","enum":["workspace_admin","invite_access","long_research","files","memory","code","hermes"]},

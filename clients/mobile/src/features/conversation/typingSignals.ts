@@ -1,11 +1,13 @@
 import {
+  clearTypingSignal,
   liveTypists,
   mergeTypingSignal,
   pruneTypingSignals,
   type TypingSignal,
 } from '@momo/core/features/chat/typing';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import type {TypingFrame} from '@momo/core/lib/realtimeEvents';
-import {useEffect, useState, useSyncExternalStore} from 'react';
+import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
 
 // =============================================================================
 // 「누가 지금 작성 중인가」 — 폰의 절반 (ADR-0149, goal B3 M2).
@@ -101,6 +103,11 @@ export function sweepTyping(nowMs: number): void {
   emit(pruneTypingSignals(signals, nowMs));
 }
 
+/** 그 사람의 새 글이 그 방에 서면 「작성 중」을 바로 걷는다. */
+export function clearTyping(channelId: string, memberId: string): void {
+  emit(clearTypingSignal(signals, channelId, memberId));
+}
+
 /**
  * 명부를 비운다.
  *
@@ -137,6 +144,19 @@ export function useTypists(options: {
     myMemberId: options.myMemberId,
     isEligible: options.isEligible,
   });
+}
+
+/** 줄에 설 수 있는 사람인가. 에이전트 · 명부에 없는 id 는 화면에서 떨군다(「사람은 작성 중, 에이전트는 작업 중」). */
+export function useTypistRule(directory: Directory): (memberId: string) => boolean {
+  return useCallback((memberId: string) => memberFor(directory, memberId)?.kind === 'human', [directory]);
+}
+
+/**
+ * 이 대화에 「작성 중」 줄이 서 있는가 (#8126). 시계를 따로 돌리지 않는다: 만료를 거두는 것은 줄이 제 시계로 하는 청소(`sweepTyping`) 하나라서, 줄이 지는
+ * 그때 이 답도 바뀐다. 시계가 둘이면 어긋난 1초 동안 비켜 섰던 것이 줄 위로 먼저 내려앉는다.
+ */
+export function useSomeoneTyping({channelId, myMemberId, directory}: {channelId: string; myMemberId: string; directory: Directory}): boolean {
+  return useTypists({channelId, myMemberId, isEligible: useTypistRule(directory), nowMs: 0}).length > 0;
 }
 
 /** 1초 시계의 간격. 서버 만료(6초)에서 1초 안팎으로 줄이 내려가게 하는 값이다. */

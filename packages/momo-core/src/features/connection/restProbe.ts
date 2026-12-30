@@ -1,4 +1,4 @@
-import { fetchWithDeadline } from "../../lib/http";
+import { fetchWithDeadline, type HttpResponse } from "../../lib/http";
 import { apiBase } from "../../runtime/host";
 import type { ConnectionView } from "./model";
 import { REST_PROBE_PATH } from "./restSignal";
@@ -42,22 +42,25 @@ export function restProbeDelayMs(attempt: number): number {
 }
 
 /**
- * 확인 요청 한 건. 인증 없는 `GET /healthz`다. `fetchWithDeadline`이 결과를 모델에 보고하므로(요청이 어떻게 끝나든) 여기서 돌려주는 값은 쓰지 않는다. 닿지
- * 못하면 `NetworkError`로 거절된다.
+ * 확인 요청 한 건. 인증 없는 `GET /healthz`다. `fetchWithDeadline`이 결과를 모델에 보고하므로(요청이 어떻게 끝나든) 띠는 돌려주는 값을 쓰지 않는다. 폰을 켤 때는
+ * 모델이 아직 없어 답을 직접 읽는다(`clients/mobile/src/boot/useRejoin.ts`). 닿지 못하면 `NetworkError`로 거절된다.
  */
-export function sendRestProbe(): Promise<unknown> {
+export function sendRestProbe(): Promise<HttpResponse> {
   return fetchWithDeadline(`${apiBase()}${REST_PROBE_PATH}`, { method: "GET", cache: "no-store" }, REST_PROBE_TIMEOUT_MS);
 }
 
 export interface RestProbeDeps {
   /** 확인 요청 한 건을 보낸다. 끝나면(성공이든 실패든) 이어서 다음 확인을 건다. */
   readonly send: () => Promise<unknown>;
+  /** `attempt`번째(0부터) 확인 전의 기다림. */
+  readonly waitMs: (attempt: number) => number;
   readonly setTimer: (run: () => void, ms: number) => unknown;
   readonly clearTimer: (handle: unknown) => void;
 }
 
 const DEFAULT_DEPS: RestProbeDeps = {
   send: sendRestProbe,
+  waitMs: restProbeDelayMs,
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
@@ -69,7 +72,8 @@ const DEFAULT_DEPS: RestProbeDeps = {
  * - 확인 요청이 실패해도(던져도) 다음 확인은 이어진다. 멈추는 것은 호출자가 띠가 걷히거나 뒤로 갔다고 알릴 때뿐이다.
  * - 같은 띠가 다시 서면 새로 시작해서 2초부터다(호출자가 멈췄다 다시 시작한다).
  */
-export function startRestProbe(deps: RestProbeDeps = DEFAULT_DEPS): () => void {
+export function startRestProbe(given: Partial<RestProbeDeps> = {}): () => void {
+  const deps = { ...DEFAULT_DEPS, ...given };
   let stopped = false;
   let attempt = 0;
   let timer: unknown = null;
@@ -77,7 +81,7 @@ export function startRestProbe(deps: RestProbeDeps = DEFAULT_DEPS): () => void {
 
   function schedule(): void {
     if (stopped || inFlight || timer !== null) return;
-    timer = deps.setTimer(fire, restProbeDelayMs(attempt));
+    timer = deps.setTimer(fire, deps.waitMs(attempt));
   }
 
   function settle(): void {

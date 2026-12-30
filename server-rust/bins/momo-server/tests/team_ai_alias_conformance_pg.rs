@@ -222,8 +222,38 @@ impl Harness {
         (status, response.json().await.unwrap_or(Value::Null))
     }
 
-    /// Switch the team AI on through the shipped route and put it in the channel.
+    /// A team AI that was switched on **before** #8097: called 「oort 도우미」, with the fixed three
+    /// aliases and none for its name (the old default asked for none). Most of this suite is about
+    /// that row, since a rename has to find room for a fourth. Today's switch gives 「코메토」, so the
+    /// first switch-on is written back to the old shape; a later one finds the name it has.
     async fn enable(&self) -> Uuid {
+        let helper = self.enable_new().await;
+        if self.display_name(helper).await != team_ai::TEAM_AI_DISPLAY_NAME {
+            return helper;
+        }
+        sqlx::query("UPDATE member SET display_name = $3 WHERE workspace_id = $1 AND id = $2")
+            .bind(self.t.workspace)
+            .bind(helper)
+            .bind(team_ai::LEGACY_TEAM_AI_DISPLAY_NAME)
+            .execute(&self.su)
+            .await
+            .expect("the old name");
+        for sql in [
+            "DELETE FROM member_handle_alias WHERE workspace_id = $1 AND alias_norm = '코메토'",
+            "UPDATE workspace SET settings = settings #- '{team_ai_alias_status,코메토}' WHERE id = $1",
+        ] {
+            let written = sqlx::query(sql)
+                .bind(self.t.workspace)
+                .execute(&self.su)
+                .await
+                .expect("the aliases it had");
+            assert_eq!(written.rows_affected(), 1, "{sql}");
+        }
+        helper
+    }
+
+    /// Switch the team AI on through the shipped route and put it in the channel.
+    async fn enable_new(&self) -> Uuid {
         let (status, body) = self
             .patch_settings(json!({"team_ai_fast_path": true}))
             .await;
@@ -1363,7 +1393,7 @@ async fn b10_the_prompt_carries_the_current_display_name() {
     let roster = h.load_roster().await;
     assert_eq!(
         roster.helper_display_name, "oort 도우미",
-        "the name it is created with"
+        "the name it was created with before #8097 stays its own"
     );
     assert!(team_ai::system_prompt(
         &roster,
@@ -1387,6 +1417,40 @@ async fn b10_the_prompt_carries_the_current_display_name() {
     assert!(
         !prompt.contains("oort 도우미"),
         "the old name is not a fixed sentence of the prompt: {prompt}"
+    );
+}
+
+/// #8097 — a team AI the switch makes today is called 「코메토」 and answers to it, the same as the one
+/// a new workspace is born with. The name takes the fourth alias, so the first rename already makes
+/// room the way B10-4 says: the oldest goes. Switching off and on keeps whatever name it has.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL (pgvector pg18 superuser)"]
+async fn a_new_team_ai_is_called_cometto_and_answers_to_it() {
+    let h = harness().await;
+    let helper = h.enable_new().await;
+    assert_eq!(h.display_name(helper).await, "코메토");
+    assert_eq!(
+        h.aliases_oldest_first().await,
+        vec!["claude", "오르트", "oort", "코메토"]
+    );
+    assert_eq!(h.alias_status().await["코메토"], json!("registered"));
+    let message = h.send("@코메토 안녕").await;
+    assert_eq!(h.runs_for_message(message).await, vec![helper]);
+    let roster = h.load_roster().await;
+    assert_eq!(roster.helper_display_name, "코메토");
+
+    let (status, body) = h.rename_helper(helper, "라봇").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        h.aliases_oldest_first().await,
+        vec!["오르트", "oort", "코메토", "라봇"]
+    );
+    h.patch_settings(json!({"team_ai_fast_path": false})).await;
+    assert_eq!(h.enable_new().await, helper, "the same member");
+    assert_eq!(
+        h.display_name(helper).await,
+        "라봇",
+        "a name a team gave is never written over"
     );
 }
 

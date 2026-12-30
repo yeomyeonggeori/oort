@@ -381,11 +381,15 @@ function ConnectedPrimer({
   );
 }
 
+/** 권한을 읽는 동안 빈 바닥으로 덮어 두는 가장 긴 때. */
+export const CHECKING_PATIENCE_MS = 3_000;
+
 /**
  * 셸 위에 첫 연결 흐름의 장을 덮는다: M3(P2 알림) → P3 「준비됐어요」. 한 게이트가 차례를 쥔다.
  *
  *   - `ask`면 M3.
- *   - 방금 연결했는데 아직 권한을 읽는 중이면 빈 바닥(셸이 한 틈 보였다가 M3·P3로 바뀌는 깜박임을 막는다).
+ *   - 방금 연결했는데 아직 권한을 읽는 중이면 빈 바닥(셸이 한 틈 보였다가 M3·P3로 바뀌는 깜박임을 막는다). 바닥에는 누를 것이 없으므로
+ *     `CHECKING_PATIENCE_MS`까지만 덮고, iOS의 답이 더 늦으면 걷어서 앱을 쓰게 한다. 늦은 답이 `ask`면 그때 M3이 선다.
  *   - 새로 들어온 실행(`isPhoneFinishArmed`)이고 이 계정이 이 폰에서 아직 P3을 보지 않았으면 P3. 알림 장이 서지 않은
  *     사람(권한이 이미 정해진 사람)에게도 선다. 앱을 다시 켠 실행에는 칸이 꺼져 있어 서지 않는다.
  *   - 그 밖에는 아무것도 없다.
@@ -407,6 +411,13 @@ export function NotificationPrimerGate(): React.JSX.Element | null {
     isPhoneFinishArmed,
   );
   const finishSeen = phoneFinishSeen(member.id);
+  const checking = gate === 'checking';
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (!checking) return;
+    const timer = setTimeout(() => setWaitedOut(true), CHECKING_PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, [checking]);
 
   // M3이 답을 받았다(허용 · 거부 · 창이 뜨지 못함). 그때 M3의 칸을 내린다 — P3이 설 실행이면 P3 칸이 이어서 붙든다.
   const answered = asked && gate !== 'ask' && gate !== 'checking';
@@ -443,7 +454,9 @@ export function NotificationPrimerGate(): React.JSX.Element | null {
       </View>
     );
   }
-  if (gate === 'checking' && lastConnectRoute() !== null) {
+  // 답을 모르는 동안에는 P3도 세우지 않는다: 알림 한 줄이 틀린 말을 한다.
+  if (checking && waitedOut) return null;
+  if (checking && lastConnectRoute() !== null) {
     return (
       <View
         style={StyleSheet.absoluteFill}

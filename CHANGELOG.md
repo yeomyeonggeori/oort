@@ -11,6 +11,81 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+## [0.1.55] - 2026-12-30
+
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).
+
+### Added
+- Phone: switch between up to nine workspaces on the same server without signing out from the top-left workspace sheet. Join by invite or sign in, and server operators can create a new workspace; drafts and failed messages stay separated per account (#4289, PR #8486 and PR #8503; ADR-0227).
+- Phone: ask cometto by voice in the quick-ask sheet using on-device speech recognition only (up to 60 seconds per capture, no audio saved, manual send after review) (#8098 and #8126, PR #8469 and PR #8475; ADR-0232, ADR-0179).
+- Desktop: attach a local repository folder and coding tool (Claude Code or Codex CLI) to a project under Work › Projects › People & agents › My computer without running terminal commands (#8080, PR #8441; ADR-0190).
+- Web: added "Get the app" to the account menu (and linked from AI › My tools and `#/get-app`) with a two-step Mac install flow and a phone QR view; hidden inside the Mac app (#8092, PR #8447).
+- Web, desktop and server: invite or connect Muse and ChatGPT Dots directly from channel Add members › Agents and AI › External connections › Personal assistants when enabled on the server, with owner labels and a choice of "Everyone" or "Only me" callers (#8092, PR #8449, PR #8487, PR #8490, PR #8495, PR #8506 and PR #8510; ADR-0162).
+- Web, desktop, phone and server: admins can choose full-access invites (8 scopes) in addition to default invites (5 scopes), and seating an external agent as an eligible admin grants channel approval immediately; every seating screen states what the agent can read beforehand. Migration 342 (#8092, PR #8451, PR #8457 and PR #8466; ADR-0162).
+- Server: added a read-only wake signal endpoint for invited external agents so a lightweight script can check for waiting jobs without calling an AI model, plus accurate wake states (`wake`: ready, quiet, disconnected). **Off by default** (`MOMO_AGENT_WAKE_ENABLED`). Migration 346 (#8092, PR #8473 and PR #8478; ADR-0162, ADR-0229).
+- Server, web, desktop and phone: direct messages with two or fewer active people receive agent replies inline in the conversation instead of in a thread, support untagged follow-ups within 5 minutes when nobody else spoke in between, and give the team AI recent conversation context. Migration 347 (#8097, PR #8485, PR #8491 and PR #8493; ADR-0148, ADR-0201, ADR-0217).
+- Server, web, desktop and phone: call an agent into an existing direct message without writing a message; admission requests wait for 1 day (up to 5 requests per day per person, chat, and agent) and expired requests offer "Ask again" to the requester (#8126 and #8097, PR #8480, PR #8494 and PR #8497; ADR-0217).
+- Server, web, desktop and phone: when someone or an agent joins or leaves a direct message, active members receive a `dm.members.changed` refresh signal so lists and headers update immediately (#8126, PR #8511 and PR #8514; ADR-0124).
+- Server, web, desktop and phone: in a direct message with two or fewer active people, either person can let one team agent read untagged messages and decide for itself whether to answer. Only messages sent after it is turned on are read, turning it on or off leaves one line in the conversation, and a daily token cap applies. **Off by default** on self-hosted servers (`DM_LISTEN_ENABLED`). Migration 348 (#8097, PR #8518, PR #8519 and PR #8527; ADR-0217).
+- Web, desktop and phone: another admin can approve or decline a teammate's "Only me" assistant joining a channel from Inbox › To do, seeing whose assistant it is and what it will be able to read (#7529, PR #8536; ADR-0162).
+
+### Changed
+- Phone: Members and Channels lists use uniform two-line rows (name and time, latest message and unread count), the People tab is renamed to Members and includes agents without a prior chat, and the bottom bar runs Home, Inbox, cometto, then My work where work is enabled (#8126, PR #8476 and PR #8512; ADR-0239, ADR-0177).
+- Phone: compacted the quick-ask header, shortened pull-to-refresh thresholds with a smaller cometto indicator, tightened gaps above the message box and under called messages, moved the ↓ jump button closer to the message box, and standardized back and close buttons to 44pt (#8126, PR #8475, PR #8476, PR #8500 and PR #8509; ADR-0179).
+- Web, desktop and phone: direct messages with agents keep the person's face and name, and the conversation header shows a representative agent face and count (or ＋ when none are seated, plus Add agent in the web/desktop menu). Lists show the name only, with a muted agent name when two rows are with the same person (#8126, PR #8479, PR #8482, PR #8505 and PR #8540; ADR-0217, ADR-0221).
+- Web, desktop and phone: removed the per-message model picker above the message box when mentioning an agent, removed the AI model name line under replies (still shown on the agent profile), and rendered agent admission requests as a compact centered line (#8126 and #8097, PR #8472 and PR #8480; ADR-0134, ADR-0201, ADR-0217).
+- Web, desktop and phone: direct messages with agents fold into one line per conversation in Inbox, and approval decision buttons and to-do counts show only to people who can decide (#8126, PR #8488, PR #8501 and PR #8513).
+- Web, desktop, phone and server: renamed the default team helper to "Cometto" ("코메토" in Korean) and updated screens to use each workspace's chosen agent name instead of a generic label; existing custom names stay unchanged (#8097, PR #8470; ADR-0201).
+- Desktop: Mac app updates stay in a single fixed-height card from release notes through download progress to Restart, and only restart when clicked (#8126, PR #8481).
+- Desktop: the Mac menu bar unread alert changed to a red dot at the bottom right of the cometto icon (#8158, PR #8502).
+- Desktop: closing a terminal tab asks for confirmation only when a process is running inside it, pasted text normalizes control characters to tabs and newlines, touch/key re-auth counts sleep time toward the 5-minute window, and interrupted logout cleanup resumes on next launch (#8091 and #8126, PR #8442 and PR #8492; ADR-0190, ADR-0146, ADR-0227).
+- Web and desktop: wide windows align messages and the message box to the full conversation pane width (up to 560px bubbles) without horizontal scroll drift (#8126, PR #8460; ADR-0189).
+- Web: deferred non-critical modals and panels to reduce initial JavaScript download size (login bundle 444KB to 399KB gzip, channel bundle 1,106KB to 989KB gzip) and preserve thread drafts if a chunk retry is needed (#8029, PR #8462).
+- Server: channel and team memory summaries automatically follow the team agent's AI when no separate summary AI is chosen. Migration 344 (#8097, PR #8461; ADR-0196).
+- Server: OAuth-connected external hosts stay available in quick-add while their refresh token is valid, workspace admin approval turns on workspace agent signals in the same transaction when unset, and `/v1/oauth/revoke` disconnects immediately (#8092, PR #8465; ADR-0162).
+- Web, desktop and phone: invited assistants start with their owner's name ("Yunseo's Muse", "Yunseo's Hermes"), and other people's owner-only assistants say who can call them instead of "Only me" (#8092, PR #8538).
+- Server, web, desktop and phone: an assistant you invite or connect wears the picture of the product you picked (Muse, Dots, Grok Bot, Pickle or Hermes) in conversations, member lists and the invite window, whatever nickname you give it, and web conversations show its name instead of its handle. Assistants connected before this version keep their letter until they are invited again. Migration 349 (#8092, PR #8541; ADR-0193, ADR-0162).
+- Phone: signing out names the workspace it applies to, and workspace pictures in the switcher stay the same between openings (#4289, PR #8537).
+- Website and README: rebuilt both around a working scene, and added a page for making your own cometto picture (#8171, PR #8522).
+
+### Fixed
+- Server: a newly created workspace whose team AI is already connected gets its first greeting again (#8097, PR #8533).
+- Server: removing an agent from a channel or direct message ends the work it was doing there, and lines written by the server can only be removed by the server (#8126, PR #8529; ADR-0217).
+- Web, desktop and phone: calling an agent without a message leaves one line instead of two and says right away why a call cannot go through (#8126 and #8097, PR #8526).
+- Phone: opening a conversation always lands on the newest message (#8126, PR #8528).
+- Web, desktop and phone: when a request to call an agent is rejected or expires, the line names the agent. An assistant that only its owner can call no longer invites others to a one-to-one chat it will not answer (#8126, #8092, PR #8545; ADR-0162, ADR-0217).
+- Phone: signing in to add a workspace shows an example of what to type, and what an agent will be able to read is easier to see before you approve (#4289 and #8126, PR #8544).
+- Server: push alerts for approvals reach the people who can decide on every kind of card, including plugin installs, emoticons and things an agent proposed on its own. Migration 350 (#8126, PR #8544; ADR-0186, ADR-0204).
+- Command line: a folder attached to a project works again with coding tools that check the protocol version closely (#8126, PR #8544; ADR-0216).
+- Web and desktop: the link to turn on "Only me" assistants opens at that switch (#8092, PR #8534), and seven smaller mismatches found while using a real server are fixed on web and phone (#8126 and #8097, PR #8517).
+- Server: resolved real provider default model names when no model is explicitly selected, raised thinking-model token budgets and timeouts so long replies do not disappear mid-answer, distinguished auth/rate-limit/upstream/timeout failure reasons, and appended a truncation marker when output limits are hit (#8097, PR #8474 and PR #8515; ADR-0147).
+- Server: sending a message while a recipient leaves the room or workspace at the same moment no longer fails with a 500 error. Migration 343 (#3664 and #8175, PR #8458 and PR #8467; ADR-0199).
+- Web, desktop and phone: join, leave, and agent arrival events render as centered system lines in the viewer's language instead of member speech bubbles (#8126, PR #8468).
+- Web and desktop: fixed duplicate approval prompts in agent 1:1s, top-message edit clipping behind the header, stale "Jump to latest" pills on chat switch, theme suggestion card auto-scroll interruption, splash click-through, WebKit blur transition crashes, narrow-width approval wrapping, and 1:1 reply double scroll (#8126, PR #8435, PR #8443 and PR #8492).
+- Phone: reconnects automatically on launch when the server briefly restarts, avoids repeating agent activity text in multiple places, and refreshes the hosted agent connection list whenever Add members opens (#8126 and #8092, PR #8457 and PR #8500).
+
+### Security
+- Server: added person blocking (`GET`, `PUT`, `DELETE /members/me/blocks`) for full member sessions; direct messages with a blocked, departed, or suspended participant return the same `409 dm_unavailable` response across write paths without revealing the reason. Migration 340 (#8175, PR #8436; ADR-0241).
+- Server: completed outbox rows are cleared of message text after one day and expired link cache entries are purged at relay startup and once daily. Migration 341 (#8176, PR #8450; ADR-0242).
+- Server: oort access keys in external agent replies are replaced with `[접속 열쇠]` before saving (except one-to-one pairing codes); `askedByInviter` is derived strictly from server state, and `work.prompt` includes only messages from the single requester. Migration 345 (#8092, PR #8471; ADR-0162).
+- Server: recent conversation context is refreshed immediately before agent job delivery; only agents seated in the conversation receive its jobs, deleted and moderated messages are excluded, edited messages carry current text, and only messages visible to that agent are included (#8092, PR #8489 and PR #8498; ADR-0162, ADR-0241).
+- Server: personal CLI agents and owner-only subscriptions are visible only to their owner across directory, mentions, search, and direct message opening, returning `404` to all other members including admins and guests (#4752, PR #8507; ADR-0198, ADR-0229, ADR-0162).
+- Server: approval lists, inbox items, push alerts, and decision routes enforce current room membership and eligibility (`canDecide`), and lock-screen decisions are permitted only when `isReversible` is explicitly true (#8126, PR #8501).
+- Web, desktop and phone: authentication and signed-in API requests reject responses whose final origin does not match the target server, and passwords and invite codes are sent only to the entered server (#4289, PR #8503; ADR-0227).
+- Build tooling: updated `ua-parser-js` to `0.7.42` and `minimatch` to `11.0.25` for published advisories (#4361, PR #8524, PR #8525, PR #8530 and PR #8531).
+- Mobile build tooling: updated `node-forge` to `1.5.0` in `clients/mobile/package-lock.json` for GHSA-4f24-j528-49r3 (build-time dev dependency only, not included in the app bundle) (#4361, PR #8483 and PR #8484).
+
+### Upgrade notes
+- **Eleven database migrations (340 to 350)**:
+  - Migration 341 (`#8450`) adds an index on `outbox` (0.5 to 1.5 seconds of write wait measured for 1 million finished rows). If `outbox` exceeds 500 MB, create the index before upgrading using the command in `docs/RELEASING.md` §8.
+  - Migration 343 (`#8458`) updates a trigger function without locking tables.
+  - Migration 346 (`#8473`) adds a new tenant table with RLS FORCE, policies, and role grants; re-apply the role SQL after migrating.
+  - Migration 349 (`#8541`) adds one nullable column to `hosted_agent_connection` without rewriting the table.
+  - Migration 350 (`#8544`) adds one function that only the notifier may call. The role SQL grants the notifier a few more columns; re-apply it after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this).
+- **New environment variables**: `MOMO_AGENT_WAKE_ENABLED` (`#8473`) and `DM_LISTEN_ENABLED` (`#8518`), both **off by default**. Optional beside them: `MOMO_AGENT_WAKE_PREVIOUS_SECRET` while `JWT_HMAC` changes, and `DM_LISTEN_DAILY_TOKEN_CAP` (100,000 when empty). To turn on `DM_LISTEN_ENABLED`, set it on the agent worker first and then on the API server (see `docs/runbooks/team-ai-listen.md`).
+- **Deploy order**: `api` before `agent-worker` this time, because the new worker calls a function added by migration 340. Deploy the server before clients so the server recognizes the new team AI notice version `2026-12-28.v4`; older notice versions remain accepted (`#8470`).
+- **Summary catch-up**: on servers that previously had only a team API key configured without choosing a separate summary AI, channel and team memory summaries will start running and catch up over the past 14 days within the daily token cap (`#8461`).
+
 ## [0.1.54] - 2026-12-28
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.54>. Tag target: `main=4b3967fdc369712fb25ed1c0c34369e8d41e1dbe`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. A server and web release. The Mac, phone and download page stay at 0.1.53. No new migration.

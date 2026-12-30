@@ -15,9 +15,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { IconButton } from "@/design/ui/icon-button";
 import { Picker, type PickerItem } from "@/design/ui/picker";
 import { Switch } from "@/design/ui/switch";
+import { lazyScreen } from "@/features/common/lazyScreen";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { isMacDesktop } from "@/lib/tauri";
 import { projectToolsPath } from "./paths";
 import type { ProjectView } from "./useProjects";
 import { useForgetProject, useProjectWrite } from "./useProjectWrite";
@@ -33,6 +35,9 @@ import { connectionToolName } from "./workWords";
 // 읽는다. 보관한 프로젝트에서는 **빼기와 나가기만** 남는다.
 // 확정 화면은 한 단계에 여럿을 세우지만 서버는 하나만 받는다: 「비는 쪽」이거나, 정한 하나다. 단계를 사람 ↔ 에이전트로 바꾸는 것은 열지
 // 않는다(기다리는 확인이 되돌려지는 큰 바꾸기라 따로 물어야 한다).
+
+/** 맥 앱에서만 받는다. */
+const MyComputer = lazyScreen(() => import("./repoAttach/MyComputer").then((m) => m.MyComputer), { waiting: null });
 
 const active = (m: RosterMember) => m.status === "active";
 const ANY = "any";
@@ -54,51 +59,58 @@ export function ProjectTeam({ view, views, steps, ctx }: { view: ProjectView & {
   // 켜고 끌 수 없는 사람과 보관한 프로젝트에는 든 에이전트만 선다.
   const agents = agentsOf(ctx, detail).filter((a) => canEdit || seat(a.id) !== undefined);
   const shared = { detail, write, failureAt, canEdit, ctx };
-  // 읽는 차례와 Tab 차례는 보이는 차례다(#8126): 좁아서 한 줄로 쌓이면 단계 · 사람이 에이전트보다 먼저 선다.
+  // 「내 컴퓨터」가 서나. 맥 앱에서는 셸과 서버가 아니라고 할 때까지 선다고 본다: 읽는 사이에 차례와 링크가 바뀌어 보이지 않게.
+  const onMac = isMacDesktop();
+  const [mine, setMine] = useState(onMac);
+  // 읽는 차례와 Tab 차례는 보이는 차례다(#8126): 좁아서 한 줄로 쌓이면 단계 · 사람이 에이전트보다 먼저 선다. 「내 컴퓨터」가 서면 에이전트와 그것이 앞이다
+  // (#8080): 붙이는 칸이 곁에 서면 화면이 좁아지는데, 그때 방금 누른 줄이 보여야 한다.
   const box = useRef<HTMLDivElement>(null);
-  const stacked = useStacked(box);
+  const stagesFirst = useStacked(box) && !mine;
   const left = (
-    <section key="agents">
-      <h2 className="work-section-name">{formatMessage("workItems.project.agents")}</h2>
-      <ul className="work-card project-seats">
-        {agents.length === 0 ? <li className="text-code text-ink-muted">{formatMessage("workItems.project.noneNow")}</li> : null}
-        {agents.map((agent) => {
-          const own = seat(agent.id);
-          return (
-            <li key={agent.id} data-off={own === undefined ? "" : undefined}>
-              <MemberAvatar member={agent} size="md" off={own === undefined || !own.available} />
-              <span className="grid min-w-0 flex-1">
-                <b className="truncate">{agent.displayName}</b>
-                <Doing agent={agent} seat={own} view={view} views={views} steps={steps} ctx={ctx} />
-                {failureAt(agent.id)}
-              </span>
-              {canEdit ? (
-                <Switch
-                  checked={own !== undefined}
-                  disabled={write.busy(agent.id)}
-                  aria-label={formatMessage("workItems.project.useAgent", { name: agent.displayName })}
-                  onCheckedChange={(on) => void (on ? add(agent.id) : write.remove(own?.memberId ?? agent.id))}
-                />
-              ) : null}
+    <div key="agents" className="project-team-side">
+      <section>
+        <h2 className="work-section-name">{formatMessage("workItems.project.agents")}</h2>
+        <ul className="work-card project-seats">
+          {agents.length === 0 ? <li className="text-code text-ink-muted">{formatMessage("workItems.project.noneNow")}</li> : null}
+          {agents.map((agent) => {
+            const own = seat(agent.id);
+            return (
+              <li key={agent.id} data-off={own === undefined ? "" : undefined}>
+                <MemberAvatar member={agent} size="md" off={own === undefined || !own.available} />
+                <span className="grid min-w-0 flex-1">
+                  <b className="truncate">{agent.displayName}</b>
+                  <Doing agent={agent} seat={own} view={view} views={views} steps={steps} ctx={ctx} />
+                  {failureAt(agent.id)}
+                </span>
+                {canEdit ? (
+                  <Switch
+                    checked={own !== undefined}
+                    disabled={write.busy(agent.id)}
+                    aria-label={formatMessage("workItems.project.useAgent", { name: agent.displayName })}
+                    onCheckedChange={(on) => void (on ? add(agent.id) : write.remove(own?.memberId ?? agent.id))}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
+          {/* 내 도구를 이 프로젝트에 잇는 길. 연결은 사람마다의 것이라 이끄는 사람이 아니어도 선다. */}
+          {project.archived || mine ? null : (
+            <li>
+              <Button asChild size="sm" variant="ghost" className="tap-target font-normal text-ink-muted">
+                <Link to={projectToolsPath(project.id)} data-testid="project-tools" onClick={(event) => rememberSettingsOpener(event.currentTarget)}>
+                  <Terminal aria-hidden="true" />
+                  {formatMessage("settings.navD.sectionDevTools")}
+                </Link>
+              </Button>
             </li>
-          );
-        })}
-        {/* 내 도구를 이 프로젝트에 잇는 길. 연결은 사람마다의 것이라 이끄는 사람이 아니어도 선다. */}
-        {project.archived ? null : (
-          <li>
-            <Button asChild size="sm" variant="ghost" className="tap-target font-normal text-ink-muted">
-              <Link to={projectToolsPath(project.id)} data-testid="project-tools" onClick={(event) => rememberSettingsOpener(event.currentTarget)}>
-                <Terminal aria-hidden="true" />
-                {formatMessage("settings.navD.sectionDevTools")}
-              </Link>
-            </Button>
-          </li>
-        )}
-      </ul>
-    </section>
+          )}
+        </ul>
+      </section>
+      {onMac ? <MyComputer key={project.id} project={project} isGuest={memberFor(ctx.directory, ctx.me)?.role === "guest"} work={view.work} steps={steps} onStands={setMine} /> : null}
+    </div>
   );
   const right = (
-    <div key="stages" className="project-team-right">
+    <div key="stages" className="project-team-side project-team-right">
       <section>
         <div className="flex items-baseline gap-2">
           <h2 className="work-section-name">{formatMessage("workItems.project.stages")}</h2>
@@ -112,8 +124,8 @@ export function ProjectTeam({ view, views, steps, ctx }: { view: ProjectView & {
     </div>
   );
   return (
-    <div ref={box} className="project-team" data-stacked={stacked ? "" : undefined} data-testid="project-team">
-      {stacked ? [right, left] : [left, right]}
+    <div ref={box} className="project-team" data-stacked={stagesFirst ? "" : undefined} data-mine={mine ? "" : undefined} data-testid="project-team">
+      {stagesFirst ? [right, left] : [left, right]}
     </div>
   );
 }

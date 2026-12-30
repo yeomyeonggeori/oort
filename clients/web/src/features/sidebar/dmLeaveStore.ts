@@ -138,6 +138,13 @@ export function openTimelineFor(workspaceId: string, channelId: string): OpenTim
     : null;
 }
 
+/** 이 워크스페이스에서 지금 열려 있는 대화 번호, 없으면 `null`. */
+export function openChannelIdInWorkspace(workspaceId: string): string | null {
+  const current = openTimeline;
+  if (current === null) return null;
+  return current.workspaceId.toLowerCase() === workspaceId.toLowerCase() ? current.channelId : null;
+}
+
 /** 계정 전환·로그아웃 때 열린 나가기 확인 창·영수증·열린 이력을 비운다(ADR-0227 D5). */
 export function resetDmLeaveStore(): void {
   openTimeline = null;

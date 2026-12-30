@@ -349,6 +349,12 @@ export const catalog: MessageCatalog = {
       "value": "Server"
     }
   ],
+  "workspace.add.signInExample": [
+    {
+      "type": 0,
+      "value": "e.g. my-team"
+    }
+  ],
   "workspace.add.signInLead": [
     {
       "type": 0,
@@ -933,6 +939,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unnamed channel"
+    }
+  ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", with "
+    },
+    {
+      "type": 1,
+      "value": "agents"
     }
   ],
   "workspace.handle.label": [

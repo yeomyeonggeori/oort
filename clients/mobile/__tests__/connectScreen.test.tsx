@@ -767,3 +767,37 @@ describe('other workspace login field (ADR-0227 D9 #6493)', () => {
     );
   });
 });
+
+it('서버 주소를 바꾸고 칸을 떠나면 암호와 초대 코드를 함께 비운다', () => {
+  render(<ConnectScreen />);
+  openJoinForm();
+  const server = screen.getByTestId('server-url-input');
+  const password = screen.getByTestId('password-input');
+  const code = screen.getByTestId('invite-code-input');
+  fireEvent.changeText(server, 'team.example.com');
+  fireEvent.changeText(code, crypto.randomUUID());
+  fireEvent.changeText(password, crypto.randomUUID());
+  fireEvent.changeText(server, 'https://team.example.com');
+  fireEvent(server, 'blur');
+  expect(password.props.value).not.toBe('');
+  expect(code.props.value).not.toBe('');
+  fireEvent.changeText(server, 'https://team.example.com:444');
+  fireEvent(server, 'blur');
+  expect(password.props.value).toBe('');
+  expect(code.props.value).toBe('');
+});
+
+it('서버 없는 초대 링크도 주소와 나누고 처음 정한 서버에서만 코드를 쓴다', () => {
+  const code = crypto.randomUUID().replace(/-/g, '');
+  render(<ConnectScreen />);
+  fireEvent.press(screen.getByTestId('welcome-address'));
+  fireEvent.changeText(screen.getByTestId('entry-input'), `oort://join?code=${code}`);
+  const server = screen.getByTestId('server-url-input');
+  expect(server.props.value).toBe('');
+  fireEvent.changeText(server, 'team.example.com');
+  fireEvent(server, 'blur');
+  expect(screen.getByTestId('invite-code-input').props.value === code).toBe(true);
+  fireEvent.changeText(server, 'other.example.com');
+  fireEvent(server, 'blur');
+  expect(screen.getByTestId('invite-code-input').props.value).toBe('');
+});

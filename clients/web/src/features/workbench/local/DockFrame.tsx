@@ -18,6 +18,7 @@ import {
   nudgeDock,
   resizeDock,
   toggleDockSize,
+  type DockBox,
   type DockPrefs,
 } from "@momo/core/features/workbench/dockStore";
 import type { DockPlace } from "@momo/core/features/workbench/dockView";
@@ -36,6 +37,12 @@ export type DockAt = DockPlace | "max";
 const SIDE_BY_SIDE_PX = 760;
 
 const isNarrow = () => dockPlaceNow("right", window.innerWidth) === "bottom";
+
+/** 대화와 터미널이 나눠 쓰는 자리의 크기. */
+function boxOf(area: HTMLElement | null): DockBox {
+  const { width, height } = area?.getBoundingClientRect() ?? { width: 0, height: 0 };
+  return { width, height, windowHeight: window.innerHeight };
+}
 
 /** 창을 넓히는 손이 멎었다고 보는 시간. */
 const WINDOW_REST_MS = 150;
@@ -114,7 +121,7 @@ export function DockFrame({
     const area = areaRef.current;
     const shell = area?.parentElement;
     if (!area || !shell) return;
-    const box = area.getBoundingClientRect();
+    const box = boxOf(area);
     const size = dockSize(shown.current, box);
     shell.style.setProperty("--dock-w", `${size.width}px`);
     shell.style.setProperty("--dock-h", `${size.height}px`);
@@ -154,7 +161,7 @@ export function DockFrame({
     paint();
   }, [prefs, paint, at]);
 
-  const box = () => areaRef.current?.getBoundingClientRect() ?? { width: 0, height: 0 };
+  const box = () => boxOf(areaRef.current);
   const commit = (next: DockPrefs) => {
     if (next.width !== prefs.width || next.ratio !== prefs.ratio) setDockPrefs({ width: next.width, ratio: next.ratio });
   };

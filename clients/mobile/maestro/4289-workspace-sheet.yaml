@@ -1,0 +1,86 @@
+appId: app.momo.ios
+name: 4289-workspace-sheet
+---
+# 워크스페이스 시트 (#4289): 로고 → 시트 → 꾹 누르기 메뉴 → 취소 → 바꾸기 → 새 홈의 한 줄, 그리고 「추가」 의 앞뒤.
+#
+# 서버가 필요 없다. 캡처 하네스(`measure/workspaces.tsx`)의 가짜 계정 셋 위에서 돈다 — Debug 빌드와 Metro 가 있어야 하고, 진짜 계정을 바꾸지 않는다.
+# jest 가 못 재는 것을 본다: 시트(Modal) 위에 메뉴(Modal)가 정말 서는지, 시트가 다 내려간 뒤 장이 서는지.
+#
+#   maestro --udid <udid> test clients/mobile/maestro/4289-workspace-sheet.yaml
+- launchApp:
+    appId: app.momo.ios
+    arguments:
+      momoAutomation: "YES"
+      momoMeasure: "LIGHT-SHELL-LATEST-WS-THREE-DAY"
+- extendedWaitUntil:
+    visible:
+      id: "home-title-many"
+    timeout: 60000
+
+# 이름을 눌러도 로고와 같은 시트다.
+- tapOn:
+    id: "home-title-open"
+- extendedWaitUntil:
+    visible:
+      id: "workspace-push"
+    timeout: 15000
+- longPressOn:
+    id: "workspace-row-ws-1"
+- extendedWaitUntil:
+    visible:
+      id: "workspace-sign-out-row"
+    timeout: 6000
+- tapOn:
+    id: "workspace-sign-out-row"
+- extendedWaitUntil:
+    visible:
+      id: "workspace-sign-out-confirm"
+    timeout: 6000
+- tapOn:
+    id: "workspace-sign-out-cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "workspace-menu"
+    timeout: 6000
+- assertVisible:
+    id: "workspace-row-ws-1"
+
+# 추가: 시트가 내려간 뒤 장이 서고, ‹ 는 한 겹씩이다.
+- tapOn:
+    id: "workspace-add"
+- extendedWaitUntil:
+    visible:
+      id: "workspace-add-create"
+    timeout: 10000
+- assertNotVisible:
+    id: "workspace-sheet"
+- tapOn:
+    id: "workspace-add-sign-in"
+- extendedWaitUntil:
+    visible:
+      id: "workspace-sign-in-submit"
+    timeout: 6000
+- tapOn:
+    id: "workspace-sign-in-back"
+- extendedWaitUntil:
+    visible:
+      id: "workspace-add-join"
+    timeout: 6000
+- tapOn:
+    id: "workspace-add-page-back"
+
+# 바꾸기: 새 홈이 한 번 말한다.
+- tapOn:
+    id: "home-workspaces"
+- extendedWaitUntil:
+    visible:
+      id: "workspace-row-ws-1"
+    timeout: 10000
+- tapOn:
+    id: "workspace-row-ws-1"
+    waitToSettleTimeoutMs: 50
+- extendedWaitUntil:
+    visible:
+      id: "home-toast"
+    timeout: 10000
+- takeScreenshot: 4289-workspace-switched

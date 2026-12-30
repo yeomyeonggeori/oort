@@ -30,7 +30,7 @@ export interface HomeHands {
   act: (target: ChannelRowTarget, key: ChannelActionKey) => boolean;
   turnPin: (channelId: string) => void;
   movePin: (pane: readonly string[], channelId: string, to: number) => void;
-  say: (text: string) => void;
+  say: (text: string, undo?: () => void, mark?: React.ReactNode) => void;
   /** 말하는 한 줄. 셸 안에서는 셸이 그리고 여기는 비어 있다. */
   dock: React.ReactNode;
 }

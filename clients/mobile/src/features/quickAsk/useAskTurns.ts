@@ -1,5 +1,5 @@
 import {isDefaultIdentity} from '@momo/core/features/workspace/avatar';
-import type {AgentLiveness, Message} from '@momo/core/lib/api';
+import type {AgentLiveness, AgentRunProgress, Message} from '@momo/core/lib/api';
 import {isOpenRunPhase, queuedAhead} from '@momo/core/features/agents/runPhase';
 import {isUncollected, UNCOLLECTED_AFTER_MS} from '@momo/core/features/agents/runWaiting';
 import {getAgentDmDelivery} from '@momo/core/features/hostedAgents/api';
@@ -104,6 +104,8 @@ export interface AskTurns {
   readonly stopped: 'ended' | 'silent' | null;
   /** 바깥 에이전트의 생존 판정. 아직 받지 않은 까닭을 말할 때만 읽는다. */
   readonly liveness: AgentLiveness | null | undefined;
+  /** 아직 받지 않은 까닭의 짐작. 서버가 그 연결을 관리하는 사람에게만 준다. */
+  readonly waitingReason?: AgentRunProgress['waitingReason'];
   /** 이 층에 선 가장 새 글. */
   readonly lastSeq: number;
   /** 아직 보지 않은 답이 있다. */
@@ -366,6 +368,7 @@ export function useAskTurns({session, book, directory, nowMs, radius, shown, see
     offline: skipped?.offline === true || unheard === 'connection_unavailable',
     stopped,
     liveness,
+    ...(facts?.waitingReason === undefined ? {} : {waitingReason: facts.waitingReason}),
     lastSeq: lastRow?.seq ?? 0,
     unseen,
     news,

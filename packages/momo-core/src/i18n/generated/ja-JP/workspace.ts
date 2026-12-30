@@ -19,6 +19,12 @@ export const catalog: MessageCatalog = {
       "value": "ほかの人は招待リンクから参加します。「サインイン」を押すとパスワードを一度だけ確認します。"
     }
   ],
+  "workspace.add.createTitle": [
+    {
+      "type": 0,
+      "value": "新しいワークスペースを作成"
+    }
+  ],
   "workspace.add.emailHint": [
     {
       "type": 0,
@@ -53,6 +59,12 @@ export const catalog: MessageCatalog = {
       "value": "このワークスペースで使うメールアドレスです。"
     }
   ],
+  "workspace.add.joinField": [
+    {
+      "type": 0,
+      "value": "アドレスまたは招待リンク"
+    }
+  ],
   "workspace.add.joinPasswordHint": [
     {
       "type": 0,
@@ -63,6 +75,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "参加してサインイン"
+    }
+  ],
+  "workspace.add.joinTitle": [
+    {
+      "type": 0,
+      "value": "招待で参加"
     }
   ],
   "workspace.add.linkBody": [
@@ -109,6 +127,12 @@ export const catalog: MessageCatalog = {
       "value": "サーバー"
     }
   ],
+  "workspace.add.signInExample": [
+    {
+      "type": 0,
+      "value": "例: my-team"
+    }
+  ],
   "workspace.add.signInLead": [
     {
       "type": 0,
@@ -127,10 +151,34 @@ export const catalog: MessageCatalog = {
       "value": "英字名"
     }
   ],
+  "workspace.add.title": [
+    {
+      "type": 0,
+      "value": "ワークスペースを追加"
+    }
+  ],
   "workspace.add.workspaceHint": [
     {
       "type": 0,
       "value": "作成時に決めた英字名です。ワークスペースIDも使えます。"
+    }
+  ],
+  "workspace.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "workspace.create.operatorOnly": [
+    {
+      "type": 0,
+      "value": "新しいワークスペースを作成できるのは、このサーバーの運営者だけです。"
+    }
+  ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "ワークスペースを作成"
     }
   ],
   "workspace.delegate.actionNew": [
@@ -509,6 +557,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "例: ログインのバグを直す"
+    }
+  ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    },
+    {
+      "type": 0,
+      "value": "も一緒"
+    }
+  ],
+  "workspace.menu.fallbackTitle": [
+    {
+      "type": 0,
+      "value": "ワークスペース"
+    }
+  ],
+  "workspace.menu.phoneHeading": [
+    {
+      "type": 0,
+      "value": "ワークスペース "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.rail.addressCopied": [

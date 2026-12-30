@@ -13,6 +13,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "connect.phoneJoin.joining": [
+    {
+      "type": 0,
+      "value": "Uniéndote"
+    }
+  ],
   "connect.phoneScan.incompleteInvite": [
     {
       "type": 0,
@@ -25,10 +31,22 @@ export const catalog: MessageCatalog = {
       "value": "Este código QR no es una invitación de oort ni un vínculo de dispositivo."
     }
   ],
+  "connect.phoneSignIn.signingIn": [
+    {
+      "type": 0,
+      "value": "Iniciando sesión"
+    }
+  ],
   "connect.phoneWelcome.backToEntryHint": [
     {
       "type": 0,
       "value": "Vuelve a la pantalla de dirección y enlace de invitación."
+    }
+  ],
+  "connect.phoneWelcome.cameraDenied": [
+    {
+      "type": 0,
+      "value": "No se puede usar la cámara para escanear el código QR."
     }
   ],
   "connect.phoneWelcome.cameraDeniedDetail": [

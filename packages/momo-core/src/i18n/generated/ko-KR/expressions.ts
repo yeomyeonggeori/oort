@@ -2598,7 +2598,15 @@ export const catalog: MessageCatalog = {
   "expressions.set.unreadable": [
     {
       "type": 0,
-      "value": "그림 세트를 읽지 못했어요. 도우미에게 다시 만들어 달라고 해 주세요."
+      "value": "그림 세트를 읽지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "에게 다시 만들어 달라고 해 주세요."
     }
   ],
   "expressions.sheet.close": [

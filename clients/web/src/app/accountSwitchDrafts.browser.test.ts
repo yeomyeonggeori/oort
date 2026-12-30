@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser } from "@/testing/browserRig";
 
 // =============================================================================
 // #6368 (마3b · ADR-0227 D5 · I-4 · I-5) — 실제 엔진(WebKit · Chromium)에서
@@ -50,8 +51,7 @@ beforeAll(async () => {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
   origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
-  for (const engine of ENGINES) rigs.push({ engine, browser: await playwright[engine].launch({ headless: true, timeout: 60_000 }) });
+  for (const engine of ENGINES) rigs.push({ engine, browser: await acquireBrowser(engine) });
 }, 180_000);
 
 afterAll(async () => {

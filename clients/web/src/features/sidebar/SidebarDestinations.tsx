@@ -7,7 +7,7 @@ import { scheduledNavEntry } from "@momo/core/features/scheduled/model";
 import { DraftsNavItem } from "@/features/drafts/DraftsNavItem";
 import { useScheduled } from "@/features/scheduled/useScheduled";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { useLocalPaneAttention } from "@/features/workbench/local/paneAttention";
+import { useLocalPaneAttention } from "@/features/workbench/local/paneAttentionFeed";
 import { SidebarRow } from "./SidebarRow";
 import { AI_HUB_NAV } from "./workspaceNav";
 import { SessionStateChip } from "./SessionStateChip";

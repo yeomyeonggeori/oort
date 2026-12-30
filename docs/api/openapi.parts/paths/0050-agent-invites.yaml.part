@@ -173,7 +173,16 @@
         Only the inviter, who must still be a workspace admin and a member of the channel. Ends the
         previous invite and returns a new id and code for the same agent and classification. Refused with
         `409 agent_invite_already_used` once the invite was entered or its connection disconnected.
-        No body.
+        An omitted product keeps the previous face. A supplied product replaces it.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                product: {$ref: "#/components/schemas/AssistantProduct"}
       security: [{bearerAuth: []}]
       parameters:
         - $ref: "#/components/parameters/WorkspaceId"
@@ -187,7 +196,7 @@
             application/json:
               schema: {$ref: "#/components/schemas/AgentInviteWithCodeResponse"}
         "400":
-          description: "`invalid_request` — a body was sent."
+          description: "`invalid_request` — invalid body or product."
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}

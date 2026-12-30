@@ -133,7 +133,7 @@ describe("inline image card wiring", () => {
     decoded(picture(), 2072, 110);
     hover(figure());
     const strip = q('[data-testid="attachment-image-actions"]', figure());
-    // 규칙 상자는 55 높이여도 말풍선 폭(420)에서는 22로 선다: 자리는 상자 높이로 가르지 않는다(#8054). 기하는 `gate:image-card`가 잰다.
+    // 규칙 상자는 55 높이여도 말풍선 꼴의 첨부 상한(420)에서는 22로 선다: 자리는 상자 높이로 가르지 않는다(#8054). 기하는 `gate:image-card`가 잰다.
     expect(strip?.className).toMatch(/\bimage-actions-top\b/);
   });
 

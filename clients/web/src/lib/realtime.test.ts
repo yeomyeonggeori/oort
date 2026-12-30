@@ -556,6 +556,60 @@ describe("the personal channel carries followed-thread reply signals (#5667, #56
   });
 });
 
+// #8126: `dm.members.changed`는 내 개인 채널로 온다. 같은 채널 구독을 인박스 · 답글 신호와 나눠 쓰고(구독이 늘지 않는다),
+// 이 신호만 골라 듣는다. 되돌리면 빨개지는 줄: `realtime.ts`의 `subscribeDmMembers`에서 `attach(readStateRailChannelName(memberId), ...)`
+// 또는 `dmMembersChangedChannelId` 분기를 빼면 실패한다.
+describe("the personal channel carries DM member change signals (#8126)", () => {
+  const CHANNEL_ID = "00000000-0000-7000-8000-000000000201";
+  const DM_MEMBERS_FRAME = {
+    type: "dm.members.changed",
+    payload: {
+      channel_id: CHANNEL_ID,
+    },
+  };
+
+  it("shares the personal subscription, hears only dm.members.changed, and resyncs on (re)subscribe", async () => {
+    const handle = await openRealtime("ws://dm-members.invalid/connection/websocket");
+    const received: string[] = [];
+    let resyncs = 0;
+    const inbox: InboxEvent[] = [];
+    const stopDmMembers = handle.subscribeDmMembers?.(MEMBER, {
+      onSignal: (channelId) => received.push(channelId),
+      onResync: () => (resyncs += 1),
+    });
+    const stopInbox = handle.subscribeInbox?.(MEMBER, {
+      onEvent: (event) => inbox.push(event),
+      onResync: () => {},
+    });
+    const stopFollowed = handle.subscribeFollowedUnread?.(MEMBER, {
+      onSignal: () => {},
+      onResync: () => {},
+    });
+
+    expect(mocks.channels).toEqual([`user:read-state#${MEMBER.toUpperCase()}`]);
+    expect(mocks.newSubscriptions).toBe(1);
+    for (const emit of mocks.publication) {
+      emit({ data: DM_MEMBERS_FRAME });
+      emit({ data: { type: "inbox_item.created", v: 1, payload: { item_id: "X1" } } });
+      emit({ data: { type: "followed_unread.updated", v: 1, payload: { channel_id: CHANNEL_ID } } });
+      emit({ data: { type: "dm.members.changed" } });
+      emit({ data: "dm.members.changed" });
+      emit({ data: null });
+    }
+    expect(received).toEqual([CHANNEL_ID]);
+    expect(inbox).toEqual([{ type: "inbox_item.created", itemId: "X1" }]);
+
+    for (const subscribed of mocks.subscribed) subscribed();
+    expect(resyncs).toBe(1);
+
+    stopDmMembers?.();
+    for (const emit of mocks.publication) emit({ data: DM_MEMBERS_FRAME });
+    expect(received).toEqual([CHANNEL_ID]);
+    stopFollowed?.();
+    stopInbox?.();
+  });
+});
+
 // #5660: 돌아온 순간 소켓을 다시 열지 정하는 사실 하나 — 「소켓이 서버에게서 마지막으로 무언가 들은 시각」. centrifuge-js 는 서버 핑을
 // 밖으로 알리지 않아서, `createRealtime`이 centrifuge 에 넘기는 웹소켓이 받은 것마다 시각을 적는다. 이 시험은 그 웹소켓이 실제로
 // centrifuge 에 넘어가고(`websocket` 옵션), 받은 것이 있을 때만 시각이 움직이는지 고정한다.

@@ -810,7 +810,7 @@ describe('#4705 — 먼저 제안 카드 (ADR-0186 증보 v5 U-c)', () => {
   });
 
   it('origin 이 없거나 모르는 값이면 지금까지의 카드 그대로다 — 꼬리표도 이름표도 없다', () => {
-    const plainLabel = FORMAT(rationaleTag({}).labelKey);
+    const plainLabel = rationaleTag(FORMAT, {}, '').label;
     expect(plainLabel).not.toBe(AGENT_INITIATIVE_RATIONALE_LABEL);
     const withoutOrigin = pinProps();
     delete withoutOrigin.origin;
@@ -1225,11 +1225,11 @@ describe('#2513 — 영속 결과 카드 (부록 B)', () => {
 // 그려지는지를 렌더 트리에서 잰다 — 상자도, 상자의 리드 문장도, 복사 로터도, 「1회 표시됐어요」 고지도 서지 않는다.
 // 웹 `actionCards.test.tsx` 의 같은 이름 시험과 같은 입력이다(웹과 같은 의미를 측정으로).
 // =============================================================================
-describe('#5025 — 도우미 문: 링크 상자가 없는 승인과 결과', () => {
+describe('#5025 — 팀 AI의 문: 링크 상자가 없는 승인과 결과', () => {
   const REQUEST_ROW =
-    '승인하면 도우미가 이 대화에 링크를 올려요. 대화에 있는 사람은 모두 볼 수 있어요';
-  const RESULT_ROW = '도우미가 이 대화에 링크를 올렸어요';
-  /** 결정 응답(200): 부록 C 에서 `secretOnce` 만 뺀 것. 링크는 이 응답에 없다(대화의 도우미 메시지에 있다). */
+    '승인하면 이 대화에 링크가 올라가요. 대화에 있는 사람은 모두 볼 수 있어요';
+  const RESULT_ROW = '이 대화에 링크를 올렸어요';
+  /** 결정 응답(200): 부록 C 에서 `secretOnce` 만 뺀 것. 링크는 이 응답에 없다(대화의 팀 AI 메시지에 있다). */
   const HELPER_C = {
     ...APPENDIX_C,
     result: {actionId: 'invite.create', ref: {type: 'invite', id: INVITE_ID}},

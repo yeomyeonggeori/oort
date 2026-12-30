@@ -116,6 +116,7 @@ function roles(over: Partial<TeamAiRoles> = {}): TeamAiRoles {
 function list(hermes: TeamAiDelegationStatus | null | undefined, rolesValue = roles()) {
   return mount(
     <TeamAiRolesList
+      agentName="라봇"
       roles={rolesValue}
       rowNotices
       testIdPrefix="t"

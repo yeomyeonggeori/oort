@@ -849,6 +849,12 @@ export const catalog: MessageCatalog = {
       "value": " 个未读对话"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "发送第一条消息吧"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1014,6 +1020,12 @@ export const catalog: MessageCatalog = {
       "value": "如需加入，请先在设置中退出登录，再重新打开此链接。"
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "如需加入，请先退出所有账号，再重新打开此链接。"
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1024,6 +1036,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "你收到了一个邀请"
+    }
+  ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "仅在把你说的话转成文字时使用麦克风。不会保存声音。"
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oort 不会把你的声音发送给 Apple，只在这台设备上转成文字。"
     }
   ],
   "mobile.moreMenu.leavePrivate": [
@@ -1066,12 +1090,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "关闭添加智能体"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "选择后名称会填入输入框。发送消息时会先征求对方同意。"
     }
   ],
   "mobile.profile.huddle": [
@@ -1182,6 +1200,274 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "version"
+    }
+  ],
+  "mobile.workspaces.busy": [
+    {
+      "type": 0,
+      "value": "正在切换到其他工作区，请稍后再试。"
+    }
+  ],
+  "mobile.workspaces.clearInvite": [
+    {
+      "type": 0,
+      "value": "清除邀请"
+    }
+  ],
+  "mobile.workspaces.close": [
+    {
+      "type": 0,
+      "value": "关闭工作区列表"
+    }
+  ],
+  "mobile.workspaces.closed": [
+    {
+      "type": 0,
+      "value": "现在无法添加工作区。"
+    }
+  ],
+  "mobile.workspaces.entered": [
+    {
+      "type": 0,
+      "value": "已进入"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.full": [
+    {
+      "type": 0,
+      "value": "最多可同时使用九个工作区。"
+    }
+  ],
+  "mobile.workspaces.gone": [
+    {
+      "type": 0,
+      "value": "该工作区已在此手机上退出登录。"
+    }
+  ],
+  "mobile.workspaces.invalid": [
+    {
+      "type": 0,
+      "value": "请检查填写的内容。"
+    }
+  ],
+  "mobile.workspaces.inviteMembers": [
+    {
+      "type": 0,
+      "value": "邀请成员"
+    }
+  ],
+  "mobile.workspaces.inviteTo": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": " 的邀请"
+    }
+  ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "此账号已通过这个邀请加入。请向邀请你的人索取工作区的英文名称或新的邀请。"
+    }
+  ],
+  "mobile.workspaces.locked": [
+    {
+      "type": 0,
+      "value": "现在无法读取此手机上保存的登录信息，请稍后再试。"
+    }
+  ],
+  "mobile.workspaces.loginQr": [
+    {
+      "type": 0,
+      "value": "登录二维码暂时不能用来添加工作区。请点按“我已有账号”。"
+    }
+  ],
+  "mobile.workspaces.needInvite": [
+    {
+      "type": 0,
+      "value": "请输入邀请链接。如果已有账号，请返回并登录。"
+    }
+  ],
+  "mobile.workspaces.needsLogin": [
+    {
+      "type": 0,
+      "value": "请重新登录"
+    }
+  ],
+  "mobile.workspaces.otherServer": [
+    {
+      "type": 0,
+      "value": "目前此应用只能同时使用同一服务器上的工作区。"
+    }
+  ],
+  "mobile.workspaces.pushFrom": [
+    {
+      "type": 0,
+      "value": "此手机只接收"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的通知"
+    }
+  ],
+  "mobile.workspaces.refused": [
+    {
+      "type": 0,
+      "value": "没有完成，请稍后再试。"
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 0,
+      "value": "要切换到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "吗？"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "先前登录的账号未发送的草稿会被删除。"
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "切换"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "正在切换…"
+    }
+  ],
+  "mobile.workspaces.samePassword": [
+    {
+      "type": 0,
+      "value": "与你当前使用的密码相同"
+    }
+  ],
+  "mobile.workspaces.samePlace": [
+    {
+      "type": 0,
+      "value": "你已用其他账号登录此工作区。请先退出那个账号。"
+    }
+  ],
+  "mobile.workspaces.scan": [
+    {
+      "type": 0,
+      "value": "扫描二维码"
+    }
+  ],
+  "mobile.workspaces.signOut": [
+    {
+      "type": 0,
+      "value": "在此手机上退出登录"
+    }
+  ],
+  "mobile.workspaces.signOutAsk": [
+    {
+      "type": 0,
+      "value": "要从"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "退出登录吗？"
+    }
+  ],
+  "mobile.workspaces.signOutDetail": [
+    {
+      "type": 0,
+      "value": "此手机上未发送的草稿会被删除。"
+    }
+  ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "此工作区未发送的草稿会被删除。其他工作区保持不变。"
+    }
+  ],
+  "mobile.workspaces.signOutDetailRinging": [
+    {
+      "type": 0,
+      "value": "此手机上未发送的草稿会被删除，此手机也不再收到通知。"
+    }
+  ],
+  "mobile.workspaces.signOutLeft": [
+    {
+      "type": 0,
+      "value": "无法连接服务器。此手机的通知注册可能仍保留在服务器上。"
+    }
+  ],
+  "mobile.workspaces.slugRule": [
+    {
+      "type": 0,
+      "value": "小写英文字母、数字和连字符"
+    }
+  ],
+  "mobile.workspaces.slugTaken": [
+    {
+      "type": 0,
+      "value": "该英文名称已被使用，请换一个。"
+    }
+  ],
+  "mobile.workspaces.switch": [
+    {
+      "type": 0,
+      "value": "切换工作区"
+    }
+  ],
+  "mobile.workspaces.switchedClosed": [
+    {
+      "type": 0,
+      "value": "已切换到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.switchedOpen": [
+    {
+      "type": 0,
+      "value": "已切换到"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "mobile.workspaces.unreachable": [
+    {
+      "type": 0,
+      "value": "无法连接服务器，请稍后再试。"
     }
   ]
 };

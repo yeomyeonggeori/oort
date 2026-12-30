@@ -14,10 +14,18 @@ interface Edges {
   bottomFade: number;
 }
 
-const Fading: React.ComponentType<ViewProps & Edges> =
+interface Cutout {
+  holeX: number;
+  holeY: number;
+  holeRadius: number;
+}
+
+type MaskedProps = ViewProps & Partial<Edges> & Partial<Cutout>;
+
+const Fading: React.ComponentType<MaskedProps> =
   requireOptionalNativeModule('MomoEdgeFadeNative') === null
-    ? (View as unknown as React.ComponentType<ViewProps & Edges>)
-    : requireNativeViewManager<ViewProps & Edges>('MomoEdgeFadeNative');
+    ? (View as unknown as React.ComponentType<MaskedProps>)
+    : requireNativeViewManager<MaskedProps>('MomoEdgeFadeNative');
 
 const NONE: Edges = {topFade: 0, bottomFade: 0};
 
@@ -48,3 +56,19 @@ export const EdgeFade = forwardRef<EdgeFadeHandle, {length: number; style?: View
     );
   },
 );
+
+/** 원 모양 자리만큼 안쪽을 투명하게 파내는 그릇(#8126). 바탕색 테두리를 그리지 않으므로 뒤가 어떤 바닥이어도 이음새가 없다. */
+export function CircleCutout({x, y, radius, style, testID, children}: {
+  x: number;
+  y: number;
+  radius: number;
+  style?: ViewProps['style'];
+  testID?: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <Fading holeX={x} holeY={y} holeRadius={radius} style={style} testID={testID}>
+      {children}
+    </Fading>
+  );
+}

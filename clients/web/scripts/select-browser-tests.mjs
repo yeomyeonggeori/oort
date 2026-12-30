@@ -38,6 +38,7 @@ function importsOf(file) {
   const browserTest = file.endsWith(".browser.test.ts");
   const imports = new Set();
   let createsServer = false;
+  let usesAppSpa = false;
   let customHtml = false;
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -48,6 +49,7 @@ function importsOf(file) {
     } else if (browserTest && ts.isCallExpression(node)) {
       const call = node.expression.getText(source);
       if (call === "createServer") createsServer = true;
+      if (call === "acquireSpaOrigin") usesAppSpa = true;
       if (call.endsWith(".transformIndexHtml")) customHtml = true;
       if (call === "join" && node.arguments[0]?.getText(source) === "HERE") {
         const entry = node.arguments[1];
@@ -65,8 +67,8 @@ function importsOf(file) {
   // 브라우저 시험은 HTML 안의 Vite 진입점과 esbuild에 넘기는 TSX 문자열에서도 화면을 가져온다.
   if (browserTest) {
     const text = source.text;
-    // 자체 HTML을 제공하지 않는 Vite 시험은 앱의 index.html로 진입한다.
-    if (imports.has("vite") && createsServer && !customHtml) {
+    // 자체 HTML을 제공하지 않는 Vite 시험과 공용 SPA 러너 시험은 앱의 index.html로 진입한다.
+    if (usesAppSpa || (imports.has("vite") && createsServer && !customHtml)) {
       for (const entry of appEntries()) imports.add(entry);
     }
     for (const [, path] of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']((?:@\/|\.\.?\/|\/measure\/)[\w./-]+)["']/g)) {

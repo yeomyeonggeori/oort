@@ -182,10 +182,27 @@ pub struct MenuLabels {
     hide: String,
     hide_others: String,
     quit: String,
+    cli: CliLabels,
 }
 
-#[tauri::command]
-pub fn locale_menu_set(app: tauri::AppHandle, labels: MenuLabels) -> Result<(), String> {
+/// The words of 「명령줄 도구 설치」 and its answers (`bundled_oort.rs`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CliLabels {
+    pub install: String,
+    pub done: String,
+    pub already: String,
+    pub failed: String,
+    /// What to do when the terminal does not look in `~/.local/bin`.
+    pub path_hint: String,
+    pub taken: String,
+    pub move_app: String,
+    pub reopen_app: String,
+    pub no_link: String,
+    pub ok: String,
+}
+
+fn words_fit(labels: &MenuLabels) -> bool {
     let texts = [
         &labels.file,
         &labels.edit,
@@ -205,13 +222,32 @@ pub fn locale_menu_set(app: tauri::AppHandle, labels: MenuLabels) -> Result<(), 
         &labels.hide,
         &labels.hide_others,
         &labels.quit,
+        &labels.cli.install,
+        &labels.cli.done,
+        &labels.cli.already,
+        &labels.cli.failed,
+        &labels.cli.path_hint,
+        &labels.cli.taken,
+        &labels.cli.move_app,
+        &labels.cli.reopen_app,
+        &labels.cli.no_link,
+        &labels.cli.ok,
     ];
-    if texts.iter().any(|text| {
+    !texts.iter().any(|text| {
         text.trim().is_empty() || text.len() > 256 || text.chars().any(char::is_control)
-    }) {
+    })
+}
+
+#[tauri::command]
+pub fn locale_menu_set(app: tauri::AppHandle, labels: MenuLabels) -> Result<(), String> {
+    if !words_fit(&labels) {
         return Err("invalid-menu-label".into());
     }
-    build_menu(&app, &labels).map_err(|_| "locale-menu-failed".into())
+    build_menu(&app, &labels).map_err(|_| "locale-menu-failed")?;
+    #[cfg(target_os = "macos")]
+    app.state::<crate::bundled_oort::MenuWords>()
+        .set(labels.cli);
+    Ok(())
 }
 
 fn build_menu(app: &tauri::AppHandle, labels: &MenuLabels) -> tauri::Result<()> {
@@ -237,25 +273,39 @@ fn build_menu(app: &tauri::AppHandle, labels: &MenuLabels) -> tauri::Result<()> 
             &Item::about(app, None, None)?,
         ],
     )?;
+    #[cfg(target_os = "macos")]
+    let app_menu = Submenu::with_items(
+        app,
+        app.package_info().name.clone(),
+        true,
+        &[
+            &Item::about(app, None, None)?,
+            &Item::separator(app)?,
+            &Item::services(app, None)?,
+            &Item::separator(app)?,
+            &Item::hide(app, Some(&labels.hide))?,
+            &Item::hide_others(app, Some(&labels.hide_others))?,
+            &Item::separator(app)?,
+            &Item::quit(app, Some(&labels.quit))?,
+        ],
+    )?;
+    // 「명령줄 도구 설치」 under About, only in an app that carries the tool (#8080, ADR-0216 D11).
+    #[cfg(target_os = "macos")]
+    if crate::bundled_oort::in_menu() {
+        let install = tauri::menu::MenuItem::with_id(
+            app,
+            crate::bundled_oort::MENU_ID,
+            &labels.cli.install,
+            true,
+            None::<&str>,
+        )?;
+        app_menu.insert_items(&[&install, &Item::separator(app)?], 2)?;
+    }
     let menu = Menu::with_items(
         app,
         &[
             #[cfg(target_os = "macos")]
-            &Submenu::with_items(
-                app,
-                app.package_info().name.clone(),
-                true,
-                &[
-                    &Item::about(app, None, None)?,
-                    &Item::separator(app)?,
-                    &Item::services(app, None)?,
-                    &Item::separator(app)?,
-                    &Item::hide(app, Some(&labels.hide))?,
-                    &Item::hide_others(app, Some(&labels.hide_others))?,
-                    &Item::separator(app)?,
-                    &Item::quit(app, Some(&labels.quit))?,
-                ],
-            )?,
+            &app_menu,
             &Submenu::with_items(
                 app,
                 &labels.file,
@@ -363,6 +413,40 @@ mod tests {
         assert_eq!(effective_locale_in(&root), "en-US");
         std::fs::remove_file(root.join(PREFERENCE_FILE)).unwrap();
         std::fs::remove_dir(root).unwrap();
+    }
+
+    /// The page's test reads the same file (`desktopMenu.test.ts`): what is taken here is what it sends.
+    #[test]
+    fn the_menu_takes_exactly_the_words_the_page_sends() {
+        let sent: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/menu_labels.json")).unwrap();
+        let take = |value: &serde_json::Value| {
+            serde_json::from_value::<MenuLabels>(value.clone())
+                .is_ok_and(|labels| words_fit(&labels))
+        };
+        assert!(take(&sent));
+        // Every word is needed, none may be empty, and nothing else is taken.
+        for group in ["", "/cli"] {
+            let words = sent.pointer(group).unwrap().as_object().unwrap();
+            for name in words.keys() {
+                let mut less = sent.clone();
+                let words = less.pointer_mut(group).unwrap().as_object_mut().unwrap();
+                words.remove(name);
+                assert!(!take(&less), "{group}/{name} left out");
+                if sent
+                    .pointer(&format!("{group}/{name}"))
+                    .unwrap()
+                    .is_string()
+                {
+                    let mut blank = sent.clone();
+                    blank.pointer_mut(group).unwrap()[name] = " ".into();
+                    assert!(!take(&blank), "{group}/{name} blank");
+                }
+            }
+            let mut more = sent.clone();
+            more.pointer_mut(group).unwrap()["path"] = "/tmp/oort".into();
+            assert!(!take(&more), "{group}/path added");
+        }
     }
 
     #[test]

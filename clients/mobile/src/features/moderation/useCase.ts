@@ -15,7 +15,7 @@ import {
 import {deskKey} from '@momo/core/features/moderation/deskList';
 import {moderationPath} from '@momo/core/features/moderation/mine';
 import {memberFor} from '@momo/core/features/workspace/directory';
-import {apiBase} from '@momo/core/runtime/host';
+import {isCurrentSession, sessionStamp} from '@momo/core/lib/sessionStamp';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {Directory, File, Paths} from 'expo-file-system';
 
@@ -65,7 +65,7 @@ export async function shareCaseFile(workspaceId: string, caseId: string, file: C
   room.create({intermediates: true, idempotent: true});
   try {
     const path = moderationPath(workspaceId, `cases/${encodeURIComponent(caseId)}/files/${encodeURIComponent(file.id)}`);
-    const {uri} = await fetchToFile(`${apiBase()}${path}`, new File(room, safeFileName(file.name)));
+    const {uri} = await fetchToFile(path, new File(room, safeFileName(file.name)));
     await presentShareSheet({title: file.name, url: uri});
   } finally {
     if (room.exists) room.delete();
@@ -100,11 +100,13 @@ export function useCasePress(c: DeskCase, seen: CaseSeen, onEnd: (end: CaseEnd) 
     // 끊긴 채 누른 것이 멈춰 있다가 이어진 뒤에 혼자 나가지 않는다.
     networkMode: 'always',
     mutationFn: async (press: CasePress): Promise<CaseEnd | null> => {
+      const startedAs = sessionStamp();
       try {
         const outcome = await pressCase(workspaceId, c.id, press, seen);
         return press.action === 'note' || outcome === null ? null : {mine: true, outcome};
       } catch (failure) {
-        if (pressRefusal(failure) !== 'closed') throw failure;
+        // 그사이 다른 계정으로 옮겼으면 다시 읽지 않는다: 옮겨 간 계정의 토큰으로 나간다(#4289).
+        if (pressRefusal(failure) !== 'closed' || !isCurrentSession(startedAs)) throw failure;
         // 남이 먼저 끝냈거나, 답을 못 받아 다시 누른 내 것이 벌써 되어 있다. 다시 읽어서 가른다.
         const now = await fetchCase(workspaceId, c.id);
         if (now.outcome === null || now.outcome === c.outcome) throw failure;

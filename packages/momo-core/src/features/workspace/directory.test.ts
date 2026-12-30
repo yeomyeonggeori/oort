@@ -6,11 +6,21 @@ import {
   channelLabel,
   channelLabelKind,
   channelLabelParts,
+  dmAgentNote,
+  dmAnswersInTalk,
+  dmAutoReplyAgent,
   dmFace,
   dmGroupFacts,
+  dmPeer,
+  dmPeopleCount,
+  dmPersonWithAgents,
+  dmSeatsAgent,
   GONE_AGENT_LABEL_KEY,
   GONE_MEMBER_LABEL_KEY,
   goneMemberLabelKeyFor,
+  labelName,
+  labelRecipientKind,
+  labelSpoken,
   makeDirectory,
   missingMemberLabelKey,
   PENDING_MEMBER_LABEL_KEY,
@@ -140,6 +150,190 @@ describe("channelLabelParts · DM 이름 해석", () => {
   });
 });
 
+// #8126 (ADR-0217 증보 3). 에이전트가 든 대화는 사람의 이름과 얼굴이고, 에이전트는 대표 얼굴과 수로 따로 나온다. 처음부터 둘 이상을 잰다.
+describe("에이전트가 든 대화의 이름", () => {
+  const id = (n: number) => `00000000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
+  const [YUN, MUN, COM, DOT, MUS, HER] = [1, 2, 11, 12, 13, 14].map(id) as [string, string, string, string, string, string];
+  const yun = member({ id: YUN, displayName: "윤서", handle: "yunseo" });
+  const mun = member({ id: MUN, displayName: "문태경", handle: "taekyung" });
+  const agent = (memberId: string, displayName: string, handle: string) => member({ id: memberId, kind: "agent", displayName, handle });
+  const com = agent(COM, "코메토", "cometto");
+  const dot = agent(DOT, "닷츠", "dots");
+  const dir = makeDirectory([self, yun, mun, com, dot, agent(MUS, "뮤즈", "muse"), agent(HER, "헤르메스", "hermes")]);
+  const label = (ids: string[]) => channelLabelParts(ko, dm(ids), dir, ME);
+
+  it("사람이 하나면 그 사람의 이름 · 얼굴이고, 에이전트가 하나든 넷이든 이름과 수에 섞이지 않는다", () => {
+    // 명단의 차례가 어떻든 같다: 서버는 id의 차례로 준다.
+    for (const agents of [[COM], [COM, DOT], [COM, DOT, MUS, HER]]) {
+      const ids = [...agents, ME, YUN];
+      const parts = label(ids);
+      expect(parts).toMatchObject({ text: "윤서", handle: null, kind: "group", isAgent: false, person: yun });
+      expect(parts.group).toBeUndefined();
+      expect(parts.agents?.map((one) => one.id)).toEqual(agents);
+      expect(parts.text).not.toMatch(/명|코메토|닷츠/);
+      expect(dmFace(dm(ids), dir, ME)).toBe(yun);
+      expect(labelRecipientKind(parts)).toBe("person");
+    }
+    // 대표 얼굴과 수를 못 그리는 자리는 함께 말한다. 같은 사람과의 대화 둘이 이 말로만 갈린다.
+    expect(channelLabel(ko, dm([ME, YUN, COM]), dir, ME)).toBe("윤서, 코메토 함께");
+    expect(channelLabel(ko, dm([ME, YUN, COM, DOT]), dir, ME)).toBe("윤서, 코메토, 닷츠 함께");
+    expect(channelLabel(en, dm([ME, YUN, COM]), dir, ME)).toBe("윤서, with 코메토");
+    expect(channelLabel(ko, dm([ME, YUN]), dir, ME)).toBe("윤서");
+    expect(labelName(label([ME, YUN, COM]))).toBe("윤서");
+  });
+
+  it("사람이 여럿이면 사람의 이름과 수이고 에이전트는 따로다", () => {
+    const parts = label([ME, COM, YUN, MUN]);
+    expect(parts).toMatchObject({ text: "윤서, 문태경 · 3명", kind: "group", group: { names: "윤서, 문태경", count: 3 }, agents: [com] });
+    expect(parts.person).toBeUndefined();
+    expect(dmFace(dm([ME, COM, YUN, MUN]), dir, ME)).toBeNull();
+    expect(labelRecipientKind(parts)).toBe("place");
+    expect(labelSpoken(ko, parts, dir)).toBe("윤서, 문태경 · 3명, 코메토 함께");
+    // 에이전트가 없는 그룹은 그대로다.
+    expect(label([ME, YUN, MUN])).toEqual({ text: "윤서, 문태경 · 3명", handle: null, isAgent: false, kind: "group", group: { names: "윤서, 문태경", count: 3 } });
+  });
+
+  it("나와 에이전트들만 있으면 이름은 나이고 명단은 따로다", () => {
+    const parts = label([ME, COM, DOT]);
+    expect(parts).toMatchObject({ text: "나", agents: [com, dot] });
+    expect(channelLabel(ko, dm([ME, COM, DOT]), dir, ME)).toBe("나, 코메토, 닷츠 함께");
+    // 「나에 메시지 보내기」가 되지 않는다.
+    expect(labelRecipientKind(parts)).toBe("person");
+    // 소개 문구가 세는 수도 이름과 같다: 에이전트는 사람으로 세지 않는다.
+    expect(parts.group?.count).toBe(1);
+    expect(dmPeopleCount(dmGroupFacts(dm([ME, COM, DOT]), dir)!)).toBe(1);
+  });
+
+  it("채널은 추가 권한에 관계없이 해당 채널에 있는 활성 에이전트만 센다", () => {
+    const room = { ...dm([]), id: "ROOM", kind: "public", name: "배송" } as Channel;
+    const roster = makeDirectory([{ ...dot, channelIds: ["room"] }, com, { ...yun, channelIds: ["room"] }]);
+    const parts = channelLabelParts(ko, room, roster, ME);
+    expect(parts.agents?.map((one) => one.id)).toEqual([DOT]);
+    expect(labelRecipientKind(parts)).toBe("place");
+    expect(labelName(parts)).toBe("배송");
+  });
+
+  it("에이전트와의 1:1 · 사람끼리의 1:1 · 채널은 이 판정 밖이다", () => {
+    expect(label([ME, COM])).toEqual({ text: "코메토", handle: null, isAgent: true, kind: "peer" });
+    for (const ids of [[ME, COM], [ME, YUN], [ME], [ME, YUN, MUN], [ME, YUN, MUN, COM], [ME, COM, DOT]])
+      expect(dmPersonWithAgents(dm(ids), dir, ME), ids.join()).toBeNull();
+    expect(dmPersonWithAgents({ ...dm([ME, YUN, COM]), kind: "private" } as Channel, dir, ME)).toBeNull();
+    expect(dmPersonWithAgents(dm([ME, YUN, COM, DOT]), dir, ME)).toEqual({ person: yun, agents: [com, dot] });
+  });
+
+  it("dmPeer는 진짜 둘뿐일 때만 답한다 — 프로필 · 자동 답장 · 기억의 자격이 이 말에 기댄다", () => {
+    expect(dmPeer(dm([ME, YUN]), dir, ME)).toBe(yun);
+    expect(dmPeer(dm([ME, COM]), dir, ME)).toBe(com);
+    for (const ids of [[ME, YUN, COM], [ME, YUN, COM, DOT], [ME, YUN, MUN], [ME]]) expect(dmPeer(dm(ids), dir, ME), ids.join()).toBeNull();
+  });
+
+  it("명부에 없는 참여자는 사람으로 세고 이름을 짓지 않는다. 명부를 못 받았으면 이름도 수도 없다", () => {
+    expect(dmPersonWithAgents(dm([ME, GONE, COM]), dir, ME)).toBeNull();
+    expect(label([ME, GONE, COM])).toMatchObject({ text: "나간 멤버", agents: [com] });
+    expect(labelRecipientKind(label([ME, GONE, COM]))).toBe("person");
+    expect(label([ME, YUN, GONE, COM])).toMatchObject({ text: "윤서, 나간 멤버 · 3명", agents: [com] });
+    const waiting = channelLabelParts(ko, dm([ME, YUN, COM]), makeDirectory([]), ME);
+    expect(waiting).toEqual({ text: "불러오는 중", handle: null, isAgent: false, kind: "group" });
+    expect(labelRecipientKind(waiting)).toBe("place");
+  });
+
+  it("같은 이름이 둘이면 사람도 에이전트도 핸들로 가른다", () => {
+    const twin = agent(HER, "윤서", "yunseo-bot");
+    const twins = makeDirectory([self, yun, twin]);
+    const parts = channelLabelParts(ko, dm([ME, YUN, HER]), twins, ME);
+    expect(parts).toMatchObject({ text: "윤서", handle: "@yunseo" });
+    expect(labelName(parts)).toBe("윤서 @yunseo");
+    expect(labelSpoken(ko, parts, twins)).toBe("윤서 @yunseo, 윤서 @yunseo-bot 함께");
+  });
+
+  it("dmAgentNote는 같은 사람과의 대화가 둘 이상일 때만 옅은 글을 내고, 하나뿐이면 null이다 (#8126 증보 5)", () => {
+    const dmWithId = (channelId: string, memberIds: string[]): Channel => ({
+      ...dm(memberIds),
+      id: channelId,
+    });
+    const yunSolo = dmWithId("dm-yun", [ME, YUN]);
+    const yunCom = dmWithId("dm-yun-com", [ME, YUN, COM]);
+    const yunTwo = dmWithId("dm-yun-two", [ME, YUN, COM, DOT]);
+    const munCom = dmWithId("dm-mun-com", [ME, MUN, COM]);
+    const groupPlain = dmWithId("dm-group", [ME, YUN, MUN]);
+    const groupCom = dmWithId("dm-group-com", [ME, YUN, MUN, COM]);
+    const selfOnly = dmWithId("dm-self", [ME]);
+    const comPeer = dmWithId("dm-com", [ME, COM]);
+    const selfAgentsA = dmWithId("dm-self-a", [ME, COM, DOT]);
+    const selfAgentsB = dmWithId("dm-self-b", [ME, COM, MUS]);
+    const pubRoom = { ...dm([]), id: "ch-1", kind: "public", name: "배송" } as Channel;
+
+    // 윤서 대화가 하나뿐이면 에이전트가 있어도 옅은 글을 붙이지 않는다.
+    expect(dmAgentNote(ko, yunCom, [yunCom, munCom, comPeer], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, yunTwo, [yunTwo, munCom], dir, ME)).toBeNull();
+
+    // 같은 사람과의 대화가 둘이면 에이전트가 든 쪽에만 붙는다. 하나면 이름만, 둘 이상이면 「이름 외 N」.
+    expect(dmAgentNote(ko, yunCom, [yunSolo, yunCom], dir, ME)).toBe("코메토");
+    expect(dmAgentNote(ko, yunSolo, [yunSolo, yunCom], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, yunTwo, [yunSolo, yunTwo], dir, ME)).toBe("코메토 외 1");
+    expect(dmAgentNote(en, yunTwo, [yunSolo, yunTwo], dir, ME)).toBe("코메토 and 1 more");
+
+    // 에이전트가 든 대화 둘이 같은 사람이어도 둘 다 붙는다.
+    expect(dmAgentNote(ko, yunCom, [yunCom, yunTwo], dir, ME)).toBe("코메토");
+    expect(dmAgentNote(ko, yunTwo, [yunCom, yunTwo], dir, ME)).toBe("코메토 외 1");
+
+    // 사람 여럿인 그룹도 같은 사람 집합의 대화가 또 있으면 붙는다.
+    expect(dmAgentNote(ko, groupCom, [groupPlain, groupCom], dir, ME)).toBe("코메토");
+    expect(dmAgentNote(ko, groupCom, [groupCom], dir, ME)).toBeNull();
+
+    // 나 + 에이전트들은 나 혼자(1명)·에이전트 1:1과 겹치지 않는다. 같은 「나」 대화 둘이면 붙는다.
+    expect(dmAgentNote(ko, selfAgentsA, [selfOnly, comPeer, selfAgentsA], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, selfAgentsA, [selfAgentsA, selfAgentsB], dir, ME)).toBe("코메토 외 1");
+
+    // 채널 · 에이전트 1:1 · 명부 대기 중에는 null이다.
+    expect(dmAgentNote(ko, pubRoom, [pubRoom, yunCom], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, comPeer, [comPeer, yunCom], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, yunCom, [yunSolo, yunCom], makeDirectory([]), ME)).toBeNull();
+
+    // 같은 표시 이름의 다른 사람은 서로 다른 사람으로 본다.
+    const otherYunId = id(99);
+    const otherYun = member({ id: otherYunId, displayName: "윤서", handle: "yunseo-2" });
+    const sameNameDir = makeDirectory([self, yun, otherYun, com]);
+    const otherYunSolo = dmWithId("dm-other-yun", [ME, otherYunId]);
+    expect(dmAgentNote(ko, yunCom, [yunCom, otherYunSolo], sameNameDir, ME)).toBeNull();
+  });
+});
+
+describe("dmAnswersInTalk · 답이 대화에 바로 서는 곳 (#8097)", () => {
+  const YUN = member({ id: "p1", displayName: "윤서" });
+  const TAE = member({ id: "p2", displayName: "문태경" });
+  const COMETTO = member({ id: "a1", kind: "agent", displayName: "코메토" });
+  const HERMES = member({ id: "a2", kind: "agent", displayName: "Hermes" });
+  const roster = makeDirectory([self, YUN, TAE, COMETTO, HERMES]);
+  const of = (ids: string[], directory = roster) => [dmAnswersInTalk(dm(ids), directory), dmSeatsAgent(dm(ids), directory), dmAutoReplyAgent(dm(ids), directory, ME)?.id ?? null];
+
+  // 서버의 규칙(`momo_db::small_dm`)과 같은 표다. 모든 글에 답하는 방(셋째 칸)은 여전히 둘뿐인 1:1 하나다.
+  it.each([
+    ["에이전트와의 1:1", [ME, "a1"], [true, true, "a1"]],
+    ["사람 둘과 에이전트", [ME, "p1", "a1"], [true, true, null]],
+    ["사람 둘과 에이전트 둘", [ME, "p1", "a1", "a2"], [true, true, null]],
+    ["나와 에이전트 둘", [ME, "a1", "a2"], [true, true, null]],
+    ["사람 셋과 에이전트", [ME, "p1", "p2", "a1"], [false, true, null]],
+    ["사람 둘", [ME, "p1"], [false, false, null]],
+    ["나 혼자", [ME], [false, false, null]],
+  ] as const)("%s", (_name, ids, expected) => {
+    expect(of([...ids])).toEqual(expected);
+  });
+
+  it("쓰지 않는 계정은 사람으로도 에이전트로도 세지 않는다: 자리는 남아 있어도 명부에 없거나 활성이 아니다", () => {
+    expect(of([ME, "p1", "gone", "a1"])[0]).toBe(true);
+    const suspended = makeDirectory([self, YUN, { ...TAE, status: "suspended" }, COMETTO, { ...HERMES, status: "suspended" }]);
+    expect(of([ME, "p1", "p2", "a1"], suspended)[0]).toBe(true);
+    expect(of([ME, "p1", "a2"], suspended).slice(0, 2)).toEqual([false, false]);
+  });
+
+  it("채널과 명부를 기다리는 동안은 아니다", () => {
+    expect(dmAnswersInTalk({ ...dm([ME, "p1", "a1"]), kind: "private" }, roster)).toBe(false);
+    expect(of([ME, "p1", "a1"], makeDirectory([]))).toEqual([false, false, null]);
+    expect([dmAnswersInTalk(null, roster), dmSeatsAgent(undefined, roster)]).toEqual([false, false]);
+  });
+});
+
 describe("missingMemberLabelKey · 글쓴이 이름", () => {
   it("명부를 받은 뒤 없는 멤버는 「나간 멤버」, 받기 전에는 「불러오는 중」이며 id 조각이 아니다", () => {
     expect(missingMemberLabelKey(makeDirectory([self]))).toBe(GONE_MEMBER_LABEL_KEY);
@@ -182,20 +376,19 @@ describe("dmGroupFacts · 3명 이상 DM의 참여자 사실", () => {
     expect(dmGroupFacts(dm([ME, PEER, AGENT]), makeDirectory([]))).toEqual({ count: 3, agentCount: 0 });
   });
 
-  it("머리 이름과 같은 판정·같은 수다: 그룹이라 부르는 때와 「· N명」이 정확히 겹친다", () => {
+  it("머리 이름과 같은 판정·같은 수다: 이름이 여럿이면 언제나 사람의 수를 말한다", () => {
     const everyone = [ME, PEER, AGENT, THIRD, GONE];
     for (let n = 0; n <= everyone.length; n += 1) {
       const channel = dm(everyone.slice(0, n));
       const facts = dmGroupFacts(channel, dir);
       const label = channelLabelParts(ko, channel, dir, ME);
       expect(facts !== null, `n=${n}`).toBe(label.kind === "group");
-      if (facts) {
-        expect(label.text.endsWith(` · ${facts.count}명`), `n=${n}`).toBe(true);
-        expect(
-          channelLabelParts(en, channel, dir, ME).text.endsWith(` · ${facts.count} members`),
-          `en n=${n}`
-        ).toBe(true);
-      }
+      if (!facts) continue;
+      const count = dmPeopleCount(facts);
+      expect(label.group?.count, `n=${n}`).toBe(n === 3 ? undefined : count);
+      if (label.group === undefined) continue;
+      expect(label.text.endsWith(` · ${count}명`), `n=${n}`).toBe(true);
+      expect(channelLabelParts(en, channel, dir, ME).text.endsWith(` · ${count} members`), `en n=${n}`).toBe(true);
     }
   });
 

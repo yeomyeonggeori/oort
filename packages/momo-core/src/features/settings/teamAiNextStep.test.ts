@@ -15,7 +15,9 @@ import {
   readTeamAiSwitch,
   teamAiHelperName,
   teamAiSectionTitle,
+  teamAiSwitchBusyLabel,
   teamAiSwitchDescription,
+  teamAiSwitchLabel,
 } from "./teamAiSwitch";
 
 const resolved = { linkPosition: 0, endpointLabel: "api.anthropic.com", linkResolved: true, modelId: null };
@@ -107,7 +109,7 @@ describe("별칭 상태와 채울 이름", () => {
     });
     expect(teamAiCallableLine(status)).toBe("부르는 이름: @oort · @오르트");
     expect(teamAiAliasNotices(status, (alias) => (alias === "claude" ? "김하늘" : null))).toEqual([
-      "표시 이름이 「oort」인 멤버가 있어요. @oort는 oort 도우미를 불러요.",
+      "표시 이름이 「oort」인 멤버가 있어요. @oort는 코메토를 불러요.",
       "@claude는 이미 김하늘이 쓰고 있어서 연결하지 않았어요.",
     ]);
     expect(teamAiAliasNotices(status, () => null)[1]).toBe(
@@ -138,20 +140,26 @@ describe("이름을 바꾸면 별칭이 따라간다 (#4966 결과를 보인다,
   });
 });
 
-describe("문구는 도우미의 표시 이름을 따라간다 (ADR-0201 증보 v3 B10-7, #4945)", () => {
-  it("멤버가 있으면 그 이름, 없으면 기본 이름을 문구에 채우고 「oort 도우미」를 글자로 쓰지 않는다", () => {
+describe("문구는 팀 AI의 표시 이름을 따라간다 (ADR-0201 증보 v3 B10-7, #4945)", () => {
+  it("멤버가 있으면 그 이름, 없으면 기본 이름을 문구에 채우고 기본 이름을 글자로 쓰지 않는다", () => {
     expect(teamAiHelperName({ displayName: " 비서봇 " })).toBe("비서봇");
-    expect(teamAiHelperName(null)).toBe("oort 도우미");
-    expect(teamAiHelperName({ displayName: "  " })).toBe("oort 도우미");
+    expect(teamAiHelperName(null)).toBe("코메토");
+    expect(teamAiHelperName({ displayName: "  " })).toBe("코메토");
+    // 이미 만들어진 멤버의 이름은 그대로 부른다(#8097).
+    expect(teamAiHelperName({ displayName: "oort 도우미" })).toBe("oort 도우미");
     const name = teamAiHelperName({ displayName: "비서봇" });
     const sentences = [
       TEAM_AI_NEXT_STEP_COPY.title(name),
       TEAM_AI_NEXT_STEP_COPY.lead(name),
       TEAM_AI_NEXT_STEP_COPY.step2Title(name),
       TEAM_AI_NEXT_STEP_COPY.step2Action(name),
+      TEAM_AI_NEXT_STEP_COPY.step2Busy(name),
       TEAM_AI_NEXT_STEP_COPY.enabled(name),
       teamAiSectionTitle(name),
       teamAiSwitchDescription(name),
+      teamAiSwitchLabel(name),
+      teamAiSwitchBusyLabel(true, name),
+      teamAiSwitchBusyLabel(false, name),
       ...teamAiAliasNotices(
         readTeamAiAliasStatus({ team_ai_alias_status: { oort: "display_name_match" } }),
         () => null,
@@ -160,7 +168,7 @@ describe("문구는 도우미의 표시 이름을 따라간다 (ADR-0201 증보 
     ];
     for (const sentence of sentences) {
       expect(sentence, sentence).toContain("비서봇");
-      expect(sentence, sentence).not.toContain("oort 도우미");
+      expect(sentence, sentence).not.toMatch(/도우미|코메토/);
     }
     expect(TEAM_AI_NEXT_STEP_COPY.enabled("비서봇")).toBe("비서봇을 켰어요.");
     expect(TEAM_AI_NEXT_STEP_COPY.enabled("Hermes")).toBe("Hermes를 켰어요.");
