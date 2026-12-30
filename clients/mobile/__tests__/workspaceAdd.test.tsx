@@ -331,6 +331,8 @@ describe('이미 계정이 있어요', () => {
     await open({kind: 'add'}, door);
     await press('workspace-add-sign-in');
     expect(screen.getByTestId('workspace-slug').props.accessibilityLabel).toBe('워크스페이스');
+    // 보이는 이름이 아니라 주소의 영문 이름을 적는 칸이라 보기를 보여 준다.
+    expect(screen.getByTestId('workspace-slug').props.placeholder).toBe('예: my-team');
     expect(screen.queryByText('영문 이름')).toBeNull();
     await type('workspace-password', 'example');
     expect(lockedOf('workspace-sign-in-submit')).toBe(true);

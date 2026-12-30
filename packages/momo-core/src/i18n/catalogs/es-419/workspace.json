@@ -16,6 +16,7 @@
   "workspace.switch.reauthReplaceBlocked": "Ya hay otra cuenta iniciada en este espacio de trabajo. Inicia sesión con la cuenta original.",
   "workspace.switch.reauthSlotsFull": "Este dispositivo admite hasta 9 espacios de trabajo con sesión iniciada.",
   "workspace.switch.dismiss": "Cerrar",
+  "workspace.add.signInExample": "p. ej., my-team",
   "workspace.add.signInTitle": "Ya tengo una cuenta",
   "workspace.add.signInLead": "Inicia sesión con el nombre del espacio de trabajo, tu correo y tu contraseña. Tu espacio de trabajo actual se queda como está.",
   "workspace.add.accountBody": "{server} · Tu espacio de trabajo actual sigue con la sesión iniciada.",

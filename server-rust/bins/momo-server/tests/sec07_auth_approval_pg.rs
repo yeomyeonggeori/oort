@@ -1054,8 +1054,16 @@ async fn a_decision_by_a_non_member_changes_nothing_not_even_the_ledger() {
     let (status, receipt) = env
         .decide(&outsider, t.workspace, approval, true, key)
         .await;
-    assert_eq!(status, 403, "{receipt}");
-    assert_eq!(receipt["status"], json!("forbidden"));
+    // ADR-0186 R-f: a hidden card and an unknown id have the same refusal.
+    assert_eq!(status, 404, "{receipt}");
+    assert_eq!(receipt["status"], json!("not_found"));
+    assert_eq!(receipt["decisionReason"], json!("approval not found"));
+    let (missing_status, missing) = env
+        .decide(&outsider, t.workspace, Uuid::new_v4(), true, key)
+        .await;
+    assert_eq!(missing_status, status);
+    assert_eq!(missing["status"], receipt["status"]);
+    assert_eq!(missing["decisionReason"], receipt["decisionReason"]);
 
     assert_eq!(
         env.approval_state(approval).await,
@@ -1610,8 +1618,8 @@ async fn a_settled_status_is_read_newest_first_so_a_limit_keeps_the_new_rows() {
 ///
 /// Revert that makes it red: read `isDirect` from anything but the channel's kind, take
 /// `rootId` from anywhere but the card, or answer `decisionMode` by anything but the
-/// server's one `decision_mode` judgment (a pin must be opened, a channel create need not; since
-/// #4764 a tool outside the catalog is opened too).
+/// server's one `decision_mode` judgment (ADR-0204 D6-2: a channel might not be archivable;
+/// adding a member is reversible, and a pin needs the app even though it is reversible).
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn each_approval_says_where_it_lives_and_whether_it_opens_in_the_app() {
@@ -1627,6 +1635,12 @@ async fn each_approval_says_where_it_lives_and_whether_it_opens_in_the_app() {
     top.payload = json!({"action": {"id": "channel.create", "args": {"name": "plan"}}});
     top.card = Some((json!({}), "승인 요청: 채널 만들기"));
     let top = seed_record(&env.su, top).await;
+
+    let mut add = Record::new(t.workspace, t.channel, t.agent, "pending", "now");
+    add.action_type = "workspace_action";
+    add.payload = json!({"action": {"id": "channel.member.add", "args": {}}});
+    add.card = Some((json!({}), "승인 요청: 멤버 추가"));
+    let add = seed_record(&env.su, add).await;
 
     let mut threaded = Record::new(t.workspace, t.channel, t.agent, "pending", "now");
     threaded.card = Some((
@@ -1656,7 +1670,12 @@ async fn each_approval_says_where_it_lives_and_whether_it_opens_in_the_app() {
     let top_row = row_of(&page, top.approval);
     assert_eq!(top_row["isDirect"], json!(false));
     assert!(top_row.get("rootId").is_none(), "main stream: {top_row}");
-    assert_eq!(top_row["decisionMode"], json!("inline"));
+    assert_eq!(top_row["decisionMode"], json!("open"));
+    assert!(top_row.get("isReversible").is_none(), "{top_row}");
+
+    let add_row = row_of(&page, add.approval);
+    assert_eq!(add_row["isReversible"], json!(true));
+    assert_eq!(add_row["decisionMode"], json!("inline"));
 
     let thread_row = row_of(&page, threaded.approval);
     assert_eq!(thread_row["isDirect"], json!(false));
@@ -2240,14 +2259,9 @@ async fn a_deleted_card_gives_the_approval_list_no_outcome_line_and_no_thread() 
     }
 }
 
-/// An approval quotes the card of **its own room** and no other. Here one approval of the
-/// public room is made to point at the card of an approval of a private room the reader is
-/// not in: the row is listed, and neither the card's sentence nor its thread comes with it —
-/// for the member outside the private room and for the owner inside it alike. The control is
-/// the private room's own approval, read by its owner with its card intact.
-///
-/// Revert that makes it red: drop the `channel_id` match from the card join of the list
-/// read.
+/// A cross-room card reference hides the entire approval, even from a reader of both rooms.
+/// ADR-0186 R-f: a valid card remains visible to its own room. Removing the same-room check
+/// from the history predicate would disclose the mismatched approval.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn an_approval_does_not_quote_the_card_of_another_room() {
@@ -2330,14 +2344,15 @@ async fn an_approval_does_not_quote_the_card_of_another_room() {
         for query in reads {
             let (status, page) = env.list(token, t.workspace, query).await;
             assert_eq!(status, 200, "{who} {query}: {page}");
-            let row = row_of(&page, mine.approval);
+            let expected = if who == "owner" {
+                vec![theirs.approval.to_string()]
+            } else {
+                vec![]
+            };
+            assert_eq!(ordered_ids(&page), expected, "{who} {query}: {page}");
             assert!(
-                row.get("result").is_none(),
-                "{who} {query}: another room's sentence rode on this approval: {row}"
-            );
-            assert!(
-                row.get("rootId").is_none(),
-                "{who} {query}: another room's thread rode on this approval: {row}"
+                !page.to_string().contains(&mine.approval.to_string()),
+                "{page}"
             );
         }
     }
@@ -2345,11 +2360,7 @@ async fn an_approval_does_not_quote_the_card_of_another_room() {
     let (_, page) = env
         .list(&member_token, t.workspace, "status=all&limit=50")
         .await;
-    assert_eq!(
-        ordered_ids(&page),
-        vec![mine.approval.to_string()],
-        "{page}"
-    );
+    assert!(ordered_ids(&page).is_empty(), "{page}");
     assert!(!page.to_string().contains(sentence), "{page}");
     assert!(
         !page.to_string().contains(&secret_root.to_string()),

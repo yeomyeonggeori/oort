@@ -16,6 +16,7 @@
   "workspace.switch.reauthReplaceBlocked": "此工作区已使用其他账号登录。请使用原账号重新登录。",
   "workspace.switch.reauthSlotsFull": "此设备最多只能登录 9 个工作区。",
   "workspace.switch.dismiss": "关闭",
+  "workspace.add.signInExample": "例如 my-team",
   "workspace.add.signInTitle": "我已有账号",
   "workspace.add.signInLead": "用工作区名称、邮箱和密码登录。当前工作区保持不变。",
   "workspace.add.accountBody": "{server} · 当前工作区保持登录。",

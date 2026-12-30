@@ -321,6 +321,12 @@ export const catalog: MessageCatalog = {
       "value": "서버"
     }
   ],
+  "workspace.add.signInExample": [
+    {
+      "type": 0,
+      "value": "예: my-team"
+    }
+  ],
   "workspace.add.signInLead": [
     {
       "type": 0,

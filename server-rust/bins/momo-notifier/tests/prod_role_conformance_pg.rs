@@ -27,7 +27,7 @@
 //! | `the_helper_read_role_reads_three_channel_seq_columns_of_its_own_workspace_only` (#6870, ADR-0221 증보 D8-a) | widen the `helper-read-channel-seq` grant (`last_seq`, table-level SELECT, a write), drop it (the positive read goes red), or drop FORCE / the `ws_isolation` policy on `channel_seq` |
 //! | `a_hosted_work_run_push_and_run_status_trigger_run_as_the_notifier_role` (#3553) | drop `GRANT SELECT (workspace_id, agent_member_id) ON hosted_agent_connection` — the push judgment `wrun` arm and the migration-120 `agent_run` trigger both read it |
 //! | `a_hosted_work_run_push_and_run_status_trigger_run_as_the_notifier_role` (#3740) | drop `GRANT SELECT, INSERT ON agent_run_event TO momo_notifier` — the migration-128 ledger trigger appends as the invoking role (verified red: `permission denied for table agent_run_event`) |
-//! | `an_approval_audience_is_judged_as_the_production_notifier_role` (ADR-0204 D7, #3928) | drop `GRANT SELECT (workspace_id, member_id, role) ON workspace_membership` — `may_approve_in_tx` reads it for every role-gated card (verified red: `permission denied for table workspace_membership`); or drop the `agent` / `work_host` SELECT the agent-owner and host-owner arms read |
+//! | `an_approval_audience_is_judged_as_the_production_notifier_role` (ADR-0204 D7, #3928) | drop `GRANT SELECT (workspace_id, member_id, role) ON workspace_membership` — `may_approve_in_tx` reads it for every role-gated card (verified red: `permission denied for table workspace_membership`); or drop a column of the `work_tool_profile` SELECT for default-host eligibility (#8126) |
 //! | `the_personal_agent_member_trigger_runs_as_every_role_that_writes_member` (#3591) | drop `GRANT UPDATE ON agent` from a role that can UPDATE `member` (the migration-123 trigger updates `agent` as the invoking role), or add the trigger's table to a lockdown |
 //! | `the_other_runtime_roles_reach_every_table_the_migrations_created` | a new table that `app`/`relay`/`worker` cannot read or write, or a cloud-box lockdown, a `scheduled_message*` lockdown (ADR-0208 D3: `momo_app` all four verbs, relay/worker/notifier none), the `self_media_token` lockdown (#4820 C2a L6: `momo_app` SELECT/UPDATE, `momo_worker` SELECT/INSERT/DELETE, relay/notifier none) or the `team_ai_task` lockdown (#4967 r1 M1, v2 #5370: `momo_app` UPDATE and SELECT by column — every column but `delegation_request` —, `momo_worker` SELECT/INSERT/UPDATE, relay/notifier none) that drifts — e.g. dropping the block from `bootstrap_runtime_roles.sql` hands relay and notifier-class write back to the BYPASSRLS roles |
 //! | `the_team_ai_task_lockdown_holds_when_the_runtime_roles_file_runs_on_schema_176` (#5370 security review M1) | bring back an early `RETURN` in the `team-ai-task-lockdown` block of `bootstrap_runtime_roles.sql` that skips the block while `delegation_request` is not there yet: on schema 176 (where a deploy runs the roles file first) the `ALL TABLES` grant before it stays, and relay, notifier, `momo_app` and `momo_worker` keep SELECT and DELETE on every tenant's task notes until 177 lands; or hand `momo_app` the table-level `SELECT` back |
@@ -4117,22 +4117,29 @@ async fn the_personal_agent_member_trigger_runs_as_every_role_that_writes_member
 // ADR-0204 D7 (#3928) — the approval audience reads, as the production role
 // ---------------------------------------------------------------------------
 
-/// Three approval cards, each of which sends `judge_targets` down a different read:
+/// Approval cards exercising the production audience reads:
 ///
 /// | card | the read that decides who is woken | table |
 /// |---|---|---|
 /// | an admin-gated workspace action | `active_workspace_role` | `workspace_membership` (column grant) |
-/// | an `agent_editor` action | `active_workspace_role` + `agent_owner_in_tx` | `workspace_membership`, `agent` |
-/// | a spawn whose card sits on a member's laptop | `remote_host_owner_in_tx` | `work_host` |
+/// | an `agent_editor` action | `agents_editable_by_in_tx` | `workspace_membership`, `agent` |
+/// | a spawn on a personal or workspace host | `eligible_spawn_defaults_in_tx` | `work_host`, `work_tool_profile` (column grant) |
 struct AudienceFixture {
     workspace: Uuid,
     owner: Uuid,
     admin: Uuid,
     agent_owner: Uuid,
-    host_owner: Uuid,
+    people: Vec<Uuid>,
     admin_card: Uuid,
     editor_card: Uuid,
-    spawn_card: Uuid,
+    laptop_card: Uuid,
+    team_card: Uuid,
+    install_card: Uuid,
+    expression_card: Uuid,
+    question_card: Uuid,
+    invite_card: Uuid,
+    requester: Uuid,
+    channel: Uuid,
 }
 
 async fn seed_audience_fixture(su: &PgPool) -> AudienceFixture {
@@ -4258,18 +4265,22 @@ async fn seed_audience_fixture(su: &PgPool) -> AudienceFixture {
     }
 
     let laptop = Uuid::new_v4();
+    let team = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO work_host (id, workspace_id, scope, owner_member_id, type, display_name, \
                                 public_key, capabilities, last_seen_at) \
-         VALUES ($1, $2, 'member', $3, 'app', 'laptop', $4, '{}'::jsonb, clock_timestamp())",
+         VALUES ($1, $2, 'member', $3, 'app', 'laptop', $4, '{}'::jsonb, clock_timestamp()), \
+                ($5, $2, 'workspace', $6, 'workd', 'team', $4, '{}'::jsonb, clock_timestamp())",
     )
     .bind(laptop)
     .bind(workspace)
     .bind(host_owner)
     .bind("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+    .bind(team)
+    .bind(owner)
     .execute(su)
     .await
-    .expect("laptop");
+    .expect("personal and workspace hosts");
 
     let run = Uuid::new_v4();
     sqlx::query(
@@ -4286,6 +4297,12 @@ async fn seed_audience_fixture(su: &PgPool) -> AudienceFixture {
     .await
     .expect("run");
 
+    let spawn = |host: Uuid| {
+        serde_json::json!({"execution": {
+            "kind": "work_session_spawn", "tool": "codex", "label": "x",
+            "requested_host_id": host, "default_host_id": host,
+            "host_candidates": [{"host_id": host, "selectable": true}]}})
+    };
     let mut cards = Vec::new();
     for (seq, (action_type, payload)) in [
         (
@@ -4297,13 +4314,26 @@ async fn seed_audience_fixture(su: &PgPool) -> AudienceFixture {
             serde_json::json!({"action": {"id": "agent.rename", "args": {},
                                           "pins": {"target": pet.to_string()}}}),
         ),
+        ("work.spawn", spawn(laptop)),
+        ("work.spawn", spawn(team)),
         (
-            "work.spawn",
-            serde_json::json!({"execution": {
-                "kind": "work_session_spawn", "tool": "codex", "label": "x",
-                "requested_host_id": laptop.to_string(),
-                "default_host_id": laptop.to_string(),
-                "host_candidates": [{"host_id": laptop.to_string(), "selectable": true}]}}),
+            "workspace_action",
+            serde_json::json!({"action": {"id": "plugin.install",
+            "args": {"pluginId": "com.momo.plugins.github"}}}),
+        ),
+        (
+            "workspace_action",
+            serde_json::json!({"action": {"id": "expression.create"}}),
+        ),
+        (
+            "question",
+            serde_json::json!({"origin": "work_item_question",
+            "action": {"pins": {"target": agent_owner}}}),
+        ),
+        (
+            "workspace_action",
+            serde_json::json!({"action": {"id": "invite.create",
+            "args": {"role": "admin"}}}),
         ),
     ]
     .into_iter()
@@ -4350,23 +4380,23 @@ async fn seed_audience_fixture(su: &PgPool) -> AudienceFixture {
         owner,
         admin,
         agent_owner,
-        host_owner,
+        people,
         admin_card: cards[0],
         editor_card: cards[1],
-        spawn_card: cards[2],
+        laptop_card: cards[2],
+        team_card: cards[3],
+        install_card: cards[4],
+        expression_card: cards[5],
+        question_card: cards[6],
+        invite_card: cards[7],
+        requester,
+        channel,
     }
 }
 
-/// ADR-0204 D7 (#3928): `judge_targets` now asks who MAY approve an
-/// `approval_request`. Those reads — `workspace_membership.role`, `agent.owner_human_id`,
-/// `work_host.owner_member_id` — run as `momo_notifier`, which the dev bootstrap would
-/// hand every table and the production file does not. The column grant on
-/// `workspace_membership` is the new one; this is the only test that EXECUTES it.
-///
-/// It has to be a real card in a room with real people. The first test above also
-/// calls `judge_targets` as the notifier, but with a message id that does not exist: no
-/// row comes back, the per-target loop never runs, and `may_approve_in_tx` is never
-/// called — deleting the grant would leave that test green.
+/// ADR-0204 D7 / ADR-0186 R-f: only people who can approve the unchanged card
+/// are notified. A personal host needs a different pick, even for its owner.
+/// Real cards exercise the per-recipient checks with production grants.
 #[tokio::test]
 #[ignore = "needs a pgvector/pg18 superuser DB (DATABASE_URL); creates and drops a database"]
 async fn an_approval_audience_is_judged_as_the_production_notifier_role() {
@@ -4387,9 +4417,14 @@ async fn an_approval_audience_is_judged_as_the_production_notifier_role() {
             vec![seeded.owner, seeded.admin, seeded.agent_owner],
         ),
         (
-            "spawn on a member's laptop (reads work_host)",
-            seeded.spawn_card,
-            vec![seeded.host_owner],
+            "a personal laptop requires a different host",
+            seeded.laptop_card,
+            vec![],
+        ),
+        (
+            "online workspace host with an eligible tool",
+            seeded.team_card,
+            seeded.people,
         ),
     ] {
         let mut conn = notifier.acquire().await.expect("acquire");
@@ -4420,12 +4455,186 @@ async fn an_approval_audience_is_judged_as_the_production_notifier_role() {
         }
     }
 
+    let readable: Vec<String> = sqlx::query_scalar(
+        "SELECT attname::text FROM pg_attribute \
+         WHERE attrelid = 'public.work_tool_profile'::regclass AND attnum > 0 AND NOT attisdropped \
+           AND has_column_privilege('momo_notifier', attrelid, attnum, 'SELECT') ORDER BY attname",
+    )
+    .fetch_all(&db.su)
+    .await
+    .expect("read tool profile privileges");
+    if readable != ["launch_template", "tool_key", "workspace_id"] {
+        report.failures.push(format!(
+            "unexpected readable tool profile columns: {readable:?}"
+        ));
+    }
+
     db.finish().await;
     assert!(
         report.failures.is_empty(),
         "the approval audience failed as the production notifier role:\n  {}",
         report.failures.join("\n  ")
     );
+}
+
+async fn audience(pool: &PgPool, ws: Uuid, message: Uuid) -> Vec<Uuid> {
+    let targets = momo_db::with_tenant_tx(pool, ws, move |conn| {
+        Box::pin(async move { momo_push::judge_targets(conn, ws, message).await })
+    })
+    .await
+    .expect("judge as the production notifier in its tenant transaction");
+    let mut recipients = Vec::new();
+    for target in targets {
+        assert_eq!(target.reason.as_str(), "approval_request");
+        recipients.push(target.member_id);
+    }
+    recipients.sort();
+    recipients
+}
+
+#[tokio::test]
+#[ignore = "needs a pgvector/pg18 superuser DB (DATABASE_URL); creates and drops a database"]
+async fn production_audience_checks_install_policy_expressions_questions_and_invites() {
+    let db = ProdDb::create().await;
+    let f = seed_audience_fixture(&db.su).await;
+    let notifier = db.role("momo_notifier", "momo_notifier_dev_pw").await;
+    // Both the owner and admin clear the ordinary gate. Only the owner clears the manifest.
+    sqlx::query(
+        "WITH policy AS (SELECT plugin_id, jsonb_set(manifest, '{momo,serverPolicy,allowedRoles}', \
+            '[\"owner\"]'::jsonb) AS doc FROM plugin_registry WHERE plugin_id='com.momo.plugins.github') \
+         UPDATE plugin_registry p SET manifest=doc, manifest_digest='sha256:' || \
+            encode(sha256(convert_to(doc::text,'UTF8')), 'hex') FROM policy WHERE p.plugin_id=policy.plugin_id",
+    ).execute(&db.su).await.unwrap();
+    sqlx::query("INSERT INTO expression_catalog(workspace_id,add_policy) VALUES ($1,'admins')")
+        .bind(f.workspace)
+        .execute(&db.su)
+        .await
+        .unwrap();
+    let mut admins = vec![f.owner, f.admin];
+    admins.sort();
+    for (card, expected) in [
+        (f.install_card, vec![f.owner]),
+        (f.expression_card, admins),
+        (f.question_card, vec![f.agent_owner]),
+        (f.invite_card, vec![f.owner]),
+    ] {
+        assert_eq!(audience(&notifier, f.workspace, card).await, expected);
+    }
+    db.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs a pgvector/pg18 superuser DB (DATABASE_URL); creates and drops a database"]
+async fn production_audience_checks_initiative_without_reading_credentials() {
+    let db = ProdDb::create().await;
+    let f = seed_audience_fixture(&db.su).await;
+    let notifier = db.role("momo_notifier", "momo_notifier_dev_pw").await;
+    let foreign_ws = Uuid::new_v4();
+    sqlx::query("INSERT INTO workspace(id, slug, name) VALUES ($1,$1::text,$1::text)")
+        .bind(foreign_ws)
+        .execute(&db.su)
+        .await
+        .unwrap();
+    let outside = momo_db::with_tenant_tx(&notifier, f.workspace, move |conn| {
+        Box::pin(async move {
+            Ok(sqlx::query_as::<_, (bool, bool)>(
+                "SELECT * FROM public.notifier_initiative_switches($1)",
+            )
+            .bind(foreign_ws)
+            .fetch_optional(conn)
+            .await?)
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        outside, None,
+        "the definer must respect workspace isolation"
+    );
+    let denied = sqlx::query("SELECT id FROM token LIMIT 0")
+        .execute(&notifier)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        denied.as_database_error().unwrap().code().as_deref(),
+        Some("42501")
+    );
+
+    sqlx::query(
+        "UPDATE agent SET model='hosted-agent',base_url='https://hosted-agent.invalid/disabled', \
+             config=jsonb_build_object('execution_mode','hosted_dial_in') \
+          WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(f.workspace)
+    .bind(f.requester)
+    .execute(&db.su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO hosted_agent_connection(workspace_id,agent_member_id,status,created_by, \
+           pairing_challenge_hash,pairing_expires_at) \
+         VALUES ($1,$2,'pairing_pending',$3,'\\x00'::bytea,now()+interval '1 hour')",
+    )
+    .bind(f.workspace)
+    .bind(f.requester)
+    .bind(f.owner)
+    .execute(&db.su)
+    .await
+    .unwrap();
+    let connection =
+        activate_seeded_hosted_connection(&db.su, f.workspace, f.requester, f.owner, f.channel)
+            .await;
+    sqlx::query(
+        "UPDATE approval SET payload=payload || jsonb_build_object('origin','agent_initiated', \
+          'initiative',jsonb_build_object('connection_id',$1::uuid)) WHERE request_message_id IN ($2,$3)",
+    ).bind(connection).bind(f.admin_card).bind(f.expression_card).execute(&db.su).await.unwrap();
+
+    let judge = |card| audience(&notifier, f.workspace, card);
+    assert!(
+        judge(f.admin_card).await.is_empty(),
+        "no workspace:initiate scope"
+    );
+    sqlx::query("UPDATE hosted_agent_connection SET approved_scopes=array_append(approved_scopes,'workspace:initiate') WHERE id=$1")
+        .bind(connection).execute(&db.su).await.unwrap();
+    for card in [f.admin_card, f.expression_card] {
+        assert_eq!(judge(card).await, [f.owner]);
+    }
+    sqlx::query("UPDATE hosted_agent_connection SET confirmed_by=$2 WHERE id=$1")
+        .bind(connection)
+        .bind(f.admin)
+        .execute(&db.su)
+        .await
+        .unwrap();
+    assert!(judge(f.admin_card).await.is_empty());
+    sqlx::query("UPDATE hosted_agent_connection SET confirmed_by=$2 WHERE id=$1")
+        .bind(connection)
+        .bind(f.owner)
+        .execute(&db.su)
+        .await
+        .unwrap();
+    for (switch, expected) in [
+        ("agent_self_expressions", vec![f.owner]),
+        ("agent_initiative", vec![]),
+    ] {
+        sqlx::query("UPDATE workspace SET settings=jsonb_build_object($2::text,false) WHERE id=$1")
+            .bind(f.workspace)
+            .bind(switch)
+            .execute(&db.su)
+            .await
+            .unwrap();
+        assert!(judge(f.expression_card).await.is_empty());
+        assert_eq!(judge(f.admin_card).await, expected);
+    }
+    sqlx::query("UPDATE workspace SET settings='{}' WHERE id=$1")
+        .bind(f.workspace)
+        .execute(&db.su)
+        .await
+        .unwrap();
+    assert_eq!(judge(f.admin_card).await, [f.owner]);
+    sqlx::query("UPDATE hosted_agent_connection SET status='cleanup_pending',active_token_id=NULL WHERE id=$1")
+        .bind(connection).execute(&db.su).await.unwrap();
+    assert!(judge(f.admin_card).await.is_empty());
+    db.finish().await;
 }
 
 /// Answers every dispatch the way APNs answers a token that was uninstalled.
@@ -5080,12 +5289,18 @@ async fn a_woken_uncollected_run_is_ended_by_the_production_notifier_role_with_c
 
 /// Make the seeded hosted connection a LIVE one — `active`, proved, with a real token row
 /// and the channel approved — the state a hosted proposer is in when its card lapses.
-async fn activate_seeded_hosted_connection(su: &PgPool, seeded: &HostedRun) -> Uuid {
+async fn activate_seeded_hosted_connection(
+    su: &PgPool,
+    workspace: Uuid,
+    agent: Uuid,
+    requester: Uuid,
+    channel: Uuid,
+) -> Uuid {
     let connection: Uuid = sqlx::query_scalar(
         "SELECT id FROM hosted_agent_connection WHERE workspace_id = $1 AND agent_member_id = $2",
     )
-    .bind(seeded.workspace)
-    .bind(seeded.agent)
+    .bind(workspace)
+    .bind(agent)
     .fetch_one(su)
     .await
     .expect("the seeded connection");
@@ -5095,8 +5310,8 @@ async fn activate_seeded_hosted_connection(su: &PgPool, seeded: &HostedRun) -> U
         "INSERT INTO workspace_membership(workspace_id, member_id, role) VALUES($1,$2,'member') \
          ON CONFLICT DO NOTHING",
     )
-    .bind(seeded.workspace)
-    .bind(seeded.agent)
+    .bind(workspace)
+    .bind(agent)
     .execute(su)
     .await
     .expect("agent workspace membership");
@@ -5104,9 +5319,9 @@ async fn activate_seeded_hosted_connection(su: &PgPool, seeded: &HostedRun) -> U
         "INSERT INTO agent_profile(agent_member_id, workspace_id, updated_by, paused) \
          VALUES($1,$2,$3,false) ON CONFLICT DO NOTHING",
     )
-    .bind(seeded.agent)
-    .bind(seeded.workspace)
-    .bind(seeded.requester)
+    .bind(agent)
+    .bind(workspace)
+    .bind(requester)
     .execute(su)
     .await
     .expect("agent profile");
@@ -5129,10 +5344,10 @@ async fn activate_seeded_hosted_connection(su: &PgPool, seeded: &HostedRun) -> U
                 approved_channel_ids = $4, approved_scopes = $5 \
           WHERE workspace_id = $1 AND id = $2",
     )
-    .bind(seeded.workspace)
+    .bind(workspace)
     .bind(connection)
-    .bind(seeded.requester)
-    .bind(vec![seeded.channel])
+    .bind(requester)
+    .bind(vec![channel])
     .bind(&scopes)
     .execute(su)
     .await
@@ -5143,16 +5358,16 @@ async fn activate_seeded_hosted_connection(su: &PgPool, seeded: &HostedRun) -> U
          VALUES($1,'agent_bearer',$2,digest($3::text,'sha256'),$4,'h', \
                 'hosted_active',$5,'/v1/mcp/agent-port',$6) RETURNING id",
     )
-    .bind(seeded.workspace)
-    .bind(seeded.agent)
+    .bind(workspace)
+    .bind(agent)
     .bind(format!(
         "momo_agent_v1.{}.{}",
-        seeded.workspace,
+        workspace,
         Uuid::new_v4().simple()
     ))
     .bind(&scopes)
     .bind(connection)
-    .bind(seeded.requester)
+    .bind(requester)
     .fetch_one(su)
     .await
     .expect("token");
@@ -5160,10 +5375,10 @@ async fn activate_seeded_hosted_connection(su: &PgPool, seeded: &HostedRun) -> U
         "UPDATE hosted_agent_connection SET status = 'active', active_token_id = $3, \
                 proved_at = now(), proved_by = $4 WHERE workspace_id = $1 AND id = $2",
     )
-    .bind(seeded.workspace)
+    .bind(workspace)
     .bind(connection)
     .bind(token)
-    .bind(seeded.agent)
+    .bind(agent)
     .execute(su)
     .await
     .expect("activate");
@@ -5193,7 +5408,14 @@ async fn an_expired_hosted_proposal_is_swept_by_the_production_notifier_role_wit
 ) {
     let db = ProdDb::create().await;
     let seeded = seed_hosted_work_run(&db.su).await;
-    let connection = activate_seeded_hosted_connection(&db.su, &seeded).await;
+    let connection = activate_seeded_hosted_connection(
+        &db.su,
+        seeded.workspace,
+        seeded.agent,
+        seeded.requester,
+        seeded.channel,
+    )
+    .await;
     let notifier = db.role("momo_notifier", "momo_notifier_dev_pw").await;
     let app = db.role("momo_app", "momo_app_dev_pw").await;
 
