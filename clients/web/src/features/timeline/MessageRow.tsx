@@ -204,7 +204,7 @@ import { HiddenNameMark, HiddenRow, HideAgain } from "@/features/moderation/hidd
 // =============================================================================
 // One message row (R-1 §3). Humans and agents share the SAME grid and the same
 // typography: agent identity is carried only by the --agent token (predawn
-// slate-blue) on the avatar and handle, plus the "{owner} 님이 관리"
+// slate-blue) on the avatar and name, plus the "{owner} 님이 관리"
 // attribution of an agent somebody brought (`agentHasOwner`). No bubble shape, no row background tint (design-taste-web §9).
 //
 // --agent is a measured token (MOMO-597): >= 90 degrees of OKLab hue away from
@@ -1398,7 +1398,7 @@ function OpenMessageRow({
       <div data-row-body className="min-w-0 flex-1">
         {bubble?.showName && (
           <div className={cn("bubble-name flex min-w-0 flex-wrap items-center gap-1 font-semibold", isAgent ? AGENT_TEXT : "text-ink-muted")} data-testid="bubble-name">
-            <span className="truncate">{isAgent ? `@${author?.handle ?? name}` : name}</span>
+            <span className="truncate">{name}</span>
             {nameMark}
             {signal !== null && <SignalOriginBadges signal={signal} />}
             {/* 머리 줄의 에이전트 표지 → 이름 줄(시안 D-3b). 눈에는 이름 색, 귀에는 이 낱말(#4065와 같은 처리). 관리자 병기도 함께 옮긴다. */}
@@ -1429,7 +1429,7 @@ function OpenMessageRow({
                 )}
                 data-testid={signal !== null ? "signal-author-name" : undefined}
               >
-                {isAgent ? `@${author?.handle ?? name}` : name}
+                {name}
               </span>
               {nameMark}
               {signal !== null && <SignalOriginBadges signal={signal} />}
