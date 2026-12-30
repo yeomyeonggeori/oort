@@ -98,9 +98,13 @@ export const CONV = {
    */
   otherTimeColumn: 38,
 
-  // ---- 멘션 (`.a-mention`) --------------------------------------------------
-  /** `.a-mention{border-radius:6px;padding:0 4px}`. */
-  mentionRadius: 6,
+  // ---- 멘션 (시안 A) -------------------------------------------------------
+  /** 보낸 글 안의 태그 얼굴 크기(pt). 웹 `size-tag-face`(18px)와 같다. */
+  mentionFace: 18,
+  /** 얼굴이 줄에서 차지하는 높이. 16pt 글자의 키보다 낮아서 줄 사이를 밀지 않는다. */
+  mentionFaceSeat: 11,
+  /** `Text` 안 인라인 `View`는 베이스라인에 앉아 16pt 글자보다 약간 높다 — 3pt(× fontScale) 내려 광학 중심을 맞춘다. */
+  mentionFaceOffset: 3,
 
   // ---- 파일 카드 (`.a-file`) ------------------------------------------------
   /** `.a-file{border-radius:16px;padding:10px 12px;gap:11px;max-width:250px}`. */

@@ -191,7 +191,7 @@
 .bubble-row[data-bubble-side="other"] .bubble-shape:not([data-bubble-bare]) :is(code, pre, [data-quote-head]) {
   background-color: var(--surface);
 }
-/* 내 말풍선 안의 글자 역할을 채움 위 글자로 다시 묶는다: 링크(`--signal-text`) · 멘션(옅은 채움은 비움)도 4.5 이상. 편집 칸은 말풍선 밖에 선다(`plain`). */
+/* 내 말풍선 안의 글자 역할을 채움 위 글자로 다시 묶는다: 링크(`--signal-text`) · 멘션(바탕 없음)도 4.5 이상. 편집 칸은 말풍선 밖에 선다(`plain`). */
 /* 인라인 코드 · 인용 카드는 제 바닥(눌림 · 옅은 면) 위라 원래 글자 역할로 되돌린다(#6949 검수 M-4, 대비 4.5). 원래 값은 행에서 붙잡아 둔다. */
 .bubble-row[data-bubble-side="mine"] {
   --bubble-ink: var(--ink);
@@ -210,6 +210,10 @@
   --signal-soft: transparent;
   background-color: var(--signal);
   color: var(--on-signal);
+}
+/* 내 말풍선 안의 태그(시안 A): 바탕 없이 말풍선 글자색을 그대로 물려받는다. */
+.bubble-row[data-bubble-side="mine"] .bubble-shape:where(:not([data-bubble-bare])) .mention-tag {
+  color: inherit;
 }
 /* 찾은 말(#6676): 내 말풍선은 바닥이 신호색이라 보통 강조(신호 채움 · 옅은 채움)가 바닥에 묻힌다. 서 있는 글은 색을 뒤집고(대비는 같은 짝), 나머지는 테두리로 짚는다. */
 .bubble-row[data-bubble-side="mine"] .bubble-shape mark {
