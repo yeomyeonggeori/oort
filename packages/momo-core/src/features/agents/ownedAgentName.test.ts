@@ -64,8 +64,8 @@ describe("비서의 처음 이름은 주인의 것이다 (#8092)", () => {
     expect(renamedAgentInviteDraft(seed, "Seoyeon's Muse ", [])).toMatchObject({ handle: "seoyeon-muse" });
   });
 
-  it("그 밖의 종류는 지금 그대로다", () => {
-    expect(agentInviteSeed("hermes", say["ko-KR"], [], SEOYEON)).toEqual({ displayName: "Hermes", handle: "hermes" });
+  it("Hermes도 저마다 데려올 수 있어 주인의 것이다. 그 밖의 종류는 지금 그대로다", () => {
+    expect(agentInviteSeed("hermes", say["ko-KR"], [], SEOYEON)).toEqual({ displayName: "이서연의 Hermes", handle: "seoyeon-hermes" });
     expect(agentInviteSeed("generic", say["ko-KR"], [], SEOYEON)).toEqual({ displayName: "에이전트", handle: "agent" });
   });
 
