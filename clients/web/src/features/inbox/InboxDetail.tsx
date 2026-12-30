@@ -1,7 +1,12 @@
+import { decideHostedAgentSeat } from "@momo/core/features/hostedAgents/api";
+import { seatWords, type HostedSeatInboxRow } from "@momo/core/features/inbox/serverInbox";
+import { projectQueryKeys } from "@momo/core/features/projects/api";
+import { ButtonRow } from "@/design/ui/button-row";
+import { currentAccountKey } from "@/app/queryClient";
 import { actorToken } from "@momo/core/features/inbox/model";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check } from "lucide-react";
 import {
   fetchMessages,
@@ -304,6 +309,72 @@ function ReplyBox({
   );
 }
 
+type SeatNote = (note: { tone: "neutral" | "error"; text: string }) => boolean;
+
+function SeatDecision({ row, blocked, onResult }: { row: HostedSeatInboxRow; blocked: boolean; onResult: SeatNote }) {
+  const { workspaceId, session } = useSession();
+  const client = useQueryClient();
+  const t = useFormatMessage();
+  const account = currentAccountKey();
+  const mutationKey = ["seat-decision", account, workspaceId, session.member.id, row.seatRequestId];
+  const sending = useIsMutating({ mutationKey }) > 0;
+  const decision = useMutation({
+    mutationKey, retry: false, networkMode: "always",
+    mutationFn: (approve: boolean) => decideHostedAgentSeat(workspaceId, row, approve),
+    onSuccess: async key => {
+      if (currentAccountKey() !== account) return;
+      const recorded = key === "hostedAgents.entry.statusApproved" || key === "hostedAgents.entry.statusDeclined";
+      if (!onResult({ tone: recorded ? "neutral" : "error", text: t(key) })) return;
+      await Promise.all([
+        client.invalidateQueries({ queryKey: projectQueryKeys.confirmations(workspaceId) }),
+        client.invalidateQueries({ queryKey: ["inbox", workspaceId] }),
+      ]);
+    },
+  });
+  const words = seatWords(row, t);
+  const fields = [
+    [t("hostedAgents.entry.agentLabel"), `${words.agent} · ${t("hostedAgents.entry.owner", { owner: words.owner })}`],
+    [t("hostedAgents.entry.scope"), words.read, "seat-scope"],
+    ...(words.callers ? [[t("hostedAgents.entry.callers"), words.callers]] : []),
+  ];
+  return (
+    <div role="group" aria-label={words.request} className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-hover px-4 py-3" data-testid="seat-decision">
+      <div className="min-w-pane-sm flex-1 break-words">
+        <p className="text-body font-semibold">{words.asks}</p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pt-1 text-label">
+          {fields.map(([label, value, id]) => (
+            <Fragment key={label}>
+              <dt className="text-ink-muted">{label}</dt>
+              <dd id={id} className="min-w-0">{value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+        {words.risk && <p className="pt-1 text-meta text-warn">{words.risk}</p>}
+      </div>
+      <ButtonRow as="span" className="decision-pills flex-wrap">
+        {[false, true].map(approve => {
+          const disabled = blocked || sending || (approve && !row.read);
+          const busy = sending && decision.variables === approve;
+          return (
+            <Button key={String(approve)} size="sm" variant={approve && (!disabled || busy) ? "default" : "secondary"}
+              className={cn("tap-target", disabled && !busy && "text-ink-muted")}
+              busy={busy} data-decision={approve ? "approve" : "reject"}
+              data-testid={approve ? "seat-approve" : "seat-reject"}
+              aria-disabled={disabled} aria-describedby={approve && !row.read ? "seat-scope" : undefined}
+              onKeyDown={event => { if (event.repeat) event.preventDefault(); }}
+              onClick={() => {
+                if (disabled || client.isMutating({ mutationKey }) || currentAccountKey() !== account) return;
+                decision.mutate(approve);
+              }}>
+              {busy ? t("timeline.approval.sending") : t(approve ? "timeline.approval.approve" : "timeline.approval.reject")}
+            </Button>
+          );
+        })}
+      </ButtonRow>
+    </div>
+  );
+}
+
 export function InboxDetail({
   entry,
   directory,
@@ -311,6 +382,9 @@ export function InboxDetail({
   onBack,
   onToggleRead,
   onDecided,
+  seat,
+  seatUnavailable,
+  onSeatResult,
   readBusy,
 }: {
   entry: MailboxEntry;
@@ -321,6 +395,9 @@ export function InboxDetail({
   onToggleRead: (entry: MailboxEntry) => void;
   /** 결정 응답이 닿았다. `approvalId`는 이 패널이 결정한 승인이다(라우트의 안내가 어느 승인의 것인지 안다, #5174 L5). */
   onDecided: (outcome: DecisionOutcome, approvalId: string) => void;
+  seat?: HostedSeatInboxRow;
+  seatUnavailable?: boolean;
+  onSeatResult?: SeatNote;
   readBusy: boolean;
 }) {
   const { session, workspaceId } = useSession();
@@ -500,7 +577,9 @@ export function InboxDetail({
       >
         {entry.kind === "task" ? (
           <div className="flex flex-col gap-3 px-2" data-testid="inbox-task">
-            {agentCall !== undefined ? (
+            {seat && onSeatResult ? (
+              <SeatDecision row={seat} blocked={offline || !!seatUnavailable} onResult={onSeatResult} />
+            ) : agentCall !== undefined ? (
               // 에이전트를 부르는 요청(#8126): 누구를 어느 대화에 들이는지와 두 단추뿐이다.
               <div role="group" aria-label={agentCall.question} data-testid="inbox-agent-call" className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-hover px-4 py-3">
                 <Avatar member={memberFor(directory, entry.actorMemberId)} />

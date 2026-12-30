@@ -40,6 +40,7 @@ import {useWorkConfirmations} from './useWorkConfirmations';
  */
 export function needsMeFrom(sources: {
   approvalItems: readonly FeedItem[];
+  seatIds?: readonly string[];
   /** 내 확인을 기다리는 업무(#8202). 인박스의 줄과 같은 읽기다. */
   confirmations?: readonly ServerWorkConfirmation[];
   /** 나에게 온 업무(#8202). 접혀서 안 보이는 줄도 센다. */
@@ -52,7 +53,7 @@ export function needsMeFrom(sources: {
   noticeIds?: readonly string[];
 }): NeedsMe {
   return needsMe({
-    decidableApprovalIds: decidableApprovalIds(sources.approvalItems),
+    decidableApprovalIds: [...decidableApprovalIds(sources.approvalItems), ...(sources.seatIds ?? [])],
     workConfirmationIds: sources.confirmations?.map(row => row.stepId),
     waitingPaneIds: [],
     unreadMentions: sources.unreadMentions,
@@ -120,17 +121,17 @@ export function usePhoneNeedsMe(): PhoneNeedsMe {
   // 「결정할 것이 없다」를 지어내는 일이다. 인박스 「결정 대기」 탭과 같은 쿼리 키라
   // 두 자리가 한 번만 묻는다.
   const needsAction = useNeedsAction(isSurfaceProvided('approvals'));
-  const {rows: confirmations, arrivals} = useWorkConfirmations();
+  const {rows: confirmations, seats, arrivals} = useWorkConfirmations();
   const unreadMentions = useMentionCount();
   const readStates = useReadStates(workspaceId);
   const homeUnread = hasUnread(readStates.data ?? []);
   const {count: reports} = useOpenReports();
   return useMemo(
     () => ({
-      ...needsMeFrom({approvalItems: needsAction.items, confirmations, arrivals, unreadMentions, openReports: reports, signalIds, noticeIds}),
+      ...needsMeFrom({approvalItems: needsAction.items, seatIds: seats?.map(row => `seat:${row.seatRequestId}`), confirmations, arrivals, unreadMentions, openReports: reports, signalIds, noticeIds}),
       homeUnread,
       reports,
     }),
-    [needsAction.items, confirmations, arrivals, unreadMentions, homeUnread, reports, signalIds, noticeIds],
+    [needsAction.items, confirmations, seats, arrivals, unreadMentions, homeUnread, reports, signalIds, noticeIds],
   );
 }

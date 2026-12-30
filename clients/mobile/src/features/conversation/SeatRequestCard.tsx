@@ -1,5 +1,6 @@
 import {
   hostedSeatCardModel,
+  SEAT_STATUS_KEY,
   type HostedSeatCardNames,
   type HostedSeatRequestCard,
 } from '@momo/core/features/hostedAgents/seatRequestCard';
@@ -9,7 +10,11 @@ import {
   missingMemberLabelKey,
   type Directory,
 } from '@momo/core/features/workspace/directory';
-import React from 'react';
+import React, {useContext, useEffect, useRef} from 'react';
+import {QueryClientContext} from '@tanstack/react-query';
+import {hostedSeatRequestsQueryKey} from '@momo/core/features/hostedAgents/api';
+import {SessionContext} from '../../session/useSession';
+import {workspaceKeys} from '../workspace/queries';
 import {StyleSheet, Text, View} from 'react-native';
 import {Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
@@ -19,9 +24,7 @@ import {useOwnHostedSeatRequests} from '../hostedAgents/queries';
 
 // 채널의 「추가 요청」 카드 (시안 E-5a4 · 2판 T-10p, ADR-0162 증보 13 PX2 · ADR-0229 R97). 결정 단추는 없다.
 // 판정 · 보는 사람별 모형은 코어가 들고, 이 부품은 그리기와 명부의 이름(없으면 대체 이름)만 맡는다.
-// 요청한 사람 = 머리 · 상태 · 값 줄 셋 · 꼬리, 그 밖의 사람 = 값 줄만(내 요청 목록을 읽지 않는다).
-// 사전에 낱말이 없는 칸(기다리는 중 밖의 상태 · 그 밖의 사람의 머리 · 꼬리 · 에이전트 이름표)은 숨긴다.
-// 상태는 내 요청 목록을 읽은 뒤에만 말한다 — 못 읽었으면 상태 칸 없이 값 줄만.
+// 결정된 카드는 서버가 고친 상태를 쓴다. 대기 중에는 요청한 사람만 자기 목록을 읽는다.
 
 export function SeatRequestCard({
   card,
@@ -37,10 +40,18 @@ export function SeatRequestCard({
   const agent = memberFor(directory, card.agentMemberId);
   const requester = memberFor(directory, card.requestedByMemberId);
   const viewer = memberFor(directory, viewerMemberId);
+  const client = useContext(QueryClientContext);
+  const workspaceId = useContext(SessionContext)?.workspaceId ?? viewer?.workspaceId ?? requester?.workspaceId;
+  const askedFor = useRef('');
+  useEffect(() => {
+    const id = `${workspaceId}:${viewerMemberId}:${card.agentMemberId}`;
+    if (agent || !client || !workspaceId || askedFor.current === id) return;
+    askedFor.current = id;
+    void client.refetchQueries({queryKey: workspaceKeys.roster(workspaceId), type: 'active'}, {cancelRefetch: false});
+  }, [agent, card.agentMemberId, client, viewerMemberId, workspaceId]);
   const names: HostedSeatCardNames = {
-    agentName:
-      agent?.displayName ??
-      formatMessage(directory.members.length > 0 ? GONE_AGENT_LABEL_KEY : missingMemberLabelKey(directory)),
+    agentName: agent?.status === 'deleted' ? formatMessage(GONE_AGENT_LABEL_KEY)
+      : agent?.displayName || formatMessage('hostedAgents.entry.agentLabel'),
     agentHandle: agent?.handle ?? '',
     requesterName: requester?.displayName ?? formatMessage(missingMemberLabelKey(directory)),
   };
@@ -48,15 +59,20 @@ export function SeatRequestCard({
   const asRequester =
     hostedSeatCardModel({card, viewerMemberId, ownRequests: undefined, names}).viewer === 'requester';
   const ownRequests = useOwnHostedSeatRequests(
-    asRequester && viewer && viewerMemberId ? {workspaceId: viewer.workspaceId, id: viewerMemberId} : undefined,
+    asRequester && workspaceId && viewerMemberId ? {workspaceId, id: viewerMemberId} : undefined,
     asRequester ? card.connectionId : undefined,
   );
   const model = hostedSeatCardModel({card, viewerMemberId, ownRequests, names});
   const mine = model.viewer === 'requester' ? model : null;
   const headline = mine ? formatMessage(mine.headline.key, mine.headline.values as never) : null;
-  const status =
-    mine && ownRequests !== undefined && mine.statusKey !== null ? formatMessage(mine.statusKey) : null;
-  const tail = mine ? formatMessage(mine.tailKey) : null;
+  const state = card.settled ?? (mine && ownRequests !== undefined ? mine.status : null);
+  const status = state && formatMessage(SEAT_STATUS_KEY[state]);
+  const tail = mine && (!state || state === 'pending') ? formatMessage(mine.tailKey) : null;
+  useEffect(() => {
+    if (asRequester && card.settled && client && viewerMemberId && workspaceId) {
+      void client.invalidateQueries({queryKey: hostedSeatRequestsQueryKey(workspaceId, viewerMemberId, card.connectionId)});
+    }
+  }, [asRequester, card.settled, card.connectionId, client, viewerMemberId, workspaceId]);
   const agentValue = !agent
     ? names.agentName
     : mine
@@ -68,7 +84,7 @@ export function SeatRequestCard({
       ? []
       : [{label: formatMessage(rows.requester.labelKey), value: rows.requester.name, testID: 'seat-request-requester'}]),
     {label: null, value: agentValue, testID: 'seat-request-agent'},
-    {label: formatMessage('hostedAgents.entry.scope'), value: formatMessage('hostedAgents.entry.scopeDetail'), testID: 'seat-request-scope'},
+    {label: formatMessage('hostedAgents.entry.scope'), value: formatMessage('hostedAgents.seat.granted'), testID: 'seat-request-scope'},
     {
       label: formatMessage(rows.callers.labelKey),
       value: formatMessage(rows.callers.value.key, rows.callers.value.values as never),
@@ -85,9 +101,9 @@ export function SeatRequestCard({
         .filter(Boolean)
         .join('. ')}
       testID="seat-request-card">
-      {headline !== null ? (
+      {headline !== null || status !== null ? (
         <View style={styles.head}>
-          <Sentence style={styles.headline} testID="seat-request-headline">{headline}</Sentence>
+          {headline !== null && <Sentence style={styles.headline} testID="seat-request-headline">{headline}</Sentence>}
           {status !== null ? <Sentence style={styles.meta} testID="seat-request-status">{status}</Sentence> : null}
         </View>
       ) : null}

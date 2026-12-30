@@ -3777,6 +3777,92 @@ export const catalog: MessageCatalog = {
       "value": "가져간 일의 진행을 알리고, 부른 자리에 답을 올려요."
     }
   ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "기밀 채널이에요. 들어와도 파일은 열지 못해요."
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "연결이나 채널 상태가 바뀌어 추가할 수 없어요."
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "이 요청을 결정할 권한이 없어요."
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "이미 결정했거나 거둔 요청이거나, 더는 볼 수 없어요."
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "이 채널에서 허용한 범위만 읽어요."
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "지난 글도 모두 읽어요."
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "받은편지함에서 결정하기"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "채널의 지난 글은 읽지 않아요."
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "부터 쓴 글을 읽어요."
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "부른 글과 그 스레드만 읽어요."
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "응답을 받지 못했어요. 요청 상태를 확인해 주세요."
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "권한을 확인할 수 없어요."
+    }
+  ],
   "hostedAgents.wizard.activationLead": [
     {
       "type": 0,

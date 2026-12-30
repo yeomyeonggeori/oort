@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { listWorkWaiting, numberOfWorkFrame, projectOfWorkFrame, projectQueryKeys } from "@momo/core/features/projects/api";
-import { isTeamMemoryAdminNotifiedSignal, type ServerWorkArrival, type ServerWorkConfirmation, type TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
+import { isTeamMemoryAdminNotifiedSignal, type HostedSeatInboxRow, type ServerWorkArrival, type ServerWorkConfirmation, type TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
 import type { ServerInboxSignalItem } from "@momo/core/features/inbox/signalInbox";
 import { useSession } from "@/app/session";
 import { useReturnRefresh } from "@/features/github/useReturnRefresh";
@@ -15,6 +15,7 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 // 서버에서 처음 프로젝트에 들어간 사람은 인박스만 보고는 알 수 없게 된다.
 
 const NO_CONFIRMATIONS: readonly ServerWorkConfirmation[] = [];
+const NO_SEATS: readonly HostedSeatInboxRow[] = [];
 const NO_ARRIVALS: readonly ServerWorkArrival[] = [];
 const NO_SIGNALS: readonly ServerInboxSignalItem[] = [];
 const NO_NOTICES: readonly TeamMemoryAdminNotice[] = [];
@@ -22,10 +23,10 @@ const STALE_MS = 15_000;
 const FRAME_WINDOW_MS = 250;
 
 export function useWorkConfirmations() {
-  const { workspaceId } = useSession();
+  const { workspaceId, session: { member } } = useSession();
   const query = useGuardedCachedQuery({
     queryKey: projectQueryKeys.confirmations(workspaceId),
-    queryFn: () => listWorkWaiting(workspaceId),
+    queryFn: () => listWorkWaiting(workspaceId, member.id),
     keepPrevious: true,
     staleTime: STALE_MS,
     // 돌아온 것은 `WorkConfirmationsLiveSync`가 듣는다. 여기서도 물으면 한 번 돌아올 때 두 번 묻는다.
@@ -33,6 +34,7 @@ export function useWorkConfirmations() {
     enabled: workspaceId !== "",
   });
   return {
+    seats: query.data?.seatViewer === member.id ? query.data.seats ?? NO_SEATS : NO_SEATS,
     rows: query.data?.confirmations ?? NO_CONFIRMATIONS,
     arrivals: query.data?.arrivals ?? NO_ARRIVALS,
     signals: query.data?.signals ?? NO_SIGNALS,
