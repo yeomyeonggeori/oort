@@ -540,6 +540,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): memory read-tools and off-server
         // delivery operator switches (both default off, read via the single shared reader).
         .with_memory_operator_switches(config.memory_operator_switches)
+        .with_messenger_map(config.messenger_map.clone())
         // ADR-0234 D1 (#6713): installation status endpoint (`GET /v1/status`, default off).
         .with_status(config.status.clone())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are

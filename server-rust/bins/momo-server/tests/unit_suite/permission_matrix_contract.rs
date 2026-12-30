@@ -793,8 +793,8 @@ fn permission_matrix_golden_file_satisfies_schema_ledger_and_real_test_refs() {
     assert_eq!(stats.rows, 123);
     assert_eq!(stats.cells, 861);
     assert_eq!(stats.conditional_rows, 97);
-    assert_eq!(stats.verified_rows, 22);
-    assert_eq!(stats.unverified_rows, 101);
+    assert_eq!(stats.verified_rows, 23);
+    assert_eq!(stats.unverified_rows, 100);
     assert_eq!(stats.passing_rows, stats.verified_rows);
 }
 

@@ -352,6 +352,9 @@ pub struct AppState {
     pub dm_listen: bool,
     /// Explicit name calls in channels and larger DMs (#8097), independent of listening.
     pub agent_name_calls: bool,
+    /// The Messenger Map as this server has it (ADR-0230 증보 2026-12-30, #8097): `MESSENGER_MAP_ENABLED` (default **off**),
+    /// the switches a guide leans on and `MOMO_VERSION`. The worker is given the same values.
+    pub messenger_map: momo_workspace_actions::messenger_map_switches::MapSettings,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -647,6 +650,7 @@ impl AppState {
             agent_model: String::new(),
             dm_listen: false,
             agent_name_calls: false,
+            messenger_map: Default::default(),
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             agent_invites_enabled: false,
@@ -1219,6 +1223,15 @@ impl AppState {
     /// Set the switch of ADR-0217 증보 3 (`DM_LISTEN_ENABLED`, #8097). Default: off.
     pub fn with_dm_listen(mut self, enabled: bool) -> Self {
         self.dm_listen = enabled;
+        self
+    }
+
+    /// Set the Messenger Map (ADR-0230 증보 2026-12-30, #8097). Default: a server without it.
+    pub fn with_messenger_map(
+        mut self,
+        settings: momo_workspace_actions::messenger_map_switches::MapSettings,
+    ) -> Self {
+        self.messenger_map = settings;
         self
     }
 

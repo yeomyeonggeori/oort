@@ -512,6 +512,12 @@ services:
       # whether to answer what nobody called it with. OFF by default; only lowercase `true` turns it on. The agent-worker asks
       # and answers; the api takes the choice and marks the conversation. Give both services the same value.
       DM_LISTEN_ENABLED: ${DM_LISTEN_ENABLED:-}
+      # #8097 (ADR-0230): the Messenger Map, the product's own guide that Cometto, the team's agents and outside agents look
+      # things up in. OFF by default; only `true` turns it on, and a value nobody can read refuses to boot. MOMO_VERSION says
+      # which release this is (0.1.55): the guide then leaves out the news of anything newer. Empty = what the image holds.
+      # Give api and agent-worker the same values.
+      MESSENGER_MAP_ENABLED: ${MESSENGER_MAP_ENABLED:-}
+      MOMO_VERSION: ${MOMO_VERSION:-}
       # #8222 (ADR-0196 증보 2026-12-23 MG10): whether the workspace default for agent team memory may count. EMPTY = on;
       # exactly `false`, or anything that is not `true`, stops it. It never opens anything by itself (a workspace has to
       # have turned the default on) and never touches one-by-one grants. Same value on api and agent-worker.
@@ -792,6 +798,14 @@ services:
       # on asking, for each workspace and UTC day: empty = 100000 tokens, `0` = it never asks.
       DM_LISTEN_ENABLED: ${DM_LISTEN_ENABLED:-}
       DM_LISTEN_DAILY_TOKEN_CAP: ${DM_LISTEN_DAILY_TOKEN_CAP:-}
+      # #8097 (ADR-0230): the Messenger Map, the same two as on api (above). The rest say what this installation has on: this
+      # process opens nothing by them, it only leaves what is off out of the guide. The switch of the agent invites stays with
+      # api alone, so whether they are open is said here by a word of the guide's own: `true` when they are.
+      MESSENGER_MAP_ENABLED: ${MESSENGER_MAP_ENABLED:-}
+      MOMO_VERSION: ${MOMO_VERSION:-}
+      MESSENGER_MAP_AGENT_INVITES: ${MESSENGER_MAP_AGENT_INVITES:-}
+      MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      MOMO_SCHEDULER_ENABLED: ${MOMO_SCHEDULER_ENABLED:-}
       # ADR-0245 CQ1 (#8097): how many agent turns run side by side. 1 = one after another, as ever. The pool is worked out from
       # it (4, and 2 more for every further seat) while WORKER_DB_MAX_CONNECTIONS is EMPTY; a number there wins, also over a
       # later WORKER_TURN_SEATS. Before raising it: PostgreSQL's max_connections has to hold every service's pool.
