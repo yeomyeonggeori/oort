@@ -1518,7 +1518,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantTryIt": [
     {
       "type": 0,
-      "value": "如果你是管理员，在频道的“添加成员”里选“智能体”试试。需要服务器开启。"
+      "value": "如果你是管理员，点频道右上角的人数，在“添加成员”里选“智能体”试试。需要服务器开启。"
     }
   ],
   "releaseNotes.v0155.conversationsLine1": [

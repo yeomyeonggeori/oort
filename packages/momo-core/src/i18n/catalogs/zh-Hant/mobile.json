@@ -21,6 +21,7 @@
   "mobile.workspaces.signOut": "在這支手機上登出",
   "mobile.workspaces.signOutAsk": "要從{name}登出嗎？",
   "mobile.workspaces.signOutDetail": "這支手機上未送出的草稿會被刪除。",
+  "mobile.workspaces.signOutDetailOthersStay": "這個工作區未送出的草稿會被刪除。其他工作區維持不變。",
   "mobile.workspaces.signOutDetailRinging": "這支手機上未送出的草稿會被刪除，這支手機也不再收到通知。",
   "mobile.workspaces.signOutLeft": "無法連線到伺服器。這支手機的通知註冊可能仍保留在伺服器上。",
   "mobile.workspaces.pushFrom": "這支手機只接收{name}的通知",

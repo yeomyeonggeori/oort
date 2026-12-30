@@ -1486,6 +1486,12 @@ export const catalog: MessageCatalog = {
       "value": "Les brouillons sur ce téléphone sont effacés."
     }
   ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "Les brouillons de cet espace de travail sont effacés. Les autres restent tels quels."
+    }
+  ],
   "mobile.workspaces.signOutDetailRinging": [
     {
       "type": 0,

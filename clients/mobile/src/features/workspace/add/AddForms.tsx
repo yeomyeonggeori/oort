@@ -260,7 +260,8 @@ export function SignInForm({place, email: known, onDone, onBack}: {
       <GroupCard>
         {place === undefined ? (
           <FormRow
-            label={formatMessage('workspace.add.slugLabel')}
+            // 웹 `AddWorkspaceDialog` 의 같은 화면(`sign-in`)과 같은 말이다(#4289).
+            label={formatMessage('auth.signIn.workspaceId')}
             value={slug}
             onChangeText={setSlug}
             keyboardType="ascii-capable"

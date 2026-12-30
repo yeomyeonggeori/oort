@@ -1,4 +1,4 @@
-import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
 import {AccessibilityInfo, Image, StyleSheet} from 'react-native';
 
@@ -83,7 +83,28 @@ describe('목록', () => {
     open(accountsDoor({accounts: [phoneAccount(1), phoneAccount(2, {iconUrl: icon('ws-2')})]}));
     const uris = screen.UNSAFE_getAllByType(Image).map(image => (image.props.source as {uri?: string} | undefined)?.uri).filter(Boolean);
     expect(uris).toEqual([]);
-    expect(screen.getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('종');
+    expect(within(row(2)).getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('종');
+  });
+
+  it('로고가 없는 곳은 지금 있는 곳이든 아니든 첫 글자로 서서 오가도 그림이 바뀌지 않는다 (#4289)', () => {
+    open(accountsDoor({accounts: [phoneAccount(1), phoneAccount(2)]}));
+    expect(within(row(1)).getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('아');
+    expect(within(row(2)).getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('종');
+    expect(screen.queryByTestId('home-logo-brand', {includeHiddenElements: true})).toBeNull();
+    screen.unmount();
+
+    open(accountsDoor({accounts: [phoneAccount(1, {active: false}), phoneAccount(2, {active: true})]}));
+    expect(within(row(1)).getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('아');
+    expect(within(row(2)).getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('종');
+    expect(screen.queryByTestId('home-logo-brand', {includeHiddenElements: true})).toBeNull();
+  });
+
+  it('로고가 있는 지금 워크스페이스는 로고를 그린다 (#4289)', () => {
+    const icon = '/v1/workspaces/ws-1/avatar/content?v=1';
+    open(accountsDoor({accounts: [phoneAccount(1, {iconUrl: icon}), phoneAccount(2)]}));
+    expect(within(row(1)).getByTestId('home-logo-avatar', {includeHiddenElements: true})).toBeTruthy();
+    expect(within(row(1)).queryByTestId('workspace-letter', {includeHiddenElements: true})).toBeNull();
+    expect(within(row(2)).getByTestId('workspace-letter', {includeHiddenElements: true})).toHaveTextContent('종');
   });
 
   it('로그인이 끝난 지금 줄도 이름의 첫 글자다: 그림을 받을 토큰이 없다 (로그인 화면)', () => {

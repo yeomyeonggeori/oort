@@ -532,7 +532,7 @@
   "releaseNotes.v0155.talkTopTryIt": "사람과의 대화 위쪽에서 에이전트 얼굴이나 ＋를 눌러 보세요.",
   "releaseNotes.v0155.bringAssistantTitle": "쓰던 비서를 대화로 바로 데려와요",
   "releaseNotes.v0155.bringAssistantChanged": "뮤즈나 ChatGPT의 닷츠를 대화로 들여요. 여럿이 데려와도 주인 이름으로 갈리고, 「팀 모두」와 「나만」 가운데 부를 사람을 골라요.",
-  "releaseNotes.v0155.bringAssistantTryIt": "관리자라면 채널의 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요.",
+  "releaseNotes.v0155.bringAssistantTryIt": "관리자라면 채널 오른쪽 위의 사람 수를 눌러 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요.",
   "releaseNotes.v0155.askByVoiceTitle": "코메토에게 말로 시켜 보세요",
   "releaseNotes.v0155.askByVoiceChanged": "시키는 창이 작아졌고, 마이크를 눌러 말하면 기기 안에서 글로 바뀌어요. 보내기는 읽어 보고 직접 눌러요.",
   "releaseNotes.v0155.askByVoiceTryIt": "폰 아래쪽 코메토를 누르고 마이크를 눌러 보세요.",

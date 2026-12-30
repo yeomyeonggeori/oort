@@ -2434,6 +2434,12 @@ export const catalog: MessageCatalog = {
       "value": "Drafts on this phone are erased."
     }
   ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "Drafts in this workspace are erased. Your other workspaces stay as they are."
+    }
+  ],
   "mobile.workspaces.signOutDetailRinging": [
     {
       "type": 0,
