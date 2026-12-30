@@ -182,12 +182,17 @@ describe('BL-1 — 산문이 코드 상자가 되지 않는다', () => {
   });
 });
 
+// 짧은 이름은 글자를 이어 줄 사이에서 갈라지지 않는다.
+const kept = (name: string) => Array.from(name).join('\u2060');
+
 describe.each(SCHEMES)('%s — 본문 멘션 렌더 (시안 A)', (scheme, palette) => {
   const HIDDEN = {includeHiddenElements: true} as const;
   const expectedFaceSize = () => {
     const {fontScale} = Dimensions.get('window');
     return Math.round(CONV.mentionFace * (Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1));
   };
+
+  const expectedSeat = () => Math.round((CONV.mentionFaceSeat * expectedFaceSize()) / CONV.mentionFace);
 
   it('사람 · 에이전트(별칭 포함)를 바탕 없는 얼굴 + 이름으로 그리고 미매칭 핸들은 원문으로 둔다', () => {
     const view = render(
@@ -209,7 +214,7 @@ describe.each(SCHEMES)('%s — 본문 멘션 렌더 (시안 A)', (scheme, palett
     expect(humanStyle.color).toBe(palette.accentText);
     expect(humanStyle.fontWeight).toBe('600');
     expect(humanStyle.backgroundColor).toBeUndefined();
-    expect(within(humanTag).getByText('김인턴')).toBeTruthy();
+    expect(within(humanTag).getByText(kept('김인턴'))).toBeTruthy();
     expect(within(humanTag).queryByText(/@/)).toBeNull();
     // 그림은 보조기술에서 숨고, 시각 상자는 글자 배율에 맞춘 명시적 크기를 갖는다.
     expect(within(humanTag).queryByTestId('avatar-human')).toBeNull();
@@ -218,7 +223,7 @@ describe.each(SCHEMES)('%s — 본문 멘션 렌더 (시안 A)', (scheme, palett
     expect(humanFace.props.pointerEvents).toBe('none');
     expect(StyleSheet.flatten(humanFace.props.style)).toMatchObject({
       width: faceSize + space.xs,
-      height: faceSize,
+      height: expectedSeat(),
     });
     expect(within(humanTag).getByTestId('avatar-human', HIDDEN)).toBeTruthy();
 
@@ -226,7 +231,7 @@ describe.each(SCHEMES)('%s — 본문 멘션 렌더 (시안 A)', (scheme, palett
     expect(agentStyle.color).toBe(palette.accentText);
     expect(agentStyle.fontWeight).toBe('600');
     expect(agentStyle.backgroundColor).toBeUndefined();
-    expect(within(agentTag).getByText('코메토')).toBeTruthy();
+    expect(within(agentTag).getByText(kept('코메토'))).toBeTruthy();
     expect(within(agentTag).queryByTestId('avatar-agent')).toBeNull();
     expect(within(agentTag).getByTestId('avatar-agent', HIDDEN)).toBeTruthy();
 
@@ -250,7 +255,7 @@ describe.each(SCHEMES)('%s — 본문 멘션 렌더 (시안 A)', (scheme, palett
     const other = screen.getByTestId('message-mention');
     const selfStyle = StyleSheet.flatten(self.props.style);
     const otherStyle = StyleSheet.flatten(other.props.style);
-    expect(within(self).getByText('한지후')).toBeTruthy();
+    expect(within(self).getByText(kept('한지후'))).toBeTruthy();
     expect(within(self).queryByText(/@/)).toBeNull();
     expect(within(self).getByTestId('avatar-human', HIDDEN)).toBeTruthy();
     expect(selfStyle.color).toBe(palette.accentText);
@@ -292,7 +297,7 @@ describe('본문 멘션 — 이름 변경 · 화면 낭독 · 별칭 누름', ()
         selfMemberId={SELF}
       />,
     );
-    expect(within(screen.getByTestId('message-mention')).getByText('김인턴')).toBeTruthy();
+    expect(within(screen.getByTestId('message-mention')).getByText(kept('김인턴'))).toBeTruthy();
 
     const renamed = makeDirectory([
       member({id: SELF, displayName: '한지후', handle: 'jihu'}),
@@ -306,8 +311,8 @@ describe('본문 멘션 — 이름 변경 · 화면 낭독 · 별칭 누름', ()
       />,
     );
     const tag = screen.getByTestId('message-mention');
-    expect(within(tag).getByText('김수석')).toBeTruthy();
-    expect(within(tag).queryByText('김인턴')).toBeNull();
+    expect(within(tag).getByText(kept('김수석'))).toBeTruthy();
+    expect(within(tag).queryByText(kept('김인턴'))).toBeNull();
   });
 
   it('화면 낭독은 장식 그림을 숨기고 이름만 남긴다', () => {
@@ -327,8 +332,8 @@ describe('본문 멘션 — 이름 변경 · 화면 낭독 · 별칭 누름', ()
     }
     expect(within(humanTag).queryByTestId('avatar-human')).toBeNull();
     expect(within(agentTag).queryByTestId('avatar-agent')).toBeNull();
-    expect(within(humanTag).getByText('김인턴')).toBeTruthy();
-    expect(within(agentTag).getByText('코메토')).toBeTruthy();
+    expect(within(humanTag).getByText(kept('김인턴'))).toBeTruthy();
+    expect(within(agentTag).getByText(kept('코메토'))).toBeTruthy();
   });
 
   it('별칭 태그도 누르면 해당 멤버의 프로필을 열고 길게 누르기는 그대로 전달한다', () => {

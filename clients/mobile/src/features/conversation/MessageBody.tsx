@@ -312,6 +312,9 @@ function paragraphProbeProps(
   };
 }
 
+/** 이보다 긴 이름은 큰 글자의 좁은 말풍선에서 한 줄을 넘을 수 있다. */
+const MENTION_KEEP_LETTERS = 8;
+
 /**
  * 보낸 글 안의 태그 한 조각 (시안 A): 바탕 없이 18pt 프로필 그림 + 이름.
  *
@@ -339,9 +342,13 @@ function MentionTag({
   const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
   const faceSize = Math.round(CONV.mentionFace * scale);
   const faceBoxWidth = faceSize + space.xs;
-  const faceOffset = Math.round(CONV.mentionFaceOffset * scale);
+  // 줄이 세는 높이는 글자의 키보다 낮다: 얼굴만큼 높으면 그 줄의 글자만 아래로 밀려 줄 사이가 들쭉날쭉해진다. 얼굴은 상자 밖으로 그려진다.
+  const boxHeight = Math.round(CONV.mentionFaceSeat * scale);
+  const faceTop = boxHeight - faceSize + Math.round(CONV.mentionFaceOffset * scale);
   const open = tap?.onOpen;
-  const label = target.name.replace(/ /g, '\u00A0');
+  // 한글은 글자 사이 어디서나 줄이 바뀐다. 짧은 이름은 글자를 이어 한 줄에 두고, 한 줄에 안 들 수 있는 긴 이름은 바뀌게 둔다.
+  const letters = Array.from(target.name.replace(/ /g, '\u00A0'));
+  const label = letters.join(letters.length <= MENTION_KEEP_LETTERS ? '\u2060' : '');
   const inkColor =
     ink && (ink.mine || contrast(palette.accentText, ink.bg) < BUBBLE_LINK_MIN_CONTRAST)
       ? {color: ink.fg}
@@ -372,18 +379,19 @@ function MentionTag({
           styles.mentionFaceBox,
           {
             width: faceBoxWidth,
-            height: faceSize,
-            transform: [{translateY: faceOffset}],
+            height: boxHeight,
           },
         ]}
         testID="message-mention-face">
-        <Avatar
-          directory={directory}
-          memberId={target.member.id}
-          size={faceSize}
-          squareRadius={faceSize / 4}
-          ground={ink ? 'surface' : 'muted'}
-        />
+        <View style={[styles.mentionFace, {top: faceTop}]}>
+          <Avatar
+            directory={directory}
+            memberId={target.member.id}
+            size={faceSize}
+            squareRadius={faceSize / 4}
+            ground={ink ? 'surface' : 'muted'}
+          />
+        </View>
       </View>
       {'\u2060'}
       <Text>{label}</Text>
@@ -1400,10 +1408,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     color: color.accentText,
     fontWeight: '600',
   },
-  mentionFaceBox: {
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
+  mentionFaceBox: {overflow: 'visible'},
+  mentionFace: {position: 'absolute', left: 0},
   // N-1: `#0b0d11` 은 토큰이 아니었고 **앱 배경보다 더 어두웠다**. 웹은 반대
   // 방향으로 한 단 **올린다**(`bg-surface-hover`) — 코드 상자는 파묻히는 것이
   // 아니라 떠 있는 것이다. 폰의 그 한 단이 `surface` 이고, 이 파일의 카드들이
