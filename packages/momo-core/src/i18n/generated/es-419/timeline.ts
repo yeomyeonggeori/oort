@@ -172,7 +172,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "Nadie respondió y la solicitud venció"
+              "value": "Nadie respondió y la solicitud para llamar a "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " venció"
             }
           ]
         },
@@ -180,7 +188,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "La solicitud venció"
+              "value": "La solicitud para llamar a "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " venció"
             }
           ]
         }
@@ -294,7 +310,11 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "Rechazaste la solicitud"
+              "value": "Rechazaste la solicitud para llamar a "
+            },
+            {
+              "type": 1,
+              "value": "agent"
             }
           ]
         },
@@ -306,7 +326,11 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " rechazó la solicitud"
+              "value": " rechazó la solicitud para llamar a "
+            },
+            {
+              "type": 1,
+              "value": "agent"
             }
           ]
         },
@@ -314,7 +338,11 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "La solicitud fue rechazada"
+              "value": "Se rechazó la solicitud para llamar a "
+            },
+            {
+              "type": 1,
+              "value": "agent"
             }
           ]
         }

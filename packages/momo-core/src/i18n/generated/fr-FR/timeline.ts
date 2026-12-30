@@ -172,7 +172,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "Sans réponse, la demande a expiré"
+              "value": "Sans réponse, la demande d’appel de "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " a expiré"
             }
           ]
         },
@@ -180,7 +188,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "La demande a expiré"
+              "value": "La demande d’appel de "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " a expiré"
             }
           ]
         }
@@ -294,7 +310,11 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "Vous avez refusé"
+              "value": "Vous avez refusé la demande d’appel de "
+            },
+            {
+              "type": 1,
+              "value": "agent"
             }
           ]
         },
@@ -306,7 +326,11 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " a refusé"
+              "value": " a refusé la demande d’appel de "
+            },
+            {
+              "type": 1,
+              "value": "agent"
             }
           ]
         },
@@ -314,7 +338,15 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "La demande a été refusée"
+              "value": "La demande d’appel de "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " a été refusée"
             }
           ]
         }

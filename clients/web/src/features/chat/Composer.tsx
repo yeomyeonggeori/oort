@@ -25,6 +25,7 @@ import type {
 } from "@momo/core/lib/api";
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
+import { isOthersPersonalAgent } from "@momo/core/features/agents/agentOwner";
 import { useIsMobileShell } from "@/app/shellNav";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import {
@@ -644,7 +645,8 @@ export function Composer({
   });
   // 머리의 점과 같은 읽기다. 첫 답을 기다리는 동안에는 칩을 세우지 않는다: 부를 때만 오는 비서에게 「연결 안 됨」이 잠깐 섰다 바뀐다.
   const dmRead = useAgentLiveness(dmAgent?.hostOnline === false ? dmAgent.id : null);
-  const contextHost = dmRead.loading
+  // 남의 「나만」 비서의 상태는 서버가 주인에게만 알려 준다. 모르는 것을 「연결 안 됨」으로 말하지 않는다.
+  const contextHost = dmRead.loading || (dmAgent !== null && isOthersPersonalAgent(dmAgent, session.member.id))
     ? null
     : composerContextHost(
         dmAgent,

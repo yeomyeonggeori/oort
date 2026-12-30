@@ -1058,6 +1058,7 @@ export const argumentSpecs = {
     "josa": "string"
   },
   "timeline.agentCall.expired": {
+    "agent": "string",
     "by": "string"
   },
   "timeline.agentCall.inboxQuestion": {
@@ -1075,6 +1076,7 @@ export const argumentSpecs = {
     "josa": "string"
   },
   "timeline.agentCall.rejected": {
+    "agent": "string",
     "name": "string",
     "who": "string"
   },
@@ -2677,12 +2679,12 @@ export interface MessageArgs {
   "timeline.agentCall.againLabel": { agent: string };
   "timeline.agentCall.asking": { agent: string; josa: string; name: string; who: string };
   "timeline.agentCall.cancelled": { agent: string; josa: string };
-  "timeline.agentCall.expired": { by: string };
+  "timeline.agentCall.expired": { agent: string; by: string };
   "timeline.agentCall.inboxQuestion": { agent: string; josa: string; name: string; who: string };
   "timeline.agentCall.notDeliveredAwaitingConsent": Record<string, never>;
   "timeline.agentCall.place": { name: string };
   "timeline.agentCall.question": { agent: string; josa: string };
-  "timeline.agentCall.rejected": { name: string; who: string };
+  "timeline.agentCall.rejected": { agent: string; name: string; who: string };
   "timeline.agentCall.scope": Record<string, never>;
   "timeline.agentCall.scopeAfterOnly": Record<string, never>;
   "timeline.agentCall.someAgent": Record<string, never>;

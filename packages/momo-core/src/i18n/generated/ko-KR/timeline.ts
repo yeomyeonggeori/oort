@@ -475,16 +475,24 @@ export const catalog: MessageCatalog = {
         "me": {
           "value": [
             {
+              "type": 1,
+              "value": "agent"
+            },
+            {
               "type": 0,
-              "value": "답이 없어 만료됐어요"
+              "value": " 부르기에 답이 없어 만료됐어요"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 1,
+              "value": "agent"
+            },
+            {
               "type": 0,
-              "value": "시간이 지나 만료됐어요"
+              "value": " 부르기가 시간이 지나 만료됐어요"
             }
           ]
         }
@@ -609,8 +617,12 @@ export const catalog: MessageCatalog = {
         "me": {
           "value": [
             {
+              "type": 1,
+              "value": "agent"
+            },
+            {
               "type": 0,
-              "value": "거부했어요"
+              "value": " 부르기를 거부했어요"
             }
           ]
         },
@@ -622,15 +634,27 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " 님이 거부했어요"
+              "value": " 님이 "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " 부르기를 거부했어요"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 1,
+              "value": "agent"
+            },
+            {
               "type": 0,
-              "value": "요청이 거부됐어요"
+              "value": " 부르기가 거부됐어요"
             }
           ]
         }

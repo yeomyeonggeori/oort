@@ -1,4 +1,4 @@
-import {agentNameParts} from '@momo/core/features/agents/agentOwner';
+import {agentNameParts, isOthersPersonalAgent} from '@momo/core/features/agents/agentOwner';
 import {removableDmAgents} from '@momo/core/features/agents/dmAdmission';
 import {dmSpeakerNoticeText} from '@momo/core/features/agents/dmAgents';
 import {ChannelAgentPicker} from './AgentAddDrop';
@@ -242,8 +242,21 @@ function Panel({
           <>
             {agents.map(agent => {
               const {name, handle} = nameOf(agent);
+              // 주인만 부르는 남의 비서는 1:1을 열어도 답하지 않는다. 길 대신 누구만 부르는지를 적는다.
+              const ownerOnly = isOthersPersonalAgent(agent, selfMemberId);
+              const said = ownerOnly && handle ? formatMessage('aiHub.labels.onlyOwnerNamed', {owner: handle}) : handle;
+              const who = (
+                <>
+                  <Avatar directory={directory} memberId={agent.id} size={DM_AGENTS.face} squareRadius={radius.pill} />
+                  <View style={styles.words}>
+                    <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.name}>{name}</Text>
+                    {said ? <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.handle}>{said}</Text> : null}
+                  </View>
+                </>
+              );
               return (
                 <View key={agent.id} style={styles.pair} testID={`dm-agents-row-${agent.handle}`}>
+                  {ownerOnly ? <View accessible style={styles.row}>{who}</View> : (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={formatMessage('hostedAgents.entry.dmAction', {agent: spokenName(agent), agentJosa: agentInviteJosa(agent.displayName)})}
@@ -251,17 +264,14 @@ function Panel({
                     onPress={() => void openDm(agent)}
                     style={({pressed}) => [styles.row, pressed && styles.pressed]}
                     testID={`dm-agents-open-${agent.handle}`}>
-                    <Avatar directory={directory} memberId={agent.id} size={DM_AGENTS.face} squareRadius={radius.pill} />
-                    <View style={styles.words}>
-                      <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.name}>{name}</Text>
-                      {handle ? <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} numberOfLines={1} style={styles.handle}>{handle}</Text> : null}
-                    </View>
+                    {who}
                     {opening === agent.id ? (
                       <ActivityIndicator color={palette.accentText} size="small" />
                     ) : (
                       <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={styles.openDm}>{formatMessage('chat.dmAgents.openDm')}</Text>
                     )}
                   </Pressable>
+                  )}
                   {removable.some(other => uuidEq(other.id, agent.id)) ? (
                     <Pressable
                       accessibilityRole="button"

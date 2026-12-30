@@ -90,7 +90,7 @@ describe("표의 여덟 칸", () => {
 
   it("거부: 누가 했는지만 말하고 「다시 요청」이 없다", () => {
     const no = card({ status: "rejected" });
-    expect([says(CALLER, [no]), says(ASKED, [no])]).toEqual([["윤서 님이 거부했어요"], ["거부했어요"]]);
+    expect([says(CALLER, [no]), says(ASKED, [no])]).toEqual([["윤서 님이 코메토 부르기를 거부했어요"], ["코메토 부르기를 거부했어요"]]);
     expect(views(CALLER, [no])[0]?.again).toBeUndefined();
     expect(views(ASKED, [no])[0]?.again).toBeUndefined();
   });
@@ -98,15 +98,15 @@ describe("표의 여덟 칸", () => {
   it("만료: 「다시 요청」은 부른 사람에게만 있다. 서버가 아직 못 닫은 카드도 시각이 지나면 만료다", () => {
     for (const [late, nowMs] of [[card({ status: "expired" }), NOW], [card(), NOW + DAY]] as const) {
       const [caller] = views(CALLER, [late], { nowMs });
-      expect([plain(caller), caller?.again]).toEqual(["답이 없어 만료됐어요", "adm-1"]);
+      expect([plain(caller), caller?.again]).toEqual(["코메토 부르기에 답이 없어 만료됐어요", "adm-1"]);
       const [asked] = views(ASKED, [late], { nowMs });
-      expect([plain(asked), asked?.again, asked?.approvalId]).toEqual(["시간이 지나 만료됐어요", undefined, undefined]);
+      expect([plain(asked), asked?.again, asked?.approvalId]).toEqual(["코메토 부르기가 시간이 지나 만료됐어요", undefined, undefined]);
     }
   });
 
   it("다시 요청하는 길이 없는 옛 서버에서는 만료돼도 글뿐이고, 에이전트는 핸들로 찾는다", () => {
     const [caller] = views(CALLER, [card({ status: "expired", old: true })]);
-    expect([plain(caller), caller?.again]).toEqual(["답이 없어 만료됐어요", undefined]);
+    expect([plain(caller), caller?.again]).toEqual(["코메토 부르기에 답이 없어 만료됐어요", undefined]);
     expect(views(ASKED, [card({ old: true })])[0]).toMatchObject({ state: "asking", agent: { id: COM } });
   });
 
@@ -120,7 +120,7 @@ describe("이름과 사람 수", () => {
     const people = PEOPLE.filter((m) => m.id !== ASKED && m.id !== CALLER).concat(member(ASKED, " ", "blank"));
     expect(says(CALLER, [card()], { people })).toEqual(["코메토를 불렀어요 · 승인을 기다려요"]);
     expect(says(ASKED, [card()], { people })).toEqual(["누군가 코메토를 부르고 싶어 해요"]);
-    expect(says(CALLER, [card({ status: "rejected" })], { people })).toEqual(["요청이 거부됐어요"]);
+    expect(says(CALLER, [card({ status: "rejected" })], { people })).toEqual(["코메토 부르기가 거부됐어요"]);
   });
 
   it("에이전트가 이름을 바꾸면 지금 이름으로, 조사도 그 이름에 맞춘다. 명부에 없으면 카드에 적힌 이름이다", () => {
@@ -141,7 +141,7 @@ describe("이름과 사람 수", () => {
     const half = [card({ status: "approved" }), card({ target: THIRD })];
     expect(says(CALLER, half)).toEqual(["코메토를 불렀어요 · 문태경 님의 승인을 기다려요"]);
     expect(says(ASKED, half)).toEqual(["코메토를 부르는 중이에요 · 문태경 님의 승인을 기다려요"]);
-    expect(says(THIRD, [card({ status: "rejected" }), card({ target: THIRD, status: "cancelled" })])).toEqual(["윤서 님이 거부했어요"]);
+    expect(says(THIRD, [card({ status: "rejected" }), card({ target: THIRD, status: "cancelled" })])).toEqual(["윤서 님이 코메토 부르기를 거부했어요"]);
   });
 
   it("에이전트 둘을 부르면 줄도 둘이다", () => {
@@ -237,7 +237,7 @@ describe("한 부름은 한 줄이다: 글 없이 불렀다는 줄", () => {
 it("방금 낸 결정은 서버가 카드를 고쳐 주기 전에도 줄에 보인다", () => {
   const wait = [card()];
   expect(says(ASKED, wait, { decided: () => "approved" })).toEqual(["코메토가 들어왔어요"]);
-  expect(says(ASKED, wait, { decided: () => "rejected" })).toEqual(["거부했어요"]);
+  expect(says(ASKED, wait, { decided: () => "rejected" })).toEqual(["코메토 부르기를 거부했어요"]);
   const group = [card(), card({ target: THIRD })];
   const mine = String(group[0]!.props?.approval_id);
   expect(says(ASKED, group, { decided: (approval) => (approval === mine ? "approved" : undefined) })).toEqual(["코메토를 부르는 중이에요 · 문태경 님의 승인을 기다려요"]);

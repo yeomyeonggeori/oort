@@ -151,7 +151,7 @@ describe("부르는 요청은 가운데의 줄이다", () => {
   });
 
   it("거부 뒤: 한 줄이고 누구에게도 「다시 요청」이 없다", () => {
-    for (const [viewer, said] of [[CALLER, "윤서 님이 거부했어요"], [ASKED, "거부했어요"]] as const) {
+    for (const [viewer, said] of [[CALLER, "윤서 님이 코메토 부르기를 거부했어요"], [ASKED, "코메토 부르기를 거부했어요"]] as const) {
       draw(viewer, [row({}), card({ status: "rejected" })]);
       expect(text()).toBe(said);
       expect(within(lines()[0]!).queryAllByRole("button")).toHaveLength(0);
@@ -194,7 +194,7 @@ describe("부르는 요청은 가운데의 줄이다", () => {
 describe("다시 요청", () => {
   it("만료되면 부른 사람만 같은 줄에서 다시 요청하고, 보낸 뒤에는 단추가 물러난다", async () => {
     draw(CALLER, [row({}), card({ status: "expired" })]);
-    expect(text()).toBe("답이 없어 만료됐어요");
+    expect(text()).toBe("코메토 부르기에 답이 없어 만료됐어요");
     const again = screen.getByTestId("agent-call-again");
     expect(again.textContent).toBe("다시 요청");
     answer = () => new Response(JSON.stringify({ status: "waiting", created: true, agentMemberId: COM, request: null }), { status: 201 });
@@ -205,13 +205,13 @@ describe("다시 요청", () => {
     noBox();
     cleanup();
     draw(ASKED, [row({}), card({ status: "expired" })]);
-    expect(text()).toBe("시간이 지나 만료됐어요");
+    expect(text()).toBe("코메토 부르기가 시간이 지나 만료됐어요");
     expect(within(lines()[0]!).queryAllByRole("button")).toHaveLength(0);
   });
 
   it("그 길이 없는 옛 서버에서는 단추가 서지 않는다", () => {
     draw(CALLER, [row({}), card({ status: "expired", admission: null })]);
-    expect(text()).toBe("답이 없어 만료됐어요");
+    expect(text()).toBe("코메토 부르기에 답이 없어 만료됐어요");
     expect(screen.queryByTestId("agent-call-again")).toBeNull();
   });
 

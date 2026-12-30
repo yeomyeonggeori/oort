@@ -98,6 +98,7 @@ import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
 import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote, HeadInfoButton } from "@/features/chat/ChannelHead";
 import { DmAgentsButton, type DmAgentsDoor } from "@/features/chat/DmAgentsPanel";
+import { useDmDeliveryHint } from "@/features/chat/useDmDeliveryHint";
 import { seedComposerMention } from "@/features/chat/draftStore";
 import { canAddChannelAgent, channelAgents } from "@momo/core/features/agents/channelAgents";
 import { canAddDmAgent, dmAgentPicks } from "@momo/core/features/agents/dmAgents";
@@ -423,6 +424,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const dmAgent = channel
     ? dmAutoReplyAgent(channel, directory, session.member.id)
     : null;
+  // 답하지 않을 때의 까닭은 입력칸이 말한다. 빈 대화는 그때 첫 일을 권하지 않는다.
+  const peerSilent = useDmDeliveryHint({ workspaceId, channelId: channelId ?? "", directory, dmAgent }) !== null;
   // 에이전트의 답이 대화에 바로 서는 곳인가(#8097). 목록과 입력칸 위 줄이 같은 값을 읽는다: 갈리면 부른 글 아래도 입력칸 위도 말하지 않는 일이 생긴다.
   const answersInTalk = dmAnswersInTalk(channel, directory);
 
@@ -2177,6 +2180,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               peer={peer}
               introFace={headFace}
               peerOnlyMine={peerOnlyMine}
+              peerSilent={peerSilent}
               dmGroup={dmGroup}
               answersInTalk={answersInTalk}
               reachedStart={timeline.reachedStart}

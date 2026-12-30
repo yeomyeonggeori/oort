@@ -187,6 +187,19 @@ describe("buildChannelIntro", () => {
     expect(intro.body).toContain(DM_DETAIL);
   });
 
+  it("답하지 않을 에이전트와의 빈 대화는 첫 일도 첫 메시지도 권하지 않는다", () => {
+    const intro = buildChannelIntro({
+      kind: "dm",
+      name: "김인턴",
+      peer: { displayName: "김인턴", kind: "agent" },
+      peerSilent: true,
+      canAddMember: false,
+      empty: true,
+    });
+    expect(intro.body).toBe(`${DM_INTRO_STARTED}\n\n${DM_DETAIL}`);
+    expect(intro.actions).toEqual([]);
+  });
+
   it("drops first-message copy on a non-empty DM and keeps the contract", () => {
     const intro = buildChannelIntro({
       kind: "dm",

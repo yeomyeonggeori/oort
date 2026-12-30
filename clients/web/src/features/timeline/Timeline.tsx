@@ -351,6 +351,7 @@ export function Timeline({
   peer,
   introFace = peer,
   peerOnlyMine = false,
+  peerSilent = false,
   dmGroup,
   answersInTalk = false,
   lastReadSeq,
@@ -452,6 +453,8 @@ export function Timeline({
   introFace?: RosterMember | null;
   /** 상대가 내 개인 에이전트다(#8124). 소개 문구가 「나만 부를 수 있어요」를 말한다. */
   peerOnlyMine?: boolean;
+  /** 상대 에이전트가 이 대화에는 답하지 않는가(`useDmDeliveryHint`). */
+  peerSilent?: boolean;
   /** 셋 이상 DM의 참여자 사실(ADR-0217). 소개 문구가 「둘만 봅니다」라 말하지 않게 한다. 1:1이면 비운다. */
   dmGroup?: DmGroupFacts | null;
   /** 에이전트의 답이 대화에 바로 서는 곳이다(코어 `dmAnswersInTalk`, #8097). 입력칸 위 줄(`ComposerActivityRail`의 `alone`)도 같은 값을 받아야 한다. */
@@ -654,6 +657,7 @@ export function Timeline({
         topic: channelTopic,
         peer: peer ?? null,
         peerOnlyMine,
+        peerSilent,
         dmGroup:
           groupCount === undefined
             ? null
@@ -670,6 +674,7 @@ export function Timeline({
       channelTopic,
       peer,
       peerOnlyMine,
+      peerSilent,
       groupCount,
       groupAgents,
       canAddMember,

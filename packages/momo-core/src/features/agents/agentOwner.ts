@@ -58,6 +58,15 @@ export function agentOwnerBadge(
   return owner !== null ? `${owner} · ${onlyMeLabel}` : onlyMeLabel;
 }
 
+/** 남의 「나만」 에이전트인가. 보는 사람이 불러도 답하지 않는다. 주인을 모르면 그렇다고 하지 않는다. */
+export function isOthersPersonalAgent(
+  agent: Pick<RosterMember, "classification" | "classificationStatus" | "ownerHumanId" | "owner">,
+  viewerId: string | null | undefined
+): boolean {
+  const ownerId = agent.ownerHumanId ?? agent.owner?.id;
+  return isPersonalClassifiedAgent(agent) && viewerId != null && ownerId != null && !uuidEq(ownerId, viewerId);
+}
+
 /**
  * 에이전트의 이름과, 그 곁의 둘째 줄. 주인이 있으면 주인의 이름(내 개인 에이전트는 「○○ · 나만」)이다. 핸들은 이름이 같은 둘을
  * 주인으로도 가를 수 없을 때에만 선다: 좁은 판에서는 앞의 것이 남고 뒤의 것이 잘린다.

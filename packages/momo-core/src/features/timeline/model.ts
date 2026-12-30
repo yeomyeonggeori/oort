@@ -124,7 +124,9 @@ export function emptyChannelCopy(
   peer: Pick<RosterMember, "displayName" | "kind"> | null,
   group?: DmGroupFacts | null,
   /** 이 DM의 상대가 내 개인 에이전트다. 목록에는 달지 않는 「나만」을 여기서 한 번 말한다(#8124). */
-  onlyMe = false
+  onlyMe = false,
+  /** 상대 에이전트가 이 대화에는 답하지 않는다. 첫 일을 권하지 않는다: 까닭은 입력칸이 말한다. */
+  silent = false
 ): EmptyChannelCopy {
   const writeAction: EmptyChannelAction = { kind: "write", label: formatMessage(EMPTY_WRITE_ACTION_KEY) };
   const addMemberAction: EmptyChannelAction = {
@@ -169,12 +171,14 @@ export function emptyChannelCopy(
   }
   return {
     surface: "dm",
-    headline: formatMessage(
-      peer.kind === "agent"
-        ? "timeline.emptyChannel.dmAgentHeadline"
-        : "timeline.emptyChannel.dmPeerHeadline",
-      { name: peer.displayName }
-    ),
+    headline: silent
+      ? formatMessage("timeline.channelIntro.dmStarted")
+      : formatMessage(
+          peer.kind === "agent"
+            ? "timeline.emptyChannel.dmAgentHeadline"
+            : "timeline.emptyChannel.dmPeerHeadline",
+          { name: peer.displayName }
+        ),
     detail,
     primary: writeAction,
     secondary: null,

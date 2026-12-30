@@ -102,10 +102,10 @@ it('허락할 사람만 거부 · 승인을 받고, 두 단추는 44다. 누르�
 });
 
 it.each([
-  ['거부 · 부른 사람', CALLER, {status: 'rejected'}, '윤서 님이 거부했어요'],
-  ['거부 · 허락한 사람', ASKED, {status: 'rejected'}, '거부했어요'],
-  ['만료 · 허락할 사람', ASKED, {status: 'expired'}, '시간이 지나 만료됐어요'],
-  ['만료 · 부른 사람 · 다시 요청할 길이 없는 옛 서버', CALLER, {status: 'expired', admission: null}, '답이 없어 만료됐어요'],
+  ['거부 · 부른 사람', CALLER, {status: 'rejected'}, '윤서 님이 코메토 부르기를 거부했어요'],
+  ['거부 · 허락한 사람', ASKED, {status: 'rejected'}, '코메토 부르기를 거부했어요'],
+  ['만료 · 허락할 사람', ASKED, {status: 'expired'}, '코메토 부르기가 시간이 지나 만료됐어요'],
+  ['만료 · 부른 사람 · 다시 요청할 길이 없는 옛 서버', CALLER, {status: 'expired', admission: null}, '코메토 부르기에 답이 없어 만료됐어요'],
 ])('끝난 줄에는 누를 것이 없다: %s', (_when, viewer, over, words) => {
   draw(viewer, [row(), card(over)]);
   expect(said()).toEqual([words]);
@@ -116,7 +116,7 @@ it.each([
 it('만료되면 부른 사람만 같은 줄에서 44의 「다시 요청」을 누르고, 보낸 뒤에는 단추가 물러난다', async () => {
   again.mockResolvedValue({} as never);
   draw(CALLER, [row(), card({status: 'expired'})]);
-  expect(said()).toEqual(['답이 없어 만료됐어요']);
+  expect(said()).toEqual(['코메토 부르기에 답이 없어 만료됐어요']);
   const button = screen.getByTestId('agent-call-again');
   expect(Number(flat(button).minHeight)).toBeGreaterThanOrEqual(44);
   await act(async () => {

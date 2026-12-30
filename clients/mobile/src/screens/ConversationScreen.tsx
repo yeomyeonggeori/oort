@@ -2979,6 +2979,7 @@ export default function ConversationScreen({
               requestThoughts={dmAgent !== null}
               peer={peer}
               peerOnlyMine={peerOnlyMine}
+              peerSilent={dmHint !== null}
               dmGroup={dmGroup}
               lastReadSeq={boundary?.lastReadSeq ?? null}
               unreadCount={boundary?.unreadCount ?? 0}

@@ -623,6 +623,7 @@ function AgentInvitePanel({
                         type="button"
                         size="sm"
                         variant="ghost"
+                        className="tap-target"
                         aria-label={formatMessage("hostedAgents.invite.channelChangeAria")}
                         data-testid="agent-invite-channel-change"
                       >
@@ -667,6 +668,7 @@ function AgentInvitePanel({
                         type="button"
                         size="sm"
                         variant="ghost"
+                        className="tap-target"
                         aria-label={formatMessage("hostedAgents.invite.accessChangeAria")}
                         data-testid="agent-invite-access-change"
                       >

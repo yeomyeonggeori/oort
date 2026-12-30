@@ -176,15 +176,27 @@ export const catalog: MessageCatalog = {
           "value": [
             {
               "type": 0,
-              "value": "返事がなく、期限が切れました"
+              "value": "返事がなく、"
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " を呼ぶリクエストの期限が切れました"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 1,
+              "value": "agent"
+            },
+            {
               "type": 0,
-              "value": "時間が過ぎ、期限が切れました"
+              "value": " を呼ぶリクエストの期限が切れました"
             }
           ]
         }
@@ -289,8 +301,12 @@ export const catalog: MessageCatalog = {
         "me": {
           "value": [
             {
+              "type": 1,
+              "value": "agent"
+            },
+            {
               "type": 0,
-              "value": "拒否しました"
+              "value": " を呼ぶリクエストを拒否しました"
             }
           ]
         },
@@ -302,15 +318,27 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " さんが拒否しました"
+              "value": " さんが "
+            },
+            {
+              "type": 1,
+              "value": "agent"
+            },
+            {
+              "type": 0,
+              "value": " を呼ぶリクエストを拒否しました"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 1,
+              "value": "agent"
+            },
+            {
               "type": 0,
-              "value": "リクエストは拒否されました"
+              "value": " を呼ぶリクエストは拒否されました"
             }
           ]
         }

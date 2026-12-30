@@ -231,7 +231,7 @@ export function dmComposerHint(
   state: AgentDmDeliveryState,
   names: { agentSubject: string; agentName: string; ownerName: string | null }
 ): string | null {
-  const owner = names.ownerName === null ? "소유자" : `${names.ownerName}님`;
+  const owner = names.ownerName === null ? "소유자" : `${names.ownerName} 님`;
   switch (state) {
     case "not_hosted":
     case "open":

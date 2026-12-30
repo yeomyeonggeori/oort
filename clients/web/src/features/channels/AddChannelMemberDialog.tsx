@@ -164,7 +164,7 @@ function CandidateRow({
           <Button
             size="sm"
             variant="secondary"
-            className="shrink-0"
+            className="tap-target shrink-0"
             disabled={offline || seatLine === "loading"}
             aria-busy={pending || undefined}
             aria-label={formatMessage("channels.memberAdd.addAria", {

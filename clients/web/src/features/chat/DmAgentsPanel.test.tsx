@@ -241,6 +241,21 @@ describe("판에 서는 것", () => {
     expect(all("agent-pick")[2]!.querySelector("button")!.getAttribute("aria-label")).toContain("정하윤");
   });
 
+  it("주인만 부르는 남의 비서는 1:1로 이끌지 않고 누구만 부르는지 적는다. 주인에게는 길이 그대로다", async () => {
+    const mine = { kind: "agent", brain: "external", executionPlace: "external_connection", classification: "personal" } as const;
+    const roster = makeDirectory([
+      person(ME, "정하윤"), person(YUN, "윤서"),
+      person(COM, "윤서의 뮤즈", { ...mine, ownerHumanId: YUN }), person(DOT, "내 뮤즈", { ...mine, ownerHumanId: ME }),
+    ]);
+    await show(DUO, [], { roster });
+    await open();
+    const line = (id: string) => all("dm-agents-row").find((row) => row.dataset.memberId === id)!;
+    const theirs = line(COM).querySelector(".agents-panel-row")!;
+    expect([theirs.tagName, theirs.lastElementChild?.textContent]).toEqual(["DIV", "윤서의 뮤즈윤서 님만"]);
+    expect(line(COM).textContent).not.toContain("1:1 열기");
+    expect(line(DOT).textContent).toContain("1:1 열기");
+  });
+
   it("「1:1 열기」는 그 에이전트와의 대화로 간다", async () => {
     await show(DUO);
     await open();
