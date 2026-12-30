@@ -1,4 +1,4 @@
-import { HOSTED_SEAT_REQUEST_CARD_SOURCE } from "@momo/core/features/hostedAgents/seatRequestCard";
+import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -56,7 +56,7 @@ export function ApprovalsLiveSync() {
     (event: MessageNewEvent) => {
       if (event.payload.type === "approval_request") refresh();
       // A channel frame is only a refresh signal. Eligibility comes from the inbox.
-      if (event.payload.type === "system" && event.payload.props?.source === HOSTED_SEAT_REQUEST_CARD_SOURCE) {
+      if (hostedSeatRequestCard(event.payload) !== null) {
         if (seatTimer.current !== null) clearTimeout(seatTimer.current);
         seatTimer.current = setTimeout(() => {
           seatTimer.current = null;

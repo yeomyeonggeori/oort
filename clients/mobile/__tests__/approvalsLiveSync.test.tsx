@@ -270,7 +270,11 @@ describe('승인 원장이 제때 바뀐다 (#5125)', () => {
     await homeIsOpen();
     const invalidate = jest.spyOn(queryClient!, 'invalidateQueries');
     const frame = messageFrame('system');
-    await deliver({...frame, type: 'message.edited', payload: {...frame.payload, props: {source: 'server.hosted_seat_request.v1'}}});
+    await deliver({...frame, type: 'message.edited', payload: {...frame.payload, props: {
+      source: 'server.hosted_seat_request.v1', has_guests: false, status: 'approved',
+      seat_request_id: '00000000-0000-4000-8000-000000000501', connection_id: '00000000-0000-4000-8000-000000000505',
+      agent_member_id: '00000000-0000-4000-8000-000000000503', requested_by_member_id: '00000000-0000-4000-8000-000000000502',
+    }}});
     expect(invalidate).toHaveBeenCalledWith({queryKey: ['projects', WS, 'confirmations']});
   });
 

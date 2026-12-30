@@ -1,4 +1,4 @@
-import {HOSTED_SEAT_REQUEST_CARD_SOURCE} from '@momo/core/features/hostedAgents/seatRequestCard';
+import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
 import {projectQueryKeys} from '@momo/core/features/projects/api';
 import {useQueryClient} from '@tanstack/react-query';
 import {agentSubscriptionPairs} from '@momo/core/features/agents/agentRail';
@@ -86,7 +86,7 @@ export function ApprovalsLiveSync(): null {
         // 재접속 때 놓친 프레임이 있을 수 있다: 한 번 다시 읽는다.
         onSubscribed: refresh,
         onMessage: event => {
-          if (event.payload.type === 'system' && event.payload.props?.source === HOSTED_SEAT_REQUEST_CARD_SOURCE) {
+          if (hostedSeatRequestCard(event.payload) !== null) {
             if (seatTimer !== null) clearTimeout(seatTimer);
             seatTimer = setTimeout(() => {
               seatTimer = null;

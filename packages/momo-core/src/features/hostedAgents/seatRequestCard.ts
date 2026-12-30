@@ -32,7 +32,7 @@ function uuidField(props: unknown, key: string): string | null {
 }
 
 export function hostedSeatRequestCard(
-  message: Pick<Message, "type" | "props">
+  message: { type: string; props?: Message["props"] | undefined }
 ): HostedSeatRequestCard | null {
   if (message.type !== "system") return null;
   const props = message.props;
