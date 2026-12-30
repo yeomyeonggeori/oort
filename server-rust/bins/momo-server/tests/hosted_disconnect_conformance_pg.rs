@@ -3091,8 +3091,8 @@ fn expression_register_args(name: &str) -> Value {
 }
 
 /// With every runtime gate that opens [`CONDITIONAL_HOSTED_TOOLS`] turned on (picture upload,
-/// free reactions, `oort_expression_register` scope + grant + workspace/server settings, and the
-/// wake door):
+/// free reactions, `oort_expression_register` scope + grant + workspace/server settings, the
+/// wake door, and the Messenger Map):
 /// 1. before disconnect, every conditional tool is listed and accepts a real call;
 /// 2. after disconnect, none is listed and every call is refused with 401 (no row written),
 ///    while an active sibling connection on the same server still sees the full catalog and can
@@ -3114,12 +3114,14 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
     let mut enable_reactions = false;
     let mut enable_expression_register = false;
     let mut enable_wake = false;
+    let mut enable_map = false;
     for &(_, gate) in &CONDITIONAL_HOSTED_TOOLS {
         match gate {
             ConditionalHostedToolGate::PictureUpload => enable_pictures = true,
             ConditionalHostedToolGate::AgentReactionsFree => enable_reactions = true,
             ConditionalHostedToolGate::ExpressionRegister => enable_expression_register = true,
             ConditionalHostedToolGate::WakeAddress => enable_wake = true,
+            ConditionalHostedToolGate::MessengerMap => enable_map = true,
         }
     }
     if enable_expression_register {
@@ -3178,6 +3180,10 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
     let base = start_server_with(app, |mut state| {
         if enable_wake {
             state = state.with_agent_wake(wake_pool, None);
+        }
+        if enable_map {
+            use momo_workspace_actions::messenger_map_switches::MapSettings;
+            state = state.with_messenger_map(MapSettings::on_with(&[]));
         }
         if enable_pictures {
             state = state
@@ -3271,6 +3277,8 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
         momo_mcp::TOOL_EXPRESSION_NAMES => json!({"handle": handle}),
         momo_mcp::TOOL_EXPRESSION_REGISTER => expression_register_args(expression_name),
         momo_mcp::TOOL_WAKE_SETUP => json!({}),
+        momo_mcp::TOOL_MAP_SEARCH => json!({"handle": handle, "query": "답글"}),
+        momo_mcp::TOOL_MAP_READ => json!({"handle": handle, "path": "help/reply"}),
         other => {
             panic!("add a pre/post-disconnect call fixture for conditional hosted tool {other}")
         }
@@ -3328,6 +3336,9 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
             momo_mcp::TOOL_WAKE_SETUP => {
                 let path = structured(&body)["wakePath"].as_str().expect("wakePath");
                 wake_address = format!("{base}{path}");
+            }
+            momo_mcp::TOOL_MAP_SEARCH | momo_mcp::TOOL_MAP_READ => {
+                assert_eq!(structured(&body)["status"], json!("ok"), "{tool}: {body}");
             }
             other => panic!("add a success assertion for conditional hosted tool {other}"),
         }

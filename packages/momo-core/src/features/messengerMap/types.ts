@@ -5,13 +5,18 @@
 // consumers (지2). No UI, no platform APIs, no hardcoded product copy.
 // =============================================================================
 
-export type MessengerMapCategory = "commands" | "settings" | "tools" | "screens";
+import type { MessengerMapSwitch } from "./switches";
+
+export type MessengerMapCategory = "commands" | "settings" | "tools" | "screens" | "help" | "news";
 
 export const MESSENGER_MAP_CATEGORY_ORDER: readonly MessengerMapCategory[] = [
   "commands",
   "settings",
   "tools",
   "screens",
+  // ADR-0230 증보 2026-12-30 (#8097): 도움말과 새 소식.
+  "help",
+  "news",
 ];
 
 export type MessengerMapStatus = "live" | "reserved" | "unavailable";
@@ -163,7 +168,46 @@ export interface ScreenDetails {
   readonly legacyAliases: readonly string[];
 }
 
+/** 도움말 한 항목의 한 언어 글. 단추와 화면의 이름은 이미 그 언어의 사전에서 읽어 넣은 것이다. */
+export interface HelpTopicText {
+  readonly title: string;
+  readonly what: string;
+  /** `null`: 그 기기에서는 할 수 없다. */
+  readonly desktop: string | null;
+  readonly phone: string | null;
+}
+
+export interface HelpTopicDetails {
+  readonly origin: "help_topic";
+  readonly ko: HelpTopicText;
+  readonly en: HelpTopicText;
+  /** 사람이 쓰는 말. 물음 안에 들어 있으면 맞는다(찾기 전용, 읽은 글에는 나오지 않는다). */
+  readonly aliases: readonly string[];
+  readonly evidence: readonly string[];
+  readonly related: readonly string[];
+  readonly requires: readonly MessengerMapSwitch[];
+}
+
+export interface ReleaseNewsItem {
+  readonly title: string;
+  readonly changed: string;
+  readonly tryIt: string;
+  readonly surfaces: readonly string[];
+  readonly requires: readonly MessengerMapSwitch[];
+}
+
+export interface ReleaseNewsDetails {
+  readonly origin: "release_note";
+  /** 새 소식을 묻는 말. 찾기 전용이고 읽은 글에는 나오지 않는다. */
+  readonly aliases: readonly string[];
+  readonly version: string;
+  readonly releasedOn: string;
+  readonly items: readonly ReleaseNewsItem[];
+}
+
 export type MessengerMapEntryDetails =
+  | HelpTopicDetails
+  | ReleaseNewsDetails
   | ClientCommandDetails
   | WorkspaceActionDetails
   | CustomizeSettingDetails
@@ -346,7 +390,28 @@ export interface ExtractedScreen {
   readonly sources: readonly MessengerMapSourceRef[];
 }
 
+export interface ExtractedHelpTopic {
+  readonly id: string;
+  readonly ko: HelpTopicText;
+  readonly en: HelpTopicText;
+  readonly aliases: readonly string[];
+  readonly evidence: readonly string[];
+  readonly related: readonly string[];
+  readonly requires: readonly MessengerMapSwitch[];
+  readonly source: MessengerMapSourceRef;
+}
+
+export interface ExtractedReleaseNote {
+  readonly version: string;
+  readonly releasedOn: string;
+  readonly title: string;
+  readonly items: readonly ReleaseNewsItem[];
+  readonly source: MessengerMapSourceRef;
+}
+
 export interface ExtractedRegistries {
+  readonly helpTopics: readonly ExtractedHelpTopic[];
+  readonly releaseNotes: readonly ExtractedReleaseNote[];
   readonly registries: readonly MessengerMapRegistryRef[];
   readonly clientCommands: readonly ExtractedClientCommand[];
   readonly workspaceActions: readonly ExtractedWorkspaceAction[];
@@ -380,7 +445,9 @@ export type MessengerMapValidationCode =
   | "live_marked_unavailable"
   | "tools_present_without_matrix"
   | "unverified_tool_entry"
-  | "approval_condition_missing";
+  | "approval_condition_missing"
+  | "help_related_path_missing"
+  | "unknown_switch";
 
 export interface MessengerMapValidationIssue {
   readonly code: MessengerMapValidationCode;
