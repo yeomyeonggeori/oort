@@ -37,11 +37,11 @@ WEB_STAGE_FROM = "${OORT_IMAGE}"
 WEB_STAGE_NAME = "web"
 WEB_SRC = "/opt/momo/web"
 WEB_DEST = "/srv/web"
-# Last published pin before v0.1.54 (= v0.1.53).
+# Last published pin before v0.1.55 (= v0.1.54).
 # Mutations must use this exact previous digest so the proof is a real drift,
 # not a no-op rewrite of the current pin. Move it forward with every release bump.
 PREVIOUS_APP_DIGEST = (
-    "sha256:879b120548c8494e0a35c9175f6483bf18689e1789b2726cb31aae3044c9f5c9"
+    "sha256:4689cd3c391185de0548df0cf3496ef07a4fb8be979590824625c52c914ed10d"
 )
 
 

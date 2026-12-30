@@ -1,6 +1,7 @@
 # ADR-0134: 요청 단위 모델·effort 라우팅 + auto 정책
 
 - Status: **Accepted** (2026-07-26, 성재 — "둘다 승인할게". 초안 Fable 2026-07-26). 증보 2026-12-28(D3의 요청 층을 화면에서 뺌)
+- 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — D1·D3~4의 요청별 선택과 자동 선택도 앱 자료를 받을 모델과 목적지를 바꾸면 다시 동의를 받아요.
 - 관련: ADR-0131 D2(agent model_pref + 허용목록 게이트), ADR-0130(provider-불가지 gateway), 에이전트 경험 프로그램 AX-2, 레퍼런스 리서치 §2(`research/2026-07-25-reference-ux-survey.md`)
 
 ## Context
