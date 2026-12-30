@@ -1518,7 +1518,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantTryIt": [
     {
       "type": 0,
-      "value": "Si vous êtes administrateur, ouvrez « Ajouter des membres » dans un canal puis « Agents ». Le serveur doit l’activer."
+      "value": "Si vous êtes administrateur, cliquez sur le nombre de personnes en haut à droite d’un canal, ouvrez « Ajouter des membres » puis « Agents ». Le serveur doit l’activer."
     }
   ],
   "releaseNotes.v0155.conversationsLine1": [

@@ -21,6 +21,7 @@
   "mobile.workspaces.signOut": "Cerrar sesión en este teléfono",
   "mobile.workspaces.signOutAsk": "¿Cerrar sesión en {name}?",
   "mobile.workspaces.signOutDetail": "Se borran los borradores de este teléfono.",
+  "mobile.workspaces.signOutDetailOthersStay": "Se borran los borradores de este espacio de trabajo. Los demás siguen igual.",
   "mobile.workspaces.signOutDetailRinging": "Se borran los borradores de este teléfono y dejará de recibir notificaciones.",
   "mobile.workspaces.signOutLeft": "No se pudo conectar con el servidor. Es posible que este teléfono siga registrado allí para recibir notificaciones.",
   "mobile.workspaces.pushFrom": "Este teléfono solo recibe notificaciones de {name}",

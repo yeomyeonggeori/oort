@@ -136,6 +136,7 @@
   "mobile.workspaces.signOut": "Sign out on this phone",
   "mobile.workspaces.signOutAsk": "Sign out of {name}?",
   "mobile.workspaces.signOutDetail": "Drafts on this phone are erased.",
+  "mobile.workspaces.signOutDetailOthersStay": "Drafts in this workspace are erased. Your other workspaces stay as they are.",
   "mobile.workspaces.signOutDetailRinging": "Drafts on this phone are erased, and this phone stops getting notifications.",
   "mobile.workspaces.signOutLeft": "Couldn’t reach the server. This phone may still be registered there for notifications.",
   "mobile.workspaces.pushFrom": "This phone only gets notifications from {name}",

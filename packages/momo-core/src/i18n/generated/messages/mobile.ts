@@ -317,6 +317,7 @@ export const messageKeys = [
   "mobile.workspaces.signOut",
   "mobile.workspaces.signOutAsk",
   "mobile.workspaces.signOutDetail",
+  "mobile.workspaces.signOutDetailOthersStay",
   "mobile.workspaces.signOutDetailRinging",
   "mobile.workspaces.signOutLeft",
   "mobile.workspaces.slugRule",
@@ -776,6 +777,7 @@ export const argumentSpecs = {
     "name": "string"
   },
   "mobile.workspaces.signOutDetail": {},
+  "mobile.workspaces.signOutDetailOthersStay": {},
   "mobile.workspaces.signOutDetailRinging": {},
   "mobile.workspaces.signOutLeft": {},
   "mobile.workspaces.slugRule": {},
@@ -1108,6 +1110,7 @@ export interface MessageArgs {
   "mobile.workspaces.signOut": Record<string, never>;
   "mobile.workspaces.signOutAsk": { name: string };
   "mobile.workspaces.signOutDetail": Record<string, never>;
+  "mobile.workspaces.signOutDetailOthersStay": Record<string, never>;
   "mobile.workspaces.signOutDetailRinging": Record<string, never>;
   "mobile.workspaces.signOutLeft": Record<string, never>;
   "mobile.workspaces.slugRule": Record<string, never>;

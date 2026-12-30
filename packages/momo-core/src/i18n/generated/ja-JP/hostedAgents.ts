@@ -3580,6 +3580,92 @@ export const catalog: MessageCatalog = {
       "value": "受け取った作業の進み具合を知らせ、呼ばれた場所に答えを書きます。"
     }
   ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "機密チャンネルです。参加後もファイルは開けません。"
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "接続またはチャンネルの状態が変わり、追加できません。"
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "このリクエストを判断する権限がありません。"
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "すでに対応済みか取り下げられたか、表示できないリクエストです。"
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "このチャンネルで許可された範囲だけを読みます。"
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "過去の投稿もすべて読みます。"
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "受信トレイで判断する"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "チャンネルの過去の投稿は読みません。"
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "以降の投稿を読みます。"
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "呼び出した投稿とそのスレッドだけを読みます。"
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "応答がありません。リクエストの状態を確認してください。"
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "権限を確認できません。"
+    }
+  ],
   "hostedAgents.wizard.activationLead": [
     {
       "type": 0,

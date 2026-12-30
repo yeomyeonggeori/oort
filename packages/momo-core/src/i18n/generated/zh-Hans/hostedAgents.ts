@@ -3644,6 +3644,96 @@ export const catalog: MessageCatalog = {
       "value": "汇报所领任务的进度，并在呼叫它的地方回答。"
     }
   ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "这是机密频道。加入后也无法打开文件。"
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "连接或频道状态已更改，无法添加。"
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "你无权处理此请求。"
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "请求已处理、已撤回或你已无法查看。"
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "只能读取此频道允许的内容。"
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "可以读取所有历史消息。"
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "在收件箱中处理"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "无法读取频道的历史消息。"
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "可以读取自"
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "起的消息。"
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "只能读取呼叫它的消息及其讨论串。"
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "未收到响应。请查看请求状态。"
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "无法确认权限。"
+    }
+  ],
   "hostedAgents.wizard.activationLead": [
     {
       "type": 0,

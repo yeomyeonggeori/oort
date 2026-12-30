@@ -21,6 +21,7 @@
   "mobile.workspaces.signOut": "在此手机上退出登录",
   "mobile.workspaces.signOutAsk": "要从{name}退出登录吗？",
   "mobile.workspaces.signOutDetail": "此手机上未发送的草稿会被删除。",
+  "mobile.workspaces.signOutDetailOthersStay": "此工作区未发送的草稿会被删除。其他工作区保持不变。",
   "mobile.workspaces.signOutDetailRinging": "此手机上未发送的草稿会被删除，此手机也不再收到通知。",
   "mobile.workspaces.signOutLeft": "无法连接服务器。此手机的通知注册可能仍保留在服务器上。",
   "mobile.workspaces.pushFrom": "此手机只接收{name}的通知",

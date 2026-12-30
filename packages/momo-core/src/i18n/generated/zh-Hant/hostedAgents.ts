@@ -3644,6 +3644,96 @@ export const catalog: MessageCatalog = {
       "value": "回報所領任務的進度，並在呼叫它的地方回答。"
     }
   ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "這是機密頻道。加入後也無法開啟檔案。"
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "連線或頻道狀態已變更，無法新增。"
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "你無權處理此請求。"
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "請求已處理、已撤回或你已無法查看。"
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "只能讀取這個頻道允許的內容。"
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "可以讀取所有過往訊息。"
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "在收件匣中處理"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "無法讀取頻道的過往訊息。"
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "可以讀取自"
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "起的訊息。"
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "只能讀取呼叫它的訊息及其討論串。"
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "未收到回應。請查看請求狀態。"
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "無法確認權限。"
+    }
+  ],
   "hostedAgents.wizard.activationLead": [
     {
       "type": 0,
