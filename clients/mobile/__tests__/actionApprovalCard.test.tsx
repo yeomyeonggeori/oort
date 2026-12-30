@@ -247,7 +247,8 @@ const ME: Member = {
 
 const GATE: ApprovalGate = {
   approvalId: APPROVAL_ID,
-  reversible: false,
+  // 원장이 바로 결정을 허용하는 경우다. 되돌릴 수 없는 일은 아래에서 따로 연다.
+  decisionMode: 'inline',
   expiresAtMs: null,
 };
 
@@ -379,6 +380,7 @@ function renderRow(props: {
           directory={props.directory ?? DIRECTORY}
           chips={[]}
           nowMs={props.nowMs ?? BASE_MS}
+          viewerMemberId={SELF_ID}
           approvalGates={props.gates ?? new Map([[APPROVAL_ID, GATE]])}
           approvalReceipts={props.receipts}
           approvalsProvided
@@ -390,8 +392,14 @@ function renderRow(props: {
   );
 }
 
+function expandFacts() {
+  fireEvent.press(screen.getByTestId('request-bundle-details-toggle'));
+  return screen.getByTestId('request-bundle-details');
+}
+
 /** 한 번 탭하면 결정이 나간다 (#3819). 확정 단계는 없다. */
 async function armAndCommit(direction: 'approve' | 'reject'): Promise<void> {
+  nowMs += 1_000;
   await act(async () => {
     fireEvent.press(screen.getByTestId(`${PREFIX}-${direction}`));
   });
@@ -401,7 +409,7 @@ async function armAndCommit(direction: 'approve' | 'reject'): Promise<void> {
 describe('#1084 — 타임라인 승인 카드에서 바로 결정한다', () => {
   it('행동 승인 카드에 승인·거부 버튼이 선다 — 다른 데로 가라는 문장이 아니라', () => {
     renderRow({});
-    const card = screen.getByTestId('agent-card');
+    const card = screen.getByTestId('request-bundle-card');
     expect(within(card).getByTestId(`${PREFIX}-approve`)).toBeTruthy();
     expect(within(card).getByTestId(`${PREFIX}-reject`)).toBeTruthy();
     expect(
@@ -421,15 +429,30 @@ describe('#1084 — 타임라인 승인 카드에서 바로 결정한다', () =>
     expect(renderedText()).not.toContain('에이전트가 이어서');
   });
 
+  it('되돌릴 수 없으면 바로 결정 판정보다 열기가 앞서고 새 단추는 1초 동안 잠긴다', async () => {
+    const log = installDecision(() => jsonResponse(200, APPENDIX_C));
+    renderRow({gates: new Map([[APPROVAL_ID, {...GATE, reversible: false}]])});
+    expect(screen.queryByTestId(`${PREFIX}-approve`)).toBeNull();
+    expect(rotorNames()).not.toContain('approve');
+    fireEvent.press(screen.getByText('열어서 결정'));
+    const approve = screen.getByTestId(`${PREFIX}-approve`);
+    nowMs += 999;
+    fireEvent.press(approve);
+    expect(log.calls).toHaveLength(0);
+    nowMs += 1;
+    await act(async () => fireEvent.press(approve));
+    expect(log.calls).toEqual([{approve: true, key: expect.any(String)}]);
+  });
+
   it('기한이 지난 행동 승인은 누르기 전에 만료를 말한다', () => {
     renderRow({
       gates: new Map([[APPROVAL_ID, {...GATE, expiresAtMs: BASE_MS - 1}]]),
     });
-    expect(
-      within(screen.getByTestId(`${PREFIX}-actions`)).getByText(
-        /만료로 기록돼요/,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByTestId('request-bundle-sentence')).toHaveTextContent(/^승인을 기다리다 만료됐어요$/);
+    expect(screen.queryByTestId(`${PREFIX}-actions`)).toBeNull();
+    expect(screen.queryByText('열어서 결정')).toBeNull();
+    expect(rotorNames()).not.toContain('approve');
+    expect(rotorNames()).not.toContain('reject');
   });
 
   it('승인을 확정하면 결정이 한 번 나가고 원장의 답(부록 C)이 호출자에게 간다', async () => {
@@ -463,12 +486,13 @@ describe('#1084 — 403 은 「관리자가 승인해야 해요」라는 조용�
 
   it('영수증이 role_required 라고 말하면 조용한 안내가 서고 버튼은 그대로다', async () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
-    installDecision(() =>
+    const log = installDecision(() =>
       jsonResponse(403, {approval_id: APPROVAL_ID, status: 'role_required'}),
     );
     renderRow({});
     await armAndCommit('approve');
     const notice = await screen.findByTestId(`${PREFIX}-error`);
+    expect(log.calls).toHaveLength(1);
     expect(notice.props.children).toBe(ROLE_COPY);
     expect(ROLE_COPY).toContain('관리자가 승인해야 해요.');
     expect(ROLE_COPY).toContain('아직 대기 중');
@@ -480,7 +504,7 @@ describe('#1084 — 403 은 「관리자가 승인해야 해요」라는 조용�
     // 요청은 여전히 대기다 — 다른 사람이 이어받을 수 있다.
     expect(screen.getByTestId(`${PREFIX}-approve`)).toBeTruthy();
     expect(screen.getByTestId(`${PREFIX}-reject`)).toBeTruthy();
-    expect(within(screen.getByTestId('agent-card')).getByTestId('agent-status-chip')).toHaveTextContent(/^승인 필요$/);
+    expect(within(screen.getByTestId('request-bundle-card')).getByTestId('request-state-approval')).toHaveTextContent(/^승인 필요$/);
     // 엄지 밑의 버튼이 바뀐 것을 소리로도 말한다.
     expect(announce).toHaveBeenCalledWith(ROLE_COPY);
   });
@@ -495,15 +519,18 @@ describe('#1084 — 403 은 「관리자가 승인해야 해요」라는 조용�
   });
 
   it('다시 누르면 안내가 걷히고 같은 결정을 다시 보낸다', async () => {
-    installDecision(() =>
+    const log = installDecision(() =>
       jsonResponse(403, {approval_id: APPROVAL_ID, status: 'role_required'}),
     );
     renderRow({});
     await armAndCommit('approve');
     await screen.findByTestId(`${PREFIX}-error`);
+    expect(log.calls).toHaveLength(1);
     // 다시 누르면 안내가 걷히고 요청이 다시 나간다(같은 403 이 안내를 다시 세운다).
     await armAndCommit('approve');
     await screen.findByTestId(`${PREFIX}-error`);
+    expect(log.calls).toHaveLength(2);
+    expect(log.calls[1]).toEqual(log.calls[0]);
     expect(screen.getByTestId(`${PREFIX}-approve`)).toBeTruthy();
   });
 
@@ -533,7 +560,7 @@ describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지�
 
   it('행동 승인 카드는 기본 머리 문장(「승인이 필요해요」)을 세우지 않는다 — 결정 권한 행과 부딪친다', () => {
     renderRow({});
-    const card = screen.getByTestId('agent-card');
+    const card = screen.getByTestId('request-bundle-card');
     expect(within(card).getByText('관리자만 승인할 수 있어요.')).toBeTruthy();
     expect(within(card).queryByText(DEFAULT_LEAD)).toBeNull();
     // 컨트롤은 그대로 선다.
@@ -547,8 +574,9 @@ describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지�
     renderRow({});
     await armAndCommit('approve');
     await screen.findByTestId(`${PREFIX}-error`);
-    const card = screen.getByTestId('agent-card');
+    const card = screen.getByTestId('request-bundle-card');
     expect(within(card).queryByText(DEFAULT_LEAD)).toBeNull();
+    expect(within(card).queryByText('관리자만 승인할 수 있어요.')).toBeNull();
     expect(within(card).getByText(roleRequiredCopy('admin'))).toBeTruthy();
   });
 
@@ -561,7 +589,7 @@ describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지�
       }),
     });
     expect(
-      within(screen.getByTestId('agent-card')).getByText(DEFAULT_LEAD),
+      within(screen.getByTestId('request-bundle-card')).getByText(DEFAULT_LEAD),
     ).toBeTruthy();
     // 사실 표가 없으니 가르는 선도 없다 — 이 카드의 기존 캡처가 낡지 않는다.
     expect(screen.queryByTestId('approval-action-footer')).toBeNull();
@@ -569,6 +597,7 @@ describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지�
 
   it('행동 승인의 컨트롤·영수증 자리는 사실 표와 선 하나로 갈린다 (M-1)', () => {
     const pending = renderRow({});
+    expandFacts();
     const footer = screen.getByTestId('approval-action-footer');
     expect(within(footer).getByTestId(`${PREFIX}-approve`)).toBeTruthy();
     const style = flat(footer.props.style);
@@ -577,6 +606,7 @@ describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지�
     // 영수증과 링크도 같은 자리에 선다.
     pending.unmount();
     renderRow({
+      message: approvalMessage(appendixA({decision_mode: 'inline'})),
       gates: new Map(),
       receipts: new Map([
         [
@@ -590,7 +620,7 @@ describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지�
       ]),
     });
     const settled = screen.getByTestId('approval-action-footer');
-    expect(within(settled).getByTestId('card-approval-receipt')).toBeTruthy();
+    expect(within(settled).getByTestId('request-bundle-receipt')).toBeTruthy();
     expect(within(settled).getByTestId('card-approval-link-once')).toBeTruthy();
   });
 });
@@ -599,7 +629,7 @@ describe('design-review H-1 — 카드가 누가 결정하는지를 한 가지�
 describe('#2513 — 행동 승인 카드의 행·사유·결정 권한 (부록 A)', () => {
   it('action 행 셋(역할·횟수·만료)과 사유·결정 권한을 그린다', () => {
     renderRow({});
-    const rows = screen.getAllByTestId('approval-action-row');
+    const rows = within(expandFacts()).getAllByTestId('approval-action-row');
     expect(rows).toHaveLength(3);
     const text = (node: (typeof rows)[number]) =>
       within(node)
@@ -612,18 +642,34 @@ describe('#2513 — 행동 승인 카드의 행·사유·결정 권한 (부록 A
         '새 팀원 온보딩 요청',
       ),
     ).toBeTruthy();
-    expect(
-      within(screen.getByTestId('approval-action-role')).getByText(
-        '관리자만 승인할 수 있어요.',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText('관리자만 승인할 수 있어요.')).toBeTruthy();
   });
 
   it('행의 값은 본문 잉크로 선다 — 원본 데이터 접힘보다 한 단 앞이다', () => {
     renderRow({});
-    const [row] = screen.getAllByTestId('approval-action-row');
+    const [row] = within(expandFacts()).getAllByTestId('approval-action-row');
     const value = within(row).getByText('member');
     expect(flat(value.props.style).color).toBe(color.text);
+  });
+
+  it('원본 데이터는 관리자만 자세히에서 열 수 있고, 접으면 낭독에서도 사라진다', () => {
+    const message = approvalMessage(appendixA({label: '원본 대상', extra: '비공개 값'}));
+    const ordinary = renderRow({message});
+    expandFacts();
+    expect(screen.queryByText('원본 데이터 보기')).toBeNull();
+    expect(renderedText()).not.toContain('원본 대상');
+    expect(rotorNames()).not.toContain('rawData');
+    ordinary.unmount();
+    renderRow({message, directory: makeDirectory([rosterMember(SELF_ID, {role: 'admin'}), rosterMember(HERMES)])});
+    expandFacts();
+    expect(renderedText()).not.toContain('원본 대상');
+    fireEvent.press(screen.getByText('원본 데이터 보기'));
+    expect(screen.getByText(/원본 대상/)).toBeTruthy();
+    expect(screen.getByText(`기록 번호 · ${APPROVAL_ID}`)).toBeTruthy();
+    expect(renderedText()).not.toContain('비공개 값');
+    expect(rotorNames()).toContain('rawData');
+    fireEvent(screen.getByTestId('request-bundle-card'), 'accessibilityAction', {nativeEvent: {actionName: 'rawData'}});
+    expect(renderedText()).not.toContain('원본 대상');
   });
 
   it('상한을 넘거나 모양이 어긋난 행은 개수로 말한다', () => {
@@ -638,13 +684,26 @@ describe('#2513 — 행동 승인 카드의 행·사유·결정 권한 (부록 A
         }),
       ),
     });
-    expect(screen.getAllByTestId('approval-action-row')).toHaveLength(1);
+    expect(within(expandFacts()).getAllByTestId('approval-action-row')).toHaveLength(1);
     expect(
       within(screen.getByTestId('approval-action-omitted')).getByText(
         '2개를 표시하지 못했어요.',
       ),
     ).toBeTruthy();
+    expect(screen.getByTestId('request-bundle-card').props.accessibilityLabel).toContain('2개를 표시하지 못했어요.');
     expect(screen.queryByTestId('approval-action-rationale')).toBeNull();
+  });
+
+  it('전체 적용 범위와 유의 사항을 판단 근거와 함께 읽는다', () => {
+    renderRow({message: approvalMessage(appendixA({
+      action: {id: 'workspace.unfurl.update', rows: [{label: '링크 미리보기', value: '끄기'}], required_role: 'workspace_operator'},
+    }))});
+    const scope = within(expandFacts()).getByTestId('approval-workspace-wide');
+    const spoken = screen.getByTestId('request-bundle-card').props.accessibilityLabel;
+    for (const text of ['적용 범위', '워크스페이스 전체', '승인하면 모든 멤버에게 바로 적용돼요.']) {
+      expect(within(scope).getByText(text)).toBeTruthy();
+      expect(spoken).toContain(text);
+    }
   });
 
   it('도구 호출 승인에는 행동 행이 하나도 붙지 않는다 (회귀 0)', () => {
@@ -655,6 +714,7 @@ describe('#2513 — 행동 승인 카드의 행·사유·결정 권한 (부록 A
         approval_status: 'pending',
       }),
     });
+    expandFacts();
     expect(screen.queryByTestId('approval-action-rows')).toBeNull();
     expect(screen.queryByTestId('approval-action-role')).toBeNull();
     expect(screen.getByTestId(`${PREFIX}-approve`)).toBeTruthy();
@@ -739,9 +799,10 @@ function renderPin(
   return renderRow({message: pinMessage(props), directory: PIN_DIRECTORY, ...over});
 }
 
-/** 로터 행동의 이름들. 행은 접근성 요소 하나라 카드 안 링크에는 로터로만 닿는다. */
+/** 승인 카드는 자체 접근성 요소다. 이전 카드에서는 행이 로터를 갖는다. */
 function rotorNames(): string[] {
-  const actions = (screen.getByTestId('message-row').props.accessibilityActions ??
+  const group = screen.queryByTestId('request-bundle-card') ?? screen.getByTestId('message-row');
+  const actions = (group.props.accessibilityActions ??
     []) as {name: string}[];
   return actions.map(action => action.name);
 }
@@ -775,12 +836,12 @@ const SETTLED_APPROVED = new Map<string, ApprovalReceipt>([
 describe('#4705 — 먼저 제안 카드 (ADR-0186 증보 v5 U-c)', () => {
   it('제목 끝에 꼬리표가 붙고 사유 이름표가 「에이전트가 쓴 글」이다 — 새 행은 서지 않는다', () => {
     renderPin();
-    const head = screen.getByTestId('approval-card-title').props.children as string;
+    const head = screen.getByTestId('request-bundle-headline').props.children as string;
     expect(head).toBe(approvalHeadTitle(FORMAT, {title: PIN_TITLE, agentInitiated: true}));
     // 위 문장이 코어와 같다는 것만으로는 꼬리표가 있다는 증거가 못 된다 — 눈에 닿는 글자를 잰다.
     expect(head.startsWith(PIN_TITLE)).toBe(true);
     expect(head).toContain(AGENT_INITIATIVE_LABEL);
-    const rationale = screen.getByTestId('approval-action-rationale');
+    const rationale = within(expandFacts()).getByTestId('approval-action-rationale');
     expect(within(rationale).getByText(AGENT_INITIATIVE_RATIONALE_LABEL)).toBeTruthy();
     expect(within(rationale).getByText(PIN_RATIONALE)).toBeTruthy();
     // 이름표뿐이다: 사유 아래 줄을 더 세우지 않고, 서버 행 말고는 행이 없다.
@@ -801,7 +862,7 @@ describe('#4705 — 먼저 제안 카드 (ADR-0186 증보 v5 U-c)', () => {
     renderPin(
       pinProps({action: {...(base.action as Record<string, unknown>), rationale: hostile}}),
     );
-    const rationale = screen.getByTestId('approval-action-rationale');
+    const rationale = within(expandFacts()).getByTestId('approval-action-rationale');
     // 글자 그대로 한 Text 하나다: 쪼개지거나 다른 글자로 바뀌지 않았다.
     expect(within(rationale).getByText(hostile)).toBeTruthy();
     // 누를 수 있는 것이 이 줄 안에 없다(링크로 바뀌지 않았다).
@@ -816,8 +877,8 @@ describe('#4705 — 먼저 제안 카드 (ADR-0186 증보 v5 U-c)', () => {
     delete withoutOrigin.origin;
     for (const props of [withoutOrigin, pinProps({origin: 'scheduled'})]) {
       const view = renderPin(props);
-      expect(screen.getByTestId('approval-card-title').props.children).toBe(PIN_TITLE);
-      const rationale = screen.getByTestId('approval-action-rationale');
+      expect(screen.getByTestId('request-bundle-headline').props.children).toBe(PIN_TITLE);
+      const rationale = within(expandFacts()).getByTestId('approval-action-rationale');
       expect(within(rationale).queryByText(AGENT_INITIATIVE_RATIONALE_LABEL)).toBeNull();
       expect(within(rationale).getByText(plainLabel)).toBeTruthy();
       view.unmount();
@@ -837,6 +898,7 @@ describe('#4705 — 고정·고정 풀기 카드의 「전문 보기」 (ADR-018
   it('미리보기와 열 곳이 있으면 결정 버튼 위에 링크가 서고, 누르면 (채널, 메시지)로 연다', () => {
     const onOpenMessage = jest.fn();
     renderPin(pinProps(), {actions: pinActions({onOpenMessage})});
+    expandFacts();
     const link = screen.getByTestId('approval-message-preview-link');
     expect(link.props.accessibilityRole).toBe('link');
     expect(within(link).getByText(MESSAGE_PREVIEW_LINK_LABEL)).toBeTruthy();
@@ -845,6 +907,7 @@ describe('#4705 — 고정·고정 풀기 카드의 「전문 보기」 (ADR-018
     // 사실 행 아래, 결정 버튼 위 — 앞 120자만 보고 누르지 않게 버튼 바로 앞에 선다.
     const order = testIdsInOrder();
     const at = order.indexOf('approval-message-preview-link');
+    expect(order.indexOf('approval-action-rows')).toBeGreaterThanOrEqual(0);
     expect(at).toBeGreaterThan(order.indexOf('approval-action-rows'));
     expect(at).toBeLessThan(order.indexOf('approval-action-footer'));
     expect(screen.getByTestId(`${PREFIX}-approve`)).toBeTruthy();
@@ -856,8 +919,8 @@ describe('#4705 — 고정·고정 풀기 카드의 「전문 보기」 (ADR-018
   it('VoiceOver 는 로터로 같은 문에 닿는다 — 승인·거부보다 앞이다', () => {
     const onOpenMessage = jest.fn();
     renderPin(pinProps(), {actions: pinActions({onOpenMessage})});
-    const row = screen.getByTestId('message-row');
-    // 행이 접근성 요소 하나라는 전제부터 잰다(위 1회 링크 시험과 같은 이유).
+    const row = screen.getByTestId('request-bundle-card');
+    expect(screen.getByTestId('message-row').props.accessible).toBe(false);
     expect(row.props.accessible).toBe(true);
     const rotor = (row.props.accessibilityActions ?? []) as {name: string; label: string}[];
     const names = rotor.map(action => action.name);
@@ -866,8 +929,9 @@ describe('#4705 — 고정·고정 풀기 카드의 「전문 보기」 (ADR-018
       MESSAGE_PREVIEW_LINK_LABEL,
     );
     expect(names.indexOf(MESSAGE_PREVIEW_ACTION_NAME)).toBeLessThan(
-      names.indexOf('momoApprove'),
+      names.indexOf('approve'),
     );
+    expect(names.indexOf(MESSAGE_PREVIEW_ACTION_NAME)).toBeLessThan(names.indexOf('reject'));
     fireEvent(row, 'accessibilityAction', {
       nativeEvent: {actionName: MESSAGE_PREVIEW_ACTION_NAME},
     });
@@ -881,7 +945,7 @@ describe('#4705 — 고정·고정 풀기 카드의 「전문 보기」 (ADR-018
       expect(screen.queryByTestId('approval-message-preview-link')).toBeNull();
       expect(rotorNames()).not.toContain(MESSAGE_PREVIEW_ACTION_NAME);
       // 서버 행과 결정 컨트롤은 그대로다.
-      expect(screen.getAllByTestId('approval-action-row')).toHaveLength(PIN_ROWS.length);
+      expect(within(expandFacts()).getAllByTestId('approval-action-row')).toHaveLength(PIN_ROWS.length);
       expect(screen.getByTestId(`${PREFIX}-approve`)).toBeTruthy();
       view.unmount();
     }
@@ -1251,7 +1315,7 @@ describe('#5025 — 팀 AI의 문: 링크 상자가 없는 승인과 결과', ()
       onSettled: (_id, outcome) => settled.push(outcome),
     });
     // 결정 전: 행이 링크가 어디로 가는지 먼저 말한다.
-    expect(screen.getAllByTestId('approval-action-row')).toHaveLength(4);
+    expect(within(expandFacts()).getAllByTestId('approval-action-row')).toHaveLength(4);
     expect(renderedText()).toContain(REQUEST_ROW);
 
     await armAndCommit('approve');
@@ -1328,7 +1392,7 @@ describe('모델 소비 단일점 — 폰은 코어가 읽어 준 모델만 그�
           }
         : card;
     renderRow({});
-    const values = screen
+    const values = within(expandFacts())
       .getAllByTestId('approval-action-row')
       .map(row => within(row).getAllByText(/.+/)[1].props.children);
     expect(values).toEqual(['모델:member', '모델:1회', '모델:7일']);
@@ -1433,6 +1497,7 @@ function installServer(decision: (state: ServerState) => Response): ServerState 
                 channelId: GENERAL,
                 requestedBy: HERMES,
                 actionType: 'workspace_action',
+                decisionMode: 'inline',
                 status: 'pending',
                 expiresAtMs: BASE_MS + 600_000,
                 createdAtMs: BASE_MS,
@@ -1559,10 +1624,8 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
       () => expect(screen.getByTestId(`${PREFIX}-approve`)).toBeTruthy(),
       SETTLE,
     );
-    expect(screen.getAllByTestId('approval-action-row')).toHaveLength(3);
-    await act(async () => {
-      fireEvent.press(screen.getByTestId(`${PREFIX}-approve`));
-    });
+    expect(within(expandFacts()).getAllByTestId('approval-action-row')).toHaveLength(3);
+    await armAndCommit('approve');
 
     // ② 영수증 자리에 링크가 **한 번** 선다.
     const value = await screen.findByTestId('card-approval-link-once-value', {}, SETTLE);
@@ -1570,7 +1633,7 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     // 아래의 「0회」 단정들이 헛초록이 아니려면 같은 자가 **있을 때는 본다**는
     // 것부터 재야 한다.
     expect(renderedText()).toContain(SECRET);
-    expect(screen.getByTestId('card-approval-receipt').props.children).toBe(
+    expect(screen.getByTestId('request-bundle-receipt').props.children).toBe(
       '승인을 기록했어요.',
     );
     expect(announce).toHaveBeenCalledWith(`승인을 기록했어요. ${LINK_ONCE_LEAD}`);
@@ -1606,7 +1669,8 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
     await screen.findByTestId('action-result-secret-once', {}, SETTLE);
     expect(screen.queryByTestId('card-approval-link-once')).toBeNull();
     expect(renderedText()).not.toContain(SECRET);
-    expect(screen.getAllByTestId('agent-status-chip').map(chip => chip.props.children.props.children)).toEqual(['끝', '끝']);
+    expect(screen.getByTestId('request-state-done')).toHaveTextContent(/실행을 마쳤어요/);
+    expect(screen.getByTestId('agent-status-chip')).toHaveTextContent(/^끝$/);
     expect(screen.getByTestId('action-result-note').props.children).toBe(
       '실행을 마쳤어요.',
     );
@@ -1657,16 +1721,14 @@ describe('D4 — 1회 링크는 폰 메모리에만 있고, 다시 열면 사라
       () => expect(screen.getByTestId(`${PREFIX}-approve`)).toBeTruthy(),
       SETTLE,
     );
-    await act(async () => {
-      fireEvent.press(screen.getByTestId(`${PREFIX}-approve`));
-    });
+    await armAndCommit('approve');
     await screen.findByTestId('card-approval-link-once-value', {}, SETTLE);
     expect(renderedText()).toContain(SECRET);
 
     // 같은 화면 인스턴스가 다른 방을 그린다(언마운트 없음).
     view.rerender(tree(OTHER));
     await waitFor(
-      () => expectAbsent('agent-card'),
+      () => expectAbsent('request-bundle-card'),
       SETTLE,
     );
     // 그리고 돌아온다.

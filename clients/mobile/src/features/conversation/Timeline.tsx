@@ -1832,7 +1832,8 @@ function TimelineInner({
   const foldedAsks = useMemo(() => {
     const foldedKeys = new Set<string>();
     let first: string | undefined;
-    for (const item of items) {
+    // 타이핑 꼬리만 바뀔 때 접힌 카드와 renderItem은 그대로 둔다.
+    for (const item of folded) {
       if (item.kind !== 'message' || item.hidden?.open === false || item.message.type !== 'approval_request' ||
           calls.has(item.message.id.toLowerCase())) {
         first = undefined;
@@ -1849,7 +1850,7 @@ function TimelineInner({
       else foldedKeys.add(pickedAsk === item.key ? first : item.key);
     }
     return foldedKeys;
-  }, [items, calls, approvalGates, approvalReceipts, nowMs, pickedAsk]);
+  }, [folded, calls, approvalGates, approvalReceipts, nowMs, pickedAsk]);
 
   // 키를 바꾸는 것은 가상 목록뿐이다. 읽음 · 검색 · 날짜 · 링크에는 원래 메시지 키를 알린다.
   const data = useMemo<DisplayItem[]>(() => {

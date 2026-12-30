@@ -195,6 +195,8 @@ function renderRow(message: Message) {
 describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
   it('한 문장과 제안된 사진을 서버 행 아래·버튼 위에 그린다 — 베어러로 받은 file:// 이미지', async () => {
     renderRow(approvalMessage(avatarProps()));
+    expect(screen.queryByTestId(`card-approval-${APPROVAL_ID}-approve`)).toBeNull();
+    fireEvent.press(screen.getByText('열어서 결정'));
     expect(screen.getByTestId('approval-avatar-headline').props.children).toBe(
       '달무리봇이 내 프로필 사진을 이 사진으로 바꾸려고 해요',
     );
@@ -213,7 +215,7 @@ describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
     expect(downloads()[0].options.headers).toEqual({Authorization: 'Bearer access-token-1'});
 
     // 서버 행은 그대로이고 승인·거부 버튼이 선다.
-    const card = screen.getByTestId('agent-card');
+    const card = screen.getByTestId('request-bundle-card');
     expect(within(card).getAllByTestId('approval-action-row')).toHaveLength(3);
     expect(within(card).getByTestId(`card-approval-${APPROVAL_ID}-approve`)).toBeTruthy();
   });
@@ -221,7 +223,7 @@ describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
   it('결정 권한 줄은 관리자가 아니라 사진 주인 본인을 말한다', async () => {
     renderRow(approvalMessage(avatarProps()));
     await screen.findByTestId('approval-avatar-image');
-    expect(screen.getByTestId('approval-action-role')).toHaveTextContent(/요청한 본인만 승인할 수 있어요\./);
+    expect(screen.getByText('요청한 본인만 승인할 수 있어요.')).toBeTruthy();
     expect(JSON.stringify(screen.toJSON())).not.toContain('requesting_member');
   });
 
@@ -237,12 +239,15 @@ describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
         fsMock.__state.failures = [new Error('HTTP 404')];
         const props = avatarProps();
         (props.action as Record<string, unknown>).id = actionId;
+        let now = BASE_MS;
+        jest.spyOn(Date, 'now').mockImplementation(() => now);
         renderRow(approvalMessage(props));
+        fireEvent.press(screen.getByText('열어서 결정'));
         const approve = () => screen.getByTestId(`card-approval-${APPROVAL_ID}-approve`);
         const reject = () => screen.getByTestId(`card-approval-${APPROVAL_ID}-reject`);
         const caption = () => screen.getByTestId('approval-avatar-caption');
         const rotor = async (actionName: string) => {
-          await act(async () => fireEvent(screen.getByTestId('message-row'), 'accessibilityAction', {
+          await act(async () => fireEvent(screen.getByTestId('request-bundle-card'), 'accessibilityAction', {
             nativeEvent: {actionName},
           }));
         };
@@ -251,8 +256,12 @@ describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
           expect(approve().props.accessibilityState.disabled).toBe(true);
           expect(reject()).toBeEnabled();
           // 화면 단추와 접근성 손잡이 모두 실제 전송을 막는다.
+          now += 1_000;
           await act(async () => fireEvent.press(approve()));
-          await rotor('momoApprove');
+          const actions = screen.getByTestId('request-bundle-card').props.accessibilityActions;
+          expect(actions.map((a: {name: string}) => a.name)).toContain('reject');
+          expect(actions.map((a: {name: string}) => a.name)).not.toContain('approve');
+          await rotor('approve');
           expect(fetchMock).not.toHaveBeenCalled();
         };
         await waitFor(() => expect(caption()).toHaveTextContent(
@@ -286,11 +295,12 @@ describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
         if (actionId === 'member.avatar.set') {
           await act(async () => fireEvent.press(reject()));
         } else {
-          await rotor('momoReject');
+          await rotor('reject');
         }
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).approve).toBe(false);
       } finally {
+        jest.restoreAllMocks();
         globalThis.fetch = oldFetch;
       }
     },
@@ -300,6 +310,7 @@ describe('#4394 — member.avatar.set 승인 카드 (폰)', () => {
     const props = avatarProps();
     (props.action as Record<string, unknown>).preview = {kind: 'avatar_image', sha256: 'nope'};
     renderRow(approvalMessage(props));
+    fireEvent.press(screen.getByText('열어서 결정'));
     expect(downloads()).toHaveLength(0);
     expect(screen.getByTestId('approval-avatar-caption')).toHaveTextContent(/사진을 불러오지 못했어요\./);
     expect(screen.getByTestId(`card-approval-${APPROVAL_ID}-approve`)).toBeDisabled();
@@ -388,13 +399,14 @@ describe('#4791 — 이름과 에이전트 사진 승인', () => {
       },
     });
     renderRow(approvalMessage(props));
-    expect(screen.getByText('바꾸기 전')).toBeTruthy();
-    expect(screen.getByText('하늘')).toBeTruthy();
-    expect(screen.getByText('바꾼 뒤')).toBeTruthy();
-    expect(screen.getByText('별하늘')).toBeTruthy();
-    expect(screen.getByTestId('approval-action-role')).toHaveTextContent(
-      /요청한 본인만 승인할 수 있어요\./,
-    );
+    fireEvent.press(screen.getByText('열어서 결정'));
+    const rows = screen.getAllByTestId('approval-action-row');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('바꾸기 전')).toBeTruthy();
+    expect(within(rows[0]).getByText('하늘')).toBeTruthy();
+    expect(within(rows[1]).getByText('바꾼 뒤')).toBeTruthy();
+    expect(within(rows[1]).getByText('별하늘')).toBeTruthy();
+    expect(screen.getByText('요청한 본인만 승인할 수 있어요.')).toBeTruthy();
     expect(screen.queryByTestId('approval-avatar-preview')).toBeNull();
   });
 
@@ -410,6 +422,7 @@ describe('#4791 — 이름과 에이전트 사진 승인', () => {
     expect(
       await screen.findByLabelText('에이전트의 프로필 사진으로 제안된 사진'),
     ).toBeTruthy();
+    fireEvent.press(screen.getByText('열어서 결정'));
     expect(screen.getByText('바꾸기 전')).toBeTruthy();
     expect(screen.getByText('바꾼 뒤')).toBeTruthy();
     expect(downloads().some(row => row.url === `${BASE}${before}`)).toBe(true);

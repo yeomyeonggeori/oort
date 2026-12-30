@@ -237,14 +237,18 @@ describe('이름이 따로 실려 오는 자리', () => {
     });
     const view = open([card], hiding([]));
     await rest();
-    expect(screen.queryAllByTestId('request-bundle-card')).toHaveLength(bundle ? 1 : 0);
-    expect(words()).toContain(`회의봇 제안 · 요청: ${MARK.name}`);
+    expect(screen.queryAllByTestId('request-bundle-card')).toHaveLength(1);
+    expect(screen.getByText(new RegExp(`회의봇 제안 · 요청: ${MARK.name}`))).toBeTruthy();
+    expect(screen.getByTestId('request-bundle-card').props.accessibilityLabel).toContain(`회의봇 제안 · 요청: ${MARK.name}`);
     view.again([card], hiding(ids(10)));
     await rest();
     expect(leaks()).toEqual([]);
     expect(words()).not.toMatch(/ 제안 · 요청|권한으로 실행/);
     // 카드가 팀 AI의 것이 아닌 것처럼 바뀌지 않는다: 사유의 이름표와 결정 자리의 말이 그대로다.
-    expect(words()).toContain(bundle ? '관리자의 승인을 기다려요' : `회의봇이 쓴 사유`);
+    fireEvent.press(screen.getByTestId('request-bundle-details-toggle'));
+    expect(words()).toContain('회의봇이 쓴 사유');
+    expect(screen.getByTestId('request-bundle-waiting')).toHaveTextContent('멤버만 승인할 수 있어요.');
+    expect(leaks()).toEqual([]);
   });
 });
 

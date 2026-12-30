@@ -536,7 +536,7 @@ export function ApprovalDecision({
 
   return (
     <View onTouchStart={onTouchStart} onLayout={onLayout} style={[styles.bar, pill && styles.pillBar, shape === 'request' && styles.compact]} testID={`${testIDPrefix}-actions`}>
-      {pendingConfirm === null && headline !== null ? (
+      {pendingConfirm === null && headline !== null && !(shape === 'request' && noticeTone === 'quiet' && errorCopy) ? (
         <Sentence style={styles.lead}>{headline}</Sentence>
       ) : null}
       {execution !== null ? (

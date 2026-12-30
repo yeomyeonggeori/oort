@@ -6,9 +6,11 @@ import {
   reproposeDraft,
   reproposeTarget,
 } from '@momo/core/features/approvals/expiry';
+import {isParticipantConsent} from '@momo/core/features/timeline/approvalNote';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
-import {roleRequiredCopy} from '@momo/core/features/approvals/actionRole';
+import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
+import {approvalRoleCopy, roleRequiredCopy} from '@momo/core/features/approvals/actionRole';
 import {hasProfileAvatarPreview} from '@momo/core/features/approvals/avatarPreview';
 import {teamAiNameOf} from '@momo/core/features/settings/teamAiName';
 import {approvalHeadTitle} from '@momo/core/features/timeline/agentInitiative';
@@ -16,7 +18,7 @@ import {teamAiProposalLine, TEAM_AI_PROPOSAL_AUTHORITY_KEY} from '@momo/core/fea
 import React, {useCallback, useContext, useImperativeHandle, useRef, useState} from 'react';
 import {AccessibilityInfo, Image, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {ds2Radius, font, line, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
-import {OutlineButton, PrimaryButton, Sentence, STACK_PILL_SCALE} from '../../design/atoms';
+import {OutlineButton, PrimaryButton, Sentence, STACK_PILL_SCALE, TextAction} from '../../design/atoms';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useStyles} from '../../design/theme';
 import {ApprovalDecision, type ApprovalDecisionHandle} from '../inbox/ApprovalDecision';
@@ -24,8 +26,13 @@ import {SHEET_ICONS} from '../../design/icons';
 import {Avatar} from './Avatar';
 import {timeLabel} from './MessageActionSheet';
 import {RequestStateFace} from '../agents/RequestStatusChip';
+import {approvalActionRows, ApprovalActionRows} from './ApprovalFacts';
 import {ApprovalAvatarPreview} from './ApprovalAvatarPreview';
-import {ApprovalMessagePreview, openableMessagePreview} from './ApprovalMessagePreview';
+import {
+  ApprovalMessagePreview,
+  MESSAGE_PREVIEW_ACTION_NAME,
+  openableMessagePreview,
+} from './ApprovalMessagePreview';
 import {LinkOnce} from './LinkOnce';
 import type {ApprovalGate, ApprovalReceipt} from './approvalGate';
 import {deadlinePassed} from './approvalGate';
@@ -79,6 +86,7 @@ export function RequestBundleCard({
   const stageSource = useRef<View | null>(null);
   const openDecision = onOpenDecision ?? (stage ? (id: string) => stage(id, stageSource) : undefined);
   const [showing, setShowing] = useState<string>();
+  const [rawKey, setRawKey] = useState<string>();
   const [opened, setOpened] = useState<string>();
   const [reproposeNote, setReproposeNote] = useState<string | null>(null);
   const formatMessage = useFormatMessage();
@@ -105,6 +113,7 @@ export function RequestBundleCard({
   const expanded = showing === key;
   const toggle = () => {
     setShowing(expanded ? undefined : key);
+    setRawKey(undefined);
     if (expanded) setOpened(undefined);
   };
   const requester = memberFor(directory, gate?.onBehalfOf);
@@ -116,8 +125,9 @@ export function RequestBundleCard({
   /** 내가 정할 수 있는지 아직 모른다. 모르는 동안 「관리자의 승인을 기다려요」라고 하지 않는다. */
   const checking =
     useContext(ApprovalsCheckingContext) && gate === null && receipt === undefined && offline !== true;
-  const waitingFor =
-    checking && model.waitingFor !== undefined ? formatMessage('common.state.checking') : model.waitingFor;
+  const role = card.action?.requiredRole;
+  const roleLine = role ? approvalRoleCopy(role, formatMessage) : null;
+  const lead = card.action === null ? formatMessage('inbox.approval.phoneDefaultLead') : roleLine;
   /** 카드는 이미 끝났는데 결정의 답은 아직 오는 중이다. 한 번만 보이는 값이 그 답에 실려 온다. */
   const receiving =
     useContext(DecisionFlightContext)?.ids.has(card.approvalId ?? '') === true &&
@@ -127,13 +137,52 @@ export function RequestBundleCard({
     offline === true &&
     phoneRequestBundle(formatMessage, card, directory, viewerMemberId, gate, receipt, nowMs, false, run)
       .canDecide;
-  const viewer = memberFor(directory, viewerMemberId);
-  const admin = viewer?.role === 'owner' || viewer?.role === 'admin';
-  const details = (
-    admin
-      ? model.details.rows
-      : model.details.rows.filter(row => !card.detail.rows.some(detailRow => detailRow === row))
-  ).map(row => formatPayloadRow(formatMessage, row));
+  // 고정된 참여자의 이름과 연결 안내가 권한의 일반 문장보다 앞선다.
+  const waitingFor = decideAfterReconnect
+    ? blockedLine ?? formatMessage('chat.request.reconnectDecision')
+    : checking && model.waitingFor !== undefined
+    ? formatMessage('common.state.checking')
+    : isParticipantConsent(card.action)
+    ? model.waitingFor
+    : roleLine ?? model.waitingFor;
+  const agentName = teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId));
+  const proposal =
+    pending && card.proposedVia && !card.proposedVia.hidden
+      ? teamAiProposalLine(
+          formatMessage,
+          agentName,
+          memberFor(directory, card.proposedVia.requesterId ?? undefined)?.displayName ??
+            card.proposedVia.requesterName,
+        )
+      : undefined;
+  const proposalAuthority = proposal ? formatMessage(TEAM_AI_PROPOSAL_AUTHORITY_KEY) : undefined;
+  // 대기 중에는 권한을 결정 자리에서만 말한다.
+  const facts = expanded && card.action
+    ? approvalActionRows(card.action, card, agentName, formatMessage, !pending)
+    : [];
+  const resultRows = model.state === 'done' ? card.bundle?.result?.rows ?? [] : [];
+  // 관리자에게만 코어가 골라 준 공개 필드를 한 번 더 접어 보여 준다.
+  const canShowRaw = expanded && model.details.approvalId !== undefined;
+  const showRaw = canShowRaw && rawKey === key;
+  const toggleRaw = () => setRawKey(showRaw ? undefined : key);
+  const rawLabel = formatMessage(showRaw ? 'timeline.fold.collapse' : 'timeline.card.rawData');
+  const rawRows = showRaw ? card.detail.rows.map(row => formatPayloadRow(formatMessage, row)) : [];
+  const withheld =
+    showRaw && model.details.withheld > 0
+      ? formatMessage('chat.request.withheld', {count: model.details.withheld})
+      : undefined;
+  const ledger =
+    showRaw && model.details.approvalId !== undefined
+      ? formatMessage('chat.request.ledger', {id: model.details.approvalId})
+      : undefined;
+  const spokenDetails = expanded
+    ? [
+        ...facts.map(row => row.spoken ?? [row.label, row.value, row.note].filter(Boolean).join('. ')),
+        ...[...resultRows, ...rawRows].map(row => `${row.label}: ${row.value}`),
+        withheld,
+        ledger,
+      ]
+    : [];
   const headline = approvalHeadTitle(formatMessage, {
     agentInitiated: card.agentInitiated,
     title: model.intent ?? model.headline,
@@ -182,7 +231,9 @@ export function RequestBundleCard({
       ? model.ref.id
       : undefined;
   const resultLabel = model.next?.label ?? formatMessage('chat.request.result');
+  const preview = openableMessagePreview(card, receipt?.status ?? card.status, onOpenMessage !== undefined);
   const rotor = [
+    ...(preview ? [{name: MESSAGE_PREVIEW_ACTION_NAME, label: MESSAGE_PREVIEW_LINK_LABEL}] : []),
     ...(model.canDecide && !openStage
       ? [
           ...(canApprove ? [{name: 'approve', label: formatMessage('chat.request.approve')}] : []),
@@ -204,10 +255,10 @@ export function RequestBundleCard({
       name: 'details',
       label: formatMessage(expanded ? 'chat.request.collapseDetails' : 'chat.request.details'),
     },
+    ...(canShowRaw ? [{name: 'rawData', label: rawLabel}] : []),
     ...(resultTarget ? [{name: 'result', label: resultLabel}] : []),
     ...(receipt?.secretOnce ? [{name: 'copyLink', label: formatMessage('chat.copy.link')}] : []),
   ];
-  const preview = openableMessagePreview(card, receipt?.status ?? card.status, onOpenMessage !== undefined);
   const values = model.valueChips.length
     ? model.valueChips.map(value => value.labelText)
     : [model.summary || model.details.label];
@@ -264,19 +315,27 @@ export function RequestBundleCard({
       accessibilityLabel={[
         pending ? model.proposer : result,
         pending ? headline : by ?? headline,
-        ...(pending ? values : []),
+        ...(pending && !(expanded && model.valueChips.length) ? values : []),
         pending ? status : decidedAt,
-        expanded ? request : '',
-        receiving ? '' : waitingFor ?? '',
+        expanded && !card.proposedVia ? request : '',
+        proposal,
+        proposalAuthority,
+        pending && !receiving ? (model.canDecide ? lead : waitingFor) : '',
         receiving ? formatMessage('timeline.card.receiving') : '',
         receipt?.note ?? '',
-        ...(expanded ? details.map(row => `${row.label}: ${row.value}`) : []),
+        ...spokenDetails,
       ]
         .filter(Boolean)
         .join('. ')}
       accessibilityActions={rotor}
       onAccessibilityAction={event => {
         switch (event.nativeEvent.actionName) {
+          case MESSAGE_PREVIEW_ACTION_NAME:
+            if (preview) onOpenMessage?.(preview.channelId, preview.messageId);
+            break;
+          case 'rawData':
+            if (canShowRaw) toggleRaw();
+            break;
           case 'approve':
             decision.current?.decide('approve');
             break;
@@ -386,34 +445,27 @@ export function RequestBundleCard({
         <View style={styles.details} testID="request-bundle-details">
           {!pending ? <Sentence style={styles.headline}>{headline}</Sentence> : null}
           {request && !card.proposedVia ? <Sentence style={styles.meta}>{request}</Sentence> : null}
-          {details.map((row, index) => (
+          {facts.length ? <ApprovalActionRows rows={facts} /> : null}
+          {resultRows.map((row, index) => (
+            <Sentence key={index} style={styles.sentence}>{`${row.label} · ${row.value}`}</Sentence>
+          ))}
+          {canShowRaw ? (
+            <TextAction label={rawLabel} onPress={toggleRaw} testID="request-bundle-raw-toggle" />
+          ) : null}
+          {rawRows.map((row, index) => (
             <Sentence key={index} style={styles.meta}>{`${row.label} · ${row.value}`}</Sentence>
           ))}
-          {model.details.withheld > 0 ? (
-            <Text style={styles.meta}>
-              {formatMessage('chat.request.withheld', {
-                count: model.details.withheld,
-              })}
-            </Text>
-          ) : null}
-          {model.details.approvalId !== undefined ? (
+          {withheld ? <Text style={styles.meta}>{withheld}</Text> : null}
+          {ledger ? (
             <Text selectable style={styles.meta}>
-              {formatMessage('chat.request.ledger', {
-                id: model.details.approvalId,
-              })}
+              {ledger}
             </Text>
           ) : null}
         </View>
       ) : null}
-      {pending && card.proposedVia !== undefined && !card.proposedVia.hidden ? (
+      {proposal ? (
         <Sentence style={styles.meta}>
-          {teamAiProposalLine(
-            formatMessage,
-            teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId)),
-            memberFor(directory, card.proposedVia.requesterId ?? undefined)?.displayName ??
-              card.proposedVia.requesterName,
-          )}{' '}
-          · {formatMessage(TEAM_AI_PROPOSAL_AUTHORITY_KEY)}
+          {proposal} · {proposalAuthority}
         </Sentence>
       ) : null}
       {pending && avatar ? (
@@ -426,58 +478,69 @@ export function RequestBundleCard({
       {preview !== null && onOpenMessage ? (
         <ApprovalMessagePreview preview={preview} onOpen={onOpenMessage} />
       ) : null}
-      {pending ? (
-        <View style={styles.foot}>
-          <View style={styles.status}>
-            <RequestStateFace state={model.state} />
-            {model.remainingLine ? <Text style={styles.meta}>{model.remainingLine}</Text> : null}
-            {warning ? <Sentence style={styles.warning}>{warning}</Sentence> : null}
-            {!model.canDecide && !receiving ? (
-              <Sentence style={styles.meta} testID="request-bundle-waiting">
-                {decideAfterReconnect
-                  ? blockedLine ?? formatMessage('chat.request.reconnectDecision')
-                  : waitingFor}
-              </Sentence>
-            ) : null}
-          </View>
-          {model.canDecide && gate !== null ? (
-            openStage ? (
-              <PrimaryButton label={formatMessage('timeline.requestBundle.openDecision')} onPress={review} />
-            ) : (
-              <ApprovalDecision
-                approvalId={gate.approvalId}
-                deadlinePassed={deadlinePassed(gate, nowMs)}
-                lead={null}
-                shape="request"
-                approveDisabled={waitingForAvatar}
-                arrivalPlace={String(expanded)}
-                subject={model.headline}
-                execution={card.execution}
-                decisionRef={decision}
-                forbiddenCopy={
-                  card.action?.requiredRole ? roleRequiredCopy(card.action.requiredRole, formatMessage) : null
-                }
-                // 서버가 줄여 보낸 값은 층에서도 다 보여 줄 수 없다. 그때만 인박스처럼 한 번 더 묻는다.
-                confirmBeforeCommit={onLayer && model.moreValues > 0}
-                onSettled={outcome => onSettled?.(gate.approvalId, outcome)}
-                testIDPrefix={`card-approval-${gate.approvalId}`}
-              />
-            )
+      {pending || receiving || (receipt && (expanded || receipt.secretOnce)) ? (
+        <View
+          testID={card.action ? 'approval-action-footer' : undefined}
+          style={card.action ? styles.actionFooter : undefined}
+        >
+          {pending ? (
+            <View style={styles.foot}>
+              <View style={styles.status}>
+                <RequestStateFace state={model.state} />
+                {model.remainingLine ? <Text style={styles.meta}>{model.remainingLine}</Text> : null}
+                {warning ? <Sentence style={styles.warning}>{warning}</Sentence> : null}
+                {openStage && lead ? <Sentence style={styles.meta}>{lead}</Sentence> : null}
+                {!model.canDecide && !receiving ? (
+                  <Sentence style={styles.meta} testID="request-bundle-waiting">
+                    {waitingFor}
+                  </Sentence>
+                ) : null}
+              </View>
+              {model.canDecide && gate !== null ? (
+                openStage ? (
+                  <PrimaryButton
+                    label={formatMessage('timeline.requestBundle.openDecision')}
+                    onPress={review}
+                  />
+                ) : (
+                  <ApprovalDecision
+                    approvalId={gate.approvalId}
+                    deadlinePassed={deadlinePassed(gate, nowMs)}
+                    lead={lead}
+                    shape="request"
+                    approveDisabled={waitingForAvatar}
+                    arrivalPlace={`${expanded}/${showRaw}`}
+                    subject={model.headline}
+                    execution={card.execution}
+                    decisionRef={decision}
+                    forbiddenCopy={
+                      card.action?.requiredRole
+                        ? roleRequiredCopy(card.action.requiredRole, formatMessage)
+                        : null
+                    }
+                    // 서버가 줄여 보낸 값은 층에서도 다 보여 줄 수 없다. 그때만 인박스처럼 한 번 더 묻는다.
+                    confirmBeforeCommit={onLayer && model.moreValues > 0}
+                    onSettled={outcome => onSettled?.(gate.approvalId, outcome)}
+                    testIDPrefix={`card-approval-${gate.approvalId}`}
+                  />
+                )
+              ) : null}
+            </View>
+          ) : null}
+          {receiving ? (
+            <Sentence style={styles.meta} testID="request-bundle-receiving">
+              {formatMessage('timeline.card.receiving')}
+            </Sentence>
+          ) : null}
+          {receipt !== undefined && (pending || expanded || receipt.secretOnce) ? (
+            <Sentence style={styles.meta} testID="request-bundle-receipt">
+              {receipt.note}
+            </Sentence>
+          ) : null}
+          {receipt?.secretOnce !== undefined ? (
+            <LinkOnce secret={receipt.secretOnce} onCopied={receipt.onSecretCopied} />
           ) : null}
         </View>
-      ) : null}
-      {receiving ? (
-        <Sentence style={styles.meta} testID="request-bundle-receiving">
-          {formatMessage('timeline.card.receiving')}
-        </Sentence>
-      ) : null}
-      {receipt !== undefined && (pending || expanded || receipt.secretOnce) ? (
-        <Sentence style={styles.meta} testID="request-bundle-receipt">
-          {receipt.note}
-        </Sentence>
-      ) : null}
-      {receipt?.secretOnce !== undefined ? (
-        <LinkOnce secret={receipt.secretOnce} onCopied={receipt.onSecretCopied} />
       ) : null}
       {resultTarget && card.channelId && onOpenMessage ? (
         <Pressable
@@ -515,6 +578,12 @@ const buildStyles = (color: Palette) =>
     flex: {flex: 1, minWidth: 0},
     result: {gap: space.xs, paddingHorizontal: space.sm},
     head: {flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH_TARGET},
+    actionFooter: {
+      paddingTop: space.sm,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: color.border,
+      gap: space.sm,
+    },
     foot: {
       flexDirection: 'row',
       flexWrap: 'wrap',

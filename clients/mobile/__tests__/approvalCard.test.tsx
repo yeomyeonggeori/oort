@@ -178,7 +178,10 @@ describe('요청 묶음 카드', () => {
     expect(view.getByText('외 1건')).toBeTruthy();
     expect(view.queryByTestId('request-bundle-details')).toBeNull();
     fireEvent.press(view.getByTestId('request-bundle-details-toggle'));
-    expect(view.getByText(/사유 · 요청한 소개를 반영해요/)).toBeTruthy();
+    expect(view.getByTestId('request-bundle-card').props.accessibilityLabel).toContain('소개: 이전 값 이전 소개, 이후 값 다음 소개');
+    const rationale = within(view.getByTestId('approval-action-rationale'));
+    expect(rationale.getByText('사유')).toBeTruthy();
+    expect(rationale.getByText('요청한 소개를 반영해요')).toBeTruthy();
     expect(view.queryByText(/원장 번호/)).toBeNull();
   });
   it('도구를 승인하고 실행 소식이 없으면 승인까지만 말해요', () => {
