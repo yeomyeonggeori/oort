@@ -14,13 +14,13 @@ import {useBackFlash} from './useListMemory';
 import {WaitingCard, type WaitingWork} from './WaitingCard';
 
 // =============================================================================
-// 폰 홈: 사람 · 채널 두 칸 (#8126, 확정 시안 phone-home-3 · ADR-0239). 마지막 글을 주는 서버에서만 선다 — 옛 서버는 `SidebarScreen` 의 예전 목록 그대로다.
+// 폰 홈: 멤버 · 채널 두 칸 (#8126, 확정 시안 phone-home-3 · ADR-0239). 마지막 글을 주는 서버에서만 선다 — 옛 서버는 `SidebarScreen` 의 예전 목록 그대로다.
 //
 //   답할 것 카드 한 장(굴려도 넘겨도 그 자리) → 옆으로 넘기는 두 칸. 두 칸의 제목은 화면의 머리가 그린다(`HomeHead`).
 //
 //   - 줄에서 하는 일은 모두 꾹 누른 메뉴에 있다(`useHomeHands`). 옆으로 밀기는 칸 넘기기의 몫이다.
 //   - 대화에서 돌아오면 다녀온 줄이 잠깐 비친다.
-//   - 홈을 다시 누르면 맨 위로, 맨 위에서 또 누르면 「사람」 칸으로 간다.
+//   - 홈을 다시 누르면 맨 위로, 맨 위에서 또 누르면 「멤버」 칸으로 간다.
 //   - 두 칸의 맨 아래는 바탕색으로 옅어진다: 하단 줄 밑으로 지나가는 글이 가라앉는다. 손길은 지나간다.
 // =============================================================================
 
@@ -34,7 +34,7 @@ export interface LatestHomeProps extends Omit<HomePaneShared, 'offsets' | 'onTop
   onOpenInbox: () => void;
   tails: Readonly<Record<HomePaneKey, readonly HomeTail[]>>;
   starts: Readonly<Record<HomePaneKey, HomeStart | null>>;
-  /** 사람 칸의 끝(내 에이전트 자리). */
+  /** 멤버 칸의 끝(내 에이전트 자리). */
   bottom: React.ReactNode;
 }
 

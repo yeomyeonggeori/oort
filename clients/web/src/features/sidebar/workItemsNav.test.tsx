@@ -7,7 +7,7 @@ import type { PaneAttentionEntry } from "@/features/workbench/local/paneAttentio
 
 // 「업무」 줄(#8081): 점은 답할 것이 있을 때만 서고 수는 없다. 끝난 세션은 이 줄의 점이 아니라 그 아래 세션 줄이 말한다.
 const pane = vi.hoisted(() => ({ entries: [] as PaneAttentionEntry[] }));
-vi.mock("@/features/workbench/local/paneAttention", () => ({ useLocalPaneAttention: () => pane.entries }));
+vi.mock("@/features/workbench/local/paneAttentionFeed", () => ({ useLocalPaneAttention: () => pane.entries }));
 vi.mock("@/features/scheduled/useScheduled", () => ({ useScheduled: () => ({ surface: "absent" }) }));
 vi.mock("@/features/drafts/DraftsNavItem", () => ({ DraftsNavItem: () => null }));
 vi.mock("@/features/workspace/useAddWorkspace", () => ({ useOpenAddWorkspace: () => () => undefined }));
@@ -24,8 +24,8 @@ afterEach(() => {
   pane.entries = [];
 });
 
-const NEEDS: NeedsMe = { approvals: 1, panes: 1, mentions: 0, arrivals: 0, total: 2 };
-const NONE: NeedsMe = { approvals: 0, panes: 0, mentions: 0, arrivals: 0, total: 0 };
+const NEEDS: NeedsMe = { approvals: 1, panes: 1, mentions: 0, arrivals: 0, signals: 0, total: 2 };
+const NONE: NeedsMe = { approvals: 0, panes: 0, mentions: 0, arrivals: 0, signals: 0, total: 0 };
 
 function drawRow(needsMe: NeedsMe, workAsk: boolean) {
   return render(

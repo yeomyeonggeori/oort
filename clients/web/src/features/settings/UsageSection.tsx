@@ -50,6 +50,7 @@ import {
   rememberUsage,
   usageAnnouncement,
   usageErrorCopy,
+  usageModelRows,
   usageQuery,
   usageView,
   type UsageBucketUnit,
@@ -358,7 +359,8 @@ function UsageBody({
 
   const confidence = costConfidence(summary.totals);
   const peak = peakBucket(summary.buckets);
-  const modelMax = largestCost(summary.byModel);
+  const modelRows = usageModelRows(summary.byModel);
+  const modelMax = largestCost(modelRows);
   const agentMax = largestCost(summary.byAgent);
 
   return (
@@ -431,9 +433,9 @@ function UsageBody({
         title={formatMessage("settings.usage.byModel")}
         testId="usage-model"
         emptyCopy={formatMessage("settings.usage.byModelEmpty")}
-        rows={summary.byModel.map((row) => ({
+        rows={modelRows.map((row) => ({
           key: row.model,
-          label: modelRowLabel(row.model),
+          label: modelRowLabel(formatMessage, row.model),
           handle: null,
           costMicroUsd: row.costMicroUsd,
           promptTokens: row.promptTokens,

@@ -37,7 +37,7 @@ import type { Expression } from "@momo/core/features/expressions/types";
 import { THREAD_COMPOSER_PLACEHOLDER_KEY } from "@momo/core/features/chat/composerCopy";
 import { cn } from "@/design/lib/cn";
 import { useSession } from "@/app/session";
-import { mentionRoutingTarget, calledAgents } from "@momo/core/features/routing/mentionTargets";
+import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
 import { composerAgentNotice } from "@momo/core/features/ai/aiMention";
 import { useIsMobileShell } from "@/app/shellNav";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -68,7 +68,7 @@ import {
 } from "@/features/chat/ComposerCard";
 import { ComposerLinkPreview } from "@/features/chat/ComposerLinkPreview";
 import { useComposerLinkPreview } from "@/features/chat/useComposerLinkPreview";
-import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import {
   sendBlockKey,
   sendBlockReason,
@@ -80,7 +80,7 @@ import { hasLocalCardHost } from "@/features/chat/localCards";
 import { SCHEDULED_COPY } from "@momo/core/features/scheduled/copy";
 import { useOffline } from "@/features/common/useOffline";
 import { useComposerBlockedLine } from "@/features/common/blockedLines";
-import { ScheduleDialog } from "@/features/scheduled/ScheduleDialog";
+import { ScheduleDialog } from "@/features/scheduled/LazyScheduleDialog";
 import { ScheduledBanner } from "@/features/scheduled/ScheduledBanner";
 import { useComposerSchedule } from "@/features/scheduled/useComposerSchedule";
 import { grantBigEmojiPop } from "./bigEmojiPop";
@@ -234,13 +234,14 @@ export function ThreadComposer({
   }, [workspaceId, viewer.id, accountSlot]);
   // 못 부르는(남의 구독·개인 키) 또는 쉬는(Claude 문의 중) 에이전트를 부르는 글이면 한 줄 (AIH-9).
   const agentNotice = useMemo(
-    () => composerAgentNotice(formatMessage, calledAgents(mentionRoutingTarget(draft, directory.members)), viewer.id),
+    () => composerAgentNotice(formatMessage, mentionedAgents(draft, directory.members), viewer.id),
     [formatMessage, draft, directory.members, viewer.id]
   );
   const autocomplete = useComposerAutocomplete({
     value: draft,
     members: directory.members,
     viewerHumanId: viewer.id,
+    directory,
     channels,
     inputRef: ref,
     onValueChange: (next) => {
@@ -379,7 +380,6 @@ export function ThreadComposer({
     commandDraft: false,
     personalCall: false,
     quoting: false,
-    routingSet: false,
     hostBusy: sending,
     focusInput: () => ref.current?.focus(),
     onScheduled: ({ textUnchanged }) => {

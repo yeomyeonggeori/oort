@@ -1606,6 +1606,11 @@ async fn an_attached_folder_works_on_its_own_project_and_its_connection_ends_wit
         assert!(said.contains("「app」"), "{handshake}");
     }
     assert_eq!(answers[1]["result"]["supportedVersions"], json!([MODERN]));
+    let discovery = &answers[1]["result"];
+    assert_eq!(discovery["ttlMs"], 0, "discovery belongs to one folder");
+    assert!(discovery["_meta"]["io.modelcontextprotocol/serverInfo"].is_object());
+    assert!(discovery.get("protocolVersion").is_none());
+    assert!(discovery.get("serverInfo").is_none());
     for answer in &answers[1..] {
         let result = answer["result"].as_object().expect("a result");
         assert_eq!(result["resultType"], "complete", "{answer}");

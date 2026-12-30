@@ -1,13 +1,10 @@
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight, UserPlus } from "lucide-react";
-import type { MembershipRole, RosterMember } from "@momo/core/lib/api";
+import { uuidEq, type MembershipRole, type RosterMember } from "@momo/core/lib/api";
 import { LOCAL_AGENT_REENTRY_PATH } from "@momo/core/features/commands/registry";
 import { LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgents/detect";
-import {
-  IDENTITY_NAME_KEY,
-  numberedIdentitySeed,
-} from "@momo/core/features/hostedAgents/externalPresets";
+import { outsideAgentSeed } from "@momo/core/features/hostedAgents/externalPresets";
 import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
 import type { HostedPresetId } from "@momo/core/features/hostedAgents/presets";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
@@ -72,13 +69,15 @@ export function AddMemberButton({
   members: readonly RosterMember[];
 }) {
   const t = useFormatMessage();
+  const { session } = useSession();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [launch, setLaunch] = useState<HostedWizardLaunch | null>(null);
   if (!canOpenAddMember(role)) return null;
 
   const connect = (presetId: HostedPresetId) => {
-    const { number, ...identity } = numberedIdentitySeed(presetId, t(IDENTITY_NAME_KEY[presetId]), members);
+    const owner = members.find((member) => uuidEq(member.id, session.member.id)) ?? session.member;
+    const { number, ...identity } = outsideAgentSeed(presetId, t, owner, members);
     setOpen(false);
     setLaunch({ presetId, ...identity, seedNumber: number, autoAdvance: "create" });
   };

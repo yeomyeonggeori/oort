@@ -143,6 +143,7 @@ function Probe({ commands, card = true }: { commands: boolean; card?: boolean })
   const auto = useComposerAutocomplete({
     value,
     members: MEMBERS,
+    directory: undefined,
     channels: [],
     inputRef,
     onValueChange: setValue,

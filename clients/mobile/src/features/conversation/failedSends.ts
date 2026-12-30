@@ -2,11 +2,13 @@ import {containsSecretKey} from '@momo/core/features/chat/secretKey';
 import {
   parseFailedSend,
   serializeFailedSend,
+  type SendMark,
   type StoredFailedSend,
 } from '@momo/core/features/connection/failedSendRecord';
 import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
+import {accountHere} from '../../storage/secureSession';
 import {DRAFT_TTL_MS} from './drafts';
 
 // =============================================================================
@@ -19,8 +21,8 @@ import {DRAFT_TTL_MS} from './drafts';
 // 행을 그대로 두면 멱등 키가 살아남아 다시 보내도 서버가 중복을 막고, 서버가 이미 받은 글이면 채널을 열 때 확정 메시지와 만나 스스로 정리된다
 // (`unsettledPending`). 본문만 돌리면 새 키로 나가 같은 글이 두 번 보일 수 있다. 첨부 id·인용도 행이 들고 있어 잃지 않는다.
 //
-// 저장 규칙은 초안과 같다: MMKV(`NON_SECRET_KEYS`, 동기로 읽힌다), API 키 모양이 든 글은 두지 않고, 30일이 지나면 읽을 때 버리고, 최대 50개를
-// 넘으면 오래된 것부터 버리고, 로그아웃이 전부 지운다(`clearAllFailedSends`, `session/useSession.tsx`). 열쇠를 열거할 수 없는 저장소 이음매라
+// 저장 규칙은 초안과 같다: MMKV(`NON_SECRET_KEYS`, 동기로 읽힌다), API 키 모양이 든 글은 두지 않고, 30일이 지나면 읽을 때 버리고, 한 사람이 50개를
+// 넘으면 오래된 것부터 버리고, 마지막 로그아웃이 전부 지운다(`clearAllFailedSends`, `session/useSession.tsx`). 열쇠를 열거할 수 없는 저장소 이음매라
 // (`NonSecretStore` 에 `getAllKeys` 가 없다 - `drafts.ts` 머리말) 지도 하나에 담는다. 한 건의 모양은 코어(`failedSendRecord.ts`)가 갖는다:
 // 읽을 때 모양을 의심하고, 읽은 행은 언제나 「못 보낸」 행이다.
 //
@@ -30,7 +32,7 @@ import {DRAFT_TTL_MS} from './drafts';
 // 어떤 함수도 던지지 않는다: 저장이 실패했다고 보내기 흐름이 깨지면 안 된다. 다만 못 남기면 그 글은 예전처럼 메모리에만 있다.
 // =============================================================================
 
-/** 동시에 들고 있는 보내지 못한 글의 최대 개수. 넘으면 오래된 것부터 버린다. */
+/** 한 사람이 동시에 들고 있는 보내지 못한 글의 최대 개수. 넘으면 오래된 것부터 버린다. */
 export const FAILED_SEND_LIMIT = 50;
 
 /** 지도: 열쇠 → 코어가 직렬화한 한 건(문자열). */
@@ -84,25 +86,33 @@ export function blockFailedSendsBefore(
 }
 
 function writeMap(map: FailedSendMap): void {
-  const store = nonSecretStore();
-  if (Object.keys(map).length === 0) {
-    store.remove(NON_SECRET_KEYS.failedSends);
-    return;
-  }
-  if (closedForSignOut) return;
-  store.set(NON_SECRET_KEYS.failedSends, JSON.stringify(map));
+  if (closedForSignOut && Object.keys(map).length > 0) return;
+  storeMap(map);
 }
 
-/** 시한 지난 것과 정원을 넘긴 것을 버린 지도. 모양이 깨진 항목도 버린다. 입력을 바꾸지 않는다. */
+/** 지우기는 닫혀 있어도 통한다: 나간 사람의 것을 지울 때 남은 계정의 글은 그대로 다시 적힌다(#4289). */
+function storeMap(map: FailedSendMap): void {
+  const store = nonSecretStore();
+  if (Object.keys(map).length === 0) store.remove(NON_SECRET_KEYS.failedSends);
+  else store.set(NON_SECRET_KEYS.failedSends, JSON.stringify(map));
+}
+
+/** 시한 지난 것과 그 사람의 정원을 넘긴 것을 버린 지도. 모양이 깨진 항목도 버린다. 입력을 바꾸지 않는다. */
 function pruned(map: FailedSendMap, nowMs: number): Record<string, string> {
-  const alive: Array<[string, string, number]> = [];
+  const alive: Array<{key: string; raw: string; atMs: number; author: string}> = [];
   for (const [key, raw] of Object.entries(map)) {
     const stored = parseFailedSend(raw);
     if (stored === null || nowMs - stored.atMs >= DRAFT_TTL_MS) continue;
-    alive.push([key, raw, stored.atMs]);
+    alive.push({key, raw, atMs: stored.atMs, author: stored.row.authorMemberId.toLowerCase()});
   }
-  alive.sort((a, b) => b[2] - a[2]);
-  return Object.fromEntries(alive.slice(0, FAILED_SEND_LIMIT).map(([key, raw]) => [key, raw]));
+  alive.sort((a, b) => b.atMs - a.atMs);
+  const held = new Map<string, number>();
+  const kept = alive.filter(({author}) => {
+    const count = (held.get(author) ?? 0) + 1;
+    held.set(author, count);
+    return count <= FAILED_SEND_LIMIT;
+  });
+  return Object.fromEntries(kept.map(({key, raw}) => [key, raw]));
 }
 
 /** 보내지 못한 글을 이 기기에 남긴다(이미 있으면 갱신). 키 모양이 든 글은 남기지 않고 있던 것도 지운다. */
@@ -127,6 +137,24 @@ export function rememberFailedSend(
   }
 }
 
+/** 로그아웃한 뒤다: 다음 세션이 설 때까지 아무 글도 내보내거나 남기지 않는다. */
+export const failedSendsClosed = (): boolean => closedForSignOut;
+
+/**
+ * 쓴 사람을 이미 보고 있지 않은데 뒤늦게 넘어온 글을 그 사람의 자리에 적는다(#4289, ADR-0227 I-2). 다른 자리와 달리 지금 세션의 사람(`openFor`)인지를 묻지 않고, 그
+ * 사람이 이 폰에 있는지를 묻는다: 나간 사람의 글은 남기지 않는다. `send` 를 주면 보내던 글이다: 그 사람으로 돌아오면 줄이 이어 보낸다(코어 `restoreDecision`).
+ * 주지 않으면 실패 줄로 서서 사람이 누르기를 기다린다.
+ */
+export function keepSendOfAuthor(workspaceId: string, row: PendingMessage, send?: SendMark, nowMs: number = Date.now()): void {
+  try {
+    if (!accountHere(workspaceId, row.authorMemberId) || containsSecretKey(row.body)) return;
+    const key = keyOf(workspaceId, row.channelId, row.clientMsgId);
+    storeMap(pruned({...readMap(), [key]: serializeFailedSend(row, null, nowMs, send)}, nowMs));
+  } catch {
+    // 저장소가 답하지 않는다.
+  }
+}
+
 /** 이 글은 끝났다(보냈다·지웠다·서버가 이미 받았다). 이 기기에서도 지운다. */
 export function forgetFailedSend(
   workspaceId: string,
@@ -138,7 +166,7 @@ export function forgetFailedSend(
     const key = keyOf(workspaceId, channelId, clientMsgId);
     if (!(key in map)) return;
     delete map[key];
-    writeMap(map);
+    storeMap(map);
   } catch {
     // 위와 같다.
   }
@@ -238,7 +266,7 @@ export function removeStoredSend(clientMsgId: string): void {
     const key = keyOfId(map, clientMsgId);
     if (key === null) return;
     delete map[key];
-    writeMap(map);
+    storeMap(map);
   } catch {
     // 저장소가 답하지 않는다.
   }
@@ -289,26 +317,45 @@ export function clearAllFailedSends(): void {
   }
 }
 
-/** 로그아웃(#5799): 전부 지우고, 다음 세션까지 새로 남기지 않는다 — 내려가는 대화와 늦게 실패한 전송이 지운 자리를 되살리지 못하게. */
-export function closeFailedSendsForSignOut(): void {
-  closedForSignOut = true;
-  leftChannelFloors.clear();
-  clearAllFailedSends();
-}
-
-/** 세션이 섰다(로그인·복원). 이 사람의 보내지 못한 글을 다시 이 기기에 남기고, 다른 사람이 남긴 것은 지운다. */
-export function openFailedSendsForSession(memberId: string): void {
-  closedForSignOut = false;
-  leftChannelFloors.clear();
-  openFor = memberId.toLowerCase();
+function keepSends(stays: (author: string) => boolean): void {
   try {
     const map = readMap();
-    const mine: Record<string, string> = {};
+    const kept: Record<string, string> = {};
     for (const [key, raw] of Object.entries(map)) {
-      if (parseFailedSend(raw)?.row.authorMemberId.toLowerCase() === openFor) mine[key] = raw;
+      const author = parseFailedSend(raw)?.row.authorMemberId.toLowerCase();
+      if (author !== undefined && stays(author)) kept[key] = raw;
     }
-    if (Object.keys(mine).length !== Object.keys(map).length) writeMap(mine);
+    if (Object.keys(kept).length !== Object.keys(map).length) storeMap(kept);
   } catch {
     // 읽을 때도 작성자로 거른다(`readFailedSends`).
   }
+}
+
+/** 이 사람이 이 폰에서 나갔고 다른 계정은 남는다: 그 사람의 것만 지운다(#4289). 보고 있는 계정의 줄과 문은 건드리지 않는다. */
+export function forgetFailedSendsOf(memberId: string): void {
+  const leaving = memberId.toLowerCase();
+  keepSends(author => author !== leaving);
+}
+
+/**
+ * 보고 있던 사람이 나갔다(#5799). 다음 세션까지 새로 남기지 않는다 — 내려가는 대화와 늦게 실패한 전송이 지운 자리를 되살리지 못하게. 이 폰에 다른 계정이 남아
+ * 있으면 그 사람(`leaving`)의 것만 지우고, 말하지 않으면 전부 지운다.
+ */
+export function closeFailedSendsForSignOut(leaving?: string): void {
+  closedForSignOut = true;
+  leftChannelFloors.clear();
+  if (leaving === undefined) clearAllFailedSends();
+  else forgetFailedSendsOf(leaving);
+}
+
+/**
+ * 세션이 섰다(로그인·복원). 이 사람의 보내지 못한 글을 다시 이 기기에 남긴다. 이 폰에 로그인된 사람들(`here`, #4289)의 것은 두고, 그 밖의 사람이 남긴 것은
+ * 지운다.
+ */
+export function openFailedSendsForSession(memberId: string, here: readonly string[] = [memberId]): void {
+  closedForSignOut = false;
+  leftChannelFloors.clear();
+  openFor = memberId.toLowerCase();
+  const stays = new Set(here.map(id => id.toLowerCase()));
+  keepSends(author => stays.has(author));
 }

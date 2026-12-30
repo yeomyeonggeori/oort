@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { seatWords } from "@momo/core/features/inbox/serverInbox";
 import { BellRing } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
@@ -63,12 +64,15 @@ import {
 } from "./teamMemoryNoticesModel";
 import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
 import { revokeAgentTeamMemory } from "@momo/core/features/memory/agentGrantsApi";
+import { useDocumentForeground } from "@/features/chat/useChannelViewingBeat";
 import { useFeedContext, useInvalidateApprovals, useMentionCount, useUnreadMentionChannels, useMarkRead } from "./useInbox";
 import { ReportsDesk } from "@/features/moderation/LazyReportsDesk";
 import { useMaskedMailbox, useMaskEntry } from "@/features/moderation/maskInbox";
 import { useOpenReports } from "@/features/moderation/useOpenReports";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
+import { needsMeTodo } from "@momo/core/features/inbox/needsMe";
 import { useNeedsMe } from "./useNeedsMe";
+import { useSignalClock } from "./useSignalClock";
 import { useWorkArrivals } from "./useWorkArrivals";
 import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/useInviteNotices";
 import { useWorkConfirmations } from "./useWorkConfirmations";
@@ -213,6 +217,7 @@ export function InboxRoute() {
   const needs = useNeedsMe();
   const localWaiting = needs.panes;
   const [params, setParams] = useSearchParams();
+  const confirmations = useWorkConfirmations();
   const isPhoneShell = useIsMobileShell();
   const routeRef = useRef<HTMLDivElement | null>(null);
   const routeTooNarrow = useRouteTooNarrow(routeRef);
@@ -254,7 +259,11 @@ export function InboxRoute() {
   } = useMailboxReadActions();
   const offline = useOffline();
   const [confirmingAll, setConfirmingAll] = useState(false);
-  const [note, setNote] = useState<DecisionNote | null>(null);
+  const seatScope = `${session.member.workspaceId}|${session.member.id}`;
+  const currentSeatScope = useRef(seatScope);
+  currentSeatScope.current = seatScope;
+  const [receipt, setNote] = useState<(DecisionNote & { seatScope?: string }) | null>(null);
+  const note = receipt?.seatScope && receipt.seatScope !== seatScope ? null : receipt;
   const [readError, setReadError] = useState<string | null>(null);
   const [readBusy, setReadBusy] = useState(false);
 
@@ -266,12 +275,45 @@ export function InboxRoute() {
   const maskEntry = useMaskEntry();
   const selected = useMemo(() => picked && maskEntry(picked), [picked, maskEntry]);
 
+  // Only the current inbox snapshot can supply a seat decision, never a picked snapshot.
+  const seats = confirmations.seats;
+  const entries = useMemo(() => {
+    if (!seats?.length || !mailboxFilterHasTasks(filter)) return mailbox.entries;
+    const pending = seats.map((row): MailboxEntry => {
+      const words = seatWords(row, formatMessage);
+      return {
+        key: `seat:${row.seatRequestId}`, kind: "task", channelId: row.channel.id, channelLabel: words.channel,
+        actor: words.owner, actorMemberId: row.requester.memberId, actorIsAgent: false,
+        source: mailboxSource("task", { kind: "channel", name: row.channel.name }, false),
+        typeLabel: words.request, reason: `${words.request} · ${words.channel}`,
+        preview: `${words.channel} · ${words.asks}`, unread: true, unreadCount: 0,
+        atMs: row.requestedAtMs, timeLabel: relativeLabel(formatMessage, row.requestedAtMs, Date.now()),
+      };
+    });
+    return [...pending, ...mailbox.entries];
+  }, [seats, filter, formatMessage, mailbox.entries]);
+  const seatTarget = params.get("seat");
+  const openedSeat = useRef<string | null>(null);
+  useEffect(() => {
+    if (!seatTarget) {
+      openedSeat.current = null;
+      return;
+    }
+    if (filter !== "task" || openedSeat.current === seatTarget) return;
+    const entry = entries.find(item => item.key === `seat:${seatTarget}`);
+    if (entry) {
+      openedSeat.current = seatTarget;
+      setSelected(entry);
+      setParams({ filter }, { replace: true });
+    }
+  }, [entries, filter, seatTarget, setParams]);
+
   const live = useMemo(
     () =>
       selected === null
         ? null
-        : (mailbox.entries.find((entry) => entry.key === selected.key) ?? null),
-    [mailbox.entries, selected]
+        : (entries.find((entry) => entry.key === selected.key) ?? null),
+    [entries, selected]
   );
 
   // **승인은 예외다** (#5116). 승인 원장이 답했는데 고른 승인이 목록에 없으면 그 승인은 더 이상 결정을
@@ -298,12 +340,13 @@ export function InboxRoute() {
     selected !== null &&
     live === null &&
     (offline || mailbox.channelsAccessVerified === false);
-  const selectedGone = approvalGone || selectedSuppressed;
+  const selectedGone = approvalGone || selectedSuppressed || (selected?.key.startsWith("seat:") === true && !live);
   const active: MailboxEntry | null =
     selectedGone || selectedUnverified ? null : (live ?? selected);
 
   // 결정 영수증이 눈에 보이는 자리는 하나다(#5174 L5). 상세 패널이 같은 승인의 같은 문장을 컨트롤 자리에서 이미 말하는
   // 동안 배너 노드는 눈에서만 물러나고(낭독은 이 노드가 한 번 맡는다), 패널이 닫히면 같은 노드가 눈에 보이게 올라온다.
+  const activeSeat = seats?.find(row => active?.key === `seat:${row.seatRequestId}`);
   const paneApprovalId = active?.task?.approvalId;
   const paneReceipt = useSettledApproval(paneApprovalId);
   const bannerYields = receiptSaidInPane(note, {
@@ -315,7 +358,7 @@ export function InboxRoute() {
 
   const shown = useMemo(() => {
     if (mailFilter === null) return [];
-    const filtered = filterMailbox(mailbox.entries, mailFilter);
+    const filtered = filterMailbox(entries, mailFilter);
     if (
       selected === null ||
       selectedGone ||
@@ -333,11 +376,11 @@ export function InboxRoute() {
           ? 1
           : b.atMs - a.atMs
     );
-  }, [mailbox.entries, mailFilter, selected, active, selectedGone, selectedUnverified]);
+  }, [entries, mailFilter, selected, active, selectedGone, selectedUnverified]);
 
   useEffect(() => {
     setNote(null);
-  }, [filter]);
+  }, [filter, seatScope]);
 
   // 원장이 뺀 승인의 자리를 이웃 줄로 잇는다(#5116). 디자인 시스템의 「행이 사라질 때 초점은 다음 행으로,
   // 다음이 없으면 앞 행으로, 행이 하나도 없으면 목록으로」 규칙을 따른다. **줄을 대신 고르지는 않는다**:
@@ -376,6 +419,8 @@ export function InboxRoute() {
 
   // 한 칸에서 열었다 돌아오면 열었던 줄에 초점을 주고 목록 스크롤을 되돌린다(목록 칸이 떼였다 다시 붙어 맨 위로 갔다).
   const openedRef = useRef<{ key: string; scrollTop: number } | null>(null);
+  // 읽음을 보낸 대화의 자리(열쇠와 순번). 고를 때와 아래 효과가 같은 글을 두 번 보내지 않는다.
+  const talkReadSent = useRef("");
   const select = useCallback(
     (entry: MailboxEntry) => {
       openedRef.current = {
@@ -386,6 +431,7 @@ export function InboxRoute() {
       setSelected(entry);
       // 열어서 읽는 것이 읽음이다. 처리할 일은 결정이 닫는다.
       if (entry.unread && entry.kind !== "task" && !offline) {
+        talkReadSent.current = `${entry.key}:${entry.seq}`;
         setSelected({ ...entry, unread: false, unreadCount: 0 });
         void markRead(entry).catch(() => {
           // 서버가 거절하면 되돌려 사실대로 안 읽음으로 둔다(이미 선택이 비었거나 바뀐 경우 되살리지 않는다).
@@ -421,6 +467,15 @@ export function InboxRoute() {
     },
     [formatMessage, markRead, markUnread]
   );
+
+  // 열어 둔 대화에 온 답은 그 자리에서 읽힌다(#8126). 대화 화면을 보고 있을 때와 같이, 창이 앞에 있을 때만이다.
+  const watching = useDocumentForeground(active?.talk === true);
+  const arrivedSeq = live?.talk === true && live.unread && active !== null && !offline && watching ? live.seq : undefined;
+  useEffect(() => {
+    if (arrivedSeq === undefined || live === null || talkReadSent.current === `${live.key}:${arrivedSeq}`) return;
+    talkReadSent.current = `${live.key}:${arrivedSeq}`;
+    void markRead(live, "arrival_flush").catch(() => undefined);
+  }, [arrivedSeq, live, markRead]);
 
   const onDecided = useCallback(
     (outcome: DecisionOutcome, approvalId: string) => {
@@ -507,7 +562,7 @@ export function InboxRoute() {
     ? {
         all: serverUnread,
         unread: serverUnread,
-        task: needs.approvals + needs.arrivals + needs.panes,
+        task: needsMeTodo(needs),
         reminders: reminderDueCount,
         reports: reports.count,
       }
@@ -517,7 +572,7 @@ export function InboxRoute() {
         mention: counts.mention,
         dm: counts.dm,
         thread: counts.thread,
-        task: needs.approvals + needs.arrivals + needs.panes,
+        task: needsMeTodo(needs),
         reminders: reminderDueCount,
         reports: reports.count,
       };
@@ -544,6 +599,7 @@ export function InboxRoute() {
   const viewerRole = viewerMember?.role;
   const viewerMemberKind =
     session.member.kind === "human" ? viewerMember?.kind : session.member.kind;
+  const signalNow = useSignalClock((mailbox.signalItems ?? []).length > 0);
   const projectedSignals = useMemo(
     () =>
       projectSignalInboxItems(mailbox.signalItems ?? [], {
@@ -554,7 +610,7 @@ export function InboxRoute() {
         rosterError: context.rosterError,
         accessibleChannels: context.channels,
         channelsReady: context.channelsReady ?? false,
-        nowMs: Date.now(),
+        nowMs: signalNow,
       }),
     [
       mailbox.signalItems,
@@ -565,6 +621,7 @@ export function InboxRoute() {
       context.rosterError,
       context.channels,
       context.channelsReady,
+      signalNow,
     ]
   );
   const visibleSignals =
@@ -572,7 +629,6 @@ export function InboxRoute() {
   const hasVisibleSignals = visibleSignals.length > 0;
 
   // 내 확인을 기다리는 업무와 나에게 온 업무(#8202)는 승인처럼 처리할 일이 섞이는 탭에 선다.
-  const confirmations = useWorkConfirmations();
   const confirmationsHere = mailboxFilterHasTasks(filter);
   const visibleConfirmations = confirmationsHere ? confirmations.rows : [];
   const settledConfirmation = useCallback((text: string) => setNote({ tone: "neutral", text }), []);
@@ -635,9 +691,10 @@ export function InboxRoute() {
     async (item: ProjectedSignalInboxItem) => {
       await claimSignalHandoff(session.member.workspaceId, item.signalId);
       mailbox.refetch();
+      confirmations.refetch();
       openSignalConversation(item);
     },
-    [session.member.workspaceId, mailbox, openSignalConversation]
+    [session.member.workspaceId, mailbox, confirmations, openSignalConversation]
   );
 
   const handleOpenSignalAddress = useCallback(
@@ -653,8 +710,9 @@ export function InboxRoute() {
       if (!item.addressPolicy.canResumeAutomation) return;
       await resumeSignalAutomation(session.member.workspaceId, item.installationId);
       mailbox.refetch();
+      confirmations.refetch();
     },
-    [session.member.workspaceId, mailbox]
+    [session.member.workspaceId, mailbox, confirmations]
   );
 
   // 옛 「에이전트」 탭 딥링크는 활동으로 보낸다(#3337). 이 이른 return 은 모든 훅 **아래**에 둔다 —
@@ -802,7 +860,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && mailbox.tasksAbsent && !hasVisibleSignals && !hasVisibleWork ? (
+              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -950,6 +1008,8 @@ export function InboxRoute() {
                             if (notice) void openArrival(notice);
                           }}
                           directory={context.directory}
+                          channels={context.channels}
+                          selfMemberId={session.member.id}
                         />
                       )}
                       {mailbox.capped && (
@@ -1010,6 +1070,13 @@ export function InboxRoute() {
             <InboxDetail
               key={active.key}
               entry={active}
+              seat={activeSeat}
+              seatUnavailable={confirmations.isError}
+              onSeatResult={result => {
+                if (currentSeatScope.current !== seatScope) return false;
+                setNote({ ...result, seatScope });
+                return true;
+              }}
               directory={context.directory}
               offline={offline}
               onBack={isMobile ? () => setSelected(null) : undefined}

@@ -329,17 +329,19 @@ pub async fn create_invite_connection_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
     created_by: Uuid,
+    product: Option<&str>,
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO hosted_agent_connection \
-           (workspace_id, agent_member_id, auth_mode, entry_path, pairing_expires_at, created_by) \
-         VALUES ($1, $2, 'static_bearer', 'invite', now() + ($3::bigint * interval '1 second'), $4) \
+           (workspace_id, agent_member_id, auth_mode, entry_path, pairing_expires_at, created_by, product) \
+         VALUES ($1, $2, 'static_bearer', 'invite', now() + ($3::bigint * interval '1 second'), $4, $5) \
          RETURNING id",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
     .bind(AGENT_INVITE_TTL_SECONDS)
     .bind(created_by)
+    .bind(product)
     .fetch_one(&mut *conn)
     .await
 }
@@ -394,6 +396,7 @@ pub async fn reopen_invite_connection_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
+    product: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query(
         "UPDATE token SET revoked_at = clock_timestamp() \
@@ -407,7 +410,7 @@ pub async fn reopen_invite_connection_in_tx(
     .execute(&mut *conn)
     .await?;
     let reopened = sqlx::query(
-        "UPDATE hosted_agent_connection SET status = 'pairing_pending', \
+        "UPDATE hosted_agent_connection SET status = 'pairing_pending', product = COALESCE($4, product), \
            pairing_expires_at = now() + ($3::bigint * interval '1 second'), \
            pairing_consumed_at = NULL, detected_at = NULL, detected_by = NULL, \
            confirmed_by = NULL, confirmed_at = NULL, approved_scopes = '{}', \
@@ -419,6 +422,7 @@ pub async fn reopen_invite_connection_in_tx(
     .bind(workspace_id)
     .bind(connection_id)
     .bind(AGENT_INVITE_TTL_SECONDS)
+    .bind(product)
     .execute(&mut *conn)
     .await?;
     Ok(reopened.rows_affected() == 1)

@@ -119,7 +119,7 @@ export async function putAgentProviderPin(
 // ---- 선택지 ----------------------------------------------------------------------
 
 export const PIN_COPY = {
-  title: "이 에이전트가 쓸 AI",
+  title: "답할 때 쓸 연결",
   lead: "고르지 않으면 기본 AI를 따라요. 고르면 이 에이전트는 그 연결로만 대답하고, 연결이 사라져도 다른 연결로 몰래 넘어가지 않아요. 이 절은 위 프로필 저장과 따로 저장돼요.",
   followDefault: "기본 AI 따르기",
   sameServer: "같은 서버의 Hermes",

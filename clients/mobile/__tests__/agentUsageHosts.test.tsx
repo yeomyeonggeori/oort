@@ -111,14 +111,14 @@ const alive = () => jest.mocked(useAgentLiveness).mockReturnValue({
 });
 
 describe('에이전트 프로필(AgentDetailScreen): 비용 줄', () => {
-  it('프로필의 다른 줄(「프로필」 라벨·카드)과 같은 가터에서 시작하고, 가터는 한 겹이다', async () => {
+  it('프로필의 다른 줄(「…가 쓰는 AI」 라벨·카드)과 같은 가터에서 시작하고, 가터는 한 겹이다', async () => {
     jest.mocked(fetchAgentUsage).mockResolvedValue(data());
     detail();
     // 불러온 뒤의 줄(캡처가 보여 준 모양)을 잰다. 줄은 불러오는 중에도 서므로 글이 바뀔 때까지 기다린다.
     await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(/비용 \$1\.00/));
     const status = screen.getByTestId('agent-usage-status');
     expect(leftEdge(status)).toBe(SAFE_GUTTER);
-    expect(leftEdge(status)).toBe(leftEdge(screen.getByText('프로필')));
+    expect(leftEdge(status)).toBe(leftEdge(screen.getByText('기록 도우미가 쓰는 AI')));
     expect(leftEdge(status)).toBe(leftEdge(screen.getByTestId('agent-profile-card')));
   });
   it('불러오는 중에도 같은 가터에서 시작한다', async () => {
@@ -126,7 +126,7 @@ describe('에이전트 프로필(AgentDetailScreen): 비용 줄', () => {
     detail();
     const status = await screen.findByText('이번 달 사용량을 불러오고 있어요.');
     expect(leftEdge(status)).toBe(SAFE_GUTTER);
-    expect(leftEdge(status)).toBe(leftEdge(screen.getByText('프로필')));
+    expect(leftEdge(status)).toBe(leftEdge(screen.getByText('기록 도우미가 쓰는 AI')));
   });
   it('읽지 못했을 때 줄과 「다시 불러오기」가 같은 가터에서 시작한다', async () => {
     jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable'));
@@ -167,7 +167,7 @@ describe('에이전트 목록(AgentsScreen): 로딩·오류·숨은 개인 에�
 // `AgentLivenessLabel` 은 목록 행 안에서도 쓰이고(행이 이미 여백을 진다) 상세에서는 가로 여백이 없는 스크롤에 직접 선다. 부품이
 // 가터를 지면 행 안에서 이중 인셋이 되고, 아무도 안 지면 상세의 라벨이 화면 가장자리에 붙는다. 그래서 가터는 **끼우는 자리**가 준다.
 describe('에이전트 생존 라벨: 가터는 끼우는 자리가 준다', () => {
-  it('상세에서는 프로필의 다른 줄(비용 줄·「프로필」)과 같은 가터에서 시작하고, 가터는 한 겹이다', async () => {
+  it('상세에서는 프로필의 다른 줄(비용 줄·「…가 쓰는 AI」)과 같은 가터에서 시작하고, 가터는 한 겹이다', async () => {
     alive();
     jest.mocked(fetchAgentUsage).mockResolvedValue(data());
     detail();
@@ -178,7 +178,7 @@ describe('에이전트 생존 라벨: 가터는 끼우는 자리가 준다', () 
     expect(leftEdge(dot)).toBe(SAFE_GUTTER);
     await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(/비용 \$1\.00/));
     expect(leftEdge(dot)).toBe(leftEdge(screen.getByTestId('agent-usage-status')));
-    expect(leftEdge(dot)).toBe(leftEdge(screen.getByText('프로필')));
+    expect(leftEdge(dot)).toBe(leftEdge(screen.getByText('기록 도우미가 쓰는 AI')));
   });
   it('목록 행 안의 쓰임은 그대로다: 행 제목과 같은 x 이고 가터를 더하지 않으며, 행의 비용 줄은 어절 우선 줄바꿈 + 스레드 카드와 같은 서식이다', async () => {
     alive();

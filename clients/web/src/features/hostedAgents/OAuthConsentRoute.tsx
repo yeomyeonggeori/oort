@@ -47,6 +47,7 @@ import {
   oauthConsentFacts,
   oauthConsentScreen,
   oauthRequestExpiry,
+  oauthReturnsToChatGptApp,
   oauthScopeChoices,
   parseOauthConsentPreview,
   parseOauthDecision,
@@ -396,6 +397,8 @@ function ConsentBody({
   // ---- 상태 갈림 ----
   // 어느 화면인가는 코어의 순수 selector 가 정한다(coordinator H1: 이 판단이
   // 검증되도록). 컴포넌트는 그 결과를 그리기만 한다.
+  // 돌아갈 곳이 ChatGPT 앱이면 무엇을 누를지 이름으로 말한다(#8092). 새로 연 만료 요청은 404라 상대를 모르고, 그때는 지금 글 그대로다.
+  const toChatGpt = data !== null && oauthReturnsToChatGptApp(data);
   const screen = oauthConsentScreen(formatMessage, {
     decisionTerminal,
     returning,
@@ -446,8 +449,8 @@ function ConsentBody({
     case "expired":
       return (
         <ConsentTerminal
-          headline={OAUTH_CONSENT_EXPIRED_HEADLINE}
-          detail={OAUTH_CONSENT_EXPIRED_DETAIL}
+          headline={toChatGpt ? formatMessage("hostedAgents.dots.timeUp") : OAUTH_CONSENT_EXPIRED_HEADLINE}
+          detail={toChatGpt ? formatMessage("hostedAgents.dots.consentTimeUp") : OAUTH_CONSENT_EXPIRED_DETAIL}
           testId="oauth-consent-expired"
         />
       );
@@ -455,7 +458,7 @@ function ConsentBody({
       return (
         <ConsentTerminal
           headline={OAUTH_CONSENT_NO_CANDIDATE_HEADLINE}
-          detail={OAUTH_CONSENT_NO_CANDIDATE_DETAIL}
+          detail={toChatGpt ? formatMessage("hostedAgents.dots.consentNoConnection") : OAUTH_CONSENT_NO_CANDIDATE_DETAIL}
           testId="oauth-consent-no-candidate"
         />
       );
@@ -638,6 +641,22 @@ function ConsentBody({
         CloseAction 선례와 같다(Nit: 이미 올바름) — disabled 로 포커스를 떨구지 않고
         사유는 화면에 남긴다.
       */}
+      {(data.turnsOnSignals === true || toChatGpt) && (
+        <div className="flex min-w-0 flex-col gap-2">
+          {/* 공간의 스위치는 고른 권한과 상관없이 켜진다. 거짓일 때는 까닭을 모르므로 말하지 않는다(ADR-0162 증보 23). */}
+          {data.turnsOnSignals === true && (
+            <p className="break-keep text-body text-ink" data-testid="oauth-consent-signals">
+              {formatMessage("hostedAgents.dots.consentSignals", { others: data.signalsReachOthers ?? 0 })}
+            </p>
+          )}
+          {toChatGpt && (
+            <p className="break-keep text-body text-ink" data-testid="oauth-consent-opens">
+              {formatMessage("hostedAgents.dots.consentOpens")}
+            </p>
+          )}
+        </div>
+      )}
+
       <ButtonRow className="justify-end">
         <Button
           type="button"

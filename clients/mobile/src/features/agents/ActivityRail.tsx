@@ -39,15 +39,16 @@ import {RunLedgerSheet} from './RunLedgerSheet';
 // 입력창 레일 — 「에이전트가 지금 일하는 중」의 **유일한** 실시간 자리의 폰 판 (#4620, #4577 권장 A).
 // 웹 `ActivityRail`과 같은 코어 모델(`activityRail`)을 같은 낱말로 그린다:
 //
-//   [얼굴] grok · 작업 중 · 설계 문서 읽는 중 ···        (한 에이전트)
+//   [얼굴] grok · 설계 문서 읽는 중 ···                  (한 에이전트. 단계를 모르면 「작업 중」)
 //   [얼굴][얼굴] grok +1                                  (여럿은 합친다)
 //   [얼굴] 모래시계봇 · 승인 대기 +1                       (이끄는 쪽이 사람을 기다리면 그 낱말을 남긴다)
 //
-// ## 칸은 예약돼 있다
+// ## 칸을 비워 두지 않는다 (#8126)
 //
-// 칸(`composer-rail`)의 높이는 줄 상자 하나를 글자 배율만큼 키운 값(`railSlotHeight`)이고 **안이 비어도 한 줄이어도 합친 줄이어도
-// 끊긴 문장이어도 같다**. 줄이 서고 사라지고 단계가 바뀌어도 그 위의 목록은 움직이지 않는다(이동 0). 칸은 에이전트가 있는 대화에서만
-// 미리 잡힌다(`isRailReserved`, 사람만 있는 대화는 칸도 없다 — 죽은 세로 띠를 만들지 않는다).
+// 일하는 동안의 표시는 대화의 마지막에 붙는 줄(`ComettoWorkingRow` · `TalkWorkingRow`)이고,
+// 이 칸(`composer-rail`)은 승인 대기 · 연결 끊김처럼 따로 알릴 것이 있을 때만 선다.
+// 보여 줄 것이 없으면 아무것도 그리지 않는다(빈 16pt 자리를 남기지 않아 모든 대화에서
+// 마지막 글과 입력칸 사이가 20pt 다).
 //
 // ## 줄은 가만히 있는다
 //
@@ -60,9 +61,9 @@ import {RunLedgerSheet} from './RunLedgerSheet';
 // 실시간 연결이 끊기면 얼굴·점이 걷히고 줄은 한정 문장(`TURN_STALE_SENTENCE`) 하나가 된다. 한 줄에 두 말이 못 들어가면 한정 문장이
 // 남고 에이전트 글이 접힌다(웹은 폭에 따라 세 단계로 접는다 — 폰은 한정 문장만 세운다). 접힌 에이전트 글은 접근성 이름과 시트에 그대로 있다.
 //
-// ## 에이전트와 1:1에서는 비켜선다 (#8126)
+// ## 맨 아래 줄이 말하는 동안에는 비켜선다 (#8126)
 //
-// 1:1에서 일하는 동안의 말은 대화의 맨 아래 줄 하나다(`workBelow.ts`). 그 줄이 서 있는 동안 이 줄의 글은 비고(`hushed`) 칸만 남는다. 국면이 바뀐 것은
+// 일하는 동안의 말은 대화의 맨 아래 줄 하나다(`workBelow.ts`). 그 줄이 서 있는 동안 이 줄의 글은 비고(`hushed`) 칸만 남는다. 국면이 바뀐 것은
 // 여전히 여기서 **한 번** 알린다: 맨 아래 줄은 목록을 굴리면 다시 서므로 알리는 자리가 못 된다. 맨 아래 줄을 누르면 여는 시트도 여기가 든다(`openRef`).
 //
 // ## 누르면
@@ -83,73 +84,68 @@ export function railPhaseKey(rail: ActivityRail | null): string {
     : rail.agents.map(agent => `${agent.key}:${agent.phase}`).join('|');
 }
 
-/** 칸 하나. 줄이 없어도(예약된 대화) 같은 높이의 빈 칸이 선다. 예약도 줄도 없으면 아무것도 그리지 않는다. */
+/** 칸 하나. 보여 줄 줄(`rail`)이 없으면 아무것도 그리지 않는다(#8126: 빈 16pt 자리를 남기지 않는다). */
 export function ActivityRailSlot({
   rail,
   live,
-  reserved,
   directory,
   onPress,
 }: {
   rail: ActivityRail | null;
   live: boolean;
-  reserved: boolean;
   directory: Directory;
   onPress?: () => void;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const {fontScale} = useWindowDimensions();
-  if (!reserved && rail === null) return null;
+  if (rail === null) return null;
   const height = railSlotHeight(fontScale);
   const staleSentence = turnStaleSentence(formatMessage);
-  const spoken =
-    rail === null ? '' : live ? rail.label : `${rail.label} ${staleSentence}`;
+  const spoken = live ? rail.label : `${rail.label} ${staleSentence}`;
   return (
-    <View style={[styles.slot, {height}]} testID="composer-rail">
-      {rail !== null ? (
-        <Pressable
-          accessibilityRole="button"
-          // 이름을 명시한다: 자식에 맡기면 줄이 잘렸을 때 잘린 글이 접근성 이름이 된다.
-          accessibilityLabel={formatMessage('timeline.agentRail.open', {label: spoken})}
-          onPress={onPress}
-          // 슬롭은 아래(컴포저 위 빈 여백 8pt) + 위(목록 꼬리 안쪽 4pt) + 좌우로 세로 28pt 를 지킨다(`RAIL_HIT_SLOP`, #6149).
-          hitSlop={RAIL_HIT_SLOP}
-          style={({pressed}) => [styles.line, pressed && styles.pressed]}
-          testID="composer-working">
-          {live ? (
-            <View style={styles.faces} testID="composer-working-avatars">
-              {rail.agents.slice(0, 2).map(agent => (
-                <Avatar
-                  key={agent.key}
-                  directory={directory}
-                  memberId={agent.memberId}
-                  size={FACE}
-                />
-              ))}
-            </View>
-          ) : null}
-          {live ? (
-            <Text
-              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-              numberOfLines={1}
-              style={[styles.text, rail.needsHuman && styles.textWarn]}
-              testID="composer-working-text">
-              <Text style={styles.name}>{rail.leadLabel}</Text>
-              {rail.text.slice(rail.leadLabel.length)}
-            </Text>
-          ) : (
-            <Text
-              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-              numberOfLines={1}
-              style={[styles.text, styles.stale]}
-              testID="composer-working-stale">
-              {staleSentence}
-            </Text>
-          )}
-          {live && rail.active ? <RespondingDots /> : null}
-        </Pressable>
-      ) : null}
+    <View pointerEvents="box-none" style={[styles.slot, {height}]} testID="composer-rail">
+      <Pressable
+        accessibilityRole="button"
+        // 이름을 명시한다: 자식에 맡기면 줄이 잘렸을 때 잘린 글이 접근성 이름이 된다.
+        accessibilityLabel={formatMessage('timeline.agentRail.open', {label: spoken})}
+        onPress={onPress}
+        // 슬롭은 아래(컴포저 위 빈 여백 8pt) + 위(목록 꼬리 안쪽 4pt) + 좌우로 세로 28pt 를 지킨다(`RAIL_HIT_SLOP`, #6149).
+        hitSlop={RAIL_HIT_SLOP}
+        style={({pressed}) => [styles.line, pressed && styles.pressed]}
+        testID="composer-working">
+        {live ? (
+          <View style={styles.faces} testID="composer-working-avatars">
+            {rail.agents.slice(0, 2).map(agent => (
+              <Avatar
+                key={agent.key}
+                directory={directory}
+                memberId={agent.memberId}
+                size={FACE}
+              />
+            ))}
+          </View>
+        ) : null}
+        {live ? (
+          <Text
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            numberOfLines={1}
+            style={[styles.text, rail.needsHuman && styles.textWarn]}
+            testID="composer-working-text">
+            <Text style={styles.name}>{rail.leadLabel}</Text>
+            {rail.text.slice(rail.leadLabel.length)}
+          </Text>
+        ) : (
+          <Text
+            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+            numberOfLines={1}
+            style={[styles.text, styles.stale]}
+            testID="composer-working-stale">
+            {staleSentence}
+          </Text>
+        )}
+        {live && rail.active ? <RespondingDots /> : null}
+      </Pressable>
     </View>
   );
 }
@@ -350,7 +346,10 @@ function RailSheetBody({
   );
 }
 
-/** 이 에이전트가 하던 일을 연다: 서버가 진행을 적는 일이면 작업 기록, 아니면 「일하는 에이전트」. */
+/**
+ * 이 에이전트가 하던 일을 연다: 서버가 진행을 적는 일이면 작업 기록, 아니면 「일하는 에이전트」. 채널에서는 늘 「일하는 에이전트」다(`opensAgents`): 비켜선 이 줄이
+ * 열던 문 그대로이고, 채널에서 그만하기가 있는 자리는 거기뿐이다.
+ */
 export type OpenWork = (memberId: string) => void;
 
 /**
@@ -365,7 +364,7 @@ export function ConversationActivityRail({
   live,
   hushed = false,
   openRef,
-  reserved,
+  opensAgents = false,
   directory,
   renderStop,
   stopOutcome,
@@ -377,11 +376,12 @@ export function ConversationActivityRail({
   /** run id(소문자) -> 요청자 멤버 id. 트리거 메시지로 확인된 요청자다. */
   requesterIdByRunId?: ReadonlyMap<string, string>;
   live: boolean;
-  /** 1:1에서 대화의 맨 아래 줄이 이 일을 말하고 있다(#8126). 칸은 남고 글만 빈다. */
+  /** 대화의 맨 아래 줄이 이 일을 말하고 있다(#8126). 칸은 남고 글만 빈다. */
   hushed?: boolean;
   /** 맨 아래 줄이 여는 문. */
   openRef?: React.RefObject<OpenWork | null>;
-  reserved: boolean;
+  /** 그 문이 늘 「일하는 에이전트」를 연다(채널). */
+  opensAgents?: boolean;
   directory: Directory;
   renderStop?: StopRender;
   /** 화면이 쥔 가장 최근 중단·취소 결과. 시트가 화면의 영수증 자리를 덮으므로 시트 안 그 에이전트 행 아래에서도 말한다. */
@@ -415,16 +415,15 @@ export function ConversationActivityRail({
   );
   useImperativeHandle(openRef, () => (memberId: string) => {
     const turn = turns.find(each => uuidEq(each.memberId, memberId));
-    const run = turn?.runId === undefined ? undefined : runs.find(each => uuidEq(each.id, turn.runId!));
+    const run = opensAgents || turn?.runId === undefined ? undefined : runs.find(each => uuidEq(each.id, turn.runId!));
     if (run !== undefined) setRecord(run);
     else if (turn !== undefined) setOpen(true);
-  }, [turns, runs]);
+  }, [turns, runs, opensAgents]);
   return (
     <>
       <ActivityRailSlot
         rail={hushed ? null : rail}
         live={live}
-        reserved={reserved}
         directory={directory}
         onPress={rail === null ? undefined : () => setOpen(true)}
       />
@@ -471,7 +470,6 @@ export function TurnsActivityRail({
   directory,
   nowMs,
   live = true,
-  reserved = true,
   runs = [],
   renderStop,
   stopOutcome,
@@ -481,7 +479,6 @@ export function TurnsActivityRail({
   directory: Directory;
   nowMs: number;
   live?: boolean;
-  reserved?: boolean;
   runs?: readonly AgentRunProgress[];
   renderStop?: StopRender;
   stopOutcome?: StopOutcome | null;
@@ -504,7 +501,6 @@ export function TurnsActivityRail({
       turns={turns}
       runs={runs}
       live={live}
-      reserved={reserved}
       directory={directory}
       renderStop={renderStop}
       stopOutcome={stopOutcome}

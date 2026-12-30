@@ -484,12 +484,10 @@ describe("ScheduleDialog 실제 브라우저 계산값 · Tab/고리 · 낮은 �
                 );
               }
               await p.mouse.move(clickX + 12, clickY);
-              const suppressAfterMove = await p.evaluate(
-                () =>
-                  document.querySelector('[data-testid="schedule-dialog-calendar"]')?.getAttribute("data-suppress-hover") ??
-                  null
-              );
-              expect(suppressAfterMove, `${label} hover suppression cleared after pointer move`).toBeNull();
+              // 움직임은 다음 그림에 반영된다: 느린 기계에서는 이 줄이 그보다 먼저 읽는다(#8126). 끝내 걷히지 않으면 여기서 떨어진다.
+              await p.locator('[data-testid="schedule-dialog-calendar"]:not([data-suppress-hover])').waitFor({ timeout: 2_000 }).catch((cause) => {
+                throw new Error(`${label} hover suppression cleared after pointer move`, { cause });
+              });
 
               // #6538 Acceptance 1·2: 오늘(2026-10-22)을 고르면 지난 시각 줄(14:30)이 지난 날(2026-10-21)과
               // 같은 계산된 색 · 불투명도를 쓰고, 밝게 · 어둡게에서 대비가 「고를 수 있는 줄(15:00) > 지난 줄(14:30)」 차례를 지킨다.

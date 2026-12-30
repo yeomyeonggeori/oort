@@ -2,6 +2,7 @@ import type { MessageService } from "../../i18n/types";
 import type { AgentLiveness, AgentLivenessState } from "../../lib/api";
 import { livenessView } from "./liveness";
 import { runPhaseDetail, runPhaseLabel } from "./runPhase";
+import { waitingReasonText } from "./waitingReason";
 import type { ServerRunFacts } from "./workingSignal";
 
 // =============================================================================
@@ -224,7 +225,7 @@ export function runStateWord(
  * 아니라는 답(`null`)에는 문구가 없다 — 지어내지 않는다.
  */
 export function waitingLead(
-  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs"> | null | undefined,
+  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs" | "wake"> | null | undefined,
   nowMs: number,
   form: "text" | "short" = "text",
   formatMessage?: MessageService["formatMessage"]
@@ -235,12 +236,15 @@ export function waitingLead(
   return form === "short" ? view.short : view.text;
 }
 
-/** 「연결이 꺼져 있을 수 있어요」가 서는가. 외부 에이전트(`liveness` 있음)의 서버 판정에 근거가 있을 때만. */
+/**
+ * 「연결이 꺼져 있을 수 있어요」가 서는가. 외부 에이전트(`liveness` 있음)의 서버 판정에 근거가 있을 때만. 부를 때만 오는 비서(`wake`)는
+ * 신호가 뜸한 것이 정상이라 근거가 아니다. 그 까닭은 서버가 관리하는 사람에게 따로 준다(`waitingReasonText`).
+ */
 export function uncollectedReason(
-  liveness: Pick<AgentLiveness, "state"> | null | undefined,
+  liveness: Pick<AgentLiveness, "state" | "wake"> | null | undefined,
   formatMessage?: MessageService["formatMessage"]
 ): string | undefined {
-  if (liveness === null || liveness === undefined) return undefined;
+  if (!liveness || liveness.wake) return undefined;
   if (!CONNECTION_DOUBT_STATES.has(liveness.state)) return undefined;
   return formatMessage
     ? formatMessage("sidebar.now.connectionMaybeOff")
@@ -272,7 +276,7 @@ export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
   facts: ServerRunFacts | null | undefined;
   nowMs: number;
   /** 에이전트의 서버 생존 판정. 모르면(읽는 중) undefined, 호스티드가 아니면 null. */
-  liveness?: Pick<AgentLiveness, "state" | "lastSignalAtMs"> | null;
+  liveness?: Pick<AgentLiveness, "state" | "lastSignalAtMs" | "wake"> | null;
   form?: "text" | "short";
   /**
    * 에이전트의 확인 박자(#4621). 알면 마감이 그 예상 확인 시각이 되고(`uncollectedDeadlineMs`), 이유는
@@ -297,7 +301,7 @@ export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
     reason: uncollected
       ? routine !== undefined
         ? routineWaitText(routine)
-        : uncollectedReason(liveness, formatMessage)
+        : (waitingReasonText(facts, formatMessage) ?? uncollectedReason(liveness, formatMessage))
       : undefined,
   };
 }

@@ -2,10 +2,20 @@ import {beforeAll, describe, expect, it} from 'vitest';
 import {
   LANGUAGE_DATA, anchorSeal, ceilings, checkLanguageData, checkSurface, compareSurface, compareWithBase,
   dirtyScannedFiles, extractDirectCopy, extractLanguageData, findLanguageDataRenderViolations, isProductSource,
-  landLedger, messageKeys, raiseLedger, readLedger, scanSurface, serializeLedger, shrinkLedger, surfaceFiles,
+  landLedger, messageKeys, raiseLedger, readLedger, scanSurface, serializeLedger, shrinkLedger,
   surfaceOf, validateLedger, type Ledger,
 } from './tooling/direct-copy.mjs';
 import {ANCHOR_SCENARIO_FILES, readRepoFile, runAnchorScenario, withTempTree} from './tooling/direct-copy-ci-fixture.mjs';
+
+// Lazy per-file memoizers for unmodified repo scans shared across test blocks.
+let cachedRepoLedger: Ledger | undefined;
+let cachedRepoKeys: string[] | undefined;
+let cachedBaseCoreScan: ReturnType<typeof scanSurface> | undefined;
+let cachedAllRenderViolations: string[] | undefined;
+const repoLedger = () => (cachedRepoLedger ??= readLedger());
+const repoKeys = () => (cachedRepoKeys ??= messageKeys());
+const baseCoreScan = () => (cachedBaseCoreScan ??= scanSurface('core', {keys: repoKeys()}));
+const allRenderViolations = () => (cachedAllRenderViolations ??= findLanguageDataRenderViolations());
 
 const extract = (source: string, file = 'clients/web/src/NewScreen.tsx') => {
   const {ko, en, cat} = extractDirectCopy(file, source);
@@ -157,9 +167,15 @@ describe('r2 H1 E1: a release-notes file of keys against the real en-US catalog'
   const copied = readRepoFile(`${NOTES}/v0_1_45.ts`).replaceAll('RELEASE_NOTE_0_1_45', 'RELEASE_NOTE_0_1_46');
   const NEXT = `${NOTES}/v0_1_46.ts`;
   const checkCoreWith = (source: string) => {
-    const files = [...surfaceFiles('core'), NEXT];
-    const {counts} = scanSurface('core', {files, readSource: file => file === NEXT ? source : readRepoFile(file)});
-    return {counts, ...compareSurface(readLedger(), 'core', counts)};
+    const nextCounts = scanSurface('core', {
+      files: [NEXT],
+      keys: repoKeys(),
+      readSource: () => source,
+    }).counts;
+    const counts = {...baseCoreScan().counts};
+    delete counts[NEXT];
+    Object.assign(counts, nextCounts);
+    return {counts, ...compareSurface(repoLedger(), 'core', counts)};
   };
 
   it('the v0.1.45 notes copied as v0.1.46 (keys only) pass `check core`', () => {
@@ -174,7 +190,7 @@ describe('r2 H1 E1: a release-notes file of keys against the real en-US catalog'
     expect(checkCoreWith(missing).increases.join('\n')).toMatch(/v0_1_46\.ts: en 0 → 1/);
     const english = copied.replace('"releaseNotes.v0145.keptEmoticonsTitle"', '"Emoticons stay on your device"');
     expect(checkCoreWith(english).increases.join('\n')).toMatch(/v0_1_46\.ts: en 0 → 1/);
-    expect(messageKeys()).toContain('releaseNotes.v0145.keptEmoticonsTitle');
+    expect(repoKeys()).toContain('releaseNotes.v0145.keptEmoticonsTitle');
   });
 });
 
@@ -372,26 +388,33 @@ describe('direct-copy ratchet (#5589)', () => {
 
 describe('committed ledger', () => {
   it('is a sealed v2 ledger', () => {
-    expect(validateLedger(readLedger())).toEqual([]);
+    expect(validateLedger(repoLedger())).toEqual([]);
   });
 
   it('keeps shared-core direct copy within its allowance', () => {
-    expect(() => checkSurface('core')).not.toThrow();
+    const ledger = repoLedger();
+    expect(validateLedger(ledger)).toEqual([]);
+    const {counts, langData, unknownKeys} = baseCoreScan();
+    expect(compareSurface(ledger, 'core', counts)).toEqual({increases: [], decreases: []});
+    expect(checkLanguageData('core', langData)).toEqual([]);
+    expect(allRenderViolations().filter(v => v.startsWith('packages/momo-core/'))).toEqual([]);
+    expect(unknownKeys).toEqual([]);
   });
 });
 
 describe('language-data category (#6851)', () => {
   const AI_HUB_MODEL = 'packages/momo-core/src/features/ai/aiHubModel.ts';
+  const aiHubModelSource = readRepoFile(AI_HUB_MODEL);
 
   it('counts non-rendered language data separately from UI copy in aiHubModel.ts', () => {
-    const source = readRepoFile(AI_HUB_MODEL);
-    const extracted = extractDirectCopy(AI_HUB_MODEL, source, messageKeys());
-    const lang = extractLanguageData(AI_HUB_MODEL, source, messageKeys());
+    const keys = repoKeys();
+    const extracted = extractDirectCopy(AI_HUB_MODEL, aiHubModelSource, keys);
+    const lang = extractLanguageData(AI_HUB_MODEL, aiHubModelSource, keys);
     // 화면 글은 0이고, 설정 문구 칸(#6848) 몫인 다리 상수 1(AI_TEAM_AGENT_ROW_NAME_KO)만 남는다.
     expect({ko: extracted.ko, en: extracted.en, cat: extracted.cat}).toEqual({ko: 1, en: 0, cat: 0});
-    expect(lang.total).toBe(148);
+    expect(lang.total).toBe(153);
     expect(lang.slots).toEqual({
-      LEGACY_TERM_MAP: 93,
+      LEGACY_TERM_MAP: 98,
       AI_GLOSSARY_ABSORBS: 40,
       AI_GLOSSARY_BANS: 1,
       'AI_HUB_SECTIONS.keywords': 14,
@@ -400,27 +423,27 @@ describe('language-data category (#6851)', () => {
   });
 
   it('RED: language-data counts may not grow in any declared slot', () => {
-    const base = readRepoFile(AI_HUB_MODEL);
-    const moreLegacy = base.replace(
+    const keys = repoKeys();
+    const moreLegacy = aiHubModelSource.replace(
       'export const AI_GLOSSARY_BANS =',
       'export const AI_GLOSSARY_BANS = "추가 금지어" + ',
     );
-    const res1 = extractLanguageData(AI_HUB_MODEL, moreLegacy, messageKeys());
+    const res1 = extractLanguageData(AI_HUB_MODEL, moreLegacy, keys);
     expect(checkLanguageData('core', {[AI_HUB_MODEL]: res1}).join('\n'))
       .toMatch(/AI_GLOSSARY_BANS\): language-data 1 → 2/);
 
-    const moreKeyword = base.replace(
+    const moreKeyword = aiHubModelSource.replace(
       'keywords: ["구독", "로그인", "claude", "codex", "api 키"]',
       'keywords: ["구독", "로그인", "새별칭", "claude", "codex", "api 키"]',
     );
-    const res2 = extractLanguageData(AI_HUB_MODEL, moreKeyword, messageKeys());
+    const res2 = extractLanguageData(AI_HUB_MODEL, moreKeyword, keys);
     expect(checkLanguageData('core', {[AI_HUB_MODEL]: res2}).join('\n'))
       .toMatch(/AI_HUB_SECTIONS\.keywords\): language-data 14 → 15/);
     expect(LANGUAGE_DATA[AI_HUB_MODEL]?.['AI_HUB_SECTIONS.keywords']?.max).toBe(14);
   });
 
   it('has zero render paths for language-data constants across all product sources', () => {
-    expect(findLanguageDataRenderViolations()).toEqual([]);
+    expect(allRenderViolations()).toEqual([]);
   });
 
   it('RED: catches any product file that imports, renders, or misuses a language-data constant', () => {

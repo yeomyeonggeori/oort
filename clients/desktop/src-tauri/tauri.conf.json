@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm --prefix ../web run dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "sh ../../scripts/desktop/build_workd_sidecar.sh && npm --prefix ../web run build",
+    "beforeBuildCommand": "sh ../../scripts/desktop/build_workd_sidecar.sh && sh ../../scripts/desktop/build_oort_cli_helper.sh && npm --prefix ../web run build",
     "frontendDist": "../../web/dist"
   },
   "app": {
@@ -56,7 +56,8 @@
       "minimumSystemVersion": "14.0",
       "entitlements": "Entitlements.plist",
       "files": {
-        "Helpers/momo-workd.app": "binaries/momo-workd.app"
+        "Helpers/momo-workd.app": "binaries/momo-workd.app",
+        "Helpers/oort-cli.app": "binaries/oort-cli.app"
       },
       "dmg": {
         "background": "dmg/background.tiff",

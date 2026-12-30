@@ -71,6 +71,8 @@ export interface PtyPort {
   resize: typeof desktopPty.resize;
   kill: typeof desktopPty.kill;
   ack: typeof desktopPty.ack;
+  /** 셸의 앞에 도는 프로그램이 있는가. 옛 앱에는 없다. */
+  inFront?: typeof desktopPty.inFront;
 }
 
 export interface ScrollbackStorage {
@@ -668,6 +670,17 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
     /** 칸이 마지막으로 출력을 낸 시각(ms). 내용이 아니다(ADR-0190 D4-b 출처 3). 없으면 null. */
     lastOutputAtOf(paneId: string): number | null {
       return sessions.get(paneId)?.lastOutputAt ?? null;
+    },
+
+    /**
+     * 안에서 무엇이 돌고 있는가(#8126). 도구로 연 세션은 턴을 끝냈어도 그 도구가 돌고 있다. 셸은 앞에 선 프로그램이 있을 때만이고, 그것은
+     * 데스크탑에 물어야 안다. 묻지 못하면 도는 것으로 본다: 모르고 끝내는 것보다 한 번 더 묻는 쪽이 낫다.
+     */
+    isBusy(paneId: string): boolean | Promise<boolean> {
+      const s = sessions.get(paneId);
+      if (!s || s.view.phase !== "running") return false;
+      if (s.view.program.kind !== "shell" || s.ptyId === null || !deps.pty.inFront) return true;
+      return deps.pty.inFront(s.ptyId).catch(() => s.view.phase === "running");
     },
 
     /** 시험용: 칸의 PTY id. */

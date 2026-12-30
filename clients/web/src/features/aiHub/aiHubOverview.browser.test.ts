@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import type { BrowserContext } from "playwright";
 import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, serveStaticAssets, setColorScheme } from "@/testing/browserRig";
 
 // =============================================================================
 // 관리 화면 부품 ② · AI 개요 실제 브라우저 실측 시험 (시안 10 H2 · H9, #6625).
@@ -530,6 +532,7 @@ async function buildHarnessJs(): Promise<string> {
       sourcefile: "ai-hub-overview.harness.tsx",
     },
     bundle: true,
+    minify: true,
     write: false,
     outfile: "ai-hub-overview-harness.js",
     format: "iife",
@@ -551,7 +554,6 @@ async function buildHarnessJs(): Promise<string> {
 }
 
 function pageHtml(
-  css: string,
   opts: {
     scheme: "light" | "dark";
     scene: "overview" | "gallery";
@@ -560,7 +562,7 @@ function pageHtml(
     cohostedError?: boolean;
   }
 ): string {
-  return `<!doctype html><html lang="${opts.lang === "en-US" ? "en" : "ko"}" data-theme="${opts.scheme}" data-palette="dawn"><head><meta charset="utf-8"><style>${css}
+  return `<!doctype html><html lang="${opts.lang === "en-US" ? "en" : "ko"}" data-theme="${opts.scheme}" data-palette="dawn"><head><meta charset="utf-8"><link rel="stylesheet" href="/styles.css"><style>
 html, body { margin: 0; padding: 0; height: 100%; overflow-x: hidden; }
 #root { height: 100%; }
 .app-shell { display: grid; height: 100%; grid-template-columns: 1fr; }
@@ -632,13 +634,25 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
             const src = readFileSync(join(WEB_ROOT, rel), "utf8");
             for (const tok of quotedClassTokens(src)) candidates.add(tok);
           }
-          const [css, harnessJs, playwright] = await Promise.all([
+          const [css, harnessJs] = await Promise.all([
             compileTokensCss(candidates),
             buildHarnessJs(),
-            import("playwright"),
           ]);
 
-          const browser = await playwright[engineName].launch({ headless: true });
+          const htmlPages = new Map<string, string>();
+          let htmlNonce = 0;
+          const staticServer = await serveStaticAssets((pathname) => {
+            if (pathname === "/harness.js") {
+              return { body: harnessJs, contentType: "application/javascript; charset=utf-8" };
+            }
+            if (pathname === "/styles.css") {
+              return { body: css, contentType: "text/css; charset=utf-8" };
+            }
+            const html = htmlPages.get(pathname);
+            return html !== undefined ? { body: html, contentType: "text/html; charset=utf-8" } : null;
+          });
+          const browser = await acquireBrowser(engineName);
+          const ctxByLang = new Map<"ko-KR" | "en-US", BrowserContext>();
           try {
             const openScene = async (opts: {
               width: number;
@@ -649,33 +663,29 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               lang: "ko-KR" | "en-US";
               cohostedError?: boolean;
             }) => {
-              const ctx = await browser.newContext({
-                viewport: { width: opts.width, height: opts.height },
-                colorScheme: opts.scheme,
-                locale: opts.lang,
-              });
+              let ctx = ctxByLang.get(opts.lang);
+              if (!ctx) {
+                ctx = await browser.newContext({
+                  viewport: { width: opts.width, height: opts.height },
+                  locale: opts.lang,
+                });
+                ctxByLang.set(opts.lang, ctx);
+              }
               const page = await ctx.newPage();
+              await page.setViewportSize({ width: opts.width, height: opts.height });
+              await page.emulateMedia({ colorScheme: opts.scheme });
               const errors: string[] = [];
               page.on("pageerror", (err) => errors.push(err.stack ?? err.message));
               page.on("console", (msg) => {
                 if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
               });
-              await page.route("http://oort.test/**", (route) => {
-                const url = new URL(route.request().url());
-                if (url.pathname === "/harness.js") {
-                  return route.fulfill({
-                    status: 200,
-                    contentType: "application/javascript; charset=utf-8",
-                    body: harnessJs,
-                  });
-                }
-                return route.fulfill({
-                  status: 200,
-                  contentType: "text/html; charset=utf-8",
-                  body: pageHtml(css, opts),
-                });
-              });
-              await page.goto("http://oort.test/", { waitUntil: "load" });
+              const routePath = `/scene/${++htmlNonce}`;
+              htmlPages.set(routePath, pageHtml(opts));
+              try {
+                await page.goto(`${staticServer.origin}${routePath}`, { waitUntil: "load" });
+              } finally {
+                htmlPages.delete(routePath);
+              }
               await page.waitForFunction(
                 () =>
                   Boolean(
@@ -692,156 +702,163 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                 bootErr: null,
                 errors: [],
               });
-              return { ctx, page };
+              return { close: () => page.close(), page };
             };
 
             // (1) 갤러리 부품 계산 값 실측 (밝게 · 어둡게)
-            for (const scheme of ["light", "dark"] as const) {
-              const { ctx, page } = await openScene({
+            {
+              const { close, page } = await openScene({
                 width: 1024,
                 height: 760,
-                scheme,
+                scheme: "light",
                 scene: "gallery",
                 role: "operator",
                 lang: "ko-KR",
               });
-              await page.waitForSelector('[data-testid="admin-gallery-scene"]', { timeout: 5000 });
-              const g = await page.evaluate(() => {
-                const chips = [...document.querySelectorAll<HTMLElement>("[data-status-chip]")].map((el) => {
-                  const r = el.getBoundingClientRect();
-                  const cs = getComputedStyle(el);
-                  return {
-                    tone: el.getAttribute("data-status-chip"),
-                    text: el.textContent?.trim() ?? "",
-                    height: Math.round(r.height),
-                    paddingLeft: cs.paddingLeft,
-                    paddingRight: cs.paddingRight,
-                    borderRadius: cs.borderRadius,
-                    fontSize: cs.fontSize,
-                    fontWeight: cs.fontWeight,
-                    borderTopWidth: cs.borderTopWidth,
-                    backgroundColor: cs.backgroundColor,
-                  };
-                });
-                const bands = [...document.querySelectorAll<HTMLElement>('[data-inline-banner-variant="band"]')].map((el) => {
-                  const cs = getComputedStyle(el);
-                  const icon = el.querySelector<SVGElement>("[data-inline-banner-icon] svg")?.getBoundingClientRect();
-                  const msg = el.querySelector<HTMLElement>("[data-inline-banner-message]")!;
-                  const detail = el.querySelector<HTMLElement>("[data-inline-banner-detail]")!;
-                  return {
-                    tone: el.getAttribute("data-inline-banner-tone"),
-                    borderRadius: cs.borderRadius,
-                    paddingTop: cs.paddingTop,
-                    paddingBottom: cs.paddingBottom,
-                    paddingLeft: cs.paddingLeft,
-                    paddingRight: cs.paddingRight,
-                    borderTopWidth: cs.borderTopWidth,
-                    iconSize: icon ? [Math.round(icon.width), Math.round(icon.height)] : null,
-                    messageFontSize: getComputedStyle(msg).fontSize,
-                    detailFontSize: getComputedStyle(detail).fontSize,
-                    actionCount: el.querySelectorAll("button").length,
-                  };
-                });
-                const cardHead = document.querySelector<HTMLElement>('[data-testid="gallery-card-head-button"]')!;
-                const iconBox = cardHead.querySelector<HTMLElement>("[data-card-head-icon]")!;
-                const title = cardHead.querySelector<HTMLElement>("[data-card-head-title]")!;
-                const perms = [...document.querySelectorAll<HTMLElement>("[data-permission-indicator]")].map((el) => {
-                  const cs = getComputedStyle(el);
-                  const lock = el.querySelector<SVGElement>("svg")?.getBoundingClientRect();
-                  return {
-                    scope: el.getAttribute("data-permission-scope"),
-                    text: el.textContent?.trim() ?? "",
-                    fontSize: cs.fontSize,
-                    lockSize: lock ? [Math.round(lock.width), Math.round(lock.height)] : null,
-                  };
-                });
-                return {
-                  chips,
-                  bands,
-                  cardHead: {
-                    gap: getComputedStyle(cardHead).columnGap,
-                    iconWidth: Math.round(iconBox.getBoundingClientRect().width),
-                    iconHeight: Math.round(iconBox.getBoundingClientRect().height),
-                    iconRadius: getComputedStyle(iconBox).borderRadius,
-                    titleFontSize: getComputedStyle(title).fontSize,
-                    titleFontWeight: getComputedStyle(title).fontWeight,
-                  },
-                  perms,
-                };
-              });
+              try {
+                await page.waitForSelector('[data-testid="admin-gallery-scene"]', { timeout: 5000 });
+                for (const scheme of ["light", "dark"] as const) {
+                  if (scheme === "dark") await setColorScheme(page, "dark");
+                  const g = await page.evaluate(() => {
+                    const chips = [...document.querySelectorAll<HTMLElement>("[data-status-chip]")].map((el) => {
+                      const r = el.getBoundingClientRect();
+                      const cs = getComputedStyle(el);
+                      return {
+                        tone: el.getAttribute("data-status-chip"),
+                        text: el.textContent?.trim() ?? "",
+                        height: Math.round(r.height),
+                        paddingLeft: cs.paddingLeft,
+                        paddingRight: cs.paddingRight,
+                        borderRadius: cs.borderRadius,
+                        fontSize: cs.fontSize,
+                        fontWeight: cs.fontWeight,
+                        borderTopWidth: cs.borderTopWidth,
+                        backgroundColor: cs.backgroundColor,
+                      };
+                    });
+                    const bands = [...document.querySelectorAll<HTMLElement>('[data-inline-banner-variant="band"]')].map((el) => {
+                      const cs = getComputedStyle(el);
+                      const icon = el.querySelector<SVGElement>("[data-inline-banner-icon] svg")?.getBoundingClientRect();
+                      const msg = el.querySelector<HTMLElement>("[data-inline-banner-message]")!;
+                      const detail = el.querySelector<HTMLElement>("[data-inline-banner-detail]")!;
+                      return {
+                        tone: el.getAttribute("data-inline-banner-tone"),
+                        borderRadius: cs.borderRadius,
+                        paddingTop: cs.paddingTop,
+                        paddingBottom: cs.paddingBottom,
+                        paddingLeft: cs.paddingLeft,
+                        paddingRight: cs.paddingRight,
+                        borderTopWidth: cs.borderTopWidth,
+                        iconSize: icon ? [Math.round(icon.width), Math.round(icon.height)] : null,
+                        messageFontSize: getComputedStyle(msg).fontSize,
+                        detailFontSize: getComputedStyle(detail).fontSize,
+                        actionCount: el.querySelectorAll("button").length,
+                      };
+                    });
+                    const cardHead = document.querySelector<HTMLElement>('[data-testid="gallery-card-head-button"]')!;
+                    const iconBox = cardHead.querySelector<HTMLElement>("[data-card-head-icon]")!;
+                    const title = cardHead.querySelector<HTMLElement>("[data-card-head-title]")!;
+                    const perms = [...document.querySelectorAll<HTMLElement>("[data-permission-indicator]")].map((el) => {
+                      const cs = getComputedStyle(el);
+                      const lock = el.querySelector<SVGElement>("svg")?.getBoundingClientRect();
+                      return {
+                        scope: el.getAttribute("data-permission-scope"),
+                        text: el.textContent?.trim() ?? "",
+                        fontSize: cs.fontSize,
+                        lockSize: lock ? [Math.round(lock.width), Math.round(lock.height)] : null,
+                      };
+                    });
+                    return {
+                      chips,
+                      bands,
+                      cardHead: {
+                        gap: getComputedStyle(cardHead).columnGap,
+                        iconWidth: Math.round(iconBox.getBoundingClientRect().width),
+                        iconHeight: Math.round(iconBox.getBoundingClientRect().height),
+                        iconRadius: getComputedStyle(iconBox).borderRadius,
+                        titleFontSize: getComputedStyle(title).fontSize,
+                        titleFontWeight: getComputedStyle(title).fontWeight,
+                      },
+                      perms,
+                    };
+                  });
 
-              measured[`gallery_${scheme}`] = g;
-              expect(g.chips.length).toBeGreaterThanOrEqual(5);
-              for (const chip of g.chips) {
-                expect(chip.height, `${scheme} chip ${chip.tone} h`).toBe(20);
-                expect(chip.paddingLeft, `${scheme} chip ${chip.tone} pl`).toBe("8px");
-                expect(chip.paddingRight, `${scheme} chip ${chip.tone} pr`).toBe("8px");
-                expect(chip.borderRadius, `${scheme} chip ${chip.tone} r`).toBe("10px");
-                expect(chip.fontSize, `${scheme} chip ${chip.tone} fs`).toBe("12px");
-                expect(chip.fontWeight, `${scheme} chip ${chip.tone} fw`).toBe("500");
-                expect(chip.borderTopWidth, `${scheme} chip ${chip.tone} bw`).toBe("0px");
-                expect(chip.text.length, `${scheme} chip ${chip.tone} text`).toBeGreaterThan(0);
+                  measured[`gallery_${scheme}`] = g;
+                  expect(g.chips.length).toBeGreaterThanOrEqual(5);
+                  for (const chip of g.chips) {
+                    expect(chip.height, `${scheme} chip ${chip.tone} h`).toBe(20);
+                    expect(chip.paddingLeft, `${scheme} chip ${chip.tone} pl`).toBe("8px");
+                    expect(chip.paddingRight, `${scheme} chip ${chip.tone} pr`).toBe("8px");
+                    expect(chip.borderRadius, `${scheme} chip ${chip.tone} r`).toBe("10px");
+                    expect(chip.fontSize, `${scheme} chip ${chip.tone} fs`).toBe("12px");
+                    expect(chip.fontWeight, `${scheme} chip ${chip.tone} fw`).toBe("500");
+                    expect(chip.borderTopWidth, `${scheme} chip ${chip.tone} bw`).toBe("0px");
+                    expect(chip.text.length, `${scheme} chip ${chip.tone} text`).toBeGreaterThan(0);
+                  }
+                  expect(g.bands).toHaveLength(2);
+                  for (const band of g.bands) {
+                    expect(band.borderRadius, `${scheme} band ${band.tone} r`).toBe("14px");
+                    expect(band.paddingTop, `${scheme} band ${band.tone} pt`).toBe("10px");
+                    expect(band.paddingBottom, `${scheme} band ${band.tone} pb`).toBe("10px");
+                    expect(band.paddingLeft, `${scheme} band ${band.tone} pl`).toBe("12px");
+                    expect(band.paddingRight, `${scheme} band ${band.tone} pr`).toBe("12px");
+                    expect(band.borderTopWidth, `${scheme} band ${band.tone} bw`).toBe("0px");
+                    expect(band.iconSize, `${scheme} band ${band.tone} icon`).toEqual([16, 16]);
+                    expect(band.messageFontSize, `${scheme} band ${band.tone} msg fs`).toBe("14px");
+                    expect(band.detailFontSize, `${scheme} band ${band.tone} detail fs`).toBe("12px");
+                    expect(band.actionCount, `${scheme} band ${band.tone} actions`).toBe(1);
+                  }
+                  expect(g.cardHead).toEqual({
+                    gap: "8px",
+                    iconWidth: 36,
+                    iconHeight: 36,
+                    iconRadius: "10px",
+                    titleFontSize: "15px",
+                    titleFontWeight: "600",
+                  });
+                  expect(g.perms.length).toBeGreaterThanOrEqual(2);
+                  for (const perm of g.perms) {
+                    expect(perm.fontSize).toBe("12px");
+                    expect(perm.lockSize).toEqual([12, 12]);
+                  }
+                  if (captureDir) {
+                    await page.screenshot({ path: join(captureDir, `gallery-admin-${scheme}.png`), fullPage: true });
+                  }
+                }
+              } finally {
+                await close();
               }
-              expect(g.bands).toHaveLength(2);
-              for (const band of g.bands) {
-                expect(band.borderRadius, `${scheme} band ${band.tone} r`).toBe("14px");
-                expect(band.paddingTop, `${scheme} band ${band.tone} pt`).toBe("10px");
-                expect(band.paddingBottom, `${scheme} band ${band.tone} pb`).toBe("10px");
-                expect(band.paddingLeft, `${scheme} band ${band.tone} pl`).toBe("12px");
-                expect(band.paddingRight, `${scheme} band ${band.tone} pr`).toBe("12px");
-                expect(band.borderTopWidth, `${scheme} band ${band.tone} bw`).toBe("0px");
-                expect(band.iconSize, `${scheme} band ${band.tone} icon`).toEqual([16, 16]);
-                expect(band.messageFontSize, `${scheme} band ${band.tone} msg fs`).toBe("14px");
-                expect(band.detailFontSize, `${scheme} band ${band.tone} detail fs`).toBe("12px");
-                expect(band.actionCount, `${scheme} band ${band.tone} actions`).toBe(1);
-              }
-              expect(g.cardHead).toEqual({
-                gap: "8px",
-                iconWidth: 36,
-                iconHeight: 36,
-                iconRadius: "10px",
-                titleFontSize: "15px",
-                titleFontWeight: "600",
-              });
-              expect(g.perms.length).toBeGreaterThanOrEqual(2);
-              for (const perm of g.perms) {
-                expect(perm.fontSize).toBe("12px");
-                expect(perm.lockSize).toEqual([12, 12]);
-              }
-              if (captureDir) {
-                await page.screenshot({ path: join(captureDir, `gallery-admin-${scheme}.png`), fullPage: true });
-              }
-              await ctx.close();
             }
 
             // (2) 운영자 & 비운영자 멤버 개요 (900 · 1280 · 1440 × 밝게 · 어둡게 = 12장 + 계산 값 실측)
             for (const role of ["operator", "member"] as const) {
-              for (const scheme of ["light", "dark"] as const) {
-                const { ctx, page } = await openScene({
-                  width: 900,
-                  height: 1220,
-                  scheme,
-                  scene: "overview",
-                  role,
-                  lang: "ko-KR",
-                });
-                try {
-                  if (role === "operator") {
-                    await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
-                    await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
-                  } else {
-                    await page.waitForSelector('[data-testid="ai-hub-hero-member"]', { timeout: 5000 });
-                    await page.waitForSelector('[data-testid="ai-hub-permission-teamKeys"]', { timeout: 5000 });
-                    await page.waitForSelector('[data-testid="ai-hub-permission-external"]', { timeout: 5000 });
-                  }
-                  await page.waitForFunction(
-                    () =>
-                      ![...document.querySelectorAll("[data-status-chip]")].some((el) =>
-                        el.textContent?.includes("확인하는 중")
-                      ),
-                    { timeout: 5000 }
-                  );
+              const { close, page } = await openScene({
+                width: 900,
+                height: 1220,
+                scheme: "light",
+                scene: "overview",
+                role,
+                lang: "ko-KR",
+              });
+              try {
+                if (role === "operator") {
+                  await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
+                  await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
+                } else {
+                  await page.waitForSelector('[data-testid="ai-hub-hero-member"]', { timeout: 5000 });
+                  await page.waitForSelector('[data-testid="ai-hub-permission-teamKeys"]', { timeout: 5000 });
+                  await page.waitForSelector('[data-testid="ai-hub-permission-external"]', { timeout: 5000 });
+                }
+                await page.waitForFunction(
+                  () =>
+                    ![...document.querySelectorAll("[data-status-chip]")].some((el) =>
+                      el.textContent?.includes("확인하는 중")
+                    ),
+                  { timeout: 5000 }
+                );
 
+                for (const scheme of ["light", "dark"] as const) {
+                  if (scheme === "dark") await setColorScheme(page, "dark");
                   for (const width of [900, 1280, 1440] as const) {
                     await page.setViewportSize({ width, height: width === 900 ? 1220 : 960 });
                     await page.evaluate(
@@ -1052,10 +1069,10 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       fullPage: false,
                     });
                   }
+                  }
                 }
-                } finally {
-                  await ctx.close();
-                }
+              } finally {
+                await close();
               }
             }
 
@@ -1065,7 +1082,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               FIXTURE_AGENT_NAMES.reduce((acc, name) => acc.replaceAll(name, ""), raw);
 
             for (const role of ["operator", "member"] as const) {
-              const { ctx, page } = await openScene({
+              const { close, page } = await openScene({
                 width: 900,
                 height: 1220,
                 scheme: "light",
@@ -1199,35 +1216,36 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   }
                 }
               } finally {
-                await ctx.close();
+                await close();
               }
             }
 
             // (4) 좁은 폭(390 · 320) × 한국어 · 영어 × 밝게 · 어둡게:
             //     - 운영자: 머리 카드 이름 · 설명 바닥 폭 + 모델 고르개 폭 ≥ 192px(320은 카드 안쪽 전체) · 모델 이름 읽힘 · 권한 표시 아래 줄 · 겹침 0
             //     - 비운영자 멤버: 권한 표시 2종 카드 안 정렬 · 겹침 0 · 고르개 0 · 가로 넘침 0
-            for (const scheme of ["light", "dark"] as const) {
-              for (const lang of ["ko-KR", "en-US"] as const) {
-                const { ctx, page } = await openScene({
-                  width: 390,
-                  height: 900,
-                  scheme,
-                  scene: "overview",
-                  role: "operator",
-                  lang,
-                });
-                try {
-                  await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
-                  await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
-                  await page.waitForFunction(
-                    () =>
-                      ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
-                        const t = el.textContent ?? "";
-                        return t.includes("확인하는 중") || t.includes("Checking");
-                      }),
-                    { timeout: 5000 }
-                  );
+            for (const lang of ["ko-KR", "en-US"] as const) {
+              const { close, page } = await openScene({
+                width: 390,
+                height: 900,
+                scheme: "light",
+                scene: "overview",
+                role: "operator",
+                lang,
+              });
+              try {
+                await page.waitForSelector('[data-testid="ai-cohosted-model-select"]', { timeout: 5000 });
+                await page.waitForSelector('[data-testid="ai-cohosted-other-agents"]', { timeout: 5000 });
+                await page.waitForFunction(
+                  () =>
+                    ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
+                      const t = el.textContent ?? "";
+                      return t.includes("확인하는 중") || t.includes("Checking");
+                    }),
+                  { timeout: 5000 }
+                );
 
+                for (const scheme of ["light", "dark"] as const) {
+                  if (scheme === "dark") await setColorScheme(page, "dark");
                   for (const width of [390, 320] as const) {
                     await page.setViewportSize({ width, height: 900 });
                     await page.evaluate(
@@ -1360,32 +1378,35 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                       });
                     }
                   }
-                } finally {
-                  await ctx.close();
                 }
+              } finally {
+                await close();
+              }
 
-                // 비운영자 멤버 좁은 폭(390 · 320): 권한 표시 2종 카드 안 정렬 · 겹침 0 · 가로 넘침 0 · 고르개 0
-                const { ctx: mCtx, page: mPage } = await openScene({
-                  width: 390,
-                  height: 900,
-                  scheme,
-                  scene: "overview",
-                  role: "member",
-                  lang,
-                });
-                try {
-                  await mPage.waitForSelector('[data-testid="ai-hub-hero-member"]', { timeout: 5000 });
-                  await mPage.waitForSelector('[data-testid="ai-hub-permission-teamKeys"]', { timeout: 5000 });
-                  await mPage.waitForSelector('[data-testid="ai-hub-permission-external"]', { timeout: 5000 });
-                  await mPage.waitForFunction(
-                    () =>
-                      ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
-                        const t = el.textContent ?? "";
-                        return t.includes("확인하는 중") || t.includes("Checking");
-                      }),
-                    { timeout: 5000 }
-                  );
+              // 비운영자 멤버 좁은 폭(390 · 320): 권한 표시 2종 카드 안 정렬 · 겹침 0 · 가로 넘침 0 · 고르개 0
+              const { close: mClose, page: mPage } = await openScene({
+                width: 390,
+                height: 900,
+                scheme: "light",
+                scene: "overview",
+                role: "member",
+                lang,
+              });
+              try {
+                await mPage.waitForSelector('[data-testid="ai-hub-hero-member"]', { timeout: 5000 });
+                await mPage.waitForSelector('[data-testid="ai-hub-permission-teamKeys"]', { timeout: 5000 });
+                await mPage.waitForSelector('[data-testid="ai-hub-permission-external"]', { timeout: 5000 });
+                await mPage.waitForFunction(
+                  () =>
+                    ![...document.querySelectorAll("[data-status-chip]")].some((el) => {
+                      const t = el.textContent ?? "";
+                      return t.includes("확인하는 중") || t.includes("Checking");
+                    }),
+                  { timeout: 5000 }
+                );
 
+                for (const scheme of ["light", "dark"] as const) {
+                  if (scheme === "dark") await setColorScheme(mPage, "dark");
                   for (const width of [390, 320] as const) {
                     await mPage.setViewportSize({ width, height: 900 });
                     await mPage.evaluate(
@@ -1471,15 +1492,15 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                           ]
                     );
                   }
-                } finally {
-                  await mCtx.close();
                 }
+              } finally {
+                await mClose();
               }
             }
 
             // (5) 오류 상태 머리 카드: 안내 줄이 카드 안쪽 선과 정렬(들여쓰기 0) · 아래 구분선 0
             {
-              const { ctx, page } = await openScene({
+              const { close, page } = await openScene({
                 width: 1280,
                 height: 900,
                 scheme: "light",
@@ -1521,7 +1542,7 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
                   expect(errMeasure.borderBottomWidth, `error@${width} borderBottom`).toBe("0px");
                 }
               } finally {
-                await ctx.close();
+                await close();
               }
             }
 
@@ -1529,7 +1550,10 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)(
               writeFileSync(join(captureDir, "measured.json"), `${JSON.stringify(measured, null, 2)}\n`, "utf8");
             }
           } finally {
+            for (const ctx of ctxByLang.values()) await ctx.close();
+            ctxByLang.clear();
             await browser.close();
+            await staticServer.close();
           }
         },
         180_000

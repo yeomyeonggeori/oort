@@ -2,13 +2,12 @@ import type {
   Channel,
   Message,
   MessageAttachment,
-  RequestRouting,
   RosterMember,
 } from "../../lib/api";
 import { threadRollup, uuidEq } from "../../lib/api";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
-import type { DmGroupFacts } from "../workspace/directory";
+import { dmPeopleCount, type DmGroupFacts } from "../workspace/directory";
 import { isMainFlowRow } from "./threadHome";
 import { signalGroupingKey } from "./signal";
 
@@ -102,8 +101,8 @@ export interface EmptyChannelCopy {
 
 /**
  * 셋 이상 DM의 안내(#4912, ADR-0217). 「둘만」·「고정」은 이 대화에서 사실이 아니다: 모든 사람의 허락으로 에이전트가
- * 들어와 있고 사람 누구나 내보낼 수 있다. 말하는 것은 둘이다. 이 대화에 있는 참여자 수(에이전트 포함, 머리의 「· N명」과
- * 같은 수)와, 에이전트가 있을 때 그 읽기 범위(착석 뒤에 쓴 글, D5). 에이전트가 있는지는 명부로 **아는 때만** 말한다.
+ * 들어와 있고 사람 누구나 내보낼 수 있다. 말하는 것은 둘이다. 이 대화에 있는 **사람**의 수(머리의 「N명」과 같은 수, 나뿐이면 나뿐이라고, #8126)와,
+ * 에이전트가 있을 때 그 읽기 범위(착석 뒤에 쓴 글, D5). 에이전트가 있는지는 명부로 **아는 때만** 말한다.
  * 같은 블록의 「이 대화의 시작입니다.」·두 사람 DM 문장과 같은 합쇼체다.
  */
 function groupDmDetail(formatMessage: LocaleService["formatMessage"], group: DmGroupFacts): string {
@@ -111,7 +110,7 @@ function groupDmDetail(formatMessage: LocaleService["formatMessage"], group: DmG
     group.agentCount > 0
       ? "timeline.emptyChannel.dmDetailGroupAgents"
       : "timeline.emptyChannel.dmDetailGroup",
-    { count: group.count }
+    { count: dmPeopleCount(group) }
   );
 }
 
@@ -125,7 +124,9 @@ export function emptyChannelCopy(
   peer: Pick<RosterMember, "displayName" | "kind"> | null,
   group?: DmGroupFacts | null,
   /** 이 DM의 상대가 내 개인 에이전트다. 목록에는 달지 않는 「나만」을 여기서 한 번 말한다(#8124). */
-  onlyMe = false
+  onlyMe = false,
+  /** 상대 에이전트가 이 대화에는 답하지 않는다. 첫 일을 권하지 않는다: 까닭은 입력칸이 말한다. */
+  silent = false
 ): EmptyChannelCopy {
   const writeAction: EmptyChannelAction = { kind: "write", label: formatMessage(EMPTY_WRITE_ACTION_KEY) };
   const addMemberAction: EmptyChannelAction = {
@@ -170,12 +171,14 @@ export function emptyChannelCopy(
   }
   return {
     surface: "dm",
-    headline: formatMessage(
-      peer.kind === "agent"
-        ? "timeline.emptyChannel.dmAgentHeadline"
-        : "timeline.emptyChannel.dmPeerHeadline",
-      { name: peer.displayName }
-    ),
+    headline: silent
+      ? formatMessage("timeline.channelIntro.dmStarted")
+      : formatMessage(
+          peer.kind === "agent"
+            ? "timeline.emptyChannel.dmAgentHeadline"
+            : "timeline.emptyChannel.dmPeerHeadline",
+          { name: peer.displayName }
+        ),
     detail,
     primary: writeAction,
     secondary: null,
@@ -295,6 +298,10 @@ function keepHeldProjection(held: Message, incoming: Message): Message {
       effectiveRefs.some((stub) => uuidEq(stub.id, row.id))
     );
     if (surviving.length > 0) kept.resolvedRefs = surviving;
+  }
+  // 전송 응답(201)에만 보낸 사람 기준으로 실리는 미전달 안내. 목록 · 실시간 · 편집 투영이 지우지 않게 잇는다.
+  if (incoming.notDeliveredTo === undefined && held.notDeliveredTo !== undefined && held.notDeliveredTo.length > 0) {
+    kept.notDeliveredTo = held.notDeliveredTo;
   }
 
   return Object.keys(kept).length === 0 ? incoming : { ...incoming, ...kept };
@@ -944,15 +951,8 @@ export interface PendingMessage {
   sinceSeq: number | null;
   status: "sending" | "failed";
   /**
-   * The composer's per-request model/effort override for THIS send (ADR-0134
-   * D1). Absent for every send that inherits, which is every send that predates
-   * this field. It rides the row so a retry replays the choice the person made:
-   * dropping it would send a different request under the same idempotency key.
-   */
-  routing?: RequestRouting;
-  /**
-   * ADR-0148 — the message this send quotes. Rides the row for the same reason
-   * `routing` does, and for one more: the echo renders its own quote block, so
+   * ADR-0148 — the message this send quotes. Rides the row so a retry replays the
+   * same request under the same idempotency key, and the echo renders its own quote block, so
    * without it the optimistic row would show no quote and then grow one the
    * instant its seq landed, moving the text under the reader's eye.
    */
@@ -960,7 +960,7 @@ export interface PendingMessage {
   /**
    * ADR-0151 — 이 전송이 달고 나가는 첨부, **이미 업로드가 끝난 것들**.
    *
-   * `routing`/`replyToId`와 같은 이유로 행을 타고 다닌다(재시도가 같은 멱등키로
+   * `replyToId`와 같은 이유로 행을 타고 다닌다(재시도가 같은 멱등키로
    * 같은 요청을 다시 보내야 한다). 그리고 하나 더: echo 행이 자기 카드를 그린다.
    * 바이트는 이미 보관소에 있으므로 그 카드는 seq 가 도착하기 전에도 진짜다 —
    * mac 이 낙관적 행에 첨부를 실어 보내는 것과 같은 근거다.
@@ -968,7 +968,7 @@ export interface PendingMessage {
   attachments?: MessageAttachment[];
   /**
    * ADR-0170 증보 2026-11-01(#5005) — 입력칸의 ✕로 이 메시지의 링크 미리보기를 끄고 보냈다(「미리보기 없이
-   * 보내기」). `routing`/`replyToId`와 같은 이유로 행을 타고 다닌다: 첫 요청이 서버에 닿지 못했다면 재시도가
+   * 보내기」). `replyToId`와 같은 이유로 행을 타고 다닌다: 첫 요청이 서버에 닿지 못했다면 재시도가
    * 같은 멱등키로 **같은 요청**을 다시 보내야 하고, 이 표시를 떨구면 사람이 끈 카드가 되살아난다(서버는
    * 이미 저장된 메시지의 재시도에서 이 필드를 다시 판단하지 않는다). 켠 때만 있다.
    */

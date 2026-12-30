@@ -1,7 +1,7 @@
 import {signInFailureCopy} from '@momo/core/features/auth/connectModel';
 import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {ApiError, login, logout, restoreSession} from '@momo/core/lib/api';
-import {NetworkError, REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
+import {AuthRedirectRefused, NetworkError, REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
 import {
   apiBase as coreApiBase,
   buildMode,
@@ -179,6 +179,7 @@ describe('login, end to end through the core', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, LOGIN_BODY));
     await login('jihu@example.com', 'pw');
 
+    await keychainSettled();
     const metadata = JSON.parse(
       String(mmkvStore.get('momo.mobile.session.meta.v1')),
     );
@@ -299,4 +300,37 @@ describe('resume and sign out', () => {
     expect(keychainItems.size).toBe(0);
     expect(mmkvStore.get('momo.mobile.session.meta.v1')).toBeUndefined();
   });
+});
+
+it('폰의 요청이 다른 서버에서 끝나면 성공 응답이어도 로그인하지 않는다', async () => {
+  const base = 'https://api.example.com';
+  setServerBase(base);
+  const original = globalThis.XMLHttpRequest;
+  const rn = jest.requireActual<{fetch: typeof fetch}>('whatwg-fetch');
+  let sent = false;
+  class LoginRequest {
+    status = 200;
+    responseURL = 'https://other.example.org/v1/auth/login';
+    response = JSON.stringify({...LOGIN_BODY, accessToken: crypto.randomUUID(), refreshToken: crypto.randomUUID()});
+    onload!: () => void;
+    open(method: string, url: string) {
+      sent = method === 'POST' && new URL(url).origin === base;
+    }
+    setRequestHeader() {}
+    getAllResponseHeaders() { return ''; }
+    send(body: string) {
+      sent = sent && !!JSON.parse(body).password;
+      this.onload();
+    }
+  }
+  globalThis.XMLHttpRequest = LoginRequest as unknown as typeof XMLHttpRequest;
+  globalThis.fetch = rn.fetch;
+  try {
+    await expect(login('member@example.com', crypto.randomUUID())).rejects.toMatchObject({cause: expect.any(AuthRedirectRefused)});
+    expect(sent).toBe(true);
+    expect(hasPersistedSession()).toBe(false);
+  } finally {
+    globalThis.XMLHttpRequest = original;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+  }
 });

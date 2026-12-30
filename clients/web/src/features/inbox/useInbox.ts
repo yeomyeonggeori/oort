@@ -23,6 +23,9 @@ import {
 } from "@/features/workspace/useWorkspace";
 import { actorNamesIn } from "./actorNames";
 import { messageAnchorPath } from "./anchor";
+import { canDecideApproval } from "@momo/core/features/approvals/canDecide";
+import { agentCallItem } from "@momo/core/features/inbox/agentCallItem";
+import { AGENT_CALL_ACTION } from "@momo/core/features/timeline/agentCall";
 import {
   approvalItem,
   mentionItem,
@@ -252,12 +255,14 @@ export function useApprovalCardPath(approvalId: string | undefined): string | nu
  * 같은 쿼리 키를 `useNeedsAction`이 읽으므로 두 번 가져오지 않는다. 사이드바의 채널
  * 알약과 컴포저 줄이 「작업 중」이 아니라 「승인 대기」라고 말하게 하는 근거다
  * (`applyApprovalWaits`).
+ *
+ * 에이전트를 부르는 요청은 세지 않는다(#8126): 아직 들어오지 않은 에이전트라 이 대화에 하던 일이 없고, 대화 가운데의 줄이 말한다.
  */
 export function useApprovalWaits(): ApprovalWait[] {
   const query = useApprovalPage("pending", isSurfaceProvided("approvals"));
   return useMemo(
     () =>
-      (query.data ?? []).map((approval) => ({
+      (query.data ?? []).filter((approval) => approval.workspaceActionId !== AGENT_CALL_ACTION).map((approval) => ({
         channelId: approval.channelId,
         requestedBy: approval.requestedBy,
         runId: approval.runId,
@@ -303,6 +308,7 @@ export interface NeedsActionFeed extends Feed {
 
 export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   const context = useFeedContext();
+  const viewerId = useSession().session.member.id;
   const progress = useSyncExternalStore(subscribeRunProgress, runProgressSnapshot, runProgressSnapshot);
   const query = useApprovalPage("pending", enabled);
 
@@ -310,18 +316,21 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
   const items = useMemo(() => {
     const nowMs = Date.now();
     return orderFeed(
-      (query.data ?? []).map((approval) =>
-        approvalItem(
+      (query.data ?? []).flatMap((approval) => {
+        // 막 끝난 승인은 원장을 다시 읽을 때까지 결과를 말하며 남는다.
+        if (approval.status === "pending" && !canDecideApproval(approval, viewerId)) return [];
+        const item = approvalItem(
           formatMessage,
           approval,
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
           nowMs,
-          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)) }
-        )
-      )
+          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)), viewerId }
+        );
+        return agentCallItem(item, approval, { formatMessage, viewerId, channels: context.channels ?? [], directory: context.directory, nowMs }) ?? [];
+      })
     );
-  }, [query.data, context, progress, formatMessage]);
+  }, [query.data, context, progress, formatMessage, viewerId]);
 
   return {
     items,
@@ -530,7 +539,8 @@ export function useAgentFeed(
   enabled: boolean,
   options: { ownedBy?: string } = {}
 ): Feed {
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
+  const viewerId = session.member.id;
   const context = useFeedContext();
   const progress = useSyncExternalStore(subscribeRunProgress, runProgressSnapshot, runProgressSnapshot);
   const channelsQuery = useChannels(workspaceId);
@@ -611,7 +621,7 @@ export function useAgentFeed(
           context.actorFor(approval.requestedBy),
           context.labelFor(approval.channelId),
           nowMs,
-          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)) }
+          { run: progress.get(approval.channelId.toLowerCase())?.find((run) => uuidEq(run.id, approval.runId)), viewerId }
         )
       );
     }
@@ -628,7 +638,7 @@ export function useAgentFeed(
       );
     }
     return orderFeed(rows);
-  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, progress, formatMessage]);
+  }, [approvalQueries.approvals, runQueries.runs, context, ownedBy, progress, formatMessage, viewerId]);
 
   const refetch = useCallback(() => {
     void client.invalidateQueries({ queryKey: ["approvals", workspaceId] });

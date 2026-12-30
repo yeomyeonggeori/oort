@@ -2,12 +2,12 @@ import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Linking} from 'react-native';
 
-import {revokeOwnDevice} from './devices';
 import {
   usePushPermissionState,
   type PushPermissionView,
 } from './permissionStatus';
 import {setPushOptedOut, usePushOptedOut} from './pushOptOut';
+import {asPushOwner, usePushOwner} from './pushOwner';
 import {usePushPrompt} from './PushProvider';
 import {registeredPushDeviceId} from './registration';
 
@@ -26,6 +26,11 @@ import {registeredPushDeviceId} from './registration';
 //
 // 끄면 데스크탑 알림과 다른 기기에는 영향이 없다 — 지우는 것은 이 `deviceId` 의 토큰
 // 하나다.
+//
+// 로그인이 여럿이면 이 폰의 알림은 한 계정의 것이다(#4289, `pushOwner.ts`). 다른 계정을
+// 보고 있어도 이 스위치는 **그 계정의** 알림을 끄고 켠다. 끈 뒤에도 그 계정이 알림
+// 계정으로 남는다(`PushProvider` 가 적는다): 아니면 다른 계정이 그 자리에서 스스로 등록해
+// 끈 폰에 알림이 온다.
 //
 // ## 끌 때의 순서
 //
@@ -82,9 +87,10 @@ export function pushSwitchDetailKey(
 }
 
 export function usePushSwitch(
-  workspaceId: string,
-  memberId: string,
+  hereWorkspaceId: string,
+  hereMemberId: string,
 ): PushSwitch {
+  const {workspaceId, memberId} = usePushOwner({workspaceId: hereWorkspaceId, memberId: hereMemberId});
   const {permission, recheck} = usePushPermissionState();
   const optedOut = usePushOptedOut(memberId);
   const prompt = usePushPrompt();
@@ -104,13 +110,14 @@ export function usePushSwitch(
   const on = permission === 'granted' && !optedOut;
 
   const turnOff = useCallback(async () => {
+    const hand = asPushOwner({workspaceId, memberId});
     setBusy(true);
     setFailed(false);
     setPushOptedOut(memberId, true);
     try {
       const deviceId = registeredPushDeviceId();
       if (deviceId === null) return;
-      const outcome = await revokeOwnDevice(workspaceId, deviceId);
+      const outcome = await hand.revoke(deviceId);
       if (outcome.kind === 'revoked' || outcome.kind === 'gone') return;
       console.warn(
         `[push] switch off: server did not revoke (${outcome.kind}${

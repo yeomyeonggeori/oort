@@ -168,7 +168,7 @@ describe("팀 AI 다음 단계 카드", () => {
     expect(q(await mount(), "team-ai-next-step")).toBeNull();
   });
 
-  it("문구는 도우미 멤버의 표시 이름을 따라간다: 이름을 바꿨으면 「oort 도우미」를 글자로 쓰지 않는다 (#4945, B10-7)", async () => {
+  it("문구는 팀 AI 멤버의 표시 이름을 따라간다: 이름을 바꿨으면 처음 이름을 글자로 쓰지 않는다 (#4945, B10-7)", async () => {
     roster.rows = [
       { id: HELPER, workspaceId: WS, kind: "agent", status: "active", handle: "oort-helper", displayName: "비서봇" } as RosterMember,
     ];
@@ -179,7 +179,7 @@ describe("팀 AI 다음 단계 카드", () => {
     expect(card?.textContent).toContain("다음 단계: 팀 AI(비서봇) 켜기");
     expect(card?.textContent).toContain("채팅에서 비서봇을 불러");
     expect(q(view, "team-ai-next-step-enable")?.textContent).toBe("비서봇 켜기");
-    expect(card?.textContent).not.toContain("oort 도우미");
+    expect(card?.textContent).not.toMatch(/도우미|코메토/);
   });
 
   it("기본 AI 줄이 안 풀렸으면 켜기는 잠기고 이유를 말한다", async () => {

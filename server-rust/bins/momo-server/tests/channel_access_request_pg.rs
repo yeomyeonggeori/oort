@@ -1653,48 +1653,52 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
     let base = start_server(app, true).await;
     let client = reqwest::Client::new();
 
-    let actors = seed_workspace(&su, "ac11").await;
-    let ch = seed_channel(
-        &su,
-        actors.ws,
-        "public",
-        "room-ac11",
-        false,
-        actors.owner.id,
-    )
-    .await;
+    // R24 addresses the approver. R12 independently filters the list by CLI ownership.
+    for owns_agent in [true, false] {
+        check_execution_move(&su, &client, &base, owns_agent).await;
+    }
+}
+
+async fn check_execution_move(su: &PgPool, client: &reqwest::Client, base: &str, owns_agent: bool) {
+    let actors = seed_workspace(su, "ac11").await;
+    let owner = if owns_agent {
+        &actors.channel_admin
+    } else {
+        &actors.member
+    };
+    let ch = seed_channel(su, actors.ws, "public", "room-ac11", false, actors.owner.id).await;
     let (agent, _) = seed_agent(
-        &su,
+        su,
         actors.ws,
-        actors.member.id,
+        owner.id,
         SeedAgentKind::PersonalConvertibleSub,
     )
     .await;
 
-    seed_membership(&su, actors.ws, ch, actors.channel_admin.id, "admin").await;
-    seed_membership(&su, actors.ws, ch, actors.member.id, "member").await;
-    seed_membership(&su, actors.ws, ch, agent, "member").await;
+    seed_membership(su, actors.ws, ch, actors.channel_admin.id, "admin").await;
+    seed_membership(su, actors.ws, ch, actors.member.id, "member").await;
+    seed_membership(su, actors.ws, ch, agent, "member").await;
 
-    let tok_owner = login(&client, &base, actors.ws, &actors.member).await;
-    let tok_ch_admin = login(&client, &base, actors.ws, &actors.channel_admin).await;
-    let tok_other_admin = login(&client, &base, actors.ws, &actors.admin_outside).await;
-    let tok_agent = bearer_for_agent(&su, actors.ws, agent).await;
+    let tok_owner = login(client, base, actors.ws, owner).await;
+    let tok_ch_admin = login(client, base, actors.ws, &actors.channel_admin).await;
+    let tok_other_admin = login(client, base, actors.ws, &actors.admin_outside).await;
+    let tok_agent = bearer_for_agent(su, actors.ws, agent).await;
 
     // 1. Assigned agent requests tier ② while running inside the server; channel admin approves.
     let trigger = seed_message_at(
-        &su,
+        su,
         actors.ws,
         ch,
-        actors.member.id,
+        owner.id,
         "trigger",
         None,
         json!({}),
         Utc::now(),
     )
     .await;
-    let run_id = seed_active_run(&su, actors.ws, ch, agent, trigger).await;
+    let run_id = seed_active_run(su, actors.ws, ch, agent, trigger).await;
     let (st, created) = api(
-        &client,
+        client,
         Method::POST,
         &format!(
             "{base}/v1/workspaces/{}/channels/{ch}/agents/{agent}/access-requests",
@@ -1708,7 +1712,7 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
     let req_id = created["request"]["id"].as_str().unwrap();
 
     let (st, approved) = api(
-        &client,
+        client,
         Method::POST,
         &format!(
             "{base}/v1/workspaces/{}/channel-access-requests/{req_id}/decision",
@@ -1731,13 +1735,13 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
     )
     .bind(actors.ws)
     .bind(agent)
-    .execute(&su)
+    .execute(su)
     .await
     .expect("revoke agent token before conversion");
 
     // 2. Owner converts the server-inside agent to a local-machine personal agent (`LocalMachine`).
     let (st, conv) = api(
-        &client,
+        client,
         Method::POST,
         &format!("{base}/v1/workspaces/{}/personal-agents", actors.ws),
         &tok_owner,
@@ -1748,7 +1752,7 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
 
     // 3. Approving admin gets exactly 1 notification; non-approving admin gets 0.
     let (st, notifs) = api(
-        &client,
+        client,
         Method::GET,
         &format!(
             "{base}/v1/workspaces/{}/channel-access-notifications",
@@ -1765,13 +1769,17 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
         .iter()
         .filter(|n| n["kind"] == ACCESS_NOTIF_KIND_EXECUTION_MOVED_OUTSIDE)
         .collect();
-    assert_eq!(
-        items.len(),
-        1,
-        "approving admin must receive exactly 1 notification"
-    );
-    assert_eq!(items[0]["grantId"], json!(grant_id));
-    assert_eq!(items[0]["executionPlace"], json!("local_machine"));
+    if owns_agent {
+        assert_eq!(
+            items.len(),
+            1,
+            "approving owner must see exactly one notice"
+        );
+        assert_eq!(items[0]["grantId"], json!(grant_id));
+        assert_eq!(items[0]["executionPlace"], json!("local_machine"));
+    } else {
+        assert_eq!(notifs["notifications"], json!([]), "private CLI: {notifs}");
+    }
     assert!(!notifs.to_string().contains("room-ac11"));
 
     let moved_outbox: Vec<Value> = sqlx::query_scalar(
@@ -1785,7 +1793,7 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
     .bind(actors.ws)
     .bind(actors.channel_admin.id)
     .bind(read_state_channel(actors.channel_admin.id))
-    .fetch_all(&su)
+    .fetch_all(su)
     .await
     .expect("load execution_place_moved_outside outbox");
     assert_eq!(
@@ -1796,7 +1804,7 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
     assert!(!json!(moved_outbox).to_string().contains("room-ac11"));
 
     let (st, other_notifs) = api(
-        &client,
+        client,
         Method::GET,
         &format!(
             "{base}/v1/workspaces/{}/channel-access-notifications",
@@ -1811,7 +1819,7 @@ async fn ac11_execution_place_moved_outside_notifies_approver_once_without_chang
 
     // 4. Grant tier and approved_at are 100% unchanged!
     let (st, grant_after) = api(
-        &client,
+        client,
         Method::GET,
         &format!(
             "{base}/v1/workspaces/{}/channels/{ch}/agents/{agent}/read-grant",
@@ -2229,7 +2237,8 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
     seed_membership(&su, actors.ws, ch_fallback, actors.member.id, "member").await;
     seed_membership(&su, actors.ws, ch_fallback, agent_fb, "member").await;
 
-    // Channel 2: `channel_admin` (workspace `member`) approves a convertible agent, then owner converts it.
+    // Channel 2: the approving admin owns the CLI so the notice is visible before
+    // suspension, removal and agent deletion (ADR-0198 D7, ADR-0229 R12).
     let ch_move = seed_channel(
         &su,
         actors.ws,
@@ -2242,7 +2251,7 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
     let (agent_mv, _) = seed_agent(
         &su,
         actors.ws,
-        actors.owner.id,
+        actors.channel_admin.id,
         SeedAgentKind::PersonalConvertibleSub,
     )
     .await;
@@ -2251,7 +2260,6 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
     seed_membership(&su, actors.ws, ch_move, agent_mv, "member").await;
 
     let tok_member = login(&client, &base, actors.ws, &actors.member).await;
-    let tok_owner = login(&client, &base, actors.ws, &actors.owner).await;
     let tok_ch_admin = login(&client, &base, actors.ws, &actors.channel_admin).await;
     let tok_ws_admin_out = login(&client, &base, actors.ws, &actors.admin_outside).await;
 
@@ -2281,7 +2289,7 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
         &su,
         actors.ws,
         ch_move,
-        actors.owner.id,
+        actors.channel_admin.id,
         "trigger-high2",
         None,
         json!({}),
@@ -2327,7 +2335,7 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
         &client,
         Method::POST,
         &format!("{base}/v1/workspaces/{}/personal-agents", actors.ws),
-        &tok_owner,
+        &tok_ch_admin,
         Some(json!({ "harness": "codex", "agentMemberId": agent_mv })),
     )
     .await;
@@ -2365,6 +2373,10 @@ async fn high2_notifications_recheck_active_member_guest_demotion_admin_loss_and
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(mv_before["notifications"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        mv_before["notifications"][0]["kind"],
+        ACCESS_NOTIF_KIND_EXECUTION_MOVED_OUTSIDE
+    );
 
     // 1. Demote `admin_outside` from workspace admin to ordinary `member` ->
     //    `fallback_decision_needed` disappears (zero `requestId` leak).

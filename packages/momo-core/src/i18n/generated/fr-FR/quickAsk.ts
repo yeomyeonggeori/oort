@@ -460,10 +460,52 @@ export const catalog: MessageCatalog = {
       "value": "Répond"
     }
   ],
+  "quickAsk.voice.denied": [
+    {
+      "type": 0,
+      "value": "Autorisez le micro et la reconnaissance vocale pour demander à la voix"
+    }
+  ],
+  "quickAsk.voice.failed": [
+    {
+      "type": 0,
+      "value": "Écoute impossible. Touchez à nouveau le micro."
+    }
+  ],
+  "quickAsk.voice.listening": [
+    {
+      "type": 0,
+      "value": "À l’écoute"
+    }
+  ],
+  "quickAsk.voice.openSettings": [
+    {
+      "type": 0,
+      "value": "Ouvrir les paramètres"
+    }
+  ],
+  "quickAsk.voice.start": [
+    {
+      "type": 0,
+      "value": "Demander à la voix"
+    }
+  ],
+  "quickAsk.voice.stop": [
+    {
+      "type": 0,
+      "value": "Arrêter l’écoute"
+    }
+  ],
   "quickAsk.who.asleep": [
     {
       "type": 0,
       "value": "Aucune IA connectée"
+    }
+  ],
+  "quickAsk.who.idle": [
+    {
+      "type": 0,
+      "value": "Au repos"
     }
   ],
   "quickAsk.who.paused": [

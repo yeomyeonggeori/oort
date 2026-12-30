@@ -169,10 +169,108 @@ export const catalog: MessageCatalog = {
       "value": "決まった言葉だけ話します · AIをつなぐと目覚めます"
     }
   ],
+  "directory.hubDetail.aiHeading": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " が使う AI"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "directory.hubDetail.followsDefaultAi": [
+    {
+      "type": 0,
+      "value": "既定の AI に従います"
+    }
+  ],
+  "directory.hubDetail.followsHermes": [
+    {
+      "type": 0,
+      "value": "Hermes で決めたモデルで答えます"
+    }
+  ],
   "directory.hubDetail.model": [
     {
       "type": 0,
       "value": "モデル"
+    }
+  ],
+  "directory.hubDetail.modelChosenBy": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " は "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " が選んだモデルで答えます"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 5,
+      "value": "providerJosa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "directory.hubDetail.modelChosenOutside": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " は接続元で選ばれたモデルで答えます"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "directory.hubDetail.started": [
@@ -404,6 +502,50 @@ export const catalog: MessageCatalog = {
       "value": "作業待機中"
     }
   ],
+  "directory.look.ended": [
+    {
+      "type": 0,
+      "value": "もう一度招待すると呼べます"
+    }
+  ],
+  "directory.look.lastAgo": [
+    {
+      "type": 0,
+      "value": "最後に見たのは"
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前"
+    }
+  ],
+  "directory.look.lastNow": [
+    {
+      "type": 0,
+      "value": "最後に見たのは今しがた"
+    }
+  ],
+  "directory.look.quiet": [
+    {
+      "type": 0,
+      "value": "今は合図を見ていません。呼びかけは1日残ります"
+    }
+  ],
+  "directory.look.ready": [
+    {
+      "type": 0,
+      "value": "少し前まで合図を見ていました。呼べば気づきます"
+    }
+  ],
+  "directory.look.unseen": [
+    {
+      "type": 0,
+      "value": "1日以上、合図を見ていません。アシスタントで消したなら、もう一度招待してください"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,
@@ -456,6 +598,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "オーナー"
+    }
+  ],
+  "directory.signal.ended": [
+    {
+      "type": 0,
+      "value": "もう一度招待すると呼べます"
+    }
+  ],
+  "directory.signal.quiet": [
+    {
+      "type": 0,
+      "value": "最後の合図が届きませんでした。呼ぶともう一度送ります"
+    }
+  ],
+  "directory.signal.ready": [
+    {
+      "type": 0,
+      "value": "呼ぶと合図を送ります"
+    }
+  ],
+  "directory.signal.stopped": [
+    {
+      "type": 0,
+      "value": "合図が止まりました。そのアシスタントでつなぎ直してください"
+    }
+  ],
+  "directory.waiting.asking": [
+    {
+      "type": 0,
+      "value": "確認を求めているかもしれません"
+    }
+  ],
+  "directory.waiting.earlierWork": [
+    {
+      "type": 0,
+      "value": "前の仕事をしているかもしれません"
+    }
+  ],
+  "directory.waiting.resting": [
+    {
+      "type": 0,
+      "value": "休んでいるかもしれません"
     }
   ],
   "directory.wake.cooldownMinutes": [
@@ -544,6 +728,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "起動しました"
+    }
+  ],
+  "directory.wakeWord.ended": [
+    {
+      "type": 0,
+      "value": "接続切れ"
+    }
+  ],
+  "directory.wakeWord.quiet": [
+    {
+      "type": 0,
+      "value": "静か"
+    }
+  ],
+  "directory.wakeWord.ready": [
+    {
+      "type": 0,
+      "value": "起きていればすぐ"
     }
   ]
 };

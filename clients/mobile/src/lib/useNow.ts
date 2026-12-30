@@ -10,7 +10,7 @@ import {useEffect, useState} from 'react';
 //
 // The answer is: after a minute. Computing `Date.now()` once inside a `useMemo`
 // keyed on the data leaves a row saying 방금 ten minutes later, and freezes a
-// pending approval's `N분 후 만료` — on the one surface where the deadline is the
+// pending approval's `N분 남음` — on the one surface where the deadline is the
 // entire point of the row.
 //
 // One minute, not one second: every label this feeds has minute granularity, so

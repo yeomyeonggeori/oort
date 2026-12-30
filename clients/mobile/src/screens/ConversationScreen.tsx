@@ -4,6 +4,8 @@ import {
   dmMembershipRevision,
   removableDmAgents,
 } from '@momo/core/features/agents/dmAdmission';
+import {canAddChannelAgent, channelAgents} from '@momo/core/features/agents/channelAgents';
+import {canAddDmAgent} from '@momo/core/features/agents/dmAgents';
 import {removeDmAgent} from '@momo/core/lib/api';
 import {
   uuidEq,
@@ -11,6 +13,8 @@ import {
   type Message,
   type RosterMember,
 } from '@momo/core/lib/api';
+import {agentCallRunId} from '@momo/core/features/timeline/agentCall';
+import {runBundleCanDecide, runBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {
   quoteDraftFor,
   quoteDraftStillValid,
@@ -19,7 +23,9 @@ import {
 import {
   channelLabel,
   channelLabelParts,
+  labelName,
   labelRecipientKind,
+  labelSpoken,
   memberFor,
   memberNameParts,
   missingMemberLabelKey,
@@ -34,10 +40,12 @@ import {
   dmLeaveOffered,
   higherHistoryFloor,
 } from '@momo/core/features/channels/dmLeave';
-import {readProjectionPhase} from '@momo/core/features/sidebar/goneDm';
+import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
+  dmAnswersInTalk,
   dmAutoReplyAgent,
+  dmCounterpart,
   dmGroupFacts,
   dmFace,
   dmPeer,
@@ -51,6 +59,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState,} from 'react';
 import {
   AccessibilityInfo,
   AppState,
+  findNodeHandle,
   Keyboard,
   StyleSheet,
   Text,
@@ -84,9 +93,9 @@ import type {ProfilePhoto} from '../features/directory/profileHero';
 import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
-import {railHushed, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
+import {railHushed, railRepeats, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
-import {isRailReserved, nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
+import {nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
 import {
   agentTurnsInChannel,
@@ -115,6 +124,7 @@ import {JumpSeekLine} from '../features/conversation/JumpSeekLine';
 import {useClearMobileRenotifyNoticesForChannel} from '../features/conversation/useMentionRenotify';
 import {planSeek, SeekOutcome, SeekPlan,} from '../features/conversation/jumpSeek';
 import {DecisionStageScope} from '../features/decisionStage/DecisionStageScope';
+import {useAskingIds, useFreshAsks} from '../features/conversation/approvalAsking';
 import {usePendingApprovals} from '../features/conversation/usePendingApprovals';
 import {
   jumpMissedNotice,
@@ -174,7 +184,9 @@ import {
   conversationMenuActionItems,
 } from '../features/conversation/conversationMenu';
 import {ConversationInfoPage} from '../features/conversation/ConversationInfoPage';
-import {dmAgentAddCandidates, seedDmAgentMention} from '../features/conversation/dmAgentAdd';
+import {AgentAddDrop} from '../features/conversation/AgentAddDrop';
+import {DmAgentsPanel} from '../features/conversation/DmAgentsPanel';
+import {useDmAgentCalls, useDmAnswerSwitch} from '../features/conversation/useDmAgents';
 import {
   LongPressHint,
   useLongPressHint,
@@ -182,6 +194,7 @@ import {
 import type {MessageRowActions} from '../features/conversation/MessageRow';
 import type {WorkRequestOpen} from '@momo/core/features/timeline/commandSuggest';
 import {findAnswer} from '@momo/core/features/timeline/findAnswer';
+import {agentCallAbove, foldAgentCalls} from '@momo/core/features/timeline/agentCall';
 import {HoldDimLayer} from '../features/conversation/holdDim';
 import {ThreadPanel} from '../features/conversation/ThreadPanel';
 import {useLayerClose} from '../nav/EdgeSwipeBack';
@@ -363,6 +376,7 @@ export function conversationSubtitle(
  * 쏟아지는 프레임을 한 번의 PUT + 한 번의 무효화로 접을 만큼은 길다.
  */
 const NO_MEMBERS: readonly RosterMember[] = [];
+const NO_MESSAGES: readonly Message[] = [];
 
 const READ_CURSOR_COALESCE_MS = 600;
 
@@ -569,13 +583,38 @@ export default function ConversationScreen({
     [groups, channelId],
   );
 
-  // 채널 이름은 목록 캐시가 말한다 — 이름을 바꾸면(#5835) 열려 있는 대화의 머리가 바로 새 이름이다. DM 의 제목은 상대 이름이라 연 때의 것이다.
-  const title = channel !== null && channel.kind !== 'dm' && channel.name ? channel.name : openedTitle;
+  // 이름은 목록과 명부의 지금 값이다 — 채널 이름을 바꾸면(#5835), 사람과 에이전트가 들고 나면(#8126) 열려 있는 대화의 머리가 바로 따라간다. 아직 모르는 동안에만
+  // 연 순간의 이름이 선다.
+  const rosterReady = rosterLoaded(directoryQuery);
+  const label = useMemo(
+    () => (channel === null || (channel.kind === 'dm' && !rosterReady) ? null : channelLabelParts(formatMessage, channel, directory, member.id)),
+    [formatMessage, channel, directory, member.id, rosterReady],
+  );
+  const title = label === null || (channel?.kind !== 'dm' && !channel?.name) ? openedTitle : labelName(label);
 
   const peer = useMemo(
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
   );
+  // 이 대화를 부르는 이름의 주인(#8126, ADR-0217 증보 4): 1:1 의 상대, 또는 에이전트들과 함께 쓰는 그 사람. 얼굴 · 점 · 프로필과 「○○님과의 대화」 같은 문장에 쓴다.
+  // 무엇을 할 수 있는지(나가기 · 맡기기)는 `peer` 가 말한다.
+  const counterpart = useMemo(
+    () => (channel ? dmCounterpart(channel, directory, member.id) : null),
+    [channel, directory, member.id],
+  );
+  const together = label?.agents ?? [];
+  const headAgents = label && together.length ? {agents: together, spoken: labelSpoken(formatMessage, label, directory)} : undefined;
+  // 스레드 머리의 장소. 거기에는 에이전트 단추가 없어서 채널의 수도 장소의 낭독이 말한다.
+  const threadPlace =
+    channel?.kind !== 'dm' ? `#${title}` : label === null || counterpart === null ? title : formatMessage('chat.thread.inDm', {name: title});
+  const threadAgents = headAgents && label
+    ? {
+        ...headAgents,
+        spoken: label.kind === 'channel'
+          ? formatMessage('chat.thread.placeWithAgents', {place: threadPlace, count: together.length})
+          : labelSpoken(formatMessage, label, directory, threadPlace),
+      }
+    : undefined;
   // 상대가 내 개인 에이전트인가(#8124). 홈 줄은 말하지 않고, 연 빈 대화가 「나만 부를 수 있어요」를 말한다.
   const peerOnlyMine = useMemo(
     () => peer !== null && personalAgentRows([peer], member.id).length > 0,
@@ -593,21 +632,20 @@ export default function ConversationScreen({
   const peerLiveness = useAgentLiveness(peerAgentId);
   const peerStatus = dmPeerStatusDot({
     formatMessage,
-    member: peer,
+    member: counterpart,
     liveness: peerAgentId === null ? undefined : peerLiveness.liveness,
     mayAct: mayActOnLiveness(memberFor(directory, member.id)?.role),
     nowMs: peerAgentId === null ? Date.now() : peerLiveness.nowMs,
   });
 
-  const recipientKind = useMemo<'person' | 'place'>(() => {
-    if (!channel) return 'place';
-    return labelRecipientKind(channelLabelParts(formatMessage, channel, directory, member.id));
-  }, [formatMessage, channel, directory, member.id]);
+  const recipientKind = label === null ? 'place' : labelRecipientKind(label);
 
   const dmAgent = useMemo(
     () => (channel ? dmAutoReplyAgent(channel, directory, member.id) : null),
     [channel, directory, member.id],
   );
+  // 답이 대화에 바로 서는 두 사람과 에이전트의 대화인가(#8097). 웹과 같은 코어 함수다.
+  const answersInTalk = useMemo(() => dmAgent === null && dmAnswersInTalk(channel, directory), [dmAgent, channel, directory]);
   // #3638 — 내 개인 에이전트를 부르는 글(`@별칭`·별칭 DM)은 코어 `callPersonalAgent`가 보낸다.
   const personalCall = usePersonalAgentCall({
     workspaceId,
@@ -646,26 +684,41 @@ export default function ConversationScreen({
   const {
     gates: approvalGates,
     waits: approvalWaitList,
+    callRunIds: approvalCallRunIds,
     provided: approvalsProvided,
+    readAtMs: approvalsReadAtMs,
   } = usePendingApprovals(channelId);
+  const hiddenCallRunIds = useMemo(() => {
+    const ids = new Set(approvalCallRunIds);
+    for (const msg of timeline.state.messages) {
+      const runId = agentCallRunId(msg);
+      if (runId !== null) ids.add(runId);
+    }
+    return ids;
+  }, [approvalCallRunIds, timeline.state.messages]);
+  const [approvalReceipts, setApprovalReceipts] = useState<ReadonlyMap<string, ApprovalReceipt>>(NO_RECEIPTS);
+  // 막 선 카드는 원장을 다시 읽기 전에도 기다림이다: 카드가 선 그 장에 맨 아래 줄이 걷히고 부른 글의 「승인 필요」가 선다(#8126, `approvalAsking.ts`).
+  const freshAsks = useFreshAsks(channelId, timeline.state.messages, approvalsReadAtMs);
+  const allWaits = useMemo(() => (freshAsks.length === 0 ? approvalWaitList : [...approvalWaitList, ...freshAsks]), [approvalWaitList, freshAsks]);
   const evalNowMs = useMemo(
     () => Date.now(),
     // `clockTick`: 마감이 지났다는 신호다 — 값은 읽지 않고 새로 읽게만 한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [signals, channelId, approvalWaitList, clockTick],
+    [signals, channelId, allWaits, clockTick],
   );
+  const asking = useAskingIds(approvalGates, freshAsks, approvalReceipts, evalNowMs);
   const turns = useMemo(
     () =>
       applyApprovalWaits(
         agentTurnsInChannel(signals, channelId, evalNowMs),
         channelId,
-        approvalWaitList,
+        allWaits,
         evalNowMs,
-      ),
-    [signals, channelId, approvalWaitList, evalNowMs],
+      ).filter(turn => turn.state !== 'awaiting_approval' || turn.runId === undefined || !hiddenCallRunIds.has(turn.runId.toLowerCase())),
+    [signals, channelId, allWaits, evalNowMs, hiddenCallRunIds],
   );
   const fireClock = useCallback(() => setClockTick(tick => tick + 1), []);
-  useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, approvalWaitList), fireClock,);
+  useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, allWaits), fireClock,);
 
   // ---- 답이 나타날 자리 (#999) ---------------------------------------------
   //
@@ -690,12 +743,13 @@ export default function ConversationScreen({
     () => parseTurnPlaceholderKey(workingKey),
     [workingKey],
   );
-  // 에이전트와 1:1에서 일하는 동안에는 그 줄 하나만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
+  // 일하는 동안에는 그 줄만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
   const workBelow = useWorkBelow(channelId, dmAgent?.id ?? null, turns, railLive, timeline.state.messages.at(-1)?.seq ?? null);
   // 글 아래 「앞에 N건」이 보이는 동안에는 레일이 같은 말을 하지 않는다. 보임이 바뀔 때만 이 화면이 다시 그려진다.
   const {sight: waitingSight, seen: waitingSeen} = useWaitingSight();
   const openWork = useRef<OpenWork | null>(null);
   const onOpenWork = useCallback((memberId: string) => openWork.current?.(memberId), []);
+  const workOpensAgents = dmAgent === null && !answersInTalk;
 
   // ---- 중단의 결과 한 문장 (goal RN-C1, 2R M2) -----------------------------
   // 영수증은 **어느 실행에 대한 말인지**를 들고 다닌다. 문장 자체도 에이전트를
@@ -1017,6 +1071,7 @@ export default function ConversationScreen({
     inThread: boolean;
   } | null>(null);
   const hint = useLongPressHint();
+  const newestAtMs = Math.max((timeline.state.messages.at(-1)?.createdAtMs ?? 0) - timeline.serverOffsetMs, timeline.pending.at(-1)?.createdAtMs ?? 0);
 
   // ---- ADE 관제 (이슈 1137, ADR-0154 D2) ------------------------------------
   //
@@ -1315,10 +1370,43 @@ export default function ConversationScreen({
 
   const messages = timeline.state.messages;
   const membershipRevision = dmMembershipRevision(messages);
+  const refetchRoom = useCallback(() => Promise.all([refetchChannels(), refetchDirectory()]), [refetchChannels, refetchDirectory]);
   useEffect(() => {
     if (membershipRevision === '') return;
-    void refetchChannels(); void refetchDirectory();
-  }, [membershipRevision, refetchChannels, refetchDirectory]);
+    void refetchRoom();
+  }, [membershipRevision, refetchRoom]);
+
+  // ---- 함께 있는 에이전트 (#8126, ADR-0217 증보 3) ---------------------------------
+  const roomMessages = timelineHoldsThisChannel ? messages : NO_MESSAGES;
+  const agentCalls = useDmAgentCalls({workspaceId, channel, directory, selfMemberId: member.id, messages: roomMessages, onJoined: refetchRoom});
+  const agentAnswers = useDmAnswerSwitch({workspaceId, channelId, enabled: channel?.kind === 'dm' && together.length > 0, revision: membershipRevision});
+  const evictAgent = useCallback(
+    async (agentId: string) => {
+      await removeDmAgent(workspaceId, channelId, agentId);
+      await refetchRoom();
+    },
+    [workspaceId, channelId, refetchRoom],
+  );
+  const [agentsPanel, setAgentsPanel] = useState<{pill: MenuOrigin['anchor'] | null} | null>(null);
+  const openAgents = useCallback((pill: MenuOrigin['anchor'] | null) => setAgentsPanel({pill}), []);
+  const closeAgents = useCallback(() => setAgentsPanel(null), []);
+  // 방을 옮기거나 마지막 에이전트가 나가면 판도 없다. 다시 들어왔을 때 저절로 서지 않는다.
+  const noneTogether = together.length === 0;
+  useEffect(() => closeAgents(), [channelId, noneTogether, closeAgents]);
+  // 이름 옆의 ＋는 에이전트가 없고 더할 수 있는 대화와 채널에서 바로 고르는 목록을 편다. 설 자리는 코어가 정한다.
+  const [adding, setAdding] = useState<{head: MenuOrigin['anchor'] | null} | null>(null);
+  const addAgentRef = useRef<View>(null);
+  const openAdding = useCallback((head: MenuOrigin['anchor'] | null) => setAdding({head}), []);
+  const closeAdding = useCallback(() => {
+    setAdding(null);
+    const node = addAgentRef.current === null ? null : findNodeHandle(addAgentRef.current);
+    if (node !== null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, []);
+  useEffect(() => setAdding(null), [channelId]);
+  const canAddAgent = useMemo(
+    () => (channel?.kind === 'dm' ? canAddDmAgent(agentCalls.picks) : canAddChannelAgent(channelAgents(channel, directory, member.id))),
+    [channel, directory, member.id, agentCalls.picks],
+  );
 
   // ---- 걸어 둔 답글 대상 (#4869) ---------------------------------------------
   //
@@ -1877,9 +1965,7 @@ export default function ConversationScreen({
   const composerNote =
     gates.composerNote === null ? undefined : formatMessage(gates.composerNote);
   const invalidateApprovals = useInvalidateApprovals();
-  const [approvalReceipts, setApprovalReceipts] =
-    useState<ReadonlyMap<string, ApprovalReceipt>>(NO_RECEIPTS);
-  // ## 채널이 바뀌면 영수증 표를 비운다 (ADR-0186 D4 · #2513)
+  // ## 채널이 바뀌면 영수증 표(`approvalReceipts`)를 비운다 (ADR-0186 D4 · #2513)
   //
   // 이 표는 1회 값(`secretOnce`)이 사는 유일한 자리다. 대화를 닫으면 이 화면이
   // 언마운트되며 함께 사라지지만, 셸은 대화를 **닫지 않고 바꾸기도 한다**
@@ -2387,6 +2473,17 @@ export default function ConversationScreen({
     }
     requestJump(anchor.origin ?? 'search', anchor.messageId, anchor.seq ?? null);
   }, [anchor, workspaceId, channelId, timeline.status, timeline.state.messages, requestJump, formatMessage]);
+  // 내 답을 기다리는 부름(#8126)이 다른 글에 밀려 올라가 있으면, 갈 곳을 들고 온 것이 아닐 때 그 줄로 들어간다. 대화마다 한 번이다.
+  const askedChannelRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (timeline.status !== 'ready' || askedChannelRef.current === channelId) return;
+    askedChannelRef.current = channelId;
+    if (anchor) return;
+    const rows = timeline.state.messages.flatMap(message => (message.rootId === undefined ? [{kind: 'message', message}] : []));
+    const {items, calls} = foldAgentCalls(rows, directory, member.id);
+    const above = agentCallAbove(items, calls, member.id, Date.now());
+    if (above !== undefined) requestJump('approval', above.id, above.seq);
+  }, [anchor, channelId, timeline.status, timeline.state.messages, directory, member.id, requestJump]);
   // 떠난 화면에 늦게 온 답은 아무것도 열지 않는다.
   useEffect(() => () => {
     firedEntryAnchorRef.current = null;
@@ -2702,7 +2799,26 @@ export default function ConversationScreen({
     return map;
   }, [requestRuns, timeline.state.messages]);
   const railTurns = useMemo(() => {
-    if (dmAgent === null) return turns;
+    // 결정할 수 없는 승인(서버 canDecide === false)은 입력창 위에 「승인 필요」로 세우지 않는다(#8126).
+    const undecidableRuns = new Set<string>();
+    for (const run of requestRuns) {
+      const approvalId = runBundleSnapshot(run)?.approvalId ?? run.approvalId;
+      if (approvalId === undefined) continue;
+      const gate = approvalGates.get(approvalId);
+      if (gate?.canDecide === false || runBundleCanDecide(run, approvalId) === false) {
+        undecidableRuns.add(run.id.toLowerCase());
+      }
+    }
+    const visibleTurns =
+      undecidableRuns.size === 0
+        ? turns
+        : turns.filter(
+            turn =>
+              turn.state !== 'awaiting_approval' ||
+              turn.runId === undefined ||
+              !undecidableRuns.has(turn.runId.toLowerCase()),
+          );
+    if (dmAgent === null) return visibleTurns;
     const messageIds = new Set(timeline.state.messages.map(message => message.id.toLowerCase()),);
     const shown = new Set<string>();
     const runIds = new Set<string>();
@@ -2715,8 +2831,8 @@ export default function ConversationScreen({
       runIds.add(run.id.toLowerCase());
     }
     // 맨 아래 줄이 말하는 턴은 남긴다(#8126): 레일의 글은 비지만(`hushed`) 시트와 낭독이 그 턴을 읽는다.
-    return turns.filter(turn => (railLive && turn.state === 'working') || turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
-  }, [dmAgent, turns, requestRuns, timeline.state.messages, railLive]);
+    return visibleTurns.filter(turn => (railLive && turn.state === 'working') || turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
+  }, [dmAgent, turns, requestRuns, approvalGates, timeline.state.messages, railLive]);
   // 입력창 레일(#4620): 코어 `activityRail`이 한 줄을 정한다(낱말·합치기·유예). 칸은 에이전트가 있는 대화에서만 미리 잡는다.
   const workRail = useMemo(
     () =>
@@ -2728,8 +2844,7 @@ export default function ConversationScreen({
       ),
     [railTurns, directory, evalNowMs, formatMessage],
   );
-  const railReserved = isRailReserved({dmAgent, directory, channelId});
-  const railQuiet = railHushed(workRail, workBelow, waitingSeen);
+  const railQuiet = railHushed(workRail, workBelow, waitingSeen) || (dmAgent === null && railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
@@ -2781,6 +2896,13 @@ export default function ConversationScreen({
         peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
         peerStatusTone={peerStatus?.tone ?? null}
         peerStatusLabel={peerStatus?.label}
+        agents={headAgents}
+        onOpenAgents={noneTogether ? undefined : openAgents}
+        agentsOpen={agentsPanel !== null}
+        // 넣는 동안 명부가 먼저 바뀌어 더할 것이 없어져도, 펴진 목록의 문은 그대로 있다.
+        onAddAgent={canAddAgent || adding !== null ? openAdding : undefined}
+        addingAgent={adding !== null}
+        addAgentRef={addAgentRef}
         directory={directory}
         onBack={backFromHeader}
         onOpenMenu={openMenu}
@@ -2857,6 +2979,7 @@ export default function ConversationScreen({
               requestThoughts={dmAgent !== null}
               peer={peer}
               peerOnlyMine={peerOnlyMine}
+              peerSilent={dmHint !== null}
               dmGroup={dmGroup}
               lastReadSeq={boundary?.lastReadSeq ?? null}
               unreadCount={boundary?.unreadCount ?? 0}
@@ -2866,7 +2989,9 @@ export default function ConversationScreen({
               serverOffsetMs={timeline.serverOffsetMs}
               working={working}
               workBelow={workBelow}
-              onOpenWork={dmAgent !== null ? onOpenWork : undefined}
+              onOpenWork={onOpenWork}
+              workOpensAgents={workOpensAgents}
+              asking={asking}
               reactions={timeline.reactions}
               pins={timeline.pins}
               onVisibleSeqRange={timeline.noteVisibleRange}
@@ -2904,8 +3029,7 @@ export default function ConversationScreen({
               hideJumpLatest={convSearch.view === 'hit' || convSearch.view === 'list'}
               onReturnToLatest={timeline.exitWindow}
               onReaderTookList={onReaderTookList}
-              // 목록 꼬리는 배율 1에서 12이고 큰 글자에서는 늘어난 「작성 중」 글줄만큼 자란다(#6149 · #6506).
-              // 빈 띠 12pt 를 목록 꼬리로 돌려 1x 간격(20pt · 에이전트 36pt)을 지키고, 맨 아래에 앉았을 때 큰 글자에서도 마지막 행과 겹침 0 이다.
+              // 목록 꼬리는 모든 대화 · 모든 글자 크기에서 12pt 다(#6149 · #8126). 컴포저 위 여백 8pt 와 합쳐 20pt 를 지킨다.
               tailGap={tailGap}
               headerContent={topNotice}
               bottomOverlay={typingOverlay}
@@ -2953,7 +3077,7 @@ export default function ConversationScreen({
             {/* 찾는 동안 컴포저 **자리**에 좁히기 · 넘기기 알약이 선다(#5364 · #8126). 컴포저는 걷지 않고 **숨긴다**(`display: 'none'`) — 마운트가 유지돼서 쓰던
                 글·첨부·답글 머리말이 그대로고, 검색을 끝내면 그 자리에서 돌아온다. 아래의 고지와 읽는 줄은 찾는 동안 알약 위에 떠서 선다 — 흐름에 끼면 접고 펼치는
                 사이에 목록 칸의 높이가 바뀐다. */}
-            <View style={convSearch.active ? styles.searchNotice : undefined}>
+            <View pointerEvents="box-none" style={convSearch.active ? styles.searchNotice : undefined}>
             {/* 점프가 빈손으로 돌아온 자리. **하나뿐이다** (#1196). 인용·고정·세션 앵커·검색 진입 넷이 같은 고지를 쓴다 — 같은 사실("이 화면에 그 줄이 없다")을
                 두 가지 모양으로 말할 이유가 없고, 두 벌을 그릴 수도 없다(같은 한 번에 같은 문장이 **두 줄** 선다).
 
@@ -3015,7 +3139,7 @@ export default function ConversationScreen({
                 onPickRecent={convSearch.pickRecent}
               />
             ) : null}
-            <View style={convSearch.active ? COMPOSER_HIDDEN : undefined} testID="conversation-composer-stack">
+            <View pointerEvents="box-none" style={convSearch.active ? COMPOSER_HIDDEN : undefined} testID="conversation-composer-stack">
             {/* 입력창 위, 모든 줄의 맨 위 (#2945, Q1 「입력창 위 채널당 한 장」).
                 타임라인 꼬리가 아니라 여기인 이유는 PR 「시안과의 차이」 표. */}
             {aiCard !== null && aiCard.channelId === channelId ? (
@@ -3040,7 +3164,7 @@ export default function ConversationScreen({
               live={railLive}
               hushed={railQuiet}
               openRef={openWork}
-              reserved={railReserved}
+              opensAgents={workOpensAgents}
               directory={directory}
               renderStop={renderStop}
               stopOutcome={stopOutcome}
@@ -3070,7 +3194,7 @@ export default function ConversationScreen({
                 {personalCall.notice.text}
               </Text>
             ) : null}
-            <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} />
+            <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} newestAtMs={newestAtMs} />
             <Composer
               channel={channel}
               channelLabel={title}
@@ -3176,7 +3300,8 @@ export default function ConversationScreen({
           workspaceId={workspaceId}
           channelId={channelId}
           landOn={threadLanding ?? undefined}
-          place={channel?.kind === 'dm' ? (peer === null ? title : formatMenuMessage('chat.thread.inDm', {name: title})) : `#${title}`}
+          agents={threadAgents}
+          place={threadPlace}
           notice={
             notificationNotice?.inThread
               ? {
@@ -3190,6 +3315,7 @@ export default function ConversationScreen({
           channels={allChannels}
           myMemberId={member.id}
           approvalGates={approvalGates}
+          asking={asking}
           approvalReceipts={approvalReceipts}
           approvalsProvided={approvalsProvided}
           onApprovalSettled={onApprovalSettled}
@@ -3240,9 +3366,10 @@ export default function ConversationScreen({
       {infoOpen && channel !== null ? (
         <ConversationInfoPage
           dmAgents={removableDmAgents(channel, directory)}
-          onRemoveDmAgent={async id => { await removeDmAgent(workspaceId, channelId, id); await Promise.all([refetchChannels(), refetchDirectory()]); }}
+          onRemoveDmAgent={evictAgent}
           kind={channel.kind}
           title={title}
+          agents={headAgents}
           directory={directory}
           items={infoItems}
           confirmingLeave={infoActions.confirmingLeave}
@@ -3256,7 +3383,7 @@ export default function ConversationScreen({
           onConfirmDmLeave={infoActions.confirmDmLeave}
           onCancelDmLeave={infoActions.cancelDmLeave}
           onClose={closeInfo}
-          peer={peer}
+          peer={counterpart}
           peerOnlyMine={peerOnlyMine}
           status={peerStatus}
           nowMs={nowMs}
@@ -3288,9 +3415,8 @@ export default function ConversationScreen({
             },
           }}
           dmAgentAdd={{
-            candidates: dmAgentAddCandidates(channel, directory, member.id),
-            onPick: agent => seedDmAgentMention(channelId, agent),
-            onPicked: () => {
+            calls: agentCalls,
+            onWritten: () => {
               closeInfo();
               focusComposer();
             },
@@ -3368,6 +3494,38 @@ export default function ConversationScreen({
         onClearRenameFailure={rowActions.clearRenameFailure}
         onClose={closeMenu}
       />
+
+      {agentsPanel !== null && channel !== null && !noneTogether ? (
+        <DmAgentsPanel
+          workspaceId={workspaceId}
+          channel={channel}
+          directory={directory}
+          agents={together}
+          selfMemberId={member.id}
+          canAdd={canAddAgent}
+          onSeated={() => void refetchRoom()}
+          calls={agentCalls}
+          answers={agentAnswers}
+          pill={agentsPanel.pill}
+          onRemove={evictAgent}
+          onEnterDm={enterPersonDm}
+          onWritten={focusComposer}
+          onClose={closeAgents}
+        />
+      ) : null}
+      {adding !== null && channel !== null ? (
+        <AgentAddDrop
+          workspaceId={workspaceId}
+          channel={channel}
+          directory={directory}
+          selfMemberId={member.id}
+          calls={agentCalls}
+          head={adding.head}
+          onSeated={() => void refetchRoom()}
+          onWritten={focusComposer}
+          onClose={closeAdding}
+        />
+      ) : null}
 
       {person !== null ? (
         <PersonLayer

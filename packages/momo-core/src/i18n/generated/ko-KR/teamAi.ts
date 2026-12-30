@@ -274,10 +274,16 @@ export const catalog: MessageCatalog = {
       "value": "이 이름은 부름 이름으로 쓸 수 없어요."
     }
   ],
+  "teamAi.helper.defaultName": [
+    {
+      "type": 0,
+      "value": "코메토"
+    }
+  ],
   "teamAi.helper.description": [
     {
       "type": 0,
-      "value": "도우미의 이름과 할 수 있는 일을 정해요."
+      "value": "이름과 할 수 있는 일을 정해요."
     }
   ],
   "teamAi.helper.nameErrorForbidden": [
@@ -319,7 +325,7 @@ export const catalog: MessageCatalog = {
   "teamAi.helper.nameLabel": [
     {
       "type": 0,
-      "value": "도우미 이름"
+      "value": "이름"
     }
   ],
   "teamAi.helper.nameSave": [
@@ -355,7 +361,37 @@ export const catalog: MessageCatalog = {
   "teamAi.helper.rolesHint": [
     {
       "type": 0,
-      "value": "끄면 도우미가 그 일을 하지 않아요. 켜고 끄는 것은 관리자만 해요."
+      "value": "끄면 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 그 일을 하지 않아요. 켜고 끄는 것은 관리자만 해요."
     }
   ],
   "teamAi.helper.rolesMemoryOff": [
@@ -389,19 +425,13 @@ export const catalog: MessageCatalog = {
   "teamAi.phone.loadFailed": [
     {
       "type": 0,
-      "value": "도우미 설정을 불러오지 못했어요."
+      "value": "설정을 불러오지 못했어요."
     }
   ],
   "teamAi.phone.loading": [
     {
       "type": 0,
-      "value": "도우미 설정을 불러오는 중이에요."
-    }
-  ],
-  "teamAi.phone.rowTitle": [
-    {
-      "type": 0,
-      "value": "도우미"
+      "value": "설정을 불러오는 중이에요."
     }
   ],
   "teamAi.roles.alwaysOn": [
@@ -425,7 +455,7 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.codeHint": [
     {
       "type": 0,
-      "value": "코드 일은 「작업 요청」 카드로 미리 채워 줘요. 도우미가 코드를 직접 돌리지는 않아요."
+      "value": "코드 일은 「작업 요청」 카드로 미리 채워 줘요. 코드를 직접 돌리지는 않아요."
     }
   ],
   "teamAi.roles.codeName": [
@@ -497,25 +527,145 @@ export const catalog: MessageCatalog = {
   "teamAi.roles.noticeBoth": [
     {
       "type": 0,
-      "value": "파일과 기억을 켜면 도우미가 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
+      "value": "파일과 기억을 켜면 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     }
   ],
   "teamAi.roles.noticeFiles": [
     {
       "type": 0,
-      "value": "파일을 켜면 도우미가 읽은 첨부 파일의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
+      "value": "파일을 켜면 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 읽은 첨부 파일의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     }
   ],
   "teamAi.roles.noticeHermes": [
     {
       "type": 0,
-      "value": "Hermes 도움을 켜면 도우미가 맡기는 요청 문장이 Hermes가 쓰는 AI 회사(OpenAI 등)로 전달돼요. 앱 아이콘은 내가 쓴 글 그대로 전해져요. Hermes는 맡긴 요청 문장과 결과를 자기 기록(state.db)에 남겨요. 그 보관과 삭제는 oort가 아니라 서버 운영자가 정해요."
+      "value": "Hermes 도움을 켜면 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 맡기는 요청 문장이 Hermes가 쓰는 AI 회사(OpenAI 등)로 전달돼요. 앱 아이콘은 내가 쓴 글 그대로 전해져요. Hermes는 맡긴 요청 문장과 결과를 자기 기록(state.db)에 남겨요. 그 보관과 삭제는 oort가 아니라 서버 운영자가 정해요."
     }
   ],
   "teamAi.roles.noticeMemory": [
     {
       "type": 0,
-      "value": "기억을 켜면 도우미가 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
+      "value": "기억을 켜면 "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     }
   ],
   "teamAi.roles.workspaceAdminHint": [
@@ -550,14 +700,40 @@ export const catalog: MessageCatalog = {
   ],
   "teamAi.stage.doneLine": [
     {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
       "type": 0,
-      "value": "도우미를 켰어요."
+      "value": " 켰어요."
     }
   ],
   "teamAi.stage.enable": [
     {
       "type": 0,
-      "value": "도우미 켜기"
+      "value": "코메토 켜기"
     }
   ],
   "teamAi.stage.enableFailedDetail": [
@@ -569,25 +745,25 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.enableFailedLine": [
     {
       "type": 0,
-      "value": "도우미를 켜지 못했어요."
+      "value": "코메토를 켜지 못했어요."
     }
   ],
   "teamAi.stage.enabling": [
     {
       "type": 0,
-      "value": "도우미 켜는 중"
+      "value": "코메토 켜는 중"
     }
   ],
   "teamAi.stage.enablingLine": [
     {
       "type": 0,
-      "value": "도우미를 켜는 중이에요."
+      "value": "코메토를 켜는 중이에요."
     }
   ],
   "teamAi.stage.keyDetail": [
     {
       "type": 0,
-      "value": "키를 넣으면 채팅에서 도우미가 질문에 답하고, 바꿀 일은 승인 카드로 올려요. 건너뛰면 도우미는 꺼진 채예요."
+      "value": "키를 넣으면 채팅에서 코메토가 질문에 답하고, 바꿀 일은 승인 카드로 올려요. 건너뛰면 코메토는 꺼진 채예요."
     }
   ],
   "teamAi.stage.keyFailedLine": [
@@ -629,7 +805,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.notOperatorDetail": [
     {
       "type": 0,
-      "value": "운영자가 설정 › AI에서 키를 넣으면 도우미를 켤 수 있어요. 지금은 건너뛰어도 돼요."
+      "value": "운영자가 설정 › AI에서 키를 넣으면 코메토를 켤 수 있어요. 지금은 건너뛰어도 돼요."
     }
   ],
   "teamAi.stage.notOperatorLine": [
@@ -641,7 +817,7 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.reentry": [
     {
       "type": 0,
-      "value": "건너뛰어도 돼요. 설정 › AI에서 언제든 키를 넣고 도우미를 켤 수 있어요."
+      "value": "건너뛰어도 돼요. 설정 › AI에서 언제든 키를 넣고 코메토를 켤 수 있어요."
     }
   ],
   "teamAi.stage.retry": [
@@ -659,13 +835,13 @@ export const catalog: MessageCatalog = {
   "teamAi.stage.setupLine": [
     {
       "type": 0,
-      "value": "도우미의 이름과 할 일을 골라요."
+      "value": "코메토의 이름과 할 일을 골라요."
     }
   ],
   "teamAi.stage.setupUnverifiedDetail": [
     {
       "type": 0,
-      "value": "이 서버는 키를 직접 확인하지 않아요. 도우미가 처음 답할 때 키가 맞는지 알 수 있어요."
+      "value": "이 서버는 키를 직접 확인하지 않아요. 코메토가 처음 답할 때 키가 맞는지 알 수 있어요."
     }
   ],
   "teamAi.stage.verifyingLine": [

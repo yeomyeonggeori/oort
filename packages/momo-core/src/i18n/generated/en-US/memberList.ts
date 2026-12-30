@@ -177,16 +177,6 @@ export const catalog: MessageCatalog = {
       "value": "Open profile"
     }
   ],
-  "memberList.row.ownedBy": [
-    {
-      "type": 0,
-      "value": "Managed by "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "memberList.row.self": [
     {
       "type": 0,

@@ -4,6 +4,7 @@ import { inviteCardPreview } from "@momo/core/features/settings/inviteCard";
 import type { IssuedInvite } from "@momo/core/features/settings/inviteShare";
 import { calendarDayFromMs } from "@momo/core/lib/calendar";
 import { serverLabel } from "@momo/core/features/auth/entryInput";
+import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { ButtonRow } from "@/design/ui/button-row";
 import { InlineBanner } from "@/features/common/States";
@@ -35,7 +36,7 @@ export function InviteHandoverButtons({
   handover: InviteHandover;
   admin: boolean;
   copyVariant?: "default" | "secondary";
-  /** 창의 바닥 줄에 선다. 폰 폭에서는 표식 없이 글자만 바뀐다: 단추가 넓어지면 줄이 접혀 방금 누른 단추가 달아난다. */
+  /** 창의 바닥 줄에 선다. 폰 폭에서는 표식 없이 글자만 바뀐다: 단추가 넓으면 줄이 접힌다. */
   footer?: boolean;
 }) {
   const formatMessage = useFormatMessage();
@@ -51,10 +52,21 @@ export function InviteHandoverButtons({
         </Button>
       )}
       <Button type="button" variant={copyVariant} onClick={copy} data-testid={page ? "invite-copy" : "invite-copy-card"}>
-        {copied ? <Check aria-hidden="true" className={footer ? "wide-only" : undefined} /> : null}
-        {page
-          ? formatMessage(copied ? "settings.invite.copyInviteDone" : "settings.invite.copyInvite")
-          : formatMessage(copied ? "settings.invite.copyCardDone" : INVITE_COPY_CARD_LABEL_KEY)}
+        {/* 두 글을 한 칸에 겹쳐 넓은 쪽의 폭을 늘 잡아 둔다: 누른 뒤에 단추의 폭도 줄도 바뀌지 않는다. */}
+        <span className="grid justify-items-center">
+          {[false, true].map((done) => (
+            <span
+              key={String(done)}
+              aria-hidden={done !== copied || undefined}
+              className={cn("col-start-1 row-start-1 inline-flex items-center gap-2", done !== copied && "invisible")}
+            >
+              {done ? <Check aria-hidden="true" className={footer ? "wide-only" : undefined} /> : null}
+              {page
+                ? formatMessage(done ? "settings.invite.copyInviteDone" : "settings.invite.copyInvite")
+                : formatMessage(done ? "settings.invite.copyCardDone" : INVITE_COPY_CARD_LABEL_KEY)}
+            </span>
+          ))}
+        </span>
       </Button>
     </>
   );

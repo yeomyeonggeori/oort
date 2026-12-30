@@ -63,6 +63,8 @@ docs
 # Web tests import these API contract goldens by repo path; the web stage
 # COPYs them so the image build runs the same tsc -b as a laptop (#3037).
 !docs/api/*.json
+# The words the Mac shell and the web share when a repository is attached (#8080), for the same reason.
+!clients/desktop/src-tauri/tests/fixtures/repo_attach.json
 fastlane
 # Do not exclude the `legal/` directory itself. A blanket `legal` pattern
 # makes COPY legal/... fail with "not found" because this file REPLACES the

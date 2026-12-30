@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { addChannelMember, type RosterMember } from "@momo/core/lib/api";
+import type { RosterMember } from "@momo/core/lib/api";
 import { formatFailureWithReason } from "@momo/core/lib/http";
 import {
   addChannelMemberFailure,
@@ -59,8 +59,14 @@ export interface AddChannelMemberHandle {
  * The add is optimistic against the roster cache and rolls back on failure.
  * `channelId` is the target; the roster query key is workspace-scoped, so one
  * cache feeds the picker, the header member count and the sidebar alike.
+ *
+ * `send` puts the member in the channel and is `useChannelSeats`'s: seating an
+ * outside agent also approves the channel, so no request goes out from here.
  */
-export function useAddChannelMember(channelId: string): AddChannelMemberHandle {
+export function useAddChannelMember(
+  channelId: string,
+  send: (memberId: string) => Promise<unknown>
+): AddChannelMemberHandle {
   const { workspaceId } = useSession();
   const client = useQueryClient();
   const formatMessage = useFormatMessage();
@@ -93,7 +99,7 @@ export function useAddChannelMember(channelId: string): AddChannelMemberHandle {
       );
 
       try {
-        await addChannelMember(workspaceId, channelId, memberId);
+        await send(memberId);
         // 서버가 받았다. 낙관적 값은 유지하고, 진짜 행(가입 시각 등)으로 맞춘다.
         void client.invalidateQueries({ queryKey: key });
         return true;
@@ -114,7 +120,7 @@ export function useAddChannelMember(channelId: string): AddChannelMemberHandle {
         });
       }
     },
-    [pendingIds, workspaceId, channelId, client, formatMessage]
+    [pendingIds, workspaceId, channelId, send, client, formatMessage]
   );
 
   const clearFailure = useCallback((memberId: string) => {

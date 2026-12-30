@@ -255,76 +255,6 @@ export const catalog: MessageCatalog = {
       "value": "This request had already been decided."
     }
   ],
-  "inbox.deadline.daysLeft": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Expires in "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " day"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Expires in "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " days"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
-  "inbox.deadline.hoursLeft": [
-    {
-      "type": 0,
-      "value": "Expires in "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " hr"
-    }
-  ],
-  "inbox.deadline.minutesLeft": [
-    {
-      "type": 0,
-      "value": "Expires in "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " min"
-    }
-  ],
   "inbox.deadline.passed": [
     {
       "type": 0,
@@ -1901,7 +1831,7 @@ export const catalog: MessageCatalog = {
   "inbox.workspaceAction.teamAiRolesSet": [
     {
       "type": 0,
-      "value": "Turn assistant roles on or off"
+      "value": "Turn roles on or off"
     }
   ],
   "inbox.workspaceAction.unfurlUpdate": [

@@ -233,13 +233,14 @@ import {
   teamAiProposalLine,
 } from '@momo/core/features/timeline/teamAi';
 // 「먼저 제안」(ADR-0186 증보 v5 U-c, #4705): 아무도 부르지 않았는데 에이전트가 올린 카드의 표시는
-// 카드 머리 제목 끝의 꼬리표(`approvalHeadTitle`)와 사유 줄의 이름표(`rationaleTag`: 도우미 · 먼저
+// 카드 머리 제목 끝의 꼬리표(`approvalHeadTitle`)와 사유 줄의 이름표(`rationaleTag`: 팀 AI · 먼저
 // 제안 · 평문의 세 갈래) 둘뿐이다. 웹과 같은 함수를 코어에서 읽는다.
 import {
   approvalHeadTitle,
   resolveApprovalCard,
   rationaleTag,
 } from '@momo/core/features/timeline/agentInitiative';
+import {teamAiNameOf} from '@momo/core/features/settings/teamAiName';
 import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
 import {
   ApprovalMessagePreview,
@@ -253,7 +254,7 @@ import {
   WORKSPACE_WIDE_VALUE,
 } from '@momo/core/features/approvals/actionRows';
 
-/** 도우미 줄이 아닐 때 넘기는 빈 이름 목록. 렌더마다 새 배열을 만들지 않는다. */
+/** 팀 AI 줄이 아닐 때 넘기는 빈 이름 목록. 렌더마다 새 배열을 만들지 않는다. */
 const NO_NAMES: readonly string[] = [];
 import {
   commandSuggestCard,
@@ -305,6 +306,7 @@ import {spawnHostGate} from '@momo/core/features/timeline/spawnHostChoice';
 import {LinkOnce} from './LinkOnce';
 import {BAR_CONTROL_MAX_SCALE, OutlineButton, Sentence} from '../../design/atoms';
 import {AttachmentList} from '../attachments/AttachmentList';
+import {notDeliveredNoticeKey} from '@momo/core/features/timeline/agentCall';
 import {
   approvalCardNote,
   waitsForParticipant,
@@ -346,6 +348,7 @@ import {turnRecordRunId} from '@momo/core/features/timeline/cascadeModel';
 import {MemoryProposalCards} from '../memory/MemoryProposalCard';
 import {MemoryReceiptChip} from '../memory/MemoryReceiptChip';
 import {MessageRunStatus, mayHaveException} from '../agents/MessageRunStatus';
+import {agentOwnerName} from '@momo/core/features/agents/agentOwner';
 import type {TriggerChip} from '@momo/core/features/agents/triggerChip';
 import {useOpenDecisionStage} from '../decisionStage/openDecisionStage';
 import {RequestStatusChip} from '../agents/RequestStatusChip';
@@ -866,10 +869,8 @@ function Author({
     formatMessage(missingMemberLabelKey(directory)),
   );
   const isAgent = overrideName === undefined && member?.kind === 'agent';
-  const owner =
-    isAgent && member?.ownerHumanId
-      ? memberFor(directory, member.ownerHumanId)
-      : null;
+  // 팀이 함께 쓰는 에이전트에는 주인이 뜻이 없다. 사람이 데려온 비서만 주인의 이름을 단다(#8126, 웹과 같은 판정).
+  const owner = isAgent && member ? agentOwnerName(member, directory) : null;
   const content = (
     <>
       <Text
@@ -893,7 +894,7 @@ function Author({
       ) : null}
       {owner ? (
         <Text style={styles.authorMeta} numberOfLines={1}>
-          {formatMessage('chat.row.owner', { name:owner.displayName})}
+          {formatMessage('chat.row.owner', {name: owner})}
         </Text>
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
@@ -1859,19 +1860,22 @@ function ApprovalFooter({
  */
 function ApprovalActionRows({
   action,
+  agentName,
   origin,
   styles,
 }: {
   action: AgentApprovalAction;
+  /** 카드를 올린 에이전트의 지금 이름. 팀 AI 카드의 사유 이름표가 부른다(#8097). */
+  agentName: string;
   /**
-   * 사유가 누구의 글인지 가르는 카드의 두 사실(ADR-0201 D6-3 도우미 · ADR-0186 v5 먼저 제안).
+   * 사유가 누구의 글인지 가르는 카드의 두 사실(ADR-0201 D6-3 팀 AI · ADR-0186 v5 먼저 제안).
    * 꼬리표는 코어 `rationaleTag` 가 웹과 같은 갈래로 고른다.
    */
   origin: Pick<AgentApprovalCard, 'proposedVia' | 'agentInitiated'>;
   styles: ReturnType<typeof buildStyles>;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
-  const tag = rationaleTag(origin);
+  const tag = rationaleTag(formatMessage, origin, agentName);
   return (
     <View style={styles.factRows} testID="approval-action-rows">
       {action.rows.map(row => (
@@ -1904,9 +1908,9 @@ function ApprovalActionRows({
       ) : null}
       {action.rationale !== null ? (
         <FactRow
-          label={formatMessage(tag.labelKey)}
+          label={tag.label}
           value={action.rationale}
-          {...(tag.noteKey !== null ? {note: formatMessage(tag.noteKey)} : {})}
+          {...(tag.note !== null ? {note: tag.note} : {})}
           styles={styles}
           testID="approval-action-rationale"
         />
@@ -2093,12 +2097,15 @@ function AgentCard({
       viewerMemberId,
       nameFor: id => memberFor(directory, id)?.displayName,
     });
+    // 카드를 올린 에이전트의 지금 이름(#8097).
+    const agentName = teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId));
     // 이모티콘 세트의 두 카드(ADR-0218 §12, #5463): 같은 행동 승인 카드의 길 위에서 자기 모양으로 선다. 일반 승인·거부 단추는 세우지 않는다
     // (계획 카드는 썸네일·고지를 본 채로, 세트 카드는 칸을 고른 채로만 결정된다).
     if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) {
       return (
         <AgentCardFrame testID="agent-card">
           <ExpressionPlanCard
+            agentName={agentName}
             card={resolveApprovalCard(formatMessage, card)}
             plan={expressionCards?.plan ?? null}
             settledStatus={settledStatus}
@@ -2113,6 +2120,7 @@ function AgentCard({
       return (
         <AgentCardFrame testID="agent-card">
           <ExpressionSetApprovalCard
+            agentName={agentName}
             card={resolveApprovalCard(formatMessage, card)}
             set={expressionCards?.set ?? null}
             result={expressionCards?.result ?? null}
@@ -2161,7 +2169,7 @@ function AgentCard({
         </View>
         {/* 서버가 쓴 한국어 문장이다. 접히면 어절에서 접는다 — 기본 줄바꿈은
             「초 / 대 링크」처럼 낱말 가운데를 자른다(#2513 캡처 실측). */}
-        {/* 도우미가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누구 권한으로 실행되는지를
+        {/* 팀 AI가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누구 권한으로 실행되는지를
             결정 **전에** 말한다. 이름은 디렉터리가 먼저, 없으면 서버가 박은 이름. */}
         {card.proposedVia !== undefined && !card.proposedVia.hidden ? (
           <View style={styles.factRows}>
@@ -2169,6 +2177,7 @@ function AgentCard({
               label={formatMessage(TEAM_AI_PROPOSAL_LABEL_KEY)}
               value={teamAiProposalLine(
                 formatMessage,
+                agentName,
                 memberFor(directory, card.proposedVia.requesterId ?? undefined)
                   ?.displayName ?? card.proposedVia.requesterName,
               )}
@@ -2186,6 +2195,7 @@ function AgentCard({
             호출 승인 그대로다. */}
         {card.action !== null ? (
           <ApprovalActionRows
+            agentName={agentName}
             action={card.action}
             origin={card}
             styles={styles}
@@ -2251,7 +2261,7 @@ function AgentCard({
               <LinkOnce secret={receipt.secretOnce} onCopied={receipt.onSecretCopied} />
             ) : null}
           </>
-        ) : approval !== null ? (
+        ) : approval !== null && approval.canDecide !== false ? (
           <ApprovalDecision
             approvalId={approval.approvalId}
             approveDisabled={avatarKey !== null && !(avatarReady?.key === avatarKey && avatarReady.ready)}
@@ -2763,6 +2773,11 @@ export interface MessageRowProps {
    */
   replyParent?: Message | null;
   /**
+   * 바로 위에 선 글이 이 답의 원글이다(#8126). 답글 줄은 방금 읽은 글을 한 번 더 보여 줄 뿐이라 그리지도 읽지도 않는다. 스레드로 가는 문(행을 누름)은 그대로다:
+   * `replyParent` 를 비우면 그 문까지 닫힌다.
+   */
+  replyHomeRedundant?: boolean;
+  /**
    * The message this one QUOTES (ADR-0148 `reply_to_id`), already resolved.
    *
    * A different device from `replyParent` and never a substitute for it — see
@@ -2958,6 +2973,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   actions,
   rollup: rollupOverride,
   replyParent,
+  replyHomeRedundant = false,
   quote,
   quoteRedundant = false,
   quoteAttachmentCount,
@@ -3063,7 +3079,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const isWorkRequestCard = suggestion?.commandId === 'work.request.open';
   // 도우미가 넘기는 줄(ADR-0201 D5). 이 키를 보내지 않는 서버에서는 늘 null 이다.
   const teamAiDelegate = useMemo(() => teamAiDelegateFor(message), [message]);
-  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처 · 모델 라벨. 칸이 없으면 null.
+  // 도우미 답의 꼬리(ADR-0201 v2): 찾아본 것 · 출처. 칸이 없으면 null.
   // 같은 꼬리에 「쓴 앱」 줄(E8·E10, #3950)이 붙는다: 보고가 있는 에이전트 답에만.
   const appsTail = useAppsTailContext(message, directory, actions?.workspaceId);
   const teamAiReply = useMemo(
@@ -3080,6 +3096,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   const githubNoticeUrl = githubNotice?.url ?? null;
   // 손가락(띠의 버튼)과 로터(아래 `accessibilityActions`)가 같은 보내기와 상태를 쓴다
   // (#3844 design-review H-1). 행이 접근성 원소 하나라 띠의 버튼에 VoiceOver 가 닿지 않는다.
+  const delegatingMember =
+    teamAiDelegate === null
+      ? undefined
+      : memberFor(directory, teamAiDelegate.teamAiMemberId ?? message.authorMemberId);
+  const delegatingName = teamAiNameOf(formatMessage, delegatingMember);
   const teamAiSend = useTeamAiDelegateSend({
     delegate: teamAiDelegate,
     workspaceId: actions?.workspaceId,
@@ -3090,15 +3111,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       teamAiDelegate === null || verdictOf(teamAiDelegate.sourceMessageId) !== null
         ? null
         : delegateSourceBody(teamAiDelegate, message, quote),
-    teamAiNames:
-      teamAiDelegate === null
-        ? NO_NAMES
-        : teamAiCallNames(
-            memberFor(
-              directory,
-              teamAiDelegate.teamAiMemberId ?? message.authorMemberId,
-            ),
-          ),
+    teamAiNames: teamAiDelegate === null ? NO_NAMES : teamAiCallNames(delegatingMember),
     offline: approvalOffline === true,
   });
   // 1회 링크 (#2513). 행은 접근성 요소 **하나**라(아래 `accessible`) 카드 안의
@@ -3135,7 +3148,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       approvalOffline,
       approvalsProvided,
     });
-    if (read.note !== null || read.approval === null) return null;
+    if (read.note !== null || read.approval === null || read.approval.canDecide === false) return null;
     if (hasRequestBundle(card)) {
       const bundle = phoneRequestBundle(formatMessage, card, directory, readerId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
       if (!bundle.canDecide || (bundle.decisionMode === 'open' && actions?.onOpenDecision)) return null;
@@ -3320,7 +3333,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   }, [isHeld, renotifyInline, renotifyState.notice]);
   // 한 접근성 원소가 읽는 답글 머리(「○○님 스레드에 답글」) — 줄(`ReplyHomeLine`)과 **같은 코어 문장**이고 화살표는 읽지 않는다(#4888).
   const replyToSpoken =
-    isMarkedReply && !deleted && message.rootId !== undefined
+    isMarkedReply && !deleted && !replyHomeRedundant && message.rootId !== undefined
       ? verdictOf(message.rootId) !== null ? formatMessage('moderation.hidden.replied') : replyHomeCopy(replyHomeLineOf(formatMessage, message.rootId, replyParent ?? undefined), {
           directory,
           myMemberId: readerId,
@@ -3695,7 +3708,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       if (decisionRotor.canApprove) list.push({name: 'momoApprove', label: formatMessage('chat.request.approve')});
       list.push({name: 'momoReject', label: formatMessage('chat.request.reject')});
     }
-    // 도우미가 넘긴 줄의 「○○에게 맡기기」 (ADR-0201 D5). 요청자 본인에게만, 지금 누를 수
+    // 팀 AI가 넘긴 줄의 「○○에게 맡기기」 (ADR-0201 D5). 요청자 본인에게만, 지금 누를 수
     // 있을 때만 선다 — 띠의 버튼과 같은 조건이다(`useTeamAiDelegateSend`).
     teamAiSend.pressable.forEach((candidate, index) => {
       list.push({
@@ -4055,14 +4068,15 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             : quoteAccessibilityPhrase(drawnQuote, directory, formatMessage, quoteAttachmentCount)
           : null,
       }),
-      // 도우미가 넘긴 줄의 띠(넘긴 이유·맡겼어요). 행이 원소 하나라 따로 읽히지 않는다.
+      // 팀 AI가 넘긴 줄의 띠(넘긴 이유·맡겼어요). 행이 원소 하나라 따로 읽히지 않는다.
       ...teamAiDelegateSpoken(
         formatMessage,
         teamAiDelegate,
+        delegatingName,
         teamAiSend,
         approvalOffline === true,
       ),
-      // 앱을 쓰다 막힌 문장, 그리고 도우미 답의 꼬리(쓴 앱 · 찾아본 것 · 모델 라벨 · 출처 수).
+      // 앱을 쓰다 막힌 문장, 그리고 도우미 답의 꼬리(쓴 앱 · 찾아본 것 · 출처 수).
       ...appNoticeSpoken(appNotice),
       ...(githubNotice !== null && !deleted ? [githubNoticeLabel(githubNotice)] : []),
       ...teamAiReplySpoken(formatMessage, teamAiReply),
@@ -4240,7 +4254,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             본문 **위**에 온다 — 맥락은 내용보다 먼저 읽혀야 이 줄이 무엇에 대한
             답인지 알고 본문을 읽는다. 삭제된 행에는 붙이지 않는다: 묘비는
             메시지에 대한 서술이지 메시지가 아니다. */}
-        {isMarkedReply && !deleted && message.rootId !== undefined ? (
+        {isMarkedReply && !deleted && !replyHomeRedundant && message.rootId !== undefined ? (
           <ReplyHomeLine
             rootId={message.rootId}
             root={replyParent ?? null}
@@ -4295,7 +4309,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           // 연달아 지워진 메시지들은 **한 줄**로 접힌다 (감사 M-1: 캡처 `m-09` 에
           // 「삭제된 메시지」가 두 줄 연속으로 서 있다 — 지워진 것들이 지워지지
           // 않은 것들만큼 자리를 차지한다). 접기 규칙은 `foldDeletedRuns` 에 있다.
-          <Text style={styles.tombstone} testID="tombstone">
+          <Text style={[styles.tombstone, sideMine && styles.tombstoneMine]} testID="tombstone">
             {appNote(tombstoneText)}
           </Text>
         ) : (
@@ -4425,6 +4439,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             {teamAiDelegate ? (
               <TeamAiDelegateStrip
                 delegate={teamAiDelegate}
+                agentName={delegatingName}
                 send={teamAiSend}
                 offline={approvalOffline === true}
               />
@@ -4629,6 +4644,18 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             ) : null}
           </View>
         ) : null}
+
+        {/* 에이전트 부르기 허락을 기다리는 사이 보낸 @ 글: 보낸 사람에게만 미전달 안내 한 줄(#8126). */}
+        {(() => {
+          const notDeliveredKey = notDeliveredNoticeKey(message, readerId);
+          return notDeliveredKey === null ? null : (
+            <Text
+              style={[styles.rowReceipt, sideMine && styles.notDeliveredMine]}
+              testID="message-not-delivered">
+              {formatMessage(notDeliveredKey)}
+            </Text>
+          );
+        })()}
 
         {/* 상태 줄은 말풍선 보기에서 알약 아래, 줄 보기에서 칩 위에 선다. */}
         {requestThinking ? (
@@ -5088,6 +5115,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   actions: true,
   rollup: true,
   replyParent: true,
+  replyHomeRedundant: true,
   quote: true,
   quoteRedundant: true,
   quoteAttachmentCount: true,
@@ -5188,6 +5216,7 @@ export function sameMessageRowProps(
     sameHiddenRun(a.hidden, b.hidden) &&
     a.reveal === b.reveal &&
     a.replyParent === b.replyParent &&
+    (a.replyHomeRedundant ?? false) === (b.replyHomeRedundant ?? false) &&
     sameChips(a.chips, b.chips) &&
     sameRollup(a.rollup, b.rollup) &&
     sameQuote(a.quote, b.quote) &&
@@ -5476,9 +5505,7 @@ export function WorkingRow({
     formatMessage(missingMemberLabelKey(directory)),
   );
   const member = memberFor(directory, memberId);
-  const owner = member?.ownerHumanId
-    ? memberFor(directory, member.ownerHumanId)
-    : null;
+  const owner = member ? agentOwnerName(member, directory) : null;
   return (
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
@@ -5504,7 +5531,7 @@ export function WorkingRow({
           ) : null}
           {owner ? (
             <Text style={styles.authorMeta} numberOfLines={1}>
-              {formatMessage('chat.row.owner', { name:owner.displayName})}
+              {formatMessage('chat.row.owner', {name: owner})}
             </Text>
           ) : null}
         </View>
@@ -6229,6 +6256,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 묘비와 **같은 낱말이므로 같은 모양이어야 한다**: 한 화면에 두 모양으로 나오면
   // 사람은 둘이 다른 것을 뜻한다고 읽는다.
   tombstone: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},
+  // 지운 내 글은 웹처럼 쓴 사람 쪽(오른쪽)에 세운다.
+  tombstoneMine: {alignSelf: 'flex-end', textAlign: 'right'},
   // 꼬리 한 줄에 앉는 **표지**들 — 「수정됨」과 「고정됨」(과 중단 표지).
   // 같은 격이므로 같은 상자를 쓴다: meta 글자, 강조 없음. 잉크는 `textMuted`(AA 4.5:1)다 - 「수정됨」은 눌러서 고친 시각 문장으로 펼치는 단추의 이름이자
   // 시각 정보라 `textFaint`(3:1, 읽기만 하는 힌트의 잉크)로는 모자랐다(6a 디자인 검수 H1: 밝음 3.24·어두움 3.89:1). 웹 꼬리는 `text-meta text-ink-muted`.
@@ -6336,6 +6365,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 내 글의 실패 상자는 내용 폭 상자(`alignSelf: flex-end` + 폭 상한)라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 문장이 사라진다(#6413) — `flex` 를 걷고 줄어들기만 한다(`flexBasis: auto` 만으로는 `flex > 0` 이 basis 0 을 되살린다).
   rowFailureTextMine: {flex: undefined, flexGrow: 0, flexShrink: 1},
   rowReceipt: {fontSize: font.meta, color: color.textMuted, paddingTop: space.xs},
+  notDeliveredMine: {alignSelf: 'flex-end', textAlign: 'right'},
   renotifyRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -6630,6 +6660,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     lineHeight: line.label,
     color: color.textMuted,
     minWidth: 72,
+    // 이름표가 에이전트의 이름을 부르기도 한다(#8097). 이름이 길면 이름표가 접히고, 값의 자리는 절반보다 좁아지지 않는다.
+    maxWidth: '50%',
   },
   factValue: {
     flex: 1,

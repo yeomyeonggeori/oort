@@ -6,6 +6,7 @@ import type { FilterTabsSpec } from "../common/filterTabs";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { copyWithoutInvites } from "../../lib/inviteMask";
+import { approvalRowControl, awaitedApprovalId } from "../approvals/canDecide";
 import type { InboxWireKind, ServerInboxItem } from "./serverInbox";
 import {
   mailboxSource,
@@ -171,6 +172,11 @@ export interface MailboxEntry {
   quotedDeleted?: boolean;
   /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
   hidden?: true;
+  /**
+   * 에이전트가 든 대화 하나를 말하는 줄이다(`foldAgentTalks`, #8126). 읽음은 항목(`itemId`)이 아니라 그 대화의 읽음 위치다: 위치를 `seq`까지 올리면
+   * 접힌 글이 모두 함께 읽힌다(ADR-0199 D3의 위치 → 항목).
+   */
+  talk?: true;
 }
 
 // ---- 읽음 -------------------------------------------------------------
@@ -349,13 +355,13 @@ export function threadEntry(input: {
   };
 }
 
-/** 처리할 일 한 건: 결정을 기다리는 승인. 결정할 수 있는 행(`approvalId`)만 온다. */
+/** 처리할 일 한 건: 결정을 기다리는 승인. 결정할 수 있는 행만 온다. */
 export function taskEntry(
   formatMessage: FormatMessage,
   item: FeedItem,
   nowMs: number
 ): MailboxEntry | null {
-  if (item.approvalId === undefined || !item.pending) return null;
+  if (awaitedApprovalId(approvalRowControl(item, { offline: false })) === null) return null;
   return {
     key: item.key,
     kind: "task",

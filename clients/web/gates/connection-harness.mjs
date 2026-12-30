@@ -70,7 +70,7 @@ function message(seq, author, body, extra = {}) {
   };
 }
 
-/** 에이전트를 이 대화에 들이는 승인 카드. 결정하는 사람은 나(ME)다. */
+/** 에이전트를 이 대화에 들이는 요청. 대화 가운데의 줄로 서고(#8126) 결정하는 사람은 나(ME)다. */
 function consentCard(seq) {
   const approvalId = `0199aa11-3333-7000-8000-${String(seq).padStart(12, "0")}`;
   return message(seq, PEER, "코메토 들이기 허락을 기다려요", {
@@ -168,6 +168,11 @@ export async function installBackend(context, port, options = {}) {
     sends: [],
     /** 연 적이 있는 실시간 연결의 수(다시 연결 시도가 실제로 나갔는지 센다). */
     handshakes: 0,
+    /** 앱이 실시간 연결을 열려고 한 수(거절한 것과 붙잡아 둔 것까지)와 마지막 시각. */
+    attempts: 0,
+    attemptAt: 0,
+    /** `hold` 로 붙잡아 둔 연결을 놓아 주는 함수들. */
+    held: new Set(),
     sockets: new Set(),
     /** `live`: 채널 이름 → 쌓인 발행물(`{ offset, data }`). */
     history: new Map(),
@@ -243,6 +248,8 @@ export async function installBackend(context, port, options = {}) {
   });
 
   await context.routeWebSocket(/\/connection\/websocket/, (ws) => {
+    state.attempts += 1;
+    state.attemptAt = Date.now();
     if (state.socketMode === "refuse") {
       ws.close({ code: 4000, reason: "gate-refuse" });
       return;
@@ -255,7 +262,17 @@ export async function installBackend(context, port, options = {}) {
       state.silenced.delete(ws);
       if (pinger !== null) clearInterval(pinger);
     });
-    ws.onMessage((raw) => {
+    // `hold`: 연결은 받되 놓아 줄 때까지 답하지 않는다.
+    let waiting = state.socketMode === "hold" ? [] : null;
+    if (waiting !== null) {
+      state.held.add(() => {
+        const raws = waiting;
+        waiting = null;
+        raws.forEach(answer);
+      });
+    }
+    ws.onMessage((raw) => (waiting === null ? answer(raw) : waiting.push(raw)));
+    function answer(raw) {
       // 조용히 죽은 소켓: 받은 것에 답하지 않는다(닫지도 않는다).
       if (state.silenced.has(ws)) return;
       for (const line of String(raw).split("\n")) {
@@ -308,7 +325,7 @@ export async function installBackend(context, port, options = {}) {
           ws.send(JSON.stringify({ id: command.id, [key]: {} }));
         }
       }
-    });
+    }
   });
 
   return {
@@ -325,6 +342,12 @@ export async function installBackend(context, port, options = {}) {
     },
     dropSockets: () => {
       for (const ws of [...state.sockets]) ws.close({ code: 4000, reason: "gate-drop" });
+    },
+    /** `hold` 로 붙잡아 둔 연결을 받아 준다. 이 뒤의 연결은 곧바로 받는다. */
+    releaseSockets: () => {
+      state.socketMode = "ok";
+      for (const release of state.held) release();
+      state.held.clear();
     },
     /** `live`: 지금 붙은 소켓을 닫지 않고 죽인다(잠자기·웹뷰 멈춤 뒤의 소켓). */
     silenceSockets: () => {

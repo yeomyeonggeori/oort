@@ -4,6 +4,7 @@ import '../src/boot/coreHost';
 import {deskKey} from '@momo/core/features/moderation/deskList';
 import {memberFor} from '@momo/core/features/workspace/directory';
 import type {RosterMember} from '@momo/core/lib/api';
+import {nextSessionEpoch} from '@momo/core/lib/sessionStamp';
 import {onlineManager, QueryClient} from '@tanstack/react-query';
 import {act, fireEvent, screen, within} from '@testing-library/react-native';
 import React, {useState} from 'react';
@@ -444,6 +445,20 @@ describe('끝내기 (D7)', () => {
     await press(1, 'case-seen');
     await settle(400);
     expect(cards()).toHaveLength(2);
+  });
+
+  it('답을 기다리는 사이 다른 계정으로 옮겼으면 409를 받아도 다시 읽지 않는다 (#4289, ADR-0227 I-2)', async () => {
+    await desk();
+    finish(cases[0]!, other, {action: 'keep'});
+    const late = createDeferred<undefined>();
+    answer.press = () => late.promise;
+    await press(1, 'case-keep');
+    act(() => leaveDesk());
+    nextSessionEpoch();
+    const read = opened.length;
+    await act(async () => late.resolve(undefined));
+    await settle(50);
+    expect([presses.length, opened.length - read]).toEqual([1, 0]);
   });
 
   it('답을 못 받아 다시 누르면 성공으로 보인다: 409를 받고 다시 읽으니 끝낸 사람이 나이고 한 일이 같다', async () => {

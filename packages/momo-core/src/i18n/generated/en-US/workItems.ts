@@ -77,6 +77,509 @@ export const catalog: MessageCatalog = {
       "value": "Yesterday"
     }
   ],
+  "workItems.attach.add": [
+    {
+      "type": 0,
+      "value": "Attach a repository"
+    }
+  ],
+  "workItems.attach.again": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "workItems.attach.againOf": [
+    {
+      "type": 0,
+      "value": "Try again to attach "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "workItems.attach.blockAccount": [
+    {
+      "type": 0,
+      "value": "Another account attached this folder. Sign in with it and detach the folder there."
+    }
+  ],
+  "workItems.attach.blockHome": [
+    {
+      "type": 0,
+      "value": "The home folder can't be attached. Choose a folder inside it."
+    }
+  ],
+  "workItems.attach.blockList": [
+    {
+      "type": 0,
+      "value": "Couldn't read what is attached."
+    }
+  ],
+  "workItems.attach.blockMoveApp": [
+    {
+      "type": 0,
+      "value": "Move oort to the Applications folder, then try again."
+    }
+  ],
+  "workItems.attach.blockName": [
+    {
+      "type": 0,
+      "value": "The folder's name has characters that can't be used. Rename it, then try again."
+    }
+  ],
+  "workItems.attach.blockNoClaude": [
+    {
+      "type": 0,
+      "value": "Couldn't find Claude Code on this Mac."
+    }
+  ],
+  "workItems.attach.blockNotes": [
+    {
+      "type": 0,
+      "value": "Stopped because nothing could be written on this Mac. Check the free space on your disk."
+    }
+  ],
+  "workItems.attach.blockNoTool": [
+    {
+      "type": 0,
+      "value": "This app can't attach repositories."
+    }
+  ],
+  "workItems.attach.blockOldEntry": [
+    {
+      "type": 0,
+      "value": "An older connection in Claude Code is still being cleaned up. Try again shortly."
+    }
+  ],
+  "workItems.attach.blockOther": [
+    {
+      "type": 0,
+      "value": "Attached to another project"
+    }
+  ],
+  "workItems.attach.blockOutside": [
+    {
+      "type": 0,
+      "value": "Only folders inside your home folder can be attached."
+    }
+  ],
+  "workItems.attach.blockReopenApp": [
+    {
+      "type": 0,
+      "value": "Quit and reopen oort, then try again."
+    }
+  ],
+  "workItems.attach.blockServer": [
+    {
+      "type": 0,
+      "value": "Can't attach to this server. Its address has to be https."
+    }
+  ],
+  "workItems.attach.blockUndated": [
+    {
+      "type": 0,
+      "value": "Folders on this disk can't be attached. Choose another one."
+    }
+  ],
+  "workItems.attach.blockUnusable": [
+    {
+      "type": 0,
+      "value": "Can't open this folder. Choose another one."
+    }
+  ],
+  "workItems.attach.busy": [
+    {
+      "type": 0,
+      "value": "Another folder is being attached. Try again when it's done."
+    }
+  ],
+  "workItems.attach.checking": [
+    {
+      "type": 0,
+      "value": "Checking…"
+    }
+  ],
+  "workItems.attach.codexOnce": [
+    {
+      "type": 0,
+      "value": "Add it to Codex CLI once"
+    }
+  ],
+  "workItems.attach.codexReplace": [
+    {
+      "type": 0,
+      "value": "If this table is already there, replace it instead of adding another."
+    }
+  ],
+  "workItems.attach.codexShow": [
+    {
+      "type": 0,
+      "value": "Show the lines"
+    }
+  ],
+  "workItems.attach.codexTitle": [
+    {
+      "type": 0,
+      "value": "Add this to Codex CLI once"
+    }
+  ],
+  "workItems.attach.connectionName": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " · Mac"
+    }
+  ],
+  "workItems.attach.copied": [
+    {
+      "type": 0,
+      "value": "Copied"
+    }
+  ],
+  "workItems.attach.copy": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "workItems.attach.copyFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't copy it. Select the text and copy it yourself."
+    }
+  ],
+  "workItems.attach.detach": [
+    {
+      "type": 0,
+      "value": "Detach"
+    }
+  ],
+  "workItems.attach.detachBody": [
+    {
+      "type": 0,
+      "value": "It can no longer see this project's work. Work in progress stays as it is."
+    }
+  ],
+  "workItems.attach.detachFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't detach it. Try again."
+    }
+  ],
+  "workItems.attach.detaching": [
+    {
+      "type": 0,
+      "value": "Detaching"
+    }
+  ],
+  "workItems.attach.detachTitle": [
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "Detach "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " from "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "workItems.attach.failed": [
+    {
+      "type": 0,
+      "value": "Not attached"
+    }
+  ],
+  "workItems.attach.here": [
+    {
+      "type": 0,
+      "value": "This computer"
+    }
+  ],
+  "workItems.attach.nextOpen": [
+    {
+      "type": 0,
+      "value": "Connects when you open it again"
+    }
+  ],
+  "workItems.attach.noAnswer": [
+    {
+      "type": 0,
+      "value": "The Mac app didn't answer. Try again."
+    }
+  ],
+  "workItems.attach.otherAccount": [
+    {
+      "type": 0,
+      "value": "On another account"
+    }
+  ],
+  "workItems.attach.paneAdded": [
+    {
+      "type": 0,
+      "value": "Added it to "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.attach.paneAdding": [
+    {
+      "type": 0,
+      "value": "Adding it to "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    }
+  ],
+  "workItems.attach.paneByHand": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " may already have one with the same name. Remove it with this command in a terminal, then try again."
+    }
+  ],
+  "workItems.attach.paneCodex": [
+    {
+      "type": 0,
+      "value": "Lines for your Codex CLI settings"
+    }
+  ],
+  "workItems.attach.paneDone": [
+    {
+      "type": 0,
+      "value": "Attached."
+    }
+  ],
+  "workItems.attach.paneHasIt": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " already has it."
+    }
+  ],
+  "workItems.attach.paneLoggedIn": [
+    {
+      "type": 0,
+      "value": "Signed in. It uses this project's work only."
+    }
+  ],
+  "workItems.attach.paneLogin": [
+    {
+      "type": 0,
+      "value": "Signing in"
+    }
+  ],
+  "workItems.attach.paneNext": [
+    {
+      "type": 0,
+      "value": "It connects the next time you open "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.attach.paneNotAdded": [
+    {
+      "type": 0,
+      "value": "Couldn't add it to "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.attach.paneNotLoggedIn": [
+    {
+      "type": 0,
+      "value": "Couldn't attach it."
+    }
+  ],
+  "workItems.attach.password": [
+    {
+      "type": 0,
+      "value": "Current password"
+    }
+  ],
+  "workItems.attach.pick": [
+    {
+      "type": 0,
+      "value": "Choose folder…"
+    }
+  ],
+  "workItems.attach.profile": [
+    {
+      "type": 0,
+      "value": "It connects only in tools opened with the default account."
+    }
+  ],
+  "workItems.attach.reachBelow": [
+    {
+      "type": 0,
+      "value": "Only tools opened in this folder or below use it."
+    }
+  ],
+  "workItems.attach.reachPlain": [
+    {
+      "type": 0,
+      "value": "Only tools opened in this very folder use it."
+    }
+  ],
+  "workItems.attach.reachWorktree": [
+    {
+      "type": 0,
+      "value": "Only this worktree uses it. To use it in the whole repository, choose the main folder."
+    }
+  ],
+  "workItems.attach.recent": [
+    {
+      "type": 0,
+      "value": "Recent folders"
+    }
+  ],
+  "workItems.attach.running": [
+    {
+      "type": 0,
+      "value": "Attaching"
+    }
+  ],
+  "workItems.attach.scope": [
+    {
+      "type": 0,
+      "value": "It can see and hand on this project's work only. It can't write messages."
+    }
+  ],
+  "workItems.attach.seeConnections": [
+    {
+      "type": 0,
+      "value": "See connections"
+    }
+  ],
+  "workItems.attach.submit": [
+    {
+      "type": 0,
+      "value": "Attach"
+    }
+  ],
+  "workItems.attach.takeOver": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pick up work item "
+            },
+            {
+              "type": 1,
+              "value": "numbers"
+            },
+            {
+              "type": 0,
+              "value": " in a new session"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pick up work items "
+            },
+            {
+              "type": 1,
+              "value": "numbers"
+            },
+            {
+              "type": 0,
+              "value": " in a new session"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.attach.title": [
+    {
+      "type": 0,
+      "value": "Attach "
+    },
+    {
+      "type": 1,
+      "value": "folder"
+    }
+  ],
+  "workItems.attach.tool": [
+    {
+      "type": 0,
+      "value": "Tool"
+    }
+  ],
+  "workItems.attach.toolOn": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " attached"
+    }
+  ],
+  "workItems.attach.unreadable": [
+    {
+      "type": 0,
+      "value": "Couldn't read what is attached. Run this command in a terminal to start over."
+    }
+  ],
   "workItems.cancelConfirm.busy": [
     {
       "type": 0,

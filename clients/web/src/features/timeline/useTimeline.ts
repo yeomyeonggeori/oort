@@ -1,4 +1,5 @@
 import { useExpressions } from "@/features/expressions/context";
+import { clearTyping } from "@/features/chat/typingStore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   pruneRecoveryMarkers,
@@ -81,7 +82,8 @@ import type { PersonalCallSpec } from "@/features/work/personalAgentCalling";
 import { prefersReducedMotion } from "@/app/sidebarPane";
 import { grantBigEmojiPop } from "./bigEmojiPop";
 import { ingestReactionChange } from "./reactionChipMotion";
-import type { ReactionChangeSource } from "@momo/core/features/timeline/reactionMotion";
+import { AGENT_STATUS_EYE, type ReactionChangeSource } from "@momo/core/features/timeline/reactionMotion";
+import { settledCallId } from "@momo/core/features/timeline/settledCall";
 import {
   clearMessageReactions,
   emptyReactions,
@@ -217,10 +219,8 @@ export interface UseTimelineResult {
   serverOffsetMs: number;
   /**
    * The one send path: optimistic echo now, server seq when it lands.
-   * `routing` is the composer's per-request override (ADR-0134 D1) and
-   * `replyToId` is ADR-0148's quote binding; both ride the pending row so a
-   * retry re-sends what the person actually chose rather than quietly falling
-   * back to the inherited value or dropping the quote.
+   * `replyToId` is ADR-0148's quote binding; it rides the pending row so a
+   * retry re-sends what the person actually chose rather than dropping the quote.
    */
   send: (body: string, options?: TimelineSendOptions) => Promise<void>;
   /** Re-run a failed echo with the SAME idempotency key. */
@@ -342,7 +342,15 @@ export interface UseTimelineOptions {
    * 링크 카드 - 모두 대상 메시지의 seq 를 싣는다)은 그리지 않는다. 이벤트가 온 순간 부른다(의존으로 두지 않는다).
    */
   historyFloorOf?: (channelId: string) => number | null;
+  /**
+   * 이 대화가 에이전트와 단둘인 1:1이면 그 에이전트의 id(#8126). 그 방에서는 답이 서는 그 그리기에서 부른 글의 👀를 함께 뗀다. 여럿이 있는
+   * 방에서는 👀 자리에 ✅가 이어 서므로 떼지 않는다. 이벤트가 온 순간 부른다(의존으로 두지 않는다).
+   */
+  oneToOneAgentOf?: (channelId: string) => string | null;
 }
+
+/** 답과 함께 뗀 👀를 서버의 알림이 뒷받침하기를 기다리는 시간. 넘으면 서버에는 아직 서 있는 것이라(같은 글로 하는 다른 일) 도로 세운다. */
+const EYE_CONFIRM_MS = 2_000;
 
 export function useTimeline(
   realtime: RealtimeHandle | null,
@@ -354,6 +362,8 @@ export function useTimeline(
   // 하한을 읽는 손. 렌더마다 바뀌어도 구독을 다시 세우지 않게 ref 로 든다.
   const historyFloorOfRef = useRef(options.historyFloorOf);
   historyFloorOfRef.current = options.historyFloorOf;
+  const oneToOneAgentOfRef = useRef(options.oneToOneAgentOf);
+  oneToOneAgentOfRef.current = options.oneToOneAgentOf;
   const [state, setState] = useState<TimelineState>(emptyTimeline);
   const stateRef = useRef<TimelineState>(state);
   stateRef.current = state;
@@ -782,14 +792,13 @@ export function useTimeline(
       // 이모티콘과 글을 한 번에(#5453): 표현 메시지 → 글 메시지. 표현이 없으면 메시지 하나이고 아래 행은 예전과 한 글자도 다르지 않다.
       const bundle = expression === null ? null : planSendBundle({ expression, text: body, hasAttachments: attachments.length > 0, newId: () => crypto.randomUUID() });
       if (bundle !== null && !bundle.ok) return;
-      // 인용·라우팅·첨부·링크 미리보기 끄기는 마지막 메시지(글)가 나른다. 표현 메시지는 `:이름:` 하나뿐이다(코어 `bundleCarriesOptions`).
+      // 인용·첨부·링크 미리보기 끄기는 마지막 메시지(글)가 나른다. 표현 메시지는 `:이름:` 하나뿐이다(코어 `bundleCarriesOptions`).
       const makeRow = (clientMsgId: string, rowBody: string, carries: boolean, after?: string): PendingMessage => ({
         clientMsgId,
         channelId: channel,
         authorMemberId,
         body: rowBody,
         ...(carries && attachments.length > 0 ? { attachments } : {}),
-        ...(carries && options?.routing ? { routing: options.routing } : {}),
         // ADR-0148 - the echo renders its own quote block from this, and a retry
         // must re-send the SAME request under the same idempotency key.
         ...(carries && options?.replyToId !== undefined ? { replyToId: options.replyToId } : {}),
@@ -1061,6 +1070,27 @@ export function useTimeline(
       return readAll;
     });
     resyncRef.current = resync;
+    // 1:1에서 답과 함께 뗀 👀(#8126). 서버는 답과 👀 뗌을 한 트랜잭션에 적지만 알림은 둘로 와서, 따로 그리면 부른 글이 올라갔다가 한 번 더
+    // 내려온다. 답을 그리는 그때 함께 떼고, 뒤에 오는 알림은 이미 뗀 것이라 아무것도 움직이지 않는다.
+    const eyesOff = new Map<string, ReturnType<typeof setTimeout>>();
+    const settleEye = (messageId: string) => {
+      const key = messageId.toLowerCase();
+      clearTimeout(eyesOff.get(key));
+      eyesOff.delete(key);
+    };
+    const takeEyeOffWith = (answer: Message) => {
+      const messageId = settledCallId(answer);
+      const memberId = answer.authorMemberId.toLowerCase();
+      if (messageId === null || oneToOneAgentOfRef.current?.(channelId)?.toLowerCase() !== memberId) return;
+      if (!reactionsRef.current[messageId]?.[AGENT_STATUS_EYE]?.includes(memberId)) return;
+      const eye = { messageId, memberId, emoji: AGENT_STATUS_EYE };
+      applyReaction({ ...eye, action: "removed" }, "resync");
+      settleEye(messageId);
+      eyesOff.set(messageId, setTimeout(() => {
+        eyesOff.delete(messageId);
+        applyReaction({ ...eye, action: "added" }, "resync");
+      }, EYE_CONFIRM_MS));
+    };
     // 이 구독에서 첫 `subscribed` 를 지났는가(또는 이미 살아 있는 구독에 붙었는가). 그 뒤의 `subscribed` 는 모두 재연결이다. 첫 구독은 위
     // 머리 · 반응 · 고정 읽기가 이미 읽는다.
     let resyncArmed = false;
@@ -1071,6 +1101,8 @@ export function useTimeline(
         const recovered = ctx.recovered === true;
         const isFirst = firstSubscribeRef.current;
         firstSubscribeRef.current = false;
+        // 끊긴 사이의 👀는 되쏜 알림이나 다시 읽은 반응이 말한다.
+        for (const messageId of [...eyesOff.keys()]) settleEye(messageId);
         if (resyncArmed) resync.reconnected(recovered);
         resyncArmed = true;
         setResume((r) => ({
@@ -1111,12 +1143,18 @@ export function useTimeline(
         // 편집 투영은 든 줄만 갱신한다(#4450): `applyEdited` 가 코어 판정을 지난다.
         if (event.type === "message.edited") {
           applyEdited(message);
+          takeEyeOffWith(message);
           return;
+        }
+        // 새 글이 이 방에 서면 같은 프레임에서 그 사람의 「작성 중」을 걷는다.
+        if (message.rootId == null || message.alsoInChannel === true) {
+          clearTyping(message.channelId, message.authorMemberId);
         }
         applyBatch([message], {
           provenance: replayGate.isReplaying() ? "replay" : "live",
           eventType: "message.new",
         });
+        takeEyeOffWith(message);
       },
       // B11 — a tombstone marks the row it names in place. It cannot go through
       // `applyBatch`: the frame carries only an id (by design, so a delete
@@ -1141,6 +1179,7 @@ export function useTimeline(
       },
       onReaction: (event) => {
         if (cancelled || belowFloor(event.seq)) return;
+        if (event.payload.emoji === AGENT_STATUS_EYE) settleEye(event.payload.message_id);
         // Idempotent both ways, which is what lets the echo of my own optimistic
         // click land harmlessly on top of it.
         // 일어난 때는 서버 시각에서 시계 차를 뺀 이 기기 시각이다: 다시 붙으며 되받은 지난 프레임은 1초가 지나 움직이지 않는다.
@@ -1190,6 +1229,7 @@ export function useTimeline(
 
     return () => {
       cancelled = true;
+      for (const messageId of [...eyesOff.keys()]) settleEye(messageId);
       resync.dispose();
       if (resyncRef.current === resync) resyncRef.current = null;
       unsub();

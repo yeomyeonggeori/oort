@@ -27,6 +27,8 @@ import {
   isRenotifyVisibleInFilter,
   type RenotifyListExclusion,
 } from '@momo/core/features/timeline/mentionRenotify';
+import {projectQueryKeys} from '@momo/core/features/projects/api';
+import {agentTalkIds, foldAgentTalks, foldWantsNextPage} from '@momo/core/features/inbox/agentTalks';
 import {mailboxSource} from '@momo/core/features/inbox/source';
 import {actorToken, relativeLabel} from '@momo/core/features/inbox/model';
 import {idKey} from '@momo/core/features/workspace/directory';
@@ -896,7 +898,8 @@ export function useMailbox(
     return () => clearTimeout(timer);
   }, [rawRenotifyExpiresAtMs, expiryTick]);
 
-  const {entries, mentionRenotify, mentionRenotifyExclusion, mentionRenotifyMatched} = useMemo(() => {
+  const talks = useMemo(() => agentTalkIds(channelsQuery.groups.dms, context.directory), [channelsQuery.groups.dms, context.directory]);
+  const {entries, rowCount, folded, mentionRenotify, mentionRenotifyExclusion, mentionRenotifyMatched} = useMemo(() => {
     void expiryTick;
     const evalNowMs = Math.max(nowMs, Date.now());
     const tasks = needsAction.items
@@ -991,12 +994,13 @@ export function useMailbox(
       }
     }
 
-    // 서버가 준 순서가 정본이다. 처리할 일만 맨 위에 둔다.
+    // 서버가 준 순서가 정본이다. 처리할 일만 맨 위에 두고, 에이전트가 든 대화는 한 줄로 접는다(#8126, 웹과 같은 코어 함수).
+    const listed = excludeRenotifiedEntry(server, listExclusion, effectiveLostChannelIds);
+    const rows = foldAgentTalks(listed, talks, formatMessage);
     return {
-      entries: [
-        ...orderMailbox(tasks),
-        ...excludeRenotifiedEntry(server, listExclusion, effectiveLostChannelIds),
-      ],
+      entries: [...orderMailbox(tasks), ...rows],
+      rowCount: rows.length,
+      folded: rows.length < listed.length,
       mentionRenotify: renotifyView,
       mentionRenotifyExclusion: listExclusion,
       mentionRenotifyMatched: visible !== null && visible.matchedItem !== null,
@@ -1017,7 +1021,24 @@ export function useMailbox(
     effectiveLostChannelIds,
     expiryTick,
     formatMessage,
+    talks,
   ]);
+
+  // 접고 나니 줄이 모자라면 다음 쪽을 이어 읽는다(`foldWantsNextPage`, #8126). 목록의 높이가 그대로면 끝에 닿았다는 말이 다시 오지 않아서, 접힌 쪽
+  // 아래의 글이 영영 안 보인다. 끝에 닿거나 「더 보기」를 누르면 거기서부터 다시 센다.
+  const grownFrom = useRef({filter: serverFilter, rows: 0, pages: 0});
+  const pageCount = query.data?.pages.length ?? 0;
+  const {fetchNextPage} = query;
+  useEffect(() => {
+    if (grownFrom.current.filter !== serverFilter) grownFrom.current = {filter: serverFilter, rows: 0, pages: 0};
+    if (!enabled || !serverOn || !query.hasNextPage || query.isFetching || query.isFetchNextPageError) return;
+    const from = grownFrom.current;
+    if (foldWantsNextPage({rows: rowCount - from.rows, pages: pageCount - from.pages}, folded)) void fetchNextPage();
+  }, [enabled, serverOn, serverFilter, query.hasNextPage, query.isFetching, query.isFetchNextPageError, fetchNextPage, rowCount, pageCount, folded]);
+  const fetchMore = useCallback(() => {
+    grownFrom.current = {filter: serverFilter, rows: rowCount, pages: pageCount};
+    void fetchNextPage();
+  }, [serverFilter, rowCount, pageCount, fetchNextPage]);
 
   // 첫 쪽에 원문 멘션 줄이 없어 순번을 모를 때, 해당 채널 읽음 위치가 전진하면 서버에 다시 확인한다.
   const unmatchedRenotifyRead = useMemo(() => {
@@ -1132,7 +1153,7 @@ export function useMailbox(
     signalItems: listed ? signalItems : [],
     hasMore: query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
-    fetchMore: () => void query.fetchNextPage(),
+    fetchMore,
     isLoading:
       enabled &&
       (surface.isPending || (serverOn && (query.isLoading || ledgerLoading))),
@@ -1160,6 +1181,9 @@ export function useInvalidateMailbox() {
 /**
  * 서버 항목을 눌렀을 때 그 항목을 읽음으로 보낸다(채널 읽음 위치는 안 움직인다).
  * 실패해도 대화는 열린다: 읽음은 다음 조회가 바로잡는다.
+ *
+ * 에이전트가 든 대화의 줄(`talk`, #8126)은 보내지 않는다: 글 하나가 아니라 대화이고, 여는 대화가 읽음 위치를 올리면 접힌 글이 모두 함께 읽힌다.
+ * 여기서 먼저 올리면 대화가 「여기부터 안 읽음」을 잃는다.
  */
 export function useMarkInboxItemRead() {
   const {workspaceId} = useSession();
@@ -1167,7 +1191,7 @@ export function useMarkInboxItemRead() {
   const invalidateMailbox = useInvalidateMailbox();
   return useCallback(
     (entry: MailboxEntry) => {
-      if (entry.itemId === undefined || !entry.unread) return;
+      if (entry.itemId === undefined || !entry.unread || entry.talk === true) return;
       const targetId = entry.itemId.toLowerCase();
       void markInboxItemRead(workspaceId, entry.itemId)
         .then(done => {
@@ -1208,15 +1232,20 @@ export function useMarkInboxItemRead() {
  */
 export function useMarkTeamMemoryNoticeRead() {
   const {workspaceId} = useSession();
+  const client = useQueryClient();
   const invalidateMailbox = useInvalidateMailbox();
   return useCallback(
     (notice: TeamMemoryAdminNotice) => {
       if (notice.readAtMs !== null) return;
       void markInboxItemRead(workspaceId, notice.id)
-        .then(() => invalidateMailbox())
+        .then(() => {
+          // 「나에게 필요한 일」의 수는 따로 읽은 응답에서 센다(`useWorkConfirmations`).
+          void client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)});
+          return invalidateMailbox();
+        })
         .catch(() => undefined);
     },
-    [workspaceId, invalidateMailbox],
+    [workspaceId, client, invalidateMailbox],
   );
 }
 
@@ -1385,7 +1414,7 @@ function useComposedMailbox(
       }),
     );
     const tasks = needsAction.items.map(item => taskEntry(formatMessage, item, nowMs));
-    return composeMailbox({
+    const composed = composeMailbox({
       dms,
       mentions,
       threads,
@@ -1394,6 +1423,7 @@ function useComposedMailbox(
         channelsQuery.groups.dms.map(c => c.id.toLowerCase()),
       ),
     });
+    return foldAgentTalks(composed, agentTalkIds(channelsQuery.groups.dms, context.directory), formatMessage);
   }, [
     dmChannels,
     dmResults.pages,

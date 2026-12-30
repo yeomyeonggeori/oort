@@ -26,10 +26,8 @@ const LOCATION_LABEL: Readonly<Record<WorkExecutionLocationKey, string>> = {
 /**
  * 이 host type이 말하는 실행 위치. 모르는 타입은 `unknown`이다.
  *
- * 이 함수가 따로 있는 이유는 역방향 표를 두 벌 만들지 않기 위해서다. 실행 티어를
- * 축으로 쓰는 표면(컴포저 라우팅 스트립, `features/routing/tierAxis.ts`)은 "이
- * 티어에 등록된 호스트가 있는가"를 물어야 하는데, 그때 `{t1: "app"}` 같은 반대
- * 방향 표를 새로 적으면 새 host type이 생겼을 때 한쪽만 고쳐진다.
+ * 이 함수가 따로 있는 이유는 역방향 표를 두 벌 만들지 않기 위해서다. `{t1: "app"}` 같은
+ * 반대 방향 표를 새로 적으면 새 host type이 생겼을 때 한쪽만 고쳐진다.
  */
 export function workExecutionLocationKey(
   hostType: string | null | undefined

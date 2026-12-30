@@ -72,7 +72,7 @@ const fn notice(code: &'static str, sentence: &'static str) -> ToolOutcome {
 /// The `files` bundle is off (B13-I5: not advertised **and** refused when named anyway).
 pub const FILES_OFF: ToolOutcome = notice(
     "files_off",
-    "이 워크스페이스에서는 도우미의 파일 읽기 역할이 꺼져 있어요. 관리자에게 부탁해 켤 수 있어요.",
+    "이 워크스페이스에서는 파일 읽기 역할이 꺼져 있어요. 관리자에게 부탁해 켤 수 있어요.",
 );
 /// The requester's own file is over [`READ_MAX_BYTES`].
 pub const TOO_LARGE: ToolOutcome = notice(

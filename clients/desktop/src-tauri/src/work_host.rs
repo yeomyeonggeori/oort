@@ -96,9 +96,15 @@ const SOCKET_TIMEOUT: Duration = Duration::from_secs(2);
 const SHARE_SOCKET_TIMEOUT: Duration = Duration::from_secs(35);
 const STOP_TIMEOUT: Duration = Duration::from_secs(8);
 
+/// Names the app's data folder to `momo-workd run`, which closes it to the
+/// agents it starts (`server-rust/bins/momo-workd/src/protected.rs`). In the
+/// environment, not an argument: a helper that does not know it still starts.
+const APP_DATA_ENV: &str = "MOMO_WORKD_APP_DATA_DIR";
+
 /// Where everything lives, under the app's data folder.
 #[derive(Debug, Clone)]
 pub struct Layout {
+    pub app_data: PathBuf,
     pub root: PathBuf,
     pub config: PathBuf,
     pub state: PathBuf,
@@ -117,6 +123,7 @@ impl Layout {
     pub fn new(app_data: &Path, home: &Path) -> Self {
         let root = app_data.join("work-host");
         Self {
+            app_data: app_data.to_path_buf(),
             config: root.join("workd.json"),
             state: root.join("state").join("host.json"),
             owner_slot: root.join("owner-slot"),
@@ -1488,6 +1495,7 @@ impl Service<'_> {
             .args(run_args(&self.layout, self.development))
             .env_clear()
             .envs(child_env())
+            .env(APP_DATA_ENV, &self.layout.app_data)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(log)
@@ -3176,6 +3184,44 @@ echo '{"hostId":"h"}'"#;
         // Unreadable config fails closed to None (unknown).
         write_private(&layout.config, b"{ bad json").unwrap();
         assert_eq!(service.status().allowed_tools, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_start_names_the_apps_data_folder_to_workd() {
+        let dir = std::env::temp_dir().join(format!("oort-app-data-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let layout = layout(&dir);
+        std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        let registration = json!({
+            "server_url": "https://oort.example.com",
+            "workspace_id": "00000000-0000-7000-8000-00000000000c",
+            "host_id": "00000000-0000-7000-8000-00000000000b",
+            "owner_member_id": "00000000-0000-7000-8000-00000000000d",
+        });
+        write_private(&layout.state, registration.to_string().as_bytes()).unwrap();
+        let (bin, told) = (dir.join("fake-workd-env"), dir.join("told"));
+        let script = format!(
+            "#!/bin/sh\nread secret\nprintf %s \"$MOMO_WORKD_APP_DATA_DIR\" > '{0}.part'\nmv '{0}.part' '{0}'\nsleep 30\n",
+            told.display()
+        );
+        std::fs::write(&bin, script).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let state = WorkHostState::default();
+        let service = Service {
+            layout,
+            sidecar: Some(bin),
+            development: false,
+            state: &state,
+        };
+        service.start().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !told.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        state.stop_now();
+        let heard = std::fs::read_to_string(&told).unwrap_or_default();
+        assert_eq!(Path::new(&heard), dir.join("data"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

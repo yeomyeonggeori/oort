@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { lazyDialog } from "./lazyDialog";
 import { lazyScreen } from "./lazyScreen";
+import { OPENING_MARK_AFTER_MS } from "@/lib/openingMark";
 
 let root: Root;
 let host: HTMLDivElement;
@@ -106,6 +107,70 @@ describe("lazyDialog (#8029)", () => {
     expect(document.activeElement).toBe(q("opener"));
     await settle();
     expect(q("body")).not.toBeNull();
+  });
+
+  it("받는 것이 늦으면 누른 단추가 바쁘다고 말하고, 오면 걷힌다. 마우스로 누른 단추도 같다", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const Lazy = lazyDialog<Props>(
+        () => new Promise((resolve) => { finish = () => resolve(({ open }) => (open ? <p data-testid="body">창</p> : null)); }),
+        options
+      );
+      act(() => root.render(<Host Dialog={Lazy} />));
+      const opener = q("opener")!;
+      // WebKit은 마우스로 누른 단추에 초점을 주지 않는다: 초점 없이 누른 자리로 찾는다.
+      opener.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      act(() => opener.click());
+      expect(document.activeElement).toBe(document.body);
+      act(() => vi.advanceTimersByTime(OPENING_MARK_AFTER_MS - 1));
+      expect(opener.hasAttribute("aria-busy")).toBe(false);
+      act(() => vi.advanceTimersByTime(1));
+      expect(opener.getAttribute("aria-busy")).toBe("true");
+      expect(opener.hasAttribute("data-opening")).toBe(true);
+      finish();
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(q("body")).not.toBeNull();
+      expect(opener.hasAttribute("aria-busy")).toBe(false);
+      expect(opener.hasAttribute("data-opening")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("메뉴의 줄로 열었으면 닫히는 줄이 아니라 그 메뉴를 연 단추가 바쁘다고 말한다", () => {
+    vi.useFakeTimers();
+    try {
+      const Lazy = lazyDialog<Props>(() => new Promise(() => {}), options);
+      const draw = (open: boolean) =>
+        act(() =>
+          root.render(
+            <>
+              <button type="button" id="menu-opener" data-testid="menu-opener">⋯</button>
+              <div role="menu" aria-labelledby="menu-opener"><div role="menuitem" data-testid="item" tabIndex={-1} /></div>
+              <Lazy open={open} onOpenChange={() => {}} />
+            </>
+          )
+        );
+      draw(true);
+      q("item")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      act(() => vi.advanceTimersByTime(OPENING_MARK_AFTER_MS));
+      expect(q("menu-opener")!.hasAttribute("data-opening")).toBe(true);
+      expect(q("item")!.hasAttribute("data-opening")).toBe(false);
+      draw(false);
+      expect(q("menu-opener")!.hasAttribute("data-opening")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("받아 둔 창은 누른 그 그리기에서 서고 단추에 표지가 서지 않는다", async () => {
+    const Lazy = lazyDialog<Props>(async () => ({ open }) => (open ? <p data-testid="body">창</p> : null), options);
+    await Lazy.preload();
+    act(() => root.render(<Host Dialog={Lazy} />));
+    act(() => q("opener")!.click());
+    expect(q("body")).not.toBeNull();
+    expect(q("opener")!.hasAttribute("aria-busy")).toBe(false);
   });
 
   it("못 받으면 작은 창으로 알리고, 닫으면 초점이 연 단추로 돌아간다", async () => {

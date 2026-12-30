@@ -3,6 +3,214 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.composer.placeholderGroup": [
+    {
+      "type": 0,
+      "value": "傳訊息給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 與其他"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "chat.composer.placeholderPerson": [
+    {
+      "type": 0,
+      "value": "傳訊息給 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.composer.placeholderPlace": [
+    {
+      "type": 0,
+      "value": "在 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 傳訊息"
+    }
+  ],
+  "chat.dmAgents.answerAll": [
+    {
+      "type": 0,
+      "value": "不用標記也回答"
+    }
+  ],
+  "chat.dmAgents.answerFailed": [
+    {
+      "type": 0,
+      "value": "變更失敗，請再試一次。"
+    }
+  ],
+  "chat.dmAgents.call": [
+    {
+      "type": 0,
+      "value": "呼叫"
+    }
+  ],
+  "chat.dmAgents.callAria": [
+    {
+      "type": 0,
+      "value": "呼叫 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.dmAgents.callDeclined": [
+    {
+      "type": 0,
+      "value": "請求被拒絕了。一天後可以在這裡再次呼叫。"
+    }
+  ],
+  "chat.dmAgents.callFailed": [
+    {
+      "type": 0,
+      "value": "呼叫失敗，請再試一次。"
+    }
+  ],
+  "chat.dmAgents.callLimit": [
+    {
+      "type": 0,
+      "value": "今天的呼叫次數已用完，請明天再試。"
+    }
+  ],
+  "chat.dmAgents.count": [
+    {
+      "type": 0,
+      "value": "代理 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "chat.dmAgents.here": [
+    {
+      "type": 0,
+      "value": "已在這裡"
+    }
+  ],
+  "chat.dmAgents.notCallable": [
+    {
+      "type": 0,
+      "value": "現在無法呼叫。"
+    }
+  ],
+  "chat.dmAgents.openDm": [
+    {
+      "type": 0,
+      "value": "開啟私訊"
+    }
+  ],
+  "chat.dmAgents.panel": [
+    {
+      "type": 0,
+      "value": "此對話中的代理"
+    }
+  ],
+  "chat.dmAgents.removeBody": [
+    {
+      "type": 0,
+      "value": "移除後將無法再看到此對話。"
+    }
+  ],
+  "chat.dmAgents.roomFull": [
+    {
+      "type": 0,
+      "value": "此對話已滿。"
+    }
+  ],
+  "chat.dmAgents.speakerNone": [
+    {
+      "type": 0,
+      "value": "無"
+    }
+  ],
+  "chat.dmAgents.speakerNotAvailable": [
+    {
+      "type": 0,
+      "value": "現在無法選擇。"
+    }
+  ],
+  "chat.dmAgents.speakerNotFound": [
+    {
+      "type": 0,
+      "value": "現在無法變更。"
+    }
+  ],
+  "chat.dmAgents.speakerNotice": [
+    {
+      "type": 0,
+      "value": "未呼叫的訊息也會傳送給 "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": "，以判斷是否需要回答。任何人都可以關閉。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "euro": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "chat.dmAgents.speakerNoticeTeam": [
+    {
+      "type": 0,
+      "value": "未呼叫的訊息也會傳送給團隊的 AI 供應商，以判斷是否需要回答。任何人都可以關閉。"
+    }
+  ],
+  "chat.dmAgents.speakerRateLimited": [
+    {
+      "type": 0,
+      "value": "請求過於頻繁，請稍後再試。"
+    }
+  ],
+  "chat.dmAgents.speakerTitle": [
+    {
+      "type": 0,
+      "value": "不呼叫也回答"
+    }
+  ],
+  "chat.dmAgents.speakerUnavailable": [
+    {
+      "type": 0,
+      "value": "現在無法在此對話中變更。"
+    }
+  ],
   "chat.info.mediaHint": [
     {
       "type": 0,
@@ -133,6 +341,26 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.shell.openChannelInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，開啟頻道資訊"
+    }
+  ],
+  "chat.shell.openConversationInfo": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，開啟對話資訊"
+    }
+  ],
   "chat.thread.inDm": [
     {
       "type": 0,
@@ -145,6 +373,21 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "的對話"
+    }
+  ],
+  "chat.thread.placeWithAgents": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": "，代理 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "chat.thread.replies": [

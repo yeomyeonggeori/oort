@@ -111,7 +111,7 @@ it.each([['늦게 온 답', undefined], ['늦은 실패', new Error('offline')]]
 
 it.each([
   ['저장하려고 받는 파일', () => downloadAttachmentFileFresh('ws', 'ch', attachment)],
-  ['영상 포스터', () => fetchToFile('https://api.example.com/poster', receivingFile('att-1-poster'))],
+  ['영상 포스터', () => fetchToFile('/poster', receivingFile('att-1-poster'))],
 ])('%s도 세션 경계 뒤에 오면 기기에 남지 않는다 (#4253)', async (_what, download) => {
   signInAs('doyun');
   const arrive = holdNextDownload();

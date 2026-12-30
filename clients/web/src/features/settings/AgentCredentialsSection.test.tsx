@@ -43,6 +43,8 @@ import { formatMoment } from "./oauthGrant";
 
 vi.mock("@momo/core/features/hostedAgents/api", () => ({
   listHostedConnections: vi.fn(),
+  getMyPersonalExternalRegistration: vi.fn(),
+  personalExternalRegistrationQueryKey: (workspaceId: string, memberId: string) => ["personal-external-registration", workspaceId, memberId],
   getHostedConnection: vi.fn(),
   createHostedConnection: vi.fn(),
   regenerateHostedPairing: vi.fn(),

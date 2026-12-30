@@ -1,5 +1,5 @@
 import {LAND_TRACK, LEAP} from '@momo/core/features/waiting/roller';
-import {useEffect, useLayoutEffect, useMemo, useSyncExternalStore} from 'react';
+import {useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore} from 'react';
 import {Animated, Easing} from 'react-native';
 
 import {along} from '../design/brand/clock';
@@ -11,7 +11,8 @@ import type {useFormatMessage} from '../i18n/useFormatMessage';
 //
 // 켜는 동안 화면은 네 번 바뀐다: 말을 준비하는 화면 → 저장된 로그인을 읽는 화면 → 로그인을 되살리는 화면 → 목록을 기다리는 홈. 저마다 로더를 세우면 코메토가 네 번
 // 다시 나타난다. 그래서 그림은 앱 바깥의 층 하나(`LaunchLayer`)가 그리고, 네 화면은 「아직 기다린다」만 말한다(`useLaunchHold`). 아무도 붙들지 않으면 준비된
-// 것이다: **붙드는 것은 그림뿐이고 앱은 기다리지 않는다** — 준비된 화면은 그 자리에서 이미 보이고 눌린다.
+// 것이다: **붙드는 것은 그림뿐이고 앱은 기다리지 않는다** — 준비된 화면은 그 자리에서 이미 보이고 눌린다. 홈의 목록만 그림이 물러난 뒤에 선다
+// (`useLaunchLeaving`, #8126): 큰 코메토가 글 위에 겹쳐 보이는 것보다 0.5초쯤 늦게 서는 것이 낫다.
 // =============================================================================
 
 /** 창 좌표. */
@@ -102,6 +103,22 @@ const subscribe = (listener: () => void) => {
 export const useLaunch = (): Launch | null => useSyncExternalStore(subscribe, () => now);
 /** 켜는 그림이 아직 기다리고 있다. 그 밑의 화면은 제 로더를 세우지 않는다. */
 export const useLaunching = (): boolean => useSyncExternalStore(subscribe, () => now !== null && !now.done);
+/** 물러나는 그림이 이보다 오래 남아 있어도 목록을 더 가리지 않는다. 옅어지는 데 0.3초, 단추로 뛰어드는 데 0.46초다. */
+export const LAUNCH_LEAVE_LIMIT_MS = 800;
+/** 준비는 끝났고 그림이 아직 물러나는 중이다. */
+export function useLaunchLeaving(): boolean {
+  const leaving = useSyncExternalStore(subscribe, () => now !== null && now.done);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = setTimeout(() => setLate(true), LAUNCH_LEAVE_LIMIT_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [leaving]);
+  return leaving && !late;
+}
 /** 밝은 바탕이 화면을 덮고 있다. 고른 테마가 어두워도 상태바 글자는 어두워야 읽힌다. */
 export const covers = ({id, done, framed}: Launch): boolean => id === 0 && !done && !framed;
 export const useLaunchCovers = (): boolean => useSyncExternalStore(subscribe, () => now !== null && covers(now));

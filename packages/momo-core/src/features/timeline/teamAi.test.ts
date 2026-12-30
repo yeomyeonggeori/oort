@@ -15,10 +15,10 @@ import {
 // 문장은 사전(`timeline.json`)에 있다(#6044). 시험은 제품과 같은 한국어 생성물로 키를 풀어 한국어 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
-// 이유 줄은 사전의 한국어로 푼 모양으로 견준다(`reasonLine` 은 이제 키 `reasonKey` 와 `delegateReasonLine` 이다).
-const parseDelegate = (props: Parameters<typeof parseTeamAiDelegate>[0]) => {
+// 이유 줄은 사전의 한국어로 푼 모양으로 견준다(`delegateReasonLine`). 이름을 말하지 않으면 처음 이름이다.
+const parseDelegate = (props: Parameters<typeof parseTeamAiDelegate>[0], agentName = "코메토") => {
   const delegate = parseTeamAiDelegate(props);
-  return delegate === null ? null : { ...delegate, reasonLine: delegateReasonLine(ko, delegate) };
+  return delegate === null ? null : { ...delegate, reasonLine: delegateReasonLine(ko, delegate, agentName) };
 };
 
 const REQUESTER = "11111111-1111-4111-8111-111111111111";
@@ -67,7 +67,7 @@ function approvalMessage(props: Record<string, unknown>): Message {
   } as unknown as Message;
 }
 
-describe("도우미 제안 표기 (ADR-0201 D6-3)", () => {
+describe("팀 AI 제안 표기 (ADR-0201 D6-3)", () => {
   it("team_ai 출처만 읽는다", () => {
     expect(
       parseTeamAiProposal({
@@ -103,8 +103,13 @@ describe("도우미 제안 표기 (ADR-0201 D6-3)", () => {
   });
 
   it("이름을 모르면 지어내지 않는다", () => {
-    expect(teamAiProposalLine(ko, "김하늘")).toBe("도우미 제안 · 요청: 김하늘");
-    expect(teamAiProposalLine(ko, null)).not.toContain("요청: ");
+    expect(teamAiProposalLine(ko, "코메토", "김하늘")).toBe("코메토 제안 · 요청: 김하늘");
+    expect(teamAiProposalLine(ko, "코메토", null)).not.toContain("요청: ");
+  });
+
+  it("앞은 팀이 지은 이름이고, 뒤는 부탁한 사람이다 (#8097)", () => {
+    expect(teamAiProposalLine(ko, "라봇", "김하늘")).toBe("라봇 제안 · 요청: 김하늘");
+    expect(teamAiProposalLine(ko, "라봇", null)).toBe("라봇 제안 · 요청한 사람을 확인하지 못했어요");
   });
 });
 
@@ -113,7 +118,7 @@ describe("넘기는 줄과 맡기기 버튼 (ADR-0201 D5)", () => {
     const parsed = parseDelegate(delegateProps());
     expect(parsed).not.toBeNull();
     expect(parsed?.reason).toBe("out_of_scope");
-    expect(parsed?.reasonLine).toBe("넘긴 이유: 도우미가 바로 하기엔 큰 일");
+    expect(parsed?.reasonLine).toBe("넘긴 이유: 코메토가 바로 하기엔 큰 일");
     expect(parsed?.sourceMessageId).toBe(SOURCE);
     expect(parsed?.candidates).toHaveLength(1);
     expect(delegateButtonLabel(ko, parsed!.candidates[0]!)).toBe("그록봇에게 맡기기");
@@ -129,6 +134,21 @@ describe("넘기는 줄과 맡기기 버튼 (ADR-0201 D5)", () => {
     expect(parseDelegate(delegateProps({ reason: "mystery" }))?.reasonLine).toBeNull();
   });
 
+  // 고치기 전에는 세 이유 코드가 표에 없어 reason과 reasonLine이 모두 null이 되어 빨개진다.
+  it("AI 서비스 오류 이유 셋을 각각 정해진 문장으로 푼다", () => {
+    const auth = parseDelegate(delegateProps({ reason: "provider_auth_failed" }));
+    expect(auth?.reason).toBe("provider_auth_failed");
+    expect(auth?.reasonLine).toBe("넘긴 이유: AI 서비스가 키를 거절함");
+
+    const limit = parseDelegate(delegateProps({ reason: "provider_rate_limited" }));
+    expect(limit?.reason).toBe("provider_rate_limited");
+    expect(limit?.reasonLine).toBe("넘긴 이유: AI 서비스의 요청 한도에 걸림");
+
+    const failed = parseDelegate(delegateProps({ reason: "provider_failed" }));
+    expect(failed?.reason).toBe("provider_failed");
+    expect(failed?.reasonLine).toBe("넘긴 이유: AI 서비스가 응답하지 못함");
+  });
+
   // 한도에 닿은 줄(#4944): 이유 코드는 `over_budget` 그대로이고 `props.limit = {source, window}` 만 더해진다.
   // 「오늘」이라고만 하면 월 한도와 운영자 끔에는 틀린 말이다.
   describe("한도에 닿은 줄은 props.limit 로 이유를 고른다", () => {
@@ -138,25 +158,25 @@ describe("넘기는 줄과 맡기기 버튼 (ADR-0201 D5)", () => {
       )?.reasonLine;
 
     it("limit 가 없는 줄(옛 서버)은 옛 줄 그대로 「오늘」이다", () => {
-      expect(reasonLine(undefined)).toBe("넘긴 이유: 오늘 도우미 사용량을 다 씀");
-      expect(reasonLine(null)).toBe("넘긴 이유: 오늘 도우미 사용량을 다 씀");
+      expect(reasonLine(undefined)).toBe("넘긴 이유: 코메토가 오늘 사용량을 다 씀");
+      expect(reasonLine(null)).toBe("넘긴 이유: 코메토가 오늘 사용량을 다 씀");
     });
 
     it("서버가 내는 네 짝이 각자 자기 말을 한다", () => {
-      expect(reasonLine({ source: "team", window: "day" })).toBe("넘긴 이유: 오늘 도우미 사용량을 다 씀");
+      expect(reasonLine({ source: "team", window: "day" })).toBe("넘긴 이유: 코메토가 오늘 사용량을 다 씀");
       expect(reasonLine({ source: "team", window: "month" })).toBe(
-        "넘긴 이유: 이번 달 도우미 사용량을 다 씀"
+        "넘긴 이유: 코메토가 이번 달 사용량을 다 씀"
       );
       expect(reasonLine({ source: "operator", window: "day" })).toBe(
         "넘긴 이유: 서버 운영자가 정한 오늘 사용량을 다 씀"
       );
       expect(reasonLine({ source: "operator", window: "off" })).toBe(
-        "넘긴 이유: 서버 운영자가 도우미를 멈춰 둠"
+        "넘긴 이유: 서버 운영자가 코메토를 멈춰 둠"
       );
     });
 
     it("모르는 짝이나 깨진 모양은 창을 지어내지 않고 어느 창에도 맞는 말만 한다", () => {
-      const neutral = "넘긴 이유: 도우미 사용량 한도에 닿음";
+      const neutral = "넘긴 이유: 코메토가 사용량 한도에 닿음";
       expect(reasonLine({ source: "team", window: "week" })).toBe(neutral);
       expect(reasonLine({ source: "partner", window: "day" })).toBe(neutral);
       expect(reasonLine({ source: "team" })).toBe(neutral);
@@ -168,7 +188,18 @@ describe("넘기는 줄과 맡기기 버튼 (ADR-0201 D5)", () => {
       expect(
         parseDelegate(delegateProps({ reason: "slow", limit: { source: "operator", window: "off" } }))
           ?.reasonLine
-      ).toBe("넘긴 이유: 도우미가 제때 답하지 못함");
+      ).toBe("넘긴 이유: 코메토가 제때 답하지 못함");
+    });
+
+    it("이유는 팀이 지은 이름으로 말하고 조사는 받침을 따른다 (#8097)", () => {
+      const line = (reason: string, limit?: unknown) => parseDelegate(delegateProps({ reason, limit }), "라봇")?.reasonLine;
+      expect(line("out_of_scope")).toBe("넘긴 이유: 라봇이 바로 하기엔 큰 일");
+      expect(line("slow")).toBe("넘긴 이유: 라봇이 제때 답하지 못함");
+      expect(line("over_budget", { source: "team", window: "month" })).toBe("넘긴 이유: 라봇이 이번 달 사용량을 다 씀");
+      expect(line("over_budget", { source: "operator", window: "off" })).toBe("넘긴 이유: 서버 운영자가 라봇을 멈춰 둠");
+      // 이름이 들지 않는 이유는 그대로다.
+      expect(line("rate_limited")).toBe("넘긴 이유: 요청이 너무 잦음");
+      expect(line("could_not_propose")).toBe("넘긴 이유: 승인 카드로 만들지 못함");
     });
 
     it("이유 코드는 limit 가 있어도 over_budget 이다", () => {
@@ -201,7 +232,7 @@ describe("넘기는 줄과 맡기기 버튼 (ADR-0201 D5)", () => {
     expect(canDelegate(noRequester, REQUESTER)).toBe(false);
   });
 
-  it("맡기는 본문은 도우미 멘션을 지우고 대상을 부른다", () => {
+  it("맡기는 본문은 팀 AI 멘션을 지우고 대상을 부른다", () => {
     expect(
       delegateMessageBody({ formatMessage: ko,
         targetHandle: "grokbot",
@@ -227,7 +258,7 @@ describe("넘기는 줄과 맡기기 버튼 (ADR-0201 D5)", () => {
 });
 
 describe("맡기는 메시지와 별칭 (ADR-0201 v2 H2, #3893)", () => {
-  it("@oort·@오르트 로 부른 요청을 맡기면 도우미 이름을 모두 지운다", () => {
+  it("@oort·@오르트 로 부른 요청을 맡기면 팀 AI 이름을 모두 지운다", () => {
     expect(
       delegateMessageBody({ formatMessage: ko,
         targetHandle: "grokbot",

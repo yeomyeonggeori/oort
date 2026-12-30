@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 // =============================================================================
 // 첫 로딩의 기다림 하나 (#8097).
@@ -39,7 +39,8 @@ export function holdBootWait(): () => void {
   };
 }
 
-export const useHoldBootWait = (): void => useEffect(holdBootWait, []);
+/** 앱이 서는 그 그리기에서 놓는다. 그린 뒤의 효과로 놓으면 느린 기계에서는 앱이 선 뒤 한두 프레임 동안 코메토가 가운데의 누름을 받는다(#8126). */
+export const useHoldBootWait = (): void => useLayoutEffect(holdBootWait, []);
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

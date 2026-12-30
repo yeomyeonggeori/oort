@@ -74,6 +74,13 @@ export function installReactQueryBridges(): () => void {
 }
 
 class MobileQueryClient extends QueryClient {
+  // setQueriesData also delegates to setQueryData. Retired clients never
+  // receive a late mutation result or optimistic rollback, even after clear().
+  retire(): void {
+    this.setQueryData = () => undefined;
+    this.clear();
+  }
+
   override clear(): void {
     purgeGuardedQueries(this);
     super.clear();
@@ -86,7 +93,7 @@ class MobileQueryClient extends QueryClient {
  * react-query's default of three retries would stack that deadline up to 45
  * seconds of a spinner before the person is told anything.
  */
-export function createQueryClient(): QueryClient {
+export function createQueryClient(): MobileQueryClient {
   return new MobileQueryClient({
     defaultOptions: {
       queries: {

@@ -208,7 +208,7 @@ describe("MemberRow: two layers and the email (#5782)", () => {
     expect(subtitle(el)).toBe("@seoyeon");
   });
 
-  it("an agent reads 「@핸들 · ○○ 님이 관리」 with no email, and no role chip", () => {
+  it("an agent reads 「@핸들 · 주인」 with no email, and no role chip", () => {
     const agent = member({
       id: AGENT,
       kind: "agent",
@@ -218,7 +218,9 @@ describe("MemberRow: two layers and the email (#5782)", () => {
       email: "agent@example.com",
     });
     const el = render(agent, "connected", [viewer("owner"), agent]);
-    expect(subtitle(el)).toBe("@hermes · 김도현 님이 관리");
+    expect(subtitle(el)).toBe("@hermes · 김도현");
+    // 낭독은 지금처럼 문장으로 말한다.
+    expect(name(el)).toContain("김도현 님이 관리");
     expect(el.querySelector('[data-testid="directory-row-role"]')).toBeNull();
   });
 
@@ -278,7 +280,9 @@ describe("MemberRow: the default identity (#6826)", () => {
   it("awake, or no verdict: the agent line as it is today, and the same face", () => {
     for (const row of [cometto({ asleep: false }), cometto()]) {
       const el = render(row, "connected", [owner(), row]);
-      expect(subtitle(el)).toBe("@cometto · 김도현 님이 관리");
+      // 팀이 함께 쓰는 코메토에는 주인을 적지 않는다(#8092).
+      expect(subtitle(el)).toBe("@cometto");
+      expect(name(el)).not.toContain("김도현");
       expect(el.textContent).not.toContain("정해진 말만");
       expect(el.querySelector('[data-testid="row-avatar"]')?.getAttribute("data-brand-face")).toBe("badge");
       act(() => root?.unmount());
@@ -286,5 +290,32 @@ describe("MemberRow: the default identity (#6826)", () => {
       host?.remove();
       host = null;
     }
+  });
+
+  it("개인(classification=personal) 외부 비서는 callableBy가 everyone이어도 주인에게 「○○ · 나만」, 남에게는 주인 이름만 적는다 (#8092)", () => {
+    const me = member({ id: ME, displayName: "박서연", handle: "seoyeon", role: "owner" });
+    const other = member({ id: PEER, displayName: "이도현", handle: "dohyun", role: "member" });
+    const mine = member({
+      id: AGENT,
+      kind: "agent",
+      displayName: "뮤즈",
+      handle: "seoyeon-muse",
+      ownerHumanId: ME,
+      brain: "external",
+      executionPlace: "external_connection",
+      classification: "personal",
+      classificationStatus: "classified",
+      callableBy: "everyone",
+    });
+    const theirs = { ...mine, id: "00000000-0000-7000-8000-000000000104", handle: "dohyun-muse", ownerHumanId: PEER };
+    const roster = [me, other, mine, theirs];
+    const ownEl = render(mine, "connected", roster);
+    expect(subtitle(ownEl)).toBe("@seoyeon-muse · 박서연 · 나만");
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    host = null;
+    const peerEl = render(theirs, "connected", roster);
+    expect(subtitle(peerEl)).toBe("@dohyun-muse · 이도현");
   });
 });

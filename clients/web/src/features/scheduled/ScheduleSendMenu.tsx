@@ -299,14 +299,6 @@ export function ScheduleSendMenu({
             <CalendarClock className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
             <span>{formatMessage(SCHEDULED_COPY.menu.custom)}</span>
           </DropdownMenuItem>
-          {gate.routingNote && (
-            <p
-              className="max-w-pane break-keep px-2 pt-1 text-meta text-ink-muted"
-              data-testid={`${testIdPrefix}-schedule-routing-note`}
-            >
-              {formatMessage(SCHEDULED_COPY.menu.routingNote)}
-            </p>
-          )}
           <p className="px-2 py-1 text-meta text-ink-muted" data-testid={`${testIdPrefix}-schedule-zone`}>
             {zoneLine}
           </p>

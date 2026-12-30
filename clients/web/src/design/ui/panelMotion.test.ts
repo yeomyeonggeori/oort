@@ -1084,6 +1084,13 @@ describe.skipIf(!chromiumAvailable)(
     }
 
     /**
+     * With reduced motion the node leaves in one frame; the ordinary exit takes 150ms. The line sits
+     * between the two so a cloud machine 1.65 times slower (52ms, 2026-12-28) is not read as motion.
+     * What tells the two apart is `exitPath`; this only bounds how long the node may linger.
+     */
+    const REDUCED_DETACH_LIMIT_MS = 100;
+
+    /**
      * Wait for `data-state=closed` on a pinned node, then sample at `delayMs`
      * in the same in-page turn. Stop (connected=false) once the node detaches.
      * 30/60/90 sits inside the 150ms modal exit with margin; 120 flaked under
@@ -1247,7 +1254,7 @@ describe.skipIf(!chromiumAvailable)(
         expect(
           scrimDetach.inPageMs,
           `reduced-motion scrim in-page detach ${scrimDetach.inPageMs}ms`
-        ).toBeLessThan(50);
+        ).toBeLessThan(REDUCED_DETACH_LIMIT_MS);
         expect(
           scrimDetach.exitPath,
           "scrim exit path is observed on the node, not inferred from duration"
@@ -1284,7 +1291,7 @@ describe.skipIf(!chromiumAvailable)(
         expect(
           paletteDetach.inPageMs,
           `reduced-motion palette in-page detach ${paletteDetach.inPageMs}ms`
-        ).toBeLessThan(50);
+        ).toBeLessThan(REDUCED_DETACH_LIMIT_MS);
         expect(
           paletteDetach.exitPath,
           "palette exit path is observed on the node, not inferred from duration"

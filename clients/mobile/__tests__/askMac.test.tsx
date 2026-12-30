@@ -257,6 +257,17 @@ async function pickChannelAndType(text = '이 에러가 무슨 뜻이야?') {
 const destinationText = () =>
   screen.getByTestId('ask-mac-destination-line').props.children as string;
 
+/** 이 폰의 로그인. 워크스페이스를 부르는 요청은 그 워크스페이스의 로그인으로만 나간다(#4289). */
+function signIn(member: Member): void {
+  __resetSessionStore();
+  sessionPort.applyLogin({
+    accessToken: 'access-token-1',
+    refreshToken: 'refresh-token-1',
+    realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
+    member,
+  });
+}
+
 beforeEach(async () => {
   jest.clearAllMocks();
   mockKeyKind = 'approved';
@@ -264,12 +275,7 @@ beforeEach(async () => {
   __resetServerBaseCache();
   nonSecretStore().remove(NON_SECRET_KEYS.askMacLast);
   await setServerBase(BASE);
-  sessionPort.applyLogin({
-    accessToken: 'access-token-1',
-    refreshToken: 'refresh-token-1',
-    realtimeWebSocketUrl: 'wss://api.example.com/connection/websocket',
-    member: SELF,
-  });
+  signIn(SELF);
 });
 
 afterEach(() => {
@@ -956,12 +962,14 @@ describe('⑩ 알림이 새 입구로 들어오면 — 쓰던 글을 지킨다 (
 
     // 같은 사람(내 맥을 가진)이 다른 워크스페이스로 들어왔다 — 시트가 서는 조건은 같고 워크스페이스 id 만 다르다.
     const elsewhere = {...SELF, workspaceId: OTHER_WS};
+    signIn(elsewhere);
     const other = mount(fakePort().port, {member: elsewhere});
     await screen.findByTestId('ask-mac-form');
     expect(screen.getByTestId('ask-mac-prompt').props.value).toBe('');
     other.unmount();
 
     // 대조: 같은 워크스페이스로 돌아오면 앞의 글이 그대로 있다 — 위의 빈 칸이 헛돌지 않는다.
+    signIn(SELF);
     mount(fakePort().port);
     await screen.findByTestId('ask-mac-form');
     expect(screen.getByTestId('ask-mac-prompt').props.value).toBe(DRAFT);

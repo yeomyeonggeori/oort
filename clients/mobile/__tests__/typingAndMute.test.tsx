@@ -5,7 +5,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {type Channel, setChannelNotificationPref} from '@momo/core/lib/api';
 import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {CHANNEL_MUTE_FAILURE_KEY} from '@momo/core/features/channels/model';
-import {TypingBar, typingSlotHeight} from '../src/features/conversation/TypingBar';
+import {TypingBar, typingBottomOffset, typingSlotHeight} from '../src/features/conversation/TypingBar';
 import {useChannelRowActions} from '../src/features/sidebar/useChannelRowActions';
 import type {ChannelRowTarget} from '../src/features/sidebar/channelRowActions';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -42,7 +42,8 @@ it('작성 중은 동작 줄이기에 점과 등장 이동을 멈추고 이름·
   const shownFlat = StyleSheet.flatten(screen.getByTestId('composer-typing').props.style);
   // 목록 칸 아래 끝에 겹쳐 뜨는 절대 배치라 흐름 높이는 0이고, 맨 아래 칸 높이는 글줄 1줄이다(#6149).
   expect(shownFlat.position).toBe('absolute');
-  expect(shownFlat.bottom).toBe(0);
+  // 큰 글자에서 자란 만큼은 입력칸 위 여백으로 내려앉는다(#8126).
+  expect(shownFlat.bottom).toBe(typingBottomOffset(Dimensions.get('window').fontScale, false));
   expect(Number(shownFlat.height)).toBe(typingSlotHeight(Dimensions.get('window').fontScale));
   rerender(<TypingBar parts={null} />);
   expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();

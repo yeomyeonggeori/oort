@@ -86,6 +86,8 @@ export function buildChannelIntro(input: {
   dmGroup?: DmGroupFacts | null;
   /** 상대가 내 개인 에이전트인가. 이 DM에서만 「나만 부를 수 있어요」가 선다(#8124). */
   peerOnlyMine?: boolean;
+  /** 상대 에이전트가 이 대화에는 답하지 않는다. 빈 대화여도 첫 일을 권하지 않는다(#8126). */
+  peerSilent?: boolean;
   canAddMember: boolean;
   /**
    * 에이전트가 한 명도 없는 워크스페이스의 관리자(#3697). 빈 채널에 「에이전트 연결」을
@@ -98,7 +100,7 @@ export function buildChannelIntro(input: {
   archived?: boolean;
 }): ChannelIntroView {
   const { formatMessage } = input;
-  const copy = emptyChannelCopy(formatMessage, input.kind, input.peer, input.dmGroup, input.peerOnlyMine);
+  const copy = emptyChannelCopy(formatMessage, input.kind, input.peer, input.dmGroup, input.peerOnlyMine, input.peerSilent);
   const write: ChannelIntroActionView = {
     kind: "write",
     label: formatMessage(EMPTY_WRITE_ACTION_KEY),
@@ -109,7 +111,8 @@ export function buildChannelIntro(input: {
       named !== ""
         ? named
         : input.peer?.displayName?.trim() || formatMessage("timeline.channelIntro.dmTitle");
-    const body = input.empty
+    const invites = input.empty && input.peerSilent !== true;
+    const body = invites
       ? `${copy.headline}\n\n${copy.detail}`
       : formatMessage("timeline.channelIntro.dmStartedWithDetail", { detail: copy.detail });
     return {
@@ -118,7 +121,7 @@ export function buildChannelIntro(input: {
       title,
       body,
       isAgent: input.peer?.kind === "agent",
-      actions: input.empty ? [write] : [],
+      actions: invites ? [write] : [],
     };
   }
   const topic = normalizeChannelTopic(input.topic ?? "");

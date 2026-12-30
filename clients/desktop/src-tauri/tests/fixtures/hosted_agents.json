@@ -1,0 +1,11 @@
+[
+  { "id": "muse", "bundlePaths": [], "bundleIds": ["com.meta.endo"], "processNames": ["Muse"], "byIdOnly": true },
+  { "id": "dots", "bundlePaths": [], "bundleIds": ["com.openai.codex"], "processNames": ["ChatGPT"], "byIdOnly": true },
+  {
+    "id": "grok",
+    "bundlePaths": ["/Applications/Grok Bot.app"],
+    "bundleIds": ["com.anysphere.sand"],
+    "processNames": ["Grok Bot"],
+    "byIdOnly": false
+  }
+]

@@ -19,6 +19,12 @@ export const catalog: MessageCatalog = {
       "value": "其他人透過邀請連結加入。按下「登入」後會再確認一次密碼。"
     }
   ],
+  "workspace.add.createTitle": [
+    {
+      "type": 0,
+      "value": "建立新工作區"
+    }
+  ],
   "workspace.add.emailHint": [
     {
       "type": 0,
@@ -53,6 +59,12 @@ export const catalog: MessageCatalog = {
       "value": "你將在此工作區使用的電子郵件。"
     }
   ],
+  "workspace.add.joinField": [
+    {
+      "type": 0,
+      "value": "地址或邀請連結"
+    }
+  ],
   "workspace.add.joinPasswordHint": [
     {
       "type": 0,
@@ -63,6 +75,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "加入並登入"
+    }
+  ],
+  "workspace.add.joinTitle": [
+    {
+      "type": 0,
+      "value": "透過邀請加入"
     }
   ],
   "workspace.add.linkBody": [
@@ -109,6 +127,12 @@ export const catalog: MessageCatalog = {
       "value": "伺服器"
     }
   ],
+  "workspace.add.signInExample": [
+    {
+      "type": 0,
+      "value": "例如 my-team"
+    }
+  ],
   "workspace.add.signInLead": [
     {
       "type": 0,
@@ -127,10 +151,34 @@ export const catalog: MessageCatalog = {
       "value": "英文名稱"
     }
   ],
+  "workspace.add.title": [
+    {
+      "type": 0,
+      "value": "新增工作區"
+    }
+  ],
   "workspace.add.workspaceHint": [
     {
       "type": 0,
       "value": "建立時設定的英文名稱。也可以填寫工作區 ID。"
+    }
+  ],
+  "workspace.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "名稱"
+    }
+  ],
+  "workspace.create.operatorOnly": [
+    {
+      "type": 0,
+      "value": "只有此伺服器的營運者才能建立新工作區。"
+    }
+  ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "建立工作區"
     }
   ],
   "workspace.delegate.actionNew": [
@@ -509,6 +557,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "例如：修正登入問題"
+    }
+  ],
+  "workspace.directory.withAgents": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "agents"
+    },
+    {
+      "type": 0,
+      "value": " 也在"
+    }
+  ],
+  "workspace.menu.fallbackTitle": [
+    {
+      "type": 0,
+      "value": "工作區"
+    }
+  ],
+  "workspace.menu.phoneHeading": [
+    {
+      "type": 0,
+      "value": "工作區 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.rail.addressCopied": [

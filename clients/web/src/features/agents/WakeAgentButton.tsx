@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { uuidEq, type AgentLivenessState } from "@momo/core/lib/api";
+import { uuidEq, type AgentLivenessState, type AgentWake } from "@momo/core/lib/api";
 import {
   DoorbellRingLimitedError,
   ringHostedDoorbell,
@@ -39,10 +39,13 @@ import { useTickingNow } from "./agentWorkingSignal";
 export function WakeAgentButton({
   agentId,
   state,
+  wake,
   className,
 }: {
   agentId: string;
   state: AgentLivenessState;
+  /** 부를 때만 오는 비서의 상태. 스스로 신호 주소를 보는 비서에게는 울릴 도어벨이 없다(깨우는 길은 연결마다 하나, ADR-0162 증보 22 WK7). */
+  wake?: AgentWake;
   className?: string;
 }) {
   const { session, workspaceId } = useSession();
@@ -51,7 +54,7 @@ export function WakeAgentButton({
   const client = useQueryClient();
   const selfRole = memberFor(directory, session.member.id)?.role;
   const mayList = selfRole === "owner" || selfRole === "admin";
-  const offer = canOfferWake(state);
+  const offer = canOfferWake(state) && wake?.by !== "look";
 
   const connections = useQuery({
     ...hostedListQuery(workspaceId),

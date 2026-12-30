@@ -29,8 +29,13 @@
   "sidebar.turn.activityRespondingSuffix": " répond{josa, select, final {} other {}}",
   "sidebar.turn.activityQueuedSuffix": " est en file{josa, select, final {} other {}}",
   "sidebar.now.stepWaiting": "En attente d’une décision",
-  "sidebar.latest.videos": "{count, plural, one {# vidéo} other {# vidéos}}",
-  "sidebar.latest.approval": "Demande d’approbation",
-  "sidebar.latest.inviteLink": "Lien d’invitation",
-  "sidebar.latest.card": "Carte"
+  "sidebar.latest.photos": "{count, plural, =1 {(Photo)} other {(# photos)}}",
+  "sidebar.latest.videos": "{count, plural, =1 {(Vidéo)} other {(# vidéos)}}",
+  "sidebar.latest.files": "{count, plural, =1 {(Fichier)} other {(# fichiers)}}",
+  "sidebar.latest.expression": "(Émoticône)",
+  "sidebar.latest.approval": "(Demande d’approbation)",
+  "sidebar.latest.inviteLink": "(Lien d’invitation)",
+  "sidebar.latest.card": "(Carte)",
+  "sidebar.latest.agentCalledMine": "Vous avez appelé {agent}{josa, select, final {} other {}}",
+  "sidebar.latest.agentCalledBy": "{actor} a appelé {agent}{josa, select, final {} other {}}"
 }

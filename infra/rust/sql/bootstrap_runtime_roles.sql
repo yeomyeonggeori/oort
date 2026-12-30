@@ -1152,6 +1152,25 @@ BEGIN
   IF to_regclass('public.work_permission_request') IS NOT NULL THEN
     GRANT SELECT (workspace_id,status,expires_at) ON work_permission_request TO momo_notifier;
   END IF;
+  -- #8126 (ADR-0186 R-f, ADR-0204 D7): eligible_spawn_defaults_in_tx checks the
+  -- tool's launch command and arguments before notifying anyone about a default host.
+  -- Only these columns are read. Guarded by prod_role_conformance_pg::
+  -- an_approval_audience_is_judged_as_the_production_notifier_role.
+  IF to_regclass('public.work_tool_profile') IS NOT NULL THEN
+    GRANT SELECT (workspace_id,tool_key,launch_template) ON work_tool_profile TO momo_notifier;
+  END IF;
+  -- #8126 (ADR-0186 R-f, ADR-0204 D7): the approval audience checks the official
+  -- install policy and digest, the proposer's pause state and the expression add policy.
+  -- prod_role_conformance_pg exercises all three as momo_notifier.
+  IF to_regclass('public.plugin_registry') IS NOT NULL THEN
+    GRANT SELECT (plugin_id,manifest,official,revoked_at,manifest_digest) ON plugin_registry TO momo_notifier;
+  END IF;
+  IF to_regclass('public.agent_profile') IS NOT NULL THEN
+    GRANT SELECT (workspace_id,agent_member_id,paused) ON agent_profile TO momo_notifier;
+  END IF;
+  IF to_regclass('public.expression_catalog') IS NOT NULL THEN
+    GRANT SELECT (workspace_id,add_policy) ON expression_catalog TO momo_notifier;
+  END IF;
   IF to_regclass('public.work_host') IS NOT NULL THEN
     GRANT SELECT, UPDATE ON TABLE work_host TO momo_notifier;
   END IF;
@@ -2953,6 +2972,39 @@ BEGIN
   END LOOP;
 END $$;
 -- END registration-switch-definer-lockdown
+
+-- BEGIN notifier-initiative-switches-lockdown (#8126, ADR-0186 R-f, ADR-0200 E7).
+-- Same tenant-bound owner as the registration switch. Only the notifier may ask.
+DO $$
+DECLARE
+  f constant text := 'public.notifier_initiative_switches(uuid)';
+  r text;
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner
+     WHERE p.oid = to_regprocedure(f) AND p.prosecdef
+       AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+       AND o.rolname = 'momo_registration_switch_definer'
+       AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)
+  ) THEN
+    RAISE EXCEPTION 'unsafe notifier initiative switch reader';
+  END IF;
+  REVOKE ALL ON FUNCTION public.notifier_initiative_switches(uuid) FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    IF r = 'momo_notifier' THEN
+      GRANT EXECUTE ON FUNCTION public.notifier_initiative_switches(uuid) TO momo_notifier;
+    END IF;
+    IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_notifier') THEN
+      RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+    END IF;
+  END LOOP;
+END $$;
+-- END notifier-initiative-switches-lockdown
 
 -- BEGIN model-key-ledger-unknown-close-lockdown (#7252; ADR-0147 증보 2026-12-02 D2 5 · 6 로18 ④).
 -- Identical in the model_key_ledger_unknown_close migration, infra/rust/sql/bootstrap_roles.sql and

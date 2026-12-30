@@ -1,4 +1,8 @@
 {
+  "workspace.add.title": "新增工作區",
+  "workspace.add.createTitle": "建立新工作區",
+  "workspace.add.joinTitle": "透過邀請加入",
+  "workspace.add.joinField": "地址或邀請連結",
   "workspace.rail.reauthLabel": "{name}，需要重新登入",
   "workspace.rail.switchingLabel": "{name}，正在切換",
   "workspace.switch.loading": "正在切換工作區",
@@ -12,6 +16,7 @@
   "workspace.switch.reauthReplaceBlocked": "此工作區已使用其他帳號登入。請使用原帳號重新登入。",
   "workspace.switch.reauthSlotsFull": "此裝置最多只能登入 9 個工作區。",
   "workspace.switch.dismiss": "關閉",
+  "workspace.add.signInExample": "例如 my-team",
   "workspace.add.signInTitle": "我已有帳號",
   "workspace.add.signInLead": "用工作區名稱、電子郵件和密碼登入。目前的工作區維持不變。",
   "workspace.add.accountBody": "{server} · 目前的工作區保持登入。",
@@ -31,6 +36,11 @@
   "workspace.add.linkBody": "你透過收到的連結開啟了此頁面。在你按下「繼續」之前，不會新增或切換任何內容。",
   "workspace.add.linkTargetInvite": "{server} 的邀請連結。",
   "workspace.add.linkTargetServer": "{server} 的位址。",
+  "workspace.create.operatorOnly": "只有此伺服器的營運者才能建立新工作區。",
+  "workspace.menu.fallbackTitle": "工作區",
+  "workspace.create.nameLabel": "名稱",
+  "workspace.create.submit": "建立工作區",
+  "workspace.menu.phoneHeading": "工作區 {name}",
   "workspace.rail.menuLabel": "{name}選單",
   "workspace.rail.signOutOf": "從{name}登出",
   "workspace.rail.addressCopied": "已複製{name}的伺服器位址",
@@ -107,5 +117,6 @@
   "workspace.delegate.failInvalid": "伺服器無法接受輸入的內容。請檢查標題和說明後重新交辦。",
   "workspace.delegate.failSignedOut": "登入已失效。請重新登入後再交辦。",
   "workspace.delegate.failTooMany": "請求過於頻繁。請稍後再試。",
-  "workspace.delegate.failServer": "伺服器發生問題，不確定請求是否已送達。用相同內容重新傳送，也只會受理一次。"
+  "workspace.delegate.failServer": "伺服器發生問題，不確定請求是否已送達。用相同內容重新傳送，也只會受理一次。",
+  "workspace.directory.withAgents": "{name}，{agents} 也在"
 }

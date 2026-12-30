@@ -64,6 +64,8 @@ export function AgentLivenessLabel({
       data-state={view.state}
       data-tone={tone}
       data-dot-tone={dotTone}
+      // 부를 때만 오는 비서의 셋은 짧아서, 뜻을 툴팁이 펼쳐 말한다(아바타 점의 툴팁과 같은 글).
+      title={liveness.wake && view.meaning}
     >
       <span
         aria-hidden="true"
@@ -80,7 +82,8 @@ export function AgentLivenessLabel({
 
 /**
  * 라벨과 「다시 깨우기」를 한 덩어리로(에이전트 헤더·작업 패널 머리). 버튼은 owner/admin이
- * 눌러도 되는 상태에서만 서고, 그렇지 않으면 라벨만 남는다.
+ * 눌러도 되는 상태에서만 서고, 그렇지 않으면 라벨만 남는다. 부르면 신호가 닿는 비서(`ready`) 옆에는
+ * 깨울 까닭이 없다. 아직 받지 않은 부름의 줄은 따로 권한다(`MessageRunStatus`).
  */
 export function AgentLivenessBar({
   agentId,
@@ -97,7 +100,9 @@ export function AgentLivenessBar({
       data-testid="agent-liveness-bar"
     >
       <AgentLivenessLabel agentId={agentId} />
-      <WakeAgentButton agentId={agentId} state={liveness.state} />
+      {liveness.wake?.state !== "ready" && (
+        <WakeAgentButton agentId={agentId} state={liveness.state} wake={liveness.wake} />
+      )}
     </div>
   );
 }

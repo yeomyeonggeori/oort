@@ -1,4 +1,5 @@
 import {fetchApprovals} from '@momo/core/lib/api';
+import {canDecideApproval} from '@momo/core/features/approvals/canDecide';
 import {
   isSurfaceProvided,
   serverSaysAbsent,
@@ -8,6 +9,7 @@ import {useMemo} from 'react';
 import {useSession} from '../../session/useSession';
 import type {ApprovalWait} from '@momo/core/features/agents/workingSignal';
 import {
+  agentCallRunIds,
   approvalGates,
   approvalWaits,
   workspaceApprovalWaits,
@@ -74,6 +76,8 @@ interface PendingApprovals {
    * 「작업 중」·「답하는 중」이라고 말하지 않게 하는 근거다.
    */
   waits: readonly ApprovalWait[];
+  /** 이 채널의 대기 중인 에이전트 부르기 요청의 run id(소문자). 입력창 위 레일에서 뺀다. */
+  callRunIds: ReadonlySet<string>;
   /** 서버가 승인 경로를 실었는가. 안 실었으면 카드는 예전 문장을 유지한다. */
   provided: boolean;
   /** 원장을 마지막으로 읽은 때(이 기기의 시계). 아직이면 0. 방금 선 카드를 이 원장이 아는지 가른다(「시키기」 층, #8126). */
@@ -82,6 +86,7 @@ interface PendingApprovals {
 
 const EMPTY: ReadonlyMap<string, ApprovalGate> = new Map();
 const NO_WAITS: readonly ApprovalWait[] = [];
+const NO_CALL_RUNS: ReadonlySet<string> = new Set();
 
 /** 서버가 승인 경로를 실었는가(`serverSurfaces` 표). 읽는 훅과 지키는 훅이 **같은 한 곳**을 읽는다. */
 function approvalsProvided(): boolean {
@@ -130,11 +135,12 @@ export function usePendingApprovalLedgerKeeper(): boolean {
 
 export function usePendingApprovals(channelId: string): PendingApprovals {
   const {approvals, provided, readAtMs} = usePendingApprovalLedger();
+  const viewerId = useSession().member.id;
 
   const gates = useMemo(
     () =>
-      approvals === undefined ? EMPTY : approvalGates(approvals, channelId),
-    [approvals, channelId],
+      approvals === undefined ? EMPTY : approvalGates(approvals, channelId, viewerId),
+    [approvals, channelId, viewerId],
   );
 
   const waits = useMemo(
@@ -142,7 +148,12 @@ export function usePendingApprovals(channelId: string): PendingApprovals {
     [approvals, channelId],
   );
 
-  return {gates, waits, provided, readAtMs};
+  const callRunIds = useMemo(
+    () => (approvals === undefined ? NO_CALL_RUNS : agentCallRunIds(approvals, channelId)),
+    [approvals, channelId],
+  );
+
+  return {gates, waits, callRunIds, provided, readAtMs};
 }
 
 /**
@@ -158,9 +169,10 @@ export function usePendingApprovals(channelId: string): PendingApprovals {
  */
 export function usePendingApprovalRunIds(): ReadonlySet<string> {
   const {approvals} = usePendingApprovalLedger();
+  const viewerId = useSession().member.id;
   return useMemo(
-    () => new Set((approvals ?? []).map(approval => approval.runId.toLowerCase())),
-    [approvals],
+    () => new Set((approvals ?? []).flatMap(approval => (canDecideApproval(approval, viewerId) ? [approval.runId.toLowerCase()] : []))),
+    [approvals, viewerId],
   );
 }
 

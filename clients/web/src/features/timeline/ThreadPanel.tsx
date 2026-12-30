@@ -134,12 +134,17 @@ type ThreadPanelProps = {
    * 서고, 작업 세션 패널은 사건 기록이라 따라갈 대화가 아니다.
    */
   followable?: boolean;
+  /**
+   * 이 판을 받는 동안 같은 자리에 뼈대가 먼저 섰다(#8029, `LazyThreadPanel`). 그때 적어 둔 연 자리를 건네받고, 이미 선 판이 다시 미끄러져
+   * 들어오지 않는다.
+   */
+  placeheld?: { rootId: string; opener: HTMLElement | null };
 };
 
 const CLOSE_LABEL_KEY = "timeline.thread.close" as const;
 
 export function ThreadPanel(props: ThreadPanelProps) {
-  const { root, onClose } = props;
+  const { root, onClose, placeheld } = props;
   const openerRef = useRef<HTMLElement | null>(null);
   const capturedForRoot = useRef<string | null>(null);
 
@@ -148,7 +153,7 @@ export function ThreadPanel(props: ThreadPanelProps) {
   if (root && capturedForRoot.current !== root.id) {
     capturedForRoot.current = root.id;
     if (typeof document !== "undefined") {
-      const active = document.activeElement;
+      const active = placeheld?.rootId === root.id ? placeheld.opener : document.activeElement;
       openerRef.current = active instanceof HTMLElement ? active : null;
     }
   }
@@ -200,6 +205,7 @@ function ThreadPanelFrame({
   onThreadRead,
   followable = true,
   readOnly = false,
+  placeheld,
 }: ThreadPanelProps & { root: Message }) {
   const formatMessage = useFormatMessage();
   const closeLabel = formatMessage(CLOSE_LABEL_KEY);
@@ -607,7 +613,7 @@ function ThreadPanelFrame({
     >
       <div
         ref={slideRef}
-        className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", PANEL_MOTION)}
+        className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", !(placeheld && isPresent) && PANEL_MOTION)}
         data-state={isPresent ? "open" : "closed"}
       >
       {/* 머리의 닫기는 채널 머리의 아이콘 단추와 같은 문법이다(#4878: 24px 맨 아이콘이던 것을 `.a-ibtn` 34px 둥근 사각 +

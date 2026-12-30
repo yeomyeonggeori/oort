@@ -555,10 +555,22 @@ export const catalog: MessageCatalog = {
       "value": "掃描 QR 碼"
     }
   ],
+  "auth.deviceLink.settingsLabel": [
+    {
+      "type": 0,
+      "value": "在設定中允許"
+    }
+  ],
   "auth.entry.incompleteInvite": [
     {
       "type": 0,
       "value": "邀請連結不完整。請複製收到的完整網址，再貼上。"
+    }
+  ],
+  "auth.field.email": [
+    {
+      "type": 0,
+      "value": "電子郵件"
     }
   ],
   "auth.field.optionalMarker": [
@@ -567,10 +579,28 @@ export const catalog: MessageCatalog = {
       "value": "（選填）"
     }
   ],
+  "auth.field.password": [
+    {
+      "type": 0,
+      "value": "密碼"
+    }
+  ],
   "auth.join.inviteOver": [
     {
       "type": 0,
       "value": "這個邀請目前無法使用。"
+    }
+  ],
+  "auth.join.passwordHint": [
+    {
+      "type": 0,
+      "value": "為此工作區設定一組新密碼。"
+    }
+  ],
+  "auth.navigation.back": [
+    {
+      "type": 0,
+      "value": "返回"
     }
   ],
   "auth.personalCall.classificationPending": [
@@ -613,6 +643,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "這是此裝置之前登入過的工作區。重新登入時無法變更。"
+    }
+  ],
+  "auth.signIn.submit": [
+    {
+      "type": 0,
+      "value": "登入"
     }
   ],
   "auth.signIn.tooManyAttempts": [

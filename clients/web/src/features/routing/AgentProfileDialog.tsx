@@ -52,11 +52,9 @@ import {
   type RoutingDraft,
   type RoutingInheritance,
 } from "@momo/core/features/routing/routingModel";
-import {
-  AgentProfileOpenContext,
-  OpenAgentProfileContext,
-  useAgentProfile,
-} from "./useAgentProfile";
+import { useAgentProfile } from "./useAgentProfile";
+import { useModelFollow } from "./useModelFollow";
+import { answersWithHermes, outsideModelLine } from "@momo/core/features/agents/agentModelLine";
 import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel";
 import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason";
 
@@ -65,7 +63,7 @@ import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason
 //
 // 에이전트 하나에 걸려 있는 기본 모델과 기본 추론 강도를 여기서 정한다.
 // 상속 체인의 2층이고, 비워 두면 1층(에이전트 자신의 모델)이 그대로 쓰인다.
-// 그래서 상속 옵션은 "상속"이 아니라 "상속 (에이전트 기본: hermes-agent)"이다:
+// 그래서 상속 옵션은 "상속"이 아니라 "상속 (에이전트 기본: 모델 이름)"이다:
 // 빈 칸이 무엇으로 채워지는지 모르는 채 비워 두게 하지 않는다(D3).
 //
 // R-1 5장의 에이전트 생성 다이얼로그와 같은 틀을 쓰되(제목 + 폼 + 후행 정렬
@@ -120,16 +118,19 @@ function effortNotice(capability: RoutingCapability): string | null {
  */
 function AppliedLine({
   inheritance,
+  follows,
   testId,
 }: {
   inheritance: RoutingInheritance;
+  /** 고른 모델이 없을 때 따르는 것. 없으면 기본 AI다. */
+  follows?: string;
   testId: string;
 }) {
   const effort = inheritance.effort.value;
   const fallback = inheritance.modelDefaultEffort;
   return (
     <p className="text-meta text-ink-muted" data-testid={testId}>
-      지금 적용: 모델 {appliedModelLabel(inheritance.model.value)}, 추론 강도{" "}
+      지금 적용: 모델 {appliedModelLabel(inheritance.model.value, follows)}, 추론 강도{" "}
       {effort !== null
         ? effortLabel(effort)
         : fallback !== null
@@ -281,6 +282,7 @@ function AgentProfilePanel({
   const editing = useAgentEditingCapability(readTargetId);
   const offline = useOffline();
   const handle = useAgentProfile(readTargetId);
+  const modelFollows = useModelFollow(member, viewer?.role);
   const formRef = useRef<HTMLFormElement>(null);
 
   // 초안은 프로필이 도착한 뒤 한 번 심는다. 이후에는 사람이 편집한 값이 정본
@@ -387,13 +389,23 @@ function AgentProfilePanel({
     }
   };
 
+  const closeOnly = (
+    <DialogFooter cancelLabel={formatMessage("common.action.cancel")} onCancel={() => onOpenChange(false)} cancelTestId="agent-profile-cancel" />
+  );
   if (!canReadPrivate) {
-    const closeOnly = (
-      <DialogFooter cancelLabel={formatMessage("common.action.cancel")} onCancel={() => onOpenChange(false)} cancelTestId="agent-profile-cancel" />
-    );
     return (
       <Frame title={title} description={description} agentMemberId={agentMemberId} footer={closeOnly} blockClose={false}>
         {!member && directoryQuery.isPending ? <ProfileSkeleton /> : null}
+      </Frame>
+    );
+  }
+
+  // 밖에서 붙은 에이전트에는 고르는 칸이 없다: 여기서 고른 값은 그쪽에 닿지 않는다(ADR-0134 증보 2026-12-28).
+  const outside = member == null ? null : outsideModelLine(formatMessage, member);
+  if (outside !== null) {
+    return (
+      <Frame title={title} description={outside} agentMemberId={agentMemberId} footer={closeOnly} blockClose={false}>
+        {null}
       </Frame>
     );
   }
@@ -514,7 +526,7 @@ function AgentProfilePanel({
           models={models}
           allowedModelsReceived={allowedModels !== null}
           inheritedModel={inheritedModel}
-          modelInheritLabel={agentModelInheritLabel(inheritedModel)}
+          modelInheritLabel={agentModelInheritLabel(inheritedModel, modelFollows)}
           effortInheritLabel={agentEffortInheritLabel(
             table ? effortsForModel(table, modelForEfforts).defaultEffort : null
           )}
@@ -560,7 +572,11 @@ function AgentProfilePanel({
           </Button>
         )}
 
-        <AppliedLine inheritance={inheritance} testId="agent-profile-applied" />
+        <AppliedLine
+          inheritance={inheritance}
+          follows={member != null && answersWithHermes(member) ? "Hermes" : undefined}
+          testId="agent-profile-applied"
+        />
 
         {/* 라이브 리전은 내용보다 먼저, 그리고 **렌더된 채로** 붙어 있어야 읽힌다
             (R1 M6). display:none으로 감추면 접근성 트리에서 빠져 마운트를 미룬
@@ -603,24 +619,5 @@ export function AgentProfileDialog({
         />
       )}
     </Dialog>
-  );
-}
-
-/** 셸 하나가 다이얼로그 하나를 들고, 진입점들에는 여는 동사만 내려보낸다. */
-export function AgentProfileProvider({ children }: { children: ReactNode }) {
-  const [agentMemberId, setAgentMemberId] = useState<string | null>(null);
-  const open = useCallback((id: string) => setAgentMemberId(id), []);
-  return (
-    <OpenAgentProfileContext.Provider value={open}>
-      <AgentProfileOpenContext.Provider value={agentMemberId !== null}>
-        {children}
-      </AgentProfileOpenContext.Provider>
-      <AgentProfileDialog
-        agentMemberId={agentMemberId}
-        onOpenChange={(next) => {
-          if (!next) setAgentMemberId(null);
-        }}
-      />
-    </OpenAgentProfileContext.Provider>
   );
 }

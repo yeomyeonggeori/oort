@@ -3,6 +3,182 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "App ChatGPT"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "Gérer"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "assistant"
+    },
+    {
+      "type": 0,
+      "value": " de "
+    },
+    {
+      "type": 1,
+      "value": "owner"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "Faire venir"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "Faites venir Dots dans oort, sous AI › Connexions externes › Assistants personnels, puis appuyez de nouveau sur « Connecter » dans ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "Après l’approbation, une demande d’ouverture de ChatGPT s’affiche. Appuyez sur « Ouvrir » pour terminer."
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approuver active aussi les signaux de cet espace. Appeler un agent prévient les apps connectées par identification."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approuver active aussi les signaux de cet espace. Appeler un agent prévient les apps connectées par identification, dont "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " app déjà connectée."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approuver active aussi les signaux de cet espace. Appeler un agent prévient les apps connectées par identification, dont "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " apps déjà connectées."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "Appuyez de nouveau sur « Connecter » dans ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "Déconnecté"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "Pas encore arrivé"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "Ouvrir ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "Adresse déjà ajoutée ? Appuyez simplement sur « Connecter » dans ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "Choisissez d’ajouter un serveur MCP personnalisé, puis approuvez sur l’écran oort qui s’ouvre."
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "Dans l’app ChatGPT, ajoutez cette adresse dans Plugins › Ajouter"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "Dans la demande d’ouverture de ChatGPT, appuyez sur « Ouvrir » et c’est fini."
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "Appuyez sur « Ouvrir » dans votre navigateur"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "Lit les anciens messages des canaux choisis · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconnecter"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "Impossible de créer la connexion. Ce serveur n’accepte pas Dots pour le moment."
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "Le temps est écoulé"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "Reconnectez ici, puis appuyez sur « Connecter » dans ChatGPT."
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -575,7 +751,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Autoriser les membres à connecter leurs propres agents externes"
+      "value": "Autoriser les membres à connecter des agents externes « Moi seulement »"
     }
   ],
   "hostedAgents.entry.request": [
@@ -771,6 +947,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En attente d’approbation"
+    }
+  ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "De base"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "Lit seulement les messages qui l’appellent et leurs réponses"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "Changer les autorisations"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "Accès complet"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "Lit aussi les anciens messages"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas encore créer d’invitations avec accès complet"
     }
   ],
   "hostedAgents.invite.action": [
@@ -1135,6 +1347,18 @@ export const catalog: MessageCatalog = {
       "value": "Impossible d’inviter davantage pour l’instant. Annulez les invitations inutilisées ou réessayez demain."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "C’est mon assistant"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne prend pas encore en charge « C’est mon assistant »"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1177,6 +1401,18 @@ export const catalog: MessageCatalog = {
       "value": "Voir"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "Ouvrir le 1:1"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’ouvrir le 1:1. Réessayez."
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1208,7 +1444,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " en une ligne, puis répondez chaque fois que quelqu’un vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter."
+      "value": " en une ligne, créez aussi le hook de signal si les instructions en prévoient un, puis répondez chaque fois que quelqu’un vous appelle dans oort, jusqu’à ce que quelqu’un vous demande d’arrêter."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -1263,6 +1499,62 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "La même invitation a été réutilisée"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "Changer qui peut appeler"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "Activer dans les réglages de l’espace de travail"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "Moi seulement"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "Activez d’abord l’inscription personnelle de connexions externes dans les réglages de l’espace"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "Ce serveur ne peut pas encore créer d’invitations personnelles"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "Qui peut appeler · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "Toute l’équipe"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "En attente d’approbation dans #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
     }
   ],
   "hostedAgents.invite.teamAi": [
@@ -2300,7 +2592,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "Consulte ton oort inbox et, s’il y a du travail, fais un claim, note l’avancement en stage avec oort_run_event et envoie le résultat en body de oort_run_complete. Dans la conversation, n’écris que les résultats, les blocages et ce qu’une personne doit faire. Pas de salutations vides du type « Bien reçu » ni de commentaires d’avancement. Quand tu publies un message, réponds là où on t’a posé la question (un DM 1:1 dans la conversation principale, un thread dans le même thread, une mention au premier niveau du canal ou un DM de groupe dans un nouveau thread sous ce message)."
+      "value": "Consulte ton oort inbox et, s’il y a du travail, fais un claim, note l’avancement en stage avec oort_run_event et envoie le résultat en body de oort_run_complete. Dans la conversation, n’écris que les résultats, les blocages et ce qu’une personne doit faire. Pas de salutations vides du type « Bien reçu » ni de commentaires d’avancement. Quand tu publies un message, réponds là où on t’a posé la question (un thread dans le même thread, un message direct avec deux personnes au plus dans la conversation et sans rootId, une mention au premier niveau du canal ou un DM de groupe avec trois personnes ou plus dans un nouveau thread sous ce message). Si tu ne sais pas combien de personnes il y a dans un message direct, n’inclus pas rootId."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [
@@ -2978,6 +3270,16 @@ export const catalog: MessageCatalog = {
       "value": "Les agents personnels ne peuvent être ajoutés que sur demande."
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "Lit aussi les anciens messages de #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3146,6 +3448,12 @@ export const catalog: MessageCatalog = {
       "value": "Réessayer"
     }
   ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "Une confirmation vous sera demandée au premier appel"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -3209,7 +3517,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "L’ajout direct est bloqué · Vérifiez la portée de lecture via l’approbation habituelle ou les réglages."
+      "value": "L’ajout direct n’est pas possible · Vérifiez ce qu’il peut lire sur la carte d’approbation ou dans les réglages."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
@@ -3410,6 +3718,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Signale l’avancement de ce qu’il a pris et répond là où on l’a appelé."
+    }
+  ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "Canal confidentiel. L’agent ne peut pas ouvrir les fichiers."
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "La connexion ou le canal ne permet plus cet ajout."
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas statuer sur cette demande."
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "La demande a été traitée, retirée ou n’est plus visible."
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "Lit uniquement ce que ce canal autorise."
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "Peut lire tout l’historique."
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "Décider dans la boîte de réception"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "Ne lit pas l’historique du canal."
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "Lit les messages depuis le "
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "Lit uniquement le message qui l’appelle et son fil."
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "Aucune réponse reçue. Vérifiez l’état de la demande."
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier les autorisations."
     }
   ],
   "hostedAgents.wizard.activationLead": [

@@ -1,13 +1,13 @@
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { RosterMember } from "../../lib/api";
-import type { MentionRoutingTarget } from "../routing/mentionTargets";
+import { agentOwnerBadge, agentOwnerName, isPersonalClassifiedAgent } from "../agents/agentOwner";
+import type { Directory } from "../workspace/directory";
 import {
   aiAgentLabels,
   classifyAiAgent,
   nonOwnerComposerNotice,
   pausedComposerNotice,
-  willNotAnswer,
   type AiAgentClassification,
 } from "./aiHubModel";
 
@@ -43,7 +43,7 @@ export function classifyRosterAgent(member: RosterMember, viewerHumanId: string 
 }
 
 export interface MentionAnnotation {
-  /** 이름 아래 보조 줄(`쓰는 AI · 부를 수 있는 사람`). null 이면 줄을 그리지 않는다. */
+  /** 이름 아래 보조 줄(`주인 · 쓰는 AI · 부를 수 있는 사람`). null 이면 줄을 그리지 않는다. */
   line: string | null;
   /** `line` 과 같은 사실을 **상태(문의 중·맥 꺼짐)부터** 말한다. 한 줄로 접히는 큰 글자에서 쓴다. */
   lineStatusFirst: string | null;
@@ -61,18 +61,47 @@ export interface MentionAnnotation {
 /** 잠긴 행의 읽기 힌트(사전 키): 고르는 것은 되고, 보내는 것은 안 답한다. */
 export const MENTION_LOCKED_HINT_KEY = "aiHub.mention.lockedHint" satisfies PlainMessageKey;
 
-/** 에이전트가 아니거나 모르면 null. 사람 후보에는 아무것도 붙이지 않는다. 문장은 화면 언어의 `formatMessage`로 만든다. */
+/**
+ * 에이전트가 아니거나 모르면 null. 사람 후보에는 아무것도 붙이지 않는다. 문장은 화면 언어의 `formatMessage`로 만든다.
+ *
+ * `directory`를 주면 데려온 비서의 줄이 주인의 이름으로 시작한다(「이서연 · 외부 서비스 · 팀원 누구나」, #8092): 두 사람의 뮤즈가 나란히 떠도
+ * 말줄임이 먹지 않는 자리에서 갈린다. 구독 · 개인 키의 줄은 이미 누구의 것인지 말하므로 되풀이하지 않는다.
+ */
 export function mentionAnnotation(
   formatMessage: FormatMessage,
   member: RosterMember,
-  viewerHumanId: string | null | undefined
+  viewerHumanId: string | null | undefined,
+  directory?: Directory
 ): MentionAnnotation | null {
   if (member.kind !== "agent") return null;
-  const labels = aiAgentLabels(formatMessage, classifyRosterAgent(member, viewerHumanId));
-  if (labels.mentionLine === null) return null;
+  const c = classifyRosterAgent(member, viewerHumanId);
+  const labels = aiAgentLabels(formatMessage, c);
+  const personal = isPersonalClassifiedAgent(member);
+  const onlyMe = formatMessage("hostedAgents.invite.scopePersonal");
+  // 개인(`classification: "personal"`) 외부 에이전트는 「○○ · 나만」(주인) / 「○○ 님만」(남)으로 시작하고 「팀원 누구나」로 덮어쓰지 않는다(#8092).
+  if (personal && c.cost !== "owner") {
+    const name = agentOwnerName(member, directory);
+    const badge = name !== null && c.ownership !== "mine"
+      ? formatMessage("aiHub.labels.onlyOwnerNamed", { owner: name })
+      : agentOwnerBadge(member, directory, viewerHumanId, onlyMe);
+    const tail = c.brain === "external" ? formatMessage("aiHub.labels.external") : null;
+    const line = [badge, tail].filter(Boolean).join(" · ") || null;
+    if (line === null) return null;
+    return {
+      line,
+      lineStatusFirst: line,
+      badge: labels.mentionBadge,
+      locked: labels.lockedForViewer,
+      lockedHint: labels.lockedForViewer ? formatMessage(MENTION_LOCKED_HINT_KEY) : null,
+    };
+  }
+  const owner = c.cost === "owner" || directory === undefined ? null : agentOwnerName(member, directory);
+  const owned = (line: string | null) => [owner, line].filter(Boolean).join(" · ") || null;
+  const line = owned(labels.mentionLine);
+  if (line === null) return null;
   return {
-    line: labels.mentionLine,
-    lineStatusFirst: labels.mentionLineStatusFirst,
+    line,
+    lineStatusFirst: owned(labels.mentionLineStatusFirst),
     badge: labels.mentionBadge,
     locked: labels.lockedForViewer,
     lockedHint: labels.lockedForViewer ? formatMessage(MENTION_LOCKED_HINT_KEY) : null,
@@ -103,30 +132,4 @@ export function composerAgentNotice(
   if (notices.length === 0) return null;
   if (notices.length === 1) return notices[0];
   return formatMessage("aiHub.mention.noticeAndOthers", { first: notices[0], count: notices.length - 1 });
-}
-
-/** 이 에이전트는 보는 사람이 불러도 답하지 않는다(못 부름 또는 Claude 문의 중). */
-export function agentWillNotAnswer(agent: RosterMember, viewerHumanId: string | null | undefined): boolean {
-  if (agent.kind !== "agent") return false;
-  // 문장을 만들지 않고 같은 사실(못 부름 또는 Claude 문의 중)만 본다.
-  return willNotAnswer(classifyRosterAgent(agent, viewerHumanId));
-}
-
-/**
- * 라우팅 줄이 센 대상: 부른 에이전트 가운데 **답할 에이전트만** 남긴다(#3444).
- * 답하지 않는 에이전트는 바로 아래 「답하지 않아요」 줄이 말하므로, 같은 에이전트가 두 줄에
- * 서로 다른 말(「이번 메시지에 적용돼요」 / 「답하지 않아요」)로 서 있으면 모순이다.
- * 하나만 남으면 `one`, 아무도 안 남으면 `none` 으로 접는다.
- */
-export function answeringMentionTarget(
-  target: MentionRoutingTarget,
-  viewerHumanId: string | null | undefined
-): MentionRoutingTarget {
-  if (target.kind === "none") return target;
-  const agents = target.kind === "one" ? [target.agent] : target.agents;
-  const answering = agents.filter((agent) => !agentWillNotAnswer(agent, viewerHumanId));
-  if (answering.length === agents.length) return target;
-  if (answering.length === 0) return { kind: "none" };
-  if (answering.length === 1) return { kind: "one", agent: answering[0] };
-  return { kind: "many", agents: answering };
 }

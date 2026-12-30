@@ -985,7 +985,8 @@ async fn judge_targets_for_source(
                     let audience = match audiences.get(&card.approval_id) {
                         Some(audience) => audience.clone(),
                         None => {
-                            let resolved = CardAudience::resolve(conn, workspace_id, card).await?;
+                            let resolved =
+                                CardAudience::resolve_for_push(conn, workspace_id, card).await?;
                             audiences.insert(card.approval_id, resolved.clone());
                             resolved
                         }

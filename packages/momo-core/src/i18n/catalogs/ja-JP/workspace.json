@@ -1,4 +1,8 @@
 {
+  "workspace.add.title": "ワークスペースを追加",
+  "workspace.add.createTitle": "新しいワークスペースを作成",
+  "workspace.add.joinTitle": "招待で参加",
+  "workspace.add.joinField": "アドレスまたは招待リンク",
   "workspace.rail.reauthLabel": "{name}、再ログインが必要",
   "workspace.rail.switchingLabel": "{name}、切り替え中",
   "workspace.switch.loading": "ワークスペースを切り替えています",
@@ -12,6 +16,7 @@
   "workspace.switch.reauthReplaceBlocked": "このワークスペースには別のアカウントでログインしています。元のアカウントで再ログインしてください。",
   "workspace.switch.reauthSlotsFull": "この端末では最大9つのワークスペースまでログインできます。",
   "workspace.switch.dismiss": "閉じる",
+  "workspace.add.signInExample": "例: my-team",
   "workspace.add.signInTitle": "すでにアカウントがあります",
   "workspace.add.signInLead": "ワークスペース名・メールアドレス・パスワードでサインインします。今のワークスペースはそのままです。",
   "workspace.add.accountBody": "{server} · 今のワークスペースはサインインしたままです。",
@@ -31,6 +36,11 @@
   "workspace.add.linkBody": "受け取ったリンクから開きました。「続ける」を押すまで、何も追加・切り替えしません。",
   "workspace.add.linkTargetInvite": "{server}の招待リンクです。",
   "workspace.add.linkTargetServer": "{server}のアドレスです。",
+  "workspace.create.operatorOnly": "新しいワークスペースを作成できるのは、このサーバーの運営者だけです。",
+  "workspace.menu.fallbackTitle": "ワークスペース",
+  "workspace.create.nameLabel": "名前",
+  "workspace.create.submit": "ワークスペースを作成",
+  "workspace.menu.phoneHeading": "ワークスペース {name}",
   "workspace.rail.menuLabel": "{name}のメニュー",
   "workspace.rail.signOutOf": "{name}からログアウト",
   "workspace.rail.addressCopied": "{name}のサーバーアドレスをコピーしました",
@@ -107,5 +117,6 @@
   "workspace.delegate.failInvalid": "入力内容をサーバーが受け付けられませんでした。タイトルと説明を確認してから、もう一度任せてください。",
   "workspace.delegate.failSignedOut": "ログインの期限が切れました。もう一度ログインしてから任せてください。",
   "workspace.delegate.failTooMany": "リクエストが多すぎます。少し待ってからもう一度お試しください。",
-  "workspace.delegate.failServer": "サーバーで問題が起きました。依頼が届いたかわからないため、同じ内容をもう一度送っても受け付けは一度だけです。"
+  "workspace.delegate.failServer": "サーバーで問題が起きました。依頼が届いたかわからないため、同じ内容をもう一度送っても受け付けは一度だけです。",
+  "workspace.directory.withAgents": "{name}、{agents}も一緒"
 }

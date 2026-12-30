@@ -1,7 +1,7 @@
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React, {useMemo, useState} from 'react';
-import {FlatList, Image, StyleSheet, View} from 'react-native';
+import {FlatList, Image, StyleSheet, Text, View} from 'react-native';
 
 import {Sentence} from '../../design/atoms';
 import {HOME_ICON_SIZE, SHELL_ICONS} from '../../design/icons';
@@ -9,7 +9,7 @@ import {PageSheet, usePageSheetAction, usePageSheetScrollProps} from '../../desi
 import {SheetHeader} from '../../design/SheetChrome';
 import {ChoiceRow, GroupCardItem, InputPill} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {font, SAFE_GUTTER, SHEET, space, type Palette} from '../../design/tokens';
+import {font, line, SAFE_GUTTER, SHEET, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {Avatar} from '../conversation/Avatar';
 import {matchName} from './localSearch';
@@ -34,6 +34,9 @@ export interface PickerItem {
   kind: 'channel' | 'private' | 'dm';
   /** 1:1 의 얼굴(`dmFace`). */
   faceId: string | null;
+  /** 같은 사람과의 대화가 둘 이상일 때 이름 뒤에 옅은 글로 서는 에이전트 이름과 낭독 이름(#8126 증보 5). 이름 거르기도 낭독 이름으로 한다. */
+  agentNote?: string;
+  spoken?: string;
 }
 
 export function ConversationPickerSheet({
@@ -83,7 +86,7 @@ function PickerBody({
 
   const shown = useMemo(() => {
     const needle = filter.trim();
-    return needle === '' ? items : items.filter(item => matchName(needle, item.title, true) !== null);
+    return needle === '' ? items : items.filter(item => matchName(needle, item.spoken ?? item.title, true) !== null);
   }, [items, filter]);
   // 「모든 대화」는 걸러지지 않는 첫 줄이다 — 이름으로 찾는 중에는 숨긴다(찾는 대상이 대화 이름이다).
   const withAll = filter.trim() === '';
@@ -156,6 +159,14 @@ function PickerBody({
               leadingWidth={AVATAR_SIZE}
               leadingAlign="center"
               title={item.title}
+              titleNote={
+                item.agentNote === undefined ? undefined : (
+                  <Text numberOfLines={1} style={styles.agentNote} testID="search-picker-agent-note">
+                    {item.agentNote}
+                  </Text>
+                )
+              }
+              accessibilityLabel={item.spoken}
               detail={item.subtitle}
               selected={selectedId !== null && item.id === selectedId}
               onPress={() => afterClose(() => onPick(item.id))}
@@ -182,5 +193,6 @@ const buildStyles = (color: Palette) =>
     listHeader: {gap: space.md},
     glyphSlot: {width: AVATAR_SIZE, alignItems: 'center', justifyContent: 'center'},
     glyph: {width: HOME_ICON_SIZE.hash, height: HOME_ICON_SIZE.hash, tintColor: color.icon},
+    agentNote: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
     empty: {paddingVertical: space.lg, fontSize: font.body, color: color.textMuted},
   });

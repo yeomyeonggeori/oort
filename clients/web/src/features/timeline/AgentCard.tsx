@@ -4,7 +4,8 @@ import { ExpressionPlanCard } from "@/features/expressions/ExpressionPlanCard";
 import { ExpressionSetApprovalCard } from "@/features/expressions/ExpressionSetApprovalCard";
 import { EXPRESSION_SET_ACTION_ID } from "@momo/core/features/expressions/set";
 import { EXPRESSION_SET_PLAN_ACTION_ID, expressionSetFromProps, expressionSetPlanFromProps, expressionSetResultFromProps } from "@momo/core/features/expressions/setWire";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
 import { seedComposerText } from "@/features/chat/draftStore";
 import {
@@ -24,7 +25,8 @@ import {
   WORKSPACE_WIDE_NOTE,
   WORKSPACE_WIDE_VALUE,
 } from "@momo/core/features/approvals/actionRows";
-import { uuidEq } from "@momo/core/lib/api";
+import { uuidEq, type Approval } from "@momo/core/lib/api";
+import { canDecideApproval } from "@momo/core/features/approvals/canDecide";
 import { attachParticle } from "@momo/core/lib/koreanParticle";
 import { useExpiryNow } from "./useExpiryNow";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -127,6 +129,7 @@ import {
   resolveApprovalCard,
   rationaleTag,
 } from "@momo/core/features/timeline/agentInitiative";
+import { teamAiNameOf } from "@momo/core/features/settings/teamAiName";
 import { useMaskCard } from "@/features/moderation/maskCard";
 import { MessagePreviewLink } from "./MessagePreviewLink";
 import {
@@ -185,7 +188,8 @@ export function LabeledRow({
       className="flex flex-wrap items-baseline gap-2 px-3 py-1"
       data-testid={testId}
     >
-      <dt className="shrink-0 text-meta text-ink-muted">{label}</dt>
+      {/* 이름표가 에이전트의 이름을 부르기도 한다(#8097). 이름이 길면 이름표가 접히고, 값의 자리는 절반보다 좁아지지 않는다. */}
+      <dt className="max-w-1/2 shrink-0 break-keep break-words text-meta text-ink-muted">{label}</dt>
       <dd className="min-w-0 flex-1 break-keep break-words text-body text-ink">
         {children}
       </dd>
@@ -465,6 +469,8 @@ function ClosedCardNextAction({
   );
 }
 
+const NO_LEDGER_APPROVALS: readonly Approval[] = [];
+
 function ApprovalBody({
   card,
   directory,
@@ -524,11 +530,28 @@ function ApprovalBody({
   }) === "approval";
   const nowMs = useExpiryNow(card.expiresAtMs, watchesExpiry);
   const phase = watchesExpiry ? expiryPhase(card.expiresAtMs, nowMs) : "none";
-  // 서버가 보는 사람에게 「못 한다」고 한 승인(run 진행 bundle의 `canDecide:false`)은 카드 props가 아무 말이
-  // 없어도 인라인 결정 컨트롤을 거둔다. 카드 props는 모든 멤버에게 같게 방송돼서 사람마다 다른 값은 여기에만 있다.
+  // 서버가 보는 사람에게 「못 한다」고 한 승인(원장 `canDecide:false` 또는 run 진행 bundle의 `canDecide:false`)은 카드 props가
+  // 아무 말이 없어도 인라인 결정 컨트롤을 거둔다. 카드 props는 모든 멤버에게 같게 방송돼서 사람마다 다른 값은 여기에만 있다.
+  const queryClient = useContext(QueryClientContext);
+  const pendingApprovals = useSyncExternalStore(
+    (onStoreChange) =>
+      queryClient === undefined ? () => {} : queryClient.getQueryCache().subscribe(onStoreChange),
+    () =>
+      queryClient?.getQueryData<readonly Approval[]>(["approvals", workspaceId, "pending"]) ??
+      NO_LEDGER_APPROVALS,
+    () => NO_LEDGER_APPROVALS
+  );
+  const ledgerApproval =
+    card.approvalId === null
+      ? undefined
+      : pendingApprovals.find((candidate) => uuidEq(candidate.id, card.approvalId as string));
+  const ledgerCanDecide =
+    ledgerApproval === undefined
+      ? undefined
+      : canDecideApproval(ledgerApproval, viewerMemberId ?? session.member.id);
   const channelRuns = useChannelRuns(card.channelId ?? null);
   const run = channelRuns.find((candidate) => runBundleCanDecide(candidate, card.approvalId) !== undefined);
-  const context = approvalBundleContext(card, session.member, directory, run);
+  const context = approvalBundleContext(card, session.member, directory, run, ledgerCanDecide);
   const isAdmin = context.isWorkspaceAdmin;
   const bundle = card.isResumeOffer ? undefined : requestBundleModel(
     approvalBundleCard(card, receipt), { ...context, formatMessage, nowMs }
@@ -572,6 +595,10 @@ function ApprovalBody({
     reproposeReason !== null ? (
       <ClosedCardNextAction card={card} directory={directory} reason={reproposeReason} />
     ) : null;
+
+  // 카드를 올린 에이전트의 지금 이름. 팀 AI 카드의 두 줄(누가 제안했나 · 누가 쓴 사유인가)이 부른다(#8097).
+  const agentName = teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId));
+  const rationale = rationaleTag(formatMessage, card, agentName);
 
   // 카드가 컨트롤 대신 말할 줄. 판정도 순서도 코어가 진다 (design-review M-3).
   // 이 파일이 삼항 사슬로 들고 있던 동안 폰이 자기 파일에 같은 사슬을 갖고 있었고,
@@ -730,12 +757,13 @@ function ApprovalBody({
         ) : null
       }
     >
-      {/* 도우미가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누가 제안했는지를 결정
+      {/* 팀 AI가 올린 카드 (ADR-0201 D6-3). 누가 부탁했고 누가 제안했는지를 결정
           **전에** 말한다. 이름은 디렉터리가 먼저고, 없으면 서버가 박은 이름이다. */}
       {card.proposedVia && !card.proposedVia.hidden && (
         <LabeledRow label={formatMessage(TEAM_AI_PROPOSAL_LABEL_KEY)} testId="approval-team-ai">
           {teamAiProposalLine(
             formatMessage,
+            agentName,
             memberFor(directory, card.proposedVia.requesterId ?? undefined)
               ?.displayName ?? card.proposedVia.requesterName
           )}
@@ -789,16 +817,16 @@ function ApprovalBody({
         </LabeledRow>
       )}
       {card.action?.rationale && (
-        // 도우미 카드의 사유는 모델이 쓴 글이다. 서버가 검증한 위 행과 다른 층이라는
+        // 팀 AI 카드의 사유는 모델이 쓴 글이다. 서버가 검증한 위 행과 다른 층이라는
         // 것을 이름과 한 줄로 말한다(ADR-0201 D6-1 ③: 모델 출력을 믿지 않는다).
-        <LabeledRow label={formatMessage(rationaleTag(card).labelKey)} testId="approval-action-rationale">
+        <LabeledRow label={rationale.label} testId="approval-action-rationale">
           {card.action.rationale}
-          {rationaleTag(card).noteKey !== null && (
+          {rationale.note !== null && (
             <span
               className="mt-1 block text-meta text-ink-muted"
               data-testid="approval-team-ai-rationale-note"
             >
-              {formatMessage(rationaleTag(card).noteKey!)}
+              {rationale.note}
             </span>
           )}
         </LabeledRow>
@@ -812,11 +840,9 @@ function ApprovalBody({
             {approvalRoleCopy(card.action.requiredRole, formatMessage)}
           </LabeledRow>
         )}
-      {card.isReversible !== undefined && (
+      {card.isReversible === false && (
         <LabeledRow label={formatMessage("timeline.card.impact")} testId="approval-impact">
-          {card.isReversible
-            ? formatMessage("timeline.card.reversible")
-            : formatMessage("timeline.card.irreversible")}
+          {formatMessage("timeline.card.irreversible")}
         </LabeledRow>
       )}
       {card.estimatedMicroUsd !== undefined && (
@@ -1555,9 +1581,10 @@ export function AgentCard({
   const card = useMaskCard()(received);
   if (card.kind === "approval") {
     if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} run={expressionRunOf(expressionProps)} directory={directory} />;
+    const agentName = teamAiNameOf(formatMessage, memberFor(directory, card.requestedByMemberId));
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.
-    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} />;
-    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;
+    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} agentName={agentName} />;
+    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} agentName={agentName} />;
     return <ApprovalBody card={card} directory={directory} onOpenStage={onOpenStage} viewerMemberId={viewerMemberId} />;
   }
   if (card.kind === "login_handoff") {

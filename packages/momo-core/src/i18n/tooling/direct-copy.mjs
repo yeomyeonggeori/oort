@@ -42,7 +42,7 @@ export const DIMENSIONS = Object.freeze(['ko', 'en', 'cat']);
 export const LANGUAGE_DATA = Object.freeze({
   'packages/momo-core/src/features/ai/aiHubModel.ts': Object.freeze({
     LEGACY_TERM_MAP: Object.freeze({
-      max: 93,
+      max: 98,
       kind: 'gate-data',
       allowedProductFiles: Object.freeze(['packages/momo-core/src/features/ai/aiHubModel.ts']),
     }),

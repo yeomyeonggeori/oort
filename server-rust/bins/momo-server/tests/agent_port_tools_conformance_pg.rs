@@ -28464,7 +28464,8 @@ async fn team_ai_four_profile_conversations_4791() {
     .unwrap();
     assert_eq!(
         rename_audit["alias"],
-        json!({"state":"registered","alias":"별무리","evicted":[]}),
+        // The name it was made with (코메토, #8097) holds the fourth alias, so the oldest makes room.
+        json!({"state":"registered","alias":"별무리","evicted":["claude"]}),
         "B10-6: the rename's audit row says what became of the alias: {rename_audit}"
     );
     assert!(member_pointers_4385(&w.su, f.human).await.1.is_some());
@@ -28689,7 +28690,8 @@ async fn team_ai_profile_update_that_renames_the_helper_moves_its_alias_4966() {
     .unwrap();
     assert_eq!(
         detail["alias"],
-        json!({"state":"registered","alias":"프로필봇","evicted":[]}),
+        // The name it was made with (코메토, #8097) holds the fourth alias, so the oldest makes room.
+        json!({"state":"registered","alias":"프로필봇","evicted":["claude"]}),
         "{detail}"
     );
 }

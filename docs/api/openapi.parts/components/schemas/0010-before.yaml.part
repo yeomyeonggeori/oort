@@ -3524,6 +3524,9 @@
         - createdAtMs
         - updatedAtMs
       properties:
+        product:
+          allOf: [{$ref: "#/components/schemas/AssistantProduct"}]
+          description: Last selection for a visible agent, including disconnected agents and guest views. Omitted when unknown.
         id:
           type: string
           format: uuid
@@ -7433,6 +7436,10 @@
       additionalProperties: false
       required: [displayName, handle]
       properties:
+        product:
+          type: string
+          enum: [dots]
+          description: Only for an explicit Dots selection with authMode oauth (ADR-0193 D28).
         displayName: {type: string, minLength: 1}
         handle: {type: string, minLength: 1}
         authMode:

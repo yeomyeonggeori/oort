@@ -1,6 +1,8 @@
 import type { AgentRunProgress, Approval } from "../../lib/api";
 import { approvalOpensOnCard } from "../inbox/model";
+import { AGENT_CALL_ACTION } from "../timeline/agentCall";
 import { runBundleSnapshot, type RequestBundleSnapshot } from "../timeline/requestBundle";
+import { canDecideApproval } from "./canDecide";
 
 // =============================================================================
 // 한 대화에서 에이전트가 묻고 있는 것들 (#8066). 입력창 위 한 줄과 채널 줄의 점이 이 판정 하나를 읽는다.
@@ -18,7 +20,7 @@ const PERSON_DECIDED_ACTION_IDS: ReadonlySet<string> = new Set([
   "member.avatar.set",
   "member.display_name.set",
   "expression.set.plan",
-  "dm.agent.admit",
+  AGENT_CALL_ACTION,
 ]);
 
 export interface ChannelAsk {
@@ -41,6 +43,8 @@ export interface ChannelAsk {
   /** 승인 카드 글. 없으면 채널만 연다. */
   messageId?: string;
   expiresAtMs?: number;
+  /** 에이전트를 이 대화에 부르는 요청이다(ADR-0217). 대화 가운데의 줄이 묻고 답받는다(#8126). */
+  agentCall?: true;
 }
 
 /**
@@ -102,10 +106,12 @@ export function channelAsks(input: ChannelAskInput): ChannelAsk[] {
       approval.workspaceActionId !== undefined && PERSON_DECIDED_ACTION_IDS.has(approval.workspaceActionId)
         ? approval.pinnedTargetId
         : undefined;
+    const canDecide = canDecideApproval(approval, input.viewer.id);
     const mine =
       input.viewer.kind === "human" &&
+      canDecide &&
       bundle?.canDecide !== false &&
-      (decider === undefined || same(decider, input.viewer.id));
+      (approval.canDecide !== undefined || decider === undefined || same(decider, input.viewer.id));
     out.push({
       approvalId: approval.id,
       channelId: approval.channelId,
@@ -114,10 +120,16 @@ export function channelAsks(input: ChannelAskInput): ChannelAsk[] {
       question: bundle?.intent ?? null,
       unread: bundle === undefined,
       mine,
-      inline: mine && decidesInLine(bundle) && approval.execution === undefined && !approvalOpensOnCard(approval),
+      inline:
+        mine &&
+        approval.decisionMode !== "open" &&
+        decidesInLine(bundle) &&
+        approval.execution === undefined &&
+        !approvalOpensOnCard(approval),
       ...(decider !== undefined ? { deciderMemberId: decider } : {}),
       ...(approval.requestMessageId !== undefined ? { messageId: approval.requestMessageId } : {}),
       ...(approval.expiresAtMs !== undefined ? { expiresAtMs: approval.expiresAtMs } : {}),
+      ...(approval.workspaceActionId === AGENT_CALL_ACTION ? { agentCall: true as const } : {}),
     });
   }
   return out;
