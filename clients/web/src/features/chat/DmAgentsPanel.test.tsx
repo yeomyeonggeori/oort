@@ -158,7 +158,7 @@ const open = () => press(one("dm-agents-trigger"));
 const DUO = [ME, YUN, COM, DOT];
 
 describe("판에 서는 것", () => {
-  it.each([true, false])("목록과 머리는 공용 대표를 한 번 읽고 실패하면 팀 기본 신원을 쓴다 (성공 %s)", async (ok) => {
+  it.each([true, false])("머리는 공용 대표를 한 번 읽고 실패하면 팀 기본 신원을 쓴다 (성공 %s)", async (ok) => {
     if (ok) api.fetchMainAgent.mockResolvedValueOnce(DOT);
     else api.fetchMainAgent.mockRejectedValueOnce(new Error("404"));
     const agents: RosterMember[] = [agent(MUS, "A"), { ...agent(COM, "B"), defaultIdentity: true }, agent(DOT, "C")];
@@ -170,15 +170,14 @@ describe("판에 서는 것", () => {
       <QueryClientProvider client={client}>
         <MainAgentProvider workspaceId={WS} selfId={ME} enabled>
           <DmAgentTag agents={agents} />
-          <DmAgentTag agents={agents} header />
         </MainAgentProvider>
       </QueryClientProvider>
     ));
     await settle();
     expect(api.fetchMainAgent).toHaveBeenCalledTimes(1);
     expect(client.getQueryState(["main-agent", WS, ME])?.status).toBe(ok ? "success" : "error");
-    expect(all("member-avatar").map((node) => node.dataset.faceSize)).toEqual(["16", "18"]);
-    expect(all("member-avatar").map((node) => node.dataset.brandFace ?? node.textContent)).toEqual(ok ? ["C", "C"] : ["mark", "mark"]);
+    expect(all("member-avatar").map((node) => node.dataset.faceSize)).toEqual(["18"]);
+    expect(all("member-avatar").map((node) => node.dataset.brandFace ?? node.textContent)).toEqual(ok ? ["C"] : ["mark"]);
   });
 
   it("빈 채널의 ＋는 판을 거치지 않고 채널 추가 창을 연다", async () => {

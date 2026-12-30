@@ -494,9 +494,10 @@ describe('한 줄', () => {
     // 이름 차례 앞 둘: 강도윤(강) → 백지안(백).
     expect(within(back).getByTestId('avatar-initial', HIDDEN)).toHaveTextContent('강');
     expect(within(front).getByTestId('avatar-initial', HIDDEN)).toHaveTextContent('백');
-    // 사람 하나 + 에이전트는 겹친 두 얼굴이 아니라 한 얼굴 + 대표 얼굴과 수다.
+    // 사람 하나 + 에이전트는 겹친 두 얼굴이 아니라 한 얼굴이고, 목록에 대표 얼굴과 수는 서지 않는다. 같은 사람 대화가 둘이라 옅은 글만 붙는다(#8126 증보 5).
     expect(row('dm-with-ai').queryByTestId('home-row-group-face')).toBeNull();
-    expect(row('dm-with-ai').getByTestId('dm-agent-tag', HIDDEN)).toBeTruthy();
+    expect(row('dm-with-ai').queryByTestId('dm-agent-tag', HIDDEN)).toBeNull();
+    expect(row('dm-with-ai').getByTestId('home-row-agent-note')).toHaveTextContent('배송 길잡이');
   });
 
   it('미리 보기의 여섯 가지 말과 실시간 사진(images: 0 → 장수 바로잡힘)이 줄에 그대로 선다', async () => {
@@ -544,7 +545,8 @@ describe('한 줄', () => {
       expect(flatOf(screen.getByTestId('home-row-dm-group')).height).toBe(homeRowHeight(3));
       expect(group.getByTestId('home-row-name').props.numberOfLines).toBe(1);
       expect(flatOf(group.getByTestId('home-row-name')).flexShrink).toBe(1);
-      for (const id of ['home-row-count', 'dm-agent-tag', 'home-row-pinned', 'home-row-muted', 'home-row-time', 'home-badge-muted']) {
+      expect(group.queryByTestId('dm-agent-tag', HIDDEN)).toBeNull();
+      for (const id of ['home-row-count', 'home-row-pinned', 'home-row-muted', 'home-row-time', 'home-badge-muted']) {
         expect([id, flatOf(group.getByTestId(id, HIDDEN)).flexShrink]).toEqual([id, 0]);
       }
       expect(group.getByTestId('home-row-words').props.numberOfLines).toBe(1);

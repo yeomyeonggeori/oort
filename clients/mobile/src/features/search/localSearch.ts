@@ -1,6 +1,6 @@
 import {looseTailMatches} from '@momo/core/features/channels/nameSearch';
 import {compareChannelNames} from '@momo/core/features/channels/nameCollation';
-import {channelLabelParts, dmCompany, dmFace, dmPeer, labelSpoken, memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {channelLabelParts, dmAgentNote, dmCompany, dmFace, dmPeer, labelSpoken, memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import type {MessageService} from '@momo/core/i18n/types';
 import {uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 
@@ -217,9 +217,9 @@ export function matchPeople(
 
 export interface RoomMatch {
   channel: Channel;
-  /** 보이는 이름과, 그 뒤에 대표 얼굴과 수로 서는 에이전트들. */
+  /** 보이는 이름과, 같은 사람과의 대화가 둘 이상일 때 붙는 옅은 에이전트 이름(#8126 증보 5). */
   title: string;
-  agentIds: readonly string[];
+  agentNote: string | null;
   /** 줄의 얼굴: 사람이 하나면 그 사람, 여럿이면 앞의 둘. 상대가 나갔으면 비어 있다. */
   faceIds: readonly string[];
   /** 낭독(「윤서, 코메토 함께」). */
@@ -262,7 +262,7 @@ export function matchRooms(
     found.push({
       channel,
       title: label.text,
-      agentIds: (label.agents ?? []).map(agent => agent.id),
+      agentNote: dmAgentNote(formatMessage, channel, dms, directory, selfMemberId),
       faceIds: face !== null ? [face.id] : crowd.slice(0, 2),
       spoken: labelSpoken(formatMessage, label, directory),
       rank: best.rank,

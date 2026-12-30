@@ -15,7 +15,6 @@ import { dmRowSource, dmRowWords, type DmRowWords } from "@momo/core/features/in
 import { mailboxSourceLine } from "@momo/core/features/inbox/source";
 import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { dmFace } from "@momo/core/features/workspace/directory";
-import { DmAgentTag } from "@/features/common/DmAgentTag";
 import { NeedsReply } from "@/features/common/NeedsReply";
 import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
@@ -35,8 +34,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 초대를 받고 들어온 에이전트(#8079, 시안 A)도 같은 줄이다. 다만 선택이 아니라 **이동**이다: 누르면 패널이 열리지 않고 그 채널의
 // 도착 줄로 간다. 메시지가 아니라서 `MailboxEntry`가 아니고, 시간 차례로 사이에 끼워 세운다.
 //
-// 에이전트가 든 대화(#8126, `entry.talk`)는 글이 아니라 대화가 한 줄이다. 이름과 얼굴은 그 대화의 것이고(사람이 있으면 그 사람 뒤에 에이전트의
-// 에이전트 얼굴과 수, 사이드바와 같다), 출처는 「DM」, 누가 쓴 글인지는 미리보기가 말한다. 판정은 코어 `agentTalks` 하나로 폰과 같다.
+// 에이전트가 든 대화(#8126, `entry.talk`)는 글이 아니라 대화가 한 줄이다. 이름과 얼굴은 그 대화의 것이고(목록에는 이름만, 낭독은 에이전트까지),
+// 출처는 「DM」, 누가 쓴 글인지는 미리보기가 말한다. 판정은 코어 `agentTalks` 하나로 폰과 같다.
 //
 // 안 읽음은 색 하나로만 말하지 않는다: 점 + 굵은 보낸 이 + 스크린리더용 문장.
 // ↑/↓ 이동은 목록이 갖고 Enter/클릭은 선택이다 (listbox 패턴, 포커스는 옵션에).
@@ -210,7 +209,6 @@ export function MailboxList({
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-px">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-1">
                   <span
                     className={cn(
                       "min-w-0 truncate text-body",
@@ -223,8 +221,6 @@ export function MailboxList({
                     )}
                   >
                     {name}
-                  </span>
-                  {talk !== null && <DmAgentTag agents={talk.agents} />}
                   </span>
                   <span
                     className="shrink-0 text-timestamp text-ink-muted"

@@ -52,14 +52,11 @@ export interface SidebarRowProps {
   icon: ReactNode;
   label: string;
   /**
-   * "@handle", shown right after the name when the name alone is shared by two
-   * members of this workspace. Two rows reading 김인턴 are not a list, they are
-   * a coin toss.
+   * "@handle", or the faint agent disambiguator when two DM rows share the same
+   * person (#8126 addendum 5). Shown right after the name in muted meta type.
    */
   handle?: string | null;
-  /** 이름 뒤의 대표 얼굴과 수(#8126). 자리가 모자라면 이름이 줄고, 이 칸은 줄지 않는다. */
-  tag?: ReactNode;
-  /** 이 줄을 읽는 이름. 에이전트가 있는 줄만 준다(「윤서, 코메토 함께」): 보이는 이름 · 핸들 · 얼굴과 수 대신 이것 하나가 읽힌다. */
+  /** 이 줄을 읽는 이름. 에이전트가 있는 줄만 준다(「윤서, 코메토 함께」): 보이는 이름 · 보조 글 대신 이것 하나가 읽힌다. */
   spoken?: string;
   /** The row names an agent: identity is the --agent token on the name (§9). */
   agent?: boolean;
@@ -149,7 +146,6 @@ export function SidebarRow({
   icon,
   label,
   handle = null,
-  tag,
   spoken,
   agent = false,
   dim = false,
@@ -297,7 +293,6 @@ export function SidebarRow({
             {handle}
           </span>
         )}
-        {tag}
       </span>
       {closable ? (
         <span data-row-trailing="" className="contents">

@@ -36,7 +36,6 @@ import {
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
-import { DmAgentTag } from "@/features/common/DmAgentTag";
 import { agentTurnBadgeCopy, turnSummary } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
@@ -45,7 +44,6 @@ import {
   channelLabelParts,
   dmFace,
   dmPeer,
-  labelSpoken,
   memberFor,
   memberNameParts,
   unreadFor,
@@ -86,6 +84,7 @@ import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { UpdateButton } from "@/features/updates/LazyUpdateButton";
 import { SidebarRow, SidebarSection } from "./SidebarRow";
+import { sidebarRowLabel } from "./sidebarRowLabel";
 import { SidebarRowContextMenu } from "./SidebarRowContextMenu";
 import { openChannelId } from "./openChannel";
 import { roveSidebarRows } from "./sidebarRoving";
@@ -849,22 +848,22 @@ export function Sidebar({
     // called 김인턴, so the row carries the handle whenever the name alone does
     // not decide which one it is. 이름은 어느 표면에서나 같은 한 함수(channelLabelParts)가
     // 정한다 - 상대를 못 찾아도 「다이렉트 메시지」가 아니라 「나간 멤버」 등이다(#3675).
-    const label = channelLabelParts(
+    const label = sidebarRowLabel({
       formatMessage,
       channel,
-      directoryQuery.directory,
-      session.member.id,
-      { rosterReady, selfName }
-    );
+      shownDms,
+      directory: directoryQuery.directory,
+      selfMemberId: session.member.id,
+      rosterReady,
+      selfName,
+    });
     const peer =
       channel.kind === "dm"
         ? dmPeer(channel, directoryQuery.directory, session.member.id)
         : null;
-    // 줄의 얼굴 · 점 · 숨은 상태 글의 주인. 에이전트가 함께 있는 대화도 그 사람이고, 에이전트는 이름 뒤의 얼굴과 수로 선다(#8126). 나가기 · 닫기의 판정은 `peer`다.
+    // 줄의 얼굴 · 점 · 숨은 상태 글의 주인. 에이전트가 함께 있는 대화도 그 사람이고, 나가기 · 닫기의 판정은 `peer`다(#8126).
     const face =
       channel.kind === "dm" ? dmFace(channel, directoryQuery.directory, session.member.id) : null;
-    // 얼굴과 수가 선 줄만 따로 읽는다: 같은 사람과의 대화가 둘이면 이 말이 유일한 구별이다.
-    const spoken = label.agents ? labelSpoken(formatMessage, label, directoryQuery.directory) : undefined;
     // 「대화 나가기」: 사람끼리의 1:1 · 새 서버 · 투영 준비(D20·D21). 안 읽음·별표와 무관하다(확인 창이 있어서). 터치에는 줄 메뉴가 없다.
     const leaveOffered =
       channel.kind === "dm" &&
@@ -916,8 +915,7 @@ export function Sidebar({
         }
         label={label.text}
         handle={label.handle}
-        tag={label.agents && <DmAgentTag agents={label.agents} />}
-        spoken={spoken}
+        spoken={label.spoken}
         agent={label.isAgent}
         dim={
           rowEmphasis({
@@ -937,7 +935,7 @@ export function Sidebar({
         }
         closeLabel={
           channel.kind === "dm"
-            ? formatMessage("channels.menu.dmCloseAria", dmCloseButtonRef(spoken ?? label.text).values)
+            ? formatMessage("channels.menu.dmCloseAria", dmCloseButtonRef(label.spoken ?? label.text).values)
             : undefined
         }
         unreadCount={counts.unreadCount}

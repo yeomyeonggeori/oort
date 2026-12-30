@@ -489,7 +489,7 @@ describe('AC3: DM 2가지(1:1 상대/나 · 그룹 DM) 제목 · 나: 접두 · 
     expect(groupView.lead.kind).toBe('group');
   });
 
-  it('에이전트가 함께 있는 DM은 사람의 이름 · 얼굴 옆에 에이전트 얼굴과 수가 선다. 마지막 글을 에이전트가 썼어도 사람을 에이전트라고 읽지 않는다 (#8126)', () => {
+  it('에이전트가 함께 있는 DM도 사람의 이름과 얼굴만 보인다. 마지막 글을 에이전트가 썼어도 사람을 에이전트라고 읽지 않는다 (#8126)', () => {
     const channel = {...CH_DM_GROUP, id: 'dm-together', memberIds: [SPECIMEN_SELF.id, SPECIMEN_SEOYEON.id, SPECIMEN_BOT.id]};
     const view = mailboxRowView({
       entry: serverEntry(
@@ -518,7 +518,6 @@ describe('AC3: DM 2가지(1:1 상대/나 · 그룹 DM) 제목 · 나: 접두 · 
     });
     expect([view.title, view.preview]).toEqual(['한서연', '김인턴: 아홉 장이에요']);
     expect(view.lead).toEqual({kind: 'member', directory: SPECIMEN_DIRECTORY, memberId: SPECIMEN_SEOYEON.id});
-    expect(view.together).toEqual({agentIds: [SPECIMEN_BOT.id]});
     expect(view.accessibilityLabel).toContain('한서연, 김인턴 함께');
     expect(view.accessibilityLabel).not.toContain('에이전트');
   });
