@@ -90,7 +90,6 @@ import {
   mailboxRowView,
   teamMemoryNoticeRowView,
 } from '../features/inbox/inboxRowModel';
-import {RowAgentTag} from '../features/agents/DmAgentTag';
 import {
   inboxChipCount,
   inboxTabsFor,
@@ -1681,7 +1680,6 @@ function MailboxRow({
         lead={view.lead}
         badge={view.badge}
         title={view.title}
-        tag={view.together === undefined ? undefined : <RowAgentTag {...view.together} directory={directory} />}
         source={view.source}
         time={view.time}
         preview={view.preview}

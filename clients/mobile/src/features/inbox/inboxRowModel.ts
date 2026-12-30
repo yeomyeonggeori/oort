@@ -36,8 +36,6 @@ type FormatMessage = LocaleService['formatMessage'];
 
 export interface FeedRowPresentation {
   title: string;
-  /** 이름 뒤에 대표 얼굴과 수로 서는 에이전트들(#8126, ADR-0217 증보 3). 사람과 에이전트가 함께 있는 DM 에만 있다. */
-  together?: {agentIds: readonly string[]};
   source: string;
   time: string;
   preview: string;
@@ -86,10 +84,9 @@ export function mailboxRowView(input: {
       : [];
   const company = channel ? dmCompany(channel, directory, selfMemberId) : null;
 
-  // DM의 이름 · 에이전트 얼굴과 수 · 누가 쓴 글인지는 웹과 같은 코어 함수가 정한다(#7511 AC3, #8126).
+  // DM의 이름 · 낭독 · 누가 쓴 글인지는 웹과 같은 코어 함수가 정한다(#7511 AC3, #8126).
   const words = dm ? dmRowWords({entry, channel, directory, selfMemberId, formatMessage}) : null;
   const title = words === null ? entry.actor : words.title;
-  const together = words && words.agents.length > 0 ? {agentIds: words.agents.map(agent => agent.id)} : null;
 
   let source: string;
   if (dm) {
@@ -202,7 +199,6 @@ export function mailboxRowView(input: {
 
   return {
     title,
-    ...(together ? {together} : {}),
     source,
     time: entry.timeLabel,
     preview,

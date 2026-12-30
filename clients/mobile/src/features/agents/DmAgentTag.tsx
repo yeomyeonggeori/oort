@@ -1,5 +1,5 @@
 import {representativeAgent} from '@momo/core/features/agents/dmAgents';
-import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import type {Directory} from '@momo/core/features/workspace/directory';
 import type {RosterMember} from '@momo/core/lib/api';
 import React, {createContext, useContext} from 'react';
 import {StyleSheet, Text, View, type StyleProp, type ViewStyle} from 'react-native';
@@ -11,7 +11,7 @@ import {Avatar} from '../conversation/Avatar';
 
 export const MainAgentContext = createContext<string | null>(null);
 
-/** 줄은 이름을 따로 낭독한다. 머리에서는 바깥 단추가 수와 펼침 상태를 말한다. */
+/** 대화 머리와 대화 정보의 대표 얼굴과 수. 바깥 단추나 줄이 낭독을 맡는다. */
 export function DmAgentTag({agents, directory, header = false, style}: {
   agents: readonly RosterMember[];
   directory: Directory;
@@ -30,19 +30,6 @@ export function DmAgentTag({agents, directory, header = false, style}: {
         style={[styles.word, header && styles.count]} testID="dm-agent-count">{agents.length}</Text>
     </View>
   );
-}
-
-export function RowAgentTag({agentIds, directory, style}: {
-  agentIds?: readonly string[] | undefined;
-  directory: Directory;
-  style?: StyleProp<ViewStyle>;
-}): React.JSX.Element | null {
-  if (!agentIds?.length) return null;
-  const agents = agentIds.flatMap(id => {
-    const member = memberFor(directory, id);
-    return member?.kind === 'agent' && member.status === 'active' ? [member] : [];
-  });
-  return <DmAgentTag agents={agents} directory={directory} style={style} />;
 }
 
 const buildStyles = (color: Palette) =>

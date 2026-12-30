@@ -30,7 +30,6 @@ import {
 } from '../../design/feedRowParts';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
-  DM_AGENTS,
   FEED_ROW,
   font,
   HOME_PANE,
@@ -43,7 +42,6 @@ import {
   type Palette,
 } from '../../design/tokens';
 import {useStyles} from '../../design/theme';
-import {DmAgentTag, RowAgentTag} from '../agents/DmAgentTag';
 import {Avatar} from '../conversation/Avatar';
 import {highlightParts, SEARCH_KINDS, type MatchRanges, type RoomMatch, type SearchKind} from './localSearch';
 import type {SearchHit} from './useSearchWiring';
@@ -277,7 +275,6 @@ function Highlighted({
 }
 
 export function ChannelRow({
-  directory,
   id,
   name,
   isPrivate,
@@ -285,7 +282,7 @@ export function ChannelRow({
   onPress,
   testID,
 }: {
-  directory: Directory;
+  directory?: Directory;
   id: string;
   name: string;
   isPrivate: boolean;
@@ -297,15 +294,11 @@ export function ChannelRow({
   const formatMessage = useFormatMessage();
   const {fontScale} = useWindowDimensions();
   const largeType = fontScale >= STACK_PILL_SCALE;
-  const agents = directory.agentsByChannel?.get(id.toLowerCase());
   return (
     <FeedListRow
       lead={{kind: 'channel', isPrivate}}
       title={
-        <View style={styles.roomName}>
-          <Highlighted text={name} ranges={ranges} numberOfLines={largeType ? 2 : 1} style={styles.rowTitle} />
-          {agents && <DmAgentTag agents={agents} directory={directory} />}
-        </View>
+        <Highlighted text={name} ranges={ranges} numberOfLines={largeType ? 2 : 1} style={styles.rowTitle} />
       }
       source={formatMessage(
         isPrivate ? 'search.row.privateChannelSubtitle' : 'search.row.channelSubtitle',
@@ -446,10 +439,16 @@ export function RoomRow({
     <FeedListRow
       lead={lead}
       title={
-        <View style={[styles.roomName, largeType && styles.roomNameWrap]}>
+        match.agentNote !== null ? (
+          <View style={[styles.roomName, largeType && styles.roomNameWrap]}>
+            <Highlighted text={match.title} ranges={match.ranges} numberOfLines={largeType ? 2 : 1} style={styles.rowTitle} />
+            <Text numberOfLines={1} style={styles.roomAgentNote} testID="room-agent-note">
+              {match.agentNote}
+            </Text>
+          </View>
+        ) : (
           <Highlighted text={match.title} ranges={match.ranges} numberOfLines={largeType ? 2 : 1} style={styles.rowTitle} />
-          <RowAgentTag agentIds={match.agentIds} directory={directory} />
-        </View>
+        )
       }
       source={formatMessage('search.picker.dm')}
       accessibilityLabel={formatMessage('sidebar.row.dmAccessible', {name: match.spoken})}
@@ -568,8 +567,7 @@ export interface RecentTile {
   kind: 'channel' | 'private' | 'dm';
   /** 1:1 의 얼굴(`dmFace`). */
   faceId: string | null;
-  /** 이름 뒤에 대표 얼굴과 수로 서는 에이전트들과, 그들까지 말하는 낭독 이름(#8126). */
-  agentIds?: readonly string[];
+  /** 에이전트까지 말하는 낭독 이름(#8126). */
   spoken?: string;
 }
 
@@ -626,7 +624,6 @@ export function RecentConversations({
           )
         }
         label={tile.title}
-        tag={tile.agentIds === undefined ? undefined : <RowAgentTag agentIds={tile.agentIds} directory={directory} style={styles.tileTag} />}
         accessibilityLabel={label}
         accessibilityHint={hint}
         onPress={() => onOpen(tile)}
@@ -1009,9 +1006,8 @@ const buildStyles = (color: Palette) =>
     },
     scopeTagLabel: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, fontWeight: '600', color: color.accentText},
     rowDetail: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
-    // 좁은 타일에서는 얼굴과 수가 이름 아래에 제 높이로 선다.
-    tileTag: {maxWidth: '100%', marginVertical: 0},
-    roomName: {flexDirection: 'row', alignItems: 'center', columnGap: DM_AGENTS.tagBefore, rowGap: space.xs},
+    roomAgentNote: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
+    roomName: {flexDirection: 'row', alignItems: 'baseline', columnGap: space.xs, rowGap: space.xs},
     roomNameWrap: {flexWrap: 'wrap'},
     match: {color: color.text, fontWeight: '700', backgroundColor: color.accentSurfaceStrong},
     snippet: {fontSize: font.label, color: color.textMuted, lineHeight: line.label},

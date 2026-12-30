@@ -123,7 +123,7 @@ afterEach(() => {
 });
 
 describe("에이전트가 든 대화의 줄 (#8126)", () => {
-  it("코메토와 열 번 주고받아도 한 줄이고, 사람이 든 대화는 그 사람의 이름과 에이전트 얼굴과 수로 선다", async () => {
+  it("코메토와 열 번 주고받아도 한 줄이고, 사람이 든 대화는 그 사람의 이름으로만 선다", async () => {
     await mount();
     await until(() => rows().length === 2 && talkRow() !== undefined);
     expect(talkRow().textContent).toContain("답 10");
@@ -131,7 +131,7 @@ describe("에이전트가 든 대화의 줄 (#8126)", () => {
     const withYun = rows().find((one) => one !== talkRow())!;
     expect(withYun.dataset.entryKey).toBe(`dm:${WITH_YUN}`);
     expect(withYun.textContent).toMatch(/윤서.*코메토: 두 줄이면 넉넉해요\./s);
-    expect(withYun.querySelector('[data-testid="dm-agent-tag"] [data-numeric]')?.textContent).toBe("1");
+    expect(withYun.querySelector('[data-testid="dm-agent-tag"]')).toBeNull();
     expect(withYun.getAttribute("aria-label")).toContain("윤서, 코메토 함께");
   });
 

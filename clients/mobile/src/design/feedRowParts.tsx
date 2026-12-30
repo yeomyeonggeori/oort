@@ -38,7 +38,6 @@ import {
 import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {
   BUTTON,
-  DM_AGENTS,
   FEED_ROW,
   font,
   homeLook,
@@ -591,7 +590,6 @@ export function FeedListRow({
   lead,
   badge,
   title,
-  tag,
   source,
   time,
   preview,
@@ -623,8 +621,6 @@ export function FeedListRow({
   lead: FeedLeadSpec;
   badge?: FeedBadgeKind;
   title: string | React.ReactNode;
-  /** 글자로 준 이름 바로 뒤에 서는 표시(대표 얼굴과 수, #8126). 자리가 모자라면 이름이 먼저 준다. */
-  tag?: React.ReactNode;
   source?: string | React.ReactNode;
   time?: string;
   preview?: string | React.ReactNode;
@@ -675,7 +671,7 @@ export function FeedListRow({
 
   const renderTitle = () => {
     if (typeof title === 'string') {
-      const words = (
+      return (
         <Text
           lineBreakStrategyIOS="hangul-word"
           numberOfLines={titleLines ?? (largeType ? 2 : 1)}
@@ -686,13 +682,6 @@ export function FeedListRow({
           testID={titleTestID}>
           {title}
         </Text>
-      );
-      if (tag === undefined || tag === null) return words;
-      return (
-        <View style={largeType ? styles.taggedStacked : styles.tagged}>
-          {words}
-          {tag}
-        </View>
       );
     }
     return (
@@ -1056,7 +1045,6 @@ export function FeedSearchField({
 export function FeedFaceTile({
   face,
   label,
-  tag,
   accessibilityLabel,
   accessibilityHint,
   onPress,
@@ -1064,8 +1052,6 @@ export function FeedFaceTile({
 }: {
   face: React.ReactNode;
   label: string;
-  /** 이름 아래에 서는 표시(대표 얼굴과 수, #8126). */
-  tag?: React.ReactNode;
   accessibilityLabel: string;
   accessibilityHint?: string;
   onPress: () => void;
@@ -1095,7 +1081,6 @@ export function FeedFaceTile({
         numberOfLines={largeType ? undefined : 1}>
         {label}
       </Text>
-      {tag}
     </Pressable>
   );
 }
@@ -1476,22 +1461,6 @@ const buildStyles = (color: Palette) =>
     },
     titleUnread: {
       fontWeight: '700',
-    },
-    tagged: {
-      flexShrink: 1,
-      minWidth: 0,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: DM_AGENTS.tagBefore,
-    },
-    // 큰 글자에서는 이름이 줄을 바꾸고 얼굴과 수는 그 아래 줄로 내려간다.
-    taggedStacked: {
-      minWidth: 0,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      columnGap: DM_AGENTS.tagBefore,
-      rowGap: space.xs,
     },
     titleNode: {
       flexShrink: 1,

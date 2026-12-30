@@ -278,7 +278,7 @@ describe("QuickSwitcher 채널 정렬·한글 조합 배선 (#5911 · ADR-0225 D
     expect(visibleChannelRows()).toEqual(["디자인"]);
   });
 
-  it("에이전트가 함께 있는 대화는 사람의 이름 뒤에 대표 얼굴과 수로 서고, 에이전트의 이름으로도 찾아진다 (#8126)", async () => {
+  it("에이전트가 함께 있는 대화는 사람의 이름이고, 같은 사람과의 대화가 둘이면 에이전트 이름이 옅게 붙고, 에이전트의 이름으로도 찾아진다 (#8126)", async () => {
     const one = (id: string, displayName: string, kind: "human" | "agent") => ({ id, workspaceId: WS, kind, status: "active", displayName, handle: id, channelIds: [], channelCount: 0, capabilities: [], createdAtMs: 0, updatedAtMs: 0 }) as RosterMember;
     channelStore.members = [one(MEMBER_ID, "한지후", "human"), one("yun", "윤서", "human"), one("com", "코메토", "agent"), one("dot", "닷츠", "agent")];
     const room = (id: string, ...ids: string[]) => ({ id, workspaceId: WS, kind: "dm", muted: false, memberIds: [MEMBER_ID, ...ids] }) as Channel;
@@ -288,7 +288,10 @@ describe("QuickSwitcher 채널 정렬·한글 조합 배선 (#5911 · ADR-0225 D
     expect(rows()).toEqual(["plain", "duo"]);
     const duo = document.querySelector<HTMLElement>('[data-testid="switcher-dm"][data-channel-id="duo"]')!;
     expect(duo.querySelector(".sr-only")?.textContent).toBe("윤서, 코메토, 닷츠 함께");
-    expect(duo.querySelector('[data-testid="dm-agent-tag"]')?.lastElementChild?.textContent).toBe("2");
+    expect(duo.querySelector('[data-testid="dm-agent-tag"]')).toBeNull();
+    const seen = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="switcher-dm"][data-channel-id="${id}"] span:not(.sr-only)`)].map((part) => part.textContent);
+    expect(seen("duo")).toEqual(["윤서", "코메토 외 1"]);
+    expect(seen("plain")).toEqual(["윤서"]);
     await typeQuery("닷츠");
     expect(rows()).toEqual(["duo"]);
     await typeQuery("윤서");
