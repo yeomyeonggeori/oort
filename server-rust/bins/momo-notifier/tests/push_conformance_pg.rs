@@ -2522,12 +2522,96 @@ fn spawn_payload(
     })
 }
 
+/// The connection the room's agent was approved through, standing: the room's owner confirmed it, with
+/// `workspace:initiate` among what they approved. An unasked card names it, and only that person is asked.
+async fn seed_standing_connection(su: &PgPool, room: &ApprovalRoom) -> Uuid {
+    // `momo_auth::HOSTED_AGENT_PORT_AUDIENCE`: this crate does not depend on `momo-auth`.
+    const AUDIENCE: &str = "/v1/mcp/agent-port";
+    const SCOPES: &str =
+        "ARRAY['agent:port:connect','workspace:propose','workspace:initiate']::text[]";
+    let (connection, owner) = (Uuid::new_v4(), room.id(Who::Owner));
+    // A connection belongs to an agent that dials in, and to no other kind.
+    sqlx::query(
+        "UPDATE agent SET model = 'hosted-agent', base_url = 'https://hosted-agent.invalid/disabled', \
+                          config = '{\"execution_mode\":\"hosted_dial_in\"}'::jsonb \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(room.workspace_id)
+    .bind(room.requester)
+    .execute(su)
+    .await
+    .expect("the room's agent dials in");
+    sqlx::query(
+        "INSERT INTO agent_profile (agent_member_id, workspace_id, updated_by, paused) \
+         VALUES ($1, $2, $3, false)",
+    )
+    .bind(room.requester)
+    .bind(room.workspace_id)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("seed agent profile");
+    sqlx::query(&format!(
+        "INSERT INTO hosted_agent_connection \
+           (id, workspace_id, agent_member_id, status, pairing_consumed_at, detected_at, detected_by, \
+            confirmed_by, confirmed_at, approved_channel_ids, approved_scopes, created_by) \
+         VALUES ($1, $2, $3, 'detected', now(), now(), $4, $4, now(), $5, {SCOPES}, $4)"
+    ))
+    .bind(connection)
+    .bind(room.workspace_id)
+    .bind(room.requester)
+    .bind(owner)
+    .bind(vec![room.channel_id])
+    .execute(su)
+    .await
+    .expect("seed hosted connection");
+    let token: Uuid = sqlx::query_scalar(&format!(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label, \
+                            credential_class, hosted_connection_id, audience, created_by) \
+         VALUES ($1, 'agent_bearer', $2, digest($3::text, 'sha256'), {SCOPES}, 'agent port', \
+                 'hosted_active', $4, $5, $6) \
+         RETURNING id"
+    ))
+    .bind(room.workspace_id)
+    .bind(room.requester)
+    .bind(Uuid::new_v4().to_string())
+    .bind(connection)
+    .bind(AUDIENCE)
+    .bind(owner)
+    .fetch_one(su)
+    .await
+    .expect("seed the connection's token");
+    sqlx::query(
+        "UPDATE hosted_agent_connection \
+            SET status = 'active', active_token_id = $3, proved_at = now(), proved_by = $4 \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(room.workspace_id)
+    .bind(connection)
+    .bind(token)
+    .bind(room.requester)
+    .execute(su)
+    .await
+    .expect("activate the connection");
+    connection
+}
+
+/// A card the room's agent raised unasked, through `connection`.
+fn unasked(id: &str, connection: Option<Uuid>) -> Value {
+    let mut payload = workspace_action(id, json!({}));
+    payload["origin"] = json!("agent_initiated");
+    if let Some(connection) = connection {
+        payload["initiative"] = json!({"connection_id": connection});
+    }
+    payload
+}
+
 /// Every approval shape the decision route tells apart, with the audience and the
 /// category the ADR gives it. The audience column is the decision route's own rule
 /// written out by hand (the route's refusals are checked against it in
 /// `approval_push_audience_conformance_pg`), so this table can be read without
 /// reading the code that computes it.
-fn cards(room: &ApprovalRoom) -> Vec<Card> {
+fn cards(room: &ApprovalRoom, connection: Uuid) -> Vec<Card> {
     let inline = "momo.approval";
     let open = "momo.approval.open";
     let admins = vec![Who::Owner, Who::Admin];
@@ -2671,10 +2755,20 @@ fn cards(room: &ApprovalRoom) -> Vec<Card> {
             category: open,
             reason: "needs_the_app",
         },
+        // ADR-0204 증보 6 D6-2: a channel is put away by archiving it, which a workspace can turn off,
+        // so the server cannot say it can be undone.
         Card {
-            label: "channel.create: workspace admins",
+            label: "channel.create: workspace admins; the server cannot say it can be undone, so the app opens it",
             action_type: "workspace_action",
             payload: workspace_action("channel.create", json!({})),
+            audience: admins.clone(),
+            category: open,
+            reason: "irreversible",
+        },
+        Card {
+            label: "channel.member.add: workspace admins",
+            action_type: "workspace_action",
+            payload: workspace_action("channel.member.add", json!({})),
             audience: admins.clone(),
             category: inline,
             reason: "none",
@@ -2731,33 +2825,33 @@ fn cards(room: &ApprovalRoom) -> Vec<Card> {
             reason: "needs_the_app",
         },
         // ADR-0186 증보 v5 U-c (#4704): nobody asked for this card, so a 승인 button on the lock
-        // screen would consent to something its reader never looked at. `channel.create` is
-        // otherwise decided inline (above); the origin alone moves it to the app.
+        // screen would consent to something its reader never looked at. `channel.member.add` is
+        // otherwise decided inline (above); the origin alone moves it to the app. It asks one
+        // person: the one who confirmed the connection it was raised through.
         Card {
-            label: "channel.create raised unasked (origin agent_initiated): the app opens it",
+            label: "channel.member.add raised unasked (origin agent_initiated): who confirmed the connection, in the app",
             action_type: "workspace_action",
-            payload: {
-                let mut payload = workspace_action("channel.create", json!({}));
-                payload["origin"] = json!("agent_initiated");
-                payload
-            },
-            audience: admins.clone(),
+            payload: unasked("channel.member.add", Some(connection)),
+            audience: vec![Who::Owner],
             category: open,
             reason: "unasked",
         },
+        // ADR-0188 R0.1: a member's own machine never takes an agent's spawn, its owner's approval
+        // included. As the card stands nobody may approve it, so it wakes nobody; whoever opens it in
+        // the app may still pick another machine.
         Card {
-            label: "spawn onto the owner's own laptop (card default): that owner only",
+            label: "spawn onto the owner's own laptop (card default): nobody may approve it as it stands",
             action_type: "work.spawn",
             payload: spawn_payload(room, Some(room.laptop), Some(room.laptop)),
-            audience: vec![Who::HostOwner],
+            audience: vec![],
             category: open,
             reason: "needs_the_app",
         },
         Card {
-            label: "spawn the request named a laptop and the card chose nothing: that owner only",
+            label: "spawn the request named a laptop and the card chose nothing: nobody, as it stands",
             action_type: "work.spawn",
             payload: spawn_payload(room, None, Some(room.laptop)),
-            audience: vec![Who::HostOwner],
+            audience: vec![],
             category: open,
             reason: "needs_the_app",
         },
@@ -2830,7 +2924,8 @@ async fn an_approval_push_goes_only_to_the_people_who_may_approve_it() {
     let room = seed_approval_room(&su).await;
     let pool = momo_notifier_pool().await;
 
-    let cards = cards(&room);
+    let connection = seed_standing_connection(&su, &room).await;
+    let cards = cards(&room, connection);
     let mut sent_cards = Vec::new();
     for card in &cards {
         let (approval, message) = approval_card(&su, &room, card.action_type, &card.payload).await;
@@ -2871,6 +2966,49 @@ async fn an_approval_push_goes_only_to_the_people_who_may_approve_it() {
     }
 }
 
+/// An unasked card is decided by the person who confirmed the connection it was raised through, and only
+/// while that connection stands. A card that names no connection, or one that has ended, or one of another
+/// agent, has nobody to ask.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_notifier role"]
+async fn an_unasked_card_with_no_standing_connection_pushes_nobody() {
+    let _guard = drain_test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let room = seed_approval_room(&su).await;
+    let pool = momo_notifier_pool().await;
+    let connection = seed_standing_connection(&su, &room).await;
+    let raise = |payload: Value| {
+        let (su, room) = (&su, &room);
+        async move {
+            approval_card(su, room, "workspace_action", &payload)
+                .await
+                .1
+        }
+    };
+
+    let standing = raise(unasked("channel.member.add", Some(connection))).await;
+    let unnamed = raise(unasked("channel.member.add", None)).await;
+    let unknown = raise(unasked("channel.member.add", Some(Uuid::new_v4()))).await;
+    let sent = drain_room(&su, &pool, &room).await;
+    assert_eq!(
+        people_woken(&room, &sent, standing),
+        BTreeSet::from([Who::Owner]),
+        "the control: while it stands, who confirmed it is asked"
+    );
+    assert_eq!(people_woken(&room, &sent, unnamed), BTreeSet::new());
+    assert_eq!(people_woken(&room, &sent, unknown), BTreeSet::new());
+
+    sqlx::query("UPDATE token SET revoked_at = now() WHERE hosted_connection_id = $1")
+        .bind(connection)
+        .execute(&su)
+        .await
+        .expect("end the connection");
+    let ended = raise(unasked("channel.member.add", Some(connection))).await;
+    let sent = drain_room(&su, &pool, &room).await;
+    assert_eq!(people_woken(&room, &sent, ended), BTreeSet::new());
+}
+
 /// **ADR-0204 D7, the category.** The lock screen decides an approval behind Face
 /// ID (`momo.approval`) except where a banner cannot do the job: an action that
 /// mints a value shown once, a spawn that asks which machine, the login handoff and
@@ -2888,7 +3026,8 @@ async fn an_approval_that_must_be_opened_is_the_open_category_and_the_rest_are_i
     let room = seed_approval_room(&su).await;
     let pool = momo_notifier_pool().await;
 
-    let cards = cards(&room);
+    let connection = seed_standing_connection(&su, &room).await;
+    let cards = cards(&room, connection);
     // The function the decision route calls (#3977: `via=push_action` on an approval that
     // is `Open` is refused) reads the WHOLE payload; the push reads the routing
     // projection of it. A card they disagree on is a banner button the route then
@@ -2936,7 +3075,12 @@ async fn an_approval_that_must_be_opened_is_the_open_category_and_the_rest_are_i
             .iter()
             .filter(|dispatch| dispatch.message_id == message.to_string())
             .collect();
-        assert!(!hits.is_empty(), "{}: somebody is woken", card.label);
+        assert_eq!(
+            hits.is_empty(),
+            card.audience.is_empty(),
+            "{}: somebody is woken, unless nobody may approve it",
+            card.label
+        );
         for hit in hits {
             assert_eq!(hit.category, card.category, "{}", card.label);
             assert_eq!(

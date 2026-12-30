@@ -1493,8 +1493,9 @@ async fn a_change_of_standing_and_an_invite_never_pass_each_other() {
         };
         let (approved, removed) = tokio::join!(w.approve(&approver, &card), remove);
         assert!((200..300).contains(&removed.0), "{turn}: {removed:?}");
+        // Removed before the answer was written: the card is not theirs to see any more, so it is not there for them.
         assert!(
-            [200, 401, 403].contains(&approved.0),
+            [200, 401, 403, 404].contains(&approved.0),
             "{turn}: {approved:?}"
         );
         let open = format!(

@@ -21,6 +21,10 @@
 //! **static** Hangul phrases written here (`소개 바꾸기` + 를), never a value; a test walks every
 //! phrase and fails on a hedge.
 //!
+//! One question names its agent in the sentence, as a person would ask it: 「코메토를 들여도
+//! 될까요?」 ([`dm_admission_request_body`]) — and only for a name whose last letter settles the
+//! particle. Any other name keeps the frame.
+//!
 //! ## What may be quoted
 //!
 //! What a person decides on a banner, when it is short and plain: a channel's name, the app being
@@ -51,7 +55,7 @@ use crate::actions::{
     ACTION_TYPE_WORKSPACE_ACTION,
 };
 use crate::hosted_notice::inert_display_name;
-use crate::korean::{particle_for, ParticlePair};
+use crate::korean::{attach_particle, has_final_consonant, particle_for, ParticlePair};
 use crate::tools::ACTION_TYPE_TOOL_CALL;
 
 /// Between the sentence and what follows it.
@@ -272,9 +276,16 @@ pub fn in_place_grant_request_body() -> String {
     question_body(IN_PLACE_GRANT_QUESTION, None, false)
 }
 
-/// The `body` of a DM admission card: 「에이전트를 이 대화에 들여도 될까요? · 「코메토」」.
+/// The `body` of a DM admission card, which is also its push: 「코메토를 들여도 될까요?」 (#8126), and
+/// 「에이전트를 이 대화에 들여도 될까요? · 「Hermes」」 for a name that does not settle the particle.
 pub fn dm_admission_request_body(agent_display_name: &str) -> String {
-    question_body(DM_ADMISSION_QUESTION, Some(agent_display_name), false)
+    match quotable_value(agent_display_name) {
+        Some(name) if has_final_consonant(&name).is_some() => {
+            let named = attach_particle(&name, ParticlePair::Object);
+            format!("{named} 들여도 될까요?")
+        }
+        _ => question_body(DM_ADMISSION_QUESTION, Some(agent_display_name), false),
+    }
 }
 
 /// The `body` of a workspace action's approval card, from the action and the arguments the
@@ -817,10 +828,14 @@ mod tests {
             in_place_grant_request_body(),
             "이 채널에서 읽고 쓰게 해도 될까요?"
         );
-        assert_eq!(
-            dm_admission_request_body("코메토"),
-            "에이전트를 이 대화에 들여도 될까요? · 「코메토」"
-        );
+        // The admission names its agent in the sentence when the name settles the particle.
+        for (name, asked) in [
+            ("코메토", "코메토를 들여도 될까요?"),
+            ("김인턴", "김인턴을 들여도 될까요?"),
+            ("Hermes", "에이전트를 이 대화에 들여도 될까요? · 「Hermes」"),
+        ] {
+            assert_eq!(dm_admission_request_body(name), asked);
+        }
         // The agent's name is a person's choice of words: it is made inert before it is quoted, so
         // a name that spells a markdown link cannot become one in a sentence the server wrote.
         let evil = dm_admission_request_body("[x](https://evil.example)");
@@ -836,6 +851,7 @@ mod tests {
             spawn_request_body("claude"),
             in_place_grant_request_body(),
             dm_admission_request_body("Hermes"),
+            dm_admission_request_body("코메토"),
             GENERIC_QUESTION.to_string(),
         ] {
             assert_clean("card kind", &body);

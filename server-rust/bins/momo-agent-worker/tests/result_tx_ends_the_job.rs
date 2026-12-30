@@ -94,10 +94,10 @@ const RESULTS: [Result_; 15] = [
         open: &[],
         needs: &[],
     },
-    // …and that it has nothing to say
+    // …and that it has nothing to say, or that nobody asked it to
     Result_ {
         file: "team_ai/quiet.rs",
-        function: "team_ai_stay_quiet",
+        function: "end_quietly",
         open: &[],
         needs: &[],
     },
@@ -157,7 +157,7 @@ const RESULTS: [Result_; 15] = [
 ];
 
 /// Functions that end a run, raise a card or put a job in line and are no turn's result, and why.
-const BESIDE: [(&str, &str, &str); 8] = [
+const BESIDE: [(&str, &str, &str); 9] = [
     (
         "lib.rs",
         "close_ineligible_resume_run_in_tx",
@@ -182,6 +182,11 @@ const BESIDE: [(&str, &str, &str); 8] = [
         "a2a.rs",
         "route_a2a_mentions_with_shared_runner_in_tx",
         "the jobs of other agents' runs; part of commit_turn",
+    ),
+    (
+        "team_ai/listen.rs",
+        "give_it_a_turn",
+        "the job of a turn that nobody called for, made by a loop that holds no job itself",
     ),
     (
         "partial.rs",

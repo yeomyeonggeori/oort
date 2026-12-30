@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-notifier"
 edition.workspace = true
 version.workspace = true
@@ -84,3 +85,12 @@ sqlx.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "momo_notifier_integration"
+path = "integration.rs"
+
+# This suite changes cluster-wide role passwords and runs last.
+[[test]]
+name = "prod_role_conformance_pg"
+path = "tests/prod_role_conformance_pg.rs"

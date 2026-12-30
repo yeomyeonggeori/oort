@@ -148,6 +148,7 @@ use super::invited_requests::{self, Joined};
 use crate::error::ApiError;
 
 mod follow;
+mod listen;
 
 /// `audit_log.detail.schema` shared by all three mention outcomes (Swift
 /// `mentionDiagnosticDetail` :2767).
@@ -222,6 +223,8 @@ pub(crate) struct MentionSend<'a> {
     /// of an agent's. Only such a message goes on from an agent's answer without calling it ([`follow`]): what a
     /// schedule, a developer's key or the server sends in a person's name could answer every answer, and never stop.
     pub typed_now: bool,
+    /// Chosen speaker and whether the environment supplies a model (ADR-0217 증보 3).
+    pub dm_listen: Option<(Uuid, bool)>,
 }
 
 impl MentionSend<'_> {
@@ -233,6 +236,13 @@ impl MentionSend<'_> {
             requested_by_member_id: None,
         }
     }
+}
+
+/// One agent that a message named and that is not told of it, for its sender alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NotDelivered {
+    pub agent_member_id: Uuid,
+    pub why: super::dm_agents::HeldBack,
 }
 
 /// One agent that got a run out of this message.
@@ -256,11 +266,15 @@ pub(crate) struct QueuedMention {
 /// surfaces as a 400 and the send rolls back with it. Delivering the message
 /// under a different model would be a silent substitution of the one decision
 /// the caller made explicitly.
+///
+/// `not_delivered` is told of the agents that this message named and that people of the DM are still asked about, or are not
+/// asked about any more today (ADR-0217 증보 2, #8126).
 pub(crate) async fn route_agent_mentions_in_tx(
     conn: &mut PgConnection,
     send: MentionSend<'_>,
+    not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
-    route_to_in_tx(conn, send, None, false).await
+    route_to_in_tx(conn, send, None, false, not_delivered).await
 }
 
 /// [`route_agent_mentions_in_tx`], for the agent `only` when it is given: a message that goes its way again
@@ -271,13 +285,15 @@ pub(crate) async fn route_to_in_tx(
     send: MentionSend<'_>,
     only: Option<Uuid>,
     said_to_it: bool,
+    not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
     let mut candidates =
         load_mention_candidates_in_tx(&mut *conn, send.workspace_id, send.channel_id).await?;
     candidates.retain(|candidate| only.is_none_or(|agent| candidate.member_id == agent));
     // A workspace with no agents has nothing either path could address, so it
     // does not pay for the channel read below.
-    if candidates.is_empty() {
+    if candidates.is_empty() || send.body.is_empty() {
+        listen::mark_in_tx(conn, &send, &candidates, None).await?;
         return Ok(Ok(Vec::new()));
     }
 
@@ -330,12 +346,16 @@ pub(crate) async fn route_to_in_tx(
         let followed =
             follow::follow_up_in_tx(&mut *conn, &send, &candidates, &audience, said_to_it).await?;
         let called_only = match followed {
-            Ok(follow::FollowUp::Judged(woken)) => return Ok(Ok(woken.into_iter().collect())),
+            Ok(follow::FollowUp::Judged(woken)) => {
+                listen::mark_in_tx(conn, &send, &candidates, None).await?;
+                return Ok(Ok(woken.into_iter().collect()));
+            }
             Ok(follow::FollowUp::SaidToNobody { called_only }) => called_only,
             Err(invalid) => return Ok(Err(invalid)),
         };
         let mut candidates = candidates;
         candidates.retain(|agent| !called_only.contains(&agent.member_id));
+        listen::mark_in_tx(conn, &send, &candidates, Some(&audience)).await?;
         // ADR-0162 증보 5 W1 (#3851): nobody was addressed — neither named nor by
         // the DM rule — so this is the only exit where a plain thread reply may
         // wake the agent that opened the thread.
@@ -344,6 +364,7 @@ pub(crate) async fn route_to_in_tx(
         queued.extend(woken);
         return Ok(Ok(queued));
     }
+    listen::mark_in_tx(conn, &send, &candidates, None).await?;
 
     let trigger = MentionTrigger {
         workspace_id: send.workspace_id,
@@ -379,6 +400,7 @@ pub(crate) async fn route_to_in_tx(
             continue;
         }
         if in_dm && !agent.is_channel_member && *addressing == Addressing::Mention {
+            super::dm_agents::clear_dead_requests_in_tx(conn, &send).await?;
             let mut proposed = agent.clone();
             proposed.is_channel_member = true;
             proposed.hosted_channel_approved = true;
@@ -408,8 +430,18 @@ pub(crate) async fn route_to_in_tx(
                     }
                     return Ok(Err(ApiError::bad_request(invalid.to_string())));
                 }
-                if super::dm_agents::propose_in_tx(conn, &send, agent).await? {
-                    continue;
+                match super::dm_agents::propose_in_tx(conn, &send, agent).await? {
+                    super::dm_agents::Proposed::No => {}
+                    super::dm_agents::Proposed::Asked => continue,
+                    super::dm_agents::Proposed::HeldBack(why) => {
+                        let reason = why.skip_reason();
+                        skip(&mut *conn, &send, &trigger, agent, *addressing, reason).await?;
+                        not_delivered.push(NotDelivered {
+                            agent_member_id: agent.member_id,
+                            why,
+                        });
+                        continue;
+                    }
                 }
             }
         }
@@ -1273,6 +1305,7 @@ pub(crate) async fn enqueue_signal_turn_in_tx(
         routing: None,
         called_from_app: false,
         typed_now: false,
+        dm_listen: None,
     };
     if !signal_agent_allowed(agent) {
         return Ok(None);
@@ -3643,6 +3676,7 @@ fn admission_send<'a>(
         routing: None,
         called_from_app: false,
         typed_now: false,
+        dm_listen: None,
     }
 }
 
@@ -4256,6 +4290,7 @@ mod tests {
             inplace_grant_enabled: false,
             called_from_app: false,
             typed_now: false,
+            dm_listen: None,
         }
     }
 
@@ -4912,6 +4947,7 @@ mod tests {
             routing: None,
             called_from_app: false,
             typed_now: false,
+            dm_listen: None,
         };
         let allows = |agent: &MentionCandidate, author: Uuid| {
             let send = make_send(author);

@@ -4,6 +4,10 @@
 //! `agent_events_hosts_e2e_pg`): an active hosted connection — the OAuth arm or the static arm —
 //! seeded row by row, the real router, and a JSON-RPC caller that speaks either era.
 
+#[path = "signing.rs"]
+mod signing;
+pub use signing::SECRET;
+
 use std::net::SocketAddr;
 
 use momo_db::sqlx;
@@ -20,7 +24,6 @@ pub const LEGACY_VERSION: &str = "2025-11-25";
 pub const PATH: &str = "/v1/mcp/agent-port";
 pub const RECEIVER_HOST: &str = "receiver.example.com";
 pub const CALLBACK: &str = "https://receiver.example.com/oort/events";
-pub const SECRET: &str = "whsec_BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 pub const EVENT_NAME: &str = "oort.work_waiting";
 pub const ISSUER: &str = "https://oort.events-conformance.test";
 const CONSENT_URL: &str = "https://app.oort.events-conformance.test/oauth/consent";
@@ -763,7 +766,7 @@ pub fn subscribe_params(url: &str) -> Value {
     json!({
         "name": EVENT_NAME,
         "arguments": {},
-        "delivery": {"mode": "webhook", "url": url, "secret": SECRET}
+        "delivery": {"mode": "webhook", "url": url, "secret": SECRET.as_str()}
     })
 }
 

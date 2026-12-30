@@ -16,6 +16,10 @@
 //! | `i1_the_choice_fields_are_judged_against_the_card_before_anything_is_read` | approving without the list, with the single field, with both, a rejection with the list, an empty list, a repeated draft and a 41st each answer their 400 and spend nothing | the presence matrix or the strict parse changes |
 //! | `i2_the_decision_resolver_proves_the_owner_with_its_own_predicates` | the set another approval, a `staging` set, another agent, another requester, another room each alone refuse at the decision's resolver; the card itself resolves | one predicate of `resolve_set_owner_in_tx` goes |
 //! | `i2_a_deleted_trigger_or_a_requester_who_left_does_not_stop_a_set_without_a_face` | the documented decision: the decision does not look at the trigger message or the requester's place in the room for a set nobody's face is on; a set with the requester's face is closed by the room's own gates | the decision starts judging them |
+//!
+//! Every approving press here is also held to the `canDecide` its person had just read (#8126).
+mod common;
+
 use momo_agent::actions;
 use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx::{
@@ -606,6 +610,15 @@ async fn decide(
     for (key, value) in extra.as_object().into_iter().flatten() {
         body[key] = value.clone();
     }
+    let told = common::before_press(&w.http, &w.base, t.ws, token, approval).await;
+    let (status, answer) = submit(w, t, token, approval, body).await;
+    if approve {
+        common::assert_as_told(approval, told, status, &answer).await;
+    }
+    (status, answer)
+}
+
+async fn submit(w: &World, t: Tenant, token: &str, approval: Uuid, body: Value) -> (u16, Value) {
     let response = w
         .http
         .post(format!(
@@ -618,7 +631,8 @@ async fn decide(
         .await
         .expect("the decision answers");
     let status = response.status().as_u16();
-    (status, response.json().await.unwrap_or(Value::Null))
+    let answer = response.json().await.unwrap_or(Value::Null);
+    (status, answer)
 }
 
 // ---------------------------------------------------------------------------
@@ -1261,15 +1275,15 @@ async fn a12_a_failure_after_the_first_write_rolls_the_whole_decision_back() {
     .execute(&w.su)
     .await
     .unwrap();
-    let (status, body) = decide(
+    let (status, body) = submit(
         &w,
         t,
         &token,
         c.approval,
-        true,
-        Uuid::new_v4(),
-        Some(json!(list.clone())),
-        json!({}),
+        json!({
+            "approvalId":c.approval,"approve":true,"clientDecisionId":Uuid::new_v4(),
+            "expressionChoices":list.clone()
+        }),
     )
     .await;
     assert_eq!(status, 500, "a fault, not a receipt: {body}");
@@ -1930,7 +1944,7 @@ async fn a16_only_the_face_decides_a_set_with_a_face_and_the_policy_is_read_now(
     for (who, person, expect) in [
         ("a member of the room who is not the face", t.bob, 403),
         ("a guest of the room", t.gina, 403),
-        ("a member outside the room", t.carol, 403),
+        ("a member outside the room", t.carol, 404),
     ] {
         let token = login(&w, t, person).await;
         let (status, receipt) = decide(
@@ -1946,7 +1960,12 @@ async fn a16_only_the_face_decides_a_set_with_a_face_and_the_policy_is_read_now(
         .await;
         assert_eq!(status, expect, "{who}: {receipt}");
         assert!(
-            ["role_required", "forbidden"].contains(&receipt["status"].as_str().unwrap_or("")),
+            receipt["status"]
+                == if expect == 404 {
+                    "not_found"
+                } else {
+                    "role_required"
+                },
             "{who}: {receipt}"
         );
         assert_unspent(&w, t, &c, version, who).await;
@@ -2592,7 +2611,17 @@ async fn i2_a_deleted_trigger_or_a_requester_who_left_does_not_stop_a_set_withou
             json!({}),
         )
         .await;
-        assert!(matches!(status, 403 | 409), "{who}: {status} {receipt}");
+        let expected = if person == t2.alice {
+            (404, Some("not_found"))
+        } else {
+            // The card is visible, but its named subject is no longer in the room.
+            (409, Some("action_args_invalid"))
+        };
+        assert_eq!(
+            (status, receipt["status"].as_str()),
+            expected,
+            "{who}: {receipt}"
+        );
         assert_unspent(&w, t2, &c2, version, who).await;
     }
 

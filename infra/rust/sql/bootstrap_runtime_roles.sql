@@ -4996,6 +4996,97 @@ BEGIN
 END $$;
 -- END dm-agent-answer-mode-lockdown
 
+DO $$
+BEGIN
+  IF to_regprocedure('public.dm_listen_has_model(uuid,boolean)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION public.dm_listen_has_model(uuid, boolean) TO momo_app;
+  END IF;
+END
+$$;
+
+-- BEGIN dm-speaker-lockdown (#8097; ADR-0217 증보 3). Identical in 348_dm_listen.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. Which agent answers in a conversation without being
+-- called is said by a person who sits in it, through the api: momo_app reads it, writes it and changes it (SELECT, INSERT,
+-- UPDATE). momo_worker only reads it (SELECT). Nobody deletes a row (the cascades that clear one run as the table
+-- owner), and nobody else holds anything, PUBLIC included. Idempotent and order-proof (a pass before the table or the roles
+-- exist finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text := 'dm_speaker';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN r = 'momo_worker' THEN ARRAY['SELECT']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END dm-speaker-lockdown
+
+-- BEGIN dm-listen-due-lockdown (#8097; ADR-0217 증보 3). Identical in 348_dm_listen.sql, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. That a conversation has something to be asked
+-- about is written in the transaction of the message that says so: momo_app adds the row and moves its time (SELECT, INSERT,
+-- UPDATE). momo_worker takes the row when it is time: it locks it (UPDATE is what FOR UPDATE asks for) and deletes it
+-- (SELECT, UPDATE, DELETE), and makes none. Nobody else holds anything, PUBLIC included. Idempotent and order-proof (a pass
+-- before the table or the roles exist finishes what it can, the pass after lands the rest), and it fails loudly if the
+-- result is not what is written here.
+DO $$
+DECLARE
+  t text := 'dm_listen_due';
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  IF to_regclass('public.' || t) IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+  FOREACH r IN ARRAY ARRAY[
+    'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+    'momo_memory', 'momo_key_ledger_worker', 'momo_workspace_key_worker', 'momo_github_signal_pr_worker'
+  ] LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    allowed := CASE
+      WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+      WHEN r = 'momo_worker' THEN ARRAY['SELECT', 'UPDATE', 'DELETE']
+      ELSE ARRAY[]::text[]
+    END;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+    IF cardinality(allowed) > 0 THEN
+      EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+    END IF;
+    FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+      IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+        RAISE EXCEPTION 'role % must % % on %',
+          r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END dm-listen-due-lockdown
+
 -- BEGIN member-block-lockdown (#8175; ADR-0241 section 5). Identical in 340_member_block.sql, bootstrap_roles.sql and
 -- bootstrap_runtime_roles.sql; tests compare the text between the markers. Who keeps away from whom is told to nobody but the
 -- person who said so, and the BYPASSRLS roles skip RLS, so what each of the ten runtime roles may do is written here in full.

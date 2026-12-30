@@ -4,7 +4,7 @@
 //! Runs against an isolated `pgvector/pg18` database (`DATABASE_URL`), exercising real
 //! HTTP routes (`DELETE /v1/workspaces/{ws}/channels/{ch}/members/me`,
 //! `POST /v1/workspaces/{ws}/dms/groups`, `PATCH /v1/workspaces/{ws}/dms/{ch}`,
-//! `DELETE /v1/workspaces/{ws}/dms/{ch}/agents/{agent}`,
+//! `DELETE /v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}`,
 //! `POST /v1/workspaces/{ws}/approvals/{id}/decision`,
 //! `POST /v1/workspaces/{ws}/channels/{ch}/messages`,
 //! `GET /v1/workspaces/{ws}/channels/{ch}/messages`,
@@ -93,6 +93,7 @@ impl World {
             DEFAULT_REALTIME_URL.to_string(),
         )
         .with_group_dm_enabled(true)
+        .with_team_agent_archive_enabled(true)
         .with_drive(archive)
         .with_realtime(RealtimeSettings {
             cent_token_hmac: Some(CENT_SIGNING.to_string()),
@@ -812,6 +813,25 @@ async fn group_dm_leave_allows_group_refuses_1to1_keeps_dm_key_and_clears_only_o
         "remove seated agent after human left: {rem_body}"
     );
     assert_eq!(rem_body["removed"], json!(true));
+
+    // The two remaining people are notified by the same transaction that ended the seat.
+    let recipients: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT o.partition_key FROM membership ms \
+           JOIN outbox o ON o.workspace_id = ms.workspace_id AND o.xmin = ms.xmin \
+          WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.member_id = $3 \
+            AND ms.left_at IS NOT NULL AND o.payload #>> '{data,type}' = 'dm.members.changed' \
+            AND o.payload #>> '{data,payload,channel_id}' = upper(ms.channel_id::text) \
+          ORDER BY o.partition_key",
+    )
+    .bind(ws)
+    .bind(ch_adm)
+    .bind(bot)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    let mut remaining = [alice.id, bob.id];
+    remaining.sort();
+    assert_eq!(recipients, remaining);
 
     // D9 ⑥: removed agent attempting direct SQL INSERT INTO message as `momo_app` is blocked by 156/203 guard (42501).
     let write_err = with_tenant_tx(&w.app, ws, move |conn| {
@@ -1618,7 +1638,7 @@ async fn group_dm_permissions_non_participant_admin_404_and_workspace_removal_ex
     let (st_rm_ag, _) = w
         .req(
             Method::DELETE,
-            &format!("/v1/workspaces/{ws}/dms/{ch}/agents/{bot}"),
+            &format!("/v1/workspaces/{ws}/channels/{ch}/dm-agents/{bot}"),
             &admin_outsider.token,
             None,
         )
@@ -2227,4 +2247,297 @@ async fn every_way_out_queues_the_release_of_the_open_subscriptions() {
         .map(|(member, disconnect, _)| (member, disconnect))
         .collect();
     assert_eq!(who, [(bob.id, false), (bot, false), (carol.id, true)]);
+}
+
+// ADR-0124: compare the full set of personal publications, including duplicates.
+// Read across tenants so a row written under another workspace also fails.
+async fn member_changes(w: &World, ws: Uuid, room: Uuid, expected: &[Uuid]) {
+    let rows: Vec<(Uuid, Uuid, Value)> = sqlx::query_as(
+        "SELECT workspace_id, partition_key, payload FROM outbox \
+          WHERE kind = 'broadcast' AND method = 'publish' \
+            AND payload #>> '{data,type}' = 'dm.members.changed' \
+            AND (workspace_id = $1 OR payload::text ILIKE '%' || $2::text || '%') \
+          ORDER BY partition_key",
+    )
+    .bind(ws)
+    .bind(room.to_string())
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    let mut recipients = expected.to_vec();
+    recipients.sort();
+    assert_eq!(rows.iter().map(|row| row.1).collect::<Vec<_>>(), recipients);
+    let mut keys = BTreeSet::new();
+    for (workspace, member, frame) in rows {
+        assert_eq!(workspace, ws);
+        assert_eq!(frame["channel"], momo_messaging::read_state_channel(member));
+        assert_eq!(
+            frame["data"],
+            json!({
+                "type": "dm.members.changed",
+                "payload": {"channel_id": room.to_string().to_uppercase()},
+            })
+        );
+        assert!(keys.insert(frame["idempotency_key"].as_str().unwrap().to_owned()));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18"]
+async fn member_signal_group_creation_and_leave_use_the_final_seats_once() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("dm-members").await;
+    let owner = w.human(ws, "owner", "개설자").await;
+    let peer = w.human(ws, "member", "참여자").await;
+    let leaving = w.human(ws, "member", "퇴장").await;
+    let paused = w.human(ws, "member", "정지").await;
+    let _outside = w.human(ws, "admin", "관리자").await;
+    let other = w.workspace("dm-other").await;
+    let _foreign = w.human(other, "owner", "다른 공간").await;
+    let ids = [peer.id, leaving.id, paused.id];
+    let (code, group) = w.create_group_dm(ws, &owner, &ids, None, "members").await;
+    assert_eq!(code, 201, "{group}");
+    let room = Uuid::parse_str(group["channel"]["id"].as_str().unwrap()).unwrap();
+    let mut expected = vec![owner.id, peer.id, leaving.id, paused.id];
+    member_changes(&w, ws, room, &expected).await;
+    assert_eq!(
+        w.create_group_dm(ws, &owner, &ids, None, "members").await.0,
+        200
+    );
+    // A guest keeps an existing seat. Suspension also keeps it, but stops delivery.
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(peer.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let (code, body) = w
+        .req(
+            Method::POST,
+            &format!("/v1/workspaces/{ws}/members/{}/suspend", paused.id),
+            &owner.token,
+            None,
+        )
+        .await;
+    assert_eq!(code, 200, "{body}");
+    member_changes(&w, ws, room, &expected).await;
+    assert_eq!(w.leave_channel(ws, room, &leaving).await.0, 200);
+    expected.extend([owner.id, peer.id]);
+    member_changes(&w, ws, room, &expected).await;
+    assert_eq!(w.leave_channel(ws, room, &leaving).await.0, 404);
+    member_changes(&w, ws, room, &expected).await;
+    let (code, body) = w
+        .req(
+            Method::DELETE,
+            &format!("/v1/workspaces/{ws}/members/{}", peer.id),
+            &owner.token,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(code, 200, "{body}");
+    expected.push(owner.id);
+    member_changes(&w, ws, room, &expected).await;
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18"]
+async fn member_signal_only_on_final_approval_and_actual_agent_removal() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("dm-agents").await;
+    let owner = w.human(ws, "owner", "개설자").await;
+    let first = w.human(ws, "member", "첫 참여자").await;
+    let last = w.human(ws, "member", "끝 참여자").await;
+    let (agent, _) = w.seed_managed_agent(ws, owner.id, "도우미").await;
+    let (code, group) = w
+        .create_group_dm(ws, &owner, &[first.id, last.id, agent], None, "admit")
+        .await;
+    assert_eq!(code, 201, "{group}");
+    let room = Uuid::parse_str(group["channel"]["id"].as_str().unwrap()).unwrap();
+    let request =
+        Uuid::parse_str(group["agentRequests"][0]["admissionId"].as_str().unwrap()).unwrap();
+    let people = [owner.id, first.id, last.id];
+    let mut expected = people.to_vec();
+    for voter in [&first, &last] {
+        let card = w.approval_for_target(ws, request, voter.id).await;
+        let path = format!("/v1/workspaces/{ws}/approvals/{card}/decision");
+        let vote = json!({"approvalId":card, "approve":true, "clientDecisionId":Uuid::new_v4()});
+        let (code, body) = w
+            .req(Method::POST, &path, &voter.token, Some(vote.clone()))
+            .await;
+        assert_eq!(code, 200, "{body}");
+        if voter.id == last.id {
+            expected.extend(people);
+        }
+        member_changes(&w, ws, room, &expected).await;
+        assert_eq!(
+            w.req(Method::POST, &path, &voter.token, Some(vote)).await.0,
+            200
+        );
+        member_changes(&w, ws, room, &expected).await;
+    }
+    assert_eq!(w.leave_channel(ws, room, &first).await.0, 200);
+    expected.extend([owner.id, last.id]);
+    member_changes(&w, ws, room, &expected).await;
+    let path = format!("/v1/workspaces/{ws}/channels/{room}/dm-agents/{agent}");
+    assert_eq!(
+        w.req(Method::DELETE, &path, &owner.token, None).await.0,
+        200
+    );
+    expected.extend([owner.id, last.id]);
+    member_changes(&w, ws, room, &expected).await;
+    assert_eq!(
+        w.req(Method::DELETE, &path, &owner.token, None).await.0,
+        404
+    );
+    member_changes(&w, ws, room, &expected).await;
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18"]
+async fn member_signal_pair_open_retry_history_floor_and_workspace_departure() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("dm-pair").await;
+    let owner = w.human(ws, "owner", "개설자").await;
+    let peer = w.human(ws, "member", "참여자").await;
+    let path = format!("/v1/workspaces/{ws}/dms");
+    let body = json!({"memberId": peer.id});
+    let (code, dm) = w
+        .req(Method::POST, &path, &owner.token, Some(body.clone()))
+        .await;
+    assert_eq!(code, 201, "{dm}");
+    let room = Uuid::parse_str(dm["channel"]["id"].as_str().unwrap()).unwrap();
+    member_changes(&w, ws, room, &[owner.id, peer.id]).await;
+    assert_eq!(
+        w.req(Method::POST, &path, &owner.token, Some(body)).await.0,
+        200
+    );
+    w.send_text(ws, room, &owner, "확인").await;
+    let (code, reply) = w
+        .req(
+            Method::PUT,
+            &format!("/v1/workspaces/{ws}/channels/{room}/dm-leave"),
+            &peer.token,
+            Some(json!({"seenSeq":1})),
+        )
+        .await;
+    assert_eq!(code, 204, "{reply}");
+    member_changes(&w, ws, room, &[owner.id, peer.id]).await;
+    let (code, reply) = w
+        .req(
+            Method::DELETE,
+            &format!("/v1/workspaces/{ws}/members/me"),
+            &peer.token,
+            None,
+        )
+        .await;
+    assert_eq!(code, 200, "{reply}");
+    member_changes(&w, ws, room, &[owner.id, peer.id, owner.id]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18"]
+async fn member_signal_follows_seats_through_agent_lifecycle() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("dm-lifecycle").await;
+    let owner = w.human(ws, "owner", "개설자").await;
+    let peer = w.human(ws, "member", "참여자").await;
+    let (managed, _) = w.seed_managed_agent(ws, owner.id, "팀 도우미").await;
+    let (external, _, connection) = w.seed_hosted_agent(ws, owner.id, "외부 도우미").await;
+    let (code, group) = w
+        .create_group_dm(ws, &owner, &[peer.id, managed, external], None, "lifecycle")
+        .await;
+    assert_eq!(code, 201, "{group}");
+    let room = Uuid::parse_str(group["channel"]["id"].as_str().unwrap()).unwrap();
+    let mut expected = vec![owner.id, peer.id];
+    for request in group["agentRequests"].as_array().unwrap() {
+        let id = Uuid::parse_str(request["admissionId"].as_str().unwrap()).unwrap();
+        let card = w.approval_for_target(ws, id, peer.id).await;
+        let (code, reply) = w.decide(ws, card, &peer, true).await;
+        assert_eq!(code, 200, "{reply}");
+        expected.extend([owner.id, peer.id]);
+    }
+    assert_eq!(expected.len(), 6);
+    member_changes(&w, ws, room, &expected).await;
+    for path in [
+        format!("members/{managed}/suspend"),
+        format!("members/{managed}/reinstate"),
+        format!("agents/{managed}/archive"),
+        format!("hosted-agent-connections/{connection}/disconnect"),
+    ] {
+        let (code, reply) = w
+            .req(
+                Method::POST,
+                &format!("/v1/workspaces/{ws}/{path}"),
+                &owner.token,
+                None,
+            )
+            .await;
+        assert_eq!(code, 200, "{path}: {reply}");
+        let seats: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM membership \
+              WHERE workspace_id = $1 AND channel_id = $2 AND left_at IS NULL",
+        )
+        .bind(ws)
+        .bind(room)
+        .fetch_one(&w.su)
+        .await
+        .unwrap();
+        assert_eq!(seats, 4, "{path}");
+        member_changes(&w, ws, room, &expected).await;
+    }
+    // An actual workspace removal does drop a seat, including an archived agent's.
+    let (code, reply) = w
+        .req(
+            Method::DELETE,
+            &format!("/v1/workspaces/{ws}/members/{managed}"),
+            &owner.token,
+            None,
+        )
+        .await;
+    assert_eq!(code, 200, "{reply}");
+    expected.extend([owner.id, peer.id]);
+    member_changes(&w, ws, room, &expected).await;
+}
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18"]
+async fn member_signal_rolls_back_with_the_seats() {
+    let _guard = test_lock().await;
+    let w = World::boot().await;
+    let ws = w.workspace("dm-rollback").await;
+    let opener = w.human(ws, "owner", "개설자").await;
+    let peer = w.human(ws, "member", "참여자").await;
+    let room = with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query("SAVEPOINT before_open")
+                .execute(&mut *conn)
+                .await?;
+            let momo_messaging::dm::OpenedDirectMessage::Opened { channel, .. } =
+                momo_messaging::dm::open_direct_message_in_tx(conn, ws, opener.id, peer.id).await?
+            else {
+                panic!("expected a new DM")
+            };
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM outbox WHERE workspace_id = $1 \
+                  AND payload #>> '{data,type}' = 'dm.members.changed'",
+            )
+            .bind(ws)
+            .fetch_one(&mut *conn)
+            .await?;
+            assert_eq!(count, 2);
+            sqlx::query("ROLLBACK TO SAVEPOINT before_open")
+                .execute(&mut *conn)
+                .await?;
+            Ok(channel.id)
+        })
+    })
+    .await
+    .unwrap();
+    member_changes(&w, ws, room, &[]).await;
 }

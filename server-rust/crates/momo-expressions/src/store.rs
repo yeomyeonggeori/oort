@@ -53,24 +53,48 @@ pub async fn adder_allows_in_tx(
     member: Uuid,
     subject: Option<Uuid>,
 ) -> Result<bool, Error> {
+    Ok(adder_in_tx(conn, workspace, member)
+        .await?
+        .is_some_and(|adder| adder.allows(subject)))
+}
+
+/// What [`adder_allows`] is asked with about one person: a read that puts many cards to them reads it
+/// once ([`adder_in_tx`]).
+#[derive(Debug)]
+pub struct Adder {
+    id: Uuid,
+    member: Member,
+    policy: String,
+}
+
+impl Adder {
+    pub fn allows(&self, subject: Option<Uuid>) -> bool {
+        adder_allows(&self.policy, &self.member, subject, self.id)
+    }
+}
+
+/// The reading half of [`adder_allows_in_tx`]. `None` for a person who is not an active member.
+pub async fn adder_in_tx(
+    conn: &mut PgConnection,
+    workspace: Uuid,
+    member: Uuid,
+) -> Result<Option<Adder>, Error> {
     let row = sqlx::query("SELECT m.kind::text AS kind, wm.role::text AS role FROM member m JOIN workspace_membership wm ON (wm.workspace_id,wm.member_id) = (m.workspace_id,m.id) WHERE m.workspace_id=$1 AND m.id=$2 AND m.status='active' AND m.deleted_at IS NULL")
         .bind(workspace).bind(member).fetch_optional(&mut *conn).await?;
-    let Some(row) = row else { return Ok(false) };
+    let Some(row) = row else { return Ok(None) };
     let policy: Option<String> =
         sqlx::query_scalar("SELECT add_policy FROM expression_catalog WHERE workspace_id=$1")
             .bind(workspace)
             .fetch_optional(&mut *conn)
             .await?;
-    let who = Member {
-        human: row.try_get::<String, _>("kind")? == "human",
-        role: row.try_get("role")?,
-    };
-    Ok(adder_allows(
-        policy.as_deref().unwrap_or("members"),
-        &who,
-        subject,
-        member,
-    ))
+    Ok(Some(Adder {
+        id: member,
+        member: Member {
+            human: row.try_get::<String, _>("kind")? == "human",
+            role: row.try_get("role")?,
+        },
+        policy: policy.unwrap_or_else(|| "members".to_string()),
+    }))
 }
 
 pub async fn transaction<T: Send, F>(pool: &PgPool, actor: Actor, body: F) -> Result<T, Error>

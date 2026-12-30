@@ -122,6 +122,8 @@ struct RunFacts {
     agent_member_id: Uuid,
     channel_id: Uuid,
     status: String,
+    /// Nobody called for it: the agent found by itself that a line may be worth an answer (`momo_agent::dm_listen`).
+    unasked: bool,
 }
 
 async fn run_facts(
@@ -130,7 +132,8 @@ async fn run_facts(
     run_id: Uuid,
 ) -> Result<Option<RunFacts>, DbError> {
     let row = sqlx::query(
-        "SELECT trigger_message_id, agent_member_id, channel_id, status::text AS status \
+        "SELECT trigger_message_id, agent_member_id, channel_id, status::text AS status, \
+                COALESCE(input->>'addressing' = 'dm_listen', false) AS unasked \
            FROM agent_run WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace_id)
@@ -143,6 +146,7 @@ async fn run_facts(
         agent_member_id: row.try_get("agent_member_id")?,
         channel_id: row.try_get("channel_id")?,
         status: row.try_get("status")?,
+        unasked: row.try_get("unasked")?,
     }))
 }
 
@@ -431,7 +435,8 @@ async fn insert_if_allowed(
 /// The take was recorded in this transaction (L3): add the eye if the switch allows it, the
 /// message is the run's trigger and still there, the agent is in the channel, and this run has
 /// not used its [`MAX_EYE_ATTACHES_PER_RUN`] adds. An eye already there (another run of the same
-/// pair) is left and not counted.
+/// pair) is left and not counted. A line that nobody called an agent with gets none (ADR-0217 증보 3, #8097): it would say
+/// that the line was a call.
 pub async fn on_run_taken_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -443,7 +448,7 @@ pub async fn on_run_taken_in_tx(
             let Some(run) = run_facts(conn, workspace_id, run_id).await? else {
                 return Ok(outcome);
             };
-            let Some(message_id) = run.trigger_message_id else {
+            let Some(message_id) = run.trigger_message_id.filter(|_| !run.unasked) else {
                 return Ok(outcome);
             };
             if effective_mode_in_tx(conn, workspace_id, run.agent_member_id).await?

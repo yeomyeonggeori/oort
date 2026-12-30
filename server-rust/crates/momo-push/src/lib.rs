@@ -47,7 +47,7 @@ pub mod live_activity_dispatch;
 pub mod refine;
 pub mod system;
 
-pub use approvers::{may_approve_in_tx, ApprovalCard, CardAudience};
+pub use approvers::{may_approve_each_in_tx, may_approve_in_tx, ApprovalCard, CardAudience};
 pub use candidate::PushCandidate;
 pub use device::{
     invalidate_member_push_tokens_in_tx, invalidate_session_push_tokens_in_tx, list_devices,

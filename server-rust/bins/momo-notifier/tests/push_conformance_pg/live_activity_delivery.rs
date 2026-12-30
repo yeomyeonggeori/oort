@@ -1,5 +1,7 @@
 //! ADR-0204 LA-T9..T14. Same delivery code as the notifier, stopping at
 //! the signed relay boundary. No test clock sleeps, real separate DB roles.
+//! The database writes the times here and the app's clock reads most of them. The two are not one clock, so what is due is
+//! due by a second.
 use super::*;
 use momo_notifier::live_activity::ActivityDrain;
 use momo_push::{
@@ -318,7 +320,7 @@ async fn live_activity_invalid_unsupported_and_expired_never_restart() {
         }
     }
     let f = Fixture::seed().await;
-    f.change("UPDATE live_activity_registration SET selected_at=now()-interval '8 hours',expires_at=now() WHERE id=$1").await;
+    f.change("UPDATE live_activity_registration SET selected_at=now()-interval '8 hours 1 second',expires_at=now()-interval '1 second' WHERE id=$1").await;
     f.check().await;
     f.check().await;
     assert_eq!(f.calls().len(), 1);
@@ -372,7 +374,7 @@ async fn live_activity_two_pools_and_seven_day_cleanup() {
     f.check().await;
     assert_eq!(f.calls()[0]["event"], "end");
     f.closed("run_finished").await;
-    f.change("UPDATE live_activity_registration SET ended_at=now()-interval '7 days' WHERE id=$1")
+    f.change("UPDATE live_activity_registration SET ended_at=now()-interval '7 days 1 second' WHERE id=$1")
         .await;
     f.drain.reconcile(Uuid::new_v4()).await.unwrap();
     f.closed("run_finished").await;
@@ -387,7 +389,7 @@ async fn live_activity_two_pools_and_seven_day_cleanup() {
 
     let old = Fixture::seed().await;
     old.change(
-        "UPDATE live_activity_registration SET ended_at=now()-interval '5 minutes',
+        "UPDATE live_activity_registration SET ended_at=now()-interval '5 minutes 1 second',
                 end_reason='run_finished' WHERE id=$1",
     )
     .await;
@@ -456,7 +458,7 @@ async fn live_activity_missing_wake_rechecks_only_committed_changes_and_new_card
     assert_eq!(f.calls().len(), 1);
 
     f.change("UPDATE live_activity_registration SET selected_at=now()-interval '5 minutes',expires_at=now()+interval '475 minutes',
-              last_confirmed_at=now()-interval '4 minutes',last_dispatched_at=now()-interval '4 minutes',
+              last_confirmed_at=now()-interval '4 minutes 1 second',last_dispatched_at=now()-interval '4 minutes 1 second',
               delivery_check_at=now() WHERE id=$1").await;
     f.check().await;
     let heartbeat = &f.calls()[1];
@@ -485,8 +487,10 @@ async fn live_activity_missing_wake_rechecks_only_committed_changes_and_new_card
     f.reply(ActivityOutcome::Transient);
     f.check().await;
     assert_eq!(f.calls()[2]["priority"], 10);
-    f.change("UPDATE live_activity_registration SET retry_at=now() WHERE id=$1")
-        .await;
+    f.change(
+        "UPDATE live_activity_registration SET retry_at=now()-interval '1 second' WHERE id=$1",
+    )
+    .await;
     f.check().await;
     assert_eq!(f.calls()[3]["priority"], 10);
 }
@@ -507,7 +511,7 @@ async fn live_activity_replacement_discards_updates_and_expired_dismissals() {
         let disabled = ActivityDrain::new(f.reader.clone(), f.app.clone(), None, 1, 3);
         disabled.reconcile(f.ws).await.unwrap();
         if expired {
-            f.change("UPDATE live_activity_registration SET ended_at=now()-interval '5 minutes' WHERE id=$1").await;
+            f.change("UPDATE live_activity_registration SET ended_at=now()-interval '5 minutes 1 second' WHERE id=$1").await;
         }
         f.check().await;
         f.check().await;
@@ -537,7 +541,7 @@ async fn live_activity_disabled_sweep_scrubs_overdue_terminal_without_sending() 
               expires_at=now()+interval '474 minutes' WHERE id=$1 AND ended_at IS NULL",
     )
     .await;
-    sqlx::query("UPDATE agent_run SET finished_at=now()-interval '5 minutes' WHERE id=$1")
+    sqlx::query("UPDATE agent_run SET finished_at=now()-interval '5 minutes 1 second' WHERE id=$1")
         .bind(f.run)
         .execute(&f.su)
         .await

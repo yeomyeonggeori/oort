@@ -886,8 +886,19 @@ impl ChatProvider for OpenAiCompatProvider {
         endpoint: &ProviderEndpoint,
         request: &ChatRequest,
     ) -> Result<ChatCompletion, ProviderError> {
+        self.complete_streaming(endpoint, request, &DiscardDeltas)
+            .await
+    }
+
+    async fn complete_streaming(
+        &self,
+        endpoint: &ProviderEndpoint,
+        request: &ChatRequest,
+        sink: &dyn DeltaSink,
+    ) -> Result<ChatCompletion, ProviderError> {
+        // This wire sends one object, with a finish reason but no text deltas.
         let text = post_json(&self.client, endpoint, &chat_body(endpoint, request)).await?;
-        parse_completion(&text)
+        parse_completion_with_sink(&text, sink)
     }
 }
 
@@ -1234,16 +1245,10 @@ impl ChatProvider for WireRoutedProvider {
         sink: &dyn DeltaSink,
     ) -> Result<ChatCompletion, ProviderError> {
         self.precheck(endpoint, request).await?;
-        let target = self.target_provider(endpoint);
-        match endpoint.wire {
-            // `/chat/completions` is sent with `stream=false` here, so there is
-            // nothing to report slice by slice.
-            ProviderWire::ChatCompletions => target.complete(endpoint, request).await,
-            ProviderWire::Responses | ProviderWire::AnthropicMessages => {
-                target.complete_streaming(endpoint, request, sink).await
-            }
-        }
-        .map_err(|error| error.scrub(&endpoint.bearer))
+        self.target_provider(endpoint)
+            .complete_streaming(endpoint, request, sink)
+            .await
+            .map_err(|error| error.scrub(&endpoint.bearer))
     }
 
     /// Routed by the wire like every call, and **only** the wires [`wire_sees_images`] opens carry a
@@ -1294,6 +1299,13 @@ pub fn http_provider(
 /// Decode one non-streamed completion body. Split out from the HTTP call so the
 /// two Swift-parity rejections are testable without a server.
 pub fn parse_completion(body: &str) -> Result<ChatCompletion, ProviderError> {
+    parse_completion_with_sink(body, &DiscardDeltas)
+}
+
+fn parse_completion_with_sink(
+    body: &str,
+    sink: &dyn DeltaSink,
+) -> Result<ChatCompletion, ProviderError> {
     // The envelope check runs FIRST, exactly as Swift does (:257-261): a 200
     // carrying an error object is not a completion, and decoding it as one would
     // report an empty successful turn.
@@ -1315,6 +1327,9 @@ pub fn parse_completion(body: &str) -> Result<ChatCompletion, ProviderError> {
         .as_deref()
         .and_then(<[RawChoice]>::first)
         .ok_or_else(|| ProviderError::InvalidResponse("completion has no choices".to_string()))?;
+    if choice.finish_reason.as_deref() == Some("length") {
+        sink.stopped("length");
+    }
     let text = choice
         .message
         .as_ref()
@@ -1390,6 +1405,7 @@ struct RawCompletion {
 
 #[derive(Deserialize)]
 struct RawChoice {
+    finish_reason: Option<String>,
     message: Option<RawMessage>,
 }
 

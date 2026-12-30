@@ -356,7 +356,8 @@ impl World {
         .bind(run)
         .bind(channel)
         .bind(agent)
-        .bind(json!({"note": note}))
+        // The tool's name is what a person's list says of a call: the marker must be readable there.
+        .bind(json!({"tool_call": {"name": note, "arguments": "{}"}}))
         .execute(&self.su)
         .await
         .expect("seed approval");

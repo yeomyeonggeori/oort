@@ -46,6 +46,8 @@ pub(crate) mod attachment_bytes;
 pub mod attachment_media;
 pub mod attachments;
 pub mod auth_routes;
+/// ADR-0186 v6 R-f (#8126) — `canDecide`: may the person who is reading decide this approval?
+pub(crate) mod can_decide;
 /// ADR-0229 R23 · R24 (#7663) — in-channel agent access request cards, approval/decline, and admin notices.
 pub mod channel_access_requests;
 pub mod channels;
@@ -79,6 +81,7 @@ pub mod dm_agents;
 /// ADR-0177 증보 D7 / #4227 — `PUT|DELETE …/channels/{ch}/closure`: the member's own DM closure watermark.
 pub mod dm_closure;
 pub mod dm_leave;
+pub mod dm_speaker;
 pub mod dms;
 /// 휘발 신호 — the one route family with no Swift ancestor (ADR-0149).
 pub mod ephemeral;

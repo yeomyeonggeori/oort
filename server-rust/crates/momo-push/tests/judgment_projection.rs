@@ -26,7 +26,7 @@ const JUDGMENT: &str = include_str!("../src/judgment.rs");
 
 /// Every path of `approval.payload` the judgment statement may read, as the text that
 /// follows the column reference `a.payload`.
-const ALLOWED_READS: [&str; 9] = [
+const ALLOWED_READS: [&str; 11] = [
     "#>'{action,id}'",
     "#>'{action,pins}'",
     // Presence of one key, never its value — and only on an object, so that the answer
@@ -35,11 +35,16 @@ const ALLOWED_READS: [&str; 9] = [
     "#>'{action,args}') = 'object'",
     "#>'{action,args}', 'avatar')",
     "#>'{action,args}', 'displayName')",
+    // The catalog id an install names, checked against the catalog when the card was raised: who may
+    // install it is that app's own policy (`install_policy_allows`).
+    "#>'{action,args,pluginId}'",
     // Whether one word stands there, never what does: the audience of an invite that brings
     // an admin in is the owners (`momo_agent::proposes_admin_invite`).
     "#>>'{action,args,role}' = 'admin'",
     "#>'{tool_call,name}'",
     "->'execution'",
+    // An id: the connection an unasked card stands on, which must still stand.
+    "#>'{initiative,connection_id}'",
     "->'origin'",
 ];
 
