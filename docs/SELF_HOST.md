@@ -1088,6 +1088,13 @@ result, and the item's state follows its runs.
   not exactly `true` stays off) and `stack.work_item_follow` (how many runs the
   `api` gave up on after five tries; they block nothing else).
 
+## Running tools in projects (ADR-0250)
+
+`PROJECT_PANES_ENABLED` defaults to `false`. All inventory, stop and host routes return 404 while disabled.
+Apply migrations through 354 and reapply the runtime role file. Update all API replicas and workd. Check that `MOMO_PROJECTS_ENABLED=true` and keep the same `MOMO_INSTANCE_ID` for device signatures.
+Set `PROJECT_PANES_ENABLED=true` on all API replicas only after testing actual process exit on the desktop and confirming the same run on both screens.
+Offline commands are never queued. To disable, stop registration and polling in the app, wait 30 seconds and switch the feature off. Keep a server version that enforces personal project ownership.
+
 ## Stop · wipe
 
 The argument bundle from step 3 is long, so from here it is written as one

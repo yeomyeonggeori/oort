@@ -1476,6 +1476,11 @@ pub fn parse_projects_enabled(raw: Option<&str>) -> bool {
     matches!(raw.map(str::trim), Some("true"))
 }
 
+/// ADR-0250. Separate opt-in, with the same strict spelling as projects.
+pub fn project_panes_enabled_from_env() -> bool {
+    parse_projects_enabled(env("PROJECT_PANES_ENABLED").as_deref())
+}
+
 /// Read `MOMO_PROJECTS_ENABLED` at start-up.
 pub fn projects_enabled_from_env() -> bool {
     parse_projects_enabled(env(PROJECTS_ENABLED_ENV).as_deref())

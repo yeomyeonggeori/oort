@@ -971,6 +971,7 @@ async fn authenticate_signed_host(
         scopes: vec![],
         kind: PrincipalKind::WorkHost,
     });
+    request.extensions_mut().insert(signed);
     Ok(next.run(request).await)
 }
 

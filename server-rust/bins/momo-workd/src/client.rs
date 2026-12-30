@@ -525,6 +525,48 @@ impl HostApi for HostClient {
     }
 }
 
+/// ADR-0250 D9. The app names runs, never a URL or arbitrary body to sign.
+#[derive(Deserialize)]
+#[serde(
+    tag = "op",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum PaneRequest {
+    RegisterPane {
+        body: momo_wire::project_pane::Registration,
+    },
+    PaneState {
+        pane_id: Uuid,
+        body: momo_wire::project_pane::StateReport,
+    },
+    PendingPaneStops {},
+    AckPaneStop {
+        nonce: Uuid,
+        body: momo_wire::project_pane::StopAck,
+    },
+}
+
+impl PaneRequest {
+    pub(crate) fn http(self) -> (Method, String, Option<Value>) {
+        match self {
+            Self::RegisterPane { body } => (Method::POST, "panes".into(), Some(json!(body))),
+            Self::PaneState { pane_id, body } => (
+                Method::POST,
+                format!("panes/{pane_id}/state"),
+                Some(json!(body)),
+            ),
+            Self::PendingPaneStops {} => (Method::GET, "pending-pane-stops".into(), None),
+            Self::AckPaneStop { nonce, body } => (
+                Method::POST,
+                format!("pane-stops/{nonce}/ack"),
+                Some(json!(body)),
+            ),
+        }
+    }
+}
+
 /// Relay of a shared local pane's S1 payload (#2867, ADR-0194 D4). The desktop
 /// app hands workd the body over the code-signed control socket; workd signs
 /// `PATCH …/work-sessions/{session}/share` as this host and sends it. The host
@@ -532,10 +574,29 @@ impl HostApi for HostClient {
 #[async_trait]
 pub trait ShareRelay: Send + Sync + 'static {
     async fn relay_share(&self, session_id: Uuid, body: &Value) -> Result<(), ClientError>;
+    async fn relay_pane(
+        &self,
+        request: PaneRequest,
+    ) -> Result<Option<momo_wire::project_pane::PendingStops>, ClientError>;
 }
 
 #[async_trait]
 impl ShareRelay for HostClient {
+    async fn relay_pane(
+        &self,
+        request: PaneRequest,
+    ) -> Result<Option<momo_wire::project_pane::PendingStops>, ClientError> {
+        let (method, suffix, body) = request.http();
+        let path = self.workspace_path(&format!("work-hosts/{}/{suffix}", self.host_id));
+        let pending = method == Method::GET;
+        let bytes = self.signed(method, &path, body.as_ref()).await?;
+        if pending {
+            decode(&bytes).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
     async fn relay_share(&self, session_id: Uuid, body: &Value) -> Result<(), ClientError> {
         let path = self.workspace_path(&format!("work-sessions/{session_id}/share"));
         self.signed(Method::PATCH, &path, Some(body))
