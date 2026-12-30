@@ -1560,6 +1560,11 @@ pub fn agent_model_from_env() -> String {
     env("AGENT_MODEL").unwrap_or_default()
 }
 
+/// Explicit calls by name, API only. The same fail-closed spelling as DM_LISTEN_ENABLED.
+pub fn agent_name_calls_from_env() -> bool {
+    momo_agent::dm_listen::switched_on(env("AGENT_NAME_CALLS_ENABLED").as_deref())
+}
+
 /// `DM_LISTEN_ENABLED` at start-up (ADR-0217 증보 3, #8097), read by the one function the worker reads it by.
 pub fn dm_listen_from_env() -> bool {
     momo_agent::dm_listen::switched_on(env(momo_agent::dm_listen::SWITCH_ENV).as_deref())
