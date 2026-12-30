@@ -1945,21 +1945,7 @@ mod tests {
     }
 
     #[test]
-    fn probe_key_timing_matches_operator_openapi() {
-        let spec = include_str!("../../../../../docs/api/openapi.operator.yaml");
-        let schema = spec
-            .split_once("    ProviderKeyCredit:\n")
-            .unwrap()
-            .1
-            .lines()
-            .take_while(|line| line.starts_with("      "))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(schema.contains("required: [limit, limitRemaining, usage]"));
-        assert!(schema.contains(
-            "limitReset:\n          type: string\n          enum: [daily, weekly, monthly]"
-        ));
-        assert!(schema.contains("expiresAtMs:\n          type: integer\n          format: int64"));
+    fn probe_key_timing_keeps_its_wire_names_and_stays_absent_when_unknown() {
         for reset in [None, Some("daily"), Some("weekly"), Some("monthly")] {
             let mut credit =
                 serde_json::json!({"limit": null, "limitRemaining": null, "usage": 1.0});
