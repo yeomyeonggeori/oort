@@ -13,7 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [0.1.55] - 2026-12-30
 
-GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Server, web, Mac app, phone app and download page. Ten database migrations (340 to 349).
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).
 
 ### Added
 - Phone: switch between up to nine workspaces on the same server without signing out from the top-left workspace sheet. Join by invite or sign in, and server operators can create a new workspace; drafts and failed messages stay separated per account (#4289, PR #8486 and PR #8503; ADR-0227).
@@ -53,6 +53,9 @@ GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. S
 - Server: removing an agent from a channel or direct message ends the work it was doing there, and lines written by the server can only be removed by the server (#8126, PR #8529; ADR-0217).
 - Web, desktop and phone: calling an agent without a message leaves one line instead of two and says right away why a call cannot go through (#8126 and #8097, PR #8526).
 - Phone: opening a conversation always lands on the newest message (#8126, PR #8528).
+- Phone: signing in to add a workspace shows an example of what to type, and what an agent will be able to read is easier to see before you approve (#4289 and #8126, PR #8544).
+- Server: push alerts for approvals reach the people who can decide on every kind of card, including plugin installs, emoticons and things an agent proposed on its own. Migration 350 (#8126, PR #8544; ADR-0186, ADR-0204).
+- Command line: a folder attached to a project works again with coding tools that check the protocol version closely (#8126, PR #8544; ADR-0216).
 - Web and desktop: the link to turn on "Only me" assistants opens at that switch (#8092, PR #8534), and seven smaller mismatches found while using a real server are fixed on web and phone (#8126 and #8097, PR #8517).
 - Server: resolved real provider default model names when no model is explicitly selected, raised thinking-model token budgets and timeouts so long replies do not disappear mid-answer, distinguished auth/rate-limit/upstream/timeout failure reasons, and appended a truncation marker when output limits are hit (#8097, PR #8474 and PR #8515; ADR-0147).
 - Server: sending a message while a recipient leaves the room or workspace at the same moment no longer fails with a 500 error. Migration 343 (#3664 and #8175, PR #8458 and PR #8467; ADR-0199).
@@ -72,11 +75,12 @@ GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. S
 - Mobile build tooling: updated `node-forge` to `1.5.0` in `clients/mobile/package-lock.json` for GHSA-4f24-j528-49r3 (build-time dev dependency only, not included in the app bundle) (#4361, PR #8483 and PR #8484).
 
 ### Upgrade notes
-- **Ten database migrations (340 to 349)**:
+- **Eleven database migrations (340 to 350)**:
   - Migration 341 (`#8450`) adds an index on `outbox` (0.5 to 1.5 seconds of write wait measured for 1 million finished rows). If `outbox` exceeds 500 MB, create the index before upgrading using the command in `docs/RELEASING.md` §8.
   - Migration 343 (`#8458`) updates a trigger function without locking tables.
   - Migration 346 (`#8473`) adds a new tenant table with RLS FORCE, policies, and role grants; re-apply the role SQL after migrating.
   - Migration 349 (`#8541`) adds one nullable column to `hosted_agent_connection` without rewriting the table.
+  - Migration 350 (`#8544`) adds one function that only the notifier may call. The role SQL grants the notifier a few more columns; re-apply it after migrating (`scripts/oort upgrade` and the Railway pre-deploy do this).
 - **New environment variables**: `MOMO_AGENT_WAKE_ENABLED` (`#8473`) and `DM_LISTEN_ENABLED` (`#8518`), both **off by default**. Optional beside them: `MOMO_AGENT_WAKE_PREVIOUS_SECRET` while `JWT_HMAC` changes, and `DM_LISTEN_DAILY_TOKEN_CAP` (100,000 when empty). To turn on `DM_LISTEN_ENABLED`, set it on the agent worker first and then on the API server (see `docs/runbooks/team-ai-listen.md`).
 - **Deploy order**: `api` before `agent-worker` this time, because the new worker calls a function added by migration 340. Deploy the server before clients so the server recognizes the new team AI notice version `2026-12-28.v4`; older notice versions remain accepted (`#8470`).
 - **Summary catch-up**: on servers that previously had only a team API key configured without choosing a separate summary AI, channel and team memory summaries will start running and catch up over the past 14 days within the daily token cap (`#8461`).
