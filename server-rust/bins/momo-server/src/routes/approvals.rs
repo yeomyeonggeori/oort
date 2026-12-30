@@ -519,6 +519,7 @@ pub(crate) fn approval_dto(row: &ApprovalListRow, can_decide: bool) -> ApprovalD
         decision_mode: decision_mode(&row.action_type, &row.payload),
         can_decide,
         is_reversible: is_reversible(&row.action_type, &row.payload),
+        admission_only: row.admission_only,
         is_direct: row.is_direct,
         root_id: row.root_id.map(|id| id.to_string()),
         result: row

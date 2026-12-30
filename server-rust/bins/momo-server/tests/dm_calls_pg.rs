@@ -37,7 +37,7 @@
 //! | `an_agent_that_is_put_away_is_not_waited_for` | the archive ends the run and leaves the request open |
 //! | `an_archive_that_meets_a_stop_is_run_once_more` | an archive that lost against a stop is a 500 |
 //! | `only_the_server_writes_its_own_kinds` | the type is the sender's to choose |
-//! | `only_the_server_rewrites_its_own_lines` | an edit or a slice reaches a line of the server's |
+//! | `only_the_server_rewrites_its_own_lines` | an edit, a slice or a delete reaches a line of the server's |
 //!
 //! Isolated database only: `cargo test -p momo-server --test dm_calls_pg -- --ignored --test-threads=1` with `DATABASE_URL`.
 
@@ -2280,6 +2280,11 @@ async fn the_card_says_what_a_screen_draws() {
         } else {
             d.mention(&d.minsu, room, agent).await.1
         };
+        let page = d
+            .rig
+            .call(&d.jieun.jwt, Method::GET, "/approvals", None)
+            .await;
+        assert_eq!(page.status, 200, "{}", page.text);
         let (run, _) = d.held_run(request).await;
         let expires: i64 = d
             .read(&format!(
@@ -2288,6 +2293,16 @@ async fn the_card_says_what_a_screen_draws() {
             .await;
         for person in [&d.jieun, &haneul] {
             let (approval, message) = d.card(request, person.id).await;
+            let row = page.body["approvals"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| id_at(&row["id"]) == approval)
+                .expect("the approval is listed");
+            assert_eq!(
+                row.get("admissionOnly"),
+                (agent.id == d.lunit.id).then_some(&Value::Bool(true))
+            );
             let props = d.props(message).await;
             for (key, value) in [
                 ("dm_admission_id", json!(request)),
@@ -2559,6 +2574,26 @@ async fn only_the_server_writes_its_own_kinds() {
         assert_eq!(stored.as_deref(), (status == 201).then_some(kept), "{kind}");
         if status == 201 {
             assert_eq!(reply.body["type"], kept, "{kind}: the sender is told");
+            if kind == "system" {
+                // The adapter's notice is ordinary text. Exercise the author's delete rule
+                // directly: an agent token itself has no DELETE scope.
+                let message = id_at(&reply.body["id"]);
+                let (ws, author) = (w.ws, w.script.id);
+                with_tenant_tx(&w.app, ws, move |conn| {
+                    Box::pin(async move {
+                        assert!(
+                            momo_messaging::is_own_live_message_in_tx(conn, message, author)
+                                .await?
+                        );
+                        momo_messaging::delete_message_in_tx(conn, ws, message, author)
+                            .await?
+                            .expect("author can delete text");
+                        Ok::<_, momo_db::DbError>(())
+                    })
+                })
+                .await
+                .expect("delete the notice");
+            }
         }
     }
 }
@@ -2621,6 +2656,8 @@ async fn only_the_server_rewrites_its_own_lines() {
             let reply = d.rig.call(who, Method::PATCH, &path, Some(body)).await;
             assert_eq!(reply.status, 403, "{what}: {}", reply.text);
         }
+        let deleted = d.rig.call(who, Method::DELETE, &path, None).await;
+        assert_eq!(deleted.status, 403, "{what}: {}", deleted.text);
         assert_eq!(d.read::<Value>(&row(message)).await, stands, "{what}");
         assert_eq!(d.told_anew(message).await, 0, "{what}");
         let other = d

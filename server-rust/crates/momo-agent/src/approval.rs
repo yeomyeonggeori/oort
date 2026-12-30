@@ -153,6 +153,8 @@ pub struct ApprovalListRow {
     pub decision_reason: Option<String>,
     pub expires_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// ADR-0217 supplement 2: the held run only asks to join the conversation.
+    pub admission_only: Option<bool>,
     /// ADR-0186 v6 R-f, where the approval lives: its channel is a DM.
     pub is_direct: bool,
     /// ADR-0186 v6 R-f, where the approval lives: the thread its card sits in
@@ -776,6 +778,9 @@ async fn approval_page(
         "SELECT a.id, a.workspace_id, a.run_id, a.channel_id, a.request_message_id, \
                 a.requested_by, a.action_type, a.payload, a.status::text AS status_label, \
                 a.decided_by, a.decided_at, a.decision_reason, a.expires_at, a.created_at, \
+                CASE WHEN a.payload->>'origin' = 'dm_agent_admission' THEN \
+                  (SELECT true FROM agent_run r WHERE r.workspace_id = a.workspace_id AND r.id = a.run_id \
+                     AND r.input->'admission_only' = 'true'::jsonb) END AS admission_only, \
                 (c.kind = 'dm') AS is_direct, m.root_id AS card_root_id, \
                 CASE WHEN a.status <> 'pending' THEN {CARD_OUTCOME_LINE_SQL} END AS result_line \
            FROM (SELECT a.id \
@@ -853,6 +858,7 @@ async fn approval_page(
                 decision_reason: row.try_get("decision_reason")?,
                 expires_at: row.try_get("expires_at")?,
                 created_at: row.try_get("created_at")?,
+                admission_only: row.try_get("admission_only")?,
                 is_direct: row.try_get("is_direct")?,
                 root_id: row.try_get("card_root_id")?,
                 result_line: public_card_line(row.try_get("result_line")?),
