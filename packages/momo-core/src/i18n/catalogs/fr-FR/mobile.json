@@ -21,6 +21,7 @@
   "mobile.workspaces.signOut": "Se déconnecter de ce téléphone",
   "mobile.workspaces.signOutAsk": "Se déconnecter de {name} ?",
   "mobile.workspaces.signOutDetail": "Les brouillons sur ce téléphone sont effacés.",
+  "mobile.workspaces.signOutDetailOthersStay": "Les brouillons de cet espace de travail sont effacés. Les autres restent tels quels.",
   "mobile.workspaces.signOutDetailRinging": "Les brouillons sur ce téléphone sont effacés et il ne recevra plus de notifications.",
   "mobile.workspaces.signOutLeft": "Impossible de joindre le serveur. Ce téléphone y est peut-être encore enregistré pour les notifications.",
   "mobile.workspaces.pushFrom": "Ce téléphone ne reçoit que les notifications de {name}",

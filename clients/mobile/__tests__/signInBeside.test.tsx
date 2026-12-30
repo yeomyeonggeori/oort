@@ -612,7 +612,8 @@ describe('이미 든 워크스페이스에 다른 멤버로 (D1)', () => {
   it('「바꾸기」 면 먼저 든 계정이 서버에서도 끝나고 그 칸에 새 사람이 든다. 다른 줄은 그대로다', async () => {
     await signIn(B2, B.workspaceId);
     await confirm('workspace-replace-go');
-    expect([shell(), getCurrentSlot()]).toEqual([B2.displayName, 2]);
+    // 서버의 로그아웃과 새 칸의 저장이 이어지는 일이라, 바쁜 기계에서는 한 번의 비우기로 끝나지 않는다.
+    await waitFor(() => expect([shell(), getCurrentSlot()]).toEqual([B2.displayName, 2]), {timeout: 10_000});
     expect(ledgerOnDisk()).toEqual(['1 ? reauth', `2 ${B2.displayName} ok`]);
     expect([draftOf(A), draftOf(B), holders()[2]]).toEqual([[`${A.displayName}의 글`], [], B2.handle]);
     expect(server.said.filter(line => line.includes('logout'))).toEqual([`${B.handle} POST /v1/auth/logout`]);

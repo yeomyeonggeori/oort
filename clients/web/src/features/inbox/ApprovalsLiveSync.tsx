@@ -1,3 +1,5 @@
+import { hostedSeatRequestCard } from "@momo/core/features/hostedAgents/seatRequestCard";
+import { projectQueryKeys } from "@momo/core/features/projects/api";
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
@@ -33,6 +35,7 @@ export function ApprovalsLiveSync() {
   const rooms = useLiveRooms(workspaceId, { muted: true });
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refresh = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -44,14 +47,24 @@ export function ApprovalsLiveSync() {
     () => () => {
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = null;
+      if (seatTimer.current !== null) clearTimeout(seatTimer.current);
+      seatTimer.current = null;
     },
     [refresh]
   );
   const onMessage = useCallback(
     (event: MessageNewEvent) => {
       if (event.payload.type === "approval_request") refresh();
+      // A channel frame is only a refresh signal. Eligibility comes from the inbox.
+      if (hostedSeatRequestCard(event.payload) !== null) {
+        if (seatTimer.current !== null) clearTimeout(seatTimer.current);
+        seatTimer.current = setTimeout(() => {
+          seatTimer.current = null;
+          void client.invalidateQueries({ queryKey: projectQueryKeys.confirmations(workspaceId) });
+        }, DEBOUNCE_MS);
+      }
     },
-    [refresh]
+    [refresh, client, workspaceId]
   );
   // 재접속 때 놓친 프레임이 있을 수 있다(`onSubscribed`): 한 번 다시 읽는다.
   useLiveRoomRail({ realtime, workspaceId, rooms: provided ? rooms : "" }, onMessage, refresh);

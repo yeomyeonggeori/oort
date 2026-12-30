@@ -3720,6 +3720,96 @@ export const catalog: MessageCatalog = {
       "value": "Signale l’avancement de ce qu’il a pris et répond là où on l’a appelé."
     }
   ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "Canal confidentiel. L’agent ne peut pas ouvrir les fichiers."
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "La connexion ou le canal ne permet plus cet ajout."
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas statuer sur cette demande."
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "La demande a été traitée, retirée ou n’est plus visible."
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "Lit uniquement ce que ce canal autorise."
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "Peut lire tout l’historique."
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "Décider dans la boîte de réception"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "Ne lit pas l’historique du canal."
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "Lit les messages depuis le "
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "Lit uniquement le message qui l’appelle et son fil."
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "Aucune réponse reçue. Vérifiez l’état de la demande."
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "Impossible de vérifier les autorisations."
+    }
+  ],
   "hostedAgents.wizard.activationLead": [
     {
       "type": 0,

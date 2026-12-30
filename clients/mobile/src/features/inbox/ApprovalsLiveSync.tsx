@@ -1,3 +1,6 @@
+import {hostedSeatRequestCard} from '@momo/core/features/hostedAgents/seatRequestCard';
+import {projectQueryKeys} from '@momo/core/features/projects/api';
+import {useQueryClient} from '@tanstack/react-query';
 import {agentSubscriptionPairs} from '@momo/core/features/agents/agentRail';
 import {useEffect, useMemo} from 'react';
 import {useRealtime} from '../../realtime/RealtimeProvider';
@@ -40,6 +43,7 @@ export function ApprovalsLiveSync(): null {
   const channelsQuery = useChannels(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
   const invalidateApprovals = useInvalidateApprovals();
+  const client = useQueryClient();
   // 원장을 앞으로 올 때·30초마다 다시 읽는 일도 여기서 한 번만 건다(`usePendingApprovalLedgerKeeper`). 프레임 구독의 켜는 조건도 같은 곳에서 온다.
   const provided = usePendingApprovalLedgerKeeper();
 
@@ -66,6 +70,7 @@ export function ApprovalsLiveSync(): null {
     if (!provided || !rail || !subscriptionsWanted || channelIdsKey === '') {
       return;
     }
+    let seatTimer: ReturnType<typeof setTimeout> | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => {
       if (timer !== null) {
@@ -81,6 +86,13 @@ export function ApprovalsLiveSync(): null {
         // 재접속 때 놓친 프레임이 있을 수 있다: 한 번 다시 읽는다.
         onSubscribed: refresh,
         onMessage: event => {
+          if (hostedSeatRequestCard(event.payload) !== null) {
+            if (seatTimer !== null) clearTimeout(seatTimer);
+            seatTimer = setTimeout(() => {
+              seatTimer = null;
+              void client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)});
+            }, DEBOUNCE_MS);
+          }
           if (event.payload.type === 'approval_request') {
             refresh();
             // 그 실행의 기록도 바뀌었다(기다린다 · 이어서 한다). 30초마다 다시 읽는 주기를 기다리지 않는다(#8126).
@@ -90,6 +102,7 @@ export function ApprovalsLiveSync(): null {
       }),
     );
     return () => {
+      if (seatTimer !== null) clearTimeout(seatTimer);
       for (const stop of stops) {
         stop();
       }
@@ -97,7 +110,7 @@ export function ApprovalsLiveSync(): null {
         clearTimeout(timer);
       }
     };
-  }, [provided, rail, subscriptionsWanted, channelIdsKey, workspaceId, invalidateApprovals]);
+  }, [client, provided, rail, subscriptionsWanted, channelIdsKey, workspaceId, invalidateApprovals]);
 
   return null;
 }

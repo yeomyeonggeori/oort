@@ -1,6 +1,9 @@
+import { parseInboxPage } from "../inbox/serverInbox";
+import { listWorkWaiting } from "../projects/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { coreHost, installCoreHost, resetCoreHost } from "../../runtime/host";
 import {
+  decideHostedAgentSeat,
   hostedConnectionsQueryKey,
   hostedSeatRequestsQueryKey,
   listOwnHostedAgentSeatRequests,
@@ -177,5 +180,59 @@ describe("withdrawHostedAgentSeatRequest", () => {
     expect(await withdraw()).toEqual({ kind: "alreadyClosed" });
     serve(500, {});
     expect(await withdraw()).toEqual({ kind: "failed", status: 500 });
+  });
+});
+
+const SEAT_ID = "00000000-0000-4000-8000-000000000501";
+const seat = {
+  kind: "hosted_seat_request", seatRequestId: SEAT_ID, requestedAt: "2026-12-16T03:00:00.123456Z",
+  requester: { memberId: "00000000-0000-4000-8000-000000000502", displayName: "요청자", handle: "member" },
+  agent: { memberId: "00000000-0000-4000-8000-000000000503", displayName: "도우미", handle: "helper",
+    classification: "personal", executionPlace: "external_connection", verifiedBrandBadge: null },
+  channel: { id: "00000000-0000-4000-8000-000000000504", name: "출시", kind: "private", hasGuests: true, isConfidential: true },
+  effectiveScopes: ["agent:inbox:read", "agent:port:connect", "messages:read", "messages:write"],
+  effectiveReadTier: "mention_thread", effectiveReadGrantId: null, effectiveReadApprovedAtMs: null,
+  canWriteMessages: true, canReportRuns: false, canReceiveInbox: true, canClaimJobs: false,
+  canProposeWorkspaceActions: false, callableAudience: "owner_only",
+};
+
+describe("hosted seat decisions", () => {
+  const read = (patch = {}) => parseInboxPage({ items: [], hostedSeatRequestsPending: [{ ...seat, ...patch }] })!.hostedSeatRequestsPending![0]!;
+  it("only keeps server requests and reads the independent continuation once", async () => {
+    const fetch = serve(200, { items: [], hostedSeatRequestsPending: [seat, {...seat, seatRequestId: SEAT}] });
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({
+      items: [], hostedSeatRequestsPending: [seat], hostedSeatRequestsNextCursor: "next+", todoCount: 2,
+    })));
+    expect((await listWorkWaiting("ws", "viewer")).seats?.map(r => r.seatRequestId)).toEqual([SEAT_ID, SEAT]);
+    expect(fetch.mock.calls.at(-1)).toEqual(expect.arrayContaining([expect.stringContaining("seatRequestsCursor=next%2B")]));
+    expect((await listWorkWaiting("ws", seat.requester.memberId)).seats).toEqual([]);
+    expect(read({ kind: "future" })).toBeUndefined();
+    expect(read({ effectiveReadTier: "none", effectiveScopes: ["agent:port:connect"],
+      canWriteMessages: false, canReceiveInbox: false }).read?.key).toBe("hostedAgents.seat.none");
+    expect(read().read?.key).toBe("hostedAgents.seat.thread");
+    expect(read({effectiveReadTier: "history", effectiveReadGrantId: CHANNEL, effectiveReadApprovedAtMs: 100}).read?.key).toBe("hostedAgents.seat.history");
+  });
+  it.each([{ callableAudience: "everyone" }, { effectiveReadTier: "other" }, { effectiveReadTier: "history" },
+    { canClaimJobs: true }, { effectiveScopes: [...seat.effectiveScopes, "other"] }, { agent: {...seat.agent, classification: "team"} },
+    { channel: {...seat.channel, hasGuests: null} }])("cannot approve unverified permissions %j", async patch => {
+    const fetch = serve(200, {});
+    expect(read(patch).read).toBeNull();
+    expect(await decideHostedAgentSeat("ws", read(patch), true)).toBe("hostedAgents.seat.unknown");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it.each([true, false])("sends only approve=%s, verifies id and direction", async approve => {
+    const fetch = serve(200, {seatRequestId: SEAT_ID, status: approve ? "approved" : "declined"});
+    expect(await decideHostedAgentSeat("ws", read(), approve)).toBe(approve ? "hostedAgents.entry.statusApproved" : "hostedAgents.entry.statusDeclined");
+    expect(fetch).toHaveBeenCalledWith(`https://api.test/v1/workspaces/ws/hosted-seat-requests/${SEAT_ID}/decision`,
+      expect.objectContaining({method: "POST", body: JSON.stringify({approve}), cache: "no-store"}));
+    expect(await decideHostedAgentSeat("ws", read(), !approve)).toBe("hostedAgents.seat.uncertain");
+    expect(await decideHostedAgentSeat("ws", read({seatRequestId: SEAT}), approve)).toBe("hostedAgents.seat.uncertain");
+  });
+  it("never reports success without a response", async () => {
+    const fetch = serve(200, null);
+    fetch.mockRejectedValueOnce(new TypeError("offline"));
+    expect(await decideHostedAgentSeat("ws", read(), true)).toBe("hostedAgents.seat.uncertain");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await decideHostedAgentSeat("ws", read(), true)).toBe("hostedAgents.seat.uncertain");
   });
 });

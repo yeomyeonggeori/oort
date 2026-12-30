@@ -101,6 +101,7 @@ export function decidableApprovalRunIds(
  */
 export function needsMeFrom(sources: {
   approvalItems: readonly FeedItem[];
+  seatIds?: readonly string[];
   /** 내 확인을 기다리는 업무(#8202). 인박스의 줄과 같은 읽기다. */
   confirmations?: readonly ServerWorkConfirmation[];
   /** 나에게 온 업무(#8202). 접혀서 안 보이는 줄도 센다. */
@@ -117,7 +118,7 @@ export function needsMeFrom(sources: {
   desktop: boolean;
 }): NeedsMe {
   return needsMe({
-    decidableApprovalIds: decidableApprovals(sources.approvalItems).map((a) => a.approvalId),
+    decidableApprovalIds: [...decidableApprovals(sources.approvalItems).map((a) => a.approvalId), ...(sources.seatIds ?? [])],
     workConfirmationIds: sources.confirmations?.map((c) => c.stepId),
     waitingPaneIds: sources.desktop
       ? sources.paneEntries.filter((e) => e.status === "waiting").map((e) => e.paneId)
@@ -145,7 +146,7 @@ export function useNeedsMe(): NeedsMe {
   const paneEntries = useLocalPaneAttention();
   const unreadMentions = useMentionCount();
   const desktop = isDesktop();
-  const { rows: confirmations, arrivals, signals, notices } = useWorkConfirmations();
+  const { rows: confirmations, seats, arrivals, signals, notices } = useWorkConfirmations();
   const joined = useAgentArrivals();
   const { count: openReports } = useOpenReports();
   const { session } = useSession();
@@ -175,7 +176,7 @@ export function useNeedsMe(): NeedsMe {
   return useMemo(
     () =>
       needsMeFrom({
-        approvalItems: needsAction.items,
+        approvalItems: needsAction.items, seatIds: seats?.map(row => `seat:${row.seatRequestId}`),
         confirmations,
         arrivals,
         paneEntries,
@@ -186,7 +187,7 @@ export function useNeedsMe(): NeedsMe {
         noticeIds,
         desktop,
       }),
-    [needsAction.items, confirmations, arrivals, paneEntries, unreadMentions, joined, openReports, signalIds, noticeIds, desktop]
+    [needsAction.items, confirmations, seats, arrivals, paneEntries, unreadMentions, joined, openReports, signalIds, noticeIds, desktop]
   );
 }
 

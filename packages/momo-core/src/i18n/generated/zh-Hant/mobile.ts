@@ -1408,6 +1408,12 @@ export const catalog: MessageCatalog = {
       "value": "這支手機上未送出的草稿會被刪除。"
     }
   ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "這個工作區未送出的草稿會被刪除。其他工作區維持不變。"
+    }
+  ],
   "mobile.workspaces.signOutDetailRinging": [
     {
       "type": 0,

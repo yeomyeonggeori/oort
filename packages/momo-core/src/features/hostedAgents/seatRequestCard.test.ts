@@ -67,10 +67,10 @@ describe("hostedSeatCardModel", () => {
 
   it.each([
     ["pending", "hostedAgents.entry.waiting"],
-    ["approved", null],
-    ["declined", null],
-    ["withdrawn", null],
-    ["cancelled", null],
+    ["approved", "hostedAgents.entry.statusApproved"],
+    ["declined", "hostedAgents.entry.statusDeclined"],
+    ["withdrawn", "hostedAgents.entry.statusWithdrawn"],
+    ["cancelled", "hostedAgents.entry.statusCancelled"],
   ] as const)("the requester reads %s from the own request with this id", (status, statusKey) => {
     const model = requester([row("pending", "00000000-0000-4000-8000-0000000000b2"), row(status)]);
     expect(model).toMatchObject({ viewer: "requester", status, statusKey });

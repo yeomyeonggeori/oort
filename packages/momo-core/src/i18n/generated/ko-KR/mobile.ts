@@ -2336,6 +2336,12 @@ export const catalog: MessageCatalog = {
       "value": "이 폰에 쓰다 만 글은 지워져요."
     }
   ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 쓰다 만 글이 지워져요. 다른 워크스페이스는 그대로예요."
+    }
+  ],
   "mobile.workspaces.signOutDetailRinging": [
     {
       "type": 0,

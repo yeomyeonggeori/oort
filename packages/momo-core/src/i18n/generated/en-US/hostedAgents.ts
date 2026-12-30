@@ -3712,6 +3712,96 @@ export const catalog: MessageCatalog = {
       "value": "Reports progress on what it took and posts its answer where it was called."
     }
   ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "Confidential channel. The agent can’t open files here."
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "The connection or channel no longer allows adding this agent."
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "You don’t have permission to decide this request."
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "The request was decided, withdrawn, or is no longer visible to you."
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "Can only read what this channel allows."
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "Can read the full message history."
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "Decide in Inbox"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "Can’t read past channel messages."
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "Reads messages posted since "
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " at "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "Reads only the message calling it and that thread."
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "No response received. Check the request status."
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "Permissions could not be verified."
+    }
+  ],
   "hostedAgents.wizard.activationLead": [
     {
       "type": 0,

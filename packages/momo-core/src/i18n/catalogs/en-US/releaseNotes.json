@@ -532,7 +532,7 @@
   "releaseNotes.v0155.talkTopTryIt": "At the top of a chat with a person, tap the agent face or ＋.",
   "releaseNotes.v0155.bringAssistantTitle": "Bring your own assistant straight into chat",
   "releaseNotes.v0155.bringAssistantChanged": "Bring Muse or Dots from ChatGPT into your channels. Each assistant shows its owner’s name, and you pick whether “Everyone” or “Only me” can call it.",
-  "releaseNotes.v0155.bringAssistantTryIt": "If you’re an admin, open “Add members” in a channel and choose “Agents”. The server needs this turned on first.",
+  "releaseNotes.v0155.bringAssistantTryIt": "If you’re an admin, click the member count at the top right of a channel, open “Add members”, and choose “Agents”. The server needs this turned on first.",
   "releaseNotes.v0155.askByVoiceTitle": "Ask cometto by voice on your phone",
   "releaseNotes.v0155.askByVoiceChanged": "The quick-ask sheet is smaller, and tapping the mic turns your speech into text right on the device. You read it first and tap send yourself.",
   "releaseNotes.v0155.askByVoiceTryIt": "Tap cometto at the bottom of your phone, then tap the mic.",

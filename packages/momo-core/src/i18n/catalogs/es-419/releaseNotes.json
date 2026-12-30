@@ -257,7 +257,7 @@
   "releaseNotes.v0155.talkTopTryIt": "Arriba en una conversación con alguien, toca la cara del agente o ＋.",
   "releaseNotes.v0155.bringAssistantTitle": "Trae tu propio asistente directo al chat",
   "releaseNotes.v0155.bringAssistantChanged": "Trae a Muse o Dots de ChatGPT a tus canales. Cada asistente muestra el nombre de su dueño y puedes elegir si lo llama “Todo el equipo” o “Solo yo”.",
-  "releaseNotes.v0155.bringAssistantTryIt": "Si eres administrador, abre “Agregar miembros” en un canal y elige “Agentes”. Debe estar activado en el servidor.",
+  "releaseNotes.v0155.bringAssistantTryIt": "Si eres administrador, haz clic en el número de personas arriba a la derecha en un canal, abre “Agregar miembros” y elige “Agentes”. Debe estar activado en el servidor.",
   "releaseNotes.v0155.askByVoiceTitle": "Pídele cosas a cometto con tu voz en el teléfono",
   "releaseNotes.v0155.askByVoiceChanged": "La ventana para pedir es más pequeña y tocar el micrófono convierte tu voz en texto en tu dispositivo. Primero lo lees y tú tocas enviar.",
   "releaseNotes.v0155.askByVoiceTryIt": "Toca cometto abajo en tu teléfono y luego toca el micrófono.",

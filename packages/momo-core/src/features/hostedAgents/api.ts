@@ -1,6 +1,7 @@
 import { ApiError, authedResponse } from "../../lib/api";
 import { fetchWithDeadline, type HttpResponse } from "../../lib/http";
-import { bool, num, responseRecord, WireShapeError } from "../../lib/wire";
+import type { HostedSeatInboxRow } from "../inbox/serverInbox";
+import { bool, num, record, responseRecord, WireShapeError } from "../../lib/wire";
 import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
 import {
@@ -563,6 +564,24 @@ async function seatExchange(path: string, init: RequestInit): Promise<HttpRespon
   } catch {
     return null;
   }
+}
+
+/** A missing response is not proof of either outcome. Never retry this POST automatically. */
+export async function decideHostedAgentSeat(workspaceId: string, row: HostedSeatInboxRow, approve: boolean): Promise<
+  "hostedAgents.seat.unknown" | "hostedAgents.seat.denied" | "hostedAgents.seat.gone" |
+  "hostedAgents.seat.conflict" | "hostedAgents.seat.uncertain" |
+  "hostedAgents.entry.statusApproved" | "hostedAgents.entry.statusDeclined"
+> {
+  if (approve && !row.read) return "hostedAgents.seat.unknown";
+  const path = `/v1/workspaces/${encodeURIComponent(workspaceId)}/hosted-seat-requests/${encodeURIComponent(row.seatRequestId)}/decision`;
+  const res = await seatExchange(path, { method: "POST", body: JSON.stringify({ approve }) });
+  if (res?.status === 403 || res?.status === 401) return "hostedAgents.seat.denied";
+  if (res?.status === 404) return "hostedAgents.seat.gone";
+  if (res?.status === 409) return "hostedAgents.seat.conflict";
+  const body = record(res?.jsonOrNull());
+  if (res?.status !== 200 || body?.seatRequestId !== row.seatRequestId ||
+      body.status !== (approve ? "approved" : "declined")) return "hostedAgents.seat.uncertain";
+  return approve ? "hostedAgents.entry.statusApproved" : "hostedAgents.entry.statusDeclined";
 }
 
 /** POST …/seat-requests, 본문은 `{channelId}` 하나. */
