@@ -342,41 +342,29 @@ export function requestBundleState(
   return "thinking";
 }
 
-const LEGACY_INLINE_ACTIONS = new Set([
-  "channel.create",
-  "channel.member.add",
-  "agent.rename",
-  "hosted.channels.grant",
-  "workspace.settings.update",
-  "agent.profile.update",
-  "workspace.unfurl.update",
-  "workspace.memory.update",
-  "workspace.work_tier.update",
-  "plugin.install",
-]);
+/** 결정 단추가 서거나 옮겨진 뒤 손가락·포인터 누름을 받지 않는 시간. */
+export const ARRIVAL_GUARD_MS = 1000;
 
-/** 서버 값이 없을 때만 현행 opens_in_app의 공개 사실로 폴백해요. */
-export function requestBundleDecisionMode(
-  card: AgentApprovalCardModel
-): DecisionMode {
-  if (card.bundle?.decisionMode !== undefined) return card.bundle.decisionMode;
-  if (card.execution !== null) return "open";
-  if (card.action !== null) {
-    if (
-      card.agentInitiated ||
-      card.action.preview !== undefined ||
-      !LEGACY_INLINE_ACTIONS.has(card.action.id)
-    )
-      return "open";
-    return "inline";
-  }
-  const tool = card.bundle?.toolName;
-  return card.bundle?.actionType === "tool_call" &&
-    tool !== undefined &&
-    tool.trim().toLowerCase().replace(/-/g, "_") !==
-      "work.session.login_handoff"
-    ? "inline"
-    : "open";
+/** 되돌릴 수 없으면 항상 열고, 서버 판정이 없으면 가역이라고 확인된 일만 바로 정한다. */
+export function askDecisionMode(mode: DecisionMode | undefined, reversible: boolean | undefined): DecisionMode {
+  if (reversible === false) return "open";
+  return mode ?? (reversible === true ? "inline" : "open");
+}
+
+/** 카드와 최신 대기 목록을 함께 볼 때 어느 쪽이든 열라고 했으면 연다. */
+export function withDecisionLedger(
+  card: AgentApprovalCardModel,
+  mode: DecisionMode | undefined,
+  reversible: boolean | undefined
+): AgentApprovalCardModel {
+  const isReversible = reversible === false ? false : card.isReversible ?? reversible;
+  const decisionMode = mode === "open" ? "open" : card.bundle?.decisionMode ?? mode;
+  if (isReversible === card.isReversible && decisionMode === card.bundle?.decisionMode) return card;
+  return { ...card, isReversible, bundle: { ...card.bundle, decisionMode } };
+}
+
+export function requestBundleDecisionMode(card: AgentApprovalCardModel): DecisionMode {
+  return askDecisionMode(card.bundle?.decisionMode, card.isReversible);
 }
 
 export interface RequestBundleContext {

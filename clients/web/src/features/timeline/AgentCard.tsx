@@ -142,7 +142,7 @@ import {
   serverSurface,
 } from "@momo/core/features/capabilities/serverSurfaces";
 import { approvalBundleCard, approvalBundleContext, openApprovalDecisionStage } from "@/features/decisionStage/stageEntry";
-import { requestBundleModel, requestBundleState, runBundleCanDecide, type RequestBundleModel } from "@momo/core/features/timeline/requestBundle";
+import { requestBundleModel, requestBundleState, runBundleCanDecide, withDecisionLedger, type RequestBundleModel } from "@momo/core/features/timeline/requestBundle";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
 import { RequestBundleCard } from "./RequestBundleCard";
 import { useBlockedReason } from "@/features/common/BlockedReason";
@@ -549,8 +549,8 @@ function ApprovalBody({
     card.approvalId === null
       ? undefined
       : pendingApprovals.find((candidate) => uuidEq(candidate.id, card.approvalId as string));
-  const reversible = ledgerApproval?.isReversible === false ? false : card.isReversible ?? ledgerApproval?.isReversible;
-  const effectiveCard = reversible === card.isReversible ? card : { ...card, isReversible: reversible };
+  const effectiveCard = withDecisionLedger(card, ledgerApproval?.decisionMode, ledgerApproval?.isReversible);
+  const reversible = effectiveCard.isReversible;
   const ledgerCanDecide =
     ledgerApproval === undefined
       ? undefined
@@ -627,8 +627,7 @@ function ApprovalBody({
 
   // 바로 정해도 되는지는 서버의 한 판정(`decision_mode`)이 먼저다. 그 말이 없는 카드는 되돌릴 수 있다고 확인된 일만 바로 정하고,
   // 되돌릴 수 없다고 확인된 일은 언제나 열어서 정한다.
-  const mode = card.bundle?.decisionMode;
-  const openStage = note === null && (reversible === false || mode === "open" || (mode !== "inline" && reversible !== true)) ? (event?: React.MouseEvent<HTMLButtonElement>) => {
+  const openStage = note === null && bundle?.decisionMode === "open" ? (event?: React.MouseEvent<HTMLButtonElement>) => {
     if (onOpenStage) { onOpenStage(); return; }
     openApprovalDecisionStage({ formatMessage, card: effectiveCard, member: session.member, directory, workspaceId,
       opener: event?.currentTarget ?? null, source: () => cardRef.current });
