@@ -8,6 +8,8 @@ pub mod cometto_persona;
 pub mod cometto_scripted;
 pub mod hosted_expression;
 pub mod messenger_map;
+pub mod messenger_map_switches;
+pub mod messenger_map_tools;
 pub mod model_name;
 pub mod profile_avatar;
 pub mod team_ai;

@@ -22,7 +22,9 @@ import type {
   RedactedMessengerMapValidationIssue,
 } from "./types";
 
-const SAFE_MAP_PATH_RE = /^(?:commands|settings|tools|screens)(?:\/[A-Za-z0-9._-]+)+$/;
+import { MESSENGER_MAP_SWITCHES } from "./switches";
+
+const SAFE_MAP_PATH_RE = /^(?:commands|settings|tools|screens|help|news)(?:\/[A-Za-z0-9._-]+)+$/;
 
 /**
  * Checks whether `path` is a closed in-map path (ADR-0230 D2-3).
@@ -194,6 +196,8 @@ export function computeMapRevision(payload: {
   return sha256Hex(canonicalJsonStringify(payload));
 }
 
+const KNOWN_SWITCHES: ReadonlySet<string> = new Set(MESSENGER_MAP_SWITCHES);
+
 // ---- Validation (ADR-0230 D2 invariants) ------------------------------------
 
 export function validateMessengerMap(
@@ -314,6 +318,26 @@ export function validateMessengerMap(
         !entry.details.approvalCondition
       ) {
         push("unverified_tool_entry", entry.path, entry.details.toolName, `${entryPrefix}.details`);
+      }
+    }
+  }
+
+  // Help and news (ADR-0230 증보 2026-12-30): a link leads somewhere, and a switch is one the server knows.
+  for (let entryIdx = 0; entryIdx < doc.entries.length; entryIdx += 1) {
+    const entry = doc.entries[entryIdx];
+    const d = entry.details;
+    if (d.origin === "help_topic") {
+      for (const path of d.related) {
+        if (!entryByPath.has(path)) {
+          push("help_related_path_missing", entry.path, path, `entries[${entryIdx}].details.related`);
+        }
+      }
+    }
+    const requires =
+      d.origin === "help_topic" ? d.requires : d.origin === "release_note" ? d.items.flatMap((item) => item.requires) : [];
+    for (const name of requires) {
+      if (!KNOWN_SWITCHES.has(name)) {
+        push("unknown_switch", entry.path, name, `entries[${entryIdx}].details`);
       }
     }
   }
