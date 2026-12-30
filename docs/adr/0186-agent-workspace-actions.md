@@ -1,6 +1,7 @@
 # ADR-0186: 에이전트 워크스페이스 행동 — 제안·승인·실행(propose / approve / execute)과 선언형 카드 카탈로그
 
 - Status: **Accepted** (2026-09-22 성재 결재 — §7 확정점 4건 전부 권고안대로 승인 「승인할게 진행해줘」. 기안 같은 날 Fable. 결재 기록 §9. AX-3a #2508·AX-3b #2509·AX-4 #2510 착수 가능)
+- 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — D2~5·v6에서 앱 쓰기의 허락 카드와 원문은 연결 주인에게만, 말로 바꾼 결과는 물은 자리에 보여요.
 - Date: 2026-09-22
 - Deciders: 성재
 - 역방향: 2026-10-16 [ADR-0113](0113-connector-credential-plugin-boundary.md) 증보 2 E4가 `action_type='connector_tool'`(실행 없는 결정 전달 — Hermes 쓰기 2단계, ADR-0203 증보 K6, Proposed)을 더한다. D2의 같은 tx 실행은 workspace_action에 그대로다. 본문 결정은 바꾸지 않았다.
