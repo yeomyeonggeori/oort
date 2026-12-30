@@ -36,7 +36,8 @@ def key():
     config = hashlib.sha256(subprocess.check_output(["rustc", "-vV"]))
     for path in (Path(__file__), Path("server-rust/Cargo.lock")):
         config.update(path.read_bytes())
-    for name in ("CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG", "CARGO_INCREMENTAL", "RUSTFLAGS"):
+    for name in ("CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG",
+                 "CARGO_PROFILE_TEST_STRIP", "CARGO_INCREMENTAL", "RUSTFLAGS"):
         config.update(f"{name}={os.getenv(name)}\n".encode())
     prefix = f"oort-pr-target-{config.hexdigest()}-"
     tree = hashlib.sha256(git("ls-files", "-s", "-z", "--", "server-rust")).hexdigest()
