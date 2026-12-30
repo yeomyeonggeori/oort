@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { seatWords } from "@momo/core/features/inbox/serverInbox";
 import { BellRing } from "lucide-react";
@@ -84,7 +84,7 @@ import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/
 import { useWorkConfirmations } from "./useWorkConfirmations";
 import { useWorkConfirmMoves } from "./workConfirmMoves";
 import { WorkConfirmSection } from "./WorkConfirmSection";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { currentAccountKey } from "@/app/queryClient";
 import { InboxAskStack } from "./InboxAskStack";
 import { MailboxList, type ArrivalRow } from "./MailboxList";
@@ -219,14 +219,16 @@ function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
 // 대기 원장은 이력을 주지 않는다. 이 기기에서 받은 결과와 자리만 기억한다.
 // 채널·사람·질문·일회용 값은 저장하지 않고, 다시 와도 결정 컨트롤을 복원하지 않는다.
 export type RecordLine = { key: string; text: string; position: number; time?: string };
+const DECISIONS = "inbox-decisions";
+const NO_RECORDS: RecordLine[] = [];
 function useAskHistory(scope: string) {
   const client = useQueryClient();
   const account = currentAccountKey();
-  const key = ["inbox-decisions", account, scope];
+  const key = useMemo(() => [DECISIONS, account, scope], [account, scope]);
   const visit = useMemo(() => ({ account, scope, keys: new Set<string>() }), [account, scope]).keys;
-  const { data: history = [] } = useQuery<RecordLine[]>({
-    queryKey: key, queryFn: skipToken, gcTime: Infinity,
-  });
+  // 서버에 묻는 값이 아니라 이 기기의 기억이라, 질의가 아니라 저장소만 구독한다.
+  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(changed), [client]);
+  const history = useSyncExternalStore(subscribe, () => client.getQueryData<RecordLine[]>(key) ?? NO_RECORDS);
   const remember = (line: RecordLine) => {
     if (currentAccountKey() !== account) return;
     // 이미 처리한 앞줄이 원장에서 빠진 뒤에도 그 자리를 세고, 늦게 빠지는 줄은 두 번 세지 않는다.
@@ -234,8 +236,8 @@ function useAskHistory(scope: string) {
       if (previous.position <= line.position) line.position += 1;
     }
     visit.add(line.key);
+    client.setQueryDefaults([DECISIONS], { gcTime: Infinity });
     client.setQueryData<RecordLine[]>(key, (old = []) => [line, ...old.filter(row => row.key !== line.key)].slice(0, 200));
-
   };
   return { history, visit, remember };
 }
