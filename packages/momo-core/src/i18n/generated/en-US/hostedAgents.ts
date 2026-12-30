@@ -747,7 +747,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Allow members to connect their own external agents"
+      "value": "Allow members to connect “Only me” external agents"
     }
   ],
   "hostedAgents.entry.request": [

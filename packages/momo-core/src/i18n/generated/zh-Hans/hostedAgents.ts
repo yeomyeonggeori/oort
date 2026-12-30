@@ -736,7 +736,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "允许成员连接自己的外部代理"
+      "value": "允许成员连接“仅自己”使用的外部代理"
     }
   ],
   "hostedAgents.entry.request": [

@@ -155,7 +155,7 @@
   "hostedAgents.entry.disabledAdmin": "成員的個人外部代理連線已關閉。開啟後，你與其他成員都可以各自連線自己的代理。",
   "hostedAgents.entry.settings": "開啟連線設定",
   "hostedAgents.entry.teamHint": "團隊共用的連線仍在 AI 頁面的「外部連線」建立。",
-  "hostedAgents.entry.registration": "允許成員連線自己的外部代理",
+  "hostedAgents.entry.registration": "允許成員連線「僅自己」使用的外部代理",
   "hostedAgents.entry.memberHint": "由擁有者和管理員新增頻道成員。你可以申請加入自己的代理程式。",
   "hostedAgents.entry.lockedCard": "擁有者或管理員啟用後即可在此開始。",
   "hostedAgents.entry.offline": "目前離線，無法開始連接。",

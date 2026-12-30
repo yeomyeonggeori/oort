@@ -22,8 +22,8 @@ import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { hostedWorkspaceQuery } from "./hostedCredentialScope";
 import { useMyExternalRegistration } from "./personalRegistration";
 
-/** 공간 설정의 「개인 바깥 연결 등록」 스위치가 사는 경로(`MemberRegistrationSetting`). */
-export const WORKSPACE_REGISTRATION_SETTINGS_PATH = "/settings?section=workspace";
+/** 워크스페이스 설정의 「나만」 외부 에이전트 연결 스위치가 사는 경로(`MemberRegistrationSetting`). */
+export const WORKSPACE_REGISTRATION_SETTINGS_PATH = "/settings?section=workspace&focus=member-registration";
 
 /**
  * Router 안에 있을 때만 `useNavigate`를 꺼낸다. Router 없이 창만 띄우는 단위 시험에서도 안전하다.
