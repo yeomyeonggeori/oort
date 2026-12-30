@@ -1213,8 +1213,8 @@ describe("요청 묶음", () => {
       expect(agentRequestBundle(message({ decision_mode, action: { id: "invite.create", rows: [] } }), context)?.decisionMode).toBe(decision_mode);
     }
     for (const [props, expected] of [
-      [{ tool_name: "shell" }, "inline"], [{ decision_mode: "future" }, "open"], [{ tool_name: "work.session.login_handoff" }, "open"],
-      [{ action: { id: "channel.create", rows: [] } }, "inline"], [{ action: { id: "invite.create", rows: [] } }, "open"],
+      [{ tool_name: "shell" }, "open"], [{ decision_mode: "future" }, "open"], [{ tool_name: "work.session.login_handoff" }, "open"],
+      [{ action: { id: "channel.create", rows: [] } }, "open"], [{ action: { id: "invite.create", rows: [] } }, "open"],
       [{ action: { id: "message.pin", rows: [] } }, "open"], [{ action: { id: "new.action", rows: [] } }, "open"],
     ] as const) expect(agentRequestBundle(message(props), context)?.decisionMode).toBe(expected);
     expect(agentRequestBundle(message({ status: "approved" }), context)?.state).toBe("executing");

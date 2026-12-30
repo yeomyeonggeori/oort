@@ -12,7 +12,7 @@ import {
   preselectedHostId,
   spawnHostGate,
 } from '@momo/core/features/timeline/spawnHostChoice';
-import React, {useCallback, useContext, useEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useCallback, useContext, useImperativeHandle, useRef, useState} from 'react';
 import {QueryClientContext} from '@tanstack/react-query';
 import {refreshProfileAfterApproval} from '@momo/core/features/approvals/profileChange';
 import {captureSlotGeneration, replacePersistedMember} from '../../storage/secureSession';
@@ -25,7 +25,7 @@ import {
   PrimaryButton,
   Sentence,
 } from '../../design/atoms';
-import {CONFIRM_ARM_MS} from '../../design/sheetParts';
+import {useDecisionGuard} from './useDecisionGuard';
 import {useStyles} from '../../design/theme';
 import {dismissApprovalNotifications} from '../../push/approvalNotifications';
 import {DecisionFlightContext} from '../conversation/rowContexts';
@@ -116,6 +116,7 @@ export function ApprovalDecision({
   confirmBeforeCommit = false,
   initialConfirm = null,
   asked = false,
+  arrivalPlace,
   onConfirmOpen,
   onConfirmCancel,
   onAsking,
@@ -135,10 +136,12 @@ export function ApprovalDecision({
   initialConfirm?: Direction | null;
   /**
    * 부르는 쪽이 이미 한 번 물었다(홈의 답할 것 카드, #8126): 머리 문장도 확인 상자도 없이 남은 두 대답 「거부」 · 「승인하기」만 오른쪽에
-   * 한 줄로 세운다. 누르면 바로 같은 `commit` 이다. 선 뒤 `CONFIRM_ARM_MS` 동안은 두 대답 모두 눌림을 받지 않는다 — 큰 글자에서는 방금 누른 「승인」의
+   * 한 줄로 세운다. 누르면 바로 같은 `commit` 이다. 선 뒤 1초 동안은 두 대답 모두 눌림을 받지 않는다 — 큰 글자에서는 방금 누른 「승인」의
    * 자리에 「승인하기」가 서서, 두 번 누름이 묻기를 건너뛴다.
    */
   asked?: boolean;
+  /** 윗줄이나 상세가 움직이면 그때부터 다시 잰다. */
+  arrivalPlace?: string;
   /** 인박스 목록이 확인 상자 펼침 전 스크롤 위치를 기억할 수 있게 알린다(#7512). */
   onConfirmOpen?: () => void;
   /** 확인 상자를 취소로 접을 때 줄어드는 높이(pt)를 알려 목록이 원래 단추를 다시 보이게 한다(#7512). */
@@ -198,7 +201,7 @@ export function ApprovalDecision({
   const styles = useStyles(buildStyles);
   const pill = shape !== 'box';
   /** 제 글만큼만 넓은 알약. */
-  const hug = confirmBeforeCommit || shape === 'line';
+  const hug = shape === 'request' || confirmBeforeCommit || shape === 'line';
   const {workspaceId} = useSession();
   const formatMessage = useFormatMessage();
   const queryClient = useContext(QueryClientContext);
@@ -214,13 +217,8 @@ export function ApprovalDecision({
   useAsking(pendingConfirm !== null, onAsking);
   /** 같은 틱의 두 번째 탭을 거르는 동기 문. state 는 다음 렌더에야 바뀐다. */
   const sendingRef = useRef(false);
-  /** 대답이 눌림을 받기 시작했다(`asked`). 모양은 처음부터 그대로다. */
-  const armed = useRef(false);
-  useEffect(() => {
-    if (!asked) return undefined;
-    const timer = setTimeout(() => { armed.current = true; }, CONFIRM_ARM_MS);
-    return () => clearTimeout(timer);
-  }, [asked]);
+  const guarded = asked || shape === 'request' || arrivalPlace !== undefined;
+  const {ready, onTouchStart, onLayout} = useDecisionGuard([approvalId, arrivalPlace, pendingConfirm, approveDisabled].join('|'));
   const confirmHeightRef = useRef(0);
   const buttonsHeightRef = useRef(0);
   const [errorCopy, setErrorCopy] = useState<string | null>(null);
@@ -243,6 +241,7 @@ export function ApprovalDecision({
 
   const commit = useCallback(
     async (direction: Direction, spoken = false) => {
+      if (!spoken && guarded && !ready()) return;
       if (sendingRef.current || flight?.ids.has(approvalId) === true) return;
       // 실행할 호스트가 하나도 없으면 승인은 나가지 않는다. 서버가 409로 답할 것을
       // 결정 전에 알고 있고(코어 `spawnHostGate`), 알면서 보내는 것은 헛걸음이다.
@@ -323,6 +322,8 @@ export function ApprovalDecision({
     },
     [
       approvalId,
+      guarded,
+      ready,
       chosenHostId,
       execution,
       flight,
@@ -491,10 +492,10 @@ export function ApprovalDecision({
 
   if (asked) {
     const answer = (direction: Direction) => {
-      if (armed.current) void commit(direction);
+      void commit(direction);
     };
     return (
-      <View style={styles.asked} testID={`${testIDPrefix}-actions`}>
+      <View onTouchStart={onTouchStart} onLayout={onLayout} style={styles.asked} testID={`${testIDPrefix}-actions`}>
         <View style={[styles.buttons, styles.buttonsWrap, styles.askedButtons]}>
           <OutlineButton
             size="small"
@@ -534,7 +535,7 @@ export function ApprovalDecision({
           );
 
   return (
-    <View style={[styles.bar, pill && styles.pillBar]} testID={`${testIDPrefix}-actions`}>
+    <View onTouchStart={onTouchStart} onLayout={onLayout} style={[styles.bar, pill && styles.pillBar, shape === 'request' && styles.compact]} testID={`${testIDPrefix}-actions`}>
       {pendingConfirm === null && headline !== null ? (
         <Sentence style={styles.lead}>{headline}</Sentence>
       ) : null}
@@ -550,6 +551,7 @@ export function ApprovalDecision({
       {pendingConfirm !== null ? (
         <View
           onLayout={event => {
+            onLayout(event);
             confirmHeightRef.current = event.nativeEvent.layout.height;
           }}
           style={styles.confirmBox}
@@ -601,9 +603,10 @@ export function ApprovalDecision({
       ) : (
         <View
           onLayout={event => {
+            onLayout(event);
             buttonsHeightRef.current = event.nativeEvent.layout.height;
           }}
-          style={[styles.buttons, hug && styles.buttonsWrap, shape === 'line' && styles.lineButtons]}
+          style={[styles.buttons, hug && styles.buttonsWrap, shape === 'line' && styles.lineButtons, shape === 'request' && styles.askedButtons]}
           testID={`${testIDPrefix}-buttons`}>
           {rejectButton}
           {approveButton}
@@ -623,6 +626,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   lead: {fontSize: font.meta, color: color.textMuted},
   buttons: {flexDirection: 'row', gap: space.sm},
   buttonsWrap: {flexWrap: 'wrap'},
+  compact: {width: 'auto', maxWidth: '100%'},
   asked: {gap: space.sm},
   askedButtons: {justifyContent: 'flex-end'},
   button: {

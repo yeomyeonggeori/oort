@@ -369,7 +369,7 @@ import {
 } from '@momo/core/features/expressions/setWire';
 import {ExpressionPlanCard} from '../expressions/ExpressionPlanCard';
 import {ExpressionSetApprovalCard} from '../expressions/ExpressionSetApprovalCard';
-import {hasRequestBundle, phoneRequestBundle} from './requestLoop';
+import {usesRequestCard, phoneRequestBundle} from './requestLoop';
 import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
 import {
   buildMentionRenotifyInlineCopy,
@@ -1992,6 +1992,7 @@ function AgentCard({
   onOpenMessage,
   decisionRef,
   requestRun,
+  onExpandAsk,
   onOpenDecision,
   onRepropose,
 }: {
@@ -2000,6 +2001,7 @@ function AgentCard({
   /** 세트 카드·계획 카드의 재료(메시지에서 코어가 읽은 것). 없으면 그 두 행동은 읽지 못한 카드로 선다. */
   expressionCards?: ExpressionSetCards;
   requestRun?: AgentRunProgress;
+  onExpandAsk?: (() => void) | null;
   onOpenDecision?: (approvalId: string) => void;
   /** 닫힌 묶음 카드의 「다시 요청」이 이 화면의 입력창에 초안을 넣는다 (`MessageRowActions.onRepropose`). */
   onRepropose?: (draft: string) => boolean;
@@ -2024,6 +2026,7 @@ function AgentCard({
   const styles = useStyles(buildStyles);
   const approvalNoteStyle = useStyles(buildApprovalNoteStyle);
   // 「시키기」 층(#8126): 원장을 아직 못 읽었으면 다른 데서 정하라고 하지 않고, 카드가 먼저 끝나도 결정의 답이 오는 중이면 그렇게 말한다.
+  const stage = useOpenDecisionStage();
   const checkingApprovals = useContext(ApprovalsCheckingContext);
   const receiving = useContext(DecisionFlightContext)?.ids.has(card.kind === 'approval' ? card.approvalId ?? '' : '') === true;
   const completionToneStyle = useStyles(buildCompletionToneStyle);
@@ -2084,8 +2087,9 @@ function AgentCard({
         </AgentCardFrame>
       );
     }
-    if (hasRequestBundle(card)) {
-      return ( <RequestBundleCard card={card} directory={directory} viewerMemberId={viewerMemberId}
+    if (usesRequestCard(card, approval, onExpandAsk !== undefined || !!stage || !!onOpenDecision)) {
+      return (
+        <RequestBundleCard onExpandAsk={onExpandAsk ?? undefined} card={card} directory={directory} viewerMemberId={viewerMemberId}
         gate={approval} receipt={receipt} nowMs={nowMs} offline={approvalOffline} run={requestRun}
         decisionRef={decisionRef} onSettled={onApprovalSettled} onOpenMessage={onOpenMessage} onOpenDecision={onOpenDecision}
         onRepropose={onRepropose} />
@@ -2815,6 +2819,7 @@ export interface MessageRowProps {
   requestChip?: TriggerChip | null;
   requestCardTarget?: Message;
   requestRun?: AgentRunProgress;
+  onExpandAsk?: (() => void) | null;
   requestThinking?: boolean;
   /** 하는 일을 맨 아래 줄이 말하는 동안 그 줄이 비켜선 모습(#8126). */
   requestQuiet?: RequestQuiet;
@@ -2940,6 +2945,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   requestChip,
   requestCardTarget,
   requestRun,
+  onExpandAsk,
   requestThinking,
   requestQuiet,
   registerRowNode,
@@ -3101,9 +3107,10 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       approvalsProvided,
     });
     if (read.note !== null || read.approval === null || read.approval.canDecide === false) return null;
-    if (hasRequestBundle(card)) {
+    if (onExpandAsk) return null;
+    if (usesRequestCard(card, read.approval, onExpandAsk !== undefined || !!openDecisionStage || !!actions?.onOpenDecision)) {
       const bundle = phoneRequestBundle(formatMessage, card, directory, readerId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
-      if (!bundle.canDecide || (bundle.decisionMode === 'open' && actions?.onOpenDecision)) return null;
+      if (!bundle.canDecide || bundle.decisionMode === 'open') return null;
     }
     // 실행할 호스트가 하나도 없는 스폰 승인은 버튼도 꺼져 있다. 로터에도 세우지 않는다.
     return {canApprove: spawnHostGate(card.execution).canApprove};
@@ -3119,6 +3126,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     formatMessage,
     nowMs,
     requestRun,
+    onExpandAsk,
+    openDecisionStage,
   ]);
   // 고정·고정 풀기 카드의 「전문 보기」 (#4705). 같은 이유로 — 행이 요소 하나라 카드 안의 링크에
   // VoiceOver 가 닿지 못한다 — 로터에 세운다. 서는 조건은 카드가 링크를 세우는 조건과 **같은
@@ -3967,7 +3976,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // 신고한 글을 펼치면 1:1에서도 이름이 선다: 그 옆이 작은 표시의 자리다(ADR-0241 D5).
   const opensHidden = hidden !== undefined && startsGroup;
   const showName = !sideMine && ((bubbleShape?.showName ?? startsGroup) || opensHidden);
-  const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
+  const requestCard = presentation.card?.kind === 'approval' && usesRequestCard(
+    presentation.card, approvalGates?.get(presentation.card.approvalId ?? ''),
+    onExpandAsk !== undefined || !!openDecisionStage || !!actions?.onOpenDecision,
+  );
+  const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || requestCard);
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
   // 본문 말풍선이 없는 내 글(코드 블록은 `MessageBody` 가 든다 — 여기는 묘비 · 「내용 없는 메시지」 · 사진 · 파일 · 카드만): 시각 칸은 그 덩어리 아래 오른쪽 한 줄이다.
@@ -4337,6 +4350,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 onOpenMessage={actions?.onOpenMessage}
                 decisionRef={decisionRef}
                 requestRun={requestRun}
+                onExpandAsk={onExpandAsk}
                 onOpenDecision={actions?.onOpenDecision}
                 onRepropose={actions?.onRepropose}
               />
@@ -5082,6 +5096,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestChip: true,
   requestCardTarget: true,
   requestRun: true,
+  onExpandAsk: true,
   requestThinking: true,
   requestQuiet: true,
   registerRowNode: true,
@@ -5197,6 +5212,7 @@ export function sameMessageRowProps(
     a.requestChip === b.requestChip &&
     a.requestCardTarget === b.requestCardTarget &&
     a.requestRun === b.requestRun &&
+    a.onExpandAsk === b.onExpandAsk &&
     a.requestThinking === b.requestThinking &&
     a.requestQuiet === b.requestQuiet &&
     // #1892 R1 M-3. 목록이 한 함수를 모든 행에 나눠 주므로 동일성으로 충분하다.

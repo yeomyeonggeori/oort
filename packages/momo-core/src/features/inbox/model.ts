@@ -183,19 +183,7 @@ export interface FeedItem {
   detail?: string;
   /** "→ {outcome}" label, or null while the ledger has decided nothing. 승인했는데 실행 소식이 없으면 「승인함」까지다. */
   outcome: string | null;
-  /**
-   * 이 행동을 되돌릴 수 있다고 **서버가 명시적으로 말했는가** (goal M-AP1 2R B1).
-   *
-   * 판정은 fail-closed다: `true`는 서버가 `isReversible: true`를 실었을 때만이고,
-   * 필드가 없거나 `false`면 `false`다. 예전 규칙은 `!== false`였고, 그래서 이
-   * 서버의 모든 승인이 "되돌릴 수 있음"으로 그려졌다 — 서버는 이 필드를 아예
-   * 보내지 않는데(`dto.rs:2210-2212`: absent = unknown, never reversible), v0의
-   * 유일한 툴 `work.session.end`는 **비가역인 것이 선정 사유**다
-   * (`crates/momo-agent/src/tools.rs:33-38`: T3 정산이 봉인되고 호스트 상태가
-   * 사라진다). 모르는 것을 안전한 쪽으로 읽는 규칙이 아니라 위험한 쪽으로 읽는
-   * 규칙이었던 셈이고, 그 방향의 오답은 사람이 되돌릴 수 없는 것을 되돌릴 수
-   * 있다고 믿고 누르는 것이다.
-   */
+  /** 서버가 확인한 가역 여부. 모름과 명시적인 비가역은 decisionMode가 inline일 때 다르다. */
   reversible?: boolean;
   outcomeTone: OutcomeTone;
   /** Extra safety note rendered beside the outcome (irreversible actions). */
@@ -457,8 +445,6 @@ export function approvalItem(
     : approval.decidedAtMs === undefined
       ? ""
       : relativeLabel(formatMessage, approval.decidedAtMs, nowMs);
-  // fail-closed: 서버가 명시적으로 가역이라고 말한 것만 가역이다 (2R B1).
-  const reversible = approval.isReversible === true;
   const deadlinePassed =
     pending &&
     approval.expiresAtMs !== undefined &&
@@ -496,7 +482,7 @@ export function approvalItem(
       !known || state === "approval" || face.tone === "working" ? "muted" : face.tone,
     // 서버가 되돌릴 수 없다고 말한 것만 그렇게 말한다(agent-request-loop.md §7). 모르는 것까지 붙이면 모든 줄에 서서 아무 뜻이 없다.
     note: approval.isReversible === false ? formatMessage("inbox.feedApproval.irreversible") : undefined,
-    reversible,
+    ...(approval.isReversible !== undefined ? { reversible: approval.isReversible } : {}),
     ...(deadlinePassed ? { deadlinePassed: true } : {}),
     channelId: approval.channelId,
     ...(approval.requestMessageId !== undefined

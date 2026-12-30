@@ -1827,6 +1827,30 @@ function TimelineInner({
   }, [folded, directory, quoteFor, choice, expressions, serverOffsetMs, reactions, myMemberId,
     showRollup, threads, viewingThreadId, channelKind, dmGroup, palette, threadRootId, tail]);
 
+  // 가상 목록 밖의 첫 질문도 센다. 결과가 된 줄은 묶음을 끊지 않는다.
+  const [pickedAsk, pickAsk] = useState<string>();
+  const foldedAsks = useMemo(() => {
+    const foldedKeys = new Set<string>();
+    let first: string | undefined;
+    for (const item of items) {
+      if (item.kind !== 'message' || item.hidden?.open === false || item.message.type !== 'approval_request' ||
+          calls.has(item.message.id.toLowerCase())) {
+        first = undefined;
+        continue;
+      }
+      const card = agentCardModel(item.message);
+      if (card?.kind !== 'approval' || !card.approvalId || card.isResumeOffer || card.action?.id.startsWith('expression.')) {
+        first = undefined;
+        continue;
+      }
+      const expires = approvalGates?.get(card.approvalId)?.expiresAtMs ?? card.expiresAtMs;
+      if (card.status !== 'pending' || approvalReceipts?.has(card.approvalId) || (expires !== undefined && expires <= nowMs)) continue;
+      if (!first) first = item.key;
+      else foldedKeys.add(pickedAsk === item.key ? first : item.key);
+    }
+    return foldedKeys;
+  }, [items, calls, approvalGates, approvalReceipts, nowMs, pickedAsk]);
+
   // 키를 바꾸는 것은 가상 목록뿐이다. 읽음 · 검색 · 날짜 · 링크에는 원래 메시지 키를 알린다.
   const data = useMemo<DisplayItem[]>(() => {
     if (!typingKeys.size && !typing.length) return items;
@@ -3780,6 +3804,8 @@ function TimelineInner({
       const row = (
         <MessageRow
           message={item.message}
+          // null은 대화에서 펼친 카드, undefined는 대화 밖의 독립 행이다.
+          onExpandAsk={item.message.type !== 'approval_request' ? undefined : foldedAsks.has(item.key) ? () => pickAsk(item.key) : null}
           hidden={hidden}
           reveal={hidden && reveal}
           signalState={rowSignalState}
@@ -3914,6 +3940,7 @@ function TimelineInner({
       approvalsProvided,
       onApprovalSettled,
       calls,
+      foldedAsks,
       endedRuns,
       // #3824. 채널 run이 바뀔 때만 새 표다.
       runsByMessage,
