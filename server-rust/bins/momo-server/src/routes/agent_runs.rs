@@ -2130,21 +2130,28 @@ pub(super) async fn cancel_run_for_shut_dm_in_tx(
 const LIVE_AGENT_RUNS: &str =
     "SELECT id, channel_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
      AND ($3::uuid IS NULL OR channel_id=$3) \
-     AND status IN ('queued','running','awaiting_approval','paused') ORDER BY id";
+     AND status IN ('queued','running','awaiting_approval','paused') \
+     AND NOT ($4 AND status = 'awaiting_approval' AND EXISTS (\
+       SELECT 1 FROM approval a WHERE a.workspace_id = agent_run.workspace_id AND a.run_id = agent_run.id \
+          AND a.status = 'pending' AND a.payload->>'origin' = 'server_in_place')) ORDER BY id";
 
 /// Explicit removal locks the runs before the room counter and hosted connection/seat.
 /// Like a stop, allow a concurrent message's foreign key check (ADR-0245 CQ2-7).
 /// Cancellation reads again under the counter to include a call that just committed.
+/// `keep_calls` leaves the calls that still wait for a person to let the agent in: such a card
+/// is a request for the seat, not work of it, and whoever decides it may already hold it.
 pub(super) async fn lock_seat_runs_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     agent_member_id: Uuid,
     channel_id: Uuid,
+    keep_calls: bool,
 ) -> Result<(), momo_db::DbError> {
     sqlx::query(&format!("{LIVE_AGENT_RUNS} FOR NO KEY UPDATE"))
         .bind(workspace_id)
         .bind(agent_member_id)
         .bind(channel_id)
+        .bind(keep_calls)
         .execute(conn)
         .await?;
     Ok(())
@@ -2157,6 +2164,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
     channel_id: Option<Uuid>,
+    keep_calls: bool,
     actor: Uuid,
     message_refs_enabled: bool,
 ) -> Result<(), momo_db::DbError> {
@@ -2164,6 +2172,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
         .bind(workspace_id)
         .bind(agent_member_id)
         .bind(channel_id)
+        .bind(keep_calls)
         .fetch_all(&mut *conn)
         .await?;
     for (run_id, channel) in runs {

@@ -491,6 +491,7 @@ pub async fn disable(
                         workspace_id,
                         row.id,
                         None,
+                        false,
                         actor,
                         message_refs_enabled,
                     )

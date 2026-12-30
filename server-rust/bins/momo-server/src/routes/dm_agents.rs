@@ -1601,6 +1601,7 @@ async fn remove_seated_agent_under_room_lock_in_tx(
         ws,
         agent,
         Some(channel),
+        false,
         actor,
         message_refs_enabled,
     )
@@ -1740,7 +1741,7 @@ pub async fn remove(
             {
                 return Ok(false);
             }
-            super::agent_runs::lock_seat_runs_in_tx(conn, ws, agent, channel).await?;
+            super::agent_runs::lock_seat_runs_in_tx(conn, ws, agent, channel, false).await?;
             if !lock_room(conn, ws, channel).await?
                 || !humans(conn, ws, channel)
                     .await?

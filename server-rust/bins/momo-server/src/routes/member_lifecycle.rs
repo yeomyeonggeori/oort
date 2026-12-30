@@ -456,6 +456,7 @@ async fn set_status(
                                 workspace_id,
                                 target_id,
                                 None,
+                                false,
                                 actor_id,
                                 message_refs_enabled,
                             )
@@ -713,6 +714,7 @@ pub(super) async fn remove_in_tx(
                 workspace_id,
                 target_id,
                 None,
+                false,
                 actor_id,
                 message_refs_enabled,
             )

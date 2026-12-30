@@ -2457,8 +2457,14 @@ pub async fn remove_member(
                 .fetch_one(&mut *conn)
                 .await?;
                 if agent {
-                    super::agent_runs::lock_seat_runs_in_tx(conn, workspace_id, member_id, channel_id)
-                        .await?;
+                    super::agent_runs::lock_seat_runs_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        channel_id,
+                        true,
+                    )
+                    .await?;
                     momo_messaging::lock_channel_counter_in_tx(conn, channel_id).await?;
                 }
                 let connection =
@@ -2485,6 +2491,7 @@ pub async fn remove_member(
                         workspace_id,
                         member_id,
                         Some(channel_id),
+                        true,
                         principal.member_id,
                         message_refs_enabled,
                     )
