@@ -143,7 +143,7 @@ describe("초대의 권한 고르기 (#8092)", () => {
     await choose("base");
     await press("agent-invite-copy");
     expect(asked()).toEqual([false, true, false]);
-    expect(server.create.mock.calls[0]).toEqual([WS, CH, expect.objectContaining({ displayName: "Hermes", handle: "hermes" }), false, false]);
+    expect(server.create.mock.calls[0]).toEqual([WS, CH, expect.objectContaining({ displayName: "정하윤의 Hermes", handle: "hayun-hermes" }), false, false]);
   });
 
   // 게스트가 있는 채널에는 초대 자체가 잠긴다.

@@ -5,7 +5,7 @@ import { directionParticle, takesFinalForm } from "../../lib/koreanParticle";
 import { arrayField, num, record, str, stringArrayField } from "../../lib/wire";
 import { GROUP_MENTION_TOKEN_RE } from "../timeline/mentionRenotify";
 import { memberFor, type Directory } from "../workspace/directory";
-import { numberedAgentHandle, type AgentNameOwner } from "../agents/ownedAgentName";
+import { numberedAgentHandle, ownedAgentHandle, ownedAgentName, type AgentNameOwner } from "../agents/ownedAgentName";
 import { assistantName, isAssistantKind, numberedIdentitySeed, outsideAgentSeed, type AssistantKind } from "./externalPresets";
 import { boundedLabel, hasFullHostedAccess, HOSTED_AGENT_SCOPES, type HostedAgentConnection } from "./model";
 import { agentPortEndpoint, type HostedPresetId } from "./presets";
@@ -320,7 +320,7 @@ export interface AgentInviteDraft {
   base?: string;
 }
 
-/** 종류에서 채운 이름과 핸들. 비서는 주인의 것이다(「이서연의 뮤즈」). 겹치면 둘에 같은 번호를 붙인다. */
+/** 종류에서 채운 이름과 핸들. 비서와 Hermes는 주인의 것이다(「이서연의 뮤즈」 · 「이서연의 Hermes」). 겹치면 둘에 같은 번호를 붙인다. */
 export function agentInviteSeed(
   kind: AgentInviteKind,
   formatMessage: LocaleService["formatMessage"],
@@ -329,7 +329,7 @@ export function agentInviteSeed(
 ): AgentInviteDraft {
   const { displayName, handle } =
     kind === "hermes"
-      ? numberedIdentitySeed("generic", "Hermes", members, 1, "hermes")
+      ? numberedIdentitySeed("generic", ownedAgentName(formatMessage, owner, "Hermes"), members, 1, ownedAgentHandle(owner.handle, "hermes"))
       : outsideAgentSeed(kind, formatMessage, owner, members);
   return { displayName, handle };
 }

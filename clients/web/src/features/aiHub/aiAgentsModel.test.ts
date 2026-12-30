@@ -58,6 +58,7 @@ describe("누구의 것인지 (#8092)", () => {
     expect(own.ownerLabel).toBe("이서연 · 나만");
     expect(own.labels.callable).toBe("나만");
     expect(other.ownerLabel).toBe("주인: 이서연");
+    expect(other.labels.callable).toBe("이서연 님만");
   });
 });
 
