@@ -3248,6 +3248,10 @@
       "ko": 0,
       "en": 0
     },
+    "clients/web/src/features/hostedAgents/OAuthConsentRoute.tsx": {
+      "ko": 0,
+      "en": 0
+    },
     "clients/web/src/features/hostedAgents/OneTimeSecretCard.tsx": {
       "ko": 0,
       "en": 0

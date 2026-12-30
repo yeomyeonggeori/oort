@@ -74,7 +74,7 @@ const MARK: Partial<Record<RequestCardState, typeof Check>> = {
   done: Check,
 };
 
-function stopWording(formatMessage: ReturnType<typeof useFormatMessage>): CancelWording {
+export function stopWording(formatMessage: ReturnType<typeof useFormatMessage>): CancelWording {
   const other = formatMessage("timeline.requestCard.stopFailed");
   const words = {
     forbidden: formatMessage("timeline.requestCard.stopForbidden"),

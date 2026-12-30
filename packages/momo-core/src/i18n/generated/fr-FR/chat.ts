@@ -3,6 +3,81 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "chat.agentDm.assigned": [
+    {
+      "type": 0,
+      "value": "Tâches confiées"
+    }
+  ],
+  "chat.agentDm.checks": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "chat.agentDm.collapse": [
+    {
+      "type": 0,
+      "value": "Masquer le panneau latéral"
+    }
+  ],
+  "chat.agentDm.confirm": [
+    {
+      "type": 0,
+      "value": "Merci de vérifier"
+    }
+  ],
+  "chat.agentDm.details": [
+    {
+      "type": 0,
+      "value": "Détails de la tâche"
+    }
+  ],
+  "chat.agentDm.doing": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "chat.agentDm.done": [
+    {
+      "type": 0,
+      "value": "Terminé"
+    }
+  ],
+  "chat.agentDm.expand": [
+    {
+      "type": 0,
+      "value": "Afficher le panneau latéral"
+    }
+  ],
+  "chat.agentDm.history": [
+    {
+      "type": 0,
+      "value": "Tâches terminées ("
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.agentDm.queued": [
+    {
+      "type": 0,
+      "value": "En attente"
+    }
+  ],
+  "chat.agentDm.received": [
+    {
+      "type": 0,
+      "value": "Bien reçu"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 0,

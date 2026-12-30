@@ -86,9 +86,9 @@ import { useSpokenThoughtRuns, useVisibleThoughtRuns } from "./visibleThoughtRun
 // 과정)을, 「활동 보기」는 활동 서랍(`AdeDrawer`)을 연다. 활동 독(#4578)이 생기면 도착지가 그쪽으로
 // 바뀐다.
 //
-// ## 에이전트와의 1:1에서는 이 줄 하나가 말한다 (#8126, `alone`)
+// ## 대화에 바로 서는 답의 낭독 (#8126, `alone`)
 //
-// 두 사람과 에이전트의 대화도 같다(#8097): 답이 대화에 바로 서는 곳(코어 `dmAnswersInTalk`)이 모두 여기다. 아래의 「1:1」은 이 둘을 함께 말한다. 에이전트가
+// 단둘이면 옆 자리나 이름 알약으로 옮긴다(#8097). 답이 대화에 바로 서는 곳(코어 `dmAnswersInTalk`)이 모두 여기다. 아래의 「1:1」은 이 둘을 함께 말한다. 에이전트가
 // 여럿이면 줄은 하나로 합치고, 낭독은 방금 시작했거나 끝난 일을 말한다(`useSaidRun`).
 //
 // 1:1에서는 일이 끝날 때까지 부른 글 아래에 줄이 서지 않는다(`railSpeaksFor`). 그래서 그 줄이 하던 말이 여기 있다: Hermes를 기다릴 때의 마감 안내, 소식이 끊긴 지
@@ -529,30 +529,8 @@ function useProgressSaid(
   return `${name} ${turn.state === "awaiting_approval" ? formatMessage("sidebar.now.stepWaiting") : requestWord("thinking", formatMessage)}`;
 }
 
-/**
- * 컴포저가 꽂는 레일. 이 채널의 열린 턴을 읽어 코어 모델로 한 줄을 만든다.
- *
- * 시계(`useTickingNow`)는 **이 컴포넌트 안에** 있다: 컴포저 전체가 매초 다시 그려지지 않는다.
- * 줄의 글자는 시간에 따라 바뀌지 않으므로 이 시계가 하는 일은 낡은 신호를 걷어내고 「아직 받지 않았어요」
- * 유예를 넘은 run을 레일에서 빼는 것뿐이다.
- *
- * `reserved`: 에이전트가 있는 채널이라 칸을 미리 잡는가(컴포저가 폼 여백을 맞추려고 같은 판정을
- * 쓴다). 에이전트가 없는 채널에 턴이 생기는 드문 경우에도 줄은 선다.
- */
-export function ComposerActivityRail({
-  channelId,
-  directory,
-  reserved,
-  live,
-  alone = false,
-}: {
-  channelId: string;
-  directory: Directory;
-  reserved: boolean;
-  live: boolean;
-  /** 답이 대화에 바로 서는 곳이다(#8126 · #8097): 하는 일을 말하는 줄이 이것 하나다. */
-  alone?: boolean;
-}) {
+/** 옆 자리 · 이름 알약 · 입력창 줄이 같은 원장과 낭독 순서를 쓴다. 단둘일 때는 보이는 승인도 상태와 이동 경로로 남긴다. */
+export function useChannelActivity(channelId: string, directory: Directory, live: boolean, alone: boolean, peerId?: string) {
   const formatMessage = useFormatMessage();
   const signals = useAgentWorkingSignals();
   const nowMs = useTickingNow(hasChannelTurn(signals, channelId) && live);
@@ -566,7 +544,7 @@ export function ComposerActivityRail({
   const agentCallRunIds = new Set(
     allAsks.flatMap((ask) => (ask.agentCall && ask.runId ? [ask.runId.toLowerCase()] : []))
   );
-  const asks = allAsks.filter((ask) => !ask.agentCall);
+  const asks = allAsks.filter((ask) => !ask.agentCall && (!peerId || uuidEq(ask.agentMemberId, peerId)));
   // 원장이 진행보다 먼저 오면 그 물음의 문장과 자격을 모른다. 다음 박자(30초)를 기다리지 않고 진행을 한 번 당겨 읽는다.
   const unread = asks.flatMap((ask) => (ask.unread ? [ask.approvalId] : [])).join();
   useEffect(() => {
@@ -580,7 +558,7 @@ export function ComposerActivityRail({
     channelId,
     approvalWaits,
     nowMs
-  ).filter((turn) => turn.runId === undefined || !agentCallRunIds.has(turn.runId.toLowerCase()));
+  ).filter((turn) => (!peerId || uuidEq(turn.memberId, peerId)) && (turn.runId === undefined || !agentCallRunIds.has(turn.runId.toLowerCase())));
   const inView = (id: string | undefined) => id !== undefined && visibleCards.has(id.toLowerCase());
   /** 승인을 기다리는 이 일을 1:1의 승인 카드가 화면에서 다 보이게 묻고 있다(#8126). */
   const askedInView = (turn: AgentWorkingSignal) => {
@@ -592,7 +570,7 @@ export function ComposerActivityRail({
   const rail = activityRail(
     turns.filter((turn) => {
       const runId = turn.runId?.toLowerCase();
-      return runId === undefined || !(visibleThoughtRuns.has(runId) || inView(runId) || askedInView(turn));
+      return runId === undefined || !(visibleThoughtRuns.has(runId) || inView(runId) || (!peerId && askedInView(turn)));
     }),
     (memberId) => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
     nowMs,
@@ -618,6 +596,38 @@ export function ComposerActivityRail({
   const saidId = useSaidRun(channelId, alone ? turns : NO_TURNS);
   const saidTurn = alone ? turns.find((turn) => uuidEq(turn.runId, saidId)) ?? turns.find((turn) => turn.runId === undefined) : undefined;
   const progressSaid = useProgressSaid(saidTurn, alone ? runOf(saidId) : undefined, nameOf, directory);
+
+  const railNote = alone && live && rail !== null ? railNoteOf(rail, runOf(rail.lead.runId), nowMs, formatMessage) : null;
+  return { rail, railNote, runs, turns, nowMs, inView, asks, nameOf, progressSaid, resident, residentTurn, lastRun };
+}
+
+/**
+ * 컴포저가 꽂는 레일. 이 채널의 열린 턴을 읽어 코어 모델로 한 줄을 만든다.
+ *
+ * 시계(`useTickingNow`)는 **이 컴포넌트 안에** 있다: 컴포저 전체가 매초 다시 그려지지 않는다.
+ * 줄의 글자는 시간에 따라 바뀌지 않으므로 이 시계가 하는 일은 낡은 신호를 걷어내고 「아직 받지 않았어요」
+ * 유예를 넘은 run을 레일에서 빼는 것뿐이다.
+ *
+ * `reserved`: 에이전트가 있는 채널이라 칸을 미리 잡는가(컴포저가 폼 여백을 맞추려고 같은 판정을
+ * 쓴다). 에이전트가 없는 채널에 턴이 생기는 드문 경우에도 줄은 선다.
+ */
+export function ComposerActivityRail({
+  channelId,
+  directory,
+  reserved,
+  live,
+  alone = false,
+}: {
+  channelId: string;
+  directory: Directory;
+  reserved: boolean;
+  live: boolean;
+  /** 답이 대화에 바로 서는 곳이다(#8126 · #8097): 하는 일을 말하는 줄이 이것 하나다. */
+  alone?: boolean;
+}) {
+  const formatMessage = useFormatMessage();
+  const { rail, railNote, inView, asks, nameOf, progressSaid, resident, residentTurn, lastRun } =
+    useChannelActivity(channelId, directory, live, alone);
 
   // ---- 내가 답할 물음 (#8066) ------------------------------------------------------------------------------------------------
   const shellRef = useRef<HTMLDivElement>(null);
@@ -667,7 +677,7 @@ export function ComposerActivityRail({
     <>
       <ActivityRailView
         rail={rail}
-        note={alone && live && rail !== null ? railNoteOf(rail, runOf(rail.lead.runId), nowMs, formatMessage) : null}
+        note={railNote}
         live={live}
         directory={directory}
         channelId={channelId}

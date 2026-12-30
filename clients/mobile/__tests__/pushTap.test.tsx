@@ -287,6 +287,7 @@ const PENDING_APPROVAL = {
   requested_by: HERMES,
   action_type: 'tool_call',
   status: 'pending',
+  decision_mode: 'inline',
   request_message_id: APPROVAL_MSG,
 };
 
@@ -1008,15 +1009,17 @@ describe('승인 푸시로 도착한 카드의 도착 강조는 결정되면 곧
     );
     expect(landedIds()).toContain(APPROVAL_MSG);
 
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1_000);
     await act(async () => {
       fireEvent.press(approve);
     });
 
-    await waitFor(
-      () => expect(screen.getByText('승인을 기록했어요.')).toBeTruthy(),
-      SETTLE,
-    );
-    await waitFor(() => expect(landedIds()).toHaveLength(0), SETTLE);
+    await waitFor(() => {
+      expect(screen.getByTestId('request-bundle-sentence')).toHaveTextContent(/^승인함$/);
+      expect(landedIds()).toHaveLength(0);
+    }, SETTLE);
+    fireEvent.press(screen.getByTestId('request-bundle-details-toggle'));
+    expect(screen.getByTestId('request-bundle-receipt')).toHaveTextContent(/^승인을 기록했어요\.$/);
   });
 
   // 다른 기기(또는 잠금 화면의 알림 버튼)가 먼저 결정하면 서버가 그 카드 행을 `message.edited` 로
@@ -1064,9 +1067,9 @@ describe('승인 푸시로 도착한 카드의 도착 강조는 결정되면 곧
     });
 
     await waitFor(() => expect(landedIds()).toHaveLength(0), SETTLE);
-    // 카드는 그 결정을 말한다 — 컨트롤이 물러나고 칩이 「끝」이다.
+    // 카드는 그 결정을 말한다 — 컨트롤이 물러나고 실행 결과를 앞질러 말하지 않는다.
     expect(screen.queryByTestId(`card-approval-${APPROVAL_ID}-approve`)).toBeNull();
-    expect(screen.getByTestId('agent-status-chip')).toHaveTextContent(/^끝$/);
+    expect(screen.getByTestId('request-bundle-sentence')).toHaveTextContent(/^승인함$/);
   });
 });
 

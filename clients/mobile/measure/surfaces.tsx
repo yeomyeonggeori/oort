@@ -2881,7 +2881,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
       const gates = new Map([
         [
           'ap-1',
-          {approvalId: 'ap-1', reversible: false, expiresAtMs: null},
+          {approvalId: 'ap-1', decisionMode: 'inline' as const, expiresAtMs: null},
         ],
       ]);
       return (
@@ -2894,6 +2894,7 @@ export function Surface({name}: {name: string}): React.JSX.Element {
             directory={DIRECTORY}
             chips={[]}
             nowMs={NOW}
+            viewerMemberId={SELF}
             approvalGates={gates}
           />
           <MessageRow

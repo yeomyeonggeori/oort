@@ -40,7 +40,7 @@ import {
   composerFieldLabel,
 } from "@momo/core/features/chat/composerCopy";
 import { useFittedComposerPlaceholder } from "@/features/chat/placeholderFit";
-import { ComposerActivityRail } from "@/features/agents/ActivityRail";
+import { ComposerActivityRail, RAIL_SHELL_CLASS } from "@/features/agents/ActivityRail";
 import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
 import { isRailReserved } from "@/features/agents/railReservation";
 import { memberFor } from "@/features/workspace/useWorkspace";
@@ -54,7 +54,6 @@ import {
   keepPhoneDmHint,
 } from "@/features/chat/composerMeta";
 import { useTypingSend } from "@/features/chat/useTyping";
-import { useTypists } from "@/features/chat/typingStore";
 import {
   COMPOSER_SEED_EVENT,
   clearDraft,
@@ -228,6 +227,7 @@ export function Composer({
   recipient,
   dmAgent,
   answersInTalk = false,
+  agentCompanion = false,
   quote,
   onCancelQuote,
   onSend,
@@ -261,6 +261,7 @@ export function Composer({
   dmAgent: RosterMember | null;
   /** 에이전트의 답이 대화에 바로 서는 곳이다(`dmAnswersInTalk`, #8097): 하는 일을 말하는 자리가 입력칸 위 줄 하나다. `Timeline`과 같은 값이다. */
   answersInTalk?: boolean;
+  agentCompanion?: boolean;
   /**
    * ADR-0148 - 이 글이 가리키는 메시지, 또는 null. 채널 표면이 들고 있는 이유는
    * 인용을 거는 행위가 **타임라인에서** 일어나고 컴포저는 마운트/언마운트되기
@@ -465,23 +466,14 @@ export function Composer({
     channel !== undefined &&
     canOpenChannelAgentInvite(viewerRole, channel.kind, channel.archivedAtMs !== undefined);
   const typing = useTypingSend(workspaceId, channelId, { enabled: railLive });
-  const typists = useTypists({
-    channelId,
-    myMemberId: me,
-    // 에이전트를 화면에서 떨군다. 서버가 403으로 막지만 이것은 화면의 방어다:
-    // 그려지는 순간 「사람은 작성 중, 에이전트는 작업 중」이 화면에서 깨진다.
-    // 명부에 없는 id도 떨군다 - 이름 없는 「누군가 작성 중」은 정보가 0이다.
-    isEligible: (memberId) => memberFor(directory, memberId)?.kind === "human",
-  });
   // 에이전트가 있는 채널은 입력창 위에 레일 칸을 **미리** 잡는다(#4619): 줄이 서고 사라져도 타임라인이
   // 밀리지 않으려면 칸이 먼저 있어야 한다. 칸이 폼의 윗 여백을 대신하므로 폼에 `data-rail`을 달아 `pt-0`이 되게 한다.
-  const railReserved = isRailReserved({ dmAgent, directory, channelId });
+  const railReserved = agentCompanion || isRailReserved({ dmAgent, directory, channelId });
 
   /**
    * 공유 액션 슬롯을 힌트가 차지하는가 (U-8 · #1749).
    *
-   * 남의 「작성 중」은 이 슬롯이 아니라 카드 아래 늘 잡아 둔 줄(`TypingLine`)에
-   * 서므로(#5567) 누가 치기 시작해도 힌트와 컴포저가 그대로다. DM 힌트는 폭과 무관한 방의 성질이므로 기존처럼 폰에도 남는다.
+   * 작성 중 표시는 대화 목록이 맡는다.
    */
   const dmHint = useDmDeliveryHint({ workspaceId, channelId, directory, dmAgent });
   const pendingLink = composerFormatHasPendingLink(
@@ -875,9 +867,7 @@ export function Composer({
       onDrop={drop.onDrop}
       data-dragging={drop.dragging ? "" : undefined}
       className={cn(
-        // 떠 있는 컴포저 (#8126 B): 넓은 창에서는 판 좌우 · 아래 24 인셋에 맑은 유리 카드(`composer-card`)로 뜨고
-        // 대화가 뒤로 지나간다. 카드 아래 24는 늘 서 있는 「작성 중」 줄(`typing-line`)이다(#5567). 폰에서는
-        // 예전처럼 위 경계선 하나로 셸의 마지막 줄이고, 그림자가 없어 그 칸은 숨 4로 26이다(#5582, `composer-dock`).
+        // 입력 카드 아래는 폼 여백만 둔다. 보내기가 막혔을 때만 안내가 선다.
         "composer-dock safe-area-bottom shrink-0",
         // 강조는 배경 한 겹이다. 점선 테두리와 가운데 정렬된 큼직한 안내는
         // 랜딩 페이지의 문법이고, 이 자리에서 필요한 것은 "여기 놓으면 된다"를
@@ -917,10 +907,6 @@ export function Composer({
         )
       )}
 
-      {/* 상태 행은 그릇 위에 선다. 힌트 슬롯은 액션 행 안에 있고, 남의 「작성 중」은 카드 아래 늘 잡아 둔 한 줄이다(#5567).
-          그 줄이 카드 아래 여백을 맡으므로 폼의 아래 여백은 0이고 그 뒤에는 safe-area만 둔다. 보내기가 막힌 이유(기기 오프라인 ·
-          서버에 닿지 못함)도 그 줄에 선다(#5575 검수 H1): 여기 따로 서면 연결이 흔들릴 때마다 대화 목록의 바닥이 26~44px 움직였다. */}
-
       {persistentPhoneDmHint && (
         <ComposerHint
           dmHint={dmHint}
@@ -928,13 +914,13 @@ export function Composer({
           sharedRow={false}
         />
       )}
-      <ComposerActivityRail
+      {agentCompanion ? <div aria-hidden="true" data-dock-bare="" data-state="idle" className={RAIL_SHELL_CLASS} /> : <ComposerActivityRail
         channelId={channelId}
         directory={directory}
         reserved={railReserved}
         live={railLive}
         alone={answersInTalk}
-      />
+      />}
 
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은
           이 폭에서 107px라 「10월 26일 (월) 오전 9:00에 보낼게요」(184px)·막힌 ▾의 이유가 잘리는데, 터치에는 `title`이 없고
@@ -966,7 +952,7 @@ export function Composer({
       )}
       <form
         onSubmit={onSubmit}
-        className="relative p-3 pb-0 data-rail:pt-0"
+        className="relative p-3 data-rail:pt-0"
         // 레일 칸이 윗 여백을 대신한다(칸 24 + 여백 12가 겹쳐 쌓이지 않는다).
         data-rail={railReserved ? "" : undefined}
         data-dock-body=""
@@ -1228,9 +1214,7 @@ export function Composer({
             className={COMPOSER_TEXTAREA_CLASS}
           />
         </ComposerCard>
-        {/* 남의 「작성 중」(#5567): 카드 바로 아래 늘 잡아 둔 한 줄이다(글 한 줄 + 위아래 숨 8). 아무도 안 칠 때도 같은 높이로
-            서므로 줄이 서고 져도 카드·입력창·대화 목록이 움직이지 않는다. 보내기가 막히면 같은 칸이 그 이유를 말한다(#5575). */}
-        <TypingLine memberIds={typists} directory={directory} blocked={offline ? blockedLine : null} />
+        <TypingLine blocked={offline ? blockedLine : null} />
       </form>
 
       <ComposerFormatTray

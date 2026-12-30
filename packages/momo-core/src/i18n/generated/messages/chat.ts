@@ -18,6 +18,17 @@ export const messageKeys = [
   "chat.agent.input",
   "chat.agent.output",
   "chat.agent.withheld",
+  "chat.agentDm.assigned",
+  "chat.agentDm.checks",
+  "chat.agentDm.collapse",
+  "chat.agentDm.confirm",
+  "chat.agentDm.details",
+  "chat.agentDm.doing",
+  "chat.agentDm.done",
+  "chat.agentDm.expand",
+  "chat.agentDm.history",
+  "chat.agentDm.queued",
+  "chat.agentDm.received",
   "chat.aiCard.addKey",
   "chat.aiCard.apiKey",
   "chat.aiCard.changeKey",
@@ -351,6 +362,19 @@ export const argumentSpecs = {
   "chat.agent.withheld": {
     "count": "number"
   },
+  "chat.agentDm.assigned": {},
+  "chat.agentDm.checks": {},
+  "chat.agentDm.collapse": {},
+  "chat.agentDm.confirm": {},
+  "chat.agentDm.details": {},
+  "chat.agentDm.doing": {},
+  "chat.agentDm.done": {},
+  "chat.agentDm.expand": {},
+  "chat.agentDm.history": {
+    "count": "number"
+  },
+  "chat.agentDm.queued": {},
+  "chat.agentDm.received": {},
   "chat.aiCard.addKey": {},
   "chat.aiCard.apiKey": {},
   "chat.aiCard.changeKey": {},
@@ -857,6 +881,17 @@ export interface MessageArgs {
   "chat.agent.input": { count: string };
   "chat.agent.output": { count: string };
   "chat.agent.withheld": { count: number };
+  "chat.agentDm.assigned": Record<string, never>;
+  "chat.agentDm.checks": Record<string, never>;
+  "chat.agentDm.collapse": Record<string, never>;
+  "chat.agentDm.confirm": Record<string, never>;
+  "chat.agentDm.details": Record<string, never>;
+  "chat.agentDm.doing": Record<string, never>;
+  "chat.agentDm.done": Record<string, never>;
+  "chat.agentDm.expand": Record<string, never>;
+  "chat.agentDm.history": { count: number };
+  "chat.agentDm.queued": Record<string, never>;
+  "chat.agentDm.received": Record<string, never>;
   "chat.aiCard.addKey": Record<string, never>;
   "chat.aiCard.apiKey": Record<string, never>;
   "chat.aiCard.changeKey": Record<string, never>;

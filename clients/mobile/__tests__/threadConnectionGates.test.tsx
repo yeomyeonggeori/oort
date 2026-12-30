@@ -110,7 +110,7 @@ const BUNDLE = approvalCard('ap-2', 12, {
 
 const GATES = new Map<string, ApprovalGate>([
   ['ap-1', {approvalId: 'ap-1', reversible: false, expiresAtMs: null}],
-  ['ap-2', {approvalId: 'ap-2', reversible: false, expiresAtMs: null}],
+  ['ap-2', {approvalId: 'ap-2', expiresAtMs: null}],
 ]);
 
 const timeline = {
@@ -213,8 +213,8 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-const plainActions = () => screen.queryByTestId('card-approval-ap-1-actions');
-const plainNote = () => screen.queryByTestId('card-approval-offline');
+const plainActions = () => screen.queryByText('열어서 결정');
+const plainNote = () => screen.queryByTestId('request-bundle-waiting');
 const bundleApprove = () => screen.queryByTestId('card-approval-ap-2-approve');
 const bundleWaiting = () => screen.queryByTestId('request-bundle-waiting');
 const composerNote = () => screen.queryByTestId('composer-offline');
@@ -227,6 +227,9 @@ function sendButton() {
 describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 만큼만 막는다', () => {
   it('처음에는 열려 있다: 승인 단추가 서고 입력창에 막는 문장이 없다', () => {
     expect(plainActions()).toBeTruthy();
+    expect(bundleApprove()).toBeNull();
+    fireEvent.press(screen.getByTestId('request-bundle-folded'));
+    expect(plainActions()).toBeNull();
     expect(bundleApprove()).toBeTruthy();
     expect(plainNote()).toBeNull();
     expect(composerNote()).toBeNull();
@@ -238,6 +241,7 @@ describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 �
     expect(plainActions()).toBeNull();
     expect(bundleApprove()).toBeNull();
     expect(plainNote()).toHaveTextContent(OFFLINE_APPROVAL);
+    fireEvent.press(screen.getByTestId('request-bundle-folded'));
     expect(bundleWaiting()).toHaveTextContent(OFFLINE_APPROVAL);
     expect(composerNote()).toBeNull();
     const send = sendButton();
@@ -250,6 +254,7 @@ describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 �
     expect(plainActions()).toBeNull();
     expect(bundleApprove()).toBeNull();
     expect(plainNote()).toHaveTextContent(SERVER_APPROVAL);
+    fireEvent.press(screen.getByTestId('request-bundle-folded'));
     expect(bundleWaiting()).toHaveTextContent(SERVER_APPROVAL);
     expect(composerNote()).toBeNull();
     const send = sendButton();
@@ -263,6 +268,9 @@ describe('스레드 안 승인 카드와 입력창은 연결 모델이 막는 �
     await tick(DISPLAY_GRACE_MS + 500);
     // 끊김을 말하는 시점인데도(소켓 틈 10초 초과) 두 자리는 막히지 않는다.
     expect(plainActions()).toBeTruthy();
+    expect(bundleApprove()).toBeNull();
+    fireEvent.press(screen.getByTestId('request-bundle-folded'));
+    expect(plainActions()).toBeNull();
     expect(bundleApprove()).toBeTruthy();
     expect(plainNote()).toBeNull();
     expect(bundleWaiting()).toBeNull();

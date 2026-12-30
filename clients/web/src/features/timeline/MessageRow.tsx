@@ -39,7 +39,10 @@ import { AppIconAnswer } from "./AppIconAnswer";
 import { myAppIconPicturesOf } from "@momo/core/features/appIcon/card";
 import { isMacDesktop } from "@/lib/tauri";
 import { makeRequestLine } from "@momo/core/features/expressions/makeRequestLine";
-import { MessageBody } from "./MessageBody";
+import { MessageBody, MESSAGE_BODY_CLASS } from "./MessageBody";
+import { RespondingDots } from "@/features/agents/RespondingIndicator";
+import { typingLineParts } from "@/features/chat/typingLineParts";
+import type { TypingItem } from "./useTypingTail";
 import { FindHighlightContext } from "@/features/search/findHighlight";
 // 살릴 본문이 있는지의 판정은 코어가 갖는다 — 폰이 같은 답을 소비한다 (#1478).
 import { hasRenderableBody } from "@momo/core/features/timeline/bodySlot";
@@ -418,6 +421,51 @@ export function BubbleLine({ view, plain, author, atMs, aside, bar, rx, bare, op
   );
 }
 
+export function TypingRow({ item, bubble, directory }: { item: TypingItem; bubble?: BubbleView; directory: Directory }) {
+  const messageAvatarSize = useMessageAvatarSize();
+  const author = memberFor(directory, item.authorMemberId);
+  const [name] = item.names;
+  const many = item.names.length > 2;
+  const parts = typingLineParts(useFormatMessage(), item.names);
+  const head = !many && (bubble ? bubble.showName : item.startsGroup);
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="typing-row"
+      data-typing-closing={item.closing || undefined}
+      data-bubble-side={bubble?.side}
+      data-bubble-shape={bubble?.shape}
+      data-bubble-flush={bubble?.flush ? "" : undefined}
+      data-bubble-after-thread={bubble?.afterThread ? "" : undefined}
+      data-bubble-after-reactions={bubble?.afterReactions ? "" : undefined}
+      className={bubble ? "bubble-row" : cn("flex gap-2 mx-1 px-3", item.startsGroup ? ROW_GROUP_START_PAD_CLASS : ROW_CONTINUATION_PAD_CLASS)}
+    >
+      {!bubble && (
+        <div className={cn("shrink-0", MESSAGE_AVATAR_GUTTER_CLASS)}>
+          {head && <Avatar member={author} className={MESSAGE_AVATAR_SIZE_CLASS} faceSize={messageAvatarSize} />}
+        </div>
+      )}
+      <div data-row-body="" className="min-w-0 flex-1">
+        {head && (
+          <div className={bubble ? "bubble-name flex min-w-0 font-semibold text-ink-muted" : MESSAGE_HEAD_CLASS}>
+            <span className={bubble ? "truncate" : "truncate text-body font-semibold"}>{name}</span>
+          </div>
+        )}
+        <BubbleLine view={bubble} plain={false} author={author} atMs={null}>
+          <p className={cn(MESSAGE_BODY_CLASS, "typing-dots flex items-center text-ink-muted")}>
+            {many && parts ? (
+              <>
+                <span className="min-w-0 truncate">{parts.lead.map(p => p.text).join("")}</span>
+                <span className="whitespace-pre">{parts.tail}</span>
+              </>
+            ) : <RespondingDots human />}
+          </p>
+        </BubbleLine>
+      </div>
+    </div>
+  );
+}
+
 export interface MessageRowRemindRequest {
   readonly message: Message;
   readonly preview: string;
@@ -476,6 +524,7 @@ function OpenMessageRow({
   standingCards,
   showThought = false,
   railSpeaks = false,
+  agentSide = false,
   answered = false,
   saidHere,
   channelKind,
@@ -619,6 +668,7 @@ function OpenMessageRow({
    * 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는 자리도 없어서 글 사이가 사람과의 1:1과 같다. 스레드에 선 답이 있으면 스레드 줄은 여기서도 그대로 선다.
    */
   railSpeaks?: boolean;
+  agentSide?: boolean;
   /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
   answered?: boolean;
   /** 사람들의 대화에 답이 바로 선 run들의 id(빈칸으로 이음). 그 답이 끝을 말하므로 끝난 한 줄도 그 자리도 없다. 답이 아직이거나 멈춤 · 실패면 남는다. */
@@ -1261,6 +1311,11 @@ function OpenMessageRow({
       <article
       ref={rowRef}
       data-testid="timeline-message"
+      onClick={agentSide && bubble ? event => {
+        if (event.target instanceof Element && event.target.closest(".bubble-shape") && !event.target.closest("a, button, input, textarea")) {
+          event.currentTarget.focus({ preventScroll: true });
+        }
+      } : undefined}
       data-seq={message.seq}
       data-message-id={message.id.toLowerCase()}
       // 대리 착지의 열쇠 (U4-5 H-1). 공백으로 이은 목록이라 CSS `~=`가 낱개를
@@ -1659,7 +1714,7 @@ function OpenMessageRow({
           card && (
             <AgentCard
               onExpandAsk={onExpandAsk}
-              askFace={author && <Avatar member={author} testId="ask-face" />}
+              askFace={!(agentSide && bubble) && author && <Avatar member={author} testId="ask-face" />}
               viewerMemberId={actions?.myMemberId ?? viewerMemberId}
               card={card}
               expressionProps={message.props}
@@ -1817,7 +1872,7 @@ function OpenMessageRow({
             )}
           </div>
         )}
-        {showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
+        {!agentSide && showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
             ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
@@ -2071,28 +2126,27 @@ function DividerRow({
 }
 
 /**
- * Day separator. A rule with the date inline, not a centered pill.
+ * 두 자리에서 같은 날짜와 시각의 옷을 쓴다.
  *
  * **`nowMs`를 받는 것이 H-4의 수리다.** 「오늘」인지 아는 데는 그 행의 시각만으로
  * 부족하고, 그것이 1차가 절대 표기만 그린 이유였다 — 오늘 대화를 보면서 「2026년 8월
  * 5일」을 읽고 그게 오늘인지 스스로 계산해야 했다. 상대 표기 함수는 이 파일에 이미
  * 있었다(`relativeLabel`, 스레드 롤업이 쓰던 것 — 요약 줄에서 시간 문구가 빠지며 #4878이 지웠다).
  */
-export function DayDivider({ atMs, nowMs }: { atMs: number; nowMs: number }) {
+export function DayDivider({ atMs, nowMs, floating = false, withTime = false }: { atMs: number; nowMs: number; floating?: boolean; withTime?: boolean }) {
   const formatMessage = useFormatMessage();
   return (
-    <DividerRow
-      testId="day-divider"
-      segments={dayDividerSegments(formatMessage, atMs, nowMs)}
-      tone={DIVIDER_TONE.day}
-      padClass={DAY_DIVIDER_PAD_CLASS}
-      extra={{
-        // 눈은 「오늘」을 읽고 보조기술은 절대 날짜를 읽는다. 화면을 되돌아볼 수 없는
-        // 사람에게 상대 표현만 남기는 것은 정보를 빼는 것이다 (typing 줄과 같은 판단).
-        "aria-label": dayDividerLabel(formatMessage, atMs, nowMs),
-        role: "separator",
-      }}
-    />
+    <div
+      className={cn("text-center text-meta font-medium text-ink-muted", !floating && DAY_DIVIDER_PAD_CLASS)}
+      data-testid={floating ? "floating-day" : "day-divider"}
+      data-day-at={floating ? undefined : atMs}
+      role={floating ? undefined : "separator"}
+      aria-hidden={floating || undefined}
+      aria-label={floating ? undefined : dayDividerLabel(formatMessage, atMs, nowMs) + (withTime ? " " + timeLabel(atMs) : "")}
+    >
+      <DividerLabel segments={dayDividerSegments(formatMessage, atMs, nowMs)} />
+      {withTime && <span data-numeric> {timeLabel(atMs)}</span>}
+    </div>
   );
 }
 

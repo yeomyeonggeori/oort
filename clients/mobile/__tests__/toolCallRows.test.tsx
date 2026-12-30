@@ -182,9 +182,15 @@ describe('승인이 걸린 도구 호출은 폰 타임라인에서 승인 카드
     );
   const STALE_WORDS = ['생각 중', '중단됨'];
   /** 화면에 선 상태 낱말은 승인 카드의 것 하나뿐이다: 상태 표지 하나, 호출 단계 카드와 도는 표지는 없다. */
-  function expectOneSpeaker(state: string, word: string) {
+  function expectOneSpeaker(state: string, word: string, sentence?: string) {
     expect(screen.getAllByTestId(/^request-state-/)).toHaveLength(1);
-    expect(within(screen.getByTestId(`request-state-${state}`)).getByText(word)).toBeTruthy();
+    const face = screen.getByTestId(`request-state-${state}`);
+    if (sentence === undefined) {
+      expect(within(face).getByText(word)).toBeTruthy();
+    } else {
+      expect(face.props.accessibilityLabel).toBe(word);
+      expect(within(face).getByTestId('request-bundle-sentence').props.children).toBe(sentence);
+    }
     expect(screen.queryAllByTestId('agent-card-steps')).toHaveLength(0);
     expect(screen.queryByTestId('step-mark-run')).toBeNull();
     for (const stale of STALE_WORDS) expect(screen.queryByText(stale)).toBeNull();
@@ -208,20 +214,20 @@ describe('승인이 걸린 도구 호출은 폰 타임라인에서 승인 카드
         nowMs={DEADLINE + 1_000}
       />,
     );
-    expectOneSpeaker('expired', '만료');
+    expectOneSpeaker('expired', '만료', '승인을 기다리다 만료됐어요');
   });
 
   it('서버가 카드를 고친 뒤에도 「만료」이고 「중단됨」으로 닫히지 않는다', () => {
     renderTimeline([started(), bundleApproval('expired', {code: 'approval_expired', summary: '승인을 기다리다 만료됐어요'})]);
-    expectOneSpeaker('expired', '만료');
+    expectOneSpeaker('expired', '만료', '승인을 기다리다 만료됐어요');
   });
 
   it('거부는 「거부」, 취소는 「취소」다', () => {
     const view = renderTimeline([started(), bundleApproval('rejected', {code: 'approval_rejected', summary: '거부됐어요'})]);
-    expectOneSpeaker('declined', '거부');
+    expectOneSpeaker('declined', '거부', '거부됐어요');
     view.unmount();
     renderTimeline([started(), bundleApproval('cancelled', {code: 'human_cancelled', summary: '요청을 멈췄어요'})]);
-    expectOneSpeaker('cancelled', '취소');
+    expectOneSpeaker('cancelled', '취소', '요청이 취소됐어요');
   });
 
   it('승인됨 카드도 호출 카드를 따로 세우지 않는다: 승인 카드가 말한다', () => {

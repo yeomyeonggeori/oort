@@ -1835,6 +1835,7 @@ describe('승인을 누르고 답이 오기 전에 떠나도 연결 코드를 �
     await ask('Hermes 데려와 줘');
     await waitFor(() => expect(world.sent).toHaveLength(1));
     await arrive(asked);
+    await pass(1000);
     fireEvent.press(await approveOf(APPROVAL));
     await waitFor(() => expect(world.decided).toHaveLength(1));
     await edited({...asked, props: {...(asked.props as object), status: 'approved', approval_status: 'approved', decided_by: ME, decided_at_ms: Date.now()}});
@@ -1878,6 +1879,7 @@ describe('잘못 눌리지 않는다', () => {
     await arrive(bundle(2, five));
     expect(screen.getAllByTestId('request-bundle-value', HIDDEN)).toHaveLength(5);
     expect(screen.queryByText(/외 \d+건/, HIDDEN)).toBeNull();
+    await pass(1000);
     fireEvent.press(await approveOf(APPROVAL));
     await waitFor(() => expect(world.decided).toEqual([[APPROVAL, true]]));
   });

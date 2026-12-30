@@ -10,6 +10,7 @@ import {
   requestBundleModel,
   runBundleCanDecide,
   runBundleSnapshot,
+  withDecisionLedger,
 } from "./requestBundle";
 
 // #4986. 조용한 줄의 남은 시간. 15분짜리 허락(DM 들이기)이 「1시간 남음」이라고 말해서, 결정할 사람이
@@ -143,7 +144,7 @@ describe("run 진행 bundle의 서버 값 (#4763)", () => {
 });
 
 // 「클라이언트에서 decisionMode를 다시 계산하지 않아요」: 서버 값이 있으면 옛 공개 사실(실행 계획·행동 목록)보다
-// 그 값이 먼저다. 없을 때만(옛 서버) 폴백한다 — 그 폴백은 그대로 둔다.
+// 그 값이 먼저다. 없을 때는 서버가 가역이라고 확인한 일만 바로 정한다.
 describe("결정 모드는 서버 값이 먼저다 (#4763)", () => {
   const card = (props: Record<string, unknown>) => {
     const model = agentCardModel({
@@ -165,13 +166,26 @@ describe("결정 모드는 서버 값이 먼저다 (#4763)", () => {
   it("서버가 open이라 했으면 지금까지 inline이던 행동도 open이다", () => {
     const action = { id: "channel.create", rows: [], required_role: "admin" };
     const legacy = card({ action_type: "workspace_action", action });
-    expect(requestBundleDecisionMode(legacy)).toBe("inline");
+    expect(requestBundleDecisionMode(legacy)).toBe("open");
     expect(requestBundleDecisionMode(card({ action_type: "workspace_action", action, decision_mode: "open" }))).toBe("open");
   });
 
-  it("서버가 모드를 안 보낸 옛 응답은 지금처럼 공개 사실로 읽는다(폴백)", () => {
+  it("카드와 원장 가운데 하나라도 열기를 요구하면 먼저 연다", () => {
+    const decide = (props: Record<string, unknown>, mode?: "inline" | "open", reversible?: boolean) =>
+      requestBundleDecisionMode(withDecisionLedger(card(props), mode, reversible));
+    expect(decide({}, "inline")).toBe("inline");
+    expect(decide({ decision_mode: "open" }, "inline", true)).toBe("open");
+    expect(decide({ decision_mode: "inline" }, "open")).toBe("open");
+    expect(decide({ decision_mode: "inline" }, undefined, false)).toBe("open");
+    expect(decide({ is_reversible: false }, "inline", true)).toBe("open");
+  });
+
+  it("가역 여부를 모르면 열고 명시된 비가역은 inline보다 우선한다", () => {
     expect(requestBundleDecisionMode(card({ action_type: "tool_call", tool_name: "shell", ...SPAWN }))).toBe("open");
-    expect(requestBundleDecisionMode(card({ action_type: "tool_call", tool_name: "shell" }))).toBe("inline");
+    expect(requestBundleDecisionMode(card({ action_type: "tool_call", tool_name: "shell" }))).toBe("open");
+    expect(requestBundleDecisionMode(card({ is_reversible: true }))).toBe("inline");
+    expect(requestBundleDecisionMode(card({ decision_mode: "open", is_reversible: true }))).toBe("open");
+    expect(requestBundleDecisionMode(card({ decision_mode: "inline", is_reversible: false }))).toBe("open");
   });
 
   it("#6473: 영어 사전으로 묶음 상세를 지으면 필요 역할 이름이 영어로 나오고 한글이 없다", () => {

@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react-native';
 import React from 'react';
 
@@ -197,12 +198,17 @@ describe('받은함: 이모티콘 세트의 두 카드는 「열기」만 선다
   it('계획 카드·세트 카드 줄에는 승인·거부가 없고 「열기」 하나가 서며, 다른 승인의 승인·거부는 그대로다', async () => {
     await openInbox();
     for (const id of [PLAN, SET]) {
+      if (id === SET) {
+        expect(screen.queryByTestId(`decision-open-approval:${id}`)).toBeNull();
+        fireEvent.press(within(screen.getByTestId(`feed-row-approval:${id}`)).getByRole('button'));
+      }
       await settled(() => expect(screen.getByTestId(`decision-open-approval:${id}`)).toBeTruthy());
       expect(screen.queryByTestId(`inbox-approval-${id}-approve`)).toBeNull();
       expect(screen.queryByTestId(`inbox-approval-${id}-reject`)).toBeNull();
-      expect(screen.getByTestId(`decision-open-approval:${id}`).props.accessibilityLabel).toBe('열기');
+      expect(screen.getByTestId(`decision-open-approval:${id}`).props.accessibilityLabel).toBe('열어서 결정');
     }
-    // 같은 목록의 다른 승인은 예전 그대로 승인·거부를 세우고 「열기」는 없다.
+    fireEvent.press(within(screen.getByTestId(`feed-row-approval:${PLAIN}`)).getByRole('button'));
+    fireEvent.press(screen.getByTestId(`feed-row-approval:${PLAIN}-review`));
     await settled(() => expect(screen.getByTestId(`inbox-approval-${PLAIN}-approve`)).toBeTruthy());
     expect(screen.getByTestId(`inbox-approval-${PLAIN}-reject`)).toBeTruthy();
     expect(screen.queryByTestId(`decision-open-approval:${PLAIN}`)).toBeNull();

@@ -794,3 +794,39 @@
   animation: motion-send-arrive-pop var(--motion-standard) linear backwards;
   animation-delay: var(--send-arrive-delay, 0ms);
 }
+
+/* 도착 처리는 기존 한 번 재생 규칙을 따르되, 점에서 자랄 때 줄 전체의 이동은 생략한다. */
+[data-typing-grow] [data-entrance-play] {
+  --motion-arrival: 0s;
+}
+
+/* 목록의 측정 상자는 그대로 두고 칠한 부분만 펼친다. */
+@keyframes typing-open {
+  from { transform: scale(.82); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes typing-grow {
+  from { clip-path: inset(0 calc(100% - var(--bubble-min)) 0 0 round var(--bubble-r)); }
+  to { clip-path: inset(0 0 0 0 round var(--bubble-r)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* 폰의 열기(520/36)와 펼치기(620/40)를 standard 구간에 15ms마다 표본화하고 초과분은 자른다. */
+  [data-typing-slot] {
+    --typing-open: linear(0.0, 0.049, 0.162, 0.304, 0.448, 0.582, 0.697, 0.792, 0.865, 0.92, 0.959, 0.986, 1, 1, 1, 1, 1);
+    --typing-grow: linear(0.0, 0.057, 0.186, 0.341, 0.495, 0.631, 0.745, 0.833, 0.899, 0.946, 0.977, 0.997, 1, 1, 1, 1, 1);
+  }
+  [data-typing-slot] [data-testid="typing-row"] .bubble-shape {
+    transform-origin: left bottom;
+    animation: typing-open var(--motion-standard) var(--typing-open);
+  }
+  [data-typing-grow] .bubble-shape:not([data-bubble-bare], [data-bubble-content]) {
+    animation: typing-grow var(--motion-standard) var(--typing-grow);
+  }
+  [data-typing-closing] {
+    transform-origin: left bottom;
+    animation: typing-open var(--motion-modal-close) var(--motion-ease-standard) reverse both;
+  }
+  [data-typing-grow] [data-row-body] p {
+    animation: motion-fade-in var(--motion-modal-close) var(--motion-ease-standard);
+  }
+}

@@ -610,10 +610,15 @@ describe('승인이 필요해진 순간', () => {
     await pass(1_000);
     expect(screen.getAllByText(/승인 필요/)).toHaveLength(1);
     loseLedger();
+    // 목록이 도착해 단추가 선 시점부터 보호 시간을 센다.
+    await pass(1_000);
     fireEvent.press(screen.getByTestId(`card-approval-${APPROVAL}-approve`));
     await pass(1_000);
-    // 목록을 다시 읽을 때까지는 카드가 말한다.
-    expect([screen.queryAllByText(/승인 필요/), chip(), busyWords()]).toEqual([[], null, ['실행 중']]);
+    // 실행 소식이 없으므로 승인한 사실만 카드 한 곳에서 말한다.
+    expect(screen.queryAllByText(/승인 필요/)).toHaveLength(0);
+    expect(chip()).toBeNull();
+    expect(busyWords()).toEqual([]);
+    expect(screen.getByTestId('request-bundle-sentence')).toHaveTextContent(/^승인함$/);
   });
 
   it('기한이 지나면 목록에 남아 있어도 기다림이 아니다', async () => {

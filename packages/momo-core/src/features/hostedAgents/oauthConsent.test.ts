@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as enUS } from "../../i18n/generated/en-US/hostedAgents";
+import { catalog as es419 } from "../../i18n/generated/es-419/hostedAgents";
+import { catalog as frFR } from "../../i18n/generated/fr-FR/hostedAgents";
+import { catalog as jaJP } from "../../i18n/generated/ja-JP/hostedAgents";
+import { catalog as zhHans } from "../../i18n/generated/zh-Hans/hostedAgents";
+import { catalog as zhHant } from "../../i18n/generated/zh-Hant/hostedAgents";
 import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
@@ -14,10 +20,13 @@ import {
   isOauthSessionExpired,
   normalizeOauthScopes,
   oauthCanDecide,
+  oauthConsentCapabilities,
   oauthConsentConsequence,
   oauthConsentFacts,
+  oauthConsentFactSpecs,
   oauthConsentFailureMessage,
   oauthConsentScreen,
+  oauthRedirectHost,
   oauthRequestExpiry,
   oauthReturnsToChatGptApp,
   oauthScopeChoices,
@@ -538,5 +547,114 @@ describe("oauthCanDecide — 지금 결정을 누를 수 있는가", () => {
     expect(oauthCanDecide({ ...ready, busy: true })).toBe(false);
     // 결정이 떠 있는 동안 approve 는 불활성이다(decided-ref guard).
     expect(oauthCanDecide({ ...ready, decided: true })).toBe(false);
+  });
+});
+
+describe("oauthRedirectHost — 운영자 등록 주소에서 HTTPS만 생략한다", () => {
+  it("https 주소에서 호스트를 꺼낸다", () => {
+    expect(oauthRedirectHost("https://chatgpt.com/connector_platform_oauth_redirect")).toBe(
+      "chatgpt.com"
+    );
+    expect(oauthRedirectHost("https://app.example:8443/cb")).toBe("app.example:8443");
+  });
+
+  it("HTTP면 프로토콜과 포트까지 보인다", () => {
+    expect(oauthRedirectHost("http://127.0.0.1:9010/cb")).toBe("http://127.0.0.1:9010");
+  });
+
+  it("잘못된 URL 은 원문을 그대로 돌려준다", () => {
+    expect(oauthRedirectHost("not-a-url")).toBe("not-a-url");
+  });
+});
+
+describe("oauthConsentCapabilities — 켠 권한만으로 첫 화면 사람 말 셋을 고른다", () => {
+  const optional = [
+    "agent:inbox:read", "agent:jobs:read", "agent:runs:callback", "messages:read",
+    "messages:write", "workspace:propose", "workspace:initiate",
+  ] as const;
+
+  // 1:1을 읽는 조건(주인이 승인할 때)은 「자세히」의 줄이 말한다(증보 26). 사전 키 대신 화면에 찍히는 능력별 표현을 검사한다. 순서는 알림, 일 읽기, 답,
+  // 지난 대화, 주인과의 1:1, 새 글 쓰기, 변경 승인, 먼저 제안이다.
+  it.each([
+    ["ko-KR", koCatalog, ["새 글 소식", /부르면 읽|부른 글을 읽/, "답해요", "고른 채널", "주인과의 1:1", /글을 [쓰써]/, "바꿀 일은 승인", "먼저 제안해요"]],
+    ["en-US", enUS, ["new post alerts", /reads calls/i, "replies", "selected channels", "owner’s private chat", "Posts in channels", "approval for changes", "unprompted"]],
+    ["es-419", es419, ["llamadas y mensajes nuevos", "sus mensajes y tareas", "responde donde", "canales elegidos", "chat privado con su propietario", "Publica en canales", "aprobación para los cambios", "por iniciativa propia"]],
+    ["fr-FR", frFR, ["d’appel et de nouveau message", "ses messages et tâches", "répond là où", "canaux choisis", "conversation privée avec son propriétaire", "Publie dans les canaux", "accord avant tout changement", "spontanées"]],
+    ["ja-JP", jaJP, ["呼び出しと新着", "メッセージと依頼を読", "呼ばれた場所で返信", "選んだチャンネル", "所有者との1:1", "チャンネルに投稿", "変更には承認", "呼ばれなくても"]],
+    ["zh-Hans", zhHans, ["呼叫和新消息通知", "自己的消息和任务", "被呼叫处回复", "所选频道", "与所有者的私聊", "在频道发帖", "更改前会请求批准", "无需呼叫"]],
+    ["zh-Hant", zhHant, ["呼叫和新訊息通知", "自己的訊息和任務", "被呼叫處回覆", "所選頻道", "與擁有者的私訊", "在頻道發文", "變更前會請求核准", "無需呼叫"]],
+  ] as const)("%s의 128개 조합에서 첫 화면의 말과 실제 능력이 일치한다", (messageLocale, catalog, phrases) => {
+    const copy = createMessageCopy({ messageLocale, catalog });
+    for (let mask = 0; mask < 128; mask++) {
+      const enabled = optional.map((_, i) => Boolean(mask & (1 << i)));
+      const [notify, jobs, callback, past, write, propose, initiate] = enabled;
+      const scopes = optional.filter((_, i) => enabled[i]);
+      const caps = oauthConsentCapabilities(["agent:port:connect", ...scopes]);
+      const words = caps.map(({ key }) => copy(key)).join(" ");
+      expect(caps).toHaveLength(3);
+      expect((phrases as readonly (string | RegExp)[]).map((phrase) => (typeof phrase === "string" ? words.includes(phrase) : phrase.test(words))), `${scopes.join(", ")} → ${words}`)
+        .toEqual([notify, jobs, jobs && callback, past, past, write, propose, initiate]);
+      if (messageLocale === "ko-KR") expect(words).not.toMatch(/접속만|부른 글은 못|글은 못 쓰고/);
+    }
+  });
+
+  it("전부 켠 경우 셋 다 활성 요약이다", () => {
+    const caps = oauthConsentCapabilities([
+      "agent:port:connect",
+      "agent:inbox:read",
+      "messages:read",
+      "messages:write",
+      "agent:jobs:read",
+      "agent:runs:callback",
+      "workspace:propose",
+      "workspace:initiate",
+    ]);
+    expect(caps.map((c) => [c.id, c.key, c.active])).toEqual([
+      ["call", "hostedAgents.oauthConsent.capCallFull", true],
+      ["past", "hostedAgents.oauthConsent.capPastOn", true],
+      ["make", "hostedAgents.oauthConsent.capMakeFull", true],
+    ]);
+  });
+
+  it("접속만 남으면 셋 다 비활성 요약이다", () => {
+    const caps = oauthConsentCapabilities(["agent:port:connect"]);
+    expect(caps.map((c) => [c.id, c.key, c.active])).toEqual([
+      ["call", "hostedAgents.oauthConsent.capCallNone", false],
+      ["past", "hostedAgents.oauthConsent.capPastOff", false],
+      ["make", "hostedAgents.oauthConsent.capMakeNone", false],
+    ]);
+  });
+
+  it("부분 권한을 꺼진 것을 약속하지 않는 문장으로 매핑한다", () => {
+    const caps = oauthConsentCapabilities([
+      "agent:port:connect",
+      "agent:jobs:read",
+      "agent:runs:callback",
+      "messages:write",
+    ]);
+    expect(caps.map((c) => [c.id, c.key, c.active])).toEqual([
+      ["call", "hostedAgents.oauthConsent.capCallNoNotify", true],
+      ["past", "hostedAgents.oauthConsent.capPastOff", false],
+      ["make", "hostedAgents.oauthConsent.capMakeWriteOnly", true],
+    ]);
+  });
+});
+
+describe("oauthConsentFactSpecs — 「자세히」 안의 서버 사실 넷", () => {
+  it("운영자 등록 돌아갈 주소 · 앱 식별자 · 접속 주소 · 승인 서버 넷을 모두 싣는다", () => {
+    const preview = parseOauthConsentPreview(previewWire());
+    const specs = oauthConsentFactSpecs(preview);
+    expect(specs.map((s) => s.labelKey)).toEqual([
+      "hostedAgents.oauthConsent.factRedirectUri",
+      "hostedAgents.oauthConsent.factClientId",
+      "hostedAgents.oauthConsent.factResource",
+      "hostedAgents.oauthConsent.factIssuer",
+    ]);
+    expect(specs.map((s) => s.value)).toEqual([
+      preview.redirectUri,
+      preview.clientId,
+      preview.resource,
+      preview.issuer,
+    ]);
   });
 });
