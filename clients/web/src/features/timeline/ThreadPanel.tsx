@@ -1,3 +1,8 @@
+import { FloatingDay } from "./FloatingDay";
+import { useTypingTail } from "./useTypingTail";
+import { TypingFaces, TypingSlot } from "./TypingSlot";
+import { UnreadPill, UnreadPillDock, jumpLatestAriaLabel } from "./UnreadPill";
+import { AT_BOTTOM_SLACK_PX } from "./navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, usePresence, useReducedMotion } from "motion/react";
@@ -18,10 +23,10 @@ import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBo
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { causeOfFailure } from "@momo/core/features/connection/failure";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
-import { startsAuthorGroup } from "@momo/core/features/timeline/model";
+import { dayKey, startsAuthorGroup } from "@momo/core/features/timeline/model";
 import { createThreadReadSender } from "@momo/core/features/timeline/threadRead";
 import { readSignalSeq } from "@momo/core/features/timeline/threadSummary";
-import { MessageRow, type MessageRowActions } from "./MessageRow";
+import { DayDivider, MessageRow, TypingRow, type MessageRowActions } from "./MessageRow";
 import type { HostSignalHandlers, SignalRowHandlers } from "./SignalMessageParts";
 import { lookupMessageSignalState, type SignalStateSnapshot } from "@momo/core/features/timeline/signal";
 import { mapSentPlacesToReplies, SentPlacesCards } from "./SentPlacesCards";
@@ -117,6 +122,7 @@ type ThreadPanelProps = {
   signalStates?: ReadonlyMap<string, SignalStateSnapshot>;
   /** 보관된 채널의 스레드(#8100): 답글 칸이 서지 않고 줄은 읽기만 한다. */
   readOnly?: boolean;
+  offline?: boolean;
   onClose: () => void;
   isPlayEntrance?: (messageId: string) => boolean;
   onEntranceConsumed?: (messageId: string) => void;
@@ -205,6 +211,7 @@ function ThreadPanelFrame({
   onThreadRead,
   followable = true,
   readOnly = false,
+  offline = false,
   placeheld,
 }: ThreadPanelProps & { root: Message }) {
   const formatMessage = useFormatMessage();
@@ -454,6 +461,32 @@ function ThreadPanelFrame({
     verdictOf,
     reveal.isOpen
   );
+  const typing = useTypingTail(readOnly || offline || waiting || query.isLoading ? null : channelId, actions?.myMemberId, directory, allReplies,
+    pendingReplies.at(-1) ?? replies.at(-1), root.id);
+  // 밤을 넘긴 실패한 답글은 새 글 밑에 남을 수 있다. 본문 메아리와 같이 날짜는 앞으로만 간다.
+  let latestMs = root.createdAtMs;
+  const dayBefore = (at: number) => {
+    if (at <= latestMs) return null;
+    const nextDay = dayKey(latestMs) !== dayKey(at);
+    latestMs = at;
+    return nextDay ? <DayDivider key={`day-${dayKey(at)}`} atMs={at} nowMs={Date.now()} /> : null;
+  };
+  const [readingAbove, setReadingAbove] = useState(false);
+  useLayoutEffect(() => {
+    const node = repliesScrollRef.current;
+    if (!node || !typing.tail.length) return;
+    const check = () => setReadingAbove(node.scrollHeight - node.scrollTop - node.clientHeight > AT_BOTTOM_SLACK_PX);
+    check();
+    node.addEventListener("scroll", check);
+    const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    sizes?.observe(node);
+    const group = node.querySelector('[data-testid="thread-replies"]');
+    if (group) sizes?.observe(group);
+    return () => {
+      sizes?.disconnect();
+      node.removeEventListener("scroll", check);
+    };
+  }, [typing.tail.length, root.id]);
   const visibleOriginMessages = useMemo(() => [root, ...replies.filter((r, i) => startsAuthorGroup(replies[i - 1], r))], [root, replies]);
   const resolvedOriginChannels = originChannels ?? channels;
   const originRefs = useVisibleOriginRefs({ workspaceId, messages: visibleOriginMessages, viewerMemberId: actions?.myMemberId ?? null, viewerRole: actions?.myMemberId ? memberFor(directory, actions.myMemberId)?.role : undefined, channels: resolvedOriginChannels, active: (canResolveOriginRefs ?? isChannelActiveMember) !== false });
@@ -613,7 +646,7 @@ function ThreadPanelFrame({
     >
       <div
         ref={slideRef}
-        className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", !(placeheld && isPresent) && PANEL_MOTION)}
+        className={cn("relative flex h-full min-h-0 min-w-0 flex-1 flex-col", !(placeheld && isPresent) && PANEL_MOTION)}
         data-state={isPresent ? "open" : "closed"}
       >
       {/* 머리의 닫기는 채널 머리의 아이콘 단추와 같은 문법이다(#4878: 24px 맨 아이콘이던 것을 `.a-ibtn` 34px 둥근 사각 +
@@ -732,17 +765,20 @@ function ThreadPanelFrame({
                   testId="thread-error"
                 />
               ))}
-            {!waiting && !query.isLoading && !query.error && replies.length === 0 && pendingReplies.length === 0 && (
+            {!waiting && !query.isLoading && !query.error && replies.length === 0 && pendingReplies.length === 0 && typing.tail.length === 0 && (
               <EmptyInvite
                 headline={formatMessage("timeline.thread.empty")}
                 className="mx-4 rounded-md border border-dashed border-line"
                 testId="thread-empty"
               />
             )}
-            {rows.map(({ message: reply, startsGroup, hidden, deletedFoldedIds }, index) => {
+          </Skeleton>
+          {[
+            ...rows.flatMap(({ message: reply, startsGroup, hidden, deletedFoldedIds }, index) => {
               const sentEntry = sentByReplyId.get(reply.id);
-              return (
-              <Fragment key={reply.seq}>
+              const key = typing.landed.get(reply.id);
+              const row = (
+              <>
               <MessageRow
                 message={reply}
                 hidden={hidden}
@@ -798,15 +834,19 @@ function ThreadPanelFrame({
                   selfMemberId={actions?.myMemberId}
                 />
               )}
-              </Fragment>
+              </>
               );
-            })}
-          </Skeleton>
-          {pendingReplies.map((row, index) => {
+              return [
+                dayBefore(reply.createdAtMs),
+                key ? <TypingSlot key={key} waiting={false}>{row}</TypingSlot> : <Fragment key={reply.seq}>{row}</Fragment>,
+              ];
+            }),
+          ...pendingReplies.flatMap((row, index) => {
             const previous = index === 0 ? replies[replies.length - 1] : pendingReplies[index - 1];
             const startsGroup = startsAuthorGroup(previous, row);
             const above = index === 0 ? undefined : pendingReplies[index - 1];
-            return (
+            return [
+              dayBefore(row.createdAtMs),
               // 대화와 같은 부품 · 같은 표시 · 같은 자리 규칙(글의 오른쪽, 자리가 모자라면 글 아래). 여러 글 알약은 스레드에 없다(시안 W-10).
               <PendingRow
                 key={`p-${row.clientMsgId}`}
@@ -821,9 +861,24 @@ function ThreadPanelFrame({
                 pencilBlocked={composerOccupied}
                 stacked={stacksOnFailedAbove(above !== undefined && isFailedRow(above), { failed: isFailedRow(row), startsGroup })}
               />
-            );
-          })}
+            ];
+          }),
+          ...typing.tail.flatMap(item => [
+            dayBefore(item.createdAtMs),
+            <TypingSlot key={item.key} waiting><TypingRow item={item} directory={directory} /></TypingSlot>,
+          ]),
+          ]}
         </div>
+        {readingAbove && typing.seats.length > 0 && (
+          <div className="sticky bottom-0 h-0">
+            <UnreadPillDock side="bottom" start>
+              <UnreadPill direction="down" testId="thread-jump-latest"
+                label={<TypingFaces writers={typing.seats} directory={directory} />}
+                accessibleLabel={jumpLatestAriaLabel(formatMessage, 0)}
+                onClick={() => holdRef.current?.expectBottom()} />
+            </UnreadPillDock>
+          </div>
+        )}
         </FindHighlightContext.Provider>
         </ThreadSurfaceRoot.Provider>
         </TimelineLiveRegionProvider>
@@ -845,6 +900,9 @@ function ThreadPanelFrame({
           rowsShown
           onOccupiedChange={setComposerOccupied}
         />
+      )}
+      {!find.isOpen && !(showFollow && follow.view.failed) && (
+        <FloatingDay key={root.id} thread={repliesScrollRef} rootAt={root.createdAtMs} />
       )}
       </div>
     </aside>

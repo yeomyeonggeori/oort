@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   clearTypingSignal,
   liveTypists,
@@ -36,6 +36,10 @@ let signals: readonly TypingSignal[] = [];
 // 뭉치기 임계는 저장하지 않는다(#5582 R2-M3). 앞 판은 grant의 `aggregateThreshold`를 여기 담고 구독 훅을 냈지만 화면이 한 번도
 // 읽지 않았다. 뭉치는 규칙은 사전의 one/two/many 세 꼴이 정하는 고정 규칙이다(`docs/design-system/typing-line.md` 「뭉치는 수」).
 
+// 채널 신호에는 스레드 구분이 없다. 답글도 포함해 먼저 도착한 글의 시각까지만 무시한다.
+const lastPost = new Map<string, number>();
+const writerKey = (channel: string, member: string) => channel.toLowerCase() + ":" + member.toLowerCase();
+
 const listeners = new Set<() => void>();
 
 function emit(next: readonly TypingSignal[]): void {
@@ -46,6 +50,8 @@ function emit(next: readonly TypingSignal[]): void {
 /** 프레임 한 건을 명부에 넣는다. 이미 만료된 것은 들어오지 않는다. */
 export function recordTyping(frame: TypingFrame, nowMs = Date.now()): void {
   if (frame.payload.expires_at <= nowMs) return;
+  const key = writerKey(frame.payload.channel_id, frame.payload.member_id);
+  if (frame.ts <= (lastPost.get(key) ?? -Infinity)) return;
   const next = mergeTypingSignal(signals as TypingSignal[], {
     channelId: frame.payload.channel_id,
     memberId: frame.payload.member_id,
@@ -68,7 +74,13 @@ export function sweepTyping(nowMs = Date.now()): void {
 }
 
 /** 그 사람의 새 글이 그 방에 서면 「작성 중」을 바로 걷는다. */
-export function clearTyping(channelId: string, memberId: string): void {
+export function clearTyping(channelId: string, memberId: string, postedAt?: number): void {
+  if (postedAt !== undefined) {
+    const key = writerKey(channelId, memberId);
+    lastPost.set(key, Math.max(lastPost.get(key) ?? -Infinity, postedAt));
+    // 재생된 과거 글이 다음 글의 입력 신호를 지우면 안 된다.
+    if (signals.some(s => writerKey(s.channelId, s.memberId) === key && s.sentAtMs > postedAt)) return;
+  }
   const next = clearTypingSignal(signals as TypingSignal[], channelId, memberId);
   if (next === signals) return;
   emit(next);
@@ -76,6 +88,7 @@ export function clearTyping(channelId: string, memberId: string): void {
 
 /** 세션 해제 · 워크스페이스 전환 · 테스트. */
 export function resetTyping(): void {
+  lastPost.clear();
   if (signals.length === 0) return;
   emit([]);
 }
@@ -95,35 +108,36 @@ export const typingSnapshot = snapshot;
 /**
  * 이 채널에서 지금 작성 중인 사람들의 member id.
  *
- * 1Hz 재렌더는 **누군가 치고 있을 때만** 돈다. 조용한 채널에서 초당 한 번 도는
+ * 1Hz 만료 확인은 **누군가 치고 있을 때만** 돈다. 조용한 채널에서 초당 한 번 도는
  * 시계는 그 자체로 비용이고, 이 표면은 대개 조용하다.
  */
-export function useTypists(options: {
+type Options = {
   channelId: string | null;
   myMemberId: string;
   isEligible: (memberId: string) => boolean;
-}): string[] {
+};
+
+export function useTypists(options: Options): string[] {
+  return useLiveTyping(options).map(signal => signal.memberId);
+}
+
+export function useLiveTyping(options: Options): TypingSignal[] {
   const all = useSyncExternalStore(subscribe, snapshot, snapshot);
   const hasAny = all.length > 0;
-  const [, setTick] = useState(0);
   useEffect(() => {
     if (!hasAny) return;
-    const id = setInterval(() => {
-      sweepTyping();
-      setTick((t) => t + 1);
-    }, SWEEP_MS);
+    const id = setInterval(sweepTyping, SWEEP_MS);
     return () => clearInterval(id);
   }, [hasAny]);
 
-  if (options.channelId === null) return [];
-  // 렌더의 자기 시계를 읽는다. sweep이 잡은 값을 쓰면 sweep이 멈춘 순간(마지막
-  // 신호가 사라진 직후)의 시각이 굳어 만료 판정이 무력해진다 —
-  // `useTickingNow`가 같은 함정을 한 번 밟고 고친 자리다.
-  return liveTypists(all as TypingSignal[], {
-    channelId: options.channelId,
-    nowMs: Date.now(),
-    myMemberId: options.myMemberId,
-    isEligible: options.isEligible,
-  });
+  const { channelId, myMemberId, isEligible } = options;
+  return useMemo(() => {
+    if (!channelId || !all.length) return [];
+    const ids = liveTypists(all as TypingSignal[], {
+      channelId, nowMs: Date.now(), myMemberId, isEligible,
+    });
+    const byId = new Map(all.filter(s => s.channelId.toLowerCase() === channelId.toLowerCase())
+      .map(s => [s.memberId, s]));
+    return ids.map(id => byId.get(id)!);
+  }, [all, channelId, myMemberId, isEligible]);
 }
-

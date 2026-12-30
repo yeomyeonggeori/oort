@@ -1,3 +1,6 @@
+import { FloatingDay } from "./FloatingDay";
+import { useTypingTail, type TypingItem } from "./useTypingTail";
+import { TypingAnnouncement, TypingFaces, TypingSlot } from "./TypingSlot";
 import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
 import { settledApprovalFor, useSettledApprovalsVersion } from "./settledApprovals";
 import {
@@ -64,6 +67,7 @@ import { cn } from "@/design/lib/cn";
 import { Skeleton } from "@/features/common/States";
 import {
   buildTimelineItems,
+  dayKey,
   type EchoPins,
   type PendingMessage,
   type RecoveryMarker,
@@ -99,6 +103,7 @@ import { useStandingRequestCards } from "@/features/agents/requestCardStore";
 
 import {
   DayDivider,
+  TypingRow,
   MessageRow,
   RecoveryDivider,
   UnreadDivider,
@@ -344,6 +349,7 @@ interface AnchorState {
 
 export function Timeline({
   messages: received,
+  typingChannelId = received[0]?.channelId ?? null,
   directory,
   status: loadStatus,
   channelKind,
@@ -409,6 +415,7 @@ export function Timeline({
   channels,
 }: {
   messages: Message[];
+  typingChannelId?: string | null;
   directory: Directory;
   /**
    * 그려진 메시지 줄의 seq 범위(가장 옛 줄 · 가장 새 줄, 가상 목록의 여유분 포함)를 알린다(#5885). 재연결 뒤 다시 읽기가 이 구간을 읽는다.
@@ -798,10 +805,25 @@ export function Timeline({
   const saidHere = useMemo(() => (peopleTalk ? answeredRuns(messages.filter((message) => message.rootId == null), directory) : NO_ANSWERS), [peopleTalk, messages, directory]);
   const standingCards = useStandingRequestCards(channelRuns, cardsHere);
 
+  // 가상 목록과 말풍선 배치만 마지막 칸을 본다. 읽음·접기·앞쪽 고정은 실제 글만 센다.
+  const last = items.at(-1);
+  const previous = last?.kind === "message" && !isSystemLineMessage(last.message) && !last.hidden
+    ? last.message : undefined;
+  const typing = useTypingTail(typingChannelId, myMemberIdForFold, directory, mainMessages, previous, timelineChannelId ?? typingChannelId);
+  const displayItems = useMemo(() => {
+    const first = typing.tail[0];
+    if (!first) return items;
+    // 어제 이후 처음 쓰는 글도 날짜를 미리 잡는다. 메아리가 이미 세운 날짜는 다시 넣지 않는다.
+    const key = `day-${dayKey(first.createdAtMs)}`;
+    if (items.some(item => item.key === key)) return [...items, ...typing.tail];
+    const day = { kind: "day" as const, key, atMs: first.createdAtMs };
+    return [...items, day, ...typing.tail];
+  }, [items, typing.tail]);
+
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
   const bubbles = useMemo(() => {
     if (messageLayout === "row" || channelKind === undefined || !myMemberIdForFold) return null;
-    return bubbleViews(items, {
+    return bubbleViews(displayItems, {
       viewerMemberId: myMemberIdForFold,
       conversation: channelKind !== "dm" ? "channel" : dmGroup ? "groupDm" : "dm",
       serverOffsetMs,
@@ -810,7 +832,7 @@ export function Timeline({
       hasThreadRow: (message) => rollupFor(message) !== null,
       hasCard: (message) => runsByMessage.get(message.id.toLowerCase())?.some((run) => standingCards.has(run.id.toLowerCase())) ?? false,
     });
-  }, [messageLayout, items, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor, runsByMessage, standingCards]);
+  }, [messageLayout, displayItems, channelKind, dmGroup, myMemberIdForFold, serverOffsetMs, directory, reactions, rollupFor, runsByMessage, standingCards]);
   // 말풍선 꼴이면 날짜 · 안 읽음 · 복구 · 시스템 줄도 말풍선과 같은 칸(판 전체)에 선다. 꺼지면 DOM이 그대로다.
   const inLane = (row: ReactNode) => (bubbles ? <div className="bubble-lane">{row}</div> : row);
 
@@ -1451,6 +1473,8 @@ export function Timeline({
           className="layer-content-float absolute inset-x-0 talk-line-top bg-pane"
         />
       )}
+      <TypingAnnouncement names={typing.names} />
+      {!topPill.mounted && !olderFailed && status === "ready" && <FloatingDay key={epoch} scroller={scrollerEl} items={items} />}
       <TimelineLiveRegionProvider>
       <TimelineTailContext.Provider value={tail && bubbles ? inLane(tail) : tail}>
       <Virtuoso
@@ -1467,7 +1491,7 @@ export function Timeline({
         // 엔진(문서상 macOS 14~26 WebKit)이 같은 길을 탄다.
         // `data-placed` 가 없으면 보이지 않는다(#5678): 새로 선 목록은 가장 새 줄이 바닥에 붙은 뒤에 처음 그린다 — `entryReveal.ts`.
         className="overscroll-contain h-full timeline-scroller focus:outline-none focus-visible:focus-ring [&:not([data-placed])]:invisible"
-        data={items}
+        data={displayItems}
         itemSize={measureItem}
         components={TIMELINE_COMPONENTS}
         data-testid="timeline-virtuoso"
@@ -1513,9 +1537,13 @@ export function Timeline({
         defaultItemHeight={48}
         increaseViewportBy={overscan}
         // 줄이 비어 올 수 있다: 칸을 재기 전에 줄이 줄면 목록이 한 번 없는 줄을 묻는다(4.18.11). 던지면 대화가 통째로 내려간다(#8126). 재고 나면 바로잡는다.
-        computeItemKey={(index, item: FoldedItem | undefined) => item?.key ?? index}
-        itemContent={(_index, item: FoldedItem | undefined) => {
+        computeItemKey={(index, item: FoldedItem | TypingItem | undefined) =>
+          item?.kind === "message" ? typing.landed.get(item.message.id) ?? item.key : item?.key ?? index}
+        itemContent={(_index, item: FoldedItem | TypingItem | undefined) => {
           if (item === undefined) return <div className="h-px" aria-hidden="true" />;
+          if (item.kind === "typing") {
+            return <TypingSlot waiting><TypingRow item={item} directory={directory} bubble={bubbles?.get(item.key)} /></TypingSlot>;
+          }
           if (item.kind === "intro") {
             return inLane(
               <ChannelIntroBlock
@@ -1604,7 +1632,8 @@ export function Timeline({
             return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand beside={linesBeside.get(item.key)} />);
           }
           const runs = runStatusFor(item.message);
-          return (
+          const fromDots = typing.landed.has(item.message.id);
+          const row = (
             <MessageRow
               message={item.message}
               onExpandAsk={foldedAsks.has(item.key) ? () => setPickedAsk(item.key) : undefined}
@@ -1674,6 +1703,7 @@ export function Timeline({
               })()}
             />
           );
+          return fromDots ? <TypingSlot waiting={false}>{row}</TypingSlot> : row;
         }}
       />
       </TimelineTailContext.Provider>
@@ -1695,12 +1725,17 @@ export function Timeline({
         // 컨트롤은 떠 있고 그 아래 타임라인은 계속 눌린다: 감싼 상자는 클릭을
         // 통과시키고 버튼만 받는다. 그러지 않으면 이 줄이 덮은 폭만큼 마지막
         // 메시지가 눌리지 않는 띠가 된다.
-        <UnreadPillDock side="bottom">
+        <UnreadPillDock side="bottom" start={typing.seats.length > 0}>
           <UnreadPill
             direction="down"
             testId="jump-latest"
             count={bottomPill.count}
-            label={jumpLatestLabel(formatMessage, bottomPill.count)}
+            label={typing.seats.length ? (
+              <span className="flex min-w-0 items-center gap-2">
+                <TypingFaces writers={typing.seats} directory={directory} />
+                {bottomPill.count > 0 && <span className="shrink-0">{jumpLatestLabel(formatMessage, bottomPill.count)}</span>}
+              </span>
+            ) : jumpLatestLabel(formatMessage, bottomPill.count)}
             accessibleLabel={jumpLatestAriaLabel(formatMessage, bottomPill.count)}
             leaving={bottomPill.leaving}
             onExited={bottomPill.onExited}

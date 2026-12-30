@@ -250,24 +250,15 @@ describe("본문 머리와 컴포저 (시안 `.a-mhd` · `.a-dcomp`)", () => {
     expect(CHAT_SHELL).not.toMatch(/\bshadow-head\b/);
   });
 
-  it("컴포저는 반경 26의 맑은 유리 카드이고 좌우 24에 뜨며, 카드 아래는 「작성 중」 줄 칸이다", () => {
+  it("컴포저는 반경 26의 맑은 유리 카드이고 좌우 24에 뜨며, 카드 아래는 막힘 안내만 둔다", () => {
     const card = utility("composer-card");
     expect(card).toMatch(/@media \(width >= 600px\) \{[\s\S]*@apply glass-clear;\s*border-radius: 26px;/);
     expect(card).toMatch(/background-color: var\(--glass-clear-field\);[\s\S]*backdrop-filter: blur\(18px\) saturate\(1\.5\);/);
     expect(TOKENS).toMatch(/--glass-clear-field: color-mix\(in srgb, var\(--surface\) 76%, transparent\);/);
     // 배포 빌드의 압축기는 `@media not ((…) or (…))`의 바깥 괄호를 지워 규칙을 버린다. 그 꼴로 쓰면 개발 서버에서만 이 재질이 선다.
     expect(TOKENS.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/@media not \(\s*\(/);
-    // 카드 아래는 폼 여백이 아니라 늘 서 있는 「작성 중」 줄이 진다(#5567). 칸은 넓은 창 24(판 아래 · 좌우와 같은 틈, #8126),
-    // 폰 폭은 text-meta 행간 + 위아래 4(26, #5582 R2-M2)다.
-    expect(utility("composer-dock")).toMatch(/padding: var\(--spacing-2\) var\(--spacing-6\) 0;/);
-    const typingLine = utility("typing-line");
-    const typingWide = typingLine.slice(typingLine.indexOf("@media (width >= 600px)"));
-    expect(typingLine.indexOf("@media (width >= 600px)")).toBeGreaterThan(-1);
-    expect(typingWide).toMatch(/block-size: var\(--spacing-6\);/);
-    expect(typingWide).toMatch(/padding-block: 3px;/);
-    expect(typingLine.slice(0, typingLine.indexOf("@media"))).toMatch(
-      /block-size: calc\(var\(--text-meta--line-height\) \+ 2 \* var\(--spacing-1\)\);[\s\S]*padding-block: var\(--spacing-1\);/
-    );
+    expect(COMPOSER).toContain("<TypingLine blocked={offline ? blockedLine : null} />");
+    expect(utility("typing-line")).toContain("block-size: calc(var(--text-meta--line-height) + 2 * var(--spacing-1))");
     expect(TOKENS).toMatch(/--text-meta--line-height: calc\(var\(--type-rem\) \* 1\.125\);/);
     expect(COMPOSER_CARD).toMatch(/"composer-card\b/);
     expect(COMPOSER).toContain("<ComposerCard");

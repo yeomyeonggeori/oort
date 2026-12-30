@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { clearTyping, recordTyping, resetTyping } from "../chat/typingStore";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -131,6 +132,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   if (mounted) act(() => mounted?.unmount());
+  resetTyping();
   mounted = null;
   host?.remove();
   host = null;
@@ -159,6 +161,11 @@ function session(): SessionContextValue {
   } as unknown as SessionContextValue;
 }
 
+const writer = {
+  id: ME.replace(/1$/, "2"), workspaceId: WS, kind: "human" as const, status: "active" as const,
+  displayName: "윤서", handle: "yun", capabilities: [], channelIds: [CH], channelCount: 1,
+  createdAtMs: T0, updatedAtMs: T0,
+};
 function tree(open: boolean) {
   return createElement(LocaleProvider, {
     locale: korean,
@@ -175,7 +182,7 @@ function tree(open: boolean) {
             workspaceId: WS,
             channelId: CH,
             root: open ? ROOT : null,
-            directory: makeDirectory([]),
+            directory: makeDirectory([writer]),
             channels: CHANNELS,
             actions,
             onClose: () => undefined,
@@ -457,4 +464,38 @@ describe("보낸 순간 맨 아래 · 보낸 첨부 (#6923 — #6910 검수 후�
     expect(requests[1]?.[0]).not.toBe(requests[0]?.[0]);
     expect(requests[1]?.[1]).toMatchObject({ attachmentIds: [FILE.id] });
   });
+});
+
+it("스레드도 신호가 먼저 끊겨도 같은 칸에 답글을 받고 본문 낭독을 되풀이하지 않는다", async () => {
+  await render();
+  act(() => recordTyping({
+    type: "ephemeral.typing", v: 1, ts: T0,
+    payload: { workspace_id: WS, channel_id: CH, member_id: writer.id, expires_at: T0 + 6000 },
+  }));
+  const slot = one("typing-row")?.closest("[data-typing-slot]");
+  expect(slot).toBeTruthy();
+  expect(one("typing-announcement")).toBeNull();
+  act(() => clearTyping(CH, writer.id, T0 + 10));
+  serverReplies = [{ ...ROOT, rootId: ROOT_ID, id: "reply", authorMemberId: writer.id, seq: 2, createdAtMs: T0 + 10 }];
+  await act(async () => { await client.invalidateQueries({ queryKey: ["thread"] }); });
+  await flush(20);
+  expect(one("typing-row")).toBeNull();
+  expect(all("timeline-message").at(-1)?.closest("[data-typing-slot]")).toBe(slot);
+});
+
+it("어제 실패한 답글이 오늘 글 밑에 남아도 날짜는 오늘 한 번만 선다", async () => {
+  reply = async () => { throw new ApiError(404, "not found"); };
+  await render();
+  await send("다시 확인할게요");
+  expect(pendingIn()).toHaveLength(1);
+  const today = T0 + 86400000;
+  vi.setSystemTime(today);
+  serverReplies = [{ ...ROOT, rootId: ROOT_ID, id: "today", authorMemberId: writer.id, seq: 2, createdAtMs: today }];
+  await act(async () => { await client.invalidateQueries({ queryKey: ["thread"] }); });
+  await flush(20);
+  act(() => recordTyping({ type: "ephemeral.typing", v: 1, ts: today + 10,
+    payload: { workspace_id: WS, channel_id: CH, member_id: writer.id, expires_at: today + 6000 } }));
+  expect(pendingIn()).toHaveLength(1);
+  expect(one("typing-row")).toBeTruthy();
+  expect(all("day-divider")).toHaveLength(1);
 });
