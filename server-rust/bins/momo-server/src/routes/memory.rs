@@ -1294,6 +1294,12 @@ pub struct MemoryNoticeResponse {
 type SummaryRow = (String, Option<String>);
 type NoticeRows = (Vec<MemSettingsRow>, Option<SummaryRow>);
 
+/// The link of the server's own environment, which answers while no team link is stored.
+pub(super) fn env_link(state: &AppState) -> Option<String> {
+    let env = &state.settings.env_provider;
+    env.key_configured().then(|| env.endpoint_label())
+}
+
 /// Where this workspace's summaries go, in the order the worker keeps
 /// (`resolve_summary_model_for_workspace`, #7794 · #8097). `None` = no model is called.
 ///
@@ -1314,6 +1320,28 @@ async fn summary_destination_in_tx(
     }
     let stored = summary_provider_in_tx(conn).await?;
     Ok(stored.or_else(|| env_link.map(|label| (label, None))))
+}
+
+/// Where what this server sends of its own accord goes in this workspace: the summaries, and the question whether the team AI
+/// should speak (ADR-0217 증보 3, #8097), which borrows their AI. The address without its secrets, and `None` when no model
+/// would be asked. Judged for `member_id`, whose binding ends with this read. The worker may still find that it cannot use
+/// what is there, as [`summary_destination_in_tx`] says.
+pub(super) async fn unasked_work_address_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    env_link: Option<String>,
+) -> Result<Option<String>, DbError> {
+    let held = momo_messaging::current_owner_guc(conn).await?;
+    bind_mem_reader_guc(conn, member_id).await?;
+    let destination = summary_destination_in_tx(conn, workspace_id, env_link).await?;
+    match Uuid::parse_str(&held) {
+        Ok(held) => momo_messaging::bind_owner_guc(conn, held).await?,
+        Err(_) => momo_messaging::clear_owner_guc(conn).await?,
+    }
+    Ok(destination
+        .map(|(address, _)| address)
+        .filter(|address| notice_host(address).is_some()))
 }
 
 /// What a guest sees instead of a custom provider's host.
@@ -1386,8 +1414,7 @@ pub async fn get_notice(
     require_human(&principal, HUMAN_ONLY)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
-    let env = &state.settings.env_provider;
-    let env_link = env.key_configured().then(|| env.endpoint_label());
+    let env_link = env_link(&state);
 
     let outcome: DbRejectable<(NoticeRows, bool)> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {

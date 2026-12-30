@@ -261,6 +261,19 @@ pub async fn open(
                 {
                     return Ok(Err(not_a_workspace_member()));
                 }
+                if !momo_messaging::members_visible_to_viewer_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    &[target_id],
+                )
+                .await?
+                .contains(&target_id)
+                {
+                    return Ok(Err(ApiError::not_found(
+                        "active workspace member not found",
+                    )));
+                }
                 // 증보 D22: judged before any write, so a refusal stores nothing.
                 let mut changes_state = false;
                 if let Some(connection_id) = dev_connection_id {

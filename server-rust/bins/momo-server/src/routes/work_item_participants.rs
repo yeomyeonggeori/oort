@@ -527,12 +527,18 @@ async fn call_agent_in_tx(
         typed_now: false,
         gates,
     };
-    let sent =
-        match deliver_message_via_in_tx(conn, delivery, Some(SentVia::ServerTemplate)).await? {
-            Ok(sent) => sent,
-            Err(DeliverRefusal::Send(SendRejected::DmUnavailable)) => return Ok(Ok(None)),
-            Err(refusal) => return Ok(Err(delivery_refusal(refusal))),
-        };
+    let sent = match deliver_message_via_in_tx(
+        conn,
+        delivery,
+        Some(SentVia::ServerTemplate),
+        &mut Vec::new(),
+    )
+    .await?
+    {
+        Ok(sent) => sent,
+        Err(DeliverRefusal::Send(SendRejected::DmUnavailable)) => return Ok(Ok(None)),
+        Err(refusal) => return Ok(Err(delivery_refusal(refusal))),
+    };
     let message_id = sent.message.id;
     // Fail closed: the call names one agent, so it may wake that agent's root run and nothing
     // else, and that run must carry this item.

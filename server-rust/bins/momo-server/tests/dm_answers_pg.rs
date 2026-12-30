@@ -1054,7 +1054,7 @@ async fn a_refused_wake_is_silent() {
     let _guard = test_lock().await;
     for (what, reason) in [
         ("it rests", "agent_paused"),
-        ("it answers its owner alone", "owner_only_non_owner"),
+        ("it answers its owner alone", ""),
         ("its connection is gone", "hosted_connection_unavailable"),
         ("it was not let in here", "hosted_channel_unapproved"),
         ("somebody's own, closed to others", "teammate_call_closed"),
@@ -1109,11 +1109,12 @@ async fn a_refused_wake_is_silent() {
             let said = t.say(&t.minsu, t.room, line).await;
             lines += 1;
             assert_eq!(t.woken_by(said).await, [""; 0], "{what}: {line}");
-            assert_eq!(
-                t.audited("agent.dm_wake.skipped", said).await,
-                [format!("{reason} {rule}")],
-                "{what}: {line}"
-            );
+            let skips = t.audited("agent.dm_wake.skipped", said).await;
+            if reason.is_empty() {
+                assert!(skips.is_empty(), "{what}: {line}");
+            } else {
+                assert_eq!(skips, [format!("{reason} {rule}")], "{what}: {line}");
+            }
             assert_eq!(
                 t.lines(t.room).await,
                 lines,

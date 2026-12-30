@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-server"
 edition.workspace = true
 version.workspace = true
@@ -195,3 +196,19 @@ momo-notifier = { path = "../momo-notifier" }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "momo_server_integration"
+path = "integration.rs"
+
+[[test]]
+name = "member_write_rate_limit_audit_retry"
+path = "tests/member_write_rate_limit_audit_retry.rs"
+
+[[test]]
+name = "model_vault_seal_pg"
+path = "tests/model_vault_seal_pg.rs"
+
+[[test]]
+name = "unit_suite"
+path = "tests/unit_suite.rs"

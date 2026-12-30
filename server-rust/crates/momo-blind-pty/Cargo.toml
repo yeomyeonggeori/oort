@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-blind-pty"
 edition.workspace = true
 version.workspace = true
@@ -34,3 +35,11 @@ tokio = { workspace = true, features = ["net", "io-util", "time", "sync"] }
 [lints.rust]
 unsafe_code = "forbid"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(sabotage_null_cipher)"] }
+
+[[test]]
+name = "momo_blind_pty_integration"
+path = "integration.rs"
+
+[[test]]
+name = "loopback"
+path = "tests/loopback.rs"

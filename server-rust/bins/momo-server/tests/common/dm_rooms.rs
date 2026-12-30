@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 use uuid::Uuid;
 
-use crate::common::{self, serve_state_with_connect_info, TEST_PASSWORD};
-use crate::moderation_world::{
+use super::common::{self, serve_state_with_connect_info, TEST_PASSWORD};
+use super::moderation_world::{
     self, exec, one, seat_agent, seat_person, state_over, Bot, Person, Reply, World,
 };
 

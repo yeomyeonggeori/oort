@@ -1093,6 +1093,44 @@ async fn create_oauth(
     ))
 }
 
+/// The one refusal of somebody's own external agent while the workspace's switch R87 is off.
+pub(crate) fn personal_external_disabled() -> ApiError {
+    ApiError::coded(
+        StatusCode::FORBIDDEN,
+        momo_agent::teammate_call::CODE_PERSONAL_EXTERNAL_DISABLED,
+        "this workspace does not let members register their own external connections",
+    )
+}
+
+/// The row beside `hosted_agent.connection.created` that says whose own agent this is.
+pub(crate) async fn write_personal_registered_audit(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+    via_token_id: Option<Uuid>,
+    agent_member_id: Uuid,
+    connection_id: Uuid,
+) -> Result<(), DbError> {
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.connection.personal_registered")
+            .by(owner_member_id)
+            .about(agent_member_id)
+            .target("hosted_agent_connection", connection_id)
+            .via_token(via_token_id)
+            .with_schema(
+                "momo.hosted_agent.connection.personal_registered.v1",
+                json!({
+                    "classification": "personal",
+                    "invocation": momo_agent::teammate_call::INVOCATION_SCOPE_OWNER_CHANNELS,
+                    "owner_member_id": owner_member_id,
+                }),
+            ),
+    )
+    .await?;
+    Ok(())
+}
+
 /// `POST …/hosted-agent-connections` with `invocationScope: "owner_channels"` (#6760).
 ///
 /// Any active non-guest member — admin or not — registers an external connection as
@@ -1140,16 +1178,14 @@ async fn create_personal_external(
                 match active_workspace_role(conn, workspace_id, actor_member_id).await? {
                     Some(role) if role != momo_auth::WorkspaceRole::Guest => {}
                     _ => {
-                        return Ok(Err(ApiError::forbidden("non-guest workspace member required")))
+                        return Ok(Err(ApiError::forbidden(
+                            "non-guest workspace member required",
+                        )))
                     }
                 }
                 let settings = momo_settings::read_workspace_settings(conn, workspace_id).await?;
                 if !momo_settings::member_personal_hosted_connections_enabled(settings.as_ref()) {
-                    return Ok(Err(ApiError::coded(
-                        StatusCode::FORBIDDEN,
-                        momo_agent::teammate_call::CODE_PERSONAL_EXTERNAL_DISABLED,
-                        "this workspace does not let members register their own external connections",
-                    )));
+                    return Ok(Err(personal_external_disabled()));
                 }
                 if is_handle_banned_in_tx(conn, &handle).await? {
                     return Ok(Err(ApiError::forbidden(
@@ -1177,9 +1213,7 @@ async fn create_personal_external(
                         )
                         .await?
                         {
-                            return Err(momo_db::DbError::from(
-                                momo_db::sqlx::Error::RowNotFound,
-                            ));
+                            return Err(momo_db::DbError::from(momo_db::sqlx::Error::RowNotFound));
                         }
                         *issuance
                     }
@@ -1191,21 +1225,13 @@ async fn create_personal_external(
                     }
                     Provisioned::Rejected(error) => return Ok(Err(error)),
                 };
-                write_audit(
+                write_personal_registered_audit(
                     conn,
-                    &AuditEntry::new(workspace_id, "hosted_agent.connection.personal_registered")
-                        .by(actor_member_id)
-                        .about(issuance.connection.agent_member_id)
-                        .target("hosted_agent_connection", issuance.connection.id)
-                        .via_token(via_token_id)
-                        .with_schema(
-                            "momo.hosted_agent.connection.personal_registered.v1",
-                            json!({
-                                "classification": "personal",
-                                "invocation": momo_agent::teammate_call::INVOCATION_SCOPE_OWNER_CHANNELS,
-                                "owner_member_id": actor_member_id,
-                            }),
-                        ),
+                    workspace_id,
+                    actor_member_id,
+                    via_token_id,
+                    issuance.connection.agent_member_id,
+                    issuance.connection.id,
                 )
                 .await?;
                 Ok(Ok(issuance))
@@ -1628,6 +1654,81 @@ const SEAT_REQUEST_CARD_WITHDRAWN_BODY: &str = "개인 에이전트를 이 채�
 const SEAT_REQUEST_CARD_APPROVED_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청이 승인됐어요.";
 const SEAT_REQUEST_CARD_DECLINED_BODY: &str = "개인 에이전트를 이 채널에 앉히는 요청이 거부됐어요.";
 
+/// Ask for a seat of somebody's own agent in one channel (R91): the pending row and, when it is new, the one card in that
+/// channel and its audit row. `actor` is the connection's owner. Whoever asks by the route and an agent that came in by its
+/// maker's own invite (ADR-0162 증보 18, #8092) leave the same words.
+pub(crate) async fn raise_seat_request_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    channel_id: Uuid,
+    actor: Uuid,
+    via_token_id: Option<Uuid>,
+) -> Result<momo_agent::teammate_call::SeatRequestOutcome, DbError> {
+    use momo_agent::teammate_call::SeatRequestOutcome;
+    let outcome = momo_agent::teammate_call::request_seat_in_tx(
+        conn,
+        workspace_id,
+        connection_id,
+        channel_id,
+        actor,
+    )
+    .await?;
+    let SeatRequestOutcome::Created { id, has_guests } = outcome else {
+        return Ok(outcome);
+    };
+    // The request above locked this row, so it is there.
+    let agent_member_id = get_hosted_connection_in_tx(conn, workspace_id, connection_id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?
+        .agent_member_id;
+    momo_messaging::send_thread_notice_in_tx(
+        conn,
+        workspace_id,
+        momo_messaging::NewMessage {
+            channel_id,
+            author_member_id: actor,
+            message_type: momo_messaging::MessageType::System,
+            body: Some(SEAT_REQUEST_CARD_PENDING_BODY.to_string()),
+            props: json!({
+                "source": SEAT_REQUEST_CARD_SOURCE,
+                "seat_request_id": id,
+                "connection_id": connection_id,
+                "agent_member_id": agent_member_id,
+                "requested_by_member_id": actor,
+                "has_guests": has_guests,
+                "status": momo_agent::teammate_call::SEAT_REQUEST_STATUS_PENDING,
+                "decided_at": serde_json::Value::Null,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: Some(id),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    write_audit(
+        conn,
+        &AuditEntry::new(workspace_id, "hosted_agent.seat.requested")
+            .by(actor)
+            .about(agent_member_id)
+            .target("hosted_agent_connection", connection_id)
+            .via_token(via_token_id)
+            .with_schema(
+                "momo.hosted_agent.seat_request.v1",
+                json!({
+                    "seat_request_id": id,
+                    "channel_id": channel_id,
+                    "has_guests": has_guests,
+                }),
+            ),
+    )
+    .await?;
+    Ok(outcome)
+}
+
 /// `POST /v1/workspaces/{ws}/hosted-agent-connections/{connection}/seat-requests` (#6760,
 /// ADR-0162 증보 13 PX2 · ADR-0229 R91).
 ///
@@ -1662,70 +1763,24 @@ pub async fn request_seat(
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
                 use momo_agent::teammate_call::SeatRequestOutcome;
-                match momo_agent::teammate_call::request_seat_in_tx(
+                match raise_seat_request_in_tx(
                     conn,
                     workspace_id,
                     connection_id,
                     channel_id,
                     actor,
+                    via_token_id,
                 )
                 .await?
                 {
                     SeatRequestOutcome::Created { id, has_guests } => {
-                        let Some(row) =
-                            get_hosted_connection_in_tx(conn, workspace_id, connection_id).await?
-                        else {
-                            return Ok(Err(ApiError::not_found("hosted connection not found")));
-                        };
-                        momo_messaging::send_thread_notice_in_tx(
-                            conn,
-                            workspace_id,
-                            momo_messaging::NewMessage {
-                                channel_id,
-                                author_member_id: actor,
-                                message_type: momo_messaging::MessageType::System,
-                                body: Some(SEAT_REQUEST_CARD_PENDING_BODY.to_string()),
-                                props: json!({
-                                    "source": SEAT_REQUEST_CARD_SOURCE,
-                                    "seat_request_id": id,
-                                    "connection_id": connection_id,
-                                    "agent_member_id": row.agent_member_id,
-                                    "requested_by_member_id": actor,
-                                    "has_guests": has_guests,
-                                    "status": momo_agent::teammate_call::SEAT_REQUEST_STATUS_PENDING,
-                                    "decided_at": serde_json::Value::Null,
-                                }),
-                                root_id: None,
-                                reply_to_id: None,
-                                client_msg_id: Some(id),
-                                run_id: None,
-                                hlc_ts: None,
-                                hlc_count: None,
-                            },
-                        )
-                        .await?;
-                        write_audit(
-                            conn,
-                            &AuditEntry::new(workspace_id, "hosted_agent.seat.requested")
-                                .by(actor)
-                                .about(row.agent_member_id)
-                                .target("hosted_agent_connection", connection_id)
-                                .via_token(via_token_id)
-                                .with_schema(
-                                    "momo.hosted_agent.seat_request.v1",
-                                    json!({
-                                        "seat_request_id": id,
-                                        "channel_id": channel_id,
-                                        "has_guests": has_guests,
-                                    }),
-                                ),
-                        )
-                        .await?;
                         Ok(Ok((StatusCode::CREATED, id, Some(has_guests))))
                     }
                     SeatRequestOutcome::AlreadyPending { id } => Ok(Ok((StatusCode::OK, id, None))),
                     SeatRequestOutcome::NotOwner | SeatRequestOutcome::ChannelNotEligible => {
-                        Ok(Err(ApiError::not_found("hosted connection or channel not found")))
+                        Ok(Err(ApiError::not_found(
+                            "hosted connection or channel not found",
+                        )))
                     }
                     SeatRequestOutcome::AlreadySeated => Ok(Err(ApiError::new(
                         StatusCode::CONFLICT,

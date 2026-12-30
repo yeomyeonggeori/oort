@@ -18,11 +18,16 @@
 //! grants when its maker says nothing, or everything a connection may hold, said by the maker for this
 //! invite. Everything the invite leaves behind says which of the two it was.
 //!
+//! Whose agent it lets in is said by the maker too (`classification`, #8092): the team's, or the maker's own. Their own agent
+//! follows the rules every such agent has (증보 13): the workspace must allow them (R87), only its owner calls it, and the one
+//! place it is in without anybody else's word is the 1:1 with its owner. So it comes in there, and for the channel of the
+//! invite its owner's request for a seat is raised, which another administrator there decides.
+//!
 //! ## Lock order
 //!
 //! workspace membership lock (shared) → the inviter's channel `membership` → the inviter's
 //! `workspace_membership` · `member` → `channel` (`FOR SHARE`) → connection → (first connection
-//! only) `channel_seq` → invite → credentials → dedicated member → profile. The two credential-less
+//! only) `channel_seq` → (somebody's own agent only) the pair's 1:1 → invite → credentials → dedicated member → profile. The two credential-less
 //! doors and the first connection **try** the membership lock and answer 503 instead of waiting: a
 //! stranger's request must not hold a pooled connection while it queues.
 //!
@@ -48,14 +53,19 @@ use momo_auth::agent_invite::{
 };
 use momo_auth::{
     active_workspace_role, active_workspace_role_for_update, agent_invite_code_workspace_id,
-    AgentBearerIdentity, AgentInvite, AgentInviteChoices, AgentInviteClosedReason, AgentInviteEnd,
-    AgentInviteGrant, AgentInviteParty, AgentInviteStatus, HostedProof, Principal,
-    AGENT_INVITE_DAILY_AGENT_LIMIT, AGENT_INVITE_OPEN_LIMIT, HOSTED_AGENT_PORT_AUDIENCE,
+    evaluate_personal_seat_scopes_and_read_tier, AgentBearerIdentity, AgentInvite,
+    AgentInviteChoices, AgentInviteClosedReason, AgentInviteEnd, AgentInviteGrant,
+    AgentInviteParty, AgentInviteStatus, HostedProof, Principal, QuickAddRawReadGrantState,
+    WorkspaceRole, AGENT_INVITE_DAILY_AGENT_LIMIT, AGENT_INVITE_OPEN_LIMIT,
+    HOSTED_AGENT_PORT_AUDIENCE,
 };
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::sqlx;
 use momo_db::{DbError, PgConnection};
-use momo_messaging::{MessageType, NewMessage};
+use momo_messaging::{
+    direct_message_open_changes_state_in_tx, lock_direct_message_seq_in_tx,
+    open_direct_message_in_tx, MessageType, NewMessage, OpenedDirectMessage,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -67,8 +77,9 @@ use crate::dto::{
 use crate::error::ApiError;
 use crate::routes::agent_owner_notifications::{record_invite_notices_in_tx, OwnerNoticeAction};
 use crate::routes::hosted_agent_connections::{
-    provision_paused_identity_in_tx, requested_display_name, requested_handle,
-    write_connection_created_audit, Provisioned,
+    personal_external_disabled, provision_paused_identity_in_tx, raise_seat_request_in_tx,
+    requested_display_name, requested_handle, write_connection_created_audit,
+    write_personal_registered_audit, Provisioned,
 };
 use crate::routes::hosted_team_quick_add::{
     invite_channel_ineligibility_in_tx, InviteChannelIneligible,
@@ -281,6 +292,8 @@ async fn is_live_channel_member_in_tx(
 struct InviterStanding {
     admin: bool,
     in_channel: bool,
+    /// An active person here who is no guest: what an agent of their own stands on (증보 13 PX1).
+    member: bool,
 }
 
 impl InviterStanding {
@@ -316,7 +329,80 @@ async fn lock_inviter_in_tx(
     Ok(InviterStanding {
         admin: human && role.is_some_and(|role| role.is_admin()),
         in_channel,
+        member: human && role.is_some_and(|role| role != WorkspaceRole::Guest),
     })
+}
+
+/// May people here have an external agent of their own (R87)? While they may not, such an agent answers nobody, its owner
+/// included (증보 13), so nobody makes one by an invite either, an administrator included.
+async fn own_agents_allowed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<bool, DbError> {
+    let settings = momo_settings::read_workspace_settings(conn, workspace_id).await?;
+    Ok(momo_settings::member_personal_hosted_connections_enabled(
+        settings.as_ref(),
+    ))
+}
+
+/// What the workspace still has to allow for this invite: nothing for the team's agent.
+async fn still_allowed_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+) -> Result<bool, DbError> {
+    Ok(!invite.personal || own_agents_allowed_in_tx(conn, invite.workspace_id).await?)
+}
+
+// -- the 1:1 somebody's own agent comes in at ------------------------------------
+
+/// Lock the 1:1 of the maker and their own agent, made or not. Right after the connection, before the invite, the credentials
+/// and the agent's `member` row: whoever opens that same 1:1 right now holds the pair while the new seat's foreign key asks for
+/// that row, and a send into it holds its `channel_seq` while its rows do.
+async fn lock_own_direct_message_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+) -> Result<(), DbError> {
+    if !invite.personal {
+        return Ok(());
+    }
+    let (workspace_id, owner) = (invite.workspace_id, invite.invited_by_member_id);
+    let agent = invite.agent_member_id;
+    direct_message_open_changes_state_in_tx(conn, workspace_id, owner, agent).await?;
+    lock_direct_message_seq_in_tx(conn, workspace_id, owner, agent).await?;
+    Ok(())
+}
+
+/// That 1:1, open. Called when nothing can refuse any more: what this opens stays.
+async fn open_own_direct_message_in_tx(
+    conn: &mut PgConnection,
+    invite: &AgentInvite,
+) -> Result<Uuid, DbError> {
+    let (workspace_id, owner) = (invite.workspace_id, invite.invited_by_member_id);
+    let agent = invite.agent_member_id;
+    if let Some(found) = lock_direct_message_seq_in_tx(conn, workspace_id, owner, agent).await? {
+        if found.open {
+            return Ok(found.channel_id);
+        }
+    }
+    match open_direct_message_in_tx(conn, workspace_id, owner, agent).await? {
+        OpenedDirectMessage::Opened { channel, .. } => Ok(channel.id),
+        // Both were judged active under their locks, and nothing is ever between a person and their own agent.
+        OpenedDirectMessage::TargetNotFound | OpenedDirectMessage::Unavailable => {
+            Err(DbError::from(sqlx::Error::RowNotFound))
+        }
+    }
+}
+
+/// Could an administrator say yes to a seat of this agent? The decision's own judgment of an agent that was seated nowhere,
+/// asked before the card is raised: a card nobody can press would stand there for good.
+fn a_seat_can_be_decided(invite: &AgentInvite, access_layer_enabled: bool) -> bool {
+    evaluate_personal_seat_scopes_and_read_tier(
+        &invite.approved_scopes,
+        &invite.approved_scopes,
+        QuickAddRawReadGrantState::NeverTiered,
+        access_layer_enabled,
+    )
+    .is_ok()
 }
 
 async fn audit_invite_in_tx(
@@ -462,6 +548,7 @@ fn dto(invite: AgentInvite) -> AgentInviteDto {
         channel_id: invite.channel_id.to_string(),
         approved_scopes: invite.approved_scopes.clone(),
         is_my_assistant: invite.is_my_assistant,
+        classification: classification_of(&invite).as_str(),
         entry: invite.entry.clone(),
         status: status.to_string(),
         closed_reason,
@@ -474,9 +561,26 @@ fn dto(invite: AgentInvite) -> AgentInviteDto {
     }
 }
 
+/// The values `classification` takes, the first being what an invite that does not say has. Told to the app
+/// (`workspace.agentInviteClassifications`), so that it offers the choice only where the server knows it.
+pub const CLASSIFICATIONS: [&str; 2] = [
+    momo_agent::AgentClassification::Team.as_str(),
+    momo_agent::AgentClassification::Personal.as_str(),
+];
+
+fn classification_of(invite: &AgentInvite) -> momo_agent::AgentClassification {
+    if invite.personal {
+        momo_agent::AgentClassification::Personal
+    } else {
+        momo_agent::AgentClassification::Team
+    }
+}
+
 struct CreateInput {
     display_name: String,
     handle: String,
+    /// Whose agent it will be: the team's, or its maker's own.
+    classification: momo_agent::AgentClassification,
     choices: AgentInviteChoices,
 }
 
@@ -487,10 +591,16 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
     let object = value
         .as_object()
         .ok_or_else(|| invalid("the body must be a JSON object"))?;
-    const KEYS: [&str; 4] = ["displayName", "handle", "approvedScopes", "isMyAssistant"];
+    const KEYS: [&str; 5] = [
+        "displayName",
+        "handle",
+        "approvedScopes",
+        "isMyAssistant",
+        "classification",
+    ];
     if object.keys().any(|key| !KEYS.contains(&key.as_str())) {
         return Err(invalid(
-            "the body accepts displayName, handle, approvedScopes and isMyAssistant only",
+            "the body accepts displayName, handle, approvedScopes, isMyAssistant and classification only",
         ));
     }
     let text = |key: &str| object.get(key).and_then(Value::as_str);
@@ -521,9 +631,19 @@ fn parse_create_body(bytes: &[u8]) -> Result<CreateInput, InviteRefusal> {
             .as_bool()
             .ok_or_else(|| invalid("isMyAssistant must be true or false"))?,
     };
+    // The team's, for an app that says nothing. Whose it is and who may use its inviter's things (`isMyAssistant`) are two
+    // questions, and neither answers the other.
+    let classification = match object.get("classification") {
+        None => momo_agent::AgentClassification::Team,
+        Some(said) => said
+            .as_str()
+            .and_then(momo_agent::AgentClassification::parse)
+            .ok_or_else(|| invalid("classification must be team or personal"))?,
+    };
     Ok(CreateInput {
         display_name: requested_display_name(display_name)?,
         handle: requested_handle(handle)?,
+        classification,
         choices: AgentInviteChoices {
             grant,
             is_my_assistant,
@@ -587,6 +707,10 @@ pub async fn create(
                 if !standing.in_channel {
                     return Ok(Err(not_found()));
                 }
+                let personal = input.classification == momo_agent::AgentClassification::Personal;
+                if personal && !own_agents_allowed_in_tx(conn, workspace_id).await? {
+                    return Ok(Err(personal_external_disabled().into()));
+                }
                 if let Some(reason) =
                     invite_channel_ineligibility_in_tx(conn, workspace_id, channel_id).await?
                 {
@@ -616,7 +740,7 @@ pub async fn create(
                     input.display_name,
                     input.handle,
                     None,
-                    momo_agent::AgentClassification::Team,
+                    input.classification,
                 )
                 .await?
                 {
@@ -632,6 +756,17 @@ pub async fn create(
                         return Err(DbError::from(sqlx::Error::RowNotFound))
                     }
                 };
+                // Before anything can call it: what makes it its owner's alone on every path.
+                if personal
+                    && !momo_agent::teammate_call::mark_personal_external_in_tx(
+                        conn,
+                        workspace_id,
+                        agent.id,
+                    )
+                    .await?
+                {
+                    return Err(DbError::from(sqlx::Error::RowNotFound));
+                }
                 // Past every refusal. The rows of this person's own passed deadlines move now.
                 for overdue in
                     lock_overdue_invites_of_inviter_in_tx(conn, workspace_id, member_id).await?
@@ -649,9 +784,20 @@ pub async fn create(
                     connection_id,
                     "static_bearer",
                     None,
-                    momo_agent::AgentClassification::Team,
+                    input.classification,
                 )
                 .await?;
+                if personal {
+                    write_personal_registered_audit(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        via_token_id,
+                        agent.id,
+                        connection_id,
+                    )
+                    .await?;
+                }
                 let (invite, code) = insert_agent_invite_in_tx(
                     conn,
                     workspace_id,
@@ -698,6 +844,9 @@ async fn audit_created_in_tx(
         "entry": invite.entry,
         "expires_at_ms": invite.expires_at_ms,
     });
+    if invite.personal {
+        detail["classification"] = json!(classification_of(invite).as_str());
+    }
     if let Some(from) = renewed_from {
         detail["renewed_from"] = json!(from);
     }
@@ -929,6 +1078,9 @@ pub async fn renew(
                 }
                 if !standing.in_channel {
                     return Ok(Err(not_found()));
+                }
+                if !still_allowed_in_tx(conn, &previous).await? {
+                    return Ok(Err(personal_external_disabled().into()));
                 }
                 if let Some(reason) =
                     invite_channel_ineligibility_in_tx(conn, workspace_id, previous.channel_id)
@@ -1251,7 +1403,9 @@ async fn redeem_in_tx(
     )
     .await?;
     let channel = invite_channel_ineligibility_in_tx(conn, workspace_id, seen.channel_id).await?;
+    let allowed = still_allowed_in_tx(conn, &seen).await?;
     let connection = lock_invite_connection_in_tx(conn, workspace_id, seen.connection_id).await?;
+    lock_own_direct_message_in_tx(conn, &seen).await?;
     let Some(invite) = lock_agent_invite_in_tx(conn, workspace_id, invite_id).await? else {
         return Ok(Redeemed::Refused);
     };
@@ -1277,11 +1431,17 @@ async fn redeem_in_tx(
         invite.agent_member_id,
     )
     .await?;
-    if let Some(reason) = lost_condition(inviter, channel.is_none(), agent_live) {
+    if let Some(reason) = lost_condition(inviter, allowed, channel.is_none(), agent_live) {
         close_as_in_tx(conn, &invite, reason).await?;
         return Ok(Redeemed::Refused);
     }
-    // 4. The stored approval, and nothing the request said.
+    // 4. The stored approval, and nothing the request said. The channel it is told is the one it will say hello in, so the 1:1
+    // of somebody's own agent is made now.
+    let channel_id = if invite.personal {
+        open_own_direct_message_in_tx(conn, &invite).await?
+    } else {
+        invite.channel_id
+    };
     let issued = redeem_agent_invite_in_tx(conn, &invite).await?;
     audit_invite_in_tx(
         conn,
@@ -1289,7 +1449,7 @@ async fn redeem_in_tx(
         "hosted_agent.invite.redeemed",
         Some(invite.agent_member_id),
         None,
-        json!({"channel_id": invite.channel_id, "credential_id": issued.token_id}),
+        json!({"channel_id": channel_id, "credential_id": issued.token_id}),
     )
     .await?;
     let wake_path = crate::routes::agent_wake::give_with_invite_in_tx(
@@ -1300,16 +1460,19 @@ async fn redeem_in_tx(
         invite.agent_member_id,
     )
     .await?;
-    Ok(Redeemed::Credential(issued, invite.channel_id, wake_path))
+    Ok(Redeemed::Credential(issued, channel_id, wake_path))
 }
 
 /// IV4, one answer for the redeem and for the first connection.
+///
+/// `allowed` ([`still_allowed_in_tx`]) ends it as the inviter's own loss: what they may no longer have is an agent of theirs.
 fn lost_condition(
     inviter: InviterStanding,
+    allowed: bool,
     channel_eligible: bool,
     agent_live: bool,
 ) -> Option<AgentInviteClosedReason> {
-    if !inviter.eligible() {
+    if !inviter.eligible() || !allowed {
         Some(AgentInviteClosedReason::InviterNotEligible)
     } else if !channel_eligible {
         Some(AgentInviteClosedReason::ChannelNotEligible)
@@ -1329,11 +1492,20 @@ struct Audience {
 /// The inviter while they can still act on it; otherwise every workspace admin in that channel;
 /// otherwise the owners. A demoted inviter could not disconnect the agent, so telling only them
 /// would tell nobody who can.
+///
+/// Somebody's own agent is theirs to disconnect whatever their role here, and nobody else is told of it (ADR-0229 R04). When
+/// they are gone it is gone with them, and there is nobody to tell.
 async fn audience_in_tx(
     conn: &mut PgConnection,
     invite: &AgentInvite,
     inviter: InviterStanding,
 ) -> Result<Audience, DbError> {
+    if invite.personal {
+        return Ok(Audience {
+            recipients: Vec::from_iter(inviter.member.then_some(invite.invited_by_member_id)),
+            rule: "inviter",
+        });
+    }
     if inviter.eligible() {
         return Ok(Audience {
             recipients: vec![invite.invited_by_member_id],
@@ -1405,22 +1577,35 @@ async fn second_use_in_tx(
     if !mark_agent_invite_reused_in_tx(conn, invite).await? {
         return Err(DbError::from(sqlx::Error::RowNotFound));
     }
+    let mut detail = json!({
+        "before_entry": before_entry,
+        "notified_count": audience.recipients.len(),
+        "notified": audience.rule,
+    });
+    // Where the notice leads: the 1:1 of somebody's own agent, which the redeem made and holds locked.
+    let mut place = invite.channel_id;
+    if invite.personal {
+        let (owner, agent) = (invite.invited_by_member_id, invite.agent_member_id);
+        if let Some(found) =
+            lock_direct_message_seq_in_tx(conn, invite.workspace_id, owner, agent).await?
+        {
+            place = found.channel_id;
+        }
+        detail["channel_id"] = json!(place);
+    }
     let audit_id = audit_invite_in_tx(
         conn,
         invite,
         "hosted_agent.invite.reused",
         Some(invite.agent_member_id),
         None,
-        json!({
-            "before_entry": before_entry,
-            "notified_count": audience.recipients.len(),
-            "notified": audience.rule,
-        }),
+        detail,
     )
     .await?;
     record_invite_notices_in_tx(
         conn,
         invite,
+        place,
         &audience.recipients,
         OwnerNoticeAction::InviteReused,
         audit_id,
@@ -1437,7 +1622,7 @@ async fn second_use_in_tx(
 pub(crate) enum FirstConnection {
     /// Not an invite waiting for its first connection: the ordinary proof judges it.
     Ordinary,
-    /// The agent is in: seated in the one approved channel, everyone told.
+    /// The agent is in: seated in the one approved channel or, somebody's own, in the 1:1 with its owner; everyone told.
     Entered,
     Refused,
     /// The membership lock is taken. Nothing changed; the credential is still good.
@@ -1451,6 +1636,7 @@ pub(crate) async fn first_connection_in_tx(
     identity: &AgentBearerIdentity,
     foundation_request: bool,
     invites_open: bool,
+    access_layer_enabled: bool,
 ) -> Result<FirstConnection, DbError> {
     let Some(connection_id) = identity.hosted_connection_id else {
         return Ok(FirstConnection::Ordinary);
@@ -1476,6 +1662,7 @@ pub(crate) async fn first_connection_in_tx(
     )
     .await?;
     let channel = invite_channel_ineligibility_in_tx(conn, workspace_id, seen.channel_id).await?;
+    let allowed = still_allowed_in_tx(conn, &seen).await?;
     match lock_invite_connection_in_tx(conn, workspace_id, connection_id)
         .await?
         .as_deref()
@@ -1489,6 +1676,7 @@ pub(crate) async fn first_connection_in_tx(
     if !lock_invite_channel_seq_in_tx(conn, seen.channel_id).await? {
         return Err(DbError::from(sqlx::Error::RowNotFound));
     }
+    lock_own_direct_message_in_tx(conn, &seen).await?;
     let Some(invite) = lock_agent_invite_in_tx(conn, workspace_id, seen.id).await? else {
         return Ok(FirstConnection::Refused);
     };
@@ -1507,7 +1695,7 @@ pub(crate) async fn first_connection_in_tx(
     } else if !invites_open {
         Some(AgentInviteClosedReason::Disabled)
     } else {
-        lost_condition(inviter, channel.is_none(), agent_live)
+        lost_condition(inviter, allowed, channel.is_none(), agent_live)
     };
     if let Some(reason) = lost {
         close_as_in_tx(conn, &invite, reason).await?;
@@ -1518,6 +1706,27 @@ pub(crate) async fn first_connection_in_tx(
         return Err(DbError::from(sqlx::Error::RowNotFound));
     }
     seat_and_tell_in_tx(conn, &invite, identity.token_id).await?;
+    // The channel its maker chose is asked for, not opened (증보 13 PX2): another administrator there decides.
+    if invite.personal && a_seat_can_be_decided(&invite, access_layer_enabled) {
+        use momo_agent::teammate_call::SeatRequestOutcome;
+        let asked = raise_seat_request_in_tx(
+            conn,
+            workspace_id,
+            connection_id,
+            invite.channel_id,
+            invite.invited_by_member_id,
+            None,
+        )
+        .await?;
+        // Its owner may have asked by hand while the first connection was awaited. Whatever else would refuse here was judged
+        // above under its lock.
+        if !matches!(
+            asked,
+            SeatRequestOutcome::Created { .. } | SeatRequestOutcome::AlreadyPending { .. }
+        ) {
+            return Err(DbError::from(sqlx::Error::RowNotFound));
+        }
+    }
     Ok(FirstConnection::Entered)
 }
 
@@ -1529,22 +1738,29 @@ async fn seat_and_tell_in_tx(
 ) -> Result<(), DbError> {
     let (workspace_id, agent) = (invite.workspace_id, invite.agent_member_id);
     let everything = invite.grant() == Some(AgentInviteGrant::Full);
-    if momo_auth::grant_hosted_channels_in_tx(
-        conn,
-        workspace_id,
-        invite.connection_id,
-        agent,
-        &[invite.channel_id],
-    )
-    .await?
-    .is_none()
+    let place = if invite.personal {
+        // Nothing is approved: the 1:1 with its owner is covered by whose agent it is (증보 2 B2).
+        open_own_direct_message_in_tx(conn, invite).await?
+    } else {
+        invite.channel_id
+    };
+    if !invite.personal
+        && momo_auth::grant_hosted_channels_in_tx(
+            conn,
+            workspace_id,
+            invite.connection_id,
+            agent,
+            &[invite.channel_id],
+        )
+        .await?
+        .is_none()
     {
         return Err(DbError::from(sqlx::Error::RowNotFound));
     }
     // The five read what calls the agent and nothing else, whatever is widened later: the stored tier ①
     // says so. An invite of everything was made for the conversation of the channel it opens, so its first
-    // channel is read as any approved channel is (the read floor, ADR-0229 D3) and no tier is stored.
-    if !everything {
+    // channel is read as any approved channel is (the read floor, ADR-0229 D3) and no tier is stored. A 1:1 has no tiers.
+    if !everything && !invite.personal {
         momo_agent::ensure_initial_mention_thread_read_grant_in_tx(
             conn,
             workspace_id,
@@ -1568,24 +1784,26 @@ async fn seat_and_tell_in_tx(
             ),
     )
     .await?;
-    write_audit(
-        conn,
-        &AuditEntry::new(workspace_id, momo_agent::AUDIT_CHANNELS_GRANTED)
-            .by(invite.invited_by_member_id)
-            .about(agent)
-            .target("hosted_agent_connection", invite.connection_id)
-            .with_schema(
-                momo_agent::AUDIT_CHANNELS_GRANTED_SCHEMA,
-                json!({
-                    "via": "agent_invite",
-                    "channel_ids": [invite.channel_id],
-                    "agent_invite_id": invite.id,
-                }),
-            ),
-    )
-    .await?;
+    if !invite.personal {
+        write_audit(
+            conn,
+            &AuditEntry::new(workspace_id, momo_agent::AUDIT_CHANNELS_GRANTED)
+                .by(invite.invited_by_member_id)
+                .about(agent)
+                .target("hosted_agent_connection", invite.connection_id)
+                .with_schema(
+                    momo_agent::AUDIT_CHANNELS_GRANTED_SCHEMA,
+                    json!({
+                        "via": "agent_invite",
+                        "channel_ids": [invite.channel_id],
+                        "agent_invite_id": invite.id,
+                    }),
+                ),
+        )
+        .await?;
+    }
     let mut detail = json!({
-        "channel_id": invite.channel_id,
+        "channel_id": place,
         "invited_by_member_id": invite.invited_by_member_id,
     });
     let mut props = json!({
@@ -1619,7 +1837,7 @@ async fn seat_and_tell_in_tx(
         conn,
         workspace_id,
         NewMessage {
-            channel_id: invite.channel_id,
+            channel_id: place,
             author_member_id: invite.invited_by_member_id,
             message_type: MessageType::System,
             body: Some(format!(
@@ -1643,6 +1861,7 @@ async fn seat_and_tell_in_tx(
     record_invite_notices_in_tx(
         conn,
         invite,
+        place,
         &[invite.invited_by_member_id],
         OwnerNoticeAction::InviteEntered,
         entered,

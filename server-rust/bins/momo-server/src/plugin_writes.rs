@@ -413,12 +413,11 @@ pub async fn install(
         Ok(found) => found,
         Err(rejection) => return Ok(Err(rejection)),
     };
-    if !manifest.install_allowed
-        || !manifest
-            .allowed_roles
-            .iter()
-            .any(|allowed| allowed == role.as_db_label())
-    {
+    if !momo_push::approvers::install_policy_allows(
+        manifest.install_allowed,
+        &manifest.allowed_roles,
+        role,
+    ) {
         return Ok(Err(ApiError::forbidden(
             "plugin serverPolicy rejects installation",
         )));

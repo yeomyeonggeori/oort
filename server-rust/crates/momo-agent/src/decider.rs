@@ -152,7 +152,8 @@ pub const ACTION_TYPE_QUESTION: &str = "question";
 /// * **reject** — nothing, except an in-place 「이 채널에서 쓰기」 card (ADR-0162
 ///   증보 5 G2): it has ONE decider for both halves, a workspace admin who is in
 ///   the room. A work-item question card also keeps `RequestingMember` on both
-///   halves so nobody else can dismiss the recipient's question.
+///   halves so nobody else can dismiss the recipient's question, and so does a card
+///   that asks one person of a conversation (`dm_participant`): the answer is theirs.
 ///
 /// The push audience is the **approve** half: the notification exists to ask for
 /// an 승인, and a person who may only say no is not who it is for.
@@ -170,7 +171,7 @@ pub fn decider_gate(action_type: &str, payload: &Value, approve: bool) -> GatePl
         } else {
             GatePlan::ChannelMember
         }
-    } else if payload["origin"] == "dm_agent_admission" {
+    } else if action_required_role(payload) == Some(RequiredRole::DmParticipant) {
         GatePlan::RequestingMember
     } else if is_in_place_grant(payload) {
         GatePlan::Admin
@@ -377,6 +378,27 @@ mod tests {
             decider_gate("tool_call", &json!({}), false),
             GatePlan::ChannelMember
         );
+    }
+
+    /// What one person of a conversation is asked is theirs to answer, yes or no: read from the
+    /// action's role, so an action that asks it later needs nothing here.
+    #[test]
+    fn a_card_that_asks_one_person_of_a_conversation_is_theirs_on_both_halves() {
+        let asking: Vec<&str> = crate::actions::ACTIONS
+            .iter()
+            .filter(|action| action.required_role == RequiredRole::DmParticipant)
+            .map(|action| action.id)
+            .collect();
+        assert!(asking.contains(&crate::actions::ACTION_DM_AGENT_ADMIT));
+        for id in asking {
+            for approve in [true, false] {
+                assert_eq!(
+                    decider_gate(ACTION_TYPE_WORKSPACE_ACTION, &card(id), approve),
+                    GatePlan::RequestingMember,
+                    "{id}, approve = {approve}"
+                );
+            }
+        }
     }
 
     #[test]

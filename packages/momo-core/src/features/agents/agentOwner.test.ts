@@ -138,6 +138,6 @@ describe("「○○ · 나만」 이름표 판정 (ADR-0162 증보 18, #8092)", 
     expect(agentNameParts(dir, ownPersonal, { viewerId: SEOYEON, onlyMeLabel: "나만" })).toEqual({ name: "뮤즈", handle: "이서연 · 나만" });
     expect(agentNameParts(dir, ownPersonal, { viewerId: DOYUN, onlyMeLabel: "나만" })).toEqual({ name: "뮤즈", handle: "이서연" });
     expect(mentionAnnotation(ko, ownPersonal, SEOYEON, dir)?.line).toBe("이서연 · 나만 · 외부 서비스");
-    expect(mentionAnnotation(ko, ownPersonal, DOYUN, dir)?.line).toBe("이서연 · 외부 서비스");
+    expect(mentionAnnotation(ko, ownPersonal, DOYUN, dir)?.line).toBe("이서연 님만 · 외부 서비스");
   });
 });

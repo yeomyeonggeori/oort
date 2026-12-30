@@ -87,6 +87,8 @@ fn workspace_dto(
             .unwrap_or_else(|| momo_agent::DEFAULT_WELCOME_PROMPT.to_string()),
         subscription_agents_enabled,
         agent_invites_enabled,
+        agent_invite_classifications: agent_invites_enabled
+            .then_some(super::agent_invites::CLASSIFICATIONS),
         app_runs_enabled,
         operator_contact_url,
         default_appearance: workspace.default_appearance.clone(),
@@ -406,6 +408,16 @@ pub async fn leave(
                 // (#2677) and device key (#3022) made under them.
                 end_member_sessions_in_tx(conn, workspace_id, member_id, RevocationCause::Left)
                     .await?;
+                // ADR-0162 증보 18 IV4: the leaver's invites nobody entered end with them. Before the
+                // connections below: an invite of their own agent stands on one of those, and a connection
+                // that is retired first takes its invite out of reach (#8092).
+                super::agent_invites::close_invites_of_departed_inviter_in_tx(
+                    conn,
+                    workspace_id,
+                    member_id,
+                    None,
+                )
+                .await?;
                 // ADR-0162 증보 13 PX1 (#6760): the leaving owner's own external connections stop
                 // in this same transaction.
                 super::hosted_agent_connections::retire_departed_owner_connections_in_tx(
@@ -415,14 +427,6 @@ pub async fn leave(
                     member_id,
                     via_token_id,
                     super::hosted_agent_connections::OwnerDeparture::Left,
-                )
-                .await?;
-                // ADR-0162 증보 18 IV4: the leaver's invites nobody entered end with them.
-                super::agent_invites::close_invites_of_departed_inviter_in_tx(
-                    conn,
-                    workspace_id,
-                    member_id,
-                    None,
                 )
                 .await?;
                 // ADR-0243 D3: and so do the ones they made for people.
@@ -457,7 +461,14 @@ pub async fn leave(
                     RevocationCause::Left,
                 )
                 .await?;
-                terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
+                let left_channels =
+                    terminate_workspace_membership_in_tx(conn, workspace_id, member_id).await?;
+                momo_messaging::dm::emit_dm_members_changed_in_tx(
+                    conn,
+                    workspace_id,
+                    &left_channels,
+                )
+                .await?;
                 // ADR-0236 D8 (#8191): what their tools hold is let go of.
                 super::work_item_take::let_go_for_member_in_tx(conn, workspace_id, member_id)
                     .await?;

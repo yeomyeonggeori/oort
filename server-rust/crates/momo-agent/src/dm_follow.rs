@@ -18,6 +18,7 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::dm::{load_dm_audience_in_tx, DmAudience};
+use crate::dm_listen::{LISTEN_ADDRESSING, MOVED_SINCE_SQL};
 use crate::entangled::DM_COALESCED_ACTION;
 
 /// How long after an answer the person who asked may go on without calling again.
@@ -101,7 +102,8 @@ pub struct ComesAfter {
 /// card, a sentence the server wrote for it), and what a turn left that somebody stopped. Everything else ends the
 /// exchange: a line of the other person's, even a picture or one that was taken down since, an agent's answer to somebody
 /// else, and the line that says that a turn failed. Were that one passed over, the answer before it could be gone on from
-/// again, and a model that is down would say so after each thing the two say about it.
+/// again, and a model that is down would say so after each thing the two say about it. So does an answer nobody asked for
+/// ([`crate::dm_listen`]): whoever writes next did not call the agent, and may be asked about as before.
 ///
 /// **From the request, and not from the answer.** An agent works for a while and the two go on talking. A line of the
 /// other person's in between, and what comes after the answer is said to them. The lines are told apart by `seq`, for of
@@ -162,7 +164,8 @@ pub async fn load_what_it_comes_after_in_tx(
                                          AND joined.target_id = more.id AND joined.run_id = run.id \
                                          AND joined.action = $6))) AS asked_seq, \
                     author.kind = 'agent' AND line.deleted_at IS NULL AND line.state <> 'deleted' \
-                      AND run.status IS DISTINCT FROM 'failed' AND run.status IS DISTINCT FROM 'timed_out' AS answered, \
+                      AND run.status IS DISTINCT FROM 'failed' AND run.status IS DISTINCT FROM 'timed_out' \
+                      AND run.input->>'addressing' IS DISTINCT FROM $7 AS answered, \
                     CASE WHEN run.id IS NOT NULL \
                          THEN COALESCE(run.on_behalf_of_member_id, run.requested_by_member_id) \
                          ELSE asked.author_member_id END AS asked_by, \
@@ -194,6 +197,7 @@ pub async fn load_what_it_comes_after_in_tx(
     .bind(f64::from(FOLLOW_UP_WITHIN_SECONDS))
     .bind(LINES_LOOKED_BACK)
     .bind(DM_COALESCED_ACTION)
+    .bind(LISTEN_ADDRESSING)
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {
@@ -220,10 +224,12 @@ pub async fn load_what_it_comes_after_in_tx(
 /// else is not going on from the answer any more, and may have turned before it came; the words of a line say that too, and
 /// are the caller's to read.
 ///
+/// The admission card for this agent is written by the server on behalf of the caller.
 /// A line that gave the agent a turn was said to it, whoever else it names, and so was one that was judged to be and joined a
 /// turn that waited. A line that was only written on in a thread, under a call, was not: it may be to anybody, and an `@`
-/// that joined there is not told apart from it. What was said to another agent while this one worked is passed over too:
-/// whoever asks two at once goes on with the one that answers last.
+/// that joined there is not told apart from it. Nor was one that a turn began for and nobody called with
+/// ([`crate::dm_listen`]). What was said to another agent while this one worked is passed over too: whoever asks two at
+/// once goes on with the one that answers last.
 pub async fn own_lines_since_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -239,8 +245,11 @@ pub async fn own_lines_since_in_tx(
           WHERE own.workspace_id = $1 AND own.channel_id = $2 AND own.author_member_id = $3 \
             AND own.seq > $5 AND own.seq < $7 AND (own.root_id IS NULL OR own.also_in_channel) \
             AND own.type <> 'system' AND own.deleted_at IS NULL \
+            AND NOT (own.type = 'approval_request' AND own.props @> jsonb_build_object( \
+                       'origin', 'dm_agent_admission', 'agent_member_id', $4::uuid)) \
             AND NOT EXISTS (SELECT 1 FROM agent_run turn \
                              WHERE turn.workspace_id = own.workspace_id AND turn.trigger_message_id = own.id \
+                               AND turn.input->>'addressing' IS DISTINCT FROM $9 \
                                AND (turn.agent_member_id = $4 OR own.seq < $6)) \
             AND NOT EXISTS (SELECT 1 FROM audit_log joined \
                              WHERE joined.workspace_id = own.workspace_id AND joined.target_type = 'message' \
@@ -256,6 +265,7 @@ pub async fn own_lines_since_in_tx(
     .bind(answer.seq)
     .bind(before_seq)
     .bind(DM_COALESCED_ACTION)
+    .bind(LISTEN_ADDRESSING)
     .fetch_all(&mut *conn)
     .await?)
 }
@@ -321,34 +331,88 @@ pub async fn answers_only_when_called_in_tx(
     Ok(chosen.contains(&(agent_member_id, AnswerMode::CalledOnly)))
 }
 
-/// Choose for one agent in one conversation. `false`: it was so already, and nothing was written. The caller holds the
-/// conversation's counter, so two people who choose at one moment are taken one after the other.
+/// What a choice did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chosen {
+    /// It was so already, and nothing was written.
+    AsBefore,
+    Changed {
+        /// The agent also answered here without being called ([`crate::dm_listen`]), and does not any more.
+        speaker_off: bool,
+    },
+}
+
+/// Choose for one agent in one conversation. The caller holds the conversation's counter, so two people who choose at one
+/// moment are taken one after the other.
+///
+/// The line of `called_only` says that the agent now answers only when it is called, so what nobody calls it with goes to no
+/// model from then on either: the agent is not the one who speaks here any more. `follow_up` does not bring that back.
 pub async fn choose_answer_mode_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
     agent_member_id: Uuid,
     mode: AnswerMode,
-) -> Result<bool, DbError> {
+    by: Uuid,
+) -> Result<Chosen, DbError> {
     let was = chosen_answer_modes_in_tx(&mut *conn, workspace_id, channel_id)
         .await?
         .into_iter()
         .find(|(agent, _)| *agent == agent_member_id)
         .map_or(AnswerMode::default(), |(_, mode)| mode);
     if was == mode {
-        return Ok(false);
+        return Ok(Chosen::AsBefore);
     }
-    sqlx::query(
-        "INSERT INTO dm_agent_answer_mode (workspace_id, channel_id, agent_member_id, mode) VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (workspace_id, channel_id, agent_member_id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now()",
-    )
+    let speaker_off: bool = sqlx::query_scalar(&format!(
+        "WITH chosen AS ( \
+           INSERT INTO dm_agent_answer_mode (workspace_id, channel_id, agent_member_id, mode) VALUES ($1, $2, $3, $4) \
+           ON CONFLICT (workspace_id, channel_id, agent_member_id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now() \
+         ), off AS ( \
+           UPDATE dm_speaker speaker SET agent_member_id = NULL, since = NULL, chosen_by = $5 \
+            WHERE speaker.workspace_id = $1 AND speaker.channel_id = $2 AND speaker.agent_member_id = $3 \
+              AND $4 = 'called_only' AND NOT {MOVED_SINCE_SQL} \
+           RETURNING 1 \
+         ) SELECT EXISTS (SELECT 1 FROM off)"
+    ))
     .bind(workspace_id)
     .bind(channel_id)
     .bind(agent_member_id)
     .bind(mode.as_wire())
+    .bind(by)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(Chosen::Changed { speaker_off })
+}
+
+/// An agent sits down in a conversation. Where others sit there already and **every one of them** answers only when it is
+/// called, so does the new one, whatever was chosen for it before: people were told that this is how it is there. Where one
+/// of them goes on by itself, or nobody sits there yet, nothing changes.
+pub async fn take_the_rooms_answer_mode_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    agent_member_id: Uuid,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO dm_agent_answer_mode AS mine (workspace_id, channel_id, agent_member_id, mode) \
+         SELECT $1, $2, $3, 'called_only' \
+           FROM membership seat \
+           JOIN member other ON other.workspace_id = seat.workspace_id AND other.id = seat.member_id \
+           LEFT JOIN dm_agent_answer_mode theirs \
+             ON theirs.workspace_id = seat.workspace_id AND theirs.channel_id = seat.channel_id \
+            AND theirs.agent_member_id = other.id \
+          WHERE seat.workspace_id = $1 AND seat.channel_id = $2 AND seat.left_at IS NULL \
+            AND other.kind = 'agent' AND other.id <> $3 AND other.status = 'active' AND other.deleted_at IS NULL \
+         HAVING count(*) > 0 AND bool_and(COALESCE(theirs.mode = 'called_only', false)) \
+         ON CONFLICT (workspace_id, channel_id, agent_member_id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now() \
+          WHERE mine.mode <> EXCLUDED.mode",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(agent_member_id)
     .execute(&mut *conn)
     .await?;
-    Ok(true)
+    Ok(())
 }
 
 #[cfg(test)]

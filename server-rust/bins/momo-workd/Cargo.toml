@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-workd"
 edition.workspace = true
 version.workspace = true
@@ -91,3 +92,7 @@ p256.workspace = true
 # keeps this table and the workspace forbid in sync.
 [lints.rust]
 unsafe_code = "allow"
+
+[[test]]
+name = "momo_workd_integration"
+path = "integration.rs"

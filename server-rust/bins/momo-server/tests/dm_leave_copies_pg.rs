@@ -1158,7 +1158,7 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ),
     (
         "approval",
-        "approval cards are messages; lists join message",
+        "approval cards are messages; a list for a person has the approvals whose card is within their history (CARD_IS_WITHIN_HISTORY_SQL)",
     ),
     (
         "attachment",

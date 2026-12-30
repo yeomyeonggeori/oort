@@ -1811,6 +1811,9 @@ impl AgentWorker {
                 stats.lease_held += 1;
                 return JobOutcome::LeaseHeld;
             }
+            // #8092: the token first, and then the messages: what is edited or deleted while the login's company is waited for
+            // does not go to the model as it was. What is wrong with the model is told below, where it would be asked.
+            let ready = self.model_to_ask(ws).await;
             let loaded = match self.load(ws, ch, &source, pass.reset_floor).await {
                 Ok(Some(loaded)) => loaded,
                 Ok(None) => return JobOutcome::Empty,
@@ -1879,7 +1882,7 @@ impl AgentWorker {
             }
 
             stats.llm_calls += 1;
-            let reply = match self.call_model(ws, prompt, max_output).await {
+            let reply = match self.call_model(ready, prompt, max_output).await {
                 Ok(reply) => reply,
                 Err(CallError::NotConfigured { reason, detail }) => {
                     self.settle_tokens(ws, -estimate).await;
@@ -2369,12 +2372,12 @@ impl AgentWorker {
         with_tenant_tx(&self.pool, ws, body).await
     }
 
-    pub(crate) async fn call_model(
+    /// The model of this workspace, with a token that is good now: what [`Self::call_model`] asks. This is the step that may
+    /// wait for the login's company.
+    pub(crate) async fn model_to_ask(
         &self,
         ws: Uuid,
-        messages: Vec<ChatMessage>,
-        max_tokens: i32,
-    ) -> Result<ModelReply, CallError> {
+    ) -> Result<(ResolvedTransport, String), CallError> {
         // Re-resolved per call: a fixed row, a refreshed OAuth token or a changed link is seen
         // by the next call, and "no longer configured" stops the sweep mid-way.
         let (mut transport, model) = match self.resolve_summary_model_for_workspace(ws).await {
@@ -2389,6 +2392,16 @@ impl AgentWorker {
                 return Err(CallError::Failed(format!("oauth refresh: {error}")));
             }
         }
+        Ok((transport, model))
+    }
+
+    pub(crate) async fn call_model(
+        &self,
+        ready: Result<(ResolvedTransport, String), CallError>,
+        messages: Vec<ChatMessage>,
+        max_tokens: i32,
+    ) -> Result<ModelReply, CallError> {
+        let (transport, model) = ready?;
         let request = ChatRequest {
             provider: None,
             model: model.clone(),

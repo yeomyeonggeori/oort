@@ -227,13 +227,13 @@ async fn refused_calls_queue_nothing(su: &PgPool, base: &str, era: Era) {
     }
     for extra in [
         json!({"name": EVENT_NAME, "arguments": {"channel": "general"},
-               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET.as_str()}}),
         json!({"name": "oort.something_else", "arguments": {},
-               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET.as_str()}}),
         json!({"name": EVENT_NAME, "arguments": {}, "extra": 1,
-               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET.as_str()}}),
         json!({"name": EVENT_NAME, "arguments": {}, "ttlMs": "3600000",
-               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET}}),
+               "delivery": {"mode": "webhook", "url": CALLBACK, "secret": SECRET.as_str()}}),
         json!({"name": EVENT_NAME, "arguments": {},
                "delivery": {"mode": "webhook", "url": CALLBACK, "secret": "x".repeat(200)}}),
     ] {

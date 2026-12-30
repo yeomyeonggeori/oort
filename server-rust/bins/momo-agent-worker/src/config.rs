@@ -35,7 +35,7 @@
 
 use std::time::Duration;
 
-use momo_agent::{context_window_size, A2aLimits};
+use momo_agent::{context_window_size, dm_listen, A2aLimits};
 use momo_outbox::DEFAULT_WORKER_LEASE_SECONDS;
 use momo_settings::ProviderConfig;
 
@@ -198,6 +198,11 @@ pub struct WorkerConfig {
     /// = no workspace value gets past `n`. `Some(0)` = the operator's emergency switch: every
     /// request falls back at once.
     pub team_ai_daily_token_cap: Option<i64>,
+    /// `DM_LISTEN_ENABLED` — the operator's switch for asking whether the team AI should answer what nobody called it with
+    /// (ADR-0217 증보 3, #8097), read by the one function the api reads it by. Go by [`Self::listens`].
+    pub dm_listen: bool,
+    /// `DM_LISTEN_DAILY_TOKEN_CAP` — what the questions of one workspace may take in a UTC day. `0` asks nothing.
+    pub dm_listen_daily_token_cap: i64,
     /// ADR-0201 D7 hard cut for the team AI's model call (default
     /// [`MODEL_TIMEOUT_SECS`](momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS)). A field
     /// so a conformance test can prove the cut without waiting that long.
@@ -393,6 +398,12 @@ impl HermesDeadlines {
 }
 
 impl WorkerConfig {
+    /// Is it asked at all whether the team AI should answer what nobody called it with? Not where jobs go to somebody else's
+    /// gateway: what the turn after a yes may do is held by this worker and by nobody else.
+    pub fn listens(&self) -> bool {
+        self.dm_listen && !self.gateway_enabled
+    }
+
     /// The operator ceilings as one value (the shape `momo_workspace_actions::team_ai_limits`
     /// judges with). `daily_delegations` is the third, with its own type (#5685: unset = no ceiling, `0` = off).
     pub fn team_ai_caps(&self) -> momo_workspace_actions::team_ai_limits::OperatorCaps {
@@ -1281,6 +1292,11 @@ impl WorkerConfig {
                 env("MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED").as_deref(),
             ),
             team_ai_daily_token_cap: operator_cap("TEAM_AI_DAILY_TOKEN_CAP")?,
+            dm_listen: dm_listen::switched_on(env(dm_listen::SWITCH_ENV).as_deref()),
+            dm_listen_daily_token_cap: env_number(
+                dm_listen::DAILY_TOKEN_CAP_ENV,
+                dm_listen::DAILY_TOKEN_CAP_DEFAULT,
+            )?,
             team_ai_model_timeout: Duration::from_secs(
                 momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS,
             ),
@@ -1358,6 +1374,8 @@ impl WorkerConfig {
             memory: MemoryConfig::default(),
             claude_subscription_agents_enabled: false,
             team_ai_daily_token_cap: None,
+            dm_listen: false,
+            dm_listen_daily_token_cap: dm_listen::DAILY_TOKEN_CAP_DEFAULT,
             team_ai_model_timeout: Duration::from_secs(
                 momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS,
             ),

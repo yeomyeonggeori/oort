@@ -11,14 +11,18 @@
 //! | what_nobody_touched_is_handed_out_as_it_was_queued | a line is projected in another way when the job leaves than when it was queued |
 //! | a_line_that_joined_a_waiting_job_leaves_with_its_message | a message that joined a waiting job in a conversation of two outlives its deletion |
 //! | a_line_the_agent_may_not_see_any_more_is_not_handed_out | the agent's place in a group conversation is not asked again, for one of the roles |
-//! | an_agent_that_was_taken_out_of_the_room_gets_no_line_of_it | a window is handed out without asking whether the agent sits in the room |
+//! | removing_an_agent_stops_only_its_work_in_that_room | the seat disappears before ongoing work ends, another seat is affected or a late result is posted |
+//! | removal_waits_for_the_run_before_locking_the_seat | a removal takes the counter, connection or seat before the run |
+//! | work_of_a_room_goes_to_an_agent_that_sits_there | a job, or a line of its room, is handed out without asking whether the agent sits there now; the work of one that does not is left waiting; its report is taken |
+//! | work_that_is_over_makes_room_for_the_next | an app gets fewer jobs than it asked for while others wait |
+//! | a_look_that_meets_a_stop_is_answered | a look that the database undid is not run once more |
 //! | a_message_of_another_workspace_is_in_nobodys_window | the statement leaves the workspace to the policy |
 //! | a_signals_job_carries_its_thread_as_it_is_now | the narrowing to the signal's thread is all that is done |
 //! | an_app_that_takes_jobs_gets_the_conversation_as_it_is_now | the gateway gives the copy |
 //! | our_worker_asks_its_model_with_the_conversation_as_it_is_now | the worker builds the context from the copy, or an empty line stays where a message was |
 //! | work_whose_call_is_gone_goes_to_nobody | a delete leaves the job of the message it deleted, for any of the doors |
 //! | a_call_that_goes_at_the_last_moment_stops_the_model | the worker does not look at the run right before it asks its model |
-//! | one_statement_brings_every_job_of_a_call_up_to_date | the messages are read once per job, or once per message |
+//! | one_statement_brings_every_job_of_a_call_up_to_date | the messages are read, or an app's seats are asked, once per job |
 
 mod common;
 #[path = "common/moderation_world.rs"]
@@ -137,6 +141,21 @@ impl World {
         )
         .await;
         copy.as_array().expect("a conversation").clone()
+    }
+
+    /// A group conversation of two people and an agent they both said yes to.
+    async fn group_of(&self, [asks, other]: [&Person; 2], agent: Uuid) -> Uuid {
+        let group = channel(&self.su, self.ws, "dm", &[asks.id, other.id, agent]).await;
+        let asked = self.say(&asks.jwt, group, None, "come in").await;
+        exec(&self.su, &format!(
+            "INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, required_human_ids, \
+                                             expires_at, admitted_at, admitted_after_seq, connection_id) \
+               VALUES ('{0}', '{group}', '{agent}', '{1}', '{asked}', ARRAY['{1}','{2}']::uuid[], now() + interval '1 day', now(), 1, \
+                       (SELECT id FROM hosted_agent_connection WHERE agent_member_id = '{agent}' AND status = 'active'))",
+            self.ws, asks.id, other.id
+        ))
+        .await;
+        group
     }
 
     /// How many jobs of `agent` are not over.
@@ -569,16 +588,8 @@ async fn a_line_the_agent_may_not_see_any_more_is_not_handed_out() {
     let _guard = test_lock().await;
     let w = World::new().await;
     no_jobs_wait(&w.su).await;
-    // The second group is of the agent that our worker runs. Its people said yes to it like those of the first.
-    let ours = channel(&w.su, w.ws, "dm", &[w.member.id, w.admin.id, w.script.id]).await;
-    let asked = w.say(&w.member.jwt, ours, None, "come in").await;
-    exec(&w.su, &format!(
-        "INSERT INTO dm_agent_admission (workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, required_human_ids, \
-                                         expires_at, admitted_at, admitted_after_seq) \
-           VALUES ('{}', '{ours}', '{}', '{2}', '{asked}', ARRAY['{2}','{3}']::uuid[], now() + interval '1 day', now(), 1)",
-        w.ws, w.script.id, w.member.id, w.admin.id
-    ))
-    .await;
+    // The second group is of the agent that our worker runs.
+    let ours = w.group_of([&w.member, &w.admin], w.script.id).await;
     let mut wrong = Vec::new();
     for (agent, channel) in [(&w.bot, w.group), (&w.script, ours)] {
         let group = Place {
@@ -615,48 +626,420 @@ async fn a_line_the_agent_may_not_see_any_more_is_not_handed_out() {
     assert_nothing_wrong(wrong);
 }
 
-/// An agent that was taken out of a room is handed no line of it, whichever way it takes its work.
+// ---- the seat ------------------------------------------------------------------------------------------------------
+
+/// A room with the agent and the owner in it, who calls it there.
+struct Room {
+    kind: &'static str,
+    id: Uuid,
+}
+
+impl World {
+    /// One of every kind.
+    async fn rooms(&self, agent: Uuid) -> [Room; 4] {
+        let people = [self.owner.id, self.member.id, agent];
+        let two = channel(&self.su, self.ws, "dm", &[self.owner.id, agent]).await;
+        let private = channel(&self.su, self.ws, "private", &people).await;
+        let group = self.group_of([&self.owner, &self.admin], agent).await;
+        // An agent that runs outside is approved for a channel. For a conversation its seat is enough.
+        exec(&self.su, &format!(
+            "UPDATE hosted_agent_connection SET approved_channel_ids = array_append(approved_channel_ids, '{private}') \
+              WHERE agent_member_id = '{agent}' AND status = 'active'"
+        ))
+        .await;
+        [
+            ("two", two),
+            ("public", self.room),
+            ("private", private),
+            ("group", group),
+        ]
+        .map(|(kind, id)| Room { kind, id })
+    }
+
+    /// The owner calls `agent` in the room, with words that are nowhere else.
+    async fn asks(&self, room: &Room, agent: &Bot) -> String {
+        let words = word("asked");
+        let call = format!("@{} {words}", agent.handle);
+        self.say(&self.owner.jwt, room.id, None, &call).await;
+        words
+    }
+
+    /// The agent's seat ends: a channel has a route for it, and of a conversation what is stored is what counts.
+    async fn take_out(&self, room: &Room, agent: Uuid) {
+        if matches!(room.kind, "public" | "private") {
+            let path = format!("/channels/{}/members/{agent}", room.id);
+            let out = self
+                .call(&self.owner.jwt, Method::DELETE, &path, None)
+                .await;
+            assert_eq!(out.status, 200, "{}", out.text);
+        } else {
+            self.seat_is(room, agent, "now()").await;
+        }
+    }
+
+    async fn seat_is(&self, room: &Room, agent: Uuid, left_at: &str) {
+        exec(&self.su, &format!(
+            "UPDATE membership SET left_at = {left_at} WHERE channel_id = '{}' AND member_id = '{agent}'", room.id
+        ))
+        .await;
+    }
+
+    /// Whoever took a job has not been heard of for longer than it was given.
+    async fn leases_run_out(&self, agent: Uuid) {
+        exec(&self.su, &format!(
+            "UPDATE outbox SET lease_acquired_at = now() - interval '2 hours', lease_expires_at = now() - interval '1 hour' \
+              WHERE kind = 'agent_job' AND partition_key = '{agent}' AND status = 'pending' AND lease_owner IS NOT NULL"
+        ))
+        .await;
+    }
+
+    /// The newest work of `agent`: its job, why that ended, its run, and why that did.
+    async fn stands(&self, agent: Uuid) -> String {
+        one(
+            &self.su,
+            &format!(
+                "SELECT concat_ws(' ', o.status, o.last_error, r.status, r.error ->> 'code') \
+                   FROM outbox o JOIN agent_run r ON r.id::text = lower(o.payload ->> 'run_id') \
+                  WHERE o.kind = 'agent_job' AND o.partition_key = '{agent}' ORDER BY o.id DESC LIMIT 1"
+            ),
+        )
+        .await
+    }
+
+    /// How many lines there are, and how much is on its way or was.
+    async fn written(&self) -> String {
+        let ws = self.ws;
+        let count = |table| format!("(SELECT count(*) FROM {table} WHERE workspace_id = '{ws}')");
+        let counts = [count("message"), count("outbox")].join(", ");
+        one(&self.su, &format!("SELECT concat_ws(' ', {counts})")).await
+    }
+
+    /// The app says that it has done `job`.
+    async fn app_reports(&self, key: &str, job: &Value) -> Reply {
+        let path = format!(
+            "/agent-runs/{}/gateway/complete",
+            job["runId"].as_str().expect("a run")
+        );
+        let report = json!({"job_id": job["id"], "lease_id": job["leaseId"], "status": "succeeded", "body": "done"});
+        self.call(key, Method::POST, &path, Some(report)).await
+    }
+}
+
+/// A seat ends the work immediately, even when no worker polls again.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
-async fn an_agent_that_was_taken_out_of_the_room_gets_no_line_of_it() {
+async fn removing_an_agent_stops_only_its_work_in_that_room() {
     let _guard = test_lock().await;
-    let said = word("said");
-    let called_and_out = async |w: &World, agent: Uuid, handle: &str| {
-        w.say(&w.member.jwt, w.room, None, &said).await;
-        w.say(&w.owner.jwt, w.room, None, &format!("@{handle} now"))
-            .await;
-        assert_eq!(w.queued(agent).await.len(), 2);
-        let path = format!("/channels/{}/members/{agent}", w.room);
+    let w = World::new().await.behind_a_gateway().await;
+    let key = w.app_key().await;
+    let (ws, agent, other) = (w.ws, w.script.id, w.bot.id);
+    let [_, public, private, group] = w.rooms(agent).await;
+    w.asks(&private, &w.script).await;
+    for room in [public, group] {
+        let ch = room.id;
+        let words = w.asks(&room, &w.script).await;
+        let jobs = w.app_takes(&key).await;
+        let job = jobs.body["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|job| {
+                job["payload"]["prompt"]
+                    .as_str()
+                    .is_some_and(|prompt| prompt.contains(&words))
+            })
+            .expect("a job in this room");
+        exec(&w.su, &format!(
+            "INSERT INTO agent_run (workspace_id, channel_id, agent_member_id, status) VALUES \
+             ('{ws}', '{ch}', '{agent}', 'running'), ('{ws}', '{ch}', '{agent}', 'paused'), \
+             ('{ws}', '{ch}', '{agent}', 'awaiting_approval'), ('{ws}', '{ch}', '{agent}', 'succeeded'), \
+             ('{ws}', '{ch}', '{other}', 'queued'); \
+             INSERT INTO approval (workspace_id, channel_id, run_id, requested_by, action_type, expires_at) \
+             SELECT workspace_id, channel_id, id, agent_member_id, 'tool_call', now() + interval '1 hour' \
+             FROM agent_run WHERE channel_id = '{ch}' AND status = 'awaiting_approval'"
+        )).await;
+        let door = if room.kind == "group" {
+            "dm-agents"
+        } else {
+            "members"
+        };
+        let path = format!("/channels/{ch}/{door}/{agent}");
         let out = w.call(&w.owner.jwt, Method::DELETE, &path, None).await;
         assert_eq!(out.status, 200, "{}", out.text);
-    };
+        let before = w.written().await;
+        let late = w.app_reports(&key, job).await;
+        assert_eq!(late.status, 404, "{}", late.text);
+        assert_eq!(w.written().await, before);
+        let states: String = one(
+            &w.su,
+            &format!(
+                "SELECT string_agg(CASE WHEN status = 'cancelled' AND finished_at IS NOT NULL THEN error->>'code' ELSE status::text END, ' ' ORDER BY id) \
+               FROM agent_run WHERE channel_id = '{ch}' AND agent_member_id = '{agent}'"
+            ),
+        )
+        .await;
+        assert_eq!(
+            states, "agent_departed agent_departed agent_departed agent_departed succeeded",
+            "{door}"
+        );
+        assert_eq!(
+            one::<String>(
+                &w.su,
+                &format!("SELECT status::text FROM approval WHERE channel_id = '{ch}'")
+            )
+            .await,
+            "cancelled"
+        );
+        let sibling = format!("SELECT status::text FROM agent_run WHERE channel_id = '{ch}' AND agent_member_id = '{other}'");
+        assert_eq!(one::<String>(&w.su, &sibling).await, "queued");
+        assert_eq!(
+            w.jobs_open(agent).await,
+            1,
+            "only the private channel waits"
+        );
+    }
+}
+
+/// The stop holds the run and waits for the counter. Removal must wait behind the stop,
+/// leaving its hosted connection and membership available to the stop's inbox write.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn removal_waits_for_the_run_before_locking_the_seat() {
+    let _guard = test_lock().await;
+    let w = World::connected(Link::Whole).await;
+    let agent = w.bot.id;
+    let [_, public, _, group] = w.rooms(agent).await;
+    for room in [public, group] {
+        let ch = room.id;
+        w.asks(&room, &w.bot).await;
+        let run: Uuid = one(&w.su, &format!("SELECT id FROM agent_run WHERE channel_id = '{ch}' AND agent_member_id = '{agent}'")).await;
+        let mut hold = w.su.begin().await.expect("begin");
+        sqlx::query("SELECT 1 FROM channel_seq WHERE channel_id = $1 FOR UPDATE")
+            .bind(ch)
+            .execute(&mut *hold)
+            .await
+            .unwrap();
+        let stop = format!("/agent-runs/{run}/cancel");
+        let door = if room.kind == "group" {
+            "dm-agents"
+        } else {
+            "members"
+        };
+        let path = format!("/channels/{ch}/{door}/{agent}");
+        let (stopped, removed, ()) = tokio::join!(
+            w.call(&w.owner.jwt, Method::POST, &stop, None),
+            async {
+                until_waiting(&w.su, 1).await;
+                w.call(&w.owner.jwt, Method::DELETE, &path, None).await
+            },
+            async {
+                until_waiting(&w.su, 2).await;
+                let waiting: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+                       AND pg_backend_pid() = ANY(pg_blocking_pids(pid))",
+                )
+                .fetch_one(&mut *hold)
+                .await
+                .unwrap();
+                assert_eq!(waiting, 1, "only the stop waits on the counter");
+                sqlx::query("SELECT 1 FROM membership m JOIN hosted_agent_connection h ON h.agent_member_id = m.member_id \
+                             WHERE m.channel_id = $1 AND m.member_id = $2 FOR SHARE OF h, m NOWAIT")
+                    .bind(ch).bind(agent).fetch_one(&mut *hold).await.expect("seat still free");
+                hold.rollback().await.unwrap();
+            },
+        );
+        assert_eq!(stopped.status, 200, "{}", stopped.text);
+        assert_eq!(removed.status, 200, "{}", removed.text);
+    }
+}
+
+/// Work of a room goes to an agent that sits there when it is handed out. One that was taken out gets none of it, whichever
+/// way it takes its work, and nobody takes its word for what it had taken before.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn work_of_a_room_goes_to_an_agent_that_sits_there() {
+    let _guard = test_lock().await;
+    let mut wrong = Vec::new();
     for link in [Link::Whole, Link::SignedIn] {
         let w = World::connected(link).await;
-        called_and_out(&w, w.bot.id, &w.bot.handle).await;
-        let taken = w.tool("oort_jobs_claim", json!({})).await;
-        assert_eq!(taken, json!({"jobs": []}), "{link:?}");
-        let started = w.tool("oort_job_start", json!({})).await;
-        assert_eq!(started["job"], Value::Null, "{link:?}: {started}");
+        let bot = w.bot.id;
+        for room in &w.rooms(bot).await {
+            let at = format!("{link:?} {}", room.kind);
+            w.asks(room, &w.bot).await;
+            let lease = w.claim().await;
+            w.take_out(room, bot).await;
+            let before = (w.written().await, w.stands(bot).await);
+            let report = json!({"leaseHandle": lease, "status": "succeeded", "body": "done"});
+            let answer = w.try_tool("oort_run_complete", report).await;
+            assert_eq!(answer["error"]["code"], json!(-32003), "{at}: {answer}");
+            assert_eq!((w.written().await, w.stands(bot).await), before, "{at}");
+            w.leases_run_out(bot).await;
+            let taken = w.tool("oort_jobs_claim", json!({"limit": 10})).await;
+            assert_eq!(taken, json!({"jobs": []}), "{at}");
+            let started = w.tool("oort_job_start", json!({})).await;
+            assert_eq!(started["job"], Value::Null, "{at}: {started}");
+        }
     }
 
     let w = World::new().await;
     no_jobs_wait(&w.su).await;
-    called_and_out(&w, w.script.id, &w.script.handle).await;
     let model = Arc::new(Listener::default());
-    work(&model).await;
-    assert!(model.heard().is_empty(), "our worker");
+    for room in &w.rooms(w.script.id).await {
+        w.asks(room, &w.script).await;
+        w.take_out(room, w.script.id).await;
+        work(&model).await;
+        assert!(model.heard().is_empty(), "our worker, {}", room.kind);
+    }
 
-    let w = World::new().await.behind_a_gateway().await;
-    let key = w.app_key().await;
-    called_and_out(&w, w.script.id, &w.script.handle).await;
-    let waiting = w.app_takes(&key).await;
-    let mut wrong = still_said("an app", &waiting.text, &[&said]);
-    for job in lines(&waiting.body["jobs"]) {
-        if job["payload"]["recent_messages"] != json!([]) {
-            wrong.push("an app: lines of a room it is not in".to_string());
+    for whose in ["the team's", "somebody's own"] {
+        let w = World::new().await.behind_a_gateway().await;
+        let (key, agent) = (w.app_key().await, w.script.id);
+        if whose == "somebody's own" {
+            exec(&w.su, &format!(
+                "UPDATE agent SET classification = 'personal', classification_source = 'self_registration' WHERE member_id = '{agent}'"
+            ))
+            .await;
+        }
+        for room in &w.rooms(agent).await {
+            let at = format!("an app, {whose}, {}", room.kind);
+            let mut nothing_for_it = async |when: &str| {
+                w.leases_run_out(agent).await;
+                let waiting = w.app_takes(&key).await;
+                if waiting.body != json!({"jobs": []}) {
+                    wrong.push(format!("{at}: {when} it is handed {}", waiting.text));
+                }
+                let stands = w.stands(agent).await;
+                let job_reason = if matches!(room.kind, "public" | "private") {
+                    momo_outbox::RUN_CANCELLED_JOB_LAST_ERROR
+                } else {
+                    "agent_departed"
+                };
+                if stands != format!("done {job_reason} cancelled agent_departed") {
+                    wrong.push(format!("{at}: {when} the work stands at {stands}"));
+                }
+            };
+            // It is taken out while it holds a job.
+            w.asks(room, &w.script).await;
+            let taken = w.app_takes(&key).await;
+            let held = &lines(&taken.body["jobs"])[0];
+            w.take_out(room, agent).await;
+            let before = (w.written().await, w.stands(agent).await);
+            let answer = w.app_reports(&key, held).await;
+            assert_eq!(answer.status, 404, "{at}: {}", answer.text);
+            assert_eq!((w.written().await, w.stands(agent).await), before, "{at}");
+            nothing_for_it("after its lease").await;
+            w.seat_is(room, agent, "NULL").await;
+            nothing_for_it("back in the room").await;
+
+            // It is taken out before it has taken it.
+            w.asks(room, &w.script).await;
+            w.take_out(room, agent).await;
+            nothing_for_it("taken out").await;
+            w.seat_is(room, agent, "NULL").await;
+            nothing_for_it("back again").await;
+
+            // What it is asked from then on is for it.
+            let words = w.asks(room, &w.script).await;
+            let taken = w.app_takes(&key).await;
+            let jobs = lines(&taken.body["jobs"]);
+            assert_eq!(jobs.len(), 1, "{at}: {}", taken.text);
+            assert!(taken.text.contains(&words), "{at}: {}", taken.text);
+            let answer = w.app_reports(&key, &jobs[0]).await;
+            assert_eq!(answer.status, 200, "{at}: {}", answer.text);
         }
     }
     assert_nothing_wrong(wrong);
+}
+
+/// To an app a list that is shorter than it asked for is the last one.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn work_that_is_over_makes_room_for_the_next() {
+    let _guard = test_lock().await;
+    let w = World::new().await.behind_a_gateway().await;
+    let (key, agent) = (w.app_key().await, w.script.id);
+    let [_, public, private, _] = w.rooms(agent).await;
+    for _ in 0..3 {
+        w.asks(&private, &w.script).await;
+    }
+    let asked = [
+        w.asks(&public, &w.script).await,
+        w.asks(&public, &w.script).await,
+    ];
+    w.seat_is(&private, agent, "now()").await;
+    let path = format!("/agents/{agent}/gateway/jobs/pending?limit=1");
+    for words in &asked {
+        let waiting = w.call(&key, Method::GET, &path, None).await;
+        let jobs = lines(&waiting.body["jobs"]);
+        assert_eq!(jobs.len(), 1, "{}", waiting.text);
+        let prompt = jobs[0]["payload"]["prompt"].as_str().expect("a call");
+        assert!(prompt.contains(words), "{prompt}");
+    }
+    assert_eq!(w.jobs_open(agent).await, 2);
+}
+
+async fn until_waiting(su: &PgPool, many: i64) {
+    let began = Instant::now();
+    while one::<i64>(
+            su,
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .await
+            < many
+        {
+            assert!(began.elapsed() < Duration::from_secs(20), "{many} wait");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+}
+
+/// A person stops the run in the moment that the look of an app ends it. The stop holds the run and comes to its job, the
+/// look holds the job and comes to the run, and the database undoes one of the two. Both are answered all the same.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_look_that_meets_a_stop_is_answered() {
+    let _guard = test_lock().await;
+    let w = World::new().await.behind_a_gateway().await;
+    let (key, agent) = (w.app_key().await, w.script.id);
+    let [_, room, _, _] = w.rooms(agent).await;
+    w.asks(&room, &w.script).await;
+    // A stale job from before removal began stopping runs still exercises claim-time cleanup.
+    w.seat_is(&room, agent, "now()").await;
+    let runs = format!("SELECT id FROM agent_run WHERE agent_member_id = '{agent}'");
+    let run: Uuid = one(&w.su, &runs).await;
+    // The stop comes to the counter of the room once it holds the run, and waits there.
+    let mut hold = w.su.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM channel_seq WHERE channel_id = $1 FOR UPDATE")
+        .bind(room.id)
+        .execute(&mut *hold)
+        .await
+        .expect("hold the counter");
+    let [stop, look] = [
+        format!("/agent-runs/{run}/cancel"),
+        format!("/agents/{agent}/gateway/jobs/pending"),
+    ];
+    let (stopped, looked, ()) = tokio::join!(
+        w.call(&w.owner.jwt, Method::POST, &stop, None),
+        async {
+            until_waiting(&w.su, 1).await;
+            w.call(&key, Method::GET, &look, None).await
+        },
+        async {
+            until_waiting(&w.su, 2).await;
+            hold.rollback().await.expect("let go");
+        },
+    );
+    assert_eq!(looked.status, 200, "{}", looked.text);
+    assert_eq!(looked.body, json!({"jobs": []}));
+    assert_eq!(stopped.status, 200, "{}", stopped.text);
+    let stands = w.stands(agent).await;
+    let over = ["human_cancelled", "agent_departed"];
+    assert!(
+        stands.starts_with("done ")
+            && over
+                .iter()
+                .any(|why| stands.ends_with(&format!(" cancelled {why}"))),
+        "{stands}"
+    );
 }
 
 /// The role of our worker reads past the policy that keeps the workspaces apart, so the statement names its own. The agent
@@ -1108,13 +1491,18 @@ async fn a_call_that_goes_at_the_last_moment_stops_the_model() {
 #[derive(Clone, Default)]
 struct Statements(Arc<Mutex<Vec<String>>>);
 
+/// Reads messages by their ids.
+const OF_MESSAGES: [&str; 2] = ["m.id = ANY($1)", "m.props"];
+/// Asks where the agent of these runs sits.
+const OF_SEATS: [&str; 2] = ["r.id = ANY($3)", "membership"];
+
 impl Statements {
-    /// How many there were, and how many of them read messages by their ids.
-    fn take(&self) -> (usize, usize) {
+    /// How many there were, and how many of them say both.
+    fn take(&self, both: [&str; 2]) -> (usize, usize) {
         let all = std::mem::take(&mut *self.0.lock().unwrap());
         let ours = all
             .iter()
-            .filter(|text| text.contains("m.id = ANY($1)") && text.contains("m.props"));
+            .filter(|text| both.iter().all(|part| text.contains(part)));
         (all.len(), ours.count())
     }
 }
@@ -1156,9 +1544,9 @@ async fn one_statement_brings_every_job_of_a_call_up_to_date() {
             let text = format!("@{} {}", w.bot.handle, word("call"));
             w.say(&w.owner.jwt, w.room, None, &text).await;
         }
-        count.take();
+        count.take(OF_MESSAGES);
         let taken = w.tool("oort_jobs_claim", json!({"limit": 10})).await;
-        let (all, ours) = count.take();
+        let (all, ours) = count.take(OF_MESSAGES);
         assert_eq!(lines(&taken["jobs"]).len(), jobs, "{taken}");
         assert!(all > jobs, "the server's statements are counted: {all}");
         assert_eq!(ours, 1, "{jobs} jobs, {all} statements");
@@ -1166,6 +1554,26 @@ async fn one_statement_brings_every_job_of_a_call_up_to_date() {
             assert!(!lines(&job["work"]["recentMessages"]).is_empty(), "{job}");
             w.finish(job["leaseHandle"].as_str().expect("a lease"))
                 .await;
+        }
+    }
+
+    // Where an app's agent sits is asked once as well, and not while nothing waits for it.
+    let w = w.behind_a_gateway().await;
+    let key = w.app_key().await;
+    for jobs in [0usize, 1, 5] {
+        for _ in 0..jobs {
+            let text = format!("@{} {}", w.script.handle, word("call"));
+            w.say(&w.owner.jwt, w.room, None, &text).await;
+        }
+        count.take(OF_SEATS);
+        let waiting = w.app_takes(&key).await;
+        let (all, ours) = count.take(OF_SEATS);
+        let taken = lines(&waiting.body["jobs"]);
+        assert_eq!(taken.len(), jobs, "{}", waiting.text);
+        assert!(all > jobs, "the server's statements are counted: {all}");
+        assert_eq!(ours, jobs.min(1), "{jobs} jobs, {all} statements");
+        for job in &taken {
+            assert_eq!(w.app_reports(&key, job).await.status, 200);
         }
     }
 }

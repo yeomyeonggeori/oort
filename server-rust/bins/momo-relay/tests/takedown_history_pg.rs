@@ -15,6 +15,7 @@
 //! | `a_frame_that_lands_after_the_takedown_is_emptied_again` | a sent frame is settled without looking for a later takedown |
 //! | `a_frame_that_landed_late_waits_until_it_is_emptied` | a sent frame is settled although the room could not be emptied after it, or it gives up |
 //! | `nothing_is_sent_of_a_message_that_is_gone` | the look before sending is dropped |
+//! | `nothing_is_sent_of_a_run_whose_call_or_answer_is_gone` | only the reason a run ended for is looked at, and not the messages it repeats |
 //! | `the_rails_of_the_agents_it_had_to_do_with_are_emptied_too` | the author's or the called agents' rails are left out |
 //! | `a_takedown_empties_rails_of_its_own_workspace_only` | a rail is built from what the frame says instead of from its row |
 //! | `a_room_with_a_read_floor_is_emptied_whoever_hears_of_it` | the audience is asked before the room is emptied |
@@ -368,10 +369,25 @@ impl World {
         .fetch_one(&self.su)
         .await
         .expect("seed run");
-        let job = json!({"channel_id": self.room.to_string().to_uppercase(), "prompt": prompt});
+        let [room, job_run] = [self.room, run].map(|id| id.to_string().to_uppercase());
+        let job = json!({"run_id": job_run, "channel_id": room, "prompt": prompt});
         let wake = momo_agent::mention_job_broadcast_payload(self.ws, agent, 1, run, &job, 1);
         self.emit(wake, agent).await;
         run
+    }
+
+    /// The answer of `run`.
+    async fn answer(&self, agent: Uuid, run: Uuid, body: &str) -> Uuid {
+        let answer = NewMessage {
+            client_msg_id: Some(run),
+            run_id: Some(run),
+            ..NewMessage::text(self.room, agent, body)
+        };
+        send_message(&self.app, self.ws, answer)
+            .await
+            .expect("answer")
+            .message
+            .id
     }
 
     async fn stream(&self, agent: Uuid, run: Uuid, text: &str) {
@@ -720,6 +736,71 @@ async fn nothing_is_sent_of_a_message_that_is_gone() {
         );
     }
     assert_eq!(w.rows("agent.partial").await, ["done", "done"]);
+}
+
+/// The frames about a run wait. The run comes to one end or another, or goes on, and then its call or its answer is deleted.
+/// They go to nobody, whatever became of the run. A call that is only edited goes out as it was sent.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB"]
+async fn nothing_is_sent_of_a_run_whose_call_or_answer_is_gone() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let (ws, author, agent) = (w.ws, w.author, w.agent().await);
+    let mut wrong = Vec::new();
+    for (status, code) in [
+        ("running", None),
+        ("succeeded", None),
+        ("failed", Some("provider_error")),
+        ("cancelled", Some("human_cancelled")),
+        ("timed_out", Some("run_deadline")),
+    ] {
+        for gone in ["nothing", "the call", "the answer"] {
+            let at = format!("{status}, {gone} is gone");
+            let [asked, so_far, answered] =
+                ["asked", "so far", "answered"].map(|said| format!("{said}, {at}"));
+            let call = w.say("a call").await;
+            let run = w.call(agent, call, &asked).await;
+            w.stream(agent, run, &so_far).await;
+            let answer = w.answer(agent, run, &answered).await;
+            sqlx::query("UPDATE agent_run SET status = $2::run_status, error = $3 WHERE id = $1")
+                .bind(run)
+                .bind(status)
+                .bind(code.map(|code| json!({ "code": code })))
+                .execute(&w.su)
+                .await
+                .expect("the run");
+            match gone {
+                "the call" => w.delete(call).await,
+                "the answer" => w.take_down(answer).await,
+                _ => {
+                    with_tenant_tx(&w.app, ws, move |conn| {
+                        Box::pin(async move {
+                            let refs = EditedFrameRefs::OmitWithoutFeatureSwitch;
+                            edit_message_in_tx(conn, ws, call, author, "another call", refs).await
+                        })
+                    })
+                    .await
+                    .expect("tx")
+                    .expect("edit");
+                }
+            }
+            w.drain().await;
+            for (words, expected) in [
+                (&asked, gone == "nothing"),
+                (&so_far, gone == "nothing"),
+                (&answered, gone != "the answer"),
+            ] {
+                if w.broker.was_sent(words) != expected {
+                    let was = if expected { "not sent" } else { "sent" };
+                    wrong.push(format!("{was}: {words}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    for kind in ["agent.job", "agent.partial"] {
+        assert_eq!(w.rows(kind).await, ["done"; 15], "{kind}");
+    }
 }
 
 // ---------------------------------------------------------------------------

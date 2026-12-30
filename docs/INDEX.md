@@ -62,6 +62,7 @@
 | [`docs/runbooks/t3-unsettled-usage-repair.md`](runbooks/t3-unsettled-usage-repair.md) | T3 unsettled usage 수리 |
 | [`docs/runbooks/internal-alpha-onboarding.md`](runbooks/internal-alpha-onboarding.md) | 내부 알파 온보딩 런북 |
 | [`docs/runbooks/ios-testflight.md`](runbooks/ios-testflight.md) | iOS(RN) TestFlight 내부 배포 — 아카이브·검사·업로드·1인 그룹·APNs production |
+| [`docs/runbooks/team-ai-listen.md`](runbooks/team-ai-listen.md) | 부르지 않은 말을 읽고 답할지 정하기 — 켜기 전에 재기 · 켜고 끄기 · 하루에 몇 번 묻고 말했는지 세기 |
 | [`docs/runbooks/qa-thread-progress-updates.md`](runbooks/qa-thread-progress-updates.md) | QA 원래 스레드 진척·예상 시안·기기별 반영 안내 운영 절차 및 격리 모의 검증 (`#7510`) |
 | [`docs/onboarding-deeplink.md`](onboarding-deeplink.md) | `oort://join` 딥링크 |
 
@@ -101,6 +102,7 @@
 | [ADR-0243 눌러서 여는 초대](adr/0243-invite-page-card-and-qr.md) | 주소는 `/join?code=` 하나 · 서버가 그리는 한 장과 모든 초대가 같은 카드 · 못 쓰는 초대는 까닭을 말하지 않는 한 장 · 관리자로 들어오는 초대는 소유자만, 한 명 · 7일 · 글의 사본과 에이전트가 읽는 글에는 코드가 없게 (**Accepted**, 2026-12-25, `#4253`) |
 | [ADR-0245 여럿이 한꺼번에 시켜도 기다리게 하지 않기](adr/0245-many-asks-at-once.md) | 에이전트끼리 막지 않는 자리 · 결과와 닫기를 한 tx로 · 「앞에 N건」은 부탁한 본인에게만 · 짧은 답 먼저, 사람마다 공평하게, 거절 대신 줄 · 한가할 때 읽기만 여러 갈래로 (**Accepted**, 2026-12-24, `#8097`) |
 | [ADR-0246 폰에서 내 맥의 터미널을 보고 쓰기](adr/0246-phone-terminal-on-my-mac.md) | 맥 앞에서 직접 이은 내 폰 하나만, Tailscale로 두 기기가 바로 · 팀 서버는 화면과 글자를 모름 · 처음엔 꺼짐, 얼굴로 열고 쉬면 닫힘 · 받아들인 위험 다섯과 함께 알아 둘 것 넷 · 물음 알림은 상태만 (**Accepted**, 2026-12-27, `#8091` — 구현 전). 증보 [0146](adr/0146-agent-action-provenance-signing.md#terminal-pair) · [0190](adr/0190-local-terminal-lane.md#paired-phone) · [0227](adr/0227-multi-workspace-account-set.md#paired-phone) |
+| [ADR-0248 대화 옆의 브라우저](adr/0248-browser-beside-the-talk.md) | 평소 쓰는 내 크롬의 새 탭 하나를 대화 옆 판에 · 에이전트가 찾고 채우고, 로그인 · 결제 · 예약 확정은 늘 사람이 · 처음 가는 곳은 한 번 물음 · 판은 부른 사람의 맥에만 (**Proposed**, 2026-12-30, `#8093` — 구현 전) |
 | [ADR-0241 신고 · 차단 · 처리함](adr/0241-report-block-and-moderation.md) | 신고한 글의 사본은 얽히지 않은 관리자만, 30일(길어도 180일) · 신고한 사람은 드러나지 않게 · 차단하면 1:1이 잠기고 글은 흐리게 · 글을 지우면 베껴 둔 말도 함께 · 금칙어는 보내기 전에 알려 주기 (**Accepted**, 2026-12-24, `#8175`) |
 | [ADR-0240 앱 아이콘 만들기와 그림을 그릴 수 있다는 신호](adr/0240-app-icon-making-and-drawing-signal.md) | 실제로 그려 준 뒤에만 「할 수 있어요」 · 넘긴 그림이 같은 대화의 카드로 · 바꾸기는 그 맥 안에서만 (**Accepted**, 2026-12-23, `#8158`) |
 | [ADR-0238 앱이 꺼진 수와 쓴 횟수](adr/0238-app-run-and-crash-counts.md) | 로그인한 서버로만 가는 하루치 셈 · 보내는 칸의 닫힌 목록 · 끄기 · 스토어 표시 (**Accepted**, 2026-12-22, `#8174`) |

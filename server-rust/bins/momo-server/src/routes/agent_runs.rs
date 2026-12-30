@@ -1055,8 +1055,8 @@ pub async fn progress(
 }
 
 /// What this server has open, and what the request asked for, as far as a progress row goes.
-#[derive(Clone, Copy)]
 struct ProgressAsk {
+    state: AppState,
     /// ADR-0222: projects are open.
     projects: bool,
     /// ADR-0162 증보 22 (#8092): wake addresses are open.
@@ -1068,6 +1068,7 @@ struct ProgressAsk {
 impl ProgressAsk {
     fn of(state: &AppState, with_waiting: bool) -> Self {
         ProgressAsk {
+            state: state.clone(),
             projects: state.projects_enabled,
             wake: state.agent_wake.is_some(),
             with_waiting,
@@ -1145,7 +1146,8 @@ async fn assemble_progress_in_tx(
 
     let rows = assemble_run_progress(base, &jobs, &queue, &turns_ahead, &visible, guest);
     let run_ids: Vec<Uuid> = rows.iter().map(|row| row.summary.id).collect();
-    let mut bundles = run_bundles_in_tx(conn, workspace_id, member_id, &run_ids, now).await?;
+    let mut bundles =
+        run_bundles_in_tx(conn, &ask.state, workspace_id, member_id, &run_ids, now).await?;
     // ADR-0201 v3 B12 (#4968): the run's own ledger sums, for a team-AI task run only — one
     // grouped read for the whole page, keyed by run id and by nothing else.
     let mut spent =
@@ -1184,6 +1186,15 @@ async fn assemble_progress_in_tx(
                 .work_item_id
                 .and_then(|item| item_numbers.get(&item).copied());
             let bundle = bundles.remove(&row.summary.id);
+            // A concurrent vote may also have changed which card the run is waiting for.
+            if !row.approval_id.is_some_and(|id| {
+                bundle
+                    .as_ref()
+                    .is_some_and(|b| b.approval_id == id.to_string())
+            }) {
+                row.approval_id = None;
+                row.approval_expires_at = None;
+            }
             let invoker = invokers.remove(&row.summary.id);
             (row, bundle, invoker)
         })
@@ -1498,7 +1509,7 @@ pub async fn active(
 ///
 /// A row's `approvalId` — and with it that row's `actorMemberId` and `code` — is told to a
 /// caller only under the rule `AgentRunProgress.approvalId` follows: they are an active member
-/// of the channel **the approval** was raised in, which need not be the run's (#5007). The row
+/// of the approval's own channel and can read the card within their history. The row
 /// itself (`ordinal`, `kind`, `createdAtMs`) stays, and a row that names no approval is as it
 /// was.
 pub async fn events(
@@ -1958,6 +1969,9 @@ async fn send_cancel_line_in_tx(
     Ok(sent.map(|sent| sent.message.id))
 }
 
+/// Why the runs of an agent that has left the room, or the workspace, are over.
+pub(super) const AGENT_DEPARTED: &str = "agent_departed";
+
 /// The standard stop, shared by human cancellation and agent departure. The
 /// caller owns authorization; run, jobs, approvals, cards and hosted reference
 /// are settled atomically here, before it announces the departure.
@@ -2113,6 +2127,36 @@ pub(super) async fn cancel_run_for_shut_dm_in_tx(
     Ok(())
 }
 
+const LIVE_AGENT_RUNS: &str =
+    "SELECT id, channel_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+     AND ($3::uuid IS NULL OR channel_id=$3) \
+     AND status IN ('queued','running','awaiting_approval','paused') \
+     AND NOT ($4 AND status = 'awaiting_approval' AND EXISTS (\
+       SELECT 1 FROM approval a WHERE a.workspace_id = agent_run.workspace_id AND a.run_id = agent_run.id \
+          AND a.status = 'pending' AND a.payload->>'origin' = 'server_in_place')) ORDER BY id";
+
+/// Explicit removal locks the runs before the room counter and hosted connection/seat.
+/// Like a stop, allow a concurrent message's foreign key check (ADR-0245 CQ2-7).
+/// Cancellation reads again under the counter to include a call that just committed.
+/// `keep_calls` leaves the calls that still wait for a person to let the agent in: such a card
+/// is a request for the seat, not work of it, and whoever decides it may already hold it.
+pub(super) async fn lock_seat_runs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    channel_id: Uuid,
+    keep_calls: bool,
+) -> Result<(), momo_db::DbError> {
+    sqlx::query(&format!("{LIVE_AGENT_RUNS} FOR NO KEY UPDATE"))
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(channel_id)
+        .bind(keep_calls)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 /// Stop one agent's runs, optionally limited to the seat it is leaving. Member
 /// lifecycle routes also call this for workspace-wide suspension/removal.
 pub(super) async fn cancel_agent_runs_in_tx(
@@ -2120,19 +2164,17 @@ pub(super) async fn cancel_agent_runs_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
     channel_id: Option<Uuid>,
+    keep_calls: bool,
     actor: Uuid,
     message_refs_enabled: bool,
 ) -> Result<(), momo_db::DbError> {
-    let runs: Vec<(Uuid, Uuid)> = momo_db::sqlx::query_as(
-        "SELECT id, channel_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
-         AND ($3::uuid IS NULL OR channel_id=$3) \
-         AND status IN ('queued','running','awaiting_approval','paused') ORDER BY id FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(agent_member_id)
-    .bind(channel_id)
-    .fetch_all(&mut *conn)
-    .await?;
+    let runs: Vec<(Uuid, Uuid)> = sqlx::query_as(&format!("{LIVE_AGENT_RUNS} FOR UPDATE"))
+        .bind(workspace_id)
+        .bind(agent_member_id)
+        .bind(channel_id)
+        .bind(keep_calls)
+        .fetch_all(&mut *conn)
+        .await?;
     for (run_id, channel) in runs {
         cancel_run_and_cleanup_in_tx(
             conn,
@@ -2140,7 +2182,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
             channel,
             agent_member_id,
             run_id,
-            &json!({"code":"agent_departed", "cancelled_by":actor}),
+            &json!({"code": AGENT_DEPARTED, "cancelled_by": actor}),
             message_refs_enabled,
         )
         .await?;

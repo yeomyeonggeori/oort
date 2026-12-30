@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-box-agent"
 edition.workspace = true
 version.workspace = true
@@ -57,3 +58,7 @@ libc.workspace = true
 # keeps this table and the workspace forbid in sync.
 [lints.rust]
 unsafe_code = "allow"
+
+[[test]]
+name = "momo_box_agent_integration"
+path = "integration.rs"

@@ -300,7 +300,8 @@ impl AgentWorker {
         }
         *calls += 1;
         stats.llm_calls += 1;
-        match self.call_model(ws, prompt, max_output).await {
+        let ready = self.model_to_ask(ws).await;
+        match self.call_model(ready, prompt, max_output).await {
             Ok(reply) => {
                 let lease_held = self.renew_consolidate_lease(ws, ch).await;
                 self.settle_tokens(ws, charged(reply.tokens, estimate) - estimate)

@@ -2069,7 +2069,8 @@ async fn the_desk_takes_one_message_down_and_the_rest_goes_on() {
         assert_eq!(w.take(&agent).await, Vec::<Value>::new(), "{what}");
         let next = w.waiting_card(room).await;
         assert_ne!(next, card, "{what}");
-        desk_comes_late(room).await;
+        // The desk still sees nothing that was said, and the card, which was raised after it came: a card
+        // is decided by who can see it.
         let (status, body) = w.say_to_card(&desk, next, true).await;
         assert_eq!(status, 200, "{what}: {body}");
         assert_eq!(

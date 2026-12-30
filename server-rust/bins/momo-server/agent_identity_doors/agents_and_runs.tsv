@@ -25,6 +25,8 @@ route	GET /v1/workspaces/{ws}/agents/{agent}/model-login/{login_id}	routes::logi
 route	GET /v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_targets	deferred:operator/owner login relay delegate
 route	GET /v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}	routes::login_relay::app_poll	deferred:operator/owner login relay delegate
 call	-	bins/momo-server/src/routes/agent_runs.rs::list_by_agent	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/agents.rs::get_profile	reader:members_visible_to_viewer_in_tx
+call	-	bins/momo-server/src/routes/dms.rs::open	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agents.rs::allowed_models	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/app_runtimes.rs::list	deferred:caller's own app runtimes
 call	-	bins/momo-server/src/routes/makers.rs::list	reader:members_visible_to_viewer_in_tx
