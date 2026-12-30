@@ -19,11 +19,16 @@ export function resolveDevRoot(
     return App;
   }
   if (sessionGateLaunch() !== null) {
+    (require('./src/boot/launchSky') as typeof import('./src/boot/launchSky')).launchSky.dismiss();
     return (require('./gate/harness') as typeof import('./gate/harness')).default;
   }
   const mode = measureMode();
   if (mode === null) {
     return App;
+  }
+  // 켤 때의 밤하늘을 걷어 줄 이가 없는 화면이다(#8097). 켜는 장면을 찍는 화면만 하늘을 둔다.
+  if (mode.kind !== 'surface' || !mode.name.startsWith('cometto-wait-boot')) {
+    (require('./src/boot/launchSky') as typeof import('./src/boot/launchSky')).launchSky.dismiss();
   }
   if (mode.kind === 'measure') {
     return (require('./measure/harness') as typeof import('./measure/harness'))

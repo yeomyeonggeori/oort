@@ -71,9 +71,6 @@ export const PRESS_VISUAL_DELAY_MS = 120;
  */
 export const LANDED_TINT_FADE_MS = 240;
 
-/** 켜는 화면의 밝은 바탕이 걷히며 앱의 틀이 드러나는 시간 (#8097, 확정 시안 logo-motion). 사다리의 `standard` 다. */
-export const LAUNCH_COVER_MS = 240;
-
 /**
  * 맨 아래에서 부른 새로고침이 끝날 때 (#8097, 확정 시안 logo-motion B 「맨 아래에서」): 로더가 먼저 옅어지고 틈이 뒤따라 닫힌다. 곡선은 `EASE_OUT`.
  * 위에서 부른 것은 표준 컨트롤이 제 박자로 닫는다.

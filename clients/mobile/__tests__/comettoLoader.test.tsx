@@ -1,6 +1,6 @@
 import {cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import {COMETTO_LAP_MS} from '@momo/core/features/cometto/motion';
-import {HOP, LEAP, ROLL_LAPS, SIGH, STAND, SWAY, WAIT_SIZE} from '@momo/core/features/waiting/roller';
+import {HOP, ROLL_LAPS, SIGH, STAND, SWAY, WAIT_SIZE} from '@momo/core/features/waiting/roller';
 import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import React from 'react';
@@ -124,24 +124,12 @@ describe('별을 굴리는 코메토', () => {
     await pass(20_000);
     expect(moveNow()).toBe('roll');
     expect(loops()).toEqual([SIGH.ms]);
-    // 물러날 때도 갈 자리로 뛰어들지 않고, 서 있던 그림 그대로 옅어진다.
+    // 물러날 때도 서 있던 그림 그대로 옅어진다.
     decoded('wait-stand');
-    rerender(loader({act: 'leave', seat: {x: 0, y: 300}}));
+    rerender(loader({act: 'leave'}));
     expect(moveNow()).toBe('roll');
     expect(timing.mock.calls.map(([, config]) => (config as {duration?: number}).duration)).not.toEqual(expect.arrayContaining([HOP.ms]));
-    expect(timing.mock.calls.map(([, config]) => (config as {duration?: number}).duration)).not.toEqual(expect.arrayContaining([LEAP.delayMs + LEAP.ms]));
     expect(loops()).toEqual([]);
-  });
-
-  it('갈 자리가 있으면 그리로 뛰어들고 내려앉았을 때 한 번 알린다', async () => {
-    const onLanded = jest.fn();
-    const {rerender} = render(loader({onLanded}));
-    decoded('wait-roll');
-    rerender(loader({act: 'leave', seat: {x: 25, y: 373}, onLanded}));
-    await pass(LEAP.delayMs + LEAP.ms - 40);
-    expect(onLanded).not.toHaveBeenCalled();
-    await pass(200);
-    expect(onLanded).toHaveBeenCalledTimes(1);
   });
 });
 
