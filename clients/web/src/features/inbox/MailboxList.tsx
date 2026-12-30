@@ -7,6 +7,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/design/lib/cn";
+import { mergeWithAgentArrivals } from "@momo/core/features/hostedAgents/inviteNotices";
 import {
   entryAriaLabel,
   type MailboxEntry,
@@ -99,17 +100,6 @@ export interface ArrivalRow {
 const NO_ARRIVALS: readonly ArrivalRow[] = [];
 const NO_CHANNELS: readonly Channel[] = [];
 
-/** 처리할 일 아래에서 시간 차례로 끼운다. 줄의 차례(`orderMailbox`)는 그대로 둔다. */
-function withArrivals(entries: readonly MailboxEntry[], arrivals: readonly ArrivalRow[]): (MailboxEntry | ArrivalRow)[] {
-  const waiting = [...arrivals].sort((a, b) => b.atMs - a.atMs);
-  const rows: (MailboxEntry | ArrivalRow)[] = [];
-  for (const entry of entries) {
-    while (entry.kind !== "task" && waiting.length > 0 && waiting[0]!.atMs >= entry.atMs) rows.push(waiting.shift()!);
-    rows.push(entry);
-  }
-  return [...rows, ...waiting];
-}
-
 export function MailboxList({
   entries,
   arrivals = NO_ARRIVALS,
@@ -155,7 +145,7 @@ export function MailboxList({
       aria-label={formatMessage("inbox.mailbox.listLabel")}
       className="flex flex-col"
     >
-      {withArrivals(entries, arrivals).map((entry) => {
+      {mergeWithAgentArrivals(entries, arrivals).map((entry) => {
         const selected = entry.key === selectedKey;
         // 결정을 기다리는 줄은 출처 자리에 「응답 필요」가 선다(#8107). 낭독 이름도 같은 말이다.
         const needsReply = entry.kind !== "arrival" && entry.source.kind === "task";

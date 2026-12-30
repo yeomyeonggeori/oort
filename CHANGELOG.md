@@ -11,9 +11,16 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+### Added
+- Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
+
 ### Changed
 - Web: redesigned the external-app OAuth consent screen into a single-card layout showing three plain-language permission summaries, the verified app host, empty-by-default channel pills that gate approval, and a collapsible Details panel keeping all individual scope switches and registered addresses, with a 0.4-second button-swap click guard (#8092; ADR-0162).
+- Phone conversations now show dates as plain text and turn typing dots into the incoming message in place (#8126).
 - Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
+
+### Fixed
+- Phone: refresh Inbox live on incoming messages while open, show "Joined from your invite" arrival rows in Inbox with shared core rules, update Home titles, rows and banners live when text size changes, and hide `@handle` on agent message headers in conversations (#8126).
 
 ## [0.1.55] - 2026-12-30
 

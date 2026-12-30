@@ -1,6 +1,5 @@
 import type {Member, Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
 import {QueryClientProvider, QueryClient} from '@tanstack/react-query';
 import {
   act,
@@ -13,14 +12,12 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import {Animated, Dimensions, Keyboard, StyleSheet, Text, View} from 'react-native';
+import {Dimensions, Keyboard, StyleSheet, Text, View} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
-import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
-import {EASE_OUT, TYPING_BAND_ENTER_MS} from '../src/design/motion';
-import {font, line, space} from '../src/design/tokens';
+import {space} from '../src/design/tokens';
 import {ActivityRailSlot} from '../src/features/agents/ActivityRail';
 import {railSlotHeight} from '../src/features/agents/railClock';
 import {markAgentWorking, resetAgentWorking} from '../src/features/agents/workingSignal';
@@ -37,13 +34,9 @@ import {JUMP_LATEST_GAP} from '../src/features/conversation/JumpPill';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {
   conversationTailHeight,
-  TypingBar,
-  typingBandHeight,
-  typingBottomOffset,
   typingSlotHeight,
 } from '../src/features/conversation/TypingBar';
 import {markTyping, resetTyping} from '../src/features/conversation/typingSignals';
-import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {SessionProvider} from '../src/session/useSession';
 import {DockGapSurface} from '../measure/dockGap';
 import AppShell from '../src/shell/AppShell';
@@ -294,8 +287,6 @@ function setFontScale(fontScale: number): void {
   Dimensions.set({window, screen: window});
 }
 
-/** 지금 창의 글자 배율. */
-const currentFontScale = (): number => Dimensions.get('window').fontScale;
 
 // ---- 렌더 트리에서 읽는 것 ----------------------------------------------------
 
@@ -310,10 +301,7 @@ const styleOf = (id: string, hidden = false): Flat =>
 const above = (s: Flat) => num(s.marginTop) + num(s.paddingTop) + num(s.borderTopWidth);
 const below = (s: Flat) => num(s.marginBottom) + num(s.paddingBottom) + num(s.borderBottomWidth);
 
-/**
- * 도크 흐름에서 「작성 중」 줄이 차지하는 높이. 이제 도크 밖 목록 칸 아래 끝 절대 배치(#6149)이므로
- * 도크 안에 노드가 없고(0), 설령 마운트되더라도 절대 배치라 흐름 높이는 0 이다.
- */
+/** 쓰는 말풍선은 도크에 들어가지 않는다. */
 function typingDockFlowHeight(): number {
   const dock = screen.getByTestId('composer-dock');
   const inDock = dock.findAll(
@@ -384,8 +372,7 @@ function listBottomToPill(g: ReturnType<typeof gapPieces>): number {
 /** 「아래로」 단추의 아래 끝이 목록 칸 바닥에서 떨어진 거리. 음수면 바닥 아래, 도크의 빈칸 안이다. */
 function jumpFromListBottom(): number {
   const dock = styleOf('jump-latest-dock');
-  expect(dock.bottom).toBe(0);
-  return -num((dock.transform as {translateY: number}[])[0].translateY);
+  return num(dock.bottom);
 }
 /** 「아래로」 단추의 아래 끝에서 입력 알약의 위 끝까지, 화면이 세운 조각들의 합. */
 const jumpToPill = () => jumpFromListBottom() + listBottomToPill(gapPieces());
@@ -547,19 +534,7 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
     expect(floating.length).toBeGreaterThan(0);
   });
 
-  it('「작성 중」 줄은 나타나고 사라져도 흐름 높이가 0으로 같다 — H-3(남의 박자로 아래가 안 움직인다)이 산다', () => {
-    const {rerender} = render(<TypingBar parts={null} />);
-    expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();
-    rerender(
-      <TypingBar parts={typingLineParts(formatIsolatedKoreanMessage, ['김민수'], PHONE_TYPING_KEYS)} />,
-    );
-    const shown = flat(screen.getByTestId('composer-typing').props.style);
-    expect(shown.position).toBe('absolute');
-    expect(shown.bottom).toBe(typingBottomOffset(currentFontScale(), false));
-    expect(num(shown.height)).toBe(typingSlotHeight(currentFontScale()));
-  });
-
-  it('올려 읽을 때 실제 대화 화면에서 유리 띠가 선다 (#6149)', async () => {
+  it('올려 읽을 때는 왼쪽 아래에만 두 칸이 보이고, 바닥에서는 목록으로 돌아온다', async () => {
     setFontScale(1);
     await openConversation(0, ROOM);
     const list = screen.getByTestId('timeline-list');
@@ -582,12 +557,10 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
         }),
       );
     });
-    const band = styleOf('composer-typing');
-    expect(num(band.height)).toBe(typingBandHeight(1));
-    expect(num(band.height)).toBe(24);
-    expect(screen.getByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeTruthy();
-
-    // 다시 바닥으로 내려오면 띠 바탕이 사라지고(넓이 0) 높이 16 글자만 남는다.
+    // 둘이 써도 알약은 하나다. 말풍선을 사람 수만큼 띄우면 읽던 글과 겹친다.
+    expect(screen.getAllByTestId('typing-mini')).toHaveLength(1);
+    expect(screen.queryByTestId('composer-typing')).toBeNull();
+    expect(typingDockFlowHeight()).toBe(0);
     fireEvent.scroll(list, {
       nativeEvent: {
         contentOffset: {x: 0, y: 1400},
@@ -596,7 +569,8 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
       },
     });
     expect(screen.queryByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeNull();
-    expect(num(styleOf('composer-typing').height)).toBe(typingSlotHeight(1));
+    expect(screen.queryByTestId('typing-mini')).toBeNull();
+    expect(screen.getAllByTestId('composer-typing')).toHaveLength(2);
   });
 
   it('레일 칸은 비어 있으면 아무것도 그리지 않고(빈 16pt 없음), 줄이 설 때만 흐름 안의 고정 높이 상자다 (#8126)', () => {
@@ -647,11 +621,8 @@ describe('마지막 행 아래 → 알약 위 — 대화 화면 (#4264 · #6149)
   });
 });
 
-// ---- 「아래로」 단추의 자리 (#8126, owner 2026-12-28) ---------------------------------------------
-//
-// 쉬고 있으면 입력 알약에서 12다. 예전에는 아무도 쓰지 않아도 「작성 중」 띠의 자리를 비워 40(에이전트 대화 56)이었다. 줄이 서 있는 동안만, 그 줄만큼 올라간다.
-// 셸째 마운트한 화면이 세운 조각들의 합으로 잰다: 단추의 변환 + 목록 바닥에서 알약까지.
-describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그만큼만 비킨다 (#8126)', () => {
+type TypingState = {typists: readonly {id: string; name: string}[]};
+describe('「아래로」 단추는 쓰는 사람 수와 관계없이 입력 알약에서 12다 (#8126)', () => {
   let release: () => void;
   // 자리만 잰다. 미끄러지는 길은 아래의 마지막 시험이 잰다.
   beforeEach(async () => { release = await pinReduceMotion(true); });
@@ -679,13 +650,15 @@ describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그�
     expect(JUMP_LATEST_GAP).toBe(12);
   });
 
-  it.each([[ROOM, 1], [GENERAL, 1], [GENERAL, AX5_FONT_SCALE]] as const)('누가 쓰는 동안 띠 위로 비켜 겹치지 않고, 그치면 12로 돌아온다 (대화 %s · 배율 %p)', async (channelId, scale) => {
+  it.each([[ROOM, 1], [GENERAL, 1], [GENERAL, AX5_FONT_SCALE]] as const)('누가 쓰고 멈춰도 단추는 움직이지 않는다 (대화 %s · 배율 %p)', async (channelId, scale) => {
     setFontScale(scale);
     await openConversation(0, channelId);
     scrollAway();
     typing(channelId, [LONG_TYPIST_A, SHORT_TYPIST], 3_000);
-    expect(jumpFromListBottom() - num(styleOf('composer-typing').height)).toBeCloseTo(space.xs, 10);
-    await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+    expect(screen.getByTestId('typing-mini')).toBeTruthy();
+    expect(jumpFromListBottom()).toBe(space.xs);
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_500); });
+    await act(async () => { await jest.advanceTimersByTimeAsync(1_500); });
     expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();
     expect(jumpToPill()).toBeCloseTo(12, 10);
   });
@@ -698,7 +671,7 @@ describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그�
     expect(jumpToPill()).toBe(12);
   });
 
-  it.each([1, AX5_FONT_SCALE])('입력창 위 줄이 서면 그 줄 위로 비켜 겹치지 않는다. 둘이 함께면 둘 다 비킨다 (배율 %p)', async scale => {
+  it.each([1, AX5_FONT_SCALE])('입력창 위 줄이 서면 그 줄 위로 비켜 겹치지 않는다. 사람의 점은 왼쪽이다 (배율 %p)', async scale => {
     setFontScale(scale);
     await openConversation(0, GENERAL);
     scrollAway();
@@ -710,7 +683,8 @@ describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그�
     expect(jumpFromListBottom()).toBe(space.xs);
     expect(jumpToPill()).toBeCloseTo(12 + slot, 10);
     typing(GENERAL, [SHORT_TYPIST]);
-    expect(jumpFromListBottom() - num(styleOf('composer-typing').height)).toBeCloseTo(space.xs, 10);
+    expect(screen.getByTestId('typing-mini')).toBeTruthy();
+    expect(jumpFromListBottom()).toBe(space.xs);
   });
 
   it('도크의 빈칸 위 단추를 도크가 가로채지 않는다: 위를 덮는 틀은 모두 누름을 통과시키고 빈 레일 칸은 없다 (#8126)', async () => {
@@ -724,276 +698,16 @@ describe('「아래로」 단추는 쉴 때 알약에서 12, 줄이 서면 그�
     }
   });
 
-  it('비키는 길은 「작성 중」 띠가 서는 시간 그대로의 미끄러짐 하나다. 설 때는 미끄러지지 않는다', async () => {
-    await act(async () => release());
-    release = await pinReduceMotion(false);
-    setFontScale(1);
-    await openConversation(0, ROOM);
-    const timing = jest.spyOn(Animated, 'timing');
-    const moves = () => timing.mock.calls.map(([, config]) => config).filter(({toValue}) => typeof toValue === 'number' && toValue < 0);
-    scrollAway();
-    expect(jumpToPill()).toBe(12);
-    expect(moves()).toEqual([]);
-    typing(ROOM, [SHORT_TYPIST]);
-    expect(moves()).toEqual([expect.objectContaining({toValue: -(space.xs + typingBandHeight(1)), duration: TYPING_BAND_ENTER_MS, easing: EASE_OUT, useNativeDriver: true})]);
-  });
-});
-
-// ---- 글자 크기 배율 × 줄 상태 (#5645, #5582 검수 M2) -----------------------------------------
-//
-// 앞 판은 「작성 중」 칸이 `minHeight: 16` 고정이고 줄의 글은 16 × 배율로 자랐다: 배율 1 에서만 「줄이 서고 져도 대화가 안
-// 움직인다」가 참이었다. 여기서는 **에이전트가 있는 대화**(레일 칸이 위에 예약된 도크 — 「작업 중」 줄과 함께 서는 자리)를
-// 배율마다 한 번 열고, 그 화면에 실제 신호(`markTyping`)를 흘려 줄 상태를 바꾸며 두 가지를 잰다.
-//
-//   ① 도크 흐름의 합(= 대화 영역이 내주는 높이)과 「작성 중」 칸 높이가 줄 상태와 무관하게 한 값이다.
-//   ② 그 칸 안의 글 상자(줄 높이 × min(배율, 그 글의 `maxFontSizeMultiplier`))가 칸을 넘지 않는다 — 넘으면 Yoga 가 칸을
-//      밀거나(최소 높이였다면) 글이 칸 밖으로 삐져나온다. 제스트에는 Yoga 가 없어서 ①만으로는 「칸이 모자라다」를 못 잡는다.
-//
-// 가장 큰 값 3.571 은 iOS 「더 큰 텍스트」 최대(AX5)에서 RN 이 주는 배율이다(`RCTAccessibilityManager` 의 표).
-
-type TypingState = {label: string; typists: readonly {id: string; name: string}[]};
-const TYPING_STATES: readonly TypingState[] = [
-  {label: '줄 없음', typists: []},
-  {label: '한 이름', typists: [SHORT_TYPIST]},
-  {label: '두 이름(짧+긴)', typists: [SHORT_TYPIST, LONG_TYPIST_A]},
-  {label: '두 이름(긴+짧)', typists: [LONG_TYPIST_A, SHORT_TYPIST]},
-  {label: '두 이름(긴+긴)', typists: [LONG_TYPIST_A, LONG_TYPIST_B]},
-];
-
-/** 도크에 그 사람들의 「작성 중」 신호를 실제 경로(레일 → 명부)로 흘린다. 도착 순서 = 줄의 이름 순서. */
-function showTypists(typists: TypingState['typists']): void {
-  act(() => {
-    resetTyping();
-    const now = Date.now();
-    typists.forEach((typist, index) =>
-      markTyping({
-        type: 'ephemeral.typing',
-        v: 1,
-        ts: now + index,
-        payload: {
-          workspace_id: WS,
-          channel_id: GENERAL,
-          member_id: typist.id,
-          expires_at: now + 6_000,
-        },
-      }),
-    );
-  });
-}
-
-/** 「작성 중」 칸 안의 글 상자들 — 자기 줄 높이를 가진 글(이름 칸 · 이름 아닌 칸 · 꼬리)마다 그려질 높이. */
-function typingTextBoxes(fontScale: number): number[] {
-  const slot = screen.queryByTestId('composer-typing', {includeHiddenElements: true});
-  if (slot === null) return [];
-  return slot
-    .findAll((node: TestNode) => node.type === 'Text' && flat(node.props.style).lineHeight !== undefined)
-    .map((node: TestNode) => {
-      const cap = typeof node.props.maxFontSizeMultiplier === 'number' ? node.props.maxFontSizeMultiplier : Infinity;
-      return num(flat(node.props.style).lineHeight) * Math.min(fontScale, cap);
-    });
-}
-
-describe('「작성 중」 띠는 글자 크기 배율을 따라 자라되 상한 1.6에서 멈추고, 줄이 서고 져도 대화가 0pt 안 움직인다 (#5645 · #6149 · #6506)', () => {
-  it.each([0.823, 1, 1.18, 1.3, 1.6, AX5_FONT_SCALE])('글자 배율 %p: 줄 없음 · 한 이름 · 두 이름(짧+긴 · 긴+짧 · 긴+긴)에서 도크 흐름 합이 0pt 도 안 바뀐다', async fontScale => {
-    setFontScale(fontScale);
+  it.each([0.823, 1, 1.18, 1.3, 1.6, AX5_FONT_SCALE])('배율 %p에서 점도 한 줄 높이를 지키고 꼬리는 12다', async scale => {
+    setFontScale(scale);
     await openConversation(0, GENERAL);
-    const slotHeight = typingSlotHeight(fontScale);
-    const expectedTail = conversationTailHeight(fontScale);
-    const rows: {label: string; slot: number; tail: number; typing: number; sum: number; names: number}[] = [];
-    for (const state of TYPING_STATES) {
-      showTypists(state.typists);
-      const g = gapPieces();
-      const overlay = screen.queryByTestId('composer-typing', {includeHiddenElements: true});
-      const slot = overlay === null ? 0 : num(flat(overlay.props.style).height);
-      if (overlay !== null) {
-        // 띠는 목록 칸 아래 끝 절대 배치라 도크 흐름에 끼지 않는다.
-        expect(flat(overlay.props.style).position).toBe('absolute');
-      }
-      rows.push({
-        label: state.label,
-        slot,
-        tail: g.tail,
-        typing: g.typing,
-        sum: g.sum,
-        names: screen.queryAllByTestId('composer-typing-name').length,
-      });
-      const boxes = typingTextBoxes(fontScale);
-      if (state.typists.length > 0) expect(boxes.length).toBeGreaterThan(0);
-      for (const box of boxes) expect(box).toBeLessThanOrEqual(slotHeight);
-      if (state.typists.length > 0) expect(Math.max(...boxes)).toBeCloseTo(slotHeight, 10);
-    }
-    // 신호가 실제로 줄을 바꿨다 — 이름 칸 수가 0 · 1 · 2 · 2 · 2 다.
-    expect(rows.map(row => row.names)).toEqual([0, 1, 2, 2, 2]);
-    // ① 줄이 없을 때는 빈 띠 높이 0, 줄이 서면 글줄 높이, 그리고 어느 상태에서나 목록 꼬리와 도크 흐름 합은 한 값이다(이동 0pt).
-    for (const [index, row] of rows.entries()) {
-      expect({label: row.label, slot: row.slot, tail: row.tail, typing: row.typing, sum: row.sum}).toEqual({
-        label: row.label,
-        slot: index === 0 ? 0 : slotHeight,
-        tail: expectedTail,
-        typing: 0,
-        sum: rows[0].sum,
-      });
-    }
-    expect(rows[0].sum).toBeCloseTo(
-      expectedTail + CONV.composerTopAir,
-      10,
-    );
-    expect(rows[0].sum).toBe(20);
+    const before = gapPieces();
+    typing(GENERAL, [SHORT_TYPIST]);
+    expect(styleOf('typing-bubble', true).height).toBe(typingSlotHeight(scale));
+    expect(typingSlotHeight(scale)).toBeCloseTo(23 * scale + 16);
+    expect(gapPieces()).toEqual(before);
+    expect(conversationTailHeight(scale)).toBe(12);
   });
-
-  it('글줄·유리 띠·목록 꼬리 높이는 숫자로 못 박혀 있다 — 모든 배율에서 꼬리 12(간격 20)다 (#5719 · #6149 · #8126)', () => {
-    expect(typingSlotHeight(1)).toBe(16);
-    expect(typingSlotHeight(1.3)).toBeCloseTo(20.8, 10);
-    expect(typingSlotHeight(1.6)).toBeCloseTo(25.6, 10);
-    expect(typingSlotHeight(AX5_FONT_SCALE)).toBeCloseTo(25.6, 10);
-    expect(typingSlotHeight(0.823)).toBeCloseTo(13.168, 10);
-    expect(typingBandHeight(1)).toBe(24);
-    expect(typingBandHeight(1.6)).toBeCloseTo(33.6, 10);
-    expect(typingBandHeight(AX5_FONT_SCALE)).toBeCloseTo(33.6, 10);
-    for (const scale of [0.823, 1, 1.18, 1.3, 1.6, AX5_FONT_SCALE]) {
-      expect(conversationTailHeight(scale)).toBe(12);
-      expect(conversationTailHeight(scale) + CONV.composerTopAir).toBe(20);
-    }
-    for (const scale of [0.823, 1, 1.3, 1.6, AX5_FONT_SCALE]) {
-      expect(typingSlotHeight(scale)).toBe(railSlotHeight(scale));
-    }
-  });
-});
-
-/** 렌더된 마지막 `message-row` 안쪽 콘텐츠 아래 여백(`rowInner.paddingVertical` / `paddingBottom`). */
-function lastRowBottomInset(): number {
-  const rows = screen.getAllByTestId('message-row');
-  const lastRow = rows[rows.length - 1];
-  const inner = lastRow.findAll(
-    (node: TestNode) =>
-      typeof node.type === 'string' &&
-      (num(flat(node.props.style).paddingVertical) > 0 ||
-        num(flat(node.props.style).paddingBottom) > 0),
-  );
-  expect(inner.length).toBeGreaterThan(0);
-  const s = flat(inner[0].props.style);
-  return num(s.paddingBottom) || num(s.paddingVertical);
-}
-
-/** 맨 아래 바탕 없는 글줄에서 실제 그려지는 글자(em-box)의 윗변(목록 바닥 기준). */
-function typingGlyphTopFromListBottom(fontScale: number): number {
-  const slot = screen.getByTestId('composer-typing', {includeHiddenElements: true});
-  const bottom = num(flat(slot.props.style).bottom);
-  const textNodes = slot.findAll(
-    (node: TestNode) => node.type === 'Text' && flat(node.props.style).lineHeight !== undefined,
-  );
-  expect(textNodes.length).toBeGreaterThan(0);
-  return Math.max(
-    ...textNodes.map((node: TestNode) => {
-      const s = flat(node.props.style);
-      const cap =
-        typeof node.props.maxFontSizeMultiplier === 'number'
-          ? node.props.maxFontSizeMultiplier
-          : Infinity;
-      const scale = Math.min(fontScale, cap);
-      const lineH = num(s.lineHeight) * scale;
-      const fontH = num(s.fontSize) * scale;
-      // 세로 중앙 정렬 상자에서 아래 half-leading `(lineH - fontH) / 2` + 글자 높이 `fontH` = `(lineH + fontH) / 2`.
-      // 큰 글자에서 입력칸 위 투명 여백으로 내려앉은 몫(`bottom <= 0`)을 반영한다.
-      return (lineH + fontH) / 2 + bottom;
-    }),
-  );
-}
-
-describe('큰 글자에서 마지막 행(글 · 사진 · 카드)과 맨 아래 글줄의 겹침 0 · 자리 이동 0 (#6506)', () => {
-  const LAST_ROW_CASES: readonly [string, Message, string | null][] = [
-    [
-      '글 말풍선',
-      restMessage(10) as unknown as Message,
-      null,
-    ],
-    [
-      '사진',
-      {
-        ...restMessage(10),
-        body: '',
-        attachments: [
-          {id: 'photo-a', name: '시안.png', mime: 'image/png', sizeBytes: 48_000},
-        ],
-      } as unknown as Message,
-      null,
-    ],
-    [
-      '카드',
-      {
-        ...restMessage(10),
-        type: 'artifact',
-        body: '이 PR 로 롤백했습니다',
-        props: {
-          artifact_kind: 'pr',
-          title: 'PR #12',
-          url: 'https://github.com/example/repo/pull/12',
-        },
-      } as unknown as Message,
-      'artifact-card',
-    ],
-  ];
-
-  it.each([0.823, 1, 1.18, 1.3, 1.6, AX5_FONT_SCALE])(
-    '글자 배율 %p: 마지막 행(글 · 사진 · 카드) 아래 끝이 글줄 윗변보다 위에 있어 겹침 0이고, 줄이 서고 져도 꼬리 이동 0이다',
-    fontScale => {
-      setFontScale(fontScale);
-      const expectedGlyphTop =
-        ((line.meta + font.meta) / 2) * Math.min(fontScale, BAR_CONTROL_MAX_SCALE) +
-        typingBottomOffset(fontScale, false);
-
-      for (const [_kind, lastMessage, expectedTestID] of LAST_ROW_CASES) {
-        const client = new QueryClient({
-          defaultOptions: {queries: {retry: false, gcTime: 0}},
-        });
-        const renderTree = (overlay: React.JSX.Element) => (
-          <QueryClientProvider client={client}>
-            <SessionProvider member={SELF}>
-              <Timeline
-                messages={[lastMessage]}
-                directory={DIRECTORY}
-                status="ready"
-                myMemberId={SELF_ID}
-                nowMs={BASE_MS + 10_000}
-                tailGap={conversationTailHeight(fontScale)}
-                bottomOverlay={overlay}
-              />
-            </SessionProvider>
-          </QueryClientProvider>
-        );
-        const view = render(renderTree(<TypingBar parts={null} scrolledUp={false} />));
-        if (expectedTestID !== null) {
-          expect(screen.getByTestId(expectedTestID)).toBeTruthy();
-        }
-        const idleTail = num(styleOf('timeline-tail').height);
-
-        view.rerender(
-          renderTree(
-            <TypingBar
-              parts={typingLineParts(formatIsolatedKoreanMessage, ['이도현'], PHONE_TYPING_KEYS)}
-              scrolledUp={false}
-            />,
-          ),
-        );
-
-        const typingTail = num(styleOf('timeline-tail').height);
-        // 줄이 서고 져도 목록 꼬리(마지막 행 자리)는 0pt 도 안 움직인다.
-        expect(typingTail).toBe(idleTail);
-        // 맨 아래는 바탕 없는 글줄이다.
-        expect(
-          screen.queryByTestId('composer-typing-glass', {includeHiddenElements: true}),
-        ).toBeNull();
-
-        const contentBottomFromList = typingTail + lastRowBottomInset();
-        const glyphTopFromList = typingGlyphTopFromListBottom(fontScale);
-        expect(glyphTopFromList).toBeCloseTo(expectedGlyphTop, 10);
-        const overlap = Math.max(0, glyphTopFromList - contentBottomFromList);
-        expect(overlap).toBe(0);
-        view.unmount();
-        client.clear();
-      }
-    },
-  );
 });
 
 describe('측정 장면 빈칸(`DockGapSurface`) — 사람 대화 20pt · 사진 마지막 행 · 「최신으로」 동시 · 영어 (#6506)', () => {
@@ -1040,26 +754,26 @@ describe('측정 장면 빈칸(`DockGapSurface`) — 사람 대화 20pt · 사�
     const tail = num(styleOf('timeline-tail').height);
     expect(tail).toBe(12);
     expect(tail + above(styleOf('composer-root'))).toBe(20);
-    const contentBottom = tail + lastRowBottomInset();
-    const glyphTop = typingGlyphTopFromListBottom(AX5_FONT_SCALE);
-    expect(Math.max(0, glyphTop - contentBottom)).toBe(0);
+    // FlatList의 첫 열 칸 밖은 Jest가 그리지 않는다. 사진 뒤에 오는 항목을 확인한다.
+    const data = screen.getByTestId('timeline-list').props.data;
+    expect(data.at(-2).message.attachments).toHaveLength(1);
+    expect(data.at(-1).kind).toBe('typing');
   });
 
-  it('`scrolled+jump+typing-two`: 유리 알약과 「최신으로」 알약이 한 장면에 서고 간격 4 · 겹침 0이다', () => {
+  it('`scrolled+jump+typing-two`: 둘이 써도 유리 알약 하나와 아래로 단추가 함께 선다', () => {
     setFontScale(1);
     renderDockGap('scrolled+jump+typing-two');
-    expect(screen.getByTestId('composer-typing-glass', {includeHiddenElements: true})).toBeTruthy();
-    const band = styleOf('composer-typing');
+    expect(screen.getAllByTestId('typing-mini')).toHaveLength(1);
+    expect(screen.queryByTestId('composer-typing')).toBeNull();
     expect(screen.getByTestId('jump-latest')).toBeTruthy();
-    expect(num(band.height)).toBe(24);
-    expect(jumpFromListBottom() - num(band.height)).toBe(space.xs);
+    expect(jumpFromListBottom()).toBe(space.xs);
   });
 
   it('`en+human+scrolled+jump+typing-many`: 영어 장면의 「작성 중」 줄과 「최신으로」 알약에 한글이 0글자다', async () => {
     setFontScale(1);
     renderDockGap('en+human+scrolled+jump+typing-many');
     await act(async () => {});
-    const typingLabel = String(screen.getByTestId('composer-typing').props.accessibilityLabel);
+    const typingLabel = String(screen.getByLabelText(/typing$/).props.accessibilityLabel);
     const jumpLabel = String(screen.getByTestId('jump-latest').props.accessibilityLabel);
     expect(typingLabel).toBe('Alex and 2 others are typing');
     expect(typingLabel.match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);

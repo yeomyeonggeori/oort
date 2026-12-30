@@ -120,28 +120,8 @@ function Line({nowMs}: {nowMs: number}): React.JSX.Element {
   );
 }
 
-/**
- * 줄이 실제로 말하는 글자.
- *
- * H-3(자리 예약) 이후로 이 줄은 **언제나 있다** — 비어 있을 때도 자리를 지킨다.
- * 그래서 「없다」를 `queryByTestId` 로 물으면 답이 안 나온다. 물어야 하는 것은
- * 「무엇을 말하는가」이고, M-4 이후로 그것은 조각들의 합이다.
- */
 function typingLineText(): string {
-  const node = screen.queryByTestId('composer-typing');
-  if (node === null) return '';
-  const walk = (child: unknown): string => {
-    if (typeof child === 'string') return child;
-    if (Array.isArray(child)) return child.map(walk).join('');
-    if (child && typeof child === 'object' && 'props' in child) {
-      const element = child as {props: {children?: unknown; accessibilityElementsHidden?: boolean}};
-      // 사람에게 숨긴 갈래(두 이름의 폭을 재는 거울, #5645)는 줄이 「말하는」 글이 아니다.
-      if (element.props.accessibilityElementsHidden === true) return '';
-      return walk(element.props.children);
-    }
-    return '';
-  };
-  return walk(node.props.children);
+  return screen.queryByTestId('composer-typing')?.props.accessibilityLabel ?? '';
 }
 
 beforeEach(() => resetTyping());

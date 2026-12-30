@@ -7,6 +7,7 @@ import {
   agentInviteNoticesQueryKey,
   answeredInviteNotices,
   isAgentInviteNoticeFrame,
+  markInviteNoticeRowsRead,
   openReuseNotices,
   type AgentInviteNotice,
 } from "@momo/core/features/hostedAgents/inviteNotices";
@@ -70,7 +71,7 @@ export function useReadInviteNotices() {
       const key = agentInviteNoticesQueryKey(workspaceId);
       await client.cancelQueries({ queryKey: key });
       client.setQueryData<AgentOwnerNotification[]>(key, (rows) =>
-        rows?.map((row) => (ids.includes(row.id) && row.readAtMs === undefined ? { ...row, readAtMs: Date.now() } : row))
+        markInviteNoticeRowsRead(rows, ids, Date.now())
       );
       const sent = await Promise.allSettled(ids.map((id) => markAgentOwnerNotificationRead(workspaceId, id)));
       const refused = sent.find((one) => one.status === "rejected");

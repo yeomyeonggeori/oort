@@ -1,5 +1,6 @@
 import React, {useEffect, useRef} from 'react';
 import {Animated, Easing, StyleSheet, View} from 'react-native';
+import {CONV} from '../conversation/convDesign';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {useStyles} from '../../design/theme';
 import {ASK_LAYER, radius, space, type Palette} from '../../design/tokens';
@@ -27,50 +28,47 @@ const DOTS = [0, 1, 2] as const;
 const DOT = 4;
 
 /**
- * 점 셋이 줄에서 차지하는 폭(점 셋 + 사이 둘). 「작성 중」 줄이 이름 칸들의 몫을 셈할 때 뺀다(`TypingBar`, #5645) —
- * 아래 `row`·`dot` 스타일과 같은 수에서 나온다.
- */
-export const RESPONDING_DOTS_WIDTH = DOTS.length * DOT + (DOTS.length - 1) * space.xs;
-
-/**
  * 점 셋. `human`은 사람의 「작성 중」 줄이라는 뜻이다 — 점이 에이전트 색 대신 흐린 잉크다. `paused`면 동작 줄이기와 같은 모습으로 서 있다(「시키기」 층이
  * 앱이 뒤에 있는 동안 쓴다, #8126). `large`는 글 없이 말풍선 하나를 채우는 큰 점이고 흐린 잉크다.
  */
 export function RespondingDots({human = false, paused = false, large = false}: {human?: boolean; paused?: boolean; large?: boolean} = {}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const still = useReduceMotion() || paused;
-  const values = useRef(DOTS.map(() => new Animated.Value(LOW))).current;
+  const low = human ? 0.32 : LOW;
+  const values = useRef(DOTS.map(() => new Animated.Value(low))).current;
   useEffect(() => {
     if (still) {
       values.forEach(v => v.setValue(STILL));
       return;
     }
+    // 사람은 1.1초 중 앞 60%만 밝아졌다 어두워지고, 다음 점은 160ms 뒤에 잇는다.
+    const period = human ? 1100 : PERIOD_MS;
+    const step = human ? 160 : STEP_MS;
+    const rise = human ? period * 0.3 : (period - step * (DOTS.length - 1)) / 2;
     const loops = values.map((value, index) => {
-      value.setValue(LOW);
-      // 점마다 시작이 STEP_MS씩 늦고, 주기는 같다(지연 + 오름 + 내림 + 꼬리 = PERIOD_MS).
-      const rise = (PERIOD_MS - STEP_MS * (DOTS.length - 1)) / 2;
+      value.setValue(low);
       return Animated.loop(
         Animated.sequence([
-          Animated.delay(index * STEP_MS),
+          Animated.delay(index * step),
           Animated.timing(value, {
             toValue: 1,
             duration: rise,
-            easing: Easing.inOut(Easing.ease),
+            easing: human ? Easing.out(Easing.sin) : Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
           Animated.timing(value, {
-            toValue: LOW,
+            toValue: low,
             duration: rise,
-            easing: Easing.inOut(Easing.ease),
+            easing: human ? Easing.in(Easing.sin) : Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
-          Animated.delay((DOTS.length - 1 - index) * STEP_MS),
+          Animated.delay(period - 2 * rise - index * step),
         ]),
       );
     });
     loops.forEach(loop => loop.start());
     return () => loops.forEach(loop => loop.stop());
-  }, [still, values]);
+  }, [still, values, human, low]);
   return (
     <View
       accessibilityElementsHidden
@@ -92,7 +90,7 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     row: {flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'center'},
     dot: {width: DOT, height: DOT, borderRadius: radius.pill, backgroundColor: color.agent},
-    dotHuman: {backgroundColor: color.textMuted},
+    dotHuman: {width: CONV.typingDot, height: CONV.typingDot, backgroundColor: color.textMuted},
     rowLarge: {gap: ASK_LAYER.waitDotGap},
     dotLarge: {width: ASK_LAYER.waitDot, height: ASK_LAYER.waitDot, backgroundColor: color.textMuted},
   });
