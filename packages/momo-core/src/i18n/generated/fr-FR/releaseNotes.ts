@@ -1506,7 +1506,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantChanged": [
     {
       "type": 0,
-      "value": "Faites venir Muse ou Dots de ChatGPT dans vos canaux. Chacun porte le nom de son propriétaire, et vous choisissez entre « Toute l’équipe » et « Moi seulement »."
+      "value": "Faites venir Muse ou Dots de ChatGPT dans vos canaux. Donnez-leur un surnom, leur visage reste le même, et choisissez entre « Toute l’équipe » et « Moi seulement »."
     }
   ],
   "releaseNotes.v0155.bringAssistantTitle": [

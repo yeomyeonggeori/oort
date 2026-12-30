@@ -256,7 +256,7 @@
   "releaseNotes.v0155.talkTopChanged": "与人的对话顶部保留对方的头像和名字，旁边显示代表智能体的头像和总数。如果还没有智能体，点 ＋ 就能立刻呼叫。",
   "releaseNotes.v0155.talkTopTryIt": "在与人的对话顶部，点智能体头像或 ＋ 试试。",
   "releaseNotes.v0155.bringAssistantTitle": "把常用的助手直接带进对话",
-  "releaseNotes.v0155.bringAssistantChanged": "可以把 Muse 或 ChatGPT 的 Dots 带进频道。多人带来也会按主人名字区分，还能选“全队”还是“仅自己”可以呼叫。",
+  "releaseNotes.v0155.bringAssistantChanged": "可以把 Muse 或 ChatGPT 的 Dots 带进频道。起了昵称头像也不变，还能选“全队”还是“仅自己”可以呼叫。",
   "releaseNotes.v0155.bringAssistantTryIt": "如果你是管理员，点频道右上角的人数，在“添加成员”里选“智能体”试试。需要服务器开启。",
   "releaseNotes.v0155.askByVoiceTitle": "在手机上用说话向 cometto 提问",
   "releaseNotes.v0155.askByVoiceChanged": "提问面板更小了，点麦克风说话会在设备本地转成文字。看过内容后由你自己点发送。",
