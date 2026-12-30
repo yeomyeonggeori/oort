@@ -2609,7 +2609,7 @@ async fn product_is_a_closed_choice_and_a_copy_keeps_or_replaces_it() {
         .await
         .get("product")
         .is_none());
-    for bad in [json!("hermes"), json!("Muse"), json!(true), Value::Null] {
+    for bad in [json!("claude"), json!("Muse"), json!(true), Value::Null] {
         let body = json!({"displayName":"뮤즈", "handle":"badchoice", "product":bad});
         let (status, _, answer) = w.create(&w.admin, w.channel, body).await;
         assert_eq!(status, 400, "{answer}");
@@ -2630,6 +2630,7 @@ async fn product_is_a_closed_choice_and_a_copy_keeps_or_replaces_it() {
     for (body, expected) in [
         (Some(json!({"product":"grokbot"})), "grokbot"),
         (None, "grokbot"),
+        (Some(json!({"product":"hermes"})), "hermes"),
         (Some(json!({"product":"pickle"})), "pickle"),
     ] {
         let path = format!("/agent-invites/{id}/renew");

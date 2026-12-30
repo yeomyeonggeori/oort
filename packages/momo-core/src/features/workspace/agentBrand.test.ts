@@ -21,7 +21,7 @@ describe("verifiedAgentBrand", () => {
     expect(verifiedAgentBrand(agent({ product: "unknown" }))).toBeNull();
   });
 
-  it.each(["muse", "dots", "grokbot", "pickle"])("별칭을 지어도 %s 얼굴이고 사진이 먼저다", (product) => {
+  it.each(["muse", "dots", "grokbot", "pickle", "hermes"])("별칭을 지어도 %s 얼굴이고 사진이 먼저다", (product) => {
     const alias = agent({ displayName: "쥬쥬", product });
     expect(agentBrandFace(alias, avatarIdentity(alias))).toBe(product);
     const photo = agent({ ...alias, avatarUrl: "/v1/workspaces/w/members/a1/avatar/content?v=1" });

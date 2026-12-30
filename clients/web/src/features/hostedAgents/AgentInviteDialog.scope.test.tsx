@@ -113,7 +113,7 @@ const makeWorkspace = (
   subscriptionAgentsEnabled: false,
   agentInvitesEnabled: true,
   ...(classifications !== undefined
-    ? { agentInviteClassifications: classifications, hostedAgentProducts: ["muse", "dots", "grokbot", "pickle"] as const satisfies WorkspaceIdentity["hostedAgentProducts"] }
+    ? { agentInviteClassifications: classifications, hostedAgentProducts: ["muse", "dots", "grokbot", "pickle", "hermes"] as const satisfies WorkspaceIdentity["hostedAgentProducts"] }
     : {}),
 });
 
@@ -250,7 +250,7 @@ const openScopeMenu = async () => {
 };
 
 it.each([
-  ["muse", "muse"], ["grok", "grokbot"], ["dots", "dots"], ["pickle", "pickle"],
+  ["muse", "muse"], ["grok", "grokbot"], ["dots", "dots"], ["pickle", "pickle"], ["hermes", "hermes"],
 ] as const)("고른 %s의 그림과 제품을 새로 복사할 때까지 유지한다", async (kind, product) => {
   server.create.mockResolvedValue(okInvite({ status: "expired" }));
   await mountInvite({ launch: { mode: "new", kind, channel: { id: CH, name: "일반" } } });

@@ -36,7 +36,7 @@
 
     AssistantProduct:
       type: string
-      enum: [muse, dots, grokbot, pickle]
+      enum: [muse, dots, grokbot, pickle, hermes]
       description: >
         Product selected by a person for the agent's face only (ADR-0193 D28).
         Independent of names, permissions and wake decisions.

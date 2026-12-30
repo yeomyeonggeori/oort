@@ -186,7 +186,7 @@ function Body({ onClose, onCredential, opener, resume, check, onRecheck, recheck
   const [pasted, setPasted] = useState(resume !== null && dots === null);
   const [connection, setConnection] = useState(resume);
 
-  const sentProduct = useSendableProduct(dots !== null ? "dots" : undefined);
+  const sentProduct = useSendableProduct(dots !== null ? ("dots" as const) : undefined);
   const scopeChoice = useInviteScopeChoice(dots !== null && connection === null);
   const activeScope: AgentInviteClassification =
     scopeChoice.visible && scopeChoice.personalEnabled && scope === "personal" ? "personal" : "team";

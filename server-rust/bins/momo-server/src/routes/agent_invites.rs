@@ -578,7 +578,7 @@ fn classification_of(invite: &AgentInvite) -> momo_agent::AgentClassification {
 
 /// The products a person can pick for the face (ADR-0193 D28). Told to the app (`workspace.hostedAgentProducts`):
 /// a server without the key refuses the field, so an app sends it only where the server names it.
-pub const PRODUCTS: [&str; 4] = ["muse", "dots", "grokbot", "pickle"];
+pub const PRODUCTS: [&str; 5] = ["muse", "dots", "grokbot", "pickle", "hermes"];
 
 // Only the invite maker's selection can set the face.
 fn parse_product(value: Option<&Value>) -> Result<Option<&'static str>, InviteRefusal> {

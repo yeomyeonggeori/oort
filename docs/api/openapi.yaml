@@ -40972,7 +40972,7 @@ components:
 
     AssistantProduct:
       type: string
-      enum: [muse, dots, grokbot, pickle]
+      enum: [muse, dots, grokbot, pickle, hermes]
       description: >
         Product selected by a person for the agent's face only (ADR-0193 D28).
         Independent of names, permissions and wake decisions.
@@ -42141,7 +42141,7 @@ components:
             Omitted on older servers. Never retry a rejected personal request as team.
         hostedAgentProducts:
           type: array
-          items: {type: string, enum: [muse, dots, grokbot, pickle]}
+          items: {type: string, enum: [muse, dots, grokbot, pickle, hermes]}
           uniqueItems: true
           description: >
             ADR-0193 D28 (#8092). The values `product` takes when a person invites or connects an outside

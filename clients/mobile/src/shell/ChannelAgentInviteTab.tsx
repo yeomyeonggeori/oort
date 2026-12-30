@@ -387,7 +387,7 @@ function PersonalAgentCard({
       style={[styles.cardRow, !isFirst && styles.cardDivider]}
       testID={`quick-add-personal-card-${row.agent.handle}`}>
       <AgentBrandTile
-        verifiedBrandBadge={null}
+        verifiedBrandBadge={row.agent.product}
         testID={`quick-add-logo-${row.agent.handle}`}
       />
       <View style={styles.cardBody}>

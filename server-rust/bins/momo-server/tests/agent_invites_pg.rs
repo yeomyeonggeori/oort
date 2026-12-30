@@ -1449,7 +1449,7 @@ async fn only_an_admin_of_the_channel_makes_an_invite_and_only_for_an_eligible_c
     );
     assert_eq!(
         shown["workspace"]["hostedAgentProducts"],
-        json!(["muse", "dots", "grokbot", "pickle"])
+        json!(["muse", "dots", "grokbot", "pickle", "hermes"])
     );
     assert_eq!(w.count(&agents).await, 0);
 

@@ -4939,7 +4939,7 @@ pub struct WorkspaceDto {
     pub agent_invite_classifications: Option<[&'static str; 2]>,
     /// The values `product` takes when a person invites or connects an outside agent (#8092, ADR-0193 D28). A server that
     /// does not know the field leaves the key out, and there an app does not send it.
-    pub hosted_agent_products: [&'static str; 4],
+    pub hosted_agent_products: [&'static str; 5],
     /// ADR-0238 증보 1 (#8174) — this server takes how often the app was used and went down
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.

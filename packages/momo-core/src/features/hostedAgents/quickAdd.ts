@@ -39,6 +39,7 @@ const VERIFIED_BRAND_NAME: Readonly<Record<VerifiedAgentBrandBadge, PlainMessage
   muse: "hostedAgents.quickAdd.guideMuseName",
   dots: "hostedAgents.quickAdd.guideDotsName",
   pickle: "hostedAgents.quickAdd.guidePickleName",
+  hermes: "teamAi.delegation.hermesFallbackName",
 };
 
 /**

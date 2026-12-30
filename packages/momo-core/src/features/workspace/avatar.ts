@@ -237,7 +237,7 @@ export function defaultIdentityFace(
 // 공식 표시가 서는 에이전트의 얼굴 (#8170, ADR-0193 D28 증보 2026-12-22)
 //
 // 이름 · 핸들 · 에이전트가 알린 클라이언트 이름은 읽지 않는다. 근거가 없으면 이니셜이다.
-//   product  사람이 고른 뮤즈 · 닷츠 · 그록봇 · 피클. 손님도 볼 수 있고 연결이 끊겨도 유지된다(2026-12-30, #8092).
+//   product  사람이 고른 뮤즈 · 닷츠 · 그록봇 · 피클 · Hermes. 손님도 볼 수 있고 연결이 끊겨도 유지된다(2026-12-30, #8092).
 //   hermes  같은 서버의 Hermes. 서버가 `executionPlace: same_server` + `authLocation: hermes`로 말한다(ADR-0228 D1)
 //   claude  Claude Code로 도는 개인 에이전트. 명부 `personalAgent.harness: claude_code`(보는 사람과 무관하게 같다)
 //
@@ -245,7 +245,7 @@ export function defaultIdentityFace(
 // 차례: 사람이 올린 사진(받는 중 포함) → 기본 신원(코메토) → 공식 표시 → 이니셜.
 // =============================================================================
 
-export type AgentBrand = "hermes" | "claude" | VerifiedAgentBrandBadge;
+export type AgentBrand = "claude" | VerifiedAgentBrandBadge;
 
 /** 서버가 확인해 준 사실로 이 에이전트가 무엇인지. 모르면 `null`. */
 export function verifiedAgentBrand(member: RosterMember | null | undefined): AgentBrand | null {

@@ -55,7 +55,7 @@ export function useInviteScopeChoice(enabled: boolean): AgentInviteScopeChoice {
 }
 
 /** 고른 제품 가운데 이 서버가 받는 것만 요청에 싣는다(ADR-0193 D28). 칸을 모르는 옛 서버는 초대를 통째로 거절한다. */
-export function useSendableProduct(product: VerifiedAgentBrandBadge | undefined): VerifiedAgentBrandBadge | undefined {
+export function useSendableProduct<P extends VerifiedAgentBrandBadge>(product: P | undefined): P | undefined {
   const { workspaceId } = useSession();
   const known = useGuardedCachedQuery({ ...hostedWorkspaceQuery(workspaceId), enabled: product !== undefined }).data?.hostedAgentProducts;
   return product !== undefined && known?.includes(product) ? product : undefined;

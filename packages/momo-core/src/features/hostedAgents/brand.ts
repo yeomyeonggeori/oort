@@ -3,6 +3,7 @@ export const VERIFIED_AGENT_BRAND_BADGES = [
   "muse",
   "dots",
   "pickle",
+  "hermes",
 ] as const;
 export type VerifiedAgentBrandBadge = (typeof VERIFIED_AGENT_BRAND_BADGES)[number];
 

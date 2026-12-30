@@ -6,7 +6,7 @@ SET LOCAL lock_timeout = '5s';
 ALTER TABLE hosted_agent_connection
   ADD COLUMN product text NULL
     CONSTRAINT hosted_agent_connection_product_ck
-    CHECK (product IN ('muse', 'dots', 'grokbot', 'pickle'));
+    CHECK (product IN ('muse', 'dots', 'grokbot', 'pickle', 'hermes'));
 
 COMMENT ON COLUMN hosted_agent_connection.product IS
   'ADR-0193 D28 #8092: 초대·연결한 사람이 고른 제품. 명부 얼굴에만 쓴다.';

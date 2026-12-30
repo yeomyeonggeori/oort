@@ -519,7 +519,7 @@ function PersonalAgentCard({
       data-agent-id={row.agent.id}
     >
       <AgentBrandTile
-        verifiedBrandBadge={null}
+        verifiedBrandBadge={row.agent.product}
         size="md"
         testId={`quick-add-logo-${row.agent.handle}`}
       />
