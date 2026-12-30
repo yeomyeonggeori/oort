@@ -27,6 +27,7 @@ import { subscribeAccountErased } from "@/lib/session";
 import { useGuardedInfiniteQuery } from "@/lib/useGuardedCachedQuery";
 import { railSaid } from "@momo/core/features/agents/activityRail";
 import { requestCardTitle } from "@momo/core/features/agents/requestCard";
+import { onlyAskAfter } from "@momo/core/features/agents/onlyAskAfter";
 import { isOpenRunPhase, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
 import { isUncollected } from "@momo/core/features/agents/runWaiting";
 import { turnStaleSentence } from "@momo/core/features/agents/turnCopy";
@@ -183,7 +184,7 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
   const shown = active ?? receipt;
   const doing = shown ? <AgentDmWork key={shown.id} run={shown} stopped={receipt?.id === shown.id} onStopped={() => setReceipt(shown)} peer={peer} messages={messages}
     directory={directory} now={nowMs} live={live} compact={!side.open} />
-    : busy && turn?.runId ? <SignalWork turn={turn} runId={turn.runId} now={nowMs} /> : null;
+    : busy && turn?.runId ? <SignalWork turn={turn} runId={turn.runId} now={nowMs} messages={messages} /> : null;
   const face = wearsCometto(peer)
     ? <DmCometto side={side.open} settle={!readingUp && !side.occupied} state={!live ? "still" : mine.length ? "ask" : busy ? "work" : done ? "done" : status ? "wait" : "rest"} />
     : <MemberAvatar member={peer} size={side.open ? "xl" : "pair"} className={side.open ? "dm-side-face" : undefined} />;
@@ -309,9 +310,11 @@ function WorkRow({ runId, memberId, channelId, startedAtMs, ms, icon: Icon, titl
 }
 
 /** 실시간 신호뿐인 짧은 실행. 원장이 없으면 단계나 요청자 권한을 추측하지 않는다. */
-function SignalWork({ turn, runId, now }: { turn: AgentWorkingSignal; runId: string; now: number }) {
+function SignalWork({ turn, runId, now, messages }: { turn: AgentWorkingSignal; runId: string; now: number; messages: Messages }) {
   const t = useFormatMessage();
-  const title = turn.headlines.at(0)?.trim() || t("chat.agentDm.details");
+  const hiddenText = useHiddenText();
+  const ask = onlyAskAfter(messages, turn.memberId);
+  const title = turn.headlines.at(0)?.trim() || (ask && requestCardTitle(hiddenText(ask.id, ask.body))) || t("chat.agentDm.details");
   return <section className="dm-group">
     <h3>{t("chat.agentDm.doing")}</h3>
     <ul><WorkRow runId={runId} memberId={turn.memberId} channelId={turn.channelId} startedAtMs={turn.startedAtMs}

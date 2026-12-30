@@ -100,13 +100,13 @@ const ask = (message = card, id = ASK) => ({
   approvalId: id, agentMemberId: HELPER, channelId: DM, mine: true, runId: RUN, messageId: message.id, question: message.body,
 }) as ChannelAsk;
 let width: number;
-type Options = { occupied?: boolean; account?: string; live?: boolean; up?: boolean; external?: boolean; replied?: boolean };
-function Place({ account = ME, occupied = false, live = true, up = false, external, replied }: Options) {
+type Options = { occupied?: boolean; account?: string; live?: boolean; up?: boolean; external?: boolean; replied?: boolean; asked?: boolean };
+function Place({ account = ME, occupied = false, live = true, up = false, external, replied, asked }: Options) {
   const region = useRef<HTMLDivElement>(null);
   const side = useAgentDmSide(region, account, occupied);
   return <div className="app-shell"><main><div ref={region}>
     <AgentDm key={account} peer={{ ...roster[1]!, defaultIdentity: external ? undefined : true }} directory={directory} channelId={DM}
-      messages={replied ? [mine, reply] : [mine, card, other]} live={live} side={side} name={NAME} profile={<h1>{NAME}</h1>} readingUp={up} />
+      messages={asked ? [mine] : replied ? [mine, reply] : [mine, card, other]} live={live} side={side} name={NAME} profile={<h1>{NAME}</h1>} readingUp={up} />
   </div></main></div>;
 }
 
@@ -182,8 +182,11 @@ describe("에이전트 한 명과의 대화", () => {
     act(() => markAgentWorking({ source: "run", state: "working", channelId: DM, memberId: HELPER, runId: RUN,
       startedAtMs: T0, lastActivityAtMs: T0, headlines: [] }));
     expect(stage()).toBe("work");
-    expect(find(".dm-work-row")).toBeTruthy();
+    expect(find(".dm-work-row")?.textContent).toContain(say("chat.agentDm.details"));
     expect(find(".dm-trail")).toBeNull();
+    change({ asked: true });
+    expect(find(".dm-work-row")?.textContent).toContain(mine.body);
+    change({});
     act(() => clearAgentWorking(DM, HELPER));
     expect(stage()).toBe("rest");
     change({ replied: true, up: true });

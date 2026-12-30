@@ -2301,9 +2301,9 @@
   --band-glass: color-mix(in srgb, var(--on-band) 0%, var(--surface));
 }
 
+.dm-place,
 .settings-nav,
 .sidebar-drawer,
-.dm-place,
 .app-shell:not([data-sidebar-collapsed]) > .app-titlebar,
 .app-shell[data-desktop-shell] > .app-titlebar {
   --ink: var(--on-band, var(--ink-base));
