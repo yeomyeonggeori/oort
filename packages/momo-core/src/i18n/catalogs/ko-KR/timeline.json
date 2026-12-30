@@ -157,6 +157,8 @@
   "timeline.quote.emptyBody": "내용 없는 메시지",
   "timeline.quote.unresolved": "인용한 메시지가 이 화면에 없어요",
   "timeline.requestBundle.moreValues": "외 {count}건",
+  "timeline.requestBundle.approvedBy": "{name} 승인",
+  "timeline.requestBundle.ask": "{action}, 승인할까요?",
   "timeline.requestBundle.openDecision": "열어서 결정",
   "timeline.teamAiDelegate.failed": "보내지 못했어요. 연결을 확인하고 다시 눌러 주세요.",
   "timeline.thread.close": "스레드 닫기",

@@ -227,6 +227,9 @@ export interface FeedItem {
   reason: string;
   /** Agent rows: the human accountable for the agent (ADR-0131). */
   managedBy?: string;
+  /** 공개 행동 이름과 실제 부탁한 사람. 기존 predicate를 쓰는 표면은 그대로 둔다. */
+  approvalAction?: string;
+  onBehalfOf?: string;
   /** 에이전트를 대화에 부르는 요청(`agentCallItem`, #8126): 어느 대화인지, 물음, 무엇을 보게 되는지. */
   agentCall?: { place: string; question: string; scope: string };
   /** 신고한 글의 줄이다(ADR-0241 D5). 이름 · 얼굴 · 글은 화면이 이미 비웠다. */
@@ -460,6 +463,7 @@ export function approvalItem(
     pending &&
     approval.expiresAtMs !== undefined &&
     approval.expiresAtMs <= nowMs;
+  const approvalAction = approvalActionLabel(formatMessage, approval.actionType, approval.toolName, approval.workspaceActionId);
   return {
     key: `approval:${approval.id}`,
     kind: "approval",
@@ -483,14 +487,9 @@ export function approvalItem(
     actor: actorToken(actor),
     actorMemberId: approval.requestedBy,
     actorIsAgent: actor.isAgent,
-    predicate: formatMessage("inbox.feedApproval.predicate", {
-      action: approvalActionLabel(
-        formatMessage,
-        approval.actionType,
-        approval.toolName,
-        approval.workspaceActionId
-      ),
-    }),
+    approvalAction,
+    ...(approval.onBehalfOf ? { onBehalfOf: approval.onBehalfOf } : {}),
+    predicate: formatMessage("inbox.feedApproval.predicate", { action: approvalAction }),
     detail: approval.decisionReason ?? undefined,
     outcome: !known || state === "approval" ? null : formatMessage(unheard ? "inbox.row.decisionApproved" : APPROVAL_OUTCOME_KEYS[state]),
     outcomeTone:

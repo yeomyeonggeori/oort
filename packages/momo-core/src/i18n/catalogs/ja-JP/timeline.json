@@ -205,6 +205,8 @@
   "timeline.approval.approve": "承認",
   "timeline.approval.reject": "拒否",
   "timeline.approval.sending": "送信中",
+  "timeline.requestBundle.approvedBy": "{name} が承認",
+  "timeline.requestBundle.ask": "「{action}」を承認しますか？",
   "timeline.requestBundle.openDecision": "開いて決定",
   "timeline.requestBundle.waitingNamed": "{name}さんの承認を待っています",
   "timeline.requestBundle.waitingAdmin": "管理者の承認を待っています",

@@ -472,6 +472,7 @@ function OpenMessageRow({
   onEntranceConsumed,
   sendArriveKey,
   runStatus,
+  onExpandAsk,
   standingCards,
   showThought = false,
   railSpeaks = false,
@@ -610,6 +611,7 @@ function OpenMessageRow({
    * 칩과 예외 줄이 예전대로 말한다.
    */
   standingCards?: ReadonlySet<string>;
+  onExpandAsk?: () => void;
   /** 요청 스레드 또는 답이 대화에 바로 서는 곳(`dmAnswersInTalk`)에서만 생각 줄을 세워요. */
   showThought?: boolean;
   /**
@@ -1656,6 +1658,8 @@ function OpenMessageRow({
         ) : (
           card && (
             <AgentCard
+              onExpandAsk={onExpandAsk}
+              askFace={author && <Avatar member={author} testId="ask-face" />}
               viewerMemberId={actions?.myMemberId ?? viewerMemberId}
               card={card}
               expressionProps={message.props}

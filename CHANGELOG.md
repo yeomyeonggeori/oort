@@ -12,6 +12,8 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 ## [Unreleased]
 
 ### Changed
+
+- 웹과 맥에서 허락을 묻는 카드에 값과 상태가 함께 보이고, 인박스에서는 첫 부탁만 펼쳐져요. 정한 결과는 그 자리에 남아요. (#8126)
 - Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
 
 ## [0.1.55] - 2026-12-30

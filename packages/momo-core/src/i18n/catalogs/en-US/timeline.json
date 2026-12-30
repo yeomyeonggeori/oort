@@ -157,6 +157,8 @@
   "timeline.quote.emptyBody": "Message with no content",
   "timeline.quote.unresolved": "The quoted message isn't on this screen",
   "timeline.requestBundle.moreValues": "{count} more",
+  "timeline.requestBundle.approvedBy": "Approved by {name}",
+  "timeline.requestBundle.ask": "Approve this action? {action}",
   "timeline.requestBundle.openDecision": "Open to decide",
   "timeline.teamAiDelegate.failed": "Couldn't send. Check your connection and try again.",
   "timeline.thread.close": "Close thread",

@@ -127,8 +127,19 @@ describe("요청에서 결정 무대로 연결", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("decision_mode 없는 서버: 카드의 인라인 승인·거부는 남고 승인 필요 칩이 그 run의 대기 카드만 열어요", async () => {
-    const fallback = mount({ card: approval() });
+  it.each([undefined, false])("되돌릴 수 있음이 확인되지 않으면(%s) inline도 열어서 결정한다", async reversible => {
+    mount({ card: approval("inline", { is_reversible: reversible }) });
+    const card = within(originalCard());
+    expect(card.queryByTestId("approval-approve")).toBeNull();
+    expect(card.queryByTestId("approval-reject")).toBeNull();
+    expect(card.queryByText("되돌릴 수 없음") !== null).toBe(reversible === false);
+    await click(card.getByRole("button", { name: "열어서 결정" }));
+    expect(stage()).toBeTruthy();
+    expect(api.authedResponse).not.toHaveBeenCalled();
+  });
+
+  it("되돌릴 수 있고 decision_mode 없는 서버: 카드의 인라인 승인·거부는 남고 승인 필요 칩이 그 run의 대기 카드만 열어요", async () => {
+    const fallback = mount({ card: approval(undefined, { is_reversible: true }) });
     expect(within(originalCard()).getByRole("button", { name: /승인$/ })).toBeTruthy();
     expect(within(originalCard()).getByRole("button", { name: /거부$/ })).toBeTruthy();
     expect(within(originalCard()).queryByRole("button", { name: "열어서 결정" })).toBeNull();
@@ -183,7 +194,7 @@ describe("요청에서 결정 무대로 연결", () => {
   });
 
   it.each(["inline", "open"] as const)("%s: 무대 승인 한 번이 기존 결정 경로와 원래 카드의 같은 영수증으로 돌아와요", async (mode) => {
-    mount({ card: approval(mode) });
+    mount({ card: approval(mode, { is_reversible: true }) });
     if (mode === "inline") {
       expect(within(originalCard()).getAllByRole("button").filter((node) => ["승인", "거부"].includes(node.textContent!))).toHaveLength(2);
       await click(screen.getByTestId("trigger-chip"));

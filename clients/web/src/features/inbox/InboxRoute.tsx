@@ -35,7 +35,8 @@ import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecis
 import { SurfaceUnavailableSection } from "@/features/capabilities/SurfaceUnavailable";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { decisionNote, receiptSaidInPane, settledStatusLine, type DecisionNote } from "./approvalsPanel";
-import { useSettledApproval } from "@/features/timeline/settledApprovals";
+import { useSettledApproval, settledApprovalFor } from "@/features/timeline/settledApprovals";
+import { timeLabel } from "@/features/timeline/timeLabel";
 import {
   filterMailbox,
   mailboxCounts,
@@ -78,6 +79,9 @@ import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/
 import { useWorkConfirmations } from "./useWorkConfirmations";
 import { useWorkConfirmMoves } from "./workConfirmMoves";
 import { WorkConfirmSection } from "./WorkConfirmSection";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { currentAccountKey } from "@/app/queryClient";
+import { InboxAskStack } from "./InboxAskStack";
 import { MailboxList, type ArrivalRow } from "./MailboxList";
 import { InboxDetail } from "./InboxDetail";
 import {
@@ -210,6 +214,32 @@ function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
   return narrow;
 }
 
+// 대기 원장은 이력을 주지 않는다. 이 기기에서 받은 결과와 자리만 기억한다.
+// 채널·사람·질문·일회용 값은 저장하지 않고, 다시 와도 결정 컨트롤을 복원하지 않는다.
+export type RecordLine = { key: string; text: string; position: number; time?: string };
+function useAskHistory(scope: string) {
+  const client = useQueryClient();
+  const account = currentAccountKey();
+  const key = ["inbox-decisions", account, scope];
+  const visit = useMemo(() => ({ account, scope, keys: new Set<string>() }), [account, scope]).keys;
+  const { data: history = [] } = useQuery<RecordLine[]>({
+    queryKey: key, queryFn: skipToken, gcTime: Infinity,
+  });
+  const remember = (line: RecordLine) => {
+    if (currentAccountKey() !== account) return;
+    // 이미 처리한 앞줄이 원장에서 빠진 뒤에도 그 자리를 세고, 늦게 빠지는 줄은 두 번 세지 않는다.
+    for (const previous of history.filter(row => visit.has(row.key)).sort((a, b) => a.position - b.position)) {
+      if (previous.position <= line.position) line.position += 1;
+    }
+    visit.add(line.key);
+    client.setQueryData<RecordLine[]>(key, (old = []) => [line, ...old.filter(row => row.key !== line.key)].slice(0, 200));
+
+  };
+  return { history, visit, remember };
+}
+
+export type AskHistory = ReturnType<typeof useAskHistory>;
+
 export function InboxRoute() {
   const { session } = useSession();
   const navigate = useNavigate();
@@ -260,6 +290,7 @@ export function InboxRoute() {
   const offline = useOffline();
   const [confirmingAll, setConfirmingAll] = useState(false);
   const seatScope = `${session.member.workspaceId}|${session.member.id}`;
+  const records = useAskHistory(seatScope);
   const currentSeatScope = useRef(seatScope);
   currentSeatScope.current = seatScope;
   const [receipt, setNote] = useState<(DecisionNote & { seatScope?: string }) | null>(null);
@@ -340,16 +371,18 @@ export function InboxRoute() {
     selected !== null &&
     live === null &&
     (offline || mailbox.channelsAccessVerified === false);
-  const selectedGone = approvalGone || selectedSuppressed || (selected?.key.startsWith("seat:") === true && !live);
+  const selectedGone = approvalGone || selectedSuppressed || (selected?.key.startsWith("seat:") === true &&
+    (!live || records.history.some(row => row.key === selected.key)));
   const active: MailboxEntry | null =
     selectedGone || selectedUnverified ? null : (live ?? selected);
 
-  // 결정 영수증이 눈에 보이는 자리는 하나다(#5174 L5). 상세 패널이 같은 승인의 같은 문장을 컨트롤 자리에서 이미 말하는
-  // 동안 배너 노드는 눈에서만 물러나고(낭독은 이 노드가 한 번 맡는다), 패널이 닫히면 같은 노드가 눈에 보이게 올라온다.
+  // 상세 패널이나 결과 줄이 이미 말하는 결정은 배너가 낭독만 맡는다(#5174 L5).
   const activeSeat = seats?.find(row => active?.key === `seat:${row.seatRequestId}`);
   const paneApprovalId = active?.task?.approvalId;
   const paneReceipt = useSettledApproval(paneApprovalId);
-  const bannerYields = receiptSaidInPane(note, {
+  const recorded = note?.approvalId && records.history.some(row => row.key === `approval:${note.approvalId}`)
+    ? settledApprovalFor(note.approvalId) : null;
+  const bannerYields = (recorded && note?.text === settledStatusLine(recorded.status, formatMessage)) || receiptSaidInPane(note, {
     approvalId: paneApprovalId,
     line: paneReceipt === null ? null : settledStatusLine(paneReceipt.status, formatMessage),
   });
@@ -377,6 +410,19 @@ export function InboxRoute() {
           : b.atMs - a.atMs
     );
   }, [entries, mailFilter, selected, active, selectedGone, selectedUnverified]);
+
+  const asks = shown.filter(row => row.kind === "task");
+  const letters = shown.filter(row => row.kind !== "task");
+  const visibleRecords = records.history;
+  const hasAsks = mailboxFilterHasTasks(filter) && (asks.length > 0 || visibleRecords.length > 0);
+  const rememberResult = (entry: MailboxEntry, text: string, at?: number) => {
+    const position = asks.filter(row => !records.history.some(line => line.key === row.key))
+      .findIndex(row => row.key === entry.key);
+    records.remember({
+      key: entry.key, text: entry.task?.approvalAction && !entry.hidden ? [text, entry.task.approvalAction].join(" · ") : text, position: Math.max(0, position),
+      ...(at !== undefined ? { time: timeLabel(at) } : {}),
+    });
+  };
 
   useEffect(() => {
     setNote(null);
@@ -429,6 +475,9 @@ export function InboxRoute() {
       };
       setReadError(null);
       setSelected(entry);
+      if (entry.kind === "task") requestAnimationFrame(() => {
+        routeRef.current?.querySelector<HTMLElement>('[data-testid="inbox-detail"]')?.focus();
+      });
       // 열어서 읽는 것이 읽음이다. 처리할 일은 결정이 닫는다.
       if (entry.unread && entry.kind !== "task" && !offline) {
         talkReadSent.current = `${entry.key}:${entry.seq}`;
@@ -477,13 +526,19 @@ export function InboxRoute() {
     void markRead(live, "arrival_flush").catch(() => undefined);
   }, [arrivedSeq, live, markRead]);
 
-  const onDecided = useCallback(
-    (outcome: DecisionOutcome, approvalId: string) => {
-      setNote({ ...decisionNote(outcome, formatMessage), approvalId });
-      invalidateApprovals();
-    },
-    [formatMessage, invalidateApprovals]
-  );
+  const onDecided = (outcome: DecisionOutcome, approvalId: string) => {
+    const row = asks.find(item => item.task?.approvalId === approvalId);
+    const line = outcome.status && settledStatusLine(outcome.status, formatMessage);
+    if (row && line) {
+      const result = outcome.status === "approved" ? formatMessage("inbox.row.decisionApproved")
+        : outcome.status === "rejected" ? formatMessage("inbox.row.decisionRejected")
+        : outcome.status === "expired" ? formatMessage("inbox.row.decisionExpired")
+        : formatMessage("inbox.row.decisionCancelled");
+      rememberResult(row, result, outcome.decidedAtMs);
+    }
+    setNote({ ...decisionNote(outcome, formatMessage), approvalId });
+    invalidateApprovals();
+  };
 
   // 초대를 받고 들어온 에이전트(#8079, 시안 A). 메시지가 아니라 알림이라 투영과 따로 읽고, 종류를 가르지 않는 두 탭에만 선다.
   const arrivals = useAgentArrivals();
@@ -727,7 +782,7 @@ export function InboxRoute() {
   // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
   const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
   const hasVisibleItems =
-    shown.length > 0 ||
+    hasAsks || shown.length > 0 ||
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
@@ -997,9 +1052,14 @@ export function InboxRoute() {
                           onResumeAutomation={handleResumeSignalAutomation}
                         />
                       )}
-                      {(shown.length > 0 || arrivalRows.length > 0) && (
+                      {hasAsks && (
+                        <InboxAskStack key={seatScope} entries={asks} records={{ ...records, history: visibleRecords }} seats={seats}
+                          active={active?.key} directory={context.directory} viewer={session.member.id}
+                          offline={offline} select={select} close={() => setSelected(null)} onDecided={onDecided} />
+                      )}
+                      {(letters.length > 0 || arrivalRows.length > 0) && (
                         <MailboxList
-                          entries={shown}
+                          entries={letters}
                           arrivals={arrivalRows}
                           selectedKey={active?.key ?? null}
                           onSelect={select}
@@ -1074,6 +1134,7 @@ export function InboxRoute() {
               seatUnavailable={confirmations.isError}
               onSeatResult={result => {
                 if (currentSeatScope.current !== seatScope) return false;
+                if (result.tone === "neutral") rememberResult(active, result.text);
                 setNote({ ...result, seatScope });
                 return true;
               }}

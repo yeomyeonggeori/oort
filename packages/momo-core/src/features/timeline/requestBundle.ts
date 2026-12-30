@@ -405,6 +405,12 @@ export interface RequestBundleModel {
   icon: string;
   tone: RequestBundleTone;
   headline: string;
+  /** 이름과 물음을 나눠 그리는 표면도 같은 공개 문장을 쓴다. */
+  proposer?: string;
+  intent?: string;
+  decider?: string;
+  summary?: string;
+  isReversible?: boolean;
   sentence: string;
   valueChips: RequestValueChip[];
   moreValues: number;
@@ -611,6 +617,11 @@ export function requestBundleModel(
     ...face,
     word: requestWord(state, formatMessage),
     headline,
+    intent,
+    ...(proposer ? { proposer } : {}),
+    ...(decider ? { decider } : {}),
+    summary: publicCopy(card.summary),
+    ...(card.isReversible !== undefined ? { isReversible: card.isReversible } : {}),
     sentence: resultLine ?? (codeKey === null ? sentences[state] : formatMessage(codeKey)),
     valueChips,
     moreValues: Math.max(0, rows.length - shown) + omittedRows,
