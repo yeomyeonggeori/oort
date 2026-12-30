@@ -220,25 +220,25 @@ describe('DmMembersLiveSync (#8126)', () => {
   });
 
   // 되돌리면 빨개지는 줄: `DmMembersLiveSync.tsx`의 `workspaceKeys.channels(workspaceId)` 무효화를 빼면 홈 줄과 대화 머리가 옛 값에 머문다.
-  it('신호 뒤 새 목록으로 홈 목록 줄의 대표 에이전트 얼굴 + 수가 다시 열지 않고 바뀐다', async () => {
+  it('신호 뒤 새 목록으로 홈 목록 줄이 읽는 이름이 다시 열지 않고 바뀐다. 얼굴과 수는 서지 않는다', async () => {
     const state = dmWorld();
     await openHome(state);
     await waitFor(() => expect(personalSub()).toBeTruthy());
     await waitFor(() => expect(rowIds()).toContain('dm-duo'));
 
-    expect(tagCount(inRow('dm-duo'))).toBe(1);
-    expect(tagFace(inRow('dm-duo'))).toBe('배');
+    const spoken = () => String(screen.getByTestId('home-row-dm-duo', HIDDEN).props.accessibilityLabel);
+    expect(spoken()).toContain('백지안, 배송 길잡이 함께');
+    expect(tagCount(inRow('dm-duo'))).toBeNull();
 
-    // 코메토(기본 신원)가 들어왔다: 화면을 다시 열지 않고 신호만으로 얼굴과 수가 바뀐다.
+    // 코메토(기본 신원)가 들어왔다: 화면을 다시 열지 않고 신호만으로 읽는 이름이 바뀐다.
     state.rooms[0].others = [JIAN, ROUTE, COMETTO];
     await emitPersonal(dmChanged('DM-DUO'));
-    await waitFor(() => expect(tagCount(inRow('dm-duo'))).toBe(2));
-    expect(tagFace(inRow('dm-duo'))).toBe('mark');
+    await waitFor(() => expect(spoken()).toContain('백지안, 배송 길잡이, 코메토 함께'));
 
-    // 모든 에이전트가 나가면 얼굴 + 수가 사라진다.
+    // 모든 에이전트가 나가면 사람의 이름만 읽는다.
     state.rooms[0].others = [JIAN];
     await emitPersonal(dmChanged('DM-DUO'));
-    await waitFor(() => expect(tagCount(inRow('dm-duo'))).toBeNull());
+    await waitFor(() => expect(spoken()).not.toContain('함께'));
   });
 
   // 되돌리면 빨개지는 줄: `DmMembersLiveSync.tsx`의 `workspaceKeys.channels(workspaceId)` 무효화를 빼면 대화 머리가 옛 값에 머문다.

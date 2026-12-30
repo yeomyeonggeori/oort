@@ -12,6 +12,7 @@ import {
 import {
   channelLabelKind,
   channelLabelParts,
+  dmAgentNote,
   dmCompany,
   dmCounterpart,
   dmFace,
@@ -118,10 +119,10 @@ export interface SidebarRow {
    */
   avatarMemberId: string | null;
   /**
-   * 이름 뒤에 대표 얼굴과 수로 서는 에이전트들, 명단의 차례 (#8126, ADR-0217 증보 4). 같은 사람과의 대화가 둘일 때 이것이
-   * 유일한 구별이라 낭독(`accessibilityLabel`)과 이름 거르기(`searchText`)에도 들어 있다.
+   * 같은 사람과의 대화가 둘 이상일 때만 이름 뒤에 옅은 글로 서는 에이전트 이름(#8126, ADR-0217 증보 5).
+   * 낭독(`accessibilityLabel`)은 이미 `labelSpoken`이 에이전트를 말하므로 여기 값을 중복해 붙이지 않는다.
    */
-  agentIds?: readonly string[];
+  agentNote?: string;
   /** 여럿이 있는 대화의 사람 이름(수 빼고). 첫 화면 목록은 이름과 수를 따로 세운다(#8126). */
   groupNames?: string;
   /** 여럿이 있는 대화의 사람 수(나 포함, 둘 이상). */
@@ -302,6 +303,7 @@ function channelRow(
   channel: Channel,
   input: SidebarInput,
   kind: 'channel' | 'dm',
+  dmPool: readonly Channel[] = input.groups.dms,
 ): SidebarRow {
   const label = channelLabelParts(
     input.formatMessage,
@@ -315,6 +317,10 @@ function channelRow(
   const person =
     kind === 'dm' ? dmCounterpart(channel, input.directory, input.selfMemberId) : null;
   const agents = label.agents ?? [];
+  const agentNote =
+    kind === 'dm'
+      ? dmAgentNote(input.formatMessage, channel, dmPool, input.directory, input.selfMemberId)
+      : null;
   const company = kind === 'dm' && label.group !== undefined && label.group.count > 1
     ? dmCompany(channel, input.directory, input.selfMemberId)
     : null;
@@ -342,7 +348,7 @@ function channelRow(
           }).handle ?? null
         : label.handle,
     avatarMemberId: kind === 'dm' ? dmFace(channel, input.directory, input.selfMemberId)?.id ?? null : null,
-    ...(agents.length > 0 ? {agentIds: agents.map(agent => agent.id)} : {}),
+    ...(agentNote !== null ? {agentNote} : {}),
     ...(label.group !== undefined && label.group.count > 1 ? {groupNames: label.group.names, memberCount: label.group.count} : {}),
     ...(groupFaces !== null ? {groupFaceIds: groupFaces} : {}),
     isAgent: label.isAgent,
@@ -429,8 +435,16 @@ export function buildSidebarSections(input: SidebarInput): SidebarSection[] {
   const channels = input.groups.channels
     .map(channel => channelRow(channel, input, 'channel'))
     .filter(row => matches(row, needle));
-  const dmRows = input.groups.dms.map(channel => channelRow(channel, input, 'dm'));
   // 닫은 대화·나간 멤버와의 대화(#4367): 검색 중에는 거르지 않는다.
+  const visibleDmChannels =
+    needle !== ''
+      ? input.groups.dms
+      : input.groups.dms.filter(
+          channel => input.dmVerdicts?.get(idKey(channel.id))?.shown ?? true,
+        );
+  const dmRows = input.groups.dms.map(channel =>
+    channelRow(channel, input, 'dm', visibleDmChannels),
+  );
   const dms = dmRows
     .filter(
       row =>

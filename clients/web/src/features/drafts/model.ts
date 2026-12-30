@@ -1,5 +1,5 @@
 import type { LocaleService } from "@momo/core/i18n/context";
-import type { Channel, RosterMember } from "@momo/core/lib/api";
+import type { Channel } from "@momo/core/lib/api";
 import type { DraftRecord } from "@/features/chat/draftStore";
 import {
   channelLabelParts,
@@ -22,9 +22,7 @@ export interface DraftDestination {
   handle: string | null;
   kind: DraftKind;
   isAgent: boolean;
-  /** 함께 있는 에이전트들(#8126). 이름 뒤에는 대표 얼굴과 수가 선다. */
-  agents?: RosterMember[];
-  /** 그 줄을 읽는 이름(「윤서, 코메토 함께」). */
+  /** 에이전트가 든 DM의 낭독 이름(「윤서, 코메토 함께」). */
   spoken?: string;
 }
 
@@ -112,12 +110,16 @@ export function draftDestination(
   selfMemberId: string
 ): DraftDestination {
   const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId);
+  const spoken =
+    parts.agents && channel.kind === "dm"
+      ? labelSpoken(formatMessage, parts, directory)
+      : undefined;
   return {
     text: parts.text,
     handle: parts.handle,
     kind: channel.kind,
     isAgent: parts.isAgent,
-    ...(parts.agents ? { agents: parts.agents, spoken: labelSpoken(formatMessage, parts, directory) } : {}),
+    ...(spoken !== undefined ? { spoken } : {}),
   };
 }
 

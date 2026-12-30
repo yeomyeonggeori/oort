@@ -3167,15 +3167,15 @@
     block-size: 0.875rem;
   }
 }
-/* 목록은 줄의 틈 4에 1을 더한다. 대표 얼굴과 수는 한 덩어리로 남는다. */
+/* 대화 머리 단추 안의 대표 얼굴과 수(#8126 증보 5). 목록에는 서지 않는다. */
 @utility agent-tag {
   display: inline-flex;
   flex: none;
   align-items: center;
   align-self: center;
-  gap: 3px;
-  margin-inline-start: 1px;
-  font-size: var(--text-meta);
+  gap: 5px;
+  padding-inline: 5px 9px;
+  font-size: var(--text-code);
   line-height: 16px;
   font-weight: 600;
   letter-spacing: 0;
@@ -3203,12 +3203,6 @@
       position: absolute;
       inset: -8px;
     }
-  }
-  & > .agent-tag {
-    gap: 5px;
-    margin: 0;
-    padding-inline: 5px 9px;
-    font-size: var(--text-code);
   }
   & > svg {
     inline-size: 14px;
