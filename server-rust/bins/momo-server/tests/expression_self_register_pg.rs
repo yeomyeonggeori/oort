@@ -9,7 +9,8 @@
 //! ```
 //!
 //! The server runs as `momo_app` (no BYPASSRLS); fixtures are seeded as the superuser. Every test holds
-//! one global mutex (the decoder counters are process-wide) and reads counter deltas.
+//! one global mutex (the decoder counters are process-wide) and reads counter deltas. Every approving press
+//! is also held to the `canDecide` its person had just read (#8126).
 //!
 //! | test | acceptance (§19 Y7) | revert that makes it red |
 //! |---|---|---|
@@ -26,6 +27,7 @@
 //! | `a_person_uploads_while_two_agents_send_pictures_the_decoder_refuses` | #6145 중심 불변식(에이전트 둘 실패 반복 중 사람 올리기 성공률) | drop the attempt ceiling on `Pass::Check` |
 //! | `keep_allowing_works_on_a_human_triggered_run_card` | #6145 M2 · L1 · L2(사람이 부른 run 카드의 「계속 허용」, 옛 연결 위 살아 있는 승인 · 재전송 멱등) | drop `card_hosted_connection`'s `hostedConnection` arm or `keep_allowing_stands_in_tx`'s admin/switch check |
 
+mod common;
 #[path = "common/expression_children.rs"]
 mod expression_children;
 
@@ -1428,6 +1430,7 @@ async fn decide_with_id(
     if let Some(keep) = keep_allowing {
         body["keepAllowing"] = json!(keep);
     }
+    let told = common::before_press(&client(), &w.base, t.ws, jwt, approval).await;
     let response = client()
         .post(format!(
             "{}/v1/workspaces/{}/approvals/{approval}/decision",
@@ -1439,7 +1442,12 @@ async fn decide_with_id(
         .await
         .expect("decision");
     let status = response.status().as_u16();
-    (status, response.json().await.unwrap_or(Value::Null))
+    let answer = response.json().await.unwrap_or(Value::Null);
+    // 「계속 허용」 is a wish beside the yes and judged as one: whoever may decide may still be refused it.
+    if approve {
+        common::assert_as_told(approval, told, status, &answer).await;
+    }
+    (status, answer)
 }
 
 async fn approval_status(w: &World, approval: Uuid) -> String {

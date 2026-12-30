@@ -194,6 +194,10 @@ pub struct AgentInvite {
     pub invited_by_member_id: Uuid,
     pub approved_scopes: Vec<String>,
     pub is_my_assistant: bool,
+    /// Its maker's own agent, called by them alone (ADR-0162 증보 13 · 18, #8092). Not a column of the invite: it is what the
+    /// dedicated agent is (`agent.personal_external_owner_id`), so what an invite says and what every delivery path reads
+    /// cannot disagree, and a renewed invite, being for the same agent, says the same.
+    pub personal: bool,
     pub entry: String,
     pub status: AgentInviteStatus,
     pub closed_reason: Option<String>,
@@ -271,9 +275,10 @@ fn mint_code(workspace_id: Uuid) -> Result<String, sqlx::Error> {
     ))
 }
 
-/// `i` = agent_invite, `hc` = its connection.
+/// `i` = agent_invite, `hc` = its connection, `a` = its dedicated agent.
 const COLUMNS: &str = "i.id, i.workspace_id, i.connection_id, i.agent_member_id, i.channel_id, \
-    i.invited_by_member_id, i.approved_scopes, i.is_my_assistant, i.entry, i.status, i.closed_reason, \
+    i.invited_by_member_id, i.approved_scopes, i.is_my_assistant, \
+    (a.personal_external_owner_id IS NOT NULL) AS personal, i.entry, i.status, i.closed_reason, \
     (EXTRACT(EPOCH FROM i.created_at) * 1000)::bigint AS created_at_ms, \
     (EXTRACT(EPOCH FROM i.expires_at) * 1000)::bigint AS expires_at_ms, \
     (EXTRACT(EPOCH FROM i.redeemed_at) * 1000)::bigint AS redeemed_at_ms, \
@@ -285,7 +290,8 @@ const COLUMNS: &str = "i.id, i.workspace_id, i.connection_id, i.agent_member_id,
       WHEN 'redeemed' THEN hc.pairing_expires_at <= clock_timestamp() \
       ELSE false END, true) AS overdue";
 const FROM: &str = "FROM agent_invite i JOIN hosted_agent_connection hc \
-    ON hc.workspace_id = i.workspace_id AND hc.id = i.connection_id";
+    ON hc.workspace_id = i.workspace_id AND hc.id = i.connection_id \
+    JOIN agent a ON a.workspace_id = i.workspace_id AND a.member_id = i.agent_member_id";
 
 fn decode(row: &sqlx::postgres::PgRow) -> Result<AgentInvite, sqlx::Error> {
     let status: String = row.try_get("status")?;
@@ -298,6 +304,7 @@ fn decode(row: &sqlx::postgres::PgRow) -> Result<AgentInvite, sqlx::Error> {
         invited_by_member_id: row.try_get("invited_by_member_id")?,
         approved_scopes: row.try_get("approved_scopes")?,
         is_my_assistant: row.try_get("is_my_assistant")?,
+        personal: row.try_get("personal")?,
         entry: row.try_get("entry")?,
         status: AgentInviteStatus::parse(&status)
             .ok_or_else(|| sqlx::Error::Protocol("unknown agent_invite status".to_string()))?,
@@ -482,6 +489,8 @@ pub async fn get_agent_invite_in_tx(
 /// of, and the ones a notice was sent to them about. That the viewer is a workspace admin **now**
 /// is the caller's check. `only` narrows to one invite, so the list and the single read cannot
 /// disagree on who sees what.
+///
+/// An invite of somebody's own agent is seen by its maker alone, as that agent's connection is (ADR-0229 R04, #8092).
 pub async fn list_visible_agent_invites_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -494,6 +503,7 @@ pub async fn list_visible_agent_invites_in_tx(
           WHERE i.workspace_id = $1 \
             AND ($3::uuid IS NULL OR i.channel_id = $3) \
             AND ($4::uuid IS NULL OR i.id = $4) \
+            AND (a.personal_external_owner_id IS NULL OR i.invited_by_member_id = $2) \
             AND (i.invited_by_member_id = $2 \
               OR EXISTS (SELECT 1 FROM membership ms \
                           WHERE ms.workspace_id = i.workspace_id AND ms.channel_id = i.channel_id \

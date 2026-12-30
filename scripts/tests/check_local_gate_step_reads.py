@@ -89,6 +89,8 @@ UNTRACEABLE_STEP_BASELINE: frozenset[str] = frozenset(
         "public edge contract (#2124)",
         "python contract tests (openapi shape + agent seed policy)",
         "security claims lint regression (red proofs)",
+        # #8031: modules.py joins the selected package under server-rust/{bins,crates}; the step's server-rust/* pattern covers it
+        "security pack contract & red proofs (#4241)",
         "self-host day-2 contract (#2124)",
         "unsafe_code policy gate regression (red proofs)",
     }

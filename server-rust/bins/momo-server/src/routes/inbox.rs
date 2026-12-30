@@ -28,7 +28,7 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use chrono::{DateTime, SecondsFormat, Utc};
 use momo_agent::approval::{
-    count_pending_approvals_in_tx, is_active_human_member_in_tx, list_approvals_in_tx,
+    is_active_human_member_in_tx, pending_approvals_in_tx, pending_by_id_in_tx,
 };
 use momo_agent::teammate_call::{seat_decider, SeatDecider, TeammateCallValue};
 use momo_agent::{
@@ -63,6 +63,7 @@ use crate::dev_credential::DevCredential;
 use crate::dto::{ApprovalDto, MessageRefStubDto};
 use crate::error::ApiError;
 use crate::routes::approvals::approval_dto;
+use crate::routes::can_decide::decidable_in_tx;
 use crate::routes::hosted_team_quick_add::{channel_is_confidential, map_raw_read_grant};
 use crate::routes::messages::ref_stub_dto;
 use crate::routes::shared::{
@@ -74,6 +75,54 @@ use crate::AppState;
 /// Pending approvals shown on the first page (ADR-0199 D2: merged at read time,
 /// never stored). One screenful; the approvals route has the full list.
 const APPROVALS_PENDING_LIMIT: i64 = 20;
+
+/// Count after authorization. Keep only the first page of each group in deadline order.
+async fn pending_for_viewer(
+    conn: &mut PgConnection,
+    state: &AppState,
+    ws: Uuid,
+    viewer: Uuid,
+    now: DateTime<Utc>,
+    show: bool,
+) -> Result<(Vec<ApprovalDto>, i64), DbError> {
+    let limit = APPROVALS_PENDING_LIMIT as usize;
+    let cap = momo_messaging::INBOX_UNREAD_COUNT_CAP;
+    let (mut mine, mut others) = (Vec::new(), Vec::new());
+    let mut after = None;
+    let mut count = 0;
+    loop {
+        let (waiting, next) = pending_approvals_in_tx(conn, ws, viewer, after, 256).await?;
+        let ids: Vec<_> = waiting.iter().map(|a| a.id).collect();
+        let yes = decidable_in_tx(conn, state, ws, viewer, waiting, now).await?;
+        count += yes.len() as i64;
+        for id in ids {
+            let group = if yes.contains(&id) {
+                &mut mine
+            } else {
+                &mut others
+            };
+            if group.len() < limit {
+                group.push(id);
+            }
+        }
+        if count >= cap || next.is_none() {
+            break;
+        }
+        after = next;
+    }
+    let rows = if show {
+        let selected: Vec<_> = mine.iter().chain(&others).copied().take(limit).collect();
+        pending_by_id_in_tx(conn, ws, viewer, &selected)
+            .await?
+            .iter()
+            .map(|row| approval_dto(row, mine.contains(&row.id)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok((rows, count.min(cap)))
+}
+
 /// Pending personal hosted-agent seat requests shown per page of a full
 /// human session for eligible workspace admins (#7526 AI-E2, ADR-0162 증보 13 PX2).
 /// Callers pass `seatRequestsCursor` from `hostedSeatRequestsNextCursor` to read
@@ -343,7 +392,8 @@ pub struct InboxPageDto {
     /// requests are not collected on this response.
     pub hosted_seat_requests_next_cursor: Option<String>,
     /// Actionable pending todo count for this full person session:
-    /// pending `approval` rows + decidable pending `hosted_seat_request` rows
+    /// the pending `approval` rows the caller may decide ([`ApprovalDto::can_decide`]; the others wait
+    /// for somebody else) + decidable pending `hosted_seat_request` rows
     /// (1 per distinct request ID; zero addition from `mentionRenotify`) + the work items waiting for the
     /// caller's own confirmation.
     /// Always `0` for developer tokens / non-full sessions.
@@ -1324,6 +1374,7 @@ pub async fn list(
     let access_layer_enabled = state.channel_access_layer_enabled;
     // ADR-0236 D10 — a full person session only, and only where projects are on.
     let with_work = is_full_person_session && state.projects_enabled;
+    let now = Utc::now();
 
     struct InboxListLoaded {
         page: momo_messaging::InboxPage,
@@ -1339,6 +1390,7 @@ pub async fn list(
         unread_notices: i64,
     }
 
+    let read_state = state.clone();
     let outcome: DbRejectable<InboxListLoaded> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -1359,34 +1411,22 @@ pub async fn list(
                     with_refs,
                 )
                 .await?;
-                let approvals_pending = if with_approvals {
-                    list_approvals_in_tx(
+                let (approvals_pending, count) = if with_approvals || is_full_person_session {
+                    pending_for_viewer(
                         conn,
+                        &read_state,
                         workspace_id,
                         member_id,
-                        "pending",
-                        APPROVALS_PENDING_LIMIT,
-                    )
-                    .await?
-                    .iter()
-                    .map(approval_dto)
-                    .collect()
-                } else {
-                    Vec::new()
-                };
-                let pending_approvals_count = if is_full_person_session {
-                    count_pending_approvals_in_tx(
-                        conn,
-                        workspace_id,
-                        member_id,
-                        momo_messaging::INBOX_UNREAD_COUNT_CAP,
+                        now,
+                        with_approvals,
                     )
                     .await?
                 } else {
-                    0
+                    (Vec::new(), 0)
                 };
+                let approvals_to_decide = if is_full_person_session { count } else { 0 };
                 let seat_requests_count_budget =
-                    momo_messaging::INBOX_UNREAD_COUNT_CAP.saturating_sub(pending_approvals_count);
+                    momo_messaging::INBOX_UNREAD_COUNT_CAP.saturating_sub(approvals_to_decide);
                 let (
                     hosted_seat_requests_pending,
                     hosted_seat_requests_next_cursor,
@@ -1422,7 +1462,7 @@ pub async fn list(
                 } else {
                     Vec::new()
                 };
-                let todo_count = pending_approvals_count
+                let todo_count = approvals_to_decide
                     .saturating_add(seat_requests_count)
                     .saturating_add(confirmations_count)
                     .min(momo_messaging::INBOX_UNREAD_COUNT_CAP);

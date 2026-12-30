@@ -17,6 +17,7 @@ pub mod team_ai_hermes;
 pub mod team_ai_hermes_exec;
 pub mod team_ai_hermes_request;
 pub mod team_ai_limits;
+pub mod team_ai_listen;
 pub mod team_ai_quiet;
 pub mod team_ai_request;
 pub mod team_ai_roles;

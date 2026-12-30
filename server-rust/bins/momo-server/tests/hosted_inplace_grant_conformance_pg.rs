@@ -440,6 +440,7 @@ async fn decide(
     approve: bool,
     client_decision_id: Uuid,
 ) -> (u16, Value) {
+    let told = common::before_press(client, base, f.workspace, jwt, approval).await;
     let response = client
         .post(format!(
             "{base}/v1/workspaces/{}/approvals/{approval}/decision",
@@ -455,7 +456,11 @@ async fn decide(
         .await
         .expect("decision responds");
     let status = response.status().as_u16();
-    (status, response.json().await.unwrap_or(Value::Null))
+    let answer = response.json().await.unwrap_or(Value::Null);
+    if approve {
+        common::assert_as_told(approval, told, status, &answer).await;
+    }
+    (status, answer)
 }
 
 async fn tool(

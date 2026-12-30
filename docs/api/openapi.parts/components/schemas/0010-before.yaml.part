@@ -3658,11 +3658,11 @@
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:
@@ -3680,8 +3680,8 @@
           type: object
           description: >
             #3591 (ADR-0198 amendment 1 D7). Present only on a personal agent: the owner's
-            connected harness turned on under an alias. `label` is the line teammates read
-            (the owner's display name + "의 개인 에이전트", decision 2). `mentionable` is
+            connected harness turned on under an alias. Only its owner sees the personal CLI
+            on the roster. `label` includes the owner's display name. `mentionable` is
             computed for the VIEWER: true only for the owner and only while on, so `@`
             autocomplete offers it to the owner alone and never to a teammate. A personal
             agent has no `hostOnline` or `brainUnavailableReason` (it runs on the owner's
@@ -6010,7 +6010,7 @@
         channelId:
           type: string
           format: uuid
-          description: The channel that invite opened. Present whenever `inviteId` is.
+          description: The arrival channel or, for personal invites, the owner DM. Present whenever `inviteId` is.
 
     TeamAgentLifecycleStatus:
       type: string
@@ -7065,8 +7065,9 @@
         doorbellLastStatus: {type: string}
         invocationScope:
           type: string
-          enum: [workspace, owner_only]
+          enum: [workspace, owner_only, owner_channels]
           description: >
+            owner_channels = a personal external connection (ADR-0162 증보 13).
             ADR-0193 D4 (#2815). owner_only = a subscription agent only its
             owner (the human who created the connection) may invoke. Reported
             by create, list and get; omitted by lifecycle transitions.
@@ -7093,11 +7094,11 @@
           description: >
             Who the server delivers a call from (mention, DM, thread reply, work request).
             `owner_only` is enforced server-side on the delivery path (ADR-0193 D4); this field
-            only reports it. Agents only.
+            only reports it. For personal external agents, everyone means at least one place is open. Check canCall per channel.
         owner:
           type: object
           description: >
-            The person whose agent this is. Present on `brain: subscription` and `brain: personal_key` agents only.
+            The person whose agent this is, including personal external connections.
             The name is the one a non-owner is already told by the D4 notice.
           required: [id, displayName]
           properties:

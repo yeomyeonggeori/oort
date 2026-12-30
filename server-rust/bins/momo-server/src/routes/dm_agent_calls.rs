@@ -10,8 +10,10 @@
 //! * **A person on a full app session who sits there.** No agent, developer-token, signed-host or push route table names
 //!   the paths, and an admin who does not sit there gets the 404 of a conversation that does not exist.
 //! * **One request at a time.** Everything is judged under the room's lock, so two presses at the same moment make one
-//!   request and both are answered with it. One whose people changed since is not waited for: it ends, and a call asks whoever
-//!   sits there now.
+//!   request and both are answered with it. One that can never be granted any more is not waited for: it ends, and a call asks
+//!   whoever sits there now.
+//! * **Nobody is asked without end.** One person makes five requests for one agent in one DM within a day, however they call.
+//!   For a day after a no they call it with a message or not at all.
 //! * **Asking again brings nothing back.** Only the person who called may, only when the newest request of that call ran
 //!   out, and the new one asks whoever sits there now. A no is a no: there is nothing to ask again after it.
 
@@ -31,10 +33,11 @@ use crate::auth::FullPersonSession;
 use crate::error::ApiError;
 use crate::routes::agent_mentions::callable_into_dm_in_tx;
 use crate::routes::dm_agents::{
-    call_off_requests_of_other_people_in_tx, dm_room_at_member_cap_in_tx, humans,
-    insert_admission_in_tx, is_admission_only, lock_pending_admission_cards_in_tx, lock_room,
-    propose_without_message_in_tx, settle_overdue_in_tx, supersede_cards_in_tx,
-    waiting_request_in_tx, AdmissionMode, NewAdmission, RaisedIn,
+    asked_enough_today_in_tx, call_off_dead_requests_in_tx, declined_today_in_tx,
+    dm_room_at_member_cap_in_tx, humans, insert_admission_in_tx, is_admission_only,
+    lock_pending_admission_cards_in_tx, lock_room, propose_without_message_in_tx,
+    settle_overdue_in_tx, supersede_cards_in_tx, waiting_request_in_tx, AdmissionMode,
+    NewAdmission, RaisedIn,
 };
 use crate::routes::messages::takes_something_new_in_tx;
 use crate::routes::shared::{
@@ -47,8 +50,12 @@ const APP_SESSION_ONLY: &str = "a person's app session is required";
 const BAD_CHANNEL: &str = "invalid channel id";
 const BAD_REQUEST_ID: &str = "invalid request id";
 const BAD_BODY: &str = "body must be {agentMemberId: uuid} and nothing else";
-/// How often one call may be asked again within a day.
+/// How often one call may be asked again within a day. Each is one of the five that a person makes a day as well.
 const AGAIN_PER_DAY: i64 = 3;
+/// The code of a call without a message, or of one that is asked again, for a day after a no.
+const REQUEST_DECLINED: &str = "dm_agent_request_declined";
+/// The code of either limit.
+const REQUEST_LIMIT: &str = "dm_agent_request_limit";
 
 /// `POST …/dm-agents`.
 #[derive(Debug, Deserialize)]
@@ -199,6 +206,19 @@ async fn call_in_tx(
     {
         return Ok(Ok(waiting_dto_in_tx(conn, caller, waiting, false).await?));
     }
+    let (ws, channel, member) = (caller.workspace_id, caller.channel_id, caller.member_id);
+    if declined_today_in_tx(conn, ws, channel, agent, member).await? {
+        return Ok(Err(conflict(
+            REQUEST_DECLINED,
+            "somebody said no to this call within the last day",
+        )));
+    }
+    if asked_enough_today_in_tx(conn, ws, channel, agent, member).await? {
+        return Ok(Err(conflict(
+            REQUEST_LIMIT,
+            "this agent was called too often today",
+        )));
+    }
     let candidate = match callable_in_tx(conn, state, caller, agent, None).await? {
         Ok(candidate) => candidate,
         Err(refused) => return Ok(Err(refused)),
@@ -279,13 +299,24 @@ async fn again_in_tx(
             "the calling message is gone",
         )));
     }
-    if asked.again_today >= AGAIN_PER_DAY {
+    if asked.again_today >= AGAIN_PER_DAY
+        || asked_enough_today_in_tx(conn, ws, channel, asked.agent, caller.member_id).await?
+    {
         return Ok(Err(conflict(
-            "dm_agent_request_limit",
+            REQUEST_LIMIT,
             "this call was asked again too often today",
         )));
     }
     let (held_run, held) = held_run_in_tx(conn, ws, asked.newest).await?;
+    // Asked again, a call without a message still is one: a no to a later one of them holds for this one too.
+    if is_admission_only(&held)
+        && declined_today_in_tx(conn, ws, channel, asked.agent, caller.member_id).await?
+    {
+        return Ok(Err(conflict(
+            REQUEST_DECLINED,
+            "somebody said no to this call within the last day",
+        )));
+    }
     let routing = momo_agent::validate_request_routing(held.get("routing"))
         .map_err(|invalid| sqlx::Error::Protocol(invalid.to_string()))?;
     let candidate = match callable_in_tx(conn, state, caller, asked.agent, routing.as_ref()).await?
@@ -345,7 +376,7 @@ async fn again_in_tx(
 /// A conversation that takes nothing new says so before anybody is missed in it: somebody who is away is not among these
 /// people, and a block must not be told from that (ADR-0241 D6).
 ///
-/// A request that was made for other people than these ends here. It stays ended whatever the caller is answered.
+/// A request that can never be granted any more ends here. It stays ended whatever the caller is answered.
 async fn others_there_in_tx(
     conn: &mut PgConnection,
     state: &AppState,
@@ -364,8 +395,7 @@ async fn others_there_in_tx(
     if let Err(shut) = takes_something_new_in_tx(conn, ws, channel).await? {
         return Ok(Err(shut));
     }
-    call_off_requests_of_other_people_in_tx(conn, ws, channel, &people, state.message_refs_enabled)
-        .await?;
+    call_off_dead_requests_in_tx(conn, ws, channel, &people, state.message_refs_enabled).await?;
     people.retain(|person| *person != caller.member_id);
     if people.is_empty() {
         return Ok(Err(conflict(

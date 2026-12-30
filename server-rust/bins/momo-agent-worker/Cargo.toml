@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "momo-agent-worker"
 edition.workspace = true
 version.workspace = true
@@ -155,3 +156,11 @@ flate2 = "1"
 
 [lints]
 workspace = true
+
+[[test]]
+name = "momo_agent_worker_integration"
+path = "integration.rs"
+
+[[test]]
+name = "attachment_text_child"
+path = "tests/attachment_text_child.rs"

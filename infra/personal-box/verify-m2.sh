@@ -85,7 +85,7 @@ docker network create --driver bridge -o com.docker.network.bridge.enable_icc=fa
 : "${DATABASE_URL:?set DATABASE_URL (and PGHOST/PGPORT/PGUSER/PGDATABASE/PGPASSWORD) for an isolated PostgreSQL 18}"
 if ( cd "$ROOT/server-rust" \
   && MOMO_M2_E2E_IMAGE="$IMAGE_ID" MOMO_M2_E2E_RUNNER="$ROOT/server-rust/target/debug/momo-box-runner" MOMO_M2_E2E_NETWORK="$NET" \
-     cargo test -p momo-server --test box_runner_e2e -- --ignored --nocapture --test-threads=1 ); then
+     cargo test -p momo-server --test momo_server_integration box_runner_e2e:: -- --ignored --nocapture --test-threads=1 ); then
   ok "the e2e run: create, start, stop, restart, orphan quarantine and shred, delete with verification, nothing left"
 else
   bad "the e2e run"

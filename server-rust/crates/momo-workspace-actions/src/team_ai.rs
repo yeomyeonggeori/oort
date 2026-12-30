@@ -2975,7 +2975,11 @@ pub async fn delegation_candidates_in_tx(
 pub enum FallbackReason {
     /// Outside the allow-list (several steps, code, research, long writing…).
     OutOfScope,
-    /// The model did not answer within [`MODEL_TIMEOUT_SECS`] or errored.
+    ProviderAuthFailed,
+    /// The provider's limit, distinct from the requester's local rate limit.
+    ProviderRateLimited,
+    ProviderFailed,
+    /// The model call ran out of time.
     Slow,
     /// A usage limit is reached — the workspace's own (B9) or the operator's ceiling. The line's
     /// `props.limit` says which (`team_ai_limits::limit_fallback_props`).
@@ -3001,6 +3005,9 @@ impl FallbackReason {
     pub fn as_str(self) -> &'static str {
         match self {
             FallbackReason::OutOfScope => "out_of_scope",
+            FallbackReason::ProviderAuthFailed => "provider_auth_failed",
+            FallbackReason::ProviderRateLimited => momo_settings::RATE_LIMITED_REASON,
+            FallbackReason::ProviderFailed => "provider_failed",
             FallbackReason::Slow => "slow",
             FallbackReason::OverBudget => "over_budget",
             FallbackReason::CouldNotPropose => "could_not_propose",
@@ -3015,29 +3022,56 @@ impl FallbackReason {
     pub fn sentence(self) -> &'static str {
         match self {
             FallbackReason::OutOfScope => {
-                "이건 제가 바로 처리하기엔 큰 일이에요. 다른 에이전트에게 맡길 수 있어요."
+                "이건 제가 바로 처리하기엔 큰 일이에요."
+            }
+            FallbackReason::ProviderAuthFailed => {
+                "AI 서비스가 키를 거절했어요. 관리자는 AI 키를 확인하고, 멤버는 관리자에게 알려 주세요."
+            }
+            FallbackReason::ProviderRateLimited => {
+                "요청 한도에 걸렸어요. 잠시 뒤에 다시 불러 주세요."
+            }
+            FallbackReason::ProviderFailed => {
+                "AI 서비스가 응답하지 못했어요. 잠시 뒤에 다시 불러 주세요."
             }
             FallbackReason::Slow => {
-                "지금은 제가 제때 답하지 못했어요. 다른 에이전트에게 맡길 수 있어요."
+                "지금은 제가 제때 답하지 못했어요. 잠시 뒤에 다시 불러 주세요."
             }
             // B9-2: the sentence of a limit the team set. The worker says whose limit it was
             // (`team_ai_limits::LimitHit::sentence`); this is the one a bare reason has.
             FallbackReason::OverBudget => crate::team_ai_limits::TEAM_LIMIT_SENTENCE,
             FallbackReason::TooLong => {
-                "시간이 오래 걸려서 멈췄어요. 다른 에이전트에게 맡길 수 있어요."
+                "시간이 오래 걸려서 멈췄어요."
             }
             FallbackReason::ImageRefused => {
-                "이 모델은 이미지를 못 읽어요. 이미지 속 글자나 그림 내용은 말해 줄 수 없어요. 다른 에이전트에게 맡길 수 있어요."
+                "이 모델은 이미지를 못 읽어요. 이미지 속 글자나 그림 내용은 말해 줄 수 없어요."
             }
             FallbackReason::RateLimited => {
                 "요청이 너무 빨라요. 잠시 뒤에 다시 해 주세요."
             }
             FallbackReason::TaskBusy => {
-                "지금 진행 중인 조사가 많아서 새로 시작하지 못했어요. 하나가 끝난 뒤에 다시 불러 주세요. 다른 에이전트에게 맡길 수도 있어요."
+                "지금 진행 중인 조사가 많아서 새로 시작하지 못했어요. 하나가 끝난 뒤에 다시 불러 주세요."
             }
             FallbackReason::CouldNotPropose => {
-                "그 요청은 카드로 만들지 못했어요. 이름이나 채널을 다시 확인하거나, 다른 에이전트에게 맡길 수 있어요."
+                "그 요청은 카드로 만들지 못했어요. 이름이나 채널을 다시 확인해 주세요."
             }
+        }
+    }
+
+    /// Use the same candidates as the buttons, including when a suggested card is refused at commit.
+    pub fn body(self, props: &Value) -> String {
+        let sentence = self.sentence();
+        if props
+            .pointer("/delegate/candidates")
+            .and_then(Value::as_array)
+            .is_none_or(Vec::is_empty)
+        {
+            return sentence.to_owned();
+        }
+        match self {
+            Self::OverBudget | Self::RateLimited => sentence.to_owned(),
+            Self::CouldNotPropose => "그 요청은 카드로 만들지 못했어요. 이름이나 채널을 다시 확인하거나, 다른 에이전트에게 맡길 수 있어요.".to_owned(),
+            Self::TaskBusy => format!("{sentence} 다른 에이전트에게 맡길 수도 있어요."),
+            _ => format!("{sentence} 다른 에이전트에게 맡길 수 있어요."),
         }
     }
 }

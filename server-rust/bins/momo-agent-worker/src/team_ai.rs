@@ -48,9 +48,13 @@
 mod conversation;
 mod delegate;
 pub(crate) use delegate::HermesReply;
+mod listen;
+pub use listen::gate_request;
+mod listen_turn;
 mod quiet;
 mod task;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use momo_agent::{finish_run_in_tx, lock_gateway_run_in_tx, RunStatus, RunUsageReport};
@@ -90,8 +94,38 @@ use crate::{
     ResolvedTransport, Settlement,
 };
 
+/// A plain answer is posted once. Keep only the output-limit signal from this call.
+#[derive(Default)]
+struct OutputLimit(AtomicBool);
+
+impl crate::provider::DeltaSink for OutputLimit {
+    fn text_delta(&self, _: &str) {}
+
+    fn stopped(&self, reason: &str) {
+        self.0.store(
+            matches!(reason, "length" | "max_tokens" | "max_output_tokens"),
+            Ordering::Relaxed,
+        );
+    }
+}
+
+fn plain_answer(text: &str, limited: bool) -> String {
+    // The same words as timeline.streamStop.cutOff. A single post has no open stream to close.
+    const MARK: &str = "\n\n[응답이 끊김]";
+    let text = text.trim();
+    let max = team_ai::ANSWER_CHARS_MAX;
+    if limited || text.chars().nth(max).is_some() {
+        let mut body: String = text.chars().take(max - MARK.chars().count()).collect();
+        body.push_str(MARK);
+        body
+    } else {
+        text.to_owned()
+    }
+}
+
 /// What the first read of a team-AI turn found.
 struct Gathered {
+    opener: bool,
     state: TeamAiWorkspace,
     requester: Option<momo_agent::card_suggest::SuggestionRequester>,
     trigger_text: String,
@@ -407,6 +441,8 @@ impl AgentWorker {
         let channel_id = payload.channel_id;
         let trigger_message_id = payload.trigger_message_id;
         let folded_message_ids = payload.folded_message_ids.clone();
+        let unasked = payload.is_listen();
+        let recipient = payload.author_member_id.filter(|_| payload.is_welcome());
 
         // ADR-0201 증보 v4 (#5369): has the operator opened the delegation on this process? Without it the
         // door is shut whatever the database says, so nothing of it is read.
@@ -447,7 +483,7 @@ impl AgentWorker {
                 };
                 // The request's own text, from the database (not from the job payload, which carries
                 // a window of other people's messages): the trigger and what was folded into it.
-                let request = match trigger_message_id {
+                let request = match trigger_message_id.filter(|_| !unasked) {
                     Some(id) => {
                         team_ai_request::request_text_in_tx(
                             conn,
@@ -470,6 +506,7 @@ impl AgentWorker {
                             requester: requester.member_id,
                             message,
                             folded: folded_message_ids,
+                            unasked,
                         };
                         place.if_a_dm_in_tx(conn).await?
                     }
@@ -550,7 +587,22 @@ impl AgentWorker {
                         momo_messaging::MakeRequest::AppIcon,
                     )
                     .await?;
+                let opener = match recipient {
+                    Some(person) if default_identity => {
+                        crate::cometto::opener_in_tx(
+                            conn,
+                            workspace_id,
+                            run_id,
+                            agent,
+                            channel_id,
+                            person,
+                        )
+                        .await?
+                    }
+                    _ => false,
+                };
                 Ok(Some(Gathered {
+                    opener,
                     icon_request,
                     searches_today,
                     recent_requests,
@@ -573,6 +625,11 @@ impl AgentWorker {
         })
         .await;
         let mut gathered = match gathered {
+            Ok(None) if unasked => {
+                return self
+                    .end_unasked(job, payload, momo_agent::dm_listen::WhyNot::AgentAway)
+                    .await
+            }
             Ok(None) => return None,
             Ok(Some(gathered)) => gathered,
             Err(error) => {
@@ -591,7 +648,9 @@ impl AgentWorker {
         // channel. `mem_settings` is not `momo_worker`'s to read, so the switch is read in a memory tx
         // (`SET LOCAL ROLE momo_memory`) — and only for the default identity with the `memory` bundle
         // on, so every other turn reads nothing more. Unreadable = off: no line, the turn goes on.
-        if Persona::reads_team_memory_switch(gathered.default_identity, &gathered.state.roles) {
+        if !gathered.opener
+            && Persona::reads_team_memory_switch(gathered.default_identity, &gathered.state.roles)
+        {
             let team_memory_on = match momo_agent::memory::with_memory_tx(
                 &self.pool,
                 workspace_id,
@@ -618,6 +677,12 @@ impl AgentWorker {
                 &gathered.state.roles,
                 team_memory_on,
             );
+        }
+
+        // ADR-0217 증보 3 (#8097): nobody called for this turn. It has a loop of its own, and none of what follows.
+        if let Some(heard) = listen_turn::heard_by(job, payload) {
+            let turn = self.team_ai_listen_turn(job, payload, run_id, transport, (heard, gathered));
+            return Some(Box::pin(turn).await);
         }
 
         // ADR-0201 증보 v3 B5-2 (#4967): is this job a first turn, a task step to run, or a job to
@@ -652,6 +717,30 @@ impl AgentWorker {
                     .await,
             );
         }
+        let caps = self.config.team_ai_caps();
+        let usage = Usage {
+            tokens_today: gathered.used_today,
+            month_micro_usd: gathered.month_micro_usd,
+        };
+        let limit = team_ai_limits::judge(&gathered.state.limits, &caps, &usage);
+        // KM6-10: this is the worker's ordinary opener, not an instruction.
+        // No human principal, delegation candidates, or team-AI tool loop.
+        if gathered.opener {
+            let hit = limit?;
+            return Some(
+                self.team_ai_finish(
+                    job,
+                    payload,
+                    run_id,
+                    Some(hit.sentence().to_string()),
+                    json!({"limit":{"source":hit.source(),"window":hit.window()}}),
+                    None,
+                    Ending::Closed(FallbackReason::OverBudget.as_str()),
+                    None,
+                )
+                .await,
+            );
+        }
         // D6-5: only a human's own message is an instruction. An agent-authored
         // trigger (or a human who left the channel) ends the run silently — this is
         // also the loop guard between agents.
@@ -664,12 +753,7 @@ impl AgentWorker {
         // ADR-0201 증보 v3 B9 (#4944): BYOK — the team decides. With no limit set and no operator
         // ceiling nothing here ever stops a turn; the limits are judged BEFORE the model is asked,
         // so a limit that is hit means zero model calls.
-        let caps = self.config.team_ai_caps();
-        let usage = Usage {
-            tokens_today: gathered.used_today,
-            month_micro_usd: gathered.month_micro_usd,
-        };
-        if let Some(hit) = team_ai_limits::judge(&gathered.state.limits, &caps, &usage) {
+        if let Some(hit) = limit {
             return Some(
                 self.team_ai_limit_reached(
                     job,
@@ -712,21 +796,35 @@ impl AgentWorker {
         }
 
         // D4 pre-flight for an OAuth link (internal dogfood only): refresh first.
-        if transport.needs_refresh(crate::now_ms())
-            && self.refresh_and_reseal(transport).await.is_err()
-        {
-            return Some(
-                self.team_ai_fallback(
-                    job,
-                    payload,
-                    run_id,
-                    &requester,
-                    &gathered.candidates,
-                    FallbackReason::Slow,
-                    None,
-                )
-                .await,
-            );
+        let renews = transport.needs_refresh(crate::now_ms());
+        if renews {
+            if let Err(error) = self.refresh_and_reseal(transport).await {
+                use crate::oauth::RefreshError;
+                let reason = match error {
+                    RefreshError::Rejected(_) | RefreshError::HttpStatus(401 | 403) => {
+                        FallbackReason::ProviderAuthFailed
+                    }
+                    RefreshError::HttpStatus(429) => FallbackReason::ProviderRateLimited,
+                    _ => FallbackReason::ProviderFailed,
+                };
+                return Some(
+                    self.team_ai_fallback(
+                        job,
+                        payload,
+                        run_id,
+                        &requester,
+                        &gathered.candidates,
+                        reason,
+                        None,
+                    )
+                    .await,
+                );
+            }
+        }
+        // #8092: and then read. Nothing is written up to here, and the request may have been edited or deleted while the
+        // login's company was waited for.
+        if renews && !transport.needs_refresh(crate::now_ms()) {
+            return Box::pin(self.run_team_ai_turn(job, payload, run_id, transport)).await;
         }
 
         let model = payload.model_or(&self.config.default_model).to_string();
@@ -1002,12 +1100,15 @@ impl AgentWorker {
                 .map(|message| message.content.chars().count())
                 .sum();
             let ceiling = output_ceiling(&transport.endpoint, &request, team_ai::MAX_OUTPUT_TOKENS);
+            let limit = OutputLimit::default();
             let ask = || {
                 let left = deadline.saturating_sub(started.elapsed());
                 let cut = self.config.team_ai_model_timeout.min(left);
                 tokio::time::timeout(cut, async {
                     if attached.is_empty() {
-                        self.provider.complete(&transport.endpoint, &request).await
+                        self.provider
+                            .complete_streaming(&transport.endpoint, &request, &limit)
+                            .await
                     } else {
                         self.provider
                             .complete_with_images(&transport.endpoint, &request, &attached)
@@ -1041,7 +1142,7 @@ impl AgentWorker {
             }
             trace.model_calls += 1;
             let call_ms = millis(call_started);
-            let completion = match attempt {
+            let mut completion = match attempt {
                 Ok(Ok(completion))
                     if !(completion.text.trim().is_empty() && completion.tool_calls.is_empty()) =>
                 {
@@ -1074,13 +1175,11 @@ impl AgentWorker {
                         trace.web_searches,
                     );
                     trace.latency_ms = millis(started);
-                    let reason = if !attached.is_empty() && image_was_refused(&other) {
-                        FallbackReason::ImageRefused
-                    } else if started.elapsed() >= deadline && trace.model_calls > 1 {
-                        FallbackReason::TooLong
-                    } else {
-                        FallbackReason::Slow
-                    };
+                    let reason = model_failure(
+                        &other,
+                        !attached.is_empty(),
+                        started.elapsed() >= deadline && trace.model_calls > 1,
+                    );
                     return Some(
                         self.team_ai_fallback_traced(
                             job,
@@ -1112,6 +1211,7 @@ impl AgentWorker {
                 );
             }
             if completion.tool_calls.is_empty() {
+                completion.text = plain_answer(&completion.text, limit.0.load(Ordering::Relaxed));
                 break (completion, None);
             }
             // CV6 (#8097): a sensitive card and the hand-over to Hermes are decided from the request alone. With lines of
@@ -1473,19 +1573,12 @@ impl AgentWorker {
         }
 
         let Some(call) = call else {
-            // A plain answer. Bounded, posted as one message.
-            let text: String = completion
-                .text
-                .trim()
-                .chars()
-                .take(team_ai::ANSWER_CHARS_MAX)
-                .collect();
             return Some(
                 self.team_ai_finish(
                     job,
                     payload,
                     run_id,
-                    Some(text),
+                    Some(completion.text),
                     json!({}),
                     spend,
                     Ending::Answered,
@@ -2078,7 +2171,7 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            Some(reason.sentence().to_string()),
+            Some(reason.body(&props)),
             props,
             usage,
             Ending::Closed(reason.as_str()),
@@ -2148,7 +2241,7 @@ impl AgentWorker {
             job,
             payload,
             run_id,
-            Some(reason.sentence().to_string()),
+            Some(reason.body(&props)),
             props,
             usage,
             Ending::Closed(reason.as_str()),
@@ -2360,6 +2453,14 @@ impl AgentWorker {
         let icon_card = props.get(momo_agent::app_icon::PROP_CARD).is_some();
         let spent = self.spend.of(job);
         let claim = job.clone();
+        let unasked = listen_turn::heard_by(job, payload).map(|heard| {
+            let turn = trace.as_ref();
+            (
+                heard,
+                payload.listen_body_digest.clone(),
+                turn.map(|trace| trace.audit_detail(usage, team_ai_quiet::STAYED_QUIET)),
+            )
+        });
         // B13-I5 + #6543 for a suggestion: the validated suggestion carried into the transaction
         // so the switches are re-read and props go through `command_suggest_props_in_tx`.
         let (succeeded, error_code, outcome, task_end_reason, suggested_card) = match ending {
@@ -2450,6 +2551,7 @@ impl AgentWorker {
             let read_channels = read_channels.clone();
             let read_floors = read_floors.clone();
             let (claim, spent) = (claim.clone(), spent.clone());
+            let unasked = unasked.clone();
             Box::pin(async move {
                 let Some(snapshot) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await?
                 else {
@@ -2508,6 +2610,23 @@ impl AgentWorker {
                     let why = Some(crate::SUPPRESSED_DM_UNAVAILABLE);
                     end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
                     return Ok(why);
+                }
+                // ADR-0217 증보 3 (#8097): nobody called for this answer. Somebody may have written meanwhile, or taken the line
+                // back, or turned it off, and then it is not said.
+                if let Some((heard, digest, turn)) = unasked {
+                    let late = listen_turn::too_late_to_speak_in_tx(
+                        conn,
+                        heard,
+                        run_id,
+                        turn,
+                        digest.as_deref(),
+                    );
+                    if let Some(quietly) = late.await? {
+                        quietly.write_in_tx(conn, workspace_id).await?;
+                        let why = Some(team_ai_quiet::STAYED_QUIET);
+                        end_request_in_tx(conn, &claim, spent.as_ref(), why).await?;
+                        return Ok(why);
+                    }
                 }
                 // A suggestion is judged against the switches **as they are now**: the bundle that
                 // owns the command was on when the request began and may have been switched off
@@ -2914,6 +3033,32 @@ fn left_on_the_bill<E>(
     }
 }
 
+/// Only a deadline means the answer was late. Never carry the provider's explanation into a turn.
+fn model_failure<E>(
+    attempt: &Result<Result<ChatCompletion, ProviderError>, E>,
+    has_image: bool,
+    tool_deadline: bool,
+) -> FallbackReason {
+    match attempt {
+        Ok(Err(ProviderError::HttpStatus(401 | 403, _))) => FallbackReason::ProviderAuthFailed,
+        Ok(Err(ProviderError::HttpStatus(429, _))) => FallbackReason::ProviderRateLimited,
+        _ if has_image && image_was_refused(attempt) => FallbackReason::ImageRefused,
+        Err(_)
+        | Ok(Err(
+            ProviderError::TimedOut(_)
+            | ProviderError::CutOff(_)
+            | ProviderError::HttpStatus(408, _),
+        )) => {
+            if tool_deadline {
+                FallbackReason::TooLong
+            } else {
+                FallbackReason::Slow
+            }
+        }
+        _ => FallbackReason::ProviderFailed,
+    }
+}
+
 /// The HTTP status a model company refused a call with — the number and nothing else: the company's own words
 /// may repeat what it was sent.
 fn refused_status<E>(attempt: &Result<Result<ChatCompletion, ProviderError>, E>) -> Option<u16> {
@@ -3009,7 +3154,7 @@ fn resolve_suggested_card_outcome(
         Some(Err(_refusal)) => {
             let reason = FallbackReason::CouldNotPropose;
             SuggestedCardResolution {
-                body: Some(reason.sentence().to_string()),
+                body: Some(reason.body(&fallback_props)),
                 props: fallback_props,
                 succeeded: false,
                 error_code: Some(reason.as_str()),
@@ -3115,8 +3260,7 @@ fn image_was_refused<E>(
     )
 }
 
-/// What a request keeps for the answer itself when it waits out a 429: below this the wait would only make
-/// the same 「제때 답하지 못했어요」 come later.
+/// Time reserved for the answer itself after waiting out a 429.
 const ANSWER_ROOM: std::time::Duration = std::time::Duration::from_secs(5);
 /// The longest a 429 is waited out, however much time the request has left: its seat is held meanwhile.
 const LONGEST_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
@@ -3158,6 +3302,64 @@ fn answer_props(props: Value, run_id: Uuid, label: Option<Value>) -> Value {
         }
     }
     props
+}
+
+#[cfg(test)]
+mod model_answer_tests {
+    use super::*;
+
+    #[test]
+    fn only_deadlines_count_as_slow() {
+        let failed = |error| model_failure(&Ok::<_, ()>(Err(error)), false, false);
+        for status in [500, 502, 503, 504, 599] {
+            assert_eq!(
+                failed(ProviderError::HttpStatus(status, "ignored".into())),
+                FallbackReason::ProviderFailed
+            );
+        }
+        assert_eq!(
+            failed(ProviderError::TimedOut(String::new())),
+            FallbackReason::Slow
+        );
+        assert_eq!(
+            failed(ProviderError::CutOff(String::new())),
+            FallbackReason::Slow
+        );
+        assert_eq!(
+            model_failure(&Err(()), false, true),
+            FallbackReason::TooLong
+        );
+        assert_eq!(
+            model_failure(&Ok::<_, ()>(Ok(ChatCompletion::default())), false, false),
+            FallbackReason::ProviderFailed
+        );
+    }
+
+    #[test]
+    fn the_responses_wire_reports_the_output_limit() {
+        let limit = OutputLimit::default();
+        let mut stream = crate::responses::ResponseStream::new();
+        let event = json!({"type":"response.incomplete", "response":{
+            "status":"incomplete", "incomplete_details":{"reason":"max_output_tokens"},
+            "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"partial"}]}]
+        }});
+        stream.push_to(format!("data: {event}\n\n").as_bytes(), &limit);
+        assert_eq!(stream.finish().unwrap().text, "partial");
+        assert!(limit.0.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn only_an_actual_cut_is_marked_and_the_mark_fits() {
+        let full = "가".repeat(team_ai::ANSWER_CHARS_MAX);
+        assert_eq!(plain_answer(&full, false), full);
+        for text in [
+            plain_answer(&format!("{full}나"), false),
+            plain_answer(&full, true),
+        ] {
+            assert!(text.ends_with("[응답이 끊김]"));
+            assert_eq!(text.chars().count(), team_ai::ANSWER_CHARS_MAX);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -3457,7 +3659,7 @@ mod suggested_card_gate_tests_6570 {
             );
             assert_eq!(
                 resolved.body.as_deref(),
-                Some(FallbackReason::CouldNotPropose.sentence()),
+                Some("그 요청은 카드로 만들지 못했어요. 이름이나 채널을 다시 확인하거나, 다른 에이전트에게 맡길 수 있어요."),
                 "{refusal:?}: must post the hand-off sentence"
             );
             assert_eq!(

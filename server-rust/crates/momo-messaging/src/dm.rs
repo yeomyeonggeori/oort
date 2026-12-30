@@ -30,6 +30,8 @@
 use std::collections::BTreeSet;
 
 use momo_db::DbError;
+use momo_outbox::{emit_outbox_batch, OutboxKind};
+use momo_wire::payload::BroadcastPayload;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Row};
@@ -41,6 +43,60 @@ use crate::channel::ChannelKind;
 use crate::dm_door::{dm_unavailable_in_tx, may_not_gather_in_tx, DmWriter};
 use crate::identity::WorkspaceRole;
 use crate::message::{send_line_or_skip_in_tx, send_message_in_tx, MessageType, NewMessage};
+use crate::read_state::read_state_channel;
+
+/// ADR-0124 D11: call once after the transaction's last seat change. ANY and membership_uniq
+/// yield one row per (room, person) even when several changes name the same room.
+/// The seats are read, not locked: a group leave holds `channel_seq` and a workspace departure
+/// does not, so two of them locking each other's seat would wait in a circle. The frame names
+/// the conversation only, so someone leaving at the same moment learns nothing from it.
+pub async fn emit_dm_members_changed_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_ids: &[Uuid],
+) -> Result<(), DbError> {
+    if channel_ids.is_empty() {
+        return Ok(());
+    }
+    let recipients: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT ms.channel_id, ms.member_id \
+           FROM membership ms \
+           JOIN channel c ON c.workspace_id = ms.workspace_id AND c.id = ms.channel_id \
+           JOIN member m ON m.workspace_id = ms.workspace_id AND m.id = ms.member_id \
+          WHERE ms.workspace_id = $1 AND ms.channel_id = ANY($2) AND ms.left_at IS NULL \
+            AND c.kind = 'dm' AND c.archived_at IS NULL \
+            AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
+          ORDER BY ms.channel_id, ms.member_id",
+    )
+    .bind(workspace_id)
+    .bind(channel_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let frames = recipients
+        .into_iter()
+        .map(|(room, member)| {
+            let frame = BroadcastPayload {
+                channel: read_state_channel(member),
+                data: json!({
+                    "type": "dm.members.changed",
+                    "payload": {"channel_id": room.to_string().to_uppercase()},
+                }),
+                version: None,
+                idempotency_key: Some(Uuid::new_v4().to_string()),
+            };
+            (json!(frame), Some(member))
+        })
+        .collect::<Vec<_>>();
+    emit_outbox_batch(
+        conn,
+        workspace_id,
+        OutboxKind::Broadcast,
+        "publish",
+        &frames,
+    )
+    .await?;
+    Ok(())
+}
 
 /// The same seat check as the INSERT trigger, for server notices that can be
 /// omitted after departure. Lock in send/removal order; retain it through the
@@ -125,10 +181,13 @@ pub const DM_AGENT_MEMBERSHIP_EVENT_JOINED: &str = "joined";
 pub const DM_AGENT_MEMBERSHIP_EVENT_REMOVED: &str = "removed";
 /// Somebody chose when a seated agent answers in this conversation (증보 2026-12-28, #8097).
 pub const DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE: &str = "answer_mode";
+/// Somebody chose which agent answers here without being called, or that none does (증보 3, #8097).
+pub const DM_AGENT_MEMBERSHIP_EVENT_SPEAKER: &str = "speaker";
 pub const DM_AGENT_MEMBERSHIP_SILENT_EVENTS: &[&str] = &[
     DM_AGENT_MEMBERSHIP_EVENT_JOINED,
     DM_AGENT_MEMBERSHIP_EVENT_REMOVED,
     DM_AGENT_MEMBERSHIP_EVENT_ANSWER_MODE,
+    DM_AGENT_MEMBERSHIP_EVENT_SPEAKER,
 ];
 
 /// A direct-message channel as the DM surface projects it (Swift `ChannelDTO`
@@ -342,7 +401,7 @@ pub async fn open_direct_message_in_tx(
              FROM selected_channel \
              CROSS JOIN LATERAL unnest(ARRAY[$4, $5]::uuid[]) AS participant(member_id) \
            ON CONFLICT (channel_id, member_id) DO UPDATE SET left_at = NULL \
-           RETURNING channel_id \
+           RETURNING channel_id, old.id IS NULL OR old.left_at IS NOT NULL AS joined \
          ) \
          SELECT selected_channel.id, \
                 selected_channel.workspace_id, \
@@ -353,6 +412,7 @@ pub async fn open_direct_message_in_tx(
                 false AS is_group, \
                 selected_channel.created_by, \
                 selected_channel.created, \
+                EXISTS (SELECT 1 FROM upserted_memberships WHERE joined) AS members_changed, \
                 ARRAY[$4, $5]::uuid[] AS member_ids, \
                 EXISTS ( \
                   SELECT 1 FROM notification_pref np \
@@ -407,6 +467,9 @@ pub async fn open_direct_message_in_tx(
     sqlx::query("RELEASE SAVEPOINT new_direct_message")
         .execute(&mut *conn)
         .await?;
+    if row.try_get("members_changed")? {
+        emit_dm_members_changed_in_tx(conn, workspace_id, &[channel.id]).await?;
+    }
     Ok(OpenedDirectMessage::Opened { channel, created })
 }
 
@@ -1462,6 +1525,7 @@ pub async fn commit_group_dm_in_tx(
 
     let channel =
         load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id).await?;
+    emit_dm_members_changed_in_tx(conn, workspace_id, &[channel_id]).await?;
     Ok(Some(CommittedGroupDm {
         channel,
         creator_name,
@@ -1945,8 +2009,8 @@ mod tests {
         let events: BTreeSet<&str> = DM_AGENT_MEMBERSHIP_SILENT_EVENTS.iter().copied().collect();
         assert_eq!(
             events,
-            BTreeSet::from(["joined", "removed", "answer_mode"]),
-            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the three ADR-0217 outcome events"
+            BTreeSet::from(["joined", "removed", "answer_mode", "speaker"]),
+            "DM_AGENT_MEMBERSHIP_SILENT_EVENTS must contain exactly the four ADR-0217 outcome events"
         );
         assert_eq!(events.len(), DM_AGENT_MEMBERSHIP_SILENT_EVENTS.len());
     }

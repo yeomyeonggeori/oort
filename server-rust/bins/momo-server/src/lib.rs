@@ -347,6 +347,9 @@ pub struct AppState {
     /// `AGENT_MODEL`, the worker's setting. This process asks no model for anything; it reads it to say which one
     /// a 「기본 AI」 row nobody picked runs on (#8097). Blank: nobody set it.
     pub agent_model: String,
+    /// ADR-0217 증보 3 (#8097) — the operator's switch for asking whether the team AI should answer what nobody called it
+    /// with (`DM_LISTEN_ENABLED`, default **off**). The worker is given the same value. Go by [`Self::listens`].
+    pub dm_listen: bool,
     /// ADR-0229 D3 (#6646) — the operator's switch for the three-tier channel access layer
     /// (`MOMO_CHANNEL_ACCESS_LAYER_ENABLED`, default **off**). While off, new grants and tier
     /// upgrades are refused (0 writes), already-stored tiers and revocations remain preserved,
@@ -640,6 +643,7 @@ impl AppState {
             operator_contact_url: None,
             shared_runner_allowed_models: Vec::new(),
             agent_model: String::new(),
+            dm_listen: false,
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             agent_invites_enabled: false,
@@ -1202,6 +1206,18 @@ impl AppState {
     pub fn with_agent_model(mut self, model: impl Into<String>) -> Self {
         self.agent_model = model.into();
         self
+    }
+
+    /// Set the switch of ADR-0217 증보 3 (`DM_LISTEN_ENABLED`, #8097). Default: off.
+    pub fn with_dm_listen(mut self, enabled: bool) -> Self {
+        self.dm_listen = enabled;
+        self
+    }
+
+    /// Does this server ask whether the team AI should answer what nobody called it with? Never where jobs go to somebody
+    /// else's gateway: what the turn after a yes may do is held by our own worker, which goes by the same rule.
+    pub fn listens(&self) -> bool {
+        self.dm_listen && !self.agent_gateway.enabled()
     }
 
     /// Set the channel access layer switch (ADR-0229 D3, #6646). Default: off.
@@ -3553,6 +3569,12 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/dm-agents/{agent}/answer-mode",
             put(routes::dm_agent_answers::choose)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
+        // 증보 3 (#8097) — which of them answers without being called: the same walls and the same budget.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker",
+            put(routes::dm_speaker::choose)
                 .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         );
     // ADR-0151 증보 11 (#6185) — one conversation's pictures and videos, newest first. A person's app

@@ -576,6 +576,31 @@ pub async fn mark_personal_external_in_tx(
     Ok(result.rows_affected() == 1)
 }
 
+/// 주인이 이 개인 바깥 연결을 어느 한 자리라도 팀원에게 열었는가(앉은 채널의 값 · 승인한 1:1). 별칭 `m` = 에이전트의
+/// `member` 행. 명부와 연결의 `callableBy`(#8092) · 팀 기억 허용 화면이 이 한 글을 함께 읽는다.
+pub(crate) const TEAMMATES_OPEN_SQL: &str = "( \
+                  EXISTS ( \
+                    SELECT 1 \
+                      FROM hosted_channel_call_policy hcp \
+                      JOIN hosted_agent_connection hc \
+                        ON hc.workspace_id = hcp.workspace_id \
+                       AND hc.agent_member_id = hcp.agent_member_id \
+                       AND hc.status = 'active' \
+                     WHERE hcp.workspace_id = m.workspace_id \
+                       AND hcp.agent_member_id = m.id \
+                       AND hcp.value IN ('teammates', 'confirm_first') \
+                       AND hcp.channel_id = ANY(hosted_connection_channel_ids(hc.workspace_id, hc.id)) \
+                  ) \
+                  OR EXISTS ( \
+                    SELECT 1 \
+                      FROM hosted_agent_connection hc \
+                     WHERE hc.workspace_id = m.workspace_id \
+                       AND hc.agent_member_id = m.id \
+                       AND hc.status = 'active' \
+                       AND cardinality(hc.approved_dm_channel_ids) > 0 \
+                  ) \
+                )";
+
 /// 한 채널의 지금 값. 행이 없으면 `None`(= 주인만).
 pub async fn channel_call_value_in_tx(
     conn: &mut PgConnection,

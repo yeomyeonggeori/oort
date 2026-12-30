@@ -244,7 +244,7 @@ fn is_address(before: &str, after: &str) -> bool {
 /// It does when it begins with the name of one of the others. And it does where a line calls, which is its beginning (past
 /// a 「저」 or a 「근데」) and the end of a sentence: with a name (「이거 보셨어요 민수님?」), or with a title (「저 팀장님 …」)
 /// that is not the listener's own. A title in the middle of a line (「이건 팀장님 드릴 거라」) is a word like others.
-fn calls_another(text: &str, listener: &Named, others: &[Named]) -> bool {
+pub fn calls_another(text: &str, listener: &Named, others: &[Named]) -> bool {
     let text = text.trim_start().to_lowercase();
     let names = spellings(others);
     if names.whole.iter().any(|name| starts_with_name(&text, name)) {

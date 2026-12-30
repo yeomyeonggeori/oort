@@ -31,6 +31,7 @@
 //!   openable by `open_bearer`; switch ON writes v2 row-bound rows opened by
 //!   `momo-agent-worker`.
 
+#[path = "common/http.rs"]
 mod common;
 
 use std::sync::{Arc, Mutex};

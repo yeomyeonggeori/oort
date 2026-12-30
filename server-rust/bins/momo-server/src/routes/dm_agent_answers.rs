@@ -1,7 +1,7 @@
 //! 「부를 때만 답하기」: when an agent answers in a DM two people share with it (ADR-0217 증보 2026-12-28, #8097).
 //!
 //! ```text
-//! GET …/channels/{ch}/dm-agents                          {agents: [{agentMemberId, answerMode, changeable}]}
+//! GET …/channels/{ch}/dm-agents                          {agents: [{agentMemberId, answerMode, changeable}], speaker?}
 //! PUT …/channels/{ch}/dm-agents/{agent}/answer-mode      {answerMode: "follow_up" | "called_only"}
 //! ```
 //!
@@ -15,12 +15,16 @@
 //!   `changeable: false`, which a screen reads first, and changing it there is a 409.
 //! * **Everybody sees that it changed**: one line in the conversation, which rings nobody, and one audit row. Choosing what
 //!   is so already writes neither.
+//! * What the line of `called_only` says is true of everything: an agent that also answered here without being called does
+//!   not any more ([`super::dm_speaker`]). Turning the answers on again does not bring that back.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use momo_agent::dm_follow::{choose_answer_mode_in_tx, chosen_answer_modes_in_tx, AnswerMode};
+use momo_agent::dm_follow::{
+    choose_answer_mode_in_tx, chosen_answer_modes_in_tx, AnswerMode, Chosen,
+};
 use momo_agent::korean::{attach_particle, ParticlePair};
 use momo_agent::{load_dm_audience_in_tx, DmAudience};
 use momo_auth::Principal;
@@ -33,15 +37,16 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::error::ApiError;
 use crate::routes::dm_agents::{humans, lock_room, system_line};
+use crate::routes::dm_speaker::{self, DmSpeakerDto, Server};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
 };
 use crate::AppState;
 
 const APP_SESSION_ONLY: &str = "a person's app session is required";
-const DM_NOT_FOUND: &str = "dm not found";
+pub(super) const DM_NOT_FOUND: &str = "dm not found";
 const AGENT_NOT_FOUND: &str = "DM agent membership not found";
-const BAD_CHANNEL: &str = "invalid channel id";
+pub(super) const BAD_CHANNEL: &str = "invalid channel id";
 const BAD_AGENT: &str = "invalid agent id";
 const BAD_BODY: &str =
     "body must be {answerMode: \"follow_up\" | \"called_only\"} and nothing else";
@@ -66,6 +71,9 @@ pub struct DmAgentDto {
 #[serde(rename_all = "camelCase")]
 pub struct DmAgentsResponse {
     pub agents: Vec<DmAgentDto>,
+    /// Who answers here without being called. Absent where nobody can be chosen, and on a server that does not do it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<DmSpeakerDto>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,7 +82,7 @@ pub struct ChooseAnswerModeRequest {
     pub answer_mode: String,
 }
 
-fn person(
+pub(super) fn person(
     principal: &Principal,
     full: Option<Extension<FullPersonSession>>,
 ) -> Result<(), ApiError> {
@@ -124,6 +132,30 @@ fn sits_there(audience: &DmAudience, person: Uuid) -> bool {
             .any(|seat| seat.member_id == person && !seat.is_agent)
 }
 
+/// The agents of this conversation as they are in this transaction. `None`: `me` is nobody who sits there.
+pub(super) async fn the_room_in_tx(
+    conn: &mut PgConnection,
+    server: Option<Server>,
+    (workspace_id, channel_id): (Uuid, Uuid),
+    me: Uuid,
+) -> Result<Option<DmAgentsResponse>, DbError> {
+    let audience = load_dm_audience_in_tx(conn, channel_id).await?;
+    if !sits_there(&audience, me) {
+        return Ok(None);
+    }
+    let chosen = chosen_answer_modes_in_tx(conn, workspace_id, channel_id).await?;
+    let people = audience.participants.iter().filter(|seat| !seat.is_agent);
+    let (place, people) = ((workspace_id, channel_id), people.count());
+    let speaker = match server {
+        Some(server) => dm_speaker::shown_in_tx(conn, server, place, people, me).await?,
+        None => None,
+    };
+    Ok(Some(DmAgentsResponse {
+        agents: shown(&audience, &chosen),
+        speaker,
+    }))
+}
+
 /// `GET …/channels/{ch}/dm-agents`.
 pub async fn list(
     State(state): State<AppState>,
@@ -135,21 +167,18 @@ pub async fn list(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let channel_id = path_uuid(&channel, BAD_CHANNEL)?;
     let me = principal.member_id;
-    let agents = settle_db(
+    let server = Server::of(&state);
+    let room = settle_db(
         "dm_agent_answers.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                let audience = load_dm_audience_in_tx(conn, channel_id).await?;
-                if !sits_there(&audience, me) {
-                    return Ok(Err(ApiError::not_found(DM_NOT_FOUND)));
-                }
-                let chosen = chosen_answer_modes_in_tx(conn, workspace_id, channel_id).await?;
-                Ok(Ok(shown(&audience, &chosen)))
+                let room = the_room_in_tx(conn, server, (workspace_id, channel_id), me).await?;
+                Ok(room.ok_or_else(|| ApiError::not_found(DM_NOT_FOUND)))
             })
         })
         .await,
     )?;
-    Ok(Json(DmAgentsResponse { agents }))
+    Ok(Json(room))
 }
 
 /// `PUT …/channels/{ch}/dm-agents/{agent}/answer-mode`.
@@ -196,7 +225,15 @@ pub async fn choose(
                         NOT_CHANGEABLE,
                     )));
                 }
-                if choose_answer_mode_in_tx(conn, workspace_id, channel_id, agent_id, mode).await? {
+                let chosen =
+                    choose_answer_mode_in_tx(conn, workspace_id, channel_id, agent_id, mode, me)
+                        .await?;
+                if let Chosen::Changed { speaker_off } = chosen {
+                    if speaker_off {
+                        let place = (workspace_id, channel_id);
+                        dm_speaker::record_in_tx(conn, place, false, agent_id, me, via_token_id)
+                            .await?;
+                    }
                     tell_the_room_in_tx(conn, workspace_id, channel_id, me, agent_id, mode).await?;
                     write_audit(
                         conn,

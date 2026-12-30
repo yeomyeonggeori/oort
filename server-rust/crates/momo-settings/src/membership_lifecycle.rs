@@ -154,6 +154,7 @@ pub struct StatusChangeApplied {
 
 #[derive(Debug, Clone)]
 pub struct RemoveApplied {
+    pub left_channels: Vec<Uuid>,
     pub old_status: String,
     pub banned: bool,
     pub revoked: RevokedTokens,
@@ -787,8 +788,9 @@ pub async fn remove_workspace_member_in_tx(
         }
     }
     let revoked = revoke_member_tokens_in_tx(conn, workspace_id, target_id).await?;
-    terminate_workspace_membership_in_tx(conn, workspace_id, target_id).await?;
+    let left_channels = terminate_workspace_membership_in_tx(conn, workspace_id, target_id).await?;
     Ok(Ok(RemoveApplied {
+        left_channels,
         old_status: target.status,
         banned: ban,
         revoked,

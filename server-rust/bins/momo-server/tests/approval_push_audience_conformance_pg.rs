@@ -24,14 +24,8 @@
 //! success does) is shown to both readers:
 //!
 //! * the route — `POST …/approvals/{id}/decision` with `approve: true` (the approve
-//!   half is the audience: the notification asks for an 승인). Refused by the role /
-//!   owner condition means HTTP 403 with receipt status `role_required` or
-//!   `remote_host_owner_required`. **Anything else that is a real answer counts as
-//!   having passed those conditions**: what happens after them (the action executes,
-//!   its stored arguments have gone stale, an agent's spawn is not taken onto a
-//!   member's own machine) is not this suite's question. A 401, a 404 or a 5xx is
-//!   not a real answer and fails the suite, so a route that is down cannot make
-//!   everybody look allowed.
+//!   half is the audience). Success requires 200, an approved receipt and an
+//!   approved row. A role or host refusal must leave the row pending.
 //! * the judgment — is the person among `judge_targets`' targets for the card's
 //!   message.
 //!
@@ -45,13 +39,15 @@
 //! |---|---|
 //! | `the_people_an_approval_push_wakes_are_the_people_the_decision_route_lets_through` | `decider_gate` ignoring the registry role; `judge_targets` skipping `may_approve_in_tx`; `may_approve_in_tx` dropping its role arm, its agent-owner arm or its host-owner arm |
 //! | `a_spawn_the_card_sits_on_a_team_box_wakes_the_whole_room` | `reference_execution_host` naming the requested host before the card's default |
-//! | `an_approver_who_would_redirect_a_spawn_to_a_team_box_is_the_one_person_the_push_leaves_out` | (documents the one approximation: the route judges the decider's pick, the push the card's host) |
+//! | `a_redirect_to_a_team_host_does_not_make_the_default_approvable` | (documents the one approximation: the route judges the decider's pick, the push the card's host) |
 
+#[path = "cases/approval_can_decide.rs"]
+mod approval_can_decide;
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use common::{start_server, TEST_PASSWORD};
+use common::start_server;
 use momo_db::sqlx;
 use momo_db::PgPool;
 use momo_test_support::{
@@ -64,7 +60,9 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-const TOOL: &str = "codex";
+#[path = "cases/approval_world.rs"]
+mod world;
+use world::{seed_agent, seed_device, seed_host, seed_human, seed_tool_profile, TOOL};
 
 // ---------------------------------------------------------------------------
 // the room: one person for every answer the decision route's conditions can give
@@ -117,117 +115,6 @@ impl Room {
             .find(|(_, id)| **id == member)
             .map(|(who, _)| *who)
     }
-}
-
-async fn seed_human(su: &PgPool, workspace: Uuid, role: &str, name: &str) -> (Uuid, String) {
-    let human = Uuid::new_v4();
-    let email = format!("{human}@audience.test");
-    sqlx::query(
-        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
-         VALUES ($1, $2, 'human', $3, $4)",
-    )
-    .bind(human)
-    .bind(workspace)
-    .bind(name)
-    .bind(human.to_string())
-    .execute(su)
-    .await
-    .expect("seed human member");
-    sqlx::query(
-        "INSERT INTO human (member_id, workspace_id, email, password_hash) \
-         VALUES ($1, $2, $3, momo_password_hash($4))",
-    )
-    .bind(human)
-    .bind(workspace)
-    .bind(&email)
-    .bind(TEST_PASSWORD)
-    .execute(su)
-    .await
-    .expect("seed human auth");
-    sqlx::query(
-        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
-         VALUES ($1, $2, $3::membership_role)",
-    )
-    .bind(workspace)
-    .bind(human)
-    .bind(role)
-    .execute(su)
-    .await
-    .expect("seed workspace membership");
-    (human, email)
-}
-
-async fn seed_agent(su: &PgPool, workspace: Uuid, handle: &str, owner: Uuid) -> Uuid {
-    let agent = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
-         VALUES ($1, $2, 'agent', $3, $3)",
-    )
-    .bind(agent)
-    .bind(workspace)
-    .bind(handle)
-    .execute(su)
-    .await
-    .expect("seed agent member");
-    sqlx::query(
-        "INSERT INTO agent (member_id, workspace_id, model, base_url, \
-                            max_concurrent_runs, max_run_steps, owner_human_id) \
-         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 4, 50, $3)",
-    )
-    .bind(agent)
-    .bind(workspace)
-    .bind(owner)
-    .execute(su)
-    .await
-    .expect("seed agent");
-    sqlx::query(
-        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
-         VALUES ($1, $2, 'member')",
-    )
-    .bind(workspace)
-    .bind(agent)
-    .execute(su)
-    .await
-    .expect("seed agent workspace membership");
-    agent
-}
-
-async fn seed_host(su: &PgPool, workspace: Uuid, scope: &str, owner: Uuid, kind: &str) -> Uuid {
-    let host = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO work_host \
-           (id, workspace_id, scope, owner_member_id, type, display_name, public_key, \
-            capabilities, last_seen_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, '{}'::jsonb, clock_timestamp())",
-    )
-    .bind(host)
-    .bind(workspace)
-    .bind(scope)
-    .bind(owner)
-    .bind(kind)
-    .bind(format!("{scope}-host"))
-    .bind("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-    .execute(su)
-    .await
-    .expect("seed work host");
-    host
-}
-
-async fn seed_tool_profile(su: &PgPool, workspace: Uuid, by: Uuid, tool: &str) {
-    sqlx::query(
-        "INSERT INTO work_tool_profile \
-           (workspace_id, tool_key, display_name, launch_template, enabled, created_by, updated_by) \
-         VALUES ($1, $2, $2, $3, true, $4, $4) \
-         ON CONFLICT (workspace_id, tool_key) \
-         DO UPDATE SET enabled = true, launch_template = EXCLUDED.launch_template",
-    )
-    .bind(workspace)
-    .bind(tool)
-    .bind(json!({"command": tool, "arguments": []}))
-    .bind(by)
-    .execute(su)
-    .await
-    .expect("seed work tool profile");
 }
 
 async fn seed_room(su: &PgPool) -> Room {
@@ -301,31 +188,6 @@ async fn seed_room(su: &PgPool) -> Room {
         laptop,
         team_box,
     }
-}
-
-async fn seed_device(su: &PgPool, workspace: Uuid, member: Uuid) {
-    let device = Uuid::new_v4();
-    sqlx::query(
-        "INSERT INTO device (id, workspace_id, member_id, platform) \
-         VALUES ($1, $2, $3, 'ios'::device_platform)",
-    )
-    .bind(device)
-    .bind(workspace)
-    .bind(member)
-    .execute(su)
-    .await
-    .expect("seed device");
-    sqlx::query(
-        "INSERT INTO push_token (workspace_id, device_id, member_id, apns_token, env, topic) \
-         VALUES ($1, $2, $3, $4, 'sandbox'::push_env, 'kim.dawn.momo.e2e')",
-    )
-    .bind(workspace)
-    .bind(device)
-    .bind(member)
-    .bind(Uuid::new_v4().simple().to_string().repeat(2))
-    .execute(su)
-    .await
-    .expect("seed push token");
 }
 
 // ---------------------------------------------------------------------------
@@ -458,19 +320,19 @@ fn cases() -> Vec<Case> {
             may_approve: admins,
         },
         Case {
-            label: "a spawn from the control ledger, defaulting to the owner's laptop: that owner",
+            label: "a spawn from the control ledger, defaulting to the owner's laptop: no unchanged approval",
             kind: Kind::SpawnFromTheLedger,
             pick: Pick::None,
-            may_approve: vec![Who::HostOwner],
+            may_approve: vec![],
         },
         Case {
-            label: "a spawn whose request named a laptop and whose card chose nothing: that owner",
+            label: "a spawn whose request named a laptop and whose card chose nothing: no unchanged approval",
             kind: Kind::SpawnByHand {
                 default_host: None,
                 requested_host: Some(Host::Laptop),
             },
             pick: Pick::Laptop,
-            may_approve: vec![Who::HostOwner],
+            may_approve: vec![],
         },
     ]
 }
@@ -575,6 +437,7 @@ async fn insert_card(
 }
 
 struct Env {
+    app: PgPool,
     su: PgPool,
     http: reqwest::Client,
     base: String,
@@ -621,22 +484,21 @@ async fn make_card(env: &Env, room: &Room, kind: &Kind) -> (Uuid, Uuid) {
                 Proposer::Pet => room.pet,
             };
             let run = seed_run(&env.su, room, agent, "chat", "awaiting_approval").await;
-            // The pins a card carries are what the action's resolver would derive
-            // today; only the `agent_editor` action is judged against them before
-            // the role gate has answered, so only its pin is written.
-            let pins = match *id {
-                "agent.rename" => json!({"target": room.pet.to_string()}),
-                _ => json!({}),
-            };
-            insert_card(
-                &env.su,
-                room,
-                run,
-                agent,
-                "workspace_action",
-                &json!({"action": {"id": id, "args": args, "pins": pins}}),
-            )
-            .await
+            let mut args = args.clone();
+            let fresh = format!("aud-{}", &Uuid::new_v4().simple().to_string()[..10]);
+            match *id {
+                "channel.create" => args["name"] = json!(fresh),
+                "agent.invite" => {
+                    args["displayName"] = json!(format!("Newcomer {fresh}"));
+                    args["handle"] = json!(fresh);
+                }
+                "agent.rename" => args["displayName"] = json!(fresh),
+                "workspace.settings.update" => args["welcomePrompt"] = json!(fresh),
+                _ => {}
+            }
+            let payload =
+                world::resolve_proposal(&env.app, room.workspace, agent, run, id, vec![args]).await;
+            insert_card(&env.su, room, run, agent, "workspace_action", &payload).await
         }
         Kind::SpawnFromTheLedger => {
             let run = seed_run(&env.su, room, room.requester, "work", "running").await;
@@ -741,33 +603,25 @@ async fn decide(env: &Env, room: &Room, token: &str, approval: Uuid, pick: Pick)
         .await
         .expect("decide approval");
     let status = response.status().as_u16();
-    (status, response.json().await.unwrap_or(Value::Null))
+    let receipt: Value = response.json().await.expect("decision receipt");
+    let stored: String = sqlx::query_scalar("SELECT status::text FROM approval WHERE id=$1")
+        .bind(approval)
+        .fetch_one(&env.su)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored,
+        if status == 200 { "approved" } else { "pending" },
+        "{receipt}"
+    );
+    (status, receipt)
 }
-
-/// What a person who got **past** the role and owner conditions is seen to receive in
-/// this fixture. A closed list on purpose: "anything that is not the gate refusal"
-/// would read a route that fails for an unrelated reason (a 400, a 429, a different
-/// 403) as "let through", and the suite would agree with a broken route. A new,
-/// legitimate outcome fails loudly here and is added with its reason.
-const PASSED: &[(u16, &str)] = &[
-    // The decision was recorded (and, for a workspace action, executed).
-    (200, "approved"),
-    // The hand-written card's stored arguments or pins no longer prove against the
-    // workspace — the route answers that only to a decider the gates let through.
-    (409, "action_args_invalid"),
-    // An agent's spawn is never approved onto a member's own machine, its owner
-    // included (ADR-0188 R0.1 A'): the owner passed the owner condition and meets the
-    // next rule.
-    (403, "member_host_agent_control_refused"),
-];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Verdict {
     /// Refused by the role or owner condition — the two refusals the push audience
     /// mirrors.
     Gate(String),
-    /// Got past both conditions, with an outcome in [`PASSED`]. What follows is not
-    /// this suite's question.
     Passed(u16, String),
     /// Not a recognised answer: unauthenticated, missing, a server fault, or an
     /// outcome this suite has not been told about.
@@ -776,9 +630,13 @@ enum Verdict {
 
 fn classify(status: u16, receipt: &Value) -> Verdict {
     let code = receipt["status"].as_str().unwrap_or("").to_string();
-    if status == 403 && (code == "role_required" || code == "remote_host_owner_required") {
+    if status == 403
+        && (code == "role_required"
+            || code == "remote_host_owner_required"
+            || code == "member_host_agent_control_refused")
+    {
         Verdict::Gate(code)
-    } else if PASSED.contains(&(status, code.as_str())) {
+    } else if status == 200 && code == "approved" {
         Verdict::Passed(status, code)
     } else {
         Verdict::Broken(status, receipt.to_string())
@@ -873,8 +731,9 @@ async fn the_people_an_approval_push_wakes_are_the_people_the_decision_route_let
     )
     .await;
     let room = seed_room(&su).await;
-    let base = start_server(app).await;
+    let base = start_server(app.clone()).await;
     let env = Env {
+        app,
         http: reqwest::Client::new(),
         bearer: agent_bearer(&su, &room).await,
         base,
@@ -948,8 +807,9 @@ async fn a_spawn_the_card_sits_on_a_team_box_wakes_the_whole_room() {
     )
     .await;
     let room = seed_room(&su).await;
-    let base = start_server(app).await;
+    let base = start_server(app.clone()).await;
     let env = Env {
+        app,
         http: reqwest::Client::new(),
         bearer: String::new(),
         base,
@@ -988,19 +848,10 @@ async fn a_spawn_the_card_sits_on_a_team_box_wakes_the_whole_room() {
     }
 }
 
-/// **The one approximation, measured.** The route judges the host the *decider*
-/// picks; the push can only know the host the *card* chose. So a plain member who
-/// would redirect a laptop-defaulted spawn to the team box is let through by the
-/// route and **not** woken — the push errs toward waking the machine's owner only.
-/// What it must never do is the opposite (wake somebody the route refuses), which
-/// the main test above holds for every shape.
-///
-/// If this ever flips (the push starts waking them), the doc in
-/// `momo_push::approvers` and the PR text are stale: update them with the code.
+/// The preselected laptop and an explicit team-host choice are different decisions.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app and momo_notifier roles"]
-async fn an_approver_who_would_redirect_a_spawn_to_a_team_box_is_the_one_person_the_push_leaves_out(
-) {
+async fn a_redirect_to_a_team_host_does_not_make_the_default_approvable() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app = role_pool(
@@ -1014,8 +865,9 @@ async fn an_approver_who_would_redirect_a_spawn_to_a_team_box_is_the_one_person_
     )
     .await;
     let room = seed_room(&su).await;
-    let base = start_server(app).await;
+    let base = start_server(app.clone()).await;
     let env = Env {
+        app,
         http: reqwest::Client::new(),
         bearer: agent_bearer(&su, &room).await,
         base,
@@ -1025,13 +877,7 @@ async fn an_approver_who_would_redirect_a_spawn_to_a_team_box_is_the_one_person_
     let (approval, message) = make_card(&env, &room, &Kind::SpawnFromTheLedger).await;
     let member = login(&env, &room, Who::Member).await;
 
-    // Not woken: the card sits on somebody's laptop.
-    assert!(
-        !woken(&notifier, &room, message)
-            .await
-            .contains(&Who::Member),
-        "the card names the owner's laptop, so only that owner is woken"
-    );
+    assert!(woken(&notifier, &room, message).await.is_empty());
     // But the route would take their redirect to the team box.
     let (status, receipt) = decide(&env, &room, &member, approval, Pick::TeamBox).await;
     assert_eq!(

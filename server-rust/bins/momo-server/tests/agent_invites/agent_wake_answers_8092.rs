@@ -1228,3 +1228,6 @@ async fn the_text_works_to_the_letter() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[path = "invite_scope_8092.rs"]
+mod invite_scope;

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Classify Rust workspace integration test targets for PR CI (#6388).
 
-PR CI's `rust` job compiles and checks every target (`cargo check --workspace --all-targets`)
-so broken `#[ignore]`-only tests and examples still fail the PR, while linking and running only:
-  - `--lib` and `--bins` unit tests across the workspace, plus
-  - integration test targets (`tests/*.rs`) that may execute at least one test in PR CI.
+PR CI builds all targets with nextest. Check that every tests/*.rs appears
+exactly once and retain the independent static and runtime classification checks.
 
 Classification is derived automatically from `cargo metadata` and the Rust sources (no
 hand-maintained list) and uses a two-layer safety model:
@@ -81,6 +79,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 # Fast C-level regex to jump directly to comments, strings, raw strings, or char literals.
 _LEX_RE = re.compile(
@@ -919,6 +918,36 @@ def _load_cargo_metadata(manifest_path, offline=False):
     return json.loads(proc.stdout)
 
 
+def check_registration(pkg):
+    """Every tests/*.rs is either a Cargo target or one unconditional module."""
+    root = Path(pkg["manifest_path"]).parent
+    disk = set((root / "tests").glob("*.rs"))
+    for target in pkg["targets"]:
+        if "test" not in target["kind"] or not target["test"] or target.get("required-features"):
+            continue
+        path = Path(target["src_path"])
+        if path == root / "integration.rs":
+            if target["name"] != pkg["name"].replace("-", "_") + "_integration":
+                raise RuntimeError(f"unexpected suite name: {target['name']}")
+            source = re.sub(r"^//[^\n]*\n", "", path.read_text(), flags=re.M)
+            source = source.removeprefix("#![allow(clippy::duplicate_mod)]\n\n")
+            if pkg["name"] == "momo-server":
+                source = source.replace('#[path = "tests/common/http.rs"]\nmod common;\n', "")
+            while source:
+                match = re.match(r'#\[path = "tests/(\w+)\.rs"\]\nmod \1;\n', source)
+                if not match:
+                    raise RuntimeError(f"{path}: expected unconditional module near {source[:80]!r}")
+                child = root / "tests" / (match[1] + ".rs")
+                if child not in disk:
+                    raise RuntimeError(f"duplicate or missing test: {child}")
+                disk.remove(child)
+                source = source[match.end():]
+        elif path in disk:
+            disk.remove(path)
+    if disk:
+        raise RuntimeError(f"{pkg['name']}: unregistered tests: {sorted(map(str, disk))}")
+
+
 def load_workspace_targets(manifest_path, offline=False, packages_filter=None):
     """Query cargo metadata and classify every eligible integration test target."""
     meta = _load_cargo_metadata(manifest_path, offline=offline)
@@ -928,6 +957,7 @@ def load_workspace_targets(manifest_path, offline=False, packages_filter=None):
         pkg_name = pkg["name"]
         if packages_filter is not None and pkg_name not in packages_filter:
             continue
+        check_registration(pkg)
         custom_harnesses = harness_false_targets(pkg["manifest_path"])
         for target in pkg["targets"]:
             if "test" not in target.get("kind", []):

@@ -68,7 +68,7 @@ unset MOMO_HOSTED_DELIVERY_ENABLED
   # `oort_expression_register` spawns the isolated decoder child (`momo-expressions` bin);
   # `cargo test -p … --test …` does not build bins of other workspace packages (#4947 · #6373).
   cargo build -p momo-expressions --bins
-  cargo test -p momo-server --test hosted_disconnect_conformance_pg \
+  cargo test -p momo-server --test momo_server_integration hosted_disconnect_conformance_pg:: \
     -- --ignored --test-threads=1 --nocapture
 )
 

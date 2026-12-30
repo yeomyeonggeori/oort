@@ -2661,6 +2661,7 @@ async fn message_post(
                         // (`rootId`) and does not carry 「대화에도 보내기」 — a person's choice.
                         also_in_channel: false,
                         by_person: false,
+                        read_dm_speaker: false,
                     },
                     None,
                     move |conn, message, deduped| {
@@ -2788,7 +2789,10 @@ async fn message_post(
                             routing: None,
                             called_from_app: false,
                             typed_now: false,
+                            dm_listen: None,
                         },
+                        // An agent's message asks nobody to let another one in.
+                        &mut Vec::new(),
                     )
                     .await?
                     {

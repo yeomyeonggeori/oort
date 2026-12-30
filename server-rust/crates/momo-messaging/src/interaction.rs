@@ -1534,6 +1534,11 @@ pub async fn delete_message_in_tx(
     if locked.author_member_id != actor_member_id {
         return Ok(Err(InteractionRefused::NotAuthorForDelete));
     }
+    // A line of the server's is the server's to take away, whoever it is attributed to (ADR-0217). The record of a
+    // huddle stays the starter's to delete (#6262).
+    if locked.is_system_line() && !locked.is_huddle_record() {
+        return Ok(Err(InteractionRefused::SystemLineOwned));
+    }
 
     if locked.is_deleted() {
         let Some(message) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
@@ -1558,10 +1563,13 @@ pub async fn is_own_live_message_in_tx(
 ) -> Result<bool, DbError> {
     let own: Option<Uuid> = sqlx::query_scalar(
         "SELECT channel_id FROM message \
-          WHERE id = $1 AND author_member_id = $2 AND deleted_at IS NULL AND state <> 'deleted'",
+          WHERE id = $1 AND author_member_id = $2 \
+            AND (type <> 'system' OR props->>'kind' = $3) \
+            AND deleted_at IS NULL AND state <> 'deleted'",
     )
     .bind(message_id)
     .bind(actor_member_id)
+    .bind(crate::huddle::HUDDLE_RECORD_KIND)
     .fetch_optional(&mut *conn)
     .await?;
     match own {

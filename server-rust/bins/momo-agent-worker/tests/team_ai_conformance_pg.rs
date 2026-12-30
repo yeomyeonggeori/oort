@@ -508,14 +508,12 @@ async fn a_request_becomes_a_pending_card_the_approver_can_judge() {
     assert!(messages
         .iter()
         .any(|m| m.0 == "approval_request" && m.2["proposed_via"]["kind"] == "team_ai"));
-    // ADR-0204 증보 6 D6-2 · D6-3 (#4980): the card itself carries the word the one function
-    // gives the payload it stored — `channel.create` is decided from the banner, so `inline` —
-    // and says one question with the channel quoted after it.
+    // ADR-0204 D6-2: channel creation opens in the app because its inverse may be disabled.
     let card = messages
         .iter()
         .find(|m| m.0 == "approval_request")
         .expect("the team AI's card");
-    assert_eq!(card.2["decision_mode"], "inline");
+    assert_eq!(card.2["decision_mode"], "open");
     assert_eq!(
         card.2["decision_mode"],
         momo_agent::actions::decision_mode(&cards[0].2, &cards[0].3).as_str(),
@@ -548,7 +546,7 @@ async fn a_request_becomes_a_pending_card_the_approver_can_judge() {
     );
 }
 
-/// ADR-0204 증보 6 D6-2 · D6-3 (#4980), the other word: a name is decided in the app beside its
+/// ADR-0204 증보 6 D6-2 · D6-3 (#4980): a name is decided in the app beside its
 /// old one (#4810), so the team AI's rename card carries `decision_mode: open` — the value the
 /// push category, the `push_action` refusal and the buttons read — and its body asks the name
 /// question. A card that lost the key (or always said `inline`) would send a client back to its

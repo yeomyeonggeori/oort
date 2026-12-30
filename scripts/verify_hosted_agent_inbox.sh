@@ -29,7 +29,7 @@ oort_pg_owned_start
 export HOSTED_INBOX_MIGRATIONS_DIR="$REPO_ROOT/server/Migrations"
 (
   cd server-rust
-  cargo test -p momo-messaging --test hosted_inbox_pg \
+  cargo test -p momo-messaging --test momo_messaging_integration hosted_inbox_pg:: \
     -- --ignored --test-threads=1 --nocapture
 )
 

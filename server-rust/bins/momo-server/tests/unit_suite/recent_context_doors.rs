@@ -16,6 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const PORT: &str = "bins/momo-server/src/routes/agent_port_tools.rs";
+const GATEWAY: &str = "bins/momo-server/src/routes/agent_gateway.rs";
 
 /// Where a payload comes out of a row of the outbox, and of what.
 #[rustfmt::skip]
@@ -44,8 +45,9 @@ const SOURCES: &[(&str, &str)] = &[
     ("hosted_job_payload_in_tx", ""),
     ("list_claimable_hosted_jobs_in_tx", ""),
     ("read_hosted_leased_job_in_tx", ""),
-    // The Agent Port's own claim, over the one above.
+    // The claims of the Agent Port and of the gateway, over the two above.
     ("claim_open_jobs_in_tx", PORT),
+    ("claim_jobs_where_it_sits_in_tx", GATEWAY),
     // Our worker's request to its model.
     ("assemble", "bins/momo-agent-worker/src/"),
 ];
@@ -75,7 +77,8 @@ const DOORS: &[(&str, &str, Window)] = &[
     ("bins/momo-agent-worker/src/lib.rs", "assemble_prepared_turn", Leaves { by: "refresh_recent_messages", after: &["hydrate_resume_context", "execute_approved_tool", "refresh_and_reseal", "serve_with_stats"], before: Some("assemble") }),
     ("bins/momo-agent-worker/src/lib.rs", "drain_once", GoesTo("assemble_prepared_turn")),
     ("bins/momo-agent-worker/src/seats.rs", "claim", GoesTo("assemble_prepared_turn")),
-    ("bins/momo-server/src/routes/agent_gateway.rs", "pending_jobs", Leaves { by: REFRESH, after: &["claim_gateway_jobs_in_tx", "hold_gateway_snapshot_to_read_floor_in_tx"], before: None }),
+    ("bins/momo-server/src/routes/agent_gateway.rs", "claim_jobs_where_it_sits_in_tx", GoesTo("pending_jobs")),
+    ("bins/momo-server/src/routes/agent_gateway.rs", "pending_jobs", Leaves { by: REFRESH, after: &["claim_jobs_where_it_sits_in_tx", "hold_gateway_snapshot_to_read_floor_in_tx"], before: None }),
     ("bins/momo-server/src/routes/agent_port_memory_gate.rs", "evaluate_agent_port_memory_gate_in_tx", Stays("whose job it is, for a yes or no")),
     ("bins/momo-server/src/routes/agent_port_tools.rs", "claim_open_jobs_in_tx", GoesTo("jobs_claim")),
     ("bins/momo-server/src/routes/agent_port_tools.rs", "handle_job_scope_in_tx", Stays("who called, and from where")),

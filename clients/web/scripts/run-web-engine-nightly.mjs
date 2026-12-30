@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { crashNotes } from "../gates/browser-keeper.mjs";
 import { lostToEngine } from "./engine-lost.mjs";
 import { runCommand } from "./run-command.mjs";
-import { parseShard, shardOf } from "./shard.mjs";
+import { browserShardOf, parseShard } from "./shard.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const QUARANTINE_PATH = resolve(WEB_ROOT, "gates/quarantine.json");
@@ -198,7 +198,7 @@ function buildGateCatalog(engines) {
 
 /**
  * `WEB_NIGHTLY_BROWSER_KIND=browser`면 브라우저 시험을 `src` 아래의 `*.browser.test.ts` 파일로만 좁힌다
- * (`.chromium.test.`·섞인 파일은 뺀다). PR CI의 `web_browser_1`·`_2` 잡이 이 값으로 돈다(#7015).
+ * (`.chromium.test.`·섞인 파일은 뺀다). PR CI의 `web_browser_*` 잡이 이 값으로 돈다(#7015).
  * 비어 있으면 야간 묶음 그대로다.
  */
 function parseBrowserKindEnv() {
@@ -652,13 +652,13 @@ async function main() {
     }
   }
 
-  // PR CI 의 `web_browser_1` · `_2`(#8031): 고른 시험을 조각으로 나눈다. 두 잡이 같은 병합 결과에서 같은 목록을 고르므로 합치면 그 목록과
+  // PR CI 의 `web_browser_*`(#8031): 고른 시험을 조각으로 나눈다. 네 잡이 같은 병합 결과에서 같은 목록을 고르므로 합치면 그 목록과
   // 같다. 고른 시험이 조각 수보다 적으면 빈 조각이 생기는데, 그때만 돌 것이 없음을 적고 초록으로 끝낸다.
   const shard = parseShard(process.env.WEB_BROWSER_SHARD);
   if (shard) {
     if (browserKind !== "browser") throw new Error("WEB_BROWSER_SHARD 는 WEB_NIGHTLY_BROWSER_KIND=browser 와만 써요");
     const total = selectedBrowserTests.length;
-    selectedBrowserTests = shardOf(selectedBrowserTests, shard);
+    selectedBrowserTests = browserShardOf(selectedBrowserTests, shard);
     console.log(`[browser] 조각 ${shard.index}/${shard.count}: ${selectedBrowserTests.length}/${total}파일`);
     if (total > 0 && selectedBrowserTests.length === 0) return;
   }

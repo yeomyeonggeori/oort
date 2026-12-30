@@ -854,9 +854,14 @@ async fn a_sweep_racing_a_late_click_settles_the_card_and_push_once() {
                 .execute(&su)
                 .await
                 .unwrap();
+            // Take both reads before starting the race. The sweep can settle between two reads.
+            assert_eq!(
+                common::told_may_decide(&client, &base, f.workspace, &f.human_jwt, approval).await,
+                Some(false)
+            );
             let (sweep, (status, _, receipt)) = tokio::join!(
                 momo_notifier::approval_sweep::sweep_expired_approvals(&notifier, 1000),
-                decide_as(
+                press_as(
                     &client,
                     &base,
                     f.workspace,
@@ -867,7 +872,11 @@ async fn a_sweep_racing_a_late_click_settles_the_card_and_push_once() {
                 )
             );
             sweep.unwrap();
-            assert_eq!(status, 409, "{receipt}");
+            assert_eq!(
+                (status, receipt["status"].as_str()),
+                (409, Some("expired")),
+                "{receipt}"
+            );
             assert_card(&su, f.workspace, card, "expired", true).await;
             candidate(&su, card).await; // fetch_one also rejects missing producer
             let count: i64 = sqlx::query_scalar(
@@ -947,13 +956,13 @@ async fn a_proposal_card_asks_one_question_and_carries_the_decision_mode() {
             "channel.create",
             json!({"name": "qa-asked", "kind": "private"}),
             "비공개 채널을 만들어도 될까요? · 「qa-asked」",
-            "inline",
+            "open",
         ),
         (
             "channel.create",
             json!({"name": "team2", "kind": "public"}),
             "채널을 만들어도 될까요? · 「team2」",
-            "inline",
+            "open",
         ),
     ] {
         let f = seed(&su).await;
