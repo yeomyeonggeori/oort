@@ -9690,6 +9690,19 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   block-size: 64%;
 }
 
+/* 보낸 글 안의 태그(시안 A, #8126): 바탕 없이 18px 프로필 그림 + 이름.
+ * 줄 높이를 바꾸지 않고 한 태그는 줄 가운데서 갈라지지 않으며 이름이 줄보다 길면 말줄임한다. */
+.mention-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  block-size: 1lh;
+  vertical-align: top;
+  max-inline-size: 100%;
+  font-style: normal;
+  white-space: nowrap;
+}
+
 /* 코딩 도구 공식 표식 밝음 · 어두움 전환 (ADR-0193 D28, #7818).
  * 공식 원본 파일을 색 변형 없이 그대로 쓰므로 밝음 · 어두움 판이 다른 도구는
  * 루트 스킴(`data-theme` · `prefers-color-scheme`)에 따라 한 장만 보인다. */

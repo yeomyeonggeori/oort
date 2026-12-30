@@ -13,11 +13,9 @@ import {
   type Block,
   type Inline,
 } from '@momo/core/features/timeline/markdown';
-import {
-  memberFor,
-  type Directory,
-} from '@momo/core/features/workspace/directory';
-import {mentionableNames} from '@momo/core/features/routing/helperAliases';
+import type {Directory} from '@momo/core/features/workspace/directory';
+import {mentionTargetMap, type MentionTarget} from '@momo/core/features/routing/helperAliases';
+import {uuidEq} from '@momo/core/lib/api';
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Animated,
@@ -26,6 +24,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type NativeSyntheticEvent,
@@ -58,6 +57,7 @@ import {matchRing, useMatchHop} from './searchMatchRing';
 import {useSpreadBubble} from './searchSpread';
 import type {PhoneShape} from './groupEnds';
 import {COPY_RECEIPT_MS, copyText} from './copy';
+import {Avatar} from './Avatar';
 import {QuoteBlock, type QuoteVeil} from './Quote';
 import {RaisedBubbleContext, ThreadLeadContext} from './rowContexts';
 
@@ -232,17 +232,16 @@ interface WordTap {
 }
 
 interface MentionRendering {
-  activeHandles: ReadonlySet<string>;
-  selfHandle: string | null;
-  /** 핸들(소문자) → 멤버 id. 모르면 `null` — 별칭처럼 멤버가 아닌 이름은 누를 수 없다. */
-  memberIdOf: (handle: string) => string | null;
+  directory: Directory | null;
+  targets: ReadonlyMap<string, MentionTarget>;
+  selfMemberId: string | null;
   tap: WordTap | undefined;
 }
 
 const NO_MENTIONS: MentionRendering = {
-  activeHandles: new Set<string>(),
-  selfHandle: null,
-  memberIdOf: () => null,
+  directory: null,
+  targets: new Map<string, MentionTarget>(),
+  selfMemberId: null,
   tap: undefined,
 };
 
@@ -313,6 +312,85 @@ function paragraphProbeProps(
   };
 }
 
+/**
+ * 보낸 글 안의 태그 한 조각 (시안 A): 바탕 없이 18pt 프로필 그림 + 이름.
+ *
+ * iOS `Text` 안의 중첩 `View`는 폭·높이를 숫자로 못 박아야 `NSTextAttachment`로 자리를 잡는다.
+ * 글자 배율(`fontScale`)에 맞춰 크기를 키우고(기본 18pt <= 줄 높이 23pt), 그림과 이름 사이
+ * 4pt(`space.xs`)는 상자 폭에 포함해 iOS의 margin 무시를 피한다. 단어 이음 문자(`\u2060`)와
+ * 줄바꿈 없는 공백(`\u00A0`)으로 그림과 이름이 줄 가운데서 갈라지지 않게 묶고, 그림은 보조기술에서
+ * 숨겨 이름만 읽히게 한다.
+ */
+function MentionTag({
+  target,
+  self,
+  directory,
+  tap,
+}: {
+  target: MentionTarget;
+  self: boolean;
+  directory: Directory;
+  tap: WordTap | undefined;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const palette = usePalette();
+  const ink = useContext(BubbleInk);
+  const {fontScale} = useWindowDimensions();
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  const faceSize = Math.round(CONV.mentionFace * scale);
+  const faceBoxWidth = faceSize + space.xs;
+  const faceOffset = Math.round(CONV.mentionFaceOffset * scale);
+  const open = tap?.onOpen;
+  const label = target.name.replace(/ /g, '\u00A0');
+  const inkColor =
+    ink && (ink.mine || contrast(palette.accentText, ink.bg) < BUBBLE_LINK_MIN_CONTRAST)
+      ? {color: ink.fg}
+      : null;
+  return (
+    <Text
+      style={[styles.mention, inkColor]}
+      // 링크와 같은 문법이다: 행은 접근성 원소 하나이고 멘션은 그 문장 안의 낱말로 읽힌다.
+      accessibilityRole={open ? 'link' : undefined}
+      onPress={
+        open
+          ? () => {
+              // 길게 눌러 시트를 연 손가락을 떼면 따라 울리는 탭은 그 제스처의 것이다.
+              if (tap?.consumeTap?.()) return;
+              open(target.member.id);
+            }
+          : undefined
+      }
+      onLongPress={open ? tap?.onLongPress : undefined}
+      testID={self ? 'message-self-mention' : 'message-mention'}>
+      <View
+        collapsable={false}
+        pointerEvents="none"
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[
+          styles.mentionFaceBox,
+          {
+            width: faceBoxWidth,
+            height: faceSize,
+            transform: [{translateY: faceOffset}],
+          },
+        ]}
+        testID="message-mention-face">
+        <Avatar
+          directory={directory}
+          memberId={target.member.id}
+          size={faceSize}
+          squareRadius={faceSize / 4}
+          ground={ink ? 'surface' : 'muted'}
+        />
+      </View>
+      {'\u2060'}
+      <Text>{label}</Text>
+    </Text>
+  );
+}
+
 function InlineNodes({
   nodes,
   mentions,
@@ -369,30 +447,18 @@ function InlineNode({
     );
   }
   if (node.kind === 'mention') {
-    if (!mentions.activeHandles.has(node.handle)) return <>{node.raw}</>;
-    const self = mentions.selfHandle === node.handle;
-    const open = mentions.tap?.onOpen;
-    const openId = open ? mentions.memberIdOf(node.handle) : null;
+    const target = mentions.targets.get(node.handle);
+    if (target === undefined || mentions.directory === null) return <>{node.raw}</>;
+    const self =
+      mentions.selfMemberId !== null &&
+      uuidEq(target.member.id, mentions.selfMemberId);
     return (
-      <Text
-        // 내 말풍선 위의 「나를 부름」 칩은 신호색 채움이 말풍선과 같아 사라진다 — 그때는 남의
-        // 멘션과 같은 칩(옅은 채움)에 굵기로만 갈린다.
-        style={[styles.mention, self && !ink?.mine && styles.mentionSelf, self && ink?.mine && styles.mentionSelfOnMine]}
-        // 링크와 같은 문법이다: 행은 접근성 원소 하나이고 멘션은 그 문장 안의 낱말로 읽힌다. 멤버를 알 때만 눌린다.
-        accessibilityRole={openId !== null ? 'link' : undefined}
-        onPress={
-          open && openId !== null
-            ? () => {
-                // 길게 눌러 시트를 연 손가락을 떼면 따라 울리는 탭은 그 제스처의 것이다.
-                if (mentions.tap?.consumeTap?.()) return;
-                open(openId);
-              }
-            : undefined
-        }
-        onLongPress={openId !== null ? mentions.tap?.onLongPress : undefined}
-        testID={self ? 'message-self-mention' : 'message-mention'}>
-        {node.raw}
-      </Text>
+      <MentionTag
+        target={target}
+        self={self}
+        directory={mentions.directory}
+        tap={mentions.tap}
+      />
     );
   }
   return (
@@ -883,7 +949,7 @@ export function MessageBody({
   muted?: boolean;
   /** Active roster members are the authority for whether a token is a mention. */
   directory?: Directory;
-  /** Current member, used only for the stronger self-mention treatment. */
+  /** Current member, used to mark self mentions (`message-self-mention`). */
   selfMemberId?: string;
   /**
    * 본문 텍스트를 손가락으로 고를 수 있나.
@@ -1122,14 +1188,11 @@ export function MessageBody({
     // Keep the pre-markdown path cheap: ordinary prose neither walks the
     // directory nor changes its rendered shape just because this prop exists.
     if (blocks === null || directory === undefined) return NO_MENTIONS;
-    // 핸들 + 서버가 등록한 ASCII 별칭(ADR-0201 v2 H2). 웹과 같은 코어 함수다.
-    const activeHandles = mentionableNames(directory.members);
-    const self = memberFor(directory, selfMemberId);
+    // 활성 멤버의 핸들 · ASCII 별칭을 지금 멤버와 표시 이름으로 푼다(ADR-0201 v2 H2, 시안 A).
     return {
-      activeHandles,
-      selfHandle: self?.handle.toLowerCase() ?? null,
-      memberIdOf: handle =>
-        directory.members.find(candidate => candidate.handle.toLowerCase() === handle)?.id ?? null,
+      directory,
+      targets: mentionTargetMap(directory.members),
+      selfMemberId: selfMemberId ?? null,
       tap: wordTap,
     };
   }, [blocks, directory, selfMemberId, wordTap]);
@@ -1329,26 +1392,17 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   link: {color: color.accentText, textDecorationLine: 'underline'},
   /**
-   * 멘션 칩 — 시안 `.a-mention{color:var(--accentText);background:var(--accentSoft);
-   * border-radius:6px;padding:0 4px;font-weight:600}` (DS2-4, 이슈 Goal 「멘션 칩
-   * signal-soft」). 옛 판은 남의 멘션을 글자색만, 내 멘션만 채움으로 그렸다.
-   *
-   * 반경과 좌우 4 는 **없다**: 폰의 글 안 조각(중첩 `Text`)은 배경은 칠하지만
-   * 모서리·여백을 받지 않는다(PR 「시안과의 차이」). 내 멘션은 신호색 채움 +
-   * on-signal 글자 + 굵기로 여전히 갈린다 — 「나를 불렀다」는 남의 멘션과 같은 옷이면
-   * 안 된다. 한 단 진한 soft 채움(accentSurfaceStrong)은 라이트에서 3.8:1 이라
-   * 본문 AA 를 못 지나 버렸다(`conversationDs2.test.tsx` 대비 절).
+   * 보낸 글 안의 태그 (시안 A): 바탕 없이 18pt 프로필 그림 + 이름, 신호 글자색, 굵기 600.
+   * 사람 · 에이전트 · 나를 부른 태그가 같은 꼴이고, 내 말풍선이나 대비가 모자라는 말풍선
+   * 색 위에서는 말풍선 잉크(`ink.fg`)를 따른다.
    */
   mention: {
     color: color.accentText,
-    backgroundColor: color.accentSurface,
     fontWeight: '600',
   },
-  mentionSelfOnMine: {fontWeight: '700'},
-  mentionSelf: {
-    color: color.onAccent,
-    backgroundColor: color.accent,
-    fontWeight: '700',
+  mentionFaceBox: {
+    alignItems: 'flex-start',
+    justifyContent: 'center',
   },
   // N-1: `#0b0d11` 은 토큰이 아니었고 **앱 배경보다 더 어두웠다**. 웹은 반대
   // 방향으로 한 단 **올린다**(`bg-surface-hover`) — 코드 상자는 파묻히는 것이
