@@ -1,6 +1,7 @@
 import type {MessageService} from '@momo/core/i18n/types';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 
+import {agentNameParts} from '@momo/core/features/agents/agentOwner';
 import {uuidEq, type Channel, type ReadState, type RosterMember} from '@momo/core/lib/api';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
@@ -11,10 +12,13 @@ import {
 import {
   channelLabelKind,
   channelLabelParts,
+  dmAgentNote,
+  dmCompany,
+  dmCounterpart,
   dmFace,
   dmPeer,
   idKey,
-  isAmbiguousName,
+  labelSpoken,
   unreadFor,
   type ChannelLabelKind,
   type Directory,
@@ -36,7 +40,7 @@ import {
 //
 // Every naming decision below is a call into
 // `@momo/core/features/workspace/directory` — `channelLabelParts` for the row
-// title, `isAmbiguousName` for whether a handle has to ride along, `unreadFor`
+// title, `agentNameParts` for what stands beside an agent's name, `unreadFor`
 // for the row, `dmPeer` for who a DM is with. None of it is re-derived here,
 // and the reason the core spells out is worth repeating because it is the exact
 // bug a hand-written mobile sidebar would ship with: **this roster really does
@@ -66,7 +70,7 @@ import {
 //   4. **닫은 대화와 나간 멤버와의 대화는 목록에 서지 않는다** (#4367, ADR-0177 증보 D8). 한 DM 이
 //      서는가는 코어 `dmVisibility` 한 함수가 정하고 웹 사이드바와 같다. 이 파일은 그 판정을
 //      (`dmVerdicts.ts` 가 입력을 모아 만든) `dmVerdicts` 로 받아 행을 거를 뿐이다. 숨은 DM 은
-//      「⋯ › 숨긴 대화」 시트가 연다. **검색 중에는 거르지 않는다**: 이름으로 찾는 것은 숨은 대화를
+//      새 글이 오거나 찾아서 열면 돌아온다(`useReopenOpenedDm`). **검색 중에는 거르지 않는다**: 이름으로 찾는 것은 숨은 대화를
 //      찾겠다는 뜻이고, 닫기는 지우기가 아니다. 열려 있는 DM 은 언제나 선다.
 //
 // ## The count is the COMPOSED one (ADR-0178 D3, #1964)
@@ -103,7 +107,10 @@ export interface SidebarRow {
    */
   targetId: string;
   title: string;
-  /** "@handle", present only when the title alone names two different members. */
+  /**
+   * What stands beside the title. A person: "@handle", only when the title alone names two different
+   * members. An agent somebody brought in: its owner's name, so two people's assistants are told apart (#8092).
+   */
   handle: string | null;
   /**
    * The member whose face this row wears: a DM's peer (yourself, in the
@@ -111,6 +118,17 @@ export interface SidebarRow {
    * row then draws no face rather than a guessed one).
    */
   avatarMemberId: string | null;
+  /**
+   * 같은 사람과의 대화가 둘 이상일 때만 이름 뒤에 옅은 글로 서는 에이전트 이름(#8126, ADR-0217 증보 5).
+   * 낭독(`accessibilityLabel`)은 이미 `labelSpoken`이 에이전트를 말하므로 여기 값을 중복해 붙이지 않는다.
+   */
+  agentNote?: string;
+  /** 여럿이 있는 대화의 사람 이름(수 빼고). 첫 화면 목록은 이름과 수를 따로 세운다(#8126). */
+  groupNames?: string;
+  /** 여럿이 있는 대화의 사람 수(나 포함, 둘 이상). */
+  memberCount?: number;
+  /** 여럿이 있는 대화의 겹친 얼굴 둘(이름 차례의 앞 둘). */
+  groupFaceIds?: readonly string[];
   isAgent: boolean;
   /**
    * 이름이 어디서 왔나(`channelLabelParts().kind`). 얼굴을 못 그리는 DM 이 어떤 이유인지
@@ -247,10 +265,11 @@ function matches(row: SidebarRow, needle: string): boolean {
 function accessibilityLabelFor(
   formatMessage: MessageService['formatMessage'],
   row: Omit<SidebarRow, 'accessibilityLabel' | 'searchText'>,
+  spokenTitle: string,
 ): string {
   const parts: string[] = [];
   if (row.kind === 'channel') parts.push(`#${row.title}`);
-  else if (row.kind === 'dm') parts.push(formatMessage('sidebar.row.dmAccessible', {name: row.title}));
+  else if (row.kind === 'dm') parts.push(formatMessage('sidebar.row.dmAccessible', {name: spokenTitle}));
   else parts.push(formatMessage('sidebar.row.agentAccessible', {name: row.title}));
   if (row.handle) parts.push(row.handle);
   if (row.isPrivate) parts.push(formatMessage('channels.create.private'));
@@ -266,6 +285,8 @@ function withLabel(
   formatMessage: MessageService['formatMessage'],
   row: Omit<SidebarRow, 'accessibilityLabel' | 'searchText'>,
   extraSearchTerms: readonly string[] = [],
+  /** 이름의 낭독이 보이는 글자와 다를 때(「윤서, 코메토 함께」). */
+  spokenTitle: string = row.title,
 ): SidebarRow {
   const searchText = [
     row.title,
@@ -275,13 +296,14 @@ function withLabel(
   ]
     .join(' ')
     .toLowerCase();
-  return {...row, accessibilityLabel: accessibilityLabelFor(formatMessage, row), searchText};
+  return {...row, accessibilityLabel: accessibilityLabelFor(formatMessage, row, spokenTitle), searchText};
 }
 
 function channelRow(
   channel: Channel,
   input: SidebarInput,
   kind: 'channel' | 'dm',
+  dmPool: readonly Channel[] = input.groups.dms,
 ): SidebarRow {
   const label = channelLabelParts(
     input.formatMessage,
@@ -290,9 +312,19 @@ function channelRow(
     input.selfMemberId,
     input.rosterReady === undefined ? {} : {rosterReady: input.rosterReady},
   );
-  // A DM's peer handle is searchable even when the label does not show it.
-  const peer =
-    kind === 'dm' ? dmPeer(channel, input.directory, input.selfMemberId) : null;
+  // A DM's peer handle is searchable even when the label does not show it. So
+  // are the agents in the room: the title no longer spells them (#8126).
+  const person =
+    kind === 'dm' ? dmCounterpart(channel, input.directory, input.selfMemberId) : null;
+  const agents = label.agents ?? [];
+  const agentNote =
+    kind === 'dm'
+      ? dmAgentNote(input.formatMessage, channel, dmPool, input.directory, input.selfMemberId)
+      : null;
+  const company = kind === 'dm' && label.group !== undefined && label.group.count > 1
+    ? dmCompany(channel, input.directory, input.selfMemberId)
+    : null;
+  const groupFaces = company !== null && company.peopleIds.length >= 2 ? company.peopleIds.slice(0, 2) : null;
   // The channel being read has nothing unread in it, whatever the projection
   // still says. The server catches up on the next read-state poll; until then a
   // badge on the row you are looking at is just wrong.
@@ -308,8 +340,17 @@ function channelRow(
     kind,
     targetId: channel.id,
     title: label.text,
-    handle: label.handle,
+    handle:
+      label.isAgent && person !== null
+        ? agentNameParts(input.directory, person, {
+            viewerId: input.selfMemberId,
+            onlyMeLabel: input.formatMessage('hostedAgents.invite.scopePersonal'),
+          }).handle ?? null
+        : label.handle,
     avatarMemberId: kind === 'dm' ? dmFace(channel, input.directory, input.selfMemberId)?.id ?? null : null,
+    ...(agentNote !== null ? {agentNote} : {}),
+    ...(label.group !== undefined && label.group.count > 1 ? {groupNames: label.group.names, memberCount: label.group.count} : {}),
+    ...(groupFaces !== null ? {groupFaceIds: groupFaces} : {}),
     isAgent: label.isAgent,
     labelKind: label.kind,
     isPrivate: channel.kind === 'private',
@@ -325,23 +366,30 @@ function channelRow(
       mayDim: readPhaseMayDim(input.readPhase),
       selected: open,
     }),
-  }, peer ? [`@${peer.handle}`] : []);
+  }, [
+    ...(person ? [`@${person.handle}`] : []),
+    ...agents.flatMap(agent => [agent.displayName, `@${agent.handle}`]),
+  ], labelSpoken(input.formatMessage, label, input.directory, label.text));
 }
 
 function agentRow(
   formatMessage: MessageService['formatMessage'],
   member: RosterMember,
   directory: Directory,
+  selfMemberId: string,
 ): SidebarRow {
   return withLabel(formatMessage, {
     key: `agent:${idKey(member.id)}`,
     kind: 'agent',
     targetId: member.id,
     title: member.displayName,
-    // An agent row is a destination list, so the handle appears only where two
-    // rows would otherwise be twins — the same rule `channelLabelParts` applies
-    // to a DM, reached through the core's own ambiguity index.
-    handle: isAmbiguousName(directory, member) ? `@${member.handle}` : null,
+    // An agent row is a destination list. It names the owner, and the handle only where two rows
+    // would still be twins (`agentNameParts`), the same rule the DM row above reads.
+    handle:
+      agentNameParts(directory, member, {
+        viewerId: selfMemberId,
+        onlyMeLabel: formatMessage('hostedAgents.invite.scopePersonal'),
+      }).handle ?? null,
     avatarMemberId: member.id,
     isAgent: true,
     labelKind: 'peer',
@@ -387,8 +435,16 @@ export function buildSidebarSections(input: SidebarInput): SidebarSection[] {
   const channels = input.groups.channels
     .map(channel => channelRow(channel, input, 'channel'))
     .filter(row => matches(row, needle));
-  const dmRows = input.groups.dms.map(channel => channelRow(channel, input, 'dm'));
   // 닫은 대화·나간 멤버와의 대화(#4367): 검색 중에는 거르지 않는다.
+  const visibleDmChannels =
+    needle !== ''
+      ? input.groups.dms
+      : input.groups.dms.filter(
+          channel => input.dmVerdicts?.get(idKey(channel.id))?.shown ?? true,
+        );
+  const dmRows = input.groups.dms.map(channel =>
+    channelRow(channel, input, 'dm', visibleDmChannels),
+  );
   const dms = dmRows
     .filter(
       row =>
@@ -402,7 +458,7 @@ export function buildSidebarSections(input: SidebarInput): SidebarSection[] {
     input.directory,
     input.selfMemberId,
   )
-    .map(member => agentRow(input.formatMessage, member, input.directory))
+    .map(member => agentRow(input.formatMessage, member, input.directory, input.selfMemberId))
     .filter(row => matches(row, needle));
 
   // 에이전트가 앞이다 (시안 A `#a-home` DM 섹션). 안에서는 각자 받은 순서 그대로 —
@@ -416,8 +472,7 @@ export function buildSidebarSections(input: SidebarInput): SidebarSection[] {
   // An empty section is dropped rather than rendered with a header and nothing
   // under it. A heading over a void reads as "something failed to load here",
   // which is a different and untrue statement from "you have no DMs".
-  // 숨은 DM 만 남은 DM 섹션도 선다: 「⋯ › 숨긴 대화」가 그 대화들의 문이고, 문은 섹션 머리에 있다(웹의 DM 구역 머리도 그대로 선다).
-  // 닫은 대화만 있는 사람에게 「참여한 채널이 없다」고 말하면 거짓이고 돌아올 길도 없다.
+  // 숨은 DM 만 남은 DM 섹션도 선다(웹의 DM 구역 머리도 그대로 선다): 닫은 대화만 있는 사람에게 「참여한 채널이 없다」고 말하면 거짓이다.
   const hasHiddenDm =
     needle === '' &&
     dmRows.some(row => !(input.dmVerdicts?.get(idKey(row.targetId))?.shown ?? true));

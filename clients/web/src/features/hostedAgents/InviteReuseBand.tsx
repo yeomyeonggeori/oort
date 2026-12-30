@@ -41,12 +41,13 @@ export function InviteReuseBand() {
       setFailedId(notice.id);
       return;
     }
-    const name = groups.channels.find((channel) => uuidEq(channel.id, notice.channelId))?.name;
+    const channelId = answer.invite.channelId;
+    const name = groups.channels.find((channel) => uuidEq(channel.id, channelId))?.name;
     openInvite({
       launch: {
         mode: "open",
         invite: answer.invite,
-        channel: { id: notice.channelId, name: name ?? formatMessage("inbox.source.channelUnknown") },
+        channel: { id: channelId, name: name ?? formatMessage("inbox.source.channelUnknown") },
       },
       // 답하면 이 띠가 사라진다. 돌아올 단추가 없으면 초점은 보던 화면에 앉는다.
       opener: {

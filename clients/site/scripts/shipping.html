@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>oort</title>
+<style>
+:root, [data-theme="light"] {
+  --canvas-top: #f7eadb;
+  --canvas-mid: #efedea;
+  --canvas-bottom: #e2e9f3;
+  --surface: #fffefc;
+  --surface-muted: #f3f1ee;
+  --line: #e7e4df;
+  --ink: #16171b;
+  --ink-muted: #5a5c64;
+  --primary: #16171b;
+  --on-primary: #fffefc;
+  --signal: #c2410c;
+  --on-signal: #fffefc;
+  --agent: #2f5b8a;
+  --agent-soft: #e3ecf6;
+  --warn: #855900;
+  --warn-soft: #fff0db;
+  --ok: #0e7740;
+  --ok-soft: #e4f5ea;
+  --control-line: #b4b4b4;
+  --tag-fill: #16171b0f;
+  --pane: #fffefc;
+  --hairline: #16171b14;
+  --bubble-other: #f3f1ee;
+  --agent-face: #adbed1;
+  --agent-face-ink: #1a2a3e;
+  --person-face: #e7d9d0;
+  --person-face-ink: #5e4033;
+  --elevation-rest: 0 1px 2px rgba(40,30,20,.05), 0 8px 24px -10px rgba(40,30,20,.14);
+}
+[data-theme="dark"] {
+  --canvas-top: #231d1b;
+  --canvas-mid: #171a20;
+  --canvas-bottom: #0f141c;
+  --surface: #1b1e25;
+  --surface-muted: #252933;
+  --line: #2c3039;
+  --ink: #f1f1f3;
+  --ink-muted: #a4a7b0;
+  --primary: #f1f1f3;
+  --on-primary: #16171b;
+  --signal: #ff8a4c;
+  --on-signal: #16171b;
+  --agent: #8db3e2;
+  --agent-soft: #1b2a3c;
+  --warn: #d4a72c;
+  --warn-soft: #372e1b;
+  --ok: #4cc47e;
+  --ok-soft: #173325;
+  --control-line: #55575d;
+  --tag-fill: #f1f1f30f;
+  --pane: #171a20;
+  --hairline: #f1f1f31a;
+  --bubble-other: #232730;
+  --agent-face: #384659;
+  --agent-face-ink: #c0d5ef;
+  --person-face: #382523;
+  --person-face-ink: #d8b9a7;
+  --elevation-rest: inset 0 1px 0 rgba(255,255,255,.04), 0 10px 28px -12px rgba(0,0,0,.6);
+}
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+}
+*{box-sizing:border-box}html{color-scheme:light;background:var(--surface);color:var(--ink);-webkit-text-size-adjust:100%}html[data-theme=dark]{color-scheme:dark}
+body,h1,h2,h3,p,figure,pre{margin:0}body{font:16px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+:lang(ko){word-break:keep-all}button,input,select,textarea{color:inherit;font:inherit}button,summary,select{cursor:pointer}button{display:inline-flex;justify-content:center;align-items:center;gap:9px;min-height:44px;padding:0 10px;background:transparent;border:0;border-radius:12px;font-weight:600;transition:transform .18s}
+button:active{transform:scale(.97)}button:hover{background:var(--tag-fill)}:focus-visible{outline:3px solid var(--signal);outline-offset:3px}button:disabled{cursor:default}
+[hidden]{display:none!important}.ic{width:1.2em;height:1.2em;flex:none;display:inline-block;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.22em}
+.brand,.wd{display:block}.brand{width:76px}.wd{width:100%}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;tab-size:2}
+.prefs{display:flex;align-items:center;font-size:14px;color:var(--ink-muted);gap:4px}.prefs button{min-width:42px}.prefs .ic{width:18px;height:18px}
+[data-theme=dark] .moon,[data-theme=light] .sun,.copybtn .check,.copied .copy{display:none}.copied .check{display:block}
+.primary{background:var(--primary);color:var(--on-primary);border-radius:999px;min-height:50px;font-weight:680;padding:12px 23px;line-height:1.25}
+.primary:hover{background:var(--primary);transform:translateY(-2px);box-shadow:var(--elevation-rest)}.primary:active{transform:scale(.98)}
+.talk{display:flex;position:relative;font:14px/1.42 var(--font-sans);letter-spacing:-.012em;background:linear-gradient(150deg,var(--canvas-top),var(--canvas-mid) 52%,var(--canvas-bottom));padding:7px;border-radius:25px;color:var(--ink);box-shadow:0 12px 38px -12px #19203a40,inset 0 0 0 1px var(--hairline);text-align:left;container-type:inline-size;isolation:isolate}
+.talk aside{width:26%;padding:10px 2% 10px 1%;font-size:14px}
+.talk aside>*{display:flex;gap:9px;align-items:center;padding:5px 7px;margin-bottom:2px;line-height:1.2;min-height:35px}
+.talk aside strong{font-size:16px;margin-bottom:15px;letter-spacing:-.03em}
+.teamicon,.avatar{display:inline-grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%}
+.talk aside .avatar{width:24px;height:24px;font-size:12px}
+.avatar{background:var(--person-face);color:var(--person-face-ink)}
+.talk .bot{background:var(--agent-face);color:var(--agent-face-ink);border-radius:8px}
+.talk .channel .ic{width:23px}
+.talk .here{background:var(--surface);box-shadow:var(--elevation-rest);font-weight:650;border-radius:10px}
+.talk small{display:block;color:var(--ink-muted);font-size:12px;font-weight:580;margin:0 0 4px 4px}
+.talk aside small{margin:11px 0 0}
+.chat{flex:1;min-width:0;background:var(--pane);box-shadow:0 0 0 1px var(--hairline);border-radius:19px}
+.chat header,.ticketTop{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.chat header{padding:13px 19px;font-size:16px;line-height:1.35}
+.chat header b{display:flex;align-items:center;gap:5px}
+.chat header>span{color:var(--ink-muted);font-size:14px}
+.thread{padding:0 5% 20px;display:grid;gap:12px}
+.earlier,.action{display:flex;gap:10px;align-items:center}
+.earlier .avatar,.action .avatar{align-self:flex-start;margin-top:22px}
+.boxes{width:78px;border-radius:11px;transform:rotate(4deg);margin-left:4px;box-shadow:var(--elevation-rest)}
+.bubble{padding:9px 13px;background:var(--bubble-other);border-radius:18px}
+.mine{justify-self:end;background:var(--signal);color:var(--on-signal);border-bottom-right-radius:5px}
+.action{align-items:start}.action em{background:var(--agent-soft);color:var(--agent);font:600 11px/1.5 var(--font-sans);padding:2px 6px;border-radius:6px;margin-left:4px}
+.deliver{flex:1;max-width:430px;min-width:0}
+.ticket{position:relative;isolation:isolate;padding:13px 15px;border:1px solid var(--line);border-radius:6px 18px 18px;background:var(--surface);box-shadow:var(--elevation-rest)}
+.ticketTop{margin-bottom:5px;font-size:15px;flex-wrap:wrap}
+.waiting,.done{font-size:11px;font-weight:650;border-radius:99px;padding:3px 9px;background:var(--warn-soft);color:var(--warn)}
+.done,.receipt,.denied{background:var(--ok-soft);color:var(--ok);font-weight:650}
+.done{position:absolute;right:14px}.receipt,.denied{position:absolute;bottom:14px;left:14px;right:14px;padding:10px;border-radius:12px;display:flex;gap:7px;align-items:center}
+.decision{display:flex;gap:7px;justify-content:flex-end;margin-top:9px;position:relative}
+.deny,.approve,.again{font-weight:650;font-size:13px;padding:7px 17px;border-radius:99px;border:1px solid var(--control-line);min-width:78px;text-align:center}
+.approve,.approve:hover{background:var(--primary);color:var(--on-primary);border-color:transparent}
+.movie .request,.movie .waiting,.movie .decision{opacity:0;animation:pending 8.4s infinite both}
+.movie .done,.movie .receipt{animation:complete 8.4s infinite both}
+.movie .mine{animation:ask 8.4s infinite both}.movie .action{animation:respond 8.4s infinite both}
+.cursor{position:absolute;right:18px;top:55%;animation:click 8.4s infinite both;filter:drop-shadow(0 2px 2px #0005)}
+.cursor .ic{fill:#111;stroke:white;stroke-width:1.4;width:30px;height:30px}
+.cursor:before{content:"";position:absolute;top:-15px;left:-15px;width:32px;height:32px;border:2px solid var(--signal);border-radius:50%;animation:pulse 8.4s infinite both}
+.movie .approve{animation:press 8.4s infinite both}
+@keyframes appear{from{opacity:0;transform:translateY(8px)}}
+@keyframes ask{0%,100%{opacity:0;transform:translateY(11px)}6%,96%{opacity:1;transform:none}}
+@keyframes respond{0%,10%,100%{opacity:0;transform:translateY(12px)}16%,95%{opacity:1;transform:none}}
+@keyframes pending{0%,15%,66%,100%{opacity:0;transform:translateY(3px)}22%,63%{opacity:1;transform:none}}
+@keyframes click{0%,35%{opacity:0;transform:translate(29px,30px)}41%{opacity:1}53%,64%{transform:none;opacity:1}57%{transform:scale(.8)}66%,100%{opacity:0}}
+@keyframes press{0%,54%,61%,100%{transform:none}57%{transform:scale(.91)}}
+@keyframes pulse{0%,56%{transform:scale(.2);opacity:0}58%{opacity:1}65%,100%{opacity:0;transform:scale(1.8)}}
+@keyframes complete{0%,65%{opacity:0;transform:translateY(6px)}70%,96%{opacity:1;transform:none}100%{opacity:0}}
+@container (max-width:690px){.talk aside{display:none}.thread{padding:0 4% 16px}}
+@container (max-width:450px){
+ .chat header{padding:13px}.boxes{display:none}.action,.earlier{gap:6px}.thread{gap:11px;font-size:13px}.action .avatar,.earlier .avatar{width:24px;height:24px}.ticket{padding:11px}.ticketTop{font-size:13px}.bubble{padding:8px 10px}.deliver{max-width:none}.ticketTop .waiting,.ticketTop .done{font-size:10px;padding:3px 6px}.mine{max-width:95%}
+}
+@container (max-width:315px){.action>.avatar,.earlier>.avatar{display:none}.ticketTop{display:grid}.ticketTop .done{top:34px;right:auto;left:11px}.waiting{justify-self:start}.decision>*{padding-inline:8px}}
+.teamicon{background:url(../assets/apple-touch-icon.png) center/cover}:root[data-theme=light]{--gh:#fff;--band:#f6f8fa;--border:#d1d9e0;--text:#1f2328;--blue:#0969da}
+:root[data-theme=dark]{--gh:#0d1117;--band:#151b23;--border:#3d444d;--text:#f0f6fc;--blue:#58a6ff}
+html{background:var(--gh);color:var(--text)}
+figure{padding:clamp(12px,2.2vw,26px) clamp(14px,3.5vw,45px);border-radius:10px;background:radial-gradient(70% 75% at 32% 108%,#ffb78c,transparent),linear-gradient(160deg,#a7d1fb,#ddeaf8 52%,#c7c4ef);overflow:hidden}
+[data-theme=dark] figure{background:radial-gradient(70% 75% at 32% 108%,#ba5d4b,transparent),linear-gradient(140deg,#101a37,#243560 52%,#655188)}
+figure{padding-block:19px}
+.movie .thread{gap:10px;padding-bottom:15px}
+.movie aside strong{margin-bottom:7px}
+</style>
+<figure><section class="talk movie" role="img" data-label="t6">
+ <aside><strong><span class="teamicon"></span><span data-t="t2">Morning Box</span></strong>
+ <div class="channel"><svg class="ic hash" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h16M3 15h16M11 3 7 21M17 3l-4 18"/></svg><span data-t="t7">General</span></div>
+ <div class="channel here"><svg class="ic hash" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h16M3 15h16M11 3 7 21M17 3l-4 18"/></svg><span data-t="t1">Shipping</span></div>
+ <div class="channel"><svg class="ic hash" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h16M3 15h16M11 3 7 21M17 3l-4 18"/></svg><span data-t="t8">Winter box</span></div>
+ <small><span data-t="t9">Members</span></small>
+ <div><b class="avatar"><span data-t="t5">T</span></b><span data-t="t3">Taegyeong Moon</span></div><div><b class="avatar bot"><svg class="ic truck" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17H2V4h13v13H8m7-10h4l3 5v5h-2m-5 0h1M8 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm13 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg></b><span data-t="t4">Shipping Guide</span></div>
+ <div><img alt="" class="avatar" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNjAgMTYwIj48cmVjdCB3aWR0aD0iMTYwIiBoZWlnaHQ9IjE2MCIgZmlsbD0iI2YxYzQ5YSIvPjxjaXJjbGUgY3g9IjEyMiIgY3k9IjQwIiByPSIxNyIgZmlsbD0iI2ZiZTZjYiIvPjxwYXRoIGQ9Ik0zNCAxNjBjMC0yNiAxNC00NCA0Ni00NHM0NiAxOCA0NiA0NHoiIGZpbGw9IiMzMzM2M2YiLz48cGF0aCBkPSJNNDEgNDRjLTMtMTAgMS0xNCA4LThsMTkgMTZoMjRsMTktMTZjNy02IDExLTIgOCA4bC01IDIxYzYgMzQtMTAgNTctMzQgNTdTNDAgOTkgNDYgNjV6IiBmaWxsPSIjM2Q0MTRjIi8+PHBhdGggZD0iTTUwIDQ3bDEyIDEwLTkgOHoiIGZpbGw9IiNlMzlhODYiLz48cGF0aCBkPSJNMTEwIDQ3TDk4IDU3bDkgOHoiIGZpbGw9IiNlMzlhODYiLz48ZWxsaXBzZSBjeD0iNjUiIGN5PSI4MCIgcng9IjgiIHJ5PSI5IiBmaWxsPSIjZjdkNzc0Ii8+PGVsbGlwc2UgY3g9Ijk1IiBjeT0iODAiIHJ4PSI4IiByeT0iOSIgZmlsbD0iI2Y3ZDc3NCIvPjxlbGxpcHNlIGN4PSI2NiIgY3k9IjgwIiByeD0iMy4yIiByeT0iNy40MDAiIGZpbGw9IiMxZDFmMjYiLz48ZWxsaXBzZSBjeD0iOTQiIGN5PSI4MCIgcng9IjMuMiIgcnk9IjcuNDAwIiBmaWxsPSIjMWQxZjI2Ii8+PHBhdGggZD0iTTc2IDk0aDhsLTQgNXoiIGZpbGw9IiNlMzlhODYiLz48cGF0aCBkPSJNODAgOTljLTEgNi05IDctMTIgMk04MCA5OWMxIDYgOSA3IDEyIDIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFkMWYyNiIgc3Ryb2tlLXdpZHRoPSIyLjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="><span data-t="t10">Jian Baek</span></div>
+ </aside>
+ <section class="chat">
+ <header><b><svg class="ic hash" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h16M3 15h16M11 3 7 21M17 3l-4 18"/></svg><span data-t="t1">Shipping</span></b><span><svg class="ic search" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5 5"/></svg>　<svg class="ic users" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m11-14a4 4 0 1 1-8 0 4 4 0 1 1 8 0Zm9 14v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg> 3</span></header>
+ <div class="thread">
+ <div class="earlier"><b class="avatar"><span data-t="t5">T</span></b><div><small><span data-t="t3">Taegyeong Moon</span>　9:02</small><div class="bubble"><span data-t="t11">48 boxes are going out today.</span></div></div><img class="boxes" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0NzIgMzM2IiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWlkWU1pZCBzbGljZSI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJ3IiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZWZkOWJkIi8+PHN0b3Agb2Zmc2V0PSIuNiIgc3RvcC1jb2xvcj0iI2Q5Yjk5MyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2I5OGY2OCIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJ0IiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjOWI2YzQ1Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNzE0OTJjIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImwiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIuNyI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmN2UyIiBzdG9wLW9wYWNpdHk9Ii43NSIvPjxzdG9wIG9mZnNldD0iLjYiIHN0b3AtY29sb3I9IiNmZmY3ZTIiIHN0b3Atb3BhY2l0eT0iMCIvPjwvbGluZWFyR3JhZGllbnQ+PGZpbHRlciBpZD0iYiIgeD0iLTIwJSIgeT0iLTYwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMjIwJSI+PGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iOCIvPjwvZmlsdGVyPjwvZGVmcz48cmVjdCB3aWR0aD0iNDcyIiBoZWlnaHQ9IjMzNiIgZmlsbD0idXJsKCN3KSIvPjxwYXRoIGQ9Ik0wIDBoMTgwTDYwIDI2MEgweiIgZmlsbD0idXJsKCNsKSIvPjxyZWN0IHk9IjI2MiIgd2lkdGg9IjQ3MiIgaGVpZ2h0PSI3NCIgZmlsbD0idXJsKCN0KSIvPjxlbGxpcHNlIGN4PSIyMzgiIGN5PSIyNjgiIHJ4PSIxOTYiIHJ5PSIxMiIgZmlsbD0iIzNiMjExMCIgb3BhY2l0eT0iLjQyIiBmaWx0ZXI9InVybCgjYikiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg0OCAxNjYpIj48cmVjdCB3aWR0aD0iMTI0IiBoZWlnaHQ9Ijk4IiByeD0iMyIgZmlsbD0iI2M5OGY1YSIvPjxyZWN0IHdpZHRoPSIxMjQiIGhlaWdodD0iMjUuNDgiIHJ4PSIzIiBmaWxsPSIjMDAwIiBvcGFjaXR5PSIuMDciLz48cmVjdCB4PSI1NC41NiIgd2lkdGg9IjE0Ljg3OTk5OTk5OTk5OTk5OSIgaGVpZ2h0PSI5OCIgZmlsbD0iI2YyZWFkOSIvPjxwYXRoIGQ9Ik02MiA0LjljLTE0LTE2LTI2LTItMCAyYzI2LTQgMTQtMTggMC0yeiIgZmlsbD0iI2YyZWFkOSIvPjxyZWN0IHg9IjkuOTIiIHk9IjU0Ljg4IiB3aWR0aD0iMjkuNzU5OTk5OTk5OTk5OTk4IiBoZWlnaHQ9IjIzLjUyIiByeD0iMiIgZmlsbD0iI2ZmZmFmMCIvPjwvZz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNzYgMTY2KSI+PHJlY3Qgd2lkdGg9IjEyNCIgaGVpZ2h0PSI5OCIgcng9IjMiIGZpbGw9IiNkMzlhNjMiLz48cmVjdCB3aWR0aD0iMTI0IiBoZWlnaHQ9IjI1LjQ4IiByeD0iMyIgZmlsbD0iIzAwMCIgb3BhY2l0eT0iLjA3Ii8+PHJlY3QgeD0iNTQuNTYiIHdpZHRoPSIxNC44Nzk5OTk5OTk5OTk5OTkiIGhlaWdodD0iOTgiIGZpbGw9IiNmMmVhZDkiLz48cGF0aCBkPSJNNjIgNC45Yy0xNC0xNi0yNi0yLTAgMmMyNi00IDE0LTE4IDAtMnoiIGZpbGw9IiNmMmVhZDkiLz48cmVjdCB4PSI5LjkyIiB5PSI1NC44OCIgd2lkdGg9IjI5Ljc1OTk5OTk5OTk5OTk5OCIgaGVpZ2h0PSIyMy41MiIgcng9IjIiIGZpbGw9IiNmZmZhZjAiLz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMzA0IDE2NikiPjxyZWN0IHdpZHRoPSIxMjQiIGhlaWdodD0iOTgiIHJ4PSIzIiBmaWxsPSIjYzU4YTU1Ii8+PHJlY3Qgd2lkdGg9IjEyNCIgaGVpZ2h0PSIyNS40OCIgcng9IjMiIGZpbGw9IiMwMDAiIG9wYWNpdHk9Ii4wNyIvPjxyZWN0IHg9IjU0LjU2IiB3aWR0aD0iMTQuODc5OTk5OTk5OTk5OTk5IiBoZWlnaHQ9Ijk4IiBmaWxsPSIjZjJlYWQ5Ii8+PHBhdGggZD0iTTYyIDQuOWMtMTQtMTYtMjYtMi0wIDJjMjYtNCAxNC0xOCAwLTJ6IiBmaWxsPSIjZjJlYWQ5Ii8+PHJlY3QgeD0iOS45MiIgeT0iNTQuODgiIHdpZHRoPSIyOS43NTk5OTk5OTk5OTk5OTgiIGhlaWdodD0iMjMuNTIiIHJ4PSIyIiBmaWxsPSIjZmZmYWYwIi8+PC9nPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDEwOCA3MCkiPjxyZWN0IHdpZHRoPSIxMjQiIGhlaWdodD0iOTQiIHJ4PSIzIiBmaWxsPSIjZDhhMjZkIi8+PHJlY3Qgd2lkdGg9IjEyNCIgaGVpZ2h0PSIyNC40NCIgcng9IjMiIGZpbGw9IiMwMDAiIG9wYWNpdHk9Ii4wNyIvPjxyZWN0IHg9IjU0LjU2IiB3aWR0aD0iMTQuODc5OTk5OTk5OTk5OTk5IiBoZWlnaHQ9Ijk0IiBmaWxsPSIjZjJlYWQ5Ii8+PHBhdGggZD0iTTYyIDQuN2MtMTQtMTYtMjYtMi0wIDJjMjYtNCAxNC0xOCAwLTJ6IiBmaWxsPSIjZjJlYWQ5Ii8+PHJlY3QgeD0iOS45MiIgeT0iNTIuNjQwMDAwMDAwMDAwMDEiIHdpZHRoPSIyOS43NTk5OTk5OTk5OTk5OTgiIGhlaWdodD0iMjIuNTYiIHJ4PSIyIiBmaWxsPSIjZmZmYWYwIi8+PC9nPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI0MCA3MCkiPjxyZWN0IHdpZHRoPSIxMjQiIGhlaWdodD0iOTQiIHJ4PSIzIiBmaWxsPSIjY2U5NTVmIi8+PHJlY3Qgd2lkdGg9IjEyNCIgaGVpZ2h0PSIyNC40NCIgcng9IjMiIGZpbGw9IiMwMDAiIG9wYWNpdHk9Ii4wNyIvPjxyZWN0IHg9IjU0LjU2IiB3aWR0aD0iMTQuODc5OTk5OTk5OTk5OTk5IiBoZWlnaHQ9Ijk0IiBmaWxsPSIjYzIzYjJjIi8+PHBhdGggZD0iTTYyIDQuN2MtMTQtMTYtMjYtMi0wIDJjMjYtNCAxNC0xOCAwLTJ6IiBmaWxsPSIjYzIzYjJjIi8+PHJlY3QgeD0iOS45MiIgeT0iNTIuNjQwMDAwMDAwMDAwMDEiIHdpZHRoPSIyOS43NTk5OTk5OTk5OTk5OTgiIGhlaWdodD0iMjIuNTYiIHJ4PSIyIiBmaWxsPSIjZmZmYWYwIi8+PC9nPjwvc3ZnPg=="></div>
+ <div class="bubble mine"><span data-t="t12">Two addresses changed.</span><br><span data-t="t13">Please check before printing the labels.</span></div>
+ <div class="action"><b class="avatar bot"><svg class="ic truck" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17H2V4h13v13H8m7-10h4l3 5v5h-2m-5 0h1M8 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm13 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg></b><div class="deliver"><small><span data-t="t4">Shipping Guide</span> <em><span data-t="t14">Agent</span></em>　9:24</small>
+ <div class="ticket">
+ <div class="ticketTop"><strong><span data-t="t15">Create 48 labels</span></strong><span class="waiting"><span data-t="t16">Needs approval</span></span><span class="done"><svg class="ic check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg> <span data-t="t17">Done</span></span></div>
+ <div><span data-t="t18">All addresses checked.</span></div>
+ <div class="request"><span data-t="t19">Can I create the 48 shipping labels?</span></div>
+ <div class="decision"><span class="deny"><span data-t="t20">Deny</span></span><span class="approve"><span data-t="t21">Approve</span></span><span class="cursor"><svg class="ic pointer" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l7.07 17 2.5-7.39L20 10 3 3Zm10.5 10.5 6 6"/></svg></span></div>
+ <div class="receipt" role="status"><svg class="ic check" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><span data-t="t22">All 48 shipping labels are ready.</span></div>
+ 
+ </div></div></div>
+ </div></section></section></figure>
+<script>
+const captions = {
+  "en": {
+    "t1": "Shipping",
+    "t2": "Morning Box",
+    "t3": "Taegyeong Moon",
+    "t4": "Shipping Guide",
+    "t5": "T",
+    "t6": "In Shipping, a teammate asks for an address check. Shipping Guide asks for permission. A click approves 48 labels and the card marks them done.",
+    "t7": "General",
+    "t8": "Winter box",
+    "t9": "Members",
+    "t10": "Jian Baek",
+    "t11": "48 boxes are going out today.",
+    "t12": "Two addresses changed.",
+    "t13": "Please check before printing the labels.",
+    "t14": "Agent",
+    "t15": "Create 48 labels",
+    "t16": "Needs approval",
+    "t17": "Done",
+    "t18": "All addresses checked.",
+    "t19": "Can I create the 48 shipping labels?",
+    "t20": "Deny",
+    "t21": "Approve",
+    "t22": "All 48 shipping labels are ready."
+  },
+  "ko": {
+    "t1": "배송",
+    "t2": "아침상자",
+    "t3": "문태경",
+    "t4": "배송 길잡이",
+    "t5": "문",
+    "t6": "배송 채널에서 주소 확인을 맡겨요. 배송 길잡이가 허락을 구하고 사람이 눌러요. 카드에 송장 48건이 완료로 떠요.",
+    "t7": "전체",
+    "t8": "겨울-상자",
+    "t9": "멤버",
+    "t10": "백지안",
+    "t11": "오늘 나갈 상자는 48개예요",
+    "t12": "주소 두 곳이 바뀌었어요",
+    "t13": "송장 뽑기 전에 봐 주세요",
+    "t14": "에이전트",
+    "t15": "송장 48건 만들기",
+    "t16": "승인 대기",
+    "t17": "완료",
+    "t18": "주소는 모두 확인했어요",
+    "t19": "송장 48건을 만들어도 될까요?",
+    "t20": "거부",
+    "t21": "승인",
+    "t22": "송장 48건을 모두 만들었어요"
+  }
+};
+const params = new URLSearchParams(location.search);
+const root = document.documentElement;
+root.lang = params.get("lang") || "en";
+root.dataset.theme = params.get("theme") || "light";
+const copy = captions[root.lang];
+for (const el of document.querySelectorAll("[data-t]")) el.textContent = copy[el.dataset.t];
+document.querySelector(".movie").setAttribute("aria-label", copy.t6);
+</script>
+</html>

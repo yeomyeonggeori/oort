@@ -613,6 +613,8 @@ export function PageSheet({
   const handoff = useRef<(() => void) | null>(null);
   // 뒷일이 한 번이라도 시작됐는가. 안전망 시계가 먼저 부른 뒤에 늦게 온 신호가 `onClose` 를 또 부르지 않게 한다.
   const handedOff = useRef(false);
+  // 이 Modal 이 정말 떴는가. 다른 Modal 이 내려가는 화면 갱신에서 서면, iOS 가 앞의 것을 다 내렸다는 말이 이 Modal 로 온다(#4289: 목록이 걷히며 선 물음이 곧바로 닫혔다).
+  const risen = useRef(false);
   const watchdog = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishHandoff = useCallback(() => {
     if (watchdog.current !== null) {
@@ -647,10 +649,13 @@ export function PageSheet({
       animationType="none"
       statusBarTranslucent
       onRequestClose={onNavigateBack ?? onClose}
-      onShow={onShow}
+      onShow={() => {
+        risen.current = true;
+        onShow?.();
+      }}
       onDismiss={() => {
         if (handoff.current !== null) finishHandoff();
-        else if (!handedOff.current) onClose();
+        else if (risen.current && !handedOff.current) onClose();
       }}
       testID={testID}>
       <SafeAreaProvider>

@@ -5,7 +5,12 @@ import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/
 import React from 'react';
 import {RefreshControl} from 'react-native';
 
-import {PULL_TRIGGER} from '../src/design/pullRefresh';
+import {
+  PULL_HEADER_HEIGHT,
+  PULL_LOADER_SIZE,
+  PULL_TRIGGER_BOTTOM,
+  PULL_TRIGGER_TOP,
+} from '../src/design/pullRefresh';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {setHapticMode} from '../src/lib/haptics';
 import {installAppClock} from './fixtures/fakeClock';
@@ -54,9 +59,9 @@ const scrolled = (over: number, id = 'timeline-list', tall = TALL) =>
 const still = {nativeEvent: {velocity: {x: 0, y: 0}, contentOffset: {x: 0, y: 0}}};
 const grab = (id = 'timeline-list') => fireEvent(screen.getByTestId(id), 'scrollBeginDrag', still);
 const letGo = (id = 'timeline-list') => fireEvent(screen.getByTestId(id), 'scrollEndDrag', still);
-const pullUp = (over = PULL_TRIGGER + 5) => {
+const pullUp = (over = PULL_TRIGGER_BOTTOM + 5) => {
   grab();
-  for (const each of [20, 80, over]) scrolled(each);
+  for (const each of [20, 60, over]) scrolled(each);
 };
 const foot = () => screen.queryByTestId('pull-refresh-foot', HIDDEN);
 const topControl = () => screen.UNSAFE_queryAllByType(RefreshControl);
@@ -89,15 +94,16 @@ afterEach(() => {
 });
 
 describe('맨 아래에서 끌어올려 새로고침', () => {
-  it('연결됨 + 이전 글 남음: 위 당김은 꺼져 있어도 아래는 된다. 위와 같은 거리에서 서고 햅틱도 한 번이다', async () => {
+  it('연결됨 + 이전 글 남음: 위 당김은 꺼져 있어도 아래는 된다. 아래 문턱(100)에서 서고 햅틱도 한 번이다', async () => {
     const {refresh} = heldRefresh();
     render(conversation({onRefresh: refresh, realtimeConnected: true, reachedStart: false}));
     expect(topControl()).toHaveLength(0);
     grab();
-    scrolled(PULL_TRIGGER - 1);
+    scrolled(PULL_TRIGGER_BOTTOM - 1);
     expect(refresh).not.toHaveBeenCalled();
     expect(foot()).not.toBeNull();
-    scrolled(PULL_TRIGGER);
+    expect(flat(foot()!.props.style).height).toBe(PULL_HEADER_HEIGHT);
+    scrolled(PULL_TRIGGER_BOTTOM);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(haptic.__calls).toEqual(['impact:light']);
   });
@@ -105,12 +111,12 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
   it('손이 넘긴 것만 센다: 관성과 새 글이 밀어 올린 것으로는 서지 않는다', () => {
     const {refresh} = heldRefresh();
     render(conversation({onRefresh: refresh, realtimeConnected: true}));
-    scrolled(PULL_TRIGGER + 60);
+    scrolled(PULL_TRIGGER_BOTTOM + 60);
     expect(foot()).toBeNull();
     grab();
     scrolled(60);
     letGo();
-    scrolled(PULL_TRIGGER + 60);
+    scrolled(PULL_TRIGGER_BOTTOM + 60);
     expect(refresh).not.toHaveBeenCalled();
     expect(haptic.__calls).toEqual([]);
   });
@@ -122,7 +128,7 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     await finish();
     await pass(1_000);
     scrolled(40);
-    scrolled(PULL_TRIGGER + 40);
+    scrolled(PULL_TRIGGER_BOTTOM + 40);
     expect(refresh).toHaveBeenCalledTimes(1);
     letGo();
     pullUp();
@@ -165,9 +171,13 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     const older = () => screen.queryByTestId('timeline-older-cometto', HIDDEN);
     await pass(400);
     expect(older()).not.toBeNull();
-    // 조금만 끌어도 물러난다. 새로고침은 아직이다.
+    // 당긴 쪽 로더가 보이기 시작하면 물러난다. 새로고침은 아직이다.
     grab();
-    scrolled(20);
+    scrolled(10);
+    await pass(310);
+    expect(foot()).toBeNull();
+    expect(older()).not.toBeNull();
+    scrolled(60);
     await pass(310);
     expect(refresh).not.toHaveBeenCalled();
     expect(foot()).not.toBeNull();
@@ -190,7 +200,7 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     const {rerender} = render(conversation({onRefresh: jest.fn(), realtimeConnected: true}));
     const older = () => screen.queryByTestId('timeline-older-cometto', HIDDEN);
     grab();
-    scrolled(20);
+    scrolled(60);
     rerender(conversation({onRefresh: jest.fn(), realtimeConnected: true, loadingOlder: true}));
     await pass(600);
     expect(older()).toBeNull();
@@ -206,45 +216,36 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     await pass(400);
     expect(older()).not.toBeNull();
     grab();
-    scrolled(-(TALL - VIEW) - 20);
+    scrolled(-(TALL - VIEW) - 60);
     await pass(310);
     expect(older()).toBeNull();
   });
 
-  it('어느 끝에서 당기든 일하는 코메토는 서 있던 장에서 멈추고, 당긴 쪽이 물러나면 다시 돈다', async () => {
+  it('위 · 아래 모두 크기 34의 작은 혜성 로더(고리 하나 + 도는 점 셋)를 쓴다', async () => {
     const {refresh, finish} = heldRefresh();
-    const cometto = {...person('c0c0c0c0-1111-4111-8111-c0c0c0c0c0c0', '코메토'), kind: 'agent', defaultIdentity: true} as unknown as RosterMember;
-    render(conversation({messages: HISTORY.slice(-3), onRefresh: refresh, realtimeConnected: true, reachedStart: true, directory: makeDirectory([...DIRECTORY.members, cometto]), working: [{memberId: cometto.id}]}));
-    /** 1.2초 동안 선 장의 수. */
-    const frames = async () => {
-      const seen = new Set<string>();
-      for (let left = 1_200; left > 0; left -= 100) {
-        seen.add(String(screen.getByTestId(/^cometto-tap-\d+$/, HIDDEN).props.testID));
-        await pass(100);
-      }
-      return seen.size;
-    };
-    expect(await frames()).toBeGreaterThan(1);
-    // 조금만 끌어도 멈춘다. 새로고침은 아직이다.
-    grab();
-    scrolled(20);
-    expect(await frames()).toBe(1);
-    expect(refresh).not.toHaveBeenCalled();
+    render(conversation({onRefresh: refresh, realtimeConnected: true, reachedStart: true}));
     pullUp();
+    const bottomLoader = screen.getByTestId('pull-refresh-foot-loader', HIDDEN);
+    expect(flat(bottomLoader.props.style)).toMatchObject({width: PULL_LOADER_SIZE, height: PULL_LOADER_SIZE});
+    expect(screen.getByTestId('pull-refresh-foot-loader-ring', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('pull-refresh-foot-loader-satellite', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('pull-refresh-foot-loader-trail-0', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('pull-refresh-foot-loader-trail-1', HIDDEN)).toBeTruthy();
     letGo();
     scrolled(0);
-    expect(await frames()).toBe(1);
     await finish();
     await pass(500);
     await pass(600);
     expect(foot()).toBeNull();
-    expect(await frames()).toBeGreaterThan(1);
+    // 위 당김도 같은 크기 34 작은 혜성 로더다(문턱 70).
     grab();
-    scrolled(-(TALL - VIEW) - 20);
-    expect(await frames()).toBe(1);
-    letGo();
-    scrolled(-(TALL - VIEW));
-    expect(await frames()).toBeGreaterThan(1);
+    scrolled(-(TALL - VIEW) - PULL_TRIGGER_TOP);
+    const topLoader = screen.getByTestId('pull-refresh-loader', HIDDEN);
+    expect(flat(topLoader.props.style)).toMatchObject({width: PULL_LOADER_SIZE, height: PULL_LOADER_SIZE});
+    expect(screen.getByTestId('pull-refresh-loader-ring', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('pull-refresh-loader-satellite', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('pull-refresh-loader-trail-0', HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId('pull-refresh-loader-trail-1', HIDDEN)).toBeTruthy();
   });
 
   it('실패하면 위 당김과 같은 안내 한 줄이 같은 자리에 선다', async () => {
@@ -288,7 +289,7 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     const ink = () => flat(screen.getByTestId('timeline-notice').props.style).opacity;
     expect(ink()).toBe(1);
     grab();
-    scrolled(-(TALL - VIEW) - PULL_TRIGGER * 0.25);
+    scrolled(-(TALL - VIEW) - PULL_TRIGGER_TOP * 0.25);
     expect(ink()).toBe(0);
     letGo();
     scrolled(-(TALL - VIEW));
@@ -305,7 +306,7 @@ describe('맨 아래에서 끌어올려 새로고침', () => {
     render(conversation({messages: [], onRefresh: refresh, realtimeConnected: true, reachedStart: true}));
     expect(topControl()).toHaveLength(1);
     grab('timeline-empty');
-    scrolled(PULL_TRIGGER, 'timeline-empty', VIEW);
+    scrolled(PULL_TRIGGER_BOTTOM, 'timeline-empty', VIEW);
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -325,10 +326,10 @@ it('떠 있는 머리가 가리는 만큼 내려와 선다: 위 당김의 로더
   render(conversation({onRefresh: jest.fn(), realtimeConnected: true, reachedStart: true, contentTopInset: 121}));
   grab();
   fireEvent.scroll(screen.getByTestId('timeline-list'), {
-    nativeEvent: {contentOffset: {x: 0, y: -100}, contentSize: {width: 390, height: TALL}, layoutMeasurement: {width: 390, height: VIEW}},
+    nativeEvent: {contentOffset: {x: 0, y: -PULL_TRIGGER_TOP}, contentSize: {width: 390, height: TALL}, layoutMeasurement: {width: 390, height: VIEW}},
   });
   const {top, height, transform} = flat(screen.getByTestId('pull-refresh-header', HIDDEN).props.style) as {top: number; height: number; transform: Array<{translateY: number}>};
   expect(top).toBe(0);
-  // 화면에서의 가운데 = 넘친 만큼(100) + 옮긴 만큼 + 절반. 머리(121) 밑의 틈 100의 한가운데다.
-  expect(100 + transform[0]!.translateY + height / 2).toBeCloseTo(121 + 50, 6);
+  // 화면에서의 가운데 = 넘친 만큼(70) + 옮긴 만큼 + 절반. 머리(121) 밑의 틈 70의 한가운데다.
+  expect(PULL_TRIGGER_TOP + transform[0]!.translateY + height / 2).toBeCloseTo(121 + PULL_TRIGGER_TOP / 2, 6);
 });

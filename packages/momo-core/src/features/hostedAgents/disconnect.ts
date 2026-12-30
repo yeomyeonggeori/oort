@@ -11,6 +11,7 @@ import {
   toHostedConnection,
   type HostedAgentConnection,
 } from "./model";
+import { managedWakeFromWire, type ManagedWake } from "./managedWake";
 import type { HostedGate } from "./wizard";
 
 // =============================================================================
@@ -52,6 +53,8 @@ export interface HostedConnectionDetail {
   connection: HostedAgentConnection;
   /** 해제 전에는 빈 목록이다. 다른 형상이 아니라 **같은 형상의 빈 값**이다. */
   artifacts: HostedCleanupArtifact[];
+  /** 부를 때만 오는 비서면 신호의 사실. 옛 서버 · 다른 연결에는 없다. */
+  wake?: ManagedWake;
 }
 
 /**
@@ -65,7 +68,8 @@ export interface HostedConnectionDetail {
 export function parseHostedConnectionDetail(wire: unknown): HostedConnectionDetail {
   const connection = toHostedConnection(record(wire)?.["connection"]);
   if (!connection) throw new WireShapeError();
-  return { connection, artifacts: parseCleanupArtifacts(wire) };
+  const wake = managedWakeFromWire(record(wire)?.["connection"]);
+  return { connection, artifacts: parseCleanupArtifacts(wire), ...(wake ? { wake } : {}) };
 }
 
 export interface HostedDisconnectStarted extends HostedConnectionDetail {

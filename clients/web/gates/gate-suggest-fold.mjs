@@ -5,11 +5,12 @@
 //   B 맨 아래에 붙어 있음 → 모든 프레임에서 바닥 거리 ≤ 2px (위의 글이 내려오고 올라간다)
 //   F 맨 아래에서 글자 크기와 밀도를 바꾸는 카드(접힘과 함께 모든 줄의 높이가 바뀐다) → B 와 같다
 //   R 위를 읽는 중, 카드가 화면 안에 다 보임 → 카드의 위 끝과 그 위의 글 ≤ 2px
-//   N 카드 아래 글 여섯, 바닥에서 160px 위(접히면 바닥 여유 64px 안) → R 과 같다. 그 뒤 새 글이 오면 바닥으로 따라간다
+//   N 카드 아래 글 여섯, 접히면 바닥 여유(64px) 안에 들지만 바닥에 닿지는 않는 자리 → R 과 같다. 그 뒤 새 글이 오면 바닥으로 따라간다
 //   P 세 문단 + 카드, 글의 위만 24px 잘리고 카드는 다 보임 → 그 글의 문단 · 카드의 위 끝 · 그 위의 글 ≤ 2px. 반응이 달려도 같다
 //   C 위를 읽는 중, 카드의 위가 잘려 있음 → 카드 아래의 글 ≤ 2px · 중간 높이 없이 한 번에 바뀐다
 //   T 카드 둘: 화면 위 밖의 「성운」(쓰는 값이라 접힘)과 누르는 「감람」이 서로 바뀐다(전체 높이는 그대로) → R 과 같다
-//   모두 적용 · 되돌리기 두 번, 보통 움직임과 줄인 움직임(중간 높이 0)으로 돈다. 폭 1440 · 390. 되돌린 뒤에는 누르기 전 자리다(≤ 2px).
+//   접힘은 0.24초 동안 이어진다(`grid-template-rows` 전환이 서는지로 본다. 그려진 중간 높이의 수는 기계의 빠르기를 따라가서 적기만 한다).
+//   모두 적용 · 되돌리기 두 번, 보통 움직임과 줄인 움직임(전환도 중간 높이도 없음)으로 돈다. 폭 1440 · 390. 되돌린 뒤에는 누르기 전 자리다(≤ 2px).
 //   이 카드를 누르는 동안 서버로 나가는 쓰기는 0건이다(ADR-0186 C10-3).
 //
 // 사용: npm run build && node gates/gate-suggest-fold.mjs
@@ -19,6 +20,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
+import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
 import { generalId, installBackend, json, meId, peerId, scrollerSelector, wait, workspaceId } from "./timeline-fake-backend.mjs";
 
@@ -55,12 +57,16 @@ const talk = (after, pressed, above = {}) => [
   pressed,
   ...Array.from({ length: after }, (_, i) => said(i + PRESSED + 1)),
 ];
-/** `place`: 누르기 전 자리. `keep`: 움직이면 안 되는 것(`bottom` 바닥 거리 · `above` 카드의 위 끝과 그 위 · `below` 카드 아래). */
+/**
+ * `place`: 누르기 전 자리. `keep`: 움직이면 안 되는 것(`bottom` 바닥 거리 · `above` 카드의 위 끝과 그 위 · `below` 카드 아래).
+ * `underCard` 는 바닥까지의 거리를 그때 카드 높이보다 그만큼 짧게 둔다: 접힌 뒤 남는 거리가 접힌 줄의 높이(51 · 63)에서 20 뺀 값이다. 160으로 못 박았더니
+ * 글이 넓은 리눅스의 390에서 카드가 한 줄 더 높아(192 → 232) 접힌 만큼 내려올 자리가 9px 모자랐다(#8126).
+ */
 const SCENES = {
   B: { rows: talk(0, suggested(PRESSED, "seongun")), keep: "bottom" },
   F: { rows: talk(0, resized(PRESSED)), keep: "bottom", ms: 1500 },
   R: { rows: talk(30, suggested(PRESSED, "seongun")), place: { what: "card", top: 200 }, keep: "above" },
-  N: { rows: talk(6, suggested(PRESSED, "seongun")), place: { fromBottom: 160 }, keep: "above", then: "message" },
+  N: { rows: talk(6, suggested(PRESSED, "seongun")), place: { underCard: 20 }, keep: "above", then: "message" },
   P: { rows: talk(30, suggested(PRESSED, "seongun", PARAGRAPHS)), place: { what: "row", top: -24 }, keep: "above", then: "reaction" },
   C: { rows: talk(30, suggested(PRESSED, "seongun")), place: { what: "card", top: -90 }, keep: "below" },
   T: {
@@ -114,10 +120,11 @@ async function placeCard(page, place) {
       ({ selector, place, pressed }) => {
         const box = document.querySelector(selector);
         const row = box.querySelector(`[data-seq="${pressed}"]`);
-        const target = place.what === "card" ? row?.querySelector('[data-testid="appearance-suggest"]') : row;
+        const card = row?.querySelector('[data-testid="appearance-suggest"]');
+        const target = place.what === "card" ? card : row;
         const by =
-          place.fromBottom !== undefined
-            ? box.scrollHeight - box.clientHeight - box.scrollTop - place.fromBottom
+          place.underCard !== undefined
+            ? box.scrollHeight - box.clientHeight - box.scrollTop - ((card?.getBoundingClientRect().height ?? 0) - place.underCard)
             : target
               ? target.getBoundingClientRect().top - box.getBoundingClientRect().top - place.top
               : -300;
@@ -132,13 +139,31 @@ async function placeCard(page, place) {
   await wait(400);
 }
 
-/** `act` 를 하고 `ms` 동안 그려지는 모든 프레임을 적는다. `act` 가 단추 이름이면 누를 카드의 그 단추를 누른다. */
+/**
+ * `act` 를 하고 `ms` 동안 그려지는 모든 프레임을 적는다. `act` 가 단추 이름이면 누를 카드의 그 단추를 누른다.
+ * 돌려준 배열의 `slideMs` 는 그동안 그 카드에서 시작한 접힘 전환의 길이다(없으면 0).
+ * 느린 기계(리눅스의 WebKit)는 그 시간에 한 장만 그리기도 해서(#8126) 한 때부터 시간을 세고, 그 뒤로 열 장이 찰 때까지, 늦어도 30초까지 본다.
+ */
 async function record(page, act, ms = 700) {
   await page.evaluate(
     ({ selector, button, pressed, ms }) => {
       const box = document.querySelector(selector);
       const probe = document.documentElement.appendChild(document.createElement("i"));
       const frames = [];
+      let slideMs = 0;
+      const pressedFold = ({ propertyName, target }) => propertyName === "grid-template-rows" && target.closest("[data-seq]")?.dataset.seq === String(pressed);
+      const onRun = (event) => {
+        // 길이는 선언에서 읽는다: 프레임이 240ms 넘게 비면 이 사건이 올 때 전환은 이미 끝나 `getAnimations()` 에 없다(#8126).
+        if (pressedFold(event)) slideMs = Number.parseFloat(getComputedStyle(event.target).transitionDuration) * 1000;
+      };
+      /** 끊긴 전환은 이어진 접힘이 아니다. */
+      const onCancel = (event) => {
+        if (pressedFold(event)) slideMs = 0;
+      };
+      box.addEventListener("transitionrun", onRun);
+      box.addEventListener("transitioncancel", onCancel);
+      let acted = null;
+      window.__suggestFoldActed = () => (acted ??= { at: performance.now(), frames: frames.length });
       const read = () => {
         const edge = box.getBoundingClientRect().top;
         const tops = {};
@@ -155,19 +180,27 @@ async function record(page, act, ms = 700) {
         frames.push({ tops, shown, height: card.height, gap: box.scrollHeight - box.scrollTop - box.clientHeight });
       };
       window.__suggestFold = new Promise((done) => {
-        const until = performance.now() + ms;
+        let latest = null;
         const tick = () => {
+          latest ??= performance.now() + 30_000;
           const observer = new ResizeObserver(() => {
             observer.disconnect();
             read();
             if (frames.length === 2 && button !== null)
-              setTimeout(() => box.querySelector(`[data-seq="${pressed}"] [data-testid="appearance-suggest-${button}"]`).click(), 0);
+              setTimeout(() => {
+                window.__suggestFoldActed();
+                box.querySelector(`[data-seq="${pressed}"] [data-testid="appearance-suggest-${button}"]`).click();
+              }, 0);
           });
           observer.observe(probe);
-          if (performance.now() < until) requestAnimationFrame(tick);
+          const now = performance.now();
+          const seen = acted !== null && now - acted.at >= ms && frames.length >= acted.frames + 10;
+          if (!seen && now < latest) requestAnimationFrame(tick);
           else {
             probe.remove();
-            done(frames);
+            box.removeEventListener("transitionrun", onRun);
+            box.removeEventListener("transitioncancel", onCancel);
+            done({ frames, slideMs });
           }
         };
         requestAnimationFrame(tick);
@@ -178,8 +211,10 @@ async function record(page, act, ms = 700) {
   if (typeof act === "function") {
     await wait(60);
     if (act() === 0) throw new Error("실시간 소식을 받을 창이 없다");
+    await page.evaluate(() => window.__suggestFoldActed());
   }
-  return page.evaluate(() => window.__suggestFold);
+  const { frames, slideMs } = await page.evaluate(() => window.__suggestFold);
+  return Object.assign(frames, { slideMs });
 }
 
 const KEEP = { above: (seq) => seq < PRESSED + 1, below: (seq) => seq > PRESSED + 0.5 };
@@ -198,66 +233,75 @@ function judge(scene, frames, reduced) {
   const problems = [];
   if (first.height === last.height) problems.push("카드 높이가 바뀌지 않았다");
   if (moved > LIMIT_PX) problems.push(`읽던 자리가 ${moved.toFixed(1)}px 움직였다`);
-  if (atOnce ? between > 0 : between < 3) problems.push(`중간 높이 ${between}개`);
-  return { text: `이동 ${moved.toFixed(2)}px · 높이 ${first.height} → ${last.height} · 중간 높이 ${between} · 프레임 ${frames.length}`, problems };
+  if (atOnce && between > 0) problems.push(`한 번에 바뀌지 않았다(중간 높이 ${between}개)`);
+  if (atOnce ? frames.slideMs > 0 : frames.slideMs < 150) problems.push(`접힘 전환이 ${frames.slideMs}ms 다`);
+  return { text: `이동 ${moved.toFixed(2)}px · 높이 ${first.height} → ${last.height} · 전환 ${frames.slideMs}ms · 중간 높이 ${between} · 프레임 ${frames.length}`, problems };
+}
+
+/** 장면 하나를 처음부터 끝까지 돌려 `[이름, 글, 문제들]` 을 돌려준다. */
+async function runScene(browser, origin, label, scene, { width, reduced }) {
+  const results = [];
+  const report = (part, { text, problems }) => results.push({ label: `${label} ${part}`, text, problems });
+  const { context, page, writes, backend } = await openChannel(browser, origin, { scene, width, reduced });
+  if (scene.place) await placeCard(page, scene.place);
+  const sent = writes.length;
+  const applied = await record(page, "apply", scene.ms);
+  report("apply", judge(scene, applied, reduced));
+  await wait(300);
+  const undone = await record(page, "undo", scene.ms);
+  report("undo", judge(scene, undone, reduced));
+  const back = farthest(scene.keep, applied[0], undone.slice(-1));
+  report("처음 자리", { text: `${back.toFixed(2)}px`, problems: back > LIMIT_PX ? [`되돌린 뒤 ${back.toFixed(1)}px 어긋났다`] : [] });
+  await wait(300);
+  const during = writes.slice(sent).filter((write) => !/\/(read-state|viewing|unarchive|presence\/activity)$/.test(write));
+  if (during.length > 0) report("쓰기", { text: `${during.length}건`, problems: [`서버 쓰기 ${during.join(", ")}`] });
+  if (scene.then === "reaction") {
+    const frames = await record(page, () => backend.reaction("added", scene.rows[PRESSED - 1], "👍"));
+    const moved = farthest("above", { shown: { [PRESSED]: frames[0].tops[PRESSED] } }, frames);
+    const grown = frames.at(-1).tops[PRESSED + 1] - frames[0].tops[PRESSED + 1];
+    report("반응", {
+      text: `본문 이동 ${moved.toFixed(2)}px · 아랫글 ${grown.toFixed(1)}px`,
+      problems: [...(moved > LIMIT_PX ? [`읽던 본문이 ${moved.toFixed(1)}px 움직였다`] : []), ...(Math.abs(grown) < 1 ? ["반응이 그려지지 않았다"] : [])],
+    });
+  }
+  if (scene.then === "message") {
+    await record(page, "apply");
+    await wait(300);
+    const next = said(PRESSED + 7);
+    const frames = await record(page, () => backend.publish("ch:", newMessage(next)));
+    const { gap, tops } = frames.at(-1);
+    report("새 글", {
+      text: `바닥 거리 ${gap.toFixed(2)}px`,
+      problems: [...(gap > LIMIT_PX ? [`접힌 뒤 바닥에 있는데 새 글을 따라가지 않았다(${gap.toFixed(1)}px)`] : []), ...(String(next.seq) in tops ? [] : ["새 글이 그려지지 않았다"])],
+    });
+  }
+  await context.close();
+  return results;
 }
 
 const failures = [];
-const report = (label, { text, problems }) => {
-  console.log(`${problems.length === 0 ? "PASS" : "FAIL"} ${label}: ${text}`);
-  for (const problem of problems) failures.push(`${label}: ${problem}`);
-};
+const unmeasured = [];
 const server = await startGuardedPreview({ webRoot, port, extraArgs: process.env.SUGGEST_FOLD_DIST ? ["--outDir", process.env.SUGGEST_FOLD_DIST] : [] });
 try {
   for (const engine of engineNames) {
-    const browser = await ENGINES[engine].launch();
+    const keeper = keepBrowser(() => ENGINES[engine].launch(), `suggest-fold ${engine}`);
     try {
       for (const width of [1440, 390]) for (const reduced of [false, true]) for (const [name, scene] of Object.entries(SCENES)) {
-        const { context, page, writes, backend } = await openChannel(browser, server.origin, { scene, width, reduced });
-        if (scene.place) await placeCard(page, scene.place);
-        const sent = writes.length;
         const label = `${engine} ${width}${reduced ? " 줄임" : ""} ${name}`;
-        const applied = await record(page, "apply", scene.ms);
-        report(`${label} apply`, judge(scene, applied, reduced));
-        await wait(300);
-        const undone = await record(page, "undo", scene.ms);
-        report(`${label} undo`, judge(scene, undone, reduced));
-        const back = farthest(scene.keep, applied[0], undone.slice(-1));
-        report(`${label} 처음 자리`, { text: `${back.toFixed(2)}px`, problems: back > LIMIT_PX ? [`되돌린 뒤 ${back.toFixed(1)}px 어긋났다`] : [] });
-        await wait(300);
-        const during = writes.slice(sent).filter((write) => !/\/(read-state|viewing|unarchive|presence\/activity)$/.test(write));
-        if (during.length > 0) failures.push(`${label}: 서버 쓰기 ${during.join(", ")}`);
-        if (scene.then === "reaction") {
-          const frames = await record(page, () => backend.reaction("added", scene.rows[PRESSED - 1], "👍"));
-          const moved = farthest("above", { shown: { [PRESSED]: frames[0].tops[PRESSED] } }, frames);
-          const grown = frames.at(-1).tops[PRESSED + 1] - frames[0].tops[PRESSED + 1];
-          report(`${label} 반응`, {
-            text: `본문 이동 ${moved.toFixed(2)}px · 아랫글 ${grown.toFixed(1)}px`,
-            problems: [...(moved > LIMIT_PX ? [`읽던 본문이 ${moved.toFixed(1)}px 움직였다`] : []), ...(Math.abs(grown) < 1 ? ["반응이 그려지지 않았다"] : [])],
-          });
+        const results = (await keeper.run(label, (browser) => runScene(browser, server.origin, label, scene, { width, reduced }))) ?? [];
+        for (const { label: part, text, problems } of results) {
+          console.log(`${problems.length === 0 ? "PASS" : "FAIL"} ${part}: ${text}`);
+          failures.push(...problems.map((problem) => `${part}: ${problem}`));
         }
-        if (scene.then === "message") {
-          await record(page, "apply");
-          await wait(300);
-          const next = said(PRESSED + 7);
-          const frames = await record(page, () => backend.publish("ch:", newMessage(next)));
-          const { gap, tops } = frames.at(-1);
-          report(`${label} 새 글`, {
-            text: `바닥 거리 ${gap.toFixed(2)}px`,
-            problems: [...(gap > LIMIT_PX ? [`접힌 뒤 바닥에 있는데 새 글을 따라가지 않았다(${gap.toFixed(1)}px)`] : []), ...(String(next.seq) in tops ? [] : ["새 글이 그려지지 않았다"])],
-          });
-        }
-        await context.close();
       }
+      unmeasured.push(...keeper.lost.map((label) => `${label}: 브라우저가 두 번 꺼졌다`));
     } finally {
-      await browser.close();
+      await keeper.close();
     }
   }
 } finally {
   await server.stop();
 }
-if (failures.length > 0) {
-  console.error(`gate:suggest-fold FAIL\n- ${failures.join("\n- ")}`);
-  process.exit(1);
-}
-console.log("gate:suggest-fold PASS");
+const code = outcome("suggest-fold", { failures, unmeasured });
+if (code === 0) console.log("gate:suggest-fold PASS");
+process.exitCode = code;

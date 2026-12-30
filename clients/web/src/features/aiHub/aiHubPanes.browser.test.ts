@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { pressEscapeWhenReady } from "@/testing/pressEscapeWhenReady";
 import { compileTokensCss, ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, serveStaticAssets, setColorScheme } from "@/testing/browserRig";
+import { waitForReactRender } from "@/testing/waitForSettle";
 
 // =============================================================================
 // AI 화면 세 탭(에이전트 · 외부 연결 · 내 도구) 실제 브라우저 실측 (시안 10 H6 · H7 · H8, #6752).
@@ -393,6 +395,7 @@ async function buildHarnessJs(): Promise<string> {
       sourcefile: "ai-hub-panes.harness.tsx",
     },
     bundle: true,
+    minify: true,
     write: false,
     outfile: "ai-hub-panes-harness.js",
     format: "iife",
@@ -414,7 +417,6 @@ async function buildHarnessJs(): Promise<string> {
 }
 
 function shellPageHtml(
-  css: string,
   scheme: "light" | "dark",
   role: "operator" | "member",
   initialPath: string,
@@ -425,7 +427,7 @@ function shellPageHtml(
   const lang = locale === "en-US" ? "en" : "ko";
   const delayAttr =
     (options.delayProviderLink ? ' data-delay-provider-link="1"' : "") + (options.emptyAgents ? ' data-empty-agents="1"' : "");
-  return `<!doctype html><html lang="${lang}" data-theme="${scheme}" data-palette="dawn"><head><meta charset="utf-8"><style>${css}
+  return `<!doctype html><html lang="${lang}" data-theme="${scheme}" data-palette="dawn"><head><meta charset="utf-8"><link rel="stylesheet" href="/styles.css"><style>
 html, body { margin: 0; padding: 0; height: 100%; overflow-x: hidden; }
 #root { height: 100%; }
 .app-shell { display: grid; height: 100%; grid-template-columns: 1fr; }
@@ -494,230 +496,277 @@ describe.skipIf(ACTIVE_ENGINES.length === 0)("AI 화면 세 탭 실제 브라우
         const src = readFileSync(join(WEB_ROOT, rel), "utf8");
         for (const tok of quotedClassTokens(src)) candidates.add(tok);
       }
-      const [css, harnessJs, playwright] = await Promise.all([compileTokensCss(candidates), buildHarnessJs(), import("playwright")]);
+      const [css, harnessJs] = await Promise.all([compileTokensCss(candidates), buildHarnessJs()]);
       if (SHOT_DIR) mkdirSync(SHOT_DIR, { recursive: true });
-      const browser = await playwright[engineName].launch({ headless: true });
+      const htmlPages = new Map<string, string>();
+      let htmlNonce = 0;
+      const staticServer = await serveStaticAssets((pathname) => {
+        if (pathname === "/harness.js") {
+          return { body: harnessJs, contentType: "application/javascript; charset=utf-8" };
+        }
+        if (pathname === "/styles.css") {
+          return { body: css, contentType: "text/css; charset=utf-8" };
+        }
+        const html = htmlPages.get(pathname);
+        return html !== undefined ? { body: html, contentType: "text/html; charset=utf-8" } : null;
+      });
+      const browser = await acquireBrowser(engineName);
+      const sharedCtx = await browser.newContext({ viewport: { width: 900, height: 900 }, locale: "ko-KR" });
       const report: Record<string, unknown> = {};
       try {
         const open = async (
-          scheme: "light" | "dark",
           role: "operator" | "member",
           path: string,
-          width: number,
           marker: string,
           opts: { emptyAgents?: boolean } = {}
         ) => {
-          const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, locale: "ko-KR" });
-          const page = await ctx.newPage();
+          const page = await sharedCtx.newPage();
+          await page.setViewportSize({ width: 900, height: 900 });
+          await page.emulateMedia({ colorScheme: "light" });
           const pageErrors: string[] = [];
           page.on("pageerror", (err) => pageErrors.push(err.stack ?? err.message));
-          await page.route("http://oort.test/**", (route) => {
-            const url = new URL(route.request().url());
-            if (url.pathname === "/harness.js") {
-              return route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: harnessJs });
-            }
-            return route.fulfill({
-              status: 200,
-              contentType: "text/html; charset=utf-8",
-              body: shellPageHtml(css, scheme, role, path, "on", { emptyAgents: opts.emptyAgents }),
-            });
-          });
-          await page.goto("http://oort.test/", { waitUntil: "load" });
+          const routePath = `/scene/${++htmlNonce}`;
+          htmlPages.set(routePath, shellPageHtml("light", role, path, "on", { emptyAgents: opts.emptyAgents }));
+          try {
+            await page.goto(`${staticServer.origin}${routePath}`, { waitUntil: "load" });
+          } finally {
+            htmlPages.delete(routePath);
+          }
           await page.waitForSelector(`[data-testid="${marker}"]`, { timeout: 8000, state: "attached" }).catch(async (err) => {
             const text = await page.evaluate(() => document.body.innerHTML.slice(0, 3000));
             const mountErr = await page.evaluate(() => (window as unknown as { __aiHubError?: string }).__aiHubError ?? null);
             throw new Error(`${String(err)}\nbody: ${text}\nmountErr: ${mountErr}\npageErrors: ${pageErrors.join(" | ")}`);
           });
-          await page.waitForTimeout(150);
-          expect(pageErrors, `${engineName} ${scheme} ${role} ${path} errors`).toEqual([]);
-          return { ctx, page };
+          await waitForReactRender(page);
+          expect(pageErrors, `${engineName} ${role} ${path} errors`).toEqual([]);
+          return { page, pageErrors, close: () => page.close() };
         };
         const shot = async (page: import("playwright").Page, name: string) => {
           if (!SHOT_DIR) return;
           await page.screenshot({ path: join(SHOT_DIR, `${engineName}-${name}.png`), fullPage: true });
         };
 
-        for (const scheme of ["light", "dark"] as const) {
-          for (const role of ["operator", "member"] as const) {
-            for (const width of [900, 1440]) {
-              const tag = `${role}-${scheme}-${width}`;
-              // (1) 명부
-              {
-                const { ctx, page } = await open(scheme, role, "/ai/agents", width, "ai-agents-table");
-                const snap = await page.evaluate(() => {
-                  const pane = document.querySelector('[data-testid="ai-hub-pane-agents"]') as HTMLElement;
-                  const rows = [...pane.querySelectorAll<HTMLElement>("tbody tr[data-agent-id]")];
-                  const rowFacts = rows.map((row) => {
-                    // 묶음 이름이 서면서(#8108) 좁은 폭의 끝 줄은 창 아래에 있다: 보이는 자리에서 누른다.
-                    row.scrollIntoView({ block: "center" });
-                    const r = row.getBoundingClientRect();
-                    const links = row.querySelectorAll("a");
-                    const status = row.querySelector('[data-testid^="ai-agent-status-"]') as HTMLElement;
-                    const sr = status.getBoundingClientRect();
-                    const hit = document.elementFromPoint(sr.right - 4, sr.top + sr.height / 2);
-                    const name = links[0] as HTMLElement;
-                    const ns = getComputedStyle(name);
+        for (const role of ["operator", "member"] as const) {
+          // (1) 명부
+          {
+            const { page, pageErrors, close } = await open(role, "/ai/agents", "ai-agents-table");
+            try {
+              for (const scheme of ["light", "dark"] as const) {
+                await setColorScheme(page, scheme);
+                for (const width of [900, 1440]) {
+                  await page.setViewportSize({ width, height: 900 });
+                  await waitForReactRender(page);
+                  const tag = `${role}-${scheme}-${width}`;
+                  const snap = await page.evaluate(() => {
+                    const pane = document.querySelector('[data-testid="ai-hub-pane-agents"]') as HTMLElement;
+                    const rows = [...pane.querySelectorAll<HTMLElement>("tbody tr[data-agent-id]")];
+                    const rowFacts = rows.map((row) => {
+                      // 묶음 이름이 서면서(#8108) 좁은 폭의 끝 줄은 창 아래에 있다: 보이는 자리에서 누른다.
+                      row.scrollIntoView({ block: "center" });
+                      const r = row.getBoundingClientRect();
+                      const links = row.querySelectorAll("a");
+                      const status = row.querySelector('[data-testid^="ai-agent-status-"]') as HTMLElement;
+                      const sr = status.getBoundingClientRect();
+                      const hit = document.elementFromPoint(sr.right - 4, sr.top + sr.height / 2);
+                      const name = links[0] as HTMLElement;
+                      const ns = getComputedStyle(name);
+                      return {
+                        height: Math.round(r.height * 10) / 10,
+                        links: links.length,
+                        hitIsRowLink: hit !== null && hit.closest("a") === links[0],
+                        nameSize: ns.fontSize,
+                        nameWeight: ns.fontWeight,
+                      };
+                    });
+                    const chips = [...pane.querySelectorAll<HTMLElement>("tbody [data-status-chip]")].map((c) => {
+                      const s = getComputedStyle(c);
+                      return {
+                        h: Math.round(c.getBoundingClientRect().height * 10) / 10,
+                        radius: s.borderTopLeftRadius,
+                        text: c.textContent,
+                        lineHeight: s.lineHeight,
+                      };
+                    });
+                    const card = pane.querySelector("[data-ui-card]") as HTMLElement;
+                    const underlined = [...pane.querySelectorAll("a")].filter((a) => getComputedStyle(a).textDecorationLine.includes("underline")).length;
                     return {
-                      height: Math.round(r.height * 10) / 10,
-                      links: links.length,
-                      hitIsRowLink: hit !== null && hit.closest("a") === links[0],
-                      nameSize: ns.fontSize,
-                      nameWeight: ns.fontWeight,
+                      rows: rowFacts,
+                      chips,
+                      cardRadius: card ? getComputedStyle(card).borderTopLeftRadius : null,
+                      tableInCard: Boolean(card?.querySelector("table")),
+                      heads: pane.querySelectorAll("thead th[scope='col']").length,
+                      wide: pane.querySelector("[data-wide]") !== null,
+                      underlined,
+                      overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
                     };
                   });
-                  const chips = [...pane.querySelectorAll<HTMLElement>("tbody [data-status-chip]")].map((c) => {
-                    const s = getComputedStyle(c);
-                    return {
-                      h: Math.round(c.getBoundingClientRect().height * 10) / 10,
-                      radius: s.borderTopLeftRadius,
-                      text: c.textContent,
-                      lineHeight: s.lineHeight,
-                    };
-                  });
-                  const card = pane.querySelector("[data-ui-card]") as HTMLElement;
-                  const underlined = [...pane.querySelectorAll("a")].filter((a) => getComputedStyle(a).textDecorationLine.includes("underline")).length;
-                  return {
-                    rows: rowFacts,
-                    chips,
-                    cardRadius: card ? getComputedStyle(card).borderTopLeftRadius : null,
-                    tableInCard: Boolean(card?.querySelector("table")),
-                    heads: pane.querySelectorAll("thead th[scope='col']").length,
-                    wide: pane.querySelector("[data-wide]") !== null,
-                    underlined,
-                    overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-                  };
-                });
-                report[`agents-${tag}`] = snap;
-                expect(snap.rows.length, tag).toBe(3);
-                for (const row of snap.rows) {
-                  expect(row.height, `${tag} row height`).toBeGreaterThanOrEqual(52);
-                  expect(row.links, tag).toBe(1);
-                  expect(row.hitIsRowLink, `${tag} 줄 전체가 링크`).toBe(true);
-                  expect(row.nameWeight, tag).toBe("600");
-                  expect(row.nameSize, tag).toBe("14px");
-                }
-                for (const chip of snap.chips) {
-                  expect(chip.h, `${tag} chip height ${JSON.stringify(chip)}`).toBe(20);
-                  expect(chip.radius, tag).toBe("10px");
-                }
-                // 뜻이 있는 상태만 칩이다(#8108): 부를 수 있는 사람은 글자로 열에 선다.
-                expect(snap.chips.length, tag).toBeGreaterThanOrEqual(2);
-                expect(snap.cardRadius, tag).toBe("20px");
-                expect(snap.tableInCard, tag).toBe(true);
-                expect(snap.heads, tag).toBe(5);
-                expect(snap.underlined, tag).toBe(0);
-                expect(snap.overflowX, tag).toBeLessThanOrEqual(0);
-                await shot(page, `agents-${tag}`);
-                if (role === "operator" && scheme === "light") {
-                  // 줄 링크의 초점 고리: 링크 자신의 외곽선 대신 줄을 덮는 `::after` 상자에 선다.
-                  await page.focus("[data-agent-link]");
-                  const ring = await page.evaluate(() => {
-                    const a = document.querySelector("[data-agent-link]") as HTMLElement;
-                    const after = getComputedStyle(a, "::after");
-                    return { width: after.outlineWidth, style: after.outlineStyle, focused: document.activeElement === a };
-                  });
-                  report[`agents-focus-${tag}`] = ring;
-                  expect(ring.focused, tag).toBe(true);
-                  expect(ring.style, `${tag} focus ring`).not.toBe("none");
-                  expect(ring.width, tag).not.toBe("0px");
-                  // 탭 안에 머리 단추가 따로 없으므로, 이 탭에 서 있을 때 화면 머리 「에이전트 만들기」가 창을 연다(두 번째도).
-                  for (let i = 0; i < 2; i += 1) {
-                    await page.click('[data-testid="ai-hub-create-agent"]');
-                    await page.waitForSelector('[data-testid="create-agent-chooser"]', { timeout: 5000 });
-                    await pressEscapeWhenReady(page);
-                    await page.waitForSelector('[data-testid="create-agent-chooser"]', { state: "detached", timeout: 5000 });
+                  report[`agents-${tag}`] = snap;
+                  expect(pageErrors, `${engineName} ${tag} errors`).toEqual([]);
+                  expect(snap.rows.length, tag).toBe(3);
+                  for (const row of snap.rows) {
+                    expect(row.height, `${tag} row height`).toBeGreaterThanOrEqual(52);
+                    expect(row.links, tag).toBe(1);
+                    expect(row.hitIsRowLink, `${tag} 줄 전체가 링크`).toBe(true);
+                    expect(row.nameWeight, tag).toBe("600");
+                    expect(row.nameSize, tag).toBe("14px");
+                  }
+                  for (const chip of snap.chips) {
+                    expect(chip.h, `${tag} chip height ${JSON.stringify(chip)}`).toBe(20);
+                    expect(chip.radius, tag).toBe("10px");
+                  }
+                  // 뜻이 있는 상태만 칩이다(#8108): 부를 수 있는 사람은 글자로 열에 선다.
+                  expect(snap.chips.length, tag).toBeGreaterThanOrEqual(2);
+                  expect(snap.cardRadius, tag).toBe("20px");
+                  expect(snap.tableInCard, tag).toBe(true);
+                  expect(snap.heads, tag).toBe(5);
+                  expect(snap.underlined, tag).toBe(0);
+                  expect(snap.overflowX, tag).toBeLessThanOrEqual(0);
+                  await shot(page, `agents-${tag}`);
+                  if (role === "operator" && scheme === "light") {
+                    // 줄 링크의 초점 고리: 링크 자신의 외곽선 대신 줄을 덮는 `::after` 상자에 선다.
+                    await page.focus("[data-agent-link]");
+                    const ring = await page.evaluate(() => {
+                      const a = document.querySelector("[data-agent-link]") as HTMLElement;
+                      const after = getComputedStyle(a, "::after");
+                      return { width: after.outlineWidth, style: after.outlineStyle, focused: document.activeElement === a };
+                    });
+                    report[`agents-focus-${tag}`] = ring;
+                    expect(ring.focused, tag).toBe(true);
+                    expect(ring.style, `${tag} focus ring`).not.toBe("none");
+                    expect(ring.width, tag).not.toBe("0px");
+                    // 탭 안에 머리 단추가 따로 없으므로, 이 탭에 서 있을 때 화면 머리 「에이전트 만들기」가 창을 연다(두 번째도).
+                    for (let i = 0; i < 2; i += 1) {
+                      await page.click('[data-testid="ai-hub-create-agent"]');
+                      await page.waitForSelector('[data-testid="create-agent-chooser"]', { timeout: 5000 });
+                      await pressEscapeWhenReady(page);
+                      await page.waitForSelector('[data-testid="create-agent-chooser"]', { state: "detached", timeout: 5000 });
+                    }
                   }
                 }
-                await ctx.close();
               }
-              // (2) 외부 연결
-              {
-                const { ctx, page } = await open(scheme, role, "/ai/external", width, "ai-external-cards");
-                const snap = await page.evaluate(() => {
-                  const cards = [...document.querySelectorAll<HTMLElement>('[data-external-kind="card"]')].map((c) => {
-                    const s = getComputedStyle(c);
-                    return { radius: s.borderTopLeftRadius, padding: s.paddingTop, left: Math.round(c.getBoundingClientRect().left) };
-                  });
-                  const rows = [...document.querySelectorAll<HTMLElement>('[data-external-kind="row"]')].map((r) =>
-                    Math.round(r.getBoundingClientRect().height * 10) / 10
-                  );
-                  const chips = [...document.querySelectorAll<HTMLElement>('[data-testid^="ai-external-chip-"]')].map((c) => ({
-                    id: c.getAttribute("data-testid"),
-                    text: c.textContent,
-                    h: Math.round(c.getBoundingClientRect().height * 10) / 10,
-                  }));
-                  const underlined = [...document.querySelectorAll('[data-testid="ai-hub-content"] a')].filter((a) =>
-                    getComputedStyle(a).textDecorationLine.includes("underline")
-                  ).length;
-                  return { cards, rows, chips, columns: new Set(cards.map((c) => c.left)).size, underlined };
-                });
-                report[`external-${tag}`] = snap;
-                expect(snap.cards.length, tag).toBe(4);
-                for (const c of snap.cards) {
-                  expect(c.radius, tag).toBe("20px");
-                  expect(c.padding, tag).toBe("14px");
-                }
-                expect(snap.rows.length, tag).toBe(3);
-                for (const h of snap.rows) expect(h, `${tag} row`).toBeGreaterThanOrEqual(52);
-                expect(snap.underlined, tag).toBe(0);
-                // 개수 칩은 없다(#8108): 못 읽은 갈래만 칩이 서고, 가짜 답은 모두 읽히거나 403이다.
-                expect(snap.chips, tag).toEqual([]);
-                await shot(page, `external-${tag}`);
-                await ctx.close();
-              }
-              // (3) 내 도구(브라우저)
-              {
-                const { ctx, page } = await open(scheme, role, "/ai/accounts", width, "tool-cards");
-                const snap = await page.evaluate(() => {
-                  const pane = document.querySelector('[data-testid="ai-tools-pane"]') as HTMLElement;
-                  const primaries = [...pane.querySelectorAll<HTMLElement>("a, button")].filter((el) => el.className.includes("bg-primary"));
-                  const band = pane.querySelector('[data-testid="my-tools-only-me"]') as HTMLElement;
-                  return {
-                    bands: pane.querySelectorAll('[data-testid="my-tools-only-me"]').length,
-                    bandBg: band ? getComputedStyle(band).backgroundColor : null,
-                    primaries: primaries.map((el) => el.getAttribute("data-testid")),
-                    logins: pane.querySelectorAll('[data-testid$="-login"]').length,
-                    cards: pane.querySelectorAll('[data-testid="tool-cards"] > li').length,
-                    columns: new Set(
-                      [...pane.querySelectorAll<HTMLElement>('[data-testid="tool-cards"] > li')].map((li) => Math.round(li.getBoundingClientRect().left))
-                    ).size,
-                  };
-                });
-                report[`tools-${tag}`] = snap;
-                expect(snap.bands, tag).toBe(1);
-                expect(snap.primaries, tag).toEqual(["ai-accounts-get-app"]);
-                expect(snap.logins, tag).toBe(0);
-                expect(snap.cards, tag).toBe(4);
-                await shot(page, `tools-${tag}`);
-                await ctx.close();
-              }
+            } finally {
+              await close();
             }
           }
-          // 빈 상태(운영자, 900)
+          // (2) 외부 연결
           {
-            const { ctx, page } = await open(scheme, "operator", "/ai/agents", 900, "ai-agents-empty", { emptyAgents: true });
-            const snap = await page.evaluate(() => {
-              const pane = document.querySelector('[data-testid="ai-hub-pane-agents"]') as HTMLElement;
-              const card = pane.querySelector('[data-testid="ai-agents-empty-card"]') as HTMLElement;
-              const s = getComputedStyle(card);
-              const tile = card.querySelector("span[aria-hidden]") as HTMLElement;
-              return {
-                empties: pane.querySelectorAll('[data-testid="ai-agents-empty"]').length,
-                primariesInPane: [...pane.querySelectorAll<HTMLElement>("a, button")].filter((el) => el.className.includes("bg-primary")).length,
-                padTop: s.paddingTop,
-                tile: Math.round(tile.getBoundingClientRect().width),
-              };
-            });
-            report[`agents-empty-${scheme}`] = snap;
-            expect(snap.empties).toBe(1);
-            expect(snap.primariesInPane).toBe(1);
-            expect(snap.tile).toBe(44);
-            await shot(page, `agents-empty-operator-${scheme}-900`);
-            await ctx.close();
+            const { page, pageErrors, close } = await open(role, "/ai/external", "ai-external-cards");
+            try {
+              for (const scheme of ["light", "dark"] as const) {
+                await setColorScheme(page, scheme);
+                for (const width of [900, 1440]) {
+                  await page.setViewportSize({ width, height: 900 });
+                  await waitForReactRender(page);
+                  const tag = `${role}-${scheme}-${width}`;
+                  const snap = await page.evaluate(() => {
+                    const cards = [...document.querySelectorAll<HTMLElement>('[data-external-kind="card"]')].map((c) => {
+                      const s = getComputedStyle(c);
+                      return { radius: s.borderTopLeftRadius, padding: s.paddingTop, left: Math.round(c.getBoundingClientRect().left) };
+                    });
+                    const rows = [...document.querySelectorAll<HTMLElement>('[data-external-kind="row"]')].map((r) =>
+                      Math.round(r.getBoundingClientRect().height * 10) / 10
+                    );
+                    const chips = [...document.querySelectorAll<HTMLElement>('[data-testid^="ai-external-chip-"]')].map((c) => ({
+                      id: c.getAttribute("data-testid"),
+                      text: c.textContent,
+                      h: Math.round(c.getBoundingClientRect().height * 10) / 10,
+                    }));
+                    const underlined = [...document.querySelectorAll('[data-testid="ai-hub-content"] a')].filter((a) =>
+                      getComputedStyle(a).textDecorationLine.includes("underline")
+                    ).length;
+                    return { cards, rows, chips, columns: new Set(cards.map((c) => c.left)).size, underlined };
+                  });
+                  report[`external-${tag}`] = snap;
+                  expect(pageErrors, `${engineName} ${tag} errors`).toEqual([]);
+                  expect(snap.cards.length, tag).toBe(4);
+                  for (const c of snap.cards) {
+                    expect(c.radius, tag).toBe("20px");
+                    expect(c.padding, tag).toBe("14px");
+                  }
+                  expect(snap.rows.length, tag).toBe(3);
+                  for (const h of snap.rows) expect(h, `${tag} row`).toBeGreaterThanOrEqual(52);
+                  expect(snap.underlined, tag).toBe(0);
+                  // 개수 칩은 없다(#8108): 못 읽은 갈래만 칩이 서고, 가짜 답은 모두 읽히거나 403이다.
+                  expect(snap.chips, tag).toEqual([]);
+                  await shot(page, `external-${tag}`);
+                }
+              }
+            } finally {
+              await close();
+            }
+          }
+          // (3) 내 도구(브라우저)
+          {
+            const { page, pageErrors, close } = await open(role, "/ai/accounts", "tool-cards");
+            try {
+              for (const scheme of ["light", "dark"] as const) {
+                await setColorScheme(page, scheme);
+                for (const width of [900, 1440]) {
+                  await page.setViewportSize({ width, height: 900 });
+                  await waitForReactRender(page);
+                  const tag = `${role}-${scheme}-${width}`;
+                  const snap = await page.evaluate(() => {
+                    const pane = document.querySelector('[data-testid="ai-tools-pane"]') as HTMLElement;
+                    const primaries = [...pane.querySelectorAll<HTMLElement>("a, button")].filter((el) => el.className.includes("bg-primary"));
+                    const band = pane.querySelector('[data-testid="my-tools-only-me"]') as HTMLElement;
+                    return {
+                      bands: pane.querySelectorAll('[data-testid="my-tools-only-me"]').length,
+                      bandBg: band ? getComputedStyle(band).backgroundColor : null,
+                      primaries: primaries.map((el) => el.getAttribute("data-testid")),
+                      logins: pane.querySelectorAll('[data-testid$="-login"]').length,
+                      cards: pane.querySelectorAll('[data-testid="tool-cards"] > li').length,
+                      columns: new Set(
+                        [...pane.querySelectorAll<HTMLElement>('[data-testid="tool-cards"] > li')].map((li) => Math.round(li.getBoundingClientRect().left))
+                      ).size,
+                    };
+                  });
+                  report[`tools-${tag}`] = snap;
+                  expect(pageErrors, `${engineName} ${tag} errors`).toEqual([]);
+                  expect(snap.bands, tag).toBe(1);
+                  expect(snap.primaries, tag).toEqual(["ai-accounts-get-app"]);
+                  expect(snap.logins, tag).toBe(0);
+                  expect(snap.cards, tag).toBe(4);
+                  await shot(page, `tools-${tag}`);
+                }
+              }
+            } finally {
+              await close();
+            }
+          }
+        }
+        // 빈 상태(운영자, 900)
+        {
+          const { page, pageErrors, close } = await open("operator", "/ai/agents", "ai-agents-empty", { emptyAgents: true });
+          try {
+            for (const scheme of ["light", "dark"] as const) {
+              await setColorScheme(page, scheme);
+              const snap = await page.evaluate(() => {
+                const pane = document.querySelector('[data-testid="ai-hub-pane-agents"]') as HTMLElement;
+                const card = pane.querySelector('[data-testid="ai-agents-empty-card"]') as HTMLElement;
+                const s = getComputedStyle(card);
+                const tile = card.querySelector("span[aria-hidden]") as HTMLElement;
+                return {
+                  empties: pane.querySelectorAll('[data-testid="ai-agents-empty"]').length,
+                  primariesInPane: [...pane.querySelectorAll<HTMLElement>("a, button")].filter((el) => el.className.includes("bg-primary")).length,
+                  padTop: s.paddingTop,
+                  tile: Math.round(tile.getBoundingClientRect().width),
+                };
+              });
+              report[`agents-empty-${scheme}`] = snap;
+              expect(pageErrors, `${engineName} empty ${scheme} errors`).toEqual([]);
+              expect(snap.empties).toBe(1);
+              expect(snap.primariesInPane).toBe(1);
+              expect(snap.tile).toBe(44);
+              await shot(page, `agents-empty-operator-${scheme}-900`);
+            }
+          } finally {
+            await close();
           }
         }
       } finally {
+        await sharedCtx.close();
         await browser.close();
+        await staticServer.close();
         if (SHOT_DIR) {
           const { writeFileSync } = await import("node:fs");
           writeFileSync(join(SHOT_DIR, `${engineName}-measured.json`), JSON.stringify(report, null, 2));

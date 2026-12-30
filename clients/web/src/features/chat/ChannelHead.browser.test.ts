@@ -10,8 +10,11 @@ import { agentLivenessQueryKey } from "@/features/agents/useAgentLiveness";
 import { publishStarredChannels } from "@/features/sidebar/starredChannels";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
-import { koreanLocale } from "@/testing/koLocale";
-import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote } from "./ChannelHead";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+import { MemoryRouter } from "react-router-dom";
+import { channelLabelParts } from "@momo/core/features/workspace/directory";
+import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote, HeadInfoButton } from "./ChannelHead";
+import { DmAgentsButton } from "./DmAgentsPanel";
 
 // =============================================================================
 // 대화 머리의 이름 알약: 얼굴 · 점 · 이름 · 표시 · 한 마디의 **자리** (#8126 ④ A, ADR-0189 증보 10).
@@ -32,6 +35,8 @@ const PLAIN = "00000000-0000-7000-8000-0000000002bb";
 const member = (id: string, displayName: string, over: Partial<RosterMember> = {}): RosterMember =>
   ({ id, workspaceId: WS, kind: "human", status: "active", displayName, handle: id.slice(-4), channelCount: 1, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0, online: true, ...over }) as RosterMember;
 const hermes = member(HERMES, "헤르메스", { kind: "agent", online: undefined });
+const helper = member("00000000-0000-7000-8000-000000000302", "주간 보고 정리 도우미", { kind: "agent", online: undefined });
+const maru = member("00000000-0000-7000-8000-000000000303", "마루", { kind: "agent", online: undefined });
 const doyun = member(DOYUN, "박도윤");
 const session = { session: { accessToken: "a", refreshToken: "r", member: { id: ME, workspaceId: WS, kind: "human", displayName: "한지후", handle: "jihu" } }, workspaceId: WS, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined } as unknown as SessionContextValue;
 
@@ -45,7 +50,7 @@ afterAll(() => publishStarredChannels([]));
 function html(node: ReactElement): string {
   const client = new QueryClient();
   client.setQueryData(agentLivenessQueryKey(WS, HERMES), { agentMemberId: HERMES, state: "responsive", lastSignalAtMs: Date.now() });
-  return renderToStaticMarkup(createElement(LocaleProvider, { locale: ko, children: createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, node)) }));
+  return renderToStaticMarkup(createElement(LocaleProvider, { locale: ko, children: createElement(MemoryRouter, null, createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, node))) }));
 }
 
 /** 머리 하나. 단추 묶음은 앱의 실제 폭이다: 대화(찾기 · 허들 · ⋮) 121, 채널(멤버가 더 선다) 154. */
@@ -61,6 +66,24 @@ function dm(id: string, peer: RosterMember, channelId = PLAIN, muted = false): s
     `<h1 class="channel-head-title flex min-w-0 items-center">${html(createElement(DmNameButton, { peer, label: peer.displayName, mayAct: true, onOpen: () => undefined, children: peer.displayName }))}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(DmHeadNote, { member: peer, mayAct: true }))}`
   );
 }
+/** 에이전트가 함께 있는 대화(#8126): 이름과 대표 단추. 사람이 하나면 그 사람의 얼굴 · 한 마디, 여럿이면 겹친 얼굴과 「N명」이다. */
+function seated(id: string, people: RosterMember[], agents: RosterMember[]): string {
+  const channel = { id: PLAIN, workspaceId: WS, kind: "dm", muted: false, dmKey: "admitted:x", memberIds: [ME, ...people, ...agents].map((one) => (typeof one === "string" ? one : one.id)) } as Channel;
+  const directory = makeDirectory([member(ME, "한지후"), ...people, ...agents]);
+  const parts = channelLabelParts(koreanFormatMessage, channel, directory, ME);
+  const name = parts.person
+    ? html(createElement(DmNameButton, { peer: parts.person, label: parts.text, mayAct: true, onOpen: () => undefined, children: parts.text }))
+    : html(createElement(HeadInfoButton, { channel, directory, name: parts.group!.names, members: [] }));
+  const control = createElement(DmAgentsButton, {
+    workspaceId: WS, channel, directory, selfId: ME, messages: [], membershipRevision: "", agents,
+    onChanged: async () => undefined, onSeedMention: () => undefined, focusComposer: () => undefined, focusMenu: () => undefined,
+  });
+  return frame(
+    id,
+    html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true })),
+    `<h1 class="channel-head-title flex min-w-0 items-center">${name}</h1>${html(control)}${parts.person ? html(createElement(DmHeadNote, { member: parts.person, mayAct: true })) : ""}${parts.group ? html(createElement(GroupHeadNote, { count: parts.group.count })) : ""}`
+  );
+}
 function group(id: string, muted: boolean, second: RosterMember = doyun, firstName = "이서연"): string {
   const first = member(SEOYEON, firstName);
   const channel = { id: PLAIN, workspaceId: WS, kind: "dm", muted, memberIds: [ME, first.id, second.id] } as Channel;
@@ -68,7 +91,7 @@ function group(id: string, muted: boolean, second: RosterMember = doyun, firstNa
   return frame(
     id,
     html(createElement(ChannelHeadMark, { channel, directory, selfId: ME, mayAct: true })),
-    `<h1 class="channel-head-title min-w-0 truncate">${firstName}, ${second.displayName}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(GroupHeadNote, { count: 3 }))}`
+    `<h1 class="channel-head-title min-w-0 truncate">${html(createElement(HeadInfoButton, { channel, directory, name: firstName + ", " + second.displayName, members: [] }))}</h1>${html(createElement(ChannelHeadFlags, { channel }))}${html(createElement(GroupHeadNote, { count: 3 }))}`
   );
 }
 function room(id: string, name: string, topic: string, channelId = STARRED, muted = true): string {
@@ -76,7 +99,7 @@ function room(id: string, name: string, topic: string, channelId = STARRED, mute
   return frame(
     id,
     html(createElement(ChannelHeadMark, { channel, directory: makeDirectory([]), selfId: ME, mayAct: true })),
-    `<h1 class="channel-head-title min-w-0 truncate">${name}</h1>${html(createElement(ChannelHeadFlags, { channel }))}<div class="channel-head-tail"><span data-topic class="channel-head-topic wide-only ms-px flex-1">${topic}</span></div>`,
+    `<h1 class="channel-head-title min-w-0 truncate">${html(createElement(HeadInfoButton, { channel, directory: makeDirectory([]), name, members: [] }))}</h1>${html(createElement(ChannelHeadFlags, { channel }))}<div class="channel-head-tail"><span data-topic class="channel-head-topic wide-only ms-px flex-1">${topic}</span></div>`,
     154
   );
 }
@@ -186,7 +209,7 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
         dm("long", member(SEOYEON, LONG, { presenceStatus: "dnd" })),
         dm("both", member(SEOYEON, LONG, { statusEmoji: "🍜", statusText: MOOD })),
         group("many", true),
-        group("crowd", false, hermes, LONG),
+        group("crowd", false, doyun, LONG),
         room("room", "디자인", "앱 화면과 아이콘 이야기를 모아 두는 곳"),
       ].join("");
       const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
@@ -217,6 +240,93 @@ describe.skipIf(ENGINES.length === 0)("이름 알약의 자리와 누르는 면 
         expect([pane, seen.mood!.shown > 0, seen.away!.full]).toEqual([pane, true, true]);
         expect([pane, seen.room!.shown > 0, seen.many!.shown > 0]).toEqual([pane, pane >= 432, pane >= 432]);
         if (pane < 432) expect(seen.crowd!.rest).toBeCloseTo(16, 1);
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it.each(ENGINES)("%s: 이름은 프로필, 대표 얼굴과 수는 에이전트 판만 연다", async (engine) => {
+    const browser = await (await import("playwright"))[engine].launch();
+    try {
+      const yun = member(SEOYEON, "이서연");
+      const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await p.setContent(await page([seated("one", [yun], [hermes]), seated("two", [yun], [hermes, maru]), seated("four", [yun], [hermes, maru, helper, member("x4", "모아", { kind: "agent" })]), seated("room", [yun, doyun], [hermes])].join(""), 1108));
+      const read = (id: string) => p.evaluate((name) => {
+        const root = document.getElementById(name)!;
+        const box = (el: Element) => el.getBoundingClientRect();
+        const n = (v: number) => Math.round(v * 100) / 100;
+        const pill = box(root.querySelector(".channel-head-main")!);
+        const button = root.querySelector('[data-testid="dm-agents-trigger"]')!;
+        const face = box(button.querySelector('[data-testid="member-avatar"]')!);
+        const count = button.querySelector("[data-numeric]")!;
+        const hit = (x: number) => document.elementFromPoint(x, pill.top + 20)?.closest("button")?.getAttribute("data-testid") ?? null;
+        return {
+          height: n(pill.height), text: count.textContent, button: n(box(button).height),
+          face: [n(face.left - box(button).left), n(face.width), n(face.height)],
+          gap: n(box(count).left - face.right), end: n(box(button).right - box(count).right),
+          hits: [hit(pill.left + 3), hit(pill.left + 38), hit(face.left + 5), hit(box(count).left + 1)],
+        };
+      }, id);
+      const seat = { height: 40, button: 28, face: [5, 18, 18], gap: 5, end: 9 };
+      const mine = ["dm-profile-trigger", "dm-profile-trigger", "dm-agents-trigger", "dm-agents-trigger"];
+      for (const [id, text] of [["one", "1"], ["two", "2"], ["four", "4"]] as const)
+        expect(await read(id)).toEqual({ ...seat, text, hits: mine });
+      expect((await read("room")).hits).toEqual(["head-info-trigger", "head-info-trigger", ...mine.slice(2)]);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it.each(ENGINES)("%s: 좁아지면 사람 이름이 줄고 대표 얼굴과 수는 남는다", async (engine) => {
+    const browser = await (await import("playwright"))[engine].launch();
+    try {
+      const p = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+      await p.setContent(await page([seated("short", [member(SEOYEON, "이서연")], [helper]), seated("many", [member(SEOYEON, "김하늘바람별")], [helper, hermes, maru]), seated("long", [member(SEOYEON, LONG)], [helper, hermes])].join(""), 368));
+      let squeezed = 0;
+      for (let pane = 368; pane <= 640; pane += 8) {
+        await p.addStyleTag({ content: `.pane { width: ${pane}px; }` });
+        const seen = await p.evaluate(() => [...document.querySelectorAll(".pane")].map((root) => {
+          const tag = root.querySelector('[data-testid="dm-agents-trigger"]')!;
+          const face = tag.querySelector('[data-testid="member-avatar"]')!;
+          const count = tag.querySelector("[data-numeric]")!;
+          const person = root.querySelector('[data-testid="dm-profile-trigger"]')!;
+          const main = root.querySelector(".channel-head-main")!.getBoundingClientRect(), tools = root.querySelector(".channel-head-tools")!.getBoundingClientRect(), box = tag.getBoundingClientRect();
+          return { id: root.id, row: Math.abs(main.top - tools.top) < 1, inside: box.right <= main.right + 0.5, high: box.height,
+            face: face.getBoundingClientRect().width, more: count.scrollWidth <= count.clientWidth + 1 && count.getBoundingClientRect().right <= box.right,
+            personCut: person.scrollWidth > person.clientWidth + 1 };
+        }));
+        for (const m of seen) {
+          const at = `${pane} ${m.id}`;
+          expect([at, m.row, m.inside, m.high, m.face, m.more]).toEqual([at, true, true, 28, 18, true]);
+          if (m.personCut) squeezed += 1;
+        }
+        expect([pane, seen[0]!.personCut]).toEqual([pane, false]);
+      }
+      expect(squeezed).toBeGreaterThan(0);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  // 통화가 선 폰 폭의 단추 묶음은 186이다. 에이전트 단추가 제목의 바닥을 먹으면 이름이 한 글자도 남지 않는다.
+  it.each(ENGINES)("%s: 폰 폭에서 통화가 함께 서도 제목 48은 남고 단추는 위아래 44로 눌린다", async (engine) => {
+    const browser = await (await import("playwright"))[engine].launch();
+    try {
+      const sections = [seated("one", [member(SEOYEON, LONG)], [helper]), seated("many", [member(SEOYEON, LONG), doyun], [helper, hermes, maru])].join("");
+      const p = await browser.newPage({ viewport: { width: 320, height: 900 } });
+      await p.setContent(await page(sections, 320));
+      // 앱에서는 앞에 선 서랍 단추(44)가 줄의 높이를 정한다.
+      await p.addStyleTag({ content: ".tools { width: 186px; height: 34px; } .channel-head-main { min-height: 44px; }" });
+      for (const width of [320, 360, 390, 430]) {
+        await p.setViewportSize({ width, height: 900 });
+        await p.addStyleTag({ content: `.pane { width: ${width}px; }` });
+        for (const m of await p.evaluate(() => [...document.querySelectorAll(".pane")].map((root) => {
+          const button = root.querySelector(".head-agents"), box = button?.getBoundingClientRect(), main = root.querySelector(".channel-head-main")!.getBoundingClientRect();
+          const hit = (y: number) => box !== undefined && document.elementFromPoint(box.x + box.width / 2, y)?.closest("button") === button;
+          return { id: root.id, title: root.querySelector("h1")!.getBoundingClientRect().width, inside: box === undefined || box.right <= main.right + 0.5, tall: box === undefined || (hit(box.top - 7) && hit(box.bottom + 7)) };
+        // 390에서 여럿이면 꼭 47.5다. 수의 폭이 글꼴마다 1~3 달라서 맥 글꼴이 없는 기계의 몫을 남긴다.
+        }))) expect([width, m.id, m.title >= 44, m.inside, m.tall]).toEqual([width, m.id, true, true, true]);
       }
     } finally {
       await browser.close();

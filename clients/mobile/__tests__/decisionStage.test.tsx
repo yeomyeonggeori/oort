@@ -584,9 +584,9 @@ test('실제 요청 칩을 누르면 스레드 이동 대신 해당 결정 무�
   await act(async () =>
     fireEvent.press(view.getByTestId('request-status-chip')),
   );
-  expect(view.getByTestId('decision-stage-position')).toHaveTextContent(
-    '1건 중 1번',
-  );
+  // 그 결정 한 장만 선다.
+  expect(view.getByTestId('decision-stage-drag').props.accessibilityLabel).toBe('도우미 · 안내 바꾸기');
+  expect(view.queryByTestId('decision-stage-position')).toBeNull();
   expect(elsewhere).not.toHaveBeenCalled();
 });
 
@@ -866,6 +866,25 @@ test('기본 크기: 손잡이는 터치 시작에서 가져가는 끌기 응답
   // 끌기를 말하는 안내 문장도 서 있다(낭독 힌트·「끌어 넘겨 보기」 줄).
   expect(handle.accessibilityHint).toMatch(/끌어/);
   expect(view.getByText(/끌어 넘겨 보기/)).toBeTruthy();
+});
+
+// 하나뿐인데 넘기기가 서면 눌러도 끌어도 갈 곳이 없고, 같은 안내가 카드와 단추 위에 두 번 섰다(#8126).
+test.each([
+  ['하나', ['첫째'], 1, false],
+  ['셋', ['첫째', '둘째', '셋째'], 1, true],
+  ['하나 · 큰 글씨', ['첫째'], AX3, false],
+  ['셋 · 큰 글씨', ['첫째', '둘째', '셋째'], AX3, true],
+])('카드가 %s: 넘기기는 넘길 것이 있을 때만 서고, 「결정은 버튼을 눌러요」는 한 번이에요', async (_name, ids, scale, many) => {
+  setFontScale(scale);
+  const view = await mount({entries: ids.map(id => entry(id))});
+  for (const id of ['decision-stage-previous', 'decision-stage-next', 'decision-stage-position', 'decision-stage-thumbnails']) {
+    expect([id, view.queryByTestId(id) !== null]).toEqual([id, many]);
+  }
+  expect(view.getAllByText(/결정은 버튼을 눌러요/)).toHaveLength(1);
+  expect(view.queryAllByText(/끌어 넘겨 보기/)).toHaveLength(many && scale === 1 ? 1 : 0);
+  const handle = handleProps(view);
+  expect([handle.accessibilityRole, handle.accessibilityActions.length]).toEqual(many ? ['adjustable', 3] : ['header', 1]);
+  expect(String(handle.accessibilityLabel).includes('건 중')).toBe(many);
 });
 
 test('큰 글씨: 손잡이에 끌기 응답자가 없어 본문 스크롤을 가로채지 않아요', async () => {

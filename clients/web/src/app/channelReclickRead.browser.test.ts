@@ -1,11 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createServer, type ViteDevServer } from "vite";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
+import { acquireBrowser, acquireSpaOrigin, type SpaOriginHandle } from "@/testing/browserRig";
 
 // =============================================================================
 // #6377 — 이미 떠 있는 채널을 다시 눌러도 대화판이 새로 서지 않고, 글 · 반응 · 고정 목록 읽기가 0번이다.
@@ -64,38 +60,22 @@ interface Traffic {
 
 type Rig = { engine: EngineName; browser: Browser };
 const rigs: Rig[] = [];
-let vite: ViteDevServer | null = null;
-let http: Server | null = null;
+let spa: SpaOriginHandle | null = null;
 let origin = "";
-let cacheDir = "";
 
 beforeAll(async () => {
   if (ENGINES.length === 0) return;
-  cacheDir = mkdtempSync(join(tmpdir(), "oort-channel-reclick-vite-"));
-  vite = await createServer({
-    cacheDir,
-    logLevel: "error",
-    appType: "spa",
-    server: { middlewareMode: true, hmr: false },
-  });
-  const server = createHttpServer(vite.middlewares);
-  http = server;
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("브라우저 시험 포트가 없어요");
-  origin = `http://127.0.0.1:${address.port}`;
-  const playwright = await import("playwright");
+  spa = await acquireSpaOrigin();
+  origin = spa.origin;
   for (const engine of ENGINES) {
-    rigs.push({ engine, browser: await playwright[engine].launch({ headless: true }) });
+    rigs.push({ engine, browser: await acquireBrowser(engine) });
   }
 }, 180_000);
 
 afterAll(async () => {
   for (const rig of rigs) await rig.browser.close();
-  await new Promise<void>((resolve) => (http ? http.close(() => resolve()) : resolve()));
-  await vite?.close();
-  if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
-});
+  await spa?.close();
+}, 60_000);
 
 const FAKE_SOCKET = `
 (() => {

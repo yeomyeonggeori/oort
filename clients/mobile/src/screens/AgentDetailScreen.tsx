@@ -1,5 +1,6 @@
 import {AgentUsageStatus} from '../features/agents/AgentUsage';
 import {
+  ApiError,
   openDirectMessage,
   uuidEq,
   type WorkSession,
@@ -13,9 +14,11 @@ import {
   type AgentProfileRead,
 } from '@momo/core/features/agents/agentOps';
 import {
+  canReadAgentPrivateSettings,
   effectiveEffortLabel,
   effectiveModelLabel,
 } from '@momo/core/features/agents/hubModel';
+import {agentAiHeading, outsideModelLine} from '@momo/core/features/agents/agentModelLine';
 import {channelPlacement} from '@momo/core/features/agents/channelPlacement';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import {
@@ -24,7 +27,7 @@ import {
 } from '@momo/core/features/work/workSessionModel';
 import {workExecutionLocation} from '@momo/core/features/work/workLocation';
 import {attachParticle, attachRecipient} from '@momo/core/lib/koreanParticle';
-import {channelLabel} from '@momo/core/features/workspace/directory';
+import {channelLabel, memberFor} from '@momo/core/features/workspace/directory';
 import {useMutation} from '@tanstack/react-query';
 import React, {useMemo} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
@@ -50,6 +53,7 @@ import {
   useWorkHosts,
   useWorkSessions,
 } from '../features/agents/queries';
+import {useModelFollow} from '../features/agents/useModelFollow';
 import {WorkStatusBadge} from '../features/work/WorkSessionParts';
 import {
   useChannels,
@@ -159,6 +163,22 @@ export default function AgentDetailScreen({
 
   const runHistoryProvided = isSurfaceProvided('agentRunHistory');
 
+  // 모델은 에이전트의 것이다(ADR-0134 증보 2026-12-28). 볼 권한이 없는 사람에게는 줄이 없고, 밖에서 붙은 에이전트는 누가 정하는지 한 줄만 말한다.
+  const viewer = memberFor(directoryQuery.directory, member.id);
+  const maySeeModel =
+    rosterAgent !== undefined &&
+    canReadAgentPrivateSettings(viewer ? {id: viewer.id, kind: viewer.kind, role: viewer.role} : null, rosterAgent);
+  // 저장된 프로필이 없다(404)는 것도 고른 모델이 없다는 답이다.
+  const profileSettled = profile !== null || (profileQuery.error instanceof ApiError && profileQuery.error.status === 404);
+  const modelFollows = useModelFollow(maySeeModel ? rosterAgent : undefined, viewer, profileSettled);
+  const outsideModel = maySeeModel ? outsideModelLine(formatMessage, rosterAgent) : null;
+  const allowedModels = allowedModelsQuery.isPending
+    ? '불러오는 중…'
+    : allowedModelsQuery.isError
+      ? '고를 수 있는 모델을 불러오지 못했어요.'
+      : allowedModelsSummary(allowedModelsQuery.data ?? null);
+  const instructions = profile?.instructions.trim() ?? '';
+
   return (
     <Screen>
       <ScreenHeader
@@ -198,13 +218,16 @@ export default function AgentDetailScreen({
         </View>
         <AgentUsageStatus agentId={agent.memberId} />
         {/* ---- 프로필 ---------------------------------------------------- */}
-        <SectionLabel label="프로필" />
+        {maySeeModel || instructions !== '' ? (<>
+        <SectionLabel label={maySeeModel ? agentAiHeading(formatMessage, rosterAgent) : '프로필'} />
         <View style={styles.card} testID="agent-profile-card">
+          {outsideModel !== null ? (
+            <Text style={styles.fieldValue} testID="agent-model-outside">{outsideModel}</Text>
+          ) : null}
+          {maySeeModel && outsideModel === null ? (<>
           <Field
             label="모델"
-            value={
-              rosterAgent ? effectiveModelLabel(profile, rosterAgent) : '확인할 수 없음'
-            }
+            value={effectiveModelLabel(profile, rosterAgent, modelFollows)}
             testID="agent-model"
           />
           {/* 추론 강도는 서버가 값을 준 경우에만 나온다.
@@ -220,25 +243,15 @@ export default function AgentDetailScreen({
               testID="agent-effort"
             />
           ) : null}
-          <Field
-            label="고를 수 있는 모델"
-            value={
-              allowedModelsQuery.isPending
-                ? '불러오는 중…'
-                : allowedModelsQuery.isError
-                  ? '고를 수 있는 모델을 불러오지 못했어요.'
-                  : allowedModelsSummary(allowedModelsQuery.data ?? null)
-            }
-            testID="agent-allowed-models"
-          />
-          {profile && profile.instructions.trim() !== '' ? (
-            <Field
-              label="지시문"
-              value={profile.instructions.trim()}
-              testID="agent-instructions"
-            />
+          {allowedModels !== null ? (
+            <Field label="고를 수 있는 모델" value={allowedModels} testID="agent-allowed-models" />
+          ) : null}
+          </>) : null}
+          {instructions !== '' ? (
+            <Field label="지시문" value={instructions} testID="agent-instructions" />
           ) : null}
         </View>
+        </>) : null}
 
         {/* 주 행동 하나, 보조 하나. 한 줄에 나란히 서고, 큰 글씨에서는 줄이 접혀 각각 한 줄을
             전부 쓴다(`flexBasis` + `flexWrap`). 높이는 둘 다 44pt 이상이다. */}

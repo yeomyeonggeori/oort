@@ -43,10 +43,12 @@ export function openDock(from?: Element | null) {
   set(true);
 }
 
-/** 터미널을 보인다. 이미 보이고 있으면 캐럿만 보낸다. */
+/** 터미널을 보인다. 이미 보이고 있으면 캐럿만 보낸다. 그 자리에 다른 칸(`dockGuest`)이 서 있으면 다시 알려 자리를 내주게 한다. */
 export function showDock(from?: Element | null) {
-  if (state.open) document.querySelector<HTMLElement>(".dock-pane[data-focused] .xterm-helper-textarea")?.focus();
-  else openDock(from);
+  const pane = document.querySelector<HTMLElement>(".dock-pane[data-focused] .xterm-helper-textarea");
+  if (!state.open) openDock(from);
+  else if (pane) pane.focus();
+  else set(true);
 }
 
 /** 캐럿을 터미널을 연 곳으로 보낸다. 그곳이 사라졌으면(그새 대화를 옮겼다) 본문이다. */

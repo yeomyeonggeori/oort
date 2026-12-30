@@ -415,10 +415,16 @@ Xcode 27.2 전체 빌드와 SDK 27로 링크한 앱의 창·웹뷰 동작은 실
 1. **승격(main 핀).** 이번 판의 소스는 main 에 올라온 승격 핀 커밋이다.
 2. **팀 판 빌드.** 환경 변수 `MOMO_CHANNEL_BUILD=1`(업데이트 확인은 이 컴파일 표지 하나로
    켜진다. 없으면 앱이 망에 묻지 않고 확인을 거절한다)과 `--config '{"version":"0.1.N"}'` 으로
-   `aarch64-apple-darwin`·`x86_64-apple-darwin` 두 아키텍처를 만든다. 작업 데몬 헬퍼를 넣고
-   프로파일을 삽입한 뒤 안쪽부터 다시 서명하고, 검증 스크립트 둘로 확인한다:
+   `aarch64-apple-darwin`·`x86_64-apple-darwin` 두 아키텍처를 만든다. 안쪽부터 다시 서명한다:
+   ① 작업 데몬 헬퍼(`Contents/Helpers/momo-workd.app`, 프로파일을 넣고) ② `oort` 명령줄 도구
+   (`Contents/Helpers/oort-cli.app`, 프로파일도 entitlement 도 없이) ③ 바깥 앱(프로파일을 넣고).
+   ②의 줄은 `publish_next_build.sh` 와 같은
+   `codesign --force --options runtime --timestamp --identifier app.momo.desktop.cli --sign <신원> <도우미>` 이다.
+   빠뜨리면 도우미가 임시 서명으로 남고, 아래 셋째 검증이 잡는다. 식별자는 바꾸지 않는다(붙인 연결의
+   키체인 항목이 묶인다, #8080). 아키텍처마다 검증 스크립트 셋으로 확인한다:
    `scripts/desktop/check_provisioning_profile.sh --verify-app`,
-   `scripts/desktop/build_workd_sidecar.sh --verify-bundle --require-signed`.
+   `scripts/desktop/build_workd_sidecar.sh --verify-bundle --require-signed`,
+   `scripts/desktop/build_oort_cli_helper.sh --verify-bundle --require-signed`.
 3. **앱 공증·스테이플.**
 4. **DMG 공증·스테이플.**
 5. **업데이터 자산.** 스테이플된 앱으로 `oort-0.1.N-darwin-<arch>.app.tar.gz` 를 묶고 같은

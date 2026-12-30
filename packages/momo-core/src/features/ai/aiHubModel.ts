@@ -1043,6 +1043,11 @@ export interface LegacyTermEntry {
    */
   grepGate: boolean;
   note?: string;
+  /**
+   * 이 말을 그대로 두는 사전 키(앞부분)와 그 까닭. 사전은 생성 파일이라 `design-preflight-allow` 표지를 달 수 없어서
+   * 여기 적는다. 화면 문자열 검사(design_preflight_ast.mjs)와 사전 시험(koreanTone.test.ts)이 함께 읽는다.
+   */
+  keep?: readonly { keys: string; why: string }[];
 }
 
 // design-preflight-allow: 옛 말을 정의하는 표. 게이트(design_preflight_ast.mjs loadLegacyTerms)의 정본이라 옛 말 글자가 여기 있어야 한다(#3445)
@@ -1088,14 +1093,26 @@ export const LEGACY_TERM_MAP: readonly LegacyTermEntry[] = [
   { old: "Agent Port", next: "외부 에이전트 연결", grepGate: false },
   // 안에서 쓰는 말의 나머지는 i18n/koreanTone.test.ts 가 사전에서 막아요(#8058).
   { old: "프로바이더", next: "AI 서비스", grepGate: true },
+  {
+    old: "도우미",
+    next: "그 팀이 지은 이름, 모르면 코메토",
+    grepGate: true,
+    note: "우리 팀 AI는 이름으로 불러요(#8097)",
+    keep: [
+      { keys: "releaseNotes.", why: "지난 판의 소식은 그때의 글이에요" },
+      { keys: "auth.devAccessCommand.helper", why: "명령줄 도구의 header helper를 옮긴 말이에요" },
+    ],
+  },
 ];
 
 /**
  * 글에 남은 옛 말(grepGate 항목만)을 찾는다. AIH-10 의 게이트가 쓰고, 이 모듈의
- * 새 문구가 옛 말을 되살리지 않는다는 시험이 쓴다.
+ * 새 문구가 옛 말을 되살리지 않는다는 시험이 쓴다. `key`는 그 글의 사전 키다(있으면 `keep`을 본다).
  */
-export function findLegacyTerms(text: string): LegacyTermEntry[] {
-  return LEGACY_TERM_MAP.filter((entry) => entry.grepGate && text.includes(entry.old));
+export function findLegacyTerms(text: string, key = ""): LegacyTermEntry[] {
+  return LEGACY_TERM_MAP.filter(
+    (entry) => entry.grepGate && text.includes(entry.old) && !entry.keep?.some(({ keys }) => key.startsWith(keys))
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1296,9 +1313,9 @@ export const AI_HUB_ACCOUNTS_KEYS = {
   },
 } as const satisfies PlainKeyTree;
 
-/** 데스크탑 앱을 받는 곳과 이미 설치한 앱을 여는 주소(`oort` 스킴은 tauri.conf.json deep-link). */
+/** 데스크탑 앱을 받는 곳(초대 페이지의 「맥 앱」과 같은 내려받기 페이지)과 이미 설치한 앱을 여는 주소(`oort` 스킴은 tauri.conf.json deep-link). */
 export const AI_HUB_DESKTOP_APP = {
-  downloadUrl: "https://github.com/yeomyeonggeori/oort/releases/latest",
+  downloadUrl: "https://app.oor7.com/",
   openUrl: "oort://open",
 } as const;
 
@@ -1433,9 +1450,4 @@ export function pausedComposerNotice(
 /** 이 에이전트는 Claude 구독 대행이 쉬는 중이라 지금 아무에게도 답하지 않는다. */
 export function isAgentPaused(c: AiAgentClassification): boolean {
   return c.unavailableReason === CLAUDE_SUBSCRIPTION_AGENT_PAUSED;
-}
-
-/** 보는 사람이 불러도 답하지 않는다(못 부름 또는 Claude 문의 중). 문장 없이 사실만 본다. */
-export function willNotAnswer(c: AiAgentClassification): boolean {
-  return isNonOwnerLocked(c) || isAgentPaused(c);
 }

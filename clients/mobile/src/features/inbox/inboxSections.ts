@@ -1,6 +1,7 @@
 import type {MailboxEntry, MailboxFilter} from '@momo/core/features/inbox/mailbox';
 import type {FeedItem, InboxFilter} from '@momo/core/features/inbox/model';
-import type {ServerWorkConfirmation, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
+import {needsMeTodo} from '@momo/core/features/inbox/needsMe';
+import type {HostedSeatInboxRow, ServerWorkConfirmation, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 
 import type {InboxSignalItem} from './inboxSignalModel';
 import type {ArrivalOnScreen} from './useWorkArrivals';
@@ -65,16 +66,16 @@ export function inboxTabsFor(input: {
 
 /**
  * 칩 수 표시 규칙 (AC4 · Q3):
- * - `처리할 일`(`needs-action`): 결정 가능한 대기 승인과 내가 확인할 업무(`needsMe.approvals`), 나에게 온 업무(`needsMe.arrivals`)
+ * - `처리할 일`(`needs-action`): 코어 `needsMeTodo`. 같은 이름의 묶음 머리(`todoCountOf`)와 같은 것을 센다(#8126)
  * - `멘션`(`mentions`): 안 읽은 멘션 수(`needsMe.mentions`)
  * - `신고`(`reports`): 처리함에 열려 있는 신고(서버가 센 수)
- * - 나머지 칩은 모두 0(숨김). 끝난 결정·팀 기억 알림·신호는 칩 수에 더하지 않는다.
+ * - 나머지 칩은 모두 0(숨김). 끝난 결정과 읽은 팀 기억 알림은 칩 수에 더하지 않는다.
  */
 export function inboxChipCount(
   tab: InboxTab,
-  needsMe: {approvals: number; arrivals: number; mentions: number; reports?: number},
+  needsMe: {approvals: number; arrivals: number; mentions: number; signals?: number; reports?: number},
 ): number {
-  if (tab === 'needs-action') return Math.max(0, needsMe.approvals + needsMe.arrivals);
+  if (tab === 'needs-action') return Math.max(0, needsMeTodo(needsMe));
   if (tab === 'mentions') return Math.max(0, needsMe.mentions);
   if (tab === 'reports') return needsMe.reports ?? 0;
   return 0;
@@ -107,6 +108,7 @@ export function sliceDoneTodoItems(
 }
 
 export type InboxTodoEntry =
+  | {kind: 'seat'; key: string; atMs: number; settled: false; row: HostedSeatInboxRow}
   | {
       kind: 'approval';
       key: string;
@@ -147,9 +149,12 @@ export type InboxTodoEntry =
 
 type TimedTodo = Exclude<InboxTodoEntry, {kind: 'work-arrival'}>;
 
-/** 묶음 머리의 수. 「받았어요」를 말하느라 남은 줄은 서버의 답에서 이미 빠졌다: 칩 · 하단 줄의 수와 어긋나지 않게 세지 않는다. */
+/**
+ * 묶음 머리의 수. 칩 · 하단 줄의 수와 어긋나지 않게, 자리에 남아 있어도 이미 끝난 줄은 세지 않는다: 「받았어요」를 말하느라 남은 줄(서버의 답에서 이미
+ * 빠졌다)과 읽은 팀 기억 알림(「전체」는 읽은 것도 그 자리에 둔다).
+ */
 export const todoCountOf = (items: readonly InboxTodoEntry[]): number =>
-  items.filter(todo => todo.kind !== 'work-arrival' || !todo.stand.gone).length;
+  items.filter(todo => (todo.kind === 'work-arrival' ? !todo.stand.gone : todo.kind !== 'team-memory' || todo.notice.readAtMs === null)).length;
 
 /**
  * 줄마다 그 위에 선 것들. 이 글이 달라졌으면 윗줄이 빠졌거나 끼었거나 낮아져, 그 줄의 단추가 방금 손 밑으로 왔을 수 있다(`useArmed`). 받은 것은 넣지
@@ -185,6 +190,7 @@ export function partitionTodoItems(input: {
   mailboxTaskByKey?: ReadonlyMap<string, MailboxEntry>;
   teamMemoryNotices: readonly TeamMemoryAdminNotice[];
   signals: readonly InboxSignalItem[];
+  seats?: readonly HostedSeatInboxRow[];
   confirmations?: readonly ServerWorkConfirmation[];
   arrivals?: readonly ArrivalOnScreen[];
   /**
@@ -227,6 +233,10 @@ export function partitionTodoItems(input: {
       item,
       mailboxEntry: input.mailboxTaskByKey?.get(item.key),
     });
+  }
+
+  for (const row of input.seats ?? []) {
+    pushUnique({kind: 'seat', key: `seat:${row.seatRequestId}`, atMs: row.requestedAtMs, settled: false, row});
   }
 
   for (const row of input.confirmations ?? []) {
@@ -278,7 +288,7 @@ export interface DayPartition {
 
 /**
  * 메시지 항목(처리할 일 제외)을 로컬 달력 기준 「오늘」과 「어제 · 이전」으로 나눈다(AC2 · Q8 가).
- * 같은 대화의 서로 다른 항목도 합치지 않고 각각 1줄씩 유지한다.
+ * 같은 대화의 서로 다른 항목도 합치지 않고 각각 1줄씩 유지한다. 에이전트가 든 대화만 이미 한 줄로 접혀서 온다(`foldAgentTalks`, #8126).
  */
 export function partitionMessagesByDay(
   entries: readonly MailboxEntry[],

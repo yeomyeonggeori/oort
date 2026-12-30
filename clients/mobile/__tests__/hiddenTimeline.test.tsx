@@ -226,7 +226,7 @@ describe('이름이 따로 실려 오는 자리', () => {
     expect(spoken()).toContain('Linear');
   });
 
-  it.each([['보통 카드', null], ['묶음 카드', {decision_mode: 'inline', can_decide: true}]])('부탁한 글의 스레드에 선 도우미의 승인 카드(%s): 부탁한 글을 신고했으면 「요청」 줄만 비고 나머지는 그대로다', async (_name, bundle) => {
+  it.each([['보통 카드', null], ['묶음 카드', {decision_mode: 'inline', can_decide: true}]])('부탁한 글의 스레드에 선 팀 AI의 승인 카드(%s): 부탁한 글을 신고했으면 「요청」 줄만 비고 나머지는 그대로다', async (_name, bundle) => {
     const card = say(11, BOT, '채널을 만들까요?', {
       rootId: messageId(10), type: 'approval_request',
       props: {
@@ -238,13 +238,13 @@ describe('이름이 따로 실려 오는 자리', () => {
     const view = open([card], hiding([]));
     await rest();
     expect(screen.queryAllByTestId('request-bundle-card')).toHaveLength(bundle ? 1 : 0);
-    expect(words()).toContain(`도우미 제안 · 요청: ${MARK.name}`);
+    expect(words()).toContain(`회의봇 제안 · 요청: ${MARK.name}`);
     view.again([card], hiding(ids(10)));
     await rest();
     expect(leaks()).toEqual([]);
-    expect(words()).not.toMatch(/도우미 제안|권한으로 실행/);
-    // 카드가 도우미의 것이 아닌 것처럼 바뀌지 않는다: 사유의 이름표와 결정 자리의 말이 그대로다.
-    expect(words()).toContain(bundle ? '관리자의 승인을 기다려요' : '도우미가 쓴 사유');
+    expect(words()).not.toMatch(/ 제안 · 요청|권한으로 실행/);
+    // 카드가 팀 AI의 것이 아닌 것처럼 바뀌지 않는다: 사유의 이름표와 결정 자리의 말이 그대로다.
+    expect(words()).toContain(bundle ? '관리자의 승인을 기다려요' : `회의봇이 쓴 사유`);
   });
 });
 

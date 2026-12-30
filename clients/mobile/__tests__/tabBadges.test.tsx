@@ -103,7 +103,7 @@ describe('needsMeFrom — 폰의 원천을 core 입력으로 (순수)', () => {
       ],
       unreadMentions: 3,
     });
-    expect(result).toEqual({approvals: 2, panes: 0, mentions: 3, arrivals: 0, total: 5});
+    expect(result).toEqual({approvals: 2, panes: 0, mentions: 3, arrivals: 0, signals: 0, total: 5});
   });
 
   it('core `needsMe` 와 같은 값이다 — 폰에는 로컬 칸이 없어 칸은 언제나 0이다', () => {
@@ -128,7 +128,7 @@ describe('needsMeFrom — 폰의 원천을 core 입력으로 (순수)', () => {
         arrivals: [{...from, kind: 'assigned', number: 12, title: '책갈피 종이', hasDescription: true, textVersion: null}, {...from, kind: 'joined'}],
         unreadMentions: 1,
       }),
-    ).toEqual({approvals: 1, panes: 0, mentions: 1, arrivals: 2, total: 4});
+    ).toEqual({approvals: 1, panes: 0, mentions: 1, arrivals: 2, signals: 0, total: 4});
   });
 
   it('같은 승인이 두 번 와도 한 번만 센다', () => {

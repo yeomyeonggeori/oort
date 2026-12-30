@@ -166,6 +166,7 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   },
   rollup: {rollup: {replyCount: 2, lastReplySeq: 10, lastReplyAtMs: BASE_MS}},
   replyParent: {replyParent: message(1)},
+  replyHomeRedundant: {replyHomeRedundant: true},
   // 원본이 **수정되면** 인용도 따라 바뀐다(ADR-0148 규칙 3: 참조이지 사본이
   // 아니다). 그 변화는 새 페이지가 실어 오는 새 객체로 도착하므로, 값으로 보지
   // 않으면 행은 옛 본문을 그대로 들고 앉아 있게 된다.

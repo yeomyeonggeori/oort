@@ -28,7 +28,7 @@ import {
   BAR_CONTROL_MAX_SCALE,
   STACK_PILL_SCALE,
 } from './atoms';
-import {CONV_ICONS, HOME_ICONS, SHEET_ICONS} from './icons';
+import {CONV_ICONS, HOME_ICONS, HOME_ICON_SIZE, SHEET_ICONS} from './icons';
 import {
   FEED_BADGE_ICONS,
   FEED_TILE_ICONS,
@@ -519,7 +519,10 @@ export function FeedLead({
                 style={[styles.fallbackInitial, lead.isAgent && styles.fallbackInitialAgent]}>
                 {lead.initial}
               </Text>
-            ) : null}
+            ) : lead.isAgent ? null : (
+              // 누구인지 모르면 글자를 지어내지 않는다. 홈의 그 줄과 같은 사람 윤곽이다.
+              <Image source={HOME_ICONS.user} style={styles.fallbackGlyph} testID="feed-lead-unknown" />
+            )}
           </View>
         );
     }
@@ -1316,6 +1319,7 @@ const buildStyles = (color: Palette) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    fallbackGlyph: {width: HOME_ICON_SIZE.user, height: HOME_ICON_SIZE.user, tintColor: color.textMuted},
     fallbackHuman: {
       borderRadius: radius.pill,
       backgroundColor: color.surfaceMuted,

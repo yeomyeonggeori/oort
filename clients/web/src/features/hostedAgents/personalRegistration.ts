@@ -66,6 +66,19 @@ export function webExternalAgentEntry(input: {
   return entry;
 }
 
+/** 「내가 지금 등록할 수 있는가」 한 값. 참 · 거짓으로 오지 않으면 미정(`undefined`)이다. */
+export function useMyExternalRegistration(enabled: boolean): boolean | undefined {
+  const { session, workspaceId } = useSession();
+  const { data } = useQuery({
+    queryKey: personalExternalRegistrationQueryKey(workspaceId, session.member.id),
+    queryFn: () => getMyPersonalExternalRegistration(workspaceId),
+    enabled,
+    retry: false,
+    staleTime: 30_000,
+  });
+  return typeof data === "boolean" ? data : undefined;
+}
+
 /** 입구 조각(멤버 추가 창 · 멘션 · 새 대화 · 명령 · 코메토 카드)이 부르는 훅. */
 export function useExternalAgentEntry(start: ExternalAgentStart): ExternalAgentEntryView {
   const { session, workspaceId } = useSession();
@@ -73,17 +86,11 @@ export function useExternalAgentEntry(start: ExternalAgentStart): ExternalAgentE
   const role = memberFor(directory, session.member.id)?.role;
   const offline = useOffline();
   const provided = isSurfaceProvided("hostedAgentPairing");
-  const registration = useQuery({
-    queryKey: personalExternalRegistrationQueryKey(workspaceId, session.member.id),
-    queryFn: () => getMyPersonalExternalRegistration(workspaceId),
-    // 게스트는 서버가 403으로 답하는 값이라 묻지 않는다.
-    enabled: provided && role !== undefined && role !== "guest",
-    retry: false,
-    staleTime: 30_000,
-  });
+  // 게스트는 서버가 403으로 답하는 값이라 묻지 않는다.
+  const registrationEnabled = useMyExternalRegistration(provided && role !== undefined && role !== "guest");
   return webExternalAgentEntry({
     role,
-    registrationEnabled: typeof registration.data === "boolean" ? registration.data : undefined,
+    registrationEnabled,
     provided,
     offline,
     start,

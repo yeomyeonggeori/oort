@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  clearTypingSignal,
   liveTypists,
   mergeTypingSignal,
   pruneTypingSignals,
@@ -62,6 +63,13 @@ export function recordTyping(frame: TypingFrame, nowMs = Date.now()): void {
 /** 만료된 것을 버린다. 버릴 것이 없으면 아무도 깨우지 않는다. */
 export function sweepTyping(nowMs = Date.now()): void {
   const next = pruneTypingSignals(signals as TypingSignal[], nowMs);
+  if (next === signals) return;
+  emit(next);
+}
+
+/** 그 사람의 새 글이 그 방에 서면 「작성 중」을 바로 걷는다. */
+export function clearTyping(channelId: string, memberId: string): void {
+  const next = clearTypingSignal(signals as TypingSignal[], channelId, memberId);
   if (next === signals) return;
   emit(next);
 }

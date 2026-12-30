@@ -21,7 +21,7 @@ import {
   Screen,
   Sentence,
 } from '../design/atoms';
-import {PULL_FILL, usePullRefresh, type PullScrollProps} from '../design/refresh';
+import {PULL_FILL, usePullRefresh, withPullScroll, type PullScrollProps} from '../design/refresh';
 import {PageHeader} from '../design/SheetChrome';
 import {useStyles} from '../design/theme';
 import {font, line, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
@@ -209,12 +209,11 @@ export function ChannelPreviewView({
           size.current.content = height;
           stickToEnd();
         }}
-        onScrollBeginDrag={() => {
-          userMoved.current = true;
-        }}
         style={placed ? undefined : styles.unplaced}
         refreshControl={refreshControl}
-        {...scrollProps}
+        {...withPullScroll({onScrollBeginDrag: () => {
+          userMoved.current = true;
+        }}, scrollProps)}
         contentContainerStyle={[styles.list, PULL_FILL]}
         testID="channel-preview-list"
       />

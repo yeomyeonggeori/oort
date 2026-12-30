@@ -1,5 +1,7 @@
+import type { LocaleService } from "../../i18n/context";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { takesFinalForm } from "../../lib/koreanParticle";
+import { numberedAgentHandle, ownedAgentHandle, ownedAgentName } from "../agents/ownedAgentName";
 import {
   LOCAL_TOOL_NAME,
   type LocalHarnessId,
@@ -218,36 +220,23 @@ export function subscriptionConnectPlan(
 
 // ---- 구독으로 쓰는 에이전트 정체성 -----------------------------------------------------
 
-const HANDLE_MAX = 32;
-const HANDLE_OK = /^[a-z0-9_-]+$/;
-
-function handleBase(memberHandle: string, harness: LocalHarnessId): string {
-  const suffix = `-${harness}`;
-  const cleaned = memberHandle.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
-  const head = cleaned.slice(0, HANDLE_MAX - suffix.length - 2);
-  const base = head === "" ? harness : `${head}${suffix}`;
-  return HANDLE_OK.test(base) && base.length >= 2 ? base : `my-${harness}`;
-}
-
 /**
- * 「{내 표시 이름}의 Claude」와 겹치지 않는 핸들. `taken`은 명부의 핸들(소문자)
+ * 「{내 표시 이름}의 Claude」와 겹치지 않는 핸들. 이름을 짓는 곳은 데려온 비서와 하나다(`ownedAgentName`). `taken`은 명부의 핸들(소문자)
  * 집합이다. 겹치면 `-2`부터 붙인다. 서버가 그래도 409(핸들)를 주면 호출부가
  * 그 핸들을 `taken`에 더해 다시 부른다.
  */
 export function subscriptionAgentIdentity(
+  formatMessage: LocaleService["formatMessage"],
   harness: LocalHarnessId,
   member: { displayName: string; handle: string },
   taken: ReadonlySet<string>
 ): { displayName: string; handle: string } {
-  const owner = member.displayName.trim() === "" ? member.handle : member.displayName.trim();
-  const displayName = `${owner}의 ${HARNESS_BRAIN[harness]}`;
-  const base = handleBase(member.handle, harness);
-  if (!taken.has(base)) return { displayName, handle: base };
-  for (let n = 2; n < 100; n += 1) {
-    const candidate = `${base.slice(0, HANDLE_MAX - String(n).length - 1)}-${n}`;
-    if (!taken.has(candidate)) return { displayName, handle: candidate };
+  const displayName = ownedAgentName(formatMessage, member, HARNESS_BRAIN[harness]);
+  const base = ownedAgentHandle(member.handle, harness);
+  for (let number = 1; ; number += 1) {
+    const handle = numberedAgentHandle(base, number);
+    if (!taken.has(handle)) return { displayName, handle };
   }
-  return { displayName, handle: `${base.slice(0, HANDLE_MAX - 9)}-${Date.now() % 1e8}` };
 }
 
 /**

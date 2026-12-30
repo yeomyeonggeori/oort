@@ -878,6 +878,24 @@ describe('길게 누르기 안내 — 상주 줄이 아니라 첫 1회 코치마
     }
   });
 
+  it.each([['VoiceOver 없이', false], ['VoiceOver 를 켜면', true]])('새 글이 오면 비켜 가리지 않는다: 여는 동안 받은 옛 글은 새 글이 아니다 (#8126, %s)', async (_name, reader) => {
+    jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(reader);
+    jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    __setNonSecretStore(memoryStore() as never);
+    const At = ({newestAtMs}: {newestAtMs: number | null}) => {
+      const hint = useLongPressHint();
+      return <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} newestAtMs={newestAtMs} />;
+    };
+    const {rerender} = render(<At newestAtMs={null} />);
+    await act(async () => {});
+    rerender(<At newestAtMs={Date.now() - 60_000} />);
+    expect(screen.getByTestId('long-press-hint')).toBeTruthy();
+    rerender(<At newestAtMs={Date.now() + 1_000} />);
+    // 가려지는 것이 없는 사람에게서는 닿기 전에 치우지 않는다.
+    expect(screen.queryByTestId('long-press-hint') !== null).toBe(reader);
+    jest.restoreAllMocks();
+  });
+
   it('누르면 바로 닫힌다', () => {
     __setNonSecretStore(memoryStore() as never);
     render(<Host />);

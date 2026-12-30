@@ -13,6 +13,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "connect.phoneJoin.joining": [
+    {
+      "type": 0,
+      "value": "正在加入"
+    }
+  ],
   "connect.phoneScan.incompleteInvite": [
     {
       "type": 0,
@@ -25,10 +31,22 @@ export const catalog: MessageCatalog = {
       "value": "這不是 oort 的邀請 QR 碼，也不是裝置連結 QR 碼。"
     }
   ],
+  "connect.phoneSignIn.signingIn": [
+    {
+      "type": 0,
+      "value": "正在登入"
+    }
+  ],
   "connect.phoneWelcome.backToEntryHint": [
     {
       "type": 0,
       "value": "返回地址或邀請連結輸入畫面。"
+    }
+  ],
+  "connect.phoneWelcome.cameraDenied": [
+    {
+      "type": 0,
+      "value": "無法使用相機，不能掃描 QR 碼。"
     }
   ],
   "connect.phoneWelcome.cameraDeniedDetail": [

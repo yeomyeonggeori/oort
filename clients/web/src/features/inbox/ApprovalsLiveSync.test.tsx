@@ -142,6 +142,25 @@ describe("ApprovalsLiveSync (#3738)", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["approvals", IDS.ws] });
   });
 
+  it("다른 기기에서 요청하고 결정하면 받은편지함을 다시 읽는다", () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    mount(client);
+    const frame = event("system");
+    frame.payload.props = {
+      source: "server.hosted_seat_request.v1", has_guests: false,
+      seat_request_id: "00000000-0000-4000-8000-000000000501", connection_id: "00000000-0000-4000-8000-000000000505",
+      agent_member_id: "00000000-0000-4000-8000-000000000503", requested_by_member_id: "00000000-0000-4000-8000-000000000502",
+    };
+    act(() => {
+      handlers.get(IDS.channel)?.(frame);
+      handlers.get(IDS.channel)?.({ ...frame, type: "message.edited" });
+      vi.advanceTimersByTime(300);
+    });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["projects", IDS.ws, "confirmations"] });
+  });
+
   it("일반 메시지에는 반응하지 않는다", () => {
     const client = new QueryClient();
     const invalidate = vi.spyOn(client, "invalidateQueries");

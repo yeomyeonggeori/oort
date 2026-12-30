@@ -24,6 +24,7 @@ import {
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
+import { remainingTime } from "../timeline/requestBundle";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -118,9 +119,16 @@ describe("clock labels", () => {
   });
 
   it("states a deadline as time remaining, and says so once it is gone", () => {
-    expect(deadlineLabel(ko, NOW + 3 * 60_000, NOW)).toBe("3분 후 만료");
-    expect(deadlineLabel(ko, NOW + 2 * 3_600_000, NOW)).toBe("2시간 후 만료");
+    expect(deadlineLabel(ko, NOW + 3 * 60_000, NOW)).toBe("10분 안에 만료돼요");
+    expect(deadlineLabel(ko, NOW + 2 * 3_600_000, NOW)).toBe("2시간 남음");
     expect(deadlineLabel(ko, NOW - 60_000, NOW)).toBe("기한 지남");
+  });
+
+  it("인박스와 카드가 같은 남은 시간을 말한다: 4시간 35분은 두 자리 모두 4시간이다 (#8126)", () => {
+    for (const left of [4 * 3_600_000 + 35 * 60_000, 59 * 60_000 + 40_000, 26 * 3_600_000, 20_000]) {
+      expect(deadlineLabel(ko, NOW + left, NOW)).toBe(remainingTime(NOW + left, NOW, ko));
+    }
+    expect(deadlineLabel(ko, NOW + 4 * 3_600_000 + 35 * 60_000, NOW)).toBe("4시간 남음");
   });
 });
 
@@ -156,7 +164,7 @@ describe("approval rows", () => {
     // 3R M4: 와이어 액션 타입은 사용자 어휘로 번역된다(actionTypeLabel).
     expect(item.predicate).toBe("작업 실행 승인을 요청했어요");
     // The projection carries no created_at, so a pending row shows the deadline.
-    expect(item.timeLabel).toBe("5분 후 만료");
+    expect(item.timeLabel).toBe("10분 안에 만료돼요");
     expect(item.managedBy).toBe("구민수");
   });
 
@@ -232,14 +240,21 @@ describe("approval rows", () => {
     expect(item.reversible).toBe(false);
   });
 
-  it("treats an ABSENT reversibility flag as irreversible, not as reversible", () => {
-    // goal M-AP1 2R B1. 서버가 못박은 계약이다(`dto.rs:2210-2212`): 없음은
-    // "모른다"이지 "되돌릴 수 있다"가 아니다. 이 프로젝션은 그 필드를 아예 싣지
-    // 않으므로, 예전 규칙(`!== false`)에서는 **모든** 승인이 가역으로 그려졌다 —
-    // 그런데 이 서버가 실행하는 유일한 툴은 비가역인 것이 선정 사유였다.
+  it("does not call an ABSENT reversibility flag reversible, and says nothing about it either (#8126)", () => {
+    // 없음은 "모른다"이지 "되돌릴 수 있다"가 아니다(goal M-AP1 2R B1). 그렇다고 「되돌릴 수 없음」이라고 말하지도 않는다: 서버가 이 값을 보내지
+    // 않아서 모든 줄에 같은 말이 섰고, 아무것도 가려 주지 않았다(agent-request-loop.md §7).
     const item = approvalItem(ko, approval(), agent, "엔진", NOW);
     expect(item.reversible).toBe(false);
-    expect(item.note).toBe("되돌릴 수 없음");
+    expect(item.note).toBeUndefined();
+  });
+
+  it("승인한 도구는 실행 소식이 있을 때만 「실행 중」이다. 없으면 「승인함」까지다 (#8126)", () => {
+    const tool = approval({ status: "approved", actionType: "tool_call" });
+    const outcome = (context?: Parameters<typeof approvalItem>[5]) => approvalItem(ko, tool, agent, "엔진", NOW, context).outcome;
+    expect(outcome()).toBe("승인함");
+    expect(outcome({ run: { phase: "running" } })).toBe("실행 중");
+    expect(outcome({ run: { phase: "succeeded" } })).toBe("끝");
+    expect(outcome({ result: { status: "executed" } })).toBe("끝");
   });
 
   it("calls it reversible only when the server said so in so many words", () => {
@@ -513,7 +528,7 @@ describe("워크스페이스 행동 승인 행 (#3729 · #3738)", () => {
       ["workspace.work_tier.update", "호스트 연결이 끊겼을 때의 워크스페이스 기본값 바꾸기"],
       ["plugin.install", "앱 설치"],
       // ADR-0201 증보 v3 B3-T (#4964)
-      ["team_ai.roles.set", "도우미 역할 켜고 끄기"],
+      ["team_ai.roles.set", "역할 켜고 끄기"],
     ] as const) {
       const item = approvalItem(ko, 
         approval({ actionType: "workspace_action", workspaceActionId: id }),

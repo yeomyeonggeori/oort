@@ -11,7 +11,7 @@ import {LiftedPressable} from '../../../design/LiftedPress';
 import {PULL_FILL, usePullRefresh, withPullScroll} from '../../../design/refresh';
 import {GroupCard, ListRow, RowIcon} from '../../../design/sheetParts';
 import {useStyles} from '../../../design/theme';
-import {font, HOME_PANE, line, PRESSED_OPACITY, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../../design/tokens';
+import {font, HOME_PANE, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
@@ -25,13 +25,13 @@ import {useHeldOrder} from './useListMemory';
 import {usePinOrder} from './usePinOrder';
 
 // =============================================================================
-// 홈의 한 칸 (#8126, 확정 시안 phone-home-3): 안내 카드 → 고정한 줄 → 나머지 → 끝의 문.
+// 홈의 한 칸 (#8126, 확정 시안 phone-home-3): 안내 카드 → 고정한 줄 → 나머지 → 아직 1:1 이 없는 에이전트 → 끝의 문.
 //
 // 칸마다 제 것을 든다: 굴린 자리 · 읽는 동안 붙든 차례 · 「새 글 N」 · 당겨서 새로고침. 내려가 읽는 동안 새 글이 와도 줄의 차례가 바뀌지 않고,
 // 「새 글 N」을 누르면 맨 위로 가며 새 차례가 된다. 고정한 줄의 자리는 사람이 정한 것이라 늘 그대로고, 꾹 누른 채 끌어 옮긴다(`usePinOrder`).
 // =============================================================================
 
-/** 칸 끝의 문. 예전 섹션 머리의 ⋯ 이 열던 곳들이다. */
+/** 칸 끝의 문. 채널 칸의 「채널 둘러보기」다. */
 export interface HomeTail {
   key: string;
   label: string;
@@ -112,7 +112,7 @@ export function HomePane({
     onScrolled();
   }, [offsets, pane, hold, onScrolled]);
   const scrollProps = useMemo(() => withPullScroll(onScroll, pull), [onScroll, pull]);
-  const rows = useMemo(() => [...column.pins, ...holdOrder(column.rest, held, selfMemberId).rows], [column, held, selfMemberId]);
+  const rows = useMemo(() => [...column.pins, ...holdOrder(column.rest, held, selfMemberId).rows, ...column.newcomers], [column, held, selfMemberId]);
   const {fresh} = holdOrder(all, held, selfMemberId);
   const pinIds = useMemo(() => column.pins.map(row => row.id), [column.pins]);
   /** 목록이 다시 설 때(불러오기 · 실패 뒤) 굴린 자리에서 이어 선다. */
@@ -153,7 +153,7 @@ export function HomePane({
   const movable = canPin && pinIds.length > 1;
   const up = carried === null ? undefined : column.pins.find(row => row.id === carried.id);
 
-  const empty = all.length === 0;
+  const empty = rows.length === 0;
   return (
     <View ref={paneRef} style={[styles.fill, {width}]} accessibilityElementsHidden={!current} importantForAccessibility={current ? 'auto' : 'no-hide-descendants'} testID={`home-pane-${pane}`}>
       {noticeRedundant ? null : notice}
@@ -210,7 +210,9 @@ export function HomePane({
           <>
             {tails.map(tail => (
               <LiftedPressable key={tail.key} accessibilityRole="button" onPress={tail.onPress} style={({pressed}) => [styles.end, pressed && styles.endPressed]} testID={`home-end-${tail.key}`}>
-                <Image source={HOME_ICONS[tail.icon]} style={styles.endIcon} />
+                <View style={styles.endIconRoom}>
+                  <Image source={HOME_ICONS[tail.icon]} style={styles.endIcon} />
+                </View>
                 <Text style={styles.endWord}>{tail.label}</Text>
               </LiftedPressable>
             ))}
@@ -268,14 +270,16 @@ const FIRST_ROWS = 12;
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     fill: {flex: 1},
-    content: {paddingTop: HOME_PANE.peoplePadY, ...PULL_FILL},
+    content: {paddingTop: HOME_PANE.listTop, ...PULL_FILL},
     // 안내 카드는 제 양옆 여백이 없다(예전 목록이 주던 것). 위의 「답할 것」 카드와 같은 선에 선다.
     guide: {paddingHorizontal: space.md},
-    start: {marginTop: HOME_PANE.startTop, paddingHorizontal: SAFE_GUTTER},
+    // 첫 칸도 위아래의 안내 카드와 같은 선이다(#8126).
+    start: {marginTop: HOME_PANE.startTop, paddingHorizontal: space.md},
     emptyWord: {paddingTop: space.xl, paddingHorizontal: space.xl, fontSize: font.body, lineHeight: line.body, color: color.textMuted, textAlign: 'center'},
-    end: {minHeight: TOUCH_TARGET + space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: HOME_PANE.padX},
+    end: {minHeight: HOME_PANE.tailHeight, flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.faceGap, paddingHorizontal: HOME_PANE.padX},
+    endIconRoom: {width: HOME_PANE.face, alignItems: 'center', justifyContent: 'center'},
     endPressed: {backgroundColor: color.surfacePressed},
-    endIcon: {width: 18, height: 18, tintColor: color.icon},
+    endIcon: {width: HOME_PANE.tailIcon, height: HOME_PANE.tailIcon, tintColor: color.icon},
     endWord: {fontSize: font.body, lineHeight: line.body, fontWeight: '500', color: color.textMuted},
     carried: {position: 'absolute', left: space.sm, right: space.sm},
     freshSpot: {position: 'absolute', left: 0, right: 0, top: space.sm, alignItems: 'center'},

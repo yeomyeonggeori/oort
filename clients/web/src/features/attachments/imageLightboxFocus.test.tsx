@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import {act} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
+import {ImageLightbox} from './LazyImageLightbox';
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ImageLightbox.preload());
+
 
 // 라이트박스의 첫 초점 (#5275).
 //

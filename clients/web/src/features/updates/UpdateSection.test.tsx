@@ -17,6 +17,7 @@ const tauri = vi.hoisted(() => ({
 
 vi.mock("@/lib/tauri", () => ({
   isDesktop: () => true,
+  isMacDesktop: () => false,
   appVersion: () => Promise.resolve("0.1.19"),
   desktopUpdater: {
     check: tauri.check,
@@ -202,7 +203,9 @@ describe("설정 전면에서도 업데이트 알약이 선다 (#5661, #8115)", 
     act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }));
     const el = await mountNav();
     expect(navPill(el)).not.toBeNull();
-    expect(document.querySelector('[data-testid="update-card-title"]')?.textContent).toBe("다시 시작할까요?");
+    expect(document.querySelector('[data-testid="update-card"]')?.getAttribute("data-update-state")).toBe("installed");
+    expect(document.querySelector('[data-testid="update-card-title"]')?.textContent).toBe(`새 버전 ${UPDATE.version}`);
+    expect(document.querySelector('[data-testid="update-card-now"]')?.textContent).toBe("다시 시작");
   });
 
   it("새 판을 알리는 동안(받기 전)에도 선다. 새 판이 없으면 없다", async () => {

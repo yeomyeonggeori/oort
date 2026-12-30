@@ -1,11 +1,12 @@
 // Local terminal lane (ADR-0190 D1·D2, #2772): the desktop app process opens
-// the PTY, the app webview draws it. Five commands plus two channels:
+// the PTY, the app webview draws it. Six commands plus two channels:
 //
 //   pty_spawn   { program, cwd?, cols, rows } + onOutput + onExit -> id
 //   pty_write   raw bytes (invoke body) + header `x-oort-pty-id`
 //   pty_resize  { id, cols, rows }
 //   pty_kill    { id }
 //   pty_ack     { id, bytes }   output flow control (see `OUTPUT_HIGH_WATER`)
+//   pty_in_front { id } -> bool  is a program in front of the shell (read only)
 //
 // Tauri runs a sync command on the thread that received the IPC request —
 // on macOS the main (event loop) thread — and an async one on a worker pool,
@@ -728,6 +729,22 @@ impl PtyManager {
             .map(|s| s.folder.clone())
     }
 
+    /// Is something other than the shell in front of session `id`'s terminal
+    /// (#8126)? The page asks before it ends a session: an idle shell closes at
+    /// once, a running command is asked about first. Read-only — one
+    /// `tcgetpgrp`, and no word about what the program is. The process the
+    /// session started leads it, so an idle shell is in front as itself. A
+    /// terminal that cannot be read is an error, and the page then asks.
+    pub fn in_front(&self, id: u32) -> Result<bool, String> {
+        let sessions = self.sessions.lock().unwrap();
+        let session = sessions.get(&id).ok_or_else(|| unknown(id))?;
+        #[cfg(unix)]
+        if let Some(group) = session.master.process_group_leader() {
+            return Ok(group != session.pid);
+        }
+        Err("the terminal did not say".to_string())
+    }
+
     /// Start handing harness panes the hook environment (#2776).
     pub fn set_hook_socket(&self, path: PathBuf) {
         let _ = self.hook_socket.set(path);
@@ -1149,6 +1166,12 @@ pub async fn pty_kill(state: State<'_, PtyState>, id: u32) -> Result<(), String>
 #[tauri::command]
 pub async fn pty_ack(state: State<'_, PtyState>, id: u32, bytes: u32) -> Result<(), String> {
     state.0.ack(id, bytes as usize)
+}
+
+/// Is a program running in front of session `id`'s shell? See `PtyManager::in_front`.
+#[tauri::command]
+pub async fn pty_in_front(state: State<'_, PtyState>, id: u32) -> Result<bool, String> {
+    state.0.in_front(id)
 }
 
 #[cfg(test)]
@@ -1591,6 +1614,43 @@ mod tests {
 
     /// The git reads (#2855) run in the folder a session started in; the
     /// table answers for open sessions only, and forgets a session that ended.
+    /// #8126: ending a session asks first only when something runs in it. An
+    /// idle shell answers false, a command in front answers true, and false
+    /// again once it is over.
+    #[test]
+    fn a_shell_says_whether_a_program_is_in_front_of_it() {
+        let host = HostFacts::current(&Program::Shell).unwrap();
+        let plan = plan_spawn(&shell_request(None), &host).unwrap();
+        let cmd = build_command(&plan, std::env::vars_os());
+        let manager = PtyManager::default();
+        let sink = Arc::new(Recorder::default());
+        let id = manager.spawn(&plan, cmd, sink.clone()).unwrap();
+        let settles = |want: bool| {
+            let end = Instant::now() + Duration::from_secs(20);
+            while manager.in_front(id) != Ok(want) {
+                assert!(
+                    Instant::now() < end,
+                    "never became {want}: {:?}",
+                    manager.in_front(id)
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        manager.write(id, b"echo rea\"\"dy\r").unwrap();
+        sink.wait_for("ready", Duration::from_secs(20));
+        settles(false);
+        manager.write(id, b"sleep 60\r").unwrap();
+        settles(true);
+        manager.write(id, b"\x03").unwrap();
+        settles(false);
+        manager.kill(id).unwrap();
+        sink.wait_exit(Duration::from_secs(20));
+        assert!(
+            manager.in_front(id).is_err(),
+            "an ended session has nothing to say"
+        );
+    }
+
     #[test]
     fn a_session_remembers_its_folder_until_it_ends() {
         let plan = SpawnPlan {

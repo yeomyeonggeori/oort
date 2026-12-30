@@ -31,10 +31,10 @@ export function doingLabel(formatMessage: MessageService['formatMessage'], name:
 }
 
 /**
- * 1:1의 그 줄을 누르면 무엇이 열리는가(화면 읽기의 도움말). 서버가 진행을 적는 일이면 작업 기록이고, 짧은 답에는 기록이 없어 「일하는 에이전트」
- * (그만하기가 있는 시트)다.
+ * 그 줄을 누르면 무엇이 열리는가(화면 읽기의 도움말). 서버가 진행을 적는 일이면 작업 기록이고, 짧은 답에는 기록이 없어 「일하는 에이전트」
+ * (그만하기가 있는 시트)다. 채널에서는 늘 「일하는 에이전트」다(`opensAgents`, `OpenWork`).
  */
-export const doorHint = (formatMessage: MessageService['formatMessage'], name: string, {turn}: DoingNow): string =>
-  turn?.server === undefined
+export const doorHint = (formatMessage: MessageService['formatMessage'], name: string, {turn}: DoingNow, opensAgents: boolean): string =>
+  opensAgents || turn?.server === undefined
     ? formatMessage('timeline.agentRail.open', {label: ''}).trim()
     : formatMessage('timeline.agentRail.openRecord', {name});

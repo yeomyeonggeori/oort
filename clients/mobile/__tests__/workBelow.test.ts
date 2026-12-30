@@ -3,7 +3,7 @@ import type {AgentRunProgress} from '@momo/core/lib/api';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {renderHook} from '@testing-library/react-native';
 
-import {createWaitingSight, railHushed, requestQuiet, useWorkBelow, type WorkBelow} from '../src/features/agents/workBelow';
+import {createWaitingSight, railHushed, railRepeats, requestQuiet, useWorkBelow, type WorkBelow} from '../src/features/agents/workBelow';
 
 // 1:1에서 부른 글 아래의 칸이 언제 비켜서는가 (#8126). 화면에서의 모습은 `talkOneVoice.test.tsx`가 잰다.
 
@@ -100,6 +100,20 @@ describe('railHushed', () => {
   it('맨 아래 줄이 일하는 중이라고 말하면 비켜서고, 채널에서는 비켜서지 않는다', () => {
     expect(railHushed(rail({phase: 'running'}), standing, false)).toBe(true);
     expect(railHushed(ahead, null, true)).toBe(false);
+  });
+});
+
+describe('railRepeats', () => {
+  it('도는 일마다 줄이 서 있을 때만 비켜선다', () => {
+    const at = (memberId: string, state: 'working' | 'awaiting_approval') => ({memberId, state});
+    const rows = [{memberId: 'a'}, {memberId: 'b'}];
+    expect([
+      railRepeats([at('A', 'working')], rows),
+      railRepeats([at('a', 'working'), at('b', 'working')], rows),
+      railRepeats([at('a', 'working'), at('b', 'awaiting_approval')], rows),
+      railRepeats([at('a', 'working'), at('c', 'working')], rows),
+      railRepeats([], rows),
+    ]).toEqual([true, true, false, false, false]);
   });
 });
 

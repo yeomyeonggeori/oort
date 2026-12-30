@@ -114,7 +114,7 @@ describe("간격", () => {
 
 // ---- 시계를 쥔 쪽 ------------------------------------------------------------
 
-function clocked(send: () => Promise<unknown>): RestProbeDeps {
+function clocked(send: () => Promise<unknown>): Partial<RestProbeDeps> {
   return {
     send,
     setTimer: (run, ms) => setTimeout(run, ms),
@@ -137,6 +137,13 @@ describe("확인을 보내는 시계", () => {
     expect(at).toEqual([2_000]);
     await vi.advanceTimersByTimeAsync(200_000);
     expect(at).toEqual([2_000, 6_000, 14_000, 30_000, 60_000, 90_000, 120_000, 150_000, 180_000]);
+  });
+
+  it("간격을 주면 그 간격으로 묻는다", async () => {
+    const at: number[] = [];
+    cleanups.push(startRestProbe({ ...clocked(async () => void at.push(Date.now() - T0)), waitMs: (attempt) => 1_000 * (attempt + 1) }));
+    await vi.advanceTimersByTimeAsync(6_500);
+    expect(at).toEqual([1_000, 3_000, 6_000]);
   });
 
   it("멈추면 타이머를 거두고 다시는 보내지 않는다", async () => {

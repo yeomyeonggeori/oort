@@ -59,6 +59,7 @@ import {
   useRoutingCapability,
 } from "@/features/routing/capability";
 import { RoutingFields } from "@/features/routing/RoutingFields";
+import { useModelFollow } from "@/features/routing/useModelFollow";
 import {
   INHERIT_DRAFT,
   agentEffortInheritLabel,
@@ -72,11 +73,10 @@ import {
   type RoutingDraft,
 } from "@momo/core/features/routing/routingModel";
 import {
-  isAgentProfileMissing,
+  readAgentProfile,
   useAgentProfile,
 } from "@/features/routing/useAgentProfile";
 import {
-  fetchAgentProfile,
   fetchAgentRunDetail,
   fetchAgentRunSummaries,
   isPersonalAgentAdminPausedError,
@@ -87,6 +87,10 @@ import {
   type AgentRunSummary,
   type RosterMember,
 } from "@momo/core/lib/api";
+import { agentAiHeading, outsideModelLine } from "@momo/core/features/agents/agentModelLine";
+import { agentOwnerBadge } from "@momo/core/features/agents/agentOwner";
+import { dmListedAgent } from "@momo/core/features/agents/dmAdmission";
+import { isDefaultIdentity } from "@momo/core/features/workspace/avatar";
 import {
   agentMembers,
   canManageAgentConnection,
@@ -106,6 +110,7 @@ import {
 import { agentOwnerNotificationsScopeKey, canReadTeamProfileChangedNotice, createAgentOwnerNotificationsReader, isTeamProfileNoticeCandidate, selectTeamProfileChangedNotification, type AgentOwnerNotificationsReader } from "@momo/core/features/agents/ownerNotifications";
 import { isAgentTeamMemoryGrantsAbsent } from "@momo/core/features/memory/agentGrantsModel";
 import { useAgentTeamMemoryGrant } from "@/features/memory/useMemory";
+import { useOpenDm } from "@/features/directory/useOpenDm";
 import { AgentChannelsSection } from "./AgentChannelsSection";
 import { AgentProviderPinSection } from "./AgentProviderPinSection";
 import { EnabledToolsSection } from "./EnabledToolsSection";
@@ -123,6 +128,9 @@ import { GrokBotInvite } from "@/features/hostedAgents/GrokBotInvite";
 import { HostedAgentWizard } from "@/features/hostedAgents/HostedAgentWizard";
 import { HostedConnectionSection } from "@/features/hostedAgents/HostedConnectionSection";
 import { hostedListQuery } from "@/features/hostedAgents/hostedCredentialScope";
+import { hasFullHostedAccess } from "@momo/core/features/hostedAgents/model";
+import { canViewTeamQuickAdd } from "@momo/core/features/hostedAgents/quickAdd";
+import { hostedConnectionForAgent } from "@momo/core/features/hostedAgents/seatRequest";
 import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import type { HostedWizardLaunch } from "@/features/hostedAgents/hostedWizardLaunch";
 import {
@@ -217,6 +225,7 @@ function AgentListRow({
   live,
   onSelect,
   viewerId,
+  owner,
 }: {
   agent: RosterMember;
   profile: AgentProfile | null;
@@ -227,6 +236,8 @@ function AgentListRow({
   live: boolean;
   onSelect: () => void;
   viewerId: string;
+  /** 주인의 이름. 팀이 함께 쓰는 에이전트에는 없다(#8092). */
+  owner: string | null;
 }) {
   const formatMessage = useFormatMessage();
   const current = signals[0];
@@ -265,12 +276,15 @@ function AgentListRow({
               {agent.displayName}
             </span>
             {lifecycleTone === null ? (
-              <span className="shrink-0 text-timestamp text-ink-muted">{lifecycle}</span>
+              <span className="shrink-0 whitespace-nowrap text-timestamp text-ink-muted">{lifecycle}</span>
             ) : (
               <StatusChip tone={lifecycleTone}>{lifecycle}</StatusChip>
             )}
           </span>
-          <span className="truncate text-meta text-ink-muted">@{agent.handle}</span>
+          <span className="truncate text-meta text-ink-muted" data-testid="agent-hub-row-line">
+            @{agent.handle}
+            {owner !== null && ` · ${owner}`}
+          </span>
           {/* 「활성」은 증명이 한 번 성공했다는 뜻이다. 지금 응답하는지는 이 라벨이 따로
               말한다(ADR-0200 D4): 목록에서 두 낱말이 한 행에 나란히 서야 혼동되지 않는다. */}
           <AgentLivenessLabel agentId={agent.id} />
@@ -314,7 +328,7 @@ export function AgentHubRoute() {
   const profiles = useQueries({
     queries: agents.map((agent) => ({
       queryKey: profileKey(workspaceId, agent.id),
-      queryFn: () => fetchAgentProfile(workspaceId, agent.id),
+      queryFn: () => readAgentProfile(workspaceId, agent.id),
       enabled: canReadAgentPrivateSettings(viewer, agent),
       staleTime: 30_000,
       retry: false,
@@ -329,7 +343,7 @@ export function AgentHubRoute() {
             ? {
                 data: profiles[index]?.data ?? null,
                 pending: profiles[index]?.isPending ?? true,
-                failed: (profiles[index]?.isError ?? false) && !isAgentProfileMissing(profiles[index]?.error),
+                failed: profiles[index]?.isError ?? false,
               }
             : { data: null, pending: false, failed: false },
         ])
@@ -352,6 +366,7 @@ export function AgentHubRoute() {
     null
   );
   const allSignals = useAgentWorkingSignals();
+  const dm = useOpenDm();
   // 만들 수 없는 사람에게 [만들기]를 내주지 않는다: `routes::agents::create`는
   // human + owner/admin을 요구하므로 그 밖의 모든 시도는 403으로 끝난다. 명부가
   // 아직 오지 않은 동안에는 아무 말도 하지 않는다 — 한 프레임 보여 줬다 거두는
@@ -542,6 +557,12 @@ export function AgentHubRoute() {
                       }
                     }}
                     viewerId={session.member.id}
+                    owner={agentOwnerBadge(
+                      agent,
+                      directoryQuery.directory,
+                      session.member.id,
+                      formatMessage("hostedAgents.invite.scopePersonal")
+                    )}
                   />
                 );
               })}
@@ -571,6 +592,21 @@ export function AgentHubRoute() {
                       className="pt-1"
                     />
                   </div>
+                  {/* 1:1을 여는 길은 어느 에이전트에게나 머리에 있다(#8126). 동료의 개인 에이전트처럼 내가 부를 수 없으면 서지 않는다. */}
+                  {dmListedAgent(selected, session.member.id) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0"
+                      disabled={offline}
+                      busy={dm.pendingMemberId === selected.id}
+                      onClick={() => void dm.openDm(selected)}
+                      data-testid="agent-hub-open-dm"
+                    >
+                      {formatMessage("aiHub.hero.openDm")}
+                    </Button>
+                  )}
                   <nav
                     className="shrink-0"
                     aria-label={`${selected.displayName} 상세`}
@@ -599,6 +635,15 @@ export function AgentHubRoute() {
                     </ul>
                   </nav>
                 </div>
+                {dm.error !== null && uuidEq(dm.error.memberId, selected.id) && (
+                  <InlineBanner
+                    message={dm.error.message}
+                    actionLabel={formatMessage("directory.profile.retry")}
+                    onAction={() => void dm.openDm(selected)}
+                    separator={false}
+                    testId="agent-hub-open-dm-error"
+                  />
+                )}
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto">
                 {activeSection === "profile" && (
@@ -755,6 +800,7 @@ function AgentProfileSection({
 
   const table = routingCapability.table;
   const inheritedModel = agent.agentModel ?? "";
+  const modelFollows = useModelFollow(agent, viewer.role);
   const models = modelOptions(
     table,
     inheritedModel,
@@ -875,6 +921,8 @@ function AgentProfileSection({
   const pausePending = pauseMutation.isPending;
   const currentWork = signals[0];
   const owner = memberFor(directory, agent.ownerHumanId);
+  const connection = hostedConnectionForAgent(hosted.data ?? [], agent.id);
+  const outsideModel = outsideModelLine(formatMessage, agent, connection?.subscriptionHarness);
 
   return (
     <div className="flex flex-col gap-6 p-4">
@@ -945,14 +993,14 @@ function AgentProfileSection({
               {lifecycleLabel(agent, canReadPrivate ? handle.profile : null, false, false, formatMessage)}
             </dd>
           </div>
-          {canReadPrivate && (<>
+          {canReadPrivate && outsideModel === null && (<>
           <div className="grid grid-cols-3 gap-2">
             <dt className="min-w-0 text-ink-muted">{formatMessage("directory.hubDetail.model")}</dt>
             <dd
               className="col-span-2 min-w-0 break-words text-ink"
               data-testid="agent-hub-model-summary"
             >
-              {effectiveModelLabel(handle.profile, agent)}
+              {effectiveModelLabel(handle.profile, agent, modelFollows)}
             </dd>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -965,6 +1013,8 @@ function AgentProfileSection({
             </dd>
           </div>
           </>)}
+          {/* 팀이 함께 쓰는 코메토에는 주인이 없다(#8092). */}
+          {!isDefaultIdentity(agent) && (
           <div className="grid grid-cols-3 gap-2">
             <dt className="min-w-0 text-ink-muted">관리 주체</dt>
             <dd
@@ -974,6 +1024,7 @@ function AgentProfileSection({
               {owner ? `${owner.displayName} (@${owner.handle})` : (agent.owner?.displayName ?? "확인할 수 없음")}
             </dd>
           </div>
+          )}
           <div className="grid grid-cols-3 gap-2">
             <dt className="min-w-0 text-ink-muted">현재 작업</dt>
             <dd
@@ -1033,7 +1084,7 @@ function AgentProfileSection({
 
       {canReadPrivate && currentDraft !== null && currentInstructions !== null && (
         <>
-      <AgentChannelsSection agent={agent} offline={offline} />
+      <AgentChannelsSection agent={agent} isAdmin={canViewTeamQuickAdd(viewer.role)} offline={offline} />
 
       <form onSubmit={submit} className="flex flex-col gap-6">
         <section className="flex flex-col gap-3">
@@ -1081,20 +1132,19 @@ function AgentProfileSection({
           </p>
         </section>
 
-        <section className="flex flex-col gap-3">
-          <div>
-            <h3 className="text-body font-semibold text-ink">모델</h3>
-            <p className="text-meta text-ink-muted">
-              비워 두면 에이전트 기본 모델 {inheritedModel || "미지정"}을 사용해요.
-            </p>
-          </div>
+        <section className="flex flex-col gap-3" data-testid="agent-hub-ai">
+          <h3 className="text-body font-semibold text-ink">{agentAiHeading(formatMessage, agent)}</h3>
+          {/* 모델은 에이전트의 것이라 바꾸는 곳은 여기 하나다. 밖에서 붙은 에이전트는 고르는 칸 대신 누가 정하는지만 말한다(ADR-0134 증보 2026-12-28). */}
+          {outsideModel !== null ? (
+            <p className="text-body text-ink-muted" data-testid="agent-hub-model-outside">{outsideModel}</p>
+          ) : (
           <RoutingFields
             idPrefix="agent-hub-routing"
             table={table}
             models={models}
             allowedModelsReceived={allowedModels !== null}
             inheritedModel={inheritedModel}
-            modelInheritLabel={agentModelInheritLabel(inheritedModel)}
+            modelInheritLabel={agentModelInheritLabel(inheritedModel, modelFollows)}
             effortInheritLabel={agentEffortInheritLabel(
               table ? effortsForModel(table, modelForEfforts).defaultEffort : null
             )}
@@ -1122,6 +1172,7 @@ function AgentProfileSection({
                 : null
             }
           />
+          )}
         </section>
 
         {(localError ||
@@ -1195,12 +1246,15 @@ function AgentProfileSection({
         }}
       />
 
-      {/* #3875: 운영자에게만. 서버가 403/404 를 답하면 아무것도 그리지 않는다. */}
-      <AgentProviderPinSection agent={agent} offline={offline} />
+      {/* #3875: 운영자에게만. 서버가 403/404 를 답하면 아무것도 그리지 않는다. 밖에서 붙은 에이전트에는 우리 연결이 닿지 않는다. */}
+      {outsideModel === null && <AgentProviderPinSection agent={agent} offline={offline} />}
         </>
       )}
 
-      <PermissionsSection agent={agent} />
+      <PermissionsSection
+        agent={agent}
+        fullAccess={connection?.status === "active" && hasFullHostedAccess(connection.approvedScopes)}
+      />
 
       {canReadPrivate && (
       <section className="flex flex-col gap-2 border-t border-line pt-4">
@@ -1276,9 +1330,13 @@ function CurrentWorkValue({
 
 function PermissionsSection({
   agent,
+  fullAccess,
 }: {
   agent: RosterMember;
+  /** 여덟 권한을 모두 받은 바깥 연결이다(ADR-0162 증보 20). */
+  fullAccess: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-4">
       <div>
@@ -1290,9 +1348,10 @@ function PermissionsSection({
       <dl className="flex flex-col gap-3 text-body">
         <div className="flex flex-col gap-1">
           <dt className="text-ink-muted">공개 capability</dt>
-          <dd className="flex flex-wrap gap-1">
+          <dd className="flex flex-wrap gap-1" data-testid="agent-hub-capabilities">
+            {fullAccess && <span className="text-ink">{formatMessage("hostedAgents.invite.accessFull")}</span>}
             {agent.capabilities.length === 0 ? (
-              <span className="text-ink">공개된 capability 없음</span>
+              !fullAccess && <span className="text-ink">공개된 capability 없음</span>
             ) : (
               agent.capabilities.map((capability) => (
                 <StatusChip key={capability}>{capability}</StatusChip>
@@ -1407,6 +1466,7 @@ function AgentHistorySection({
         <AgentRunDetailDialog
           workspaceId={workspaceId}
           runId={selectedRunId}
+          summaryEndReason={runs.find((run) => run.id === selectedRunId)?.endReason}
           agentName={agent.displayName}
           opener={opener}
           onClose={() => setSelectedRunId(null)}
@@ -1455,7 +1515,7 @@ function HistoryRow({
                 : "neutral"
           }
         >
-          {runStatusLabel(run.status, formatMessage)}
+          {runStatusLabel(run.status, formatMessage, run.endReason)}
         </StatusChip>
       </button>
     </li>
@@ -1465,12 +1525,14 @@ function HistoryRow({
 function AgentRunDetailDialog({
   workspaceId,
   runId,
+  summaryEndReason,
   agentName,
   opener,
   onClose,
 }: {
   workspaceId: string;
   runId: string;
+  summaryEndReason?: string;
   agentName?: string;
   opener: HTMLButtonElement | null;
   onClose: () => void;
@@ -1522,7 +1584,7 @@ function AgentRunDetailDialog({
               testId="agent-run-detail-error"
             />
           ) : (
-            <RunDetail run={query.data} />
+            <RunDetail run={query.data} summaryEndReason={summaryEndReason} />
           )}
         </DialogBody>
         {query.data && (
@@ -1539,7 +1601,7 @@ function AgentRunDetailDialog({
   );
 }
 
-function RunDetail({ run }: { run: AgentRun }) {
+function RunDetail({ run, summaryEndReason }: { run: AgentRun; summaryEndReason?: string }) {
   const formatMessage = useFormatMessage();
   const hiddenText = useHiddenText();
   // 부른 글이 가린 글이면 제목 자리에 「가린 글」만 서고 설명은 없다(ADR-0241 D5). 상태와 때는 그대로다.
@@ -1570,7 +1632,7 @@ function RunDetail({ run }: { run: AgentRun }) {
             key: "status",
             icon: <Activity aria-hidden="true" />,
             label: formatMessage("directory.hubDetail.status"),
-            value: runStatusLabel(run.status, formatMessage),
+            value: runStatusLabel(run.status, formatMessage, run.endReason ?? summaryEndReason),
           },
           {
             key: "started",

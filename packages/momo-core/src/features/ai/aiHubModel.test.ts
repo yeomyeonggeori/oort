@@ -555,6 +555,19 @@ describe("옛 말 → 새 말 표", () => {
     expect(findLegacyTerms("팀 키 · 누구나")).toEqual([]);
     expect(findLegacyTerms("민수 님 개인 구독 · 민수 님만 부를 수 있어요")).toEqual([]);
   });
+
+  it("「도우미」는 막고, 까닭을 단 사전 키 둘만 비켜 준다 (#8097)", () => {
+    const text = "도우미가 답해요";
+    const old = (key?: string) => findLegacyTerms(text, key).map((e) => e.old);
+    expect(old()).toEqual(["도우미"]);
+    expect(old("teamAi.stage.keyDetail")).toEqual(["도우미"]);
+    expect(old("auth.devAccessCommand.manual")).toEqual(["도우미"]);
+    expect(old("releaseNotes.v0142.agentsLine8")).toEqual([]);
+    expect(old("auth.devAccessCommand.helperClaude")).toEqual([]);
+    // 비켜 주는 것은 그 말뿐이다: 같은 키라도 다른 옛 말은 막는다.
+    expect(findLegacyTerms("오너에게 요청", "releaseNotes.v0142.agentsLine8").map((e) => e.old)).toEqual(["오너"]);
+    for (const e of LEGACY_TERM_MAP) for (const k of e.keep ?? []) expect(k.why.trim(), k.keys).not.toBe("");
+  });
 });
 
 describe("허브 구획과 옛 입구 (AIH-3)", () => {

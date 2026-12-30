@@ -3,7 +3,7 @@ import { attachParticle } from "../../lib/koreanParticle";
 import {
   GROK_HOSTED_AGENT_ID,
   hostedAgentSignature,
-  matchHostedAgentMember,
+  matchHostedAgentMembers,
 } from "./detect";
 import type { HostedAgentConnection } from "./model";
 import { testMentionGate } from "./wizard";
@@ -186,12 +186,12 @@ export function pickFirstMentionTarget(input: {
 
   const grok = hostedAgentSignature(GROK_HOSTED_AGENT_ID);
   if (!grok) return null;
-  const grokMember = matchHostedAgentMember(input.members, grok.identity);
-  if (!grokMember) return null;
-  const connection = onChannel.find((row) =>
-    uuidEq(row.agentMemberId, grokMember.id)
-  );
-  return connection ? toTarget(connection, grokMember) : null;
+  // 여럿이 저마다 데려왔으면 이 채널에 앉은 것이다(#8092).
+  for (const member of matchHostedAgentMembers(input.members, grok.identity)) {
+    const connection = onChannel.find((row) => uuidEq(row.agentMemberId, member.id));
+    if (connection) return toTarget(connection, member);
+  }
+  return null;
 }
 
 function handleBoundaryAfter(body: string, end: number): boolean {

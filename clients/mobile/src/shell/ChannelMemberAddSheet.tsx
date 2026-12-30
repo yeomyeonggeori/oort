@@ -1,20 +1,15 @@
-import {addChannelMember, type RosterMember} from '@momo/core/lib/api';
-import {formatFailureWithReason} from '@momo/core/lib/http';
+import {agentOwnerBadge} from '@momo/core/features/agents/agentOwner';
+import type {RosterMember} from '@momo/core/lib/api';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {Directory} from '@momo/core/features/workspace/directory';
-import {
-  addChannelMemberFailure,
-  channelMemberCandidates,
-  isChannelMember,
-  withChannelMemberAdded,
-} from '@momo/core/features/channels/memberAdd';
+import {channelMemberCandidates, isChannelMember} from '@momo/core/features/channels/memberAdd';
 import {
   canOpenChannelAgentInvite,
   canRequestChannelPersonalAgent,
+  canViewTeamQuickAdd,
 } from '@momo/core/features/hostedAgents/quickAdd';
 import {memberFor} from '@momo/core/features/workspace/directory';
-import {useQueryClient} from '@tanstack/react-query';
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {FlatList, StyleSheet, View} from 'react-native';
 
 import {FailureBanner, Sentence} from '../design/atoms';
@@ -26,10 +21,11 @@ import {useStyles} from '../design/theme';
 import {font, SAFE_GUTTER, SHEET, space, type Palette} from '../design/tokens';
 import {SHELL_ICONS} from '../design/icons';
 import {Avatar} from '../features/conversation/Avatar';
+import {useChannelSeats, type SeatLine} from '../features/hostedAgents/useChannelSeats';
 import {useOnline} from '../features/inbox/useOnline';
 import {FaceWithStatusDot} from '../features/presence/FaceWithStatusDot';
 import {useHumanStatusDot} from '../features/presence/useHumanStatusDot';
-import {useDirectory, workspaceKeys} from '../features/workspace/queries';
+import {useDirectory} from '../features/workspace/queries';
 import {useFormatMessage} from '../i18n/useFormatMessage';
 import {useSession} from '../session/useSession';
 import {ChannelAgentInviteTab} from './ChannelAgentInviteTab';
@@ -46,6 +42,7 @@ import {ChannelAgentInviteTab} from './ChannelAgentInviteTab';
 //   이미 있나       `isChannelMember` — 명부의 `channelIds`. 이미 있는 사람도 목록에 남아 「멤버」로 선다(누른 줄이 사라지지 않음)
 //   누르면          `withChannelMemberAdded` 로 명부에 먼저 넣고(낙관적) 서버(`POST …/channels/{ch}/members`)가 거절하면 되돌린다
 //   거절 문장       `addChannelMemberFailure`
+//   바깥 에이전트   `useChannelSeats` — 누르는 것이 그 채널의 허락이라 무엇을 읽게 되는지가 이름 아래에 선다(#8092)
 //
 // 모양은 새 DM 시트와 같은 「사람 고르기」다: 큰 단 `PageSheet`, 목록 밖에 고정된 머리, 검색 알약, 묶음 카드의 사람 줄
 // (`docs/design-system/phone-sheets.md` §1 규칙 4 — 고르는 시트는 목록이 길어도 시트). 다른 점은 고르면 닫히지 않고 그 줄이
@@ -88,51 +85,6 @@ export function ChannelMemberAddSheet({
   );
 }
 
-/**
- * 추가는 명부 캐시에 먼저 쓰고 실패하면 되돌린다(웹 `useAddChannelMember` 와 같은 순서). 진행 중인 명부 읽기가 낙관적 값을 덮지
- * 않게 먼저 세우고, 서버가 받으면 다시 읽어 진짜 행으로 맞춘다.
- */
-function useAddMember(workspaceId: string, channelId: string) {
-  const formatMessage = useFormatMessage();
-  const client = useQueryClient();
-  const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
-  const [failure, setFailure] = useState<{memberId: string; message: string} | null>(null);
-  const inFlight = useRef(new Set<string>());
-
-  const add = useCallback(
-    async (memberId: string) => {
-      if (inFlight.current.has(memberId)) return;
-      inFlight.current.add(memberId);
-      setPendingIds(prev => new Set(prev).add(memberId));
-      setFailure(null);
-      const key = workspaceKeys.roster(workspaceId);
-      await client.cancelQueries({queryKey: key});
-      const previous = client.getQueryData<RosterMember[]>(key);
-      client.setQueryData<RosterMember[]>(key, current =>
-        current ? withChannelMemberAdded(current, channelId, memberId) : current,
-      );
-      try {
-        await addChannelMember(workspaceId, channelId, memberId);
-        void client.invalidateQueries({queryKey: key});
-      } catch (error) {
-        client.setQueryData<RosterMember[]>(key, previous);
-        const refused = addChannelMemberFailure(error);
-        setFailure({memberId, message: formatFailureWithReason(formatMessage, refused)});
-      } finally {
-        inFlight.current.delete(memberId);
-        setPendingIds(prev => {
-          const next = new Set(prev);
-          next.delete(memberId);
-          return next;
-        });
-      }
-    },
-    [client, workspaceId, channelId, formatMessage],
-  );
-
-  return {pendingIds, failure, add};
-}
-
 function SheetBody({
   target,
   onClose,
@@ -149,11 +101,18 @@ function SheetBody({
   const directoryQuery = useDirectory(workspaceId);
   const directory = directoryQuery.directory;
   const [query, setQuery] = useState('');
-  const {pendingIds, failure, add} = useAddMember(workspaceId, target.id);
 
   const viewer = memberFor(directory, member.id);
   const viewerRole =
     viewer?.kind === 'human' && viewer.status === 'active' ? viewer.role : undefined;
+  const seats = useChannelSeats({
+    workspaceId,
+    channelId: target.id,
+    channelName: target.name,
+    isAdmin: canViewTeamQuickAdd(viewerRole),
+    directory,
+  });
+  const {pendingIds, failure, add} = seats;
   // 활성 비게스트 사람이고 해당 채널의 활성 멤버임이 확인될 때만 에이전트 탭을 연다(ADR-0229 R91).
   const agentTabAllowed =
     canOpenChannelAgentInvite(viewerRole, target.kind) &&
@@ -264,6 +223,7 @@ function SheetBody({
             directory={directory}
             offline={!online}
             query={query}
+            seats={seats}
             onClose={onClose}
           />
         </SheetScroll>
@@ -287,10 +247,12 @@ function SheetBody({
             <CandidateRow
               member={item}
               directory={directory}
+              viewerId={member.id}
               channelId={target.id}
               index={index}
               count={rows.length}
               pending={pendingIds.has(item.id)}
+              seatLine={seats.line(item)}
               onAdd={() => void add(item.id)}
             />
           )}
@@ -304,22 +266,27 @@ function SheetBody({
 /**
  * 고를 사람 한 줄. 이미 채널에 있으면 누를 수 없는 줄이 되고 오른쪽 값이 「멤버」다 — 흐리지 않는다(못 하는 것이 아니라 이미
  * 된 것이다). 누르는 동안은 값이 「추가하는 중」이고 다시 눌리지 않는다. 점과 이름은 새 DM 시트와 같은 판정을 읽는다.
+ * 바깥 에이전트의 줄에는 보조 줄 다음에 `seatLine` 이 선다. 읽는 중에는 빈 줄이 자리를 지켜 글이 와도 목록이 움직이지 않는다.
  */
 function CandidateRow({
   member,
   directory,
+  viewerId,
   channelId,
   index,
   count,
   pending,
+  seatLine,
   onAdd,
 }: {
   member: RosterMember;
   directory: Directory;
+  viewerId: string;
   channelId: string;
   index: number;
   count: number;
   pending: boolean;
+  seatLine: SeatLine;
   onAdd: () => void;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -333,8 +300,17 @@ function CandidateRow({
     : pending
       ? formatMessage('mobile.addMember.adding')
       : undefined;
-  const base = `${member.displayName}, @${member.handle}, ${kind}`;
-  const spoken = [base, dot?.label, value].filter(Boolean).join(', ');
+  const reading = seatLine === 'loading';
+  const seat = seatLine !== null && !reading ? formatMessage(seatLine.key, seatLine.values as never) : undefined;
+  // 데려온 에이전트는 누구의 것인지도 말한다. 사람과 코메토에는 없다(#8092).
+  const owner = agentOwnerBadge(
+    member,
+    directory,
+    viewerId,
+    formatMessage('hostedAgents.invite.scopePersonal'),
+  );
+  const base = [member.displayName, `@${member.handle}`, kind, owner].filter(Boolean).join(', ');
+  const spoken = [base, dot?.label, seat, value].filter(Boolean).join(', ');
   return (
     <GroupCardItem index={index} count={count} inset={AVATAR_SIZE}>
       <ListRow
@@ -348,12 +324,12 @@ function CandidateRow({
         }
         leadingWidth={AVATAR_SIZE}
         title={member.displayName}
-        detail={`@${member.handle} · ${kind}`}
+        detail={[[`@${member.handle}`, kind, owner].filter(Boolean).join(' · '), reading ? '\u00a0' : seat].filter(Boolean).join('\n')}
         value={value}
         accessibilityLabel={spoken}
         accessibilityHint={present ? undefined : formatMessage('mobile.addMember.addHint')}
         busy={pending}
-        disabled={pending}
+        disabled={pending || reading}
         onPress={present ? undefined : onAdd}
         testID={`channel-member-add-person-${member.handle}`}
       />

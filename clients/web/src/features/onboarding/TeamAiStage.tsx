@@ -22,6 +22,7 @@ import {
 import {
   providerLinkHasKey,
   TEAM_AI_QUERY_KEYS,
+  TEAM_AI_STAGE_DONE_LINE,
   TEAM_AI_STAGE_VIEW as VIEW,
   teamAiStageGuide,
   teamAiStageView,
@@ -32,6 +33,7 @@ import {
   teamAiNoticeKind,
   type TeamAiRoles,
 } from "@momo/core/features/settings/teamAiRoles";
+import { teamAiNameArgs, teamAiNameOf } from "@momo/core/features/settings/teamAiName";
 import {
   newTeamAiSetupProgress,
   runTeamAiSetup,
@@ -59,8 +61,8 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // Reading this as: onboarding 팀 AI 단계 (ADR-0201 증보 v3 B3·B10, #4945) for internal team
 // users on web+Tauri, density 5/10, motion 2/10.
 //
-// 건너뛸 수 있는 마지막 단계 하나: 팀 AI 키 넣기와 연결 확인 → 도우미 이름 → 할 수 있는 일(역할
-// 일곱 묶음, 처음엔 모두 켬) → 「도우미 켜기」. 키가 없으면 「나중에」로 넘어가고 도우미는 꺼진
+// 건너뛸 수 있는 마지막 단계 하나: 팀 AI 키 넣기와 연결 확인 → 이름 → 할 수 있는 일(역할
+// 일곱 묶음, 처음엔 모두 켬) → 「코메토 켜기」. 키가 없으면 「나중에」로 넘어가고 팀 AI는 꺼진
 // 채다. **「나중에」는 서버에 아무것도 쓰지 않는다.**
 //
 // 운영자만 키를 넣는다(`GET /v1/provider/link`가 403이면 키 칸 대신 한 줄과 계속). 키는
@@ -68,7 +70,7 @@ import { BlockedReason } from "@/features/common/BlockedReason";
 // (`POST …/link/test`)을 부른다. 키 값은 폼의 비제어 칸에만 있고 이 컴포넌트 상태·로그·시험
 // 출력 어디에도 없다.
 //
-// 「도우미 켜기」의 쓰기 순서와 실패 규칙은 코어 `runTeamAiSetup`이 정한다(기본 AI → 역할 →
+// 「코메토 켜기」의 쓰기 순서와 실패 규칙은 코어 `runTeamAiSetup`이 정한다(기본 AI → 역할 →
 // 켜기 → 이름). 이 컴포넌트는 그리고 부른다. 코메토는 상태마다 표정과 문장이 함께 바뀐다
 // (ADR-0193 D11): 확인 중 · 기다림 · 켜는 중 · 기쁨 · 당황.
 //
@@ -83,7 +85,7 @@ export function TeamAiStage({
   headingRef,
 }: {
   workspaceId: string;
-  /** 도우미를 켜고 「계속」을 눌렀다. */
+  /** 팀 AI를 켜고 「계속」을 눌렀다. */
   onComplete: () => void;
   /** 「나중에」. 쓰기 0회로 다음으로 간다. */
   onSkip: () => void;
@@ -132,7 +134,9 @@ export function TeamAiStage({
     check.mutate();
   }, [hasKey, probe, checkError, offline, check]);
 
-  const [name, setName] = useState(TEAM_AI_DEFAULT_NAME);
+  // 이름 칸의 처음 값은 지금 언어의 처음 이름이다(코메토 · Cometto). 서버가 붙이는 이름과 다르면 켠 뒤에 이 이름으로 바꾼다(#8097).
+  const firstName = teamAiNameOf(formatMessage, null);
+  const [name, setName] = useState(firstName);
   const [nameMissing, setNameMissing] = useState(false);
   const [roles, setRoles] = useState<TeamAiRoles>(defaultTeamAiRoles);
   const [result, setResult] = useState<TeamAiSetupResult | null>(null);
@@ -209,7 +213,11 @@ export function TeamAiStage({
     enableFailed: enable.isError,
     unverified,
   });
-  const line = formatMessage(guide.line);
+  // 만들기 전에는 처음 이름으로, 켠 뒤에는 정해진 이름으로 부른다. 이름 바꾸기가 거절됐으면 아직 서버가 붙인 이름이다(#8097).
+  const line =
+    guide.line === TEAM_AI_STAGE_DONE_LINE
+      ? formatMessage(guide.line, teamAiNameArgs(result?.renameError === null ? teamAiNameDraft(name).name : TEAM_AI_DEFAULT_NAME))
+      : formatMessage(guide.line);
   const detail = guide.detailIsCheckReason
     ? teamCheckReason(checkError ? undefined : probe?.reason)
     : guide.detail === null
@@ -341,9 +349,10 @@ export function TeamAiStage({
               {formatMessage("teamAi.helper.rolesHeading")}
             </h2>
             <p className="break-keep text-meta text-ink-muted">
-              {formatMessage("teamAi.helper.rolesHint")}
+              {formatMessage("teamAi.helper.rolesHint", teamAiNameArgs(firstName))}
             </p>
             <TeamAiRolesList
+              agentName={firstName}
               roles={roles}
               disabled={enable.isPending}
               testIdPrefix="onboarding-team-ai"
@@ -356,7 +365,7 @@ export function TeamAiStage({
                 className="break-keep text-meta text-ink"
                 data-testid="onboarding-team-ai-notice"
               >
-                {formatMessage(TEAM_AI_NOTICE_COPY[noticeKind])}
+                {formatMessage(TEAM_AI_NOTICE_COPY[noticeKind], teamAiNameArgs(firstName))}
               </p>
             )}
           </section>

@@ -1,4 +1,5 @@
 import {fireEvent, screen, waitFor, within} from '@testing-library/react-native';
+import {StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -158,6 +159,11 @@ describe('상태', () => {
   it('맡은 업무가 없으면 없다고 말한다', async () => {
     await openList(world({items: []}), 'work-items-empty');
     expect(groups()).toEqual([]);
+    // 큰 제목과 같은 줄에서 시작한다(#8126).
+    let bar = screen.getByTestId('work-items-title').parent!;
+    while (StyleSheet.flatten(bar.props.style)?.paddingHorizontal === undefined) bar = bar.parent!;
+    const head = StyleSheet.flatten(bar.props.style).paddingHorizontal;
+    expect(StyleSheet.flatten(screen.getByTestId('work-items-empty').props.contentContainerStyle).paddingHorizontal).toBe(head);
   });
 
   it('읽지 못하면 까닭과 다시 하기가 서고, 다시 하면 이어진다', async () => {

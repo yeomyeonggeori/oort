@@ -1,4 +1,9 @@
-import { approvalOpensOnCard, type FeedItem } from "@momo/core/features/inbox/model";
+import {
+  approvalRowControl,
+  awaitedApprovalId,
+  type RowControl,
+} from "@momo/core/features/approvals/canDecide";
+import type { FeedItem } from "@momo/core/features/inbox/model";
 import type { ApprovalStatus } from "@momo/core/features/timeline/agentCardModel";
 import {
   decisionErrorText,
@@ -66,79 +71,8 @@ export function approvalsPanelState(input: PanelInput): PanelState {
 }
 
 // ---- ② 행 하나의 결정 컨트롤 -----------------------------------------------
-
-/**
- * 이 행이 지금 받을 컨트롤.
- *
- *   none    아무것도 붙지 않는다. 결정할 수 없는 행과, 이 클라이언트가 이미 결정한 승인(#5092).
- *   open    승인·거부 대신 「열기」 하나. 이 승인은 받은함에서 결정하지 않고 그 대화의 카드를 열어서 결정한다(#5462).
- *   offline 자리는 지키고 왜 지금 결정할 수 없는지 말한다.
- *   decide  승인/거부 2단 컨트롤. 결정을 보낼 `approvalId`를 함께 싣는다.
- *
- * `decide`가 id를 실어 나르는 것은 편의가 아니다. 컨트롤을 세울 자격과 결정을
- * 보낼 주소가 같은 판정에서 나와야, 화면이 "세워도 된다"고 판정한 행과 결정이
- * 날아가는 행이 갈라질 수 없다.
- */
-export type RowControl =
-  | { kind: "none"; approvalId?: undefined }
-  | { kind: "offline"; approvalId?: undefined }
-  | { kind: "open"; approvalId: string }
-  | { kind: "decide"; approvalId: string };
-
-/**
- * 「내가 결정해야 하는 승인」의 id: 받은함에서 누르든(`decide`) 카드를 열어서 누르든(`open`) 결정은 내 몫이다. 배지와 「나에게 필요한 일」의
- * 수는 이 한 판정을 읽는다 — 카드로 보내는 승인이 수에서 빠지면 계획 카드가 답을 기다리는 동안 아무 배지도 서지 않는다.
- * id는 결정을 기다리는 두 컨트롤만 싣는다(`none`·`offline`은 `approvalId?: undefined`). 배지는 연결과 무관하게 `offline: false`로 묻는다.
- */
-export function awaitedApprovalId(control: RowControl): string | null {
-  return control.approvalId ?? null;
-}
-
-/**
- * 결정할 수 있는 행인가.
- *
- * 자격은 **서버가 준 사실 하나**로 정한다: `approvalId`. `approvalItem`
- * (@momo/core features/inbox/model)은 `status === "pending"`인 승인에만 그 값을
- * 싣는다. 그러므로 이미 승인된·거부된·만료된·취소된 행에는 붙을 자리가 없고,
- * 그 판정을 이 파일이 다시 계산하지 않는다: 같은 사실을 두 곳에서 계산하면
- * 한쪽만 고쳐지는 날이 온다.
- *
- * `kind` 검사가 함께 있는 이유는 방어가 아니라 **계약**이다. 이 목록에는 멘션과
- * 작업 실행 행이 섞여 들어올 수 있고(에이전트 탭), 승인이 아닌 행이 승인 결정
- * 컨트롤을 받는 일은 어떤 경우에도 일어나면 안 된다.
- *
- * 오프라인 갈래가 `none`이 아닌 이유: 끊긴 채로 버튼을 그대로 두면 15초 뒤
- * 실패로 반박당하고, 말없이 치우면 무엇이 사라졌는지 알 수 없다.
- *
- * `settled`는 **이 클라이언트가 이미 결정한 승인**이라는 사실이다(`settledApprovals`
- * 저장소의 영수증, #3771; 호출자는 `settledStatusLine`이 줄을 내는지로 묻는다). 인박스
- * 패널은 고른 줄을 스냅샷으로 들고 있어서(`InboxRoute`의 `live ?? selected`) 결정이 닿은
- * 뒤 원장이 다시 답하기 전에도(오프라인·실패로 답이 오지 않는 동안도) 같은 `approvalId`를
- * 가진 행이 그대로 선다(원장이 답한 뒤에는 `InboxRoute`가 그 승인을 선택에서 놓는다, #5116).
- * 그 행에 승인/거부를 다시 세우면 이미 결정된 건에 두 번째 결정이 가능해진다(서버는 409로
- * 막는다). 영수증은 서버의 답이므로 클라이언트가 행을 흉내 내서
- * 치우는 것이 아니다. 끊김보다 먼저 보는 이유: 결정이 끝났다는 것은 지금 연결과 무관한
- * 지난 사실이다. 컨트롤 자리에 무엇이 서는지는 이 판정이 아니라 호출자가 말한다.
- *
- * `open`(#5462): 카드를 열어서 결정하는 승인(`approvalOpensOnCard`: 행동 id가 닫힌 목록의 둘 중 하나다. 서버가 찍은 `decisionMode`는 보지 않는다)은 승인/거부 컨트롤의
- * 자격이 **없다**. 이 컨트롤을 세우는 자격과 단추가 서는 자리가 한 판정에서 나오므로(위의 `decide`와 같은 이유), 받은함 어디서도 이 승인을
- * 일반 단추로 확정하는 길이 없다. 「열기」는 결정이 아니라 그 대화의 카드로 가는 길이라 연결이 끊겨도 같다(그래서 `offline`보다 먼저다).
- */
-export function approvalRowControl(
-  item: FeedItem,
-  options: { offline: boolean; settled?: boolean }
-): RowControl {
-  if (item.kind !== "approval") return { kind: "none" };
-  // 결정할 수 있는 행이 아니거나(`approvalId` 없음), 이 클라이언트가 이미 결정한 승인이면 컨트롤은 없다.
-  if (item.approvalId === undefined || options.settled === true) {
-    return { kind: "none" };
-  }
-  if (approvalOpensOnCard(item)) {
-    return { kind: "open", approvalId: item.approvalId };
-  }
-  if (options.offline) return { kind: "offline" };
-  return { kind: "decide", approvalId: item.approvalId };
-}
+// 판정은 코어 `@momo/core/features/approvals/canDecide` 한 곳이다. 여기서는 같은 이름으로 이어 준다.
+export { approvalRowControl, awaitedApprovalId, type RowControl };
 
 // ---- ③ 원장의 답을 사람의 문장으로 -----------------------------------------
 

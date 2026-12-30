@@ -51,7 +51,6 @@ function input(overrides: Partial<ScheduleGateInput> = {}): ScheduleGateInput {
     personalCall: false,
     quoting: false,
     pendingCount: 0,
-    routingSet: false,
     ...overrides,
   };
 }
@@ -95,7 +94,6 @@ describe("the entry and the order of reasons (UI spec 0.4: one at a time, the up
       lines: null,
       limitReached: false,
       secretKey: false,
-      routingNote: false,
     });
   });
 
@@ -106,7 +104,6 @@ describe("the entry and the order of reasons (UI spec 0.4: one at a time, the up
       lines: null,
       limitReached: false,
       secretKey: false,
-      routingNote: false,
     });
   });
 
@@ -275,13 +272,6 @@ describe("reasons that do not block the button", () => {
     for (const text of ["", "평범한 글", "xai-short", "sk-ant-api03-abcdefghijklmnop1234567890ABCDEFGHIJ"]) {
       expect(scheduleGate(input({ text })).secretKey, text).toBe(containsSecretKey(text));
     }
-  });
-
-  it("says that a chosen model is not carried, without blocking", () => {
-    const gate = scheduleGate(input({ routingSet: true }));
-    expect(gate.block).toBeNull();
-    expect(gate.routingNote).toBe(true);
-    expect(scheduleGate(input()).routingNote).toBe(false);
   });
 
   it("flags the limit and the key even while another reason blocks the button", () => {

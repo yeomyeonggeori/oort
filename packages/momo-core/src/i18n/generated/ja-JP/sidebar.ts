@@ -39,37 +39,179 @@ export const catalog: MessageCatalog = {
       "value": "会話を開けませんでした。"
     }
   ],
+  "sidebar.latest.agentCalledBy": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
+    {
+      "type": 0,
+      "value": " さんが "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " を呼びました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.latest.agentCalledMine": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " を呼びました"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "sidebar.latest.approval": [
     {
       "type": 0,
-      "value": "承認リクエスト"
+      "value": "(承認リクエスト)"
     }
   ],
   "sidebar.latest.card": [
     {
       "type": 0,
-      "value": "カード"
+      "value": "(カード)"
+    }
+  ],
+  "sidebar.latest.expression": [
+    {
+      "type": 0,
+      "value": "(スタンプ)"
+    }
+  ],
+  "sidebar.latest.files": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(ファイル)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(ファイル"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.inviteLink": [
     {
       "type": 0,
-      "value": "招待リンク"
+      "value": "(招待リンク)"
+    }
+  ],
+  "sidebar.latest.photos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(写真)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(写真"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "枚)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.videos": [
     {
-      "type": 0,
-      "value": "動画"
-    },
-    {
-      "type": 2,
+      "type": 6,
       "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "件"
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(動画)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(動画"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.now.awaitingApproval": [

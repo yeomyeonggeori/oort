@@ -1,5 +1,6 @@
+import {approvalRowControl, awaitedApprovalId} from '@momo/core/features/approvals/canDecide';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
-import {approvalOpensOnCard, type FeedItem} from '@momo/core/features/inbox/model';
+import type {FeedItem} from '@momo/core/features/inbox/model';
 import type {ServerWorkConfirmation} from '@momo/core/features/inbox/serverInbox';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import type {Directory} from '@momo/core/features/workspace/directory';
@@ -53,7 +54,10 @@ export function useWaitingWork(): WaitingWork {
   // 가릴 목록을 처음 읽는 동안(길어도 1초)은 승인을 세우지 않는다: 「가린 글」로 섰다가 바뀌지 않게.
   const known = useHidden().book !== null;
   const items = useMemo<Item[]>(() => [
-    ...(known ? approvals.items : []).flatMap(item => (item.kind === 'approval' && item.pending && item.approvalId !== undefined ? [{key: item.approvalId, kind: 'approval' as const, item}] : [])),
+    ...(known ? approvals.items : []).flatMap(item => {
+      const approvalId = awaitedApprovalId(approvalRowControl(item, {offline: false}));
+      return approvalId !== null ? [{key: approvalId, kind: 'approval' as const, item}] : [];
+    }),
     ...confirmations.rows.map(row => ({key: row.stepId, kind: 'confirm' as const, row})),
   ], [approvals.items, confirmations.rows, known]);
   const again = useRef([approvals.refetch, confirmations.refetch]);
@@ -63,7 +67,11 @@ export function useWaitingWork(): WaitingWork {
 
 /** 이 자리에서 정할 수 있는 승인인가. 아니면 「보기」다. 신고해서 가린 카드도 「보기」다: 무엇을 허락하는지 펼쳐 본 다음에 정한다(ADR-0241 D5). */
 const decidesHere = (entry: Item): boolean =>
-  entry.kind === 'approval' && !approvalOpensOnCard(entry.item) && entry.item.execution == null && entry.item.deadlinePassed !== true && !entry.item.hidden;
+  entry.kind === 'approval' &&
+  approvalRowControl(entry.item, {offline: false}).kind === 'decide' &&
+  entry.item.execution == null &&
+  entry.item.deadlinePassed !== true &&
+  !entry.item.hidden;
 const actorOf = (entry: Item): string[] => (entry.kind === 'approval' && entry.item.actorMemberId !== undefined ? [entry.item.actorMemberId] : []);
 
 /** 누른 대로 적혔다. 아니면 체크를 세우지 않는다. */
@@ -151,7 +159,7 @@ export function WaitingCard({work, directory, most, onOpenConversation, onOpenIn
   const veiled = front.kind === 'approval' && front.item.hidden === true;
   const {who, question} = front.kind === 'confirm'
     ? {who: `${front.row.projectName} · ${front.row.stageName}`, question: front.row.title}
-    : veiled ? {who: '', question: front.item.actor} : {who: front.item.actor, question: front.item.predicate};
+    : veiled ? {who: '', question: front.item.actor} : {who: front.item.agentCall?.place ?? front.item.actor, question: front.item.predicate};
   return (
     <View style={[styles.card, most !== undefined && {maxHeight: most}]} testID="home-waiting">
       <View style={styles.main} testID={`home-waiting-${front.key}`}>

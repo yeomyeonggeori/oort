@@ -451,7 +451,12 @@ describe("세션 목록 (#2856)", () => {
       "실행 허락을 기다려요"
     );
     expect(pane("p2").querySelector("[data-testid='status-mark']")?.getAttribute("data-status")).toBe("waiting");
-    expect(pane("p1").querySelector("[data-testid='status-mark']")?.getAttribute("data-status")).toBe("running");
+    // 신호가 없는 셸은 쉬는지 도는지 모른다: 칸 머리에도 목록에도 상태를 적지 않는다(#8126).
+    expect(pane("p1").querySelector("[data-testid='status-mark']")).toBeNull();
+    expect(pane("p1").getAttribute("aria-label")).not.toContain("실행 중");
+    const quiet = document.querySelector("[data-testid='session-list-row'][data-session-pane='p1']")!;
+    expect(quiet.querySelector("[data-testid='session-row-chip']")).toBeNull();
+    expect(quiet.getAttribute("aria-label")).not.toContain("실행 중");
     await vi.waitFor(() =>
       expect(document.querySelector("[data-testid='session-list-row'][data-status='waiting']")).not.toBeNull()
     );
@@ -490,7 +495,7 @@ describe("세션 목록 (#2856)", () => {
     expect(status.getAttribute("title")).toMatch(/^실패 · .+ 알린 상태예요$/);
     expect(pane("p2").getAttribute("aria-description")).toMatch(/ 알린 상태예요$/);
     expect(pane("p1").hasAttribute("aria-description")).toBe(false);
-    expect(pane("p1").querySelector("[data-testid='workbench-pane-status']")?.getAttribute("title")).toBe("실행 중");
+    expect(pane("p1").querySelector("[data-testid='workbench-pane-status']")).toBeNull();
   });
 
   // design-review #5584 r2 M1·M3: 사람이 키를 쳐서 푼 「실행 중」에 「…가 알린 상태예요」가 붙었다(오귀속). 출처는 칸 머리

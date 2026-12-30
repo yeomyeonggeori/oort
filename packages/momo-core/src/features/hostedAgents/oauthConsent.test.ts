@@ -19,6 +19,7 @@ import {
   oauthConsentFailureMessage,
   oauthConsentScreen,
   oauthRequestExpiry,
+  oauthReturnsToChatGptApp,
   oauthScopeChoices,
   parseOauthConsentPreview,
   parseOauthDecision,
@@ -110,6 +111,25 @@ describe("RED PROOF ① preview 는 이름 붙은 필드만 다시 짓는다", (
       "expiresAtMs",
       "candidates",
     ]);
+  });
+
+  it("신호를 켠다는 두 칸은 있을 때만 읽는다 (#8092, ADR-0162 증보 23 AS1)", () => {
+    expect(parseOauthConsentPreview(previewWire({ turnsOnSignals: true, signalsReachOthers: 2 }))).toMatchObject({ turnsOnSignals: true, signalsReachOthers: 2 });
+    expect(parseOauthConsentPreview(previewWire({ turnsOnSignals: "true", signalsReachOthers: "2" }))).not.toHaveProperty("turnsOnSignals");
+    expect(parseOauthConsentPreview(previewWire())).not.toHaveProperty("signalsReachOthers");
+  });
+
+  it("돌아갈 곳이 ChatGPT인지는 https의 그 호스트일 때만이다 (#8092)", () => {
+    const to = (redirectUri: string) => oauthReturnsToChatGptApp(parseOauthConsentPreview(previewWire({ redirectUri })));
+    expect(to("https://chatgpt.com/connector_platform_oauth_redirect")).toBe(true);
+    for (const other of [
+      "https://grok.example/callback",
+      "https://chatgpt.com.example.test/callback",
+      "https://notchatgpt.com/callback",
+      "https://example.test/chatgpt.com",
+      "http://chatgpt.com/callback",
+      "chatgpt.com",
+    ]) expect(to(other), other).toBe(false);
   });
 
   it("이 빌드가 모르는 scope 는 버린다", () => {
@@ -339,9 +359,14 @@ describe("RED PROOF ⑤ 결과 문장은 닫히는 쪽을 말한다", () => {
     expect(sentence).toContain("승인하지 않은 채널");
   });
 
-  it("채널이 없으면 아무 데도 닿지 못한다고 말한다", () => {
+  it("권한도 채널도 없으면 아무 데도 닿지 못한다고 말한다", () => {
     const sentence = oauthConsentConsequence("Grok 리서치", 0, ["agent:port:connect"]);
     expect(sentence).toContain("접속만 하고");
+  });
+
+  it("채널만 없으면 데려온 사람과의 1:1은 된다고 말한다 (ADR-0162 증보 2)", () => {
+    const sentence = oauthConsentConsequence("이서연의 닷츠", 0, ["agent:port:connect", "messages:write"]);
+    expect(sentence).toBe("이서연의 닷츠는 데려온 사람과의 1:1에서만 쓸 수 있어요. 채널을 하나도 고르지 않았기 때문이에요.");
   });
 
   it("빈 이름은 조사만 남기지 않는다 (#2327)", () => {

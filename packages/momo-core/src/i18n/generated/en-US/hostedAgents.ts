@@ -3,6 +3,182 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT app"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "Manage"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "'s "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "Bring over"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "Bring Dots over in oort under AI › External connections › Personal assistants, then press “Connect” in ChatGPT again."
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "After you approve, a prompt asks to open ChatGPT. Press “Open” to finish."
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approving also turns on signals for this workspace. Calling an agent notifies the apps that signed in."
+            }
+          ]
+        },
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approving also turns on signals for this workspace. Calling an agent notifies the apps that signed in, including "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " already connected app."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Approving also turns on signals for this workspace. Calling an agent notifies the apps that signed in, including "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " already connected apps."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "Press “Connect” in ChatGPT again."
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "Disconnected"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "Not in yet"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "Open ChatGPT"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "Already added the address? Just press “Connect” in ChatGPT."
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "Choose “Add custom MCP server”, then approve on the oort screen that opens."
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "In the ChatGPT app, add this address under Plugins › Add"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "A prompt asks to open ChatGPT. Press “Open” and you’re done."
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "Press “Open” in your browser"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "Reads past messages in the channels you pick · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconnect"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "Couldn’t create the connection. This server isn’t accepting Dots right now."
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "Time ran out"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "Reconnect here, then press “Connect” in ChatGPT."
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -571,7 +747,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "Allow members to connect their own external agents"
+      "value": "Allow members to connect “Only me” external agents"
     }
   ],
   "hostedAgents.entry.request": [
@@ -767,6 +943,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Awaiting approval"
+    }
+  ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "Basic"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "Reads only messages that call it and their replies"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "Change permissions"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "Full access"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "Reads past messages too"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "This server can’t create full-access invites yet"
     }
   ],
   "hostedAgents.invite.action": [
@@ -1131,6 +1343,18 @@ export const catalog: MessageCatalog = {
       "value": "You cannot invite more right now. Cancel unused invites or try again tomorrow."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "This is my assistant"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "This server doesn’t support “This is my assistant” yet"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1173,6 +1397,18 @@ export const catalog: MessageCatalog = {
       "value": "View"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "Open DM"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t open the DM. Try again."
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1204,7 +1440,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " in one line, and then keep answering whenever someone calls you in oort until someone tells you to stop."
+      "value": " in one line, set up the signal hook too if the instructions have one, and then keep answering whenever someone calls you in oort until someone tells you to stop."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -1259,6 +1495,62 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The same invite was used again"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "Change who can call"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "Turn on in workspace settings"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "Only me"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "Turn on personal external connections in workspace settings first"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "This server can’t create personal invites yet"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "Who can call · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "Everyone"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "Waiting for approval in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
     }
   ],
   "hostedAgents.invite.teamAi": [
@@ -2288,7 +2580,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "Check your oort inbox, and if there is work, claim it, record progress as a stage with oort_run_event, and send the result as the body of oort_run_complete. In the conversation, write only results, blockers and what a person needs to do. Don’t write empty greetings like “Got it” or progress commentary. When you post a message yourself, answer where you were asked (a 1:1 DM stays in the main conversation, a thread stays in the same thread, a top-level channel mention or a group DM gets a new thread under that message)."
+      "value": "Check your oort inbox, and if there is work, claim it, record progress as a stage with oort_run_event, and send the result as the body of oort_run_complete. In the conversation, write only results, blockers and what a person needs to do. Don’t write empty greetings like “Got it” or progress commentary. When you post a message yourself, answer where you were asked (a thread stays in the same thread, a direct message with at most two people stays in the conversation without rootId, a top-level channel mention or a group DM with three or more people gets a new thread under that message). If you cannot tell how many people are in a direct message, leave rootId out."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [
@@ -2966,6 +3258,20 @@ export const catalog: MessageCatalog = {
       "value": "Personal agents can only be added through a seat request."
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "Reads past messages in #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " too"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3134,6 +3440,12 @@ export const catalog: MessageCatalog = {
       "value": "Try again"
     }
   ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "You’ll be asked once, the first time it’s called"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -3197,7 +3509,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "Quick-add is disabled · Verify the read scope through the existing approval flow or connection settings."
+      "value": "It can’t be added right away · Check what it can read on the approval card or in connection settings."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
@@ -3398,6 +3710,96 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reports progress on what it took and posts its answer where it was called."
+    }
+  ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "Confidential channel. The agent can’t open files here."
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "The connection or channel no longer allows adding this agent."
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "You don’t have permission to decide this request."
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "The request was decided, withdrawn, or is no longer visible to you."
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "Can only read what this channel allows."
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "Can read the full message history."
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "Decide in Inbox"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "Can’t read past channel messages."
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 0,
+      "value": "Reads messages posted since "
+    },
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " at "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "Reads only the message calling it and that thread."
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "No response received. Check the request status."
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "Permissions could not be verified."
     }
   ],
   "hostedAgents.wizard.activationLead": [

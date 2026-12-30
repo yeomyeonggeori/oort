@@ -140,7 +140,6 @@ function optionsOf(over: Partial<ComposerScheduleOptions> = {}): ComposerSchedul
     commandDraft: false,
     personalCall: false,
     quoting: false,
-    routingSet: false,
     focusInput: () => {
       focusCalls += 1;
     },
@@ -198,18 +197,6 @@ describe("호스트가 달라도 같은 것", () => {
     expect(hook().place).toEqual({ channelId: CH, rootId: ROOT });
     expect(hook().menuProps.testIdPrefix).toBe("thread-composer");
     expect(hook().bannerWord).toBe("thread");
-  });
-
-  it("모델 지정이 켜져 있으면 메뉴와 직접 고르기가 같은 안내를 올린다", async () => {
-    await mount(optionsOf({ routingSet: true }));
-    expect(hook().gate.routingNote).toBe(true);
-    expect(hook().menuProps.gate.routingNote).toBe(true);
-    expect(hook().dialogProps.routingNote).toBe(true);
-    act(() => mountedRoot?.unmount());
-    mountedRoot = null;
-    host?.remove();
-    await mount(optionsOf({ routingSet: false }));
-    expect(hook().dialogProps.routingNote).toBe(false);
   });
 
   it("호스트가 이미 요청을 날리는 중이면 메뉴가 잠긴다(스레드의 답글 전송)", async () => {

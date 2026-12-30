@@ -772,12 +772,13 @@ fn the_window_is_created_opaque_and_the_private_api_switch_is_a_pair() {
 const PTY_CAPABILITY: &str = include_str!("../capabilities/pty.json");
 const BUILD_RS: &str = include_str!("../build.rs");
 const LIB_RS: &str = include_str!("lib.rs");
-const PTY_COMMANDS: [&str; 5] = [
+const PTY_COMMANDS: [&str; 6] = [
     "pty_spawn",
     "pty_write",
     "pty_resize",
     "pty_kill",
     "pty_ack",
+    "pty_in_front",
 ];
 
 /// Commands inside one `generate_handler![...]` block, `module::` stripped.
@@ -1452,7 +1453,10 @@ fn the_bundle_carries_the_workd_sidecar() {
     assert!(conf["bundle"].get("externalBin").is_none(), "{conf}");
     assert_eq!(
         conf["bundle"]["macOS"]["files"],
-        serde_json::json!({ "Helpers/momo-workd.app": "binaries/momo-workd.app" })
+        serde_json::json!({
+            "Helpers/momo-workd.app": "binaries/momo-workd.app",
+            "Helpers/oort-cli.app": "binaries/oort-cli.app"
+        })
     );
     assert_eq!(crate::work_host::SIDECAR_NAME, "momo-workd");
     assert_eq!(
@@ -1475,6 +1479,36 @@ fn the_bundle_carries_the_workd_sidecar() {
     .is_file());
 }
 
+/// `tauri.conf.json` bundles the `oort` tool where `bundled_oort.rs` looks for it, and `cargo tauri build` builds it
+/// before the bundle (#8080, ADR-0190 D3-o). The path is written into people's coding-tool settings, so it is spelled
+/// out here: changing it breaks every folder already attached.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_bundle_carries_the_oort_tool_at_its_promised_path() {
+    use crate::bundled_oort::{path_for, EXECUTABLE, HELPER_BUNDLE};
+    assert_eq!(
+        path_for(std::path::Path::new(
+            "/Applications/oort.app/Contents/MacOS/momo-desktop"
+        )),
+        Some(std::path::PathBuf::from(
+            "/Applications/oort.app/Contents/Helpers/oort-cli.app/Contents/MacOS/oort"
+        ))
+    );
+    assert_eq!(EXECUTABLE, "oort");
+    let conf: Value = serde_json::from_str(CONF).unwrap();
+    assert_eq!(
+        conf["bundle"]["macOS"]["files"][HELPER_BUNDLE],
+        "binaries/oort-cli.app"
+    );
+    let before = conf["build"]["beforeBuildCommand"].as_str().unwrap();
+    assert!(
+        before.contains(" && sh ../../scripts/desktop/build_oort_cli_helper.sh && "),
+        "{before}"
+    );
+    // The shell's own menu id is not one the tray acts on: the two share one event stream.
+    assert!(crate::tray::parse_menu_id(crate::bundled_oort::MENU_ID).is_none());
+}
+
 /// The capability files themselves: only `pty.json` grants a PTY command, it
 /// names the main window only, and no capability opens anything to remote
 /// URLs. Widening any of these is RED here before it is a hole.
@@ -1489,13 +1523,13 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
             "app-icon.json",
             "app-runs.json",
             "default.json",
-            "dev-mcp-install.json",
             "device-key.json",
             "downloads.json",
             "fonts.json",
             "git-read.json",
             "harness-profile.json",
             "pty.json",
+            "repo-attach.json",
             "work-host.json",
             "workbench-start.json"
         ],
@@ -1713,7 +1747,8 @@ fn only_the_local_terminal_capability_grants_pty_and_none_is_remote() {
                     "allow-pty-write",
                     "allow-pty-resize",
                     "allow-pty-kill",
-                    "allow-pty-ack"
+                    "allow-pty-ack",
+                    "allow-pty-in-front"
                 ]
             );
         } else {
@@ -1983,6 +2018,7 @@ fn nothing_but_the_command_table_reaches_the_pty() {
         "pty::pty_resize,",
         "pty::pty_kill,",
         "pty::pty_ack,",
+        "pty::pty_in_front,",
         ".manage(pty::PtyState::default())",
         "if let Some(state) = _app.try_state::<pty::PtyState>() {",
         "if let Some(state) = webview.try_state::<pty::PtyState>() {",
@@ -2151,7 +2187,7 @@ fn nothing_but_the_command_table_reaches_the_pty() {
         .collect();
     assert!(used.is_empty(), "pty.rs uses {used:?}");
 
-    // Exactly the five commands leave the module. `pty_write` must be sync:
+    // Exactly the six commands leave the module. `pty_write` must be sync:
     // only sync commands run in IPC arrival order, and keystroke order is
     // the contract (#2824 R2 — async measured ~42% adjacent swaps). Every
     // other command must be async: they may block, and a sync command runs
@@ -2757,32 +2793,26 @@ fn the_count_of_uses_runs_on_the_right_clock_and_build_and_brings_a_dead_page_ba
     }
 }
 
-const DEV_MCP_INSTALL_COMMANDS: [&str; 7] = [
-    "dev_mcp_install_preview",
-    "dev_mcp_install_prepare",
-    "dev_mcp_install_stage_credential",
-    "dev_mcp_install_clear_staged",
-    "dev_mcp_install_execute",
-    "dev_mcp_install_status",
-    "dev_mcp_install_disconnect",
-];
-const DEV_MCP_INSTALL_PERMISSIONS: [&str; 7] = [
-    "allow-dev-mcp-install-preview",
-    "allow-dev-mcp-install-prepare",
-    "allow-dev-mcp-install-stage-credential",
-    "allow-dev-mcp-install-clear-staged",
-    "allow-dev-mcp-install-execute",
-    "allow-dev-mcp-install-status",
-    "allow-dev-mcp-install-disconnect",
+const REPO_ATTACH_COMMANDS: [&str; 10] = [
+    "repo_attach_list",
+    "repo_attach_prepare",
+    "repo_attach_hold",
+    "repo_attach_run",
+    "repo_attach_detach",
+    "repo_attach_stop",
+    "repo_attach_forget",
+    "repo_attach_codex_placed",
+    "repo_attach_leftovers",
+    "repo_attach_ended",
 ];
 
-/// D3-j / mcp-E9 (#7459): dev_mcp_install commands are granted ONLY to local `main` on macOS.
+/// ADR-0190 D3-q 3 (#8080): the attaching commands are open to the local main webview on macOS and to nothing else.
 #[test]
-fn tauri_grants_dev_mcp_install_commands_to_local_main_webview_only() {
+fn tauri_grants_the_repo_attach_commands_to_the_local_main_webview_only() {
     let mut context = crate::context();
     let authority = context.runtime_authority_mut();
     let local = tauri::ipc::Origin::Local;
-    for command in DEV_MCP_INSTALL_COMMANDS {
+    for command in REPO_ATTACH_COMMANDS {
         assert!(
             authority
                 .resolve_access(command, "main", "main", &local)
@@ -2817,110 +2847,185 @@ fn tauri_grants_dev_mcp_install_commands_to_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    for command in DEV_MCP_INSTALL_COMMANDS {
-        assert!(desktop.iter().any(|c| c == command), "{command}");
+    let registered: Vec<&str> = desktop
+        .iter()
+        .map(String::as_str)
+        .filter(|command| command.starts_with("repo_attach"))
+        .collect();
+    assert_eq!(registered, REPO_ATTACH_COMMANDS);
+    // Nothing on this Mac compiles the other desktops' stand-in.
+    let stand_in = include_str!("repo_attach_unsupported.rs");
+    for command in REPO_ATTACH_COMMANDS {
+        assert!(stand_in.contains(&format!("pub async fn {command}()")));
     }
 
-    let mut seen_cap = false;
+    let granted =
+        REPO_ATTACH_COMMANDS.map(|command| format!("allow-{}", command.replace('_', "-")));
     for (name, cap) in all_capabilities() {
-        let perms: Vec<&str> = permission_ids(&cap)
-            .into_iter()
-            .filter(|p| p.contains("dev-mcp-install"))
-            .collect();
-        if name == "dev-mcp-install.json" {
-            seen_cap = true;
-            assert_eq!(perms, DEV_MCP_INSTALL_PERMISSIONS);
-            assert_eq!(
-                permission_ids(&cap).len(),
-                DEV_MCP_INSTALL_PERMISSIONS.len()
-            );
+        let ids = permission_ids(&cap);
+        if name == "repo-attach.json" {
+            assert_eq!(ids, granted);
             assert_eq!(cap["webviews"], serde_json::json!(["main"]));
             assert_eq!(cap["platforms"], serde_json::json!(["macOS"]));
             assert!(cap.get("windows").is_none());
             assert!(cap.get("remote").is_none());
         } else {
-            assert!(perms.is_empty(), "{name} grants {perms:?}");
+            assert!(!ids.iter().any(|id| id.contains("repo-attach")), "{name}");
         }
     }
-    assert!(seen_cap, "capabilities/dev-mcp-install.json missing");
 }
 
-/// D3-k #3, #5, #9, #10 (#7459): no shell invocation, no direct tool config/credential
-/// file paths, no dev scope words in shell code, and zero non-UI callers.
+/// A source without its own tests.
+fn production(src: &str) -> &str {
+    src.split("#[cfg(test)]\nmod tests").next().unwrap_or(src)
+}
+
+/// ADR-0190 D3-q 2 (#8080): in the shell only the page's command calls lead to the attaching module. The app's start, a
+/// deep link, the menu bar, a server event and the terminal do not name it; `lib.rs` does on these lines.
 #[test]
-fn d3k_5_9_10_shell_never_uses_sh_or_tool_config_paths_or_dev_scopes() {
-    const SRC: &str = include_str!("dev_mcp_install.rs");
-    let prod = SRC.split("#[cfg(test)]").next().unwrap_or(SRC);
-    let prod_code = code_only(prod);
-    let prod_strings = string_contents(prod);
-
-    // D3-k #5: no `sh -c`, absolute path guard + Stdio::null x 3.
-    assert!(!prod_strings.contains("sh -c"));
-    assert!(!prod_strings.contains("/bin/sh"));
-    assert!(prod_code.contains("program.is_absolute()"));
-    assert!(prod_code.contains(".stdin(Stdio::null())"));
-    assert!(prod_code.contains(".stdout(Stdio::null())"));
-    assert!(prod_code.contains(".stderr(Stdio::null())"));
-
-    // D3-k #9: no tool config or credential file paths in shell production code.
-    for forbidden in [
-        ".claude.json",
-        ".claude/",
-        ".codex/",
-        "config.toml",
-        ".grok/",
-        ".gemini/",
-        "mcp_config.json",
-        "auth.json",
-    ] {
-        assert!(
-            !prod_strings.contains(forbidden),
-            "dev_mcp_install.rs production strings must not reference {forbidden}"
-        );
-    }
-
-    // D3-k #10: no dev scope vocabulary in shell production code.
-    for scope in [
-        "dev:identity",
-        "dev:channels:read",
-        "dev:messages:read",
-        "dev:messages:write",
-        "dev:inbox:read",
-        "dev:search",
-        "dev:reactions:write",
-        "dev:dms:open",
-        "dev:read-state:write",
-        "dev:members:read",
-        "dev:work:read",
-        "dev:work:write",
-        "dev:work:report",
-    ] {
-        assert!(
-            !prod_strings.contains(scope),
-            "dev_mcp_install.rs must not hardcode scope {scope}"
-        );
-    }
-
-    // D3-j compile-time gate: unverified default build keeps shell mutations closed.
-    const {
-        assert!(
-            !crate::dev_mcp_install::ASSIST_BUILD_ENABLED,
-            "default unverified build must disable dev_mcp_install mutations"
-        );
-    }
-
-    // D3-k #3: no background / deeplink / discovery / work_host / pty callers.
+fn nothing_in_the_shell_attaches_a_repository_by_itself() {
+    let mut allowed = REPO_ATTACH_COMMANDS
+        .map(|command| format!("repo_attach::{command},"))
+        .to_vec();
+    allowed.extend(
+        [
+            "mod repo_attach;",
+            "mod repo_attach;",
+            ".manage(repo_attach::RepoAttach::default())",
+            "if let Some(desk) = webview.try_state::<repo_attach::RepoAttach>() {",
+            "if let Some(desk) = _app.try_state::<repo_attach::RepoAttach>() {",
+            // Moves old values out of the way, and runs nothing (its test: `d3q_11`).
+            "repo_attach::retire_me_values(&home);",
+        ]
+        .map(String::from),
+    );
+    allowed.sort();
     for (name, src) in crate_sources() {
-        if matches!(
-            name.as_str(),
-            "dev_mcp_install.rs" | "lib.rs" | "main.rs" | "shell_contract.rs"
-        ) {
+        if name.starts_with("repo_attach") || name == "shell_contract.rs" {
             continue;
         }
         let code = code_only(&src);
-        assert!(
-            !code.contains("dev_mcp_install"),
-            "{name} must not call dev_mcp_install"
-        );
+        let mut lines: Vec<String> = code
+            .lines()
+            .map(str::trim)
+            .filter(|line| {
+                idents(line)
+                    .iter()
+                    .any(|word| word.starts_with("repo_attach") || *word == "RepoAttach")
+            })
+            .map(String::from)
+            .collect();
+        lines.sort();
+        if name == "lib.rs" {
+            assert_eq!(lines, allowed);
+            // The page loads again, and the app ends: the values go.
+            assert_eq!(code.matches("desk.").count(), 2);
+            assert_eq!(code.matches("desk.forget();").count(), 2);
+        } else {
+            assert_eq!(lines, [""; 0], "{name}");
+        }
     }
+}
+
+/// ADR-0190 D3-q 5 (#8080): the pane that attaches is no terminal. That nothing outside `pty.rs` names a PTY is
+/// `nothing_but_the_command_table_reaches_the_pty`; this is the other half: one program is started in one place, without a
+/// shell, and the only thing ever written to it is the value.
+#[test]
+fn the_attaching_module_is_no_terminal() {
+    let src = include_str!("repo_attach/mod.rs");
+    let code = code_only(src);
+    assert_eq!(code.matches("Command::new(").count(), 1);
+    assert_eq!(code.matches(".spawn()").count(), 1);
+    assert_eq!(
+        code.matches("Stdio::piped()").count(),
+        2,
+        "C1's input, the list's output"
+    );
+    assert_eq!(
+        code.matches(".write_all(").count(),
+        2,
+        "the value, and the notes"
+    );
+    assert!(src.contains(r#"stdin.write_all(format!("{value}\n").as_bytes())"#));
+    assert!(code.contains(".stderr(Stdio::null())"));
+    assert!(code.contains("program.is_absolute()"));
+    let strings = string_contents(src);
+    // No shell, and no credential of a tool (D3-k 9; the other files a tool reads are looked for in every source).
+    for never in ["sh -c", "/bin/sh", "/bin/zsh", "/bin/bash", "auth.json"] {
+        assert!(!strings.contains(never), "{never}");
+    }
+    // And nothing it hears is logged.
+    for log in [
+        "println!",
+        "eprintln!",
+        "print!",
+        "dbg!",
+        "log::",
+        "tracing",
+    ] {
+        assert!(!code.contains(log), "{log}");
+    }
+}
+
+/// ADR-0190 D3-q 13 (D3-k 9, #7459) and 11 (#8080): the shell never touches a coding tool's settings file, the words of
+/// D3-j's command are gone, and a tool that still has its entry gets an answer before the app starts.
+#[test]
+fn no_settings_file_of_a_coding_tool_and_no_header_helper() {
+    for (name, src) in crate_sources() {
+        if name == "shell_contract.rs" || name.ends_with("tests.rs") {
+            continue;
+        }
+        let strings = string_contents(production(&src));
+        for never in [
+            // 13
+            ".claude.json",
+            ".mcp.json",
+            ".claude/",
+            ".codex/",
+            "config.toml",
+            ".grok/",
+            ".gemini/",
+            "mcp_config.json",
+            // 11
+            "mcp/me",
+            "MCP_ASSIST",
+            // What a connection may do is the page's and the server's to say (D3-k 10).
+            "dev:identity",
+            "dev:channels:",
+            "dev:messages:",
+            "dev:inbox:",
+            "dev:search",
+            "dev:reactions:",
+            "dev:dms:",
+            "dev:read-state:",
+            "dev:members:",
+            "dev:work:",
+        ] {
+            assert!(!strings.contains(never), "{name} names {never}");
+        }
+        // The one `add-json` left is the agents' own (D3-h).
+        let adds = strings.lines().filter(|line| *line == "add-json").count();
+        assert_eq!(adds, usize::from(name == "agent_port.rs"), "{name}");
+    }
+
+    let main = code_only(include_str!("main.rs"));
+    let at = |code: &str| {
+        assert_eq!(main.matches(code).count(), 1, "{code}");
+        main.find(code).unwrap()
+    };
+    let me = at("if let Some(line) = momo_desktop_lib::agent_port::retired_me_helper(&args) {");
+    let app = at("momo_desktop_lib::run()");
+    let answer = &main[me..app];
+    assert!(answer.contains("std::process::exit(0);"));
+    let args = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+    let helper = |given: &[&str]| crate::agent_port::retired_me_helper(&args(given));
+    assert_eq!(
+        helper(&["me", "11111111-2222-4333-8444-555555555555"]),
+        Some("{}")
+    );
+    assert_eq!(helper(&["me"]), Some("{}"));
+    assert_eq!(helper(&["me", "anything", "else"]), Some("{}"));
+    // The app itself is started without a word, or with an invite link.
+    assert_eq!(helper(&[]), None);
+    assert_eq!(helper(&["oort://join?server=x&code=me"]), None);
 }

@@ -260,6 +260,8 @@ class NativeListDouble {
     private readonly lagMs = 0,
     /** 규칙 8 (#2686): 콘텐츠 보고가 셀의 레이아웃 보고보다 먼저 온다. */
     private readonly contentFirst = false,
+    /** 내용이 창을 넘어선 보고 바로 뒤에 JS 가 멈춰 있는 시간(ms) — 시계만 가고 타이머는 못 돈다(#8126). */
+    private stallMs = 0,
   ) {}
 
   private layout(children: Child[]): Map<string, Frame> {
@@ -357,6 +359,11 @@ class NativeListDouble {
     if (Math.abs(content - this.announcedContent) < 0.01) return;
     this.announcedContent = content;
     screen.getByTestId('timeline-list').props.onContentSizeChange(375, content);
+    if (this.stallMs > 0 && content > VIEWPORT) {
+      jest.setSystemTime(Date.now() + this.stallMs);
+      this.stallMs = 0;
+      this.report(); // 멈춘 동안 밀린 스크롤 보고 — 아직 옛 자리이고, 이동의 핀은 이미 지났다.
+    }
   }
 
   private clamp(to: number) {
@@ -496,6 +503,10 @@ interface RoomShape {
    * 셀 기록으로 끝을 셈한다. 끄면 예전 이중 — `scrollToEnd` 가 이중의 진짜 끝으로 간다.
    */
   listEstimate?: boolean;
+  /** 행 하나의 높이(pt). 짧은 글과 가운데 줄만 있는 1:1 — 첫 배치(10행)가 창보다 짧다(#8126). */
+  rowPx?: number;
+  /** 진입이 시작한 바로 뒤 JS 가 멈춘 시간(ms) — 행을 세우는 커밋 하나가 진입의 시한을 다 쓴다(#8126). */
+  stallMs?: number;
 }
 
 interface StartCall {
@@ -584,11 +595,11 @@ async function enterRoom(shape: RoomShape): Promise<Room> {
     if (isMessage(child.id)) {
       const seq = Number(child.id.slice(2));
       const lines = state.answers.get(seq);
-      return lines === undefined ? ROW_BY_LINES[seq % 3] : rowOfLines(lines);
+      return lines === undefined ? shape.rowPx ?? ROW_BY_LINES[seq % 3] : rowOfLines(lines);
     }
     return DIVIDER;
   };
-  const native = new NativeListDouble(heightOf, shape.lagMs ?? 0, shape.listEstimate === true);
+  const native = new NativeListDouble(heightOf, shape.lagMs ?? 0, shape.listEstimate === true, shape.stallMs ?? 0);
   const startCalls: StartCall[] = [];
   const startedAt = Date.now();
   let rendered = false;
@@ -783,6 +794,24 @@ describe('방에 들어가면 끝에 앉는다 (#2604)', () => {
     });
     // 되돌리기 전 한 틱 동안의 띠는 그 양을 넘지 않는다.
     expect(room.native.pastEnd).toBeLessThanOrEqual(9.33 + 0.01);
+  });
+
+  // 첫 배치(10행)가 창보다 짧으면 행들은 바닥으로 몰려 앉고(`CONTENT_ALIGNMENT`), 나머지가 서면 그 빈 높이만큼 위로 올라간다. MVCP 는 그것을 다시 붙을 때 더한다.
+  // 진입이 도착했으면 착지 유지가 되돌린다. 행을 세우는 커밋 하나가 진입의 시한(400ms)을 다 써서 도착을 못 선언하면 되돌릴 사람이 없었다: 글 12 ~ 26개짜리
+  // 1:1 을 열 때마다 마지막 글이 입력칸 뒤에 숨었다(iPhone 17 · iOS 27.2 실측 −122pt, #8126).
+  describe('첫 배치가 창보다 짧은 1:1, 행을 세우다 시한을 넘긴 진입 (#8126)', () => {
+    it.each([12, 18, 26])('글 %i개: 끝에 앉고, 「최신 메시지로 이동」이 서지 않고, 다음 글을 따라간다', async count => {
+      const room = await enterRoom({firstPage: range(1, count), olderPages: [], yesterdayUpTo: 0, networkMs: 8, rowPx: 44, stallMs: 800});
+      await frames(room, 150);
+
+      // 시나리오가 일어났다: 다시 붙으며 목록이 밀렸다.
+      expect(room.native.shoves).not.toHaveLength(0);
+      expect({shortOfEnd: verdict(room).shortOfEnd, latest: room.pillsRef.current?.latest}).toEqual({shortOfEnd: 0, latest: false});
+
+      await room.push(1);
+      await frames(room, 60);
+      expect(verdict(room).shortOfEnd).toBe(0);
+    });
   });
 
   // 배치가 `ENTRY_QUIET_MS` 보다 뜸하게 오는 기기에서는 도착이 배치 사이에 선다.

@@ -341,13 +341,15 @@ async function traceHostHeight(
     bars?.addEventListener("transitionend", markEnd);
     host.addEventListener("transitionend", markEnd);
 
-    const pushSample = () => {
-      const now = performance.now() - t0;
+    // `t` is the frame's own time (what requestAnimationFrame hands over, and what the transition is drawn for), not when this callback got to run:
+    // on a busy machine a late callback made one frame look like half of one, and the same smooth step looked twice as fast.
+    const pushSample = (frameTime: number) => {
+      const now = frameTime - t0;
       const content = host.querySelector(
         '[data-skel="content"]'
       ) as HTMLElement | null;
       samples.push({
-        t: Math.round(now),
+        t: Math.round(now * 100) / 100,
         h: Math.round(host.getBoundingClientRect().height),
         content: Math.round(content?.getBoundingClientRect().height ?? 0),
         settled: host.classList.contains("is-settled"),
@@ -358,8 +360,8 @@ async function traceHostHeight(
     if (args.mode === "flip-then-sample") {
       button.click();
       await new Promise<void>((done) => {
-        const tick = () => {
-          const now = pushSample();
+        const tick = (frameTime: number) => {
+          const now = pushSample(frameTime);
           if (now > 700) return done();
           requestAnimationFrame(tick);
         };
@@ -368,8 +370,8 @@ async function traceHostHeight(
     } else {
       await new Promise<void>((done) => {
         let flipped = false;
-        const tick = () => {
-          const now = pushSample();
+        const tick = (frameTime: number) => {
+          const now = pushSample(frameTime);
           if (!flipped) {
             flipped = true;
             button.click();
@@ -389,9 +391,11 @@ async function traceHostHeight(
 }
 
 /**
- * #3100: the ladder asserts a per-FRAME step (|Δh| ≤ 12px per frame), which
+ * #3100: the ladder asserts how fast the height moves, which
  * is only a statement about the product when frames arrive at display
- * cadence. A starved renderer skips frames and the same smooth transition
+ * cadence. The cap is px per millisecond, not px per frame (#8126): the
+ * smooth 76px collapse steps 10px on a 120Hz display and 19px on a 60Hz one,
+ * so "12px per frame" was red on every 60Hz machine. A starved renderer skips frames and the same smooth transition
  * shows a bigger step (measured under load: 13/14/15/17 vs cap 12). A trace
  * with a frame gap above STARVED_FRAME_MS therefore says nothing about the
  * product and is re-taken on a fresh page (up to TRACE_ATTEMPTS). Unlike a
@@ -400,6 +404,8 @@ async function traceHostHeight(
  * as-is (it fails loudly, it is never skipped).
  */
 const STARVED_FRAME_MS = 40;
+/** 12px in one 120Hz frame. A 60Hz frame may move 24px; the whole 76px collapse in one frame stays far above. */
+const MAX_PX_PER_MS = 12 / (1_000 / 120);
 const TRACE_ATTEMPTS = 6;
 
 function maxFrameGap(trace: HeightTrace): number {
@@ -449,20 +455,32 @@ function nearestSampleIndex(samples: HeightSample[], t: number): number {
 function assertHeightLadder(
   trace: HeightTrace,
   label: string,
-  maxStepCap = 12
+  maxPxPerMs = MAX_PX_PER_MS
 ): void {
   const { samples, heightTransitionEnd, opacityTransitionEnd } = trace;
   expect(samples.length, `${label}: no frames`).toBeGreaterThan(4);
   const compact = formatTrace(samples);
-  const deltas: number[] = [];
+  // How far each step overshoots what the elapsed frame time allows. Both heights are rounded, so a step may read up to 1px long.
+  // A starved gap earns no more than STARVED_FRAME_MS.
+  let worst = { over: Number.NEGATIVE_INFINITY, dh: 0, dt: 0 };
+  let maxStep = 0;
   for (let i = 1; i < samples.length; i += 1) {
-    deltas.push(samples[i]!.h - samples[i - 1]!.h);
+    const dh = Math.abs(samples[i]!.h - samples[i - 1]!.h);
+    const dt = samples[i]!.t - samples[i - 1]!.t;
+    const over = dh - 1 - maxPxPerMs * Math.min(STARVED_FRAME_MS, dt);
+    if (over > worst.over) worst = { over, dh, dt };
+    maxStep = Math.max(maxStep, dh);
   }
-  const maxStep = Math.max(0, ...deltas.map((d) => Math.abs(d)));
+  // On any display, one step is never most of the way: a short travel (14px) could otherwise pop inside one 60Hz frame's allowance.
+  const travel = Math.abs(samples[samples.length - 1]!.h - samples[0]!.h);
   expect(
     maxStep,
-    `${label}: max single-frame |Δh|=${maxStep} (cap ${maxStepCap})\n${compact}`
-  ).toBeLessThanOrEqual(maxStepCap);
+    `${label}: |Δh|=${maxStep} in one step of a ${travel}px travel\n${compact}`
+  ).toBeLessThanOrEqual(travel / 2);
+  expect(
+    worst.over,
+    `${label}: |Δh|=${worst.dh} in ${worst.dt.toFixed(1)}ms (cap ${maxPxPerMs.toFixed(2)}px/ms)\n${compact}`
+  ).toBeLessThanOrEqual(0.01);
 
   const first = samples[0]!.h;
   const last = samples[samples.length - 1]!.h;
@@ -649,6 +667,17 @@ describe("UX-R1c @utility skel CSS", () => {
     const css = await buildCss(SKEL_CANDIDATES);
     expect(css).toMatch(/\.skel\.is-settled[\s\S]{0,200}position:\s*absolute/);
     expect(css).not.toMatch(/skel-pulse/);
+  });
+
+  // `none` 으로 가는 filter 전환은 리눅스 WebKit(WPE · GTK)의 합성 스레드를 죽인다: 대화를 열 때 119번 중 14번, `blur(0)` 이면 120번 중 0번(#8126).
+  it("the blur ends at blur(0), and is-settled drops it to none with no further transition (#8126)", async () => {
+    const css = await buildCss(SKEL_CANDIDATES);
+    const ready = /\.skel\[data-ready="?true"?\] \.skel-content\s*\{([^}]+)\}/.exec(css)?.[1] ?? "";
+    expect(ready).toMatch(/[^-]filter:\s*blur\(0(?:px)?\)/);
+    // `none` 이 아닌 필터는 안의 `position: fixed` 의 기준 상자가 된다: 다 바뀐 뒤에는 걷는다.
+    const settled = /\.skel\.is-settled \.skel-content\s*\{([^}]+)\}/.exec(css)?.[1] ?? "";
+    expect(settled).toMatch(/[^-]filter:\s*none/);
+    expect(settled).toMatch(/transition:\s*none/);
   });
 
   it("is-sizing interpolates host height on the standard ladder", async () => {
@@ -979,6 +1008,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
         ).length;
         expect(opacityRuns, `events=${JSON.stringify(events)}`).toBe(1);
         expect(filterRuns, `events=${JSON.stringify(events)}`).toBe(1);
+        expect(await sidebar.locator(".skel-content").evaluate((node) => getComputedStyle(node).filter), "settled content keeps no filter").toBe("none");
         });
         if (!retry) return;
       }
@@ -1040,7 +1070,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "Drafts empty: host height steps ≤12px, monotonic, frozen after is-settled",
+    "Drafts empty: host height never pops, monotonic, frozen after is-settled",
     async () => {
       const samples = await traceCleanCadence("drafts", { width: 390, height: 800 });
       assertHeightLadder(samples, "drafts-empty");
@@ -1049,7 +1079,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "sidebar 2-channel: host height steps ≤12px, monotonic, frozen after is-settled",
+    "sidebar 2-channel: host height never pops, monotonic, frozen after is-settled",
     async () => {
       const samples = await traceCleanCadence("sidebar", { width: 390, height: 800 });
       assertHeightLadder(samples, "sidebar-2ch");
@@ -1058,7 +1088,7 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "sidebar 5-channel grow: host height steps ≤12px, monotonic, height transitionend fires",
+    "sidebar 5-channel grow: host height never pops, monotonic, height transitionend fires",
     async () => {
       const samples = await traceCleanCadence("sidebar5", { width: 390, height: 800 });
       assertHeightLadder(samples, "sidebar-5ch");
@@ -1067,12 +1097,13 @@ describe("UX-R1c runtime — React-mounted Skeleton (ready via state)", () => {
   );
 
   it.skipIf(!chromiumAvailable)(
-    "sidebar 12-channel grow: host height steps ≤12px, monotonic, height transitionend fires",
+    "sidebar 12-channel grow: host height never pops, monotonic, height transitionend fires",
     async () => {
       const samples = await traceCleanCadence("sidebar12", { width: 390, height: 800 });
       // 224px on --motion-standard ease-out peaks ~30px/frame at 120Hz.
       // Cap 64 still fails the unanimated 224 jump; 12 would fail the ladder.
-      assertHeightLadder(samples, "sidebar-12ch", 64);
+      // 64px in one 60Hz frame.
+      assertHeightLadder(samples, "sidebar-12ch", 64 / (1_000 / 60));
     },
     60_000
   );

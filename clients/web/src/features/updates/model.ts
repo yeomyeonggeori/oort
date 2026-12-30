@@ -229,6 +229,22 @@ export function restartCutLine(
 }
 
 /**
+ * 카드 머리의 한 줄(#8126): 다시 시작하면 멈추는 것. 카드의 높이가 바뀌지 않게 늘 한 줄에 드는 문장 하나다. 한 갈래면 그 이름과 수를, 섞여 있으면 수만 말한다
+ * (확인하지 못한 것이 더 있으면 「이상」). 갈래마다의 수는 설정 › 업데이트의 줄(`restartCutLine`)이 말한다.
+ */
+export function cardStopLine(
+  cut: Extract<LocalWorkVerdict, { kind: "busy" }>,
+  formatMessage: LocaleService["formatMessage"]
+): string {
+  const count = cut.panes + cut.sessions;
+  if (count === 0) return formatMessage("settings.updates.cardStopUnknown");
+  if (cut.unknown) return formatMessage("settings.updates.cardStopAtLeast", { count });
+  if (cut.sessions === 0) return formatMessage("settings.updates.cardStopTerminals", { count });
+  if (cut.panes === 0) return formatMessage("settings.updates.cardStopSessions", { count });
+  return formatMessage("settings.updates.cardStopMixed", { count });
+}
+
+/**
  * True when the profile row should carry the 「업데이트」 pill (owner 결정 2026-10-16).
  *
  * The pill stays for as long as an update exists: no dismiss, no snooze. That is
@@ -297,20 +313,53 @@ export function pillWord(state: UpdateState, formatMessage: LocaleService["forma
 }
 
 /**
- * 카드 첫 줄(#6083): 받기 전과 받는 동안은 「지금 판 → 새 판」. 지금 판을 모르면(빈 값) `null`이고, 카드는 원래 제목을 쓴다.
- * 설치를 마친 뒤의 제목은 다시 시작할지 묻는 말이라 그대로 둔다.
+ * 피드가 바뀐 점마다 고를 수 있는 그림의 이름(#8126, `oort_notes.icons`). Lucide의 이름 그대로다. 피드는 밖에서 오는 글이라 여기 있는 이름만 받는다.
+ * 이름을 빼면 이미 올린 소식의 그림이 기본 그림으로 돌아간다.
  */
-export function cardVersionLine(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string | null {
-  if (state.kind !== "available" && state.kind !== "installing") return null;
-  const from = state.update.currentVersion.trim();
-  if (from === "") return null;
-  return formatMessage("settings.updates.cardTransition", { from, to: state.update.version });
-}
+export const CARD_CHANGE_ICONS = [
+  "bell",
+  "bot",
+  "calendar",
+  "flag",
+  "folder",
+  "git-branch",
+  "globe",
+  "hash",
+  "headphones",
+  "image",
+  "inbox",
+  "key-round",
+  "languages",
+  "list-checks",
+  "lock",
+  "message-square",
+  "mic",
+  "monitor",
+  "palette",
+  "paperclip",
+  "pencil",
+  "plug",
+  "qr-code",
+  "search",
+  "settings",
+  "shield-check",
+  "smartphone",
+  "smile",
+  "square-terminal",
+  "user-plus",
+  "users",
+  "zap",
+] as const;
+export type CardChangeIcon = (typeof CARD_CHANGE_ICONS)[number];
+const KNOWN_ICONS: ReadonlySet<unknown> = new Set(CARD_CHANGE_ICONS);
+const isKnownIcon = (value: unknown): value is CardChangeIcon => KNOWN_ICONS.has(value);
 
 export interface CardChange {
   id: string | number;
   kind: ReleaseNoteItemKind;
   text: string;
+  /** 이 줄의 그림. `null`이면 갈래의 기본 그림(새로 생긴 것은 반짝임, 고친 것은 체크)이다. */
+  icon: CardChangeIcon | null;
 }
 
 function feedLines(value: unknown): string[] | null {
@@ -333,17 +382,25 @@ function feedChanges(value: unknown, locale: string): CardChange[] {
   const en = "en" in value ? feedLines(value.en) : undefined;
   if (ko === null || en === null) return [];
   const lines = locale === "ko-KR" ? ko ?? en : en;
-  return (lines ?? []).map((text, id) => ({ id, kind: "new", text }));
+  // 그림은 꾸밈이다: 칸이 없거나 틀렸어도 글은 그대로 두고 그 줄만 기본 그림으로 선다.
+  const icons: readonly unknown[] = "icons" in value && Array.isArray(value.icons) ? value.icons : [];
+  return (lines ?? []).map((text, id) => {
+    const icon = icons[id];
+    return { id, kind: "new", text, icon: isKnownIcon(icon) ? icon : null };
+  });
 }
 
-/** Only a missing feed field falls back to the bundle for the exact offered version. */
+/**
+ * Only a missing feed field falls back to the bundle for the exact offered version.
+ * 다 받은 뒤에도 같은 줄을 돌려준다(#8126): 카드가 받는 중부터 다시 시작까지 같은 높이로 선다.
+ */
 export function cardChanges(
   notes: readonly ReleaseNote[],
   state: UpdateState,
   locale: string,
   formatMessage: LocaleService["formatMessage"],
 ): readonly CardChange[] {
-  if (state.kind !== "available" && state.kind !== "installing") return [];
+  if (state.kind !== "available" && state.kind !== "installing" && state.kind !== "installed") return [];
   if (state.update.oortNotes !== undefined) return feedChanges(state.update.oortNotes, locale);
   const note = findReleaseNote(notes, state.update.version);
   if (!note) return [];
@@ -351,12 +408,13 @@ export function cardChanges(
     id: item.id,
     kind: itemKind(item),
     text: formatMessage(item.title),
+    icon: null,
   }));
 }
 
 export const RAIL_CARD_GAP = 8;
 const RAIL_CARD_SIDE_OFFSET = 8;
-/** 카드 폭(`w-pane-picker`)보다 넉넉한 값: 카드가 닿을 수 있는 가로 끝. */
+/** 카드 폭(접은 메뉴 272)보다 넉넉한 값: 카드가 닿을 수 있는 가로 끝. */
 const RAIL_CARD_REACH = 360;
 
 /**

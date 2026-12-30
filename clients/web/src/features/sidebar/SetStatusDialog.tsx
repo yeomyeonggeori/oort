@@ -53,7 +53,7 @@ import {
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
-import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
+import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 import {
   statusDraftKey,
   takeEntryDraft,

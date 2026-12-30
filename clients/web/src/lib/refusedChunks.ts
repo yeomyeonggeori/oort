@@ -1,3 +1,5 @@
+import { flushBeforeRelaunch } from "@/features/updates/relaunchFlush";
+
 // 거절된 묶음을 새 문서에서 다시 받는 한 길 (#8029, #4915).
 //
 // 브라우저는 실패한 `import()`를 문서가 살아 있는 동안 기억하므로 다시 받으려면 새 문서가 필요하다. WebKit(사파리 · 아이폰 홈 화면
@@ -33,6 +35,8 @@ export async function reloadForRefusedChunks(): Promise<boolean> {
     return false;
   }
   await Promise.allSettled([...refused].map(async (href) => (await fetch(href, { cache: "reload" })).arrayBuffer()));
+  // 스레드 입력창은 쓰던 답글을 메모리에만 들고 있다. 앱이 스스로 다시 시작할 때와 같은 신호로 지금 적어 두게 한다.
+  flushBeforeRelaunch();
   window.location.reload();
   return true;
 }

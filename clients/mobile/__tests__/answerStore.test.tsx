@@ -12,7 +12,7 @@ import {channelDraftKey, saveDraft} from '../src/features/conversation/drafts';
 import {SessionProvider, useAuthGate, useSession} from '../src/session/useSession';
 import {__setNonSecretStore, nonSecretStore, NON_SECRET_KEYS, rewriteNonSecretStore} from '../src/storage/kv';
 import {createMobileRememberedLogin} from '../src/storage/rememberedLogin';
-import {__resetSessionStore, keychainSettled, sessionPort} from '../src/storage/secureSession';
+import {__resetSessionStore, accountPort, goToSlot, keychainSettled, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
 // =============================================================================
@@ -218,7 +218,22 @@ describe('기기의 작은 저장소도 세션이 끝나면 지운 값을 파일
     expect(kept.file()).not.toContain(member.displayName);
   });
 
-  it('만료된 사람 뒤에 다른 사람이 들어오면, 앞 사람의 글과 이름이 파일에 남지 않는다', () => {
+  it('보고 있지 않은 계정의 로그인이 끝나도, 그 사람의 이름은 파일에 남지 않는다 (#4289)', async () => {
+    const kept = appendingStore();
+    __setNonSecretStore(kept);
+    sessionPort.applyLogin(LOGIN_BODY);
+    await keychainSettled();
+    goToSlot(2);
+    const other = {...member, id: '44444444-4444-4444-8444-444444444444', workspaceId: '55555555-5555-4555-8555-555555555555', displayName: '이서연'};
+    sessionPort.applyLogin({...LOGIN_BODY, member: other});
+    await keychainSettled();
+    expect(kept.file()).toContain(member.displayName);
+    accountPort(1).clearSession();
+    expect(kept.file()).toContain('이서연');
+    expect(kept.file()).not.toContain(member.displayName);
+  });
+
+  it('만료된 사람 뒤에 다른 사람이 들어오면, 앞 사람의 글과 이름이 파일에 남지 않는다', async () => {
     const kept = appendingStore();
     __setNonSecretStore(kept);
     sessionPort.applyLogin(LOGIN_BODY);
@@ -231,9 +246,15 @@ describe('기기의 작은 저장소도 세션이 끝나면 지운 값을 파일
         <SessionProvider member={next as never}>{null}</SessionProvider>
       </QueryClientProvider>,
     );
+    // 새 사람의 이름은 그 사람의 비밀을 적은 뒤에 적힌다. 앞 사람의 것은 그 전에 이미 없다.
+    const gone = () => {
+      expect(kept.file()).not.toContain('쓰다 만 글');
+      expect(kept.file()).not.toContain(member.displayName);
+    };
+    gone();
+    await act(async () => keychainSettled());
     expect(kept.file()).toContain('이서연');
-    expect(kept.file()).not.toContain('쓰다 만 글');
-    expect(kept.file()).not.toContain(member.displayName);
+    gone();
   });
 });
 

@@ -120,6 +120,7 @@ export default function WorkItemsScreen({active, onOpenItem}: {
     body = (
       <EmptyState
         headline={formatMessage('workItems.empty.mine')}
+        gutter={FEED_ROW.padX}
         refreshControl={refreshControl}
         scrollProps={scrollProps}
         testID="work-items-empty"

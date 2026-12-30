@@ -306,7 +306,7 @@ const mmkvStore = (
   jest.requireMock('react-native-mmkv') as {__store: Map<string, string>}
 ).__store;
 
-/** RNTL 기본값(`config.asyncUtilTimeout` = 1000). 붙잡아 둔 Promise 위에만
+/** RNTL의 원래 기본값(1초)을 유지한다. 붙잡아 둔 Promise 위에만
  *  존재하는 상태(로딩, 보내는 중)에 쓴다. 이 예산을 전역으로 올리면 그 상태가
  *  지나간 뒤에야 단정이 돌아가 빨강이 된다 — pr-ci.yml #1268 실측. */
 const TRANSIENT_TIMEOUT_MS = 1_000;
@@ -607,10 +607,18 @@ describe('결정의 세 갈래', () => {
 // 잠근다.
 
 describe('RED PROOF ③: 서버가 가역이라고 말하지 않았으면 가역이라고 말하지 않는다', () => {
-  it('필드가 없으면 「되돌릴 수 없음」 — absent는 unknown이지 reversible이 아니다', async () => {
-    // 계약: dto.rs:2210-2212 "A client must treat an absent isReversible as
-    // unknown, never as reversible." v0의 유일한 툴은 비가역인 것이 선정 사유다.
+  it('필드가 없으면 되돌릴 수 있는지에 대해 아무 말도 하지 않는다 (#8126)', async () => {
+    // 계약: "A client must treat an absent isReversible as unknown, never as reversible." 모르는 것은 모르는 대로 둔다:
+    // 모든 줄에 같은 경고가 서면 아무것도 가려 주지 않는다(agent-request-loop.md §7).
     installFetch();
+    expect(await openPendingRow()).not.toHaveTextContent(/되돌릴 수/);
+  });
+
+  it('서버가 되돌릴 수 없다고 말한 행에는 그 말이 선다', async () => {
+    installFetch({
+      approvals: status =>
+        jsonResponse(200, {approvals: status === 'pending' ? [wireApproval({isReversible: false})] : []}),
+    });
     const row = await openPendingRow();
     expect(row).toHaveTextContent(/되돌릴 수 없음/);
 
@@ -699,7 +707,6 @@ describe('두 서버의 표기를 모두 읽는다', () => {
     });
     const row = await openPendingRow();
     expect(row).toHaveTextContent(/작업 세션 종료 승인을 요청했어요/);
-    expect(row).toHaveTextContent(/되돌릴 수 없음/);
     expect(within(row).getByLabelText('승인')).toBeTruthy();
   });
 });
@@ -998,8 +1005,8 @@ describe('RED PROOF ②: pending 아닌 항목에는 결정 컨트롤이 없다'
     });
     const pending = await openPendingRow();
     const settled = screen.getByTestId(`feed-row-approval:${SETTLED}`);
-    // 도구 승인은 결정 뒤 실행이 이어져요(요청 고리 §2.2). 결정 결과(승인함)가 실행 상태보다 먼저 서며 결정 컨트롤은 없어요.
-    expect(settled).toHaveTextContent(/승인함 · 실행 중/);
+    // 실행 소식이 없으니 「승인함」까지만 말하고(#8126), 결정 컨트롤은 없어요.
+    expect(settled).toHaveTextContent(/승인함 · 작업 세션 종료/);
     // **test id가 아니라 라벨로 묻는다.** id는 `approvalId`에서 나오므로, 게이트가
     // 사라져 컨트롤이 id 없이 그려지면 id로 묻는 단언은 그것을 못 보고 초록으로
     // 남는다 (이 파일을 쓰면서 실제로 그 구멍에 한 번 빠졌다). 사람이 보는 것은

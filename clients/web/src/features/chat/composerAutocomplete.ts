@@ -13,6 +13,7 @@ import type {
 import { mentionAnnotation } from "@momo/core/features/ai/aiMention";
 import { nameMatchTier } from "@momo/core/features/channels/nameSearch";
 import { compareChannelNames } from "@momo/core/features/channels/nameCollation";
+import type { Directory } from "@momo/core/features/workspace/directory";
 import { aliasHint, preferredMentionName } from "@momo/core/features/routing/helperAliases";
 import { MENTION_CANDIDATE_LIMIT, matchMentionMembers } from "@momo/core/features/routing/mentionCandidates";
 import { slashCandidates } from "@momo/core/features/commands/slash";
@@ -398,10 +399,12 @@ export function memberCandidates(
   members: RosterMember[],
   query: string,
   limit = COMPOSER_CANDIDATE_LIMIT,
-  viewerHumanId?: string | null
+  viewerHumanId?: string | null,
+  /** 전체 명부. 있으면 데려온 비서의 줄이 주인의 이름을 말한다: 주인은 이 대화에 없을 수 있어 `members`로는 못 찾는다. */
+  directory?: Directory
 ): ComposerCandidate[] {
   return matchMembers(members, query, limit).map((member) => {
-    const note = mentionAnnotation(formatMessage, member, viewerHumanId);
+    const note = mentionAnnotation(formatMessage, member, viewerHumanId, directory);
     // 별칭이 있는 멤버(도우미)는 별칭으로 넣는다. 넣는 이름은 멘션 문법이 다시 읽을 수
     // 있는 ASCII 별칭뿐이고(`@오르`를 쳐도 `@oort`), 없으면 핸들이다. 별칭이 없는 서버에서는
     // 아래 세 칸이 #1930 이전과 한 글자도 다르지 않다.

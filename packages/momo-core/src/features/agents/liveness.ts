@@ -51,18 +51,16 @@ const MEANING: Readonly<Record<AgentLivenessState, string>> = {
   inactive: "이 에이전트의 연결이 꺼져 있어요.",
 };
 
-const MEANING_KEYS: Readonly<Record<AgentLivenessState, PlainMessageKey>> = {
-  responsive: "directory.liveness.meaningResponsive",
-  alive_idle: "directory.liveness.meaningAliveIdle",
-  work_waiting: "directory.liveness.meaningWorkWaiting",
-  woken_not_collected: "directory.liveness.meaningWokenNotCollected",
-  quiet: "directory.liveness.meaningQuiet",
-  unresponsive: "directory.liveness.meaningUnresponsive",
-  error: "directory.liveness.meaningError",
-  inactive: "directory.liveness.meaningInactive",
-};
+type KeyEnd<S extends string> = S extends `${infer Head}_${infer Rest}` ? `${Capitalize<Head>}${KeyEnd<Rest>}` : Capitalize<S>;
 
-function localizedSpan(
+/**
+ * 짧은 낱말과 뜻의 사전 열쇠 끝: `woken_not_collected` → `WokenNotCollected`. 열쇠를 상태마다 두 벌 적으면 로그인 화면이 기다리는 첫
+ * 묶음이 그만큼 커진다. 사전에 없는 열쇠가 되면 형 검사가 막는다.
+ */
+const keyEnd = (state: AgentLivenessState) =>
+  state.replace(/(^|_)(.)/g, (_all, _bar, letter: string) => letter.toUpperCase()) as KeyEnd<AgentLivenessState>;
+
+export function localizedSpan(
   sinceMs: number | undefined,
   nowMs: number,
   formatMessage: FormatMessage
@@ -81,7 +79,8 @@ function localizedSpan(
 }
 
 /**
- * 한 상태의 라벨.
+ * 한 상태의 라벨. 서버가 `wake`를 줬으면 「깨어 있으면 바로 · 조용함 · 연결 끊김」이 먼저다(사전 없이 부르는 것은 시험뿐이고, 그때는
+ * 아래 여덟만 말한다).
  *
  *   responsive           응답함 n분 전
  *   alive_idle           살아 있음 · 대기 중
@@ -93,7 +92,7 @@ function localizedSpan(
  *   inactive             연결이 꺼져 있어요
  */
 export function livenessView(
-  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs">,
+  liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs" | "wake">,
   nowMs: number,
   formatMessage?: FormatMessage
 ): LivenessView {
@@ -101,40 +100,49 @@ export function livenessView(
     const span = localizedSpan(liveness.lastSignalAtMs, nowMs, formatMessage);
     const base = (
       text: string,
-      shortKey: PlainMessageKey,
-      tone: LivenessTone
+      tone: LivenessTone,
+      shortKey: PlainMessageKey = `directory.liveness.short${keyEnd(liveness.state)}`,
+      meaningKey: PlainMessageKey = `directory.liveness.meaning${keyEnd(liveness.state)}`
     ): LivenessView => ({
       state: liveness.state,
       text,
       short: formatMessage(shortKey),
       tone,
-      meaning: formatMessage(MEANING_KEYS[liveness.state]),
+      meaning: formatMessage(meaningKey),
     });
+    if (liveness.wake) {
+      // 부를 때만 오는 비서(ADR-0162 증보 22 WK9). 서버는 비서가 잠들었는지, 훅을 지웠는지, 묻는 창이 떠 있는지 모르므로 그렇게 말하지
+      // 않는다. 사전의 열쇠는 서버의 낱말 그대로이고, 끊긴 것이 신호가 멈춘 것보다 먼저다.
+      const { by, state, stopped } = liveness.wake;
+      const word = `directory.wakeWord.${state}` as const;
+      return base(
+        formatMessage(word),
+        "neutral",
+        word,
+        stopped && state !== "ended" ? "directory.signal.stopped" : `directory.${by}.${state}`
+      );
+    }
     switch (liveness.state) {
       case "responsive":
         return base(
           span === undefined
             ? formatMessage("directory.liveness.responsiveNow")
             : formatMessage("directory.liveness.responsiveAgo", { span }),
-          "directory.liveness.shortResponsive",
           "ok"
         );
       case "alive_idle":
         return base(
           formatMessage("directory.liveness.aliveIdle"),
-          "directory.liveness.shortAliveIdle",
           "neutral"
         );
       case "work_waiting":
         return base(
           formatMessage("directory.liveness.workWaiting"),
-          "directory.liveness.shortWorkWaiting",
           "warn"
         );
       case "woken_not_collected":
         return base(
           formatMessage("directory.liveness.wokenNotCollected"),
-          "directory.liveness.shortWokenNotCollected",
           "warn"
         );
       case "unresponsive":
@@ -142,7 +150,6 @@ export function livenessView(
           span === undefined
             ? formatMessage("directory.liveness.unresponsive")
             : formatMessage("directory.liveness.unresponsiveFor", { span }),
-          "directory.liveness.shortUnresponsive",
           "warn"
         );
       case "quiet":
@@ -150,19 +157,16 @@ export function livenessView(
           span === undefined
             ? formatMessage("directory.liveness.quiet")
             : formatMessage("directory.liveness.quietAgo", { span }),
-          "directory.liveness.shortQuiet",
           "neutral"
         );
       case "error":
         return base(
           formatMessage("directory.liveness.error"),
-          "directory.liveness.shortError",
           "warn"
         );
       case "inactive":
         return base(
           formatMessage("directory.liveness.inactive"),
-          "directory.liveness.shortInactive",
           "neutral"
         );
     }

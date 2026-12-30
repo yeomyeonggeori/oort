@@ -186,7 +186,7 @@ const onboardingNotice = (bundles: string[]) => ({
   via: "onboarding",
 });
 
-describe("키가 없으면 「나중에」로 넘어가고 도우미는 꺼진 채다", () => {
+describe("키가 없으면 「나중에」로 넘어가고 팀 AI는 꺼진 채다", () => {
   it("운영자가 키를 아직 안 넣었다: 키 폼과 「나중에」, 누르면 쓰기 0회로 넘어간다", async () => {
     const { onSkip } = stage();
     await settle();
@@ -216,7 +216,7 @@ describe("키가 없으면 「나중에」로 넘어가고 도우미는 꺼진 �
 });
 
 describe("키 넣기와 연결 확인", () => {
-  it("저장한 키의 연결 확인이 실패하면 사유를 말하고 도우미를 켜지 않는다. 키 값은 화면에 남지 않는다", async () => {
+  it("저장한 키의 연결 확인이 실패하면 사유를 말하고 팀 AI를 켜지 않는다. 키 값은 화면에 남지 않는다", async () => {
     testLink.mockResolvedValue({ ...PROBE_OK, ok: false, reason: "provider_auth_failed" });
     stage();
     await settle();
@@ -256,9 +256,9 @@ describe("이름과 역할 고르기", () => {
     return handlers;
   }
 
-  it("이름 기본값은 「oort 도우미」이고, 일곱 묶음이 모두 켜져 있고 chat_read는 잠겨 있다. 고지 줄이 선다", async () => {
+  it("이름 기본값은 「코메토」이고, 일곱 묶음이 모두 켜져 있고 chat_read는 잠겨 있다. 고지 줄이 선다", async () => {
     await toSetup();
-    expect((q("onboarding-team-ai-name") as HTMLInputElement).value).toBe("oort 도우미");
+    expect((q("onboarding-team-ai-name") as HTMLInputElement).value).toBe("코메토");
     const ids = ["chat_read", "workspace_admin", "invite_access", "long_research", "files", "memory", "code"];
     for (const id of ids) {
       const toggle = q(`onboarding-team-ai-role-${id}`) as HTMLButtonElement;
@@ -267,13 +267,32 @@ describe("이름과 역할 고르기", () => {
       expect(toggle.disabled, id).toBe(id === "chat_read");
     }
     expect(q("onboarding-team-ai-notice")?.textContent).toBe(
-      "파일과 기억을 켜면 도우미가 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
+      "파일과 기억을 켜면 코메토가 읽은 첨부 파일과 찾은 팀 기억의 내용이 팀 키를 발급한 AI 회사에 전달돼요."
     );
     await click("onboarding-team-ai-role-memory");
-    expect(q("onboarding-team-ai-notice")?.textContent).toContain("파일을 켜면 도우미가 읽은 첨부 파일");
+    expect(q("onboarding-team-ai-notice")?.textContent).toContain("파일을 켜면 코메토가 읽은 첨부 파일");
     await click("onboarding-team-ai-role-files");
     expect(q("onboarding-team-ai-notice")).toBeNull();
     expect(writesSoFar()).toBe(1);
+  });
+
+  it("영어 화면의 처음 이름은 「Cometto」이고, 그 이름으로 켠다 (#8097)", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    fetchLink.mockResolvedValue(SAVED_LINK);
+    // 제공자가 없으면 영어 사전이다(`koreanLocaleForTest` 머리말).
+    act(() => {
+      root?.render(createElement(QueryClientProvider, { client }, createElement(TeamAiStage, { workspaceId: WS, onSkip: vi.fn(), onComplete: vi.fn() })));
+    });
+    await settle();
+    expect((q("onboarding-team-ai-name") as HTMLInputElement).value).toBe("Cometto");
+    expect(q("onboarding-team-ai-enable")?.textContent).toBe("Turn Cometto on");
+    await click("onboarding-team-ai-enable");
+    expect(calls.log).toContain(`rename:${HELPER}:Cometto`);
+    expect(q("onboarding-team-ai-title")?.textContent).toBe("Cometto is on.");
+    expect(document.body.textContent).not.toMatch(/\bhelper\b/i);
   });
 
   it("끈 묶음과 새 이름은 켜는 순서대로 한 번씩 쓰이고, 결과 줄이 새 부름 이름을 보인다", async () => {
@@ -297,6 +316,8 @@ describe("이름과 역할 고르기", () => {
     // #5040: 파일을 껐으니 보인 고지 줄은 기억 하나다. 기록은 켜는 요청에 실린다.
     expect(setSwitch.mock.calls).toEqual([[WS, true, onboardingNotice(["memory"])]]);
     expect(view()).toBe("done");
+    // 켠 뒤의 말은 방금 지은 이름으로 부른다(#8097).
+    expect(q("onboarding-team-ai-title")?.textContent).toBe("비서봇을 켰어요.");
     expect(q("onboarding-team-ai-aliases")?.textContent).toBe("부르는 이름: @oort · @오르트 · @claude · @비서봇");
     expect(q("onboarding-team-ai-rename-failed")).toBeNull();
     await click("onboarding-team-ai-continue");
@@ -331,12 +352,14 @@ describe("이름과 역할 고르기", () => {
     await click("onboarding-team-ai-enable");
     expect(view()).toBe("done");
     expect(setSwitch).toHaveBeenCalledTimes(1);
+    // 이름 바꾸기가 거절됐으니 아직 처음 이름이다.
+    expect(q("onboarding-team-ai-title")?.textContent).toBe("코메토를 켰어요.");
     const banner = q("onboarding-team-ai-rename-failed")?.textContent ?? "";
     expect(banner).toContain("다른 멤버가 쓰고 있거나 비슷해 보이는 이름이에요.");
     expect(banner).toContain("설정 › AI에서 다시 바꿔 보세요.");
   });
 
-  it("역할 저장이 실패하면 도우미를 켜지 않고, 다시 누르면 끝난 단계는 건너뛴다", async () => {
+  it("역할 저장이 실패하면 팀 AI를 켜지 않고, 다시 누르면 끝난 단계는 건너뛴다", async () => {
     patchRoles.mockRejectedValueOnce(new ApiError(503, "down"));
     await toSetup();
     await click("onboarding-team-ai-role-memory");
@@ -344,7 +367,7 @@ describe("이름과 역할 고르기", () => {
     expect(view()).toBe("setup");
     expect(q("onboarding-team-ai-error")?.textContent).toContain("할 일을 바꾸지 못했어요.");
     expect(setSwitch).not.toHaveBeenCalled();
-    expect(q("onboarding-team-ai-title")?.textContent).toBe("도우미를 켜지 못했어요.");
+    expect(q("onboarding-team-ai-title")?.textContent).toBe("코메토를 켜지 못했어요.");
     await click("onboarding-team-ai-enable");
     expect(view()).toBe("done");
     expect(putDefaultAi).toHaveBeenCalledTimes(1);

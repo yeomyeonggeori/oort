@@ -123,7 +123,7 @@ export async function pickPhoto(): Promise<AttachmentPickerOutcome> {
  * 하라고 하면 같은 실패가 반복된다(design-review High-1). 첫 요청은 시스템 알림이 서고, 거부한 뒤에는
  * 묻지 않고 거부로 답한다.
  *
- * 사진만 찍는다(`mediaTypes: ['images']`) — 동영상 모드는 마이크를 쓰고, 앱은 마이크를 요청하지 않는다
+ * 사진만 찍는다(`mediaTypes: ['images']`) — 동영상 모드는 마이크를 쓰는데, 이 앱의 마이크는 받아쓰기만 쓴다
  * (`Info.plist` · `projectShape.test.ts`). 카메라가 열리지 못하면 `camera-unavailable` — 올린 적이 없으니
  * 「업로드 실패」(`unavailable`)가 아니라 카메라가 안 열렸다고 말한다.
  *

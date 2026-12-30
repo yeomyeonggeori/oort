@@ -10,20 +10,6 @@ fn main() {
     if std::env::var("MOMO_CHANNEL_BUILD").ok().as_deref() == Some("1") {
         println!("cargo:rustc-cfg=momo_channel_build");
     }
-    // Assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j):
-    // compile-time default OFF until live tools/call 401 + /v1/mcp/me verification.
-    // Mirrors `clients/web/src/lib/env.ts` (`VITE_MOMO_CLAUDE_MCP_ASSIST`).
-    println!("cargo:rerun-if-env-changed=VITE_MOMO_CLAUDE_MCP_ASSIST");
-    println!("cargo:rustc-check-cfg=cfg(momo_claude_mcp_assist)");
-    if matches!(
-        std::env::var("VITE_MOMO_CLAUDE_MCP_ASSIST")
-            .ok()
-            .as_deref()
-            .map(str::trim),
-        Some("1" | "true")
-    ) {
-        println!("cargo:rustc-cfg=momo_claude_mcp_assist");
-    }
     // Declaring the app's commands turns on Tauri's ACL for app commands
     // (#2772): from here on a command runs only if a capability grants it to
     // the calling window and origin. Every existing command is granted to the
@@ -128,6 +114,7 @@ const APP_COMMANDS: &[&str] = &[
     "pty_resize",
     "pty_kill",
     "pty_ack",
+    "pty_in_front",
     // Local git reads (ADR-0190 D3-c, #2855). Granted only by
     // capabilities/git-read.json.
     "workbench_git_read",
@@ -144,15 +131,18 @@ const APP_COMMANDS: &[&str] = &[
     "agent_port_disconnect",
     // One-time cleanup of what the old app registered (#3567, ADR-0198 증보 1 D2 4).
     "agent_port_retire_legacy",
-    // Assisted Claude Code personal MCP install (#7459, ADR-0190 D3-j / D3-k).
-    // Granted only by capabilities/dev-mcp-install.json (local main, macOS only).
-    "dev_mcp_install_preview",
-    "dev_mcp_install_prepare",
-    "dev_mcp_install_stage_credential",
-    "dev_mcp_install_clear_staged",
-    "dev_mcp_install_execute",
-    "dev_mcp_install_status",
-    "dev_mcp_install_disconnect",
+    // Attaching a repository to a project (#8080, ADR-0190 D3-l to D3-q).
+    // Granted only by capabilities/repo-attach.json (local main, macOS only).
+    "repo_attach_list",
+    "repo_attach_prepare",
+    "repo_attach_hold",
+    "repo_attach_run",
+    "repo_attach_detach",
+    "repo_attach_stop",
+    "repo_attach_forget",
+    "repo_attach_codex_placed",
+    "repo_attach_leftovers",
+    "repo_attach_ended",
     // Account profile folders (ADR-0191 D1, ADR-0190 D3-f, #2878). Granted
     // only by capabilities/harness-profile.json.
     "harness_profile_list",

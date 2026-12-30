@@ -27,6 +27,7 @@
 //   EXPRESSION_JITTER_CAPTURE=<폴더>            오프라인 흔들림 장면에서 대화 목록을 찍는다(온라인 · 오프라인 1초 · 돌아온 뒤)
 //   EXPRESSION_JITTER_ONLY=connection           연결 끊김 → 돌아옴 장면(창 기준, 1280 · 900 · 390)만 돈다
 //   EXPRESSION_JITTER_ONLY=bottom               맨 아래 장면(1~10, 등록 · 숨김 포함)만 돈다
+//   EXPRESSION_JITTER_SLOW=<배수>               대화를 연 뒤 그만큼 늦춘 기계로 잰다(기본 1, `slow-page.mjs`)
 //   EXPRESSION_JITTER_REPEAT=<N>                맨 아래 장면을 새 창으로 N번 되풀이한다(기본 1, 단정은 회차마다 같다 — #5638)
 // 머리 출력: 엔진마다 `CSS.supports('overflow-anchor','auto')`와 타임라인 스크롤러의 계산값을 찍는다(#5638, `engine-anchor.mjs`).
 
@@ -35,7 +36,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 import { printEngineAnchorHeader, scrollerOverflowAnchor } from "./engine-anchor.mjs";
+import { keepBrowser, outcome } from "./browser-keeper.mjs";
 import { startGuardedPreview } from "./preview-guard.mjs";
+import { installSlowPage, slowDown } from "./slow-page.mjs";
 import { nothingRan, positiveIntEnv } from "./still-measure.mjs";
 import {
   ANCHOR_TEXT,
@@ -70,6 +73,7 @@ const connectionViewports = [
 const onlyScene = process.env.EXPRESSION_JITTER_ONLY || null;
 // 1 이상의 정수가 아니면 시작 전에 실패한다(#5644 검수 M1: `abc` 가 NaN 이 되어 장면 0번 · PASS 였다).
 const bottomRepeat = positiveIntEnv("EXPRESSION_JITTER_REPEAT", 1);
+const slowTimes = positiveIntEnv("EXPRESSION_JITTER_SLOW", 1);
 const imageDelayMs = Number(process.env.EXPRESSION_JITTER_IMAGE_DELAY_MS || 250);
 if (engineNames.length === 0) throw new Error("EXPRESSION_JITTER_ENGINES 가 비었다");
 const distOverride = process.env.EXPRESSION_JITTER_DIST || null;
@@ -91,7 +95,11 @@ async function captureWindow(page, engine, name) {
 
 // 가짜 서버 · 대화 픽스처는 `timeline-fake-backend.mjs`(#5641 장면표 게이트와 공용)에 있다. 이 게이트는 그 기본값을 쓴다.
 const installBackend = (context) => installSharedBackend(context, { port, imageDelayMs });
-const openDm = (page, backend) => openSharedDm(page, backend, origin);
+const openDm = async (page, backend) => {
+  if (slowTimes > 1) await page.addInitScript(installSlowPage);
+  await openSharedDm(page, backend, origin);
+  if (slowTimes > 1) await slowDown(page, slowTimes);
+};
 
 // ---------------------------------------------------------------------------------------------- 계측
 
@@ -425,18 +433,23 @@ async function runConnectionScene(browser, engine, vp) {
     const raw = await stopWindow(page);
     results.push({ summary: summarize(label, raw, { width: vp.width }), raw });
   };
+  // 첫 번째는 돌아온 뒤 허들 상태를 읽지 못해 머리 아래에 띠가 서고(목록의 위 가장자리가 내려간다), 두 번째는 읽혀서 진다. 오프라인 띠가 걷힌 뒤로(#8126)
+  // 이 읽기를 정해 두지 않으면 위 가장자리는 읽기가 때마침 끊긴 엔진에서만 움직였다.
+  const huddleBanner = page.getByTestId("huddle-error");
   const flap = async (tag) => {
     for (let i = 0; i < 2; i += 1) {
+      const stands = i === 0;
+      backend.huddles(stands ? "abort" : "ok");
       if (i === 0) await captureWindow(page, engine, `${tag}-${vp.width}-1-online`);
       await context.setOffline(true);
       await wait(1_500);
       if (i === 0) await captureWindow(page, engine, `${tag}-${vp.width}-2-offline`);
       await context.setOffline(false);
+      await huddleBanner.waitFor({ state: stands ? "attached" : "detached", timeout: 10_000 }).catch(() => {}); // 오지 않으면 `judge` 가 「장면을 못 만들었다」로 잡는다
       await wait(2_500);
       if (i === 0) await captureWindow(page, engine, `${tag}-${vp.width}-3-back`);
     }
   };
-  // 위 읽기를 먼저 잰다: 한 번 흔든 뒤에는 허들 상태가 「불러오지 못했습니다」 배너로 남아(검수 O2) 위 가장자리가 더 움직이지 않을 수 있다.
   await placeAnchor(page);
   await wait(1_500);
   await record(`C2 위 읽기: 연결 끊김 → 돌아옴 ×2 (창 기준, ${vp.width})`, () => flap("C2"), { anchorText: ANCHOR_TEXT });
@@ -453,7 +466,9 @@ async function runAnchorScene(browser, engine) {
   const page = await context.newPage();
   await installProbe(page);
   await openDm(page, backend);
-  await placeAnchor(page);
+  // 바뀔 줄 둘(15 · 17번)은 보던 줄(30번)보다 850 · 620px 위다. 둘 다 화면 위 밖이면서 가상 목록이 미리 그려 두는 520px 안이어야 한다. 보통 자리(0.55)에서는 A1의
+  // 오프라인 뒤에 머리 아래 띠(103px)가 서면 15번이 518px 위라 1px 차이로 떨어져 나갔다(#8126).
+  await placeAnchor(page, 0.7);
   await wait(1_500);
   const results = [];
   const record = async (label, body, { expect = BASE_IMAGES, settle = 1_200, extra = {} } = {}) => {
@@ -618,8 +633,8 @@ function judge(all) {
       if (summary.label.startsWith("C2") && (summary.anchorScreenSpread === null || summary.anchorScreenSpread > 1)) {
         failures.push(`${where}: 위를 읽던 줄이 창에서 ${summary.anchorScreenSpread}px 움직였다 ${JSON.stringify(summary.anchorScreenRange)}`);
       }
-      // 장면이 실제로 만들어졌는가: 위를 읽는 동안 목록 상자의 위 가장자리가 한 번은 움직였어야 한다(배너 · 띠가 섰다).
-      if (summary.label.startsWith("C2") && summary.scrollerTops.length < 2) {
+      // 장면이 실제로 만들어졌는가: 목록 상자의 위 가장자리가 한 번은 움직였어야 한다(머리 아래 띠가 섰다).
+      if (summary.scrollerTops.length < 2) {
         failures.push(`${where}: 목록의 위 가장자리가 한 번도 움직이지 않았다(장면을 못 만들었다)`);
       }
     }
@@ -665,23 +680,26 @@ async function main() {
     extraArgs: distOverride ? ["--outDir", resolve(distOverride)] : [],
   });
   const all = [];
+  const unmeasured = [];
   try {
     for (const name of engineNames) {
       const type = name === "webkit" ? webkit : name === "chromium" ? chromium : null;
       if (type === null) throw new Error(`모르는 엔진: ${name}`);
-      const browser = await type.launch({ headless: true });
+      const keeper = keepBrowser(() => type.launch({ headless: true }), `expression-jitter ${name}`);
+      const measure = async (part, scene) => all.push(...((await keeper.run(part, scene)) ?? []));
       try {
-        await printEngineAnchorHeader(browser, name);
+        await keeper.run("판", (browser) => printEngineAnchorHeader(browser, name));
         if (onlyScene !== null && onlyScene !== "connection" && onlyScene !== "bottom") throw new Error(`모르는 장면: ${onlyScene}`);
         if (onlyScene === null || onlyScene === "bottom") {
-          for (let run = 1; run <= bottomRepeat; run += 1) all.push(...(await runBottomScene(browser, name, run)));
+          for (let run = 1; run <= bottomRepeat; run += 1) await measure(`맨 아래 ${run}회`, (browser) => runBottomScene(browser, name, run));
         }
-        if (onlyScene === null) all.push(...(await runAnchorScene(browser, name)));
+        if (onlyScene === null) await measure("위 읽기", (browser) => runAnchorScene(browser, name));
         if (onlyScene === null || onlyScene === "connection") {
-          for (const vp of connectionViewports) all.push(...(await runConnectionScene(browser, name, vp)));
+          for (const vp of connectionViewports) await measure(`연결 끊김 ${vp.width}`, (browser) => runConnectionScene(browser, name, vp));
         }
+        unmeasured.push(...keeper.lost.map((part) => `${name} ${part}: 브라우저가 두 번 꺼졌다`));
       } finally {
-        await browser.close();
+        await keeper.close();
       }
     }
   } finally {
@@ -696,11 +714,9 @@ async function main() {
   if (measureOnly) return;
   const failures = judge(all);
   const empty = nothingRan(all.filter((entry) => !entry.summary.probe).length, "expression-jitter");
-  if (empty !== null) failures.push(empty);
-  if (failures.length > 0) {
-    for (const failure of failures) console.error(`FAIL ${failure}`);
-    process.exit(1);
-  }
+  if (empty !== null && unmeasured.length === 0) failures.push(empty);
+  const code = outcome("expression-jitter", { failures, unmeasured });
+  if (code !== 0) process.exit(code);
   if (onlyScene === "bottom") {
     console.log(`PASS expression-jitter (맨 아래 장면만 × ${bottomRepeat}회): ${engineNames.join("·")} — 글자 0 · 바닥 거리 ≤1px · 필 0 · 마지막 줄 창 기준 ≤1px`);
     return;

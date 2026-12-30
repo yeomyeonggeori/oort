@@ -153,7 +153,7 @@ vi.mock("@/features/hostedAgents/useInviteNotices", () => ({
   useReadInviteNotices: () => async () => undefined,
 }));
 vi.mock("./useWorkConfirmations", () => ({
-  useWorkConfirmations: () => ({ rows: [], arrivals: [], isPending: false, isError: false, refetch: () => undefined }),
+  useWorkConfirmations: () => ({ rows: [], arrivals: [], signals: [], notices: [], isPending: false, isError: false, refetch: () => undefined }),
 }));
 
 vi.mock("./workConfirmMoves", () => ({ useWorkConfirmMoves: () => ({}) }));

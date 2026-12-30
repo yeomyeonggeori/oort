@@ -21,6 +21,7 @@ import '../src/boot/coreHost';
 
 import {PageSheet, usePageSheetGone} from '../src/design/PageSheet';
 import {ThemePickerModal} from '../src/design/ThemePickerPage';
+import {QrScannerSheet} from '../src/features/deviceLink/QrScannerSheet';
 import {workspaceKeys} from '../src/features/workspace/queries';
 import {
   __peekEntryDraft,
@@ -756,33 +757,23 @@ describe('소스 훑기 — 입구를 빠뜨리지 않는다 (#4667)', () => {
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(^|[^:])\/\/.*$/gm, '$1');
 
-  /** 알림 입구가 없는 자리 — 이유가 없는 면제는 없다. */
-  const NO_ENTRANCE: Record<string, string> = {
-    'features/deviceLink/QrScannerSheet.tsx':
-      '로그인 전 연결 화면(ConnectScreen)의 카메라 — 세션이 없어 알림 탭이 들어오는 입구가 없다',
-  };
-
   it('`<Modal` 을 든 모든 소스는 알림 입구 구독을 든다 — 공용 그릇(PageSheet)과 전체 화면·팝오버 뷰어 전부', () => {
     const hosts = sources().filter(file => /<Modal\b/.test(read(file)));
     // 점검이 빈 목록을 훑고 통과하지 않는다: 지금 있는 Modal 호스트는 일곱이다.
     expect(hosts.length).toBeGreaterThanOrEqual(7);
     const offenders = hosts
       .map(rel)
-      .filter(name => !(name in NO_ENTRANCE))
       .filter(name => !/\buseDismissOnEntry\(/.test(code(path.join(SRC, name))));
     expect(offenders).toEqual([]);
   });
 
-  it('면제는 이유가 있고 지금 있는 파일이며, 그 파일은 로그인 전 화면에서만 쓰인다 — 셸 안에 들어오면 이 면제가 붉어진다', () => {
-    for (const [name, reason] of Object.entries(NO_ENTRANCE)) {
-      expect([name, fs.existsSync(path.join(SRC, name))]).toEqual([name, true]);
-      expect(reason.length).toBeGreaterThan(8);
-    }
-    const importers = sources()
-      .filter(file => /\bQrScannerSheet\b/.test(code(file)))
-      .map(rel)
-      .filter(name => !(name in NO_ENTRANCE));
-    expect(importers).toEqual(['screens/ConnectScreen.tsx']);
+  it('QR 스캐너도 방송에 닫힌다 — 로그인 전 화면만 쓰던 면제는 셸 안(「워크스페이스 추가」)에 서면서 없앴다 (#4289)', () => {
+    const onClose = jest.fn();
+    render(<QrScannerSheet onClose={onClose} onScan={jest.fn()} />);
+    act(() => {
+      dismissTemporarySurfaces();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('알림 탭의 항법은 한 문을 지난다 — `dispatch(` 는 방송을 올리는 `enter` 안에 하나뿐이고, 방송이 이동보다 앞선다', () => {

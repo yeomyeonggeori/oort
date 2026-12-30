@@ -5,19 +5,52 @@ import {Animated, Pressable, ScrollView, StyleSheet, useWindowDimensions, View} 
 import {FailureBanner, Sentence} from '../../design/atoms';
 import {ASK_SHIFT_MS, EASE_OUT} from '../../design/motion';
 import {BubblesOnly, useStyles} from '../../design/theme';
-import {ASK_LAYER, font, line, radius, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
+import {ASK_LAYER, font, homeLook, line, radius, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {EdgeFade, type EdgeFadeHandle} from '../../lib/edgeFade';
 import {DEFAULT_DURATION_MS, KEYBOARD_EASING} from '../../lib/useKeyboard';
 import type {KeyboardTravel} from '../../lib/useKeyboardHeight';
+import {RespondingDots} from '../agents/RespondingDots';
 import {RaisedBubbleContext} from '../conversation/rowContexts';
 import type {AskBook, AskDecision, AskReceipts} from './askBook';
 import type {AskPlace} from './askGeometry';
+import type {AskSay} from './askSay';
 import {QuickAskTurns, UnsentAsks} from './QuickAskTurns';
 import type {AskTurns} from './useAskTurns';
 import {useVeiled} from './useVeiled';
 
 /** 누름을 제가 받고 아무것도 하지 않는다: 읽던 글을 누른다고 층이 닫히지 않는다. */
 const claim = () => true;
+
+/**
+ * 답이 올 자리의 말풍선. 답하는 중이면 점 셋뿐이고, 서버가 더 아는 것이 있을 때만(받았어요 · 앞에 남은 수 · 하는 일 · 까닭) 그 말이 선다.
+ * 화면을 읽어 주는 기능은 점뿐일 때도 「답하는 중」을 듣는다.
+ */
+function AskState({say, waiting, after, paused}: {
+  say: AskSay;
+  waiting: boolean;
+  /** 앞에 글이 있다. */
+  after: boolean;
+  paused: boolean;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  const bare = say.dots && !say.told;
+  return (
+    <View
+      accessible
+      accessibilityLabel={[say.text, say.sub].filter(Boolean).join(', ')}
+      onStartShouldSetResponder={claim}
+      style={[styles.state, bare && styles.stateDots, after && styles.restAfter]}
+      testID={waiting ? 'quick-ask-waiting' : 'quick-ask-state'}>
+      {bare ? null : (
+        <View style={styles.stateWords}>
+          <Sentence numberOfLines={say.told ? 2 : undefined} style={styles.stateText}>{say.text}</Sentence>
+          {say.sub === null ? null : <Sentence style={styles.stateSub}>{say.sub}</Sentence>}
+        </View>
+      )}
+      {say.dots ? <RespondingDots large={bare} paused={paused} /> : null}
+    </View>
+  );
+}
 
 /** 자리가 바뀐 까닭이 자판이면 자판의 길이와 곡선으로, 아니면 말이 옮겨 가는 길이로 간다. 입력칸은 자판이 직접 밀기 때문에 함께 가려면 같아야 한다. */
 export function usePace(keyboard: KeyboardTravel): () => {duration: number; easing: (at: number) => number} {
@@ -65,6 +98,11 @@ export const AskTalk = forwardRef<AskTalkHandle, {
   unsent: readonly string[];
   onResend: (at: number) => void;
   onDiscard: (at: number) => void;
+  /** 지금 하는 일. 말이 이어지는 자리의 맨 끝에 선다. */
+  say: AskSay | null;
+  waiting: boolean;
+  /** 점을 세워 둔다(앱이 뒤에 있다). */
+  paused: boolean;
   /** 쉬는 까닭. */
   rest: string | null;
   /** 화면을 읽어 주는 기능이 층 안에서 시작할 자리. */
@@ -78,7 +116,7 @@ export const AskTalk = forwardRef<AskTalkHandle, {
   onRolling: (rolling: boolean) => void;
   onBlank: () => void;
 }>(function AskTalkView(
-  {book, data, directory, viewerMemberId, nowMs, place, room, keyboard, trouble, unsent, onResend, onDiscard, rest, spoken, receipts, deciding, heldKey, shake, calm, onDecided, onRolling, onBlank},
+  {book, data, directory, viewerMemberId, nowMs, place, room, keyboard, trouble, unsent, onResend, onDiscard, say, waiting, paused, rest, spoken, receipts, deciding, heldKey, shake, calm, onDecided, onRolling, onBlank},
   ref,
 ) {
   const styles = useStyles(buildStyles);
@@ -151,7 +189,7 @@ export const AskTalk = forwardRef<AskTalkHandle, {
   latest.current = follow;
   useEffect(() => latest.current(), [top, under]);
 
-  // 보이는 높이가 바뀌었다(자판 · 머리 알약 · 앉은 모습). 굴린 자리는 두고 상자를 옮긴다.
+  // 보이는 높이가 바뀌었다(자판 · 입력칸 줄). 굴린 자리는 두고 상자를 옮긴다.
   const pace = usePace(keyboard);
   const height = useRef(talkHeight);
   /** 자르는 창의 높이. 줄 때는 글이 다 옮겨 간 뒤에 준다: 먼저 줄이면 아래의 카드가 사라졌다가 다시 올라온다. */
@@ -262,6 +300,7 @@ export const AskTalk = forwardRef<AskTalkHandle, {
                   </RaisedBubbleContext.Provider>
                 </BubblesOnly>
               )}
+              {say === null ? null : <AskState say={say} waiting={waiting} after={turns.length > 0} paused={paused} />}
               {rest === null ? null : (
                 <View
                   ref={spoken}
@@ -302,5 +341,22 @@ const buildStyles = (color: Palette) =>
       borderRadius: radius.card,
     },
     restAfter: {marginTop: ASK_LAYER.turnGap},
+    state: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: space.sm,
+      maxWidth: ASK_LAYER.noticeMaxWidth,
+      marginHorizontal: SAFE_GUTTER,
+      paddingHorizontal: ASK_LAYER.waitPadX,
+      paddingVertical: ASK_LAYER.waitPadY,
+      borderRadius: ASK_LAYER.waitRadius,
+      backgroundColor: homeLook(color).lift,
+      boxShadow: color.elevationRest,
+    },
+    stateDots: {paddingHorizontal: ASK_LAYER.waitDotsX, paddingVertical: ASK_LAYER.waitDotsY},
+    stateWords: {flexShrink: 1},
+    stateText: {fontSize: font.label, lineHeight: line.label, fontVariant: ['tabular-nums'], color: color.text},
+    stateSub: {fontSize: font.caption, lineHeight: line.caption, color: color.textMuted},
     restText: {fontSize: font.body, lineHeight: line.body, textAlign: 'center', color: color.text},
   });

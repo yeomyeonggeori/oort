@@ -3,6 +3,167 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "hostedAgents.assistant.chatgptApp": [
+    {
+      "type": 0,
+      "value": "ChatGPT 앱"
+    }
+  ],
+  "hostedAgents.assistant.manage": [
+    {
+      "type": 0,
+      "value": "관리"
+    }
+  ],
+  "hostedAgents.assistant.ownedName": [
+    {
+      "type": 1,
+      "value": "owner"
+    },
+    {
+      "type": 0,
+      "value": "의 "
+    },
+    {
+      "type": 1,
+      "value": "assistant"
+    }
+  ],
+  "hostedAgents.dots.bring": [
+    {
+      "type": 0,
+      "value": "데려오기"
+    }
+  ],
+  "hostedAgents.dots.consentNoConnection": [
+    {
+      "type": 0,
+      "value": "oort의 AI › 외부 연결 › 개인 비서에서 닷츠를 데려온 뒤, ChatGPT에서 「연결」을 다시 눌러 주세요."
+    }
+  ],
+  "hostedAgents.dots.consentOpens": [
+    {
+      "type": 0,
+      "value": "승인하면 ChatGPT를 여는 창이 떠요. 「열기」까지 누르면 끝나요."
+    }
+  ],
+  "hostedAgents.dots.consentSignals": [
+    {
+      "type": 6,
+      "value": "others",
+      "options": {
+        "=0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "승인하면 이 워크스페이스의 신호도 켜져요. 부르면 로그인으로 붙은 앱에 알려요."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "승인하면 이 워크스페이스의 신호도 켜져요. 부르면 로그인으로 붙은 앱에 알려요. 이미 붙은 앱 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개에도 알려요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "hostedAgents.dots.consentTimeUp": [
+    {
+      "type": 0,
+      "value": "ChatGPT에서 「연결」을 다시 눌러 주세요."
+    }
+  ],
+  "hostedAgents.dots.cut": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요"
+    }
+  ],
+  "hostedAgents.dots.notYet": [
+    {
+      "type": 0,
+      "value": "아직 안 들어왔어요"
+    }
+  ],
+  "hostedAgents.dots.openChatgpt": [
+    {
+      "type": 0,
+      "value": "ChatGPT 열기"
+    }
+  ],
+  "hostedAgents.dots.pasteAgainLead": [
+    {
+      "type": 0,
+      "value": "주소를 이미 넣었으면 ChatGPT에서 「연결」만 눌러요."
+    }
+  ],
+  "hostedAgents.dots.pasteLead": [
+    {
+      "type": 0,
+      "value": "「사용자 지정 MCP 서버 추가」를 고르고, 열리는 oort 화면에서 승인하면 들어와요."
+    }
+  ],
+  "hostedAgents.dots.pasteTitle": [
+    {
+      "type": 0,
+      "value": "ChatGPT 앱 › 플러그인 › 추가에 이 주소를 넣어요"
+    }
+  ],
+  "hostedAgents.dots.pressOpenLead": [
+    {
+      "type": 0,
+      "value": "ChatGPT를 여는 창에서 「열기」까지 누르면 끝나요."
+    }
+  ],
+  "hostedAgents.dots.pressOpenTitle": [
+    {
+      "type": 0,
+      "value": "브라우저에서 「열기」를 눌러 주세요"
+    }
+  ],
+  "hostedAgents.dots.reads": [
+    {
+      "type": 0,
+      "value": "고른 채널의 지난 대화까지 · OpenAI"
+    }
+  ],
+  "hostedAgents.dots.reconnect": [
+    {
+      "type": 0,
+      "value": "다시 연결"
+    }
+  ],
+  "hostedAgents.dots.serverClosed": [
+    {
+      "type": 0,
+      "value": "연결을 만들지 못했어요. 이 서버가 지금은 닷츠를 받지 않아요."
+    }
+  ],
+  "hostedAgents.dots.timeUp": [
+    {
+      "type": 0,
+      "value": "시간이 지났어요"
+    }
+  ],
+  "hostedAgents.dots.timeUpLead": [
+    {
+      "type": 0,
+      "value": "다시 연결한 뒤 ChatGPT에서 「연결」을 눌러 주세요."
+    }
+  ],
   "hostedAgents.entry.absent": [
     {
       "type": 0,
@@ -628,7 +789,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.entry.registration": [
     {
       "type": 0,
-      "value": "멤버가 개인용 외부 에이전트를 연결하도록 허용"
+      "value": "멤버가 「나만」 쓰는 외부 에이전트를 연결하도록 허용"
     }
   ],
   "hostedAgents.entry.request": [
@@ -851,6 +1012,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "승인 기다리는 중"
+    }
+  ],
+  "hostedAgents.invite.accessBase": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "hostedAgents.invite.accessBaseReads": [
+    {
+      "type": 0,
+      "value": "부른 글과 이어진 답만 읽어요"
+    }
+  ],
+  "hostedAgents.invite.accessChangeAria": [
+    {
+      "type": 0,
+      "value": "권한 바꾸기"
+    }
+  ],
+  "hostedAgents.invite.accessFull": [
+    {
+      "type": 0,
+      "value": "전 권한"
+    }
+  ],
+  "hostedAgents.invite.accessFullReads": [
+    {
+      "type": 0,
+      "value": "지난 대화까지 읽어요"
+    }
+  ],
+  "hostedAgents.invite.accessFullUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 전 권한 초대를 못 만들어요"
     }
   ],
   "hostedAgents.invite.action": [
@@ -1259,6 +1456,18 @@ export const catalog: MessageCatalog = {
       "value": "지금은 더 초대할 수 없어요. 쓰지 않는 초대를 취소하거나 내일 다시 해 주세요."
     }
   ],
+  "hostedAgents.invite.mine": [
+    {
+      "type": 0,
+      "value": "내 비서예요"
+    }
+  ],
+  "hostedAgents.invite.mineUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 「내 비서예요」를 몰라요"
+    }
+  ],
   "hostedAgents.invite.nameInvalid": [
     {
       "type": 0,
@@ -1301,6 +1510,18 @@ export const catalog: MessageCatalog = {
       "value": "보기"
     }
   ],
+  "hostedAgents.invite.openDm": [
+    {
+      "type": 0,
+      "value": "1:1 열기"
+    }
+  ],
+  "hostedAgents.invite.openDmFailed": [
+    {
+      "type": 0,
+      "value": "1:1을 열지 못했어요. 다시 눌러 주세요."
+    }
+  ],
   "hostedAgents.invite.otherWay": [
     {
       "type": 0,
@@ -1332,7 +1553,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "에 한 줄로 인사하고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
+      "value": "에 한 줄로 인사하고, 안내에 신호 훅이 있으면 그것도 만들고, oort에서 누가 그만하라고 할 때까지 부르면 답해 주세요."
     }
   ],
   "hostedAgents.invite.pasteTitle": [
@@ -1397,6 +1618,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "같은 초대가 한 번 더 쓰였어요"
+    }
+  ],
+  "hostedAgents.invite.scopeChangeAria": [
+    {
+      "type": 0,
+      "value": "부를 수 있는 사람 바꾸기"
+    }
+  ],
+  "hostedAgents.invite.scopeEnableInSettings": [
+    {
+      "type": 0,
+      "value": "워크스페이스 설정에서 켜기"
+    }
+  ],
+  "hostedAgents.invite.scopePersonal": [
+    {
+      "type": 0,
+      "value": "나만"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalDisabled": [
+    {
+      "type": 0,
+      "value": "공간 설정에서 개인 바깥 연결 등록을 먼저 켜 주세요"
+    }
+  ],
+  "hostedAgents.invite.scopePersonalUnsupported": [
+    {
+      "type": 0,
+      "value": "이 서버는 아직 「나만」 초대를 못 만들어요"
+    }
+  ],
+  "hostedAgents.invite.scopeRow": [
+    {
+      "type": 0,
+      "value": "누가 부르나요 · "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    }
+  ],
+  "hostedAgents.invite.scopeTeam": [
+    {
+      "type": 0,
+      "value": "팀 모두"
+    }
+  ],
+  "hostedAgents.invite.seatPendingChannel": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에는 승인을 기다려요"
     }
   ],
   "hostedAgents.invite.teamAi": [
@@ -2384,7 +2665,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.prompt.task": [
     {
       "type": 0,
-      "value": "oort inbox를 확인하고, 할 일이 있으면 claim한 뒤 진행은 oort_run_event의 stage로 남기고 결과는 oort_run_complete의 body로 보낸다. 대화에는 결과, 막힌 점, 사람이 할 일만 쓰고 「확인했어요」 같은 빈 인사와 진행 중계는 쓰지 않는다. 직접 메시지를 올릴 때는 물어본 자리에 답한다(1:1 DM은 본류, thread 안은 같은 thread, 채널 최상위 멘션과 그룹 DM은 그 메시지 밑의 새 thread)."
+      "value": "oort inbox를 확인하고, 할 일이 있으면 claim한 뒤 진행은 oort_run_event의 stage로 남기고 결과는 oort_run_complete의 body로 보낸다. 대화에는 결과, 막힌 점, 사람이 할 일만 쓰고 「확인했어요」 같은 빈 인사와 진행 중계는 쓰지 않는다. 직접 메시지를 올릴 때는 물어본 자리에 답한다(thread 안은 같은 thread, 사람이 둘 이하인 다이렉트 메시지는 rootId 없이 대화에, 채널 최상위 멘션과 사람이 셋 이상인 그룹 DM은 그 메시지 밑의 새 thread). 다이렉트 메시지에 몇 사람인지 모르면 rootId를 넣지 않는다."
     }
   ],
   "hostedAgents.quickAdd.accountPersonal": [
@@ -3058,6 +3339,20 @@ export const catalog: MessageCatalog = {
       "value": "개인 에이전트는 추가 요청으로만 이 채널에 넣을 수 있어요."
     }
   ],
+  "hostedAgents.quickAdd.readsHistory": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "의 지난 대화까지 읽어요"
+    }
+  ],
   "hostedAgents.quickAdd.recheck": [
     {
       "type": 0,
@@ -3214,6 +3509,12 @@ export const catalog: MessageCatalog = {
       "value": "다시 시도"
     }
   ],
+  "hostedAgents.quickAdd.seatedAsks": [
+    {
+      "type": 0,
+      "value": "처음 부를 때 한 번 물어요"
+    }
+  ],
   "hostedAgents.quickAdd.serverUnsupportedDesktop": [
     {
       "type": 0,
@@ -3277,7 +3578,7 @@ export const catalog: MessageCatalog = {
   "hostedAgents.quickAdd.unknownScopeReason": [
     {
       "type": 0,
-      "value": "그래서 바로 추가할 수 없어요 · 기존 승인 길이나 연결 설정에서 읽기 범위를 확인해 주세요."
+      "value": "지금은 바로 추가할 수 없어요 · 승인 카드나 연결 설정에서 읽을 수 있는 범위를 확인해 주세요."
     }
   ],
   "hostedAgents.quickAdd.unknownScopeTitle": [
@@ -3474,6 +3775,92 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "가져간 일의 진행을 알리고, 부른 자리에 답을 올려요."
+    }
+  ],
+  "hostedAgents.seat.confidential": [
+    {
+      "type": 0,
+      "value": "기밀 채널이에요. 들어와도 파일은 열지 못해요."
+    }
+  ],
+  "hostedAgents.seat.conflict": [
+    {
+      "type": 0,
+      "value": "연결이나 채널 상태가 바뀌어 추가할 수 없어요."
+    }
+  ],
+  "hostedAgents.seat.denied": [
+    {
+      "type": 0,
+      "value": "이 요청을 결정할 권한이 없어요."
+    }
+  ],
+  "hostedAgents.seat.gone": [
+    {
+      "type": 0,
+      "value": "이미 결정했거나 거둔 요청이거나, 더는 볼 수 없어요."
+    }
+  ],
+  "hostedAgents.seat.granted": [
+    {
+      "type": 0,
+      "value": "이 채널에서 허용한 범위만 읽어요."
+    }
+  ],
+  "hostedAgents.seat.history": [
+    {
+      "type": 0,
+      "value": "지난 글도 모두 읽어요."
+    }
+  ],
+  "hostedAgents.seat.inbox": [
+    {
+      "type": 0,
+      "value": "인박스에서 결정하기"
+    }
+  ],
+  "hostedAgents.seat.none": [
+    {
+      "type": 0,
+      "value": "채널의 지난 글은 읽지 않아요."
+    }
+  ],
+  "hostedAgents.seat.since": [
+    {
+      "type": 3,
+      "value": "date",
+      "style": "medium"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 4,
+      "value": "date",
+      "style": "short"
+    },
+    {
+      "type": 0,
+      "value": "부터 쓴 글을 읽어요."
+    }
+  ],
+  "hostedAgents.seat.thread": [
+    {
+      "type": 0,
+      "value": "부른 글과 그 스레드만 읽어요."
+    }
+  ],
+  "hostedAgents.seat.uncertain": [
+    {
+      "type": 0,
+      "value": "응답을 받지 못했어요. 요청 상태를 확인해 주세요."
+    }
+  ],
+  "hostedAgents.seat.unknown": [
+    {
+      "type": 0,
+      "value": "권한을 확인할 수 없어요."
     }
   ],
   "hostedAgents.wizard.activationLead": [

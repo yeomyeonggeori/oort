@@ -11,7 +11,6 @@ import React, {useState} from 'react';
 import {StyleSheet} from 'react-native';
 import * as api from '@momo/core/lib/api';
 import type {Member, Message, RosterMember} from '@momo/core/lib/api';
-import * as host from '@momo/core/runtime/host';
 import {
   createExpressionFixtureServer,
   type ExpressionFixtureRequest,
@@ -39,6 +38,7 @@ import type {ApprovalGate, ApprovalReceipt} from '../../src/features/conversatio
 import {MessageRow} from '../../src/features/conversation/MessageRow';
 import {resetAttachmentContentForTest} from '../../src/features/attachments/content';
 import {SessionProvider} from '../../src/session/useSession';
+import {setServerBase} from '../../src/storage/serverBase';
 import {pinReduceMotion} from './reduceMotion';
 import '../../src/boot/polyfills';
 import '../../src/boot/coreHost';
@@ -293,7 +293,6 @@ export function planMessage(
 /** 결정 라우트로 가는 요청을 가로채는 하나의 목: 시험이 `mockResolvedValueOnce`·`mock.calls` 로 읽는다. */
 export const post = jest.fn();
 let authed: jest.SpyInstance | undefined;
-let apiBase: jest.SpyInstance | undefined;
 let clock: jest.SpyInstance | undefined;
 let release: (() => void) | undefined;
 
@@ -313,7 +312,7 @@ export function installSetCardsHarness() {
     authed = jest
       .spyOn(api, 'authedResponse')
       .mockImplementation(((...args: unknown[]) => post(...args)) as never);
-    apiBase = jest.spyOn(host, 'apiBase').mockReturnValue('https://fixture.invalid');
+    setServerBase('https://fixture.invalid');
     resetAttachmentContentForTest();
     (
       jest.requireMock('expo-file-system') as {
@@ -330,7 +329,7 @@ export function installSetCardsHarness() {
     // `jest.restoreAllMocks()` 는 setup 이 세운 전역 목(`Appearance.getColorScheme`)까지 비운다: 이 바탕이 세운 것만 되돌린다.
     authed?.mockRestore();
     clock?.mockRestore();
-    apiBase?.mockRestore();
+    setServerBase(null);
   });
 }
 

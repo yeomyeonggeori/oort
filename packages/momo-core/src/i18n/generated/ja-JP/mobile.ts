@@ -845,6 +845,12 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "mobile.home.firstWord": [
+    {
+      "type": 0,
+      "value": "最初のメッセージを送ってみましょう"
+    }
+  ],
   "mobile.home.index": [
     {
       "type": 0,
@@ -1006,6 +1012,12 @@ export const catalog: MessageCatalog = {
       "value": "参加するには、設定でログアウトしてから、このリンクをもう一度開いてください。"
     }
   ],
+  "mobile.inviteLink.nextAll": [
+    {
+      "type": 0,
+      "value": "参加するには、すべてのアカウントからログアウトしてから、このリンクをもう一度開いてください。"
+    }
+  ],
   "mobile.inviteLink.openSettings": [
     {
       "type": 0,
@@ -1016,6 +1028,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "招待が届きました"
+    }
+  ],
+  "mobile.ios.microphoneUsage": [
+    {
+      "type": 0,
+      "value": "話した内容を文字にするときだけマイクを使います。音声は保存しません。"
+    }
+  ],
+  "mobile.ios.speechRecognitionUsage": [
+    {
+      "type": 0,
+      "value": "oortは音声をAppleに送信しません。このデバイスの中だけで文字に変換します。"
     }
   ],
   "mobile.moreMenu.leavePrivate": [
@@ -1058,12 +1082,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "エージェントの追加を閉じる"
-    }
-  ],
-  "mobile.profile.addAgentLead": [
-    {
-      "type": 0,
-      "value": "選ぶと入力欄に名前が入ります。送信すると、先に相手に確認します。"
     }
   ],
   "mobile.profile.huddle": [
@@ -1174,6 +1192,266 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "version"
+    }
+  ],
+  "mobile.workspaces.busy": [
+    {
+      "type": 0,
+      "value": "別のワークスペースに切り替え中です。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "mobile.workspaces.clearInvite": [
+    {
+      "type": 0,
+      "value": "入力した招待を消す"
+    }
+  ],
+  "mobile.workspaces.close": [
+    {
+      "type": 0,
+      "value": "ワークスペースを閉じる"
+    }
+  ],
+  "mobile.workspaces.closed": [
+    {
+      "type": 0,
+      "value": "今はワークスペースを追加できません。"
+    }
+  ],
+  "mobile.workspaces.entered": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に入りました"
+    }
+  ],
+  "mobile.workspaces.full": [
+    {
+      "type": 0,
+      "value": "一緒に使えるワークスペースは9つまでです。"
+    }
+  ],
+  "mobile.workspaces.gone": [
+    {
+      "type": 0,
+      "value": "このワークスペースは、すでにこの端末からログアウトしています。"
+    }
+  ],
+  "mobile.workspaces.invalid": [
+    {
+      "type": 0,
+      "value": "入力した内容をもう一度確認してください。"
+    }
+  ],
+  "mobile.workspaces.inviteMembers": [
+    {
+      "type": 0,
+      "value": "メンバーを招待する"
+    }
+  ],
+  "mobile.workspaces.inviteTo": [
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "への招待"
+    }
+  ],
+  "mobile.workspaces.joinedBefore": [
+    {
+      "type": 0,
+      "value": "このアカウントはすでにこの招待で参加しています。招待した人に、ワークスペースの英字名か新しい招待をもらってください。"
+    }
+  ],
+  "mobile.workspaces.locked": [
+    {
+      "type": 0,
+      "value": "この端末に保存されたログインを今は読み込めません。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "mobile.workspaces.loginQr": [
+    {
+      "type": 0,
+      "value": "ログイン用QRコードではまだ追加できません。「すでにアカウントがあります」をタップしてください。"
+    }
+  ],
+  "mobile.workspaces.needInvite": [
+    {
+      "type": 0,
+      "value": "招待リンクを入力してください。アカウントがある場合は、戻ってログインしてください。"
+    }
+  ],
+  "mobile.workspaces.needsLogin": [
+    {
+      "type": 0,
+      "value": "もう一度ログインしてください"
+    }
+  ],
+  "mobile.workspaces.otherServer": [
+    {
+      "type": 0,
+      "value": "このアプリで一緒に使えるのは、今は1つのサーバーのワークスペースだけです。"
+    }
+  ],
+  "mobile.workspaces.pushFrom": [
+    {
+      "type": 0,
+      "value": "この端末に届く通知は"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "のものだけです"
+    }
+  ],
+  "mobile.workspaces.refused": [
+    {
+      "type": 0,
+      "value": "完了できませんでした。少し待ってからもう一度お試しください。"
+    }
+  ],
+  "mobile.workspaces.replaceAsk": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんに切り替えますか？"
+    }
+  ],
+  "mobile.workspaces.replaceDetail": [
+    {
+      "type": 0,
+      "value": "先にログインしていたアカウントの書きかけの文は消えます。"
+    }
+  ],
+  "mobile.workspaces.replaceGo": [
+    {
+      "type": 0,
+      "value": "切り替える"
+    }
+  ],
+  "mobile.workspaces.replaceKeep": [
+    {
+      "type": 0,
+      "value": "やめる"
+    }
+  ],
+  "mobile.workspaces.replacing": [
+    {
+      "type": 0,
+      "value": "切り替え中…"
+    }
+  ],
+  "mobile.workspaces.samePassword": [
+    {
+      "type": 0,
+      "value": "今使っているパスワードと同じです"
+    }
+  ],
+  "mobile.workspaces.samePlace": [
+    {
+      "type": 0,
+      "value": "このワークスペースには別のアカウントでログインしています。先にそのアカウントからログアウトしてください。"
+    }
+  ],
+  "mobile.workspaces.scan": [
+    {
+      "type": 0,
+      "value": "QRコードを読み取る"
+    }
+  ],
+  "mobile.workspaces.signOut": [
+    {
+      "type": 0,
+      "value": "この端末からログアウト"
+    }
+  ],
+  "mobile.workspaces.signOutAsk": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "からログアウトしますか？"
+    }
+  ],
+  "mobile.workspaces.signOutDetail": [
+    {
+      "type": 0,
+      "value": "この端末の書きかけの文は消えます。"
+    }
+  ],
+  "mobile.workspaces.signOutDetailOthersStay": [
+    {
+      "type": 0,
+      "value": "このワークスペースの書きかけの文は消えます。ほかのワークスペースはそのままです。"
+    }
+  ],
+  "mobile.workspaces.signOutDetailRinging": [
+    {
+      "type": 0,
+      "value": "この端末の書きかけの文は消え、この端末に通知は届かなくなります。"
+    }
+  ],
+  "mobile.workspaces.signOutLeft": [
+    {
+      "type": 0,
+      "value": "サーバーに接続できませんでした。この端末の通知登録がサーバーに残っている可能性があります。"
+    }
+  ],
+  "mobile.workspaces.slugRule": [
+    {
+      "type": 0,
+      "value": "英小文字・数字・ハイフン"
+    }
+  ],
+  "mobile.workspaces.slugTaken": [
+    {
+      "type": 0,
+      "value": "この英字名はすでに使われています。別の名前を入力してください。"
+    }
+  ],
+  "mobile.workspaces.switch": [
+    {
+      "type": 0,
+      "value": "ワークスペースを切り替える"
+    }
+  ],
+  "mobile.workspaces.switchedClosed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に切り替えました"
+    }
+  ],
+  "mobile.workspaces.switchedOpen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "に切り替えました"
+    }
+  ],
+  "mobile.workspaces.unreachable": [
+    {
+      "type": 0,
+      "value": "サーバーに接続できませんでした。少し待ってからもう一度お試しください。"
     }
   ]
 };

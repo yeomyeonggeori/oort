@@ -24,6 +24,10 @@ import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ChatShell } from "./ChatShell";
+import { ThreadPanel } from "@/features/timeline/LazyThreadPanel";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ThreadPanel.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH_PUB = "00000000-0000-7000-8000-000000000003";

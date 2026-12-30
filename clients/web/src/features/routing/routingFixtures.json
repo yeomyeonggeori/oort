@@ -36,7 +36,7 @@
 
   "inherit": {
     "_case": "상속: 프로필이 아무것도 지정하지 않았다. 모델은 에이전트 자신의 agent.model, effort는 지정 없음(서버가 effort를 아예 보내지 않는다). triggers.schedule은 openapi가 정의만 해 둔 옵셔널 필드(v0 미실행)이고, 여기 실려 있는 이유는 라우팅 저장이 그것을 지우지 않는다는 것을 캡처가 실측하기 위해서다 (PUT은 replace이고 서버 upsert는 triggers = EXCLUDED.triggers).",
-    "agentModel": "hermes-agent",
+    "agentModel": "hermes-default",
     "profile": {
       "agentMemberId": "019F94E3-8B21-7AE0-B3C4-5F1A2D6E7C90",
       "workspaceId": "00000000-0000-7000-8000-000000000001",
@@ -54,8 +54,8 @@
   },
 
   "override": {
-    "_case": "오버라이드: 프로필이 hermes-fast/low를 고정해 두었고, 이번 요청만 hermes-agent/xhigh로 올린다.",
-    "agentModel": "hermes-agent",
+    "_case": "오버라이드: 프로필이 hermes-fast/low를 고정해 두었고, hermes-default/xhigh로 고친다.",
+    "agentModel": "hermes-default",
     "profile": {
       "agentMemberId": "019F94E3-8B21-7AE0-B3C4-5F1A2D6E7C90",
       "workspaceId": "00000000-0000-7000-8000-000000000001",
@@ -69,18 +69,17 @@
       "updatedBy": "019F94E3-7A10-79CD-9DEE-208F47EDD9A8",
       "updatedAtMs": 1785600000000
     },
-    "draft": { "model": "hermes-agent", "effort": "xhigh" },
-    "expectedRouting": { "model": "hermes-agent", "effort": "xhigh" }
+    "draft": { "model": "hermes-default", "effort": "xhigh" }
   },
 
   "invalidClear": {
     "_case": "무효 클리어: max로 돌던 에이전트를 hermes-fast로 바꾸면 max가 유효값에서 빠진다. 조용히 리셋하지 않고 상속으로 비우고 안내한다 (ADR-0134 D3).",
-    "agentModel": "hermes-agent",
+    "agentModel": "hermes-default",
     "profile": {
       "agentMemberId": "019F9A01-0000-7000-8000-000000000404",
       "workspaceId": "00000000-0000-7000-8000-000000000001",
       "instructions": "리뷰 코멘트를 초안으로 정리합니다.",
-      "modelPref": "hermes-agent",
+      "modelPref": "hermes-default",
       "effortPref": "max",
       "enabledTools": [],
       "triggers": { "mention": true },
@@ -89,7 +88,6 @@
       "updatedBy": "019F9A01-0000-7000-8000-000000000401",
       "updatedAtMs": 1785700000000
     },
-    "nextModel": "hermes-fast",
-    "expectedRouting": { "model": "hermes-fast" }
+    "nextModel": "hermes-fast"
   }
 }

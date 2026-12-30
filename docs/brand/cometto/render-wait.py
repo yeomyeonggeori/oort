@@ -7,7 +7,7 @@
 packages/momo-core/src/features/cometto/motion.ts 에 있어요. 새로 그린 것은 없어요.
 
 - 서 있는 두 장(stand: 뜬 눈 · 감은 눈)은 굴리는 그림의 두 칸에서 별을 지운 것이고, 별(ball)은 거기서 떼어 낸 것이에요.
-- 폰의 큰 자리(156)는 384 칸을 그대로 써요. 지난 글과 당김의 띠(58)는 3배인 174 칸을 따로 떠요: 작은 자리에 큰 그림을 풀지 않으려는 거예요.
+- 폰의 큰 자리(156)는 384 칸을 그대로 써요. 지난 글과 새로 받기(38)는 앉은 작은 판(cometto-motion/small, render-work.py)을 써요.
 - 웹은 156의 2배인 312 칸이에요.
 - 줄 안의 한 색 얼굴(cometto-mini)은 메뉴 막대의 얼굴(app-icon/menubar.svg)의 두건이에요. 눈과 방울은 폰이 따로 그려요: 눈은 감고, 방울은 늦게 따라와요.
   색은 폰이 입혀요(tintColor). 웹은 같은 선을 코드에 들고 있어요(clients/web/src/design/brand/ComettoMini.tsx).
@@ -170,9 +170,6 @@ def main():
         os.makedirs(folder, exist_ok=True)
     write(grid(two, CELL, 2), PHONE, "stand.webp", quality=88)
     write(one, PHONE, "ball.webp", quality=92)
-    write(grid(rolling, 174), PHONE, "roll-band.webp")
-    write(grid(two, 174, 2), PHONE, "stand-band.webp", quality=88)
-    write(fit(one, 50), PHONE, "ball-band.webp", quality=92)
     write(grid(rolling, 312), WEB, "roll.webp")
     for name in ("curious", "tap"):
         write(grid(cells(sheet(name)), 312), WEB, name + ".webp")

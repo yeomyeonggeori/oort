@@ -22,6 +22,7 @@
 
 import { ApiError } from "../../lib/api";
 import { arrayField, bool, num, record, str } from "../../lib/wire";
+import { isPlaceholderModel } from "../routing/routingModel";
 import { settingsRequest } from "./api";
 import { teamKeyHost } from "./aiDefaults";
 
@@ -64,7 +65,8 @@ function rowFromWire(value: unknown): TeamDefaultAiRow | null | undefined {
   if (str(body, "source") !== "team_link") return undefined;
   const model = body.modelId;
   if (model !== null && !isModelId(model)) return undefined;
-  return { linkPosition: position, endpointLabel: label, linkResolved: resolved, modelId: model };
+  // 서버의 자리 이름은 고른 모델이 아니라 연결의 기본 모델이다(#8126).
+  return { linkPosition: position, endpointLabel: label, linkResolved: resolved, modelId: isPlaceholderModel(model) ? null : model };
 }
 
 /**
@@ -140,7 +142,7 @@ export function probeModelLists(probe: unknown): TeamLinkModels[] {
     if (out.some((link) => link.position === position)) continue;
     const detail = record(record(entry)?.probe);
     const raw = detail ? arrayField(detail, "modelIds") : null;
-    const ids = raw === null ? null : [...new Set(raw.filter(isModelId))];
+    const ids = raw === null ? null : [...new Set(raw.filter(isModelId))].filter((id) => !isPlaceholderModel(id));
     out.push({
       position,
       label,

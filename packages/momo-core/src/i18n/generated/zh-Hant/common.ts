@@ -611,6 +611,12 @@ export const catalog: MessageCatalog = {
       "value": "沒有相符的項目"
     }
   ],
+  "common.state.creating": [
+    {
+      "type": 0,
+      "value": "正在建立"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

@@ -25,7 +25,6 @@ export const messageKeys = [
   "memberList.page.title",
   "memberList.row.openOwnProfile",
   "memberList.row.openProfile",
-  "memberList.row.ownedBy",
   "memberList.row.self",
   "memberList.search.label",
   "memberList.search.placeholder",
@@ -65,9 +64,6 @@ export const argumentSpecs = {
   "memberList.page.title": {},
   "memberList.row.openOwnProfile": {},
   "memberList.row.openProfile": {},
-  "memberList.row.ownedBy": {
-    "name": "string"
-  },
   "memberList.row.self": {},
   "memberList.search.label": {},
   "memberList.search.placeholder": {},
@@ -101,7 +97,6 @@ export interface MessageArgs {
   "memberList.page.title": Record<string, never>;
   "memberList.row.openOwnProfile": Record<string, never>;
   "memberList.row.openProfile": Record<string, never>;
-  "memberList.row.ownedBy": { name: string };
   "memberList.row.self": Record<string, never>;
   "memberList.search.label": Record<string, never>;
   "memberList.search.placeholder": Record<string, never>;

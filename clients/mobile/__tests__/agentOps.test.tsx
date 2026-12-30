@@ -263,6 +263,8 @@ interface RouteOverrides {
   allowedModels?: () => Response | Promise<Response>;
   workSessions?: () => Response | Promise<Response>;
   workHosts?: () => Response | Promise<Response>;
+  /** 「기본 AI」 표. 기본은 운영자가 아닌 사람이 받는 403이다. */
+  defaultAi?: () => Response | Promise<Response>;
   /** 이 서버의 채널 목록(사이드바가 그리는 것). 기본은 #general 하나. */
   channels?: () => unknown[];
 }
@@ -289,6 +291,9 @@ function installFetch(overrides: RouteOverrides = {}): jest.Mock {
       if (overrides.pause) return overrides.pause(body);
       setStoredPaused(body.paused);
       return jsonResponse(200, {profile: {...PROFILE, paused: storedPaused, version: 4}});
+    }
+    if (url.includes('/provider/default-ai')) {
+      return overrides.defaultAi ? overrides.defaultAi() : jsonResponse(403, {error: {message: 'operator required'}});
     }
     if (url.includes('/allowed-models')) {
       return overrides.allowedModels
@@ -993,6 +998,94 @@ describe('the profile, and getting to the conversation', () => {
     );
     // The effective model is the profile's preference, not the roster default.
     expect(screen.getByTestId('agent-model')).toHaveTextContent('claude-opus-5');
+  });
+
+  // 모델은 에이전트의 것이다(#8126, ADR-0134 증보 2026-12-28).
+  const openWith = async (over: Record<string, unknown>, models: string[], role = 'owner', extra: RouteOverrides = {}) => {
+    const fetched = installFetch({
+      ...extra,
+      roster: () => jsonResponse(200, {members: ROSTER.map(m => (m.id === KIM_AGENT ? {...m, ...over} : m.id === SELF_ID ? {...m, role} : m))}),
+      profile: () => jsonResponse(200, {profile: {...PROFILE, modelPref: undefined, instructions: ''}}),
+      allowedModels: () => jsonResponse(200, {allowedAgentModels: models}),
+    });
+    await openAgentsTab();
+    fireEvent.press(screen.getByTestId(`agent-row-${KIM_AGENT}`));
+    await waitFor(() => expect(screen.getByTestId('agent-open-dm')).toBeTruthy());
+    return () => fetched.mock.calls.filter(([url]) => String(url).includes('/provider/default-ai')).length;
+  };
+  // 서버의 자리 이름은 보이는 글에도 읽어 주는 말에도 없다.
+  const saidOnScreen = (node: unknown): string[] => {
+    if (typeof node === 'string') return [node];
+    if (Array.isArray(node)) return node.flatMap(saidOnScreen);
+    if (typeof node !== 'object' || node === null) return [];
+    const {props, children} = node as {props: Record<string, unknown>; children: unknown};
+    const spoken = ['accessibilityLabel', 'accessibilityHint', 'aria-label', 'placeholder'].map(key => props[key]);
+    return [...spoken.filter((word): word is string => typeof word === 'string'), ...saidOnScreen(children)];
+  };
+  const noPlaceholder = () => {
+    const words = saidOnScreen(screen.toJSON()).join('\n');
+    expect(words).toContain('쓰는 AI');
+    expect(words).not.toMatch(/team-ai-default|hosted-agent|hermes-agent/i);
+  };
+  const COMETTO_ROW = {displayName: '코메토', handle: 'cometto', agentModel: 'team-ai-default', brain: 'instance_default', executionPlace: 'shared_runner'};
+  const defaultAi = (modelId: string | null) => () =>
+    jsonResponse(200, {
+      schema: 'momo.provider.default_ai.v0',
+      teamAgent: {source: 'team_link', linkPosition: 0, endpointLabel: 'https://api.anthropic.com/v1', linkResolved: true, modelId, isDefault: true, updatedBy: null, updatedAtMs: null},
+      summary: null,
+      guardrail: {mode: 'off', available: false},
+    });
+
+  it('says 「기본 AI를 따라요」 instead of the server placeholder name', async () => {
+    await openWith(COMETTO_ROW, ['team-ai-default']);
+    await waitFor(() => expect(screen.getByTestId('agent-model')).toHaveTextContent('기본 AI를 따라요'));
+    expect(screen.getByText('코메토가 쓰는 AI')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('agent-allowed-models')).toBeNull());
+    noPlaceholder();
+  });
+
+  it('names the default AI in use to an admin the server answers', async () => {
+    const asked = await openWith(COMETTO_ROW, ['team-ai-default'], 'owner', {defaultAi: defaultAi('claude-sonnet-5-6')});
+    await waitFor(() => expect(screen.getByTestId('agent-model')).toHaveTextContent('기본 AI를 따라요 · Claude Sonnet 5.6'));
+    expect(asked()).toBe(1);
+    noPlaceholder();
+  });
+
+  it('does not ask the server when the viewer is not an admin', async () => {
+    const asked = await openWith(COMETTO_ROW, ['team-ai-default'], 'member', {defaultAi: defaultAi('claude-sonnet-5-6')});
+    await waitFor(() => expect(screen.getByTestId('agent-model')).toHaveTextContent('기본 AI를 따라요'));
+    expect(asked()).toBe(0);
+  });
+
+  it('never shows a placeholder name the server answers with', async () => {
+    const asked = await openWith(COMETTO_ROW, ['team-ai-default'], 'admin', {defaultAi: defaultAi('hermes-agent')});
+    await waitFor(() => expect(asked()).toBe(1));
+    await waitFor(() => expect(screen.getByTestId('agent-model')).toHaveTextContent('기본 AI를 따라요'));
+    noPlaceholder();
+  });
+
+  it('says the Hermes on this server answers with its own model', async () => {
+    const asked = await openWith({displayName: '헤르메스', agentModel: 'hermes-agent', brain: 'instance_default', executionPlace: 'same_server'}, ['hermes-agent']);
+    await waitFor(() => expect(screen.getByTestId('agent-model')).toHaveTextContent('Hermes가 정한 모델로 답해요'));
+    expect(asked()).toBe(0);
+    noPlaceholder();
+  });
+
+  it('gives an agent connected from outside one line and no model rows', async () => {
+    await openWith({displayName: '닷츠', handle: 'dots', agentModel: 'hosted-agent', brain: 'external'}, ['hosted-agent']);
+    expect(screen.getByTestId('agent-model-outside')).toHaveTextContent('닷츠는 ChatGPT가 정한 모델로 답해요');
+    for (const id of ['agent-model', 'agent-effort', 'agent-allowed-models']) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByText(/hosted-agent/)).toBeNull();
+  });
+
+  it('shows no AI row at all to a person who may not read it', async () => {
+    await openWith(
+      {displayName: '지후의 비서', classification: 'personal', classificationStatus: 'classified', ownerHumanId: 'someone-else', agentModel: 'gpt-6'},
+      ['gpt-6'],
+    );
+    for (const id of ['agent-profile-card', 'agent-model', 'agent-model-outside', 'agent-allowed-models']) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByText(/쓰는 AI/)).toBeNull();
+    expect(screen.queryByText(/gpt-6/)).toBeNull();
   });
 
   it('says the list is missing rather than showing an empty one', async () => {

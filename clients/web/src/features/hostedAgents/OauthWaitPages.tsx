@@ -50,7 +50,9 @@ export function useOauthWatch(
   address: Address,
   onRead: (next: HostedAgentConnection) => void,
   /** 목록에서 연 연결: 열자마자 한 번 읽는다(첫 읽기까지 옛 상태를 보이지 않게). */
-  readOnOpen = false
+  readOnOpen = false,
+  /** 주소 장에서도 스스로 확인한다(닷츠). */
+  onAddress = false
 ) {
   const checker = useRef<{ id: string; run: () => Promise<HostedAgentConnection> } | null>(null);
   if (connection && checker.current?.id !== connection.id) {
@@ -133,14 +135,14 @@ export function useOauthWatch(
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
-  const ticking = visible && (step === "waiting" || step === "address");
+  const ticking = visible && (step === "waiting" || step === "address" || (onAddress && step === "finishing"));
   useEffect(() => {
     if (!ticking) return;
     const timer = window.setInterval(() => setNowMs((before) => Math.max(before, Date.now())), 1_000);
     return () => window.clearInterval(timer);
   }, [ticking]);
 
-  const delay = step ? hostedOauthPollDelay(step, true, visible) : 0;
+  const delay = step ? hostedOauthPollDelay(step, true, visible, onAddress) : 0;
   useEffect(() => {
     if (delay === 0) return;
     const timer = window.setTimeout(() => {
@@ -155,22 +157,22 @@ export function useOauthWatch(
   useEffect(() => {
     const back = visible && !wasVisible.current;
     wasVisible.current = visible;
-    if (back && step && hostedOauthPollDelay(step, true, true) > 0) {
+    if (back && step && hostedOauthPollDelay(step, true, true, onAddress) > 0) {
       setAttempts((count) => count + 1);
       void fetchOnce("auto");
     }
-  }, [visible, step, attempts, fetchOnce]);
+  }, [visible, step, attempts, fetchOnce, onAddress]);
 
   // 목록에서 연 기다리는 연결은 열자마자 한 번 읽는다. 기한이 지난 줄은 아래 기한 때 읽기가 한 번 읽는다.
   const openRead = useRef(readOnOpen);
   useEffect(() => {
     if (!openRead.current || !visible || !step) return;
     openRead.current = false;
-    if (hostedOauthPollDelay(step, true, true) > 0) {
+    if (hostedOauthPollDelay(step, true, true, onAddress) > 0) {
       setAttempts((count) => count + 1);
       void fetchOnce("auto");
     }
-  }, [visible, step, fetchOnce]);
+  }, [visible, step, fetchOnce, onAddress]);
 
   // 기한을 넘기면 서버를 한 번 읽고 그 답으로 장을 정한다(실패하면 다시 시도는 사람이 한다).
   // 기한 전에 시작한 읽기가 기한 뒤에 끝나면(readAt이 바뀌면) 기한 뒤의 읽기를 한 번 더 한다.
@@ -262,7 +264,7 @@ function ConnectedNext({ title, detail, action, busy = false, onAction, testId }
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-sheet p-4" data-testid="oauth-connected-next">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 basis-pane-sm flex-col gap-1">
         <span className="break-keep text-body font-semibold">{title}</span>
         <span className="break-keep text-meta text-ink-muted">{detail}</span>
       </div>
@@ -287,7 +289,12 @@ type PageProps = {
   onRestart: () => void;
   /** 대화 위의 문에서 연 창. 있으면 「연결됨」 장은 개인 연결의 다음 걸음(시안 E-1a3 · E-3a2)이다. */
   next?: OauthDoorNext | null;
+  /** 닷츠를 데려오는 창(#8092). 장마다 ChatGPT에서 누를 것 하나를 말한다. */
+  dots?: boolean;
 };
+
+/** 닷츠는 채널을 고르지 않고 승인해도 1:1에서 바로 불러 볼 수 있다: 「부를 곳이 없어요」에서 멈추지 않는다. */
+const DOTS_NEXT: OauthDoorNext = { kind: "openDm", leadKey: "hostedAgents.entry.dmLead" };
 
 function Frame({ titleRef, title, lead, children, footer, leading, onClose }: {
   titleRef: RefObject<HTMLHeadingElement>; title: string; lead: string; children?: ReactNode; footer: ReactNode; leading?: ReactNode; onClose: () => void;
@@ -307,14 +314,29 @@ function Frame({ titleRef, title, lead, children, footer, leading, onClose }: {
 /** X-3 · X-4 · X-5와 상태를 못 읽은 장. 머리(제목 · 설명) · 몸 · 아래 단추를 모두 그린다. */
 export function OauthWaitPage(props: PageProps) {
   const formatMessage = useFormatMessage();
-  const { watch, connection, titleRef, onClose } = props;
+  const { watch, connection, titleRef, onClose, onRestart, dots = false } = props;
   const view = watch.view;
   const close = (
     <Button type="button" variant="secondary" onClick={onClose} data-testid="oauth-close">
       {formatMessage("common.action.close")}
     </Button>
   );
+  // 닷츠의 남은 한 번은 우리 화면에 없다: 브라우저가 띄운 「ChatGPT를 열까요?」를 눌러야 상대가 들어온다. 승인 코드가 끝난 뒤에는 그 누름도 소용없다.
+  if (dots && (view?.step === "expired" || (view?.step === "finishing" && view.lapsed))) {
+    return (
+      <Frame
+        titleRef={titleRef}
+        title={formatMessage("hostedAgents.dots.timeUp")}
+        lead={formatMessage("hostedAgents.dots.timeUpLead")}
+        footer={<Button type="button" onClick={onRestart} data-testid="oauth-restart">{formatMessage("hostedAgents.dots.reconnect")}</Button>}
+        onClose={onClose}
+      />
+    );
+  }
   if (view?.step === "connected" || view?.step === "expired") return <NamedPage {...props} close={close} />;
+  if (dots && view?.step === "finishing") {
+    return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.dots.pressOpenTitle")} lead={formatMessage("hostedAgents.dots.pressOpenLead")} footer={close} onClose={onClose} />;
+  }
   if (view?.step === "finishing") {
     return <Frame titleRef={titleRef} title={formatMessage("hostedAgents.oauthConnected.finishingTitle")} lead={formatMessage("hostedAgents.oauthConnected.finishingDetail", { minutes: 1 })} footer={close} onClose={onClose} />;
   }
@@ -356,7 +378,7 @@ export function OauthWaitPage(props: PageProps) {
 }
 
 /** X-4 · X-5. 이름 · 채널은 이 두 장에서만 읽는다(기다리는 동안 명부 · 채널 요청 0). */
-function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, close, next = null }: PageProps & { close: ReactNode }) {
+function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, close, next = null, dots = false }: PageProps & { close: ReactNode }) {
   const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
@@ -385,8 +407,12 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
     );
   }
   // 문 갈래는 서버가 승인한 채널을 주지 않은 연결에만 선다. 채널이 실려 오면 X-4(그 채널에서 불러 보기)가 그대로다.
-  if (next !== null && connection.approvedChannelIds.length === 0) {
-    return <DoorConnectedPage next={next} connection={connection} name={name} handle={handle} titleRef={titleRef} onClose={onClose} close={close} />;
+  const door = next ?? (dots ? DOTS_NEXT : null);
+  const title = dots
+    ? formatMessage("hostedAgents.invite.enteredTitle", { name, josa: josa(name) })
+    : formatMessage("hostedAgents.oauthConnected.title");
+  if (door !== null && (connection.approvedChannelIds.length === 0 || connection.classification === "personal")) {
+    return <DoorConnectedPage next={door} title={title} hint={!dots} connection={connection} name={name} handle={handle} titleRef={titleRef} onClose={onClose} close={close} />;
   }
   const channelNames = connection.approvedChannelIds.map((id) => {
     const found = channels.find((channel) => uuidEq(channel.id, id));
@@ -396,7 +422,7 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
   return (
     <Frame
       titleRef={titleRef}
-      title={formatMessage("hostedAgents.oauthConnected.title")}
+      title={title}
       lead={first === undefined
         ? formatMessage("hostedAgents.oauthConnected.noChannelDetail")
         : formatMessage("hostedAgents.oauthConnected.detail", { channels: channelNames.join(", "), name, handle, nameJosa: josa(name) })}
@@ -428,8 +454,11 @@ function NamedPage({ watch, connection, names, titleRef, onClose, onRestart, clo
  * (승인 없음), 실패하면 이 장에 남아 까닭과 「다시 시도」만 보인다(시안 E-3d). 채널에서 시작한 갈래의 「추가 요청」 단추는
  * 팀원 호출 묶음의 요청 창이 들어온 뒤에 선다 — 갈 곳이 없는 단추를 세우지 않는다.
  */
-function DoorConnectedPage({ next, connection, name, handle, titleRef, onClose, close }: {
+function DoorConnectedPage({ next, title, hint, connection, name, handle, titleRef, onClose, close }: {
   next: OauthDoorNext;
+  title: string;
+  /** 채널에 들이는 법(「내 도구」) 한 줄. 팀으로 데려온 것에는 맞지 않아 세우지 않는다. */
+  hint: boolean;
   connection: HostedAgentConnection;
   name: string;
   handle: string;
@@ -479,9 +508,9 @@ function DoorConnectedPage({ next, connection, name, handle, titleRef, onClose, 
   return (
     <Frame
       titleRef={titleRef}
-      title={formatMessage("hostedAgents.oauthConnected.title")}
+      title={title}
       lead={formatMessage("hostedAgents.entry.connected", { agent: name, handle, agentJosa: josa(name) })}
-      leading={dm && !failed ? <span className="min-w-0 grow basis-action break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span> : undefined}
+      leading={hint && dm && !failed ? <span className="min-w-0 grow basis-action break-keep break-words text-meta text-ink-muted" data-testid="oauth-door-hint">{formatMessage("hostedAgents.entry.dmHint")}</span> : undefined}
       footer={close}
       onClose={onClose}
     >

@@ -20,6 +20,8 @@
 //   device key    Secure Enclave P-256 signing key, the R2 root (#3025)
 //   app icon      the icon worn while the app runs, chosen on this Mac -> commands (#8158)
 //   app runs      how often the app is used and goes down, counts of a day -> commands (#8174)
+//   oort CLI      the tool the app carries; a menu item links it into ~/.local/bin (#8080, no command)
+//   repo attach   a repository to a project: four fixed commands, on a press only -> commands (#8080)
 //
 // Everything above is exposed to the web bundle as plain app commands and two
 // events; the contract is documented in `clients/desktop/README.md` and consumed
@@ -45,14 +47,13 @@ mod app_icon_made;
 #[cfg(desktop)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod app_runs;
-// Assisted Claude Code personal MCP connection install (#7459, ADR-0190 D3-j / D3-k).
-// Separate 2-command allowlist and disjoint store (`dev-mcp-me/`), granted only by
-// `capabilities/dev-mcp-install.json` to local `main` on macOS.
+// The `oort` command-line tool in the app bundle (#8080, ADR-0190 D3-o): its one path, when the app refuses to use it,
+// and 「명령줄 도구 설치」. No command of its own: nothing here is reachable from the webview.
+#[cfg(target_os = "macos")]
+mod bundled_oort;
 mod deeplink;
 #[cfg(desktop)]
 mod detect;
-#[cfg(desktop)]
-pub mod dev_mcp_install;
 mod discovery;
 // Eight fixed, read-only git commands in a pane's folder (ADR-0190 D3-c,
 // #2855). Parsed here; only fields reach the webview.
@@ -90,6 +91,13 @@ mod notification_click;
 // `granted`. macOS only; elsewhere the plugin's answer stands.
 #[cfg(target_os = "macos")]
 mod notification_auth;
+// Attaching a repository to a project (#8080, ADR-0190 D3-l to D3-q): four fixed commands and one read, run when the person
+// presses a button. Reachable only through the `repo_attach_*` commands, which only `capabilities/repo-attach.json` grants.
+#[cfg(target_os = "macos")]
+mod repo_attach;
+#[cfg(all(desktop, not(target_os = "macos")))]
+#[path = "repo_attach_unsupported.rs"]
+mod repo_attach;
 // The shell's own refresh rotation with the refresh-key proof (#3106,
 // ADR-0146 D-7 증보 #3079): the webview asks for a rotation and gets the
 // access token and a handle, never the refresh token.
@@ -251,7 +259,7 @@ pub fn run() {
         .manage(device_key::DeviceKeyState::default())
         .manage(rotation_hold::RotationHold::default())
         .manage(session_refresh::SessionShell::default())
-        .manage(dev_mcp_install::DevMcpInstallState::default())
+        .manage(repo_attach::RepoAttach::default())
         .manage(app_runs::AppRuns::default())
         .on_window_event(main_window::on_window_event)
         .on_window_event(app_runs::on_window_event)
@@ -314,6 +322,7 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
             pty::pty_ack,
+            pty::pty_in_front,
             git_read::workbench_git_read,
             start_folder::workbench_folder_pick,
             start_folder::workbench_folder_inspect,
@@ -323,13 +332,16 @@ pub fn run() {
             agent_port::agent_port_replace_credential,
             agent_port::agent_port_disconnect,
             agent_port::agent_port_retire_legacy,
-            dev_mcp_install::dev_mcp_install_preview,
-            dev_mcp_install::dev_mcp_install_prepare,
-            dev_mcp_install::dev_mcp_install_stage_credential,
-            dev_mcp_install::dev_mcp_install_clear_staged,
-            dev_mcp_install::dev_mcp_install_execute,
-            dev_mcp_install::dev_mcp_install_status,
-            dev_mcp_install::dev_mcp_install_disconnect,
+            repo_attach::repo_attach_list,
+            repo_attach::repo_attach_prepare,
+            repo_attach::repo_attach_hold,
+            repo_attach::repo_attach_run,
+            repo_attach::repo_attach_detach,
+            repo_attach::repo_attach_stop,
+            repo_attach::repo_attach_forget,
+            repo_attach::repo_attach_codex_placed,
+            repo_attach::repo_attach_leftovers,
+            repo_attach::repo_attach_ended,
             harness_profile::harness_profile_list,
             harness_profile::harness_profile_create,
             harness_profile::harness_profile_status,
@@ -359,6 +371,12 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(app_runs::on_page_lost);
 
+    // 「명령줄 도구 설치」 (#8080).
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .manage(bundled_oort::MenuWords::default())
+        .on_menu_event(|app, event| bundled_oort::on_menu_event(app, event.id().as_ref()));
+
     // A (re)loaded main page cannot reach the sessions the previous page
     // opened (their channels died with it), so they end here (#2824 M3).
     #[cfg(desktop)]
@@ -371,9 +389,9 @@ pub fn run() {
             if let Some(hold) = webview.try_state::<rotation_hold::RotationHold>() {
                 hold.reset();
             }
-            // Preview/approval/staged state from a previous page or session cannot survive navigation (#7459).
-            if let Some(install) = webview.try_state::<dev_mcp_install::DevMcpInstallState>() {
-                install.reset_on_page_load();
+            // A connection value the previous page handed over does not outlive it (#8080, ADR-0190 D3-n).
+            if let Some(desk) = webview.try_state::<repo_attach::RepoAttach>() {
+                desk.forget();
             }
         }
     });
@@ -388,6 +406,11 @@ pub fn run() {
             // A registered host starts with the app (ADR-0188 D2, #2778).
             #[cfg(desktop)]
             work_host::start_if_registered(app.handle());
+            // Connection values a test build of D3-j kept in files (#8080, ADR-0190 D3-p). Runs no command.
+            #[cfg(target_os = "macos")]
+            if let Ok(home) = harness_profile::current_home() {
+                repo_attach::retire_me_values(&home);
+            }
             // PDF copies a previous run left behind lose their removal timers
             // with that run; sweep the stale ones now (#2701 R1, review M-3).
             #[cfg(desktop)]
@@ -482,6 +505,10 @@ pub fn run() {
                 // D2): it stops with the app.
                 if let Some(host) = _app.try_state::<work_host::WorkHostState>() {
                     host.stop_now();
+                }
+                // So does a command that is attaching a repository (#8080).
+                if let Some(desk) = _app.try_state::<repo_attach::RepoAttach>() {
+                    desk.forget();
                 }
             }
         });

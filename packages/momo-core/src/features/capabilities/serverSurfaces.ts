@@ -555,7 +555,7 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
     // 이 표면은 라우트가 아니라 **제안 명령의 허용**이라 404 폴딩(`serverSaysAbsent`)이 없다.
     provided: true,
     absentReason: "이 서버는 아직 설정 열기 카드를 제안하지 않아요.",
-    fallback: "도우미의 안내 글대로 설정 화면을 직접 열어 주세요.",
+    fallback: "안내 글대로 설정 화면을 직접 열어 주세요.",
     measured:
       "2026-10-18 실측(#3939 PR #4028): server-rust/crates/momo-agent/src/card_suggest.rs " +
       "SUGGESTABLE_COMMANDS에 settings.open이 있고, 허용목록 네 곳(레지스트리·hosted enum·" +

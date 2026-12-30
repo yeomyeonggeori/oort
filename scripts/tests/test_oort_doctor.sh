@@ -779,6 +779,25 @@ CREATE TABLE schema_migrations (
 );
 CREATE ROLE momo_notifier LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
 SQL
+# The runtime bootstrap grants these two verbs dynamically. No other table or verb follows.
+role_sql="$(oort_doctor_notifier_role_sql)"
+verdicts="$(docker exec -i "$PG_CID" psql -U momo -d momo -XqAt -v ON_ERROR_STOP=1 <<SQL
+BEGIN;
+CREATE TABLE hosted_channel_call_policy (id uuid);
+GRANT SELECT ON hosted_channel_call_policy TO momo_notifier;
+GRANT INSERT ON work_item_follow_signal TO momo_notifier;
+$role_sql
+GRANT SELECT ON work_item_follow_signal TO momo_notifier;
+$role_sql
+REVOKE SELECT ON work_item_follow_signal FROM momo_notifier;
+GRANT SELECT ON scheduled_message TO momo_notifier;
+$role_sql
+ROLLBACK;
+SQL
+)"
+[ "$verdicts" = "$(printf 'ok\nextra\nextra')" ] || fail "notifier grant verdicts: $verdicts"
+pass "only the two dynamic notifier grants pass the role check"
+
 MIG_SQL="$SANDBOX/schema_migrations.sql"
 {
   echo "BEGIN;"

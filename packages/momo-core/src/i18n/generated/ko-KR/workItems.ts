@@ -56,6 +56,489 @@ export const catalog: MessageCatalog = {
       "value": "어제"
     }
   ],
+  "workItems.attach.add": [
+    {
+      "type": 0,
+      "value": "저장소 붙이기"
+    }
+  ],
+  "workItems.attach.again": [
+    {
+      "type": 0,
+      "value": "다시"
+    }
+  ],
+  "workItems.attach.againOf": [
+    {
+      "type": 1,
+      "value": "folder"
+    },
+    {
+      "type": 0,
+      "value": " 다시 붙이기"
+    }
+  ],
+  "workItems.attach.blockAccount": [
+    {
+      "type": 0,
+      "value": "다른 계정이 붙여 둔 폴더예요. 그 계정으로 로그인해 떼 주세요."
+    }
+  ],
+  "workItems.attach.blockHome": [
+    {
+      "type": 0,
+      "value": "홈 폴더에는 붙일 수 없어요. 그 안의 폴더를 골라 주세요."
+    }
+  ],
+  "workItems.attach.blockList": [
+    {
+      "type": 0,
+      "value": "붙은 목록을 읽지 못했어요."
+    }
+  ],
+  "workItems.attach.blockMoveApp": [
+    {
+      "type": 0,
+      "value": "oort를 응용 프로그램 폴더로 옮긴 뒤 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.blockName": [
+    {
+      "type": 0,
+      "value": "폴더 이름에 쓸 수 없는 글자가 있어요. 이름을 바꾼 뒤 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.blockNoClaude": [
+    {
+      "type": 0,
+      "value": "이 맥에서 Claude Code를 찾지 못했어요."
+    }
+  ],
+  "workItems.attach.blockNotes": [
+    {
+      "type": 0,
+      "value": "이 맥에 적어 둘 수 없어 멈췄어요. 디스크의 남은 자리를 확인해 주세요."
+    }
+  ],
+  "workItems.attach.blockNoTool": [
+    {
+      "type": 0,
+      "value": "이 앱에는 붙이는 기능이 들어 있지 않아요."
+    }
+  ],
+  "workItems.attach.blockOldEntry": [
+    {
+      "type": 0,
+      "value": "Claude Code에 남은 옛 연결을 치우는 중이에요. 잠시 뒤 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.blockOther": [
+    {
+      "type": 0,
+      "value": "다른 프로젝트에 붙어 있어요"
+    }
+  ],
+  "workItems.attach.blockOutside": [
+    {
+      "type": 0,
+      "value": "홈 안의 폴더만 붙일 수 있어요."
+    }
+  ],
+  "workItems.attach.blockReopenApp": [
+    {
+      "type": 0,
+      "value": "oort를 껐다 켠 뒤 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.blockServer": [
+    {
+      "type": 0,
+      "value": "이 서버에는 붙일 수 없어요. 주소가 https여야 해요."
+    }
+  ],
+  "workItems.attach.blockUndated": [
+    {
+      "type": 0,
+      "value": "이 디스크의 폴더는 붙일 수 없어요. 다른 폴더를 골라 주세요."
+    }
+  ],
+  "workItems.attach.blockUnusable": [
+    {
+      "type": 0,
+      "value": "이 폴더를 열 수 없어요. 다른 폴더를 골라 주세요."
+    }
+  ],
+  "workItems.attach.busy": [
+    {
+      "type": 0,
+      "value": "다른 폴더를 붙이는 중이에요. 끝난 뒤에 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.checking": [
+    {
+      "type": 0,
+      "value": "확인 중…"
+    }
+  ],
+  "workItems.attach.codexOnce": [
+    {
+      "type": 0,
+      "value": "Codex CLI 설정에 한 번만 넣어 주세요"
+    }
+  ],
+  "workItems.attach.codexReplace": [
+    {
+      "type": 0,
+      "value": "이 표가 이미 있으면 더하지 말고 바꿔 주세요."
+    }
+  ],
+  "workItems.attach.codexShow": [
+    {
+      "type": 0,
+      "value": "넣을 글 보기"
+    }
+  ],
+  "workItems.attach.codexTitle": [
+    {
+      "type": 0,
+      "value": "Codex CLI에 한 번만 넣어 주세요"
+    }
+  ],
+  "workItems.attach.connectionName": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " · 맥"
+    }
+  ],
+  "workItems.attach.copied": [
+    {
+      "type": 0,
+      "value": "복사했어요"
+    }
+  ],
+  "workItems.attach.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "workItems.attach.copyFailed": [
+    {
+      "type": 0,
+      "value": "복사하지 못했어요. 글을 골라 직접 복사해 주세요."
+    }
+  ],
+  "workItems.attach.detach": [
+    {
+      "type": 0,
+      "value": "떼기"
+    }
+  ],
+  "workItems.attach.detachBody": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무를 더는 못 봐요. 하던 업무는 그대로 남아요."
+    }
+  ],
+  "workItems.attach.detachFailed": [
+    {
+      "type": 0,
+      "value": "떼지 못했어요. 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.detaching": [
+    {
+      "type": 0,
+      "value": "떼는 중"
+    }
+  ],
+  "workItems.attach.detachTitle": [
+    {
+      "type": 1,
+      "value": "folder"
+    },
+    {
+      "type": 0,
+      "value": "에서 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "을"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "를"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 뗄까요?"
+    }
+  ],
+  "workItems.attach.failed": [
+    {
+      "type": 0,
+      "value": "안 붙었어요"
+    }
+  ],
+  "workItems.attach.here": [
+    {
+      "type": 0,
+      "value": "내 컴퓨터"
+    }
+  ],
+  "workItems.attach.nextOpen": [
+    {
+      "type": 0,
+      "value": "새로 열면 이어져요"
+    }
+  ],
+  "workItems.attach.noAnswer": [
+    {
+      "type": 0,
+      "value": "맥 앱이 답하지 않았어요. 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.otherAccount": [
+    {
+      "type": 0,
+      "value": "다른 계정이 붙여 뒀어요"
+    }
+  ],
+  "workItems.attach.paneAdded": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "에 넣었어요."
+    }
+  ],
+  "workItems.attach.paneAdding": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "에 넣는 중"
+    }
+  ],
+  "workItems.attach.paneByHand": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "에 같은 이름이 이미 있을 수 있어요. 터미널에서 이 명령으로 지운 뒤 다시 해 주세요."
+    }
+  ],
+  "workItems.attach.paneCodex": [
+    {
+      "type": 0,
+      "value": "Codex CLI 설정에 넣을 글"
+    }
+  ],
+  "workItems.attach.paneDone": [
+    {
+      "type": 0,
+      "value": "붙였어요."
+    }
+  ],
+  "workItems.attach.paneHasIt": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "에는 이미 들어 있어요."
+    }
+  ],
+  "workItems.attach.paneLoggedIn": [
+    {
+      "type": 0,
+      "value": "로그인했어요. 이 프로젝트의 업무만 써요."
+    }
+  ],
+  "workItems.attach.paneLogin": [
+    {
+      "type": 0,
+      "value": "로그인 중"
+    }
+  ],
+  "workItems.attach.paneNext": [
+    {
+      "type": 0,
+      "value": "새로 여는 "
+    },
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "부터 이어져요."
+    }
+  ],
+  "workItems.attach.paneNotAdded": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": "에 넣지 못했어요."
+    }
+  ],
+  "workItems.attach.paneNotLoggedIn": [
+    {
+      "type": 0,
+      "value": "붙이지 못했어요."
+    }
+  ],
+  "workItems.attach.password": [
+    {
+      "type": 0,
+      "value": "현재 비밀번호"
+    }
+  ],
+  "workItems.attach.pick": [
+    {
+      "type": 0,
+      "value": "폴더 고르기…"
+    }
+  ],
+  "workItems.attach.profile": [
+    {
+      "type": 0,
+      "value": "기본 계정으로 연 도구에서만 이어져요."
+    }
+  ],
+  "workItems.attach.reachBelow": [
+    {
+      "type": 0,
+      "value": "이 폴더와 그 아래에서 연 도구만 써요."
+    }
+  ],
+  "workItems.attach.reachPlain": [
+    {
+      "type": 0,
+      "value": "바로 이 폴더에서 연 도구만 써요."
+    }
+  ],
+  "workItems.attach.reachWorktree": [
+    {
+      "type": 0,
+      "value": "이 워크트리에서만 써요. 저장소 전체에 쓰려면 본 폴더를 골라 주세요."
+    }
+  ],
+  "workItems.attach.recent": [
+    {
+      "type": 0,
+      "value": "최근 폴더"
+    }
+  ],
+  "workItems.attach.running": [
+    {
+      "type": 0,
+      "value": "붙이는 중"
+    }
+  ],
+  "workItems.attach.scope": [
+    {
+      "type": 0,
+      "value": "이 프로젝트의 업무만 보고 넘겨요. 메시지는 쓰지 못해요."
+    }
+  ],
+  "workItems.attach.seeConnections": [
+    {
+      "type": 0,
+      "value": "연결 목록 보기"
+    }
+  ],
+  "workItems.attach.submit": [
+    {
+      "type": 0,
+      "value": "붙이기"
+    }
+  ],
+  "workItems.attach.takeOver": [
+    {
+      "type": 1,
+      "value": "numbers"
+    },
+    {
+      "type": 0,
+      "value": "번 업무는 새 세션에서 이어받아 주세요"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": []
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workItems.attach.title": [
+    {
+      "type": 1,
+      "value": "folder"
+    },
+    {
+      "type": 0,
+      "value": " 붙이기"
+    }
+  ],
+  "workItems.attach.tool": [
+    {
+      "type": 0,
+      "value": "쓰는 도구"
+    }
+  ],
+  "workItems.attach.toolOn": [
+    {
+      "type": 1,
+      "value": "tool"
+    },
+    {
+      "type": 0,
+      "value": " 붙음"
+    }
+  ],
+  "workItems.attach.unreadable": [
+    {
+      "type": 0,
+      "value": "붙은 목록을 읽지 못했어요. 터미널에서 이 명령을 치면 새로 시작해요."
+    }
+  ],
   "workItems.cancelConfirm.busy": [
     {
       "type": 0,

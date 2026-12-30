@@ -3,6 +3,7 @@ jest.mock('expo-modules-core', () => ({
 }));
 
 import {stopSendLine} from '../src/features/conversation/sendLine';
+import {nextSessionEpoch} from '@momo/core/lib/sessionStamp';
 import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {callPersonalAgent} from '@momo/core/features/auth/personalAgentCall';
 import {createLocaleService, resolveLocaleContext} from '@momo/core/i18n';
@@ -436,6 +437,7 @@ function mountHook(opts: {
   call?: CallDeps['call'];
   hosts?: WorkHost[];
   waitTimeoutMs?: number;
+  over?: Partial<CallDeps>;
 }) {
   const sendPlain = jest.fn();
   const ingest = jest.fn();
@@ -455,7 +457,7 @@ function mountHook(opts: {
       ingest,
       onOpenWorkSession,
       onOpenWorkList,
-      deps: deps({...(opts.call ? {call: opts.call} : {})}, opts.hosts ?? [mac()]),
+      deps: deps({...(opts.call ? {call: opts.call} : {}), ...opts.over}, opts.hosts ?? [mac()]),
       ...(opts.waitTimeoutMs === undefined ? {} : {waitTimeoutMs: opts.waitTimeoutMs}),
     });
     probe.current = result;
@@ -615,6 +617,45 @@ describe('usePersonalAgentCall — 컴포저에서', () => {
       'client-msg-1',
       'client-msg-1',
     ]);
+  });
+
+  it.each([
+    ['맥 목록을 읽는', 'hosts', {asked: 0, messages: 0, signed: 0, handed: 1}],
+    ['세션 목록을 읽는', 'sessions', {asked: 1, messages: 0, signed: 0, handed: 1}],
+    ['글을 보내는', 'message', {asked: 1, messages: 1, signed: 0, handed: 0}],
+    ['Face ID 가 떠 있는', 'sign', {asked: 1, messages: 1, signed: 1, handed: 0}],
+  ] as const)('%s 사이 다른 계정으로 옮기면 남은 걸음은 하지 않는다 (#4289). 나가지 않은 글은 평범한 길에 넘긴다', async (_, at, expected) => {
+    const moveAt = (step: string) => void (step === at && nextSessionEpoch());
+    const server = globalThis.fetch;
+    globalThis.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/messages')) moveAt('message');
+      return server(url, init);
+    }) as unknown as typeof fetch;
+    const {sign} = mockSignerForHook;
+    const signing = jest.spyOn(mockSignerForHook, 'sign').mockImplementation(async control => {
+      const signed = await sign(control);
+      moveAt('sign');
+      return signed;
+    });
+    let asked = 0;
+    const h = mountHook({
+      over: {
+        fetchHosts: async () => {
+          moveAt('hosts');
+          return [mac()];
+        },
+        fetchSessionIds: async () => {
+          asked += 1;
+          moveAt('sessions');
+          return [];
+        },
+      },
+    });
+    act(() => void h.probe.current?.tryCall('@my-claude 봐줘'));
+    await waitFor(() => expect(h.sendPlain.mock.calls.length + h.ingest.mock.calls.length).toBe(1));
+    signing.mockRestore();
+    expect({asked, messages: messagePosts().length, signed: mockSignerForHook.seen.length, handed: h.sendPlain.mock.calls.length}).toEqual(expected);
+    expect(spawnPosts()).toHaveLength(0);
   });
 
   it('안내는 방을 옮기면 걷힌다 (이전 방의 실패 문장이 다른 방에 남지 않는다)', async () => {

@@ -535,28 +535,142 @@ export const catalog: MessageCatalog = {
       "value": "Test screen: the work below is not real and the connection is down."
     }
   ],
-  "sidebar.hiddenDms.closeSheet": [
+  "sidebar.latest.agentCalledBy": [
+    {
+      "type": 1,
+      "value": "actor"
+    },
     {
       "type": 0,
-      "value": "Close hidden conversations"
+      "value": " called "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "sidebar.latest.agentCalledMine": [
+    {
+      "type": 0,
+      "value": "Called "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "sidebar.latest.approval": [
     {
       "type": 0,
-      "value": "Approval request"
+      "value": "(Approval request)"
     }
   ],
   "sidebar.latest.card": [
     {
       "type": 0,
-      "value": "Card"
+      "value": "(Card)"
+    }
+  ],
+  "sidebar.latest.expression": [
+    {
+      "type": 0,
+      "value": "(Emoticon)"
+    }
+  ],
+  "sidebar.latest.files": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(File)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.inviteLink": [
     {
       "type": 0,
-      "value": "Invite link"
+      "value": "(Invite link)"
+    }
+  ],
+  "sidebar.latest.photos": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "(Photo)"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " photos)"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.latest.videos": [
@@ -564,25 +678,26 @@ export const catalog: MessageCatalog = {
       "type": 6,
       "value": "count",
       "options": {
-        "one": {
+        "=1": {
           "value": [
             {
-              "type": 7
-            },
-            {
               "type": 0,
-              "value": " video"
+              "value": "(Video)"
             }
           ]
         },
         "other": {
           "value": [
             {
+              "type": 0,
+              "value": "("
+            },
+            {
               "type": 7
             },
             {
               "type": 0,
-              "value": " videos"
+              "value": " videos)"
             }
           ]
         }
@@ -1377,12 +1492,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " section"
-    }
-  ],
-  "sidebar.section.phoneAgentList": [
-    {
-      "type": 0,
-      "value": "Agent list"
     }
   ],
   "sidebar.section.phoneCollapseHint": [

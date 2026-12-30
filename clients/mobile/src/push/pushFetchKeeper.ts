@@ -40,8 +40,8 @@ interface PushFetchKeeperDeps<T extends MintedNarrowToken = MintedPushFetchToken
    * 있으면 그것을 「받은 토큰」으로 삼아 남은 수명이 절반 위인 동안 새로 받지 않는다.
    *
    * 없으면 실행마다 새로 받는다 — 서버가 세션 계열당 살아 있는 토큰을 제한할 때(push_action
-   * 은 4개, 초과 429) 6시간 안의 다섯 번째 실행부터 자격이 끊긴다. 주지 않으면 지금까지의
-   * 동작 그대로다(push-fetch).
+   * 은 4개, 초과 429) 6시간 안의 다섯 번째 실행부터 자격이 끊긴다. push-fetch 는 이번 실행이
+   * 놓은 것만 이어 쓴다: 계정을 옮길 때마다 부르는 쪽이 새로 서기 때문이다(#4289).
    */
   restore?: () => Promise<T | null>;
   now: () => number;
@@ -99,7 +99,7 @@ export function createPushFetchKeeper<T extends MintedNarrowToken = MintedPushFe
       if (disposed || !deps.hasSession()) {
         return Promise.resolve();
       }
-      // 읽을 것이 남지 않았으면 예전과 같이 동기로 판정한다(push-fetch 는 늘 여기).
+      // 읽을 것이 남지 않았으면 기다리지 않고 판정한다.
       if ((restored || !deps.restore) && !stale(workspaceId)) {
         return Promise.resolve();
       }

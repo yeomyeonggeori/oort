@@ -611,6 +611,12 @@ export const catalog: MessageCatalog = {
       "value": "Sin coincidencias"
     }
   ],
+  "common.state.creating": [
+    {
+      "type": 0,
+      "value": "Creando"
+    }
+  ],
   "common.state.loading": [
     {
       "type": 0,

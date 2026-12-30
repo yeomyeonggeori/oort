@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AgentRunProgress, Message, RosterMember } from "@momo/core/lib/api";
@@ -10,10 +10,14 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import { AppShell } from "@/app/AppShell";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
-import { DecisionStageHost } from "@/features/decisionStage/DecisionStage";
+import { DecisionStageHost } from "@/features/decisionStage/DecisionStageHost";
 import { closeDecisionStage, decisionStageSnapshot } from "@/features/decisionStage/openDecisionStage";
 import { resetSettledApprovalsForTest } from "./settledApprovals";
 import { MessageRow } from "./MessageRow";
+import { DecisionStage } from "@/features/decisionStage/LazyDecisionStage";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => DecisionStage.preload());
 
 const ko = await koreanLocale();
 
@@ -22,10 +26,10 @@ vi.mock("@momo/core/lib/api", async (original) => ({ ...await original<typeof im
   fetchMessages: api.fetchMessages, fetchAgentLiveness: api.fetchAgentLiveness, fetchAgentRunEvents: api.fetchAgentRunEvents, authedResponse: api.authedResponse }));
 // 셸의 실제 Host 배선을 검증하고, 주변 다이얼로그·네트워크 수명만 격리해요.
 vi.mock("@/features/channels/CreateChannelDialog", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/workspace/AddWorkspaceDialog", () => ({ AddWorkspaceProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/channels/AddChannelMemberDialog", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/workspace/AddWorkspaceProvider", () => ({ AddWorkspaceProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/channels/AddChannelMemberProvider", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/NewDmDialog", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/routing/AgentProfileDialog", () => ({ AgentProfileProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/routing/AgentProfileProvider", () => ({ AgentProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/MemberProfileProvider", () => ({ MemberProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/app/QuickSwitcher", () => ({ QuickSwitcher: () => null }));
 vi.mock("@/app/AppTitlebar", () => ({ AppTitlebar: () => null }));

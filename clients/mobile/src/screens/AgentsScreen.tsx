@@ -131,7 +131,7 @@ export default function AgentsScreen({
   active?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const {workspaceId} = useSession();
+  const {workspaceId, member} = useSession();
   const formatMessage = useFormatMessage();
   const usageQuery = useAgentUsage(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
@@ -153,8 +153,9 @@ export default function AgentsScreen({
         dms: channelsQuery.groups.dms,
         sessions: sessionsQuery.data,
         formatMessage,
+        viewerId: member.id,
       }),
-    [members, channelsQuery.groups, sessionsQuery.data, formatMessage],
+    [members, channelsQuery.groups, sessionsQuery.data, formatMessage, member.id],
   );
 
   // The ROSTER is this list. Without it there are no rows at all, so its failure

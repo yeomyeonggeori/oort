@@ -3,7 +3,9 @@ import type { MessageService } from "../../i18n/types";
 import type { MailboxKind } from "./mailbox";
 import {
   channelLabelParts,
+  dmCompany,
   idKey,
+  labelName,
   memberFor,
   memberNameParts,
   missingMemberLabelKey,
@@ -16,7 +18,8 @@ import {
 // 줄마다 이름 아래 둘째 줄에 「어디서 온 글인가」가 같은 자리·같은 모양으로 선다:
 //
 //   스레드 답글·스레드 안의 글   「스레드 · #채널」
-//   DM                           「DM · 이름」, 여럿인 DM은 「DM · 이름, 이름 외 N명」
+//   DM                           「DM · 이름」, 여럿인 DM은 「DM · 이름, 이름 외 N명」, 에이전트가 들었으면 뒤에 「, 코메토 함께」(#8126)
+//   에이전트와의 1:1             「DM」. 줄의 이름이 이미 그 에이전트라 이름이 두 번 서지 않는다(#8126). 스레드의 글은 「스레드 · DM」: 대화의 한 줄과 나란히 서도 같은 줄로 보이지 않는다
 //   채널의 멘션·답글             「#채널」
 //   처리할 일(승인 카드)          「처리할 일 · 승인 요청」(지금의 종류 표시를 그 자리에 둔다)
 //
@@ -35,14 +38,16 @@ export type MailboxPlace =
   | { kind: "channel"; name: string | null }
   | {
       kind: "dm";
-      /** 나를 뺀 참가자 이름(겹치는 이름은 핸들까지). 목록에 없는 DM은 빈 배열. */
+      /** 나를 뺀 **사람**의 이름(겹치는 이름은 핸들까지). 사람이 나뿐이면 에이전트들의 이름, 에이전트와의 1:1과 목록에 없는 DM은 빈 배열. */
       names: readonly string[];
+      /** 함께 있는 에이전트의 이름. 사람의 이름 뒤에 따로 선다(대화의 이름표와 같은 판정). */
+      agents?: readonly string[];
     };
 
 /** 출처 한 줄의 판정. 화면은 `mailboxSourceLine`으로 문장을 받는다. */
 export type MailboxSource =
   | { kind: "task" }
-  | { kind: "thread"; place: Extract<MailboxPlace, { kind: "channel" }> }
+  | { kind: "thread"; place: MailboxPlace }
   | { kind: "place"; place: MailboxPlace };
 
 /** 서버 항목이 싣는 채널 사실(`ServerInboxItem.channel`). 구 서버 경로에는 없다. */
@@ -78,30 +83,28 @@ export function mailboxPlace(input: {
     const name = channel.name?.trim() ?? "";
     return { kind: "channel", name: name === "" ? null : name };
   }
-  const others = (channel.memberIds ?? []).filter(
-    (id) => idKey(id) !== idKey(selfMemberId)
-  );
-  if (others.length > 1) {
-    const missing = formatMessage(missingMemberLabelKey(directory));
-    return {
-      kind: "dm",
-      names: others.map((id) => {
-        const part = memberNameParts(directory, id, missing);
-        return part.handle ? `${part.name} ${part.handle}` : part.name;
-      }),
-    };
-  }
-  // 1:1·나 혼자·명부 대기·나간 멤버는 대화 이름을 정하는 한 함수가 이미 말한다(#3675).
   const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId);
+  const company = dmCompany(channel, directory, selfMemberId);
+  if (company === null && parts.isAgent) return { kind: "dm", names: [] };
+  // 1:1·나 혼자·명부 대기·나간 멤버는 대화 이름을 정하는 한 함수가 이미 말한다(#3675).
+  if (company === null || directory.members.length === 0) return { kind: "dm", names: [labelName(parts)] };
+  const missing = formatMessage(missingMemberLabelKey(directory));
+  const nameOf = (id: string) => {
+    const part = memberNameParts(directory, id, missing);
+    return part.handle ? `${part.name} ${part.handle}` : part.name;
+  };
+  const agents = company.agents.map((agent) => nameOf(agent.id));
+  if (company.peopleIds.length === 0) return { kind: "dm", names: agents };
   return {
     kind: "dm",
-    names: [parts.handle ? `${parts.text} ${parts.handle}` : parts.text],
+    names: company.peopleIds.map(nameOf),
+    ...(agents.length > 0 ? { agents } : {}),
   };
 }
 
 /**
  * 출처 판정. 처리할 일은 종류 표시 그대로, DM은 언제나 「DM · 이름」(DM 안의 스레드도 — 장소가 그 대화다),
- * 채널은 스레드 안의 글이면 「스레드 · #채널」, 아니면 「#채널」.
+ * 채널은 스레드 안의 글이면 「스레드 · #채널」, 아니면 「#채널」. 이름을 말하지 않는 DM(에이전트와의 1:1)의 스레드는 「스레드 · DM」이다.
  */
 export function mailboxSource(
   kind: MailboxKind,
@@ -109,7 +112,7 @@ export function mailboxSource(
   inThread: boolean
 ): MailboxSource {
   if (kind === "task") return { kind: "task" };
-  if (place.kind === "channel" && (inThread || kind === "thread")) {
+  if ((place.kind === "channel" || place.names.length === 0) && (inThread || kind === "thread")) {
     return { kind: "thread", place };
   }
   return { kind: "place", place };
@@ -121,7 +124,14 @@ function channelText(name: string): string {
   return `#${name}`;
 }
 
-function dmLine(names: readonly string[], formatMessage: Format): string {
+function dmLine(place: Extract<MailboxPlace, { kind: "dm" }>, formatMessage: Format): string {
+  const line = dmNames(place.names, formatMessage);
+  return place.agents === undefined || place.agents.length === 0
+    ? line
+    : formatMessage("workspace.directory.withAgents", { name: line, agents: place.agents.join(", ") });
+}
+
+function dmNames(names: readonly string[], formatMessage: Format): string {
   if (names.length === 0) return formatMessage("inbox.source.dmUnknown");
   if (names.length <= SOURCE_DM_NAMES_MAX) {
     return formatMessage("inbox.source.dm", { name: names.join(", ") });
@@ -220,17 +230,26 @@ function placeLine(source: MailboxSource, formatMessage: Format): string {
     case "task":
       return formatMessage("inbox.source.task");
     case "thread":
+      if (source.place.kind === "dm") return formatMessage("inbox.source.thread", { channel: dmLine(source.place, formatMessage) });
       return source.place.name === null
         ? formatMessage("inbox.source.threadUnknown")
         : formatMessage("inbox.source.thread", {
             channel: channelText(source.place.name),
           });
     case "place":
-      if (source.place.kind === "dm") return dmLine(source.place.names, formatMessage);
+      if (source.place.kind === "dm") return dmLine(source.place, formatMessage);
       return source.place.name === null
         ? formatMessage("inbox.source.channelUnknown")
         : channelText(source.place.name);
   }
+}
+
+/** 「○○에게 메시지 보내기」의 ○○. DM이면 사람의 이름만이다: 함께 있는 에이전트에게 쓰는 글이 아니고, 조사도 사람의 이름에 붙는다. */
+export function mailboxRecipient(entry: { source: MailboxSource; channelLabel: string }): string {
+  const { source } = entry;
+  return source.kind === "place" && source.place.kind === "dm" && source.place.names.length > 0
+    ? source.place.names.join(", ")
+    : entry.channelLabel;
 }
 
 /** 출처 줄이 항목의 종류를 이미 말하는가. 낭독 이름이 종류 낱말을 따로 붙일지 정한다. */

@@ -747,12 +747,13 @@ describe('what the upload declares stays true of the code (#2568)', () => {
     // Apple checks the binary, not the call sites: expo-image-picker links the
     // photo-library permission API and expo-camera links the microphone one, so
     // an upload without these strings is rejected even though PHPicker never
-    // prompts and nothing here records sound. expo-media-library (#4181) also
-    // links the photo-library SAVE APIs, so the Add key is required although
-    // nothing here saves a photo.
+    // prompts. expo-media-library (#4181) also links the photo-library SAVE APIs,
+    // so the Add key is required. Dictation (#8098) asks for the microphone and
+    // for speech recognition itself: without its string iOS ends the app.
     for (const key of [
       'NSCameraUsageDescription',
       'NSMicrophoneUsageDescription',
+      'NSSpeechRecognitionUsageDescription',
       'NSPhotoLibraryUsageDescription',
       'NSPhotoLibraryAddUsageDescription',
     ]) {
@@ -971,11 +972,110 @@ describe('what the upload declares stays true of the code (#2568)', () => {
     expect(new Set(enclaveUses)).toEqual(new Set(['SecureEnclave.P256.Signing']));
   });
 
-  it('keeps the microphone sentence true: nothing asks for the microphone', () => {
-    // The purpose string tells the person oort does not record. The first
-    // feature that asks for the microphone makes that sentence false, so it has
-    // to change in the same PR. String literals are kept here on purpose:
-    // `mode="video"` is how CameraView starts recording sound.
+  // ---- the microphone (#8098, ADR-0232 addendum 1) -----------------------------
+  //
+  // Two sentences the person reads before saying yes: the microphone is used ONLY to
+  // turn what is said into text and the sound is not saved; and that happens on this
+  // phone. Dictation is the one feature behind them. Whatever else opens the microphone
+  // — huddle audio on the phone will — makes the first one false, so the sentence
+  // changes in that PR.
+  // The guard reads every native file that ships, and the JS.
+  const DICTATION = join(APP_ROOT, 'modules/momo-dictation-native');
+
+  type Source = { file: string; code: string };
+  /** The app, its extensions and the local modules. The podspecs link only `ios/`, so sim-check programs never ship. */
+  const shippedNative = (): Source[] =>
+    ['ios/MomoMobile', 'ios/NotificationService', 'ios/LiveActivity', 'ios/MomoPushKit', 'modules']
+      .flatMap(dir => nativeFiles(join(APP_ROOT, dir)))
+      .filter(file => !file.includes('/sim-check/'))
+      .map(file => ({ file, code: swiftCode(readFileSync(file, 'utf8')) }));
+
+  /** Opening the microphone, or asking for it, and Apple's recognizers. */
+  const MICROPHONE_NAMES =
+    /\b(?:inputNode|AVCapture\w+|AudioQueueNewInput\w*|AudioComponentInstanceNew|kAudioUnitSubType_\w+|requestRecordPermission|recordPermission|RPScreenRecorder|RPSystemBroadcast\w*|AVAudioSessionCategory(?:Play(?:back)?And)?Record|SFSpeech\w+|SpeechAnalyzer|SpeechTranscriber|DictationTranscriber)\b|(?<![\w)\]])\.(?:record|playAndRecord)\b|\bCategory\.(?:record|playAndRecord)\b|(?<![\w.])import\s+Speech\b/;
+  /** Sound into a file, wherever it came from. */
+  const SOUND_FILES =
+    /\b(?:AVAudioRecorder|AVAudioFile|AVAssetWriter\w*|AVAssetExportSession|ExtAudioFile\w*|AudioFileCreate\w*|AudioFileWrite\w*)\b/;
+  /** Any way to a file at all, for the module that holds the sound in its hands. */
+  const ANY_FILE = /\b(?:FileManager|FileHandle|NSData|fopen|UserDefaults|OutputStream|URL)\b|\.write\s*\(/;
+
+  /** Every way these sources break the two sentences, in words. */
+  function microphoneOffences(sources: Source[]): string[] {
+    const mine = sources.filter(({ file }) => file.startsWith(DICTATION));
+    const said = (list: Source[], pattern: RegExp, what: string) =>
+      list
+        .filter(({ code }) => pattern.test(code))
+        .map(({ file }) => `${file.split('/').pop()}: ${what}`);
+    const count = (pattern: RegExp) => mine.reduce((sum, { code }) => sum + (code.match(pattern)?.length ?? 0), 0);
+    const all = mine.map(({ code }) => code).join('\n');
+    const requests = count(/\bSFSpeech\w*RecognitionRequest\s*(?:\.init\s*)?\(/g);
+    return [
+      ...said(sources.filter(one => !mine.includes(one)), MICROPHONE_NAMES, 'the microphone outside dictation'),
+      ...said(sources, SOUND_FILES, 'sound into a file'),
+      ...said(mine, ANY_FILE, 'dictation reaches a file'),
+      ...said(mine, /\brequiresOnDeviceRecognition\s*=(?!\s*true\b)/, 'on-device recognition turned off'),
+      ...said(mine, /\bSFSpeechURLRecognitionRequest\b|\b(?:SpeechAnalyzer|SpeechTranscriber|DictationTranscriber)\b/, 'a recognizer this guard does not know'),
+      // One request, made on-device in the line right after it.
+      ...(requests === 1 &&
+      /\blet (\w+) = SFSpeechAudioBufferRecognitionRequest\(\)\s*\1\.requiresOnDeviceRecognition = true\b/.test(all)
+        ? []
+        : ['a request that does not insist on this phone']),
+      // The flag is only honoured by a recognizer that supports it, so there is no other way to get one.
+      ...(count(/\bSFSpeechRecognizer\s*(?:\.init\s*)?\(/g) === 1 &&
+      /\bguard let (\w+) = SFSpeechRecognizer\([^\n]*\),\s*\1\.supportsOnDeviceRecognition\s*else \{ return nil \}/.test(all)
+        ? []
+        : ['a recognizer that was not asked whether it works on this phone']),
+      ...['didEnterBackgroundNotification', 'interruptionNotification', 'oldDeviceUnavailable']
+        .filter(name => !new RegExp(`\\b${name}\\b`).test(all))
+        .map(name => `dictation goes on after ${name}`),
+    ];
+  }
+
+  it('keeps the microphone sentences true in native code: only dictation, only on this phone, no sound file (#8098)', () => {
+    const sources = shippedNative();
+    expect(microphoneOffences(sources)).toEqual([]);
+    // Not vacuous: the module was read, and it does open the microphone.
+    expect(sources.filter(({ file, code }) => file.startsWith(DICTATION) && /\binputNode\b/.test(code))).toHaveLength(1);
+    expect(plistString('NSMicrophoneUsageDescription')).toBe('말한 내용을 글로 옮길 때만 마이크를 써요. 소리는 저장하지 않아요.');
+    expect(plistString('NSSpeechRecognitionUsageDescription')).toBe('oort는 소리를 Apple에 보내지 않아요. 이 기기 안에서만 글로 바꿔요.');
+  });
+
+  const EAR = join(DICTATION, 'ios/MomoDictationSpeechEar.swift');
+  const OTHER = join(APP_ROOT, 'modules/momo-app-runs-native/ios/MomoAppRuns.swift');
+  const NOT_HERE = 'a request that does not insist on this phone';
+  const NOT_ASKED = 'a recognizer that was not asked whether it works on this phone';
+  const ELSEWHERE = 'MomoAppRuns.swift: the microphone outside dictation';
+  it.each<[string, string, string, (source: string) => string]>([
+    ['the on-device line is gone', NOT_HERE, EAR, source => source.replace(/^.*requiresOnDeviceRecognition = true\n/m, '')],
+    ['the on-device line says false', 'MomoDictationSpeechEar.swift: on-device recognition turned off', EAR, source => source.replace('requiresOnDeviceRecognition = true', 'requiresOnDeviceRecognition = false')],
+    ['the on-device line is only a comment', NOT_HERE, EAR, source => source.replace('request.requiresOnDeviceRecognition = true', '// request.requiresOnDeviceRecognition = true')],
+    ['it is turned off again later', 'MomoDictationSpeechEar.swift: on-device recognition turned off', EAR, source => source.replace('request.taskHint', 'request.requiresOnDeviceRecognition = locale == ""\n    request.taskHint')],
+    ['a second request without it', NOT_HERE, EAR, source => `${source}\nlet other = SFSpeechAudioBufferRecognitionRequest()\n`],
+    ['the phone is not asked first', NOT_ASKED, EAR, source => source.replace(/,\n\s*recognizer\.supportsOnDeviceRecognition/, '')],
+    ['another recognizer that was not asked', NOT_ASKED, EAR, source => `${source}\nlet other = SFSpeechRecognizer()\n`],
+    ['a request that reads a recording', 'MomoDictationSpeechEar.swift: a recognizer this guard does not know', EAR, source => `${source}\nfunc probe(at: URL) { _ = SFSpeechURLRecognitionRequest(url: at) }\n`],
+    ['dictation keeps the sound', 'MomoDictationSpeechEar.swift: dictation reaches a file', EAR, source => `${source}\nfunc probe(b: AVAudioPCMBuffer) { try? file.write(from: b) }\n`],
+    ['another module opens the microphone', ELSEWHERE, OTHER, source => `${source}\nfunc probe() { _ = AVAudioEngine().inputNode }\n`],
+    ['another module records to a file', 'MomoAppRuns.swift: sound into a file', OTHER, source => `${source}\nfunc probe(at: URL) { _ = try? AVAudioRecorder(url: at, settings: [:]) }\n`],
+    ['another module takes the audio session to record', ELSEWHERE, OTHER, source => `${source}\nfunc probe() { try? AVAudioSession.sharedInstance().setCategory(.playAndRecord) }\n`],
+    ['another module listens through the camera', ELSEWHERE, OTHER, source => `${source}\nlet probe = AVCaptureDevice.default(for: .audio)\n`],
+    ['another module recognizes speech', ELSEWHERE, OTHER, source => `import Speech\n${source}`],
+  ])('the guard sees it when %s', (_name, offence, file, change) => {
+    const real = readFileSync(file, 'utf8');
+    const changed = change(real);
+    expect(changed).not.toBe(real);
+    const sources = shippedNative().map(one => (one.file === file ? { file, code: swiftCode(changed) } : one));
+    expect(microphoneOffences(sources)).toContain(offence);
+  });
+
+  it('keeps the microphone sentences true in JS: one file reaches dictation, and nothing else asks', () => {
+    // String literals are kept here on purpose: `mode="video"` is how CameraView
+    // starts recording sound.
+    expect(
+      shippedCode()
+        .filter(({ code }) => /['"]MomoDictation['"]/.test(code))
+        .map(({ file }) => file),
+    ).toEqual([join(APP_ROOT, 'src/lib/dictation.ts')]);
     const banned =
       /\b(?:requestMicrophonePermissionsAsync|getMicrophonePermissionsAsync|useMicrophonePermissions|recordAsync|requestRecordingPermissionsAsync|useAudioRecorder)\b|\bmode\s*=\s*\{?\s*['"]video['"]/;
     const offenders = shippedCode()

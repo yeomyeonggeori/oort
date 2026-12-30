@@ -1051,3 +1051,216 @@ describe("desktop: a token's keychain write is pinned to the server that issued 
     expect(mocks.keychain.store).toHaveBeenCalledWith("refresh.raw", OLD, 2);
   });
 });
+
+// 첫 칸에서 로그아웃하고, 열쇠고리가 답하기 전에 앱이 꺼진 때(ADR-0227 I-5). 셸과 열쇠고리는 흉내지만 항목이 정말 있고 없고를 셈한다.
+describe("desktop: a sign-out of slot 1 closed before the keychain answered", () => {
+  const LEDGER = "momo.accounts.ledger.v1";
+  const DUTY = "momo.desktop.session.pendingClear.v1";
+  const ONE = "shell:11111111111111111111111111111111";
+  const TWO = "shell:22222222222222222222222222222222";
+  const other: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-000000000002", workspaceId: "00000000-0000-7000-8000-000000000002" };
+  const metadataOf = (m: LoginResponse["member"]) => JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m });
+  const row = (slot: number, who: LoginResponse["member"], more = {}) => ({
+    slot, generation: `g${slot}`, origin: SERVER, workspaceId: who.workspaceId, memberId: who.id, addedAtMs: slot, state: "ok", ...more,
+  });
+
+  /** 칸마다 든 항목의 이름표. 앱을 껐다 켜도 남는다. */
+  let items: Map<number, string>;
+  /** 셸에 닿은 일. 읽기는 첫 칸 것만 적는다. */
+  let asked: string[];
+  /** 셸이 답하는 법: 한다 · 거절한다 · 앱이 먼저 꺼져 아무 일도 못 한다. */
+  let shell: "works" | "refuses" | "gone";
+  const never = () => new Promise<never>(() => undefined);
+
+  beforeEach(() => {
+    mocks.desktop = true;
+    items = new Map([[1, ONE], [2, TWO]]);
+    asked = [];
+    shell = "works";
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => {
+      const slot = (args[0] as number | undefined) ?? 1;
+      if (slot === 1) asked.push("read 1");
+      return items.get(slot) ?? null;
+    });
+    mocks.keychain.slotStates.mockImplementation(async (...args: unknown[]) => {
+      if (args[0] === true) asked.push("read 1");
+      return new Map([1, 2].map((slot) => [slot, items.has(slot) && (slot !== 1 || args[0] === true) ? "present" : "absent"] as const));
+    });
+    // `keychain.rs`: 이름표가 다르면 지우지 않고, 그래도 「됐다」고 답한다.
+    mocks.keychain.clear.mockImplementation(async (...args: unknown[]) => {
+      const [slot = 1, named] = args as [number?, string?];
+      if (shell === "gone") return never();
+      asked.push(`clear ${slot} ${shell}`);
+      if (shell === "refuses") return false;
+      if (named === undefined || items.get(slot) === named) items.delete(slot);
+      return true;
+    });
+    mocks.shell.revoke.mockImplementation(async () => (shell === "gone" ? never() : true));
+  });
+
+  /** 두 칸(또는 첫 칸만)으로 켜고, 첫 칸에서 로그아웃하자마자 앱을 끈다. 돌려주는 것은 그때 기기에 남은 기록이다. */
+  async function signOutAndClose(slots: 1 | 2 = 2) {
+    if (slots === 1) items.delete(2);
+    const session = await loadStore({
+      [DESKTOP_KEY]: metadataOf(member),
+      ...(slots === 2 ? { [`${DESKTOP_KEY}.slot2`]: metadataOf(other) } : {}),
+      [LEDGER]: JSON.stringify({ version: 1, lastSlot: 1, rows: slots === 2 ? [row(1, member), row(2, other)] : [row(1, member)] }),
+    });
+    await import("./coreHost");
+    const { logout } = await import("@momo/core/lib/api");
+    await session.initSessionStore();
+    session.applyRotation("access.one", ONE);
+    await flush();
+    shell = "gone";
+    void logout();
+    await flush();
+    expect(session.hasPersistedSession()).toBe(false);
+    asked.length = 0;
+    return Object.fromEntries(store);
+  }
+  const start = async (left: Record<string, string>) => {
+    const session = await loadStore(left);
+    await session.initSessionStore();
+    await flush();
+    await flush();
+    return session;
+  };
+  const lines = () => JSON.parse(store.get(LEDGER)!).rows.map((one: { slot: number; removing?: true }) => [one.slot, one.removing ?? false]);
+
+  it("the next start deletes the item it left and drops the mark; the other account is not touched", async () => {
+    const left = await signOutAndClose();
+    expect(items.get(1)).toBe(ONE);
+    shell = "works";
+    const session = await start(left);
+    expect(items).toEqual(new Map([[2, TWO]]));
+    expect(asked).toEqual(["clear 1 works"]);
+    expect(lines()).toEqual([[2, false]]);
+    expect(store.has(DUTY)).toBe(false);
+    expect(store.get(`${DESKTOP_KEY}.slot2`)).toBe(left[`${DESKTOP_KEY}.slot2`]);
+    expect(session.switchAccount(2)).toBe(true);
+    expect(session.getRefreshToken()).toBe(TWO);
+    // 다 했으면 그다음 시작은 첫 칸의 항목에 닿지 않는다(MOMO-606).
+    asked.length = 0;
+    await start(Object.fromEntries(store));
+    expect(asked).toEqual([]);
+  });
+
+  it("with no other account the login screen comes at once, and the item goes behind it", async () => {
+    const left = await signOutAndClose(1);
+    // 아직 답하지 않는 열쇠고리(암호 창이 떠 있는 때)도 첫 화면을 붙잡지 못한다.
+    const session = await start(left);
+    expect(session.hasPersistedSession()).toBe(false);
+    expect(items.get(1)).toBe(ONE);
+    shell = "works";
+    await start(Object.fromEntries(store));
+    expect(items.size).toBe(0);
+    expect(lines()).toEqual([]);
+  });
+
+  it("a keychain that refuses keeps the mark, and the start after that tries again", async () => {
+    const left = await signOutAndClose();
+    shell = "refuses";
+    await start(left);
+    expect(items.get(1)).toBe(ONE);
+    expect(lines()).toEqual([[1, true], [2, false]]);
+    shell = "works";
+    await start(Object.fromEntries(store));
+    expect(items.has(1)).toBe(false);
+    expect(lines()).toEqual([[2, false]]);
+  });
+
+  it("a keychain that answers long after the wait still takes the mark down", async () => {
+    const left = await signOutAndClose();
+    shell = "works";
+    let answer = () => {};
+    mocks.keychain.clear.mockImplementationOnce((...args: unknown[]) => new Promise<boolean>((resolve) => {
+      answer = () => { items.delete((args[0] as number | undefined) ?? 1); resolve(true); };
+    }));
+    const { KEYCHAIN_WAIT_MS } = await start(left);
+    expect(lines()).toEqual([[1, true], [2, false]]);
+    await new Promise((resolve) => setTimeout(resolve, KEYCHAIN_WAIT_MS + 200));
+    answer();
+    await flush();
+    await flush();
+    expect(items.has(1)).toBe(false);
+    expect(lines()).toEqual([[2, false]]);
+  }, 15_000);
+
+  it("a mark that names no item is left as it was", async () => {
+    const { [DUTY]: _named, ...left } = await signOutAndClose();
+    shell = "works";
+    await start(left);
+    expect([...items.keys()]).toEqual([1, 2]);
+    expect(asked).toEqual([]);
+    expect(Object.fromEntries(store)).toEqual(left);
+  });
+
+  it("a session the server had ended, closed the same way, goes too; its line still waits for a sign-in", async () => {
+    items.delete(2);
+    const before = await loadStore({
+      [DESKTOP_KEY]: metadataOf(member),
+      [LEDGER]: JSON.stringify({ version: 1, lastSlot: 1, rows: [row(1, member)] }),
+    });
+    await before.initSessionStore();
+    await flush();
+    shell = "gone";
+    before.markAuthExpired();
+    before.clearSession();
+    await flush();
+    expect(items.get(1)).toBe(ONE);
+    shell = "works";
+    await start(Object.fromEntries(store));
+    expect(items.size).toBe(0);
+    expect(JSON.parse(store.get(LEDGER)!).rows).toMatchObject([{ slot: 1, state: "reauth" }]);
+  });
+
+  it("an item another sign-in has put there since is not the one to delete", async () => {
+    const left = await signOutAndClose();
+    const since = "shell:33333333333333333333333333333333";
+    items.set(1, since);
+    shell = "works";
+    await start(left);
+    expect(items.get(1)).toBe(since);
+    expect(lines()).toEqual([[2, false]]);
+  });
+
+  it("a sign-in another window made while this start waited for the shell is not erased", async () => {
+    const left = await signOutAndClose(1);
+    shell = "works";
+    mocks.keychain.slotStates.mockImplementationOnce(async () => {
+      store.set(DESKTOP_KEY, metadataOf(other));
+      items.set(1, TWO);
+      return new Map([[1, "absent"]]);
+    });
+    const session = await start(left);
+    expect(store.has(DESKTOP_KEY)).toBe(true);
+    expect(items.get(1)).toBe(TWO);
+    expect(session.getRefreshToken()).toBe(TWO);
+  });
+
+  it("a sign-in made while the item is still being deleted keeps its own token", async () => {
+    const left = await signOutAndClose(1);
+    let answer = () => {};
+    mocks.keychain.clear.mockImplementationOnce((...args: unknown[]) =>
+      new Promise<boolean>((done) => {
+        answer = () => {
+          if (items.get(1) === args[1]) items.delete(1);
+          done(true);
+        };
+      })
+    );
+    mocks.keychain.store.mockImplementation(async () => {
+      items.set(1, TWO);
+      return true;
+    });
+    const session = await start(left);
+    session.applyLogin(login);
+    await flush();
+    answer();
+    await flush();
+    await flush();
+    expect(items).toEqual(new Map([[1, TWO]]));
+    expect(lines()).toEqual([[1, false]]);
+    expect(session.hasPersistedSession()).toBe(true);
+  });
+});

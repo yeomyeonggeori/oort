@@ -48,6 +48,8 @@ export interface AgentLivenessRead {
   liveness: AgentLiveness | null | undefined;
   /** 이 렌더의 시각. 갱신마다 새로 읽는다. */
   nowMs: number;
+  /** 아직 첫 답을 기다린다. 읽지 못한 것(`liveness`가 `undefined`인 채 끝남)과 다르다. */
+  loading: boolean;
 }
 
 export function useAgentLiveness(
@@ -62,7 +64,7 @@ export function useAgentLiveness(
   });
   // `dataUpdatedAt`을 읽어 갱신마다 다시 그린다: 「n분 전」이 새 시각으로 계산된다.
   void query.dataUpdatedAt;
-  return { liveness: query.data, nowMs: Date.now() };
+  return { liveness: query.data, nowMs: Date.now(), loading: query.isLoading };
 }
 
 /**
@@ -83,14 +85,14 @@ export function useAgentLivenessLookup(
       gcTime: ABSENT_STALE_MS,
     })),
   });
-  // 답의 지문: 상태와 마지막 신호 시각. 같으면 같은 함수를 돌려준다.
+  // 답의 지문: 상태 · 마지막 신호 시각 · 부를 때만 오는 비서의 상태. 같으면 같은 함수를 돌려준다.
   const fingerprint = results
     .map((result) =>
       result.data === undefined
         ? "u"
         : result.data === null
           ? "n"
-          : `${result.data.state}:${result.data.lastSignalAtMs ?? ""}`
+          : `${result.data.state}:${result.data.lastSignalAtMs ?? ""}:${Object.values(result.data.wake ?? {}).join()}`
     )
     .join("|");
   return useMemo(() => {

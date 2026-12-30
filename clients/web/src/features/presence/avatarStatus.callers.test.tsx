@@ -36,11 +36,15 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
 
 import { statusBadgeShape } from "@momo/core/features/presence/statusBadge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
-import { ChannelMemberPanel } from "@/features/channels/ChannelContextControls";
+import { ChannelMemberPanel } from "@/features/channels/ChannelMemberPanel";
 import { PresenceStatusItems } from "@/features/sidebar/PresenceControl";
 import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { useOpenMemberProfile } from "@/features/directory/memberProfileContext";
+import { ChannelMemberDialog } from "@/features/channels/LazyChannelDialogs";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => ChannelMemberDialog.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000201";

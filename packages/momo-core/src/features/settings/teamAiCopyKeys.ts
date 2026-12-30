@@ -11,6 +11,7 @@ import type { PlainMessageKey } from "../../i18n/keys";
 import type { TeamAiBundle, TeamAiNoticeKind, TeamAiRolesErrorKind } from "./teamAiRoles";
 import type { TeamAiDelegationUnavailableReason } from "./teamAiLimits";
 import type { TeamAiDelegationKind } from "../timeline/teamAiDelegation";
+import type { TeamAiNamedKey } from "./teamAiName";
 import type { TeamAiNameStatus } from "./teamAiNextStep";
 import { TeamAiSetupError, type TeamAiRenameErrorKind } from "./teamAiSetup";
 import { teamDefaultSaveMessage } from "./defaultAi";
@@ -39,21 +40,24 @@ export const TEAM_AI_ROLE_COPY = {
   hermes: { name: "teamAi.roles.hermesName", hint: "teamAi.roles.hermesHint" },
 } as const satisfies Record<TeamAiBundle, { name: PlainMessageKey; hint: PlainMessageKey }>;
 
-/** 파일·기억이 공급자로 보내는 내용의 고지. 서버 카드의 고지 문장(`NOTICE_VERSION` 2026-11-01.v1)과 같은 뜻이다. */
+/**
+ * 파일·기억이 공급자로 보내는 내용의 고지. 서버 카드의 고지 문장(`NOTICE_VERSION` 2026-12-28.v4)과 같은 뜻이고, 화면은 이름을
+ * 아는 자리라 누가 읽는지까지 이름으로 말한다(`teamAiNameArgs`).
+ */
 export const TEAM_AI_NOTICE_COPY = {
   files: "teamAi.roles.noticeFiles",
   memory: "teamAi.roles.noticeMemory",
   both: "teamAi.roles.noticeBoth",
-} as const satisfies Record<TeamAiNoticeKind, PlainMessageKey>;
+} as const satisfies Record<TeamAiNoticeKind, TeamAiNamedKey>;
 
 /**
- * 설정의 역할 칸이 행 옆에 늘 보이는 고지. 파일·기억은 서버 카드의 고지(`NOTICE_VERSION` 2026-11-01.v1)와 같은 뜻의
- * 한 줄이고, `hermes`는 서버의 `NOTICE_HERMES`(2026-12-28.v3)와 같은 문장들을 **한 문구**로 둔다(증보 v4 P10:
+ * 설정의 역할 칸이 행 옆에 늘 보이는 고지. 파일·기억은 서버 카드의 고지(`NOTICE_VERSION` 2026-12-28.v4)와 같은 뜻의
+ * 한 줄이고, `hermes`는 서버의 `NOTICE_HERMES`(같은 판)와 같은 문장들을 **한 문구**로 둔다(증보 v4 P10:
  * 무엇이 어디로 가는지 + Hermes 쪽 기록의 보관이 누구의 설정인지, ADR-0240 D2: 앱 아이콘은 쓴 글 그대로). 한 문구라서 이 키로
  * 행 고지를 그리는 화면은 뒤 문장을 빠뜨릴 수 없다 — 이 줄을 보인 행만 켜기에 고지 기록(`teamAiSettingsToggleNotice`)을 싣는다.
  * 나머지 묶음은 null이다.
  */
-export function teamAiRoleNoticeKey(bundle: TeamAiBundle): PlainMessageKey | null {
+export function teamAiRoleNoticeKey(bundle: TeamAiBundle): TeamAiNamedKey | null {
   if (bundle === "files") return TEAM_AI_NOTICE_COPY.files;
   if (bundle === "memory") return TEAM_AI_NOTICE_COPY.memory;
   if (bundle === "hermes") return "teamAi.roles.noticeHermes";

@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +24,10 @@ import {
 import {
   clearPhoneLinkCardForTests,
 } from "@/features/welcome/phoneLinkCardStore";
+import { AiConnectCard } from "./lazyCards";
+
+// 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => AiConnectCard.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CHANNEL = "00000000-0000-7000-8000-000000000201";
@@ -240,6 +245,7 @@ vi.mock("./AiConnectCard", () => ({
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
 };
+let queryClient: QueryClient;
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -269,6 +275,7 @@ function mountShell(): HTMLElement {
   if (host === null) {
     host = document.createElement("div");
     document.body.append(host);
+    queryClient = new QueryClient();
     mountedRoot = createRoot(host);
   }
   act(() => {
@@ -284,7 +291,7 @@ function mountShell(): HTMLElement {
             null,
             createElement(Route, {
               path: "/c/:channelId",
-              element: createElement(ChatShell),
+              element: createElement(QueryClientProvider, { client: queryClient }, createElement(ChatShell)),
             })
           )
         )
@@ -325,6 +332,7 @@ afterEach(() => {
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
+    queryClient.clear();
   }
   host?.remove();
   host = null;
@@ -382,6 +390,7 @@ describe("ChatShell 로컬 연결 카드 (#2944)", () => {
     act(() => void openLocalCardIn(CHANNEL, "ai.connect", {}));
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
+    queryClient.clear();
     expect(hasLocalCardHost(CHANNEL)).toBe(false);
     expect(openLocalCardIn(CHANNEL, "ai.connect", {})).toBe(false);
     // 다시 서도 카드는 없다: 카드는 이 화면 메모리에만 있었다.

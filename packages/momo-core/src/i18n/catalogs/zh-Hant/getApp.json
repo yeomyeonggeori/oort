@@ -1,0 +1,22 @@
+{
+  "getApp.menu.open": "取得 App",
+  "getApp.window.computer": "oort App",
+  "getApp.window.phone": "iPhone App",
+  "getApp.window.have": "我已經有了",
+  "getApp.computer.download": "取得 Mac App",
+  "getApp.computer.stepMove": "打開下載的檔案，拖曳過去",
+  "getApp.computer.icon": "oort",
+  "getApp.computer.applications": "應用程式",
+  "getApp.computer.stepOpen": "移好後，從這裡打開",
+  "getApp.computer.open": "在 oort 中打開",
+  "getApp.qr.phone": "手機",
+  "getApp.qr.hint": "掃描即可查看取得方式",
+  "getApp.qr.label": "用手機掃描的圖片",
+  "getApp.phone.invite": "目前透過團隊寄來的 TestFlight 邀請取得。",
+  "getApp.phone.inviteHow": "打開郵件中的邀請，即可在 Apple 的測試 App 中取得。",
+  "getApp.phone.onMac": "在 Mac 上",
+  "getApp.phone.openOnMac": "請在 Mac 上打開這個網址。",
+  "getApp.phone.copy": "拷貝網址",
+  "getApp.phone.copied": "已拷貝",
+  "getApp.phone.copyFailed": "無法拷貝"
+}

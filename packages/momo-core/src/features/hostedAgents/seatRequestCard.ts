@@ -9,8 +9,7 @@ import type { HostedSeatRequestRow, HostedSeatRequestStatus } from "./seatReques
 // 판정은 `../timeline/noticeAction` 의 꼴을 따른다: 하나라도 빠지거나 꼴이 틀리면 null 이고,
 // 그때 화면은 지금처럼 글로 그린다. 던지지 않는다.
 //
-// 카드 글에는 상태가 없다. 내 요청 읽기(`./seatRequest` 의 목록)는 요청한 사람만 읽으니,
-// 상태는 요청한 사람에게만 말하고 그 밖의 사람에게는 상태 칸 자체가 없다(명부로 짐작하지 않음).
+// 서버가 결정한 카드에는 message.edited로 상태가 온다. 이전 카드의 상태는 요청한 사람만 자기 목록에서 확인한다.
 // 결정 단추를 세울지는 이 모형이 정하지 않는다(결정 화면의 몫).
 
 /** 서버 `SEAT_REQUEST_CARD_SOURCE` 그대로. */
@@ -22,6 +21,7 @@ export interface HostedSeatRequestCard {
   agentMemberId: string;
   requestedByMemberId: string;
   hasGuests: boolean;
+  settled?: Exclude<HostedSeatRequestStatus, "pending">;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,7 +32,7 @@ function uuidField(props: unknown, key: string): string | null {
 }
 
 export function hostedSeatRequestCard(
-  message: Pick<Message, "type" | "props">
+  message: { type: string; props?: Message["props"] | undefined }
 ): HostedSeatRequestCard | null {
   if (message.type !== "system") return null;
   const props = message.props;
@@ -44,7 +44,10 @@ export function hostedSeatRequestCard(
   const hasGuests = bool(props, "has_guests");
   if (!seatRequestId || !connectionId || !agentMemberId || !requestedByMemberId) return null;
   if (hasGuests === undefined) return null;
-  return { seatRequestId, connectionId, agentMemberId, requestedByMemberId, hasGuests };
+  const status = str(props, "status");
+  const card = { seatRequestId, connectionId, agentMemberId, requestedByMemberId, hasGuests };
+  return status === "approved" || status === "declined" || status === "withdrawn" || status === "cancelled"
+    ? { ...card, settled: status } : card;
 }
 
 /** 화면이 명부에서 찾아 넘기는 이름. 카드 글에는 id 만 온다. */
@@ -67,8 +70,7 @@ export type HostedSeatCardModel =
       viewer: "requester";
       card: HostedSeatRequestCard;
       status: HostedSeatRequestStatus;
-      /** 사전에 낱말이 있는 상태만 키가 있다(지금은 기다리는 중 하나). */
-      statusKey: PlainMessageKey | null;
+      statusKey: PlainMessageKey;
       headline: MessageRef;
       rows: HostedSeatCardRows;
       tailKey: PlainMessageKey;
@@ -79,12 +81,12 @@ export type HostedSeatCardModel =
       rows: HostedSeatCardRows;
     };
 
-const STATUS_KEY: Record<HostedSeatRequestStatus, PlainMessageKey | null> = {
+export const SEAT_STATUS_KEY: Record<HostedSeatRequestStatus, PlainMessageKey> = {
   pending: "hostedAgents.entry.waiting",
-  approved: null,
-  declined: null,
-  withdrawn: null,
-  cancelled: null,
+  approved: "hostedAgents.entry.statusApproved",
+  declined: "hostedAgents.entry.statusDeclined",
+  withdrawn: "hostedAgents.entry.statusWithdrawn",
+  cancelled: "hostedAgents.entry.statusCancelled",
 };
 
 /**
@@ -113,13 +115,13 @@ export function hostedSeatCardModel(input: {
     };
   }
   const row = ownRequests?.find((r) => uuidEq(r.seatRequestId, card.seatRequestId));
-  const status = row?.status ?? "pending";
+  const status = card.settled ?? row?.status ?? "pending";
   const agentJosa = takesFinalForm(names.agentName) ? "final" : "other";
   return {
     viewer: "requester",
     card,
     status,
-    statusKey: STATUS_KEY[status],
+    statusKey: SEAT_STATUS_KEY[status],
     headline: { key: "hostedAgents.entry.sent", values: { agent: names.agentName, agentJosa } },
     rows: rows({ key: "hostedAgents.entry.initialMe" }),
     tailKey: "hostedAgents.entry.decision",

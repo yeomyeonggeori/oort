@@ -38,6 +38,8 @@ export interface WorkWorld {
   confirmations: Wire[];
   /** 나에게 온 업무. 실제 서버처럼 비면 칸이 아예 없다. */
   arrivals: Wire[];
+  /** 관리자에게 온 팀 기억 알림. 있으면 나는 이 공간의 소유자다. */
+  notices?: Wire[];
   guest: boolean;
   /** 모아가 코메토(기본 신원)다. */
   cometto?: boolean;
@@ -180,7 +182,7 @@ function read(state: WorkWorld, url: URL): Response {
   if (pathname.endsWith('/conversations/latest')) {
     return jsonResponse(200, {conversations: [{channelId: 'ch-1', lastMessage: {id: 'm-1', seq: 1, authorMemberId: LEAD, createdAtMs: 1, type: 'text', text: '점심 뒤에 봐요', edited: false}}]});
   }
-  if (pathname.endsWith('/inbox')) return jsonResponse(200, {items: [], nextCursor: null, unreadCount: 0, workConfirmationsPending: state.confirmations, ...(state.arrivals.length > 0 ? {workArrivalsPending: state.arrivals} : {})});
+  if (pathname.endsWith('/inbox')) return jsonResponse(200, {items: [], nextCursor: null, unreadCount: 0, workConfirmationsPending: state.confirmations, ...(state.arrivals.length > 0 ? {workArrivalsPending: state.arrivals} : {}), ...(state.notices ? {teamMemoryNotices: state.notices} : {})});
   if (pathname.includes('/approvals')) return jsonResponse(200, {approvals: []});
   if (pathname.includes('/read-state')) return jsonResponse(200, {read_states: []});
   if (pathname.includes('/work-sessions/shared')) return jsonResponse(200, {sessions: [], nextCursor: null});
@@ -188,7 +190,7 @@ function read(state: WorkWorld, url: URL): Response {
     const seat = (id: string, displayName: string, kind: string, role?: string) =>
       ({id, workspaceId: WS_ID, kind, displayName, handle: id.slice(0, 8), role, status: 'active', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0});
     return jsonResponse(200, {members: [
-      seat(ME, '한지후', 'human', state.guest ? 'guest' : 'member'), seat(LEAD, '윤서아', 'human', 'member'), {...seat(MOA, '모아', 'agent'), ...(state.cometto ? {displayName: '코메토', defaultIdentity: true} : {})}, seat(RUMI, '루미', 'agent'),
+      seat(ME, '한지후', 'human', state.guest ? 'guest' : state.notices ? 'owner' : 'member'), seat(LEAD, '윤서아', 'human', 'member'), {...seat(MOA, '모아', 'agent'), ...(state.cometto ? {displayName: '코메토', defaultIdentity: true} : {})}, seat(RUMI, '루미', 'agent'),
     ]});
   }
   if (pathname.includes('/channels')) return jsonResponse(200, {channels: [{id: 'ch-1', workspaceId: WS_ID, kind: 'public', name: '일반', muted: false}]});

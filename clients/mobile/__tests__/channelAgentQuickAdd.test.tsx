@@ -18,6 +18,7 @@ import * as ReactNative from 'react-native';
 
 import {Composer} from '../src/features/conversation/Composer';
 import * as hostedQueries from '../src/features/hostedAgents/queries';
+import {useChannelSeats} from '../src/features/hostedAgents/useChannelSeats';
 import {ChannelAgentInviteTab} from '../src/shell/ChannelAgentInviteTab';
 import {ConversationInfoPage} from '../src/features/conversation/ConversationInfoPage';
 import {__setNonSecretStore} from '../src/storage/kv';
@@ -174,6 +175,14 @@ const BASE_MEMBERS: RosterMember[] = [
   }),
 ];
 
+/** 앉히는 일은 시트가 들고 두 칸에 나눠 준다. */
+function TabWithSeats(props: Omit<React.ComponentProps<typeof ChannelAgentInviteTab>, 'seats'>) {
+  const {workspaceId, channelId, channelName, viewerRole, directory} = props;
+  const isAdmin = viewerRole === 'owner' || viewerRole === 'admin';
+  const seats = useChannelSeats({workspaceId, channelId, channelName, isAdmin, directory});
+  return <ChannelAgentInviteTab {...props} seats={seats} />;
+}
+
 function renderTab(over: {
   role?: 'owner' | 'admin' | 'member' | 'guest';
   offline?: boolean;
@@ -185,7 +194,7 @@ function renderTab(over: {
   const directory = makeDirectory(members);
   const rendered = render(
     <QueryClientProvider client={client}>
-      <ChannelAgentInviteTab
+      <TabWithSeats
         workspaceId={WS}
         channelId={CH}
         channelName="출시"
@@ -622,7 +631,7 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
       const lockedBtn = screen.getByTestId(`quick-add-locked-btn-${handle}`);
       expect(lockedBtn.props.accessibilityState?.disabled).toBe(true);
       expect(String(screen.getByTestId(`quick-add-locked-${handle}`).props.children)).toContain(
-        '기존 승인 길',
+        '승인 카드나 연결 설정에서 읽을 수 있는 범위를 확인해 주세요',
       );
       fireEvent.press(lockedBtn);
     }
@@ -933,8 +942,9 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
       expect(img.props.source).toBeTruthy();
       sources.add(JSON.stringify(img.props.source));
       expect(screen.queryByTestId(`quick-add-logo-${handle}-default-icon`, hidden)).toBeNull();
+      // 제품이 확인됐어도 이 서버 밖에서 돈다는 사실은 함께 선다(QA2 「실행 자리」).
       expect(String(screen.getByTestId(`quick-add-account-line-${handle}`).props.children)).toContain(
-        expectedBrand,
+        `${expectedBrand} · 바깥 연결 · `,
       );
     }
     expect(sources.size).toBe(4);
@@ -1082,5 +1092,49 @@ describe('폰 채널 에이전트 초대 (#7506 I1~I5)', () => {
     expect(listAddable).toHaveBeenNthCalledWith(2, WS, CH);
     expect(approveQuickAdd).not.toHaveBeenCalled();
     expect(screen.queryByTestId('quick-add-team-failed')).toBeNull();
+  });
+
+  // 고치기 전에는 고를 후보가 있고 「에이전트 추가」 줄이 설 때도 phone-entry가 함께 서서 빨개진다.
+  it('@ 목록에 고를 후보와 에이전트 추가 줄이 함께 서면 내 에이전트 연결 안내 줄은 숨기고, 고를 것이 없을 때만 남긴다', async () => {
+    const regSpy = jest.spyOn(hostedQueries, 'useRegistrationEnabled').mockReturnValue(true);
+    const store = new Map<string, string>();
+    __setNonSecretStore({
+      getString: (k: string) => store.get(k),
+      set: (k: string, v: string) => void store.set(k, String(v)),
+      remove: (k: string) => store.delete(k),
+    } as never);
+
+    try {
+      const channel: Channel = {id: CH, workspaceId: WS, kind: 'public', muted: false};
+      render(
+        <Composer
+          recipient="place"
+          channelLabel="출시"
+          channel={channel}
+          directory={makeDirectory(BASE_MEMBERS)}
+          viewerHumanId={ME}
+          onSend={jest.fn()}
+          onOpenAgentInvite={jest.fn()}
+        />,
+      );
+
+      // 고를 후보가 있으면 「에이전트 추가」만 서고 앞의 긴 안내 줄은 서지 않는다.
+      fireEvent.changeText(screen.getByTestId('composer-input'), '@');
+      expect(screen.getAllByTestId('mention-option').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('mention-add-agent-row')).toBeTruthy();
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 250));
+      });
+      expect(screen.queryByTestId('phone-entry')).toBeNull();
+
+      // 고를 후보가 없을 때는 안내 줄이 그대로 선다.
+      fireEvent.changeText(screen.getByTestId('composer-input'), '@없는대상');
+      expect(screen.queryAllByTestId('mention-option')).toHaveLength(0);
+      expect(screen.getByTestId('mention-add-agent-row')).toBeTruthy();
+      expect(screen.getByTestId('phone-entry')).toBeTruthy();
+    } finally {
+      __setNonSecretStore(null);
+      regSpy.mockRestore();
+    }
   });
 });

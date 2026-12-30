@@ -5,6 +5,7 @@ import {
 } from "@momo/core/features/hostedAgents/quickAdd";
 import dotsLogo from "@/assets/brand/agents/dots.png";
 import grokbotLogo from "@/assets/brand/agents/grokbot.png";
+import hermesLogo from "@/assets/brand/agents/hermes.png";
 import museLogo from "@/assets/brand/agents/muse.png";
 import pickleLogo from "@/assets/brand/agents/pickle.png";
 import { cn } from "@/design/lib/cn";
@@ -25,6 +26,7 @@ const VERIFIED_WEB_BRAND_LOGOS: Partial<Record<VerifiedAgentBrandBadge, string>>
   muse: museLogo,
   dots: dotsLogo,
   pickle: pickleLogo,
+  hermes: hermesLogo,
 };
 
 export function AgentBrandTile({
@@ -53,7 +55,8 @@ export function AgentBrandTile({
         data-brand-id={verified}
         aria-hidden="true"
         className={cn(
-          "grid shrink-0 place-items-center overflow-hidden border border-line bg-surface",
+          "grid shrink-0 place-items-center overflow-hidden border border-line",
+          verified === "hermes" ? "bg-agent-brand-plate" : "bg-surface",
           tileClass
         )}
       >

@@ -12,7 +12,7 @@ import {
 const names = { agentSubject: "Claude Code가", agentName: "Claude Code", ownerName: "민수" };
 
 describe("DM composer hint (#2891)", () => {
-  it("promises a reply only where the server says the DM is delivered", () => {
+  it("speaks only where the server says nobody will answer (#4016, #8126)", () => {
     const all: AgentDmDeliveryState[] = [
       "not_hosted",
       "open",
@@ -26,18 +26,17 @@ describe("DM composer hint (#2891)", () => {
     ];
     for (const state of all) {
       const hint = dmComposerHint(state, names);
-      expect(hint.includes("바로 말하면"), `${state}: ${hint}`).toBe(dmDeliveryAnswers(state));
-      expect(hint).not.toMatch(/[—–]/);
+      expect(hint === null, `${state}: ${hint}`).toBe(dmDeliveryAnswers(state));
+      expect(hint ?? "").not.toMatch(/[—–]/);
     }
-    expect(dmComposerHint("open", names)).toBe("멘션 없이 바로 말하면 Claude Code가 답해요");
     expect(dmComposerHint("awaiting_owner", names)).toBe(
-      "민수님이 이 대화를 열어야 Claude Code가 답해요"
+      "민수 님이 이 대화를 열어야 Claude Code가 답해요"
     );
     expect(dmComposerHint("awaiting_owner", { ...names, ownerName: null })).toBe(
       "소유자가 이 대화를 열어야 Claude Code가 답해요"
     );
     expect(dmComposerHint("owner_only", names)).toBe(
-      "민수님의 개인 에이전트라 이 대화에는 답하지 않아요"
+      "민수 님의 개인 에이전트라 이 대화에는 답하지 않아요"
     );
   });
 

@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import {
   derivePaneMark,
   derivePaneStatus,
@@ -26,6 +25,9 @@ import {
   type LayoutStorage,
 } from "../useWorkbenchLayout";
 import { DOCK_SESSION_KEY, type LocalSessionView } from "./localSessions";
+import { servePaneAttention } from "./paneAttentionFeed";
+
+export { useLocalPaneAttention } from "./paneAttentionFeed";
 
 // =============================================================================
 // 「응답 필요」·「끝남」의 합류점 (#2776, 제안서 §3.4).
@@ -209,7 +211,8 @@ export type PaneAttention = ReturnType<typeof createPaneAttention>;
 let shared: PaneAttention | null = null;
 
 export function paneAttention(): PaneAttention {
-  shared ??= createPaneAttention({
+  if (shared !== null) return shared;
+  shared = createPaneAttention({
     notify: (item) => {
       if (isDesktop()) osNotifier().offer(item);
     },
@@ -218,11 +221,8 @@ export function paneAttention(): PaneAttention {
     windowFocused: () => typeof document !== "undefined" && document.hasFocus() && document.visibilityState === "visible",
     now: () => Date.now(),
   });
+  servePaneAttention(shared);
   return shared;
-}
-
-export function useLocalPaneAttention(store: PaneAttention = paneAttention()): readonly PaneAttentionEntry[] {
-  return useSyncExternalStore(store.subscribe, store.entries, store.entries);
 }
 
 /**
