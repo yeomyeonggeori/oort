@@ -400,6 +400,14 @@ function MentionTag({
   );
 }
 
+/**
+ * 줄의 첫 글자가 그림이면 iOS는 그 문단에서 줄 높이를 잃는다(말풍선이 3pt 낮아지고 여러 줄의
+ * 간격이 좁아진다). 글이 아닌 것으로 시작하는 줄 앞에 보이지 않는 글자를 하나 둔다.
+ */
+function lineLead(nodes: Inline[]): string | null {
+  return nodes.length > 0 && nodes[0].kind !== 'text' ? '\u200B' : null;
+}
+
 function InlineNodes({
   nodes,
   mentions,
@@ -707,6 +715,7 @@ function BlockNode({
               lineBreakStrategyIOS={WORD_WRAP}
               style={[styles.listText, lead && styles.lead, muted && styles.muted, inkStyle]}
               {...paragraphProbeProps(probe, `${probeKey}.${index}`, probeBody)}>
+              {lineLead(item)}
               <InlineNodes nodes={item} mentions={mentions} />
             </Text>
           </View>
@@ -724,6 +733,7 @@ function BlockNode({
       {block.lines.map((line, index) => (
         <React.Fragment key={index}>
           {index > 0 ? '\n' : null}
+          {lineLead(line)}
           <InlineNodes nodes={line} mentions={mentions} />
         </React.Fragment>
       ))}

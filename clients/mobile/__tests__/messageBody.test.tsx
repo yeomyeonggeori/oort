@@ -186,6 +186,23 @@ describe('BL-1 — 산문이 코드 상자가 되지 않는다', () => {
 const kept = (name: string) => Array.from(name).join('\u2060');
 
 describe.each(SCHEMES)('%s — 본문 멘션 렌더 (시안 A)', (scheme, palette) => {
+  it('태그로 시작하는 줄만 앞에 보이지 않는 글자를 두어 줄 높이를 지킨다', () => {
+    const line = (body: string) => {
+      const view = render(
+        <FixedScheme scheme={scheme}>
+          <MessageBody body={body} directory={DIRECTORY} selfMemberId={SELF} />
+        </FixedScheme>,
+      );
+      const text = JSON.stringify(view.toJSON());
+      view.unmount();
+      return text.includes('\u200B');
+    };
+    expect(line('@intern-kim 확인했어요')).toBe(true);
+    expect(line('- @intern-kim 목록')).toBe(true);
+    expect(line('확인했어요 @intern-kim')).toBe(false);
+    expect(line('태그 없는 줄')).toBe(false);
+  });
+
   const HIDDEN = {includeHiddenElements: true} as const;
   const expectedFaceSize = () => {
     const {fontScale} = Dimensions.get('window');

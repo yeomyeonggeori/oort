@@ -17,7 +17,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [0.1.55] - 2026-12-30
 
-GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Tag target: `main=324af2ec4e01011b10984f3020d3997a829d4253`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).
 
 ### Added
 - Phone: switch between up to nine workspaces on the same server without signing out from the top-left workspace sheet. Join by invite or sign in, and server operators can create a new workspace; drafts and failed messages stay separated per account (#4289, PR #8486 and PR #8503; ADR-0227).
