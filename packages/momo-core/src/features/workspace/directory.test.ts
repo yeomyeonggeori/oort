@@ -6,6 +6,7 @@ import {
   channelLabel,
   channelLabelKind,
   channelLabelParts,
+  dmAgentNote,
   dmAnswersInTalk,
   dmAutoReplyAgent,
   dmFace,
@@ -243,6 +244,58 @@ describe("에이전트가 든 대화의 이름", () => {
     expect(parts).toMatchObject({ text: "윤서", handle: "@yunseo" });
     expect(labelName(parts)).toBe("윤서 @yunseo");
     expect(labelSpoken(ko, parts, twins)).toBe("윤서 @yunseo, 윤서 @yunseo-bot 함께");
+  });
+
+  it("dmAgentNote는 같은 사람과의 대화가 둘 이상일 때만 옅은 글을 내고, 하나뿐이면 null이다 (#8126 증보 5)", () => {
+    const dmWithId = (channelId: string, memberIds: string[]): Channel => ({
+      ...dm(memberIds),
+      id: channelId,
+    });
+    const yunSolo = dmWithId("dm-yun", [ME, YUN]);
+    const yunCom = dmWithId("dm-yun-com", [ME, YUN, COM]);
+    const yunTwo = dmWithId("dm-yun-two", [ME, YUN, COM, DOT]);
+    const munCom = dmWithId("dm-mun-com", [ME, MUN, COM]);
+    const groupPlain = dmWithId("dm-group", [ME, YUN, MUN]);
+    const groupCom = dmWithId("dm-group-com", [ME, YUN, MUN, COM]);
+    const selfOnly = dmWithId("dm-self", [ME]);
+    const comPeer = dmWithId("dm-com", [ME, COM]);
+    const selfAgentsA = dmWithId("dm-self-a", [ME, COM, DOT]);
+    const selfAgentsB = dmWithId("dm-self-b", [ME, COM, MUS]);
+    const pubRoom = { ...dm([]), id: "ch-1", kind: "public", name: "배송" } as Channel;
+
+    // 윤서 대화가 하나뿐이면 에이전트가 있어도 옅은 글을 붙이지 않는다.
+    expect(dmAgentNote(ko, yunCom, [yunCom, munCom, comPeer], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, yunTwo, [yunTwo, munCom], dir, ME)).toBeNull();
+
+    // 같은 사람과의 대화가 둘이면 에이전트가 든 쪽에만 붙는다. 하나면 이름만, 둘 이상이면 「이름 외 N」.
+    expect(dmAgentNote(ko, yunCom, [yunSolo, yunCom], dir, ME)).toBe("코메토");
+    expect(dmAgentNote(ko, yunSolo, [yunSolo, yunCom], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, yunTwo, [yunSolo, yunTwo], dir, ME)).toBe("코메토 외 1");
+    expect(dmAgentNote(en, yunTwo, [yunSolo, yunTwo], dir, ME)).toBe("코메토 and 1 more");
+
+    // 에이전트가 든 대화 둘이 같은 사람이어도 둘 다 붙는다.
+    expect(dmAgentNote(ko, yunCom, [yunCom, yunTwo], dir, ME)).toBe("코메토");
+    expect(dmAgentNote(ko, yunTwo, [yunCom, yunTwo], dir, ME)).toBe("코메토 외 1");
+
+    // 사람 여럿인 그룹도 같은 사람 집합의 대화가 또 있으면 붙는다.
+    expect(dmAgentNote(ko, groupCom, [groupPlain, groupCom], dir, ME)).toBe("코메토");
+    expect(dmAgentNote(ko, groupCom, [groupCom], dir, ME)).toBeNull();
+
+    // 나 + 에이전트들은 나 혼자(1명)·에이전트 1:1과 겹치지 않는다. 같은 「나」 대화 둘이면 붙는다.
+    expect(dmAgentNote(ko, selfAgentsA, [selfOnly, comPeer, selfAgentsA], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, selfAgentsA, [selfAgentsA, selfAgentsB], dir, ME)).toBe("코메토 외 1");
+
+    // 채널 · 에이전트 1:1 · 명부 대기 중에는 null이다.
+    expect(dmAgentNote(ko, pubRoom, [pubRoom, yunCom], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, comPeer, [comPeer, yunCom], dir, ME)).toBeNull();
+    expect(dmAgentNote(ko, yunCom, [yunSolo, yunCom], makeDirectory([]), ME)).toBeNull();
+
+    // 같은 표시 이름의 다른 사람은 서로 다른 사람으로 본다.
+    const otherYunId = id(99);
+    const otherYun = member({ id: otherYunId, displayName: "윤서", handle: "yunseo-2" });
+    const sameNameDir = makeDirectory([self, yun, otherYun, com]);
+    const otherYunSolo = dmWithId("dm-other-yun", [ME, otherYunId]);
+    expect(dmAgentNote(ko, yunCom, [yunCom, otherYunSolo], sameNameDir, ME)).toBeNull();
   });
 });
 

@@ -317,7 +317,7 @@ export function DmAgentsButton({
       aria-label={label}
       {...(direct && { "aria-expanded": addingChannel, onClick: addChannel })}
     >
-      {plus ? <Plus aria-hidden="true" /> : <DmAgentTag agents={agents} header />}
+      {plus ? <Plus aria-hidden="true" /> : <DmAgentTag agents={agents} />}
     </button>
   );
   if (direct) return button;

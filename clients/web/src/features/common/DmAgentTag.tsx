@@ -24,43 +24,14 @@ export function MainAgentProvider({ workspaceId, selfId, enabled, children }: {
   return <MainAgent.Provider value={query.isError ? null : query.data ?? null}>{children}</MainAgent.Provider>;
 }
 
-/** 낭독 이름은 줄 또는 단추가 맡는다. */
-export function DmAgentTag({ agents, header = false }: { agents: readonly RosterMember[]; header?: boolean }) {
+/** 대화 머리의 대표 얼굴과 수. 낭독 이름은 감싸는 단추가 맡는다. */
+export function DmAgentTag({ agents }: { agents: readonly RosterMember[] }) {
   const face = representativeAgent(agents, useContext(MainAgent));
   if (!face) return null;
   return (
     <span aria-hidden="true" className="agent-tag" data-testid="dm-agent-tag" data-agents={agents.length}>
-      <MemberAvatar member={face} size={header ? "tag" : "2xs"} />
+      <MemberAvatar member={face} size="tag" />
       <span data-numeric>{agents.length}</span>
-    </span>
-  );
-}
-
-/** 이름과 핸들 뒤에 대표 얼굴과 수를 보이고, 줄은 `spoken`으로 읽는다. */
-export function DmNameWithAgents({
-  name,
-  handle,
-  agents,
-  spoken,
-}: {
-  name: string;
-  handle: string | null;
-  agents: readonly RosterMember[];
-  /** 「윤서, 코메토 함께」(`labelSpoken`). */
-  spoken: string;
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-1">
-      <span className="sr-only">{spoken}</span>
-      <span aria-hidden="true" className="min-w-0 truncate">
-        {name}
-      </span>
-      {handle !== null && (
-        <span aria-hidden="true" className="min-w-0 truncate text-meta font-normal text-ink-muted">
-          {handle}
-        </span>
-      )}
-      <DmAgentTag agents={agents} />
     </span>
   );
 }

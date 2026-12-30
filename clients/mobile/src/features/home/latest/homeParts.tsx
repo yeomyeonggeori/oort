@@ -9,13 +9,12 @@ import {CONV_ICONS, HOME_ICONS} from '../../../design/icons';
 import {LiftedPressable} from '../../../design/LiftedPress';
 import {EASE_OUT} from '../../../design/motion';
 import {usePalette, useStyles} from '../../../design/theme';
-import {DM_AGENTS, COMETTO_WORK, font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
+import {COMETTO_WORK, font, HOME_PANE, homeLook, line, radius, space, type Palette} from '../../../design/tokens';
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {CircleCutout} from '../../../lib/edgeFade';
 import {haptics} from '../../../lib/haptics';
 import {useReduceMotionRef} from '../../../lib/useReduceMotion';
 import {ComettoSpot, wearsCometto, type ComettoTurn} from '../../agents/ComettoSpot';
-import {RowAgentTag} from '../../agents/DmAgentTag';
 import {RespondingDots} from '../../agents/RespondingDots';
 import {agentTurnsInChannel, useAgentWorkingSignals} from '../../agents/workingSignal';
 import {Avatar} from '../../conversation/Avatar';
@@ -32,7 +31,7 @@ import type {PinMover} from './usePinOrder';
 // =============================================================================
 // 홈 목록의 조각 (#8126, 두 줄 목록 A): 얼굴 · 안 읽은 수 · 한 줄 · 이름을 훑는 줄.
 //
-//   첫 줄(22)   이름 17 → 여럿이면 수 15 → 대표 얼굴과 수 → 고정 · 알림 끔 14 → 상태 한마디 → 시각 13(오른쪽 끝)
+//   첫 줄(22)   이름 17 → 여럿이면 수 15 → 고정 · 알림 끔 14 → 핸들/에이전트 옅은 글 → 상태 한마디 → 시각 13(오른쪽 끝)
 //   둘째 줄(22) 「이름: 」(흐림) + 마지막 글 15/20 한 줄 말줄임 → 안 읽은 수 22(오른쪽 끝, 시각과 한 줄)
 //
 // - 멤버와 채널이 같은 줄 모양이다. **어느 줄이나 높이가 같다**(`homeRowHeight`). 승인을 기다려도, 에이전트가 일해도, 글이 길어도 늘지 않는다.
@@ -153,9 +152,10 @@ export function HeldRow({moving = false, ...row}: RowBodyProps & {moving?: boole
 /** 얼굴과 두 줄. `ground` 는 떠오른 줄의 바탕이다. 목록의 줄에는 없다. */
 function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground?: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const {muted, handle, title, groupNames, memberCount} = row.row;
+  const {muted, handle, agentNote, title, groupNames, memberCount} = row.row;
   const strong = isUnread(row) && !muted;
   const room = row.kind === 'channel';
+  const rowNote = [handle, agentNote].filter(Boolean).join(' · ');
   return (
     <>
       <RowFace row={row} directory={directory} ground={ground} />
@@ -165,10 +165,11 @@ function RowBody({row, directory, pinned, scale, ground}: RowBodyProps & {ground
           {memberCount === undefined ? null : (
             <Text maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} style={[styles.previewFont, styles.memberCount]} testID="home-row-count">{memberCount}</Text>
           )}
-          <RowAgentTag style={styles.agentCount} agentIds={row.row.agentIds} directory={directory} />
           {pinned ? <Image source={CONV_ICONS.pin} style={styles.mark} testID="home-row-pinned" /> : null}
           {muted ? <Image source={CONV_ICONS.bellOff} style={styles.mark} testID="home-row-muted" /> : null}
-          {handle ? <Text numberOfLines={1} style={styles.handle}>{handle}</Text> : null}
+          {rowNote !== '' ? (
+            <Text numberOfLines={1} style={styles.handle} testID={agentNote ? 'home-row-agent-note' : undefined}>{rowNote}</Text>
+          ) : null}
           {row.note === null ? null : (
             // 남은 자리에만 선다. 한마디가 설 폭이 안 되면 보이지 않는 둘째 줄로 밀려 「…」 만 남지 않는다.
             <View style={[styles.noteRoom, {height: line.label * scale}]}>
@@ -335,7 +336,7 @@ function sameRow(a: HomeRow, b: HomeRow): boolean {
 }
 
 /** 값으로 견줄 수 있게: 새로 지은 배열과 객체는 내용이 같아도 다른 것으로 보인다. */
-const flatRow = (row: HomeRow['row']) => ({...row, emphasis: row.emphasis.chip?.glyphs, agentIds: row.agentIds?.join(), groupFaceIds: row.groupFaceIds?.join()});
+const flatRow = (row: HomeRow['row']) => ({...row, emphasis: row.emphasis.chip?.glyphs, groupFaceIds: row.groupFaceIds?.join()});
 
 function sameFields(a: object | null, b: object | null): boolean {
   if (a === b) return true;
@@ -445,7 +446,6 @@ const buildStyles = (color: Palette) => {
     },
     glow: {backgroundColor: color.surfacePressed},
     grow: {flex: 1, minWidth: 0, gap: HOME_PANE.lineGap},
-    agentCount: {marginLeft: DM_AGENTS.tagBefore - HOME_PANE.headGap},
     head: {flexDirection: 'row', alignItems: 'center', gap: HOME_PANE.headGap, minHeight: line.heading},
     name: {flexShrink: 1, fontSize: font.heading, lineHeight: line.heading, fontWeight: '600', letterSpacing: HOME_PANE.nameTracking, color: color.text},
     nameUnread: {fontWeight: '700'},
