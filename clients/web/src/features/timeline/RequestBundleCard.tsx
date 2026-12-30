@@ -31,7 +31,7 @@ export function AskValues({ summary, children, muted = false }: { muted?: boolea
   return (
     <details className={cn("group min-w-0 rounded-lg", muted ? "bg-surface-muted" : "bg-surface")} data-testid="request-bundle-details"
       onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-label text-ink focus-visible:focus-ring">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-body text-ink row-wash focus-visible:focus-ring">
         <span className="min-w-0 flex-1 break-words">{summary}</span>
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-muted group-open:rotate-180" />
       </summary>
@@ -89,7 +89,7 @@ export function RequestBundleCard({ face, bundle, children, raw, footer, note, o
     return (
       <div className="flex flex-wrap items-center gap-1 px-3 py-1">
         <details className="group min-w-0 flex-1" onToggle={event => setExpanded(event.currentTarget.open)} data-testid="request-bundle-details">
-          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-sm py-2 text-meta text-ink-muted focus-visible:focus-ring">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-sm py-2 text-meta text-ink-muted row-wash focus-visible:focus-ring">
             <Icon className={cn("size-4 shrink-0", TONE[bundle.tone])} aria-hidden="true" />
             <span className="min-w-0 break-words">
               <span className="font-semibold text-ink" data-testid="request-bundle-result">{bundle.sentence}</span>
@@ -118,7 +118,7 @@ export function RequestBundleCard({ face, bundle, children, raw, footer, note, o
     {bundle.waitingFor && <span>{bundle.waitingFor}</span>}
   </>;
   if (onExpandAsk) return (
-    <Button variant="ghost" className="h-auto w-full justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-left"
+    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left row-wash focus-visible:focus-ring"
       aria-expanded={false} onClick={event => {
         event.currentTarget.closest("section")?.focus({ preventScroll: true });
         onExpandAsk();
@@ -128,7 +128,7 @@ export function RequestBundleCard({ face, bundle, children, raw, footer, note, o
         {question}
         <span className="flex flex-wrap items-center gap-2 text-meta font-normal text-ink-muted">{bundle.proposer}{status}</span>
       </span>
-    </Button>
+    </button>
   );
   return (
     <div className="flex min-w-0 flex-col gap-2 p-3">

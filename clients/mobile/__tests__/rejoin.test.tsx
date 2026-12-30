@@ -1,3 +1,4 @@
+import {WAIT_SHOW_MS} from '@momo/core/features/waiting/ladder';
 import {onlineManager} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
 import React from 'react';
@@ -75,6 +76,8 @@ afterEach(async () => {
 });
 
 it('3 · 6 · 12 · 24 · 30초 간격으로 서버를 조용히 묻는다: 그동안 화면의 말은 그대로이고 다시 읽지 않는다', async () => {
+  // 말이 설 때까지. 그때 한 번 읽어 주고, 그 뒤로는 읽지 않는다.
+  await pass(WAIT_SHOW_MS);
   const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
   await spend(110_000);
   expect(at('health')).toEqual([3, 9, 21, 45, 75, 105]);

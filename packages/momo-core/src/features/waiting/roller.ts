@@ -1,5 +1,5 @@
 import { COMETTO_COLUMNS, COMETTO_LAP_MS, COMETTO_LINES, type ComettoMove } from "../cometto/motion";
-import { arch, CURVE, mix, span, trace, type Track } from "./curves";
+import { arch, CURVE, span, trace, type Track } from "./curves";
 
 // =============================================================================
 // 별을 굴리는 코메토의 자리 (#8097, 확정 시안 logo-motion B 「굴러와요」의 `Roller` · `Mini`).
@@ -130,22 +130,6 @@ export const LEAVE = {
   floor: [[0, 1], [0.4, 0], [1, 0]],
   body: [[0, 1], [140 / 300, 1], [1, 0]],
 } as const satisfies Record<string, Track>;
-
-/** 켤 때만: 하단 줄의 코메토 단추로 뛰어든다. 앱은 그동안 이미 눌린다. */
-export const LEAP = { delayMs: 20, ms: 440, scale: 0.27, turn: -8, rise: 92, landMs: 300 } as const;
-/**
- * 뛰어드는 길. 단추까지의 거리는 뛰는 순간에야 정해지므로 옆과 아래는 그 거리에 견준 비율(0 ~ 1)이고, 먼저 솟는 만큼(`up`)만 pt 다:
- * 옆 = 거리 × `across`, 아래 = 거리 × `down` - `up`.
- */
-export const LEAP_TRACKS = {
-  across: trace(12, CURVE.settle),
-  down: trace(24, CURVE.fall),
-  up: trace(24, (at) => (at >= 1 ? 0 : Math.sin(Math.PI * Math.min(1, at * 1.02)) * LEAP.rise * (1 - at * 0.3))),
-  scale: trace(16, (at) => mix(1, LEAP.scale, CURVE.inOut(at))),
-  turn: trace(12, (at) => LEAP.turn * arch(at)),
-} as const;
-/** 내려앉은 단추가 한 번 부풀었다 돌아온다. */
-export const LAND_TRACK: Track = trace(20, (at) => 1 + 0.26 * arch(span(at * 300, 0, 160)) - 0.07 * arch(span(at * 300, 160, 300)));
 
 // ── 앉아서 흔들리기 (폰의 지난 글과 새로 받기) ─────────────────────────────
 
