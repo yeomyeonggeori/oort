@@ -1849,6 +1849,24 @@ export const catalog: MessageCatalog = {
       "value": "Servicio de IA"
     }
   ],
+  "aiHub.teamKeys.creditLeft": [
+    {
+      "type": 0,
+      "value": "Quedan "
+    },
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": " · límite "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "aiHub.teamKeys.disconnect": [
     {
       "type": 0,
@@ -1879,6 +1897,64 @@ export const catalog: MessageCatalog = {
       "value": "Activada"
     }
   ],
+  "aiHub.teamKeys.keyExpired": [
+    {
+      "type": 0,
+      "value": "Clave vencida"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresInDays": [
+    {
+      "type": 0,
+      "value": "Vence en "
+    },
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " día"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " días"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresOn": [
+    {
+      "type": 0,
+      "value": "Vence el "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresToday": [
+    {
+      "type": 0,
+      "value": "Vence hoy"
+    }
+  ],
   "aiHub.teamKeys.keysHeading": [
     {
       "type": 0,
@@ -1889,6 +1965,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Interna · no se puede volver a crear"
+    }
+  ],
+  "aiHub.teamKeys.limitResetDaily": [
+    {
+      "type": 0,
+      "value": "Se restablece cada día"
+    }
+  ],
+  "aiHub.teamKeys.limitResetMonthly": [
+    {
+      "type": 0,
+      "value": "Se restablece cada mes"
+    }
+  ],
+  "aiHub.teamKeys.limitResetWeekly": [
+    {
+      "type": 0,
+      "value": "Se restablece cada semana"
     }
   ],
   "aiHub.teamKeys.mockLine": [
