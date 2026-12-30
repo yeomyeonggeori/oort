@@ -97,6 +97,7 @@ import { messageLayoutOf } from "@/features/timeline/bubbleRows";
 import { ChannelAudienceContext } from "@/features/timeline/appsTail";
 import { resolveSignalViewerMembership } from "@momo/core/features/timeline/signal";
 import { ChannelHeadFlags, ChannelHeadMark, DmHeadNote, DmNameButton, GroupHeadNote, HeadInfoButton } from "@/features/chat/ChannelHead";
+import { AgentDm, useAgentDmSide } from "./AgentDm";
 import { DmAgentsButton, type DmAgentsDoor } from "@/features/chat/DmAgentsPanel";
 import { useDmDeliveryHint } from "@/features/chat/useDmDeliveryHint";
 import { seedComposerMention } from "@/features/chat/draftStore";
@@ -1224,6 +1225,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   // 작업 패널이 열려 있는 동안은 이 표면의 부차 패널이 물러난다. 상태는 그대로
   // 남아 있으므로 작업 패널을 닫으면 읽던 스레드가 그 자리에 돌아온다.
   const workPanelOpen = useWorkPanelTarget() !== null;
+  // 멘션 없이 답할지와 무관하다. 명부가 확인한 둘만의 방에서만 자리를 잡는다.
+  const companion = stressCount === 0 && channel && peer?.kind === "agent" && isOneToOneDm(channel, session.member.id) ? peer : null;
+  const [readingUp, setReadingUp] = useState(false);
+  const agentSide = useAgentDmSide(
+    coveredRef, companion ? session.member.id : null, thread !== null || workOpen || workPanelOpen || terminalPressed
+  );
   // 스레드 패널도 같은 문턱에서 같은 성질이 된다 (#1421). 앞 판은 이 절만 폰
   // 문턱(`useIsMobileShell`, 600px)을 읽었고, 그래서 600~899px에서 스레드는 채널
   // 옆에 320px 열로 서서 컴포저를 36px(700px 창)까지 밀었다. tokens.css
@@ -1764,6 +1771,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       </h1>
     );
 
+  const agentHead = companion && channelId ? (
+    <AgentDm key={JSON.stringify([workspaceId, session.member.id, channelId, companion.id])}
+      peer={companion} channelId={channelId} messages={messages} directory={directory}
+      live={connStatus === "connected"} side={agentSide} name={labelParts?.text ?? calledName}
+      profile={plainHeadName} readingUp={readingUp} />
+  ) : null;
   const renderChannelHeader = (huddle: HuddleController | null) => (
     <>
       {/* 1줄 헤더 (#1865). 넓은 창에서는 떠 있는 판의 머리(DS2-6, 시안 A
@@ -1785,12 +1798,12 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               서랍이므로, 목록은 이 컨트롤로만 다시 열린다. */}
           <SidebarDrawerToggle />
           {/* 채널은 # · 자물쇠, 1:1은 상대의 얼굴 28 + 상태 점, 여럿은 겹친 얼굴 둘(#8126 ④). */}
-          <ChannelHeadMark
+          {!companion && <ChannelHeadMark
             channel={stressCount === 0 ? channel : null}
             directory={directory}
             selfId={session.member.id}
             mayAct={mayActOnAgents}
-          />
+          />}
           {/* 제목 칸(`channel-head-body`): 서랍 단추·아이콘 뒤에서 남는 폭을 전부 받는다. 안에서는 제목이 글 폭만큼
               서고 토픽이 그 뒤 남은 자리를 받는다. 칸의 기본 폭은 0이라 긴 이름·긴 토픽이 윗 묶음의 폭을 부풀리지
               못한다(그래서 컨트롤 묶음을 밀어내지 못한다). */}
@@ -1806,7 +1819,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             >
               {infoName}
             </h1>
-          ) : plainHeadName}
+          ) : agentHead ?? plainHeadName}
           {stressCount === 0 && channel && (
             <DmAgentsButton
               key={channel.id}
@@ -1957,6 +1970,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       <div
         ref={coveredRef}
         // 말풍선 꼴이라는 표시: 입력칸과 그 둘레가 말풍선의 양 끝(판 끝에서 24)과 한 선에 선다. 줄 보기에는 없다(`tokens.css` `talk-lane-pad`).
+        data-agent-side={agentSide.open ? "" : undefined}
         data-talk-lane={messageLayoutOf(bubbleChoice) === "bubble" ? "" : undefined}
         className="chat-region flex flex-1 flex-col"
         data-url-anchor-msg={
@@ -2184,6 +2198,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               peerSilent={peerSilent}
               dmGroup={dmGroup}
               answersInTalk={answersInTalk}
+              agentSide={agentSide.open}
+              onReadingUp={companion ? setReadingUp : undefined}
               reachedStart={timeline.reachedStart}
               canAddMember={!archived && canAddChannelMemberNow(
                 !directoryQuery.isPending,
@@ -2288,6 +2304,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             // 아니라서 에가 맞다(`channelLabelParts.kind`).
             recipient={labelParts ? labelRecipientKind(labelParts) : "place"}
             dmAgent={dmAgent}
+            agentCompanion={companion !== null}
             answersInTalk={answersInTalk}
             quote={quote}
             onCancelQuote={() => setQuote(null)}

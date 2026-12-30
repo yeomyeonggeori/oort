@@ -165,6 +165,81 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "chat.agentDm.assigned": [
+    {
+      "type": 0,
+      "value": "Assigned work"
+    }
+  ],
+  "chat.agentDm.checks": [
+    {
+      "type": 0,
+      "value": "Needs review"
+    }
+  ],
+  "chat.agentDm.collapse": [
+    {
+      "type": 0,
+      "value": "Hide side panel"
+    }
+  ],
+  "chat.agentDm.confirm": [
+    {
+      "type": 0,
+      "value": "Please review"
+    }
+  ],
+  "chat.agentDm.details": [
+    {
+      "type": 0,
+      "value": "Work details"
+    }
+  ],
+  "chat.agentDm.doing": [
+    {
+      "type": 0,
+      "value": "In progress"
+    }
+  ],
+  "chat.agentDm.done": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "chat.agentDm.expand": [
+    {
+      "type": 0,
+      "value": "Show side panel"
+    }
+  ],
+  "chat.agentDm.history": [
+    {
+      "type": 0,
+      "value": "Completed ("
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.agentDm.queued": [
+    {
+      "type": 0,
+      "value": "Waiting"
+    }
+  ],
+  "chat.agentDm.received": [
+    {
+      "type": 0,
+      "value": "Received"
+    }
+  ],
   "chat.aiCard.addKey": [
     {
       "type": 0,

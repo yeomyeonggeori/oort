@@ -40,7 +40,7 @@ import {
   composerFieldLabel,
 } from "@momo/core/features/chat/composerCopy";
 import { useFittedComposerPlaceholder } from "@/features/chat/placeholderFit";
-import { ComposerActivityRail } from "@/features/agents/ActivityRail";
+import { ComposerActivityRail, RAIL_SHELL_CLASS } from "@/features/agents/ActivityRail";
 import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
 import { isRailReserved } from "@/features/agents/railReservation";
 import { memberFor } from "@/features/workspace/useWorkspace";
@@ -227,6 +227,7 @@ export function Composer({
   recipient,
   dmAgent,
   answersInTalk = false,
+  agentCompanion = false,
   quote,
   onCancelQuote,
   onSend,
@@ -260,6 +261,7 @@ export function Composer({
   dmAgent: RosterMember | null;
   /** 에이전트의 답이 대화에 바로 서는 곳이다(`dmAnswersInTalk`, #8097): 하는 일을 말하는 자리가 입력칸 위 줄 하나다. `Timeline`과 같은 값이다. */
   answersInTalk?: boolean;
+  agentCompanion?: boolean;
   /**
    * ADR-0148 - 이 글이 가리키는 메시지, 또는 null. 채널 표면이 들고 있는 이유는
    * 인용을 거는 행위가 **타임라인에서** 일어나고 컴포저는 마운트/언마운트되기
@@ -466,7 +468,7 @@ export function Composer({
   const typing = useTypingSend(workspaceId, channelId, { enabled: railLive });
   // 에이전트가 있는 채널은 입력창 위에 레일 칸을 **미리** 잡는다(#4619): 줄이 서고 사라져도 타임라인이
   // 밀리지 않으려면 칸이 먼저 있어야 한다. 칸이 폼의 윗 여백을 대신하므로 폼에 `data-rail`을 달아 `pt-0`이 되게 한다.
-  const railReserved = isRailReserved({ dmAgent, directory, channelId });
+  const railReserved = agentCompanion || isRailReserved({ dmAgent, directory, channelId });
 
   /**
    * 공유 액션 슬롯을 힌트가 차지하는가 (U-8 · #1749).
@@ -912,13 +914,13 @@ export function Composer({
           sharedRow={false}
         />
       )}
-      <ComposerActivityRail
+      {agentCompanion ? <div aria-hidden="true" data-dock-bare="" data-state="idle" className={RAIL_SHELL_CLASS} /> : <ComposerActivityRail
         channelId={channelId}
         directory={directory}
         reserved={railReserved}
         live={railLive}
         alone={answersInTalk}
-      />
+      />}
 
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은
           이 폭에서 107px라 「10월 26일 (월) 오전 9:00에 보낼게요」(184px)·막힌 ▾의 이유가 잘리는데, 터치에는 `title`이 없고

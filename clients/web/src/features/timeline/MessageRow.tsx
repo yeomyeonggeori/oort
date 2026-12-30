@@ -524,6 +524,7 @@ function OpenMessageRow({
   standingCards,
   showThought = false,
   railSpeaks = false,
+  agentSide = false,
   answered = false,
   saidHere,
   channelKind,
@@ -667,6 +668,7 @@ function OpenMessageRow({
    * 이 글 아래에는 끝난 한 줄만 선다. 미리 비워 두는 자리도 없어서 글 사이가 사람과의 1:1과 같다. 스레드에 선 답이 있으면 스레드 줄은 여기서도 그대로 선다.
    */
   railSpeaks?: boolean;
+  agentSide?: boolean;
   /** 이 글이 시킨 일의 답이 이미 섰다(`answeredRuns`). 끝난 한 줄이 설 자리를 답과 함께 연다. */
   answered?: boolean;
   /** 사람들의 대화에 답이 바로 선 run들의 id(빈칸으로 이음). 그 답이 끝을 말하므로 끝난 한 줄도 그 자리도 없다. 답이 아직이거나 멈춤 · 실패면 남는다. */
@@ -1309,6 +1311,11 @@ function OpenMessageRow({
       <article
       ref={rowRef}
       data-testid="timeline-message"
+      onClick={agentSide && bubble ? event => {
+        if (event.target instanceof Element && event.target.closest(".bubble-shape") && !event.target.closest("a, button, input, textarea")) {
+          event.currentTarget.focus({ preventScroll: true });
+        }
+      } : undefined}
       data-seq={message.seq}
       data-message-id={message.id.toLowerCase()}
       // 대리 착지의 열쇠 (U4-5 H-1). 공백으로 이은 목록이라 CSS `~=`가 낱개를
@@ -1707,7 +1714,7 @@ function OpenMessageRow({
           card && (
             <AgentCard
               onExpandAsk={onExpandAsk}
-              askFace={author && <Avatar member={author} testId="ask-face" />}
+              askFace={!(agentSide && bubble) && author && <Avatar member={author} testId="ask-face" />}
               viewerMemberId={actions?.myMemberId ?? viewerMemberId}
               card={card}
               expressionProps={message.props}
@@ -1865,7 +1872,7 @@ function OpenMessageRow({
             )}
           </div>
         )}
-        {showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
+        {!agentSide && showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
             ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
@@ -2126,7 +2133,7 @@ function DividerRow({
  * 5일」을 읽고 그게 오늘인지 스스로 계산해야 했다. 상대 표기 함수는 이 파일에 이미
  * 있었다(`relativeLabel`, 스레드 롤업이 쓰던 것 — 요약 줄에서 시간 문구가 빠지며 #4878이 지웠다).
  */
-export function DayDivider({ atMs, nowMs, floating = false }: { atMs: number; nowMs: number; floating?: boolean }) {
+export function DayDivider({ atMs, nowMs, floating = false, withTime = false }: { atMs: number; nowMs: number; floating?: boolean; withTime?: boolean }) {
   const formatMessage = useFormatMessage();
   return (
     <div
@@ -2135,9 +2142,10 @@ export function DayDivider({ atMs, nowMs, floating = false }: { atMs: number; no
       data-day-at={floating ? undefined : atMs}
       role={floating ? undefined : "separator"}
       aria-hidden={floating || undefined}
-      aria-label={floating ? undefined : dayDividerLabel(formatMessage, atMs, nowMs)}
+      aria-label={floating ? undefined : dayDividerLabel(formatMessage, atMs, nowMs) + (withTime ? " " + timeLabel(atMs) : "")}
     >
       <DividerLabel segments={dayDividerSegments(formatMessage, atMs, nowMs)} />
+      {withTime && <span data-numeric> {timeLabel(atMs)}</span>}
     </div>
   );
 }

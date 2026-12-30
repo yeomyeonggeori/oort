@@ -41,7 +41,7 @@ function sheetFrames(move: ComettoMove): Keyframe[] {
 /** 뛰는 높이의 앞 절반과 뒤 절반. */
 const RISE = ARCH_TRACK.filter(([to]) => to <= 0.5).map(([to, value]) => [to * 2, value] as const);
 const FALL = ARCH_TRACK.filter(([to]) => to >= 0.5).map(([to, value]) => [to * 2 - 1, value] as const);
-const lifted = (value: number): Keyframe => ({ transform: `translateY(${-value * SEAM.rise * 100}%)` });
+
 
 /** 마지막 모습의 그림을 기다려 주는 때(ms). */
 const LAST_LOOK_MS = 800;
@@ -49,6 +49,14 @@ const LAST_LOOK_MS = 800;
 type Script = readonly ComettoStep[];
 type Then = ComettoPlan["then"];
 type Art = Readonly<Partial<Record<ComettoMove, string>>>;
+
+/** 같은 그림에서 특정 칸을 더 오래 보여 줄 때도 재생 · 정지 · 장 교체는 이 재생기가 맡는다. */
+export interface SpriteTiming {
+  jump: number;
+  rise: number;
+  lap(move: ComettoMove, image: HTMLImageElement, stage: ComettoStage, iterations: number):
+    { duration: number; frames: Keyframe[]; clear?: () => void } | undefined;
+}
 
 interface Player {
   play(script: Script, then: Then): void;
@@ -61,7 +69,7 @@ function playComettoScript(
   box: HTMLElement,
   stage: ComettoStage,
   first: { script: Script; then: Then },
-  { art, seams, prompt, onStep, onEnd }: { art: Art; seams: "all" | "roll"; prompt: boolean; onStep: (move: ComettoMove) => void; onEnd: () => void }
+  { art, seams, prompt, timing, onStep, onEnd }: { timing?: SpriteTiming; art: Art; seams: "all" | "roll"; prompt: boolean; onStep: (move: ComettoMove) => void; onEnd: () => void }
 ): Player {
   const sheets = new Map<ComettoMove, { pane: HTMLElement; ready: Promise<boolean>; done: boolean; lost: boolean }>();
   let { script, then } = first;
@@ -107,7 +115,9 @@ function playComettoScript(
     sheets.delete(move);
   };
 
-  const half = SEAM.ms / 2;
+  const half = (timing?.jump ?? SEAM.ms) / 2;
+  const lifted = (value: number): Keyframe => ({ transform: `translateY(${-value * (timing?.rise ?? SEAM.rise) * 100}%)` });
+  let clearLap: (() => void) | undefined;
   /** `left` 뒤에 꼭대기에 닿는다. 남은 때가 짧으면 그만큼 빨리 뛴다. */
   const rise = (left: number) => {
     rising = stage.animate(box, keyframes(RISE, lifted), {
@@ -120,7 +130,8 @@ function playComettoScript(
 
   /** `laps` 바퀴를 돌고 다음 줄로. 한 줄로 돌아오는 대본은 바뀔 때까지 돈다. */
   const turn = (step: ComettoStep, hop: boolean) => {
-    const image = sheet(step.move).pane.firstElementChild!;
+    clearLap?.();
+    const image = sheet(step.move).pane.querySelector("img")!;
     const at = following();
     const after = (next ? next.script[0] : at === null ? undefined : script[at]) ?? step;
     sheet(after.move);
@@ -128,11 +139,14 @@ function playComettoScript(
       pane.dataset.shown = String(move === step.move);
       if (move !== step.move && move !== after.move) drop(move);
     }
-    const lap = COMETTO_LAP_MS[step.move];
     const endless = at === line && next === null;
-    turning = stage.animate(image, sheetFrames(step.move), {
+    const iterations = endless ? Infinity : step.laps;
+    const custom = timing?.lap(step.move, image, stage, iterations);
+    clearLap = custom?.clear;
+    const lap = custom?.duration ?? COMETTO_LAP_MS[step.move];
+    turning = stage.animate(image, custom?.frames ?? sheetFrames(step.move), {
       duration: lap,
-      iterations: endless ? Infinity : step.laps,
+      iterations,
       // 다음 그림으로 바뀔 때까지 마지막 칸에 서 있다.
       fill: "forwards",
     });
@@ -229,6 +243,7 @@ function playComettoScript(
     },
     stop() {
       alive = false;
+      clearLap?.();
       stage.clear();
       sheets.forEach(({ pane }) => pane.remove());
       sheets.clear();
@@ -243,6 +258,7 @@ export function ComettoSprite({
   then = 0,
   art = COMETTO_MOTION_ART,
   seams = "all",
+  timing,
   prompt = false,
   paused = false,
   reduced,
@@ -259,6 +275,7 @@ export function ComettoSprite({
   /** 이 자리의 크기에 맞는 그림. 처음 것을 끝까지 쓴다. */
   art?: Readonly<Partial<Record<ComettoMove, string>>>;
   seams?: "all" | "roll";
+  timing?: SpriteTiming;
   prompt?: boolean;
   /** 지금 서 있는 칸에서 멈춰 선다. */
   paused?: boolean;
@@ -282,7 +299,7 @@ export function ComettoSprite({
   told.current = { onStep, onEnd };
   const wanted = useRef({ script, then });
   wanted.current = { script, then };
-  const how = useRef({ art, seams, prompt });
+  const how = useRef({ art, seams, prompt, timing });
 
   useEffect(() => {
     if (!stage || !hop.current) return;

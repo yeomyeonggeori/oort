@@ -2301,6 +2301,7 @@
   --band-glass: color-mix(in srgb, var(--on-band) 0%, var(--surface));
 }
 
+.dm-place,
 .settings-nav,
 .sidebar-drawer,
 .app-shell:not([data-sidebar-collapsed]) > .app-titlebar,
@@ -9709,3 +9710,141 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
 }
 
 @import "./styles/onboarding-flow.css";
+
+/* #8097 에이전트와 단둘이 있을 때. 창 바탕은 셸이 칠하고, 판 뒤의 8까지 옆 자리에 돌려준다.
+ * 폭은 useAgentDmSide가 판의 왼쪽에서 창 끝까지 재므로 전환 중간에도 문턱이 움직이지 않는다. */
+.app-shell:has(> .dm-place) > main {
+  transition: margin-inline-end 0.25s var(--motion-ease-standard);
+}
+.app-shell:has(> .dm-place[data-open]) > main {
+  margin-inline-end: 288px;
+}
+.dm-place {
+  position: absolute;
+  inset-block: var(--spacing-control-lg) 0;
+  inset-inline-end: 0;
+  display: flex;
+  inline-size: 288px;
+  padding-inline: 14px 10px;
+  color: var(--ink);
+  opacity: 0;
+  translate: -12px 0;
+  pointer-events: none;
+  transition: translate 0.25s var(--motion-ease-standard), opacity var(--motion-fast);
+}
+.dm-place[data-open] {
+  opacity: 1;
+  translate: none;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell:has(> .dm-place) > main, .dm-place { transition: none; }
+}
+.dm-standing { padding-block-start: 28px; text-align: center; }
+.dm-standing .dm-side-face { inline-size: 64px; block-size: 64px; margin-bottom: 10px; }
+.dm-standing .dm-cometto { inline-size: 144px; block-size: 144px; margin: -20px 0 -6px 4px; }
+.dm-standing .cometto-sprite-pane[data-move="roll"], .dm-pill .cometto-sprite-pane[data-move="roll"] {
+  transform: translate(-5%, -3.6%);
+}
+.dm-standing :is(.channel-head-title, .dm-word), .dm-work-pop .channel-head-title { max-inline-size: 100%; }
+.dm-standing .head-name-button, .dm-work-pop .head-name-button { position: relative; }
+.dm-standing .head-name-button:is(:hover, :active) { background-color: var(--surface-hover); }
+.dm-word[data-tone="work"] { color: var(--agent); }
+.dm-word[data-tone="ask"] { color: var(--warn); }
+.dm-word[data-tone="done"] { color: var(--on-band, var(--status-ok)); }
+.dm-side-toggle { inline-size: 28px; block-size: 28px; color: var(--ink-muted); }
+/* 단추는 글보다 6 바깥에 선다. 음수 자리로 내보내면 옆 자리가 가로로 밀린다. */
+.dm-place .dm-side-toggle { position: absolute; inset-block-start: 4px; inset-inline-end: 0; }
+.dm-place aside > :not(.dm-side-toggle) { margin-inline-end: 6px; }
+.dm-pill { font-size: var(--text-heading); min-block-size: var(--spacing-control-lg); }
+.dm-pill .dm-word { font-size: var(--text-label); }
+.dm-pill .dm-cometto { inline-size: 44px; block-size: 44px; margin: -5px -5px -1px 0; }
+.dm-pill .dm-cometto:not([data-state="rest"]) { inline-size: 52px; block-size: 52px; margin-block: -12px 0; }
+.dm-work-pop { inline-size: 276px; max-block-size: var(--radix-popover-content-available-height); overflow-y: auto; }
+@media (width >= 600px) {
+  .channel-head-main:has(.dm-pill) { padding-inline: 6px 12px; flex-basis: 45%; }
+  .channel-head-main:has(.dm-pill) .head-name-button::after { content: none; }
+  .channel-head-main:has(.dm-pill) .head-name-button:focus-visible { outline-color: var(--focus-ring-ink, var(--accent)); }
+  /* 이름이 옮겨 간 뒤 빈 유리는 남기지 않는다. 대표 얼굴 선택과 대화 설정 단추는 제자리에 둔다. */
+  [data-agent-side] .channel-head-main:not(:has(.head-agents, .channel-head-flag, .channel-head-note, .channel-head-handle)) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+  }
+}
+.dm-group { min-inline-size: 0; padding-top: 16px; }
+.dm-group :is(h3, summary) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 28px;
+  padding-inline: 10px;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.dm-work-row, .dm-trail li, .dm-standing .dm-word {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+}
+.dm-work-row, .dm-trail li {
+  padding-inline: 10px;
+  min-block-size: 32px;
+  gap: 9px;
+  border-radius: 10px;
+}
+.dm-trail li {
+  display: flex;
+  align-items: center;
+  min-block-size: 28px;
+  color: var(--ink-muted);
+}
+.dm-trail li:not([data-ask])::before {
+  content: "";
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline: 5px;
+  border-radius: 50%;
+  background-color: var(--on-band-muted, var(--line-strong));
+}
+.dm-trail li[data-current]::before {
+  inline-size: 8px;
+  block-size: 8px;
+  margin-inline: 4px;
+  background-color: var(--agent);
+}
+.dm-trail :is(li[data-current], li[data-ask]) { color: var(--ink); font-weight: 600; }
+.dm-side-ask .conversation-card { background-color: var(--surface); margin-top: 2px; overflow-wrap: anywhere; }
+
+/* 1:1 옆 자리가 보이는 동안만 말풍선을 양 끝으로 돌린다. 시각 자리 폭과 낭독은 그대로다. */
+[data-agent-side][data-talk-lane] .bubble-avatar { display: none; }
+[data-agent-side][data-talk-lane] .bubble-row[data-bubble-side="other"] [data-row-body] > :not(.bubble-line),
+[data-agent-side][data-talk-lane] .bubble-row[data-bubble-content="fullCard"] [data-row-body] > * {
+  margin-inline-start: 0;
+}
+[data-agent-side][data-talk-lane] .bubble-row:not([data-bubble-shape="middle"], [data-bubble-shape="last"], [data-bubble-after-reactions]) {
+  padding-top: 12px;
+}
+[data-agent-side][data-talk-lane] .bubble-row[data-bubble-flush] { padding-top: 10px; }
+[data-agent-side][data-talk-lane] .bubble-time { opacity: 0; transition: opacity var(--motion-fast); }
+[data-agent-side][data-talk-lane] .bubble-row:is(:hover, :focus-within) .bubble-time { opacity: 1; }
+
+@media (width >= 600px) and (prefers-reduced-motion: no-preference) {
+  /* 이름과 눌리는 자리는 그대로 두고 그림만 잠깐 크게 일어선다. */
+  .dm-pill .dm-cometto {
+    pointer-events: none;
+    /* 판의 위쪽이 자르므로 머리는 제자리에 두고 아래로 커진다. */
+    transform-origin: top;
+    transition: transform 0.26s var(--motion-ease-standard);
+  }
+  .dm-pill .dm-cometto[data-perch] {
+    transform: translate(-3px, 6px) scale(1.42);
+  }
+  .dm-pill .dm-cometto[data-perch][data-state="rest"] {
+    transform: translate(-3px, 2px) scale(1.68);
+  }
+}

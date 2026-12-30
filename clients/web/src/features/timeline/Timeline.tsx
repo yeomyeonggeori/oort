@@ -145,6 +145,8 @@ import { centreOffset, readTalkInsets, talkSpaces } from "./talkInsets";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
 import { JUMP_LATEST_SHOW_DELAY_MS } from "@/design/motion";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
+import { timeLabel } from "./timeLabel";
+import { AGENT_STATUS_EYE } from "@momo/core/features/timeline/reactionMotion";
 import { chipsFor, type ReactionMap } from "@momo/core/features/timeline/reactions";
 import { isPinned, type PinMap } from "@momo/core/features/timeline/pins";
 import {
@@ -362,6 +364,8 @@ export function Timeline({
   peerSilent = false,
   dmGroup,
   answersInTalk = false,
+  agentSide = false,
+  onReadingUp,
   lastReadSeq,
   unreadCount,
   recoveryMarkers,
@@ -369,7 +373,7 @@ export function Timeline({
   echoPins,
   serverOffsetMs,
   actions,
-  reactions,
+  reactions: receivedReactions,
   pins,
   unfurls,
   onStartReached,
@@ -468,6 +472,8 @@ export function Timeline({
   dmGroup?: DmGroupFacts | null;
   /** 에이전트의 답이 대화에 바로 서는 곳이다(코어 `dmAnswersInTalk`, #8097). 입력칸 위 줄(`ComposerActivityRail`의 `alone`)도 같은 값을 받아야 한다. */
   answersInTalk?: boolean;
+  agentSide?: boolean;
+  onReadingUp?: (reading: boolean) => void;
   lastReadSeq?: number | null;
   unreadCount?: number;
   recoveryMarkers?: RecoveryMarker[];
@@ -578,6 +584,23 @@ export function Timeline({
   tail?: ReactNode;
 }) {
   const ref = useRef<VirtuosoHandle>(null);
+  const calm = agentSide && messageLayout === "bubble";
+  const reactions = useMemo(() => {
+    if (!calm || !peer || !receivedReactions) return receivedReactions;
+    // 부른 사람의 👀와 다른 반응은 남긴다. 묶음 간격과 반응 알약이 같은 지도를 읽는다.
+    const peerId = peer.id.toLowerCase();
+    const shown = { ...receivedReactions };
+    for (const [id, bucket] of Object.entries(receivedReactions)) {
+      const eyes = bucket[AGENT_STATUS_EYE];
+      if (!eyes?.includes(peerId)) continue;
+      const others = eyes.filter(member => member !== peerId);
+      const next = { ...bucket };
+      if (others.length) next[AGENT_STATUS_EYE] = others;
+      else delete next[AGENT_STATUS_EYE];
+      shown[id] = next;
+    }
+    return shown;
+  }, [calm, peer, receivedReactions]);
 
   // ADR-0148 - 라이브로 도착한 인용 답글의 원본을 화면에 이미 있는 행에서 푼다.
   //
@@ -821,6 +844,19 @@ export function Timeline({
   }, [items, typing.tail]);
 
   // 말풍선 꼴(ADR-0189 증보 8 D-2 · D-3b). DM과 채널 모두, 줄 보기를 고른 사람만 줄 꼴. 보이는 목록 전체를 한 번에 코어 판정에 넘기고 행은 열쇠로 찾는다.
+  const timeBreaks = useMemo(() => {
+    const gaps = new Set<string>();
+    if (!calm) return gaps;
+    let last: number | undefined;
+    for (const item of displayItems) {
+      if (item.kind === "day") last = undefined;
+      if (item.kind !== "message" || isSystemLineMessage(item.message)) continue;
+      const at = item.message.createdAtMs;
+      if (last !== undefined && at - last >= 30 * 60_000) gaps.add(item.key);
+      last = at;
+    }
+    return gaps;
+  }, [calm, displayItems]);
   const bubbles = useMemo(() => {
     if (messageLayout === "row" || channelKind === undefined || !myMemberIdForFold) return null;
     return bubbleViews(displayItems, {
@@ -977,6 +1013,7 @@ export function Timeline({
   // 「아래에 쌓인 것」이다. 상태가 아니라 ref인 이유는 그 값이 바뀌어도 다시
   // 그릴 것이 없기 때문이다 — 그릴 것은 아래 개수뿐이다.
   const [atBottom, setAtBottom] = useState(true);
+  useEffect(() => { onReadingUp?.(!atBottom); }, [atBottom, onReadingUp]);
   const [newCount, setNewCount] = useState(0);
   const baselineRef = useRef<number | null>(null);
   const newestSeqRef = useRef<number | null>(null);
@@ -1547,6 +1584,7 @@ export function Timeline({
           if (item.kind === "intro") {
             return inLane(
               <ChannelIntroBlock
+                companion={!!onReadingUp}
                 intro={intro}
                 empty={empty}
                 peer={introFace}
@@ -1563,7 +1601,7 @@ export function Timeline({
           // 번 바뀌는 낱말에 치를 값이 아니다. 자정을 넘겨 열어 둔 채널은 다음
           // 렌더(새 메시지·스크롤·포커스)에 스스로 맞는다.
           if (item.kind === "day") {
-            return inLane(<DayDivider atMs={item.atMs} nowMs={Date.now()} />);
+            return inLane(<DayDivider atMs={item.atMs} nowMs={Date.now()} withTime={calm} />);
           }
           if (item.kind === "unread") {
             return (
@@ -1677,6 +1715,7 @@ export function Timeline({
               standingCards={cardsHere ? standingCards : undefined}
               showThought={answersInTalk}
               railSpeaks={answersInTalk}
+              agentSide={agentSide}
               answered={runs?.some((run) => answered.has(run.id.toLowerCase()))}
               saidHere={runs?.filter((run) => saidHere.has(run.id.toLowerCase())).map((run) => run.id).join(" ")}
               channelKind={channelKind}
@@ -1703,7 +1742,11 @@ export function Timeline({
               })()}
             />
           );
-          return fromDots ? <TypingSlot waiting={false}>{row}</TypingSlot> : row;
+          const content = fromDots ? <TypingSlot waiting={false}>{row}</TypingSlot> : row;
+          return timeBreaks.has(item.key) ? <>
+            <div className="pt-4 text-center text-meta text-ink-muted" data-numeric data-testid="dm-time-break">{timeLabel(item.message.createdAtMs)}</div>
+            {content}
+          </> : content;
         }}
       />
       </TimelineTailContext.Provider>
