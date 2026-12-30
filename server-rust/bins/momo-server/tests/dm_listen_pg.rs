@@ -478,6 +478,19 @@ async fn a_line_nobody_called_it_with_may_get_an_answer() {
             .await;
         assert_eq!(active["runs"], json!([]), "{scope}: {active}");
     }
+    for query in ["state=active&include=waiting", "state=all&include=waiting"] {
+        let (status, here) = w
+            .get(
+                &w.me,
+                &format!("/channels/{room}/agent-runs/progress?{query}"),
+            )
+            .await;
+        assert_eq!(
+            (status, &here["runs"]),
+            (200, &json!([])),
+            "{query}: {here}"
+        );
+    }
     let job = &w.waiting_jobs(w.helper).await[0];
     assert_eq!(job["wake_reason"], json!("dm_listen"), "{job}");
     assert_eq!(job["recent_messages"], json!([]), "{job}");

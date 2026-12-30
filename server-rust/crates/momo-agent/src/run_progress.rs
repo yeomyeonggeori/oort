@@ -321,6 +321,9 @@ fn decode_progress_base(row: &sqlx::postgres::PgRow) -> Result<RunProgressBase, 
 /// The team AI's quick answers (no row; seconds) stay out, exactly as every other managed or BYOA
 /// run does — until they have to wait: `waiting` are runs to list while they are `queued`, whoever
 /// runs them (ADR-0245 CQ7, `include=waiting`). Empty is the read as it was.
+///
+/// A run nobody called for ([`crate::dm_listen::LISTEN_ADDRESSING`]) is listed once it has begun, as in
+/// the "running now" read: nobody waits for one that has not, and it may well end without a word.
 pub async fn list_channel_run_progress_base_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -339,6 +342,7 @@ pub async fn list_channel_run_progress_base_in_tx(
                  OR EXISTS (SELECT 1 FROM team_ai_task t \
                              WHERE t.workspace_id = r.workspace_id AND t.run_id = r.id) \
                  OR (r.status = 'queued' AND r.id = ANY($5))) \
+            AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = 'dm_listen', false)) \
             AND ($3::boolean = false OR r.status IN ('queued','running','awaiting_approval','paused')) \
           ORDER BY r.created_at DESC, r.id DESC \
           LIMIT $4",
