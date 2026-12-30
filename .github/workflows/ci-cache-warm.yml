@@ -30,10 +30,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_TEST_STRIP: symbols
       CARGO_INCREMENTAL: '0'
-      SECURITY_PACK_WORKSPACE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -57,8 +57,12 @@ jobs:
         if: steps.target_cache.outputs.cache-hit != 'true'
         run: |
           python3 scripts/rust_ci_cache.py record
-          cargo test --workspace --locked --manifest-path server-rust/Cargo.toml --all-targets --no-run
-          scripts/security_pack.sh build
+          cargo test --workspace --locked --manifest-path server-rust/Cargo.toml --all-targets --no-run --timings
+          # 러너가 사라지기 전에 Cargo 시간표의 재사용 수와 서버별 전체·앞단·코드 생성 시간을 로그에 남긴다.
+          timings=server-rust/target/cargo-timings/cargo-timing.html
+          if [ -f "$timings" ]; then
+            awk '/^<td>(Fresh|Dirty) units:/ { print } /^<td>momo-server v/ { n=4 } n>0 { gsub(/<[^>]+>/,""); printf "%s%s", $0, (--n ? " " : "\n") }' "$timings"
+          fi
           cargo metadata --locked --format-version 1 --manifest-path clients/desktop/src-tauri/Cargo.toml > /dev/null
           du -sh server-rust/target
 
