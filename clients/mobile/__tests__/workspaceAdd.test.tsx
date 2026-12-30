@@ -326,10 +326,12 @@ describe('보내는 동안', () => {
 });
 
 describe('이미 계정이 있어요', () => {
-  it('영문 이름까지 다 적어야 눌리고, 적은 곳으로 로그인한다', async () => {
+  it('첫 칸 이름은 웹과 같은 「워크스페이스」이고, 다 적어야 눌리며 적은 곳으로 로그인한다', async () => {
     const door = accountsDoor();
     await open({kind: 'add'}, door);
     await press('workspace-add-sign-in');
+    expect(screen.getByTestId('workspace-slug').props.accessibilityLabel).toBe('워크스페이스');
+    expect(screen.queryByText('영문 이름')).toBeNull();
     await type('workspace-password', 'example');
     expect(lockedOf('workspace-sign-in-submit')).toBe(true);
     await type('workspace-slug', ' paper-boat ');

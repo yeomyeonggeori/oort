@@ -1518,7 +1518,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantTryIt": [
     {
       "type": 0,
-      "value": "管理者なら、チャンネルの「メンバーを追加」から「エージェント」を開いてみてください。サーバーで有効なとき表示されます。"
+      "value": "管理者なら、チャンネル右上の人数をクリックして「メンバーを追加」から「エージェント」を選んでみてください。サーバーで有効なとき表示されます。"
     }
   ],
   "releaseNotes.v0155.conversationsLine1": [

@@ -3168,7 +3168,7 @@ export const catalog: MessageCatalog = {
   "releaseNotes.v0155.bringAssistantTryIt": [
     {
       "type": 0,
-      "value": "관리자라면 채널의 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요."
+      "value": "관리자라면 채널 오른쪽 위의 사람 수를 눌러 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요."
     }
   ],
   "releaseNotes.v0155.conversationsLine1": [

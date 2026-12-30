@@ -257,7 +257,7 @@
   "releaseNotes.v0155.talkTopTryIt": "相手との会話の上にあるエージェントの顔か＋を押してみてください。",
   "releaseNotes.v0155.bringAssistantTitle": "使っているアシスタントを会話にそのまま呼べます",
   "releaseNotes.v0155.bringAssistantChanged": "MuseやChatGPTのDotsをチャンネルに迎えられます。複数いても持ち主の名前で見分けられ、呼べる人を「チーム全員」か「自分だけ」から選べます。",
-  "releaseNotes.v0155.bringAssistantTryIt": "管理者なら、チャンネルの「メンバーを追加」から「エージェント」を開いてみてください。サーバーで有効なとき表示されます。",
+  "releaseNotes.v0155.bringAssistantTryIt": "管理者なら、チャンネル右上の人数をクリックして「メンバーを追加」から「エージェント」を選んでみてください。サーバーで有効なとき表示されます。",
   "releaseNotes.v0155.askByVoiceTitle": "comettoに声で頼んでみてください",
   "releaseNotes.v0155.askByVoiceChanged": "頼むウィンドウが小さくなり、マイクを押して話すとこの端末の中だけで文字になります。内容を読んでから自分で送信します。",
   "releaseNotes.v0155.askByVoiceTryIt": "スマホの下にあるcomettoを押して、マイクを押してみてください。",

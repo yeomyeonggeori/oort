@@ -423,6 +423,18 @@ export const messageKeys = [
   "hostedAgents.scope.proposeDetail",
   "hostedAgents.scope.runsCallback",
   "hostedAgents.scope.runsCallbackDetail",
+  "hostedAgents.seat.confidential",
+  "hostedAgents.seat.conflict",
+  "hostedAgents.seat.denied",
+  "hostedAgents.seat.gone",
+  "hostedAgents.seat.granted",
+  "hostedAgents.seat.history",
+  "hostedAgents.seat.inbox",
+  "hostedAgents.seat.none",
+  "hostedAgents.seat.since",
+  "hostedAgents.seat.thread",
+  "hostedAgents.seat.uncertain",
+  "hostedAgents.seat.unknown",
   "hostedAgents.wizard.activationLead",
   "hostedAgents.wizard.activationTitle",
   "hostedAgents.wizard.addressLabel",
@@ -1135,6 +1147,20 @@ export const argumentSpecs = {
   "hostedAgents.scope.proposeDetail": {},
   "hostedAgents.scope.runsCallback": {},
   "hostedAgents.scope.runsCallbackDetail": {},
+  "hostedAgents.seat.confidential": {},
+  "hostedAgents.seat.conflict": {},
+  "hostedAgents.seat.denied": {},
+  "hostedAgents.seat.gone": {},
+  "hostedAgents.seat.granted": {},
+  "hostedAgents.seat.history": {},
+  "hostedAgents.seat.inbox": {},
+  "hostedAgents.seat.none": {},
+  "hostedAgents.seat.since": {
+    "date": "date"
+  },
+  "hostedAgents.seat.thread": {},
+  "hostedAgents.seat.uncertain": {},
+  "hostedAgents.seat.unknown": {},
   "hostedAgents.wizard.activationLead": {},
   "hostedAgents.wizard.activationTitle": {},
   "hostedAgents.wizard.addressLabel": {},
@@ -1643,6 +1669,18 @@ export interface MessageArgs {
   "hostedAgents.scope.proposeDetail": Record<string, never>;
   "hostedAgents.scope.runsCallback": Record<string, never>;
   "hostedAgents.scope.runsCallbackDetail": Record<string, never>;
+  "hostedAgents.seat.confidential": Record<string, never>;
+  "hostedAgents.seat.conflict": Record<string, never>;
+  "hostedAgents.seat.denied": Record<string, never>;
+  "hostedAgents.seat.gone": Record<string, never>;
+  "hostedAgents.seat.granted": Record<string, never>;
+  "hostedAgents.seat.history": Record<string, never>;
+  "hostedAgents.seat.inbox": Record<string, never>;
+  "hostedAgents.seat.none": Record<string, never>;
+  "hostedAgents.seat.since": { date: number | Date };
+  "hostedAgents.seat.thread": Record<string, never>;
+  "hostedAgents.seat.uncertain": Record<string, never>;
+  "hostedAgents.seat.unknown": Record<string, never>;
   "hostedAgents.wizard.activationLead": Record<string, never>;
   "hostedAgents.wizard.activationTitle": Record<string, never>;
   "hostedAgents.wizard.addressLabel": Record<string, never>;

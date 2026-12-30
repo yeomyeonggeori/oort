@@ -73,8 +73,10 @@ import {
   pushSwitchDetailKey,
   usePushSwitch,
 } from '../../push/usePushSwitch';
+import {useAccounts} from '../../session/accounts';
 import {getServerBase} from '../../storage/serverBase';
 import {Avatar} from '../conversation/Avatar';
+import {placeName} from '../workspace/accountCopy';
 import {PROFILE_FACE, useFaceRing} from './ProfileFace';
 import {formatRealtimeDiagnostics} from '../../realtime/diagnostics';
 import {COPY_RECEIPT_MS, copyText} from '../conversation/copy';
@@ -681,6 +683,21 @@ export function SettingsContent({
     teamAi.visible && onOpenTeamAiHelper ? (
       <TeamAiHelperSettingRow helperName={teamAi.helperName} onPress={onOpenTeamAiHelper} />
     ) : null;
+  const {accounts} = useAccounts();
+  const multiWorkspace = accounts.length > 1;
+  const currentAccount =
+    accounts.find(account => account.active) ??
+    accounts.find(account => account.workspaceId === workspaceId);
+  const logoutHeadline = multiWorkspace
+    ? formatMessage('mobile.workspaces.signOutAsk', {
+        name: currentAccount
+          ? placeName(formatMessage, currentAccount)
+          : formatMessage('workspace.menu.fallbackTitle'),
+      })
+    : formatMessage('sidebar.profile.logoutTitle');
+  const logoutDetail = multiWorkspace
+    ? formatMessage('mobile.workspaces.signOutDetailOthersStay')
+    : formatMessage('sidebar.profile.logoutDetail');
 
   return (
     <>
@@ -1108,9 +1125,9 @@ export function SettingsContent({
             // 이 카드가 곧 확인의 그릇이라 카드를 한 겹 더 두지 않는다.
             inMenu
             testID="sign-out-confirm-block"
-            // 웹 `ProfileCard` 의 확인 대화상자와 같은 두 문장이다 (리뷰 M5).
-            headline={formatMessage('sidebar.profile.logoutTitle')}
-            detail={formatMessage('sidebar.profile.logoutDetail')}
+            // 하나뿐이면 웹 `ProfileCard` 의 확인 대화상자와 같은 두 문장이고, 둘 이상이면 지금 워크스페이스 이름과 다른 곳은 그대로임을 말한다(#4289).
+            headline={logoutHeadline}
+            detail={logoutDetail}
             confirmLabel={formatMessage('settings.profile.logoutLabel')}
             pendingLabel={formatMessage('settings.profile.logoutLabel')}
             cancelLabel={formatMessage('common.action.cancel')}
