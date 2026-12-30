@@ -278,7 +278,7 @@ describe("스레드", () => {
     const card = say(11, BOT, "채널을 만들까요?", {
       rootId: messageId(10), type: "approval_request",
       props: {
-        approval_id: messageId(701), action_type: "workspace_action", status: "pending", title: "채널 만들기",
+        approval_id: messageId(701), action_type: "workspace_action", status: "pending", title: "채널 만들기", is_reversible: true,
         action: { id: "channel.create", rows: [{ label: "채널 이름", value: "ideas" }], rationale: "아이디어 채널이 필요하대요", required_role: "member" },
         proposed_via: { kind: "team_ai", requester_id: LOUD, requester_name: MARK.name },
       },

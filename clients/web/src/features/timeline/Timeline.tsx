@@ -1,3 +1,5 @@
+import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
+import { settledApprovalFor, useSettledApprovalsVersion } from "./settledApprovals";
 import {
   createContext,
   useCallback,
@@ -741,6 +743,33 @@ export function Timeline({
     verdictOf,
     reveal,
   ]);
+
+  // 같은 대화에 연달아 온 물음만 묶는다. 가상 목록 밖의 첫째도 포함하고, 결정 영수증이 오면 다음 줄을 편다.
+  const [pickedAsk, setPickedAsk] = useState<string>();
+  const receiptVersion = useSettledApprovalsVersion();
+  const foldedAsks = useMemo(() => {
+    void receiptVersion; // settledApprovalFor는 영수증 저장소의 현재 버전을 읽는다.
+    const folded = new Set<string>();
+    let first: string | undefined;
+    for (const item of items) {
+      if (item.kind !== "message" || item.hidden?.open === false || item.message.type !== "approval_request" ||
+          calls.has(item.message.id.toLowerCase())) {
+        first = undefined;
+        continue;
+      }
+      const card = agentCardModel(item.message);
+      if (card?.kind !== "approval" || !card.approvalId || card.isResumeOffer || card.action?.id.startsWith("expression.")) {
+        first = undefined;
+        continue;
+      }
+      if (card.status !== "pending" || settledApprovalFor(card.approvalId) ||
+          (card.expiresAtMs !== undefined && card.expiresAtMs <= Date.now())) continue;
+      if (!first) first = item.key;
+      else if (pickedAsk === item.key) folded.add(first);
+      else folded.add(item.key);
+    }
+    return folded;
+  }, [items, calls, pickedAsk, receiptVersion]);
 
   // 각 메시지 바로 위에 **그려진** 메시지(#5357). 접기를 다 거친 `items` 에서 한 번 센다 — 메시지 배열에서 세면 화면이 가린 행과 접은 묘비를
   // 잘못 센다. 가상 목록의 인덱스에서 이웃을 읽지 않는 까닭은 `firstItemIndex` 가 앞에 쌓인 행에 따라 움직이기 때문이다. 에이전트의 답이 이 표의
@@ -1578,6 +1607,7 @@ export function Timeline({
           return (
             <MessageRow
               message={item.message}
+              onExpandAsk={foldedAsks.has(item.key) ? () => setPickedAsk(item.key) : undefined}
               hidden={hidden}
               reveal={reveal}
               startsGroup={item.startsGroup}

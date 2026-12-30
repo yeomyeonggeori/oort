@@ -1387,6 +1387,30 @@ export const catalog: MessageCatalog = {
       "value": "承認リクエスト"
     }
   ],
+  "timeline.requestBundle.approvedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " が承認"
+    }
+  ],
+  "timeline.requestBundle.ask": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": "」を承認しますか？"
+    }
+  ],
   "timeline.requestBundle.openDecision": [
     {
       "type": 0,
