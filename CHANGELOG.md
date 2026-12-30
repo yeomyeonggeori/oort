@@ -15,6 +15,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
 
 ### Changed
+- Web: the screen that lets an outside app into your workspace is one short card: who joins, the verified address, and one line for each thing it can do. Channels start empty and are optional, and the request survives switching accounts (#8092, ADR-0162).
 - 웹과 맥에서 허락을 묻는 카드에 값과 상태가 함께 보이고, 인박스에서는 첫 부탁만 펼쳐져요. 정한 결과는 그 자리에 남아요. (#8126)
 - Phone: opening the app now shows a night sky that a comet splits to reveal your conversations before it lands on cometto's button in the bottom bar. The list no longer waits for the opening animation to finish; with Reduce Motion the sky simply fades (#8097).
 - Phone conversations now show dates as plain text and turn typing dots into the incoming message in place (#8126).
