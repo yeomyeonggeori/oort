@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from "react";
 
-// 결정 단추가 손 밑에 막 섰을 때의 막기. 「작업」 화면(#5738)과 입력창 위 줄(#8066)이 같은 값을 쓴다.
-
-/** 결정 단추가 서거나 옮겨진 뒤 포인터 누름을 받지 않는 시간. */
-export const ARRIVAL_GUARD_MS = 1000;
+import { ARRIVAL_GUARD_MS } from "@momo/core/features/timeline/requestBundle";
+export { ARRIVAL_GUARD_MS };
 
 /** 결정 단추(승인·거부)의 표지(`ApprovalActions`의 `data-decision`). */
 export const DECISION_CONTROL = "[data-decision]";

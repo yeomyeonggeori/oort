@@ -57,8 +57,6 @@ import {
   frameSentence,
   TURN_STATUS_KEYS,
   APPROVAL_STATUS_KEYS,
-  type AgentApprovalAction,
-  type AgentApprovalCard,
   type AgentCardModel,
 } from '@momo/core/features/timeline/agentCardModel';
 import {
@@ -70,7 +68,6 @@ import {
   type AgentActionResultCard,
 } from '@momo/core/features/timeline/actionResultCard';
 import {
-  approvalRoleCopy,
   roleRequiredCopy,
 } from '@momo/core/features/approvals/actionRole';
 import {actionDestination} from '@momo/core/features/commands/serverActions';
@@ -238,7 +235,6 @@ import {
 import {
   approvalHeadTitle,
   resolveApprovalCard,
-  rationaleTag,
 } from '@momo/core/features/timeline/agentInitiative';
 import {teamAiNameOf} from '@momo/core/features/settings/teamAiName';
 import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
@@ -247,12 +243,7 @@ import {
   MESSAGE_PREVIEW_ACTION_NAME,
   openableMessagePreview,
 } from './ApprovalMessagePreview';
-import {
-  isWorkspaceWideAction,
-  WORKSPACE_WIDE_LABEL,
-  WORKSPACE_WIDE_NOTE,
-  WORKSPACE_WIDE_VALUE,
-} from '@momo/core/features/approvals/actionRows';
+import {approvalActionRows, ApprovalActionRows, FactRow} from './ApprovalFacts';
 
 /** 팀 AI 줄이 아닐 때 넘기는 빈 이름 목록. 렌더마다 새 배열을 만들지 않는다. */
 const NO_NAMES: readonly string[] = [];
@@ -369,7 +360,7 @@ import {
 } from '@momo/core/features/expressions/setWire';
 import {ExpressionPlanCard} from '../expressions/ExpressionPlanCard';
 import {ExpressionSetApprovalCard} from '../expressions/ExpressionSetApprovalCard';
-import {hasRequestBundle, phoneRequestBundle} from './requestLoop';
+import {usesRequestCard, phoneRequestBundle} from './requestLoop';
 import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
 import {
   buildMentionRenotifyInlineCopy,
@@ -1642,50 +1633,6 @@ function actionResultElsewhereCopy(
     : null;
 }
 
-/**
- * 사람이 판단할 사실 한 줄 (라벨 · 값).
- *
- * 원본 데이터 접힘의 `detailRow` 보다 한 단 앞으로 나온다: 그쪽은 「무엇이 더
- * 실렸나」이고 이쪽은 **결정의 근거**다. 웹이 두 카드에서 같은 `LabeledRow`
- * (값 = 본문 잉크)를 쓰는 것과 같은 격이다.
- */
-function FactRow({
-  label,
-  value,
-  note,
-  styles,
-  testID,
-}: {
-  label: string;
-  value: string;
-  /** 값 아래 작은 한 줄(도우미 카드의 「AI가 쓴 글」 등). 없으면 지금과 같다. */
-  note?: string;
-  styles: ReturnType<typeof buildStyles>;
-  testID: string;
-}): React.JSX.Element {
-  return (
-    <View style={styles.factRow} testID={testID}>
-      <Text style={styles.factLabel}>{label}</Text>
-      {/* 값은 서버·에이전트가 쓴 한국어 문장일 수 있다(사유·결정 권한). 접히면
-          어절에서 접는다 — `Sentence` 머리말의 규칙. */}
-      {note === undefined ? (
-        <Sentence style={styles.factValue}>{value}</Sentence>
-      ) : (
-        <View style={styles.factValueStack}>
-          {/* 세로 상자 안에서는 `flex: 1` 이 높이 0 으로 접힌다(가로 줄의 폭 규칙). 그래서
-              값은 자기 높이로 선다(#3836 시뮬레이터 캡처에서 값이 사라졌던 결함). */}
-          <Sentence style={[styles.factValue, styles.factValueInStack]} testID={`${testID}-value`}>
-            {value}
-          </Sentence>
-          <Sentence style={styles.factNote} testID={`${testID}-note`}>
-            {note}
-          </Sentence>
-        </View>
-      )}
-    </View>
-  );
-}
-
 function ActionResultCardView({
   card,
   directory,
@@ -1723,7 +1670,6 @@ function ActionResultCardView({
               key={`action-result-${row.label}`}
               label={row.label}
               value={row.value}
-              styles={styles}
               testID="action-result-row"
             />
           ))}
@@ -1732,7 +1678,6 @@ function ActionResultCardView({
               label={formatMessage('chat.card.other')}
               value={formatMessage('chat.card.omitted', {
                 count:formatCount(card.omittedRows)})}
-              styles={styles}
               testID="action-result-omitted"
             />
           ) : null}
@@ -1740,7 +1685,6 @@ function ActionResultCardView({
             <FactRow
               label={formatMessage('chat.card.decision')}
               value={decidedBy.displayName}
-              styles={styles}
               testID="action-result-decided-by"
             />
           ) : null}
@@ -1796,85 +1740,6 @@ function ApprovalFooter({
   return (
     <View style={styles.actionFooter} testID="approval-action-footer">
       {children}
-    </View>
-  );
-}
-
-/**
- * 행동 승인의 판단 근거 (ADR-0186 부록 A) — 행 · 사유 · 결정 권한.
- *
- * 승인 카드는 두 얼굴을 갖되 컴포넌트는 하나다(ADR-0186 §6). 이 블록이 **있으면**
- * 행동 승인이고, 없으면 지금까지의 도구 호출 승인이 한 글자도 다르지 않게 선다.
- *
- * 결정 권한 줄은 **결정하기 전에** 누가 결정할 수 있는지 말한다. 이 줄이 없으면
- * 권한 없는 사람은 누르고 나서야 403 을 만나고, 그 실패는 화면이 미리 알 수 있었던
- * 것이다(웹 `approval-action-role` 과 같은 이유).
- */
-function ApprovalActionRows({
-  action,
-  agentName,
-  origin,
-  styles,
-}: {
-  action: AgentApprovalAction;
-  /** 카드를 올린 에이전트의 지금 이름. 팀 AI 카드의 사유 이름표가 부른다(#8097). */
-  agentName: string;
-  /**
-   * 사유가 누구의 글인지 가르는 카드의 두 사실(ADR-0201 D6-3 팀 AI · ADR-0186 v5 먼저 제안).
-   * 꼬리표는 코어 `rationaleTag` 가 웹과 같은 갈래로 고른다.
-   */
-  origin: Pick<AgentApprovalCard, 'proposedVia' | 'agentInitiated'>;
-  styles: ReturnType<typeof buildStyles>;
-}): React.JSX.Element {
-  const formatMessage = useFormatMessage();
-  const tag = rationaleTag(formatMessage, origin, agentName);
-  return (
-    <View style={styles.factRows} testID="approval-action-rows">
-      {action.rows.map(row => (
-        <FactRow
-          key={`action-${row.label}`}
-          label={row.label}
-          value={row.value}
-          styles={styles}
-          testID="approval-action-row"
-        />
-      ))}
-      {isWorkspaceWideAction(action.id) ? (
-        // 「누구에게 닿는가」(ADR-0201 v2 H6-1). 웹 `approval-workspace-wide` 와 같은 줄.
-        <FactRow
-          label={WORKSPACE_WIDE_LABEL}
-          value={WORKSPACE_WIDE_VALUE}
-          note={WORKSPACE_WIDE_NOTE}
-          styles={styles}
-          testID="approval-workspace-wide"
-        />
-      ) : null}
-      {action.omittedRows > 0 ? (
-        <FactRow
-          label={formatMessage('chat.card.other')}
-          value={formatMessage('chat.card.omitted', {
-            count:formatCount(action.omittedRows)})}
-          styles={styles}
-          testID="approval-action-omitted"
-        />
-      ) : null}
-      {action.rationale !== null ? (
-        <FactRow
-          label={tag.label}
-          value={action.rationale}
-          {...(tag.note !== null ? {note: tag.note} : {})}
-          styles={styles}
-          testID="approval-action-rationale"
-        />
-      ) : null}
-      {action.requiredRole !== null ? (
-        <FactRow
-          label={formatMessage('chat.card.decisionRole')}
-          value={approvalRoleCopy(action.requiredRole, formatMessage)}
-          styles={styles}
-          testID="approval-action-role"
-        />
-      ) : null}
     </View>
   );
 }
@@ -1992,6 +1857,7 @@ function AgentCard({
   onOpenMessage,
   decisionRef,
   requestRun,
+  onExpandAsk,
   onOpenDecision,
   onRepropose,
 }: {
@@ -2000,6 +1866,7 @@ function AgentCard({
   /** 세트 카드·계획 카드의 재료(메시지에서 코어가 읽은 것). 없으면 그 두 행동은 읽지 못한 카드로 선다. */
   expressionCards?: ExpressionSetCards;
   requestRun?: AgentRunProgress;
+  onExpandAsk?: (() => void) | null;
   onOpenDecision?: (approvalId: string) => void;
   /** 닫힌 묶음 카드의 「다시 요청」이 이 화면의 입력창에 초안을 넣는다 (`MessageRowActions.onRepropose`). */
   onRepropose?: (draft: string) => boolean;
@@ -2024,6 +1891,7 @@ function AgentCard({
   const styles = useStyles(buildStyles);
   const approvalNoteStyle = useStyles(buildApprovalNoteStyle);
   // 「시키기」 층(#8126): 원장을 아직 못 읽었으면 다른 데서 정하라고 하지 않고, 카드가 먼저 끝나도 결정의 답이 오는 중이면 그렇게 말한다.
+  const stage = useOpenDecisionStage();
   const checkingApprovals = useContext(ApprovalsCheckingContext);
   const receiving = useContext(DecisionFlightContext)?.ids.has(card.kind === 'approval' ? card.approvalId ?? '' : '') === true;
   const completionToneStyle = useStyles(buildCompletionToneStyle);
@@ -2084,11 +1952,24 @@ function AgentCard({
         </AgentCardFrame>
       );
     }
-    if (hasRequestBundle(card)) {
-      return ( <RequestBundleCard card={card} directory={directory} viewerMemberId={viewerMemberId}
-        gate={approval} receipt={receipt} nowMs={nowMs} offline={approvalOffline} run={requestRun}
-        decisionRef={decisionRef} onSettled={onApprovalSettled} onOpenMessage={onOpenMessage} onOpenDecision={onOpenDecision}
-        onRepropose={onRepropose} />
+    if (usesRequestCard(card, approval, onExpandAsk !== undefined || !!stage || !!onOpenDecision)) {
+      return (
+        <RequestBundleCard
+          onExpandAsk={onExpandAsk ?? undefined}
+          card={card}
+          directory={directory}
+          viewerMemberId={viewerMemberId}
+          gate={approval}
+          receipt={receipt}
+          nowMs={nowMs}
+          offline={approvalOffline}
+          run={requestRun}
+          decisionRef={decisionRef}
+          onSettled={onApprovalSettled}
+          onOpenMessage={onOpenMessage}
+          onOpenDecision={onOpenDecision}
+          onRepropose={onRepropose}
+        />
       );
     }
     // 「전문 보기」를 세울 카드인가. 행의 로터(`MessageRowInner`)가 같은 함수로 같은 답을 읽는다.
@@ -2134,7 +2015,6 @@ function AgentCard({
                   ?.displayName ?? card.proposedVia.requesterName,
               )}
               note={formatMessage(TEAM_AI_PROPOSAL_AUTHORITY_KEY)}
-              styles={styles}
               testID="approval-team-ai"
             />
           </View>
@@ -2145,14 +2025,9 @@ function AgentCard({
         {/* 워크스페이스 행동의 판단 근거 (ADR-0186 부록 A · #2513). 코어가 읽어 준
             `card.action` 만 그린다 — 블록이 없으면 아래는 전부 지금까지의 도구
             호출 승인 그대로다. */}
-        {card.action !== null ? (
-          <ApprovalActionRows
-            agentName={agentName}
-            action={card.action}
-            origin={card}
-            styles={styles}
-          />
-        ) : null}
+        {card.action && (
+          <ApprovalActionRows rows={approvalActionRows(card.action, card, agentName, formatMessage, true)} />
+        )}
         {/* 「내 프로필 사진 바꾸기」(#4394): 한 문장과 제안된 사진은 서버 행 아래, 버튼 위에
             선다. 결정이 난 카드에는 서지 않는다 — 결과는 결과 카드가 말한다. */}
         {settledStatus === 'pending' && hasProfileAvatarPreview(card.action) ? (
@@ -2815,6 +2690,7 @@ export interface MessageRowProps {
   requestChip?: TriggerChip | null;
   requestCardTarget?: Message;
   requestRun?: AgentRunProgress;
+  onExpandAsk?: (() => void) | null;
   requestThinking?: boolean;
   /** 하는 일을 맨 아래 줄이 말하는 동안 그 줄이 비켜선 모습(#8126). */
   requestQuiet?: RequestQuiet;
@@ -2940,6 +2816,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   requestChip,
   requestCardTarget,
   requestRun,
+  onExpandAsk,
   requestThinking,
   requestQuiet,
   registerRowNode,
@@ -3101,9 +2978,10 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
       approvalsProvided,
     });
     if (read.note !== null || read.approval === null || read.approval.canDecide === false) return null;
-    if (hasRequestBundle(card)) {
+    if (onExpandAsk) return null;
+    if (usesRequestCard(card, read.approval, onExpandAsk !== undefined || !!openDecisionStage || !!actions?.onOpenDecision)) {
       const bundle = phoneRequestBundle(formatMessage, card, directory, readerId, read.approval, read.receipt, nowMs, approvalOffline, requestRun);
-      if (!bundle.canDecide || (bundle.decisionMode === 'open' && actions?.onOpenDecision)) return null;
+      if (!bundle.canDecide || bundle.decisionMode === 'open') return null;
     }
     // 실행할 호스트가 하나도 없는 스폰 승인은 버튼도 꺼져 있다. 로터에도 세우지 않는다.
     return {canApprove: spawnHostGate(card.execution).canApprove};
@@ -3119,6 +2997,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     formatMessage,
     nowMs,
     requestRun,
+    onExpandAsk,
+    openDecisionStage,
   ]);
   // 고정·고정 풀기 카드의 「전문 보기」 (#4705). 같은 이유로 — 행이 요소 하나라 카드 안의 링크에
   // VoiceOver 가 닿지 못한다 — 로터에 세운다. 서는 조건은 카드가 링크를 세우는 조건과 **같은
@@ -3967,7 +3847,11 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
   // 신고한 글을 펼치면 1:1에서도 이름이 선다: 그 옆이 작은 표시의 자리다(ADR-0241 D5).
   const opensHidden = hidden !== undefined && startsGroup;
   const showName = !sideMine && ((bubbleShape?.showName ?? startsGroup) || opensHidden);
-  const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
+  const requestCard = presentation.card?.kind === 'approval' && usesRequestCard(
+    presentation.card, approvalGates?.get(presentation.card.approvalId ?? ''),
+    onExpandAsk !== undefined || !!openDecisionStage || !!actions?.onOpenDecision,
+  );
+  const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || requestCard);
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
   // 본문 말풍선이 없는 내 글(코드 블록은 `MessageBody` 가 든다 — 여기는 묘비 · 「내용 없는 메시지」 · 사진 · 파일 · 카드만): 시각 칸은 그 덩어리 아래 오른쪽 한 줄이다.
@@ -4337,6 +4221,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
                 onOpenMessage={actions?.onOpenMessage}
                 decisionRef={decisionRef}
                 requestRun={requestRun}
+                onExpandAsk={onExpandAsk}
                 onOpenDecision={actions?.onOpenDecision}
                 onRepropose={actions?.onRepropose}
               />
@@ -5082,6 +4967,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   requestChip: true,
   requestCardTarget: true,
   requestRun: true,
+  onExpandAsk: true,
   requestThinking: true,
   requestQuiet: true,
   registerRowNode: true,
@@ -5197,6 +5083,7 @@ export function sameMessageRowProps(
     a.requestChip === b.requestChip &&
     a.requestCardTarget === b.requestCardTarget &&
     a.requestRun === b.requestRun &&
+    a.onExpandAsk === b.onExpandAsk &&
     a.requestThinking === b.requestThinking &&
     a.requestQuiet === b.requestQuiet &&
     // #1892 R1 M-3. 목록이 한 함수를 모든 행에 나눠 주므로 동일성으로 충분하다.
@@ -6572,24 +6459,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
   },
-  factRow: {flexDirection: 'row', gap: space.sm},
-  factLabel: {
-    fontSize: font.meta,
-    lineHeight: line.label,
-    color: color.textMuted,
-    minWidth: 72,
-    // 이름표가 에이전트의 이름을 부르기도 한다(#8097). 이름이 길면 이름표가 접히고, 값의 자리는 절반보다 좁아지지 않는다.
-    maxWidth: '50%',
-  },
-  factValue: {
-    flex: 1,
-    fontSize: font.label,
-    lineHeight: line.label,
-    color: color.text,
-  },
-  factValueStack: {flex: 1, gap: space.xs},
-  factValueInStack: {flex: 0},
-  factNote: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
   gateGroup: {marginTop: space.xs},
   gateSurface: {fontSize: font.label, fontWeight: '600', color: color.text},
   fileRow: {flexDirection: 'row', alignItems: 'center', gap: space.sm},

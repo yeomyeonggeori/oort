@@ -6,9 +6,9 @@ import '../src/boot/coreHost';
 
 import {contrast} from '@momo/core/design/color';
 
-import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
+import {ARRIVAL_GUARD_MS} from '@momo/core/features/timeline/requestBundle';
 import {darkPalette, lightPalette} from '../src/design/tokens';
-import {approval, COMETTO, confirmation, flatOf, HIDDEN, JIAN, landedOn, launch, ME, openHome, sent, toPane, world, type HomeWorld} from './fixtures/homeServer';
+import {approval as wireApproval, COMETTO, confirmation, flatOf, HIDDEN, JIAN, landedOn, launch, ME, openHome, sent, toPane, world, type HomeWorld} from './fixtures/homeServer';
 import {connect} from './fixtures/workServer';
 import {installAppClock, jsonResponse, settle, SHELL_WAIT_TEST_TIMEOUT_MS} from './testkit';
 
@@ -29,6 +29,7 @@ const card = () => within(screen.getByTestId('home-waiting'));
 const badge = () => screen.getByTestId('tab-inbox', HIDDEN).props.accessibilityLabel as string;
 const front = () => screen.queryAllByTestId(/^home-waiting-go-/).map(node => String(node.props.testID).slice('home-waiting-go-'.length));
 /** 이 자리에서 정할 수 있는 승인 둘. */
+const approval = (id: string, over = {}) => wireApproval(id, {decisionMode: 'inline', ...over});
 const two = () => world({approvals: [approval('ap-1'), approval('ap-2', {expiresAtMs: Date.now() + 90 * 60_000})]});
 /** 첫 승인에 이렇게 답하는 서버. 그 승인은 목록에서도 빠진다. */
 const settled = (state: HomeWorld, code: number, status: string): HomeWorld['answer'] => ({method, path}) => {
@@ -39,7 +40,7 @@ const settled = (state: HomeWorld, code: number, status: string): HomeWorld['ans
 /** 묻기를 세우고, 두 대답이 눌림을 받을 때까지 기다린다. */
 async function ask(id: string): Promise<void> {
   fireEvent.press(await screen.findByTestId(`home-waiting-approve-${id}`));
-  await settle(CONFIRM_ARM_MS + 40);
+  await settle(ARRIVAL_GUARD_MS + 40);
 }
 
 describe('한 장', () => {
@@ -72,9 +73,10 @@ describe('한 장', () => {
     expect(screen.queryByTestId('home-waiting-more')).toBeNull();
   });
 
-  it('하나뿐이면 「N건 더」가 없다', async () => {
-    await openHome(world({approvals: [approval('ap-1')]}));
+  it('물음과 부탁한 사람을 말하고 하나뿐이면 「N건 더」가 없다', async () => {
+    await openHome(world({approvals: [approval('ap-1', {onBehalfOf: ME})]}));
     await screen.findByTestId('home-waiting-approve-ap-1');
+    expect(card().getByText(/내 요청/)).toBeTruthy();
     expect(screen.queryByTestId('home-waiting-more')).toBeNull();
   });
 
@@ -135,11 +137,14 @@ describe('갈래마다 단추와 가는 곳이 다르다', () => {
     ['실행할 곳을 골라야 하는 승인', {actionType: 'work.spawn', payload: {action_type: 'work.spawn', execution: {kind: 'work_session_spawn', tool: 'codex', host_candidates: [{host_id: 'h-1', display_name: '작업실 맥', tier: 'local', online: true, selectable: true}]}}}],
     ['카드에서만 정하는 승인', {actionType: 'workspace_action', payload: {action: {id: 'expression.set.plan'}}}],
     ['시간이 지난 승인', {expiresAtMs: Date.now() - 60_000}],
-  ])('%s: 「보기」이고, 그 대화의 그 글로 간다', async (_what, over) => {
+    ['비가역', {isReversible: false}],
+    ['서버가 열도록 지정한 승인', {decisionMode: 'open', isReversible: true}],
+    ['모르는 승인', {decisionMode: undefined}],
+  ])('%s: 열어서 정하고, 그 대화의 그 글로 간다', async (_what, over) => {
     const state = world({approvals: [approval('ap-1', {...over, requestMessageId: 'm-dm-route'})]});
     await openHome(state);
     const see = await screen.findByTestId('home-waiting-open-ap-1');
-    expect(within(see).getByText('보기')).toBeTruthy();
+    expect(within(see).getByText('expiresAtMs' in over ? '보기' : '열어서 결정')).toBeTruthy();
     expect(screen.queryByTestId('home-waiting-approve-ap-1')).toBeNull();
     fireEvent.press(see);
     await waitFor(() => expect(screen.getByTestId('timeline-list')).toBeTruthy());
@@ -166,12 +171,12 @@ describe('묻기가 선 바로 뒤', () => {
   it.each([
     ['승인하기', 'home-approval-ap-1-confirm-commit', true],
     ['거부', 'home-approval-ap-1-reject', false],
-  ])('「%s」는 0.5초 동안 눌림을 받지 않는다. 그 뒤에는 한 번에 간다', async (_word, answer, approve) => {
+  ])('「%s」는 1초 동안 눌림을 받지 않는다. 그 뒤에는 한 번에 간다', async (_word, answer, approve) => {
     const state = two();
     await openHome(state);
     fireEvent.press(await screen.findByTestId('home-waiting-approve-ap-1'));
     fireEvent.press(screen.getByTestId(answer));
-    await settle(CONFIRM_ARM_MS - 40);
+    await settle(ARRIVAL_GUARD_MS - 40);
     fireEvent.press(screen.getByTestId(answer));
     await settle(20);
     expect(decided(state)).toEqual([]);
@@ -186,7 +191,7 @@ describe('묻기가 선 바로 뒤', () => {
     const state = two();
     await openHome(state);
     fireEvent.press(await screen.findByTestId('home-waiting-approve-ap-1'));
-    await settle(CONFIRM_ARM_MS - 40);
+    await settle(ARRIVAL_GUARD_MS - 40);
     fireEvent.press(screen.getByTestId('home-waiting-go-ap-1'));
     await settle(20);
     expect([screen.queryByTestId('conversation-pane'), asks()]).toEqual([null, 2]);
