@@ -53,6 +53,7 @@ GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. S
 - Server: removing an agent from a channel or direct message ends the work it was doing there, and lines written by the server can only be removed by the server (#8126, PR #8529; ADR-0217).
 - Web, desktop and phone: calling an agent without a message leaves one line instead of two and says right away why a call cannot go through (#8126 and #8097, PR #8526).
 - Phone: opening a conversation always lands on the newest message (#8126, PR #8528).
+- Web, desktop and phone: when a request to call an agent is rejected or expires, the line names the agent. An assistant that only its owner can call no longer invites others to a one-to-one chat it will not answer (#8126, #8092, PR #8545; ADR-0162, ADR-0217).
 - Phone: signing in to add a workspace shows an example of what to type, and what an agent will be able to read is easier to see before you approve (#4289 and #8126, PR #8544).
 - Server: push alerts for approvals reach the people who can decide on every kind of card, including plugin installs, emoticons and things an agent proposed on its own. Migration 350 (#8126, PR #8544; ADR-0186, ADR-0204).
 - Command line: a folder attached to a project works again with coding tools that check the protocol version closely (#8126, PR #8544; ADR-0216).
