@@ -2104,6 +2104,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             <FindHighlightContext.Provider value={find.highlight}>
             <RequestCardAsksProvider channelId={channelId ?? ""}>
             <Timeline
+              typingChannelId={offline ? null : channelId}
               tail={
                 openCard ? (
                   <AiConnectCard
@@ -2303,6 +2304,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           workspaceId={workspaceId}
           channelId={channelId}
           root={threadRoot}
+          offline={offline}
           requestLanding={requestThreadLanding}
           realtime={realtime}
           directory={directory}

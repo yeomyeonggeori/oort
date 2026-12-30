@@ -151,7 +151,8 @@
 .bubble-shape {
   --bubble-r: 18px;
   --bubble-r-join: 4px;
-  min-width: 45px;
+  --bubble-min: 45px;
+  min-width: var(--bubble-min);
   max-width: min(75%, var(--bubble-wide));
   padding: 8px 12px;
   border-radius: var(--bubble-r);
@@ -397,4 +398,14 @@
 }
 .bubble-row[data-bubble-rx] .bubble-tail {
   margin-top: 6px;
+}
+
+/* 점도 실제 본문의 글꼴과 줄 높이로 한 줄을 차지한다. */
+.typing-dots {
+  block-size: 1lh;
+  justify-content: center;
+  min-inline-size: 0;
+}
+[data-testid="typing-row"]:not(.bubble-row) .typing-dots {
+  justify-content: flex-start;
 }
