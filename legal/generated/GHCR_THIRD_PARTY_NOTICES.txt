@@ -9,7 +9,7 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: 090e790a6fe5cf99b9e4e12c99beef00d5405328bc2d2b9ce0741edd896e7262
-# web.package-lock.sha256: 5bcdc189049bc831ff12df69da8c0b4ecc03651d107e3f01b3df40a0bf766890
+# web.package-lock.sha256: db35eafb30fa83c9ee176c2413b62580c12214eec334b38b1d93c1323eebb963
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 452
@@ -767,7 +767,7 @@ npm	isexe	2.0.0	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright
 npm	jiti	2.7.0	MIT	Copyright (c) Pooya Parsa <pooya@pi0.io>	package-tree	46231df5a7733c3f52f11b71f3df61813007745b62b09031acfb45fb42d75082
 npm	jose	6.2.4	MIT	Copyright (c) 2018 Filip Skokan	package-tree	8078b0829d6c3e9ecde2f003e1966e4cad3efc6e7a640efbab0313cc166b1af1
 npm	js-tokens	4.0.0	MIT	Copyright (c) 2014, 2015, 2016, 2017, 2018 Simon Lydell	package-tree	2213d91c606205c71eb051a199478cdc2adde945893404d7f1421436dd6d5cc1
-npm	js-yaml	4.3.2	MIT	Copyright (C) 2011-2015 by Vitaly Puzrin	package-tree	a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550
+npm	js-yaml	4.3.3	MIT	Copyright (C) 2011-2015 by Vitaly Puzrin	package-tree	a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550
 npm	jsdom	26.1.0	MIT	Copyright (c) 2010 Elijah Insua	package-tree	242d37e7cab25cbafc36cc973ee88f9345fddf066afe4f72b7ac3d9ad4e24cce
 npm	jsesc	3.1.0	MIT	Copyright Mathias Bynens <https://mathiasbynens.be/>	package-tree	483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a
 npm	json-buffer	3.0.1	MIT	Copyright (c) 2013 Dominic Tarr	package-tree	715f1f0f2eb7688e53e4e958acdc7fc9e365ae3eaf26efc2604b93cc65fdc3f5
@@ -895,7 +895,7 @@ npm	whatwg-url	14.2.0	MIT	Copyright (c) Sebastian Mayr	package-tree	db480f236292
 npm	which	2.0.2	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	why-is-node-running	2.3.0	MIT	Copyright (c) 2016 Mathias Buus	package-tree	6a134e51aa31496c15a741592fc5d782b2dbf8d8b6b8524e15c8520ae0cd6374
 npm	word-wrap	1.2.5	MIT	Copyright (c) 2014-2016, Jon Schlinkert	package-tree	73b5283588baa142c5baaef5f56d3e8fdea7a30b214e8c5737e87640f882453a
-npm	ws	8.23.0	MIT	Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>; Copyright (c) 2013 Arnout Kazemier and contributors; Copyright (c) 2016 Luigi Pinca and contributors; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef
+npm	ws	8.23.4	MIT	Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>; Copyright (c) 2013 Arnout Kazemier and contributors; Copyright (c) 2016 Luigi Pinca and contributors; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef
 npm	xml-name-validator	5.0.0	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9
 npm	xmlchars	2.2.0	MIT	Copyright Louis-Dominique Dubeau and contributors to xmlchars; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	45d196313c2647d313cc65ca9b093d2d6974b64d35ee7346f2c60c9d518dff2c
 npm	yallist	3.1.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
