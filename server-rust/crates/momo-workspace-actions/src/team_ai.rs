@@ -357,6 +357,22 @@ pub async fn enable_in_tx(
     )
     .await?;
     write_settings_keys_in_tx(conn, workspace_id, true, Some(member_id)).await?;
+    if existing.member_id.is_none() {
+        let default_reading =
+            memory_on_join(conn, workspace_id, member_id, operator_member_id).await?;
+        audit::write_audit(
+            conn,
+            &audit::AuditEntry::new(workspace_id, "memory.agent_joined")
+                .by(operator_member_id)
+                .about(member_id)
+                .target("agent", member_id)
+                .with_schema(
+                    "momo.memory.agent_joined.v1",
+                    json!({"reads_by_default":default_reading}),
+                ),
+        )
+        .await?;
+    }
     register_aliases_in_tx(conn, workspace_id, member_id).await?;
     Ok(member_id)
 }
@@ -757,6 +773,19 @@ struct SeatedBy {
     via_token_id: Option<Uuid>,
 }
 
+// The workspace-actions crate has no AppState. Use the same operator switch reader as the server.
+async fn memory_on_join(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    actor: Uuid,
+) -> Result<bool, DbError> {
+    let enabled = momo_agent::MemoryOperatorSwitches::from_env()
+        .unwrap_or_default()
+        .agent_default_enabled;
+    momo_agent::team_memory_grant::memory_on_join_in_tx(conn, ws, agent, actor, enabled).await
+}
+
 /// Create the default identity and give it its seat. The caller holds the workspace row and the
 /// alias lock and has decided that a **new** member is right.
 async fn create_default_identity_in_tx(
@@ -843,6 +872,7 @@ async fn create_default_identity_in_tx(
     register_aliases_in_tx(conn, workspace_id, member_id).await?;
     let joined_default_channel =
         momo_agent::ensure_agent_in_general_in_tx(conn, workspace_id, member_id).await?;
+    let default_reading = memory_on_join(conn, workspace_id, member_id, actor_member_id).await?;
     // ADR-0201 증보 v3 B3: no `team_ai_roles` key is written, so every role bundle starts on — the
     // same first value the switch's own path gives.
     audit::write_audit(
@@ -855,6 +885,7 @@ async fn create_default_identity_in_tx(
             .with_schema(
                 DEFAULT_IDENTITY_AUDIT_SCHEMA,
                 json!({
+                    "reads_by_default":default_reading,
                     "handle": DEFAULT_IDENTITY_HANDLE,
                     "owner_member_id": owner_member_id,
                     "default_channel_joined": joined_default_channel,
@@ -1166,21 +1197,13 @@ async fn revoke_standing_grants_in_tx(
     member_id: Uuid,
     actor_member_id: Uuid,
 ) -> Result<RevokedGrants, DbError> {
-    let team_memory = momo_agent::apply_admin_team_memory_grant_in_tx(
+    let team_memory = momo_agent::team_memory_grant::revoke_returned_in_tx(
         conn,
         workspace_id,
         member_id,
         actor_member_id,
-        false,
-        // Ending a grant never leans on the workspace default (ADR-0196 증보 2026-12-23).
-        false,
     )
-    .await?
-    .map_err(|refusal| {
-        DbError::from(sqlx::Error::Protocol(format!(
-            "ending the team memory grant was refused: {refusal:?}"
-        )))
-    })?;
+    .await?;
     let channels: Vec<Uuid> = sqlx::query_scalar(
         "SELECT channel_id FROM agent_channel_read_grant \
           WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL \
@@ -1218,7 +1241,7 @@ async fn revoke_standing_grants_in_tx(
         .await,
     )?;
     Ok(RevokedGrants {
-        team_memory: usize::from(team_memory.audit_kind.is_some()),
+        team_memory: usize::from(team_memory),
         channel_reads: channels.len(),
         expressions: usize::try_from(expressions).unwrap_or_default(),
     })

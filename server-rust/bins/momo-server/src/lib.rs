@@ -3324,6 +3324,14 @@ pub fn build_app(state: AppState) -> Router {
             get(routes::agent_team_memory_grants::list),
         )
         .route(
+            "/v1/workspaces/{ws}/memory/agent-default",
+            put(routes::agent_team_memory_grants::put_default),
+        )
+        .route(
+            "/v1/workspaces/{ws}/memory/agent-default/ask/later",
+            post(routes::agent_team_memory_grants::ask_later),
+        )
+        .route(
             "/v1/workspaces/{ws}/agents/{agent}/team-memory-grant",
             get(routes::agent_team_memory_grants::get)
                 .put(routes::agent_team_memory_grants::grant)

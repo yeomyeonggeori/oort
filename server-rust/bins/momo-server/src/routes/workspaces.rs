@@ -306,6 +306,8 @@ pub async fn create(
                         ),
                 )
                 .await?;
+                momo_agent::team_memory_grant::initialize_default_in_tx(conn, created.workspace_id)
+                    .await?;
                 // #6772: seat the default identity in the new tenant (the GUC is already rebound),
                 // then queue the new owner's first welcome — this path had no trigger for it. Off
                 // (`MOMO_DEFAULT_IDENTITY_SEAT`), the workspace is born exactly as before. A

@@ -144,7 +144,7 @@ async fn seed(su: &PgPool, pool: &PgPool, switch_on: bool) -> Tenant {
 
     // The team AI, provisioned exactly as the settings PATCH does.
     let (workspace_id, owner_id) = (t.workspace_id, t.owner_id);
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move {
             momo_workspace_actions::team_ai::enable_in_tx(conn, workspace_id, owner_id).await
         })

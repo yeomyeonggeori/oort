@@ -1908,6 +1908,7 @@ dependencies = [
  "momo-outbox",
  "momo-test-support",
  "momo-wire",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror 1.0.69",

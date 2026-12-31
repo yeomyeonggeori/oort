@@ -6867,3 +6867,65 @@ async fn r128_blocking_matrix() {
 
     assert_all_seven_roles_measured("R128", &tested);
 }
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#8120)"]
+async fn r130_agent_memory_default_matrix() {
+    let _guard = test_lock().await;
+    let row = load_matrix_row("R130");
+    let rig = boot_rig("r130").await;
+    let ws = rig.actors.workspace;
+    let admin = &rig.actors.workspace_admin;
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r130-room",
+    )
+    .await;
+    let dev = issue_dev_token(&rig.su, ws, admin.0.id, &momo_auth::DEV_SCOPES, None).await;
+    let url = format!("{}/v1/workspaces/{ws}/memory/agent-default", rig.base);
+    let mut tested = BTreeSet::new();
+    for (role, token) in [
+        ("channel_admin", &rig.actors.channel_admin.1),
+        ("member", &rig.actors.member.1),
+        ("guest", &rig.actors.guest.1),
+        ("owner", &rig.actors.owner.1),
+        ("self_agent", &rig.actors.self_agent.1),
+        ("operator", &rig.actors.operator.1),
+        ("developer", &dev),
+        ("operator_member", &rig.actors.ws_member_operator.1),
+        ("workspace_admin", &admin.1),
+    ] {
+        let allowed = role == "workspace_admin";
+        if !matches!(role, "developer" | "operator_member") {
+            expect_verdict(&row, role, if allowed { "○" } else { "×" }, &mut tested);
+        }
+        let expected = if allowed { 200 } else { 403 };
+        let (status, body) = call_json(
+            &rig.http,
+            Method::POST,
+            format!("{url}/ask/later"),
+            token,
+            None,
+        )
+        .await;
+        assert_eq!(status, expected, "{role}: {body}");
+        let (status, body) = call_json(
+            &rig.http,
+            Method::PUT,
+            url.clone(),
+            token,
+            Some(json!({"choice":"one_by_one","expectedSeq":0})),
+        )
+        .await;
+        assert_eq!(status, expected, "{role}: {body}");
+        let counts:(i64,i64)=sqlx::query_as("SELECT
+            (SELECT count(*) FROM workspace_agent_memory_default WHERE workspace_id=$1),
+            (SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action='memory.agent_default.changed')")
+            .bind(ws).fetch_one(&rig.su).await.unwrap();
+        assert_eq!(counts, if allowed { (1, 1) } else { (0, 0) });
+    }
+    assert_all_seven_roles_measured("R130", &tested);
+}

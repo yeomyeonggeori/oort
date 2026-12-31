@@ -109,7 +109,7 @@ struct Tenant {
 
 /// A workspace with an owner (admin), a plain member, an unrelated agent, a public channel all
 /// four share — and the team AI **provisioned by the shipped function**.
-async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed(su: &PgPool) -> Tenant {
     let t = Tenant {
         workspace_id: Uuid::new_v4(),
         owner_id: Uuid::new_v4(),
@@ -178,7 +178,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .await
         .expect("channel_seq");
     let (workspace_id, owner_id) = (t.workspace_id, t.owner_id);
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move {
             momo_workspace_actions::team_ai::enable_in_tx(conn, workspace_id, owner_id).await
         })
@@ -535,7 +535,7 @@ async fn w1_no_settings_offers_the_eleven_cards_the_invites_and_the_roles_card()
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([say("안녕하세요")]);
     let w = worker_with(model.clone()).await;
@@ -571,7 +571,7 @@ async fn w2_a_bundle_that_is_off_is_not_advertised_anywhere() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     set_roles(&su, &t, json!({"workspace_admin": false})).await;
     let model = ScriptedModel::new([say("안녕하세요")]);
@@ -615,7 +615,7 @@ async fn w3_a_model_that_names_a_card_of_an_off_bundle_gets_no_card() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     set_roles(&su, &t, json!({"workspace_admin": false})).await;
     let model = ScriptedModel::new([propose(
@@ -664,7 +664,7 @@ async fn w4_a_direct_request_for_a_role_change_is_one_card_for_an_admin_only() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([
         propose(ROLES_CARD, json!({"bundle": "files", "enabled": false})),
@@ -721,7 +721,7 @@ async fn w5_after_a_read_the_next_call_is_not_offered_the_sensitive_cards() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([read_plugins(), say("설치된 앱이 없어요.")]);
     let w = worker_with(model.clone()).await;
@@ -776,7 +776,7 @@ async fn w6_an_injected_roles_request_after_a_read_makes_no_card() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     set_roles(&su, &t, json!({"files": false, "memory": false})).await;
     let model = ScriptedModel::new([
@@ -846,7 +846,7 @@ async fn w7_a_search_and_a_proposal_in_one_call_is_refused() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let mut searched_and_proposed =
         propose(ROLES_CARD, json!({"bundle": "code", "enabled": false}));
@@ -884,7 +884,7 @@ async fn w8_the_roles_card_refuses_chat_read_and_unknown_bundles() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     for args in [
         json!({"bundle": "chat_read", "enabled": false}),
@@ -913,8 +913,8 @@ async fn w9_another_workspaces_switches_do_not_reach_this_one() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let a = seed(&su, &pool).await;
-    let b = seed(&su, &pool).await;
+    let a = seed(&su).await;
+    let b = seed(&su).await;
     seed_link(&su, a.owner_id).await;
     set_roles(&su, &a, json!({"workspace_admin": false})).await;
 
@@ -976,7 +976,7 @@ async fn w10_a_card_of_an_off_bundle_is_refused_before_any_picture_work() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     set_roles(&su, &t, json!({"workspace_admin": false})).await;
     let attachment = Uuid::new_v4().to_string();
@@ -1067,7 +1067,7 @@ async fn w11_a_bundle_switched_off_while_the_model_thinks_is_refused_at_the_prop
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let inner = ScriptedModel::new([propose(
         "channel.create",
@@ -1247,7 +1247,7 @@ async fn w12_with_code_on_the_helper_gives_a_prefilled_work_request_card_and_mov
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let audit_before = audit_actions_outside_run_lifecycle(&su, &t, None).await;
     let prompt = "로그인 화면의 비밀번호 보기 버튼이 눌리지 않아요. 원인을 찾아 고쳐 주세요.";
@@ -1345,7 +1345,7 @@ async fn w13_with_code_off_the_card_is_not_offered_or_said_and_a_named_card_is_r
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     set_roles(&su, &t, json!({"code": false})).await;
     let model = ScriptedModel::new([suggest_card(
@@ -1437,7 +1437,7 @@ async fn w14_code_switched_off_while_the_model_thinks_turns_the_card_into_the_re
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let inner = ScriptedModel::new([suggest_card(
         WORK_REQUEST,
@@ -1492,7 +1492,7 @@ async fn w15_a_card_the_normaliser_refuses_is_a_hand_off_not_a_card() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let bad: Vec<(&str, Value)> = vec![
         (WORK_REQUEST, json!({"prompt": "/clear 다 지워 줘"})),
@@ -1569,7 +1569,7 @@ async fn w16_a_request_that_read_something_may_still_give_the_work_request_card(
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([
         read_channel(&t.channel_name),
@@ -1621,8 +1621,8 @@ async fn w17_another_workspaces_code_switch_does_not_reach_this_one() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let a = seed(&su, &pool).await;
-    let b = seed(&su, &pool).await;
+    let a = seed(&su).await;
+    let b = seed(&su).await;
     seed_link(&su, a.owner_id).await;
     set_roles(&su, &a, json!({"code": false})).await;
     let model = ScriptedModel::new([
@@ -1696,7 +1696,7 @@ async fn w18_unreadable_settings_advertises_zero_commands_while_all_bundles_off_
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     // 1. Absent workspace row reads as `unreadable()` in both tx readers (0 commands).
@@ -1842,7 +1842,7 @@ async fn w19_with_bundles_on_helper_offers_existing_plus_ten_appearance_and_targ
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let settings_before = workspace_settings(&su, t.workspace_id).await;
     let audit_before = audit_actions_outside_run_lifecycle(&su, &t, None).await;
@@ -1959,7 +1959,7 @@ async fn w20_guest_requester_gets_one_appearance_card_addressed_only_to_the_gues
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     let guest_id = Uuid::new_v4();
@@ -2054,7 +2054,7 @@ async fn w21_helper_refuses_out_of_allowlist_appearance_commands_values_forged_t
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let settings_before = workspace_settings(&su, t.workspace_id).await;
 

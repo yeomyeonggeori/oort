@@ -151,7 +151,7 @@ async fn join(su: &PgPool, workspace: Uuid, channel: Uuid, member: Uuid) {
 /// shipped function — then seated as the default identity when `seat_default` (handle `cometto`,
 /// name 「코메토」, and the server-written default-identity key naming it).
 /// One public **default** channel (found by its mark, as the welcome finds it) with everyone in it.
-async fn seed(su: &PgPool, pool: &PgPool, seat_default: bool) -> Tenant {
+async fn seed(su: &PgPool, seat_default: bool) -> Tenant {
     let workspace_id = Uuid::new_v4();
     let (owner_id, admin_id, member_id, guest_id) = (
         Uuid::new_v4(),
@@ -169,7 +169,7 @@ async fn seed(su: &PgPool, pool: &PgPool, seat_default: bool) -> Tenant {
     insert_member(su, workspace_id, admin_id, "관리자", "admin", 1).await;
     insert_member(su, workspace_id, member_id, "민수", "member", 2).await;
     insert_member(su, workspace_id, guest_id, "손님", "guest", 3).await;
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, workspace_id, owner_id).await })
     })
     .await
@@ -611,7 +611,7 @@ async fn a_keyless_workspace_greets_twice_answers_three_threads_and_calls_no_mod
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     let script = Script::new(vec![]);
     let clock = TestClock::new();
     let w = worker_with(script.clone(), &clock).await;
@@ -723,7 +723,7 @@ async fn a_keyless_workspace_greets_twice_answers_three_threads_and_calls_no_mod
 
     // Tenant boundary through the RLS-bound app role: 5 in its own scope, 0 from another.
     let app = momo_app_pool().await;
-    let other = seed(&su, &pool, false).await;
+    let other = seed(&su, false).await;
     assert_eq!(visible_to_app(&app, t.workspace_id, t.agent_id).await, 5);
     assert_eq!(
         visible_to_app(&app, other.workspace_id, t.agent_id).await,
@@ -743,7 +743,7 @@ async fn the_same_person_in_the_same_thread_is_answered_once_per_ten_minutes() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     let script = Script::new(vec![]);
     let clock = TestClock::new();
     let w = worker_with(script.clone(), &clock).await;
@@ -806,7 +806,7 @@ async fn doors_follow_the_callers_role_and_the_sentence_does_not() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     let script = Script::new(vec![]);
     let clock = TestClock::new();
     let w = worker_with(script.clone(), &clock).await;
@@ -842,7 +842,7 @@ async fn an_unreachable_ai_is_a4_and_no_other_model_answers() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     {
         let mut conn = su.acquire().await.unwrap();
         let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
@@ -927,7 +927,7 @@ async fn a_stored_key_that_cannot_be_opened_is_a4_and_a_wrong_master_key_reads_a
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     {
         let mut conn = su.acquire().await.unwrap();
         let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
@@ -976,10 +976,10 @@ async fn other_agents_and_agent_authors_get_no_cometto_line() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     // An ordinary agent in the same channel, made by the shipped provisioning.
     let (workspace_id, owner_id) = (t.workspace_id, t.owner_id);
-    let luna = with_tenant_tx(&pool, workspace_id, move |conn| {
+    let luna = with_tenant_tx(&su, workspace_id, move |conn| {
         Box::pin(async move {
             let created = momo_agent::provisioning::create_agent_identity_in_tx(
                 conn,
@@ -1049,7 +1049,7 @@ async fn other_agents_and_agent_authors_get_no_cometto_line() {
     assert!(!is_marked(&luna_lines[0]));
 
     // A workspace that keeps the old helper: its sentences and their shapes do not move.
-    let old = seed(&su, &pool, false).await;
+    let old = seed(&su, false).await;
     welcome(&pool, &old, old.owner_id).await;
     drain(&w).await;
     mention(&pool, &old, old.agent_id, old.member_id, None).await;
@@ -1077,7 +1077,7 @@ async fn a_model_answer_carries_no_mark() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     {
         let mut conn = su.acquire().await.unwrap();
         let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
@@ -1127,7 +1127,7 @@ async fn keyed_welcome(first_owner: bool) {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     connect_ai(&su, &t).await;
     let person = if first_owner { t.owner_id } else { t.member_id };
     let script = Script::new(vec![text("모델이 쓴 첫 인사예요.")]);
@@ -1234,7 +1234,7 @@ async fn a_welcome_on_a_row_that_does_not_resolve(role: DefaultAiRole) {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     {
         let mut conn = su.acquire().await.unwrap();
         let head = seal_bearer(HEAD_BEARER, MASTER_KEY).unwrap();
@@ -1330,7 +1330,7 @@ async fn a_failed_link_read_is_retried_and_not_answered_as_a4() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     let script = Script::new(vec![]);
     let clock = TestClock::new();
     let w = worker_with(script.clone(), &clock).await;
@@ -1401,7 +1401,7 @@ async fn the_names_in_a_greeting_are_the_current_name_and_an_inert_person_name()
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     let hostile = format!(
         "민수\n@everyone <@{}> [링크](https://e.example) {}",
         t.owner_id,
@@ -1497,7 +1497,7 @@ async fn a_team_ai_that_only_holds_the_handle_does_not_speak_from_the_list() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, false).await;
+    let t = seed(&su, false).await;
     set_agent_handle(&su, &t, DEFAULT_IDENTITY_HANDLE, "코메토").await;
     let (handle, team_ai_key, default_key) = identity_facts(&su, &t).await;
     assert_eq!(handle, "cometto");
@@ -1539,7 +1539,7 @@ async fn a_renamed_default_identity_still_speaks_from_the_list() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     set_agent_handle(&su, &t, "star-6773", "코메토").await;
     let (handle, team_ai_key, default_key) = identity_facts(&su, &t).await;
     assert_eq!(handle, "star-6773");
@@ -1572,7 +1572,7 @@ async fn a_forged_opener_cannot_replace_a_mention_or_start_a_run() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     connect_ai(&su, &t).await;
     let script = Script::new(vec![]);
     let w = worker_with(script.clone(), &TestClock::new()).await;
@@ -1614,7 +1614,7 @@ async fn awakening_and_another_kickoff_share_the_owner_opener_and_do_not_repeat_
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     let script = Script::new(vec![text("방금 깨어났어요.")]);
     // Keep the keyless decision warm across the change, even on a slow host.
     let w = worker_with(script.clone(), &TestClock::new())
@@ -1664,7 +1664,7 @@ async fn welcome_limit_and_provider_failure_end_the_rail() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     connect_ai(&su, &t).await;
     let script = Script::new(vec![text("안녕하세요.")]);
     let w = worker_with(script.clone(), &TestClock::new()).await;
@@ -1692,7 +1692,7 @@ async fn welcome_limit_and_provider_failure_end_the_rail() {
             .unwrap(),
         "error"
     );
-    let other = seed(&su, &pool, true).await;
+    let other = seed(&su, true).await;
     let failed = Arc::new(momo_agent_worker::provider::MockChatProvider::failing(
         ProviderError::EgressDenied("blocked".into()),
     ));
@@ -1719,7 +1719,7 @@ async fn a_welcome_has_no_tools_even_if_the_job_and_model_ask_for_them() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool, true).await;
+    let t = seed(&su, true).await;
     connect_ai(&su, &t).await;
     let mut reply = text("");
     reply

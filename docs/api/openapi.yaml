@@ -14479,6 +14479,81 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/memory/agent-default:
+    put:
+      tags: [memory]
+      operationId: setAgentMemoryDefault
+      summary: Set the team memory default as an active workspace admin on a full person session.
+      description: >
+        ADR-0196 MG2, MG8–10. Send the sequence shown, zero for undecided.
+        all_on preserves individual opt-outs. all_off ends earlier grants,
+        including off-server grants. one_by_one preserves individual grants.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [choice, expectedSeq]
+              properties:
+                choice: {type: string, enum: [all_on, all_off, one_by_one]}
+                expectedSeq: {type: integer, format: int64, minimum: 0}
+                setPlace: {type: string, enum: [settings, onboarding, one_time_ask], default: settings}
+      responses:
+        "200":
+          description: Current choice and count of agents kept off.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentMemoryDefaultResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full person session and workspace administration required.
+        "409":
+          description: Stale expectedSeq. No change. Returns the winning choice and agent_default_conflict.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AgentMemoryDefaultResponse"
+                  - $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid choice, field or sequence type.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/agent-default/ask/later:
+    post:
+      tags: [memory]
+      operationId: deferAgentMemoryDefaultAsk
+      summary: Dismiss the question for this administrator only, without answering it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Idempotent dismissal on the caller's full person session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changed]
+                properties:
+                  changed: {type: boolean}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full person session and workspace administration required.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/memory/agent-grants:
     get:
       tags: [memory]
@@ -14608,6 +14683,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Dedicated Cometto identities cannot be granted team memory (dedicated_cometto).
           content:
             application/json:
               schema:
@@ -16750,12 +16831,10 @@ paths:
         lowercase hex>\n<lowercase request UUID>` with its registered Ed25519
         key; the request UUID is consumed atomically once, so a re-sent
         heartbeat is refused rather than re-stamping liveness. The body is
-        either empty or an object with optional `folders` (at most 32 entries
-        of `{id, displayName, kind}`, one `question`, #3590) and optional
-        boolean `codexLogin` (ADR-0188 §8.1, #8091). Missing `folders` leaves
-        the stored set alone, `[]` clears it. Missing or null `codexLogin`,
-        including an empty body, clears the previous login flag. The flag is
-        omitted from the heartbeat response. The server verifies first (the
+        either empty (nothing to say) or a folder announcement `{folders:
+        [{id, displayName, kind}]}` (#3590, ADR-0188 D6; at most 32, one
+        `question`): absent `folders` leaves the stored set alone, `[]` clears
+        it. The announcement is read only after the signature verified (the
         digest covers it). A path as id or name, a `path` field, a duplicate
         id or a second question folder is a 400 that stores nothing and does
         not echo the value. The retired v1 heartbeat (`momo.work_host.heartbeat.v1`
@@ -16780,7 +16859,7 @@ paths:
                 $ref: "#/components/schemas/WorkHostResponse"
         "400":
           description: >
-            Invalid login flag or folder announcement (a path, a `path` field, a bad
+            The folder announcement is refused (a path, a `path` field, a bad
             id, a duplicate id, more than 32, or a second `question` folder).
             Nothing is stored and liveness is not refreshed.
           content:
@@ -37212,6 +37291,7 @@ components:
       properties:
         runId: {type: string, format: uuid}
         channelId: {type: string, format: uuid}
+        grantReason: {type: string, enum: [direct_grant, workspace_default, workspace_default_owner_calls], description: "Permission at serving time. Absent for older receipts."}
         servedCount: {type: integer, format: int32, description: Everything the run was served, digests and items (the chip's n).}
         digestIds:
           type: array
@@ -37544,6 +37624,7 @@ components:
       properties:
         enabled: {type: boolean}
         paused: {type: boolean}
+        agentDefaultOn: {type: boolean, description: "Effective agent default. Omitted for guests."}
         sending: {type: boolean, description: "enabled && !paused && summary.configured — message text is (or will be) sent to the summary provider."}
         resetEpoch: {type: integer, format: int64}
         summary:
@@ -37645,9 +37726,30 @@ components:
         id: {type: string, format: uuid}
         displayName: {type: string}
 
+    AgentMemoryDefault:
+      type: object
+      required: [defaultOn, seq, operatorEnabled, eligibleCount, keptOffCount, setPlace, setByMemberId]
+      properties:
+        defaultOn: {type: boolean, nullable: true, description: "Null until decided."}
+        seq: {type: integer, format: int64, minimum: 0}
+        operatorEnabled: {type: boolean, description: "False suspends the default only."}
+        eligibleCount: {type: integer, format: int64, minimum: 0, description: "Active eligible agents excluding explicit opt-outs."}
+        keptOffCount: {type: integer, format: int64, minimum: 0, description: "Agents kept off by an owner or admin exception, counted once."}
+        setPlace: {type: string, nullable: true, enum: [creation, settings, onboarding, one_time_ask, null]}
+        setByMemberId: {type: string, format: uuid, nullable: true}
+
+    AgentMemoryDefaultResponse:
+      type: object
+      required: [agentDefault]
+      properties:
+        agentDefault: {$ref: "#/components/schemas/AgentMemoryDefault"}
+
     AgentTeamMemoryGrant:
       type: object
       required:
+        - reason
+        - defaultEligible
+        - modelProvider
         - agentId
         - handle
         - displayName
@@ -37715,6 +37817,9 @@ components:
         ownerOptedOutAtMs: {type: integer, format: int64}
         teammateDeviceDeliveryAllowed: {type: boolean}
         canReadTeamMemory: {type: boolean}
+        reason: {type: string, enum: [agent_not_found, agent_inactive, owner_off, admin_off, direct_grant, grant_site_changed, teammate_call_not_granted, workspace_default, workspace_default_owner_calls, needs_grant, confidential_channel, dedicated_cometto]}
+        defaultEligible: {type: boolean, description: "Eligible for the workspace default before individual choices. False for dedicated identities and for workspaces with any confidential channel."}
+        modelProvider: {type: string, nullable: true, description: "Verified model provider if known to an administrator."}
 
     TeamMemoryAdminNotice:
       type: object
@@ -37722,7 +37827,10 @@ components:
         One team-memory administrator notification merged on the first page of
         `GET /v1/workspaces/{workspaceId}/inbox` (`teamMemoryNotices`, full human
         person session only; #7381). Carries only the agent name and the changed
-        fact — never memory titles, bodies, or counts.
+        fact. agent_default_ask is actionable for 30 days until a decision or
+        personal dismissal. Count asks from this list. They are excluded from
+        unreadCount and read-all. agent_default_reading is informational. Legacy
+        rollout_required rows are suppressed from both list and count.
       required:
         - id
         - kind
@@ -37731,7 +37839,7 @@ components:
         - readAt
       properties:
         id: {type: string, format: uuid}
-        kind: {type: string, enum: [rollout_required, teammate_call_enabled]}
+        kind: {type: string, enum: [rollout_required, teammate_call_enabled, agent_default_ask, agent_default_reading]}
         agentMemberId: {type: string, format: uuid}
         actorMemberId: {type: string, format: uuid}
         summaryLine: {type: string, maxLength: 280}
@@ -37740,8 +37848,9 @@ components:
 
     AgentTeamMemoryGrantListResponse:
       type: object
-      required: [schema, agents]
+      required: [schema, agents, agentDefault]
       properties:
+        agentDefault: {$ref: "#/components/schemas/AgentMemoryDefault"}
         schema: {type: string, enum: [momo.memory.agent_grants.v1]}
         agents:
           type: array
@@ -38256,7 +38365,7 @@ components:
           type: object
           additionalProperties:
             type: boolean
-          description: Boolean tool-availability flags only. `codex_login` is reserved for signed heartbeats.
+          description: Boolean tool-availability flags only.
         registration:
           $ref: "#/components/schemas/HostRegisterSignature"
 
@@ -38791,7 +38900,8 @@ components:
     WorkHost:
       type: object
       required:
-        [id, workspaceId, scope, ownerMemberId, type, displayName, createdAtMs, online]
+        [id, workspaceId, scope, ownerMemberId, type, displayName, publicKey,
+         capabilities, createdAtMs, online]
       properties:
         id:
           type: string
@@ -38812,18 +38922,8 @@ components:
           type: string
         publicKey:
           type: string
-          description: Omitted on another member's personal host.
         capabilities:
           type: object
-          description: Omitted on another member's personal host.
-          properties:
-            codex_login:
-              type: boolean
-              description: >
-                Only on the online host owner's list row, even for shared hosts.
-                True if the selected Codex home passed the sign-in file check,
-                false if the file was missing. Absent means unknown. This does
-                not verify credential validity (ADR-0188 §8.1, #8091).
           additionalProperties:
             type: boolean
         lastSeenAtMs:
