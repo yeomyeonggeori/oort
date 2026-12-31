@@ -78,7 +78,7 @@ function Overview({ project, panes }: { project: Project; panes: PaneRow[] }) {
         ) : <p className="text-label text-ink-muted">{format("workItems.panes.none")}</p>}
         <div className="work-card overflow-hidden">
           <Link className={row} to={projectPath(project.id)}>
-            <span className="grid size-8 place-items-center text-icon"><Layers className="size-5" aria-hidden="true" /></span>
+            <span className="grid size-8 place-items-center text-icon"><Layers className="size-4" aria-hidden="true" /></span>
             <span className="min-w-0 flex-1 truncate">{format("workItems.nav.title")}</span>
             {work.data && <span className="text-label text-ink-muted" data-numeric="">{splitProposals(work.data).work.length}</span>}
             <ChevronRight className="size-4 shrink-0 text-icon" aria-hidden="true" />
