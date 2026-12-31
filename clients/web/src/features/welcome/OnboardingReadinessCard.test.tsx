@@ -200,10 +200,15 @@ vi.mock("@/lib/session", async (importOriginal) => {
 
 vi.mock("@/lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/tauri")>();
+  const detectLocalTools = vi.fn();
   return {
     ...actual,
     isDesktop: () => true,
-    detectLocalTools: vi.fn(),
+    detectLocalTools,
+    // 같은 셸 명령 하나다: 로그인을 묻는 두 도구만 추린다.
+    detectLocalHarnesses: vi.fn(async () =>
+      ((await detectLocalTools()) as LocalToolProbe[]).filter((probe) => probe.id === "claude" || probe.id === "codex")
+    ),
     openExternalUrl: vi.fn(async () => true),
     desktopPty: {
       spawn: vi.fn(async () => {
@@ -404,6 +409,14 @@ function renderNode(
       container = null;
     },
   };
+}
+
+/** 틀 안의 연결 장(#8091)은 찾은 도구를 켠 채로 선다. 이 파일이 재는 것은 Claude Code 한 도구라 Codex를 끈다. */
+async function pickOnlyClaude(): Promise<void> {
+  const codex = () => document.querySelector<HTMLInputElement>('[data-testid="agent-connect-pick-codex"]');
+  await waitFor(() => codex() !== null, "codex tile");
+  act(() => codex()?.click());
+  await waitFor(() => codex()?.checked === false, "codex turned off");
 }
 
 async function waitFor(predicate: () => boolean, label: string): Promise<void> {
@@ -1454,18 +1467,15 @@ describe("r1 보안·승격 검수 수리 회귀 시험 (High 1~4 · Medium 1~3)
     writeOnboardingFlowStep("local-agent");
 
     renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await pickOnlyClaude();
     await waitFor(
-      () => document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") === "connect",
+      () => document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") === "logged_in",
       "flow claude connect ready"
     );
 
-    // 별칭 연결 → 걸음 카드 MA2 열림.
+    // 「계속」 한 번이 별칭까지 잇고(#8091) 걸음 카드 MA2가 열린다.
     act(() => {
-      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
-    });
-    await waitFor(() => document.querySelector('[data-testid="local-agent-alias-confirm"]') !== null, "alias dialog");
-    act(() => {
-      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-confirm"]')?.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
     });
     await waitFor(
       () => document.querySelector('[data-testid="readiness-signing-submit"]') !== null,
@@ -1492,7 +1502,7 @@ describe("r1 보안·승격 검수 수리 회귀 시험 (High 1~4 · Medium 1~3)
       window.dispatchEvent(new Event("focus"));
     });
     await waitFor(
-      () => document.querySelector('[data-testid="readiness-done-card"]') !== null,
+      () => document.querySelector('[data-testid="agent-connect-done"]') !== null,
       "flow MA9 ready"
     );
     await waitFor(() => {
@@ -1536,6 +1546,11 @@ describe("r1 보안·승격 검수 수리 회귀 시험 (High 1~4 · Medium 1~3)
         "needs_login",
       "claude row dropped to needs_login"
     );
+    // 다시 잇지 않고 지나간다.
+    await pickOnlyClaude();
+    act(() => {
+      document.querySelector<HTMLInputElement>('[data-testid="agent-connect-pick-claude"]')?.click();
+    });
     act(() => {
       document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
     });
@@ -1793,6 +1808,7 @@ describe("r2 재검수 회귀 — High 3·4 및 승격 전 Medium A·B·C", () =
     writeOnboardingFlowStep("local-agent");
 
     const rendered = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await pickOnlyClaude();
     await waitFor(
       () =>
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
@@ -1845,6 +1861,7 @@ describe("r2 재검수 회귀 — High 3·4 및 승격 전 Medium A·B·C", () =
     ]);
     writeOnboardingFlowStep("local-agent");
     const second = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await pickOnlyClaude();
     await waitFor(
       () =>
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
@@ -1922,24 +1939,14 @@ describe("r2 재검수 회귀 — High 3·4 및 승격 전 Medium A·B·C", () =
     writeOnboardingFlowStep("local-agent");
 
     const emptyServer = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await pickOnlyClaude();
     await waitFor(
-      () => document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") === "connect",
+      () => document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") === "logged_in",
       "claude connect ready"
     );
     act(() => {
-      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
     });
-    await waitFor(
-      () => document.querySelector('[data-testid="local-agent-alias-confirm"]') !== null,
-      "alias dialog open"
-    );
-    act(() => {
-      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-alias-confirm"]')?.click();
-    });
-    await waitFor(
-      () => document.querySelector('[data-testid="local-agent-alias-dialog"]') === null,
-      "alias dialog closed"
-    );
     await waitFor(
       () => mockState.flowPort.list.mock.calls.length >= 2,
       "server list re-queried after alias creation"
@@ -1947,7 +1954,7 @@ describe("r2 재검수 회귀 — High 3·4 및 승격 전 Medium A·B·C", () =
     expect(
       document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
     ).toBe("logged_in");
-    expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+    expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
     act(() => {
       document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
     });
@@ -2595,6 +2602,7 @@ describe("r3 보안 재검수 회귀 — High 3(MA6 소유 변경 시 진행 중
     writeOnboardingFlowStep("local-agent");
 
     const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await pickOnlyClaude();
     await waitFor(
       () =>
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
@@ -2865,14 +2873,15 @@ describe("r3 보안 재검수 회귀 — High 3(MA6 소유 변경 시 진행 중
       vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
       writeOnboardingFlowStep("local-agent");
       const stageFlow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await pickOnlyClaude();
       await waitFor(
         () =>
-          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
-          "resume",
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "steps_remaining",
         "resume available to open card before going offline"
       );
       act(() => {
-        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
       });
       await waitFor(
         () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
@@ -2886,7 +2895,7 @@ describe("r3 보안 재검수 회귀 — High 3(MA6 소유 변경 시 진행 중
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
             "connected" &&
-          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+          document.querySelector('[data-testid="agent-connect-done"]') !== null,
         "row and card both connected before going offline"
       );
       act(() => {
@@ -2897,10 +2906,10 @@ describe("r3 보안 재검수 회귀 — High 3(MA6 소유 변경 시 진행 중
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
             "connected" &&
-          document.querySelector('[data-testid="readiness-done-card"]') === null,
+          document.querySelector('[data-testid="agent-connect-done"]') === null,
         "row and card both drop connected when offline pauses queries"
       );
-      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
       act(() => {
         document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
       });
@@ -2917,6 +2926,7 @@ describe("r3 보안 재검수 회귀 — High 3(MA6 소유 변경 시 진행 중
       });
       writeOnboardingFlowStep("local-agent");
       const doneFlow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await pickOnlyClaude();
       await waitFor(
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
@@ -2988,14 +2998,15 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
       writeOnboardingFlowStep("local-agent");
       const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await pickOnlyClaude();
       await waitFor(
         () =>
-          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
-          "resume",
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "steps_remaining",
         "resume available to open card"
       );
       act(() => {
-        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
       });
       await waitFor(
         () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
@@ -3009,7 +3020,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
             "connected" &&
-          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+          document.querySelector('[data-testid="agent-connect-done"]') !== null,
         "row and card both ready"
       );
       return flow;
@@ -3027,7 +3038,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
           document.querySelector('[data-testid="local-agent-offline"]') !== null &&
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
             "connected" &&
-          document.querySelector('[data-testid="readiness-done-card"]') === null,
+          document.querySelector('[data-testid="agent-connect-done"]') === null,
         "offline without focus immediately drops connected on row and card"
       );
       act(() => {
@@ -3070,7 +3081,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
             "connected" &&
-          document.querySelector('[data-testid="readiness-done-card"]') === null,
+          document.querySelector('[data-testid="agent-connect-done"]') === null,
         "dropped connected on offline without focus"
       );
 
@@ -3094,7 +3105,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       expect(
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
       ).not.toBe("connected");
-      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
       act(() => {
         resolveHostsExpired([makeWorkHost()]);
       });
@@ -3104,7 +3115,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
           "needs_login",
         "expired login reflected after online recovery"
       );
-      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
 
       // 2b) 정상 대조: 다시 오프라인 → 정상 로그인 상태로 온라인 복귀 → 응답 대기 중에는 보류, 완료 후 복원.
       vi.mocked(detectLocalTools).mockResolvedValue(healthyProbes);
@@ -3133,7 +3144,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       expect(
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
       ).not.toBe("connected");
-      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
       act(() => {
         resolveHostsHealthy([makeWorkHost()]);
       });
@@ -3141,7 +3152,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
             "connected" &&
-          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+          document.querySelector('[data-testid="agent-connect-done"]') !== null,
         "row and card restore after online recovery passes"
       );
       recoveryStageFlow.unmount();
@@ -3151,6 +3162,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
       writeOnboardingFlowStep("local-agent");
       const doneFlow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await pickOnlyClaude();
       await waitFor(
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
@@ -3239,14 +3251,15 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ defaultFolderId: undefined })]);
       writeOnboardingFlowStep("local-agent");
       const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+      await pickOnlyClaude();
       await waitFor(
         () =>
-          document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
-          "resume",
+          document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+          "steps_remaining",
         `resume ready (${secondOutcome})`
       );
       act(() => {
-        document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+        document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
       });
       await waitFor(
         () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
@@ -3260,7 +3273,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
         () =>
           document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
             "connected" &&
-          document.querySelector('[data-testid="readiness-done-card"]') !== null,
+          document.querySelector('[data-testid="agent-connect-done"]') !== null,
         `connected before overlapping focus (${secondOutcome})`
       );
 
@@ -3309,7 +3322,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       expect(
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
       ).not.toBe("connected");
-      expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+      expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
 
       // 이제 2회차(최신) 응답을 돌려준다.
       act(() => {
@@ -3323,7 +3336,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
             "needs_login",
           "second expired probe updates row to needs_login"
         );
-        expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+        expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
         act(() => {
           document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
         });
@@ -3337,7 +3350,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
           () =>
             document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
               "connected" &&
-            document.querySelector('[data-testid="readiness-done-card"]') !== null,
+            document.querySelector('[data-testid="agent-connect-done"]') !== null,
           "second healthy probe restores connected row and done card"
         );
         act(() => {
@@ -3393,14 +3406,15 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
 
     writeOnboardingFlowStep("local-agent");
     const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    await pickOnlyClaude();
     await waitFor(
       () =>
-        document.querySelector('[data-testid="local-agent-action-claude"]')?.getAttribute("data-action") ===
-        "resume",
+        document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
+        "steps_remaining",
       "resume ready"
     );
     act(() => {
-      document.querySelector<HTMLButtonElement>('[data-testid="local-agent-action-claude"]')?.click();
+      document.querySelector<HTMLButtonElement>('[data-testid="onboarding-flow-next"]')?.click();
     });
     await waitFor(
       () => document.querySelector('[data-testid="onboarding-readiness-card"]') !== null,
@@ -3414,7 +3428,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       () =>
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
           "connected" &&
-        document.querySelector('[data-testid="readiness-done-card"]') !== null,
+        document.querySelector('[data-testid="agent-connect-done"]') !== null,
       "connected before ownership lookup failure"
     );
 
@@ -3428,7 +3442,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
         document.querySelector('[data-testid="readiness-step-ma6-unknown"]') !== null &&
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") !==
           "connected" &&
-        document.querySelector('[data-testid="readiness-done-card"]') === null,
+        document.querySelector('[data-testid="agent-connect-done"]') === null,
       "ownership failure drops connected immediately"
     );
 
@@ -3475,7 +3489,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
     expect(
       document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
     ).not.toBe("connected");
-    expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+    expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
 
     // 2회차가 타 계정 맥으로 답하면 차단 안내를 보이고 끝 화면 칩도 없다.
     act(() => {
@@ -3488,7 +3502,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
     expect(
       document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state")
     ).not.toBe("connected");
-    expect(document.querySelector('[data-testid="readiness-done-card"]')).toBeNull();
+    expect(document.querySelector('[data-testid="agent-connect-done"]')).toBeNull();
 
     // 3) 정상 대조: 내 맥으로 다시 확인하면 행·카드·마지막 화면 칩이 복원된다.
     vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
@@ -3499,7 +3513,7 @@ describe("r4 보안 재검수 회귀 — High 4 (MA9 창 복귀 없는 오프라
       () =>
         document.querySelector('[data-testid="local-agent-tool-claude"]')?.getAttribute("data-row-state") ===
           "connected" &&
-        document.querySelector('[data-testid="readiness-done-card"]') !== null,
+        document.querySelector('[data-testid="agent-connect-done"]') !== null,
       "healthy Mac ownership restores connected row and card"
     );
     act(() => {

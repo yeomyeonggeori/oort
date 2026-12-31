@@ -2,19 +2,22 @@ import { LOCAL_TOOL_IDS, type LocalToolId } from "@momo/core/features/hostedAgen
 import antigravityDark from "@/assets/tools/antigravity-dark.svg";
 import antigravityLight from "@/assets/tools/antigravity-light.svg";
 import claudeMarkClay from "@/assets/tools/claude-mark-clay.svg";
+import codexDark from "@/assets/tools/codex-dark.png";
+import codexLight from "@/assets/tools/codex-light.png";
 import grokLight from "@/assets/tools/grok.svg";
 import grokDark from "@/assets/tools/grok-mono-white.png";
 
 // =============================================================================
 // 코딩 도구 공식 표식 닫힌 표 (ADR-0193 온보딩 3판 D28, #7818, 2026-12-21 owner 결정).
-// icon-system-exception(ADR-0172): Lucide에 없는 외부 코딩 도구 공식 표식 자산 5종
-// (SVG 4 · PNG 1, `clients/web/src/assets/tools/`)을 받은 바이트 그대로 묶어 내보낸다.
+// icon-system-exception(ADR-0172): Lucide에 없는 외부 코딩 도구 공식 표식 자산 7종
+// (SVG 4 · PNG 3, `clients/web/src/assets/tools/`)을 묶어 내보낸다. Codex 두 장만 크기를 줄였고
+// 나머지는 받은 바이트 그대로다.
 // 기능 아이콘 자리에는 쓰지 않으며, 다시 그리기 · 자르기 · 색 바꾸기를 하지 않는다.
 //
 // 출처 · 판 · 받은 날 · 사용 조건 정본:
 //   `legal/THIRD_PARTY_NOTICES.md` 「Coding tool marks (ADR-0193 D28, #7818)」
 // - claude: `claude-mark-clay.svg` (Anthropic press-kit, 2026-12-21, 밝음 · 어두움 공용)
-// - codex: 글자 없는 공식 표식 없음 -> `null` (글자 칸 그대로)
+// - codex: 밝음 `codex-light.png` · 어두움 `codex-dark.png` (맥 앱 묶음, 2026-12-31, 256으로 줄임)
 // - grok: 밝음 `grok.svg` · 어두움 `grok-mono-white.png` (grok.com, 2026-12-21)
 // - antigravity: 밝음 `antigravity-dark.svg` · 어두움 `antigravity-light.svg`
 //   (antigravity.google/press/, 2026-12-21)
@@ -33,6 +36,8 @@ export interface ToolLogoAsset {
   readonly light: string;
   /** 어두운 화면용 공식 파일 주소(밝은 화면과 같은 파일이면 한 장만 표시). */
   readonly dark: string;
+  /** 그림이 이미 둥근 판 위에 있다. 회색 칸 위에 다시 얹지 않는다. */
+  readonly plated?: true;
   readonly source: {
     readonly light: ToolLogoSource;
     readonly dark: ToolLogoSource;
@@ -41,9 +46,8 @@ export interface ToolLogoAsset {
 
 export type ToolLogoRegistry = Readonly<Record<LocalToolId, ToolLogoAsset | null>>;
 
-/** 2026-12-21 owner 결정 기준: 공식 표식 셋과 글자 칸 하나(codex)로 닫힌 집합. */
-export const EXPECTED_TOOL_LOGO_IDS: readonly LocalToolId[] = ["claude", "grok", "antigravity"];
-export const EXPECTED_TEXT_ONLY_TOOL_IDS: readonly LocalToolId[] = ["codex"];
+/** 네 도구 모두 로고(2026-12-10 owner 결정). 하나라도 비면 `toolLogoRegistryDrift`가 잡는다. */
+export const EXPECTED_TOOL_LOGO_IDS: readonly LocalToolId[] = ["claude", "codex", "grok", "antigravity"];
 
 const CLAUDE_MARK_SOURCE: ToolLogoSource = {
   file: "clients/web/src/assets/tools/claude-mark-clay.svg",
@@ -54,6 +58,24 @@ const CLAUDE_MARK_SOURCE: ToolLogoSource = {
   fetchedAt: "2026-12-21",
   terms:
     "Anthropic Trademark Guidelines (Effective Aug 1, 2024, https://www.anthropic.com/legal/trademark-guidelines); no terms doc inside zip",
+};
+
+const CODEX_LIGHT_SOURCE: ToolLogoSource = {
+  file: "clients/web/src/assets/tools/codex-light.png",
+  origin: "ChatGPT for Mac app bundle, Contents/Resources/icon-codex-light.png (1024x1024, resized to 256x256)",
+  version:
+    "app 26.1218.102019 (49173), original sha256:de7d43f3386105ab20952958c2c25beb0d903e2aeb6e1aef57c49a648c0d1c07",
+  fetchedAt: "2026-12-31",
+  terms: "https://openai.com/brand/",
+};
+
+const CODEX_DARK_SOURCE: ToolLogoSource = {
+  file: "clients/web/src/assets/tools/codex-dark.png",
+  origin: "ChatGPT for Mac app bundle, Contents/Resources/icon-codex-dark-color.png (1024x1024, resized to 256x256)",
+  version:
+    "app 26.1218.102019 (49173), original sha256:69fb4384e161be8a20dcb94a9ac34aea4fbfaeb67514110a71e7b0732eccb0fc",
+  fetchedAt: "2026-12-31",
+  terms: "https://openai.com/brand/",
 };
 
 const GROK_LIGHT_SOURCE: ToolLogoSource = {
@@ -104,7 +126,12 @@ export const VERIFIED_TOOL_LOGOS: ToolLogoRegistry = {
     dark: claudeMarkClay,
     source: { light: CLAUDE_MARK_SOURCE, dark: CLAUDE_MARK_SOURCE },
   },
-  codex: null,
+  codex: {
+    light: codexLight,
+    dark: codexDark,
+    plated: true,
+    source: { light: CODEX_LIGHT_SOURCE, dark: CODEX_DARK_SOURCE },
+  },
   grok: {
     light: grokLight,
     dark: grokDark,
@@ -133,20 +160,13 @@ export function resolveToolLogo(
 
 export interface ToolLogoRegistryDrift {
   readonly missing: LocalToolId[];
-  readonly unexpected: LocalToolId[];
 }
 
 /**
- * 닫힌 표 대조(ADR-0193 수용 기준 17 + 2026-12-21 owner 결정):
- * - 공식 표식 셋(`claude` · `grok` · `antigravity`) 중 하나라도 비면 `missing`에 잡힌다.
- * - 글자 칸으로 닫힌 `codex`에 임의 그림이 들어가면 `unexpected`에 잡힌다.
+ * 닫힌 표 대조(ADR-0193 수용 기준 17): 네 도구 가운데 하나라도 로고가 아니면 `missing`에 잡힌다.
  */
 export function toolLogoRegistryDrift(
   registry: ToolLogoRegistry = VERIFIED_TOOL_LOGOS
 ): ToolLogoRegistryDrift {
-  const missing = EXPECTED_TOOL_LOGO_IDS.filter((id) => resolveToolLogo(id, registry) === null);
-  const unexpected = EXPECTED_TEXT_ONLY_TOOL_IDS.filter(
-    (id) => resolveToolLogo(id, registry) !== null
-  );
-  return { missing, unexpected };
+  return { missing: EXPECTED_TOOL_LOGO_IDS.filter((id) => resolveToolLogo(id, registry) === null) };
 }
