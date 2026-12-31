@@ -121,6 +121,7 @@ mod job_tx;
 /// candidate policy, and ledger reservation/settlement.
 mod live_key_failover;
 pub use live_key_failover::{LiveEntitlementPreviewRequest, PreSendGuardVerdict};
+mod key_expiry;
 mod map_look;
 pub mod oauth;
 pub mod partial;
@@ -9075,6 +9076,7 @@ impl AgentWorker {
             self.run_embed_loop(stop_rx.clone()),
             self.run_stats_retention_loop(stop_rx.clone()),
             self.run_key_mask_fill(stop_rx.clone()),
+            self.run_key_expiry_loop(stop_rx.clone()),
             self.run_github_gate_job_loop(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );

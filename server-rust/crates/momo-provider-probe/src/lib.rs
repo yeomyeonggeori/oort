@@ -277,6 +277,9 @@ pub trait ProviderProbe: Send + Sync {
     async fn probe(&self, target: &ProbeTarget) -> ProbeReport;
 }
 
+/// The sole destination for unattended installation key checks (ADR-0147).
+pub const EXPIRY_BASE_URL: &str = "https://openrouter.ai/api/v1";
+
 /// The production probe: the guarded client and nothing else.
 pub struct GuardedProviderProbe {
     /// `None` when the guarded client could not be built. There is no
@@ -347,6 +350,28 @@ fn plan(base_url: &str) -> Option<(ProbeMethod, String, String)> {
 #[async_trait]
 impl ProviderProbe for GuardedProviderProbe {
     async fn probe(&self, target: &ProbeTarget) -> ProbeReport {
+        self.read(target, true).await
+    }
+}
+
+impl GuardedProviderProbe {
+    /// No caller-supplied URL, account lookup or model discovery on this path.
+    pub async fn probe_key_expiry(&self, bearer: String) -> ProbeReport {
+        self.expiry_at(EXPIRY_BASE_URL, bearer).await
+    }
+
+    async fn expiry_at(&self, base: &str, bearer: String) -> ProbeReport {
+        self.read(
+            &ProbeTarget {
+                base_url: base.to_owned(),
+                credential: ProbeCredential::Bearer(bearer),
+            },
+            false,
+        )
+        .await
+    }
+
+    async fn read(&self, target: &ProbeTarget, include_account: bool) -> ProbeReport {
         let Some((method, url, host)) = plan(&target.base_url) else {
             return ProbeReport::failed(
                 ProbeMethod::Models,
@@ -391,7 +416,11 @@ impl ProviderProbe for GuardedProviderProbe {
         let latency_ms = started.elapsed().as_millis() as u64;
         let status = response.status().as_u16();
         let rate_limit = rate_limit_numbers(response.headers());
-        let retry_after_seconds = header_number(response.headers(), "retry-after");
+        let retry_after_seconds = header_number(response.headers(), "retry-after").or_else(|| {
+            let value = response.headers().get("retry-after")?.to_str().ok()?;
+            let when = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+            u64::try_from(when.timestamp() - chrono::Utc::now().timestamp()).ok()
+        });
 
         let mut report = ProbeReport {
             outcome: ProbeOutcome::Unknown,
@@ -430,7 +459,7 @@ impl ProviderProbe for GuardedProviderProbe {
                         report.outcome = ProbeOutcome::Ok;
                         report.model_count = model_count;
                         report.credit = credit;
-                        if method == ProbeMethod::Key {
+                        if include_account && method == ProbeMethod::Key {
                             // One bounded extra hop: the whole probe may not run past
                             // twice the single-request budget (security review M2).
                             let extra = self.timeout.min(Duration::from_secs(5));

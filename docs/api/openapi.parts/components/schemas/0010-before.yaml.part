@@ -7793,6 +7793,10 @@
           description: >
             Masked 4-character bearer tail. Absent — never null — when no
             bearer is readable for this hop.
+        keyExpiresAtMs:
+          type: integer
+          format: int64
+          description: Last confirmed key expiration in Unix milliseconds. Omitted for environment keys and unknown dates.
         updatedAtMs:
           type: integer
           format: int64
