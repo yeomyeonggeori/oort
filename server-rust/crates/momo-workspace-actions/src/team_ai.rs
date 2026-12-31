@@ -2156,7 +2156,7 @@ pub fn add_web_address(prompt: &mut String, persona: Persona, origin: Option<&st
         prompt.insert_str(
             at,
             &format!(
-                "- 이 워크스페이스의 링크나 주소, 웹에서 쓰는 법, 다른 기기로 들어오는 법을 물으면 웹 주소({origin})를 그대로 알려 줘(초대 링크 아님). 맥·아이폰 앱은 <{download}>에서 받아.\n",
+                "- 이 워크스페이스의 링크나 주소, 웹에서 쓰는 법, 다른 기기로 들어오는 법을 물으면 웹 주소({origin})를 그대로 알려 줘(초대 링크 아님). 맥 앱은 <{download}>에서 받고, 아이폰 앱이 나왔는지도 거기서 볼 수 있어.\n",
                 download = crate::APP_DOWNLOAD_URL,
             ),
         );
@@ -3206,7 +3206,7 @@ mod tests {
                 assert_eq!(text.matches(origin).count(), 1);
                 let line = rules.lines().find(|line| line.contains(origin)).unwrap();
                 assert!(line.contains("그대로 알려 줘") && line.contains("초대 링크 아님"));
-                assert!(line.contains("맥·아이폰") && line.contains("https://app.oor7.com/"));
+                assert!(line.contains("맥 앱은 <https://app.oor7.com/>에서"));
                 assert_eq!(text.replace(&format!("{line}\n"), ""), base);
             }
         }
