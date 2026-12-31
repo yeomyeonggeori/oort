@@ -34,7 +34,7 @@ const reading = {
   refetchInterval: (query: { state: { error: unknown } }) => (isGone(query.state.error) ? false : REFRESH_MS),
 } as const;
 
-function useProjectList(workspaceId: string) {
+export function useProjectList(workspaceId: string, enabled = true) {
   // 거절(401 · 403 · 404)이면 이 훅이 받아 둔 답을 그 자리에서 걷는다. 잠깐의 실패에는 앞의 답을 지킨다.
   const query = useGuardedCachedQuery({
     ...reading,
@@ -46,7 +46,7 @@ function useProjectList(workspaceId: string) {
     gcTime: Infinity,
     queryKey: projectQueryKeys.list(workspaceId),
     queryFn: () => listProjects(workspaceId),
-    enabled: workspaceId !== "",
+    enabled: enabled && workspaceId !== "",
   });
   const client = useQueryClient();
   const queryKey = projectQueryKeys.list(workspaceId);

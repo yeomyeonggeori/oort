@@ -1451,6 +1451,158 @@ export const catalog: MessageCatalog = {
       "value": "以 GitHub 为准"
     }
   ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "创建项目或分组"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "所有设备"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "正在确认终端是否已停止"
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "编辑分组"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "这会停止打开此终端的电脑上正在进行的工作。"
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "还没有项目。"
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "分组名称"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "无法加载列表。"
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "需要回复"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "新建分组"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "没有打开的终端。"
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "离线"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "已打开的终端"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "个人"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "要停止此终端吗？"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "重新连接"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "运行中"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "停止"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "未能停止终端。请重新检查状态。"
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "正在停止"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "终端"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 0,
+      "value": "已在 "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 上打开。"
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "工作中"
+    }
+  ],
   "workItems.participants.addTitle": [
     {
       "type": 0,

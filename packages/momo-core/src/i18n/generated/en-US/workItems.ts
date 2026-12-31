@@ -2026,6 +2026,158 @@ export const catalog: MessageCatalog = {
       "value": "Per GitHub"
     }
   ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "Create a project or group"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "All devices"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "Checking if the terminal stopped"
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "Edit group"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "Work in this terminal will stop on the computer where it is running."
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "No projects yet."
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "Failed"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "Group name"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the list."
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "Reply needed"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "New group"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "No terminals are open."
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "Offline"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "Open terminals"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "Stop this terminal?"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconnect"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "Running"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "Stop"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "Couldn’t stop the terminal. Check its status again."
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "Stopping"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 0,
+      "value": "Open on "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
   "workItems.participants.addTitle": [
     {
       "type": 0,

@@ -259,6 +259,30 @@ export const messageKeys = [
   "workItems.origin.agentLink",
   "workItems.origin.agentReport",
   "workItems.origin.github",
+  "workItems.panes.add",
+  "workItems.panes.all",
+  "workItems.panes.checking",
+  "workItems.panes.editGroup",
+  "workItems.panes.effect",
+  "workItems.panes.empty",
+  "workItems.panes.failed",
+  "workItems.panes.groupName",
+  "workItems.panes.loadError",
+  "workItems.panes.needsInput",
+  "workItems.panes.newGroup",
+  "workItems.panes.none",
+  "workItems.panes.off",
+  "workItems.panes.open",
+  "workItems.panes.personal",
+  "workItems.panes.question",
+  "workItems.panes.reconnect",
+  "workItems.panes.running",
+  "workItems.panes.stop",
+  "workItems.panes.stopError",
+  "workItems.panes.stopping",
+  "workItems.panes.terminal",
+  "workItems.panes.where",
+  "workItems.panes.working",
   "workItems.participants.addTitle",
   "workItems.participants.callNotice",
   "workItems.participants.ownedBy",
@@ -802,6 +826,32 @@ export const argumentSpecs = {
   "workItems.origin.agentLink": {},
   "workItems.origin.agentReport": {},
   "workItems.origin.github": {},
+  "workItems.panes.add": {},
+  "workItems.panes.all": {},
+  "workItems.panes.checking": {},
+  "workItems.panes.editGroup": {},
+  "workItems.panes.effect": {},
+  "workItems.panes.empty": {},
+  "workItems.panes.failed": {},
+  "workItems.panes.groupName": {},
+  "workItems.panes.loadError": {},
+  "workItems.panes.needsInput": {},
+  "workItems.panes.newGroup": {},
+  "workItems.panes.none": {},
+  "workItems.panes.off": {},
+  "workItems.panes.open": {},
+  "workItems.panes.personal": {},
+  "workItems.panes.question": {},
+  "workItems.panes.reconnect": {},
+  "workItems.panes.running": {},
+  "workItems.panes.stop": {},
+  "workItems.panes.stopError": {},
+  "workItems.panes.stopping": {},
+  "workItems.panes.terminal": {},
+  "workItems.panes.where": {
+    "device": "string"
+  },
+  "workItems.panes.working": {},
   "workItems.participants.addTitle": {},
   "workItems.participants.callNotice": {
     "channel": "string"
@@ -1305,6 +1355,30 @@ export interface MessageArgs {
   "workItems.origin.agentLink": Record<string, never>;
   "workItems.origin.agentReport": Record<string, never>;
   "workItems.origin.github": Record<string, never>;
+  "workItems.panes.add": Record<string, never>;
+  "workItems.panes.all": Record<string, never>;
+  "workItems.panes.checking": Record<string, never>;
+  "workItems.panes.editGroup": Record<string, never>;
+  "workItems.panes.effect": Record<string, never>;
+  "workItems.panes.empty": Record<string, never>;
+  "workItems.panes.failed": Record<string, never>;
+  "workItems.panes.groupName": Record<string, never>;
+  "workItems.panes.loadError": Record<string, never>;
+  "workItems.panes.needsInput": Record<string, never>;
+  "workItems.panes.newGroup": Record<string, never>;
+  "workItems.panes.none": Record<string, never>;
+  "workItems.panes.off": Record<string, never>;
+  "workItems.panes.open": Record<string, never>;
+  "workItems.panes.personal": Record<string, never>;
+  "workItems.panes.question": Record<string, never>;
+  "workItems.panes.reconnect": Record<string, never>;
+  "workItems.panes.running": Record<string, never>;
+  "workItems.panes.stop": Record<string, never>;
+  "workItems.panes.stopError": Record<string, never>;
+  "workItems.panes.stopping": Record<string, never>;
+  "workItems.panes.terminal": Record<string, never>;
+  "workItems.panes.where": { device: string };
+  "workItems.panes.working": Record<string, never>;
   "workItems.participants.addTitle": Record<string, never>;
   "workItems.participants.callNotice": { channel: string };
   "workItems.participants.ownedBy": { name: string };
