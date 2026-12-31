@@ -7374,7 +7374,7 @@
       required: [requestedAtMs, nextAllowedAtMs]
       properties:
         requestedAtMs: {type: integer, format: int64}
-        nextAllowedAtMs: {type: integer, format: int64, description: When the 60-second cooldown ends.}
+        nextAllowedAtMs: {type: integer, format: int64, description: "When the next ring may be asked for: after 60 seconds, and after the fifth in an hour when the first of them is an hour old. A recall (`recallAgentRun`) counts as one."}
 
     RegisterHostedDoorbellRequest:
       type: object

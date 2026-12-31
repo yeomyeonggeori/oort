@@ -16280,7 +16280,7 @@ paths:
         "429":
           description: "`recall_too_soon`. Nothing was written and nothing was sent."
           headers:
-            Retry-After: {required: true, schema: {type: integer, minimum: 1}, description: Seconds until the agent may be called again.}
+            Retry-After: {required: true, schema: {type: integer, minimum: 1}, description: "Seconds until the agent may be called again, by whichever limit holds it longest. `recallAtMs` is the same moment, or later while the call has not waited three minutes."}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunRecallRefused"}
@@ -35482,7 +35482,7 @@ components:
       required: [requestedAtMs, nextAllowedAtMs]
       properties:
         requestedAtMs: {type: integer, format: int64}
-        nextAllowedAtMs: {type: integer, format: int64, description: When the 60-second cooldown ends.}
+        nextAllowedAtMs: {type: integer, format: int64, description: "When the next ring may be asked for: after 60 seconds, and after the fifth in an hour when the first of them is an hour old. A recall (`recallAgentRun`) counts as one."}
 
     RegisterHostedDoorbellRequest:
       type: object

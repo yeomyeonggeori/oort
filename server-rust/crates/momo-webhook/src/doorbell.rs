@@ -340,7 +340,8 @@ pub const RING_HOURLY_LIMIT: i64 = 5;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RingOutcome {
     /// The doorbell is re-armed; the sender's next drain fires it. `next_allowed_at`
-    /// is when the cooldown ends.
+    /// is when the next one may be asked for: after the cooldown, and after the fifth in an
+    /// hour when the first of them is an hour old.
     Requested {
         requested_at: DateTime<Utc>,
         next_allowed_at: DateTime<Utc>,
@@ -412,28 +413,24 @@ pub async fn request_manual_ring_in_tx(
         return Ok(RingOutcome::NotRegistered);
     }
 
-    match take_ring_turn_in_tx(conn, workspace_id, connection_id, actor_member_id).await? {
-        RingTurn::Taken {
-            requested_at,
-            next_allowed_at,
-        } => {
-            rearm_doorbell_in_tx(conn, workspace_id, connection_id).await?;
-            Ok(RingOutcome::Requested {
-                requested_at,
-                next_allowed_at,
-            })
-        }
-        RingTurn::Cooldown {
-            retry_after_seconds,
-        } => Ok(RingOutcome::Cooldown {
-            retry_after_seconds,
-        }),
-        RingTurn::HourlyLimit {
-            retry_after_seconds,
-        } => Ok(RingOutcome::HourlyLimit {
-            retry_after_seconds,
-        }),
+    let window = ring_window_in_tx(conn, workspace_id, connection_id).await?;
+    if let Some(refused) = window.refused() {
+        return Ok(refused);
     }
+    rearm_doorbell_in_tx(conn, workspace_id, connection_id).await?;
+    let next_allowed_at =
+        record_ring_in_tx(conn, workspace_id, connection_id, actor_member_id, window).await?;
+    Ok(RingOutcome::Requested {
+        requested_at: window.now,
+        next_allowed_at,
+    })
+}
+
+/// Whole seconds from `now` until `at`, what a `Retry-After` says: never fewer than there are.
+pub fn seconds_until(at: DateTime<Utc>, now: DateTime<Utc>) -> i64 {
+    ((at - now).num_milliseconds() + 999)
+        .div_euclid(1_000)
+        .max(1)
 }
 
 /// How often people have lately asked for one connection to be woken, on the database's clock. **The one count**: 「다시 깨우기」
@@ -447,8 +444,8 @@ pub struct RingWindow {
 }
 
 impl RingWindow {
-    /// When the next one is allowed. `None`: now.
-    pub fn next_allowed_at(&self) -> Option<DateTime<Utc>> {
+    /// When the minute after the last one is over, and when the first of five is an hour old.
+    fn bounds(&self) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
         let rested = self
             .last_at
             .map(|last| last + chrono::Duration::seconds(RING_COOLDOWN_SECONDS));
@@ -456,29 +453,30 @@ impl RingWindow {
             .oldest_in_hour
             .filter(|_| self.hour_count >= RING_HOURLY_LIMIT)
             .map(|oldest| oldest + chrono::Duration::hours(1));
+        (rested, freed)
+    }
+
+    /// When the next one is allowed, the later of the two bounds. `None`: now. Whoever is refused is refused until this very
+    /// moment.
+    pub fn next_allowed_at(&self) -> Option<DateTime<Utc>> {
+        let (rested, freed) = self.bounds();
         rested.max(freed).filter(|at| *at > self.now)
     }
 
-    fn refused(&self) -> Option<RingTurn> {
-        if let Some(last_at) = self.last_at {
-            let elapsed = (self.now - last_at).num_seconds();
-            if elapsed < RING_COOLDOWN_SECONDS {
-                return Some(RingTurn::Cooldown {
-                    retry_after_seconds: (RING_COOLDOWN_SECONDS - elapsed).max(1),
-                });
+    /// What 「다시 깨우기」 is refused with, named after the bound that holds it longest.
+    fn refused(&self) -> Option<RingOutcome> {
+        let next = self.next_allowed_at()?;
+        let retry_after_seconds = seconds_until(next, self.now);
+        let (_, freed) = self.bounds();
+        Some(if freed == Some(next) {
+            RingOutcome::HourlyLimit {
+                retry_after_seconds,
             }
-        }
-        if self.hour_count >= RING_HOURLY_LIMIT {
-            let retry = self
-                .oldest_in_hour
-                .map(|oldest| 3600 - (self.now - oldest).num_seconds())
-                .unwrap_or(3600)
-                .max(1);
-            return Some(RingTurn::HourlyLimit {
-                retry_after_seconds: retry,
-            });
-        }
-        None
+        } else {
+            RingOutcome::Cooldown {
+                retry_after_seconds,
+            }
+        })
     }
 
     /// The window with one more in it, asked for now.
@@ -527,40 +525,28 @@ pub async fn ring_windows_in_tx(
         .collect()
 }
 
-/// What came of asking for a turn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RingTurn {
-    /// Written down.
-    Taken {
-        requested_at: DateTime<Utc>,
-        next_allowed_at: DateTime<Utc>,
-    },
-    Cooldown {
-        retry_after_seconds: i64,
-    },
-    HourlyLimit {
-        retry_after_seconds: i64,
-    },
+/// The window of one connection. Whoever goes on to [`record_ring_in_tx`] holds a lock that everybody else who does so for this
+/// connection waits for, so two at once see each other: the doorbell row where there is a doorbell, and otherwise the
+/// connection `FOR NO KEY UPDATE`. The window is read after the lock, in a statement of its own.
+pub async fn ring_window_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<RingWindow, DbError> {
+    let windows = ring_windows_in_tx(conn, workspace_id, &[connection_id]).await?;
+    let window = windows.get(&connection_id).copied();
+    Ok(window.ok_or(sqlx::Error::RowNotFound)?)
 }
 
-/// Take one of the connection's turns, if there is one now. The caller holds a lock that every other taker of this
-/// connection's turns waits for, so two at once see each other: the doorbell row where there is a doorbell, and otherwise the
-/// connection `FOR NO KEY UPDATE`.
-pub async fn take_ring_turn_in_tx(
+/// Count one more in `window`, which has room for it ([`RingWindow::next_allowed_at`] is `None`). Returns when the next is
+/// allowed.
+pub async fn record_ring_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     connection_id: Uuid,
     actor_member_id: Uuid,
-) -> Result<RingTurn, DbError> {
-    // The window is read after the lock, in a statement of its own.
-    let windows = ring_windows_in_tx(conn, workspace_id, &[connection_id]).await?;
-    let window = windows
-        .get(&connection_id)
-        .copied()
-        .ok_or(sqlx::Error::RowNotFound)?;
-    if let Some(refused) = window.refused() {
-        return Ok(refused);
-    }
+    window: RingWindow,
+) -> Result<DateTime<Utc>, DbError> {
     sqlx::query(
         "INSERT INTO hosted_agent_doorbell_ring (workspace_id, connection_id, requested_by, requested_at) \
          VALUES ($1, $2, $3, $4)",
@@ -581,12 +567,7 @@ pub async fn take_ring_turn_in_tx(
     .bind(connection_id)
     .execute(&mut *conn)
     .await?;
-    let requested_at = window.now;
-    let next = window.and_one().next_allowed_at();
-    Ok(RingTurn::Taken {
-        requested_at,
-        next_allowed_at: next.unwrap_or(requested_at),
-    })
+    Ok(window.and_one().next_allowed_at().unwrap_or(window.now))
 }
 
 /// When people asked for this connection to be woken, the last day's.
@@ -1154,7 +1135,7 @@ mod tests {
             (
                 window(Some(59), 1, Some(59)),
                 Some(1),
-                Some(RingTurn::Cooldown {
+                Some(RingOutcome::Cooldown {
                     retry_after_seconds: 1,
                 }),
             ),
@@ -1162,14 +1143,22 @@ mod tests {
             (
                 window(Some(60), 5, Some(3_000)),
                 Some(600),
-                Some(RingTurn::HourlyLimit {
+                Some(RingOutcome::HourlyLimit {
                     retry_after_seconds: 600,
+                }),
+            ),
+            // The fifth was a moment ago and the first ten minutes: it is the hour that holds, and that is said.
+            (
+                window(Some(10), 5, Some(600)),
+                Some(3_000),
+                Some(RingOutcome::HourlyLimit {
+                    retry_after_seconds: 3_000,
                 }),
             ),
             (
                 window(Some(10), 5, Some(3_590)),
                 Some(50),
-                Some(RingTurn::Cooldown {
+                Some(RingOutcome::Cooldown {
                     retry_after_seconds: 50,
                 }),
             ),
@@ -1177,6 +1166,11 @@ mod tests {
             let next = next.map(|seconds| now + chrono::Duration::seconds(seconds));
             assert_eq!(window.next_allowed_at(), next, "{window:?}");
             assert_eq!(window.refused(), refused, "{window:?}");
+        }
+        // Never fewer seconds than there are: whoever comes back when told to is not refused again.
+        for (millis, seconds) in [(1, 1), (999, 1), (1_000, 1), (1_001, 2), (59_400, 60)] {
+            let at = now + chrono::Duration::milliseconds(millis);
+            assert_eq!(seconds_until(at, now), seconds, "{millis}");
         }
         // The one that was just taken counts: after the fifth the next is not a minute away.
         let fifth = window(Some(60), 4, Some(3_000)).and_one();

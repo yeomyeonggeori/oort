@@ -51,16 +51,6 @@ const EIGHT: [&str; 8] = [
 ];
 const ELSEWHERE: Option<&str> = Some("https://evil.example");
 
-/// The operator lets sign-ins subscribe to events. One switch for the whole process, and the first to ask settles it: every test
-/// here opens it, for the ones that need it.
-fn open_event_subscriptions() {
-    use momo_server::routes::agent_port_events::{pin_install_for_tests, EventsInstallConfig};
-    pin_install_for_tests(EventsInstallConfig {
-        enabled: true,
-        allowed_hosts: Vec::new(),
-    });
-}
-
 fn wake_keys() -> AgentWakeKeys {
     AgentWakeKeys::new(TEST_JWT_SECRET.as_bytes(), None)
 }
@@ -114,7 +104,6 @@ fn over(connection_ended: bool) -> (u16, Value) {
 
 impl World {
     async fn awake() -> (World, Pools) {
-        open_event_subscriptions();
         ensure_schema_and_roles();
         let door = momo_app_pool_with_max(WAKE_DOOR_CONNECTIONS).await;
         let mut requests = None;

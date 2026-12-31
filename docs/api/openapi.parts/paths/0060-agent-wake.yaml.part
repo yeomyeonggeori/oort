@@ -150,7 +150,7 @@
         "429":
           description: "`recall_too_soon`. Nothing was written and nothing was sent."
           headers:
-            Retry-After: {required: true, schema: {type: integer, minimum: 1}, description: Seconds until the agent may be called again.}
+            Retry-After: {required: true, schema: {type: integer, minimum: 1}, description: "Seconds until the agent may be called again, by whichever limit holds it longest. `recallAtMs` is the same moment, or later while the call has not waited three minutes."}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AgentRunRecallRefused"}

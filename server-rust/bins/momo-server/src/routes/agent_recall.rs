@@ -14,7 +14,7 @@
 //!
 //! **Lock order.** The connection `FOR NO KEY UPDATE`: an agent that takes a job holds it `FOR SHARE` from its proof on, so
 //! either it has taken the call before this looks, or it takes it afterwards. Then the run, without waiting
-//! (`hold_run_if_free_in_tx`). Then the doorbell, where there is one.
+//! (`hold_run_if_free_in_tx`). Then the doorbell or the subscription, whichever tells the agent.
 
 use std::collections::{HashMap, HashSet};
 
@@ -30,13 +30,14 @@ use momo_auth::agent_wake::{ConnectionWakeFacts, SignalPath};
 use momo_auth::Principal;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{DbError, PgConnection};
-use momo_webhook::RingTurn;
+use momo_webhook::agent_events;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::dto::{AgentRunRecallResponse, RecallRefusedDto};
 use crate::error::ApiError;
+use crate::routes::agent_wake::AgentWakes;
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, epoch_ms, once_more_if_deadlocked, path_uuid,
     require_human, settle_db, workspace_scope, DbRejectable,
@@ -78,7 +79,7 @@ impl Ways {
         }
     }
 
-    fn none(self) -> bool {
+    pub(crate) fn none(self) -> bool {
         !(self.look || self.doorbell || self.subscription)
     }
 
@@ -104,7 +105,6 @@ impl Ways {
 /// A call nobody has taken, of an agent that can be told so again.
 #[derive(Debug, Clone, Copy)]
 struct WaitingCall {
-    agent: Uuid,
     connection: Uuid,
     way: Way,
     since: DateTime<Utc>,
@@ -112,37 +112,30 @@ struct WaitingCall {
     now: DateTime<Utc>,
 }
 
-/// Which of `runs` (`(run, agent)`) are such calls. Three statements, however many there are.
+/// Which of `runs` (`(run, agent)`) are such calls. One statement, however many there are, and none where nothing reaches any of
+/// their agents.
 async fn waiting_calls_in_tx(
     ways: Ways,
     conn: &mut PgConnection,
     workspace_id: Uuid,
     runs: &[(Uuid, Uuid)],
+    wakes: &AgentWakes,
 ) -> Result<HashMap<Uuid, WaitingCall>, DbError> {
-    let agents: HashSet<Uuid> = runs.iter().map(|(_, agent)| *agent).collect();
-    let agents: Vec<Uuid> = agents.into_iter().collect();
-    let connections =
-        momo_auth::active_hosted_connections_in_tx(conn, workspace_id, &agents).await?;
-    let ids: Vec<Uuid> = connections.values().copied().collect();
-    let facts =
-        momo_auth::agent_wake::wake_facts_of_connections_in_tx(conn, workspace_id, &ids).await?;
-    let reached = |agent: &Uuid| {
-        let connection = *connections.get(agent)?;
-        let facts = facts.get(&connection)?;
-        Some((connection, ways.to(facts)?, facts.now))
+    let reached = |agent: Uuid| {
+        let (connection, facts) = wakes.of(agent)?;
+        Some((connection, ways.to(&facts)?, facts.now))
     };
     let calls: Vec<(Uuid, Uuid, Uuid)> = runs
         .iter()
-        .filter_map(|(run, agent)| Some((*run, *agent, reached(agent)?.0)))
+        .filter_map(|(run, agent)| Some((*run, *agent, reached(*agent)?.0)))
         .collect();
     let untaken = momo_outbox::untaken_hosted_calls_in_tx(conn, workspace_id, &calls).await?;
     Ok(runs
         .iter()
         .filter_map(|(run, agent)| {
             let since = *untaken.get(run)?;
-            let (connection, way, now) = reached(agent)?;
+            let (connection, way, now) = reached(*agent)?;
             let call = WaitingCall {
-                agent: *agent,
                 connection,
                 way,
                 since,
@@ -153,30 +146,16 @@ async fn waiting_calls_in_tx(
         .collect())
 }
 
-/// What `viewer` is offered for `runs` that nobody has taken: for a call they made, or one of an agent whose connection they
-/// manage. The rest are not in the answer. The number of statements does not grow with the runs. The caller has left out guests.
+/// What is offered for `runs` that nobody has taken. The caller names only runs whose reader may call the agent again, as
+/// [`allowed_in_tx`] has it. The number of statements does not grow with the runs.
 pub(crate) async fn offers_in_tx(
     ways: Ways,
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    viewer: Uuid,
     runs: &[(Uuid, Uuid)],
+    wakes: &AgentWakes,
 ) -> Result<HashMap<Uuid, RecallOffer>, DbError> {
-    if ways.none() || runs.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let mut calls = waiting_calls_in_tx(ways, conn, workspace_id, runs).await?;
-    if calls.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let ids: Vec<Uuid> = calls.keys().copied().collect();
-    let asked = momo_agent::active_runs_asked_by_in_tx(conn, workspace_id, viewer, &ids).await?;
-    let agents: HashSet<Uuid> = calls.values().map(|call| call.agent).collect();
-    let agents: Vec<Uuid> = agents.into_iter().collect();
-    let managed =
-        momo_agent::agents_with_connection_managed_by_in_tx(conn, workspace_id, &agents, viewer)
-            .await?;
-    calls.retain(|run, call| asked.contains(run) || managed.contains(&call.agent));
+    let calls = waiting_calls_in_tx(ways, conn, workspace_id, runs, wakes).await?;
     let next = next_turns_in_tx(conn, workspace_id, calls.values()).await?;
     Ok(calls
         .into_iter()
@@ -205,8 +184,7 @@ async fn next_turns_in_tx(
     };
     let all = connections(&mut calls.clone());
     let sent = connections(&mut calls.filter(|call| call.way == Way::Subscription));
-    let mut next =
-        momo_webhook::agent_events::event_caps_free_at_in_tx(conn, workspace_id, &sent).await?;
+    let mut next = agent_events::event_caps_free_at_in_tx(conn, workspace_id, &sent, 0).await?;
     for (connection, window) in momo_webhook::ring_windows_in_tx(conn, workspace_id, &all).await? {
         if let Some(at) = window.next_allowed_at() {
             let latest = next.entry(connection).or_insert(at);
@@ -372,7 +350,8 @@ async fn recall_in_tx(
     if phase != RunPhase::Queued {
         return Ok(Ok(Recalled::NotWaiting(phase)));
     }
-    let calls = waiting_calls_in_tx(ways, conn, workspace_id, &[(run_id, agent)]).await?;
+    let wakes = AgentWakes::read_in_tx(conn, workspace_id, &[agent]).await?;
+    let calls = waiting_calls_in_tx(ways, conn, workspace_id, &[(run_id, agent)], &wakes).await?;
     let Some(call) = calls.get(&run_id).copied() else {
         return Ok(Ok(Recalled::Unreachable));
     };
@@ -381,55 +360,51 @@ async fn recall_in_tx(
         // Another connection took its place in between, and that one is not held.
         return Ok(Err(ApiError::busy(1)));
     }
-    match call.way {
-        Way::Look => {}
-        Way::Doorbell => {
-            if !momo_webhook::hold_doorbell_in_tx(conn, workspace_id, connection).await? {
-                return Ok(Ok(Recalled::Unreachable));
-            }
-        }
+    // What tells the agent is held before anything of it is read: the sender counts, stops and ends it without the connection.
+    let held = match call.way {
+        Way::Look => true,
+        Way::Doorbell => momo_webhook::hold_doorbell_in_tx(conn, workspace_id, connection).await?,
         Way::Subscription => {
-            let caps = momo_webhook::agent_events::event_caps_free_at_in_tx(
-                conn,
-                workspace_id,
-                &[connection],
-            )
-            .await?;
-            if let Some(until) = caps.get(&connection) {
-                let retry_after_seconds = (*until - call.now).num_seconds().max(0) + 1;
-                return Ok(Ok(Recalled::TooSoon {
-                    retry_after_seconds,
-                }));
-            }
-        }
-    }
-    let turn = momo_webhook::take_ring_turn_in_tx(conn, workspace_id, connection, actor).await?;
-    let (requested_at, next_allowed_at) = match turn {
-        RingTurn::Taken {
-            requested_at,
-            next_allowed_at,
-        } => (requested_at, next_allowed_at),
-        RingTurn::Cooldown {
-            retry_after_seconds,
-        }
-        | RingTurn::HourlyLimit {
-            retry_after_seconds,
-        } => {
-            return Ok(Ok(Recalled::TooSoon {
-                retry_after_seconds,
-            }))
+            agent_events::hold_sending_subscription_in_tx(conn, workspace_id, connection).await?
         }
     };
-    match call.way {
-        Way::Look => {}
+    if !held {
+        return Ok(Ok(Recalled::Unreachable));
+    }
+    let subscribed: &[Uuid] = match call.way {
+        Way::Subscription => &[connection],
+        Way::Look | Way::Doorbell => &[],
+    };
+    let capped = agent_events::event_caps_free_at_in_tx(conn, workspace_id, subscribed, 0).await?;
+    let window = momo_webhook::ring_window_in_tx(conn, workspace_id, connection).await?;
+    // The later of the two, as the button has it.
+    if let Some(until) = window
+        .next_allowed_at()
+        .max(capped.get(&connection).copied())
+    {
+        return Ok(Ok(Recalled::TooSoon {
+            retry_after_seconds: momo_webhook::seconds_until(until, window.now),
+        }));
+    }
+    let told = match call.way {
+        Way::Look => true,
         Way::Doorbell => {
             momo_webhook::rearm_doorbell_in_tx(conn, workspace_id, connection).await?;
+            true
         }
         Way::Subscription => {
-            momo_webhook::agent_events::rearm_event_signal_in_tx(conn, workspace_id, connection)
-                .await?;
+            agent_events::rearm_event_signal_in_tx(conn, workspace_id, connection).await?
         }
+    };
+    if !told {
+        // It ran out at this very moment. Nothing has been written.
+        return Ok(Ok(Recalled::Unreachable));
     }
+    let rested =
+        momo_webhook::record_ring_in_tx(conn, workspace_id, connection, actor, window).await?;
+    // The signal just asked for counts towards the caps as well.
+    let capped = agent_events::event_caps_free_at_in_tx(conn, workspace_id, subscribed, 1).await?;
+    let next_allowed_at = capped.get(&connection).map_or(rested, |at| rested.max(*at));
     let entry = AuditEntry::new(workspace_id, "hosted_agent.recall_requested")
         .by(actor)
         .target("hosted_agent_connection", connection)
@@ -440,7 +415,7 @@ async fn recall_in_tx(
         );
     write_audit(conn, &entry).await?;
     Ok(Ok(Recalled::Requested {
-        requested_at,
+        requested_at: window.now,
         next_allowed_at,
     }))
 }

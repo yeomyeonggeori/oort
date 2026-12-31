@@ -104,10 +104,19 @@ pub fn newest_value_moment(
     asks.sort_unstable();
     let mut newest = None;
     let mut rest = asks.as_slice();
-    while let Some(&(opened, _)) = rest.first() {
+    while let Some(&(opened, apart)) = rest.first() {
         let again = AGAIN_AFTER.map(|after| (opened + after, APART));
         let (group, later) = rest.split_at(rest.partition_point(|(at, _)| *at <= again[1].0));
-        let mut last = opened;
+        // A reason that opens a group gives its value at once. One who called again keeps the minute to the last value here too;
+        // what the group before still had to say is no earlier, and goes with it.
+        let first = match newest {
+            Some(before) if apart == RECALL_APART => opened.max(before + RECALL_APART),
+            _ => opened,
+        };
+        if first > now {
+            break;
+        }
+        let mut last = first;
         // The value given at `last` stands for everything up to it. The next is the first that anything after it asks for: one
         // who called again goes before a reason that still waits its three minutes.
         while let Some(given) = group
@@ -420,12 +429,67 @@ mod tests {
                 vec!["40:00"],
                 vec!["0:00", "3:00", "15:00", "40:00", "43:00", "55:00"],
             ),
+            // Just after it: the group it opens begins a minute after the last value, too.
+            (
+                vec!["0:00"],
+                vec!["15:01"],
+                vec!["0:00", "3:00", "15:00", "16:00", "19:00", "30:01"],
+            ),
+            // The last value was another reason's, and the fifteenth minute's still waited: one value for all of them.
+            (
+                vec!["0:00", "14:50"],
+                vec!["15:01"],
+                vec!["0:00", "3:00", "14:50", "15:50", "18:50", "30:01"],
+            ),
+            // A reason that arises within that minute goes with it.
+            (
+                vec!["0:00", "15:20"],
+                vec!["15:01"],
+                vec!["0:00", "3:00", "15:00", "16:00", "19:00", "30:01"],
+            ),
         ] {
             let moments = |clocks: Vec<&str>| clocks.into_iter().map(min).collect::<Vec<_>>();
             let (arose, recalled) = (moments(arose), moments(recalled));
             let label = format!("{arose:?} {recalled:?}");
             assert_eq!(values(&arose, &recalled, 0, 60), moments(given), "{label}");
         }
+    }
+
+    /// 증보 26, RC5: whoever calls again and whenever, no value is less than a minute after the one before, unless a reason of
+    /// another kind opened a group with it.
+    #[test]
+    fn calling_again_never_gives_two_values_within_a_minute() {
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut roll = move |sides: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % sides
+        };
+        let mut pressed_into_the_minute = 0;
+        for _ in 0..200 {
+            let mut some = |most: u64| -> Vec<DateTime<Utc>> {
+                let many = 1 + roll(most);
+                (0..many)
+                    .map(|_| at("0:00") + Duration::seconds(roll(3_000) as i64))
+                    .collect()
+            };
+            let (arose, recalled) = (some(3), some(5));
+            let given = values(&arose, &recalled, 0, 70);
+            for pair in given.windows(2) {
+                let near = pair[1] - pair[0] < RECALL_APART;
+                assert!(
+                    !near || arose.contains(&pair[1]),
+                    "{pair:?} of {arose:?} {recalled:?}"
+                );
+            }
+            for press in &recalled {
+                let before = given.iter().rev().find(|value| *value < press);
+                pressed_into_the_minute +=
+                    usize::from(before.is_some_and(|before| *press - *before < RECALL_APART));
+            }
+        }
+        assert!(pressed_into_the_minute > 50, "{pressed_into_the_minute}");
     }
 
     /// 증보 26: it lasts as long as a call that waited when the person called again. A call that was taken and let go since then

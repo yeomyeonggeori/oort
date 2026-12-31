@@ -10,11 +10,11 @@
 //! | `nothing_reaches_an_agent_that_is_stopped_or_over` | paused, archived, no address, one nobody looked at, one that may not answer, a dead credential, the switch off: 409 and no button |
 //! | `the_two_buttons_share_one_count` | a doorbell: this button and 「다시 깨우기」 in turn, one a minute and five an hour, also after the doorbell gave way to an address |
 //! | `a_subscription_is_sent_once_more` | an event subscription: also between two access tokens; not one that stopped, not past its caps |
+//! | `what_the_sender_does_meanwhile_comes_first` | a press that meets the sender at its caps, or a subscription that stops, ends or is cut off at that moment, waits for it and then says so: no turn, no signal, no audit row |
 //! | `two_at_once_are_one_and_a_call_being_taken_is_taken` | the locks: two presses, a press while the agent takes the job, a press while the run changes |
-//! | `the_button_costs_no_query_per_run` | `recallAtMs` before three minutes, `canRecall` after; as many statements for fifty runs as for one |
+//! | `the_button_costs_no_query_per_run` | `recallAtMs` before three minutes, `canRecall` after; as many statements for fifty runs as for one, and nothing read of the connection for whoever may not press |
 
 use super::*;
-use momo_server::routes::agent_port_events::install;
 
 /// What the door answered.
 #[derive(Debug)]
@@ -47,7 +47,6 @@ impl Pressed {
 
 /// A server with everything open that can wake an agent.
 async fn awake() -> World {
-    open_event_subscriptions();
     ensure_schema_and_roles();
     let door = momo_app_pool_with_max(WAKE_DOOR_CONNECTIONS).await;
     World::boot_with(|state| {
@@ -421,15 +420,11 @@ async fn nothing_reaches_an_agent_that_is_stopped_or_over() {
         w.force(&go).await;
         reached("and back", true).await;
     }
-    // A server whose switch is off. Where nothing else is open either, there is no such door.
+    // A server whose switch is off.
     let shut = w.shut().await;
     assert_eq!(shut.button(&w.admin, run).await, "-");
     let pressed = shut.press(&w.admin.token, run).await;
-    if install().enabled {
-        assert_eq!(pressed.code(), (409, "agent_not_reachable"));
-    } else {
-        assert_eq!((pressed.status, pressed.body), (404, Value::Null));
-    }
+    assert_eq!(pressed.code(), (409, "agent_not_reachable"));
     // Nobody's agent any more.
     assert_eq!(w.end_address(&w.admin.token, id).await, 204);
     reached("its address is over", false).await;
@@ -513,8 +508,7 @@ async fn the_two_buttons_share_one_count() {
     assert_eq!(w.end_address(&w.admin.token, b.made.connection).await, 204);
     w.doorbell(&b.made).await;
     let shut = w.shut().await;
-    let closed = if install().enabled { 409 } else { 404 };
-    assert_eq!(shut.press(&mate.token, run).await.status, closed);
+    assert_eq!(shut.press(&mate.token, run).await.status, 409);
     assert_eq!(w.presses(&b.made).await, 0);
 }
 
@@ -523,7 +517,6 @@ async fn the_two_buttons_share_one_count() {
 async fn a_subscription_is_sent_once_more() {
     let _guard = test_lock().await;
     let w = awake().await;
-    assert!(install().enabled, "another test settled the install switch");
     let a = w.seated().await;
     assert_eq!(w.end_address(&w.admin.token, a.made.connection).await, 204);
     let run = w.called(&w.admin, &a.made, "구독 부탁", 5).await;
@@ -565,13 +558,119 @@ async fn a_subscription_is_sent_once_more() {
     let wait = w.press(&w.admin.token, run).await.too_soon();
     assert!((590..=601).contains(&wait), "{wait}");
     assert!(!armed().await, "the sender would have dropped it");
+    // Its hour of presses is full as well, and longer: the button and the door name the later of the two.
+    let later_of = |sent: &'static str| {
+        let sql = format!(
+            "DELETE FROM hosted_agent_doorbell_ring WHERE connection_id = '{id}'; \
+             INSERT INTO hosted_agent_doorbell_ring (workspace_id, connection_id, requested_by, requested_at) \
+             SELECT '{ws}', '{id}', '{by}', now() - at FROM unnest(ARRAY['10 minutes', '4 minutes', '3 minutes', '2 minutes', \
+                    '10 seconds']::interval[]) at; \
+             UPDATE agent_port_event_subscription SET recent_sent_at = \
+             ARRAY(SELECT now() - interval '{sent}' FROM generate_series(1, 25)) WHERE connection_id = '{id}'",
+            id = a.made.connection,
+            ws = w.ws,
+            by = w.admin.id,
+        );
+        let (w, a) = (&w, &a);
+        async move {
+            w.force(&sql).await;
+            let from = w.button_read(&w.admin, run).await.1.expect("a moment");
+            let wait = w.press(&w.admin.token, run).await.too_soon();
+            assert_eq!(w.presses(&a.made).await, 5);
+            let now = chrono::Utc::now().timestamp_millis();
+            let off = from - now - wait * 1_000;
+            assert!(off.abs() < 3_000, "{from} is not {wait} seconds from now");
+            wait
+        }
+    };
+    let wait = later_of("50 minutes").await;
+    assert!((2_980..=3_000).contains(&wait), "the presses: {wait}");
+    let wait = later_of("5 minutes").await;
+    assert!((3_280..=3_300).contains(&wait), "the signals: {wait}");
+    w.pass(&a.made, 7_200).await;
+
+    // The signal this press asks for is the hour's last: what it says of the next is not a minute.
+    subscription(
+        "pending_trailing = false, recent_sent_at = ARRAY(SELECT now() - interval '20 minutes' FROM generate_series(1, 24))",
+    )
+    .await;
+    let last = w.press(&w.admin.token, run).await;
+    assert_eq!(last.status, 202, "{last:?}");
+    let at = |key: &str| last.body[key].as_i64().expect("a moment");
+    let wait = at("nextAllowedAtMs") - at("requestedAtMs");
+    assert!((2_380_000..=2_400_000).contains(&wait), "{wait}");
+    w.force(&format!(
+        "DELETE FROM hosted_agent_doorbell_ring WHERE connection_id = '{}'",
+        a.made.connection
+    ))
+    .await;
     subscription("recent_sent_at = '{}', suspended_at = now()").await;
     assert_eq!(w.button(&w.admin, run).await, "-");
     let stopped = w.press(&w.admin.token, run).await;
     assert_eq!(stopped.refused(), (409, "agent_not_reachable", "queued"));
     subscription("suspended_at = NULL, expires_at = now() - interval '1 second'").await;
     assert_eq!(w.press(&w.admin.token, run).await.status, 409, "ran out");
-    assert_eq!(w.presses(&a.made).await, 1);
+    assert_eq!(w.presses(&a.made).await, 0);
+}
+
+/// The sender writes on the subscription without holding the connection. Here it is about to, and has not finished, when a
+/// person presses.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_the_sender_does_meanwhile_comes_first() {
+    let _guard = test_lock().await;
+    let w = awake().await;
+    let a = w.seated().await;
+    assert_eq!(w.end_address(&w.admin.token, a.made.connection).await, 204);
+    let run = w.called(&w.admin, &a.made, "보내는 중에 부탁", 5).await;
+    w.subscription(&a.made).await;
+    let its = format!("WHERE connection_id = '{}'", a.made.connection);
+    let audits =
+        || w.count("SELECT count(*) FROM audit_log WHERE action = 'hosted_agent.recall_requested'");
+    let before = audits().await;
+    let almost = "UPDATE agent_port_event_subscription SET suspended_at = NULL, pending_trailing = false, \
+                  recent_sent_at = ARRAY(SELECT now() - interval '10 minutes' FROM generate_series(1, 24))";
+    for (meanwhile, code) in [
+        // As `consume_for_send_in_tx` has it: the hour's last signal.
+        (
+            "UPDATE agent_port_event_subscription SET pending_trailing = false, window_started_at = now(), \
+                    recent_sent_at = array_append(recent_sent_at, now())",
+            (429, "recall_too_soon"),
+        ),
+        // `record_event_delivery`: the fifth failure in a row.
+        (
+            "UPDATE agent_port_event_subscription SET suspended_at = now()",
+            (409, "agent_not_reachable"),
+        ),
+        // `410`, 「그만 받기」 and the switch of the workspace.
+        (
+            "DELETE FROM agent_port_event_subscription",
+            (409, "agent_not_reachable"),
+        ),
+    ] {
+        w.force(&format!("{almost} {its}")).await;
+        assert_eq!(w.button(&w.admin, run).await, "now");
+        let mut sender = w.su.begin().await.unwrap();
+        let sql = format!("{meanwhile} {its}");
+        sqlx::raw_sql(&sql).execute(&mut *sender).await.unwrap();
+        let (pressed, ()) = tokio::join!(w.press(&w.admin.token, run), async {
+            for tries in 0.. {
+                if waiting(&w.su, "agent_port_event_subscription").await == 1 {
+                    break;
+                }
+                assert!(tries < 500, "the press does not wait for the sender");
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            sender.commit().await.unwrap();
+        });
+        assert_eq!(pressed.code(), code, "{meanwhile}: {pressed:?}");
+        assert_eq!(w.presses(&a.made).await, 0, "{meanwhile}");
+        let armed = format!(
+            "SELECT count(*) FROM agent_port_event_subscription {its} AND pending_trailing"
+        );
+        assert_eq!(w.count(&armed).await, 0, "{meanwhile}");
+    }
+    assert_eq!(audits().await, before);
 }
 
 #[tokio::test]
@@ -655,10 +754,17 @@ async fn two_at_once_are_one_and_a_call_being_taken_is_taken() {
     assert_eq!(w.presses(&a.made).await, before);
 }
 
-/// Counts the statements sqlx runs on this thread (it logs each one under `sqlx::query`): the server under test runs on the
+/// Keeps the statements sqlx runs on this thread (it logs each one under `sqlx::query`): the server under test runs on the
 /// test's own current-thread runtime.
 #[derive(Clone, Default)]
-struct SqlCount(Arc<std::sync::atomic::AtomicUsize>);
+struct SqlCount(Arc<std::sync::Mutex<Vec<String>>>);
+
+impl SqlCount {
+    /// Those since the last time.
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for SqlCount {
     fn on_event(
@@ -666,8 +772,16 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for SqlCount {
         event: &tracing::Event<'_>,
         _context: tracing_subscriber::layer::Context<'_, S>,
     ) {
+        struct Text(String);
+        impl tracing::field::Visit for Text {
+            fn record_debug(&mut self, _: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                self.0 += &format!("{value:?} ");
+            }
+        }
         if event.metadata().target() == "sqlx::query" {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut text = Text(String::new());
+            event.record(&mut text);
+            self.0.lock().unwrap().push(text.0);
         }
     }
 }
@@ -681,6 +795,8 @@ async fn the_button_costs_no_query_per_run() {
     let w = awake().await;
     let mate = w.person("member").await;
     seat(&w.su, w.ws, w.channel, mate.id, "member").await;
+    let onlooker = w.person("member").await;
+    seat(&w.su, w.ws, w.channel, onlooker.id, "member").await;
     let a = w.looking().await;
 
     // It says from when. Pressing sooner is no mistake: the minute between two values is what holds.
@@ -723,27 +839,48 @@ async fn the_button_costs_no_query_per_run() {
             w.ws
         ))
         .await;
-        for who in [&mate, &w.admin] {
-            let path = format!("/channels/{}/agent-runs/progress?limit=50", w.channel);
-            // Not `set_default` of `tracing_subscriber`: that one takes the process's logger too, which another test sets.
-            let counting = tracing_subscriber::registry().with(count.clone());
-            let capture = tracing::subscriber::set_default(counting);
-            count.0.store(0, std::sync::atomic::Ordering::SeqCst);
-            let (status, _, page) = w.get(&who.token, &path).await;
-            costs.push(count.0.load(std::sync::atomic::Ordering::SeqCst));
-            drop(capture);
-            assert_eq!(status, 200, "{page}");
-            let rows = page["runs"].as_array().expect("runs");
-            assert_eq!(rows.len(), runs);
-            assert!(
-                rows.iter().all(|row| row["canRecall"] == json!(true)),
-                "{page}"
-            );
+        for (who, may) in [(&mate, true), (&w.admin, true), (&onlooker, false)] {
+            for include in ["", "&include=waiting"] {
+                let path = format!(
+                    "/channels/{}/agent-runs/progress?limit=50{include}",
+                    w.channel
+                );
+                // Not `set_default` of `tracing_subscriber`: that one takes the process's logger too, which another test sets.
+                let counting = tracing_subscriber::registry().with(count.clone());
+                let capture = tracing::subscriber::set_default(counting);
+                count.take();
+                let (status, _, page) = w.get(&who.token, &path).await;
+                let ran = count.take();
+                drop(capture);
+                assert_eq!(status, 200, "{page}");
+                let rows = page["runs"].as_array().expect("runs");
+                assert_eq!(rows.len(), runs);
+                let says =
+                    |row: &Value| (row["canRecall"] == json!(true), row["recallAtMs"].is_null());
+                assert!(rows.iter().all(|row| says(row) == (may, true)), "{page}");
+                let times = |part: &str| ran.iter().filter(|sql| sql.contains(part)).count();
+                // Who the viewer is is read once, whoever else on the page wants to know it. The viewer who may not press has
+                // cost nothing beyond that.
+                assert_eq!(times("a.co_managing_owner_id FROM agent a"), 1);
+                assert_eq!(times("wm.role::text AS role FROM member m"), 1);
+                assert!(times("r.id = ANY($4)") <= 1);
+                for of_the_connection in [
+                    "DISTINCT ON (hc.agent_member_id)",
+                    "looks.live_look_at",
+                    "AS who(run_id, agent_id, connection_id)",
+                    "hosted_agent_doorbell_ring",
+                ] {
+                    assert_eq!(
+                        times(of_the_connection),
+                        usize::from(may),
+                        "{of_the_connection}"
+                    );
+                }
+                costs.push(ran.len());
+            }
         }
     }
-    assert!(
-        costs[0] > 0,
-        "the server's statements are counted: {costs:?}"
-    );
-    assert_eq!(costs[..2], costs[2..], "one run, then fifty");
+    let (one, fifty) = costs.split_at(costs.len() / 2);
+    assert!(one[0] > 0, "the server's statements are counted: {costs:?}");
+    assert_eq!(one, fifty, "one run, then fifty");
 }

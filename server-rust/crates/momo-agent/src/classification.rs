@@ -1169,6 +1169,12 @@ async fn load_agent_edit_subjects_in_tx(
     .bind(agent_member_ids)
     .fetch_all(&mut *conn)
     .await?;
+    subjects_by_agent(rows)
+}
+
+fn subjects_by_agent(
+    rows: Vec<sqlx::postgres::PgRow>,
+) -> Result<HashMap<Uuid, AgentEditSubject>, DbError> {
     let mut subjects = HashMap::with_capacity(rows.len());
     for row in rows {
         let stored_classification: Option<String> = row.try_get("classification")?;
@@ -1196,29 +1202,28 @@ pub async fn load_agent_subject_any_status_in_tx(
     workspace_id: Uuid,
     agent_member_id: Uuid,
 ) -> Result<Option<AgentEditSubject>, DbError> {
-    let row = sqlx::query(
-        "SELECT a.classification, a.classification_status, a.owner_human_id, a.co_managing_owner_id \
+    let mut subjects =
+        load_agent_subjects_any_status_in_tx(conn, workspace_id, &[agent_member_id]).await?;
+    Ok(subjects.remove(&agent_member_id))
+}
+
+/// [`load_agent_subject_any_status_in_tx`] of each of `agent_member_ids`, in one statement.
+async fn load_agent_subjects_any_status_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_ids: &[Uuid],
+) -> Result<HashMap<Uuid, AgentEditSubject>, DbError> {
+    let rows = sqlx::query(
+        "SELECT a.member_id, a.classification, a.classification_status, a.owner_human_id, \
+                a.co_managing_owner_id \
            FROM agent a \
-          WHERE a.workspace_id = $1 AND a.member_id = $2 \
-          LIMIT 1",
+          WHERE a.workspace_id = $1 AND a.member_id = ANY($2)",
     )
     .bind(workspace_id)
-    .bind(agent_member_id)
-    .fetch_optional(&mut *conn)
+    .bind(agent_member_ids)
+    .fetch_all(&mut *conn)
     .await?;
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    let stored_classification: Option<String> = row.try_get("classification")?;
-    let stored_status: String = row.try_get("classification_status")?;
-    let (classification, classification_status) =
-        parse_stored_classification(stored_classification.as_deref(), &stored_status);
-    Ok(Some(AgentEditSubject {
-        classification,
-        classification_status,
-        owner_human_id: row.try_get("owner_human_id")?,
-        co_managing_owner_id: row.try_get("co_managing_owner_id")?,
-    }))
+    subjects_by_agent(rows)
 }
 
 /// Single shared DB predicate answering "may `actor_member_id` edit
@@ -1260,7 +1265,7 @@ pub async fn agents_editable_by_in_tx(
 }
 
 /// Of `agent_member_ids`, the ones whose connection `actor_member_id` manages ([`agent_connection_manager_authorizes`] of each),
-/// for the two statements one costs.
+/// for the two statements one costs. Whatever the agent's own status: a connection outlasts it.
 pub async fn agents_with_connection_managed_by_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1274,7 +1279,8 @@ pub async fn agents_with_connection_managed_by_in_tx(
     if qual.is_none() {
         return Ok(HashSet::new());
     }
-    let mut subjects = load_agent_edit_subjects_in_tx(conn, workspace_id, agent_member_ids).await?;
+    let mut subjects =
+        load_agent_subjects_any_status_in_tx(conn, workspace_id, agent_member_ids).await?;
     subjects
         .retain(|_, subject| agent_connection_manager_authorizes(subject, actor_member_id, qual));
     Ok(subjects.into_keys().collect())

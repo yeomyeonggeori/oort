@@ -21,7 +21,7 @@
 //! **What a look costs is counted, not who asks** ([`WakeDoor`], WK4). An address this server did not sign costs one HMAC. The
 //! rest have a pool of their own, and one workspace has one seat in it at a time.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -696,47 +696,56 @@ pub(crate) async fn woken_in_tx(
         .collect())
 }
 
-/// Why a call nobody has taken may still wait, by agent (WK9): for those of `agents` that something wakes and whose connection
-/// `viewer` manages. Nobody else is told a reason, and an agent that somebody paused has a plainer one than these.
+/// The live connection of each agent that has one, and what is known of those that something wakes. Read once for everything one
+/// answer says of them.
+#[derive(Default)]
+pub(crate) struct AgentWakes {
+    pub(crate) connections: HashMap<Uuid, Uuid>,
+    pub(crate) facts: HashMap<Uuid, ConnectionWakeFacts>,
+}
+
+impl AgentWakes {
+    /// Two statements, however many agents.
+    pub(crate) async fn read_in_tx(
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        agents: &[Uuid],
+    ) -> Result<Self, DbError> {
+        let connections =
+            momo_auth::active_hosted_connections_in_tx(conn, workspace_id, agents).await?;
+        let ids: Vec<Uuid> = connections.values().copied().collect();
+        let facts = wake_facts_of_connections_in_tx(conn, workspace_id, &ids).await?;
+        Ok(AgentWakes { connections, facts })
+    }
+
+    pub(crate) fn of(&self, agent: Uuid) -> Option<(Uuid, ConnectionWakeFacts)> {
+        let connection = *self.connections.get(&agent)?;
+        Some((connection, *self.facts.get(&connection)?))
+    }
+}
+
+/// Why a call nobody has taken may still wait, by agent (WK9): for those of `agents` that something wakes. The caller names only
+/// agents whose connection the viewer manages: nobody else is told a reason. An agent that somebody paused has a plainer one than
+/// these.
 pub(crate) async fn waiting_reasons_in_tx(
-    on: bool,
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    viewer: Uuid,
-    agents: &HashSet<Uuid>,
+    agents: &[Uuid],
+    wakes: &AgentWakes,
 ) -> Result<HashMap<Uuid, WaitingReason>, DbError> {
-    if !on || agents.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let standing = momo_agent::member_qualification_in_tx(conn, workspace_id, viewer).await?;
-    let mut connections = HashMap::new();
-    for agent in agents {
-        let subject =
-            momo_agent::load_agent_subject_any_status_in_tx(conn, workspace_id, *agent).await?;
-        let manages = subject.is_some_and(|subject| {
-            momo_agent::agent_connection_manager_authorizes(&subject, viewer, standing)
-        });
-        if !manages {
-            continue;
-        }
-        if let Some(connection) =
-            momo_auth::active_hosted_connection_in_tx(conn, workspace_id, *agent).await?
-        {
-            connections.insert(connection, *agent);
-        }
-    }
-    let ids: Vec<Uuid> = connections.keys().copied().collect();
-    let woken = woken_in_tx(on, conn, workspace_id, &ids).await?;
+    let woken: Vec<(Uuid, WokenConnection)> = agents
+        .iter()
+        .filter_map(|agent| Some((*agent, WokenConnection(wakes.of(*agent)?.1))))
+        .filter(|(_, said)| !said.0.paused)
+        .collect();
     if woken.is_empty() {
         return Ok(HashMap::new());
     }
-    let managed: Vec<Uuid> = connections.values().copied().collect();
-    let holding = momo_outbox::agents_holding_a_job_in_tx(conn, workspace_id, &managed).await?;
+    let ids: Vec<Uuid> = woken.iter().map(|(agent, _)| *agent).collect();
+    let holding = momo_outbox::agents_holding_a_job_in_tx(conn, workspace_id, &ids).await?;
     Ok(woken
         .into_iter()
-        .filter(|(_, said)| !said.0.paused)
-        .filter_map(|(connection, said)| {
-            let agent = connections[&connection];
+        .filter_map(|(agent, said)| {
             let state = said.woken().state(said.0.now);
             Some((agent, waiting_reason(state, holding.contains(&agent))?))
         })
