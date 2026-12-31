@@ -615,7 +615,10 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
             <div id="ai-team-chain" className="min-w-0">
               <AiLinkChain
                 offline={offline}
-                onSaved={() => setProbe(null)}
+                onSaved={() => {
+                  setProbe(null);
+                  void client.invalidateQueries({ queryKey: ["settings", "provider-link-chain"] });
+                }}
                 onPendingChange={setChainPending}
               />
             </div>

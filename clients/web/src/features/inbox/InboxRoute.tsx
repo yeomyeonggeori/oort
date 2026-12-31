@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { seatWords } from "@momo/core/features/inbox/serverInbox";
-import { BellRing } from "lucide-react";
+import { BellRing, KeyRound } from "lucide-react";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
@@ -24,6 +24,8 @@ import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { channelPath, renotifyAnchorPath, searchHitPath, watchForMessageId } from "./anchor";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
+import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { reminderIsOverdue } from "@momo/core/features/reminders/model";
@@ -706,6 +708,7 @@ export function InboxRoute() {
     role: viewerRole,
   });
   const memoryAsk = useAgentAsk(session.member.workspaceId, session.member.id, agentDefaultAsk(confirmations.notices)?.id);
+  const expiry = filter === "all" || filter === "task" ? needs.keyExpiryTitle : undefined;
   const showAsk = canShowTeamMemoryNotices && (filter === "all" || filter === "task") && memoryAsk.visible;
   const visibleTeamMemoryNotices = useMemo(
     () =>
@@ -786,7 +789,7 @@ export function InboxRoute() {
   // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
   const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
   const hasVisibleItems =
-    showAsk || hasAsks || shown.length > 0 ||
+    !!expiry || showAsk || hasAsks || shown.length > 0 ||
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
@@ -919,7 +922,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
+              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !expiry && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -1027,6 +1030,17 @@ export function InboxRoute() {
                           </section>
                         );
                       })()}
+                      {expiry && (
+                        <Card className="mx-2 my-2 flex flex-col gap-3 p-card" data-testid="inbox-key-expiry">
+                          <h2 className="flex items-center gap-2 break-keep wrap-anywhere text-body font-semibold">
+                            <KeyRound aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+                            {expiry}
+                          </h2>
+                          <Button className="self-end" onClick={() => navigate({ pathname: aiHubSection("teamKeys").path, hash: "#ai-team-keys-card-title" })}>
+                            {formatMessage("aiHub.teamKeys.changeKey")}
+                          </Button>
+                        </Card>
+                      )}
                       {showAsk && (
                         <AgentDefaultAsk ask={memoryAsk} directory={context.directory} offline={offline}
                           count={needsMeTodo(needs)} />
