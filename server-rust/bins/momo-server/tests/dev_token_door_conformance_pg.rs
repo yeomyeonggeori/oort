@@ -2634,6 +2634,14 @@ const MOUNTED_WITHOUT_CONTRACT: Drift = &[
 /// router mounts no such method for. Held exact in the same way.
 const CONTRACT_WITHOUT_MOUNT: Drift = &[
     (
+        "ADR-0251에 따라 허락 스위치를 켰을 때만 열어요.",
+        &[
+            ("GET", "/v1/workspaces/{}/members/me/ai-consents"),
+            ("PUT", "/v1/workspaces/{}/members/me/ai-consents"),
+            ("PUT", "/v1/workspaces/{}/ai-consents/schedule"),
+        ],
+    ),
+    (
         "team-memory v1 operations in openapi.yaml (`…/memories…`, `memory-policy`, `memory-external-provider-consent`): the router mounts the redesigned `…/memory/*` surface instead",
         &[
             ("DELETE", "/v1/workspaces/{}/memories"),

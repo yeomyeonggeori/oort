@@ -58,6 +58,7 @@
 //! [`join`]'s module docs for why that placement is the invariant-preserving one.
 
 pub mod agent_pin;
+pub mod ai_consent;
 pub mod chain;
 pub mod cloud_box;
 pub mod cloud_box_runner;
@@ -99,6 +100,7 @@ pub use agent_pin::{
     delete_agent_pin, read_agent_pin, set_agent_pin_model, upsert_agent_pin, PinKind,
     PinModelRoute, PinReadError, StoredAgentPin,
 };
+pub use ai_consent::{resolve_ai_recipient, AiDestination, AiRecipient};
 pub use chain::{
     attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry,
     decrypt_chain_entry_for_vault, delete_all_chain_entries,
@@ -324,7 +326,8 @@ pub use personal_link::{
 pub use presets::{preset_at, ProviderFormat, ProviderPreset, PROVIDER_PRESETS};
 pub use provider::{
     is_unsafe_secret, redacted_endpoint_label, requires_strict_external_provider, same_origin,
-    url_host, url_origin, validated_base_url, BaseUrlInvalid, ProviderConfig, ProviderMode,
+    url_host, url_origin, validated_base_url, validated_existing_base_url, BaseUrlInvalid,
+    ProviderConfig, ProviderMode,
 };
 pub use quota::{list_quota_snapshots, QuotaSnapshot};
 pub use team_key::team_key_opens;

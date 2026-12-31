@@ -408,6 +408,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = momo_db::connect(&config.db).await?;
     check_request_pool(&pool).await?;
+    let ai_consent = momo_server::config::AiConsentSettings::from_env(&pool).await?;
     let state =
         AppState::new(
             pool,
@@ -605,6 +606,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
         .with_agent_invites_enabled(config.agent_invites_enabled)
+        .with_ai_consent(ai_consent)
         .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
         .with_live_activity_enabled(config.live_activity_enabled)
         .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())

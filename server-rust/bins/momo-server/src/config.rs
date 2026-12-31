@@ -1489,6 +1489,61 @@ pub fn projects_enabled_from_env() -> bool {
 /// not mounted; the daily purge runs either way.
 pub const APP_RUNS_ENV: &str = "MOMO_APP_RUNS";
 
+/// 운영자가 직접 처리한다고 밝힌 출처만 따로 받아요. 내부망 주소도 저절로 넣지 않아요.
+#[derive(Clone, Debug)]
+pub struct AiConsentSettings {
+    pub enabled: bool,
+    pub local_origins: Vec<String>,
+    pub notice_version: fn(&momo_settings::AiRecipient) -> Option<i32>,
+}
+
+impl Default for AiConsentSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            local_origins: Vec::new(),
+            notice_version: momo_settings::AiRecipient::notice_version,
+        }
+    }
+}
+
+impl AiConsentSettings {
+    /// 환경 변수는 처음 켤 때만 써요. 다음 기동부터는 설치에 남긴 값을 따라요.
+    pub async fn at_start(pool: &momo_db::PgPool, start: bool) -> Result<Self, momo_db::DbError> {
+        let enabled = momo_db::sqlx::query_scalar("SELECT public.ai_consent_start($1)")
+            .bind(start)
+            .fetch_one(pool)
+            .await?;
+        Ok(Self {
+            enabled,
+            ..Default::default()
+        })
+    }
+
+    pub async fn from_env(pool: &momo_db::PgPool) -> Result<Self, momo_db::DbError> {
+        let start = env("MOMO_AI_CONSENT_ENABLED").as_deref() == Some("true");
+        Ok(Self {
+            local_origins: env("MOMO_AI_CONSENT_LOCAL_ORIGINS")
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|raw| {
+                    let raw = raw.trim().trim_end_matches('/');
+                    let origin = momo_settings::url_origin(raw)?;
+                    (raw.eq_ignore_ascii_case(&origin)
+                        || origin.strip_suffix(":443").is_some_and(|s| {
+                            s.starts_with("https://") && raw.eq_ignore_ascii_case(s)
+                        })
+                        || origin.strip_suffix(":80").is_some_and(|s| {
+                            s.starts_with("http://") && raw.eq_ignore_ascii_case(s)
+                        }))
+                    .then_some(origin)
+                })
+                .collect(),
+            ..Self::at_start(pool, start).await?
+        })
+    }
+}
+
 /// Parse `MOMO_APP_RUNS` (ADR-0238 D4). Ships off (`false`).
 pub fn parse_app_runs_enabled(raw: Option<&str>) -> bool {
     raw == Some("true")
@@ -3489,7 +3544,7 @@ impl LoginRelayConfig {
     /// and `None` means off.
     pub fn target(&self, settings: &SettingsConfig) -> Option<momo_provider_probe::RelayTarget> {
         let (url, key) = (self.url.as_ref()?, self.key.as_ref()?);
-        let approved = momo_settings::validated_base_url(
+        let approved = momo_settings::validated_existing_base_url(
             url,
             &settings.environment,
             settings.env_provider.allow_local_loopback,
@@ -3525,7 +3580,7 @@ impl LoginRelayConfig {
 /// `egress_policy`), so the probe reaches exactly what a real turn would. There
 /// is deliberately **no** strict-environment narrowing: ADR-0004 증보
 /// (2026-09-08) keeps the operator flag valid under `MOMO_ENV=staging` (the
-/// self-host default), the write gate (`momo_settings::validated_base_url`)
+/// self-host default), the write gate (`momo_settings::validated_existing_base_url`)
 /// ignores the environment for the same reason, and the worker dials such a
 /// host — so refusing it here would report a false failure (review #2972 M2).
 /// `hermes_base_url_set` is whether the operator wrote `HERMES_BASE_URL`; only

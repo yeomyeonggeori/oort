@@ -2417,6 +2417,7 @@ dependencies = [
  "sqlx",
  "thiserror 1.0.69",
  "tracing",
+ "url",
  "uuid",
 ]
 

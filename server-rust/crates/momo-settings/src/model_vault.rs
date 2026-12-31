@@ -59,7 +59,9 @@ use uuid::Uuid;
 
 use crate::crypto::{open_bearer, CryptoError, SEALED_BOX_VERSION};
 use crate::egress::EgressPolicy;
-use crate::provider::{redacted_endpoint_label, url_host, validated_base_url, ProviderMode};
+use crate::provider::{
+    redacted_endpoint_label, url_host, validated_existing_base_url, ProviderMode,
+};
 
 /// Legacy unmigrated envelope format recorded in the DB `envelope_format` column.
 pub const MODEL_ENVELOPE_FORMAT_LEGACY: i16 = 1;
@@ -1884,7 +1886,8 @@ fn destination_reconciles(
     allow_local_loopback: bool,
     egress: &EgressPolicy,
 ) -> bool {
-    let Ok(normalized) = validated_base_url(&row.base_url, environment, allow_local_loopback)
+    let Ok(normalized) =
+        validated_existing_base_url(&row.base_url, environment, allow_local_loopback)
     else {
         return false;
     };

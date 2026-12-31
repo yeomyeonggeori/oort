@@ -1,0 +1,6 @@
+# ADR-0251 3절에 따라 본인만 읽고 답해요. 공간과 사람과 받는 곳은 바꾸지 않아요.
+ai_consent
+allow ai_consent momo_app SELECT,INSERT
+col-update ai_consent momo_app allowed,notice_version,locale,surface,decided_at
+ai_consent_installation
+allow ai_consent_installation momo_app NONE

@@ -177,6 +177,7 @@ GET	/v1/workspaces/{ws}/inbox	routes::inbox::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/invites	routes::invites::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/invites/{invite}	routes::invites::get_one	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members	routes::roster::roster	auth::require_principal	-
+GET	/v1/workspaces/{ws}/members/me/ai-consents	routes::ai_consent::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/app-runtimes	routes::app_runtimes::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/members/me/blocks	routes::member_blocks::list	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
@@ -526,6 +527,7 @@ PUT	/v1/workspaces/{ws}/agents/{agent}/subscription-fee	routes::usage::put_subsc
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant	routes::agent_team_memory_grants::grant	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/owner-opt-out	routes::agent_team_memory_grants::put_owner_opt_out	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/agents/{agent}/team-memory-grant/teammate-device-delivery	routes::agent_team_memory_grants::put_teammate_device_delivery	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/ai-consents/schedule	routes::ai_consent::schedule	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/attachments/{attachment}/media	routes::attachment_media::set_media	auth::require_principal	member_write(rate_limit::MemberWrite::MediaWrite)
 PUT	/v1/workspaces/{ws}/channels/{ch}/closure	routes::dm_closure::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/channels/{ch}/dm-agents/speaker	routes::dm_speaker::choose	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelEdit)
@@ -544,6 +546,7 @@ PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/channels/{channel}
 PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/dm-approvals/{channel}	routes::hosted_dm_approvals::approve	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/hosted-agent-connections/{connection}/doorbell	routes::hosted_agent_doorbell::register	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/inbox/{item}/read	routes::inbox::read_item	auth::require_principal	dev_credential::dev_path_only_gate
+PUT	/v1/workspaces/{ws}/members/me/ai-consents	routes::ai_consent::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/members/me/appearance	routes::member_appearance::put	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/members/me/blocks/{member}	routes::member_blocks::put	auth::require_principal+routes::hosted_team_quick_add::no_store_middleware	-
 PUT	/v1/workspaces/{ws}/members/me/main-agent	routes::main_agent::put	auth::require_principal	-

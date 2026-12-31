@@ -21,7 +21,7 @@
 //!    `ProviderConfig` fills in is not a declaration. Undeclared means zero
 //!    requests (D1). The two paths, the redirect refusal and the egress guard
 //!    live in `momo-provider-probe` — this crate links no HTTP client.
-//! 3. **The declared URL passes the write gate first** (`validated_base_url`):
+//! 3. **The declared URL passes the write gate first** (`validated_existing_base_url`):
 //!    plaintext `http://` for a non-public host needs the operator's own
 //!    `AGENT_PROVIDER_ALLOW_LOCAL_LOOPBACK` + exact `AGENT_PROVIDER_LOCAL_HOSTS`
 //!    opt-in (ADR-0004 증보 2026-09-08), so the bearer never goes out in clear to
@@ -66,7 +66,7 @@ use momo_provider_probe::{
 use momo_settings::{
     is_handle_banned_in_tx, normalized_join_display_name, normalized_requested_handle,
     read_agent_pin, redacted_endpoint_label, sanitized_model_id, set_agent_pin_model,
-    upsert_agent_pin, validated_base_url, PinKind,
+    upsert_agent_pin, validated_existing_base_url, PinKind,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -169,7 +169,7 @@ fn declaration(state: &AppState) -> (Declaration, Option<String>) {
     if !env.key_configured() {
         return (Declaration::KeyMissing, label);
     }
-    match validated_base_url(
+    match validated_existing_base_url(
         &env.base_url,
         &state.settings.environment,
         env.allow_local_loopback,
@@ -180,10 +180,10 @@ fn declaration(state: &AppState) -> (Declaration, Option<String>) {
 }
 
 /// The probe dials the gate's normalised spelling of the declared URL (what
-/// `validated_base_url` approved), never the raw env string.
+/// `validated_existing_base_url` approved), never the raw env string.
 fn target(state: &AppState) -> CohostedTarget {
     let env = &state.settings.env_provider;
-    let approved = validated_base_url(
+    let approved = validated_existing_base_url(
         &env.base_url,
         &state.settings.environment,
         env.allow_local_loopback,
