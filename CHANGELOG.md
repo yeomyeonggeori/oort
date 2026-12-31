@@ -11,6 +11,8 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [Unreleased]
 
+- 코메토에게 웹이나 다른 기기로 들어가는 법을 물으면 이 워크스페이스의 웹 주소와 앱을 받는 곳을 안내해요. (#8097)
+
 ## [0.1.55] - 2026-12-30
 
 GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55>. Tag target: `main=324af2ec4e01011b10984f3020d3997a829d4253`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. Server, web, Mac app, phone app and download page. Eleven database migrations (340 to 350).

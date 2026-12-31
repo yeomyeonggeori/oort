@@ -24,7 +24,7 @@ pub struct Homes {
 }
 
 pub const HOMES: Homes = Homes {
-    mac: "https://app.oor7.com/",
+    mac: momo_workspace_actions::APP_DOWNLOAD_URL,
     iphone: None,
 };
 
