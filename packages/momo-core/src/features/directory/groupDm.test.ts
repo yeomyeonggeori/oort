@@ -133,12 +133,13 @@ describe("고르기와 첫 글", () => {
   };
   it("재시도 같은 번호", async () => {
     const api = { createGroupDm: vi.fn().mockRejectedValueOnce(new NetworkError("timeout", 10)).mockResolvedValue(created),
-      sendMessage: vi.fn().mockResolvedValue({} as Message) };
+      sendMessage: vi.fn().mockResolvedValue({ seq: 5 } as Message) };
     const first = await sendFirstGroupMessage("w", draft(), api);
     if (first.sent) throw new Error();
     expect(first.draft.body).toBe("  같이 봐요  ");
     expect(api.sendMessage).not.toHaveBeenCalled();
-    expect((await sendFirstGroupMessage("w", first.draft, api)).sent).toBe(true);
+    // 방을 열기 전에 어디까지 읽었다고 적을지 함께 돌려줘요.
+    expect(await sendFirstGroupMessage("w", first.draft, api)).toMatchObject({ sent: true, seq: 5 });
     expect(api.createGroupDm.mock.calls).toEqual([["w", input], ["w", input]]);
   });
   it("실패 때 글 남기기", async () => {

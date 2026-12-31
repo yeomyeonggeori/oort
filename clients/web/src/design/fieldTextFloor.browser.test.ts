@@ -119,10 +119,10 @@ function adornmentClasses(file: string): string {
   return match[1]!;
 }
 
-/** 파일 안 첫 `<textarea`의 첫 `className="..."`. */
+/** 파일 안 첫 `<textarea`(채널 입력창과 첫 글 초안이 함께 쓰는 `ComposerTextArea` 포함)의 첫 `className="..."`. */
 function textareaClasses(file: string): string {
   const source = readFileSync(join(SRC, file), "utf8");
-  const start = source.indexOf("<textarea");
+  const start = source.search(/<(?:textarea|ComposerTextArea)\b/);
   if (start < 0) throw new Error(`${file}: no <textarea`);
   const tail = source.slice(start);
   const literal = tail.match(/className="([^"]+)"/);

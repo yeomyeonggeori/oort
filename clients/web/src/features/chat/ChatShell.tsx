@@ -382,7 +382,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     ? labelSpoken(formatMessage, labelParts, directory)
     : formatMessage("chat.shell.channelFallback");
   // 말을 거는 이름: 입력칸 · 대화의 소개. 함께 있는 에이전트는 여기에 섞이지 않는다(#8126).
-  const calledName = labelParts ? labelName(labelParts) : label;
+  // 여럿의 「N명」도 이름이 아니다: 「배송 준비 · 3명에 보내기」가 되지 않게 이름만 부른다.
+  const calledName = labelParts ? labelParts.group?.names ?? labelName(labelParts) : label;
   // 상대가 **진짜 하나**인 대화의 그 하나. 프로필 · 설정 · 나가기 · 기억의 자격이 이것을 읽는다. 에이전트가 함께 있으면 없다.
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
   // 머리의 얼굴 · 점 · 한 마디의 주인(#8126). 나 혼자인 대화에서는 나, 에이전트가 함께 있는 대화에서는 그 사람이라 `peer`와 갈린다.
@@ -1745,7 +1746,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   const plainHeadName =
     stressCount === 0 && conversations && channel?.kind === "dm" && !archived && (channel.isGroup === true || peer) ? (
       <ConversationInfo key={channel.id} channel={channel} directory={directory} selfId={session.member.id}
-        peer={peer} name={labelParts?.group?.names ?? labelParts?.text ?? label} fullName={calledName}
+        peer={peer} name={labelParts?.group?.names ?? labelParts?.text ?? label} fullName={labelParts ? labelName(labelParts) : label}
         onProfile={anchor => { if (peer) openMemberProfile(peer.id, anchor); }} />
     ) :
     stressCount === 0 && channel?.kind === "dm" && profile ? (
@@ -1829,6 +1830,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               {infoName}
             </h1>
           ) : agentHead ?? plainHeadName}
+          {/* 「N명」은 이름에 붙은 말이라 에이전트 단추보다 먼저다. */}
+          {stressCount === 0 && channel && labelParts?.group && showGroupCount(channel, labelParts.group.count) && <GroupHeadNote count={labelParts.group.count} />}
           {stressCount === 0 && channel && (
             <DmAgentsButton
               key={channel.id}
@@ -1874,11 +1877,9 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             </span>
           )}
           {/* 이름 바로 옆: 고정 · 알림 끔. 그 뒤의 한 마디는 말이 필요할 때만 선다: 상대가 쓴 상태 글, 사람의 자리 비움 · 방해 금지 ·
-              오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4), 여럿의 「N명」. 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
+              오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4). 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
           {stressCount === 0 && channel && <ChannelHeadFlags channel={channel} />}
-          {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} mayAct={mayActOnAgents} />}
-          {stressCount === 0 && channel && labelParts?.group && showGroupCount(channel, labelParts.group.count) && <GroupHeadNote count={labelParts.group.count} />}
-          <span className="sr-only" data-testid="message-count">
+          {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} mayAct={mayActOnAgents} />}          <span className="sr-only" data-testid="message-count">
             {formatMessage("chat.shell.messageCount", { count: messages.length })}
           </span>
           {/* 제목 칸의 꼬리(`channel-head-tail`): 토픽 한 줄과 허들 참가자 이름 글이 서는 곳이다 (#5184).
@@ -2311,7 +2312,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             // 이름이라 「hermes에」가 아니라 「hermes에게」여야 한다. 상대가 명부에 없어
             // 「나간 멤버」여도 사람이다. 명부를 받는 중의 「불러오는 중」만 사람 이름이
             // 아니라서 에가 맞다(`channelLabelParts.kind`).
-            recipient={labelParts ? labelRecipientKind(labelParts) : "place"}
+            // 이름을 붙이지 않은 여럿은 사람 이름을 이은 것이라 「에게」다.
+            recipient={labelParts ? labelParts.group && !channel?.name ? "person" : labelRecipientKind(labelParts) : "place"}
             dmAgent={dmAgent}
             agentCompanion={companion !== null}
             answersInTalk={answersInTalk}
