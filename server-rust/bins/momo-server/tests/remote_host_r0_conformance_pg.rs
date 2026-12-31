@@ -4421,6 +4421,18 @@ async fn listed_host_as(
     host: Uuid,
 ) -> Value {
     let token = login(http, base, tenant.workspace, email).await;
+    listed_host_with(http, base, tenant, &token, host).await
+}
+
+/// [`listed_host_as`] for a test that reads often: signing in every time would
+/// spend the per-address login budget.
+async fn listed_host_with(
+    http: &reqwest::Client,
+    base: &str,
+    tenant: &Tenant,
+    token: &str,
+    host: Uuid,
+) -> Value {
     let response = http
         .get(format!(
             "{base}/v1/workspaces/{}/work-hosts",
@@ -4591,6 +4603,8 @@ async fn r8091_codex_login_is_a_private_snapshot_and_legacy_beats_clear_it() {
         seed_host(&su, &tenant, tenant.owner, "workspace", "workd", "team").await;
     let base = start_server(app_pool).await;
     let http = reqwest::Client::new();
+    let owner_token = login(&http, &base, tenant.workspace, &tenant.owner_email).await;
+    let admin_token = login(&http, &base, tenant.workspace, &admin).await;
     for (host, key) in [(laptop, &seed), (team, &team_seed)] {
         sqlx::query(
             "UPDATE work_host SET capabilities = jsonb_build_object('acp', true) WHERE id = $1",
@@ -4599,7 +4613,7 @@ async fn r8091_codex_login_is_a_private_snapshot_and_legacy_beats_clear_it() {
         .execute(&su)
         .await
         .unwrap();
-        let own = async || listed_host_as(&http, &base, &tenant, &tenant.owner_email, host).await;
+        let own = async || listed_host_with(&http, &base, &tenant, &owner_token, host).await;
         let beat = async |body| announce_folders(&http, &base, &tenant, host, key, body).await;
         let ordinary = json!({"acp": true});
         assert_eq!(own().await["capabilities"], ordinary);
@@ -4616,7 +4630,7 @@ async fn r8091_codex_login_is_a_private_snapshot_and_legacy_beats_clear_it() {
                 json!({"acp": true, "codex_login": flag})
             );
             assert_eq!(row["defaultFolderId"], "fld_ask");
-            let other = listed_host_as(&http, &base, &tenant, &admin, host).await;
+            let other = listed_host_with(&http, &base, &tenant, &admin_token, host).await;
             if host == team {
                 assert_eq!(other["capabilities"], ordinary);
             } else {
