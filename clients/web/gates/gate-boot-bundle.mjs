@@ -58,6 +58,7 @@ const LAZY_MARKERS = [
   ["에이전트 초대 창", "agent-invite-dialog"],
   // 0.3초를 넘겨 기다릴 때 받는다(#8097). 재생기가 실리면 그림의 주소도 함께 실린다.
   ["코메토의 그림 재생기", "data-cometto-sprite"],
+  ["비서들의 그림 재생기(#8092)", "data-assistant-sheet"],
   ["QR 그리기", "data-qr-modules"],
   ["초대 카드 미리보기", "invite-card-preview"],
   ["앱 받기 창", "get-app-window"],
