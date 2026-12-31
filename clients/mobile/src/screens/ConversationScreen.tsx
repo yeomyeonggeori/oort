@@ -49,6 +49,9 @@ import {
   dmAutoReplyAgent,
   dmCounterpart,
   dmGroupFacts,
+  groupDmFaces,
+  isGroupDm,
+  showGroupCount,
   dmFace,
   dmPeer,
   unreadFor,
@@ -185,6 +188,8 @@ import {
   conversationInfoActionItems,
   conversationMenuActionItems,
 } from '../features/conversation/conversationMenu';
+import {DirectNameMenu} from '../features/conversation/GroupDmInfo';
+import {NewConversationPage} from '../features/conversation/NewConversationPage';
 import {ConversationInfoPage} from '../features/conversation/ConversationInfoPage';
 import {AgentAddDrop} from '../features/conversation/AgentAddDrop';
 import {DmAgentsPanel} from '../features/conversation/DmAgentsPanel';
@@ -418,6 +423,7 @@ export default function ConversationScreen({
   onOpenConversation,
   onOpenAgent,
   onDelegateWork,
+  groupDmEnabled = false,
   shellCovered = false,
   onAskMac,
   onOpenWorkSession,
@@ -458,6 +464,7 @@ export default function ConversationScreen({
    */
   onOpenConversation?: (channelId: string, title: string) => void;
   /** 셸이 대화 위에 연 시트가 있으면 코메토와 상태 낭독을 멈춘다. */
+  groupDmEnabled?: boolean;
   shellCovered?: boolean;
   /**
    * 이 DM의 에이전트에게 「작업 맡기기」 시트를 연다 (#3588). 에이전트와 이 DM 채널이 정해진
@@ -597,6 +604,11 @@ export default function ConversationScreen({
   );
   const title = label === null || (channel?.kind !== 'dm' && !channel?.name) ? openedTitle : labelName(label);
 
+  // 옛 응답의 1:1 + 에이전트는 기존 모습이다. 서버가 표시한 그룹은 만들기 스위치와 무관하다.
+  const groupRoom = channel && isGroupDm(channel) && channel.isGroup === true ? channel : null;
+  const groupCount = groupRoom && label?.group && showGroupCount(groupRoom, label.group.count)
+    ? formatMessage('common.members.count', {count: label.group.count}) : undefined;
+  const groupFaces = groupRoom ? groupDmFaces(groupRoom, directory, member.id).map(face => face.id) : undefined;
   const peer = useMemo(
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
@@ -608,7 +620,7 @@ export default function ConversationScreen({
     [channel, directory, member.id],
   );
   const together = label?.agents ?? [];
-  const headAgents = label && together.length ? {agents: together, spoken: labelSpoken(formatMessage, label, directory)} : undefined;
+  const headAgents = label && together.length ? {agents: together, spoken: labelSpoken(formatMessage, label, directory, groupRoom ? label.group?.names : undefined)} : undefined;
   // 스레드 머리의 장소. 거기에는 에이전트 단추가 없어서 채널의 수도 장소의 낭독이 말한다.
   const threadPlace =
     channel?.kind !== 'dm' ? `#${title}` : label === null || counterpart === null ? title : formatMessage('chat.thread.inDm', {name: title});
@@ -1212,18 +1224,40 @@ export default function ConversationScreen({
     isPending: isInfoActionPending,
   } = infoActions;
   const [infoOpen, setInfoOpen] = useState(false);
+  const [nameMenu, setNameMenu] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const canStartGroup = groupDmEnabled && !!onOpenConversation && channel?.archivedAtMs === undefined;
+  useEffect(() => {
+    if (!canStartGroup) {
+      setPicking(false);
+      setNameMenu(false);
+    }
+  }, [canStartGroup]);
+  const addPeople = () => {
+    setNameMenu(false);
+    setPicking(true);
+  };
   const openInfo = useCallback(() => {
     // 머리 알약은 모달이 아니라서(⋮ 시트와 달리 iOS 가 자판을 접어 주지 않는다) 자판이 올라온 채 누르면 페이지 위로 자판이 남는다 — 먼저 접는다.
     Keyboard.dismiss();
-    if (channel?.kind === 'dm') haptics.event('profileOpened');
+    setNameMenu(false);
+    if (channel?.kind === 'dm' && !groupDmEnabled && !groupRoom) haptics.event('profileOpened');
     setInfoOpen(true);
-  }, [channel?.kind]);
+  }, [channel?.kind, groupDmEnabled, groupRoom]);
+  const openName = canStartGroup && peer ? () => {
+    Keyboard.dismiss();
+    setNameMenu(true);
+  } : openInfo;
   // 페이지를 걷으면 훅의 상태(복사 영수증·실패 문장·나가기 확인)도 비운다 — 다시 열었을 때 지난 영수증이 남아 있지 않게.
   const closeInfo = useCallback(() => {
     setInfoOpen(false);
     closeInfoActions();
   }, [closeInfoActions]);
-  useEffect(() => closeInfo(), [channelId, closeInfo]);
+  useEffect(() => {
+    setPicking(false);
+    setNameMenu(false);
+    closeInfo();
+  }, [channelId, closeInfo]);
   // 앞 방에서 누른 사람의 카드 · 프로필도 이 방 위에 남지 않는다.
   useEffect(() => closeMemberProfile(), [channelId, closeMemberProfile]);
 
@@ -2849,7 +2883,7 @@ export default function ConversationScreen({
   const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
-  const talkCovered = shellCovered || layoutCovered || avatarViewer !== null || infoOpen || mediaOpen || pinsOpen || adeOpen || person !== null || workOpen ||
+  const talkCovered = shellCovered || layoutCovered || avatarViewer !== null || infoOpen || picking || nameMenu || mediaOpen || pinsOpen || adeOpen || person !== null || workOpen ||
     liveActivityLedger !== null || rowActions.active !== null || agentsPanel !== null || adding !== null;
   const {fontScale} = useWindowDimensions();
   const tailGap = conversationTailHeight(fontScale);
@@ -2878,13 +2912,14 @@ export default function ConversationScreen({
       <View collapsable={false} style={styles.column} testID="conversation-column">
       <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="conversation-header-overlay">
       <ConversationHeader
-        title={title}
+        title={groupRoom ? label?.group?.names ?? title : title}
+        groupFaceIds={groupFaces}
         agentDm={dmSight && peer ? (
           <AgentDmHeader key={channelId} peer={peer} title={title} channelId={channelId} directory={directory}
             sight={dmSight} turn={railTurns[0]} lead={workRail?.lead} messages={messages} runs={requestRuns}
             approvals={pendingApprovals} asking={asking} nowMs={nowMs} live={railLive} keyboardHeight={keyboardHeight}
             covered={talkCovered}
-            onInfo={openInfo} onRecord={setLiveActivityLedger}
+            onInfo={openName} onRecord={setLiveActivityLedger}
             onJump={(id, answer) => requestJump(answer ? 'quote' : 'approval', id, messages.find(m => uuidEq(m.id, id))?.seq ?? null)}
             onOutcome={(runId, outcome) => {
               setStopOutcome({runId, memberId: peer.id, outcome});
@@ -2892,7 +2927,7 @@ export default function ConversationScreen({
             }}
           />
         ) : undefined}
-        memberCount={channelMemberCountLabel(formatMessage,channel)}
+        memberCount={groupRoom ? groupCount : channelMemberCountLabel(formatMessage,channel)}
         kind={channel?.kind}
         peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
         peerStatusTone={peerStatus?.tone ?? null}
@@ -2908,7 +2943,7 @@ export default function ConversationScreen({
         onBack={backFromHeader}
         onOpenMenu={openMenu}
         // 정보 페이지는 종류를 알 때만 연다 — 채널 목록이 오기 전에는 무엇의 정보인지 모른다(알약은 단추가 아니라 이름만 선다).
-        onOpenInfo={channel !== null ? openInfo : undefined}
+        onOpenInfo={channel !== null ? openName : undefined}
         // 돋보기는 종류를 알 때만 선다 — 안내문이 「이 채널에서」인지 「이 대화에서」인지 모른다(⋮ 시트의 정보 행과 같은 규칙).
         onOpenSearch={channel !== null ? convSearch.open : undefined}
         searchRow={
@@ -3361,8 +3396,15 @@ export default function ConversationScreen({
       ) : null}
 
       {/* 정보 페이지. 고정 목록 뒤 — 층은 JSX 순서다. 사진 뷰어는 아래 맨 끝이라 페이지 **위에** 선다(닫으면 이 페이지로 돌아온다). */}
+      {nameMenu && canStartGroup && peer && (
+        <DirectNameMenu peer={peer} directory={directory} onProfile={openInfo} onAdd={addPeople} onClose={() => setNameMenu(false)} />
+      )}
       {infoOpen && channel !== null ? (
         <ConversationInfoPage
+          group={groupRoom ? {
+            channel: groupRoom, selfId: member.id, name: label?.group?.names ?? title,
+            onAdd: canStartGroup && rosterReady ? addPeople : undefined,
+          } : undefined}
           dmAgents={removableDmAgents(channel, directory)}
           onRemoveDmAgent={evictAgent}
           kind={channel.kind}
@@ -3438,7 +3480,7 @@ export default function ConversationScreen({
                 }
               : undefined
           }
-          covered={mediaOpen && mediaAvailable}
+          covered={picking || (mediaOpen && mediaAvailable)}
           media={
             mediaAvailable
               ? {workspaceId, channelId, onOpen: openMedia}
@@ -3446,6 +3488,14 @@ export default function ConversationScreen({
           }
         />
       ) : null}
+
+      {picking && canStartGroup && channel && onOpenConversation && (
+        <NewConversationPage from={channel} onClose={() => setPicking(false)}
+          onOpenConversation={(id, name) => {
+            closeInfo();
+            onOpenConversation(id, name);
+          }} />
+      )}
 
       {/* 「사진 · 동영상」 페이지(#7678). 정보 페이지 뒤 — 대화 정보에서 열면 그 위에 쌓이고 닫으면 정보 페이지로 돌아온다. */}
       {mediaOpen && mediaAvailable ? (

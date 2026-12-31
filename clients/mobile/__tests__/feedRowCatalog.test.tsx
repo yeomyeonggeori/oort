@@ -458,7 +458,7 @@ describe('AC3: DM 2가지(1:1 상대/나 · 그룹 DM) 제목 · 나: 접두 · 
     expect(dmNamesTitle(['한서연', '이지후', '하루'], koFormat)).toBe('한서연, 이지후 외 1명');
     expect(dmNamesTitle(['한서연', '이지후', '하루', '다온'], koFormat)).toBe('한서연, 이지후 외 2명');
 
-    const groupView = mailboxRowView({
+    const input = {
       entry: serverEntry(
         {
           id: 'srv-r2',
@@ -482,11 +482,19 @@ describe('AC3: DM 2가지(1:1 상대/나 · 그룹 DM) 제목 · 나: 접두 · 
       directory: SPECIMEN_DIRECTORY,
       channel: CH_DM_GROUP,
       selfMemberId: SPECIMEN_SELF.id,
-    });
+    };
+    const groupView = mailboxRowView(input);
     expect(groupView.title).toBe('한서연, 이지후 외 1명');
     expect(groupView.source).toBe('DM');
     expect(groupView.preview).toBe('한서연: 시안 올려 둘게요');
     expect(groupView.lead.kind).toBe('group');
+
+    // 오래된 받은함에 세 이름이 있어도 지금 두 명인 그룹과 1:1은 방 표식으로 구별한다.
+    const pair = {...CH_DM_GROUP, memberIds: [SPECIMEN_SELF.id, SPECIMEN_SEOYEON.id]};
+    const named = mailboxRowView({...input, channel: {...pair, isGroup: true, name: '봄 메뉴'}});
+    expect(named.title).toContain('봄 메뉴');
+    expect(named.lead).toMatchObject({kind: 'group', memberIds: [SPECIMEN_SEOYEON.id, SPECIMEN_SELF.id]});
+    expect(mailboxRowView({...input, channel: {...pair, isGroup: false}}).lead.kind).toBe('member');
   });
 
   it('에이전트가 함께 있는 DM도 사람의 이름과 얼굴만 보인다. 마지막 글을 에이전트가 썼어도 사람을 에이전트라고 읽지 않는다 (#8126)', () => {

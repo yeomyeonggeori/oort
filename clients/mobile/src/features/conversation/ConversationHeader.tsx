@@ -29,13 +29,14 @@ import {ComettoMini} from '../../design/brand/ComettoMini';
 import {GlassSurface} from '../../design/glass';
 import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
-import {DM_AGENTS, ds2Radius, font, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DISABLED_OPACITY, DM_AGENTS, ds2Radius, font, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {DmAgentTag} from '../agents/DmAgentTag';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
+import {GroupDmFaces} from './GroupDmFaces';
 import {conversationFloor} from './bubble';
 import {CONV, headRow} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
@@ -99,10 +100,12 @@ export function ConversationHeader({
   memberCount,
   kind,
   peerId,
+  groupFaceIds,
   peerStatusTone = null,
   peerStatusLabel,
   directory,
   onBack,
+  backDisabled,
   onOpenMenu,
   onOpenInfo,
   agents,
@@ -132,6 +135,7 @@ export function ConversationHeader({
   kind: 'public' | 'private' | 'dm' | undefined;
   /** DM 상대. 있으면 제목 앞에 그 얼굴이 선다. */
   peerId?: string | null;
+  groupFaceIds?: readonly string[];
   /** DM 상대의 상태 점 톤(#4016). 없으면 점이 없다. 판정은 호출자가 core 로 한다. */
   peerStatusTone?: StatusDotTone | null;
   /**
@@ -141,6 +145,7 @@ export function ConversationHeader({
   peerStatusLabel?: string;
   directory: Directory;
   onBack: () => void;
+  backDisabled?: boolean;
   /**
    * ⋮ 를 누르면 부른다 — 무엇이 열리는가(공용 행동 시트, `ConversationMenuSheet`)는 호출자의 일이다. 없으면 ⋮ 원을 세우지 않는다:
    * 열 것이 없는 원은 누르면 아무 일도 안 하는 버튼이다(허들 자리와 같은 규칙).
@@ -367,8 +372,8 @@ export function ConversationHeader({
   }
   const endWidth = headerEndWidth({cells: actions.length, chipWidth: activeChipWidth});
   // 보조 글: DM 은 상태 낱말, 채널은 멤버 수. 줄이 모자라면 이름이 이기고 보조 글이 통째로 숨는다(`headerPill.ts`).
-  const secondaryText = place ?? (isChannel ? memberCount ?? null : isDm && hasStatus ? pillStatusWord(peerStatusLabel) : null);
-  const leading = isDm ? CONV.titleFace : isChannel ? CONV.titleGlyph : 0;
+  const secondaryText = place ?? (isChannel || groupFaceIds ? memberCount ?? null : isDm && hasStatus ? pillStatusWord(peerStatusLabel) : null);
+  const leading = isDm || groupFaceIds?.length ? CONV.titleFace : isChannel ? CONV.titleGlyph : 0;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
   // 다섯 글자의 자리도 없으면 알약의 모양이 바뀐다(`fit`: 좁은 간격 → 얼굴 비킴 → 글자 배율의 끝, #8126).
   const {startWidth, showSecondary, fit} = headerLayout({
@@ -399,12 +404,14 @@ export function ConversationHeader({
   const infoName = formatMessage(isChannel ? 'chat.header.openChannelInfo' : 'chat.header.openConversationInfo');
   // 스레드 머리의 제목은 「스레드」로만 읽힌다. 함께 있는 에이전트는 장소가 말한다.
   const spokenTitle = place === undefined ? agents?.spoken ?? title : title;
-  const pillLabel = [spokenTitle, isDm ? (hasStatus ? peerStatusLabel : undefined) : isChannel ? memberCount : undefined, infoName]
+  const pillLabel = [spokenTitle, isDm ? (hasStatus ? peerStatusLabel : undefined) : isChannel || groupFaceIds ? memberCount : undefined, infoName]
     .filter(Boolean)
     .join(', ');
   const leadingMark = (
     <>
-      {fit.leading === 0 ? null : isDm ? (
+      {fit.leading === 0 ? null : groupFaceIds ? (
+        <GroupDmFaces directory={directory} ids={groupFaceIds} size={CONV.titleFace} />
+      ) : isDm ? (
         <View style={styles.face} testID="conversation-title-face">
           <Avatar directory={directory} memberId={peerId as string} size={CONV.titleFace} ground="muted" />
           {peerStatusTone !== null ? (
@@ -524,6 +531,8 @@ export function ConversationHeader({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={resolvedBackLabel}
+            disabled={backDisabled}
+            accessibilityState={backDisabled ? {disabled: true} : undefined}
             onPress={onBack}
             hitSlop={CIRCLE_SLOP}
             style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
@@ -531,7 +540,7 @@ export function ConversationHeader({
             <GlassSurface radius={CONV.circle / 2} style={StyleSheet.absoluteFill} testID="header-back-glass" />
             <Image
               source={CONV_ICONS.left}
-              style={[styles.backGlyph, {tintColor: palette.text}]}
+              style={[styles.backGlyph, {tintColor: palette.text}, backDisabled && styles.backDisabled]}
             />
           </Pressable>
         </View>
@@ -730,6 +739,7 @@ const buildStyles = (color: Palette) =>
       boxShadow: color.elevationRest,
     },
     circlePressed: {borderColor: color.textFaint},
+    backDisabled: {opacity: DISABLED_OPACITY},
     backGlyph: {width: CONV.glyph, height: CONV.glyph},
     icon20: {width: CONV_ICON_SIZE.kebab, height: CONV_ICON_SIZE.kebab},
     // 양쪽 칸의 폭은 `headerLayout` 이 정한다(인라인): 이름이 들어가면 같은 폭이라 알약이 정말 가운데에 서고, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아

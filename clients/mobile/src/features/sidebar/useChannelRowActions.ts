@@ -1,3 +1,5 @@
+import {isGroupDm} from '@momo/core/features/workspace/directory';
+import {groupDmError} from '@momo/core/features/directory/groupDm';
 import {captureSlotGeneration} from '../../storage/secureSession';
 import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
@@ -9,6 +11,7 @@ import {
   uuidEq,
   type Channel,
   type MembershipRole,
+  type ReadState,
 } from '@momo/core/lib/api';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {
@@ -425,9 +428,10 @@ export function useChannelRowActions(
           return;
         }
         case 'leave': {
+          if (target.channel.kind === 'dm' && !isGroupDm(target.channel)) return;
           // 확인 단계로 간다. 다시 들어오는 길은 채널마다 달라 확인 단계가 말한다.
           reset();
-          haptics.warning();
+          if (target.channel.kind !== 'dm') haptics.warning();
           setActive(target);
           setConfirmingLeave(true);
           return;
@@ -488,7 +492,22 @@ export function useChannelRowActions(
     setLeaveError(null);
     // 본인 나가기 길(#5778). 관리자 전용 `removeChannelMember` 로 자기를 지우면 일반 멤버는 403 이다.
     // 나간 뒤의 정리: 성공과 「이미 나간 것」(404)이 같은 길이다(웹 `leftChannel` 과 같다, #5818 검수 r2).
+    const group = isGroupDm(target.channel);
+    const channelId = target.channel.id;
+    const holds = captureSlotGeneration();
+    const threadRootIds = group ? heldThreadRoots(client, workspaceId, channelId, target.held?.().messageIds ?? []) : [];
     const left = () => {
+      if (group) {
+        if (!holds()) return;
+        void client.cancelQueries({queryKey: workspaceKeys.channels(workspaceId)});
+        void client.cancelQueries({queryKey: workspaceKeys.readState(workspaceId)});
+        // 그룹은 참여가 끝나므로 읽기 하한을 바꾸지 않고 행 자체를 걷는다.
+        runDmLeaveCleanup({
+          ...phoneDmLeaveCleanupPort({client, workspaceId, selfMemberId, threadRootIds}),
+          updateReadRow: id => client.setQueryData<ReadState[]>(workspaceKeys.readState(workspaceId), current =>
+            current?.filter(row => !uuidEq(row.channelId, id))),
+        }, {channelId, seenSeq: 0, rootIds: threadRootIds});
+      }
       // 서버가 답한 **뒤에** 목록에서 지운다(웹과 같다).
       client.setQueryData<Channel[]>(workspaceKeys.channels(workspaceId), current =>
         current?.filter(known => !uuidEq(known.id, target.channel.id)),
@@ -516,7 +535,11 @@ export function useChannelRowActions(
       void client.invalidateQueries({queryKey: ['inbox', workspaceId]});
       void client.invalidateQueries({queryKey: workspaceKeys.channels(workspaceId)});
       void client.invalidateQueries({queryKey: workspaceKeys.roster(workspaceId)});
-      succeeded(formatMessage('channels.rowReceipt.leave'));
+      if (target.channel.kind === 'dm') {
+        void client.invalidateQueries({queryKey: workspaceKeys.readState(workspaceId)});
+        announce(formatMessage('channels.dmLeave.done'));
+        close();
+      } else succeeded(formatMessage('channels.rowReceipt.leave'));
       onLeft?.(target.channel.id);
     };
     void leaveChannel(workspaceId, target.channel.id)
@@ -532,6 +555,10 @@ export function useChannelRowActions(
           left();
           return;
         }
+        if (target.channel.kind === 'dm') {
+          setLeaveError(formatMessage(groupDmError(cause, 'leave')));
+          return;
+        }
         haptics.error();
         // 목록을 건드리지 않았으므로 되돌릴 것이 없다. 확인 단계는 그대로 서 있고 이유를 말한다.
         const failure = channelLeaveFailure(cause);
@@ -540,7 +567,7 @@ export function useChannelRowActions(
       .finally(() => {
         if (mounted.current) setLeavePending(false);
       });
-  }, [active, client, formatMessage, leavePending, onLeft, succeeded, workspaceId]);
+  }, [active, client, close, formatMessage, leavePending, onLeft, selfMemberId, succeeded, workspaceId]);
 
   const cancelLeave = useCallback(() => {
     setConfirmingLeave(false);

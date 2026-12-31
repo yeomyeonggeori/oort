@@ -1,4 +1,4 @@
-import {idKey} from '@momo/core/features/workspace/directory';
+import {idKey, isGroupDm} from '@momo/core/features/workspace/directory';
 import {fetchMessages, type Channel, type RosterMember} from '@momo/core/lib/api';
 
 import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
@@ -13,7 +13,7 @@ const NONE: readonly string[] = [];
 /** 나와 그 에이전트 둘만의 대화인가. 여럿이 모인 대화에서 한 말은 그 에이전트에게 시킨 말이 아니다. */
 function pairWith(channel: Channel, selfId: string, agentId: string): boolean {
   const key = channel.dmKey ?? '';
-  if (key.startsWith('group:') || key.startsWith('admitted:')) return false;
+  if (isGroupDm(channel) || key.startsWith('group:') || key.startsWith('admitted:')) return false;
   const ids = (channel.memberIds ?? []).map(idKey);
   return ids.length === 2 && ids.includes(selfId) && ids.includes(agentId);
 }

@@ -117,6 +117,7 @@ import type {HarnessKey} from '../features/work/ask/model';
 import {DelegateWorkSheet, type DelegatePrefill} from './DelegateWorkSheet';
 import {NewChannelSheet} from './NewChannelSheet';
 import {ChannelMemberAddSheet, type ChannelMemberAddTarget} from './ChannelMemberAddSheet';
+import {NewConversationPage} from '../features/conversation/NewConversationPage';
 import {NewMessageSheet} from './NewMessageSheet';
 import {PlusMenu, type PlusMenuItem} from './PlusMenu';
 import {
@@ -297,6 +298,7 @@ export function Shell({
     quickAsk.book.write({raise: null});
   }, [raised, asking, create, quickAsk.book]);
   const {member, workspaceId} = useSession();
+  const groupDmEnabled = useWorkspaceIdentity(workspaceId).groupDmEnabled === true;
   const [chosen] = useChosenAskAgent(workspaceId, member.id);
   const summon = useSummonAgent(quickAsk.book, openAsk, chosen);
   const screen = useWindowDimensions();
@@ -593,8 +595,8 @@ export function Shell({
       {
         key: 'dm',
         icon: 'dm',
-        labelKey: 'sidebar.newDm.title',
-        hintKey: 'sidebar.plus.newDmHint',
+        labelKey: groupDmEnabled ? 'memberList.groupDm.title' : 'sidebar.newDm.title',
+        hintKey: groupDmEnabled ? 'sidebar.newDm.findRecipient' : 'sidebar.plus.newDmHint',
         onPress: () => {
           menuPickedRef.current = true;
           setCreate('dm');
@@ -643,10 +645,11 @@ export function Shell({
       },
     });
     return items;
-  }, [canCreateChannel]);
+  }, [canCreateChannel, groupDmEnabled]);
   // 셸 위에 층이 하나라도 서 있는가. 크롬과 탭 판은 그 밑에 그려지고(트리 순서), 보조기술
   // 에서도 숨는다(`ShellChrome` 의 `coveredProps` — 크롬, 아래 `tabBody` — 탭 판, #5546).
   const covered =
+    (create === 'dm' && groupDmEnabled) ||
     nav.conversation !== null ||
     nav.agentList ||
     nav.agent !== null ||
@@ -1230,6 +1233,7 @@ export function Shell({
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen
+              groupDmEnabled={groupDmEnabled}
               shellCovered={addMembersTo !== null || create !== null || asking !== null || ai || askMac ||
                 delegate !== null || workspaces || inviteLink.server !== null}
               channelId={nav.conversation.channelId}
@@ -1257,7 +1261,9 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {create === 'dm' ? (
+      {create === 'dm' && groupDmEnabled ? (
+        <NewConversationPage onOpenConversation={onOpenConversation} onClose={closeCreate} />
+      ) : create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}
           onClose={closeCreate}

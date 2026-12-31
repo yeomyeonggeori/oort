@@ -1,6 +1,6 @@
 import {looseTailMatches} from '@momo/core/features/channels/nameSearch';
 import {compareChannelNames} from '@momo/core/features/channels/nameCollation';
-import {channelLabelParts, dmAgentNote, dmCompany, dmFace, dmPeer, labelSpoken, memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {channelLabelParts, dmAgentNote, dmCompany, groupDmFaces, isGroupDm, dmFace, dmPeer, labelSpoken, memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import type {MessageService} from '@momo/core/i18n/types';
 import {uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 
@@ -246,7 +246,7 @@ export function matchRooms(
   const found: RoomMatch[] = [];
   for (const channel of dms) {
     const ids = channel.memberIds ?? [];
-    if (channel.kind !== 'dm' || ids.length < 2 || dmPeer(channel, directory, selfMemberId) !== null) continue;
+    if (channel.kind !== 'dm' || (!isGroupDm(channel) && ids.length < 2) || dmPeer(channel, directory, selfMemberId) !== null) continue;
     const label = channelLabelParts(formatMessage, channel, directory, selfMemberId, {rosterReady: true});
     const byName = handleOnly ? null : matchName(needle, label.text);
     // 이름에 없는 것으로도 찾는다: 함께 있는 에이전트와 모두의 핸들.
@@ -256,7 +256,8 @@ export function matchRooms(
       .sort((a, b) => a.rank - b.rank)[0];
     const face = dmFace(channel, directory, selfMemberId);
     const company = dmCompany(channel, directory, selfMemberId);
-    const crowd = company === null ? [] : company.peopleIds.length > 0 ? company.peopleIds : company.agents.map(agent => agent.id);
+    const crowd = channel.isGroup === true ? groupDmFaces(channel, directory, selfMemberId).map(person => person.id)
+      : company === null ? [] : company.peopleIds.length > 0 ? company.peopleIds : company.agents.map(agent => agent.id);
     const best = byName !== null && (aside === undefined || byName.rank <= aside.rank) ? byName : aside;
     if (best === undefined) continue;
     found.push({
@@ -264,7 +265,7 @@ export function matchRooms(
       title: label.text,
       agentNote: dmAgentNote(formatMessage, channel, dms, directory, selfMemberId),
       faceIds: face !== null ? [face.id] : crowd.slice(0, 2),
-      spoken: labelSpoken(formatMessage, label, directory),
+      spoken: channel.isGroup === true ? label.text : labelSpoken(formatMessage, label, directory),
       rank: best.rank,
       ranges: best === byName ? best.ranges : [],
     });
