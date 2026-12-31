@@ -1136,6 +1136,24 @@ export const catalog: MessageCatalog = {
       "value": "'s work record"
     }
   ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": ". View activity"
+    }
+  ],
   "timeline.agentRail.quiet": [
     {
       "type": 0,
@@ -1160,6 +1178,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reading the conversation"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "Reading the request"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "Read the request"
     }
   ],
   "timeline.agentRail.recall": [
@@ -1230,6 +1260,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " hasn’t seen it yet"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "View activity"
     }
   ],
   "timeline.agentRail.working": [

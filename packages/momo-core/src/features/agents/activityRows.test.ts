@@ -3,7 +3,7 @@ import { catalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit/i18n";
 import type { AgentRunLedgerEvent } from "../../lib/api";
 import type { RailAgent } from "./activityRail";
-import { activityRows } from "./activityRows";
+import { activityRows, finishedActivityRows } from "./activityRows";
 
 const t = createMessageCopy({ messageLocale: "ko-KR", catalog });
 const agent: RailAgent = {
@@ -50,7 +50,16 @@ describe("작은 창의 한 일", () => {
       { ordinal: 1, kind: "stage", stage: "메일 찾는 중", createdAtMs: 4000 },
       { ordinal: 2, kind: "stage", stage: "답 쓰는 중", createdAtMs: 13000 },
     ]);
-    expect(next[1]).toMatchObject({ label: "메일을 찾았어요", duration: "9초" });
+    expect(next[1]).toMatchObject({ label: "메일 찾는 중", duration: "9초" });
     expect(next[2]).toMatchObject({ label: "답 쓰는 중", status: "running" });
   });
+});
+
+it("서버의 시작 단계만 읽는 때와 읽은 뒤로 나눈다", () => {
+  const start: AgentRunLedgerEvent = { ordinal: 1, kind: "stage", stage: "시작: 요청 확인", createdAtMs: 0 };
+  const own = { ...start, ordinal: 2, stage: "시작: 요청 확인 후 분류", createdAtMs: 3000 };
+  expect(rows([start])[1]?.label).toBe("요청을 읽는 중");
+  expect(rows([start, own]).slice(1).map(row => row.label)).toEqual(["요청을 읽었어요", own.stage]);
+  expect(finishedActivityRows([start], t)[0]).toMatchObject({ label: "요청을 읽었어요", status: "done" });
+  expect(finishedActivityRows([first], t)).toEqual([]);
 });

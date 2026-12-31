@@ -1,0 +1,153 @@
+import type {ActivityRail, RailAgent} from '@momo/core/features/agents/activityRail';
+import {activityRows} from '@momo/core/features/agents/activityRows';
+import type {CancelOutcome} from '@momo/core/features/agents/runCancel';
+import {isOpenRunPhase} from '@momo/core/features/agents/runPhase';
+import {agentLabel} from '@momo/core/features/agents/turnCopy';
+import {railStageLabel} from '@momo/core/features/agents/workTimeline';
+import {railAssistantBrand} from '@momo/core/features/workspace/avatar';
+import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
+import {uuidEq, type AgentRunProgress} from '@momo/core/lib/api';
+import React, {useContext, useEffect, useRef, useState} from 'react';
+import {AccessibilityInfo, StyleSheet, Text, View} from 'react-native';
+import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
+import {LiftedPressable} from '../../design/LiftedPress';
+import {useStyles} from '../../design/theme';
+import {COMETTO_WORK, font, PRESSED_OPACITY, space, type Palette} from '../../design/tokens';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {AgentRailLiveActivityControl} from '../../liveActivity/LiveActivityControls';
+import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
+import {useSession} from '../../session/useSession';
+import {Avatar} from '../conversation/Avatar';
+import {useAppForeground} from '../readState/useViewingBeat';
+import {ActivityGroup, ActivityWindow} from './ActivityWindow';
+import {AssistantMotion, assistantMoves} from './AssistantMotion';
+import {TalkCovered} from './comettoFloor';
+import {ComettoSpot, wearsCometto} from './ComettoSpot';
+import {endedRunResult, useEndedRuns} from './endedRuns';
+import {RecallAssistant} from './RecallAssistant';
+import {RespondingDots} from './RespondingDots';
+import {RUN_LEDGER_POLL_MS, runLedgerQueryOptions, useRunLedgerFrames} from './runLedgerQuery';
+import {StopTurnControl} from './StopTurnControl';
+import {stopWords} from './stopWords';
+
+type Outcome = (runId: string, memberId: string, outcome: CancelOutcome) => void;
+
+function LiveGroup({agent, record, directory, requesterId, close, onOutcome}: {
+  agent: RailAgent; record?: AgentRunProgress; directory: Directory; requesterId?: string;
+  close?: () => void; onOutcome: Outcome;
+}) {
+  const t = useFormatMessage();
+  const styles = useStyles(buildStyles);
+  const {workspaceId, member} = useSession();
+  const id = agent.runId;
+  const key = id?.toLowerCase() ?? null;
+  const query = useGuardedCachedQuery({...runLedgerQueryOptions(workspaceId, key), enabled: !!key,
+    refetchInterval: RUN_LEDGER_POLL_MS});
+  useRunLedgerFrames(key, query.refetch);
+  const name = agentLabel(agent.name);
+  const role = memberFor(directory, member.id)?.role;
+  const canStop = (!record || isOpenRunPhase(record.phase)) &&
+    (role === 'owner' || role === 'admin' || record?.ours === 'mine' || uuidEq(requesterId, member.id));
+  const waiting = agent.phase === 'received' || agent.phase === 'woken';
+  return <>
+    <ActivityGroup name={name} rows={activityRows(agent, query.data?.events ?? [], t)} close={close}>
+      {canStop && id && <StopTurnControl key={id + String(waiting)} runId={id} agentName={name}
+        wording={stopWords(t, waiting)} testIDPrefix={'turn-stop-' + agent.memberId}
+        onOutcome={result => onOutcome(id, agent.memberId, result)} />}
+    </ActivityGroup>
+    {query.isError && <Text style={styles.warning}>{t('timeline.agentRail.retry')}</Text>}
+    {record && <AgentRailLiveActivityControl workspaceId={workspaceId} channelId={record.channelId} runId={record.id}
+      agentMemberId={agent.memberId} agentName={name} phase={record.phase} requesterId={requesterId} systemRun={record.system} />}
+  </>;
+}
+
+const size = COMETTO_WORK.talk;
+
+/** 설명할 일이 없는 짧은 답은 목록의 점 셋이 맡는다. 실행이 있는 부탁은 입력창에서만 움직인다. */
+export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct, covered, onOutcome}: {
+  rail: ActivityRail | null; directory: Directory; runs: readonly AgentRunProgress[];
+  requesterIdByRunId: ReadonlyMap<string, string>; direct: boolean; covered: boolean; onOutcome: Outcome;
+}) {
+  const styles = useStyles(buildStyles);
+  const t = useFormatMessage();
+  const anchor = useRef<View>(null);
+  const hidden = useContext(TalkCovered);
+  const foreground = useAppForeground();
+  const visible = foreground && !covered && !hidden;
+  const lead = rail?.lead;
+  const [opened, show] = useState<string>();
+  const [last, remember] = useState<RailAgent>();
+  const ended = useEndedRuns();
+  const [error, setError] = useState<string>();
+  const close = () => { show(undefined); setError(undefined); };
+  const open = !!opened && visible && rail?.agents.some(agent => (agent.runId ?? agent.key) === opened);
+  useEffect(() => {
+    if (!open) { show(undefined); setError(undefined); }
+  }, [open]);
+  useEffect(() => {
+    if (!visible) remember(undefined);
+    else if (lead) remember(lead.active && lead.runId ? lead : undefined);
+  }, [lead, visible]);
+  const result = last?.runId && (endedRunResult(last.runId) ?? runs.find(run => uuidEq(run.id, last.runId))?.phase);
+  const done = visible && !lead && result === 'succeeded';
+  useEffect(() => {
+    if (!done) return undefined;
+    const timer = setTimeout(() => remember(undefined), 3600);
+    return () => clearTimeout(timer);
+  }, [done]);
+  const phase = lead?.status?.kind ?? lead?.phase;
+  const previous = useRef(phase);
+  useEffect(() => {
+    if (visible && !direct && rail && previous.current !== phase) AccessibilityInfo.announceForAccessibility(rail.label);
+    previous.current = phase;
+  }, [phase, rail, visible, direct]);
+  const agent = lead ?? (done ? last : undefined);
+  if (!agent || (agent.runId && ended.has(agent.runId.toLowerCase()) && !done)) return null;
+  const member = memberFor(directory, agent.memberId);
+  const brand = railAssistantBrand(member);
+  const cometto = wearsCometto(member);
+  const moving = visible && !open && brand && assistantMoves(brand) && (agent.active || agent.status?.kind === 'calling');
+  const stage = agent.active ? railStageLabel(agent.stage ?? agent.server?.latestStage ?? '', t) : '';
+  const mood = done ? 'done' : !agent.active ? 'calling' : stage === t('timeline.agentRail.making') ? 'making' : 'working';
+  const face = <Avatar directory={directory} memberId={agent.memberId} size={size} />;
+  const finish = () => remember(undefined);
+  const picture = moving && brand ?
+    <AssistantMotion key={agent.runId} brand={brand} mood={mood} size={size} fallback={face} onDone={finish} /> :
+    visible && !open && cometto && agent.active ?
+      <ComettoSpot key={agent.runId} turn={done ? null : agent} was={agent} face={face} place="talk" live room={size} size={size} onOver={finish} /> : face;
+  // 1:1의 이름표는 상태를 말한다. 여기에는 실제 단계 또는 한 일을 여는 길만 둔다.
+  const what = direct ? (stage && stage !== agent.word ? stage : t('timeline.agentRail.viewWork')) :
+    agent.unseen ?? [rail?.leadLabel, stage || agent.word].join(' · ');
+  const line = rail?.extra ? what + ' +' + rail.extra : what;
+  return (
+    <View ref={anchor} collapsable={false} style={styles.rail} testID="assistant-rail">
+      {done ? picture : <LiftedPressable accessibilityRole="button" accessibilityLabel={what === t('timeline.agentRail.viewWork') ? line : t('timeline.agentRail.open', {label: line})}
+        accessibilityState={{expanded: !!open}} testID="assistant-open" onPress={() => show(agent.runId ?? agent.key)}
+        style={({pressed}) => [styles.trigger, pressed && styles.pressed]}>
+        {picture}
+        <Text style={styles.label} numberOfLines={2} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>{line}</Text>
+        {agent.active && <RespondingDots paused={!visible || !!open} />}
+      </LiftedPressable>}
+      {visible && agent.unseen && <RecallAssistant key={agent.key} agentId={agent.memberId} directory={directory} />}
+      {open && rail && <ActivityWindow anchor={anchor} close={close}>
+        {rail.agents.map((each, index) => <LiveGroup key={each.runId ?? each.key} agent={each}
+          record={runs.find(run => uuidEq(run.id, each.runId))} directory={directory}
+          requesterId={requesterIdByRunId.get(each.runId?.toLowerCase() ?? '')} close={index === 0 ? close : undefined}
+          onOutcome={(id, memberId, outcome) => {
+            if (outcome.kind === 'error') setError(outcome.sentence);
+            else close();
+            onOutcome(id, memberId, outcome);
+          }} />)}
+        {error && <Text style={styles.warning}>{error}</Text>}
+      </ActivityWindow>}
+    </View>
+  );
+}
+
+const buildStyles = (color: Palette) => StyleSheet.create({
+  rail: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: COMETTO_WORK.left, gap: space.sm, minHeight: size},
+  trigger: {flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: COMETTO_WORK.gap},
+  label: {fontSize: font.label, color: color.textMuted, flexShrink: 1},
+  warning: {fontSize: font.label, color: color.danger},
+  pressed: {opacity: PRESSED_OPACITY},
+});

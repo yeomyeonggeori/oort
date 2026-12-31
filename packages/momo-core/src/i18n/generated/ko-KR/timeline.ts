@@ -1122,6 +1122,24 @@ export const catalog: MessageCatalog = {
       "value": " 작업 기록 열기"
     }
   ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": ". 한 일 보기"
+    }
+  ],
   "timeline.agentRail.quiet": [
     {
       "type": 1,
@@ -1142,6 +1160,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "대화 읽는 중"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "요청을 읽는 중"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "요청을 읽었어요"
     }
   ],
   "timeline.agentRail.recall": [
@@ -1222,6 +1252,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 아직 못 봤어요"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "한 일 보기"
     }
   ],
   "timeline.agentRail.working": [
@@ -8800,7 +8836,7 @@ export const catalog: MessageCatalog = {
   "timeline.workSummary.kindSearch": [
     {
       "type": 0,
-      "value": "검색 "
+      "value": "찾기 "
     },
     {
       "type": 2,

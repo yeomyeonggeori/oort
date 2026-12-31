@@ -1,0 +1,170 @@
+import {activityRail} from '@momo/core/features/agents/activityRail';
+import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
+import {makeDirectory} from '@momo/core/features/workspace/directory';
+import type {AgentRunProgress, RosterMember} from '@momo/core/lib/api';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
+import React from 'react';
+import {Keyboard, StyleSheet} from 'react-native';
+import '../src/boot/polyfills';
+import '../src/boot/coreHost';
+import {AssistantRail} from '../src/features/agents/AssistantRail';
+import {nextRailDeadlineMs} from '../src/features/agents/railClock';
+import {useFormatMessage} from '../src/i18n/useFormatMessage';
+import {installAppClock} from './fixtures/fakeClock';
+import {goTo, HIDDEN, installAppState, pass} from './fixtures/waitWorld';
+
+const mockCancel = jest.fn();
+const mockRing = jest.fn();
+const mockLive = jest.fn();
+jest.mock('../src/session/useSession', () => ({
+  ...jest.requireActual('../src/session/useSession'),
+  useSession: () => ({workspaceId: 'ws', member: {id: 'me'}}),
+}));
+jest.mock('@momo/core/lib/api', () => ({
+  ...jest.requireActual('@momo/core/lib/api'),
+  cancelAgentRun: (...args: unknown[]) => mockCancel(...args),
+  fetchAgentRunEvents: async () => ({events: [{kind: 'stage', stage: '시작: 요청 확인', createdAtMs: 1000}]}),
+  fetchAgentLiveness: () => mockLive(),
+}));
+jest.mock('@momo/core/features/hostedAgents/api', () => ({
+  ...jest.requireActual('@momo/core/features/hostedAgents/api'),
+  listHostedConnections: async () => ({connections: [{id: 'door', agentMemberId: 'agent', status: 'active',
+    authMode: 'token', audience: 'team', approvedChannelIds: [], approvedScopes: [], createdAtMs: 1, updatedAtMs: 1}]}),
+  ringHostedDoorbell: (...args: unknown[]) => mockRing(...args),
+}));
+let client: QueryClient;
+beforeEach(() => {
+  installAppClock();
+  installAppState();
+  client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  mockLive.mockResolvedValue(null);
+  mockCancel.mockResolvedValue({linkedWorkSessionIds: [], workSessionsTerminated: false});
+  mockRing.mockResolvedValue({nextAllowedAtMs: 60000, requestedAtMs: 0});
+});
+afterEach(() => {
+  cleanup();
+  client.clear();
+  jest.clearAllMocks();
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+const turn = (queued: boolean, stage = ''): AgentWorkingSignal => ({
+  memberId: 'agent', channelId: 'chat', state: queued ? 'queued' : 'working', source: 'run',
+  runId: 'one', lastActivityAtMs: 0, headlines: [stage],
+  server: {phase: queued ? 'queued' : 'running', leaseState: queued ? 'none' : 'live', queuedAtMs: 0},
+});
+function Example({signal, now = 1, product = 'muse', covered = false, direct = false, success = false}: {
+  signal?: AgentWorkingSignal; now?: number; product?: string; covered?: boolean; direct?: boolean; success?: boolean;
+}) {
+  const formatMessage = useFormatMessage();
+  const directory = makeDirectory([
+    {id: 'me', kind: 'human', displayName: '나', handle: 'me', role: 'owner', channelIds: []},
+    {id: 'agent', kind: 'agent', displayName: '뮤즈', handle: 'muse', product, channelIds: ['chat']},
+  ] as RosterMember[]);
+  const rail = activityRail(signal ? [signal] : [], () => ({name: '뮤즈'}), now, {formatMessage});
+  return <QueryClientProvider client={client}>
+    <AssistantRail rail={rail} directory={directory} direct={direct} covered={covered}
+      runs={success ? [{id: 'one', phase: 'succeeded'} as AgentRunProgress] : []}
+      requesterIdByRunId={new Map([['one', 'me']])} onOutcome={() => {}} />
+  </QueryClientProvider>;
+}
+
+it('가져가기 전 일하는 모습은 0번이고 끝 모습은 성공한 그 실행에 한 번만 선다', async () => {
+  const view = render(<Example signal={turn(true)} />);
+  expect(screen.queryAllByTestId('assistant-sheet-working', HIDDEN)).toHaveLength(0);
+  expect(screen.getByTestId('assistant-sheet-calling', HIDDEN)).toBeTruthy();
+  view.rerender(<Example signal={turn(false)} />);
+  expect(screen.getByTestId('assistant-sheet-working', HIDDEN)).toBeTruthy();
+  view.rerender(<Example signal={turn(false, '정리하는 중')} />);
+  expect(screen.getByTestId('assistant-sheet-making', HIDDEN)).toBeTruthy();
+  view.rerender(<Example />);
+  expect(screen.queryByTestId('assistant-rail')).toBeNull();
+  view.rerender(<Example success />);
+  expect(screen.getByTestId('assistant-sheet-done', HIDDEN)).toBeTruthy();
+  await pass(4000);
+  view.rerender(<Example success />);
+  expect(screen.queryByTestId('assistant-rail')).toBeNull();
+});
+
+it('덮이거나 앱이 뒤에 가면 재생기를 내리고, 정지 얼굴은 점 셋으로 말한다', async () => {
+  const view = render(<Example signal={turn(false)} />);
+  await goTo('background');
+  expect(screen.queryByTestId('assistant-motion', HIDDEN)).toBeNull();
+  await goTo('active');
+  expect(screen.getByTestId('assistant-motion', HIDDEN)).toBeTruthy();
+  view.rerender(<Example signal={turn(false)} covered />);
+  expect(screen.queryByTestId('assistant-motion', HIDDEN)).toBeNull();
+  view.rerender(<Example signal={turn(false, '사진 고르는 중')} product="dots" direct />);
+  expect(screen.queryByTestId('assistant-motion', HIDDEN)).toBeNull();
+  expect(screen.getAllByTestId(/^responding-dot-/, HIDDEN)).toHaveLength(3);
+  expect(screen.getByText('사진 고르는 중')).toBeTruthy();
+  expect(screen.queryByText(/일하는 중/)).toBeNull();
+});
+
+it('3분 경계와 신호 주소를 보는 비서', async () => {
+  mockLive.mockResolvedValue({state: 'unresponsive', wake: {by: 'look'}});
+  const signal = turn(true);
+  expect(nextRailDeadlineMs([signal], 179999)).toBe(180000);
+  const view = render(<Example signal={signal} now={179999} />);
+  expect(screen.getByText(/부르는 중/)).toBeTruthy();
+  view.rerender(<Example signal={signal} now={180000} />);
+  await pass(100);
+  expect(screen.getByText('뮤즈가 아직 못 봤어요')).toBeTruthy();
+  expect(screen.queryByTestId('assistant-recall')).toBeNull();
+});
+
+it('다시 부르기는 가능한 연결로 한 번만 보내고 쉬는 동안 숨긴다', async () => {
+  mockLive.mockResolvedValue({state: 'unresponsive', wake: {by: 'signal'}});
+  const view = render(<Example signal={turn(true)} now={180000} />);
+  await pass(100);
+  await pass(100);
+  fireEvent.press(screen.getByTestId('assistant-recall'));
+  await pass(100);
+  expect(mockRing).toHaveBeenCalledWith('ws', 'door');
+  view.rerender(<Example signal={turn(true)} now={180000} covered />);
+  view.rerender(<Example signal={turn(true)} now={180000} />);
+  await pass(200);
+  expect(screen.queryByTestId('assistant-recall')).toBeNull();
+});
+
+it('그만하기는 두 번 눌러야 그 실행만 멈춘다', async () => {
+  render(<Example signal={turn(false)} />);
+  fireEvent.press(screen.getByTestId('assistant-open'));
+  await pass(100);
+  expect(screen.getByText('요청을 읽는 중')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('turn-stop-agent-arm'));
+  expect(mockCancel).not.toHaveBeenCalled();
+  await pass(1000);
+  fireEvent.press(screen.getByTestId('turn-stop-agent-commit'));
+  await pass(50);
+  expect(mockCancel).toHaveBeenCalledTimes(1);
+  expect(mockCancel).toHaveBeenCalledWith('ws', 'one');
+  expect(screen.queryByTestId('activity-window')).toBeNull();
+});
+
+it('바깥·닫기·뒤로 가기 모두 확인을 풀고 창을 닫는다', async () => {
+  render(<Example signal={turn(false)} />);
+  for (const path of ['activity-outside', 'activity-close', 'back']) {
+    fireEvent.press(screen.getByTestId('assistant-open'));
+    await pass(20);
+    fireEvent.press(screen.getByTestId('turn-stop-agent-arm'));
+    if (path === 'back') act(() => fireEvent(screen.getByTestId('activity-window'), 'requestClose'));
+    else fireEvent.press(screen.getByTestId(path));
+    expect(screen.queryByTestId('activity-window')).toBeNull();
+  }
+  expect(mockCancel).not.toHaveBeenCalled();
+});
+
+it('이미 올라온 자판 위에 창을 띄우고 덮인 재생기를 내린다', async () => {
+  jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+  jest.spyOn(Keyboard, 'metrics').mockReturnValue({height: 240, width: 390, screenX: 0, screenY: 540});
+  render(<Example signal={turn(false)} />);
+  fireEvent.press(screen.getByTestId('assistant-open'));
+  await pass(20);
+  expect(StyleSheet.flatten(screen.getByTestId('activity-panel').props.style).bottom).toBeGreaterThanOrEqual(240);
+  expect(screen.queryByTestId('assistant-sheet-working', HIDDEN)).toBeNull();
+  fireEvent.press(screen.getByTestId('activity-close'));
+  expect(screen.getByTestId('assistant-sheet-working', HIDDEN)).toBeTruthy();
+});

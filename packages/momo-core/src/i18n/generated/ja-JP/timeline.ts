@@ -530,6 +530,24 @@ export const catalog: MessageCatalog = {
       "value": " 作業内容を表示"
     }
   ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": "。作業内容を見る"
+    }
+  ],
   "timeline.agentRail.read": [
     {
       "type": 0,
@@ -540,6 +558,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "会話を読んでいます"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "依頼を読んでいます"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "依頼を読みました"
     }
   ],
   "timeline.agentRail.recall": [
@@ -610,6 +640,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "はまだ見ていません"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "作業内容を見る"
     }
   ],
   "timeline.agentRail.working": [
@@ -2819,6 +2855,89 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "分"
+    }
+  ],
+  "timeline.workSummary.durationShort": [
+    {
+      "type": 0,
+      "value": "1分未満"
+    }
+  ],
+  "timeline.workSummary.kindDelegate": [
+    {
+      "type": 0,
+      "value": "委任 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindEdit": [
+    {
+      "type": 0,
+      "value": "編集 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindOther": [
+    {
+      "type": 0,
+      "value": "その他 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRead": [
+    {
+      "type": 0,
+      "value": "読み取り "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRun": [
+    {
+      "type": 0,
+      "value": "実行 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindSearch": [
+    {
+      "type": 0,
+      "value": "検索 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindWeb": [
+    {
+      "type": 0,
+      "value": "ウェブ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "timeline.workSummary.openPanel": [

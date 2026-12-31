@@ -28,8 +28,8 @@ function reportedLabel(row: WorkTimelineRow, t: Format): string {
     if (row.label === "oort_conversation_read" && row.status === "done") return t("timeline.agentRail.read");
     return railStageLabel(row.label, t);
   }
-  const label = railStageLabel(workTimelineRowCopy(row, t).label, t);
-  if (row.status === "done") {
+  const label = railStageLabel(workTimelineRowCopy(row, t).label, t, row.status === "done");
+  if (row.kind !== "stage" && row.status === "done") {
     if (label === t("timeline.agentRail.reading")) return t("timeline.agentRail.read");
     if (label === t("timeline.agentRail.searching")) return t("timeline.agentRail.searched");
     if (label === t("timeline.agentRail.making")) return t("timeline.agentRail.made");
@@ -41,14 +41,24 @@ function reportedLabel(row: WorkTimelineRow, t: Format): string {
 
 /** 한 실행의 열린 창. 보고가 있으면 그 순서를 쓰고, 없으면 단계, 마지막으로 서버가 잰 호출을 쓴다.
  * 같은 행동을 자기 보고와 서버 측정에서 두 번 세지 않는다. */
-export function activityRows(agent: RailAgent, events: readonly AgentRunLedgerEvent[], t: Format): ActivityRow[] {
+export function activityRows(agent: Pick<RailAgent, "active" | "word" | "unseen" | "stage">, events: readonly AgentRunLedgerEvent[], t: Format): ActivityRow[] {
   const request = t("timeline.agentRail.request");
   if (!agent.active) {
     return [{ id: "wait", label: agent.unseen ?? agent.word, status: "waiting", detail: request }];
   }
 
   const rows: ActivityRow[] = [{ id: "claimed", label: t("timeline.agentRail.claimed"), status: "done", detail: request }];
-  const reported = agentActivityRows(events, true);
+  return rows.concat(workRows(events, t, agent));
+}
+
+/** 끝난 실행은 현재 단계나 진행 중인 점을 새로 만들지 않는다. */
+export function finishedActivityRows(events: readonly AgentRunLedgerEvent[], t: Format): ActivityRow[] {
+  return workRows(events, t, null);
+}
+
+function workRows(events: readonly AgentRunLedgerEvent[], t: Format, agent: Pick<RailAgent, "active" | "word" | "unseen" | "stage"> | null): ActivityRow[] {
+  const rows: ActivityRow[] = [];
+  const reported = agentActivityRows(events, agent !== null);
   const stages = events.filter(event => event.kind === "stage" && event.stage?.trim())
     .sort((a, b) => a.createdAtMs - b.createdAtMs);
   if (!reported.length && stages.length) {
@@ -56,11 +66,11 @@ export function activityRows(agent: RailAgent, events: readonly AgentRunLedgerEv
       const next = stages[index + 1];
       const stage: WorkTimelineRow = {
         id: `stage|${event.createdAtMs}|${index}`, source: "agent", kind: "stage",
-        label: event.stage!, count: 1, status: next ? "done" : "running", atMs: event.createdAtMs,
+        label: event.stage!, count: 1, status: next || !agent ? "done" : "running", atMs: event.createdAtMs,
       };
       rows.push({
         id: stage.id, label: reportedLabel(stage, t), detail: clockLabel(stage.atMs),
-        status: next ? "done" : "running",
+        status: next || !agent ? "done" : "running",
         ...(next ? { duration: workToolDurationText(next.createdAtMs - stage.atMs, t) } : {}),
       });
     });
@@ -74,6 +84,7 @@ export function activityRows(agent: RailAgent, events: readonly AgentRunLedgerEv
   }
   const work = reported.length ? reported : oortToolRows(events).filter(row => !transport.has(row.label ?? ""));
   for (const row of work) {
+    if (row.status === "unclosed") continue;
     const status = row.status === "failed" ? "failed" : row.status === "done" ? "done" : "running";
     const end = ends.get(row.id);
     const ms = row.durationMs ?? (end !== undefined && end > row.atMs ? end - row.atMs : undefined);
@@ -84,8 +95,8 @@ export function activityRows(agent: RailAgent, events: readonly AgentRunLedgerEv
       ...(status !== "running" && ms !== undefined ? { duration: workToolDurationText(ms, t) } : {}),
     });
   }
-  if (!rows.some(row => row.status === "running")) {
-    rows.push({ id: "current", label: agent.stage ? railStageLabel(agent.stage, t) : t("timeline.agentRail.working"), status: "running", detail: request });
+  if (agent && !rows.some(row => row.status === "running")) {
+    rows.push({ id: "current", label: agent.stage ? railStageLabel(agent.stage, t) : t("timeline.agentRail.working"), status: "running", detail: t("timeline.agentRail.request") });
   }
   return rows;
 }

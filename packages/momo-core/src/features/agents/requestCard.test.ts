@@ -74,6 +74,9 @@ describe("지금", () => {
     expect(model(run({ planDone: 2, planTotal: 4 }))).toMatchObject({
       state: "working", word: "진행 중", line: "로그를 읽는 중", reported: true, plan: { done: 2, total: 4 }, elapsed: "12분", open: true,
     });
+    const start = { latestStage: "시작: 요청 확인" };
+    expect(model(run(start)).line).toBe("요청을 읽는 중");
+    expect(model(run({ ...start, phase: "succeeded", finishedAtMs: NOW })).line).toContain("요청을 읽었어요");
     const unknown = model(run({ latestStage: undefined, startedAtMs: undefined }));
     expect([unknown.line, unknown.plan, unknown.elapsed]).toEqual([undefined, undefined, undefined]);
     // 끝난 일의 마지막 단계는 「지금」이 아니다.

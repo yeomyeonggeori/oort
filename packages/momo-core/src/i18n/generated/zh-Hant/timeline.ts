@@ -570,6 +570,24 @@ export const catalog: MessageCatalog = {
       "value": " 查看進度"
     }
   ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": "。查看活動"
+    }
+  ],
   "timeline.agentRail.read": [
     {
       "type": 0,
@@ -580,6 +598,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在閱讀對話"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "正在閱讀請求"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "已閱讀請求"
     }
   ],
   "timeline.agentRail.recall": [
@@ -650,6 +680,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 還沒看到"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "查看活動"
     }
   ],
   "timeline.agentRail.working": [
@@ -2895,6 +2931,89 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 分鐘"
+    }
+  ],
+  "timeline.workSummary.durationShort": [
+    {
+      "type": 0,
+      "value": "不到 1 分鐘"
+    }
+  ],
+  "timeline.workSummary.kindDelegate": [
+    {
+      "type": 0,
+      "value": "委派 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindEdit": [
+    {
+      "type": 0,
+      "value": "編輯 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindOther": [
+    {
+      "type": 0,
+      "value": "其他 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRead": [
+    {
+      "type": 0,
+      "value": "讀取 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRun": [
+    {
+      "type": 0,
+      "value": "指令 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindSearch": [
+    {
+      "type": 0,
+      "value": "搜尋 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindWeb": [
+    {
+      "type": 0,
+      "value": "網頁 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "timeline.workSummary.openPanel": [

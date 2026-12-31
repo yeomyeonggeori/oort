@@ -1,5 +1,6 @@
 import type {RailAgent} from '@momo/core/features/agents/activityRail';
-import {cancelFailureOutcomeWith, type CancelOutcome, type CancelWording} from '@momo/core/features/agents/runCancel';
+import {railStageLabel} from '@momo/core/features/agents/workTimeline';
+import type {CancelOutcome} from '@momo/core/features/agents/runCancel';
 import {ledgerRows} from '@momo/core/features/agents/runLedger';
 import {isOpenRunPhase, turnsAheadWord} from '@momo/core/features/agents/runPhase';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
@@ -27,6 +28,7 @@ import {useSession} from '../../session/useSession';
 import {TalkCovered, useComettoFloor} from '../agents/comettoFloor';
 import {wearsCometto} from '../agents/ComettoSpot';
 import {RUN_LEDGER_POLL_MS, runLedgerQueryOptions, useRunLedgerFrames} from '../agents/runLedgerQuery';
+import {stopWords} from '../agents/stopWords';
 import {StopTurnControl} from '../agents/StopTurnControl';
 import {useAppForeground} from '../readState/useViewingBeat';
 import type {DmSight} from './agentDmSight';
@@ -34,7 +36,6 @@ import {cardMessage, dmWord, useDmFinish, useDmView} from './agentDmState';
 import {Avatar} from './Avatar';
 import {CONV} from './convDesign';
 
-type Format = ReturnType<typeof useFormatMessage>;
 type Mood = 'rest' | 'wait' | 'work' | 'ask' | 'done';
 // Phone A stays seated even on long jobs. A greeting or a finish settles
 // back into the same idle pose instead of disappearing into an avatar.
@@ -299,7 +300,7 @@ function Steps({run, latest, current}: {run: AgentRunProgress; latest?: string; 
   const query = useGuardedCachedQuery({...runLedgerQueryOptions(workspaceId, key), refetchInterval: isOpenRunPhase(run.phase) ? RUN_LEDGER_POLL_MS : false});
   useRunLedgerFrames(key, query.refetch);
   const stages = ledgerRows(query.data?.events ?? [], t).filter(row => row.kind === 'stage' && row.text).map(row => row.text);
-  if (latest && latest !== stages.at(-1)) stages.push(latest);
+  if (latest && railStageLabel(latest, t) !== railStageLabel(stages.at(-1) ?? '', t)) stages.push(latest);
   return <Trail stages={stages.slice(-6)} current={current} />;
 }
 
@@ -311,30 +312,9 @@ function Trail({stages, current}: {stages: string[]; current: boolean}) {
     <Text style={styles.by}>{t('timeline.workSummary.agentReported')}</Text>
     {stages.map((stage, i) => <View key={i} style={styles.step}>
       <View style={[styles.dot, current && i === stages.length - 1 && styles.active]} />
-      <Text style={styles.stepText}>{stage}</Text>
+      <Text style={styles.stepText}>{railStageLabel(stage, t, !current || i !== stages.length - 1)}</Text>
     </View>)}
   </>;
-}
-
-function stopWords(t: Format, queued: boolean): CancelWording {
-  const action = t(queued ? 'timeline.delete.cancel' : 'timeline.requestCard.stop');
-  const keep = t('timeline.requestCard.stopKeep');
-  const confirm = queued ? [t('mobile.home.cancelAsk'), t('mobile.home.cancelDetail')].join(' ') : t('timeline.requestCard.stopConfirm');
-  const other = t(queued ? 'mobile.home.cancelFailed' : 'timeline.requestCard.stopFailed');
-  const forbidden = t(queued ? 'mobile.home.cancelForbidden' : 'timeline.requestCard.stopForbidden');
-  return {
-    action, commit: action, regionName: action, keep, dismissName: keep, armHint: confirm,
-    armName: t(queued ? 'mobile.home.cancelAsk' : 'timeline.requestCard.stopAsk'),
-    busy: t(queued ? 'mobile.home.cancelBusy' : 'timeline.requestCard.stopBusy'),
-    announce: sentence => sentence, consequence: () => confirm,
-    receipt: (result, name) => result.linkedWorkSessionIds.length && !result.workSessionsTerminated
-      ? t('timeline.requestCard.stopReceiptLinked', {name, count: result.linkedWorkSessionIds.length})
-      : queued ? t('mobile.home.didCancel') : t('timeline.requestCard.stopReceipt', {name}),
-    failure: (format, error) => {
-      const outcome = cancelFailureOutcomeWith(format, error, {forbidden, other, gone: other, tooMany: other, server: other, network: () => other});
-      return outcome.kind === 'alreadyOver' ? {...outcome, sentence: t(queued ? 'mobile.home.cancelOver' : 'timeline.requestCard.stopOver')} : outcome;
-    },
-  };
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({

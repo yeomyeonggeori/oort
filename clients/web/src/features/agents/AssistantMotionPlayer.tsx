@@ -61,6 +61,10 @@ function Sheet({
     let here = true;
     const image = new Image();
     image.src = src;
+    if (!image.decode) {
+      told.current.onLost(mood);
+      return;
+    }
     image.decode().then(
       () => here && told.current.onReady(mood),
       () => here && told.current.onLost(mood)

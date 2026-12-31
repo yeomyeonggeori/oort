@@ -44,22 +44,23 @@ import { useRerenderAt } from "./useRerenderAt";
 import { useMayActOnRequest, useNudgeFreshSend, useRunException } from "./useRunException";
 import { useReportVisible } from "./useReportVisible";
 import { WakeAgentButton } from "./WakeAgentButton";
-import { openWorkPanel } from "./workLogStore";
+import { RequestThoughtLine } from "./RequestThoughtLine";
+import { activityRows, finishedActivityRows } from "@momo/core/features/agents/activityRows";
+import { serverFactsOf } from "@momo/core/features/agents/runPhase";
+import { useRunLedger } from "./useRunLedger";
+import { ActivityClose, ActivityList, ActivityPopover } from "./ActivityPopover";
 
 // =============================================================================
 // 부른 글 아래 한 장 (#8075, 시안 W2).
 //
 //   [얼굴] 502 원인 찾아서 고치기                      ••• 진행 중
-//   재시작 로그를 읽는 중  [에이전트 보고]               2/4 · 12분
+//   재시작 로그를 읽는 중                                2/4 · 12분
 //   담당 한지후 · Hermes                                [□ 그만하기]
 //
 // 상태 칩 · 예외 줄 · 승인 요약 줄이 하던 말이 이 한 장에 있다. 언제 서고 무엇을 말하는지는 코어 `requestCard`가 정한다.
 //
-// **높이는 상태와 무관하다**(`request-card`의 줄 높이가 CSS로 정해져 있다): 단계가 바뀌고, 물음이 오고, 결정되고, 멈추고, 끝나도 위아래
-// 글이 움직이지 않는다. 답글 줄도 장이 선 글에서는 이 장의 셋째 줄에 선다 — 답이 스레드에 달리는 순간 새 줄이 생기지 않게.
-//
-// 새로 읽는 것이 없다: run은 채널 진행 읽기 하나에서, 물음은 이미 읽고 있는 승인 원장에서 온다. 원장(깨우는 신호)은 예전 예외 줄처럼
-// 아직 아무도 가져가지 않은 요청에만 읽는다.
+// 진행과 승인 중에는 같은 높이를 지킨다. 성공하면 원장의 실제 활동 합계가 있을 때만
+// RequestThoughtLine이 한 줄로 남는다. 요약이 없어도 답글로 가는 길은 남긴다.
 // =============================================================================
 
 /** 결정 · 멈춤의 결과 한 줄이 머무는 시간(입력창 위 줄과 같다). */
@@ -158,6 +159,27 @@ function Progress({ model }: { model: RequestCardModel }) {
   );
 }
 
+function CardActivity({ run, model, name, live }: {
+  run: AgentRunProgress; model: RequestCardModel; name: string; live: boolean;
+}) {
+  const t = useFormatMessage();
+  const ledger = useRunLedger(run.id, serverFactsOf(run));
+  const rows = model.open
+    ? activityRows({ active: model.state === "working", word: model.word, stage: run.latestStage }, ledger.events, t)
+    : finishedActivityRows(ledger.events, t);
+  return (
+    <>
+      <div className="flex min-h-icon-button items-center gap-2 pl-2 pr-1">
+        <strong className="min-w-0 flex-1 truncate text-agent">{name}</strong>
+        <ActivityClose />
+      </div>
+      {!model.open && <p className="px-2 text-meta text-ink-muted">{model.word}</p>}
+      <ActivityList rows={rows} live={live} />
+      {ledger.isError && <p className="px-2 text-meta text-warn">{t("timeline.agentRail.retry")}</p>}
+    </>
+  );
+}
+
 function RequestCard({
   run,
   model,
@@ -247,30 +269,22 @@ function RequestCard({
     >
       <div className="flex min-w-0 items-center gap-2">
         <MemberAvatar member={memberFor(directory, run.agentMemberId) ?? null} size="sm" />
-        <Button
-          ref={openRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          // 누르는 면은 장 전체다(`after`). 오른쪽 단추들은 그 위에 선다(`relative`).
-          className="request-card-open min-w-0 flex-1 justify-start px-0 hover:bg-transparent text-body font-semibold text-ink"
-          aria-label={formatMessage("timeline.workSummary.openPanel", { name: shownTitle, summary: word })}
-          data-testid="request-card-open"
-          onClick={(event) =>
-            openWorkPanel(
-              {
-                runId: run.id,
-                memberId: run.agentMemberId,
-                channelId: run.channelId,
-                origin: "message",
-                ...(run.startedAtMs !== undefined ? { startedAtMs: run.startedAtMs } : {}),
-              },
-              event.currentTarget
-            )
-          }
-        >
-          <span className="min-w-0 truncate" title={shownTitle} data-testid="request-card-title">{shownTitle}</span>
-        </Button>
+        <ActivityPopover label={name} trigger={
+          <Button
+            ref={openRef}
+            type="button"
+            variant="ghost"
+            size="sm"
+            // 누르는 면은 장 전체다(`after`). 오른쪽 단추들은 그 위에 선다(`relative`).
+            className="request-card-open min-w-0 flex-1 justify-start px-0 hover:bg-transparent text-body font-semibold text-ink"
+            aria-label={formatMessage("timeline.agentRail.openWork", { name: shownTitle, summary: word })}
+            data-testid="request-card-open"
+          >
+            <span className="min-w-0 truncate" title={shownTitle} data-testid="request-card-title">{shownTitle}</span>
+          </Button>
+        }>
+          <CardActivity run={run} model={model} live={live} name={name} />
+        </ActivityPopover>
         {model.state === "ask" && !offline ? (
           <NeedsReply testId="request-card-state" />
         ) : (
@@ -289,9 +303,6 @@ function RequestCard({
         >
           {line}
         </span>
-        {note === null && model.reported && line !== undefined && (
-          <StatusChip tone="agent" testId="request-card-reported">{formatMessage("timeline.workSummary.agentReported")}</StatusChip>
-        )}
         {ask === null && note === null && (
           <span className="ms-auto flex shrink-0"><Progress model={model} /></span>
         )}
@@ -412,6 +423,9 @@ function RequestCardSlot({
     if (excepted) standRequestCard(run.id);
   }, [excepted, run.id]);
 
+  if (run.phase === "succeeded") {
+    return <><RequestThoughtLine run={run} directory={directory} hushed />{thread}</>;
+  }
   if (!stands) return null;
   const ask = receipt === null ? pending : null;
   const settled = receipt?.status === "approved" ? "approved" : receipt?.status === "rejected" ? "rejected" : undefined;

@@ -568,6 +568,24 @@ export const catalog: MessageCatalog = {
       "value": " Voir la progression"
     }
   ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": ". Voir l’activité"
+    }
+  ],
   "timeline.agentRail.read": [
     {
       "type": 0,
@@ -578,6 +596,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Lecture de la conversation"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "Lecture de la demande"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "Demande lue"
     }
   ],
   "timeline.agentRail.recall": [
@@ -648,6 +678,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " n’a pas encore vu la demande"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "Voir l’activité"
     }
   ],
   "timeline.agentRail.working": [
@@ -3012,6 +3048,89 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " min"
+    }
+  ],
+  "timeline.workSummary.durationShort": [
+    {
+      "type": 0,
+      "value": "Moins de 1 min"
+    }
+  ],
+  "timeline.workSummary.kindDelegate": [
+    {
+      "type": 0,
+      "value": "Délégations "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindEdit": [
+    {
+      "type": 0,
+      "value": "Modifications "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindOther": [
+    {
+      "type": 0,
+      "value": "Autres "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRead": [
+    {
+      "type": 0,
+      "value": "Lectures "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRun": [
+    {
+      "type": 0,
+      "value": "Commandes "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindSearch": [
+    {
+      "type": 0,
+      "value": "Recherches "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindWeb": [
+    {
+      "type": 0,
+      "value": "Web "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
     }
   ],
   "timeline.workSummary.openPanel": [

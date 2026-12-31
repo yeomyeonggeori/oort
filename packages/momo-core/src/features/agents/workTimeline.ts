@@ -383,7 +383,9 @@ const TOOL_WORD: Readonly<Record<string, ToolWordKey>> = {
 export const KNOWN_OORT_TOOL_NAMES: readonly string[] = Object.keys(TOOL_WORD);
 
 /** 작은 창과 레일에서 도구 식별자가 그대로 보이지 않게 한다. */
-export function railStageLabel(stage: string, t: Format): string {
+export function railStageLabel(stage: string, t: Format, done = false): string {
+  // 서버의 DEFAULT_START_STAGE만 바꾼다. 다른 단계는 비서가 쓴 그대로다.
+  if (/^시작: 요청 확인$/.test(stage)) return t(done ? "timeline.agentRail.readRequest" : "timeline.agentRail.readingRequest");
   if (!stage.startsWith("oort_")) return stage;
   const key = TOOL_WORD[stage];
   return key === undefined ? t("timeline.agentRail.working") : t(key);

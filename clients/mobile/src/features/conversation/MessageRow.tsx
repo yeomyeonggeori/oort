@@ -3852,7 +3852,8 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
     presentation.card, approvalGates?.get(presentation.card.approvalId ?? ''),
     onExpandAsk !== undefined || !!openDecisionStage || !!actions?.onOpenDecision,
   );
-  const rowGrouped = !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || requestCard);
+  const completedRequests = !requestThinking ? runStatus?.filter(run => run.phase === 'succeeded' && run.ours === undefined) : undefined;
+  const rowGrouped = !completedRequests?.length && !pills?.canFold && !(((showName || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || requestCard);
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
   // 본문 말풍선이 없는 내 글(코드 블록은 `MessageBody` 가 든다 — 여기는 묘비 · 「내용 없는 메시지」 · 사진 · 파일 · 카드만): 시각 칸은 그 덩어리 아래 오른쪽 한 줄이다.
@@ -4496,13 +4497,15 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
         })()}
 
         {/* 상태 줄은 말풍선 보기에서 알약 아래, 줄 보기에서 칩 위에 선다. */}
+        {completedRequests?.map(run => (
+          <RequestThinkingLine key={run.id} progress={run} directory={directory} nowMs={nowMs} end={sideMine ? mineMax : undefined} />
+        ))}
         {requestThinking ? (
           <RequestThinkingLine
             progress={requestRun ?? runStatus?.[0]}
             directory={directory}
             nowMs={nowMs}
             end={sideMine ? mineMax : undefined}
-            requesterId={message.authorMemberId}
             quiet={requestQuiet}
           />
         ) :

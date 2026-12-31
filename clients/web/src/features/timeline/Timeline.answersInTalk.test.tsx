@@ -189,7 +189,7 @@ describe("두 사람과 에이전트의 대화 (#8097)", () => {
     await next([call, threaded], [work("succeeded", { finishedAtMs: Date.now() })]);
     const row = within(rowOf(call));
     expect(row.getByTestId("thread-anchor").textContent).toContain("1");
-    expect(speaking().under).toHaveLength(1);
+    expect(speaking().under).toHaveLength(0);
     expect(rowOf(threaded)).toBeNull();
     noSheet();
     // 승인도 스레드에 서 있으면 「보기」가 그 스레드를 연다: 카드가 어디 있는지는 주소가 찾는다.
@@ -206,7 +206,8 @@ describe("사람이 셋 이상인 대화는 그대로다", () => {
     await next([call], [work("running")]);
     expect(within(rowOf(call)).getByTestId("request-card").textContent).toContain("회의록 읽는 중");
     await next([call, answer({ rootId: call.id })], [work("succeeded", { finishedAtMs: Date.now() })]);
-    expect(within(within(rowOf(call)).getByTestId("request-card")).getByTestId("thread-anchor")).toBeTruthy();
+    expect(within(rowOf(call)).queryByTestId("request-card")).toBeNull();
+    expect(within(rowOf(call)).getByTestId("thread-anchor")).toBeTruthy();
   });
 });
 

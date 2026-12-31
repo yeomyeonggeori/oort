@@ -109,14 +109,14 @@ function wrap(ui: React.ReactElement): React.ReactElement {
 
 describe('요청 스레드의 생각 줄', () => {
   beforeEach(() => mockFetchEvents.mockResolvedValue({runId: RUN, events: []}));
-  it('빈 예약 칸·생각·승인·끝·사라짐의 높이는 같아요', () => {
+  it('끝난 일은 높이를 예약하지 않고 나머지 칸은 그대로예요', () => {
     const view = render(wrap(<RequestThinkingLine directory={directory} nowMs={Date.now()} />));
     const height = () => StyleSheet.flatten(screen.getByTestId('request-thinking-slot').props.style).minHeight;
     const reserved = height();
     expect(reserved).toBeGreaterThanOrEqual(REQUEST_THINKING_HEIGHT);
     for (const phase of ['running', 'awaiting_approval', 'succeeded'] as const) {
       view.rerender(<QueryClientProvider client={client!}><RequestThinkingLine progress={progress({phase})} directory={directory} nowMs={Date.now()} /></QueryClientProvider>);
-      expect(height()).toBe(reserved);
+      expect(height()).toBe(phase === 'succeeded' ? undefined : reserved);
     }
     view.rerender(<QueryClientProvider client={client!}><RequestThinkingLine directory={directory} nowMs={Date.now()} /></QueryClientProvider>);
     expect(height()).toBe(reserved);

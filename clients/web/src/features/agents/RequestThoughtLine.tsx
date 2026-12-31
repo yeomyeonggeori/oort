@@ -8,7 +8,7 @@ import { isOpenRunPhase, requestWord, serverFactsOf, turnsAheadWord } from "@mom
 import { requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { IDLE_CUTOFF_MS } from "@momo/core/features/agents/workingSignal";
 import { RUN_LEDGER_KEPT_SENTENCE } from "@momo/core/features/agents/runLedger";
-import { runReportChipParts, runReportChipText, type RunReportSummary } from "@momo/core/features/agents/workReport";
+import { runReportChipText } from "@momo/core/features/agents/workReport";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
@@ -18,16 +18,15 @@ import { wearsCometto } from "./ComettoSpot";
 import { RespondingAvatar, RespondingDots } from "./RespondingIndicator";
 import { useRunLedger } from "./useRunLedger";
 import { useSpokenThoughtRun, useVisibleThoughtRun } from "./visibleThoughtRuns";
-import { openWorkPanel } from "./workLogStore";
+import { ActivityClose, ActivityList, ActivityPopover } from "./ActivityPopover";
+import { finishedActivityRows } from "@momo/core/features/agents/activityRows";
+import { railStageLabel } from "@momo/core/features/agents/workTimeline";
 import { isTerminalProgressFrame } from "@momo/core/features/agents/agentRail";
 import {
   TEAM_AI_DELEGATION_WAIT_COPY,
   TEAM_AI_DELEGATION_WAIT_SHORT_COPY,
   teamAiDelegationWait,
 } from "@momo/core/features/timeline/teamAiDelegationView";
-
-/** 아직 원장을 못 읽었을 때의 요약 재료: 시간만 말하고 에이전트 보고 숫자는 지어내지 않아요. */
-const NO_REPORT: RunReportSummary = { stages: 0, kinds: [] };
 
 /**
  * 스레드 판에서, 우리 워커의 줄에서 기다리는 요청의 「앞에 n건」(ADR-0245 CQ7). 아직 시작하지 않아 점도, 열어 볼 과정도, 읽을 원장도 없다.
@@ -58,9 +57,7 @@ export function RequestThoughtLine({ run, directory, hushed = false }: { run: Ag
 /**
  * 스레드 판의 24px 자리는 요청 때부터 남고, 과정은 팝오버로 열어 읽던 행과 바닥을 밀지 않아요.
  *
- * 끝난 요청은 한 줄 요약 칩이에요: 「13분 · 단계 6 · 명령 12 · 에이전트 보고」(#4657). 걸린 시간은 서버 시계의
- * 사실이고 그 뒤 숫자는 에이전트가 스스로 알린 것이라 끝에 꼬리표가 붙어요. 칩을 누르면 팝오버가 아니라 그 run의
- * 작업 패널이 열려요(과정은 패널에 있어요). 일하는 중에는 그대로 팝오버예요(흐르는 글을 펼쳐 볼 수 있어요).
+ * 끝난 일은 활동 종류가 있을 때만 작은 창을 연다.
  */
 function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; directory: Directory; hushed: boolean }) {
   const { workspaceId, realtime, connStatus } = useSession();
@@ -120,19 +117,15 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
   const quiet = working && live && delegationWait === null && lastReport !== undefined && Date.now() - lastReport >= IDLE_CUTOFF_MS;
   const waitHint = delegationWait === null ? null : formatMessage(TEAM_AI_DELEGATION_WAIT_COPY[delegationWait.kind], { minutes: delegationWait.minutes });
   const waitHintShort = delegationWait === null ? null : formatMessage(TEAM_AI_DELEGATION_WAIT_SHORT_COPY[delegationWait.kind], { minutes: delegationWait.minutes });
-  const stage = Array.from(run.latestStage?.replace(/\s+/g, " ").trim() ?? "").slice(0, 40).join("");
+  const stage = Array.from(railStageLabel(run.latestStage?.trim() ?? "", formatMessage, !open)).slice(0, 40).join("");
   const name = memberFor(directory, run.agentMemberId)?.displayName ?? "에이전트";
   const duration = run.finishedAtMs === undefined ? undefined : Math.max(0, run.finishedAtMs - (run.startedAtMs ?? run.createdAtMs));
-  // 요약의 숫자는 에이전트가 말한 것만이에요(단계·활동 합계). oort가 잰 호출 수는 출처가 달라 섞지 않아요(#4654).
-  const summary = duration === undefined ? word : runReportChipText(duration, ledger.report ?? NO_REPORT, formatMessage);
   // 단계가 있으면 단계만 말한다(입력창 위 줄 · 폰과 같다). 승인을 기다리는 것은 단계가 대신하지 못한다.
   const stageLabel = !stage ? word : working ? stage : `${word} · ${stage}`;
   // 마감 안내는 stage **뒤**에 같은 줄의 꼬리로 붙는다(줄 높이 24 그대로 — 대화가 밀리지 않는다). 몸(이름·stage)이 먼저 줄임표를
   // 받고 꼬리의 안내는 남는다. 줄 칸이 24rem보다 좁으면(스레드 패널 320·폭 390) 꼬리는 짧은 글이다 — 긴 글은 그 폭에서 이름까지
   // 밀어낸다(#5375 수리 1회차, 검수 M2). 낭독 이름은 늘 긴 글 전체다.
-  const label = open ? `${stageLabel}${waitHint === null ? "" : ` · ${waitHint}`}` : summary;
-  // 보이는 글은 몸과 꼬리표로 나눠 그린다: 좁은 칸에서 몸이 줄임표를 받아도 「에이전트 보고」(숫자가 누구의 말인지)는 남는다.
-  const chip = duration === undefined ? null : runReportChipParts(duration, ledger.report ?? NO_REPORT, formatMessage);
+  const label = `${stageLabel}${waitHint === null ? "" : ` · ${waitHint}`}`;
   const face = <RespondingAvatar directory={directory} memberId={run.agentMemberId} />;
   const cometto = wearsCometto(memberFor(directory, run.agentMemberId));
   // 화면 읽기에는 하는 일을 한 번만 말한다. 단계가 바뀔 때마다 끼어들지 않는다(지금 단계는 단추의 이름이 늘 말한다).
@@ -140,32 +133,31 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
   if (!cometto || !working) said.current = null;
   else if (stage) said.current ??= comettoSpoken(formatMessage, name, stage);
   const spoken = said.current ?? `${name} ${word}`;
+  const lastStage = ledger.rows.filter(item => item.kind === "stage").at(-1);
   const announce = hushed ? {} : ({ role: "status", "aria-live": "polite" } as const);
   if (!open) {
+    const summary = duration === undefined ? null : runReportChipText(duration, ledger.report, formatMessage);
+    if (!summary) return hushed ? null : <span {...announce} className="sr-only">{name} {word}</span>;
     return (
       <div className="flex h-6 min-w-0 shrink-0 items-center" data-testid="request-thought-slot" data-run-id={run.id}>
         <span {...announce} className="sr-only">{name} {word}</span>
-        <button
-          type="button"
-          aria-label={formatMessage("timeline.workSummary.openPanel", { name, summary: label })}
-          onClick={(event) => openWorkPanel({ runId: run.id, memberId: run.agentMemberId, channelId: run.channelId, origin: "message" }, event.currentTarget)}
-          // 좁은 칸에서는 이 칩이 열의 거의 전폭이다(390px에서 98%). 전폭은 폭이다(README §2.6): 눌림은 채움만이고
-          // `.press`의 축소(scale 0.98)는 없다. 칩 폭은 글에 달려 있어 폭마다 클래스를 가르지 않고 어디서나 채움이다.
-          className="flex h-full min-w-0 max-w-full items-center gap-2 rounded-sm text-left text-meta text-ink-muted press-instant-fill hover:bg-surface-hover focus-visible:focus-ring"
-          data-testid="request-thought-line"
-        >
-          {face}
-          {state === "done" && <Check className="size-4 shrink-0 text-ok" aria-hidden="true" />}
-          {chip === null ? (
-            <span className="min-w-0 truncate" data-numeric>{name} · {label}</span>
-          ) : (
-            <span className="flex min-w-0 items-baseline">
-              <span className="min-w-0 truncate" data-numeric>{name} · {chip.body}</span>
-              {chip.tail !== null && <span className="shrink-0 whitespace-pre" data-testid="request-thought-tail">{" · "}{chip.tail}</span>}
-            </span>
-          )}
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-        </button>
+        <ActivityPopover label={name} trigger={
+          <button type="button" aria-label={formatMessage("timeline.agentRail.openWork", { name, summary })}
+            className="flex h-full min-w-0 max-w-full items-center gap-2 rounded-sm text-left text-meta text-ink-muted press-instant-fill hover:bg-surface-hover focus-visible:focus-ring"
+            data-testid="request-thought-line">
+            {face}
+            {state === "done" && <Check className="size-4 shrink-0 text-ok" aria-hidden="true" />}
+            <span className="min-w-0 truncate" data-numeric>{summary}</span>
+            <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+          </button>
+        }>
+          <div className="flex min-h-icon-button items-center gap-2 pl-2 pr-1">
+            <strong className="min-w-0 flex-1 truncate text-agent">{name}</strong>
+            <ActivityClose />
+          </div>
+          <p className="px-2 text-meta text-ink-muted" data-numeric>{summary}</p>
+          <ActivityList rows={finishedActivityRows(ledger.events ?? [], formatMessage)} live={false} />
+        </ActivityPopover>
       </div>
     );
   }
@@ -202,7 +194,7 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
           {ledger.isError && <p className="text-meta text-warn">과정을 불러오지 못했어요. 다시 열어 주세요.</p>}
           {!ledger.isLoading && !ledger.isError && ledger.rows.length === 0 && <p className="text-meta text-ink-muted">아직 보고한 단계가 없어요</p>}
           <ol className="space-y-2 text-meta text-ink">
-            {ledger.rows.map((row) => <li key={row.key}>{row.kind === "stage" ? Array.from(row.text).slice(0, 40).join("") : row.text}</li>)}
+            {ledger.rows.map((row) => <li key={row.key}>{row.kind === "stage" ? Array.from(railStageLabel(row.text, formatMessage, row !== lastStage)).slice(0, 40).join("") : row.text}</li>)}
           </ol>
           {expanded && working && live && text && <div role="region" aria-label="실시간 생각 글" tabIndex={0} className="request-thought-stream mt-2 whitespace-pre-wrap break-words text-meta text-ink-muted focus-visible:focus-ring" data-testid="request-thought-stream">{text}</div>}
           <p className="mt-2 text-timestamp text-ink-muted">{RUN_LEDGER_KEPT_SENTENCE} 흐르는 글은 이 칸을 연 뒤에만 보이고 저장하지 않아요.</p>

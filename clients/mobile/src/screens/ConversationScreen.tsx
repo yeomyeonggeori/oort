@@ -1,4 +1,5 @@
 import {haptics} from '../lib/haptics';
+import {replyTo} from '../features/conversation/agentDmState';
 import {AgentDmHeader, dmListInset} from '../features/conversation/AgentDmHeader';
 import {createDmSight} from '../features/conversation/agentDmSight';
 import {nudgeRunProgress, useChannelRuns} from '../features/agents/agentRunProgressStore';
@@ -95,6 +96,7 @@ import {StopTurnControl} from '../features/agents/StopTurnControl';
 import {AvatarViewer} from '../features/directory/AvatarViewer';
 import type {FaceOrigin} from '../features/directory/faceOrigin';
 import type {ProfilePhoto} from '../features/directory/profileHero';
+import {AssistantRail} from '../features/agents/AssistantRail';
 import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
@@ -743,27 +745,10 @@ export default function ConversationScreen({
   const fireClock = useCallback(() => setClockTick(tick => tick + 1), []);
   useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, allWaits), fireClock,);
 
-  // ---- 답이 나타날 자리 (#999) ---------------------------------------------
-  //
-  // owner는 요청을 보낸 뒤 「작업 중」 UI 를 **한 번도 인지하지 못했다**. 배선이
-  // 없어서가 아니라(#994 가 이미 놓았다) 그것이 시선 밖에 있어서다: 짧은 턴은 수
-  // 초 만에 끝나고, 그 몇 초 동안 활동 줄은 컴포저 위 한 줄, 배지는 다른 탭에 있다.
-  // 멘션을 막 친 사람의 눈은 대화의 맨 아래, 자기가 쓴 줄 다음 칸에 가 있다.
-  //
-  // 그래서 그 칸에 말한다. 도착하면 그 자리가 답으로 바뀌므로, **자리표시가
-  // 사라지는 것 자체가 답이 왔다는 신호**가 된다 — 짧은 턴에서 특히 그렇다.
-  //
-  // 낙관하지 않는다: 멘션을 보냈다는 사실만으로는 아무 칸도 서지 않는다. 턴은
-  // 관측으로만 증명되고(ADR-0126), 여기서 소비하는 것은 레일이 실제로 본 신호다.
-  // 레일이 끊겨 있으면 자리표시도 서지 않는다 — 그때 화면에 남아 있어야 할 것은
-  // 「곧 답이 온다」가 아니라 활동 줄이 이미 말하고 있는 「갱신이 멈췄습니다」다.
-  //
-  // 키로 memo 하는 이유는 `Timeline` 의 `working` prop 주석에 있다: 스트리밍
-  // 청크마다 새 배열을 만들면 goal RN-P2a(#997)의 수리가 그대로 풀린다.
-  // Only channels and group conversations play the finale in the list.
-  // In an agent DM the pending slot belongs to the peer's current run.
-  const workingKey = useComettoFinale(channelId, railLive && !dmSight ? turnPlaceholderKey(turns) : '', turns, directory);
-  const writing = railLive && peerAgentId ? turns.find(turn => uuidEq(turn.memberId, peerAgentId)
+  // 짧은 답의 점 셋(#8565)은 목록에, 맡긴 일(#8092)은 입력창 위에 한 번만 선다.
+  const docked = railLive && turns.some(turn => turn.server !== undefined && turn.state !== 'awaiting_approval');
+  const workingKey = useComettoFinale(channelId, railLive && !dmSight && !docked ? turnPlaceholderKey(turns) : '', turns, directory);
+  const writing = railLive && peerAgentId && !docked ? turns.find(turn => uuidEq(turn.memberId, peerAgentId)
     && turn.state === 'working' && turn.server?.leaseState !== 'stale') : undefined;
   const writerId = writing?.memberId;
   const writerRun = writing?.runId;
@@ -2865,8 +2850,6 @@ export default function ConversationScreen({
               turn.runId === undefined ||
               !undecidableRuns.has(turn.runId.toLowerCase()),
           );
-    // An agent DM no longer has a second line above the composer. Keep its
-    // full signal for the name and the existing work sheet.
     return peerAgentId === null ? visibleTurns : visibleTurns.filter(turn => uuidEq(turn.memberId, peerAgentId));
   }, [peerAgentId, turns, requestRuns, approvalGates]);
   // 입력창 레일(#4620): 코어 `activityRail`이 한 줄을 정한다(낱말·합치기·유예). 칸은 에이전트가 있는 대화에서만 미리 잡는다.
@@ -2881,7 +2864,16 @@ export default function ConversationScreen({
       ),
     [railTurns, directory, evalNowMs, formatMessage, livenessFor],
   );
-  const railQuiet = dmSight !== undefined || (railLive && railRepeats(railTurns, working));
+  // 답이 종료 프레임보다 먼저 도착해도 입력창의 진행과 글 곁의 칩을 되살리지 않는다.
+  const dockedIds = docked ? railTurns.flatMap(turn => turn.runId?.toLowerCase() ?? []).join(',') : '';
+  const dockedRuns = useMemo(() => dockedIds ? new Set(dockedIds.split(',')) : undefined, [dockedIds]);
+  const assistantRail = useMemo(() => {
+    if (!docked) return null;
+    const remaining = railTurns.filter(turn => !turn.runId || !replyTo(turn.runId, turn.memberId, messages));
+    return remaining.length === railTurns.length ? workRail : activityRail(remaining,
+      id => memberNameParts(directory, id, unknownAgentName(formatMessage)), evalNowMs, {formatMessage, livenessFor});
+  }, [docked, railTurns, messages, workRail, directory, formatMessage, evalNowMs, livenessFor]);
+  const railQuiet = docked || dmSight !== undefined || (railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
   const railFloor = workRail === null || railQuiet ? undefined : floor;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
@@ -3027,6 +3019,7 @@ export default function ConversationScreen({
               echoPins={timeline.echoPins}
               serverOffsetMs={timeline.serverOffsetMs}
               working={working}
+              dockedRuns={dockedRuns}
               workBelow={workBelow}
               onOpenWork={onOpenWork}
               workOpensAgents={workOpensAgents}
@@ -3190,9 +3183,9 @@ export default function ConversationScreen({
                 foldForKey={composerKeyBlocked}
               />
             ) : null}
-            {/* In agent DMs the pill speaks. Keep the existing sheet for its details button. */}
+            {/* 승인 대기와 연결 안내. */}
             <ConversationActivityRail
-              rail={workRail}
+              rail={docked ? null : workRail}
               turns={railTurns}
               runs={requestRuns}
               requesterIdByRunId={requesterIdByRunId}
@@ -3231,6 +3224,14 @@ export default function ConversationScreen({
               </Text>
             ) : null}
             <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} newestAtMs={newestAtMs} />
+            <AssistantRail key={channelId} rail={assistantRail} directory={directory} direct={!!dmSight}
+              runs={requestRuns} requesterIdByRunId={requesterIdByRunId}
+              covered={talkCovered || convSearch.active || !railLive}
+              onOutcome={(runId, memberId, outcome) => {
+                setStopOutcome({runId, memberId, outcome});
+                nudgeRunProgress(channelId);
+              }}
+            />
             <Composer
               channel={channel}
               channelLabel={calledName}

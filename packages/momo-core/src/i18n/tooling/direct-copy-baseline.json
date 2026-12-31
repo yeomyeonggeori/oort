@@ -2636,6 +2636,10 @@
       "ko": 5,
       "en": 1
     },
+    "clients/mobile/src/features/agents/RequestThinkingLine.tsx": {
+      "ko": 9,
+      "en": 0
+    },
     "clients/mobile/src/features/aiConnect/AiConnectCard.tsx": {
       "ko": 0,
       "en": 0
