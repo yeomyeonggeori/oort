@@ -280,6 +280,8 @@ export function Avatar({
         officialMark === 'hermes' && styles.hermesPlate,
         carriesColor && identity.kind === 'human' && styles.human,
         carriesColor && identity.kind === 'human' && ground === 'muted' && styles.humanMuted,
+        // 테두리는 글자만 있는 얼굴의 윤곽이다. 사진에는 두르지 않는다.
+        carriesColor && identity.kind === 'human' && ground === 'muted' && source === null && styles.humanEdge,
         carriesColor && identity.kind === 'human' && ground === 'lift' && styles.humanLift,
         sized,
         corner,
@@ -331,19 +333,12 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    */
   roundedSquare: {borderRadius: radius.md},
   human: {backgroundColor: color.surface},
-  humanMuted: {
-    backgroundColor: color.surfaceMuted,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border,
-  },
+  humanMuted: {backgroundColor: color.surfaceMuted},
+  humanEdge: {borderWidth: StyleSheet.hairlineWidth, borderColor: color.border},
   humanLift: {backgroundColor: homeLook(color).lift},
   agent: {backgroundColor: color.agentSurface},
   /** 공식 표시의 바탕. 에이전트 색 위에 남의 표시를 얹지 않는다(#8170). */
-  official: {
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border,
-  },
+  official: {backgroundColor: color.surface},
   /** Hermes 그림은 모서리가 투명한 검은 그림이라 어두운 화면에서도 흰 판 위에 앉힌다(웹 `--agent-brand-plate`). */
   hermesPlate: {backgroundColor: AGENT_BRAND_PLATE},
   /**
