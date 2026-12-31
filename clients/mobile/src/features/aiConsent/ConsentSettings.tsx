@@ -5,7 +5,7 @@ import { FailureBanner, LoadingState, PrimaryButton } from '../../design/atoms';
 import { MonthCalendar } from '../../design/MonthCalendar';
 import { GroupCard, ListRow } from '../../design/sheetParts';
 import { useStyles } from '../../design/theme';
-import { ds2Radius, font, space, type Palette } from '../../design/tokens';
+import { ds2Radius, font, SAFE_GUTTER, space, type Palette } from '../../design/tokens';
 import { useConnectionGates } from '../connection/useConnectionGates';
 import { calendarDayFromEpoch, dateFilterToEpochMs } from '../conversation/conversationSearchModel';
 import { SettingsNote } from '../profile/settingsRows';
@@ -15,6 +15,8 @@ const DAY = 86400000;
 const MARK = 36;
 const claude = require('../../design/brand/agents/claude.png');
 const grok = require('../../design/brand/agents/grokbot.png');
+const serverIcon = require('../../design/icons/server20.png');
+const externalIcon = require('../../design/icons/external-link16.png');
 
 function CompanyMark({ name, id }: { name: string; id: string }) {
   const styles = useStyles(buildStyles);
@@ -26,8 +28,20 @@ function CompanyMark({ name, id }: { name: string; id: string }) {
   );
 }
 
+function ServerMark() {
+  const styles = useStyles(buildStyles);
+  return (
+    <View style={styles.mark} accessibilityElementsHidden>
+      <Image source={serverIcon} style={styles.server} />
+    </View>
+  );
+}
+
 export function ConsentSettings() {
   const consent = useConsent();
+  const styles = useStyles(buildStyles);
+  // 달력은 관리자가 날짜를 앞당기려 할 때만 연다. 화면의 주인은 회사 목록이다.
+  const [scheduling, setScheduling] = useState(false);
   const { canSend } = useConnectionGates();
   const [withdrawn, setWithdrawn] = useState(false);
   const [when, setWhen] = useState<number>();
@@ -52,7 +66,7 @@ export function ConsentSettings() {
   const start = (day: ReturnType<typeof calendarDayFromEpoch>) =>
     Math.max(first, Math.min(limit, dateFilterToEpochMs(day)));
   return (
-    <>
+    <View style={styles.page}>
       <SettingsNote>{settings.summary}</SettingsNote>
       {settings.device || external.length || unavailable.length ? (
         <GroupCard testID="consent-companies">
@@ -113,13 +127,20 @@ export function ConsentSettings() {
       ) : null}
       {local && (
         <GroupCard>
-          <ListRow title={local.label} detail={local.agents.join(', ')} />
+          <ListRow title={local.label} detail={local.agents.join(', ')} leading={<ServerMark />} leadingWidth={MARK} />
         </GroupCard>
       )}
       {schedule && (
         <GroupCard testID="consent-schedule">
-          <ListRow title={schedule.label} detail={[view.effective, schedule.answered].filter(Boolean).join(' · ')} />
-          {first <= limit && (
+          <ListRow
+            title={schedule.label}
+            detail={[view.effective, schedule.answered].filter(Boolean).join(' · ')}
+            testID="consent-schedule-open"
+            {...(first <= limit
+              ? { accessory: 'expand' as const, expanded: scheduling, onPress: () => setScheduling(open => !open) }
+              : {})}
+          />
+          {scheduling && first <= limit && (
             <MonthCalendar
               today={calendarDayFromEpoch(now)}
               openAt={calendarDayFromEpoch(first)}
@@ -141,7 +162,7 @@ export function ConsentSettings() {
               }}
             />
           )}
-          {when !== undefined && scheduleTime(data, when, now) && (
+          {scheduling && when !== undefined && scheduleTime(data, when, now) && (
             <ListRow
               title={t('teamAi.consent.effective', {
                 date: locale.formatDate(when, {
@@ -154,12 +175,16 @@ export function ConsentSettings() {
               })}
             />
           )}
-          <PrimaryButton
-            label={schedule.label}
-            busy={busy && !consent.pending}
-            disabled={locked || when === undefined || !scheduleTime(data, when, now)}
-            onPress={() => when !== undefined && void save(() => actions.schedule(data, when, Date.now()))}
-          />
+          {scheduling && (
+            <View style={styles.apply}>
+              <PrimaryButton
+                label={schedule.label}
+                busy={busy && !consent.pending}
+                disabled={locked || when === undefined || !scheduleTime(data, when, now)}
+                onPress={() => when !== undefined && void save(() => actions.schedule(data, when, Date.now()))}
+              />
+            </View>
+          )}
         </GroupCard>
       )}
       <GroupCard>
@@ -168,19 +193,24 @@ export function ConsentSettings() {
             key={path}
             title={label}
             accessibilityRole="link"
-            accessory="chevron"
+            trailing={<Image source={externalIcon} style={styles.external} />}
             onPress={() => {
               void Linking.openURL(`${server}/${path}`).catch(failed);
             }}
           />
         ))}
       </GroupCard>
-    </>
+    </View>
   );
 }
 
 function buildStyles(color: Palette) {
   return StyleSheet.create({
+    // 카드는 폭 전체로 서고 가로 여백은 이 장이 진다. 묶음 사이는 설정 본 페이지와 같다.
+    page: { gap: space.lg, paddingHorizontal: SAFE_GUTTER },
+    apply: { padding: space.lg, paddingTop: space.sm },
+    external: { width: 16, height: 16, tintColor: color.textMuted },
+    server: { width: 20, height: 20, tintColor: color.textMuted },
     mark: {
       width: MARK,
       height: MARK,
