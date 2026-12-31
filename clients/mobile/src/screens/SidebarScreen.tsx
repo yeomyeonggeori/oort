@@ -1912,7 +1912,7 @@ export function WorkingCard({
         : palette.agent;
   const pulse = card.live && card.state === 'working' && !reduceMotion;
   // 큰 글씨(`STACK_PILL_SCALE`부터)에서는 상태 낱말이 이름 아래 제 줄로 내려간다. 한 줄에 아바타·이름·태그·
-  // 낱말이 같이 서면, 새 낱말 「아직 받지 않았어요」(9음절)가 폭을 먹어 이름이 「달…」 한 글자로
+  // 낱말이 같이 서면, 새 낱말 「아직 못 봤어요」(9음절)가 폭을 먹어 이름이 「달…」 한 글자로
   // 잘린다(design-review #4285 r1 H1 — 「김…」 절단을 막으려 건 `BAR_CONTROL_MAX_SCALE` 상한이 못 지킨 폭).
   const {fontScale} = useWindowDimensions();
   const stackLive = fontScale >= STACK_PILL_SCALE;

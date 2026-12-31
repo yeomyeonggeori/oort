@@ -27,7 +27,7 @@ import { openWorkPanel } from "./workLogStore";
 // 에이전트를 부른 메시지 아래 **예외 줄** (#4619 D, #4577 권장 D). 에이전트 DM과 스레드 패널에 선다: 채널과 그룹 대화에서는
 // 부른 글 아래 한 장(`RequestCards`, #8075)이 같은 판정으로 이 말을 한다.
 //
-//   ! grok: 아직 받지 않았어요 · 다음 확인 때 가져가요(보통 15분 안)     [다시 깨우기] [취소]
+//   ! grok: 아직 못 봤어요 · 다음 확인 때 가져가요(보통 15분 안)     [다시 깨우기] [취소]
 //   ! grok: 깨우는 신호가 닿지 않음                                      [다시 깨우기] [취소]
 //   ! grok: 실패 · 에이전트가 오류로 끝냈어요
 //
@@ -35,7 +35,7 @@ import { openWorkPanel } from "./workLogStore";
 // 실시간 상태는 입력창 레일(`ActivityRail`)이, 부른 일이 어디까지 갔나는 메시지 머리의 칩
 // (`TriggerChip`)이 말한다. 계속 떠 있는 긴 상태 문장 행이 대화를 어수선하게 만들던 문제를 해소하기
 // 위한 변경이다. 이 줄은 **누가 부른 요청이든** 선다(planner 결정 2): 칩이 남의
-// 메시지에도 서는데 칩의 「실패」·「아직 받지 않았어요」를 풀어 줄 줄이 내 메시지에만 있으면 안 된다.
+// 메시지에도 서는데 칩의 「실패」·「아직 못 봤어요」를 풀어 줄 줄이 내 메시지에만 있으면 안 된다.
 //
 // **문장은 모두에게, 행동 단추는 요청자와 워크스페이스 owner/admin에게만** 선다(design-review r1 M2). 서버는 그 채널의
 // 멤버 누구든 취소를 받지만 그것은 바닥이지 천장이 아니다: 남이 부른 요청마다 멤버 수만큼의 화면에 같은 단추 셋이 서면
@@ -45,9 +45,9 @@ import { openWorkPanel } from "./workLogStore";
 // 취소를 확정하면 run이 취소로 넘어가 줄은 사라지지만 **취소 영수증은 남는다**: 줄과 함께 결과 문장(`role="status"`)과 캐럿이
 // 사라지면 키보드·보조기술 사용자가 확인을 받지 못한다(design-review r1 M9, #3854 H-1과 같은 종류).
 //
-// 이 줄은 **사람이 움직여야 할 수 있는 상태**에만 선다: 아직 받지 않았어요(유예 뒤), 깨우는 신호가 닿지
+// 이 줄은 **사람이 움직여야 할 수 있는 상태**에만 선다: 아직 못 봤어요(유예 뒤), 깨우는 신호가 닿지
 // 않음, 실패, 시간 초과. 판정과 낱말은 코어 `runException`이 정하고 폰이 같은 모델을 쓴다. 줄은 서고 나면
-// 가만히 있다(경과를 말하지 않으므로 시계가 없다): 「받음」이 「아직 받지 않았어요」로 넘어가는 유예 마감에
+// 가만히 있다(경과를 말하지 않으므로 시계가 없다): 「받음」이 「아직 못 봤어요」로 넘어가는 유예 마감에
 // **한 번만** 다시 그린다.
 //
 // 행동은 기존 것을 그대로 쓴다. 새 길을 만들지 않았다:
@@ -184,7 +184,7 @@ function ExceptionLine({
   const name = agentLabel(memberNameParts(directory, run.agentMemberId, unknownAgentName(formatMessage)));
   const tookMs = alone && !exception.open && run.finishedAtMs !== undefined ? Math.max(0, run.finishedAtMs - (run.startedAtMs ?? run.createdAtMs)) : null;
   const text = `${runExceptionText(name, exception)}${tookMs === null ? "" : ` · ${runReportDurationText(tookMs, formatMessage)}`}`;
-  // 사람 몫의 색은 하나다(`--warn`): 아직 받지 않았어요·깨우는 신호가 닿지 않음·시간 초과는 신호 없음이지
+  // 사람 몫의 색은 하나다(`--warn`): 아직 못 봤어요·깨우는 신호가 닿지 않음·시간 초과는 신호 없음이지
   // 오류가 아니다(ADR-0132: 부재를 오류로 올리지 않는다). 서버가 실패로 끝낸 것만 `--danger`다.
   const iconTone = exception.kind === "failed" ? "text-danger" : "text-warn";
   // 모양도 같은 이유로 갈린다: 칩의 실패는 가위표라 줄도 같은 가위표다(주의 느낌표와 색으로만 갈리지 않는다, design-review r1 M7).

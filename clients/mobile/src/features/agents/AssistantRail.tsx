@@ -117,17 +117,16 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
     <AssistantMotion key={agent.runId} brand={brand} mood={mood} size={size} fallback={face} onDone={finish} /> :
     visible && !open && cometto && agent.active ?
       <ComettoSpot key={agent.runId} turn={done ? null : agent} was={agent} face={face} place="talk" live room={size} size={size} onOver={finish} /> : face;
-  // 1:1의 이름표는 상태를 말한다. 여기에는 실제 단계 또는 한 일을 여는 길만 둔다.
-  const what = direct ? (stage && stage !== agent.word ? stage : t('timeline.agentRail.viewWork')) :
-    agent.unseen ?? [rail?.leadLabel, stage || agent.word].join(' · ');
+  // 확정한 장면 그대로 1:1에서도 누가 무엇을 하는지 말한다(#8092 A). 이름 알약의 낱말과 같은 모형에서 나온다.
+  const what = agent.unseen ?? [rail?.leadLabel, stage || agent.word].join(' · ');
   const line = rail?.extra ? what + ' +' + rail.extra : what;
   return (
     <View ref={anchor} collapsable={false} style={[styles.rail, {minHeight: railHeight(fontScale)}]} testID="assistant-rail">
-      {done ? picture : <LiftedPressable accessibilityRole="button" accessibilityLabel={what === t('timeline.agentRail.viewWork') ? line : t('timeline.agentRail.open', {label: line})}
+      {done ? picture : <LiftedPressable accessibilityRole="button" accessibilityLabel={t('timeline.agentRail.open', {label: line})}
         accessibilityState={{expanded: !!open}} testID="assistant-open" onPress={() => show(agent.runId ?? agent.key)}
         style={({pressed}) => [styles.trigger, pressed && styles.pressed]}>
         {picture}
-        <Text style={styles.label} numberOfLines={agent.unseen && !direct ? 2 : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
+        <Text style={styles.label} numberOfLines={agent.unseen ? 2 : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
         {agent.active && <RespondingDots paused={!visible || !!open} />}
       </LiftedPressable>}
       {visible && agent.unseen && <RecallAssistant key={agent.key} agentId={agent.memberId} directory={directory} />}

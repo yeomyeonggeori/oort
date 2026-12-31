@@ -1276,11 +1276,11 @@ describe('답이 오지 않을 때 (확정 시안 ask-other 「연결이 끊기�
     expect(screen.queryByText(/꺼져/, HIDDEN)).toBeNull();
   });
 
-  it('5분 넘게 아무도 가져가지 않으면 「아직 받지 않았어요」이고, 까닭은 서버가 아는 때에만 붙는다', async () => {
+  it('5분 넘게 아무도 가져가지 않으면 「아직 못 봤어요」이고, 까닭은 서버가 아는 때에만 붙는다', async () => {
     world.liveness = 'unresponsive';
     await askHermes('요즘 포장은 어떤지 알아봐 줘');
     await turnOf(HELPER, DM2, {state: 'queued', server: facts({phase: 'queued', aheadTotal: 0, queuedAtMs: Date.now() - 5 * 60_000 - 1})});
-    await waitFor(() => expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('아직 받지 않았어요연결이 꺼져 있을 수 있어요'));
+    await waitFor(() => expect(screen.getByTestId('quick-ask-waiting')).toHaveTextContent('아직 못 봤어요연결이 꺼져 있을 수 있어요'));
     expect(screen.queryByTestId('quick-ask-working', HIDDEN)).toBeNull();
   });
 

@@ -100,7 +100,7 @@ it('덮이거나 앱이 뒤에 가면 재생기를 내리고, 정지 얼굴은 �
   view.rerender(<Example signal={turn(false, '사진 고르는 중')} product="claude" direct />);
   expect(screen.queryByTestId('assistant-motion', HIDDEN)).toBeNull();
   expect(screen.getAllByTestId(/^responding-dot-/, HIDDEN)).toHaveLength(3);
-  expect(screen.getByText('사진 고르는 중')).toBeTruthy();
+  expect(screen.getByText(/사진 고르는 중/)).toBeTruthy();
   expect(screen.queryByText(/일하는 중/)).toBeNull();
 });
 

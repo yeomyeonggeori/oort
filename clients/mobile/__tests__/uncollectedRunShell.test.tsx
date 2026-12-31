@@ -246,12 +246,12 @@ afterEach(() => {
   Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
 });
 
-describe('홈 카드: 아직 받지 않았어요', () => {
+describe('홈 카드: 아직 못 봤어요', () => {
   it('5시간 넘게 가져가지 않은 요청: 낱말·경고 문구·경과 시간·이유·취소가 한 장에 선다', async () => {
     await mountHome({liveness: {[BOT_ID]: 'woken_not_collected'}});
     act(() => markAgentWorking(waiting()));
     await waitFor(() =>
-      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 받지 않았어요'),
+      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 못 봤어요'),
     );
     // 생존 판정은 읽는 데 한 박자 걸린다: 근거 줄 맨 앞이 그것으로 채워진다.
     await waitFor(() =>
@@ -276,7 +276,7 @@ describe('홈 카드: 아직 받지 않았어요', () => {
     await mountHome();
     act(() => markAgentWorking(waiting()));
     await waitFor(() =>
-      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 받지 않았어요'),
+      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 못 봤어요'),
     );
     expect(screen.getByTestId('home-working-line')).toHaveTextContent('#general · 17시간째 기다려요');
     expect(screen.queryByTestId('home-working-reason')).toBeNull();
@@ -643,7 +643,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     expect(arm).toHaveTextContent('그만하기');
     expect(arm.props.accessibilityLabel).toBe('그만하기, 확인 필요');
     expect(screen.getByTestId('assistant-text')).toHaveTextContent(/일하는 중/);
-    expect(screen.getByTestId('assistant-text')).not.toHaveTextContent(/아직 받지 않았어요/);
+    expect(screen.getByTestId('assistant-text')).not.toHaveTextContent(/아직 못 봤어요/);
   });
 
   it('작은 창에서 취소를 확정하면 같은 취소 호출이 나간다', async () => {
@@ -700,7 +700,7 @@ describe('design-review r1 수리: 큰 글씨 머리·낭독·run을 넘는 상�
     await waitFor(() => expect(screen.getByTestId('home-working-live-stack')).toBeTruthy());
     expect(
       within(screen.getByTestId('home-working-live-stack')).getByTestId('home-working-state'),
-    ).toHaveTextContent('아직 받지 않았어요');
+    ).toHaveTextContent('아직 못 봤어요');
     // 머리 줄에 한 번 더 그리지 않는다.
     expect(screen.getAllByTestId('home-working-state')).toHaveLength(1);
   });
@@ -829,7 +829,7 @@ describe('design-review r1 수리: 큰 글씨 머리·낭독·run을 넘는 상�
     );
     expect(screen.queryByTestId(ARM)).toBeNull();
 
-    // 서버가 앞 run을 취소로 끝내서 알린다: 카드는 다음 요청(아직 받지 않았어요)으로 이어진다.
+    // 서버가 앞 run을 취소로 끝내서 알린다: 카드는 다음 요청(아직 못 봤어요)으로 이어진다.
     act(() => {
       resetAgentWorking();
       markAgentWorking(waiting({runId: RUN2}, 16 * HOUR));

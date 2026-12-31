@@ -129,11 +129,11 @@ describe('부름 하나의 까닭', () => {
   };
 
   it('홈 카드와 바로 시키기가 서버가 준 까닭을 말하고, 오지 않으면 아무 까닭도 없다', () => {
-    expect(card({waitingReason: 'earlier_work'})).toMatchObject({liveText: '아직 받지 않았어요', reason: '앞의 일을 하고 있을 수 있어요'});
+    expect(card({waitingReason: 'earlier_work'})).toMatchObject({liveText: '아직 못 봤어요', reason: '앞의 일을 하고 있을 수 있어요'});
     expect(card({})?.reason).toBeNull();
     expect(card({}, wire())?.reason).toBe('연결이 꺼져 있을 수 있어요');
     const late = (over: Partial<AskTurns>) => askSay(ko, {phase: 'late', stopped: null, liveness: wire({state: 'quiet'}), ...over} as AskTurns);
-    expect(late({waitingReason: 'asking'})).toMatchObject({text: '아직 받지 않았어요', sub: '묻고 있을 수 있어요'});
+    expect(late({waitingReason: 'asking'})).toMatchObject({text: '아직 못 봤어요', sub: '묻고 있을 수 있어요'});
     expect(late({})?.sub).toBeNull();
     expect(late({liveness: wire()})?.sub).toBe('연결이 꺼져 있을 수 있어요');
   });

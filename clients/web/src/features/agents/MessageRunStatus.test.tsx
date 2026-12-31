@@ -47,7 +47,7 @@ vi.mock("./WakeAgentButton", async () => {
 
 // =============================================================================
 // 보낸 메시지 아래 **예외 줄** (#4619 D). 평소의 진행은 줄을 세우지 않는다(레일과 칩이 말한다). 줄이 서는 것은
-// 아직 받지 않았어요(유예 뒤)·깨우는 신호가 닿지 않음·실패·시간 초과뿐이고, 행동은 기존 것(다시 깨우기·취소·
+// 아직 못 봤어요(유예 뒤)·깨우는 신호가 닿지 않음·실패·시간 초과뿐이고, 행동은 기존 것(다시 깨우기·취소·
 // 에이전트 설정)이며, 줄은 가만히 있다가 유예 마감에 **한 번만** 다시 그려진다.
 // =============================================================================
 
@@ -247,7 +247,7 @@ describe("예외 줄이 서는 때", () => {
     expect(api.fetchAgentLiveness).not.toHaveBeenCalled();
   });
 
-  it("아직 받지 않았어요(유예 뒤): 낱말, 서버 판정에 근거가 있을 때만 이유, 행동 셋", async () => {
+  it("아직 못 봤어요(유예 뒤): 낱말, 서버 판정에 근거가 있을 때만 이유, 행동 셋", async () => {
     api.fetchAgentLiveness.mockResolvedValue(liveness("woken_not_collected"));
     const now = Date.now();
     mount([run(now)], { openProfile: () => undefined });
@@ -390,7 +390,7 @@ describe("깨우는 신호가 닿지 않음 — 4번째 예외 (#4619 planner �
     expect(api.fetchAgentRunEvents).not.toHaveBeenCalled();
   });
 
-  it("유예를 넘으면 같은 run은 「아직 받지 않았어요」가 되고 신호 실패는 이유로 남는다", async () => {
+  it("유예를 넘으면 같은 run은 「아직 못 봤어요」가 되고 신호 실패는 이유로 남는다", async () => {
     const now = Date.now();
     api.fetchAgentRunEvents.mockResolvedValue(rung("leading_failed", now - 9 * MIN));
     mount([run(now)]);

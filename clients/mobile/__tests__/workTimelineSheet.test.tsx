@@ -600,7 +600,7 @@ describe('작업 타임라인 시트: 초 시계가 없다', () => {
     expect(fastIntervals(interval)).toEqual([]);
   });
 
-  it('아무도 가져가지 않은 요청은 유예 마감에 낱말이 「아직 받지 않았어요」로 바뀐다 — 그때 한 번 다시 그린다', async () => {
+  it('아무도 가져가지 않은 요청은 유예 마감에 낱말이 「아직 못 봤어요」로 바뀐다 — 그때 한 번 다시 그린다', async () => {
     const interval = jest.spyOn(global, 'setInterval');
     mockFetchEvents.mockResolvedValue(ledger([queued()], ANSWERED));
     const t = Date.now();

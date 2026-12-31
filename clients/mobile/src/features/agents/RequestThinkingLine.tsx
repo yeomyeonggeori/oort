@@ -322,7 +322,8 @@ function ThinkingBody({
   const lastStage = rows.filter(row => row.kind === 'stage').at(-1);
   const isDone = state === 'done';
   if (hushed || (finished && isDone && !chip)) return null;
-  if (finished && !chip) return <Text style={styles.meta}>{phaseWord}</Text>;
+  // 실패와 시간 초과는 글 옆의 칩이 이미 말한다. 같은 낱말을 아래에 한 번 더 세우지 않는다(#8092).
+  if (finished && !chip) return progress.phase === 'failed' || progress.phase === 'timed_out' ? null : <Text style={styles.meta}>{phaseWord}</Text>;
   return (
     <View>
       <LiftedPressable ref={anchor}

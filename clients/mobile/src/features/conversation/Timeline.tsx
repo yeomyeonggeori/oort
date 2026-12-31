@@ -132,6 +132,7 @@ import {useEndedRuns} from '../agents/endedRuns';
 import {useChannelRuns} from '../agents/agentRunProgressStore';
 import {runsByTriggerMessage} from '@momo/core/features/agents/runStatusLine';
 import {nextUncollectedDeadlineMs} from '@momo/core/features/agents/runException';
+import {isOpenRunPhase} from '@momo/core/features/agents/runPhase';
 import {triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import type {RunWithBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
@@ -3614,7 +3615,7 @@ function TimelineInner({
   // 하는 일을 맨 아래의 줄이 말하는 목록인가(#8126): 1:1이 아닌 모든 대화다. 스레드 화면에는 그 줄이 없다.
   const saysBelow = threadRootId === undefined && workBelow == null;
   const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, saysBelow);
-  // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 받지 않았어요」로 바뀌어야 한다 — `nowMs`는
+  // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 못 봤어요」로 바뀌어야 한다 — `nowMs`는
   // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
   // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).
   const [graceTick, setGraceTick] = useState(0);
@@ -3627,7 +3628,10 @@ function TimelineInner({
     for (const [messageId, runs] of runsByMessage) {
       // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
       // 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126). 답이 대화에 바로 서는 곳에서는 승인도 대화의 카드가 말한다(#8097). 채널의 승인은 칩이 말한다.
-      const unsaid = (requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs).filter(run => {
+      // 바깥 비서의 일도 같다(#8092): 글 아래 줄이 「부르는 중」을 말하는 동안 글 옆에 한 번 더 세우지 않는다.
+      const lineSays = (run: AgentRunProgress) => run.ours !== undefined ||
+        (isOpenRunPhase(run.phase) && quietOf({...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot) === undefined);
+      const unsaid = (requestThoughts && runs[0] && lineSays(runs[0]) ? runs.slice(1) : runs).filter(run => {
         if (dockedRuns?.has(run.id.toLowerCase()) &&
           (run.phase === 'queued' || chipRepeats(run, requests.runs, [{memberId: run.agentMemberId}]))) return false;
         const known = {...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot;

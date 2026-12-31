@@ -804,7 +804,7 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     const shown = await openHome(state);
     await answered();
     toPane('rooms');
-    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 아직 받지 않았어요'));
+    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 아직 못 봤어요'));
     return shown;
   }
 

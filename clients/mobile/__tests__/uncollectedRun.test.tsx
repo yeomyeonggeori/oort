@@ -231,15 +231,15 @@ describe('홈 카드: 누가 기다리는 일만 싣는다 (#4285)', () => {
 });
 
 describe('홈 카드: 아무도 가져가지 않은 채 5분을 넘은 사람 요청', () => {
-  it('낱말은 「아직 받지 않았어요」, 근거 줄은 서버의 생존 경고가 앞이고 경과 시간이 뒤다', () => {
+  it('낱말은 「아직 못 봤어요」, 근거 줄은 서버의 생존 경고가 앞이고 경과 시간이 뒤다', () => {
     const model = card(mapOf(signalOf({queuePosition: 1, aheadTotal: 0})), {
       liveness: liveness('woken_not_collected'),
     });
     expect(model?.uncollected).toBe(true);
-    expect(model?.liveText).toBe('아직 받지 않았어요');
+    expect(model?.liveText).toBe('아직 못 봤어요');
     expect(model?.detail).toBe('깨웠지만 아직 안 가져감 · 17시간째 기다려요');
     expect(model?.reason).toBe('연결이 꺼져 있을 수 있어요');
-    expect(model?.accessibilityLabel).toContain('아직 받지 않았어요');
+    expect(model?.accessibilityLabel).toContain('아직 못 봤어요');
     expect(model?.accessibilityLabel).toContain('연결이 꺼져 있을 수 있어요');
     expect(model?.accessibilityLabel).not.toContain('대기 중');
     expect(model?.runId).toBe(RUN);
@@ -249,7 +249,7 @@ describe('홈 카드: 아무도 가져가지 않은 채 5분을 넘은 사람 �
   it('호스티드가 아닌 에이전트(null)나 아직 읽는 중(undefined)이면 경고 문구도 이유도 지어내지 않는다', () => {
     for (const unknown of [null, undefined]) {
       const model = card(mapOf(signalOf({queuePosition: 1})), {liveness: unknown});
-      expect(model?.liveText).toBe('아직 받지 않았어요');
+      expect(model?.liveText).toBe('아직 못 봤어요');
       expect(model?.detail).toBe('17시간째 기다려요');
       expect(model?.reason).toBeNull();
     }
@@ -324,7 +324,7 @@ describe('끊긴 레일의 카드', () => {
     expect(offline?.reason).toBeNull();
     expect(offline?.accessibilityLabel).not.toContain('연결이 꺼져 있을 수 있어요');
     // 낱말과 근거 줄은 마지막으로 확인된 사실 그대로 남는다.
-    expect(offline?.liveText).toBe('아직 받지 않았어요');
+    expect(offline?.liveText).toBe('아직 못 봤어요');
     expect(offline?.detail).toBe('깨웠지만 아직 안 가져감 · 17시간째 기다려요');
   });
 });
@@ -414,7 +414,7 @@ describe('입력창 레일 (#4620)', () => {
 
   it('3분 넘게 가져가지 않은 요청은 아직 못 봤다고 한다', () => {
     rail([signalOf({queuePosition: 1})]);
-    // 줄도 빈 칸도 없다. 「아직 받지 않았어요」를 레일과 예외 줄이 다르게 말하는 순간이 없다.
+    // 줄도 빈 칸도 없다. 「아직 못 봤어요」를 레일과 예외 줄이 다르게 말하는 순간이 없다.
     expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/아직 못 봤어요/);
   });
 

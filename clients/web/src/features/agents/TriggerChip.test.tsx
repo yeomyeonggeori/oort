@@ -119,7 +119,7 @@ describe("칩의 그림", () => {
   const chipOf = (extra: Partial<AgentRunProgress>, at = now) =>
     triggerChip([run(now, extra)], nameFor, at, { formatMessage: koreanFormatMessage })!;
 
-  it("낱말과 표지: 점(작업 중) · 느낌표(아직 받지 않았어요) · 시계(시간 초과·신호 소실) · 가위표(실패) · 표지 없음(부르는 중·가져감·승인 필요)", () => {
+  it("낱말과 표지: 점(작업 중) · 느낌표(아직 못 봤어요) · 시계(시간 초과·신호 소실) · 가위표(실패) · 표지 없음(부르는 중·가져감·승인 필요)", () => {
     const cases: [Partial<AgentRunProgress>, number, string, "dot" | "alert" | "clock" | "cross" | "none"][] = [
       [{}, now, "부르는 중", "none"],
       [{ phase: "claimed", leaseState: "live" }, now, "가져감", "none"],
@@ -138,7 +138,7 @@ describe("칩의 그림", () => {
       expect(visible?.querySelectorAll("svg").length, `${word} 표지`).toBe(
         mark === "alert" || mark === "clock" || mark === "cross" ? 1 : 0
       );
-      // 아직 받지 않았어요(주의)와 실패(오류)는 같은 모양이 아니다: 색을 못 보는 사람에게 둘이 같은 말이 되지 않게.
+      // 아직 못 봤어요(주의)와 실패(오류)는 같은 모양이 아니다: 색을 못 보는 사람에게 둘이 같은 말이 되지 않게.
       if (mark === "alert") expect(visible?.querySelector("svg")?.getAttribute("class")).toContain("circle-alert");
       if (mark === "clock") expect(visible?.querySelector("svg")?.getAttribute("class")).toContain("lucide-clock");
       if (mark === "cross") expect(visible?.querySelector("svg")?.getAttribute("class")).toContain("circle-x");
@@ -266,7 +266,7 @@ describe("메시지가 일으킨 run → 칩", () => {
     expect(q(working, "trigger-chip")?.getAttribute("data-kind")).toBe("working");
   });
 
-  it("「부르는 중」은 유예 마감에 한 번 다시 그려져 「아직 받지 않았어요」가 된다 — 매초 도는 시계 없이", () => {
+  it("「부르는 중」은 유예 마감에 한 번 다시 그려져 「아직 못 봤어요」가 된다 — 매초 도는 시계 없이", () => {
     const waiting = run(now, { createdAtMs: now - (UNCOLLECTED_AFTER_MS - 5 * SEC) });
     const el = render(createElement(MessageTriggerChip, { runs: [waiting], directory }));
     expect(q(el, "trigger-chip-word")?.textContent).toBe("부르는 중");
@@ -297,7 +297,7 @@ describe("스레드 요약 줄의 「작업 중」 칩 (E)", () => {
     unmount();
   });
 
-  it("부르는 중·승인 필요·성공·실패·아직 받지 않았어요에는 서지 않는다(그 말은 머리 줄의 칩이 한다)", () => {
+  it("부르는 중·승인 필요·성공·실패·아직 못 봤어요에는 서지 않는다(그 말은 머리 줄의 칩이 한다)", () => {
     for (const extra of [
       {},
       { phase: "awaiting_approval", status: "awaiting_approval" },
@@ -308,7 +308,7 @@ describe("스레드 요약 줄의 「작업 중」 칩 (E)", () => {
       expect(el.childElementCount, JSON.stringify(extra)).toBe(0);
       unmount();
     }
-    // 유예를 넘은 대기(아직 받지 않았어요)도 이 줄의 말이 아니다.
+    // 유예를 넘은 대기(아직 못 봤어요)도 이 줄의 말이 아니다.
     const stuck = render(
       createElement(ThreadWorkChip, {
         runs: [run(now, { createdAtMs: now - 10 * MIN })],

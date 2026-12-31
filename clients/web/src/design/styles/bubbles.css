@@ -76,7 +76,7 @@
 .bubble-row[data-bubble-side="mine"] [data-row-body] > [data-testid="request-thought-slot"] {
   justify-content: flex-end;
 }
-/* 1:1의 예외 줄(실패 · 아직 받지 않았어요, #8126)도 내 글과 같은 오른쪽 끝에 선다. */
+/* 1:1의 예외 줄(실패 · 아직 못 봤어요, #8126)도 내 글과 같은 오른쪽 끝에 선다. */
 .bubble-row[data-bubble-side="mine"] [data-testid="message-run-status-slot"] > [data-testid="run-exception"] {
   align-self: flex-end;
   justify-content: flex-end;

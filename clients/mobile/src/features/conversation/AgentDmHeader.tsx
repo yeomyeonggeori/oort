@@ -219,7 +219,7 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
   const cell = tight ? 38 : status ? 60 : 48;
   const indent = compact ? cell + space.xs : tight ? space.sm : space.lg;
   const end = inline ? space.xs : compact ? space.md : space.lg;
-  const words = Math.max(estimateTextWidth(title, NAME, scale) + (expandable ? space.lg : 0), estimateTextWidth(status, font.label, scale) + (unseen ? 8 + space.xs + 2 * space.sm : 0));
+  const words = Math.max(estimateTextWidth(title, NAME, scale) + (expandable ? space.lg : 0), estimateTextWidth(status, font.label, scale) + (unseen ? 8 + space.xs : 0));
   const pill = open ? Math.min(room, Math.max(CARD, words + indent + end)) :
     Math.min(room, Math.max(CELL, Math.ceil(words + indent + end + actionWidth + (inline ? space.xs : 0))));
   // The open card hangs below the bar controls, so it may reach past the free interval and stay under the name.
@@ -327,7 +327,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   name: {fontSize: font.body, lineHeight: 18, color: color.text, fontWeight: '700', letterSpacing: CONV.titleTracking, flexShrink: 1},
   arrow: {width: ARROW, height: ARROW, tintColor: color.textMuted},
   up: {transform: [{rotate: '180deg'}]},
-  unseen: {flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: ds2Radius.pill, backgroundColor: color.surfaceMuted, paddingHorizontal: space.sm, maxWidth: '100%'},
+  // 이름표가 이미 알약이다: 안에 칩을 또 두지 않고 고리와 글만 세운다.
+  unseen: {flexDirection: 'row', alignItems: 'center', gap: space.xs, maxWidth: '100%'},
   ring: {width: 8, height: 8, borderWidth: 1, borderColor: color.textMuted, borderRadius: ds2Radius.pill},
   danger: {color: color.dangerText},
   status: {fontSize: font.label, lineHeight: 16, fontWeight: '600', color: color.textMuted, maxWidth: '100%'},

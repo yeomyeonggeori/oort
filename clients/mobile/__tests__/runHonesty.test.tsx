@@ -153,9 +153,9 @@ describe('홈 카드: 서버가 말한 단계 그대로', () => {
 
     const model = card(signal);
     expect(model).not.toBeNull();
-    // 5분을 넘긴 사람 요청이라 낱말이 「앞에 1건」이 아니라 「아직 받지 않았어요」다(#4285). 앞에 남은 수는 근거 줄이
+    // 5분을 넘긴 사람 요청이라 낱말이 「앞에 1건」이 아니라 「아직 못 봤어요」다(#4285). 앞에 남은 수는 근거 줄이
     // 이어 말한다.
-    expect(model?.liveText).toBe('아직 받지 않았어요');
+    expect(model?.liveText).toBe('아직 못 봤어요');
     expect(model?.detail).toBe('11분째 기다려요 · 앞에 1건');
     expect(model?.state).toBe('queued');
     expect(model?.accessibilityLabel).not.toMatch(/작업 중|신호 소실|끊/);
@@ -233,7 +233,7 @@ describe('홈 카드 본문', () => {
 
 describe('입력창 레일 (#4620)', () => {
   it('대기 run은 「부르는 중」이라 하고 「작업 중」이라 하지 않는다 — 분 단위 근거는 시트에서만, 줄에는 숫자가 없다', () => {
-    // 5분이 안 된 요청이다: 5분을 넘으면 레일에서 빠지고 메시지 아래 예외 줄이 「아직 받지 않았어요」를 말한다(#4285, #4620).
+    // 5분이 안 된 요청이다: 5분을 넘으면 레일에서 빠지고 메시지 아래 예외 줄이 「아직 못 봤어요」를 말한다(#4285, #4620).
     const now = Date.now();
     render(
       <TurnsActivityRail
