@@ -58,5 +58,12 @@
   "inbox.approval.receiptExpired": "此請求在決定前已過期，並記錄為已過期。",
   "inbox.approval.receiptCancelled": "此請求已被取消。",
   "inbox.approval.alreadyApproved": "此請求已記錄為核准。",
-  "inbox.approval.alreadyRejected": "此請求已記錄為拒絕。"
+  "inbox.approval.alreadyRejected": "此請求已記錄為拒絕。",
+  "inbox.keyExpiry.team": "團隊 AI",
+  "inbox.keyExpiry.soon": "{company} 金鑰將於 {days, number} 天後到期",
+  "inbox.keyExpiry.today": "{company} 金鑰今天到期",
+  "inbox.keyExpiry.expired": "{company} 金鑰已到期",
+  "inbox.keyExpiry.many": "{count, number} 個團隊 AI 金鑰即將到期",
+  "inbox.keyExpiry.manyExpired": "{count, number} 個團隊 AI 金鑰已到期",
+  "inbox.keyExpiry.mixed": "團隊 AI 金鑰中有 {expired, number} 個已到期，{soon, number} 個即將到期"
 }

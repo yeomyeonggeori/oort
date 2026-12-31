@@ -1,3 +1,5 @@
+import {useQuery} from '@tanstack/react-query';
+import {expiryChainQuery, expiryLinkQuery, keyExpiryTitle} from '@momo/core/features/inbox/keyExpiry';
 import {decidableApprovalIds} from '@momo/core/features/approvals/canDecide';
 import {unreadAgentArrivalIds} from '@momo/core/features/hostedAgents/inviteNotices';
 import {needsMe, waitingNoticeIds, waitingSignalIds, type NeedsMe} from '@momo/core/features/inbox/needsMe';
@@ -9,6 +11,7 @@ import {composedUnreadCount} from '@momo/core/features/readState/model';
 import type {ReadState} from '@momo/core/lib/api';
 import {useMemo} from 'react';
 
+import {useLocaleService} from '../../i18n/useLocaleService';
 import {MINUTE_MS, useNow} from '../../lib/useNow';
 import {useSession} from '../../session/useSession';
 import {useAgentArrivals} from '../hostedAgents/useInviteNotices';
@@ -55,6 +58,7 @@ export function needsMeFrom(sources: {
   /** 인박스의 「처리할 일」에 서는 신호와 팀 기억 알림. 줄과 같은 판정으로 고른 id다(#8126). */
   signalIds?: readonly string[];
   noticeIds?: readonly string[];
+  keyExpiryTitle?: string | null;
 }): NeedsMe {
   return needsMe({
     decidableApprovalIds: [...decidableApprovalIds(sources.approvalItems), ...(sources.seatIds ?? [])],
@@ -66,6 +70,7 @@ export function needsMeFrom(sources: {
     openReports: sources.openReports,
     signalIds: sources.signalIds,
     noticeIds: sources.noticeIds,
+    keyExpiryTitle: sources.keyExpiryTitle,
   });
 }
 
@@ -89,7 +94,7 @@ interface PhoneNeedsMe extends NeedsMe {
 }
 
 /** 나에게 온 신호와 안 읽은 팀 기억 알림. 고르는 판정은 인박스의 줄과 같다. */
-function useWaitingIds(): {signalIds: readonly string[]; noticeIds: readonly string[]} {
+function useWaitingIds(hasChain: boolean) {
   const {member, workspaceId} = useSession();
   const {signals, notices} = useWorkConfirmations();
   const directoryQuery = useDirectory(workspaceId);
@@ -99,8 +104,8 @@ function useWaitingIds(): {signalIds: readonly string[]; noticeIds: readonly str
   const kind = member.kind === 'human' ? viewer?.kind : member.kind;
   const rosterReady = !directoryQuery.isPending && !directoryQuery.isError;
   const channelsReady = !channelsQuery.isPending && !channelsQuery.isError;
-  // 때가 차야 서는 신호(15분째 아무도 맡지 않음)는 줄처럼 분마다 다시 고른다. 신호가 없으면 돌지 않는 것과 같다.
-  const tick = useNow(signals.length > 0 ? MINUTE_MS : 24 * 60 * MINUTE_MS);
+  // 때가 차야 서는 신호(15분째 아무도 맡지 않음)는 줄처럼 분마다 다시 고른다. 키 만료 시각도 이 시계로만 갱신한다.
+  const tick = useNow(signals.length > 0 || hasChain ? MINUTE_MS : 24 * 60 * MINUTE_MS);
   const signalIds = useMemo(
     () =>
       waitingSignalIds(signals, {
@@ -116,12 +121,19 @@ function useWaitingIds(): {signalIds: readonly string[]; noticeIds: readonly str
     [signals, member.id, role, kind, rosterReady, directoryQuery.error, channelsQuery.data, channelsReady, tick],
   );
   const noticeIds = useMemo(() => waitingNoticeIds(notices, {provided: isSurfaceProvided('teamMemory'), rosterReady, role}), [notices, rosterReady, role]);
-  return {signalIds, noticeIds};
+  return {signalIds, noticeIds, tick};
 }
 
 export function usePhoneNeedsMe(): PhoneNeedsMe {
-  const {workspaceId} = useSession();
-  const {signalIds, noticeIds} = useWaitingIds();
+  const {workspaceId, member} = useSession();
+  const locale = useLocaleService();
+  const human = member.kind === 'human';
+  const link = useQuery(expiryLinkQuery(human));
+  const chain = useQuery(expiryChainQuery(human && link.isSuccess));
+  const {signalIds, noticeIds, tick} = useWaitingIds(chain.isSuccess);
+  const expiry = useMemo(() => human && link.isSuccess && chain.isSuccess
+    ? keyExpiryTitle(link.data, chain.data, Math.max(tick, Date.now()), locale)
+    : null, [human, link.isSuccess, link.data, chain.isSuccess, chain.data, tick, locale]);
   // 승인 원장이 없는 서버에서는 요청 자체를 만들지 않는다: 404를 0으로 세는 것은
   // 「결정할 것이 없다」를 지어내는 일이다. 인박스 「결정 대기」 탭과 같은 쿼리 키라
   // 두 자리가 한 번만 묻는다.
@@ -144,10 +156,11 @@ export function usePhoneNeedsMe(): PhoneNeedsMe {
         openReports: reports,
         signalIds,
         noticeIds,
+        keyExpiryTitle: expiry,
       }),
       homeUnread,
       reports,
     }),
-    [needsAction.items, confirmations, seats, arrivals, agentArrivals, unreadMentions, homeUnread, reports, signalIds, noticeIds],
+    [needsAction.items, confirmations, seats, arrivals, agentArrivals, unreadMentions, homeUnread, reports, signalIds, noticeIds, expiry],
   );
 }

@@ -2,7 +2,7 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -40,6 +40,9 @@ const server = {
   /** 읽음 POST의 답. */
   readStatus: 204,
   inviteStatus: 200,
+  linkStatus: 200,
+  chainStatus: 200,
+  expires: undefined as number | undefined,
   workspaceStatus: 200,
   lines: [] as Record<string, unknown>[],
   calls: [] as string[],
@@ -57,6 +60,11 @@ async function answer(input: unknown, init: RequestInit = {}): Promise<Response>
   const url = new URL(String(input), "http://oort.test");
   const path = url.pathname;
   server.calls.push(`${init.method ?? "GET"} ${path}`);
+  const key = { baseUrl: "https://openrouter.ai/api/v1", bearerLast4: "abcd", keyExpiresAtMs: server.expires };
+  if (path === "/v1/provider/link") return reply(key, server.linkStatus);
+  if (path === "/v1/provider/link/chain") return reply({ entries: [
+    { ...key, enabled: true, position: 0 }, { ...key, enabled: true, position: 1 },
+  ] }, server.chainStatus);
   if (path.endsWith("/read") && path.includes("agent-owner-notifications")) {
     if (server.readStatus !== 204) return reply({ error: { code: "x", message: "x" } }, server.readStatus);
     const held = server.notices.find((one) => path.includes(one.id));
@@ -131,7 +139,7 @@ const press = (id: string) => act(async () => { at(id)!.click(); });
 
 function Where() {
   const location = useLocation();
-  where = location.pathname + location.search;
+  where = location.pathname + location.search + location.hash;
   answerReuse = useAnswerInviteReuse();
   return null;
 }
@@ -167,7 +175,7 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
-  Object.assign(server, { enabled: true, role: "owner", notices: [], readStatus: 204, inviteStatus: 200, workspaceStatus: 200, lines: [], calls: [] });
+  Object.assign(server, { linkStatus: 200, chainStatus: 200, expires: undefined, enabled: true, role: "owner", notices: [], readStatus: 204, inviteStatus: 200, workspaceStatus: 200, lines: [], calls: [] });
   opened.length = 0;
   markAll.mockClear();
   vi.stubGlobal("fetch", vi.fn(answer));
@@ -176,6 +184,7 @@ afterEach(() => {
   act(() => root?.unmount());
   client.clear();
   host.remove();
+  focusManager.setFocused(undefined);
   vi.unstubAllGlobals();
 });
 
@@ -424,5 +433,62 @@ describe("화면 위 띠 「같은 초대가 한 번 더 쓰였어요」 (#8079)
     await until(() => noticeCalls().length > 0);
     await settle();
     expect(at("agent-invite-reuse-band")).toBeNull();
+  });
+});
+
+describe("설치 팀 키 만료 안내", () => {
+  const card = () => at("inbox-key-expiry");
+  const calls = () => server.calls.filter(call => call.includes("/provider/link"));
+  const resume = async () => {
+    act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await settle();
+  };
+
+  it("운영자의 두 키를 한 장으로 세고 팀 키로 간다. 교체 뒤에는 수도 내려간다", async () => {
+    server.role = "member";
+    server.expires = Date.now() + 86_400_000;
+    await mount();
+    await until(() => !!card() && count() === "1");
+    expect(card()?.textContent).toBe("팀 AI 키 2개가 곧 끝나요키 바꾸기");
+    expect(card()?.querySelectorAll("button")).toHaveLength(1);
+    expect(at("inbox-tab-task")?.textContent).toContain("1");
+    await press("inbox-tab-task");
+    expect(card()).toBeTruthy();
+    expect(calls()).toEqual(["GET /v1/provider/link", "GET /v1/provider/link/chain"]);
+    await act(async () => { card()!.querySelector("button")!.click(); });
+    expect(where).toBe("/ai/team-keys#ai-team-keys-card-title");
+    server.expires = undefined;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["settings", "provider-link"] });
+      await client.invalidateQueries({ queryKey: ["settings", "provider-link-chain"] });
+    });
+    await until(() => !card() && count() === null);
+    expect(calls()).toHaveLength(4);
+  });
+
+  it.each(["linkStatus", "chainStatus"] as const)("공간 주인도 %s 403이면 보지 못하고 돌아와도 거절된 요청을 반복하지 않는다", async field => {
+    server[field] = 403;
+    server.expires = 1;
+    await mount();
+    const path = field === "linkStatus" ? "/v1/provider/link" : "/v1/provider/link/chain";
+    await until(() => calls().includes("GET " + path));
+    await settle();
+    await resume();
+    expect(calls().filter(call => call === "GET " + path)).toHaveLength(1);
+    if (field === "linkStatus") expect(calls()).toHaveLength(1);
+    expect(card()).toBeNull();
+    expect(count()).toBeNull();
+  });
+
+  it("옛 서버는 조용하고 앱으로 돌아오면 다시 읽는다", async () => {
+    await mount();
+    await until(() => calls().length === 2);
+    expect(card()).toBeNull();
+    server.expires = 1;
+    await resume();
+    await until(() => !!card());
+    server.linkStatus = 403;
+    await resume();
+    await until(() => !card() && count() === null);
   });
 });

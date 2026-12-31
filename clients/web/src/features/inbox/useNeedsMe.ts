@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { expiryChainQuery, expiryLinkQuery, keyExpiryTitle } from "@momo/core/features/inbox/keyExpiry";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { useMemo, useSyncExternalStore } from "react";
 import type { AgentRunProgress } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
@@ -116,6 +119,7 @@ export function needsMeFrom(sources: {
   /** 인박스의 「처리할 일」에 서는 신호와 팀 기억 알림. 줄과 같은 판정으로 고른 id다. */
   signalIds?: readonly string[];
   noticeIds?: readonly string[];
+  keyExpiryTitle?: string | null;
   desktop: boolean;
 }): NeedsMe {
   return needsMe({
@@ -130,6 +134,7 @@ export function needsMeFrom(sources: {
     openReports: sources.openReports,
     signalIds: sources.signalIds,
     noticeIds: sources.noticeIds,
+    keyExpiryTitle: sources.keyExpiryTitle,
   });
 }
 
@@ -155,7 +160,14 @@ export function useNeedsMe(): NeedsMe {
   const viewer = memberFor(directory, session.member.id);
   const role = viewer?.role;
   const kind = session.member.kind === "human" ? viewer?.kind : session.member.kind;
-  const nowMs = useSignalClock(signals.length > 0);
+  const { context, formatMessage, formatDate } = useLocaleService();
+  const human = session.member.kind === "human";
+  const link = useQuery(expiryLinkQuery(human));
+  const chain = useQuery(expiryChainQuery(human && link.isSuccess));
+  const nowMs = useSignalClock(signals.length > 0 || chain.isSuccess);
+  const expiry = useMemo(() => human && link.isSuccess && chain.isSuccess
+    ? keyExpiryTitle(link.data, chain.data, Math.max(nowMs, Date.now()), { context, formatMessage, formatDate })
+    : null, [human, link.isSuccess, link.data, chain.isSuccess, chain.data, nowMs, context, formatMessage, formatDate]);
   const signalIds = useMemo(
     () =>
       waitingSignalIds(signals, {
@@ -186,9 +198,10 @@ export function useNeedsMe(): NeedsMe {
         openReports,
         signalIds,
         noticeIds,
+        keyExpiryTitle: expiry,
         desktop,
       }),
-    [needsAction.items, confirmations, seats, arrivals, paneEntries, unreadMentions, joined, openReports, signalIds, noticeIds, desktop]
+    [needsAction.items, confirmations, seats, arrivals, paneEntries, unreadMentions, joined, openReports, signalIds, noticeIds, expiry, desktop]
   );
 }
 

@@ -556,6 +556,15 @@ describe("옛 말 → 새 말 표", () => {
     expect(findLegacyTerms("민수 님 개인 구독 · 민수 님만 부를 수 있어요")).toEqual([]);
   });
 
+  it("여러 키의 만료 안내에서만 짧은 이름을 쓴다 (#8591)", () => {
+    const text = "팀 AI 키 2개가 곧 끝나요";
+    for (const key of ["many", "manyExpired", "mixed"]) {
+      expect(findLegacyTerms(text, `inbox.keyExpiry.${key}`)).toEqual([]);
+    }
+    expect(findLegacyTerms(text, "inbox.keyExpiry.soon").map(e => e.old)).toEqual(["팀 AI 키"]);
+    expect(findLegacyTerms(text, "aiHub.teamKeys.keyExpired").map(e => e.old)).toEqual(["팀 AI 키"]);
+  });
+
   it("「도우미」는 막고, 까닭을 단 사전 키 둘만 비켜 준다 (#8097)", () => {
     const text = "도우미가 답해요";
     const old = (key?: string) => findLegacyTerms(text, key).map((e) => e.old);

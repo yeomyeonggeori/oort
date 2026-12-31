@@ -1063,7 +1063,15 @@ export const LEGACY_TERM_MAP: readonly LegacyTermEntry[] = [
   { old: "과금", next: "비용", grepGate: true },
   { old: "사용량 소스", next: "비용", grepGate: true },
   { old: "팀 연결", next: "팀 API 키", grepGate: true },
-  { old: "팀 AI 키", next: "팀 API 키", grepGate: true },
+  {
+    old: "팀 AI 키",
+    next: "팀 API 키",
+    grepGate: true,
+    keep: [
+      { keys: "inbox.keyExpiry.many", why: "여러 키의 만료를 알리는 인박스 제목은 요청한 짧은 이름을 써요(#8591)" },
+      { keys: "inbox.keyExpiry.mixed", why: "만료된 키와 곧 끝나는 키를 함께 세는 제목도 같은 이름을 써요(#8591)" },
+    ],
+  },
   { old: "팀 기본", next: "기본 AI", grepGate: true },
   { old: "운영자 설정", next: "팀 API 키", grepGate: true },
   { old: "앱 명령", next: "기본 AI (기능 이름은 평문)", grepGate: true },

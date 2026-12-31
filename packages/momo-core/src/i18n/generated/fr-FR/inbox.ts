@@ -69,6 +69,155 @@ export const catalog: MessageCatalog = {
       "value": "Refus enregistré."
     }
   ],
+  "inbox.keyExpiry.expired": [
+    {
+      "type": 0,
+      "value": "La clé de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " a expiré"
+    }
+  ],
+  "inbox.keyExpiry.many": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " clés IA de l’équipe expirent bientôt"
+    }
+  ],
+  "inbox.keyExpiry.manyExpired": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " clés IA de l’équipe ont expiré"
+    }
+  ],
+  "inbox.keyExpiry.mixed": [
+    {
+      "type": 0,
+      "value": "Clés IA de l’équipe : "
+    },
+    {
+      "type": 6,
+      "value": "expired",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " expirée"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " expirées"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 2,
+      "value": "soon",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " à renouveler bientôt"
+    }
+  ],
+  "inbox.keyExpiry.soon": [
+    {
+      "type": 0,
+      "value": "La clé de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " expire dans "
+    },
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jour"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jours"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.keyExpiry.team": [
+    {
+      "type": 0,
+      "value": "l’IA de l’équipe"
+    }
+  ],
+  "inbox.keyExpiry.today": [
+    {
+      "type": 0,
+      "value": "La clé de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " expire aujourd’hui"
+    }
+  ],
   "inbox.renotify.metaLine": [
     {
       "type": 1,

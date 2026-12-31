@@ -630,6 +630,118 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "inbox.keyExpiry.expired": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " key has expired"
+    }
+  ],
+  "inbox.keyExpiry.many": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " team AI keys expire soon"
+    }
+  ],
+  "inbox.keyExpiry.manyExpired": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " team AI keys have expired"
+    }
+  ],
+  "inbox.keyExpiry.mixed": [
+    {
+      "type": 0,
+      "value": "Team AI keys: "
+    },
+    {
+      "type": 2,
+      "value": "expired",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " expired, "
+    },
+    {
+      "type": 2,
+      "value": "soon",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " expiring soon"
+    }
+  ],
+  "inbox.keyExpiry.soon": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " key expires in "
+    },
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " day"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " days"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.keyExpiry.team": [
+    {
+      "type": 0,
+      "value": "Team AI"
+    }
+  ],
+  "inbox.keyExpiry.today": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " key expires today"
+    }
+  ],
   "inbox.localPanes.title": [
     {
       "type": 0,

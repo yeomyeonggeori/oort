@@ -69,6 +69,159 @@ export const catalog: MessageCatalog = {
       "value": "Rechazo registrado."
     }
   ],
+  "inbox.keyExpiry.expired": [
+    {
+      "type": 0,
+      "value": "La clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " venció"
+    }
+  ],
+  "inbox.keyExpiry.many": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " claves de IA del equipo vencen pronto"
+    }
+  ],
+  "inbox.keyExpiry.manyExpired": [
+    {
+      "type": 0,
+      "value": "Vencieron "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " claves de IA del equipo"
+    }
+  ],
+  "inbox.keyExpiry.mixed": [
+    {
+      "type": 0,
+      "value": "Claves de IA del equipo: "
+    },
+    {
+      "type": 6,
+      "value": "expired",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vencida"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vencidas"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 2,
+      "value": "soon",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " por vencer"
+    }
+  ],
+  "inbox.keyExpiry.soon": [
+    {
+      "type": 0,
+      "value": "La clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " vence en "
+    },
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " día"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " días"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.keyExpiry.team": [
+    {
+      "type": 0,
+      "value": "IA del equipo"
+    }
+  ],
+  "inbox.keyExpiry.today": [
+    {
+      "type": 0,
+      "value": "La clave de "
+    },
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " vence hoy"
+    }
+  ],
   "inbox.renotify.metaLine": [
     {
       "type": 1,

@@ -9,7 +9,7 @@ import { projectSignalInboxItems, type ProjectSignalInboxOptions, type ServerInb
 // 같은 값을 읽는 단일 출처다. 화면마다 자기 합을 갖는 순간 레일은 3, 인박스는 4를
 // 말하기 시작한다(#2776 이전의 `useMentionCount`만 센 배지가 그 사고였다).
 //
-// 정의 (네 출처의 합, 각 출처 안에서 id로 중복 제거):
+// 정의 (각 출처 안에서 id로 중복 제거):
 //   ① 결정 대기: 내가 결정할 수 있는 대기 승인(승인 id로 센다)과 내가 확인할 차례인 업무(단계 id로 센다,
 //      #8202). 둘 다 「결정으로만 닫히는 일」이라 한 수(`approvals`)다.
 //   ② 응답 필요: 이 기기(데스크탑)의 로컬 칸 중 입력을 기다리는 칸. 칸 id로 센다.
@@ -22,7 +22,8 @@ import { projectSignalInboxItems, type ProjectSignalInboxOptions, type ServerInb
 //   ⑥ 처리함에 열려 있는 신고(ADR-0241 D11, 관리자와 소유자만). 서버가 나에게 보이는 것만 센 수를 그대로 쓴다. ⑤처럼 합에만 든다.
 //   ⑦ 나에게 온 신호와 아직 안 읽은 팀 기억 알림(#8126). 인박스의 「처리할 일」에 줄로 서는 것이라 함께 센다: 답할 것의 수는 인박스 한 곳에
 //      있고(ADR-0222 K8), 그 수가 같은 이름의 묶음과 다르면 하나는 거짓이다.
-// 「처리할 일」 칩과 묶음의 수는 이 가운데 ① ② ④ ⑦이다(`needsMeTodo`). 멘션과 신고는 제 칩이 센다.
+//   ⑧ 설치 운영자의 키 만료 안내는 키 수와 관계없이 한 장이다. 폰 홈에는 올리지 않는다.
+// 「처리할 일」 칩과 묶음의 수는 이 가운데 ① ② ④ ⑦ ⑧이다(`needsMeTodo`). 멘션과 신고는 제 칩이 센다.
 // 리마인더는 인박스 탭의 일이지만 이 수에는 넣지 않는다(결재 범위: 승인·확인+응답 필요+멘션+온 업무+들어온 에이전트).
 //
 // 일반 안 읽음(호박 알약)과 활동(일어난 일 기록)은 이 수에 들어오지 않는다.
@@ -46,6 +47,7 @@ export interface NeedsMeInput {
   /** 나에게 온 신호와 안 읽은 팀 기억 알림의 id(`waitingSignalIds` · `waitingNoticeIds`). 주지 않으면 없는 것이다. */
   signalIds?: readonly string[];
   noticeIds?: readonly string[];
+  keyExpiryTitle?: string | null;
 }
 
 export interface NeedsMe {
@@ -53,8 +55,9 @@ export interface NeedsMe {
   panes: number;
   mentions: number;
   arrivals: number;
-  /** 나에게 온 신호와 안 읽은 팀 기억 알림. */
+  /** 나에게 온 신호, 안 읽은 팀 기억 알림, 팀 키 만료 안내. */
   signals: number;
+  keyExpiryTitle?: string;
   total: number;
 }
 
@@ -93,8 +96,9 @@ export function needsMe(input: NeedsMeInput): NeedsMe {
   const arrivals = new Set(input.workArrivalKeys ?? []).size;
   const joined = new Set(input.unreadArrivalIds ?? []).size;
   const reports = input.openReports ?? 0;
-  const signals = new Set(input.signalIds ?? []).size + new Set(input.noticeIds ?? []).size;
-  return { approvals, panes, mentions, arrivals, signals, total: approvals + panes + mentions + arrivals + signals + joined + reports };
+  const signals = new Set(input.signalIds ?? []).size + new Set(input.noticeIds ?? []).size + (input.keyExpiryTitle ? 1 : 0);
+  const todo = { approvals, panes, arrivals, signals, ...(input.keyExpiryTitle ? { keyExpiryTitle: input.keyExpiryTitle } : {}) };
+  return { ...todo, mentions, total: needsMeTodo(todo) + mentions + joined + reports };
 }
 
 export function agentDefaultAsk(notices: readonly TeamMemoryAdminNotice[] = []) {
