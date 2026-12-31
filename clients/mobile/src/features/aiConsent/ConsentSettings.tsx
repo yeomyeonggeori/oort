@@ -31,7 +31,7 @@ export function ConsentSettings() {
   const { canSend } = useConnectionGates();
   const [withdrawn, setWithdrawn] = useState(false);
   const [when, setWhen] = useState<number>();
-  if (!consent) return null;
+  if (!consent || consent.data?.mode === 'off') return null;
   const { data, view, locale, q, busy, actions, save, device, refreshDevice, server, setError, setPending } = consent;
   const t = locale.formatMessage;
   const failed = () => setError(t('teamAi.consent.failed'));

@@ -1,3 +1,4 @@
+import type {EditorDraft} from '../aiConsent/consentLine';
 import {useExpressionStore} from '../expressions/ExpressionProvider';
 import {clearTyping} from './typingSignals';
 import {
@@ -207,6 +208,7 @@ export interface ThreadRepliesLoad {
  * 바이트 단위로 같은 요청이어야 한다.
  */
 export interface TimelineSendFlags {
+  editorDraft?: EditorDraft;
   preparedRows?: readonly PendingMessage[];
   /** 입력칸의 ✕로 이 메시지의 링크 미리보기를 끄고 보낸다(ADR-0170 증보 2026-11-01). */
   suppressUnfurl?: boolean;
@@ -757,7 +759,7 @@ export function useTimeline(
       updatePending(list => rows.reduce(addPending, list));
       armFailureFeedback(rows[0]);
       // 묶음의 뒤 메시지는 앞 메시지가 확정되기 전에는 나가지 않는다(줄이 코어 `bundleMayPost` 로 지킨다).
-      for (const row of rows) sendLineSend(workspaceId, row);
+      for (const row of rows) sendLineSend(workspaceId, row, flags?.editorDraft);
     },
     [workspaceId, channelId, authorMemberId, updatePending, armFailureFeedback],
   );

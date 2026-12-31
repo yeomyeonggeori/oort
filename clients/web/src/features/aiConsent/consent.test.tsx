@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createDeferred } from "@momo/core/testkit";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { consentModel } from "@momo/core/features/aiConsent/model";
 import type { AiConsents } from "@momo/core/features/aiConsent/api";
@@ -44,6 +45,9 @@ let refuse = false;
 let failSave = false;
 let failPost = false;
 let denyRead = false;
+let readGate: Promise<void> | undefined;
+let readStatus: number;
+const requests: string[] = [];
 const puts: {surface: string; choices: {allowed: boolean}[]}[] = [];
 const posts: {clientMsgId: string; body: string; attachmentIds?: string[]}[] = [];
 const fetchRoster = vi.hoisted(() => vi.fn());
@@ -56,24 +60,24 @@ vi.mock("@momo/core/features/scheduled/api", async importOriginal => ({
   ...await importOriginal<typeof import("@momo/core/features/scheduled/api")>(), listAllScheduledMessages: async () => [],
 }));
 
-function Chat({recipient = agent}: {recipient?: RosterMember}) {
+function Chat({recipient = agent, channel = false}: {recipient?: RosterMember; channel?: boolean}) {
   const timeline = useTimeline(null, ws, ch, me);
   return <>
     <Composer workspaceId={ws} channelId={ch} channels={[]} directory={makeDirectory([recipient])}
-      channelLabel={recipient.displayName} recipient="person" dmAgent={recipient} quote={null}
+      channelLabel={recipient.displayName} recipient="person" dmAgent={channel ? null : recipient} quote={null}
       onCancelQuote={() => undefined} onSend={timeline.send} />
     <output>{timeline.pending.map(row => row.status).join(" ")}</output>
     <ConsentNote message={message} isAgent={false} />
   </>;
 }
 
-async function render(page = <Chat />) {
+async function render(page = <Chat />, withConsent = true) {
   fetchRoster.mockResolvedValue([{...viewer, status: "active", role}, agent]);
   await act(async () => root.render(<QueryClientProvider client={client}>
     <LocaleProvider locale={ko}><MemoryRouter><OpenAgentProfileContext.Provider value={() => undefined}>
       <SessionProvider value={{workspaceId: ws, session, realtime: null, connStatus: "connected",
         logout: () => undefined, replaceSessionMember: () => undefined}}>
-        <ConsentProvider viewer={viewer}>{page}</ConsentProvider>
+        {withConsent ? <ConsentProvider viewer={viewer}>{page}</ConsentProvider> : page}
       </SessionProvider>
     </OpenAgentProfileContext.Provider></MemoryRouter></LocaleProvider>
   </QueryClientProvider>));
@@ -115,9 +119,15 @@ beforeEach(() => {
   refuse = false;
   failSave = false;
   failPost = denyRead = false;
-  posts.length = puts.length = 0;
+  posts.length = puts.length = requests.length = 0;
+  readGate = undefined;
+  readStatus = 200;
+  fetchRoster.mockClear();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+    requests.push((init.method ?? "GET") + " " + String(url));
     if (String(url).endsWith("/ai-consents")) {
+      if (readGate) await readGate;
+      if (readStatus !== 200) return Response.json({}, {status: readStatus});
       if (denyRead) return Response.json({}, {status: 403});
       if (init.method === "PUT") {
         const body = JSON.parse(String(init.body));
@@ -142,20 +152,166 @@ beforeEach(() => {
   }));
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root.unmount());
   client.clear();
   host.remove();
   vi.unstubAllGlobals();
 });
 
-it("off면 카드나 쓰기 없이 한 번 보내요", async () => {
+it("off면 허락 기능이 없는 입력칸과 요청 수와 순서가 같아요", async () => {
+  async function send() {
+    await type("안녕");
+    const start = requests.length;
+    fetchRoster.mockClear();
+    await enter();
+    expect(fetchRoster).not.toHaveBeenCalled();
+    return requests.slice(start);
+  }
+  await render(<Chat />, false);
+  const baseline = await send();
+  expect(baseline).toHaveLength(1);
+  expect(baseline[0]).toMatch(/^POST .*messages$/);
+  data.mode = "off";
+  role = "admin";
+  await render(<><Chat /><ConsentSection offline={false} /><ConsentTask offline={false} />
+    <ConsentNote message={{...message, props: {aiConsentOmittedCount: 3}}} isAgent /></>);
+  expect(await send()).toEqual(baseline);
+  expect(cards()).toHaveLength(0);
+  expect(toggle()).toBeNull();
+  expect(host.textContent).not.toContain("AI와 내 글");
+  expect(host.textContent).not.toContain("빼고 봤어요");
+  expect(puts).toHaveLength(0);
+  expect(posts).toHaveLength(2);
+});
+
+it("off 상태를 읽어도 명부를 따로 읽지 않아요", async () => {
+  data.mode = "off";
+  await render(<ConsentTask offline={false} />);
+  expect(fetchRoster).not.toHaveBeenCalled();
+});
+
+it.each(["off", "on"] as const)("첫 조회를 기다려 %s 응답으로 한 번만 이어 가요", async mode => {
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
+  data.mode = mode;
+  await render();
+  await type("기다려요");
+  await enter();
+  await enter();
+  expect(input().value).toBe("기다려요");
+  expect(host.querySelector('[data-testid="composer-send"]')?.getAttribute("aria-busy")).toBe("true");
+  expect(host.querySelector('[data-testid="composer-send"] [data-button-busy-spinner]')).not.toBeNull();
+  expect(cards()).toHaveLength(0);
+  expect(posts).toHaveLength(0);
+  await act(async () => gate.resolve());
+  await settle();
+  expect(requests.filter(r => r.endsWith("/ai-consents"))).toHaveLength(1);
+  expect(posts).toHaveLength(mode === "off" ? 1 : 0);
+  expect(cards()).toHaveLength(mode === "off" ? 0 : 1);
+  expect(input().value).toBe(mode === "off" ? "" : "기다려요");
+});
+
+it("2초 뒤 보내고 뒤늦은 응답에는 또 보내지 않아요", async () => {
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
+  await render();
+  await type("한 번만");
+  vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+  await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true})); });
+  await act(async () => vi.advanceTimersByTimeAsync(1999).then(() => undefined));
+  expect(posts).toHaveLength(0);
+  await act(async () => vi.advanceTimersByTimeAsync(1).then(() => undefined));
+  expect(posts).toHaveLength(1);
+  vi.useRealTimers();
+  await act(async () => gate.resolve());
+  await settle();
+  expect(posts).toHaveLength(1);
+  expect(cards()).toHaveLength(0);
+});
+
+it("조회 중 바꾼 글은 보내지 않아요", async () => {
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
   data.mode = "off";
   await render();
-  await type("안녕");
+  await type("처음");
   await enter();
+  await type("수정");
+  await act(async () => gate.resolve());
+  await settle();
+  expect(input().value).toBe("수정");
+  expect(posts).toHaveLength(0);
+});
+
+it.each([true, false])("조회 500이면 바로 보내고 409일 때만 물어요 (%s)", async conflict => {
+  readStatus = 500;
+  refuse = conflict;
+  await render();
+  readStatus = 200;
+  await type("처음");
+  await enter();
+  expect(posts).toHaveLength(1);
+  expect(cards()).toHaveLength(conflict ? 1 : 0);
+  expect(input().value).toBe(conflict ? "처음" : "");
+  expect(host.textContent).not.toContain("받는 곳을 다시 확인");
+  expect(requests.filter(r => r.endsWith("/ai-consents"))).toHaveLength(conflict ? 2 : 1);
+});
+
+it("첫 조회가 403이어도 글은 평소처럼 보내요", async () => {
+  denyRead = true;
+  await render();
+  await type("전송");
+  await enter();
+  expect(posts).toHaveLength(1);
   expect(cards()).toHaveLength(0);
+});
+
+it("본인 조회가 404일 때만 기기 카드가 열려요", async () => {
+  readStatus = 404;
+  await render();
+  await type("옛 서버");
+  await enter();
+  expect(cards()).toHaveLength(1);
+  expect(posts).toHaveLength(0);
+  await press(button("허락하고 보내기"));
   expect(puts).toHaveLength(0);
   expect(posts).toHaveLength(1);
+});
+
+it.each(["off", "asking", "on", "pending", "missing", "failed"] as const)("사람끼리의 채널 글은 허락을 거치지 않아요 (%s)", async mode => {
+  if (mode === "pending") readGate = createDeferred<void>().promise;
+  else if (mode === "missing") readStatus = 404;
+  else if (mode === "failed") readStatus = 500;
+  else data.mode = mode;
+  await render(<Chat channel />);
+  const handle = acquireSendLine({workspaceId: ws, memberId: me, slot: getCurrentSlot()});
+  const track = vi.spyOn(handle.line.consent, "track");
+  try {
+    await type("일반 채널 글");
+    const start = requests.length;
+    fetchRoster.mockClear();
+    await enter();
+    expect(requests.slice(start)).toEqual([expect.stringMatching(/^POST .*messages$/)]);
+    expect(fetchRoster).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+    expect(cards()).toHaveLength(0);
+  } finally {
+    track.mockRestore();
+    handle.release();
+  }
+});
+
+it("채널에서 이름만 부르면 409 뒤에 카드가 열려요", async () => {
+  refuse = true;
+  await render(<Chat channel />);
+  await type("  코메토 정리해 줘  ");
+  await enter();
+  expect(posts).toHaveLength(1);
+  expect(cards()).toHaveLength(1);
+  expect(input().value).toBe("  코메토 정리해 줘  ");
+  await press(button("허락하고 보내기"));
+  expect(posts[1]).toEqual(posts[0]);
 });
 
 it("첫 부탁은 한 장, Enter와 취소는 초안과 첨부를 남겨요", async () => {
@@ -318,6 +474,26 @@ it("인박스 답글의 대상을 서버가 처음 알려 주면 실패 표시 �
   await press(button("허락하고 보내기"));
   expect(posts).toHaveLength(2);
   expect(posts[1]).toEqual(posts[0]);
+});
+
+it("인박스 답글은 첫 조회가 off로 끝나도 전송 실패 때 글과 열쇠를 보존해요", async () => {
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
+  data.mode = "off";
+  failPost = true;
+  await render(<ThreadComposer workspaceId={ws} channelId={ch} rootId="inbox" directory={makeDirectory([agent])}
+    channels={[]} onSent={() => undefined} />);
+  await type("@com 원본 답글");
+  await enter();
+  expect(posts).toHaveLength(0);
+  await act(async () => gate.resolve());
+  await settle();
+  expect(posts).toHaveLength(1);
+  expect(input().value).toBe("@com 원본 답글");
+  failPost = false;
+  await enter();
+  expect(posts[1]).toEqual(posts[0]);
+  expect(input().value).toBe("");
 });
 
 it("기존 인박스 일반 답글이 실패해도 글이 남아요", async () => {

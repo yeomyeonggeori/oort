@@ -4,6 +4,18 @@ import { isConsentConflict, type ConsentRead } from "./api";
 import type { consentActions, deviceChoice } from "./actions";
 import { consentModel, type RequestContext } from "./model";
 
+export const CONSENT_WAIT_MS = 2_000;
+
+/** A name without an explicit agent mention is resolved by the server at POST time. */
+export function consentSendRoute(
+  query: {data?: ConsentRead; isFetching: boolean; isError: boolean} | undefined,
+  hasAgentOrReturnedDraft: boolean,
+) {
+  if (!hasAgentOrReturnedDraft || !query || query.isError || query.data?.mode === "off") return "send";
+  if (query.data) return "check";
+  return query.isFetching ? "wait" : "send";
+}
+
 /** Keep the whole unsplit editor state alongside the already-keyed rows, including upload handles. */
 export interface Submission<Draft> {
   draft: Draft;

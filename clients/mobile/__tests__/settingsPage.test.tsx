@@ -1,3 +1,4 @@
+import {aiConsentOff} from '@momo/core/testkit';
 import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {createMobileLocaleController} from '../src/i18n/controller';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -174,6 +175,8 @@ function installFetch(): void {
     if (url.includes('/channels') && !url.includes('/messages')) {
       return jsonResponse(200, {channels: CHANNELS});
     }
+    const consent = aiConsentOff(url, init?.method);
+    if (consent) return jsonResponse(200, consent);
     if (url.includes('/roster')) return jsonResponse(200, {members: ROSTER});
     if (url.includes('/read-state')) return jsonResponse(200, {read_states: []});
     if (url.includes('/messages')) return jsonResponse(200, {messages: []});

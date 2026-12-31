@@ -51,8 +51,9 @@ export function useRoleLabels(workspaceId: string): RoleLabels {
   return query.data?.roleLabels ?? {};
 }
 
-export function useDirectory(workspaceId: string) {
+export function useDirectory(workspaceId: string, enabled = true) {
   const query = useQuery({
+    enabled,
     queryKey: rosterQueryKey(workspaceId),
     // 정지된 사람도 달라고 한다(#5781): 소유자·관리자에게만 실리고(#5814), 멤버 탭의 「정지됨」 묶음과 프로필의 「정지 풀기」가
     // 그 줄을 쓴다. 이 명부를 받는 모든 웹 자리는 정지된 사람을 후보·접속 표시로 쓰지 않는다(#5781 인계의 훑기 표).

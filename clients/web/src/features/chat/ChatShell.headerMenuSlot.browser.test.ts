@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { createDeferred } from "@momo/core/testkit";
@@ -336,6 +337,8 @@ async function setupContext(
       if (gate) await gate.promise;
       return json(route, { channels: state.channels });
     }
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) {
       const gate = gates.roster;
       if (gate) await gate.promise;

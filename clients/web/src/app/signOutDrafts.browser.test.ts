@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, BrowserContext, Page, Route } from "playwright";
 import { ENGINES, type EngineName } from "@/design/appearance/compileTokensTestKit";
@@ -150,6 +151,8 @@ async function openApp(rig: Rig, { holdPosts = false } = {}): Promise<Fixture> {
       return;
     }
     if (path.endsWith("/channels")) return json(route, { channels });
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) return json(route, { members: roster });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });

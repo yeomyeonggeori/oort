@@ -1,4 +1,4 @@
-import {consentLine} from '../aiConsent/consentLine';
+import {consentLine, type EditorDraft} from '../aiConsent/consentLine';
 import {
   sendMessage,
   sendThreadReply,
@@ -61,6 +61,8 @@ export type SendLineEvent = SendRunnerEvent & {
 type Listener = (event: SendLineEvent) => void;
 
 interface Held {
+  /** 서버가 409로 돌려보낼 때만 쓴다. 저장하거나 요청에 싣지 않는다. */
+  readonly editorDraft?: EditorDraft;
   restored?: boolean;
   readonly workspaceId: string;
   readonly row: PendingMessage;
@@ -119,8 +121,8 @@ function emit(event: SendRunnerEvent): void {
   const one = held.get(event.clientMsgId);
   if (event.type === 'confirmed') consentLine.confirmed(event.clientMsgId, event.result as Message);
   if (event.type === 'failed' || event.type === 'gone' || event.type === 'dropped') {
+    if (one && event.type === 'failed' && consentLine.confirmation(event.clientMsgId)) one.restored = true;
     consentLine.failed(event.clientMsgId);
-    if (one && event.type === 'failed') one.restored = true;
   }
   const out: SendLineEvent = {...event, row: one?.row ?? null};
   if (event.type === 'confirmed' || event.type === 'dropped' || event.type === 'gone') {
@@ -156,7 +158,9 @@ function line(): SendQueueRunner {
     deviceOnline: deviceOnlineNow,
     store,
     onEvent: emit,
-    onConsentRequired: consentLine.required,
+    onConsentRequired: (rows, error) => {
+      consentLine.required(rows, error, held.get(rows[0].clientMsgId)?.editorDraft);
+    },
   });
   if (socketUp === false) runner.socketChanged(false);
   return runner;
@@ -166,7 +170,7 @@ function line(): SendQueueRunner {
  * 새 글을 줄에 세운다. 나갈 차례면 곧바로 요청이 나간다. 같은 열쇠의 글이 이미 줄에 있으면 아무것도 하지 않는다. 쓴 사람을 보고 있지 않으면 줄에 세우지 않고 그 사람의
  * 자리에 보내던 글로 적는다.
  */
-export function sendLineSend(workspaceId: string, row: PendingMessage): void {
+export function sendLineSend(workspaceId: string, row: PendingMessage, editorDraft?: EditorDraft): void {
   if (held.has(row.clientMsgId)) return;
   if (!authorIsHere(row)) {
     const now = Date.now();
@@ -175,7 +179,7 @@ export function sendLineSend(workspaceId: string, row: PendingMessage): void {
     });
     return;
   }
-  held.set(row.clientMsgId, {workspaceId, row: {...row, status: 'sending'}});
+  held.set(row.clientMsgId, {workspaceId, editorDraft, row: {...row, status: 'sending'}});
   line().send({...row, status: 'sending'});
 }
 

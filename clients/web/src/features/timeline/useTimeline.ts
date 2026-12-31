@@ -1,3 +1,4 @@
+import type { EditorDraft } from "@/features/aiConsent/consentLine";
 import type { BeforeSend } from "@/features/aiConsent/useConsentSend";
 import { useExpressions } from "@/features/expressions/context";
 import { clearTyping } from "@/features/chat/typingStore";
@@ -188,6 +189,7 @@ export interface ResumeInfo {
 export interface TimelineSendOptions
   extends Omit<SendMessageOptions, "attachmentIds"> {
   beforeSend?: BeforeSend;
+  editorDraft?: EditorDraft;
   attachments?: MessageAttachment[];
   /**
    * 소유자가 자기 개인 에이전트를 불렀다(#3653). 같은 낙관적 echo로 메시지를 보낸 뒤,
@@ -821,6 +823,7 @@ export function useTimeline(
             );
       const line = lineRef.current;
       if (line === null) return;
+      if (options?.editorDraft) line.consent.remember(rows, options.editorDraft);
       if (options?.beforeSend) return options.beforeSend(rows, line);
       await line.send(rows, options?.personalCall);
     },

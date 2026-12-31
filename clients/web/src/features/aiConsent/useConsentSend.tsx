@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { ApiError, fetchRoster, type RosterMember } from "@momo/core/lib/api";
 import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
-import { prepareConsentSend, type Submission } from "@momo/core/features/aiConsent/send";
+import { CONSENT_WAIT_MS, consentSendRoute, prepareConsentSend, type Submission } from "@momo/core/features/aiConsent/send";
 import type { ConsentRead } from "@momo/core/features/aiConsent/api";
 import type { Destination, RequestContext } from "@momo/core/features/aiConsent/model";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
@@ -44,16 +44,18 @@ function targetsFor(agents: RosterMember[], legacy: boolean): Destination[] | un
   return targets;
 }
 
-export type BeforeSend = (rows: readonly PendingMessage[], line: SendLine) => void;
+export type BeforeSend = (rows: readonly PendingMessage[], line: SendLine, sendNormally?: () => void) => void;
 
 export function useConsentSend(options: Options) {
   const consent = useConsent();
   const {workspaceId, channelId, rootId, slot, draft, trayKey, members, dmAgent, offline} = options;
   const viewer = consent?.id;
-  const scope = JSON.stringify([workspaceId, viewer, slot, channelId, rootId]);
+  const scope = JSON.stringify([workspaceId, viewer, slot, channelId, rootId, dmAgent?.id]);
   const signature = JSON.stringify([scope, draft.text, draft.expression?.id, draft.quote?.targetId,
     draft.suppressUnfurl, peekSent(trayKey).attachmentIds, readSurface(trayKey).drafts.map(item => item.localId)]);
   const [held, hold] = useState<{submission: Draft; signature: string; line: SendLine; targets?: readonly Destination[]; required?: boolean}>();
+  const pending = useRef<{submission: Draft; line: SendLine; sendNormally: () => void; timer: ReturnType<typeof setTimeout>} | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [expanded, expand] = useState(false);
@@ -68,11 +70,13 @@ export function useConsentSend(options: Options) {
   }
   useLayoutEffect(() => { latest.current = options; current.current = signature; });
   useLayoutEffect(() => () => {
+    if (pending.current) clearTimeout(pending.current.timer);
+    pending.current = null;
     discardPlan();
     if (active.current?.kind === "ask") active.current.cancel();
     active.current = null;
   }, [signature]);
-  useEffect(() => { hold(undefined); setError(undefined); expand(false); setBusy(false); }, [signature]);
+  useLayoutEffect(() => { setWaiting(false); hold(undefined); setError(undefined); expand(false); setBusy(false); }, [signature]);
 
   const occupied = !!(draft.text || draft.quote || draft.expression || readSurface(trayKey).drafts.length);
   const refetch = consent?.q.refetch;
@@ -107,9 +111,9 @@ export function useConsentSend(options: Options) {
     if (saved.scope === scope && saved.submission.draft.text === draft.text) hold({...saved, signature});
   }, [scope, signature, occupied, draft.text]);
 
-  const agents = mentionedAgents(draft.text, members);
-  if (dmAgent && !agents.some(a => a.id === dmAgent.id)) agents.unshift(dmAgent);
   const data = consent?.data;
+  const agents = data?.mode === "off" ? [] : mentionedAgents(draft.text, members);
+  if (data?.mode !== "off" && dmAgent && !agents.some(a => a.id === dmAgent.id)) agents.unshift(dmAgent);
   const legacy = data?.mode === "missing";
   const saved = held?.signature === signature ? held : undefined;
   const targets = saved?.targets ?? targetsFor(agents, legacy);
@@ -121,7 +125,6 @@ export function useConsentSend(options: Options) {
   useEffect(() => {
     if (consent?.q.denied) {
       discardPlan();
-      hold(undefined);
       setError(undefined);
     }
   }, [consent?.q.denied]);
@@ -147,14 +150,14 @@ export function useConsentSend(options: Options) {
   }
 
   async function run(submission: Draft, line: SendLine, allow: boolean) {
-    if (!consent || locked || active.current) return;
+    if (!consent || !data || locked || active.current) return;
     const {locale, actions, server, device, api, q} = consent;
-    if (!data || missing || (q.isError && agents.length > 0) || (q.isFetching && saved?.required)) {
+    if (missing || (q.isFetching && saved?.required)) {
       if (!q.denied) {
         hold({submission, signature, line, targets: saved?.targets, required: saved?.required});
-        if (q.isError || missing) setError(locale.formatMessage("teamAi.consent.refresh"));
+        if (missing) setError(locale.formatMessage("teamAi.consent.refresh"));
       }
-      void q.refetch();
+      if (!q.isFetching) void q.refetch();
       return;
     }
     const route = JSON.stringify(request);
@@ -177,6 +180,7 @@ export function useConsentSend(options: Options) {
           if (!actions.isCurrent()) return [];
           if (!request.targets.length) return null;
           const fresh = await api.read();
+          if (fresh.mode === "off") return null;
           const roster = await fetchRoster(workspaceId);
           const next = agents.map(agent => roster.find(item => item.id === agent.id && item.status === "active"));
           const freshTargets = next.every(a => a !== undefined) ? targetsFor(next, fresh.mode === "missing") : undefined;
@@ -221,10 +225,38 @@ export function useConsentSend(options: Options) {
     else if (result.kind === "refresh") void q.refetch();
   }
 
-  const beforeSend: BeforeSend | undefined = consent && data?.mode !== "off" &&
-    (agents.length > 0 || saved || (data && !rootId)) ? (rows, line) => {
-    if (show) return;
-    void run(saved?.submission ?? {rows, draft}, line, false);
+  // Only observe the provider's guarded read. A timer and a completed read consume the same slot.
+  const sendRoute = consentSendRoute(consent?.q, agents.length > 0 || !!saved);
+  function resume(timedOut: boolean) {
+    const next = pending.current;
+    if (!next) return;
+    pending.current = null;
+    clearTimeout(next.timer);
+    setWaiting(false);
+    if (!consent?.actions.isCurrent() || next.line.stopped() || latest.current.offline) return;
+    if (timedOut || sendRoute === "send") {
+      next.sendNormally();
+    } else {
+      void run(next.submission, next.line, false);
+    }
+  }
+  useLayoutEffect(() => {
+    if (sendRoute !== "wait") resume(false);
+  });
+
+  const beforeSend: BeforeSend | undefined = sendRoute !== "send" ? (rows, line, sendNormally) => {
+    if (show || pending.current) return;
+    const submission = saved?.submission ?? {rows, draft};
+    if (sendRoute === "wait") {
+      pending.current = {
+        submission, line,
+        sendNormally: sendNormally ?? (() => latest.current.enqueue(line, rows)),
+        timer: setTimeout(() => resume(true), CONSENT_WAIT_MS),
+      };
+      setWaiting(true);
+    } else {
+      void run(submission, line, false);
+    }
   } : undefined;
   const t = consent?.locale.formatMessage;
   const panel = show && saved && t ? (
@@ -253,8 +285,10 @@ export function useConsentSend(options: Options) {
       </div>
     </Card>
   ) : null;
-  const denied = !!consent?.q.denied && agents.length > 0;
-  return {beforeSend, recoverRetained, blocked: !!show || busy || denied, panel: <>
+  // Losing access while a card is open must not submit its held draft.
+  const denied = !!consent?.q.denied && !!saved;
+  const editorDraft = consent && (draft.quote || draft.expression || draft.text !== draft.text.trim()) ? draft : undefined;
+  return {beforeSend, editorDraft, recoverRetained, waiting, blocked: !!show || waiting || busy || denied, panel: <>
     {saved?.required === false && !error && <p role="alert" className="mb-2 text-meta text-danger">{t?.("chat.row.sendFailed")}</p>}
     {error && !consent?.q.denied && !missing && error !== card?.line && <p role="alert" className="mb-2 text-meta text-danger">{error}</p>}
     {panel}

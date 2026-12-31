@@ -88,8 +88,7 @@ export function SettingsRoute() {
   // 원표를 읽고 있었고 그래서 `updates`·`code` 에 문이 섰다.
   const surfaceProvided = useSurfaceProvidedPredicate();
   const { canReport } = useHidden();
-  const view = useConsent()?.view;
-  const showConsent = !!view && (view.mode !== "off" || !!view.settings.schedule);
+  const showConsent = !!useConsent()?.view;
   const sections = useMemo(
     () => reachableSettingsSections(surfaceProvided, canReport, showConsent),
     [surfaceProvided, canReport, showConsent],

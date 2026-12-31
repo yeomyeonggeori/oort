@@ -3,6 +3,8 @@ import { installAppClock } from './fixtures/fakeClock';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Member, Message, RosterMember } from '@momo/core/lib/api';
+import { createDeferred } from '@momo/core/testkit';
+import { consentLine } from '../src/features/aiConsent/consentLine';
 import { makeDirectory } from '@momo/core/features/workspace/directory';
 import { consentsFromWire } from '@momo/core/features/aiConsent/api';
 import { consentModel } from '@momo/core/features/aiConsent/model';
@@ -14,6 +16,7 @@ import { ConsentNote, ConsentTask, JoinConsent } from '../src/features/aiConsent
 import { Composer } from '../src/features/conversation/Composer';
 import { listenSendLine, sendLineDeviceOnline, stopSendLine } from '../src/features/conversation/sendLine';
 import { recordDeviceOnline } from '../src/features/connection/deviceOnline';
+import { useReplyDraft } from '../src/features/conversation/useReplyDraft';
 import { useTimeline } from '../src/features/conversation/useTimeline';
 import {
   adoptSentAttachments,
@@ -63,6 +66,9 @@ let client: QueryClient;
 let mode: 'off' | 'on' | 'asking';
 let allowed: boolean | null;
 let legacy: boolean;
+let failRead: boolean;
+let readGate: Promise<void> | undefined;
+let requests: string[];
 let refuse: boolean;
 let failSave: boolean;
 let posts: { clientMsgId: string; body: string; attachmentIds?: string[] }[];
@@ -103,6 +109,9 @@ beforeEach(() => {
   mode = 'on';
   allowed = null;
   legacy = false;
+  failRead = false;
+  readGate = undefined;
+  requests = [];
   refuse = false;
   failSave = false;
   posts = [];
@@ -113,7 +122,10 @@ beforeEach(() => {
   globalThis.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     const response = (status: number, value: unknown) =>
       ({ status, ok: status === 200, text: async () => JSON.stringify(value) } as Response);
+    requests.push((init?.method ?? 'GET') + ' ' + url);
     if (url.endsWith('/ai-consents')) {
+      if (readGate) await readGate;
+      if (failRead) return response(500, {});
       if (legacy) return response(404, { error: { code: 'not_found' } });
       if (init?.method === 'PUT') {
         const next = JSON.parse(String(init.body)).choices[0].allowed;
@@ -145,10 +157,10 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-function Editor({ channel = false, rootId }: { channel?: boolean; rootId?: string }) {
+function Editor({ channel = false, rootId, early }: { channel?: boolean; rootId?: string; early?: boolean }) {
   const timeline = useTimeline(rail, workspaceId, channelId, id);
   const consent = useConsent();
-  if (!consent?.view) return null;
+  if (!early && consent?.q.isLoading) return null;
   return (
     <>
       <Composer
@@ -184,14 +196,153 @@ async function submit(body = text) {
 const allow = () => fireEvent.press(screen.getByTestId('consent-allow'));
 const card = () => screen.queryByTestId('consent-card');
 
-it('off면 카드 없이 바로 보내요', async () => {
+it('off 전송의 요청 순서와 수는 허락 기능이 없을 때와 같아요', async () => {
+  async function send() {
+    await screen.findByTestId('composer-input');
+    const start = requests.length;
+    const before = posts.length;
+    await submit();
+    await waitFor(() => expect(posts).toHaveLength(before + 1));
+    return requests.slice(start);
+  }
+  const plain = render(<QueryClientProvider client={client}><Editor /></QueryClientProvider>);
+  const baseline = await send();
+  expect(baseline).toEqual([expect.stringMatching(/^POST .*messages$/)]);
+  plain.unmount();
   mode = 'off';
+  mount(<><Editor /><ConsentSettings /><ConsentNote message={{ ...sent, props: { aiConsentOmittedCount: 1 } }} isAgent /></>, 'admin');
+  expect(await send()).toEqual(baseline);
+  expect(card()).toBeNull();
+  for (const name of ['task', 'receipt', 'schedule', 'companies', 'omitted']) {
+    expect(screen.queryByTestId('consent-' + name)).toBeNull();
+  }
+  expect(writes).toEqual([]);
+});
+
+it.each(['off', 'on', 'asking', 'pending', 'missing', 'failed'] as const)('사람끼리 쓰는 글은 바로 보내요 (%s)', async phase => {
+  if (phase === 'pending') readGate = createDeferred<void>().promise;
+  else if (phase === 'missing') legacy = true;
+  else if (phase === 'failed') failRead = true;
+  else mode = phase;
+  const track = jest.spyOn(consentLine, 'track');
+  try {
+    mount(<Editor channel early={phase === 'pending'} />);
+    await screen.findByTestId('composer-input');
+    const start = requests.length;
+    await submit('사람끼리 쓰는 글');
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(requests.slice(start)).toEqual([expect.stringMatching(/^POST .*messages$/)]);
+    expect(track).not.toHaveBeenCalled();
+    expect(card()).toBeNull();
+  } finally {
+    track.mockRestore();
+  }
+});
+
+it.each([false, true])('조회 500이면 평소처럼 보내고 409일 때만 물어요 (%s)', async conflict => {
+  failRead = true;
+  refuse = conflict;
   mount();
+  await screen.findByTestId('composer-input');
+  failRead = false;
   await submit();
   await waitFor(() => expect(posts).toHaveLength(1));
+  if (conflict) {
+    await screen.findByTestId('consent-allow');
+    expect(events).not.toContain('failed');
+    refuse = false;
+    allow();
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).toEqual(posts[0]);
+  } else {
+    expect(card()).toBeNull();
+    expect(requests.filter(r => r.endsWith('/ai-consents'))).toHaveLength(1);
+  }
+});
+
+it('조회 실패 뒤 409면 답글 머리말과 원문을 처음 쓴 대화창으로 돌려줘요', async () => {
+  const target = { messageId: 'root', rootId: 'root', authorMemberId: id, mine: true, excerpt: { kind: 'empty' as const } };
+  const restored = jest.fn();
+  function Reply() {
+    const timeline = useTimeline(rail, workspaceId, channelId, id);
+    const { replyTarget, restoreReply, cancelReply, sendReply } = useReplyDraft({
+      channelId, messages: [sent], myMemberId: id, sendThreadReply: timeline.sendReply,
+    });
+    React.useEffect(() => restoreReply(target), [restoreReply]);
+    if (useConsent()?.q.isLoading) return null;
+    return (
+      <Composer
+        channelLabel="코메토"
+        recipient="person"
+        directory={directory}
+        dmAgent={agent}
+        attachmentTarget={{ workspaceId, channelId }}
+        viewerHumanId={id}
+        replyTarget={replyTarget}
+        onCancelReply={cancelReply}
+        onRestoreReply={original => { restored(original); restoreReply(original); }}
+        onSend={(body, options) => {
+          if (!options?.preparedRows) sendReply(body, options);
+          else void timeline.sendReply(target.rootId, body, options.attachments, options);
+        }}
+      />
+    );
+  }
+  failRead = true;
+  refuse = true;
+  mount(<Reply />);
+  await screen.findByTestId('composer-input');
+  failRead = false;
+  await submit();
+  await screen.findByTestId('consent-allow');
+  expect(restored).toHaveBeenCalledWith(target);
+  expect(screen.getByDisplayValue(text)).toBeTruthy();
+  expect(posts[0]).toMatchObject({ rootId: target.rootId });
+  expect(posts[0]).not.toHaveProperty('editorDraft');
+  refuse = false;
+  allow();
+  await waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts[1]).toEqual(posts[0]);
+});
+
+it('조회 중 글을 고치면 기다리던 전송을 취소해요', async () => {
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
+  mode = 'off';
+  mount(<Editor early />);
+  await submit();
+  fireEvent.changeText(screen.getByTestId('composer-input'), '수정');
+  await act(async () => gate.resolve());
+  await act(async () => { jest.advanceTimersByTime(2001); });
+  expect(posts).toHaveLength(0);
+  expect(screen.getByDisplayValue('수정')).toBeTruthy();
+});
+
+it('조회가 2초를 넘기면 한 번만 보내요', async () => {
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
+  mount(<Editor early />);
+  await submit();
+  expect(screen.getByTestId('composer-send').props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+  await act(async () => { jest.advanceTimersByTime(1999); });
+  expect(posts).toHaveLength(0);
+  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(posts).toHaveLength(1);
+  await act(async () => gate.resolve());
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(posts).toHaveLength(1);
   expect(card()).toBeNull();
-  expect(screen.queryByTestId('consent-task')).toBeNull();
-  expect(writes).toEqual([]);
+});
+
+it('첫 조회가 on이면 그대로 물어요', async () => {
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
+  mount(<Editor early />);
+  await submit();
+  await act(async () => gate.resolve());
+  await screen.findByTestId('consent-allow');
+  expect(screen.getByDisplayValue(text)).toBeTruthy();
+  expect(posts).toHaveLength(0);
 });
 
 it('첫 부탁은 글과 첨부를 두고 취소해요. 허락 뒤 한 번만 보내고 내 기록을 열어요', async () => {
@@ -244,8 +395,32 @@ it('409는 실패 없이 원문과 같은 열쇠를 돌려줘요', async () => {
   expect(posts[1].clientMsgId).toBe(posts[0].clientMsgId);
 });
 
-it.each(['on', 'off'] as const)('줄에 둔 사이 허락이 필요해지면 게시하지 않아요 %s', async initial => {
-  mode = initial;
+it.each([false, true])('off에서 다시 연결하면 추가 조회 없이 보내고 409일 때만 복원해요 (%s)', async changed => {
+  mode = 'off';
+  mount();
+  await screen.findByTestId('composer-input');
+  recordDeviceOnline(false);
+  sendLineDeviceOnline(false);
+  const start = requests.length;
+  await submit();
+  expect(posts).toHaveLength(0);
+  if (changed) {
+    mode = 'on';
+    refuse = true;
+  }
+  recordDeviceOnline(true);
+  act(() => sendLineDeviceOnline(true));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  if (changed) await screen.findByTestId('consent-allow');
+  else expect(card()).toBeNull();
+  expect(requests.slice(start)).toEqual([
+    expect.stringMatching(/^POST .*messages$/),
+    ...(changed ? [expect.stringMatching(/^GET .*ai-consents$/)] : []),
+  ]);
+  expect(events).not.toContain('failed');
+});
+
+it('on에서 줄에 둔 사이 허락이 필요해지면 게시하지 않아요', async () => {
   allowed = true;
   mount();
   await screen.findByTestId('composer-input');
@@ -326,42 +501,24 @@ it('오프라인에서 처음 부른 글은 허락 전 줄에 들어가지 않�
   expect(events).toEqual([]);
 });
 
-it('첫 조회가 늦게 off로 끝나도 안내가 남지 않아요', async () => {
+it('첫 조회가 늦게 off로 끝나도 다시 누르지 않고 한 번 보내요', async () => {
   mode = 'off';
-  const read = globalThis.fetch;
-  let release!: () => void;
-  const pending = new Promise<void>(resolve => {
-    release = resolve;
-  });
-  globalThis.fetch = async (...args) => {
-    await pending;
-    return read(...args);
-  };
-  const send = jest.fn();
-  mount(
-    <Composer
-      directory={directory}
-      channelLabel="코메토"
-      recipient="person"
-      dmAgent={agent}
-      attachmentTarget={{ workspaceId, channelId }}
-      onSend={send}
-    />,
-  );
+  const gate = createDeferred<void>();
+  readGate = gate.promise;
+  mount(<Editor early />);
   await submit();
-  expect(send).not.toHaveBeenCalled();
-  expect(card()).toBeNull();
-  await act(async () => {
-    release();
-  });
-  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(posts).toHaveLength(0);
   expect(card()).toBeNull();
   expect(screen.getByDisplayValue(text)).toBeTruthy();
-  fireEvent.press(screen.getByTestId('composer-send'));
-  expect(send).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('composer-send')).toBeDisabled();
+  await act(async () => gate.resolve());
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(card()).toBeNull();
+  expect(screen.getByDisplayValue('')).toBeTruthy();
+  expect(requests.filter(r => r.endsWith('/ai-consents'))).toHaveLength(1);
 });
 
-it('첫 조회에 실패하고 목적지도 모르면 글을 남기고 안내해요', async () => {
+it('연결이 끊겨 목적지를 모르면 안내 없이 원래 보내기를 써요', async () => {
   globalThis.fetch = jest.fn().mockRejectedValue(new TypeError());
   const send = jest.fn();
   mount(
@@ -375,9 +532,9 @@ it('첫 조회에 실패하고 목적지도 모르면 글을 남기고 안내해
     />,
   );
   await submit();
-  expect(await screen.findByText('받는 곳을 다시 확인해 주세요.')).toBeTruthy();
-  expect(screen.getByDisplayValue(text)).toBeTruthy();
-  expect(send).not.toHaveBeenCalled();
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(card()).toBeNull();
+  expect(screen.getByDisplayValue('')).toBeTruthy();
 });
 
 it('허락 저장에 실패하면 게시하지 않고 다시 눌러 보낼 수 있어요', async () => {

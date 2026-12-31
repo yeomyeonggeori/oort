@@ -1,3 +1,4 @@
+import {aiConsentOff} from '@momo/core/testkit';
 import NetInfo from '@react-native-community/netinfo';
 import type {Member} from '@momo/core/lib/api';
 import {fetchWithDeadline} from '@momo/core/lib/http';
@@ -90,7 +91,8 @@ function installFetch(): void {
       );
     }
     if (!othersReachable) return Promise.reject(new TypeError('Network request failed'));
-    if (url.endsWith('/ai-consents')) return Promise.resolve(response(200, {mode: 'off', onAt: null, recipients: []}));
+    const consent = aiConsentOff(url, method);
+    if (consent) return Promise.resolve(response(200, consent));
     if (url.includes('/messages')) return Promise.resolve(response(200, {messages: []}));
     return Promise.resolve(response(200, {}));
   }) as unknown as typeof fetch;

@@ -15,8 +15,6 @@ interface Viewer { workspaceId: string; id: string }
 function useConsentState({workspaceId, id}: Viewer) {
   const locale = useLocaleService();
   const client = useQueryClient();
-  const { directory } = useDirectory(workspaceId);
-  const role = memberFor(directory, id)?.role;
   const [stamp] = useState(sessionStamp);
   const [server] = useState(() => new URL(absoluteApiBase()).origin);
   const api = useMemo(() => consentApi(workspaceId), [workspaceId]);
@@ -34,7 +32,11 @@ function useConsentState({workspaceId, id}: Viewer) {
   const [error, setError] = useState<string>();
   const [receipts, setReceipts] = useState(new Map<string, string>());
   const data = q.data;
-  const view = data && consentModel(data, locale, {server, role, pending, deviceAllowed: (data.mode === "off" || data.mode === "missing") && device.read()});
+  const { directory } = useDirectory(workspaceId, data?.mode === "asking");
+  const role = memberFor(directory, id)?.role;
+  const view = data && data.mode !== "off" ? consentModel(data, locale, {
+    server, role, pending, deviceAllowed: data.mode === "missing" && device.read(),
+  }) : undefined;
   function replace(next: ConsentRead) {
     if (actions.isCurrent()) client.setQueryData(query.queryKey, next);
   }

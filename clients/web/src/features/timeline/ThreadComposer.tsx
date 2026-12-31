@@ -472,7 +472,19 @@ export function ThreadComposer({
         status: "sending",
       };
     });
-    if (consent.beforeSend) return consent.beforeSend(rows, line);
+    if (consent.editorDraft) line.consent.remember(rows, consent.editorDraft);
+    const sendNormally = () => {
+      postReply(line, rows, messages, sent, suppressUnfurl, sentText);
+      if (rowsShown) clearSubmitted();
+    };
+    if (consent.beforeSend) return consent.beforeSend(rows, line, sendNormally);
+    sendNormally();
+  };
+
+  function postReply(
+    line: SendLineHandle["line"], rows: readonly PendingMessage[], messages: readonly SendBundleMessage[],
+    sent: ReturnType<typeof peekSent>, suppressUnfurl: boolean, sentText: string
+  ) {
     // 실패한 뒤 고치지 않고 다시 누르면 실패한 그 열쇠로 나간다(#6804 `retryPlan`): 줄에 실패로 남은 글은 다시 세우고(새 5분), 아직 날아가는 글은
     // 그대로 기다리며, 줄이 모르는 글만 새로 올린다. 같은 열쇠라 서버가 받고 답만 잃은 답글이 두 번 서지 않는다.
     const stale = rows.find((row) => {
@@ -547,7 +559,7 @@ export function ThreadComposer({
       }
     );
     if (!ended) watchesRef.current.add(watch);
-  };
+  }
 
   const submit = () => {
     // 예약 요청이 나는 동안은 보내기도 잠긴다: 같은 글이 답글과 예약으로 둘 다 나가면 안 된다.
@@ -584,8 +596,6 @@ export function ThreadComposer({
     failedReplyRef.current = null;
     setError(null);
     sendOnLine(messages, sent, suppressUnfurl, draft.trim());
-    // 줄을 아직 잡지 못했으면(`sendOnLine`이 올리지 않았다) 글을 비우지 않는다 - 보낸 글이 행도 없이 사라지지 않게.
-    if (!consent.beforeSend && rowsShown && line !== undefined) clearSubmitted();
   };
 
   function clearSubmitted() {
@@ -733,6 +743,7 @@ export function ThreadComposer({
                 onClick={submit}
                 disabled={!canSend}
                 busy={schedule.busy}
+                checkingConsent={consent.waiting}
                 // 전송 중에는 그릇의 opacity가 상태를 진다. 빈 초안처럼 그릇은 정상인 판에서는 버튼 자신이 채널 컴포저와 같은 50%로 흐려진다.
                 settledWhenDisabled={sending}
                 label={formatMessage("timeline.thread.sendReply")}

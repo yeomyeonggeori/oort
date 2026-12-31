@@ -2259,7 +2259,7 @@ export default function ConversationScreen({
         replyToId,
         options?.attachments,
         undefined,
-        expression === undefined ? flags : {...flags, expression},
+        options?.editorDraft ? options : expression === undefined ? flags : {...flags, expression},
       );
     },
     [send, tryPersonalCall, sendReplyDraft, cancelReply, sendPreparedReply],

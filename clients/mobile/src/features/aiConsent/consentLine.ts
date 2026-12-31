@@ -152,7 +152,7 @@ export const consentLine = {
     finish(entry);
     entry.reject(new Error());
   },
-  required(rows: readonly PendingMessage[], error: unknown) {
+  required(rows: readonly PendingMessage[], error: unknown, original?: EditorDraft) {
     const entry = waiting.get(rows[0].clientMsgId);
     if (entry) {
       finish(entry);
@@ -160,7 +160,7 @@ export const consentLine = {
     } else {
       const last = rows[rows.length - 1];
       const result = returnToComposer(
-        { rows, draft: { text: last.body, suppressUnfurl: last.suppressUnfurl } },
+        { rows, draft: original ?? { text: last.body, suppressUnfurl: last.suppressUnfurl } },
         error,
       );
       if (result.kind === 'required') restore(result.submission, error);

@@ -642,6 +642,7 @@ export function QuickAskLayer({
                   onSubmit={submit}
                   locked={agent === null}
                   waiting={session?.channelId === null || hearing || permission.blocked}
+                  busy={permission.waiting}
                   voice={
                     // 이 기기 · 이 언어로 안 되면 마이크가 아예 없다. 듣는 중에는 언제나 멈출 수 있다.
                     hearing || (agent !== null && dictation.block !== 'unsupported')

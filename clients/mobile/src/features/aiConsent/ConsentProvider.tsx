@@ -52,13 +52,9 @@ function useConsentState({ workspaceId, id, role, openSettings }: Viewer) {
   const [receipts, setReceipts] = useState(new Map<string, string>());
   const data = q.data;
   const view =
-    data &&
-    consentModel(data, locale, {
-      server,
-      role,
-      pending,
-      deviceAllowed: (data.mode === 'off' || data.mode === 'missing') && device.read(),
-    });
+    data && data.mode !== 'off'
+      ? consentModel(data, locale, { server, role, pending, deviceAllowed: data.mode === 'missing' && device.read() })
+      : undefined;
   function replace(next: ConsentRead) {
     if (actions.isCurrent()) client.setQueryData(query.queryKey, next);
   }

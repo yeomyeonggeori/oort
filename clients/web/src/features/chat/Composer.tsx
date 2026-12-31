@@ -1,3 +1,4 @@
+import type { EditorDraft } from "@/features/aiConsent/consentLine";
 import { useConsentSend, type BeforeSend } from "@/features/aiConsent/useConsentSend";
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
@@ -282,6 +283,7 @@ export function Composer({
     body: string,
     options?: {
       beforeSend?: BeforeSend;
+      editorDraft?: EditorDraft;
       replyToId?: string;
       attachments?: MessageAttachment[];
       /** 내 개인 에이전트를 불렀다(#3653): 메시지를 보낸 뒤 서명해 내 맥을 부른다. */
@@ -704,6 +706,7 @@ export function Composer({
     // With a live session, prepare the full keyed bundle before releasing the editor.
     if (!consent.beforeSend) clearSubmitted();
     void onSend(body, {
+      ...(consent.editorDraft ? {editorDraft: consent.editorDraft} : {}),
       ...(consent.beforeSend ? {beforeSend: consent.beforeSend} : {}),
       ...(callSpec ? { personalCall: callSpec } : {}),
       ...(replyToId === undefined ? {} : { replyToId }),
@@ -1111,6 +1114,7 @@ export function Composer({
               type="submit"
               disabled={!canSend}
               busy={schedule.busy}
+              checkingConsent={consent.waiting}
               label={formatMessage("chat.composer.sendMessage")}
               title={
                 offline

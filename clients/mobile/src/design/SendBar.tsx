@@ -1,12 +1,12 @@
 import {mixOklab} from '@momo/core/design/color';
 import React, {forwardRef, useEffect, useRef} from 'react';
-import {Animated, Easing, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputProps} from 'react-native';
+import {ActivityIndicator, Animated, Easing, Image, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputProps} from 'react-native';
 
 import {useReduceMotion} from '../lib/useReduceMotion';
 import {Sentence, STACK_PILL_SCALE} from './atoms';
 import {ASK_ICON_SIZE, ASK_ICONS, CONV_ICONS, CONV_ICON_SIZE} from './icons';
 import {VOICE_LEVEL_MS} from './motion';
-import {useKeyboardAppearance, useStyles} from './theme';
+import {useKeyboardAppearance, usePalette, useStyles} from './theme';
 import {ASK_LAYER, DISABLED_OPACITY, font, PRESSED_OPACITY, radius, slopTo, space, TOUCH_TARGET, VOICE_BAR, type Palette} from './tokens';
 
 // =============================================================================
@@ -55,6 +55,7 @@ export const SendBar = forwardRef<
     locked?: boolean;
     /** 지금은 보내지 못한다. 쓰는 것은 그대로 되고 보내기만 꺼진다. */
     waiting?: boolean;
+    busy?: boolean;
     /** 흐린 바탕 위에 떠 있다(「시키기」 층, #8126): 그림자를 진다. */
     raised?: boolean;
     /** 말로 쓰기. 이 기기에서 안 되면 주지 않는다: 마이크가 아예 서지 않는다. */
@@ -72,6 +73,7 @@ export const SendBar = forwardRef<
     sendLabel,
     locked = false,
     waiting = false,
+    busy = false,
     raised = false,
     voice,
     autoFocus,
@@ -83,7 +85,8 @@ export const SendBar = forwardRef<
   const {fontScale} = useWindowDimensions();
   const large = fontScale >= STACK_PILL_SCALE;
   const keyboardAppearance = useKeyboardAppearance();
-  const canSend = !locked && !waiting && value.trim() !== '';
+  const palette = usePalette();
+  const canSend = !locked && !waiting && !busy && value.trim() !== '';
   const hearing = voice !== undefined && (voice.on || voice.settling);
   return (
     <View style={[styles.pill, raised && styles.raised]}>
@@ -148,13 +151,13 @@ export const SendBar = forwardRef<
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={sendLabel}
-        accessibilityState={{disabled: !canSend}}
+        accessibilityState={{disabled: !canSend, busy}}
         disabled={!canSend}
         hitSlop={slopTo(SEND_SIZE)}
         onPress={() => onSubmit(value)}
         style={({pressed}) => [styles.send, !canSend && styles.off, pressed && styles.pressed]}
         testID={`${testID}-send`}>
-        <Image source={CONV_ICONS.up} style={styles.sendGlyph} />
+        {busy ? <ActivityIndicator color={palette.onPrimary} /> : <Image source={CONV_ICONS.up} style={styles.sendGlyph} />}
       </Pressable>
     </View>
   );

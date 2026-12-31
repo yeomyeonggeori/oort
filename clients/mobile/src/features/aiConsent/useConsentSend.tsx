@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, fetchRoster, type RosterMember } from '@momo/core/lib/api';
 import { mentionedAgents } from '@momo/core/features/routing/mentionTargets';
-import { prepareConsentSend } from '@momo/core/features/aiConsent/send';
+import { CONSENT_WAIT_MS, consentSendRoute, prepareConsentSend } from '@momo/core/features/aiConsent/send';
 import type { ConsentRead } from '@momo/core/features/aiConsent/api';
 import type { Destination, RequestContext } from '@momo/core/features/aiConsent/model';
 import type { PendingMessage } from '@momo/core/features/timeline/model';
@@ -31,7 +31,7 @@ interface Options {
   tray: string[];
   offline: boolean;
   restore: (draft: EditorDraft, attachments: MessageAttachment[]) => void;
-  enqueue: (rows?: readonly PendingMessage[]) => void;
+  enqueue: (rows?: readonly PendingMessage[], editorDraft?: EditorDraft) => void;
   focus: () => void;
 }
 
@@ -54,6 +54,8 @@ export function useConsentSend(options: Options) {
   const latest = useRef(options);
   const current = useRef(signature);
   const [held, hold] = useState<Held>();
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [expanded, expand] = useState(false);
   const [error, setError] = useState<string>();
@@ -70,24 +72,37 @@ export function useConsentSend(options: Options) {
     current.current = signature;
   });
   useLayoutEffect(() => {
+    setWaiting(false);
     setBusy(false);
     setError(undefined);
     expand(false);
     hold(undefined);
     return () => {
+      if (pending.current !== null) clearTimeout(pending.current);
+      pending.current = null;
       prepared.current?.plan.cancel?.();
       active.current?.cancel?.();
       active.current = null;
       prepared.current = null;
       current.current = '';
     };
-  }, [signature, denied]);
+  }, [signature]);
+  useLayoutEffect(() => {
+    if (!denied) return;
+    prepared.current?.plan.cancel?.();
+    prepared.current = null;
+    active.current?.cancel?.();
+    active.current = null;
+    setBusy(false);
+    setError(undefined);
+    expand(false);
+  }, [denied]);
 
   const occupied = !!(draft.text || draft.quote || draft.reply || draft.expression || tray.length);
   const refetch = consent?.q.refetch;
   const restored = useRef<(Omit<Held, 'signature'> & { scope: string }) | null>(null);
   useEffect(() => {
-    if (!viewer || !channelId || occupied || !refetch || denied) return;
+    if (!viewer || !channelId || occupied || !refetch) return;
     let consumed = false;
     function recover() {
       if (consumed || !channelId || !viewer || current.current !== signature) return;
@@ -108,7 +123,7 @@ export function useConsentSend(options: Options) {
     const unsubscribe = consentLine.subscribe(recover);
     recover();
     return unsubscribe;
-  }, [viewer, channelId, rootId, occupied, refetch, scope, signature, denied]);
+  }, [viewer, channelId, rootId, occupied, refetch, scope, signature]);
   useEffect(() => {
     const saved = restored.current;
     if (!saved || !occupied) return;
@@ -116,22 +131,17 @@ export function useConsentSend(options: Options) {
     if (saved.scope === scope && saved.submission.draft.text === draft.text) hold({ ...saved, signature });
   }, [scope, signature, occupied, draft.text]);
 
-  const agents = mentionedAgents(draft.text, directory.members);
-  if (dmAgent && !agents.some(a => a.id === dmAgent.id)) agents.unshift(dmAgent);
-  const saved = held?.signature === signature ? held : undefined;
   const data = consent?.data;
+  const agents = data?.mode === 'off' ? [] : mentionedAgents(draft.text, directory.members);
+  if (data?.mode !== 'off' && dmAgent && !agents.some(a => a.id === dmAgent.id)) agents.unshift(dmAgent);
+  const saved = held?.signature === signature ? held : undefined;
   const targets = saved?.targets ?? targetsFor(agents, data?.mode === 'missing');
   const request: RequestContext = { targets: targets ?? [], channel: !dmAgent, agent: dmAgent?.displayName };
   const card = consent?.view?.composer(request);
   const missing = !targets || (saved?.required && !targets.length);
   const show = saved && consent?.view && (card || missing) && data?.mode !== 'off';
-  // 줄에 머무는 동안 팀이 허락을 받기 시작할 수 있다.
-  const gated =
-    consent &&
-    (data?.mode === 'off'
-      ? agents.length > 0 && (offline || deviceOnlineNow() === false)
-      : agents.length > 0 || saved || (!!data && !!channelId));
-  const blocked = !!show || busy || (!!denied && agents.length > 0);
+  const sendRoute = consentSendRoute(consent?.q, agents.length > 0 || !!saved);
+  const blocked = !!show || waiting || busy || (!!denied && !!saved);
 
   function cancel() {
     prepared.current?.plan.cancel?.();
@@ -143,13 +153,10 @@ export function useConsentSend(options: Options) {
   }
 
   async function run(submission: Draft, allow: boolean) {
-    if (!consent || active.current || denied || (allow && offline)) return;
+    if (!consent || !data || active.current || denied || (allow && offline)) return;
     const { locale, actions, server, device, api, q, workspaceId } = consent;
     const snapshot = { submission, signature, targets: saved?.targets, required: saved?.required };
-    if (
-      !data ||
-      (data.mode !== 'off' && (missing || (agents.length && q.isError) || (saved?.required && q.isFetching)))
-    ) {
+    if (missing || (saved?.required && q.isFetching)) {
       hold(snapshot);
       if (!q.isFetching) void q.refetch();
       setError(undefined);
@@ -241,9 +248,40 @@ export function useConsentSend(options: Options) {
     else if (result.kind === 'refresh') void q.refetch();
   }
 
+  // 보통 전송 행만으로는 답글 머리말과 입력칸 위치를 복원할 수 없다.
+  function sendNormally() {
+    const { draft: original, enqueue } = latest.current;
+    const keep = original.reply || original.quote || original.expression || original.text.trim() !== original.text;
+    if (consent && keep) enqueue(undefined, original);
+    else enqueue();
+  }
+
+  // 첫 조회는 화면이 이미 시작했다. 새 요청 없이 응답과 제한 시간 중 먼저 온 쪽만 보낸다.
+  function resume(timedOut: boolean) {
+    if (pending.current === null) return;
+    clearTimeout(pending.current);
+    pending.current = null;
+    setWaiting(false);
+    if (!consent?.actions.isCurrent()) return;
+    if (timedOut) sendNormally();
+    else sendNow();
+  }
+  useLayoutEffect(() => {
+    if (sendRoute !== 'wait') resume(false);
+  });
+
   function submit() {
-    if (blocked) return;
-    if (!gated || !consent) return options.enqueue();
+    if (blocked || pending.current !== null) return;
+    if (sendRoute === 'wait') {
+      pending.current = setTimeout(() => resume(true), CONSENT_WAIT_MS);
+      setWaiting(true);
+      return;
+    }
+    sendNow();
+  }
+
+  function sendNow() {
+    if (sendRoute === 'send' || !consent) return sendNormally();
     const rows =
       saved?.submission.rows ??
       buildPendingRows({
@@ -260,10 +298,7 @@ export function useConsentSend(options: Options) {
   }
 
   const t = consent?.locale.formatMessage;
-  const refresh = saved && (!data || consent?.q.isError) && !consent?.q.isLoading;
-  const alert =
-    error ??
-    (refresh ? t?.('teamAi.consent.refresh') : saved?.required === false ? t?.('chat.row.sendFailed') : undefined);
+  const alert = error ?? (saved?.required === false ? t?.('chat.row.sendFailed') : undefined);
   const panel =
     data?.mode !== 'off' && !denied && t && (show || alert) ? (
       <GroupCard style={styles.gutter} testID="consent-card">
@@ -324,7 +359,7 @@ export function useConsentSend(options: Options) {
         </View>
       </GroupCard>
     ) : null;
-  return { blocked, panel, submit };
+  return { blocked, waiting, panel, submit };
 }
 
 function buildStyles(color: Palette) {

@@ -21,6 +21,8 @@ type Returned = Submission<EditorDraft> & {error: unknown};
 
 // Owned by the session send line, not the currently mounted channel or thread.
 export function consentLine() {
+  // Keep presentation details in memory only, for ordinary sends that unexpectedly return 409.
+  const drafts = new WeakMap<PendingMessage, EditorDraft>();
   const waiting = new Map<string, Waiting>();
   const returned: Returned[] = [];
   const listeners = new Set<() => void>();
@@ -33,6 +35,9 @@ export function consentLine() {
   }
   return {
     restore,
+    remember(rows: readonly PendingMessage[], draft: EditorDraft) {
+      drafts.set(rows[rows.length - 1], draft);
+    },
     subscribe(notify: () => void) {
       listeners.add(notify);
       return () => { listeners.delete(notify); };
@@ -76,9 +81,9 @@ export function consentLine() {
         finish(entry);
         entry.reject(error);
       } else {
-        // A send restored by the runner has no live promise or editor snapshot.
+        // A send restored after restart has only its persisted row.
         const last = rows[rows.length - 1];
-        const result = returnToComposer({rows, draft: {text: last.body, suppressUnfurl: last.suppressUnfurl}}, error);
+        const result = returnToComposer({rows, draft: drafts.get(last) ?? {text: last.body, suppressUnfurl: last.suppressUnfurl}}, error);
         if (result.kind === "required") restore(result.submission, error);
       }
     },

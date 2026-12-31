@@ -495,7 +495,7 @@ export function ThreadPanel({
         !suppress && expression === undefined
           ? undefined
           : {...(suppress ? {suppressUnfurl: true as const} : {}), ...(expression === undefined ? {} : {expression})};
-      void sendReply(root.id, body, options?.attachments, options?.preparedRows ? options : flags);
+      void sendReply(root.id, body, options?.attachments, options?.preparedRows || options?.editorDraft ? options : flags);
     },
     [sendReply, root.id, onReplySent],
   );

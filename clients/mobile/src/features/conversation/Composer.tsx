@@ -1,3 +1,4 @@
+import type {EditorDraft} from '../aiConsent/consentLine';
 import {useConsentSend} from '../aiConsent/useConsentSend';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {ComposerExpressionPreview} from '../expressions/ComposerExpressionPreview';
@@ -63,6 +64,7 @@ import {
 import React, {useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   Animated,
   Image,
   Keyboard,
@@ -1132,6 +1134,7 @@ export function placeholderRoom(fontScale: number): number {
 export {COMPOSER_OFFLINE_KEY};
 
 export interface ComposerSendOptions {
+  editorDraft?: EditorDraft;
   preparedRows?: readonly PendingMessage[];
   attachments?: MessageAttachment[];
   /**
@@ -1989,7 +1992,7 @@ export function Composer({
     [onSlashCommand, hasAttachmentDrafts, text],
   );
 
-  function enqueue(preparedRows?: readonly PendingMessage[]) {
+  function enqueue(preparedRows?: readonly PendingMessage[], editorDraft?: EditorDraft) {
     const body = text.trim();
     const preview = previewing ? expressionPreview : null;
     // 보내기 = light 한 번 (#4305, `haptics.ts` 표). 접힘 전이는 소리 없이 돌아온다.
@@ -2009,8 +2012,9 @@ export function Composer({
     // ✕로 끈 채 보낸다(켠 때만 — 켜지 않은 전송은 예전과 같은 호출이다). 값은 이 렌더의 것이고(글을 비우기 전에 읽는다),
     // 보낸 뒤에는 글이 비어 ✕가 저절로 풀린다. `submit` 이 메모라 아래 의존성에 이 값이 들어 있어야 ✕가 닿는다.
     const flags =
-      linkPreview.suppressed || preview !== null
+      linkPreview.suppressed || preview !== null || editorDraft
         ? {
+            ...(editorDraft ? {editorDraft} : {}),
             ...(linkPreview.suppressed ? {suppressUnfurl: true as const} : {}),
             ...(preview === null ? {} : {expression: preview}),
           }
@@ -3358,7 +3362,7 @@ export function Composer({
               ? undefined
               : formatMessage(attachmentBlockKey)
           }
-          accessibilityState={{disabled: !canSend}}
+          accessibilityState={{disabled: !canSend, busy: consent.waiting}}
           disabled={!canSend}
           hitSlop={SEND_SLOP}
           onPress={submit}
@@ -3371,10 +3375,9 @@ export function Composer({
           testID="composer-send">
           {/* 시안 `.a-send` — 잉크 원 안의 ↑. 이름(「보내기」·「답글 보내기」)은
               보이는 글자에서 낭독 라벨로만 옮겼다 — DS2-4 규격 오른쪽 원형 ↑. */}
-          <Image
-            source={CONV_ICONS.up}
-            style={[styles.sendGlyph, {tintColor: palette.onPrimary}]}
-          />
+          {consent.waiting ? <ActivityIndicator color={palette.onPrimary} /> : (
+            <Image source={CONV_ICONS.up} style={[styles.sendGlyph, {tintColor: palette.onPrimary}]} />
+          )}
         </LiftedPressable>
       </View>
       </GlassSurface>

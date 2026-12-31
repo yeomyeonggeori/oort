@@ -200,6 +200,7 @@ export function ComposerSend({
   onClick,
   disabled,
   busy = false,
+  checkingConsent = false,
   settledWhenDisabled = false,
   label,
   title,
@@ -212,6 +213,7 @@ export function ComposerSend({
   disabled: boolean;
   /** 예약 요청이 나는 동안: 보내기 단추는 `disabled` + `aria-busy`로 잠기고 시계 자리에 돌림 표시가 선다. */
   busy?: boolean;
+  checkingConsent?: boolean;
   /** 막혀도 더 흐리지 않는다(보내는 중에는 그릇이 흐림을 진다). 빈 초안처럼 그릇이 정상인 판에서는 단추 자신이 50%로 흐려진다. */
   settledWhenDisabled?: boolean;
   label: string;
@@ -244,7 +246,8 @@ export function ComposerSend({
             )}
             // 오프라인·예약 요청 중에는 보낼 수 없다(진단 H-10, UI 명세 0.5). 누르면 실패 행을 만들거나 중복되므로 막는다.
             disabled={disabled || busy}
-            aria-busy={busy || undefined}
+            aria-busy={busy || checkingConsent || undefined}
+            busy={checkingConsent}
             aria-label={label}
             data-testid={`${testIdPrefix}-send`}
             onClick={onClick}

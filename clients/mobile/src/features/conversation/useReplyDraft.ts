@@ -1,5 +1,5 @@
 import {uuidEq, type Message, type MessageAttachment} from '@momo/core/lib/api';
-import type {Expression} from '@momo/core/features/expressions/types';
+import type {ComposerSendOptions} from './Composer';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 import {useFormatMessage} from '../../i18n/useFormatMessage';
@@ -43,7 +43,7 @@ export interface UseReplyDraftResult {
    *
    * 입력창 위 미리 보기에 이모티콘·GIF(`expression`)가 올라 있으면 [큰 그림, 글]을 **둘 다** 이 스레드에 단다(#5490) - 묶음의 순서·멱등·실패 규칙은 `timeline.sendReply` 가 코어 묶음 규칙으로 지킨다.
    */
-  sendReply: (body: string, options?: {attachments?: MessageAttachment[]; expression?: Expression}) => boolean;
+  sendReply: (body: string, options?: ComposerSendOptions) => boolean;
 }
 
 export function useReplyDraft({
@@ -109,12 +109,13 @@ export function useReplyDraft({
   const cancelReply = useCallback(() => setReplyTarget(null), []);
 
   const sendReply = useCallback(
-    (body: string, options?: {attachments?: MessageAttachment[]; expression?: Expression}) => {
+    (body: string, options?: ComposerSendOptions) => {
       const target = targetRef.current;
       if (target === null) return false;
       setReplyTarget(null);
       // 표현이 없으면 예전과 같은 호출이다(옵션 자리가 비어 있다).
-      if (options?.expression === undefined) void sendRef.current(target.rootId, body, options?.attachments);
+      if (options?.editorDraft) void sendRef.current(target.rootId, body, options.attachments, options);
+      else if (options?.expression === undefined) void sendRef.current(target.rootId, body, options?.attachments);
       else void sendRef.current(target.rootId, body, options.attachments, {expression: options.expression});
       return true;
     },
