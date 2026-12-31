@@ -3,6 +3,352 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "teamAi.consent.allow": [
+    {
+      "type": 0,
+      "value": "허락하기"
+    }
+  ],
+  "teamAi.consent.allowSend": [
+    {
+      "type": 0,
+      "value": "허락하고 보내기"
+    }
+  ],
+  "teamAi.consent.answered": [
+    {
+      "type": 0,
+      "value": "답한 사람 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "teamAi.consent.backup": [
+    {
+      "type": 0,
+      "value": "예비 키 "
+    },
+    {
+      "type": 1,
+      "value": "slot"
+    },
+    {
+      "type": 0,
+      "value": "번"
+    }
+  ],
+  "teamAi.consent.cancel": [
+    {
+      "type": 0,
+      "value": "안 보내기"
+    }
+  ],
+  "teamAi.consent.changed": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "에게 쓴 글은 이제 "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " 보내요."
+    }
+  ],
+  "teamAi.consent.channel": [
+    {
+      "type": 0,
+      "value": "부탁한 글과 답에 필요한 대화를 "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " 보내요."
+    }
+  ],
+  "teamAi.consent.closedDestination": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "으로"
+    }
+  ],
+  "teamAi.consent.contact": [
+    {
+      "type": 0,
+      "value": "문의"
+    }
+  ],
+  "teamAi.consent.decline": [
+    {
+      "type": 0,
+      "value": "안 하기"
+    }
+  ],
+  "teamAi.consent.destinations": [
+    {
+      "type": 0,
+      "value": "답에 필요한 글을 "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " 보내요."
+    }
+  ],
+  "teamAi.consent.details": [
+    {
+      "type": 0,
+      "value": "자세히"
+    }
+  ],
+  "teamAi.consent.device": [
+    {
+      "type": 0,
+      "value": "이 기기에만 선택을 저장해요."
+    }
+  ],
+  "teamAi.consent.dm": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "에게 쓴 글은 "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " 보내요."
+    }
+  ],
+  "teamAi.consent.earlier": [
+    {
+      "type": 0,
+      "value": "적용일 앞당기기"
+    }
+  ],
+  "teamAi.consent.effective": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "부터 적용해요."
+    }
+  ],
+  "teamAi.consent.explain": [
+    {
+      "type": 0,
+      "value": "답을 만들려고 대화와 파일을 보내요. 내가 볼 수 있는 다른 채널의 지난 글도 찾아요. 자동 요약에도 내 글을 써요. 설정의 ‘AI와 내 글’에서 끌 수 있어요."
+    }
+  ],
+  "teamAi.consent.failed": [
+    {
+      "type": 0,
+      "value": "못 바꿨어요. 다시 눌러 주세요"
+    }
+  ],
+  "teamAi.consent.join": [
+    {
+      "type": 0,
+      "value": "팀의 AI가 내 글도 읽기"
+    }
+  ],
+  "teamAi.consent.legacy": [
+    {
+      "type": 0,
+      "value": "이 서버("
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": ")가 연결한 AI로 보내요."
+    }
+  ],
+  "teamAi.consent.local": [
+    {
+      "type": 0,
+      "value": "우리 서버"
+    }
+  ],
+  "teamAi.consent.localReply": [
+    {
+      "type": 0,
+      "value": "우리 서버에서 답해요"
+    }
+  ],
+  "teamAi.consent.multiple": [
+    {
+      "type": 0,
+      "value": "하나만 부르려면 다른 이름을 지워 주세요."
+    }
+  ],
+  "teamAi.consent.omitted": [
+    {
+      "type": 0,
+      "value": "글 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개는 빼고 봤어요"
+    }
+  ],
+  "teamAi.consent.primary": [
+    {
+      "type": 0,
+      "value": "기본 키"
+    }
+  ],
+  "teamAi.consent.privacy": [
+    {
+      "type": 0,
+      "value": "개인정보 처리방침"
+    }
+  ],
+  "teamAi.consent.refresh": [
+    {
+      "type": 0,
+      "value": "받는 곳을 다시 확인해 주세요."
+    }
+  ],
+  "teamAi.consent.removed": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요"
+    }
+  ],
+  "teamAi.consent.router": [
+    {
+      "type": 0,
+      "value": "OpenRouter가 다른 AI 회사로 넘겨요."
+    }
+  ],
+  "teamAi.consent.schedule": [
+    {
+      "type": 0,
+      "value": "적용일 정하기"
+    }
+  ],
+  "teamAi.consent.send": [
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " 보내요."
+    }
+  ],
+  "teamAi.consent.sent": [
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " 보냈어요"
+    }
+  ],
+  "teamAi.consent.stale": [
+    {
+      "type": 0,
+      "value": "선택이 바뀌었어요. 다시 확인해 주세요."
+    }
+  ],
+  "teamAi.consent.summary": [
+    {
+      "type": 0,
+      "value": "부탁한 글과 답에 필요한 대화, 파일을 보내요."
+    }
+  ],
+  "teamAi.consent.team": [
+    {
+      "type": 0,
+      "value": "팀의 답에도 내 글을 써요."
+    }
+  ],
+  "teamAi.consent.terms": [
+    {
+      "type": 0,
+      "value": "이용약관"
+    }
+  ],
+  "teamAi.consent.title": [
+    {
+      "type": 0,
+      "value": "AI와 내 글"
+    }
+  ],
+  "teamAi.consent.unavailable": [
+    {
+      "type": 0,
+      "value": "주소를 알 수 없음"
+    }
+  ],
+  "teamAi.consent.unknown": [
+    {
+      "type": 0,
+      "value": "받는 회사는 확인하지 못했어요."
+    }
+  ],
+  "teamAi.consent.via": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님 컴퓨터를 거쳐 "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " 보내요."
+    }
+  ],
+  "teamAi.consent.withdraw": [
+    {
+      "type": 0,
+      "value": "이미 만들던 답은 끝까지 갈 수 있고 이미 보낸 글과 답은 그대로 남아요"
+    }
+  ],
   "teamAi.delegation.chipAppIcon": [
     {
       "type": 1,

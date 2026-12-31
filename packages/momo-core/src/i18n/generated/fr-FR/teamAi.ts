@@ -3,6 +3,400 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "teamAi.consent.allow": [
+    {
+      "type": 0,
+      "value": "Autoriser"
+    }
+  ],
+  "teamAi.consent.allowSend": [
+    {
+      "type": 0,
+      "value": "Autoriser et envoyer"
+    }
+  ],
+  "teamAi.consent.answered": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personne a répondu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personnes ont répondu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "teamAi.consent.backup": [
+    {
+      "type": 0,
+      "value": "Clé de secours "
+    },
+    {
+      "type": 1,
+      "value": "slot"
+    }
+  ],
+  "teamAi.consent.cancel": [
+    {
+      "type": 0,
+      "value": "Ne pas envoyer"
+    }
+  ],
+  "teamAi.consent.changed": [
+    {
+      "type": 0,
+      "value": "Désormais, nous transmettons à "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " ce que vous écrivez à "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "teamAi.consent.channel": [
+    {
+      "type": 0,
+      "value": "Nous transmettons à "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " votre demande et la conversation nécessaire pour y répondre."
+    }
+  ],
+  "teamAi.consent.closedDestination": [
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "teamAi.consent.contact": [
+    {
+      "type": 0,
+      "value": "Nous contacter"
+    }
+  ],
+  "teamAi.consent.decline": [
+    {
+      "type": 0,
+      "value": "Refuser"
+    }
+  ],
+  "teamAi.consent.destinations": [
+    {
+      "type": 0,
+      "value": "Nous transmettons à "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " les messages nécessaires aux réponses."
+    }
+  ],
+  "teamAi.consent.details": [
+    {
+      "type": 0,
+      "value": "En savoir plus"
+    }
+  ],
+  "teamAi.consent.device": [
+    {
+      "type": 0,
+      "value": "Votre choix est enregistré uniquement sur cet appareil."
+    }
+  ],
+  "teamAi.consent.dm": [
+    {
+      "type": 0,
+      "value": "Nous transmettons à "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " ce que vous écrivez à "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "teamAi.consent.earlier": [
+    {
+      "type": 0,
+      "value": "Avancer la date d’application"
+    }
+  ],
+  "teamAi.consent.effective": [
+    {
+      "type": 0,
+      "value": "Prend effet le "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "teamAi.consent.explain": [
+    {
+      "type": 0,
+      "value": "Nous envoyons des conversations et des fichiers pour préparer la réponse. L’IA consulte aussi les anciens messages d’autres canaux accessibles et utilise vos messages pour les résumés automatiques. Vous pouvez désactiver cette option dans les réglages, sous L’IA et mes messages."
+    }
+  ],
+  "teamAi.consent.failed": [
+    {
+      "type": 0,
+      "value": "Modification impossible. Réessayez."
+    }
+  ],
+  "teamAi.consent.join": [
+    {
+      "type": 0,
+      "value": "Autoriser l’IA de l’équipe à lire mes messages"
+    }
+  ],
+  "teamAi.consent.legacy": [
+    {
+      "type": 0,
+      "value": "Vos messages sont envoyés à l’IA connectée à ce serveur ("
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "teamAi.consent.local": [
+    {
+      "type": 0,
+      "value": "Notre serveur"
+    }
+  ],
+  "teamAi.consent.localReply": [
+    {
+      "type": 0,
+      "value": "Notre serveur répond"
+    }
+  ],
+  "teamAi.consent.multiple": [
+    {
+      "type": 0,
+      "value": "Pour interroger un seul agent, retirez les autres noms."
+    }
+  ],
+  "teamAi.consent.omitted": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message a été exclu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages ont été exclus"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "teamAi.consent.primary": [
+    {
+      "type": 0,
+      "value": "Clé principale"
+    }
+  ],
+  "teamAi.consent.privacy": [
+    {
+      "type": 0,
+      "value": "Politique de confidentialité"
+    }
+  ],
+  "teamAi.consent.refresh": [
+    {
+      "type": 0,
+      "value": "Vérifiez à nouveau les destinataires."
+    }
+  ],
+  "teamAi.consent.removed": [
+    {
+      "type": 0,
+      "value": "Connexion interrompue"
+    }
+  ],
+  "teamAi.consent.router": [
+    {
+      "type": 0,
+      "value": "OpenRouter transmet vos messages à une autre entreprise d’IA."
+    }
+  ],
+  "teamAi.consent.schedule": [
+    {
+      "type": 0,
+      "value": "Choisir la date d’application"
+    }
+  ],
+  "teamAi.consent.send": [
+    {
+      "type": 0,
+      "value": "Votre message est envoyé à "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "teamAi.consent.sent": [
+    {
+      "type": 0,
+      "value": "Envoyé à "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    }
+  ],
+  "teamAi.consent.stale": [
+    {
+      "type": 0,
+      "value": "Les options ont changé. Vérifiez vos choix."
+    }
+  ],
+  "teamAi.consent.summary": [
+    {
+      "type": 0,
+      "value": "Nous envoyons votre demande ainsi que les conversations et les fichiers nécessaires pour y répondre."
+    }
+  ],
+  "teamAi.consent.team": [
+    {
+      "type": 0,
+      "value": "Vos messages servent aussi à répondre à votre équipe."
+    }
+  ],
+  "teamAi.consent.terms": [
+    {
+      "type": 0,
+      "value": "Conditions d’utilisation"
+    }
+  ],
+  "teamAi.consent.title": [
+    {
+      "type": 0,
+      "value": "L’IA et mes messages"
+    }
+  ],
+  "teamAi.consent.unavailable": [
+    {
+      "type": 0,
+      "value": "Adresse inconnue"
+    }
+  ],
+  "teamAi.consent.unknown": [
+    {
+      "type": 0,
+      "value": "Nous n’avons pas pu identifier l’entreprise destinataire."
+    }
+  ],
+  "teamAi.consent.via": [
+    {
+      "type": 0,
+      "value": "Votre message est envoyé à "
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": " via l’ordinateur de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "teamAi.consent.withdraw": [
+    {
+      "type": 0,
+      "value": "Les réponses en cours peuvent aller jusqu’au bout. Les messages et les réponses déjà envoyés sont conservés."
+    }
+  ],
   "teamAi.delegation.chipAppIcon": [
     {
       "type": 0,
