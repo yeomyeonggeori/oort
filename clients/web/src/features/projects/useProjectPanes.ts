@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, Fragment, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
@@ -124,12 +124,19 @@ export function ProjectPanesProvider({ children, enabled = true }: { children: R
   return createElement(Context.Provider, { value }, children);
 }
 
-// A kept xterm surface can only be mounted in one place.
-export function ProjectDockSlot({ children }: { children: ReactNode }) {
+// Keep the bridge mounted in the shell, even while the project or work tab
+// owns the one display surface for this PTY.
+const LocalPanesBridge = lazy(() => import("../workbench/agent/ConnectedTerminalDock")
+  .then((m) => ({ default: m.LocalPanesBridge })));
+
+export function ProjectDockSlot({ children, localTerminal = false }: { children: ReactNode; localTerminal?: boolean }) {
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
   const model = useProjectPanes();
-  if (pathname === "/work" && params.get("view") === "panes" && model?.ready &&
-      model.panes.some((p) => p.here && p.id === params.get("pane") && p.projectId === params.get("project"))) return null;
-  return children;
+  const attached = pathname === "/work" && params.get("view") === "panes" && model?.ready &&
+    model.panes.some((p) => p.here && p.id === params.get("pane") && p.projectId === params.get("project"));
+  return createElement(Fragment, null,
+    localTerminal && createElement(Suspense, { fallback: null }, createElement(LocalPanesBridge)),
+    !attached && children,
+  );
 }

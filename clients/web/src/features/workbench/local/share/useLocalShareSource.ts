@@ -10,7 +10,7 @@ import { currentAccountClaim } from "@/lib/session";
 import { desktopWorkHost, readWorkbenchGit } from "@/lib/tauri";
 import { prepareLocalPaneShare } from "../runningPanes";
 import { localSessions } from "../localSessions";
-import { createPaneShare, type PaneShare } from "./paneShare";
+import { createPaneShare, createShareMemory, type PaneShare } from "./paneShare";
 import { accountChannelStorage } from "./repoChannelStore";
 import type { PaneShareSource } from "./paneShareSource";
 import type { ShareChannelOption } from "./ShareDialog";
@@ -31,6 +31,7 @@ interface Holder {
   rereadBoard: () => void;
 }
 
+const sharesByOwner = new Map<string, ReturnType<typeof createShareMemory>>();
 let cached: { generation: string | undefined; workspaceId: string; share: PaneShare; holder: Holder } | null = null;
 
 function sharedPaneShare(workspaceId: string, generation: string | undefined, channels: readonly ShareChannelOption[], rereadBoard: () => void): PaneShare {
@@ -40,6 +41,10 @@ function sharedPaneShare(workspaceId: string, generation: string | undefined, ch
     return cached.share;
   }
   cached?.share.dispose();
+  const account = currentAccountClaim();
+  const owner = JSON.stringify([account?.origin, workspaceId, account?.memberId]);
+  const memory = sharesByOwner.get(owner) ?? createShareMemory();
+  if (account) sharesByOwner.set(owner, memory);
   const holder: Holder = { channels, rereadBoard };
   const on = new Set<string>();
   const share = createPaneShare({
@@ -68,7 +73,7 @@ function sharedPaneShare(workspaceId: string, generation: string | undefined, ch
       }
     },
     channelSelectable: (id) => holder.channels.some((c) => c.id.toLowerCase() === id.toLowerCase()),
-  });
+  }, memory);
   cached = { generation, workspaceId, share, holder };
   return share;
 }

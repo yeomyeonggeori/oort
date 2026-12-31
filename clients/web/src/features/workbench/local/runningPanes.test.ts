@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { LocalSessions } from "./localSessions";
 import type { PaneShare } from "./share/paneShare";
 import {
-  connectLocalPanes, endLocalPane, openLocalPane, placeLocalPane, prepareLocalPaneShare, renameLocalPane, setLocalPaneHidden,
+  connectLocalPanes, endLocalPane, openLocalPane, placeLocalPane, prepareLocalPaneShare, setLocalPaneHidden,
   useLocalPanes, type RunningPane,
 } from "./runningPanes";
 
@@ -90,10 +90,9 @@ it("selects only live personal sessions and immediately fences sharing and logou
 
 it("sends explicit edits and resolves only a confirmed native outcome", async () => {
   disconnect = connectLocalPanes(sessions, share, go);
-  renameLocalPane("pane-10", "검토");
   placeLocalPane("pane-10", null);
-  expect(fake.invoke.mock.calls.slice(1,3).map(([, args]) => args.action)).toEqual([
-    { kind: "rename", id: "pane-10", label: "검토" }, { kind: "place", id: "pane-10", projectId: null },
+  expect(fake.invoke.mock.calls.slice(1,2).map(([, args]) => args.action)).toEqual([
+    { kind: "place", id: "pane-10", projectId: null },
   ]);
   expect(await endLocalPane("pane-10")).toBe("running");
   fake.invoke.mockResolvedValueOnce(undefined);

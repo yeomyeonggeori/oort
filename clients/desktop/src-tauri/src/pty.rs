@@ -497,6 +497,7 @@ pub trait PtySink: Send + Sync + 'static {
     // wait() returned, but the reader is still draining. During this gap
     // neither running nor ended is a confirmed result for a remote stop.
     fn draining(&self) {}
+    fn input(&self) {}
     fn exit(&self, exit: PtyExit);
     /// A harness hook's status signal for this session (#2776,
     /// `pane_signal.rs`). Never derived from output.
@@ -705,12 +706,12 @@ impl PtyManager {
         if bytes.len() > MAX_WRITE_BYTES {
             return Err("refused: write too large".into());
         }
-        let (input, queued) = self
+        let (input, queued, sink) = self
             .sessions
             .lock()
             .unwrap()
             .get(&id)
-            .map(|s| (s.input.clone(), s.queued.clone()))
+            .map(|s| (s.input.clone(), s.queued.clone(), s.sink.clone()))
             .ok_or_else(|| unknown(id))?;
         let before = queued.fetch_add(bytes.len(), Ordering::AcqRel);
         if before + bytes.len() > MAX_QUEUED_WRITE_BYTES {
@@ -720,7 +721,11 @@ impl PtyManager {
         input.send(bytes.to_vec()).map_err(|_| {
             queued.fetch_sub(bytes.len(), Ordering::AcqRel);
             unknown(id)
-        })
+        })?;
+        if !bytes.is_empty() {
+            sink.input();
+        }
+        Ok(())
     }
 
     /// The folder session `id` started in, if it is still open. Read-only:
@@ -1064,6 +1069,12 @@ struct ChannelSink {
 }
 
 impl PtySink for ChannelSink {
+    fn input(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.input();
+        }
+    }
     fn output(&self, bytes: Vec<u8>) {
         // Bounded by `OUTPUT_HIGH_WATER`: the reader stops until the page
         // acknowledges, so Tauri's channel queue cannot grow without limit.
@@ -3048,6 +3059,31 @@ printf 'end'
             assert_eq!(personal_tool(&program), None);
         }
         assert_eq!(personal_tool(&Program::Shell), Some("shell"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn personal_panes_input_clears_only_hook_waits() {
+        let plan = plan_spawn(&shell_request(None), &host("/bin".into())).unwrap();
+        let manager = PtyManager::default();
+        let life = Arc::new(crate::work_host::panes::Life::default());
+        let sink = Arc::new(ChannelSink {
+            life: Some(life.clone()),
+            output: Channel::new(|_| Ok(())),
+            exit: Channel::new(|_| Ok(())),
+            signal: Channel::new(|_| Ok(())),
+        });
+        let id = manager
+            .spawn(&plan, CommandBuilder::new("/bin/cat"), sink.clone())
+            .unwrap();
+        sink.signal(PaneSignal::WaitingPermission);
+        manager.write(id, b"n").unwrap();
+        let hook = life.test_activity();
+        sink.report(Some(PaneSignal::WaitingInput));
+        manager.write(id, b"n").unwrap();
+        manager.kill(id).unwrap();
+        assert_eq!(hook, Some("working"));
+        assert_eq!(life.test_activity(), Some("needs_input"));
     }
 
     /// The page tells a hook from a report by the channel message alone

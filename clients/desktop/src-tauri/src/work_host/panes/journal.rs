@@ -28,8 +28,11 @@ impl Entry {
     }
 
     pub fn belongs_to(&self, owner: &OwnerClaim, host: Uuid) -> bool {
-        self.host == host
-            && owner.workspace_id.parse() == Ok(self.workspace)
+        self.host == host && self.same_owner(owner)
+    }
+
+    pub fn same_owner(&self, owner: &OwnerClaim) -> bool {
+        owner.workspace_id.parse() == Ok(self.workspace)
             && owner.member_id.parse() == Ok(self.owner)
     }
 
@@ -42,17 +45,20 @@ impl Entry {
 pub(super) struct Journal {
     path: Option<PathBuf>,
     pub rows: Vec<Entry>,
+    // On restart allow a full workd timeout for every possible late write.
+    attempted: HashMap<Uuid, Duration>,
 }
 
 impl Journal {
     pub fn open(path: PathBuf) -> Option<Self> {
-        let rows = match std::fs::read(&path) {
+        let rows: Vec<Entry> = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes).ok()?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(_) => return None,
         };
         Some(Self {
             path: Some(path),
+            attempted: rows.iter().map(|r| (r.id, continuous())).collect(),
             rows,
         })
     }
@@ -63,13 +69,21 @@ impl Journal {
         crate::work_host::write_private(path, &bytes).map_err(|_| ())
     }
 
+    pub fn past_registration_window(&self, entry: Entry, checked_at: Duration) -> bool {
+        self.attempted.get(&entry.id).is_some_and(|at| {
+            checked_at != Duration::MAX && checked_at.saturating_sub(*at) >= Duration::from_secs(30)
+        })
+    }
+
     pub fn remember(&mut self, entry: Entry) -> Result<bool, ()> {
+        self.attempted.insert(entry.id, continuous());
         if self.rows.contains(&entry) {
             return Ok(false);
         }
         self.rows.push(entry);
         if self.save().is_err() {
             self.rows.pop();
+            self.attempted.remove(&entry.id);
             return Err(());
         }
         Ok(true)
@@ -99,6 +113,7 @@ impl Journal {
             self.rows.insert(index, removed);
             return Err(());
         }
+        self.attempted.remove(&entry.id);
         Ok(())
     }
 }

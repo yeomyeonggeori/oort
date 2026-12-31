@@ -9,6 +9,33 @@ use tauri::{AppHandle, Emitter, Listener};
 const HEARTBEAT: Duration = Duration::from_secs(10);
 const SAMPLE: Duration = Duration::from_secs(1);
 const PERIOD: Duration = Duration::from_secs(2);
+const MAX_DELAY: Duration = Duration::from_secs(30);
+
+#[derive(Default)]
+pub(super) struct Retry {
+    delay: Duration,
+    until: Duration,
+    pub(super) disabled: bool,
+}
+
+impl Retry {
+    fn failed(&mut self, disabled: bool) {
+        self.disabled = disabled;
+        self.delay = if disabled {
+            MAX_DELAY
+        } else {
+            (self.delay * 2).clamp(SAMPLE, MAX_DELAY)
+        };
+        self.until = continuous().saturating_add(self.delay);
+    }
+}
+
+// workd maps both 401 and 403 to pane_refused. Only the unscoped poll
+// can establish that the service is absent.
+fn pane_error(error: &WorkdError) -> bool {
+    matches!(error, WorkdError::Refused(code) if matches!(code.as_str(),
+        "pane_refused" | "pane_not_found" | "pane_conflict" | "invalid_request"))
+}
 
 #[derive(Deserialize)]
 pub(super) struct Proof {
@@ -117,8 +144,10 @@ impl Link<'_> {
                 // A definitive refusal of the first registration means
                 // there is no row. A lost answer is never such evidence.
                 if *fresh
-                    && matches!(&error, WorkdError::Refused(code) if matches!(code.as_str(),
-                    "pane_refused" | "pane_not_found" | "invalid_request" | "unknown_op" | "pane_conflict"))
+                    && (pane_error(&error)
+                        || matches!(&error, WorkdError::Refused(s) if s == "unknown_op")
+                        || matches!(&error, WorkdError::Socket(s) if matches!(s.as_str(),
+                            "socket_unavailable" | "changed" | "socket_peer_not_our_child")))
                 {
                     self.forget(*entry)?;
                 }
@@ -127,30 +156,23 @@ impl Link<'_> {
         }
         let (request, activity) = {
             let mut b = self.registry.book.lock().unwrap();
-            let alias = b.alias.clone();
-            let Some(r) = b
-                .runs
-                .get_mut(&session)
-                .filter(|r| r.id == id && r.eligible(&self.owner) && r.stopping.is_none())
-            else {
+            let Some(r) = b.runs.get_mut(&session).filter(|r| r.id == id) else {
                 return Ok(());
             };
-            if registration
-                .as_ref()
-                .is_some_and(|(v, ..)| v != &r.register(&alias))
-            {
+            // A concurrent hide/share may already have fenced this ID.
+            // Its successful registration must still be withdrawn.
+            if registration.is_some() {
+                r.confirmed = true;
+            }
+            if !r.eligible(&self.owner) || r.stopping.is_some() {
                 return Ok(());
             }
-            if registration.is_some() {
-                r.registered = true;
-            }
+            r.registered = true;
             let activity = r.activity();
-            if !r.registered
-                || r.sent.is_some_and(|(at, last)| {
-                    let limit = if last == activity { HEARTBEAT } else { SAMPLE };
-                    at.elapsed() < limit
-                })
-            {
+            if r.sent.is_some_and(|(at, last)| {
+                let limit = if last == activity { HEARTBEAT } else { SAMPLE };
+                at.elapsed() < limit
+            }) {
                 return Ok(());
             }
             (r.state(activity), activity)
@@ -168,10 +190,10 @@ impl Link<'_> {
         Ok(())
     }
 
-    fn handle(&self, stop: Stop, deadline: Instant) {
+    fn handle(&self, stop: Stop, deadline: Duration) {
         let session = {
             let mut b = self.registry.book.lock().unwrap();
-            if Instant::now() >= deadline || b.closing {
+            if continuous() >= deadline || b.closing {
                 return;
             }
             if b.replay(&stop, deadline) {
@@ -236,7 +258,7 @@ impl Link<'_> {
         Ok(())
     }
 
-    fn flush(&self) -> Result<(), WorkdError> {
+    fn flush(&self, missing: &mut Vec<Entry>) -> Result<(), WorkdError> {
         let acks = {
             let mut b = self.registry.book.lock().unwrap();
             b.reap();
@@ -262,7 +284,7 @@ impl Link<'_> {
                 .collect::<Vec<_>>()
         };
         for (nonce, deadline, request, ended) in acks {
-            if Instant::now() >= deadline {
+            if continuous() >= deadline {
                 continue;
             }
             match self.ask(&request) {
@@ -273,7 +295,7 @@ impl Link<'_> {
                         self.forget(row)?;
                     }
                 }
-                Err(WorkdError::Refused(s)) if s == "pane_conflict" || s == "pane_not_found" => {}
+                Err(error) if pane_error(&error) => {}
                 Err(error) => return Err(error),
             }
             if let Some(r) = self.registry.book.lock().unwrap().used.get_mut(&nonce) {
@@ -301,43 +323,156 @@ impl Link<'_> {
         };
         for row in cleanup {
             let state_name = if row.ended { "ended" } else { "withdrawn" };
-            self.ask(&state(row.id, row.generation, state_name))?;
-            self.forget(row)?;
+            if missing.contains(&row) {
+                continue;
+            }
+            match self.ask(&state(row.id, row.generation, state_name)) {
+                Ok(_) => self.forget(row)?,
+                Err(WorkdError::Refused(code)) if code == "pane_not_found" => missing.push(row),
+                Err(error) if pane_error(&error) => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    // A logout fences proofs and stops immediately. The old identity can
+    // only retract its own rows, for one short pass over the same child.
+    fn depart(&self, until: Duration, rows: Vec<Entry>) -> Result<(), WorkdError> {
+        for row in rows {
+            if continuous() >= until || !self.transport.current(&self.owner, self.host) {
+                break;
+            }
+            let name = if row.ended { "ended" } else { "withdrawn" };
+            if self
+                .transport
+                .send(&state(row.id, row.generation, name))
+                .is_ok()
+            {
+                self.forget(row)?;
+            }
         }
         Ok(())
     }
 
     pub(super) fn tick(&self, next_poll: &mut Instant) -> Result<(), WorkdError> {
-        self.flush()?;
-        let sessions = {
-            let b = self.registry.book.lock().unwrap();
-            if b.closing {
+        {
+            let mut b = self.registry.book.lock().unwrap();
+            if let Some((owner, host, until)) = &b.departing {
+                if owner == &self.owner && *host == self.host {
+                    let until = *until;
+                    b.departing = None;
+                    let rows = b
+                        .journal
+                        .rows
+                        .iter()
+                        .copied()
+                        .filter(|row| row.belongs_to(&self.owner, self.host))
+                        .collect();
+                    drop(b);
+                    return self.depart(until, rows);
+                }
+            }
+            if b.owner.as_ref() != Some(&self.owner)
+                || b.host != Some(self.host)
+                || continuous() < b.retry.until
+            {
                 return Ok(());
             }
-            b.runs.keys().copied().collect::<Vec<_>>()
+            // A verified replacement registration supersedes the revoked
+            // host. No old ID may be published under its successor.
+            let obsolete: Vec<_> = b
+                .journal
+                .rows
+                .iter()
+                .copied()
+                .filter(|r| r.same_owner(&self.owner) && r.host != self.host)
+                .collect();
+            for row in obsolete {
+                for run in b.runs.values_mut().filter(|r| row.matches(r)) {
+                    run.retire(run.project);
+                }
+                b.journal
+                    .forget(row)
+                    .map_err(|_| WorkdError::Socket("pane_storage".into()))?;
+            }
+            b.settle();
+        }
+        let result = self.exchange(next_poll);
+        let mut b = self.registry.book.lock().unwrap();
+        if b.owner.as_ref() == Some(&self.owner) && b.host == Some(self.host) {
+            if let Err(error) = &result {
+                b.retry
+                    .failed(matches!(error, WorkdError::Refused(s) if s == "pane_not_found"));
+                *next_poll = Instant::now();
+                for run in b.runs.values_mut() {
+                    run.reset();
+                }
+            } else {
+                b.retry = Retry::default();
+            }
+        }
+        result
+    }
+
+    fn exchange(&self, next_poll: &mut Instant) -> Result<(), WorkdError> {
+        // The 404 itself must postdate the last possible late registration.
+        // A slow poll cannot turn an earlier miss into proof of cleanup.
+        let checked_at = continuous();
+        let mut missing = Vec::new();
+        self.flush(&mut missing)?;
+        let (sessions, live, closing) = {
+            let b = self.registry.book.lock().unwrap();
+            (
+                b.runs.keys().copied().collect::<Vec<_>>(),
+                b.live(),
+                b.closing,
+            )
         };
+        // Check support before sending any registration. A stopped server
+        // or a not-yet-listening child then cannot leave a share barrier.
+        let poll = if !closing && (live || !missing.is_empty()) && Instant::now() >= *next_poll {
+            *next_poll = Instant::now() + PERIOD;
+            let started = continuous();
+            let reply = self.ask(&json!({"op":"pending_pane_stops"}))?;
+            // Restore the share barrier before the first registration can
+            // enter the socket, including a hide during that very request.
+            self.registry.book.lock().unwrap().retry.disabled = false;
+            for row in missing.iter().copied() {
+                if self
+                    .registry
+                    .book
+                    .lock()
+                    .unwrap()
+                    .journal
+                    .past_registration_window(row, checked_at)
+                {
+                    self.forget(row)?;
+                }
+            }
+            Some((started, reply))
+        } else {
+            None
+        };
+        if closing {
+            return Ok(());
+        }
         for session in sessions {
             match self.publish(session) {
-                // A conflict on a single run must not starve its siblings.
-                Err(WorkdError::Refused(code)) if code == "pane_conflict" => continue,
+                Err(error) if pane_error(&error) => continue,
                 result => result?,
             }
         }
-        if Instant::now() < *next_poll || !self.registry.book.lock().unwrap().live() {
-            // A hide or exit could have arrived during register_pane.
-            return self.flush();
-        }
-        let started = Instant::now();
-        *next_poll = started + PERIOD;
-        let reply = self.ask(&json!({"op":"pending_pane_stops"}))?;
-        if let Some(stops) = reply["stops"].as_array() {
-            for value in stops {
-                if let Some((stop, deadline)) = Stop::decode(value.clone(), started) {
-                    self.handle(stop, deadline);
+        if let Some((started, reply)) = poll {
+            if let Some(stops) = reply["stops"].as_array() {
+                for value in stops {
+                    if let Some((stop, deadline)) = Stop::decode(value.clone(), started) {
+                        self.handle(stop, deadline);
+                    }
                 }
             }
         }
-        self.flush()
+        self.flush(&mut missing)
     }
 }
 
@@ -345,7 +480,7 @@ impl Registry {
     pub(super) fn start(self: &Arc<Self>, app: &AppHandle) {
         self.worker.get_or_init(|| {
             let mut b = self.book.lock().unwrap();
-            b.alias = preferred_alias(app);
+            b.alias = default_alias().into();
             // An unreadable journal must never be replaced by an empty one.
             if let Ok(dir) = app.path().app_data_dir() {
                 if std::fs::create_dir_all(&dir).is_ok() {
@@ -377,7 +512,6 @@ impl Registry {
         let state = app.state::<WorkHostState>();
         let mut next_poll = Instant::now();
         let mut child = None;
-        let mut disabled = false;
         loop {
             let mut b = self.book.lock().unwrap();
             b.reap();
@@ -386,12 +520,24 @@ impl Registry {
             if b.closing && b.journal.rows.is_empty() && b.runs.is_empty() {
                 return;
             }
+            if b.departing
+                .as_ref()
+                .is_some_and(|(_, _, end)| continuous() >= *end)
+            {
+                b.departing = None;
+            }
             let active = b.live()
-                || !b.journal.rows.is_empty()
+                || b.owner
+                    .as_ref()
+                    .is_some_and(|owner| b.journal.rows.iter().any(|row| row.same_owner(owner)))
                 || b.used
                     .values()
-                    .any(|r| r.pending && Instant::now() < r.deadline);
-            let owner = b.owner.clone().filter(|_| active);
+                    .any(|r| r.pending && continuous() < r.deadline);
+            let departing = b.departing.clone();
+            let owner = departing
+                .as_ref()
+                .map(|(o, ..)| o.clone())
+                .or_else(|| b.owner.clone().filter(|_| active));
             drop(b);
             if let Some(owner) = owner {
                 if let Ok(service) = service(app, &state) {
@@ -402,19 +548,26 @@ impl Registry {
                     let pid = peer.as_ref().map(|p| p.pid);
                     {
                         let mut b = self.book.lock().unwrap();
-                        if b.owner.as_ref() != Some(&owner) {
+                        if let Some((_, old, _)) = departing {
+                            if host != Some(old) || peer.is_none() {
+                                if b.departing == departing {
+                                    b.departing = None;
+                                }
+                                continue;
+                            }
+                        } else if b.owner.as_ref() != Some(&owner) {
                             continue;
-                        }
-                        if b.host != host || child != pid {
+                        } else if b.host != host || child != pid {
                             b.host = host;
                             child = pid;
-                            disabled = false;
+                            b.retry = Retry::default();
+                            next_poll = Instant::now();
                             for run in b.runs.values_mut() {
                                 run.reset();
                             }
                         }
                     }
-                    if let (Some(host), Some(peer), false) = (host, peer, disabled) {
+                    if let (Some(host), Some(peer)) = (host, peer) {
                         let link = Link {
                             registry: self,
                             transport: &Child {
@@ -425,19 +578,21 @@ impl Registry {
                             owner,
                             host,
                         };
-                        if let Err(error) = link.tick(&mut next_poll) {
-                            disabled = matches!(error, WorkdError::Refused(ref s) if matches!(s.as_str(),"pane_refused"|"pane_not_found"|"invalid_request"|"unknown_op"));
-                            for run in self.book.lock().unwrap().runs.values_mut() {
-                                run.reset();
-                            }
-                        }
+                        let _ = link.tick(&mut next_poll);
                     }
                 }
             }
             let b = self.book.lock().unwrap();
             let delay = if b.closing {
                 Duration::from_millis(50)
-            } else if b.runs.is_empty() && b.journal.rows.is_empty() && b.used.is_empty() {
+            } else if b.departing.is_none()
+                && !b.live()
+                && b.used.is_empty()
+                && !b
+                    .owner
+                    .as_ref()
+                    .is_some_and(|o| b.journal.rows.iter().any(|r| r.same_owner(o)))
+            {
                 Duration::from_secs(3600)
             } else {
                 let now = Instant::now();

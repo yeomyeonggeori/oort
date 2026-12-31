@@ -17,6 +17,8 @@ struct Fixture {
     connected: Cell<bool>,
     hide_during_registration: Cell<bool>,
     lose_reply: Cell<bool>,
+    poll_lag: Cell<u64>,
+    fail: RefCell<Option<(&'static str, Option<Uuid>, WorkdError)>>,
 }
 
 impl Drop for Fixture {
@@ -45,6 +47,8 @@ impl Fixture {
             connected: Cell::new(true),
             hide_during_registration: Cell::new(false),
             lose_reply: Cell::new(false),
+            poll_lag: Cell::new(0),
+            fail: RefCell::default(),
         };
         let calls = f.calls.clone();
         f.registry.attach(7, "codex", Arc::default(), move || {
@@ -72,7 +76,7 @@ impl Fixture {
     }
 
     fn apply(&self, value: Value, trust: Option<&Trust>) -> Option<Arc<Life>> {
-        let (s, deadline) = Stop::decode(value, Instant::now())?;
+        let (s, deadline) = Stop::decode(value, continuous())?;
         self.registry
             .book
             .lock()
@@ -94,6 +98,14 @@ impl Fixture {
         link.tick(&mut Instant::now())
     }
 
+    fn writes(&self) -> Vec<Value> {
+        self.requests
+            .take()
+            .into_iter()
+            .filter(|r| r["op"] != "pending_pane_stops")
+            .collect()
+    }
+
     fn count(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
     }
@@ -105,6 +117,9 @@ impl relay::Transport for Fixture {
     }
     fn send(&self, request: &Value) -> Result<Value, WorkdError> {
         self.requests.borrow_mut().push(request.clone());
+        if request["op"] == "pending_pane_stops" {
+            advance(self.poll_lag.replace(0));
+        }
         if request["op"] == "register_pane" {
             let disk = Journal::open(self.path.clone()).unwrap();
             assert!(disk
@@ -119,9 +134,27 @@ impl relay::Transport for Fixture {
                     .lock()
                     .unwrap()
                     .sync(Some(self.owner.clone()), &[], &[7, 8], 2);
+                assert!(
+                    !self
+                        .registry
+                        .book
+                        .lock()
+                        .unwrap()
+                        .share_ready(&self.owner, 7),
+                    "new registration is still in flight"
+                );
             }
         }
-        if self.lose_reply.replace(false) {
+        if let Some((op, target, error)) = self.fail.borrow().as_ref() {
+            if request["op"] == *op
+                && target.is_none_or(|id| {
+                    request["paneId"] == json!(id) || request["body"]["paneId"] == json!(id)
+                })
+            {
+                return Err(error.clone());
+            }
+        }
+        if request["op"] != "pending_pane_stops" && self.lose_reply.replace(false) {
             return Err(WorkdError::Socket("lost_reply".into()));
         }
         Ok(match request["op"].as_str().unwrap() {
@@ -379,7 +412,7 @@ fn wire_is_allowlisted_and_reconnect_registers_only_live_runs() {
     life.signal(Some(PaneSignal::Working), false);
     f.tick();
     let cmd = f.command();
-    let req = f.requests.take();
+    let req = f.writes();
     assert_eq!(
         req[0],
         json!({"op":"register_pane","body":{"paneId":cmd["paneId"],"generation":cmd["generation"],
@@ -410,28 +443,17 @@ fn wire_is_allowlisted_and_reconnect_registers_only_live_runs() {
         life.signal(Some(signal), true);
         life.signal(Some(PaneSignal::Working), false);
         f.tick();
-        assert_eq!(f.requests.take()[0]["body"]["activity"], expected);
+        assert_eq!(f.writes()[0]["body"]["activity"], expected);
     }
     life.exit(true);
     for r in f.registry.book.lock().unwrap().runs.values_mut() {
         r.reset();
     }
     f.tick();
-    let req = f.requests.take();
+    let req = f.writes();
     assert_eq!(req[0]["body"]["state"], "ended");
     assert_eq!(req.iter().filter(|v| v["op"] == "register_pane").count(), 1);
     assert_eq!(req[1]["body"]["label"], "Codex 2");
-    assert_eq!(display("작업 1", 80).as_deref(), Some("작업 1"));
-    for invalid in [
-        "/tmp/folder",
-        "me@example.org",
-        "a\u{200b}b",
-        "run;command",
-        "\n",
-    ] {
-        assert!(display(invalid, 80).is_none());
-    }
-    assert_eq!(display("Authorization", 40).as_deref(), Some("••••"));
 }
 
 #[test]
@@ -440,9 +462,9 @@ fn stop_budget_starts_before_socket_and_is_rechecked_after_proof() {
     f.tick();
     let mut wire = f.command();
     wire["expiresInMs"] = json!(500);
-    let started = Instant::now() - Duration::from_secs(1);
+    let started = continuous() - Duration::from_secs(1);
     assert!(Stop::decode(wire.clone(), started).is_none());
-    let (s, _) = Stop::decode(wire.clone(), Instant::now()).unwrap();
+    let (s, _) = Stop::decode(wire.clone(), continuous()).unwrap();
     assert!(f
         .registry
         .book
@@ -465,7 +487,7 @@ fn move_retries_lost_withdrawal_before_project_change_and_blocks_old_stop() {
     let f = Fixture::new();
     f.tick();
     let old = f.command();
-    f.requests.take();
+    f.writes();
     let project = Uuid::new_v4();
     {
         let mut b = f.registry.book.lock().unwrap();
@@ -476,15 +498,16 @@ fn move_retries_lost_withdrawal_before_project_change_and_blocks_old_stop() {
     assert!(f.try_tick().is_err());
     assert!(f.apply(old.clone(), None).is_none());
     assert_eq!(f.registry.book.lock().unwrap().runs[&7].project, None);
-    let lost = f.requests.take();
+    let lost = f.writes();
     assert_eq!(
         lost,
         vec![json!({"op":"pane_state","paneId":old["paneId"],
         "body":{"generation":old["generation"],"state":"withdrawn"}})]
     );
     assert_eq!(Journal::open(f.path.clone()).unwrap().rows.len(), 2);
+    advance(1);
     f.tick();
-    let requests = f.requests.take();
+    let requests = f.writes();
     assert_eq!(requests[0], lost[0]);
     assert_eq!(requests[1]["op"], "register_pane");
     assert_eq!(requests[1]["body"]["projectId"], json!(project));
@@ -501,7 +524,7 @@ fn hiding_during_registration_does_not_publish_running_or_reuse_the_old_id() {
     f.hide_during_registration.set(true);
     f.tick();
     f.tick();
-    let requests = f.requests.take();
+    let requests = f.writes();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0]["op"], "register_pane");
     assert_eq!(requests[1]["body"]["state"], "withdrawn");
@@ -540,6 +563,7 @@ fn restart_recovers_confirmed_exit_and_withdraws_unknown_without_a_live_pty() {
         b.host = Some(f.host);
     }
     assert!(f.try_tick().is_err());
+    advance(2);
     assert_eq!(Journal::open(f.path.clone()).unwrap().rows.len(), 2);
     f.connected.set(true);
     let host = f.host;
@@ -549,6 +573,7 @@ fn restart_recovers_confirmed_exit_and_withdraws_unknown_without_a_live_pty() {
     f.host = host;
     f.lose_reply.set(true);
     assert!(f.try_tick().is_err());
+    advance(2);
     assert_eq!(Journal::open(f.path.clone()).unwrap().rows.len(), 2);
     f.tick();
     f.tick();
@@ -571,11 +596,13 @@ fn missing_storage_blocks_registration_and_lost_registration_survives_restart() 
     let f = Fixture::new();
     f.registry.book.lock().unwrap().journal = Journal::default();
     assert!(f.try_tick().is_err());
-    assert!(f.requests.borrow().is_empty());
+    advance(2);
+    assert!(f.writes().is_empty());
     f.registry.book.lock().unwrap().journal = Journal::open(f.path.clone()).unwrap();
     f.lose_reply.set(true);
     assert!(f.try_tick().is_err());
-    let registration = f.requests.take();
+    advance(2);
+    let registration = f.writes();
     let disk = std::fs::read_to_string(&f.path).unwrap();
     assert!(!disk.contains("Codex") && !disk.contains("맥북"));
     {
@@ -645,6 +672,7 @@ fn channel_share_waits_for_withdrawal_even_when_the_reply_is_lost() {
     assert!(f.try_tick().is_err());
     assert!(!ready());
     assert!(f.apply(old.clone(), None).is_none());
+    advance(1);
     f.tick();
     assert!(ready());
     assert_eq!(f.count(), 0);
@@ -677,4 +705,377 @@ fn closing_a_dock_slot_fences_stops_but_waits_for_the_actual_exit() {
     let sent = f.requests.take();
     assert_eq!(sent[0]["paneId"], old["paneId"]);
     assert_eq!(sent[0]["body"]["state"], "ended");
+}
+
+thread_local! {
+    pub(super) static ELAPSED: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+}
+fn advance(seconds: u64) {
+    ELAPSED.set(ELAPSED.get() + Duration::from_secs(seconds));
+}
+
+impl Fixture {
+    fn refuse(&self, op: &'static str, target: Option<Uuid>, code: &str) {
+        self.fail
+            .replace(Some((op, target, WorkdError::Refused(code.into()))));
+    }
+    fn id(&self, session: u32) -> Uuid {
+        self.registry.book.lock().unwrap().runs[&session].id
+    }
+    fn sync(&self, visible: &[u32], withdraw: &[u32], revision: u64) {
+        self.registry.book.lock().unwrap().sync(
+            Some(self.owner.clone()),
+            visible,
+            withdraw,
+            revision,
+        );
+    }
+    fn rows(&self) -> Vec<Entry> {
+        Journal::open(self.path.clone()).unwrap().rows
+    }
+}
+
+#[test]
+fn disabled_server_does_not_block_share_after_socket_startup() {
+    for code in ["socket_unavailable", "changed"] {
+        let f = Fixture::new();
+        f.fail.replace(Some((
+            "register_pane",
+            None,
+            WorkdError::Socket(code.into()),
+        )));
+        assert!(f.try_tick().is_err());
+        assert!(f.rows().is_empty(), "nothing written for {code}");
+        advance(2);
+        f.refuse("pending_pane_stops", None, "pane_not_found");
+        let _ = f.try_tick();
+        f.sync(&[8], &[7], 2);
+        assert!(f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
+        assert!(f.rows().is_empty());
+        f.requests.take();
+        f.fail.take();
+        advance(31);
+        f.tick();
+        assert!(f
+            .requests
+            .borrow()
+            .iter()
+            .any(|v| v["op"] == "register_pane"));
+    }
+}
+
+#[test]
+fn offline_exit_404_survives_restart_without_starving_sibling() {
+    let f = Fixture::new();
+    let id = f.id(7);
+    let life = f.registry.book.lock().unwrap().runs[&7].life.clone();
+    f.lose_reply.set(true);
+    assert!(f.try_tick().is_err());
+    life.exit(true);
+    f.requests.take();
+    f.refuse("pane_state", Some(id), "pane_not_found");
+    advance(2);
+    for _ in 0..5 {
+        let _ = f.try_tick();
+    }
+    assert!(f
+        .requests
+        .borrow()
+        .iter()
+        .any(|r| r["op"] == "register_pane" && r["body"]["paneId"] == json!(f.id(8))));
+    assert!(f.rows().iter().any(|r| r.id == id && r.ended));
+    {
+        let mut b = f.registry.book.lock().unwrap();
+        b.journal = Journal::open(f.path.clone()).unwrap();
+        b.runs.clear();
+    }
+    f.requests.take();
+    f.tick();
+    assert!(f.rows().iter().any(|r| r.id == id));
+    advance(31);
+    f.tick();
+    assert!(f.rows().is_empty());
+    assert!(f
+        .requests
+        .borrow()
+        .iter()
+        .any(|r| r["op"] == "pending_pane_stops"));
+}
+
+#[test]
+fn one_refused_pane_never_stops_sibling_or_poll() {
+    for code in ["pane_not_found", "pane_conflict", "pane_refused"] {
+        for op in ["register_pane", "pane_state"] {
+            let f = Fixture::new();
+            if op == "pane_state" {
+                f.tick();
+                f.requests.take();
+                for r in f.registry.book.lock().unwrap().runs.values_mut() {
+                    r.sent = None;
+                }
+            }
+            f.refuse(op, Some(f.id(7)), code);
+            let _ = f.try_tick();
+            let req = f.requests.take();
+            assert!(
+                req.iter()
+                    .any(|r| r["paneId"] == json!(f.id(8)) && r["body"]["state"] == "running"),
+                "{op} {code}"
+            );
+            assert!(req.iter().any(|r| r["op"] == "pending_pane_stops"));
+            f.sync(&[8], &[7], 2);
+            f.tick();
+            assert!(f
+                .requests
+                .borrow()
+                .iter()
+                .any(|r| r["op"] == "pending_pane_stops"));
+        }
+    }
+}
+
+#[test]
+fn late_registration_is_withdrawn_after_initial_404() {
+    let f = Fixture::new();
+    let id = f.id(7);
+    f.lose_reply.set(true);
+    assert!(f.try_tick().is_err());
+    f.sync(&[8], &[7], 2);
+    f.refuse("pane_state", Some(id), "pane_not_found");
+    advance(3);
+    f.tick();
+    assert!(!f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
+    assert!(f.rows().iter().any(|r| r.id == id));
+    f.requests.take();
+    advance(4);
+    f.fail.take();
+    f.tick();
+    assert!(f
+        .requests
+        .borrow()
+        .iter()
+        .any(|r| r["paneId"] == json!(id) && r["body"]["state"] == "withdrawn"));
+    assert!(f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
+}
+
+#[test]
+fn replacement_host_rotates_ids_and_drops_revoked_rows() {
+    let mut f = Fixture::new();
+    f.tick();
+    let old = f.command();
+    f.host = Uuid::new_v4();
+    {
+        let mut b = f.registry.book.lock().unwrap();
+        b.host = Some(f.host);
+        for run in b.runs.values_mut() {
+            run.reset();
+        }
+    }
+    f.tick();
+    assert_ne!(f.command()["paneId"], old["paneId"]);
+    assert_eq!(f.command()["generation"], old["generation"]);
+    assert!(f.rows().iter().all(|r| r.host == f.host));
+    assert!(f.apply(old, None).is_none());
+    f.sync(&[], &[7, 8], 2);
+    f.tick();
+    assert!(f.rows().is_empty());
+    assert!(f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
+}
+
+#[test]
+fn sleep_between_poll_and_stop_exhausts_budget() {
+    let f = Fixture::new();
+    f.tick();
+    let (s, deadline) = Stop::decode(f.command(), continuous()).unwrap();
+    advance(3300);
+    assert!(f
+        .registry
+        .book
+        .lock()
+        .unwrap()
+        .accept(&f.owner, &s, None, deadline)
+        .is_none());
+    assert_eq!(f.count(), 0);
+}
+
+#[test]
+fn logout_withdraws_before_dropping_owner_and_never_polls() {
+    let f = Fixture::new();
+    f.tick();
+    f.requests.take();
+    f.registry.book.lock().unwrap().sync(None, &[], &[], 2);
+    let _ = f.try_tick();
+    let sent = f.requests.take();
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|r| r["body"]["state"] == "withdrawn"));
+    assert!(f.rows().is_empty());
+    assert!(f.apply(f.command(), None).is_none());
+}
+
+#[test]
+fn same_person_after_full_logout_reclaims_live_pty_only() {
+    let mut f = Fixture::new();
+    f.tick();
+    let old = f.command();
+    f.registry.book.lock().unwrap().sync(None, &[], &[], 2);
+    let _ = f.try_tick();
+    let owner = f.owner.clone();
+    f.owner.generation = Uuid::new_v4().to_string();
+    f.owner.member_id = Uuid::new_v4().to_string();
+    f.sync(&[7, 8], &[], 3);
+    assert!(f.registry.book.lock().unwrap().snapshot().is_empty());
+    let registered = crate::work_host::Registered {
+        host_id: f.host.to_string(),
+        workspace_id: owner.workspace_id,
+        owner_member_id: owner.member_id.clone(),
+        server_url: owner.origin,
+        account_generation: None,
+        account_slot: None,
+        owner_record_unreadable: false,
+    };
+    assert!(!crate::work_host::owns_registration(&f.owner, &registered));
+    f.owner.member_id = owner.member_id;
+    f.sync(&[7, 8], &[], 4);
+    assert!(crate::work_host::owns_registration(&f.owner, &registered));
+    f.registry.book.lock().unwrap().host = registered.host_id.parse().ok();
+    f.requests.take();
+    f.tick();
+    assert_eq!(
+        f.writes()
+            .iter()
+            .filter(|r| r["op"] == "register_pane")
+            .count(),
+        2
+    );
+    assert_eq!(f.registry.book.lock().unwrap().snapshot().len(), 2);
+    assert_ne!(old["paneId"], f.command()["paneId"]);
+    assert!(f.apply(old, None).is_none());
+    assert!(f.apply(f.command(), None).is_some());
+}
+
+#[test]
+fn unavailable_and_rate_limit_back_off_to_thirty_seconds() {
+    let f = Fixture::new();
+    f.refuse("register_pane", None, "pane_unavailable");
+    for wait in [1, 2, 4, 8, 16, 30, 30] {
+        assert!(f.try_tick().is_err());
+        f.requests.take();
+        advance(wait - 1);
+        let _ = f.try_tick();
+        assert!(f.requests.borrow().is_empty(), "retry before {wait}s");
+        advance(1);
+    }
+    f.fail.take();
+    f.tick();
+    assert!(f
+        .requests
+        .borrow()
+        .iter()
+        .any(|r| r["body"]["state"] == "running"));
+}
+
+#[test]
+fn unused_rename_and_alias_commands_are_closed() {
+    for value in [
+        json!({"kind":"rename","id":Uuid::new_v4(),"label":"검토"}),
+        json!({"kind":"alias","label":"맥"}),
+    ] {
+        assert!(serde_json::from_value::<Action>(value).is_err());
+    }
+}
+
+impl Life {
+    pub(crate) fn test_activity(&self) -> Option<&'static str> {
+        self.observed.lock().unwrap().activity
+    }
+}
+
+#[test]
+fn disabled_after_unavailable_registration_keeps_cleanup_but_allows_sharing() {
+    let f = Fixture::new();
+    f.refuse("register_pane", None, "pane_unavailable");
+    assert!(f.try_tick().is_err());
+    advance(2);
+    f.refuse("pending_pane_stops", None, "pane_not_found");
+    assert!(f.try_tick().is_err());
+    f.sync(&[8], &[7], 2);
+    assert!(f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
+    assert!(!f.rows().is_empty());
+    f.fail.take();
+    advance(31);
+    f.requests.take();
+    f.tick();
+    assert_eq!(f.requests.take()[0]["body"]["state"], "withdrawn");
+}
+
+#[test]
+fn previously_confirmed_registration_still_fences_share_on_disabled_poll() {
+    let f = Fixture::new();
+    f.tick();
+    f.refuse("pending_pane_stops", None, "pane_not_found");
+    assert!(f.try_tick().is_err());
+    f.sync(&[8], &[7], 2);
+    assert!(!f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
+}
+
+#[test]
+fn early_404_cannot_age_into_confirmation_during_poll() {
+    let f = Fixture::new();
+    let id = f.id(7);
+    f.lose_reply.set(true);
+    assert!(f.try_tick().is_err());
+    f.sync(&[8], &[7], 2);
+    f.refuse("pane_state", Some(id), "pane_not_found");
+    advance(29);
+    f.poll_lag.set(2);
+    f.tick();
+    assert!(f.rows().iter().any(|row| row.id == id));
+    f.fail.take();
+    f.requests.take();
+    f.tick();
+    assert!(f
+        .requests
+        .borrow()
+        .iter()
+        .any(|r| r["paneId"] == json!(id) && r["body"]["state"] == "withdrawn"));
+}
+
+#[test]
+fn hidden_terminal_can_share_after_same_person_signs_in_again() {
+    let mut f = Fixture::new();
+    f.sync(&[8], &[7], 2);
+    f.registry.book.lock().unwrap().sync(None, &[], &[], 3);
+    f.owner.generation = Uuid::new_v4().to_string();
+    f.sync(&[8], &[7], 4);
+    assert!(f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
+}
+
+#[test]
+fn owner_generation_change_without_empty_sync_still_fences_old_stop() {
+    let mut f = Fixture::new();
+    f.tick();
+    let old = f.command();
+    f.owner.generation = Uuid::new_v4().to_string();
+    f.sync(&[7, 8], &[], 2);
+    f.registry.book.lock().unwrap().host = Some(f.host);
+    f.tick();
+    assert_ne!(f.command()["paneId"], old["paneId"]);
+    assert!(f.apply(old, None).is_none());
+}
+
+#[test]
+fn reenabling_requires_withdrawal_even_during_the_first_registration() {
+    let f = Fixture::new();
+    f.refuse("pending_pane_stops", None, "pane_not_found");
+    assert!(f.try_tick().is_err());
+    f.fail.take();
+    f.requests.take();
+    advance(29);
+    f.tick();
+    assert!(f.requests.borrow().is_empty());
+    advance(2);
+    f.hide_during_registration.set(true);
+    f.tick();
+    assert_eq!(f.writes()[1]["body"]["state"], "withdrawn");
+    assert!(f.registry.book.lock().unwrap().share_ready(&f.owner, 7));
 }

@@ -2022,6 +2022,12 @@ export const catalog: MessageCatalog = {
       "value": "묶음 이름"
     }
   ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "목록에서 숨기기"
+    }
+  ],
   "workItems.panes.loadError": [
     {
       "type": 0,
@@ -2080,6 +2086,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "켜 둠"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "목록에 보이기"
     }
   ],
   "workItems.panes.stop": [

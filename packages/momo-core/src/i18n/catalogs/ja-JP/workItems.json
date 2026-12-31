@@ -387,6 +387,8 @@
   "workItems.panes.failed": "失敗",
   "workItems.panes.terminal": "ターミナル",
   "workItems.panes.where": "{device} で開いています。",
+  "workItems.panes.hide": "一覧から隠す",
+  "workItems.panes.show": "一覧に表示",
   "workItems.panes.stop": "停止",
   "workItems.panes.question": "このターミナルを停止しますか？",
   "workItems.panes.effect": "ターミナルを開いているコンピュータでの作業が止まります。",

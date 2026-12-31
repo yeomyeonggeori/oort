@@ -1499,6 +1499,12 @@ export const catalog: MessageCatalog = {
       "value": "群組名稱"
     }
   ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "從清單中隱藏"
+    }
+  ],
   "workItems.panes.loadError": [
     {
       "type": 0,
@@ -1557,6 +1563,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "執行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "在清單中顯示"
     }
   ],
   "workItems.panes.stop": [

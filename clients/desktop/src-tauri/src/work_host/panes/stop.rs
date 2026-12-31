@@ -4,7 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use p256::ecdsa::{signature::Verifier, Signature, VerifyingKey};
 use serde::{Deserialize, Deserializer};
 use sha2::{Digest, Sha256};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use uuid::Uuid;
 
 pub(super) const TTL: i64 = 30_000;
@@ -69,14 +69,14 @@ impl Stop {
     // Remaining time changes on every poll, so keep it out of the
     // immutable command used for replay comparison. Include all socket,
     // queue, proof and verification time in the local budget.
-    pub fn decode(mut value: serde_json::Value, started: Instant) -> Option<(Self, Instant)> {
+    pub fn decode(mut value: serde_json::Value, started: Duration) -> Option<(Self, Duration)> {
         let ms = value.as_object_mut()?.remove("expiresInMs")?.as_i64()?;
         if !(1..=TTL).contains(&ms) {
             return None;
         }
         let deadline = started.checked_add(Duration::from_millis(ms as u64))?;
         let stop: Self = serde_json::from_value(value).ok()?;
-        (Instant::now() < deadline && !stop.nonce.is_nil() && !stop.client_request_id.is_nil())
+        (super::continuous() < deadline && !stop.nonce.is_nil() && !stop.client_request_id.is_nil())
             .then_some((stop, deadline))
     }
 

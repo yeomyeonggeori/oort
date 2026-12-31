@@ -55,6 +55,10 @@ const SITES: Readonly<Record<string, Site>> = {
   "web:features/onboarding/durableSlot.ts": { counts: { getPersistedSession: 1 }, why: NO_TOKEN },
   "web:features/routing/capability.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
   "web:features/scheduled/useScheduled.ts": { counts: { apiBase: 2 }, why: NO_TOKEN },
+  "web:features/workbench/local/runningPanes.ts": {
+    counts: { getAccessToken: 1, getPersistedSession: 1 },
+    why: "로컬 터미널의 로그인 여부와 현재 멤버 대조에만 쓴다. 앱에 토큰을 넘기지 않고 기기 조회는 코어 요청 문을 지난다",
+  },
   "web:features/timeline/useMentionRenotify.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
 };
 

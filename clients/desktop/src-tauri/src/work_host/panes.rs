@@ -18,6 +18,23 @@ use stop::{Stop, Trust};
 use tauri::Manager;
 use uuid::Uuid;
 
+// Darwin's Instant excludes system sleep. Both the socket budget and the
+// last check under the registry lock must include time asleep.
+fn continuous() -> Duration {
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: the output points to a writable timespec for this call.
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC_RAW, &mut ts) } != 0 {
+        return Duration::MAX;
+    }
+    let now = Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32);
+    #[cfg(test)]
+    let now = now + tests::ELAPSED.get();
+    now
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -54,6 +71,15 @@ impl Life {
             Some(PaneSignal::TurnFailed) => Some("failed"),
             _ => None,
         };
+    }
+
+    // Match afterPersonInput. OSC reports are authoritative until the
+    // program changes them. No input content reaches this observer.
+    pub(crate) fn input(&self) {
+        let mut seen = self.observed.lock().unwrap();
+        if !seen.report && seen.activity == Some("needs_input") {
+            seen.activity = Some("working");
+        }
     }
 
     pub(crate) fn draining(&self) {
@@ -114,6 +140,8 @@ struct Run {
     // has been withdrawn. Visibility and stop eligibility change at once.
     retiring: Option<Placement>,
     registered: bool,
+    // Survives transport resets until this pane ID is retired.
+    confirmed: bool,
     sent: Option<(Instant, Option<&'static str>)>,
 }
 
@@ -173,7 +201,7 @@ fn state(id: Uuid, generation: Uuid, state: &str) -> Value {
 
 struct Receipt {
     stop: Stop,
-    deadline: Instant,
+    deadline: Duration,
     outcome: Option<&'static str>,
     pending: bool,
     withdrawn: bool,
@@ -199,6 +227,9 @@ struct Book {
     alias: String,
     revision: u64,
     closing: bool,
+    // Only the previous owner's withdrawals can use this brief window.
+    departing: Option<(OwnerClaim, Uuid, Duration)>,
+    retry: relay::Retry,
 }
 
 impl Book {
@@ -214,12 +245,42 @@ impl Book {
         }
         self.revision = revision;
         if self.owner != owner {
+            if let (Some(previous), Some(host)) = (self.owner.take(), self.host.take()) {
+                if self
+                    .journal
+                    .rows
+                    .iter()
+                    .any(|row| row.belongs_to(&previous, host))
+                {
+                    self.departing = Some((
+                        previous,
+                        host,
+                        continuous().saturating_add(Duration::from_secs(2)),
+                    ));
+                }
+            }
+            self.retry = relay::Retry::default();
             self.owner = owner;
-            self.host = None;
         }
         for (session, run) in &mut self.runs {
             let visible = self.owner.is_some() && sessions.contains(session);
-            if visible && run.owner.is_none() {
+            // A sign-in generation is a fence for requests, not the identity
+            // of a person. Rebind only this origin, workspace and member.
+            if (visible || withdraw.contains(session))
+                && run.owner != self.owner
+                && run.owner.as_ref().is_none_or(|old| {
+                    self.owner.as_ref().is_some_and(|new| {
+                        old.origin == new.origin
+                            && old.workspace_id == new.workspace_id
+                            && old.member_id == new.member_id
+                    })
+                })
+            {
+                // A rapid account change may coalesce the empty sync. Fence
+                // the previous login before the same person takes over.
+                if run.owner.is_some() && (run.visible || run.confirmed) {
+                    run.retire(run.project);
+                }
                 run.owner.clone_from(&self.owner);
             }
             let show = visible && run.owner == self.owner;
@@ -239,7 +300,7 @@ impl Book {
 
     fn settle(&mut self) {
         self.used
-            .retain(|_, r| Instant::now() < r.deadline + Duration::from_secs(30));
+            .retain(|_, r| continuous() < r.deadline.saturating_add(Duration::from_secs(30)));
         for run in self.runs.values_mut().filter(|r| r.retiring.is_some()) {
             for receipt in self.used.values_mut().filter(|r| r.stop.pane_id == run.id) {
                 receipt.withdrawn = true;
@@ -248,6 +309,7 @@ impl Book {
             if !self.journal.rows.iter().any(|entry| entry.matches(run)) {
                 run.project = run.retiring.take().unwrap().project;
                 run.id = Uuid::new_v4();
+                run.confirmed = false;
             }
         }
     }
@@ -257,8 +319,9 @@ impl Book {
             && !self.closing
             && self.runs.get(&session).is_some_and(|r| {
                 !r.visible
-                    && !self.journal.rows.iter().any(|row| row.matches(r))
-                    && r.retiring.is_none()
+                    && ((r.retiring.is_none()
+                        && !self.journal.rows.iter().any(|row| row.matches(r)))
+                        || (self.retry.disabled && !r.confirmed))
                     && r.life.live()
                     && r.stopping.is_none()
                     && r.owner.as_ref().is_none_or(|o| o == owner)
@@ -283,13 +346,13 @@ impl Book {
             .is_some_and(|owner| self.runs.values().any(|r| r.eligible(owner)))
     }
 
-    fn replay(&mut self, s: &Stop, deadline: Instant) -> bool {
+    fn replay(&mut self, s: &Stop, deadline: Duration) -> bool {
         let Some(receipt) = self.used.get_mut(&s.nonce) else {
             return false;
         };
         if !receipt.withdrawn && &receipt.stop == s {
             receipt.deadline = receipt.deadline.min(deadline);
-            receipt.pending = Instant::now() < receipt.deadline;
+            receipt.pending = continuous() < receipt.deadline;
         }
         true
     }
@@ -299,7 +362,7 @@ impl Book {
         owner: &OwnerClaim,
         s: &Stop,
         trust: Option<&Trust>,
-        deadline: Instant,
+        deadline: Duration,
     ) -> Option<Arc<Life>> {
         if self.closing
             || self.owner.as_ref() != Some(owner)
@@ -318,7 +381,7 @@ impl Book {
             || !run.registered
             || run.generation != s.generation
             || run.project != s.project_id
-            || Instant::now() >= deadline
+            || continuous() >= deadline
         {
             return None;
         }
@@ -403,21 +466,11 @@ impl Registry {
                 stopping: None,
                 retiring: None,
                 registered: false,
+                confirmed: false,
                 sent: None,
             },
         );
     }
-}
-
-fn alias_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
-    Some(app.path().app_data_dir().ok()?.join("personal-pane-alias"))
-}
-
-fn preferred_alias(app: &tauri::AppHandle) -> String {
-    alias_path(app)
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|s| display(&s, 40))
-        .unwrap_or_else(|| default_alias().into())
 }
 
 fn default_alias() -> &'static str {
@@ -440,55 +493,6 @@ fn default_alias() -> &'static str {
     }
 }
 
-// Only deliberate display names enter the wire. Reject paths, accounts,
-// shell syntax and invisible characters. Mask credential-like names whole.
-fn display(raw: &str, limit: usize) -> Option<String> {
-    let text = raw.trim_matches(' ');
-    if text.is_empty()
-        || text.chars().count() > limit
-        || text
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '/' | '\\' | '@' | '~'))
-    {
-        return None;
-    }
-    if text == "••••" {
-        return Some(text.into());
-    }
-    let lower = text.to_ascii_lowercase();
-    if [
-        "bearer ",
-        "authorization",
-        "password",
-        "token",
-        "secret",
-        "api_key",
-        "api-key",
-        "private key",
-        "sk-",
-        "ghp_",
-        "github_pat_",
-        "xox",
-        "akia",
-        "eyj",
-        "=",
-    ]
-    .iter()
-    .any(|s| lower.contains(s))
-        || text.split_whitespace().any(|w| {
-            w.len() >= 24
-                && w.is_ascii()
-                && w.chars().any(|c| c.is_ascii_alphabetic())
-                && w.chars().any(|c| c.is_ascii_digit())
-        })
-    {
-        return Some("••••".into());
-    }
-    text.chars()
-        .all(|c| c.is_alphanumeric() || " -_().,·".contains(c))
-        .then(|| text.to_string())
-}
-
 #[derive(Deserialize)]
 #[serde(
     tag = "kind",
@@ -502,16 +506,9 @@ pub(crate) enum Action {
         withdraw: Vec<u32>,
         revision: u64,
     },
-    Rename {
-        id: Uuid,
-        label: String,
-    },
     Place {
         id: Uuid,
         project_id: Option<Uuid>,
-    },
-    Alias {
-        label: String,
     },
     PrepareShare {
         session: u32,
@@ -561,61 +558,45 @@ pub async fn work_host_panes(
                 .then_some(Value::Null)
                 .ok_or_else(|| "pane_unavailable".into());
         }
-        if let Action::Alias { label } = action {
-            let alias = display(&label, 40).ok_or("invalid_alias")?;
-            let path = alias_path(&app).ok_or("alias_unavailable")?;
-            super::write_private(&path, alias.as_bytes()).map_err(|_| "alias_unavailable")?;
-            b.alias = alias;
-            for run in b.runs.values_mut() {
-                run.reset();
-            }
-        } else {
-            let run = b
-                .runs
-                .values_mut()
-                .find(|r| {
-                    r.eligible(&owner)
-                        && match &action {
-                            Action::End { id }
-                            | Action::Place { id, .. }
-                            | Action::Rename { id, .. } => *id == r.id,
-                            _ => false,
-                        }
-                })
-                .ok_or("no_pane")?;
-            match action {
-                Action::End { .. } => {
-                    let life = run.stop();
-                    drop(b);
-                    let outcome = life.outcome(Duration::from_secs(2));
-                    if outcome == Some("running") {
-                        if let Some(r) = registry
-                            .book
-                            .lock()
-                            .unwrap()
-                            .runs
-                            .values_mut()
-                            .find(|r| Arc::ptr_eq(&r.life, &life))
-                        {
-                            r.stopping = None;
-                        }
+        let run = b
+            .runs
+            .values_mut()
+            .find(|r| {
+                r.eligible(&owner)
+                    && match &action {
+                        Action::End { id } | Action::Place { id, .. } => *id == r.id,
+                        _ => false,
                     }
-                    return outcome
-                        .map(|v| json!(v))
-                        .ok_or_else(|| "unconfirmed".into());
+            })
+            .ok_or("no_pane")?;
+        match action {
+            Action::End { .. } => {
+                let life = run.stop();
+                drop(b);
+                let outcome = life.outcome(Duration::from_secs(2));
+                if outcome == Some("running") {
+                    if let Some(r) = registry
+                        .book
+                        .lock()
+                        .unwrap()
+                        .runs
+                        .values_mut()
+                        .find(|r| Arc::ptr_eq(&r.life, &life))
+                    {
+                        r.stopping = None;
+                    }
                 }
-                Action::Rename { label, .. } => {
-                    run.label = display(&label, 80).ok_or("invalid_label")?;
-                    run.reset();
-                }
-                Action::Place { project_id, .. }
-                    if project_id != run.project && run.stopping.is_none() =>
-                {
-                    run.retire(project_id);
-                    b.settle();
-                }
-                _ => {}
+                return outcome
+                    .map(|v| json!(v))
+                    .ok_or_else(|| "unconfirmed".into());
             }
+            Action::Place { project_id, .. }
+                if project_id != run.project && run.stopping.is_none() =>
+            {
+                run.retire(project_id);
+                b.settle();
+            }
+            _ => {}
         }
         registry.wake.notify_all();
         Ok(json!(b.snapshot()))

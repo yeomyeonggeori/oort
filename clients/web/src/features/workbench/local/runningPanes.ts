@@ -39,6 +39,22 @@ export function useLocalPanes(): readonly RunningPane[] {
   return useSyncExternalStore(subscribe, () => snapshot, () => empty);
 }
 
+export function localPaneSlot(id: string): string | undefined {
+  return current?.slots.get(id);
+}
+
+let opener: ((slot: string) => void) | undefined;
+let pending: string | undefined;
+export function bindPaneOpener(open: (slot: string) => void) {
+  opener = open;
+  if (pending) {
+    const slot = localPaneSlot(pending);
+    pending = undefined;
+    if (slot) open(slot);
+  }
+  return () => { if (opener === open) opener = undefined; };
+}
+
 export function openLocalPane(id: string): void {
   current?.open(id);
 }
@@ -51,10 +67,6 @@ async function request<T>(action: Record<string, unknown>): Promise<T> {
 
 function change(action: Record<string, unknown>) {
   void request(action).then(() => current?.refresh()).catch(() => {});
-}
-
-export function renameLocalPane(id: string, label: string): void {
-  change({ kind: "rename", id, label });
 }
 
 export function placeLocalPane(id: string, projectId: string | null): void {
@@ -70,10 +82,6 @@ export async function prepareLocalPaneShare(session: number): Promise<void> {
   if (JSON.stringify(owner) !== JSON.stringify(ownerNow())) throw new Error("no_owner");
 }
 
-export function renameLocalHost(label: string): void {
-  change({ kind: "alias", label });
-}
-
 export async function endLocalPane(id: string): Promise<"ended" | "running"> {
   const result = await request<unknown>({ kind: "end", id });
   current?.refresh();
@@ -85,7 +93,7 @@ export async function endLocalPane(id: string): Promise<"ended" | "running"> {
 // Keep it separate from closing the dock or temporarily covering it.
 const hidden = new Set<string>();
 const hiddenKey = (slot: string) => `oort.pane.hidden.${slot}`;
-function isHidden(slot: string): boolean {
+export function isLocalPaneHidden(slot: string): boolean {
   if (hidden.has(slot)) return true;
   try {
     return window.localStorage.getItem(hiddenKey(slot)) === "1";
@@ -105,8 +113,12 @@ export function setLocalPaneHidden(slot: string, hide: boolean): void {
   current?.refresh();
 }
 
-export function connectLocalPanes(sessions: LocalSessions, share: PaneShare, goTo: (slot: string) => void) {
+export function connectLocalPanes(sessions: LocalSessions, share: PaneShare, goTo?: (slot: string) => void) {
   if (!isMacDesktop()) return () => {};
+  // A session event can precede React mounting the new owner's share source.
+  // Never use the previous account's "off" state to publish the next one's PTY.
+  const attached = JSON.stringify(currentAccountClaim());
+  const activeOwner = () => JSON.stringify(currentAccountClaim()) === attached ? ownerNow() : null;
   let closed = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let previous = "";
@@ -117,7 +129,7 @@ export function connectLocalPanes(sessions: LocalSessions, share: PaneShare, goT
       if (view.phase !== "running" || (view.program.kind !== "shell" && view.program.kind !== "harness")) continue;
       const session = sessions.ptyIdOf(slot);
       if (session === null) continue;
-      if (isHidden(slot) || share.getState(slot).kind !== "off") withdraw?.push(session);
+      if (isLocalPaneHidden(slot) || share.getState(slot).kind !== "off") withdraw?.push(session);
       else map.set(session, slot);
     }
     return map;
@@ -125,7 +137,7 @@ export function connectLocalPanes(sessions: LocalSessions, share: PaneShare, goT
 
   function sync(force = false) {
     if (closed) return;
-    const owner = ownerNow();
+    const owner = activeOwner();
     // A closed slot also disappears from the map. Only an explicit hide
     // or share withdraws it. For a close, Rust waits for the PTY exit.
     const withdraw: number[] = [];
@@ -169,13 +181,13 @@ export function connectLocalPanes(sessions: LocalSessions, share: PaneShare, goT
   function refresh() { sync(true); }
   function changed() { sync(); }
   const proof = listenForPaneCheck(async (session, signed) => {
-    const owner = ownerNow();
+    const owner = activeOwner();
     if (closed || !owner || !eligible().has(session)) return null;
     if (!signed) return { owner };
     const [{ instanceId }, keys] = await Promise.all([
       fetchSigningContext(owner.workspaceId), listDeviceKeys(owner.workspaceId),
     ]);
-    if (closed || JSON.stringify(owner) !== JSON.stringify(ownerNow()) || !eligible().has(session)) return null;
+    if (closed || JSON.stringify(owner) !== JSON.stringify(activeOwner()) || !eligible().has(session)) return null;
     return { owner, trust: { instanceId, keys: keys.map((k) => ({
       id: k.id, workspaceId: k.workspaceId, memberId: k.memberId, publicKey: k.publicKey,
       alg: k.alg, state: k.state, canInstruct: k.canInstruct, lineageLive: k.lineageLive, revokedAtMs: k.revokedAtMs,
@@ -183,7 +195,10 @@ export function connectLocalPanes(sessions: LocalSessions, share: PaneShare, goT
   }).catch(() => () => {});
   current = { slots, refresh, open(id) {
     const slot = slots.get(id);
-    if (slot !== undefined) goTo(slot);
+    if (slot === undefined) return;
+    const open = goTo ?? opener;
+    if (open) open(slot);
+    else pending = id;
   } };
   const unsub = [sessions.subscribe(changed), share.subscribe(changed), subscribeSession(changed)];
   sync();
@@ -194,11 +209,12 @@ export function connectLocalPanes(sessions: LocalSessions, share: PaneShare, goT
     void proof.then((off) => off());
     if (current?.slots !== slots) return;
     current = undefined;
+    pending = undefined;
     publish(empty);
-    // A dock-to-tab remount keeps the same PTYs. Do not retire their ids.
+    // A shell remount can keep the same PTYs. Do not retire their ids.
     queueMicrotask(() => {
       if (!current) void invoke("work_host_panes", {
-        owner: ownerNow(), action: { kind: "sync", sessions: [], withdraw: [], revision: ++revision },
+        owner: activeOwner(), action: { kind: "sync", sessions: [], withdraw: [], revision: ++revision },
       }).catch(() => {});
     });
   };

@@ -387,6 +387,8 @@
   "workItems.panes.failed": "Échec",
   "workItems.panes.terminal": "Terminal",
   "workItems.panes.where": "Ouvert sur {device}.",
+  "workItems.panes.hide": "Masquer dans la liste",
+  "workItems.panes.show": "Afficher dans la liste",
   "workItems.panes.stop": "Arrêter",
   "workItems.panes.question": "Arrêter ce terminal ?",
   "workItems.panes.effect": "Le travail dans ce terminal s’arrêtera sur l’ordinateur où il est ouvert.",
