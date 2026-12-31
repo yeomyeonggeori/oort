@@ -59,5 +59,6 @@
   "chat.dmAgents.speakerNotAvailable": "今は選べません。",
   "chat.dmAgents.speakerUnavailable": "今はこの会話では変更できません。",
   "chat.dmAgents.speakerNotFound": "今は変更できません。",
-  "chat.dmAgents.speakerRateLimited": "リクエストが多すぎます。少し待ってからもう一度お試しください。"
+  "chat.dmAgents.speakerRateLimited": "リクエストが多すぎます。少し待ってからもう一度お試しください。",
+  "chat.aiCard.loadFailed": "チームAPIキーを読み込めませんでした。{reason}"
 }

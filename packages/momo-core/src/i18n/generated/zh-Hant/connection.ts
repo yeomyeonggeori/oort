@@ -15,10 +15,73 @@ export const catalog: MessageCatalog = {
       "value": "無法連線到伺服器，現在無法決定。重新連線後可在此核准或拒絕。"
     }
   ],
+  "connection.load.reasonServer": [
+    {
+      "type": 0,
+      "value": "無法連線至伺服器。請稍後再試。"
+    }
+  ],
   "connection.load.reportsTitle": [
     {
       "type": 0,
       "value": "無法載入檢舉"
+    }
+  ],
+  "connection.request.failed": [
+    {
+      "type": 0,
+      "value": "無法完成請求。請稍後再試。"
+    }
+  ],
+  "connection.send.failed": [
+    {
+      "type": 0,
+      "value": "傳送失敗"
+    }
+  ],
+  "connection.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "目前離線，無法傳送"
+    }
+  ],
+  "connection.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "伺服器未接受這則訊息"
+    }
+  ],
+  "connection.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "無法連線至伺服器，傳送失敗"
+    }
+  ],
+  "connection.send.resend": [
+    {
+      "type": 0,
+      "value": "重新傳送"
+    }
+  ],
+  "connection.send.resendAll": [
+    {
+      "type": 0,
+      "value": "全部重新傳送（"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則）"
+    }
+  ],
+  "connection.session.expired": [
+    {
+      "type": 0,
+      "value": "登入已過期。請重新登入。"
     }
   ]
 };

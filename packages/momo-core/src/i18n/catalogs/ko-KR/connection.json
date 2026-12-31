@@ -83,5 +83,6 @@
   "connection.wait.unreachableDetail": "저장된 로그인은 그대로 있고, 연결되면 이어서 시도해요.",
   "connection.wait.signIn": "로그인 상태를 확인하는 중이에요.",
   "connection.http.timeout": "서버가 {seconds, number}초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요.",
-  "connection.http.unreachable": "서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+  "connection.http.unreachable": "서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요.",
+  "connection.request.failed": "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도해 주세요."
 }

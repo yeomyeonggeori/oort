@@ -1,3 +1,4 @@
+import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import React from 'react';
 import {ActionSheetIOS, Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {Sentence} from '../../design/atoms';
@@ -40,7 +41,7 @@ export function ResendAllBar({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const resendLabel = formatMessage('timeline.send.resendAll', {count: resendable});
+  const resendLabel = formatMessage(CONNECTION_KEYS.resendAll, {count: resendable});
   const discardLabel = formatMessage('timeline.send.discardAll');
   const confirmDiscard = (): void => {
     if (onDiscardAll === undefined) return;

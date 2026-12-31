@@ -1782,17 +1782,6 @@ export const catalog: MessageCatalog = {
       "value": "不明な問題のため送信できませんでした"
     }
   ],
-  "timeline.send.resendAll": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "件すべて再送信"
-    }
-  ],
   "timeline.send.retrying": [
     {
       "type": 0,

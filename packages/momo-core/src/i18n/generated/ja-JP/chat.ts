@@ -90,6 +90,16 @@ export const catalog: MessageCatalog = {
       "value": "これまでの作業を見る"
     }
   ],
+  "chat.aiCard.loadFailed": [
+    {
+      "type": 0,
+      "value": "チームAPIキーを読み込めませんでした。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 1,

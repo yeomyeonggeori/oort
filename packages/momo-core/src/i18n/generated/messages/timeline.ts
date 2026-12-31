@@ -684,7 +684,6 @@ export const messageKeys = [
   "timeline.send.discardAllSkipped",
   "timeline.send.discardAllTitle",
   "timeline.send.discardBlockedElsewhere",
-  "timeline.send.failed",
   "timeline.send.failedCount",
   "timeline.send.reasonAndAction",
   "timeline.send.reasonBusy",
@@ -695,8 +694,6 @@ export const messageKeys = [
   "timeline.send.reasonServer",
   "timeline.send.reasonServerError",
   "timeline.send.reasonUnknown",
-  "timeline.send.resend",
-  "timeline.send.resendAll",
   "timeline.send.retrying",
   "timeline.send.sending",
   "timeline.send.showReason",
@@ -2081,7 +2078,6 @@ export const argumentSpecs = {
     "count": "number"
   },
   "timeline.send.discardBlockedElsewhere": {},
-  "timeline.send.failed": {},
   "timeline.send.failedCount": {
     "count": "number"
   },
@@ -2097,10 +2093,6 @@ export const argumentSpecs = {
   "timeline.send.reasonServer": {},
   "timeline.send.reasonServerError": {},
   "timeline.send.reasonUnknown": {},
-  "timeline.send.resend": {},
-  "timeline.send.resendAll": {
-    "count": "number"
-  },
   "timeline.send.retrying": {},
   "timeline.send.sending": {},
   "timeline.send.showReason": {},
@@ -3321,7 +3313,6 @@ export interface MessageArgs {
   "timeline.send.discardAllSkipped": { count: number };
   "timeline.send.discardAllTitle": { count: number };
   "timeline.send.discardBlockedElsewhere": Record<string, never>;
-  "timeline.send.failed": Record<string, never>;
   "timeline.send.failedCount": { count: number };
   "timeline.send.reasonAndAction": { action: string; reason: string };
   "timeline.send.reasonBusy": Record<string, never>;
@@ -3332,8 +3323,6 @@ export interface MessageArgs {
   "timeline.send.reasonServer": Record<string, never>;
   "timeline.send.reasonServerError": Record<string, never>;
   "timeline.send.reasonUnknown": Record<string, never>;
-  "timeline.send.resend": Record<string, never>;
-  "timeline.send.resendAll": { count: number };
   "timeline.send.retrying": Record<string, never>;
   "timeline.send.sending": Record<string, never>;
   "timeline.send.showReason": Record<string, never>;

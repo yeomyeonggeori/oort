@@ -71,6 +71,7 @@ export const messageKeys = [
   "connection.load.workSelectedSessionTitle",
   "connection.load.workSessionsTitle",
   "connection.load.workStepsTitle",
+  "connection.request.failed",
   "connection.send.failed",
   "connection.send.reasonOffline",
   "connection.send.reasonRejected",
@@ -170,6 +171,7 @@ export const argumentSpecs = {
   "connection.load.workSelectedSessionTitle": {},
   "connection.load.workSessionsTitle": {},
   "connection.load.workStepsTitle": {},
+  "connection.request.failed": {},
   "connection.send.failed": {},
   "connection.send.reasonOffline": {},
   "connection.send.reasonRejected": {},
@@ -260,6 +262,7 @@ export interface MessageArgs {
   "connection.load.workSelectedSessionTitle": Record<string, never>;
   "connection.load.workSessionsTitle": Record<string, never>;
   "connection.load.workStepsTitle": Record<string, never>;
+  "connection.request.failed": Record<string, never>;
   "connection.send.failed": Record<string, never>;
   "connection.send.reasonOffline": Record<string, never>;
   "connection.send.reasonRejected": Record<string, never>;

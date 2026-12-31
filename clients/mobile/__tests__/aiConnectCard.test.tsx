@@ -25,7 +25,8 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native';
-import {ERROR_MESSAGE_FALLBACK} from '@momo/core/features/settings/model';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 
 import {SHEET_ICONS} from '../src/design/icons';
 import {
@@ -392,12 +393,35 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     expect(String(sub.props.children)).toMatch(/저장$/);
   });
 
+  it('영어 오류 줄에 한국어나 서버 원문을 보이지 않는다', async () => {
+    mockFetch.mockRejectedValue(new ApiError(500, 'private diagnostic'));
+    render(
+      <MobileLocaleProvider
+        createController={() =>
+          createMobileLocaleController({
+            port: {
+              readPreference: () => 'en-US',
+              writePreference: () => {},
+              readDevice: () => ({languages: ['en-US']}),
+            },
+          })
+        }>
+        {withClient(<AiConnectCard line="team" offline={false} onClose={() => {}} />)}
+      </MobileLocaleProvider>,
+    );
+    const row = await screen.findByTestId('ai-connect-card-team-error');
+    expect(
+      within(row).getByText("Couldn’t load the team API key. We couldn't complete your request. Try again in a moment."),
+    ).toBeTruthy();
+    expect(row).not.toHaveTextContent(/[가-힣]|private diagnostic/);
+  });
+
   it('불러오기 실패 줄은 한 말투(해요체)로 이어진다 (#2988)', async () => {
     mockFetch.mockRejectedValue('network down');
     card();
     await screen.findByTestId('ai-connect-card-team-error');
     const text = screen.getByText(
-      `팀 API 키를 불러오지 못했어요. ${ERROR_MESSAGE_FALLBACK}`,
+      `팀 API 키를 불러오지 못했어요. 요청을 끝내지 못했어요. 잠시 뒤에 다시 시도해 주세요.`,
     );
     expect(String(text.props.children)).not.toMatch(/습니다|하세요/);
   });
