@@ -289,6 +289,9 @@ services:
       # keeps this off for stacks that never open hosted delivery (#1781 class:
       # do not make an unused flag required).
       MOMO_HOSTED_DELIVERY_ENABLED: ${MOMO_HOSTED_DELIVERY_ENABLED:-}
+      # ADR-0251에 따라 앱 서버가 처음 켠 시각을 DB에 남겨요. 워커는 DB에서 확인해요.
+      MOMO_AI_CONSENT_ENABLED: ${MOMO_AI_CONSENT_ENABLED:-}
+      MOMO_AI_CONSENT_LOCAL_ORIGINS: ${MOMO_AI_CONSENT_LOCAL_ORIGINS:-}
       # ADR-0162 증보 18 (#8079): pre-approved agent invites. Exact lowercase `true` only, and hosted
       # delivery above must be on too; unset = off.
       MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}

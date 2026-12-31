@@ -8987,6 +8987,83 @@
             videos: {type: integer}
             files: {type: integer}
         createdAtMs: {type: integer, format: int64}
+    AiConsents:
+      type: object
+      additionalProperties: false
+      required: [mode, onAt, recipients]
+      properties:
+        mode: {type: string, enum: ["off", asking, "on"]}
+        onAt: {type: string, format: date-time, nullable: true}
+        answeredCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 묻는 동안 공간의 주인과 관리자만 봐요. 모두 답한 활성 사람 수예요.
+        recipients:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiConsentRecipient"
+        unavailable:
+          type: array
+          description: 주소를 읽지 못한 곳은 허락하거나 답한 수에 넣지 않아요. 없으면 생략해요.
+          items:
+            type: object
+            additionalProperties: false
+            required: [slot, label]
+            properties:
+              slot: {type: integer, minimum: 0, nullable: true, description: 기본 키는 0이고 예비 키는 1부터예요. 번호가 없으면 null이에요.}
+              label: {type: string, enum: ["주소를 알 수 없음"]}
+        disconnected:
+          type: array
+          description: 연결을 뺀 뒤에도 끌 수 있는 내 선택이에요. 없으면 생략해요.
+          items:
+            $ref: "#/components/schemas/AiConsentRecipient"
+    AiConsentRecipient:
+      type: object
+      additionalProperties: false
+      required: [key, label, companyUnknown, agents, noticeVersion, allowed, decidedAt]
+      properties:
+        key: {type: string, maxLength: 323}
+        label: {type: string}
+        companyUnknown: {type: boolean, description: 참이면 받는 회사를 확인하지 못했다고 알려요.}
+        agents:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [memberId, name]
+            properties:
+              memberId: {type: string, format: uuid}
+              name: {type: string}
+        noticeVersion: {type: integer, minimum: 1, nullable: true, description: 우리 서버는 판과 답이 없어요.}
+        allowed: {type: boolean, nullable: true, description: 아직 이 판에 답하지 않았으면 null이에요.}
+        decidedAt: {type: string, format: date-time, nullable: true}
+    AiConsentAnswers:
+      type: object
+      additionalProperties: false
+      required: [surface, locale, choices]
+      properties:
+        surface: {type: string, enum: [inbox, composer, settings]}
+        locale: {type: string, minLength: 1, maxLength: 35}
+        choices:
+          type: array
+          minItems: 1
+          description: 한 키에 한 번만 답해요. 끊긴 연결에는 false만 보내요.
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, noticeVersion, allowed, expectedAt]
+            properties:
+              key: {type: string, minLength: 1, maxLength: 323}
+              noticeVersion: {type: integer, minimum: 1}
+              allowed: {type: boolean}
+              expectedAt: {type: string, format: date-time, nullable: true, description: 읽은 decidedAt을 null도 그대로 보내요.}
+    AiConsentSchedule:
+      type: object
+      additionalProperties: false
+      required: [onAt]
+      properties:
+        onAt: {type: string, format: date-time, description: UTC 기준 내일 0시부터 요청 시점의 90일 뒤까지예요. 같은 시각의 재시도와 적용 전 앞당기기만 가능해요.}
     MainAgent:
       type: object
       additionalProperties: false

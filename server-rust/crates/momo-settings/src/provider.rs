@@ -412,6 +412,46 @@ pub fn validated_base_url(
     environment_name: &str,
     allow_local_loopback: bool,
 ) -> Result<String, BaseUrlInvalid> {
+    let approved = validated_existing_base_url(raw, environment_name, allow_local_loopback)?;
+    if raw.contains('%') || checked_http_host(raw).is_none() {
+        return Err(BaseUrlInvalid::Shape);
+    }
+    Ok(approved)
+}
+
+/// 전송할 때와 같은 파서로 읽고, 저장할 때 읽은 호스트와도 대조해요.
+pub(crate) fn checked_http_host(raw: &str) -> Option<String> {
+    if raw.contains('\\') || raw.chars().any(char::is_control) {
+        return None;
+    }
+    let parts = split_url(raw)?;
+    let url = url::Url::parse(raw.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || parts.has_userinfo
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !parts.host.is_ascii()
+        || parts.host.contains('%')
+    {
+        return None;
+    }
+    let host = url.host_str()?.trim_matches(['[', ']']);
+    if host != parts.host
+        && !(parts.ipv6_literal
+            && host.parse::<std::net::Ipv6Addr>().ok()
+                == Some(parts.host.parse::<std::net::Ipv6Addr>().ok()?))
+    {
+        return None;
+    }
+    Some(host.to_owned())
+}
+
+/// 기존 금고와 환경 설정은 저장할 때 쓰던 조건으로 확인해요.
+pub fn validated_existing_base_url(
+    raw: &str,
+    environment_name: &str,
+    allow_local_loopback: bool,
+) -> Result<String, BaseUrlInvalid> {
     // ADR-0004 증보 (2026-09-08): the operator flag is valid in strict
     // environments (`MOMO_ENV=staging` is the self-host default). The
     // parameter stays so the two call sites are unchanged.
