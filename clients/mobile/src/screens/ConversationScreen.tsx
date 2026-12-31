@@ -1,3 +1,4 @@
+import {newsRoom} from '@momo/core/features/projects/news';
 import {haptics} from '../lib/haptics';
 import {AgentDmHeader, dmListInset} from '../features/conversation/AgentDmHeader';
 import {createDmSight} from '../features/conversation/agentDmSight';
@@ -420,6 +421,7 @@ export default function ConversationScreen({
   notification,
   liveActivityRun,
   onBack,
+  onOpenWorkItem,
   onOpenConversation,
   onOpenAgent,
   onDelegateWork,
@@ -462,6 +464,7 @@ export default function ConversationScreen({
    * 방이 아닐 수 있다. 셸의 `openConversation` 은 열려 있던 대화를 대체하므로
    * 뒤로가기는 여전히 한 겹이다(`navReducer`).
    */
+  onOpenWorkItem?: (number: number) => void;
   onOpenConversation?: (channelId: string, title: string) => void;
   /** 셸이 대화 위에 연 시트가 있으면 코메토와 상태 낭독을 멈춘다. */
   groupDmEnabled?: boolean;
@@ -2993,6 +2996,8 @@ export default function ConversationScreen({
           <>
             <SpreadPane side="timeline" spread={searchSpread} testID="conversation-timeline-pane">
             <Timeline
+              projectNews={newsRoom(channel) && timelineHoldsThisChannel ? timeline.projectNews : undefined}
+              onOpenWorkItem={onOpenWorkItem}
               approvalGates={approvalGates}
               approvalReceipts={approvalReceipts}
               approvalOffline={!gates.canDecide}

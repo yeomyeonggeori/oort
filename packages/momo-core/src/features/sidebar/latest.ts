@@ -92,7 +92,7 @@ export function conversationLineFromWire(value: unknown): ConversationLine | nul
   if (id === undefined || seq === undefined || authorMemberId === undefined || createdAtMs === undefined) return null;
   const type = str(value, "type") ?? "text";
   const cardKind = str(value, "cardKind");
-  const text = str(value, "text");
+  const text = type === "system" && cardKind === "project_news" ? undefined : str(value, "text");
   const files = record(value)?.attachments;
   const actionId = str(value, "actionId") ?? str(value, "action_id");
   const wireAgentId = str(value, "agentMemberId") ?? str(value, "agent_member_id");
@@ -143,7 +143,9 @@ export async function fetchLatestConversations(workspaceId: string): Promise<Lat
 }
 
 /** 목록의 본류가 아닌 것(D2): 도구 기록 · 시스템 줄 · 작업 세션 카드 · 스레드에만 있는 답글. */
-const QUIET_TYPES: ReadonlySet<string> = new Set(["tool_call", "tool_result", "system"]);
+function quiet(type: string, kind?: string): boolean {
+  return type === "tool_call" || type === "tool_result" || (type === "system" && kind !== "project_news");
+}
 /**
  * 서버가 손보고 내보내는 표시: 주소(초대 링크일 수 있다) · 참조 표시 · oort가 내는 자격(에이전트 초대 코드도)과 백분율로 바꿔 쓴 글자. 뒤의 둘은
  * 서버의 가리개가 보는 글과 같은 조건이다(`momo_wire::invite_link`: `momo_` 나 `%` 가 없으면 자격이 없다). ADR-0162 증보 18 「가리는 자리」.
@@ -157,9 +159,9 @@ export function conversationLineFromFrame(
   event: MessageNewEvent
 ): { channelId: string; line: ConversationLine; words: boolean } | null {
   const { payload } = event;
-  if (QUIET_TYPES.has(payload.type)) return null;
-  if (payload.root_id != null && payload.also_in_channel !== true) return null;
   const kind = str(payload.props, "kind");
+  if (quiet(payload.type, kind)) return null;
+  if (payload.root_id != null && payload.also_in_channel !== true) return null;
   if (kind === "work_session") return null;
   const props = record(payload.props) ?? {};
   const body = payload.type === "text" ? (payload.body ?? "").split(/\s+/).filter(Boolean).join(" ") : "";
@@ -173,7 +175,7 @@ export function conversationLineFromFrame(
   const agentCall = payload.type === "approval_request" ? agentCallFromProps(payload.props, payload.author_member_id) : undefined;
   return {
     channelId: payload.channel_id.toLowerCase(),
-    words: (plain && body !== "") || agentCall !== undefined,
+    words: (payload.type === "system" && kind === "project_news") || (plain && body !== "") || agentCall !== undefined,
     line: {
       id: payload.id, seq: payload.seq, authorMemberId: payload.author_member_id,
       createdAtMs: payload.created_at_ms ?? event.ts, type: payload.type,
@@ -194,7 +196,7 @@ const REFERENCE = /\{\{ref:[^}]*\}\}/g;
  */
 export function conversationLineFromMessage(message: Message): ConversationLine | null {
   const kind = str(message.props, "kind");
-  if (QUIET_TYPES.has(message.type) || kind === "work_session" || message.state === "deleted" || message.rootId != null) return null;
+  if (quiet(message.type, kind) || kind === "work_session" || message.state === "deleted" || message.rootId != null) return null;
   const files = message.attachments ?? [];
   const images = files.filter(isPhotoAttachment).length;
   const videos = files.filter((file) => typeof file.mime === "string" && file.mime.startsWith("video/")).length;
@@ -215,6 +217,7 @@ export function conversationLineText(
   line: ConversationLine,
   context?: { viewerId?: string; nameOf?: (memberId: string) => string | undefined }
 ): string | null {
+  if (line.type === "system" && line.cardKind === "project_news") return formatMessage("workItems.news.fallback");
   if (line.text !== undefined) return line.text;
   const { images, videos, files } = line;
   if (images + videos + files > 0) {

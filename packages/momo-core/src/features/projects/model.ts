@@ -1,3 +1,4 @@
+import { newsChannelFromWire, type NewsChannel } from "./news";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
 
 // =============================================================================
@@ -36,7 +37,7 @@ export type StageHandler =
 export interface ProjectStage { id: string; name: string; handler: StageHandler; available: boolean }
 /** 덩어리. 날짜는 날짜만(`YYYY-MM-DD`)이고 시각이 없다. */
 export interface ProjectMilestone { id: string; name: string; dueDate: string | null }
-export interface ProjectDetail { project: Project; members: ProjectMember[]; stages: ProjectStage[]; milestones: ProjectMilestone[] }
+export interface ProjectDetail { newsChannel?: NewsChannel; project: Project; members: ProjectMember[]; stages: ProjectStage[]; milestones: ProjectMilestone[] }
 
 const role = (value: string | undefined): ProjectRole => (value === "lead" ? "lead" : "member");
 
@@ -75,7 +76,9 @@ export function projectDetailFromWire(value: unknown): ProjectDetail {
   const stages = arrayField(value, "stages");
   const milestones = arrayField(value, "milestones");
   if (project === null || members === null || stages === null || milestones === null) throw new WireShapeError();
+  const newsChannel = project.myRole === "lead" ? newsChannelFromWire(record(value)?.newsChannel) : undefined;
   return {
+    ...(newsChannel ? { newsChannel } : {}),
     project,
     members: members.flatMap((row) => {
       const memberId = str(row, "memberId");

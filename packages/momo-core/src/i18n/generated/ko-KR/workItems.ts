@@ -1938,6 +1938,72 @@ export const catalog: MessageCatalog = {
       "value": "업무"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "이 채널 사람들이 업무 제목과 결과를 봐요"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "소식 채널"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "끊기"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "고를 수 있는 채널이 없어요"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "채널을 확인하고 다시 시도해 주세요"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "업무 소식이 있어요"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "연결된 채널"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "공간의 누구나 들어와 볼 수 있어요"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "채널 상태나 이은 사람의 권한을 확인해 주세요"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "다시 잇기"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "소식이 멈췄어요"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,

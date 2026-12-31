@@ -1,3 +1,5 @@
+import {isProjectNews, type ProjectNews} from '@momo/core/features/projects/news';
+import {ProjectNewsCard} from './ProjectNewsCard';
 import {dmRowVisible, type DmSight} from './agentDmSight';
 import {haptics} from '../../lib/haptics';
 import {uuidEq, type Channel, type Message, type RosterMember} from '@momo/core/lib/api';
@@ -1051,6 +1053,8 @@ function TimelineInner({
   status: givenStatus,
   channelId,
   channelKind,
+  projectNews,
+  onOpenWorkItem,
   channelArchived,
   viewingThreadId,
   peer,
@@ -1157,6 +1161,8 @@ function TimelineInner({
    */
   channelId?: string;
   channelKind?: Channel['kind'];
+  projectNews?: ProjectNews;
+  onOpenWorkItem?: (number: number) => void;
   channelArchived?: boolean;
   /**
    * 지금 이 화면이 **보고 있는** 스레드의 루트 id — 스레드 화면이 열려 있고 앱이 앞일 때만 준다(둘 중 하나라도 아니면
@@ -3806,6 +3812,9 @@ function TimelineInner({
       if (call !== undefined) {
         return line(<AgentCallLine call={call} directory={directory} viewerId={myMemberId} nowMs={nowMs} receipts={approvalReceipts} offline={approvalOffline} onSettled={onApprovalSettled} />);
       }
+      if (projectNews && isProjectNews(item.message)) {
+        return line(<ProjectNewsCard news={projectNews} messageId={item.message.id} onOpen={onOpenWorkItem} />);
+      }
       if (isSystemLineMessage(item.message)) {
         const faceId = systemLineFaceMemberId(item.message);
         const face = faceId !== null && memberFor(directory, faceId) !== null ? faceId : null;
@@ -3984,6 +3993,8 @@ function TimelineInner({
       onOpenWork,
       workOpensAgents,
       channelKind,
+      projectNews,
+      onOpenWorkItem,
       channelArchived,
       viewingThreadId,
       // 둘 다 마운트 동안 바뀌지 않는다(`jumpPills` 는 규약, 등록 함수는 빈 의존성).

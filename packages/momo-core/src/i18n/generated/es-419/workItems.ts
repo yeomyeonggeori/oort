@@ -1467,6 +1467,72 @@ export const catalog: MessageCatalog = {
       "value": "Trabajo"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "Las personas del canal ven los títulos y resultados de las tareas"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "Canal de novedades"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "Desconectar"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "No hay canales disponibles"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "Revisa el canal y vuelve a intentarlo"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "Hay novedades de una tarea"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "Canal vinculado"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "Cualquiera del espacio puede unirse y verlos"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "Revisa el canal y los permisos de quien lo vinculó"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "Reconectar"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "Se pausaron las novedades"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,

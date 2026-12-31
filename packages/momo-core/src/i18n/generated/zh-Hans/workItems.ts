@@ -1415,6 +1415,72 @@ export const catalog: MessageCatalog = {
       "value": "工作项"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "此频道的成员可以看到任务标题和结果"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "动态频道"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "断开连接"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "没有可选的频道"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "请检查频道后重试"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "有新的任务动态"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "已连接的频道"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "空间中的任何人都可以加入并查看"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "请检查频道状态和连接者的权限"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "重新连接"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "动态已暂停"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,

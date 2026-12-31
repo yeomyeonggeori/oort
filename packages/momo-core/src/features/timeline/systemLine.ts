@@ -1,3 +1,4 @@
+import { isProjectNews } from "../projects/news";
 import type { LocaleService } from "../../i18n/context";
 import type { Message } from "../../lib/api";
 import { directionParticle } from "../../lib/koreanParticle";
@@ -51,6 +52,7 @@ const ROW_KINDS: ReadonlySet<string> = new Set([
  */
 export function isSystemLine(message: SystemRow): boolean {
   if (message.type !== "system" || message.state === "deleted") return false;
+  if (isProjectNews(message)) return true;
   if (parseChannelAutomationNotice(message) !== null) return true;
   if ((message.body ?? "").trim() === "") return false;
   if (agentInviteArrival(message) !== null) return true;
@@ -75,6 +77,7 @@ export function systemLineText(
   formatMessage: LocaleService["formatMessage"],
   nameOf: (memberId: string) => string | undefined
 ): string {
+  if (isProjectNews(message)) return formatMessage("workItems.news.fallback");
   const notice = parseChannelAutomationNotice(message);
   if (notice !== null) return formatChannelAutomationNotice(notice, formatMessage, { resolveMemberName: nameOf });
 
