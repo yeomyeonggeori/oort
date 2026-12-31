@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // ADR-0201 (#3836): 도우미 카드의 제안자 표기, 넘기는 줄의 「○○에게 맡기기」.
 
+import { AgentCard as LazyAgentCard } from "@/features/timeline/lazyRowCards";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -90,6 +91,7 @@ let host: HTMLElement | null = null;
 // 이 파일은 한국어 문구를 단정한다(#6044): 공급자 밖의 화면은 번들된 영어로 그리므로 한국어 언어 객체로 감싼다.
 let ko: AppLocale;
 
+beforeAll(() => LazyAgentCard.preload());
 beforeAll(async () => {
   ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;

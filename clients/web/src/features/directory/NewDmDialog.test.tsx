@@ -22,7 +22,8 @@ import { koreanLocale } from "@/testing/koLocale";
 import { ShellNavProvider } from "@/app/shellNav";
 import { GroupDraftRoute } from "@/features/chat/GroupDraftRoute";
 import { ConversationInfo } from "@/features/chat/ConversationInfo";
-import { NewDmProvider } from "./NewDmDialog";
+import { NewDmDialog } from "@/features/channels/LazyChannelDialogs";
+import { NewDmProvider } from "./NewDmProvider";
 import { useOpenNewDm } from "./useNewDm";
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -181,6 +182,7 @@ async function openDialog(h: HTMLElement) {
   });
 }
 
+beforeAll(() => NewDmDialog.preload());
 beforeAll(async () => {
   ko = await koreanLocale();
   en = await createAppLocale(

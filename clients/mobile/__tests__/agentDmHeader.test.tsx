@@ -84,22 +84,31 @@ it('쉼은 이름만 읽고 정보를 열며 다른 얼굴은 움직이지 않�
   result.rerender(<Scene peer={{...peer, defaultIdentity: undefined}} directory={makeDirectory([{...peer, defaultIdentity: undefined}])} />);
   expect(screen.queryByTestId('cometto-sprite', hidden)).toBeNull();
 });
-it('부탁한 뒤 실제로 닿아야 받았어요가 서고 아직 정보로 간다', () => {
+it('실행이 없어도 끊김을 표시하고, 못 본 요청에는 빈 고리가 선다', () => {
+  const result = render(<Scene peerStatus={{kind: 'disconnected', label: '연결 안 됨', tone: 'danger'}} />);
+  expect(status()).toBe('연결 안 됨');
+  const danger = StyleSheet.flatten(screen.getByTestId('agent-dm-status', hidden).props.style).color;
+  result.rerender(<Scene turn={{...received, server: {...received.server!, queuedAtMs: -180_000}}} />);
+  expect(status()).toBe('아직 못 봤어요');
+  expect(StyleSheet.flatten(screen.getByTestId('agent-dm-status', hidden).props.style).color).not.toBe(danger);
+  expect(StyleSheet.flatten(screen.getByTestId('agent-dm-ring', hidden).props.style).borderWidth).toBe(1);
+});
+it('부탁이 닿으면 부르는 중으로 표시하고 정보를 연다', () => {
   render(<Scene turn={received} />);
-  expect(status()).toBe('받았어요');
+  expect(status()).toBe('부르는 중');
   fireEvent.press(pill());
   expect(info).toHaveBeenCalled();
 });
 it('앞의 수가 있으면 취소를 확인하고 한 번의 누름으로 보내지 않는다', () => {
   render(<Scene turn={{...received, server: {...received.server!, turnsAhead: 2}}} />);
-  expect(status()).toBe('앞에 2건');
+  expect(status()).toBe('앞의 일을 하는 중');
   fireEvent.press(pill());
   fireEvent.press(screen.getByTestId('turn-stop-com-arm'));
   expect(screen.getByTestId('turn-stop-com-confirm')).toBeTruthy();
 });
 it('일하는 중 단계가 없으면 만들지 않고 그만하기만 연다', () => {
   render(<Scene turn={work} />);
-  expect(pill().props.accessibilityLabel).toBe('코메토, 작업 중');
+  expect(pill().props.accessibilityLabel).toBe('코메토, 일하는 중');
   fireEvent.press(pill());
   expect(screen.queryByText('에이전트 보고')).toBeNull();
   expect(screen.queryByTestId('agent-dm-record')).toBeNull();
@@ -114,7 +123,7 @@ it('보여 줄 것이 없으면 펼치지 않고 대화 정보를 연다', () =>
 });
 it('맡긴 일은 알린 단계와 기록, 그만하기를 연다', () => {
   render(<Scene turn={{...work, headlines: ['사진 고르는 중']}} runs={[job]} />);
-  expect(pill().props.accessibilityLabel).toBe('코메토, 사진 고르는 중');
+  expect(pill().props.accessibilityLabel).toBe('코메토, 일하는 중');
   fireEvent.press(pill());
   expect(screen.getByText('에이전트 보고')).toBeTruthy();
   expect(screen.getByText('사진 고르는 중')).toBeTruthy();
@@ -139,7 +148,7 @@ it('허락은 카드가 다 보일 때와 내가 결정할 수 없을 때 말하
 it('카드가 다 보이면 그 뒤에 부탁한 일을 말하고, 카드가 화면 밖으로 나가면 허락을 먼저 말한다', () => {
   look(0, 'card-a');
   render(<Scene approvals={[{...ask('a'), runId: 'older'}]} turn={work} />);
-  expect(pill().props.accessibilityLabel).toBe('코메토, 작업 중');
+  expect(pill().props.accessibilityLabel).toBe('코메토, 일하는 중');
   look(117);
   expect(status()).toBe('승인 필요');
   fireEvent.press(screen.getByTestId('agent-dm-view'));
@@ -211,13 +220,13 @@ it('키보드와 좁은 폭, 큰 글자에서도 알약 안으로 들어간다',
   }
 });
 const done = {...job, phase: 'succeeded', result: {messageId: 'answer'}} as AgentRunProgress;
-it('이번에 본 일만 끝났다고 3.4초 말한다', async () => {
+it('답이 오면 바로 상태를 걷는다', async () => {
   const result = render(<Scene runs={[done]} />);
   expect(status()).toBeUndefined();
   result.rerender(<Scene turn={work} />);
   look(0, 'answer');
   result.rerender(<Scene runs={[done]} />);
-  expect(status()).toBe('다 했어요');
+  expect(status()).toBeUndefined();
   await pass(3401);
   expect(status()).toBeUndefined();
 });
@@ -228,7 +237,7 @@ it('진행 기록 없이 온 짧은 답은 같은 에이전트와 같은 실행�
   result.rerender(<Scene messages={[{...answer, authorMemberId: 'other'}, {...answer, props: {...answer.props, run_id: 'other'}}]} />);
   expect(status()).toBeUndefined();
   result.rerender(<Scene messages={[answer]} />);
-  expect(status()).toBe('다 했어요');
+  expect(status()).toBeUndefined();
   fireEvent.press(screen.getByTestId('agent-dm-view'));
   expect(jump).toHaveBeenCalledWith('answer', true);
 });
@@ -239,7 +248,7 @@ it('올려 읽다 끝나면 답 보기로 가서 돌아온 뒤에 걷는다', as
   await pass(4000);
   look(55);
   await pass(1500);
-  expect(status()).toBe('다 했어요');
+  expect(status()).toBeUndefined();
   fireEvent.press(screen.getByTestId('agent-dm-view'));
   expect(jump).toHaveBeenCalledWith('answer', true);
   look(0, 'answer');

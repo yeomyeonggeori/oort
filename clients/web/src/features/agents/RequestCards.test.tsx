@@ -39,6 +39,7 @@ let ko!: AppLocale;
 let fits = true;
 beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   fits = true;
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => (fits ? 200 : 400));
@@ -114,7 +115,8 @@ describe("부른 글 아래 한 장 (#8075)", () => {
     mount(run(null), { viewer: PEER });
     expect(screen.queryByTestId("agent-work-panel-stop-arm")).toBeNull();
     fireEvent.click(screen.getByTestId("request-card-open"));
-    expect(workPanelSnapshot()?.runId).toBe("run");
+    expect(workPanelSnapshot()).toBeNull();
+    expect(screen.getByTestId("composer-working-popover").textContent).toContain("로그를 읽는 중");
   });
 
   it("지운 글의 말은 장의 이름으로 남지 않는다", () => {

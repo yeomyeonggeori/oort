@@ -457,6 +457,215 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentRail.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "timeline.agentRail.cancelConfirm": [
+    {
+      "type": 0,
+      "value": "この依頼をキャンセルしますか？"
+    }
+  ],
+  "timeline.agentRail.cancelled": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "への依頼をキャンセルしました。"
+    }
+  ],
+  "timeline.agentRail.claimed": [
+    {
+      "type": 0,
+      "value": "依頼を受け取りました"
+    }
+  ],
+  "timeline.agentRail.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "timeline.agentRail.earlier": [
+    {
+      "type": 0,
+      "value": "前の仕事を処理中"
+    }
+  ],
+  "timeline.agentRail.made": [
+    {
+      "type": 0,
+      "value": "整理しました"
+    }
+  ],
+  "timeline.agentRail.making": [
+    {
+      "type": 0,
+      "value": "整理中"
+    }
+  ],
+  "timeline.agentRail.notSeen": [
+    {
+      "type": 0,
+      "value": "まだ見ていません"
+    }
+  ],
+  "timeline.agentRail.open": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 作業内容を表示"
+    }
+  ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": "。作業内容を見る"
+    }
+  ],
+  "timeline.agentRail.read": [
+    {
+      "type": 0,
+      "value": "会話を読みました"
+    }
+  ],
+  "timeline.agentRail.reading": [
+    {
+      "type": 0,
+      "value": "会話を読んでいます"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "依頼を読んでいます"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "依頼を読みました"
+    }
+  ],
+  "timeline.agentRail.recall": [
+    {
+      "type": 0,
+      "value": "もう一度呼ぶ"
+    }
+  ],
+  "timeline.agentRail.request": [
+    {
+      "type": 0,
+      "value": "依頼内容"
+    }
+  ],
+  "timeline.agentRail.retry": [
+    {
+      "type": 0,
+      "value": "後でもう一度お試しください"
+    }
+  ],
+  "timeline.agentRail.searched": [
+    {
+      "type": 0,
+      "value": "メールを見つけました"
+    }
+  ],
+  "timeline.agentRail.searching": [
+    {
+      "type": 0,
+      "value": "メールを検索中"
+    }
+  ],
+  "timeline.agentRail.sent": [
+    {
+      "type": 0,
+      "value": "もう一度呼びました"
+    }
+  ],
+  "timeline.agentRail.sheetClose": [
+    {
+      "type": 0,
+      "value": "閉じる"
+    }
+  ],
+  "timeline.agentRail.sheetTitle": [
+    {
+      "type": 0,
+      "value": "作業中のエージェント"
+    }
+  ],
+  "timeline.agentRail.unseen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": "はまだ見ていません"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "作業内容を見る"
+    }
+  ],
+  "timeline.agentRail.working": [
+    {
+      "type": 0,
+      "value": "作業中"
+    }
+  ],
+  "timeline.agentRail.writing": [
+    {
+      "type": 0,
+      "value": "返信を書いています"
+    }
+  ],
+  "timeline.agentRail.written": [
+    {
+      "type": 0,
+      "value": "返信を書きました"
+    }
+  ],
   "timeline.appearanceCard.accentTitle": [
     {
       "type": 0,
@@ -928,7 +1137,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.phaseReceived": [
     {
       "type": 0,
-      "value": "受信"
+      "value": "呼び出し中"
     }
   ],
   "timeline.memberPanel.phaseWoken": [
@@ -2526,10 +2735,89 @@ export const catalog: MessageCatalog = {
       "value": "返信を作成中"
     }
   ],
+  "timeline.workRecord.durationMinutes": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分"
+    },
+    {
+      "type": 2,
+      "value": "seconds",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "秒"
+    }
+  ],
+  "timeline.workRecord.durationSeconds": [
+    {
+      "type": 2,
+      "value": "seconds",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "秒"
+    }
+  ],
+  "timeline.workRecord.durationUnderTenth": [
+    {
+      "type": 0,
+      "value": "0.1秒未満"
+    }
+  ],
+  "timeline.workRecord.kindDelegate": [
+    {
+      "type": 0,
+      "value": "他のエージェントに依頼"
+    }
+  ],
+  "timeline.workRecord.kindEdit": [
+    {
+      "type": 0,
+      "value": "編集"
+    }
+  ],
   "timeline.workRecord.kindRead": [
     {
       "type": 0,
       "value": "読み取り"
+    }
+  ],
+  "timeline.workRecord.kindRun": [
+    {
+      "type": 0,
+      "value": "コマンド実行"
+    }
+  ],
+  "timeline.workRecord.kindSearch": [
+    {
+      "type": 0,
+      "value": "検索"
+    }
+  ],
+  "timeline.workRecord.kindWeb": [
+    {
+      "type": 0,
+      "value": "ウェブへのアクセス"
+    }
+  ],
+  "timeline.workRecord.statusFailed": [
+    {
+      "type": 0,
+      "value": "失敗"
+    }
+  ],
+  "timeline.workRecord.statusRunning": [
+    {
+      "type": 0,
+      "value": "進行中"
     }
   ],
   "timeline.workSummary.agentReported": [
@@ -2569,6 +2857,89 @@ export const catalog: MessageCatalog = {
       "value": "分"
     }
   ],
+  "timeline.workSummary.durationShort": [
+    {
+      "type": 0,
+      "value": "1分未満"
+    }
+  ],
+  "timeline.workSummary.kindDelegate": [
+    {
+      "type": 0,
+      "value": "委任 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindEdit": [
+    {
+      "type": 0,
+      "value": "編集 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindOther": [
+    {
+      "type": 0,
+      "value": "その他 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRead": [
+    {
+      "type": 0,
+      "value": "読み取り "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRun": [
+    {
+      "type": 0,
+      "value": "実行 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindSearch": [
+    {
+      "type": 0,
+      "value": "検索 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindWeb": [
+    {
+      "type": 0,
+      "value": "ウェブ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "timeline.workSummary.openPanel": [
     {
       "type": 1,
@@ -2585,6 +2956,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "。作業パネルを開く"
+    }
+  ],
+  "timeline.workTool.actionClaimSecret": [
+    {
+      "type": 0,
+      "value": "秘密情報を受け取る"
+    }
+  ],
+  "timeline.workTool.actionInitiate": [
+    {
+      "type": 0,
+      "value": "承認を依頼する"
+    }
+  ],
+  "timeline.workTool.actionPropose": [
+    {
+      "type": 0,
+      "value": "承認を求める"
+    }
+  ],
+  "timeline.workTool.cardSuggest": [
+    {
+      "type": 0,
+      "value": "カードを提案する"
+    }
+  ],
+  "timeline.workTool.conversationRead": [
+    {
+      "type": 0,
+      "value": "会話を読む"
+    }
+  ],
+  "timeline.workTool.expressionAssemble": [
+    {
+      "type": 0,
+      "value": "表現を作成する"
+    }
+  ],
+  "timeline.workTool.inboxRead": [
+    {
+      "type": 0,
+      "value": "受け取った依頼を読む"
+    }
+  ],
+  "timeline.workTool.jobRelease": [
+    {
+      "type": 0,
+      "value": "作業を手放す"
+    }
+  ],
+  "timeline.workTool.messagePost": [
+    {
+      "type": 0,
+      "value": "メッセージを送る"
     }
   ]
 };

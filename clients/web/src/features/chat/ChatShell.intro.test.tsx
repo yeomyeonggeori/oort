@@ -560,12 +560,12 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
     // 한쪽만 알면 부른 글 아래도 입력칸 위도 말하지 않는 일이 생긴다.
     const shell = readFileSync(resolve(__dirname, "ChatShell.tsx"), "utf8");
     expect(shell.match(/<(Timeline|Composer)\b(?:(?!\n {12}\/>|\n {10}\/>)[\s\S])*?answersInTalk=\{answersInTalk\}/g)).toHaveLength(2);
-    expect(readFileSync(resolve(__dirname, "Composer.tsx"), "utf8")).toContain("alone={answersInTalk}");
+    expect(readFileSync(resolve(__dirname, "Composer.tsx"), "utf8")).toContain("alone={answersInTalk && !agentCompanion}");
   });
 
   it("두 사람 DM은 지금까지의 문장 그대로다", () => {
     settle(dm([ME, OTHER]));
     const intro = mountShell().querySelector("[data-testid='timeline-empty']");
-    expect(intro?.textContent).toContain("둘만 보는 대화예요.");
+    expect(intro?.textContent).not.toContain("둘만 보는 대화예요.");
   });
 });

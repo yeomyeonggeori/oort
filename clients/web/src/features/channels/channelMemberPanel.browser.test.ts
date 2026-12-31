@@ -758,6 +758,7 @@ const LONG_AGENT_TWELVE = "00000000-0000-7000-8000-000000000402";
 const LONG_AGENT_APPROVAL = "00000000-0000-7000-8000-000000000405";
 const LONG_AGENT_SHORT = "00000000-0000-7000-8000-000000000406";
 const LONG_AGENT_IDLE = "00000000-0000-7000-8000-000000000403";
+const LONG_AGENT_OFF = "00000000-0000-7000-8000-000000000407";
 const LONG_HUMAN = "00000000-0000-7000-8000-000000000404";
 
 async function longHandlePanelHtml(lang: "ko" | "en"): Promise<string> {
@@ -775,6 +776,7 @@ async function longHandlePanelHtml(lang: "ko" | "en"): Promise<string> {
     member(LONG_AGENT_APPROVAL, "agent", isKo ? "보조봇다" : "Helper Gamma", "approval-routing-agent-handle-long"),
     member(LONG_AGENT_SHORT, "agent", isKo ? "보조봇라" : "Helper Delta", "ai"),
     member(LONG_AGENT_IDLE, "agent", isKo ? "보조봇마" : "Helper Epsilon", "standby-monitoring-agent-handle-long"),
+    member(LONG_AGENT_OFF, "agent", isKo ? "보조봇바" : "Helper Zeta", "disconnected-monitoring-agent-handle-long"),
   ];
   const runs: AgentRunProgress[] = [
     run({
@@ -819,7 +821,7 @@ async function longHandlePanelHtml(lang: "ko" | "en"): Promise<string> {
   api.fetchAllActiveAgentRuns.mockResolvedValue({ runs, truncated: false, pages: 1 });
   api.fetchAgentLiveness.mockImplementation(async (_ws: string, agentId: string) => ({
     agentMemberId: agentId,
-    state: "alive_idle",
+    state: agentId.toLowerCase() === LONG_AGENT_OFF ? "inactive" : "alive_idle",
     lastSignalAtMs: now - 2 * MIN,
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -908,6 +910,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                         approval: string;
                         short: string;
                         idle: string;
+                        off: string;
                         human: string;
                       }) => {
                         const round = (n: number) => Math.round(n * 100) / 100;
@@ -1011,6 +1014,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                           approval: inspectRow(ids.approval),
                           short: inspectRow(ids.short),
                           idle: inspectRow(ids.idle),
+                          off: inspectRow(ids.off),
                           human: inspectRow(ids.human),
                         };
                       },
@@ -1020,6 +1024,7 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                         approval: LONG_AGENT_APPROVAL,
                         short: LONG_AGENT_SHORT,
                         idle: LONG_AGENT_IDLE,
+                        off: LONG_AGENT_OFF,
                         human: LONG_HUMAN,
                       }
                     );
@@ -1156,10 +1161,18 @@ describe("채널 멤버 패널: 좁은 폭과 넓은 폭에서 둘째 층의 핵
                       }
                     }
 
-                    if (!measured.idle.handle || measured.idle.handle.hidden || measured.idle.handle.w < 31.5) {
-                      problems.push(`${at("idle")}: 핸들 바닥 미달(w=${measured.idle.handle?.w ?? 0})`);
+                    for (const who of ["idle", "off"] as const) {
+                      const handle = measured[who].handle;
+                      if (!handle || handle.hidden || handle.w < 31.5) problems.push(`${at(who)}: 핸들 바닥 미달(w=${handle?.w ?? 0})`);
                     }
-                    checkIntact("idle", "생존 낱말", measured.idle.statusWord);
+                    // 쉬는 비서는 상태를 말하지 않고(#8092), 끊긴 비서의 낱말은 어느 폭에서도 온전하다.
+                    if (measured.idle.statusWord !== null || measured.idle.dotGaps.length > 0) {
+                      problems.push(`${at("idle")}: 쉬는 비서의 줄에 상태가 섬(${measured.idle.statusWord?.text ?? "·"})`);
+                    }
+                    checkIntact("off", "생존 낱말", measured.off.statusWord);
+                    if (measured.off.statusWord && measured.off.statusWord.text !== (lang === "ko" ? "연결 안 됨" : "Not connected")) {
+                      problems.push(`${at("off")}: 생존 낱말이 다름(${measured.off.statusWord.text})`);
+                    }
 
                     if (!measured.human.handle || measured.human.handle.w <= 0) {
                       problems.push(`${at("human")}: 핸들 없음`);

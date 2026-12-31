@@ -153,9 +153,9 @@ describe('홈 카드: 서버가 말한 단계 그대로', () => {
 
     const model = card(signal);
     expect(model).not.toBeNull();
-    // 5분을 넘긴 사람 요청이라 낱말이 「앞에 1건」이 아니라 「아직 받지 않았어요」다(#4285). 앞에 남은 수는 근거 줄이
+    // 5분을 넘긴 사람 요청이라 낱말이 「앞에 1건」이 아니라 「아직 못 봤어요」다(#4285). 앞에 남은 수는 근거 줄이
     // 이어 말한다.
-    expect(model?.liveText).toBe('아직 받지 않았어요');
+    expect(model?.liveText).toBe('아직 못 봤어요');
     expect(model?.detail).toBe('11분째 기다려요 · 앞에 1건');
     expect(model?.state).toBe('queued');
     expect(model?.accessibilityLabel).not.toMatch(/작업 중|신호 소실|끊/);
@@ -232,8 +232,8 @@ describe('홈 카드 본문', () => {
 });
 
 describe('입력창 레일 (#4620)', () => {
-  it('대기 run은 「받음」이라 하고 「작업 중」이라 하지 않는다 — 분 단위 근거는 시트에서만, 줄에는 숫자가 없다', () => {
-    // 5분이 안 된 요청이다: 5분을 넘으면 레일에서 빠지고 메시지 아래 예외 줄이 「아직 받지 않았어요」를 말한다(#4285, #4620).
+  it('대기 run은 「부르는 중」이라 하고 「작업 중」이라 하지 않는다 — 분 단위 근거는 시트에서만, 줄에는 숫자가 없다', () => {
+    // 5분이 안 된 요청이다: 5분을 넘으면 레일에서 빠지고 메시지 아래 예외 줄이 「아직 못 봤어요」를 말한다(#4285, #4620).
     const now = Date.now();
     render(
       <TurnsActivityRail
@@ -244,7 +244,7 @@ describe('입력창 레일 (#4620)', () => {
       />,
     );
     const line = screen.getByTestId('composer-working-text');
-    expect(line).toHaveTextContent(/그록봇 · 받음/);
+    expect(line).toHaveTextContent(/그록봇 · 앞의 일을 하는 중/);
     expect(line).not.toHaveTextContent(/작업 중/);
     expect(line).not.toHaveTextContent(/\d/);
     fireEvent.press(screen.getByTestId('composer-working'));
@@ -289,98 +289,50 @@ describe('생존 라벨', () => {
     expect(screen.queryByTestId('agent-liveness')).toBeNull();
   });
 
-  it('서버가 준 상태가 그대로 낱말이 된다', async () => {
-    mockFetchLiveness.mockResolvedValue({
-      agentMemberId: AGENT,
-      state: 'responsive',
-      lastSignalAtMs: Date.now() - 3 * MIN,
-    });
+  it.each(['responsive', 'alive_idle', 'woken_not_collected', 'unresponsive'])('%s 신호만으로는 요청 상태를 짐작하지 않는다', async state => {
+    mockFetchLiveness.mockResolvedValue({agentMemberId: AGENT, state});
     mount();
-    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent('응답함 3분 전');
-    expect(screen.getByTestId('agent-liveness').props.accessibilityLabel).toContain(
-      '응답함 3분 전',
-    );
+    await waitFor(() => expect(client?.isFetching()).toBe(0));
+    expect(screen.queryByTestId('agent-liveness')).toBeNull();
   });
 
-  it('칩의 점은 사이드바 줄의 점과 같은 함수를 읽는다 — 살아 있음·대기도 초록, 꺼짐은 채운 회색(낱말이 곁에 있다)', async () => {
-    const dotColor = () => {
-      const style = StyleSheet.flatten(screen.getByTestId('agent-liveness-dot').props.style) as {
-        backgroundColor?: string;
-      };
-      return style.backgroundColor;
-    };
-    mockFetchLiveness.mockResolvedValue({agentMemberId: AGENT, state: 'alive_idle'});
-    const alive = mount();
-    await screen.findByTestId('agent-liveness-text');
-    expect([lightPalette.ok, darkPalette.ok]).toContain(dotColor());
-    alive.unmount();
-
+  it('연결이 끝났을 때만 위험 색을 쓴다', async () => {
     mockFetchLiveness.mockResolvedValue({agentMemberId: AGENT, state: 'inactive'});
     mount();
-    await screen.findByTestId('agent-liveness-text');
-    expect([lightPalette.textFaint, darkPalette.textFaint]).toContain(dotColor());
+    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent('연결 안 됨');
+    const dot = StyleSheet.flatten(screen.getByTestId('agent-liveness-dot').props.style);
+    expect([lightPalette.dangerText, darkPalette.dangerText]).toContain(dot.backgroundColor);
   });
 
-  it('깨웠지만 안 가져감은 owner/admin에게만 경고색이다', async () => {
-    mockFetchLiveness.mockResolvedValue({agentMemberId: AGENT, state: 'woken_not_collected'});
-    const ownerView = mount();
-    const ownerText = await screen.findByTestId('agent-liveness-text');
-    expect(ownerText).toHaveTextContent('깨웠지만 아직 안 가져감');
-    const flat = (node: {props: {style?: unknown}}) =>
-      JSON.stringify(node.props.style);
-    const ownerColor = flat(ownerText);
-    ownerView.unmount();
-
-    mockState.role = 'member';
-    mockFetchLiveness.mockResolvedValue({agentMemberId: AGENT, state: 'woken_not_collected'});
-    mount();
-    const memberText = await screen.findByTestId('agent-liveness-text');
-    // 같은 사실, 같은 낱말. 할 수 있는 일이 없는 사람에게는 색이 경고하지 않는다.
-    expect(memberText).toHaveTextContent('깨웠지만 아직 안 가져감');
-    expect(flat(memberText)).not.toEqual(ownerColor);
-  });
-
-  it('영어 화면 (#6473): 생존 라벨의 표시 낱말과 보조기술 뜻에 한글이 남지 않는다', async () => {
-    const cases: Array<[string, number | undefined, string, string]> = [
-      ['responsive', 3, 'Responded 3 min ago', 'recently checked for or picked up work'],
-      ['alive_idle', undefined, 'Alive · Idle', 'not picking up work'],
-      ['woken_not_collected', undefined, 'Woken, not picked up yet', "hasn't picked up the work"],
-      ['unresponsive', 12, 'No response for 12 min', 'No signals for a long time'],
-    ];
-    for (const [state, minutesAgo, expectedText, meaningPart] of cases) {
-      mockFetchLiveness.mockResolvedValue({
-        agentMemberId: AGENT,
-        state,
-        ...(minutesAgo === undefined ? {} : {lastSignalAtMs: Date.now() - minutesAgo * MIN}),
-      });
-      client = new QueryClient({defaultOptions: {queries: {retry: false}}});
-      const view = render(
-        <MobileLocaleProvider
-          createController={() =>
-            createMobileLocaleController({
-              port: {
-                readPreference: () => 'en-US',
-                writePreference: () => {},
-                readDevice: () => ({languages: ['en-US']}),
-              },
-              initializeIntl: () => {},
-            })
-          }>
-          <QueryClientProvider client={client}>
-            <AgentLivenessLabel agentId={AGENT} />
-          </QueryClientProvider>
-        </MobileLocaleProvider>,
-      );
-      const textNode = await screen.findByTestId('agent-liveness-text');
-      expect(textNode).toHaveTextContent(expectedText);
-      const rowLabel = String(screen.getByTestId('agent-liveness').props.accessibilityLabel ?? '');
-      expect(rowLabel).toContain(expectedText);
-      expect(rowLabel).toContain(meaningPart);
-      expect(rowLabel).not.toMatch(/[가-힣]/);
-      view.unmount();
-      client.clear();
-      client = null;
-    }
+  it('영어 화면에서 표시와 낭독에 한글이 남지 않는다', async () => {
+    const expectedText = 'Not connected';
+    mockFetchLiveness.mockResolvedValue({agentMemberId: AGENT, state: 'inactive'});
+    client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    const view = render(
+      <MobileLocaleProvider
+        createController={() =>
+          createMobileLocaleController({
+            port: {
+              readPreference: () => 'en-US',
+              writePreference: () => {},
+              readDevice: () => ({languages: ['en-US']}),
+            },
+            initializeIntl: () => {},
+          })
+        }>
+        <QueryClientProvider client={client}>
+          <AgentLivenessLabel agentId={AGENT} />
+        </QueryClientProvider>
+      </MobileLocaleProvider>,
+    );
+    const textNode = await screen.findByTestId('agent-liveness-text');
+    expect(textNode).toHaveTextContent(expectedText);
+    const rowLabel = String(screen.getByTestId('agent-liveness').props.accessibilityLabel ?? '');
+    expect(rowLabel).toContain(expectedText);
+    expect(rowLabel).not.toMatch(/[가-힣]/);
+    view.unmount();
+    client.clear();
+    client = null;
   });
 
   it('영어 화면 (#6524): 폰 홈 카드(buildWorkingCard)의 상태 낱말과 오프라인 낭독에 한글이 남지 않는다', () => {

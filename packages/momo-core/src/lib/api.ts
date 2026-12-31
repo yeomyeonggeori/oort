@@ -8868,7 +8868,7 @@ export interface AgentLiveness {
   wake?: AgentWake;
 }
 
-/** 셋이 앉는 자리. 상태로 가르는 곳(점의 색 · 「아직 받지 않았어요」의 앞말 · 다시 깨우기)이 따로 묻지 않아도 맞다. */
+/** 셋이 앉는 자리. 상태로 가르는 곳(점의 색 · 「아직 못 봤어요」의 앞말 · 다시 깨우기)이 따로 묻지 않아도 맞다. */
 const WAKE_SEAT = { ready: "alive_idle", quiet: "quiet", ended: "inactive" } as const;
 
 /** 던지지 않는다: 더해진 칸을 못 읽으면 지금 라벨 그대로다. */

@@ -19,10 +19,8 @@ import {
   type WorkLog,
 } from '@momo/core/features/agents/workLog';
 import {
-  runReportChipParts,
   runReportChipText,
   runReportSummary,
-  type RunReportSummary,
 } from '@momo/core/features/agents/workReport';
 import {
   requestBundleState,
@@ -33,13 +31,12 @@ import {
   memberNameParts,
   type Directory,
 } from '@momo/core/features/workspace/directory';
-import {useQuery} from '@tanstack/react-query';
+import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
 import React, {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -68,7 +65,10 @@ import {
   runLedgerQueryOptions,
   useRunLedgerFrames,
 } from './runLedgerQuery';
-import {RunLedgerSheet} from './RunLedgerSheet';
+import {finishedActivityRows} from '@momo/core/features/agents/activityRows';
+import {railStageLabel} from '@momo/core/features/agents/workTimeline';
+import {LiftedPressable} from '../../design/LiftedPress';
+import {ActivityGroup, ActivityWindow} from './ActivityWindow';
 import {WaitingSightContext, type RequestQuiet} from './workBelow';
 
 /**
@@ -114,50 +114,23 @@ function requestThinkingWord(
   );
 }
 
-/** 아직 원장을 못 읽었을 때의 요약 재료: 시간만 말하고 에이전트 보고 숫자는 지어내지 않아요(웹 `RequestThoughtLine`과 같아요). */
-const NO_REPORT: RunReportSummary = {stages: 0, kinds: []};
-
-/**
- * 끝난 요청의 요약 칩 재료(#4658, 웹 `RequestThoughtLine`과 같은 말): 「13분 · 단계 6 · 명령 12」 + 꼬리표 「에이전트 보고」. 걸린 시간은
- * 서버 시계의 사실이고 그 뒤 숫자는 에이전트가 스스로 알린 것이라 끝에 꼬리표가 붙어요. oort가 잰 도구 호출은 출처가 달라 섞지
- * 않아요(#4654). 열린 run이거나 끝난 시각을 모르면 null이에요(시간을 지어내지 않아요).
- */
-function requestThinkingChip(
-  progress: AgentRunProgress,
-  report: RunReportSummary | null,
-  formatMessage: ReturnType<typeof useFormatMessage>,
-): {body: string; tail: string | null; text: string} | null {
-  if (isOpenRunPhase(progress.phase) || progress.finishedAtMs === undefined) {
-    return null;
-  }
-  const duration = Math.max(
-    0,
-    progress.finishedAtMs - (progress.startedAtMs ?? progress.createdAtMs),
-  );
-  const summary = report ?? NO_REPORT;
-  return {
-    ...runReportChipParts(duration, summary, formatMessage),
-    text: runReportChipText(duration, summary, formatMessage),
-  };
-}
-
 export function RequestThinkingLine({
   progress,
   directory,
   nowMs,
   end,
-  requesterId,
   quiet,
+  chipped = false,
 }: {
   progress?: AgentRunProgress;
   directory: Directory;
   nowMs: number;
   /** 내 글에 딸릴 때(#6413): 말풍선과 같은 오른쪽 끝에 서는 폭 상한. 없으면 예전 그대로(폭 전체). */
   end?: number;
-  /** 트리거 메시지 작성자. 작업 기록 시트의 따라보기 자격 판정에 전달한다. */
-  requesterId?: string;
   /** 맨 아래 줄이 이 일을 말하는 동안(#8126) 이 줄은 말하지 않는다. `folded`면 칸까지 접고, `held`면 빈 칸만 선다(`workBelow.ts`). */
   quiet?: RequestQuiet;
+  /** 글 옆의 칩이 이 일의 끝을 이미 말한다(#8092). 같은 낱말을 아래에 한 번 더 세우지 않는다. */
+  chipped?: boolean;
 }): React.JSX.Element {
   const {fontScale} = useWindowDimensions();
   const formatMessage = useFormatMessage();
@@ -180,11 +153,15 @@ export function RequestThinkingLine({
         nowMs={nowMs}
         height={height}
         end={end !== undefined}
-        requesterId={requesterId}
         hushed={quiet !== undefined}
         heard={heard.current}
+        chipped={chipped}
       />
     ) : null;
+  // 일하는 동안 서 있던 칸은 한 일 없이 끝나도 접지 않는다: 접으면 답이 선 뒤에 글이 한 번 더 움직인다. 이미 접힌 칸과 끝난 뒤에 연 글은 비우지 않는다.
+  const stood = useRef<string | null>(null);
+  if (quiet === 'folded') stood.current = null;
+  else if (progress && isOpenRunPhase(progress.phase)) stood.current = progress.id;
   // 접히는 동안에는 마지막으로 하던 말이 옅어지며 함께 접힌다.
   const said = useRef<React.ReactNode>(null);
   if (quiet !== 'folded') said.current = body;
@@ -195,7 +172,7 @@ export function RequestThinkingLine({
       {...(folding ? FOLDED_AWAY : null)}
       style={[
         end !== undefined && {...THINKING_END, maxWidth: end},
-        folding ? [CLIPPED, {opacity: open, height: open.interpolate({inputRange: [0, 1], outputRange: [0, height]})}] : {minHeight: height},
+        progress && !isOpenRunPhase(progress.phase) && stood.current !== progress.id ? undefined : folding ? [CLIPPED, {opacity: open, height: open.interpolate({inputRange: [0, 1], outputRange: [0, height]})}] : {minHeight: height},
       ]}
       testID="request-thinking-slot">
       {said.current}
@@ -276,30 +253,31 @@ function ThinkingBody({
   nowMs,
   height,
   end,
-  requesterId,
   hushed,
   heard,
+  chipped,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
   nowMs: number;
   height: number;
   end: boolean;
-  requesterId?: string;
   /** 말하지 않는다. 답과 함께 설 한 줄이 바로 채워지게 원장만 미리 읽는다. */
   hushed: boolean;
   /** 이 줄이 비켜 있는 동안 이미 들린 국면. */
   heard: string | null;
+  /** 글 옆의 칩이 끝을 말하고 있다. */
+  chipped: boolean;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
   const realtime = useRealtime();
   const [expanded, setExpanded] = useState(false);
-  // 끝난 요청은 줄을 눌러 펼치지 않고 작업 기록 시트를 연다(웹은 작업 패널을 연다). 과정은 시트에 있다.
+  const anchor = useRef<View>(null);
   const [recordOpen, setRecordOpen] = useState(false);
   const active = thinkingActive(progress);
-  const query = useQuery({
+  const query = useGuardedCachedQuery({
     ...runLedgerQueryOptions(workspaceId, progress.id.toLowerCase()),
     enabled: workspaceId !== '',
     refetchInterval: active ? RUN_LEDGER_POLL_MS : false,
@@ -323,15 +301,12 @@ function ThinkingBody({
     run: progress,
   });
   const phaseWord = requestThinkingWord(progress, formatMessage);
-  // 끝난 요청의 요약 칩(웹과 같은 말). 요약의 숫자는 에이전트가 말한 것만이다: 원장을 못 읽은 동안은 시간만 말한다.
-  const chip = requestThinkingChip(
-    progress,
-    query.data === undefined ? null : runReportSummary(query.data),
-    formatMessage,
-  );
   const finished = !isOpenRunPhase(progress.phase);
+  const chip = finished && progress.finishedAtMs !== undefined ? runReportChipText(
+    progress.finishedAtMs - (progress.startedAtMs ?? progress.createdAtMs), runReportSummary(query.data), formatMessage,
+  ) : null;
   const name =
-    memberFor(directory, progress.agentMemberId)?.displayName ?? '에이전트';
+    memberFor(directory, progress.agentMemberId)?.displayName ?? unknownAgentName(formatMessage);
   const lastPhase = useRef<string | null>(heard);
   useEffect(() => {
     if (
@@ -344,29 +319,28 @@ function ThinkingBody({
     lastPhase.current = phaseWord;
   }, [phaseWord, name, state, hushed]);
   const stage = Array.from(
-    (progress.latestStage ?? '').replace(/\s+/g, ' ').trim(),
+    railStageLabel(progress.latestStage?.trim() ?? '', formatMessage, finished),
   )
     .slice(0, 40)
     .join('');
   const detail =
     (active ? silentWord(progress, nowMs) : undefined) ??
     (progress.phase === 'running' && stage !== '' ? stage : undefined);
-  // 끝난 요청이 끝났다는 말: 끝(done)은 확인 표시가 말하고, 그 밖의 끝(실패·거부·만료·취소)은 낱말이 줄 앞에 남는다(이 줄이 그 낱말을 말하는
-  // 유일한 자리인 경우가 있다 — 승인 거부·만료는 예외 줄이 서지 않는다).
+  const lastStage = rows.filter(row => row.kind === 'stage').at(-1);
   const isDone = state === 'done';
-  const endWord = isDone ? '' : `${phaseWord} · `;
-  if (hushed) return null;
+  if (hushed || (finished && isDone && !chip)) return null;
+  if (finished && !chip) return chipped ? null : <Text style={styles.meta}>{phaseWord}</Text>;
   return (
     <View>
-      <Pressable
+      <LiftedPressable ref={anchor}
         accessibilityRole="button"
         accessibilityLabel={
           chip !== null
-            ? `${name} · ${phaseWord} · ${chip.text}`
+            ? `${name} · ${phaseWord} · ${chip}`
             : `${name} · ${phaseWord}${finished ? '' : `. 과정 ${expanded ? '접기' : '펼치기'}`}`
         }
         accessibilityHint={
-          finished ? formatMessage('timeline.agentRail.openRecord', {name}) : undefined
+          finished ? formatMessage('timeline.agentRail.viewWork') : undefined
         }
         accessibilityState={finished ? undefined : {expanded}}
         onPress={() =>
@@ -389,7 +363,6 @@ function ThinkingBody({
           />
         ) : null}
         {chip !== null ? (
-          // 보이는 글은 몸과 꼬리표로 나눠 그린다: 좁은 칸에서 몸이 줄임표를 받아도 「에이전트 보고」(숫자가 누구의 말인지)는 남는다.
           <View style={[styles.chipLine, end && styles.shrinkOnly]}>
             <Text
               numberOfLines={1}
@@ -397,18 +370,8 @@ function ThinkingBody({
               style={styles.chipBody}
               testID="request-thinking-chip-body"
             >
-              {`${name} · ${endWord}${chip.body}`}
+              {chip}
             </Text>
-            {chip.tail !== null ? (
-              <Text
-                numberOfLines={1}
-                maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-                style={styles.chipTail}
-                testID="request-thinking-chip-tail"
-              >
-                {` · ${chip.tail}`}
-              </Text>
-            ) : null}
           </View>
         ) : (
           <Text
@@ -426,27 +389,26 @@ function ThinkingBody({
         progress.leaseState !== 'stale' ? (
           <RespondingDots />
         ) : null}
-      </Pressable>
-      {/* 펼친 채로 run이 끝나면 인라인 과정은 접힌다: 끝난 요청의 줄은 눌러서 시트를 여는 입구이고(과정은 시트에 있다), 줄을 다시 눌러 접을 길이 없다. */}
+      </LiftedPressable>
       {expanded && !finished ? (
         <View style={styles.process} testID="request-thinking-process">
           <Sentence style={styles.meta}>{RUN_LEDGER_LIMIT_SENTENCE}</Sentence>
           {query.isLoading ? (
             <Text style={styles.meta}>과정을 읽고 있어요</Text>
           ) : query.isError && rows.length === 0 ? (
-            <Pressable
+            <LiftedPressable
               accessibilityRole="button"
               onPress={() => void query.refetch()}
               style={styles.retry}
             >
               <Text style={styles.meta}>과정을 읽지 못했어요 · 다시 시도</Text>
-            </Pressable>
+            </LiftedPressable>
           ) : rows.length === 0 ? (
             <Text style={styles.meta}>아직 받은 과정이 없어요</Text>
           ) : (
             rows.map(row => (
               <Sentence key={row.key} style={styles.meta}>
-                {row.text}
+                {row.kind === 'stage' ? railStageLabel(row.text, formatMessage, row !== lastStage) : row.text}
                 {row.count ? ` · ${row.count}번` : ''}
               </Sentence>
             ))
@@ -456,14 +418,12 @@ function ThinkingBody({
           ) : null}
         </View>
       ) : null}
-      {recordOpen ? (
-        <RunLedgerSheet
-          progress={progress}
-          directory={directory}
-          requesterId={requesterId}
-          onClose={() => setRecordOpen(false)}
-        />
-      ) : null}
+      {recordOpen && chip && (
+        <ActivityWindow anchor={anchor} close={() => setRecordOpen(false)}>
+          <ActivityGroup name={name} summary={chip} rows={finishedActivityRows(query.data?.events ?? [], formatMessage)}
+            close={() => setRecordOpen(false)} />
+        </ActivityWindow>
+      )}
     </View>
   );
 }
@@ -543,7 +503,6 @@ const buildStyles = (color: Palette) =>
     },
     // 내 글(#6413): 줄이 내용 폭 상자 안이라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 글이 사라진다 — `flex` 를 걷고 줄어들기만 한다.
     shrinkOnly: {flex: undefined, flexGrow: 0, flexShrink: 1},
-    // 끝난 요청의 요약 칩: 몸은 줄어들 수 있고 꼬리표는 줄지 않는다.
     chipLine: {flex: 1, flexDirection: 'row', alignItems: 'baseline'},
     chipBody: {
       flexShrink: 1,
@@ -551,12 +510,6 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
       fontVariant: ['tabular-nums'],
-    },
-    chipTail: {
-      flexShrink: 0,
-      fontSize: font.meta,
-      lineHeight: line.meta,
-      color: color.textMuted,
     },
     check: {
       width: CONV_ICON_SIZE.check,

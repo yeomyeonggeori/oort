@@ -1,5 +1,4 @@
-import {railSaid, type RailAgent} from '@momo/core/features/agents/activityRail';
-import {turnsAheadWord} from '@momo/core/features/agents/runPhase';
+import type {RailAgent} from '@momo/core/features/agents/activityRail';
 import {turnStaleSentence} from '@momo/core/features/agents/turnCopy';
 import type {ChannelAsk} from '@momo/core/features/approvals/channelAsks';
 import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
@@ -97,11 +96,8 @@ export function useDmView(sight: DmSight, cards: readonly string[], reply: strin
 }
 
 export function dmWord(t: MessageService['formatMessage'], lead: RailAgent | undefined, live: boolean, asking: boolean,
-  away: boolean, done: boolean, quiet: boolean) {
+  away: boolean, statusLabel?: string) {
   if (!live && (lead || asking)) return turnStaleSentence(t);
   if (asking) return away ? t('timeline.agentCard.approvalNeeded') : '';
-  if (quiet) return t('timeline.workLog.quiet');
-  if (lead?.phase === 'received') return turnsAheadWord(lead.server, t) ?? t('chat.agentDm.received');
-  if (lead && !lead.needsHuman) return railSaid(lead);
-  return done ? t('chat.agentDm.done') : '';
+  return statusLabel ?? lead?.status?.label ?? '';
 }

@@ -160,6 +160,7 @@ describe('sheetInventory (#4458)', () => {
         'features/deviceLink/QrScannerSheet.tsx', // 전체 화면 카메라
         'features/conversation/pressLayer.tsx', // 누른 것 곁에 서는 메뉴와 얼굴 카드의 바탕(#8126) — 시트가 아니다
         'features/attachments/AttachMenu.tsx', // 앵커 팝오버 — 시트가 아니다
+        'features/agents/ActivityWindow.tsx', // 입력창 위의 작은 창(#8092 확정 B) — 시트가 아니다
         'features/attachments/AttachmentViewer.tsx', // 전체 화면 사진 뷰어
         'features/decisionStage/DecisionStage.tsx', // #4827 전체 화면 결정 무대 — S1 hero로 열고 닫으며 바텀시트가 아니다
         'features/directory/AvatarViewer.tsx', // 전체 화면 프로필 사진 뷰어(#4319) — 첨부 뷰어의 형제, 시트가 아니다

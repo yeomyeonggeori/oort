@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AgentCard as LazyAgentCard } from "@/features/timeline/lazyRowCards";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -17,6 +18,7 @@ import { MessageRow } from "./MessageRow";
 import { DecisionStage } from "@/features/decisionStage/LazyDecisionStage";
 
 // 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => LazyAgentCard.preload());
 beforeAll(() => DecisionStage.preload());
 
 const ko = await koreanLocale();
@@ -25,10 +27,10 @@ const api = vi.hoisted(() => ({ fetchMessages: vi.fn(), fetchAgentLiveness: vi.f
 vi.mock("@momo/core/lib/api", async (original) => ({ ...await original<typeof import("@momo/core/lib/api")>(),
   fetchMessages: api.fetchMessages, fetchAgentLiveness: api.fetchAgentLiveness, fetchAgentRunEvents: api.fetchAgentRunEvents, authedResponse: api.authedResponse }));
 // 셸의 실제 Host 배선을 검증하고, 주변 다이얼로그·네트워크 수명만 격리해요.
-vi.mock("@/features/channels/CreateChannelDialog", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/channels/CreateChannelProvider", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/workspace/AddWorkspaceProvider", () => ({ AddWorkspaceProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/channels/AddChannelMemberProvider", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/directory/NewDmDialog", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/directory/NewDmProvider", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/routing/AgentProfileProvider", () => ({ AgentProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/MemberProfileProvider", () => ({ MemberProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/app/QuickSwitcher", () => ({ QuickSwitcher: () => null }));

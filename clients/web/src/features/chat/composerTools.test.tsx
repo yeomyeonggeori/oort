@@ -317,16 +317,23 @@ describe("맥락 띠", () => {
     expect(band.querySelector('[data-testid="composer-context-host"]')).toBeNull();
   });
 
-  it("에이전트 DM 은 연결 안 됨일 때만 호스트 칩을 띠에 싣는다 — 연결됨은 띠도 칩도 없다(#4044)", async () => {
-    const on = await mount({ dmAgent: agent(true) });
-    expect(on.querySelector('[data-testid="composer-context-host"]')).toBeNull();
-    expect(on.querySelector('[data-testid="composer-context-band"]')).toBeNull();
-    act(() => mountedRoot?.unmount());
-    mountedRoot = null;
-    host?.remove();
-    const off = await mount({ dmAgent: agent(false) });
+  it.each([false, undefined])("코딩 에이전트의 접속이 확인되지 않으면 띠도 없다 (%s)", async online => {
+    const root = await mount({ dmAgent: { ...agent(online), executionPlace: "local_machine" } });
     await settled();
-    expect(off.querySelector('[data-testid="composer-context-host"]')?.textContent).toBe("일하는 곳 · 연결 안 됨");
+    expect(root.querySelector('[data-testid="composer-context-band"]')).toBeNull();
+  });
+
+  it("접속한 코딩 에이전트는 일하는 곳을 보여 준다", async () => {
+    const root = await mount({ dmAgent: { ...agent(true), executionPlace: "local_machine" } });
+    await settled();
+    expect(root.querySelector('[data-testid="composer-context-host"]')?.textContent).toBe("일하는 곳 · 연결됨");
+  });
+
+  it("명부에 접속이 남아도 자격이 끝났으면 띠가 없다", async () => {
+    api.fetchAgentLiveness.mockResolvedValue({ agentMemberId: agent(true).id, state: "inactive" });
+    const root = await mount({ dmAgent: { ...agent(true), executionPlace: "local_machine" } });
+    await settled();
+    expect(root.querySelector('[data-testid="composer-context-band"]')).toBeNull();
   });
 
   it("남의 「나만」 비서의 상태는 주인만 안다. 모르는 것을 「연결 안 됨」으로 말하지 않는다", async () => {
@@ -336,29 +343,10 @@ describe("맥락 띠", () => {
     expect(root.querySelector('[data-testid="composer-context-host"]')).toBeNull();
   });
 
-  it("부를 때만 오는 비서: 답이 오기 전에는 칩이 없고, 오면 「연결 안 됨」 대신 서버의 말이 선다. 옛 서버의 답이면 지금 칩이다", async () => {
-    let answer: (value: unknown) => void = () => undefined;
-    api.fetchAgentLiveness.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    const root = await mount({ dmAgent: agent(false) });
-    const chip = () => root.querySelector<HTMLElement>('[data-testid="composer-context-host"]');
-    expect(chip()).toBeNull();
-    answer({ agentMemberId: agent(false).id, state: "quiet", wake: { state: "quiet", by: "look" } });
+  it.each([false, true])("뮤즈는 접속 여부와 관계없이 띠가 없다 (%s)", async online => {
+    const root = await mount({ dmAgent: { ...agent(online), product: "muse" } });
     await settled();
-    expect([chip()?.textContent, chip()?.title]).toEqual(["조용함", "지금은 신호를 보지 않아요. 부름은 하루 동안 남아요"]);
-
-    act(() => mountedRoot?.unmount());
-    host?.remove();
-    api.fetchAgentLiveness.mockResolvedValue({ agentMemberId: agent(false).id, state: "unresponsive" });
-    const old = await mount({ dmAgent: agent(false) });
-    await settled();
-    expect(old.querySelector('[data-testid="composer-context-host"]')?.textContent).toBe("일하는 곳 · 연결 안 됨");
-
-    act(() => mountedRoot?.unmount());
-    host?.remove();
-    api.fetchAgentLiveness.mockResolvedValue({ agentMemberId: agent(false).id, state: "alive_idle", wake: { state: "ready", by: "look" } });
-    const ready = await mount({ dmAgent: agent(false) });
-    await settled();
-    expect(ready.querySelector('[data-testid="composer-context-host"]')).toBeNull();
+    expect(root.querySelector('[data-testid="composer-context-band"]')).toBeNull();
   });
 
   it("호스트 상태를 모르는 에이전트(필드 없음)는 칩도 띠도 없다", async () => {

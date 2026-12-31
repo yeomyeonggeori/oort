@@ -25,6 +25,13 @@ const spaTests = [
   "src/features/sidebar/sidebarOneScroller.browser.test.ts",
 ];
 
+// 창을 나중에 받는 화면들도 그 창에 닿는다(#8029).
+const lazyDialogTests = [
+  "src/design/iconButton.browser.test.ts",
+  "src/features/channels/ChannelMemberPanel.removeStage.browser.test.ts",
+  "src/features/channels/channelMemberPanel.browser.test.ts",
+];
+
 function select(...paths: string[]) {
   const log = vi.fn();
   const files = selectBrowserTests(tests, "pull_request", () => paths, log);
@@ -57,7 +64,7 @@ describe("PR 브라우저 시험 선택", () => {
     expect(probe.status).toBe(1);
     expect(probe.stderr).toContain("CODEX_SANDBOX=selector-test");
     expect(probe.stdout.trim().split("\n")).toEqual(
-      [...spaTests, channel].sort().map((test) => `[browser] "${test}" ← "src/features/channels/CreateChannelDialog.tsx"`),
+      [...spaTests, ...lazyDialogTests, channel].sort().map((test) => `[browser] "${test}" ← "src/features/channels/CreateChannelDialog.tsx"`),
     );
   }, 20_000);
 

@@ -23,6 +23,16 @@ describe('requestQuiet', () => {
     }
   });
 
+  it('머리와 같은 실행만 접고 승인, 실패와 다른 실행은 남긴다 #8092', () => {
+    const below = {...standing, headerRunId: 'run-1'};
+    for (const phase of ['queued', 'claimed'] as const) {
+      expect(requestQuiet(run(phase), undefined, below, never)).toBe('folded');
+      expect(requestQuiet({...run(phase), id: 'other'}, undefined, below, never)).toBeUndefined();
+    }
+    expect(requestQuiet(run('awaiting_approval'), undefined, below, never)).toBeUndefined();
+    expect(requestQuiet(run('failed'), undefined, below, never)).toBeUndefined();
+  });
+
   it('맨 아래 줄이 없거나 다른 에이전트의 줄이면 비켜서지 않는다', () => {
     expect(requestQuiet(run('running'), undefined, {...standing, memberId: undefined}, never)).toBeUndefined();
     expect(requestQuiet(run('running', HERMES), undefined, standing, never)).toBeUndefined();

@@ -904,6 +904,12 @@ export const catalog: MessageCatalog = {
       "value": "에 보낼 메시지"
     }
   ],
+  "chat.composer.hostConnected": [
+    {
+      "type": 0,
+      "value": "일하는 곳 · 연결됨"
+    }
+  ],
   "chat.composer.hostOffline": [
     {
       "type": 0,

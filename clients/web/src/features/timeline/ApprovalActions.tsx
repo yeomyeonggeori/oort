@@ -20,7 +20,7 @@ import {
   spawnHostGate,
 } from "@momo/core/features/timeline/spawnHostChoice";
 import { SpawnHostChoice } from "./SpawnHostChoice";
-import { CopyButton } from "@/features/settings/SettingsFields";
+import { CopyButton } from "@/features/settings/CopyButton";
 import type { SecretOnce } from "@momo/core/features/approvals/secretOnce";
 
 // =============================================================================

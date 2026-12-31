@@ -61,6 +61,7 @@ import { canReadAgentPrivateSettings } from "@momo/core/features/agents/hubModel
 import { AI_CONNECT_HUB_PATH } from "@momo/core/features/commands/registry";
 import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import { useOpenAgentProfile } from "@/features/routing/useAgentProfile";
+import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
 import { AgentTeamMemoryProfileRow } from "@/features/memory/AgentTeamMemoryProfileRow";
 import { ProfileAvatar } from "@/features/settings/shell/ProfileAvatar";
 import { CustomStatusMark } from "@/features/sidebar/CustomStatusMark";
@@ -297,6 +298,7 @@ function ProfileHero({
             {member.displayName}
           </p>
           {removed ? null : <MembershipChip member={member} />}
+          {isAgent && member.status === "active" && <AgentLivenessLabel agentId={member.id} />}
         </div>
         <p className="min-w-0 max-w-full break-all text-body text-ink-muted" data-testid="member-profile-handle">
           @{member.handle}

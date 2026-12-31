@@ -169,7 +169,8 @@ describe("buildChannelIntro", () => {
     expect(intro.title.startsWith("#")).toBe(false);
     expect(intro.isAgent).toBe(false);
     expect(intro.body).toContain("김인턴님과의 대화를 시작하세요.");
-    expect(intro.body).toContain(DM_DETAIL);
+    expect(intro.body).not.toContain(DM_DETAIL);
+    expect(intro.body).toBe(intro.body.trim());
     expect(intro.actions.map((a) => a.kind)).toEqual(["write"]);
   });
 
@@ -184,7 +185,8 @@ describe("buildChannelIntro", () => {
     expect(intro.title).toBe("김인턴 @kim-intern");
     expect(intro.isAgent).toBe(true);
     expect(intro.body).toContain("김인턴님에게 첫 일을 맡겨보세요.");
-    expect(intro.body).toContain(DM_DETAIL);
+    expect(intro.body).not.toContain(DM_DETAIL);
+    expect(intro.body).toBe(intro.body.trim());
   });
 
   it("답하지 않을 에이전트와의 빈 대화는 첫 일도 첫 메시지도 권하지 않는다", () => {
@@ -196,7 +198,7 @@ describe("buildChannelIntro", () => {
       canAddMember: false,
       empty: true,
     });
-    expect(intro.body).toBe(`${DM_INTRO_STARTED}\n\n${DM_DETAIL}`);
+    expect(intro.body).toBe(DM_INTRO_STARTED);
     expect(intro.actions).toEqual([]);
   });
 
@@ -210,7 +212,8 @@ describe("buildChannelIntro", () => {
     });
     expect(intro.actions).toEqual([]);
     expect(intro.body).toContain(DM_INTRO_STARTED);
-    expect(intro.body).toContain(DM_DETAIL);
+    expect(intro.body).not.toContain(DM_DETAIL);
+    expect(intro.body).toBe(intro.body.trim());
     expect(intro.body).not.toContain("첫");
     expect(intro.body).not.toContain("시작하세요");
   });
@@ -242,7 +245,8 @@ describe("buildChannelIntro", () => {
     const peer = { displayName: "한지후", kind: "human" as const };
     for (const dmGroup of [undefined, null, { count: 2, agentCount: 0 }]) {
       const intro = buildChannelIntro({ kind: "dm", name: "한지후", peer, canAddMember: false, dmGroup, empty: false });
-      expect(intro.body).toContain(DM_DETAIL);
+      expect(intro.body).not.toContain(DM_DETAIL);
+    expect(intro.body).toBe(intro.body.trim());
     }
   });
 

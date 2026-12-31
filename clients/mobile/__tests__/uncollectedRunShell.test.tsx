@@ -1,5 +1,4 @@
 import type {Member} from '@momo/core/lib/api';
-import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
@@ -23,8 +22,8 @@ import {
   resetAgentWorking,
 } from '../src/features/agents/workingSignal';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
-import {space} from '../src/design/tokens';
-import {railSlotHeight} from '../src/features/agents/railClock';
+import {line, space} from '../src/design/tokens';
+import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import AppShell from '../src/shell/AppShell';
 import {HOME} from '../src/screens/SidebarScreen';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
@@ -247,12 +246,12 @@ afterEach(() => {
   Dimensions.set({window: BASE_WINDOW, screen: BASE_WINDOW});
 });
 
-describe('홈 카드: 아직 받지 않았어요', () => {
+describe('홈 카드: 아직 못 봤어요', () => {
   it('5시간 넘게 가져가지 않은 요청: 낱말·경고 문구·경과 시간·이유·취소가 한 장에 선다', async () => {
     await mountHome({liveness: {[BOT_ID]: 'woken_not_collected'}});
     act(() => markAgentWorking(waiting()));
     await waitFor(() =>
-      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 받지 않았어요'),
+      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 못 봤어요'),
     );
     // 생존 판정은 읽는 데 한 박자 걸린다: 근거 줄 맨 앞이 그것으로 채워진다.
     await waitFor(() =>
@@ -277,7 +276,7 @@ describe('홈 카드: 아직 받지 않았어요', () => {
     await mountHome();
     act(() => markAgentWorking(waiting()));
     await waitFor(() =>
-      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 받지 않았어요'),
+      expect(screen.getByTestId('home-working-state')).toHaveTextContent('아직 못 봤어요'),
     );
     expect(screen.getByTestId('home-working-line')).toHaveTextContent('#general · 17시간째 기다려요');
     expect(screen.queryByTestId('home-working-reason')).toBeNull();
@@ -518,11 +517,11 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     await waitFor(() => expect(screen.getByTestId('conversation-title')).toBeTruthy());
     return log;
   }
-  /** 막 대기에 든 요청(유예 5분 안): 레일이 「받음」으로 말하고 시트에 「취소」가 선다. */
+  /** 막 대기에 든 요청(3분 안): 입력창 위 줄이 「부르는 중」으로 말하고 작은 창에 「취소」가 선다. */
   const justSent = (over: Partial<AgentWorkingSignal> = {}) => waiting(over, 60_000);
-  async function openSheet(): Promise<void> {
-    fireEvent.press(await waitFor(() => screen.getByTestId('composer-working')));
-    await waitFor(() => expect(screen.getByTestId('composer-working-sheet')).toBeTruthy());
+  async function openWindow(): Promise<void> {
+    fireEvent.press(await waitFor(() => screen.getByTestId('assistant-open')));
+    await waitFor(() => expect(screen.getByTestId('activity-window')).toBeTruthy());
   }
 
   it.each([[1], [1.49], [1.5], [3.1]])(
@@ -530,20 +529,37 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     async scale => {
       setFontScale(scale);
       await openGeneral();
+      const box = () => {
+        const text = screen.getByTestId('assistant-text');
+        const {minHeight} = StyleSheet.flatten(screen.getByTestId('assistant-rail').props.style);
+        // 글이 칸보다 크면 예약한 높이가 헛말이다: 보이는 줄 수 × 줄 높이 × (상한이 있는) 글자 배율.
+        const tall = text.props.numberOfLines * Number(StyleSheet.flatten(text.props.style).lineHeight) * Math.min(scale, text.props.maxFontSizeMultiplier);
+        expect(tall).toBeLessThanOrEqual(Number(minHeight));
+        return {lines: text.props.numberOfLines, minHeight};
+      };
       act(() => markAgentWorking(justSent()));
-      await waitFor(() => expect(screen.getByTestId('composer-working-text')).toBeTruthy());
-      expect(screen.getByTestId('composer-working-text').props.numberOfLines).toBe(1);
-      expect(screen.getByTestId('composer-working-text')).toHaveTextContent(`달무리봇 · ${RAIL_WORD.received}`);
-      // 칸의 높이는 글자 배율을 따르되 상한이 있다(`railSlotHeight`) — 단계가 바뀌어도(받음 → 가져감) 같다.
-      const height = StyleSheet.flatten(screen.getByTestId('composer-rail').props.style).height;
-      expect(height).toBe(railSlotHeight(scale));
+      await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent('달무리봇 · 부르는 중'));
+      const called = box();
+      expect(called).toEqual({lines: 1, minHeight: Math.max(48, 2 * line.label * Math.min(scale, BAR_CONTROL_MAX_SCALE))});
       act(() =>
         markAgentWorking(
           justSent({server: {phase: 'claimed', leaseState: 'live', claimedAtMs: Date.now(), queuedAtMs: Date.now() - 60_000}}),
         ),
       );
-      await waitFor(() => expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.claimed)));
-      expect(StyleSheet.flatten(screen.getByTestId('composer-rail').props.style).height).toBe(height);
+      await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/일하는 중/));
+      expect(box()).toEqual(called);
+      // 긴 단계도 한 줄이다.
+      act(() =>
+        markAgentWorking(
+          justSent({state: 'working', headlines: ['설계 문서와 지난 회의록을 모두 읽고 표로 정리하는 중이에요'], server: {phase: 'running', leaseState: 'live', startedAtMs: Date.now(), queuedAtMs: Date.now() - 60_000}}),
+        ),
+      );
+      await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/표로 정리하는 중/));
+      expect(box()).toEqual(called);
+      // 못 봤다는 말만 두 줄까지 자라고, 그때도 같은 칸 안이다.
+      act(() => markAgentWorking(waiting()));
+      await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/아직 못 봤어요/));
+      expect(box()).toEqual({...called, lines: 2});
     },
   );
 
@@ -551,8 +567,13 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     // 화면을 세우기 **전에** 건다: 마운트 때 거는 시계도 보여야 한다(나중에 걸면 이미 걸린 간격은 안 보인다).
     const interval = jest.spyOn(global, 'setInterval');
     await openGeneral();
-    act(() => markAgentWorking(justSent()));
-    await waitFor(() => expect(screen.getByTestId('composer-working-text')).toBeTruthy());
+    act(() =>
+      markAgentWorking(
+        justSent({state: 'working', server: {phase: 'running', leaseState: 'live', startedAtMs: Date.now(), queuedAtMs: Date.now() - 60_000}}),
+      ),
+    );
+    // 점이 도는 「일하는 중」이 시계를 만들기 가장 쉬운 때다.
+    await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/일하는 중/));
     await act(async () => {
       await new Promise(resolve => setTimeout(resolve, 1_300));
     });
@@ -566,24 +587,24 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     interval.mockRestore();
   });
 
-  it('아무도 가져가지 않은 채 유예(5분)를 넘은 요청은 레일에서 빠진다 — 그 말은 메시지 아래 예외 줄이 한다', async () => {
+  it('3분 넘게 가져가지 않은 요청은 아직 못 봤다고 한다', async () => {
     await openGeneral();
     act(() => markAgentWorking(justSent()));
-    await waitFor(() => expect(screen.getByTestId('composer-working')).toBeTruthy());
-    // 같은 run이 마감(5분)을 넘은 순간: 레일에서 빠진다(같은 run을 두 자리가 다르게 말하지 않는다).
+    await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/부르는 중/));
+    // 같은 요청의 나이가 바뀌면 문구도 바뀐다.
     act(() => markAgentWorking(waiting()));
-    await waitFor(() => expect(screen.queryByTestId('composer-working')).toBeNull());
+    await waitFor(() => expect(screen.getByTestId('assistant-text')).toHaveTextContent(/아직 못 봤어요/));
   });
 
-  it('H1 시트의 컨트롤도 글자 배율 상한(1.6)을 지킨다 — 「취소 확 / 정」으로 꺾이지 않고, 확인 문장은 끝까지 자란다', async () => {
+  it('H1 작은 창의 컨트롤도 글자 배율 상한(1.6)을 지킨다 — 단추가 꺾이지 않고, 확인 문장은 끝까지 자란다', async () => {
     await openGeneral();
     act(() => markAgentWorking(justSent()));
-    await openSheet();
+    await openWindow();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     expect(within(arm).getByText('취소').props.maxFontSizeMultiplier).toBe(1.6);
     fireEvent.press(arm);
     const commit = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-commit`));
-    expect(within(commit).getByText('취소 확정').props.maxFontSizeMultiplier).toBe(1.6);
+    expect(within(commit).getByText('취소').props.maxFontSizeMultiplier).toBe(1.6);
     expect(
       within(screen.getByTestId(`turn-stop-${BOT_ID}-dismiss`)).getByText('그대로 두기').props
         .maxFontSizeMultiplier,
@@ -593,17 +614,17 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     ).toBeUndefined();
   });
 
-  it('아직 아무도 가져가지 않은 요청(유예 안): 레일은 「받음」, 시트의 멈추는 컨트롤은 「취소」 한 벌이다', async () => {
+  it('아직 아무도 가져가지 않은 요청(유예 안): 줄은 「부르는 중」, 작은 창의 멈추는 컨트롤은 「취소」 한 벌이다', async () => {
     await openGeneral();
     act(() => markAgentWorking(justSent()));
-    await openSheet();
-    expect(screen.getByTestId(`composer-working-row-${BOT_ID}`)).toHaveTextContent(new RegExp(RAIL_WORD.received));
+    await openWindow();
+    expect(screen.getByTestId('assistant-text')).toHaveTextContent('달무리봇 · 부르는 중');
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     expect(arm).toHaveTextContent('취소');
-    expect(arm.props.accessibilityLabel).toBe('요청 취소, 확인 필요');
+    expect(arm.props.accessibilityLabel).toBe('이 요청을 취소할까요?');
   });
 
-  it('가져간 run은 레일도 컨트롤도 가져간 뒤의 말이다 — 「가져감」·「그만하기」', async () => {
+  it('가져간 run은 레일도 컨트롤도 가져간 뒤의 말이다 — 「일하는 중」·「그만하기」', async () => {
     await openGeneral();
     act(() =>
       markAgentWorking(
@@ -617,18 +638,18 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
         }),
       ),
     );
-    await openSheet();
+    await openWindow();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     expect(arm).toHaveTextContent('그만하기');
     expect(arm.props.accessibilityLabel).toBe('그만하기, 확인 필요');
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.claimed));
-    expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/아직 받지 않았어요/);
+    expect(screen.getByTestId('assistant-text')).toHaveTextContent(/일하는 중/);
+    expect(screen.getByTestId('assistant-text')).not.toHaveTextContent(/아직 못 봤어요/);
   });
 
-  it('시트에서 취소를 확정하면 같은 취소 호출이 나간다', async () => {
+  it('작은 창에서 취소를 확정하면 같은 취소 호출이 나간다', async () => {
     const log = await openGeneral();
     act(() => markAgentWorking(justSent()));
-    await openSheet();
+    await openWindow();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     fireEvent.press(arm);
     await waitFor(() => expect(screen.getByTestId(`turn-stop-${BOT_ID}-commit`)).toBeTruthy());
@@ -637,27 +658,27 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     expect(String((log.cancelCalls()[0] as [string])[0])).toContain(`/agent-runs/${RUN}/cancel`);
     await waitFor(() =>
       expect(screen.getByTestId('turn-stop-outcome-cancelled')).toHaveTextContent(
-        '달무리봇의 요청을 취소했어요.',
+        '달무리봇에게 보낸 요청을 취소했어요.',
       ),
     );
   });
 
-  it('N3 시트에서도 취소 결과를 말로 알린다 — 낭독은 컨트롤 한 곳에서 하므로 홈 카드와 같다 (design-review r2)', async () => {
+  it('N3 작은 창에서도 취소 결과를 말로 알린다 — 낭독은 컨트롤 한 곳에서 하므로 홈 카드와 같다 (design-review r2)', async () => {
     const announce = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation(() => {});
     const log = await openGeneral();
     act(() => markAgentWorking(justSent()));
-    await openSheet();
+    await openWindow();
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     fireEvent.press(arm);
     await waitFor(() => expect(screen.getByTestId(`turn-stop-${BOT_ID}-commit`)).toBeTruthy());
     announce.mockClear();
     pressAfterGuard(`turn-stop-${BOT_ID}-commit`);
     await waitFor(() => expect(log.cancelCalls()).toHaveLength(1));
-    await waitFor(() => expect(announce).toHaveBeenCalledWith('달무리봇의 요청을 취소했어요.'));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('달무리봇에게 보낸 요청을 취소했어요.'));
     // 같은 문장을 두 번 읽지 않는다(컨트롤 한 곳에서만).
-    expect(announce.mock.calls.filter(([said]) => said === '달무리봇의 요청을 취소했어요.')).toHaveLength(1);
+    expect(announce.mock.calls.filter(([said]) => said === '달무리봇에게 보낸 요청을 취소했어요.')).toHaveLength(1);
   });
 });
 
@@ -679,7 +700,7 @@ describe('design-review r1 수리: 큰 글씨 머리·낭독·run을 넘는 상�
     await waitFor(() => expect(screen.getByTestId('home-working-live-stack')).toBeTruthy());
     expect(
       within(screen.getByTestId('home-working-live-stack')).getByTestId('home-working-state'),
-    ).toHaveTextContent('아직 받지 않았어요');
+    ).toHaveTextContent('아직 못 봤어요');
     // 머리 줄에 한 번 더 그리지 않는다.
     expect(screen.getAllByTestId('home-working-state')).toHaveLength(1);
   });
@@ -808,7 +829,7 @@ describe('design-review r1 수리: 큰 글씨 머리·낭독·run을 넘는 상�
     );
     expect(screen.queryByTestId(ARM)).toBeNull();
 
-    // 서버가 앞 run을 취소로 끝내서 알린다: 카드는 다음 요청(아직 받지 않았어요)으로 이어진다.
+    // 서버가 앞 run을 취소로 끝내서 알린다: 카드는 다음 요청(아직 못 봤어요)으로 이어진다.
     act(() => {
       resetAgentWorking();
       markAgentWorking(waiting({runId: RUN2}, 16 * HOUR));

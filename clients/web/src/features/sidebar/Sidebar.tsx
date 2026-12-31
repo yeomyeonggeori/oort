@@ -36,7 +36,11 @@ import {
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
-import { agentTurnBadgeCopy, turnSummary } from "@/features/agents/turnCopy";
+import { assistantDeadline } from "@momo/core/features/agents/assistantStatus";
+import { activityRail } from "@momo/core/features/agents/activityRail";
+import { useAgentLivenessLookup } from "@/features/agents/useAgentLiveness";
+import { useRerenderAt } from "@/features/agents/useRerenderAt";
+import { turnSummary } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
 import {
@@ -173,6 +177,8 @@ import { DRAWER_SCRIM_MOTION } from "@/design/motion";
 import { MOVE_UNREAD_CHANNEL_SHORTCUT } from "@/app/keyboardShortcuts";
 import { globalShortcutsHeld } from "@/app/globalShortcutHold";
 import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
+import { ChannelBrowseDialog, CreateChannelDialog, NewDmDialog } from "@/features/channels/LazyChannelDialogs";
+import { warmOn } from "@/lib/lazyPart";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
@@ -219,6 +225,10 @@ function AgentTurnBadge({
   const formatMessage = useFormatMessage();
   const fallbackName = formatMessage("directory.profile.kindAgent");
   const nameFor = (memberId: string) => memberNameParts(directory, memberId, fallbackName);
+  const livenessFor = useAgentLivenessLookup(turns.map(turn => turn.memberId));
+  const now = Date.now();
+  const deadline = Math.min(...turns.map(turn => assistantDeadline(turn, now) ?? Infinity));
+  useRerenderAt(Number.isFinite(deadline) ? deadline : null);
   if (asking) {
     const label = turnSummary(turns, nameFor, formatMessage);
     return (
@@ -229,17 +239,14 @@ function AgentTurnBadge({
     );
   }
   // 남의 결정을 기다리는 턴은 이 줄에서 내가 할 일이 아니다: 도는 일만 말한다.
-  const copy = agentTurnBadgeCopy(
-    turns.filter((turn) => turn.state !== "awaiting_approval"),
-    nameFor,
-    formatMessage
-  );
-  if (!copy) return null;
+  const rail = activityRail(turns.filter(turn => turn.state !== "awaiting_approval"), nameFor, now, { formatMessage, livenessFor });
+  if (!rail) return null;
   return (
     <AgentTurnStatusBadge
-      state={copy.state}
-      text={copy.text}
-      label={copy.label}
+      state={rail.lead.active ? "working" : "queued"}
+      status={rail.lead.status?.kind}
+      text={rail.lead.word}
+      label={rail.label}
       live={live}
       testId="agent-turn-badge"
     />
@@ -1304,6 +1311,7 @@ export function Sidebar({
                         <Tooltip label={formatMessage("channels.browse.menuLabel")} side="bottom">
                           <DropdownMenuTrigger asChild>
                             <IconButton
+                              {...warmOn(ChannelBrowseDialog, CreateChannelDialog)}
                               ref={newChannelRef}
                               size="sm"
                               label={formatMessage("channels.browse.menuLabel")}
@@ -1339,6 +1347,7 @@ export function Sidebar({
                       </DropdownMenu>
                     ) : canBrowse ? (
                       <IconButton
+                        {...warmOn(ChannelBrowseDialog, CreateChannelDialog)}
                         ref={newChannelRef}
                         size="sm"
                         onClick={() => openChannelBrowse?.({ opener: newChannelRef.current })}
@@ -1356,6 +1365,7 @@ export function Sidebar({
                        셋(+ · 새 DM)이 같은 규격이다. 설정은 프로필 카드 행으로
                        이사했다. */
                     <IconButton
+                      {...warmOn(ChannelBrowseDialog, CreateChannelDialog)}
                       ref={newChannelRef}
                       size="sm"
                       onClick={() => openCreateChannel(newChannelRef.current)}
@@ -1447,6 +1457,7 @@ export function Sidebar({
                             <Button
                               variant="secondary"
                               size="sm"
+                              {...warmOn(CreateChannelDialog)}
                               onClick={() => openCreateChannel()}
                               data-testid="sidebar-create-channel"
                             >
@@ -1591,6 +1602,7 @@ export function Sidebar({
                       tooltipSide="bottom"
                       data-testid="new-dm"
                       data-section-action=""
+                      {...warmOn(NewDmDialog)}
                       onClick={(event) => openNewDm(event.currentTarget)}
                       className="tap-target rounded-sm text-ink-muted"
                     >

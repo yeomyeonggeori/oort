@@ -141,11 +141,11 @@ function run(extra: Partial<AgentRunProgress> = {}): AgentRunProgress {
   };
 }
 
-// 가장 넓은 낱말(「아직 받지 않았어요」, 유예를 넘은 대기)과 가장 짧은 낱말(「받음」)을 모두 훑는다.
+// 가장 넓은 낱말(「아직 못 봤어요」, 유예를 넘은 대기)과 가장 짧은 낱말(「받음」)을 모두 훑는다.
 const RUNS: { label: string; run: AgentRunProgress }[] = [
   { label: "작업 중", run: run() },
   {
-    label: "아직 받지 않았어요",
+    label: "아직 못 봤어요",
     run: run({ status: "queued", phase: "queued", leaseState: "none", startedAtMs: undefined, createdAtMs: T0 - 10 * MIN }),
   },
 ];

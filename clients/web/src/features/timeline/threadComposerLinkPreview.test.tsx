@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { UnfurlCard } from "@/features/timeline/lazyRowCards";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -86,6 +87,7 @@ function ok(url: string): UnfurlPreview {
   return { id: `p-${serial}`, url, status: "ok", title: `Title of ${domain}`, domain } as UnfurlPreview;
 }
 
+beforeAll(() => UnfurlCard.preload());
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });

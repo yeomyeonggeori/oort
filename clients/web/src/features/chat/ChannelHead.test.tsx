@@ -140,21 +140,11 @@ describe("1:1 머리의 일곱 상태: 글은 말이 필요할 때만 서고, �
 });
 
 describe("에이전트: 네모난 얼굴 + 점, 살아 있으면 글이 없다", () => {
-  it("응답하는 에이전트는 점만 서고, 마지막 응답과 뜻은 낭독과 이름표가 말한다", async () => {
+  it.each(["responsive", "unresponsive", "alive_idle"])("열린 일이 없으면 %s만으로 아무 말도 붙이지 않는다", async state => {
+    api.fetchAgentLiveness.mockImplementation(async (_ws: string, id: string) => ({ agentMemberId: id, state }));
     const el = await render(...head(hermes));
-    expect(read(el)).toMatchObject({ note: null, dot: ["ok", "fill"] });
-    expect(q(el, "agent-liveness")?.textContent).toMatch(/^응답함 2분 전\. /);
+    expect(read(el)).toEqual({ note: null, spoken: null, dot: null });
     expect(q(el, "dm-avatar-face")?.classList.contains("rounded-agent-face")).toBe(true);
-  });
-
-  it("꺼졌거나 손이 필요하면 짧은 낱말이 선다. 경고색 점은 다시 깨울 수 있는 사람에게만이다", async () => {
-    api.fetchAgentLiveness.mockImplementation(async (_ws: string, id: string) => ({ agentMemberId: id, state: "unresponsive", lastSignalAtMs: Date.now() - 3_600_000 }));
-    let el = await render(...head(hermes));
-    expect(read(el)).toMatchObject({ note: "응답 없음", dot: ["warn", "fill"] });
-    act(() => root?.unmount());
-    el.remove();
-    el = await render(...head(hermes, {}, false));
-    expect(read(el)).toMatchObject({ note: "응답 없음", dot: ["muted", "ring"] });
   });
 
   it("생존 판정이 오기 전에는 점도 글도 없다", async () => {
