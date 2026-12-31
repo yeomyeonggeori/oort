@@ -573,7 +573,9 @@ export default function InboxScreen({
   });
   const memoryAsk = useAgentAsk(workspaceId, member.id, agentDefaultAsk(confirmations.notices)?.id);
   const showAsk = canShowTeamMemoryEntry && (tab === 'all' || tab === 'needs-action') && memoryAsk.visible;
-  const askCount = showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0;
+  const expiry = tab === 'all' || tab === 'needs-action' ? needsMe.keyExpiryTitle : undefined;
+  const hasCards = showAsk || !!expiry;
+  const cardCount = (showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0) + (expiry ? 1 : 0);
   const visibleTeamMemoryNotices = useMemo(
     () =>
       filterVisibleTeamMemoryNotices(
@@ -691,8 +693,8 @@ export default function InboxScreen({
   const mailboxBlocks = useMemo<MailboxListBlock[]>(() => {
     if (!mailboxActive) return [];
     const blocks: MailboxListBlock[] = [];
-    const hasTodo = showAsk || mailboxTodo.all.length > 0;
-    const todoCount = todoCountOf(mailboxTodo.all) + askCount;
+    const hasTodo = hasCards || mailboxTodo.all.length > 0;
+    const todoCount = todoCountOf(mailboxTodo.all) + cardCount;
     const reading = visibleTeamMemoryNotices.filter(item => item.kind === 'agent_default_reading')
       .map(item => ({kind: 'memory-reading' as const, key: item.id, notice: item}));
 
@@ -755,8 +757,8 @@ export default function InboxScreen({
     return blocks;
   }, [
     mailboxActive,
-    showAsk,
-    askCount,
+    hasCards,
+    cardCount,
     visibleTeamMemoryNotices,
     mailboxTodo,
     tab,
@@ -806,7 +808,7 @@ export default function InboxScreen({
 
   const todoTabBlocks = useMemo<TodoTabBlock[]>(() => {
     const blocks: TodoTabBlock[] = [];
-    if (showAsk || todoTabActive.length > 0) {
+    if (hasCards || todoTabActive.length > 0) {
       blocks.push({kind: 'active', key: 'todo:active', items: todoTabActive});
     }
     if (todoTabPartition.settled.length > 0) {
@@ -820,7 +822,7 @@ export default function InboxScreen({
       });
     }
     return blocks;
-  }, [showAsk, todoTabActive, todoTabPartition.settled, doneVisibleLimit]);
+  }, [hasCards, todoTabActive, todoTabPartition.settled, doneVisibleLimit]);
 
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
@@ -1401,6 +1403,16 @@ export default function InboxScreen({
       todo === first ? undefined : () => pickAsk(todo.key)));
   };
 
+  const expiryCard = expiry ? (
+    <FeedListRow
+      testID="inbox-key-expiry"
+      lead={{kind: 'tile', icon: 'key', tone: 'neutral'}}
+      strong
+      title={expiry}
+      titleLines={0}
+      accessibilityLabel={expiry}
+    />
+  ) : null;
   const askCard = showAsk ? (
     <AgentDefaultAsk ask={memoryAsk} directory={directoryQuery.directory} offline={!canReachServer}
       choose={() => onOpenTeamMemoryGrants?.(true)} />
@@ -1564,6 +1576,7 @@ export default function InboxScreen({
                       actionTestID="inbox-todo-see-all"
                     />
                     <FeedWell variant="elevated" testID="inbox-todo-well">
+                      {expiryCard}
                       {askCard}
                       {renderTodos(block.items, 'mailbox')}
                     </FeedWell>
@@ -1687,11 +1700,12 @@ export default function InboxScreen({
                 <View testID="inbox-section-active-todo">
                   <FeedSectionHeader
                     title={formatMessage('inbox.section.activeTodo')}
-                    {...headCount('inbox.section.activeTodo', todoCountOf(block.items) + askCount)}
+                    {...headCount('inbox.section.activeTodo', todoCountOf(block.items) + cardCount)}
                     testID="inbox-section-active-todo-header"
                     countTestID="inbox-section-active-todo-count"
                   />
                   <FeedWell variant="elevated" testID="inbox-active-todo-well">
+                    {expiryCard}
                     {askCard}
                     {renderTodos(block.items, 'ledger')}
                   </FeedWell>

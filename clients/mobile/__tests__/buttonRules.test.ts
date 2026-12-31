@@ -13,6 +13,7 @@ const SRC = join(__dirname, '../src');
 
 /** 공용 단추가 아닌 까닭이 있는 자리(파일#style). 까닭이 사라지면 지운다. */
 const NOT_A_BUTTON: Readonly<Record<string, string>> = {
+  'design/PickedField.tsx#chip': '고른 사람을 빼는 칩(칩 어디를 눌러도 빠진다)',
   'design/ThemeControl.tsx#solid': '배경 단색을 고르는 칸',
   'design/sheetParts.tsx#destructive': '확인 단계 부품 자신(누름을 받는 때를 스스로 잰다)',
   'design/sheetParts.tsx#secondary': '확인 단계 부품 자신',

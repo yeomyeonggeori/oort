@@ -639,6 +639,13 @@ do {
   check(dm.communication?.conversationIdentifier == "\(workspaceID)/\(dmChannel)" && dm.communication?.senderIdentifier == "\(workspaceID)/\(dohyun)", "the conversation is workspace/channel and the sender workspace/member")
   check(dm.showsResolvedText, "a notification that says what it is keeps the buttons it had")
 
+  let smallGroup = MomoPushPresentationChannel(id: dmChannel, kind: .dm, name: "봄 메뉴", memberCount: 2, isGroup: true)
+  let groupDM = P.plan(envelope: envelope("dm", channel: dmChannel), resolution: resolution(doh), settings: on, channel: smallGroup, avatarPNG: face)
+  check(groupDM.communication?.groupName == "봄 메뉴", "an explicit group stays a group with two people")
+  check(groupDM.display == PushDisplayContent(title: "봄 메뉴", body: "이도현: 시안 확인 부탁드려요"), "a group DM names the room and the author")
+  let hiddenGroup = P.plan(envelope: envelope("dm", channel: dmChannel), resolution: resolution(doh), settings: senderOff, channel: smallGroup, avatarPNG: face)
+  check(hiddenGroup.communication == nil && hiddenGroup.display.title == MomoPushContract.placeholderTitle, "hiding the sender also hides the group name")
+
   // a named room
   let mention = P.plan(envelope: envelope("mention", category: "momo.mention"), resolution: resolution(doh), settings: on, channel: design, avatarPNG: face)
   check(mention.communication?.groupName == "#디자인", "a mention in a room carries the room's name as #name (the group name)")

@@ -1,3 +1,5 @@
+import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import {act, cleanup, render, renderHook} from '@testing-library/react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
@@ -48,7 +50,7 @@ const VERSION = 'aaaa1111-bbbb-4ccc-8ddd-eeee22223333';
 const BASE = 'https://api.example.com';
 const CONTENT = `/v1/workspaces/${WS}/members/${DOHYUN}/avatar/content?v=${VERSION}`;
 
-const mockSession = {workspaceId: WS};
+const mockSession = {workspaceId: WS, member: {id: DOHYUN}};
 let mockChannels: Channel[] | undefined;
 let mockRoster: RosterMember[] | undefined;
 
@@ -313,6 +315,18 @@ describe('채널 목록', () => {
       {id: ROOM, kind: 'public', name: '디자인', memberCount: 3},
       {id: SECRET_ROOM, kind: 'private', name: '운영', memberCount: 1},
       {id: DM, kind: 'dm', memberCount: 2},
+    ]);
+  });
+
+  it('두 사람으로 줄어든 그룹 알림은 방 이름과 사람 수만 싣는다', () => {
+    const people = [member(DOHYUN, []), member(SEOYEON, [], {displayName: '서연'}), member('bot', [], {kind: 'agent'})];
+    const viewer = {selfId: DOHYUN, directory: makeDirectory(people), formatMessage: formatIsolatedKoreanMessage};
+    expect(presentationChannels([
+      channel(DM, 'dm', undefined, {isGroup: true, memberIds: [DOHYUN, SEOYEON]}),
+      channel(ROOM, 'dm', '봄 메뉴', {isGroup: true, memberIds: [DOHYUN, SEOYEON, 'bot']}),
+    ], people, viewer)).toEqual([
+      {id: DM, kind: 'dm', isGroup: true, name: '서연', memberCount: 2},
+      {id: ROOM, kind: 'dm', isGroup: true, name: '봄 메뉴', memberCount: 2},
     ]);
   });
 

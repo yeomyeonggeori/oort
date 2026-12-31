@@ -1175,6 +1175,7 @@ export function Composer({
   replyTarget,
   onCancelReply,
   attachmentTarget,
+  firstSendPending,
   placeholder: placeholderProp,
   sendLabel: sendLabelProp ,
   inputRef: externalInputRef,
@@ -1254,6 +1255,8 @@ export function Composer({
   onSend: (body: string, options?: ComposerSendOptions) => void;
   /** 일반 대화와 스레드가 서로의 첨부 초안을 보지 않게 하는 자리 이름. */
   attachmentTarget?: AttachmentTarget;
+  /** 첫 그룹 글은 성공할 때까지 입력칸과 첨부를 부모와 함께 보관한다. */
+  firstSendPending?: boolean;
   /**
    * 자판이 눌렸다 (ADR-0149 「작성 중」).
    *
@@ -1428,6 +1431,7 @@ export function Composer({
   // 초안에 대화를 적는다(스레드 초안은 열쇠에 채널이 없다 - `Draft.channelId`). 키스트로크 콜백이 낡은 값을 안 읽게 거울로 든다.
   const draftChannelRef = useRef(attachmentChannelId);
   draftChannelRef.current = attachmentChannelId;
+  const deferred = attachmentTarget?.deferUpload;
   const attachmentRootId = attachmentTarget?.rootId;
   const stableAttachmentTarget = useMemo(
     () =>
@@ -1436,11 +1440,12 @@ export function Composer({
         : {
             workspaceId: attachmentWorkspaceId,
             channelId: attachmentChannelId,
+            ...(deferred ? {deferUpload: true} : {}),
             ...(attachmentRootId === undefined
               ? {}
               : {rootId: attachmentRootId}),
           },
-    [attachmentWorkspaceId, attachmentChannelId, attachmentRootId],
+    [attachmentWorkspaceId, attachmentChannelId, attachmentRootId, deferred],
   );
   const attachmentKey = useMemo(
     () =>
@@ -1453,11 +1458,12 @@ export function Composer({
   // 붙인 그림이 파일로 쓰이는 동안에도 첨부가 오르는 중과 같이 보내기를 막는다(#6589): 안 그러면 글만 나간다.
   const pasteReadings = usePasteReadings<AttachmentTarget>();
   const pasteReading = pasteReadings.countFor(attachmentKey);
+  const blocking = deferred ? attachmentSurface.drafts.filter(file => file.status !== 'ready') : attachmentSurface.drafts;
   const attachmentBlock =
-    sendBlockReason(attachmentSurface.drafts) ??
+    sendBlockReason(blocking) ??
     (pasteReading > 0 ? 'uploading' : null);
   const attachmentBlockKey =
-    sendBlockKey(attachmentSurface.drafts) ??
+    sendBlockKey(blocking) ??
     (pasteReading > 0 ? ATTACH_COPY.sendBlocked : null);
 
   // 링크를 넣고 멈추면 입력창 위에 카드가 뜬다(#5016, 웹 입력칸 #5005 와 같은 규칙). 보낼 방은 첨부가 올라가는 방과
@@ -1469,7 +1475,7 @@ export function Composer({
     : sendLabelProp ?? formatMessage('chat.composer.send');
   const linkPreview = useComposerLinkPreview({
     workspaceId: attachmentWorkspaceId,
-    channelId: attachmentChannelId,
+    channelId: deferred ? undefined : attachmentChannelId,
     threadRootId: attachmentRootId,
     text,
     paused: offline === true,
@@ -2018,6 +2024,10 @@ export function Composer({
         return;
       }
     }
+    if (deferred) {
+      if (!firstSendPending && !offline) onSend(text, linkPreview.suppressed ? {suppressUnfurl: true} : undefined);
+      return;
+    }
     // 보내기 = light 한 번 (#4305, `haptics.ts` 표). 접힘 전이는 소리 없이 돌아온다.
     haptics.light();
     // Clear first, send second. The echo row carries the message from here on,
@@ -2062,6 +2072,9 @@ export function Composer({
     setKeyBlocked,
     text,
     onSend,
+    deferred,
+    offline,
+    firstSendPending,
     attachmentBlock,
     attachmentKey,
     attachmentSurface.drafts.length,
@@ -2079,13 +2092,13 @@ export function Composer({
 
   // 보낼 수 있는가 — 오프라인에서도 글을 쓰고 보낼 수 있다(#6027: 보내기 줄이 대기 사본으로 받아
   // 자동 재시도하고 한도 뒤 실패·다시 보내기를 세운다). 첨부 올리기(`canAttach`)만 오프라인에서 막는다.
-  const canSend =
+  const canSend = !(deferred && (firstSendPending || offline)) && (
     parsedCommand !== null ||
     showSlash ||
     (attachmentBlock === null &&
       (text.trim() !== '' ||
         attachmentSurface.drafts.length > 0 ||
-        (previewing && expressionPreview !== null)));
+        (previewing && expressionPreview !== null))));
   // ---- 키보드 자리의 이모티콘 창 (#5452) ---------------------------------------------------
   // 키보드 높이는 입력창이 처음 선 때부터 적어 둔다(창을 키보드가 한 번도 안 뜬 채 열어도 지난번 높이로 서게).
   useEffect(() => {
@@ -2926,7 +2939,7 @@ export function Composer({
         // `color.warn` 인 이유: 오프라인 줄이 앰버가 아닌 것(U4-6 M-2)은 「지금은 못 보낸다」라는
         // 때의 문제라서였다. 이 줄은 반대로 「보내기 전에 볼 것」 — `warn` 이 뜻하는 그 한 가지다.
         <ScrollView
-          style={{maxHeight: noticeMaxHeight, flexGrow: 0}}
+          style={[styles.noticeScroll, {maxHeight: noticeMaxHeight}]}
           scrollEnabled={noticeScrolls}
           keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
@@ -3039,6 +3052,7 @@ export function Composer({
           좌우 여백은 글 칸의 글자 왼쪽(`INPUT_TEXT_LEFT`)에 맞춘다. 높이 예산(`composerColumnBudget`)에는 넣지 않는다 — 답글 머리말과 같은 취급이다. */}
       {attachmentKey === null ? null : (
         <AttachmentTray
+          deferred={deferred}
           inset={INPUT_TEXT_LEFT}
           drafts={attachmentSurface.drafts}
           pickerIssue={attachmentSurface.pickerIssue}
@@ -3155,7 +3169,7 @@ export function Composer({
           scrollEnabled={!rested && inputOverflows}
           // 끌기 잠금(#4518 D2): 접힌 빈 입력창을 눌러 끌기 문턱을 넘은 손이 닿아 있는 동안만 `false` 다 — 손을 뗄 때 네이티브가 포커스를 주지 못하게 한다(`onFieldTouchMove`).
           // 그 밖에는 언제나 `true` 라서(기본값과 같다) 다른 터치·포커스·글자 선택은 지금 그대로다.
-          editable={!focusLock}
+          editable={!focusLock && !firstSendPending}
           // 이 상자에서 한국어가 **낱말 가운데서** 끊기지 않는다 (#1422 폰 몫).
           //
           // 웹의 같은 문장은 한 줄 상자(`rows=1`)라 넘친 절이 사라지고, 그래서
@@ -3335,6 +3349,7 @@ export function Composer({
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
+  noticeScroll: {flexGrow: 0},
   /**
    * 도크. 선도 바닥색도 없다 — 알약이 바닥 위에 뜬다(시안 `.a-comp`). 위 여백과
    * 알약 안 위아래 여백은 `PILL_CHROME`이며 도구 줄과 함께 `DOCK_CHROME`에 든다.

@@ -229,12 +229,14 @@ public struct MomoPushPresentationChannel: Equatable, Sendable {
 
     public let id: String
     public let kind: Kind
-    /// Absent for a DM. Trimmed, control characters removed, at most `nameMaxCharacters`.
+    public let isGroup: Bool
+    /// Absent for a one-to-one DM. Trimmed, control characters removed, at most `nameMaxCharacters`.
     public let name: String?
     /// Active members including the sender and the person reading the notification. Optional.
     public let memberCount: Int?
 
-    public init(id: String, kind: Kind, name: String?, memberCount: Int?) {
+    public init(id: String, kind: Kind, name: String?, memberCount: Int?, isGroup: Bool = false) {
+        self.isGroup = kind == .dm && isGroup
         self.id = id.lowercased()
         self.kind = kind
         self.name = MomoPushPresentationChannel.clean(name)
@@ -395,6 +397,7 @@ public struct MomoPushPresentationCache: Sendable, Equatable {
         struct Entry: Codable {
             let i: String
             let k: MomoPushPresentationChannel.Kind
+            let g: Bool?
             let n: String?
             let c: Int?
         }
@@ -414,7 +417,7 @@ public struct MomoPushPresentationCache: Sendable, Equatable {
         server: String, workspace: String, channels: [MomoPushPresentationChannel], now: Date = Date()
     ) -> Bool {
         let entries = channels.prefix(MomoPushPresentationContract.channelMaxEntries).map {
-            ChannelFile.Entry(i: $0.id, k: $0.kind, n: $0.name, c: $0.memberCount)
+            ChannelFile.Entry(i: $0.id, k: $0.kind, g: $0.isGroup ? true : nil, n: $0.name, c: $0.memberCount)
         }
         let file = ChannelFile(v: 1, at: Int64(now.timeIntervalSince1970 * 1000), channels: Array(entries))
         guard let data = try? JSONEncoder().encode(file), data.count <= MomoPushPresentationContract.channelFileMaxBytes
@@ -443,7 +446,7 @@ public struct MomoPushPresentationCache: Sendable, Equatable {
         }
         let wanted = channelID.lowercased()
         guard let entry = file.channels.first(where: { $0.i.lowercased() == wanted }) else { return nil }
-        return MomoPushPresentationChannel(id: entry.i, kind: entry.k, name: entry.n, memberCount: entry.c)
+        return MomoPushPresentationChannel(id: entry.i, kind: entry.k, name: entry.n, memberCount: entry.c, isGroup: entry.g == true)
     }
 }
 

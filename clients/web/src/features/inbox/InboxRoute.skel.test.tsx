@@ -200,7 +200,8 @@ function sessionValue(): SessionContextValue {
 /** 정한 결과의 줄은 계정마다의 저장소에 남는다(#8126). 다시 그려도 같은 저장소다. */
 let client = new QueryClient();
 beforeEach(() => { client = new QueryClient(); });
-const inboxPage = () => createElement(QueryClientProvider, { client }, createElement(InboxRoute));
+const inboxPage = (counted = false) =>
+  createElement(QueryClientProvider, { client }, createElement(InboxRoute), counted ? createElement(TabTitleCount) : null);
 
 /** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). 켜면 뿌리가 달라지므로 다시 그리는 시험은 쓰지 않는다. `counted`는 수를 단 탭 제목을 곁에 세운다(`needsMe`). */
 async function mount(path = "/inbox", options: { korean?: boolean; counted?: boolean } = {}): Promise<HTMLElement> {
@@ -214,8 +215,7 @@ async function mount(path = "/inbox", options: { korean?: boolean; counted?: boo
     createElement(
       MemoryRouter,
       { initialEntries: [path] },
-      inboxPage(),
-      ...(options.counted ? [createElement(TabTitleCount)] : [])
+      inboxPage(options.counted)
     )
   );
   const tree: ReactElement = options.korean ? createElement(LocaleProvider, { locale: ko, children: page }) : page;
