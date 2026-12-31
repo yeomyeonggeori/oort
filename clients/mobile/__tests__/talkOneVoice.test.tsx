@@ -244,7 +244,7 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     await pass(400);
     expect(row(agent)).toBeNull();
     expect(header().props.accessibilityLabel).toBe(`${name}, 일하는 중`);
-    expect(busyWords()).toEqual(['사진 고르는 중']);
+    expect(busyWords()).toEqual([`${name} · 사진 고르는 중`]);
     expect(slots()).toEqual(['folded']);
     expect(dots()).toBeNull();
     fireEvent.press(dock()!);
@@ -342,7 +342,8 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear();
     await act(async () => socket().disconnect());
     expect(dots()).toBeNull();
-    expect(busyWords()).toEqual(['작업 중', '코메토 · 생각 중 · 사진 고르는 중']);
+    // 글 옆의 칩은 아래 줄이 하는 말을 되풀이하지 않는다(#8092).
+    expect(busyWords()).toEqual(['코메토 · 생각 중 · 사진 고르는 중']);
     await act(async () => socket().connect());
     await pass(400);
     expect(header().props.accessibilityLabel).toBe('코메토, 일하는 중');

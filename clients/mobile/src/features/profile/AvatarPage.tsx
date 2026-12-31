@@ -9,7 +9,7 @@ import {NoticeBlock, Sentence} from '../../design/atoms';
 import {GroupCard} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
-import {Avatar, useAvatarPictured} from '../conversation/Avatar';
+import {Avatar} from '../conversation/Avatar';
 import {useOnline} from '../inbox/useOnline';
 import {workspaceKeys} from '../workspace/queries';
 import {
@@ -58,7 +58,7 @@ export function AvatarPage({
   ports?: AvatarPhotoPorts;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const faceRing = useFaceRing(useAvatarPictured(directory, selfId));
+  const faceRing = useFaceRing();
   const client = useQueryClient();
   const online = useOnline();
   const [busy, setBusy] = useState<Busy>(null);

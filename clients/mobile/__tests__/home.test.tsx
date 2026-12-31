@@ -627,7 +627,6 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
       includeHiddenElements: true,
     });
   const bg = (node: {props: {style?: unknown}}) => flat(node.props.style).backgroundColor;
-  const border = (node: {props: {style?: unknown}}) => flat(node.props.style).borderColor;
   const asRoster = (over: Record<string, Record<string, unknown>>) =>
     ROSTER.map(m => ({...m, ...(over[String((m as Record<string, unknown>).id)] ?? {})}));
 
