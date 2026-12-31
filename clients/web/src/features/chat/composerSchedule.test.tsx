@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { imageSanitizer } from "@/features/attachments/lazyImageSanitize";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -16,6 +17,7 @@ import { koreanLocale } from "@/testing/koLocale";
 
 // 화면 문구는 사전에서 나오고 공급자 밖의 화면은 번들된 영어로 물러난다. 한국어 문장을 단정하는 이 시험은 한국어 언어 객체로 감싸 그대로 단정한다(#6058).
 let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(() => imageSanitizer.preload());
 beforeAll(async () => {
   koLocale = await koreanLocale();
 });

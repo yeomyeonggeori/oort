@@ -18,7 +18,7 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
-import { AgentCard } from "./AgentCard";
+import { AgentCard, ArtifactCard, AttachmentList, MemoryReceiptChip, RunProposalCards, UnfurlCards } from "./lazyRowCards";
 import { ThreadSummaryLine } from "./ThreadSummary";
 import { runException } from "@momo/core/features/agents/runException";
 import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
@@ -34,8 +34,6 @@ import { teamAiDelegatedAnswerOf } from "@momo/core/features/timeline/teamAiDele
 import { githubNoticeFor } from "@momo/core/features/github/model";
 import { GithubNoticeStrip } from "@/features/github/GithubNoticeStrip";
 import { useAppNotice, useAppsTailContext } from "./appsTail";
-import { ArtifactCard } from "./ArtifactCard";
-import { AttachmentList } from "./AttachmentList";
 import { AppIconAnswer } from "./AppIconAnswer";
 import { myAppIconPicturesOf } from "@momo/core/features/appIcon/card";
 import { isMacDesktop } from "@/lib/tauri";
@@ -51,9 +49,7 @@ import { CascadeNotice } from "./CascadeNotice";
 import { NoticeActionLink } from "./NoticeActionLink";
 import { turnRecordRunId } from "@momo/core/features/timeline/cascadeModel";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
-import { MemoryReceiptChip } from "@/features/memory/MemoryReceiptChip";
 import { receiptRunIdFor } from "@/features/memory/receiptGate";
-import { RunProposalCards } from "@/features/memory/ProposalCard";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
 import { streamMarker, streamStopMarkKey } from "@momo/core/features/timeline/streamStop";
 // 구분선의 판정은 코어가 갖는다 — 폰이 같은 값을 소비한다 (U1 M-2).
@@ -179,7 +175,6 @@ import { workSessionIdleNotice } from "@momo/core/features/work/workSessionModel
 import { selectionIsWithinRow } from "./messageContextMenuModel";
 import { useContextMenuYield } from "./useContextMenuYield";
 import type { MessageUnfurl } from "@momo/core/features/timeline/unfurl";
-import { UnfurlCards } from "./UnfurlCards";
 import { useSession } from "@/app/session";
 import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import {

@@ -20,7 +20,7 @@ import { useOffline } from "@/features/common/useOffline";
 import { answerPath, inboxTargetPath } from "@/features/inbox/anchor";
 import { useHidden, useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { useHiddenText } from "@/features/moderation/useHiddenText";
-import { AgentCard } from "@/features/timeline/AgentCard";
+import { AgentCard } from "@/features/timeline/lazyRowCards";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { subscribeAccountErased } from "@/lib/session";

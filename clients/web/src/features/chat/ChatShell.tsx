@@ -169,6 +169,7 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { causeOfFailure } from "@momo/core/features/connection/failure";
 import { deviceOnlineNow } from "@/lib/deviceOnline";
+import { AgentCard, ArtifactCard, AttachmentList, UnfurlCards, StartCards, MissedSummary, useHoldForRowCards } from "@/features/timeline/lazyRowCards";
 import { warmOn } from "@/lib/lazyPart";
 import { useOffline } from "@/features/common/useOffline";
 import { Button } from "@/design/ui/button";
@@ -179,7 +180,6 @@ import { openAiConnectReentry } from "@/features/welcome/aiConnectReentry";
 import { countActiveAgents } from "@/features/welcome/welcomeKickoff";
 import { useWelcomeKickoff } from "@/features/welcome/useWelcomeKickoff";
 import { WelcomeKickoffStage } from "@/features/welcome/WelcomeKickoffStage";
-import { StartCards } from "@/features/welcome/StartCards";
 import { shouldMountStartCards } from "@/features/welcome/startCardsModel";
 import { myPersonalAgent } from "@/features/work/personalAgentCalling";
 import { AI_CONNECT_HUB_PATH, type AiConnectLine } from "@momo/core/features/commands/registry";
@@ -192,7 +192,6 @@ import {
   memoryEligibleRoom,
   wantsMissedSummary,
 } from "@momo/core/features/memory/presentation";
-import { MissedSummary } from "@/features/memory/MissedSummary";
 import { AppRunsNotice } from "@/features/appRuns/AppRunsNotice";
 import { CommandSuggestSlot, ExternalConnectSlot } from "@/features/timeline/commandSuggestSlot";
 import { registerLocalCardHost } from "./localCards";
@@ -208,8 +207,8 @@ import { registerLocalCardHost } from "./localCards";
 // that the existing not-found result is the honest answer this client has.
 const WORK_THREAD_ROOT_PAGE_LIMIT = 25;
 const NO_MESSAGES: Message[] = [];
-/** 대화에 마우스나 초점이 오면 답글이 여는 스레드 판을 받아 둔다(#8029). 줄이 직접 부르면 줄 하나가 판 전체를 끌고 온다. */
-const WARM_THREAD = warmOn(ThreadPanel);
+/** 대화에 마우스나 초점이 오면 스레드 판과 그 안에서 만날 수 있는 카드를 받아 둔다(#8029). */
+const WARM_TALK = warmOn(ThreadPanel, AgentCard, ArtifactCard, AttachmentList, UnfurlCards);
 
 // 서랍이 채널 표면 **옆 열**에서 표면 **위 오버레이**로 바뀌는 문턱 (#1421). 이
 // 값은 tokens.css의 `work-pane`/`thread-pane`가 절대 배치로 넘어가는 폭과 **같아야**
@@ -461,8 +460,14 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     dmAgent,
   });
   const messages = stressCount > 0 ? stressMessages : timeline.state.messages;
-  // 글이 다 와도 제안 카드의 묶음을 4초까지 기다린다(#8029). 그동안 대화는 받는 중의 뼈대다.
-  const cardsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
+  // 첫 대화의 시작 카드 묶음(#6840, ADR-0193 D26): 첫 대화 채널에서만, 글 목록 위. 킥오프 띠와
+  // 함께 설 수 있다(차례: 카드 묶음 → 글 → 띠 → 입력창). 「폰에서도」 카드도 이 묶음 안에 선다.
+  const startCardsMounted =
+    stressCount === 0 && channelId !== null && shouldMountStartCards(channel);
+  // 글이 다 와도 함께 서는 카드의 묶음을 4초까지 기다린다(#8029). 그동안 대화는 받는 중의 뼈대다.
+  const suggestionsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
+  const rowsHeld = useHoldForRowCards(messages, timeline.status === "ready" && stressCount === 0, directory, timeline.unfurls, startCardsMounted);
+  const cardsHeld = suggestionsHeld || rowsHeld;
   const membershipQueryClient = useQueryClient();
   const membershipRevision = dmMembershipRevision(messages);
   const dmRoomChannelId = channel?.kind === "dm" ? channel.id : undefined;
@@ -500,10 +505,6 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     directory,
     realtime: stressCount > 0 ? null : realtime,
   });
-  // 첫 대화의 시작 카드 묶음(#6840, ADR-0193 D26): 첫 대화 채널에서만, 글 목록 위. 킥오프 띠와
-  // 함께 설 수 있다(차례: 카드 묶음 → 글 → 띠 → 입력창). 「폰에서도」 카드도 이 묶음 안에 선다.
-  const startCardsMounted =
-    stressCount === 0 && channelId !== null && shouldMountStartCards(channel);
   const welcomeBandPhase =
     stressCount === 0 && channelId !== null && welcome.phase !== "hidden"
       ? welcome.phase
@@ -2121,7 +2122,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           // `overflow-clip`: `hidden`은 초점이 옮겨 갈 때 브라우저가 안쪽을 밀 수 있는 상자라, 입력칸 뒤로 들어간 몫만큼 목록이 통째로 올라간다.
           className="talk-bleed timeline-inset flex-1 overflow-clip timeline-strip"
           data-testid="chat-timeline"
-          {...WARM_THREAD}
+          {...WARM_TALK}
         >
           <ConversationWallpaper />
           {hasChannel ? (

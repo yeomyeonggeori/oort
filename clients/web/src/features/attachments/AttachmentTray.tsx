@@ -37,8 +37,8 @@ import {
 } from "@momo/core/features/attachments/model";
 import { uploadReasonKey } from "@momo/core/features/connection/uploadFailure";
 import { useDraftThumbnail } from "./draftThumbnail";
-// 사진을 고르는 자리와 정리하는 코드를 한 묶음에 둔다(`lazyImageSanitize.ts`): 올릴 때 따로 받지 않는다.
-import "./imageSanitize";
+import { warmOn } from "@/lib/lazyPart";
+import { imageSanitizer } from "./lazyImageSanitize";
 import {
   cardKind,
   cardShape,
@@ -422,6 +422,7 @@ export function AttachButton({
           disabled={disabled ?? false}
           onClick={() => inputRef.current?.click()}
           aria-label={formatMessage(ATTACH_COPY.attach)}
+          {...warmOn(imageSanitizer)}
           data-testid="composer-attach"
         >
           <Plus />

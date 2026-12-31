@@ -1,3 +1,5 @@
+import { ChannelBrowseDialog, CreateChannelDialog } from "@/features/channels/LazyChannelDialogs";
+import { warmOn } from "@/lib/lazyPart";
 import {
   useEffect,
   useLayoutEffect,
@@ -1048,6 +1050,7 @@ export function QuickSwitcherPalette({
       <div
         className="flex items-center gap-3 border-b border-line px-4"
         data-testid="quick-switcher-input-vessel"
+        {...warmOn(ChannelBrowseDialog, CreateChannelDialog)}
       >
         {faceAgent !== null && (
           <AskAgentPicker

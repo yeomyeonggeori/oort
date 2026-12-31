@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { AgentCard as LazyAgentCard } from "@/features/timeline/lazyRowCards";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -55,6 +56,7 @@ const run = (phase: AgentRunProgress["phase"], over: Partial<AgentRunProgress> =
 
 let runs: AgentRunProgress[] = [];
 let ko: AppLocale;
+beforeAll(() => LazyAgentCard.preload());
 beforeAll(async () => {
   ko = await koreanLocale();
 });

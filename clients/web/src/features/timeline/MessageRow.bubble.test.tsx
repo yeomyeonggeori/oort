@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // 웹 말풍선 ①(시안 D-2): 목록이 넣은 말풍선 자리대로 행이 서는지 본다. 자리가 없으면 줄 꼴 그대로다.
 
+import { AttachmentList } from "./lazyRowCards";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,6 +28,7 @@ const koLocale = await koreanLocale();
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
+beforeAll(() => AttachmentList.preload());
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("matchMedia", (media: string) => ({ matches: false, media, addEventListener: () => undefined, removeEventListener: () => undefined }));
