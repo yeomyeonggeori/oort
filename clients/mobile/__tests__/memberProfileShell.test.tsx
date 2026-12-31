@@ -315,14 +315,14 @@ describe('상태 칩은 DM 머리와 같은 판정이다 (#4319)', () => {
     expect(screen.queryByTestId('profile-status')).toBeNull();
   });
 
-  it('에이전트는 서버의 생존 읽기가 칩이 된다 — 읽기가 오기 전에는 칩이 없다', async () => {
-    liveness = { state: 'alive_idle', lastSignalAtMs: BASE_MS };
+  it('연결이 끝난 에이전트만 연결 안 됨을 표시한다', async () => {
+    liveness = { state: 'inactive', lastSignalAtMs: BASE_MS };
     await openGeneral();
     fireEvent.press(screen.getByLabelText('달무리 도우미 프로필 보기'));
     expect(screen.getByTestId('member-face-card')).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByTestId('profile-status')).toHaveTextContent(
-        '살아 있음 · 대기 중',
+        '연결 안 됨',
       ),
     );
   });

@@ -542,7 +542,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
           justSent({server: {phase: 'claimed', leaseState: 'live', claimedAtMs: Date.now(), queuedAtMs: Date.now() - 60_000}}),
         ),
       );
-      await waitFor(() => expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.claimed)));
+      await waitFor(() => expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/일하는 중/));
       expect(StyleSheet.flatten(screen.getByTestId('composer-rail').props.style).height).toBe(height);
     },
   );
@@ -566,13 +566,13 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     interval.mockRestore();
   });
 
-  it('아무도 가져가지 않은 채 유예(5분)를 넘은 요청은 레일에서 빠진다 — 그 말은 메시지 아래 예외 줄이 한다', async () => {
+  it('3분 넘게 가져가지 않은 요청은 아직 못 봤다고 한다', async () => {
     await openGeneral();
     act(() => markAgentWorking(justSent()));
     await waitFor(() => expect(screen.getByTestId('composer-working')).toBeTruthy());
-    // 같은 run이 마감(5분)을 넘은 순간: 레일에서 빠진다(같은 run을 두 자리가 다르게 말하지 않는다).
+    // 같은 요청의 나이가 바뀌면 문구도 바뀐다.
     act(() => markAgentWorking(waiting()));
-    await waitFor(() => expect(screen.queryByTestId('composer-working')).toBeNull());
+    await waitFor(() => expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/아직 못 봤어요/));
   });
 
   it('H1 시트의 컨트롤도 글자 배율 상한(1.6)을 지킨다 — 「취소 확 / 정」으로 꺾이지 않고, 확인 문장은 끝까지 자란다', async () => {
@@ -603,7 +603,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     expect(arm.props.accessibilityLabel).toBe('요청 취소, 확인 필요');
   });
 
-  it('가져간 run은 레일도 컨트롤도 가져간 뒤의 말이다 — 「가져감」·「그만하기」', async () => {
+  it('가져간 run은 레일도 컨트롤도 가져간 뒤의 말이다 — 「일하는 중」·「그만하기」', async () => {
     await openGeneral();
     act(() =>
       markAgentWorking(
@@ -621,7 +621,7 @@ describe('대화 입력창 레일 (대화 화면의 배선, #4620)', () => {
     const arm = await waitFor(() => screen.getByTestId(`turn-stop-${BOT_ID}-arm`));
     expect(arm).toHaveTextContent('그만하기');
     expect(arm.props.accessibilityLabel).toBe('그만하기, 확인 필요');
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.claimed));
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/일하는 중/);
     expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/아직 받지 않았어요/);
   });
 

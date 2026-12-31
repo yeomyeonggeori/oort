@@ -31,7 +31,7 @@ import { Sidebar } from "./Sidebar";
 
 // =============================================================================
 // 채널 줄의 점 (#8066, 시안 W1). 내가 답할 물음이 있는 대화의 줄에는 낱말 대신 점 하나가 서고, 남의 결정을 기다리는 대화에는 아무것도
-// 서지 않으며, 도는 일은 예전대로 「작업 중」이다. 진짜 `Sidebar`를 그리고 원장은 진짜 쿼리 경로(`fetchApprovals`), 자격은 진짜 진행
+// 서지 않으며, 도는 일은 「일하는 중」이다. 진짜 `Sidebar`를 그리고 원장은 진짜 쿼리 경로(`fetchApprovals`), 자격은 진짜 진행
 // 저장소(`startRunProgress`)로 들어온다.
 // =============================================================================
 
@@ -436,10 +436,10 @@ describe("채널 줄의 점 (#8066)", () => {
     expect(workDot(host)).toBeNull();
   });
 
-  it("물음이 없으면 도는 일은 예전대로 「작업 중」이다", async () => {
+  it("물음이 없으면 도는 일은 「일하는 중」이다", async () => {
     markAgentWorking(railTurn());
     const host = await mountSidebar([]);
-    await eventually(() => expect(badge(host)?.textContent).toContain("작업 중"));
+    await eventually(() => expect(badge(host)?.textContent).toContain("일하는 중"));
     expect(dot(host)).toBeNull();
   });
 });

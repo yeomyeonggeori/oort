@@ -1072,6 +1072,12 @@ export const catalog: MessageCatalog = {
       "value": "건"
     }
   ],
+  "timeline.agentRail.earlier": [
+    {
+      "type": 0,
+      "value": "앞의 일을 하는 중"
+    }
+  ],
   "timeline.agentRail.made": [
     {
       "type": 0,
@@ -1082,6 +1088,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "정리하는 중"
+    }
+  ],
+  "timeline.agentRail.notSeen": [
+    {
+      "type": 0,
+      "value": "아직 못 봤어요"
     }
   ],
   "timeline.agentRail.open": [
@@ -4055,12 +4067,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "나만 부를 수 있어요."
-    }
-  ],
-  "timeline.emptyChannel.dmDetailPair": [
-    {
-      "type": 0,
-      "value": "둘만 보는 대화예요."
     }
   ],
   "timeline.emptyChannel.dmHeadline": [

@@ -36,7 +36,11 @@ import {
   type AgentWorkingSignal,
 } from "@/features/agents/agentWorkingSignal";
 import { AgentTurnBadge as AgentTurnStatusBadge } from "@/features/agents/AgentTurnBadge";
-import { agentTurnBadgeCopy, turnSummary } from "@/features/agents/turnCopy";
+import { assistantDeadline } from "@momo/core/features/agents/assistantStatus";
+import { activityRail } from "@momo/core/features/agents/activityRail";
+import { useAgentLivenessLookup } from "@/features/agents/useAgentLiveness";
+import { useRerenderAt } from "@/features/agents/useRerenderAt";
+import { turnSummary } from "@/features/agents/turnCopy";
 import { agentCoverage } from "@momo/core/features/agents/agentRail";
 import { agentTurnFixtureMode } from "@/features/agents/turnFixture";
 import {
@@ -219,6 +223,10 @@ function AgentTurnBadge({
   const formatMessage = useFormatMessage();
   const fallbackName = formatMessage("directory.profile.kindAgent");
   const nameFor = (memberId: string) => memberNameParts(directory, memberId, fallbackName);
+  const livenessFor = useAgentLivenessLookup(turns.map(turn => turn.memberId));
+  const now = Date.now();
+  const deadline = Math.min(...turns.map(turn => assistantDeadline(turn, now) ?? Infinity));
+  useRerenderAt(Number.isFinite(deadline) ? deadline : null);
   if (asking) {
     const label = turnSummary(turns, nameFor, formatMessage);
     return (
@@ -229,17 +237,14 @@ function AgentTurnBadge({
     );
   }
   // 남의 결정을 기다리는 턴은 이 줄에서 내가 할 일이 아니다: 도는 일만 말한다.
-  const copy = agentTurnBadgeCopy(
-    turns.filter((turn) => turn.state !== "awaiting_approval"),
-    nameFor,
-    formatMessage
-  );
-  if (!copy) return null;
+  const rail = activityRail(turns.filter(turn => turn.state !== "awaiting_approval"), nameFor, now, { formatMessage, livenessFor });
+  if (!rail) return null;
   return (
     <AgentTurnStatusBadge
-      state={copy.state}
-      text={copy.text}
-      label={copy.label}
+      state={rail.lead.active ? "working" : "queued"}
+      status={rail.lead.status?.kind}
+      text={rail.lead.word}
+      label={rail.label}
       live={live}
       testId="agent-turn-badge"
     />

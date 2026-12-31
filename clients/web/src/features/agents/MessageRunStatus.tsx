@@ -105,7 +105,7 @@ export function MessageRunStatus({
   // 래퍼 없이 줄만 낸다: 줄이 모두 빠지면 DOM에 아무것도 남지 않아 자리(여백)도 없다.
   return (
     <>
-      {runs.filter(run => mayHaveException(run) && !assistantOnRail(run, directory)).map((run) => (
+      {runs.filter(run => mayHaveException(run) && !assistantOnRail(run, directory, alone)).map((run) => (
         <RunExceptionRow
           key={run.id}
           run={run}

@@ -7,6 +7,8 @@
   "timeline.approval.channelRosterUnread": "确认成员后即可选择。",
   "timeline.approval.rosterUnread": "无法确认频道成员。",
   "timeline.approval.channelsRefused": "所选频道中有当前无法连接的频道。请重新检查列表。",
+  "timeline.agentRail.notSeen": "还没看到",
+  "timeline.agentRail.earlier": "正在处理之前的任务",
   "timeline.agentRail.working": "正在工作",
   "timeline.agentRail.making": "正在整理",
   "timeline.agentRail.claimed": "已接手请求",

@@ -1288,11 +1288,11 @@ describe("MessageRow signal rendering (#7468 wh-U1)", () => {
       }),
       { viewerId: HUMAN_ASSIGNEE }
     );
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+    // Wait for the replies query to render, including on a busy test worker.
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(threadView.$("thread-replies")?.textContent).toContain("결제 오류 같은 묶음 둘째 신호");
     });
-    const repliesRegion = threadView.$("thread-replies");
-    expect(repliesRegion?.textContent).toContain("결제 오류 같은 묶음 둘째 신호");
     const statusLines = threadView.root.querySelectorAll<HTMLElement>(
       '[data-testid="signal-status-line"]'
     );

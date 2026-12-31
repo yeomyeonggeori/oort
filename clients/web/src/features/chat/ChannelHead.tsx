@@ -10,6 +10,7 @@ import { useHumanPresenceDot } from "@/features/presence/useHumanPresenceDot";
 import { DM_AVATAR_PX, DmFace, GroupDmFaces, HEAD_AVATAR_PX } from "@/features/sidebar/DmAvatar";
 import { useChannelStarred } from "@/features/sidebar/starredChannels";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
+import { AgentLivenessLabel } from "@/features/agents/AgentLivenessLabel";
 import { useDmStatusDot } from "@/features/sidebar/useDmStatusDot";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -201,7 +202,12 @@ export function ChannelHeadFlags({ channel }: { channel: Channel }) {
 }
 
 /** 얼굴의 주인(1:1은 상대, 나 혼자인 대화는 나)의 한 마디와, 눈에 보이지 않아도 늘 읽히는 상태 낱말. */
-export function DmHeadNote({ member, mayAct }: { member: RosterMember; mayAct: boolean }) {
+export function DmHeadNote({ member, channelId, mayAct }: { member: RosterMember; channelId?: string; mayAct: boolean }) {
+  if (member.kind === "agent") return <AgentLivenessLabel agentId={member.id} channelId={channelId} />;
+  return <HumanHeadNote member={member} mayAct={mayAct} />;
+}
+
+function HumanHeadNote({ member, mayAct }: { member: RosterMember; mayAct: boolean }) {
   const dot = useHeadDot(member, mayAct);
   const mood = useMood(member);
   const word = dot !== null && dot.tone !== "ok" ? (dot.short ?? dot.label) : null;

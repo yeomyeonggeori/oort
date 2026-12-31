@@ -7,6 +7,8 @@
   "timeline.approval.channelRosterUnread": "メンバーを確認してから選べます。",
   "timeline.approval.rosterUnread": "チャンネルのメンバーを確認できませんでした。",
   "timeline.approval.channelsRefused": "選んだチャンネルの中に、今は接続できないものがあります。一覧をもう一度確認してください。",
+  "timeline.agentRail.notSeen": "まだ見ていません",
+  "timeline.agentRail.earlier": "前の仕事を処理中",
   "timeline.agentRail.working": "作業中",
   "timeline.agentRail.making": "整理中",
   "timeline.agentRail.claimed": "依頼を受け取りました",

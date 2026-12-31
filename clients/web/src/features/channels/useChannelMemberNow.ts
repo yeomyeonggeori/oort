@@ -14,7 +14,6 @@ import {
 } from "@momo/core/features/agents/channelAgentNow";
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
 import { markOurRuns } from "@momo/core/features/agents/ourRuns";
-import { isUncollected } from "@momo/core/features/agents/runWaiting";
 import { useSession } from "@/app/session";
 import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { agentTurnsInChannel, useAgentWorkingSignals } from "@/features/agents/agentWorkingSignal";
@@ -201,7 +200,6 @@ export function useChannelMemberNow(
   const linesAt = stale && query.dataUpdatedAt > 0 ? query.dataUpdatedAt : nowMs;
   const railWorking = new Set<string>();
   for (const turn of agentTurnsInChannel(signals, channelId, nowMs)) {
-    if (isUncollected(turn.server, nowMs)) continue;
     railWorking.add(turn.memberId.toLowerCase());
   }
   const formatMessage = useFormatMessage();

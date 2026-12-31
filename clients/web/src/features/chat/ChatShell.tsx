@@ -1880,7 +1880,8 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           {/* 이름 바로 옆: 고정 · 알림 끔. 그 뒤의 한 마디는 말이 필요할 때만 선다: 상대가 쓴 상태 글, 사람의 자리 비움 · 방해 금지 ·
               오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4). 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
           {stressCount === 0 && channel && <ChannelHeadFlags channel={channel} />}
-          {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} mayAct={mayActOnAgents} />}          <span className="sr-only" data-testid="message-count">
+          {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} channelId={channel.id} mayAct={mayActOnAgents} />}
+          <span className="sr-only" data-testid="message-count">
             {formatMessage("chat.shell.messageCount", { count: messages.length })}
           </span>
           {/* 제목 칸의 꼬리(`channel-head-tail`): 토픽 한 줄과 허들 참가자 이름 글이 서는 곳이다 (#5184).

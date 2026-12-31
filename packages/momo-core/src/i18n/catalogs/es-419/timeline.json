@@ -7,6 +7,8 @@
   "timeline.approval.channelRosterUnread": "Podrás elegirlo cuando se comprueben los miembros.",
   "timeline.approval.rosterUnread": "No se pudieron comprobar los miembros del canal.",
   "timeline.approval.channelsRefused": "Algunos de los canales que elegiste no se pueden conectar ahora. Revisa la lista de nuevo.",
+  "timeline.agentRail.notSeen": "Aún no lo ha visto",
+  "timeline.agentRail.earlier": "Trabajando en una tarea anterior",
   "timeline.agentRail.working": "Trabajando",
   "timeline.agentRail.making": "Organizando",
   "timeline.agentRail.claimed": "Aceptó la solicitud",

@@ -51,7 +51,7 @@ import type { ServerRunFacts } from "./workingSignal";
  */
 export const UNCOLLECTED_AFTER_MS = 5 * 60_000;
 
-/** 대화에서 바깥 비서를 다시 부를 때만 쓴다. 홈 · 작업 패널은 기존 판정을 지킨다. */
+/** 대화와 멤버 목록에서 부름을 아직 보지 못한 때다. 홈 · 작업 패널은 기존 판정을 지킨다. */
 export const ASSISTANT_UNSEEN_MS = 3 * 60_000;
 
 /**

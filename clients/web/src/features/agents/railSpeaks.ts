@@ -10,7 +10,9 @@ import { isOpenRunPhase } from "@momo/core/features/agents/runPhase";
 export const railSpeaksFor = (run: AgentRunProgress): boolean => isOpenRunPhase(run.phase);
 
 /** 비서의 대기 · 진행은 입력창에서만 말한다. 승인과 종료 결과는 원래 자리에 남긴다. */
-export function assistantOnRail(run: AgentRunProgress, directory: Directory): boolean {
-  return (run.phase === "queued" || run.phase === "claimed" || run.phase === "running")
-    && railAssistantBrand(memberFor(directory, run.agentMemberId)) !== null;
+export function assistantOnRail(run: AgentRunProgress, directory: Directory, hasRail = true): boolean {
+  return (run.phase === "queued" && hasRail) || (
+    (run.phase === "queued" || run.phase === "claimed" || run.phase === "running")
+    && railAssistantBrand(memberFor(directory, run.agentMemberId)) !== null
+  );
 }

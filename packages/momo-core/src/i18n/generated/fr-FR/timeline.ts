@@ -534,6 +534,12 @@ export const catalog: MessageCatalog = {
       "value": " éléments"
     }
   ],
+  "timeline.agentRail.earlier": [
+    {
+      "type": 0,
+      "value": "Travaille sur une tâche précédente"
+    }
+  ],
   "timeline.agentRail.made": [
     {
       "type": 0,
@@ -544,6 +550,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Organisation en cours"
+    }
+  ],
+  "timeline.agentRail.notSeen": [
+    {
+      "type": 0,
+      "value": "Pas encore vu"
     }
   ],
   "timeline.agentRail.open": [

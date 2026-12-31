@@ -536,6 +536,12 @@ export const catalog: MessageCatalog = {
       "value": " 項"
     }
   ],
+  "timeline.agentRail.earlier": [
+    {
+      "type": 0,
+      "value": "正在處理先前的工作"
+    }
+  ],
   "timeline.agentRail.made": [
     {
       "type": 0,
@@ -546,6 +552,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "正在整理"
+    }
+  ],
+  "timeline.agentRail.notSeen": [
+    {
+      "type": 0,
+      "value": "還沒看到"
     }
   ],
   "timeline.agentRail.open": [

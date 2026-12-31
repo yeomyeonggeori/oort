@@ -112,13 +112,14 @@ describe("국면 → 한 줄", () => {
     ]);
   });
 
-  it("작업 중: 단계를 알면 「이름 · 최근 단계」만, 모르면 「이름 · 작업 중」 (#8126)", () => {
+  it("작업 중: 단계가 있어도 상태는 같다 (#8126)", () => {
     const withStage = activityRail([turn(RUNNING)], nameFor, T + MIN);
-    expect(withStage?.text).toBe("달무리봇 · 설계 문서 읽는 중");
+    expect(withStage?.text).toBe("달무리봇 · 일하는 중");
+    expect(withStage?.lead.stage).toBe("설계 문서 읽는 중");
     expect(withStage?.lead).toMatchObject({ phase: "working", active: true, needsHuman: false });
 
     const noStage = activityRail([turn({ ...RUNNING, latestStage: undefined })], nameFor, T + MIN);
-    expect(noStage?.text).toBe("달무리봇 · 작업 중");
+    expect(noStage?.text).toBe("달무리봇 · 일하는 중");
     expect(noStage?.lead.stage).toBeUndefined();
   });
 
@@ -128,14 +129,14 @@ describe("국면 → 한 줄", () => {
     const bell = (failed: boolean) => (runId: string) =>
       runId === turn().runId ? { lastAtMs: T + SEC, failed, count: 1 } : null;
     expect(activityRail([turn()], nameFor, T + 10 * SEC, { doorbellFor: bell(false) })?.text).toBe(
-      "달무리봇 · 깨움"
+      "달무리봇 · 부르는 중"
     );
     // 깨우는 신호가 닿지 않았으면 그것은 깨움이 아니다.
     expect(activityRail([turn()], nameFor, T + 10 * SEC, { doorbellFor: bell(true) })?.text).toBe(
       "달무리봇 · 부르는 중"
     );
 
-    expect(activityRail([turn(CLAIMED)], nameFor, T + MIN)?.text).toBe("달무리봇 · 가져감");
+    expect(activityRail([turn(CLAIMED)], nameFor, T + MIN)?.text).toBe("달무리봇 · 일하는 중");
     const approval = activityRail([turn(APPROVAL)], nameFor, T + MIN);
     expect(approval?.text).toBe("달무리봇 · 승인 필요");
     expect(approval).toMatchObject({ needsHuman: true, active: false });
@@ -149,9 +150,7 @@ describe("국면 → 한 줄", () => {
     expect(activityRail([turn(RUNNING)], nameFor, T + MIN)?.active).toBe(true);
     expect(activityRail([turn(CLAIMED)], nameFor, T + MIN)?.active).toBe(true);
     // 가져간 뒤 소식이 끊겼으면 아무도 일하지 않는 줄이 일하는 것처럼 보이지 않는다.
-    expect(activityRail([turn({ ...CLAIMED, leaseState: "stale" })], nameFor, T + MIN)?.active).toBe(
-      false
-    );
+    expect(activityRail([turn({ ...CLAIMED, leaseState: "stale" })], nameFor, T + MIN)).toBeNull();
     expect(activityRail([turn()], nameFor, T + 10 * SEC)?.active).toBe(false);
     expect(activityRail([turn(APPROVAL)], nameFor, T + MIN)?.active).toBe(false);
   });
@@ -172,14 +171,14 @@ describe("국면 → 한 줄", () => {
   it("같은 이름이 둘이면 핸들이 붙는다(이름만으로는 누구인지 모른다)", () => {
     const dup: AgentNameLookup = () => ({ name: "달무리봇", handle: "@dalmuri-bot" });
     expect(activityRail([turn(RUNNING)], dup, T + MIN)?.text).toBe(
-      "달무리봇(@dalmuri-bot) · 설계 문서 읽는 중"
+      "달무리봇(@dalmuri-bot) · 일하는 중"
     );
   });
 
   it("이름을 모르는 에이전트는 이름을 지어내지 않는다", () => {
     const unknown: AgentNameLookup = () => ({ name: "  " });
     expect(activityRail([turn(RUNNING)], unknown, T + MIN)?.text).toBe(
-      "에이전트 · 설계 문서 읽는 중"
+      "에이전트 · 일하는 중"
     );
   });
 });
@@ -245,9 +244,9 @@ describe("여러 에이전트는 한 줄로 합친다", () => {
 
   it("보조기술 이름은 모든 에이전트의 상태를 말하고 숫자가 없다", () => {
     const rail = activityRail([a(), b(), c()], nameFor, T + 2 * MIN)!;
-    expect(rail.label).toContain("달무리봇 에이전트가 작업 중이에요.");
-    expect(rail.label).toContain("모래시계봇 에이전트가 작업 중이에요.");
-    expect(rail.label).toContain("구름봇 에이전트가 일을 가져갔어요.");
+    expect(rail.label).toContain("달무리봇 · 일하는 중");
+    expect(rail.label).toContain("모래시계봇 · 일하는 중");
+    expect(rail.label).toContain("구름봇 · 일하는 중");
     expect(rail.label).not.toMatch(/\d/);
   });
 });
@@ -271,41 +270,17 @@ describe("끝나면 사라진다", () => {
       latestStage: "표 정리하는 중",
     });
     expect(activityRail([a, b], nameFor, T + MIN)?.text).toBe("달무리봇 +1");
-    expect(activityRail([b], nameFor, T + MIN)?.text).toBe("모래시계봇 · 표 정리하는 중");
+    expect(activityRail([b], nameFor, T + MIN)?.text).toBe("모래시계봇 · 일하는 중");
     expect(activityRail([], nameFor, T + MIN)).toBeNull();
   });
 });
 
 describe("「아직 받지 않았어요」 유예를 넘은 run은 레일에서 빠진다(예외 줄이 말한다)", () => {
-  it("유예 안에서는 「부르는 중」, 마감부터는 레일에서 빠진다(경계 ±1ms)", () => {
-    const queued = turn();
-    expect(activityRail([queued], nameFor, T + UNCOLLECTED_AFTER_MS - 1)?.text).toBe("달무리봇 · 부르는 중");
-    expect(activityRail([queued], nameFor, T + UNCOLLECTED_AFTER_MS)).toBeNull();
-    expect(activityRail([queued], nameFor, T + UNCOLLECTED_AFTER_MS + 1)).toBeNull();
-  });
-
-  it("다른 에이전트가 일하는 중이면 그 줄만 남는다(합치지 않는다)", () => {
-    const stuck = turn({ id: "0199aa11-2222-7000-8000-0000000000a5", agentMemberId: B });
-    const working = turn(RUNNING);
-    const rail = activityRail([stuck, working], nameFor, T + 10 * MIN);
-    expect(rail?.text).toBe("달무리봇 · 설계 문서 읽는 중");
-    expect(rail?.extra).toBe(0);
-  });
-
-  it("루틴 박자를 알면 예상 확인 시각까지 「부르는 중」으로 남는다", () => {
-    const routineFor = () => ({ typicalMinutes: 15, expectedCheckAtMs: T + 14 * MIN });
-    const queued = turn();
-    expect(activityRail([queued], nameFor, T + 10 * MIN, { routineFor })?.text).toBe("달무리봇 · 부르는 중");
-    expect(activityRail([queued], nameFor, T + 14 * MIN, { routineFor })).toBeNull();
-  });
-
-  it("예상 확인 시각이 5분보다 빠르면 그 시각이 이긴다(기본 유예를 기다리지 않는다)", () => {
-    const routineFor = () => ({ typicalMinutes: 1, expectedCheckAtMs: T + 90 * SEC });
-    const queued = turn();
-    expect(activityRail([queued], nameFor, T + 90 * SEC - 1, { routineFor })?.text).toBe("달무리봇 · 부르는 중");
-    expect(activityRail([queued], nameFor, T + 90 * SEC, { routineFor })).toBeNull();
-    // 박자를 모르면 같은 시각에도 아직 「부르는 중」이다.
-    expect(activityRail([queued], nameFor, T + 90 * SEC)?.text).toBe("달무리봇 · 부르는 중");
+  it("3분 뒤에도 레일을 유지하고 여럿이면 다시 부를 수 있는 쪽을 먼저 보여 준다", () => {
+    const queued = turn({ agentMemberId: B });
+    const rail = activityRail([queued, turn(RUNNING)], nameFor, T + UNCOLLECTED_AFTER_MS);
+    expect(rail?.lead.word).toBe("아직 못 봤어요");
+    expect(rail?.extra).toBe(1);
   });
 
   it("사람이 부르지 않은 시스템 작업(환영)은 몇 시간이 지나도 레일에 남는다", () => {
@@ -325,7 +300,7 @@ describe("팝오버의 1분 단위 근거", () => {
       nameFor,
       T + 34 * MIN
     );
-    expect(stale?.lead.detail).toBe("가져간 뒤 34분째 소식이 없어요");
+    expect(stale).toBeNull();
     const received = activityRail([turn()], nameFor, T + 90 * SEC);
     expect(received?.lead.detail).toBe("1분째 기다려요");
   });
@@ -354,7 +329,6 @@ describe("초 단위 숫자가 없다", () => {
       for (const dt of offsets) {
         const rail = activityRail([turn(extra)], nameFor, T + dt, {
           // 유예를 크게 줘서 부르는 중 상태가 시험 내내 레일에 남게 한다.
-          graceMs: 24 * HOUR,
         });
         if (rail === null) continue;
         railsSeen += 1;
@@ -379,7 +353,7 @@ describe("초 단위 숫자가 없다", () => {
 
 describe("비서의 자리", () => {
   const rail = (signal: AgentWorkingSignal, elapsed: number) =>
-    activityRail([signal], () => ({ name: "뮤즈" }), T + elapsed, { assistantFor: () => true })!;
+    activityRail([signal], () => ({ name: "뮤즈" }), T + elapsed)!;
   it("3분 경계에서 안내를 바꾸고 5분 뒤에도 줄을 지킨다", () => {
     expect(rail(turn(), 3 * MIN - 1).text).toBe("뮤즈 · 부르는 중");
     expect(rail(turn(), 3 * MIN).text).toBe("뮤즈가 아직 못 봤어요");

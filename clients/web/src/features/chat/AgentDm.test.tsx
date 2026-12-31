@@ -9,7 +9,9 @@ import { useRef } from "react";
 import type { Message } from "@momo/core/lib/api";
 import type { ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import { workItemQueryKeys } from "@momo/core/features/workItems/api";
-import { turnsAheadWord } from "@momo/core/features/agents/runPhase";
+import { ComposerActivityRail } from "@/features/agents/ActivityRail";
+import { DmHeadNote } from "./ChannelHead";
+import { signalFromProgress } from "@momo/core/features/agents/runPhase";
 import { resetOurRuns } from "@momo/core/features/agents/ourRuns";
 import { agentLivenessQueryKey } from "@/features/agents/useAgentLiveness";
 import { clearAgentWorking, markAgentWorking } from "@/features/agents/agentWorkingSignal";
@@ -100,7 +102,7 @@ const ask = (message = card, id = ASK) => ({
   approvalId: id, agentMemberId: HELPER, channelId: DM, mine: true, runId: RUN, messageId: message.id, question: message.body,
 }) as ChannelAsk;
 let width: number;
-type Options = { occupied?: boolean; account?: string; live?: boolean; up?: boolean; external?: boolean; replied?: boolean; asked?: boolean };
+type Options = { compare?: boolean; occupied?: boolean; account?: string; live?: boolean; up?: boolean; external?: boolean; replied?: boolean; asked?: boolean };
 function Place({ account = ME, occupied = false, live = true, up = false, external, replied, asked }: Options) {
   const region = useRef<HTMLDivElement>(null);
   const side = useAgentDmSide(region, account, occupied);
@@ -114,7 +116,7 @@ async function mount(options: Options = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchInterval: false } } });
   client.setQueryData(["channels", WS], [{ id: DM, workspaceId: WS, kind: "dm", muted: false, memberIds: [ME, HELPER] }] as Channel[]);
   client.setQueryData(["roster", WS], roster);
-  client.setQueryData(agentLivenessQueryKey(WS, HELPER), { state: "online" });
+  client.setQueryData(agentLivenessQueryKey(WS, HELPER), { agentMemberId: HELPER, state: "unresponsive" });
   const items = ["planned", "inProgress", "done", "planned", "planned"].map((status, i) => ({
     id: String(i), number: i + 1, title: "본문 " + i, doerMemberId: i === 3 ? ME : HELPER, proposal: i === 4, status,
   }));
@@ -122,7 +124,11 @@ async function mount(options: Options = {}) {
   const session = { session: { member: { id: ME, workspaceId: WS, kind: "human" } }, workspaceId: WS, realtime: null, connStatus: "connected" } as unknown as SessionContextValue;
   const tree = (opt: Options) => <LocaleProvider locale={ko}><QueryClientProvider client={client}>
     <MemoryRouter><SessionProvider value={session}>
-      <AgentWorkingRail /><Place {...opt} />
+      {!opt.compare && <AgentWorkingRail />}<Place {...opt} />
+      {opt.compare && <>
+        <header><DmHeadNote member={roster[1]!} channelId={DM} mayAct /></header>
+        <ComposerActivityRail channelId={DM} directory={directory} reserved live />
+      </>}
     </SessionProvider></MemoryRouter>
   </QueryClientProvider></LocaleProvider>;
   const view = render(tree(options));
@@ -161,12 +167,46 @@ describe("에이전트 한 명과의 대화", () => {
     fireEvent.click(screen.getByLabelText("옆 자리 펼치기"));
     expect(find("aside")).toBeTruthy();
   });
+  it("한 화면의 세 자리에서 같은 비서를 같은 말로 표시한다 #8092", async () => {
+    const same = (label: string | null) => {
+      expect(find("header [data-testid=agent-liveness]")?.textContent ?? null).toBe(label);
+      expect(word() ?? null).toBe(label);
+      const rail = find("[data-testid=composer-working-text]")?.textContent;
+      if (label) expect(rail).toContain(label);
+      else expect(rail).toBeUndefined();
+    };
+    const publish = (progress: AgentRunProgress) => act(() => {
+      const signal = signalFromProgress(progress);
+      if (signal) markAgentWorking(signal);
+      else clearAgentWorking(DM, HELPER);
+    });
+    await mount({ compare: true });
+    same(null);
+    publish(run("queued", {startedAtMs: undefined}));
+    same("부르는 중");
+    await pass(179_000);
+    same("부르는 중");
+    await pass(1_000);
+    same("아직 못 봤어요");
+    for (const selector of ["header [data-testid=agent-liveness]", ".dm-word", "[data-testid=composer-working-text]"]) {
+      expect(find(selector)?.className).toContain("bg-muted-soft");
+      expect(find(selector + " [aria-hidden]")?.className).toContain("border-current");
+    }
+    publish(run("queued", {turnsAhead: 2}));
+    same("앞의 일을 하는 중");
+    publish(run("claimed", {claimedAtMs: Date.now()}));
+    same("일하는 중");
+    publish(run("running", {latestStage: STAGE}));
+    same("일하는 중");
+    publish(run("succeeded", {finishedAtMs: Date.now()}));
+    same(null);
+  });
   it("부탁한 뒤와 앞에 남은 건수를 구별한다", async () => {
     runs = [run("queued", { startedAtMs: undefined })];
     await mount();
-    expect(word()).toContain("받았어요");
+    expect(word()).toBe("부르는 중");
     await read([run("queued", { turnsAhead: 3, startedAtMs: undefined })]);
-    expect(word()).toContain(turnsAheadWord({ phase: "queued", turnsAhead: 3 }, say));
+    expect(word()).toBe("앞의 일을 하는 중");
   });
   it("일하는 알약을 누르면 실제 단계와 부탁, 그만하기가 펼쳐진다", async () => {
     runs = [run("running", { latestStage: STAGE, startedAtMs: T0 - 2 * MIN })];
@@ -239,8 +279,8 @@ describe("에이전트 한 명과의 대화", () => {
   it("오래 받지 않은 일은 일하는 중으로 그리지 않는다", async () => {
     runs = [run("queued", { startedAtMs: undefined, createdAtMs: T0 - 6 * MIN })];
     await mount();
-    expect(word()).toBe(say("timeline.workLog.quiet"));
-    expect(find(".dm-group")).toBeNull();
+    expect(word()).toBe("아직 못 봤어요");
+    expect(find(".dm-trail")).toBeNull();
   });
   it("한 창에 한 그림만 움직이고 배경이나 동작 줄이기에서는 멈춘다", () => {
     const focused = vi.spyOn(document, "hasFocus");

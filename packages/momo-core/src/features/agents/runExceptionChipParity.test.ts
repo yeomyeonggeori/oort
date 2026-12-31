@@ -231,23 +231,12 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     expect(uncollected).toBeGreaterThan(20);
   });
 
-  it("5. 레일은 그 run을 정확히 「아직 받지 않았어요」가 되는 시각에 뺀다", () => {
-    let dropped = 0;
-    let kept = 0;
-    for (const { where, run: r, now, routine } of rows) {
+  it("5. 대화에서는 3분에 말이 바뀌고 기존 예외 마감 뒤에도 줄이 남는다", () => {
+    for (const { where, run: r, now } of rows) {
       if (r.phase !== "queued" || r.endReason !== undefined) continue;
-      const signal = signalFromProgress(r);
-      expect(signal, where).not.toBeNull();
-      const rail = activityRail([signal!], nameFor, now, {
-        ...(routine !== undefined ? { routineFor: () => routine } : {}),
-      });
-      const uncollected = isUncollected(serverFactsOf(r), now, routine);
-      expect(rail === null, where).toBe(uncollected);
-      if (uncollected) dropped += 1;
-      else kept += 1;
+      const rail = activityRail([signalFromProgress(r)!], nameFor, now);
+      expect(rail?.lead.word, where).toBe(now - r.createdAtMs >= 180_000 ? "아직 못 봤어요" : "부르는 중");
     }
-    expect(dropped).toBeGreaterThan(5);
-    expect(kept).toBeGreaterThan(5);
   });
 
   it("6. 깨우는 신호가 닿지 않은 줄의 칩은 아직 진행 낱말이다 — 경보 낱말은 유예를 넘고서야 선다", () => {

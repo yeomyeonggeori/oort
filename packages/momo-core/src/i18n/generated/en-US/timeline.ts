@@ -1082,6 +1082,12 @@ export const catalog: MessageCatalog = {
       "value": " items"
     }
   ],
+  "timeline.agentRail.earlier": [
+    {
+      "type": 0,
+      "value": "Working on an earlier task"
+    }
+  ],
   "timeline.agentRail.made": [
     {
       "type": 0,
@@ -1092,6 +1098,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Organizing"
+    }
+  ],
+  "timeline.agentRail.notSeen": [
+    {
+      "type": 0,
+      "value": "Not seen yet"
     }
   ],
   "timeline.agentRail.open": [
@@ -4112,12 +4124,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Only you can call it."
-    }
-  ],
-  "timeline.emptyChannel.dmDetailPair": [
-    {
-      "type": 0,
-      "value": "Only the two of you can see this conversation."
     }
   ],
   "timeline.emptyChannel.dmHeadline": [

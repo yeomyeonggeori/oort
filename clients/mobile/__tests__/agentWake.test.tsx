@@ -68,23 +68,18 @@ afterEach(() => {
 });
 
 describe('생존 라벨이 서는 자리', () => {
-  it.each([
-    ['ready', '깨어 있으면 바로', '조금 전까지 신호를 보고 있었어요. 부르면 알아채요'],
-    ['quiet', '조용함', '지금은 신호를 보지 않아요. 부름은 하루 동안 남아요'],
-    ['ended', '연결 끊김', '다시 데려와야 부를 수 있어요'],
-  ])('%s: 서버의 말이 서고, 낭독은 펼친 글까지 말한다. 본 때와 「응답 없음」은 없다', async (state, text, meaning) => {
-    mockFetchLiveness.mockResolvedValue(wire({state}));
+  it.each(['ready', 'quiet', undefined])('%s 신호만으로는 아무 말도 하지 않는다', async state => {
+    mockFetchLiveness.mockResolvedValue(state ? wire({state}) : wire());
     render(<AgentLivenessLabel agentId={AGENT} />, {wrapper});
-    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent(text);
-    const label = screen.getByTestId('agent-liveness').props.accessibilityLabel;
-    expect(label).toBe(`${text}. ${meaning}`);
-    expect(JSON.stringify(screen.toJSON())).not.toMatch(/응답 없음|분 전|시간/);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByTestId('agent-liveness')).toBeNull();
   });
 
-  it('옛 서버의 답이면 지금 라벨 그대로다', async () => {
-    mockFetchLiveness.mockResolvedValue(wire());
+  it('끝난 자격만 연결 안 됨으로 읽는다', async () => {
+    mockFetchLiveness.mockResolvedValue(wire({state: 'ended'}));
     render(<AgentLivenessLabel agentId={AGENT} />, {wrapper});
-    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent('응답 없음 2시간');
+    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent('연결 안 됨');
+    expect(screen.getByTestId('agent-liveness').props.accessibilityLabel).toBe('연결 안 됨');
   });
 
   it('비서의 상태만 바뀌어도 여럿을 읽는 훅이 새 답을 돌려준다', async () => {

@@ -113,7 +113,7 @@ describe("서버의 답을 읽는다", () => {
 
 describe("「앞에 N건」", () => {
   it("수가 있으면 입력칸 위의 줄 · 칩 · 사이드바가 같은 수를 말한다", () => {
-    expect(railOf(mine())?.text).toBe("코메토 · 앞에 2건");
+    expect(railOf(mine())?.text).toBe("코메토 · 앞의 일을 하는 중");
     expect(chipOf(mine())).toMatchObject({ kind: "received", word: "앞에 2건" });
     expect(agentTurnBadgeCopy([signal(mine())], nameFor, ko)?.text).toBe("앞에 2건");
     // 일하는 중이 아니다: 점이 돌지 않는다.
@@ -121,7 +121,7 @@ describe("「앞에 N건」", () => {
   });
 
   it("읽어 주는 말도 그 수다: 「아직 가져가지 않았어요」라고 하지 않는다", () => {
-    expect(railOf(mine())?.label).toBe("코메토: 앞에 2건");
+    expect(railOf(mine())?.label).toBe("코메토 · 앞의 일을 하는 중");
     expect(chipOf(mine())?.label).toBe("코메토: 앞에 2건");
   });
 
@@ -135,14 +135,14 @@ describe("「앞에 N건」", () => {
   it("바깥 에이전트의 순번은 전과 같다", () => {
     expect(queuedAhead(serverFactsOf(hosted()))).toBe(2);
     expect(runPhaseLabel(serverFactsOf(hosted()), ko)).toBe("앞에 2건");
-    expect(railOf(hosted())?.text).toBe("그록봇 · 부르는 중");
+    expect(railOf(hosted())?.text).toBe("그록봇 · 앞의 일을 하는 중");
     expect(chipOf(hosted())?.word).toBe("부르는 중");
   });
 
   it("같은 방에서 동료의 일이 함께 기다려도 내 수를 말한다", () => {
     const before = theirs({ id: "0199aa11-2222-7000-8000-0000000000d2" });
     for (const order of [[mine(), before], [before, mine()]]) {
-      expect(railOf(...order)?.text).toBe("코메토 · 앞에 2건");
+      expect(railOf(...order)?.text).toBe("코메토 · 앞의 일을 하는 중");
     }
     // 내 일이 둘이면 먼저 시작할 쪽이다.
     const later = mine({ id: "0199aa11-2222-7000-8000-0000000000d3", turnsAhead: 5 });
@@ -151,7 +151,7 @@ describe("「앞에 N건」", () => {
 
   it("같은 방에서 다른 일을 하는 중이면 하는 일을 말한다", () => {
     const working = mine({ id: "0199aa11-2222-7000-8000-0000000000d4", phase: "running", status: "running", startedAtMs: NOW - MIN, turnsAhead: undefined });
-    expect(railOf(mine(), working)?.text).toBe("코메토 · 작업 중");
+    expect(railOf(mine(), working)?.text).toBe("코메토 · 일하는 중");
   });
 });
 

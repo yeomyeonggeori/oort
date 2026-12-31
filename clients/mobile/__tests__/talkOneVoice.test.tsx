@@ -242,7 +242,7 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     await frame(talk, agent, 'running');
     await pass(400);
     expect(row(agent)).toBeNull();
-    expect(header().props.accessibilityLabel).toBe(`${name}, 사진 고르는 중`);
+    expect(header().props.accessibilityLabel).toBe(`${name}, 일하는 중`);
     expect(busyWords()).toEqual([]);
     expect(slots()).toEqual(['folded']);
     const slot = within(screen.getByTestId('typing-slot'));
@@ -261,7 +261,7 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     await openTalk(talk);
     await frame(talk, agent, 'running');
     await pass(400);
-    expect(header().props.accessibilityLabel).toBe(`${name}, 작업 중`);
+    expect(header().props.accessibilityLabel).toBe(`${name}, 일하는 중`);
     expect(busyWords()).toEqual([]);
     expect(slots()).toEqual(['folded']);
     const slot = screen.getByTestId('typing-slot');
@@ -298,7 +298,7 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     fireEvent.press(await screen.findByTestId(`sidebar-row-dm:${TALK}`));
     await screen.findByText('새해 상자에 넣을 사진 골라 주세요');
     await pass(400);
-    expect(header().props.accessibilityLabel).toBe('코메토, 작업 중');
+    expect(header().props.accessibilityLabel).toBe('코메토, 일하는 중');
     expect(dots()).toBeTruthy();
     expect(busyWords()).toEqual([]);
     expect(slots()).toEqual(['folded']);
@@ -325,14 +325,14 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     await pass(400);
   });
 
-  it('소식이 끊긴 일은 줄이 얼마나 조용한지를 말하고 점이 멎는다', async () => {
+  it('오래된 실행 신호만으로는 연결 상태를 단정하지 않고 점이 멎는다', async () => {
     world.runs = [work(TALK2, HERMES)];
     await openTalk(TALK2);
     await frame(TALK2, HERMES, 'running');
     await read([work(TALK2, HERMES)]);
     expect(dots()).toBeTruthy();
     await read([work(TALK2, HERMES, {leaseState: 'stale', lastEventAtMs: Date.now() - 4.5 * 60_000})]);
-    expect(header().props.accessibilityLabel).toBe('Hermes, 4분째 소식 없음');
+    expect(header().props.accessibilityLabel).toBe('Hermes');
     expect(dots()).toBeNull();
   });
 
@@ -347,7 +347,7 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
     expect(busyWords()).toEqual(['작업 중', '코메토 · 생각 중 · 사진 고르는 중']);
     await act(async () => socket().connect());
     await pass(400);
-    expect(header().props.accessibilityLabel).toBe('코메토, 사진 고르는 중');
+    expect(header().props.accessibilityLabel).toBe('코메토, 일하는 중');
     expect(dots()).toBeTruthy();
     // 국면은 그대로다: 끊겼다 붙었다고 같은 말을 또 읽지 않는다.
     expect(heard.mock.calls).toEqual([]);
@@ -371,25 +371,25 @@ describe('그대로 말하는 것', () => {
     await pass(400);
     expect(screen.queryByTestId('request-waiting-line', HIDDEN)).toBeNull();
     expect(slots()).toEqual(['folded', 'folded']);
-    expect(header().props.accessibilityLabel).toBe('코메토, 작업 중');
+    expect(header().props.accessibilityLabel).toBe('코메토, 일하는 중');
     expect(dots()).toBeTruthy();
     expect(busyWords()).toEqual([]);
   });
 
-  it('1:1에서 「앞에 N건」은 올려 읽을 때도 알약이 말하고 입력창 위는 비어 있다', async () => {
+  it('1:1의 알약이 순서를 말할 때는 글 아래와 입력창 위에서 되풀이하지 않는다', async () => {
     world.rows.push(said(TALK, 2, ME, '표지도 골라 주세요'));
     world.runs = [waiting(TALK, COMETTO, {ours: 'mine'})];
     await openTalk(TALK);
     await frame(TALK, COMETTO, 'queued', NEXT_RUN);
     await pass(400);
-    expect(screen.getByTestId('request-waiting-line').props.accessibilityLabel).toBe('코메토 · 앞에 1건');
+    expect(screen.queryByTestId('request-waiting-line')).toBeNull();
     const rail = () => [
       screen.queryByTestId('composer-working') !== null,
       screen.queryByTestId('rail-fade') !== null,
       screen.queryByTestId('composer-rail') !== null,
     ];
     expect(rail()).toEqual([false, false, false]);
-    expect(screen.getByTestId('conversation-info-button').props.accessibilityLabel).toBe('코메토, 앞에 1건');
+    expect(screen.getByTestId('conversation-info-button').props.accessibilityLabel).toBe('코메토, 앞의 일을 하는 중');
     mockLineTop = 1_000;
     await scrollTo(700);
     expect(rail()).toEqual([false, false, false]);
@@ -668,7 +668,7 @@ describe('승인이 필요해진 순간', () => {
     await pass(2_000);
     await arrive(card(TALK));
     await pass(1_000);
-    expect([dots() !== null, header().props.accessibilityLabel]).toEqual([true, '코메토, 사진 고르는 중']);
+    expect([dots() !== null, header().props.accessibilityLabel]).toEqual([true, '코메토, 일하는 중']);
   });
 
   it('여기서 승인하면 목록을 다시 읽지 못해도 「승인 필요」가 바로 걷힌다', async () => {
@@ -727,7 +727,7 @@ describe('승인이 필요해진 순간', () => {
     await openTalk(TALK);
     await frame(TALK, COMETTO, 'running');
     await pass(400);
-    expect([dots() !== null, header().props.accessibilityLabel]).toEqual([true, '코메토, 사진 고르는 중']);
+    expect([dots() !== null, header().props.accessibilityLabel]).toEqual([true, '코메토, 일하는 중']);
   });
 });
 
@@ -764,7 +764,7 @@ describe('끝나는 순간', () => {
     await frame(TALK, COMETTO, 'succeeded');
     await read([work(TALK, COMETTO, {status: 'succeeded', phase: 'succeeded', leaseState: 'none', finishedAtMs: Date.now()})]);
     await pass(5_000);
-    expect(heard.mock.calls.map(([words]) => words)).toEqual(['코메토, 받았어요', '코메토, 작업 중', '코메토 · 끝']);
+    expect(heard.mock.calls.map(([words]) => words)).toEqual(['코메토, 부르는 중', '코메토, 일하는 중', '코메토 · 끝']);
   });
 
   it('종료 신호를 놓쳐도 다시 읽은 성공 직후 온 답은 같은 점 셋 자리에 선다', async () => {

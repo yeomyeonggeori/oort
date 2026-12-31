@@ -143,16 +143,16 @@ describe('입력창 레일 칸 (#4620 A)', () => {
 });
 
 describe('입력창 레일 글 (#4620 A)', () => {
-  it('한 에이전트: 「이름 · 단계」 한 줄이고(단계를 알면 「작업 중」을 되풀이하지 않는다, #8126) 초 단위·분 단위 숫자가 없다', () => {
+  it('한 에이전트: 「이름 · 상태」 한 줄이고 초 단위·분 단위 숫자가 없다', () => {
     const first = render(slot(railOf([working()])));
     const text = screen.getByTestId('composer-working-text');
-    expect(text).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
+    expect(text).toHaveTextContent('달무리봇 · 일하는 중');
     expect(text.props.numberOfLines).toBe(1);
     expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/\d/);
     // 경과(「5초째」)는 줄에 없다: 같은 run이 한참 뒤에도 같은 글이다.
     first.unmount();
     render(slot(railOf([working()], NOW + 42 * 60_000)));
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 일하는 중');
   });
 
   it('여럿은 「이름 +N」으로 합치고, 이끄는 쪽이 사람을 기다리면(승인) 그 낱말을 남긴다(색에만 기대지 않는다)', () => {
@@ -265,10 +265,10 @@ describe('초 단위 갱신이 없다 (#4620 A, #4613의 뿌리)', () => {
     });
     expect(spy).not.toHaveBeenCalled();
     expect(commits).toBe(first);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 일하는 중');
   });
 
-  it('시간이 사실을 바꾸는 순간은 마감에 **한 번**만 불린다 — 만료(마지막 활동 + 90초 + 1ms)와 유예(5분)', () => {
+  it('시간이 사실을 바꾸는 순간은 마감에 **한 번**만 불린다 — 만료(마지막 활동 + 90초 + 1ms)와 유예(3분)', () => {
     const live = working({server: undefined, lastActivityAtMs: NOW});
     const untaken = working({
       memberId: MORAE,
@@ -277,7 +277,7 @@ describe('초 단위 갱신이 없다 (#4620 A, #4613의 뿌리)', () => {
       server: {phase: 'queued', leaseState: 'none', queuedAtMs: NOW, queuePosition: 1, aheadTotal: 0},
     });
     expect(nextRailDeadlineMs([live], NOW)).toBe(NOW + IDLE_CUTOFF_MS + 1);
-    expect(nextRailDeadlineMs([untaken], NOW)).toBe(NOW + 5 * 60_000);
+    expect(nextRailDeadlineMs([untaken], NOW)).toBe(NOW + 3 * 60_000);
     expect(nextRailDeadlineMs([live, untaken], NOW)).toBe(NOW + IDLE_CUTOFF_MS + 1);
     // 서버가 답한 일하는 턴은 우리 시계로 만료하지 않는다(ADR-0200 D1) — 마감이 없다.
     expect(nextRailDeadlineMs([working()], NOW)).toBeNull();
@@ -291,7 +291,7 @@ describe('초 단위 갱신이 없다 (#4620 A, #4613의 뿌리)', () => {
       nextRailDeadlineMs([working()], NOW, undefined, [{expiresAtMs: NOW - 1}, {expiresAtMs: NOW}, {}, {expiresAtMs: Number.NaN}]),
     ).toBeNull();
     // 이미 지난 마감은 다시 부르지 않는다(경계 포함).
-    expect(nextRailDeadlineMs([untaken], NOW + 5 * 60_000)).toBeNull();
+    expect(nextRailDeadlineMs([untaken], NOW + 3 * 60_000)).toBeNull();
     expect(nextRailDeadlineMs([live], NOW + IDLE_CUTOFF_MS + 1)).toBeNull();
     expect(nextRailDeadlineMs([live], NOW + IDLE_CUTOFF_MS)).toBe(NOW + IDLE_CUTOFF_MS + 1);
   });
@@ -399,7 +399,7 @@ describe('레일을 누르면 시트가 열린다 (#4620 A)', () => {
     expect(screen.queryByTestId('composer-working-sheet')).toBeNull();
     fireEvent.press(screen.getByTestId('composer-working'));
     expect(screen.getByTestId('composer-working-sheet')).toBeTruthy();
-    expect(screen.getByTestId(`composer-working-row-${DAL}`)).toHaveTextContent(/달무리봇.*작업 중 · 설계 문서 읽는 중/);
+    expect(screen.getByTestId(`composer-working-row-${DAL}`)).toHaveTextContent(/달무리봇.*일하는 중 · 설계 문서 읽는 중/);
     expect(screen.getByTestId(`composer-working-row-${MORAE}`)).toHaveTextContent(new RegExp(`모래시계봇.*${RAIL_WORD.approval}`));
     expect(screen.getByTestId(`turn-stop-${DAL}-arm`)).toBeTruthy();
     expect(screen.getByTestId(`turn-stop-${MORAE}-arm`)).toBeTruthy();

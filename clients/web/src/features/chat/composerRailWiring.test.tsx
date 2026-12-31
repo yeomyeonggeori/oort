@@ -228,7 +228,7 @@ describe("컴포저의 레일 칸", () => {
     await mount();
     act(() => markAgentWorking(openTurn()));
     await settle();
-    expect(byId("composer-working-text")?.textContent).toBe("달무리봇 · 설계 문서 읽는 중");
+    expect(byId("composer-working-text")?.textContent).toBe("달무리봇 · 일하는 중");
     expect(byId("composer-working")?.getAttribute("data-state")).toBe("active");
     // 줄의 글에는 초 단위 숫자가 없다.
     expect(byId("composer-working")?.textContent).not.toMatch(/\d+\s*초/);
@@ -240,9 +240,8 @@ describe("컴포저의 레일 칸", () => {
     expect(byId("composer-working")?.getAttribute("data-state")).toBe("idle");
   });
 
-  it("컴포저는 서버 생존 판정을 읽지 않는다 — 그것은 예외 줄이 유예를 넘긴 run에서만 읽는다", async () => {
+  it("오래된 부름도 한 줄에서 생존 판정과 함께 읽는다", async () => {
     await mount();
-    // 유예를 넘은 대기 run: 레일에서는 빠지고, 컴포저는 그 에이전트의 생존을 묻지 않는다.
     act(() =>
       markAgentWorking(
         openTurn({
@@ -258,8 +257,7 @@ describe("컴포저의 레일 칸", () => {
       )
     );
     await settle();
-    expect(byId("composer-working-text")).toBeNull();
-    expect(byId("composer-working")?.getAttribute("data-state")).toBe("idle");
-    expect(api.fetchAgentLiveness).not.toHaveBeenCalled();
+    expect(byId("composer-working-text")?.textContent).toContain("아직 못 봤어요");
+    expect(api.fetchAgentLiveness).toHaveBeenCalled();
   });
 });

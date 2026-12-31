@@ -25,11 +25,11 @@ import type { Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { subscribeAccountErased } from "@/lib/session";
 import { useGuardedInfiniteQuery } from "@/lib/useGuardedCachedQuery";
-import { railSaid } from "@momo/core/features/agents/activityRail";
+import { useAssistantStatus } from "@/features/agents/useAssistantStatus";
 import { requestCardTitle } from "@momo/core/features/agents/requestCard";
 import { onlyAskAfter } from "@momo/core/features/agents/onlyAskAfter";
-import { isOpenRunPhase, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
-import { isUncollected } from "@momo/core/features/agents/runWaiting";
+import { isOpenRunPhase, serverFactsOf } from "@momo/core/features/agents/runPhase";
+import { AssistantChip } from "@/features/agents/AgentLivenessLabel";
 import { turnStaleSentence } from "@momo/core/features/agents/turnCopy";
 import { runReportDurationText } from "@momo/core/features/agents/workReport";
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
@@ -129,8 +129,8 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
   const peerRuns = runs.filter(run => uuidEq(run.agentMemberId, peer.id) && uuidEq(run.channelId, channelId));
   const current = peerRuns.find(run => uuidEq(run.id, first?.runId ?? turn?.runId) && isOpenRunPhase(run.phase));
   const lead = rail?.lead;
-  const waiting = isUncollected(turn?.server, nowMs);
-  const active = waiting ? undefined : current;
+  const state = useAssistantStatus(peer.id, channelId);
+  const active = current;
   // 취소 영수증은 서버가 열린 일 목록에서 지운 뒤에도 한 번 읽을 수 있게 남긴다.
   const [receipt, setReceipt] = useState<typeof current>();
   const anchor = useRef<HTMLDivElement>(null);
@@ -151,7 +151,7 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
   const last = useRef<string>();
   const [doneId, finish] = useState<string>();
   // 짧은 대화는 진행 원장 대신 실행 신호와 실제 답 글만 온다. 시간이나 글 순서로 짝을 짓지 않는다.
-  const id = active?.id ?? (turn?.source === "run" && !waiting ? turn.runId : undefined);
+  const id = active?.id ?? (turn?.source === "run" ? turn.runId : undefined);
   const reply = !id ? replyTo(last.current ?? doneId, messages, peer.id) : undefined;
   useEffect(() => {
     if (!live || id) {
@@ -176,11 +176,7 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
   const busy = !!lead?.active && live && !quiet && !mine.length;
   const status = !live && (turn || mine.length) ? turnStaleSentence(t)
     : mine.length ? t("chat.agentDm.confirm")
-    : waiting ? t("timeline.workLog.quiet")
-    : quiet ?? (railNote && "wait" in railNote ? railNote.wait
-      : lead?.phase === "received" ? turnsAheadWord(lead.server, t) ?? t("chat.agentDm.received")
-      : lead ? side.open ? lead.word : railSaid(lead)
-      : done ? t("chat.agentDm.done") : "");
+    : state?.label ?? "";
   const shown = active ?? receipt;
   const doing = shown ? <AgentDmWork key={shown.id} run={shown} stopped={receipt?.id === shown.id} onStopped={() => setReceipt(shown)} peer={peer} messages={messages}
     directory={directory} now={nowMs} live={live} compact={!side.open} />
@@ -189,7 +185,7 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
     ? <DmCometto side={side.open} settle={!readingUp && !side.occupied} state={!live ? "still" : mine.length ? "ask" : busy ? "work" : done ? "done" : status ? "wait" : "rest"} />
     : <MemberAvatar member={peer} size={side.open ? "xl" : "pair"} className={side.open ? "dm-side-face" : undefined} />;
   const tone = mine.length ? "ask" : done ? "done" : busy ? "work" : undefined;
-  const word = status && <span className="dm-word min-w-0 truncate text-ink-muted" data-tone={tone} title={status}>{status}</span>;
+  const word = state && live && !mine.length ? <AssistantChip status={state} className="dm-word" /> : status && <span className="dm-word min-w-0 truncate text-ink-muted" data-tone={tone} title={status}>{status}</span>;
   const approvalId = first?.approvalId;
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

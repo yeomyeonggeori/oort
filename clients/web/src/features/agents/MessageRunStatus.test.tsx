@@ -126,6 +126,7 @@ let host: HTMLElement | null = null;
 function mount(
   runs: AgentRunProgress[],
   options: {
+    alone?: boolean;
     createdAtMs?: number;
     openProfile?: ((id: string) => void) | null;
     /** 화면을 보는 사람(기본: 요청자 본인). */
@@ -156,6 +157,7 @@ function mount(
               OpenAgentProfileContext.Provider,
               { value: options.openProfile ?? null },
               createElement(MessageRunStatus, {
+                alone: options.alone,
                 messageId: MSG,
                 channelId: CH,
                 createdAtMs: options.createdAtMs ?? Date.now() - 60 * MIN,
@@ -209,6 +211,11 @@ afterEach(() => {
 });
 
 describe("예외 줄이 서는 때", () => {
+  it("1:1에서 오래된 일반 에이전트의 요청도 입력창 줄에만 남긴다 #8126", () => {
+    mount([run(Date.now())], { alone: true, openProfile: () => undefined });
+    expect(lines()).toHaveLength(0);
+  });
+
   it("run이 없으면 아무것도 그리지 않는다(옛 서버·에이전트를 부르지 않은 메시지)", async () => {
     mount([]);
     await settle();

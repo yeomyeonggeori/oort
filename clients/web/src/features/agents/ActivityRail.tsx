@@ -3,10 +3,9 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { uuidEq, type AgentRunProgress } from "@momo/core/lib/api";
 import { leadAsk, type ChannelAsk } from "@momo/core/features/approvals/channelAsks";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
-import { comettoSpoken } from "@momo/core/features/cometto/spoken";
 import { approvalWaitingLine, requestBundleState, runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
-import { activityRail, railPhaseOf, railWord, type ActivityRail } from "@momo/core/features/agents/activityRail";
-import { isOpenRunPhase, requestWord, runPhaseLabel, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
+import { activityRail, type ActivityRail } from "@momo/core/features/agents/activityRail";
+import { isOpenRunPhase, requestWord, runPhaseLabel, serverFactsOf } from "@momo/core/features/agents/runPhase";
 import { IDLE_CUTOFF_MS } from "@momo/core/features/agents/workingSignal";
 import {
   TEAM_AI_DELEGATION_WAIT_COPY,
@@ -23,7 +22,7 @@ import { Button } from "@/design/ui/button";
 import { railAssistantBrand } from "@momo/core/features/workspace/avatar";
 import { RailAgentsPopover } from "./RailAgentsPopover";
 import { AssistantSpot } from "./AssistantSpot";
-import { useAgentLiveness } from "./useAgentLiveness";
+import { useAgentLiveness, useAgentLivenessLookup } from "./useAgentLiveness";
 import { WakeAgentButton } from "./WakeAgentButton";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { decisionNote } from "@/features/inbox/approvalsPanel";
@@ -177,14 +176,14 @@ function RailLine({
   const staleSentence = turnStaleSentence(formatMessage);
   const quiet = note !== null && "quiet" in note ? note.quiet : null;
   const wait = note !== null && "wait" in note ? note : null;
-  const tail = quiet === null ? rail.text.slice(rail.leadLabel.length) : ` · ${quiet}`;
+  const tail = rail.text.slice(rail.leadLabel.length);
   // 연결이 끊긴 레일은 얼굴·점을 걷고 이름을 에이전트색에서 내린다: 지금 아무도 일하는 중이 아니라는
   // 것이 확인된 것이 아니고, 기억하던 주장을 확인된 것처럼 그리지 않는다(SKILL §5 offline).
   const { lead } = rail;
-  const spoken = rail.extra === 0 && lead.active && lead.memberId === cometto && lead.stage ? comettoSpoken(formatMessage, rail.leadLabel, lead.stage) : rail.label;
+  const spoken = rail.label;
   const more = quiet ?? wait?.wait;
   /** 줄임표에 잘려도 읽히는 전문. */
-  const whole = live ? `${quiet === null ? rail.text : rail.leadLabel + tail}${wait === null ? "" : ` · ${wait.wait}`}` : `${rail.text} ${staleSentence}`;
+  const whole = live ? `${rail.text}${wait === null ? "" : ` · ${wait.wait}`}` : `${rail.text} ${staleSentence}`;
   const accessibleName = !live ? `${rail.label} ${staleSentence}` : more === undefined ? spoken : `${spoken} · ${more}`;
   return (
     <RailAgentsPopover rail={rail} live={live}>
@@ -213,12 +212,16 @@ function RailLine({
             // 전문 190이 든다), 그 아래(390·720의 약 340에서 남는 약 80)이면 이름만(`@max-lg:hidden`이 낱말·단계를 통째로 접는다),
             // 20rem(320) 아래(폰 폭 320~367)이면 이름도 접는다(`@max-xs:hidden`: 남는 자리가 320에서 10px·367에서 57px라 이름이 한 글자도 안 들거나 겨우 든다). 「작…」 같은 조각은
             // 어느 단계에서도 서지 않는다. 접힌 글은 `aria-label`·`title`·팝오버에 그대로 있다.
-            className={cn("min-w-0 truncate", !live && "flex-1 @max-xs:hidden")}
+            className={cn("min-w-0 truncate", !live && "flex-1 @max-xs:hidden",
+              live && lead.unseen && "rounded-full bg-muted-soft px-2 text-ink",
+              live && lead.status?.kind === "disconnected" && "rounded-full bg-danger-soft px-2 text-danger")}
             data-testid="composer-working-text"
           >
-            {live && lead.unseen ? rail.text : (
+            {live && lead.unseen ? (
+              <><span aria-hidden="true" className="mr-1 inline-block size-2 rounded-full border border-current" />{rail.text}</>
+            ) : (
               <>
-                <span className={live ? "text-agent" : undefined}>{rail.leadLabel}</span>
+                <span className={live && lead.status?.kind !== "disconnected" ? "text-agent" : undefined}>{rail.leadLabel}</span>
                 {live ? tail : <span className="@max-lg:hidden" data-testid="composer-working-tail">{tail}</span>}
               </>
             )}
@@ -385,11 +388,10 @@ function useProgressSaid(
   turn: AgentWorkingSignal | undefined,
   run: AgentRunProgress | undefined,
   nameOf: (memberId: string) => string,
-  directory: Directory
+  word: string
 ): string {
   const formatMessage = useFormatMessage();
   const aloud = useSpokenThoughtRuns();
-  const begun = useRef<{ runId: string; text: string } | null>(null);
   const runId = turn?.runId ?? run?.id;
   if (runId === undefined || aloud.has(runId.toLowerCase())) return "";
   if (turn === undefined) {
@@ -398,26 +400,7 @@ function useProgressSaid(
     const word = run.phase === "timed_out" ? runPhaseLabel(facts, formatMessage) : requestWord(requestBundleState({ ...runBundleSnapshot(run), run }), formatMessage);
     return `${nameOf(run.agentMemberId)} ${word}`;
   }
-  const name = nameOf(turn.memberId);
-  if (railAssistantBrand(memberFor(directory, turn.memberId))) {
-    if (begun.current?.runId === runId) return begun.current.text;
-    const phase = railPhaseOf(turn, null);
-    const word = turnsAheadWord(turn.server, formatMessage) ??
-      ((phase === "claimed" && turn.server?.leaseState !== "stale") || phase === "working"
-        ? formatMessage("timeline.agentRail.working")
-        : railWord(phase, formatMessage));
-    begun.current = { runId, text: `${name} · ${word}` };
-    return begun.current.text;
-  }
-  if (begun.current?.runId === runId && turn.state === "working") return begun.current.text;
-  const stage = turn.headlines[0]?.trim();
-  if (turn.state === "working" && stage && wearsCometto(memberFor(directory, turn.memberId))) {
-    begun.current = { runId, text: comettoSpoken(formatMessage, name, stage) };
-    return begun.current.text;
-  }
-  const ahead = turnsAheadWord(turn.server, formatMessage);
-  if (ahead !== null) return `${name} · ${ahead}`;
-  return `${name} ${turn.state === "awaiting_approval" ? formatMessage("sidebar.now.stepWaiting") : requestWord("thinking", formatMessage)}`;
+  return word ? nameOf(turn.memberId) + " · " + word : "";
 }
 
 /** 옆 자리 · 이름 알약 · 입력창 줄이 같은 원장과 낭독 순서를 쓴다. 단둘일 때는 보이는 승인도 상태와 이동 경로로 남긴다. */
@@ -458,6 +441,7 @@ export function useChannelActivity(channelId: string, directory: Directory, live
     const approvalId = run === undefined ? undefined : run.approvalId ?? runBundleSnapshot(run)?.approvalId;
     return inView(approvalId) || asks.some((ask) => uuidEq(ask.runId, turn.runId) && inView(ask.approvalId));
   };
+  const livenessFor = useAgentLivenessLookup(turns.filter(turn => turn.state !== "awaiting_approval").map(turn => turn.memberId));
   const rail = activityRail(
     turns.filter((turn) => {
       const runId = turn.runId?.toLowerCase();
@@ -467,7 +451,7 @@ export function useChannelActivity(channelId: string, directory: Directory, live
     nowMs,
     {
       formatMessage,
-      assistantFor: (id) => railAssistantBrand(memberFor(directory, id)) !== null,
+      livenessFor,
       // 답하는 자리는 묻는 줄 하나다: 레일 줄과 목록은 누구를 기다리는지만 말한다.
       approvalWordFor: (memberId) => {
         const theirs = asks.filter((ask) => uuidEq(ask.agentMemberId, memberId));
@@ -488,7 +472,7 @@ export function useChannelActivity(channelId: string, directory: Directory, live
   const spokenTurns = alone ? turns : turns.filter(turn => railAssistantBrand(memberFor(directory, turn.memberId)));
   const saidId = useSaidRun(channelId, spokenTurns);
   const saidTurn = spokenTurns.find(turn => uuidEq(turn.runId, saidId)) ?? spokenTurns.find(turn => turn.runId === undefined);
-  const progressSaid = useProgressSaid(saidTurn, runOf(saidId), nameOf, directory);
+  const progressSaid = useProgressSaid(saidTurn, runOf(saidId), nameOf, rail?.agents.find(agent => uuidEq(agent.memberId, saidTurn?.memberId))?.word ?? "");
 
   const railNote = alone && live && rail !== null ? railNoteOf(rail, runOf(rail.lead.runId), nowMs, formatMessage) : null;
   return { rail, railNote, runs, turns, nowMs, inView, asks, nameOf, progressSaid, resident, residentTurn, lastRun };

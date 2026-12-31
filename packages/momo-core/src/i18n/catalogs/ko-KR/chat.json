@@ -214,6 +214,7 @@
   "chat.format.buttonLabel": "서식",
   "chat.composer.insertMention": "멘션 넣기",
   "chat.composer.insertEmoticon": "이모티콘 넣기",
+  "chat.composer.hostConnected": "일하는 곳 · 연결됨",
   "chat.composer.hostOffline": "일하는 곳 · 연결 안 됨",
   "chat.composer.sendMessage": "메시지 보내기",
   "chat.composer.sendWithEnter": "메시지 보내기 (Enter)",

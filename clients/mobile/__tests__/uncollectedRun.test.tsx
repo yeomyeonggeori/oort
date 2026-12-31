@@ -412,11 +412,10 @@ describe('입력창 레일 (#4620)', () => {
     );
   }
 
-  it('아무도 가져가지 않은 채 유예(5분)를 넘은 사람 요청은 레일에서 빠진다 — 그 말은 메시지 아래 예외 줄이 한다', () => {
+  it('3분 넘게 가져가지 않은 요청은 아직 못 봤다고 한다', () => {
     rail([signalOf({queuePosition: 1})]);
     // 줄도 빈 칸도 없다. 「아직 받지 않았어요」를 레일과 예외 줄이 다르게 말하는 순간이 없다.
-    expect(screen.queryByTestId('composer-rail')).toBeNull();
-    expect(screen.queryByTestId('composer-working')).toBeNull();
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/아직 못 봤어요/);
   });
 
   it('유예 안의 요청은 「부르는 중」이고 분 단위 근거는 시트에서만 선다', () => {

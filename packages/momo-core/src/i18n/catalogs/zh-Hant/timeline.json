@@ -7,6 +7,8 @@
   "timeline.approval.channelRosterUnread": "確認成員後即可選擇。",
   "timeline.approval.rosterUnread": "無法確認頻道成員。",
   "timeline.approval.channelsRefused": "所選頻道中有目前無法連線的頻道。請重新檢查清單。",
+  "timeline.agentRail.notSeen": "還沒看到",
+  "timeline.agentRail.earlier": "正在處理先前的工作",
   "timeline.agentRail.working": "正在工作",
   "timeline.agentRail.making": "正在整理",
   "timeline.agentRail.claimed": "已接手請求",

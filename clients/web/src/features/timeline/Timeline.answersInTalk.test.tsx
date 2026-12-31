@@ -148,8 +148,8 @@ describe("두 사람과 에이전트의 대화 (#8097)", () => {
   it("부름부터 답까지 장이 서지 않고, 매 순간 어느 한 자리는 이 일을 말한다. 답은 대화에 선다", async () => {
     const next = await open([ME, YUN, COM], [call]);
     const steps: [string, Message[], AgentRunProgress[], unknown[], ReturnType<typeof speaking>][] = [
-      ["앞의 일을 기다림", [call], [work("queued", { turnsAhead: 1 })], [], { rail: "코메토 · 앞에 1건", card: 0, under: [] }],
-      ["일하는 중", [call], [work("running")], [], { rail: "코메토 · 회의록 읽는 중", card: 0, under: [] }],
+      ["앞의 일을 기다림", [call], [work("queued", { turnsAhead: 1 })], [], { rail: "코메토 · 앞의 일을 하는 중", card: 0, under: [] }],
+      ["일하는 중", [call], [work("running")], [], { rail: "코메토 · 일하는 중", card: 0, under: [] }],
       ["승인을 기다림", [call, card()], [asking], [pending(card())], { rail: "초안을 올릴까요?", card: 1, under: [] }],
     ];
     for (const [name, list, now, asks, expected] of steps) {
@@ -178,7 +178,7 @@ describe("두 사람과 에이전트의 대화 (#8097)", () => {
     const theirs = say(1, YUN, "@코메토 회의록 정리해 줘");
     const next = await open([ME, YUN, COM], [theirs, chat]);
     await next([theirs, chat], [work("running")]);
-    expect(speaking()).toEqual({ rail: "코메토 · 회의록 읽는 중", card: 0, under: [] });
+    expect(speaking()).toEqual({ rail: "코메토 · 일하는 중", card: 0, under: [] });
     expect(rowOf(chat).querySelector('[data-testid^="request-thought"]')).toBeNull();
     noSheet();
   });
@@ -223,7 +223,7 @@ describe("에이전트가 둘 앉은 대화", () => {
     expect(screen.getByTestId("composer-working-text").textContent).toContain("+1");
     await next([call, hers], [work("running"), hermes("failed", { finishedAtMs: Date.now() })]);
     expect(aloud()).toBe("Hermes 실패");
-    expect(screen.getByTestId("composer-working-text").textContent).toBe("코메토 · 회의록 읽는 중");
+    expect(screen.getByTestId("composer-working-text").textContent).toBe("코메토 · 일하는 중");
     await next([call, hers], [work("succeeded", { finishedAtMs: Date.now() }), hermes("failed", { finishedAtMs: Date.now() })]);
     expect(aloud()).toBe("코메토 끝");
   });

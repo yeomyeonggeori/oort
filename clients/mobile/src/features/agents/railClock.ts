@@ -4,6 +4,7 @@ import {
   type ApprovalWait,
 } from '@momo/core/features/agents/workingSignal';
 import {
+  ASSISTANT_UNSEEN_MS,
   isUntakenHumanRun,
   uncollectedDeadlineMs,
 } from '@momo/core/features/agents/runWaiting';
@@ -39,7 +40,7 @@ import {CONV} from '../conversation/convDesign';
 export function nextRailDeadlineMs(
   turns: readonly AgentWorkingSignal[],
   nowMs: number,
-  graceMs?: number,
+  graceMs = ASSISTANT_UNSEEN_MS,
   waits: readonly Pick<ApprovalWait, 'expiresAtMs'>[] = [],
 ): number | null {
   let next: number | null = null;

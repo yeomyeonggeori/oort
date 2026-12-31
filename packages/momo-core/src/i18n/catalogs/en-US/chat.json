@@ -214,6 +214,7 @@
   "chat.format.buttonLabel": "Formatting",
   "chat.composer.insertMention": "Insert mention",
   "chat.composer.insertEmoticon": "Insert emoticon",
+  "chat.composer.hostConnected": "Work host · Connected",
   "chat.composer.hostOffline": "Work host · Offline",
   "chat.composer.sendMessage": "Send message",
   "chat.composer.sendWithEnter": "Send message (Enter)",

@@ -247,7 +247,8 @@ import {
 import type {ConversationAnchor, OpenLiveActivityRun} from '../nav/state';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 import {useRealtime} from '../realtime/RealtimeProvider';
-import {useAgentLiveness} from '../features/agents/useAgentLiveness';
+import {useAgentLivenessLookup} from '../features/agents/useAgentLiveness';
+import {useAssistantStatus} from '../features/agents/useAssistantStatus';
 import {ChannelAudienceContext} from '../features/conversation/appsTail';
 import {useSession} from '../session/useSession';
 import {useDmDeliveryHint} from '../features/conversation/useDmDeliveryHint';
@@ -649,13 +650,13 @@ export default function ConversationScreen({
   const peerAgentId = peer?.kind === 'agent' ? peer.id : null;
   const dmSight = useMemo(() => peerAgentId === null ? undefined : createDmSight(), [peerAgentId]);
   const [workOpen, setWorkOpen] = useState(false);
-  const peerLiveness = useAgentLiveness(peerAgentId);
-  const peerStatus = dmPeerStatusDot({
+  const peerState = useAssistantStatus(peerAgentId, channelId);
+  const peerStatus = peerAgentId ? peerState : dmPeerStatusDot({
     formatMessage,
     member: counterpart,
-    liveness: peerAgentId === null ? undefined : peerLiveness.liveness,
+    liveness: undefined,
     mayAct: mayActOnLiveness(memberFor(directory, member.id)?.role),
-    nowMs: peerAgentId === null ? Date.now() : peerLiveness.nowMs,
+    nowMs: Date.now(),
   });
 
   const recipientKind = label === null ? 'place' : label.group && !channel?.name ? 'person' : labelRecipientKind(label);
@@ -2869,15 +2870,16 @@ export default function ConversationScreen({
     return peerAgentId === null ? visibleTurns : visibleTurns.filter(turn => uuidEq(turn.memberId, peerAgentId));
   }, [peerAgentId, turns, requestRuns, approvalGates]);
   // 입력창 레일(#4620): 코어 `activityRail`이 한 줄을 정한다(낱말·합치기·유예). 칸은 에이전트가 있는 대화에서만 미리 잡는다.
+  const livenessFor = useAgentLivenessLookup(railTurns.map(turn => turn.memberId));
   const workRail = useMemo(
     () =>
       activityRail(
         railTurns,
         memberId => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
         evalNowMs,
-        {formatMessage},
+        {formatMessage, livenessFor},
       ),
-    [railTurns, directory, evalNowMs, formatMessage],
+    [railTurns, directory, evalNowMs, formatMessage, livenessFor],
   );
   const railQuiet = dmSight !== undefined || (railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
@@ -2917,7 +2919,7 @@ export default function ConversationScreen({
         groupFaceIds={groupFaces}
         agentDm={dmSight && peer ? (
           <AgentDmHeader key={channelId} peer={peer} title={title} channelId={channelId} directory={directory}
-            sight={dmSight} turn={railTurns[0]} lead={workRail?.lead} messages={messages} runs={requestRuns}
+            sight={dmSight} peerStatus={peerState ?? undefined} turn={railTurns[0]} lead={workRail?.lead} messages={messages} runs={requestRuns}
             approvals={pendingApprovals} asking={asking} nowMs={nowMs} live={railLive} keyboardHeight={keyboardHeight}
             covered={talkCovered}
             onInfo={openName} onRecord={setLiveActivityLedger}
