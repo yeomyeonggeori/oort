@@ -16750,10 +16750,12 @@ paths:
         lowercase hex>\n<lowercase request UUID>` with its registered Ed25519
         key; the request UUID is consumed atomically once, so a re-sent
         heartbeat is refused rather than re-stamping liveness. The body is
-        either empty (nothing to say) or a folder announcement `{folders:
-        [{id, displayName, kind}]}` (#3590, ADR-0188 D6; at most 32, one
-        `question`): absent `folders` leaves the stored set alone, `[]` clears
-        it. The announcement is read only after the signature verified (the
+        either empty or an object with optional `folders` (at most 32 entries
+        of `{id, displayName, kind}`, one `question`, #3590) and optional
+        boolean `codexLogin` (ADR-0188 §8.1, #8091). Missing `folders` leaves
+        the stored set alone, `[]` clears it. Missing or null `codexLogin`,
+        including an empty body, clears the previous login flag. The flag is
+        omitted from the heartbeat response. The server verifies first (the
         digest covers it). A path as id or name, a `path` field, a duplicate
         id or a second question folder is a 400 that stores nothing and does
         not echo the value. The retired v1 heartbeat (`momo.work_host.heartbeat.v1`
@@ -16778,7 +16780,7 @@ paths:
                 $ref: "#/components/schemas/WorkHostResponse"
         "400":
           description: >
-            The folder announcement is refused (a path, a `path` field, a bad
+            Invalid login flag or folder announcement (a path, a `path` field, a bad
             id, a duplicate id, more than 32, or a second `question` folder).
             Nothing is stored and liveness is not refreshed.
           content:
@@ -38254,7 +38256,7 @@ components:
           type: object
           additionalProperties:
             type: boolean
-          description: Boolean tool-availability flags only.
+          description: Boolean tool-availability flags only. `codex_login` is reserved for signed heartbeats.
         registration:
           $ref: "#/components/schemas/HostRegisterSignature"
 
@@ -38789,8 +38791,7 @@ components:
     WorkHost:
       type: object
       required:
-        [id, workspaceId, scope, ownerMemberId, type, displayName, publicKey,
-         capabilities, createdAtMs, online]
+        [id, workspaceId, scope, ownerMemberId, type, displayName, createdAtMs, online]
       properties:
         id:
           type: string
@@ -38811,8 +38812,18 @@ components:
           type: string
         publicKey:
           type: string
+          description: Omitted on another member's personal host.
         capabilities:
           type: object
+          description: Omitted on another member's personal host.
+          properties:
+            codex_login:
+              type: boolean
+              description: >
+                Only on the online host owner's list row, even for shared hosts.
+                True if the selected Codex home passed the sign-in file check,
+                false if the file was missing. Absent means unknown. This does
+                not verify credential validity (ADR-0188 §8.1, #8091).
           additionalProperties:
             type: boolean
         lastSeenAtMs:

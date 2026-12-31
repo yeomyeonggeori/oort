@@ -4575,6 +4575,75 @@ async fn folder_rows(su: &PgPool, host: Uuid) -> i64 {
         .expect("count folders")
 }
 
+/// #8091: the signed snapshot replaces just one flag. Even on a shared host
+/// only the owner sees it. Registration, host responses and stale rows cannot
+/// be used as the owner's current login reading.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn r8091_codex_login_is_a_private_snapshot_and_legacy_beats_clear_it() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app_pool = role_pool("momo_app", &momo_app_password()).await;
+    let tenant = seed_tenant(&su, &app_pool).await;
+    let (_, admin) = seed_teammate(&su, &tenant).await;
+    let (laptop, seed) = seed_laptop(&su, &tenant).await;
+    let (team, team_seed) =
+        seed_host(&su, &tenant, tenant.owner, "workspace", "workd", "team").await;
+    let base = start_server(app_pool).await;
+    let http = reqwest::Client::new();
+    for (host, key) in [(laptop, &seed), (team, &team_seed)] {
+        sqlx::query(
+            "UPDATE work_host SET capabilities = jsonb_build_object('acp', true) WHERE id = $1",
+        )
+        .bind(host)
+        .execute(&su)
+        .await
+        .unwrap();
+        let own = async || listed_host_as(&http, &base, &tenant, &tenant.owner_email, host).await;
+        let beat = async |body| announce_folders(&http, &base, &tenant, host, key, body).await;
+        let ordinary = json!({"acp": true});
+        assert_eq!(own().await["capabilities"], ordinary);
+        for flag in [false, true] {
+            let mut body = two_folders();
+            body["codexLogin"] = json!(flag);
+            let reply = beat(body).await;
+            assert_eq!(reply.status(), 200);
+            let reply: Value = reply.json().await.unwrap();
+            assert_eq!(reply["workHost"]["capabilities"], ordinary);
+            let row = own().await;
+            assert_eq!(
+                row["capabilities"],
+                json!({"acp": true, "codex_login": flag})
+            );
+            assert_eq!(row["defaultFolderId"], "fld_ask");
+            let other = listed_host_as(&http, &base, &tenant, &admin, host).await;
+            if host == team {
+                assert_eq!(other["capabilities"], ordinary);
+            } else {
+                assert!(other.get("capabilities").is_none());
+            }
+        }
+        let bad = beat(json!({"codexLogin": "/private/fixture"})).await;
+        assert_eq!(bad.status(), 400);
+        assert!(!bad.text().await.unwrap().contains("/private/fixture"));
+        assert_eq!(own().await["capabilities"]["codex_login"], true);
+
+        for legacy in [two_folders(), Value::Null] {
+            assert_eq!(beat(legacy).await.status(), 200);
+            let row = own().await;
+            assert_eq!(row["capabilities"], ordinary);
+            assert_eq!(row["defaultFolderId"], "fld_ask");
+            assert_eq!(beat(json!({"codexLogin": true})).await.status(), 200);
+        }
+        sqlx::query("UPDATE work_host SET last_seen_at = now() - interval '1 day' WHERE id = $1")
+            .bind(host)
+            .execute(&su)
+            .await
+            .unwrap();
+        assert_eq!(own().await["capabilities"], ordinary);
+    }
+}
+
 /// The owner reads the ids and names a host issued, plus the 「질문용 폴더」
 /// default. Nobody else does: not a member, not an admin, and not the owner's
 /// teammates for a team box. No answer anywhere carries an absolute path.
