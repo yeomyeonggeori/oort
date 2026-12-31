@@ -746,6 +746,8 @@ export async function harnessProfileRemove(profile: HarnessProfileRef): Promise<
  */
 export type PtyProgram =
   | { kind: "shell" }
+  /** ADR-0190 A3a. The app fixes the executable, arguments and environment. */
+  | { kind: "workHostCodexLogin"; owner: WorkHostAccount & { hostId: string } }
   | {
       kind: "harness";
       id: "claude" | "codex" | "grok";

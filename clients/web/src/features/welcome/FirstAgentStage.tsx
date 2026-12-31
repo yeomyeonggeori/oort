@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   AppWindow,
   ArrowLeft,
@@ -445,6 +445,21 @@ export function FirstAgentStage({
   );
   // 장을 떠나거나 계정 · 공간이 바뀌면 로그인 칸을 끝낸다.
   useEffect(() => () => connectRun.cancel(), [connectRun, session.member.id, workspaceId]);
+  const runState = useSyncExternalStore(connectRun.subscribe, connectRun.getState, connectRun.getState);
+  const codexStep = runState.steps.codex;
+  const dedicatedLogin = codexStep?.kind === "login" ? codexStep.controller : null;
+  const openCodexLogin = () => {
+    if (connectRun.getState().active || offline || connectedHandleFor("codex") === null ||
+        readinessForHarness("codex").progress.currentStep !== "tool_login") return;
+    const workHostCodex = readinessState.beginCodexLogin?.();
+    if (!workHostCodex) return;
+    connectRun.loginCodex(createLoginController("codex", "browser", {
+      pty: desktopPty,
+      loadMirror: loadBrowserMirror,
+      detect: detectLocalHarnesses,
+      workHostCodex,
+    }));
+  };
   const [connectHasPrimary, setConnectHasPrimary] = useState(false);
 
   const handleOpenGuide = useCallback(async (url: string) => {
@@ -494,6 +509,21 @@ export function FirstAgentStage({
 
   // 도구를 잇는 화면은 틀의 단추를 스스로 맡는다(`AgentConnectView`). 나머지 네 경우는 이 장이 맡는다.
   const connects = framed && (view === "tools" || view === "empty");
+
+  // AgentConnectView handles this in the frame. The reopened screen uses
+  // the same controller inside the existing dialog.
+  useEffect(() => {
+    if (connects || !dedicatedLogin) return;
+    const onReturn = () => {
+      if (document.visibilityState !== "hidden") connectRun.returned();
+    };
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+    };
+  }, [connects, dedicatedLogin, connectRun]);
 
   // 틀 안이면 틀의 「계속」 · 「지금은 건너뛰기」가 이 장의 손을 부른다(#6816).
   useEffect(() => {
@@ -548,10 +578,10 @@ export function FirstAgentStage({
     flowSlot.reportConnected(
       readyConnectedForFlow?.handle ?? null,
       readyConnectedForFlow
-        ? { harness: readyConnectedForFlow.harness, isAdmin, port }
+        ? { harness: readyConnectedForFlow.harness, isAdmin, port, codexAttempt: readinessState.codexAttempt }
         : undefined
     );
-  }, [readyConnectedForFlow, flowSlot, framed, isAdmin, port]);
+  }, [readyConnectedForFlow, flowSlot, framed, isAdmin, port, readinessState.codexAttempt]);
 
   const HeaderIcon = view === "browser" ? AppWindow : Laptop;
 
@@ -632,12 +662,14 @@ export function FirstAgentStage({
         folderWaitStartedAt={folderWaitStartedAt}
         onHostRegistered={() => setFolderWaitStartedAt(Date.now())}
         onSettleHost={readinessState.settleHost}
-        onRecheck={readinessState.recheckAll}
+        onRecheck={readinessState.recheckCard}
         onLater={hands.onLater}
         scene={hands.scene}
         reading={readinessState.reading}
         canCheckToolProfile={isAdmin}
-        onOpenToolLogin={activeReadinessHarness === "claude" ? hands.onOpenToolLogin : undefined}
+        onOpenToolLogin={activeReadinessHarness === "claude"
+          ? hands.onOpenToolLogin
+          : readinessState.beginCodexLogin ? openCodexLogin : undefined}
         onPrimaryActionChange={setCardHasPrimaryAction}
       />
     );
@@ -1074,8 +1106,9 @@ export function FirstAgentStage({
       </OnboardingSlideTransition>
 
       <HarnessLoginDialog
-        harness={loginFor}
-        onClose={closeLogin}
+        harness={dedicatedLogin ? "codex" : loginFor}
+        controller={dedicatedLogin}
+        onClose={dedicatedLogin ? connectRun.cancel : closeLogin}
         onConnected={watch.recheck}
         onFallbackStarted={watch.startLoginWatch}
         fixture={capture?.login ?? null}

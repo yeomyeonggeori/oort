@@ -1,3 +1,4 @@
+import type { CodexLoginAttempt } from "@momo/core/features/auth/callReadiness";
 import { createContext, useContext } from "react";
 import type { LocalHarnessId } from "@momo/core/features/hostedAgents/detect";
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
@@ -34,6 +35,7 @@ export interface OnboardingStepFrame {
 export interface OnboardingConnectedContext {
   readonly harness: LocalHarnessId;
   readonly isAdmin: boolean;
+  readonly codexAttempt?: CodexLoginAttempt;
   readonly port?: PersonalAgentPort;
 }
 

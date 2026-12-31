@@ -36,6 +36,7 @@ import { createLocaleService, resolveLocaleContext, type LocaleService } from "@
 import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { writeAiDefaults } from "@/features/settings/aiDefaultsStore";
 import { THIS_MAC_QUERY_KEY } from "@/features/settings/deviceKeysShared";
 import {
   desktopDeviceKey,
@@ -98,6 +99,12 @@ const mockState = vi.hoisted(() => ({
     disable: vi.fn(),
   },
 }));
+
+vi.mock("@/features/workbench/local/localTerminalRuntime", async () => ({
+  HeadlessTerminal: (await import("@xterm/headless")).Terminal,
+  SerializeAddon: class { activate() {} dispose() {} },
+}));
+vi.mock("@/features/workbench/local/LocalTerminalPane", () => ({ LocalTerminalPane: () => null }));
 
 vi.mock("@/features/aiHub/tools/personalAgentPort", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/aiHub/tools/personalAgentPort")>();
@@ -2114,6 +2121,88 @@ describe("r2 재검수 회귀 — High 3·4 및 승격 전 Medium A·B·C", () =
     memberView.unmount();
   });
 
+  function prepareCodexLogin() {
+    mockState.flowPort.list.mockResolvedValue({
+      state: "ok",
+      agents: [{
+        id: "agent-codex", handle: "owner1-codex", displayName: "Codex",
+        harness: "codex", enabled: true, label: "개인",
+      }],
+    });
+    vi.mocked(detectLocalTools).mockResolvedValue([
+      { id: "claude", installed: false, auth: "unknown" },
+      { id: "codex", installed: true, auth: "needs_login" },
+    ]);
+    vi.mocked(desktopDeviceKey.status).mockResolvedValue(makeDeviceLocal());
+    vi.mocked(listDeviceKeys).mockResolvedValue([makeRootKey()]);
+    vi.mocked(desktopWorkHost.status).mockResolvedValue(makeLocalHost());
+    const heartbeat = (lastSeenAtMs: number, codex_login: boolean) => {
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ capabilities: { codex_login }, lastSeenAtMs })]);
+    };
+    heartbeat(10, false);
+    vi.mocked(desktopPty.spawn).mockReset().mockResolvedValueOnce(1);
+    vi.mocked(desktopPty.resize).mockResolvedValue(undefined);
+    vi.mocked(desktopPty.kill).mockResolvedValue(undefined);
+    return heartbeat;
+  }
+
+  it("선택한 원격 계정은 기존 설정 경로를 안내하고 전용 자리 로그인을 열지 않는다", async () => {
+    prepareCodexLogin();
+    writeAiDefaults({ remoteWork: { kind: "profile", harness: "codex", label: "Work" } });
+    writeOnboardingFlowStep("local-agent");
+    const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    const get = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+    await waitFor(() => !!get("agent-connect-pick-codex"), "codex tile");
+    act(() => get("onboarding-flow-next")?.click());
+    await waitFor(() => !!get("readiness-remote-login"), "remote settings");
+    expect(get("readiness-remote-login")?.textContent).toBe("AI › 모델과 키 › 나만");
+    expect(get("readiness-tool-login-open")).toBeNull();
+    expect(get("readiness-recheck")).not.toBeNull();
+    expect(desktopPty.spawn).not.toHaveBeenCalled();
+    flow.unmount();
+    writeAiDefaults({});
+  });
+
+  it("재진입에서도 터미널 종료 전 브라우저에서 돌아오면 새 알림으로 확인한다", async () => {
+    const heartbeat = prepareCodexLogin();
+    const view = renderNode(<FirstAgentStage mode="reentry" onContinue={vi.fn()} />);
+    const get = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+    await waitFor(() => get("local-agent-action-codex")?.dataset.action === "resume", "codex row");
+    act(() => get("local-agent-action-codex")?.click());
+    await waitFor(() => !!get("readiness-tool-login-open"), "login");
+    act(() => get("readiness-tool-login-open")?.click());
+    await waitFor(() => vi.mocked(desktopPty.spawn).mock.calls.length === 1, "dedicated login");
+    heartbeat(11, true);
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => !!get("readiness-done-card"), "confirmed on return");
+    expect(desktopPty.kill).toHaveBeenCalledWith(1);
+    view.unmount();
+  });
+
+  it("Codex는 직접 연 전용 로그인 뒤 새 알림으로만 완료하고 끝 장에서도 다시 확인한다", async () => {
+    const heartbeat = prepareCodexLogin();
+    writeOnboardingFlowStep("local-agent");
+    const flow = renderNode(<OnboardingFlow onLeave={vi.fn()} />);
+    const get = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+    await waitFor(() => !!get("agent-connect-pick-codex"), "codex tile");
+    act(() => get("onboarding-flow-next")?.click());
+    await waitFor(() => !!get("readiness-tool-login-open"), "explicit login");
+    expect(desktopPty.spawn).not.toHaveBeenCalled();
+    act(() => get("readiness-tool-login-open")?.click());
+    await waitFor(() => vi.mocked(desktopPty.spawn).mock.calls.length === 1, "dedicated login");
+    const [request, , exit] = vi.mocked(desktopPty.spawn).mock.calls[0]!;
+    expect(request.program).toEqual({ kind: "workHostCodexLogin", owner: { ...mockState.claim, hostId: HOST } });
+    heartbeat(11, true);
+    act(() => exit({ id: 1, code: 0, signal: null }));
+    await waitFor(() => !!get("agent-connect-done"), "codex connected");
+    act(() => get("onboarding-flow-next")?.click());
+    await waitFor(() => !!get("onboarding-done-connected"), "confirmed on final page");
+    heartbeat(10, true);
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await waitFor(() => !get("onboarding-done-connected"), "no stale success");
+    flow.unmount();
+  });
+
   it("Medium C (r2) · Codex 행은 실행 자리 미보고 상태에서 맥 기본 로그인만 바뀌어도 기본 로그인 대신 같은 미확인 안내로 이어진다", async () => {
     const saved: PersonalAgentSummary[] = [
       {
@@ -2165,6 +2254,16 @@ describe("r2 재검수 회귀 — High 3·4 및 승격 전 Medium A·B·C", () =
       expect(document.querySelector('[data-testid="readiness-step-ma5-login"]')?.textContent).toContain(
         koLocale.service.formatMessage(ONBOARDING_READINESS_KEYS.toolLoginUnknown)
       );
+      expect(document.querySelector('[data-testid="readiness-tool-login-open"]')).toBeNull();
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ capabilities: { codex_login: false }, lastSeenAtMs: 1 })]);
+      act(() => document.querySelector<HTMLButtonElement>('[data-testid="readiness-recheck"]')?.click());
+      await waitFor(() => document.querySelector('[data-testid="readiness-tool-login-open"]') !== null, "login action");
+      expect(desktopPty.spawn).not.toHaveBeenCalled();
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost({ capabilities: { codex_login: true }, lastSeenAtMs: 2 })]);
+      act(() => document.querySelector<HTMLButtonElement>('[data-testid="readiness-recheck"]')?.click());
+      await waitFor(() => document.querySelector('[data-testid="readiness-done-card"]') !== null, "ready from recheck");
+      expect(document.querySelector('[data-testid="readiness-tool-login-open"]')).toBeNull();
+      vi.mocked(fetchWorkHosts).mockResolvedValue([makeWorkHost()]);
       rendered.unmount();
     }
   });

@@ -160,6 +160,92 @@ async function pastPersistWindow() {
   await vi.advanceTimersByTimeAsync(3_500);
 }
 
+describe("전용 자리 로그인 (A3a)", () => {
+  const owner = { slot: 1, generation: "first", workspaceId: "ws", memberId: "me", origin: "https://team.example", hostId: "here" };
+
+  it("기본 자리와 터미널 글은 보지 않고 복귀 때 한 번, 끝난 뒤 2.5초 간격으로 묻는다", async () => {
+    vi.useFakeTimers();
+    const cli = fakeCli([{ id: "codex", installed: true, auth: "logged_in" }]);
+    const check = vi.fn(async () => true).mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error());
+    const stopWaiting = vi.fn();
+    const login = createLoginController("codex", "browser", {
+      ...cli.deps, workHostCodex: { owner, check, stopWaiting },
+    });
+    login.open();
+    await flush();
+    expect(cli.spawns).toEqual([{ program: { kind: "workHostCodexLogin", owner }, cols: 80, rows: 24 }]);
+    cli.printLoginScreen();
+    expect(check).not.toHaveBeenCalled();
+    await login.recheck();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(login.getState().status.phase).toBe("waiting");
+    // 앱으로 돌아왔다고 로그인이 끊기지 않는다: 브라우저의 응답을 받을 CLI가 살아 있어야 한다.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(login.getState().status.phase).toBe("waiting");
+    cli.exit(0);
+    await vi.advanceTimersByTimeAsync(2499);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(login.getState().status.phase).toBe("checking");
+    await vi.advanceTimersByTimeAsync(2501);
+    expect(check).toHaveBeenCalledTimes(4);
+    expect(login.getState().status.phase).toBe("connected");
+    expect(stopWaiting).toHaveBeenCalledTimes(1);
+    expect(cli.detect).not.toHaveBeenCalled();
+    login.dispose();
+  });
+
+  it("실행 자리가 거절하면 30초를 기다리지 않고 한 번만 확인한 뒤 단추를 돌려준다", async () => {
+    vi.useFakeTimers();
+    for (const signedIn of [false, true]) {
+      const cli = fakeCli();
+      const check = vi.fn(async () => signedIn);
+      const stopWaiting = vi.fn();
+      const login = createLoginController("codex", "browser", {
+        ...cli.deps, workHostCodex: { owner, check, stopWaiting },
+      });
+      login.open();
+      await flush();
+      cli.exit(1);
+      await flush();
+      expect(login.getState().status).toEqual(signedIn
+        ? { phase: "connected" } : { phase: "failed", reason: "spawn" });
+      expect(check).toHaveBeenCalledTimes(1);
+      expect(stopWaiting).toHaveBeenCalledTimes(1);
+      login.dispose();
+    }
+  });
+
+  it("종료 직후부터 30초까지만 기다리고 늦은 응답과 취소 뒤 응답을 버린다", async () => {
+    vi.useFakeTimers();
+    for (const cancel of [false, true]) {
+      const cli = fakeCli();
+      let reply!: (ok: boolean) => void;
+      const check = vi.fn(() => new Promise<boolean>((resolve) => { reply = resolve; }));
+      const stopWaiting = vi.fn();
+      const cancelPending = vi.fn();
+      const login = createLoginController("codex", "browser", {
+        ...cli.deps, workHostCodex: { owner, check, stopWaiting, cancelPending },
+      });
+      login.open();
+      await flush();
+      cli.exit(0);
+      expect(check).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(login.getState().status.phase).toBe("checking");
+      if (cancel) login.dispose();
+      await vi.advanceTimersByTimeAsync(1);
+      if (!cancel) expect(login.getState().status).toEqual({ phase: "failed", reason: "timeout" });
+      reply(true);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(stopWaiting).not.toHaveBeenCalled();
+      expect(check).toHaveBeenCalledTimes(1);
+      login.dispose();
+      expect(cancelPending).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
 describe("loginController (가짜 CLI)", () => {
   it("runs exactly the shell's login row and nothing the page chose", async () => {
     const cli = fakeCli(LOGGED_IN);

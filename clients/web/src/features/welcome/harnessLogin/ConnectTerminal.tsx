@@ -41,9 +41,9 @@ export function ConnectTerminal({
       <header className="connect-term-head">
         <ConnectToolMark harness={harness} size="small" />
         <b>{name}</b>
-        {/* 로그인은 늘 홈에서 돈다(셸이 다른 폴더를 거부한다). */}
+        {/* 전용 자리의 경로는 표시하지 않는다. */}
         <span className="connect-term-path" aria-hidden="true">
-          ~
+          {harness === "claude" ? "~" : null}
         </span>
         <Button
           type="button"

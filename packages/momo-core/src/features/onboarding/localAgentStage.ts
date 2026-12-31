@@ -93,6 +93,7 @@ export type LocalAgentHarnessRowState =
   | "needs_login"
   | "unknown"
   | "logged_in"
+  | "installed"
   | "steps_remaining"
   | "connected";
 
@@ -176,6 +177,15 @@ export function localAgentHarnessRow(input: {
       },
       action: null,
       actionKey: null,
+    };
+  }
+  if (input.hostReportedLogin && input.pill !== "checking" && input.pill !== "install") {
+    return {
+      state: "installed",
+      tone: "mute",
+      status: { key: "myTools.status.installed" },
+      action: "connect",
+      actionKey: "onboarding.localAgent.actionConnect",
     };
   }
   switch (input.pill) {
