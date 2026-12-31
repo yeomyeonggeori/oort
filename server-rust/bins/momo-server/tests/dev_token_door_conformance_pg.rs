@@ -2636,8 +2636,6 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
     (
         "ADR-0251에 따라 허락 스위치를 켰을 때만 열어요.",
         &[
-            ("GET", "/v1/workspaces/{}/members/me/ai-consents"),
-            ("PUT", "/v1/workspaces/{}/members/me/ai-consents"),
             ("PUT", "/v1/workspaces/{}/ai-consents/schedule"),
         ],
     ),
