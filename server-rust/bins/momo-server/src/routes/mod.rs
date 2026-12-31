@@ -161,6 +161,7 @@ pub mod posted_keys;
 /// in [`ephemeral`]; the connection ① half never reaches the server.
 pub mod presence;
 pub mod presence_activity;
+pub mod project_panes;
 /// #8123 (ADR-0236 WV-2a) — projects: people, agents, stages and milestones (app session only).
 pub mod projects;
 pub mod provider_default_ai;

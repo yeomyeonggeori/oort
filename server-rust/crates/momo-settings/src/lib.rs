@@ -74,6 +74,7 @@ pub mod invite_page;
 pub mod invite_rules;
 pub mod join;
 pub mod key_budget;
+pub mod key_expiry;
 pub mod key_mask;
 pub mod link;
 pub mod membership_lifecycle;

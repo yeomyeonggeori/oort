@@ -1,0 +1,9 @@
+# ADR-0250 D10 (#8091)
+pane_stop
+project_group
+project_group_entry
+project_pane
+allow pane_stop momo_app SELECT,INSERT,UPDATE
+allow project_group momo_app SELECT,INSERT,UPDATE
+allow project_group_entry momo_app SELECT,INSERT,UPDATE
+allow project_pane momo_app SELECT,INSERT,UPDATE

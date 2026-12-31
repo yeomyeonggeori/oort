@@ -224,12 +224,12 @@ def main() -> int:
 
     expect_red_adr("adr-duplicate-row-same-count-95", adr_dup_keeping_95, "ADR-0229 D2에 중복된 줄 ID가 있어요: R94")
 
-    # 16. ADR-0229 D2 missing row (drop R95 -> 123 rows)
+    # 16. ADR-0229 D2 missing row (drop R95 -> 124 rows)
     def adr_drop_r95(text: str) -> str:
         lines = text.splitlines(keepends=True)
         return "".join(ln for ln in lines if not ln.startswith("| R95 |"))
 
-    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 126개가 아니에요")
+    expect_red_adr("adr-missing-row-r95", adr_drop_r95, "ADR-0229 D2에서 읽은 줄 수가 127개가 아니에요")
 
     # 17. Verified row pointing to another row's real test function (name exists, wrong row ID)
     def wrong_row_test_fn(doc):

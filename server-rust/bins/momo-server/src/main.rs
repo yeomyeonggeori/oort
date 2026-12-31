@@ -524,6 +524,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         // ADR-0236 WV-2a (#8123): projects ship off until their screens do; exact `true` opens them.
         .with_projects_enabled(momo_server::config::projects_enabled_from_env())
+        .with_project_panes_enabled(momo_server::config::project_panes_enabled_from_env())
         // ADR-0238 D4 (#8174): how often the app was used and went down ships off; only an exact
         // `MOMO_APP_RUNS=true` mounts the send and the operator's read.
         .with_app_runs_enabled(momo_server::config::app_runs_enabled_from_env())

@@ -2717,6 +2717,21 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
         "ADR-0162 증보 22 wake address (#8092): mounted only while MOMO_AGENT_WAKE_ENABLED=true (default off)",
         &[("GET", "/v1/agent-wake")],
     ),
+    (
+        "ADR-0250 tools kept running in a project (#8091): mounted only while PROJECT_PANES_ENABLED=true (default off) and projects are on",
+        &[
+            ("GET", "/v1/workspaces/{}/panes"),
+            ("GET", "/v1/workspaces/{}/project-groups"),
+            ("GET", "/v1/workspaces/{}/projects/{}/panes"),
+            ("GET", "/v1/workspaces/{}/work-hosts/{}/pending-pane-stops"),
+            ("PATCH", "/v1/workspaces/{}/project-groups/{}"),
+            ("POST", "/v1/workspaces/{}/panes/{}/stop"),
+            ("POST", "/v1/workspaces/{}/project-groups"),
+            ("POST", "/v1/workspaces/{}/work-hosts/{}/pane-stops/{}/ack"),
+            ("POST", "/v1/workspaces/{}/work-hosts/{}/panes"),
+            ("POST", "/v1/workspaces/{}/work-hosts/{}/panes/{}/state"),
+        ],
+    ),
 ];
 
 /// R3 (b), the contract half. The ADR defines the sweep's universe as `openapi.yaml`'s operations

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "c9e32ad3d8e917a5f42a3d5f78f7602406ff028b8502dff4ad0ef4fe4872c987",
+  "revision": "f2a67fb5a03b16e64ab0204e44c3c0e564d8711453b814f9f8ae289815f4dff4",
   "categories": [
     "commands",
     "settings",
@@ -84,7 +84,7 @@
     }
   ],
   "toc": {
-    "revision": "c9e32ad3d8e917a5f42a3d5f78f7602406ff028b8502dff4ad0ef4fe4872c987",
+    "revision": "f2a67fb5a03b16e64ab0204e44c3c0e564d8711453b814f9f8ae289815f4dff4",
     "categories": [
       {
         "category": "commands",
@@ -114,7 +114,7 @@
     ]
   },
   "index": {
-    "revision": "c9e32ad3d8e917a5f42a3d5f78f7602406ff028b8502dff4ad0ef4fe4872c987",
+    "revision": "f2a67fb5a03b16e64ab0204e44c3c0e564d8711453b814f9f8ae289815f4dff4",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1353,7 +1353,7 @@
         "path": "help/reply",
         "category": "help",
         "title": "답글과 스레드",
-        "summary": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요.",
+        "summary": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요. DM에서 코메토에게 “답글로 달아 줘”라고 하면 이번 답만 스레드에 달아요.",
         "status": "live",
         "available": true,
         "keywords": [
@@ -5218,7 +5218,7 @@
       "category": "help",
       "id": "reply",
       "title": "답글과 스레드",
-      "summary": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요.",
+      "summary": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요. DM에서 코메토에게 “답글로 달아 줘”라고 하면 이번 답만 스레드에 달아요.",
       "status": "live",
       "available": true,
       "sources": [
@@ -5231,13 +5231,13 @@
         "origin": "help_topic",
         "ko": {
           "title": "답글과 스레드",
-          "what": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요.",
+          "what": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요. DM에서 코메토에게 “답글로 달아 줘”라고 하면 이번 답만 스레드에 달아요.",
           "desktop": "글 위에 마우스를 올리고 「답글 달기」를 눌러요.",
           "phone": "글을 꾹 누르고 「답장」이나 「스레드」를 골라요."
         },
         "en": {
           "title": "Replies and threads",
-          "what": "Answer one message. Replies gather in that message's thread.",
+          "what": "Answer one message. Replies gather in that message's thread. In a DM, ask Cometto to “reply in the thread” for just this answer.",
           "desktop": "Hover over the message and choose “Reply”.",
           "phone": "Press and hold the message, then choose “Reply” or “Thread”."
         },

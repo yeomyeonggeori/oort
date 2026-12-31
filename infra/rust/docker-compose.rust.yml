@@ -370,6 +370,7 @@ services:
       # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      PROJECT_PANES_ENABLED: ${PROJECT_PANES_ENABLED:-false}
       # #4253 (ADR-0243 D15): the page an invite link opens (`GET /join`) and the card a messenger draws
       # from it. OFF by default; only exact lowercase `true` turns it on. Off, /join is a 404 and the edge
       # shows the web app, which reads the same link. Turn it on once `scripts/oort doctor` says the edge

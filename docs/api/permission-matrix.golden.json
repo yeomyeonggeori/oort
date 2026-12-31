@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 126,
+    "rowCount": 127,
     "roleCount": 7,
-    "cellCount": 882
+    "cellCount": 889
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R132)",
+      "rowId": "rows[i].id (R01..R99 · R106..R133)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,11 +67,11 @@
     }
   ],
   "summary": {
-    "totalRows": 126,
+    "totalRows": 127,
     "roleCount": 7,
-    "totalCells": 882,
+    "totalCells": 889,
     "verifiedRows": 25,
-    "unverifiedRows": 101
+    "unverifiedRows": 102
   },
   "rows": [
     {
@@ -2999,6 +2999,30 @@
     },
     {
       "id": "R131",
+      "section": "프로젝트에서 켜 둔 것 (ADR-0250 D1 · D9~D11)",
+      "action": "내 묶음 정리 · 켜 둔 것 보기와 끄기",
+      "adrActionAndCondition": "내 묶음 정리 · 켜 둔 것 보기와 끄기 (활성 비게스트 본인의 온전한 앱 세션, 프로젝트에 묶였으면 현재 참여자)",
+      "conditions": [
+        "활성 비게스트 본인의 온전한 앱 세션",
+        "프로젝트 소속 칸은 현재 프로젝트 참여자이면서 해당 칸의 주인",
+        "끄기는 온라인 기기의 같은 실행에 한정"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "켜 둔 것 두 화면 종료 확인 (#8091 · ADR-0250 R6)"
+      }
+    },
+    {
+      "id": "R132",
       "section": "AI와 내 글 (ADR-0251)",
       "action": "AI로 보낼 곳과 내 답 보기 · 내 답 바꾸기",
       "adrActionAndCondition": "AI로 보낼 곳과 내 답 보기 · 내 답 바꾸기 (활성 사람의 온전한 앱 세션, 답은 묻기 시작한 뒤부터)",
@@ -3017,13 +3041,13 @@
       "status": "verified",
       "ledger": {
         "tests": [
-          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r131_r132_ai_consent_matrix"
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r132_r133_ai_consent_matrix"
         ],
         "evidence": "일곱 역할과 개발자 연결로 본인 선택과 적용일을 확인해요."
       }
     },
     {
-      "id": "R132",
+      "id": "R133",
       "section": "AI와 내 글 (ADR-0251)",
       "action": "AI 허락 적용일 정하기와 앞당기기 · 묻는 동안 답한 사람 수 보기",
       "adrActionAndCondition": "AI 허락 적용일 정하기와 앞당기기 · 묻는 동안 답한 사람 수 보기",
@@ -3040,7 +3064,7 @@
       "status": "verified",
       "ledger": {
         "tests": [
-          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r131_r132_ai_consent_matrix"
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r132_r133_ai_consent_matrix"
         ],
         "evidence": "일곱 역할과 개발자 연결로 본인 선택과 적용일을 확인해요."
       }

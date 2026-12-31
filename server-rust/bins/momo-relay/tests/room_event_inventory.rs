@@ -71,6 +71,7 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/work_item_events.rs", "emit_work_item_event_frame_in_tx", 1, &[("ch", "work_item.event")]),
     ("bins/momo-server/src/routes/work_item_handoffs.rs", "emit_handoff_notification_frame_in_tx", 1, &[("user", "work_item.handoff_notified")]),
     ("bins/momo-server/src/routes/work_items.rs", "emit_work_item_changed_frame_in_tx", 1, &[("ch", "work_item.changed")]),
+    ("bins/momo-server/src/routes/project_panes.rs", "changed", 1, &[("user", "project_pane.changed")]),
     // ADR-0236 D10 (#8191): an item of a project has no room; each of its people gets the frame.
     ("bins/momo-server/src/routes/work_items.rs", "emit_project_item_changed_frames_in_tx", 1, &[("user", "work_item.changed")]),
     ("bins/momo-server/src/routes/work_session_share.rs", "share_in_tx", 1, &[("ch", "work.session.share_changed")]),

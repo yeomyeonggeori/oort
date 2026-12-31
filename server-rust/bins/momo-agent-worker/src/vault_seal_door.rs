@@ -1141,6 +1141,10 @@ async fn handle_probe(
     )
     .await;
 
+    if let Ok(reply) = &outcome {
+        crate::key_expiry::record_manual(&state.pool, stored_link.as_ref(), &stored_chain, reply)
+            .await;
+    }
     match outcome {
         Ok(reply) => match encode_probe_reply(&headers, reply) {
             Ok(bytes) => signed_json_response(

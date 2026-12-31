@@ -6951,10 +6951,10 @@ async fn r130_agent_memory_default_matrix() {
 
 #[tokio::test]
 #[ignore = "격리한 PostgreSQL에서 확인해요."]
-async fn r131_r132_ai_consent_matrix() {
+async fn r132_r133_ai_consent_matrix() {
     let _guard = test_lock().await;
-    let own = load_verified_row("R131", "r131_r132_ai_consent_matrix");
-    let schedule = load_verified_row("R132", "r131_r132_ai_consent_matrix");
+    let own = load_verified_row("R132", "r132_r133_ai_consent_matrix");
+    let schedule = load_verified_row("R133", "r132_r133_ai_consent_matrix");
     let rig = boot_rig("consent").await;
     let ws = rig.actors.workspace;
     let admin = &rig.actors.workspace_admin;
@@ -7016,6 +7016,6 @@ async fn r131_r132_ai_consent_matrix() {
         .await;
         assert_eq!(status, if person { 200 } else { 403 }, "{role} {body}");
     }
-    assert_all_seven_roles_measured("R131", &readers);
-    assert_all_seven_roles_measured("R132", &admins);
+    assert_all_seven_roles_measured("R132", &readers);
+    assert_all_seven_roles_measured("R133", &admins);
 }
