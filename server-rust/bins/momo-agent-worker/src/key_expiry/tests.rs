@@ -98,7 +98,10 @@ async fn times(pool: &PgPool) -> Times {
 struct Capture(Arc<Mutex<Vec<u8>>>);
 impl std::io::Write for Capture {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend_from_slice(buf);
         Ok(buf.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
@@ -147,7 +150,12 @@ async fn two_workers_share_one_claim_and_skip_other_destinations() {
     assert_eq!(expires.unwrap().timestamp_millis(), OLD);
     assert!(checked.is_some());
     assert_eq!(updated, before.2);
-    let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+    let written = capture
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let logs = String::from_utf8(written).unwrap();
     assert!(logs.contains("team key expiry check"));
     assert!(!logs.contains(CANARY) && !logs.contains(MASTER));
 }
