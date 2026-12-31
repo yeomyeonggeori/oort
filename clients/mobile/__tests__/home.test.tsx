@@ -627,7 +627,6 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
       includeHiddenElements: true,
     });
   const bg = (node: {props: {style?: unknown}}) => flat(node.props.style).backgroundColor;
-  const border = (node: {props: {style?: unknown}}) => flat(node.props.style).borderColor;
   const asRoster = (over: Record<string, Record<string, unknown>>) =>
     ROSTER.map(m => ({...m, ...(over[String((m as Record<string, unknown>).id)] ?? {})}));
 
@@ -771,7 +770,7 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
     expect(dotOf('dm:ch-dm-human')).toBeNull();
   });
 
-  it('에이전트: 생존 판정이 점이 된다 — 응답함·살아 있음은 채운 초록, 꺼짐은 속이 빈 회색 고리 (Buzz식, 소유자 결정 2026-10-17)', async () => {
+  it('에이전트: 쉬는 비서에는 점이 없고, 연결이 끝난 비서에만 붉은 점과 「연결 안 됨」이 선다 (#8092)', async () => {
     const THIRD = 'eeeeeeee-1111-4111-8111-eeeeeeeeeeee';
     await mountHome({
       roster: [
@@ -784,41 +783,27 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
       ],
       liveness: {[AGENT_ID]: 'responsive', [HERMES_ID]: 'alive_idle', [THIRD]: 'inactive'},
     });
-    const live = await waitFor(() => {
-      const node = dotOf('dm:ch-dm-agent');
-      expect(node).toBeTruthy();
-      return node!;
-    });
-    expect([lightPalette.ok, darkPalette.ok]).toContain(bg(live));
-    // 살아 있음·대기(신호는 오는데 일이 없다)도 채운 초록이다. 응답함과의 차이는 낱말(낭독 라벨·툴팁)이 말한다.
-    const alive = await waitFor(() => {
-      const node = dotOf(`agent:${HERMES_ID}`);
-      expect(node).toBeTruthy();
-      return node!;
-    });
-    expect([lightPalette.ok, darkPalette.ok]).toContain(bg(alive));
-    expect(bg(alive)).toBe(bg(live));
-    // 꺼짐: 속이 빈 고리. 바탕(줄의 바닥) 채움 + 선 색(textMuted) 둘레. 채운 점과도, 아무것도 없는 것과도 다르다(#3964 H1).
     const off = await waitFor(() => {
       const node = dotOf('dm:ch-dm-coby');
       expect(node).toBeTruthy();
       return node!;
     });
-    expect([lightPalette.bg, darkPalette.bg]).toContain(bg(off));
-    expect([lightPalette.textMuted, darkPalette.textMuted]).toContain(border(off));
-    expect(bg(alive)).not.toBe(bg(off));
+    expect([lightPalette.danger, darkPalette.danger]).toContain(bg(off));
+    // 부르면 답할 수 있는 상태는 말하지 않는다: 초록 점은 일하는 중에만 선다.
+    expect(dotOf('dm:ch-dm-agent')).toBeNull();
+    expect(dotOf(`agent:${HERMES_ID}`)).toBeNull();
   });
 
-  it('글자 라벨(「꺼짐」)은 줄에 없고 낭독 라벨에 있다', async () => {
+  it('글자 라벨(「연결 안 됨」)은 줄에 없고 낭독 라벨에 있다', async () => {
     await mountHome({liveness: {[AGENT_ID]: 'inactive'}});
     const agentRow = await waitFor(() => {
       const node = screen.getByTestId('sidebar-row-dm:ch-dm-agent');
       expect(dotOf('dm:ch-dm-agent')).toBeTruthy();
       return node;
     });
-    expect(within(agentRow).queryByText(/꺼짐|연결이 꺼져 있어요/)).toBeNull();
+    expect(within(agentRow).queryByText(/연결 안 됨/)).toBeNull();
     expect(agentRow.props.accessibilityLabel).toContain('김인턴');
-    expect(agentRow.props.accessibilityLabel).toMatch(/, 연결이 꺼져 있어요$/);
+    expect(agentRow.props.accessibilityLabel).toMatch(/, 연결 안 됨$/);
   });
 
   it('사람 줄의 낭독 라벨도 상태를 잇는다', async () => {
@@ -838,47 +823,17 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
     expect(dotOf('dm:ch-dm-agent')).toBeNull();
   });
 
-  it('판정이 없다고 확정되면(404) 호스트 연결만으로: 닿아 있을 때만 초록 점', async () => {
-    await mountHome({roster: asRoster({[AGENT_ID]: {hostOnline: true}})});
-    const node = await waitFor(() => {
-      const found = dotOf('dm:ch-dm-agent');
-      expect(found).toBeTruthy();
-      return found!;
-    });
-    expect([lightPalette.ok, darkPalette.ok]).toContain(bg(node));
-    // 닿아 있지 않은 에이전트(헤르메스)에는 점이 없다.
-    expect(dotOf(`agent:${HERMES_ID}`)).toBeNull();
-  });
-
-  it('경고색: 역할이 없는 보는 사람에게는 같은 사실이 회색 고리다', async () => {
-    await mountHome({liveness: {[AGENT_ID]: 'woken_not_collected'}});
-    const asMember = await waitFor(() => {
-      const found = dotOf('dm:ch-dm-agent');
-      expect(found).toBeTruthy();
-      return found!;
-    });
-    expect([lightPalette.bg, darkPalette.bg]).toContain(bg(asMember));
-  });
-
-  it('경고색: 다시 깨울 수 있는 사람(owner)에게는 경고(주황)다', async () => {
-    await mountHome({
-      roster: asRoster({[SELF_ID]: {role: 'owner'}}),
-      liveness: {[AGENT_ID]: 'woken_not_collected'},
-    });
-    const asOwner = await waitFor(() => {
-      const found = dotOf('dm:ch-dm-agent');
-      expect(found).toBeTruthy();
-      return found!;
-    });
-    expect([lightPalette.warn, darkPalette.warn]).toContain(bg(asOwner));
-    // 에이전트 경고는 채운 원이다 — 사람의 자리 비움(초승달)과 같은 그림이 아니다(#5786 r1 H2).
-    const agentRow = within(screen.getByTestId('sidebar-row-dm:ch-dm-agent'));
-    expect(agentRow.queryByTestId('home-row-status-dot-moon', {includeHiddenElements: true})).toBeNull();
-    expect(agentRow.queryByTestId('home-row-status-dot-bar', {includeHiddenElements: true})).toBeNull();
+  it('판정이 없거나(404) 조용한 것만으로는 점이 서지 않는다: 연결이 끝났다고 짐작하지 않는다 (#8092)', async () => {
+    for (const over of [{roster: asRoster({[AGENT_ID]: {hostOnline: true}})}, {liveness: {[AGENT_ID]: 'woken_not_collected' as const}}]) {
+      await mountHome(over);
+      await waitFor(() => expect(screen.getByTestId('sidebar-row-dm:ch-dm-agent')).toBeTruthy());
+      expect(dotOf('dm:ch-dm-agent')).toBeNull();
+      screen.unmount();
+    }
   });
 
   it('점이 있는 줄도 얼굴의 자리는 같다 — 얼굴 크기의 상자 안에서 모서리에 앉는다', async () => {
-    await mountHome({liveness: {[AGENT_ID]: 'responsive'}});
+    await mountHome({liveness: {[AGENT_ID]: 'inactive'}});
     const face = await waitFor(() =>
       within(screen.getByTestId('sidebar-row-dm:ch-dm-agent')).getByTestId('home-row-face', {
         includeHiddenElements: true,

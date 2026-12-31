@@ -87,7 +87,7 @@ describe("코메토의 자리", () => {
     );
     expect([...document.querySelectorAll<HTMLElement>("[data-cometto-spot][data-on]")].map((each) => each.dataset.comettoSpot)).toEqual(["talk", "list"]);
     expect(screen.getByTestId("request-thought-line").querySelector("[data-testid=responding-avatar]")).toBeTruthy();
-    expect(screen.getByTestId("composer-working-open").getAttribute("aria-label")).toBe("코메토가 하고 있어요: 사진 고르는 중 일하는 에이전트 보기");
+    expect(screen.getByTestId("composer-working-open").getAttribute("aria-label")).toBe("코메토 · 사진 고르는 중 일하는 에이전트 보기");
     // 줄 안의 16px 얼굴은 비킨다: 같은 얼굴이 둘 서지 않는다.
     expect(screen.getByTestId("composer-working-open").querySelector("[data-testid=responding-avatar]")).toBeNull();
   });

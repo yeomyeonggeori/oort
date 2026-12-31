@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight, Circle, CircleDot, PanelRight, ShieldQuestion } from "lucide-react";
-import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useSession } from "@/app/session";
@@ -20,16 +20,16 @@ import { useOffline } from "@/features/common/useOffline";
 import { answerPath, inboxTargetPath } from "@/features/inbox/anchor";
 import { useHidden, useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { useHiddenText } from "@/features/moderation/useHiddenText";
-import { AgentCard } from "@/features/timeline/AgentCard";
+import { AgentCard } from "@/features/timeline/lazyRowCards";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { subscribeAccountErased } from "@/lib/session";
 import { useGuardedInfiniteQuery } from "@/lib/useGuardedCachedQuery";
-import { railSaid } from "@momo/core/features/agents/activityRail";
+import { useAssistantStatus } from "@/features/agents/useAssistantStatus";
 import { requestCardTitle } from "@momo/core/features/agents/requestCard";
 import { onlyAskAfter } from "@momo/core/features/agents/onlyAskAfter";
-import { isOpenRunPhase, serverFactsOf, turnsAheadWord } from "@momo/core/features/agents/runPhase";
-import { isUncollected } from "@momo/core/features/agents/runWaiting";
+import { isOpenRunPhase, serverFactsOf } from "@momo/core/features/agents/runPhase";
+import { AssistantChip } from "@/features/agents/AgentLivenessLabel";
 import { turnStaleSentence } from "@momo/core/features/agents/turnCopy";
 import { runReportDurationText } from "@momo/core/features/agents/workReport";
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
@@ -40,7 +40,8 @@ import { listWorkItems, workItemQueryKeys } from "@momo/core/features/workItems/
 import { WORK_ITEMS_LEDGER_ENABLED, type WorkItem } from "@momo/core/features/workItems/model";
 import { uuidEq, type AgentRunProgress, type Message, type RosterMember } from "@momo/core/lib/api";
 import { COMETTO_SHEET, type ComettoStep } from "@momo/core/features/cometto/motion";
-import { ComettoSprite, type SpriteTiming } from "@/design/brand/ComettoSprite";
+import type { SpriteTiming } from "@/design/brand/ComettoSprite";
+import { createLazyPart } from "@/lib/lazyPart";
 import { COMETTO_WORK_ART } from "@/design/brand/comettoMotionArt";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { useComettoFloor } from "@/features/agents/comettoFloor";
@@ -129,8 +130,8 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
   const peerRuns = runs.filter(run => uuidEq(run.agentMemberId, peer.id) && uuidEq(run.channelId, channelId));
   const current = peerRuns.find(run => uuidEq(run.id, first?.runId ?? turn?.runId) && isOpenRunPhase(run.phase));
   const lead = rail?.lead;
-  const waiting = isUncollected(turn?.server, nowMs);
-  const active = waiting ? undefined : current;
+  const state = useAssistantStatus(peer.id, channelId);
+  const active = current;
   // 취소 영수증은 서버가 열린 일 목록에서 지운 뒤에도 한 번 읽을 수 있게 남긴다.
   const [receipt, setReceipt] = useState<typeof current>();
   const anchor = useRef<HTMLDivElement>(null);
@@ -151,7 +152,7 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
   const last = useRef<string>();
   const [doneId, finish] = useState<string>();
   // 짧은 대화는 진행 원장 대신 실행 신호와 실제 답 글만 온다. 시간이나 글 순서로 짝을 짓지 않는다.
-  const id = active?.id ?? (turn?.source === "run" && !waiting ? turn.runId : undefined);
+  const id = active?.id ?? (turn?.source === "run" ? turn.runId : undefined);
   const reply = !id ? replyTo(last.current ?? doneId, messages, peer.id) : undefined;
   useEffect(() => {
     if (!live || id) {
@@ -176,11 +177,7 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
   const busy = !!lead?.active && live && !quiet && !mine.length;
   const status = !live && (turn || mine.length) ? turnStaleSentence(t)
     : mine.length ? t("chat.agentDm.confirm")
-    : waiting ? t("timeline.workLog.quiet")
-    : quiet ?? (railNote && "wait" in railNote ? railNote.wait
-      : lead?.phase === "received" ? turnsAheadWord(lead.server, t) ?? t("chat.agentDm.received")
-      : lead ? side.open ? lead.word : railSaid(lead)
-      : done ? t("chat.agentDm.done") : "");
+    : state?.label ?? "";
   const shown = active ?? receipt;
   const doing = shown ? <AgentDmWork key={shown.id} run={shown} stopped={receipt?.id === shown.id} onStopped={() => setReceipt(shown)} peer={peer} messages={messages}
     directory={directory} now={nowMs} live={live} compact={!side.open} />
@@ -189,7 +186,7 @@ export function AgentDm({ peer, channelId, directory, messages, live, side, name
     ? <DmCometto side={side.open} settle={!readingUp && !side.occupied} state={!live ? "still" : mine.length ? "ask" : busy ? "work" : done ? "done" : status ? "wait" : "rest"} />
     : <MemberAvatar member={peer} size={side.open ? "xl" : "pair"} className={side.open ? "dm-side-face" : undefined} />;
   const tone = mine.length ? "ask" : done ? "done" : busy ? "work" : undefined;
-  const word = status && <span className="dm-word min-w-0 truncate text-ink-muted" data-tone={tone} title={status}>{status}</span>;
+  const word = state && live && !mine.length ? <AssistantChip status={state} className="dm-word" /> : status && <span className="dm-word min-w-0 truncate text-ink-muted" data-tone={tone} title={status}>{status}</span>;
   const approvalId = first?.approvalId;
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -474,8 +471,13 @@ function timing(side: boolean): SpriteTiming {
   };
 }
 
+/** 그림 재생기는 코메토와의 1:1이 열릴 때 받는다(첫 묶음에 싣지 않는다). 받는 동안에도 자리의 크기는 같다. */
+const sprite = createLazyPart(() => import("@/design/brand/ComettoSprite").then(({ ComettoSprite }) => ComettoSprite));
+
 export function DmCometto({ side, state, settle }: { side: boolean; state: keyof typeof scripts; settle?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const { Part } = useSyncExternalStore(sprite.subscribe, sprite.getState, sprite.getState);
+  useEffect(() => sprite.need(), []);
   const first = useComettoFloor(ref, "talk");
   const foreground = useDocumentForeground();
   const reduced = usePrefersReducedMotion() || state === "still";
@@ -495,8 +497,8 @@ export function DmCometto({ side, state, settle }: { side: boolean; state: keyof
   }, [foreground, reduced, side, settle, state]);
   return <span className="dm-cometto relative shrink-0" data-state={state} ref={ref} aria-hidden="true"
     data-playing={playing ? "" : undefined} data-perch={perch && playing ? "" : undefined}>
-    <ComettoSprite script={scripts[state]} then={state === "ask" || state === "done" ? 1 : 0}
+    {Part && <Part script={scripts[state]} then={state === "ask" || state === "done" ? 1 : 0}
       art={COMETTO_WORK_ART.card} seams="roll" prompt timing={timing(side)} reduced={reduced}
-      paused={!first || !foreground} className="absolute inset-0" />
+      paused={!first || !foreground} className="absolute inset-0" />}
   </span>;
 }

@@ -48,12 +48,12 @@ const triggerChip = (
 //   메시지 머리의 칩    `triggerChip`
 //   입력창 레일         `activityRail`  (유예를 넘은 run을 레일에서 뺀다)
 // 각 모듈의 단위 시험은 서로를 보지 않아서 한쪽 판정·낱말만 바뀌어도 모두 초록이다(이 시험이 생기기 전에
-// 실제로 그랬다: 줄·칩은 2분·「못 가져감」, 카드는 5분·「아직 받지 않았어요」). 여기서는 **같은 run 하나를 같은
+// 실제로 그랬다: 줄·칩은 2분·「못 가져감」, 카드는 5분·「아직 못 봤어요」). 여기서는 **같은 run 하나를 같은
 // 시각에** 네 자리에 넣어 판정과 낱말을 함께 붙든다. 시각·박자(없음/늦음/빠름)·phase·종료 코드를 전수로 돈다.
 //
 // 규칙:
-//   1. 예외 줄이 「아직 받지 않았어요」이면 칩도 같은 낱말이다(열려 있든 서버가 그래서 끝냈든).
-//   2. 칩이 「아직 받지 않았어요」이면 예외 줄이 있다(줄 없이 칩만 서면 행동이 갈 곳이 없다).
+//   1. 예외 줄이 「아직 못 봤어요」이면 칩도 같은 낱말이다(열려 있든 서버가 그래서 끝냈든).
+//   2. 칩이 「아직 못 봤어요」이면 예외 줄이 있다(줄 없이 칩만 서면 행동이 갈 곳이 없다).
 //   3. 예외 줄이 「실패」이면 칩도 같은 낱말이다.
 //   4. 열린 대기 run은 같은 시각에 카드·줄·칩이 **같은 판정**을 내리고 **같은 낱말**을 쓴다.
 //   5. 같은 시각에 레일은 그 run을 정확히 그때 뺀다(줄·칩이 이어받는다).
@@ -164,14 +164,14 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     }
   }
 
-  it("전수 반복이 비어 있지 않다(예외 줄이 선 경우·아직 받지 않았어요 칩이 선 경우가 모두 많다)", () => {
+  it("전수 반복이 비어 있지 않다(예외 줄이 선 경우·아직 못 봤어요 칩이 선 경우가 모두 많다)", () => {
     expect(rows.length).toBe(PHASES.length * END_REASONS.length * OFFSETS.length * ROUTINES.length);
     expect(rows.filter((r) => r.exception?.kind === "uncollected").length).toBeGreaterThan(20);
     expect(rows.filter((r) => r.exception?.kind === "failed").length).toBeGreaterThan(20);
     expect(rows.filter((r) => r.chip?.kind === "uncollected").length).toBeGreaterThan(20);
   });
 
-  it("1. 예외 줄이 「아직 받지 않았어요」이면 칩도 같은 낱말이다", () => {
+  it("1. 예외 줄이 「아직 못 봤어요」이면 칩도 같은 낱말이다", () => {
     for (const { where, exception, chip } of rows) {
       if (exception?.kind !== "uncollected") continue;
       expect(chip, where).not.toBeNull();
@@ -181,7 +181,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     }
   });
 
-  it("2. 칩이 「아직 받지 않았어요」이면 예외 줄이 있다 — 줄 없이 칩만 서지 않는다", () => {
+  it("2. 칩이 「아직 못 봤어요」이면 예외 줄이 있다 — 줄 없이 칩만 서지 않는다", () => {
     for (const { where, exception, chip } of rows) {
       if (chip?.kind !== "uncollected") continue;
       expect(exception, where).not.toBeNull();
@@ -231,23 +231,12 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     expect(uncollected).toBeGreaterThan(20);
   });
 
-  it("5. 레일은 그 run을 정확히 「아직 받지 않았어요」가 되는 시각에 뺀다", () => {
-    let dropped = 0;
-    let kept = 0;
-    for (const { where, run: r, now, routine } of rows) {
+  it("5. 대화에서는 3분에 말이 바뀌고 기존 예외 마감 뒤에도 줄이 남는다", () => {
+    for (const { where, run: r, now } of rows) {
       if (r.phase !== "queued" || r.endReason !== undefined) continue;
-      const signal = signalFromProgress(r);
-      expect(signal, where).not.toBeNull();
-      const rail = activityRail([signal!], nameFor, now, {
-        ...(routine !== undefined ? { routineFor: () => routine } : {}),
-      });
-      const uncollected = isUncollected(serverFactsOf(r), now, routine);
-      expect(rail === null, where).toBe(uncollected);
-      if (uncollected) dropped += 1;
-      else kept += 1;
+      const rail = activityRail([signalFromProgress(r)!], nameFor, now);
+      expect(rail?.lead.word, where).toBe(now - r.createdAtMs >= 180_000 ? "아직 못 봤어요" : "부르는 중");
     }
-    expect(dropped).toBeGreaterThan(5);
-    expect(kept).toBeGreaterThan(5);
   });
 
   it("6. 깨우는 신호가 닿지 않은 줄의 칩은 아직 진행 낱말이다 — 경보 낱말은 유예를 넘고서야 선다", () => {
@@ -259,7 +248,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     const chip = triggerChip([r], nameFor, early);
     expect(chip?.kind).toBe("received");
     expect(chip?.word).not.toBe(UNCOLLECTED_WORD);
-    // 유예를 넘으면 줄도 칩도 같은 「아직 받지 않았어요」가 되고, 신호 실패는 줄의 이유로 남는다.
+    // 유예를 넘으면 줄도 칩도 같은 「아직 못 봤어요」가 되고, 신호 실패는 줄의 이유로 남는다.
     const late = T + UNCOLLECTED_AFTER_MS;
     expect(runException(ko, r, late, { doorbell })).toMatchObject({
       kind: "uncollected",
@@ -268,7 +257,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     expect(triggerChip([r], nameFor, late)?.word).toBe(UNCOLLECTED_WORD);
   });
 
-  it("서버가 아무도 가져가지 않아 끝낸 두 코드는 열린 「아직 받지 않았어요」와 칩·줄 모두 같은 낱말이다", () => {
+  it("서버가 아무도 가져가지 않아 끝낸 두 코드는 열린 「아직 못 봤어요」와 칩·줄 모두 같은 낱말이다", () => {
     for (const endReason of UNCLAIMED_END_REASONS) {
       const r = run({ phase: "timed_out", status: "timed_out", endReason });
       const exception = runException(ko, r, T + HOUR);

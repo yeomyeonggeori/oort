@@ -13,7 +13,8 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
-import { ChannelBrowseProvider } from "./ChannelBrowseDialog";
+import { ChannelBrowseDialog, ChannelPreviewScreen } from "./LazyChannelDialogs";
+import { ChannelBrowseProvider } from "./ChannelBrowseProvider";
 import { ChannelRoute } from "./ChannelRoute";
 
 // 공개 채널 미리 보기 (ADR-0224 D5 · 화면 웹 줄 ③, #5844). `/c/{id}` 의 자리를 고르는 길(`ChannelRoute`)을 지나서 잰다 — 미리 보기
@@ -145,6 +146,8 @@ async function mountAt(
 
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
+beforeAll(() => ChannelPreviewScreen.preload());
+beforeAll(() => ChannelBrowseDialog.preload());
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });

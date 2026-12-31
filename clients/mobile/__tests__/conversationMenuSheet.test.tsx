@@ -1368,7 +1368,7 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
     expect(screen.getByTestId('dm-agents-button')).toBeTruthy();
   });
 
-  it('에이전트 DM: 쉴 때는 이름만, 연결 상태는 정보를 열어 본다', async () => {
+  it('에이전트 DM에서 쉴 때는 이름만 보이고 정보에도 상태 칩이 없다', async () => {
     const base = Dimensions.get('window');
     Dimensions.set({window: {...base, fontScale: 1}, screen: {...base, fontScale: 1}});
     try {
@@ -1379,7 +1379,7 @@ describe('셸 — 머리 알약과 ⋮ 시트의 정보 행이 같은 정보 페
       expect(screen.queryByTestId('conversation-title-status')).toBeNull();
       expect(screen.queryByTestId('agent-dm-status', {includeHiddenElements: true})).toBeNull();
       await openInfoPage();
-      expect(screen.getByTestId('conversation-info-status')).toHaveTextContent('연결됨');
+      expect(screen.queryByTestId('conversation-info-status')).toBeNull();
       // 에이전트: 관리자 줄과 「에이전트 정보」 행.
       expect(screen.getByTestId('conversation-info-owner')).toHaveTextContent('이도현 님이 관리');
       expect(screen.getByTestId('conversation-info-agent-open')).toBeTruthy();

@@ -111,6 +111,7 @@ export const messageKeys = [
   "chat.composer.commandListTitle",
   "chat.composer.fieldLabelPerson",
   "chat.composer.fieldLabelPlace",
+  "chat.composer.hostConnected",
   "chat.composer.hostOffline",
   "chat.composer.insertEmoticon",
   "chat.composer.insertMention",
@@ -516,6 +517,7 @@ export const argumentSpecs = {
   "chat.composer.fieldLabelPlace": {
     "name": "string"
   },
+  "chat.composer.hostConnected": {},
   "chat.composer.hostOffline": {},
   "chat.composer.insertEmoticon": {},
   "chat.composer.insertMention": {},
@@ -982,6 +984,7 @@ export interface MessageArgs {
   "chat.composer.commandListTitle": Record<string, never>;
   "chat.composer.fieldLabelPerson": { name: string };
   "chat.composer.fieldLabelPlace": { name: string };
+  "chat.composer.hostConnected": Record<string, never>;
   "chat.composer.hostOffline": Record<string, never>;
   "chat.composer.insertEmoticon": Record<string, never>;
   "chat.composer.insertMention": Record<string, never>;

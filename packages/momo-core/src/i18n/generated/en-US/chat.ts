@@ -1068,6 +1068,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "chat.composer.hostConnected": [
+    {
+      "type": 0,
+      "value": "Work host · Connected"
+    }
+  ],
   "chat.composer.hostOffline": [
     {
       "type": 0,

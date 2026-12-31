@@ -600,7 +600,7 @@ describe('작업 타임라인 시트: 초 시계가 없다', () => {
     expect(fastIntervals(interval)).toEqual([]);
   });
 
-  it('아무도 가져가지 않은 요청은 유예 마감에 낱말이 「아직 받지 않았어요」로 바뀐다 — 그때 한 번 다시 그린다', async () => {
+  it('아무도 가져가지 않은 요청은 유예 마감에 낱말이 「아직 못 봤어요」로 바뀐다 — 그때 한 번 다시 그린다', async () => {
     const interval = jest.spyOn(global, 'setInterval');
     mockFetchEvents.mockResolvedValue(ledger([queued()], ANSWERED));
     const t = Date.now();
@@ -644,7 +644,7 @@ describe('끝난 요청의 요약 칩 (폰의 요청 생각 줄)', () => {
       createdAtMs: Date.now() - 15 * MIN + index * SEC,
     }));
 
-  it('13분 일하고 끝난 요청은 「13분 · 단계 6 · 명령 12 · 읽기 9」와 꼬리표 「에이전트 보고」를 말하고, 누르면 이 시트가 열린다', async () => {
+  it('끝난 부탁은 시간과 종류만 남기고 작은 창을 연다', async () => {
     mockFetchEvents.mockResolvedValue(
       ledger([queued(), ...stages(6)], {
         activityTally: [
@@ -657,23 +657,25 @@ describe('끝난 요청의 요약 칩 (폰의 요청 생각 줄)', () => {
     );
     chipLine(finished());
     await waitFor(() =>
-      expect(screen.getByTestId('request-thinking-chip-body')).toHaveTextContent('달무리봇 · 13분 · 단계 6 · 명령 12 · 읽기 9'),
+      expect(screen.getByTestId('request-thinking-chip-body')).toHaveTextContent('13분 · 명령 12 · 읽기 9'),
     );
-    expect(screen.getByTestId('request-thinking-chip-tail')).toHaveTextContent('· 에이전트 보고');
+    expect(screen.queryByTestId('request-thinking-chip-tail')).toBeNull();
     // oort가 잰 도구 호출(40번)은 출처가 달라 요약에 섞이지 않는다.
     expect(screen.getByTestId('request-thinking-chip-body')).not.toHaveTextContent('40');
     expect(screen.getByTestId('request-thinking-done')).toBeTruthy();
     expect(screen.getByTestId('request-thinking-line').props.accessibilityLabel).toBe(
-      '달무리봇 · 끝 · 13분 · 단계 6 · 명령 12 · 읽기 9 · 에이전트 보고',
+      '달무리봇 · 끝 · 13분 · 명령 12 · 읽기 9',
     );
 
     fireEvent.press(screen.getByTestId('request-thinking-line'));
-    await waitFor(() => expect(screen.getByTestId('run-ledger-sheet')).toBeTruthy());
-    // 줄 안에서 펼치지 않는다 — 과정은 시트에 있다.
-    expect(screen.queryByTestId('request-thinking-process')).toBeNull();
+    expect(screen.queryByTestId('run-ledger-sheet')).toBeNull();
+    expect(screen.getByTestId('activity-window')).toBeTruthy();
+    expect(screen.getByText('단계 6')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('activity-close'));
+    expect(screen.queryByTestId('activity-window')).toBeNull();
   });
 
-  it('펼친 채로 run이 끝나면 인라인 과정은 접히고, 줄은 시트를 여는 입구가 된다 — 접을 길이 없는 펼침이 남지 않는다', async () => {
+  it('펼친 채로 끝나고 알린 활동이 없으면 과정과 줄을 걷는다', async () => {
     mockFetchEvents.mockResolvedValue(ledger([queued()]));
     client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
     const ui = (run: AgentRunProgress) => (
@@ -686,21 +688,17 @@ describe('끝난 요청의 요약 칩 (폰의 요청 생각 줄)', () => {
     await waitFor(() => expect(screen.getByTestId('request-thinking-process')).toBeTruthy());
     view.rerender(ui(finished()));
     expect(screen.queryByTestId('request-thinking-process')).toBeNull();
-    fireEvent.press(screen.getByTestId('request-thinking-line'));
-    await waitFor(() => expect(screen.getByTestId('run-ledger-sheet')).toBeTruthy());
+    expect(screen.queryByTestId('request-thinking-line')).toBeNull();
   });
 
-  it('에이전트가 알린 숫자가 없으면 시간만 말하고 꼬리표가 없다 · 끝(done)이 아닌 끝은 낱말이 줄 앞에 남고 확인 표시가 없다', async () => {
-    mockFetchEvents.mockResolvedValue(ledger([queued()]));
+  it('단계만 있어도 요약이 없고 실패 사실은 남긴다', async () => {
+    mockFetchEvents.mockResolvedValue(ledger([queued(), ...stages(1)]));
     const ok = chipLine(finished());
-    await waitFor(() => expect(screen.getByTestId('request-thinking-chip-body')).toHaveTextContent('달무리봇 · 13분'));
-    expect(screen.getByTestId('request-thinking-chip-body')).not.toHaveTextContent('단계');
-    expect(screen.queryByTestId('request-thinking-chip-tail')).toBeNull();
+    await waitFor(() => expect(mockFetchEvents).toHaveBeenCalled());
+    expect(screen.queryByTestId('request-thinking-line')).toBeNull();
     ok.unmount();
-
-    const failed = chipLine(finished({status: 'failed', phase: 'failed'}));
-    await waitFor(() => expect(screen.getByTestId('request-thinking-chip-body')).toHaveTextContent('달무리봇 · 실패 · 13분'));
+    chipLine(finished({status: 'failed', phase: 'failed'}));
+    expect(screen.getByText('실패')).toBeTruthy();
     expect(screen.queryByTestId('request-thinking-done')).toBeNull();
-    failed.unmount();
   });
 });

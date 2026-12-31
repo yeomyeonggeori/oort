@@ -151,6 +151,6 @@ describe("에이전트와의 1:1의 글 한 줄 (#8126)", () => {
     cleanup();
     mount(mine, { runStatus: [run("succeeded", { finishedAtMs: T0 - 1_000 })] });
     expect(screen.queryByTestId("run-exception")).toBeNull();
-    expect(line()?.textContent).toContain(NAME);
+    expect(line()).toBeNull();
   });
 });

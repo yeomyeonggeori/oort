@@ -7,7 +7,6 @@ import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { dmAdmissionCandidates } from "@momo/core/features/agents/dmAdmission";
 import { dmSeatsAgent } from "@momo/core/features/workspace/directory";
-import { livenessView } from "@momo/core/features/agents/liveness";
 import {
   useContext,
   useEffect,
@@ -40,8 +39,9 @@ import {
   composerFieldLabel,
 } from "@momo/core/features/chat/composerCopy";
 import { useFittedComposerPlaceholder } from "@/features/chat/placeholderFit";
-import { ComposerActivityRail, RAIL_SHELL_CLASS } from "@/features/agents/ActivityRail";
+import { assistantStatus } from "@momo/core/features/agents/assistantStatus";
 import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
+import { ComposerActivityRail } from "@/features/agents/ActivityRail";
 import { isRailReserved } from "@/features/agents/railReservation";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
@@ -636,19 +636,12 @@ export function Composer({
       setSecretBlocks((count) => count + 1);
     },
   });
-  // 머리의 점과 같은 읽기다. 첫 답을 기다리는 동안에는 칩을 세우지 않는다: 부를 때만 오는 비서에게 「연결 안 됨」이 잠깐 섰다 바뀐다.
-  const dmRead = useAgentLiveness(dmAgent?.hostOnline === false ? dmAgent.id : null);
-  // 남의 「나만」 비서의 상태는 서버가 주인에게만 알려 준다. 모르는 것을 「연결 안 됨」으로 말하지 않는다.
-  const contextHost = dmRead.loading || (dmAgent !== null && isOthersPersonalAgent(dmAgent, session.member.id))
-    ? null
-    : composerContextHost(
-        dmAgent,
-        undefined,
-        formatMessage("chat.composer.hostOffline"),
-        dmRead.liveness?.wake
-          ? livenessView(dmRead.liveness, dmRead.nowMs, formatMessage)
-          : undefined
-      );
+  const host = dmAgent && !isOthersPersonalAgent(dmAgent, session.member.id)
+    ? composerContextHost(dmAgent, formatMessage("chat.composer.hostConnected")) : null;
+  // 명부보다 새로 읽은 연결 종료가 먼저다. 개인 비서와 기기가 없는 비서는 조회하지 않는다.
+  const hostRead = useAgentLiveness(host && dmAgent ? dmAgent.id : null);
+  const contextHost = hostRead.loading || assistantStatus(null, hostRead.liveness, hostRead.nowMs, formatMessage)?.kind === "disconnected"
+    ? null : host;
   const bandShows = composerContextBandShows({
     quoting: quote !== null,
     host: contextHost,
@@ -915,13 +908,13 @@ export function Composer({
           sharedRow={false}
         />
       )}
-      {agentCompanion ? <div aria-hidden="true" data-dock-bare="" data-state="idle" className={RAIL_SHELL_CLASS} /> : <ComposerActivityRail
+      <ComposerActivityRail
         channelId={channelId}
         directory={directory}
         reserved={railReserved}
         live={railLive}
-        alone={answersInTalk}
-      />}
+        alone={answersInTalk && !agentCompanion}
+      />
 
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은
           이 폭에서 107px라 「10월 26일 (월) 오전 9:00에 보낼게요」(184px)·막힌 ▾의 이유가 잘리는데, 터치에는 `title`이 없고

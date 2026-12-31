@@ -56,7 +56,7 @@ import {
 // 부른 사람이 없는 시스템 작업(환영 run, `ServerRunFacts.system`)은 카드에 싣지 않는다.
 // 새 멤버 합류 시 서버가 만든 환영 작업이 수 시간째 대기 상태로 홈에 남아 있던 회귀를 막는다 —
 // 아무도 부르지 않은 일을 사람은 자기가 기다리는 줄 안다.
-// 사람이 부른 요청이 아무에게도 가져가지 않은 채 오래 머물면 낱말이 「아직 받지 않았어요」로
+// 사람이 부른 요청이 아무에게도 가져가지 않은 채 오래 머물면 낱말이 「아직 못 봤어요」로
 // 바뀌고(`runWaiting`) 카드가 「취소」를 낸다.
 // =============================================================================
 
@@ -226,7 +226,7 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
     memberNameParts(directory, memberId, fallbackAgentName);
   const copy = agentTurnBadgeCopy([turn], nameFor, formatMessage);
   // 사람이 부른 요청을 아직 아무도 가져가지 않았다: 서버 생존 경고가 근거 줄 맨 앞에 서고, N분을
-  // 넘으면 「앞에 n건」 대신 「아직 받지 않았어요」다. 가져간 run·다른 상태는 null이다.
+  // 넘으면 「앞에 n건」 대신 「아직 못 봤어요」다. 가져간 run·다른 상태는 null이다.
   const wait =
     turn.state === 'queued'
       ? queuedWaitCopy(formatMessage, {facts: turn.server, nowMs, liveness})

@@ -13,6 +13,9 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Added
 
+- 폰에서도 입력창 위 비서를 눌러 하는 일을 볼 수 있어요. 웹과 폰에서 끝난 부탁은 한 일이 있을 때만 시간과 함께 짧게 보여요. (#8092)
+
+- 웹과 맥에서 입력창 위 비서를 누르면 한 일을 바로 볼 수 있어요. 비서가 3분 동안 요청을 못 보면 다시 부를 수 있는지도 알려줘요. (#8092)
 - 프로젝트에 소식 채널을 이으면 웹·맥·폰에서 업무 제목과 결과를 카드로 볼 수 있어요. (#8080)
 - Web, desktop and mobile: installation operators see one inbox card for team AI keys that expire within seven calendar days or have already expired (#8591).
 - 웹과 맥, 폰에서 그룹 대화가 열린 공간은 나를 포함해 열 명까지 함께 이야기하고, 대화 이름을 바꾸거나 나갈 수 있어요. (#5394, #5396)

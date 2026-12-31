@@ -335,7 +335,7 @@ export function runPhaseLabel(
  * 「방금 시작」·「마지막 보고 방금」으로 말한다. 시계 없이 그린 초 숫자는 다음에 다시 그릴 때까지 그대로 서서 거짓이 된다.
  * 끝난 run의 길이(`runTookText`)는 변하지 않으므로 이 옵션과 무관하다.
  *
- * `sayAhead`: 곁의 낱말이 앞에 남은 수를 말하지 않는 자리(「아직 받지 않았어요」 · 낱말 없는 상태 줄)에서만 여기에 덧붙인다.
+ * `sayAhead`: 곁의 낱말이 앞에 남은 수를 말하지 않는 자리(「아직 못 봤어요」 · 낱말 없는 상태 줄)에서만 여기에 덧붙인다.
  */
 export function runPhaseDetail(
   facts: ServerRunFacts,

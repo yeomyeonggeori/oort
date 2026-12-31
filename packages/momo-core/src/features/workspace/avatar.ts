@@ -258,6 +258,12 @@ export function verifiedAgentBrand(member: RosterMember | null | undefined): Age
   return resolveVerifiedBrandBadge(member.product);
 }
 
+/** 제품을 확인한 비서 다섯만 입력창 위에서 기다리고 다시 부른다. */
+export function railAssistantBrand(member: RosterMember | null | undefined): VerifiedAgentBrandBadge | null {
+  const brand = verifiedAgentBrand(member);
+  return brand === "claude" ? null : brand;
+}
+
 /** 이 얼굴 자리에 서는 공식 표시. 사진이 있으면(받는 중 포함) `null`이다. */
 export function agentBrandFace(
   member: RosterMember | null | undefined,

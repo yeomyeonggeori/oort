@@ -17,6 +17,7 @@ import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { TeamAiRolesList } from "@/features/settings/TeamAiRolesList";
 import { TeamAiDelegationLimitItem } from "@/features/settings/TeamAiDelegationLimitItem";
+import { AttachmentList } from "./lazyRowCards";
 import { MessageRow } from "./MessageRow";
 
 // =============================================================================
@@ -64,6 +65,7 @@ const T0 = new Date("2026-11-10T05:20:30Z").getTime();
 let korean: AppLocale;
 beforeAll(async () => {
   korean = await koreanLocaleForTest();
+  await AttachmentList.preload();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   if (typeof globalThis.ResizeObserver === "undefined") {

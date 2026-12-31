@@ -4,7 +4,7 @@ import { composerKeyIntent, isComposingEvent } from "@momo/core/features/chat/co
 import { unfurlDrawsCards, type UnfurlPreviewCard } from "@momo/core/features/timeline/unfurl";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLinkPreviewPreference } from "@/features/timeline/linkPreviewPreference";
-import { UnfurlCard } from "@/features/timeline/UnfurlCards";
+import { UnfurlCard } from "@/features/timeline/lazyRowCards";
 import { IconButton } from "@/design/ui/icon-button";
 
 // =============================================================================

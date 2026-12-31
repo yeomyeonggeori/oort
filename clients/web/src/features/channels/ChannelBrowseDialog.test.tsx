@@ -22,7 +22,8 @@ import { compileTokensCss } from "@/design/appearance/compileTokensTestKit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
-import { ChannelBrowseProvider } from "./ChannelBrowseDialog";
+import { ChannelBrowseDialog } from "@/features/channels/LazyChannelDialogs";
+import { ChannelBrowseProvider } from "./ChannelBrowseProvider";
 import { useOpenChannelBrowse } from "./useChannelBrowse";
 
 // 채널 둘러보기 창 (ADR-0224 화면 · D3 · D4, #5842). 서버 계약(E2 #5838 인계 0절)은 코어 `browse.test.ts` 가 잰다. 여기서는 그
@@ -179,6 +180,7 @@ function setInput(value: string, composing: boolean) {
   input.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: composing, data: value.slice(-1) }));
 }
 
+beforeAll(() => ChannelBrowseDialog.preload());
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });

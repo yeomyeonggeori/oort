@@ -132,6 +132,7 @@ import {useEndedRuns} from '../agents/endedRuns';
 import {useChannelRuns} from '../agents/agentRunProgressStore';
 import {runsByTriggerMessage} from '@momo/core/features/agents/runStatusLine';
 import {nextUncollectedDeadlineMs} from '@momo/core/features/agents/runException';
+import {isOpenRunPhase} from '@momo/core/features/agents/runPhase';
 import {triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import type {RunWithBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
@@ -1068,6 +1069,7 @@ function TimelineInner({
   echoPins,
   serverOffsetMs,
   working,
+  dockedRuns,
   workBelow,
   onOpenWork,
   workOpensAgents = false,
@@ -1196,6 +1198,7 @@ function TimelineInner({
    * 전파가 그대로 돌아온다. 그래서 호출자는 키로 memo 한다.
    */
   working?: readonly {memberId: string; runId?: string}[];
+  dockedRuns?: ReadonlySet<string>;
   /** 에이전트와 1:1에서 하는 일을 이름 알약만 말한다(#8126, `workBelow.ts`). 그동안 부른 글 곁의 칩과 그 아래 줄이 비켜선다. 값이 같으면 같은 객체다. */
   workBelow?: WorkBelow | null;
   /** 그 줄을 누르면 하던 일을 연다. 없으면 줄은 눌리지 않는다. */
@@ -3612,7 +3615,7 @@ function TimelineInner({
   // 하는 일을 맨 아래의 줄이 말하는 목록인가(#8126): 1:1이 아닌 모든 대화다. 스레드 화면에는 그 줄이 없다.
   const saysBelow = threadRootId === undefined && workBelow == null;
   const {quietOf, isOver} = useRequestQuiet(workBelow, messages, directory, endedRuns, saysBelow);
-  // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 받지 않았어요」로 바뀌어야 한다 — `nowMs`는
+  // 칩과 같은 행의 예외 줄(`MessageRunStatus`)은 유예 마감에 서므로, 칩도 **그 순간**에 「받음」에서 「아직 못 봤어요」로 바뀌어야 한다 — `nowMs`는
   // 분 단위 시계라 그대로 쓰면 칩이 최대 1분 늦어 같은 행의 두 자리가 다른 낱말을 말한다(웹 `useRerenderAt`과 같은 몫). 마감이 한 번 지난 뒤에만 실제
   // 시각을 읽는다(그 전에는 부른 쪽의 `nowMs` 그대로: 시험과 하니스가 시각을 못 박는다).
   const [graceTick, setGraceTick] = useState(0);
@@ -3625,7 +3628,12 @@ function TimelineInner({
     for (const [messageId, runs] of runsByMessage) {
       // 글 아래 줄이 「앞에 n건」을 말하는 run은 같은 글의 칩으로 되풀이하지 않는다(ADR-0245 CQ7). 줄은 첫 run을 말한다.
       // 맨 아래 줄이 말하는 일도 칩으로 되풀이하지 않는다(#8126). 답이 대화에 바로 서는 곳에서는 승인도 대화의 카드가 말한다(#8097). 채널의 승인은 칩이 말한다.
-      const unsaid = (requestThoughts && runs[0]?.ours !== undefined ? runs.slice(1) : runs).filter(run => {
+      // 바깥 비서의 일도 같다(#8092): 글 아래 줄이 「부르는 중」을 말하는 동안 글 옆에 한 번 더 세우지 않는다.
+      const lineSays = (run: AgentRunProgress) => run.ours !== undefined ||
+        (isOpenRunPhase(run.phase) && quietOf({...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot) === undefined);
+      const unsaid = (requestThoughts && runs[0] && lineSays(runs[0]) ? runs.slice(1) : runs).filter(run => {
+        if (dockedRuns?.has(run.id.toLowerCase()) &&
+          (run.phase === 'queued' || chipRepeats(run, requests.runs, [{memberId: run.agentMemberId}]))) return false;
         const known = {...run, bundleSnapshot: requests.bundleFor(run)} as RunWithBundleSnapshot;
         return quietOf(known) === undefined && !(saysBelow && chipRepeats(known, requests.runs, working)) && !(answersInTalk && requests.asksFor(run));
       });
@@ -3633,7 +3641,7 @@ function TimelineInner({
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, saysBelow, answersInTalk, working]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage, requestThoughts, quietOf, saysBelow, answersInTalk, working, dockedRuns]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3905,7 +3913,9 @@ function TimelineInner({
           runEnded={isStreamRunEnded(item.message, endedRuns)}
           runStatus={
             uuidEq(item.message.authorMemberId, myMemberId) || thinking || requestRuns.length > 0
-              ? requestRuns
+              ? dockedRuns && requestRuns.some(run => run.phase === 'queued')
+                ? requestRuns.filter(run => run.phase !== 'queued' || !dockedRuns.has(run.id.toLowerCase()))
+                : requestRuns
               : undefined
           }
           requestChip={requestChips.get(requestKey)}
@@ -3914,7 +3924,7 @@ function TimelineInner({
           requestThinking={thinking}
           requestQuiet={
             thinking
-              ? slotSettled || (workBelow != null && requestRun !== undefined && requests.asksFor(requestRun))
+              ? slotSettled || (requestRun?.phase === 'queued' && dockedRuns?.has(requestRun.id.toLowerCase())) || (workBelow != null && requestRun !== undefined && requests.asksFor(requestRun))
                 ? 'folded'
                 : quietOf(requestRun, item.message)
               : undefined
@@ -3981,6 +3991,7 @@ function TimelineInner({
       endedRuns,
       // #3824. 채널 run이 바뀔 때만 새 표다.
       runsByMessage,
+      dockedRuns,
       requests,
       thoughtProgress,
       requestChips,

@@ -5,7 +5,7 @@ import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
 import { Avatar, BubbleLine } from "./MessageRow";
 import { useMessageAvatarSize } from "@/design/appearance/useMessageAvatarSize";
-import { AttachmentList } from "./AttachmentList";
+import { AttachmentList } from "./lazyRowCards";
 import { MessageBody } from "./MessageBody";
 import { QuoteCardAround } from "./QuoteBlock";
 import { SendFailureActions } from "./SendFailureActions";

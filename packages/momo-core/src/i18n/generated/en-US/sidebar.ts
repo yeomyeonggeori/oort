@@ -952,7 +952,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.uncollected": [
     {
       "type": 0,
-      "value": "Not picked up yet"
+      "value": "Not seen yet"
     }
   ],
   "sidebar.now.working": [

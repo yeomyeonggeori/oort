@@ -372,7 +372,7 @@ describe('네 가지 상태', () => {
     ['그룹 사실이 없을 때', undefined],
     ['그룹 사실이 null 일 때', null],
     ['그룹 사실이 두 명일 때', {count: 2, agentCount: 0}],
-  ])('빈 두 사람 DM 의 안내 문장은 그대로다 — %s (#4912)', (_name, dmGroup) => {
+  ])('두 사람 DM에 따로 설명을 붙이지 않는다 — %s (#4912)', (_name, dmGroup) => {
     renderTimeline({
       messages: [],
       status: 'ready',
@@ -381,8 +381,8 @@ describe('네 가지 상태', () => {
       dmGroup,
     });
     expect(
-      screen.getByText('둘만 보는 대화예요.'),
-    ).toBeTruthy();
+      screen.queryByText('둘만 보는 대화예요.'),
+    ).toBeNull();
   });
 
   it('오류는 다시 시도를 준다', () => {

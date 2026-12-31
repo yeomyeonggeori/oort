@@ -761,7 +761,7 @@ describe("empty surface copy", () => {
   // #4912 (S3 묶음 검증 R3). ADR-0217 뒤로 DM은 셋 이상이 될 수 있는데 소개 문구는 「둘만 봅니다. 참여자는 이 둘로
   // 고정됩니다.」 한 벌이었다: 에이전트가 모두의 허락으로 들어온 3명 대화에서 사실과 다른 프라이버시 문구다.
   // `peer`가 null인 까닭이 둘(그룹, 명부 대기)이라서 인원은 `peer`와 따로 받는다.
-  const PAIR_DETAIL = "둘만 보는 대화예요.";
+  const PAIR_DETAIL = "";
   it("never tells a group DM that two people see it or that the pair is fixed", () => {
     for (const group of [{ count: 3, agentCount: 1 }, { count: 3, agentCount: 0 }, { count: 4, agentCount: 2 }]) {
       const copy = emptyChannelCopy("dm", null, group);
@@ -787,7 +787,7 @@ describe("empty surface copy", () => {
     );
   });
 
-  it("keeps the two-person copy exactly as it was: a pair, an unloaded roster, no group facts at all", () => {
+  it("omits the two-person detail: a pair, an unloaded roster, no group facts at all", () => {
     for (const group of [undefined, null, { count: 2, agentCount: 0 }, { count: 2, agentCount: 1 }, { count: 1, agentCount: 0 }]) {
       expect(emptyChannelCopy("dm", { displayName: "한지후", kind: "human" }, group).detail).toBe(PAIR_DETAIL);
       expect(emptyChannelCopy("dm", { displayName: "김인턴", kind: "agent" }, group).detail).toBe(PAIR_DETAIL);

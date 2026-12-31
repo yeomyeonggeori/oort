@@ -35,7 +35,7 @@ import { SYSTEM_LINE_STRADDLE_CLEAR_CLASS } from "./spacing";
 vi.mock("@/features/reminders/RemindDialog", () => ({ RemindDialog: () => null }));
 vi.mock("@/features/emoji/EmojiPickerDialog", () => ({ EmojiPickerDialog: () => null }));
 // 생각 줄 시험(마지막 `it`)만 쓴다: 진짜 `RequestThoughtLine`이 원장을 네트워크로 읽지 않게 한다.
-vi.mock("@/features/agents/useRunLedger", () => ({ useRunLedger: () => ({ rows: [], report: null, isLoading: false, isError: false }) }));
+vi.mock("@/features/agents/useRunLedger", () => ({ useRunLedger: () => ({ rows: [], report: { stages: 1, kinds: [{ toolKind: "search", count: 2 }] }, isLoading: false, isError: false }) }));
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
@@ -362,7 +362,7 @@ describe("겹침 자의 이웃 범위: 생각 줄 (jsdom, 엔진 불필요)", ()
     expect(body!.closest('[data-testid="timeline-message"]'), "그 상자는 행 안이다").not.toBeNull();
     // 단추의 이름만이 아니라 화면에 그려지는 글 노드다(자는 글 노드의 Range 를 잰다).
     const label = thought!.querySelector("span[data-numeric]");
-    expect(label?.textContent ?? "", "생각 줄 글").toContain("달무리봇");
+    expect(label?.textContent ?? "", "생각 줄 글").toContain("찾기 2");
     expect(label?.childNodes[0]?.nodeType, "글 노드").toBe(Node.TEXT_NODE);
   });
 });

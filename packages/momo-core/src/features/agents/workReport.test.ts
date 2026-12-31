@@ -222,7 +222,7 @@ describe("계획 진척과 합계", () => {
 });
 
 describe("끝난 요청의 요약 칩", () => {
-  it("「13분 · 단계 6 · 명령 12 · 에이전트 보고」: 에이전트가 말한 숫자만 세고 분 단위이며, 숫자가 없으면 시간만 남는다", () => {
+  it("「13분 · 명령 12」: 에이전트가 말한 숫자만 세고 분 단위이며, 종류가 없으면 줄도 없다", () => {
     const events = [
       ...[1, 2, 3, 4, 5, 6].map((n) => ({ ordinal: n, kind: "stage", stage: `단계 ${n}`, createdAtMs: T + n })),
       // oort가 잰 호출은 출처가 달라 요약에 섞이지 않는다.
@@ -240,22 +240,18 @@ describe("끝난 요청의 요약 칩", () => {
     );
     // 많은 쪽 둘(읽기 40·명령 12). 편집·검색 4는 같은 수라 종류 순서지만 둘 안에 못 들었다.
     expect(summary).toEqual({ stages: 6, kinds: [{ toolKind: "read", count: 40 }, { toolKind: "run", count: 12 }] });
-    expect(runReportChipText(13 * MIN + 59_000, { stages: 6, kinds: [{ toolKind: "run", count: 12 }] }, fmt)).toBe("13분 · 단계 6 · 명령 12 · 에이전트 보고");
-    expect(runReportChipText(13 * MIN, summary, fmt)).toBe("13분 · 단계 6 · 읽기 40 · 명령 12 · 에이전트 보고");
-    // 합계를 모르는 서버·알린 것이 없는 일: 꼬리표가 말할 대상이 없으니 시간만 남는다. 0을 말하지 않는다.
-    expect(runReportChipText(5 * MIN, runReportSummary(ledger([], {})), fmt)).toBe("5분");
-    expect(runReportChipText(40_000, runReportSummary(undefined), fmt)).toBe("1분 미만");
+    expect(runReportChipText(13 * MIN + 59_000, { stages: 6, kinds: [{ toolKind: "run", count: 12 }] }, fmt)).toBe("13분 · 명령 12");
+    expect(runReportChipText(13 * MIN, summary, fmt)).toBe("13분 · 읽기 40 · 명령 12");
+    // 합계를 모르는 서버·알린 것이 없는 일: 줄을 세우지 않는다. 0을 말하지 않는다.
+    expect(runReportChipText(5 * MIN, runReportSummary(ledger([], {})), fmt)).toBeNull();
+    expect(runReportChipText(40_000, runReportSummary(undefined), fmt)).toBeNull();
     // 분 단위뿐이다: 초가 말해지지 않고, 한 시간부터는 시간·분이다.
     expect(runReportDurationText(125 * MIN + 30_000, fmt)).toBe("2시간 5분");
     expect(runReportChipText(13 * MIN, summary, fmt)).not.toMatch(/\d+초/);
   });
 
-  it("칩 글은 몸과 꼬리표로 나뉘고, 이은 글은 예전 한 줄과 같다 (꼬리표 「에이전트 보고」가 좁은 칸에서 남도록, #5174 L6)", () => {
-    const report = { stages: 6, kinds: [{ toolKind: "run" as const, count: 12 }] };
-    expect(runReportChipParts(13 * MIN, report, fmt)).toEqual({ body: "13분 · 단계 6 · 명령 12", tail: "에이전트 보고" });
-    expect(runReportChipText(13 * MIN, report, fmt)).toBe("13분 · 단계 6 · 명령 12 · 에이전트 보고");
-    // 에이전트 보고 숫자가 없으면 꼬리표도 없다: 시간만 남는다.
-    expect(runReportChipParts(5 * MIN, { stages: 0, kinds: [] }, fmt)).toEqual({ body: "5분", tail: null });
-    expect(runReportChipText(5 * MIN, { stages: 0, kinds: [] }, fmt)).toBe("5분");
+  it("단계만 있으면 숨기고 실제 활동과 걸린 시간만 쓴다", () => {
+    expect(runReportChipParts(5 * MIN, { stages: 1, kinds: [] }, fmt)).toBeNull();
+    expect(runReportChipText(40_000, { stages: 1, kinds: [{ toolKind: "search", count: 2 }] }, fmt)).toBe("1분 미만 · 찾기 2");
   });
 });

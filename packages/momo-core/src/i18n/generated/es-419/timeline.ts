@@ -491,6 +491,219 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentRail.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "timeline.agentRail.cancelConfirm": [
+    {
+      "type": 0,
+      "value": "¿Cancelar esta solicitud?"
+    }
+  ],
+  "timeline.agentRail.cancelled": [
+    {
+      "type": 0,
+      "value": "Se canceló la solicitud a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.agentRail.claimed": [
+    {
+      "type": 0,
+      "value": "Aceptó la solicitud"
+    }
+  ],
+  "timeline.agentRail.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " elementos"
+    }
+  ],
+  "timeline.agentRail.earlier": [
+    {
+      "type": 0,
+      "value": "Trabajando en una tarea anterior"
+    }
+  ],
+  "timeline.agentRail.made": [
+    {
+      "type": 0,
+      "value": "Organizó los datos"
+    }
+  ],
+  "timeline.agentRail.making": [
+    {
+      "type": 0,
+      "value": "Organizando"
+    }
+  ],
+  "timeline.agentRail.notSeen": [
+    {
+      "type": 0,
+      "value": "Aún no lo ha visto"
+    }
+  ],
+  "timeline.agentRail.open": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " Ver progreso"
+    }
+  ],
+  "timeline.agentRail.openWork": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "summary"
+    },
+    {
+      "type": 0,
+      "value": ". Ver actividad"
+    }
+  ],
+  "timeline.agentRail.read": [
+    {
+      "type": 0,
+      "value": "Leyó la conversación"
+    }
+  ],
+  "timeline.agentRail.reading": [
+    {
+      "type": 0,
+      "value": "Leyendo la conversación"
+    }
+  ],
+  "timeline.agentRail.readingRequest": [
+    {
+      "type": 0,
+      "value": "Leyendo la solicitud"
+    }
+  ],
+  "timeline.agentRail.readRequest": [
+    {
+      "type": 0,
+      "value": "Solicitud leída"
+    }
+  ],
+  "timeline.agentRail.recall": [
+    {
+      "type": 0,
+      "value": "Volver a llamar"
+    }
+  ],
+  "timeline.agentRail.request": [
+    {
+      "type": 0,
+      "value": "Solicitud"
+    }
+  ],
+  "timeline.agentRail.retry": [
+    {
+      "type": 0,
+      "value": "Vuelve a intentarlo más tarde"
+    }
+  ],
+  "timeline.agentRail.searched": [
+    {
+      "type": 0,
+      "value": "Encontró correos"
+    }
+  ],
+  "timeline.agentRail.searching": [
+    {
+      "type": 0,
+      "value": "Buscando correos"
+    }
+  ],
+  "timeline.agentRail.sent": [
+    {
+      "type": 0,
+      "value": "Se volvió a llamar"
+    }
+  ],
+  "timeline.agentRail.sheetClose": [
+    {
+      "type": 0,
+      "value": "Cerrar"
+    }
+  ],
+  "timeline.agentRail.sheetTitle": [
+    {
+      "type": 0,
+      "value": "Agentes en actividad"
+    }
+  ],
+  "timeline.agentRail.unseen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " aún no lo vio"
+    }
+  ],
+  "timeline.agentRail.viewWork": [
+    {
+      "type": 0,
+      "value": "Ver actividad"
+    }
+  ],
+  "timeline.agentRail.working": [
+    {
+      "type": 0,
+      "value": "Trabajando"
+    }
+  ],
+  "timeline.agentRail.writing": [
+    {
+      "type": 0,
+      "value": "Escribiendo la respuesta"
+    }
+  ],
+  "timeline.agentRail.written": [
+    {
+      "type": 0,
+      "value": "Escribió la respuesta"
+    }
+  ],
   "timeline.appearanceCard.accentTitle": [
     {
       "type": 0,
@@ -979,7 +1192,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.phaseReceived": [
     {
       "type": 0,
-      "value": "Recibido"
+      "value": "Llamando"
     }
   ],
   "timeline.memberPanel.phaseWoken": [
@@ -2727,10 +2940,89 @@ export const catalog: MessageCatalog = {
       "value": "Escribiendo respuesta"
     }
   ],
+  "timeline.workRecord.durationMinutes": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min "
+    },
+    {
+      "type": 2,
+      "value": "seconds",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "timeline.workRecord.durationSeconds": [
+    {
+      "type": 2,
+      "value": "seconds",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " s"
+    }
+  ],
+  "timeline.workRecord.durationUnderTenth": [
+    {
+      "type": 0,
+      "value": "Menos de 0.1 s"
+    }
+  ],
+  "timeline.workRecord.kindDelegate": [
+    {
+      "type": 0,
+      "value": "Delegar a otro agente"
+    }
+  ],
+  "timeline.workRecord.kindEdit": [
+    {
+      "type": 0,
+      "value": "Edición"
+    }
+  ],
   "timeline.workRecord.kindRead": [
     {
       "type": 0,
       "value": "Lectura"
+    }
+  ],
+  "timeline.workRecord.kindRun": [
+    {
+      "type": 0,
+      "value": "Ejecutar comando"
+    }
+  ],
+  "timeline.workRecord.kindSearch": [
+    {
+      "type": 0,
+      "value": "Búsqueda"
+    }
+  ],
+  "timeline.workRecord.kindWeb": [
+    {
+      "type": 0,
+      "value": "Solicitud web"
+    }
+  ],
+  "timeline.workRecord.statusFailed": [
+    {
+      "type": 0,
+      "value": "Falló"
+    }
+  ],
+  "timeline.workRecord.statusRunning": [
+    {
+      "type": 0,
+      "value": "En curso"
     }
   ],
   "timeline.workSummary.agentReported": [
@@ -2770,6 +3062,89 @@ export const catalog: MessageCatalog = {
       "value": " min"
     }
   ],
+  "timeline.workSummary.durationShort": [
+    {
+      "type": 0,
+      "value": "Menos de 1 min"
+    }
+  ],
+  "timeline.workSummary.kindDelegate": [
+    {
+      "type": 0,
+      "value": "Delegaciones "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindEdit": [
+    {
+      "type": 0,
+      "value": "Ediciones "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindOther": [
+    {
+      "type": 0,
+      "value": "Otros "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRead": [
+    {
+      "type": 0,
+      "value": "Lecturas "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindRun": [
+    {
+      "type": 0,
+      "value": "Comandos "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindSearch": [
+    {
+      "type": 0,
+      "value": "Búsquedas "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "timeline.workSummary.kindWeb": [
+    {
+      "type": 0,
+      "value": "Web "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
   "timeline.workSummary.openPanel": [
     {
       "type": 1,
@@ -2786,6 +3161,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": ". Abrir el panel de trabajo"
+    }
+  ],
+  "timeline.workTool.actionClaimSecret": [
+    {
+      "type": 0,
+      "value": "Recibir secreto"
+    }
+  ],
+  "timeline.workTool.actionInitiate": [
+    {
+      "type": 0,
+      "value": "Solicitar aprobación"
+    }
+  ],
+  "timeline.workTool.actionPropose": [
+    {
+      "type": 0,
+      "value": "Pedir aprobación"
+    }
+  ],
+  "timeline.workTool.cardSuggest": [
+    {
+      "type": 0,
+      "value": "Sugerir tarjeta"
+    }
+  ],
+  "timeline.workTool.conversationRead": [
+    {
+      "type": 0,
+      "value": "Leer conversación"
+    }
+  ],
+  "timeline.workTool.expressionAssemble": [
+    {
+      "type": 0,
+      "value": "Crear expresión"
+    }
+  ],
+  "timeline.workTool.inboxRead": [
+    {
+      "type": 0,
+      "value": "Leer solicitudes"
+    }
+  ],
+  "timeline.workTool.jobRelease": [
+    {
+      "type": 0,
+      "value": "Dejar la tarea"
+    }
+  ],
+  "timeline.workTool.messagePost": [
+    {
+      "type": 0,
+      "value": "Enviar mensaje"
     }
   ]
 };

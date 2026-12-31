@@ -122,7 +122,6 @@ it('limits raw queries to existing callers', () => {
   expect(scan(root).sort()).toEqual([
     'features/agents/AgentUsage.tsx useAgentUsage.useQuery',
     'features/agents/MessageRunStatus.tsx QueuedExceptionRow.useQuery',
-    'features/agents/RequestThinkingLine.tsx ThinkingBody.useQuery',
     'features/agents/RunLedgerSheet.tsx SheetBody.useQuery',
     'features/agents/queries.ts useAgentProfile.useQuery useAllowedAgentModels.useQuery useWorkSessions.useQuery useWorkHosts.useQuery',
     'features/agents/useAgentLiveness.ts useAgentLiveness.useQuery',

@@ -260,7 +260,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.uncollected": [
     {
       "type": 0,
-      "value": "Pas encore pris"
+      "value": "Pas encore vu"
     }
   ],
   "sidebar.now.working": [

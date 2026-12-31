@@ -8,7 +8,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { NetworkError } from "@momo/core/lib/http";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
-import { CreateChannelProvider } from "./CreateChannelDialog";
+import { CreateChannelDialog } from "@/features/channels/LazyChannelDialogs";
+import { CreateChannelProvider } from "./CreateChannelProvider";
 import { useOpenCreateChannel } from "./useCreateChannel";
 
 // 실패 문장이 서면 그 자리가 스크롤 칸 안에서 보이게 한다(#5965, 5906-H1). 문장은 스크롤 칸의 맨 아래에 서서 작은 창·큰 글자에서는
@@ -96,6 +97,7 @@ const type = (testId: string, value: string) =>
     input(testId).dispatchEvent(new Event("input", { bubbles: true }));
   });
 
+beforeAll(() => CreateChannelDialog.preload());
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
