@@ -328,6 +328,7 @@ pub struct AppState {
     /// ADR-0236 WV-2a (#8123) — the operator's switch for projects (`MOMO_PROJECTS_ENABLED`,
     /// default **off**). Off, every project route answers 404.
     pub projects_enabled: bool,
+    pub project_panes_enabled: bool,
     /// ADR-0238 D4 (#8174) — the operator's switch for how often the app was used and went down
     /// (`MOMO_APP_RUNS`, default **off**). Off, the send and the operator's read are not mounted.
     pub app_runs_enabled: bool,
@@ -641,6 +642,7 @@ impl AppState {
             agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
             projects_enabled: false,
+            project_panes_enabled: false,
             app_runs_enabled: false,
             app_run_intake: Arc::default(),
             join_page_enabled: false,
@@ -1175,6 +1177,11 @@ impl AppState {
     /// (`MOMO_SHARED_RUNNER_PROFILES_ENABLED`, ADR-0228, #7702). Default: off.
     pub fn with_shared_runner_profiles_enabled(mut self, enabled: bool) -> Self {
         self.shared_runner_profiles_enabled = enabled;
+        self
+    }
+
+    pub fn with_project_panes_enabled(mut self, enabled: bool) -> Self {
+        self.project_panes_enabled = enabled;
         self
     }
 
@@ -3606,6 +3613,49 @@ pub fn build_app(state: AppState) -> Router {
             put(routes::dm_speaker::choose)
                 .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         );
+    // ADR-0250. Off means no router entry, including the four signed routes.
+    let protected = if state.projects_enabled && state.project_panes_enabled {
+        use routes::project_panes as panes;
+        protected
+            .route("/v1/workspaces/{ws}/panes", get(panes::list))
+            .route(
+                "/v1/workspaces/{ws}/projects/{project}/panes",
+                get(panes::project_list),
+            )
+            .route(
+                "/v1/workspaces/{ws}/panes/{pane}/stop",
+                post(panes::stop).route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+            )
+            .route(
+                "/v1/workspaces/{ws}/project-groups",
+                post(panes::create_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                    .get(panes::groups),
+            )
+            .route(
+                "/v1/workspaces/{ws}/project-groups/{group}",
+                patch(panes::update_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/panes",
+                post(panes::register),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/panes/{pane}/state",
+                post(panes::report),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/pending-pane-stops",
+                get(panes::pending),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/pane-stops/{nonce}/ack",
+                post(panes::ack),
+            )
+    } else {
+        protected
+    };
     // ADR-0151 증보 11 (#6185) — one conversation's pictures and videos, newest first. A person's app
     // session only (the handler's second layer; no agent, developer, push or work-host table names
     // the path). Mounted only while the operator's switch is on (VD11): off, the path is the same 404

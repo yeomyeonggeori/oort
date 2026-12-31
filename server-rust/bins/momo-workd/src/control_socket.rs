@@ -458,14 +458,79 @@ impl TakeLimited for tokio::net::unix::OwnedReadHalf {
     }
 }
 
-/// The one op that talks to the server (`share_session`, #2867) is async; every
+/// Requests that talk to the server are async. Every
 /// other op is answered by the synchronous [`respond`].
 pub async fn respond_async(line: &str, identity: &HostIdentity, shared: &SocketShared) -> Value {
     match serde_json::from_str::<Value>(line) {
         Ok(request) if request.get("op").and_then(Value::as_str) == Some("share_session") => {
             share_session(&request, shared).await
         }
+        Ok(mut request)
+            if matches!(
+                request.get("op").and_then(Value::as_str),
+                Some("register_pane" | "pane_state" | "pending_pane_stops" | "ack_pane_stop")
+            ) =>
+        {
+            // answer() already checked the per-run secret. Never forward it.
+            request
+                .as_object_mut()
+                .expect("op requires object")
+                .remove("auth");
+            relay_pane(request, identity, shared).await
+        }
         _ => respond(line, identity, shared),
+    }
+}
+
+async fn relay_pane(request: Value, identity: &HostIdentity, shared: &SocketShared) -> Value {
+    use crate::client::PaneRequest;
+    let Ok(mut op) = serde_json::from_value::<PaneRequest>(request) else {
+        return json!({"ok":false,"error":"invalid_request"});
+    };
+    if let PaneRequest::PaneState { body, .. } = &op {
+        if body.state != momo_wire::project_pane::ReportState::Running && body.activity.is_some() {
+            return json!({"ok":false,"error":"invalid_request"});
+        }
+    }
+    if let PaneRequest::RegisterPane { body } = &mut op {
+        if body.sanitize().is_none() {
+            return json!({"ok":false,"error":"invalid_request"});
+        }
+    }
+    let Some(client) = &shared.share else {
+        return json!({"ok":false,"error":"pane_unavailable"});
+    };
+    let started = std::time::Instant::now();
+    match client.relay_pane(op).await {
+        Ok(None) => json!({"ok":true}),
+        Ok(Some(mut pending)) => {
+            let trust = shared.trust.lock().unwrap_or_else(|p| p.into_inner());
+            pending.stops.retain(|cmd| {
+                cmd.host_id == identity.host_id
+                    && cmd.workspace_id == identity.workspace_id
+                    && cmd.owner_id == identity.owner_member_id
+                    && (1..=30_000).contains(&cmd.expires_in_ms)
+                    && cmd.valid_signature()
+                    && cmd.human_signature.as_ref().is_none_or(|proof| {
+                        !trust.revocations().contains_key(&proof.device_key_id)
+                            && !trust.revocations().values().any(|r| {
+                                r.target_public_key.is_some()
+                                    && r.target_public_key == cmd.device_public_key
+                            })
+                    })
+            });
+            // Account for transport and verification without comparing two wall clocks.
+            let elapsed = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+            pending.stops.retain_mut(|cmd| {
+                cmd.expires_in_ms -= elapsed;
+                cmd.expires_in_ms > 0
+            });
+            json!({"ok":true,"stops":pending.stops})
+        }
+        Err(error) => json!({"ok":false,"error":match error.status(){
+            Some(400)=>"invalid_request", Some(401|403)=>"pane_refused",Some(404)=>"pane_not_found",
+            Some(409)=>"pane_conflict", _=>"pane_unavailable",
+        }}),
     }
 }
 
@@ -1200,6 +1265,48 @@ mod tests {
 
     #[async_trait::async_trait]
     impl crate::client::ShareRelay for FakeRelay {
+        async fn relay_pane(
+            &self,
+            op: crate::client::PaneRequest,
+        ) -> Result<Option<momo_wire::project_pane::PendingStops>, crate::client::ClientError>
+        {
+            let (method, path, body) = op.http();
+            self.sent
+                .lock()
+                .unwrap()
+                .push((Uuid::nil(), json!([method.as_str(), path, body])));
+            if method != reqwest::Method::GET {
+                return Ok(None);
+            }
+            let me = identity();
+            let now = crate::client::now_ms();
+            let valid = json!({
+                "workspaceId":me.workspace_id,"ownerId":me.owner_member_id,"hostId":me.host_id,
+                "paneId":Uuid::new_v4(),"generation":Uuid::new_v4(),"clientRequestId":Uuid::new_v4(),
+                "expiresAtMs":now-90_000,"expiresInMs":20_000,"nonce":Uuid::new_v4(),
+            });
+            let mut stops = vec![valid.clone()];
+            for (field, value) in [
+                ("hostId", json!(Uuid::new_v4())),
+                ("ownerId", json!(Uuid::new_v4())),
+                ("workspaceId", json!(Uuid::new_v4())),
+                ("expiresInMs", json!(0)),
+                ("expiresInMs", json!(30_001)),
+                (
+                    "humanSignature",
+                    json!({"deviceKeyId":Uuid::new_v4(),"nonce":valid["nonce"],
+                    "issuedAtMs":now-10_000,"expiresAtMs":now+20_000,"signature":""}),
+                ),
+            ] {
+                let mut rejected = valid.clone();
+                rejected[field] = value;
+                stops.push(rejected);
+            }
+            Ok(Some(
+                serde_json::from_value(json!({"stops":stops})).unwrap(),
+            ))
+        }
+
         async fn relay_share(
             &self,
             session_id: Uuid,
@@ -1218,6 +1325,66 @@ mod tests {
                 Err(_) => Err(crate::client::ClientError::Unauthorized),
             }
         }
+    }
+
+    #[tokio::test]
+    async fn pane_socket_signs_only_four_closed_messages_and_masks_names() {
+        let dir = scratch();
+        let mut shared = self::shared(&dir);
+        let relay = Arc::new(FakeRelay {
+            sent: Default::default(),
+            answer: Ok(()),
+        });
+        shared.share = Some(relay.clone());
+        let (id, g, n) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let register = json!({"op":"register_pane","body":{"paneId":id,"generation":g,"tool":"shell","label":"password=sample","hostAlias":"Mac"}});
+        let mut invalid = register.clone();
+        invalid["body"]["cwd"] = json!("extra");
+        assert_eq!(
+            respond_async(&invalid.to_string(), &identity(), &shared).await["ok"],
+            false
+        );
+        for req in [
+            register,
+            json!({"op":"pane_state","paneId":id,"body":{"generation":g,"state":"running","activity":"needs_input"}}),
+            json!({"op":"pending_pane_stops"}),
+            json!({"op":"ack_pane_stop","nonce":n,"body":{"paneId":id,"generation":g,"outcome":"ended"}}),
+        ] {
+            let reply = respond_async(&req.to_string(), &identity(), &shared).await;
+            assert_eq!(reply["ok"], true);
+            if req["op"] == "pending_pane_stops" {
+                let stops = reply["stops"].as_array().unwrap();
+                assert_eq!(stops.len(), 1);
+                assert!((1..=20_000).contains(&stops[0]["expiresInMs"].as_i64().unwrap()));
+                assert_eq!(stops[0]["hostId"], json!(identity().host_id));
+                assert!(stops[0].get("humanSignature").is_none());
+            }
+        }
+        for invalid in [
+            json!({"op":"pane_state","paneId":id,"body":{"generation":g,"state":"ended","activity":"done"}}),
+            json!({"op":"ack_pane_stop","nonce":n,"body":{"paneId":id,"generation":g,"outcome":"withdrawn"}}),
+        ] {
+            assert_eq!(
+                respond_async(&invalid.to_string(), &identity(), &shared).await["error"],
+                "invalid_request"
+            );
+        }
+        let withdraw =
+            json!({"op":"pane_state","paneId":id,"body":{"generation":g,"state":"withdrawn"}});
+        assert_eq!(
+            respond_async(&withdraw.to_string(), &identity(), &shared).await["ok"],
+            true
+        );
+        let sent = relay.sent.lock().unwrap();
+        assert_eq!(sent.len(), 5);
+        assert_eq!(sent[1].1[2]["activity"], "needs_input");
+        assert_eq!(sent[4].1[2]["state"], "withdrawn");
+        assert_eq!(sent[0].1[2]["label"], "••••");
+        assert_eq!(sent[0].1[1], "panes");
+        assert_eq!(sent[1].1[1], format!("panes/{id}/state"));
+        assert_eq!(sent[2].1, json!(["GET", "pending-pane-stops", null]));
+        assert_eq!(sent[3].1[1], format!("pane-stops/{n}/ack"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn share_request(session: &str, body: Value) -> String {

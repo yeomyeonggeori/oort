@@ -1,6 +1,7 @@
 # ADR-0147: 채팅 에이전트 provider에 구독 OAuth 수용 — GPT OAuth 우선
 
 - Status: **Accepted** (2026-08-02 성재 — "앤트로픽 키 안 쓰고 gpt oauth 사용" 지시 + 제안 승인 "ㄱㄱ". 기안 Fable)
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 구독과 일반 키가 같은 회사로 보내면 한 허락을 함께 써요.
 - 증보: 2026-12-02 [실제 모델 호출 — 사람별 발급 키·사용 장부·답의 비용 표시](#model-key-accounting) (#6182, **Accepted** 2026-12-03)
 - 증보: 2026-12-13 [응답을 잃은 예약을 불명 예약으로 옮기는 장부 함수 — 장부 워커 역할의 함수 넷 → 다섯](#model-key-ledger-unknown) (#7119, **Accepted** 2026-12-13 owner 승인)
 - 증보: 2026-12-14 [청구 근거를 확인한 사람이 불명 시도를 한 번 닫는 장부 함수 — API 역할이 부르는 정의자 함수 하나](#model-key-ledger-unknown-close) (#7252, **Accepted** 2026-12-14 owner 승인)

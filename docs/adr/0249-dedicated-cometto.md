@@ -1,6 +1,7 @@
 # ADR-0249: 한 가지 일이나 프로젝트를 맡는 전용 코메토
 
 - Status: **Accepted** (2026-12-30)
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 전용 코메토와 이어진 일에도 처음 부탁한 사람과 각 글쓴이의 선택을 적용해요.
 - 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — 3절·D4·6절·8절 R2·R5의 첫 단계 뒤 직접 부른 전용에 본인 연결과 A의 미리 허락을 열어요. 자식은 제외하고 프로젝트 자료·전용 기억과 앱은 어느 순서로도 섞지 않아요.
 - Date: 2026-12-30
 - Issue: [#8097](https://github.com/yeomyeonggeori/oort/issues/8097)

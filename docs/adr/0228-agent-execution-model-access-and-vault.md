@@ -1,6 +1,7 @@
 # ADR-0228: 실행 자리 · 모델 이용권 · 서버 안 금고
 
 - Status: **Accepted** (2026-12-03 owner 승인)
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 키와 실행 자리를 정한 뒤 실제 받는 곳에 허락했는지 확인해요.
 - 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — D1·D3~5에서 승격한 팀 에이전트와 내 컴퓨터는 자동 허용에서 빼요. 팀 연결도 전송·비용을 확인하고 비밀은 따로 보관해요.
 - Date: 2026-12-02
 - Issue: [#6179](https://github.com/yeomyeonggeori/oort/issues/6179)
