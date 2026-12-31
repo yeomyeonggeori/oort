@@ -1850,21 +1850,6 @@ export const catalog: MessageCatalog = {
       "value": "因未知问题未能发送"
     }
   ],
-  "timeline.send.resendAll": [
-    {
-      "type": 0,
-      "value": "全部重新发送（"
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": " 条）"
-    }
-  ],
   "timeline.send.retrying": [
     {
       "type": 0,

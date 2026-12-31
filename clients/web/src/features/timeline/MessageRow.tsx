@@ -1,3 +1,4 @@
+import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { threadRollup, uuidEq, type Channel, type Message, type RosterMember, type ThreadRollup } from "@momo/core/lib/api";
@@ -1939,7 +1940,7 @@ function OpenMessageRow({
             className="flex flex-wrap items-center gap-2 text-meta text-danger"
             data-testid="message-failed"
           >
-            {formatMessage("timeline.send.failed")}
+            {formatMessage(CONNECTION_KEYS.sendFailed)}
             {message.body && onResend && (
               <button
                 type="button"
@@ -1954,7 +1955,7 @@ function OpenMessageRow({
                 }}
                 className="rounded-sm underline underline-offset-2 hover:text-ink focus-visible:focus-ring disabled:opacity-50"
               >
-                {formatMessage(resending ? "timeline.message.resending" : "timeline.send.resend")}
+                {formatMessage(resending ? "timeline.message.resending" : CONNECTION_KEYS.resend)}
               </button>
             )}
           </span>

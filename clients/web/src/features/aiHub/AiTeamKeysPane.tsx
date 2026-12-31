@@ -52,7 +52,7 @@ import {
   limitsCompanyOf,
 } from "@momo/core/features/settings/keyLimits";
 import { teamProbeDetail, teamProbeDetailAt, type TeamProbeDetail } from "@momo/core/features/settings/teamKeyForm";
-import { errorMessage, isOperatorDenied, maskedBearer, providerSourceLabel } from "@momo/core/features/settings/model";
+import { errorMessageKey, isOperatorDenied, maskedBearer, providerSourceLabel } from "@momo/core/features/settings/model";
 import {
   isLoopbackProviderRefusal,
   isLoopbackProviderUrl,
@@ -356,7 +356,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
           <NonOperatorNotice workspaceId={workspaceId} memberId={memberId} />
         ) : linkQuery.isError ? (
           <InlineBanner
-            message={errorMessage(linkQuery.error)}
+            message={formatMessage(errorMessageKey(linkQuery.error))}
             actionLabel={formatMessage("aiHub.teamKeys.retry")}
             onAction={() => void linkQuery.refetch()}
             testId="ai-team-keys-error"
@@ -570,7 +570,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 <LoopbackRefusalBanner error={check.error} url={link.baseUrl} />
               ) : (
                 <p className="pt-2 text-meta text-danger" role="alert">
-                  {errorMessage(check.error)}
+                  {formatMessage(errorMessageKey(check.error))}
                 </p>
               ))}
             {!editing && !offline && probe && !check.isPending && (
@@ -618,7 +618,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
                 legacy={legacy}
                 busy={unlink.isPending}
                 offline={offline}
-                error={unlink.isError ? errorMessage(unlink.error) : null}
+                error={unlink.isError ? formatMessage(errorMessageKey(unlink.error)) : null}
                 onConfirm={() => {
                   if (unlink.isPending || offline) return;
                   unlink.mutate();

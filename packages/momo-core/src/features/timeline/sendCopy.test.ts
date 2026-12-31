@@ -1,3 +1,4 @@
+import { CONNECTION_KEYS } from '../connection/copyKeys';
 import { describe, expect, it } from 'vitest';
 import { createMessageService, loadMessageCatalog, type PlainMessageKey } from '../../i18n';
 
@@ -13,8 +14,8 @@ describe('보내기 3판 W-10 · P-1 ~ P-9 (#6883)', () => {
       ['chat.pending.sending', '전송 중'],
       ['timeline.send.retrying', '다시 보내는 중'],
       ['timeline.send.waitingOnline', '연결되면 보낼게요'],
-      ['timeline.send.failed', '전송 실패'],
-      ['timeline.send.resend', '다시 보내기'],
+      [CONNECTION_KEYS.sendFailed, '보내지 못했어요'],
+      [CONNECTION_KEYS.resend, '다시 보내기'],
       ['timeline.send.discard', '지우기'],
       ['timeline.send.showReason', '이유 보기'],
       ['timeline.send.toComposer', '입력창으로'],
@@ -26,7 +27,7 @@ describe('보내기 3판 W-10 · P-1 ~ P-9 (#6883)', () => {
   it('P-8의 묶음 줄은 실패한 글 수를 읽는다', async () => {
     const ko = await korean();
     expect(ko.formatMessage('timeline.send.failedCount', { count: 3 })).toBe('3개를 보내지 못했어요');
-    expect(ko.formatMessage('timeline.send.resendAll', { count: 3 })).toBe('3개 모두 다시 보내기');
+    expect(ko.formatMessage(CONNECTION_KEYS.resendAll, { count: 3 })).toBe('3개 모두 다시 보내기');
     expect(ko.formatMessage('timeline.send.discardAll')).toBe('모두 지우기');
   });
 

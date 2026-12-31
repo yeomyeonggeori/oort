@@ -28,7 +28,7 @@ import {
 import { myAccountsBrowserTab } from "./aiMyAccountsModel";
 import {
   choiceLabel,
-  errorMessage,
+  errorMessageKey,
   isOperatorDenied,
   maskedBearer,
   PROVIDER_MODES,
@@ -497,7 +497,7 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
           </div>
         ) : (
           <InlineBanner
-            message={errorMessage(query.error)}
+            message={formatMessage(errorMessageKey(query.error))}
             actionLabel={formatMessage("common.action.retry")}
             onAction={() => void query.refetch()}
             testId="ai-link-error"
@@ -811,7 +811,7 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
               />
             ) : (
               <p className="text-meta text-danger" role="alert">
-                {errorMessage(check.error)}
+                {formatMessage(errorMessageKey(check.error))}
               </p>
             ))}
           {!editing && !offline && probe && !checking && (
@@ -830,7 +830,7 @@ function TeamBoard({ offline, workspaceId }: { offline: boolean; workspaceId: st
               legacy={legacy}
               busy={unlinking}
               offline={offline}
-              error={unlink.isError ? errorMessage(unlink.error) : null}
+              error={unlink.isError ? formatMessage(errorMessageKey(unlink.error)) : null}
               onConfirm={() => {
                 if (unlinking || offline) return;
                 unlink.mutate();

@@ -1,3 +1,4 @@
+import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import React from 'react';
 import {Image, Pressable, StyleSheet} from 'react-native';
 import {SHELL_ICONS} from '../../design/icons';
@@ -45,7 +46,7 @@ export function SendFailureActions({
       {onResend ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={formatMessage('timeline.send.resend')}
+          accessibilityLabel={formatMessage(CONNECTION_KEYS.resend)}
           onPress={onResend}
           style={({pressed}) => [styles.action, pressed && styles.pressed]}
           testID="pending-resend">

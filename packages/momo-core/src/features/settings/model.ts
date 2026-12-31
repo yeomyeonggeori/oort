@@ -14,6 +14,7 @@ import type { LocaleService } from "../../i18n/context";
 import { ApiError, type MembershipRole } from "../../lib/api";
 
 type FormatMessage = LocaleService["formatMessage"];
+import { CONNECTION_KEYS, type ConnectionPlainKey } from "../connection/copyKeys";
 import { causeOfFailure } from "../connection/failure";
 import {
   DEFAULT_ROLE_LABELS,
@@ -551,29 +552,15 @@ export function isSlugConflict(error: unknown): boolean {
 }
 
 /**
- * 서버가 준 문장이 있으면 그것, 없으면 읽을 수 있는 폴백.
- *
- * 폴백은 해요체다(#2988): 이 문장은 AI 계정 카드(웹·폰)의 해요체 앞말
- * 「팀 AI 키를 불러오지 못했어요.」 뒤에 이어 붙고, 확인 실패 줄에도 홀로 선다.
- */
-export const ERROR_MESSAGE_FALLBACK = "요청을 끝내지 못했어요. 잠시 뒤에 다시 시도해 주세요.";
-
-/** 서버에 닿지 못했을 때(응답 없음·502·504·코드 없는 503). 사전 `connection.load.reasonServer`와 같은 문장이다(시험이 잠근다). */
-export const ERROR_MESSAGE_UNREACHABLE = "서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.";
-
-/** 로그인이 만료됐을 때(401). 사전 `connection.session.expired`와 같은 문장이다(시험이 잠근다). */
-export const ERROR_MESSAGE_EXPIRED = "로그인이 만료됐어요. 다시 로그인해 주세요.";
-
-/**
- * 실패를 사람 문장으로(#5221, #5201 S-C 5번). **서버가 준 문장·오류 객체의 문장은 어떤 경우에도 돌려주지 않는다**:
+ * 실패를 사전 키로(#5221, #5201 S-C 5번). **서버가 준 문장·오류 객체의 문장은 어떤 경우에도 돌려주지 않는다**:
  * 서버 원문은 사용자가 할 수 있는 일이 없는 영어 문장이거나 내부 사정이고(ADR-0213 §4·§7), Buzz가 사이드바에 서버
  * 응답 코드를 붉은 글로 그대로 낸 것과 같은 위험이다. 닫힌 분류로만 말한다: 서버에 닿지 못함 · 로그인 만료 · 그 밖
  * (안전한 한 문장).
  */
-export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 401) return ERROR_MESSAGE_EXPIRED;
-  if (causeOfFailure(error, null) !== null) return ERROR_MESSAGE_UNREACHABLE;
-  return ERROR_MESSAGE_FALLBACK;
+export function errorMessageKey(error: unknown): ConnectionPlainKey {
+  if (error instanceof ApiError && error.status === 401) return CONNECTION_KEYS.sessionExpired;
+  if (causeOfFailure(error, null) !== null) return CONNECTION_KEYS.loadReasonServer;
+  return CONNECTION_KEYS.requestFailed;
 }
 
 function statusOf(error: unknown): number {

@@ -123,6 +123,12 @@ describe("fetchWorkspace · subscriptionAgentsEnabled (ADR-0193 D6, #2814)", () 
     return fetchWorkspace(WS);
   }
 
+  it("그룹 대화는 서버가 참이라고 답할 때만 열어요", async () => {
+    for (const value of [undefined, null, false, "true", 1, true]) {
+      expect((await fetchWith({ groupDmEnabled: value })).groupDmEnabled === true).toBe(value === true);
+    }
+  });
+
   it("is true only when the server says true", async () => {
     await expect(fetchWith({ subscriptionAgentsEnabled: true })).resolves.toMatchObject({
       subscriptionAgentsEnabled: true,

@@ -36,6 +36,7 @@ vi.mock("./uploadTransport", () => ({
 
 const {
   addFiles,
+  uploadFirstAttachments,
   clearAllAttachmentTrays,
   clearSurface,
   dropClaimed,
@@ -503,4 +504,12 @@ describe("세션이 끝나면 트레이를 비운다 (#5799)", () => {
     expect(putAttachmentBytes.mock.calls.map((call) => call[0])).not.toContain("https://archive.invalid/late");
     expect(readSurface(KEY).drafts).toHaveLength(0);
   });
+});
+
+it("첫 글에 붙인 파일은 방이 생겨야 올리고 재시도할 때 다시 올리지 않아요", async () => {
+  addFiles(KEY, null, [file("first.log", 8)]);
+  expect(createAttachmentUpload).not.toHaveBeenCalled();
+  expect(await uploadFirstAttachments(KEY, TARGET)).toEqual(["att-1"]);
+  expect(await uploadFirstAttachments(KEY, TARGET)).toEqual(["att-1"]);
+  expect(createAttachmentUpload).toHaveBeenCalledTimes(1);
 });

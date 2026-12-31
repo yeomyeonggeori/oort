@@ -13,6 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Added
 - Web, desktop and mobile: installation operators see one inbox card for team AI keys that expire within seven calendar days or have already expired (#8591).
+- 웹과 맥에서 그룹 대화가 열린 공간은 나를 포함해 열 명까지 함께 이야기하고, 대화 이름을 바꾸거나 나갈 수 있어요. (#5394)
 - Web, desktop and mobile: admins can choose which agents read team memory on one screen or answer once from the inbox and undo that choice (#8120).
 - Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
 
@@ -29,6 +30,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Web, desktop and phone: mentions inside sent messages now show the member's profile picture and current display name without `@` or a background fill (including self-mentions and agent aliases), while unknown or inactive handles stay as typed (#8126).
 
 ### Fixed
+- 웹과 폰에서 요청 오류와 메시지 전송 실패 안내가 화면에 선택한 언어로 나와요. (#5243)
 - Phone: refresh Inbox live on incoming messages while open, show "Joined from your invite" arrival rows in Inbox with shared core rules, update Home titles, rows and banners live when text size changes, and hide `@handle` on agent message headers in conversations (#8126).
 
 ## [0.1.55] - 2026-12-30

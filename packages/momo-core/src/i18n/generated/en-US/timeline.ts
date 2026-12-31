@@ -6390,12 +6390,6 @@ export const catalog: MessageCatalog = {
       "value": "This message is being sent from another window, so you can't delete it right now"
     }
   ],
-  "timeline.send.failed": [
-    {
-      "type": 0,
-      "value": "Not sent"
-    }
-  ],
   "timeline.send.failedCount": [
     {
       "type": 6,
@@ -6488,52 +6482,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't send because of an unknown problem"
-    }
-  ],
-  "timeline.send.resend": [
-    {
-      "type": 0,
-      "value": "Try again"
-    }
-  ],
-  "timeline.send.resendAll": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Resend "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " message"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Resend all "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " messages"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
     }
   ],
   "timeline.send.retrying": [

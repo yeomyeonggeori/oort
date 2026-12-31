@@ -44,7 +44,6 @@
   "timeline.send.reasonRejected": "El servidor no aceptó este mensaje",
   "timeline.send.reasonUnknown": "No se pudo enviar por un problema desconocido",
   "timeline.send.failedCount": "{count, plural, one {# mensaje sin enviar} other {# mensajes sin enviar}}",
-  "timeline.send.resendAll": "{count, plural, one {Reenviar # mensaje} other {Reenviar los # mensajes}}",
   "timeline.send.discardAll": "Eliminar todos",
   "timeline.send.discardAllTitle": "{count, plural, one {¿Eliminar # mensaje sin enviar?} other {¿Eliminar # mensajes sin enviar?}}",
   "timeline.send.discardAllBody": "Solo se eliminan en este dispositivo. No se puede deshacer.",

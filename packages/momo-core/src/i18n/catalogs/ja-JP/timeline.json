@@ -44,7 +44,6 @@
   "timeline.send.reasonRejected": "サーバーがこのメッセージを受け付けませんでした",
   "timeline.send.reasonUnknown": "不明な問題のため送信できませんでした",
   "timeline.send.failedCount": "{count, number}件を送信できませんでした",
-  "timeline.send.resendAll": "{count, number}件すべて再送信",
   "timeline.send.discardAll": "すべて削除",
   "timeline.send.discardAllTitle": "送信できなかった{count, number}件のメッセージを削除しますか？",
   "timeline.send.discardAllBody": "この端末からのみ削除されます。削除したメッセージは元に戻せません。",

@@ -10,7 +10,7 @@ import {
   resolveServerBaseUrl,
 } from "@momo/core/features/settings/api";
 import {
-  errorMessage,
+  errorMessageKey,
   formatDay,
   INVITE_EXPIRY_DAYS,
   inviteRoleName,
@@ -144,7 +144,7 @@ export function InviteSection({
               />
             ) : (
               <InlineBanner
-                message={errorMessage(invites.error)}
+                message={formatMessage(errorMessageKey(invites.error))}
                 actionLabel={formatMessage("common.action.retry")}
                 onAction={() => void invites.refetch()}
                 separator={false}
@@ -292,7 +292,7 @@ export function InviteSection({
               )}
               {createError && (
                 <p className="text-meta text-danger" role="alert" title={createError.detail}>
-                  {createError.key ? formatMessage(createError.key) : createError.message}
+                  {formatMessage(createError.key)}
                 </p>
               )}
             </div>

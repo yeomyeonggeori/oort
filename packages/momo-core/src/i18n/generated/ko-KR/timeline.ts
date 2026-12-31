@@ -5940,12 +5940,6 @@ export const catalog: MessageCatalog = {
       "value": "다른 창에서 보내는 중이라 지금은 지울 수 없어요"
     }
   ],
-  "timeline.send.failed": [
-    {
-      "type": 0,
-      "value": "전송 실패"
-    }
-  ],
   "timeline.send.failedCount": [
     {
       "type": 2,
@@ -6017,23 +6011,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "알 수 없는 문제로 보내지 못했어요"
-    }
-  ],
-  "timeline.send.resend": [
-    {
-      "type": 0,
-      "value": "다시 보내기"
-    }
-  ],
-  "timeline.send.resendAll": [
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    },
-    {
-      "type": 0,
-      "value": "개 모두 다시 보내기"
     }
   ],
   "timeline.send.retrying": [
