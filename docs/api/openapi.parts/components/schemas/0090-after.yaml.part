@@ -999,6 +999,12 @@
             ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
             server takes POST /v1/app-runs. An app shows its notice and sends only when this is
             true. Absent on older servers, and absent means the same as false.
+        groupDmEnabled:
+          type: boolean
+          description: >
+            ADR-0221 (#5394). true only while the operator's MOMO_GROUP_DM_ENABLED is true: people can
+            start a conversation with several people and name it. An app opens those screens only when
+            this is true. Absent on older servers, and absent means the same as false.
         operatorContactUrl:
           type: string
           description: >
