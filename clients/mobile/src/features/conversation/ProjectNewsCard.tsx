@@ -52,14 +52,14 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   row: {alignItems: 'center', paddingHorizontal: SAFE_GUTTER, paddingVertical: space.sm},
   card: {
     flexDirection: 'row', alignItems: 'center', gap: space.md, width: '100%', maxWidth: 330, minHeight: 60,
-    paddingVertical: 10, paddingLeft: space.lg, paddingRight: space.md, borderRadius: radius.card,
+    paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.md, borderRadius: radius.card,
     backgroundColor: color.surface, boxShadow: color.elevationRest, borderWidth: StyleSheet.hairlineWidth, borderColor: homeLook(color).line,
   },
   mark: {width: 20, height: 20, tintColor: color.icon},
   done: {tintColor: color.ok},
   body: {flex: 1},
   head: {flexDirection: 'row', alignItems: 'center', gap: space.sm},
-  title: {flexShrink: 1, color: color.text, fontSize: 15, lineHeight: 21, fontWeight: '600'},
+  title: {flexShrink: 1, color: color.text, fontSize: font.body, lineHeight: line.body, fontWeight: '600'},
   detail: {flexShrink: 1, color: color.textMuted, fontSize: font.label, lineHeight: line.label},
   next: {width: SHEET_ICON_SIZE.chevron, height: SHEET_ICON_SIZE.chevron, tintColor: color.icon},
 });
