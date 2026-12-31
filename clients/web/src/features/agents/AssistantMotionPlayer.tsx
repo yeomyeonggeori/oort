@@ -61,7 +61,9 @@ function Sheet({
     let here = true;
     const image = new Image();
     image.src = src;
-    image.decode().then(
+    // 그림을 풀 줄 모르는 곳에서도 장식이 입력창을 무너뜨리지 않는다: 얼굴이 대신 선다.
+    const ready = typeof image.decode === "function" ? image.decode() : Promise.reject(new Error("decode"));
+    ready.then(
       () => here && told.current.onReady(mood),
       () => here && told.current.onLost(mood)
     );

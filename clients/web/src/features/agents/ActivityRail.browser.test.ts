@@ -520,8 +520,8 @@ describe("레일 칸의 높이 예약 (#4619 A)", () => {
     "popover-fit: 팝오버의 고정 폭(384)은 Radix가 준 남은 폭보다 넓을 때만 줄어든다 (design-review r1 B2)",
     async () => {
       // 레일 팝오버의 클래스는 컴포넌트 소스에서 꺼내고(시험이 따로 적은 사본이 아니다), 공용 `PopoverContent`의 폭 클래스를 함께 먹인다.
-      const source = readFileSync(resolve(process.cwd(), "src/features/agents/ActivityRail.tsx"), "utf8");
-      const popoverClass = /className="(popover-fit[^"]*)"\s+data-testid="composer-working-popover"/.exec(source)?.[1] ?? "";
+      const source = readFileSync(resolve(process.cwd(), "src/features/agents/RailAgentsPopover.tsx"), "utf8");
+      const popoverClass = /className="(popover-fit[^"]*)"[^>]*data-testid="composer-working-popover"/.exec(source)?.[1] ?? "";
       expect(popoverClass).toContain("popover-fit");
       const widthClass = "w-pane-picker";
       const css = await compileTokensCss([...popoverClass.split(/\s+/), widthClass]);

@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight, Circle, CircleDot, PanelRight, ShieldQuestion } from "lucide-react";
-import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useSession } from "@/app/session";
@@ -40,7 +40,8 @@ import { listWorkItems, workItemQueryKeys } from "@momo/core/features/workItems/
 import { WORK_ITEMS_LEDGER_ENABLED, type WorkItem } from "@momo/core/features/workItems/model";
 import { uuidEq, type AgentRunProgress, type Message, type RosterMember } from "@momo/core/lib/api";
 import { COMETTO_SHEET, type ComettoStep } from "@momo/core/features/cometto/motion";
-import { ComettoSprite, type SpriteTiming } from "@/design/brand/ComettoSprite";
+import type { SpriteTiming } from "@/design/brand/ComettoSprite";
+import { createLazyPart } from "@/lib/lazyPart";
 import { COMETTO_WORK_ART } from "@/design/brand/comettoMotionArt";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { useComettoFloor } from "@/features/agents/comettoFloor";
@@ -470,8 +471,13 @@ function timing(side: boolean): SpriteTiming {
   };
 }
 
+/** 그림 재생기는 코메토와의 1:1이 열릴 때 받는다(첫 묶음에 싣지 않는다). 받는 동안에도 자리의 크기는 같다. */
+const sprite = createLazyPart(() => import("@/design/brand/ComettoSprite").then(({ ComettoSprite }) => ComettoSprite));
+
 export function DmCometto({ side, state, settle }: { side: boolean; state: keyof typeof scripts; settle?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const { Part } = useSyncExternalStore(sprite.subscribe, sprite.getState, sprite.getState);
+  useEffect(() => sprite.need(), []);
   const first = useComettoFloor(ref, "talk");
   const foreground = useDocumentForeground();
   const reduced = usePrefersReducedMotion() || state === "still";
@@ -491,8 +497,8 @@ export function DmCometto({ side, state, settle }: { side: boolean; state: keyof
   }, [foreground, reduced, side, settle, state]);
   return <span className="dm-cometto relative shrink-0" data-state={state} ref={ref} aria-hidden="true"
     data-playing={playing ? "" : undefined} data-perch={perch && playing ? "" : undefined}>
-    <ComettoSprite script={scripts[state]} then={state === "ask" || state === "done" ? 1 : 0}
+    {Part && <Part script={scripts[state]} then={state === "ask" || state === "done" ? 1 : 0}
       art={COMETTO_WORK_ART.card} seams="roll" prompt timing={timing(side)} reduced={reduced}
-      paused={!first || !foreground} className="absolute inset-0" />
+      paused={!first || !foreground} className="absolute inset-0" />}
   </span>;
 }

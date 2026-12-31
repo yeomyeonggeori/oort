@@ -19,7 +19,7 @@ import {
 import { railStageLabel } from "./workTimeline";
 import type { AgentTurnState, AgentWorkingSignal } from "./workingSignal";
 
-// 한 줄에는 상태만 남기고 단계와 시간은 펼친 내용으로 보낸다.
+// 한 줄에는 하는 일 한마디(모르면 상태)만 두고, 지난 단계와 시간은 펼친 내용으로 보낸다.
 // 여러 명이면 승인을 기다리는 사람, 다시 부를 수 있는 사람부터 보여 준다.
 export type RailPhase =
   | "received"
@@ -148,8 +148,11 @@ export function railPhaseOf(
     : "received";
 }
 
-/** 단계의 상세 설명은 펼친 곳에만 둔다. */
-export const railSaid = (agent: Pick<RailAgent, "word" | "stage">): string => agent.word;
+/** 서버가 첫 보고에 넣는 고정 말. 비서가 스스로 적은 단계가 아니라서 한 줄에는 올리지 않는다. */
+const DEFAULT_START_STAGE = "시작: 요청 확인";
+
+/** 지금 하는 일의 한마디. 스스로 적은 단계를 알면 그것을, 모르면 상태의 낱말을 말한다. */
+export const railSaid = (agent: Pick<RailAgent, "word" | "stage">): string => agent.stage ?? agent.word;
 
 /** 팝오버의 1분 단위 근거. 초 단위를 쓰는 낱말(`ongoingSpan`·`runWorkingText`)을 거치지 않는다. */
 function detailOf(
@@ -219,7 +222,7 @@ function railAgentOf(
     word: status?.label ?? (phase === "approval" && options.approvalWordFor !== undefined
       ? options.approvalWordFor(turn.memberId)
       : phase === "approval" || phase === "paused" ? railWord(phase, options.formatMessage) : ""),
-    ...(active && phase === "working" && headline !== "" ? { stage: headline } : {}),
+    ...(active && phase === "working" && headline !== "" && turn.headlines[0]?.trim() !== DEFAULT_START_STAGE ? { stage: headline } : {}),
     active,
     needsHuman: phase === "approval",
     ...(detail !== undefined ? { detail } : {}),

@@ -168,11 +168,12 @@ describe("에이전트 한 명과의 대화", () => {
     expect(find("aside")).toBeTruthy();
   });
   it("한 화면의 세 자리에서 같은 비서를 같은 말로 표시한다 #8092", async () => {
-    const same = (label: string | null) => {
+    /** 이름 곁과 알약은 상태를, 입력창 위 줄은 하는 일을 말한다(스스로 적은 단계가 없으면 같은 낱말). */
+    const same = (label: string | null, doing = label) => {
       expect(find("header [data-testid=agent-liveness]")?.textContent ?? null).toBe(label);
       expect(word() ?? null).toBe(label);
       const rail = find("[data-testid=composer-working-text]")?.textContent;
-      if (label) expect(rail).toContain(label);
+      if (doing) expect(rail).toContain(doing);
       else expect(rail).toBeUndefined();
     };
     const publish = (progress: AgentRunProgress) => act(() => {
@@ -197,7 +198,7 @@ describe("에이전트 한 명과의 대화", () => {
     publish(run("claimed", {claimedAtMs: Date.now()}));
     same("일하는 중");
     publish(run("running", {latestStage: STAGE}));
-    same("일하는 중");
+    same("일하는 중", STAGE);
     publish(run("succeeded", {finishedAtMs: Date.now()}));
     same(null);
   });
