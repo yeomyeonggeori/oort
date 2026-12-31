@@ -59,8 +59,8 @@ export function ConsentSection({offline}: {offline: boolean}) {
       {local && <SettingsSection><SettingsRow label={local.label} description={local.agents.join(", ")}
         leading={<AiLogo mark={<Server aria-hidden className="size-4" />} />} /></SettingsSection>}
       {schedule && <SettingsSection>
-        <SettingsRow label={schedule.label}
-          description={<span data-numeric="">{[view.effective, schedule.answered].filter(Boolean).join(" · ")}</span>} stack>
+        <SettingsRow label={<span data-numeric="">{view.effective || schedule.label}</span>}
+          description={<span data-numeric="">{schedule.answered}</span>} stack>
           <Input type="datetime-local" aria-label={schedule.label} value={when} disabled={locked}
             onChange={event => setWhen(event.target.value)} />
           <Button type="button" size="sm" busy={busy && !pending}
@@ -71,7 +71,7 @@ export function ConsentSection({offline}: {offline: boolean}) {
       <SettingsSection>
         {Object.entries(links).map(([path, label]) => {
           const href = new URL("/" + path, server).href;
-          return <a key={path} className="press-instant-fill flex items-center justify-between gap-2 rounded-md p-card text-body text-ink hover:bg-surface-hover focus-visible:focus-ring"
+          return <a key={path} className="press-instant-fill flex items-center justify-between gap-2 p-card text-body text-ink hover:bg-surface-hover focus-visible:focus-ring"
             href={href} target="_blank" rel="noopener noreferrer" onClick={event => {
               if (isDesktop()) { event.preventDefault(); void openExternalUrl(href); }
             }}>{label}<ArrowUpRight className="size-4 text-ink-muted" aria-hidden /></a>;
