@@ -1,4 +1,4 @@
-import {useEffect, useRef, useSyncExternalStore} from 'react';
+import {createContext, useContext, useEffect, useRef, useSyncExternalStore} from 'react';
 
 // =============================================================================
 // 한 화면에 큰 움직임은 하나 (#8097, ADR-0179 증보 2026-12-26 §5). 웹 `comettoFloor.ts` 와 같은 규칙이다.
@@ -9,6 +9,8 @@ import {useEffect, useRef, useSyncExternalStore} from 'react';
 // 손이 당기는 로더는 **제 화면에서** 맨 앞이다: 대화의 것(`talkPull`)은 하는 일 줄보다, 다른 화면의 것(`pull`)은 업무와 홈보다 앞이다. 대화는 늘 다른 화면을
 // 덮고 서므로, 덮인 화면의 새로고침이 아직 돌아도 대화의 코메토는 멈추지 않는다.
 // =============================================================================
+
+export const TalkCovered = createContext(false);
 
 export type ComettoPlace = 'ask' | 'talkPull' | 'talk' | 'pull' | 'card' | 'home';
 /** 당겨서 새로 받는 로더의 자리. */
@@ -31,7 +33,9 @@ const subscribe = (listener: () => void) => {
 };
 
 /** 이 자리가 지금 움직여도 되는가. `wants` 인 동안만 줄을 서고, 막 서려는 참이면 아직 모른다(`null`). */
-export function useComettoFloor(place: ComettoPlace, wants: boolean): boolean | null {
+export function useComettoFloor(place: ComettoPlace, live: boolean): boolean | null {
+  const hidden = useContext(TalkCovered);
+  const wants = live && !(hidden && (place === 'talk' || place === 'talkPull'));
   const mine = useRef({place}).current;
   useEffect(() => {
     if (!wants) return undefined;

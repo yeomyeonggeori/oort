@@ -9,7 +9,6 @@ import {
   personalAliasValid,
   type PersonalAgentSummary,
 } from "@momo/core/features/ai/harnessCard";
-import { HARNESS_LABEL } from "@momo/core/features/onboarding/aiConnect";
 import {
   LOCAL_AGENT_STAGE_KEYS,
   isPersonalAgentServerBlockedError,
@@ -39,6 +38,8 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // 제출할 때만 `POST /v1/workspaces/{ws}/personal-agents`를 1회 부른다.
 
 export interface PersonalAgentAliasDialogProps {
+  /** 이 화면에서 부르는 도구 이름. */
+  toolName: string;
   harness: LocalHarnessId | null;
   memberHandle: string;
   port: PersonalAgentPort;
@@ -50,6 +51,7 @@ export interface PersonalAgentAliasDialogProps {
 }
 
 export function PersonalAgentAliasDialog({
+  toolName,
   harness,
   memberHandle,
   port,
@@ -70,6 +72,7 @@ export function PersonalAgentAliasDialog({
       {harness !== null && (
         <AliasDialogBody
           key={harness}
+          toolName={toolName}
           harness={harness}
           memberHandle={memberHandle}
           port={port}
@@ -87,6 +90,7 @@ export function PersonalAgentAliasDialog({
 }
 
 function AliasDialogBody({
+  toolName,
   harness,
   memberHandle,
   port,
@@ -98,6 +102,7 @@ function AliasDialogBody({
   onServerBlocked,
   onForbidden,
 }: {
+  toolName: string;
   harness: LocalHarnessId;
   memberHandle: string;
   port: PersonalAgentPort;
@@ -121,7 +126,7 @@ function AliasDialogBody({
   const fieldId = useId();
   const hintId = `${fieldId}-hint`;
   const errorId = `${fieldId}-error`;
-  const titleMsg = localAgentAliasDialogTitle(HARNESS_LABEL[harness]);
+  const titleMsg = localAgentAliasDialogTitle(toolName);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -169,7 +174,8 @@ function AliasDialogBody({
           return;
         }
       }
-      setErrorKey(personalAgentErrorKey(code));
+      const key = personalAgentErrorKey(code);
+      setErrorKey(key === "myTools.personal.errAliasTaken" ? LOCAL_AGENT_STAGE_KEYS.aliasDialogTaken : key);
     } finally {
       onBusyChange(false);
     }
@@ -214,7 +220,7 @@ function AliasDialogBody({
         >
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={fieldId} className="text-meta text-ink-muted">
-              {formatMessage(PERSONAL_AGENT_KEYS.aliasLabel)}
+              {formatMessage(LOCAL_AGENT_STAGE_KEYS.aliasDialogLabel)}
             </label>
             <div className="flex min-w-0 items-center gap-2">
               <span aria-hidden="true" className="text-body text-ink-muted">

@@ -89,6 +89,8 @@ export interface OnboardingCallReadinessState {
   readonly localHost: LocalWorkHostStatus | null;
   /** 오프라인이거나 오프라인에서 돌아온 직후 최신 재확인이 아직 끝나지 않았는지 여부. */
   readonly offlineOrRechecking: boolean;
+  /** 재료를 다시 읽는 중인가. 그동안의 미확인은 「확인하지 못했다」가 아니라 「아직 모른다」다(#8091). */
+  readonly reading: boolean;
   /** 공용 판정(`callReadiness`)과 단계 진행(`callReadinessStepProgress`)을 돌려준다. */
   readonly readinessFor: (
     harness: LocalHarnessId,
@@ -270,6 +272,14 @@ export function useOnboardingCallReadiness(input: {
   // 오프라인·온라인 복귀 재확인 대기·재조회 중(`isFetching`)·보류(`isPaused`)·오류에서는
   // 직전 캐시 데이터를 재사용하지 않고 미확인(null / undefined)으로 닫아 완료 표시를 남기지 않는다.
   const offlineOrRechecking = offline || awaitingOnlineRecheck;
+  const reading =
+    active &&
+    (signing.isFetching ||
+      deviceLocal.isFetching ||
+      deviceKeys.isFetching ||
+      thisMac.isFetching ||
+      (hosts.isFetching && !pollingHosts) ||
+      (isAdmin && toolProfiles.isFetching));
   const signatureRequired =
     offlineOrRechecking || signing.isError || signing.isFetching || signing.isPaused
       ? null
@@ -377,6 +387,7 @@ export function useOnboardingCallReadiness(input: {
     deviceKeys: deviceKeysValue,
     localHost: thisMacValue,
     offlineOrRechecking,
+    reading,
     readinessFor,
     recheckAll,
     settleHost,

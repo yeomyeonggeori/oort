@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, RefreshCw, ShieldAlert } from "lucide-react";
+import { Check, Copy, LoaderCircle, RefreshCw, ShieldAlert } from "lucide-react";
 import type {
   CallReadiness,
   CallReadinessStep,
@@ -25,10 +25,12 @@ import {
   HOST_FOLDER_WAIT_MS,
   ONBOARDING_READINESS_KEYS,
   ONBOARDING_READINESS_STEP_TITLE,
+  readinessErrorKey,
+  readinessSceneCopy,
 } from "@momo/core/features/onboarding/localAgentStage";
 import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
 import {
-  thisMacErrorMessage,
+  thisMacErrorKey,
   thisMacState,
   workHostOwnership,
   type LocalWorkHostStatus,
@@ -55,6 +57,7 @@ import {
   desktopWorkHost,
   type DesktopDeviceKeyStatus,
 } from "@/lib/tauri";
+import { ConnectToolMark } from "./ConnectToolMark";
 
 // =============================================================================
 // 온보딩 O4 「마」 걸음 카드 (MA1~MA7 · MA9, #7463, ADR-0193 증보 D24 1 · 8).
@@ -134,6 +137,8 @@ function classifyMacOwnership(
   return "ok";
 }
 
+type ReadinessKey = (typeof ONBOARDING_READINESS_KEYS)[keyof typeof ONBOARDING_READINESS_KEYS];
+
 export interface OnboardingReadinessCardProps {
   harness: LocalHarnessId;
   handle: string;
@@ -151,7 +156,12 @@ export interface OnboardingReadinessCardProps {
   onHostRegistered: () => void;
   onSettleHost: (status: LocalWorkHostStatus) => Promise<void>;
   onRecheck: () => Promise<void>;
-  onLater: () => void;
+  /** 「나중에」. 없으면 단추가 서지 않는다(온보딩 틀 안에서는 아래 이동 줄의 「나중에」 하나다, #8091). */
+  onLater?: () => void;
+  /** 온보딩 틀의 한 장면(#8091): 지금 할 것 하나만 로그인 카드와 같은 꼴로 선다. 걸음 목록은 세우지 않는다. */
+  scene?: boolean;
+  /** 재료를 다시 읽는 중. 장면은 직전 걸음을 그대로 두고 단추만 막는다(깜빡이지 않게). */
+  reading?: boolean;
   /** 관리자(owner · admin) 권한으로 도구 프로필 허용 여부를 직접 조회할 수 있는지. 일반 멤버는 false. */
   canCheckToolProfile?: boolean;
   /** Claude Code 등 로컬 로그인 만료 시 공식 로그인 창을 여는 손. */
@@ -177,6 +187,8 @@ export function OnboardingReadinessCard({
   onSettleHost,
   onRecheck,
   onLater,
+  scene = false,
+  reading = false,
   canCheckToolProfile = true,
   onOpenToolLogin,
   onPrimaryActionChange,
@@ -213,7 +225,19 @@ export function OnboardingReadinessCard({
   const [copied, setCopied] = useState(false);
   const [rechecking, setRechecking] = useState(false);
 
-  const currentStep = progress.currentStep;
+  const live = {
+    step: progress.currentStep,
+    status:
+      progress.currentStep === null
+        ? "done"
+        : (readiness.checks.find((check) => check.step === progress.currentStep)?.status ?? "unknown"),
+  };
+  // 장면은 다시 읽는 동안 직전 걸음을 그대로 보인다. 등록의 판정(`stepStatus`)은 늘 지금 값이다.
+  const held = useRef<typeof live | null>(null);
+  const settling = scene && reading;
+  if (!settling) held.current = live;
+  const checking = settling && held.current === null;
+  const { step: currentStep, status: currentStatus } = held.current ?? live;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -244,8 +268,6 @@ export function OnboardingReadinessCard({
     otherAccountSeenRef.current = true;
   }
 
-  const currentStatus = currentStep === null ? "done" : stepStatus(currentStep);
-
   const isWaitingFolder =
     !progress.ready &&
     currentStatus !== "unknown" &&
@@ -273,7 +295,7 @@ export function OnboardingReadinessCard({
 
   // 카드가 실제로 주 행동 단추(`variant="default"`)를 렌더링하는지 정확히 계산해 틀에 알린다(Medium 2).
   const cardHasPrimaryAction = (() => {
-    if (progress.ready) return false;
+    if (progress.ready || checking) return false;
     if (currentStep === null) return true; // 서버 별칭 재확인 중/보류: 「다시 확인」 주 단추를 둔다.
     if (currentStep === "not_desktop_app") return false;
     if (currentStep === "tool_profile_disabled" && currentStatus === "unknown" && !canCheckToolProfile) {
@@ -311,8 +333,21 @@ export function OnboardingReadinessCard({
 
   const handleLater = () => {
     setPassword("");
-    onLater();
+    onLater?.();
   };
+
+  const laterButton = onLater ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="tap-target"
+      onClick={handleLater}
+      data-testid="readiness-later"
+    >
+      {formatMessage(ONBOARDING_READINESS_KEYS.later)}
+    </Button>
+  ) : null;
 
   // MA2: 서명 기기 등록/다시 연결 (자동 실행 0회, 두 번 눌러도 요청 1회, 세션·소유 전환 시 즉시 중단).
   const handleRegisterSigning = async () => {
@@ -573,9 +608,9 @@ export function OnboardingReadinessCard({
         setSigningError(networkErrorMessage(formatMessage, error));
       } else if (error instanceof ApiError) {
         const key = deviceKeyServerKey(error.code);
-        setSigningError(formatMessage(key ?? "settings.deviceKeys.registerFailed"));
+        setSigningError(formatMessage(readinessErrorKey(key ?? "settings.deviceKeys.registerFailed")));
       } else {
-        setSigningError(formatMessage(deviceKeyErrorKey(error)));
+        setSigningError(formatMessage(readinessErrorKey(deviceKeyErrorKey(error))));
       }
     } finally {
       // 성공·실패·취소·전환 어느 경로에서도 비밀번호를 state/DOM에 남기지 않는다.
@@ -639,7 +674,7 @@ export function OnboardingReadinessCard({
         setShowHostNameInput(true);
         setHostError(formatMessage(ONBOARDING_READINESS_KEYS.hostNameConflictHint));
       } else {
-        setHostError(thisMacErrorMessage(String(error), formatMessage));
+        setHostError(formatMessage(readinessErrorKey(thisMacErrorKey(String(error)))));
       }
     } finally {
       hostInFlightRef.current = false;
@@ -662,7 +697,7 @@ export function OnboardingReadinessCard({
       setWaitEpoch((n) => n + 1);
     } catch (error) {
       if (!mountedRef.current) return;
-      setHostError(thisMacErrorMessage(String(error), formatMessage));
+      setHostError(formatMessage(readinessErrorKey(thisMacErrorKey(String(error)))));
     } finally {
       hostInFlightRef.current = false;
       if (mountedRef.current) {
@@ -697,10 +732,22 @@ export function OnboardingReadinessCard({
     }
   };
 
-  const renderRecheckOnly = (testId: string, detailKey: (typeof ONBOARDING_READINESS_KEYS)[keyof typeof ONBOARDING_READINESS_KEYS]) => (
-    <div className="flex min-w-0 flex-col gap-3" data-testid={testId}>
-      <p className="onboarding-readiness-detail">{formatMessage(detailKey)}</p>
-      <ButtonRow className="onboarding-readiness-actions">
+  const bodyClass = scene ? "connect-step" : "flex min-w-0 flex-col gap-3";
+  const actionsClass = scene ? "connect-actions" : "onboarding-readiness-actions";
+  // 장면에서는 제목 아래 한 줄(`readinessSceneCopy`)이 이 말을 대신한다.
+  const detail = (key: ReadinessKey) => (scene ? null : <p className="onboarding-readiness-detail">{formatMessage(key)}</p>);
+  const notice = (key: ReadinessKey) =>
+    scene ? null : (
+      <div className="flex items-start gap-2">
+        <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
+        {detail(key)}
+      </div>
+    );
+
+  const renderRecheckOnly = (testId: string, detailKey: ReadinessKey) => (
+    <div className={bodyClass} data-testid={testId}>
+      {detail(detailKey)}
+      <ButtonRow className={actionsClass}>
         <Button
           type="button"
           size="sm"
@@ -712,19 +759,436 @@ export function OnboardingReadinessCard({
           <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
           {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="tap-target"
-          onClick={handleLater}
-          data-testid="readiness-later"
-        >
-          {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-        </Button>
+        {laterButton}
       </ButtonRow>
     </div>
   );
+
+  const stepBody = (
+    <>
+      {currentStep === "registered_elsewhere" &&
+        (currentStatus === "unknown" ? (
+          renderRecheckOnly(
+            "readiness-step-ma6-unknown",
+            ONBOARDING_READINESS_KEYS.ownershipUnknownDetail
+          )
+        ) : (
+          // MA6: 다른 계정이 쓰는 맥은 등록 단추 0개 · 그 계정/워크스페이스/서버 정보 0글자.
+          <div className={bodyClass} data-testid="readiness-step-ma6-other">
+            {notice(ONBOARDING_READINESS_KEYS.otherAccountDetail)}
+            <div className={actionsClass}>
+              {laterButton}
+            </div>
+          </div>
+        ))}
+
+      {currentStep === "server_not_accepting" &&
+        (currentStatus === "unknown" ? (
+          renderRecheckOnly(
+            "readiness-step-ma6-unknown",
+            ONBOARDING_READINESS_KEYS.stepUnknownDetail
+          )
+        ) : (
+          <div className={bodyClass} data-testid="readiness-step-ma6-server">
+            {notice(ONBOARDING_READINESS_KEYS.serverNotAcceptingDetail)}
+            <div className={actionsClass}>
+              {laterButton}
+            </div>
+          </div>
+        ))}
+
+      {currentStep === "tool_profile_disabled" &&
+        (currentStatus === "unknown" ? (
+          !canCheckToolProfile ? (
+            <div
+              className={bodyClass}
+              data-testid="readiness-step-ma6-tool-profile-member"
+            >
+              {notice(ONBOARDING_READINESS_KEYS.toolProfileMemberLimitDetail)}
+              <div className={actionsClass}>
+                {laterButton}
+              </div>
+            </div>
+          ) : (
+            renderRecheckOnly(
+              "readiness-step-ma6-tool-profile-unknown",
+              ONBOARDING_READINESS_KEYS.toolProfileUnknownDetail
+            )
+          )
+        ) : (
+          <div
+            className={bodyClass}
+            data-testid="readiness-step-ma6-tool-profile"
+          >
+            {notice(ONBOARDING_READINESS_KEYS.toolProfileDisabledDetail)}
+            <div className={actionsClass}>
+              {laterButton}
+            </div>
+          </div>
+        ))}
+
+      {currentStep === "not_signing_device" &&
+        (currentStatus === "unknown" ? (
+          renderRecheckOnly(
+            "readiness-step-unknown",
+            ONBOARDING_READINESS_KEYS.stepUnknownDetail
+          )
+        ) : (
+          <form
+            className={bodyClass}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRegisterSigning();
+            }}
+            data-testid="readiness-step-ma2"
+          >
+            {detail(ONBOARDING_READINESS_KEYS.signingDetail)}
+            {needsPassword && (
+              <div className="flex min-w-0 flex-col gap-1">
+                <label htmlFor={passwordId} className="text-meta font-medium text-ink">
+                  {formatMessage(ONBOARDING_READINESS_KEYS.signingPasswordLabel)}
+                </label>
+                <SecretInput
+                  id={passwordId}
+                  revealable={false}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  disabled={signingBusy}
+                  data-testid="readiness-signing-password"
+                />
+              </div>
+            )}
+            {signingError && (
+              <p
+                className="break-keep text-meta text-danger"
+                role="alert"
+                data-testid="readiness-signing-error"
+              >
+                {signingError}
+              </p>
+            )}
+            <ButtonRow className={actionsClass}>
+              <Button
+                type="submit"
+                size="sm"
+                className="tap-target"
+                busy={signingBusy}
+                disabled={offline || settling || signingBusy || (needsPassword && password.length === 0)}
+                data-testid="readiness-signing-submit"
+              >
+                {signingBusy
+                  ? formatMessage(ONBOARDING_READINESS_KEYS.signingBusy)
+                  : formatMessage(
+                      signingState === "rebind"
+                        ? ONBOARDING_READINESS_KEYS.signingRelinkAction
+                        : ONBOARDING_READINESS_KEYS.signingAction
+                    )}
+              </Button>
+              {laterButton}
+            </ButtonRow>
+          </form>
+        ))}
+
+      {currentStep === "host_not_registered" &&
+        (currentStatus === "unknown" ? (
+          renderRecheckOnly(
+            "readiness-step-unknown",
+            ONBOARDING_READINESS_KEYS.stepUnknownDetail
+          )
+        ) : (
+          <div className={bodyClass} data-testid="readiness-step-ma3">
+            <ul className="onboarding-readiness-notices" data-testid="readiness-host-notices">
+              <li>{formatMessage(ONBOARDING_READINESS_KEYS.hostNoticeRunHere)}</li>
+              <li>{formatMessage(ONBOARDING_READINESS_KEYS.hostNoticeWorkFolder)}</li>
+              <li>{formatMessage(ONBOARDING_READINESS_KEYS.hostNoticeAllDevices)}</li>
+            </ul>
+            {showHostNameInput && (
+              <div className="flex min-w-0 flex-col gap-1">
+                <label htmlFor={hostNameId} className="text-meta font-medium text-ink">
+                  {formatMessage(ONBOARDING_READINESS_KEYS.hostNameLabel)}
+                </label>
+                <Input
+                  id={hostNameId}
+                  value={hostName}
+                  maxLength={80}
+                  onChange={(event) => setHostName(event.target.value)}
+                  disabled={hostBusy}
+                  data-testid="readiness-host-name"
+                />
+              </div>
+            )}
+            {hostError && (
+              <p
+                className="break-keep text-meta text-danger"
+                role="alert"
+                data-testid="readiness-host-error"
+              >
+                {hostError}
+              </p>
+            )}
+            <ButtonRow className={actionsClass}>
+              <Button
+                type="button"
+                size="sm"
+                className="tap-target"
+                busy={hostBusy}
+                disabled={offline || settling || hostBusy}
+                onClick={() => void handleRegisterHost()}
+                data-testid="readiness-host-register"
+              >
+                {hostBusy
+                  ? formatMessage(ONBOARDING_READINESS_KEYS.hostRegistering)
+                  : formatMessage(ONBOARDING_READINESS_KEYS.hostRegisterAction)}
+              </Button>
+              {laterButton}
+            </ButtonRow>
+          </div>
+        ))}
+
+      {(currentStep === "host_offline" || currentStep === "no_question_folder") &&
+        (currentStatus === "unknown" ? (
+          renderRecheckOnly(
+            "readiness-step-unknown",
+            ONBOARDING_READINESS_KEYS.stepUnknownDetail
+          )
+        ) : (
+          <div
+            className={bodyClass}
+            data-testid="readiness-step-ma4"
+            data-wait-state={
+              currentStep === "host_offline" && localHost?.running === false
+                ? "stopped"
+                : folderTimedOut
+                  ? "timed-out"
+                  : "waiting"
+            }
+          >
+            {!scene && (
+              <p className="onboarding-readiness-detail" data-testid="readiness-folder-status">
+                {folderTimedOut
+                  ? formatMessage(ONBOARDING_READINESS_KEYS.folderTimedOut)
+                  : formatMessage(ONBOARDING_READINESS_KEYS.folderWaiting)}
+              </p>
+            )}
+            {hostError && (
+              <p className="break-keep text-meta text-danger" role="alert">
+                {hostError}
+              </p>
+            )}
+            <ButtonRow className={actionsClass}>
+              {currentStep === "host_offline" && localHost?.running === false ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="tap-target"
+                  busy={hostBusy}
+                  disabled={offline || settling || hostBusy}
+                  onClick={() => void handleStartHost()}
+                  data-testid="readiness-host-start"
+                >
+                  {formatMessage(ONBOARDING_READINESS_KEYS.hostStartAction)}
+                </Button>
+              ) : folderTimedOut ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="tap-target"
+                  busy={rechecking}
+                  onClick={() => void handleRecheck()}
+                  data-testid="readiness-recheck"
+                >
+                  <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
+                  {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
+                </Button>
+              ) : null}
+              {laterButton}
+            </ButtonRow>
+          </div>
+        ))}
+
+      {currentStep === "no_helper" &&
+        (currentStatus === "unknown" ? (
+          renderRecheckOnly(
+            "readiness-step-unknown",
+            ONBOARDING_READINESS_KEYS.stepUnknownDetail
+          )
+        ) : (
+          <div className={bodyClass} data-testid="readiness-step-ma5-adapter">
+            {detail(ONBOARDING_READINESS_KEYS.adapterDetail)}
+            <code className="onboarding-readiness-code" data-testid="readiness-adapter-command">
+              {ACP_ADAPTER_INSTALL_COMMAND[harness]}
+            </code>
+            <ButtonRow className={actionsClass}>
+              <Button
+                type="button"
+                size="sm"
+                className="tap-target"
+                onClick={() => void handleCopyCommand()}
+                data-testid="readiness-copy-command"
+              >
+                <Copy className="size-3 shrink-0" aria-hidden="true" />
+                {formatMessage(
+                  copied
+                    ? ONBOARDING_READINESS_KEYS.copiedCommand
+                    : ONBOARDING_READINESS_KEYS.copyCommand
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="tap-target"
+                busy={rechecking}
+                onClick={() => void handleRecheck()}
+                data-testid="readiness-recheck"
+              >
+                <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
+                {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
+              </Button>
+              {laterButton}
+            </ButtonRow>
+          </div>
+        ))}
+
+      {currentStep === "tool_not_allowed" &&
+        (currentStatus === "unknown" ? (
+          renderRecheckOnly(
+            "readiness-step-unknown",
+            ONBOARDING_READINESS_KEYS.stepUnknownDetail
+          )
+        ) : (
+          <div className={bodyClass} data-testid="readiness-step-ma5-allowlist">
+            {detail(ONBOARDING_READINESS_KEYS.allowlistDetail)}
+            <ButtonRow className={actionsClass}>
+              <Button
+                type="button"
+                size="sm"
+                className="tap-target"
+                busy={rechecking}
+                onClick={() => void handleRecheck()}
+                data-testid="readiness-recheck"
+              >
+                <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
+                {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
+              </Button>
+              {laterButton}
+            </ButtonRow>
+          </div>
+        ))}
+
+      {currentStep === "tool_login" && (
+        <div className={bodyClass} data-testid="readiness-step-ma5-login">
+          {!scene && (
+            <p className="onboarding-readiness-detail">
+              {formatMessage(
+                currentStatus === "missing"
+                  ? harness === "claude"
+                    ? ONBOARDING_READINESS_KEYS.localToolLoginRequired
+                    : ONBOARDING_READINESS_KEYS.toolLoginRequired
+                  : ONBOARDING_READINESS_KEYS.toolLoginUnknown
+              )}
+            </p>
+          )}
+          <ButtonRow className={actionsClass}>
+            {harness === "claude" && currentStatus === "missing" && onOpenToolLogin ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="tap-target"
+                  onClick={onOpenToolLogin}
+                  data-testid="readiness-tool-login-open"
+                >
+                  {formatMessage(ONBOARDING_READINESS_KEYS.openLoginAction)}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="tap-target"
+                  busy={rechecking}
+                  onClick={() => void handleRecheck()}
+                  data-testid="readiness-recheck"
+                >
+                  <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
+                  {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                className="tap-target"
+                busy={rechecking}
+                onClick={() => void handleRecheck()}
+                data-testid="readiness-recheck"
+              >
+                <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
+                {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
+              </Button>
+            )}
+            {laterButton}
+          </ButtonRow>
+        </div>
+      )}
+    </>
+  );
+
+  if (scene) {
+    const hostStopped = localHost?.running === false;
+    const copy = readinessSceneCopy({
+      step: currentStep,
+      unknown: currentStatus === "unknown",
+      relink: signingState === "rebind",
+      needsPassword,
+      hostStopped,
+      timedOut: folderTimedOut,
+      canCheckToolProfile,
+    });
+    const busy = checking || progress.ready;
+    const waiting = isWaitingFolder && !folderTimedOut;
+    return (
+      <div
+        className="connect-card"
+        data-testid="onboarding-readiness-card"
+        data-readiness-state="pending"
+        data-current-step={currentStep ?? ""}
+      >
+        <div className="connect-tiles">
+          <span aria-hidden="true" className="connect-tile">
+            <ConnectToolMark harness={harness} />
+            {(busy || waiting) && (
+              <i className="connect-badge" data-tone="busy">
+                <LoaderCircle className="spinner-busy" />
+              </i>
+            )}
+          </span>
+        </div>
+        <p className="connect-card-title" role="status">
+          {formatMessage(busy ? "onboarding.readiness.sceneChecking" : copy.title)}
+        </p>
+        {!busy && progress.remainingCount > 1 && (
+          <p className="connect-left" data-testid="readiness-remaining-summary">
+            {formatMessage("onboarding.readiness.remainingSummary", { count: progress.remainingCount })}
+          </p>
+        )}
+        {!busy && copy.detail !== null && <p className="connect-card-detail">{formatMessage(copy.detail)}</p>}
+        {!busy && (
+          <div
+            className="connect-current"
+            data-testid="readiness-current-step"
+            data-step={currentStep ?? ""}
+            data-step-status={currentStep === null ? "unknown" : currentStatus}
+          >
+            {currentStep === null
+              ? renderRecheckOnly("readiness-step-unknown", ONBOARDING_READINESS_KEYS.stepUnknownDetail)
+              : stepBody}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (progress.ready) {
     return (
@@ -855,484 +1319,7 @@ export function OnboardingReadinessCard({
             {formatMessage(ONBOARDING_READINESS_STEP_TITLE[currentStep])}
           </p>
 
-          {currentStep === "registered_elsewhere" &&
-            (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-ma6-unknown",
-                ONBOARDING_READINESS_KEYS.ownershipUnknownDetail
-              )
-            ) : (
-              // MA6: 다른 계정이 쓰는 맥은 등록 단추 0개 · 그 계정/워크스페이스/서버 정보 0글자.
-              <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma6-other">
-                <div className="flex items-start gap-2">
-                  <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
-                  <p className="onboarding-readiness-detail">
-                    {formatMessage(ONBOARDING_READINESS_KEYS.otherAccountDetail)}
-                  </p>
-                </div>
-                <div className="onboarding-readiness-actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </div>
-              </div>
-            ))}
-
-          {currentStep === "server_not_accepting" &&
-            (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-ma6-unknown",
-                ONBOARDING_READINESS_KEYS.stepUnknownDetail
-              )
-            ) : (
-              <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma6-server">
-                <div className="flex items-start gap-2">
-                  <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
-                  <p className="onboarding-readiness-detail">
-                    {formatMessage(ONBOARDING_READINESS_KEYS.serverNotAcceptingDetail)}
-                  </p>
-                </div>
-                <div className="onboarding-readiness-actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </div>
-              </div>
-            ))}
-
-          {currentStep === "tool_profile_disabled" &&
-            (currentStatus === "unknown" ? (
-              !canCheckToolProfile ? (
-                <div
-                  className="flex min-w-0 flex-col gap-3"
-                  data-testid="readiness-step-ma6-tool-profile-member"
-                >
-                  <div className="flex items-start gap-2">
-                    <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
-                    <p className="onboarding-readiness-detail">
-                      {formatMessage(ONBOARDING_READINESS_KEYS.toolProfileMemberLimitDetail)}
-                    </p>
-                  </div>
-                  <div className="onboarding-readiness-actions">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="tap-target"
-                      onClick={handleLater}
-                      data-testid="readiness-later"
-                    >
-                      {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                renderRecheckOnly(
-                  "readiness-step-ma6-tool-profile-unknown",
-                  ONBOARDING_READINESS_KEYS.toolProfileUnknownDetail
-                )
-              )
-            ) : (
-              <div
-                className="flex min-w-0 flex-col gap-3"
-                data-testid="readiness-step-ma6-tool-profile"
-              >
-                <div className="flex items-start gap-2">
-                  <ShieldAlert className="mt-px size-4 shrink-0 text-warn" aria-hidden="true" />
-                  <p className="onboarding-readiness-detail">
-                    {formatMessage(ONBOARDING_READINESS_KEYS.toolProfileDisabledDetail)}
-                  </p>
-                </div>
-                <div className="onboarding-readiness-actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </div>
-              </div>
-            ))}
-
-          {currentStep === "not_signing_device" &&
-            (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-unknown",
-                ONBOARDING_READINESS_KEYS.stepUnknownDetail
-              )
-            ) : (
-              <form
-                className="flex min-w-0 flex-col gap-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void handleRegisterSigning();
-                }}
-                data-testid="readiness-step-ma2"
-              >
-                <p className="onboarding-readiness-detail">
-                  {formatMessage(ONBOARDING_READINESS_KEYS.signingDetail)}
-                </p>
-                {needsPassword && (
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <label htmlFor={passwordId} className="text-meta font-medium text-ink">
-                      {formatMessage(ONBOARDING_READINESS_KEYS.signingPasswordLabel)}
-                    </label>
-                    <SecretInput
-                      id={passwordId}
-                      revealable={false}
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      disabled={signingBusy}
-                      data-testid="readiness-signing-password"
-                    />
-                  </div>
-                )}
-                {signingError && (
-                  <p
-                    className="break-keep text-meta text-danger"
-                    role="alert"
-                    data-testid="readiness-signing-error"
-                  >
-                    {signingError}
-                  </p>
-                )}
-                <ButtonRow className="onboarding-readiness-actions">
-                  <Button
-                    type="submit"
-                    size="sm"
-                    className="tap-target"
-                    busy={signingBusy}
-                    disabled={offline || signingBusy || (needsPassword && password.length === 0)}
-                    data-testid="readiness-signing-submit"
-                  >
-                    {signingBusy
-                      ? formatMessage(ONBOARDING_READINESS_KEYS.signingBusy)
-                      : formatMessage(
-                          signingState === "rebind"
-                            ? ONBOARDING_READINESS_KEYS.signingRelinkAction
-                            : ONBOARDING_READINESS_KEYS.signingAction
-                        )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </ButtonRow>
-              </form>
-            ))}
-
-          {currentStep === "host_not_registered" &&
-            (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-unknown",
-                ONBOARDING_READINESS_KEYS.stepUnknownDetail
-              )
-            ) : (
-              <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma3">
-                <ul className="onboarding-readiness-notices" data-testid="readiness-host-notices">
-                  <li>{formatMessage(ONBOARDING_READINESS_KEYS.hostNoticeRunHere)}</li>
-                  <li>{formatMessage(ONBOARDING_READINESS_KEYS.hostNoticeWorkFolder)}</li>
-                  <li>{formatMessage(ONBOARDING_READINESS_KEYS.hostNoticeAllDevices)}</li>
-                </ul>
-                {showHostNameInput && (
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <label htmlFor={hostNameId} className="text-meta font-medium text-ink">
-                      {formatMessage(ONBOARDING_READINESS_KEYS.hostNameLabel)}
-                    </label>
-                    <Input
-                      id={hostNameId}
-                      value={hostName}
-                      maxLength={80}
-                      onChange={(event) => setHostName(event.target.value)}
-                      disabled={hostBusy}
-                      data-testid="readiness-host-name"
-                    />
-                  </div>
-                )}
-                {hostError && (
-                  <p
-                    className="break-keep text-meta text-danger"
-                    role="alert"
-                    data-testid="readiness-host-error"
-                  >
-                    {hostError}
-                  </p>
-                )}
-                <ButtonRow className="onboarding-readiness-actions">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="tap-target"
-                    busy={hostBusy}
-                    disabled={offline || hostBusy}
-                    onClick={() => void handleRegisterHost()}
-                    data-testid="readiness-host-register"
-                  >
-                    {hostBusy
-                      ? formatMessage(ONBOARDING_READINESS_KEYS.hostRegistering)
-                      : formatMessage(ONBOARDING_READINESS_KEYS.hostRegisterAction)}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </ButtonRow>
-              </div>
-            ))}
-
-          {(currentStep === "host_offline" || currentStep === "no_question_folder") &&
-            (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-unknown",
-                ONBOARDING_READINESS_KEYS.stepUnknownDetail
-              )
-            ) : (
-              <div
-                className="flex min-w-0 flex-col gap-3"
-                data-testid="readiness-step-ma4"
-                data-wait-state={
-                  currentStep === "host_offline" && localHost?.running === false
-                    ? "stopped"
-                    : folderTimedOut
-                      ? "timed-out"
-                      : "waiting"
-                }
-              >
-                <p className="onboarding-readiness-detail" data-testid="readiness-folder-status">
-                  {folderTimedOut
-                    ? formatMessage(ONBOARDING_READINESS_KEYS.folderTimedOut)
-                    : formatMessage(ONBOARDING_READINESS_KEYS.folderWaiting)}
-                </p>
-                {hostError && (
-                  <p className="break-keep text-meta text-danger" role="alert">
-                    {hostError}
-                  </p>
-                )}
-                <ButtonRow className="onboarding-readiness-actions">
-                  {currentStep === "host_offline" && localHost?.running === false ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="tap-target"
-                      busy={hostBusy}
-                      disabled={offline || hostBusy}
-                      onClick={() => void handleStartHost()}
-                      data-testid="readiness-host-start"
-                    >
-                      {formatMessage(ONBOARDING_READINESS_KEYS.hostStartAction)}
-                    </Button>
-                  ) : folderTimedOut ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="tap-target"
-                      busy={rechecking}
-                      onClick={() => void handleRecheck()}
-                      data-testid="readiness-recheck"
-                    >
-                      <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
-                      {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
-                    </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </ButtonRow>
-              </div>
-            ))}
-
-          {currentStep === "no_helper" &&
-            (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-unknown",
-                ONBOARDING_READINESS_KEYS.stepUnknownDetail
-              )
-            ) : (
-              <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma5-adapter">
-                <p className="onboarding-readiness-detail">
-                  {formatMessage(ONBOARDING_READINESS_KEYS.adapterDetail)}
-                </p>
-                <code className="onboarding-readiness-code" data-testid="readiness-adapter-command">
-                  {ACP_ADAPTER_INSTALL_COMMAND[harness]}
-                </code>
-                <ButtonRow className="onboarding-readiness-actions">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="tap-target"
-                    onClick={() => void handleCopyCommand()}
-                    data-testid="readiness-copy-command"
-                  >
-                    <Copy className="size-3 shrink-0" aria-hidden="true" />
-                    {formatMessage(
-                      copied
-                        ? ONBOARDING_READINESS_KEYS.copiedCommand
-                        : ONBOARDING_READINESS_KEYS.copyCommand
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="tap-target"
-                    busy={rechecking}
-                    onClick={() => void handleRecheck()}
-                    data-testid="readiness-recheck"
-                  >
-                    <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
-                    {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </ButtonRow>
-              </div>
-            ))}
-
-          {currentStep === "tool_not_allowed" &&
-            (currentStatus === "unknown" ? (
-              renderRecheckOnly(
-                "readiness-step-unknown",
-                ONBOARDING_READINESS_KEYS.stepUnknownDetail
-              )
-            ) : (
-              <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma5-allowlist">
-                <p className="onboarding-readiness-detail">
-                  {formatMessage(ONBOARDING_READINESS_KEYS.allowlistDetail)}
-                </p>
-                <ButtonRow className="onboarding-readiness-actions">
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="tap-target"
-                    busy={rechecking}
-                    onClick={() => void handleRecheck()}
-                    data-testid="readiness-recheck"
-                  >
-                    <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
-                    {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="tap-target"
-                    onClick={handleLater}
-                    data-testid="readiness-later"
-                  >
-                    {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                  </Button>
-                </ButtonRow>
-              </div>
-            ))}
-
-          {currentStep === "tool_login" && (
-            <div className="flex min-w-0 flex-col gap-3" data-testid="readiness-step-ma5-login">
-              <p className="onboarding-readiness-detail">
-                {formatMessage(
-                  currentStatus === "missing"
-                    ? harness === "claude"
-                      ? ONBOARDING_READINESS_KEYS.localToolLoginRequired
-                      : ONBOARDING_READINESS_KEYS.toolLoginRequired
-                    : ONBOARDING_READINESS_KEYS.toolLoginUnknown
-                )}
-              </p>
-              <ButtonRow className="onboarding-readiness-actions">
-                {harness === "claude" && currentStatus === "missing" && onOpenToolLogin ? (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="tap-target"
-                      onClick={onOpenToolLogin}
-                      data-testid="readiness-tool-login-open"
-                    >
-                      {formatMessage(ONBOARDING_READINESS_KEYS.openLoginAction)}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="tap-target"
-                      busy={rechecking}
-                      onClick={() => void handleRecheck()}
-                      data-testid="readiness-recheck"
-                    >
-                      <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
-                      {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="tap-target"
-                    busy={rechecking}
-                    onClick={() => void handleRecheck()}
-                    data-testid="readiness-recheck"
-                  >
-                    <RefreshCw className="size-3 shrink-0" aria-hidden="true" />
-                    {formatMessage(ONBOARDING_READINESS_KEYS.recheckAction)}
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="tap-target"
-                  onClick={handleLater}
-                  data-testid="readiness-later"
-                >
-                  {formatMessage(ONBOARDING_READINESS_KEYS.later)}
-                </Button>
-              </ButtonRow>
-            </div>
-          )}
+          {stepBody}
         </div>
       )}
 

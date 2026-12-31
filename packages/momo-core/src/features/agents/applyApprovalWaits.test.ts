@@ -88,4 +88,13 @@ describe("승인 기다림이 작업 중을 이긴다 (#3738)", () => {
     expect(original.state).toBe("working");
     expect(input).toHaveLength(1);
   });
+
+  it("단둘인 대화에서는 카드가 다른 실행의 것이면 지금 하는 일을 덮지 않는다", () => {
+    const waits = [wait({ runId: "older" })];
+    const keep = { keepNewerRuns: true };
+    expect(applyApprovalWaits([{ ...working(), runId: "newer" }], CH, waits, NOW, keep)[0]?.state).toBe("working");
+    expect(applyApprovalWaits([{ ...working(), runId: "older" }], CH, waits, NOW, keep)[0]?.state).toBe("awaiting_approval");
+    expect(applyApprovalWaits([{ ...working(), runId: undefined }], CH, waits, NOW, keep)[0]?.state).toBe("awaiting_approval");
+    expect(applyApprovalWaits([{ ...working(), runId: "newer" }], CH, waits, NOW)[0]?.state).toBe("awaiting_approval");
+  });
 });

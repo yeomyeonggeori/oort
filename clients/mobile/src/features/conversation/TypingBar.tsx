@@ -42,7 +42,7 @@ export function TypingSlot({item, directory, children}: {
   return (
     <View testID="typing-slot">
       {item ? (
-        <TypingBar parts={typingLineParts(format, item.names, PHONE_TYPING_KEYS)}
+        <TypingBar parts={item.dotsOnly ? null : typingLineParts(format, item.names, PHONE_TYPING_KEYS)}
           directory={directory} item={item} hidden={reading} />
       ) : (
         <Arrival grow={startedHere && !reading}>{children}</Arrival>
@@ -114,7 +114,9 @@ export function TypingBar({parts, item, directory, hidden}: {
   const {fontScale} = useWindowDimensions();
   const reduce = useReduceMotion();
   const open = useRef(new Animated.Value(reduce ? 1 : 0)).current;
-  const visible = !!parts && !hidden;
+  const dotsOnly = item?.dotsOnly === true;
+  const silent = hidden || dotsOnly;
+  const visible = (!!parts || dotsOnly) && !hidden;
   const closing = item?.closing === true;
   useEffect(() => {
     if (!visible || reduce) {
@@ -127,16 +129,16 @@ export function TypingBar({parts, item, directory, hidden}: {
     animation.start();
     return () => animation.stop();
   }, [open, visible, reduce, closing]);
-  if (!parts) return null;
+  if (!parts && !dotsOnly) return null;
   const shape = item?.shape;
   const joined = shape?.shapePosition === 'last' || shape?.shapePosition === 'middle';
-  const many = (item?.names.length ?? 0) >= 3;
-  const face = !!item?.memberId && !!directory && shape?.conversation !== 'dm';
-  const name = item && !many && (shape?.showName ?? true);
+  const many = parts && (item?.names.length ?? 0) >= 3;
+  const face = !dotsOnly && !!item?.memberId && !!directory && shape?.conversation !== 'dm';
+  const name = !dotsOnly && item && !many && (shape?.showName ?? true);
   const corners = shape?.corners;
   return (
-    <View accessible={!hidden} accessibilityRole="text" accessibilityLabel={hidden ? undefined : parts.label}
-      accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : undefined}
+    <View accessible={!silent} accessibilityRole="text" accessibilityLabel={silent ? undefined : parts?.label}
+      accessibilityElementsHidden={silent} importantForAccessibility={silent ? 'no-hide-descendants' : undefined}
       pointerEvents="none" testID={hidden ? 'typing-reserved' : 'composer-typing'}
       style={[styles.row, joined && styles.joined, hidden && styles.hidden]}>
       <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.line, !reduce && {opacity: open}]}>

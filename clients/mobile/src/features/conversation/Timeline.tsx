@@ -1,3 +1,4 @@
+import {dmRowVisible, type DmSight} from './agentDmSight';
 import {haptics} from '../../lib/haptics';
 import {uuidEq, type Channel, type Message, type RosterMember} from '@momo/core/lib/api';
 import {
@@ -1127,6 +1128,7 @@ function TimelineInner({
   above,
   bottomInset = 0,
   waitingSight,
+  dmSight,
   topPillInset = 0,
   metricsRef,
   scrollLogRef,
@@ -1185,8 +1187,8 @@ function TimelineInner({
    * 새로 만들어지면 `items` 가 그때마다 다시 빌드되고, goal RN-P2a 가 막아 둔
    * 전파가 그대로 돌아온다. 그래서 호출자는 키로 memo 한다.
    */
-  working?: readonly {memberId: string}[];
-  /** 에이전트와 1:1에서 하는 일을 맨 아래 줄 하나가 말한다(#8126, `workBelow.ts`). 그동안 부른 글 곁의 칩과 그 아래 줄이 비켜선다. 값이 같으면 같은 객체다. */
+  working?: readonly {memberId: string; runId?: string}[];
+  /** 에이전트와 1:1에서 하는 일을 이름 알약만 말한다(#8126, `workBelow.ts`). 그동안 부른 글 곁의 칩과 그 아래 줄이 비켜선다. 값이 같으면 같은 객체다. */
   workBelow?: WorkBelow | null;
   /** 그 줄을 누르면 하던 일을 연다. 없으면 줄은 눌리지 않는다. */
   onOpenWork?: (memberId: string) => void;
@@ -1427,6 +1429,7 @@ function TimelineInner({
   bottomInset?: number;
   /** 글 아래 「앞에 N건」 줄이 보이는지 화면이 듣는 자리(#8126, `workBelow.ts`). */
   waitingSight?: WaitingSight;
+  dmSight?: DmSight;
   /**
    * Same seam, for the geometry: the list's own last scroll report, written
    * without a re-render. What a harness wants to know after a send is how far
@@ -1582,7 +1585,7 @@ function TimelineInner({
   const lastGrowthAtRef = useRef(0);
 
   const noteGeometry = useCallback(
-    (next: Partial<TimelineGeometry>) => {
+    (next: Partial<TimelineGeometry>, readingUp = false) => {
       const before = geometryRef.current.contentHeight;
       geometryRef.current = {...geometryRef.current, ...next};
       // Whichever report carries a new content length first — a scroll event
@@ -1595,13 +1598,15 @@ function TimelineInner({
       }
       if (metricsRef) metricsRef.current = geometryRef.current;
       waitingSight?.look();
+      if (readingUp) dmSight?.scrollUp();
+      else dmSight?.look();
       if (next.contentHeight === undefined) return;
       const nowFits = contentFits(geometryRef.current);
       if (nowFits === fitsRef.current) return;
       fitsRef.current = nowFits;
       setFits(nowFits);
     },
-    [metricsRef, waitingSight],
+    [metricsRef, waitingSight, dmSight],
   );
 
   // 행으로 그릴 메시지는 코어 한 함수가 정한다(#4995): 끝난 도구 호출을 같은 `call_id` 의 결과로 닫고
@@ -1672,11 +1677,11 @@ function TimelineInner({
   }, [lingering]);
   const stream = useMemo(() => {
     const split = swapLingeringEchoes(afterHold, lingering);
-    const placed = withTurnPlaceholders(split.items, working);
+    const placed = dmSight ? split.items : withTurnPlaceholders(split.items, working);
     // 대기 서버 사본은 **맨 끝**(자리표시 뒤)이다 — 기존 행의 인덱스가 하나도 안 바뀌어서 `VirtualizedList` 가 꼬리 행을 재마운트하지 않는다
     // (design-review r4 H4, `sendArrival.ts` 「왜 맨 끝인가」).
     return split.standby.length === 0 ? placed : [...placed, ...split.standby];
-  }, [afterHold, lingering, working]);
+  }, [afterHold, lingering, working, dmSight]);
 
   // One pass over the array this list is already rendering, so that a row can
   // answer two questions it cannot answer alone: "what does this reply answer"
@@ -1770,7 +1775,12 @@ function TimelineInner({
   const expressions = useExpressionItems();
   // 점프와 쓰기 멈춤은 그 순간의 설정을 읽는다.
   const reduceMotionRef = useReduceMotionRef();
-  const {tail, landed: typingKeys} = useTypingTail(threadRootId ?? channelId ?? '', messages, reduceMotionRef);
+  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고 행에는
+  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 행마다 구독하면 모든 행이 다시 그려진다).
+  const timelineChannelId = channelId ?? messages[0]?.channelId ?? null;
+  const everyRun = useChannelRuns(timelineChannelId);
+  const {tail, landed: typingKeys} = useTypingTail(threadRootId ?? channelId ?? '', messages, reduceMotionRef,
+    dmSight ? working?.[0] ?? null : undefined, dmSight ? everyRun : undefined);
   const {items, typing} = useMemo(() => {
     const chunk = (message: Message) => {
       const {quote, quoteRedundant} = quoteFor(message);
@@ -2293,11 +2303,16 @@ function TimelineInner({
         user: fingerOnListRef.current || dragOwnsScrollRef.current,
         pin: Date.now() < scrollPinUntilRef.current,
       });
+      // A taller list is not a gesture. UIKit can also report momentum for our
+      // own glide, so require actual upward travel owned by a preceding drag.
+      const readingUp = (fingerOnListRef.current || momentumAfterDragRef.current)
+        && contentOffset.y < previous.offsetY && jumpTravelRef.current === null
+        && Date.now() >= scrollPinUntilRef.current;
       noteGeometry({
         offsetY: contentOffset.y,
         contentHeight: contentSize.height,
         viewportHeight: layoutMeasurement.height,
-      });
+      }, readingUp);
       // A travel that ended before any geometry was reported is judged by the
       // first report that has it (#2608 M-C) — this may be that report.
       resolvePendingVerdict();
@@ -2368,12 +2383,16 @@ function TimelineInner({
   const registerRowNode = useCallback((id: string, node: View) => {
     const key = id.toLowerCase();
     rowNodesRef.current.set(key, node);
+    dmSight?.look();
     // 떼는 쪽이 자기 노드를 이름으로 지목한다 — 같은 행이 다시 붙은 뒤에 앞 노드의
     // 정리가 도착해도 새 노드를 지우지 않는다(`anchorRef` 래퍼와 같은 이유).
     return () => {
-      if (rowNodesRef.current.get(key) === node) rowNodesRef.current.delete(key);
+      if (rowNodesRef.current.get(key) === node) {
+        rowNodesRef.current.delete(key);
+        dmSight?.look();
+      }
     };
-  }, []);
+  }, [dmSight]);
   const focusTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -3440,8 +3459,9 @@ function TimelineInner({
   const listTouch = useMemo(() => joinTouchHandlers(tapTouch, dragRest), [tapTouch, dragRest]);
   const onListDragBegin = useCallback(() => {
     onScrollBeginDrag();
+    dmSight?.drag();
     dragRest.onScrollBeginDrag();
-  }, [onScrollBeginDrag, dragRest]);
+  }, [onScrollBeginDrag, dragRest, dmSight]);
   const onListDragEnd = useCallback(() => {
     onScrollEndDrag();
     dragRest.onScrollEndDrag();
@@ -3560,10 +3580,6 @@ function TimelineInner({
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 붙어 있는 모든 줄이 다시
   // 그려진다.
   const endedRuns = useEndedRuns();
-  // #3824 — 내가 보낸 메시지 아래 상태 줄. 이 채널의 run을 여기서 한 번 구독하고 행에는
-  // 그 메시지가 일으킨 run만 내려 보낸다(같은 이유: 행마다 구독하면 모든 행이 다시 그려진다).
-  const timelineChannelId = channelId ?? messages[0]?.channelId ?? null;
-  const everyRun = useChannelRuns(timelineChannelId);
   // 허락을 기다리는 부름의 실행은 가운데의 줄이 말한다: 부른 글 아래에 상태를 또 세우지 않는다(#8126).
   const channelRuns = useMemo(() => {
     const held = new Set([...calls.values()].flatMap(({runId}) => (runId === undefined ? [] : [runId.toLowerCase()])));
@@ -4449,6 +4465,27 @@ function TimelineInner({
   // 기다리는 줄의 가운데가 머리와 도크 사이에 있는가 (#8126). 선 줄이 없으면 재지 않는다. 못 재면 안 보이는 것으로 친다: 아무도 말하지 않는 것보다 둘이 말하는 편이 낫다.
   const {content: listContent} = flow.field;
   useLayoutEffect(() => {
+    if (!dmSight) return undefined;
+    const detach = dmSight.attach(() => {
+      const {contentHeight, viewportHeight, offsetY} = geometryRef.current;
+      return {
+        distance: viewportHeight > 0 ? contentHeight - viewportHeight - offsetY : 0,
+        visible(id) {
+          const frame = frameWithin(rowNodesRef.current.get(id.toLowerCase()), listContent());
+          if (!frame) return false;
+          const raised = Keyboard.isVisible() ? keyboardPaneLift(Keyboard.metrics()?.height ?? 0, bottomInset) : 0;
+          return dmRowVisible(frame.top - offsetY, frame.height, topPillInset + raised, viewportHeight - UNDER_DOCK);
+        },
+      };
+    });
+    const moved = [Keyboard.addListener('keyboardDidShow', dmSight.look), Keyboard.addListener('keyboardDidHide', dmSight.look)];
+    return () => {
+      detach();
+      moved.forEach(each => each.remove());
+    };
+  }, [dmSight, listContent, topPillInset, bottomInset]);
+
+  useLayoutEffect(() => {
     if (waitingSight === undefined) return undefined;
     const forget = waitingSight.judge(line => {
       const at = frameWithin(line, listContent());
@@ -4812,7 +4849,7 @@ function TimelineInner({
         </JumpLatestDock>
       ) : null}
       {bottomOverlay}
-      {!atBottom && typing.length > 0 ? <TypingMini tail={typing} directory={directory} /> : null}
+      {!dmSight && !atBottom && typing.length > 0 ? <TypingMini tail={typing} directory={directory} /> : null}
       {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 중을 잇는다(#5403) - 같은 문장 · 같은 코메토라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다.
           필 · 아래 겹침 띠보다 뒤에 둬서 진입 로딩 동안 모든 겹침 층을 덮는다. */}
       {entryVeiled ? (

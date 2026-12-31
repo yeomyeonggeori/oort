@@ -191,6 +191,174 @@ export const catalog: MessageCatalog = {
       "value": "Conectar oort a herramientas de código"
     }
   ],
+  "onboarding.agentConnect.answer": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " espera tu respuesta"
+    }
+  ],
+  "onboarding.agentConnect.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar conexión"
+    }
+  ],
+  "onboarding.agentConnect.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.agentConnect.chooseAlias": [
+    {
+      "type": 0,
+      "value": "Elegir un nombre"
+    }
+  ],
+  "onboarding.agentConnect.connecting": [
+    {
+      "type": 0,
+      "value": "Conectando "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.agentConnect.doneDetail": [
+    {
+      "type": 0,
+      "value": "Responde mientras esta Mac esté encendida."
+    }
+  ],
+  "onboarding.agentConnect.doneOne": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " está conectada"
+    }
+  ],
+  "onboarding.agentConnect.doneTwo": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " están conectadas"
+    }
+  ],
+  "onboarding.agentConnect.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo conectar "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.agentConnect.group": [
+    {
+      "type": 0,
+      "value": "Agentes para conectar"
+    }
+  ],
+  "onboarding.agentConnect.linked": [
+    {
+      "type": 0,
+      "value": "Conectada"
+    }
+  ],
+  "onboarding.agentConnect.login": [
+    {
+      "type": 0,
+      "value": "Esperando el inicio de sesión de "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    }
+  ],
+  "onboarding.agentConnect.lookRight": [
+    {
+      "type": 0,
+      "value": "Revisa la terminal de la derecha."
+    }
+  ],
+  "onboarding.agentConnect.notInstalled": [
+    {
+      "type": 0,
+      "value": "No se encontró en esta Mac."
+    }
+  ],
+  "onboarding.agentConnect.permission": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " necesita tu permiso"
+    }
+  ],
+  "onboarding.agentConnect.prompt": [
+    {
+      "type": 0,
+      "value": "Comprueba si "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " está instalada y con la sesión iniciada en esta Mac, y dime qué debo hacer yo. Yo escribiré las contraseñas y los códigos."
+    }
+  ],
+  "onboarding.agentConnect.promptCopied": [
+    {
+      "type": 0,
+      "value": "Copiado. Termina de conectar tu agente aquí."
+    }
+  ],
+  "onboarding.agentConnect.reopenBrowser": [
+    {
+      "type": 0,
+      "value": "Volver a abrir el navegador"
+    }
+  ],
+  "onboarding.agentConnect.statusUnknown": [
+    {
+      "type": 0,
+      "value": "No se pudo comprobar el inicio de sesión."
+    }
+  ],
+  "onboarding.agentConnect.title": [
+    {
+      "type": 0,
+      "value": "Conectar los agentes de esta computadora"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,
@@ -324,13 +492,25 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.aliasDialogDetail": [
     {
       "type": 0,
-      "value": "Solo tú puedes mencionar @alias en los canales. Solo responde mientras esta computadora esté encendida."
+      "value": "Solo tú puedes mencionar @nombre en los canales. Solo responde mientras esta computadora esté encendida."
+    }
+  ],
+  "onboarding.localAgent.aliasDialogLabel": [
+    {
+      "type": 0,
+      "value": "Nombre"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTaken": [
+    {
+      "type": 0,
+      "value": "Ese nombre ya está en uso. Escribe otro."
     }
   ],
   "onboarding.localAgent.aliasDialogTitle": [
     {
       "type": 0,
-      "value": "Elegir un alias para "
+      "value": "Elegir un nombre para "
     },
     {
       "type": 1,
@@ -897,13 +1077,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.adapterDetail": [
     {
       "type": 0,
-      "value": "No se encontró un adaptador ACP en esta Mac. Copia el comando, instálalo en la terminal y vuelve a comprobar."
+      "value": "Copia el comando, instálalo en la terminal y vuelve a comprobar."
     }
   ],
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "Esta herramienta no está en la lista permitida del host. Actualiza el host en Configuración › Dispositivos."
+      "value": "Actualiza esta Mac en Configuración › Dispositivos."
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -944,52 +1124,106 @@ export const catalog: MessageCatalog = {
       "value": "Pasos completados"
     }
   ],
+  "onboarding.readiness.errAlready": [
+    {
+      "type": 0,
+      "value": "Esta Mac ya está registrada. Vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.errApp": [
+    {
+      "type": 0,
+      "value": "Esta app no puede registrar esta Mac. Usa la app que distribuye tu equipo."
+    }
+  ],
+  "onboarding.readiness.errChanged": [
+    {
+      "type": 0,
+      "value": "El registro de esta Mac cambió. Regístrala de nuevo."
+    }
+  ],
+  "onboarding.readiness.errLinked": [
+    {
+      "type": 0,
+      "value": "No se puede registrar con una sesión por QR. Inicia sesión con tu contraseña en esta Mac y regístrala."
+    }
+  ],
+  "onboarding.readiness.errName": [
+    {
+      "type": 0,
+      "value": "Escribe un nombre de 1 a 80 caracteres."
+    }
+  ],
+  "onboarding.readiness.errPinned": [
+    {
+      "type": 0,
+      "value": "Queda otro registro en esta Mac. Revisa Configuración › Dispositivos."
+    }
+  ],
+  "onboarding.readiness.errProgram": [
+    {
+      "type": 0,
+      "value": "No se encontró un programa necesario. Vuelve a comprobar."
+    }
+  ],
+  "onboarding.readiness.errRegister": [
+    {
+      "type": 0,
+      "value": "No se pudo registrar esta Mac. Inténtalo de nuevo."
+    }
+  ],
+  "onboarding.readiness.errServer": [
+    {
+      "type": 0,
+      "value": "No se puede registrar con esta dirección de servidor. Comprueba que sea https."
+    }
+  ],
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "El host de trabajo todavía no está listo. Vuelve a comprobar."
+      "value": "Está tardando un poco. Vuelve a comprobar."
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "Preparando el host de trabajo. Espera un momento."
+      "value": "Preparando."
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "Ya existe un host con ese nombre. Escribe otro nombre."
+      "value": "Ya existe una Mac con ese nombre. Escribe otro nombre."
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "Nombre del host de trabajo"
+      "value": "Nombre de esta Mac"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
     {
       "type": 0,
-      "value": "Las notificaciones llegan a todos tus dispositivos."
+      "value": "Avisa a tus dispositivos cuando termina"
     }
   ],
   "onboarding.readiness.hostNoticeRunHere": [
     {
       "type": 0,
-      "value": "Las tareas que asignes se ejecutan en esta Mac."
+      "value": "Solo hace lo que le pides"
     }
   ],
   "onboarding.readiness.hostNoticeWorkFolder": [
     {
       "type": 0,
-      "value": "Solo trabaja dentro de la carpeta de trabajo definida."
+      "value": "Solo trabaja dentro de la carpeta que elegiste"
     }
   ],
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "Registrar esta Mac como host de trabajo"
+      "value": "Responder en esta Mac"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -1001,7 +1235,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "Iniciar host de trabajo"
+      "value": "Activar"
     }
   ],
   "onboarding.readiness.later": [
@@ -1013,7 +1247,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.localToolLoginRequired": [
     {
       "type": 0,
-      "value": "Se requiere iniciar sesión o la sesión de esta herramienta expiró en esta Mac. Inicia sesión y vuelve a comprobar."
+      "value": "Inicia sesión y vuelve a comprobar."
     }
   ],
   "onboarding.readiness.openLoginAction": [
@@ -1025,13 +1259,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "Esta Mac ya está registrada como host de trabajo por otra cuenta."
+      "value": "Otra cuenta está usando esta Mac."
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
     {
       "type": 0,
-      "value": "Todavía no se pudo verificar la propiedad del host de trabajo en esta Mac. Vuelve a comprobarlo."
+      "value": "Aún no se pudo confirmar quién usa esta Mac. Vuelve a comprobar."
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -1095,6 +1329,120 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "onboarding.readiness.sceneAdapter": [
+    {
+      "type": 0,
+      "value": "Falta un programa más"
+    }
+  ],
+  "onboarding.readiness.sceneAllowlist": [
+    {
+      "type": 0,
+      "value": "Esta Mac aún no puede usar esta herramienta"
+    }
+  ],
+  "onboarding.readiness.sceneAskAdmin": [
+    {
+      "type": 0,
+      "value": "Contacta al administrador del espacio de trabajo."
+    }
+  ],
+  "onboarding.readiness.sceneAskAdminOn": [
+    {
+      "type": 0,
+      "value": "Pregunta al administrador del espacio de trabajo."
+    }
+  ],
+  "onboarding.readiness.sceneAskOperator": [
+    {
+      "type": 0,
+      "value": "Contacta al operador del espacio de trabajo."
+    }
+  ],
+  "onboarding.readiness.sceneChecking": [
+    {
+      "type": 0,
+      "value": "Comprobando"
+    }
+  ],
+  "onboarding.readiness.sceneHost": [
+    {
+      "type": 0,
+      "value": "¿Responder en esta Mac?"
+    }
+  ],
+  "onboarding.readiness.sceneLogin": [
+    {
+      "type": 0,
+      "value": "Hay que iniciar sesión"
+    }
+  ],
+  "onboarding.readiness.sceneLoginUnknown": [
+    {
+      "type": 0,
+      "value": "No se pudo confirmar la sesión"
+    }
+  ],
+  "onboarding.readiness.sceneOwnerUnknown": [
+    {
+      "type": 0,
+      "value": "No se pudo confirmar quién usa esta Mac"
+    }
+  ],
+  "onboarding.readiness.sceneRelink": [
+    {
+      "type": 0,
+      "value": "Vuelve a conectar esta Mac"
+    }
+  ],
+  "onboarding.readiness.sceneServer": [
+    {
+      "type": 0,
+      "value": "Este servidor aún no puede llamar a tu computadora"
+    }
+  ],
+  "onboarding.readiness.sceneSigning": [
+    {
+      "type": 0,
+      "value": "Registra esta Mac como tuya"
+    }
+  ],
+  "onboarding.readiness.sceneStopped": [
+    {
+      "type": 0,
+      "value": "Responder en esta Mac está desactivado"
+    }
+  ],
+  "onboarding.readiness.sceneToolMember": [
+    {
+      "type": 0,
+      "value": "No se pudo confirmar si esta herramienta está activada"
+    }
+  ],
+  "onboarding.readiness.sceneToolOff": [
+    {
+      "type": 0,
+      "value": "Un administrador desactivó esta herramienta"
+    }
+  ],
+  "onboarding.readiness.sceneUnknown": [
+    {
+      "type": 0,
+      "value": "Aún no se pudo confirmar"
+    }
+  ],
+  "onboarding.readiness.sceneWaiting": [
+    {
+      "type": 0,
+      "value": "Preparando"
+    }
+  ],
+  "onboarding.readiness.sceneWaitingLong": [
+    {
+      "type": 0,
+      "value": "Está tardando un poco."
+    }
+  ],
   "onboarding.readiness.serverNotAcceptingBanner": [
     {
       "type": 0,
@@ -1116,7 +1464,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingAction": [
     {
       "type": 0,
-      "value": "Registrar dispositivo de firma"
+      "value": "Registrar"
     }
   ],
   "onboarding.readiness.signingBusy": [
@@ -1128,7 +1476,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingDetail": [
     {
       "type": 0,
-      "value": "Vuelve a escribir tu contraseña y confirma en el sistema y con Touch ID para registrar esta Mac. No guardamos tu contraseña."
+      "value": "Después de escribir tu contraseña, aparecen una confirmación y Touch ID."
+    }
+  ],
+  "onboarding.readiness.signingDetailNoPassword": [
+    {
+      "type": 0,
+      "value": "Aparecen una confirmación y Touch ID."
     }
   ],
   "onboarding.readiness.signingPasswordLabel": [
@@ -1140,25 +1494,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingRelinkAction": [
     {
       "type": 0,
-      "value": "Reconectar dispositivo de firma"
+      "value": "Reconectar"
     }
   ],
   "onboarding.readiness.stepAdapter": [
     {
       "type": 0,
-      "value": "Comprobar adaptador ACP"
+      "value": "Instalar un programa necesario"
     }
   ],
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "Comprobar lista permitida del host"
+      "value": "Comprobar herramientas de esta Mac"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "Comprobar conexión del host"
+      "value": "Comprobar la conexión de esta Mac"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -1176,31 +1530,31 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "Esperar a que el host de trabajo esté listo"
+      "value": "Prepararse para responder"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
     {
       "type": 0,
-      "value": "Comprobar llamadas firmadas del servidor"
+      "value": "Comprobar el servidor"
     }
   ],
   "onboarding.readiness.stepSigningDevice": [
     {
       "type": 0,
-      "value": "Registrar dispositivo de firma"
+      "value": "Registrar esta Mac como mía"
     }
   ],
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "Inicio de sesión de herramienta del host"
+      "value": "Iniciar sesión en la herramienta"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
     {
       "type": 0,
-      "value": "Verificar permiso del administrador"
+      "value": "Comprobar permiso del administrador"
     }
   ],
   "onboarding.readiness.stepUnknownDetail": [
@@ -1212,37 +1566,37 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "Registrar esta Mac como host de trabajo"
+      "value": "Responder en esta Mac"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "Para usar esta herramienta en tu host de trabajo, inicia sesión en ella por separado."
+      "value": "Para responder en esta Mac, inicia sesión en esta herramienta por separado."
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "Aún no se pudo verificar el inicio de sesión de esta herramienta desde el host."
+      "value": "Aún no se pudo confirmar la sesión que se usa para responder en esta Mac."
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [
     {
       "type": 0,
-      "value": "Un administrador desactivó el perfil de esta herramienta. Comunícate con el administrador del espacio de trabajo."
+      "value": "Un administrador desactivó esta herramienta. Contacta al administrador del espacio de trabajo."
     }
   ],
   "onboarding.readiness.toolProfileMemberLimitDetail": [
     {
       "type": 0,
-      "value": "Los miembros estándar no pueden verificar las políticas de herramientas del espacio de trabajo en esta pantalla. Pide al administrador que confirme si esta herramienta está habilitada."
+      "value": "Pregunta al administrador del espacio de trabajo si esta herramienta está activada."
     }
   ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,
-      "value": "Todavía no se pudo verificar si el administrador permite esta herramienta. Vuelve a comprobarlo."
+      "value": "Aún no se pudo confirmar si un administrador activó esta herramienta. Vuelve a comprobar."
     }
   ],
   "onboarding.readiness.upcomingListLabel": [
