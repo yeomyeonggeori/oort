@@ -452,6 +452,8 @@
   "workItems.panes.failed": "실패",
   "workItems.panes.terminal": "터미널",
   "workItems.panes.where": "{device}에서 열려 있어요.",
+  "workItems.panes.hide": "목록에서 숨기기",
+  "workItems.panes.show": "목록에 보이기",
   "workItems.panes.stop": "끄기",
   "workItems.panes.question": "이 터미널을 끌까요?",
   "workItems.panes.effect": "터미널을 켜 둔 컴퓨터에서 하던 일이 멈춰요.",

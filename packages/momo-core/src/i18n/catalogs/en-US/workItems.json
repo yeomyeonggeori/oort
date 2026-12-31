@@ -452,6 +452,8 @@
   "workItems.panes.failed": "Failed",
   "workItems.panes.terminal": "Terminal",
   "workItems.panes.where": "Open on {device}.",
+  "workItems.panes.hide": "Hide from list",
+  "workItems.panes.show": "Show in list",
   "workItems.panes.stop": "Stop",
   "workItems.panes.question": "Stop this terminal?",
   "workItems.panes.effect": "Work in this terminal will stop on the computer where it is running.",

@@ -84,6 +84,8 @@ export interface PaneShareDeps {
   workspaceId: string;
   sessions: ShareSessionsPort;
   readGit: ShareGitReader;
+  /** Wait for the old personal registration to leave the server before either a card or a summary. */
+  beforeShare?: (session: number) => Promise<void>;
   hostStatus: () => Promise<LocalWorkHostStatus | null>;
   serverOrigin: () => string;
   createSession: (input: {
@@ -126,6 +128,7 @@ interface Entry {
   chain: Promise<unknown>;
   /** `unshare`가 시작된 뒤에는 요약을 보내지 않는다. */
   sending: boolean;
+  changed?: (previous: PaneShareView["kind"]) => void;
 }
 
 const HOST_REFUSAL: Record<Exclude<HostReadiness, "ready">, ShareRefusal> = {
@@ -167,24 +170,23 @@ export function hostReadiness(status: LocalWorkHostStatus | null, workspaceId: s
   return status.running ? "ready" : "not_running";
 }
 
-export function createPaneShare(deps: PaneShareDeps): PaneShare {
+// Kept only in memory, scoped to one account. The actual PTY, not its
+// reusable layout slot, identifies a share across controller lifetimes.
+export function createShareMemory() {
+  return new Map<number, Entry>();
+}
+
+export function createPaneShare(deps: PaneShareDeps, memory = createShareMemory()): PaneShare {
   const entries = new Map<string, Entry>();
   const listeners = new Set<() => void>();
   let disposed = false;
   const labelOf = deps.labelOf ?? defaultLabel;
 
-  const entryOf = (paneId: string): Entry => {
-    let e = entries.get(paneId);
-    if (!e) {
-      e = { view: OFF, home: null, chain: Promise.resolve(), sending: false };
-      entries.set(paneId, e);
-    }
-    return e;
-  };
   const emit = () => listeners.forEach((l) => l());
   const set = (e: Entry, view: PaneShareView) => {
+    const previous = e.view.kind;
     e.view = view;
-    emit();
+    e.changed?.(previous);
   };
   const queue = <T>(e: Entry, run: () => Promise<T>): Promise<T> => {
     const next = e.chain.then(run, run);
@@ -200,7 +202,7 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
       const sessionId = e.view.sessionId;
       await queue(e, async () => {
         // 줄을 기다리는 사이 껐다면 보내지 않는다.
-        if (e.view.kind !== "on" || !e.sending) return;
+        if (disposed || e.view.kind !== "on" || !e.sending) return;
         try {
           await deps.sendShare(sessionId, { shared: true, ...summary });
           if (e.view.syncFailed) set(e, { ...e.view, syncFailed: false });
@@ -219,6 +221,27 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
     setInterval: deps.setInterval,
   });
 
+  // An in-flight create/unshare can complete after the account changes.
+  // Only the active controller observes that transition and collects data.
+  function bind(paneId: string, e: Entry) {
+    entries.set(paneId, e);
+    e.changed = (previous) => {
+      if (previous !== e.view.kind) collectors.setSharing(paneId, e.view.kind === "on");
+      emit();
+    };
+    if (e.view.kind === "on") collectors.setSharing(paneId, true);
+  }
+  const live = new Map<number, string>();
+  for (const slot of deps.sessions.getSnapshot().keys()) {
+    const id = deps.sessions.ptyIdOf(slot);
+    if (id !== null) live.set(id, slot);
+  }
+  for (const [id, e] of memory) {
+    const slot = live.get(id);
+    if (slot === undefined) memory.delete(id);
+    else bind(slot, e);
+  }
+
   // 칸이 사라지면 그 칸의 세션을 끝낸다(원장에 실행 중이 남지 않게). 실패는 삼킨다.
   const unsubscribeSessions = deps.sessions.subscribe(() => {
     if (disposed) return;
@@ -226,6 +249,8 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
     for (const [paneId, e] of [...entries]) {
       if (present.has(paneId)) continue;
       entries.delete(paneId);
+      for (const [id, entry] of memory) if (entry === e) memory.delete(id);
+      delete e.changed;
       e.sending = false;
       emit();
       if (e.home) void Promise.resolve(deps.endSession(e.home.sessionId)).catch(() => undefined);
@@ -275,7 +300,13 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
     async share(paneId, channelId, name) {
       const view = deps.sessions.getSnapshot().get(paneId);
       if (!view) return { ok: false, reason: "no_pane" };
-      const e = entryOf(paneId);
+      const session = deps.sessions.ptyIdOf(paneId);
+      let e = entries.get(paneId);
+      if (!e) {
+        e = { view: OFF, home: null, chain: Promise.resolve(), sending: false };
+        bind(paneId, e);
+      }
+      if (session !== null) memory.set(session, e);
       if (e.view.kind === "starting" || e.view.kind === "stopping" || e.view.kind === "on") return { ok: true };
       // 호스트 확인을 기다리는 동안 두 번째 호출이 같은 칸으로 세션을 또 만들지 못하게 먼저 잡는다.
       set(e, { kind: "starting", channelId: e.home?.channelId ?? channelId, sessionId: e.home?.sessionId ?? null, syncFailed: false });
@@ -293,8 +324,13 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
       }
       try {
         let home = e.home;
+        const repo = home ? null : await readRepo(paneId).catch(() => null);
+        if (session !== null && deps.beforeShare) await deps.beforeShare(session);
+        if (disposed || entries.get(paneId) !== e || deps.sessions.ptyIdOf(paneId) !== session) {
+          set(e, back());
+          return { ok: false, reason: "no_pane" };
+        }
         if (!home) {
-          const repo = await readRepo(paneId).catch(() => null);
           const created = await deps.createSession({
             channelId,
             hostId,
@@ -315,7 +351,6 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
         }
         e.sending = true;
         set(e, { kind: "on", channelId: home.channelId, sessionId: home.sessionId, syncFailed: false });
-        collectors.setSharing(paneId, true);
         return { ok: true };
       } catch (error) {
         set(e, back());
@@ -329,14 +364,12 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
       set(e, { kind: "stopping", channelId, sessionId, syncFailed: false });
       // 이 순간부터 새 요약은 나가지 않는다. 이미 줄에 선 것은 줄 순서가 끄기 앞이다.
       e.sending = false;
-      collectors.setSharing(paneId, false);
       try {
         await queue(e, () => deps.sendShare(sessionId, { shared: false }));
       } catch {
         // 서버가 모른다: 켜진 채로 둔다. 꺼진 척하지 않는다.
         e.sending = true;
         set(e, { kind: "on", channelId, sessionId, syncFailed: true });
-        collectors.setSharing(paneId, true);
         return { ok: false, reason: "failed" };
       }
       set(e, { kind: "off", channelId, sessionId, syncFailed: false });
@@ -352,6 +385,7 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
     },
     dispose() {
       disposed = true;
+      for (const entry of entries.values()) delete entry.changed;
       unsubscribeSessions();
       collectors.dispose();
       listeners.clear();

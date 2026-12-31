@@ -387,6 +387,8 @@
   "workItems.panes.failed": "失敗",
   "workItems.panes.terminal": "終端機",
   "workItems.panes.where": "已在 {device} 上開啟。",
+  "workItems.panes.hide": "從清單中隱藏",
+  "workItems.panes.show": "在清單中顯示",
   "workItems.panes.stop": "停止",
   "workItems.panes.question": "要停止這個終端機嗎？",
   "workItems.panes.effect": "開啟這個終端機的電腦會停止目前的工作。",

@@ -1528,6 +1528,12 @@ export const catalog: MessageCatalog = {
       "value": "分组名称"
     }
   ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "从列表中隐藏"
+    }
+  ],
   "workItems.panes.loadError": [
     {
       "type": 0,
@@ -1586,6 +1592,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "运行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "在列表中显示"
     }
   ],
   "workItems.panes.stop": [

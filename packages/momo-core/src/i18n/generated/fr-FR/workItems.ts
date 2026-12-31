@@ -1580,6 +1580,12 @@ export const catalog: MessageCatalog = {
       "value": "Nom du groupe"
     }
   ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "Masquer dans la liste"
+    }
+  ],
   "workItems.panes.loadError": [
     {
       "type": 0,
@@ -1638,6 +1644,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En cours"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "Afficher dans la liste"
     }
   ],
   "workItems.panes.stop": [

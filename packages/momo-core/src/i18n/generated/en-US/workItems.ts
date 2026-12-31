@@ -2103,6 +2103,12 @@ export const catalog: MessageCatalog = {
       "value": "Group name"
     }
   ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "Hide from list"
+    }
+  ],
   "workItems.panes.loadError": [
     {
       "type": 0,
@@ -2161,6 +2167,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Running"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "Show in list"
     }
   ],
   "workItems.panes.stop": [

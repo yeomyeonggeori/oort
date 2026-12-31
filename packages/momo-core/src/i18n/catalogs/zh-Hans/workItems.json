@@ -387,6 +387,8 @@
   "workItems.panes.failed": "失败",
   "workItems.panes.terminal": "终端",
   "workItems.panes.where": "已在 {device} 上打开。",
+  "workItems.panes.hide": "从列表中隐藏",
+  "workItems.panes.show": "在列表中显示",
   "workItems.panes.stop": "停止",
   "workItems.panes.question": "要停止此终端吗？",
   "workItems.panes.effect": "这会停止打开此终端的电脑上正在进行的工作。",

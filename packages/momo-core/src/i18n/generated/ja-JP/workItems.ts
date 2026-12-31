@@ -1508,6 +1508,12 @@ export const catalog: MessageCatalog = {
       "value": "グループ名"
     }
   ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "一覧から隠す"
+    }
+  ],
   "workItems.panes.loadError": [
     {
       "type": 0,
@@ -1566,6 +1572,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "実行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "一覧に表示"
     }
   ],
   "workItems.panes.stop": [
