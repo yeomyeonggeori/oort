@@ -12037,7 +12037,7 @@ paths:
       tags: [membership]
       operationId: getAiConsents
       summary: 실제로 보낼 곳과 내 답을 읽어요.
-      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 적용일은 공간의 주인과 관리자만 정해요.
+      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 꺼진 설치는 200으로 `mode`가 `off`이고 `recipients`가 빈 답을 줘요. 404는 이 기능이 없는 옛 서버예요.
       security:
         - bearerAuth: []
       parameters:

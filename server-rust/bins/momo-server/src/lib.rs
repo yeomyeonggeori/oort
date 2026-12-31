@@ -3739,16 +3739,15 @@ pub fn build_app(state: AppState) -> Router {
         protected
     };
 
+    let protected = protected.route(
+        "/v1/workspaces/{ws}/members/me/ai-consents",
+        get(routes::ai_consent::get).put(routes::ai_consent::put),
+    );
     let protected = if state.ai_consent.enabled {
-        protected
-            .route(
-                "/v1/workspaces/{ws}/members/me/ai-consents",
-                get(routes::ai_consent::get).put(routes::ai_consent::put),
-            )
-            .route(
-                "/v1/workspaces/{ws}/ai-consents/schedule",
-                put(routes::ai_consent::schedule),
-            )
+        protected.route(
+            "/v1/workspaces/{ws}/ai-consents/schedule",
+            put(routes::ai_consent::schedule),
+        )
     } else {
         protected
     };

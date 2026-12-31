@@ -401,6 +401,17 @@ pub async fn get(
     Path(workspace): Path<String>,
 ) -> Result<Json<Response>, ApiError> {
     let ws = person(&principal, full, &workspace)?;
+    // 꺼진 설치도 답해요. 새 앱이 옛 서버로 읽고 기기에서 따로 묻지 않게요. DB는 읽지 않아요(ADR-0251 6절).
+    if !state.ai_consent.enabled {
+        return Ok(Json(Response {
+            mode: "off".into(),
+            on_at: None,
+            recipients: vec![],
+            disconnected: vec![],
+            unavailable: vec![],
+            answered_count: None,
+        }));
+    }
     run(state, ws, principal.member_id, Action::Read).await
 }
 
@@ -412,6 +423,9 @@ pub async fn put(
     body: Result<Json<Answers>, JsonRejection>,
 ) -> Result<Json<Response>, ApiError> {
     let ws = person(&principal, full, &workspace)?;
+    if !state.ai_consent.enabled {
+        return Err(ApiError::not_found("허락 설정을 열지 않았어요."));
+    }
     let Json(input) = body.map_err(|_| ApiError::bad_request(BODY))?;
     run(state, ws, principal.member_id, Action::Write(input)).await
 }
