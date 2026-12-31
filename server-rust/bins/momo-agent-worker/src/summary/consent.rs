@@ -1,8 +1,8 @@
 //! 한 번 보낼 글과 그 근거를 함께 골라요. 회사나 허락은 다음 호출까지 기억하지 않아요.
 
 use super::{
-    AgentWorker, EvidenceRef, HashSet, JobOutcome, Loaded, Material, Pass, RollupInput, Source,
-    SweepStats,
+    AgentWorker, CallError, EvidenceRef, HashSet, JobOutcome, Loaded, Material, Pass,
+    ResolvedTransport, Source, SweepStats,
 };
 use momo_agent::memory as mem;
 use momo_db::DbError;
@@ -48,6 +48,30 @@ impl AgentWorker {
     pub(super) async fn consent_on(&self, ws: Uuid) -> Result<bool, DbError> {
         self.read_tx(ws, move |conn| Box::pin(ai_consent_is_on_in_tx(conn, ws)))
             .await
+    }
+
+    pub(super) async fn summary_recipient(
+        &self,
+        ws: Uuid,
+        ready: &Result<(ResolvedTransport, String), CallError>,
+        stats: &mut SweepStats,
+    ) -> Result<AiRecipient, JobOutcome> {
+        match ready {
+            Ok((transport, _)) => {
+                let origins = std::env::var("MOMO_AI_CONSENT_LOCAL_ORIGINS").unwrap_or_default();
+                if let Some(target) = recipient(&transport.endpoint.base_url, &origins) {
+                    return Ok(target);
+                }
+            }
+            Err(CallError::NotConfigured { reason, detail }) => {
+                stats.not_configured = Some(reason);
+                self.record_unconfigured(ws, reason, detail).await;
+                return Err(JobOutcome::NotConfigured);
+            }
+            Err(_) => {}
+        }
+        stats.failures += 1;
+        Err(JobOutcome::Failed)
     }
 
     pub(super) async fn allowed_ids(
@@ -97,15 +121,16 @@ impl AgentWorker {
 
     /// 하위 요약을 읽는 함수는 근거 번호를 주지 않아요. 구간으로 근거를 짐작하지 않고,
     /// 이번에 저장한 본문과 근거를 확인할 수 없으면 같은 한도 안에서 다시 만들어요.
+    /// 중단 사유가 있으면 부모도 그대로 멈춰요. 빈 하위만 합칠 목록에서 빼요.
     pub(super) async fn prepare_rollup(
         &self,
         pass: &mut Pass,
         target: &AiRecipient,
         loaded: &mut Loaded,
         stats: &mut SweepStats,
-    ) -> Result<(), DbError> {
+    ) -> Result<Option<JobOutcome>, DbError> {
         let Material::Digests(inputs) = &mut loaded.material else {
-            return Ok(());
+            return Ok(None);
         };
         let mut rebuilt = false;
         let known = inputs
@@ -138,8 +163,8 @@ impl AgentWorker {
                     to_seq,
                 },
                 _ => {
-                    skipped.insert(input.id);
-                    continue;
+                    stats.failures += 1;
+                    return Ok(Some(JobOutcome::Failed));
                 }
             };
             // 주 → 일 → 창으로만 내려가요. 매번 보낼 주소와 하루 한도를 다시 확인해요.
@@ -148,16 +173,14 @@ impl AgentWorker {
                     rebuilt = true;
                     stats.regenerated += 1;
                 }
-                JobOutcome::LeaseHeld | JobOutcome::Switched | JobOutcome::NotConfigured => {
-                    inputs.clear();
-                    break;
-                }
-                _ => {
+                JobOutcome::Empty => {
                     skipped.insert(input.id);
                 }
+                stop => return Ok(Some(stop)),
             }
         }
-        if rebuilt && !inputs.is_empty() {
+        inputs.retain(|i| !skipped.contains(&i.id));
+        if rebuilt {
             let ids: HashSet<_> = inputs.iter().map(|i| i.id).collect();
             let (ws, ch, level, from, to) = (
                 pass.ws,
@@ -171,29 +194,20 @@ impl AgentWorker {
             })
             .await?;
             inputs.retain(|i| ids.contains(&i.id));
+            if inputs.len() != ids.len() {
+                stats.failures += 1;
+                return Ok(Some(JobOutcome::Failed));
+            }
         }
-        // 다시 만드는 동안 받는 곳이 달라졌을 수도 있어요. 부모 요약의 회사로 판단해요.
-        let known = inputs
-            .iter()
-            .filter_map(|i| pass.saved.get(&i.id))
-            .flat_map(|s| s.evidence.iter().copied())
-            .collect();
-        let allowed = self.allowed_ids(pass, target, known).await?;
+        // 동시에 사라지거나 교체된 하위를 빈 창으로 간주하지 않아요.
+        // 허락은 부모가 보낼 회사와 근거 전체로 전송 직전에 다시 확인해요.
         let mut seen = HashSet::new();
         loaded.evidence.clear();
-        inputs.retain(|input: &RollupInput| {
-            let Some(saved) = pass.saved.get(&input.id) else {
-                return false;
+        for input in inputs.iter() {
+            let Some(saved) = pass.saved.get(&input.id).filter(|s| s.body == input.body) else {
+                stats.failures += 1;
+                return Ok(Some(JobOutcome::Failed));
             };
-            if skipped.contains(&input.id)
-                || saved.body != input.body
-                || !saved
-                    .evidence
-                    .iter()
-                    .all(|e| allowed.contains(&e.message_id))
-            {
-                return false;
-            }
             loaded.evidence.extend(
                 saved
                     .evidence
@@ -201,13 +215,12 @@ impl AgentWorker {
                     .filter(|e| seen.insert(e.message_id))
                     .copied(),
             );
-            true
-        });
+        }
         loaded.source_digests = inputs.iter().map(|i| i.id).collect();
         loaded.read_at = self
             .read_tx(pass.ws, |conn| Box::pin(mem::read_clock(conn)))
             .await?;
-        Ok(())
+        Ok(None)
     }
 }
 

@@ -1819,38 +1819,20 @@ impl AgentWorker {
             }
             // #8092: the token first, and then the messages: what is edited or deleted while the login's company is waited for
             // does not go to the model as it was. What is wrong with the model is told below, where it would be asked.
-            let ready = self.model_to_ask(ws).await;
+            let mut ready = self.model_to_ask(ws).await;
             let target = match self.consent_on(ws).await {
                 Ok(false) => None,
-                Ok(true) => {
-                    let transport = match &ready {
-                        Ok((transport, _)) => transport,
-                        Err(CallError::NotConfigured { reason, detail }) => {
-                            stats.not_configured = Some(reason);
-                            self.record_unconfigured(ws, reason, detail).await;
-                            return JobOutcome::NotConfigured;
-                        }
-                        Err(_) => {
-                            stats.failures += 1;
-                            return JobOutcome::Failed;
-                        }
-                    };
-                    let origins =
-                        std::env::var("MOMO_AI_CONSENT_LOCAL_ORIGINS").unwrap_or_default();
-                    let Some(target) = consent::recipient(&transport.endpoint.base_url, &origins)
-                    else {
-                        stats.failures += 1;
-                        return JobOutcome::Failed;
-                    };
-                    Some(target)
-                }
+                Ok(true) => match self.summary_recipient(ws, &ready, stats).await {
+                    Ok(target) => Some(target),
+                    Err(outcome) => return outcome,
+                },
                 Err(error) => {
                     tracing::warn!(channel_id = %ch, %error, "요약 전에 공간 단계를 확인하지 못했어요");
                     stats.failures += 1;
                     return JobOutcome::Failed;
                 }
             };
-            let loaded = match self.load(pass, &source, target.as_ref(), stats).await {
+            let mut loaded = match self.load(pass, &source, target.as_ref()).await {
                 Ok(Some(loaded)) => loaded,
                 Ok(None) => return JobOutcome::Empty,
                 Err(error) => {
@@ -1863,6 +1845,28 @@ impl AgentWorker {
                     return JobOutcome::Failed;
                 }
             };
+            if let (Some(target), Material::Digests(_)) = (&target, &loaded.material) {
+                match self.prepare_rollup(pass, target, &mut loaded, stats).await {
+                    Ok(Some(stop)) => return stop,
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(channel_id = %ch, %error, "하위 요약을 확인하지 못했어요");
+                        stats.failures += 1;
+                        return JobOutcome::Failed;
+                    }
+                }
+                // 하위를 만드는 동안 키나 모델이 바뀔 수 있어요. 회사가 바뀌면 빈 결과도 다시 판단해요.
+                ready = self.model_to_ask(ws).await;
+                match self.summary_recipient(ws, &ready, stats).await {
+                    Ok(current) if current.key == target.key => {}
+                    Ok(_) if attempt < cfg.apply_retries => continue,
+                    Ok(_) => {
+                        stats.failures += 1;
+                        return JobOutcome::Failed;
+                    }
+                    Err(outcome) => return outcome,
+                }
+            }
             if loaded.evidence.is_empty() {
                 if let Some(to) = loaded.cursor_to {
                     if self.renew_lease(pass, to).await == LeaseState::Held {
@@ -1870,11 +1874,7 @@ impl AgentWorker {
                         return JobOutcome::LeaseHeld;
                     }
                 }
-                return if matches!(loaded.material, Material::Digests(_)) {
-                    JobOutcome::Unrebuildable
-                } else {
-                    JobOutcome::Empty
-                };
+                return JobOutcome::Empty;
             }
             // #3168: a window over messages also asks for item candidates in the same call.
             let extracting = cfg.extract_items
@@ -2145,10 +2145,9 @@ impl AgentWorker {
     /// 글을 거른 뒤 같은 목록에서 요약과 항목의 근거를 만들어요. 진행 위치는 거르기 전 창의 끝이에요.
     async fn load(
         &self,
-        pass: &mut Pass,
+        pass: &Pass,
         source: &Source,
         target: Option<&momo_settings::AiRecipient>,
-        stats: &mut SweepStats,
     ) -> Result<Option<Loaded>, DbError> {
         let (ws, ch) = (pass.ws, pass.ch);
         let mut source = source.clone();
@@ -2160,10 +2159,6 @@ impl AgentWorker {
                 return Ok(None);
             };
             let Material::Messages(messages) = &mut loaded.material else {
-                if let Some(target) = target {
-                    self.prepare_rollup(pass, target, &mut loaded, stats)
-                        .await?;
-                }
                 return Ok(Some(loaded));
             };
             // 잊어 달라고 한 글은 스레드나 재생성에서도 다시 싣지 않아요.
