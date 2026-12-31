@@ -2247,16 +2247,10 @@ exit 37
         assert_eq!(plan.args, ["codex-login"]);
         assert_eq!(plan.cwd, bin);
         assert!(plan.hooks.is_none() && plan.profile.is_none());
-        assert_eq!(
-            plan.path,
-            Some(crate::harness_path::current_search_path())
-        );
+        assert_eq!(plan.path, Some(crate::harness_path::current_search_path()));
         for (key, _) in cmd.iter_extra_env_as_str() {
             assert!(
-                matches!(
-                    key,
-                    "PATH" | "TERM" | "COLORTERM" | "TERM_PROGRAM" | "LANG"
-                ),
+                matches!(key, "PATH" | "TERM" | "COLORTERM" | "TERM_PROGRAM" | "LANG"),
                 "{key}"
             );
         }
