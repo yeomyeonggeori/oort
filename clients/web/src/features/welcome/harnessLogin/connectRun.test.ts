@@ -116,24 +116,28 @@ describe("잇는 순서 (#8091)", () => {
     expect(describeState(w.run.getState())).toBe("멈춤 claude:linked codex:linked");
   });
 
-  it("로그인된 도구가 먼저다: 한 로그인이 기다리는 동안에도 나머지는 끝나 있다", async () => {
-    const w = world({ claude: "needs_login" });
-    w.run.start(["claude", "codex"]);
-    await flush();
-    expect(kindOf(w.run, "codex")).toBe("linked");
-    expect(kindOf(w.run, "claude")).toBe("login");
-  });
+  it("Codex는 기본 자리의 로그인과 상관없이 별칭만 켠다. 전용 칸은 직접 누를 때만 열린다", async () => {
+    for (const codex of ["logged_in", "needs_login", "unknown"] as const) {
+      const w = world({ claude: "needs_login", codex });
+      w.run.start(["claude", "codex"]);
+      await flush();
+      expect(kindOf(w.run, "claude")).toBe("login");
+      w.now.claude = "logged_in";
+      w.exits[0]!.exit();
+      await flush();
+      expect(w.exits.map((one) => one.harness)).toEqual(["claude"]);
+      expect(describeState(w.run.getState())).toBe("멈춤 claude:linked codex:linked");
 
-  it("둘 다 로그인이 필요하면 하나가 끝난 뒤 다음 칸이 저절로 열린다", async () => {
-    const w = world({ claude: "needs_login", codex: "needs_login" });
-    w.run.start(["claude", "codex"]);
-    await flush();
-    expect(w.exits.map((one) => one.harness)).toEqual(["claude"]);
-    w.now.claude = "logged_in";
-    w.exits[0]!.exit();
-    await flush();
-    expect(w.exits.map((one) => one.harness)).toEqual(["claude", "codex"]);
-    expect(w.run.getState().current).toBe("codex");
+      const login = w.deps.createLogin("codex");
+      w.run.loginCodex(login);
+      w.run.loginCodex(login);
+      await flush();
+      expect(w.exits.map((one) => one.harness)).toEqual(["claude", "codex"]);
+      w.exits[1]!.exit();
+      await flush();
+      expect(describeState(w.run.getState())).toBe("멈춤 claude:linked codex:linked");
+      expect(w.deps.enable).toHaveBeenCalledTimes(2);
+    }
   });
 
   it("하나가 실패해도 다음 도구는 끝까지 간다. 「다시」는 그 도구만 다시 한다", async () => {
@@ -143,9 +147,7 @@ describe("잇는 순서 (#8091)", () => {
     w.exits[0]!.exit(); // 로그인하지 않고 끝남
     await flush();
     expect(w.run.getState().steps.claude).toMatchObject({ kind: "failed", failure: { kind: "not-logged-in" } });
-    w.now.codex = "logged_in";
-    w.exits[1]!.exit();
-    await flush();
+    expect(w.exits).toHaveLength(1);
     expect(describeState(w.run.getState())).toBe("멈춤 claude:failed codex:linked");
 
     w.now.claude = "logged_in";
@@ -254,7 +256,7 @@ describe("멈춤과 늦은 신호", () => {
     await flush();
     answer(LISTED);
     await flush();
-    expect(describeState(w.run.getState())).toBe("잇는 중 codex:login");
+    expect(describeState(w.run.getState())).toBe("멈춤 codex:linked");
   });
 
   it("도중에 계정이나 서버가 바뀌면 별칭을 켜지 않고 로그인 칸을 치운다", async () => {

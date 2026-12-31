@@ -4,6 +4,9 @@ import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import {
   callReadiness,
   callReadinessStepProgress,
+  codexHostLogin,
+  thisMacCodexHost,
+  type CodexLoginAttempt,
   signingDeviceState,
   type CallReadiness,
   type CallReadinessStepProgress,
@@ -28,6 +31,8 @@ import {
   type WorkHostAccount,
 } from "@momo/core/features/settings/thisMacHost";
 import { fetchWorkHosts } from "@momo/core/lib/api";
+import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
+import type { WorkHostCodexLogin } from "./harnessLogin/loginController";
 import { useBrowserOffline } from "@/features/common/browserOffline";
 import { useOffline } from "@/features/common/useOffline";
 import {
@@ -87,6 +92,9 @@ export interface OnboardingCallReadinessState {
   readonly deviceLocal: DesktopDeviceKeyStatus | null;
   readonly deviceKeys: readonly DeviceKey[] | undefined;
   readonly localHost: LocalWorkHostStatus | null;
+  readonly codexAttempt?: CodexLoginAttempt;
+  readonly beginCodexLogin?: () => WorkHostCodexLogin | null;
+  readonly recheckCard: () => Promise<void>;
   /** 오프라인이거나 오프라인에서 돌아온 직후 최신 재확인이 아직 끝나지 않았는지 여부. */
   readonly offlineOrRechecking: boolean;
   /** 재료를 다시 읽는 중인가. 그동안의 미확인은 「확인하지 못했다」가 아니라 「아직 모른다」다(#8091). */
@@ -121,6 +129,7 @@ export function useOnboardingCallReadiness(input: {
   const offline = input.offline ?? detectedOffline;
   const queryClient = useQueryClient();
   const active = enabled && desktop;
+  const [codexAttempt, setCodexAttempt] = useState<CodexLoginAttempt>();
   const [awaitingOnlineRecheck, setAwaitingOnlineRecheck] = useState(false);
 
   if (active && offline && !awaitingOnlineRecheck) {
@@ -360,6 +369,7 @@ export function useOnboardingCallReadiness(input: {
         serverOrigin: resolveServerBaseUrl(),
         harness: wireHarness,
         hostToolLogin: options.hostToolLogin ?? null,
+        codexAttempt,
         localToolLogin: options.localToolLogin,
         toolProfileEnabled,
         verifyThisMacOwnership: true,
@@ -374,11 +384,64 @@ export function useOnboardingCallReadiness(input: {
       thisMacValue,
       signatureRequired,
       hostsValue,
+      codexAttempt,
       toolProfilesValue,
       selfId,
       workspaceId,
     ]
   );
+
+  // Pin the actual row shown at the click. Focus, exit, retry and the last
+  // onboarding page must all respect the same pre-login heartbeat.
+  const registered = thisMacValue?.registered ?? null;
+  const host = thisMacCodexHost(hostsValue, registered, selfId, workspaceId);
+  const before = host?.lastSeenAtMs;
+  const beginCodexLogin = (): WorkHostCodexLogin | null => {
+    const claim = currentAccountClaim();
+    if (!claim || !registered || !thisMacValue || typeof before !== "number" ||
+        workHostOwnership(thisMacValue, claim, []).kind !== "mine") return null;
+    const stamp = sessionStamp();
+    const server = resolveServerBaseUrl();
+    const hostId = registered.hostId;
+    const attempt = { hostId, after: before, awaitingConfirmation: true };
+    const answered = { ...attempt, awaitingConfirmation: false };
+    const queryKey = ["work-hosts", workspaceId];
+    let checking = false;
+    setCodexAttempt(attempt);
+    const live = () => isCurrentSession(stamp) && resolveServerBaseUrl() === server;
+    return {
+      owner: { ...claim, hostId },
+      check: async () => {
+        if (!live() || !onlineManager.isOnline()) return false;
+        checking = true;
+        try {
+          const rows = await queryClient.fetchQuery({
+            queryKey,
+            queryFn: () => fetchWorkHosts(workspaceId),
+            staleTime: 0,
+            retry: false,
+          });
+          const row = thisMacCodexHost(rows, registered, selfId, workspaceId);
+          return live() && codexHostLogin(row, answered) === "logged_in";
+        } finally {
+          checking = false;
+        }
+      },
+      cancelPending: () => {
+        // A hung request must not keep the retry card in its loading state
+        // past the controller's deadline or cancel the next account's read.
+        if (checking && live()) void queryClient.cancelQueries({ queryKey, exact: true });
+      },
+      stopWaiting: () => setCodexAttempt((current) => current === attempt ? answered : current),
+    };
+  };
+  const recheckCard = async () => {
+    await recheckAll();
+    if (codexAttempt?.awaitingConfirmation) {
+      setCodexAttempt((current) => current === codexAttempt
+        ? { ...current, awaitingConfirmation: false } : current);
+    }
+  };
 
   return {
     signatureRequired,
@@ -386,6 +449,10 @@ export function useOnboardingCallReadiness(input: {
     deviceLocal: deviceLocalValue,
     deviceKeys: deviceKeysValue,
     localHost: thisMacValue,
+    codexAttempt,
+    beginCodexLogin: !reading && signingState === "bound" && Number.isSafeInteger(before) &&
+      codexHostLogin(host, codexAttempt) === "login_required" ? beginCodexLogin : undefined,
+    recheckCard,
     offlineOrRechecking,
     reading,
     readinessFor,

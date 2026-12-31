@@ -45,6 +45,7 @@ import { ButtonRow } from "@/design/ui/button-row";
 import { Card } from "@/design/ui/card";
 import { Input } from "@/design/ui/input";
 import { SecretInput } from "@/design/ui/secret-input";
+import { useAiDefaults } from "@/features/settings/aiDefaultsStore";
 import {
   DEVICE_KEY_LOCAL_QUERY_KEY,
   DEVICE_KEYS_QUERY_KEY,
@@ -164,7 +165,7 @@ export interface OnboardingReadinessCardProps {
   reading?: boolean;
   /** 관리자(owner · admin) 권한으로 도구 프로필 허용 여부를 직접 조회할 수 있는지. 일반 멤버는 false. */
   canCheckToolProfile?: boolean;
-  /** Claude Code 등 로컬 로그인 만료 시 공식 로그인 창을 여는 손. */
+  /** Claude Code 또는 이 맥의 Codex 전용 자리 로그인. */
   onOpenToolLogin?: () => void;
   /** 카드 안에 주 단추(`variant="default"`)가 서 있는지 부모(및 온보딩 틀)에 알린다. */
   onPrimaryActionChange?: (hasPrimary: boolean) => void;
@@ -195,6 +196,11 @@ export function OnboardingReadinessCard({
 }: OnboardingReadinessCardProps) {
   const formatMessage = useFormatMessage();
   const queryClient = useQueryClient();
+  // The saved choice is for guidance only. The shell independently checks
+  // workd's actual selection immediately before opening a default login.
+  const remote = useAiDefaults().remoteWork;
+  const remoteCodex = harness === "codex" && remote?.kind === "profile" &&
+    remote.harness === "codex" && remote.label !== null;
   const passwordId = useId();
   const hostNameId = useId();
 
@@ -1079,8 +1085,8 @@ export function OnboardingReadinessCard({
 
       {currentStep === "tool_login" && (
         <div className={bodyClass} data-testid="readiness-step-ma5-login">
-          {!scene && (
-            <p className="onboarding-readiness-detail">
+          {(!scene || (harness === "codex" && currentStatus === "missing")) && (
+            <p className={scene ? "connect-card-detail" : "onboarding-readiness-detail"}>
               {formatMessage(
                 currentStatus === "missing"
                   ? harness === "claude"
@@ -1090,13 +1096,19 @@ export function OnboardingReadinessCard({
               )}
             </p>
           )}
+          {remoteCodex && currentStatus === "missing" && (
+            <p className={scene ? "connect-card-detail" : "onboarding-readiness-detail"} data-testid="readiness-remote-login">
+              {formatMessage("settings.navD.sectionAiHub")} › {formatMessage("aiHub.tabs.modelsAndKeys")} › {formatMessage("hostedAgents.invite.scopePersonal")}
+            </p>
+          )}
           <ButtonRow className={actionsClass}>
-            {harness === "claude" && currentStatus === "missing" && onOpenToolLogin ? (
+            {currentStatus === "missing" && !remoteCodex && onOpenToolLogin ? (
               <>
                 <Button
                   type="button"
                   size="sm"
                   className="tap-target"
+                  disabled={offline || settling || rechecking}
                   onClick={onOpenToolLogin}
                   data-testid="readiness-tool-login-open"
                 >

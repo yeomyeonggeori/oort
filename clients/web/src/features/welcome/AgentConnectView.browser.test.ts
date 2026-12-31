@@ -292,7 +292,7 @@ describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #
     });
   }, 60_000);
 
-  it.each(ENGINES)("%s: 둘 다 켠 기본값: 로그인된 Codex부터 잇고, 확인하지 못한 Codex를 두고 지나가도 이어진 Claude Code가 남는다", async (engine) => {
+  it.each(ENGINES)("%s: 둘 다 켠 기본값: 옛 서버에서 확인하지 못한 Codex를 두고 지나가도 이어진 Claude Code가 남는다", async (engine) => {
     await on(engine, { auth: { claude: "needs_login", codex: "logged_in" } }, async (page, server) => {
       await page.getByTestId("agent-connect-pick-codex").waitFor({ state: "attached" });
       await next(page).click();
@@ -301,7 +301,7 @@ describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #
         one.auth.claude = "logged_in";
         one.comeBack();
       });
-      // 실행 자리의 Codex 로그인은 서버가 아직 알려 주지 않는다. 끝났다고 하지 않는다(D24 8).
+      // 옛 서버는 실행 자리의 Codex 로그인을 알려 주지 않는다. 끝났다고 하지 않는다(D24 8).
       const card = page.getByTestId("onboarding-readiness-card");
       await card.getByText("로그인했는지 확인하지 못했어요", { exact: true }).waitFor();
       await page.waitForTimeout(900);
@@ -312,6 +312,87 @@ describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #
       await next(page).click();
       await page.getByTestId("onboarding-done-connected").waitFor();
       expect(await page.getByTestId("onboarding-done-connected").textContent()).toContain("@hayun-claude");
+    });
+  }, 60_000);
+
+  const enterCodex = async (page: Page) => {
+    await page.getByTestId("agent-connect-pick-codex").waitFor({ state: "attached" });
+    await next(page).click();
+  };
+  const openCodex = async (page: Page) => {
+    const button = page.getByTestId("readiness-tool-login-open");
+    await button.waitFor();
+    expect(await shell(page, (one) => one.spawned.some((pane) => pane.tool === "codex"))).toBe(false);
+    await button.click();
+    await page.locator('[data-testid="agent-connect-terminal"][data-harness="codex"]').waitFor();
+    await expect.poll(() => shell(page, (one) => one.spawned.at(-1)?.kind)).toBe("workHostCodexLogin");
+  };
+
+  it.each(ENGINES)("%s: 두 도구를 켜도 기기와 이 맥은 한 번씩만 등록하고 차례로 로그인한다", async (engine) => {
+    await on(engine, { auth: { claude: "needs_login", codex: "needs_login" }, signed: false, registered: false }, async (page, server) => {
+      server.codexLogin = false;
+      await enterCodex(page);
+      await expect.poll(() => shell(page, (one) => one.spawned.map((pane) => pane.tool))).toEqual(["claude"]);
+      await shell(page, (one) => { one.auth.claude = "logged_in"; one.exit(); });
+      await page.getByTestId("readiness-signing-password").fill("typed-by-person");
+      await page.getByTestId("readiness-signing-submit").click();
+      await page.getByTestId("readiness-host-register").click();
+      await page.getByText("준비하고 있어요", { exact: true }).waitFor();
+      server.folderReady = true;
+      await openCodex(page);
+      server.codexLogin = true;
+      server.lastSeenAtMs++;
+      await shell(page, (one) => one.exit());
+      const done = page.getByTestId("agent-connect-done");
+      await done.waitFor();
+      expect(await done.textContent()).toContain("Claude Code와 Codex가 연결됐어요");
+      expect(server.asked.filter((line) => line.startsWith("POST") && line.endsWith("/device-keys"))).toHaveLength(1);
+      expect(server.asked.filter((line) => line === "POST fixture/host-registered")).toHaveLength(1);
+      expect(await shell(page, (one) => one.spawned.map((pane) => pane.tool))).toEqual(["claude", "codex"]);
+    });
+  }, 60_000);
+
+  it.each(ENGINES)("%s: Codex만 켜고 같은 시각의 참은 건너뛴 뒤 다음 알림으로 마친다", async (engine) => {
+    await on(engine, { auth: { claude: "missing", codex: "logged_in" } }, async (page, server) => {
+      server.codexLogin = false;
+      await enterCodex(page);
+      await openCodex(page);
+      server.codexLogin = true;
+      await shell(page, (one) => { one.print("Login successful"); one.comeBack(); one.exit(); });
+      await page.waitForTimeout(3000);
+      expect(await page.getByTestId("agent-connect-done").count()).toBe(0);
+      server.lastSeenAtMs++;
+      await page.getByTestId("agent-connect-done").waitFor();
+      await next(page).click();
+      await page.getByTestId("onboarding-done-connected").waitFor();
+      await shell(page, (one) => one.comeBack());
+      await page.waitForTimeout(500);
+      expect(await page.getByTestId("onboarding-done-connected").textContent()).toContain("@hayun-codex");
+    });
+  }, 60_000);
+
+  it.each(ENGINES)("%s: 30초 동안 소식이 없으면 확인하지 못한 채 멈추고 다시 확인할 수 있다", async (engine) => {
+    await on(engine, { auth: { claude: "missing", codex: "unknown" } }, async (page, server) => {
+      server.codexLogin = false;
+      await enterCodex(page);
+      await openCodex(page);
+      await shell(page, (one) => one.exit());
+      await page.getByText("로그인했는지 확인하지 못했어요", { exact: true }).waitFor({ timeout: 40_000 });
+      expect(await page.getByTestId("agent-connect-done").count()).toBe(0);
+      server.codexLogin = true;
+      server.lastSeenAtMs++;
+      await page.getByTestId("readiness-recheck").click();
+      await page.getByTestId("agent-connect-done").waitFor();
+      expect(await shell(page, (one) => one.spawned.length)).toBe(1);
+    });
+  }, 70_000);
+
+  it.each(ENGINES)("%s: 전용 자리가 이미 로그인됐으면 기본 자리와 무관하게 칸을 열지 않는다", async (engine) => {
+    await on(engine, { auth: { claude: "missing", codex: "needs_login" } }, async (page, server) => {
+      server.codexLogin = true;
+      await enterCodex(page);
+      await page.getByTestId("agent-connect-done").waitFor();
+      expect(await shell(page, (one) => one.spawned)).toEqual([]);
     });
   }, 60_000);
 
