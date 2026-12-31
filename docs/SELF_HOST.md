@@ -518,6 +518,14 @@ An env made before step 2 has no that line. For such a file,
 does not regenerate any secret (doing so would desync from an already
 migrated DB). After the append, restart api with `oort up -d`.
 
+### Optional calls by name
+
+Set `AGENT_NAME_CALLS_ENABLED=true` in your environment file and run `oort up -d api` to enable calls
+by name in channels and DMs with at least three people. This is off by default. Try “Cometto, please summarize”
+with an agent already in the room. The same permissions, approvals and spending limits apply as for a tag.
+Use a tag to resolve an ambiguous name. Automatic listening can stay off. Remove the setting and run the same
+command to disable new calls by name. DMs with at most two people keep their existing behavior.
+
 ## 6. External tools (Claude Code · CI)
 
 Do not put a human login token into Claude Code or CI. That token dies in

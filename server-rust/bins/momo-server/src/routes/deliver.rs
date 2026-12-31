@@ -41,7 +41,7 @@ use axum::http::StatusCode;
 use momo_agent::{authorize_run_binding_in_tx, RequestedRouting, RunBindingRejected};
 use momo_db::{DbError, PgConnection};
 use momo_messaging::{
-    is_channel_member, resolve_member_signing_key, send_message_with_mentions_via_in_tx,
+    is_channel_member, resolve_member_signing_key, send_message_with_mentions_and_refs_in_tx,
     validate_quote_target_in_tx, validate_thread_root_in_tx, MessageSignature, MessageType,
     NewMessage, QuoteTargetInvalid, SendExtras, SendRejected, SentMessage, SentVia,
     ThreadRootInvalid,
@@ -108,6 +108,7 @@ pub(crate) struct DeliverGates {
     pub shared_runner_allowed_models: Vec<String>,
     /// #8097 (ADR-0217 증보 3): a line nobody called the team AI with may be asked about ([`AppState::listens`]).
     pub dm_listen: Option<bool>,
+    pub agent_name_calls: bool,
 }
 
 impl DeliverGates {
@@ -128,9 +129,54 @@ impl DeliverGates {
             context_max_messages: state.mentions.context_max_messages,
             inplace_grant_enabled: state.mentions.hosted_inplace_grant_enabled,
             shared_runner_allowed_models: state.shared_runner_allowed_models.clone(),
+            agent_name_calls: state.agent_name_calls,
             dm_listen: state
                 .listens()
                 .then(|| state.settings.env_provider.key_configured()),
+        }
+    }
+}
+
+/// Both the pre-broadcast eligibility check and the router see these same facts.
+#[derive(Clone, Copy)]
+struct Sender {
+    author_is_agent: bool,
+    author_is_human: bool,
+    via_token_id: Option<Uuid>,
+    called_from_app: bool,
+    typed_now: bool,
+}
+
+impl Sender {
+    fn mention<'a>(
+        self,
+        message: &'a momo_messaging::StoredMessage,
+        gates: &'a DeliverGates,
+    ) -> MentionSend<'a> {
+        MentionSend {
+            workspace_id: message.workspace_id,
+            channel_id: message.channel_id,
+            message_id: message.id,
+            message_seq: message.seq,
+            root_id: message.root_id,
+            author_member_id: message.author_member_id,
+            author_is_agent: self.author_is_agent,
+            author_is_human: self.author_is_human,
+            body: message.body.as_deref().unwrap_or_default(),
+            hlc_ts: message.hlc_ts,
+            via_token_id: self.via_token_id,
+            gateway_enabled: gates.gateway_enabled,
+            hosted_delivery_enabled: gates.hosted_delivery_enabled,
+            subscription_agents_enabled: gates.subscription_agents_enabled,
+            claude_subscription_agents_enabled: gates.claude_subscription_agents_enabled,
+            connector_trial: &gates.connector_trial,
+            context_max_messages: gates.context_max_messages,
+            inplace_grant_enabled: gates.inplace_grant_enabled,
+            shared_runner_allowed_models: &gates.shared_runner_allowed_models,
+            routing: None,
+            called_from_app: self.called_from_app,
+            typed_now: self.typed_now,
+            dm_listen: None,
         }
     }
 }
@@ -267,9 +313,14 @@ pub(crate) async fn deliver_message_via_in_tx(
     let root_id = message.root_id;
     let reply_to_id = message.reply_to_id;
     let message_type = message.message_type;
-    // The text the mention pass parses. Cloned because `message` is consumed by the
-    // send below and the routing needs the same text after it.
-    let mention_body = message.body.clone().unwrap_or_default();
+    let sender = Sender {
+        author_is_agent,
+        author_is_human,
+        via_token_id,
+        called_from_app,
+        typed_now,
+    };
+    let has_body = message.body.as_deref().is_some_and(|body| !body.is_empty());
 
     if !is_channel_member(conn, channel_id, author_member_id).await? {
         return Ok(Err(DeliverRefusal::NotMember));
@@ -321,7 +372,20 @@ pub(crate) async fn deliver_message_via_in_tx(
             })
         }
     };
-    let sent = match send_message_with_mentions_via_in_tx(
+    // Read the roster under the channel counter, on an actual insert only. A retry
+    // cannot change whom a call was for, even after a rename or a change of speaker.
+    let name_gates = (gates.agent_name_calls
+        && typed_now
+        && author_is_human
+        && !author_is_agent
+        && sent_via.is_none()
+        && message_type == MessageType::Text
+        && message
+            .body
+            .as_deref()
+            .is_some_and(momo_messaging::called::room::might_call))
+    .then(|| gates.clone());
+    let sent = match send_message_with_mentions_and_refs_in_tx(
         conn,
         workspace_id,
         message,
@@ -338,6 +402,17 @@ pub(crate) async fn deliver_message_via_in_tx(
             read_dm_speaker: gates.dm_listen.is_some(),
         },
         sent_via,
+        move |conn, stored, deduped| {
+            Box::pin(async move {
+                let mut before = momo_messaging::message::BeforeBroadcast::default();
+                if let Some(gates) = name_gates.filter(|_| !deduped) {
+                    let send = sender.mention(stored, &gates);
+                    before.call =
+                        super::agent_mentions::name_call::resolve_in_tx(conn, &send).await?;
+                }
+                Ok::<_, DbError>(before)
+            })
+        },
     )
     .await?
     {
@@ -382,10 +457,7 @@ pub(crate) async fn deliver_message_via_in_tx(
     // decision — is already on the row it describes.
     // A photo with no caption can still move the boundary of a chosen conversation.
     let dm_listen = sent.dm_speaker.zip(gates.dm_listen);
-    if !sent.deduped
-        && message_type == MessageType::Text
-        && (!mention_body.is_empty() || dm_listen.is_some())
-    {
+    if !sent.deduped && message_type == MessageType::Text && (has_body || dm_listen.is_some()) {
         // A refused `routing` block rolls the send back with it (Swift :1976-1981):
         // the caller chose a model this workspace does not permit, and delivering
         // the message under a different one would substitute the single decision
@@ -393,30 +465,11 @@ pub(crate) async fn deliver_message_via_in_tx(
         if let Err(rejection) = route_agent_mentions_in_tx(
             conn,
             MentionSend {
-                workspace_id,
-                channel_id,
-                message_id: sent.message.id,
-                message_seq: sent.message.seq,
-                root_id: sent.message.root_id,
-                author_member_id,
-                author_is_agent,
-                author_is_human,
-                body: &mention_body,
-                hlc_ts: sent.message.hlc_ts,
-                via_token_id,
-                gateway_enabled: gates.gateway_enabled,
-                hosted_delivery_enabled: gates.hosted_delivery_enabled,
-                subscription_agents_enabled: gates.subscription_agents_enabled,
-                claude_subscription_agents_enabled: gates.claude_subscription_agents_enabled,
-                connector_trial: &gates.connector_trial,
-                context_max_messages: gates.context_max_messages,
-                inplace_grant_enabled: gates.inplace_grant_enabled,
-                shared_runner_allowed_models: &gates.shared_runner_allowed_models,
                 routing: requested_routing.as_ref(),
-                called_from_app,
-                typed_now,
                 dm_listen,
+                ..sender.mention(&sent.message, &gates)
             },
+            &sent.call,
             not_delivered,
         )
         .await?
