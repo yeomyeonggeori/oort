@@ -1256,6 +1256,81 @@ pub async fn unsubscribe_in_tx(
     Ok(host)
 }
 
+/// Hold the connection's subscription, if it sends: neither stopped nor past its end. The sender, the end of a delivery and
+/// every road that ends a subscription write on this row without holding the connection, so what is read of it before
+/// ([`event_caps_free_at_in_tx`]) and what is asked of it after ([`rearm_event_signal_in_tx`]) only go together under this lock.
+/// After the connection, as in [`begin_subscribe_in_tx`]. `false`: there is none.
+pub async fn hold_sending_subscription_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<bool, DbError> {
+    let held: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM agent_port_event_subscription \
+          WHERE workspace_id = $1 AND connection_id = $2 \
+            AND suspended_at IS NULL AND expires_at > clock_timestamp() FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(held.is_some())
+}
+
+/// A person calls the agent again (ADR-0162 증보 26): have the sender send this subscription's signal on its next drain, whatever
+/// window is open, as [`crate::rearm_doorbell_in_tx`] does for a doorbell. The caps of EV2 ④ stay in front of it
+/// ([`event_caps_free_at_in_tx`]). The caller holds it ([`hold_sending_subscription_in_tx`]). `false`: there is no subscription
+/// that sends, and nothing was asked of anybody.
+pub async fn rearm_event_signal_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<bool, DbError> {
+    let rearmed = sqlx::query(
+        "UPDATE agent_port_event_subscription \
+            SET pending_trailing = true, window_started_at = NULL, updated_at = now() \
+          WHERE workspace_id = $1 AND connection_id = $2 \
+            AND suspended_at IS NULL AND expires_at > clock_timestamp()",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(rearmed.rows_affected() > 0)
+}
+
+/// Of `connections`, the ones whose subscription has sent as much as the caps allow, and when the next signal may go
+/// ([`decide_event_send`]). A signal asked for before then would be dropped by the sender. `coming`: that many more are about to
+/// be sent.
+pub async fn event_caps_free_at_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connections: &[Uuid],
+    coming: i64,
+) -> Result<std::collections::HashMap<Uuid, DateTime<Utc>>, DbError> {
+    if connections.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    // The last but (cap - 1) of the sends still counts until its hour, or its day, is over.
+    let rows: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT capped.id, capped.until FROM ( \
+           SELECT s.connection_id AS id, GREATEST( \
+                    (SELECT t + interval '1 hour' FROM unnest(s.recent_sent_at) t ORDER BY t DESC OFFSET $3 LIMIT 1), \
+                    (SELECT t + interval '1 day' FROM unnest(s.recent_sent_at) t ORDER BY t DESC OFFSET $4 LIMIT 1) \
+                  ) AS until \
+             FROM agent_port_event_subscription s \
+            WHERE s.workspace_id = $1 AND s.connection_id = ANY($2)) capped \
+          WHERE capped.until > clock_timestamp()",
+    )
+    .bind(workspace_id)
+    .bind(connections)
+    .bind(SENDS_PER_HOUR - 1 - coming)
+    .bind(SENDS_PER_DAY - 1 - coming)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Signal status for the connection detail read (EV10). Host only, never the
 /// path, never the secret.
 #[derive(Debug, Clone, PartialEq, Eq)]

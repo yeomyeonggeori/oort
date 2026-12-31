@@ -2895,6 +2895,12 @@ pub struct AgentRunProgressDto {
     /// connection: `resting` | `earlier_work` | `asking`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_reason: Option<&'static str>,
+    /// ADR-0162 증보 26 (#8092): the caller may have the agent called again for this run now. `true` or absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_recall: Option<bool>,
+    /// The caller may from this moment on, if nobody has taken it by then. Never beside `canRecall`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recall_at_ms: Option<i64>,
     /// ADR-0222 증보 2026-12-22 K6: the completed steps and all steps of the newest plan, as
     /// numbers. Both or neither: absent without a plan and after the agent cleared it. The
     /// plan's text is never here (ADR-0200 증보 7 7-7).
@@ -2917,6 +2923,70 @@ pub struct AgentRunProgressDto {
     pub finished_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+}
+
+/// openapi `AgentRunRecallResponse` (ADR-0162 증보 26, #8092) — the call is announced again. Whether the agent comes is not
+/// known here: the run says so when it is taken.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRunRecallResponse {
+    pub requested_at_ms: i64,
+    /// When the same agent may be called again.
+    pub next_allowed_at_ms: i64,
+}
+
+/// openapi `AgentRunRecallRefused` — the 409 and the 429 of the same door: the error every refusal has, and what is so now.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecallRefusedDto {
+    pub error: RecallRefusedError,
+    /// 409: the run's phase, in the words of `AgentRunProgress.phase`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase: Option<&'static str>,
+    /// 429: the seconds of `Retry-After`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_after_seconds: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RecallRefusedError {
+    pub message: &'static str,
+    pub code: &'static str,
+}
+
+impl RecallRefusedDto {
+    pub fn not_waiting(phase: &'static str) -> Self {
+        RecallRefusedDto {
+            error: RecallRefusedError {
+                message: "the call does not wait for its agent any more",
+                code: "run_not_waiting",
+            },
+            phase: Some(phase),
+            retry_after_seconds: None,
+        }
+    }
+
+    pub fn not_reachable(phase: &'static str) -> Self {
+        RecallRefusedDto {
+            error: RecallRefusedError {
+                message: "nothing wakes this agent now",
+                code: "agent_not_reachable",
+            },
+            phase: Some(phase),
+            retry_after_seconds: None,
+        }
+    }
+
+    pub fn too_soon(retry_after_seconds: i64) -> Self {
+        RecallRefusedDto {
+            error: RecallRefusedError {
+                message: "this agent was called again a moment ago or too often",
+                code: "recall_too_soon",
+            },
+            phase: None,
+            retry_after_seconds: Some(retry_after_seconds),
+        }
+    }
 }
 
 /// openapi `AgentRunProgress.result` (ADR-0222 증보 2026-12-22 K6) — what an ended run left

@@ -67,7 +67,7 @@
 //! Everything in the transaction below is ordered rejection-before-write, the
 //! `Rejectable` discipline `routes::shared` documents.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -85,8 +85,8 @@ use momo_agent::{
     queued_channel_runs_in_tx, redact_unseen_approvals_in_tx, validated_active_run_limit,
     validated_run_limit, visible_active_run_counts_in_tx, visible_channels_in_tx,
     workspace_active_run_totals_in_tx, ActiveRunScope, AgentRunSummaryRow, JobFacts, NewAgentRun,
-    QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase, RunProgressRow, RunResultFacts,
-    RunStatus, RunTrigger,
+    QueueEntry, RecallOffer, RequestedRouting, RunEventInclude, RunPhase, RunProgressBase,
+    RunProgressRow, RunResultFacts, RunStatus, RunTrigger,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -1061,6 +1061,8 @@ struct ProgressAsk {
     projects: bool,
     /// ADR-0162 증보 22 (#8092): wake addresses are open.
     wake: bool,
+    /// ADR-0162 증보 26 (#8092): how an agent can be told again that it is called.
+    recall: super::agent_recall::Ways,
     /// `include=waiting`.
     with_waiting: bool,
 }
@@ -1071,6 +1073,7 @@ impl ProgressAsk {
             state: state.clone(),
             projects: state.projects_enabled,
             wake: state.agent_wake.is_some(),
+            recall: super::agent_recall::Ways::of(state),
             with_waiting,
         }
     }
@@ -1094,10 +1097,11 @@ async fn assemble_progress_in_tx(
     now: chrono::DateTime<Utc>,
 ) -> Result<(Vec<ProgressItem>, bool), momo_db::DbError> {
     let guest = momo_db::guest::is_guest_in_tx(conn, workspace_id, member_id).await?;
-    let turns_ahead = if ask.with_waiting && !guest {
-        turns_ahead_in_tx(conn, workspace_id, member_id, &base).await?
+    let (asked, turns_ahead) = if ask.with_waiting && !guest {
+        let (asked, turns_ahead) = turns_ahead_in_tx(conn, workspace_id, member_id, &base).await?;
+        (Some(asked), turns_ahead)
     } else {
-        HashMap::new()
+        (None, HashMap::new())
     };
 
     let wanting_job: Vec<(Uuid, Uuid)> = base
@@ -1169,15 +1173,27 @@ async fn assemble_progress_in_tx(
         rows.iter().filter_map(|row| row.work_item_id),
     )
     .await?;
-    // ADR-0162 증보 22 WK9 (#8092): why a call the agent could take and has not may still wait.
-    let untaken = rows.iter().filter(|row| row.queue_position.is_some());
-    let untaken = untaken.map(|row| row.agent_member_id).collect();
-    let reasons =
-        super::agent_wake::waiting_reasons_in_tx(ask.wake, conn, workspace_id, member_id, &untaken)
+    let queued = QueuedCalls {
+        // Judged by itself and not by `queue_position`, which an agent that rests between two access tokens does not have.
+        untaken: rows
+            .iter()
+            .filter(|row| !guest && row.phase == RunPhase::Queued)
+            .map(|row| (row.summary.id, row.agent_member_id))
+            .collect(),
+        in_line: rows
+            .iter()
+            .filter(|row| !guest && row.queue_position.is_some())
+            .map(|row| row.agent_member_id)
+            .collect(),
+        asked,
+    };
+    let (reasons, recalls) =
+        said_of_queued_calls_in_tx(conn, workspace_id, member_id, ask.wake, ask.recall, queued)
             .await?;
     let rows = rows
         .into_iter()
         .map(|mut row| {
+            row.recall = recalls.get(&row.summary.id).copied();
             row.waiting_reason = row
                 .queue_position
                 .and_then(|_| reasons.get(&row.agent_member_id).copied());
@@ -1209,14 +1225,76 @@ type ProgressItem = (
     Option<momo_agent::teammate_call::RunInvoker>,
 );
 
+/// The calls of one answer that nobody has taken.
+struct QueuedCalls {
+    /// `(run, agent)`.
+    untaken: Vec<(Uuid, Uuid)>,
+    /// The agents that could take one now.
+    in_line: HashSet<Uuid>,
+    /// Which of them the viewer asked for, where that has been read already.
+    asked: Option<HashSet<Uuid>>,
+}
+
+/// What the viewer is told of calls nobody has taken: why one may still wait, by agent, to whoever manages its connection
+/// (ADR-0162 증보 22 WK9), and by run whether its agent may be called again, to them and to whoever made the call (증보 26). Who the
+/// viewer is comes first: for everybody else nothing more is read. No statement here is run once for each run or each agent.
+async fn said_of_queued_calls_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    wake: bool,
+    recall: super::agent_recall::Ways,
+    calls: QueuedCalls,
+) -> Result<
+    (
+        HashMap<Uuid, momo_agent::wake_state::WaitingReason>,
+        HashMap<Uuid, momo_agent::RecallOffer>,
+    ),
+    momo_db::DbError,
+> {
+    let in_line = if wake { calls.in_line } else { HashSet::new() };
+    let mut offered = if recall.none() {
+        Vec::new()
+    } else {
+        calls.untaken
+    };
+    let agents: HashSet<Uuid> = offered.iter().map(|(_, agent)| *agent).collect();
+    let agents: Vec<Uuid> = agents.union(&in_line).copied().collect();
+    let managed =
+        momo_agent::agents_with_connection_managed_by_in_tx(conn, workspace_id, &agents, viewer)
+            .await?;
+    // Whoever manages every one of them need not have asked for any.
+    let others: Vec<Uuid> = offered
+        .iter()
+        .filter(|(_, agent)| !managed.contains(agent))
+        .map(|(run, _)| *run)
+        .collect();
+    let asked = match calls.asked {
+        Some(asked) => asked,
+        None => active_runs_asked_by_in_tx(conn, workspace_id, viewer, &others).await?,
+    };
+    offered.retain(|(run, agent)| managed.contains(agent) || asked.contains(run));
+    let in_line: Vec<Uuid> = in_line.intersection(&managed).copied().collect();
+
+    let agents: HashSet<Uuid> = offered.iter().map(|(_, agent)| *agent).collect();
+    let agents: HashSet<Uuid> = agents.into_iter().chain(in_line.iter().copied()).collect();
+    let agents: Vec<Uuid> = agents.into_iter().collect();
+    let wakes = super::agent_wake::AgentWakes::read_in_tx(conn, workspace_id, &agents).await?;
+    let reasons =
+        super::agent_wake::waiting_reasons_in_tx(conn, workspace_id, &in_line, &wakes).await?;
+    let offers =
+        super::agent_recall::offers_in_tx(recall, conn, workspace_id, &offered, &wakes).await?;
+    Ok((reasons, offers))
+}
+
 /// How many jobs are ahead of each run **this viewer** asked for and still waits for. The count is
-/// not even made for anybody else's run, or for a guest.
+/// not even made for anybody else's run, or for a guest. With them, which of the queued runs those are.
 async fn turns_ahead_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     member_id: Uuid,
     base: &[RunProgressBase],
-) -> Result<HashMap<Uuid, i64>, momo_db::DbError> {
+) -> Result<(HashSet<Uuid>, HashMap<Uuid, i64>), momo_db::DbError> {
     let mut waiting: Vec<(Uuid, Uuid)> = base
         .iter()
         .filter(|run| run.summary.status == RunStatus::Queued)
@@ -1225,7 +1303,8 @@ async fn turns_ahead_in_tx(
     let ids: Vec<Uuid> = waiting.iter().map(|(run, _)| *run).collect();
     let mine = active_runs_asked_by_in_tx(conn, workspace_id, member_id, &ids).await?;
     waiting.retain(|(run, _)| mine.contains(run));
-    Ok(momo_outbox::turns_ahead_for_runs_in_tx(conn, workspace_id, &waiting).await?)
+    let ahead = momo_outbox::turns_ahead_for_runs_in_tx(conn, workspace_id, &waiting).await?;
+    Ok((mine, ahead))
 }
 
 /// `?include=` of the two progress reads: `waiting` or nothing. Any other value is a 400, so a typo is
@@ -1309,6 +1388,11 @@ fn progress_dto(
             .collect(),
         turns_ahead: row.turns_ahead,
         waiting_reason: row.waiting_reason.map(|reason| reason.as_wire()),
+        can_recall: (row.recall == Some(RecallOffer::Now)).then_some(true),
+        recall_at_ms: match row.recall {
+            Some(RecallOffer::From(at)) => Some(epoch_ms(at)),
+            _ => None,
+        },
         plan_done: row.plan.map(|plan| plan.done),
         plan_total: row.plan.map(|plan| plan.total),
         result: row.result.as_ref().map(result_dto),
