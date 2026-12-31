@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Laptop, Layers, Lock, Power } from "lucide-react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { resolveDockKey } from "@momo/core/features/workbench/keymap";
-import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { listProjectWork, projectQueryKeys } from "@momo/core/features/projects/api";
 import { splitProposals } from "@momo/core/features/projects/work";
 import type { Project } from "@momo/core/features/projects/model";
@@ -112,7 +111,6 @@ function OpenPane({ pane, model, project }: { pane: PaneRow; model: PaneModel; p
       <header ref={header} tabIndex={-1} className="focus-visible:focus-ring admin-head-edge flex flex-wrap items-center gap-2 px-4 py-3">
         <SidebarDrawerToggle />
         <PaneIdentity pane={pane} />
-        <TryOnHeadSlot />
         {pane.here || !model.offline ? <PaneStatus mode="detail" panes={[pane]} /> : null}
         {pane.offline && !model.offline ? (
           <Button size="sm" variant="secondary" className="tap-target" busy={model.busy} onClick={model.refresh}>{format("workItems.panes.reconnect")}</Button>
