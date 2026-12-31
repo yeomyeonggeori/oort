@@ -30,6 +30,8 @@ pub mod agent_team_memory_grants;
 pub mod agent_uploads;
 pub mod agent_wake;
 pub mod agents;
+/// ADR-0251에 따라 받는 곳별로 내 답을 보거나 바꿔요.
+pub mod ai_consent;
 pub mod app_notice;
 /// ADR-0238 (#8174) — how often the app was used and went down: the send and the operator's read of one week.
 pub mod app_runs;

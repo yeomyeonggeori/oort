@@ -16,6 +16,7 @@
 # Adding or changing a line is a tenant-boundary decision.
 public.agent_provider_pin agent_provider_pin_delete,agent_provider_pin_insert,agent_provider_pin_read,agent_provider_pin_update 11ceabb4cc31ec2fb746b82f5af3a36b # per-command owner/admin workspace policies (ADR-0200)
 public.agent_subscription_fee subscription_fee_read,subscription_fee_write 1c3dc6ea91bec608824dd3a2ae00d311 # workspace read vs admin-gated write policies (migration 157)
+public.ai_consent ai_consent_judge,ai_consent_mine ae4d0ba4bdd6ac9bfe72db77f1996f86 # 본인과 공간 판정 함수만 읽어요 (ADR-0251 3절).
 public.expression_assembly expression_assembly_agent,ws_isolation 36be60d7918c8e407e220ebb2628bf41 # ws_isolation plus restrictive agent-isolation policy (migration 159)
 public.expression_assembly_image expression_assembly_image_agent,ws_isolation eaf5756eef5db2e45e43e86777c5b520 # ws_isolation plus restrictive agent-isolation policy (migration 159)
 public.expression_report expression_report_admin,expression_report_no_delete,expression_report_no_update,expression_report_submitter,ws_isolation c43f68d442cb7ecdcb3c0c11ab6d3661 # ws_isolation plus restrictive submitter/admin/append-only policies (migration 158)
