@@ -10,32 +10,15 @@ import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbo
 import { memberFor, type Directory } from "@momo/core/features/workspace/directory";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
-import { AGENT_TEAM_MEMORY_GRANTS_SECTION_ID } from "@/features/memory/AgentTeamMemoryGrantsSection";
-import {
-  MEMORY_SETTINGS_PATH,
-  memorySettingsLinkState,
-} from "@/features/memory/memorySettingsNavigation";
+import { AGENT_MEMORY_PATH } from "@/features/memory/AgentTeamMemoryGrantsSection";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-
-// =============================================================================
-// 인박스 팀 기억 관리자 알림 구역 (장면 G3 · G5, ADR-0196 증보 2026-12-02 ·
-// ADR-0229 D2 · D3 R55, #7412).
-//
-// - 관리자(`owner`/`admin`) + `teamMemory` 표면 제공 + 명부 준비 시에만 표시된다.
-//   비관리자(멤버·게스트·미확인)는 0건으로 닫힌다.
-// - 올리는 날 알림(G3)과 팀원 호출 알림(G5) 모두 줄을 누르면 읽음 처리 뒤
-//   `/memory/settings#agent-grants`로 이동한다.
-// - 팀원 호출 알림(G5)에는 확인 창 없이 한 번에 거두는 「허용 취소」 단추가
-//   붙는다. 거두면 허용 목록과 단건 캐시가 서버 응답으로 즉시 꺼짐으로 바뀐다.
-// - 키보드 `↑`/`↓`로 알림 줄 사이를 이동하고, `Tab`·`Enter`로 열기/거두기를 한다.
-// =============================================================================
 
 function resolveNoticeTitle(
   notice: TeamMemoryAdminNotice,
   directory: Directory,
   formatMessage: ReturnType<typeof useFormatMessage>
 ): string {
-  if (notice.kind === "rollout_required") {
+  if (notice.kind !== "teammate_call_enabled") {
     return formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
   }
   const agentName = notice.agentMemberId
@@ -157,11 +140,9 @@ export function TeamMemoryNoticesSection({
           const isRevoked = revokedIds.has(notice.id);
           const errorText = errorById[notice.id] ?? null;
           const title = resolveNoticeTitle(notice, directory, formatMessage);
-          const preview = formatMessage(
-            isTeammateCall
-              ? AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview
-              : AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.rolloutPreview
-          );
+          const preview = isTeammateCall
+            ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
+            : notice.summaryLine;
           const timeText = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
 
           return (
@@ -173,8 +154,7 @@ export function TeamMemoryNoticesSection({
               className="flex min-w-0 flex-col"
             >
               <Link
-                to={`${MEMORY_SETTINGS_PATH}#${AGENT_TEAM_MEMORY_GRANTS_SECTION_ID}`}
-                state={memorySettingsLinkState("previous")}
+                to={AGENT_MEMORY_PATH}
                 data-team-memory-notice-row=""
                 data-testid={`inbox-team-memory-notice-${notice.id}`}
                 data-notice-kind={notice.kind}
@@ -210,7 +190,7 @@ export function TeamMemoryNoticesSection({
                     </span>
                   </span>
                   <span className="truncate text-meta text-ink-muted">
-                    {sourceLine}
+                    {notice.kind === "agent_default_reading" ? null : sourceLine}
                   </span>
                   <span className="flex items-center gap-2">
                     <span

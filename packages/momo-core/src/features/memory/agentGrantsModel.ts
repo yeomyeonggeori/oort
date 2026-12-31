@@ -114,6 +114,9 @@ export interface AgentTeamMemoryGrant {
   modelLicenseOwner: AgentTeamMemoryModelLicenseOwner;
   /** Verified model name (#7428). Absent when the server does not know it or predates the field; never guessed. */
   modelName?: string;
+  modelProvider?: string;
+  reason?: string;
+  defaultEligible?: boolean;
   grantState: AgentTeamMemoryGrantState;
   adminGranted: boolean;
   grantedByMemberId?: string;
@@ -313,6 +316,7 @@ export function parseAgentTeamMemoryGrant(raw: unknown): AgentTeamMemoryGrant {
     str(rec, "modelLicenseOwner")
   );
   const modelName = optionalModelName(rec);
+  const modelProvider = str(rec, "modelProvider")?.trim();
   const grantState = enumOf(AGENT_TEAM_MEMORY_GRANT_STATES, str(rec, "grantState"));
 
   const adminGranted = bool(rec, "adminGranted");
@@ -354,6 +358,9 @@ export function parseAgentTeamMemoryGrant(raw: unknown): AgentTeamMemoryGrant {
     authLocation,
     modelLicenseOwner,
     ...(modelName !== undefined ? { modelName } : {}),
+    ...(modelProvider ? { modelProvider } : {}),
+    ...("reason" in rec ? { reason: str(rec, "reason") ?? "unknown" } : {}),
+    ...(typeof rec.defaultEligible === "boolean" ? { defaultEligible: rec.defaultEligible } : {}),
     grantState,
     adminGranted,
     ...(grantedByMemberId !== undefined ? { grantedByMemberId } : {}),
@@ -366,11 +373,40 @@ export function parseAgentTeamMemoryGrant(raw: unknown): AgentTeamMemoryGrant {
   };
 }
 
-export function parseAgentTeamMemoryGrantListResponse(raw: unknown): AgentTeamMemoryGrant[] {
+export interface AgentDefault {
+  defaultOn: boolean | null;
+  seq: number;
+  operatorEnabled: boolean;
+  keptOffCount: number;
+  eligibleCount: number;
+}
+
+export interface AgentGrantList {
+  agents: AgentTeamMemoryGrant[];
+  agentDefault?: AgentDefault;
+}
+
+export function parseAgentDefault(raw: unknown): AgentDefault {
+  const item = record(record(raw)?.agentDefault);
+  const seq = optionalSafeInt(item, "seq");
+  const keptOffCount = optionalSafeInt(item, "keptOffCount");
+  const eligibleCount = optionalSafeInt(item, "eligibleCount");
+  if (!item || (item.defaultOn !== null && typeof item.defaultOn !== "boolean") ||
+      typeof item.operatorEnabled !== "boolean" || seq === undefined || seq < 0 ||
+      keptOffCount === undefined || keptOffCount < 0 || eligibleCount === undefined || eligibleCount < 0) {
+    throw new WireShapeError();
+  }
+  return { defaultOn: item.defaultOn, seq, operatorEnabled: item.operatorEnabled, keptOffCount, eligibleCount };
+}
+
+export function parseAgentTeamMemoryGrantListResponse(raw: unknown): AgentGrantList {
   if (str(raw, "schema") !== AGENT_TEAM_MEMORY_GRANTS_LIST_SCHEMA) throw new WireShapeError();
   const agents = arrayField(raw, "agents");
   if (agents === null) throw new WireShapeError();
-  return agents.map(parseAgentTeamMemoryGrant);
+  return {
+    agents: agents.map(parseAgentTeamMemoryGrant),
+    ...(record(raw)?.agentDefault != null ? { agentDefault: parseAgentDefault(raw) } : {}),
+  };
 }
 
 export function parseAgentTeamMemoryGrantResponse(raw: unknown): AgentTeamMemoryGrant {
