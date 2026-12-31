@@ -62,8 +62,15 @@ fn login_command(home: &Path) -> Option<Command> {
     // somewhere else, or not at all, makes no difference. CODEX_PATH is never
     // passed and the configured adapter arguments are not login arguments.
     let adapter = &config.tools.get("codex")?.executable;
-    let bin = adapter.parent()?;
-    let path = std::env::join_paths([bin, Path::new("/usr/bin"), Path::new("/bin")]).ok()?;
+    // The adapter is a node script. Its own folder first, then the absolute
+    // folders the app gives `run` (node may live elsewhere), then the system's.
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(adapter.parent()?.to_owned())
+            .chain(std::env::split_paths(&inherited).filter(|dir| dir.is_absolute()))
+            .chain(["/usr/bin".into(), "/bin".into()]),
+    )
+    .ok()?;
     let codex = CodexHome::for_desktop_login(&config)?;
     let mut command = Command::new(adapter);
     command
@@ -144,7 +151,7 @@ printf '%s' "$$" >> "$bin/called"
 state="${bin%/*}/Library/Application Support/app.momo.desktop/work-host/state"
 [ "$CODEX_HOME" = "$state/codex-home" ] && [ "$HOME" = "$state/codex-user-home" ] || exit 11
 [ "$TMPDIR" = "$state/codex-tmp" ] && [ "$PWD" = "$TMPDIR" ] || exit 12
-[ "$PATH" = "$bin:/usr/bin:/bin" ] && [ "$TERM_PROGRAM" = oort ] || exit 13
+[ "$PATH" = "$bin:/other:/usr/bin:/bin" ] && [ "$TERM_PROGRAM" = oort ] || exit 13
 [ "$TERM" = xterm-256color ] && [ "$COLORTERM" = truecolor ] && [ "$LANG" = en_US.UTF-8 ] || exit 14
 [ -z "$OPENAI_API_KEY$CODEX_PATH$MOMO_WORKD_APP_DATA_DIR$CODEX_CONFIG$MOMO_WORKD_REGISTER_TOKEN" ] || exit 15
 exit 37
@@ -169,7 +176,7 @@ exit 37
                 .env_clear()
                 .env("HOME", &self.home)
                 .env("TEST_LOGIN_CHILD", extra)
-                .env("PATH", "/other")
+                .env("PATH", "here::/other:../up")
                 .env("OPENAI_API_KEY", "fixture")
                 .env("MOMO_WORKD_REGISTER_TOKEN", "fixture")
                 .env("CODEX_CONFIG", "other")
