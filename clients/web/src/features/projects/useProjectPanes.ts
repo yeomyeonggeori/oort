@@ -2,7 +2,7 @@ import { createContext, createElement, Fragment, lazy, Suspense, useCallback, us
 import { useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { projectQueryKeys } from "@momo/core/features/projects/api";
-import { isPaneChange, listPanes, listProjectGroups, mergePanes, paneDevices, saveProjectGroup, type GroupChange } from "@momo/core/features/projects/panes";
+import { isPaneChange, listPanes, listProjectGroups, mergePanes, paneProjects, paneView, saveOrderedGroup, type GroupChange } from "@momo/core/features/projects/panes";
 import { useSession } from "@/app/session";
 import { useOffline } from "@/features/common/useOffline";
 import { useWorkHosts, WORK_HOSTS_QUERY_KEY } from "@/features/settings/workHostsQuery";
@@ -33,12 +33,10 @@ function usePaneModel(enabled: boolean) {
     ...reading, enabled: available, queryKey: groupKey(ws, me), queryFn: () => listProjectGroups(ws),
   });
   const denied = !enabled || remote.denied || list.query.denied || groups.denied;
-  const projects = denied ? [] : (list.projects ?? []).filter((p) => !p.archived && (!p.personalOwnerId || p.personalOwnerId === me));
+  const projects = denied ? [] : paneProjects(list.projects ?? [], me);
   const allowed = new Set(projects.map((p) => p.id));
   const merged = available && !denied ? mergePanes(remote.data, local, allowed) : [];
   const hosts = useWorkHosts(ws, merged.some((p) => !p.here));
-  // Presence only, never registry names, keys or other devices in the chooser.
-  const down = new Set(hosts.data?.filter((h) => h.online === false || h.revokedAtMs != null).map((h) => h.id));
   const refreshPanes = useCallback(() => {
     void client.invalidateQueries({ queryKey: paneKey(ws, me) });
   }, [client, ws, me]);
@@ -52,16 +50,8 @@ function usePaneModel(enabled: boolean) {
   }, [refreshPanes, client, ws, me]);
   const verifiedAt = remote.isSuccess && remote.dataUpdatedAt >= resyncAt ? resyncAt : 0;
   const { stop, visible } = usePaneStops(ws, merged, remote.data, refreshPanes, hosts.dataUpdatedAt, verifiedAt);
-  const devices = paneDevices(visible);
-  const panes = visible.map((p) => ({
-    ...p,
-    hostAlias: devices.get(p.hostId ?? "")!,
-    offline: !p.here && (p.refused || down.has(p.hostId ?? "")),
-  }));
-
   const [selection, select] = useState<string | null>(null);
-  const device = selection !== null && devices.has(selection) ? selection : null;
-  const filtered = device === null ? panes : panes.filter((p) => (p.hostId ?? "") === device);
+  const { devices, panes, device, filtered } = paneView(visible, hosts.data, selection);
 
   useEffect(() => {
     if (!available || !realtime?.subscribePersonal) return;
@@ -83,17 +73,7 @@ function usePaneModel(enabled: boolean) {
     setSaving(true);
     setWriteError(false);
     try {
-      const moved = await saveProjectGroup(ws, id, change);
-      // Position is per group. Move the intervening rows too so no ties remain.
-      if (change.position !== undefined) {
-        const rest = groups.data.filter((g) => g.id !== moved);
-        for (const [i, group] of rest.entries()) {
-          const position = i < change.position ? i : i + 1;
-          if (position !== group.position) {
-            await saveProjectGroup(ws, group.id, { position, clientRequestId: crypto.randomUUID() });
-          }
-        }
-      }
+      await saveOrderedGroup(ws, groups.data, id, change);
       await groups.refetch();
       return true;
     } catch {

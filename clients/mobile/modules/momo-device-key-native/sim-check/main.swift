@@ -66,9 +66,9 @@ check(
 check(
   MomoDeviceKeyStore.signingSchemas == [
     "momo.human.control.v2": 13, "momo.human.control.v3": 13,
-    "momo.human.control.v4": 13, "momo.human.device_rebind.v1": 7,
+    "momo.human.pane.v1": 17, "momo.human.control.v4": 13, "momo.human.device_rebind.v1": 7,
   ],
-  "the phone allows only momo.human.control.v2/v3/v4 (13 lines) and its own device_rebind.v1 (7 lines)")
+  "the phone allows only momo.human.control.v2/v3/v4 (13 lines), pane stops (17 lines) and its own device_rebind.v1 (7 lines)")
 
 // ---- #3103: the rebind letter momo-wire printed (argv[2]) --------------------
 guard CommandLine.arguments.count > 2,
@@ -158,6 +158,16 @@ for (name, payload) in rootMacPayloads {
   check(rejects(payload), "rejects root-Mac vector \(name)")
 }
 
+// ADR-0250 D9. The native boundary checks both the shape and who acts.
+let paneStop = "momo.human.pane.v1\ninstall\nws\n-\nowner\nowner\nkey\nhost\npane\ngeneration\nstop\n-\n-\nnonce\n1\n30001\nhash"
+check(!rejects(Data(paneStop.utf8)), "accepts an owner pane stop")
+for invalid in [paneStop + "\n", paneStop.replacingOccurrences(of: "owner\nowner", with: "owner\nguest"),
+                paneStop.replacingOccurrences(of: "stop", with: "input"),
+                paneStop.replacingOccurrences(of: "stop\n-\n-", with: "stop\nother\n-"),
+                paneStop.replacingOccurrences(of: "stop\n-\n-", with: "stop\n-\n1")] {
+  check(rejects(Data(invalid.utf8)), "refuses a different pane operation")
+}
+
 let control = phonePayloads.first { $0.0.hasPrefix("control_") }!.1
 let controlText = String(decoding: control, as: UTF8.self)
 var mutations: [(String, Data)] = [
@@ -166,7 +176,7 @@ var mutations: [(String, Data)] = [
   ("trailing newline", control + Data([0x0A])),
   ("extra line", control + Data("\nx".utf8)),
   ("one line short", Data(controlText.split(separator: "\n").dropLast().joined(separator: "\n").utf8)),
-  ("schema v4", Data(controlText.replacingOccurrences(of: "momo.human.control.v2", with: "momo.human.control.v4").utf8)),
+  ("schema v5", Data(controlText.replacingOccurrences(of: "momo.human.control.v2", with: "momo.human.control.v5").utf8)),
   ("schema with suffix", Data(controlText.replacingOccurrences(of: "momo.human.control.v2\n", with: "momo.human.control.v2x\n").utf8)),
   ("leading space", Data(" ".utf8) + control),
   ("CR line breaks", Data(controlText.replacingOccurrences(of: "\n", with: "\r\n").utf8)),

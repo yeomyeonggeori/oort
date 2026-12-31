@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, FolderPlus, FolderTree, Laptop, Lock, MonitorSmartphone, Pencil, Plus } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Project } from "@momo/core/features/projects/model";
-import type { ProjectGroup } from "@momo/core/features/projects/panes";
+import { paneSections, type ProjectGroup } from "@momo/core/features/projects/panes";
 import { useShellNav } from "@/app/shellNav";
 import { Button } from "@/design/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
@@ -33,15 +33,8 @@ function Section({ model }: { model: PaneModel }) {
   const paneId = selected ? params.get("pane") : null;
   const projectId = selected ? params.get("project") : null;
   const [collapsed, setCollapsed] = useState(false);
-  const { filtered, projects, device, groups, ready, error, offline, saving, writeError } = model;
-  const byProject = new Map<string | null, PaneRow[]>();
-  for (const p of filtered) {
-    const rows = byProject.get(p.projectId) ?? [];
-    rows.push(p);
-    byProject.set(p.projectId, rows);
-  }
-  const visible = projects.filter((p) => device === null || byProject.has(p.id));
-  const remaining = new Map(visible.map((p) => [p.id, p]));
+  const { ready, error, offline, saving, writeError } = model;
+  const { byProject, sections, remaining, loose, empty } = paneSections(model);
   const rowClass = "pane-link press-instant-fill hover:bg-surface-hover focus-visible:focus-ring";
   const paneLink = (p: PaneRow) => (
     <li key={p.id}>
@@ -74,7 +67,6 @@ function Section({ model }: { model: PaneModel }) {
       </li>
     );
   };
-  const loose = byProject.get(null) ?? [];
   return (
     <SidebarSection title={format("workItems.project.title")} sectionId="projects" collapsed={collapsed}
       onCollapsedChange={setCollapsed} wrapList={false} persistentActions action={ready ? <Actions model={model} /> : null}>
@@ -83,13 +75,7 @@ function Section({ model }: { model: PaneModel }) {
           : error ? <InlineBanner message={format("workItems.panes.loadError")} actionLabel={format("workItems.error.retry")} actionBusy={model.busy} onAction={model.refresh} />
           : writeError ? <p role="alert" className="px-2 text-meta text-danger">{format("workItems.write.failed")}</p> : null}
         {!ready && !error ? <Skeleton ready={false} rows={2} /> : null}
-        {ready && groups.map((group) => {
-          const members = group.projectIds.flatMap((id) => {
-            const p = remaining.get(id);
-            remaining.delete(id);
-            return p ?? [];
-          });
-          if (device !== null && !members.length) return null;
+        {ready && sections.map(({ group, members }) => {
           const Arrow = group.collapsed ? ChevronRight : ChevronDown;
           return (
             <section key={group.id}>
@@ -102,9 +88,9 @@ function Section({ model }: { model: PaneModel }) {
             </section>
           );
         })}
-        {ready && remaining.size > 0 ? <ul>{Array.from(remaining.values(), projectLink)}</ul> : null}
+        {ready && remaining.length > 0 ? <ul>{remaining.map(projectLink)}</ul> : null}
         {ready && loose.length > 0 ? <ul className="mt-1">{loose.map(paneLink)}</ul> : null}
-        {ready && !visible.length && !loose.length ? <p className="px-2 py-1 text-meta text-ink-muted">{format(device === null ? "workItems.panes.empty" : "workItems.panes.none")}</p> : null}
+        {ready && empty ? <p className="px-2 py-1 text-meta text-ink-muted">{format(model.device === null ? "workItems.panes.empty" : "workItems.panes.none")}</p> : null}
       </div>
     </SidebarSection>
   );

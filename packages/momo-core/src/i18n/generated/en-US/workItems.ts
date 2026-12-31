@@ -2038,10 +2038,39 @@ export const catalog: MessageCatalog = {
       "value": "All devices"
     }
   ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "Back to "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
   "workItems.panes.checking": [
     {
       "type": 0,
       "value": "Checking if the terminal stopped"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " is offline"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "workItems.panes.editGroup": [

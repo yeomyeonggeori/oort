@@ -1,4 +1,5 @@
-import { authedRequest } from "../../lib/api";
+import type { Project } from "./model";
+import { authedRequest, type HumanSignatureRequest, type JsonRequest, type WorkHost } from "../../lib/api";
 import { arrayField, bool, num, record, str, stringArrayField, WireShapeError } from "../../lib/wire";
 
 // ADR-0250 D1 · D9. A pane is one execution. It never carries terminal output.
@@ -60,9 +61,14 @@ function fromWire(row: unknown): RemotePane {
 }
 
 export async function listPanes(ws: string, projectId?: string): Promise<RemotePane[]> {
+  return (await readPanes(ws, projectId)).panes;
+}
+
+export async function readPanes(ws: string, projectId?: string) {
   const prefix = projectId === undefined ? "" : `/projects/${encodeURIComponent(projectId)}`;
   const response = await authedRequest(`${root(ws)}${prefix}/panes`);
-  return required(arrayField(response.json<unknown>(), "panes")).map(fromWire);
+  const body = response.json<unknown>();
+  return { panes: required(arrayField(body, "panes")).map(fromWire), serverTimeMs: num(body, "serverTimeMs") };
 }
 
 export async function listProjectGroups(ws: string): Promise<ProjectGroup[]> {
@@ -74,24 +80,26 @@ export async function listProjectGroups(ws: string): Promise<ProjectGroup[]> {
   })).sort((a, b) => a.position - b.position);
 }
 
-async function write(path: string, method: "POST" | "PATCH", body: unknown) {
-  return (await authedRequest(path, {
-    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  })).json<unknown>();
+async function write(path: string, method: "POST" | "PATCH", body: unknown, ask?: JsonRequest) {
+  const init = { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  return ask ? ask<unknown>(path, init) : (await authedRequest(path, init)).json<unknown>();
 }
 
-export async function saveProjectGroup(ws: string, id: string | null, input: GroupChange): Promise<string> {
+export async function saveProjectGroup(ws: string, id: string | null, input: GroupChange, ask?: JsonRequest): Promise<string> {
   const { clientRequestId, name, position, collapsed, projectIds } = input;
   if (id === null && !name?.trim()) throw new WireShapeError();
   const path = `${root(ws)}/project-groups${id === null ? "" : "/" + encodeURIComponent(id)}`;
-  const result = await write(path, id === null ? "POST" : "PATCH", { clientRequestId, name, position, collapsed, projectIds });
+  const result = await write(path, id === null ? "POST" : "PATCH", { clientRequestId, name, position, collapsed, projectIds }, ask);
   return required(str(result, "id"));
 }
 
 /** Receipt only. An execution disappears from the authoritative list after the host confirms exit. */
-export async function stopPane(ws: string, id: string, input: { clientRequestId: string; generation: string }) {
+export async function stopPane(ws: string, id: string, input: { clientRequestId: string; generation: string },
+  options?: { ask: JsonRequest; humanSignature?: HumanSignatureRequest }) {
   const { clientRequestId, generation } = input;
-  const receipt = await write(`${root(ws)}/panes/${encodeURIComponent(id)}/stop`, "POST", { clientRequestId, generation });
+  const receipt = await write(`${root(ws)}/panes/${encodeURIComponent(id)}/stop`, "POST", {
+    clientRequestId, generation, humanSignature: options?.humanSignature,
+  }, options?.ask);
   // The remaining time, not the server's clock: this device's clock may be wrong.
   return { nonce: required(str(receipt, "nonce")), expiresInMs: required(num(receipt, "expiresInMs")) };
 }
@@ -132,4 +140,72 @@ export function paneDevices(panes: readonly RunningPane[]): Map<string, string> 
     }
   }
   return devices;
+}
+
+export function paneProjects(projects: readonly Project[], me: string) {
+  return projects.filter((p) => !p.archived && (!p.personalOwnerId || p.personalOwnerId === me));
+}
+
+export type ObservedPane = RunningPane & { failed: boolean; refused: boolean };
+export type PaneRow = ObservedPane & { offline: boolean };
+
+/** Only presence comes from the registry. Build the chooser after both access checks. */
+export function paneView(visible: ObservedPane[], hosts: readonly Pick<WorkHost, "id" | "online" | "revokedAtMs">[] | undefined, selection: string | null) {
+  const down = new Set(hosts?.filter((h) => h.online === false || h.revokedAtMs != null).map((h) => h.id));
+  const devices = paneDevices(visible);
+  const panes = visible.map((p) => ({
+    ...p, hostAlias: devices.get(p.hostId ?? "")!,
+    offline: !p.here && (p.refused || down.has(p.hostId ?? "")),
+  }));
+  const device = selection !== null && devices.has(selection) ? selection : null;
+  const filtered = device === null ? panes : panes.filter((p) => (p.hostId ?? "") === device);
+  return { devices, device, panes, filtered };
+}
+
+export function paneSections({ filtered, projects, groups, device }: {
+  filtered: PaneRow[]; projects: Project[]; groups: ProjectGroup[]; device: string | null;
+}) {
+  const byProject = new Map<string | null, PaneRow[]>();
+  for (const pane of filtered) {
+    const rows = byProject.get(pane.projectId) ?? [];
+    rows.push(pane);
+    byProject.set(pane.projectId, rows);
+  }
+  const visible = projects.filter((p) => device === null || byProject.has(p.id));
+  const rest = new Map(visible.map((p) => [p.id, p]));
+  const sections = groups.flatMap((group) => {
+    const members = group.projectIds.flatMap((id) => {
+      const p = rest.get(id);
+      rest.delete(id);
+      return p ?? [];
+    });
+    return device !== null && !members.length ? [] : [{ group, members }];
+  });
+  const loose = byProject.get(null) ?? [];
+  return { sections, remaining: [...rest.values()], loose, byProject, empty: !visible.length && !loose.length };
+}
+
+export function paneStatus(panes: PaneRow[], detail = false) {
+  if (!panes.length) return null;
+  const state = panes.length === 1 ? panes[0]?.state : undefined;
+  if (state === "checking" || state === "stopping") return state;
+  const active = panes.filter((p) => !p.offline);
+  if (!active.length) return "off";
+  return paneActivity(active) ?? (detail ? "running" : null);
+}
+
+export const canStopPane = (pane: PaneRow, offline: boolean) =>
+  pane.state === "running" && !pane.offline && (pane.here || !offline);
+
+export async function saveOrderedGroup(ws: string, groups: ProjectGroup[], id: string | null, change: GroupChange, ask?: JsonRequest) {
+  const moved = await saveProjectGroup(ws, id, change, ask);
+  if (change.position === undefined) return;
+  // Position is per group. Move the intervening rows too so no ties remain.
+  const rest = groups.filter((g) => g.id !== moved);
+  for (const [i, group] of rest.entries()) {
+    const position = i < change.position ? i : i + 1;
+    if (position !== group.position) {
+      await saveProjectGroup(ws, group.id, { position, clientRequestId: crypto.randomUUID() }, ask);
+    }
+  }
 }

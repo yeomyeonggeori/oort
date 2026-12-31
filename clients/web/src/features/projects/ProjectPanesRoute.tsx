@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Laptop, Layers, Lock, Power } from "lucide-r
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { resolveDockKey } from "@momo/core/features/workbench/keymap";
 import { listProjectWork, projectQueryKeys } from "@momo/core/features/projects/api";
+import { canStopPane } from "@momo/core/features/projects/panes";
 import { splitProposals } from "@momo/core/features/projects/work";
 import type { Project } from "@momo/core/features/projects/model";
 import { useSession } from "@/app/session";
@@ -98,8 +99,7 @@ function OpenPane({ pane, model, project }: { pane: PaneRow; model: PaneModel; p
   const opener = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
   const slot = pane.here ? localPaneSlot(pane.id) : undefined;
-  const running = pane.state === "running";
-  const canStop = running && !pane.offline && (pane.here || !model.offline);
+  const canStop = canStopPane(pane, model.offline);
   useEffect(() => {
     if (!canStop) ask(false);
   }, [canStop]);

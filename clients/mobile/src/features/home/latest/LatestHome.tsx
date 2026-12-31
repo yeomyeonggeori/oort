@@ -27,6 +27,7 @@ import {WaitingCard, type WaitingWork} from './WaitingCard';
 export interface LatestHomeProps extends Omit<HomePaneShared, 'offsets' | 'onTopAgain'> {
   columns: Readonly<Record<HomePaneKey, HomeColumn>>;
   panes: HomePanes;
+  projectPage?: React.ReactNode;
   work: WaitingWork;
   hands: Omit<RowHands, 'open'>;
   onOpenRow: (row: SidebarRow) => void;
@@ -39,7 +40,7 @@ export interface LatestHomeProps extends Omit<HomePaneShared, 'offsets' | 'onTop
 }
 
 export function LatestHome({
-  columns, panes, work, hands: rowHands, onOpenRow, onOpenConversation, onOpenInbox, tails, starts, bottom, ...shared
+  columns, panes, projectPage, work, hands: rowHands, onOpenRow, onOpenConversation, onOpenInbox, tails, starts, bottom, ...shared
 }: LatestHomeProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {visible, locked} = shared;
@@ -58,7 +59,7 @@ export function LatestHome({
   const hands = useMemo<RowHands>(() => ({...rowHands, open: row => open.current(row)}), [rowHands]);
 
   // 넘기는 그릇이 다시 설 때(불러오기 · 실패 뒤) 보던 칸에서 이어 선다.
-  const [from] = useState(() => ({x: HOME_PANES.indexOf(panes.pane) * panes.width, y: 0}));
+  const [from] = useState(() => ({x: panes.pages.indexOf(panes.pane) * panes.width, y: 0}));
   const {go, settle} = panes;
   const toPeople = useCallback(() => go('people'), [go]);
   // 넘기기 시작한 손가락 밑에서 메뉴가 서면 두 칸 사이에 걸린 채 굳는다. 풀릴 때 보던 칸에 맞춘다.
@@ -99,6 +100,7 @@ export function LatestHome({
             bottom={pane === 'people' ? bottom : null}
           />
         ))}
+        {projectPage}
       </Animated.ScrollView>
       <View pointerEvents="none" style={styles.fade} testID="home-fade" />
     </View>

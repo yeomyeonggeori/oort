@@ -394,6 +394,8 @@
   "workItems.panes.effect": "这会停止打开此终端的电脑上正在进行的工作。",
   "workItems.panes.stopping": "正在停止",
   "workItems.panes.checking": "正在确认终端是否已停止",
+  "workItems.panes.back": "返回{destination}",
+  "workItems.panes.deviceOff": "{device} 已离线{josa, select, other {}}",
   "workItems.panes.off": "离线",
   "workItems.panes.reconnect": "重新连接",
   "workItems.panes.loadError": "无法加载列表。",
