@@ -202,6 +202,7 @@ export const messageKeys = [
   "chat.jump.loadOlder",
   "chat.jump.memoryMissing",
   "chat.jump.memoryOlder",
+  "chat.jump.newCount",
   "chat.jump.notificationMissing",
   "chat.jump.pinMissing",
   "chat.jump.pinOlder",
@@ -645,6 +646,9 @@ export const argumentSpecs = {
   "chat.jump.loadOlder": {},
   "chat.jump.memoryMissing": {},
   "chat.jump.memoryOlder": {},
+  "chat.jump.newCount": {
+    "count": "number"
+  },
   "chat.jump.notificationMissing": {},
   "chat.jump.pinMissing": {},
   "chat.jump.pinOlder": {},
@@ -1071,6 +1075,7 @@ export interface MessageArgs {
   "chat.jump.loadOlder": Record<string, never>;
   "chat.jump.memoryMissing": Record<string, never>;
   "chat.jump.memoryOlder": Record<string, never>;
+  "chat.jump.newCount": { count: number };
   "chat.jump.notificationMissing": Record<string, never>;
   "chat.jump.pinMissing": Record<string, never>;
   "chat.jump.pinOlder": Record<string, never>;

@@ -1,3 +1,4 @@
+import { newsRoom } from "@momo/core/features/projects/news";
 import { useEffectiveAppearance } from "@/design/theme";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import {
@@ -2131,6 +2132,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             <FindHighlightContext.Provider value={find.highlight}>
             <RequestCardAsksProvider channelId={channelId ?? ""}>
             <Timeline
+              projectNews={newsRoom(channel) ? timeline.projectNews : undefined}
               typingChannelId={offline ? null : channelId}
               tail={
                 openCard ? (

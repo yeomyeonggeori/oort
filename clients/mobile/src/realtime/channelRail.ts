@@ -312,12 +312,17 @@ export function createChannelRail(
           const onSubscribed = (ctx: SubscribedRecoveryContext) => {
             handlers.onSubscribed(ctx);
           };
+          const interrupt = () => handlers.onInterrupted?.();
           sub.on('subscribed', onSubscribed);
+          sub.on('subscribing', interrupt);
+          sub.on('unsubscribed', interrupt);
           sub.on('publication', onPublication);
           // 이미 살아 있는 구독에 붙었다: 이 손의 다음 `subscribed` 는 재연결이다(#5885).
           if (sub.state === 'subscribed') handlers.onAttachedLive?.();
           return () => {
             sub.off('subscribed', onSubscribed);
+            sub.off('subscribing', interrupt);
+            sub.off('unsubscribed', interrupt);
             sub.off('publication', onPublication);
           };
         },

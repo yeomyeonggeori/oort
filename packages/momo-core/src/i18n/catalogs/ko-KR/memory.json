@@ -107,6 +107,8 @@
   "memory.missed.behind": "가장 최근 대화는 아직 요약하지 못했어요.",
   "memory.missed.dismiss": "요약 닫기",
   "memory.missed.hideOlder": "이전 요약 접기",
+  "memory.missed.open": "이 대화로 이동",
+  "memory.missed.summary": "요약",
   "memory.missed.showOlder": "이전 요약 {count, number, ::group-off}개 보기",
   "memory.missed.source": "대화 {count, number, ::group-off}개를 요약했어요",
   "memory.missed.title": "안 읽은 동안",

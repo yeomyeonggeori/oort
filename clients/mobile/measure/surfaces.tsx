@@ -62,6 +62,7 @@ import {
 } from '../src/features/conversation/MessageRow';
 import {ResendAllBar} from '../src/features/conversation/ResendAllBar';
 import {MissedDigestCardView} from '../src/features/memory/MissedDigestCard';
+import {SummaryPill} from '../src/features/conversation/SummaryPill';
 import {MemoryDigestSheet} from '../src/features/memory/MemoryDigestSheet';
 import {MemoryPauseSection} from '../src/features/memory/MemoryPauseSection';
 import {MemoryProposalCardView} from '../src/features/memory/MemoryProposalCard';
@@ -1341,7 +1342,7 @@ const AI_CONNECT_LINK: ProviderLink = {
 // ---- #3166 MEM-M1: 놓친 대화 요약 카드 · 「기억 n개 참고」 칩 · 일시정지 -----------------
 //
 //   MEMORY-CARD-READY    안 읽은 동안 요약(3줄 + 근거 + 더 보기)
-//   MEMORY-CARD-STATES   로딩 · 오류 · 요약 전 · 요약할 게 없음 · 꺼짐 (한 장에)
+//   MEMORY-CARD-STATES   스레드의 카드(다 · 일부만)와 대화의 새 글 알약 (한 장에)
 //   MEMORY-CHIP          에이전트 답 밑의 「기억 n개 참고」 칩(영수증은 캐시 씨앗)
 //   MEMORY-SHEET         칩 시트 — 보류 개수가 있을 때
 //   MEMORY-SHEET-PLAIN   칩 시트 — 보류 없음, 목록이 실린 수보다 짧을 때
@@ -1372,6 +1373,24 @@ const MEMORY_DIGESTS: MemoryDigest[] = [
   memoryDigest('d1', 11, '- 배포 일정이 금요일 오후로 정해졌어요.\n- 롤백 절차는 지난주 문서 그대로 가기로 했어요.', [14, 18]),
   memoryDigest('d2', 21, '- 김인턴이 스테이징 점검 결과를 공유했고, 결제 화면 오류 한 건이 남았어요.', [24]),
 ];
+function SummaryPillStage(): React.JSX.Element {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <View style={{alignItems: 'center', paddingVertical: 12}}>
+      <SummaryPill
+        count={12}
+        summary={{visitId: 'measure', sinceSeq: 10, digests: MEMORY_DIGESTS, partial: true, dismiss: () => setOpen(false), onOpenEvidence: () => {}}}
+        open={open}
+        messages={[]}
+        directory={DIRECTORY}
+        onJump={() => {}}
+        onOpen={() => setOpen(true)}
+        onFold={() => setOpen(false)}
+        onLeave={() => setOpen(false)}
+      />
+    </View>
+  );
+}
 const MEMORY_RECEIPT: MemoryReceipt = {
   runId: MEMORY_RUN,
   channelId: MEMORY_CH,
@@ -4270,15 +4289,16 @@ export function Surface({name}: {name: string}): React.JSX.Element {
         </Frame>
       );
     case 'memory-card-states': {
-      // 카드는 보여 줄 요약이 있을 때만 선다(#8126) — 모양은 스레드의 카드(다 · 일부만)와 대화 머리 밑의 한 줄, 셋이다.
+      // 카드는 보여 줄 요약이 있을 때만 선다(#8126) — 모양은 스레드의 카드(다 · 일부만)와 대화의 새 글 알약(#8097), 셋이다.
       const frames: [string, Partial<React.ComponentProps<typeof MissedDigestCardView>>][] = [
         ['스레드 — 다 요약됨', {}],
         ['스레드 — 일부만 요약됨', {digests: MEMORY_DIGESTS.slice(0, 1), partial: true}],
-        ['대화 머리 밑 한 줄', {compact: true}],
       ];
       return (
         <Frame label="안 읽은 동안 — 세 모양 (#3166)">
           <ScrollView>
+            <Text style={styles.label}>대화 — 새 글 알약에 함께 (「요약」을 누르면 펴진다)</Text>
+            <SummaryPillStage />
             {frames.map(([label, shape]) => (
               <View key={label}>
                 <Text style={styles.label}>{label}</Text>

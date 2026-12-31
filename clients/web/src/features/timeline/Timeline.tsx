@@ -1,4 +1,6 @@
 import { assistantOnRail } from "@/features/agents/railSpeaks";
+import { isProjectNews, type ProjectNews } from "@momo/core/features/projects/news";
+import { ProjectNewsCard } from "./ProjectNewsCard";
 import { FloatingDay } from "./FloatingDay";
 import { useTypingTail, type TypingItem } from "./useTypingTail";
 import { TypingAnnouncement, TypingFaces, TypingSlot } from "./TypingSlot";
@@ -356,6 +358,7 @@ export function Timeline({
   directory,
   status: loadStatus,
   channelKind,
+  projectNews,
   channelArchived,
   messageLayout = "bubble",
   viewingThreadId,
@@ -430,6 +433,7 @@ export function Timeline({
   status: "loading" | "ready" | "error";
   /** Decides what "empty" means here: a channel gains members, a DM cannot. */
   channelKind?: Channel["kind"];
+  projectNews?: ProjectNews;
   channelArchived?: boolean;
   /** 글의 배치(ADR-0189 증보 8 D-2 · D-3b): 말풍선이 기본이고, 개인 설정의 줄 보기(`appearance.bubble.layout = "row"`)면 줄 꼴이다. */
   messageLayout?: MessageLayout;
@@ -1666,6 +1670,9 @@ export function Timeline({
           const call = calls.get(item.message.id.toLowerCase());
           if (call !== undefined) {
             return line(<AgentCallLine message={item.message} call={call} directory={directory} beside={linesBeside.get(item.key)} />);
+          }
+          if (projectNews && isProjectNews(item.message)) {
+            return line(<ProjectNewsCard news={projectNews} message={item.message} beside={linesBeside.get(item.key)} />);
           }
           if (isSystemLineMessage(item.message)) {
             return line(<SystemLine message={item.message} directory={directory} clearsToolbarBand beside={linesBeside.get(item.key)} />);

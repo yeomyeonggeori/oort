@@ -253,6 +253,17 @@ export const messageKeys = [
   "workItems.log.runFinished",
   "workItems.log.showIntermediate",
   "workItems.nav.title",
+  "workItems.news.audience",
+  "workItems.news.channel",
+  "workItems.news.disconnect",
+  "workItems.news.empty",
+  "workItems.news.failed",
+  "workItems.news.fallback",
+  "workItems.news.hidden",
+  "workItems.news.public",
+  "workItems.news.reason",
+  "workItems.news.resume",
+  "workItems.news.stopped",
   "workItems.offline.lastList",
   "workItems.offline.writeBlocked",
   "workItems.offline.writeLater",
@@ -824,6 +835,17 @@ export const argumentSpecs = {
   },
   "workItems.log.showIntermediate": {},
   "workItems.nav.title": {},
+  "workItems.news.audience": {},
+  "workItems.news.channel": {},
+  "workItems.news.disconnect": {},
+  "workItems.news.empty": {},
+  "workItems.news.failed": {},
+  "workItems.news.fallback": {},
+  "workItems.news.hidden": {},
+  "workItems.news.public": {},
+  "workItems.news.reason": {},
+  "workItems.news.resume": {},
+  "workItems.news.stopped": {},
   "workItems.offline.lastList": {},
   "workItems.offline.writeBlocked": {},
   "workItems.offline.writeLater": {},
@@ -1362,6 +1384,17 @@ export interface MessageArgs {
   "workItems.log.runFinished": { agent: string; result: string };
   "workItems.log.showIntermediate": Record<string, never>;
   "workItems.nav.title": Record<string, never>;
+  "workItems.news.audience": Record<string, never>;
+  "workItems.news.channel": Record<string, never>;
+  "workItems.news.disconnect": Record<string, never>;
+  "workItems.news.empty": Record<string, never>;
+  "workItems.news.failed": Record<string, never>;
+  "workItems.news.fallback": Record<string, never>;
+  "workItems.news.hidden": Record<string, never>;
+  "workItems.news.public": Record<string, never>;
+  "workItems.news.reason": Record<string, never>;
+  "workItems.news.resume": Record<string, never>;
+  "workItems.news.stopped": Record<string, never>;
   "workItems.offline.lastList": Record<string, never>;
   "workItems.offline.writeBlocked": Record<string, never>;
   "workItems.offline.writeLater": Record<string, never>;

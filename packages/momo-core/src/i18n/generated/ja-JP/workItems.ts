@@ -1395,6 +1395,72 @@ export const catalog: MessageCatalog = {
       "value": "業務"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "このチャンネルのメンバーに業務名と結果が表示されます"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "お知らせチャンネル"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "接続を解除"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "選べるチャンネルがありません"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "チャンネルを確認してもう一度お試しください"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "業務のお知らせがあります"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "接続中のチャンネル"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "スペース内の誰でも参加して閲覧できます"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "チャンネルの状態や接続した人の権限を確認してください"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "再接続"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "お知らせが停止しました"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,

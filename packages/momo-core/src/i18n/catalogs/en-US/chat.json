@@ -141,6 +141,7 @@
   "chat.jump.latestCount": "View {count, plural, one {# new message} other {# new messages}}",
   "chat.jump.latest": "Jump to latest message",
   "chat.jump.unreadCount": "View {count, plural, one {# new message above} other {# new messages above}}",
+  "chat.jump.newCount": "{count, plural, one {# new message} other {# new messages}}",
   "chat.unfurl.videoLabel": "{label}, video",
   "chat.row.owner": "Managed by {name}",
   "chat.row.reactionActionMine": "Remove your {emoji} reaction, {count, plural, one {# reaction} other {# reactions}}",

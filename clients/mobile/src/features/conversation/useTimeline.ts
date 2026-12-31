@@ -1,3 +1,5 @@
+import {projectNewsFor} from '@momo/core/features/projects/newsApi';
+import {type ProjectNews} from '@momo/core/features/projects/news';
 import {useExpressionStore} from '../expressions/ExpressionProvider';
 import {clearTyping} from './typingSignals';
 import {
@@ -223,6 +225,7 @@ export interface TimelineSendFlags {
 }
 
 export interface UseTimelineResult {
+  projectNews?: ProjectNews;
   state: TimelineState;
   status: 'loading' | 'ready' | 'error';
   /**
@@ -424,6 +427,10 @@ export function useTimeline(
    */
   historyFloor: number | null = null,
 ): UseTimelineResult {
+  const projectNews = useMemo(
+    () => authorMemberId && channelId && rail ? projectNewsFor(workspaceId, channelId) : undefined,
+    [workspaceId, channelId, authorMemberId, rail],
+  );
   const expressionStore = useExpressionStore();
   // 구독을 다시 세우지 않고 지금 하한을 읽는다(하한은 나가기 뒤에만 오르고 내려가지 않는다).
   const historyFloorRef = useRef(historyFloor);
@@ -1368,8 +1375,10 @@ export function useTimeline(
 
     // 2) The realtime rail, with resume healing.
     const unsub = rail.subscribeChannel(workspaceId, channelId, {
+      onInterrupted: () => projectNews?.disconnect(),
       onSubscribed: ctx => {
         if (cancelled) return;
+        projectNews?.connect();
         const recovered = ctx.recovered === true;
         const isFirst = firstSubscribeRef.current;
         firstSubscribeRef.current = false;
@@ -1416,6 +1425,7 @@ export function useTimeline(
         if (isBelowHistoryFloor(message.seq, historyFloorRef.current)) return;
         // 편집 투영은 든 줄만 갱신한다(#4450): `applyEdited` 가 코어 판정을 지난다.
         if (event.type === 'message.edited') {
+          projectNews?.edited(message.id);
           applyEdited(message);
           return;
         }
@@ -1480,6 +1490,8 @@ export function useTimeline(
         }
       },
       onAttachedLive: () => {
+        if (cancelled) return;
+        projectNews?.connect();
         resyncArmed = true;
       },
       // ADR-0170 D5 — 서버가 만든 카드(또는 작성자의 지우기)가 같은 레일로 온다. 전체 투영이라 통째로 바꾼다.
@@ -1494,9 +1506,11 @@ export function useTimeline(
       cancelled = true;
       resync.dispose();
       if (resyncRef.current === resync) resyncRef.current = null;
+      projectNews?.disconnect();
       unsub();
     };
   }, [
+    projectNews,
     rail,
     workspaceId,
     channelId,
@@ -1723,6 +1737,7 @@ export function useTimeline(
   }, []);
 
   return {
+    projectNews,
     state,
     status,
     loadedChannelId,
