@@ -154,7 +154,7 @@ export function HuddleRecordRow({
       call.session.phase !== "connecting");
   // 참가 단추는 같은 허들의 살아 있는 투영이 있을 때만 선다(없는 기능은 말하지 않는다: 허들이 꺼진 서버 · 오프라인 · 끝난 허들은 0개).
   const canJoin =
-    call !== null && facts !== null && projection?.offline !== true && !inThisHuddle;
+    call !== null && facts !== null && projection?.offline !== true && projection?.locked !== true && !inThisHuddle;
   const joining =
     call?.busy === "start-or-join" &&
     call.session != null &&

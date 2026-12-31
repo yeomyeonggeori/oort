@@ -15,6 +15,12 @@ export const catalog: MessageCatalog = {
       "value": "无法连接服务器，现在无法决定。重新连接后可在此批准或拒绝。"
     }
   ],
+  "connection.load.blocksTitle": [
+    {
+      "type": 0,
+      "value": "无法加载已屏蔽的人"
+    }
+  ],
   "connection.load.reasonServer": [
     {
       "type": 0,

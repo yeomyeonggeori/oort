@@ -19,6 +19,7 @@ import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
 import { IS_TAURI } from "@/lib/env";
 import { UpdateSection } from "@/features/updates/UpdateSection";
 import { useHidden } from "@/features/moderation/hiddenContext";
+import { BlockedPeopleSection } from "@/features/moderation/BlockedPeopleSection";
 import { MyReportsSection } from "@/features/moderation/MyReportsSection";
 import { ReleaseNotesSection } from "@/features/releaseNotes/ReleaseNotesSection";
 import { useMessages } from "@/i18n/useMessages";
@@ -87,11 +88,11 @@ export function SettingsRoute() {
   // 들고 있는 동안, 그 목록으로 문을 세울지 정하는 쪽(결과 카드·팔레트)은
   // 원표를 읽고 있었고 그래서 `updates`·`code` 에 문이 섰다.
   const surfaceProvided = useSurfaceProvidedPredicate();
-  const { canReport } = useHidden();
+  const { canReport, canBlock } = useHidden();
   const showConsent = !!useConsent()?.view;
   const sections = useMemo(
-    () => reachableSettingsSections(surfaceProvided, canReport, showConsent),
-    [surfaceProvided, canReport, showConsent],
+    () => reachableSettingsSections(surfaceProvided, canReport, showConsent, canBlock),
+    [surfaceProvided, canReport, showConsent, canBlock],
   );
   const requested = params.get("section");
   // `?section=`은 별칭(합친 옛 구획)과 AI 허브로 옮겨 간 옛 구획을 풀어서 읽는다
@@ -401,6 +402,8 @@ function SectionPage({
       );
     case "myReports":
       return <MyReportsSection />;
+    case "blockedPeople":
+      return <BlockedPeopleSection />;
     case "workspace":
       return (
         <WorkspaceSection

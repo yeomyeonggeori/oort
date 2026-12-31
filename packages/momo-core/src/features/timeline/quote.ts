@@ -1,3 +1,4 @@
+import type { MessageRefStub } from "./originRef";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { uuidEq, type Message, type QuotedMessage } from "../../lib/api";
@@ -143,6 +144,8 @@ export type QuoteBlock =
       quotesAnother: boolean;
       /** 원본이 수정된 뒤의 상태. 인용은 참조이므로 따라 바뀐 것이 맞다. */
       edited: boolean;
+      /** 원본의 참조 자리표. 「○○ 님 요청」 글이면 가릴지 정할 때 읽는다(ADR-0241 D5). */
+      refs?: readonly MessageRefStub[];
     }
   | {
       /** 원본이 지워졌다. 사본을 남기지 않는 것이 삭제의 뜻이다. */
@@ -330,6 +333,7 @@ export function quoteBlockFrom(
     truncated: excerpt.truncated,
     quotesAnother: quoted.quotesAnother === true,
     edited: quoted.state === "edited" || quoted.editedAtMs !== undefined,
+    ...(quoted.refs === undefined ? {} : { refs: quoted.refs }),
   };
 }
 
@@ -367,6 +371,7 @@ function quoteBlockFromLocal(
     ...(message.deletedAtMs === undefined
       ? {}
       : { deletedAtMs: message.deletedAtMs }),
+    ...(message.refs === undefined ? {} : { refs: message.refs }),
     // 로컬 행이 또 무엇을 인용했는지는 그 행의 `replyToId`가 말해 준다. 대상의
     // 대상까지는 여전히 그리지 않는다 — 표시만이다(규칙 4).
     quotesAnother: message.replyToId !== undefined,

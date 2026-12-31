@@ -438,6 +438,7 @@ async function installRoutes(context, scene, withPlan) {
       });
     }
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     // 켜 둔 터미널 목록(#8091)은 기본으로 꺼져 있다. 빈 답을 주면 사이드바에 오류 줄이 서서 자리가 밀린다.
     if (path.endsWith("/panes")) return json(route, {}, 404);
     return json(route, {});

@@ -191,6 +191,14 @@ function QuoteHeadContent({
 const HEAD =
   "flex w-full min-w-0 flex-col px-3 py-2 text-left text-meta text-ink-muted";
 
+/** 이 인용의 원본을 가릴지. 원본을 쓴 사람과 부탁한 사람까지 본다(ADR-0241 D5). */
+function useQuoteVerdict(block: QuoteBlockModel) {
+  const said = block.kind === "unresolved" || block.authorMemberId === null ? undefined
+    : { authorMemberId: block.authorMemberId, ...(block.kind === "ready" && { refs: block.refs }) };
+  const verdict = useHiddenVerdict()(block.targetId, said);
+  return { verdict, mark: verdict === "unknown" || verdict === null ? undefined : verdict };
+}
+
 /**
  * 답장 카드의 머리. 누르면 원본으로 점프한다.
  *
@@ -200,9 +208,11 @@ const HEAD =
  * 말한다. 인용 대상은 같은 채널 안에 있어야 하므로(규칙 2) 라우트 이동은 없다.
  */
 export function QuoteBlock(props: Parameters<typeof OpenQuoteBlock>[0]) {
-  const hidden = useHiddenVerdict()(props.block.targetId) !== null;
+  const { verdict, mark } = useQuoteVerdict(props.block);
+  const hidden = verdict !== null;
   const [open, setOpen] = useState(false);
-  if (hidden && !open) return <HiddenQuote targetId={props.block.targetId} onOpen={() => setOpen(true)} />;
+  // 누가 부탁한 글인지 묻는 동안에는 펼칠 수 없다: 가릴 글이 아닐 수도 있다.
+  if (hidden && !open) return <HiddenQuote targetId={props.block.targetId} mark={mark} onOpen={verdict === "unknown" ? undefined : () => setOpen(true)} />;
   return <OpenQuoteBlock {...props} onHide={hidden ? () => setOpen(false) : undefined} />;
 }
 
@@ -342,7 +352,8 @@ export function QuoteChip({
   attached?: boolean;
 }) {
   const formatMessage = useFormatMessage();
-  const hidden = useHiddenVerdict()(block.targetId) !== null;
+  const { verdict, mark } = useQuoteVerdict(block);
+  const hidden = verdict !== null;
   return (
     <div
       className={cn(
@@ -354,7 +365,7 @@ export function QuoteChip({
     >
       <div className="flex min-w-0 flex-1 flex-col text-left text-meta text-ink-muted">
         {/* 답장을 쓰다가 그 글을 신고했으면 걸어 둔 인용도 가린다. 답장은 그대로 보낼 수 있다. */}
-        {hidden ? <HiddenQuote targetId={block.targetId} /> : <QuoteHeadContent block={block} directory={directory} />}
+        {hidden ? <HiddenQuote targetId={block.targetId} mark={mark} /> : <QuoteHeadContent block={block} directory={directory} />}
       </div>
       <IconButton
         size="sm"

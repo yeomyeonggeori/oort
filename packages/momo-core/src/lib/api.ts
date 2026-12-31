@@ -656,6 +656,8 @@ export interface QuotedMessage {
    * 하나뿐이어야 한다(규칙 3).
    */
   propsKind?: string;
+  /** 원본의 참조 자리표(ADR-0241 D5). 「○○ 님 요청」 글인지 안다. 옛 서버는 싣지 않는다. */
+  refs?: MessageRefStub[];
 }
 
 /**
@@ -4320,6 +4322,8 @@ export interface MessageSearchHit {
   snippet: string;
   /** `snippet` 안에서 일치가 시작하는 0-기준 위치. */
   matchOffset: number;
+  /** 그 글의 참조 자리표(ADR-0241 D5). 옛 서버는 싣지 않는다. */
+  refs?: MessageRefStub[];
 }
 
 export interface MessageSearchPage {
@@ -4328,6 +4332,12 @@ export interface MessageSearchPage {
   nextCursor?: string;
   /** 조건이 적용된 서버 전체 건수(나27 계약). 구형 서버에서는 생략된다. */
   totalCount?: number;
+}
+
+/** 답에 실린 참조 자리표. 없거나 읽지 못하면 칸을 만들지 않는다. */
+function refsOf(value: unknown): { refs?: MessageRefStub[] } {
+  const refs = messageRefStubsFromWire(record(value)?.refs);
+  return refs.length > 0 ? { refs } : {};
 }
 
 function searchHitFromWire(value: unknown): MessageSearchHit | null {
@@ -4357,6 +4367,7 @@ function searchHitFromWire(value: unknown): MessageSearchHit | null {
     snippet,
     // 위치를 못 읽으면 강조만 포기한다. 결과 한 건을 통째로 버릴 이유는 아니다.
     matchOffset: matchOffset ?? 0,
+    ...refsOf(value),
   };
 }
 
@@ -5886,6 +5897,8 @@ export interface PinnedMessageWire {
   createdAtMs: number;
   pinnedBy: string;
   pinnedAtMs: number;
+  /** ADR-0241 D5: the pinned message's reference stubs. An older server never sends them. */
+  refs?: MessageRefStub[];
 }
 
 /** A pin moving one way (server `PinDeltaDto`). */
@@ -7679,6 +7692,8 @@ export interface AgentRun {
   agentMemberId: string;
   channelId: string;
   triggerMessageId?: string;
+  /** 이 실행을 시킨 사람(ADR-0241 D5). 옛 서버는 싣지 않는다. */
+  requestedByMemberId?: string;
   status: AgentRunStatus;
   /** 서버가 남긴 종료 사유(`stayed_quiet` 등). 옛 서버 응답에는 없다. */
   endReason?: string;
@@ -7836,6 +7851,8 @@ export interface AgentRunSummary {
   id: string;
   channelId: string;
   triggerMessageId?: string;
+  /** 이 실행을 시킨 사람(ADR-0241 D5). 내가 차단한 사람이면 부른 말을 가린다. 옛 서버는 싣지 않는다. */
+  requestedByMemberId?: string;
   triggerSummary?: string;
   status: AgentRunStatus;
   /** 서버가 남긴 종료 사유(`stayed_quiet` 등). 옛 서버 응답에는 없다. */
@@ -7884,6 +7901,12 @@ function optionalString(
   return value;
 }
 
+/** 실행을 시킨 사람. 가리기에만 쓰는 칸이라 모양이 틀려도 실행을 버리지 않는다. */
+function requestedByOf(source: unknown): { requestedByMemberId?: string } {
+  const id = str(source, "requestedByMemberId");
+  return id ? { requestedByMemberId: id.toLowerCase() } : {};
+}
+
 function agentRunSummaryFromWire(value: unknown): AgentRunSummary {
   const source = record(value);
   if (source === null) throw new WireShapeError();
@@ -7913,6 +7936,7 @@ function agentRunSummaryFromWire(value: unknown): AgentRunSummary {
     ...(optionalString(source, "triggerMessageId") === undefined
       ? {}
       : { triggerMessageId: optionalString(source, "triggerMessageId")?.toLowerCase() }),
+    ...requestedByOf(source),
     ...(optionalString(source, "triggerSummary") === undefined
       ? {}
       : { triggerSummary: optionalString(source, "triggerSummary") }),
@@ -8015,6 +8039,8 @@ export interface AgentRunProgress {
   channelId: string;
   agentMemberId: string;
   triggerMessageId?: string;
+  /** 이 실행을 시킨 사람(ADR-0241 D5). 옛 서버는 싣지 않는다. */
+  requestedByMemberId?: string;
   triggerSummary?: string;
   status: AgentRunStatus;
   phase: AgentRunPhase;
@@ -8270,6 +8296,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(triggerMessageId === undefined
       ? {}
       : { triggerMessageId: triggerMessageId.toLowerCase() }),
+    ...requestedByOf(source),
     ...(triggerSummary === undefined ? {} : { triggerSummary }),
     ...(claimedAtMs === undefined ? {} : { claimedAtMs }),
     ...(latestStage === undefined ? {} : { latestStage }),

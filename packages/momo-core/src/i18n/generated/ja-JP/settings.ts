@@ -5219,6 +5219,12 @@ export const catalog: MessageCatalog = {
       "value": "外観"
     }
   ],
+  "settings.navD.sectionBlocked": [
+    {
+      "type": 0,
+      "value": "ブロックした人"
+    }
+  ],
   "settings.navD.sectionCode": [
     {
       "type": 0,

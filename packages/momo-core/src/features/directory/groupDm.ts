@@ -1,4 +1,5 @@
 import type { PlainMessageKey } from "../../i18n/keys";
+import { isDmUnavailable } from "../moderation/dmUnavailable";
 import { ApiError, createGroupDm, sendMessage, uuidEq, type Channel, type RosterMember } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { dmCallableAgent } from "../agents/dmAdmission";
@@ -57,7 +58,7 @@ export function groupDmError(error: unknown, action: "create" | "send" | "rename
       case 400: return action === "rename" ? "memberList.groupDm.badName" :
         action === "create" ? "memberList.groupDm.badRecipients" : "memberList.groupDm.invalid";
       case 404: return action === "create" ? "memberList.groupDm.unavailable" : "memberList.groupDm.missing";
-      case 409: return "memberList.groupDm.conflict";
+      case 409: return isDmUnavailable(error) ? "moderation.dm.locked" : "memberList.groupDm.conflict";
       case 429: return "memberList.groupDm.limit";
     }
   }

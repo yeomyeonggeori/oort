@@ -721,10 +721,10 @@ describe("ChatShell · 1:1 머리 ⋮ 의 「대화 나가기」 (#5825)", () =>
     const vessel = document.querySelector('[data-testid="channel-header-action-group"]');
     const searchBtn = vessel?.querySelector<HTMLButtonElement>('[data-testid="channel-search"]');
     expect(vessel?.querySelector('[data-testid="channel-member-count"]')).toBeNull();
-    expect(headerMenu.props).toHaveLength(1);
-    expect(headerMenu.props[0]?.channel.id).toBe(OTHER);
-    expect(headerMenu.props[0]?.pins).toBeDefined();
-    expect(headerMenu.props[0]?.onLeaveDm).toBeUndefined();
+    // 1:1과 그룹은 말을 할 수 있는지의 답이 오면 한 번 더 그린다(ADR-0241 D6). 마지막에 그린 것을 본다.
+    expect(headerMenu.props.at(-1)?.channel.id).toBe(OTHER);
+    expect(headerMenu.props.at(-1)?.pins).toBeDefined();
+    expect(headerMenu.props.at(-1)?.onLeaveDm).toBeUndefined();
     act(() => searchBtn?.click());
     expect(document.querySelector<HTMLInputElement>('[data-testid="find-input"]')?.placeholder).toBe("이 대화에서 찾기");
   });

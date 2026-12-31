@@ -3,6 +3,142 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "moderation.block.action": [
+    {
+      "type": 0,
+      "value": "封鎖"
+    }
+  ],
+  "moderation.block.actionNamed": [
+    {
+      "type": 0,
+      "value": "封鎖 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.ask": [
+    {
+      "type": 0,
+      "value": "要封鎖 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 嗎？"
+    }
+  ],
+  "moderation.block.busy": [
+    {
+      "type": 0,
+      "value": "正在封鎖"
+    }
+  ],
+  "moderation.block.direct": [
+    {
+      "type": 0,
+      "value": "一對一對話中雙方都無法傳送訊息。不會通知對方，但對方可能猜到"
+    }
+  ],
+  "moderation.block.done": [
+    {
+      "type": 0,
+      "value": "已封鎖 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.empty": [
+    {
+      "type": 0,
+      "value": "你還沒有封鎖任何人"
+    }
+  ],
+  "moderation.block.failed": [
+    {
+      "type": 0,
+      "value": "封鎖失敗"
+    }
+  ],
+  "moderation.block.gone": [
+    {
+      "type": 0,
+      "value": "現在無法封鎖此成員"
+    }
+  ],
+  "moderation.block.hides": [
+    {
+      "type": 5,
+      "value": "admin",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "隱藏此人的訊息、公告和通知"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "隱藏此人的訊息和通知"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "moderation.block.left": [
+    {
+      "type": 0,
+      "value": "已離開的成員"
+    }
+  ],
+  "moderation.block.limit": [
+    {
+      "type": 0,
+      "value": "無法封鎖更多人"
+    }
+  ],
+  "moderation.block.tag": [
+    {
+      "type": 0,
+      "value": "已封鎖"
+    }
+  ],
+  "moderation.block.undo": [
+    {
+      "type": 0,
+      "value": "解除封鎖"
+    }
+  ],
+  "moderation.block.undoBusy": [
+    {
+      "type": 0,
+      "value": "正在解除封鎖"
+    }
+  ],
+  "moderation.block.undoFailed": [
+    {
+      "type": 0,
+      "value": "解除封鎖失敗"
+    }
+  ],
+  "moderation.block.work": [
+    {
+      "type": 0,
+      "value": "工作和核准維持不變"
+    }
+  ],
   "moderation.desk.agent": [
     {
       "type": 0,
@@ -341,6 +477,18 @@ export const catalog: MessageCatalog = {
       "value": "移除"
     }
   ],
+  "moderation.dm.locked": [
+    {
+      "type": 0,
+      "value": "現在無法傳送訊息"
+    }
+  ],
+  "moderation.dm.unsent": [
+    {
+      "type": 0,
+      "value": "未傳送的訊息"
+    }
+  ],
   "moderation.done.both": [
     {
       "type": 0,
@@ -413,6 +561,12 @@ export const catalog: MessageCatalog = {
       "value": "已檢舉的訊息"
     }
   ],
+  "moderation.hidden.markBlocked": [
+    {
+      "type": 0,
+      "value": "已封鎖的人的訊息"
+    }
+  ],
   "moderation.hidden.open": [
     {
       "type": 6,
@@ -438,6 +592,39 @@ export const catalog: MessageCatalog = {
             {
               "type": 0,
               "value": " 則已檢舉的訊息"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.hidden.openBlocked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "=1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "查看已封鎖的人的訊息"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "查看已封鎖的人的 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " 則訊息"
             }
           ]
         }

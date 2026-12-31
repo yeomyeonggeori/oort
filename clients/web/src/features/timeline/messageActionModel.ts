@@ -24,7 +24,8 @@ export type MessageActionItemKey =
   | "mark-unread"
   | "edit"
   | "delete"
-  | "report";
+  | "report"
+  | "block";
 
 /**
  * 묶음 (#5192, Buzz 대응표). 포인터 메뉴(⋯·우클릭)는 같은 묶음끼리 모아 묶음 사이에 구분선을 긋는다.
@@ -33,7 +34,7 @@ export type MessageActionItemKey =
  *   reply        답글 달기
  *   message      고치기(내 글 메시지만) · 인용해서 답하기 · 고정 · 나중에 알림 · 여기부터 안 읽음 (이 메시지에 하는 일)
  *   copy         메시지 복사 · 링크 복사
- *   destructive  지우기(내 메시지만) · 신고하기(남의 메시지만, ADR-0241). 둘은 함께 서지 않는다. 구분선 아래 혼자 맨 아래에 서서 자주 쓰는 것과
+ *   destructive  지우기(내 메시지만) · 신고하기와 차단하기(남의 메시지만, ADR-0241). 지우기와는 함께 서지 않는다. 차단하기만 빨갛다(시안). 구분선 아래 혼자 맨 아래에 서서 자주 쓰는 것과
  *                붙어 있지 않다. 신고하기는 보통 색이다: 빨강은 되돌릴 수 없이 지우는 일의 것이다.
  *
  * 고치기는 **메뉴 첫 줄**이다(Buzz `MessageActionBar.tsx`도 내 메시지에서만 ⋮ 메뉴의 맨 첫 줄이고, 지우기는 구분선 아래). 그 위에 **내 메시지의 호버
@@ -163,6 +164,7 @@ export interface MessageActionCopyState {
  *   * mark unread — ADR-0178. 「여기부터 안 읽음」 in this inventory.
  *   * remind later — ADR-0175 / #1888. 「나중에 알림」 in this inventory.
  *   * report — ADR-0241. 「신고하기」 in this inventory, only when the server has reports.
+ *   * block — ADR-0241. 「차단하기」, only for a person I have not blocked, when the server has blocks.
  *
  * 순서는 묶음 순서다(#5192): react · reply · message · copy · destructive. 한 묶음 안의 순서도 여기서만 정한다.
  * 어느 묶음이 어느 표면에 서는지는 `MESSAGE_ACTION_GROUP_PLACEMENT` 한 표다.
@@ -283,6 +285,15 @@ export function messageActionItems(
       key: "report",
       testKey: "report",
       labelKey: "moderation.report.action",
+      group: MESSAGE_ACTION_GROUP.destructive,
+    });
+  }
+  if (available.block) {
+    items.push({
+      key: "block",
+      testKey: "block",
+      labelKey: "moderation.block.action",
+      tone: "danger",
       group: MESSAGE_ACTION_GROUP.destructive,
     });
   }
