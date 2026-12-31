@@ -528,6 +528,8 @@ pub struct ConnectionWakeFacts {
     pub attached: bool,
     /// Somebody paused the agent.
     pub paused: bool,
+    /// It may take a job and answer it, as [`WakeAddressState::takes_jobs`]: nothing wakes it at its address otherwise.
+    pub takes_jobs: bool,
     /// oort sends it a signal: an event subscription that has not run out, or a doorbell.
     pub signal: Option<SignalFacts>,
     /// When the address that lives was last looked at. One that ended says nothing about what the script looks at now.
@@ -538,8 +540,16 @@ pub struct ConnectionWakeFacts {
     pub answered_check_at: Option<DateTime<Utc>>,
 }
 
+/// Which of the two ways oort sends a signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalPath {
+    Doorbell,
+    Subscription,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SignalFacts {
+    pub path: SignalPath,
     /// The last one was not received. The hourly cap sends none and so misses none.
     pub missed: bool,
     pub stopped: bool,
@@ -559,6 +569,8 @@ pub async fn wake_facts_of_connections_in_tx(
         "SELECT hc.id, clock.now, COALESCE(m.status = 'active' AND m.deleted_at IS NULL AND ",
         momo_wire::hosted_attached_sql!(),
         ", false) AS attached, COALESCE(ap.paused, false) AS paused, \
+                COALESCE(ARRAY['agent:jobs:read', 'agent:runs:callback'] <@ t.scopes \
+                  AND ARRAY['agent:jobs:read', 'agent:runs:callback'] <@ hc.approved_scopes, false) AS takes_jobs, \
                 d.connection_id IS NOT NULL AS has_doorbell, \
                 s.connection_id IS NOT NULL AS has_subscription, \
                 COALESCE(d.last_status NOT LIKE 'ok\\_2%', false) AS doorbell_missed, \
@@ -589,9 +601,15 @@ pub async fn wake_facts_of_connections_in_tx(
     let mut facts = HashMap::with_capacity(rows.len());
     for row in &rows {
         let has = |column: &str| row.try_get::<bool, _>(column);
-        let signal = (has("has_doorbell")? || has("has_subscription")?)
-            .then(|| {
+        let path = if has("has_doorbell")? {
+            Some(SignalPath::Doorbell)
+        } else {
+            has("has_subscription")?.then_some(SignalPath::Subscription)
+        };
+        let signal = path
+            .map(|path| {
                 Ok::<_, sqlx::Error>(SignalFacts {
+                    path,
                     missed: has("doorbell_missed")? || has("event_missed")?,
                     stopped: has("stopped")?,
                 })
@@ -603,6 +621,7 @@ pub async fn wake_facts_of_connections_in_tx(
                 now: row.try_get("now")?,
                 attached: has("attached")?,
                 paused: has("paused")?,
+                takes_jobs: has("takes_jobs")?,
                 signal,
                 live_look_at: row.try_get("live_look_at")?,
                 last_look_at: row.try_get("last_look_at")?,
