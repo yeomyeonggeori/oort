@@ -138,7 +138,7 @@
 
 - [0177](0177-sidebar-sections-member-owned.md)의 채널 설정과 분리해 프로젝트 순서와 접기를 행으로 관리해요. 새 표와 사본은 0219 D2 · D11의 콘텐츠 여부 · 기록 하한 · 게스트 전환 목록에 등록해요. 내용이 있으면 원본의 하한을 따라요.
 - 새 migration으로 모든 새 표에 `workspace_id NOT NULL`, 공간을 포함한 복합 키와 참조, RLS ENABLE + FORCE와 `ws_isolation`을 걸어요. 트랜잭션마다 먼저 `SET LOCAL app.workspace_id`를 해요. 쓰기는 BYPASSRLS 없는 `momo_app`만 하고 DELETE는 D6에 필요한 새 표에만 줘요. 기존 프로젝트 표의 DELETE 금지는 유지해요.
-- migration과 `infra/rust/sql/bootstrap_roles.sql` · `bootstrap_runtime_roles.sql`에서 일괄 부여 뒤 `momo_relay` · `momo_worker` · `momo_notifier`의 새 표 권한을 거둬요.
+- migration과 `infra/rust/sql/bootstrap_roles.sql` · `bootstrap_runtime_roles.sql`에서 일괄 부여 뒤 `momo_relay` · `momo_worker` · `momo_notifier`의 새 표 권한을 거둬요. 멤버 · 자리 · 기기 줄의 트리거는 이 표를 쓸 수 있는 역할의 쓰기에서만 칸을 거두고, 권한이 없는 역할의 쓰기는 막지 않아요(358).
 - [V] `server-rust/crates/momo-auth/src/project_seat.rs:10-45`의 활성 비게스트 사람 조건에 D1 · D5를 더해요. 잠금은 공간 멤버십 → `membership` → `member` → `project` → `project_member` → `work_item` → `project_pane` → `pane_record` → DM 발송 때 `channel_seq` → 사람 짝 → `member_block` 순이에요. 같은 종류는 번호순이고 차단은 채널 순번을 잡지 않아요.
 
 ### D11. 새 주소와 서명

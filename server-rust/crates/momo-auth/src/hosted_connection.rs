@@ -1225,6 +1225,36 @@ pub async fn active_hosted_connection_in_tx(
     .await
 }
 
+/// [`active_hosted_connection_in_tx`] of each of `agents` that has one, by agent, in one statement.
+pub async fn active_hosted_connections_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agents: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, Uuid>, sqlx::Error> {
+    if agents.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(concat!(
+        "SELECT DISTINCT ON (hc.agent_member_id) hc.agent_member_id, hc.id \
+           FROM hosted_agent_connection hc \
+           JOIN token t ON t.workspace_id=hc.workspace_id AND t.id=hc.active_token_id \
+          WHERE hc.workspace_id=$1 AND hc.agent_member_id=ANY($2) \
+            AND ",
+        momo_wire::hosted_attached_sql!(),
+        " \
+            AND NOT EXISTS (SELECT 1 FROM team_agent_lifecycle tal \
+                             WHERE tal.workspace_id=hc.workspace_id \
+                               AND tal.agent_member_id=hc.agent_member_id \
+                               AND tal.archived_at IS NOT NULL) \
+          ORDER BY hc.agent_member_id, hc.id",
+    ))
+    .bind(workspace_id)
+    .bind(agents)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Is `connection_id` still `agent_member_id`'s own connection — `active`, proved, and its current
 /// credential **not revoked**? The one question a long-waiting card must ask of the connection it
 /// was raised through (ADR-0186 증보 v5 U-d 「재증명」).

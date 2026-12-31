@@ -43,6 +43,8 @@ mod hosted_door_pg;
 mod listen_bodies;
 #[path = "tests/live_key_failover_pg.rs"]
 mod live_key_failover_pg;
+#[path = "tests/memory_consent_pg.rs"]
+mod memory_consent_pg;
 #[path = "tests/memory_consolidate_conformance_pg.rs"]
 mod memory_consolidate_conformance_pg;
 #[path = "tests/memory_digest_audience_floor_pg.rs"]

@@ -336,6 +336,7 @@ POST	/v1/workspaces/{ws}/agent-owner-notifications/{notification}/read	routes::a
 POST	/v1/workspaces/{ws}/agent-runs/{run}/cancel	routes::agent_runs::cancel	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/complete	routes::agent_gateway::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/events	routes::agent_gateway::event	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agent-runs/{run}/recall	routes::agent_recall::recall	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents	routes::agents::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}/complete	routes::login_relay::app_complete	auth::require_principal	-

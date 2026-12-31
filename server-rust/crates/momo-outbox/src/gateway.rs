@@ -1216,6 +1216,51 @@ pub struct WaitingHostedCall {
     pub taken: i64,
 }
 
+/// [`CLAIMABLE_JOB_PREDICATE`] for many calls at once, each asked of its own agent (`who.agent_id`) and connection
+/// (`who.connection_id`), and without the moment the credential ends: the access token of a sign-in ends every half an hour
+/// and is renewed when its agent next comes, so a call waits for an agent that rests. Whether the credential still stands is the
+/// caller's question. Drawn from the claim's own text, so that the two cannot part.
+static UNTAKEN_CALL_PREDICATE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    CLAIMABLE_JOB_PREDICATE
+        .replace(CREDENTIAL_NOT_ENDED, "")
+        .replace("$2", "who.agent_id")
+        .replace("$3", "who.connection_id")
+});
+const CREDENTIAL_NOT_ENDED: &str = "AND (t.expires_at IS NULL OR t.expires_at > now()) ";
+
+/// Of `calls` (`(run, agent, connection)`), the ones that wait for their agent and that nobody has taken: since when each is
+/// the connection's to take. The others are not in the answer. One statement for all of them (ADR-0162 증보 26, #8092).
+pub async fn untaken_hosted_calls_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    calls: &[(Uuid, Uuid, Uuid)],
+) -> Result<std::collections::HashMap<Uuid, DateTime<Utc>>, sqlx::Error> {
+    if calls.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let runs: Vec<Uuid> = calls.iter().map(|(run, _, _)| *run).collect();
+    let agents: Vec<Uuid> = calls.iter().map(|(_, agent, _)| *agent).collect();
+    let connections: Vec<Uuid> = calls.iter().map(|(_, _, connection)| *connection).collect();
+    let sql = format!(
+        "SELECT who.run_id, max(GREATEST(o.created_at, o.available_at, o.lease_expires_at)) AS since \
+           FROM unnest($2::uuid[], $3::uuid[], $4::uuid[]) AS who(run_id, agent_id, connection_id) \
+           JOIN agent_run waits \
+             ON waits.workspace_id = $1 AND waits.id = who.run_id AND waits.status = 'queued' \
+           JOIN outbox o ON lower(o.payload->>'run_id') = who.run_id::text \
+          WHERE o.lease_owner IS NULL AND {} \
+          GROUP BY who.run_id",
+        *UNTAKEN_CALL_PREDICATE
+    );
+    let rows: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(&sql)
+        .bind(workspace_id)
+        .bind(&runs)
+        .bind(&agents)
+        .bind(&connections)
+        .fetch_all(&mut *conn)
+        .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// How many waiting calls [`waiting_hosted_calls_in_tx`] weighs, the newest first: a new call is never among those left out.
 const WAITING_HOSTED_CALLS_LIMIT: i64 = 1_000;
 
@@ -1784,6 +1829,26 @@ pub async fn lock_woken_job_facts_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The condition of a call nobody has taken is the claim's own, asked of each call's agent and connection, without the end of
+    /// the credential and with nothing else gone. A claim that is worded anew turns this red.
+    #[test]
+    fn an_untaken_call_is_judged_by_the_claims_own_words() {
+        assert_eq!(
+            CLAIMABLE_JOB_PREDICATE
+                .matches(CREDENTIAL_NOT_ENDED)
+                .count(),
+            1
+        );
+        let of_many = UNTAKEN_CALL_PREDICATE.as_str();
+        assert!(!of_many.contains("$2") && !of_many.contains("$3") && of_many.contains("$1"));
+        let back = of_many
+            .replace("who.agent_id", "$2")
+            .replace("who.connection_id", "$3");
+        let words = CLAIMABLE_JOB_PREDICATE.replace(CREDENTIAL_NOT_ENDED, "");
+        assert_eq!(back, words);
+        assert!(back.contains("t.revoked_at IS NULL"));
+    }
 
     fn snapshot(
         status: GatewayJobStatus,

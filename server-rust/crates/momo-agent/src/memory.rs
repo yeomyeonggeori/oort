@@ -1333,9 +1333,46 @@ pub async fn read_range(
     Ok(rows.iter().map(source_message).collect())
 }
 
-/// Ids + `edited_at` of the live messages of a range (no bodies) — the evidence of a rollup.
-/// A rollup's evidence is **every** live message in its range, which is a superset of the
-/// surviving evidence of its sources (`mem_apply_digest` requires exactly that).
+/// 요약할 때 읽은 글 중 지금도 같은 공간과 채널에 있고, 이 회사에 보낼 수 있는 글만 골라요.
+/// 에이전트의 지난 답은 남겨요. 웹훅과 서버가 대신 쓴 글은 글쓴이 이름만 보고 보내지 않아요.
+pub async fn summary_allowed_ids(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    evidence: &[EvidenceRef],
+    key: &str,
+    version: Option<i32>,
+) -> Result<std::collections::HashSet<Uuid>, DbError> {
+    let sql = format!(
+        r#"SELECT m.id FROM message m
+            JOIN member a ON a.workspace_id = m.workspace_id AND a.id = m.author_member_id
+            JOIN unnest($3::uuid[], $4::timestamptz[]) AS seen(id, edited)
+              ON seen.id = m.id AND seen.edited IS NOT DISTINCT FROM m.edited_at
+           WHERE m.workspace_id = $1 AND m.channel_id = $2 AND {LIVE}
+             AND m.sent_via IS DISTINCT FROM 'server_template'
+             AND COALESCE(m.props->>'source','') NOT IN ('external_webhook','github')
+             AND COALESCE(m.props->>'source','') NOT LIKE 'server.%'
+             AND NOT EXISTS (SELECT FROM webhook_installation w
+                              WHERE w.workspace_id = m.workspace_id AND w.author_member_id = a.id)
+             AND NOT EXISTS (SELECT FROM github_workspace_author g
+                              WHERE g.workspace_id = m.workspace_id AND g.author_member_id = a.id)
+             AND (a.kind = 'agent' OR (a.kind = 'human' AND
+                  ($5 = 'local' OR public.ai_consent_allows($1, a.id, $5, $6))))"#
+    );
+    Ok(sqlx::query_scalar(&sql)
+        .bind(workspace_id)
+        .bind(channel_id)
+        .bind(evidence.iter().map(|e| e.message_id).collect::<Vec<_>>())
+        .bind(evidence.iter().map(|e| e.edited_at).collect::<Vec<_>>())
+        .bind(key)
+        .bind(version)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .collect())
+}
+
+/// 허락을 적용하기 전의 일·주 요약은 구간 안의 글을 모두 근거로 남겨요.
 pub async fn read_evidence_refs(
     conn: &mut PgConnection,
     workspace_id: Uuid,

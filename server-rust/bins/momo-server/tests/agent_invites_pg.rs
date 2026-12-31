@@ -57,7 +57,18 @@ struct World {
     channel: Uuid,
 }
 
+/// The operator lets sign-ins subscribe to events. One switch for the whole process, and the first server that is asked settles it:
+/// every server of this module is made in [`state`], so it is open whichever of its tests run together and in whatever order.
+fn open_event_subscriptions() {
+    use momo_server::routes::agent_port_events::{pin_install_for_tests, EventsInstallConfig};
+    pin_install_for_tests(EventsInstallConfig {
+        enabled: true,
+        allowed_hosts: Vec::new(),
+    });
+}
+
 fn state(pool: PgPool, limits: RateLimitConfig, invites: bool, delivery: bool) -> AppState {
+    open_event_subscriptions();
     AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
