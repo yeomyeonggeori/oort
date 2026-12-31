@@ -40,7 +40,7 @@ CREATE TABLE project_group (
   collapsed boolean NOT NULL DEFAULT false,
   position integer NOT NULL CHECK (position >= 0),
   -- Only request identifiers. Retrying an old edit must not undo a newer edit.
-  request_ids uuid[] NOT NULL,
+  request_ids uuid[] NOT NULL CHECK (cardinality(request_ids) BETWEEN 1 AND 4096),
   PRIMARY KEY (workspace_id, member_id, id),
   FOREIGN KEY (workspace_id, member_id) REFERENCES member(workspace_id, id)
 );
@@ -66,7 +66,10 @@ CREATE TABLE project_pane (
   tool text NOT NULL CHECK (tool IN ('claude_code','codex','shell')),
   label text,
   host_alias text,
-  state text NOT NULL DEFAULT 'running' CHECK (state IN ('running','stopping','ended')),
+  state text NOT NULL DEFAULT 'running' CHECK (state IN ('running','stopping','ended','withdrawn')),
+  activity text CHECK (activity IN ('working','needs_input','done','failed')),
+  -- The pending broadcast can be replaced until its one-second window closes.
+  activity_outbox_id bigint,
   version bigint NOT NULL DEFAULT 1 CHECK (version > 0),
   started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   ended_at timestamptz,
@@ -76,12 +79,13 @@ CREATE TABLE project_pane (
   FOREIGN KEY (workspace_id, owner_id) REFERENCES member(workspace_id, id),
   FOREIGN KEY (workspace_id, project_id, owner_id) REFERENCES project_member(workspace_id, project_id, member_id),
   FOREIGN KEY (workspace_id, host_id, owner_id) REFERENCES work_host(workspace_id, id, owner_member_id),
+  CHECK ((state = 'withdrawn') = (withdrawn_at IS NOT NULL)),
   CHECK ((state = 'ended') = (ended_at IS NOT NULL)),
   CHECK (CASE WHEN ended_at IS NULL AND withdrawn_at IS NULL THEN
            label IS NOT NULL AND char_length(btrim(label)) BETWEEN 1 AND 80 AND label !~ '[[:cntrl:]]'
            AND host_alias IS NOT NULL AND char_length(btrim(host_alias)) BETWEEN 1 AND 40
            AND host_alias !~ '[[:cntrl:]]'
-         ELSE label IS NULL AND host_alias IS NULL END)
+         ELSE label IS NULL AND host_alias IS NULL AND activity IS NULL AND activity_outbox_id IS NULL END)
 );
 CREATE INDEX project_pane_owner_live ON project_pane(workspace_id,owner_id,started_at DESC,id)
   WHERE ended_at IS NULL AND withdrawn_at IS NULL;
@@ -107,11 +111,11 @@ CREATE TABLE pane_stop (
   nonce uuid NOT NULL,
   client_request_id uuid NOT NULL,
   -- Another tap during the same stop must not start a second stop on retry.
-  other_request_ids uuid[] NOT NULL DEFAULT '{}',
+  other_request_ids uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality(other_request_ids) <= 64),
   signature jsonb,
   issued_at timestamptz NOT NULL,
   expires_at timestamptz NOT NULL,
-  outcome text CHECK (outcome IN ('ended','running','expired')),
+  outcome text CHECK (outcome IN ('ended','running','expired','withdrawn')),
   PRIMARY KEY (workspace_id, nonce),
   UNIQUE (workspace_id, owner_id, client_request_id),
   FOREIGN KEY (workspace_id, pane_id, generation, owner_id)
@@ -131,9 +135,15 @@ BEGIN
     WHEN 'work_host' THEN who := OLD.owner_member_id; host_key := OLD.id;
     ELSE who := OLD.member_id;
   END CASE;
-  UPDATE project_pane SET withdrawn_at=clock_timestamp(),label=NULL,host_alias=NULL
+  WITH withdrawn AS (
+    UPDATE project_pane SET state='withdrawn',withdrawn_at=clock_timestamp(),version=version+1,
+      label=NULL,host_alias=NULL,activity=NULL,activity_outbox_id=NULL
     WHERE workspace_id=OLD.workspace_id AND owner_id=who AND withdrawn_at IS NULL AND ended_at IS NULL
-      AND (project_key IS NULL OR project_id=project_key) AND (host_key IS NULL OR host_id=host_key);
+      AND (project_key IS NULL OR project_id=project_key) AND (host_key IS NULL OR host_id=host_key)
+    RETURNING workspace_id,id
+  )
+  UPDATE pane_stop s SET outcome='withdrawn' FROM withdrawn w
+    WHERE s.workspace_id=w.workspace_id AND s.pane_id=w.id AND s.outcome IS NULL;
   RETURN NULL;
 END $$;
 CREATE TRIGGER withdraw_on_project_leave AFTER UPDATE OF left_at ON project_member
@@ -145,7 +155,7 @@ CREATE TRIGGER withdraw_on_leave AFTER DELETE ON workspace_membership
 CREATE TRIGGER withdraw_on_suspend AFTER UPDATE OF status,deleted_at ON member
   FOR EACH ROW WHEN (NEW.status <> 'active' OR NEW.deleted_at IS NOT NULL) EXECUTE FUNCTION withdraw_project_panes();
 CREATE TRIGGER withdraw_on_revoke AFTER UPDATE OF revoked_at ON work_host
-  FOR EACH ROW WHEN (NEW.revoked_at IS NOT NULL) EXECUTE FUNCTION withdraw_project_panes();
+  FOR EACH ROW WHEN (NEW.revoked_at IS NOT NULL AND NEW.scope = 'member') EXECUTE FUNCTION withdraw_project_panes();
 
 DO $$
 DECLARE t text;

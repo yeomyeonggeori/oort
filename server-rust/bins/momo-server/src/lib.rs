@@ -3601,14 +3601,20 @@ pub fn build_app(state: AppState) -> Router {
                 "/v1/workspaces/{ws}/projects/{project}/panes",
                 get(panes::project_list),
             )
-            .route("/v1/workspaces/{ws}/panes/{pane}/stop", post(panes::stop))
+            .route(
+                "/v1/workspaces/{ws}/panes/{pane}/stop",
+                post(panes::stop).route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+            )
             .route(
                 "/v1/workspaces/{ws}/project-groups",
-                get(panes::groups).post(panes::create_group),
+                post(panes::create_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                    .get(panes::groups),
             )
             .route(
                 "/v1/workspaces/{ws}/project-groups/{group}",
-                patch(panes::update_group),
+                patch(panes::update_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
             )
             .route(
                 "/v1/workspaces/{ws}/work-hosts/{host}/panes",

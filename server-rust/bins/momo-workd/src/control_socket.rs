@@ -483,10 +483,15 @@ pub async fn respond_async(line: &str, identity: &HostIdentity, shared: &SocketS
 }
 
 async fn relay_pane(request: Value, identity: &HostIdentity, shared: &SocketShared) -> Value {
-    use crate::client::{now_ms, PaneRequest};
+    use crate::client::PaneRequest;
     let Ok(mut op) = serde_json::from_value::<PaneRequest>(request) else {
         return json!({"ok":false,"error":"invalid_request"});
     };
+    if let PaneRequest::PaneState { body, .. } = &op {
+        if body.state != momo_wire::project_pane::ReportState::Running && body.activity.is_some() {
+            return json!({"ok":false,"error":"invalid_request"});
+        }
+    }
     if let PaneRequest::RegisterPane { body } = &mut op {
         if body.sanitize().is_none() {
             return json!({"ok":false,"error":"invalid_request"});
@@ -495,17 +500,16 @@ async fn relay_pane(request: Value, identity: &HostIdentity, shared: &SocketShar
     let Some(client) = &shared.share else {
         return json!({"ok":false,"error":"pane_unavailable"});
     };
+    let started = std::time::Instant::now();
     match client.relay_pane(op).await {
         Ok(None) => json!({"ok":true}),
         Ok(Some(mut pending)) => {
-            let now = now_ms();
             let trust = shared.trust.lock().unwrap_or_else(|p| p.into_inner());
             pending.stops.retain(|cmd| {
                 cmd.host_id == identity.host_id
                     && cmd.workspace_id == identity.workspace_id
                     && cmd.owner_id == identity.owner_member_id
-                    && cmd.expires_at_ms > now
-                    && cmd.expires_at_ms <= now + 30_000
+                    && (1..=30_000).contains(&cmd.expires_in_ms)
                     && cmd.valid_signature()
                     && cmd.human_signature.as_ref().is_none_or(|proof| {
                         !trust.revocations().contains_key(&proof.device_key_id)
@@ -514,6 +518,12 @@ async fn relay_pane(request: Value, identity: &HostIdentity, shared: &SocketShar
                                     && r.target_public_key == cmd.device_public_key
                             })
                     })
+            });
+            // Account for transport and verification without comparing two wall clocks.
+            let elapsed = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+            pending.stops.retain_mut(|cmd| {
+                cmd.expires_in_ms -= elapsed;
+                cmd.expires_in_ms > 0
             });
             json!({"ok":true,"stops":pending.stops})
         }
@@ -1273,15 +1283,15 @@ mod tests {
             let valid = json!({
                 "workspaceId":me.workspace_id,"ownerId":me.owner_member_id,"hostId":me.host_id,
                 "paneId":Uuid::new_v4(),"generation":Uuid::new_v4(),"clientRequestId":Uuid::new_v4(),
-                "expiresAtMs":now+20_000,"nonce":Uuid::new_v4(),
+                "expiresAtMs":now-90_000,"expiresInMs":20_000,"nonce":Uuid::new_v4(),
             });
             let mut stops = vec![valid.clone()];
             for (field, value) in [
                 ("hostId", json!(Uuid::new_v4())),
                 ("ownerId", json!(Uuid::new_v4())),
                 ("workspaceId", json!(Uuid::new_v4())),
-                ("expiresAtMs", json!(now - 1)),
-                ("expiresAtMs", json!(now + 90_000)),
+                ("expiresInMs", json!(0)),
+                ("expiresInMs", json!(30_001)),
                 (
                     "humanSignature",
                     json!({"deviceKeyId":Uuid::new_v4(),"nonce":valid["nonce"],
@@ -1336,7 +1346,7 @@ mod tests {
         );
         for req in [
             register,
-            json!({"op":"pane_state","paneId":id,"body":{"generation":g,"state":"running"}}),
+            json!({"op":"pane_state","paneId":id,"body":{"generation":g,"state":"running","activity":"needs_input"}}),
             json!({"op":"pending_pane_stops"}),
             json!({"op":"ack_pane_stop","nonce":n,"body":{"paneId":id,"generation":g,"outcome":"ended"}}),
         ] {
@@ -1345,12 +1355,30 @@ mod tests {
             if req["op"] == "pending_pane_stops" {
                 let stops = reply["stops"].as_array().unwrap();
                 assert_eq!(stops.len(), 1);
+                assert!((1..=20_000).contains(&stops[0]["expiresInMs"].as_i64().unwrap()));
                 assert_eq!(stops[0]["hostId"], json!(identity().host_id));
                 assert!(stops[0].get("humanSignature").is_none());
             }
         }
+        for invalid in [
+            json!({"op":"pane_state","paneId":id,"body":{"generation":g,"state":"ended","activity":"done"}}),
+            json!({"op":"ack_pane_stop","nonce":n,"body":{"paneId":id,"generation":g,"outcome":"withdrawn"}}),
+        ] {
+            assert_eq!(
+                respond_async(&invalid.to_string(), &identity(), &shared).await["error"],
+                "invalid_request"
+            );
+        }
+        let withdraw =
+            json!({"op":"pane_state","paneId":id,"body":{"generation":g,"state":"withdrawn"}});
+        assert_eq!(
+            respond_async(&withdraw.to_string(), &identity(), &shared).await["ok"],
+            true
+        );
         let sent = relay.sent.lock().unwrap();
-        assert_eq!(sent.len(), 4);
+        assert_eq!(sent.len(), 5);
+        assert_eq!(sent[1].1[2]["activity"], "needs_input");
+        assert_eq!(sent[4].1[2]["state"], "withdrawn");
         assert_eq!(sent[0].1[2]["label"], "••••");
         assert_eq!(sent[0].1[1], "panes");
         assert_eq!(sent[1].1[1], format!("panes/{id}/state"));

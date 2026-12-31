@@ -10171,7 +10171,8 @@
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: The owner already has 100 groups.}
+        '429': {description: Project creation limit reached.}
   /v1/workspaces/{workspaceId}/project-groups/{groupId}:
     patch:
       tags: [project]
@@ -10200,6 +10201,9 @@
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: The group already holds 4096 request ids.}
+        '429': {description: Project edit limit reached.}
+
   /v1/workspaces/{workspaceId}/panes/{paneId}/stop:
     post:
       tags: [project]
@@ -10208,6 +10212,7 @@
       description: >
         ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
         Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+        Sign using serverTimeMs from the list and elapsed monotonic time. Allow up to five seconds of forward skew. The earlier of signed expiry and 30 seconds from acceptance controls expiresInMs, including on retries.
       security:
         - bearerAuth: []
       parameters:
@@ -10228,7 +10233,8 @@
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: Offline host (pane_offline), expired command, mismatched run or 64 additional request ids already used.}
+        '429': {description: Project edit limit reached.}
   /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes:
     post:
       tags: [project]
@@ -10260,15 +10266,19 @@
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: The owner already has 128 live panes.}
   /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes/{paneId}/state:
     post:
       tags: [project]
       operationId: reportHostPaneState
-      summary: Report actual exit or reconcile a live run after expiry.
+      summary: Report live activity, confirm exit, or withdraw without ending the run.
       description: >
         ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
         The registered member host signs each request with v2 and a fresh request UUID. No query string.
+        Report running periodically and after reconnect. Only running accepts a non-null activity.
+        Omitted activity clears the indicator. Activity signals carry the latest version once per second.
+        Exit and withdrawal clear display values. Send withdrawn before moving, hiding or sharing the pane.
+        A matching withdrawal can be retried. Use a new pane id to register again.
       security:
         - workHostAuth: []
       parameters:
@@ -10285,7 +10295,7 @@
             schema: {$ref: '#/components/schemas/PaneStateReport'}
       responses:
         '200':
-          description: Report actual exit or reconcile a live run after expiry.
+          description: Report live activity, confirm exit, or withdraw without ending the run.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PaneAccepted'}
@@ -10293,7 +10303,7 @@
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: Mismatched or closed run.}
   /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/pending-pane-stops:
     get:
       tags: [project]

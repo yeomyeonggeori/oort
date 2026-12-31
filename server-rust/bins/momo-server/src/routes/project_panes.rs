@@ -13,7 +13,8 @@ use momo_db::{
     DbError, PgConnection,
 };
 use momo_wire::project_pane::{
-    self as wire, Observation, Registration, StateReport, StopAck, StopCommand, StopProof,
+    self as wire, Observation, Registration, ReportState, StateReport, StopAck, StopCommand,
+    StopProof,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -177,7 +178,7 @@ impl Owner {
                 let sql = format!(
                     "SELECT jsonb_build_object('id',x.id,'projectId',x.project_id,
                 'hostId',x.host_id,'generation',x.generation,'tool',x.tool,'label',x.label,
-                'hostAlias',x.host_alias,'version',x.version,
+                'hostAlias',x.host_alias,'version',x.version,'activity',x.activity,
                 'startedAtMs',floor(extract(epoch FROM x.started_at)*1000)::bigint,
                 'state',CASE WHEN x.state='stopping' AND s.expires_at<=clock_timestamp()
                              THEN 'checking' ELSE x.state END)
@@ -190,8 +191,8 @@ impl Owner {
                 ORDER BY x.started_at DESC,x.id",
                     visible_project_sql()
                 );
-                let panes: Vec<Value> = sqlx::query_scalar(&sql).bind(self.ws).bind(self.member).bind(project).fetch_all(c).await?;
-                Ok(json!({"panes":panes}))
+                let panes: Vec<Value> = sqlx::query_scalar(&sql).bind(self.ws).bind(self.member).bind(project).fetch_all(&mut *c).await?;
+                Ok(json!({"panes":panes,"serverTimeMs":db_now_ms(c).await?}))
             })
         })
         .await
@@ -302,6 +303,18 @@ async fn edit_group(
                 }
                 return Ok(json!({"id":id}));
             }
+            // The member lock serializes counts with inserts. Check retries before limits.
+            let full: bool = if let Some(group) = target {
+                sqlx::query_scalar("SELECT cardinality(request_ids)>=4096 FROM project_group
+                    WHERE workspace_id=$1 AND member_id=$2 AND id=$3")
+                    .bind(ws).bind(owner).bind(group).fetch_optional(&mut *c).await?.ok_or_else(missing)?
+            } else {
+                sqlx::query_scalar("SELECT count(*)>=100 FROM project_group WHERE workspace_id=$1 AND member_id=$2")
+                    .bind(ws).bind(owner).fetch_one(&mut *c).await?
+            };
+            if full {
+                return Err(conflict().into());
+            }
             if let Some(ids) = &edit.project_ids {
                 let mut sorted = ids.clone();
                 sorted.sort_unstable();
@@ -368,15 +381,37 @@ async fn edit_group(
     .await
 }
 
-async fn changed(c: &mut PgConnection, me: Owner, pane: Uuid, version: i64) -> Db<()> {
+async fn changed(
+    c: &mut PgConnection,
+    me: Owner,
+    pane: Uuid,
+    version: i64,
+    pending: Option<i64>,
+    activity_only: bool,
+) -> Db<()> {
     let channel = momo_messaging::read_state_channel(me.member);
     let payload = json!({
         "channel":channel,
         "data":{"type":"project_pane.changed","v":1,"payload":{"pane_id":pane,"version":version}},
         "idempotency_key":format!("{channel}:project_pane.changed:{pane}:{version}")
     });
-    momo_outbox::emit_outbox(
-        c,
+    // Only replace a signal that has never been claimed and is still inside
+    // its original window. A lifecycle transition flushes it immediately.
+    if let Some(id) = pending {
+        let updated = sqlx::query(
+            "UPDATE outbox SET payload=$3,available_at=CASE WHEN $4 THEN available_at ELSE clock_timestamp() END
+             WHERE workspace_id=$1 AND id=$2 AND status='pending' AND attempts=0
+               AND available_at>clock_timestamp() AND kind='broadcast'
+               AND payload->>'channel'=$6 AND payload->'data'->>'type'='project_pane.changed'
+               AND payload->'data'->'payload'->>'pane_id'=$5")
+            .bind(me.ws).bind(id).bind(&payload).bind(activity_only).bind(pane.to_string()).bind(channel)
+            .execute(&mut *c).await?;
+        if updated.rows_affected() == 1 {
+            return Ok(());
+        }
+    }
+    let id = momo_outbox::emit_outbox(
+        &mut *c,
         me.ws,
         momo_outbox::OutboxKind::Broadcast,
         "publish",
@@ -384,6 +419,18 @@ async fn changed(c: &mut PgConnection, me: Owner, pane: Uuid, version: i64) -> D
         None,
     )
     .await?;
+    if activity_only {
+        sqlx::query(
+            "UPDATE outbox SET available_at=clock_timestamp()+interval '1 second'
+            WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(me.ws)
+        .bind(id)
+        .execute(&mut *c)
+        .await?;
+        sqlx::query("UPDATE project_pane SET activity_outbox_id=$4 WHERE workspace_id=$1 AND owner_id=$2 AND id=$3")
+            .bind(me.ws).bind(me.member).bind(pane).bind(id).execute(c).await?;
+    }
     Ok(())
 }
 
@@ -421,6 +468,12 @@ pub async fn register(
             if let Some(id) = r.project_id {
                 me.project(c, id, true).await?;
             }
+            let full: bool = sqlx::query_scalar("SELECT count(*)>=128 FROM project_pane
+                WHERE workspace_id=$1 AND owner_id=$2 AND ended_at IS NULL AND withdrawn_at IS NULL AND id<>$3")
+                .bind(ws).bind(me.member).bind(r.pane_id).fetch_one(&mut *c).await?;
+            if full {
+                return Err(conflict().into());
+            }
             let inserted = sqlx::query(
                 "INSERT INTO project_pane(workspace_id,id,project_id,owner_id,host_id,generation,tool,label,host_alias)
                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(workspace_id,id) DO NOTHING",
@@ -437,7 +490,7 @@ pub async fn register(
             .execute(&mut *c)
             .await?;
             if inserted.rows_affected() == 1 {
-                changed(c, me, r.pane_id, 1).await?;
+                changed(c, me, r.pane_id, 1,None,false).await?;
             } else {
                 sqlx::query(
                     "SELECT 1 FROM project_pane WHERE workspace_id=$1 AND id=$2 AND owner_id=$3
@@ -467,6 +520,8 @@ struct Run {
     host: Uuid,
     generation: Uuid,
     state: String,
+    activity: Option<String>,
+    activity_outbox_id: Option<i64>,
 }
 
 impl Owner {
@@ -493,7 +548,7 @@ impl Owner {
             self.project(c, p, false).await?;
         }
         let row = sqlx::query(
-            "SELECT x.host_id,x.generation,x.state FROM project_pane x
+            "SELECT x.host_id,x.generation,x.state,x.activity,x.activity_outbox_id FROM project_pane x
             JOIN work_host h ON h.workspace_id=x.workspace_id AND h.id=x.host_id AND h.owner_member_id=x.owner_id
             WHERE x.workspace_id=$1 AND x.id=$2 AND x.owner_id=$3 AND x.withdrawn_at IS NULL
               AND ($4::uuid IS NULL OR x.host_id=$4) AND h.scope='member' AND h.revoked_at IS NULL
@@ -515,27 +570,46 @@ impl Owner {
             host: row.get("host_id"),
             generation: row.get("generation"),
             state: row.get("state"),
+            activity: row.get("activity"),
+            activity_outbox_id: row.get("activity_outbox_id"),
         })
     }
 }
 
-async fn transition(c: &mut PgConnection, me: Owner, run: &Run, next: &str) -> Db<()> {
+async fn transition(
+    c: &mut PgConnection,
+    me: Owner,
+    run: &Run,
+    next: &str,
+    activity: Option<&str>,
+) -> Db<()> {
+    let activity_only = next == run.state;
+    if activity_only && activity == run.activity.as_deref() {
+        return Ok(());
+    }
+    let closed = matches!(next, "ended" | "withdrawn");
     let version: i64 = sqlx::query_scalar(
         "UPDATE project_pane SET state=$4,version=version+1,
         ended_at=CASE WHEN $4='ended' THEN clock_timestamp() END,
-        label=CASE WHEN $4<>'ended' THEN label END,
-        host_alias=CASE WHEN $4<>'ended' THEN host_alias END
+        withdrawn_at=CASE WHEN $4='withdrawn' THEN clock_timestamp() END,
+        label=CASE WHEN NOT $5 THEN label END,
+        host_alias=CASE WHEN NOT $5 THEN host_alias END,
+        activity=CASE WHEN NOT $5 THEN $6::text END,
+        activity_outbox_id=CASE WHEN $7 THEN activity_outbox_id END
         WHERE workspace_id=$1 AND id=$2 AND owner_id=$3 AND ended_at IS NULL AND withdrawn_at IS NULL
         RETURNING version",
     )
-    .bind(me.ws)
-    .bind(run.id)
-    .bind(me.member)
-    .bind(next)
-    .fetch_optional(&mut *c)
-    .await?
-    .ok_or_else(conflict)?;
-    changed(c, me, run.id, version).await
+    .bind(me.ws).bind(run.id).bind(me.member).bind(next).bind(closed).bind(activity).bind(activity_only)
+    .fetch_optional(&mut *c).await?.ok_or_else(conflict)?;
+    changed(
+        c,
+        me,
+        run.id,
+        version,
+        run.activity_outbox_id,
+        activity_only,
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -561,8 +635,8 @@ async fn verify_proof(
     Ok(cmd.valid_signature())
 }
 
-fn receipt(nonce: Uuid, expires: i64) -> Value {
-    json!({"nonce":nonce,"expiresAtMs":expires})
+fn receipt(nonce: Uuid, expires: i64, now: i64) -> Value {
+    json!({"nonce":nonce,"expiresAtMs":expires,"expiresInMs":(expires-now).clamp(0,30_000)})
 }
 
 pub async fn stop(
@@ -593,6 +667,7 @@ pub async fn stop(
                 client_request_id: r.client_request_id,
                 nonce,
                 expires_at_ms: expires,
+                expires_in_ms: 0,
                 human_signature: r.human_signature,
                 instance_id: None,
                 device_public_key: None,
@@ -616,16 +691,18 @@ pub async fn stop(
                 if row.get::<Uuid, _>("pane_id") != id || (row.get::<Uuid, _>("client_request_id") == r.client_request_id && row.get::<Option<Value>, _>("signature") != proof) {
                     return Err(conflict().into());
                 }
-                return Ok(receipt(row.get("nonce"), row.get("expires")));
+                return Ok(receipt(row.get("nonce"), row.get("expires"),db_now_ms(c).await?));
             }
             let now = db_now_ms(c).await?;
-            if issued > now || expires <= now {
+            if issued > now + 5_000 || expires <= now {
                 return Err(bad_proof().into());
             }
+            // Clock tolerance must never extend either the signed expiry or the server budget.
+            let expires = expires.min(now+30_000);
             if run.state == "stopping" {
                 let pending = sqlx::query(
                     "UPDATE pane_stop SET other_request_ids=array_append(other_request_ids,$3)
-                     WHERE workspace_id=$1 AND pane_id=$2 AND outcome IS NULL AND expires_at>clock_timestamp()
+                     WHERE workspace_id=$1 AND pane_id=$2 AND outcome IS NULL AND expires_at>clock_timestamp() AND cardinality(other_request_ids)<64
                      RETURNING nonce,floor(extract(epoch FROM expires_at)*1000)::bigint AS expires",
                 )
                 .bind(ws)
@@ -634,7 +711,7 @@ pub async fn stop(
                 .fetch_optional(&mut *c)
                 .await?
                 .ok_or_else(conflict)?;
-                return Ok(receipt(pending.get("nonce"), pending.get("expires")));
+                return Ok(receipt(pending.get("nonce"), pending.get("expires"),db_now_ms(c).await?));
             }
             if run.state != "running" {
                 return Err(conflict().into());
@@ -659,13 +736,13 @@ pub async fn stop(
             .bind(nonce)
             .bind(r.client_request_id)
             .bind(proof)
-            .bind(issued)
+            .bind(issued.min(now))
             .bind(expires)
             .fetch_optional(&mut *c)
             .await?
             .ok_or_else(conflict)?;
-            transition(c, me, &run, "stopping").await?;
-            Ok(receipt(nonce, expires))
+            transition(c, me, &run, "stopping",run.activity.as_deref()).await?;
+            Ok(receipt(nonce, expires,db_now_ms(c).await?))
         })
     })
     .await
@@ -699,9 +776,9 @@ pub async fn pending(
                 .bind(host)
                 .fetch_all(&mut *c)
                 .await?;
-            let mut stops = Vec::new();
+            let mut verified = Vec::new();
             for row in rows {
-                let proof = row
+                let proof: Option<StopProof> = row
                     .get::<Option<Value>, _>("signature")
                     .map(serde_json::from_value)
                     .transpose()
@@ -715,17 +792,26 @@ pub async fn pending(
                     generation: row.get("generation"),
                     client_request_id: row.get("client_request_id"),
                     nonce: row.get("nonce"),
-                    expires_at_ms: row.get("expires"),
+                    expires_at_ms: proof
+                        .as_ref()
+                        .map_or_else(|| row.get("expires"), |p| p.expires_at_ms),
+                    expires_in_ms: 0,
                     human_signature: proof,
                     instance_id: None,
                     device_public_key: None,
                 };
                 if verify_proof(c, &mut cmd, instance.as_deref()).await? {
-                    stops.push(cmd);
+                    verified.push((cmd, row.get::<i64, _>("expires")));
                 }
             }
             let now = db_now_ms(c).await?;
-            stops.retain(|cmd| cmd.expires_at_ms > now);
+            let stops: Vec<_> = verified
+                .into_iter()
+                .filter_map(|(mut cmd, deadline)| {
+                    cmd.expires_in_ms = deadline.min(cmd.expires_at_ms) - now;
+                    (1..=30_000).contains(&cmd.expires_in_ms).then_some(cmd)
+                })
+                .collect();
             Ok(json!({"stops":stops}))
         })
     })
@@ -773,7 +859,7 @@ pub async fn ack(
                     .bind(next)
                     .execute(&mut *c)
                     .await?;
-                transition(c, me, &run, next).await?;
+                transition(c, me, &run, next,run.activity.as_deref()).await?;
             }
             Ok(json!({"ok":true}))
         })
@@ -788,39 +874,49 @@ pub async fn report(
     body: Body<StateReport>,
 ) -> Reply {
     let (me, s) = signer(ws, host, signed)?;
-    let observed = s.signature.sent_at_ms;
     let Json(r) = body.map_err(|_| invalid())?;
+    if r.state != ReportState::Running && r.activity.is_some() {
+        return Err(invalid());
+    }
     me.run(&state, Some(s), true, move |c| {
         Box::pin(async move {
+            // The app may lose the reply while it moves a live process. A closed
+            // registration is immutable and only the original host can retry.
+            if r.state == ReportState::Withdrawn {
+                let withdrawn: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM project_pane WHERE workspace_id=$1 AND id=$2
+                     AND owner_id=$3 AND host_id=$4 AND generation=$5 AND withdrawn_at IS NOT NULL)",
+                ).bind(ws).bind(id).bind(me.member).bind(host).bind(r.generation)
+                .fetch_one(&mut *c).await?;
+                if withdrawn {
+                    return Ok(json!({"ok":true}));
+                }
+            }
             let run = me.locked_run(c, id, Some(host), r.generation).await?;
             match (run.state.as_str(), r.state) {
-                ("ended", Observation::Running) => return Err(conflict().into()),
-                ("ended", Observation::Ended) | ("running", Observation::Running) => {}
-                ("stopping", Observation::Running) => {
-                    // An ordinary heartbeat cannot cancel an in-flight stop. Only a fresh
-                    // observation of this run after expiry can take it out of checking.
-                    let expired = sqlx::query(
-                        "UPDATE pane_stop SET outcome='expired' WHERE workspace_id=$1 AND pane_id=$2
-                    AND outcome IS NULL AND expires_at<=clock_timestamp() AND expires_at<=to_timestamp($3::bigint/1000.0)",
-                    )
-                    .bind(ws)
-                    .bind(id)
-                    .bind(observed)
-                    .execute(&mut *c)
-                    .await?;
-                    if expired.rows_affected() == 1 {
-                        transition(c, me, &run, "running").await?;
+                ("ended", ReportState::Ended) => {}
+                ("ended", _) => return Err(conflict().into()),
+                (_, ReportState::Running) => {
+                    // Only the database clock decides whether a signed live report
+                    // may reconcile a stop. Never cancel a command still in flight.
+                    let mut next = "running";
+                    if run.state == "stopping" {
+                        let expired = sqlx::query(
+                            "UPDATE pane_stop SET outcome='expired' WHERE workspace_id=$1 AND pane_id=$2
+                             AND outcome IS NULL AND expires_at<=clock_timestamp()",
+                        ).bind(ws).bind(id).execute(&mut *c).await?;
+                        if expired.rows_affected()==0 {
+                            next = "stopping";
+                        }
                     }
+                    transition(c, me, &run, next, r.activity.map(wire::Activity::as_str)).await?;
                 }
-                (_, Observation::Ended) => {
-                    sqlx::query("UPDATE pane_stop SET outcome='ended' WHERE workspace_id=$1 AND pane_id=$2 AND outcome IS NULL")
-                        .bind(ws)
-                        .bind(id)
-                        .execute(&mut *c)
-                        .await?;
-                    transition(c, me, &run, "ended").await?;
+                (_, state) => {
+                    let next = if state == ReportState::Ended { "ended" } else { "withdrawn" };
+                    sqlx::query("UPDATE pane_stop SET outcome=$3 WHERE workspace_id=$1 AND pane_id=$2 AND outcome IS NULL")
+                        .bind(ws).bind(id).bind(next).execute(&mut *c).await?;
+                    transition(c, me, &run, next,None).await?;
                 }
-                _ => return Err(conflict().into()),
             }
             Ok(json!({"ok":true}))
         })

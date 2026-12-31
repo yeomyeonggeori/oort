@@ -26273,7 +26273,8 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: The owner already has 100 groups.}
+        '429': {description: Project creation limit reached.}
   /v1/workspaces/{workspaceId}/project-groups/{groupId}:
     patch:
       tags: [project]
@@ -26302,6 +26303,9 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: The group already holds 4096 request ids.}
+        '429': {description: Project edit limit reached.}
+
   /v1/workspaces/{workspaceId}/panes/{paneId}/stop:
     post:
       tags: [project]
@@ -26310,6 +26314,7 @@ paths:
       description: >
         ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
         Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+        Sign using serverTimeMs from the list and elapsed monotonic time. Allow up to five seconds of forward skew. The earlier of signed expiry and 30 seconds from acceptance controls expiresInMs, including on retries.
       security:
         - bearerAuth: []
       parameters:
@@ -26330,7 +26335,8 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: Offline host (pane_offline), expired command, mismatched run or 64 additional request ids already used.}
+        '429': {description: Project edit limit reached.}
   /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes:
     post:
       tags: [project]
@@ -26362,15 +26368,19 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: The owner already has 128 live panes.}
   /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes/{paneId}/state:
     post:
       tags: [project]
       operationId: reportHostPaneState
-      summary: Report actual exit or reconcile a live run after expiry.
+      summary: Report live activity, confirm exit, or withdraw without ending the run.
       description: >
         ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
         The registered member host signs each request with v2 and a fresh request UUID. No query string.
+        Report running periodically and after reconnect. Only running accepts a non-null activity.
+        Omitted activity clears the indicator. Activity signals carry the latest version once per second.
+        Exit and withdrawal clear display values. Send withdrawn before moving, hiding or sharing the pane.
+        A matching withdrawal can be retried. Use a new pane id to register again.
       security:
         - workHostAuth: []
       parameters:
@@ -26387,7 +26397,7 @@ paths:
             schema: {$ref: '#/components/schemas/PaneStateReport'}
       responses:
         '200':
-          description: Report actual exit or reconcile a live run after expiry.
+          description: Report live activity, confirm exit, or withdraw without ending the run.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PaneAccepted'}
@@ -26395,7 +26405,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+        '409': {description: Mismatched or closed run.}
   /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/pending-pane-stops:
     get:
       tags: [project]
@@ -48564,7 +48574,7 @@ components:
     ProjectPane:
       type: object
       additionalProperties: false
-      required: [id, hostId, projectId, generation, tool, label, hostAlias, version, state, startedAtMs]
+      required: [id, hostId, projectId, generation, tool, label, hostAlias, version, state, activity, startedAtMs]
       properties:
         id: {type: string, format: uuid}
         hostId: {type: string, format: uuid}
@@ -48575,14 +48585,22 @@ components:
         hostAlias: {type: string, minLength: 1, maxLength: 40}
         version: {type: integer, format: int64}
         state: {type: string, enum: [running, stopping, checking]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
         startedAtMs: {type: integer, format: int64}
 
     PaneList:
       type: object
       additionalProperties: false
-      required: [panes]
+      required: [panes, serverTimeMs]
       properties:
+        serverTimeMs: {type: integer, format: int64, description: Server clock sample for signing a stop.}
         panes: {type: array, items: {$ref: '#/components/schemas/ProjectPane'}}
+
+    PaneActivity:
+      type: string
+      nullable: true
+      enum: [working, needs_input, done, failed, null]
+      description: Current tool activity only. A completed turn does not end a terminal.
 
     PaneStateReport:
       type: object
@@ -48590,7 +48608,8 @@ components:
       required: [generation, state]
       properties:
         generation: {type: string, format: uuid}
-        state: {type: string, enum: [running, ended]}
+        state: {type: string, enum: [running, ended, withdrawn]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
 
     PaneStopAck:
       type: object
@@ -48604,10 +48623,11 @@ components:
     PaneStopReceipt:
       type: object
       additionalProperties: false
-      required: [nonce, expiresAtMs]
+      required: [nonce, expiresAtMs, expiresInMs]
       properties:
         nonce: {type: string, format: uuid}
         expiresAtMs: {type: integer, format: int64}
+        expiresInMs: {type: integer, format: int64, minimum: 0, maximum: 30000}
 
     PaneStopProof:
       type: object
@@ -48632,7 +48652,7 @@ components:
     PendingPaneStop:
       type: object
       additionalProperties: false
-      required: [workspaceId, projectId, ownerId, hostId, paneId, nonce, expiresAtMs, generation, clientRequestId]
+      required: [workspaceId, projectId, ownerId, hostId, paneId, nonce, expiresAtMs, expiresInMs, generation, clientRequestId]
       properties:
         workspaceId: {type: string, format: uuid}
         projectId: {type: string, format: uuid, nullable: true}
@@ -48640,7 +48660,8 @@ components:
         hostId: {type: string, format: uuid}
         paneId: {type: string, format: uuid}
         nonce: {type: string, format: uuid}
-        expiresAtMs: {type: integer, format: int64}
+        expiresAtMs: {type: integer, format: int64, description: Signed expiry when a human signature is present.}
+        expiresInMs: {type: integer, format: int64, minimum: 1, maximum: 30000, description: Server time remaining before the effective deadline.}
         generation: {type: string, format: uuid}
         clientRequestId: {type: string, format: uuid}
         humanSignature: {$ref: '#/components/schemas/PaneStopProof'}
