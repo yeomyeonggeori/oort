@@ -1,6 +1,7 @@
 # ADR-0162: 외부 호스팅 에이전트 수용 — Agent Port와 pairing lifecycle
 
 - Status: **Accepted** (2026-08-12 · 성재가 제품 방향과 D1~D8의 벤더 중립 기술 경계를 승인)
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 바깥 비서가 일감을 받거나 시작할 때와 대화를 읽을 때 허락을 다시 봐요.
 - 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — D16·PX3~5의 호출자와 앱 요청자를 구별하고, 증보 24의 최근 대화와 대화 읽기에서 앱 답을 빼요.
 - 증보 안내(2026-12-03, **Accepted**, #6180): 맨 아래 증보와 [ADR-0229 권한 표](0229-who-can-do-what.md)를 함께 읽는다.
 - 증보: **증보 1 — OAuth lifecycle (2026-08-15, HAP-E7 #1368) · Accepted (성재 승인 2026-08-15).** Accept는 D4/D6의 OAuth 경계를 승인한 것이지 flag 개방이 아니다 — 구현은 여전히 feature flag로 완전히 닫혀 있고(metadata 미광고·모든 route 404) static bearer 경로는 byte 동일하며, flag를 여는 것은 #1369 랜딩과 runtime proof 폐곡선 뒤의 별도 운영 결정이다.

@@ -1,6 +1,7 @@
 # ADR-0239: 폰 첫 화면의 마지막 글과 내 에이전트
 
 - Status: **Accepted** (2026-12-23, owner가 폰 첫 화면 「나」(한 줄기)와 부르기 「탭 한 칸」을 골랐어요. 이슈 `#8126` · `#8125`). 공개 API · DB 계약 · 보안 경계가 걸린 결정이에요(ADR-0100). 독립 설계(보안) 검수는 같은 날 **PASS**(Blocker 0 · High 0)이고, Medium 2와 Low 6을 이 판에 문장으로 반영했어요. 코드는 보안 검수를 따로 받아요. **증보 1**(2026-12-24, Accepted): 폰 홈의 두 칸과 하단 줄. **증보 2**(2026-12-28, Accepted): 칸 이름 「멤버」 · 1:1이 없는 에이전트도 한 줄 · 하단 줄의 차례. **증보 3**(2026-12-29, Accepted): 말풍선 줄을 걷고 두 줄 목록(A)으로 통일.
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 인박스의 「처리할 일」 맨 위에 허락 카드 한 장을 두고 수에 넣어요.
 - Date: 2026-12-23
 - 관계: [ADR-0177](0177-sidebar-sections-member-owned.md)(D8 · D9 · D17, 별표) · [ADR-0216](0216-oort-cli-terminal-access.md)(L3 · L4) · [ADR-0221](0221-group-dm.md)(D8 · D9) · [ADR-0219](0219-workspace-guests.md) · [ADR-0204](0204-phone-notifications-v2.md) 증보 5 · [ADR-0200](0200-honest-agent-run-state-and-liveness.md)
 - 코드 기준 `[V]`: `track/engine` `32d0bf596`. **[추정]**은 이 문서가 정한 처음 값이에요.
