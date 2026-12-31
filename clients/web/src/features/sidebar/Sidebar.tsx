@@ -83,6 +83,7 @@ import { LoadFailureLine, LoadFailureNote } from "@/features/common/LoadFailureB
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { UpdateButton } from "@/features/updates/LazyUpdateButton";
+import { ProjectSection } from "@/features/projects/ProjectSection";
 import { SidebarRow, SidebarSection } from "./SidebarRow";
 import { sidebarRowLabel } from "./sidebarRowLabel";
 import { SidebarRowContextMenu } from "./SidebarRowContextMenu";
@@ -1271,6 +1272,7 @@ export function Sidebar({
                 </SidebarSection>
               )}
 
+              <ProjectSection />
               <SidebarSection
                 title={formatMessage(baseChannelSection.titleKey)}
                 sectionId={baseChannelSection.id}

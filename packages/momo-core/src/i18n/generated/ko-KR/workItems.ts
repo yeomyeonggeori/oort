@@ -1974,6 +1974,154 @@ export const catalog: MessageCatalog = {
       "value": "GitHub 기준"
     }
   ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "프로젝트 또는 묶음 만들기"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "모든 기기"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "끝났는지 확인하고 있어요"
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "묶음 고치기"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "터미널을 켜 둔 컴퓨터에서 하던 일이 멈춰요."
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "프로젝트가 없어요."
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "실패"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "묶음 이름"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "목록을 불러오지 못했어요."
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "응답 필요"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "새 묶음"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "켜 둔 것이 없어요."
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "켜 둔 것"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "개인"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "이 터미널을 끌까요?"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "다시 연결"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "켜 둠"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "끄기"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "끄지 못했어요. 상태를 다시 확인해 주세요."
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "끄는 중"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "터미널"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "에서 열려 있어요."
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "작업 중"
+    }
+  ],
   "workItems.participants.addTitle": [
     {
       "type": 0,

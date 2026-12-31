@@ -1,27 +1,14 @@
 // ADR-0250. Only the native session number crosses into the registry.
 // The dock id is a reusable layout slot. It is never a remote stop target.
 import { useSyncExternalStore } from "react";
+import type { RunningPane } from "@momo/core/features/projects/panes";
 import { fetchSigningContext, listDeviceKeys } from "@momo/core/features/auth/deviceKeys";
 import { currentAccountClaim, getAccessToken, getAuthExpired, getPersistedSession, subscribeSession } from "@/lib/session";
 import { invoke, isMacDesktop, listenForPaneCheck } from "@/lib/tauri";
 import type { LocalSessions } from "./localSessions";
 import type { PaneShare } from "./share/paneShare";
 
-export type PaneTool = "claude_code" | "codex" | "shell";
-export type PaneActivity = "working" | "needs_input" | "done" | "failed" | null;
-export interface RunningPane {
-  id: string;
-  generation: string;
-  tool: PaneTool;
-  label: string;
-  projectId: string | null;
-  hostId: string | null;
-  hostAlias: string;
-  here: boolean;
-  state: "running" | "stopping" | "checking";
-  activity: PaneActivity;
-  startedAtMs: number;
-}
+export type { PaneTool, PaneActivity, RunningPane } from "@momo/core/features/projects/panes";
 
 type NativePane = RunningPane & { session: number };
 const empty: readonly RunningPane[] = [];

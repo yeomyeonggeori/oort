@@ -1503,6 +1503,158 @@ export const catalog: MessageCatalog = {
       "value": "Según GitHub"
     }
   ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "Crear un proyecto o grupo"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "Todos los dispositivos"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando si se detuvo la terminal"
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "Editar grupo"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "El trabajo en esta terminal se detendrá en la computadora donde se está ejecutando."
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "Todavía no hay proyectos."
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "Falló"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "Nombre del grupo"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la lista."
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "Se necesita una respuesta"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "Nuevo grupo"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "No hay terminales abiertas."
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "Sin conexión"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "Terminales abiertas"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "Personal"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "¿Detener esta terminal?"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "Volver a conectar"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "En ejecución"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "Detener"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "No se pudo detener la terminal. Vuelve a revisar su estado."
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "Deteniendo"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 0,
+      "value": "Está abierta en "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "Trabajando"
+    }
+  ],
   "workItems.participants.addTitle": [
     {
       "type": 0,

@@ -1,0 +1,70 @@
+/* The front mark stays legible when two more tools are stacked behind it. */
+.pane-tool {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 17px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--avatar-edge);
+}
+.pane-tool[data-size="large"] { inline-size: var(--spacing-8); block-size: 28px; border-radius: var(--radius-md); }
+.pane-tool[data-size="child"] { inline-size: 17px; block-size: 15px; }
+.pane-tool[data-tool="claude_code"] { background: var(--signal-soft); }
+/* 셸은 두 테마에서 어두운 창으로 선다. */
+.pane-tool[data-tool="shell"] { color-scheme: dark; color: var(--term-ansi-green); background: var(--term-bg); }
+.pane-tool .attach-mark {
+  display: grid;
+  place-items: center;
+  font-size: var(--text-meta);
+  line-height: 1;
+  font-weight: 700;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.pane-tool > svg, .pane-tool .attach-mark img { inline-size: 72%; block-size: 80%; }
+.pane-tool[data-count="2"]::before,
+.pane-tool[data-count="3"]::before,
+.pane-tool[data-count="3"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 12%;
+  inset-block-start: -3px;
+  block-size: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-muted);
+}
+.pane-tool[data-count="3"]::after { inset-inline: 24%; inset-block-start: -6px; }
+.pane-link {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--spacing-8);
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-label);
+  font-weight: 500;
+  color: var(--ink);
+}
+.pane-link[data-child] { min-block-size: 29px; font-size: var(--text-code); }
+.pane-link[aria-current] { background: var(--surface); box-shadow: var(--elevation-rest), inset 0 0 0 1px var(--selected-edge); }
+.pane-link[data-offline] { color: var(--ink-muted); }
+.pane-link > [role="status"] { max-inline-size: 55%; overflow-wrap: anywhere; }
+.work-home.pane-contents { max-inline-size: 720px; gap: 14px; }
+.pane-contents .pane-link {
+  min-block-size: 48px;
+  padding: var(--spacing-2) var(--spacing-4);
+  gap: var(--spacing-3);
+  font-size: var(--text-body);
+  border-radius: 0;
+}
+.pane-contents li .pane-link { min-block-size: 56px; }
+.pane-contents li + li { border-block-start: 1px solid var(--hairline); }
+@media (width < 600px) {
+  .pane-link, .pane-link[data-child] { min-block-size: var(--tap-target); }
+}
