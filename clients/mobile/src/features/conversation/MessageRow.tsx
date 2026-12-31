@@ -4507,6 +4507,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
             nowMs={nowMs}
             end={sideMine ? mineMax : undefined}
             quiet={requestQuiet}
+            chipped={requestChip?.runIds.includes((requestRun ?? runStatus?.[0])?.id ?? '')}
           />
         ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가

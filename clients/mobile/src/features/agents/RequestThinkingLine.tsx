@@ -120,6 +120,7 @@ export function RequestThinkingLine({
   nowMs,
   end,
   quiet,
+  chipped = false,
 }: {
   progress?: AgentRunProgress;
   directory: Directory;
@@ -128,6 +129,8 @@ export function RequestThinkingLine({
   end?: number;
   /** 맨 아래 줄이 이 일을 말하는 동안(#8126) 이 줄은 말하지 않는다. `folded`면 칸까지 접고, `held`면 빈 칸만 선다(`workBelow.ts`). */
   quiet?: RequestQuiet;
+  /** 글 옆의 칩이 이 일의 끝을 이미 말한다(#8092). 같은 낱말을 아래에 한 번 더 세우지 않는다. */
+  chipped?: boolean;
 }): React.JSX.Element {
   const {fontScale} = useWindowDimensions();
   const formatMessage = useFormatMessage();
@@ -152,6 +155,7 @@ export function RequestThinkingLine({
         end={end !== undefined}
         hushed={quiet !== undefined}
         heard={heard.current}
+        chipped={chipped}
       />
     ) : null;
   // 일하는 동안 서 있던 칸은 한 일 없이 끝나도 접지 않는다: 접으면 답이 선 뒤에 글이 한 번 더 움직인다. 이미 접힌 칸과 끝난 뒤에 연 글은 비우지 않는다.
@@ -251,6 +255,7 @@ function ThinkingBody({
   end,
   hushed,
   heard,
+  chipped,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
@@ -261,6 +266,8 @@ function ThinkingBody({
   hushed: boolean;
   /** 이 줄이 비켜 있는 동안 이미 들린 국면. */
   heard: string | null;
+  /** 글 옆의 칩이 끝을 말하고 있다. */
+  chipped: boolean;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -322,8 +329,7 @@ function ThinkingBody({
   const lastStage = rows.filter(row => row.kind === 'stage').at(-1);
   const isDone = state === 'done';
   if (hushed || (finished && isDone && !chip)) return null;
-  // 실패와 시간 초과는 글 옆의 칩이 이미 말한다. 같은 낱말을 아래에 한 번 더 세우지 않는다(#8092).
-  if (finished && !chip) return progress.phase === 'failed' || progress.phase === 'timed_out' ? null : <Text style={styles.meta}>{phaseWord}</Text>;
+  if (finished && !chip) return chipped ? null : <Text style={styles.meta}>{phaseWord}</Text>;
   return (
     <View>
       <LiftedPressable ref={anchor}

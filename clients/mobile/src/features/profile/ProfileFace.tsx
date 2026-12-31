@@ -1,6 +1,5 @@
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {StyleProp, ViewStyle} from 'react-native';
-import {StyleSheet} from 'react-native';
 
 import {radius} from '../../design/tokens';
 
@@ -36,9 +35,8 @@ export function faceSquareRingRadius(size: number): number {
  * 남긴다 — 얼굴의 크기와 자리가 그대로다.
  */
 export function useFaceRing(): StyleProp<ViewStyle> {
-  return styles.bare;
+  return BARE;
 }
 
-const styles = StyleSheet.create({
-  bare: {borderRadius: radius.pill, borderWidth: FACE_RING_WIDTH, borderColor: 'transparent'},
-});
+/** 색이 없는 한 벌이라 팔레트를 받지 않는다. */
+const BARE = {borderRadius: radius.pill, borderWidth: FACE_RING_WIDTH, borderColor: 'transparent'} as const;
