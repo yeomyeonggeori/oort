@@ -46,8 +46,8 @@ declare global {
         reasons: readonly string[];
         afterMarkerCount: number;
         afterFrameCount: number;
-        orientationBaked: boolean;
-        afterRaw: { width: number; height: number };
+        orientationCorrect: boolean;
+        afterDisplay: { width: number; height: number };
       };
       inspectBytes: (bytes: number[]) => {
         count: number;
@@ -58,7 +58,7 @@ declare global {
         frameCount: number;
         exifOrientation: number | null;
       };
-      benchmark12MpJpeg: (metadataPrefix: number[], trailing: number[]) => Promise<{
+      benchmarkJpeg: (metadataPrefix: number[], trailing: number[], large?: boolean) => Promise<{
         ok: boolean;
         beforeBytesLength: number;
         afterBytesLength: number;
@@ -187,8 +187,8 @@ window.__imageSanitizeGate = {
       reasons: res.reasons,
       afterMarkerCount: res.afterMarkerCount,
       afterFrameCount: res.afterFrameCount,
-      orientationBaked: res.orientationBaked,
-      afterRaw: res.afterRaw,
+      orientationCorrect: res.orientationBaked || res.orientationPreserved,
+      afterDisplay: res.afterDisplay,
     };
   },
 
@@ -207,10 +207,10 @@ window.__imageSanitizeGate = {
     };
   },
 
-  async benchmark12MpJpeg(metadataSegments, trailing) {
+  async benchmarkJpeg(metadataSegments, trailing, large = false) {
     const canvas = document.createElement("canvas");
-    canvas.width = 4000;
-    canvas.height = 3000;
+    canvas.width = large ? 6000 : 4000;
+    canvas.height = large ? 4000 : 3000;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2d context unavailable");
     // Draw a realistic multi-megabyte 12MP photo texture using a tiled noisy pattern
@@ -232,11 +232,12 @@ window.__imageSanitizeGate = {
     const pattern = ctx.createPattern(tile, "repeat");
     if (pattern) {
       ctx.fillStyle = pattern;
-      ctx.fillRect(0, 0, 4000, 3000);
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob null"))), "image/jpeg", 0.78);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob null"))), "image/jpeg", large ? 1 : 0.78);
     });
+    canvas.width = canvas.height = 0;
     const clean = new Uint8Array(await blob.arrayBuffer());
     const out = new Uint8Array(2 + metadataSegments.length + (clean.length - 2) + trailing.length);
     out.set(clean.subarray(0, 2), 0);

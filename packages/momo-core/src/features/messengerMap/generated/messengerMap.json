@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "5453e9b5239ef92de6d7338ca4a4e289f43966cb36882fac06ae617392dea6fc",
+  "revision": "a4aa63f1c7b2b492439086f63a29ae43de437b39157c67e20d5ac7c5a8d13415",
   "categories": [
     "commands",
     "settings",
@@ -62,7 +62,7 @@
     }
   ],
   "toc": {
-    "revision": "5453e9b5239ef92de6d7338ca4a4e289f43966cb36882fac06ae617392dea6fc",
+    "revision": "a4aa63f1c7b2b492439086f63a29ae43de437b39157c67e20d5ac7c5a8d13415",
     "categories": [
       {
         "category": "commands",
@@ -77,12 +77,12 @@
       {
         "category": "screens",
         "entryPoint": "screens",
-        "count": 36
+        "count": 37
       }
     ]
   },
   "index": {
-    "revision": "5453e9b5239ef92de6d7338ca4a4e289f43966cb36882fac06ae617392dea6fc",
+    "revision": "a4aa63f1c7b2b492439086f63a29ae43de437b39157c67e20d5ac7c5a8d13415",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1438,6 +1438,22 @@
           "screens",
           "workstreams",
           "작업 흐름"
+        ]
+      },
+      {
+        "path": "screens/settings/aiConsent",
+        "category": "screens",
+        "title": "AI와 내 글",
+        "summary": "이 워크스페이스에서 보여요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=aiConsent",
+          "AI와 내 글",
+          "aiConsent",
+          "screens",
+          "workspace-member",
+          "개인"
         ]
       },
       {
@@ -4551,6 +4567,40 @@
       }
     },
     {
+      "path": "screens/settings/aiConsent",
+      "category": "screens",
+      "id": "aiConsent",
+      "title": "AI와 내 글",
+      "summary": "이 워크스페이스에서 보여요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "symbol": "SETTINGS_SECTIONS:aiConsent"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/teamAi.json",
+          "symbol": "teamAi.consent.title"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=aiConsent",
+        "group": "개인",
+        "scope": "workspace-member",
+        "scopeLabel": "이 워크스페이스에서 보여요",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
       "path": "screens/settings/aiHub",
       "category": "screens",
       "id": "aiHub",
@@ -6068,6 +6118,13 @@
     }
   ],
   "unresolvedSources": [
+    {
+      "id": "settings.section.aiConsent",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/aiConsent",
+      "relatedPath": "screens/settings/aiConsent"
+    },
     {
       "id": "settings.section.code",
       "category": "settings",

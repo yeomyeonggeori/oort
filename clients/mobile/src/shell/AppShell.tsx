@@ -1,3 +1,4 @@
+import {ConsentProvider} from '../features/aiConsent/ConsentProvider';
 import {ExpressionProvider} from '../features/expressions/ExpressionProvider';
 import {BAND} from '../features/huddle/HuddleBand';
 import {
@@ -479,6 +480,11 @@ export function Shell({
     setSettingsEntry(undefined);
     dispatch({type: 'openSettings'});
   }, []);
+  const openConsent = useCallback(() => {
+    setSettingsEntry('aiConsent');
+    dispatch({type: 'openSettingsFromConversation'});
+    setSettingsVisit(visit => visit + 1);
+  }, []);
   // 인박스 알림 줄 → 「팀 기억 허용」 모달 페이지(#7411).
   const [fromAgentAsk, setFromAgentAsk] = useState(false);
   const onOpenTeamMemoryGrants = useCallback((fromAsk = false) => {
@@ -758,6 +764,8 @@ export function Shell({
   const bandClearance = huddleBandClearance(bandShown, bandHeight);
 
   return (
+    <ConsentProvider key={sessionScopeKey} workspaceId={workspaceId} id={member.id}
+      role={memberFor(directoryQuery.directory, member.id)?.role} openSettings={openConsent}>
     <MainAgentContext.Provider value={chosen}>
     <TopBandInsetProvider
       activeSurface={activeSurface}
@@ -1380,6 +1388,7 @@ export function Shell({
     </Canvas>
     </TopBandInsetProvider>
     </MainAgentContext.Provider>
+    </ConsentProvider>
   );
 }
 

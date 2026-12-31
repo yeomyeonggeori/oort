@@ -1,3 +1,4 @@
+import type {EditorDraft} from '../aiConsent/consentLine';
 import {projectNewsFor} from '@momo/core/features/projects/newsApi';
 import {type ProjectNews} from '@momo/core/features/projects/news';
 import {useExpressionStore} from '../expressions/ExpressionProvider';
@@ -58,10 +59,7 @@ import {
   isSendingRow,
   type SendFailureKind,
 } from '@momo/core/features/connection/sendFailure';
-import {
-  bundleCarriesOptions,
-  planSendBundle,
-} from '@momo/core/features/expressions/sendBundle';
+import {buildPendingRows} from './buildPendingRows';
 import type {Expression} from '@momo/core/features/expressions/types';
 import {forgetFailedSend, readStoredSends} from './failedSends';
 import {ingestReactionChange} from './reactionChipMotion';
@@ -212,6 +210,8 @@ export interface ThreadRepliesLoad {
  * 바이트 단위로 같은 요청이어야 한다.
  */
 export interface TimelineSendFlags {
+  editorDraft?: EditorDraft;
+  preparedRows?: readonly PendingMessage[];
   /** 입력칸의 ✕로 이 메시지의 링크 미리보기를 끄고 보낸다(ADR-0170 증보 2026-11-01). */
   suppressUnfurl?: boolean;
   /**
@@ -753,57 +753,11 @@ export function useTimeline(
       ) {
         return;
       }
-      // 이모티콘과 글을 한 번에(#5452): 표현 메시지 → 글 메시지. 표현이 없으면 메시지 하나이고 아래 행은 예전과 한 글자도 다르지 않다.
-      const bundle =
-        expression === null
-          ? null
-          : planSendBundle({
-              expression,
-              text: body,
-              hasAttachments: (attachments?.length ?? 0) > 0,
-              newId: () => crypto.randomUUID(),
-            });
-      if (bundle !== null && !bundle.ok) return;
-      // 인용·첨부·링크 미리보기 끄기는 마지막 메시지(글)가 나른다. 표현 메시지는 `:이름:` 하나뿐이다(코어 `bundleCarriesOptions`).
-      const makeRow = (
-        clientMsgId: string,
-        rowBody: string,
-        carries: boolean,
-        after?: string,
-      ): PendingMessage => ({
-        // `crypto.randomUUID()` — React Native has no `crypto` global at all, so
-        // this call lands on the polyfill installed by `src/boot/polyfills.ts`
-        // (RFC 4122 v4 over the platform CSPRNG). Without that import first,
-        // every send would throw `ReferenceError` here.
-        clientMsgId,
-        channelId: channel,
-        authorMemberId,
-        body: rowBody,
-        // Local clock. The timers compare it with this device's `Date.now()`;
-        // grouping and the label add the server offset (#5624, `echoAtMs`).
-        // Ordering still waits for seq.
-        createdAtMs: Date.now(),
-        sinceSeq: newestSeqRef.current,
-        status: 'sending',
-        ...(rootId === undefined ? {} : {rootId}),
-        ...(carries && replyToId !== undefined ? {replyToId} : {}),
-        ...(carries && attachments !== undefined && attachments.length > 0
-          ? {attachments}
-          : {}),
-        ...(carries && flags?.suppressUnfurl === true ? {suppressUnfurl: true} : {}),
-        ...(after === undefined ? {} : {after}),
-      });
-      const rows =
-        bundle === null
-          ? [makeRow(reuseClientMsgId ?? crypto.randomUUID(), body, true)]
-          : bundle.messages.map((message, index) =>
-              makeRow(
-                message.clientMsgId,
-                message.body,
-                bundleCarriesOptions(bundle.messages, index),
-                message.after,
-              ),
-            );
+      const sinceSeq = newestSeqRef.current;
+      const rows = flags?.preparedRows
+        ? flags.preparedRows.map(row => ({...row, channelId: channel, sinceSeq, createdAtMs: Date.now()}))
+        : buildPendingRows({channel, authorMemberId, sinceSeq, rootId, replyToId, reuseClientMsgId, body, attachments, flags});
+      if (!rows.length) return;
       // 목록에 먼저 세운다: 줄의 사건(단계 · 거절 실패)은 넘기는 그 자리에서 온다.
       if (rootId === undefined) {
         setWindowState(null);
@@ -812,7 +766,7 @@ export function useTimeline(
       updatePending(list => rows.reduce(addPending, list));
       armFailureFeedback(rows[0]);
       // 묶음의 뒤 메시지는 앞 메시지가 확정되기 전에는 나가지 않는다(줄이 코어 `bundleMayPost` 로 지킨다).
-      for (const row of rows) sendLineSend(workspaceId, row);
+      for (const row of rows) sendLineSend(workspaceId, row, flags?.editorDraft);
     },
     [workspaceId, channelId, authorMemberId, updatePending, armFailureFeedback],
   );

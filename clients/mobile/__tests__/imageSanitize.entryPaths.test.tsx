@@ -323,7 +323,7 @@ describe('폰 사진 입력 길 4종 + 「파일」 길 + 깨진 사진 차단 (
     expect(evaluateSanitizeResult(before, downloaded).passed).toBe(true);
   });
 
-  it('「파일」 길(pickDocument)로 보낸 사진은 바이트가 원본 그대로 올라간다', async () => {
+  it('「파일」 길(pickDocument)로 보낸 사진도 위치를 지우고 올라간다', async () => {
     const before = loadFixture('photo-gps-meta.jpg');
     expect(inspectImageMarkers(before).count).toBeGreaterThan(0);
     const docUri = 'file:///docs/original-photo.jpg';
@@ -346,7 +346,19 @@ describe('폰 사진 입력 길 4종 + 「파일」 길 + 깨진 사진 차단 (
     if (picked.kind !== 'picked') return;
 
     const {downloaded} = await uploadPickedAndDownload(picked.files[0]!);
-    expect(Buffer.from(downloaded).equals(Buffer.from(before))).toBe(true);
+    expect(inspectImageMarkers(downloaded).count).toBe(0);
+  });
+
+  it('공유 입력에 확장자와 MIME이 없어도 받은 바이트의 방향만 남긴다', async () => {
+    const before = loadFixture('portrait-orientation-6.jpg');
+    const uri = 'file:///cache/shared';
+    new File(uri).write(before);
+    const {downloaded} = await uploadPickedAndDownload({
+      uri, name: 'shared', mime: 'application/octet-stream',
+      sizeBytes: before.length, sizeKnown: true, uploadSource: 'share',
+    });
+    expect(inspectImageMarkers(downloaded).count).toBe(0);
+    expect(parseImageBinaryInfo(downloaded).exifOrientation).toBe(6);
   });
 
   it('세로 사진(portrait-orientation-6.jpg)은 받은 쪽 세로 크기(16×24)와 선언 가로·세로가 같다', async () => {

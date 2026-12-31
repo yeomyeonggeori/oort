@@ -33,6 +33,7 @@ type Erased = "subscribes" | "accountData";
 const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased }>> = {
   "web:lib/session.ts": { kind: "session", what: "칸마다의 세션 기록 · 탭의 지금 칸 · 장부(ADR-0227 D2)" },
   "web:lib/rotationLock.ts": { kind: "session", what: "칸마다의 돌리기 임대 열쇠(첫 칸은 앞 판 이름)" },
+  "web:features/aiConsent/ConsentProvider.tsx": { kind: "device", what: "옛 서버에서만 쓰는 이 기기의 허락(서버 · 공간 · 사람별)" },
   "web:lib/serverBase.ts": { kind: "device", what: "이 기기가 고른 서버 주소" },
   "web:features/auth/claimHandoff.ts": { kind: "device", what: "소유자 비밀번호 받기 동안의 탭 임시 값" },
   "web:features/auth/heldInvite.ts": { kind: "device", what: "이 탭이 30분 들고 있는 초대 — 참여 · 로그인 · 로그아웃 · 닫기 때 지움(ADR-0243 D9)" },

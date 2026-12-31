@@ -2,6 +2,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
+import {File} from 'expo-file-system';
 import React from 'react';
 import type {Channel} from '@momo/core/lib/api';
 import {addPickedFiles, attachmentSurfaceKey} from '../src/features/attachments/draftStore';
@@ -163,6 +164,7 @@ it('첫 글 실패 뒤 입력칸과 두 번호를 지키고, 받은 방에는 �
 
 it('첨부만 보내도 방 번호를 받은 뒤에만 올리고 글 재시도에 파일을 다시 쓴다', async () => {
   const transfer = jest.spyOn(upload, 'putAttachmentBytes').mockReturnValue({abort: jest.fn(), done: Promise.resolve({ok: true})});
+  new File('file:///sample.txt').write('글 네');
   const file = {uri: 'file:///sample.txt', name: 'sample.txt', mime: 'text/plain', sizeBytes: 4, sizeKnown: true, uploadSource: 'file' as const};
   const state = world({answer: ({method, path}) => {
     if (method !== 'POST') return;

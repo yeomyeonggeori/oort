@@ -297,7 +297,7 @@ describe('sanitizePickedAttachment — #7344 시험 자료 전수 및 줄이기 
     expect(transcode).not.toHaveBeenCalled();
   });
 
-  it('「파일」 길(uploadSource: file)로 보낸 사진은 바이트를 한 바이트도 바꾸지 않는다', async () => {
+  it('「파일」 길(uploadSource: file)로 보낸 사진도 원본을 보존하고 정리한 사본을 보낸다', async () => {
     const before = loadFixture('photo-gps-meta.jpg');
     const uri = writeInputFile('as-file.jpg', before);
     const picked: PickedAttachmentFile = {
@@ -312,11 +312,42 @@ describe('sanitizePickedAttachment — #7344 시험 자료 전수 및 줄이기 
     const outcome = await sanitizePickedAttachment(picked);
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    expect(outcome.rewritten).toBe(false);
-    expect(outcome.file).toBe(picked);
+    expect(outcome.rewritten).toBe(true);
+    expect(outcome.file.uri).not.toBe(uri);
 
     const after = await new File(outcome.file.uri).bytes();
-    expect(Buffer.from(after).equals(Buffer.from(before))).toBe(true);
+    expect(inspectImageMarkers(after).count).toBe(0);
+    expect(await new File(uri).bytes()).toEqual(before);
+  });
+
+  it.each(['file', 'share'] as const)('%s 경로의 HEIC는 그림을 다시 압축하지 않는다', async source => {
+    const before = loadFixture('photo-gps-meta.heic');
+    const uri = writeInputFile('sample.heic', before);
+    const outcome = await sanitizePickedAttachment({
+      uri, name: 'sample.heic', mime: 'image/heic', sizeBytes: before.length,
+      sizeKnown: true, uploadSource: source,
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const after = await new File(outcome.file.uri).bytes();
+    expect(outcome.file.mime).toBe('image/heic');
+    expect(inspectImageMarkers(after).count).toBe(0);
+    expect(parseImageBinaryInfo(after).valid).toBe(true);
+  });
+
+  it.each([
+    ['application/pdf', '%PDF-1.7'],
+    ['application/zip', 'PK\x03\x04'],
+    ['video/mp4', '\0\0\0\x10ftypmp42\0\0\0\0'],
+  ])('%s 첨부는 같은 파일을 쓴다', async (mime, header) => {
+    const data = new Uint8Array(Buffer.from(header));
+    const uri = writeInputFile('other', data);
+    const picked: PickedAttachmentFile = {
+      uri, name: 'other', mime, sizeBytes: data.length, sizeKnown: true, uploadSource: 'file',
+    };
+    const result = await sanitizePickedAttachment(picked);
+    expect(result.ok && result.file).toBe(picked);
+    expect(await new File(uri).bytes()).toEqual(data);
   });
 
   it('깨진 사진(corrupt.jpg)과 변환 실패는 ok: false 로 거절한다(원본 폴백 없음)', async () => {

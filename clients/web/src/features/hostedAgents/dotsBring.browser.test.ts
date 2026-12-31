@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -222,6 +223,8 @@ async function open(rig: Rig, options: Options): Promise<{ context: BrowserConte
     if (path.endsWith("/channels")) {
       return json(route, { channels: [{ id: GENERAL, workspaceId: WS, kind: "public", name: "general", muted: false, browseListed: true }] });
     }
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) {
       return json(route, {
         members: [

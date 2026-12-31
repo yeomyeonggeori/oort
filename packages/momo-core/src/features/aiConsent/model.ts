@@ -1,5 +1,5 @@
 import type { LocaleService } from "../../i18n/context";
-import type { MembershipRole } from "../../lib/api";
+import type { MembershipRole, Message } from "../../lib/api";
 import { attachDirection, attachRecipient } from "../../lib/koreanParticle";
 import type { ConsentRead, Decision, Recipient } from "./api";
 
@@ -169,4 +169,10 @@ export function replyNotes(locale: LocaleService, omitted?: number | null, first
     lines.push(locale.formatMessage("teamAi.consent.omitted", { count: omitted }));
   }
   return lines.length ? { place: "belowReply" as const, lines } : null;
+}
+
+/** E4 preview, shared with the web fixture. Ignore missing or malformed counts. */
+export function consentReplyNotes(locale: LocaleService, message: Pick<Message, "props">) {
+  const count = message.props?.aiConsentOmittedCount;
+  return replyNotes(locale, typeof count === "number" ? count : undefined, message.props?.firstLocalReply === true);
 }
