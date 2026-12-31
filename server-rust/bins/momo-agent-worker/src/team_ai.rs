@@ -1074,6 +1074,11 @@ impl AgentWorker {
                 messages[0].content =
                     team_ai::with_guide(std::mem::take(&mut messages[0].content), cards);
             }
+            team_ai::add_web_address(
+                &mut messages[0].content,
+                gathered.persona,
+                self.config.self_media_origin.as_deref(),
+            );
             talk.write(&mut messages, &gathered.trigger_text);
             if gathered.may_stay_quiet {
                 messages[1] = ChatMessage::user(team_ai_quiet::told(&messages[1].content));

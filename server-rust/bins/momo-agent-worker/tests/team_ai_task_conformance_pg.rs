@@ -4089,6 +4089,7 @@ async fn t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
     use momo_workspace_actions::cometto_persona::{Persona, SETTINGS_DEFAULT_IDENTITY_KEY};
+    const ORIGIN: &str = "https://team.example:8443";
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
@@ -4115,7 +4116,10 @@ async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
             cont(&["다음"], "N1"),
             say("끝났어요."),
         ]);
-        let w = worker_with(model.clone(), |_| {}).await;
+        let w = worker_with(model.clone(), |config| {
+            config.self_media_origin = Some(ORIGIN.to_string());
+        })
+        .await;
         enqueue(&pool, &t, t.owner_id, "@oort-helper 오래 조사해 줘").await;
         drain(&w).await;
 
@@ -4131,6 +4135,10 @@ async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
             "anti-vacuity: the second call carries the prompt rebuilt after the read"
         );
         for request in &requests {
+            assert_eq!(
+                system_prompt(request).matches(ORIGIN).count(),
+                usize::from(default_identity),
+            );
             assert_eq!(
                 system_prompt(request).matches(&block).count(),
                 usize::from(default_identity),
