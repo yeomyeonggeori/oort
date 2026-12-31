@@ -38,7 +38,7 @@ import {
 import {
   buildRoleLabelsPayload,
   draftFromRoleLabels,
-  errorMessage,
+  errorMessageKey,
   isOperatorDenied,
   isSlugConflict,
   isWorkspaceOperator,
@@ -316,7 +316,7 @@ function WorkspaceAvatarField({
 
   const serverError =
     upload.isError && !isOperatorDenied(upload.error)
-      ? errorMessage(upload.error)
+      ? formatMessage(errorMessageKey(upload.error))
       : null;
   const uploading = upload.isPending;
 
@@ -749,7 +749,7 @@ function WelcomeKickoffEditor({
             bare
             who={
               denied
-                ? errorMessage(save.error)
+                ? formatMessage(errorMessageKey(save.error))
                 : formatMessage("settings.workspace.welcomeOperatorOnly")
             }
             contact={formatMessage(OWNER_CONTACT_KEY)}
@@ -853,7 +853,7 @@ function WelcomeKickoffEditor({
                 role="alert"
                 data-testid="workspace-welcome-save-error"
               >
-                {errorMessage(save.error)}
+                {formatMessage(errorMessageKey(save.error))}
               </p>
             </div>
           )}
@@ -1301,7 +1301,7 @@ export function WorkspaceSection({
         {query.isError && (
           <CardBody>
             <InlineBanner
-              message={errorMessage(query.error)}
+              message={formatMessage(errorMessageKey(query.error))}
               actionLabel={formatMessage("common.action.retry")}
               onAction={() => void query.refetch()}
               separator={false}
@@ -1455,7 +1455,7 @@ export function WorkspaceSection({
             {create.isError && !isSlugConflict(create.error) && (
               <div className="px-4 py-3">
                 <p className="text-meta text-danger" role="alert">
-                  {errorMessage(create.error)}
+                  {formatMessage(errorMessageKey(create.error))}
                 </p>
               </div>
             )}

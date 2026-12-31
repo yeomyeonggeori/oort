@@ -59,5 +59,6 @@
   "chat.dmAgents.speakerNotAvailable": "Impossible de le choisir pour le moment.",
   "chat.dmAgents.speakerUnavailable": "Impossible de modifier cela dans cette conversation pour le moment.",
   "chat.dmAgents.speakerNotFound": "Impossible de modifier cela pour le moment.",
-  "chat.dmAgents.speakerRateLimited": "Trop de demandes. Réessayez dans un instant."
+  "chat.dmAgents.speakerRateLimited": "Trop de demandes. Réessayez dans un instant.",
+  "chat.aiCard.loadFailed": "Impossible de charger la clé API d’équipe. {reason}"
 }

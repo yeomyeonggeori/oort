@@ -38,7 +38,7 @@ import {
   type ChainDraftRow,
   type DraftRowError,
 } from "@momo/core/features/settings/chainModel";
-import { errorMessage, isOperatorDenied, PROVIDER_MODES } from "@momo/core/features/settings/model";
+import { errorMessageKey, isOperatorDenied, PROVIDER_MODES } from "@momo/core/features/settings/model";
 import {
   ConfirmButton,
   Field,
@@ -524,7 +524,7 @@ export function AiLinkChain({
           </p>
         ) : (
           <InlineBanner
-            message={errorMessage(query.error)}
+            message={formatMessage(errorMessageKey(query.error))}
             actionLabel={formatMessage("common.action.retry")}
             onAction={() => void query.refetch()}
             testId="chain-error"

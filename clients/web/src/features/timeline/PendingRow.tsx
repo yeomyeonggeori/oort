@@ -1,3 +1,4 @@
+import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Clock, X } from "lucide-react";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
@@ -492,7 +493,7 @@ export function PendingRow({
                       void Promise.resolve(onResendAll()).finally(() => setResendingAll(false));
                     }}
                   >
-                    {formatMessage("timeline.send.resendAll", { count: resendableCount })}
+                    {formatMessage(CONNECTION_KEYS.resendAll, { count: resendableCount })}
                   </Button>
                 )}
                 {onDiscardAll && (
@@ -539,7 +540,7 @@ export function PendingRow({
           )}
           {failShown && !(rejected && onPencil) && onResend && (
             <ContextMenuItem disabled={resending} onSelect={runResend}>
-              {formatMessage("timeline.send.resend")}
+              {formatMessage(CONNECTION_KEYS.resend)}
             </ContextMenuItem>
           )}
           {onDiscard && (

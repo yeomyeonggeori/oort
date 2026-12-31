@@ -1966,46 +1966,6 @@ export const catalog: MessageCatalog = {
       "value": "No se pudo enviar por un problema desconocido"
     }
   ],
-  "timeline.send.resendAll": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Reenviar "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " mensaje"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Reenviar los "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " mensajes"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "timeline.send.retrying": [
     {
       "type": 0,

@@ -44,7 +44,6 @@
   "timeline.send.reasonRejected": "伺服器未接受此訊息",
   "timeline.send.reasonUnknown": "因不明問題未能傳送",
   "timeline.send.failedCount": "{count, number} 則訊息未傳送",
-  "timeline.send.resendAll": "全部重新傳送（{count, number} 則）",
   "timeline.send.discardAll": "全部刪除",
   "timeline.send.discardAllTitle": "要刪除 {count, number} 則未傳送的訊息嗎？",
   "timeline.send.discardAllBody": "僅從此裝置刪除，刪除後無法復原。",

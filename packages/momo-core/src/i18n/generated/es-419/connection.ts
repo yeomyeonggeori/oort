@@ -15,10 +15,98 @@ export const catalog: MessageCatalog = {
       "value": "No se puede acceder al servidor: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí."
     }
   ],
+  "connection.load.reasonServer": [
+    {
+      "type": 0,
+      "value": "No pudimos conectarnos al servidor. Vuelve a intentarlo en un momento."
+    }
+  ],
   "connection.load.reportsTitle": [
     {
       "type": 0,
       "value": "No se pudieron cargar los reportes"
+    }
+  ],
+  "connection.request.failed": [
+    {
+      "type": 0,
+      "value": "No pudimos completar tu solicitud. Vuelve a intentarlo en un momento."
+    }
+  ],
+  "connection.send.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar"
+    }
+  ],
+  "connection.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar porque no tienes conexión"
+    }
+  ],
+  "connection.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "El servidor no lo aceptó"
+    }
+  ],
+  "connection.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "No se pudo enviar porque no pudimos conectarnos al servidor"
+    }
+  ],
+  "connection.send.resend": [
+    {
+      "type": 0,
+      "value": "Reenviar"
+    }
+  ],
+  "connection.send.resendAll": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Reenviar "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensaje"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Reenviar los "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "connection.session.expired": [
+    {
+      "type": 0,
+      "value": "Tu sesión venció. Vuelve a iniciar sesión."
     }
   ]
 };

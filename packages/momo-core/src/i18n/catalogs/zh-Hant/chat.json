@@ -59,5 +59,6 @@
   "chat.dmAgents.speakerNotAvailable": "現在無法選擇。",
   "chat.dmAgents.speakerUnavailable": "現在無法在此對話中變更。",
   "chat.dmAgents.speakerNotFound": "現在無法變更。",
-  "chat.dmAgents.speakerRateLimited": "請求過於頻繁，請稍後再試。"
+  "chat.dmAgents.speakerRateLimited": "請求過於頻繁，請稍後再試。",
+  "chat.aiCard.loadFailed": "無法載入團隊 API 金鑰。{reason}"
 }

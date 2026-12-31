@@ -44,7 +44,6 @@
   "timeline.send.reasonRejected": "Le serveur n'a pas accepté ce message",
   "timeline.send.reasonUnknown": "Envoi impossible en raison d'un problème inconnu",
   "timeline.send.failedCount": "{count, plural, one {# message non envoyé} other {# messages non envoyés}}",
-  "timeline.send.resendAll": "{count, plural, one {Renvoyer # message} other {Renvoyer les # messages}}",
   "timeline.send.discardAll": "Tout supprimer",
   "timeline.send.discardAllTitle": "{count, plural, one {Supprimer # message non envoyé ?} other {Supprimer # messages non envoyés ?}}",
   "timeline.send.discardAllBody": "Ils ne sont supprimés que sur cet appareil. Cette action est irréversible.",

@@ -1,5 +1,14 @@
 {
   "connection.approval.offline": "Sin conexión: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí.",
   "connection.approval.serverUnreachable": "No se puede acceder al servidor: ahora no puedes decidir. Cuando vuelva, podrás aprobar o rechazar aquí.",
-  "connection.load.reportsTitle": "No se pudieron cargar los reportes"
+  "connection.load.reportsTitle": "No se pudieron cargar los reportes",
+  "connection.request.failed": "No pudimos completar tu solicitud. Vuelve a intentarlo en un momento.",
+  "connection.load.reasonServer": "No pudimos conectarnos al servidor. Vuelve a intentarlo en un momento.",
+  "connection.session.expired": "Tu sesión venció. Vuelve a iniciar sesión.",
+  "connection.send.failed": "No se pudo enviar",
+  "connection.send.resend": "Reenviar",
+  "connection.send.reasonOffline": "No se pudo enviar porque no tienes conexión",
+  "connection.send.reasonServer": "No se pudo enviar porque no pudimos conectarnos al servidor",
+  "connection.send.reasonRejected": "El servidor no lo aceptó",
+  "connection.send.resendAll": "{count, plural, one {Reenviar # mensaje} other {Reenviar los # mensajes}}"
 }
