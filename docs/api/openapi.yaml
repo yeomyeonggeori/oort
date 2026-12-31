@@ -26180,6 +26180,291 @@ paths:
         '401': {description: Authentication required.}
         '403': {description: Active profile owner full human app session required.}
         '404': {description: Profile not found.}
+  /v1/workspaces/{workspaceId}/panes:
+    get:
+      tags: [project]
+      operationId: listMyPanes
+      summary: List my running tools across all projects, including ungrouped terminals.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: List my running tools across all projects, including ungrouped terminals.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneList'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/panes:
+    get:
+      tags: [project]
+      operationId: listProjectPanes
+      summary: List my running tools in one project where I still hold a seat.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: List my running tools in one project where I still hold a seat.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneList'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+  /v1/workspaces/{workspaceId}/project-groups:
+    get:
+      tags: [project]
+      operationId: listProjectGroups
+      summary: List my groups with ordered visible projects.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: List my groups with ordered visible projects.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectGroupList'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+    post:
+      tags: [project]
+      operationId: createProjectGroup
+      summary: Create a private group. Retry with the same clientRequestId.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectGroupCreate'}
+      responses:
+        '200':
+          description: Create a private group. Retry with the same clientRequestId.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneResourceId'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: The owner already has 100 groups.}
+        '429': {description: Project creation limit reached.}
+  /v1/workspaces/{workspaceId}/project-groups/{groupId}:
+    patch:
+      tags: [project]
+      operationId: editProjectGroup
+      summary: Edit my group. Supplying projectIds replaces its ordered membership and moves those projects here.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: groupId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectGroupEdit'}
+      responses:
+        '200':
+          description: Edit my group. Supplying projectIds replaces its ordered membership and moves those projects here.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneResourceId'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '429': {description: Project edit limit reached.}
+
+  /v1/workspaces/{workspaceId}/panes/{paneId}/stop:
+    post:
+      tags: [project]
+      operationId: stopMyPane
+      summary: Ask the online host to stop this generation. The receipt does not confirm exit.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+        Sign using serverTimeMs from the list and elapsed monotonic time. Allow up to five seconds of forward skew. The earlier of signed expiry and 30 seconds from acceptance controls expiresInMs, including on retries.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: paneId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneStopRequest'}
+      responses:
+        '200':
+          description: Ask the online host to stop this generation. The receipt does not confirm exit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneStopReceipt'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: Offline host (pane_offline), expired command, mismatched run or 64 additional request ids already used.}
+        '429': {description: Project edit limit reached.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes:
+    post:
+      tags: [project]
+      operationId: registerHostPane
+      summary: Register a new run. The host owner is the pane owner.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneRegistration'}
+      responses:
+        '200':
+          description: Register a new run. The host owner is the pane owner.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneResourceId'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: The owner already has 128 live panes.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes/{paneId}/state:
+    post:
+      tags: [project]
+      operationId: reportHostPaneState
+      summary: Report live activity, confirm exit, or withdraw without ending the run.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+        Report running periodically and after reconnect. Only running accepts a non-null activity.
+        Omitted activity clears the indicator. Activity signals carry the latest version once per second.
+        Exit and withdrawal clear display values. Send withdrawn before moving, hiding or sharing the pane.
+        A matching withdrawal can be retried. Use a new pane id to register again.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+        - {name: paneId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneStateReport'}
+      responses:
+        '200':
+          description: Report live activity, confirm exit, or withdraw without ending the run.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneAccepted'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: Mismatched or closed run.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/pending-pane-stops:
+    get:
+      tags: [project]
+      operationId: listPendingPaneStops
+      summary: Poll only live, unexpired commands addressed to the signer.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+      responses:
+        '200':
+          description: Poll only live, unexpired commands addressed to the signer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PendingPaneStops'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/pane-stops/{nonce}/ack:
+    post:
+      tags: [project]
+      operationId: ackPaneStop
+      summary: Confirm observed exit or a still-running generation once.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+        - {name: nonce, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneStopAck'}
+      responses:
+        '200':
+          description: Confirm observed exit or a still-running generation once.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneAccepted'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+
   /v1/workspaces/{workspaceId}/projects:
     post:
       tags: [project]
@@ -48219,6 +48504,176 @@ components:
           type: array
           items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}
 
+    PaneResourceId:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+
+    PaneAccepted:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok: {type: boolean, enum: [true]}
+
+    ProjectGroupCreate:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId, name]
+      properties:
+        clientRequestId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
+
+    ProjectGroupEdit:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId]
+      properties:
+        clientRequestId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
+
+    ProjectGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name, position, collapsed, projectIds]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, items: {type: string, format: uuid}}
+
+    ProjectGroupList:
+      type: object
+      additionalProperties: false
+      required: [groups]
+      properties:
+        groups: {type: array, items: {$ref: '#/components/schemas/ProjectGroup'}}
+
+    PaneRegistration:
+      type: object
+      additionalProperties: false
+      required: [paneId, generation, tool, label, hostAlias]
+      properties:
+        paneId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        generation: {type: string, format: uuid}
+        tool: {type: string, enum: [claude_code, codex, shell]}
+        label: {type: string, minLength: 1, maxLength: 80}
+        hostAlias: {type: string, minLength: 1, maxLength: 40}
+
+    ProjectPane:
+      type: object
+      additionalProperties: false
+      required: [id, hostId, projectId, generation, tool, label, hostAlias, version, state, activity, startedAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        hostId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        generation: {type: string, format: uuid}
+        tool: {type: string, enum: [claude_code, codex, shell]}
+        label: {type: string, minLength: 1, maxLength: 80}
+        hostAlias: {type: string, minLength: 1, maxLength: 40}
+        version: {type: integer, format: int64}
+        state: {type: string, enum: [running, stopping, checking]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
+        startedAtMs: {type: integer, format: int64}
+
+    PaneList:
+      type: object
+      additionalProperties: false
+      required: [panes, serverTimeMs]
+      properties:
+        serverTimeMs: {type: integer, format: int64, description: Server clock sample for signing a stop.}
+        panes: {type: array, items: {$ref: '#/components/schemas/ProjectPane'}}
+
+    PaneActivity:
+      type: string
+      nullable: true
+      enum: [working, needs_input, done, failed, null]
+      description: Current tool activity only. A completed turn does not end a terminal.
+
+    PaneStateReport:
+      type: object
+      additionalProperties: false
+      required: [generation, state]
+      properties:
+        generation: {type: string, format: uuid}
+        state: {type: string, enum: [running, ended, withdrawn]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
+
+    PaneStopAck:
+      type: object
+      additionalProperties: false
+      required: [paneId, generation, outcome]
+      properties:
+        paneId: {type: string, format: uuid}
+        generation: {type: string, format: uuid}
+        outcome: {type: string, enum: [running, ended]}
+
+    PaneStopReceipt:
+      type: object
+      additionalProperties: false
+      required: [nonce, expiresAtMs, expiresInMs]
+      properties:
+        nonce: {type: string, format: uuid}
+        expiresAtMs: {type: integer, format: int64}
+        expiresInMs: {type: integer, format: int64, minimum: 0, maximum: 30000}
+
+    PaneStopProof:
+      type: object
+      additionalProperties: false
+      required: [deviceKeyId, nonce, issuedAtMs, expiresAtMs, signature]
+      properties:
+        deviceKeyId: {type: string, format: uuid}
+        nonce: {type: string, format: uuid}
+        issuedAtMs: {type: integer, format: int64}
+        expiresAtMs: {type: integer, format: int64}
+        signature: {type: string, format: byte, description: P-256 signature of the 17-line momo.human.pane.v1 statement.}
+
+    PaneStopRequest:
+      type: object
+      additionalProperties: false
+      required: [generation, clientRequestId]
+      properties:
+        generation: {type: string, format: uuid}
+        clientRequestId: {type: string, format: uuid}
+        humanSignature: {$ref: '#/components/schemas/PaneStopProof'}
+
+    PendingPaneStop:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, projectId, ownerId, hostId, paneId, nonce, expiresAtMs, expiresInMs, generation, clientRequestId]
+      properties:
+        workspaceId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        ownerId: {type: string, format: uuid}
+        hostId: {type: string, format: uuid}
+        paneId: {type: string, format: uuid}
+        nonce: {type: string, format: uuid}
+        expiresAtMs: {type: integer, format: int64, description: Signed expiry when a human signature is present.}
+        expiresInMs: {type: integer, format: int64, minimum: 1, maximum: 30000, description: Server time remaining before the effective deadline.}
+        generation: {type: string, format: uuid}
+        clientRequestId: {type: string, format: uuid}
+        humanSignature: {$ref: '#/components/schemas/PaneStopProof'}
+        instanceId: {type: string}
+        devicePublicKey: {type: string, format: byte}
+
+    PendingPaneStops:
+      type: object
+      additionalProperties: false
+      required: [stops]
+      properties:
+        stops: {type: array, items: {$ref: '#/components/schemas/PendingPaneStop'}}
+
     CreateProjectRequest:
       type: object
       additionalProperties: false
@@ -48227,6 +48682,7 @@ components:
         name: {type: string, minLength: 1, maxLength: 100}
         goal: {type: string, minLength: 1, maxLength: 200, nullable: true}
         template: {type: string, enum: [development, writing]}
+        personal: {type: boolean, default: false, description: Requires PROJECT_PANES_ENABLED. Only the creator can join.}
 
     UpdateProjectRequest:
       type: object
@@ -48339,6 +48795,7 @@ components:
         maxActiveSteps: {type: integer, minimum: 1, maximum: 10}
         paused: {type: boolean}
         myRole: {type: string, enum: [lead, member]}
+        personalOwnerId: {type: string, format: uuid, description: Present only for personal projects.}
         createdByMemberId: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
         archivedAtMs: {type: integer, format: int64, nullable: true}

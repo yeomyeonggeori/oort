@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 124,
+    "rowCount": 125,
     "roleCount": 7,
-    "cellCount": 868
+    "cellCount": 875
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R130)",
+      "rowId": "rows[i].id (R01..R99 · R106..R131)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,11 +67,11 @@
     }
   ],
   "summary": {
-    "totalRows": 124,
+    "totalRows": 125,
     "roleCount": 7,
-    "totalCells": 868,
+    "totalCells": 875,
     "verifiedRows": 23,
-    "unverifiedRows": 101
+    "unverifiedRows": 102
   },
   "rows": [
     {
@@ -2995,6 +2995,30 @@
       "status": "unverified",
       "ledger": {
         "ownerSlot": "팀 기억 기본값 (#8120 · MG8 · r130_agent_memory_default_matrix)"
+      }
+    },
+    {
+      "id": "R131",
+      "section": "프로젝트에서 켜 둔 것 (ADR-0250 D1 · D9~D11)",
+      "action": "내 묶음 정리 · 켜 둔 것 보기와 끄기",
+      "adrActionAndCondition": "내 묶음 정리 · 켜 둔 것 보기와 끄기 (활성 비게스트 본인의 온전한 앱 세션, 프로젝트에 묶였으면 현재 참여자)",
+      "conditions": [
+        "활성 비게스트 본인의 온전한 앱 세션",
+        "프로젝트 소속 칸은 현재 프로젝트 참여자이면서 해당 칸의 주인",
+        "끄기는 온라인 기기의 같은 실행에 한정"
+      ],
+      "roles": {
+        "workspace_admin": "◐",
+        "channel_admin": "◐",
+        "member": "◐",
+        "guest": "×",
+        "owner": "◐",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "unverified",
+      "ledger": {
+        "ownerSlot": "켜 둔 것 두 화면 종료 확인 (#8091 · ADR-0250 R6)"
       }
     }
   ]

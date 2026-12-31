@@ -182,6 +182,8 @@ fn present_or_null<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Stri
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateProjectRequest {
+    #[serde(default)]
+    pub personal: bool,
     pub name: String,
     #[serde(default)]
     pub goal: Option<String>,
@@ -332,6 +334,8 @@ pub struct UpdateProjectMilestoneRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub personal_owner_id: Option<Uuid>,
     pub id: String,
     pub name: String,
     pub goal: Option<String>,
@@ -506,12 +510,14 @@ type ProjectTuple = (
     Uuid,
     chrono::DateTime<chrono::Utc>,
     Option<chrono::DateTime<chrono::Utc>>,
+    Option<Uuid>,
 );
 
 const PROJECT_COLUMNS: &str = "p.id, p.name, p.goal, p.state, p.max_active_steps, p.paused, \
-    pm.role, p.created_by_member_id, p.created_at, p.archived_at";
+    pm.role, p.created_by_member_id, p.created_at, p.archived_at, p.personal_owner_id";
 
 struct ProjectRow {
+    personal_owner_id: Option<Uuid>,
     id: Uuid,
     name: String,
     goal: Option<String>,
@@ -537,6 +543,7 @@ impl From<ProjectTuple> for ProjectRow {
             created_by: t.7,
             created_at: t.8,
             archived_at: t.9,
+            personal_owner_id: t.10,
         }
     }
 }
@@ -558,6 +565,7 @@ impl ProjectRow {
             created_by_member_id: self.created_by.to_string(),
             created_at_ms: epoch_ms(self.created_at),
             archived_at_ms: self.archived_at.map(epoch_ms),
+            personal_owner_id: self.personal_owner_id,
         }
     }
 }
@@ -1145,6 +1153,9 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<ProjectDetailResponse>), ApiError> {
     let caller = enter(&state, &principal, full, &workspace)?;
     let request = body(request, BAD_CREATE)?;
+    if request.personal && !state.project_panes_enabled {
+        return Err(ApiError::not_found("not found"));
+    }
     let name = checked_name(&request.name, NAME_MAX_CHARS)?;
     let goal = request
         .goal
@@ -1165,13 +1176,14 @@ pub async fn create(
                     }
                 }
                 let project_id: Uuid = sqlx::query_scalar(
-                    "INSERT INTO project (workspace_id, name, goal, created_by_member_id) \
-                     VALUES ($1, $2, $3, $4) RETURNING id",
+                    "INSERT INTO project (workspace_id, name, goal, created_by_member_id, personal_owner_id) \
+                     VALUES ($1, $2, $3, $4, $5) RETURNING id",
                 )
                 .bind(ws)
                 .bind(&name)
                 .bind(&goal)
                 .bind(me)
+                .bind(request.personal.then_some(me))
                 .fetch_one(&mut *conn)
                 .await?;
                 sqlx::query(
@@ -1490,10 +1502,12 @@ pub async fn add_member(
             Box::pin(async move {
                 let (ws, me) = (caller.workspace_id, caller.member_id);
                 // Refused before a lock is taken; judged again under the project's lock below.
-                if let Err(refusal) =
-                    judge_lead(visible_project_in_tx(conn, ws, me, project_id).await?)
-                {
-                    return Ok(Err(refusal));
+                match judge_lead(visible_project_in_tx(conn, ws, me, project_id).await?) {
+                    Err(refusal) => return Ok(Err(refusal)),
+                    Ok(project) if project.personal_owner_id.is_some() => {
+                        return Ok(Err(ApiError::forbidden("personal project")))
+                    }
+                    Ok(_) => {}
                 }
                 // member → agent → project: the target's own rows come before the project's.
                 lock_member_for_handoff_serialization_in_tx(conn, ws, target).await?;
@@ -1761,7 +1775,7 @@ async fn leaderless_in_tx(
 ) -> Result<Vec<(Uuid, String, Vec<Seat>)>, DbError> {
     let sql = format!(
         "SELECT p.id, p.name FROM project p \
-          WHERE p.workspace_id = $1 AND ($2::uuid IS NULL OR p.id = $2) \
+          WHERE p.workspace_id = $1 AND p.personal_owner_id IS NULL AND ($2::uuid IS NULL OR p.id = $2) \
             AND (p.state = 'active' OR EXISTS ( \
               SELECT 1 FROM project_member k \
                 JOIN member h ON h.workspace_id = k.workspace_id AND h.id = k.member_id \
