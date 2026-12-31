@@ -1,5 +1,4 @@
 import type { PlainMessageKey } from "../../i18n/keys";
-import type { MessageKey } from "../../i18n/generated/messages";
 import {
   agentClassificationDisplay,
   agentExecutionPlaceGroup,
@@ -89,32 +88,21 @@ export const AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS = {
 export const AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS = {
   sender: "memoryGrants.notice.sender",
   source: "memoryGrants.notice.source",
-  rolloutPreview: "memoryGrants.notice.rolloutPreview",
   teammateCallPreview: "memoryGrants.notice.teammateCallPreview",
-} as const satisfies Record<string, PlainMessageKey>;
-
-export const AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS = {
-  closeLabel: "memoryGrants.confirm.closeLabel",
-  submitting: "memoryGrants.confirm.submitting",
-  cancel: "memoryGrants.confirm.cancel",
 } as const satisfies Record<string, PlainMessageKey>;
 
 export const AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS = {
   title: "memoryGrants.screen.title",
-  lead: "memoryGrants.screen.lead",
   loading: "memoryGrants.screen.loading",
   empty: "memoryGrants.screen.empty",
   emptyDetail: "memoryGrants.screen.emptyDetail",
   loadError: "memoryGrants.screen.loadError",
   retry: "memoryGrants.screen.retry",
   offline: "memoryGrants.screen.offline",
-  offNoMemory: "memoryGrants.screen.offNoMemory",
-  onReadsSummary: "memoryGrants.screen.onReadsSummary",
   ownerTitle: "memoryGrants.screen.ownerTitle",
   ownerLead: "memoryGrants.screen.ownerLead",
   notProvided: "memoryGrants.screen.notProvided",
   phoneCloseLabel: "memoryGrants.screen.phoneCloseLabel",
-  phoneDesktopOnlyNote: "memoryGrants.screen.phoneDesktopOnlyNote",
 } as const satisfies Record<string, PlainMessageKey>;
 
 export function agentTeamMemoryGrantStateKey(state: AgentTeamMemoryGrantState): PlainMessageKey {
@@ -227,31 +215,10 @@ export function agentTeamMemoryOutsideNoticeKind(
   return "unconfirmed_external";
 }
 
-export const AGENT_TEAM_MEMORY_OUTSIDE_NOTICE_KEYS = {
-  personal_external: "memoryGrantsAdmin.confirm.outsideOwnerOnly",
-  personal_local: "memoryGrantsAdmin.confirm.outsideLocalLater",
-  team_external: "memoryGrantsAdmin.confirm.outsideTeam",
-  unconfirmed_external: "memoryGrantsAdmin.confirm.outsideUnconfirmed",
-} as const satisfies Record<AgentTeamMemoryOutsideNoticeKind, PlainMessageKey>;
-
 export function agentTeamMemoryGrantErrorKey(error: unknown): PlainMessageKey {
   return AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS[classifyAgentTeamMemoryGrantError(error)];
 }
 
-/** 켜기 · 거두기 쓰기 실패의 앞 문장: 어느 에이전트의 무엇을 못 했는지(`{name}`)에 까닭(`{reason}`)을 잇는다. */
-export const AGENT_TEAM_MEMORY_GRANT_WRITE_ERROR_LEAD_KEYS = {
-  grant: "memoryGrantsAdmin.error.grantFailed",
-  revoke: "memoryGrantsAdmin.error.revokeFailed",
-} as const satisfies Record<"grant" | "revoke", MessageKey>;
-
-/**
- * 쓰기 실패의 뒤 문장(까닭). 일반 실패(`failed`)는 앞 문장이 이미 「못 했어요」를 말하므로
- * 「다시 시도」 안내만 잇고, 나머지는 기존 닫힌 까닭 문장을 그대로 쓴다.
- */
-/**
- * 목록을 못 불러왔을 때의 뒤 문장(까닭). 앞 문장 `memoryGrantsAdmin.error.loadFailed`가 무엇을 못 했는지 말하므로
- * 일반 실패(`failed`)는 「다시 시도」 안내만 잇는다(이웃 「기억 설정을 불러오지 못했어요. …」와 같은 꼴).
- */
 export function agentTeamMemoryLoadErrorReasonKey(
   kind: AgentTeamMemoryGrantErrorKind
 ): PlainMessageKey {

@@ -1,3 +1,4 @@
+import {agentDefaultAsk} from '@momo/core/features/inbox/needsMe';
 import {listWorkWaiting, projectQueryKeys} from '@momo/core/features/projects/api';
 import type {HostedSeatInboxRow, ServerWorkArrival, ServerWorkConfirmation, TeamMemoryAdminNotice} from '@momo/core/features/inbox/serverInbox';
 import type {ServerInboxSignalItem} from '@momo/core/features/inbox/signalInbox';
@@ -18,7 +19,7 @@ const NO_SIGNALS: readonly ServerInboxSignalItem[] = [];
 const NO_NOTICES: readonly TeamMemoryAdminNotice[] = [];
 const STALE_MS = 15_000;
 
-export function useWorkConfirmations() {
+export function useWorkConfirmations(watchAsk = false) {
   const {workspaceId, member} = useSession();
   const surface = useInboxSurface(workspaceId !== '');
   // 인박스가 있는지 아직 모르는 것은 없는 것이 아니다. 못 알아냈으면 메일함(`useMailbox`)처럼 바로 물어 보고, 그것도 실패하면 못 읽었다고 말한다.
@@ -28,6 +29,7 @@ export function useWorkConfirmations() {
     queryFn: () => listWorkWaiting(workspaceId, member.id),
     keepPrevious: true,
     staleTime: STALE_MS,
+    refetchInterval: q => watchAsk && agentDefaultAsk(q.state.data?.notices) ? 2000 : false,
     enabled: asks,
   });
   const {refetch} = query;

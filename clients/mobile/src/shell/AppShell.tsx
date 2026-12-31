@@ -476,7 +476,9 @@ export function Shell({
     dispatch({type: 'openSettings'});
   }, []);
   // 인박스 알림 줄 → 「팀 기억 허용」 모달 페이지(#7411).
-  const onOpenTeamMemoryGrants = useCallback(() => {
+  const [fromAgentAsk, setFromAgentAsk] = useState(false);
+  const onOpenTeamMemoryGrants = useCallback((fromAsk = false) => {
+    setFromAgentAsk(fromAsk);
     dispatch({type: 'openTeamMemoryGrants'});
   }, []);
   // 대화 안의 내 프로필 시트의 「설정 열기」(#4319). 설정 층은 대화 층 **밑**에 그려지므로 대화와 그 밑의 층을 걷고 연다(`navReducer`).
@@ -912,7 +914,7 @@ export function Shell({
           onBack={onBack}
           enter="rise"
           testID="team-memory-grants-pane">
-          <TeamMemoryGrantsScreen onClose={onBack} />
+          <TeamMemoryGrantsScreen onClose={onBack} fromAsk={fromAgentAsk} />
         </EdgeSwipeBack>
       ) : null}
 

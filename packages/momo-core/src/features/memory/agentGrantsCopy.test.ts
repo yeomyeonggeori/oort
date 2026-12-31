@@ -29,7 +29,6 @@ import {
   AGENT_TEAM_MEMORY_EXECUTION_PLACE_KEYS,
   AGENT_TEAM_MEMORY_EXECUTION_SIDE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS,
-  AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS,
   AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS,
   AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS,
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
@@ -140,7 +139,6 @@ describe("team-memory grants 7-language dictionary parity (#7390)", () => {
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_ERROR_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_ACTION_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS),
-      ...Object.values(AGENT_TEAM_MEMORY_GRANT_CONFIRM_KEYS),
       ...Object.values(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS),
     ]);
 
@@ -268,14 +266,16 @@ describe("team-memory grants admin 7-language dictionary parity (#7410)", () => 
       for (const key of keys) {
         const template = enAdminCatalog[key as keyof typeof enAdminCatalog];
         const needsName = template.includes("{name}");
+        const needsCount = template.includes("{count}");
         const needsOwner = template.includes("{owner}");
         const needsReason = template.includes("{reason}");
         const formatted =
-          needsName || needsOwner || needsReason
+          needsCount || needsName || needsOwner || needsReason
             ? service.formatMessage(
                 key as never,
                 {
                   ...(needsName ? { name: "도구" } : {}),
+                  ...(needsCount ? { count: "2" } : {}),
                   ...(needsOwner ? { owner: "소유자" } : {}),
                   ...(needsReason ? { reason: "까닭" } : {}),
                 } as never

@@ -132,6 +132,8 @@ import {
 import {ShellConnectionStrip} from '../features/connection/ShellConnectionStrip';
 import {useConnectionGates} from '../features/connection/useConnectionGates';
 import {APPROVAL_OFFLINE_KEY, useOnline} from '../features/inbox/useOnline';
+import {agentDefaultAsk} from '@momo/core/features/inbox/needsMe';
+import {AgentDefaultAsk, useAgentAsk} from '../features/memory/AgentDefaultAsk';
 import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkArrivals} from '../features/inbox/useWorkArrivals';
 import {useWorkConfirmations} from '../features/inbox/useWorkConfirmations';
@@ -255,6 +257,7 @@ type MailboxListBlock =
       items: readonly InboxTodoEntry[];
       showSeeAll: boolean;
     }
+  | {kind: 'memory-reading'; key: string; notice: TeamMemoryAdminNotice}
   | {kind: 'quiet-messages'; key: string}
   | {kind: 'day-header'; key: string; section: 'today' | 'earlier'; label: string}
   | {kind: 'message'; key: string; entry: MailboxEntry}
@@ -352,7 +355,7 @@ export default function InboxScreen({
     anchor?: {messageId: string; seq?: number | null; origin?: 'renotify'},
   ) => void;
   /** 팀 기억 관리자 알림 줄을 눌렀을 때 허용 목록 페이지를 연다(#7411). */
-  onOpenTeamMemoryGrants?: () => void;
+  onOpenTeamMemoryGrants?: (fromAsk?: boolean) => void;
   onOpenWorkItem?: (number: number) => void;
   onOpenMyWork?: () => void;
   /** #7471 신호 줄 단일 연결점(미지정 시 `useInboxSignals()`를 읽는다). */
@@ -435,7 +438,7 @@ export default function InboxScreen({
   const locale = useLocaleService();
   const formatMessage = useFormatMessage();
   const needsMe = usePhoneNeedsMe();
-  const confirmations = useWorkConfirmations();
+  const confirmations = useWorkConfirmations(visible);
   const refetchConfirmations = confirmations.refetch;
   // 내 확인 차례와 나에게 온 업무는 할 일이 섞이는 칩에 선다.
   const workHere = tab === 'all' || tab === 'unread' || tab === 'needs-action';
@@ -568,6 +571,9 @@ export default function InboxScreen({
     role: viewerRole,
     hasHandler: onOpenTeamMemoryGrants !== undefined,
   });
+  const memoryAsk = useAgentAsk(workspaceId, member.id, agentDefaultAsk(confirmations.notices)?.id);
+  const showAsk = canShowTeamMemoryEntry && (tab === 'all' || tab === 'needs-action') && memoryAsk.visible;
+  const askCount = showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0;
   const visibleTeamMemoryNotices = useMemo(
     () =>
       filterVisibleTeamMemoryNotices(
@@ -634,7 +640,7 @@ export default function InboxScreen({
     return placeRecords(partitionTodoItems({
       approvals: approvalItems,
       mailboxTaskByKey,
-      teamMemoryNotices: visibleTeamMemoryNotices,
+      teamMemoryNotices: visibleTeamMemoryNotices.filter(item => item.kind !== 'agent_default_reading'),
       signals: filteredSignals,
       seats: confirmations.seats,
       confirmations: confirmations.rows,
@@ -685,8 +691,10 @@ export default function InboxScreen({
   const mailboxBlocks = useMemo<MailboxListBlock[]>(() => {
     if (!mailboxActive) return [];
     const blocks: MailboxListBlock[] = [];
-    const hasTodo = mailboxTodo.all.length > 0;
-    const todoCount = todoCountOf(mailboxTodo.all);
+    const hasTodo = showAsk || mailboxTodo.all.length > 0;
+    const todoCount = todoCountOf(mailboxTodo.all) + askCount;
+    const reading = visibleTeamMemoryNotices.filter(item => item.kind === 'agent_default_reading')
+      .map(item => ({kind: 'memory-reading' as const, key: item.id, notice: item}));
 
     const pushMessageItem = (item: (typeof mailboxMessages)[number]) => {
       if (item.kind === 'agent-arrival') {
@@ -706,9 +714,10 @@ export default function InboxScreen({
           showSeeAll: hasTodoChip,
         });
       }
+      blocks.push(...reading);
       const today = dayGroups?.today ?? [];
       const earlier = dayGroups?.earlier ?? [];
-      if (hasTodo && today.length === 0 && earlier.length === 0) {
+      if (hasTodo && !reading.length && today.length === 0 && earlier.length === 0) {
         blocks.push({kind: 'quiet-messages', key: 'section:quiet'});
       }
       if (today.length > 0) {
@@ -741,10 +750,14 @@ export default function InboxScreen({
         showSeeAll: hasTodoChip,
       });
     }
+    blocks.push(...reading);
     for (const item of mailboxMessages) pushMessageItem(item);
     return blocks;
   }, [
     mailboxActive,
+    showAsk,
+    askCount,
+    visibleTeamMemoryNotices,
     mailboxTodo,
     tab,
     hasTodoChip,
@@ -760,7 +773,7 @@ export default function InboxScreen({
     }
     return placeRecords(partitionTodoItems({
       approvals: [...needsAction.items, ...settledApprovals.items],
-      teamMemoryNotices: visibleTeamMemoryNotices,
+      teamMemoryNotices: visibleTeamMemoryNotices.filter(item => item.kind !== 'agent_default_reading'),
       signals: signalItems,
       seats: confirmations.seats,
       confirmations: confirmations.rows,
@@ -793,7 +806,7 @@ export default function InboxScreen({
 
   const todoTabBlocks = useMemo<TodoTabBlock[]>(() => {
     const blocks: TodoTabBlock[] = [];
-    if (todoTabActive.length > 0) {
+    if (showAsk || todoTabActive.length > 0) {
       blocks.push({kind: 'active', key: 'todo:active', items: todoTabActive});
     }
     if (todoTabPartition.settled.length > 0) {
@@ -807,7 +820,7 @@ export default function InboxScreen({
       });
     }
     return blocks;
-  }, [todoTabActive, todoTabPartition.settled, doneVisibleLimit]);
+  }, [showAsk, todoTabActive, todoTabPartition.settled, doneVisibleLimit]);
 
   const feed: Feed =
     filter === 'needs-action' ? needsAction : filter === 'agents' ? agentFeed : mentions;
@@ -1388,6 +1401,10 @@ export default function InboxScreen({
       todo === first ? undefined : () => pickAsk(todo.key)));
   };
 
+  const askCard = showAsk ? (
+    <AgentDefaultAsk ask={memoryAsk} directory={directoryQuery.directory} offline={!canReachServer}
+      choose={() => onOpenTeamMemoryGrants?.(true)} />
+  ) : null;
   const onHeaderLayout = useReportHeaderHeight(SHEET.headerRow);
   const mailboxHasRows = mailboxBlocks.length > 0 || visibleMentionRenotify !== null;
   const todoTabHasRows = todoTabBlocks.length > 0;
@@ -1521,6 +1538,12 @@ export default function InboxScreen({
               ) : null,
             )}
             renderItem={({item: block}) => {
+              if (block.kind === 'memory-reading') {
+                const item = block.notice;
+                const agent = item.agentMemberId ? memberFor(directoryQuery.directory, item.agentMemberId) : null;
+                return <TeamMemoryNoticeRow notice={item} agentName={agent?.displayName} agentIsAgent={agent?.kind === 'agent'}
+                  nowMs={nowMs} onPress={() => {markTeamMemoryNoticeRead(item); onOpenTeamMemoryGrants?.();}} />;
+              }
               if (block.kind === 'todo-well') {
                 return (
                   <View testID="inbox-section-todo">
@@ -1541,6 +1564,7 @@ export default function InboxScreen({
                       actionTestID="inbox-todo-see-all"
                     />
                     <FeedWell variant="elevated" testID="inbox-todo-well">
+                      {askCard}
                       {renderTodos(block.items, 'mailbox')}
                     </FeedWell>
                   </View>
@@ -1663,11 +1687,12 @@ export default function InboxScreen({
                 <View testID="inbox-section-active-todo">
                   <FeedSectionHeader
                     title={formatMessage('inbox.section.activeTodo')}
-                    {...headCount('inbox.section.activeTodo', todoCountOf(block.items))}
+                    {...headCount('inbox.section.activeTodo', todoCountOf(block.items) + askCount)}
                     testID="inbox-section-active-todo-header"
                     countTestID="inbox-section-active-todo-count"
                   />
                   <FeedWell variant="elevated" testID="inbox-active-todo-well">
+                    {askCard}
                     {renderTodos(block.items, 'ledger')}
                   </FeedWell>
                 </View>

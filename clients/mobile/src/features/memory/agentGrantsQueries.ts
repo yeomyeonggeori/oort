@@ -1,22 +1,11 @@
-import {
-  agentTeamMemoryGrantsQueryKey,
-  grantAgentTeamMemory,
-  listAgentTeamMemoryGrants,
-  revokeAgentTeamMemory,
-} from '@momo/core/features/memory/agentGrantsApi';
-import type {
-  AgentTeamMemoryGrant,
-  AgentTeamMemoryGrantMutation,
-} from '@momo/core/features/memory/agentGrantsModel';
+import {agentTeamMemoryGrantsQueryKey, listAgentTeamMemoryGrants} from '@momo/core/features/memory/agentGrantsApi';
+import {replaceListedGrant, saveGrantChange, isGrantConflict, type GrantChange} from '@momo/core/features/memory/agentGrantPage';
+import type {AgentGrantList} from '@momo/core/features/memory/agentGrantsModel';
+import {projectQueryKeys} from '@momo/core/features/projects/api';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
-// =============================================================================
-// React Query hooks for per-agent team-memory grants on phone (#7411).
-// All wire calls go through `@momo/core/features/memory/agentGrantsApi`.
-// =============================================================================
-
 export function useAgentTeamMemoryGrants(workspaceId: string, enabled: boolean) {
-  return useQuery<AgentTeamMemoryGrant[]>({
+  return useQuery({
     queryKey: agentTeamMemoryGrantsQueryKey(workspaceId),
     queryFn: () => listAgentTeamMemoryGrants(workspaceId),
     enabled,
@@ -24,42 +13,23 @@ export function useAgentTeamMemoryGrants(workspaceId: string, enabled: boolean) 
   });
 }
 
-function replaceGrantInCache(
-  client: ReturnType<typeof useQueryClient>,
-  workspaceId: string,
-  updated: AgentTeamMemoryGrant,
-): void {
-  client.setQueryData<AgentTeamMemoryGrant[]>(
-    agentTeamMemoryGrantsQueryKey(workspaceId),
-    previous =>
-      previous
-        ? previous.map(item => (item.agentId === updated.agentId ? updated : item))
-        : previous,
-  );
-}
-
-export function useGrantAgentTeamMemory(workspaceId: string) {
+export function useChangeAgentMemory(workspaceId: string) {
   const client = useQueryClient();
-  return useMutation<AgentTeamMemoryGrantMutation, unknown, string>({
-    mutationFn: agentId => grantAgentTeamMemory(workspaceId, agentId),
+  const key = agentTeamMemoryGrantsQueryKey(workspaceId);
+  return useMutation({
+    mutationFn: (change: GrantChange) => saveGrantChange(workspaceId, change),
+    retry: false,
+    networkMode: 'always',
     onSuccess: result => {
-      replaceGrantInCache(client, workspaceId, result.grant);
-      void client.invalidateQueries({
-        queryKey: agentTeamMemoryGrantsQueryKey(workspaceId),
-      });
+      client.setQueryData<AgentGrantList>(key, prev =>
+        'grant' in result ? replaceListedGrant(prev, result.grant) : prev && {...prev, agentDefault: result},
+      );
     },
-  });
-}
-
-export function useRevokeAgentTeamMemory(workspaceId: string) {
-  const client = useQueryClient();
-  return useMutation<AgentTeamMemoryGrantMutation, unknown, string>({
-    mutationFn: agentId => revokeAgentTeamMemory(workspaceId, agentId),
-    onSuccess: result => {
-      replaceGrantInCache(client, workspaceId, result.grant);
-      void client.invalidateQueries({
-        queryKey: agentTeamMemoryGrantsQueryKey(workspaceId),
-      });
+    onSettled: (_, error) => {
+      if (error && !isGrantConflict(error)) return;
+      void client.invalidateQueries({queryKey: ['inbox', workspaceId]});
+      void client.invalidateQueries({queryKey: projectQueryKeys.confirmations(workspaceId)});
+      return client.invalidateQueries({queryKey: key});
     },
   });
 }

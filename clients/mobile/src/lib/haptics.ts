@@ -23,6 +23,7 @@ const events = {
   messageMenu: ['medium', 'basic'],
   reactionChanged: ['selection', 'basic'],
   actionFailed: ['error', 'basic'],
+  memoryChangeFailed: ['warning', 'basic'],
   reactionCandidateChanged: ['selection', 'basic'],
   profileOpened: ['light', 'basic'],
   jumpToLatest: ['light', 'rich'],

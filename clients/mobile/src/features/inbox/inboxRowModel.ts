@@ -226,17 +226,15 @@ export function teamMemoryNoticeRowView(input: {
   const {notice, agentName, agentIsAgent, nowMs, formatMessage} = input;
   const unread = notice.readAtMs === null;
   const trimmedAgentName = agentName?.trim() ?? '';
-  const usesAgentName =
-    notice.kind === 'teammate_call_enabled' && trimmedAgentName !== '';
+  const usesAgentName = trimmedAgentName !== '';
   const title = usesAgentName
     ? trimmedAgentName
     : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.sender);
   // 묶음(처리할 일 · 끝난 일) 안의 줄이므로 출처에는 종류만 남긴다(R10 · R11 · #7512).
-  const source = formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.title);
-  const preview =
-    notice.kind === 'teammate_call_enabled'
-      ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
-      : formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.rolloutPreview);
+  const source = notice.kind === 'agent_default_reading' ? formatMessage('memoryGrantsAdmin.page.title') : formatMessage(AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS.title);
+  const preview = notice.kind === 'teammate_call_enabled'
+    ? formatMessage(AGENT_TEAM_MEMORY_GRANT_NOTICE_KEYS.teammateCallPreview)
+    : notice.summaryLine;
   const time = relativeLabel(formatMessage, notice.createdAtMs, nowMs);
   const spokenActor =
     usesAgentName && agentIsAgent !== false
