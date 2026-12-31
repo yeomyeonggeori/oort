@@ -678,6 +678,34 @@ pub struct ChainUsage {
 /// hung query inside the turn transaction would hold the run's row lock.
 const CHAIN_WALK_LIMIT: i32 = 32;
 
+/// The top of the chain of runs `run_id` belongs to: itself, unless another run handed it over. The way up is
+/// [`chain_usage_in_tx`]'s own, so what is counted per piece of work is counted at the same place.
+pub async fn chain_root_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<Uuid, DbError> {
+    let root = sqlx::query_scalar(
+        "WITH RECURSIVE up AS ( \
+             SELECT r.id, r.parent_run_id, 0 AS lvl \
+               FROM agent_run r \
+              WHERE r.id = $2 AND r.workspace_id = $1 \
+             UNION ALL \
+             SELECT r.id, r.parent_run_id, up.lvl + 1 \
+               FROM agent_run r \
+               JOIN up ON r.id = up.parent_run_id \
+              WHERE r.workspace_id = $1 AND up.lvl < $3 \
+         ) \
+         SELECT id FROM up ORDER BY (parent_run_id IS NULL) DESC, lvl DESC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .bind(CHAIN_WALK_LIMIT)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(root.unwrap_or(run_id))
+}
+
 /// Sum the ledger over the **whole delegation tree** `run_id` belongs to — its
 /// root, and every run descended from that root.
 ///

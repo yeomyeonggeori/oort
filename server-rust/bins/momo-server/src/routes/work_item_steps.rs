@@ -550,7 +550,9 @@ async fn confirm_in_tx(
     let by = EndedBy::app(asked.caller);
     let action = match decision {
         Decision::Pass => {
-            go_on_in_tx(conn, ws, standing, by, HANDED_ON, &words).await?;
+            let place = go_on_in_tx(conn, ws, standing, by, HANDED_ON, &words).await?;
+            super::project_news::post_in_tx(conn, ws, step.id, matches!(place, Place::Done))
+                .await?;
             "work_item.confirmed"
         }
         Decision::Skip => {
@@ -1543,6 +1545,7 @@ async fn redact_in_tx(
         .execute(&mut *conn)
         .await?;
         let detail = json!({ "step_id": step.to_string() });
+        super::project_news::invalidate_note_in_tx(conn, ws, step).await?;
         finish_in_tx(conn, asked, &item, "work_item.step_redacted", detail).await?;
     }
     let sql = format!(

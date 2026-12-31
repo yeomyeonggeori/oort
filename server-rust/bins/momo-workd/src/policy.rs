@@ -1052,6 +1052,50 @@ impl CodexHome {
         }
     }
 
+    /// ADR-0190 D3-f A3a. The desktop must not call prepare_codex_home
+    /// (that creates folders and replaces configuration). Only workd's
+    /// existing, unchanged default home with no sign-in is a login target.
+    #[cfg(target_os = "macos")]
+    pub fn for_desktop_login(config: &crate::config::WorkdConfig) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt as _;
+
+        let state_dir = config.state_path.parent()?;
+        let home = Self::beside(&config.state_path)
+            .with_owner_home(std::env::var_os("HOME").map(PathBuf::from));
+        for dir in [
+            state_dir.parent()?,
+            state_dir,
+            &home.home,
+            &home.tmp,
+            &home.user_home,
+        ] {
+            check_private_dir(dir).ok()?;
+            if std::fs::symlink_metadata(dir).ok()?.mode() & 0o7777 != 0o700 {
+                return None;
+            }
+        }
+        let cwd = config.working_directory.canonicalize().ok()?;
+        if !cwd.is_dir()
+            || config.tools.get("codex")?.adapter != AdapterKind::Codex
+            || crate::profile::RemoteProfiles::load(state_dir)
+                .ok()?
+                .codex
+                .is_some()
+            || check_codex_login(&home, &cwd) != Err(Refusal::CodexLoginRequired)
+        {
+            return None;
+        }
+        let settings = home.home.join("config.toml");
+        let metadata = std::fs::symlink_metadata(&settings).ok()?;
+        if !metadata.is_file()
+            || metadata.nlink() != 1
+            || crate::config::read_owned_file(&settings).ok()? != codex_home_config(&home)
+        {
+            return None;
+        }
+        Some(home)
+    }
+
     /// The owner's home for the commands Codex runs (the host's `HOME`).
     pub fn with_owner_home(mut self, home: Option<PathBuf>) -> Self {
         self.owner_home = home.filter(|home| home.is_absolute());
@@ -1088,8 +1132,8 @@ pub(crate) fn holds_any(folder: &Path, names: &[&str]) -> bool {
     })
 }
 
-fn private_dir(path: &Path) -> Result<(), Refusal> {
-    use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
+fn create_private_dir(path: &Path) -> Result<(), Refusal> {
+    use std::os::unix::fs::DirBuilderExt as _;
     if !path.exists() {
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -1097,6 +1141,11 @@ fn private_dir(path: &Path) -> Result<(), Refusal> {
             .create(path)
             .map_err(|_| Refusal::CodexHomeRefused)?;
     }
+    Ok(())
+}
+
+fn check_private_dir(path: &Path) -> Result<(), Refusal> {
+    use std::os::unix::fs::MetadataExt as _;
     let metadata = std::fs::symlink_metadata(path).map_err(|_| Refusal::CodexHomeRefused)?;
     // SAFETY: `geteuid` has no preconditions and cannot fail.
     let uid = unsafe { libc::geteuid() };
@@ -1117,23 +1166,16 @@ fn private_dir(path: &Path) -> Result<(), Refusal> {
 /// credentials.
 pub fn prepare_codex_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> {
     use std::io::Write as _;
-    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-    private_dir(&codex.home)?;
-    private_dir(&codex.tmp)?;
-    private_dir(&codex.user_home)?;
+    use std::os::unix::fs::OpenOptionsExt as _;
     for folder in [&codex.home, &codex.tmp, &codex.user_home] {
-        let folder = std::fs::canonicalize(folder).map_err(|_| Refusal::CodexHomeRefused)?;
-        if folder.starts_with(cwd) || cwd.starts_with(&folder) {
-            return Err(Refusal::CodexHomeRefused);
-        }
+        create_private_dir(folder)?;
     }
-    if holds_any(&codex.home, CODEX_HOME_FORBIDDEN)
-        || holds_any(&codex.user_home, CODEX_USER_HOME_FORBIDDEN)
-        // `ZDOTDIR` must be written into the config, or the owner's startup
-        // files would be read again.
-        || toml_string(&codex.user_home).is_none()
-    {
-        return Err(Refusal::CodexHomeRefused);
+    // The startup feature check needs the config even before the first login.
+    let login = check_codex_login(codex, cwd);
+    if let Err(refusal) = login {
+        if refusal != Refusal::CodexLoginRequired {
+            return Err(refusal);
+        }
     }
     let config = codex.home.join("config.toml");
     let wanted = codex_home_config(codex);
@@ -1158,6 +1200,28 @@ pub fn prepare_codex_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> 
             return Err(Refusal::CodexHomeRefused);
         }
     }
+    login
+}
+
+/// ADR-0188 §8.1 (#8091). Shared by spawn and heartbeat. Never create or
+/// rewrite anything here, follow an auth link, or open the credential file.
+pub(crate) fn check_codex_login(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> {
+    use std::os::unix::fs::MetadataExt as _;
+    for folder in [&codex.home, &codex.tmp, &codex.user_home] {
+        check_private_dir(folder)?;
+        let folder = std::fs::canonicalize(folder).map_err(|_| Refusal::CodexHomeRefused)?;
+        if folder.starts_with(cwd) || cwd.starts_with(&folder) {
+            return Err(Refusal::CodexHomeRefused);
+        }
+    }
+    if holds_any(&codex.home, CODEX_HOME_FORBIDDEN)
+        || holds_any(&codex.user_home, CODEX_USER_HOME_FORBIDDEN)
+        // `ZDOTDIR` must be written into the config, or the owner's startup
+        // files would be read again.
+        || toml_string(&codex.user_home).is_none()
+    {
+        return Err(Refusal::CodexHomeRefused);
+    }
     // The sign-in: a private regular file (codex writes it `0600`).
     match std::fs::symlink_metadata(codex.home.join("auth.json")) {
         Ok(metadata) => {
@@ -1171,7 +1235,10 @@ pub fn prepare_codex_home(codex: &CodexHome, cwd: &Path) -> Result<(), Refusal> 
             }
             Ok(())
         }
-        Err(_) => Err(Refusal::CodexLoginRequired),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(Refusal::CodexLoginRequired)
+        }
+        Err(_) => Err(Refusal::CodexHomeRefused),
     }
 }
 
@@ -1190,7 +1257,9 @@ pub fn prepare_antigravity_home(codex: &CodexHome, cwd: &Path) -> Result<(), Ref
 
 fn prepare_tool_place(folders: [&PathBuf; 2], cwd: &Path) -> Result<(), Refusal> {
     for folder in folders {
-        private_dir(folder).map_err(|_| Refusal::ToolHomeRefused)?;
+        create_private_dir(folder)
+            .and_then(|()| check_private_dir(folder))
+            .map_err(|_| Refusal::ToolHomeRefused)?;
         let folder = std::fs::canonicalize(folder).map_err(|_| Refusal::ToolHomeRefused)?;
         if folder.starts_with(cwd) || cwd.starts_with(&folder) {
             return Err(Refusal::ToolHomeRefused);

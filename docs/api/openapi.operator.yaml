@@ -881,6 +881,10 @@ components:
           enum: [mock, available, degraded]
         keyConfigured:
           type: boolean
+        keyExpiresAtMs:
+          type: integer
+          format: int64
+          description: Last confirmed key expiration in Unix milliseconds. Omitted for environment keys and unknown dates.
         updatedAtMs:
           type: integer
           format: int64
@@ -1138,6 +1142,14 @@ components:
           description: "#3886. data.usage_monthly — this key's spend this UTC month."
         isFreeTier:
           type: boolean
+        limitReset:
+          type: string
+          enum: [daily, weekly, monthly]
+          description: OpenRouter key spending limit reset period, when known.
+        expiresAtMs:
+          type: integer
+          format: int64
+          description: OpenRouter key expiry in Unix milliseconds, when known.
     PutProviderLinkRequest:
       type: object
       additionalProperties: false

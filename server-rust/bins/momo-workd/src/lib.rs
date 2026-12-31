@@ -39,7 +39,7 @@ pub mod policy;
 pub mod proctree;
 pub mod profile;
 pub mod projection;
-pub mod redact;
+pub use momo_wire::redact;
 pub mod session;
 pub mod session_grant;
 pub mod signature_requirement;

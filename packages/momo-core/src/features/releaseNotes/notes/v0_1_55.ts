@@ -67,6 +67,7 @@ export const RELEASE_NOTE_0_1_55: ReleaseNote = {
       title: "releaseNotes.v0155.bringAssistantTitle",
       changed: "releaseNotes.v0155.bringAssistantChanged",
       tryIt: "releaseNotes.v0155.bringAssistantTryIt",
+      requires: ["agentInvites"],
     },
     {
       id: "askByVoice",

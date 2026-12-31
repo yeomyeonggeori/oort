@@ -1,4 +1,5 @@
 import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessengerMapSwitch } from "../messengerMap/switches";
 
 // =============================================================================
 // 앱 안 「업데이트 소식」 모델 (#4937, owner 10-31 · 글을 사전으로 옮김 #5054, owner 11-03).
@@ -80,6 +81,11 @@ export interface ReleaseNoteItem {
    * 적지 않으면 새로 생긴 것이다(그 전 소식 파일은 갈래가 없다).
    */
   kind?: ReleaseNoteItemKind;
+  /**
+   * 이 변화가 기대는 서버 스위치(ADR-0230 증보 2026-12-30, #8097). 하나라도 꺼진 서버에서는 에이전트에게 이 항목을 보이지
+   * 않는다. 앱의 소식 화면은 읽지 않는다. 글에 「서버에서 켜 두어야 보여요」라고 쓴 항목이면 함께 적는다.
+   */
+  requires?: readonly MessengerMapSwitch[];
 }
 
 /** 소식 항목의 갈래. 첫 실행 창의 묶음 차례(새로 생긴 것 → 고친 것)이기도 하다. */

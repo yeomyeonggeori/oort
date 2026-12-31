@@ -623,6 +623,29 @@ pub(crate) async fn lock_root_lineage(
     }
 }
 
+/// ADR-0250 D9. A stop can be signed on any of the owner's signed-in devices.
+/// Hold the session and key against revocation until the request or delivery commits.
+pub async fn pane_stop_public_key_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    owner: Uuid,
+    id: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    if !lock_root_lineage(conn, ws, owner, id).await? {
+        return Ok(None);
+    }
+    sqlx::query_scalar(
+        "SELECT public_key FROM member_device_key
+        WHERE workspace_id=$1 AND member_id=$2 AND id=$3 AND alg='p256'
+          AND revoked_at IS NULL FOR SHARE",
+    )
+    .bind(ws)
+    .bind(owner)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+}
+
 /// A root key the caller named, checked against the caller.
 fn eligible_root(
     root: Option<DeviceKeyRecord>,

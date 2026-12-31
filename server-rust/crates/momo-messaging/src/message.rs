@@ -317,6 +317,8 @@ fn thread_rollup(
 /// Outcome of [`send_message`] / [`send_message_in_tx`].
 #[derive(Debug, Clone)]
 pub struct SentMessage {
+    /// The server's pre-broadcast decision, for routing this insert only.
+    pub call: crate::called::room::Call,
     /// Internal routing hint read under the channel counter. Never part of the broadcast.
     pub dm_speaker: Option<Uuid>,
     pub message: StoredMessage,
@@ -605,7 +607,7 @@ enum ThreadPolicy {
 /// (B1.2). Private because it is an internal composition detail: callers choose
 /// by picking [`send_message_in_tx`] or [`send_message_with_mentions_in_tx`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MentionPolicy {
+enum MentionPolicy<'a> {
     /// The B1 spine's behaviour, unchanged: no mention parsing. Used by the
     /// non-REST producers (work-session cards, gateway completions) whose Swift
     /// counterparts also decide mentions separately.
@@ -614,7 +616,7 @@ enum MentionPolicy {
     /// message, parse mentions, write them to the server-owned props, bump the
     /// recipients' `mention_count` — and only then build the broadcast, so the
     /// realtime payload carries the mention decision the DB row now holds.
-    Record,
+    Record(&'a crate::called::room::Call),
 }
 
 /// Whether a send binds and projects attachments (ADR-0151 D1). Private for the
@@ -1048,7 +1050,7 @@ async fn finish_send_in_tx(
     workspace_id: Uuid,
     mut message: StoredMessage,
     deduped: bool,
-    mentions: MentionPolicy,
+    mentions: MentionPolicy<'_>,
     threads: ThreadPolicy,
     attachments_policy: AttachmentPolicy,
     refs: &[MessageRefStub],
@@ -1072,6 +1074,7 @@ async fn finish_send_in_tx(
             }
         };
         return Ok(SentMessage {
+            call: Default::default(),
             dm_speaker: None,
             message,
             deduped,
@@ -1081,8 +1084,9 @@ async fn finish_send_in_tx(
         });
     }
 
-    if mentions == MentionPolicy::Record && message.message_type == MessageType::Text {
-        let recipients = crate::read_state::record_mentions_in_tx(
+    if let (MentionPolicy::Record(call), MessageType::Text) = (mentions, message.message_type) {
+        let recipients = crate::read_state::record_call_in_tx(
+            call,
             &mut *conn,
             workspace_id,
             message.channel_id,
@@ -1230,6 +1234,7 @@ async fn finish_send_in_tx(
 
     let thread = own_thread_rollup(&mut *conn, &message, threads).await?;
     Ok(SentMessage {
+        call: Default::default(),
         dm_speaker: None,
         message,
         deduped,
@@ -1531,10 +1536,25 @@ pub async fn send_message_with_mentions_in_tx(
     send_message_with_mentions_via_in_tx(conn, workspace_id, input, extras, None).await
 }
 
+/// Data determined after the real insert, before the mention ledger and outbox.
+#[derive(Default)]
+pub struct BeforeBroadcast {
+    pub refs: Vec<MessageRefStub>,
+    pub call: crate::called::room::Call,
+}
+
+impl From<Vec<MessageRefStub>> for BeforeBroadcast {
+    fn from(refs: Vec<MessageRefStub>) -> Self {
+        Self {
+            refs,
+            ..Self::default()
+        }
+    }
+}
+
 /// Boxed future returned by the pre-broadcast hook of [`send_message_with_mentions_and_refs_in_tx`].
-pub type BeforeBroadcastFuture<'c, E> = std::pin::Pin<
-    Box<dyn std::future::Future<Output = Result<Vec<MessageRefStub>, E>> + Send + 'c>,
->;
+pub type BeforeBroadcastFuture<'c, E, T = Vec<MessageRefStub>> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, E>> + Send + 'c>>;
 
 /// [`send_message_with_mentions_in_tx`], recording **how** the message was sent
 /// (`message.sent_via`, ADR-0216 D8 · R12, #4660).
@@ -1575,7 +1595,7 @@ pub async fn send_message_with_mentions_via_in_tx(
 /// entire send before any mention badge, thread rollup, outbox row, or hosted-inbox entry is
 /// written; if it succeeds, the returned [`MessageRefStub`] list (or empty when the display switch
 /// is off) rides the `message.new` outbox payload.
-pub async fn send_message_with_mentions_and_refs_in_tx<E, F>(
+pub async fn send_message_with_mentions_and_refs_in_tx<E, F, T>(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     input: NewMessage,
@@ -1589,7 +1609,8 @@ where
         &'c mut PgConnection,
         &'c StoredMessage,
         bool,
-    ) -> BeforeBroadcastFuture<'c, E>,
+    ) -> BeforeBroadcastFuture<'c, E, T>,
+    T: Into<BeforeBroadcast>,
 {
     let SendExtras {
         signature,
@@ -1689,22 +1710,23 @@ where
 
     // ADR-0226 D5 (#6366): caller records any structured ref rows (and may refuse the whole send
     // via `Err`) before mentions, thread rollup, and the `message.new` broadcast are emitted.
-    let ref_stubs = before_broadcast(conn, &message, deduped).await?;
+    let BeforeBroadcast { refs, call } = before_broadcast(conn, &message, deduped).await?.into();
 
     let mut sent = finish_send_in_tx(
         conn,
         workspace_id,
         message,
         deduped,
-        MentionPolicy::Record,
+        MentionPolicy::Record(&call),
         ThreadPolicy::Maintain,
         AttachmentPolicy::Project,
-        &ref_stubs,
+        &refs,
         None,
     )
     .await?;
 
     sent.dm_speaker = dm_speaker;
+    sent.call = call;
 
     // 5. **the hosted inbox projection** (ADR-0162 / HAP-E5) — in this
     //    transaction, after the broadcast, and on the product send spine rather
@@ -3442,38 +3464,23 @@ async fn context_history_floor_in_tx(
     agent_member_id: Option<Uuid>,
     first_person: Option<Uuid>,
 ) -> Result<Option<i64>, DbError> {
-    let floor: Option<i64> = sqlx::query_scalar(
-        "SELECT max(ms.history_from_seq) \
+    // Keep the pre-run window's optional actors (including the first person) and role
+    // predicate. Only the combination of known bounds is shared with ADR-0249.
+    let (people, agent, guests): (Option<i64>, Option<i64>, Option<i64>) = sqlx::query_as(
+        "SELECT max(ms.history_from_seq) FILTER (WHERE ms.member_id = COALESCE( \
+                    NULLIF(current_setting('app.requester_member_id', true), '')::uuid, $2) \
+                    OR ms.member_id = $4), \
+                max(ms.history_from_seq) FILTER (WHERE ms.member_id = $3), \
+                max(ms.history_from_seq) FILTER (WHERE ms.left_at IS NULL \
+                    AND mm.kind = 'human' AND mm.status = 'active' AND mm.deleted_at IS NULL \
+                    AND (ms.role = 'guest' OR EXISTS ( \
+                      SELECT 1 FROM workspace_membership wm \
+                       WHERE wm.workspace_id = ms.workspace_id AND wm.member_id = ms.member_id \
+                         AND wm.role = 'guest'))) \
            FROM membership ms \
-           JOIN member mm \
-             ON mm.id = ms.member_id \
-            AND mm.workspace_id = ms.workspace_id \
+           JOIN member mm ON mm.id = ms.member_id AND mm.workspace_id = ms.workspace_id \
           WHERE ms.workspace_id = NULLIF(current_setting('app.workspace_id', true), '')::uuid \
-            AND ms.channel_id = $1 \
-            AND ms.history_from_seq IS NOT NULL \
-            AND ( \
-              ms.member_id = COALESCE( \
-                NULLIF(current_setting('app.requester_member_id', true), '')::uuid, \
-                $2::uuid \
-              ) \
-              OR ($3::uuid IS NOT NULL AND ms.member_id = $3::uuid) \
-              OR ($4::uuid IS NOT NULL AND ms.member_id = $4::uuid) \
-              OR ( \
-                ms.left_at IS NULL \
-                AND mm.kind = 'human' \
-                AND mm.status = 'active' \
-                AND mm.deleted_at IS NULL \
-                AND ( \
-                  ms.role = 'guest' \
-                  OR EXISTS ( \
-                    SELECT 1 FROM workspace_membership wm \
-                     WHERE wm.workspace_id = ms.workspace_id \
-                       AND wm.member_id = ms.member_id \
-                       AND wm.role = 'guest' \
-                  ) \
-                ) \
-              ) \
-            )",
+            AND ms.channel_id = $1 AND ms.history_from_seq IS NOT NULL",
     )
     .bind(channel_id)
     .bind(trigger_requester_id)
@@ -3481,7 +3488,7 @@ async fn context_history_floor_in_tx(
     .bind(first_person)
     .fetch_one(&mut *conn)
     .await?;
-    Ok(floor)
+    Ok(momo_db::guest::latest_history_start(people, agent, guests))
 }
 
 /// The G2 counter: how many auto replies this agent has made since a human last

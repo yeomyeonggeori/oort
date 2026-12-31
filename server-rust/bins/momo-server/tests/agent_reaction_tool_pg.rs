@@ -48,7 +48,11 @@ async fn app_pool() -> PgPool {
 }
 
 async fn start_server(pool: PgPool) -> String {
-    let state = AppState::new(
+    serve_state_with_connect_info(state(pool)).await
+}
+
+fn state(pool: PgPool) -> AppState {
+    AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
         DEFAULT_REALTIME_URL.to_string(),
@@ -64,8 +68,7 @@ async fn start_server(pool: PgPool) -> String {
         subscription_agents_enabled: true,
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
-    });
-    serve_state_with_connect_info(state).await
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -1164,3 +1167,6 @@ async fn adds_and_removals_are_audited_and_refusals_only_traced() {
         "a refusal writes no audit line"
     );
 }
+
+#[path = "agent_reaction_tool_pg/messenger_map.rs"]
+mod messenger_map;

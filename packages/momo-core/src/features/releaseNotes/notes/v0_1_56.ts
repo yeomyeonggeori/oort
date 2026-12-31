@@ -71,6 +71,7 @@ export const RELEASE_NOTE_0_1_56: ReleaseNote = {
       title: "releaseNotes.v0156.workNewsTitle",
       changed: "releaseNotes.v0156.workNewsChanged",
       tryIt: "releaseNotes.v0156.workNewsTryIt",
+      requires: ["projects"],
     },
     {
       id: "unreadSummary",

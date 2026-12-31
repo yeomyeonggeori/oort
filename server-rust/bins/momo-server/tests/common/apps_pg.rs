@@ -177,12 +177,30 @@ impl ServerOptions {
 }
 
 pub async fn start_server(pool: PgPool, options: ServerOptions) -> String {
+    start_server_with_consent(pool, options, Default::default()).await
+}
+
+pub async fn start_server_with_consent(
+    pool: PgPool,
+    options: ServerOptions,
+    consent: momo_server::config::AiConsentSettings,
+) -> String {
+    start_server_with_provider(pool, options, consent, SettingsConfig::default()).await
+}
+
+pub async fn start_server_with_provider(
+    pool: PgPool,
+    options: ServerOptions,
+    consent: momo_server::config::AiConsentSettings,
+    settings: SettingsConfig,
+) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
-    .with_settings(SettingsConfig::default())
+    .with_ai_consent(consent)
+    .with_settings(settings)
     .with_projects_enabled(options.projects)
     .with_app_icons(options.app_icons)
     .with_cohosted(
@@ -409,6 +427,18 @@ pub async fn seed_hosted_agent(
         .execute(su)
         .await
         .expect("hosted execution mode");
+    let (_, bearer) = seed_connection(su, workspace, id, owner, approved_channels, connect).await;
+    SeededAgent { id, handle, bearer }
+}
+
+pub async fn seed_connection(
+    su: &PgPool,
+    workspace: Uuid,
+    id: Uuid,
+    owner: Uuid,
+    approved_channels: &[Uuid],
+    connect: bool,
+) -> (Uuid, Option<String>) {
     let connection = Uuid::new_v4();
     let scopes: Vec<String> = [
         "agent:port:connect",
@@ -472,7 +502,7 @@ pub async fn seed_hosted_agent(
         .expect("activate");
         bearer = Some(secret);
     }
-    SeededAgent { id, handle, bearer }
+    (connection, bearer)
 }
 
 /// A plain workspace agent that is **not hosted** (no connection row), owned by `owner`.

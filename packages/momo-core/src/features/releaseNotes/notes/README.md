@@ -31,6 +31,9 @@
 4. **버전 파일을 써요.** `notes/v0_1_42.ts`: `v0_1_41.ts`를 베껴 번호·빌드·키만 바꿔요. 키는 컴파일이 확인해요(없는 키는
    타입 오류). 항목 이름(`id`)은 키의 한 토막과 같아야 해요(`typing` ↔ `…typingTitle`). 있던 것을 고친 항목에는
    `kind: "fix"`를 적어요: 첫 실행 창이 「새로 생긴 것 / 고친 것」으로 묶어 보여요(#6083). 적지 않으면 새로 생긴 것이에요.
+   서버의 스위치를 켜야 보이는 항목에는 `requires: ["agentInvites"]`처럼 스위치 이름을 적어요(`../../messengerMap/switches.ts`):
+   꺼진 서버의 에이전트가 그 기능을 추천하지 않아요(ADR-0230 증보, #8097). 그 뒤 `npm --prefix packages/momo-core run
+   generate:messenger-map`으로 지도를 다시 만들어요(최근 네 판의 소식이 지도에 실려요).
 5. **등록해요.** `notes/index.ts`의 배열에 더해요(순서는 상관없어요: 새 소식이 맨 위가 되게 화면이 스스로 줄 세워요).
 6. **확인해요.** `npm --prefix packages/momo-core test -- releaseNotes`, `npm --prefix packages/momo-core run typecheck`,
    `npm --prefix packages/momo-core run i18n:check`. 등록부 시험이 잡는 것: 키 이름이 항목 이름과 버전에 맞는지, 다른 소식의

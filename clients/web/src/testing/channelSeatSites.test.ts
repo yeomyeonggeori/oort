@@ -46,8 +46,8 @@ function look(path: string, code: string): Found {
       : ts.isTemplateExpression(node)
         ? node.head.text + node.templateSpans.map((span) => `{}${span.literal.text}`).join("")
         : "";
-    // `…/members/me`와 `…/members/{id}`는 스스로 들어가기 · 나가기 · 빼기다.
-    if (/\/members(\?.*)?$/.test(text)) requests.add("POST …/members");
+    // `…/members/me`와 `…/members/{id}`는 스스로 들어가기 · 나가기 · 빼기다. `screens/…`는 지도(ADR-0230)가 화면을 부르는 이름이라 요청이 아니다.
+    if (/\/members(\?.*)?$/.test(text) && !text.startsWith("screens/")) requests.add("POST …/members");
     ts.forEachChild(node, visit);
   };
   visit(file);

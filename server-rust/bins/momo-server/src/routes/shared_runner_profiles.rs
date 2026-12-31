@@ -739,6 +739,14 @@ pub async fn create_profile(
                 )
                 .await?;
 
+                let default_reading = momo_agent::team_memory_grant::memory_on_join_in_tx(
+                    conn,
+                    workspace_id,
+                    agent.id,
+                    actor_member_id,
+                    state.memory_operator_switches.agent_default_enabled,
+                )
+                .await?;
                 write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, AUDIT_ACTION_PROFILE_CREATED)
@@ -749,6 +757,7 @@ pub async fn create_profile(
                         .with_schema(
                             SCHEMA_PROFILE,
                             json!({
+                                "reads_by_default": default_reading,
                                 "agent_member_id": agent.id.to_string(),
                                 "owner_member_id": actor_member_id.to_string(),
                                 "handle": agent.handle,
