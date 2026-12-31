@@ -106,17 +106,17 @@ export function AgentDefaultAsk({ask, directory, offline, choose}: {
       </View>
       {error}
       <View style={styles.actions}>
+        <View style={styles.later}>
+          <QuietButton label={t('memoryGrantsAdmin.page.later')} flush="start" disabled={locked}
+            onPress={() => write.mutate({kind: 'later'})} testID="agent-ask-later" />
+        </View>
+        <OutlineButton label={t('memoryGrantsAdmin.page.choose')} disabled={write.isPending}
+          onPress={choose} testID="agent-ask-choose" />
         <PrimaryButton label={t('memoryGrantsAdmin.page.enable')} testID="agent-ask-enable"
           disabled={locked} onPress={() => {
             haptics.light();
             write.mutate({kind: 'enable'});
           }} />
-        <OutlineButton label={t('memoryGrantsAdmin.page.choose')} disabled={write.isPending}
-          onPress={choose} testID="agent-ask-choose" />
-        <View style={styles.later}>
-          <QuietButton label={t('memoryGrantsAdmin.page.later')} flush="end" disabled={locked}
-            onPress={() => write.mutate({kind: 'later'})} testID="agent-ask-later" />
-        </View>
       </View>
     </View>
   );
@@ -131,7 +131,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   title: {fontSize: font.body, lineHeight: line.body, fontWeight: '600', color: color.text, flexShrink: 1},
   detail: {fontSize: font.label, lineHeight: line.label, color: color.textMuted},
   actions: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm},
-  later: {marginLeft: 'auto'},
+  later: {marginRight: 'auto'},
   done: {flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.xs},
   check: {width: SHEET_ICON_SIZE.check, height: SHEET_ICON_SIZE.check, tintColor: color.ok},
   undo: {minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, justifyContent: 'center', marginLeft: 'auto'},
