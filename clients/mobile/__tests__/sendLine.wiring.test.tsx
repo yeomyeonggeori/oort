@@ -90,6 +90,7 @@ function installFetch(): void {
       );
     }
     if (!othersReachable) return Promise.reject(new TypeError('Network request failed'));
+    if (url.endsWith('/ai-consents')) return Promise.resolve(response(200, {mode: 'off', onAt: null, recipients: []}));
     if (url.includes('/messages')) return Promise.resolve(response(200, {messages: []}));
     return Promise.resolve(response(200, {}));
   }) as unknown as typeof fetch;

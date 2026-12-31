@@ -36,6 +36,7 @@ export interface UseReplyDraftResult {
   startReply: (message: Message) => void;
   /** ✕. 대상만 뗀다 — 입력칸의 글은 컴포저가 들고 있으므로 남는다. */
   cancelReply: () => void;
+  restoreReply: (reply: ReplyTarget) => void;
   /**
    * 보내기. 대상이 걸려 있으면 그 스레드(`rootId`)에 달고 **`true`**, 대상을 뗀다(보낸 순간 떨어진다 — 남겨 두면 다음 줄까지
    * 같은 스레드로 간다). 없으면 `false` — 부른 쪽이 평소대로 보낸다.
@@ -120,5 +121,5 @@ export function useReplyDraft({
     [],
   );
 
-  return {replyTarget, startReply, cancelReply, sendReply};
+  return {replyTarget, startReply, cancelReply, restoreReply: setReplyTarget, sendReply};
 }

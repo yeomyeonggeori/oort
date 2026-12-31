@@ -244,6 +244,7 @@ function installFetch(): void {
         expires_at_ms: Date.now() + 600_000, created_at_ms: Date.now() - 1000, payload: {},
       }))});
     }
+    if (url.endsWith('/ai-consents')) return json(200, {mode: 'off', onAt: null, recipients: []});
     if (url.includes('/inbox')) return json(404, {error: {code: 'not_found', message: 'not found'}});
     if (url.includes('/projects')) return world.workOn ? json(200, {projects: []}) : json(404, {error: {code: 'not_found', message: 'not found'}});
     return json(200, {});

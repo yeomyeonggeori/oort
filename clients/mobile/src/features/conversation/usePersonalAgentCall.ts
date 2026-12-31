@@ -18,6 +18,7 @@ import {useWorkSessions} from '../agents/queries';
 import {lazyPhoneSigner} from '../work/ask/phoneSpawnPort';
 import {findSpawnedSession} from '../work/ask/model';
 import {spawnPort} from '../work/ask/spawnPort';
+import {consentLine} from '../aiConsent/consentLine';
 import {sendLineSend} from './sendLine';
 import {
   personalAgentCallTarget,
@@ -164,6 +165,10 @@ export function usePersonalAgentCall(input: {
       selfId: current.selfId,
     });
     if (target === null || current.channel === null) return false;
+    // 허락을 거친 글은 기존 줄이 보낸다. 같은 서버 확정 뒤에만 작업을 만든다.
+    const sendId = flags?.preparedRows?.[0].clientMsgId;
+    const confirmation = sendId && consentLine.confirmation(sendId);
+    if (sendId && !confirmation) return false;
     const channelId = current.channel.id;
     const workspaceId = current.workspaceId;
     // 켠 때만 키가 간다 — 켜지 않은 호출은 이 필드 이전과 같은 입력·같은 요청이다.
@@ -189,10 +194,17 @@ export function usePersonalAgentCall(input: {
           },
           ...(suppress ? {suppressUnfurl: true} : {}),
         },
-        {...deps, fetchSessionIds: here(deps.fetchSessionIds), call: here(deps.call)},
+        {...deps, fetchSessionIds: here(deps.fetchSessionIds),
+          newClientMsgId: () => sendId ?? deps.newClientMsgId(),
+          call: here(request => deps.call(confirmation ? {...request, deliver: () => confirmation} : request)),
+        },
       ).catch(
-        () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()} as const),
+        () => ({kind: 'unsent', clientMsgId: sendId ?? crypto.randomUUID()} as const),
       );
+      if (confirmation && run.kind !== 'sent') {
+        if (run.kind === 'plain') setNotice({text: failureMessageText(formatRef.current, run.message), tone: 'info'});
+        return;
+      }
       const live = latest.current;
       if (run.kind === 'plain' || run.kind === 'unsent') {
         // 그 사이 사람이 다른 방으로 옮겨 갔을 수 있다(화면은 방마다 새로 마운트되지 않는다).
@@ -218,7 +230,7 @@ export function usePersonalAgentCall(input: {
         }
         return;
       }
-      live.ingest(run.message);
+      if (!confirmation) live.ingest(run.message);
       if (run.call.state === 'called') {
         openedRef.current = false;
         setNotice({text: formatRef.current(CALL_RECEIVED_KEY), tone: 'info'});

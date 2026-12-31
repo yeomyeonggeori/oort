@@ -70,6 +70,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 const EVIDENCE_TOKEN_BASE = 1_000_000;
 
 export function ThreadPanel({
+  dmAgent,
   root,
   pencilClientMsgId,
   workspaceId,
@@ -102,6 +103,7 @@ export function ThreadPanel({
   followable = true,
 }: {
   /** 되살린 실패 답글은 원글이 아직 대화 목록에 없을 수 있다. */
+  dmAgent?: Directory['members'][number] | null;
   root: Message | Pick<Message, 'id'>;
   pencilClientMsgId?: string;
   /**
@@ -493,7 +495,7 @@ export function ThreadPanel({
         !suppress && expression === undefined
           ? undefined
           : {...(suppress ? {suppressUnfurl: true as const} : {}), ...(expression === undefined ? {} : {expression})};
-      void sendReply(root.id, body, options?.attachments, flags);
+      void sendReply(root.id, body, options?.attachments, options?.preparedRows ? options : flags);
     },
     [sendReply, root.id, onReplySent],
   );
@@ -709,6 +711,7 @@ export function ThreadPanel({
           }
           composer={
             <Composer
+              dmAgent={dmAgent}
               channelLabel={formatMessage('chat.thread.title')}
               // 스레드는 방이다. 이 호출은 플레이스홀더를 덮어써서 조사가
               // 문장에 닿지도 않지만, 그래도 적는다 — 기본값이 없어야 다음
