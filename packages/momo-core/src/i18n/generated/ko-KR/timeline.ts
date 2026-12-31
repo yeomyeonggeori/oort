@@ -997,6 +997,34 @@ export const catalog: MessageCatalog = {
       "value": "에이전트가 쓴 글"
     }
   ],
+  "timeline.agentRail.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "timeline.agentRail.cancelConfirm": [
+    {
+      "type": 0,
+      "value": "이 요청을 취소할까요?"
+    }
+  ],
+  "timeline.agentRail.cancelled": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "에게 보낸 요청을 취소했어요."
+    }
+  ],
+  "timeline.agentRail.claimed": [
+    {
+      "type": 0,
+      "value": "가져갔어요"
+    }
+  ],
   "timeline.agentRail.cometto": [
     {
       "type": 1,
@@ -1031,6 +1059,29 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "what"
+    }
+  ],
+  "timeline.agentRail.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "timeline.agentRail.made": [
+    {
+      "type": 0,
+      "value": "정리했어요"
+    }
+  ],
+  "timeline.agentRail.making": [
+    {
+      "type": 0,
+      "value": "정리하는 중"
     }
   ],
   "timeline.agentRail.open": [
@@ -1069,6 +1120,54 @@ export const catalog: MessageCatalog = {
       "value": "분째 소식 없음"
     }
   ],
+  "timeline.agentRail.read": [
+    {
+      "type": 0,
+      "value": "대화를 읽었어요"
+    }
+  ],
+  "timeline.agentRail.reading": [
+    {
+      "type": 0,
+      "value": "대화 읽는 중"
+    }
+  ],
+  "timeline.agentRail.recall": [
+    {
+      "type": 0,
+      "value": "다시 부르기"
+    }
+  ],
+  "timeline.agentRail.request": [
+    {
+      "type": 0,
+      "value": "부탁한 글"
+    }
+  ],
+  "timeline.agentRail.retry": [
+    {
+      "type": 0,
+      "value": "잠시 후 다시 시도해 주세요"
+    }
+  ],
+  "timeline.agentRail.searched": [
+    {
+      "type": 0,
+      "value": "메일을 찾았어요"
+    }
+  ],
+  "timeline.agentRail.searching": [
+    {
+      "type": 0,
+      "value": "메일 찾는 중"
+    }
+  ],
+  "timeline.agentRail.sent": [
+    {
+      "type": 0,
+      "value": "다시 불렀어요"
+    }
+  ],
   "timeline.agentRail.sheetClose": [
     {
       "type": 0,
@@ -1079,6 +1178,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "일하는 에이전트"
+    }
+  ],
+  "timeline.agentRail.unseen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 아직 못 봤어요"
+    }
+  ],
+  "timeline.agentRail.working": [
+    {
+      "type": 0,
+      "value": "일하는 중"
+    }
+  ],
+  "timeline.agentRail.writing": [
+    {
+      "type": 0,
+      "value": "답 쓰는 중"
+    }
+  ],
+  "timeline.agentRail.written": [
+    {
+      "type": 0,
+      "value": "답을 썼어요"
     }
   ],
   "timeline.appearanceCard.accentTitle": [
@@ -4292,7 +4441,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.phaseReceived": [
     {
       "type": 0,
-      "value": "받음"
+      "value": "부르는 중"
     }
   ],
   "timeline.memberPanel.phaseWoken": [

@@ -10,6 +10,7 @@ import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/feat
 import { dmMembershipRevision } from "@momo/core/features/agents/dmAdmission";
 import { useGroupConversations } from "@/features/directory/groupConversations";
 import { ConversationInfo } from "./ConversationInfo";
+import { railAssistantBrand } from "@momo/core/features/workspace/avatar";
 import { dmAnswersInTalk, idKey, showGroupCount } from "@momo/core/features/workspace/directory";
 import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
 import { requestDmLeave, setOpenTimeline, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
@@ -1229,7 +1230,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   // 남아 있으므로 작업 패널을 닫으면 읽던 스레드가 그 자리에 돌아온다.
   const workPanelOpen = useWorkPanelTarget() !== null;
   // 멘션 없이 답할지와 무관하다. 명부가 확인한 둘만의 방에서만 자리를 잡는다.
-  const companion = stressCount === 0 && channel && peer?.kind === "agent" && isOneToOneDm(channel, session.member.id) ? peer : null;
+  const companion = stressCount === 0 && channel && peer?.kind === "agent" && !railAssistantBrand(peer) && isOneToOneDm(channel, session.member.id) ? peer : null;
   const [readingUp, setReadingUp] = useState(false);
   const agentSide = useAgentDmSide(
     coveredRef, companion ? session.member.id : null, thread !== null || workOpen || workPanelOpen || terminalPressed

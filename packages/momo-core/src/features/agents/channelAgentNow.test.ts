@@ -158,7 +158,7 @@ describe("channelAgentNow (#5686)", () => {
       NOW
     ).get(GROK)!;
     expect(queued.phase).toBe("received");
-    expect(queued.word).toBe("받음");
+    expect(queued.word).toBe("부르는 중");
     expect(queued.elapsed).toEqual({ unit: "minute", count: 3 });
     expect(queued.active).toBe(false);
   });
@@ -183,7 +183,7 @@ describe("channelAgentNow (#5686)", () => {
   it("둘 이상이면 보이는 국면은 레일의 합치기 규칙(작업 중이 이긴다), 그 국면의 가장 최근 것 + 수", () => {
     const older = run({ latestStage: "옛 단계", createdAtMs: NOW - 20 * MIN, startedAtMs: NOW - 19 * MIN });
     const newer = run({ latestStage: "새 단계", createdAtMs: NOW - 8 * MIN, startedAtMs: NOW - 7 * MIN });
-    // 방금 받은 요청: 가장 최근이지만 국면이 약하다. 이 run이 줄을 차지하면 「작업 중」인 에이전트가 「받음」으로 보인다.
+    // 방금 받은 요청: 가장 최근이지만 국면이 약하다. 이 run이 줄을 차지하면 「작업 중」인 에이전트가 「부르는 중」으로 보인다.
     const justQueued = run({
       status: "queued",
       phase: "queued",

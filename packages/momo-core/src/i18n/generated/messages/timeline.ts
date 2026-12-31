@@ -95,13 +95,32 @@ export const messageKeys = [
   "timeline.agentInitiative.headTitle",
   "timeline.agentInitiative.rationaleDefault",
   "timeline.agentInitiative.rationaleLabel",
+  "timeline.agentRail.cancel",
+  "timeline.agentRail.cancelConfirm",
+  "timeline.agentRail.cancelled",
+  "timeline.agentRail.claimed",
   "timeline.agentRail.cometto",
+  "timeline.agentRail.count",
+  "timeline.agentRail.made",
+  "timeline.agentRail.making",
   "timeline.agentRail.open",
   "timeline.agentRail.openActivity",
   "timeline.agentRail.openRecord",
   "timeline.agentRail.quiet",
+  "timeline.agentRail.read",
+  "timeline.agentRail.reading",
+  "timeline.agentRail.recall",
+  "timeline.agentRail.request",
+  "timeline.agentRail.retry",
+  "timeline.agentRail.searched",
+  "timeline.agentRail.searching",
+  "timeline.agentRail.sent",
   "timeline.agentRail.sheetClose",
   "timeline.agentRail.sheetTitle",
+  "timeline.agentRail.unseen",
+  "timeline.agentRail.working",
+  "timeline.agentRail.writing",
+  "timeline.agentRail.written",
   "timeline.appearanceCard.accentTitle",
   "timeline.appearanceCard.alreadyApplied",
   "timeline.appearanceCard.bubbleTitle",
@@ -1127,11 +1146,22 @@ export const argumentSpecs = {
   },
   "timeline.agentInitiative.rationaleDefault": {},
   "timeline.agentInitiative.rationaleLabel": {},
+  "timeline.agentRail.cancel": {},
+  "timeline.agentRail.cancelConfirm": {},
+  "timeline.agentRail.cancelled": {
+    "name": "string"
+  },
+  "timeline.agentRail.claimed": {},
   "timeline.agentRail.cometto": {
     "josa": "string",
     "name": "string",
     "what": "string"
   },
+  "timeline.agentRail.count": {
+    "count": "number"
+  },
+  "timeline.agentRail.made": {},
+  "timeline.agentRail.making": {},
   "timeline.agentRail.open": {
     "label": "string"
   },
@@ -1142,8 +1172,23 @@ export const argumentSpecs = {
   "timeline.agentRail.quiet": {
     "minutes": "string"
   },
+  "timeline.agentRail.read": {},
+  "timeline.agentRail.reading": {},
+  "timeline.agentRail.recall": {},
+  "timeline.agentRail.request": {},
+  "timeline.agentRail.retry": {},
+  "timeline.agentRail.searched": {},
+  "timeline.agentRail.searching": {},
+  "timeline.agentRail.sent": {},
   "timeline.agentRail.sheetClose": {},
   "timeline.agentRail.sheetTitle": {},
+  "timeline.agentRail.unseen": {
+    "josa": "string",
+    "name": "string"
+  },
+  "timeline.agentRail.working": {},
+  "timeline.agentRail.writing": {},
+  "timeline.agentRail.written": {},
   "timeline.appearanceCard.accentTitle": {},
   "timeline.appearanceCard.alreadyApplied": {},
   "timeline.appearanceCard.bubbleTitle": {},
@@ -2724,13 +2769,32 @@ export interface MessageArgs {
   "timeline.agentInitiative.headTitle": { title: string };
   "timeline.agentInitiative.rationaleDefault": Record<string, never>;
   "timeline.agentInitiative.rationaleLabel": Record<string, never>;
+  "timeline.agentRail.cancel": Record<string, never>;
+  "timeline.agentRail.cancelConfirm": Record<string, never>;
+  "timeline.agentRail.cancelled": { name: string };
+  "timeline.agentRail.claimed": Record<string, never>;
   "timeline.agentRail.cometto": { josa: string; name: string; what: string };
+  "timeline.agentRail.count": { count: number };
+  "timeline.agentRail.made": Record<string, never>;
+  "timeline.agentRail.making": Record<string, never>;
   "timeline.agentRail.open": { label: string };
   "timeline.agentRail.openActivity": Record<string, never>;
   "timeline.agentRail.openRecord": { name: string };
   "timeline.agentRail.quiet": { minutes: string };
+  "timeline.agentRail.read": Record<string, never>;
+  "timeline.agentRail.reading": Record<string, never>;
+  "timeline.agentRail.recall": Record<string, never>;
+  "timeline.agentRail.request": Record<string, never>;
+  "timeline.agentRail.retry": Record<string, never>;
+  "timeline.agentRail.searched": Record<string, never>;
+  "timeline.agentRail.searching": Record<string, never>;
+  "timeline.agentRail.sent": Record<string, never>;
   "timeline.agentRail.sheetClose": Record<string, never>;
   "timeline.agentRail.sheetTitle": Record<string, never>;
+  "timeline.agentRail.unseen": { josa: string; name: string };
+  "timeline.agentRail.working": Record<string, never>;
+  "timeline.agentRail.writing": Record<string, never>;
+  "timeline.agentRail.written": Record<string, never>;
   "timeline.appearanceCard.accentTitle": Record<string, never>;
   "timeline.appearanceCard.alreadyApplied": Record<string, never>;
   "timeline.appearanceCard.bubbleTitle": Record<string, never>;

@@ -1,3 +1,4 @@
+import { assistantOnRail } from "@/features/agents/railSpeaks";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, CircleAlert, CircleX, Clock, Settings } from "lucide-react";
 import type { AgentRunProgress } from "@momo/core/lib/api";
@@ -74,20 +75,20 @@ const MARK: Partial<Record<RequestCardState, typeof Check>> = {
   done: Check,
 };
 
-export function stopWording(formatMessage: ReturnType<typeof useFormatMessage>): CancelWording {
-  const other = formatMessage("timeline.requestCard.stopFailed");
+export function stopWording(formatMessage: ReturnType<typeof useFormatMessage>, waiting = false): CancelWording {
+  const other = formatMessage(waiting ? "timeline.agentRail.retry" : "timeline.requestCard.stopFailed");
   const words = {
     forbidden: formatMessage("timeline.requestCard.stopForbidden"),
     gone: other, tooMany: other, server: other, network: () => other, other,
   };
-  const action = formatMessage("timeline.requestCard.stop");
-  const confirm = formatMessage("timeline.requestCard.stopConfirm");
+  const action = formatMessage(waiting ? "timeline.agentRail.cancel" : "timeline.requestCard.stop");
+  const confirm = formatMessage(waiting ? "timeline.agentRail.cancelConfirm" : "timeline.requestCard.stopConfirm");
   const keep = formatMessage("timeline.requestCard.stopKeep");
   return {
     action,
     commit: action,
     busy: formatMessage("timeline.requestCard.stopBusy"),
-    armName: formatMessage("timeline.requestCard.stopAsk"),
+    armName: waiting ? confirm : formatMessage("timeline.requestCard.stopAsk"),
     armHint: confirm,
     dismissName: keep,
     keep,
@@ -96,7 +97,7 @@ export function stopWording(formatMessage: ReturnType<typeof useFormatMessage>):
     // 이어진 작업 세션은 멈추지 않는다: 그 사실은 줄이지 않는다.
     receipt: (result, name) =>
       result.linkedWorkSessionIds.length === 0 || result.workSessionsTerminated
-        ? formatMessage("timeline.requestCard.stopReceipt", { name })
+        ? formatMessage(waiting ? "timeline.agentRail.cancelled" : "timeline.requestCard.stopReceipt", { name })
         : formatMessage("timeline.requestCard.stopReceiptLinked", { name, count: result.linkedWorkSessionIds.length }),
     failure: (format, error) => {
       const outcome = cancelFailureOutcomeWith(format, error, words);
@@ -473,7 +474,7 @@ export function RequestCards({
   const title = requestCardTitle(body);
   return (
     <>
-      {runs.map((run) => (
+      {runs.filter(run => !assistantOnRail(run, directory)).map((run) => (
         <RequestCardSlot
           key={run.id}
           run={run}

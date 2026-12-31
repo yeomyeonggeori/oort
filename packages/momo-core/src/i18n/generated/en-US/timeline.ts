@@ -1013,6 +1013,38 @@ export const catalog: MessageCatalog = {
       "value": "Written by the agent"
     }
   ],
+  "timeline.agentRail.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "timeline.agentRail.cancelConfirm": [
+    {
+      "type": 0,
+      "value": "Cancel this request?"
+    }
+  ],
+  "timeline.agentRail.cancelled": [
+    {
+      "type": 0,
+      "value": "Canceled the request to "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.agentRail.claimed": [
+    {
+      "type": 0,
+      "value": "Picked up the request"
+    }
+  ],
   "timeline.agentRail.cometto": [
     {
       "type": 1,
@@ -1037,6 +1069,29 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "what"
+    }
+  ],
+  "timeline.agentRail.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " items"
+    }
+  ],
+  "timeline.agentRail.made": [
+    {
+      "type": 0,
+      "value": "Organized"
+    }
+  ],
+  "timeline.agentRail.making": [
+    {
+      "type": 0,
+      "value": "Organizing"
     }
   ],
   "timeline.agentRail.open": [
@@ -1083,6 +1138,54 @@ export const catalog: MessageCatalog = {
       "value": " min"
     }
   ],
+  "timeline.agentRail.read": [
+    {
+      "type": 0,
+      "value": "Read the conversation"
+    }
+  ],
+  "timeline.agentRail.reading": [
+    {
+      "type": 0,
+      "value": "Reading the conversation"
+    }
+  ],
+  "timeline.agentRail.recall": [
+    {
+      "type": 0,
+      "value": "Call again"
+    }
+  ],
+  "timeline.agentRail.request": [
+    {
+      "type": 0,
+      "value": "Your request"
+    }
+  ],
+  "timeline.agentRail.retry": [
+    {
+      "type": 0,
+      "value": "Try again later"
+    }
+  ],
+  "timeline.agentRail.searched": [
+    {
+      "type": 0,
+      "value": "Found email"
+    }
+  ],
+  "timeline.agentRail.searching": [
+    {
+      "type": 0,
+      "value": "Looking for email"
+    }
+  ],
+  "timeline.agentRail.sent": [
+    {
+      "type": 0,
+      "value": "Called again"
+    }
+  ],
   "timeline.agentRail.sheetClose": [
     {
       "type": 0,
@@ -1093,6 +1196,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Working agents"
+    }
+  ],
+  "timeline.agentRail.unseen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " hasn’t seen it yet"
+    }
+  ],
+  "timeline.agentRail.working": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
+  "timeline.agentRail.writing": [
+    {
+      "type": 0,
+      "value": "Writing a reply"
+    }
+  ],
+  "timeline.agentRail.written": [
+    {
+      "type": 0,
+      "value": "Wrote a reply"
     }
   ],
   "timeline.appearanceCard.accentTitle": [
@@ -4355,7 +4498,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.phaseReceived": [
     {
       "type": 0,
-      "value": "Received"
+      "value": "Calling"
     }
   ],
   "timeline.memberPanel.phaseWoken": [

@@ -40,6 +40,7 @@ import {
   composerFieldLabel,
 } from "@momo/core/features/chat/composerCopy";
 import { useFittedComposerPlaceholder } from "@/features/chat/placeholderFit";
+import { wearsCometto } from "@/features/agents/ComettoSpot";
 import { ComposerActivityRail, RAIL_SHELL_CLASS } from "@/features/agents/ActivityRail";
 import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
 import { isRailReserved } from "@/features/agents/railReservation";
@@ -915,12 +916,12 @@ export function Composer({
           sharedRow={false}
         />
       )}
-      {agentCompanion ? <div aria-hidden="true" data-dock-bare="" data-state="idle" className={RAIL_SHELL_CLASS} /> : <ComposerActivityRail
+      {agentCompanion && !wearsCometto(dmAgent) ? <div aria-hidden="true" data-dock-bare="" data-state="idle" className={RAIL_SHELL_CLASS} /> : <ComposerActivityRail
         channelId={channelId}
         directory={directory}
         reserved={railReserved}
         live={railLive}
-        alone={answersInTalk}
+        alone={answersInTalk && !agentCompanion}
       />}
 
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은

@@ -127,7 +127,7 @@ describe("「앞에 N건」", () => {
 
   it("0이거나 없으면 숫자 없이 지금 말 그대로다", () => {
     for (const run of [mine({ turnsAhead: 0 }), mine({ turnsAhead: undefined }), theirs()]) {
-      expect(railOf(run)?.text).toBe("코메토 · 받음");
+      expect(railOf(run)?.text).toBe("코메토 · 부르는 중");
       expect(runPhaseLabel(serverFactsOf(run), ko)).toBe("대기 중");
     }
   });
@@ -135,8 +135,8 @@ describe("「앞에 N건」", () => {
   it("바깥 에이전트의 순번은 전과 같다", () => {
     expect(queuedAhead(serverFactsOf(hosted()))).toBe(2);
     expect(runPhaseLabel(serverFactsOf(hosted()), ko)).toBe("앞에 2건");
-    expect(railOf(hosted())?.text).toBe("그록봇 · 받음");
-    expect(chipOf(hosted())?.word).toBe("받음");
+    expect(railOf(hosted())?.text).toBe("그록봇 · 부르는 중");
+    expect(chipOf(hosted())?.word).toBe("부르는 중");
   });
 
   it("같은 방에서 동료의 일이 함께 기다려도 내 수를 말한다", () => {

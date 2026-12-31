@@ -419,9 +419,9 @@ describe('입력창 레일 (#4620)', () => {
     expect(screen.queryByTestId('composer-working')).toBeNull();
   });
 
-  it('유예 안의 요청은 「받음」이고 분 단위 근거는 시트에서만 선다', () => {
+  it('유예 안의 요청은 「부르는 중」이고 분 단위 근거는 시트에서만 선다', () => {
     rail([signalOf({queuePosition: 1, createdAtMs: Date.now() - 2 * 60_000})]);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 받음/);
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 부르는 중/);
     expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/\d/);
     fireEvent.press(screen.getByTestId('composer-working'));
     expect(screen.getByTestId(`composer-working-row-${AGENT}`)).toHaveTextContent(/2분째 기다려요/);
@@ -454,7 +454,7 @@ describe('입력창 레일 (#4620)', () => {
 
   it('시스템 작업은 사람이 부른 요청이 아니라서 오래 기다려도 레일에 남는다 (카드만 숨기고 줄은 그대로)', () => {
     rail([signalOf({queuePosition: 1, system: true})]);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 받음/);
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent(/달무리봇 · 부르는 중/);
     fireEvent.press(screen.getByTestId('composer-working'));
     expect(screen.getByTestId(`composer-working-row-${AGENT}`)).toHaveTextContent(/17시간째 기다려요/);
   });

@@ -3016,6 +3016,10 @@
       "ko": 17,
       "en": 5
     },
+    "clients/web/src/features/agents/ActivityRail.tsx": {
+      "ko": 0,
+      "en": 0
+    },
     "clients/web/src/features/agents/AgentWorkPanel.tsx": {
       "ko": 11,
       "en": 0

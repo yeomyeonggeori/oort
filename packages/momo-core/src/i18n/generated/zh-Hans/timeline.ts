@@ -493,6 +493,171 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "timeline.agentRail.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "timeline.agentRail.cancelConfirm": [
+    {
+      "type": 0,
+      "value": "取消此请求吗？"
+    }
+  ],
+  "timeline.agentRail.cancelled": [
+    {
+      "type": 0,
+      "value": "已取消给 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 的请求。"
+    }
+  ],
+  "timeline.agentRail.claimed": [
+    {
+      "type": 0,
+      "value": "已接手请求"
+    }
+  ],
+  "timeline.agentRail.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 项"
+    }
+  ],
+  "timeline.agentRail.made": [
+    {
+      "type": 0,
+      "value": "已整理"
+    }
+  ],
+  "timeline.agentRail.making": [
+    {
+      "type": 0,
+      "value": "正在整理"
+    }
+  ],
+  "timeline.agentRail.open": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 查看进度"
+    }
+  ],
+  "timeline.agentRail.read": [
+    {
+      "type": 0,
+      "value": "已阅读对话"
+    }
+  ],
+  "timeline.agentRail.reading": [
+    {
+      "type": 0,
+      "value": "正在阅读对话"
+    }
+  ],
+  "timeline.agentRail.recall": [
+    {
+      "type": 0,
+      "value": "再次呼叫"
+    }
+  ],
+  "timeline.agentRail.request": [
+    {
+      "type": 0,
+      "value": "请求"
+    }
+  ],
+  "timeline.agentRail.retry": [
+    {
+      "type": 0,
+      "value": "请稍后重试"
+    }
+  ],
+  "timeline.agentRail.searched": [
+    {
+      "type": 0,
+      "value": "已找到邮件"
+    }
+  ],
+  "timeline.agentRail.searching": [
+    {
+      "type": 0,
+      "value": "正在查找邮件"
+    }
+  ],
+  "timeline.agentRail.sent": [
+    {
+      "type": 0,
+      "value": "已再次呼叫"
+    }
+  ],
+  "timeline.agentRail.sheetClose": [
+    {
+      "type": 0,
+      "value": "关闭"
+    }
+  ],
+  "timeline.agentRail.sheetTitle": [
+    {
+      "type": 0,
+      "value": "工作中的智能体"
+    }
+  ],
+  "timeline.agentRail.unseen": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 还没看到"
+    }
+  ],
+  "timeline.agentRail.working": [
+    {
+      "type": 0,
+      "value": "正在工作"
+    }
+  ],
+  "timeline.agentRail.writing": [
+    {
+      "type": 0,
+      "value": "正在撰写回复"
+    }
+  ],
+  "timeline.agentRail.written": [
+    {
+      "type": 0,
+      "value": "已写好回复"
+    }
+  ],
   "timeline.appearanceCard.accentTitle": [
     {
       "type": 0,
@@ -972,7 +1137,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.phaseReceived": [
     {
       "type": 0,
-      "value": "已收到"
+      "value": "正在呼叫"
     }
   ],
   "timeline.memberPanel.phaseWoken": [
@@ -2598,10 +2763,89 @@ export const catalog: MessageCatalog = {
       "value": "正在回复"
     }
   ],
+  "timeline.workRecord.durationMinutes": [
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 分 "
+    },
+    {
+      "type": 2,
+      "value": "seconds",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 秒"
+    }
+  ],
+  "timeline.workRecord.durationSeconds": [
+    {
+      "type": 2,
+      "value": "seconds",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 秒"
+    }
+  ],
+  "timeline.workRecord.durationUnderTenth": [
+    {
+      "type": 0,
+      "value": "不到 0.1 秒"
+    }
+  ],
+  "timeline.workRecord.kindDelegate": [
+    {
+      "type": 0,
+      "value": "交给其他智能体"
+    }
+  ],
+  "timeline.workRecord.kindEdit": [
+    {
+      "type": 0,
+      "value": "编辑"
+    }
+  ],
   "timeline.workRecord.kindRead": [
     {
       "type": 0,
       "value": "读取"
+    }
+  ],
+  "timeline.workRecord.kindRun": [
+    {
+      "type": 0,
+      "value": "执行命令"
+    }
+  ],
+  "timeline.workRecord.kindSearch": [
+    {
+      "type": 0,
+      "value": "搜索"
+    }
+  ],
+  "timeline.workRecord.kindWeb": [
+    {
+      "type": 0,
+      "value": "网络请求"
+    }
+  ],
+  "timeline.workRecord.statusFailed": [
+    {
+      "type": 0,
+      "value": "失败"
+    }
+  ],
+  "timeline.workRecord.statusRunning": [
+    {
+      "type": 0,
+      "value": "进行中"
     }
   ],
   "timeline.workSummary.agentReported": [
@@ -2657,6 +2901,60 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "。打开工作面板"
+    }
+  ],
+  "timeline.workTool.actionClaimSecret": [
+    {
+      "type": 0,
+      "value": "接收机密信息"
+    }
+  ],
+  "timeline.workTool.actionInitiate": [
+    {
+      "type": 0,
+      "value": "发起审批"
+    }
+  ],
+  "timeline.workTool.actionPropose": [
+    {
+      "type": 0,
+      "value": "请求批准"
+    }
+  ],
+  "timeline.workTool.cardSuggest": [
+    {
+      "type": 0,
+      "value": "建议卡片"
+    }
+  ],
+  "timeline.workTool.conversationRead": [
+    {
+      "type": 0,
+      "value": "阅读对话"
+    }
+  ],
+  "timeline.workTool.expressionAssemble": [
+    {
+      "type": 0,
+      "value": "创建表达式"
+    }
+  ],
+  "timeline.workTool.inboxRead": [
+    {
+      "type": 0,
+      "value": "阅读收到的请求"
+    }
+  ],
+  "timeline.workTool.jobRelease": [
+    {
+      "type": 0,
+      "value": "放下任务"
+    }
+  ],
+  "timeline.workTool.messagePost": [
+    {
+      "type": 0,
+      "value": "发送消息"
     }
   ]
 };

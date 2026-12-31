@@ -51,6 +51,9 @@ import type { ServerRunFacts } from "./workingSignal";
  */
 export const UNCOLLECTED_AFTER_MS = 5 * 60_000;
 
+/** 대화에서 바깥 비서를 다시 부를 때만 쓴다. 홈 · 작업 패널은 기존 판정을 지킨다. */
+export const ASSISTANT_UNSEEN_MS = 3 * 60_000;
+
 /**
  * 「아직 받지 않았어요」: **아무도 가져가지 않은 일의 유일한 낱말**이다. 홈 카드의 오른쪽 낱말, 작업
  * 패널의 머리 칩, 대화 아래 예외 줄의 머리말, 메시지 머리의 칩이 모두 이 상수를 읽는다(#4619 planner

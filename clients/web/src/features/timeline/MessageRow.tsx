@@ -22,7 +22,7 @@ import { AgentCard } from "./AgentCard";
 import { ThreadSummaryLine } from "./ThreadSummary";
 import { runException } from "@momo/core/features/agents/runException";
 import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
-import { railSpeaksFor } from "@/features/agents/railSpeaks";
+import { assistantOnRail, railSpeaksFor } from "@/features/agents/railSpeaks";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { TeamAiDelegateStrip } from "./TeamAiDelegateStrip";
@@ -775,7 +775,7 @@ function OpenMessageRow({
   // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 글 아래 줄이 「앞에 n건」을 말하는 run(ADR-0245 CQ7)과, 1:1에서 입력창 위 줄이
   // 말하는 run(#8126)도 같다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
   const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
-  const railed = (run: AgentRunProgress) => railSpeaks && railSpeaksFor(run);
+  const railed = (run: AgentRunProgress) => (railSpeaks && railSpeaksFor(run)) || assistantOnRail(run, directory);
   const said = (run: AgentRunProgress) => saidHere?.split(" ").includes(run.id) === true;
   // 1:1에서 실패 · 시간 초과로 끝난 일은 예외 줄 하나가 말한다(걸린 시간까지): 끝난 한 줄을 또 세우면 이름이 두 번 선다.
   const excepted = (run: AgentRunProgress) => railSpeaks && runException(formatMessage, run, Date.now()) !== null;

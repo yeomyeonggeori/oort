@@ -382,6 +382,13 @@ const TOOL_WORD: Readonly<Record<string, ToolWordKey>> = {
 /** 시험이 서버 목록과 이 표를 맞춰 보는 자리. */
 export const KNOWN_OORT_TOOL_NAMES: readonly string[] = Object.keys(TOOL_WORD);
 
+/** 작은 창과 레일에서 도구 식별자가 그대로 보이지 않게 한다. */
+export function railStageLabel(stage: string, t: Format): string {
+  if (!stage.startsWith("oort_")) return stage;
+  const key = TOOL_WORD[stage];
+  return key === undefined ? t("timeline.agentRail.working") : t(key);
+}
+
 /** 서버의 닫힌 실패 코드(ADR-0200 증보 2026-10-15 T1, `ToolFailure` 7종). 모르는 코드는 낱말 없이 「실패」만. */
 const FAILURE_WORD: Readonly<Record<string, FailureWordKey>> = {
   invalid_arguments: "timeline.workRecord.failureInvalidArguments",

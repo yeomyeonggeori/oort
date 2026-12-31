@@ -91,7 +91,7 @@ const APPROVAL = {
 } as const satisfies Partial<AgentRunProgress>;
 
 describe("국면 → 한 줄", () => {
-  it("낱말은 runPhase·runStatusLine 어휘 그대로다(새로 정한 것은 받음·깨움 둘뿐)", () => {
+  it("낱말은 runPhase·runStatusLine 어휘 그대로다(새로 정한 것은 부르는 중·깨움 둘뿐)", () => {
     expect(RAIL_WORD.claimed).toBe(RUN_STATUS_CLAIMED);
     expect(RAIL_WORD.working).toBe(RUN_STATUS_WORKING);
     expect(RAIL_WORD.approval).toBe(
@@ -103,7 +103,7 @@ describe("국면 → 한 줄", () => {
     expect(RAIL_WORD.received).toBe(RAIL_WORD_RECEIVED);
     expect(RAIL_WORD.woken).toBe(RAIL_WORD_WOKEN);
     expect(Object.values(RAIL_WORD)).toEqual([
-      "받음",
+      "부르는 중",
       "깨움",
       "가져감",
       "작업 중",
@@ -122,8 +122,8 @@ describe("국면 → 한 줄", () => {
     expect(noStage?.lead.stage).toBeUndefined();
   });
 
-  it("받음 · 깨움 · 가져감 · 승인 필요 · 일시 정지", () => {
-    expect(activityRail([turn()], nameFor, T + 10 * SEC)?.text).toBe("달무리봇 · 받음");
+  it("부르는 중 · 깨움 · 가져감 · 승인 필요 · 일시 정지", () => {
+    expect(activityRail([turn()], nameFor, T + 10 * SEC)?.text).toBe("달무리봇 · 부르는 중");
 
     const bell = (failed: boolean) => (runId: string) =>
       runId === turn().runId ? { lastAtMs: T + SEC, failed, count: 1 } : null;
@@ -132,7 +132,7 @@ describe("국면 → 한 줄", () => {
     );
     // 깨우는 신호가 닿지 않았으면 그것은 깨움이 아니다.
     expect(activityRail([turn()], nameFor, T + 10 * SEC, { doorbellFor: bell(true) })?.text).toBe(
-      "달무리봇 · 받음"
+      "달무리봇 · 부르는 중"
     );
 
     expect(activityRail([turn(CLAIMED)], nameFor, T + MIN)?.text).toBe("달무리봇 · 가져감");
@@ -277,9 +277,9 @@ describe("끝나면 사라진다", () => {
 });
 
 describe("「아직 받지 않았어요」 유예를 넘은 run은 레일에서 빠진다(예외 줄이 말한다)", () => {
-  it("유예 안에서는 「받음」, 마감부터는 레일에서 빠진다(경계 ±1ms)", () => {
+  it("유예 안에서는 「부르는 중」, 마감부터는 레일에서 빠진다(경계 ±1ms)", () => {
     const queued = turn();
-    expect(activityRail([queued], nameFor, T + UNCOLLECTED_AFTER_MS - 1)?.text).toBe("달무리봇 · 받음");
+    expect(activityRail([queued], nameFor, T + UNCOLLECTED_AFTER_MS - 1)?.text).toBe("달무리봇 · 부르는 중");
     expect(activityRail([queued], nameFor, T + UNCOLLECTED_AFTER_MS)).toBeNull();
     expect(activityRail([queued], nameFor, T + UNCOLLECTED_AFTER_MS + 1)).toBeNull();
   });
@@ -292,30 +292,30 @@ describe("「아직 받지 않았어요」 유예를 넘은 run은 레일에서 
     expect(rail?.extra).toBe(0);
   });
 
-  it("루틴 박자를 알면 예상 확인 시각까지 「받음」으로 남는다", () => {
+  it("루틴 박자를 알면 예상 확인 시각까지 「부르는 중」으로 남는다", () => {
     const routineFor = () => ({ typicalMinutes: 15, expectedCheckAtMs: T + 14 * MIN });
     const queued = turn();
-    expect(activityRail([queued], nameFor, T + 10 * MIN, { routineFor })?.text).toBe("달무리봇 · 받음");
+    expect(activityRail([queued], nameFor, T + 10 * MIN, { routineFor })?.text).toBe("달무리봇 · 부르는 중");
     expect(activityRail([queued], nameFor, T + 14 * MIN, { routineFor })).toBeNull();
   });
 
   it("예상 확인 시각이 5분보다 빠르면 그 시각이 이긴다(기본 유예를 기다리지 않는다)", () => {
     const routineFor = () => ({ typicalMinutes: 1, expectedCheckAtMs: T + 90 * SEC });
     const queued = turn();
-    expect(activityRail([queued], nameFor, T + 90 * SEC - 1, { routineFor })?.text).toBe("달무리봇 · 받음");
+    expect(activityRail([queued], nameFor, T + 90 * SEC - 1, { routineFor })?.text).toBe("달무리봇 · 부르는 중");
     expect(activityRail([queued], nameFor, T + 90 * SEC, { routineFor })).toBeNull();
-    // 박자를 모르면 같은 시각에도 아직 「받음」이다.
-    expect(activityRail([queued], nameFor, T + 90 * SEC)?.text).toBe("달무리봇 · 받음");
+    // 박자를 모르면 같은 시각에도 아직 「부르는 중」이다.
+    expect(activityRail([queued], nameFor, T + 90 * SEC)?.text).toBe("달무리봇 · 부르는 중");
   });
 
   it("사람이 부르지 않은 시스템 작업(환영)은 몇 시간이 지나도 레일에 남는다", () => {
     const welcome = turn({ triggerMessageId: undefined, system: true });
-    expect(activityRail([welcome], nameFor, T + 17 * HOUR)?.text).toBe("달무리봇 · 받음");
+    expect(activityRail([welcome], nameFor, T + 17 * HOUR)?.text).toBe("달무리봇 · 부르는 중");
   });
 });
 
 describe("팝오버의 1분 단위 근거", () => {
-  it("작업 중 「n분째」, 가져감 「n분 전에 가져감」, 소식 끊김, 받음 「n분째 기다려요」", () => {
+  it("작업 중 「n분째」, 가져감 「n분 전에 가져감」, 소식 끊김, 부르는 중 「n분째 기다려요」", () => {
     const working = activityRail([turn(RUNNING)], nameFor, T + 12 * MIN + 30 * SEC);
     expect(working?.lead.detail).toBe("12분째");
     const claimed = activityRail([turn(CLAIMED)], nameFor, T + 3 * MIN + 30 * SEC);
@@ -353,7 +353,7 @@ describe("초 단위 숫자가 없다", () => {
     for (const extra of phases) {
       for (const dt of offsets) {
         const rail = activityRail([turn(extra)], nameFor, T + dt, {
-          // 유예를 크게 줘서 받음 상태가 시험 내내 레일에 남게 한다.
+          // 유예를 크게 줘서 부르는 중 상태가 시험 내내 레일에 남게 한다.
           graceMs: 24 * HOUR,
         });
         if (rail === null) continue;
@@ -374,5 +374,23 @@ describe("초 단위 숫자가 없다", () => {
     // 빈 반복이 아니라는 증거: 줄이 여러 번 만들어졌고, 근거 문장(분 단위)이 실제로 나온 경우가 있다.
     expect(railsSeen).toBeGreaterThanOrEqual(30);
     expect(detailsSeen).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe("비서의 자리", () => {
+  const rail = (signal: AgentWorkingSignal, elapsed: number) =>
+    activityRail([signal], () => ({ name: "뮤즈" }), T + elapsed, { assistantFor: () => true })!;
+  it("3분 경계에서 안내를 바꾸고 5분 뒤에도 줄을 지킨다", () => {
+    expect(rail(turn(), 3 * MIN - 1).text).toBe("뮤즈 · 부르는 중");
+    expect(rail(turn(), 3 * MIN).text).toBe("뮤즈가 아직 못 봤어요");
+    expect(rail(turn(), 10 * MIN).lead.unseen).toBe("뮤즈가 아직 못 봤어요");
+    expect(rail(turn({ system: true }), 10 * MIN).lead.unseen).toBeUndefined();
+    expect(rail(turn({ ours: "mine" }), 10 * MIN).lead.unseen).toBeUndefined();
+  });
+  it("대기 신호가 일하는 것처럼 보여도 가져가야 일한다", () => {
+    const early = rail({ ...turn(), state: "working", headlines: ["정리하는 중"] }, MIN);
+    expect(early.active).toBe(false);
+    expect(early.text).toBe("뮤즈 · 부르는 중");
+    expect(rail(turn(CLAIMED), MIN).text).toBe("뮤즈 · 일하는 중");
   });
 });

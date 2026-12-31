@@ -6,7 +6,8 @@ import {
   RUN_STATUS_WORKING,
   type DoorbellFact,
 } from "./runStatusLine";
-import { isUncollected, type RoutineHint } from "./runWaiting";
+import { takesFinalForm } from "../../lib/koreanParticle";
+import { ASSISTANT_UNSEEN_MS, isUncollected, type RoutineHint } from "./runWaiting";
 import {
   agentLabel,
   turnHubSentence,
@@ -14,6 +15,7 @@ import {
   type AgentNameLookup,
   type AgentNameParts,
 } from "./turnCopy";
+import { railStageLabel } from "./workTimeline";
 import type { AgentTurnState, AgentWorkingSignal } from "./workingSignal";
 
 // =============================================================================
@@ -32,14 +34,14 @@ import type { AgentTurnState, AgentWorkingSignal } from "./workingSignal";
 //     (`elapsedSpan`)로 말한다. 매초 바뀌는 글자는 줄을 흔들고(폰 #4613) 보조기술을 초당 한 번
 //     깨운다. 앞에 남은 수는 시계가 아니라 사실이라 줄에 선다: 앞의 일이 끝나거나 늘 때만 바뀐다.
 //   - 낱말은 `runPhase`·`runStatusLine` 어휘를 그대로 쓴다. 새로 정한 것은 두 낱말뿐이다:
-//     「받음」(요청이 닿음)과 「깨움」(깨우는 신호가 닿음). 승인 대기·일시 정지는 `runPhaseLabel`의
+//     「부르는 중」(요청이 닿음)과 「깨움」(깨우는 신호가 닿음). 승인 대기·일시 정지는 `runPhaseLabel`의
 //     것이다.
 //   - 여럿이 일해도 줄은 하나다(Buzz의 `{첫 이름} +N`). 줄을 이끄는 쪽은 **사람을 기다리는**
 //     에이전트(승인 대기)이고, 그다음이 일하는 쪽이다(`turnCopy`의 STATE_ORDER와 같은 이유: 일하는
 //     에이전트는 읽는 사람에게 바라는 것이 없고, 승인에 선 에이전트는 읽는 사람 없이는 못 움직인다).
 //     합친 줄에서도 `needsHuman`이 서므로 표면이 색으로 말할 수 있다.
 //
-// 「아직 받지 않았어요」 유예를 넘은 run은 레일에서 **빠진다**: 그 run은 `runException`이 타임라인 예외 줄로
+// 바깥 비서는 3분 뒤에도 이 줄에서 다시 부른다. 나머지는 유예를 넘으면 `runException`이 타임라인 예외 줄로
 // 말하고, 같은 run을 두 자리가 서로 다르게 말하지 않게 한다. 유예는 홈 카드·예외 줄·칩과 같은 함수
 // (`runWaiting.isUncollected`)가 정한다. 끝난 run은 열린 턴이 아니므로 입력에
 // 없다 — 그래서 끝나면 레일은 null이다.
@@ -54,7 +56,7 @@ export type RailPhase =
   | "paused";
 
 /** 요청이 닿았다(아직 아무도 가져가지 않음). */
-export const RAIL_WORD_RECEIVED = "받음";
+export const RAIL_WORD_RECEIVED = "부르는 중";
 /** 깨우는 신호가 닿았다(아직 아무도 가져가지 않음). */
 export const RAIL_WORD_WOKEN = "깨움";
 
@@ -101,8 +103,10 @@ export interface RailAgent {
   name: AgentNameParts;
   state: AgentTurnState;
   phase: RailPhase;
-  /** 국면의 한 낱말(받음·깨움·가져감·작업 중·승인 대기·일시 정지). 내 일 앞에 남은 수를 알면 「앞에 n건」. */
+  /** 국면의 한 낱말(부르는 중·깨움·가져감·작업 중·승인 대기·일시 정지). 내 일 앞에 남은 수를 알면 「앞에 n건」. */
   word: string;
+  /** 이름과 조사를 포함한 재호출 안내. */
+  unseen?: string;
   /** 에이전트가 보고한 최근 단계. 작업 중에만 있다. */
   stage?: string;
   /** 지금 정말 일하는 중이다(점이 도는 조건): 작업 중, 또는 가져간 뒤 소식이 끊기지 않은 가져감. */
@@ -137,11 +141,13 @@ export interface ActivityRail {
 }
 
 export interface ActivityRailOptions {
+  /** 입력창에서 계속 기다림을 보여 주는 비서. */
+  assistantFor?: (memberId: string) => boolean;
   /** 「아직 받지 않았어요」 유예. 생략하면 `UNCOLLECTED_AFTER_MS`(5분). */
   graceMs?: number;
   /** 에이전트별 확인 박자(#4621). 모르면 undefined. */
   routineFor?: (memberId: string) => RoutineHint | undefined;
-  /** run별 깨우는 신호 사실(원장). 모르면 undefined: 그 run은 「받음」으로 말한다. */
+  /** run별 깨우는 신호 사실(원장). 모르면 undefined: 그 run은 「부르는 중」으로 말한다. */
   doorbellFor?: (runId: string) => DoorbellFact | null | undefined;
   /**
    * 승인을 기다리는 에이전트의 낱말을 표면이 정한다(웹 #8066: 답하는 자리가 따로 있어 「승인 필요」 대신 누구를 기다리는지 말한다).
@@ -160,6 +166,7 @@ export function railPhaseOf(
   turn: AgentWorkingSignal,
   doorbell: DoorbellFact | null | undefined
 ): RailPhase {
+  if (turn.server?.phase === "queued" && turn.state === "working") return "received";
   if (turn.state === "working") return "working";
   if (turn.state === "awaiting_approval") {
     return turn.server?.phase === "paused" ? "paused" : "approval";
@@ -223,21 +230,30 @@ function railAgentOf(
   const doorbell =
     turn.runId === undefined ? undefined : options.doorbellFor?.(turn.runId);
   const phase = railPhaseOf(turn, doorbell);
-  const headline = turn.headlines[0]?.trim() ?? "";
+  const headline = railStageLabel(turn.headlines[0]?.trim() ?? "", options.formatMessage);
   const detail = detailOf(phase, turn, nowMs);
   const stale = turn.server?.leaseState === "stale";
+  const assistant = options.assistantFor?.(turn.memberId) === true;
+  const unseen = assistant && isUncollected(turn.server, nowMs, undefined, ASSISTANT_UNSEEN_MS);
+  const label = agentLabel(name);
+  const active = phase === "working" || (phase === "claimed" && !stale);
   return {
     key: turn.memberId.toLowerCase(),
     memberId: turn.memberId,
     name,
     state: turn.state,
     phase,
+    ...(unseen ? { unseen: options.formatMessage("timeline.agentRail.unseen", {
+      name: label, josa: takesFinalForm(label) ? "final" : "other",
+    }) } : {}),
     word:
-      phase === "approval" && options.approvalWordFor !== undefined
+      assistant && active ? options.formatMessage("timeline.agentRail.working")
+      : assistant && phase === "woken" ? railWord("received", options.formatMessage)
+      : phase === "approval" && options.approvalWordFor !== undefined
         ? options.approvalWordFor(turn.memberId)
         : (turnsAheadWord(turn.server, options.formatMessage) ?? railWord(phase, options.formatMessage)),
     ...(phase === "working" && headline !== "" ? { stage: headline } : {}),
-    active: phase === "working" || (phase === "claimed" && !stale),
+    active,
     needsHuman: phase === "approval",
     ...(detail !== undefined ? { detail } : {}),
     ...(turn.runId !== undefined ? { runId: turn.runId } : {}),
@@ -261,9 +277,9 @@ export function activityRail(
 ): ActivityRail | null {
   const entries: { agent: RailAgent; order: number }[] = [];
   for (const turn of turns) {
-    // 「아직 받지 않았어요」 유예를 넘은 run은 예외 줄이 말한다. 레일은 「일이 진행 중」만 말한다.
+    // 비서는 같은 자리에서 다시 부른다. 그 밖의 요청은 기존 예외 줄이 맡는다.
     if (
-      isUncollected(
+      !options.assistantFor?.(turn.memberId) && isUncollected(
         turn.server,
         nowMs,
         options.routineFor?.(turn.memberId),
@@ -280,6 +296,8 @@ export function activityRail(
   if (entries.length === 0) return null;
   entries.sort(
     (a, b) =>
+      Number(b.agent.needsHuman) - Number(a.agent.needsHuman) ||
+      Number(!!b.agent.unseen) - Number(!!a.agent.unseen) ||
       LEAD_RANK[a.agent.phase] - LEAD_RANK[b.agent.phase] ||
       a.order - b.order ||
       a.agent.key.localeCompare(b.agent.key)
@@ -292,7 +310,7 @@ export function activityRail(
   // 자리인데 합치면 그 신호가 색 하나로 줄어든다(design-review r1 M5, WCAG 1.4.1). 이끄는 순서가 승인 대기를 맨 앞에 두므로
   // 합친 줄의 낱말은 언제나 사람을 기다리는 쪽의 말이다.
   const text =
-    extra > 0
+    lead.unseen ? lead.unseen + (extra ? ` +${extra}` : "") : extra > 0
       ? lead.needsHuman
         ? `${leadName} · ${lead.word} +${extra}`
         : `${leadName} +${extra}`
@@ -307,7 +325,9 @@ export function activityRail(
     needsHuman: agents.some((agent) => agent.needsHuman),
     label: agents
       .map((agent) =>
-        turnHubSentence(agentLabel(agent.name), agent.state, agent.server, options.formatMessage)
+        agent.unseen ?? (options.assistantFor?.(agent.memberId)
+          ? `${agentLabel(agent.name)} · ${railSaid(agent)}`
+          : turnHubSentence(agentLabel(agent.name), agent.state, agent.server, options.formatMessage))
       )
       .join(" "),
   };

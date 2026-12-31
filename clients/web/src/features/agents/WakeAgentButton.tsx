@@ -1,3 +1,4 @@
+import { RotateCcw } from "lucide-react";
 import { useId } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { uuidEq, type AgentLivenessState, type AgentWake } from "@momo/core/lib/api";
@@ -41,12 +42,14 @@ export function WakeAgentButton({
   state,
   wake,
   className,
+  recall = false,
 }: {
   agentId: string;
   state: AgentLivenessState;
   /** 부를 때만 오는 비서의 상태. 스스로 신호 주소를 보는 비서에게는 울릴 도어벨이 없다(깨우는 길은 연결마다 하나, ADR-0162 증보 22 WK7). */
   wake?: AgentWake;
   className?: string;
+  recall?: boolean;
 }) {
   const { session, workspaceId } = useSession();
   const { directory } = useDirectory(workspaceId);
@@ -91,6 +94,8 @@ export function WakeAgentButton({
   });
 
   if (!mayList || !offer || connectionId === null) return null;
+  // 옛 서버에서는 등록된 주소가 있어야 다시 부를 수 있다. 연결이 켜졌다는 사실만으로는 부족하다.
+  if (recall && (wake?.stopped || (wake?.by !== "signal" && !connection?.doorbellUrl))) return null;
 
   const cooldownText =
     coolUntil === undefined ? undefined : wakeCooldownLabel(coolUntil, nowMs, formatMessage);
@@ -123,6 +128,22 @@ export function WakeAgentButton({
   const note =
     failed ?? ([lead, cooldownText].filter(Boolean).join(" · ") || undefined);
 
+  if (recall) {
+    const result = failed || limited ? formatMessage("timeline.agentRail.retry")
+      : cooldownText && ring.isSuccess ? formatMessage("timeline.agentRail.sent") : undefined;
+    return (
+      <div className="ml-1 shrink-0" data-testid="wake-agent">
+        <Button type="button" variant="secondary" size="sm" className="tap-target gap-1 px-2"
+          disabled={ring.isPending || cooldownText !== undefined}
+          aria-describedby={noteId}
+          onClick={() => ring.mutate()} data-testid="wake-agent-button">
+          <RotateCcw aria-hidden="true" />
+          <span className="max-w-action-sm truncate">{result ?? cooldownText ?? formatMessage("timeline.agentRail.recall")}</span>
+        </Button>
+        <span id={noteId} role="status" className="sr-only">{result}</span>
+      </div>
+    );
+  }
   return (
     <div
       className={className ?? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"}

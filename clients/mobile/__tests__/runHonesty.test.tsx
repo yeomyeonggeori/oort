@@ -232,7 +232,7 @@ describe('홈 카드 본문', () => {
 });
 
 describe('입력창 레일 (#4620)', () => {
-  it('대기 run은 「받음」이라 하고 「작업 중」이라 하지 않는다 — 분 단위 근거는 시트에서만, 줄에는 숫자가 없다', () => {
+  it('대기 run은 「부르는 중」이라 하고 「작업 중」이라 하지 않는다 — 분 단위 근거는 시트에서만, 줄에는 숫자가 없다', () => {
     // 5분이 안 된 요청이다: 5분을 넘으면 레일에서 빠지고 메시지 아래 예외 줄이 「아직 받지 않았어요」를 말한다(#4285, #4620).
     const now = Date.now();
     render(
@@ -244,7 +244,7 @@ describe('입력창 레일 (#4620)', () => {
       />,
     );
     const line = screen.getByTestId('composer-working-text');
-    expect(line).toHaveTextContent(/그록봇 · 받음/);
+    expect(line).toHaveTextContent(/그록봇 · 부르는 중/);
     expect(line).not.toHaveTextContent(/작업 중/);
     expect(line).not.toHaveTextContent(/\d/);
     fireEvent.press(screen.getByTestId('composer-working'));
