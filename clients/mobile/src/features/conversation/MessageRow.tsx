@@ -1,3 +1,4 @@
+import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {
   expressionAltText,
   expressionMessageModel,
@@ -5664,7 +5665,7 @@ export function PendingRow({
     failure?.reason != null
       ? formatMessage(SEND_REASON_KEYS[failure.reason])
       : failureKind === null
-      ? formatMessage('timeline.send.failed')
+      ? formatMessage(CONNECTION_KEYS.sendFailed)
       : formatMessage(sendFailureReasonKey(failureKind));
   // 실패로 바뀌는 그때 이유 한 줄을 한 번 읽는다(처음부터 실패로 선 줄 · 되살린 줄은 읽지 않는다).
   const wasFailed = useRef(failed);
@@ -5855,7 +5856,7 @@ export function PendingRow({
             {/* 완성된 문장이라 `Sentence` 다 — 어절 가운데서 꺾이지 않는다(5a M1, #5288). */}
             <Sentence style={styles.failedText} testID="pending-failed-reason">
               {failureKind === null
-                ? formatMessage('timeline.send.failed')
+                ? formatMessage(CONNECTION_KEYS.sendFailed)
                 : formatMessage(sendFailureReasonKey(failureKind))}
             </Sentence>
             <SendFailureActions

@@ -15,10 +15,98 @@ export const catalog: MessageCatalog = {
       "value": "Serveur injoignable : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici."
     }
   ],
+  "connection.load.reasonServer": [
+    {
+      "type": 0,
+      "value": "Impossible de joindre le serveur. Réessayez dans un instant."
+    }
+  ],
   "connection.load.reportsTitle": [
     {
       "type": 0,
       "value": "Impossible de charger les signalements"
+    }
+  ],
+  "connection.request.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de terminer votre demande. Réessayez dans un instant."
+    }
+  ],
+  "connection.send.failed": [
+    {
+      "type": 0,
+      "value": "Échec de l’envoi"
+    }
+  ],
+  "connection.send.reasonOffline": [
+    {
+      "type": 0,
+      "value": "Envoi impossible hors ligne"
+    }
+  ],
+  "connection.send.reasonRejected": [
+    {
+      "type": 0,
+      "value": "Le serveur a refusé le message"
+    }
+  ],
+  "connection.send.reasonServer": [
+    {
+      "type": 0,
+      "value": "Envoi impossible car le serveur est inaccessible"
+    }
+  ],
+  "connection.send.resend": [
+    {
+      "type": 0,
+      "value": "Renvoyer"
+    }
+  ],
+  "connection.send.resendAll": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Renvoyer "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Renvoyer les "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "connection.session.expired": [
+    {
+      "type": 0,
+      "value": "Votre session a expiré. Veuillez vous reconnecter."
     }
   ]
 };

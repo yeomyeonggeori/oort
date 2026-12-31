@@ -90,6 +90,16 @@ export const catalog: MessageCatalog = {
       "value": "查看工作進度"
     }
   ],
+  "chat.aiCard.loadFailed": [
+    {
+      "type": 0,
+      "value": "無法載入團隊 API 金鑰。"
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 0,

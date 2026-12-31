@@ -90,6 +90,16 @@ export const catalog: MessageCatalog = {
       "value": "Ver el progreso"
     }
   ],
+  "chat.aiCard.loadFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar la clave API del equipo. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 0,

@@ -1,5 +1,14 @@
 {
   "connection.approval.offline": "目前離線，無法決定。重新連線後可在此核准或拒絕。",
   "connection.approval.serverUnreachable": "無法連線到伺服器，現在無法決定。重新連線後可在此核准或拒絕。",
-  "connection.load.reportsTitle": "無法載入檢舉"
+  "connection.load.reportsTitle": "無法載入檢舉",
+  "connection.request.failed": "無法完成請求。請稍後再試。",
+  "connection.load.reasonServer": "無法連線至伺服器。請稍後再試。",
+  "connection.session.expired": "登入已過期。請重新登入。",
+  "connection.send.failed": "傳送失敗",
+  "connection.send.resend": "重新傳送",
+  "connection.send.reasonOffline": "目前離線，無法傳送",
+  "connection.send.reasonServer": "無法連線至伺服器，傳送失敗",
+  "connection.send.reasonRejected": "伺服器未接受這則訊息",
+  "connection.send.resendAll": "全部重新傳送（{count, number} 則）"
 }

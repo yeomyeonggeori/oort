@@ -13,7 +13,7 @@ import type {ImageSourcePropType} from 'react-native';
 //   에이전트 실행 상태 배지(기존 Lucide 래스터 재사용, 12pt로 축소 표시):
 //     request-loop/circle-x(실패) · request-loop/octagon(취소) · clock(응답 없음/대기) · request-loop/circle-dot(실행 중)
 //   처리할 일 타일(22pt, 22·44·66px, stroke-width 1.8):
-//     hand · smile · brain · webhook · git-pull-request · list-todo · circle-dot · circle · flag(가린 글, ADR-0241)
+//     hand · smile · brain · webhook · git-pull-request · list-todo · circle-dot · circle · flag(가린 글, ADR-0241) · key-round(키 만료, #8591)
 // =============================================================================
 
 export const FEED_BADGE_ICONS = {
@@ -41,6 +41,7 @@ export const FEED_TILE_ICONS = {
   workWaiting: require('./circle22.png') as ImageSourcePropType,
   file: require('./file22.png') as ImageSourcePropType,
   hidden: require('./flag22.png') as ImageSourcePropType,
+  key: require('./key-round22.png') as ImageSourcePropType,
 } as const;
 
 export type FeedTileIconName = keyof typeof FEED_TILE_ICONS;

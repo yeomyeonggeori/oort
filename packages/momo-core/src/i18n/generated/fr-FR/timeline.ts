@@ -1958,46 +1958,6 @@ export const catalog: MessageCatalog = {
       "value": "Envoi impossible en raison d'un problème inconnu"
     }
   ],
-  "timeline.send.resendAll": [
-    {
-      "type": 6,
-      "value": "count",
-      "options": {
-        "one": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Renvoyer "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " message"
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "Renvoyer les "
-            },
-            {
-              "type": 7
-            },
-            {
-              "type": 0,
-              "value": " messages"
-            }
-          ]
-        }
-      },
-      "offset": 0,
-      "pluralType": "cardinal"
-    }
-  ],
   "timeline.send.retrying": [
     {
       "type": 0,

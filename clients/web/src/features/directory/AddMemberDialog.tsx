@@ -229,7 +229,7 @@ function PeoplePane({
         ) : null}
         {failure ? (
           <p className="break-keep text-meta text-danger" role="alert" title={failure.detail}>
-            {failure.key ? t(failure.key) : failure.message}
+            {t(failure.key)}
           </p>
         ) : null}
       </DialogBody>

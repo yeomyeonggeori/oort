@@ -11,7 +11,6 @@ import {
   inspectImageMarkers,
 } from "@momo/core/features/attachments/imageSanitizeInspect";
 import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
-import { errorMessage } from "@momo/core/features/settings/model";
 import type { WorkspaceIdentity } from "@momo/core/features/settings/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -404,7 +403,7 @@ describe("웹 추가 사진 업로드 경로 정리 (#7359)", () => {
 
     await vi.waitFor(() => {
       const errorNode = host.querySelector('[data-testid="workspace-avatar-error"]');
-      expect(errorNode?.textContent).toBe(errorMessage(new ApiError(0, "")));
+      expect(errorNode?.textContent).toBe("요청을 끝내지 못했어요. 잠시 뒤에 다시 시도해 주세요.");
     });
 
     expect(createWorkspaceAvatarUpload).not.toHaveBeenCalled();

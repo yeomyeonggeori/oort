@@ -221,7 +221,7 @@ describe("AI 연결 loopback 안내 (#2204)", () => {
     expect(source).toContain("isLoopbackProviderUrl");
     expect(source).toContain('testId="ai-link-loopback-hint"');
     expect(source).toContain("LoopbackRefusalBanner");
-    expect(source).toContain("errorMessage(");
+    expect(source).toContain("errorMessageKey(");
     expect(source).not.toMatch(/toast/i);
   });
 

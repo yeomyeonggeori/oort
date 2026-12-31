@@ -80,6 +80,8 @@ function parseChainEntry(raw: unknown): ProviderChainEntry | null {
   };
   const last4 = str(source, "bearerLast4");
   if (last4 !== undefined) entry.bearerLast4 = last4;
+  const expires = num(source, "keyExpiresAtMs");
+  if (expires !== undefined) entry.keyExpiresAtMs = expires;
   const updatedAtMs = num(source, "updatedAtMs");
   if (updatedAtMs !== undefined) entry.updatedAtMs = updatedAtMs;
   const updatedBy = str(source, "updatedBy");

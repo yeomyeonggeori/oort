@@ -1,3 +1,4 @@
+import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { useId } from "react";
 import { Pencil, RotateCw, X } from "lucide-react";
 import { Tooltip } from "@/design/ui/tooltip";
@@ -51,7 +52,7 @@ export function SendFailureActions({
   const reasonId = useId();
   const blockedId = useId();
   if (!onResend && !onPencil && !onDiscard) return null;
-  const resendLabel = formatMessage("timeline.send.resend");
+  const resendLabel = formatMessage(CONNECTION_KEYS.resend);
   const pencilLabel = formatMessage("timeline.send.toComposer");
   const discardLabel = formatMessage("timeline.send.discard");
   const tip = (action: string) => formatMessage("timeline.send.reasonAndAction", { reason, action });

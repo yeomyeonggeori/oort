@@ -41,6 +41,8 @@ export interface AttachmentTarget {
   workspaceId: string;
   channelId: string;
   rootId?: string;
+  /** 첫 글을 보내기 전에는 channelId가 기기 안의 초안 번호다. */
+  deferUpload?: boolean;
 }
 
 interface AttachmentSurface {
@@ -327,6 +329,7 @@ function onScreen({workspaceId}: AttachmentTarget): boolean {
 }
 
 async function pump(key: string, target: AttachmentTarget): Promise<void> {
+  if (target.deferUpload) return;
   // 올리기에는 지금 보는 계정의 토큰이 실린다. 고르는 창이 떠 있는 사이 다른 계정으로 옮겼으면 올리지 않는다(#4289): 고른 것은 제 계정에 「다시 올리기」로 서 있고,
   // 그 계정이 이 폰에 없으면 남기지 않는다.
   if (!onScreen(target)) {
@@ -349,6 +352,18 @@ async function pump(key: string, target: AttachmentTarget): Promise<void> {
     // 자물쇠를 지우지 않는다.
     if (pumping.get(key) === generation) pumping.delete(key);
   }
+}
+
+/** 방을 받은 뒤에만 기존 정리·업로드 경로로 보낸다. 실패하면 완료된 파일까지 트레이에 두고 재사용한다. */
+export async function uploadFirstAttachments(key: string, workspaceId: string, channelId: string, localIds: string[]): Promise<string[]> {
+  const matches = (drafts: AttachmentDraft[]) =>
+    drafts.length === localIds.length && drafts.every((draft, index) => draft.localId === localIds[index]);
+  if (!matches(read(key).drafts)) throw new Error('Attachment selection changed');
+  await pump(key, {workspaceId, channelId});
+  const drafts = read(key).drafts;
+  const uploaded = sentAttachmentsOf(drafts);
+  if (!matches(drafts) || uploaded.length !== drafts.length) throw new Error('Incomplete upload');
+  return uploaded.map(file => file.id);
 }
 
 export function setPickerIssue(key: string, issue: UploadIssue | null): void {

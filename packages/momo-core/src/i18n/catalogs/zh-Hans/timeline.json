@@ -44,7 +44,6 @@
   "timeline.send.reasonRejected": "服务器未接受此消息",
   "timeline.send.reasonUnknown": "因未知问题未能发送",
   "timeline.send.failedCount": "{count, number} 条消息未发送",
-  "timeline.send.resendAll": "全部重新发送（{count, number} 条）",
   "timeline.send.discardAll": "全部删除",
   "timeline.send.discardAllTitle": "要删除 {count, number} 条未发送的消息吗？",
   "timeline.send.discardAllBody": "仅从此设备删除，删除后无法恢复。",

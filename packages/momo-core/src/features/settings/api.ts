@@ -88,6 +88,7 @@ export interface ProviderLink {
   bearerConfigured: boolean;
   /** Last 4 characters of the stored bearer. Absent unless source=database. */
   bearerLast4?: string;
+  keyExpiresAtMs?: number | null;
   availability: string;
   keyConfigured: boolean;
   /** 저장된 키 연결의 와이어(서버 GET이 준다, #2872). OAuth·환경값이면 없다. */
@@ -351,6 +352,7 @@ export interface ProviderChainEntry {
   enabled: boolean;
   bearerConfigured: boolean;
   bearerLast4?: string;
+  keyExpiresAtMs?: number | null;
   updatedAtMs?: number;
   updatedBy?: string;
 }
