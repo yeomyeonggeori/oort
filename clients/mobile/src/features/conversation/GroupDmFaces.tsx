@@ -1,9 +1,12 @@
 import type {Directory} from '@momo/core/features/workspace/directory';
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View, type ViewStyle} from 'react-native';
 import {HOME_PANE} from '../../design/tokens';
 import {CircleCutout} from '../../lib/edgeFade';
 import {Avatar} from './Avatar';
+
+const BACK: ViewStyle = {position: 'absolute', left: 0, top: 0};
+const FRONT: ViewStyle = {position: 'absolute', right: 0, bottom: 0};
 
 /** 홈 두 얼굴의 비율을 머리와 정보에도 그대로 쓴다. 사람을 고르는 순서는 코어가 정한다. */
 export function GroupDmFaces({ids, directory, size, ground = 'muted', home = false}: {
@@ -21,17 +24,12 @@ export function GroupDmFaces({ids, directory, size, ground = 'muted', home = fal
   const center = size - face / 2;
   return (
     <View style={{width: size, height: size}} testID={home ? 'home-row-group-face' : 'group-dm-faces'} accessible={false}>
-      <CircleCutout x={center} y={center} radius={face / 2 + HOME_PANE.groupCut} style={[styles.back, tile]} testID={home ? 'home-group-face-back' : undefined}>
+      <CircleCutout x={center} y={center} radius={face / 2 + HOME_PANE.groupCut} style={[BACK, tile]} testID={home ? 'home-group-face-back' : undefined}>
         <Avatar directory={directory} memberId={back} size={face} squareRadius={HOME_PANE.groupCorner} ground={ground} />
       </CircleCutout>
-      <View style={[styles.front, tile]} testID={home ? 'home-group-face-front' : undefined}>
+      <View style={[FRONT, tile]} testID={home ? 'home-group-face-front' : undefined}>
         <Avatar directory={directory} memberId={front} size={face} squareRadius={HOME_PANE.groupCorner} ground={ground} />
       </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  back: {position: 'absolute', left: 0, top: 0},
-  front: {position: 'absolute', right: 0, bottom: 0},
-});

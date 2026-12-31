@@ -3,13 +3,14 @@ import {dmCompany, groupDmFaces, memberFor, memberNameParts, missingMemberLabelK
 import {renameGroupDm, uuidEq, type Channel, type RosterMember} from '@momo/core/lib/api';
 import {useMutation} from '@tanstack/react-query';
 import React, {useRef} from 'react';
-import {Animated, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Animated, StyleSheet, Text, View} from 'react-native';
 import {PrimaryButton, QuietButton, Sentence} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
+import {QuietIconButton} from '../../design/PickedField';
 import {ButtonPair, GroupCard, InputPill, ListRow, RowIcon} from '../../design/sheetParts';
 import {TapAway} from '../../design/TapAway';
 import {useStyles} from '../../design/theme';
-import {DM_AGENTS, font, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DM_AGENTS, font, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {PROFILE_ICONS} from '../directory/profileIcons';
 import {useRememberOpenedDm} from '../workspace/queries';
@@ -104,11 +105,8 @@ export function GroupHero({group, directory, size, online, confirming, edit, set
         <View style={styles.nameRow}>
           <Text accessibilityRole="header" style={styles.name} testID="conversation-info-name">{name}</Text>
           {group.onAdd && !confirming && (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('memberList.groupDm.roomName')}
-              style={({pressed}) => [styles.pencil, pressed && styles.pressed]}
-              onPress={() => {rename.reset(); setEdit(channel.name ?? '');}} testID="group-rename">
-              <Image source={CONV_ICONS.pencil} style={styles.icon} />
-            </Pressable>
+            <QuietIconButton icon={CONV_ICONS.pencil} size={CONV_ICON_SIZE.pencil} label={t('memberList.groupDm.roomName')}
+              onPress={() => {rename.reset(); setEdit(channel.name ?? '');}} testID="group-rename" />
           )}
         </View>
       )}
@@ -145,7 +143,4 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   nameRow: {flexDirection: 'row', alignItems: 'center'},
   name: {flexShrink: 1, textAlign: 'center', fontSize: font.title, fontWeight: '700', color: color.text},
   error: {color: color.dangerText, fontSize: font.label, textAlign: 'center'},
-  pencil: {width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
-  pressed: {opacity: PRESSED_OPACITY},
-  icon: {width: CONV_ICON_SIZE.pencil, height: CONV_ICON_SIZE.pencil, tintColor: color.textMuted},
 });

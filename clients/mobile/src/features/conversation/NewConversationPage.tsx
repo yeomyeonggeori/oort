@@ -7,14 +7,15 @@ import {channelLabel, idKey, isAmbiguousName} from '@momo/core/features/workspac
 import {openDirectMessage, type Channel, type RosterMember} from '@momo/core/lib/api';
 import {useMutation} from '@tanstack/react-query';
 import React, {useMemo, useRef, useState} from 'react';
-import {Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Image, Keyboard, KeyboardAvoidingView, ScrollView, SectionList, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {EmptyState, ErrorState, FailureBanner, LoadingState, PrimaryButton, Screen, Sentence} from '../../design/atoms';
-import {CONV_ICONS, CONV_ICON_SIZE, SHELL_ICONS} from '../../design/icons';
+import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
+import {PickedChip, PickedInput} from '../../design/PickedField';
 import {PageHeader} from '../../design/SheetChrome';
 import {GroupLabel, ListRow} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
-import {DM_AGENTS, font, HOME_PANE, PRESSED_OPACITY, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {DM_AGENTS, font, HOME_PANE, radius, SAFE_GUTTER, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {haptics} from '../../lib/haptics';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
@@ -30,11 +31,11 @@ interface Props {
   onClose: () => void;
 }
 
-export function NewConversationPage(props: Props): React.JSX.Element {
+export function NewConversationPage({onClose, ...page}: Props): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
-    <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} enter="push" onBack={props.onClose} testID="new-conversation-page">
-      <Picker {...props} />
+    <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} enter="push" onBack={onClose} testID="new-conversation-page">
+      <Picker {...page} onClose={onClose} />
     </EdgeSwipeBack>
   );
 }
@@ -114,17 +115,13 @@ function Picker({from, onOpenConversation, onClose}: Props): React.JSX.Element {
             testID="group-chips">
             <Text style={styles.caption}>{t('memberList.newDm.toLabel')}</Text>
             {picked.map(person => (
-              <Pressable key={person.id} accessibilityRole="button" disabled={direct.isPending}
-                accessibilityLabel={t('memberList.groupDm.remove', {name: nameOf(person)})}
-                onPress={() => toggle(person)} style={({pressed}) => [styles.chip, pressed && styles.pressed]}
-                testID={`group-chip-${person.id}`}>
-                <Avatar directory={directory} memberId={person.id} size={DM_AGENTS.headFace} />
-                <Text numberOfLines={1} style={[styles.chipName, person.kind === 'agent' && styles.agent]}>{nameOf(person)}</Text>
-                <Image source={SHELL_ICONS.x} style={styles.x} />
-              </Pressable>
+              <PickedChip key={person.id} name={nameOf(person)} agent={person.kind === 'agent'}
+                face={<Avatar directory={directory} memberId={person.id} size={DM_AGENTS.headFace} />}
+                label={t('memberList.groupDm.remove', {name: nameOf(person)})}
+                disabled={direct.isPending} onPress={() => toggle(person)} testID={`group-chip-${person.id}`} />
             ))}
-            <TextInput accessibilityLabel={t('sidebar.newDm.findRecipient')} value={query} onChangeText={setQuery}
-              editable={!direct.isPending} style={styles.input} autoCorrect={false} autoCapitalize="none"
+            <PickedInput accessibilityLabel={t('sidebar.newDm.findRecipient')} value={query} onChangeText={setQuery}
+              editable={!direct.isPending}
               onFocus={() => chips.current?.scrollToEnd({animated: false})} testID="group-find" />
           </ScrollView>
           {stale || full || mode === 'needsHuman' ? (
@@ -184,12 +181,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   chips: {flexGrow: 0, flexShrink: 1, maxHeight: '35%', marginHorizontal: SAFE_GUTTER, backgroundColor: color.surface, borderRadius: radius.card},
   wrap: {paddingHorizontal: space.md, paddingVertical: space.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs},
   caption: {fontSize: font.label, color: color.textMuted},
-  chip: {maxWidth: '100%', minHeight: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.sm, backgroundColor: color.surfaceMuted, borderRadius: radius.pill},
-  chipName: {flexShrink: 1, color: color.text, fontSize: font.label, fontWeight: '600'},
-  agent: {color: color.agent},
-  x: {width: CONV_ICON_SIZE.check, height: CONV_ICON_SIZE.check, tintColor: color.textMuted},
-  input: {flexGrow: 1, flexShrink: 1, minWidth: TOUCH_TARGET, minHeight: TOUCH_TARGET, fontSize: font.body, color: color.text},
-  pressed: {opacity: PRESSED_OPACITY},
   note: {marginHorizontal: SAFE_GUTTER, padding: space.sm, color: color.text, fontSize: font.label},
   section: {paddingHorizontal: SAFE_GUTTER, paddingTop: space.md},
   mark: {width: HOME_PANE.count, height: HOME_PANE.count, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.pill, borderColor: color.textMuted},

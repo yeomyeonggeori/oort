@@ -29,12 +29,12 @@ interface Props {
   onOpened: (channel: Channel) => void;
 }
 
-export function GroupDraftPage(props: Props): React.JSX.Element {
+export function GroupDraftPage({onClose, ...page}: Props): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const [sending, setSending] = useState(false);
   return (
-    <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} enabled={!sending} enter="push" onBack={props.onClose} testID="group-draft">
-      <Draft {...props} sending={sending} setSending={setSending} />
+    <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} enabled={!sending} enter="push" onBack={onClose} testID="group-draft">
+      <Draft {...page} onClose={onClose} sending={sending} setSending={setSending} />
     </EdgeSwipeBack>
   );
 }
