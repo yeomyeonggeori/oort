@@ -1,8 +1,10 @@
 import type { EditorDraft } from "@/features/aiConsent/consentLine";
 import type { BeforeSend } from "@/features/aiConsent/useConsentSend";
+import { projectNewsFor } from "@momo/core/features/projects/newsApi";
+import { type ProjectNews } from "@momo/core/features/projects/news";
 import { useExpressions } from "@/features/expressions/context";
 import { clearTyping } from "@/features/chat/typingStore";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   pruneRecoveryMarkers,
   RECOVERY_MARKER_TTL_MS,
@@ -205,6 +207,7 @@ export interface TimelineSendOptions
 }
 
 export interface UseTimelineResult {
+  projectNews?: ProjectNews;
   state: TimelineState;
   status: "loading" | "ready" | "error";
   /**
@@ -363,6 +366,10 @@ export function useTimeline(
   authorMemberId: string,
   options: UseTimelineOptions = {}
 ): UseTimelineResult {
+  const projectNews = useMemo(
+    () => authorMemberId && channelId && realtime ? projectNewsFor(workspaceId, channelId) : undefined,
+    [workspaceId, channelId, authorMemberId, realtime],
+  );
   // 하한을 읽는 손. 렌더마다 바뀌어도 구독을 다시 세우지 않게 ref 로 든다.
   const historyFloorOfRef = useRef(options.historyFloorOf);
   historyFloorOfRef.current = options.historyFloorOf;
@@ -1101,8 +1108,10 @@ export function useTimeline(
     // 머리 · 반응 · 고정 읽기가 이미 읽는다.
     let resyncArmed = false;
     const unsub = realtime.subscribeChannel(workspaceId, channelId, {
+      onInterrupted: () => projectNews?.disconnect(),
       onSubscribed: (ctx) => {
         if (cancelled) return;
+        projectNews?.connect();
         replayGate.onSubscribed(ctx);
         const recovered = ctx.recovered === true;
         const isFirst = firstSubscribeRef.current;
@@ -1148,6 +1157,7 @@ export function useTimeline(
         const message = payloadToMessage(event.payload);
         // 편집 투영은 든 줄만 갱신한다(#4450): `applyEdited` 가 코어 판정을 지난다.
         if (event.type === "message.edited") {
+          projectNews?.edited(message.id);
           applyEdited(message);
           takeEyeOffWith(message);
           return;
@@ -1213,6 +1223,8 @@ export function useTimeline(
         }
       },
       onAttachedLive: () => {
+        if (cancelled) return;
+        projectNews?.connect();
         resyncArmed = true;
       },
       onUnfurl: (event) => {
@@ -1236,9 +1248,11 @@ export function useTimeline(
       for (const messageId of [...eyesOff.keys()]) settleEye(messageId);
       resync.dispose();
       if (resyncRef.current === resync) resyncRef.current = null;
+      projectNews?.disconnect();
       unsub();
     };
   }, [
+    projectNews,
     accountSlot,
     realtime,
     workspaceId,
@@ -1553,6 +1567,7 @@ export function useTimeline(
   // 때(레일이 늦게 옴 · 다시 읽기)는 대화가 그대로라 여기에 걸리지 않는다 — 그때는 받아 둔 글을 지키는 길(`keepLoaded`)이 그대로다.
   const switching = channelId !== null && channelId !== stateChannelId;
   return {
+    projectNews,
     state: switching ? SWITCHING_STATE : state,
     status: switching ? "loading" : status,
     loadCause: switching ? null : loadCause,

@@ -1467,6 +1467,72 @@ export const catalog: MessageCatalog = {
       "value": "Travail"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "Les membres du canal voient les titres et les résultats des tâches"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "Canal des actualités"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "Déconnecter"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "Aucun canal disponible"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "Vérifiez le canal et réessayez"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "Il y a du nouveau sur une tâche"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "Canal associé"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "Tout membre de l’espace peut rejoindre le canal et les voir"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "Vérifiez le canal et les droits de la personne qui l’a associé"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "Reconnecter"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "Actualités en pause"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,

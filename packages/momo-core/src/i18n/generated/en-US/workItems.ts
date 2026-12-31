@@ -1990,6 +1990,72 @@ export const catalog: MessageCatalog = {
       "value": "Work"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "People in this channel can see work item titles and results"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "News channel"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "Disconnect"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "No channels available"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "Check the channel and try again"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "There’s a work item update"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "Linked channel"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "Anyone in the workspace can join and see them"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "Check the channel status and the permissions of the person who linked it"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "Reconnect"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "Updates stopped"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,

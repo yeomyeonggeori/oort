@@ -1243,6 +1243,7 @@ export function Shell({
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen
+              onOpenWorkItem={onOpenWorkItem}
               groupDmEnabled={groupDmEnabled}
               shellCovered={addMembersTo !== null || create !== null || asking !== null || ai || askMac ||
                 delegate !== null || workspaces || inviteLink.server !== null}

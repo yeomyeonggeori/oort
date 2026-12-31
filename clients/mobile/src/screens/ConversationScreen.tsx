@@ -1,3 +1,4 @@
+import {newsRoom} from '@momo/core/features/projects/news';
 import {haptics} from '../lib/haptics';
 import {AgentDmHeader, dmListInset} from '../features/conversation/AgentDmHeader';
 import {createDmSight} from '../features/conversation/agentDmSight';
@@ -253,7 +254,7 @@ import {useSession} from '../session/useSession';
 import {useDmDeliveryHint} from '../features/conversation/useDmDeliveryHint';
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
 import {canOpenChannelAgentInvite} from '@momo/core/features/hostedAgents/quickAdd';
-import {MissedDigestCard} from '../features/memory/MissedDigestCard';
+import {useMissedDigest} from '../features/memory/useMissedDigest';
 import type {ChannelMemberAddTarget} from '../shell/ChannelMemberAddSheet';
 
 const NO_RECENTS: readonly RecentSearch[] = [];
@@ -420,6 +421,7 @@ export default function ConversationScreen({
   notification,
   liveActivityRun,
   onBack,
+  onOpenWorkItem,
   onOpenConversation,
   onOpenAgent,
   onDelegateWork,
@@ -462,6 +464,7 @@ export default function ConversationScreen({
    * 방이 아닐 수 있다. 셸의 `openConversation` 은 열려 있던 대화를 대체하므로
    * 뒤로가기는 여전히 한 겹이다(`navReducer`).
    */
+  onOpenWorkItem?: (number: number) => void;
   onOpenConversation?: (channelId: string, title: string) => void;
   /** 셸이 대화 위에 연 시트가 있으면 코메토와 상태 낭독을 멈춘다. */
   groupDmEnabled?: boolean;
@@ -542,10 +545,8 @@ export default function ConversationScreen({
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     setHeaderHeight(event.nativeEvent.layout.height - insets.top);
   }, [insets.top],);
-  // 머리 밑에 뜨는 것들의 위끝: 허들 띠와 연결 띠 다음이 「안 읽은 동안」이고, 그 높이(`digestInset`)만큼 떠 있는 알약이 더 내려간다(#8126).
+  // 떠 있는 날짜와 새 글 알약의 위끝: 머리 · 허들 띠 · 연결 띠 다음이다.
   const floatTop = headerInset + bannerInset + topBandClearance;
-  const [digestInset, setDigestInset] = useState(0);
-  const onDigestLayout = useCallback((event: LayoutChangeEvent) => setDigestInset(event.nativeEvent.layout.height), []);
   const nowMs = useNow();
 
   const directoryQuery = useDirectory(workspaceId);
@@ -846,6 +847,15 @@ export default function ConversationScreen({
     loadedHeadSeq,
     unreadFor(readStates.byChannel, channelId)?.latestSeq ?? 0,
   );
+  // 안 읽은 동안 요약 (#3166, plan.md §5 V1). 경계는 구분선과 같은 얼린 스냅샷이다. 새 글 알약이 함께 든다(`SummaryPill`, #8097).
+  const missedDigest = useMissedDigest({
+    workspaceId,
+    channelId,
+    sinceSeq: boundary?.lastReadSeq ?? 0,
+    unreadCount: boundary?.unreadCount ?? 0,
+    headSeq: memoryHeadSeq,
+    eligible: boundary !== null && memoryEligible,
+  });
 
   // ---- 방문, 그리고 그 방문의 명시 열람 (ADR-0178 D6, #1964) -----------------
   //
@@ -2798,7 +2808,7 @@ export default function ConversationScreen({
     }));
   }, [awaitingJump, awaitingArrived]);
 
-  // 고지는 스크롤 안에 둔다. 고지가 null 이거나 닫히면 별도 머리 여백이 남지 않는다. 안 읽은 동안 요약은 스크롤 안이 아니라 머리 밑에 뜬다(아래 `digestBand`, #5436).
+  // 고지는 스크롤 안에 둔다. 고지가 null 이거나 닫히면 별도 머리 여백이 남지 않는다. 안 읽은 동안 요약은 스크롤 안이 아니라 새 글 알약에 함께 선다(#8097).
   const topNotice = useMemo(() => (
     <>
       {/* 점프가 빈손으로 돌아온 고지(「더 위쪽에 있습니다」 등)는 **여기 서지 않는다** (#5384). 이 자리는 목록의 맨 위라 스크롤 안에 있고, 점프를 건 사람은
@@ -2820,23 +2830,10 @@ export default function ConversationScreen({
     </>
   ), [notificationNotice, dismissNotificationNotice, styles.notice],);
 
-  // 안 읽은 동안 요약 (#3166, plan.md §5 V1) — 머리 밑에 **떠서** 서는 한 줄이다(#5436 · #8126). 경계는 구분선과 같은 얼린 스냅샷이고, 닫을 수 있다.
-  // 보여 줄 요약이 있을 때만 서므로(`missedCard`) 들어온 뒤 언제든 나타날 수 있다. 그래서 그 높이는 머리 높이(`headerInset`)와 목록의 첫 여백에 들지 않고,
-  // 떠 있는 날짜 · 「안읽음으로」 알약만 그 밑으로 비킨다(`topPillInset`) — 연결 띠(`bannerInset`)와 같은 길이라 읽던 글은 움직이지 않는다.
-  // 목록 머리(스크롤 안)에는 두지 않는다: 진입은 바닥에 앉아서(#1025) 요약이 떠 있는 머리 뒤에 가린다. 전문 · 근거는 「더 보기」 시트가 연다.
-  const digestBand = useMemo(
-    () => boundary !== null && memoryEligible ? (
-      <MissedDigestCard
-        compact
-        workspaceId={workspaceId}
-        channelId={channelId}
-        sinceSeq={boundary.lastReadSeq}
-        unreadCount={boundary.unreadCount}
-        headSeq={memoryHeadSeq}
-        onOpenEvidence={openMemoryEvidence}
-      />
-    ) : null,
-    [boundary, memoryEligible, workspaceId, channelId, memoryHeadSeq, openMemoryEvidence,],
+  // 찾는 동안에는 결과를 가리지 않게 요약을 내린다. 닫은 기억은 `missedDigest` 가 지킨다.
+  const summary = useMemo(
+    () => (missedDigest === null || convSearch.active ? undefined : {...missedDigest, onOpenEvidence: openMemoryEvidence}),
+    [missedDigest, convSearch.active, openMemoryEvidence],
   );
 
   const requestRuns = useChannelRuns(channelId);
@@ -3011,6 +3008,8 @@ export default function ConversationScreen({
           <>
             <SpreadPane side="timeline" spread={searchSpread} testID="conversation-timeline-pane">
             <Timeline
+              projectNews={newsRoom(channel) && timelineHoldsThisChannel ? timeline.projectNews : undefined}
+              onOpenWorkItem={onOpenWorkItem}
               approvalGates={approvalGates}
               approvalReceipts={approvalReceipts}
               approvalOffline={!gates.canDecide}
@@ -3085,7 +3084,8 @@ export default function ConversationScreen({
               contentTopInset={(dmSight && !convSearch.active ? dmListInset(insets.top, fontScale) : headerInset) + topBandClearance}
               bottomInset={insets.bottom}
               dmSight={dmSight}
-              topPillInset={floatTop + (convSearch.active ? 0 : digestInset)}
+              topPillInset={floatTop}
+              summary={summary}
               // 위 「안읽음으로」·아래 「최신으로」 (#1892). 위 필의 N 은 위의
               // 동결 스냅샷(`unreadCount`) 그대로다 — 구분선과 같은 수.
               jumpPills
@@ -3308,14 +3308,6 @@ export default function ConversationScreen({
           onRetry={convSearch.retry}
         />
       ) : null}
-      {/* 찾는 동안에는 숨긴다(걷지 않는다 — 닫은 기억이 이 안에 있다): 결과가 머리 바로 밑에서 시작하고, 그사이 요약이 와도 밀리지 않는다. */}
-      <View
-        pointerEvents="box-none"
-        onLayout={onDigestLayout}
-        style={[styles.digestLayer, {top: floatTop}, convSearch.active && COMPOSER_HIDDEN]}
-        testID="conversation-digest-layer">
-        {digestBand}
-      </View>
       </View>
       </View>
 
@@ -3646,7 +3638,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   /** 대화 틀(목록 + 컴포저)을 낭독에서 뺄 수 있게 감싼 한 겹 — 레이아웃은 그대로다(#5364). */
   layoutFill: {flex: 1},
   headerOverlay: {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1,},
-  digestLayer: {position: 'absolute', left: 0, right: 0},
   /**
    * 시안 A `.a-conv{background:linear-gradient(180deg,var(--bgTop) 0,var(--surface) 210px)}`
    * (다크는 `var(--bgMid) 220px`). 머리 유리가 비치는 바닥이다. 210/844 ≈ 25%.
