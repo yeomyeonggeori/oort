@@ -1,3 +1,5 @@
+import {ConsentSettings} from '../aiConsent/ConsentSettings';
+import {useConsent} from '../aiConsent/ConsentProvider';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {AgentMonthlyReport} from '../agents/AgentUsage';
 import {AGENT_USAGE_COPY} from '@momo/core/features/settings/agentUsage';
@@ -201,6 +203,7 @@ import {INVITE_PAGE, InviteMemberPage, InviteMemberSettingRow} from '../invite/I
 
 /** 설정 페이지 위에 한 겹 더 쌓이는 장. `main` 은 설정 페이지 자신이다. */
 export type SettingsSubPage =
+  | 'aiConsent'
   | 'language'
   | 'releaseNotes'
   | 'linkPreview'
@@ -223,6 +226,7 @@ const SUB_PAGE_TOP = space.md;
 
 /** 이름이 사전에 있는 장. */
 const SUB_PAGE_TITLE_KEY = {
+  aiConsent: 'teamAi.consent.title',
   theme: 'settings.thisSetting.itemTheme',
   avatar: 'settings.phonePage.avatarTitle',
   deviceKey: DEVICE_KEY_TITLE_KEY,
@@ -322,6 +326,7 @@ export function SettingsPage({
             onOpenAiLimits={() => setPage(AI_LIMITS_PAGE)}
             onOpenInvite={() => setPage(INVITE_PAGE)}
             onOpenStatus={() => setStatusOpen(true)}
+            onOpenConsent={() => setPage('aiConsent')}
             onOpenDeviceKey={() => setPage('deviceKey')}
             onOpenDevTools={() => setPage('devTools')}
             onOpenPauseUntil={() => setPage('pauseUntil')}
@@ -455,7 +460,9 @@ function SubPage({
             {paddingBottom: Math.max(insets.bottom, space.lg) + space.lg},
           ]}
           testID="settings-sub-scroll">
-          {page === 'usage' ? (
+          {page === 'aiConsent' ? (
+            <ConsentSettings />
+          ) : page === 'usage' ? (
             <AgentMonthlyReport workspaceId={workspaceId} />
           ) : page === 'theme' ? (
             <ThemePage />
@@ -528,6 +535,7 @@ export function SettingsContent({
   onOpenAiLimits,
   onOpenInvite,
   onOpenStatus,
+  onOpenConsent,
   onOpenDeviceKey,
   onOpenDevTools,
   onOpenUsage,
@@ -558,6 +566,7 @@ export function SettingsContent({
   onOpenInvite?: () => void;
   /** 「상태 설정」 바텀시트를 연다. */
   onOpenStatus: () => void;
+  onOpenConsent?: () => void;
   onOpenDeviceKey: () => void;
   /**
    * 「명령줄·AI 도구」 장(내 연결 목록·지우기)을 연다. 없으면 행이 서지 않고 아무것도 읽지 않는다(캡처 하네스가 이
@@ -587,6 +596,7 @@ export function SettingsContent({
   const formatMessage = useFormatMessage();
   const faceRing = useFaceRing();
   const {choice, themeId} = useTheme();
+  const consent = useConsent();
   const push = usePushSwitch(workspaceId, member.id);
   // 알림이 어떻게 보이는가 (#4316, ADR-0204 증보 5): 이 폰의 선택 둘. 서버 값이 아니라 기기에 있어서
   // 읽는 중·못 읽음이 없고, 켜 두는 것이 처음 상태다.
@@ -1057,6 +1067,9 @@ export function SettingsContent({
       </SettingsSection>
 
       {/* ⑥ 기억 — 내 일시정지 하나. */}
+      {consent?.view && onOpenConsent && <GroupCard>
+        <ListRow title={consent.view.settings.title} accessory="chevron" onPress={onOpenConsent} testID="settings-ai-consent" />
+      </GroupCard>}
       <MemoryPauseSection workspaceId={workspaceId} />
 
       {/* ⑦ 연결. */}

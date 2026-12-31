@@ -1,3 +1,4 @@
+import {ConsentNote} from '../aiConsent/TeamConsent';
 import {CONNECTION_KEYS} from '@momo/core/features/connection/copyKeys';
 import {
   expressionAltText,
@@ -4378,6 +4379,7 @@ function MessageRowInner(rowProps: MessageRowProps): React.JSX.Element {
           </View>
         ) : null}
 
+        {!deleted && !isHeld && !standby && <ConsentNote message={message} isAgent={memberFor(directory, message.authorMemberId)?.kind === 'agent'} />}
         {hideAgain !== null && otherHost === null && !isHeld ? <View style={styles.tailRow}>{hideAgain}</View> : null}
 
         {pausedRepeat !== undefined && pausedRepeat > 1 ? (

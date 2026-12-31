@@ -28,6 +28,7 @@ momo-outbox = { path = "../momo-outbox" }
 
 sqlx.workspace = true
 uuid.workspace = true
+url = "2"
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

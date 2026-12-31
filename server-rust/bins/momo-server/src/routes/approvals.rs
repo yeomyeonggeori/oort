@@ -5130,8 +5130,7 @@ async fn execute_agent_profile_update(
         return Err(protocol_error("agent.profile.update changes nothing"));
     }
     // ADR-0201 증보 v3 B10 (#4966): a rename of the team AI moves its aliases, and every writer of
-    // those takes the alias lock before any row lock (the switch-on path does). This path locks the
-    // member row first, so for the helper it takes the alias lock ahead of that row.
+    // those locks settings and aliases before the member row, including this profile update.
     if change.display_name.is_some() {
         momo_messaging::team_ai_alias::lock_aliases_if_team_ai_in_tx(
             conn,

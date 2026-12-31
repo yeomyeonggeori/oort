@@ -149,6 +149,7 @@ pub mod app_tool_grants;
 pub mod approval;
 pub mod approval_outcome;
 pub mod approval_sentence;
+pub mod audience;
 pub mod card_suggest;
 pub mod channel_access_request;
 pub mod channel_read_grant;
@@ -629,7 +630,7 @@ pub use thread_wake::{
     THREAD_REPLY_WAKE_REASON,
 };
 pub use usage::{
-    agent_month_spend_in_tx, agent_usage_in_tx, budget_state, chain_usage_in_tx,
+    agent_month_spend_in_tx, agent_usage_in_tx, budget_state, chain_root_in_tx, chain_usage_in_tx,
     latest_ledger_model_in_tx, pricing_available_for_model_in_tx, provider_spend_in_tx,
     record_attempt_usage_in_tx, record_question_usage_in_tx, record_run_usage_in_tx,
     usage_summary_in_tx, usage_summary_visible_in_tx, validated_window, AgentMonthSpend,

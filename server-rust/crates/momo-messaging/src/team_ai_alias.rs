@@ -226,13 +226,18 @@ pub async fn is_team_ai_member_in_tx(
         == Some(member_id))
 }
 
-/// Serialise alias writes within a workspace for the length of the transaction. The trigger on
+/// Lock settings before aliases, including on rename (which writes alias status back to
+/// settings). This matches the settings PATCH and dedicated registration. The trigger on
 /// `member_handle_alias` takes the same key before it counts, so two transactions cannot each see
 /// three aliases and both add one.
 pub async fn lock_aliases_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
 ) -> Result<(), DbError> {
+    sqlx::query("SELECT id FROM workspace WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(workspace_id)
+        .fetch_one(&mut *conn)
+        .await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('team-ai-alias:' || $1::text, 0))")
         .bind(workspace_id.to_string())
         .execute(&mut *conn)
@@ -242,7 +247,7 @@ pub async fn lock_aliases_in_tx(
 
 /// [`lock_aliases_in_tx`] when `member_id` is this workspace's team AI, and nothing otherwise. For a
 /// caller that has to lock the member row itself before it can call
-/// [`crate::rename_agent_display_name_in_tx`]: the alias lock comes first, as everywhere else.
+/// [`crate::rename_agent_display_name_in_tx`]: settings and aliases precede the member row.
 pub async fn lock_aliases_if_team_ai_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,

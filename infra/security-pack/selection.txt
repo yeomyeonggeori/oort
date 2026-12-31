@@ -7,6 +7,8 @@ tenant-isolation momo-db conformance_pg
 tenant-isolation momo-db tenant_catalog_pg
 tenant-isolation momo-db moderation_intake_pg
 tenant-isolation momo-db member_block_pg
+tenant-isolation momo-db dedicated_cometto_pg
+tenant-isolation momo-agent audience_history_floor_pg
 tenant-isolation momo-server moderation_reports_pg
 tenant-isolation momo-server moderation_desk_pg
 tenant-isolation momo-server moderation_cases_pg

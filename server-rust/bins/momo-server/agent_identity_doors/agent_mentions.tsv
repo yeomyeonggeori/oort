@@ -6,6 +6,7 @@ call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_granted_mention_jo
 call	-	bins/momo-server/src/routes/agent_mentions.rs::reprove_dm_admission_in_tx	internal:approval re-proof
 call	-	bins/momo-server/src/routes/agent_mentions.rs::callable_into_dm_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agent_mentions.rs::prove_group_dm_agents_in_tx	internal:approval re-proof
+call	-	bins/momo-server/src/routes/agent_mentions/name_call.rs::resolve_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agent_mentions/follow.rs::follow_up_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agent_mentions/follow.rs::called_by_name_in_tx	reader:members_visible_to_viewer_in_tx
 call	-	bins/momo-server/src/routes/agent_mentions.rs::enqueue_dm_admission_trigger_in_tx	internal:job after an approval

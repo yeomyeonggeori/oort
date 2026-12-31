@@ -405,7 +405,7 @@ async fn slice3_helper_audience_rules_and_zero_exception_for_ordinary_and_extern
     let owner = seed_member(&su, ws, "human", "owner", "Owner").await;
     let member = seed_member(&su, ws, "human", "member", "Member").await;
     let guest = seed_member(&su, ws, "human", "guest", "Guest").await;
-    let helper = with_tenant_tx(&wp, ws, move |conn| {
+    let helper = with_tenant_tx(&su, ws, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, ws, owner).await })
     })
     .await
@@ -584,7 +584,7 @@ async fn slice3_pre_post_approval_revocation_archive_private_and_race_yield_zero
         .expect("ws");
     let owner = seed_member(&su, ws, "human", "owner", "Owner").await;
     let member = seed_member(&su, ws, "human", "member", "Member").await;
-    let helper = with_tenant_tx(&wp, ws, move |conn| {
+    let helper = with_tenant_tx(&su, ws, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, ws, owner).await })
     })
     .await
@@ -957,7 +957,7 @@ async fn a_guest_who_arrives_before_the_answer_stops_an_answer_from_the_workspac
     // In no room: only the workspace's own list names this person.
     const ELSEWHERE: &str = "ELSEWHERE-8022";
     seed_member(&su, ws, "human", "member", ELSEWHERE).await;
-    let helper = with_tenant_tx(&wp, ws, move |conn| {
+    let helper = with_tenant_tx(&su, ws, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, ws, owner).await })
     })
     .await

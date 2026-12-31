@@ -1472,12 +1472,36 @@ async fn cross_workspace_service_author_rows_never_affect_origin_in_this_workspa
         .unwrap()
         .parse()
         .unwrap();
-    sqlx::query("UPDATE webhook_installation SET author_member_id = $1 WHERE id = $2")
+    // The single-column FK allowed this legacy pair before 351. New writes must fail,
+    // but reads must still isolate old rows. Seed one with only that trigger suspended
+    // inside the fixture transaction, keeping the FK and every other check in force.
+    let change_author = "UPDATE webhook_installation SET author_member_id = $1 WHERE id = $2";
+    let err = sqlx::query(change_author)
         .bind(a.owner)
         .bind(b_webhook_id)
         .execute(&su)
         .await
+        .expect_err("a webhook author must be visible in the installation workspace");
+    assert_eq!(
+        err.as_database_error().unwrap().code().as_deref(),
+        Some("23503")
+    );
+    let mut legacy = su.begin().await.unwrap();
+    sqlx::query("ALTER TABLE webhook_installation DISABLE TRIGGER cometto_external")
+        .execute(&mut *legacy)
+        .await
+        .unwrap();
+    sqlx::query(change_author)
+        .bind(a.owner)
+        .bind(b_webhook_id)
+        .execute(&mut *legacy)
+        .await
         .expect("point B webhook author at A owner");
+    sqlx::query("ALTER TABLE webhook_installation ENABLE TRIGGER cometto_external")
+        .execute(&mut *legacy)
+        .await
+        .unwrap();
+    legacy.commit().await.unwrap();
     sqlx::query(
         "INSERT INTO github_workspace_author(workspace_id, author_member_id) VALUES($1,$2)",
     )

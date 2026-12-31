@@ -149,6 +149,14 @@
       "positiveTest": "server-rust/bins/momo-server/tests/agent_port_tools_conformance_pg.rs#r22_archived_channel_work_never_reaches_a_hosted_agent"
     },
     {
+      "id": "server.project_news",
+      "action": "업무 단계를 승인했을 때 이은 채널에 올리는 소식 글",
+      "door": "POST /v1/workspaces/{ws}/… 업무 단계 승인 (사람의 앱)",
+      "closedAt": "momo-server project_news.rs publish_in_tx (ELIGIBLE_CHANNEL reads archived_at, and insert_message_in_tx again before and after the insert; the approval itself is kept)",
+      "negativeTest": "server-rust/bins/momo-server/tests/project_news_pg.rs#archive_and_pass_do_not_deadlock",
+      "positiveTest": "server-rust/bins/momo-server/tests/project_news_pg.rs#only_pass_posts_once_and_only_done_finishes"
+    },
+    {
       "id": "connector.write_tool",
       "action": "바깥 연결의 쓰기 도구(글 · 반응)",
       "door": "Agent Port / human MCP tools that post or react",
@@ -223,6 +231,7 @@
         "bins/momo-server/src/routes/github_ingress.rs": 1,
         "bins/momo-server/src/routes/hosted_agent_connections.rs": 1,
         "bins/momo-server/src/routes/messages.rs": 1,
+        "bins/momo-server/src/routes/project_news.rs": 1,
         "bins/momo-server/src/routes/push_reply.rs": 1,
         "bins/momo-server/src/routes/webhook_ingress.rs": 1,
         "bins/momo-server/src/routes/webhooks.rs": 2,

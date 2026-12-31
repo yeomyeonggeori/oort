@@ -170,6 +170,8 @@ async fn seed_human(su: &PgPool, ws: Uuid, role: &str, name: &str) -> Uuid {
 }
 
 async fn seed_team_agent(su: &PgPool, ws: Uuid, name: &str) -> Uuid {
+    // Keep the owner separate from the readers whose grants are under test.
+    let owner = seed_human(su, ws, "member", &format!("{name} 주인")).await;
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO member (id, workspace_id, kind, status, display_name, handle) \
@@ -194,12 +196,13 @@ async fn seed_team_agent(su: &PgPool, ws: Uuid, name: &str) -> Uuid {
     sqlx::query(
         "INSERT INTO agent (member_id, workspace_id, model, base_url, max_concurrent_runs, \
                             max_run_steps, classification, classification_status, \
-                            classification_source, classified_at) \
+                            classification_source, classified_at, owner_human_id) \
          VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 4, 50, \
-                 'team', 'classified', 'team_registration', now())",
+                 'team', 'classified', 'team_registration', now(), $3)",
     )
     .bind(id)
     .bind(ws)
+    .bind(owner)
     .execute(su)
     .await
     .expect("seed team agent");

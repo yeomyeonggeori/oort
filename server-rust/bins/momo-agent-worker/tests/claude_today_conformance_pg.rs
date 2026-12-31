@@ -105,7 +105,7 @@ async fn office() -> Office {
     .execute(&su)
     .await
     .expect("an agent of the team");
-    let cometto = with_tenant_tx(&wp, ws, move |conn| {
+    let cometto = with_tenant_tx(&su, ws, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, ws, owner).await })
     })
     .await

@@ -71,6 +71,8 @@ export class ProjectNews {
   private readonly pending = new Set<string>();
   private live = false;
   private timer?: ReturnType<typeof setTimeout>;
+  private retry?: ReturnType<typeof setTimeout>;
+  private misses = 0;
 
   constructor(private readonly lookup: (ids: string[]) => Promise<unknown>) {}
 
@@ -120,7 +122,24 @@ export class ProjectNews {
 
   private stopTimer(): void {
     clearTimeout(this.timer);
+    clearTimeout(this.retry);
     this.timer = undefined;
+    this.retry = undefined;
+    this.misses = 0;
+  }
+
+  // 붐비거나 끊겨서 못 물은 줄은 30초를 기다리지 않는다: 3 · 6 · 12초 뒤, 서버가 말한 시간이 더 길면 그때.
+  private askAgainSoon(ids: string[], error: unknown): void {
+    const status = num(error, "status");
+    if (status !== undefined && status !== 429 && status < 500) return;
+    if (!this.live || this.retry !== undefined || this.misses >= 3) return;
+    const wait = Math.max(3 * 2 ** this.misses, num(error, "retryAfterSeconds") ?? 0);
+    if (wait >= 30) return;
+    this.misses += 1;
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      for (const id of ids) if (this.rows.has(id)) this.enqueue(id);
+    }, wait * 1000);
   }
 
   private clear(entry: Entry): void {
@@ -154,8 +173,10 @@ export class ProjectNews {
     let cards: Map<string, NewsCard> | undefined;
     try {
       cards = newsCardsFromWire(await this.lookup(ids));
-    } catch {
+      this.misses = 0;
+    } catch (error) {
       // 404, 거절, 통신 실패 모두 같은 고정 문장으로 돌아간다.
+      this.askAgainSoon(ids, error);
     }
     for (const id of ids) {
       const entry = this.rows.get(id);

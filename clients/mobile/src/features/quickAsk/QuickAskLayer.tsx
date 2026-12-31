@@ -1,3 +1,7 @@
+import {useConsentSend} from '../aiConsent/useConsentSend';
+import {useConsent} from '../aiConsent/ConsentProvider';
+import {consentLine} from '../aiConsent/consentLine';
+import {useOnline} from '../inbox/useOnline';
 import {askableAgents, askLineup, askStarters, askTarget, canSeatAskAgent, type AskSeat, type AskStarter, type AskStarterId, type AskTarget} from '@momo/core/features/quickAsk/model';
 import {memberFor} from '@momo/core/features/workspace/directory';
 import {isDefaultIdentity} from '@momo/core/features/workspace/avatar';
@@ -479,7 +483,22 @@ export function QuickAskLayer({
     : dictation.block === 'failed' || dictation.ended === 'failed' ? 'failed'
     : null;
 
+  const online = useOnline();
+  const consent = useConsent();
+  const permission = useConsentSend({
+    directory, dmAgent: agent, draft: {text: draft}, attachments: [], tray: [],
+    channelId: session?.channelId ?? undefined, offline: !online, picksReceiver: true,
+    restore: original => writeTo(original.text), focus: () => input.current?.focus(),
+    enqueue: rows => sendDraft(draft, rows?.[0].clientMsgId),
+  });
+
   function submit(value: string): void {
+    if (hearing || receiver() === null || !value.trim() || permission.blocked || session?.channelId === null) return;
+    if (!consent || consent.data?.mode === 'off') sendDraft(value);
+    else if (value === draft) permission.submit();
+  }
+
+  function sendDraft(value: string, preparedId?: string): void {
     // 듣는 동안에는 단추도 자판의 보내기도 보내지 않는다.
     if (hearing) return;
     const to = receiver();
@@ -496,7 +515,10 @@ export function QuickAskLayer({
     setAct(null);
     listened.current = false;
     input.current?.blur();
-    void quickAsk.ask(to, body);
+    if (!preparedId) void quickAsk.ask(to, body);
+    else void quickAsk.ask(to, body, preparedId).then(queued => {
+      if (!queued) consentLine.abandon(preparedId);
+    });
   }
   const onChoose = (next: RosterMember) => {
     const key = deskKey(next);
@@ -532,6 +554,13 @@ export function QuickAskLayer({
     const to = receiver();
     const body = unsent[nth];
     if (to === null || body === undefined || book.read().desks[deskKey(to)]?.channelId === null) return;
+    if (consent && consent.data?.mode !== 'off') {
+      if (book.read().draft) return;
+      book.dropUnsent(at, nth);
+      writeTo(body);
+      input.current?.focus();
+      return;
+    }
     book.dropUnsent(at, nth);
     void quickAsk.ask(to, body);
   };
@@ -602,6 +631,7 @@ export function QuickAskLayer({
               transform: [{translateY: moves.box.interpolate({inputRange: [0, 1], outputRange: [reduceMotion ? 0 : ASK_BOX_RISE, 0]})}],
             }}>
             <View pointerEvents="box-none" onLayout={event => setBoxHeight(event.nativeEvent.layout.height)}>
+              {permission.panel}
               <View pointerEvents="box-none" style={styles.bar}>
                 <SendBar
                   ref={input}
@@ -611,7 +641,8 @@ export function QuickAskLayer({
                   onChangeText={onChangeText}
                   onSubmit={submit}
                   locked={agent === null}
-                  waiting={session?.channelId === null || hearing}
+                  waiting={session?.channelId === null || hearing || permission.blocked}
+                  busy={permission.waiting}
                   voice={
                     // 이 기기 · 이 언어로 안 되면 마이크가 아예 없다. 듣는 중에는 언제나 멈출 수 있다.
                     hearing || (agent !== null && dictation.block !== 'unsupported')

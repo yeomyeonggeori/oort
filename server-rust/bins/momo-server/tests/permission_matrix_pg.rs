@@ -213,10 +213,11 @@ struct Rig {
 async fn seed_workspace(su: &PgPool, hint: &str) -> Uuid {
     let id = Uuid::new_v4();
     let slug = format!("pm-{hint}-{id}");
-    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $3)")
+    sqlx::query("INSERT INTO workspace (id, slug, name, ai_consent_mode) VALUES ($1, $2, $3, $4)")
         .bind(id)
         .bind(&slug)
         .bind(format!("Permission Matrix {hint}"))
+        .bind(if hint == "consent" { "off" } else { "on" })
         .execute(su)
         .await
         .expect("seed workspace");
@@ -411,6 +412,13 @@ async fn boot_rig(hint: &str) -> Rig {
     let su = superuser_pool_with_max(8).await;
     let app = momo_app_pool_with_max(8).await;
 
+    let consent = if hint == "consent" {
+        momo_server::config::AiConsentSettings::at_start(&app, true)
+            .await
+            .unwrap()
+    } else {
+        Default::default()
+    };
     let ws = seed_workspace(&su, hint).await;
     let op_ws = seed_workspace(&su, &format!("{hint}-op")).await;
 
@@ -436,11 +444,22 @@ async fn boot_rig(hint: &str) -> Rig {
         DEFAULT_REALTIME_URL.to_string(),
     )
     .with_channel_archive_enabled(true)
+    .with_ai_consent(consent)
     .with_agent_promotion_enabled(true)
     .with_work_item_handoff_notifications_enabled(true)
     .with_settings(SettingsConfig {
         env_provider: momo_settings::ProviderConfig {
-            base_url: OPERATOR_GATEWAY_BASE.to_string(),
+            base_url: if hint == "consent" {
+                "https://api.openai.com/v1"
+            } else {
+                OPERATOR_GATEWAY_BASE
+            }
+            .to_string(),
+            bearer: if hint == "consent" {
+                "fixture-key".to_string()
+            } else {
+                momo_settings::ProviderConfig::default().bearer
+            },
             ..momo_settings::ProviderConfig::default()
         },
         platform_admin_emails: vec![
@@ -6866,4 +6885,137 @@ async fn r128_blocking_matrix() {
     );
 
     assert_all_seven_roles_measured("R128", &tested);
+}
+
+#[tokio::test]
+#[ignore = "requires isolated PostgreSQL 18 (#8120)"]
+async fn r130_agent_memory_default_matrix() {
+    let _guard = test_lock().await;
+    let row = load_matrix_row("R130");
+    let rig = boot_rig("r130").await;
+    let ws = rig.actors.workspace;
+    let admin = &rig.actors.workspace_admin;
+    let _ch = seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "r130-room",
+    )
+    .await;
+    let dev = issue_dev_token(&rig.su, ws, admin.0.id, &momo_auth::DEV_SCOPES, None).await;
+    let url = format!("{}/v1/workspaces/{ws}/memory/agent-default", rig.base);
+    let mut tested = BTreeSet::new();
+    for (role, token) in [
+        ("channel_admin", &rig.actors.channel_admin.1),
+        ("member", &rig.actors.member.1),
+        ("guest", &rig.actors.guest.1),
+        ("owner", &rig.actors.owner.1),
+        ("self_agent", &rig.actors.self_agent.1),
+        ("operator", &rig.actors.operator.1),
+        ("developer", &dev),
+        ("operator_member", &rig.actors.ws_member_operator.1),
+        ("workspace_admin", &admin.1),
+    ] {
+        let allowed = role == "workspace_admin";
+        if !matches!(role, "developer" | "operator_member") {
+            expect_verdict(&row, role, if allowed { "○" } else { "×" }, &mut tested);
+        }
+        let expected = if allowed { 200 } else { 403 };
+        let (status, body) = call_json(
+            &rig.http,
+            Method::POST,
+            format!("{url}/ask/later"),
+            token,
+            None,
+        )
+        .await;
+        assert_eq!(status, expected, "{role}: {body}");
+        let (status, body) = call_json(
+            &rig.http,
+            Method::PUT,
+            url.clone(),
+            token,
+            Some(json!({"choice":"one_by_one","expectedSeq":0})),
+        )
+        .await;
+        assert_eq!(status, expected, "{role}: {body}");
+        let counts:(i64,i64)=sqlx::query_as("SELECT
+            (SELECT count(*) FROM workspace_agent_memory_default WHERE workspace_id=$1),
+            (SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND action='memory.agent_default.changed')")
+            .bind(ws).fetch_one(&rig.su).await.unwrap();
+        assert_eq!(counts, if allowed { (1, 1) } else { (0, 0) });
+    }
+    assert_all_seven_roles_measured("R130", &tested);
+}
+
+#[tokio::test]
+#[ignore = "격리한 PostgreSQL에서 확인해요."]
+async fn r132_r133_ai_consent_matrix() {
+    let _guard = test_lock().await;
+    let own = load_verified_row("R132", "r132_r133_ai_consent_matrix");
+    let schedule = load_verified_row("R133", "r132_r133_ai_consent_matrix");
+    let rig = boot_rig("consent").await;
+    let ws = rig.actors.workspace;
+    let admin = &rig.actors.workspace_admin;
+    seat_channel_admin_in_workspace(
+        &rig.su,
+        ws,
+        admin.0.id,
+        rig.actors.channel_admin.0.id,
+        "consent-room",
+    )
+    .await;
+    let dev = issue_dev_token(&rig.su, ws, admin.0.id, &momo_auth::DEV_SCOPES, None).await;
+    let base = format!("{}/v1/workspaces/{ws}", rig.base);
+    let url = format!("{base}/members/me/ai-consents");
+    let mut readers = BTreeSet::new();
+    let mut admins = BTreeSet::new();
+    for (role, token) in [
+        ("workspace_admin", &admin.1),
+        ("channel_admin", &rig.actors.channel_admin.1),
+        ("member", &rig.actors.member.1),
+        ("guest", &rig.actors.guest.1),
+        ("owner", &rig.actors.owner.1),
+        ("self_agent", &rig.actors.self_agent.1),
+        ("operator", &rig.actors.operator.1),
+        ("developer", &dev),
+    ] {
+        let person = !matches!(role, "self_agent" | "operator" | "developer");
+        let manager = role == "workspace_admin";
+        if role != "developer" {
+            expect_verdict(&own, role, if person { "◐" } else { "×" }, &mut readers);
+            expect_verdict(
+                &schedule,
+                role,
+                if manager { "○" } else { "×" },
+                &mut admins,
+            );
+        }
+        let (status, _) = call_json(
+            &rig.http,
+            Method::PUT,
+            format!("{base}/ai-consents/schedule"),
+            token,
+            Some(json!({"onAt": (Utc::now() + Duration::days(7)).to_rfc3339()})),
+        )
+        .await;
+        assert_eq!(status, if manager { 200 } else { 403 }, "{role}");
+        let (status, read) = call_json(&rig.http, Method::GET, url.clone(), token, None).await;
+        assert_eq!(status, if person { 200 } else { 403 }, "{role} {read}");
+        assert_eq!(read.get("answeredCount").is_some(), manager);
+        let choice =
+            json!({"key":"company:openai","noticeVersion":1,"allowed":true,"expectedAt":null});
+        let (status, body) = call_json(
+            &rig.http,
+            Method::PUT,
+            url.clone(),
+            token,
+            Some(json!({"locale":"ko","surface":"settings","choices":[choice]})),
+        )
+        .await;
+        assert_eq!(status, if person { 200 } else { 403 }, "{role} {body}");
+    }
+    assert_all_seven_roles_measured("R132", &readers);
+    assert_all_seven_roles_measured("R133", &admins);
 }

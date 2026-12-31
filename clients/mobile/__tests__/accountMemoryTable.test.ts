@@ -26,6 +26,7 @@ const TREE: Rows = [
   ['features/agents/comettoFloor.ts', 'all', 'settle ← features/agents/comettoFloor.ts'],
   ['features/agents/endedRuns.ts', 'ended results', 'resetEndedRuns ← features/agents/AgentWorkingRail.tsx'],
   ['features/agents/workingSignal.ts', 'signals', 'resetAgentWorking ← features/agents/AgentWorkingRail.tsx'],
+  ['features/aiConsent/consentLine.ts', 'returned waiting', 'stopSendLine ← session/useSession.tsx'],
   ['features/attachments/ThemeFileCard.tsx', 'loaded generation', 'subscribeAttachmentContentForgotten ← features/attachments/ThemeFileCard.tsx'],
   ['features/attachments/content.ts', 'cached inflight contentGeneration channelGenerations', 'forgetAttachmentContent ← session/useSession.tsx'],
   ['features/attachments/fileCardStore.ts', 'entries receiptTimers inFlightActions storeGeneration', 'subscribeAttachmentContentForgotten ← features/attachments/fileCardStore.ts'],

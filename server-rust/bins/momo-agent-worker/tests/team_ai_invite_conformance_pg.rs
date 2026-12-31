@@ -87,7 +87,7 @@ struct Tenant {
 
 /// A workspace with an owner (admin), a plain member, an unrelated agent, a public channel all
 /// four share — and the team AI **provisioned by the shipped function**.
-async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed(su: &PgPool) -> Tenant {
     let t = Tenant {
         workspace_id: Uuid::new_v4(),
         owner_id: Uuid::new_v4(),
@@ -156,7 +156,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .await
         .expect("channel_seq");
     let (workspace_id, owner_id) = (t.workspace_id, t.owner_id);
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move {
             momo_workspace_actions::team_ai::enable_in_tx(conn, workspace_id, owner_id).await
         })
@@ -499,7 +499,7 @@ async fn v1_a_direct_admin_request_is_one_invite_card_and_the_args_stay_bounded(
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     let model = ScriptedModel::new([
@@ -600,7 +600,7 @@ async fn v2_a_plain_member_gets_no_invite_card_and_the_fixed_sentence() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     for (id, args) in [
@@ -637,7 +637,7 @@ async fn v3_invite_access_off_offers_nothing_and_refuses_a_named_card() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     // A request on a workspace with everything on says it (the control for the loop below).
@@ -729,7 +729,7 @@ async fn v4_an_injected_invite_request_after_a_read_makes_no_card_for_either_id(
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     let sentence = momo_workspace_actions::team_ai::AFTER_READ_INVITE_SENTENCE;
@@ -824,7 +824,7 @@ async fn v5_a_later_read_shows_the_link_message_and_a_pasted_link_as_placeholder
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     let marked_code = "Zk9-marked_Code123456";
@@ -967,7 +967,7 @@ async fn v6_the_team_memory_never_reads_the_link_message() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
 
     let code = "Mm4-memory_Code909090";
     let (workspace, channel, helper, member) =
@@ -1036,7 +1036,7 @@ async fn v7_an_admin_invite_is_refused_with_the_screen_sentence_and_a_default_on
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
 
     let sentence = momo_workspace_actions::team_ai::ADMIN_INVITE_SENTENCE;
@@ -1116,3 +1116,6 @@ fn call_search(query: &str) -> ChatCompletion {
         ..ChatCompletion::default()
     }
 }
+
+#[path = "team_ai_invite_conformance_pg/messenger_map.rs"]
+mod messenger_map;

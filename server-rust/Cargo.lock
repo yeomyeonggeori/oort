@@ -1908,6 +1908,7 @@ dependencies = [
  "momo-outbox",
  "momo-test-support",
  "momo-wire",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror 1.0.69",
@@ -2270,6 +2271,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
+ "chrono",
  "hex",
  "momo-egress",
  "momo-settings",
@@ -2395,6 +2397,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-properties",
+ "unicode-segmentation",
  "uuid",
 ]
 
@@ -2415,6 +2418,7 @@ dependencies = [
  "sqlx",
  "thiserror 1.0.69",
  "tracing",
+ "url",
  "uuid",
 ]
 

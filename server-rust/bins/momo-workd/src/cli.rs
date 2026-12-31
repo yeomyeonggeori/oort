@@ -789,16 +789,15 @@ pub async fn run(
         config.working_directory_name.as_deref(),
     )
     .map_err(|error| CliError::Usage(format!("host folders: {error}")))?;
-    let api = Arc::new(
-        HostClient::new(
-            config.server_base(),
-            state.workspace_id,
-            state.host_id,
-            Arc::new(key),
-        )
-        .map_err(CliError::Register)?
-        .with_folder_announcement(folder_book.announcement()),
-    );
+    let mut api = HostClient::new(
+        config.server_base(),
+        state.workspace_id,
+        state.host_id,
+        Arc::new(key),
+    )
+    .map_err(CliError::Register)?
+    .with_folder_announcement(folder_book.announcement());
+    let mut heartbeat_interval = Duration::from_millis(config.heartbeat_interval_ms);
     // ADR-0188 §8: Codex runs from the host's own home, signed in once there.
     // #2630 F5: with an empty host folder as its HOME; the commands it runs
     // get the owner's HOME back.
@@ -811,18 +810,9 @@ pub async fn run(
         .values()
         .any(|entry| entry.adapter == AdapterKind::Codex)
     {
-        let signed_in = codex.home.join("auth.json").exists();
-        tracing::info!(
-            home = %codex.home.display(),
-            signed_in,
-            "Codex runs from the host's own home (ADR-0188 §8)"
-        );
-        if !signed_in {
-            tracing::warn!(
-                login = %codex.login_command(),
-                "sign Codex in to the host's own home once; until then Codex sessions are refused"
-            );
-        }
+        api = api.with_codex_login(codex.clone(), config.working_directory.clone());
+        // #8091: leave time for the app to re-read the host within 30 seconds.
+        heartbeat_interval = heartbeat_interval.min(Duration::from_secs(20));
         if codex.owner_home.is_none() {
             tracing::warn!(
                 "no absolute HOME: the commands Codex runs keep the host's empty folder as HOME \
@@ -835,6 +825,7 @@ pub async fn run(
         // (`SessionManager::spawn`).
         crate::codex_check::log_codex_checks(&config, &codex, &parent_env).await;
     }
+    let api = Arc::new(api);
     let sessions = SessionManager::new(
         api.clone(),
         SessionSettings {
@@ -910,7 +901,7 @@ pub async fn run(
     }
     let mut heartbeat = tokio::spawn(heartbeat_loop(
         api.clone(),
-        Duration::from_millis(config.heartbeat_interval_ms),
+        heartbeat_interval,
         health.clone(),
     ));
     let mut terminate =

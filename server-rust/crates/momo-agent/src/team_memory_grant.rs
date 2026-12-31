@@ -9,8 +9,8 @@
 //!
 //! ## Core invariants
 //!
-//! 1. **Default off for every agent (personal and team).** Absence of a row in
-//!    `agent_team_memory_grant` evaluates to [`TeamMemoryReadVerdict::Deny`].
+//! 1. Existing workspaces start undecided. Only an explicit grant or an enabled
+//!    workspace default within the server allow-list permits reading (ADR-0196 MG2).
 //! 2. **One verdict, in SQL.** `public.mem_agent_memory_verdict` (migration 324,
 //!    #8222, ADR-0196 증보 2026-12-23 MG9) answers "may this agent read team
 //!    memory" for serving, the tool and Agent Port gates, these routes and the
@@ -79,12 +79,12 @@ pub const CODE_TEAM_MEMORY_DEVICE_DELIVERY_NOT_LOCAL_MACHINE: &str =
 
 /// Admin notification kind: first-time rollout notice per workspace when
 /// per-agent team memory gating is active (#7381, ADR-0196 증보 「배포 날의 자동 싣기」).
-pub const TEAM_MEMORY_NOTIF_KIND_ROLLOUT: &str = "rollout_required";
+pub const TEAM_MEMORY_NOTIF_KIND_ROLLOUT: &str = "agent_default_ask";
 /// Admin notification kind: a granted personal agent's owner turned on
 /// teammate calling (#7381, ADR-0196 증보 「허용 뒤 팀원 호출을 켬」).
 pub const TEAM_MEMORY_NOTIF_KIND_TEAMMATE_CALL: &str = "teammate_call_enabled";
 /// Deterministic dedup key for the one-time rollout notice per admin.
-pub const TEAM_MEMORY_ROLLOUT_DEDUP_KEY: &str = "rollout_v1";
+pub const TEAM_MEMORY_ROLLOUT_DEDUP_KEY: &str = "agent_default_ask_v1";
 /// Thin realtime event emitted on the recipient admin's personal channel
 /// (`user:read-state#<ADMIN>`). Carries IDs and kind only — zero memory content.
 pub const TEAM_MEMORY_ADMIN_NOTIFIED_EVENT: &str = "memory.agent_grant.admin_notified";
@@ -535,6 +535,10 @@ impl AgentTeamMemoryGrant {
 /// the ADR, first match wins; the two refusals inside step 4 keep today's off-server conditions apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentMemoryVerdictReason {
+    /// ADR-0196 #8097 excludes dedicated identities before the six steps.
+    DedicatedCometto,
+    /// MG4 blocks the workspace default until source filtering is available.
+    ConfidentialChannel,
     /// Step 1 — no such agent in this workspace.
     AgentNotFound,
     /// Step 1 — the agent is not active.
@@ -562,6 +566,8 @@ pub enum AgentMemoryVerdictReason {
 impl AgentMemoryVerdictReason {
     pub fn from_db(code: &str) -> Self {
         match code {
+            "dedicated_cometto" => Self::DedicatedCometto,
+            "confidential_channel" => Self::ConfidentialChannel,
             "agent_not_found" => Self::AgentNotFound,
             "agent_inactive" => Self::AgentInactive,
             "owner_off" => Self::OwnerOff,
@@ -581,7 +587,11 @@ impl AgentMemoryVerdictReason {
     const fn without_direct_grant(self) -> bool {
         matches!(
             self,
-            Self::WorkspaceDefault | Self::WorkspaceDefaultOwnerCalls | Self::NeedsGrant
+            Self::WorkspaceDefault
+                | Self::WorkspaceDefaultOwnerCalls
+                | Self::NeedsGrant
+                | Self::ConfidentialChannel
+                | Self::DedicatedCometto
         )
     }
 }
@@ -637,7 +647,9 @@ impl AgentMemoryVerdict {
             return TeamMemoryReadVerdict::Allow;
         }
         TeamMemoryReadVerdict::Deny(match self.reason {
-            AgentMemoryVerdictReason::AgentNotFound => TeamMemoryReadDenyReason::NoGrant,
+            AgentMemoryVerdictReason::AgentNotFound
+            | AgentMemoryVerdictReason::DedicatedCometto
+            | AgentMemoryVerdictReason::ConfidentialChannel => TeamMemoryReadDenyReason::NoGrant,
             AgentMemoryVerdictReason::AgentInactive => TeamMemoryReadDenyReason::AgentInactive,
             AgentMemoryVerdictReason::OwnerOff => TeamMemoryReadDenyReason::OwnerOptedOut,
             AgentMemoryVerdictReason::AdminOff => TeamMemoryReadDenyReason::AdminGrantRevoked,
@@ -665,7 +677,9 @@ impl AgentMemoryVerdict {
         match self.reason {
             AgentMemoryVerdictReason::WorkspaceDefault
             | AgentMemoryVerdictReason::WorkspaceDefaultOwnerCalls => TeamMemoryGrantState::Granted,
-            AgentMemoryVerdictReason::NeedsGrant => TeamMemoryGrantState::NotGranted,
+            AgentMemoryVerdictReason::NeedsGrant
+            | AgentMemoryVerdictReason::ConfidentialChannel
+            | AgentMemoryVerdictReason::DedicatedCometto => TeamMemoryGrantState::NotGranted,
             _ => resolve_grant_state(self.grant.as_ref()),
         }
     }
@@ -678,6 +692,8 @@ impl AgentMemoryVerdict {
 /// Closed refusal reasons for R55/R56 operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamMemoryGrantRefusal {
+    /// Dedicated identities cannot receive a direct grant (ADR-0196 #8097).
+    DedicatedCometto,
     /// R55 requires an active human workspace owner/admin of the target workspace.
     WorkspaceAdminRequired,
     /// R56 requires the target agent's own active, non-deleted, non-guest human owner.
@@ -996,6 +1012,9 @@ pub fn decide_teammate_device_delivery_change_for_site(
 /// bodies, or counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentTeamMemoryGrantView {
+    pub reason: String,
+    pub default_eligible: bool,
+    pub model_provider: Option<String>,
     pub agent_member_id: Uuid,
     pub handle: String,
     pub display_name: String,
@@ -1059,6 +1078,7 @@ pub struct TeamMemoryGrantMutationOutcome {
 /// Locked target-agent snapshot inside a tenant transaction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockedTeamMemoryAgent {
+    dedicated: bool,
     pub agent_member_id: Uuid,
     pub effective_owner_id: Option<Uuid>,
 }
@@ -1234,7 +1254,8 @@ pub async fn lock_team_memory_agent_in_tx(
     agent_member_id: Uuid,
 ) -> Result<Option<LockedTeamMemoryAgent>, DbError> {
     let row = sqlx::query(
-        "SELECT a.member_id, a.classification, a.classification_status, \
+        "SELECT public.agent_memory_is_dedicated(a.workspace_id,a.member_id) AS dedicated, \
+                a.member_id, a.classification, a.classification_status, \
                 a.classification_pending_reason, a.owner_human_id, \
                 CASE WHEN a.classification_status = 'classified' \
                       AND a.classification = 'team' \
@@ -1290,6 +1311,7 @@ pub async fn lock_team_memory_agent_in_tx(
     );
 
     Ok(Some(LockedTeamMemoryAgent {
+        dedicated: row.try_get("dedicated")?,
         agent_member_id: row.try_get("member_id")?,
         effective_owner_id,
     }))
@@ -1323,6 +1345,434 @@ async fn load_team_memory_grant_in_tx(
     row.as_ref().map(grant_from_table_row).transpose()
 }
 
+// ADR-0196 MG9. Lock the parent too: FOR SHARE on an absent default
+// cannot serialize a first all_off with a simultaneous individual grant.
+pub async fn lock_default_parent(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    exclusive: bool,
+) -> Result<(), DbError> {
+    let sql = if exclusive {
+        "SELECT id FROM workspace WHERE id=$1 FOR NO KEY UPDATE"
+    } else {
+        "SELECT id FROM workspace WHERE id=$1 FOR SHARE"
+    };
+    sqlx::query(sql).bind(ws).fetch_one(conn).await?;
+    Ok(())
+}
+
+pub async fn initialize_default_in_tx(conn: &mut PgConnection, ws: Uuid) -> Result<(), DbError> {
+    sqlx::query("SELECT public.initialize_agent_memory_default($1)")
+        .bind(ws)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn effective_default_in_tx(conn: &mut PgConnection, ws: Uuid) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT default_on AND public.agent_memory_default_available(workspace_id)
+           FROM workspace_agent_memory_default WHERE workspace_id=$1",
+    )
+    .bind(ws)
+    .fetch_optional(conn)
+    .await?
+    .unwrap_or(false))
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentMemoryDefault {
+    pub default_on: Option<bool>,
+    pub seq: i64,
+    pub operator_enabled: bool,
+    pub kept_off_count: i64,
+    pub eligible_count: i64,
+    pub set_place: Option<String>,
+    pub set_by_member_id: Option<Uuid>,
+    #[serde(skip)]
+    can_end_grants: bool,
+}
+
+pub async fn read_default_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    enabled: bool,
+    changing: bool,
+) -> Result<AgentMemoryDefault, DbError> {
+    lock_default_parent(conn, ws, changing).await?;
+    let lock = if changing { "FOR UPDATE" } else { "FOR SHARE" };
+    let current = sqlx::query(&format!(
+        "SELECT default_on, seq, set_place, set_by_member_id, last_all_off_at
+        FROM workspace_agent_memory_default WHERE workspace_id=$1 {lock}"
+    ))
+    .bind(ws)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let last_off: Option<DateTime<Utc>> = current
+        .as_ref()
+        .map(|r| r.try_get("last_all_off_at"))
+        .transpose()?
+        .flatten();
+    let (kept_off_count, eligible_count, can_end_grants): (i64,i64,bool) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE off_by_choice),
+                count(*) FILTER (WHERE NOT off_by_choice AND active AND eligible),
+                count(*) FILTER (WHERE grant_time > COALESCE($2,'-infinity'::timestamptz)) > 0
+         FROM (SELECT COALESCE((v.grant_row).owner_opted_out,false) OR (v.grant_row).revoked_at IS NOT NULL AS off_by_choice,
+                      CASE WHEN (v.grant_row).revoked_at IS NULL THEN (v.grant_row).granted_at END AS grant_time, m.status='active' AS active,
+                      public.mem_agent_default_reach(m.workspace_id,m.id) IS NOT NULL AS eligible
+               FROM member m CROSS JOIN LATERAL public.mem_agent_memory_verdict(m.workspace_id,m.id,NULL,true,$3) v
+               WHERE m.workspace_id=$1 AND m.kind='agent' AND m.deleted_at IS NULL AND m.status <> 'deleted') agents")
+        .bind(ws).bind(last_off).bind(enabled).fetch_one(&mut *conn).await?;
+    Ok(AgentMemoryDefault {
+        default_on: current
+            .as_ref()
+            .map(|r| r.try_get("default_on"))
+            .transpose()?,
+        seq: current
+            .as_ref()
+            .map(|r| r.try_get("seq"))
+            .transpose()?
+            .unwrap_or(0),
+        operator_enabled: enabled,
+        kept_off_count,
+        eligible_count,
+        set_place: current
+            .as_ref()
+            .map(|r| r.try_get("set_place"))
+            .transpose()?,
+        set_by_member_id: current
+            .as_ref()
+            .map(|r| r.try_get("set_by_member_id"))
+            .transpose()?
+            .flatten(),
+        can_end_grants: last_off.is_none() || can_end_grants,
+    })
+}
+
+#[derive(Debug, Clone, Copy, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultChoice {
+    AllOn,
+    AllOff,
+    OneByOne,
+}
+
+#[derive(Debug, Clone, Copy, serde::Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultPlace {
+    Onboarding,
+    OneTimeAsk,
+    #[default]
+    Settings,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetAgentDefault {
+    pub choice: DefaultChoice,
+    pub expected_seq: i64,
+    #[serde(default)]
+    pub set_place: DefaultPlace,
+}
+
+/// Err carries the value that won. The comparison precedes even a same-value retry.
+pub async fn change_default_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    actor: Uuid,
+    enabled: bool,
+    request: SetAgentDefault,
+) -> Result<Result<AgentMemoryDefault, AgentMemoryDefault>, DbError> {
+    let mut current = read_default_in_tx(conn, ws, enabled, true).await?;
+    if request.expected_seq != current.seq {
+        return Ok(Err(current));
+    }
+    let on = request.choice == DefaultChoice::AllOn;
+    let all_off = request.choice == DefaultChoice::AllOff;
+    if current.default_on == Some(on) && !(all_off && current.can_end_grants) {
+        return Ok(Ok(current));
+    }
+    let place = match request.set_place {
+        DefaultPlace::OneTimeAsk => "one_time_ask",
+        DefaultPlace::Onboarding => "onboarding",
+        DefaultPlace::Settings => "settings",
+    };
+    let seq: Option<i64> = if current.seq == 0 {
+        sqlx::query_scalar(
+            "INSERT INTO workspace_agent_memory_default
+            (workspace_id,default_on,set_by_member_id,set_place,last_all_off_at)
+            VALUES ($1,$2,$3,$4,CASE WHEN $5 THEN clock_timestamp() END)
+            ON CONFLICT DO NOTHING RETURNING seq",
+        )
+        .bind(ws)
+        .bind(on)
+        .bind(actor)
+        .bind(place)
+        .bind(all_off)
+        .fetch_optional(&mut *conn)
+        .await?
+    } else {
+        sqlx::query_scalar(
+            "UPDATE workspace_agent_memory_default SET default_on=$2,
+            set_by_member_id=$3,set_place=$4,seq=seq+1,
+            last_all_off_at=CASE WHEN $5 THEN clock_timestamp() ELSE last_all_off_at END
+            WHERE workspace_id=$1 AND seq=$6 RETURNING seq",
+        )
+        .bind(ws)
+        .bind(on)
+        .bind(actor)
+        .bind(place)
+        .bind(all_off)
+        .bind(current.seq)
+        .fetch_optional(&mut *conn)
+        .await?
+    };
+    let Some(seq) = seq else {
+        return Ok(Err(read_default_in_tx(conn, ws, enabled, true).await?));
+    };
+    momo_db::audit::write_audit(
+        conn,
+        &momo_db::audit::AuditEntry::new(ws, "memory.agent_default.changed")
+            .by(actor)
+            .target("workspace", ws)
+            .with_schema(
+                "momo.memory.agent_default.v1",
+                json!({
+                    "previous":current.default_on,"default_on":on,"seq":seq,"set_place":place,
+                    "all_off":all_off,"kept_off_count":current.kept_off_count
+                }),
+            ),
+    )
+    .await?;
+    current.seq = seq;
+    current.default_on = Some(on);
+    current.set_by_member_id = Some(actor);
+    current.set_place = Some(place.to_string());
+    Ok(Ok(current))
+}
+
+/// MG5. No positive permission crosses a removal. Only a writer reads the
+/// departed member's row: the live verdict intentionally cannot see it.
+pub(crate) async fn inherit_memory_off_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    input: &crate::provisioning::NewAgentMember,
+) -> Result<(), DbError> {
+    let team = input.registration.classification == AgentClassification::Team;
+    let seat = if team && input.base_url == crate::COHOSTED_HERMES_BASE_URL {
+        Some("hermes")
+    } else if team && input.config.get("team_ai").and_then(Value::as_bool) == Some(true) {
+        Some("team_ai")
+    } else if !team
+        && input.config.get("execution_mode").and_then(Value::as_str) == Some("shared_runner")
+    {
+        Some("profile")
+    } else {
+        None
+    };
+    if !team && seat.is_none() {
+        return Ok(());
+    }
+    share_lock_workspace_default_in_tx(conn, ws).await?;
+    let admin: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM workspace_membership
+        WHERE workspace_id=$1 AND member_id=$2 AND role IN ('owner','admin'))",
+    )
+    .bind(ws)
+    .bind(input.registration.registered_by_member_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let previous: Option<(Uuid, Option<Uuid>)> = if let Some(seat) = seat {
+        sqlx::query_as("SELECT m.id,a.owner_human_id FROM member m JOIN agent a
+            ON m.workspace_id=a.workspace_id AND m.id=a.member_id
+            WHERE m.workspace_id=$1 AND m.id<>$2 AND m.kind='agent'
+              AND (m.deleted_at IS NOT NULL OR m.status='deleted' OR NOT EXISTS (
+                  SELECT FROM workspace_membership wm WHERE wm.workspace_id=m.workspace_id AND wm.member_id=m.id))
+              AND CASE $3
+                WHEN 'hermes' THEN a.base_url=$4 AND a.classification='team'
+                WHEN 'team_ai' THEN a.config @> '{\"team_ai\":true}' AND a.classification='team'
+                WHEN 'profile' THEN a.config->>'execution_mode'='shared_runner' AND a.owner_human_id=$5
+              END
+            ORDER BY COALESCE(m.deleted_at,m.updated_at) DESC,m.id DESC LIMIT 1")
+            .bind(ws).bind(agent).bind(seat).bind(crate::COHOSTED_HERMES_BASE_URL)
+            .bind(input.owner_human_id).fetch_optional(&mut *conn).await?
+    } else {
+        None
+    };
+    let prior = match previous {
+        Some((id, _)) => load_team_memory_grant_in_tx(conn, ws, id).await?,
+        None => None,
+    };
+    let inherit_admin = prior.as_ref().is_some_and(|g| g.revoked_at.is_some());
+    let inherit_owner = previous.is_some_and(|(_, owner)| owner == Some(input.owner_human_id))
+        && prior.as_ref().is_some_and(|g| {
+            g.owner_opted_out && g.owner_opted_out_by == Some(input.owner_human_id)
+        });
+    let reason = if inherit_admin {
+        Some("inherited")
+    } else if team && !admin {
+        Some("not_admin_added")
+    } else {
+        None
+    };
+    if reason.is_none() && !inherit_owner {
+        return Ok(());
+    }
+    sqlx::query("INSERT INTO agent_team_memory_grant
+        (workspace_id,agent_member_id,revoked_at,revoked_reason,owner_opted_out,owner_opted_out_by,owner_opted_out_at)
+        VALUES ($1,$2,CASE WHEN $3::text IS NOT NULL THEN clock_timestamp() END,$3,
+                $4,CASE WHEN $4 THEN $5::uuid END,CASE WHEN $4 THEN clock_timestamp() END)")
+        .bind(ws).bind(agent).bind(reason).bind(inherit_owner).bind(input.owner_human_id).execute(&mut *conn).await?;
+    let from = previous
+        .filter(|_| inherit_admin || inherit_owner)
+        .map(|(id, _)| id);
+    let entry = momo_db::audit::AuditEntry::new(ws, AUDIT_AGENT_TEAM_MEMORY_REVOKED)
+        .about(agent)
+        .target("agent", agent)
+        .with_schema(
+            AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
+            json!({
+                "reason": reason.unwrap_or("inherited"),
+                "inherited_from": from,
+                "owner_opted_out": inherit_owner
+            }),
+        );
+    momo_db::audit::write_audit(conn, &entry).await?;
+    Ok(())
+}
+
+/// MG5 also applies when an operator pins an existing agent. Serialize with
+/// individual choices and retain any prior row, including an owner's opt-out.
+pub async fn memory_on_operator_pin_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    actor: Uuid,
+) -> Result<(), DbError> {
+    share_lock_workspace_default_in_tx(conn, ws).await?;
+    let admin = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM workspace_membership w JOIN member m
+           ON m.workspace_id=w.workspace_id AND m.id=w.member_id
+          WHERE w.workspace_id=$1 AND w.member_id=$2 AND w.role IN ('owner','admin')
+            AND m.kind='human' AND m.status='active' AND m.deleted_at IS NULL
+          FOR SHARE OF w,m",
+    )
+    .bind(ws)
+    .bind(actor)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if admin.is_some() {
+        return Ok(());
+    }
+    lock_team_memory_agent_in_tx(conn, ws, agent).await?;
+    let inserted = sqlx::query(
+        "INSERT INTO agent_team_memory_grant (workspace_id,agent_member_id,revoked_at,revoked_reason)
+         VALUES ($1,$2,clock_timestamp(),'not_admin_added')
+         ON CONFLICT (workspace_id,agent_member_id) DO NOTHING",
+    ).bind(ws).bind(agent).execute(&mut *conn).await?;
+    if inserted.rows_affected() == 1 {
+        let entry = momo_db::audit::AuditEntry::new(ws, AUDIT_AGENT_TEAM_MEMORY_REVOKED)
+            .about(agent)
+            .target("agent", agent)
+            .with_schema(
+                AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
+                json!({"reason":"not_admin_added"}),
+            );
+        momo_db::audit::write_audit(conn, &entry).await?;
+    }
+    Ok(())
+}
+
+/// Called only for a newly created identity, after its server-owned marker,
+/// pin or profile has been written. Other administrators get an inbox item, never a push.
+pub async fn memory_on_join_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    actor: Uuid,
+    enabled: bool,
+) -> Result<bool, DbError> {
+    if !enabled {
+        return Ok(false);
+    }
+    let v = agent_memory_verdict_in_tx(conn, ws, agent, enabled).await?;
+    if v.allowed && v.reason == AgentMemoryVerdictReason::WorkspaceDefault {
+        sqlx::query("INSERT INTO agent_team_memory_notification
+            (workspace_id,recipient_member_id,kind,agent_member_id,actor_member_id,dedup_key,summary_line)
+            SELECT $1,m.id,'agent_default_reading',$2,$3,$2::uuid::text,
+                   left(regexp_replace(a.display_name,'[[:cntrl:]]','','g'),80) || ' 에이전트가 팀 기억을 읽어요.'
+              FROM member m JOIN workspace_membership w ON w.workspace_id=m.workspace_id AND w.member_id=m.id
+              JOIN member a ON a.workspace_id=m.workspace_id AND a.id=$2
+             WHERE m.workspace_id=$1 AND m.id<>$3 AND m.kind='human' AND m.status='active'
+               AND m.deleted_at IS NULL AND w.role IN ('owner','admin') ON CONFLICT DO NOTHING")
+            .bind(ws).bind(agent).bind(actor).execute(conn).await?;
+    }
+    Ok(v.allowed
+        && matches!(
+            v.reason,
+            AgentMemoryVerdictReason::WorkspaceDefault
+                | AgentMemoryVerdictReason::WorkspaceDefaultOwnerCalls
+        ))
+}
+
+pub async fn revoke_returned_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    agent: Uuid,
+    actor: Uuid,
+) -> Result<bool, DbError> {
+    share_lock_workspace_default_in_tx(conn, ws).await?;
+    lock_team_memory_agent_in_tx(conn, ws, agent)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    let changed = revoke_in_tx(conn, ws, agent, actor, "returned").await?;
+    if changed {
+        momo_db::audit::write_audit(
+            conn,
+            &momo_db::audit::AuditEntry::new(ws, AUDIT_AGENT_TEAM_MEMORY_REVOKED)
+                .by(actor)
+                .about(agent)
+                .target("agent", agent)
+                .with_schema(
+                    AUDIT_SCHEMA_AGENT_TEAM_MEMORY_GRANT,
+                    json!({"reason":"returned","can_read_team_memory":false}),
+                ),
+        )
+        .await?;
+    }
+    Ok(changed)
+}
+
+async fn revoke_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_id: Uuid,
+    admin_member_id: Uuid,
+    reason: &str,
+) -> Result<bool, DbError> {
+    let result = sqlx::query(
+                "INSERT INTO agent_team_memory_grant \
+                   (workspace_id, agent_member_id, revoked_by_member_id, revoked_at, \
+                    revoked_reason, updated_at) \
+                 VALUES ($1, $2, $3, clock_timestamp(), $4, clock_timestamp()) \
+                 ON CONFLICT (workspace_id, agent_member_id) DO UPDATE \
+                    SET revoked_by_member_id = EXCLUDED.revoked_by_member_id, \
+                        revoked_at = GREATEST(clock_timestamp(), agent_team_memory_grant.granted_at), \
+                        revoked_reason = EXCLUDED.revoked_reason, \
+                        updated_at = clock_timestamp() \
+                  WHERE agent_team_memory_grant.revoked_at IS NULL",
+            )
+            .bind(workspace_id)
+            .bind(agent_member_id)
+            .bind(admin_member_id)
+            .bind(reason)
+            .execute(&mut *conn)
+            .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 /// What a one-by-one change has to know of the workspace default, read with the row held.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct HeldWorkspaceDefault {
@@ -1340,6 +1790,7 @@ async fn share_lock_workspace_default_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
 ) -> Result<HeldWorkspaceDefault, DbError> {
+    lock_default_parent(conn, workspace_id, false).await?;
     let last_all_off_at: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
         "SELECT last_all_off_at FROM workspace_agent_memory_default \
           WHERE workspace_id = $1 FOR SHARE",
@@ -1539,6 +1990,7 @@ async fn load_views_with_policy_in_tx(
                   WHERE co.workspace_id = m.workspace_id AND co.id = a.co_managing_owner_id) \
                   AS co_owner_display_name, \
                 v.allowed AS v_allowed, v.reason AS v_reason, \
+                public.mem_agent_default_reach(m.workspace_id,m.id) IS NOT NULL AS default_eligible, \
                 v.teammate_device_delivery AS v_teammate_device_delivery, {VERDICT_GRANT_COLUMNS} \
            FROM member m \
            JOIN agent a \
@@ -1723,7 +2175,29 @@ async fn load_views_with_policy_in_tx(
             )
         };
 
+        let model_provider = if viewer_is_workspace_admin {
+            model.to_wire_fields().0.and_then(|name| {
+                if hermes_pin_model_id.as_deref() == Some(name.as_str()) {
+                    hermes_pin_model_provider.clone()
+                } else if crate::effort::is_provider_catalog_model(&name) {
+                    Some(crate::effort::PROVIDER_OPENAI_CODEX.to_owned())
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
         views.push(AgentTeamMemoryGrantView {
+            reason: if !viewer_is_workspace_admin
+                && verdict.reason == AgentMemoryVerdictReason::ConfidentialChannel
+            {
+                "needs_grant".to_owned()
+            } else {
+                row.try_get("v_reason")?
+            },
+            default_eligible: row.try_get("default_eligible")?,
+            model_provider,
             agent_member_id,
             handle,
             display_name,
@@ -1853,10 +2327,14 @@ pub async fn apply_admin_team_memory_grant_in_tx(
     agent_default_ok: bool,
 ) -> Result<Result<TeamMemoryGrantMutationOutcome, TeamMemoryGrantRefusal>, DbError> {
     let default = share_lock_workspace_default_in_tx(conn, workspace_id).await?;
-    let Some(_locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
+    let Some(locked) = lock_team_memory_agent_in_tx(conn, workspace_id, agent_member_id).await?
     else {
         return Ok(Err(TeamMemoryGrantRefusal::AgentNotFound));
     };
+
+    if allow && locked.dedicated {
+        return Ok(Err(TeamMemoryGrantRefusal::DedicatedCometto));
+    }
 
     let Some(live_site) =
         load_live_execution_site_binding_in_tx(conn, workspace_id, agent_member_id).await?
@@ -1906,22 +2384,13 @@ pub async fn apply_admin_team_memory_grant_in_tx(
             Some(TeamMemoryGrantAuditKind::Granted)
         }
         AdminGrantTransition::Revoke => {
-            sqlx::query(
-                "INSERT INTO agent_team_memory_grant \
-                   (workspace_id, agent_member_id, revoked_by_member_id, revoked_at, \
-                    revoked_reason, updated_at) \
-                 VALUES ($1, $2, $3, clock_timestamp(), 'person', clock_timestamp()) \
-                 ON CONFLICT (workspace_id, agent_member_id) DO UPDATE \
-                    SET revoked_by_member_id = EXCLUDED.revoked_by_member_id, \
-                        revoked_at = GREATEST(clock_timestamp(), agent_team_memory_grant.granted_at), \
-                        revoked_reason = EXCLUDED.revoked_reason, \
-                        updated_at = clock_timestamp() \
-                  WHERE agent_team_memory_grant.revoked_at IS NULL",
+            revoke_in_tx(
+                conn,
+                workspace_id,
+                agent_member_id,
+                admin_member_id,
+                "person",
             )
-            .bind(workspace_id)
-            .bind(agent_member_id)
-            .bind(admin_member_id)
-            .execute(&mut *conn)
             .await?;
             Some(TeamMemoryGrantAuditKind::Revoked)
         }
@@ -2177,7 +2646,7 @@ pub struct TeamMemoryAdminNotice {
 /// Summary line for the one-time rollout-day notice to workspace admins
 /// (`<= 280` UTF-8 bytes, zero memory content).
 pub fn rollout_admin_notice_line() -> String {
-    "에이전트별 팀 기억 허용이 켜져 모든 에이전트가 팀 기억 없이 시작해요. 「허용할 에이전트」 목록에서 필요한 에이전트를 허용해 주세요".to_string()
+    "팀 기억을 에이전트가 읽게 할까요? 서버 안의 에이전트가 정리된 기억을 읽고 답해요. 부른 사람이 볼 수 있는 것만 읽어요.".to_string()
 }
 
 /// Summary line when a granted personal agent's owner turns on teammate calling
@@ -2363,34 +2832,88 @@ pub async fn emit_team_memory_rollout_notices_in_tx(
     .bind(admin_count)
     .fetch_optional(&mut *conn)
     .await?;
-    if claimed.is_none() {
+    if claimed.is_none() || !ask_open(conn, workspace_id).await? {
         return Ok(Vec::new());
     }
 
-    let summary_line = rollout_admin_notice_line();
     let mut inserted = Vec::with_capacity(admin_ids.len());
     for admin_id in admin_ids {
-        let row = sqlx::query(
-            "INSERT INTO agent_team_memory_notification \
+        if let Some(notice) = insert_ask(conn, workspace_id, admin_id).await? {
+            inserted.push(notice);
+        }
+    }
+    Ok(inserted)
+}
+
+async fn ask_open(conn: &mut PgConnection, ws: Uuid) -> Result<bool, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT public.agent_memory_ask_open($1)")
+            .bind(ws)
+            .fetch_one(conn)
+            .await?,
+    )
+}
+
+async fn insert_ask(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    admin_id: Uuid,
+) -> Result<Option<TeamMemoryAdminNotice>, DbError> {
+    let summary_line = rollout_admin_notice_line();
+    let row = sqlx::query(
+        "INSERT INTO agent_team_memory_notification \
                (workspace_id, recipient_member_id, kind, agent_member_id, \
                 actor_member_id, dedup_key, summary_line) \
              VALUES ($1, $2, $3, NULL, NULL, $4, $5) \
              ON CONFLICT (workspace_id, recipient_member_id, kind, dedup_key) DO NOTHING \
              RETURNING id, workspace_id, recipient_member_id, kind, \
                        agent_member_id, actor_member_id, summary_line, created_at, read_at",
-        )
-        .bind(workspace_id)
-        .bind(admin_id)
-        .bind(TEAM_MEMORY_NOTIF_KIND_ROLLOUT)
-        .bind(TEAM_MEMORY_ROLLOUT_DEDUP_KEY)
-        .bind(&summary_line)
-        .fetch_optional(&mut *conn)
-        .await?;
-        if let Some(row) = row {
-            inserted.push(notice_from_row(&row)?);
-        }
+    )
+    .bind(workspace_id)
+    .bind(admin_id)
+    .bind(TEAM_MEMORY_NOTIF_KIND_ROLLOUT)
+    .bind(TEAM_MEMORY_ROLLOUT_DEDUP_KEY)
+    .bind(&summary_line)
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.as_ref().map(notice_from_row).transpose()
+}
+
+// A pre-MG7 rollout has an immutable marker already. Reuse its shared clock,
+// also for a new administrator who joins during the same thirty days.
+async fn ensure_ask(conn: &mut PgConnection, ws: Uuid, actor: Uuid) -> Result<(), DbError> {
+    let missing: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT FROM agent_team_memory_notification
+           WHERE workspace_id=$1 AND recipient_member_id=$2 AND kind='agent_default_ask')
+         AND public.agent_memory_notice_visible($1,$2,'agent_default_ask',NULL)",
+    )
+    .bind(ws)
+    .bind(actor)
+    .fetch_one(&mut *conn)
+    .await?;
+    if missing {
+        insert_ask(conn, ws, actor).await?;
     }
-    Ok(inserted)
+    Ok(())
+}
+
+pub async fn ask_later_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    actor: Uuid,
+) -> Result<bool, DbError> {
+    ensure_ask(conn, ws, actor).await?;
+    Ok(sqlx::query(
+        "UPDATE agent_team_memory_notification SET read_at=GREATEST(now(),created_at)
+        WHERE workspace_id=$1 AND recipient_member_id=$2 AND kind='agent_default_ask'
+        AND read_at IS NULL AND public.agent_memory_ask_open($1)",
+    )
+    .bind(ws)
+    .bind(actor)
+    .execute(conn)
+    .await?
+    .rows_affected()
+        == 1)
 }
 
 /// Record one notification for the workspace administrator who granted team
@@ -2519,13 +3042,15 @@ pub async fn list_team_memory_admin_notices_in_tx(
     viewer_member_id: Uuid,
     limit: i64,
 ) -> Result<Vec<TeamMemoryAdminNotice>, DbError> {
+    ensure_ask(conn, workspace_id, viewer_member_id).await?;
     let rows = sqlx::query(
         "SELECT id, workspace_id, recipient_member_id, kind, \
                 agent_member_id, actor_member_id, summary_line, created_at, read_at \
            FROM agent_team_memory_notification \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
-          ORDER BY created_at DESC, id DESC \
+            AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,read_at) \
+          ORDER BY (kind='agent_default_ask') DESC, created_at DESC, id DESC \
           LIMIT $3",
     )
     .bind(workspace_id)
@@ -2547,6 +3072,8 @@ pub async fn unread_team_memory_admin_notice_count_in_tx(
            FROM agent_team_memory_notification \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
+            AND kind <> 'agent_default_ask' \
+            AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,read_at) \
             AND read_at IS NULL",
     )
     .bind(workspace_id)
@@ -2569,6 +3096,7 @@ pub async fn mark_team_memory_admin_notice_read_in_tx(
             SET read_at = COALESCE(read_at, GREATEST(now(), created_at)) \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
+            AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,NULL) \
             AND id = $3 \
           RETURNING read_at",
     )
@@ -2591,6 +3119,8 @@ pub async fn mark_all_team_memory_admin_notices_read_in_tx(
             SET read_at = GREATEST(now(), created_at) \
           WHERE workspace_id = $1 \
             AND recipient_member_id = $2 \
+            AND kind <> 'agent_default_ask' \
+            AND public.agent_memory_notice_visible(workspace_id,recipient_member_id,kind,read_at) \
             AND read_at IS NULL",
     )
     .bind(workspace_id)

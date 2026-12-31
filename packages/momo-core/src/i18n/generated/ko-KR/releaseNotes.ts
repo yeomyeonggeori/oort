@@ -3321,6 +3321,198 @@ export const catalog: MessageCatalog = {
       "value": "폰 홈 왼쪽 위의 로고나 이름을 눌러 보세요."
     }
   ],
+  "releaseNotes.v0156.agentsLine1": [
+    {
+      "type": 0,
+      "value": "코메토에게 「답글로 달아 줘」라고 하면 이번 답을 그 글의 답글로 달아요."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine2": [
+    {
+      "type": 0,
+      "value": "코메토에게 다른 기기에서 들어가는 법을 물으면 이 워크스페이스의 웹 주소를 알려 줘요."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine3": [
+    {
+      "type": 0,
+      "value": "팀의 AI 키가 끝나기 7일 전부터 서버 운영자의 인박스에 알려요."
+    }
+  ],
+  "releaseNotes.v0156.askCardChanged": [
+    {
+      "type": 0,
+      "value": "누가 무엇을 하려는지 카드 한 장으로 물어요. 여럿이면 첫 물음만 펼쳐지고, 되돌릴 수 없는 일은 「열어서 결정」으로 한 번 더 살펴봐요."
+    }
+  ],
+  "releaseNotes.v0156.askCardTitle": [
+    {
+      "type": 0,
+      "value": "에이전트의 물음에 그 자리에서 답해요"
+    }
+  ],
+  "releaseNotes.v0156.askCardTryIt": [
+    {
+      "type": 0,
+      "value": "인박스의 「처리할 일」에서 기다리는 물음을 열어 보세요."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveChanged": [
+    {
+      "type": 0,
+      "value": "뮤즈, 닷츠, 그록봇, 피클, Hermes를 부르면 입력창 바로 위에서 움직여요. 누르면 하는 일이 그 자리에 열리고, 상태는 어디서나 같은 말로 보여요."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTitle": [
+    {
+      "type": 0,
+      "value": "비서가 지금 무엇을 하는지 보여요"
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTryIt": [
+    {
+      "type": 0,
+      "value": "대화에 있는 비서를 부르고, 입력창 바로 위를 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "날짜는 글자만 남고, 쓰는 중에는 다음 말풍선 자리에 점 셋이 보여요."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "보낸 글의 태그에 프로필 그림과 이름이 함께 보여요."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "에이전트와의 1:1에서 하는 일이 맥은 대화 옆에, 폰은 이름 아래에 보여요."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkChanged": [
+    {
+      "type": 0,
+      "value": "사람과 에이전트를 골라 나를 포함해 열 명까지 한 대화에 모여요. 대화에 이름도 붙일 수 있어요. 에이전트는 모두 승인하면 들어와요."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTitle": [
+    {
+      "type": 0,
+      "value": "여럿이 함께 대화해요"
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTryIt": [
+    {
+      "type": 0,
+      "value": "폰은 홈의 ＋에서, 맥은 다이렉트 메시지 옆의 ＋에서 「새 대화」를 열고 두 명 이상 골라 보세요."
+    }
+  ],
+  "releaseNotes.v0156.lookLine1": [
+    {
+      "type": 0,
+      "value": "폰을 켜면 혜성이 밤하늘을 가르고 코메토 자리에 앉아요."
+    }
+  ],
+  "releaseNotes.v0156.lookLine2": [
+    {
+      "type": 0,
+      "value": "프로필 그림의 테두리를 뺐어요."
+    }
+  ],
+  "releaseNotes.v0156.lookLine3": [
+    {
+      "type": 0,
+      "value": "사진을 올리면 찍은 위치를 먼저 지워요. 「파일」로 고른 사진도 같아요."
+    }
+  ],
+  "releaseNotes.v0156.lookTopic": [
+    {
+      "type": 0,
+      "value": "화면 모양"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsChanged": [
+    {
+      "type": 0,
+      "value": "맥 앱이 이 맥의 Claude Code와 Codex를 찾아 줘요. 「계속」을 누르면 옆에 열린 터미널에서 로그인까지 차례로 이어 가요."
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTitle": [
+    {
+      "type": 0,
+      "value": "처음 켤 때 옆 터미널에서 코딩 도구를 이어요"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTryIt": [
+    {
+      "type": 0,
+      "value": "이미 쓰고 있다면 ⌘K를 누르고 「내 컴퓨터의 에이전트」를 찾아 보세요."
+    }
+  ],
+  "releaseNotes.v0156.summary": [
+    {
+      "type": 0,
+      "value": "비서가 지금 무엇을 하는지 보이고, 여럿이 한 대화에 모여요. 에이전트의 물음에는 그 자리에서 답하고, 끝난 업무는 채널에서 결과로 봐요."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryChanged": [
+    {
+      "type": 0,
+      "value": "관리자가 팀 기억을 읽어도 되는 에이전트를 한 번에 켜거나 하나씩 골라요. 아직 정하지 않은 팀에는 인박스에서 한 번 물어요."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTitle": [
+    {
+      "type": 0,
+      "value": "팀 기억을 한 장에서 켜고 꺼요"
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTryIt": [
+    {
+      "type": 0,
+      "value": "관리자라면 맥은 「AI」의 「기억」에서 「팀 기억」을, 폰은 인박스 카드의 「고르기」를 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryChanged": [
+    {
+      "type": 0,
+      "value": "「새 메시지」 옆의 「요약」을 누르면 놓친 이야기가 그 자리에서 짧게 펼쳐져요. 줄을 누르면 그 글로 가요."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTitle": [
+    {
+      "type": 0,
+      "value": "안 읽은 글을 한눈에 봐요"
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTryIt": [
+    {
+      "type": 0,
+      "value": "폰에서 글이 많이 쌓인 대화를 열고 「요약」을 눌러 보세요."
+    }
+  ],
+  "releaseNotes.v0156.workNewsChanged": [
+    {
+      "type": 0,
+      "value": "업무가 다음 단계로 넘어가거나 끝나면, 이어 둔 채널에 제목과 결과가 카드로 보여요."
+    }
+  ],
+  "releaseNotes.v0156.workNewsTitle": [
+    {
+      "type": 0,
+      "value": "끝난 업무가 채널에 결과로 올라와요"
+    }
+  ],
+  "releaseNotes.v0156.workNewsTryIt": [
+    {
+      "type": 0,
+      "value": "프로젝트를 이끄는 사람이라면 맥의 「프로젝트 설정」에서 「소식 채널」을 골라 보세요."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

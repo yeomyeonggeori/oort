@@ -1,3 +1,4 @@
+import {JoinConsent, type JoinPreview} from '../features/aiConsent/TeamConsent';
 import {
   activateDeviceLinkSession,
   joinWithInvite,
@@ -278,8 +279,10 @@ const OTHER_SERVER: ConnectFailure = {message: {key: OTHER_SERVER_KEY}, suggestS
 
 export default function ConnectScreen({
   sessionExpired = false,
+  joinPreview,
 }: {
   sessionExpired?: boolean;
+  joinPreview?: JoinPreview;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -1830,6 +1833,8 @@ export default function ConnectScreen({
               />
             ) : null}
 
+            {joining && joinPreview && <JoinConsent key={JSON.stringify(joinPreview.prompt.recipients)}
+              {...joinPreview} disabled={phase.busy} />}
             {/* A plain wrapper, only to report where the button is (#2678). One
                 child in the content's gap chain, as the button alone was. */}
             <View onLayout={rowLayout.action}>

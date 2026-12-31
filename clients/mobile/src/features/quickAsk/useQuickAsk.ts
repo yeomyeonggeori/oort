@@ -9,6 +9,7 @@ import {accountStage} from '../../session/accountMove';
 import {useSession} from '../../session/useSession';
 import {accountHere, captureSlotGeneration} from '../../storage/secureSession';
 import {keepSendOfAuthor} from '../conversation/failedSends';
+import {consentLine} from '../aiConsent/consentLine';
 import {sendLineSend} from '../conversation/sendLine';
 import {useDirectory, useReadStates, useRememberOpenedDm} from '../workspace/queries';
 import {askScope, createAskBook, deskKey, openAskBook, returnAsk, type AskBook, type AskSession} from './askBook';
@@ -32,7 +33,7 @@ export interface QuickAsk {
   readonly directory: Directory;
   readonly rosterSettled: boolean;
   /** 보낸다. 나가지 못하면 거짓이고, 쓴 말은 쓰던 말의 자리로 돌아간다. */
-  ask: (agent: RosterMember, text: string) => Promise<boolean>;
+  ask: (agent: RosterMember, text: string, preparedId?: string) => Promise<boolean>;
 }
 
 export function useQuickAsk(): QuickAsk {
@@ -71,17 +72,20 @@ export function useQuickAsk(): QuickAsk {
     [memberId],
   );
   const post = useCallback(
-    (...row: Parameters<typeof rowOf>) => sendLineSend(workspaceId, rowOf(...row)),
+    (...row: Parameters<typeof rowOf>) => {
+      consentLine.bind(row[0], row[1]);
+      sendLineSend(workspaceId, rowOf(...row));
+    },
     [workspaceId, rowOf],
   );
 
   const ask = useCallback(
-    async (agent: RosterMember, text: string): Promise<boolean> => {
+    async (agent: RosterMember, text: string, preparedId?: string): Promise<boolean> => {
       const body = text.trim();
       if (body === '') return false;
       const key = deskKey(agent);
       const open = book.read().desks[key];
-      const sendId = crypto.randomUUID();
+      const sendId = preparedId ?? crypto.randomUUID();
       if (open !== undefined) {
         // 대화를 여는 중에는 두 번째 글을 받지 않는다. 층이 그동안 보내기를 끄고 쓰던 말을 그대로 둔다.
         if (open.channelId === null) return false;

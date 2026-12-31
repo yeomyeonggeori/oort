@@ -1671,6 +1671,198 @@ export const catalog: MessageCatalog = {
       "value": "Touchez le logo ou le nom de l’espace en haut à gauche de l’accueil sur téléphone."
     }
   ],
+  "releaseNotes.v0156.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Demandez à cometto de répondre en fil, et cette réponse se place sous votre message."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Demandez à cometto comment entrer depuis un autre appareil : il donne l’adresse web de cet espace."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine3": [
+    {
+      "type": 0,
+      "value": "Les opérateurs du serveur sont prévenus dès 7 jours avant l’expiration d’une clé IA d’équipe."
+    }
+  ],
+  "releaseNotes.v0156.askCardChanged": [
+    {
+      "type": 0,
+      "value": "Une seule carte dit qui veut faire quoi. S’il y en a plusieurs, seule la première s’ouvre. Ce qui est irréversible se revoit avec « Ouvrir pour décider »."
+    }
+  ],
+  "releaseNotes.v0156.askCardTitle": [
+    {
+      "type": 0,
+      "value": "Répondez aux agents là où ils demandent"
+    }
+  ],
+  "releaseNotes.v0156.askCardTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez une demande en attente dans « À faire », dans Boîte de réception."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveChanged": [
+    {
+      "type": 0,
+      "value": "Appelez Muse, Dots, Grok Bot, Pickle ou Hermes : il s’anime juste au-dessus de la zone de saisie. Touchez-le pour voir ce qu’il fait. Son état se lit partout de la même façon."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTitle": [
+    {
+      "type": 0,
+      "value": "Voyez ce que fait votre assistant en ce moment"
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTryIt": [
+    {
+      "type": 0,
+      "value": "Appelez un assistant présent dans la conversation, puis touchez l’espace juste au-dessus de la zone de saisie."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Les dates sont en simple texte, et trois points occupent la bulle suivante pendant la saisie."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Les mentions des messages envoyés affichent la photo de profil avec le nom."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "En tête-à-tête avec un agent, son travail s’affiche à côté sur Mac et sous son nom sur téléphone."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkChanged": [
+    {
+      "type": 0,
+      "value": "Choisissez des personnes et des agents, jusqu’à dix participants avec vous, et donnez un nom à la conversation. Un agent entre quand tout le monde a accepté."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTitle": [
+    {
+      "type": 0,
+      "value": "Discutez à plusieurs"
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Ouvrez « Nouvelle conversation » avec ＋ sur l’accueil du téléphone, ou à côté des messages directs sur Mac, et choisissez au moins deux participants."
+    }
+  ],
+  "releaseNotes.v0156.lookLine1": [
+    {
+      "type": 0,
+      "value": "À l’ouverture sur téléphone, une comète traverse le ciel et se pose à la place de cometto."
+    }
+  ],
+  "releaseNotes.v0156.lookLine2": [
+    {
+      "type": 0,
+      "value": "Les photos de profil n’ont plus de bordure."
+    }
+  ],
+  "releaseNotes.v0156.lookLine3": [
+    {
+      "type": 0,
+      "value": "Avant l’envoi d’une photo, le lieu de prise de vue est effacé, y compris pour celles choisies dans Fichiers."
+    }
+  ],
+  "releaseNotes.v0156.lookTopic": [
+    {
+      "type": 0,
+      "value": "Apparence"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsChanged": [
+    {
+      "type": 0,
+      "value": "Au premier lancement, l’app Mac trouve Claude Code et Codex sur votre Mac. Continuez, puis connectez-vous à chacun dans le terminal ouvert à côté."
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTitle": [
+    {
+      "type": 0,
+      "value": "Reliez vos outils de code dans un terminal à côté"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTryIt": [
+    {
+      "type": 0,
+      "value": "Vous utilisez déjà l’app ? Appuyez sur ⌘K et cherchez « Agents sur cet ordinateur »."
+    }
+  ],
+  "releaseNotes.v0156.summary": [
+    {
+      "type": 0,
+      "value": "Voyez ce que fait votre assistant en ce moment et réunissez plusieurs personnes dans une même conversation. Répondez sur place aux agents et retrouvez le résultat des tâches terminées dans le canal."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryChanged": [
+    {
+      "type": 0,
+      "value": "Les admins autorisent tous les agents à lire la mémoire d’équipe d’un coup, ou les choisissent un par un. Les équipes qui n’ont pas encore choisi reçoivent la question une fois dans Boîte de réception."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTitle": [
+    {
+      "type": 0,
+      "value": "Gérez la mémoire d’équipe au même endroit"
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTryIt": [
+    {
+      "type": 0,
+      "value": "Si vous êtes admin, ouvrez « Mémoire d’équipe » dans « AI » puis « Mémoire » sur Mac, ou touchez « Choisir » sur la carte de Boîte de réception sur téléphone."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryChanged": [
+    {
+      "type": 0,
+      "value": "Touchez « Résumé » à côté du nombre de nouveaux messages : l’essentiel s’ouvre sur place. Touchez une ligne pour aller au message."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTitle": [
+    {
+      "type": 0,
+      "value": "Rattrapez les messages non lus d’un coup d’œil"
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTryIt": [
+    {
+      "type": 0,
+      "value": "Sur téléphone, ouvrez une conversation avec beaucoup de messages non lus et touchez « Résumé »."
+    }
+  ],
+  "releaseNotes.v0156.workNewsChanged": [
+    {
+      "type": 0,
+      "value": "Quand une tâche avance ou se termine, le canal relié affiche son titre et son résultat sur une carte."
+    }
+  ],
+  "releaseNotes.v0156.workNewsTitle": [
+    {
+      "type": 0,
+      "value": "Les tâches terminées arrivent dans le canal"
+    }
+  ],
+  "releaseNotes.v0156.workNewsTryIt": [
+    {
+      "type": 0,
+      "value": "Si vous dirigez un projet, ouvrez « Paramètres du projet » sur Mac et choisissez un « Canal des actualités »."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

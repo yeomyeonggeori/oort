@@ -2062,6 +2062,9 @@ async fn update_in_tx(
         .bind(rewrites)
         .fetch_one(&mut *sp)
         .await?;
+    if sets_title && project.is_some() {
+        super::project_news::invalidate_title_in_tx(&mut sp, workspace_id, item.0).await?;
+    }
     for code in &changed {
         let line = record_work_item_field_change_in_tx(
             &mut sp,

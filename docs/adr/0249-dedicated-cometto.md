@@ -1,12 +1,13 @@
 # ADR-0249: 한 가지 일이나 프로젝트를 맡는 전용 코메토
 
 - Status: **Accepted** (2026-12-30)
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 전용 코메토와 이어진 일에도 처음 부탁한 사람과 각 글쓴이의 선택을 적용해요.
 - 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — 3절·D4·6절·8절 R2·R5의 첫 단계 뒤 직접 부른 전용에 본인 연결과 A의 미리 허락을 열어요. 자식은 제외하고 프로젝트 자료·전용 기억과 앱은 어느 순서로도 섞지 않아요.
 - Date: 2026-12-30
 - Issue: [#8097](https://github.com/yeomyeonggeori/oort/issues/8097)
 - 채택 근거는 owner의 제품 결정과 독립 보안 설계 검토 통과예요.
 - 첫째 단계의 구현과 검증은 별도예요(`runtime-unverified`). 단계별 범위는 8절, 함께 고친 결정은 9절에 있어요.
-- 증보 포인터(2026-12-30, `#8091`, **Proposed**): [ADR-0250](0250-project-running-tools-and-records.md) D12에서 3절 · D6 · 6절의 둘째 단계에 주인이 고른 기록 한 건을 읽고 재개 뒤에도 기억과 바깥 전달을 닫자고 제안해요.
+- 증보 포인터(2026-12-30, `#8091`, **Accepted** 2026-12-31): [ADR-0250](0250-project-running-tools-and-records.md) D12에서 3절 · D6 · 6절의 둘째 단계에 주인이 고른 기록 한 건을 읽고 재개 뒤에도 기억과 바깥 전달을 닫자고 제안해요.
 
 ## 1. 누구에게 어떻게 맡기나요
 
@@ -32,7 +33,7 @@
 
 | 첫째 단계 | 기록할 것 |
 |---|---|
-| `member`, `agent` | `kind='agent'`, 분류 확정된 `team`과 등록자를 적어요. 전용 등록 함수에서만 개인 주인과 공동 관리자를 NULL로 둬요. `model_source='instance_default'`로 기본 AI의 `team_agent` 행을 따라요 |
+| `member`, `agent` | `kind='agent'`, 분류 확정된 `team`과 등록자를 적어요. 새 팀 에이전트를 개인 주인과 공동 관리자 없이 등록하는 길은 전용 등록 함수뿐이에요. 주인 없던 기존 행의 팀 확정은 그대로 되고 전용이 되지 않아요. `model_source='instance_default'`로 기본 AI의 `team_agent` 행을 따라요 |
 | `agent_profile`, `team_agent_lifecycle` | 맡을 일은 `instructions`에 넣어요. 프로필 판과 일시정지, 활동 · 쉼 · 보관 상태를 함께 봐요 |
 | `membership`, `agent_channel_read_grant`, `project_member` | 채널 자리와 읽기 단계, 프로젝트 멤버 자리를 각각 기록해요. 카드에 목록을 복제하지 않아요 |
 | 새 `dedicated_cometto` | 공간과 멤버 번호가 키예요. 역할 키와 한 줄 소개, 바탕색과 판을 적어요. 등록자와 요청 번호, 내용 해시를 남기고 내보내면 `retired_at`을 채워요 |

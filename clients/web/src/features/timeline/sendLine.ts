@@ -1,3 +1,4 @@
+import { consentLine, type ConsentLine } from "@/features/aiConsent/consentLine";
 import { useEffect, useState } from "react";
 import { sendMessage, sendThreadReply, type Message, type SendMessageOptions, type ThreadReplyOptions } from "@momo/core/lib/api";
 import { NetworkError, REQUEST_TIMEOUT_MS } from "@momo/core/lib/http";
@@ -64,6 +65,7 @@ export type SendLineEvent =
   | { readonly type: "changed" };
 
 export interface SendLine {
+  readonly consent: ConsentLine;
   /** 새 글(묶음이면 앞 · 뒤 행)을 줄에 세운다. 첫 답이 오거나 기다리기 시작하면 풀린다(5분을 기다리지 않는다). */
   send(rows: readonly PendingMessage[], personalCall?: PersonalCallSpec): Promise<void>;
   /** 손으로 다시 보낸다(같은 열쇠, 새 5분). */
@@ -209,6 +211,14 @@ function threadReplyOptions(row: PendingMessage): ThreadReplyOptions {
 
 export function createSendLine(key: SendLineKey, options: SendLineOptions = {}): SendLine & { stop(): void } {
   const stamp = sessionStamp();
+  /** 개인 에이전트를 부른 글. 부름은 기기에 남길 수 없어 돌아온 글도 적지 않는다(아래 `store`와 같다). */
+  const called = new Set<string>();
+  const consent = consentLine({
+    keep(row) {
+      if (!called.has(row.clientMsgId)) writeStoredSend(key.workspaceId, { row, kind: null, atMs: Date.now() }, key.slot);
+    },
+    forget: (row) => forgetFailedSend(key.workspaceId, row.channelId, row.clientMsgId, key.slot),
+  });
   /** 줄이 든 행(상태는 줄의 단계로 맞춘다). 확정 · 지움 · 사라짐이면 뺀다. */
   const rows = new Map<string, PendingMessage>();
   const channelOf = new Map<string, string>();
@@ -348,15 +358,18 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
         const spec = specs.get(id);
         forget(id);
         const message = event.result as Message;
+        consent.confirmed(id, message);
         if (row !== null && spec !== undefined) runCall(row, spec, message);
         emit({ type: "confirmed", message, row });
         break;
       }
       case "dropped":
       case "gone":
+        consent.failed(id, errors.get(id));
         forget(id);
         break;
       case "failed": {
+        consent.failed(id, errors.get(id));
         restatus(id);
         const kind = event.reason === null ? null : sendFailureKindOfReason(event.reason);
         if (kind === null) kinds.delete(id);
@@ -379,7 +392,10 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     random: options.random ?? (() => Math.random()),
     setTimer: (run, ms) => setTimeout(run, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-    post: (row) => {
+    onConsentRequired: consent.required,
+    post: async (row) => {
+      const check = consent.beforePost(row.clientMsgId);
+      if (check) await check;
       // 다른 사람 · 다른 서버로 바뀐 세션의 토큰으로 앞 사람의 글을 내지 않는다(ADR-0227 I-3). 같은 사람의 다시 로그인(세대만 오름)은 이어 간다.
       if (!sameSessionAs(stamp)) {
         stop();
@@ -447,7 +463,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   let socket: boolean | null = null;
 
   function restore(list: readonly StoredFailedSend[]): void {
-    const fresh = list.filter((one) => !rows.has(one.row.clientMsgId));
+    const fresh = list.filter(({ row }) => !rows.has(row.clientMsgId) && !consent.holds(row.clientMsgId));
     if (fresh.length === 0) return;
     for (const one of fresh) {
       rows.set(one.row.clientMsgId, one.row);
@@ -481,6 +497,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
     if (stopped) return;
     stopped = true;
     runner.stop();
+    consent.stop();
     if (typeof window !== "undefined") {
       window.removeEventListener(BROWSER_ONLINE_EVENT, onOnline);
       window.removeEventListener(BROWSER_OFFLINE_EVENT, onOffline);
@@ -498,6 +515,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   restore(readStoredSends(key.workspaceId, key.memberId, Date.now(), key.slot));
 
   return {
+    consent,
     send(sent, personalCall) {
       if (sent.length === 0) return Promise.resolve();
       if (stopped) {
@@ -512,7 +530,10 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
         emit({ type: "changed" });
         return Promise.resolve();
       }
-      if (personalCall !== undefined) specs.set(sent[sent.length - 1].clientMsgId, personalCall);
+      if (personalCall !== undefined) {
+        specs.set(sent[sent.length - 1].clientMsgId, personalCall);
+        for (const row of sent) called.add(row.clientMsgId);
+      }
       for (const row of sent) {
         rows.set(row.clientMsgId, row);
         channelOf.set(row.clientMsgId, row.channelId);

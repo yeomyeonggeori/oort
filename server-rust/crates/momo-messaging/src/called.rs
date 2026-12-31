@@ -8,6 +8,8 @@
 //! Every rule here errs on the side of silence. An agent that does not answer can still be called with an `@`; one that
 //! breaks into two people's talk cannot take it back.
 
+pub mod room;
+
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 

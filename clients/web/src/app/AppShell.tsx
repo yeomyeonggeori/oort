@@ -1,3 +1,4 @@
+import { ConsentProvider } from "@/features/aiConsent/ConsentProvider";
 import { TeamExpressionsProvider } from "@/features/expressions/ExpressionsProvider";
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from "react";
 import { Outlet, useLocation } from "react-router-dom";
@@ -585,7 +586,11 @@ export function AppShell({
                     retryLabel="다시 시도"
                     onRetry={() => resetRouteQueries(currentQueryClient())}
                   >
-                    <Outlet />
+                    {stress ? <Outlet /> : (
+                      <ConsentProvider key={session.member.workspaceId + "/" + session.member.id} viewer={session.member}>
+                        <Outlet />
+                      </ConsentProvider>
+                    )}
                   </RenderErrorBoundary>
                 </div>
                 {/* 작업 패널(goal WEB-WP1)은 라우트 옆에 한 벌만 있다. 진입점이
