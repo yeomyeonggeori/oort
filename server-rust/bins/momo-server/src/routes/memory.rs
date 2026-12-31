@@ -265,6 +265,8 @@ pub struct DigestResponse {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiptDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant_reason: Option<String>,
     pub run_id: String,
     pub channel_id: String,
     /// Everything the run was served (digests + items) — the chip's `n`.
@@ -617,6 +619,7 @@ pub async fn get_receipt(
     Ok(Json(ReceiptResponse {
         receipt: ReceiptDto {
             run_id: serving.run_id.to_string(),
+            grant_reason: serving.grant_reason,
             channel_id: serving.channel_id.to_string(),
             // What the caller can read, not what was stored: a digest or item that has since been hidden for this
             // caller must not leave a count that hints at it (#3222 H-3 follow-up).
@@ -1279,6 +1282,8 @@ pub struct NoticeEmbeddingsDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryNoticeResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_default_on: Option<bool>,
     pub enabled: bool,
     pub paused: bool,
     /// `enabled && !paused && summary.configured`: message text is (or will be) sent.
@@ -1386,6 +1391,7 @@ fn notice_response(
         },
     };
     MemoryNoticeResponse {
+        agent_default_on: None,
         enabled: workspace.enabled,
         paused: workspace.paused,
         sending: workspace.enabled && !workspace.paused && summary.configured,
@@ -1416,7 +1422,8 @@ pub async fn get_notice(
     let member_id = principal.member_id;
     let env_link = env_link(&state);
 
-    let outcome: DbRejectable<(NoticeRows, bool)> =
+    let enabled = state.memory_operator_switches.agent_default_enabled;
+    let outcome: DbRejectable<(NoticeRows, bool, bool)> =
         memory_tenant_tx(&state.pool, workspace_id, member_id, move |conn| {
             Box::pin(async move {
                 let Some(role) = active_workspace_role(conn, workspace_id, member_id).await? else {
@@ -1427,17 +1434,27 @@ pub async fn get_notice(
                 Ok(Ok((
                     (settings, summary),
                     !matches!(role, WorkspaceRole::Guest),
+                    enabled
+                        && !matches!(role, WorkspaceRole::Guest)
+                        && momo_agent::team_memory_grant::effective_default_in_tx(
+                            conn,
+                            workspace_id,
+                        )
+                        .await?,
                 )))
             })
         })
         .await;
 
-    let ((settings, summary), show_custom_host) = settle_mem_read("memory.get_notice", outcome)?;
-    Ok(Json(notice_response(
+    let ((settings, summary), show_custom_host, default_on) =
+        settle_mem_read("memory.get_notice", outcome)?;
+    let mut response = notice_response(
         settings.iter().find(|row| row.scope == "workspace"),
         summary,
         show_custom_host,
-    )))
+    );
+    response.agent_default_on = show_custom_host.then_some(default_on);
+    Ok(Json(response))
 }
 
 #[derive(Debug, Deserialize)]

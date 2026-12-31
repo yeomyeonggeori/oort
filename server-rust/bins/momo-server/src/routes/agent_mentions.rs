@@ -149,6 +149,8 @@ use crate::error::ApiError;
 
 mod follow;
 mod listen;
+pub(super) mod name_call;
+use momo_messaging::called::room::Call as RoomCall;
 
 /// `audit_log.detail.schema` shared by all three mention outcomes (Swift
 /// `mentionDiagnosticDetail` :2767).
@@ -272,9 +274,10 @@ pub(crate) struct QueuedMention {
 pub(crate) async fn route_agent_mentions_in_tx(
     conn: &mut PgConnection,
     send: MentionSend<'_>,
+    call: &RoomCall,
     not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
-    route_to_in_tx(conn, send, None, false, not_delivered).await
+    route_to_in_tx(conn, send, None, false, call, not_delivered).await
 }
 
 /// [`route_agent_mentions_in_tx`], for the agent `only` when it is given: a message that goes its way again
@@ -285,6 +288,7 @@ pub(crate) async fn route_to_in_tx(
     send: MentionSend<'_>,
     only: Option<Uuid>,
     said_to_it: bool,
+    call: &RoomCall,
     not_delivered: &mut Vec<NotDelivered>,
 ) -> Result<Result<Vec<QueuedMention>, ApiError>, DbError> {
     let mut candidates =
@@ -322,7 +326,18 @@ pub(crate) async fn route_to_in_tx(
         }
     };
 
-    let mut addressed = addressed_agents(&candidates, send.body, dm_target);
+    // A name is a mention of an exact member. Never reparse the original as
+    // tags, nor propose admission if that member has left since the decision.
+    let mut addressed = match call {
+        RoomCall::Name(id) => candidates
+            .iter()
+            .filter(|agent| agent.is_channel_member && agent.member_id == *id)
+            .cloned()
+            .map(|agent| (agent, Addressing::Mention))
+            .collect(),
+        RoomCall::Blocked => Vec::new(),
+        RoomCall::Original => addressed_agents(&candidates, send.body, dm_target),
+    };
     // ADR-0229 D1-6 · R12 (#7168): a name typed in a message addresses only an agent its author
     // may see — the roster's own verdict, asked before any refusal sentence or audit row could
     // confirm that a hidden agent exists. Addressing nobody visible is addressing nobody, so a hidden
@@ -338,6 +353,10 @@ pub(crate) async fn route_to_in_tx(
         )
         .await?;
         addressed.retain(|(agent, _)| visible.contains(&agent.member_id));
+    }
+    if addressed.is_empty() && matches!(call, RoomCall::Name(_) | RoomCall::Blocked) {
+        listen::mark_in_tx(conn, &send, &candidates, None).await?;
+        return Ok(Ok(Vec::new()));
     }
     if addressed.is_empty() {
         // #8097 (ADR-0217 증보 2026-12-28): where two people share a DM with an agent, a message may be
@@ -828,7 +847,11 @@ pub(crate) async fn route_to_in_tx(
             if let Joined::Run(run_id) =
                 invited_requests::join_own_request_in_tx(&mut *conn, &send, agent, place).await?
             {
-                if send.root_id.is_none() {
+                if matches!(call, RoomCall::Name(_)) {
+                    // A waiting invitation may outlive a rename or a change of speaker.
+                    coalesced_call_audit(conn, &send, &trigger, agent, run_id, Addressing::Mention)
+                        .await?;
+                } else if send.root_id.is_none() {
                     dm_coalesced_audit(&mut *conn, &send, &trigger, agent, run_id).await?;
                 } else {
                     thread_coalesced_audit(&mut *conn, &send, agent, run_id).await?;
@@ -2225,6 +2248,30 @@ async fn dm_coalesced_audit(
     agent: &MentionCandidate,
     run_id: Uuid,
 ) -> Result<(), DbError> {
+    coalesced_call_audit(
+        conn,
+        send,
+        trigger,
+        agent,
+        run_id,
+        Addressing::DirectMessage,
+    )
+    .await
+}
+
+async fn coalesced_call_audit(
+    conn: &mut PgConnection,
+    send: &MentionSend<'_>,
+    trigger: &MentionTrigger<'_>,
+    agent: &MentionCandidate,
+    run_id: Uuid,
+    addressing: Addressing,
+) -> Result<(), DbError> {
+    let action = if send.root_id.is_some() {
+        THREAD_WAKE_COALESCED_ACTION
+    } else {
+        DM_COALESCED_ACTION
+    };
     let mut detail = mention_diagnostic_detail(
         trigger,
         agent,
@@ -2234,10 +2281,10 @@ async fn dm_coalesced_audit(
         None,
         None,
     );
-    stamp_addressing(&mut detail, Addressing::DirectMessage);
+    stamp_addressing(&mut detail, addressing);
     write_audit(
         conn,
-        &AuditEntry::new(send.workspace_id, DM_COALESCED_ACTION)
+        &AuditEntry::new(send.workspace_id, action)
             .by(send.author_member_id)
             .about(agent.member_id)
             .target("message", send.message_id)

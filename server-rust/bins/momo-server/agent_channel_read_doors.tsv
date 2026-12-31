@@ -47,3 +47,4 @@ route	GET /v1/workspaces/{ws}/scheduled-messages	routes::scheduled_messages::lis
 route	POST /v1/workspaces/{ws}/message-refs/resolve	routes::messages::resolve_refs	closed_to_agent:absent from required_agent_scope
 route	POST /v1/workspaces/{ws}/message-refs/sent-places	routes::messages::sent_places	closed_to_agent:absent from required_agent_scope
 route	POST /v1/workspaces/{ws}/channels/{ch}/unfurl-previews	routes::unfurl::preview	closed_to_agent:require_human + absent from required_agent_scope
+route	POST /v1/workspaces/{ws}/channels/{ch}/project-news/lookup	routes::project_news::lookup	closed_to_agent:full person session only (ADR-0236 #8080)

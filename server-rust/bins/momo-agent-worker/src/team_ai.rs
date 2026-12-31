@@ -52,6 +52,7 @@ mod listen;
 pub use listen::gate_request;
 mod listen_turn;
 mod quiet;
+mod reply;
 mod task;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,6 +64,7 @@ use momo_db::{with_tenant_tx, DbError, PgConnection};
 use momo_messaging::{send_thread_notice_in_tx, MessageType, NewMessage};
 use momo_outbox::{close_claimed_job_in_tx, ClaimedAgentJob, JobEnd};
 use momo_workspace_actions::cometto_persona::{self, Persona};
+use momo_workspace_actions::messenger_map_tools as map_tools;
 use momo_workspace_actions::team_ai::{
     self, FallbackReason, ProposalContext, ProposalOk, ProposalRefusal, TeamAiWorkspace, ViaAi,
     WebSearch,
@@ -134,6 +136,8 @@ struct Gathered {
     place: Option<Place>,
     /// ADR-0217 증보 2026-12-29 (#8097): nobody called the helper with this message, so the turn may end without a word.
     may_stay_quiet: bool,
+    /// A human asked Cometto and the answer would otherwise go to the main flow.
+    offer_reply: bool,
     used_today: i64,
     /// This month's list-price spend in micro-dollars — read only when the workspace set a monthly
     /// dollar limit (B9), otherwise `0` and never queried.
@@ -344,6 +348,18 @@ impl TurnTrace {
     }
 }
 
+/// The model's own call, in words. The prompt says what is lost after a read, so a look at the guide is not called one.
+fn tools_called(read: bool, names: &[String]) -> String {
+    let what = if read {
+        "읽기"
+    } else if names.iter().any(|name| name == reply::NAME) {
+        "답글"
+    } else {
+        "안내"
+    };
+    format!("({what} 도구 호출: {})", names.join(", "))
+}
+
 /// H5: can this wire search on the provider's side? Decided by the wire, never
 /// by a provider's name. `Responses` stays "no" until its tool type is verified
 /// against the live API (runtime-unverified follow-up).
@@ -512,6 +528,14 @@ impl AgentWorker {
                     }
                     _ => None,
                 };
+                let offer_reply = default_identity
+                    && !unasked
+                    && requester.is_some()
+                    && trigger_message_id.is_some()
+                    && task.is_none()
+                    && momo_agent::run_answer_root_in_tx(conn, workspace_id, run_id)
+                        .await?
+                        .is_none();
                 let may_stay_quiet = place.is_some()
                     && team_ai_quiet::may_stay_quiet_in_tx(conn, workspace_id, run_id).await?;
                 let run_status =
@@ -611,6 +635,7 @@ impl AgentWorker {
                     trigger_text: request.turn,
                     place,
                     may_stay_quiet,
+                    offer_reply,
                     used_today,
                     month_micro_usd,
                     roster,
@@ -924,6 +949,15 @@ impl AgentWorker {
         ];
         let mut spend: Option<Spend> = None;
         let mut read_used = false;
+        // ADR-0230 증보 2026-12-30 (#8097): the product's own guide. It is no read of the workspace, so nothing below that
+        // asks `read_used` hears of it. `map_left` is what the last look said of this work's share.
+        let map_served = self.config.messenger_map.enabled && !payload.is_signal();
+        let mut map_left = true;
+        let can_reply = gathered.default_identity
+            && !unasked
+            && !payload.is_signal()
+            && trigger_message_id.is_some();
+        let mut offer_reply = can_reply && gathered.offer_reply;
         // #4970: the one picture this request may hold. It rides **every** model call after the read
         // (the call re-sends it), so there is at most one, and it is dropped with this function.
         let mut attached: Vec<ModelImage> = Vec::new();
@@ -1031,6 +1065,20 @@ impl AgentWorker {
             let tainted = payload.is_signal() || read_used || trace.web_searches > 0;
             let offered = roles.advertised_action_ids(tainted);
             messages[0] = system(tainted, talk.prompt());
+            // The last call a request may make is for its answer.
+            let map_offered = map_served
+                && map_left
+                && (trace.model_calls as usize) + 1 < team_ai::MAX_MODEL_CALLS;
+            if map_offered {
+                let cards = !offered.is_empty() || !card_commands.is_empty();
+                messages[0].content =
+                    team_ai::with_guide(std::mem::take(&mut messages[0].content), cards);
+            }
+            team_ai::add_web_address(
+                &mut messages[0].content,
+                gathered.persona,
+                self.config.self_media_origin.as_deref(),
+            );
             talk.write(&mut messages, &gathered.trigger_text);
             if gathered.may_stay_quiet {
                 messages[1] = ChatMessage::user(team_ai_quiet::told(&messages[1].content));
@@ -1059,6 +1107,9 @@ impl AgentWorker {
                 momo_tools.extend(team_ai_tools::read_tool_definitions());
                 momo_tools.extend(talk.tool());
             }
+            if map_offered {
+                momo_tools.extend(map_tools::definitions(&self.config.messenger_map));
+            }
             // B5-3: the task-mode tool, owned by `long_research`.
             momo_tools.push(momo_agent::tools::task_continue_definition());
             // B8 C1: the work-request card, offered only while a bundle that owns it is on. Not
@@ -1071,6 +1122,9 @@ impl AgentWorker {
             ));
             // The seam later slices fill: a tool a bundle owns leaves with it.
             momo_tools.retain(|tool| roles.tool_allowed(tool.name));
+            if offer_reply && (trace.model_calls as usize) + 1 < team_ai::MAX_MODEL_CALLS {
+                momo_tools.push(reply::definition());
+            }
             if gathered.may_stay_quiet {
                 momo_tools.push(team_ai_quiet::stay_quiet_definition());
             }
@@ -1249,6 +1303,34 @@ impl AgentWorker {
                 talk.goes_alone(&mut messages);
                 continue;
             }
+            // Decide before any sibling tool can publish a card or start a longer task. Placement
+            // reads no workspace content and takes no read budget. Coalesce duplicate calls.
+            let mut reply_result = None;
+            if let Some(valid) = can_reply
+                .then(|| reply::take(&mut completion.tool_calls))
+                .flatten()
+            {
+                let outcome = if valid {
+                    offer_reply = false;
+                    match reply::choose(&self.pool, job, run_id, agent).await {
+                        Ok(result) => result,
+                        Err(JobTxError::NotMine) => return Some(self.job_was_lost(job, run_id)),
+                        Err(JobTxError::Db(error)) => {
+                            return Some(
+                                self.settle_retryable(
+                                    job,
+                                    &format!("reply placement failed: {error}"),
+                                    &transport.endpoint,
+                                )
+                                .await,
+                            )
+                        }
+                    }
+                } else {
+                    ToolOutcome::Invalid("reply_in_thread takes no arguments")
+                };
+                reply_result = Some(outcome.render(reply::NAME));
+            }
             // A proposal ends the request, whatever else the call asked for.
             if let Some(propose) = completion.tool_calls.iter().find(|call| {
                 momo_agent::tools::normalize(&call.name)
@@ -1397,11 +1479,10 @@ impl AgentWorker {
             }
             // Anything that is neither a read nor the proposal is the model going
             // off script.
-            if completion
-                .tool_calls
-                .iter()
-                .any(|call| !team_ai_tools::is_read_tool(&call.name) && !talk.offers(&call.name))
-            {
+            if completion.tool_calls.iter().any(|call| {
+                let looks_up = map_served && map_tools::is_map_tool(&call.name);
+                !looks_up && !team_ai_tools::is_read_tool(&call.name) && !talk.offers(&call.name)
+            }) {
                 trace.latency_ms = millis(started);
                 return Some(
                     self.team_ai_fallback_traced(
@@ -1422,7 +1503,38 @@ impl AgentWorker {
             let mut results: Vec<conversation::Given> =
                 Vec::with_capacity(completion.tool_calls.len());
             let mut called = Vec::with_capacity(completion.tool_calls.len());
+            let mut read_here = false;
+            if let Some(result) = reply_result {
+                results.push(result.into());
+                called.push(reply::NAME.to_owned());
+            }
             for tool_call in &completion.tool_calls {
+                // The guide has a share of its own, and is not among the reads of the turn's record.
+                if let Some(tool) = map_tools::canonical(&tool_call.name) {
+                    let args = tool_call.arguments_json();
+                    match self
+                        .map_answer(workspace_id, run_id, agent, tool, args)
+                        .await
+                    {
+                        Ok(reply) => {
+                            map_left = reply.more;
+                            results.push(reply.for_model(tool).into());
+                            called.push(tool.to_owned());
+                        }
+                        Err(error) => {
+                            return Some(
+                                self.settle_retryable(
+                                    job,
+                                    &format!("messenger map look failed: {error}"),
+                                    &transport.endpoint,
+                                )
+                                .await,
+                            )
+                        }
+                    }
+                    continue;
+                }
+                read_here = true;
                 let name = momo_agent::tools::normalize(&tool_call.name);
                 if trace.tools.len() >= team_ai::MAX_TOOL_CALLS {
                     results.push(
@@ -1507,12 +1619,12 @@ impl AgentWorker {
                 });
                 called.push(name);
             }
-            read_used = true;
+            read_used |= read_here;
             // The model's own call, in words (no structured tool turn exists on
             // every wire), then the data — as a user turn the fence calls data.
             messages.push(ChatMessage {
                 role: "assistant".to_string(),
-                content: format!("(읽기 도구 호출: {})", called.join(", ")),
+                content: tools_called(read_here, &called),
             });
             talk.answer(&mut messages, results);
         };
@@ -2762,9 +2874,8 @@ impl AgentWorker {
                 let mut picture_posted = true;
                 if let Some(text) = body {
                     let props = answer_props(props, run_id, label);
-                    // #4622 (ADR-0148 증보 2026-10-27): the same place and the same spine
-                    // as every other final answer — inside the thread the request was
-                    // made in (the rollup moves with it), the main flow otherwise.
+                    // The locked snapshot rechecks the trigger even after reply_in_thread.
+                    // The usual send updates thread rollups and unread state with the answer.
                     let answer = NewMessage {
                         channel_id,
                         author_member_id: agent,
@@ -3838,7 +3949,7 @@ mod suggested_card_gate_tests_6570 {
         .await
         .expect("channel_seq");
 
-        let agent_id = with_tenant_tx(&pool, workspace_id, move |conn| {
+        let agent_id = with_tenant_tx(&su, workspace_id, move |conn| {
             Box::pin(async move { team_ai::enable_in_tx(conn, workspace_id, owner_id).await })
         })
         .await

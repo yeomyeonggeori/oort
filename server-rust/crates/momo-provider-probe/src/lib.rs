@@ -23,7 +23,8 @@
 //! stated** — the model count from the list body (withheld when the list says it
 //! is paginated), the rate-limit headers (`x-ratelimit-*`,
 //! `anthropic-ratelimit-*`, `retry-after`), and OpenRouter's key `limit` /
-//! `limit_remaining` / `usage`. No response body, no header value that is not a
+//! `limit_remaining` / `usage`, expiry in milliseconds and a closed reset period.
+//! No response body, no header value that is not a
 //! parsed number, and no transport error text leaves this crate — so a provider
 //! that echoes the key back in its error has nowhere to put it.
 //!
@@ -204,6 +205,8 @@ pub struct RateLimitNumbers {
 /// (credits, USD). `limit: null` means the key has no cap.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct KeyCredit {
+    pub limit_reset: Option<momo_settings::model_vault_probe::KeyLimitReset>,
+    pub expires_at_ms: Option<i64>,
     pub limit: Option<f64>,
     pub limit_remaining: Option<f64>,
     pub usage: Option<f64>,
@@ -273,6 +276,9 @@ impl ProbeReport {
 pub trait ProviderProbe: Send + Sync {
     async fn probe(&self, target: &ProbeTarget) -> ProbeReport;
 }
+
+/// The sole destination for unattended installation key checks (ADR-0147).
+pub const EXPIRY_BASE_URL: &str = "https://openrouter.ai/api/v1";
 
 /// The production probe: the guarded client and nothing else.
 pub struct GuardedProviderProbe {
@@ -344,6 +350,28 @@ fn plan(base_url: &str) -> Option<(ProbeMethod, String, String)> {
 #[async_trait]
 impl ProviderProbe for GuardedProviderProbe {
     async fn probe(&self, target: &ProbeTarget) -> ProbeReport {
+        self.read(target, true).await
+    }
+}
+
+impl GuardedProviderProbe {
+    /// No caller-supplied URL, account lookup or model discovery on this path.
+    pub async fn probe_key_expiry(&self, bearer: String) -> ProbeReport {
+        self.expiry_at(EXPIRY_BASE_URL, bearer).await
+    }
+
+    async fn expiry_at(&self, base: &str, bearer: String) -> ProbeReport {
+        self.read(
+            &ProbeTarget {
+                base_url: base.to_owned(),
+                credential: ProbeCredential::Bearer(bearer),
+            },
+            false,
+        )
+        .await
+    }
+
+    async fn read(&self, target: &ProbeTarget, include_account: bool) -> ProbeReport {
         let Some((method, url, host)) = plan(&target.base_url) else {
             return ProbeReport::failed(
                 ProbeMethod::Models,
@@ -388,7 +416,11 @@ impl ProviderProbe for GuardedProviderProbe {
         let latency_ms = started.elapsed().as_millis() as u64;
         let status = response.status().as_u16();
         let rate_limit = rate_limit_numbers(response.headers());
-        let retry_after_seconds = header_number(response.headers(), "retry-after");
+        let retry_after_seconds = header_number(response.headers(), "retry-after").or_else(|| {
+            let value = response.headers().get("retry-after")?.to_str().ok()?;
+            let when = chrono::DateTime::parse_from_rfc2822(value).ok()?;
+            u64::try_from(when.timestamp() - chrono::Utc::now().timestamp()).ok()
+        });
 
         let mut report = ProbeReport {
             outcome: ProbeOutcome::Unknown,
@@ -427,7 +459,7 @@ impl ProviderProbe for GuardedProviderProbe {
                         report.outcome = ProbeOutcome::Ok;
                         report.model_count = model_count;
                         report.credit = credit;
-                        if method == ProbeMethod::Key {
+                        if include_account && method == ProbeMethod::Key {
                             // One bounded extra hop: the whole probe may not run past
                             // twice the single-request budget (security review M2).
                             let extra = self.timeout.min(Duration::from_secs(5));
@@ -632,6 +664,15 @@ fn read_body(
             Some((
                 None,
                 Some(KeyCredit {
+                    limit_reset: data
+                        .get("limit_reset")
+                        .filter(|value| value.is_string())
+                        .and_then(|value| serde::Deserialize::deserialize(value).ok()),
+                    expires_at_ms: data
+                        .get("expires_at")
+                        .and_then(serde_json::Value::as_str)
+                        .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+                        .map(|time| time.timestamp_millis()),
                     limit: number("limit"),
                     limit_remaining: number("limit_remaining"),
                     usage: number("usage"),

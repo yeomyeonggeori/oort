@@ -71,6 +71,7 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/work_item_events.rs", "emit_work_item_event_frame_in_tx", 1, &[("ch", "work_item.event")]),
     ("bins/momo-server/src/routes/work_item_handoffs.rs", "emit_handoff_notification_frame_in_tx", 1, &[("user", "work_item.handoff_notified")]),
     ("bins/momo-server/src/routes/work_items.rs", "emit_work_item_changed_frame_in_tx", 1, &[("ch", "work_item.changed")]),
+    ("bins/momo-server/src/routes/project_panes.rs", "changed", 1, &[("user", "project_pane.changed")]),
     // ADR-0236 D10 (#8191): an item of a project has no room; each of its people gets the frame.
     ("bins/momo-server/src/routes/work_items.rs", "emit_project_item_changed_frames_in_tx", 1, &[("user", "work_item.changed")]),
     ("bins/momo-server/src/routes/work_session_share.rs", "share_in_tx", 1, &[("ch", "work.session.share_changed")]),
@@ -89,7 +90,7 @@ const SITES: &[Site] = &[
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_item_read_in_tx", 1, &[("user", "inbox_item.read")]),
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_read_all_in_tx", 1, &[("user", "inbox.read_all")]),
     ("crates/momo-messaging/src/interaction.rs", "make_tombstone_in_tx", 1, &[("ch", "message.deleted")]),
-    ("crates/momo-messaging/src/interaction.rs", "publish_message_edited_in_tx", 1, &[("ch", "message.edited")]),
+    ("crates/momo-messaging/src/interaction.rs", "publish_message_edited_in_tx", 2, &[("ch", "message.edited")]),
     // `reaction.<ReactionAction::as_wire_label>` and `message.<PinAction::as_wire_label>`.
     ("crates/momo-messaging/src/interaction.rs", "set_pin_in_tx", 1, &[("ch", "message.pinned"), ("ch", "message.unpinned")]),
     ("crates/momo-messaging/src/interaction.rs", "set_reaction_in_tx", 1, &[("ch", "reaction.added"), ("ch", "reaction.removed")]),

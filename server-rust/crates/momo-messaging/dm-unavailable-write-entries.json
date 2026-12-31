@@ -96,6 +96,7 @@
     {"id": "channel.settings", "who": "any", "does": "its name, its picture, whether it is listed, archived or everybody's", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
     {"id": "channel.member", "who": "any", "does": "adding somebody, walking in, the first channels of somebody new", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
     {"id": "channel.webhook", "who": "any", "does": "a webhook, its test and what comes in through it", "inAShutRoom": "not_here", "test": "momo-server/dm_unavailable_pg#the_ways_of_a_channel_do_not_lead_here"},
+    {"id": "channel.project_news", "who": "server", "does": "the line a project leaves in its news channel when a step of a work is approved", "inAShutRoom": "not_here", "guard": {"file": "bins/momo-server/src/routes/project_news.rs", "fn": "?", "says": "c.kind IN ('public','private') AND c.archived_at IS NULL"}},
     {"id": "channel.github", "who": "any", "does": "what GitHub tells", "inAShutRoom": "not_here", "guard": {"file": "bins/momo-server/src/routes/github_ingress.rs", "fn": "subscribe", "says": "if kind == \"dm\" {"}},
     {"id": "channel.notice", "who": "any", "does": "a webhook or a subscription was changed", "inAShutRoom": "not_here", "test": "momo-server/event_subscription_ops_pg#private_channel_membership_existence_hiding_and_notices"},
     {"id": "channel.agent_invite", "who": "any", "does": "an agent that was invited came in: in the channel or, somebody's own, in the 1:1 with its owner, where nobody else is", "inAShutRoom": "not_here", "test": "momo-server/agent_invites_pg#only_an_admin_of_the_channel_makes_an_invite_and_only_for_an_eligible_channel"},
@@ -221,6 +222,9 @@
       "bins/momo-server/src/routes/messages.rs": {
         "send": ["message.send"]
       },
+      "bins/momo-server/src/routes/project_news.rs": {
+        "publish_in_tx": ["channel.project_news"]
+      },
       "bins/momo-server/src/routes/push_reply.rs": {
         "reply": ["message.push_reply"]
       },
@@ -341,7 +345,7 @@
         "insert_picked_refs_in_tx": ["agent.port_post"]
       },
       "crates/momo-messaging/src/read_state.rs": {
-        "record_mentions_in_tx": ["message.send"]
+        "record_call_in_tx": ["message.send"]
       },
       "crates/momo-messaging/src/scheduled.rs": {
         "insert_schedule_in_tx": ["schedule.create"],

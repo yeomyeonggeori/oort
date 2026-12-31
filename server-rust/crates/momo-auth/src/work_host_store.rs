@@ -275,18 +275,23 @@ pub async fn mark_work_host_revoked(
 /// Since ADR-0188 D7 the heartbeat authenticates as a v2 signed request in its
 /// own transaction (signature verified, request id consumed) before this runs,
 /// so `revoked_at IS NULL` here is what keeps a revoke that lands in between
-/// from being overwritten by a stamp.
+/// from being overwritten by a stamp. The login bit is a snapshot (#8091):
+/// omission (including a legacy beat) removes just that key in the same write.
 pub async fn touch_work_host_last_seen(
     conn: &mut PgConnection,
     host_id: Uuid,
+    codex_login: Option<bool>,
 ) -> Result<bool, sqlx::Error> {
     let updated: Option<Uuid> = sqlx::query_scalar(
         "UPDATE work_host \
-            SET last_seen_at = clock_timestamp() \
+            SET last_seen_at = clock_timestamp(), \
+                capabilities = jsonb_set_lax(capabilities, '{codex_login}', \
+                    to_jsonb($2::boolean), true, 'delete_key') \
           WHERE id = $1 AND revoked_at IS NULL \
         RETURNING id",
     )
     .bind(host_id)
+    .bind(codex_login)
     .fetch_optional(&mut *conn)
     .await?;
     Ok(updated.is_some())

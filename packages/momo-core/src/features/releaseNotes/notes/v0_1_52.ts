@@ -39,6 +39,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       title: "releaseNotes.v0152.workStepsTitle",
       changed: "releaseNotes.v0152.workStepsChanged",
       tryIt: "releaseNotes.v0152.workStepsTryIt",
+      requires: ["projects"],
     },
     {
       id: "workArrives",
@@ -46,6 +47,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       title: "releaseNotes.v0152.workArrivesTitle",
       changed: "releaseNotes.v0152.workArrivesChanged",
       tryIt: "releaseNotes.v0152.workArrivesTryIt",
+      requires: ["projects"],
     },
     {
       id: "phoneHome",
@@ -60,6 +62,7 @@ export const RELEASE_NOTE_0_1_52: ReleaseNote = {
       title: "releaseNotes.v0152.inviteAgentTitle",
       changed: "releaseNotes.v0152.inviteAgentChanged",
       tryIt: "releaseNotes.v0152.inviteAgentTryIt",
+      requires: ["agentInvites"],
     },
     {
       id: "glassTalk",

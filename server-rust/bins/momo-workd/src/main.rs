@@ -2,8 +2,24 @@
 
 use momo_workd::cli::{self, CliError, Invocation};
 
+#[cfg(target_os = "macos")]
+mod codex_login;
+
+fn main() {
+    // Private PTY entry. Reject even non-UTF-8 extras without echoing them,
+    // before logging, the async runtime or any stdin protocol starts.
+    #[cfg(target_os = "macos")]
+    {
+        let mut args = std::env::args_os().skip(1);
+        if args.next().is_some_and(|arg| arg == "codex-login") {
+            codex_login::run(args);
+        }
+    }
+    run_cli();
+}
+
 #[tokio::main]
-async fn main() {
+async fn run_cli() {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("MOMO_WORKD_LOG")

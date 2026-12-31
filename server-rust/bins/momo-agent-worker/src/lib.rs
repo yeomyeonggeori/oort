@@ -121,6 +121,8 @@ mod job_tx;
 /// candidate policy, and ledger reservation/settlement.
 mod live_key_failover;
 pub use live_key_failover::{LiveEntitlementPreviewRequest, PreSendGuardVerdict};
+mod key_expiry;
+mod map_look;
 pub mod oauth;
 pub mod partial;
 pub mod payload;
@@ -205,6 +207,7 @@ use momo_settings::{
     PinReadError, ProviderSource, ResealProviderLinkEnvelope, StoredAgentPin, StoredProviderLink,
     VaultError, MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
 };
+use momo_workspace_actions::messenger_map_tools as map_tools;
 use momo_workspace_actions::model_name::model_to_send;
 use momo_workspace_actions::team_ai_hermes::HermesDeclarations;
 use serde_json::{json, Value};
@@ -2427,6 +2430,22 @@ impl AgentWorker {
         };
         let private_tools_offered = !private_tool_defs.is_empty();
         momo_tools.extend(private_tool_defs);
+        // ADR-0230 증보 2026-12-30 (#8097): the product's own guide, for every agent this server runs. A turn that may use
+        // nothing (a greeting, a signal, a runner somebody else lends) and our own Hermes, whose tools are its own, get none.
+        let guide = if payload.is_welcome()
+            || payload.is_signal()
+            || is_shared_runner_profile
+            || cohosted_pin
+        {
+            Vec::new()
+        } else {
+            map_tools::definitions(&self.config.messenger_map)
+        };
+        let guide_rule = (!guide.is_empty()).then(|| {
+            let cards = momo_agent::card_suggest::card_suggest_directive(&momo_tools).is_some();
+            map_tools::prompt_line(cards)
+        });
+        momo_tools.extend(guide);
         // ADR-0147 결정 2: a subscription OAuth link presents an access token
         // that dies on a timer. Minting it *before* the call — rather than
         // waiting for the 401 — is what keeps a turn that starts after the
@@ -2533,6 +2552,7 @@ impl AgentWorker {
                     .then(|| self.config.report_protocol_block())
                     .flatten(),
                 card_suggest: momo_agent::card_suggest::card_suggest_directive(&momo_tools),
+                messenger_map: guide_rule.as_deref(),
                 // #3169 — the rule and the `#number` handles ride together with the tool, or not at all.
                 memory_suggest: momo_agent::memory_suggest::directive(&momo_tools),
                 cite_seq: momo_agent::memory_suggest::is_offered(&momo_tools),
@@ -2699,6 +2719,13 @@ impl AgentWorker {
         let mut memory_tool_calls: usize = 0;
         let mut cumulative_result_chars: usize = 0;
         let mut used_private_tool = false;
+        // ADR-0230 증보 2026-12-30: whether the guide was looked at, and whether this turn was told there is no more of it.
+        let guide_served = request
+            .momo_tools
+            .iter()
+            .any(|tool| map_tools::is_map_tool(tool.name));
+        let mut used_guide = false;
+        let mut guide_closed = false;
         let mut cap_notice_sent = false;
         let mut iteration: usize = 0;
         let mut live_key_job_state = live_key_failover::LiveKeyJobState::default();
@@ -2865,7 +2892,18 @@ impl AgentWorker {
                 }
             }
 
-            let no_stream = door_turn.is_some() || used_private_tool || private_tools_offered;
+            // The rule of the guide goes with its tools, whoever took them away.
+            if guide_served
+                && !(request.momo_tools.iter()).any(|tool| map_tools::is_map_tool(tool.name))
+            {
+                request.messages.retain(|message| {
+                    message.role != "system" || !map_tools::is_prompt_line(&message.content)
+                });
+            }
+            // What a model said before it looked at the guide may be in the channel already. The answer after it is written
+            // over that in one piece, as after a refreshed login.
+            let no_stream =
+                door_turn.is_some() || used_private_tool || private_tools_offered || used_guide;
             if door_turn.is_some() {
                 seats::may_have_drawn();
             }
@@ -3404,6 +3442,99 @@ impl AgentWorker {
                         None,
                     )
                     .await;
+            }
+
+            // ADR-0230 증보 2026-12-30 (#8097): a look at the product's own guide. It writes no line and needs nobody's
+            // word, and nothing a person wrote is in what it gives, so the turn's other tools stay as they were. After a
+            // private tool it is one more tool that is not offered (guard 2 below).
+            if let Some(tool) =
+                map_tools::canonical(&call.name).filter(|_| guide_served && !used_private_tool)
+            {
+                if guide_closed {
+                    self.record_run_stats_best_effort(
+                        job.workspace_id,
+                        run_id,
+                        &build_run_stats(memory_tool_calls),
+                    )
+                    .await;
+                    return self
+                        .finish_tool_turn(
+                            &job,
+                            &payload,
+                            run_id,
+                            map_look::NO_MORE_REPLY,
+                            read_floor_snapshot,
+                            None,
+                        )
+                        .await;
+                }
+                if loop_usage.budget_tokens() >= loop_token_cap {
+                    let reason = "private tool loop token cap reached";
+                    return self.close_failed_run_with_usage(&job, run_id, reason).await;
+                }
+                if turn_started.elapsed() >= turn_deadline {
+                    let reason = "private tool loop time cap reached";
+                    return self.close_timed_out_run(&job, run_id, reason).await;
+                }
+                match self.check_run_liveness(job.workspace_id, run_id).await {
+                    Ok(RunLiveness::Live) => {}
+                    Ok(RunLiveness::Cancelled) => {
+                        self.settle_done(&job, Some(SUPPRESSED_RUN_CANCELLED)).await;
+                        return Settlement::Skipped;
+                    }
+                    Ok(RunLiveness::TimedOut { mark_row: true }) => {
+                        return self
+                            .close_timed_out_run(&job, run_id, "run deadline reached")
+                            .await;
+                    }
+                    Ok(RunLiveness::TimedOut { mark_row: false }) => {
+                        self.settle_done(&job, Some(SUPPRESSED_RUN_TIMED_OUT)).await;
+                        return Settlement::Skipped;
+                    }
+                    Err(error) => {
+                        let reason = format!("run liveness check failed: {error}");
+                        return self
+                            .settle_retryable(&job, &reason, &transport.endpoint)
+                            .await;
+                    }
+                }
+                match self.agent_archived(&job, &payload).await {
+                    Ok(false) => {}
+                    Ok(true) => return self.settle_agent_archived(&job, &payload).await,
+                    Err(error) => {
+                        let reason = format!("agent-archived pre-tool check: {error}");
+                        return self
+                            .settle_retryable(&job, &reason, &transport.endpoint)
+                            .await;
+                    }
+                }
+                let (ws, agent) = (job.workspace_id, payload.agent_member_id);
+                let args = call.arguments_json();
+                let reply = match self.map_answer(ws, run_id, agent, tool, args).await {
+                    Ok(reply) => reply,
+                    Err(error) => {
+                        let reason = format!("messenger map look failed: {error}");
+                        return self
+                            .settle_retryable(&job, &reason, &transport.endpoint)
+                            .await;
+                    }
+                };
+                used_guide = true;
+                if !reply.more {
+                    guide_closed = true;
+                    request
+                        .momo_tools
+                        .retain(|def| !map_tools::is_map_tool(def.name));
+                }
+                request.messages.push(ChatMessage {
+                    role: "assistant".to_string(),
+                    content: format!("(안내 도구 호출: {tool})"),
+                });
+                request
+                    .messages
+                    .push(ChatMessage::user(reply.for_model(tool)));
+                iteration += 1;
+                continue;
             }
 
             // #7379 + #7388 + #7394: private tools take a dedicated lane BEFORE
@@ -8945,6 +9076,7 @@ impl AgentWorker {
             self.run_embed_loop(stop_rx.clone()),
             self.run_stats_retention_loop(stop_rx.clone()),
             self.run_key_mask_fill(stop_rx.clone()),
+            self.run_key_expiry_loop(stop_rx.clone()),
             self.run_github_gate_job_loop(stop_rx.clone()),
             self.run_vault_seal_door(stop_rx),
         );

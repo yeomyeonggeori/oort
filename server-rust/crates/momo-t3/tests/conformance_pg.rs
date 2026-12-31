@@ -1534,3 +1534,61 @@ async fn d2_t3_10_a_stale_host_is_condemned_even_with_nothing_to_bill() {
         "the reconciler can only destroy what carries a durable destroy intent"
     );
 }
+
+async fn assert_cloud_settlement(pool: PgPool, reason: TerminationReason) {
+    let su = superuser_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let host = seed_cloud_host(
+        &su,
+        &tenant,
+        MOCK_A_PROVIDER_ID,
+        "settle",
+        &bootstrap_digest(),
+    )
+    .await;
+    let session = start_paid_session(&momo_app_pool().await, &tenant, host).await;
+    backdate_open_interval(&su, session, 3).await;
+    assert!(terminate(&pool, tenant.workspace_id, session, reason)
+        .await
+        .expect("t3_terminate"));
+    let revoked: bool = sqlx::query_scalar(
+        "SELECT revoked_at IS NOT NULL FROM work_host WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(host.host_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(revoked);
+    let usage = read_usage(&su, session).await;
+    assert!(usage.settled_at.is_some() && usage.ended_at.is_some());
+    assert_eq!(usage.settled_reason.as_deref(), Some(reason.as_db_label()));
+    let seconds = usage.active_seconds.unwrap();
+    assert!(seconds >= 3);
+    assert_eq!(
+        t3_debits(&su, tenant.workspace_id, session).await,
+        vec![-seconds * UNIT_RATE]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL and runtime roles"]
+async fn notifier_revokes_and_settles_orphaned_cloud_sessions() {
+    ensure_schema_and_roles();
+    assert_cloud_settlement(
+        momo_test_support::momo_notifier_pool().await,
+        TerminationReason::Orphaned,
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL and runtime roles"]
+async fn worker_revokes_and_settles_ended_cloud_sessions() {
+    ensure_schema_and_roles();
+    assert_cloud_settlement(
+        momo_test_support::momo_worker_pool().await,
+        TerminationReason::Ended,
+    )
+    .await;
+}

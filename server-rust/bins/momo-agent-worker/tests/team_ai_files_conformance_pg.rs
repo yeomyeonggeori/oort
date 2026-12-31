@@ -216,7 +216,7 @@ async fn channel(su: &PgPool, ws: Uuid, kind: &str, members: &[Uuid]) -> Uuid {
 }
 
 /// Owner + the person who asks + the helper (provisioned by the shipped function), in one public channel.
-async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed(su: &PgPool) -> Tenant {
     let workspace_id = Uuid::new_v4();
     let (owner_id, member_id) = (Uuid::new_v4(), Uuid::new_v4());
     sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
@@ -227,7 +227,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .expect("workspace");
     insert_member(su, workspace_id, owner_id, "human", "멤버 A", "owner").await;
     insert_member(su, workspace_id, member_id, "human", "민수", "member").await;
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move { team_ai::enable_in_tx(conn, workspace_id, owner_id).await })
     })
     .await
@@ -735,7 +735,7 @@ async fn a_requesters_text_file_reaches_the_model_as_data_and_is_kept_nowhere() 
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let body = format!(
@@ -857,7 +857,7 @@ async fn a_pdf_is_read_by_the_supervised_child_and_a_scan_or_a_broken_one_says_s
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let cases: Vec<(&str, Vec<u8>, &str)> = vec![
@@ -939,7 +939,7 @@ async fn a_long_document_is_cut_at_twenty_thousand_characters_and_says_so() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     // 30,000 distinguishable characters: position i is the Hangul syllable 0xAC00 + (i % 2000), so a cut
@@ -995,8 +995,8 @@ async fn every_refusal_of_a_file_that_is_not_the_requesters_is_the_same_not_foun
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
-    let other_tenant = seed(&su, &pool).await;
+    let t = seed(&su).await;
+    let other_tenant = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     // the world the cases are built in
@@ -1170,7 +1170,7 @@ async fn a_file_is_read_while_the_person_who_asks_can_see_its_message() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
     let (ws, room, me) = (t.workspace_id, t.channel_id, t.member_id);
     let bytes = b"the letters of the file".to_vec();
@@ -1239,7 +1239,7 @@ async fn a_file_the_requester_owns_but_cannot_have_read_gets_an_honest_sentence(
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
 
     let message = post(&pool, t.workspace_id, t.channel_id, t.member_id, "내 글").await;
     let colleague_message = post(&pool, t.workspace_id, t.channel_id, t.owner_id, "동료 글").await;
@@ -1440,7 +1440,7 @@ async fn the_files_switch_off_means_no_tool_no_list_no_sentence_and_a_named_call
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
     sqlx::query("UPDATE workspace SET settings = settings || '{\"team_ai_roles\": {\"files\": false}}'::jsonb WHERE id = $1")
         .bind(t.workspace_id)
@@ -1509,7 +1509,7 @@ async fn a_picture_reaches_the_model_as_a_structural_part_once_and_never_as_text
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let png = noise_png(96);
@@ -1621,7 +1621,7 @@ async fn a_wire_that_cannot_see_pictures_says_so_and_reads_nothing() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_chat_link(&su, t.owner_id).await;
 
     let png = noise_png(64);
@@ -1674,7 +1674,7 @@ async fn a_model_that_refuses_the_picture_is_said_not_to_read_pictures() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let png = noise_png(64);
@@ -1744,7 +1744,7 @@ async fn a_read_attachment_taints_the_request_like_every_other_read() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let (origin, _) = file_stub("text/plain", b"plain words".to_vec()).await;
@@ -1790,7 +1790,7 @@ async fn the_model_supplies_an_attachment_id_and_nothing_else() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let (origin, heads) = file_stub("text/plain", b"never".to_vec()).await;
@@ -1855,8 +1855,8 @@ async fn the_lookup_runs_as_a_non_bypass_role_and_two_tenants_do_not_meet() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let a = seed(&su, &pool).await;
-    let b = seed(&su, &pool).await;
+    let a = seed(&su).await;
+    let b = seed(&su).await;
     let a_message = post(&pool, a.workspace_id, a.channel_id, a.member_id, "A").await;
     let a_file = attach(
         &su,
@@ -1965,7 +1965,7 @@ async fn the_audience_rule_is_a_line_of_its_own() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     let message = post(&pool, t.workspace_id, t.channel_id, t.member_id, "내 파일").await;
     let file = attach(
         &su,
@@ -2062,7 +2062,7 @@ async fn the_switch_moving_while_the_model_thinks_is_refused_by_the_lookup() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let (origin, heads) = file_stub("text/plain", format!("{SENTINEL} letters").into_bytes()).await;
@@ -2157,7 +2157,7 @@ async fn the_archive_path_is_sniffed_too() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let good = format!("{SENTINEL} 보관소에서 읽은 글").into_bytes();
@@ -2236,7 +2236,7 @@ async fn the_lookup_refuses_to_run_as_anything_but_the_helper_read_role() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     let message = post(&pool, t.workspace_id, t.channel_id, t.member_id, "내 파일").await;
     let file = attach(
         &su,
@@ -2281,7 +2281,7 @@ async fn a_pdf_is_never_parsed_in_the_workers_own_process() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let pdf = pdf_with(&[SENTINEL]);
@@ -2356,7 +2356,7 @@ async fn a_server_that_cannot_read_the_file_says_so_honestly() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_anthropic_link(&su, t.owner_id).await;
 
     let cases: Vec<(&str, String, &str)> = vec![

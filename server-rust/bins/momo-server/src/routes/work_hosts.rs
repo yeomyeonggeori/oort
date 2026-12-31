@@ -244,6 +244,9 @@ pub(crate) fn validated_public_key(raw: &str) -> Result<String, ApiError> {
     })
 }
 
+/// Reserved for the signed heartbeat, never a registration claim (#8091).
+const CODEX_LOGIN: &str = "codex_login";
+
 /// Boolean availability flags only, at most 64, with conservative keys
 /// (Swift `validatedCapabilities`, :564-579).
 ///
@@ -255,6 +258,11 @@ pub(crate) fn validated_capabilities(
 ) -> Result<String, ApiError> {
     let empty = BTreeMap::new();
     let capabilities = raw.unwrap_or(&empty);
+    if capabilities.contains_key(CODEX_LOGIN) {
+        return Err(ApiError::bad_request(
+            "codex_login is reserved for heartbeats",
+        ));
+    }
     if capabilities.len() > 64 {
         return Err(ApiError::bad_request(
             "capabilities accepts at most 64 boolean flags",
@@ -279,8 +287,19 @@ pub(crate) fn validated_capabilities(
 /// `WorkHostRecord` → wire DTO. A capabilities column that does not parse is a
 /// 500 with Swift's wording (:714-721), never a silently emptied object.
 pub(crate) fn work_host_dto(record: WorkHostRecord) -> Result<WorkHostDto, ApiError> {
-    let capabilities = serde_json::from_str(&record.capabilities_json)
+    host_dto(record, None)
+}
+
+/// A signed host request has no member viewer. Even a workspace-scoped host's
+/// ordinary capabilities can be public while its login bit is private.
+fn host_dto(record: WorkHostRecord, viewer: Option<Uuid>) -> Result<WorkHostDto, ApiError> {
+    let mut capabilities: Value = serde_json::from_str(&record.capabilities_json)
         .map_err(|_| ApiError::internal("work_hosts.decode", "work host JSON decoding failed"))?;
+    if viewer != Some(record.owner_member_id) || record.revoked_at_ms.is_some() || !record.online {
+        if let Some(flags) = capabilities.as_object_mut() {
+            flags.remove(CODEX_LOGIN);
+        }
+    }
     Ok(WorkHostDto {
         id: record.id.to_string(),
         workspace_id: record.workspace_id.to_string(),
@@ -698,7 +717,7 @@ pub(crate) fn dto_for_viewer(
         // else — a teammate's or admin's view of a team host included.
         let own = record.owner_member_id == viewer && record.revoked_at_ms.is_none();
         let issued = if own { folders.get(&record.id) } else { None };
-        let mut dto = work_host_dto(record)?;
+        let mut dto = host_dto(record, Some(viewer))?;
         if own {
             let list = issued.map(Vec::as_slice).unwrap_or_default();
             dto.default_folder_id = list
@@ -961,26 +980,24 @@ pub async fn heartbeat(
     }
     let signature = signed.signature;
 
-    // #3590: the body is the folder announcement, read only after the signature
-    // verified (the body digest is part of what was signed). Empty = nothing to
-    // say. A body that does not parse, or names a path, is a 400 that does not
-    // echo it; the host retries on its next beat and liveness is not stamped by
-    // a request the server refused to understand.
-    let announced = if body.is_empty() {
-        None
+    // Only parse the signed snapshot after verification. Empty and legacy
+    // beats keep folders but clear the login reading. Never echo bad input.
+    let heartbeat = if body.is_empty() {
+        HeartbeatBody::default()
     } else {
-        let parsed: HeartbeatBody = serde_json::from_slice(&body)
-            .map_err(|_| ApiError::bad_request("heartbeat body is not a folder announcement"))?;
-        parsed
-            .folders
-            .map(validated_announced_folders)
-            .transpose()?
+        serde_json::from_slice(&body)
+            .map_err(|_| ApiError::bad_request("invalid heartbeat announcement"))?
     };
+    let announced = heartbeat
+        .folders
+        .map(validated_announced_folders)
+        .transpose()?;
+    let codex_login = heartbeat.codex_login;
 
     let outcome = with_tenant_tx(&state.pool, workspace_id, move |conn| {
         let announced = announced.clone();
         Box::pin(async move {
-            if !touch_work_host_last_seen(conn, host_id).await? {
+            if !touch_work_host_last_seen(conn, host_id, codex_login).await? {
                 return Ok(None);
             }
             if let Some(folders) = &announced {
@@ -1090,6 +1107,9 @@ mod tests {
         let json = validated_capabilities(Some(&capabilities)).unwrap();
         assert_eq!(json, r#"{"a.b-c":false,"terminal_attach":true}"#);
         assert_eq!(validated_capabilities(None).unwrap(), "{}");
+
+        capabilities.insert("codex_login".to_string(), true);
+        assert!(validated_capabilities(Some(&capabilities)).is_err());
 
         let mut bad_key = BTreeMap::new();
         bad_key.insert("has space".to_string(), true);

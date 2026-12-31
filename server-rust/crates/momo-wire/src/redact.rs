@@ -479,7 +479,7 @@ const DISTINCTIVE: &[Family] = &[
 fn token_len(rest: &str, previous: Option<char>) -> Option<usize> {
     // oort's own envelopes, by shape (ADR-0162 증보 18): an agent's credential has no expiry, and a
     // session that echoes an invite answer would relay it into a channel.
-    if let Some(length) = momo_wire::oort_envelope::oort_envelope_len(rest) {
+    if let Some(length) = crate::oort_envelope::oort_envelope_len(rest) {
         return Some(length);
     }
     for (prefix, allowed, minimum) in DISTINCTIVE {

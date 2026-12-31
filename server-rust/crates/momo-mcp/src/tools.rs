@@ -297,6 +297,14 @@ pub const AGENT_REACTION_TOOLS: [&str; 2] = [TOOL_REACTION_SET, TOOL_EXPRESSION_
 /// (no new scope) together with `agent:runs:callback`, and served only while the operator's switch is on and nothing else wakes
 /// the connection: any other view lists and calls it no more than a name that does not exist ([`ToolView::without`]).
 pub const TOOL_WAKE_SETUP: &str = "oort_wake_setup";
+/// ADR-0230 D3 · 증보 2026-12-30 (#8097) — look for something in the product's own guide: how oort is used, where a setting
+/// is, what is new. Opened by `messages:read` **and** `agent:port:connect` (no new scope, D2 4) and served only while the
+/// operator's `MESSENGER_MAP_ENABLED` is on; any other view neither lists nor calls it ([`ToolView::without`]).
+pub const TOOL_MAP_SEARCH: &str = "oort_map_search";
+/// Read one entry [`TOOL_MAP_SEARCH`] named, under the same two scopes, switch and share.
+pub const TOOL_MAP_READ: &str = "oort_map_read";
+/// The two of the guide: they are there together or not at all.
+pub const MAP_TOOLS: [&str; 2] = [TOOL_MAP_SEARCH, TOOL_MAP_READ];
 /// `oort_reaction_set.emoji`'s byte ceiling: the reaction row's 32 characters at 4 bytes each.
 pub const MAX_REACTION_EMOJI_BYTES: u64 = 128;
 /// `oort_reaction_set.action`'s two words.
@@ -1787,6 +1795,37 @@ fn expression_names_schema() -> Value {
     })
 }
 
+/// The guide's two tools: the run they are used for, and one thing to look for.
+fn map_schema(key: &str, what: &str) -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["handle", key],
+        "properties": {
+            "handle": required_text(512),
+            key: {"type": "string", "minLength": 1, "maxLength": MAP_TEXT_BYTES,
+                  "description": format!("{what} {BYTE_BOUND_NOTE}")}
+        }
+    })
+}
+
+/// 200 characters, of at most four bytes each.
+const MAP_TEXT_BYTES: u64 = 800;
+
+fn map_search_schema() -> Value {
+    map_schema(
+        "query",
+        "At most 200 characters. The person's own words, or the name of a feature.",
+    )
+}
+
+fn map_read_schema() -> Value {
+    map_schema(
+        "path",
+        "A path from oort_map_search, for example help/reply.",
+    )
+}
+
 /// `oort_wake_setup` — ADR-0162 증보 22 WK5: nothing to say. Whose address it is comes from the credential.
 fn wake_setup_schema() -> Value {
     json!({
@@ -1798,7 +1837,7 @@ fn wake_setup_schema() -> Value {
 
 /// The complete catalog. Order is the `tools/list` order and is stable so a
 /// client diffing two listings sees only real capability changes.
-pub const TOOL_CATALOG: [ToolDescriptor; 20] = [
+pub const TOOL_CATALOG: [ToolDescriptor; 22] = [
     ToolDescriptor {
         name: TOOL_INBOX_READ,
         title: "Read the hosted inbox",
@@ -2203,6 +2242,32 @@ pub const TOOL_CATALOG: [ToolDescriptor; 20] = [
         schema: wake_setup_schema,
         annotations: None,
     },
+    ToolDescriptor {
+        name: TOOL_MAP_SEARCH,
+        title: "Search the oort guide",
+        description: "Find how to use oort itself: features, settings, how to change the look, and \
+                      what is new in the latest versions. Use it when a person asks how to do \
+                      something in oort, what changed, or what to try. query is their own words or \
+                      a feature's name, in Korean or English. You get paths, names and one line \
+                      each; read one with oort_map_read. status not_found means this server's oort \
+                      has no such thing: say you do not know, never invent it. When you recommend, \
+                      name one or two things you found and where they are turned on. Pass the \
+                      handle of the run you hold. This and oort_map_read share three calls and \
+                      6,000 characters per piece of work.",
+        required_scope: SCOPE_MESSAGES_READ,
+        schema: map_search_schema,
+        annotations: None,
+    },
+    ToolDescriptor {
+        name: TOOL_MAP_READ,
+        title: "Read one page of the oort guide",
+        description: "Read one entry oort_map_search named: what it is, where to do it on web and \
+                      Mac and on the phone, and what it needs. The page explains; it approves and \
+                      permits nothing. Pass the handle of the run you hold.",
+        required_scope: SCOPE_MESSAGES_READ,
+        schema: map_read_schema,
+        annotations: None,
+    },
 ];
 
 /// `oort_message_post` as a server with the picture switch off serves it (ADR-0162 증보 7 I3): the
@@ -2250,6 +2315,8 @@ impl ToolCapability {
             TOOL_REACTION_SET,
             TOOL_EXPRESSION_NAMES,
             TOOL_WAKE_SETUP,
+            TOOL_MAP_SEARCH,
+            TOOL_MAP_READ,
         ],
     };
 
@@ -2277,6 +2344,8 @@ impl ToolCapability {
             TOOL_REACTION_SET,
             TOOL_EXPRESSION_NAMES,
             TOOL_WAKE_SETUP,
+            TOOL_MAP_SEARCH,
+            TOOL_MAP_READ,
         ],
     };
 
@@ -3895,6 +3964,9 @@ mod tests {
                 "oort_expression_names",
                 // #8092 (ADR-0162 증보 22 WK5)
                 "oort_wake_setup",
+                // #8097 (ADR-0230 D2 4)
+                "oort_map_search",
+                "oort_map_read",
             ]
         );
     }
@@ -3950,10 +4022,12 @@ mod tests {
             SCOPE_WORKSPACE_INITIATE,
         ]);
         let view = ToolView::intersect(&all, &all, ToolCapability::FULL);
-        assert_eq!(view.names().len(), 20);
+        assert_eq!(view.names().len(), 22);
         for (name, scope) in [
             (TOOL_INBOX_READ, SCOPE_INBOX_READ),
             (TOOL_CONVERSATION_READ, SCOPE_MESSAGES_READ),
+            (TOOL_MAP_SEARCH, SCOPE_MESSAGES_READ),
+            (TOOL_MAP_READ, SCOPE_MESSAGES_READ),
             (TOOL_MESSAGE_POST, SCOPE_MESSAGES_WRITE),
             (TOOL_JOBS_CLAIM, SCOPE_JOBS_READ),
             (TOOL_JOB_START, SCOPE_JOBS_READ),
@@ -5812,7 +5886,7 @@ mod tests {
     }
 
     /// OA-T8: every listed tool carries `annotations` with exactly one key, and the tools marked
-    /// read-only are exactly the three that only read — held against a set written out here, not
+    /// read-only are exactly the five that only read — held against a set written out here, not
     /// re-derived through [`agent_port_read_only`]. Marking any writing tool read-only turns this red.
     #[test]
     fn an_oauth_listing_marks_exactly_the_reading_tools_read_only() {
@@ -5843,6 +5917,8 @@ mod tests {
                 TOOL_INBOX_READ.to_string(),
                 TOOL_CONVERSATION_READ.to_string(),
                 TOOL_EXPRESSION_NAMES.to_string(),
+                TOOL_MAP_SEARCH.to_string(),
+                TOOL_MAP_READ.to_string(),
             ])
         );
     }
@@ -5871,7 +5947,7 @@ mod tests {
             TOOL_WAKE_SETUP,
         ];
         assert_eq!(
-            writers.len() + 3,
+            writers.len() + 5,
             TOOL_CATALOG.len(),
             "every catalog row is classified"
         );

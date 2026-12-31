@@ -11787,6 +11787,128 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/members/me/ai-consents:
+    get:
+      tags: [membership]
+      operationId: getAiConsents
+      summary: 실제로 보낼 곳과 내 답을 읽어요.
+      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 적용일은 공간의 주인과 관리자만 정해요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: 내 선택과 공간의 적용 단계를 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConsents"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 이 요청을 할 수 없어요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 이 설치에서 허락 API를 열지 않았어요.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [membership]
+      operationId: putAiConsents
+      summary: 보낸 선택을 한꺼번에 바꿔요.
+      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 적용일은 공간의 주인과 관리자만 정해요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiConsentAnswers"
+      responses:
+        "200":
+          description: 내 선택과 공간의 적용 단계를 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConsents"
+        "400":
+          description: 입력한 값이나 항목을 확인해 주세요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 이 요청을 할 수 없어요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 이 설치에서 허락 API를 열지 않았어요.
+        "409":
+          description: ai_consent_not_started이면 기기에만 선택을 둬요. ai_consent_stale이면 받는 곳과 판, 내 답을 다시 읽어 주세요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/workspaces/{workspaceId}/ai-consents/schedule:
+    put:
+      tags: [membership]
+      operationId: scheduleAiConsents
+      summary: 기존 공간의 적용일을 정하거나 앞당겨요.
+      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 적용일은 공간의 주인과 관리자만 정해요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiConsentSchedule"
+      responses:
+        "200":
+          description: 내 선택과 공간의 적용 단계를 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConsents"
+        "400":
+          description: 시간대와 날짜를 확인해 주세요. UTC 기준 내일 0시부터 요청 시점의 90일 뒤까지예요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 이 요청을 할 수 없어요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 이 설치에서 허락 API를 열지 않았어요.
+        "409":
+          description: 이미 적용했거나 늦추려 하면 ai_consent_stale을 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/workspaces/{workspaceId}/members/me/main-agent:
     get:
       tags: [membership]
@@ -14234,6 +14356,81 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/memory/agent-default:
+    put:
+      tags: [memory]
+      operationId: setAgentMemoryDefault
+      summary: Set the team memory default as an active workspace admin on a full person session.
+      description: >
+        ADR-0196 MG2, MG8–10. Send the sequence shown, zero for undecided.
+        all_on preserves individual opt-outs. all_off ends earlier grants,
+        including off-server grants. one_by_one preserves individual grants.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [choice, expectedSeq]
+              properties:
+                choice: {type: string, enum: [all_on, all_off, one_by_one]}
+                expectedSeq: {type: integer, format: int64, minimum: 0}
+                setPlace: {type: string, enum: [settings, onboarding, one_time_ask], default: settings}
+      responses:
+        "200":
+          description: Current choice and count of agents kept off.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentMemoryDefaultResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full person session and workspace administration required.
+        "409":
+          description: Stale expectedSeq. No change. Returns the winning choice and agent_default_conflict.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AgentMemoryDefaultResponse"
+                  - $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Invalid choice, field or sequence type.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/memory/agent-default/ask/later:
+    post:
+      tags: [memory]
+      operationId: deferAgentMemoryDefaultAsk
+      summary: Dismiss the question for this administrator only, without answering it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Idempotent dismissal on the caller's full person session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changed]
+                properties:
+                  changed: {type: boolean}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Full person session and workspace administration required.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/memory/agent-grants:
     get:
       tags: [memory]
@@ -14363,6 +14560,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Agent not found in this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Dedicated Cometto identities cannot be granted team memory (dedicated_cometto).
           content:
             application/json:
               schema:
