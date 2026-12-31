@@ -4,12 +4,12 @@
 // 실제 Chromium 브라우저에서:
 // 1) 규칙 칸 시험 자료 6종(JPEG · PNG · 멈춘 WebP · 움직이는 WebP · 움직이는 GIF · 세로 EXIF 6 JPEG)을
 //    실제 draftStore + XMLHttpRequest로 업로드한 뒤, 서버에서 **다시 내려받은 바이트**에 대해
-//    코어 판정 함수(`inspectImageMarkers`, `evaluateSanitizeResult`)로 표지 0건 · 프레임 수 유지 · 방향 굽기 ·
+//    코어 판정 함수(`inspectImageMarkers`, `evaluateSanitizeResult`)로 표지 0건 · 프레임 수 유지 · 방향 보존 ·
 //    가로세로 일치를 단정한다(흉내 낸 캔버스 0).
 // 2) 움직이는 GIF · WebP가 실제 <img>에서 디코딩되고, 세로 JPEG가 받은 쪽 <img>에서 세로(naturalHeight > naturalWidth)로
 //    보임을 단정한다.
 // 3) 선언 가로세로(ADR-0151 증보 9 `PUT /media`)가 올라간 바이트에서 잰 값과 같고, 초안 썸네일도 정상 디코드됨을 단정한다.
-// 4) HEIC는 손대지 않고 원본과 바이트 단위로 같음을 단정한다.
+// 4) HEIC 파일 카드도 개인정보가 없는지 확인한다.
 // 5) 깨진 사진(corrupt.jpg)은 업로드 요청 0건 + 기존 실패 상태(`failed`, `unavailable`)임을 단정한다.
 // 6) 12MP(4000×3000) JPEG 정리가 1초 안이며, 정리하는 동안 50ms 초과 긴 작업이 0건임을 단정한다.
 
@@ -284,10 +284,10 @@ async function main() {
       assert(evalRes.passed, `${tc.file}: evaluateSanitizeResult failed: ${evalRes.reasons.join(", ")}`);
       assert(evalRes.afterMarkerCount === 0, `${tc.file}: markers remaining = ${evalRes.afterMarkerCount}`);
       assert(evalRes.afterFrameCount === tc.expectedFrames, `${tc.file}: frame count = ${evalRes.afterFrameCount}`);
-      assert(evalRes.orientationBaked, `${tc.file}: orientation not baked`);
+      assert(evalRes.orientationCorrect, `${tc.file}: incorrect orientation`);
       assert(
-        evalRes.afterRaw.width === tc.expectedW && evalRes.afterRaw.height === tc.expectedH,
-        `${tc.file}: raw size ${evalRes.afterRaw.width}x${evalRes.afterRaw.height} !== ${tc.expectedW}x${tc.expectedH}`,
+        evalRes.afterDisplay.width === tc.expectedW && evalRes.afterDisplay.height === tc.expectedH,
+        `${tc.file}: display size ${evalRes.afterDisplay.width}x${evalRes.afterDisplay.height} !== ${tc.expectedW}x${tc.expectedH}`,
       );
 
       // 선언한 가로·세로(ADR-0151 증보 9)가 올라간 바이트에서 잰 값과 같음
@@ -318,7 +318,7 @@ async function main() {
       );
     }
 
-    // 2) HEIC는 손대지 않음 — 서버에서 다시 받은 바이트가 원본과 완전히 동일
+    // 2) HEIC도 서버에서 다시 받아 표지를 확인한다
     const heicBytes = loadFixture("photo-gps-meta.heic");
     const heicRes = await page.evaluate(
       (arg) => window.__imageSanitizeGate.uploadFixture(arg),
@@ -329,13 +329,9 @@ async function main() {
       const res = await fetch(dlUrl);
       return Array.from(new Uint8Array(await res.arrayBuffer()));
     }, `${ORIGIN}/download/${heicRes.attachmentId}`);
-    const heicDownloaded = new Uint8Array(heicDownloadedArray);
-    assert(
-      heicDownloaded.byteLength === heicBytes.byteLength &&
-        heicDownloaded.every((b, i) => b === heicBytes[i]),
-      "HEIC bytes were modified",
-    );
-    console.log(`  PASS photo-gps-meta.heic -> byte-for-byte identical (${heicDownloaded.byteLength}B)`);
+    const heicInfo = await page.evaluate(bytes => window.__imageSanitizeGate.inspectBytes(bytes), heicDownloadedArray);
+    assert(heicInfo.valid && heicInfo.format === "heic" && heicInfo.count === 0, "HEIC metadata or invalid image");
+    console.log(`  PASS photo-gps-meta.heic -> markers=0 (${heicDownloadedArray.length}B)`);
 
     // 3) 깨진 사진은 올리지 않음 (요청 0건 + 기존 실패 상태)
     const uploadsBeforeCorrupt = createUploadCount;
@@ -354,7 +350,7 @@ async function main() {
     // 4) 12MP(4000×3000) JPEG 성능(< 1000ms) + 50ms 초과 긴 작업 0건
     const { meta, trailing } = extractJpegMetadataAndTrailing(loadFixture("photo-gps-meta.jpg"));
     const perfRes = await page.evaluate(
-      ([m, t]) => window.__imageSanitizeGate.benchmark12MpJpeg(m, t),
+      ([m, t]) => window.__imageSanitizeGate.benchmarkJpeg(m, t),
       [meta, trailing],
     );
     assert(perfRes.beforeMarkers > 0, "12MP test JPEG missing planted markers");
@@ -373,6 +369,15 @@ async function main() {
       `  PASS 12MP JPEG (4000x3000, ${perfRes.beforeBytesLength}B -> ${perfRes.afterBytesLength}B) -> elapsed=${perfRes.elapsedMs}ms (<1000ms), longTasks(>50ms)=0`,
     );
 
+    const large = await page.evaluate(
+      ([m, t]) => window.__imageSanitizeGate.benchmarkJpeg(m, t, true),
+      [meta, trailing],
+    );
+    assert(large.beforeBytesLength >= 30_000_000, "30MB fixture too small");
+    assert(large.ok && large.afterMarkers === 0 && large.afterWidth === 6000 && large.afterHeight === 4000,
+      "30MB JPEG metadata or dimensions changed");
+    assert(large.longTasks.length === 0, `30MB JPEG long tasks: ${JSON.stringify(large.longTasks)}`);
+    console.log(`  PASS ${large.beforeBytesLength}B JPEG -> ${large.elapsedMs}ms, longTasks(>50ms)=0`);
     console.log("GATE PASS: image-sanitize (#7345)");
   } finally {
     await browser.close();
