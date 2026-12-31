@@ -254,7 +254,7 @@ export function ProjectPage({ view, views, tab: requested, ctx, notices, newSign
   );
 }
 
-/** 프로젝트의 일. 이끄는 사람에게는 설정과 보관이, 누구에게나 나가기가 선다. 보관한 뒤에는 나가기만 남는다. */
+/** 프로젝트의 일. 이끄는 사람에게는 설정과 보관이, 누구에게나 나가기가 선다. 보관한 뒤에는 연결 기록을 읽을 수만 있다. */
 function ProjectMenu({ view, me }: { view: ProjectView & { detail: NonNullable<ProjectView["detail"]> }; me: string }) {
   const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
@@ -275,7 +275,7 @@ function ProjectMenu({ view, me }: { view: ProjectView & { detail: NonNullable<P
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {canEdit ? <DropdownMenuItem onSelect={() => setAsking("settings")}>{formatMessage("workItems.project.settings")}</DropdownMenuItem> : null}
+          {canEdit || (project.myRole === "lead" && detail.newsChannel?.linked) ? <DropdownMenuItem onSelect={() => setAsking("settings")}>{formatMessage("workItems.project.settings")}</DropdownMenuItem> : null}
           {canEdit ? <DropdownMenuItem onSelect={() => setAsking("archive")}>{formatMessage("workItems.project.archive")}</DropdownMenuItem> : null}
           {isLastLead(detail, me)
             ? canEdit ? null : <DropdownMenuItem disabled>{formatMessage("workItems.project.lastLead")}</DropdownMenuItem>

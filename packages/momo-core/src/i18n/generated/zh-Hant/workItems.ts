@@ -1415,6 +1415,72 @@ export const catalog: MessageCatalog = {
       "value": "工作項"
     }
   ],
+  "workItems.news.audience": [
+    {
+      "type": 0,
+      "value": "此頻道的成員可以看到工作項標題和結果"
+    }
+  ],
+  "workItems.news.channel": [
+    {
+      "type": 0,
+      "value": "動態頻道"
+    }
+  ],
+  "workItems.news.disconnect": [
+    {
+      "type": 0,
+      "value": "中斷連線"
+    }
+  ],
+  "workItems.news.empty": [
+    {
+      "type": 0,
+      "value": "沒有可選的頻道"
+    }
+  ],
+  "workItems.news.failed": [
+    {
+      "type": 0,
+      "value": "請檢查頻道後再試一次"
+    }
+  ],
+  "workItems.news.fallback": [
+    {
+      "type": 0,
+      "value": "有新的工作項動態"
+    }
+  ],
+  "workItems.news.hidden": [
+    {
+      "type": 0,
+      "value": "已連線的頻道"
+    }
+  ],
+  "workItems.news.public": [
+    {
+      "type": 0,
+      "value": "空間中的任何人都可以加入並查看"
+    }
+  ],
+  "workItems.news.reason": [
+    {
+      "type": 0,
+      "value": "請檢查頻道狀態和連線者的權限"
+    }
+  ],
+  "workItems.news.resume": [
+    {
+      "type": 0,
+      "value": "重新連線"
+    }
+  ],
+  "workItems.news.stopped": [
+    {
+      "type": 0,
+      "value": "動態已暫停"
+    }
+  ],
   "workItems.offline.lastList": [
     {
       "type": 0,

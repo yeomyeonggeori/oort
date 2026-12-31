@@ -13,6 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Added
 
+- 프로젝트에 소식 채널을 이으면 웹·맥·폰에서 업무 제목과 결과를 카드로 볼 수 있어요. (#8080)
 - Web, desktop and mobile: installation operators see one inbox card for team AI keys that expire within seven calendar days or have already expired (#8591).
 - 웹과 맥, 폰에서 그룹 대화가 열린 공간은 나를 포함해 열 명까지 함께 이야기하고, 대화 이름을 바꾸거나 나갈 수 있어요. (#5394, #5396)
 - Web, desktop and mobile: admins can choose which agents read team memory on one screen or answer once from the inbox and undo that choice (#8120).

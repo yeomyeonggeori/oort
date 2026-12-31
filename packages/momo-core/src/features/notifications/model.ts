@@ -1,3 +1,4 @@
+import { isProjectNews } from "../projects/news";
 import { uuidEq, type Message, type WorkSession } from "../../lib/api";
 import { INVITE_MARK_KEY, inviteCodesIn, maskInvites } from "../../lib/inviteMask";
 import { maskOortEnvelopes } from "../../lib/oortEnvelope";
@@ -127,6 +128,7 @@ export type NotifyDecision =
 
 /** Dictionary copy a banner can show in the caller's current language. */
 export type NotifyCopyKey =
+  | "workItems.news.fallback"
   | "notifications.banner.code"
   | "notifications.banner.secret"
   | "notifications.banner.approvalTitle"
@@ -578,6 +580,7 @@ function notificationSource(
   kind: NotifyKind,
   context: Pick<NotifyContext, "inviteLinkSentence" | "formatMessage">
 ): string | undefined {
+  if (isProjectNews(message)) return context.formatMessage("workItems.news.fallback");
   return (
     inviteLinkNotificationText(message.props, context.inviteLinkSentence) ??
     approvalTitle(message, kind, context.formatMessage) ??

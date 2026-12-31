@@ -1,3 +1,5 @@
+import { setNewsChannel } from "@momo/core/features/projects/newsApi";
+import { NewsChannelField, NewsChannelSummary } from "./NewsChannelField";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, CalendarDays, Plus, X } from "lucide-react";
 import { createMilestone, updateMilestone, updateProject } from "@momo/core/features/projects/api";
@@ -26,9 +28,17 @@ const DAY = { month: "long", day: "numeric" } as const;
 const ACTIVE = Array.from({ length: PROJECT_ACTIVE_MAX }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
 export function ProjectSettings({ detail, opener, open, onOpenChange }: { detail: ProjectDetail; opener: HTMLElement | null; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const format = useFormatMessage();
+  if (detail.project.myRole !== "lead") return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open ? <Form detail={detail} opener={opener} onClose={() => onOpenChange(false)} /> : null}
+      {open && detail.project.archived ? (
+        <DialogContent opener={opener} aria-describedby={undefined}>
+          <DialogHeader title={format("workItems.project.settings")} />
+          <DialogBody>{detail.newsChannel && <NewsChannelSummary current={detail.newsChannel} />}</DialogBody>
+          <DialogFooter cancelLabel={format("workItems.icon.close")} />
+        </DialogContent>
+      ) : open ? <Form detail={detail} opener={opener} onClose={() => onOpenChange(false)} /> : null}
     </Dialog>
   );
 }
@@ -38,7 +48,19 @@ function Form({ detail, opener, onClose }: { detail: ProjectDetail; opener: HTML
   const { workspaceId } = useSession();
   const projectId = detail.project.id;
   const write = useProjectWrite(workspaceId, projectId);
+  const [picked, setPicked] = useState<string>();
+  const [disconnecting, setDisconnecting] = useState(false);
   const failed = write.failure("settings");
+  const busy = write.busy("settings");
+  const changeConnection = async (channelId: string | null) => {
+    if (await write.run("settings", async () => {
+      const newsChannel = await setNewsChannel(workspaceId, projectId, channelId);
+      return { ...detail, newsChannel };
+    }, "workItems.news.failed")) {
+      setDisconnecting(false);
+      setPicked(undefined);
+    }
+  };
   const formId = useId();
   const ime = useImeEnter();
   const [name, setName] = useState(detail.project.name);
@@ -99,12 +121,16 @@ function Form({ detail, opener, onClose }: { detail: ProjectDetail; opener: HTML
       const [moved] = from.milestones.splice(from.milestones.findIndex((m) => m.id === id), 1);
       from.milestones.splice(i, 0, moved!);
     }
+    if (picked && detail.newsChannel && picked !== detail.newsChannel.channel?.channelId) {
+      const newsChannel = await setNewsChannel(workspaceId, projectId, picked);
+      return { ...(now ?? detail), newsChannel };
+    }
     return now;
   };
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (name.trim() === "") return;
-    if (await write.run("settings", save)) onClose();
+    if (disconnecting || name.trim() === "") return;
+    if (await write.run("settings", save, picked ? "workItems.news.failed" : undefined)) onClose();
   };
   const field = {
     ...ime.handlers,
@@ -112,6 +138,26 @@ function Form({ detail, opener, onClose }: { detail: ProjectDetail; opener: HTML
       if (ime.owns(event) && event.key === "Enter") event.preventDefault();
     },
   };
+  if (disconnecting && detail.newsChannel?.linked) {
+    return (
+      <DialogContent opener={opener} aria-describedby={undefined}>
+        <DialogHeader title={formatMessage("workItems.news.channel")} />
+        <DialogBody>
+          {detail.newsChannel.channel && <p className="truncate">#{detail.newsChannel.channel.name}</p>}
+          {failed && <p role="alert" className="text-meta text-danger">{formatMessage(failed)}</p>}
+        </DialogBody>
+        <DialogFooter
+          cancelLabel={formatMessage("workItems.create.cancel")}
+          onCancel={() => { write.clear(); setDisconnecting(false); }}
+          cancelDisabled={busy}
+          primaryLabel={formatMessage("workItems.news.disconnect")}
+          primaryTone="destructive"
+          primaryBusy={busy}
+          onPrimary={() => void changeConnection(null)}
+        />
+      </DialogContent>
+    );
+  }
   const milestoneName = formatMessage("workItems.project.milestoneName");
   const upWord = formatMessage("workItems.project.moveUp");
   const downWord = formatMessage("workItems.project.moveDown");
@@ -129,6 +175,17 @@ function Form({ detail, opener, onClose }: { detail: ProjectDetail; opener: HTML
             <span>{formatMessage("workItems.project.goal")}</span>
             <Input maxLength={PROJECT_GOAL_MAX} placeholder={formatMessage("workItems.project.goalHint")} value={goal} onChange={(e) => setGoal(e.target.value)} {...field} />
           </label>
+          {detail.newsChannel && (
+            <NewsChannelField
+              workspaceId={workspaceId}
+              current={detail.newsChannel}
+              picked={picked}
+              onPick={setPicked}
+              busy={busy}
+              onResume={(id) => void changeConnection(id)}
+              onDisconnect={() => { write.clear(); setDisconnecting(true); }}
+            />
+          )}
           <fieldset className="project-milestone-rows">
             <legend>{formatMessage("workItems.property.milestone")}</legend>
             {rows.map((row, at) => (
