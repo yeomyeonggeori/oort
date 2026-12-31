@@ -2,7 +2,7 @@ import React from 'react';
 import {Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType} from 'react-native';
 import {circleLook} from './sheetModel';
 import {useStyles} from './theme';
-import {font, line, PRESSED_OPACITY, radius, space, type Palette} from './tokens';
+import {DANGER_DISABLED_OPACITY, font, line, PRESSED_OPACITY, radius, space, type Palette} from './tokens';
 
 // =============================================================================
 // 프로필의 빠른 동작 줄 (#8126) — 얼굴 아래 동그란 단추 넷(허들 · 검색 · 알림 · 더 보기).
@@ -33,6 +33,7 @@ export function QuickAction({
   checked,
   filled = false,
   flat = false,
+  danger = false,
   busy = false,
   disabled = false,
   onPress,
@@ -53,6 +54,7 @@ export function QuickAction({
   filled?: boolean;
   /** 떠 있는 카드 안의 단추 — 카드가 이미 그림자를 지니 단추는 한 단 낮은 면으로만 선다. */
   flat?: boolean;
+  danger?: boolean;
   busy?: boolean;
   disabled?: boolean;
   onPress: () => void;
@@ -68,16 +70,16 @@ export function QuickAction({
       accessibilityState={{busy, disabled, ...(checked === undefined ? null : {checked})}}
       disabled={disabled}
       onPress={onPress}
-      style={({pressed}) => [styles.action, pressed && styles.pressed]}
+      style={({pressed}) => [styles.action, danger && disabled && styles.dangerLocked, pressed && styles.pressed]}
       testID={testID}>
       <View style={[styles.circle, flat && styles.circleFlat, filled && styles.circleFilled]}>
         <Image
           source={icon}
           accessibilityElementsHidden
-          style={[styles.glyph, {width: iconSize, height: iconSize}, filled && styles.glyphFilled]}
+          style={[styles.glyph, {width: iconSize, height: iconSize}, filled && styles.glyphFilled, danger && styles.dangerGlyph]}
         />
       </View>
-      <Text lineBreakStrategyIOS="hangul-word" style={styles.label}>
+      <Text lineBreakStrategyIOS="hangul-word" style={[styles.label, danger && styles.dangerLabel]}>
         {label}
       </Text>
     </Pressable>
@@ -110,6 +112,9 @@ const buildStyles = (color: Palette) =>
     },
     circleFlat: {backgroundColor: color.surfaceMuted, borderWidth: 0, boxShadow: undefined},
     circleFilled: {backgroundColor: color.primary, borderColor: color.primary},
+    dangerGlyph: {tintColor: color.danger},
+    dangerLocked: {opacity: DANGER_DISABLED_OPACITY},
+    dangerLabel: {color: color.dangerText},
     glyph: {tintColor: color.text},
     glyphFilled: {tintColor: color.onPrimary},
     label: {

@@ -18,6 +18,9 @@ import {
   AGENT_TEAM_MEMORY_GRANT_SCREEN_KEYS,
 } from '@momo/core/features/memory/agentGrantsCopyKeys';
 import {
+  channelLabelParts,
+  groupDmFaces,
+  isGroupDm,
   dmCompany,
   dmCounterpart,
   dmFace,
@@ -62,11 +65,7 @@ function firstInitial(text: string): string {
 }
 
 function isGroupDmEntry(entry: MailboxEntry, channel: Channel | undefined): boolean {
-  if (entry.kind !== 'dm') return false;
-  if (entry.source.kind === 'place' && entry.source.place.kind === 'dm') {
-    if (entry.source.place.names.length > 1) return true;
-  }
-  return channel !== undefined && channel.kind === 'dm' && (channel.memberIds ?? []).length > 2;
+  return entry.kind === 'dm' && channel !== undefined && isGroupDm(channel);
 }
 
 export function mailboxRowView(input: {
@@ -90,7 +89,8 @@ export function mailboxRowView(input: {
 
   // DM의 이름 · 낭독 · 누가 쓴 글인지는 웹과 같은 코어 함수가 정한다(#7511 AC3, #8126).
   const words = dm ? dmRowWords({entry, channel, directory, selfMemberId, formatMessage}) : null;
-  const title = words === null ? entry.actor : words.title;
+  const group = dm && groupDm && channel?.isGroup === true ? channel : null;
+  const title = group ? channelLabelParts(formatMessage, group, directory, selfMemberId).text : words?.title ?? entry.actor;
 
   let source: string;
   if (dm) {
@@ -139,6 +139,11 @@ export function mailboxRowView(input: {
         tone: entry.task?.pending === false ? 'neutral' : 'warn',
       };
     }
+  } else if (group) {
+    const ids = groupDmFaces(group, directory, selfMemberId).map(face => face.id);
+    lead = ids.length === 1
+      ? {kind: 'member', directory, memberId: ids[0]!}
+      : {kind: 'group', directory, memberIds: ids};
   } else if (groupDm && !(company?.peopleIds.length === 1)) {
     const otherIds = company !== null && company.peopleIds.length > 0 ? company.peopleIds : (channel?.memberIds ?? []).filter(
       id => idKey(id) !== idKey(selfMemberId),
@@ -189,7 +194,7 @@ export function mailboxRowView(input: {
       : dm && company !== null
         ? company.peopleIds.length === 0
         : entry.actorIsAgent;
-  const spokenActor = rowIsAgent
+  const spokenActor = group ? title : rowIsAgent
     ? formatMessage('inbox.row.agentActorAria', {name: title})
     : (words?.spoken ?? title);
 
