@@ -436,7 +436,7 @@ export default function SidebarScreen({
   // 마지막 글을 주는 서버에서는 새 홈(두 칸)이 서고, 그 길이 없는 옛 서버면 아래의 채널 · DM 묶음이다(#8126, `latest.state`).
   const latest = useLatestConversations(workspaceId, rowsVisible);
   // 보던 칸과 굴린 자리는 목록이 잠깐 비켜도(불러오는 중 · 실패) 남도록 화면이 든다.
-  const projects = useProjectPanes(latest.state === 'ready' && member.kind === 'human');
+  const projects = useProjectPanes(latest.state === 'ready' && member.kind !== 'agent');
   const panes = useHomePanes(active, projects.offered);
   // 마지막 글과 함께 읽고, 첫 답까지는 목록이 서지 않는다(`loading`): 뒤에 오면 켤 때마다 고정한 줄이 한 박자 늦게 위로 튄다.
   const pins = usePins(workspaceId, latest.expected, rowsVisible);

@@ -1,4 +1,4 @@
-import {AI_CONNECT_ROW_COPY, HARNESS_BRAIN, HARNESS_LABEL} from '@momo/core/features/onboarding/aiConnect';
+import {HARNESS_BRAIN, HARNESS_LABEL} from '@momo/core/features/onboarding/aiConnect';
 import {listProjectWork, projectQueryKeys} from '@momo/core/features/projects/api';
 import type {Project} from '@momo/core/features/projects/model';
 import {canStopPane, paneSections, paneStatus, type PaneRow} from '@momo/core/features/projects/panes';
@@ -10,11 +10,11 @@ import {AccessibilityInfo, Image, ScrollView, StyleSheet, Text, useWindowDimensi
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {DangerButton, LoadingState, OutlineButton, QuietButton, Screen, STACK_PILL_SCALE} from '../../design/atoms';
-import {AI_CONNECT_ICONS, CONV_ICONS, HOME_ICONS, SHEET_ICONS} from '../../design/icons';
+import {AI_CONNECT_ICONS, CONV_ICONS, DEVICE_ICONS, HOME_ICONS, SHEET_ICONS} from '../../design/icons';
 import {BackCircle} from '../../design/SheetChrome';
-import {GroupCard, ListRow, RowIcon} from '../../design/sheetParts';
+import {GroupCard, ListRow} from '../../design/sheetParts';
 import {LiftedPressable} from '../../design/LiftedPress';
-import {useStyles} from '../../design/theme';
+import {useStyles, useTheme} from '../../design/theme';
 import {font, HOME_PANE, homeLook, PRESSED_OPACITY, radius, SHEET, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useReduceMotionRef} from '../../lib/useReduceMotion';
@@ -28,6 +28,8 @@ import {useDirectory} from '../workspace/queries';
 import {ProjectDialog, type Dialog} from './ProjectDialog';
 import type {PhoneProjects} from './useProjectPanes';
 
+// 공식 그림 두 장(ADR-0193 D28). 색과 모양을 고치지 않는다.
+const CODEX = {light: require('../../design/brand/agents/codex-light.png'), dark: require('../../design/brand/agents/codex-dark.png')};
 const TILE = HOME_PANE.groupFace;
 const INSET = TILE + space.md - SHEET.iconGap;
 const STATUS = {
@@ -38,16 +40,16 @@ const STATUS = {
 type Status = ReturnType<typeof paneStatus>;
 
 function Mark({rows}: {rows: PaneRow[]}) {
-  const formatMessage = useFormatMessage();
+  const {scheme} = useTheme();
   const styles = useStyles(buildStyles);
   const tool = rows[0]?.tool;
   return (
     <View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {rows.length >= 3 && <View style={[styles.behind, styles.third]} />}
       {rows.length >= 2 && <View style={styles.behind} />}
-      <View style={[styles.tile, rows.length > 1 && styles.front, tool === 'claude_code' && styles.claude]}>
+      <View style={[styles.tile, rows.length > 1 && styles.front, tool === 'claude_code' && styles.claude, tool === 'codex' && styles.framed]}>
         {tool === 'claude_code' ? <Image source={require('../../design/brand/agents/claude.png')} style={styles.logo} />
-          : tool === 'codex' ? <Text allowFontScaling={false} style={styles.letter}>{formatMessage(AI_CONNECT_ROW_COPY.codex.markKey)}</Text>
+          : tool === 'codex' ? <Image source={scheme === 'dark' ? CODEX.dark : CODEX.light} style={styles.codex} />
           : <Image source={tool ? CONV_ICONS.terminal : HOME_ICONS.layers} style={tool ? styles.shell : styles.icon} />}
       </View>
     </View>
@@ -204,8 +206,15 @@ function Overview({project, model, open, work, showWork, onOpenItem}: {
       ) : <Text style={styles.notice}>{formatMessage('workItems.panes.none')}</Text>}
       <Offline rows={rows} model={model} />
       <GroupCard>
-        <ListRow leading={<RowIcon source={HOME_ICONS.layers} />} leadingWidth={TILE} accessory="chevron" title={formatMessage('workItems.nav.title')}
-          value={query.data ? String(items.length) : undefined} onPress={showWork} testID="project-work" />
+        <LiftedPressable accessibilityRole="button" onPress={showWork} style={({pressed}) => [styles.row, pressed && styles.pressed]} testID="project-work"
+          accessibilityLabel={[formatMessage('workItems.nav.title'), query.data && String(items.length)].filter(Boolean).join(', ')}>
+          <View style={styles.rowContents}>
+            <View style={styles.plain}><Image source={HOME_ICONS.layers} style={styles.icon} /></View>
+            <View style={styles.words}><Text style={styles.title}>{formatMessage('workItems.nav.title')}</Text></View>
+          </View>
+          {query.data ? <Text style={styles.count}>{items.length}</Text> : null}
+          <Image source={SHEET_ICONS.chevron} style={styles.chevron} />
+        </LiftedPressable>
       </GroupCard>
     </>
   );
@@ -314,7 +323,7 @@ export function ProjectPage({model, panes, visible, homeTap, clearance, offerMen
         <View style={styles.bar}>
           <LiftedPressable accessibilityRole="button" accessibilityLabel={device} onPress={() => setDialog({kind: 'devices'})}
             style={({pressed}) => [styles.choose, pressed && styles.pressed]} testID="pane-devices">
-            <Image source={AI_CONNECT_ICONS.laptop} style={styles.icon} />
+            <Image source={model.device === null ? DEVICE_ICONS.all : DEVICE_ICONS.one} style={styles.icon} />
             <Text style={styles.chosen}>{device}</Text>
             <Image source={HOME_ICONS.down} style={styles.chevron} />
           </LiftedPressable>
@@ -361,7 +370,7 @@ export function ProjectPage({model, panes, visible, homeTap, clearance, offerMen
                         <View style={styles.head}>
                           <BackCircle label={formatMessage('workItems.panes.back', {destination})} onPress={back} testID="pane-back" />
                           <View style={styles.headMiddle}>
-                            <Text accessibilityRole="header" style={styles.headTitle}>{title}</Text>
+                            <View style={styles.headPill}><Text accessibilityRole="header" style={styles.headTitle}>{title}</Text></View>
                           </View>
                           <View style={styles.button} />
                         </View>
@@ -432,21 +441,26 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   good: {color: color.ok},
   error: {color: color.danger, fontSize: font.label, flexShrink: 1},
   mark: {width: TILE, height: TILE + space.xs, justifyContent: 'center'},
-  behind: {position: 'absolute', left: 2, right: 2, top: 3, height: TILE - space.sm, borderRadius: radius.badge, backgroundColor: color.textFaint},
+  behind: {position: 'absolute', left: 2, right: 2, top: 4, height: TILE - space.sm, borderRadius: radius.badge, backgroundColor: color.surfacePressed,
+    borderWidth: 1, borderColor: color.textFaint},
   third: {top: 0, left: 4, right: 4},
   tile: {width: TILE, height: TILE - space.xs, borderRadius: radius.badge, backgroundColor: color.surfacePressed, borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.border, alignItems: 'center', justifyContent: 'center'},
   front: {marginTop: space.sm, borderColor: color.surface},
   claude: {backgroundColor: color.warnSurface, borderColor: color.warnBorder},
   shell: {width: HOME_PANE.icon, height: HOME_PANE.icon, tintColor: color.ok},
-  letter: {fontSize: font.body, fontWeight: '700', color: color.text},
+  framed: {backgroundColor: color.surface},
+  codex: {width: TILE, height: TILE, resizeMode: 'contain'},
+  plain: {width: TILE, alignItems: 'center'},
+  count: {color: color.textMuted, fontSize: font.body},
   logo: {width: HOME_PANE.icon, height: HOME_PANE.icon, resizeMode: 'contain'},
   content: {padding: space.md, gap: space.md},
   head: {flexDirection: 'row', alignItems: 'flex-start', gap: space.sm},
   headMiddle: {flex: 1, alignItems: 'center'},
-  headTitle: {color: color.text, fontSize: font.body, fontWeight: '600', minHeight: TOUCH_TARGET, textAlign: 'center', padding: space.md,
-    backgroundColor: homeLook(color).lift, boxShadow: color.elevationRest, borderRadius: TOUCH_TARGET / 2, overflow: 'hidden'},
-  detail: {backgroundColor: color.surface, borderRadius: radius.card, padding: space.lg, gap: space.md, alignItems: 'flex-start'},
+  headPill: {minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: space.md, paddingVertical: space.sm,
+    backgroundColor: homeLook(color).lift, boxShadow: color.elevationRest, borderRadius: TOUCH_TARGET / 2},
+  headTitle: {color: color.text, fontSize: font.body, fontWeight: '600', textAlign: 'center'},
+  detail: {backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.border, borderRadius: radius.card, padding: space.lg, gap: space.md, alignItems: 'flex-start'},
   note: {paddingHorizontal: space.md, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap'},
   stacked: {flexDirection: 'column', alignItems: 'flex-start'},
   devices: {gap: space.xs, alignSelf: 'stretch'},

@@ -7,7 +7,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Image, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {PrimaryButton, QuietButton} from '../../design/atoms';
-import {AI_CONNECT_ICONS, CONV_ICONS, HOME_ICONS} from '../../design/icons';
+import {CONV_ICONS, DEVICE_ICONS, HOME_ICONS} from '../../design/icons';
 import {ChoiceRow, InputPill, ListRow, RowIcon} from '../../design/sheetParts';
 import {LiftedPressable} from '../../design/LiftedPress';
 import {useStyles} from '../../design/theme';
@@ -42,7 +42,7 @@ export function ProjectDialog({model, dialog, show, made}: {
         contentContainerStyle={styles.body} testID={'pane-dialog-' + dialog.kind}>
         {dialog.kind === 'devices' ? (
           [[null, formatMessage('workItems.panes.all')] as const, ...model.devices].map(([id, name]) => (
-            <ChoiceRow key={id ?? 'all'} title={name} selected={model.device === id} leading={<RowIcon source={AI_CONNECT_ICONS.laptop} />}
+            <ChoiceRow key={id ?? 'all'} title={name} selected={model.device === id} leading={<RowIcon source={id === null ? DEVICE_ICONS.all : DEVICE_ICONS.one} />}
               detail={id !== null && model.panes.some(p => p.hostId === id && p.offline) ? formatMessage('workItems.panes.off') : undefined}
               onPress={() => { model.select(id); close(); }} testID={'device-' + (id ?? 'all')} />
           ))
