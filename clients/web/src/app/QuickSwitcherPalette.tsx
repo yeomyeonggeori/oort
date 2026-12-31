@@ -872,6 +872,11 @@ export function QuickSwitcherPalette({
         : actionsQuery.data ?? null,
     [actionsResponse, actionsQuery.data]
   );
+  // 목적지를 알고 그리로 갈 수 있는 것만 남긴다 (R2 M-R2-1). 결과 카드가 문을 세울 때 묻는 것과 같은 함수다.
+  const openActions = (workspaceActions ?? []).flatMap((action) => {
+    const destination = action.executable ? actionDestination(action.id) : null;
+    return destination !== null && isReachableHref(destination) ? [{ action, destination }] : [];
+  });
 
   // 이름으로 찾는 묶음 다섯(채널 · 참여하지 않은 채널 · 다이렉트 메시지 · 사람 · 프로젝트). 자리는 친 말이 정한다(위 `namesFirst`).
   const nameGroups = (
@@ -1220,66 +1225,26 @@ export function QuickSwitcherPalette({
             수 있는 설정 표면으로 가는 것**이고, 목적지는 코어의 표가 답한다
             (`actionDestination`).
 
-            목적지를 모르거나 이 서버에 실행기가 없으면 줄은 눌리지 않는다.
-            사람 섹션의 선택 불가 이름과 같은 규율이다 — 이름은 찾히고, Enter는
-            답하지 않으며, 왜인지가 같은 줄에 적혀 있다. */}
-        {workspaceActions !== null && workspaceActions.length > 0 && (
+            목적지를 모르거나 이 서버에 실행기가 없는 행동은 서지 않는다(#8126): 누를 수 없는
+            명령과 서버 안쪽의 까닭을 사람에게 보이지 않는다(`openActions`). */}
+        {openActions.length > 0 && (
           <Command.Group heading={formatMessage("quickAsk.palette.actions")}>
-            {workspaceActions.map((action) => {
-              // 목적지를 **알고** 그리로 갈 수 있어야 줄이 열린다 (R2 M-R2-1).
-              // 코어의 표는 행동 id 를 주소로 옮기고, 그 주소에 도착할 수
-              // 있는지는 웹만 안다(데스크톱 전용 섹션·서버 표면 의존). 결과
-              // 카드가 문을 세울 때 묻는 것과 **같은 함수**다.
-              const mapped = action.executable
-                ? actionDestination(action.id)
-                : null;
-              const destination =
-                mapped !== null && isReachableHref(mapped) ? mapped : null;
-              return (
-                <Command.Item
-                  role="option"
-                  key={action.id}
-                  className={itemClass}
-                  value={`${action.title} ${action.summary} ${action.id}`}
-                  data-testid="switcher-workspace-action"
-                  data-action-id={action.id}
-                  {...(destination === null
-                    ? { disabled: true }
-                    : { onSelect: () => go(destination) })}
-                >
-                  {/* ## 글리프가 Enter 의 뜻을 따라온다 (R1 M5 · R2 N-R2-1)
-                      
-                      AX-2 에서 이 줄은 눌리지 않았고, `Bot` + `--agent` 는
-                      「에이전트가 제안할 수 있는 것」이라는 표지로 읽혔다.
-                      AX-4 가 Enter 에 **사람의 이동**을 붙였으므로 그 표지는
-                      이제 거짓이다. §9 는 `--agent` 를 에이전트 정체성
-                      (아바타·배지)에만 허락한다 — 사람이 자기 손으로 가는 줄에
-                      에이전트 잉크를 칠하면 그 토큰의 뜻이 닳는다.
-                      
-                      중립 글리프는 **목적지의** 것이다: 이 줄이 데려가는 곳은
-                      설정 표면이고, 팔레트의 「설정」 명령이 이미 같은 글리프를
-                      쓴다(`COMMAND_ICONS.settings`). 그래서 목적지가 없는 줄은
-                      그 글리프를 들 수 없다 — 열리지 않는 줄에 문 그림을
-                      붙이는 것이라, 사이드바의 잠긴 채널과 같은 `Lock` 을
-                      든다(이 파일이 이미 쓰는 글리프, 새 아이콘 0). */}
-                  {destination === null ? (
-                    <Lock className="size-4 opacity-70" aria-hidden="true" />
-                  ) : (
-                    <Settings className="size-4 opacity-70" aria-hidden="true" />
-                  )}
-                  {action.title}
-                  {destination === null ? (
-                    <span className="text-meta text-warn">
-                      {action.unavailableReason ?? "지금은 열 수 없음"}
-                    </span>
-                  ) : (
-                    <span className="text-meta text-ink-muted">
-                      {ACTION_DESTINATION_META}
-                    </span>
-                  )}
-                </Command.Item>
-              );
-            })}
+            {openActions.map(({ action, destination }) => (
+              <Command.Item
+                role="option"
+                key={action.id}
+                className={itemClass}
+                value={`${action.title} ${action.summary} ${action.id}`}
+                data-testid="switcher-workspace-action"
+                data-action-id={action.id}
+                onSelect={() => go(destination)}
+              >
+                {/* 글리프는 목적지의 것이다: 이 줄이 데려가는 곳은 설정 표면이다(R1 M5). */}
+                <Settings className="size-4 opacity-70" aria-hidden="true" />
+                {action.title}
+                <span className="text-meta text-ink-muted">{ACTION_DESTINATION_META}</span>
+              </Command.Item>
+            ))}
           </Command.Group>
         )}
 
