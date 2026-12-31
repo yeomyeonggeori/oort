@@ -13,12 +13,10 @@ import { LOCAL_TOOL_IDS, LOCAL_TOOL_NAME } from "@momo/core/features/hostedAgent
 import { AiLogo } from "@/features/settings/aiAccountsParts";
 import { ToolMarkTile } from "./toolCardParts";
 import {
-  EXPECTED_TEXT_ONLY_TOOL_IDS,
   EXPECTED_TOOL_LOGO_IDS,
   VERIFIED_TOOL_LOGOS,
   resolveToolLogo,
   toolLogoRegistryDrift,
-  type ToolLogoAsset,
   type ToolLogoRegistry,
 } from "./toolLogoCatalog";
 
@@ -26,19 +24,6 @@ const ROOT = resolve(__dirname, "../../../../../..");
 const readRepo = (rel: string) => readFileSync(resolve(ROOT, rel), "utf8");
 const sha256Repo = (rel: string) =>
   createHash("sha256").update(readFileSync(resolve(ROOT, rel))).digest("hex");
-
-const SAMPLE_SOURCE = {
-  file: "fixture://official.svg",
-  origin: "fixture://official",
-  version: "1.0.0",
-  fetchedAt: "2026-12-21",
-  terms: "fixture",
-};
-const SAMPLE_ASSET: ToolLogoAsset = {
-  light: "fixture://official-light.svg",
-  dark: "fixture://official-dark.svg",
-  source: { light: SAMPLE_SOURCE, dark: SAMPLE_SOURCE },
-};
 
 const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
@@ -66,13 +51,11 @@ afterEach(() => {
 });
 
 describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, ADR-0193 D28)", () => {
-  it("제품 표(VERIFIED_TOOL_LOGOS)는 닫힌 결정(셋은 화면별 공식 파일, codex는 null)과 정확히 일치한다", () => {
+  it("제품 표(VERIFIED_TOOL_LOGOS)는 닫힌 결정(네 도구 모두 화면별 공식 파일)과 정확히 일치한다", () => {
     expect(Object.keys(VERIFIED_TOOL_LOGOS)).toEqual([...LOCAL_TOOL_IDS]);
-    expect(EXPECTED_TOOL_LOGO_IDS).toEqual(["claude", "grok", "antigravity"]);
-    expect(EXPECTED_TEXT_ONLY_TOOL_IDS).toEqual(["codex"]);
+    expect(EXPECTED_TOOL_LOGO_IDS).toEqual(["claude", "codex", "grok", "antigravity"]);
     expect(toolLogoRegistryDrift(VERIFIED_TOOL_LOGOS)).toEqual({
       missing: [],
-      unexpected: [],
     });
 
     // 공식 파일 경로 · 화면별 매핑 · 원본 바이트(sha256) · 원래 viewBox/크기 고정.
@@ -86,7 +69,19 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     );
     expect(readRepo("clients/web/src/assets/tools/claude-mark-clay.svg")).toContain('viewBox="0 0 94 94"');
 
-    expect(VERIFIED_TOOL_LOGOS.codex).toBeNull();
+    // Codex: 맥 앱 묶음의 두 장. 가로세로만 256으로 줄였다.
+    const codex = VERIFIED_TOOL_LOGOS.codex;
+    expect(codex?.plated).toBe(true);
+    for (const [scheme, file, digest] of [
+      ["light", "codex-light.png", "51ccb56e6dcd8c5fb048c087267206773b24794154d2592440c3909cda0cd2f9"],
+      ["dark", "codex-dark.png", "051c1731e00275c8750fab436141b166c59cce519410681c34dfeca16fda1040"],
+    ] as const) {
+      const path = `clients/web/src/assets/tools/${file}`;
+      expect(codex?.source[scheme].file).toBe(path);
+      const bytes = readFileSync(resolve(ROOT, path));
+      expect(createHash("sha256").update(bytes).digest("hex"), file).toBe(digest);
+      expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], file).toEqual([256, 256]);
+    }
 
     const grok = VERIFIED_TOOL_LOGOS.grok;
     expect(grok).not.toBeNull();
@@ -119,12 +114,11 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     expect(readRepo("clients/web/src/assets/tools/antigravity-light.svg")).toContain('viewBox="0 0 180 180"');
   });
 
-  it("닫힌 표 변조 검출: 세 도구 중 하나라도 빠지거나 codex에 임의 그림이 들어가면 빨강이다", () => {
+  it("닫힌 표 변조 검출: 네 도구 중 하나라도 빠지면 빨강이다", () => {
     for (const id of EXPECTED_TOOL_LOGO_IDS) {
       const dropped: ToolLogoRegistry = { ...VERIFIED_TOOL_LOGOS, [id]: null };
       expect(toolLogoRegistryDrift(dropped), `${id}:null`).toEqual({
         missing: [id],
-        unexpected: [],
       });
       expect(resolveToolLogo(id, dropped)).toBeNull();
 
@@ -134,7 +128,6 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
       };
       expect(toolLogoRegistryDrift(emptyLight), `${id}:empty-light`).toEqual({
         missing: [id],
-        unexpected: [],
       });
 
       const emptyDark: ToolLogoRegistry = {
@@ -143,18 +136,8 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
       };
       expect(toolLogoRegistryDrift(emptyDark), `${id}:empty-dark`).toEqual({
         missing: [id],
-        unexpected: [],
       });
     }
-
-    const withArbitraryCodex: ToolLogoRegistry = {
-      ...VERIFIED_TOOL_LOGOS,
-      codex: SAMPLE_ASSET,
-    };
-    expect(toolLogoRegistryDrift(withArbitraryCodex)).toEqual({
-      missing: [],
-      unexpected: ["codex"],
-    });
   });
 
   it("공식 표식 세 도구는 받은 그대로 <img>(16px object-contain, 색 덮어쓰기 0 · 인라인 SVG 0)로 그리고 화면별 판을 나눈다", () => {
@@ -225,12 +208,23 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     expect(tile?.querySelector("img")?.getAttribute("alt")).toBe("");
   });
 
-  it("codex · 모르는 도구 · 식별자 생략은 글자로 돌아가며 칸 규격이 같다(줄 높이 차 0px)", () => {
+  it("이미 둥근 판을 가진 Codex는 회색 칸을 깔지 않고 같은 크기의 칸을 채운다", () => {
+    const tile = mount(<ToolMarkTile tool="codex" mark="X" />).querySelector('[data-tool-mark="codex"]');
+    expect(tile?.getAttribute("class")).toContain("size-admin-tile");
+    expect(tile?.getAttribute("class")).not.toContain("bg-surface-muted");
+    const imgs = [...(tile?.querySelectorAll("img") ?? [])];
+    expect(imgs.map((img) => img.getAttribute("src"))).toEqual([
+      VERIFIED_TOOL_LOGOS.codex?.light,
+      VERIFIED_TOOL_LOGOS.codex?.dark,
+    ]);
+    for (const img of imgs) expect(img.getAttribute("class")).toContain("size-full");
+  });
+
+  it("모르는 도구 · 식별자 생략은 글자로 돌아가며 칸 규격이 같다(줄 높이 차 0px)", () => {
     const logoClass = mount(<ToolMarkTile tool="claude" mark="C" />)
       .querySelector("[data-tool-mark]")
       ?.getAttribute("class");
     for (const [label, node, expectedText] of [
-      ["codex(글자 칸)", <ToolMarkTile tool="codex" mark="X" />, "X"],
       ["모르는 도구", <ToolMarkTile tool="unknown-tool" mark="U" />, "U"],
       ["식별자 생략", <ToolMarkTile mark="M" />, "M"],
     ] as const) {
@@ -274,15 +268,15 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     expect(readRepo("clients/web/src/features/chat/AiConnectCard.tsx")).toContain("tool={id}");
     expect(readRepo("clients/web/src/features/chat/AiConnectCard.tsx")).toContain('tool="grok"');
 
-    // AiLogo도 코딩 도구 식별자가 오면 같은 공식 표식을, codex · 일반 키는 글자를 그린다.
+    // AiLogo도 코딩 도구 식별자가 오면 같은 공식 표식을, 일반 키는 글자를 그린다.
     {
       const claudeBox = mount(<AiLogo tool="claude" mark="C" />);
       expect(claudeBox.querySelector('[data-tool-mark="claude"]')?.getAttribute("data-tool-mark-kind")).toBe("logo");
       expect(claudeBox.querySelector('img[data-tool-logo="claude"]')).not.toBeNull();
 
       const codexBox = mount(<AiLogo tool="codex" mark="X" />);
-      expect(codexBox.querySelector('[data-tool-mark="codex"]')?.getAttribute("data-tool-mark-kind")).toBe("text");
-      expect(codexBox.textContent).toBe("X");
+      expect(codexBox.querySelector('[data-tool-mark="codex"]')?.getAttribute("data-tool-mark-kind")).toBe("logo");
+      expect(codexBox.textContent).toBe("");
 
       const keyBox = mount(<AiLogo mark="K" />);
       expect(keyBox.querySelector("img")).toBeNull();
@@ -303,6 +297,8 @@ describe("ToolMarkTile · 코딩 도구 공식 표식과 글자 대체 (#7818, A
     expect(notices).toContain("상표는 각 회사의 것이며 이 증보 D28의 자리 · 꼴 조건으로만 쓴다");
     expect(notices).toContain("2026-12-21");
     expect(notices).toContain("claude-mark-clay.svg");
+    expect(notices).toContain("codex-light.png");
+    expect(notices).toContain("codex-dark.png");
     expect(notices).toContain("grok.svg");
     expect(notices).toContain("grok-mono-white.png");
     expect(notices).toContain("antigravity-dark.svg");

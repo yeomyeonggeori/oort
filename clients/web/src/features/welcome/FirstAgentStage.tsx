@@ -34,6 +34,7 @@ import {
   HARNESS_INSTALL_URL,
   HARNESS_LABEL,
 } from "@momo/core/features/onboarding/aiConnect";
+import { defaultAgentHandle } from "@momo/core/features/onboarding/subscriptionRegister";
 import { onboardingDots } from "@momo/core/features/onboarding/guide";
 import {
   LOCAL_AGENT_STAGE_KEYS,
@@ -44,7 +45,8 @@ import {
   resolveLocalAgentStageView,
   type LocalAgentStageView,
 } from "@momo/core/features/onboarding/localAgentStage";
-import { fetchWorkspace } from "@momo/core/features/settings/api";
+import { fetchWorkspace, resolveServerBaseUrl } from "@momo/core/features/settings/api";
+import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import { useSession } from "@/app/session";
 import { titlebarDragProps } from "@/app/sidebarPane";
 import { Button } from "@/design/ui/button";
@@ -68,8 +70,11 @@ import {
   useDirectory,
   workspaceIdentityKey,
 } from "@/features/workspace/useWorkspace";
+import { loadBrowserMirror } from "@/features/workbench/local/localSessions";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { isDesktop, openExternalUrl } from "@/lib/tauri";
+import { desktopPty, detectLocalHarnesses, isDesktop, openExternalUrl } from "@/lib/tauri";
+import { AgentConnectView, type ToolLink } from "./AgentConnectView";
+import { CONNECT_TOOL_NAME } from "./connectToolName";
 import {
   aiConnectReturnHash,
   leaveAiConnectReentry,
@@ -85,6 +90,8 @@ import {
   setFirstAgentResumeHash,
   writeFirstAgentMarker,
 } from "./firstAgentStore";
+import { createConnectRun, enablePersonalAgent, type ConnectRunDeps } from "./harnessLogin/connectRun";
+import { createLoginController } from "./harnessLogin/loginController";
 import {
   HarnessLoginDialog,
   type HarnessLoginFixture,
@@ -108,6 +115,8 @@ import { useWelcomeChannelId, welcomeChannelHash } from "./useWelcomeChannel";
 // - 관리자 전용 API(`hosted-agent-connections` · `provider/link`) 호출 0건.
 // - 뒤 두 도구(`grok` · `antigravity`)는 설치 여부만 확인하고 로그인 명령 · 로그인 단추 0.
 // - 도구를 찾기만 해서는 멤버를 만들지 않고, 별칭 등록을 확인한 뒤에만 1 늘어난다.
+// - 들어온 뒤 온보딩의 틀 안(#8091)에서는 창 대신 `AgentConnectView`가 선다: 고른 도구를 「계속」 한 번으로
+//   차례로 잇고, 로그인은 오른쪽에 떠 있는 진짜 터미널에서 돈다. 질의 · 판정 · 등록 길은 이 파일의 것을 함께 쓴다.
 // - 브라우저 · 막아 둔 서버 · 권한 부족 · 설치 0개 네 경우를 서로 다른 표식으로 가른다.
 
 function captureFixture(pose: FirstAgentCapturePose | null): {
@@ -385,6 +394,59 @@ export function FirstAgentStage({
     [personalKey, queryClient, readinessState, workspaceId]
   );
 
+  // 틀 안의 연결(#8091). 순서는 `connectRun`이 들고, 손(셸 상태 명령 · 로그인 칸 · 별칭 · 다시 읽기)은
+  // 이 장이 이미 쓰던 것을 넘긴다. 순서는 한 번만 만들고 손은 늘 지금 것을 부른다.
+  const memberHandle = session.member.handle;
+  const connectDeps: ConnectRunDeps = {
+    detect: detectLocalHarnesses,
+    createLogin: (harness) =>
+      createLoginController(harness, "browser", {
+        pty: desktopPty,
+        loadMirror: loadBrowserMirror,
+        detect: detectLocalHarnesses,
+      }),
+    isEnabled: async (harness) => {
+      const listed = await port.list();
+      const wire = PERSONAL_HARNESS_WIRE[harness];
+      return listed.state === "ok" && listed.agents.some((agent) => agent.harness === wire && agent.enabled);
+    },
+    enable: async (harness) => {
+      try {
+        return await enablePersonalAgent(port, harness, defaultAgentHandle(harness, memberHandle));
+      } finally {
+        // 멈춘 뒤에 늦게 켜졌어도 목록은 서버의 것을 보인다.
+        void queryClient.invalidateQueries({ queryKey: personalKey });
+        void queryClient.invalidateQueries({ queryKey: rosterQueryKey(workspaceId) });
+      }
+    },
+    settle: () => readinessState.recheckAll(),
+    pinSession: () => {
+      const stamp = sessionStamp();
+      const server = resolveServerBaseUrl();
+      return () => isCurrentSession(stamp) && resolveServerBaseUrl() === server;
+    },
+    onStopped: (reason) => {
+      if (reason === "server-blocked") setServerRefused(true);
+      else setForbiddenRefused(true);
+    },
+  };
+  const connectDepsRef = useRef(connectDeps);
+  connectDepsRef.current = connectDeps;
+  const [connectRun] = useState(() =>
+    createConnectRun({
+      detect: () => connectDepsRef.current.detect(),
+      createLogin: (harness) => connectDepsRef.current.createLogin(harness),
+      isEnabled: (harness) => connectDepsRef.current.isEnabled(harness),
+      enable: (harness) => connectDepsRef.current.enable(harness),
+      settle: (harness) => connectDepsRef.current.settle(harness),
+      pinSession: () => connectDepsRef.current.pinSession(),
+      onStopped: (reason) => connectDepsRef.current.onStopped(reason),
+    })
+  );
+  // 장을 떠나거나 계정 · 공간이 바뀌면 로그인 칸을 끝낸다.
+  useEffect(() => () => connectRun.cancel(), [connectRun, session.member.id, workspaceId]);
+  const [connectHasPrimary, setConnectHasPrimary] = useState(false);
+
   const handleOpenGuide = useCallback(async (url: string) => {
     setGuideOpenFailed(false);
     const opened = await openExternalUrl(url);
@@ -430,12 +492,15 @@ export function FirstAgentStage({
     onContinue();
   }, [closeReentry, onContinue, reentry, serverSeedHandle, welcomeChannelId, workspaceId]);
 
+  // 도구를 잇는 화면은 틀의 단추를 스스로 맡는다(`AgentConnectView`). 나머지 네 경우는 이 장이 맡는다.
+  const connects = framed && (view === "tools" || view === "empty");
+
   // 틀 안이면 틀의 「계속」 · 「지금은 건너뛰기」가 이 장의 손을 부른다(#6816).
   useEffect(() => {
-    if (!framed || flowSlot === null) return;
+    if (!framed || connects || flowSlot === null) return;
     flowSlot.setStepActions({ primary: handleContinue, skip: handleSkip });
     return () => flowSlot.setStepActions(null);
-  }, [flowSlot, framed, handleContinue, handleSkip]);
+  }, [connects, flowSlot, framed, handleContinue, handleSkip]);
 
   // 끝 장의 「연결됨 · @이름」 칩은 남은 걸음이 0개(ready === true)이고 도구 로그인이 유효한
   // 개인 에이전트만 보고하며, 준비가 풀리면 즉시 null을 알려 끝 장에서도 내린다(D24 · #7463 MA9).
@@ -457,7 +522,7 @@ export function FirstAgentStage({
 
   // 걸음 카드가 닫혀 있으면 카드 주 단추는 없다.
   const effectiveCardHasPrimary =
-    activeReadinessData !== null && cardHasPrimaryAction;
+    connectHasPrimary || (activeReadinessData !== null && cardHasPrimaryAction);
   useEffect(() => {
     if (!framed || flowSlot === null) return;
     flowSlot.setPrimaryDeemphasized?.(effectiveCardHasPrimary);
@@ -518,6 +583,141 @@ export function FirstAgentStage({
           : null;
 
   const StageShell = framed ? FlowStageShell : OnboardingFrame;
+
+  const banners = (
+    <>
+      {offline && (
+        <InlineBanner
+          tone="neutral"
+          message={formatMessage(LOCAL_AGENT_STAGE_KEYS.offlineNote)}
+          testId="local-agent-offline"
+        />
+      )}
+
+      {readinessState.signatureRequired === false && (
+        <InlineBanner
+          tone="neutral"
+          message={formatMessage(LOCAL_AGENT_STAGE_KEYS.serverNotAcceptingBanner)}
+          testId="local-agent-server-not-accepting"
+        />
+      )}
+
+      {personal.data?.state === "error" && !offline && (
+        <InlineBanner
+          message={formatMessage(PERSONAL_AGENT_KEYS.loadFailed)}
+          actionLabel={formatMessage(PERSONAL_AGENT_KEYS.retry)}
+          onAction={() => {
+            void personal.refetch();
+          }}
+          testId="local-agent-personal-error"
+        />
+      )}
+    </>
+  );
+
+  const renderReadinessCard = (hands: { onLater?: () => void; onOpenToolLogin: () => void; scene?: boolean }) =>
+    activeReadinessHarness === null || activeReadinessHandle === null || activeReadinessData === null ? null : (
+      <OnboardingReadinessCard
+        harness={activeReadinessHarness}
+        handle={activeReadinessHandle}
+        workspaceId={workspaceId}
+        memberId={session.member.id}
+        offline={offline}
+        readiness={activeReadinessData.readiness}
+        progress={activeReadinessData.progress}
+        signingState={readinessState.signingState}
+        deviceLocal={readinessState.deviceLocal}
+        deviceKeys={readinessState.deviceKeys}
+        localHost={readinessState.localHost}
+        folderWaitStartedAt={folderWaitStartedAt}
+        onHostRegistered={() => setFolderWaitStartedAt(Date.now())}
+        onSettleHost={readinessState.settleHost}
+        onRecheck={readinessState.recheckAll}
+        onLater={hands.onLater}
+        scene={hands.scene}
+        reading={readinessState.reading}
+        canCheckToolProfile={isAdmin}
+        onOpenToolLogin={activeReadinessHarness === "claude" ? hands.onOpenToolLogin : undefined}
+        onPrimaryActionChange={setCardHasPrimaryAction}
+      />
+    );
+
+  const aliasDialog = (
+    <PersonalAgentAliasDialog
+      toolName={aliasFor === null ? "" : (connects ? CONNECT_TOOL_NAME : LOCAL_TOOL_NAME)[aliasFor]}
+      harness={aliasFor}
+      memberHandle={session.member.handle}
+      port={port}
+      offline={offline}
+      onClose={closeAlias}
+      onConnected={() => {
+        if (aliasFor === null) return;
+        handleAliasConnected(aliasFor);
+        // 막혔던 도구의 이름을 정했다. 같은 순서로 이어서 마친다.
+        if (connects) connectRun.retry(aliasFor);
+      }}
+      onServerBlocked={() => {
+        aliasReturnRef.current = null;
+        setServerRefused(true);
+      }}
+      onForbidden={() => {
+        aliasReturnRef.current = null;
+        setForbiddenRefused(true);
+      }}
+    />
+  );
+
+  if (connects) {
+    const reading = personalPending || readinessState.reading || watch.scanning;
+    const linkOf = (id: LocalHarnessId): ToolLink => {
+      if (connectedHandleFor(id) === null) return personal.isFetching ? "settling" : "none";
+      const pill = watch.pill(id);
+      const loggedIn = id === "codex" ? pill !== "checking" && pill !== "install" : pill === "ready";
+      if (loggedIn && readinessForHarness(id).progress.ready) return "ready";
+      return reading ? "settling" : "steps";
+    };
+    const rowOf = (id: LocalHarnessId) => {
+      const handle = connectedHandleFor(id);
+      return localAgentHarnessRow({
+        pill: watch.pill(id),
+        connectedHandle: handle,
+        readiness: handle !== null ? readinessForHarness(id).progress : null,
+        hostReportedLogin: id === "codex",
+      });
+    };
+    return (
+      <>
+        <AgentConnectView
+          run={connectRun}
+          probes={watch.probes}
+          scanFailed={!watch.scanning && watch.probes === null}
+          onRescan={watch.rescanAll}
+          offline={offline}
+          still={capture !== null}
+          linkOf={linkOf}
+          rowStateOf={(id) => rowOf(id).state}
+          remainingOf={(id) => readinessForHarness(id).progress.remainingCount}
+          banners={banners}
+          renderSteps={(id) =>
+            activeReadinessHarness === id
+              ? renderReadinessCard({ scene: true, onOpenToolLogin: () => connectRun.retry("claude") })
+              : null
+          }
+          onFocusTool={setActiveReadinessHarness}
+          onPrimaryAction={setConnectHasPrimary}
+          onChooseAlias={(id) => {
+            aliasReturnRef.current = null;
+            setAliasFor(id);
+          }}
+          onOpenGuide={(url) => void handleOpenGuide(url)}
+          guideOpenFailed={guideOpenFailed}
+          onContinue={handleContinue}
+          onSkip={handleSkip}
+        />
+        {aliasDialog}
+      </>
+    );
+  }
 
   return (
     <StageShell
@@ -635,32 +835,7 @@ export function FirstAgentStage({
                   </div>
                 </div>
 
-                {offline && (
-                  <InlineBanner
-                    tone="neutral"
-                    message={formatMessage(LOCAL_AGENT_STAGE_KEYS.offlineNote)}
-                    testId="local-agent-offline"
-                  />
-                )}
-
-                {readinessState.signatureRequired === false && (
-                  <InlineBanner
-                    tone="neutral"
-                    message={formatMessage(LOCAL_AGENT_STAGE_KEYS.serverNotAcceptingBanner)}
-                    testId="local-agent-server-not-accepting"
-                  />
-                )}
-
-                {personal.data?.state === "error" && !offline && (
-                  <InlineBanner
-                    message={formatMessage(PERSONAL_AGENT_KEYS.loadFailed)}
-                    actionLabel={formatMessage(PERSONAL_AGENT_KEYS.retry)}
-                    onAction={() => {
-                      void personal.refetch();
-                    }}
-                    testId="local-agent-personal-error"
-                  />
-                )}
+                {banners}
 
                 <div className="local-agent-section-head">
                   <h2 className="local-agent-section-title">
@@ -832,33 +1007,11 @@ export function FirstAgentStage({
 
                 {activeReadinessHarness !== null &&
                   activeReadinessHandle !== null &&
-                  activeReadinessData !== null && (
-                    <OnboardingReadinessCard
-                      harness={activeReadinessHarness}
-                      handle={activeReadinessHandle}
-                      workspaceId={workspaceId}
-                      memberId={session.member.id}
-                      offline={offline}
-                      readiness={activeReadinessData.readiness}
-                      progress={activeReadinessData.progress}
-                      signingState={readinessState.signingState}
-                      deviceLocal={readinessState.deviceLocal}
-                      deviceKeys={readinessState.deviceKeys}
-                      localHost={readinessState.localHost}
-                      folderWaitStartedAt={folderWaitStartedAt}
-                      onHostRegistered={() => setFolderWaitStartedAt(Date.now())}
-                      onSettleHost={readinessState.settleHost}
-                      onRecheck={readinessState.recheckAll}
-                      onLater={() => setActiveReadinessHarness(null)}
-                      canCheckToolProfile={isAdmin}
-                      onOpenToolLogin={
-                        activeReadinessHarness === "claude"
-                          ? () => setLoginFor("claude")
-                          : undefined
-                      }
-                      onPrimaryActionChange={setCardHasPrimaryAction}
-                    />
-                  )}
+                  activeReadinessData !== null &&
+                  renderReadinessCard({
+                    onLater: () => setActiveReadinessHarness(null),
+                    onOpenToolLogin: () => setLoginFor("claude"),
+                  })}
 
                 {view === "empty" && (
                   <p className="local-agent-sub" data-testid="local-agent-empty-hint">
@@ -928,24 +1081,7 @@ export function FirstAgentStage({
         fixture={capture?.login ?? null}
       />
 
-      <PersonalAgentAliasDialog
-        harness={aliasFor}
-        memberHandle={session.member.handle}
-        port={port}
-        offline={offline}
-        onClose={closeAlias}
-        onConnected={() => {
-          if (aliasFor !== null) handleAliasConnected(aliasFor);
-        }}
-        onServerBlocked={() => {
-          aliasReturnRef.current = null;
-          setServerRefused(true);
-        }}
-        onForbidden={() => {
-          aliasReturnRef.current = null;
-          setForbiddenRefused(true);
-        }}
-      />
+      {aliasDialog}
     </StageShell>
   );
 }

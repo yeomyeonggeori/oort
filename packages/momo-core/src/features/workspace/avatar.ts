@@ -241,7 +241,7 @@ export function defaultIdentityFace(
 //   hermes  같은 서버의 Hermes. 서버가 `executionPlace: same_server` + `authLocation: hermes`로 말한다(ADR-0228 D1)
 //   claude  Claude Code로 도는 개인 에이전트. 명부 `personalAgent.harness: claude_code`(보는 사람과 무관하게 같다)
 //
-// Codex는 글자 없는 공식 표식이 없어(D28, `toolLogoCatalog`의 닫힌 표) 이니셜 그대로다. 그림 파일과 출처는 각 클라이언트가 든다.
+// Codex의 얼굴은 이니셜 그대로다(D28 2026-12-31 증보는 도구를 가리키는 자리의 로고만 연다). 그림 파일과 출처는 각 클라이언트가 든다.
 // 차례: 사람이 올린 사진(받는 중 포함) → 기본 신원(코메토) → 공식 표시 → 이니셜.
 // =============================================================================
 

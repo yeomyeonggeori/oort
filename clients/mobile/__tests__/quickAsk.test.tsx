@@ -2304,21 +2304,22 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
     expect(doing()).toBe('답하는 중');
   });
 
-  it('1:1 대화: 부른 글 아래 줄과 입력창 레일이 같은 수를 말하고, 시작하면 둘 다 비켜서고 맨 아래 줄이 잇는다', async () => {
+  it('1:1 대화에서 부른 글과 이름 알약이 같은 수를 말하고 입력창 위는 비운다', async () => {
     await askHermes(2);
     await tapAway();
     fireEvent.press(await screen.findByTestId(`sidebar-row-dm:${DM2}`));
     await screen.findByTestId('conversation-pane');
     await pass(1_000);
-    const said = () => [screen.queryByTestId('request-waiting-line')?.props.accessibilityLabel ?? null, screen.getByTestId('composer-working-text')];
+    const said = () => [screen.queryByTestId('request-waiting-line')?.props.accessibilityLabel ?? null, screen.getByTestId('conversation-info-button').props.accessibilityLabel];
+    expect(screen.queryByTestId('composer-rail')).toBeNull();
     expect(said()[0]).toBe('Hermes · 앞에 2건');
-    expect(said()[1]).toHaveTextContent('Hermes · 앞에 2건');
+    expect(said()[1]).toBe('Hermes, 앞에 2건');
     // 글 아래 줄이 이미 말하므로 같은 글의 칩은 되풀이하지 않는다.
     expect(screen.queryByTestId('request-status-chip')).toBeNull();
     wait(1);
     await pass(WAITING_REREAD_MS);
     expect(said()[0]).toBe('Hermes · 앞에 1건');
-    expect(said()[1]).toHaveTextContent('Hermes · 앞에 1건');
+    expect(said()[1]).toBe('Hermes, 앞에 1건');
     // 앱이 뒤에 있으면 읽지 않고, 돌아오면 한 번 읽는다.
     const before = reads();
     await app('background');
@@ -2330,9 +2331,11 @@ describe('우리 서버의 에이전트에게 시키고 기다린다 (ADR-0245 C
 
     await frame('running');
     expect(screen.queryByTestId('request-waiting-line')).toBeNull();
-    // 일하는 동안에는 맨 아래 줄 하나만 말한다(#8126). 레일은 빈 칸도 남기지 않는다.
+    // 일이 시작되면 이름 알약만 말하고 아래는 점 셋만 뛴다. 레일은 빈 칸도 남기지 않는다.
     expect(screen.queryByTestId('composer-working-text')).toBeNull();
     expect(screen.queryByTestId('composer-rail')).toBeNull();
-    expect(screen.getByTestId('talk-doing')).toHaveTextContent('작업 중');
+    expect(said()[1]).toBe('Hermes, 작업 중');
+    expect(screen.queryByTestId('talk-doing')).toBeNull();
+    expect(screen.getByTestId('typing-bubble', {includeHiddenElements: true})).toBeTruthy();
   });
 });

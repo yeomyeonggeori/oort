@@ -8,6 +8,7 @@ import { splitProposals } from "@momo/core/features/projects/work";
 import type { Project } from "@momo/core/features/projects/model";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { Button } from "@/design/ui/button";
 import { ConfirmDialog } from "@/design/ui/confirm-dialog";
 import { lazyScreen } from "@/features/common/lazyScreen";
@@ -111,6 +112,7 @@ function OpenPane({ pane, model, project }: { pane: PaneRow; model: PaneModel; p
       <header ref={header} tabIndex={-1} className="focus-visible:focus-ring admin-head-edge flex flex-wrap items-center gap-2 px-4 py-3">
         <SidebarDrawerToggle />
         <PaneIdentity pane={pane} />
+        <TryOnHeadSlot />
         {pane.here || !model.offline ? <PaneStatus mode="detail" panes={[pane]} /> : null}
         {pane.offline && !model.offline ? (
           <Button size="sm" variant="secondary" className="tap-target" busy={model.busy} onClick={model.refresh}>{format("workItems.panes.reconnect")}</Button>

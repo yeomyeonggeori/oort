@@ -240,6 +240,18 @@ export const catalog: MessageCatalog = {
       "value": "Received"
     }
   ],
+  "chat.agentDm.record": [
+    {
+      "type": 0,
+      "value": "Work log"
+    }
+  ],
+  "chat.agentDm.steps": [
+    {
+      "type": 0,
+      "value": "View progress"
+    }
+  ],
   "chat.aiCard.addKey": [
     {
       "type": 0,

@@ -11,10 +11,58 @@
 .onboarding-flow {
   position: relative;
   display: flex;
-  flex-direction: column;
   block-size: 100%;
   min-block-size: 0;
   overflow: hidden;
+  container: onboarding-flow / inline-size;
+}
+
+/* 점 · 장 · 이동 줄. 오른쪽 자리가 열리면 셋이 함께 비켜선다. */
+.onboarding-flow-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+/* 오른쪽 자리(#8091, 시안 O4a ~ O4d: 창에 붙지 않고 떠 있는 둥근 칸). 안쪽 상자의 폭은 늘 다 열린 폭이라
+ * 자리가 열리고 닫히는 동안 터미널이 줄을 다시 접지 않는다. 왼쪽 여백은 칸의 그림자 자리다. */
+.onboarding-flow-aside {
+  --aside-inline: 52cqi;
+  --aside-shade: var(--spacing-6);
+  position: relative;
+  flex: none;
+  inline-size: 0;
+  margin-inline-start: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    inline-size var(--motion-arrival) var(--motion-ease-arrival),
+    margin-inline-start var(--motion-arrival) var(--motion-ease-arrival),
+    visibility 0s var(--motion-arrival);
+}
+
+.onboarding-flow-aside[data-open] {
+  inline-size: calc(var(--aside-inline) + var(--aside-shade));
+  margin-inline-start: calc(var(--aside-shade) * -1);
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.onboarding-flow-aside > * {
+  position: absolute;
+  inset-block: var(--spacing-2);
+  inset-inline-start: var(--aside-shade);
+  inline-size: calc(var(--aside-inline) - var(--spacing-2));
+  pointer-events: auto;
+}
+
+@container onboarding-flow (inline-size < 900px) {
+  .onboarding-flow-aside {
+    --aside-inline: 50cqi;
+  }
 }
 
 .onboarding-flow-top {
@@ -587,6 +635,387 @@
 
 .onboarding-access-notice[data-tone="error"] {
   color: var(--danger);
+}
+
+/* 내 컴퓨터의 에이전트 연결(#8091, 시안 O4 + 12-30 최종). 카드 하나와 그 아래 한 줄. */
+.connect-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-4);
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-block: var(--spacing-2);
+  text-align: center;
+}
+
+.connect-stage > [data-inline-banner-variant] {
+  inline-size: 100%;
+  max-inline-size: var(--spacing-onboarding-col);
+}
+
+.connect-steps {
+  display: grid;
+  justify-items: center;
+  inline-size: 100%;
+}
+
+.connect-picks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-3);
+}
+
+.connect-pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
+  inline-size: 152px;
+  padding: var(--spacing-4) var(--spacing-3) var(--spacing-3);
+  border-radius: var(--radius-2xl);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+}
+
+.connect-pick > b {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  font-weight: 700;
+}
+
+.connect-pick > small {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  /* 설치 안내 단추와 같은 높이라 두 카드가 나란하다. */
+  min-block-size: var(--spacing-control);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+}
+
+.connect-pick > small[data-tone="ok"] {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.connect-pick > small > svg {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.connect-pick[data-kind="found"] {
+  cursor: pointer;
+}
+
+.connect-pick[data-kind="found"]:has(> input:checked) {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    var(--shadow-sm);
+}
+
+.connect-pick:has(> input:focus-visible) {
+  outline: 2px solid var(--focus-ring-ink, var(--accent));
+  outline-offset: 3px;
+}
+
+/* 깔려 있지 않은 도구는 고르는 카드가 아니다. */
+.connect-pick[data-kind="missing"] {
+  border: 1.5px dashed var(--line-strong);
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.connect-pick[data-kind="missing"] .connect-mark {
+  opacity: 0.6;
+}
+
+.connect-tick {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+  display: grid;
+  place-items: center;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 999px;
+  background-color: var(--ink);
+  color: var(--surface);
+  opacity: 0;
+}
+
+.connect-tick > svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.connect-pick:has(> input:checked) > .connect-tick {
+  opacity: 1;
+}
+
+.connect-tiles {
+  display: flex;
+  justify-content: center;
+  gap: var(--spacing-4);
+  margin-block-end: var(--spacing-2);
+}
+
+.connect-tile {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: var(--radius-xl);
+  background-color: var(--surface-muted);
+}
+
+.connect-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  font-size: var(--text-title);
+  line-height: 1;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.connect-mark > img {
+  inline-size: 36px;
+  block-size: 36px;
+}
+
+/* 그림 안의 둥근 판이 그림의 84%라, 판이 시안의 크기(36)로 서게 키운다. */
+.connect-mark[data-plated] > img {
+  inline-size: 42px;
+  block-size: 42px;
+}
+
+.connect-mark[data-size="small"] {
+  inline-size: 18px;
+  block-size: 18px;
+  font-size: var(--text-label);
+}
+
+.connect-mark[data-size="small"] > img {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.connect-mark[data-size="small"][data-plated] > img {
+  inline-size: 21px;
+  block-size: 21px;
+  margin: -1.5px;
+}
+
+.connect-badge {
+  position: absolute;
+  inset-block-end: -6px;
+  inset-inline-end: -6px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 26px;
+  block-size: 26px;
+  border: 3px solid var(--surface);
+  border-radius: 999px;
+  background-color: var(--ink);
+  color: var(--surface);
+}
+
+.connect-badge > svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.connect-badge[data-tone="good"] {
+  background-color: var(--ok);
+}
+
+.connect-badge[data-tone="ask"] {
+  background-color: var(--warn);
+}
+
+.connect-badge[data-tone="bad"] {
+  background-color: var(--danger);
+}
+
+/* 상태가 바뀌어도 카드의 높이는 같다: 글 두 줄과 단추 한 줄의 자리를 늘 둔다. */
+.connect-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+  inline-size: 100%;
+  max-inline-size: 380px;
+  min-block-size: 226px;
+  padding: var(--spacing-6) var(--spacing-4) var(--spacing-4);
+  border-radius: var(--radius-2xl);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.connect-card-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 700;
+  color: var(--ink);
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.connect-card-detail {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  color: var(--ink-muted);
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-2);
+  margin-block-start: var(--spacing-2);
+}
+
+.connect-actions:empty {
+  display: none;
+}
+
+/* 남은 걸음도 같은 카드의 한 장면이다. */
+.connect-left {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+}
+
+.connect-current {
+  inline-size: 100%;
+}
+
+.connect-step {
+  display: flex;
+  min-inline-size: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.connect-step > :is(div:has(> input), div:has(> label)) {
+  inline-size: 100%;
+  max-inline-size: 280px;
+  margin-block-start: var(--spacing-2);
+}
+
+.connect-step > code {
+  max-inline-size: 100%;
+}
+
+.connect-step > ul {
+  display: grid;
+  gap: var(--spacing-1);
+  margin: var(--spacing-2) 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  color: var(--ink);
+}
+
+/* 카드 아래 한 줄. 비어 있어도 자리를 지킨다. */
+.connect-hand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-block-size: calc(var(--spacing-control) + var(--text-meta--line-height));
+}
+
+.connect-said {
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--ink-muted);
+  word-break: keep-all;
+}
+
+/* 떠 있는 둥근 터미널 칸. 머리 아래 선이 없다. */
+.connect-term {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background-color: var(--term-bg);
+  box-shadow:
+    var(--shadow-sm),
+    0 8px 24px -10px color-mix(in srgb, var(--scrim) 42%, transparent);
+  color: var(--ink);
+}
+
+/* 도구가 묻고 있다. 터미널의 글 위에 겹치지 않게 테두리만 켠다. */
+.connect-term::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+}
+
+.connect-term[data-asking]::after {
+  box-shadow: inset 0 0 0 1.5px var(--signal);
+}
+
+.connect-term-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) var(--spacing-2) var(--spacing-1) var(--spacing-4);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+}
+
+.connect-term-head > b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.connect-term-path {
+  flex: 1;
+  min-inline-size: 0;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+}
+
+/* 머리의 표식과 터미널의 글이 한 줄에 선다. */
+.connect-term :is(.term-pane, .term-frame, .term-footer) {
+  background-color: transparent;
+}
+
+.connect-term .term-frame {
+  padding: var(--spacing-1) var(--spacing-2) var(--spacing-3) var(--spacing-4);
+}
+
+/* 끝났다는 말은 터미널의 마지막 줄과 왼쪽 카드가 한다. */
+.connect-term:has([data-phase="exited"]) .term-footer {
+  display: none;
+}
+
+@container onboarding-flow (inline-size < 900px) {
+  .onboarding-flow:has(.onboarding-flow-aside[data-open]) .onboarding-flow-stage {
+    padding-inline: var(--spacing-4);
+  }
 }
 
 @media (width < 600px) {

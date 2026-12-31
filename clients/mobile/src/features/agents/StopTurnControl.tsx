@@ -186,7 +186,7 @@ export function StopTurnControl({
       <ButtonPair
         secondary={
           <OutlineButton
-            label="그대로 두기"
+            label={wording.keep ?? '그대로 두기'}
             accessibilityLabel={wording.dismissName}
             disabled={busy}
             onPress={() => setArmed(false)}

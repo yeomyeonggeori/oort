@@ -116,6 +116,9 @@ export function createLoginController(
   });
 
   let attempt = 0;
+  /** 지금 시도의 판정을 닫는 손. `recheck`가 쓴다. */
+  let settleCurrent: ((status: HarnessLoginPhase) => void) | null = null;
+  let recheckingAttempt = 0;
   let state: LoginControllerState = {
     harness,
     method: initialMethod,
@@ -150,6 +153,7 @@ export function createLoginController(
       stopTimer();
       set({ status });
     };
+    settleCurrent = settle;
 
     unsubscribe?.();
     unsubscribe = sessions.subscribe(() => {
@@ -216,6 +220,24 @@ export function createLoginController(
       const trimmed = code.trim();
       if (trimmed === "") return;
       sessions.input(state.paneId, TEXT_ENCODER.encode(`${trimmed}\r`));
+    },
+    /**
+     * 브라우저에서 돌아왔다(#8091): 기다리는 중이면 상태 명령을 한 번 더 묻는다. 로그인됨일
+     * 때만 판정하고, 아니면 계속 기다린다. PTY의 종료와 겹쳐도 먼저 닫은 쪽 하나만 남는다.
+     */
+    async recheck(): Promise<void> {
+      const mine = attempt;
+      if (disposed || state.status.phase !== "waiting" || recheckingAttempt === mine) return;
+      recheckingAttempt = mine;
+      try {
+        const verdict = harnessLoginVerdict(harness, await deps.detect());
+        if (disposed || attempt !== mine || state.status.phase !== "waiting") return;
+        if (verdict.phase === "connected") settleCurrent?.(verdict);
+      } catch {
+        // 읽지 못했으면 그대로 기다린다. 종료 때의 판정이 남아 있다.
+      } finally {
+        if (recheckingAttempt === mine) recheckingAttempt = 0;
+      }
     },
     /** 다시 시도 또는 다른 방법(Codex 기기 코드). 앞의 PTY는 끝낸다. */
     retry(method: HarnessLoginMethod = state.method): void {

@@ -78,15 +78,17 @@ export function AiLogo({
       data-tool-mark={tool}
       data-tool-mark-kind={tool ? (logo ? "logo" : "text") : undefined}
       className={cn(
-        "grid shrink-0 place-items-center border border-line font-bold text-ink",
+        "grid shrink-0 place-items-center border font-bold text-ink",
+        logo?.plated ? "border-transparent" : "border-line",
         large
-          ? "ai-logo-lg rounded-lg bg-surface text-body"
+          ? "ai-logo-lg rounded-lg text-body"
           : small
-            ? "ai-logo-sm rounded-md bg-surface-muted text-meta"
-            : "ai-logo rounded-md bg-surface-muted text-meta"
+            ? "ai-logo-sm rounded-md text-meta"
+            : "ai-logo rounded-md text-meta",
+        !logo?.plated && (large ? "bg-surface" : "bg-surface-muted")
       )}
     >
-      {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} /> : mark}
+      {logo && tool ? <ToolMarkGraphic tool={tool} logo={logo} fill={logo.plated} /> : mark}
     </span>
   );
 }

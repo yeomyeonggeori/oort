@@ -9583,6 +9583,10 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   min-inline-size: 0;
 }
 
+.onboarding-readiness-actions:empty {
+  display: none;
+}
+
 .onboarding-readiness-code {
   display: block;
   padding: 8px 10px;

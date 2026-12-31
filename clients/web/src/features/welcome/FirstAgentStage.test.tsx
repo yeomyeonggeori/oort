@@ -1083,8 +1083,15 @@ describe("들어온 뒤 온보딩 틀 안의 장 (#6816)", () => {
     vi.mocked(fetchRoster).mockImplementation(async () => [makeMember("owner")]);
     const fake = fakeSlot();
     const stage = mountStage({ role: "owner", mode: "onboarding", flowSlot: fake.slot });
-    await waitFor(() => fake.actions() !== null, "actions");
+    await waitFor(() => document.querySelector('[data-testid="agent-connect-pick-claude"]') !== null, "tiles");
+    // 이을 것이 켜져 있으면 「계속」은 잇기다(#8091). 모두 끄면 장의 계속 손을 지난다.
+    act(() => {
+      for (const id of ["claude", "codex"]) {
+        document.querySelector<HTMLInputElement>(`[data-testid="agent-connect-pick-${id}"]`)?.click();
+      }
+    });
     act(() => fake.actions()?.primary());
+    expect(personalPort.enable).not.toHaveBeenCalled();
     expect(stage.onContinue).toHaveBeenCalledTimes(1);
     expect(readFirstAgentMarker(WS)).toBe("done");
     expect(takeFirstAgentResumeHash()).not.toBeNull();
