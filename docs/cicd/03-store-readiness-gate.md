@@ -106,9 +106,10 @@
   - UGC 모더레이션과 EULA(#22)
   - 메타데이터·스크린샷·연령 등급(#30)
 - [ ] **S-6 베타 피드백.** TestFlight **internal** 피드백을 전수 트리아지하고, P0/P1 잔여가 0이다.
-- [ ] **S-7 법무.** 아래 문서를 외부 변호사가 1회 검토한다. 이 문서는 법률 자문이 아니다.
-  - 개인정보처리방침·App Privacy·LLM 고지(#34)
-  - 약관
+- [ ] **S-7 법무.** 아래 문서를 **시행 중인 조문과 앱스토어 규정에 한 줄씩 대조한 검토 기록**이 PR 본문에 있고, owner가 확인한다(2026-12-31까지의 「외부 변호사 1회 검토」를 2027-01-01 owner 결정으로 바꿨다). 검토 기록에는 조문 번호와 시행일, 코드의 근거, 보지 못한 것을 적는다. 이 문서와 검토 기록은 법률 자문이 아니다.
+  - [개인정보 처리방침](../../legal/privacy-policy.md)·App Privacy·[AI에 보내는 것 안내](../../legal/agent-disclosure.md)(#34)
+  - [이용약관](../../legal/terms-of-service.md)
+  - 문서에 적은 것이 제출 빌드와 서버에서 실제로 되는지(문서의 빈칸 0)
   - NOTICE 귀속(#35)
   - 암호화 수출 신고 판단(MMKV AES 포함·미사용 → `ITSAppUsesNonExemptEncryption=false`, [iOS TestFlight 런북](../runbooks/ios-testflight.md) §8)
 - [ ] **S-8 Enterprise Trust.** 위협 모델, SBOM·라이선스 스캔, 시크릿 스캔, VDP·펜테스트 계획, 보안 백서 초안(MOMO-140)을 갖춘다. ADR-0187 §3이 외부·엔터프라이즈 출시로 연기를 제안했다. 성재가 확인하기 전까지 이 항목은 유지한다.
