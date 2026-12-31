@@ -53,6 +53,8 @@
 //! backlog is summarised, not skipped. A row that does not resolve stops the summaries: the next
 //! row, the team key and a personal subscription never stand in for it.
 
+mod consent;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -671,6 +673,7 @@ struct Pass {
     leased: bool,
     /// The model answered and said nothing ([`CallError::Silent`]).
     silent: bool,
+    saved: HashMap<Uuid, consent::Saved>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1090,6 +1093,7 @@ impl AgentWorker {
             reset_floor: cursor.reset_floor_seq,
             leased: false,
             silent: false,
+            saved: HashMap::new(),
         };
         let mut job_stats = SweepStats::default();
         for digest in due {
@@ -1416,6 +1420,7 @@ impl AgentWorker {
             reset_floor: cursor.reset_floor_seq,
             leased: false,
             silent: false,
+            saved: HashMap::new(),
         };
         let mut recheck = Duration::from_secs(600);
         let failures_before = stats.failures;
@@ -1565,6 +1570,7 @@ impl AgentWorker {
                 .await
             {
                 JobOutcome::Applied => stats.windows += 1,
+                JobOutcome::Empty if pass.cursor > after => continue,
                 JobOutcome::Empty => break,
                 JobOutcome::Failed => return PassEnd::Backoff,
                 _ => return PassEnd::Stop,
@@ -1647,7 +1653,7 @@ impl AgentWorker {
                 .await
             {
                 JobOutcome::Applied => stats.threads += 1,
-                JobOutcome::Empty => {}
+                JobOutcome::Empty | JobOutcome::Unrebuildable => {}
                 JobOutcome::Failed => return PassEnd::Backoff,
                 _ => return PassEnd::Stop,
             }
@@ -1721,7 +1727,7 @@ impl AgentWorker {
                 .await
             {
                 JobOutcome::Applied => stats.rollups += 1,
-                JobOutcome::Empty => {}
+                JobOutcome::Empty | JobOutcome::Unrebuildable => {}
                 JobOutcome::Failed => return PassEnd::Backoff,
                 _ => return PassEnd::Stop,
             }
@@ -1758,7 +1764,7 @@ impl AgentWorker {
                     .iter()
                     .any(|r| r.thread_root_id.is_none() && !r.stale && r.to_seq == d.max_seq)
             });
-            if !all_days_rolled {
+            if !all_days_rolled && !self.consent_on(ws).await.unwrap_or(false) {
                 continue;
             }
             match self
@@ -1774,7 +1780,7 @@ impl AgentWorker {
                 .await
             {
                 JobOutcome::Applied => stats.rollups += 1,
-                JobOutcome::Empty => {}
+                JobOutcome::Empty | JobOutcome::Unrebuildable => {}
                 JobOutcome::Failed => return PassEnd::Backoff,
                 _ => return PassEnd::Stop,
             }
@@ -1814,7 +1820,37 @@ impl AgentWorker {
             // #8092: the token first, and then the messages: what is edited or deleted while the login's company is waited for
             // does not go to the model as it was. What is wrong with the model is told below, where it would be asked.
             let ready = self.model_to_ask(ws).await;
-            let loaded = match self.load(ws, ch, &source, pass.reset_floor).await {
+            let target = match self.consent_on(ws).await {
+                Ok(false) => None,
+                Ok(true) => {
+                    let transport = match &ready {
+                        Ok((transport, _)) => transport,
+                        Err(CallError::NotConfigured { reason, detail }) => {
+                            stats.not_configured = Some(reason);
+                            self.record_unconfigured(ws, reason, detail).await;
+                            return JobOutcome::NotConfigured;
+                        }
+                        Err(_) => {
+                            stats.failures += 1;
+                            return JobOutcome::Failed;
+                        }
+                    };
+                    let origins =
+                        std::env::var("MOMO_AI_CONSENT_LOCAL_ORIGINS").unwrap_or_default();
+                    let Some(target) = consent::recipient(&transport.endpoint.base_url, &origins)
+                    else {
+                        stats.failures += 1;
+                        return JobOutcome::Failed;
+                    };
+                    Some(target)
+                }
+                Err(error) => {
+                    tracing::warn!(channel_id = %ch, %error, "요약 전에 공간 단계를 확인하지 못했어요");
+                    stats.failures += 1;
+                    return JobOutcome::Failed;
+                }
+            };
+            let loaded = match self.load(pass, &source, target.as_ref(), stats).await {
                 Ok(Some(loaded)) => loaded,
                 Ok(None) => return JobOutcome::Empty,
                 Err(error) => {
@@ -1827,6 +1863,19 @@ impl AgentWorker {
                     return JobOutcome::Failed;
                 }
             };
+            if loaded.evidence.is_empty() {
+                if let Some(to) = loaded.cursor_to {
+                    if self.renew_lease(pass, to).await == LeaseState::Held {
+                        stats.lease_held += 1;
+                        return JobOutcome::LeaseHeld;
+                    }
+                }
+                return if matches!(loaded.material, Material::Digests(_)) {
+                    JobOutcome::Unrebuildable
+                } else {
+                    JobOutcome::Empty
+                };
+            }
             // #3168: a window over messages also asks for item candidates in the same call.
             let extracting = cfg.extract_items
                 && loaded.level == "window"
@@ -1881,6 +1930,17 @@ impl AgentWorker {
                 }
             }
 
+            match self.still_allowed(pass, target.as_ref(), &loaded).await {
+                Ok(true) => {}
+                changed => {
+                    self.settle_tokens(ws, -estimate).await;
+                    if matches!(changed, Ok(false)) && attempt < cfg.apply_retries {
+                        continue;
+                    }
+                    stats.failures += 1;
+                    return JobOutcome::Failed;
+                }
+            }
             stats.llm_calls += 1;
             let reply = match self.call_model(ready, prompt, max_output).await {
                 Ok(reply) => reply,
@@ -1982,12 +2042,21 @@ impl AgentWorker {
                         // watermark past it, or neither.
                         mem::advance_cursor(conn, ch, to, token, lease_secs).await?;
                     }
-                    Ok(tally)
+                    Ok((tally, digest_id, body))
                 })
             })
             .await;
             match applied {
-                Ok(tally) => {
+                Ok((tally, digest_id, body)) => {
+                    if target.is_some() && thread_root.is_none() && level != "week" {
+                        pass.saved.insert(
+                            digest_id,
+                            consent::Saved {
+                                body,
+                                evidence: loaded.evidence,
+                            },
+                        );
+                    }
                     if let JobPolicy::EventRegen { digest_id } = policy {
                         self.summary.note_regen_throttled(
                             digest_id,
@@ -2073,59 +2142,67 @@ impl AgentWorker {
         JobOutcome::Failed
     }
 
-    /// Read the content of `source` (tenant tx, `momo_worker`), plus PG's clock right after.
-    ///
-    /// #3172 (ADR-0196 D9/D10, forget): a regeneration (`Range`) or a thread window never feeds a message a
-    /// forgotten item rested on back into the model — the message stays in the channel, but the summary and
-    /// the items extracted from it must not bring the forgotten fact back. The ids come from
-    /// `mem_suppressed_messages` (a memory tx; the message read itself is a plain tenant tx). A range that
-    /// is left with nothing becomes `None`, which the caller treats like any range without live sources
-    /// (the stale digest is dropped).
+    /// 글을 거른 뒤 같은 목록에서 요약과 항목의 근거를 만들어요. 진행 위치는 거르기 전 창의 끝이에요.
     async fn load(
         &self,
-        ws: Uuid,
-        ch: Uuid,
+        pass: &mut Pass,
         source: &Source,
-        reset_floor: i64,
+        target: Option<&momo_settings::AiRecipient>,
+        stats: &mut SweepStats,
     ) -> Result<Option<Loaded>, DbError> {
-        let loaded = self.load_raw(ws, ch, source, reset_floor).await?;
-        let Some(mut loaded) = loaded else {
-            return Ok(None);
-        };
-        if !matches!(
-            source,
-            Source::Range { .. } | Source::ThreadWindow { .. } | Source::Rollup { .. }
-        ) {
+        let (ws, ch) = (pass.ws, pass.ch);
+        let mut source = source.clone();
+        loop {
+            let Some(mut loaded) = self
+                .load_raw(ws, ch, &source, pass.reset_floor, target.is_some())
+                .await?
+            else {
+                return Ok(None);
+            };
+            let Material::Messages(messages) = &mut loaded.material else {
+                if let Some(target) = target {
+                    self.prepare_rollup(pass, target, &mut loaded, stats)
+                        .await?;
+                }
+                return Ok(Some(loaded));
+            };
+            // 잊어 달라고 한 글은 스레드나 재생성에서도 다시 싣지 않아요.
+            if !matches!(source, Source::ChannelWindow { .. }) {
+                let ids: Vec<_> = messages.iter().map(|m| m.id).collect();
+                let suppressed: HashSet<_> = mem::with_memory_tx(&self.pool, ws, move |conn| {
+                    Box::pin(async move {
+                        momo_agent::memory_cons::suppressed_messages(conn, ch, &ids).await
+                    })
+                })
+                .await?
+                .into_iter()
+                .collect();
+                messages.retain(|m| !suppressed.contains(&m.id));
+            }
+            if let Some(target) = target {
+                let allowed = self.allowed_ids(pass, target, loaded.evidence).await?;
+                messages.retain(|m| allowed.contains(&m.id));
+            }
+            if loaded.thread_root.is_some()
+                && messages.iter().all(|m| Some(m.id) == loaded.thread_root)
+            {
+                if let Source::ThreadWindow {
+                    after_seq, head, ..
+                } = &mut source
+                {
+                    if target.is_some() && loaded.to_seq > *after_seq && loaded.to_seq < *head {
+                        *after_seq = loaded.to_seq;
+                        continue;
+                    }
+                }
+                return Ok(None);
+            }
+            if messages.is_empty() && loaded.cursor_to.is_none() {
+                return Ok(None);
+            }
+            loaded.evidence = messages.iter().map(SourceMessage::evidence).collect();
             return Ok(Some(loaded));
         }
-        let Material::Messages(messages) = &loaded.material else {
-            return Ok(Some(loaded));
-        };
-        let ids: Vec<Uuid> = messages.iter().map(|m| m.id).collect();
-        let suppressed: HashSet<Uuid> = mem::with_memory_tx(&self.pool, ws, move |conn| {
-            Box::pin(
-                async move { momo_agent::memory_cons::suppressed_messages(conn, ch, &ids).await },
-            )
-        })
-        .await?
-        .into_iter()
-        .collect();
-        if suppressed.is_empty() {
-            return Ok(Some(loaded));
-        }
-        let Material::Messages(messages) = loaded.material else {
-            unreachable!("checked above");
-        };
-        let kept: Vec<SourceMessage> = messages
-            .into_iter()
-            .filter(|m| !suppressed.contains(&m.id))
-            .collect();
-        if kept.is_empty() || kept.iter().all(|m| Some(m.id) == loaded.thread_root) {
-            return Ok(None);
-        }
-        loaded.evidence = kept.iter().map(SourceMessage::evidence).collect();
-        loaded.material = Material::Messages(kept);
-        Ok(Some(loaded))
     }
 
     async fn load_raw(
@@ -2134,6 +2211,7 @@ impl AgentWorker {
         ch: Uuid,
         source: &Source,
         reset_floor: i64,
+        consent_on: bool,
     ) -> Result<Option<Loaded>, DbError> {
         let cfg = self.config.memory.clone();
         let offset = self.config.utc_offset_minutes;
@@ -2271,21 +2349,18 @@ impl AgentWorker {
                 let (evidence, read_at) = self
                     .read_tx(ws, move |conn| {
                         Box::pin(async move {
-                            let evidence = mem::read_evidence_refs(
-                                conn,
-                                ws,
-                                ch,
-                                from_seq,
-                                to_seq,
-                                reset_floor,
-                            )
-                            .await?;
+                            let evidence = if consent_on {
+                                Vec::new()
+                            } else {
+                                mem::read_evidence_refs(conn, ws, ch, from_seq, to_seq, reset_floor)
+                                    .await?
+                            };
                             let read_at = mem::read_clock(conn).await?;
                             Ok((evidence, read_at))
                         })
                     })
                     .await?;
-                if evidence.is_empty() {
+                if !consent_on && evidence.is_empty() {
                     return Ok(None);
                 }
                 let inputs = mem::with_memory_tx(&self.pool, ws, move |conn| {
@@ -2295,6 +2370,18 @@ impl AgentWorker {
                 })
                 .await?;
                 if inputs.is_empty() {
+                    // 새 요약에 쓸 창이 전부 비었다면 원문으로 우회하지 않아요.
+                    if consent_on
+                        && !self
+                            .digest_index_tx(ws, ch, level, from_seq)
+                            .await?
+                            .iter()
+                            .any(|row| {
+                                row.stale && row.thread_root_id.is_none() && row.to_seq == to_seq
+                            })
+                    {
+                        return Ok(None);
+                    }
                     // H-3 (#3172): the window digests under this rollup are gone — retention prunes them 90 days
                     // after a rollup covers them (D10 / plan §6.3), and an edit or delete can then make the rollup
                     // stale. The originals are still in `message`, so rebuild the rollup from them instead of
