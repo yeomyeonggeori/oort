@@ -25,7 +25,7 @@ describe("팀 키 만료 안내", () => {
     const off = { ...hop, position: 2, enabled: false };
     expect(keyExpiryTitle(key, { entries: [off] }, now, seoul)).toBeNull();
     expect(keyExpiryTitle(key, { entries: [hop] }, now, seoul)).toBe("OpenRouter 키가 3일 뒤 끝나요");
-    expect(keyExpiryTitle(soon, { entries: [hop, off] }, now, seoul)).toBe("팀 AI 키 2개가 곧 끝나요");
+    expect(keyExpiryTitle(soon, { entries: [hop, off] }, now, seoul)).toBe("팀 API 키 2개가 곧 끝나요");
   });
 
   it("같은 시각이 서울 달력으로 7일 뒤, LA 달력으로 8일 뒤다", () => {
@@ -44,14 +44,14 @@ describe("팀 키 만료 안내", () => {
   it("여러 키 중 이미 끝난 키는 곧 끝나는 키와 구분한다", () => {
     const expired = { ...key, keyExpiresAtMs: now };
     const past = { ...hop, keyExpiresAtMs: now - 1 };
-    expect(keyExpiryTitle(expired, { entries: [past] }, now, seoul)).toBe("팀 AI 키 2개가 끝났어요");
-    expect(keyExpiryTitle(expired, { entries: [hop] }, now, seoul)).toBe("팀 AI 키 1개가 끝났고 1개가 곧 끝나요");
+    expect(keyExpiryTitle(expired, { entries: [past] }, now, seoul)).toBe("팀 API 키 2개가 끝났어요");
+    expect(keyExpiryTitle(expired, { entries: [hop] }, now, seoul)).toBe("팀 API 키 1개가 끝났고 1개가 곧 끝나요");
   });
 
   it("날짜를 모르면 세지 않고 임의 주소와 이름도 옮기지 않는다", () => {
     expect(keyExpiryTitle(key, { entries: [{ ...hop, keyExpiresAtMs: null }] }, now, seoul)).toBeNull();
     expect(keyExpiryTitle({ ...key, keyExpiresAtMs: 1e20 }, undefined, now, seoul)).toBeNull();
     const other = { ...soon, baseUrl: "https://example.org", endpointLabel: "private", bearerLast4: "abcd" };
-    expect(keyExpiryTitle(other, {}, now, seoul)).toBe("팀 AI 키가 3일 뒤 끝나요");
+    expect(keyExpiryTitle(other, {}, now, seoul)).toBe("팀 API 키가 3일 뒤 끝나요");
   });
 });

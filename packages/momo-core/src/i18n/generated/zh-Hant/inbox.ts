@@ -87,7 +87,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 個團隊 AI 金鑰即將到期"
+      "value": " 個團隊 API 金鑰即將到期"
     }
   ],
   "inbox.keyExpiry.manyExpired": [
@@ -98,13 +98,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 個團隊 AI 金鑰已到期"
+      "value": " 個團隊 API 金鑰已到期"
     }
   ],
   "inbox.keyExpiry.mixed": [
     {
       "type": 0,
-      "value": "團隊 AI 金鑰中有 "
+      "value": "團隊 API 金鑰中有 "
     },
     {
       "type": 2,
@@ -147,7 +147,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.team": [
     {
       "type": 0,
-      "value": "團隊 AI"
+      "value": "團隊 API"
     }
   ],
   "inbox.keyExpiry.today": [

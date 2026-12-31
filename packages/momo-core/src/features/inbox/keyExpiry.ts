@@ -6,21 +6,27 @@ import { isOperatorDenied } from "../settings/model";
 
 // 팀 키 화면과 같은 캐시다. 공간 역할과 무관하게 설치 운영자 GET의 답으로만 판단한다.
 // 403은 배지·목록이 다시 붙거나 앱으로 돌아와도 재시도하지 않는다.
-function expiryRead(allowed: boolean) {
+interface ReadCache {
+  getQueryState(queryKey: readonly unknown[]): { error: unknown } | undefined;
+}
+
+function expiryRead(cache: ReadCache, queryKey: readonly unknown[], allowed: boolean) {
   return {
-    enabled: (query: { state: { error: unknown } }) => allowed && !isOperatorDenied(query.state.error),
+    enabled: allowed && !isOperatorDenied(cache.getQueryState(queryKey)?.error),
     retry: false,
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: "always",
   } as const;
 }
 
-export function expiryLinkQuery(human: boolean) {
-  return { queryKey: TEAM_AI_QUERY_KEYS.providerLink, queryFn: fetchProviderLink, ...expiryRead(human) };
+export function expiryLinkQuery(cache: ReadCache, human: boolean) {
+  const queryKey = TEAM_AI_QUERY_KEYS.providerLink;
+  return { queryKey, queryFn: fetchProviderLink, ...expiryRead(cache, queryKey, human) };
 }
 
-export function expiryChainQuery(operator: boolean) {
-  return { queryKey: TEAM_AI_QUERY_KEYS.providerLinkChain, queryFn: fetchProviderChain, ...expiryRead(operator) };
+export function expiryChainQuery(cache: ReadCache, operator: boolean) {
+  const queryKey = TEAM_AI_QUERY_KEYS.providerLinkChain;
+  return { queryKey, queryFn: fetchProviderChain, ...expiryRead(cache, queryKey, operator) };
 }
 
 /** 기본 키는 교체 직후에도 link가 정본이다. chain의 0번에 옛 날짜가 남아도 되살리지 않는다. */

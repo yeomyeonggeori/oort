@@ -449,7 +449,7 @@ describe("설치 팀 키 만료 안내", () => {
     server.expires = Date.now() + 86_400_000;
     await mount();
     await until(() => !!card() && count() === "1");
-    expect(card()?.textContent).toBe("팀 AI 키 2개가 곧 끝나요키 바꾸기");
+    expect(card()?.textContent).toBe("팀 API 키 2개가 곧 끝나요키 바꾸기");
     expect(card()?.querySelectorAll("button")).toHaveLength(1);
     expect(at("inbox-tab-task")?.textContent).toContain("1");
     await press("inbox-tab-task");

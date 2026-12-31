@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { expiryChainQuery, expiryLinkQuery, keyExpiryTitle } from "@momo/core/features/inbox/keyExpiry";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { useMemo, useSyncExternalStore } from "react";
@@ -14,6 +14,7 @@ import { runProgressSnapshot, subscribeRunProgress } from "@/features/agents/age
 import type { PaneAttentionEntry } from "@/features/workbench/local/paneAttention";
 import { useLocalPaneAttention } from "@/features/workbench/local/paneAttentionFeed";
 import { isDesktop } from "@/lib/tauri";
+import { useGuardedCachedQuery } from "@/lib/useGuardedCachedQuery";
 import { approvalRowControl, awaitedApprovalId } from "./approvalsPanel";
 import { unreadAgentArrivalIds } from "@momo/core/features/hostedAgents/inviteNotices";
 import { useAgentArrivals } from "@/features/hostedAgents/useInviteNotices";
@@ -162,8 +163,9 @@ export function useNeedsMe(): NeedsMe {
   const kind = session.member.kind === "human" ? viewer?.kind : session.member.kind;
   const { context, formatMessage, formatDate } = useLocaleService();
   const human = session.member.kind === "human";
-  const link = useQuery(expiryLinkQuery(human));
-  const chain = useQuery(expiryChainQuery(human && link.isSuccess));
+  const cache = useQueryClient();
+  const link = useGuardedCachedQuery(expiryLinkQuery(cache, human));
+  const chain = useGuardedCachedQuery(expiryChainQuery(cache, human && link.isSuccess));
   const nowMs = useSignalClock(signals.length > 0 || chain.isSuccess);
   const expiry = useMemo(() => human && link.isSuccess && chain.isSuccess
     ? keyExpiryTitle(link.data, chain.data, Math.max(nowMs, Date.now()), { context, formatMessage, formatDate })

@@ -82,7 +82,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.many": [
     {
       "type": 0,
-      "value": "チームの AI キー"
+      "value": "チームAPIキー"
     },
     {
       "type": 2,
@@ -97,7 +97,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.manyExpired": [
     {
       "type": 0,
-      "value": "チームの AI キー"
+      "value": "チームAPIキー"
     },
     {
       "type": 2,
@@ -112,7 +112,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.mixed": [
     {
       "type": 0,
-      "value": "チームの AI キーは"
+      "value": "チームAPIキーは"
     },
     {
       "type": 2,
@@ -155,7 +155,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.team": [
     {
       "type": 0,
-      "value": "チーム AI"
+      "value": "チームAPI"
     }
   ],
   "inbox.keyExpiry.today": [

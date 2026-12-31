@@ -91,7 +91,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " clés IA de l’équipe expirent bientôt"
+      "value": " clés API de l’équipe expirent bientôt"
     }
   ],
   "inbox.keyExpiry.manyExpired": [
@@ -102,13 +102,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " clés IA de l’équipe ont expiré"
+      "value": " clés API de l’équipe ont expiré"
     }
   ],
   "inbox.keyExpiry.mixed": [
     {
       "type": 0,
-      "value": "Clés IA de l’équipe : "
+      "value": "Clés API de l’équipe : "
     },
     {
       "type": 6,
@@ -201,7 +201,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.team": [
     {
       "type": 0,
-      "value": "l’IA de l’équipe"
+      "value": "l’équipe"
     }
   ],
   "inbox.keyExpiry.today": [

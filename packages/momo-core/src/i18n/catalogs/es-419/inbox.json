@@ -59,11 +59,11 @@
   "inbox.approval.receiptCancelled": "Esta solicitud ya estaba cancelada.",
   "inbox.approval.alreadyApproved": "Esta solicitud ya estaba registrada como aprobada.",
   "inbox.approval.alreadyRejected": "Esta solicitud ya estaba registrada como rechazada.",
-  "inbox.keyExpiry.team": "IA del equipo",
+  "inbox.keyExpiry.team": "API del equipo",
   "inbox.keyExpiry.soon": "La clave de {company} vence en {days, plural, one {# día} other {# días}}",
   "inbox.keyExpiry.today": "La clave de {company} vence hoy",
   "inbox.keyExpiry.expired": "La clave de {company} venció",
-  "inbox.keyExpiry.many": "{count, number} claves de IA del equipo vencen pronto",
-  "inbox.keyExpiry.manyExpired": "Vencieron {count, number} claves de IA del equipo",
-  "inbox.keyExpiry.mixed": "Claves de IA del equipo: {expired, plural, one {# vencida} other {# vencidas}}, {soon, number} por vencer"
+  "inbox.keyExpiry.many": "{count, number} claves de API del equipo vencen pronto",
+  "inbox.keyExpiry.manyExpired": "Vencieron {count, number} claves de API del equipo",
+  "inbox.keyExpiry.mixed": "Claves de API del equipo: {expired, plural, one {# vencida} other {# vencidas}}, {soon, number} por vencer"
 }

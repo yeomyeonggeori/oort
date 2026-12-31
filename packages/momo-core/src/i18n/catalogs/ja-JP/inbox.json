@@ -59,11 +59,11 @@
   "inbox.approval.receiptCancelled": "このリクエストは取り消されていました。",
   "inbox.approval.alreadyApproved": "すでに承認として記録されていました。",
   "inbox.approval.alreadyRejected": "すでに拒否として記録されていました。",
-  "inbox.keyExpiry.team": "チーム AI",
+  "inbox.keyExpiry.team": "チームAPI",
   "inbox.keyExpiry.soon": "{company} キーはあと{days, number}日で期限が切れます",
   "inbox.keyExpiry.today": "{company} キーは今日で期限が切れます",
   "inbox.keyExpiry.expired": "{company} キーの期限が切れました",
-  "inbox.keyExpiry.many": "チームの AI キー{count, number}件がまもなく期限切れになります",
-  "inbox.keyExpiry.manyExpired": "チームの AI キー{count, number}件が期限切れです",
-  "inbox.keyExpiry.mixed": "チームの AI キーは{expired, number}件が期限切れ、{soon, number}件がまもなく期限切れです"
+  "inbox.keyExpiry.many": "チームAPIキー{count, number}件がまもなく期限切れになります",
+  "inbox.keyExpiry.manyExpired": "チームAPIキー{count, number}件が期限切れです",
+  "inbox.keyExpiry.mixed": "チームAPIキーは{expired, number}件が期限切れ、{soon, number}件がまもなく期限切れです"
 }

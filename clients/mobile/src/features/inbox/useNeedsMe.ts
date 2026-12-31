@@ -1,4 +1,4 @@
-import {useQuery} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import {expiryChainQuery, expiryLinkQuery, keyExpiryTitle} from '@momo/core/features/inbox/keyExpiry';
 import {decidableApprovalIds} from '@momo/core/features/approvals/canDecide';
 import {unreadAgentArrivalIds} from '@momo/core/features/hostedAgents/inviteNotices';
@@ -13,6 +13,7 @@ import {useMemo} from 'react';
 
 import {useLocaleService} from '../../i18n/useLocaleService';
 import {MINUTE_MS, useNow} from '../../lib/useNow';
+import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
 import {useSession} from '../../session/useSession';
 import {useAgentArrivals} from '../hostedAgents/useInviteNotices';
 import {useOpenReports} from '../moderation/useOpenReports';
@@ -128,8 +129,9 @@ export function usePhoneNeedsMe(): PhoneNeedsMe {
   const {workspaceId, member} = useSession();
   const locale = useLocaleService();
   const human = member.kind === 'human';
-  const link = useQuery(expiryLinkQuery(human));
-  const chain = useQuery(expiryChainQuery(human && link.isSuccess));
+  const cache = useQueryClient();
+  const link = useGuardedCachedQuery(expiryLinkQuery(cache, human));
+  const chain = useGuardedCachedQuery(expiryChainQuery(cache, human && link.isSuccess));
   const {signalIds, noticeIds, tick} = useWaitingIds(chain.isSuccess);
   const expiry = useMemo(() => human && link.isSuccess && chain.isSuccess
     ? keyExpiryTitle(link.data, chain.data, Math.max(tick, Date.now()), locale)

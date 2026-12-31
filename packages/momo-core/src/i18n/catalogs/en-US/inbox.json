@@ -223,11 +223,11 @@
   "inbox.renotify.metaLine": "{name} notified you once more · {time}",
   "inbox.renotify.previewFallback": "Open the message where you were mentioned",
   "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}",
-  "inbox.keyExpiry.team": "Team AI",
+  "inbox.keyExpiry.team": "Team API",
   "inbox.keyExpiry.soon": "{company} key expires in {days, plural, one {# day} other {# days}}",
   "inbox.keyExpiry.today": "{company} key expires today",
   "inbox.keyExpiry.expired": "{company} key has expired",
-  "inbox.keyExpiry.many": "{count, number} team AI keys expire soon",
-  "inbox.keyExpiry.manyExpired": "{count, number} team AI keys have expired",
-  "inbox.keyExpiry.mixed": "Team AI keys: {expired, number} expired, {soon, number} expiring soon"
+  "inbox.keyExpiry.many": "{count, number} team API keys expire soon",
+  "inbox.keyExpiry.manyExpired": "{count, number} team API keys have expired",
+  "inbox.keyExpiry.mixed": "Team API keys: {expired, number} expired, {soon, number} expiring soon"
 }

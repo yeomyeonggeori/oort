@@ -647,7 +647,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.many": [
     {
       "type": 0,
-      "value": "팀 AI 키 "
+      "value": "팀 API 키 "
     },
     {
       "type": 2,
@@ -662,7 +662,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.manyExpired": [
     {
       "type": 0,
-      "value": "팀 AI 키 "
+      "value": "팀 API 키 "
     },
     {
       "type": 2,
@@ -677,7 +677,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.mixed": [
     {
       "type": 0,
-      "value": "팀 AI 키 "
+      "value": "팀 API 키 "
     },
     {
       "type": 2,
@@ -720,7 +720,7 @@ export const catalog: MessageCatalog = {
   "inbox.keyExpiry.team": [
     {
       "type": 0,
-      "value": "팀 AI"
+      "value": "팀 API"
     }
   ],
   "inbox.keyExpiry.today": [

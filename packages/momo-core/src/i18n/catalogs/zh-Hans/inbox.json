@@ -59,11 +59,11 @@
   "inbox.approval.receiptCancelled": "此请求已被取消。",
   "inbox.approval.alreadyApproved": "此请求已记录为批准。",
   "inbox.approval.alreadyRejected": "此请求已记录为拒绝。",
-  "inbox.keyExpiry.team": "团队 AI",
+  "inbox.keyExpiry.team": "团队 API",
   "inbox.keyExpiry.soon": "{company} 密钥将在 {days, number} 天后到期",
   "inbox.keyExpiry.today": "{company} 密钥今天到期",
   "inbox.keyExpiry.expired": "{company} 密钥已到期",
-  "inbox.keyExpiry.many": "{count, number} 个团队 AI 密钥即将到期",
-  "inbox.keyExpiry.manyExpired": "{count, number} 个团队 AI 密钥已到期",
-  "inbox.keyExpiry.mixed": "团队 AI 密钥中有 {expired, number} 个已到期，{soon, number} 个即将到期"
+  "inbox.keyExpiry.many": "{count, number} 个团队 API 密钥即将到期",
+  "inbox.keyExpiry.manyExpired": "{count, number} 个团队 API 密钥已到期",
+  "inbox.keyExpiry.mixed": "团队 API 密钥中有 {expired, number} 个已到期，{soon, number} 个即将到期"
 }

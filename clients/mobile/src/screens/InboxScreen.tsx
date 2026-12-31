@@ -1406,7 +1406,7 @@ export default function InboxScreen({
   const expiryCard = expiry ? (
     <FeedListRow
       testID="inbox-key-expiry"
-      lead={{kind: 'tile', icon: 'work', tone: 'neutral'}}
+      lead={{kind: 'tile', icon: 'key', tone: 'neutral'}}
       strong
       title={expiry}
       titleLines={0}

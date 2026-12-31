@@ -223,11 +223,11 @@
   "inbox.renotify.metaLine": "{name} 님이 한 번 더 알렸어요 · {time}",
   "inbox.renotify.previewFallback": "나를 멘션한 글로 이동해요",
   "inbox.renotify.rowAriaLabel": "{section}, {actor}, {source}, {time}, {preview}, {meta}",
-  "inbox.keyExpiry.team": "팀 AI",
+  "inbox.keyExpiry.team": "팀 API",
   "inbox.keyExpiry.soon": "{company} 키가 {days, number}일 뒤 끝나요",
   "inbox.keyExpiry.today": "{company} 키가 오늘 끝나요",
   "inbox.keyExpiry.expired": "{company} 키가 끝났어요",
-  "inbox.keyExpiry.many": "팀 AI 키 {count, number}개가 곧 끝나요",
-  "inbox.keyExpiry.manyExpired": "팀 AI 키 {count, number}개가 끝났어요",
-  "inbox.keyExpiry.mixed": "팀 AI 키 {expired, number}개가 끝났고 {soon, number}개가 곧 끝나요"
+  "inbox.keyExpiry.many": "팀 API 키 {count, number}개가 곧 끝나요",
+  "inbox.keyExpiry.manyExpired": "팀 API 키 {count, number}개가 끝났어요",
+  "inbox.keyExpiry.mixed": "팀 API 키 {expired, number}개가 끝났고 {soon, number}개가 곧 끝나요"
 }
