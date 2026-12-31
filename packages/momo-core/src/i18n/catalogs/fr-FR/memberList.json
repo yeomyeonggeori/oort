@@ -1,3 +1,27 @@
 {
-  "memberList.add.inviteScope": "Valable 7 jours, pour 10 personnes au plus."
+  "memberList.add.inviteScope": "Valable 7 jours, pour 10 personnes au plus.",
+  "memberList.groupDm.title": "Nouvelle conversation",
+  "memberList.groupDm.name": "Nom",
+  "memberList.groupDm.start": "Démarrer la conversation",
+  "memberList.groupDm.open": "Ouvrir la conversation",
+  "memberList.groupDm.add": "Ajouter des personnes",
+  "memberList.groupDm.remove": "Retirer {name}",
+  "memberList.groupDm.full": "10 membres maximum",
+  "memberList.groupDm.human": "Choisissez au moins une personne",
+  "memberList.groupDm.consent": "Rejoint après accord de tous",
+  "memberList.groupDm.waiting": "Après accord de tous, arrivée de {names}{josa, select, other {}}",
+  "memberList.groupDm.others": "{names} et {count, plural, one {# autre} other {# autres}}",
+  "memberList.groupDm.roomName": "Nom de la conversation",
+  "memberList.groupDm.leave": "En partant, vous perdrez l’accès aux anciens messages.",
+  "memberList.groupDm.noMatch": "Aucun nom correspondant",
+  "memberList.groupDm.badName": "Utilisez 60 caractères maximum, sans caractères de contrôle ni de formatage.",
+  "memberList.groupDm.badRecipients": "Création impossible. Choisissez de nouveau les destinataires.",
+  "memberList.groupDm.invalid": "Demande impossible. Vérifiez les informations.",
+  "memberList.groupDm.unavailable": "Conversation indisponible. Vérifiez les destinataires.",
+  "memberList.groupDm.missing": "Conversation introuvable. Rouvrez la liste.",
+  "memberList.groupDm.conflict": "La conversation a changé. Démarrez-en une autre.",
+  "memberList.groupDm.limit": "Trop de demandes. Réessayez plus tard.",
+  "memberList.groupDm.offline": "Connexion perdue. Réessayez après reconnexion.",
+  "memberList.groupDm.failed": "Échec de la demande. Réessayez.",
+  "memberList.groupDm.shortcut": "Nouvelle conversation (⌘⇧K)"
 }

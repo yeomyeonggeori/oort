@@ -1,5 +1,5 @@
 import { BellOff, Hash, Lock, Pin, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { forwardRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
 import { statusDotTooltip, type StatusDot } from "@momo/core/features/presence/statusDot";
 import { dmCompany, dmFace, type Directory } from "@momo/core/features/workspace/directory";
@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { cn } from "@/design/lib/cn";
 import { AvatarStatus } from "@/features/presence/AvatarStatus";
 import { useHumanPresenceDot } from "@/features/presence/useHumanPresenceDot";
-import { DM_AVATAR_PX, DmFace, HEAD_AVATAR_PX } from "@/features/sidebar/DmAvatar";
+import { DM_AVATAR_PX, DmFace, GroupDmFaces, HEAD_AVATAR_PX } from "@/features/sidebar/DmAvatar";
 import { useChannelStarred } from "@/features/sidebar/starredChannels";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
 import { useDmStatusDot } from "@/features/sidebar/useDmStatusDot";
@@ -56,7 +56,9 @@ export function ChannelHeadMark({
   directory,
   selfId,
   mayAct,
+  groupsEnabled = false,
 }: {
+  groupsEnabled?: boolean;
   channel: Channel | null | undefined;
   directory: Directory;
   selfId: string;
@@ -64,6 +66,7 @@ export function ChannelHeadMark({
   mayAct: boolean;
 }) {
   if (channel?.kind === "dm") {
+    if (groupsEnabled && channel.isGroup === true) return <GroupDmFaces channel={channel} directory={directory} selfId={selfId} place="head" />;
     const company = dmCompany(channel, directory, selfId);
     if (company === null || company.peopleIds.length === 1)
       return <PeerFace member={dmFace(channel, directory, selfId)} mayAct={mayAct} />;
@@ -100,6 +103,13 @@ export function useHeadTitle(member: RosterMember | null, label: string, mayAct:
 }
 
 /** 1:1 대화의 이름: 누르면 상대의 프로필이다. */
+/** 머리의 이름 단추: 제목의 글자를 그대로 입는다. 프로필 · 대화 정보 · 채널 정보가 모두 이 하나를 쓴다. */
+export const HeadNameButton = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button">>(
+  function HeadNameButton({ className, ...props }, ref) {
+    return <button ref={ref} type="button" className={cn("head-name-button truncate rounded-sm press focus-visible:focus-ring", className)} {...props} />;
+  }
+);
+
 export function DmNameButton({
   peer,
   label,
@@ -116,19 +126,15 @@ export function DmNameButton({
   const formatMessage = useFormatMessage();
   const title = useHeadTitle(peer, label, mayAct);
   return (
-    <button
-      type="button"
+    <HeadNameButton
       data-testid="dm-profile-trigger"
       aria-label={formatMessage("chat.shell.openProfile", { name: label })}
       title={title}
       onClick={(event) => onOpen(event.currentTarget)}
-      className={cn(
-        "head-name-button min-w-0 truncate rounded-sm press focus-visible:focus-ring",
-        peer.kind === "agent" ? "text-agent" : "text-ink"
-      )}
+      className={cn("min-w-0", peer.kind === "agent" ? "text-agent" : "text-ink")}
     >
       {children}
-    </button>
+    </HeadNameButton>
   );
 }
 
@@ -149,14 +155,13 @@ export function HeadInfoButton({ channel, name, directory, members }: {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        <HeadNameButton
           data-testid="head-info-trigger"
           aria-label={formatMessage(dm ? "chat.shell.openConversationInfo" : "chat.shell.openChannelInfo", { name })}
-          className="head-name-button max-w-full truncate rounded-sm align-middle text-ink press focus-visible:focus-ring"
+          className="max-w-full align-middle text-ink"
         >
           <span>{name}</span>
-        </button>
+        </HeadNameButton>
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={16} aria-label={heading} data-testid="head-info" className="agents-panel p-3">
         <p className="text-meta text-ink-muted">{heading}</p>

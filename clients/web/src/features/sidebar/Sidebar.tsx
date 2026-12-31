@@ -176,7 +176,8 @@ import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
-import { DmRowFace, DmStatusText } from "./DmAvatar";
+import { draftLabelChannel, draftPath, useGroupConversations } from "@/features/directory/groupConversations";
+import { DmRowFace, DmStatusText, GroupDmFaces } from "./DmAvatar";
 import { Tooltip } from "@/design/ui/tooltip";
 
 // =============================================================================
@@ -420,6 +421,7 @@ export function Sidebar({
   // 액션 자리는 아래에서 같은 크기의 빈 칸이 지킨다.
   const openCreateChannel = useOpenCreateChannel();
   const openNewDm = useOpenNewDm();
+  const conversations = useGroupConversations();
   const createChannelOpen = useCreateChannelOpen();
   const newChannelRef = useRef<HTMLButtonElement>(null);
   const rosterSettled = !directoryQuery.isPending;
@@ -901,7 +903,9 @@ export function Sidebar({
             : undefined
         }
         icon={
-          channel.kind === "dm" ? (
+          conversations && channel.kind === "dm" && channel.isGroup === true ? (
+            <GroupDmFaces channel={channel} directory={directoryQuery.directory} selfId={session.member.id} place="list" />
+          ) : channel.kind === "dm" ? (
             <DmRowFace
               member={face}
               nowMs={nowMs}
@@ -1582,8 +1586,8 @@ export function Sidebar({
                     />
                     <IconButton
                       size="sm"
-                      label={formatMessage("sidebar.dms.newAction")}
-                      tooltip={formatMessage("sidebar.dms.newShortcut")}
+                      label={formatMessage(conversations ? "memberList.groupDm.title" : "sidebar.dms.newAction")}
+                      tooltip={formatMessage(conversations ? "memberList.groupDm.shortcut" : "sidebar.dms.newShortcut")}
                       tooltipSide="bottom"
                       data-testid="new-dm"
                       data-section-action=""
@@ -1639,6 +1643,13 @@ export function Sidebar({
                     />
                   </li>
                 )}
+                {conversations?.entries.map(({ draft }) => {
+                  const room = draftLabelChannel(draft, workspaceId, session.member.id);
+                  const label = channelLabelParts(formatMessage, room, directoryQuery.directory, session.member.id);
+                  return <SidebarRow key={room.id} to={draftPath(draft)} label={label.text} iconKind="avatar"
+                    icon={<GroupDmFaces channel={room} directory={directoryQuery.directory} selfId={session.member.id} place="list" />}
+                    testId="group-dm-draft" />;
+                })}
                 {dmSection.channels.map((channel) => rowFor(channel))}
                 {agentsWithoutDm.map((member) => (
                   <SidebarAgentDmRow
@@ -1660,7 +1671,7 @@ export function Sidebar({
                     <Skeleton ready={false} rows={2} />
                   </li>
                 )}
-                {dmSection.channels.length === 0 &&
+                {!conversations?.entries.length && dmSection.channels.length === 0 &&
                   agentsWithoutDm.length === 0 &&
                   !channelsQuery.isLoading &&
                   !channelsQuery.error &&

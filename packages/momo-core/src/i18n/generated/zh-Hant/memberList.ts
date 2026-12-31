@@ -8,5 +8,182 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "7 天內最多 10 人可用。"
     }
+  ],
+  "memberList.groupDm.add": [
+    {
+      "type": 0,
+      "value": "加入成員"
+    }
+  ],
+  "memberList.groupDm.badName": [
+    {
+      "type": 0,
+      "value": "請輸入不含控制字元或格式字元的名稱，最多60個字元。"
+    }
+  ],
+  "memberList.groupDm.badRecipients": [
+    {
+      "type": 0,
+      "value": "無法建立對話，請重新選擇收件人。"
+    }
+  ],
+  "memberList.groupDm.conflict": [
+    {
+      "type": 0,
+      "value": "對話已變更，請開始新對話。"
+    }
+  ],
+  "memberList.groupDm.consent": [
+    {
+      "type": 0,
+      "value": "所有人同意後加入"
+    }
+  ],
+  "memberList.groupDm.failed": [
+    {
+      "type": 0,
+      "value": "處理失敗，請再試一次。"
+    }
+  ],
+  "memberList.groupDm.full": [
+    {
+      "type": 0,
+      "value": "最多10人"
+    }
+  ],
+  "memberList.groupDm.human": [
+    {
+      "type": 0,
+      "value": "請至少選擇一位使用者"
+    }
+  ],
+  "memberList.groupDm.invalid": [
+    {
+      "type": 0,
+      "value": "無法處理要求，請檢查內容。"
+    }
+  ],
+  "memberList.groupDm.leave": [
+    {
+      "type": 0,
+      "value": "離開後將無法查看過往訊息。"
+    }
+  ],
+  "memberList.groupDm.limit": [
+    {
+      "type": 0,
+      "value": "要求過多，請稍後再試。"
+    }
+  ],
+  "memberList.groupDm.missing": [
+    {
+      "type": 0,
+      "value": "找不到對話，請重新開啟清單。"
+    }
+  ],
+  "memberList.groupDm.name": [
+    {
+      "type": 0,
+      "value": "姓名"
+    }
+  ],
+  "memberList.groupDm.noMatch": [
+    {
+      "type": 0,
+      "value": "沒有符合的姓名"
+    }
+  ],
+  "memberList.groupDm.offline": [
+    {
+      "type": 0,
+      "value": "連線已中斷，請重新連線後再試。"
+    }
+  ],
+  "memberList.groupDm.open": [
+    {
+      "type": 0,
+      "value": "開啟對話"
+    }
+  ],
+  "memberList.groupDm.others": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "等，另有"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "memberList.groupDm.remove": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memberList.groupDm.roomName": [
+    {
+      "type": 0,
+      "value": "對話名稱"
+    }
+  ],
+  "memberList.groupDm.shortcut": [
+    {
+      "type": 0,
+      "value": "新增對話 (⌘⇧K)"
+    }
+  ],
+  "memberList.groupDm.start": [
+    {
+      "type": 0,
+      "value": "開始對話"
+    }
+  ],
+  "memberList.groupDm.title": [
+    {
+      "type": 0,
+      "value": "新增對話"
+    }
+  ],
+  "memberList.groupDm.unavailable": [
+    {
+      "type": 0,
+      "value": "暫時無法對話，請檢查收件人。"
+    }
+  ],
+  "memberList.groupDm.waiting": [
+    {
+      "type": 0,
+      "value": "所有人同意後，"
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": "將加入"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
   ]
 };

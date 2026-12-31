@@ -2,7 +2,7 @@
 
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
@@ -19,6 +19,9 @@ import {
   initFocusModality,
 } from "@/design/focusModality";
 import { koreanLocale } from "@/testing/koLocale";
+import { ShellNavProvider } from "@/app/shellNav";
+import { GroupDraftRoute } from "@/features/chat/GroupDraftRoute";
+import { ConversationInfo } from "@/features/chat/ConversationInfo";
 import { NewDmProvider } from "./NewDmDialog";
 import { useOpenNewDm } from "./useNewDm";
 
@@ -32,8 +35,22 @@ const EXISTING_DM = "00000000-0000-7000-8000-000000000301";
 const CREATED_DM = "00000000-0000-7000-8000-000000000399";
 
 const openDirectMessage = vi.fn();
+const createGroupDm = vi.fn();
+const sendMessage = vi.fn();
+const updateReadState = vi.fn();
+const renameGroupDm = vi.fn();
+const leaveChannel = vi.fn();
+vi.mock("@momo/core/lib/sessionStamp", async importOriginal => ({
+  ...(await importOriginal<typeof import("@momo/core/lib/sessionStamp")>()),
+  sessionStamp: () => ({}), isCurrentSession: () => true,
+}));
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
+  createGroupDm: (...args: unknown[]) => createGroupDm(...args),
+  sendMessage: (...args: unknown[]) => sendMessage(...args),
+  updateReadState: (...args: unknown[]) => updateReadState(...args),
+  renameGroupDm: (...args: unknown[]) => renameGroupDm(...args),
+  leaveChannel: (...args: unknown[]) => leaveChannel(...args),
   openDirectMessage: (...args: unknown[]) => openDirectMessage(...args),
 }));
 
@@ -113,7 +130,7 @@ function Where() {
   return createElement("span", { "data-testid": "where" }, useLocation().pathname);
 }
 
-async function mount(locale: AppLocale = ko): Promise<HTMLElement> {
+async function mount(locale: AppLocale = ko, groupDmEnabled = false, room?: Channel): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -129,7 +146,20 @@ async function mount(locale: AppLocale = ko): Promise<HTMLElement> {
         createElement(
           MemoryRouter,
           { initialEntries: ["/"] },
-          createElement(NewDmProvider, null, createElement(Opener), createElement(Where))
+          <NewDmProvider groupDmEnabled={groupDmEnabled}>
+            <Opener /><Where />
+            {groupDmEnabled && (
+              <ShellNavProvider value={{ isMobile: false, drawerOpen: false, openDrawer: vi.fn(), closeDrawer: vi.fn() }}>
+                <Routes>
+                  <Route path="/new-conversation/:draftId" element={<GroupDraftRoute />} />
+                  <Route path="*" element={room ? (
+                    <ConversationInfo channel={room} directory={makeDirectory(roster)} selfId={ME} name="대화"
+                      peer={room.isGroup ? null : roster[1]} onProfile={vi.fn()} />
+                  ) : null} />
+                </Routes>
+              </ShellNavProvider>
+            )}
+          </NewDmProvider>
         )
       )
     ),
@@ -569,4 +599,130 @@ describe("D5 · 새 다이렉트 메시지 창 부품 이관 (#7490)", () => {
     });
     expect(dialog()).toBeNull();
   });
+});
+
+describe("여럿이 하는 대화", () => {
+  const rowFor = (id: string) => rows().find(row => row.dataset.memberId === id)!;
+  const chips = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="recipient-chip"]')];
+  const byTest = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+  const key = (el: HTMLElement, value: string) =>
+    act(() => { el.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true })); });
+  const group = { ...dmWithDohyun, id: CREATED_DM, isGroup: true, memberIds: [ME, DOHYUN, SEOYEON, INTERN] };
+
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    createGroupDm.mockReset();
+    sendMessage.mockReset();
+    updateReadState.mockReset().mockRejectedValue(new TypeError());
+    leaveChannel.mockReset();
+    renameGroupDm.mockReset();
+  });
+
+  it("아홉 번째 칩을 백 번 넣고 빼도 상한과 다시 고르기가 함께 풀려요", async () => {
+    const size = roster.length;
+    try {
+      for (let i = 0; i < 8; i++) roster.push(member(`more-${i}`, { displayName: "동명이인", handle: `who${i}` }));
+      await openDialog(await mount(ko, true));
+      expect(rows().find(row => row.dataset.memberId === "more-0")?.textContent).toContain("@who0");
+      for (let i = 0; i < 8; i++) act(() => rows()[i].click());
+      for (let n = 0; n < 100; n++) {
+        act(() => rows()[8].click());
+        expect(chips()).toHaveLength(9);
+        expect(dialog()?.textContent).toContain("10명까지예요");
+        expect(rows()[9].hasAttribute("disabled")).toBe(true);
+        act(() => chips()[8].click());
+        expect(chips()).toHaveLength(8);
+        expect(rows()[9].hasAttribute("disabled")).toBe(false);
+      }
+      expect(document.activeElement).toBe(byTest("new-dm-search"));
+    } finally { roster.length = size; }
+  }, 30000);
+
+  it("방향키와 Backspace로 고치고 한 명이면 기존 1:1을 열어요", async () => {
+    channelsState.dms.unshift({ ...group, memberIds: [ME, DOHYUN] });
+    await openDialog(await mount(ko, true));
+    const input = byTest("new-dm-search");
+    key(input, "ArrowDown");
+    expect(document.activeElement).toBe(rows()[0]);
+    act(() => rowFor(DOHYUN).click());
+    act(() => rowFor(SEOYEON).click());
+    key(input, "Backspace");
+    expect(chips()).toHaveLength(1);
+    act(() => { input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); });
+    key(input, "Enter");
+    expect(where()).toBe("/");
+    act(() => { input.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true })); });
+    key(input, "Enter");
+    expect(where()).toBe(`/c/${EXISTING_DM}`);
+    expect(openDirectMessage).not.toHaveBeenCalled();
+  });
+
+  it("초안과 조합 종료 Enter로는 만들지 않고 글을 다시 보낼 때 방과 번호를 지켜요", async () => {
+    await openDialog(await mount(ko, true));
+    act(() => rowFor(DOHYUN).click());
+    act(() => rowFor(INTERN).click());
+    expect(dialog()?.textContent).toContain("모두 승인하면 들어와요");
+    await act(async () => byTest("start-conversation").click());
+    expect(where()).toMatch(/^\/new-conversation\//);
+    const input = document.querySelector("textarea")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "첫 글");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    });
+    key(input, "Enter");
+    expect(createGroupDm).not.toHaveBeenCalled();
+    createGroupDm.mockResolvedValue({ channel: { ...group, memberIds: [ME, DOHYUN] } });
+    sendMessage.mockRejectedValueOnce(new TypeError()).mockResolvedValueOnce({ seq: 5 });
+    await act(async () => byTest("composer-send").click());
+    expect(input.value).toBe("첫 글");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("연결");
+    await act(async () => byTest("composer-send").click());
+    // 읽은 자리를 못 적어도 방은 열려요. 적을 때는 내 첫 글까지예요(「새 메시지」 선이 내 글 위에 서지 않게).
+    expect(updateReadState.mock.calls).toEqual([[WS, CREATED_DM, 5, expect.objectContaining({ readIntent: "explicit_open" })]]);
+    expect(where()).toBe(`/c/${CREATED_DM}`);
+    expect(createGroupDm).toHaveBeenCalledTimes(1);
+    expect(sendMessage.mock.calls[0]).toEqual(sendMessage.mock.calls[1]);
+    expect(sendMessage.mock.calls[0][3]).toBe("첫 글");
+  });
+
+  it.each([dmWithDohyun, group])("사람 더하기는 사람만 채워요 ($id)", async room => {
+    await mount(ko, true, room);
+    await act(async () => byTest("head-info-trigger").click());
+    const add = [...byTest("head-info").querySelectorAll("button")].find(one => one.textContent === "사람 더하기")!;
+    act(() => add.click());
+    expect(chips()).toHaveLength(room.isGroup ? 2 : 1);
+    expect(chips().map(one => one.textContent)).not.toContain("김인턴");
+    key(byTest("new-dm-search"), "Escape");
+    expect(chips()).toHaveLength(0);
+    expect(byTest("head-info")).toBeTruthy();
+  });
+  it("그룹 이름은 판 안에서 고치고, 나가기는 취소하거나 한 번 확인해요", async () => {
+    await mount(ko, true, group);
+    await act(async () => byTest("head-info-trigger").click());
+    const button = (name: string) => [...byTest("head-info").querySelectorAll("button")]
+      .find(one => one.textContent === name || one.getAttribute("aria-label") === name)!;
+    expect([...byTest("group-dm-faces").children].map(face => face.getAttribute("data-member-id")))
+      .toEqual([DOHYUN, SEOYEON]);
+    act(() => button("이름 바꾸기").click());
+    const input = byTest("head-info").querySelector("input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "  모임  ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    renameGroupDm.mockResolvedValue({ ...group, name: "모임" });
+    await act(async () => button("저장").click());
+    expect(renameGroupDm).toHaveBeenCalledWith(WS, CREATED_DM, "모임");
+    act(() => button("대화 나가기").click());
+    expect(document.activeElement).toBe(byTest("group-leave-cancel"));
+    expect(byTest("head-info").querySelectorAll("li")).toHaveLength(4);
+    act(() => byTest("group-leave-cancel").click());
+    expect(leaveChannel).not.toHaveBeenCalled();
+    act(() => button("대화 나가기").click());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 550)); });
+    await act(async () => byTest("group-leave-confirm").click());
+    expect(leaveChannel).toHaveBeenCalledWith(WS, CREATED_DM);
+    expect(leaveChannel).toHaveBeenCalledTimes(1);
+  });
+
 });

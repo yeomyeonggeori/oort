@@ -538,7 +538,8 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
   it("사람이 셋이면 이름과 수가 사람의 것이고, 사람이 나뿐이면 나와 에이전트 수다 (#8126)", () => {
     const head = () => { const shell = mountShell(); return [shell.querySelector(".channel-head-title span")?.textContent, shell.querySelector('[data-testid="channel-head-note"]')?.textContent, shell.querySelector('[data-testid="composer-input"]')?.getAttribute("aria-label"), shell.querySelector('[data-testid="composer-input"]')?.getAttribute("data-recipient")]; };
     settle(dm([ME, OTHER, THIRD, AGENT]));
-    expect(head()).toEqual(["정하윤, 문태경", "3명", "정하윤, 문태경 · 3명", "place"]);
+    // 「N명」은 머리에만 선다. 입력칸은 이름만 부르고, 붙인 이름이 없으면 사람에게 보내는 말이다.
+    expect(head()).toEqual(["정하윤, 문태경", "3명", "정하윤, 문태경", "person"]);
     settle(dm([ME, AGENT, SECOND]));
     expect(head()).toEqual(["나", undefined, "나", "person"]);
     const shell = mountShell();

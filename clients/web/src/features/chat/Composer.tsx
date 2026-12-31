@@ -108,6 +108,7 @@ import { ComposerContextBand, ComposerHostChip } from "@/features/chat/ComposerC
 import {
   COMPOSER_TEXTAREA_CLASS,
   ComposerCard,
+  ComposerTextArea,
   ComposerSend,
   ComposerTools,
 } from "@/features/chat/ComposerCard";
@@ -1131,7 +1132,7 @@ export function Composer({
           <label className="sr-only" htmlFor="composer-input">
             {composerFieldLabel(formatMessage, channelLabel, recipient)}
           </label>
-          <textarea
+          <ComposerTextArea
             id="composer-input"
             ref={inputRef}
             value={text}

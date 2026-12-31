@@ -1,3 +1,4 @@
+import { isGroupDm } from "../workspace/directory";
 import type { PlainMessageKey, MessageRef } from "../../i18n/keys";
 import { ApiError, authedRequest, type Channel, type RosterMember } from "../../lib/api";
 import { bool, record, str, WireShapeError } from "../../lib/wire";
@@ -117,7 +118,7 @@ export interface ReportScene {
 export function reportScene(
   target: ReportTargetKind,
   member: Pick<RosterMember, "displayName" | "kind" | "role"> | null | undefined,
-  channel?: Pick<Channel, "kind" | "memberIds">
+  channel?: Pick<Channel, "kind" | "memberIds" | "isGroup">
 ): ReportScene {
   return {
     target,
@@ -125,7 +126,7 @@ export function reportScene(
     agent: member?.kind !== "human",
     admin: member?.role === "owner" || member?.role === "admin",
     place:
-      channel?.kind === "dm" ? ((channel.memberIds?.length ?? 2) > 2 ? "closed" : "direct") : channel?.kind === "private" ? "closed" : "open",
+      channel?.kind === "dm" ? (isGroupDm(channel) ? "closed" : "direct") : channel?.kind === "private" ? "closed" : "open",
   };
 }
 

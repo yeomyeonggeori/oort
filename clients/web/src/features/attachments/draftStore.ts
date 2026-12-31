@@ -348,7 +348,7 @@ async function pump(key: string, target: UploadTarget): Promise<void> {
 
 export function addFiles(
   key: string,
-  target: UploadTarget,
+  target: UploadTarget | null,
   picked: File[],
   batch?: { folders?: number }
 ): void {
@@ -383,12 +383,21 @@ export function addFiles(
     rejected: surface.rejected + rejected,
     folders: surface.folders + folders,
   });
-  void pump(key, target);
+  // 첫 글을 보내기 전에는 방이 없어서 파일만 담아 둬요.
+  if (target) void pump(key, target);
 }
 
-export function retryDraft(key: string, target: UploadTarget, localId: string): void {
+/** 첫 글을 보낼 때 실제 방에 올려요. 글을 보내기 전까지는 올린 파일도 초안에 남겨요. */
+export async function uploadFirstAttachments(key: string, target: UploadTarget): Promise<string[]> {
+  await pump(key, target);
+  const ids = peekSent(key).attachmentIds;
+  if (ids.length !== read(key).drafts.length) throw new Error("attachments");
+  return ids;
+}
+
+export function retryDraft(key: string, target: UploadTarget | null, localId: string): void {
   update(key, (list) => requeueUpload(list, localId));
-  void pump(key, target);
+  if (target) void pump(key, target);
 }
 
 export function dropDraft(key: string, localId: string): void {

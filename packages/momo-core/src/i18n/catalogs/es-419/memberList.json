@@ -1,3 +1,27 @@
 {
-  "memberList.add.inviteScope": "Sirve durante 7 días, hasta para 10 personas."
+  "memberList.add.inviteScope": "Sirve durante 7 días, hasta para 10 personas.",
+  "memberList.groupDm.title": "Nueva conversación",
+  "memberList.groupDm.name": "Nombre",
+  "memberList.groupDm.start": "Iniciar conversación",
+  "memberList.groupDm.open": "Abrir conversación",
+  "memberList.groupDm.add": "Agregar personas",
+  "memberList.groupDm.remove": "Quitar a {name}",
+  "memberList.groupDm.full": "Hasta 10 miembros",
+  "memberList.groupDm.human": "Elige al menos a una persona",
+  "memberList.groupDm.consent": "Se une cuando todos aprueban",
+  "memberList.groupDm.waiting": "Cuando todos aprueben, se dará acceso a {names}{josa, select, other {}}",
+  "memberList.groupDm.others": "{names} y {count} más",
+  "memberList.groupDm.roomName": "Nombre de la conversación",
+  "memberList.groupDm.leave": "Si sales, ya no podrás ver los mensajes anteriores.",
+  "memberList.groupDm.noMatch": "No hay nombres que coincidan",
+  "memberList.groupDm.badName": "Usa hasta 60 caracteres sin códigos de control ni formato.",
+  "memberList.groupDm.badRecipients": "No se pudo iniciar la conversación. Vuelve a elegir los destinatarios.",
+  "memberList.groupDm.invalid": "No se pudo procesar la solicitud. Revisa los datos.",
+  "memberList.groupDm.unavailable": "Conversación no disponible. Revisa los destinatarios.",
+  "memberList.groupDm.missing": "No se encontró la conversación. Vuelve a abrir la lista.",
+  "memberList.groupDm.conflict": "La conversación cambió. Inicia otra.",
+  "memberList.groupDm.limit": "Demasiadas solicitudes. Inténtalo más tarde.",
+  "memberList.groupDm.offline": "Se perdió la conexión. Vuelve a intentarlo al conectarte.",
+  "memberList.groupDm.failed": "No se pudo completar la solicitud. Vuelve a intentarlo.",
+  "memberList.groupDm.shortcut": "Nueva conversación (⌘⇧K)"
 }

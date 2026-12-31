@@ -124,13 +124,13 @@ export function dmLeaveMode(input: {
  *     다 읽으면 저절로 숨는다. 상대가 정지 상태여도 참여 행이 남아 있어 대상이다.
  */
 export function isPersonToPersonDm(
-  channel: Pick<Channel, "kind" | "archivedAtMs" | "dmKey" | "memberIds">,
+  channel: Pick<Channel, "kind" | "archivedAtMs" | "dmKey" | "memberIds" | "isGroup">,
   directory: Directory,
   selfMemberId: string
 ): boolean {
   if (channel.kind !== "dm" || channel.archivedAtMs !== undefined) return false;
   const dmKey = channel.dmKey ?? "";
-  if (dmKey.startsWith("group:") || dmKey.startsWith("admitted:")) return false;
+  if (channel.isGroup ?? (dmKey.startsWith("group:") || dmKey.startsWith("admitted:"))) return false;
   const ids = channel.memberIds ?? [];
   if (ids.length !== 2) return false;
   const self = idKey(selfMemberId);
@@ -144,7 +144,7 @@ export interface DmLeaveOfferInput {
   mode: DmLeaveMode;
   /** 읽음 투영. 나가기는 `seenSeq` 를 적어야 하므로 준비된 뒤에만 내민다. */
   phase: ReadProjectionPhase;
-  channel: Pick<Channel, "kind" | "archivedAtMs" | "dmKey" | "memberIds">;
+  channel: Pick<Channel, "kind" | "archivedAtMs" | "dmKey" | "memberIds" | "isGroup">;
   directory: Directory;
   selfMemberId: string;
 }

@@ -611,6 +611,8 @@ export interface WorkspaceIdentity {
   subscriptionAgentsEnabled: boolean;
   /** 미리 승인한 에이전트 초대를 이 서버가 받는가(ADR-0162 증보 18). 참으로 명시된 때만 켬이다. */
   agentInvitesEnabled?: boolean;
+  /** 서버가 그룹 대화 만들기와 이름 바꾸기를 열었을 때만 참이에요. */
+  groupDmEnabled?: boolean;
   /** 초대 만들기에서 고를 수 있는 분류 목록(ADR-0162 증보 18). `personal`이 있을 때만 고르개를 세운다. */
   agentInviteClassifications?: AgentInviteClassificationCapability[];
   /** 초대 · 연결에 실어 보낼 수 있는 비서 제품(ADR-0193 D28). 여기 없는 값을 보내면 옛 서버는 초대를 거절한다. */
@@ -668,6 +670,7 @@ export async function fetchWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (raw.groupDmEnabled !== true) delete normalized.groupDmEnabled;
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
   if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
@@ -720,6 +723,7 @@ export async function renameWorkspace(
     welcomePrompt: typeof raw.welcomePrompt === "string" ? raw.welcomePrompt : "",
     subscriptionAgentsEnabled: raw.subscriptionAgentsEnabled === true,
   };
+  if (raw.groupDmEnabled !== true) delete normalized.groupDmEnabled;
   if (raw.agentInvitesEnabled === true) normalized.agentInvitesEnabled = true;
   else delete normalized.agentInvitesEnabled;
   if (agentInviteClassifications) normalized.agentInviteClassifications = agentInviteClassifications;
