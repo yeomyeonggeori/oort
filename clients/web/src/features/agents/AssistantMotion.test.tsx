@@ -63,7 +63,7 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
 });
 
-const motion = (mood: AssistantMood, onDone?: () => void, brand: "claude" | AssistantBrand = "dots") => (
+const motion = (mood: AssistantMood, onDone?: () => void, brand: "claude" | AssistantBrand = "muse") => (
   <AssistantMotion brand={brand} mood={mood} size={48} fallback={<i data-testid="face" />} onDone={onDone} />
 );
 /** 재생기가 온다. */
@@ -77,7 +77,7 @@ const face = () => screen.queryByTestId("face") !== null;
 
 describe("비서의 움직임", () => {
   it("움직임이 있는 비서만이다", () => {
-    expect((["muse", "dots", "grokbot", "pickle", "hermes", "claude", null] as const).map(assistantMoves)).toEqual([true, true, true, true, true, false, false]);
+    expect((["muse", "dots", "grokbot", "pickle", "hermes", "claude", null] as const).map(assistantMoves)).toEqual([true, false, false, false, false, false, false]);
   });
 
   it("그림이 풀리기 전에는 원래 얼굴이고, 풀리면 되풀이한다. 상자의 크기는 그대로다", async () => {
@@ -88,7 +88,7 @@ describe("비서의 움직임", () => {
     expect([face(), shown()]).toEqual([true, []]);
     await answer("calling");
     expect([face(), shown()]).toEqual([false, ["calling"]]);
-    expect(running().map(({ timing }) => [timing.duration, timing.iterations])).toEqual([[assistantLapMs(ASSISTANT_SHEETS.dots.calling), Infinity]]);
+    expect(running().map(({ timing }) => [timing.duration, timing.iterations])).toEqual([[assistantLapMs(ASSISTANT_SHEETS.muse.calling), Infinity]]);
   });
 
   it("모습이 바뀌면 다음 그림이 풀릴 때까지 하던 것을 하고, 그 뒤에 하나만 돈다", async () => {
@@ -176,7 +176,7 @@ describe("비서의 움직임", () => {
     await settle();
     await answer("done", "lost");
     expect([face(), shown()]).toEqual([true, []]);
-    await pass(assistantLapMs(ASSISTANT_SHEETS.dots.done));
+    await pass(assistantLapMs(ASSISTANT_SHEETS.muse.done));
     expect(onDone).toHaveBeenCalledTimes(1);
     rerender(motion("working", onDone));
     await answer("working");
@@ -199,7 +199,7 @@ describe("비서의 움직임", () => {
     await settle();
     await answer("done");
     expect([shown(), turnings.length, face()]).toEqual([["done"], 0, false]);
-    await pass(assistantLapMs(ASSISTANT_SHEETS.dots.done) - 1);
+    await pass(assistantLapMs(ASSISTANT_SHEETS.muse.done) - 1);
     expect(onDone).not.toHaveBeenCalled();
     await pass(1);
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -230,7 +230,6 @@ describe("비서의 움직임", () => {
       rerender(motion(mood, onDone));
       if (mood !== "making") await answer(mood);
     }
-    rerender(motion("done", onDone, "pickle"));
     unmount();
     expect([vi.getTimerCount(), running().length]).toEqual([0, 0]);
     await pass(10_000);

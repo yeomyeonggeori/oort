@@ -33,7 +33,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-const motion = (mood: AssistantMood, onDone?: () => void, brand: AgentBrand = 'dots') => (
+const motion = (mood: AssistantMood, onDone?: () => void, brand: AgentBrand = 'muse') => (
   <AssistantMotion brand={brand} mood={mood} size={48} fallback={<Text>얼굴</Text>} onDone={onDone} />
 );
 const MOODS: readonly AssistantMood[] = ['calling', 'working', 'making', 'done'];
@@ -46,12 +46,12 @@ const shown = () =>
     return flat(node.props.style).opacity !== 0;
   });
 const face = () => screen.queryByText('얼굴', HIDDEN) !== null;
-const lap = (mood: AssistantMood) => assistantLapMs(ASSISTANT_SHEETS.dots[mood]);
+const lap = (mood: AssistantMood) => assistantLapMs(ASSISTANT_SHEETS.muse[mood]);
 const load = (mood: AssistantMood) => decoded(`assistant-sheet-${mood}`);
 
 describe('비서의 움직임', () => {
   it('움직임이 있는 비서만이다', () => {
-    expect((['muse', 'dots', 'grokbot', 'pickle', 'hermes', 'claude', null] as const).map(assistantMoves)).toEqual([true, true, true, true, true, false, false]);
+    expect((['muse', 'dots', 'grokbot', 'pickle', 'hermes', 'claude', null] as const).map(assistantMoves)).toEqual([true, false, false, false, false, false, false]);
   });
 
   it('그림이 풀리기 전에는 원래 얼굴이고, 풀리면 한 바퀴의 길이로 되풀이한다', () => {
@@ -173,7 +173,6 @@ describe('비서의 움직임', () => {
       if (mood !== 'making') load(mood);
       await pass(100);
     }
-    rerender(motion('done', onDone, 'pickle'));
     act(() => unmount());
     expect([jest.getTimerCount(), loops()]).toEqual([0, []]);
     await pass(10_000);
