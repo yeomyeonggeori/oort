@@ -1230,6 +1230,8 @@ export function Shell({
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen
+              shellCovered={addMembersTo !== null || create !== null || asking !== null || ai || askMac ||
+                delegate !== null || workspaces || inviteLink.server !== null}
               channelId={nav.conversation.channelId}
               title={nav.conversation.title}
               anchor={nav.conversation.anchor}

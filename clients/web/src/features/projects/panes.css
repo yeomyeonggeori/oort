@@ -27,6 +27,8 @@
   block-size: 100%;
 }
 .pane-tool > svg, .pane-tool .attach-mark img { inline-size: 72%; block-size: 80%; }
+/* 이 그림은 둘레에 제 여백이 있다. */
+.pane-tool[data-tool="codex"] .attach-mark img { inline-size: 100%; block-size: 100%; }
 .pane-tool[data-count="2"]::before,
 .pane-tool[data-count="3"]::before,
 .pane-tool[data-count="3"]::after {

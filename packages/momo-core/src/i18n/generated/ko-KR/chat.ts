@@ -215,6 +215,18 @@ export const catalog: MessageCatalog = {
       "value": "받았어요"
     }
   ],
+  "chat.agentDm.record": [
+    {
+      "type": 0,
+      "value": "작업 기록"
+    }
+  ],
+  "chat.agentDm.steps": [
+    {
+      "type": 0,
+      "value": "지금까지 한 일 보기"
+    }
+  ],
   "chat.aiCard.addKey": [
     {
       "type": 0,

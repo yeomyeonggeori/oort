@@ -7,6 +7,7 @@ import { splitProposals } from "@momo/core/features/projects/work";
 import type { Project } from "@momo/core/features/projects/model";
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
+import { TryOnHeadSlot } from "@/features/settings/appearance/TryOnHeadSlot";
 import { Button } from "@/design/ui/button";
 import { ConfirmDialog } from "@/design/ui/confirm-dialog";
 import { lazyScreen } from "@/features/common/lazyScreen";
@@ -59,6 +60,7 @@ function Overview({ project, panes }: { project: Project; panes: PaneRow[] }) {
           <SidebarDrawerToggle />
           <h1 className="min-w-0 truncate text-title font-semibold text-ink">{project.name}</h1>
           {project.personalOwnerId ? <Lock className="size-4 shrink-0 text-icon" role="img" aria-label={format("workItems.panes.personal")} /> : null}
+          <TryOnHeadSlot className="ms-auto" />
         </header>
         {panes.length ? (
           <ul className="work-card overflow-hidden" aria-label={format("workItems.panes.open")}>
@@ -79,7 +81,7 @@ function Overview({ project, panes }: { project: Project; panes: PaneRow[] }) {
         ) : <p className="text-label text-ink-muted">{format("workItems.panes.none")}</p>}
         <div className="work-card overflow-hidden">
           <Link className={row} to={projectPath(project.id)}>
-            <span className="grid size-8 place-items-center text-icon"><Layers className="size-5" aria-hidden="true" /></span>
+            <span className="grid size-8 place-items-center text-icon"><Layers className="size-4" aria-hidden="true" /></span>
             <span className="min-w-0 flex-1 truncate">{format("workItems.nav.title")}</span>
             {work.data && <span className="text-label text-ink-muted" data-numeric="">{splitProposals(work.data).work.length}</span>}
             <ChevronRight className="size-4 shrink-0 text-icon" aria-hidden="true" />
@@ -106,6 +108,7 @@ function OpenPane({ pane, model, project }: { pane: PaneRow; model: PaneModel; p
       <header className="admin-head-edge flex flex-wrap items-center gap-2 px-4 py-3">
         <SidebarDrawerToggle />
         <PaneIdentity pane={pane} />
+        <TryOnHeadSlot />
         {pane.here || !model.offline ? <PaneStatus mode="detail" panes={[pane]} /> : null}
         {pane.offline && !model.offline ? (
           <Button size="sm" variant="secondary" className="tap-target" busy={model.busy} onClick={model.refresh}>{format("workItems.panes.reconnect")}</Button>
