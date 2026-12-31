@@ -61,6 +61,7 @@ function Sheet({
     let here = true;
     const image = new Image();
     image.src = src;
+    // 그림을 풀 줄 모르는 곳에서도 장식이 입력창을 무너뜨리지 않는다: 얼굴이 대신 선다.
     if (!image.decode) {
       told.current.onLost(mood);
       return;

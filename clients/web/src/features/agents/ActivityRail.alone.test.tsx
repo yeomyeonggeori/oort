@@ -103,6 +103,8 @@ async function mount(alone: boolean, threadRun?: AgentRunProgress, assistant = f
 const line = () => screen.queryByTestId("composer-working-text")?.textContent ?? null;
 const aloud = () => screen.getByTestId("composer-ask-announce").textContent;
 const doing = NAME + " · 일하는 중";
+/** 비서가 스스로 적은 단계는 줄에 보이고, 낭독은 상태가 바뀔 때만 한다. */
+const showing = (stage: string) => NAME + " · " + stage;
 
 describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
   it.each([true, false])("비서는 상태가 달라질 때만 새로 읽는다 (단둘 %s)", async alone => {
@@ -113,7 +115,7 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     expect(line()).toBe(`${NAME} · 일하는 중`);
     expect(aloud()).toBe(doing);
     await read([run("running", { latestStage: STAGE })]);
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(STAGE));
     expect(aloud()).toBe(doing);
     await read([run("succeeded", { finishedAtMs: Date.now() })]);
     expect(aloud()).toBe(`${NAME} ${requestWord("done", say)}`);
@@ -125,11 +127,11 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     expect(line()).toBe(`${NAME} · 앞의 일을 하는 중`);
     expect(aloud()).toBe(`${NAME} · 앞의 일을 하는 중`);
     await read([run("running", { latestStage: STAGE })]);
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(STAGE));
     const begun = doing;
     expect(aloud()).toBe(begun);
     await read([run("running", { latestStage: LATER, updatedAtMs: T0 + 1 })]);
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(LATER));
     expect(aloud()).toBe(begun);
     await read([run("succeeded", { finishedAtMs: Date.now() })]);
     expect(line()).toBeNull();
@@ -160,9 +162,9 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     runs = [run("running", { latestStage: STAGE })];
     await mount(true);
     await pass(80_000);
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(STAGE));
     await pass(50_000);
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(STAGE));
     expect(screen.getByTestId("composer-working-open").getAttribute("aria-label")).toContain(say("timeline.agentRail.quiet", { minutes: "2" }));
   });
 
@@ -172,11 +174,11 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
     await mount(true);
     await pass(100_000);
     const wait = screen.getByTestId("composer-working-wait");
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(handed));
     expect(wait.textContent).toBe(` · ${say(TEAM_AI_DELEGATION_WAIT_COPY.image, { minutes: 2 })}${say(TEAM_AI_DELEGATION_WAIT_SHORT_COPY.image, { minutes: 2 })}`);
     await pass(30_000);
     expect(screen.queryByTestId("composer-working-wait")).toBeNull();
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(handed));
   });
 
   it.each([["running", {}], ["queued", { turnsAhead: 1, startedAtMs: undefined }]] as const)("코메토도 같은 창에서 본다: %s", async (phase, over) => {
@@ -193,7 +195,7 @@ describe("에이전트와의 1:1에서 입력창 위 줄 (#8126)", () => {
   it("채널의 줄은 예전 그대로다: 낭독도 소식 없음도 없다", async () => {
     runs = [run("running", { latestStage: STAGE, lastEventAtMs: T0 - 5 * MIN })];
     await mount(false);
-    expect(line()).toBe(doing);
+    expect(line()).toBe(showing(STAGE));
     expect(aloud()).toBe("");
   });
 });

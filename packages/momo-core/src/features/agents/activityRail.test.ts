@@ -112,9 +112,9 @@ describe("국면 → 한 줄", () => {
     ]);
   });
 
-  it("작업 중: 단계가 있어도 상태는 같다 (#8126)", () => {
+  it("작업 중: 스스로 적은 단계를 알면 그것만, 모르면 「일하는 중」 (#8126)", () => {
     const withStage = activityRail([turn(RUNNING)], nameFor, T + MIN);
-    expect(withStage?.text).toBe("달무리봇 · 일하는 중");
+    expect(withStage?.text).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(withStage?.lead.stage).toBe("설계 문서 읽는 중");
     expect(withStage?.lead).toMatchObject({ phase: "working", active: true, needsHuman: false });
 
@@ -171,14 +171,14 @@ describe("국면 → 한 줄", () => {
   it("같은 이름이 둘이면 핸들이 붙는다(이름만으로는 누구인지 모른다)", () => {
     const dup: AgentNameLookup = () => ({ name: "달무리봇", handle: "@dalmuri-bot" });
     expect(activityRail([turn(RUNNING)], dup, T + MIN)?.text).toBe(
-      "달무리봇(@dalmuri-bot) · 일하는 중"
+      "달무리봇(@dalmuri-bot) · 설계 문서 읽는 중"
     );
   });
 
   it("이름을 모르는 에이전트는 이름을 지어내지 않는다", () => {
     const unknown: AgentNameLookup = () => ({ name: "  " });
     expect(activityRail([turn(RUNNING)], unknown, T + MIN)?.text).toBe(
-      "에이전트 · 일하는 중"
+      "에이전트 · 설계 문서 읽는 중"
     );
   });
 });
@@ -244,8 +244,8 @@ describe("여러 에이전트는 한 줄로 합친다", () => {
 
   it("보조기술 이름은 모든 에이전트의 상태를 말하고 숫자가 없다", () => {
     const rail = activityRail([a(), b(), c()], nameFor, T + 2 * MIN)!;
-    expect(rail.label).toContain("달무리봇 · 일하는 중");
-    expect(rail.label).toContain("모래시계봇 · 일하는 중");
+    expect(rail.label).toContain("달무리봇 · 설계 문서 읽는 중");
+    expect(rail.label).toContain("모래시계봇 · 표 정리하는 중");
     expect(rail.label).toContain("구름봇 · 일하는 중");
     expect(rail.label).not.toMatch(/\d/);
   });
@@ -270,7 +270,7 @@ describe("끝나면 사라진다", () => {
       latestStage: "표 정리하는 중",
     });
     expect(activityRail([a, b], nameFor, T + MIN)?.text).toBe("달무리봇 +1");
-    expect(activityRail([b], nameFor, T + MIN)?.text).toBe("모래시계봇 · 일하는 중");
+    expect(activityRail([b], nameFor, T + MIN)?.text).toBe("모래시계봇 · 표 정리하는 중");
     expect(activityRail([], nameFor, T + MIN)).toBeNull();
   });
 });
@@ -366,5 +366,8 @@ describe("비서의 자리", () => {
     expect(early.active).toBe(false);
     expect(early.text).toBe("뮤즈 · 부르는 중");
     expect(rail(turn(CLAIMED), MIN).text).toBe("뮤즈 · 일하는 중");
+  });
+  it("서버가 넣은 첫 단계의 고정 말은 한 줄에 올리지 않는다", () => {
+    expect(rail(turn({ ...RUNNING, latestStage: "시작: 요청 확인" }), MIN).text).toBe("뮤즈 · 일하는 중");
   });
 });
