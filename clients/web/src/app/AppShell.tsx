@@ -62,6 +62,7 @@ import { AddChannelMemberProvider } from "@/features/channels/AddChannelMemberPr
 import { ExternalAgentDoorProvider } from "@/features/hostedAgents/ExternalAgentDoor";
 import { InviteReuseBand } from "@/features/hostedAgents/InviteReuseBand";
 import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices";
+import { useGroupDmEnabled } from "@/features/directory/groupConversations";
 import { NewDmProvider } from "@/features/directory/NewDmDialog";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileProvider";
 import { AddChannelMemberDialog } from "@/features/channels/LazyAddChannelMemberDialog";
@@ -365,6 +366,7 @@ export function AppShell({
   });
 
   // 보내기 줄은 세션에 하나다(#6804): 셸이 쥐어 채널 화면이 내려가도(설정 · 다른 화면) 보내던 글을 이어 보낸다. 소켓의 붙음도 여기서 알린다.
+  const groupDmEnabled = useGroupDmEnabled(session.member.workspaceId, !stress);
   useSessionSendLine({
     workspaceId: session.member.workspaceId,
     memberId: session.member.id,
@@ -456,7 +458,7 @@ export function AppShell({
        * 설정으로 새던 것을 하나의 다이얼로그로 모으고, 스위처·인박스 단축키가
        * 이 모달 위에서 물러설 수 있게 열림 상태를 함께 내린다. */}
       <AddWorkspaceProvider>
-        <NewDmProvider>
+        <NewDmProvider groupDmEnabled={groupDmEnabled}>
         <AgentProfileProvider>
         <MemberProfileProvider>
         <ExternalAgentDoorProvider>

@@ -7,7 +7,10 @@ import {
   type HeaderReserveRoomKind,
 } from "./headerReserveStore";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
-import { dmAnswersInTalk, idKey } from "@momo/core/features/workspace/directory";
+import { dmMembershipRevision } from "@momo/core/features/agents/dmAdmission";
+import { useGroupConversations } from "@/features/directory/groupConversations";
+import { ConversationInfo } from "./ConversationInfo";
+import { dmAnswersInTalk, idKey, showGroupCount } from "@momo/core/features/workspace/directory";
 import { readProjectionPhase } from "@momo/core/features/sidebar/goneDm";
 import { requestDmLeave, setOpenTimeline, useDmLeaveStore } from "@/features/sidebar/dmLeaveStore";
 import {
@@ -269,14 +272,13 @@ function HeaderMemberCountSlot() {
 }
 
 /** 둘만의 DM 인가(참여자 둘 · 나 포함 · 그룹·에이전트가 앉은 키가 아님). 상대가 사람인지는 묻지 않는다 - 명부 없이 정해지는 모양이다. */
-function isOneToOneDm(channel: { memberIds?: string[]; dmKey?: string }, selfMemberId: string): boolean {
+function isOneToOneDm(channel: { memberIds?: string[]; dmKey?: string; isGroup?: boolean }, selfMemberId: string): boolean {
   const ids = channel.memberIds ?? [];
   const key = channel.dmKey ?? "";
   return (
     ids.length === 2 &&
     ids.some((id) => uuidEq(id, selfMemberId)) &&
-    !key.startsWith("group:") &&
-    !key.startsWith("admitted:")
+    !(channel.isGroup ?? (key.startsWith("group:") || key.startsWith("admitted:")))
   );
 }
 
@@ -460,7 +462,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
   // 글이 다 와도 제안 카드의 묶음을 4초까지 기다린다(#8029). 그동안 대화는 받는 중의 뼈대다.
   const cardsHeld = useHoldForSuggestions(messages, timeline.status === "ready");
   const membershipQueryClient = useQueryClient();
-  const membershipRevision = messages.filter((m) => m.type === "system" && m.props?.kind === "dm_agent_membership").map((m) => m.id).join(",");
+  const membershipRevision = dmMembershipRevision(messages);
   const dmRoomChannelId = channel?.kind === "dm" ? channel.id : undefined;
   useEffect(() => {
     if (membershipRevision === "") return;
@@ -1729,6 +1731,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
       huddle !== null &&
       huddleNamesTarget(huddle, offline) !== null);
 
+  const conversations = useGroupConversations();
   const profile = peer ?? labelParts?.person;
   const infoName = channel && (channel.kind !== "dm" || labelParts?.group) ? (
     <HeadInfoButton
@@ -1740,6 +1743,11 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
     />
   ) : null;
   const plainHeadName =
+    stressCount === 0 && conversations && channel?.kind === "dm" && !archived && (channel.isGroup === true || peer) ? (
+      <ConversationInfo key={channel.id} channel={channel} directory={directory} selfId={session.member.id}
+        peer={peer} name={labelParts?.group?.names ?? labelParts?.text ?? label} fullName={calledName}
+        onProfile={anchor => { if (peer) openMemberProfile(peer.id, anchor); }} />
+    ) :
     stressCount === 0 && channel?.kind === "dm" && profile ? (
       // DM 제목의 마우스 올림 글(`title`)은 핸들까지 담은 전체 이름(`label`)이다(#5206): 좁은 폭에서 구분용
       // 핸들이 통째로 숨어도 같은 이름의 두 DM을 마우스로 구별할 수 있다. 낭독 이름(단추의 `aria-label`)도 `label`이다.
@@ -1799,6 +1807,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
           <SidebarDrawerToggle />
           {/* 채널은 # · 자물쇠, 1:1은 상대의 얼굴 28 + 상태 점, 여럿은 겹친 얼굴 둘(#8126 ④). */}
           {!companion && <ChannelHeadMark
+            groupsEnabled={!!conversations}
             channel={stressCount === 0 ? channel : null}
             directory={directory}
             selfId={session.member.id}
@@ -1868,7 +1877,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               오프라인(ADR-0160, #4692), 에이전트의 꺼짐 · 경고(ADR-0200 D4), 여럿의 「N명」. 「온라인」은 얼굴의 점이 말하고 낭독에는 늘 있다. */}
           {stressCount === 0 && channel && <ChannelHeadFlags channel={channel} />}
           {stressCount === 0 && channel?.kind === "dm" && headFace && <DmHeadNote member={headFace} mayAct={mayActOnAgents} />}
-          {stressCount === 0 && labelParts?.group && labelParts.group.count > 1 && <GroupHeadNote count={labelParts.group.count} />}
+          {stressCount === 0 && channel && labelParts?.group && showGroupCount(channel, labelParts.group.count) && <GroupHeadNote count={labelParts.group.count} />}
           <span className="sr-only" data-testid="message-count">
             {formatMessage("chat.shell.messageCount", { count: messages.length })}
           </span>

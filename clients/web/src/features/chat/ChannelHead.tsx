@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/design/ui/popover";
 import { cn } from "@/design/lib/cn";
 import { AvatarStatus } from "@/features/presence/AvatarStatus";
 import { useHumanPresenceDot } from "@/features/presence/useHumanPresenceDot";
-import { DM_AVATAR_PX, DmFace, HEAD_AVATAR_PX } from "@/features/sidebar/DmAvatar";
+import { DM_AVATAR_PX, DmFace, GroupDmFaces, HEAD_AVATAR_PX } from "@/features/sidebar/DmAvatar";
 import { useChannelStarred } from "@/features/sidebar/starredChannels";
 import { useCustomStatusView } from "@/features/sidebar/useCustomStatusView";
 import { useDmStatusDot } from "@/features/sidebar/useDmStatusDot";
@@ -56,7 +56,9 @@ export function ChannelHeadMark({
   directory,
   selfId,
   mayAct,
+  groupsEnabled = false,
 }: {
+  groupsEnabled?: boolean;
   channel: Channel | null | undefined;
   directory: Directory;
   selfId: string;
@@ -64,6 +66,7 @@ export function ChannelHeadMark({
   mayAct: boolean;
 }) {
   if (channel?.kind === "dm") {
+    if (groupsEnabled && channel.isGroup === true) return <GroupDmFaces channel={channel} directory={directory} selfId={selfId} place="head" />;
     const company = dmCompany(channel, directory, selfId);
     if (company === null || company.peopleIds.length === 1)
       return <PeerFace member={dmFace(channel, directory, selfId)} mayAct={mayAct} />;

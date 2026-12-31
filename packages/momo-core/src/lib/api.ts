@@ -432,6 +432,8 @@ export interface Channel {
   name?: string;
   topic?: string;
   dmKey?: string;
+  /** 사람이 나가도 그룹이에요. 이 칸이 없는 옛 서버에서만 인원으로 가려요. */
+  isGroup?: boolean;
   memberIds?: string[];
   muted: boolean;
   archivedAtMs?: number;
@@ -2774,8 +2776,9 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   return (arrayField<Channel>(res, "channels") ?? []).filter((row) => record(row)?.archivedAtMs == null).map((row) => {
     // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
     if (record(row) === null) return row;
-    const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
-    return { ...channel, activeHuddle: channelActiveHuddleFromWire(wire) };
+    const { active_huddle: wire, isGroup: flag, ...channel } = row as Channel & { active_huddle?: unknown };
+    const isGroup = optionalTyped<boolean>({ isGroup: flag }, "isGroup", "boolean");
+    return { ...channel, ...(isGroup === undefined ? {} : { isGroup }), activeHuddle: channelActiveHuddleFromWire(wire) };
   });
 }
 
@@ -2870,6 +2873,68 @@ export function openDirectMessage(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/dms`,
     { method: "POST", body: JSON.stringify({ memberId }) }
   );
+}
+
+export interface CreateGroupDmInput {
+  memberIds: readonly string[];
+  clientRequestId: string;
+  name?: string;
+}
+
+export interface GroupDmAgentRequest {
+  admissionId: string;
+  agentMemberId: string;
+  approvalIds: string[];
+  expiresAtMs: number;
+}
+
+export interface CreatedGroupDm extends OpenedDirectMessage {
+  agentRequests: GroupDmAgentRequest[];
+}
+
+function groupChannel(value: unknown, workspaceId: string, channelId?: string): Channel {
+  const channel = decodeArchivedListChannelRow(value);
+  if (channel.kind !== "dm" || channel.isGroup !== true || channel.archivedAtMs !== undefined ||
+      !uuidEq(channel.workspaceId, workspaceId) || (channelId !== undefined && !uuidEq(channel.id, channelId)) ||
+      !channel.memberIds?.length || channel.memberIds.some(id => !id.trim())) throw new WireShapeError();
+  return channel;
+}
+
+/** 첫 글을 다시 보낼 때도 초안에 붙여 둔 번호를 그대로 써요. */
+export async function createGroupDm(
+  workspaceId: string, input: CreateGroupDmInput, ask: JsonRequest = request
+): Promise<CreatedGroupDm> {
+  const result = responseRecord(await ask<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/dms/groups`,
+    { method: "POST", body: JSON.stringify(input) }
+  ));
+  const created = bool(result, "created");
+  const requests = arrayField(result, "agentRequests");
+  if (created === undefined || !requests) throw new WireShapeError();
+  const agentRequests = requests.map(value => {
+    const row = responseRecord(value);
+    const approvalIds = stringArrayField(row, "approvalIds");
+    const expiresAtMs = optionalSafeIntField(row, "expiresAtMs");
+    if (!approvalIds?.length || approvalIds.some(id => !id.trim()) || expiresAtMs === undefined || expiresAtMs <= 0)
+      throw new WireShapeError();
+    return {
+      admissionId: requiredIdField(row, "admissionId"),
+      agentMemberId: requiredIdField(row, "agentMemberId"),
+      approvalIds, expiresAtMs,
+    };
+  });
+  return { channel: groupChannel(result.channel, workspaceId), created, agentRequests };
+}
+
+/** 이름을 지울 때는 null을 보내요. */
+export async function renameGroupDm(
+  workspaceId: string, channelId: string, name: string | null, ask: JsonRequest = request
+): Promise<Channel> {
+  const result = responseRecord(await ask<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/dms/${encodeURIComponent(channelId)}`,
+    { method: "PATCH", body: JSON.stringify({ name }) }
+  ));
+  return groupChannel(result.channel, workspaceId, channelId);
 }
 
 /** Closed five-section partition of visible active agents (ADR-0229 「아8·아9 · 명부」, #7424). */
@@ -3267,9 +3332,7 @@ export interface ChannelLeaveResult {
 }
 
 /**
- * Leave a channel yourself (#5778). Any human member may: this is the self route, not the
- * owner/admin `removeChannelMember`. A DM answers 403 (DMs cannot be left), no live membership
- * — or an archived channel — answers 404.
+ * 채널이나 그룹 대화에서 내가 나가요. 1:1의 기록만 지우는 나가기와 달리 참여도 끝나요.
  */
 export async function leaveChannel(
   workspaceId: string,
@@ -9828,6 +9891,7 @@ function decodeArchivedListChannelRow(value: unknown): Channel {
   const kind = str(source, "kind"), muted = bool(source, "muted");
   if ((kind !== "public" && kind !== "private" && kind !== "dm") || muted === undefined) throw new WireShapeError();
   const name = optionalTyped<string>(source, "name", "string"), topic = optionalTyped<string>(source, "topic", "string");
+  const isGroup = optionalTyped<boolean>(source, "isGroup", "boolean");
   const dmKey = optionalTyped<string>(source, "dmKey", "string"), archivedAtMs = optionalSafeIntField(source, "archivedAtMs");
   const browseListed = optionalTyped<boolean>(source, "browseListed", "boolean"), isDefault = optionalTyped<boolean>(source, "isDefault", "boolean");
   const memberIds = source.memberIds == null ? undefined : stringArrayField(source, "memberIds");
@@ -9836,6 +9900,7 @@ function decodeArchivedListChannelRow(value: unknown): Channel {
     id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
     kind, muted, activeHuddle: channelActiveHuddleFromWire(source.active_huddle),
     ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }),
+    ...(isGroup === undefined ? {} : { isGroup }),
     ...(dmKey === undefined ? {} : { dmKey }), ...(memberIds === undefined ? {} : { memberIds }),
     ...(archivedAtMs === undefined ? {} : { archivedAtMs }),
     ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),

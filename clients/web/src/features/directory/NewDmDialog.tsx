@@ -40,6 +40,8 @@ import {
   NewDmOpenContext,
   NewDmOpenStateContext,
 } from "./useNewDm";
+import { GroupDmContext, useGroupDrafts } from "./groupConversations";
+import { ConversationPicker } from "./ConversationPicker";
 import { useOpenDm } from "./useOpenDm";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
@@ -374,7 +376,9 @@ function NewDmPanel({
 }
 
 /** 셸이 들고 있는 새 DM 모달 하나. 열려 있는 동안에만 패널을 마운트한다(검색어·실패가 따라오지 않게). */
-export function NewDmProvider({ children }: { children: ReactNode }) {
+export function NewDmProvider({ children, groupDmEnabled = false }: { children: ReactNode; groupDmEnabled?: boolean }) {
+  const t = useFormatMessage();
+  const drafts = useGroupDrafts();
   const [open, setOpen] = useState(false);
   const openerRef = useRef<DialogFocusTarget | null>(null);
   const busyRef = useRef(false);
@@ -388,12 +392,25 @@ export function NewDmProvider({ children }: { children: ReactNode }) {
     setOpen(next);
   }, []);
   return (
-    <NewDmOpenContext.Provider value={openNewDm}>
-      <NewDmOpenStateContext.Provider value={open}>{children}</NewDmOpenStateContext.Provider>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        {open && <NewDmPanel onOpenChange={onOpenChange} opener={openerRef.current} busyRef={busyRef} />}
-      </Dialog>
-    </NewDmOpenContext.Provider>
+    <GroupDmContext.Provider value={groupDmEnabled ? drafts : null}>
+      <NewDmOpenContext.Provider value={openNewDm}>
+        <NewDmOpenStateContext.Provider value={open}>{children}</NewDmOpenStateContext.Provider>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+          {open && (groupDmEnabled ? (
+            <DialogContent opener={openerRef.current} data-testid="new-dm-dialog" className="max-w-pane-command"
+              onOpenAutoFocus={event => {
+                event.preventDefault();
+                document.getElementById("new-conversation-to")?.focus();
+              }}>
+              <DialogHeader title={t("memberList.groupDm.title")} showClose />
+              <DialogBody className="mb-6">
+                <ConversationPicker onClose={() => onOpenChange(false)} busyRef={busyRef} />
+              </DialogBody>
+            </DialogContent>
+          ) : <NewDmPanel onOpenChange={onOpenChange} opener={openerRef.current} busyRef={busyRef} />)}
+        </Dialog>
+      </NewDmOpenContext.Provider>
+    </GroupDmContext.Provider>
   );
 }
 

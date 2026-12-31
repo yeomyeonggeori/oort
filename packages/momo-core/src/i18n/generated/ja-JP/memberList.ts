@@ -8,5 +8,178 @@ export const catalog: MessageCatalog = {
       "type": 0,
       "value": "7日間、10人まで使えます。"
     }
+  ],
+  "memberList.groupDm.add": [
+    {
+      "type": 0,
+      "value": "メンバーを追加"
+    }
+  ],
+  "memberList.groupDm.badName": [
+    {
+      "type": 0,
+      "value": "制御文字や書式文字を使わず60文字以内で入力してください。"
+    }
+  ],
+  "memberList.groupDm.badRecipients": [
+    {
+      "type": 0,
+      "value": "会話を始められません。宛先を選び直してください。"
+    }
+  ],
+  "memberList.groupDm.conflict": [
+    {
+      "type": 0,
+      "value": "会話が変更されました。新しい会話を始めてください。"
+    }
+  ],
+  "memberList.groupDm.consent": [
+    {
+      "type": 0,
+      "value": "全員が承認すると参加します"
+    }
+  ],
+  "memberList.groupDm.failed": [
+    {
+      "type": 0,
+      "value": "処理できませんでした。もう一度お試しください。"
+    }
+  ],
+  "memberList.groupDm.full": [
+    {
+      "type": 0,
+      "value": "10人までです"
+    }
+  ],
+  "memberList.groupDm.human": [
+    {
+      "type": 0,
+      "value": "人を1人以上選んでください"
+    }
+  ],
+  "memberList.groupDm.invalid": [
+    {
+      "type": 0,
+      "value": "処理できません。内容を確認してください。"
+    }
+  ],
+  "memberList.groupDm.leave": [
+    {
+      "type": 0,
+      "value": "退出すると過去のメッセージも見られなくなります。"
+    }
+  ],
+  "memberList.groupDm.limit": [
+    {
+      "type": 0,
+      "value": "リクエストが多すぎます。しばらくしてからお試しください。"
+    }
+  ],
+  "memberList.groupDm.missing": [
+    {
+      "type": 0,
+      "value": "会話が見つかりません。一覧を開き直してください。"
+    }
+  ],
+  "memberList.groupDm.name": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "memberList.groupDm.noMatch": [
+    {
+      "type": 0,
+      "value": "一致する名前がありません"
+    }
+  ],
+  "memberList.groupDm.offline": [
+    {
+      "type": 0,
+      "value": "接続が切れました。再接続後にお試しください。"
+    }
+  ],
+  "memberList.groupDm.open": [
+    {
+      "type": 0,
+      "value": "会話を開く"
+    }
+  ],
+  "memberList.groupDm.others": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " ほか"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "memberList.groupDm.remove": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " を外す"
+    }
+  ],
+  "memberList.groupDm.roomName": [
+    {
+      "type": 0,
+      "value": "会話名"
+    }
+  ],
+  "memberList.groupDm.shortcut": [
+    {
+      "type": 0,
+      "value": "新しい会話 (⌘⇧K)"
+    }
+  ],
+  "memberList.groupDm.start": [
+    {
+      "type": 0,
+      "value": "会話を始める"
+    }
+  ],
+  "memberList.groupDm.title": [
+    {
+      "type": 0,
+      "value": "新しい会話"
+    }
+  ],
+  "memberList.groupDm.unavailable": [
+    {
+      "type": 0,
+      "value": "今は会話できません。宛先を確認してください。"
+    }
+  ],
+  "memberList.groupDm.waiting": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " は全員が承認すると参加します"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
   ]
 };

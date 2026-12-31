@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { forwardRef, type ComponentPropsWithoutRef, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { ArrowUp, AtSign, Smile } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
@@ -13,6 +13,12 @@ import {
 import { Tooltip } from "@/design/ui/tooltip";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { warmOn } from "@/lib/lazyPart";
+
+export const ComposerTextArea = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef<"textarea">>(
+  function ComposerTextArea(props, ref) {
+    return <textarea ref={ref} {...props} />;
+  }
+);
 
 // =============================================================================
 // 입력창의 카드 (#5324, owner 2026-11-05). 채널 입력창(`Composer`)과 스레드 패널 답글 입력창(`ThreadComposer`)이 **같은 카드**다.

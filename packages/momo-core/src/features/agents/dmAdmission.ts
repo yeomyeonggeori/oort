@@ -11,7 +11,7 @@ export function dmMembershipRevision(
     .filter(
       (message) =>
         message.type === "system" &&
-        message.props?.kind === "dm_agent_membership"
+        (message.props?.kind === "dm_agent_membership" || message.props?.kind === "renamed" || message.props?.kind === "member_left")
     )
     .map((message) => message.id)
     .join(",");
