@@ -46,8 +46,8 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
       en: ["reply", "replies", "thread"],
     },
     what: {
-      ko: "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요.",
-      en: "Answer one message. Replies gather in that message's thread.",
+      ko: "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요. DM에서 코메토에게 “답글로 달아 줘”라고 하면 이번 답만 스레드에 달아요.",
+      en: "Answer one message. Replies gather in that message's thread. In a DM, ask Cometto to “reply in the thread” for just this answer.",
     },
     desktop: {
       ko: "글 위에 마우스를 올리고 「{{timeline.actions.reply}}」를 눌러요.",
