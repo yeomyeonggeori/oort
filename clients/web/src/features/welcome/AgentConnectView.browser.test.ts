@@ -409,6 +409,8 @@ describe.skipIf(ENGINES.length === 0)("온보딩 옆 터미널 (실제 엔진, #
           });
         const good = { wide: 0, stage: 0, seen: true };
         await page.getByTestId("agent-connect-pick-claude").waitFor({ state: "attached" });
+        // 장이 옆에서 미끄러져 들어오는 동안은 재지 않는다.
+        await page.waitForTimeout(700);
         expect(await fits()).toEqual(good);
         await next(page).click();
         await page.getByTestId("agent-connect-terminal").waitFor();
