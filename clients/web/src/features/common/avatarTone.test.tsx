@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RosterMember } from "@momo/core/lib/api";
 import { agentFaceTone } from "@momo/core/features/workspace/agentFace";
 import { DmAvatar } from "@/features/sidebar/DmAvatar";
+import { AGENT_BRAND_SURFACE } from "./AgentBrandFace";
 import { MemberAvatar } from "./MemberAvatar";
 import { AGENT_TONE_CLASSES, HUMAN_TONE_CLASSES, avatarSurfaceClass, avatarToneIndex } from "./avatarTone";
 
@@ -81,8 +82,8 @@ describe("avatarSurfaceClass: kind 별 채움·테두리", () => {
   });
   it("agent: id 가 고른 단이고, 사진 · 기본 신원 그림의 바탕은 옅은 에이전트 면이다 (#8107)", () => {
     expect(avatarSurfaceClass("agent", "a")).toBe(AGENT_TONE_CLASSES[agentFaceTone("a") - 1]);
-    expect(avatarSurfaceClass("agent", "a", true)).toBe("border border-avatar-edge bg-agent-soft text-agent");
-    expect(avatarSurfaceClass("agent", "a", false, true)).toBe("border border-line bg-agent-soft text-agent");
+    expect(avatarSurfaceClass("agent", "a", true)).toBe("bg-agent-soft text-agent");
+    expect(avatarSurfaceClass("agent", "a", false, true)).toBe("bg-agent-soft text-agent");
   });
   it("unknown: 점선 테두리, 채움 없음, 흐린 글자", () => {
     const cls = avatarSurfaceClass("unknown", null);
@@ -92,12 +93,15 @@ describe("avatarSurfaceClass: kind 별 채움·테두리", () => {
   });
 });
 
-describe("avatarSurfaceClass: 사진 테두리 (#4162)", () => {
-  it("사진이 있으면 모든 종류가 --avatar-edge 이고, 없으면 --line 이다", () => {
+describe("avatarSurfaceClass: 그림에는 테두리를 두르지 않는다 (#8126)", () => {
+  const BORDER = /(^|\s)border(-|\s|$)/;
+  it("사진 · 기본 신원 · 공식 표시는 테두리가 없고, 글자만 있는 사람의 얼굴에는 있다", () => {
     for (const kind of ["human", "agent", "unknown"] as const) {
-      expect(avatarSurfaceClass(kind, "u1", true), kind).toContain("border-avatar-edge");
-      expect(avatarSurfaceClass(kind, "u1", false), kind).not.toContain("border-avatar-edge");
+      expect(avatarSurfaceClass(kind, "u1", true), kind).not.toMatch(BORDER);
     }
+    expect(avatarSurfaceClass("agent", "u1", false, true)).not.toMatch(BORDER);
+    for (const surface of Object.values(AGENT_BRAND_SURFACE)) expect(surface).not.toMatch(BORDER);
+    expect(avatarSurfaceClass("human", "u1", false)).toMatch(BORDER);
   });
 });
 
@@ -143,13 +147,12 @@ describe("DmAvatar 렌더", () => {
     expect(el.textContent).toBe("");
   });
 
-  it("사진이 있으면 같은 원에 한 단 짙은 --avatar-edge 테두리를 두른다 (#4162)", () => {
+  it("사진이 있으면 같은 원을 테두리 없이 채운다 (#8126)", () => {
     const h = mount(dm(member("u2", { avatarUrl: "/media/a.png" })));
     const el = box(h);
     expect(h.querySelector('[data-testid="dm-avatar-image"]')?.getAttribute("src")).toBe("/media/a.png");
     expect(el.className).toContain("rounded-full");
-    expect(el.className).toContain("border border-avatar-edge");
-    expect(el.className).not.toContain("border-line");
+    expect(el.className).not.toMatch(/(^|\s)border(-|\s|$)/);
   });
 });
 

@@ -75,7 +75,7 @@ import {
 } from '../../push/usePushSwitch';
 import {useAccounts} from '../../session/accounts';
 import {getServerBase} from '../../storage/serverBase';
-import {Avatar} from '../conversation/Avatar';
+import {Avatar, useAvatarPictured} from '../conversation/Avatar';
 import {placeName} from '../workspace/accountCopy';
 import {PROFILE_FACE, useFaceRing} from './ProfileFace';
 import {formatRealtimeDiagnostics} from '../../realtime/diagnostics';
@@ -585,7 +585,7 @@ export function SettingsContent({
   // 알림 카드·연결 카드의 안내 문장은 사전에서 읽는다(#5170 L2). 이름이 `formatMessage` 인 것은 일부러다 —
   // 직접 문구 장부는 그 이름의 호출 안 키를 문구가 아닌 것으로 읽는다(`useFormatMessage` 머리말).
   const formatMessage = useFormatMessage();
-  const faceRing = useFaceRing();
+  const faceRing = useFaceRing(useAvatarPictured(directory, member.id));
   const {choice, themeId} = useTheme();
   const push = usePushSwitch(workspaceId, member.id);
   // 알림이 어떻게 보이는가 (#4316, ADR-0204 증보 5): 이 폰의 선택 둘. 서버 값이 아니라 기기에 있어서
