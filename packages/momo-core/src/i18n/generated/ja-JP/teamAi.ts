@@ -3,6 +3,348 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "teamAi.consent.allow": [
+    {
+      "type": 0,
+      "value": "許可する"
+    }
+  ],
+  "teamAi.consent.allowSend": [
+    {
+      "type": 0,
+      "value": "許可して送信"
+    }
+  ],
+  "teamAi.consent.answered": [
+    {
+      "type": 0,
+      "value": "回答した人は"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "人"
+    }
+  ],
+  "teamAi.consent.backup": [
+    {
+      "type": 0,
+      "value": "予備キー"
+    },
+    {
+      "type": 1,
+      "value": "slot"
+    }
+  ],
+  "teamAi.consent.cancel": [
+    {
+      "type": 0,
+      "value": "送信しない"
+    }
+  ],
+  "teamAi.consent.changed": [
+    {
+      "type": 0,
+      "value": "今後は"
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "宛てのメッセージを"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "に送ります。"
+    }
+  ],
+  "teamAi.consent.channel": [
+    {
+      "type": 0,
+      "value": "依頼の内容と回答に必要な会話を"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "に送ります。"
+    }
+  ],
+  "teamAi.consent.closedDestination": [
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "teamAi.consent.contact": [
+    {
+      "type": 0,
+      "value": "お問い合わせ"
+    }
+  ],
+  "teamAi.consent.decline": [
+    {
+      "type": 0,
+      "value": "許可しない"
+    }
+  ],
+  "teamAi.consent.destinations": [
+    {
+      "type": 0,
+      "value": "回答に必要なメッセージを"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "に送ります。"
+    }
+  ],
+  "teamAi.consent.details": [
+    {
+      "type": 0,
+      "value": "詳しく見る"
+    }
+  ],
+  "teamAi.consent.device": [
+    {
+      "type": 0,
+      "value": "選択はこの端末にのみ保存されます。"
+    }
+  ],
+  "teamAi.consent.dm": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": "宛てのメッセージを"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "に送ります。"
+    }
+  ],
+  "teamAi.consent.earlier": [
+    {
+      "type": 0,
+      "value": "適用日を早める"
+    }
+  ],
+  "teamAi.consent.effective": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "から適用されます。"
+    }
+  ],
+  "teamAi.consent.explain": [
+    {
+      "type": 0,
+      "value": "回答のために会話やファイルを送ります。閲覧できる他のチャンネルの過去の投稿も検索し、自動要約にもあなたのメッセージを使います。設定の「AIと自分のメッセージ」でオフにできます。"
+    }
+  ],
+  "teamAi.consent.failed": [
+    {
+      "type": 0,
+      "value": "変更できませんでした。もう一度押してください"
+    }
+  ],
+  "teamAi.consent.join": [
+    {
+      "type": 0,
+      "value": "チームのAIに自分のメッセージも読ませる"
+    }
+  ],
+  "teamAi.consent.legacy": [
+    {
+      "type": 0,
+      "value": "このサーバー（"
+    },
+    {
+      "type": 1,
+      "value": "server"
+    },
+    {
+      "type": 0,
+      "value": "）に接続されたAIに送ります。"
+    }
+  ],
+  "teamAi.consent.local": [
+    {
+      "type": 0,
+      "value": "自分たちのサーバー"
+    }
+  ],
+  "teamAi.consent.localReply": [
+    {
+      "type": 0,
+      "value": "自分たちのサーバーで回答します"
+    }
+  ],
+  "teamAi.consent.multiple": [
+    {
+      "type": 0,
+      "value": "1人だけに頼む場合は他の名前を消してください。"
+    }
+  ],
+  "teamAi.consent.omitted": [
+    {
+      "type": 0,
+      "value": "メッセージ"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "件を除いて回答しました"
+    }
+  ],
+  "teamAi.consent.primary": [
+    {
+      "type": 0,
+      "value": "メインキー"
+    }
+  ],
+  "teamAi.consent.privacy": [
+    {
+      "type": 0,
+      "value": "プライバシーポリシー"
+    }
+  ],
+  "teamAi.consent.refresh": [
+    {
+      "type": 0,
+      "value": "送信先をもう一度確認してください。"
+    }
+  ],
+  "teamAi.consent.removed": [
+    {
+      "type": 0,
+      "value": "接続が解除されました"
+    }
+  ],
+  "teamAi.consent.router": [
+    {
+      "type": 0,
+      "value": "OpenRouterが他のAI企業に転送します。"
+    }
+  ],
+  "teamAi.consent.schedule": [
+    {
+      "type": 0,
+      "value": "適用日を設定"
+    }
+  ],
+  "teamAi.consent.send": [
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "に送ります。"
+    }
+  ],
+  "teamAi.consent.sent": [
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "に送りました"
+    }
+  ],
+  "teamAi.consent.stale": [
+    {
+      "type": 0,
+      "value": "内容が変わりました。もう一度確認してください。"
+    }
+  ],
+  "teamAi.consent.summary": [
+    {
+      "type": 0,
+      "value": "依頼の内容と、回答に必要な会話やファイルを送ります。"
+    }
+  ],
+  "teamAi.consent.team": [
+    {
+      "type": 0,
+      "value": "チームへの回答にもあなたのメッセージを使います。"
+    }
+  ],
+  "teamAi.consent.terms": [
+    {
+      "type": 0,
+      "value": "利用規約"
+    }
+  ],
+  "teamAi.consent.title": [
+    {
+      "type": 0,
+      "value": "AIと自分のメッセージ"
+    }
+  ],
+  "teamAi.consent.unavailable": [
+    {
+      "type": 0,
+      "value": "アドレス不明"
+    }
+  ],
+  "teamAi.consent.unknown": [
+    {
+      "type": 0,
+      "value": "受け取る会社を確認できませんでした。"
+    }
+  ],
+  "teamAi.consent.via": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "さんのパソコンを経由して"
+    },
+    {
+      "type": 1,
+      "value": "to"
+    },
+    {
+      "type": 0,
+      "value": "に送ります。"
+    }
+  ],
+  "teamAi.consent.withdraw": [
+    {
+      "type": 0,
+      "value": "作成中の回答は最後まで届くことがあります。送信済みのメッセージと回答は残ります。"
+    }
+  ],
   "teamAi.delegation.chipAppIcon": [
     {
       "type": 1,
