@@ -183,6 +183,13 @@ export function useAvatarSource(
   return {identity, source: uploaded ?? avatarImageSource(identity, base)};
 }
 
+/** 얼굴에 글자가 아니라 그림(사진 · 기본 신원 · 공식 표시)이 서는가. 그림에는 테두리를 두르지 않는다(#8126). */
+export function useAvatarPictured(directory: Directory, memberId: string): boolean {
+  const {identity, source} = useAvatarSource(directory, memberId);
+  const member = memberFor(directory, memberId);
+  return source !== null || agentBrandFace(member, identity) !== null || defaultIdentityFace(member, identity, AVATAR_SIZE) !== null;
+}
+
 /**
  * 이니셜 글자의 크기 — 기본 아바타(32)에서 `font.label`(13) 이 앉는 비율을 `size` 로 키운 값. 큰 얼굴의 이니셜과 채널의 큰 `#` 얼굴(대화 정보
  * 페이지, #4319)이 **같은 비율**을 쓴다 — 글자 크기를 모듈마다 새로 짓지 않는다(`designSystem.test.ts` 의 타이포 스윕이 `fontSize` 계산식을 이 파일 하나에 둔다).
