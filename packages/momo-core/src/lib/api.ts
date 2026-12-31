@@ -8043,6 +8043,12 @@ export interface AgentRunProgress {
    */
   waitingReason?: string;
   /**
+   * 이 부름을 지금 다시 알릴 수 있는가(ADR-0162 증보 26, #8092). 누를 수 있는 사람(부른 본인 · 연결을 관리하는 사람)인지는 **서버가 이미
+   * 정했다**: 화면은 역할을 다시 따지지 않는다. `recallAtMs`는 그때부터 된다는 뜻이고 둘은 함께 있지 않다. 둘 다 없으면 단추가 없다.
+   */
+  canRecall?: true;
+  recallAtMs?: number;
+  /**
    * 내 차례가 오기 전에 끝나야 하는 일의 수(ADR-0245 CQ7). 우리 워커의 줄에서 기다리는 실행을 **부탁한 본인에게만** 온다. 0은 바로
    * 다음이다. 번호표가 아니라 어림이라 늘 수도 있고, 다시 하기를 기다리는 동안에는 없다.
    */
@@ -8171,6 +8177,15 @@ function planCountsFromWire(
     : {};
 }
 
+/** 「다시 부르기」 두 칸. 던지지 않는다: 모양이 다르면 없는 것이고, 둘이 함께 오면 지금 되는 쪽이다. */
+function recallFromWire(
+  source: Record<string, unknown>
+): Pick<AgentRunProgress, "canRecall" | "recallAtMs"> {
+  if (source.canRecall === true) return { canRecall: true };
+  const recallAtMs = nonNegativeInteger(num(source, "recallAtMs"));
+  return recallAtMs === undefined ? {} : { recallAtMs };
+}
+
 /** 끝난 실행의 결과. 던지지 않는다: 어긋난 칸은 그 칸만 비운다. */
 function agentRunResultFromWire(value: unknown): AgentRunResult | undefined {
   const source = record(value);
@@ -8284,6 +8299,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(turnsAhead === undefined ? {} : { turnsAhead }),
     ...(invokerRelation === "owner" || invokerRelation === "teammate" ? { invokerRelation } : {}),
     ...(waitingReason && { waitingReason }),
+    ...recallFromWire(source),
     ...planCountsFromWire(source),
     ...(result === undefined ? {} : { result }),
     ...runWorkItemFromWire(source),

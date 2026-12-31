@@ -20,6 +20,7 @@ import type {
   AgentWorkingSignal,
   ServerRunFacts,
 } from "@momo/core/features/agents/workingSignal";
+import { servesRecall } from "@momo/core/features/agents/recall";
 import type { ForegroundPort } from "@momo/core/features/readState/viewingBeat";
 import type { AgentProgressEvent, RealtimeHandle } from "@momo/core/lib/realtimeEvents";
 
@@ -54,6 +55,8 @@ type FetchProgress = typeof fetchAgentRunProgress;
 
 let byChannel: ReadonlyMap<string, readonly AgentRunProgress[]> = new Map();
 let unsupported = false;
+/** 이 서버가 「다시 부르기」의 두 칸을 한 번이라도 보냈는가. 옛 서버와 「지금은 단추가 없는 새 서버」를 가르는 것이 이것뿐이다. */
+let recalls = false;
 const listeners = new Set<() => void>();
 
 // ---- run 하나의 원장 신호 (#3824) --------------------------------------------
@@ -171,6 +174,12 @@ export function useRunFacts(runId: string | null): ServerRunFacts | null {
   return null;
 }
 
+/** 이 서버가 「다시 부르기」의 새 길을 아는가. */
+export const useServerRecalls = (): boolean => {
+  const known = () => recalls;
+  return useSyncExternalStore(subscribe, known, known);
+};
+
 /** 한 채널의 진행 목록(끝난 최근 run 포함). 서버가 모르는 채널이면 빈 배열. */
 export function useChannelRuns(channelId: string | null): readonly AgentRunProgress[] {
   const all = useSyncExternalStore(subscribe, runProgressSnapshot, runProgressSnapshot);
@@ -230,6 +239,7 @@ export function startRunProgress(options: RunProgressOptions): () => void {
   });
 
   function put(channelId: string, rows: readonly AgentRunProgress[]): void {
+    recalls ||= servesRecall(rows);
     if (!sameRows(byChannel.get(channelId), rows)) {
       const next = new Map(byChannel);
       next.set(channelId, rows);
@@ -317,6 +327,7 @@ export function startRunProgress(options: RunProgressOptions): () => void {
 /** 세션 종료·워크스페이스 전환: 이전 워크스페이스의 run을 물려주지 않는다. */
 export function resetRunProgress(): void {
   unsupported = false;
+  recalls = false;
   resetRunLedgerIncludeProbe();
   resetOurRuns();
   if (byChannel.size > 0) emit(new Map());
