@@ -3411,6 +3411,7 @@ BEGIN
       FROM pg_attribute
      WHERE attrelid = rel AND attnum > 0 AND NOT attisdropped
        AND attname IN (
+         'key_expires_at', 'key_expiry_checked_at',
          'vault_status_format', 'id', 'credential_id', 'position', 'enabled', 'base_url',
          'mode', 'provider_format', 'updated_by', 'updated_at', 'created_at',
          'bearer_kind', 'bearer_last4', 'bearer_unsafe', 'envelope_format',

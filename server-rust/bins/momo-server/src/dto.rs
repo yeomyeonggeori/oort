@@ -5685,6 +5685,9 @@ pub struct ProviderLinkResponse {
     /// and absent for any secret shorter than 8 characters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bearer_last4: Option<String>,
+    /// Last confirmed expiry, omitted for unknown dates and environment keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_expires_at_ms: Option<i64>,
     pub availability: String,
     pub key_configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5821,6 +5824,9 @@ pub struct ProviderChainEntryDto {
     pub bearer_unavailable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bearer_last4: Option<String>,
+    /// Last confirmed expiry, omitted for unknown dates and environment keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_expires_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
