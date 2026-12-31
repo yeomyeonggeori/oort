@@ -35,6 +35,8 @@
 6. **확인해요.** `npm --prefix packages/momo-core test -- releaseNotes`, `npm --prefix packages/momo-core run typecheck`,
    `npm --prefix packages/momo-core run i18n:check`. 등록부 시험이 잡는 것: 키 이름이 항목 이름과 버전에 맞는지, 다른 소식의
    키를 베껴 쓰지 않았는지, 빈 글·한국어와 같은 영어, 사전에만 있고 소식이 안 쓰는 키.
+7. **맥 업데이트 카드의 그림을 골라요(선택).** 카드에는 데스크탑 항목의 앞 세 줄이 나가요. 그 줄의 그림은 `icon: "users"`처럼 적고, 쓸 수
+   있는 이름은 `clients/web/src/features/updates/model.ts`의 `CARD_CHANGE_ICONS`에 있어요.
 
 ## 하지 않는 것
 
