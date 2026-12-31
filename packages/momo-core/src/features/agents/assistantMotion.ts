@@ -33,12 +33,12 @@ export const ASSISTANT_OVERHANG = (ASSISTANT_CELL_RATIO - 1) / 2;
 /** 마지막 모습의 그림을 기다려 주는 때(ms). 넘으면 그 모습 없이 끝났다고 알린다. */
 export const ASSISTANT_LATE_MS = 800;
 
-/** 면으로 된 셋. */
-const DRAWN: Readonly<Record<AssistantMood, AssistantSheet>> = {
-  calling: { frames: 104, fps: 24 },
-  working: { frames: 64, fps: 24 },
-  making: { frames: 56, fps: 24 },
-  done: { frames: 48, fps: 24 },
+/** 입체로 된 셋. 영상의 앞뒤에 멈춰 있는 칸을 덜고 고르게 뽑았다. 넘기는 빠르기는 원본 영상과 비슷하다. */
+const SCULPTED: Readonly<Record<AssistantMood, AssistantSheet>> = {
+  calling: { frames: 60, fps: 16, rest: 400 },
+  working: { frames: 60, fps: 16 },
+  making: { frames: 64, fps: 16, rest: 200 },
+  done: { frames: 54, fps: 16, rest: 200 },
 };
 
 export const ASSISTANT_SHEETS: Readonly<Record<AssistantBrand, Readonly<Record<AssistantMood, AssistantSheet>>>> = {
@@ -49,15 +49,15 @@ export const ASSISTANT_SHEETS: Readonly<Record<AssistantBrand, Readonly<Record<A
     making: { frames: 92, fps: 24, rest: 300 },
     done: { frames: 71, fps: 24, rest: 200 },
   },
-  dots: DRAWN,
-  grokbot: DRAWN,
-  pickle: DRAWN,
-  // 검은 선이 통째로 움직이는 그림이라 칸마다 무겁다. 길이는 같고 칸을 성기게 둔다.
+  dots: SCULPTED,
+  grokbot: SCULPTED,
+  pickle: SCULPTED,
+  // 손으로 그린 만화의 결이라 칸을 성기게 넘긴다(두 칸 그리기).
   hermes: {
-    calling: { frames: 52, fps: 12 },
-    working: { frames: 40, fps: 15 },
-    making: { frames: 35, fps: 15 },
-    done: { frames: 30, fps: 15 },
+    calling: { frames: 56, fps: 12, rest: 400 },
+    working: { frames: 42, fps: 12 },
+    making: { frames: 48, fps: 12, rest: 200 },
+    done: { frames: 46, fps: 12, rest: 200 },
   },
 };
 

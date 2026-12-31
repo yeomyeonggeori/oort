@@ -244,6 +244,15 @@ describe("그림 파일", () => {
   const phone = join(here, "../../../../mobile/src/design/brand/agents/motion");
   const names = Object.entries(ASSISTANT_SHEETS).flatMap(([brand, moods]) => Object.keys(moods).map((mood) => `${brand}-${mood}.webp`));
 
+  /** 투명하지 않은 WebP 의 너비와 높이. 손실은 26 바이트부터 둘, 무손실은 21 바이트부터 14비트씩 하나 뺀 값이다. */
+  const sizeOf = (bytes: Buffer): readonly [number, number] => {
+    const kind = bytes.toString("latin1", 12, 16);
+    if (kind === "VP8 ") return [bytes.readUInt16LE(26), bytes.readUInt16LE(28)];
+    expect(kind).toBe("VP8L");
+    const bits = bytes.readUInt32LE(21);
+    return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+  };
+
   it("표에 있는 것만 있고, 웹과 폰의 파일이 같다", () => {
     for (const folder of [web, phone]) expect(readdirSync(folder).sort()).toEqual([...names].sort());
     for (const name of names) expect(readFileSync(join(phone, name)).equals(readFileSync(join(web, name))), name).toBe(true);
@@ -255,9 +264,7 @@ describe("그림 파일", () => {
       for (const [mood, sheet] of Object.entries(moods)) {
         const bytes = readFileSync(join(web, `${brand}-${mood}.webp`));
         total += bytes.length;
-        // 투명하지 않은 손실 WebP 의 머리: 26 바이트부터 너비와 높이.
-        expect(bytes.toString("latin1", 12, 16)).toBe("VP8 ");
-        expect([bytes.readUInt16LE(26), bytes.readUInt16LE(28)], `${brand} ${mood}`).toEqual([ASSISTANT_COLUMNS * ASSISTANT_CELL, assistantRows(sheet) * ASSISTANT_CELL]);
+        expect(sizeOf(bytes), `${brand} ${mood}`).toEqual([ASSISTANT_COLUMNS * ASSISTANT_CELL, assistantRows(sheet) * ASSISTANT_CELL]);
       }
       expect(total, brand).toBeLessThanOrEqual(400_000);
     }
