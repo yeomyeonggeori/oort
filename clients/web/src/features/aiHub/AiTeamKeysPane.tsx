@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, KeyRound, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/design/ui/button";
@@ -126,6 +126,15 @@ interface PaneProps {
 
 export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null }: PaneProps) {
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== "#ai-team-keys-card-title") return;
+    const heading = document.getElementById("ai-team-keys-card-title");
+    // 제목이 아니라 그 카드를 올린다. 제목에 맞추면 옆의 그림과 카드 모서리가 위에서 잘린다.
+    heading?.closest('[data-testid="ai-hub-pane-teamKeys"]')?.scrollIntoView({ block: "start" });
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }, [hash]);
   const client = useQueryClient();
   const localeService = useLocaleService();
   const { formatMessage } = localeService;
@@ -315,7 +324,7 @@ export function AiTeamKeysPane({ offline, workspaceId, memberId, cohosted = null
       <Card
         role="group"
         aria-labelledby="ai-team-keys-card-title"
-        className="flex min-w-0 flex-col gap-admin-card-gap p-card"
+        className="flex min-w-0 scroll-mt-4 flex-col gap-admin-card-gap p-card"
         data-testid="ai-hub-pane-teamKeys"
       >
         <CardHead
