@@ -812,7 +812,7 @@ describe("서버 행동 카탈로그는 없으면 숨는다 (ADR-0186 부록 E)"
     expect(openChangeCalls).toContain(false);
   });
 
-  it("목적지를 모르거나 실행기가 없으면 줄은 눌리지 않는다", async () => {
+  it("목적지를 모르거나 실행기가 없는 행동은 줄로 서지 않는다 (#8126)", async () => {
     await mount({
       actionsResponse: {
         actions: [
@@ -837,28 +837,8 @@ describe("서버 행동 카탈로그는 없으면 숨는다 (ADR-0186 부록 E)"
         ],
       },
     });
-    const rows = [
-      ...document.querySelectorAll("[data-action-id]"),
-    ] as HTMLElement[];
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      expect(row.getAttribute("aria-disabled")).toBe("true");
-      expect(row.textContent).not.toContain("설정에서 직접 하기");
-      // R2 N-R2-1: 열리지 않는 줄은 목적지 글리프를 들지 않는다. 에이전트
-      // 잉크로도 돌아가지 않는다(R1 M5).
-      expect(row.querySelector("svg")?.getAttribute("class")).toContain(
-        "lucide-lock"
-      );
-      expect(row.querySelector(".text-agent")).toBeNull();
-    }
-    expect(rows[1]?.textContent).toContain("이 서버에는 아직 없습니다.");
-    await act(async () => {
-      rows[0]?.click();
-    });
-    await settle();
-    // 아무 데도 가지 않았다. 처음 서 있던 자리 그대로다.
-    expect(currentPath).toBe("/inbox");
-    expect(openChangeCalls).not.toContain(false);
+    expect(document.querySelectorAll("[data-action-id]")).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("이 서버에는 아직 없습니다.");
   });
 });
 

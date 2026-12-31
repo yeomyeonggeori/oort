@@ -18,8 +18,12 @@ const LAZY = [
   "schedule-dialog-preview", "remind-dialog-preview", "set-status-dialog", "pause-until-dialog", "workspace-leave-dialog",
   "agent-invite-evict-confirm", "decision-stage-scrim", "agent-profile-form", "add-workspace-join-form", "channel-member-now",
   "appearance-suggest-proposed", "ai-connect-card-only-me", "update-card-progress",
+  "pin-list-excerpt", "channel-browse-dialog", "create-channel-dialog", "new-dm-dialog", "rename-channel-dialog",
+  "channel-memory-dialog", "channel-preview-locked", "agent-payload-withheld", "artifact-diff-raw",
+  "attachment-image-reserve", "unfurl-globe", "memory-receipt-digest", "memory-proposal-kind",
+  "missed-summary-older", "start-card-ai-action", "data-listbox-group-header", "orientation-bake-failed",
 ];
-const SIGNED_IN = ["workspace-switching-list-skeleton", "surface-unavailable-route", "orientation-bake-failed"];
+const SIGNED_IN = ["workspace-switching-list-skeleton", "surface-unavailable-route"];
 
 /** 결정론적 고엔트로피 문자열(gzip으로도 거의 줄지 않는다). */
 function incompressibleText(approxBytes) {
@@ -71,7 +75,7 @@ describe("boot bundle gate contract (#8029)", () => {
     expect(res.stderr).toBe("");
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("예산 411.0 KB, 청크 1개");
-    expect(res.stdout).toContain("예산 1018.0 KB, 청크 3개");
+    expect(res.stdout).toContain("예산 1013.8 KB, 청크 3개");
   });
 
   it.each([

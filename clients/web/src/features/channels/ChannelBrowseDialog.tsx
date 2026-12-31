@@ -38,12 +38,12 @@ import { memberFor, useChannels, useDirectory } from "@/features/workspace/useWo
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { useSession } from "@/app/session";
 import {
-  ChannelBrowseOpenContext,
-  ChannelBrowseOpenStateContext,
   focusComposerSoon,
   useJoinBrowsedChannel,
   type ChannelBrowseTarget,
 } from "./useChannelBrowse";
+import { warmOn } from "@/lib/lazyPart";
+import { ChannelPreviewScreen } from "./LazyChannelDialogs";
 import { useSetBrowseListed } from "./useSetBrowseListed";
 import { channelFailureText } from "./channelFailureText";
 
@@ -97,6 +97,7 @@ function TextCell({
       className={cn(cellClass, "-mx-2 rounded-md px-2 text-left row-hover active:bg-surface-pressed focus-visible:focus-ring")}
       aria-describedby={hintId}
       onClick={onPreview}
+      {...warmOn(ChannelPreviewScreen)}
       data-testid="channel-browse-preview"
     >
       {children}
@@ -760,27 +761,10 @@ function ChannelBrowsePanel({
   );
 }
 
-/**
- * 셸에 한 벌만 있는 둘러보기 창. 문(사이드바 +, ⌘K)은 여는 동사만 받는다. 열려 있는 동안에만 패널을 마운트한다 — 이전에
- * 친 거르기 말과 실패가 다음 열기로 따라오지 않고, 목록은 열 때마다 새로 읽는다.
- */
-export function ChannelBrowseProvider({ children }: { children: ReactNode }) {
-  const [target, setTarget] = useState<ChannelBrowseTarget | null>(null);
-  const open = target !== null;
-  const openBrowse = useCallback((next?: ChannelBrowseTarget) => setTarget(next ?? {}), []);
-  const close = useCallback(() => setTarget(null), []);
-
+export function ChannelBrowseDialog({ target, close }: { target: ChannelBrowseTarget | null; close: () => void }) {
   return (
-    <ChannelBrowseOpenContext.Provider value={openBrowse}>
-      <ChannelBrowseOpenStateContext.Provider value={open}>{children}</ChannelBrowseOpenStateContext.Provider>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) close();
-        }}
-      >
-        {target !== null && <ChannelBrowsePanel target={target} onClose={close} />}
-      </Dialog>
-    </ChannelBrowseOpenContext.Provider>
+    <Dialog open={target !== null} onOpenChange={(next) => { if (!next) close(); }}>
+      {target !== null && <ChannelBrowsePanel target={target} onClose={close} />}
+    </Dialog>
   );
 }

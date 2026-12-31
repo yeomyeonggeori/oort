@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { AgentCard as LazyAgentCard } from "@/features/timeline/lazyRowCards";
 import { forwardRef, useImperativeHandle, type ReactElement, type Ref } from "react";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -70,6 +71,7 @@ const pending = (message: Message) => ({
 let ko: AppLocale;
 let runs: AgentRunProgress[] = [];
 let ledger: unknown[] = [];
+beforeAll(() => LazyAgentCard.preload());
 beforeAll(async () => {
   ko = await koreanLocale();
   HTMLElement.prototype.scrollIntoView = () => undefined;

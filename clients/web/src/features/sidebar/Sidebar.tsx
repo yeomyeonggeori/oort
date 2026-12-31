@@ -177,6 +177,8 @@ import { DRAWER_SCRIM_MOTION } from "@/design/motion";
 import { MOVE_UNREAD_CHANNEL_SHORTCUT } from "@/app/keyboardShortcuts";
 import { globalShortcutsHeld } from "@/app/globalShortcutHold";
 import { ShortcutHelpDialog } from "@/app/ShortcutHelpDialog";
+import { ChannelBrowseDialog, CreateChannelDialog, NewDmDialog } from "@/features/channels/LazyChannelDialogs";
+import { warmOn } from "@/lib/lazyPart";
 import { useOpenNewDm } from "@/features/directory/useNewDm";
 import { useOpenDm } from "@/features/directory/useOpenDm";
 import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
@@ -1309,6 +1311,7 @@ export function Sidebar({
                         <Tooltip label={formatMessage("channels.browse.menuLabel")} side="bottom">
                           <DropdownMenuTrigger asChild>
                             <IconButton
+                              {...warmOn(ChannelBrowseDialog, CreateChannelDialog)}
                               ref={newChannelRef}
                               size="sm"
                               label={formatMessage("channels.browse.menuLabel")}
@@ -1344,6 +1347,7 @@ export function Sidebar({
                       </DropdownMenu>
                     ) : canBrowse ? (
                       <IconButton
+                        {...warmOn(ChannelBrowseDialog, CreateChannelDialog)}
                         ref={newChannelRef}
                         size="sm"
                         onClick={() => openChannelBrowse?.({ opener: newChannelRef.current })}
@@ -1361,6 +1365,7 @@ export function Sidebar({
                        셋(+ · 새 DM)이 같은 규격이다. 설정은 프로필 카드 행으로
                        이사했다. */
                     <IconButton
+                      {...warmOn(ChannelBrowseDialog, CreateChannelDialog)}
                       ref={newChannelRef}
                       size="sm"
                       onClick={() => openCreateChannel(newChannelRef.current)}
@@ -1452,6 +1457,7 @@ export function Sidebar({
                             <Button
                               variant="secondary"
                               size="sm"
+                              {...warmOn(CreateChannelDialog)}
                               onClick={() => openCreateChannel()}
                               data-testid="sidebar-create-channel"
                             >
@@ -1596,6 +1602,7 @@ export function Sidebar({
                       tooltipSide="bottom"
                       data-testid="new-dm"
                       data-section-action=""
+                      {...warmOn(NewDmDialog)}
                       onClick={(event) => openNewDm(event.currentTarget)}
                       className="tap-target rounded-sm text-ink-muted"
                     >
