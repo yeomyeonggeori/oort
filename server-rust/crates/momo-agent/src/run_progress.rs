@@ -59,6 +59,22 @@ pub enum RunPhase {
 }
 
 impl RunPhase {
+    /// `leased`: an agent has taken the run's delivery job.
+    pub fn of(status: crate::run::RunStatus, leased: bool) -> Self {
+        use crate::run::RunStatus;
+        match status {
+            RunStatus::Queued if leased => RunPhase::Claimed,
+            RunStatus::Queued => RunPhase::Queued,
+            RunStatus::Running => RunPhase::Running,
+            RunStatus::AwaitingApproval => RunPhase::AwaitingApproval,
+            RunStatus::Paused => RunPhase::Paused,
+            RunStatus::Succeeded => RunPhase::Succeeded,
+            RunStatus::Failed => RunPhase::Failed,
+            RunStatus::TimedOut => RunPhase::TimedOut,
+            RunStatus::Cancelled => RunPhase::Cancelled,
+        }
+    }
+
     pub fn as_wire(self) -> &'static str {
         match self {
             RunPhase::Queued => "queued",
@@ -92,6 +108,14 @@ impl LeaseState {
             LeaseState::None => "none",
         }
     }
+}
+
+/// Whether the viewer may call the agent again for a run nobody has taken (ADR-0162 증보 27).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecallOffer {
+    Now,
+    /// Not before this moment: the call is too young, or the connection was called again lately.
+    From(DateTime<Utc>),
 }
 
 /// A run ahead in the same agent's queue that the viewer is allowed to name.
@@ -150,6 +174,9 @@ pub struct RunProgressRow {
     /// Why a run nobody has taken may still wait (ADR-0162 증보 22 WK9), only for whoever manages the agent's connection. The
     /// pure assembly leaves it `None`; the route fills it for a run that has a [`RunProgressRow::queue_position`].
     pub waiting_reason: Option<crate::wake_state::WaitingReason>,
+    /// Only for whoever may call the agent again for it, and only while they may. The pure assembly leaves it `None`; the route
+    /// fills it.
+    pub recall: Option<RecallOffer>,
     /// What the run has spent, **only for a team-AI task run** (ADR-0201 증보 v3 B12; one run, never
     /// a person — [`crate::team_ai_task::RunSpent`]). The pure assembly leaves it `None`; the route
     /// fills it from the ledger in the same transaction as the read.
@@ -417,6 +444,14 @@ impl ActiveRunScope {
     }
 }
 
+/// The viewer (`$2`) asked for the run `r`: they wrote the message that called the agent, or queued the work.
+const ASKED_BY_VIEWER: &str = "(EXISTS (SELECT 1 FROM message tm \
+                   WHERE tm.workspace_id = r.workspace_id AND tm.id = r.trigger_message_id \
+                     AND tm.author_member_id = $2) \
+          OR EXISTS (SELECT 1 FROM audit_log al \
+                      WHERE al.workspace_id = r.workspace_id AND al.run_id = r.id \
+                        AND al.action = 'agent.work.queued' AND al.actor_member_id = $2))";
+
 /// The ONE predicate that decides which runs the "running now" read may show:
 /// a non-terminal run whose channel is unarchived and has the viewer as an
 /// active member (`left_at IS NULL` — a DM's runs are therefore its two
@@ -436,16 +471,14 @@ const ACTIVE_VISIBLE_FROM: &str = "FROM agent_run r \
        ON vm.workspace_id = r.workspace_id AND vm.channel_id = r.channel_id \
       AND vm.member_id = $2 AND vm.left_at IS NULL ";
 
-const ACTIVE_VISIBLE_WHERE: &str = "WHERE r.workspace_id = $1 \
+fn active_visible_where() -> String {
+    format!(
+        "WHERE r.workspace_id = $1 \
       AND r.status IN ('queued','running','awaiting_approval','paused') \
       AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = 'dm_listen', false)) \
-      AND ($3::boolean = false \
-           OR EXISTS (SELECT 1 FROM message tm \
-                       WHERE tm.workspace_id = r.workspace_id AND tm.id = r.trigger_message_id \
-                         AND tm.author_member_id = $2) \
-           OR EXISTS (SELECT 1 FROM audit_log al \
-                       WHERE al.workspace_id = r.workspace_id AND al.run_id = r.id \
-                         AND al.action = 'agent.work.queued' AND al.actor_member_id = $2)) ";
+      AND ($3::boolean = false OR {ASKED_BY_VIEWER}) "
+    )
+}
 
 /// Which of `runs` the viewer asked for. It is the `scope=mine` filter itself: who is told how many
 /// jobs are ahead (ADR-0245 CQ7-4) is whoever would find the run under 「내가 시킨 것」.
@@ -458,8 +491,10 @@ pub async fn active_runs_asked_by_in_tx(
     if runs.is_empty() {
         return Ok(HashSet::new());
     }
-    let sql =
-        format!("SELECT r.id {ACTIVE_VISIBLE_FROM} {ACTIVE_VISIBLE_WHERE} AND r.id = ANY($4)");
+    let sql = format!(
+        "SELECT r.id {ACTIVE_VISIBLE_FROM} {visible} AND r.id = ANY($4)",
+        visible = active_visible_where(),
+    );
     Ok(sqlx::query_scalar::<_, Uuid>(&sql)
         .bind(workspace_id)
         .bind(viewer_member_id)
@@ -469,6 +504,65 @@ pub async fn active_runs_asked_by_in_tx(
         .await?
         .into_iter()
         .collect())
+}
+
+/// A run as somebody in its channel sees it, over or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeenRun {
+    pub agent_member_id: Uuid,
+    pub status: crate::run::RunStatus,
+    /// The viewer asked for it, in the sense of `scope=mine`.
+    pub asked_by_viewer: bool,
+}
+
+/// The run, or `None` when there is none the viewer sees now: it is of a channel they are not in, or one nobody called for that
+/// has not begun.
+pub async fn run_seen_by_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    run_id: Uuid,
+) -> Result<Option<SeenRun>, DbError> {
+    let sql = format!(
+        "SELECT r.agent_member_id, r.status::text AS status_label, {ASKED_BY_VIEWER} AS asked \
+           {ACTIVE_VISIBLE_FROM} \
+          WHERE r.workspace_id = $1 AND r.id = $3 \
+            AND NOT (r.status = 'queued' AND COALESCE(r.input->>'addressing' = 'dm_listen', false))"
+    );
+    let row = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(viewer_member_id)
+        .bind(run_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let label: String = row.try_get("status_label")?;
+    let status = crate::run::RunStatus::from_db_label(&label)
+        .ok_or_else(|| sqlx::Error::Decode(format!("unknown run_status '{label}'").into()))?;
+    Ok(Some(SeenRun {
+        agent_member_id: row.try_get("agent_member_id")?,
+        status,
+        asked_by_viewer: row.try_get("asked")?,
+    }))
+}
+
+/// Keep the run's status as it is until this transaction ends. Never waits: `false` when somebody is changing the run at this
+/// moment. A stop takes the run first and its agent's connection later, so whoever holds the connection may not queue here.
+pub async fn hold_run_if_free_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+) -> Result<bool, DbError> {
+    let held: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM agent_run WHERE workspace_id = $1 AND id = $2 FOR SHARE SKIP LOCKED",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(held.is_some())
 }
 
 /// The `(created_at, id)` keyset position of `cursor`, or `None` when that run is
@@ -515,11 +609,12 @@ pub async fn list_active_run_progress_base_in_tx(
            {ACTIVE_VISIBLE_FROM} \
            {PROGRESS_APPROVAL_JOIN} \
            {PROGRESS_PLAN_JOIN} \
-           {ACTIVE_VISIBLE_WHERE} \
+           {visible} \
             AND ($4::timestamptz IS NULL OR (r.created_at, r.id) < ($4, $5)) \
           ORDER BY r.created_at DESC, r.id DESC \
           LIMIT $6",
         select = progress_select_sql(),
+        visible = active_visible_where(),
     );
     let rows = sqlx::query(&sql)
         .bind(workspace_id)
@@ -576,9 +671,10 @@ pub async fn visible_active_run_counts_in_tx(
                 COALESCE(array_agg(r.id) FILTER (WHERE r.status = 'queued'), '{{}}'::uuid[]) \
                   AS queued_run_ids \
            {ACTIVE_VISIBLE_FROM} \
-           {ACTIVE_VISIBLE_WHERE} \
+           {visible} \
           GROUP BY r.agent_member_id \
-          ORDER BY r.agent_member_id"
+          ORDER BY r.agent_member_id",
+        visible = active_visible_where(),
     );
     let rows = sqlx::query(&sql)
         .bind(workspace_id)
@@ -701,18 +797,7 @@ pub fn assemble_run_progress(
         .map(|run| {
             let job = jobs.get(&run.summary.id).copied();
             let status = run.summary.status;
-            let leased = job.is_some_and(|job| job.leased);
-            let phase = match status {
-                RunStatus::Queued if leased => RunPhase::Claimed,
-                RunStatus::Queued => RunPhase::Queued,
-                RunStatus::Running => RunPhase::Running,
-                RunStatus::AwaitingApproval => RunPhase::AwaitingApproval,
-                RunStatus::Paused => RunPhase::Paused,
-                RunStatus::Succeeded => RunPhase::Succeeded,
-                RunStatus::Failed => RunPhase::Failed,
-                RunStatus::TimedOut => RunPhase::TimedOut,
-                RunStatus::Cancelled => RunPhase::Cancelled,
-            };
+            let phase = RunPhase::of(status, job.is_some_and(|job| job.leased));
             let lease_state = match job {
                 Some(job) if job.leased && job.lease_live => LeaseState::Live,
                 Some(job) if job.leased => LeaseState::Stale,
@@ -740,6 +825,7 @@ pub fn assemble_run_progress(
                 ahead,
                 turns_ahead: turns_ahead.get(&run.summary.id).copied().filter(|_| !guest),
                 waiting_reason: None,
+                recall: None,
                 agent_member_id: run.agent_member_id,
                 summary: run.summary,
                 spent: None,
