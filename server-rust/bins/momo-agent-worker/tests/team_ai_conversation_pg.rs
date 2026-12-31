@@ -2292,3 +2292,241 @@ async fn the_audit_row_has_numbers_and_no_words() {
     h.drains(run, vec![say("네.")]).await;
     assert_eq!(h.turn_rows(run).await[0].get("context"), None);
 }
+
+// ADR-0148 (2026-12-31). Use the real worker and the same two identity keys as Cometto's persona.
+const REPLY: &str = "reply_in_thread";
+
+#[test]
+fn reply_in_thread_is_not_available_to_ordinary_agents_even_if_enabled() {
+    assert!(!momo_agent::tools::is_executable(REPLY));
+    assert!(momo_agent::tools::enabled_tool_definitions(&[REPLY.to_owned()]).is_empty());
+}
+
+impl House {
+    async fn cometto(&self) {
+        sqlx::query(
+            "UPDATE workspace SET settings = settings || jsonb_build_object($2::text, $3::text) \
+             WHERE id = $1",
+        )
+        .bind(self.ws)
+        .bind(momo_workspace_actions::cometto_persona::SETTINGS_DEFAULT_IDENTITY_KEY)
+        .bind(self.helper.to_string())
+        .execute(&self.su)
+        .await
+        .unwrap();
+    }
+
+    async fn answer_place(&self, run: Uuid) -> (Option<Uuid>, Option<Uuid>) {
+        let rows: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+            "SELECT root_id, reply_to_id FROM message \
+             WHERE workspace_id = $1 AND run_id = $2 AND type = 'text'",
+        )
+        .bind(self.ws)
+        .bind(run)
+        .fetch_all(&self.su)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1, "exactly one answer");
+        rows[0]
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn reply_in_thread_is_one_cometto_run_and_one_unread_reply() {
+    let h = House::build().await;
+    h.cometto().await;
+    let dm = h.one_to_one(h.minsu).await;
+    let shared = h.conversation(&[h.minsu, h.jiu], "먼저 한 말").await;
+    let app = momo_test_support::momo_app_pool().await;
+    let (ws, asker) = (h.ws, h.minsu);
+    for room in [dm, shared] {
+        let run = h.asks(room, asker, "답글로 달아 줘").await;
+        let Sent { id: ask, seq } = h.last(room, asker).await;
+        with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(momo_messaging::update_read_cursor_in_tx(
+                conn, ws, room, asker, seq,
+            ))
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        let sent = h
+            .drains(
+                run,
+                vec![
+                    call(REPLY, json!({})),
+                    call(REPLY, json!({})),
+                    say("답이에요."),
+                ],
+            )
+            .await;
+        let tool = sent[0]
+            .momo_tools
+            .iter()
+            .find(|tool| tool.name == REPLY)
+            .unwrap();
+        assert_eq!(tool.parameters["properties"], json!({}));
+        assert_eq!(tool.parameters["additionalProperties"], false);
+        assert!(!has_tool(&sent[1], REPLY));
+        assert_eq!(h.answer_place(run).await, (Some(ask), Some(ask)));
+        // DMs count a reply once on the conversation cursor. They never auto-follow a thread.
+        let read = with_tenant_tx(&app, ws, move |conn| {
+            Box::pin(momo_messaging::list_read_state_projection(conn, ws, asker))
+        })
+        .await
+        .unwrap();
+        let dm_state = read
+            .iter()
+            .find(|row| row.state.channel_id == room)
+            .unwrap();
+        assert_eq!(dm_state.state.unread_count, 1);
+        assert_eq!(dm_state.followed_unread_reply_count, 0);
+        let rollup: (i32, i64) =
+            sqlx::query_as("SELECT reply_count, last_reply_seq FROM thread WHERE root_id = $1")
+                .bind(ask)
+                .fetch_one(&h.su)
+                .await
+                .unwrap();
+        assert_eq!(rollup, (1, dm_state.latest_readable_seq));
+        let next = h.asks(room, h.minsu, "다음 질문이에요.").await;
+        let next_ask = h.last(room, h.minsu).await.id;
+        h.drains(next, vec![say("다음 답이에요.")]).await;
+        assert_eq!(h.answer_place(next).await, (None, Some(next_ask)));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn reply_in_thread_keeps_existing_threads_and_cannot_pick_a_different_message() {
+    let h = House::build().await;
+    let dm = h.one_to_one(h.minsu).await;
+    let ask = "스레드로 답해 줘";
+    // A legacy helper that invents the name cannot use it.
+    let run = h.asks(dm, h.minsu, ask).await;
+    let calls = h.drains(run, vec![call(REPLY, json!({}))]).await;
+    assert!(!has_tool(&calls[0], REPLY));
+    assert_eq!(h.answer_place(run).await.0, None);
+
+    h.cometto().await;
+    let channel = h
+        .room("public", Some("일반"), None, &[h.minsu, h.helper])
+        .await;
+    let run = h.asks(channel, h.minsu, ask).await;
+    let trigger = h.last(channel, h.minsu).await.id;
+    let calls = h
+        .drains(run, vec![call(REPLY, json!({})), say("네.")])
+        .await;
+    assert!(!has_tool(&calls[0], REPLY));
+    assert_eq!(h.answer_place(run).await, (Some(trigger), Some(trigger)));
+
+    let root = h.says(dm, h.minsu, "첫 글").await;
+    let run = h.asks_under(dm, h.minsu, root, ask).await;
+    let trigger = h.last(dm, h.minsu).await.id;
+    let calls = h
+        .drains(run, vec![call(REPLY, json!({})), say("네.")])
+        .await;
+    assert!(!has_tool(&calls[0], REPLY));
+    assert_eq!(h.answer_place(run).await, (Some(root.id), Some(trigger)));
+
+    let run = h.asks(dm, h.minsu, ask).await;
+    h.drains(
+        run,
+        vec![call(REPLY, json!({"rootId": root.id})), say("네.")],
+    )
+    .await;
+    assert_eq!(h.answer_place(run).await.0, None);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn reply_in_thread_rechecks_deletion_and_refuses_after_the_first_line() {
+    let h = House::build().await;
+    h.cometto().await;
+    let dm = h.one_to_one(h.minsu).await;
+    let run = h.asks(dm, h.minsu, "답글로 달아 줘").await;
+    let asked = h.last(dm, h.minsu).await;
+    let one = h.clone();
+    let remove = async move { one.deletes(asked, one.minsu).await };
+    h.drains(
+        run,
+        vec![
+            call(REPLY, json!({})),
+            after(remove, Ok(completion("답", 0, vec![]))),
+        ],
+    )
+    .await;
+    assert_eq!(h.answer_place(run).await.0, None);
+
+    let run = h.asks(dm, h.minsu, "답글로 달아 줘").await;
+    let mut first = NewMessage::text(dm, h.helper, "시작했어요.");
+    first.run_id = Some(run);
+    h.sends(first).await;
+    let calls = h
+        .drains(run, vec![call(REPLY, json!({})), say("이어서 답해요.")])
+        .await;
+    assert!(given(&calls, 1).contains("자리를 바꿀 수 없어"));
+    let places: Vec<Option<Uuid>> =
+        sqlx::query_scalar("SELECT root_id FROM message WHERE run_id = $1")
+            .bind(run)
+            .fetch_all(&h.su)
+            .await
+            .unwrap();
+    assert_eq!(places, [None, None]);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn reply_in_thread_keeps_the_waiting_card_with_the_request() {
+    let h = House::build().await;
+    h.cometto().await;
+    let dm = h.one_to_one(h.minsu).await;
+    let run = h
+        .asks(dm, h.minsu, "초대 링크 만들어서 답글로 달아 줘")
+        .await;
+    let ask = h.last(dm, h.minsu).await.id;
+    h.drains(run, vec![now(both(call_of(REPLY, json!({})), invites()))])
+        .await;
+    assert_eq!(h.run(run).await.0, "awaiting_approval");
+    let root: Option<Uuid> = sqlx::query_scalar(
+        "SELECT root_id FROM message WHERE run_id = $1 AND type = 'approval_request'",
+    )
+    .bind(run)
+    .fetch_one(&h.su)
+    .await
+    .unwrap();
+    assert_eq!(root, Some(ask));
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'broadcast' \
+         AND payload#>>'{data,type}' = 'agent.status' \
+         AND payload#>>'{data,payload,run_status}' = 'awaiting_approval' \
+         AND (payload#>>'{data,payload,run_id}')::uuid = $2",
+    )
+    .bind(h.ws)
+    .bind(run)
+    .fetch_one(&h.su)
+    .await
+    .unwrap();
+    assert_eq!(waiting, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
+async fn reply_in_thread_rechecks_the_identity_after_the_model_call() {
+    let h = House::build().await;
+    h.cometto().await;
+    let dm = h.one_to_one(h.minsu).await;
+    let run = h.asks(dm, h.minsu, "답글로 달아 줘").await;
+    let one = h.clone();
+    let retire = async move {
+        one.sets("UPDATE workspace SET settings = settings - 'team_ai_default_identity_member_id' WHERE id = $1", one.ws).await;
+    };
+    let calls = h
+        .drains(
+            run,
+            vec![after(retire, Ok(call_of(REPLY, json!({})))), say("네.")],
+        )
+        .await;
+    assert!(has_tool(&calls[0], REPLY));
+    assert_eq!(h.answer_place(run).await.0, None);
+}
