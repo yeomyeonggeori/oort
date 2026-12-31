@@ -9,7 +9,7 @@
 // 보이는 xterm이 그 미러를 그린다. 이 모듈은 출력 바이트를 해석하지 않는다:
 // 디코딩·검색·저장·로그·서버 전송이 없다(소스 시험 `loginController.test.ts`).
 //
-// 판정: PTY가 끝나면 셸의 상태 명령(#2813)을 한 번 묻고 그 값으로만 정한다.
+// 전용 자리(A3a)는 이 맥의 새 생존 알림만, 다른 로그인은 셸의 상태 명령(#2813)만 본다.
 // 취소는 PTY를 끝내고 모달을 닫는다. 시간 제한은 PTY를 끝내고 실패로 둔다
 // (화면은 남겨 「터미널로 보기」로 까닭을 볼 수 있다).
 // =============================================================================
@@ -28,7 +28,16 @@ import {
   type PtyPort,
 } from "@/features/workbench/local/localSessions";
 
+export interface WorkHostCodexLogin {
+  owner: import("@momo/core/features/settings/thisMacHost").WorkHostAccount & { hostId: string };
+  check: () => Promise<boolean>;
+  /** 새 알림을 더 기다리지 않는다: 확인됐거나, 실행 자리가 거절해 기다릴 것이 없다. */
+  stopWaiting: () => void;
+  cancelPending?: () => void;
+}
+
 export interface LoginControllerDeps {
+  workHostCodex?: WorkHostCodexLogin;
   pty: PtyPort;
   loadMirror: () => Promise<MirrorFactory>;
   /**
@@ -126,6 +135,8 @@ export function createLoginController(
     status: { phase: "waiting" },
   };
   let timer: unknown = null;
+  let pollTimer: unknown = null;
+  let checkWorkHost: ((refused: boolean) => void) | null = null;
   let unsubscribe: (() => void) | null = null;
   let disposed = false;
   const listeners = new Set<() => void>();
@@ -138,6 +149,8 @@ export function createLoginController(
   const stopTimer = () => {
     if (timer !== null) clearTimer(timer);
     timer = null;
+    if (pollTimer !== null) clearTimer(pollTimer);
+    pollTimer = null;
   };
 
   const start = (method: HarnessLoginMethod) => {
@@ -155,6 +168,30 @@ export function createLoginController(
     };
     settleCurrent = settle;
 
+    // The bounded wait starts only when the CLI has ended: until then the
+    // browser still needs its callback, however often the person comes back.
+    // A late reply must never restart the timer. After a refusal there is no
+    // new heartbeat to wait for, so ask once and hand the button back.
+    const dedicated = deps.workHostCodex;
+    checkWorkHost = (refused) => {
+      if (!dedicated || disposed || settled || attempt !== mine || state.status.phase !== "waiting") return;
+      stopTimer();
+      set({ status: { phase: "checking" } });
+      timer = setTimer(() => settle({ phase: "failed", reason: "timeout" }), 30_000);
+      const poll = async () => {
+        const confirmed = await dedicated.check().catch(() => false);
+        if (disposed || settled || attempt !== mine) return;
+        if (confirmed) {
+          dedicated.stopWaiting();
+          settle({ phase: "connected" });
+        } else if (refused) {
+          dedicated.stopWaiting();
+          settle({ phase: "failed", reason: "spawn" });
+        } else pollTimer = setTimer(() => void poll(), 2_500);
+      };
+      void poll();
+    };
+
     unsubscribe?.();
     unsubscribe = sessions.subscribe(() => {
       if (disposed || attempt !== mine || settled) return;
@@ -163,6 +200,10 @@ export function createLoginController(
       if (view.phase === "failed") {
         settle({ phase: "failed", reason: "spawn" });
       } else if (view.phase === "exited" && state.status.phase === "waiting") {
+        if (dedicated) {
+          checkWorkHost?.(view.exit?.code !== 0);
+          return;
+        }
         set({ status: { phase: "checking" } });
         void deps.detect().then(
           (probes) => settle(harnessLoginVerdict(harness, probes)),
@@ -181,13 +222,16 @@ export function createLoginController(
 
     // 원격 작업 로그인은 계정 라벨이 있어야 한다: 없으면 기본 위치 로그인으로 조용히
     // 떨어지지 않고 시작 실패로 둔다(#3157).
-    if (remote && profile === null) {
+    if ((remote && profile === null) ||
+        (dedicated && (harness !== "codex" || method !== "browser" || remote || profile !== null))) {
       settle({ phase: "failed", reason: "spawn" });
       return;
     }
     sessions.setPendingProgram(
       paneId,
-      profile === null
+      dedicated
+        ? { kind: "workHostCodexLogin", owner: dedicated.owner }
+        : profile === null
         ? { kind: "login", id: harness, method }
         : remote
           ? { kind: "remoteLogin", id: harness, method, profile }
@@ -228,8 +272,17 @@ export function createLoginController(
     async recheck(): Promise<void> {
       const mine = attempt;
       if (disposed || state.status.phase !== "waiting" || recheckingAttempt === mine) return;
+      const dedicated = deps.workHostCodex;
+      if (dedicated && sessions.ptyIdOf(state.paneId) === null) return;
       recheckingAttempt = mine;
       try {
+        if (dedicated) {
+          const confirmed = await dedicated.check();
+          if (!confirmed || disposed || attempt !== mine || state.status.phase !== "waiting") return;
+          dedicated.stopWaiting();
+          settleCurrent?.({ phase: "connected" });
+          return;
+        }
         const verdict = harnessLoginVerdict(harness, await deps.detect());
         if (disposed || attempt !== mine || state.status.phase !== "waiting") return;
         if (verdict.phase === "connected") settleCurrent?.(verdict);
@@ -265,6 +318,7 @@ export function createLoginController(
       if (disposed) return;
       disposed = true;
       stopTimer();
+      deps.workHostCodex?.cancelPending?.();
       unsubscribe?.();
       unsubscribe = null;
       if (state.paneId !== "") sessions.close(state.paneId);

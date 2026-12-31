@@ -416,7 +416,7 @@ export function AgentConnectView({
               {formatMessage(LOGIN_RETRY_KEY)}
             </Button>
           )}
-          {hasCommand(failure) && <CopyCommand command={HARNESS_LOGIN_COMMAND[failedTool]} />}
+          {failedTool !== "codex" && hasCommand(failure) && <CopyCommand command={HARNESS_LOGIN_COMMAND[failedTool]} />}
         </>
       ),
     });

@@ -2,7 +2,7 @@
 // 고른 도구를 차례로 내 에이전트로 잇는 순서 (#8091, ADR-0193 D24 · D25).
 //
 // 「계속」 한 번이 고른 도구를 모두 잇는다: 상태 확인 → (필요하면) 공식 로그인 → 별칭 켜기 →
-// 남은 걸음 다시 읽기. 이미 로그인된 도구가 먼저다(한 로그인이 막혀도 붙들리지 않게). 하나가
+// 남은 걸음 다시 읽기. Codex의 전용 자리 로그인은 등록 뒤 사람이 직접 연다. 하나가
 // 실패하면 적어 두고 다음으로 간다.
 //
 // 이 모듈이 아는 것은 셸 상태 명령의 세 값과 서버의 별칭뿐이다. 로그인 PTY는 컨트롤러가 들고,
@@ -75,6 +75,8 @@ export interface ConnectRun {
   start: (selected: readonly LocalHarnessId[]) => void;
   /** 한 도구만 다시. 다른 도구의 결과는 그대로다. */
   retry: (harness: LocalHarnessId) => void;
+  /** 이미 켠 Codex 별칭의 마지막 걸음. 로그인 단추에서만 부른다. */
+  loginCodex: (controller: LoginController) => void;
   /** 브라우저 · 다른 터미널에서 돌아왔다. */
   returned: () => void;
   /** 멈추고 로그인 CLI를 끝낸다. 이미 켜진 별칭은 남는다. 다시 시작할 수 있다. */
@@ -141,10 +143,7 @@ export function createConnectRun(deps: ConnectRunDeps): ConnectRun {
       probes = selected.map((id) => ({ id, installed: true, auth: "unknown" as const }));
     }
     if (!live()) return;
-    const isIn = (id: LocalHarnessId) => probeOf(probes, id)?.auth === "logged_in";
-    const queue = [...selected.filter(isIn), ...selected.filter((id) => !isIn(id))];
-
-    for (const id of queue) {
+    for (const id of selected) {
       let controller: LoginController | null = null;
       const fail = (failure: ConnectFailure) => step(id, { kind: "failed", failure, controller });
       step(id, { kind: "checking" });
@@ -161,9 +160,8 @@ export function createConnectRun(deps: ConnectRunDeps): ConnectRun {
         enabled = false;
       }
       if (!live()) return;
-      // Codex의 로그인은 작업 호스트가 알린 값으로만 본다(D24 8). 별칭이 이미 있으면 이 맥의
-      // 기본 자리 로그인을 다시 묻지 않는다.
-      const needsLocalLogin = !(id === "codex" && enabled);
+      // A3a: the default Codex login is irrelevant, even for a new alias.
+      const needsLocalLogin = id !== "codex";
       if (needsLocalLogin && probe.auth === "unknown") {
         try {
           probe = probeOf(await deps.detect(), id);
@@ -238,6 +236,26 @@ export function createConnectRun(deps: ConnectRunDeps): ConnectRun {
       const { [harness]: _again, ...kept } = state.steps;
       void run([harness], kept);
     },
+    loginCodex(controller) {
+      if (state.active) return;
+      const mine = ++token;
+      const sameSession = deps.pinSession();
+      const before = state;
+      set({
+        ...before, active: true, current: "codex",
+        steps: { ...before.steps, codex: { kind: "login", controller } },
+      });
+      controller.subscribe(() => {
+        const { phase } = controller.getState().status;
+        if (token !== mine || (phase !== "connected" && phase !== "failed")) return;
+        // The alias was already enabled. Return to the same readiness card
+        // even on timeout. Only the list and the other steps can finish it.
+        if (!sameSession()) return api.cancel();
+        controller.dispose();
+        set(before);
+      });
+      controller.open();
+    },
     returned() {
       if (state.active) {
         const now = state.current === null ? undefined : state.steps[state.current];
@@ -246,7 +264,7 @@ export function createConnectRun(deps: ConnectRunDeps): ConnectRun {
       }
       const waiting = state.order.find((id) => {
         const step = state.steps[id];
-        return step?.kind === "failed" && resumesOnReturn(step.failure);
+        return id !== "codex" && step?.kind === "failed" && resumesOnReturn(step.failure);
       });
       if (waiting === undefined) return;
       const mine = token;
