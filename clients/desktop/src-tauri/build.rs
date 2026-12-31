@@ -168,6 +168,7 @@ const APP_COMMANDS: &[&str] = &[
     // 「다시 맞추기」(#7704): re-scan the closed adapter table on PATH, rewrite
     // workd.json's tools, and restart workd. Granted only by capabilities/work-host.json.
     "work_host_sync_tools",
+    "work_host_panes",
     // This Mac's human device key (ADR-0146 개정 R2-E5, #3025). Granted only
     // by capabilities/device-key.json.
     "device_key_status",

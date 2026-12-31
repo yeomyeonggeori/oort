@@ -8,6 +8,7 @@ import { teamBoardKey } from "@/features/workTab/teamBoard/useTeamBoard";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { currentAccountClaim } from "@/lib/session";
 import { desktopWorkHost, readWorkbenchGit } from "@/lib/tauri";
+import { prepareLocalPaneShare } from "../runningPanes";
 import { localSessions } from "../localSessions";
 import { createPaneShare, type PaneShare } from "./paneShare";
 import { accountChannelStorage } from "./repoChannelStore";
@@ -45,6 +46,7 @@ function sharedPaneShare(workspaceId: string, generation: string | undefined, ch
     workspaceId,
     storage: accountChannelStorage(workspaceId),
     sessions: localSessions(),
+    beforeShare: prepareLocalPaneShare,
     readGit: readWorkbenchGit,
     hostStatus: () => desktopWorkHost.status(),
     serverOrigin: absoluteApiBase,

@@ -84,6 +84,8 @@ export interface PaneShareDeps {
   workspaceId: string;
   sessions: ShareSessionsPort;
   readGit: ShareGitReader;
+  /** Wait for the old personal registration to leave the server before either a card or a summary. */
+  beforeShare?: (session: number) => Promise<void>;
   hostStatus: () => Promise<LocalWorkHostStatus | null>;
   serverOrigin: () => string;
   createSession: (input: {
@@ -275,6 +277,7 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
     async share(paneId, channelId, name) {
       const view = deps.sessions.getSnapshot().get(paneId);
       if (!view) return { ok: false, reason: "no_pane" };
+      const session = deps.sessions.ptyIdOf(paneId);
       const e = entryOf(paneId);
       if (e.view.kind === "starting" || e.view.kind === "stopping" || e.view.kind === "on") return { ok: true };
       // 호스트 확인을 기다리는 동안 두 번째 호출이 같은 칸으로 세션을 또 만들지 못하게 먼저 잡는다.
@@ -293,8 +296,13 @@ export function createPaneShare(deps: PaneShareDeps): PaneShare {
       }
       try {
         let home = e.home;
+        const repo = home ? null : await readRepo(paneId).catch(() => null);
+        if (session !== null && deps.beforeShare) await deps.beforeShare(session);
+        if (disposed || entries.get(paneId) !== e || deps.sessions.ptyIdOf(paneId) !== session) {
+          set(e, back());
+          return { ok: false, reason: "no_pane" };
+        }
         if (!home) {
-          const repo = await readRepo(paneId).catch(() => null);
           const created = await deps.createSession({
             channelId,
             hostId,

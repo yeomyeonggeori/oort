@@ -494,6 +494,9 @@ pub struct PtyExit {
 /// an in-memory recorder in tests.
 pub trait PtySink: Send + Sync + 'static {
     fn output(&self, bytes: Vec<u8>);
+    // wait() returned, but the reader is still draining. During this gap
+    // neither running nor ended is a confirmed result for a remote stop.
+    fn draining(&self) {}
     fn exit(&self, exit: PtyExit);
     /// A harness hook's status signal for this session (#2776,
     /// `pane_signal.rs`). Never derived from output.
@@ -673,6 +676,7 @@ impl PtyManager {
             .name(format!("pty-{id}-wait"))
             .spawn(move || {
                 let status = child.wait();
+                sink.draining();
                 // The leader is gone; whatever it left in its session (a
                 // job that ignores SIGHUP, a disowned background job) goes
                 // too, or it would keep the terminal — and the reader — open
@@ -1052,6 +1056,8 @@ use tauri::State;
 pub struct PtyState(pub Arc<PtyManager>);
 
 struct ChannelSink {
+    #[cfg(target_os = "macos")]
+    life: Option<Arc<crate::work_host::panes::Life>>,
     output: Channel<InvokeResponseBody>,
     exit: Channel<PtyExit>,
     signal: Channel<PaneSignalEvent>,
@@ -1063,14 +1069,45 @@ impl PtySink for ChannelSink {
         // acknowledges, so Tauri's channel queue cannot grow without limit.
         let _ = self.output.send(InvokeResponseBody::Raw(bytes));
     }
+    fn draining(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.draining();
+        }
+    }
     fn exit(&self, exit: PtyExit) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.exit(exit.code.is_some() || exit.signal.is_some());
+        }
         let _ = self.exit.send(exit);
     }
     fn signal(&self, signal: PaneSignal) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.signal(Some(signal), false);
+        }
         let _ = self.signal.send(PaneSignalEvent::hook(signal));
     }
     fn report(&self, signal: Option<PaneSignal>) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.signal(signal, true);
+        }
         let _ = self.signal.send(PaneSignalEvent::report(signal));
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn personal_tool(program: &Program) -> Option<&'static str> {
+    match program {
+        Program::Shell => Some("shell"),
+        Program::Harness { id, .. } => Some(match id.as_str() {
+            "claude" => "claude_code",
+            "codex" => "codex",
+            _ => "shell",
+        }),
+        Program::Login { .. } | Program::RemoteLogin { .. } | Program::Logout { .. } => None,
     }
 }
 
@@ -1112,12 +1149,30 @@ pub async fn pty_spawn(
                 }
             }
         }
+        #[cfg(target_os = "macos")]
+        let tool = personal_tool(&request.program);
+        #[cfg(target_os = "macos")]
+        let life = tool.map(|_| Arc::new(crate::work_host::panes::Life::default()));
         let sink = Arc::new(ChannelSink {
+            #[cfg(target_os = "macos")]
+            life: life.clone(),
             output: on_output,
             exit: on_exit,
             signal: on_signal,
         });
-        manager.spawn(&plan, cmd, sink)
+        let id = manager.spawn(&plan, cmd, sink)?;
+        #[cfg(target_os = "macos")]
+        if let (Some(tool), Some(life)) = (tool, life) {
+            use tauri::Manager;
+            let weak = Arc::downgrade(&manager);
+            app.state::<crate::work_host::WorkHostState>().panes.attach(
+                id,
+                tool,
+                life,
+                move || weak.upgrade().is_some_and(|m| m.kill(id).is_ok()),
+            );
+        }
+        Ok(id)
     })
     .await
     .map_err(|e| format!("spawn did not run: {e}"))?
@@ -2971,6 +3026,30 @@ printf 'end'
         pane_signal::remove(&sock);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn personal_panes_never_register_sign_in_or_sign_out() {
+        for program in [
+            Program::Login {
+                id: "codex".into(),
+                method: LoginMethod::Device,
+                profile: None,
+            },
+            Program::RemoteLogin {
+                id: "codex".into(),
+                method: LoginMethod::Browser,
+                profile: "work".into(),
+            },
+            Program::Logout {
+                id: "claude".into(),
+                profile: None,
+            },
+        ] {
+            assert_eq!(personal_tool(&program), None);
+        }
+        assert_eq!(personal_tool(&Program::Shell), Some("shell"));
+    }
+
     /// The page tells a hook from a report by the channel message alone
     /// (#5579): the shape `parsePaneSignalEvent` reads.
     #[test]
@@ -2978,6 +3057,8 @@ printf 'end'
         let seen = Arc::new(Mutex::new(Vec::<String>::new()));
         let log = seen.clone();
         let sink = ChannelSink {
+            #[cfg(target_os = "macos")]
+            life: None,
             output: Channel::new(|_| Ok(())),
             exit: Channel::new(|_| Ok(())),
             signal: Channel::new(move |body| {

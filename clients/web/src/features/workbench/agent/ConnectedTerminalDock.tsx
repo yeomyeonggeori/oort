@@ -1,3 +1,4 @@
+import { connectLocalPanes } from "../local/runningPanes";
 import { LocalTerminalDock, type LocalWorkbenchPresentation } from "../local/LocalTerminalDock";
 import { useAgentPaneSource } from "./agentPaneSource";
 import { useLocalShareSource } from "../local/share/useLocalShareSource";
@@ -21,6 +22,7 @@ export function ConnectedTerminalDock({
       presentation={presentation}
       agent={agent}
       share={share}
+      connectPanes={connectLocalPanes}
       openAgentSession={openAgentSession}
       {...(onAgentSessionOpened ? { onAgentSessionOpened } : {})}
     />

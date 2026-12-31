@@ -161,6 +161,30 @@ describe("공유 기본값은 끔이다 (ADR-0190 D4)", () => {
   });
 });
 
+it("개인 칸을 거둔 뒤에만 채널 카드를 만들고, 다시 공유할 때도 거두지 못하면 멈춘다", async () => {
+  let confirm!: () => void;
+  const beforeShare = vi.fn(() => new Promise<void>((resolve) => { confirm = resolve; }));
+  const h = rig({ beforeShare });
+  await started(h);
+  const pending = h.share.share("p1", CH_A);
+  await settle();
+  expect(beforeShare).toHaveBeenCalledWith(1);
+  expect(h.share.getState("p1").kind).toBe("starting");
+  expect(h.created).toHaveLength(0);
+  expect(h.sent).toHaveLength(0);
+  confirm();
+  expect(await pending).toEqual({ ok: true });
+  expect(h.created).toHaveLength(1);
+  await h.share.unshare("p1");
+  const count = h.sent.length;
+  beforeShare.mockRejectedValueOnce(new Error("offline"));
+  expect(await h.share.share("p1", CH_A)).toEqual({ ok: false, reason: "offline" });
+  expect(h.share.getState("p1").kind).toBe("off");
+  expect(h.sent).toHaveLength(count);
+  expect(h.created).toHaveLength(1);
+  h.share.dispose();
+});
+
 describe("집 채널 기본값 = 이 저장소로 마지막에 공유한 채널 (Q4)", () => {
   it("저장소별로 기억하고, 다른 저장소·워크스페이스에는 새지 않는다", () => {
     const storage = memoryStorage();

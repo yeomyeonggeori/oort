@@ -239,6 +239,7 @@ export function LocalTerminalDock({
   launchSource,
   startSource,
   share,
+  connectPanes,
   openAgentSession = null,
   onAgentSessionOpened,
 }: {
@@ -279,6 +280,7 @@ export function LocalTerminalDock({
    * 골라야 켜진다.
    */
   share?: PaneShareSource;
+  connectPanes?: (sessions: LocalSessions, share: PaneShareSource["share"], open: (id: string) => void) => () => void;
   /**
    * 열어 달라는 A 세션(#5595): 작업 권한 요청 배너를 누르면 셸이 넘긴다. 이미 칸에 묶여 있으면 그 칸을 활성으로,
    * 아니면 새 세션 메뉴와 같은 자리 규칙(`openAgent`)으로 연다. 한 번 열고 `onAgentSessionOpened`를 부른다.
@@ -541,6 +543,9 @@ export function LocalTerminalDock({
     },
     [focusFocusedPane, letSessionsIn, setLayout, showView, tab]
   );
+
+  const channelShare = shareSource?.share;
+  useEffect(() => channelShare && connectPanes?.(sessions, channelShare, goTo), [sessions, channelShare, connectPanes, goTo]);
 
   // 지금 배치에 없는 칸이 남긴 스크롤백을 한 번 치운다.
   useEffect(() => {
