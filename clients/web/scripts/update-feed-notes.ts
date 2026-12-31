@@ -22,7 +22,9 @@ export function updateFeedFields(version: string, notes: readonly ReleaseNote[] 
       return [...text].slice(0, CARD_CHANGE_MAX_CHARS).join("");
     });
   }
-  return { oort_notes: { v: 1, ko: titles(ko), en: titles(en) } };
+  // 줄과 같은 차례다. 그림을 적지 않은 줄은 null이고, 받는 쪽이 기본 그림으로 그린다. 하나도 없으면 칸을 내지 않는다.
+  const icons = items.some(({ icon }) => icon) ? { icons: items.map(({ icon }) => icon ?? null) } : {};
+  return { oort_notes: { v: 1, ko: titles(ko), en: titles(en), ...icons } };
 }
 
 if (fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

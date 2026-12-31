@@ -64,6 +64,11 @@ export interface ReleaseNoteItem {
   id: string;
   /** 이 변화가 보이는 화면. 비어 있지 않다. */
   surfaces: readonly ReleaseNoteSurface[];
+  /**
+   * 업데이트 카드에서 이 줄에 설 그림의 이름(#8126). 피드의 `icons`로만 나가고, 받는 쪽이 아는 이름은 웹의 `CARD_CHANGE_ICONS`다
+   * (어긋나면 `update-feed-notes.test.ts`가 잡는다). 적지 않으면 갈래의 기본 그림이다.
+   */
+  icon?: string;
   /** 한 줄 제목. 자동으로 뜨는 작은 창에는 이것만 나온다. */
   title: ReleaseNoteKey;
   /** 바뀐 점. 사용자에게 보이는 것만, 쉬운 말로. */

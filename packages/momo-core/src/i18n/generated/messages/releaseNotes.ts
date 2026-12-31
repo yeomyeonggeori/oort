@@ -553,6 +553,38 @@ export const messageKeys = [
   "releaseNotes.v0155.workspacesChanged",
   "releaseNotes.v0155.workspacesTitle",
   "releaseNotes.v0155.workspacesTryIt",
+  "releaseNotes.v0156.agentsLine1",
+  "releaseNotes.v0156.agentsLine2",
+  "releaseNotes.v0156.agentsLine3",
+  "releaseNotes.v0156.askCardChanged",
+  "releaseNotes.v0156.askCardTitle",
+  "releaseNotes.v0156.askCardTryIt",
+  "releaseNotes.v0156.assistantLiveChanged",
+  "releaseNotes.v0156.assistantLiveTitle",
+  "releaseNotes.v0156.assistantLiveTryIt",
+  "releaseNotes.v0156.conversationsLine1",
+  "releaseNotes.v0156.conversationsLine2",
+  "releaseNotes.v0156.conversationsLine3",
+  "releaseNotes.v0156.groupTalkChanged",
+  "releaseNotes.v0156.groupTalkTitle",
+  "releaseNotes.v0156.groupTalkTryIt",
+  "releaseNotes.v0156.lookLine1",
+  "releaseNotes.v0156.lookLine2",
+  "releaseNotes.v0156.lookLine3",
+  "releaseNotes.v0156.lookTopic",
+  "releaseNotes.v0156.setUpToolsChanged",
+  "releaseNotes.v0156.setUpToolsTitle",
+  "releaseNotes.v0156.setUpToolsTryIt",
+  "releaseNotes.v0156.summary",
+  "releaseNotes.v0156.teamMemoryChanged",
+  "releaseNotes.v0156.teamMemoryTitle",
+  "releaseNotes.v0156.teamMemoryTryIt",
+  "releaseNotes.v0156.unreadSummaryChanged",
+  "releaseNotes.v0156.unreadSummaryTitle",
+  "releaseNotes.v0156.unreadSummaryTryIt",
+  "releaseNotes.v0156.workNewsChanged",
+  "releaseNotes.v0156.workNewsTitle",
+  "releaseNotes.v0156.workNewsTryIt",
   "releaseNotes.version.current",
   "releaseNotes.version.label",
   "releaseNotes.version.releasedOn"
@@ -1112,6 +1144,38 @@ export const argumentSpecs = {
   "releaseNotes.v0155.workspacesChanged": {},
   "releaseNotes.v0155.workspacesTitle": {},
   "releaseNotes.v0155.workspacesTryIt": {},
+  "releaseNotes.v0156.agentsLine1": {},
+  "releaseNotes.v0156.agentsLine2": {},
+  "releaseNotes.v0156.agentsLine3": {},
+  "releaseNotes.v0156.askCardChanged": {},
+  "releaseNotes.v0156.askCardTitle": {},
+  "releaseNotes.v0156.askCardTryIt": {},
+  "releaseNotes.v0156.assistantLiveChanged": {},
+  "releaseNotes.v0156.assistantLiveTitle": {},
+  "releaseNotes.v0156.assistantLiveTryIt": {},
+  "releaseNotes.v0156.conversationsLine1": {},
+  "releaseNotes.v0156.conversationsLine2": {},
+  "releaseNotes.v0156.conversationsLine3": {},
+  "releaseNotes.v0156.groupTalkChanged": {},
+  "releaseNotes.v0156.groupTalkTitle": {},
+  "releaseNotes.v0156.groupTalkTryIt": {},
+  "releaseNotes.v0156.lookLine1": {},
+  "releaseNotes.v0156.lookLine2": {},
+  "releaseNotes.v0156.lookLine3": {},
+  "releaseNotes.v0156.lookTopic": {},
+  "releaseNotes.v0156.setUpToolsChanged": {},
+  "releaseNotes.v0156.setUpToolsTitle": {},
+  "releaseNotes.v0156.setUpToolsTryIt": {},
+  "releaseNotes.v0156.summary": {},
+  "releaseNotes.v0156.teamMemoryChanged": {},
+  "releaseNotes.v0156.teamMemoryTitle": {},
+  "releaseNotes.v0156.teamMemoryTryIt": {},
+  "releaseNotes.v0156.unreadSummaryChanged": {},
+  "releaseNotes.v0156.unreadSummaryTitle": {},
+  "releaseNotes.v0156.unreadSummaryTryIt": {},
+  "releaseNotes.v0156.workNewsChanged": {},
+  "releaseNotes.v0156.workNewsTitle": {},
+  "releaseNotes.v0156.workNewsTryIt": {},
   "releaseNotes.version.current": {},
   "releaseNotes.version.label": {
     "version": "string"
@@ -1675,6 +1739,38 @@ export interface MessageArgs {
   "releaseNotes.v0155.workspacesChanged": Record<string, never>;
   "releaseNotes.v0155.workspacesTitle": Record<string, never>;
   "releaseNotes.v0155.workspacesTryIt": Record<string, never>;
+  "releaseNotes.v0156.agentsLine1": Record<string, never>;
+  "releaseNotes.v0156.agentsLine2": Record<string, never>;
+  "releaseNotes.v0156.agentsLine3": Record<string, never>;
+  "releaseNotes.v0156.askCardChanged": Record<string, never>;
+  "releaseNotes.v0156.askCardTitle": Record<string, never>;
+  "releaseNotes.v0156.askCardTryIt": Record<string, never>;
+  "releaseNotes.v0156.assistantLiveChanged": Record<string, never>;
+  "releaseNotes.v0156.assistantLiveTitle": Record<string, never>;
+  "releaseNotes.v0156.assistantLiveTryIt": Record<string, never>;
+  "releaseNotes.v0156.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0156.conversationsLine2": Record<string, never>;
+  "releaseNotes.v0156.conversationsLine3": Record<string, never>;
+  "releaseNotes.v0156.groupTalkChanged": Record<string, never>;
+  "releaseNotes.v0156.groupTalkTitle": Record<string, never>;
+  "releaseNotes.v0156.groupTalkTryIt": Record<string, never>;
+  "releaseNotes.v0156.lookLine1": Record<string, never>;
+  "releaseNotes.v0156.lookLine2": Record<string, never>;
+  "releaseNotes.v0156.lookLine3": Record<string, never>;
+  "releaseNotes.v0156.lookTopic": Record<string, never>;
+  "releaseNotes.v0156.setUpToolsChanged": Record<string, never>;
+  "releaseNotes.v0156.setUpToolsTitle": Record<string, never>;
+  "releaseNotes.v0156.setUpToolsTryIt": Record<string, never>;
+  "releaseNotes.v0156.summary": Record<string, never>;
+  "releaseNotes.v0156.teamMemoryChanged": Record<string, never>;
+  "releaseNotes.v0156.teamMemoryTitle": Record<string, never>;
+  "releaseNotes.v0156.teamMemoryTryIt": Record<string, never>;
+  "releaseNotes.v0156.unreadSummaryChanged": Record<string, never>;
+  "releaseNotes.v0156.unreadSummaryTitle": Record<string, never>;
+  "releaseNotes.v0156.unreadSummaryTryIt": Record<string, never>;
+  "releaseNotes.v0156.workNewsChanged": Record<string, never>;
+  "releaseNotes.v0156.workNewsTitle": Record<string, never>;
+  "releaseNotes.v0156.workNewsTryIt": Record<string, never>;
   "releaseNotes.version.current": Record<string, never>;
   "releaseNotes.version.label": { version: string };
   "releaseNotes.version.releasedOn": { date: string };
