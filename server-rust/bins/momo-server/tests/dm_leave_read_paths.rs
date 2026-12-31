@@ -113,6 +113,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-agent/src/memory.rs", "read_evidence_refs", "message", 1, Machine, "memory worker"),
     ("crates/momo-agent/src/memory.rs", "read_range", "message", 1, Machine, "memory worker"),
     ("crates/momo-agent/src/memory.rs", "read_thread_window", "message", 1, Machine, "memory worker"),
+    ("crates/momo-agent/src/memory.rs", "summary_allowed_ids", "message", 1, Machine, "memory worker; keeps only ids it already read, never widens"),
     ("crates/momo-agent/src/memory.rs", "thread_candidates", "message", 1, Machine, "memory worker"),
     ("crates/momo-agent/src/memory_suggest.rs", "resolve_evidence", "message", 1, Machine, "agent tool"),
     ("crates/momo-agent/src/message_copies.rs", "blank_copies_in_tx", "message", 1, Write, "a delete blanks what runs copied out of the message: ids only, nothing is returned (#8175)"),
