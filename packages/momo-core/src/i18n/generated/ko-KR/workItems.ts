@@ -1986,10 +1986,52 @@ export const catalog: MessageCatalog = {
       "value": "모든 기기"
     }
   ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "돌아가기, "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
   "workItems.panes.checking": [
     {
       "type": 0,
       "value": "끝났는지 확인하고 있어요"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 꺼져 있어요"
     }
   ],
   "workItems.panes.editGroup": [

@@ -392,6 +392,8 @@
   "workItems.panes.effect": "Le travail dans ce terminal s’arrêtera sur l’ordinateur où il est ouvert.",
   "workItems.panes.stopping": "Arrêt en cours",
   "workItems.panes.checking": "Vérification de l’arrêt du terminal",
+  "workItems.panes.back": "Retour à {destination}",
+  "workItems.panes.deviceOff": "{device} est hors ligne{josa, select, other {}}",
   "workItems.panes.off": "Hors ligne",
   "workItems.panes.reconnect": "Se reconnecter",
   "workItems.panes.loadError": "Impossible de charger la liste.",

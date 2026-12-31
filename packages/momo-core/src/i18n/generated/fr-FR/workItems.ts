@@ -1515,10 +1515,39 @@ export const catalog: MessageCatalog = {
       "value": "Tous les appareils"
     }
   ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "Retour à "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
   "workItems.panes.checking": [
     {
       "type": 0,
       "value": "Vérification de l’arrêt du terminal"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " est hors ligne"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "workItems.panes.editGroup": [

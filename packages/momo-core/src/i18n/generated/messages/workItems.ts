@@ -261,7 +261,9 @@ export const messageKeys = [
   "workItems.origin.github",
   "workItems.panes.add",
   "workItems.panes.all",
+  "workItems.panes.back",
   "workItems.panes.checking",
+  "workItems.panes.deviceOff",
   "workItems.panes.editGroup",
   "workItems.panes.effect",
   "workItems.panes.empty",
@@ -828,7 +830,14 @@ export const argumentSpecs = {
   "workItems.origin.github": {},
   "workItems.panes.add": {},
   "workItems.panes.all": {},
+  "workItems.panes.back": {
+    "destination": "string"
+  },
   "workItems.panes.checking": {},
+  "workItems.panes.deviceOff": {
+    "device": "string",
+    "josa": "string"
+  },
   "workItems.panes.editGroup": {},
   "workItems.panes.effect": {},
   "workItems.panes.empty": {},
@@ -1357,7 +1366,9 @@ export interface MessageArgs {
   "workItems.origin.github": Record<string, never>;
   "workItems.panes.add": Record<string, never>;
   "workItems.panes.all": Record<string, never>;
+  "workItems.panes.back": { destination: string };
   "workItems.panes.checking": Record<string, never>;
+  "workItems.panes.deviceOff": { device: string; josa: string };
   "workItems.panes.editGroup": Record<string, never>;
   "workItems.panes.effect": Record<string, never>;
   "workItems.panes.empty": Record<string, never>;

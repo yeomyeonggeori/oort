@@ -431,6 +431,8 @@ export function Shell({
   const onExitSearch = useCallback(() => dispatch({type: 'closeSearch'}), []);
   // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
   const coveredRef = useRef(false);
+  const [projectMenu, setProjectMenu] = useState<(() => void) | null>(null);
+  const offerProjectMenu = useCallback((open: (() => void) | null) => setProjectMenu(() => open), []);
   const [homeTap, setHomeTap] = useState(0);
   const [homeDock] = useState(createHomeDock);
   const atHome = nav.tab === 'home';
@@ -799,6 +801,8 @@ export function Shell({
                 visible={nav.tab === 'home' && !covered}
                 rowsVisible={homeRowsShown && !covered}
                 homeTap={homeTap}
+                offerProjectMenu={offerProjectMenu}
+                onOpenWorkItem={onOpenWorkItem}
                 openChannelId={nav.conversation?.channelId ?? null}
                 onOpenConversation={onOpenConversation}
                 onOpenSearch={onOpenSearch}
@@ -873,7 +877,8 @@ export function Shell({
         inboxCount={needsMe.total}
         homeUnread={needsMe.homeUnread}
         onSelect={selectTab}
-        onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
+        projectPlus={atHome && projectMenu !== null}
+        onPlus={atHome && projectMenu ? projectMenu : () => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
         plusRef={plusButtonRef}
         work={work}

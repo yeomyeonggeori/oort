@@ -1,6 +1,6 @@
 import { Check, Ellipsis, Folder, Laptop, Terminal, X } from "lucide-react";
 import { HARNESS_BRAIN, HARNESS_LABEL } from "@momo/core/features/onboarding/aiConnect";
-import { paneActivity } from "@momo/core/features/projects/panes";
+import { paneStatus } from "@momo/core/features/projects/panes";
 import { NeedsReply } from "@/features/common/NeedsReply";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AttachToolMark } from "./repoAttach/AttachToolMark";
@@ -38,13 +38,11 @@ export function PaneIdentity({ pane, full = false }: { pane: PaneRow; full?: boo
 export function PaneStatus({ panes, mode = "side" }: { panes: PaneRow[]; mode?: "side" | "row" | "detail" }) {
   const format = useFormatMessage();
   if (!panes.length) return null;
-  const active = panes.filter((p) => !p.offline);
-  const activity = paneActivity(active);
-  const state = (panes.length === 1 ? panes[0] : undefined)?.state;
-  const message = state === "checking" ? format("workItems.panes.checking")
-    : state === "stopping" ? format("workItems.panes.stopping")
-    : !active.length ? format("workItems.panes.off")
-    : mode === "detail" && !activity ? format("workItems.panes.running") : null;
+  const activity = paneStatus(panes, mode === "detail");
+  const message = activity === "checking" ? format("workItems.panes.checking")
+    : activity === "stopping" ? format("workItems.panes.stopping")
+    : activity === "off" ? format("workItems.panes.off")
+    : activity === "running" ? format("workItems.panes.running") : null;
   if (message) {
     return <span className="min-w-0 text-meta text-ink-muted" role="status">{message}</span>;
   }

@@ -392,6 +392,8 @@
   "workItems.panes.effect": "ターミナルを開いているコンピュータでの作業が止まります。",
   "workItems.panes.stopping": "停止中",
   "workItems.panes.checking": "停止したか確認しています",
+  "workItems.panes.back": "{destination}に戻る",
+  "workItems.panes.deviceOff": "{device} はオフラインです{josa, select, other {}}",
   "workItems.panes.off": "オフライン",
   "workItems.panes.reconnect": "再接続",
   "workItems.panes.loadError": "一覧を読み込めませんでした。",

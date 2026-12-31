@@ -457,6 +457,8 @@
   "workItems.panes.effect": "터미널을 켜 둔 컴퓨터에서 하던 일이 멈춰요.",
   "workItems.panes.stopping": "끄는 중",
   "workItems.panes.checking": "끝났는지 확인하고 있어요",
+  "workItems.panes.back": "돌아가기, {destination}",
+  "workItems.panes.deviceOff": "{device}{josa, select, final {이} other {가}} 꺼져 있어요",
   "workItems.panes.off": "꺼짐",
   "workItems.panes.reconnect": "다시 연결",
   "workItems.panes.loadError": "목록을 불러오지 못했어요.",
