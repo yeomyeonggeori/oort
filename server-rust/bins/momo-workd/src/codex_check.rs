@@ -187,7 +187,11 @@ pub async fn log_codex_checks(
     let allowed = std::fs::canonicalize(&config.working_directory)
         .unwrap_or_else(|_| config.working_directory.clone());
     match policy::prepare_codex_home(codex, &allowed) {
-        Ok(()) | Err(Refusal::CodexLoginRequired) => {}
+        Ok(()) => {}
+        Err(Refusal::CodexLoginRequired) => tracing::warn!(
+            login = %codex.login_command(),
+            "sign Codex in to the host's own home once; until then Codex sessions are refused"
+        ),
         Err(refusal) => {
             tracing::warn!(
                 refusal = refusal.label(),

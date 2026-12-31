@@ -334,8 +334,15 @@ D4의 「이름 · 폴더 표시 이름 · 상태」를 아래 **S1**로 넓힌�
 | A1 | `claude auth login --claudeai` | `CLAUDE_CONFIG_DIR` = oort 프로필 폴더, 또는 설정하지 않음(이 맥의 기본 위치) | 로그인 모달, 다시 로그인 |
 | A2 | `claude auth logout` | `CLAUDE_CONFIG_DIR` = **oort 프로필 폴더만** | 연결 해제 |
 | A3 | `codex login` | `CODEX_HOME` = oort 프로필 폴더, 또는 설정하지 않음 | 로그인 모달(localhost 콜백) |
+| A3a | `codex login` | `CODEX_HOME` = 실행 자리가 정한 `<state 폴더>/codex-home`만 | 이 맥에서 답하기를 켠 뒤 주인이 누른 전용 자리 로그인 |
 | A4 | `codex login --device-auth` | A3과 같다 | 브라우저 콜백이 안 되는 환경의 폴백 |
 | A5 | `codex logout` | `CODEX_HOME` = **oort 프로필 폴더만** | 연결 해제 |
+
+**A3a 증보 · Accepted (2026-12-31) · #8091.** A3의 명령 그대로 전용 자리만 지정한다. 아래의 프로필 선택·완료 판정 규칙은 A3a에서 다음과 같이 적용한다.
+
+- 사람이 이 맥의 전용 자리 로그인을 직접 누를 때만 앱이 옆 터미널을 연다. 실행 파일 선택 규칙·명령·인자·환경 허용 목록과 덮어쓰기는 소스에 고정한다. 공식 `codex`에 인자 `login` 하나만 직접 넘긴다. 셸 문자열을 조립하지 않는다. 환경은 ADR-0191 D2의 키 제거를 유지하고 상속한 `CODEX_HOME`은 버린다. 웹뷰·서버에서 경로·명령·인자·환경을 받지 않는다.
+- 바로 열기 전에 이 기기의 주인과 등록된 실행 자리, [ADR-0188 §8.1 조건 1](0188-phone-remote-work-host.md)의 고정 위치·소유자·0700·링크 거부·허용 폴더와 분리·금지 설정 검사를 확인한다. 하나라도 불명확하거나 다른 프로필을 선택했으면 열지 않는다. 기본 사용자 폴더로 돌아가지 않는다. 선택한 프로필의 로그인은 기존 A3을 따른다.
+- 자격은 Codex가 전용 폴더에 직접 쓴다. 앱은 읽거나 복사하지 않는다. 완료는 [ADR-0193 D24 8](0193-onboarding-2-subscription-agent-boundary.md)의 다음 생존 알림으로 확인한다. 이 경로는 A4·A5에 적용하지 않는다. 취소·실패 때 전용 폴더를 지우지 않고 로그아웃·기기 폐기 때도 기존 처리 규칙을 바꾸지 않는다.
 
 - `--console`(API 과금 로그인), `--sso`, `--email`, `--with-api-key`, `--with-access-token`, `-c` 설정 덮어쓰기는 넘기지 않는다. 키·토큰을 stdin으로 넣는 로그인은 이 경로에 없다.
 - **웹뷰는 프로필 id만 넘긴다.** 경로는 셸이 정한다. 셸은 폴더가 `~/Library/Application Support/oort/profiles/<harness>/<label>/` 아래인지 확인하고, 아니면 거부한다(ADR-0191 D1). 기본 위치(`~/.claude`, `~/.codex`)는 A1·A3 로그인에만 쓰고, **로그아웃(A2·A5)에는 쓸 수 없다**. 사용자가 터미널에서 쓰던 로그인은 목록에서만 뺀다(Q2).
