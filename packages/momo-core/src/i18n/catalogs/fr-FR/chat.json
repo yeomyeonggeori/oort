@@ -9,6 +9,8 @@
   "chat.agentDm.received": "Bien reçu",
   "chat.agentDm.confirm": "Merci de vérifier",
   "chat.agentDm.done": "Terminé",
+  "chat.agentDm.record": "Historique",
+  "chat.agentDm.steps": "Voir la progression",
   "chat.agentDm.details": "Détails de la tâche",
   "chat.composer.placeholderPlace": "Envoyer un message dans {name}",
   "chat.composer.placeholderPerson": "Envoyer un message à {name}",

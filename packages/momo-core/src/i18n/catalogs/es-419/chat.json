@@ -9,6 +9,8 @@
   "chat.agentDm.received": "Recibido",
   "chat.agentDm.confirm": "Revisa la solicitud",
   "chat.agentDm.done": "Listo",
+  "chat.agentDm.record": "Registro de trabajo",
+  "chat.agentDm.steps": "Ver el progreso",
   "chat.agentDm.details": "Detalles de la tarea",
   "chat.composer.placeholderPlace": "Enviar mensaje a {name}",
   "chat.composer.placeholderPerson": "Enviar mensaje a {name}",

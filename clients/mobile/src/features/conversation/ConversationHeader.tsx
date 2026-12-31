@@ -94,6 +94,7 @@ export interface HeaderAgents {
 
 export function ConversationHeader({
   title,
+  agentDm,
   place,
   memberCount,
   kind,
@@ -123,6 +124,7 @@ export function ConversationHeader({
   titleTestID = 'conversation-title',
 }: {
   title: string;
+  agentDm?: React.ReactNode;
   /** 이 화면이 **어느 대화의** 것인가(스레드 머리, #8126). 이름 알약의 보조 글로 서고, 모자라면 숨지 않고 줄어든다. */
   place?: string;
   /** 채널 알약의 보조 글 — 짧은 멤버 수(「6명」). 긴 부제(「6명 · 김인턴 참여 중」)는 정보 페이지의 것이다. 모르면 없다. */
@@ -481,7 +483,7 @@ export function ConversationHeader({
       {body}
     </GlassSurface>
   );
-  const centerPill =
+  const centerPill = agentDm ?? (
     !after ? (
       namePill
     ) : (
@@ -507,15 +509,18 @@ export function ConversationHeader({
           )}
         </Pressable>
       </View>
-    );
-
+    ));
+  const edge = agentDm && windowWidth < 360 ? 3 : agentDm ? CONV.headPadX : headerEdge(fit.gap);
+  const gap = agentDm ? (windowWidth < 360 ? 2 : CONV.headGap) : fit.gap;
+  const fixed = agentDm ? styles.fixed : undefined;
+  const fadeTop = agentDm && !searchRow ? Math.max(insets.top, (headerHeight ?? 0) - CONV.headHeight) : insets.top;
   return (
     <View testID="conversation-header" pointerEvents="box-none" onLayout={onHeaderLayout} style={[styles.root, {paddingTop: insets.top}]}>
       {/* 정적인 공간 페이드다. 불투명도 애니메이션은 유리 조상에 걸지 않는다. */}
-      <View pointerEvents="none" style={[styles.statusFade, statusBand(palette, insets.top, windowHeight)]} testID="conversation-status-fade" />
+      <View pointerEvents="none" style={[styles.statusFade, statusBand(palette, fadeTop, windowHeight)]} testID="conversation-status-fade" />
       {searchRow ?? (
-      <View pointerEvents="box-none" style={[styles.row, {gap: fit.gap, paddingHorizontal: headerEdge(fit.gap)}]} testID="conversation-header-row">
-        <View pointerEvents="box-none" style={[styles.slot, {width: startWidth}]} testID="conversation-header-start">
+      <View pointerEvents="box-none" style={[styles.row, {gap, paddingHorizontal: edge}]} testID="conversation-header-row">
+        <View pointerEvents="box-none" style={[styles.slot, fixed, {width: agentDm ? CONV.circle : startWidth}]} testID="conversation-header-start">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={resolvedBackLabel}
@@ -539,7 +544,7 @@ export function ConversationHeader({
             {centerPill}
           </View>
         )}
-        <View pointerEvents="box-none" style={[styles.slot, styles.slotEnd, {width: endWidth}]} testID="conversation-header-end">
+        <View pointerEvents="box-none" style={[styles.slot, styles.slotEnd, fixed, {width: endWidth}]} testID="conversation-header-end">
           {hasHuddle ? (
             <HuddleChipSlot
               huddle={joined}
@@ -730,6 +735,7 @@ const buildStyles = (color: Palette) =>
     // 양쪽 칸의 폭은 `headerLayout` 이 정한다(인라인): 이름이 들어가면 같은 폭이라 알약이 정말 가운데에 서고, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아
     // 알약이 왼쪽으로 비킨다. 뒤로의 칸은 왼쪽 정렬, 오른쪽 칸은 칩 · 묶음이 오른쪽 끝에 붙고 칩과 묶음 사이 8(`chipGap`)은 칩이 오른쪽 바깥 여백으로 진다(`HuddleChip`).
     slot: {flexDirection: 'row', alignItems: 'center', gap: CONV.headGap, minHeight: TOUCH_TARGET},
+    fixed: {alignSelf: 'flex-start', marginTop: (CONV.headHeight - CONV.circle) / 2},
     slotEnd: {justifyContent: 'flex-end', gap: 0},
     center: {flex: 1, minWidth: 0, minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center'},
     // 동작이 없는 이름은 같은 유리 재료지만 단추 역할·누름을 갖지 않는다.

@@ -9,6 +9,8 @@
   "chat.agentDm.received": "Received",
   "chat.agentDm.confirm": "Please review",
   "chat.agentDm.done": "Done",
+  "chat.agentDm.record": "Work log",
+  "chat.agentDm.steps": "View progress",
   "chat.agentDm.details": "Work details",
   "chat.composer.offline": "You're offline, so you can't send right now. Your draft stays here, and you can send it once you're connected.",
   "chat.composer.placeholderPlace": "Message {name}",

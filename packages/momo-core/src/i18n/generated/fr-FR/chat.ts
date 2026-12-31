@@ -78,6 +78,18 @@ export const catalog: MessageCatalog = {
       "value": "Bien reçu"
     }
   ],
+  "chat.agentDm.record": [
+    {
+      "type": 0,
+      "value": "Historique"
+    }
+  ],
+  "chat.agentDm.steps": [
+    {
+      "type": 0,
+      "value": "Voir la progression"
+    }
+  ],
   "chat.composer.placeholderGroup": [
     {
       "type": 0,
