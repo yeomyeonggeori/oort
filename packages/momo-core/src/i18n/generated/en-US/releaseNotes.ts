@@ -3321,6 +3321,198 @@ export const catalog: MessageCatalog = {
       "value": "Tap the logo or workspace name at the top left of the phone home screen."
     }
   ],
+  "releaseNotes.v0156.agentsLine1": [
+    {
+      "type": 0,
+      "value": "Ask cometto to answer in a thread, and it puts that one answer under your message."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine2": [
+    {
+      "type": 0,
+      "value": "Ask cometto how to get in from another device, and it gives you this workspace’s web address."
+    }
+  ],
+  "releaseNotes.v0156.agentsLine3": [
+    {
+      "type": 0,
+      "value": "Server operators get an Inbox notice starting 7 days before a team AI key expires."
+    }
+  ],
+  "releaseNotes.v0156.askCardChanged": [
+    {
+      "type": 0,
+      "value": "One card says who wants to do what. When several are waiting only the first one opens, and anything that can’t be undone gets a second look through “Open to decide”."
+    }
+  ],
+  "releaseNotes.v0156.askCardTitle": [
+    {
+      "type": 0,
+      "value": "Answer an agent’s question right where it asks"
+    }
+  ],
+  "releaseNotes.v0156.askCardTryIt": [
+    {
+      "type": 0,
+      "value": "Open a waiting question under “To do” in Inbox."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveChanged": [
+    {
+      "type": 0,
+      "value": "Call Muse, Dots, Grok Bot, Pickle or Hermes and it moves right above the message box. Press it to open what it is doing, and its status reads the same everywhere."
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTitle": [
+    {
+      "type": 0,
+      "value": "See what your assistant is doing right now"
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTryIt": [
+    {
+      "type": 0,
+      "value": "Call an assistant that is in the chat, then press the spot right above the message box."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "Dates are now plain text, and three dots fill the next bubble while someone is typing."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "Tags in sent messages now show the profile picture with the name."
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "In a one-to-one with an agent, its work shows beside the chat on the Mac and under its name on the phone."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkChanged": [
+    {
+      "type": 0,
+      "value": "Pick people and agents and gather up to ten in one conversation, counting you. You can name it too. Agents come in once everyone approves."
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTitle": [
+    {
+      "type": 0,
+      "value": "Talk with several people at once"
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTryIt": [
+    {
+      "type": 0,
+      "value": "Open “New conversation” from ＋ on phone home, or from ＋ beside direct messages on the Mac, and pick two or more."
+    }
+  ],
+  "releaseNotes.v0156.lookLine1": [
+    {
+      "type": 0,
+      "value": "Opening the phone app sends a comet across the night sky to cometto’s spot."
+    }
+  ],
+  "releaseNotes.v0156.lookLine2": [
+    {
+      "type": 0,
+      "value": "Profile pictures no longer have a border."
+    }
+  ],
+  "releaseNotes.v0156.lookLine3": [
+    {
+      "type": 0,
+      "value": "Photos you send have their location removed first, including ones picked from Files."
+    }
+  ],
+  "releaseNotes.v0156.lookTopic": [
+    {
+      "type": 0,
+      "value": "Look"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsChanged": [
+    {
+      "type": 0,
+      "value": "On first launch the Mac app finds Claude Code and Codex on your Mac. Press Continue and sign in to each one, in turn, in the terminal that opens alongside."
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTitle": [
+    {
+      "type": 0,
+      "value": "Connect your coding tools in a side terminal"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTryIt": [
+    {
+      "type": 0,
+      "value": "Already using the app? Press ⌘K and look for “Agents on this computer”."
+    }
+  ],
+  "releaseNotes.v0156.summary": [
+    {
+      "type": 0,
+      "value": "See what your assistant is doing right now, and bring several people into one conversation. Answer an agent’s question on the spot, and see finished work as a result in your channel."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryChanged": [
+    {
+      "type": 0,
+      "value": "Admins can let every agent read team memory at once, or pick them one by one. Teams that haven’t decided yet are asked once in Inbox."
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTitle": [
+    {
+      "type": 0,
+      "value": "Turn team memory on and off in one place"
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTryIt": [
+    {
+      "type": 0,
+      "value": "If you’re an admin, open “Team memory” under “AI” and “Memory” on the Mac, or tap “Choose” on the Inbox card on your phone."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryChanged": [
+    {
+      "type": 0,
+      "value": "Tap “Summary” beside the new message count and what you missed opens right there in short. Tap a line to jump to that message."
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTitle": [
+    {
+      "type": 0,
+      "value": "Catch up on unread messages at a glance"
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTryIt": [
+    {
+      "type": 0,
+      "value": "On your phone, open a chat with a lot of unread messages and tap “Summary”."
+    }
+  ],
+  "releaseNotes.v0156.workNewsChanged": [
+    {
+      "type": 0,
+      "value": "When a work item moves on or finishes, the linked channel shows its title and result as a card."
+    }
+  ],
+  "releaseNotes.v0156.workNewsTitle": [
+    {
+      "type": 0,
+      "value": "Finished work shows up in your channel"
+    }
+  ],
+  "releaseNotes.v0156.workNewsTryIt": [
+    {
+      "type": 0,
+      "value": "If you lead a project, open “Project settings” on the Mac and pick a “News channel”."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

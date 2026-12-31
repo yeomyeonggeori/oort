@@ -13,6 +13,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {EdgeSwipeBack} from '../../nav/EdgeSwipeBack';
 import {personalAgentRows} from '../ai/aiSheetModel';
 import {conversationGround} from './bubble';
+import {consentLine} from '../aiConsent/consentLine';
 import {Composer, type ComposerSendOptions} from './Composer';
 import {CONV} from './convDesign';
 import {ConversationHeader} from './ConversationHeader';
@@ -79,12 +80,14 @@ export function FirstMessagePage({
         try {
           channel = (await openDirectMessage(workspaceId, member.id)).channel;
         } catch (cause) {
+          if (options?.preparedRows) consentLine.abandon(options.preparedRows[0].clientMsgId);
           busy.current = false;
           if (!mounted.current) return;
           setFailure(cause);
           setSending(false);
           return;
         }
+        if (options?.preparedRows) consentLine.bind(options.preparedRows[0].clientMsgId, channel.id);
         clearDraft(draftKey);
         onOpened(channel, body, options, !mounted.current);
       })();
@@ -124,6 +127,7 @@ export function FirstMessagePage({
             sending ? null : (
               <Composer
                 channelLabel={member.displayName}
+                dmAgent={member.kind === 'agent' ? member : null}
                 recipient="person"
                 directory={directory}
                 viewerHumanId={selfMemberId}

@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -425,6 +426,8 @@ async function openChannel(rig: Rig, options: Options = {}): Promise<{ context: 
       const named = [...channels, ...backend.made].map((channel) => (options.channelName && channel.id === channelId ? { ...channel, name: options.channelName } : channel));
       return json(route, { channels: named.filter((channel) => channel.id !== options.hiddenChannelId) });
     }
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) return json(route, { members: roster() });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });

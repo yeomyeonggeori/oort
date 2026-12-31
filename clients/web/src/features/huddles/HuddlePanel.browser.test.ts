@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -181,6 +182,8 @@ async function openApp(rig: Rig, peerCount: number): Promise<Fixture> {
         memberId: ME,
       });
     if (path.endsWith("/channels")) return json(route, { channels });
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) return json(route, { members: roster });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/work-hosts")) return json(route, { workHosts: [] });

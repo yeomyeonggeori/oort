@@ -3,12 +3,12 @@
 //
 // 규칙과 합격 판정은 코어(`#7344`)의 `imageSanitizePolicy` · `imageSanitizeInspect`를
 // 그대로 따른다.
-// - 「파일」 길(`uploadSource: 'file'`): 바이트를 손대지 않고 원본 그대로 통과한다.
+// - 「파일」 길(`uploadSource: 'file'`): 방향과 색을 남기고 무손실 정리한다.
 // - JPEG · PNG · 멈춘 WebP: EXIF · XMP · 기타 메타데이터 · 꼬리 바이트 제거,
-//   EXIF 방향(2..8)은 화소에 굽고 표지 제거. 폰의 카메라 사진(긴 변 > 2560, 비-스크린샷
+//   기존 카메라·보관함은 EXIF 방향(2..8)을 화소에 반영한다. 폰의 카메라 사진(긴 변 > 2560, 비-스크린샷
 //   JPEG/HEIC)만 긴 변 2560 · JPEG 품질 0.8로 줄인다.
 // - 움직이는 GIF · 움직이는 WebP: 프레임 수를 지키며 무손실 메타데이터 제거(안 줄임).
-// - HEIC: JPEG 품질 0.8로 변환(카메라 사진이고 긴 변 > 2560이면 2560으로 축소) 뒤 정리.
+// - 카메라·보관함 HEIC: JPEG 품질 0.8로 변환(카메라 사진이고 긴 변 > 2560이면 2560으로 축소) 뒤 정리.
 // - 깨졌거나 정리 검증(`evaluateSanitizeResult`)을 통과하지 못한 사진: **올리지 않음**
 //   (원본 폴백 갈래 없음).
 // =============================================================================
@@ -27,10 +27,10 @@ import {
   type ImageSanitizeFormat,
   type ImageUploadSource,
 } from '@momo/core/features/attachments/imageSanitizePolicy';
-import {Directory, File, Paths} from 'expo-file-system';
+import {Directory, File, FileMode, Paths} from 'expo-file-system';
 import {ImageManipulator, SaveFormat} from 'expo-image-manipulator';
 
-import {stripImageMetadata} from './imageSanitizeBinary';
+import {cleanPhotoBytes, photoMime, stripImageMetadata} from './imageSanitizeBinary';
 import {extensionOf, jpegName} from './photoLibrary';
 import type {PickedAttachmentFile} from './picker';
 import {SANITIZE_CACHE_DIRECTORY} from './tempNames';
@@ -43,6 +43,7 @@ const RASTER_IMAGE_EXTENSIONS = new Set([
   'gif',
   'heic',
   'heif',
+  'avif',
 ]);
 
 export type SanitizeTargetFormat = 'jpeg' | 'png' | 'webp';
@@ -72,6 +73,7 @@ export type SanitizePickedOutcome =
       readonly declaredSize: ImageDimensions | null;
       /** 새로 만든 정리 파일인가(원본 pass-through면 `false`). */
       readonly rewritten: boolean;
+      readonly unsupported?: boolean;
     }
   | {
       readonly ok: false;
@@ -161,28 +163,6 @@ function mapDetectedFormatToPolicy(
   }
 }
 
-function mimeForDetectedFormat(
-  detected: DetectedImageFormat,
-  fallback: string,
-): string {
-  switch (detected) {
-    case 'jpeg':
-      return 'image/jpeg';
-    case 'png':
-      return 'image/png';
-    case 'webp-static':
-    case 'webp-animated':
-      return 'image/webp';
-    case 'gif-static':
-    case 'gif-animated':
-      return 'image/gif';
-    case 'heic':
-      return 'image/heic';
-    case 'unknown':
-      return fallback;
-  }
-}
-
 function extensionForMime(mime: string, fallbackName: string): string {
   switch (mime.toLowerCase()) {
     case 'image/jpeg':
@@ -193,6 +173,10 @@ function extensionForMime(mime: string, fallbackName: string): string {
       return 'webp';
     case 'image/gif':
       return 'gif';
+    case 'image/heic':
+    case 'image/heif':
+    case 'image/avif':
+      return mime.slice(6);
     default:
       return extensionOf(fallbackName) || 'bin';
   }
@@ -209,7 +193,7 @@ function looksLikeRasterImage(picked: PickedAttachmentFile): boolean {
 /**
  * 올리기 전에 첨부 파일 한 건을 검사·정리한다.
  *
- * - `uploadSource === 'file'`(「파일」 길): 원본 바이트를 손대지 않는다.
+ * - `uploadSource === 'file'`(「파일」 길): 공유와 같이 화소를 다시 압축하지 않는다.
  * - 비이미지 파일: 그대로 통과한다.
  * - 사진(카메라 · 사진 고르기 · 사진 카드 · 붙여넣기): 코어 규칙에 따라 정리·축소·검증한다.
  *   깨졌거나 정리하지 못하면 `{ ok: false }`를 돌려주며, 원본을 대신 올리지 않는다.
@@ -218,35 +202,50 @@ export async function sanitizePickedAttachment(
   picked: PickedAttachmentFile,
   options: SanitizeImageOptions = {},
 ): Promise<SanitizePickedOutcome> {
-  // 1. 「파일」 길은 원본 보존이 계약 — 1바이트도 손대지 않는다.
-  if (picked.uploadSource === 'file') {
-    return {ok: true, file: picked, declaredSize: null, rewritten: false};
-  }
-
   const isRasterHint = looksLikeRasterImage(picked);
-
-  // 2. 비이미지 파일은 불필요한 읽기를 건너뛴다(단, 사진 길에서 온 파일은 바이트를 확인).
   const source: ImageUploadSource = picked.uploadSource ?? 'picker';
-  if (!isRasterHint && source !== 'camera' && source !== 'library') {
-    return {ok: true, file: picked, declaredSize: null, rewritten: false};
-  }
-
+  const unchanged = {ok: true, file: picked, declaredSize: null, rewritten: false} as const;
   let originalBytes: Uint8Array;
   try {
-    const raw = await new File(picked.uri).bytes();
-    originalBytes = new Uint8Array(raw);
+    const file = new File(picked.uri);
+    // A generic provider can omit both MIME and extension. Probe without
+    // loading an entire video or archive into the JS heap.
+    if (!isRasterHint && typeof file.open === 'function') {
+      const handle = file.open(FileMode.ReadOnly);
+      try {
+        if (!photoMime(handle.readBytes(256))) return unchanged;
+      } finally {
+        handle.close();
+      }
+    }
+    originalBytes = await file.bytes();
   } catch {
-    return isRasterHint
+    return isRasterHint || source === 'share' || source === 'file'
       ? {ok: false, reason: 'read-failed'}
-      : {ok: true, file: picked, declaredSize: null, rewritten: false};
+      : unchanged;
   }
 
+  const mime = photoMime(originalBytes);
+  if (!mime && !isRasterHint) return unchanged;
+  if (originalBytes.length > 2_000_000) {
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+  }
+  if (!mime) {
+    return {ok: false, reason: 'invalid-image'};
+  }
+  // File cards do not declare inline dimensions. Validate item locations in
+  // the HEIF reader, without the legacy thumbnail probe or a JPEG conversion.
+  const libraryPhoto = source === 'camera' || source === 'library';
+  if (mime === 'image/avif' || (!libraryPhoto && (mime === 'image/heic' || mime === 'image/heif'))) {
+    const result = cleanPhotoBytes(originalBytes);
+    if (!result.ok) {
+      return result.reason === 'unsupported'
+        ? {...unchanged, unsupported: true}
+        : {ok: false, reason: 'strip-failed'};
+    }
+    return saveCleanPhoto(picked, result.bytes, mime, picked.name, null);
+  }
   const beforeInfo = parseImageBinaryInfo(originalBytes);
-
-  // MIME/확장자도 비이미지이고 바이트 헤더도 이미지가 아니면 비이미지 파일로 통과
-  if (!isRasterHint && beforeInfo.format === 'unknown') {
-    return {ok: true, file: picked, declaredSize: null, rewritten: false};
-  }
 
   // 이미지로 들어왔는데 깨졌거나 알 수 없는 바이트면 즉시 거절(올리지 않음)
   if (!beforeInfo.valid || beforeInfo.format === 'unknown') {
@@ -259,18 +258,6 @@ export async function sanitizePickedAttachment(
     source,
     format: policyFormat,
   });
-
-  if (action === 'pass-through') {
-    return {
-      ok: true,
-      file: picked,
-      declaredSize: {
-        width: beforeInfo.displayWidth,
-        height: beforeInfo.displayHeight,
-      },
-      rewritten: false,
-    };
-  }
 
   if (action === 'reject') {
     return {ok: false, reason: 'invalid-image'};
@@ -288,12 +275,13 @@ export async function sanitizePickedAttachment(
   });
 
   const needsOrientationBake =
+    libraryPhoto &&
     beforeInfo.exifOrientation !== null &&
     beforeInfo.exifOrientation >= 2 &&
     beforeInfo.exifOrientation <= 8;
 
   let finalBytes: Uint8Array | null = null;
-  let outputMime = mimeForDetectedFormat(beforeInfo.format, picked.mime);
+  let outputMime = mime;
   let outputName = picked.name;
   let expectedDimensions: ImageDimensions | undefined;
 
@@ -372,13 +360,27 @@ export async function sanitizePickedAttachment(
   }
 
   // 최종 합격 판정 (표지 0건 · 프레임 수 같음 · 방향 반영 · 가로세로 일치)
+  if (originalBytes.length > 2_000_000) {
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+  }
   const evaluation = evaluateSanitizeResult(originalBytes, finalBytes, {
     expectedDimensions,
+    structuralOnly: true,
   });
   if (!evaluation.passed) {
     return {ok: false, reason: 'verification-failed'};
   }
 
+  return saveCleanPhoto(picked, finalBytes, outputMime, outputName, evaluation.afterDisplay);
+}
+
+function saveCleanPhoto(
+  picked: PickedAttachmentFile,
+  finalBytes: Uint8Array,
+  outputMime: string,
+  outputName: string,
+  declaredSize: ImageDimensions | null,
+): SanitizePickedOutcome {
   // 정리본을 캐시 임시 파일로 기록한다(`temporary: true` → 전송/제거/세션 종료 시 자동 정리).
   const ext = extensionForMime(outputMime, outputName);
   let outputFile: File | null = null;
@@ -408,13 +410,10 @@ export async function sanitizePickedAttachment(
       sizeBytes: finalBytes.length,
       sizeKnown: true,
       temporary: true,
-      uploadSource: source,
-      isScreenshot,
+      uploadSource: picked.uploadSource ?? 'picker',
+      isScreenshot: picked.isScreenshot === true,
     },
-    declaredSize: {
-      width: evaluation.afterDisplay.width,
-      height: evaluation.afterDisplay.height,
-    },
+    declaredSize,
     rewritten: true,
   };
 }

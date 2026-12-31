@@ -44,6 +44,8 @@ export interface NonSecretStore {
  * anticipated, and a deny-list is exactly the shape that loses that race.
  */
 export const NON_SECRET_KEYS = {
+  /** 옛 서버의 기기 선택만 서버 · 공간 · 사람별로 둔다. */
+  aiConsent: 'momo.mobile.ai-consent.v1',
   /** Scoped device expression usage; metadata only, never media or credentials (#4678). */
   expressionUsage: 'momo.mobile.expressions.usage.v1',
   /**

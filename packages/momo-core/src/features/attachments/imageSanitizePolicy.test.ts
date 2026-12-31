@@ -64,12 +64,12 @@ describe("IMAGE_SANITIZE_POLICY_SPEC & rule table (#7344)", () => {
     expect(byId.get("heic")).toEqual({
       id: "heic",
       formats: ["heic"],
-      webDesktop: "pass-through",
+      webDesktop: "sanitize",
       mobile: "transcode-jpeg-sanitize",
       resize: "mobile-camera-photo-only",
     });
-    expect(resolveImageSanitizeAction({ platform: "web", source: "picker", format: "heic" })).toBe("pass-through");
-    expect(resolveImageSanitizeAction({ platform: "desktop", source: "picker", format: "heic" })).toBe("pass-through");
+    expect(resolveImageSanitizeAction({ platform: "web", source: "picker", format: "heic" })).toBe("sanitize");
+    expect(resolveImageSanitizeAction({ platform: "desktop", source: "picker", format: "heic" })).toBe("sanitize");
     expect(resolveImageSanitizeAction({ platform: "mobile", source: "camera", format: "heic" })).toBe("transcode-jpeg-sanitize");
     expect(resolveImageSanitizeAction({ platform: "mobile", source: "library", format: "heic" })).toBe("transcode-jpeg-sanitize");
 
@@ -90,11 +90,13 @@ describe("IMAGE_SANITIZE_POLICY_SPEC & rule table (#7344)", () => {
       id: "file-channel",
       formats: ["jpeg", "png", "webp-static", "webp-animated", "gif-animated", "heic"],
       webDesktop: "not-applicable",
-      mobile: "pass-through",
+      mobile: "sanitize",
       resize: "never",
     });
     for (const format of ["jpeg", "png", "webp-static", "webp-animated", "gif-animated", "heic"] as const) {
-      expect(resolveImageSanitizeAction({ platform: "mobile", source: "file", format })).toBe("pass-through");
+      expect(resolveImageSanitizeAction({ platform: "mobile", source: "file", format })).toBe(
+        format.endsWith("-animated") ? "sanitize-keep-frames" : "sanitize",
+      );
     }
   });
 });

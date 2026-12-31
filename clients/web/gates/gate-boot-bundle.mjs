@@ -98,7 +98,7 @@ const LAZY_MARKERS = [
   ["놓친 대화 요약", "missed-summary-older"],
   ["시작 카드", "start-card-ai-action"],
   ["설정 선택 목록", "data-listbox-group-header"],
-  ["사진 정리", "orientation-bake-failed"],
+  ["사진 정리", "jpeg-app1-other"],
 ];
 
 /** 로그인 화면의 길(첫 묶음)에 없어야 하는 것. 셸과 함께 오므로 채널까지에는 있다. */
@@ -113,7 +113,7 @@ const OFFLINE_MARKERS = [
   ["이모티콘 고르개", "picker-react"],
   ["에이전트 카드", "agent-payload-withheld"],
   ["첨부 목록", "attachment-image-reserve"],
-  ["사진 정리", "orientation-bake-failed"],
+  ["사진 정리", "jpeg-app1-other"],
 ];
 
 /** 앱이 담은 글꼴과, 글꼴을 나눠 줄 때 함께 주어야 하는 글. */

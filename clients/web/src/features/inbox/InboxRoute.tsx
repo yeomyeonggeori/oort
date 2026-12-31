@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { seatWords } from "@momo/core/features/inbox/serverInbox";
 import { BellRing, KeyRound } from "lucide-react";
+import { useConsent } from "@/features/aiConsent/useConsent";
+import { ConsentTask } from "@/features/aiConsent/TeamConsent";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
@@ -261,7 +263,9 @@ export function InboxRoute() {
   const routeTooNarrow = useRouteTooNarrow(routeRef);
   // 한 칸(목록 ↔ 상세): 폰 폭 셸이거나 이 자리가 두 칸에 모자랄 때.
   const isMobile = isPhoneShell || routeTooNarrow;
-  const tasksProvided = isSurfaceProvided("approvals");
+  const consent = useConsent();
+  const consentCount = consent?.view?.inbox ? 1 : 0;
+  const tasksProvided = isSurfaceProvided("approvals") || consentCount > 0;
   // 「답글」은 서버 투영에만 있는 종류다. 구 서버에서는 항상 빈 탭이 되므로 세우지 않는다.
   const rawFilter = params.get("filter");
   const mailbox = useMaskedMailbox(
@@ -621,7 +625,7 @@ export function InboxRoute() {
     ? {
         all: serverUnread,
         unread: serverUnread,
-        task: needsMeTodo(needs),
+        task: needsMeTodo(needs) + consentCount,
         reminders: reminderDueCount,
         reports: reports.count,
       }
@@ -631,7 +635,7 @@ export function InboxRoute() {
         mention: counts.mention,
         dm: counts.dm,
         thread: counts.thread,
-        task: needsMeTodo(needs),
+        task: needsMeTodo(needs) + consentCount,
         reminders: reminderDueCount,
         reports: reports.count,
       };
@@ -708,6 +712,7 @@ export function InboxRoute() {
     role: viewerRole,
   });
   const memoryAsk = useAgentAsk(session.member.workspaceId, session.member.id, agentDefaultAsk(confirmations.notices)?.id);
+  const showConsent = confirmationsHere && consentCount > 0;
   const expiry = filter === "all" || filter === "task" ? needs.keyExpiryTitle : undefined;
   const showAsk = canShowTeamMemoryNotices && (filter === "all" || filter === "task") && memoryAsk.visible;
   const visibleTeamMemoryNotices = useMemo(
@@ -789,7 +794,7 @@ export function InboxRoute() {
   // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
   const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
   const hasVisibleItems =
-    !!expiry || showAsk || hasAsks || shown.length > 0 ||
+    showConsent || !!expiry || showAsk || hasAsks || shown.length > 0 ||
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
@@ -922,7 +927,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !expiry && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
+              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !showConsent && !expiry && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -939,6 +944,7 @@ export function InboxRoute() {
                     />
                   ) : (
                     <>
+                      {showConsent && <ConsentTask offline={offline} />}
                       {visibleMentionRenotify && (() => {
                         const { renotify, entry } = visibleMentionRenotify;
                         const member =
@@ -1043,7 +1049,7 @@ export function InboxRoute() {
                       )}
                       {showAsk && (
                         <AgentDefaultAsk ask={memoryAsk} directory={context.directory} offline={offline}
-                          count={needsMeTodo(needs)} />
+                          count={needsMeTodo(needs) + consentCount} />
                       )}
                       {hasVisibleWork && (
                         <WorkConfirmSection

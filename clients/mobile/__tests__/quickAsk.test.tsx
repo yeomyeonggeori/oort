@@ -1,3 +1,4 @@
+import {aiConsentOff} from '@momo/core/testkit';
 import {WAITING_REREAD_MS} from '@momo/core/features/agents/ourRuns';
 import {LINK_ONCE_LEAD} from '@momo/core/features/approvals/secretOnce';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
@@ -244,6 +245,8 @@ function installFetch(): void {
         expires_at_ms: Date.now() + 600_000, created_at_ms: Date.now() - 1000, payload: {},
       }))});
     }
+    const consent = aiConsentOff(url, init?.method);
+    if (consent) return json(200, consent);
     if (url.includes('/inbox')) return json(404, {error: {code: 'not_found', message: 'not found'}});
     if (url.includes('/projects')) return world.workOn ? json(200, {projects: []}) : json(404, {error: {code: 'not_found', message: 'not found'}});
     return json(200, {});
