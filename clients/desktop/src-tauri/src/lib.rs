@@ -356,6 +356,7 @@ pub fn run() {
             work_host::work_host_prepare_remote_profile,
             work_host::work_host_share,
             work_host::work_host_sync_tools,
+            work_host::panes::work_host_panes,
             device_key::device_key_status,
             device_key::device_key_create,
             device_key::device_key_bind_root,
@@ -504,6 +505,8 @@ pub fn run() {
                 // The work host is the app's child in this stage (ADR-0188
                 // D2): it stops with the app.
                 if let Some(host) = _app.try_state::<work_host::WorkHostState>() {
+                    #[cfg(target_os = "macos")]
+                    host.panes.finish();
                     host.stop_now();
                 }
                 // So does a command that is attaching a repository (#8080).

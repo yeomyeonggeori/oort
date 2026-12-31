@@ -153,6 +153,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("시작 응답보다 종료가 먼저 온 칸은 실행 중으로 되돌리지 않아요", async () => {
+  const h = harness();
+  vi.mocked(h.pty.spawn).mockImplementationOnce(async (_request, _output, exit) => {
+    exit({ id: 7, code: 0, signal: null });
+    return 7;
+  });
+  await h.sessions.ensure("p1", 80, 24);
+  expect(h.sessions.ptyIdOf("p1")).toBeNull();
+  expect(h.sessions.getSnapshot().get("p1")?.phase).toBe("exited");
+});
+
 describe("흐름 제어(ack)", () => {
   it("1 KiB 조각 200개에 pty_ack는 몇 번뿐이고, 합은 받은 바이트와 같다", async () => {
     const h = harness();

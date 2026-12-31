@@ -261,12 +261,15 @@ export const messageKeys = [
   "workItems.origin.github",
   "workItems.panes.add",
   "workItems.panes.all",
+  "workItems.panes.back",
   "workItems.panes.checking",
+  "workItems.panes.deviceOff",
   "workItems.panes.editGroup",
   "workItems.panes.effect",
   "workItems.panes.empty",
   "workItems.panes.failed",
   "workItems.panes.groupName",
+  "workItems.panes.hide",
   "workItems.panes.loadError",
   "workItems.panes.needsInput",
   "workItems.panes.newGroup",
@@ -277,6 +280,7 @@ export const messageKeys = [
   "workItems.panes.question",
   "workItems.panes.reconnect",
   "workItems.panes.running",
+  "workItems.panes.show",
   "workItems.panes.stop",
   "workItems.panes.stopError",
   "workItems.panes.stopping",
@@ -828,12 +832,20 @@ export const argumentSpecs = {
   "workItems.origin.github": {},
   "workItems.panes.add": {},
   "workItems.panes.all": {},
+  "workItems.panes.back": {
+    "destination": "string"
+  },
   "workItems.panes.checking": {},
+  "workItems.panes.deviceOff": {
+    "device": "string",
+    "josa": "string"
+  },
   "workItems.panes.editGroup": {},
   "workItems.panes.effect": {},
   "workItems.panes.empty": {},
   "workItems.panes.failed": {},
   "workItems.panes.groupName": {},
+  "workItems.panes.hide": {},
   "workItems.panes.loadError": {},
   "workItems.panes.needsInput": {},
   "workItems.panes.newGroup": {},
@@ -844,6 +856,7 @@ export const argumentSpecs = {
   "workItems.panes.question": {},
   "workItems.panes.reconnect": {},
   "workItems.panes.running": {},
+  "workItems.panes.show": {},
   "workItems.panes.stop": {},
   "workItems.panes.stopError": {},
   "workItems.panes.stopping": {},
@@ -1357,12 +1370,15 @@ export interface MessageArgs {
   "workItems.origin.github": Record<string, never>;
   "workItems.panes.add": Record<string, never>;
   "workItems.panes.all": Record<string, never>;
+  "workItems.panes.back": { destination: string };
   "workItems.panes.checking": Record<string, never>;
+  "workItems.panes.deviceOff": { device: string; josa: string };
   "workItems.panes.editGroup": Record<string, never>;
   "workItems.panes.effect": Record<string, never>;
   "workItems.panes.empty": Record<string, never>;
   "workItems.panes.failed": Record<string, never>;
   "workItems.panes.groupName": Record<string, never>;
+  "workItems.panes.hide": Record<string, never>;
   "workItems.panes.loadError": Record<string, never>;
   "workItems.panes.needsInput": Record<string, never>;
   "workItems.panes.newGroup": Record<string, never>;
@@ -1373,6 +1389,7 @@ export interface MessageArgs {
   "workItems.panes.question": Record<string, never>;
   "workItems.panes.reconnect": Record<string, never>;
   "workItems.panes.running": Record<string, never>;
+  "workItems.panes.show": Record<string, never>;
   "workItems.panes.stop": Record<string, never>;
   "workItems.panes.stopError": Record<string, never>;
   "workItems.panes.stopping": Record<string, never>;

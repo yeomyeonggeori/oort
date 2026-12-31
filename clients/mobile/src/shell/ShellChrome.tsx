@@ -313,6 +313,7 @@ export function ShellBottomBar({
   homeUnread = false,
   onSelect,
   onPlus,
+  projectPlus = false,
   plusOpen = false,
   plusRef,
   work,
@@ -328,6 +329,7 @@ export function ShellBottomBar({
   homeUnread?: boolean;
   onSelect: (tab: Tab) => void;
   onPlus: () => void;
+  projectPlus?: boolean;
   /** + 메뉴가 열려 있는가(보조기술의 「펼쳐짐」 · 아이콘 45도 회전). */
   plusOpen?: boolean;
   /** + 메뉴가 바깥 누름·escape로 닫힐 때 VoiceOver 초점을 되돌릴 + 단추 ref. */
@@ -426,7 +428,7 @@ export function ShellBottomBar({
           ) : null}
         </View>
       </GlassSurface>
-      <PlusButton onPress={onPlus} open={plusOpen} buttonRef={plusRef} covered={covered} />
+      <PlusButton project={projectPlus} onPress={onPlus} open={plusOpen} buttonRef={plusRef} covered={covered} />
     </View>
   );
 }
@@ -618,6 +620,7 @@ function TabButton({
 export const PLUS_LABEL_KEY = 'sidebar.plus.title';
 
 function PlusButton({
+  project,
   onPress,
   open,
   buttonRef,
@@ -626,6 +629,7 @@ function PlusButton({
   onPress: () => void;
   open: boolean;
   buttonRef?: React.RefObject<View | null>;
+  project: boolean;
   covered: boolean;
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
@@ -655,14 +659,14 @@ function PlusButton({
     <Pressable
       ref={buttonRef}
       accessibilityRole="button"
-      accessibilityLabel={formatMessage(PLUS_LABEL_KEY)}
+      accessibilityLabel={formatMessage(project ? 'workItems.panes.add' : PLUS_LABEL_KEY)}
       // 행은 역할·서버 표면에 따라 달라진다(새 채널·작업 콘솔). 힌트가 목록을 읊으면
       // 없는 행을 안내하게 되므로 무엇이 열리는지만 말한다(design-review M2).
       accessibilityHint={formatMessage('sidebar.plus.openHint')}
       accessibilityState={{expanded: open}}
       onPress={() => {
         // 메뉴가 **열리는** 누름에만 — 닫는 누름은 열림의 반대라 같은 말이 아니다.
-        if (!open) haptics.light();
+        if (!open && !project) haptics.light();
         onPress();
       }}
       style={({pressed}) => [

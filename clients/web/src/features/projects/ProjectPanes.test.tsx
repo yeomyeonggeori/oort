@@ -15,7 +15,7 @@ import { ProjectDockSlot, ProjectPanesProvider } from "./useProjectPanes";
 const mock = vi.hoisted(() => ({ request: vi.fn(), local: vi.fn(), open: vi.fn(), end: vi.fn(), hosts: vi.fn() }));
 vi.mock("@momo/core/lib/api", async (load) => ({ ...await load<object>(), authedRequest: mock.request }));
 vi.mock("@momo/core/features/settings/api", async (load) => ({ ...await load<object>(), listWorkHosts: mock.hosts }));
-vi.mock("@/features/workbench/local/runningPanes", () => ({ useLocalPanes: mock.local, openLocalPane: mock.open, endLocalPane: mock.end }));
+vi.mock("@/features/workbench/local/runningPanes", () => ({ useLocalPanes: mock.local, localPaneSlot: () => "slot-1", openLocalPane: mock.open, endLocalPane: mock.end }));
 vi.mock("@/features/workbench/local/LocalTerminalPane", () => ({ LocalTerminalPane: () => <div data-testid="attached" /> }));
 vi.mock("@/features/common/useOffline", () => ({ useOffline: () => false }));
 vi.mock("@/app/session", async (load) => ({ ...await load<object>(), useSession: () => session }));

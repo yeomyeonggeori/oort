@@ -1515,10 +1515,39 @@ export const catalog: MessageCatalog = {
       "value": "Todos los dispositivos"
     }
   ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "Volver a "
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
   "workItems.panes.checking": [
     {
       "type": 0,
       "value": "Comprobando si se detuvo la terminal"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " está sin conexión"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "workItems.panes.editGroup": [
@@ -1549,6 +1578,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Nombre del grupo"
+    }
+  ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "Ocultar de la lista"
     }
   ],
   "workItems.panes.loadError": [
@@ -1609,6 +1644,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En ejecución"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "Mostrar en la lista"
     }
   ],
   "workItems.panes.stop": [

@@ -97,6 +97,8 @@ import type {HomeShelf} from '../features/home/latest/homeShelf';
 import {LatestHome} from '../features/home/latest/LatestHome';
 import {useHomeHands} from '../features/home/latest/useHomeHands';
 import {useHomeMenu, useLendShelf} from '../shell/HomeDock';
+import {ProjectPage} from '../features/projects/ProjectPage';
+import {useProjectPanes} from '../features/projects/useProjectPanes';
 import {useHomePanes} from '../features/home/latest/useHomePanes';
 import {latestConversationsKey, useLatestConversations, useListenToRooms} from '../features/home/latest/useLatestConversations';
 import {useCancelRequest} from '../features/home/useCancelRequest';
@@ -329,6 +331,8 @@ export default function SidebarScreen({
   onOpenSearch,
   onOpenChannelBrowse,
   onOpenWorkList,
+  onOpenWorkItem,
+  offerProjectMenu,
   onStartDm,
   onOpenInbox,
   onOpenSettings,
@@ -375,6 +379,8 @@ export default function SidebarScreen({
    * 문은 서지 않는다.
    */
   onOpenWorkList?: () => void;
+  onOpenWorkItem?: (number: number) => void;
+  offerProjectMenu?: (open: (() => void) | null) => void;
   /** 새 1:1 을 고르는 시트를 연다(#8126) — ＋ 메뉴의 「새 대화」와 같은 시트다. 빈 「멤버」 칸의 단추가 부른다. 셸 밖(하네스)에서는 없다. */
   onStartDm?: () => void;
   /** 인박스 탭으로 간다(#8126): 답할 것 카드의 「N건 더」와 업무 확인의 「보기」. */
@@ -430,7 +436,8 @@ export default function SidebarScreen({
   // 마지막 글을 주는 서버에서는 새 홈(두 칸)이 서고, 그 길이 없는 옛 서버면 아래의 채널 · DM 묶음이다(#8126, `latest.state`).
   const latest = useLatestConversations(workspaceId, rowsVisible);
   // 보던 칸과 굴린 자리는 목록이 잠깐 비켜도(불러오는 중 · 실패) 남도록 화면이 든다.
-  const panes = useHomePanes(active);
+  const projects = useProjectPanes(latest.state === 'ready' && member.kind !== 'agent');
+  const panes = useHomePanes(active, projects.offered);
   // 마지막 글과 함께 읽고, 첫 답까지는 목록이 서지 않는다(`loading`): 뒤에 오면 켤 때마다 고정한 줄이 한 박자 늦게 위로 튄다.
   const pins = usePins(workspaceId, latest.expected, rowsVisible);
   const pinIds = useMemo(() => new Set(pins.ids.map(id => idKey(id))), [pins.ids]);
@@ -1211,48 +1218,57 @@ export default function SidebarScreen({
 
   const onTopHeaderLayout = useReportHeaderHeight(HOME.topPadTop + HOME.logo);
 
+  const logo = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={formatMessage(manyWorkspaces ? 'mobile.workspaces.switch' : 'workspace.menu.fallbackTitle')}
+      disabled={onOpenWorkspaces === undefined}
+      onPress={onOpenWorkspaces}
+      style={({pressed}) => pressed && styles.avatarPressed}
+      testID="home-workspaces">
+      <WorkspaceLogoSlot logo={heading.logo} />
+    </Pressable>
+  );
+  const actions = (
+    <View style={styles.topEnd}>
+      <HomeSearchButton onPress={() => onOpenSearch()} />
+      <ProfileAvatarButton
+        directory={directoryQuery.directory}
+        memberId={member.id}
+        name={member.displayName}
+        onPress={() => onOpenSettings?.()}
+      />
+    </View>
+  );
   return (
     <Screen onCanvas={clearance > 0}>
       <View style={styles.top} onLayout={onTopHeaderLayout}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={formatMessage(manyWorkspaces ? 'mobile.workspaces.switch' : 'workspace.menu.fallbackTitle')}
-          disabled={onOpenWorkspaces === undefined}
-          onPress={onOpenWorkspaces}
-          style={({pressed}) => pressed && styles.avatarPressed}
-          testID="home-workspaces">
-          <WorkspaceLogoSlot logo={heading.logo} />
-        </Pressable>
         {latest.expected ? (
           <HomeHead
             name={heading.title}
             spokenName={heading.accessibilityLabel}
             many={manyWorkspaces}
             onOpenWorkspaces={onOpenWorkspaces}
+            edges={{logo, actions}}
             panes={panes}
             unread={{people: columns.people.unread, rooms: columns.rooms.unread}}
           />
         ) : (
-          <Text
-            accessibilityRole="header"
-            accessibilityLabel={heading.accessibilityLabel}
-            style={styles.largeTitle}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            testID="home-title">
-            {heading.title}
-          </Text>
+          <>
+            {logo}
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={heading.accessibilityLabel}
+              style={styles.largeTitle}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+              testID="home-title">
+              {heading.title}
+            </Text>
+            {actions}
+          </>
         )}
-        <View style={styles.topEnd}>
-          <HomeSearchButton onPress={() => onOpenSearch()} />
-          <ProfileAvatarButton
-            directory={directoryQuery.directory}
-            memberId={member.id}
-            name={member.displayName}
-            onPress={() => onOpenSettings?.()}
-          />
-        </View>
       </View>
       <TopBandSpacer />
 
@@ -1290,6 +1306,10 @@ export default function SidebarScreen({
         />
       ) : newHome ? (
         <LatestHome
+          projectPage={projects.offered ? (
+            <ProjectPage model={projects} panes={panes} visible={visible} homeTap={homeTap} clearance={clearance}
+              offerMenu={offerProjectMenu} onOpenItem={onOpenWorkItem} />
+          ) : null}
           columns={columns}
           panes={panes}
           directory={directoryQuery.directory}
