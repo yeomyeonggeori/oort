@@ -2318,6 +2318,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
             agentCompanion={companion !== null}
             answersInTalk={answersInTalk}
             quote={quote}
+            onRestoreQuote={setQuote}
             onCancelQuote={() => setQuote(null)}
             onSend={timeline.send}
             personalCall={personalCall}

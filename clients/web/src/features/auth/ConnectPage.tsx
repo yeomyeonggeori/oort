@@ -1,3 +1,4 @@
+import { JoinConsent, type JoinPrompt } from "@/features/aiConsent/TeamConsent";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   useCallback,
@@ -151,7 +152,9 @@ export function ConnectPage({
   onLoggedIn,
   reauth,
   sessionNotice,
+  joinConsent,
 }: {
+  joinConsent?: {prompt: JoinPrompt; onChoice: (recipients: JoinPrompt["recipients"], allowed: boolean) => void};
   onLoggedIn: (session: LoginResponse) => void;
   reauth?: ConnectPageReauth;
   /**
@@ -1002,6 +1005,7 @@ export function ConnectPage({
             />
           </OnboardingFieldBlock>
           {failureBanner()}
+          {joined === null && joinConsent && <JoinConsent key={JSON.stringify(joinConsent.prompt.recipients)} {...joinConsent} disabled={busy} />}
           <Button
             ref={submitRef}
             type="submit"

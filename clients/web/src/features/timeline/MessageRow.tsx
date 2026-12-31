@@ -1,3 +1,4 @@
+import { ConsentNote } from "@/features/aiConsent/ConsentNote";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
@@ -1917,6 +1918,7 @@ function OpenMessageRow({
             )}
           </div>
         )}
+        {!deleted && !hidden && <ConsentNote message={message} isAgent={isAgent} />}
         {!pillRow && reactionChips(false)}
         {rowError && (
           <div

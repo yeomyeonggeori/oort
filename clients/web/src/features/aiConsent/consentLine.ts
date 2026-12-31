@@ -1,0 +1,92 @@
+import { ApiError, type Message } from "@momo/core/lib/api";
+import type { Expression } from "@momo/core/features/expressions/types";
+import type { PendingMessage } from "@momo/core/features/timeline/model";
+import type { QuoteDraft } from "@momo/core/features/timeline/quote";
+import { returnToComposer, type Submission } from "@momo/core/features/aiConsent/send";
+import type { Destination } from "@momo/core/features/aiConsent/model";
+
+export interface EditorDraft {
+  text: string;
+  quote?: QuoteDraft | null;
+  expression?: Expression | null;
+  suppressUnfurl?: boolean;
+}
+interface Waiting {
+  retry: () => Promise<readonly Destination[] | null>;
+  attempted: Set<string>;
+  resolve(message: Message): void;
+  reject(error: unknown): void;
+}
+type Returned = Submission<EditorDraft> & {error: unknown};
+
+// Owned by the session send line, not the currently mounted channel or thread.
+export function consentLine() {
+  const waiting = new Map<string, Waiting>();
+  const returned: Returned[] = [];
+  const listeners = new Set<() => void>();
+  function finish(entry: Waiting) {
+    for (const [id, owner] of waiting) if (owner === entry) waiting.delete(id);
+  }
+  function restore(submission: Submission<EditorDraft>, error: unknown) {
+    returned.push({...submission, error});
+    for (const notify of listeners) notify();
+  }
+  return {
+    restore,
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+    take(channelId: string, rootId?: string, clientMsgId?: string) {
+      const index = returned.findIndex(({rows: [row]}) => row.channelId === channelId && row.rootId === rootId &&
+        (clientMsgId === undefined || row.clientMsgId === clientMsgId));
+      if (index !== -1) return returned.splice(index, 1)[0];
+    },
+    track(rows: readonly PendingMessage[], retry: Waiting["retry"]) {
+      return new Promise<Message>((resolve, reject) => {
+        const entry = {retry, resolve, reject, attempted: new Set<string>()};
+        for (const row of rows) waiting.set(row.clientMsgId, entry);
+      });
+    },
+    beforePost(id: string) {
+      const entry = waiting.get(id);
+      if (!entry) return;
+      if (entry.attempted.has(id)) {
+        return entry.retry().then(targets => {
+          if (targets) throw Object.assign(new ApiError(409, "", "ai_consent_required"), {consentTargets: targets});
+        });
+      }
+      entry.attempted.add(id);
+    },
+    confirmed(id: string, message: Message) {
+      const entry = waiting.get(id);
+      if (!entry) return;
+      waiting.delete(id);
+      if (![...waiting.values()].includes(entry)) entry.resolve(message);
+    },
+    failed(id: string, error: unknown) {
+      const entry = waiting.get(id);
+      if (!entry) return;
+      finish(entry);
+      entry.reject(error);
+    },
+    required(rows: readonly PendingMessage[], error: unknown) {
+      const entry = waiting.get(rows[0].clientMsgId);
+      if (entry) {
+        finish(entry);
+        entry.reject(error);
+      } else {
+        // A send restored by the runner has no live promise or editor snapshot.
+        const last = rows[rows.length - 1];
+        const result = returnToComposer({rows, draft: {text: last.body, suppressUnfurl: last.suppressUnfurl}}, error);
+        if (result.kind === "required") restore(result.submission, error);
+      }
+    },
+    stop() {
+      for (const entry of new Set(waiting.values())) entry.reject(new Error());
+      waiting.clear();
+      listeners.clear();
+    },
+  };
+}
+export type ConsentLine = ReturnType<typeof consentLine>;

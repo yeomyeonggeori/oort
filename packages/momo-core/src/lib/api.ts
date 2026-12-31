@@ -930,6 +930,8 @@ export interface RealtimeTokenResponse {
 }
 
 export class ApiError extends Error {
+  /** Only the named 409 can carry routing keys. Never retain the response envelope. */
+  readonly consentTargets?: readonly {key: string}[];
   readonly status: number;
   /**
    * `error.code` of the envelope when the server named the refusal (openapi
@@ -1251,15 +1253,21 @@ function rawRequest(
 }
 
 function parseError(res: HttpResponse): ApiError {
-  const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown } }>();
+  const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown; targets?: unknown } }>();
   const message = body?.error?.message ?? `HTTP ${res.status}`;
   const code = body?.error?.code;
-  return new ApiError(
+  const error = new ApiError(
     res.status,
     message,
     typeof code === "string" && code !== "" ? code : undefined,
     res.retryAfterSeconds
   );
+  const targets = body?.error?.targets;
+  if (res.status === 409 && code === "ai_consent_required" && Array.isArray(targets) &&
+      targets.length && targets.every(item => typeof item?.key === "string" && item.key.trim())) {
+    return Object.assign(error, {consentTargets: targets.map(({key}) => ({key}))});
+  }
+  return error;
 }
 
 // ---- refresh rotation (single flight) ---------------------------------------

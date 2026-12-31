@@ -24,6 +24,7 @@ export type SettingsSectionId =
   | "notifications"
   | "shortcuts"
   | "devices"
+  | "aiConsent"
   | "security"
   | "myReports"
   | "workspace"
@@ -147,6 +148,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
   { id: "shortcuts", labelKey: "settings.shortcuts.title", group: "personal", scope: "device" },
   { id: "devices", labelKey: "settings.navD.sectionDevices", group: "personal", scope: "account" },
   { id: "security", labelKey: "settings.navD.sectionSecurity", group: "personal", scope: "workspace-mixed" },
+  { id: "aiConsent", labelKey: "teamAi.consent.title", group: "personal", scope: "workspace-member", scopeVisible: false },
   { id: "myReports", labelKey: "settings.navD.sectionMyReports", group: "personal", scope: "account", scopeVisible: false, reporting: true },
   { id: "workspace", labelKey: "settings.navD.sectionWorkspace", group: "workspace", scope: "workspace" },
   { id: "members", labelKey: "settings.navD.sectionMembers", group: "workspace", scope: "workspace" },
@@ -248,11 +250,13 @@ export function reachableSettingsSections(
   // 쪽은 정적 표로 답한다.
   provided: (surface: SurfaceId) => boolean = isSurfaceProvided,
   // 신고 목록을 한 번이라도 읽었는지는 셸(`useHidden`)만 안다. 모르는 쪽은 서 있지 않다고 답한다.
-  canReport = false
+  canReport = false,
+  showConsent = false
 ): SettingsSectionMeta[] {
   return SETTINGS_SECTIONS.filter(
     (item) =>
       (!item.desktopOnly || isDesktop()) &&
+      (item.id !== "aiConsent" || showConsent) &&
       (!item.reporting || canReport) &&
       (item.surface === undefined ||
         (item.desktopAlways === true && isDesktop()) ||

@@ -1,3 +1,4 @@
+import { useConsentSend, type BeforeSend } from "@/features/aiConsent/useConsentSend";
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
 import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
@@ -76,6 +77,7 @@ import {
   retryDraft,
   surfaceKey,
   takeSent,
+  peekSent,
   useAttachmentSurface,
 } from "@/features/attachments/draftStore";
 import {
@@ -231,6 +233,7 @@ export function Composer({
   agentCompanion = false,
   quote,
   onCancelQuote,
+  onRestoreQuote,
   onSend,
   personalCall,
   onEditLast,
@@ -270,6 +273,7 @@ export function Composer({
    */
   quote: QuoteDraft | null;
   onCancelQuote: () => void;
+  onRestoreQuote?: (quote: QuoteDraft) => void;
   /**
    * useTimeline's send: inserts the local echo, then reconciles by seq.
    * `replyToId` is the quote binding and travels the same one write path.
@@ -277,6 +281,7 @@ export function Composer({
   onSend: (
     body: string,
     options?: {
+      beforeSend?: BeforeSend;
       replyToId?: string;
       attachments?: MessageAttachment[];
       /** 내 개인 에이전트를 불렀다(#3653): 메시지를 보낸 뒤 서명해 내 맥을 부른다. */
@@ -598,7 +603,26 @@ export function Composer({
    */
   const hasReadyAttachments =
     tray.drafts.length > 0 && attachBlock === null;
+  const consent = useConsentSend({
+    workspaceId, channelId, slot: accountSlot, members: directory.members, dmAgent, trayKey, offline,
+    draft: {text, quote, expression: livePending, suppressUnfurl: linkPreview.suppressed},
+    focus: () => inputRef.current?.focus(),
+    restore: original => {
+      textRef.current = original.text;
+      setText(original.text);
+      writeDraft(workspaceId, channelId, original.text, Date.now(), accountSlot);
+      setPendingExpression(original.expression ?? null);
+      if (original.quote) onRestoreQuote?.(original.quote);
+      inputRef.current?.focus();
+    },
+    enqueue: (line, rows) => {
+      const spec = personalCall?.planFor(text.trim());
+      clearSubmitted();
+      void line.send(rows, spec ?? undefined);
+    },
+  });
   const canSend =
+    !consent.blocked &&
     !offline &&
     attachBlock === null &&
     !expressionGone &&
@@ -656,13 +680,8 @@ export function Composer({
   const phoneStatusLine = isMobile && schedule.statusText !== null;
   const showsSchedule = schedule.gate.entry === "shown";
 
-  function submit(body: string) {
-    // 인용은 이 전송분과 함께 떠난다. 값을 먼저 읽어 두고 상태를 비운다. 한 번 인용했다고 다음 글도
-    // 같은 메시지를 가리키면, 사람이 고르지 않은 주장을 대화에 넣는 것이다.
-    const replyToId = quote?.targetId;
-    // Clear first, send second. The echo row carries the message from here on,
-    // including its failure state and its retry, so there is nothing left for
-    // the composer to hold on to.
+  function clearSubmitted() {
+    textRef.current = "";
     setText("");
     setPendingExpression(null);
     autocomplete.close();
@@ -674,10 +693,18 @@ export function Composer({
     // 첨부도 이 전송분과 함께 떠난다. 꺼내는 것과 트레이를 비우는 것이 한
     // 함수인 이유는 그 사이에 렌더가 끼면 이미 보낸 파일이 한 프레임 동안 트레이에
     // 남고, 그 프레임에 전송을 한 번 더 누를 수 있기 때문이다.
-    const sent = takeSent(trayKey);
+    takeSent(trayKey);
+    if (callPlan) personalCall?.clear();
+  }
+
+  function submit(body: string) {
+    const replyToId = quote?.targetId;
+    const sent = peekSent(trayKey);
     const callSpec = personalCall ? personalCall.planFor(body) : null;
-    if (callSpec) personalCall?.clear();
+    // With a live session, prepare the full keyed bundle before releasing the editor.
+    if (!consent.beforeSend) clearSubmitted();
     void onSend(body, {
+      ...(consent.beforeSend ? {beforeSend: consent.beforeSend} : {}),
       ...(callSpec ? { personalCall: callSpec } : {}),
       ...(replyToId === undefined ? {} : { replyToId }),
       // ✕로 끈 채 보낸다. 값은 지금 렌더의 것이고(글을 비우기 전에 읽는다), 보낸 뒤에는 글이 비어 풀린다.
@@ -1019,6 +1046,7 @@ export function Composer({
               : undefined
           }
         />
+        {consent.panel}
         <ComposerCard
           testIdPrefix="composer"
           inputRef={inputRef}
