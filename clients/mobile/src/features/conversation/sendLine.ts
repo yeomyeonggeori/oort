@@ -63,7 +63,6 @@ type Listener = (event: SendLineEvent) => void;
 interface Held {
   /** 서버가 409로 돌려보낼 때만 쓴다. 저장하거나 요청에 싣지 않는다. */
   readonly editorDraft?: EditorDraft;
-  restored?: boolean;
   readonly workspaceId: string;
   readonly row: PendingMessage;
 }
@@ -120,10 +119,7 @@ const store: SendStore = {
 function emit(event: SendRunnerEvent): void {
   const one = held.get(event.clientMsgId);
   if (event.type === 'confirmed') consentLine.confirmed(event.clientMsgId, event.result as Message);
-  if (event.type === 'failed' || event.type === 'gone' || event.type === 'dropped') {
-    if (one && event.type === 'failed' && consentLine.confirmation(event.clientMsgId)) one.restored = true;
-    consentLine.failed(event.clientMsgId);
-  }
+  if (event.type === 'failed' || event.type === 'gone' || event.type === 'dropped') consentLine.failed(event.clientMsgId);
   const out: SendLineEvent = {...event, row: one?.row ?? null};
   if (event.type === 'confirmed' || event.type === 'dropped' || event.type === 'gone') {
     held.delete(event.clientMsgId);
@@ -148,7 +144,7 @@ function line(): SendQueueRunner {
     post: row => {
       const one = held.get(row.clientMsgId);
       if (one === undefined || !authorIsHere(row)) return Promise.reject(new Error());
-      const check = consentLine.beforePost(one.workspaceId, row, !!one.restored);
+      const check = consentLine.beforePost(row.clientMsgId);
       if (!check) return postRow(one.workspaceId, row);
       return check.then(() => {
         if (one !== held.get(row.clientMsgId) || !authorIsHere(row)) throw new Error();
@@ -159,7 +155,8 @@ function line(): SendQueueRunner {
     store,
     onEvent: emit,
     onConsentRequired: (rows, error) => {
-      consentLine.required(rows, error, held.get(rows[0].clientMsgId)?.editorDraft);
+      const one = held.get(rows[0].clientMsgId);
+      if (one) consentLine.required(one.workspaceId, rows, error, one.editorDraft);
     },
   });
   if (socketUp === false) runner.socketChanged(false);
@@ -185,9 +182,9 @@ export function sendLineSend(workspaceId: string, row: PendingMessage, editorDra
 
 /** 이 기기에 남은 글을 줄에 되살린다(이미 줄에 있는 글은 건너뛴다). 5분 안 · 날아갈 글이면 이어 보내고, 아니면 실패 줄이다(코어 `restoreDecision`). */
 export function restoreSendLine(workspaceId: string, stored: readonly StoredFailedSend[]): void {
-  const fresh = stored.filter(one => !held.has(one.row.clientMsgId));
+  const fresh = stored.filter(({row}) => !held.has(row.clientMsgId) && !consentLine.holds(row.clientMsgId));
   if (fresh.length === 0) return;
-  for (const one of fresh) held.set(one.row.clientMsgId, {workspaceId, row: one.row, restored: true});
+  for (const one of fresh) held.set(one.row.clientMsgId, {workspaceId, row: one.row});
   line().restore(fresh);
 }
 

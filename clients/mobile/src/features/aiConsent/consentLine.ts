@@ -1,13 +1,10 @@
-import { ApiError, fetchRoster, listChannels, uuidEq, type Message, type RosterMember } from '@momo/core/lib/api';
-import { isCurrentSession, sessionStamp } from '@momo/core/lib/sessionStamp';
-import { dmAutoReplyAgent, makeDirectory } from '@momo/core/features/workspace/directory';
-import { mentionedAgents } from '@momo/core/features/routing/mentionTargets';
-import { consentApi } from '@momo/core/features/aiConsent/api';
-import { returnToComposer, type Submission } from '@momo/core/features/aiConsent/send';
+import { ApiError, uuidEq, type Message, type RosterMember } from '@momo/core/lib/api';
+import { recheckTargets, returnToComposer, type Submission } from '@momo/core/features/aiConsent/send';
 import type { Destination } from '@momo/core/features/aiConsent/model';
 import type { Expression } from '@momo/core/features/expressions/types';
 import type { PendingMessage } from '@momo/core/features/timeline/model';
 import type { QuoteDraft } from '@momo/core/features/timeline/quote';
+import { forgetFailedSend, rememberFailedSend } from '../conversation/failedSends';
 import type { ReplyTarget } from '../conversation/replyTarget';
 
 export interface EditorDraft {
@@ -18,7 +15,7 @@ export interface EditorDraft {
   suppressUnfurl?: boolean;
 }
 export type Draft = Submission<EditorDraft>;
-type Returned = Draft & { error: unknown };
+type Returned = Draft & { workspaceId: string; error: unknown };
 type Retry = () => Promise<readonly Destination[] | null>;
 interface Waiting {
   confirmation: Promise<Message>;
@@ -49,33 +46,22 @@ export function targetsFor(agents: RosterMember[], legacy: boolean): Destination
   return targets;
 }
 
-// 재시작 후에는 전에 본 고지 판을 대조할 수 없다. AI 글만 입력칸에서 다시 확인한다.
-async function checkRestored(workspaceId: string, row: PendingMessage) {
-  const stamp = sessionStamp();
-  const data = await consentApi(workspaceId).read();
-  if (!isCurrentSession(stamp)) throw new Error();
-  if (data.mode === 'off') return null;
-  const [members, channels] = await Promise.all([fetchRoster(workspaceId), listChannels(workspaceId)]);
-  const channel = channels.find(item => uuidEq(item.id, row.channelId));
-  if (!channel || !isCurrentSession(stamp)) throw new Error();
-  const dm = dmAutoReplyAgent(channel, makeDirectory(members), row.authorMemberId);
-  const agents = mentionedAgents(row.body, members);
-  if (dm) agents.unshift(dm);
-  return agents.length ? targetsFor(agents, data.mode === 'missing') ?? [] : null;
-}
-
 // 화면을 옮겨도 세션의 줄이 응답을 받는다. 같은 방에 새 글이 있으면 비워질 때까지 기다린다.
 const waiting = new Map<string, Waiting>();
 const returned: Returned[] = [];
 const listeners = new Set<() => void>();
-function restore(submission: Draft, error: unknown) {
-  returned.push({ ...submission, error });
+// 입력칸이 가져갈 때까지 폰에도 적어 둔다. 그사이 계정을 옮기거나 앱이 꺼져도 못 보낸 글로 남는다.
+function restore(workspaceId: string, submission: Draft, error: unknown) {
+  for (const row of submission.rows) rememberFailedSend(workspaceId, row, null);
+  returned.push({ ...submission, workspaceId, error });
   for (const notify of listeners) notify();
 }
 function finish(entry: Waiting) {
   for (const [id, owner] of waiting) if (owner === entry) waiting.delete(id);
 }
 export const OPEN_FAILED = Symbol();
+/** 줄이 거둬졌다. 글은 폰에 적혀 있고 다음 줄이 이어 보내므로 입력칸으로 돌리지 않는다. */
+export const LINE_STOPPED = Symbol();
 export const consentLine = {
   restore,
   subscribe(notify: () => void) {
@@ -91,7 +77,14 @@ export const consentLine = {
         uuidEq(row.authorMemberId, author) &&
         (draft.reply ? undefined : row.rootId) === rootId,
     );
-    if (index !== -1) return returned.splice(index, 1)[0];
+    if (index === -1) return;
+    const [one] = returned.splice(index, 1);
+    for (const row of one.rows) forgetFailedSend(one.workspaceId, row.channelId, row.clientMsgId);
+    return one;
+  },
+  /** 입력칸으로 돌아갈 글이다. 폰에 적힌 것을 못 보낸 줄로 또 세우지 않는다. */
+  holds(id: string) {
+    return returned.some(({ rows }) => rows.some(row => row.clientMsgId === id));
   },
   track(rows: readonly PendingMessage[], retry: Retry, offline: boolean) {
     let resolve!: Waiting['resolve'];
@@ -128,15 +121,15 @@ export const consentLine = {
   reconnect() {
     for (const [id, entry] of waiting) entry.attempted.add(id);
   },
-  beforePost(workspaceId: string, row: PendingMessage, restored: boolean) {
-    const entry = waiting.get(row.clientMsgId);
-    if (!entry && (!restored || !sessionStamp().member)) return;
-    if (entry && !entry.attempted.has(row.clientMsgId)) {
-      entry.attempted.add(row.clientMsgId);
+  // 폰에서 되살린 글은 여기서 묻지 않고 바로 간다. 허락이 빠졌으면 서버의 409가 입력칸으로 돌려준다.
+  beforePost(id: string) {
+    const entry = waiting.get(id);
+    if (!entry) return;
+    if (!entry.attempted.has(id)) {
+      entry.attempted.add(id);
       return;
     }
-    const check = entry ? entry.retry() : checkRestored(workspaceId, row);
-    return check.then(targets => {
+    return recheckTargets(entry.retry).then(targets => {
       if (targets) throw Object.assign(new ApiError(409, '', 'ai_consent_required'), { consentTargets: targets });
     });
   },
@@ -152,7 +145,7 @@ export const consentLine = {
     finish(entry);
     entry.reject(new Error());
   },
-  required(rows: readonly PendingMessage[], error: unknown, original?: EditorDraft) {
+  required(workspaceId: string, rows: readonly PendingMessage[], error: unknown, original?: EditorDraft) {
     const entry = waiting.get(rows[0].clientMsgId);
     if (entry) {
       finish(entry);
@@ -163,11 +156,11 @@ export const consentLine = {
         { rows, draft: original ?? { text: last.body, suppressUnfurl: last.suppressUnfurl } },
         error,
       );
-      if (result.kind === 'required') restore(result.submission, error);
+      if (result.kind === 'required') restore(workspaceId, result.submission, error);
     }
   },
   stop() {
-    for (const entry of new Set(waiting.values())) entry.reject(new Error());
+    for (const entry of new Set(waiting.values())) entry.reject(LINE_STOPPED);
     waiting.clear();
     returned.length = 0;
   },

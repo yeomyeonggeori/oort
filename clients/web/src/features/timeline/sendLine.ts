@@ -211,7 +211,14 @@ function threadReplyOptions(row: PendingMessage): ThreadReplyOptions {
 
 export function createSendLine(key: SendLineKey, options: SendLineOptions = {}): SendLine & { stop(): void } {
   const stamp = sessionStamp();
-  const consent = consentLine();
+  /** 개인 에이전트를 부른 글. 부름은 기기에 남길 수 없어 돌아온 글도 적지 않는다(아래 `store`와 같다). */
+  const called = new Set<string>();
+  const consent = consentLine({
+    keep(row) {
+      if (!called.has(row.clientMsgId)) writeStoredSend(key.workspaceId, { row, kind: null, atMs: Date.now() }, key.slot);
+    },
+    forget: (row) => forgetFailedSend(key.workspaceId, row.channelId, row.clientMsgId, key.slot),
+  });
   /** 줄이 든 행(상태는 줄의 단계로 맞춘다). 확정 · 지움 · 사라짐이면 뺀다. */
   const rows = new Map<string, PendingMessage>();
   const channelOf = new Map<string, string>();
@@ -456,7 +463,7 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
   let socket: boolean | null = null;
 
   function restore(list: readonly StoredFailedSend[]): void {
-    const fresh = list.filter((one) => !rows.has(one.row.clientMsgId));
+    const fresh = list.filter(({ row }) => !rows.has(row.clientMsgId) && !consent.holds(row.clientMsgId));
     if (fresh.length === 0) return;
     for (const one of fresh) {
       rows.set(one.row.clientMsgId, one.row);
@@ -523,7 +530,10 @@ export function createSendLine(key: SendLineKey, options: SendLineOptions = {}):
         emit({ type: "changed" });
         return Promise.resolve();
       }
-      if (personalCall !== undefined) specs.set(sent[sent.length - 1].clientMsgId, personalCall);
+      if (personalCall !== undefined) {
+        specs.set(sent[sent.length - 1].clientMsgId, personalCall);
+        for (const row of sent) called.add(row.clientMsgId);
+      }
       for (const row of sent) {
         rows.set(row.clientMsgId, row);
         channelOf.set(row.clientMsgId, row.channelId);

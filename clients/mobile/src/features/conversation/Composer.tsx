@@ -3362,7 +3362,7 @@ export function Composer({
               ? undefined
               : formatMessage(attachmentBlockKey)
           }
-          accessibilityState={{disabled: !canSend, busy: consent.waiting}}
+          accessibilityState={consent.waiting ? {disabled: !canSend, busy: true} : {disabled: !canSend}}
           disabled={!canSend}
           hitSlop={SEND_SLOP}
           onPress={submit}

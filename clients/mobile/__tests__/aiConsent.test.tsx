@@ -14,7 +14,16 @@ import { ConsentProvider, useConsent } from '../src/features/aiConsent/ConsentPr
 import { ConsentSettings } from '../src/features/aiConsent/ConsentSettings';
 import { ConsentNote, ConsentTask, JoinConsent } from '../src/features/aiConsent/TeamConsent';
 import { Composer } from '../src/features/conversation/Composer';
-import { listenSendLine, sendLineDeviceOnline, stopSendLine } from '../src/features/conversation/sendLine';
+import {
+  listenSendLine,
+  restoreSendLine,
+  sendLineDeviceOnline,
+  sendLineRows,
+  stopSendLine,
+} from '../src/features/conversation/sendLine';
+import { clearAllFailedSends, readStoredSends } from '../src/features/conversation/failedSends';
+import { clearAllDrafts } from '../src/features/conversation/drafts';
+import { forgetScreenMemory } from '../src/session/accountMemory';
 import { recordDeviceOnline } from '../src/features/connection/deviceOnline';
 import { useReplyDraft } from '../src/features/conversation/useReplyDraft';
 import { useTimeline } from '../src/features/conversation/useTimeline';
@@ -151,14 +160,21 @@ afterEach(() => {
   cleanup();
   unsubscribe();
   stopSendLine();
+  clearAllFailedSends();
+  clearAllDrafts();
   recordDeviceOnline(null);
   resetAttachmentDraftsForTest();
   client.clear();
   jest.useRealTimers();
 });
 
-function Editor({ channel = false, rootId, early }: { channel?: boolean; rootId?: string; early?: boolean }) {
-  const timeline = useTimeline(rail, workspaceId, channelId, id);
+function Editor({ channel = false, rootId, early, room = channelId }: {
+  channel?: boolean;
+  rootId?: string;
+  early?: boolean;
+  room?: string;
+}) {
+  const timeline = useTimeline(rail, workspaceId, room, id);
   const consent = useConsent();
   if (!early && consent?.q.isLoading) return null;
   return (
@@ -168,7 +184,8 @@ function Editor({ channel = false, rootId, early }: { channel?: boolean; rootId?
         recipient="person"
         directory={directory}
         dmAgent={channel ? null : agent}
-        attachmentTarget={{ workspaceId, channelId, rootId }}
+        attachmentTarget={{ workspaceId, channelId: room, rootId }}
+        draftKey={'channel:' + room}
         viewerHumanId={id}
         onSend={(body, options) => {
           if (rootId) void timeline.sendReply(rootId, body, options?.attachments, options);
@@ -180,14 +197,15 @@ function Editor({ channel = false, rootId, early }: { channel?: boolean; rootId?
     </>
   );
 }
+const tree = (children: React.ReactNode, role: 'admin' | 'member' = 'member') => (
+  <QueryClientProvider client={client}>
+    <ConsentProvider workspaceId={workspaceId} id={id} role={role} openSettings={openSettings}>
+      {children}
+    </ConsentProvider>
+  </QueryClientProvider>
+);
 function mount(children: React.ReactNode = <Editor />, role: 'admin' | 'member' = 'member') {
-  render(
-    <QueryClientProvider client={client}>
-      <ConsentProvider workspaceId={workspaceId} id={id} role={role} openSettings={openSettings}>
-        {children}
-      </ConsentProvider>
-    </QueryClientProvider>,
-  );
+  render(tree(children, role));
 }
 async function submit(body = text) {
   fireEvent.changeText(await screen.findByTestId('composer-input'), body);
@@ -456,6 +474,16 @@ it.each(['member', 'admin'] as const)('시작 날짜와 답한 수는 관리자�
   expect(!!screen.queryByText(/답한 사람 3명/)).toBe(role === 'admin');
 });
 
+it('적용일 앞당기기를 누르기 전에는 달력이 없고, 누르면 열려요', async () => {
+  jest.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+  mode = 'asking';
+  mount(<ConsentSettings />, 'admin');
+  const open = await screen.findByTestId('consent-schedule-open');
+  expect(screen.queryByTestId('consent-month')).toBeNull();
+  fireEvent.press(open);
+  expect(screen.getByTestId('consent-month')).toBeTruthy();
+});
+
 it.each([true, false])('처리할 일 한 장에 답하면 사라져요 %s', async answer => {
   mount(<ConsentTask offline={false} />);
   fireEvent.press(await screen.findByText(answer ? '허락하기' : '안 하기'));
@@ -590,4 +618,126 @@ it('409가 늦게 와도 그 사이 쓴 글을 덮지 않아요', async () => {
   fireEvent.changeText(screen.getByTestId('composer-input'), '');
   await screen.findByTestId('consent-allow');
   expect(screen.getByDisplayValue(text)).toBeTruthy();
+});
+
+describe('못 보낸 글은 어떤 길에서도 사라지지 않아요', () => {
+  const saved = () => readStoredSends(workspaceId, id).map(({ row }) => row.clientMsgId);
+  function online(on: boolean) {
+    recordDeviceOnline(on);
+    act(() => sendLineDeviceOnline(on));
+  }
+  /** 계정을 옮긴다: 앞 화면이 내려가고 줄이 거둬진다. */
+  async function leave() {
+    await act(async () => cleanup());
+    act(() => forgetScreenMemory());
+  }
+  /** 허락 읽기를 붙잡거나 실패하게 한다. */
+  function spoil(read: string) {
+    if (read === '늦어도') readGate = createDeferred<void>().promise;
+    else failRead = true;
+  }
+  /** 연결이 끊긴 사이에 허락된 글 하나를 줄에 둔다. */
+  async function queueOne() {
+    allowed = true;
+    mount();
+    await screen.findByTestId('composer-input');
+    online(false);
+    await submit();
+    expect([posts.length, saved().length]).toEqual([0, 1]);
+    return saved()[0];
+  }
+
+  it.each(['늦어도', '실패해도'])('계정을 오가는 동안 허락 읽기가 %s 글은 바로 한 번 가요', async read => {
+    const queued = await queueOne();
+    await leave();
+    recordDeviceOnline(true);
+    spoil(read);
+    const start = requests.length;
+    await act(async () => restoreSendLine(workspaceId, readStoredSends(workspaceId, id)));
+    await act(async () => { jest.advanceTimersByTime(10_000); });
+    expect(posts.map(post => post.clientMsgId)).toEqual([queued]);
+    expect(requests.slice(start)).toEqual([expect.stringMatching(/^POST .*messages$/)]);
+    await waitFor(() => expect(saved()).toEqual([]));
+    expect(events).not.toContain('failed');
+  });
+
+  it.each(['늦어도', '실패해도'])('연결이 돌아온 뒤 허락 읽기가 %s 2초 안에 한 번 가요', async read => {
+    const queued = await queueOne();
+    spoil(read);
+    online(true);
+    // 실패는 곧바로 안다. 2초를 채우는 것은 답이 없을 때뿐이다.
+    if (read === '늦어도') await act(async () => { jest.advanceTimersByTime(2_000); });
+    await waitFor(() => expect(posts.map(post => post.clientMsgId)).toEqual([queued]));
+    await act(async () => { jest.advanceTimersByTime(10_000); });
+    await waitFor(() => expect(saved()).toEqual([]));
+    expect(posts).toHaveLength(1);
+    expect([events.includes('failed'), card()]).toEqual([false, null]);
+  });
+
+  it.each(['계정', '대화'])('첫 허락 읽기를 기다리는 사이 옮겨도 누른 글은 한 번 가요 (%s)', async moved => {
+    readGate = createDeferred<void>().promise;
+    mount(<Editor early />);
+    await submit();
+    expect(posts).toHaveLength(0);
+    if (moved === '계정') await act(async () => cleanup());
+    else {
+      await act(async () => screen.rerender(tree(<Editor early room="aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa" />)));
+      expect(screen.getByTestId('composer-input').props.value).toBe('');
+    }
+    await waitFor(() => expect(posts).toHaveLength(1));
+    await act(async () => { jest.advanceTimersByTime(10_000); });
+    expect(posts).toEqual([expect.objectContaining({ body: text.trim() })]);
+    expect(requests.filter(line => line.startsWith('POST'))).toEqual([expect.stringContaining(channelId)]);
+    await waitFor(() => expect(saved()).toEqual([]));
+  });
+
+  it('첫 허락 읽기를 기다리다 떠난 글이 못 갔으면 폰에 남아 있다가 같은 열쇠로 이어 가요', async () => {
+    readGate = createDeferred<void>().promise;
+    mount(<Editor early />);
+    online(false);
+    await submit();
+    await leave();
+    const [queued] = saved();
+    expect([posts.length, queued]).toEqual([0, expect.any(String)]);
+    recordDeviceOnline(true);
+    await act(async () => restoreSendLine(workspaceId, readStoredSends(workspaceId, id)));
+    await waitFor(() => expect(posts.map(post => post.clientMsgId)).toEqual([queued]));
+  });
+
+  it('되살린 글을 서버가 409로 막으면 입력칸으로 돌아와 같은 열쇠로 가요', async () => {
+    const queued = await queueOne();
+    await leave();
+    recordDeviceOnline(true);
+    refuse = true;
+    await act(async () => restoreSendLine(workspaceId, readStoredSends(workspaceId, id)));
+    await waitFor(() => expect(events).toContain('dropped'));
+    mount();
+    await screen.findByTestId('consent-allow');
+    expect(screen.getByDisplayValue(text.trim())).toBeTruthy();
+    expect(saved()).toEqual([]);
+    refuse = false;
+    await waitFor(() => expect(screen.getByTestId('consent-allow')).toBeEnabled());
+    allow();
+    await waitFor(() => expect(posts.map(post => post.clientMsgId)).toEqual([queued, queued]));
+  });
+
+  it('409로 돌아온 글을 입력칸이 가져가기 전에 계정을 옮겨도 못 보낸 글로 남아요', async () => {
+    allowed = true;
+    refuse = true;
+    mount();
+    await submit();
+    fireEvent.changeText(screen.getByTestId('composer-input'), '새 글');
+    await waitFor(() => expect(events).toContain('dropped'));
+    const [first] = posts;
+    // 같은 대화를 다시 열어도 입력칸으로 갈 글을 못 보낸 줄로 또 세우지 않는다.
+    act(() => restoreSendLine(workspaceId, readStoredSends(workspaceId, id)));
+    expect(sendLineRows(workspaceId, channelId, id)).toEqual([]);
+    await leave();
+    expect(saved()).toEqual([first.clientMsgId]);
+    await act(async () => restoreSendLine(workspaceId, readStoredSends(workspaceId, id)));
+    expect(sendLineRows(workspaceId, channelId, id)).toEqual([
+      expect.objectContaining({ clientMsgId: first.clientMsgId, body: text.trim(), status: 'failed' }),
+    ]);
+    expect(posts).toHaveLength(1);
+  });
 });

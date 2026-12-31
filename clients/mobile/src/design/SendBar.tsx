@@ -151,7 +151,7 @@ export const SendBar = forwardRef<
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={sendLabel}
-        accessibilityState={{disabled: !canSend, busy}}
+        accessibilityState={busy ? {disabled: !canSend, busy} : {disabled: !canSend}}
         disabled={!canSend}
         hitSlop={slopTo(SEND_SIZE)}
         onPress={() => onSubmit(value)}

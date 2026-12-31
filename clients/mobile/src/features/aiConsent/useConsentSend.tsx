@@ -17,7 +17,7 @@ import { buildPendingRows } from '../conversation/buildPendingRows';
 import { sendLineDiscard } from '../conversation/sendLine';
 import { deviceOnlineNow } from '../connection/deviceOnline';
 import { useConsent } from './ConsentProvider';
-import { OPEN_FAILED, consentLine, targetsFor, type Draft, type EditorDraft } from './consentLine';
+import { LINE_STOPPED, OPEN_FAILED, consentLine, targetsFor, type Draft, type EditorDraft } from './consentLine';
 
 type Plan = ReturnType<typeof prepareConsentSend<EditorDraft>>;
 type Held = { submission: Draft; signature: string; targets?: readonly Destination[]; required?: boolean };
@@ -33,11 +33,27 @@ interface Options {
   restore: (draft: EditorDraft, attachments: MessageAttachment[]) => void;
   enqueue: (rows?: readonly PendingMessage[], editorDraft?: EditorDraft) => void;
   focus: () => void;
+  /** 받는 쪽을 같은 자리에서 바꾸는 층(「시키기」). 바꾸면 기다리던 말은 보내지 않고 쓰던 말로 둔다. */
+  picksReceiver?: boolean;
+}
+
+/** 지금 쓴 것을 보낼 행으로 만든다. */
+function rowsOf({ channelId, rootId, draft, attachments }: Options, author: string) {
+  return buildPendingRows({
+    channel: channelId ?? '',
+    authorMemberId: author,
+    sinceSeq: null,
+    rootId: rootId ?? draft.reply?.rootId,
+    replyToId: draft.quote?.targetId,
+    body: draft.text.trim(),
+    attachments,
+    flags: { expression: draft.expression ?? undefined, suppressUnfurl: draft.suppressUnfurl },
+  });
 }
 
 export function useConsentSend(options: Options) {
   const consent = useConsent();
-  const { channelId, rootId, directory, dmAgent, draft, attachments, offline, tray } = options;
+  const { channelId, rootId, directory, dmAgent, draft, offline, tray } = options;
   const { height } = useWindowDimensions();
   const styles = useStyles(buildStyles);
   const viewer = consent?.id;
@@ -52,6 +68,7 @@ export function useConsentSend(options: Options) {
     tray,
   ]);
   const latest = useRef(options);
+  const session = useRef(consent);
   const current = useRef(signature);
   const [held, hold] = useState<Held>();
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,8 +86,26 @@ export function useConsentSend(options: Options) {
   const denied = consent?.q.denied;
   useLayoutEffect(() => {
     latest.current = options;
+    session.current = consent;
     current.current = signature;
   });
+  // 첫 조회를 기다리는 사이 대화나 계정을 떠나면 누른 글을 그때 보낸다. 아래 효과가 기다림을 걷기 전에 돌아야 한다.
+  // 화면은 이미 다음 대화를 가리킬 수 있어서, 쓰던 대화의 행을 만들어 넘긴다.
+  const place = JSON.stringify([consent?.workspaceId, viewer, !options.picksReceiver && channelId, rootId]);
+  useLayoutEffect(
+    () => () => {
+      const from = session.current;
+      if (pending.current === null || !from) return;
+      clearTimeout(pending.current);
+      pending.current = null;
+      const last = latest.current;
+      // 로그인이 이미 끝났으면 새 1:1은 열 수 없다. 글은 초안으로 남는다.
+      if (!last.channelId && !from.actions.isCurrent()) return;
+      const rows = rowsOf(last, from.id);
+      if (rows.length) last.enqueue(rows, last.draft);
+    },
+    [place],
+  );
   useLayoutEffect(() => {
     setWaiting(false);
     setBusy(false);
@@ -188,12 +223,12 @@ export function useConsentSend(options: Options) {
           const confirmed = consentLine.track(
             rows,
             async () => {
-              if (!actions.isCurrent()) throw new Error();
               if (!request.targets.length && !agents.length) return null;
               const fresh = await api.read();
-              if (!actions.isCurrent()) throw new Error();
               if (fresh.mode === 'off') return null;
               const members = await fetchRoster(workspaceId);
+              // 사람이 바뀌었으면 묻지 않는다. 줄이 쓴 사람을 다시 보고 이 글을 붙든다.
+              if (!actions.isCurrent()) return null;
               const next = agents.map(agent =>
                 members.find(item => item.id === agent.id && item.status === 'active'),
               );
@@ -236,11 +271,15 @@ export function useConsentSend(options: Options) {
       if (result.receipt && id) consent.receipt(id, result.receipt);
       if (plan.kind === 'ask' && plan.card.kind === 'device') consent.refreshDevice();
     } else if (result.kind === 'required' || result.kind === 'sendFailed') {
-      if (result.kind === 'sendFailed' && (!request.targets.length || result.error === OPEN_FAILED)) return;
+      if (
+        result.kind === 'sendFailed' &&
+        (!request.targets.length || result.error === OPEN_FAILED || result.error === LINE_STOPPED)
+      )
+        return;
       if (result.kind === 'sendFailed') {
         for (const row of [...submission.rows].reverse()) sendLineDiscard(row.clientMsgId);
       }
-      consentLine.restore(submission, result.error);
+      consentLine.restore(workspaceId, submission, result.error);
     } else if (result.kind === 'paused') {
       consent.apply(result.change);
       if ('message' in result.change) setError(result.change.message);
@@ -282,18 +321,7 @@ export function useConsentSend(options: Options) {
 
   function sendNow() {
     if (sendRoute === 'send' || !consent) return sendNormally();
-    const rows =
-      saved?.submission.rows ??
-      buildPendingRows({
-        channel: channelId ?? '',
-        authorMemberId: consent.id,
-        sinceSeq: null,
-        rootId: rootId ?? draft.reply?.rootId,
-        replyToId: draft.quote?.targetId,
-        body: draft.text.trim(),
-        attachments,
-        flags: { expression: draft.expression ?? undefined, suppressUnfurl: draft.suppressUnfurl },
-      });
+    const rows = saved?.submission.rows ?? rowsOf(options, consent.id);
     if (rows.length) void run(saved?.submission ?? { rows, draft }, false);
   }
 

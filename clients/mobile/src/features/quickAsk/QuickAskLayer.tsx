@@ -487,7 +487,7 @@ export function QuickAskLayer({
   const consent = useConsent();
   const permission = useConsentSend({
     directory, dmAgent: agent, draft: {text: draft}, attachments: [], tray: [],
-    channelId: session?.channelId ?? undefined, offline: !online,
+    channelId: session?.channelId ?? undefined, offline: !online, picksReceiver: true,
     restore: original => writeTo(original.text), focus: () => input.current?.focus(),
     enqueue: rows => sendDraft(draft, rows?.[0].clientMsgId),
   });

@@ -2,7 +2,7 @@ import { ApiError, type Message } from "@momo/core/lib/api";
 import type { Expression } from "@momo/core/features/expressions/types";
 import type { PendingMessage } from "@momo/core/features/timeline/model";
 import type { QuoteDraft } from "@momo/core/features/timeline/quote";
-import { returnToComposer, type Submission } from "@momo/core/features/aiConsent/send";
+import { recheckTargets, returnToComposer, type Submission } from "@momo/core/features/aiConsent/send";
 import type { Destination } from "@momo/core/features/aiConsent/model";
 
 export interface EditorDraft {
@@ -19,8 +19,16 @@ interface Waiting {
 }
 type Returned = Submission<EditorDraft> & {error: unknown};
 
+/** 줄이 멈췄다. 글은 기기에 적혀 있고 다음 줄이 이어 보내므로 입력창으로 돌리지 않는다. */
+export const LINE_STOPPED = Symbol();
+
+interface Keeper {
+  keep(row: PendingMessage): void;
+  forget(row: PendingMessage): void;
+}
+
 // Owned by the session send line, not the currently mounted channel or thread.
-export function consentLine() {
+export function consentLine(device: Keeper) {
   // Keep presentation details in memory only, for ordinary sends that unexpectedly return 409.
   const drafts = new WeakMap<PendingMessage, EditorDraft>();
   const waiting = new Map<string, Waiting>();
@@ -30,6 +38,8 @@ export function consentLine() {
     for (const [id, owner] of waiting) if (owner === entry) waiting.delete(id);
   }
   function restore(submission: Submission<EditorDraft>, error: unknown) {
+    // 입력창이 가져갈 때까지 기기에도 적어 둔다. 그사이 계정을 옮기거나 새로 고쳐도 못 보낸 글로 남는다.
+    submission.rows.forEach(device.keep);
     returned.push({...submission, error});
     for (const notify of listeners) notify();
   }
@@ -45,7 +55,14 @@ export function consentLine() {
     take(channelId: string, rootId?: string, clientMsgId?: string) {
       const index = returned.findIndex(({rows: [row]}) => row.channelId === channelId && row.rootId === rootId &&
         (clientMsgId === undefined || row.clientMsgId === clientMsgId));
-      if (index !== -1) return returned.splice(index, 1)[0];
+      if (index === -1) return;
+      const [one] = returned.splice(index, 1);
+      one.rows.forEach(device.forget);
+      return one;
+    },
+    /** 입력창으로 돌아갈 글이다. 기기에 적힌 것을 못 보낸 줄로 또 세우지 않는다. */
+    holds(id: string) {
+      return returned.some(({rows}) => rows.some(row => row.clientMsgId === id));
     },
     track(rows: readonly PendingMessage[], retry: Waiting["retry"]) {
       return new Promise<Message>((resolve, reject) => {
@@ -57,7 +74,7 @@ export function consentLine() {
       const entry = waiting.get(id);
       if (!entry) return;
       if (entry.attempted.has(id)) {
-        return entry.retry().then(targets => {
+        return recheckTargets(entry.retry).then(targets => {
           if (targets) throw Object.assign(new ApiError(409, "", "ai_consent_required"), {consentTargets: targets});
         });
       }
@@ -88,7 +105,7 @@ export function consentLine() {
       }
     },
     stop() {
-      for (const entry of new Set(waiting.values())) entry.reject(new Error());
+      for (const entry of new Set(waiting.values())) entry.reject(LINE_STOPPED);
       waiting.clear();
       listeners.clear();
     },

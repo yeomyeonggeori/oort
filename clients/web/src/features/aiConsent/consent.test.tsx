@@ -16,7 +16,7 @@ import { koreanLocale } from "@/testing/koLocale";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { Composer } from "@/features/chat/Composer";
-import { openDraftsForSignIn } from "@/features/chat/draftStore";
+import { openDraftsForSignIn, readDraft, readStoredSends } from "@/features/chat/draftStore";
 import { adoptSentAttachments, peekSent, resetAttachmentDraftsForTest, surfaceKey } from "@/features/attachments/draftStore";
 import { acquireSendLine } from "@/features/timeline/sendLine";
 import { ThreadComposer } from "@/features/timeline/ThreadComposer";
@@ -45,6 +45,9 @@ let refuse = false;
 let failSave = false;
 let failPost = false;
 let denyRead = false;
+/** 글 보내기에 서버가 잠깐 돌려주는 상태. 200이면 받는다. */
+let postStatus = 200;
+let postGate: Promise<void> | undefined;
 let readGate: Promise<void> | undefined;
 let readStatus: number;
 const requests: string[] = [];
@@ -120,8 +123,8 @@ beforeEach(() => {
   failSave = false;
   failPost = denyRead = false;
   posts.length = puts.length = requests.length = 0;
-  readGate = undefined;
-  readStatus = 200;
+  readGate = postGate = undefined;
+  readStatus = postStatus = 200;
   fetchRoster.mockClear();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
     requests.push((init.method ?? "GET") + " " + String(url));
@@ -140,7 +143,9 @@ beforeEach(() => {
     if (String(url).endsWith("/messages") && init.method === "POST") {
       const body = JSON.parse(String(init.body));
       posts.push(body);
+      if (postGate) await postGate;
       if (failPost) return Response.json({}, {status: 400});
+      if (postStatus !== 200) return Response.json({}, {status: postStatus});
       if (refuse) {
         refuse = false;
         data = {...data, recipients: [{...data.recipients[0], allowed: null, noticeVersion: 2}]};
@@ -517,4 +522,89 @@ it("명단에 이름이 있어도 실제 대상 키가 없으면 회사별 허�
   expect(button("허락하고 보내기")).toBeUndefined();
   expect(posts).toHaveLength(0);
   expect(puts).toHaveLength(0);
+});
+
+const stored = () => readStoredSends(ws, me).map(({row}) => row.clientMsgId);
+
+it.each(["늦어도", "실패해도"])("연결이 돌아온 뒤 허락 읽기가 %s 2초 안에 한 번 더 가요", async read => {
+  data.recipients[0].allowed = true;
+  postStatus = 503;
+  await render();
+  await type("다시 가는 글");
+  await enter();
+  expect(posts).toHaveLength(1);
+  const [queued] = stored();
+  postStatus = 200;
+  if (read === "늦어도") readGate = createDeferred<void>().promise;
+  else readStatus = 500;
+  vi.useFakeTimers({toFake: ["setTimeout", "clearTimeout"]});
+  await act(async () => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(2_100);
+  });
+  vi.useRealTimers();
+  await settle();
+  expect(posts.map(post => post.clientMsgId)).toEqual([queued, queued]);
+  expect(stored()).toEqual([]);
+  expect(cards()).toHaveLength(0);
+});
+
+it.each(["채널", "스레드"])("첫 조회를 기다리는 사이 %s 화면을 떠나도 누른 글은 한 번 가요", async where => {
+  readGate = createDeferred<void>().promise;
+  const shell = acquireSendLine({workspaceId: ws, memberId: me, slot: getCurrentSlot()});
+  try {
+    await render(where === "채널" ? <Chat /> : <ThreadComposer workspaceId={ws} channelId={ch} rootId="root"
+      directory={makeDirectory([agent])} channels={[]} rowsShown onSent={() => undefined} />);
+    await type("@com 떠나며 보낸 글");
+    await enter();
+    expect(posts).toHaveLength(0);
+    await act(async () => root.render(null));
+    await settle();
+    expect(posts.map(post => post.body)).toEqual(["@com 떠나며 보낸 글"]);
+    expect(stored()).toEqual([]);
+    expect(readDraft(ws, ch)).toBe("");
+  } finally { shell.release(); }
+});
+
+it("첫 조회를 기다리다 줄까지 멈추면 기기에 남은 글을 다음 줄이 같은 열쇠로 이어 보내요", async () => {
+  readGate = createDeferred<void>().promise;
+  postStatus = 503;
+  await render();
+  await type("이어 갈 글");
+  await enter();
+  await act(async () => root.render(null));
+  await settle();
+  const [queued] = stored();
+  expect(queued).toEqual(expect.any(String));
+  postStatus = 200;
+  const next = acquireSendLine({workspaceId: ws, memberId: me, slot: getCurrentSlot()});
+  await settle();
+  next.release();
+  expect(new Set(posts.map(post => post.clientMsgId))).toEqual(new Set([queued]));
+});
+
+it("409로 돌아온 글을 입력창이 가져가기 전에 화면이 내려가도 못 보낸 글로 남아요", async () => {
+  data.recipients[0].allowed = true;
+  refuse = true;
+  const gate = createDeferred<void>();
+  postGate = gate.promise;
+  await render();
+  await type("돌아올 글");
+  await enter();
+  await type("새 글");
+  await act(async () => gate.resolve());
+  await settle();
+  expect(posts).toHaveLength(1);
+  expect(input().value).toBe("새 글");
+  const handle = acquireSendLine({workspaceId: ws, memberId: me, slot: getCurrentSlot()});
+  handle.line.restoreChannel(ch);
+  expect(handle.line.rowsFor(ch)).toEqual([]);
+  handle.release();
+  await act(async () => root.render(null));
+  expect(stored()).toEqual([posts[0].clientMsgId]);
+  const next = acquireSendLine({workspaceId: ws, memberId: me, slot: getCurrentSlot()});
+  expect(next.line.rowsFor(ch)).toEqual([expect.objectContaining({body: "돌아올 글", status: "failed"})]);
+  next.release();
+  expect(posts).toHaveLength(1);
 });

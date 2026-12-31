@@ -12,7 +12,7 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { adoptSentAttachments, peekSent, readSurface } from "@/features/attachments/draftStore";
 import { acquireSendLine, type SendLine } from "@/features/timeline/sendLine";
 import { useConsent } from "./useConsent";
-import type { EditorDraft } from "./consentLine";
+import { LINE_STOPPED, type EditorDraft } from "./consentLine";
 
 type Draft = Submission<EditorDraft>;
 type Plan = ReturnType<typeof prepareConsentSend<EditorDraft>>;
@@ -69,6 +69,15 @@ export function useConsentSend(options: Options) {
     prepared.current = null;
   }
   useLayoutEffect(() => { latest.current = options; current.current = signature; });
+  // 첫 조회를 기다리는 사이 대화나 계정을 떠나면 누른 글을 그때 보낸다. 아래 정리가 기다림을 걷기 전에 돌아야 한다.
+  const place = JSON.stringify([workspaceId, viewer, slot, channelId, rootId]);
+  useLayoutEffect(() => () => {
+    const next = pending.current;
+    if (!next || next.line.stopped()) return;
+    clearTimeout(next.timer);
+    pending.current = null;
+    next.sendNormally();
+  }, [place]);
   useLayoutEffect(() => () => {
     if (pending.current) clearTimeout(pending.current.timer);
     pending.current = null;
@@ -177,11 +186,12 @@ export function useConsentSend(options: Options) {
       async post(rows, canResume) {
         if (current.current !== signature || line.stopped()) return;
         const confirmed = line.consent.track(rows, async () => {
-          if (!actions.isCurrent()) return [];
           if (!request.targets.length) return null;
           const fresh = await api.read();
           if (fresh.mode === "off") return null;
           const roster = await fetchRoster(workspaceId);
+          // 사람이 바뀌었으면 묻지 않는다. 줄이 세션을 다시 보고 이 글을 붙든다.
+          if (!actions.isCurrent()) return null;
           const next = agents.map(agent => roster.find(item => item.id === agent.id && item.status === "active"));
           const freshTargets = next.every(a => a !== undefined) ? targetsFor(next, fresh.mode === "missing") : undefined;
           if (!freshTargets || !canResume(fresh, {...request, targets: freshTargets})) return freshTargets ?? [];
@@ -214,7 +224,7 @@ export function useConsentSend(options: Options) {
       if (result.receipt && attempt.confirmedId) consent.receipt(attempt.confirmedId, result.receipt);
       if (plan.kind === "ask" && plan.card.kind === "device") consent.refreshDevice();
     } else if (result.kind === "required" || result.kind === "sendFailed") {
-      if (result.kind === "sendFailed" && !request.targets.length) return;
+      if (result.kind === "sendFailed" && (!request.targets.length || result.error === LINE_STOPPED)) return;
       for (const row of [...submission.rows].reverse()) line.discard(row.clientMsgId);
       line.consent.restore(submission, result.error);
       if (result.kind === "sendFailed") void q.refetch();
