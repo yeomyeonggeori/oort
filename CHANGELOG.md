@@ -13,6 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Added
 - Web, desktop and phone: an assistant you call (Muse, Dots, Grok Bot, Pickle or Hermes) moves right above the message box while it works. Press it to see what it is doing or to stop it. After 3 minutes unseen, the line says whether you can call it again. Finished requests stay as one short line with the time, only when something was done (#8092, PR #8609).
+- Server, web, desktop and phone: whoever asked an outside assistant can call it again when nobody has picked the request up, also for assistants that check a wake address themselves. The server says when that is possible: once a minute and five times an hour per connection, shared with the existing wake button (#8092, PR #8614 and PR #8619; ADR-0162).
 - Server, web, desktop and phone: group conversations of up to ten people and agents, counting you, started from one "New conversation" screen. The conversation is created with the first message, can be renamed or left, and agents join once everyone approves. **Off by default** (`MOMO_GROUP_DM_ENABLED`); workspaces report it as `groupDmEnabled` (#5394, #5395 and #5396, PR #8593, PR #8594 and PR #8597; ADR-0221).
 - Server, web, desktop and phone: link one news channel to a project, and approving a step of a work item posts a card with its title and result there. Notifications and previews only say that there is news, and guests do not receive the title or result. Needs projects to be on. Migration 357 (#8080, PR #8607 and PR #8611; ADR-0236, ADR-0229).
 - Server, web, desktop and phone: admins choose which agents read team memory on one screen, for all agents at once or one by one. New workspaces start with it on; existing workspaces ask their admins once in Inbox, and the answer can be undone. Migrations 352 and 353 (#8120, PR #8574 and PR #8592; ADR-0196).
@@ -43,6 +44,9 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Fixed
 - Web and desktop: the agent invite window no longer shakes as a scrollbar appears and disappears while waiting (#8092, PR #8599).
+- Web, desktop and phone: a work news card that could not be read because the server was busy asks again within seconds instead of after 30 (#8080, PR #8618).
+- Phone: a conversation with new unread messages shows the last message on Home instead of an old request nobody picked up (#8092, PR #8619).
+- Database: a service role without rights on the project terminal tables can update members, memberships and work hosts again. Migration 358 (#8091, PR #8620; ADR-0250).
 - Web, desktop and phone: request errors and failed-to-send notices appear in the language you chose (#5243, PR #8598).
 - Phone: Inbox refreshes live while open, shows "Joined from your invite" rows, Home and Inbox text follows system text size changes right away, and agent message headers no longer show the `@handle` (#8126, PR #8564).
 
@@ -53,7 +57,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Dependencies: updated `ws` to 6.2.9, 7.5.16 and 8.23.4, `js-yaml` to 3.15.3 and 4.3.3, and the phone build tooling's `glob` to 15.0.14 for published advisories (#4361, PR #8581 and PR #8582).
 
 ### Upgrade notes
-- **Seven database migrations (351 to 357)**. Apply them before starting the new services, then re-apply the role SQL (`scripts/oort upgrade` and the Railway pre-deploy do this).
+- **Eight database migrations (351 to 358)**. Apply them before starting the new services, then re-apply the role SQL (`scripts/oort upgrade` and the Railway pre-deploy do this).
   - Migrations 351 and 356 each create a role that cannot log in (`momo_cometto_definer` and `momo_consent_definer`), so the migration user must be allowed to create roles.
   - Migration 353 builds a partial index on `audit_log`. Writes to that table wait while it scans, so a large audit log takes longer.
   - Migration 354 adds a unique constraint on `work_host`, which reads that table once.
@@ -67,7 +71,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
   - `MOMO_AI_CONSENT_ENABLED` (off): `api` only. The first start with `true` is recorded in the database and stays in effect after the value is removed. Leave it off until the remaining server checks ship.
   - `MOMO_AI_CONSENT_LOCAL_ORIGINS` (empty): comma-separated origins of AI servers you run yourself.
 - `agent-worker` now also receives `MOMO_PROJECTS_ENABLED` and `MOMO_SCHEDULER_ENABLED`, only so the guide leaves out features that are off.
-- **Group conversations** stay closed until `MOMO_GROUP_DM_ENABLED=true` reaches the `api` process.
+- **Group conversations** stay closed until `MOMO_GROUP_DM_ENABLED=true` reaches the `api` process. The compose file now passes it.
 - **Team memory**: workspaces created after this upgrade let team agents read team memory from the start. Existing workspaces keep their current setting until an admin answers. `MOMO_AGENT_MEMORY_DEFAULT=false` still stops the workspace default.
 
 ## [0.1.55] - 2026-12-30

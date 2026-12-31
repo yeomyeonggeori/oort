@@ -74,3 +74,34 @@
           description: >
             Whether its script went on looking for more than a minute after the agent had answered the first check, so that the
             hook runs by itself. The server cannot tell a look by hand from one of the script. Only with `by: look`.
+
+    # ---- Calling an agent again (ADR-0162 증보 27, #8092) ----------------------
+    AgentRunRecallResponse:
+      type: object
+      additionalProperties: false
+      required: [requestedAtMs, nextAllowedAtMs]
+      properties:
+        requestedAtMs: {type: integer, format: int64}
+        nextAllowedAtMs:
+          type: integer
+          format: int64
+          description: When the same agent may be called again, for this run or another.
+
+    AgentRunRecallRefused:
+      type: object
+      additionalProperties: false
+      required: [error]
+      description: The 409 (with `phase`) and the 429 (with `retryAfterSeconds`) of `recallAgentRun`.
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [message, code]
+          properties:
+            message: {type: string}
+            code: {type: string, enum: [run_not_waiting, agent_not_reachable, recall_too_soon]}
+        phase:
+          type: string
+          enum: [queued, claimed, running, awaiting_approval, paused, succeeded, failed, timed_out, cancelled]
+          description: The run's phase now, in the words of `AgentRunProgress.phase`.
+        retryAfterSeconds: {type: integer, minimum: 1}

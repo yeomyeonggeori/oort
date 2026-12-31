@@ -6297,6 +6297,20 @@
             `queuePosition`, only for an agent with `AgentLiveness.wake` whose connection stands, and
             only for whoever manages that connection (a team connection's workspace `owner`/`admin`,
             the owner of a member's own). Absent for everybody else.
+        canRecall:
+          type: boolean
+          enum: [true]
+          description: >
+            ADR-0162 증보 27 (#8092). The caller may have the agent called again for this run now
+            (`recallAgentRun`). Only on a run in `phase` `queued` that has waited three minutes, only
+            when something can wake its agent, and only for the person who made the call and whoever
+            manages the agent's connection; never for a guest. Absent otherwise, never false.
+        recallAtMs:
+          type: integer
+          format: int64
+          description: >
+            The same, from this moment on: the call has not waited three minutes, or the agent was
+            called again lately. Never beside `canRecall`.
         planDone:
           type: integer
           minimum: 0
@@ -7360,7 +7374,7 @@
       required: [requestedAtMs, nextAllowedAtMs]
       properties:
         requestedAtMs: {type: integer, format: int64}
-        nextAllowedAtMs: {type: integer, format: int64, description: When the 60-second cooldown ends.}
+        nextAllowedAtMs: {type: integer, format: int64, description: "When the next ring may be asked for: after 60 seconds, and after the fifth in an hour when the first of them is an hour old. A recall (`recallAgentRun`) counts as one."}
 
     RegisterHostedDoorbellRequest:
       type: object

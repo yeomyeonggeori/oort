@@ -13,6 +13,9 @@
 //! covers everything that arose by then. A reason that arises after the group's fifteen minutes opens the next group, whose
 //! first value covers whatever the one before still had to say.
 //!
+//! A person who calls again (증보 27) is a reason of its own that does not wait that long: its value is [`RECALL_APART`] after
+//! the last one. It lasts as long as a call that already waited when the person did.
+//!
 //! **The promise** ([`newest_value_moment`]'s last test): every call nobody has taken gets, within three minutes of arising, a
 //! value that was never given before. The script wakes its agent for a value it has not seen, so "not null" would not do.
 
@@ -25,6 +28,10 @@ use uuid::Uuid;
 pub const AGAIN_AFTER: [Duration; 2] = [Duration::minutes(3), Duration::minutes(15)];
 /// The least time between two values of one group.
 pub const APART: Duration = Duration::minutes(3);
+/// The least time between the last value and the one a person's calling again gives (증보 27).
+pub const RECALL_APART: Duration = Duration::minutes(1);
+/// How long a call waits before people are offered to call again.
+pub const RECALL_OFFERED_AFTER: Duration = Duration::minutes(3);
 /// How often one call wakes the agent again because the agent took it and let it go.
 pub const LET_GO_WAKES_PER_CALL: i64 = 2;
 /// How long a decided proposal is news.
@@ -53,6 +60,8 @@ pub struct WakeReasons {
     /// The agent asked for work after the address had been looked at.
     pub confirmed: bool,
     pub calls: Vec<WaitingCall>,
+    /// When a person called again. All of a day, not only the last: the value is worked out anew from the first reason on.
+    pub recalled_at: Vec<DateTime<Utc>>,
     /// When people decided proposals of its own that it was not told about and may read about.
     pub decided_at: Vec<DateTime<Utc>>,
 }
@@ -64,6 +73,11 @@ pub fn wake_moment(reasons: &WakeReasons) -> Option<DateTime<Utc>> {
         return None;
     }
     let first_look = (!reasons.confirmed).then_some(reasons.address_made_at);
+    // Also for a call that wakes nobody by itself any more: this is a person asking.
+    let waits_since = reasons.calls.iter().map(|call| call.since).min();
+    let recalled = reasons.recalled_at.iter().copied();
+    let recalled = recalled.filter(|at| waits_since.is_some_and(|since| since <= *at));
+    let recalled: Vec<_> = recalled.collect();
     let calls = reasons.calls.iter();
     let calls = calls.filter(|call| call.taken <= LET_GO_WAKES_PER_CALL);
     let decided = reasons.decided_at.iter().copied();
@@ -73,28 +87,46 @@ pub fn wake_moment(reasons: &WakeReasons) -> Option<DateTime<Utc>> {
         .chain(calls.map(|call| call.since))
         .chain(decided)
         .collect();
-    newest_value_moment(&arose, now)
+    newest_value_moment(&arose, &recalled, now)
 }
 
-/// The moment of the newest value that reasons which arose at `arose` have given by `now` (module docs). `None` when nothing
-/// has arisen.
-pub fn newest_value_moment(arose: &[DateTime<Utc>], now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    let mut arose: Vec<_> = arose.iter().copied().filter(|at| *at <= now).collect();
-    arose.sort_unstable();
+/// The moment of the newest value that reasons which arose at `arose`, and people who called again at `recalled`, have given by
+/// `now` (module docs). `None` when nothing has arisen.
+pub fn newest_value_moment(
+    arose: &[DateTime<Utc>],
+    recalled: &[DateTime<Utc>],
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    // Each with how far from the last value its own is.
+    let asks = arose.iter().map(|at| (*at, APART));
+    let asks = asks.chain(recalled.iter().map(|at| (*at, RECALL_APART)));
+    let mut asks: Vec<_> = asks.filter(|(at, _)| *at <= now).collect();
+    asks.sort_unstable();
     let mut newest = None;
-    let mut rest = arose.as_slice();
-    while let Some(&opened) = rest.first() {
-        let again = AGAIN_AFTER.map(|after| opened + after);
-        let (group, later) = rest.split_at(rest.partition_point(|at| *at <= again[1]));
-        let mut asks: Vec<_> = group.iter().copied().chain(again).collect();
-        asks.sort_unstable();
-        let mut last = opened;
-        for ask in asks {
-            if ask <= last {
-                continue; // The value given at `last` stands for it.
-            }
-            let given = ask.max(last + APART);
-            if given > now || later.first().is_some_and(|next| given >= *next) {
+    let mut rest = asks.as_slice();
+    while let Some(&(opened, apart)) = rest.first() {
+        let again = AGAIN_AFTER.map(|after| (opened + after, APART));
+        let (group, later) = rest.split_at(rest.partition_point(|(at, _)| *at <= again[1].0));
+        // A reason that opens a group gives its value at once. One who called again keeps the minute to the last value here too;
+        // what the group before still had to say is no earlier, and goes with it.
+        let first = match newest {
+            Some(before) if apart == RECALL_APART => opened.max(before + RECALL_APART),
+            _ => opened,
+        };
+        if first > now {
+            break;
+        }
+        let mut last = first;
+        // The value given at `last` stands for everything up to it. The next is the first that anything after it asks for: one
+        // who called again goes before a reason that still waits its three minutes.
+        while let Some(given) = group
+            .iter()
+            .chain(&again)
+            .filter(|(at, _)| *at > last)
+            .map(|(at, apart)| (*at).max(last + *apart))
+            .min()
+        {
+            if given > now || later.first().is_some_and(|(next, _)| given >= *next) {
                 break;
             }
             last = given;
@@ -246,6 +278,7 @@ mod tests {
             address_made_at: at("0:00"),
             confirmed: true,
             calls: Vec::new(),
+            recalled_at: Vec::new(),
             decided_at: Vec::new(),
         }
     }
@@ -297,17 +330,22 @@ mod tests {
     /// A group by the minute: it gives a value when it opens, after 3 and after 15 minutes, and none after that.
     #[test]
     fn one_reason_gives_three_values_and_no_fourth() {
-        let given = values(&[min("0:00")], 0, 24 * 60);
+        let given = values(&[min("0:00")], &[], 0, 24 * 60);
         assert_eq!(given, [min("0:00"), min("3:00"), min("15:00")]);
     }
 
     /// Every value the reasons give, looked for once a second from `from` to `to` minutes, each reason known from when it
     /// arises.
-    fn values(arose: &[DateTime<Utc>], from: i64, to: i64) -> Vec<DateTime<Utc>> {
+    fn values(
+        arose: &[DateTime<Utc>],
+        recalled: &[DateTime<Utc>],
+        from: i64,
+        to: i64,
+    ) -> Vec<DateTime<Utc>> {
         let mut seen: Vec<DateTime<Utc>> = Vec::new();
         for second in from * 60..=to * 60 {
             let now = at("0:00") + Duration::seconds(second);
-            if let Some(value) = newest_value_moment(arose, now) {
+            if let Some(value) = newest_value_moment(arose, recalled, now) {
                 if seen.last() != Some(&value) {
                     assert_eq!(value, now, "a value is given at the moment it stands for");
                     seen.push(value);
@@ -352,8 +390,135 @@ mod tests {
         ] {
             let arose: Vec<_> = arose.into_iter().map(min).collect();
             let given: Vec<_> = given.into_iter().map(min).collect();
-            assert_eq!(values(&arose, 0, 60), given, "{arose:?}");
+            assert_eq!(values(&arose, &[], 0, 60), given, "{arose:?}");
         }
+    }
+
+    /// 증보 27: a person who calls again gives a value at once, or a minute after the last one, whatever else waits its three
+    /// minutes. What follows is as far apart as before.
+    #[test]
+    fn one_who_calls_again_waits_a_minute_and_no_longer() {
+        for (arose, recalled, given) in [
+            // Long after the last value: at once.
+            (
+                vec!["0:00"],
+                vec!["5:00"],
+                vec!["0:00", "3:00", "5:00", "15:00"],
+            ),
+            // Just after it: a minute after it.
+            (
+                vec!["0:00"],
+                vec!["3:10"],
+                vec!["0:00", "3:00", "4:00", "15:00"],
+            ),
+            // Another reason is waiting its three minutes: this one does not wait behind it, and its value stands for both.
+            (
+                vec!["0:00", "3:01"],
+                vec!["3:30"],
+                vec!["0:00", "3:00", "4:00", "15:00"],
+            ),
+            // Again and again, a minute apart.
+            (
+                vec!["0:00"],
+                vec!["5:00", "6:00", "7:00"],
+                vec!["0:00", "3:00", "5:00", "6:00", "7:00", "15:00"],
+            ),
+            // After the fifteenth minute it opens a group.
+            (
+                vec!["0:00"],
+                vec!["40:00"],
+                vec!["0:00", "3:00", "15:00", "40:00", "43:00", "55:00"],
+            ),
+            // Just after it: the group it opens begins a minute after the last value, too.
+            (
+                vec!["0:00"],
+                vec!["15:01"],
+                vec!["0:00", "3:00", "15:00", "16:00", "19:00", "30:01"],
+            ),
+            // The last value was another reason's, and the fifteenth minute's still waited: one value for all of them.
+            (
+                vec!["0:00", "14:50"],
+                vec!["15:01"],
+                vec!["0:00", "3:00", "14:50", "15:50", "18:50", "30:01"],
+            ),
+            // A reason that arises within that minute goes with it.
+            (
+                vec!["0:00", "15:20"],
+                vec!["15:01"],
+                vec!["0:00", "3:00", "15:00", "16:00", "19:00", "30:01"],
+            ),
+        ] {
+            let moments = |clocks: Vec<&str>| clocks.into_iter().map(min).collect::<Vec<_>>();
+            let (arose, recalled) = (moments(arose), moments(recalled));
+            let label = format!("{arose:?} {recalled:?}");
+            assert_eq!(values(&arose, &recalled, 0, 60), moments(given), "{label}");
+        }
+    }
+
+    /// 증보 27, RC5: whoever calls again and whenever, no value is less than a minute after the one before, unless a reason of
+    /// another kind opened a group with it.
+    #[test]
+    fn calling_again_never_gives_two_values_within_a_minute() {
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut roll = move |sides: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % sides
+        };
+        let mut pressed_into_the_minute = 0;
+        for _ in 0..200 {
+            let mut some = |most: u64| -> Vec<DateTime<Utc>> {
+                let many = 1 + roll(most);
+                (0..many)
+                    .map(|_| at("0:00") + Duration::seconds(roll(3_000) as i64))
+                    .collect()
+            };
+            let (arose, recalled) = (some(3), some(5));
+            let given = values(&arose, &recalled, 0, 70);
+            for pair in given.windows(2) {
+                let near = pair[1] - pair[0] < RECALL_APART;
+                assert!(
+                    !near || arose.contains(&pair[1]),
+                    "{pair:?} of {arose:?} {recalled:?}"
+                );
+            }
+            for press in &recalled {
+                let before = given.iter().rev().find(|value| *value < press);
+                pressed_into_the_minute +=
+                    usize::from(before.is_some_and(|before| *press - *before < RECALL_APART));
+            }
+        }
+        assert!(pressed_into_the_minute > 50, "{pressed_into_the_minute}");
+    }
+
+    /// 증보 27: it lasts as long as a call that waited when the person called again. A call that was taken and let go since then
+    /// arose anew, and one that wakes nobody by itself any more is still a call a person may ask for.
+    #[test]
+    fn calling_again_is_over_with_the_call() {
+        let value = |calls: &[(&str, i64)], recalled: &str| {
+            let calls = calls.iter().map(|(since, taken)| WaitingCall {
+                since: at(since),
+                taken: *taken,
+            });
+            wake_moment(&WakeReasons {
+                calls: calls.collect(),
+                recalled_at: vec![at(recalled)],
+                ..waiting(at("2:00"))
+            })
+        };
+        assert_eq!(value(&[("1:00", 0)], "1:58"), Some(at("1:58")));
+        assert_eq!(value(&[], "1:58"), None, "it was taken");
+        assert_eq!(value(&[("1:59", 1)], "1:58"), Some(at("1:59")), "let go");
+        assert_eq!(value(&[("1:00", 3)], "1:58"), Some(at("1:58")));
+        assert_eq!(value(&[("1:59", 3)], "1:58"), None);
+        let at_work = WakeReasons {
+            calls: vec![call(at("1:00"))],
+            recalled_at: vec![at("1:58")],
+            quiet_until: Some(at("2:00:30")),
+            ..waiting(at("2:00"))
+        };
+        assert_eq!(wake_moment(&at_work), None, "it is awake");
     }
 
     /// The table of WK2, reason by reason: when each begins and what ends it.
@@ -440,7 +605,8 @@ mod tests {
     }
 
     /// The promise: whoever comes and whoever goes, a call nobody has taken gets a value within three minutes of arising that
-    /// was never given before it arose. Two hours of arrivals and departures at every pace, a few hundred times over.
+    /// was never given before it arose, and one who calls again gets one within a minute. Two hours of arrivals and departures at
+    /// every pace, a few hundred times over.
     #[test]
     fn every_waiting_call_gets_a_new_value_within_three_minutes() {
         // A small generator of its own: the same runs every time.
@@ -454,6 +620,7 @@ mod tests {
         for run in 0..300_u64 {
             let pace = 20 + 10 * (run % 60);
             let mut calls: Vec<(DateTime<Utc>, bool)> = Vec::new();
+            let mut recalled: Vec<(DateTime<Utc>, bool)> = Vec::new();
             for second in 0..7_200 {
                 let now = at("0:00") + Duration::seconds(second);
                 if roll(pace) == 0 {
@@ -462,9 +629,25 @@ mod tests {
                 if !calls.is_empty() && roll(pace) == 0 {
                     calls.swap_remove(roll(calls.len() as u64) as usize);
                 }
-                let arose: Vec<_> = calls.iter().map(|(since, _)| *since).collect();
-                let value = newest_value_moment(&arose, now);
+                // Some runs have nobody who calls again: they are the promise as it was.
+                if run % 3 != 0 && !calls.is_empty() && roll(4 * pace) == 0 {
+                    recalled.push((now, false));
+                }
+                let first = calls.iter().map(|(since, _)| *since).min();
+                recalled.retain(|(at, _)| first.is_some_and(|first| first <= *at));
+                let value = wake_moment(&WakeReasons {
+                    calls: calls.iter().map(|(since, _)| call(*since)).collect(),
+                    recalled_at: recalled.iter().map(|(at, _)| *at).collect(),
+                    ..waiting(now)
+                });
                 assert_eq!(value.is_none(), calls.is_empty());
+                for (at, covered) in &mut recalled {
+                    *covered |= value.is_some_and(|value| value >= *at);
+                    assert!(
+                        *covered || now - *at < RECALL_APART,
+                        "run {run} at {now}: called again at {at}"
+                    );
+                }
                 for (since, covered) in &mut calls {
                     // Given at or after it arose, so never before it did.
                     *covered |= value.is_some_and(|value| value >= *since);
