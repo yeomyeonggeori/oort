@@ -853,7 +853,7 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
       }),
     );
     await waitFor(() =>
-      expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.received)),
+      expect(screen.getByTestId('assistant-text')).toHaveTextContent(new RegExp(RAIL_WORD.received)),
     );
     await cutSocket();
     await waitFor(() => expect(screen.getByTestId('composer-working-stale')).toBeTruthy());

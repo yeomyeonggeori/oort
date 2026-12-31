@@ -143,15 +143,19 @@ describe('입력창 레일 칸 (#4620 A)', () => {
 });
 
 describe('입력창 레일 글 (#4620 A)', () => {
-  it('한 에이전트: 「이름 · 상태」 한 줄이고 초 단위·분 단위 숫자가 없다', () => {
+  it('한 에이전트: 「이름 · 단계」 한 줄이고(스스로 적은 단계를 알면 상태를 되풀이하지 않는다) 초 단위·분 단위 숫자가 없다', () => {
     const first = render(slot(railOf([working()])));
     const text = screen.getByTestId('composer-working-text');
-    expect(text).toHaveTextContent('달무리봇 · 일하는 중');
+    expect(text).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
     expect(text.props.numberOfLines).toBe(1);
     expect(screen.getByTestId('composer-working-text')).not.toHaveTextContent(/\d/);
     // 경과(「5초째」)는 줄에 없다: 같은 run이 한참 뒤에도 같은 글이다.
     first.unmount();
-    render(slot(railOf([working()], NOW + 42 * 60_000)));
+    const later = render(slot(railOf([working()], NOW + 42 * 60_000)));
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
+    // 적은 단계가 없으면 상태를 말한다.
+    later.unmount();
+    render(slot(railOf([working({headlines: []})])));
     expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 일하는 중');
   });
 
@@ -265,7 +269,7 @@ describe('초 단위 갱신이 없다 (#4620 A, #4613의 뿌리)', () => {
     });
     expect(spy).not.toHaveBeenCalled();
     expect(commits).toBe(first);
-    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 일하는 중');
+    expect(screen.getByTestId('composer-working-text')).toHaveTextContent('달무리봇 · 설계 문서 읽는 중');
   });
 
   it('시간이 사실을 바꾸는 순간은 마감에 **한 번**만 불린다 — 만료(마지막 활동 + 90초 + 1ms)와 유예(3분)', () => {

@@ -1,5 +1,6 @@
 import type {AgentRunProgress, Message, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
@@ -21,8 +22,24 @@ import {Timeline} from '../src/features/conversation/Timeline';
 // `{call_id, output, is_error}` 가 전부다(`ToolResult::message_props`).
 // =============================================================================
 
+// 끝난 부탁의 줄은 한 일이 있는지 원장에 묻는다(#8092). 여기서는 적힌 활동이 없다.
+jest.mock('../src/session/useSession', () => ({
+  ...jest.requireActual('../src/session/useSession'),
+  useSession: () => ({workspaceId: 'ws', member: {id: 'me'}}),
+}));
+jest.mock('@momo/core/lib/api', () => ({
+  ...jest.requireActual('@momo/core/lib/api'),
+  fetchAgentRunEvents: async () => ({events: []}),
+}));
+
+let client: QueryClient;
+beforeEach(() => {
+  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+});
+
 afterEach(() => {
   cleanup();
+  client.clear();
   jest.restoreAllMocks();
 });
 
@@ -103,27 +120,27 @@ const finished = (callId = 'c1', props: Record<string, unknown> = {}) =>
 
 function renderTimeline(messages: Message[]) {
   return render(
-    <Timeline
+    <QueryClientProvider client={client}><Timeline
       messages={messages}
       directory={DIRECTORY}
       status="ready"
       myMemberId={SELF_ID}
       nowMs={BASE_MS + 60_000}
       showRollup={false}
-    />,
+    /></QueryClientProvider>,
   );
 }
 
 const rerender = (view: ReturnType<typeof renderTimeline>, messages: Message[]) =>
   view.rerender(
-    <Timeline
+    <QueryClientProvider client={client}><Timeline
       messages={messages}
       directory={DIRECTORY}
       status="ready"
       myMemberId={SELF_ID}
       nowMs={BASE_MS + 60_000}
       showRollup={false}
-    />,
+    /></QueryClientProvider>,
   );
 
 /** 화면의 묶음 카드 수와 도구 단계 카드 수. 한 번의 도구 승인은 어느 국면에서나 `[1, 0]` 이다. */

@@ -8,11 +8,11 @@ import {railAssistantBrand} from '@momo/core/features/workspace/avatar';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
 import {uuidEq, type AgentRunProgress} from '@momo/core/lib/api';
 import React, {useContext, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {LiftedPressable} from '../../design/LiftedPress';
 import {useStyles} from '../../design/theme';
-import {COMETTO_WORK, font, PRESSED_OPACITY, space, type Palette} from '../../design/tokens';
+import {COMETTO_WORK, font, line as lineHeight, PRESSED_OPACITY, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {AgentRailLiveActivityControl} from '../../liveActivity/LiveActivityControls';
 import {useGuardedCachedQuery} from '../../query/useGuardedCachedQuery';
@@ -32,22 +32,21 @@ import {stopWords} from './stopWords';
 
 type Outcome = (runId: string, memberId: string, outcome: CancelOutcome) => void;
 
-function LiveGroup({agent, record, directory, requesterId, close, onOutcome}: {
-  agent: RailAgent; record?: AgentRunProgress; directory: Directory; requesterId?: string;
+function LiveGroup({agent, record, requesterId, close, onOutcome}: {
+  agent: RailAgent; record?: AgentRunProgress; requesterId?: string;
   close?: () => void; onOutcome: Outcome;
 }) {
   const t = useFormatMessage();
   const styles = useStyles(buildStyles);
-  const {workspaceId, member} = useSession();
+  const {workspaceId} = useSession();
   const id = agent.runId;
   const key = id?.toLowerCase() ?? null;
   const query = useGuardedCachedQuery({...runLedgerQueryOptions(workspaceId, key), enabled: !!key,
     refetchInterval: RUN_LEDGER_POLL_MS});
   useRunLedgerFrames(key, query.refetch);
   const name = agentLabel(agent.name);
-  const role = memberFor(directory, member.id)?.role;
-  const canStop = (!record || isOpenRunPhase(record.phase)) &&
-    (role === 'owner' || role === 'admin' || record?.ours === 'mine' || uuidEq(requesterId, member.id));
+  // 대화의 멤버면 멈출 수 있다(판정은 서버). 부른 글을 아직 못 읽었다고 단추를 숨기지 않는다. 웹의 작은 창과 같다.
+  const canStop = !record || isOpenRunPhase(record.phase);
   const waiting = agent.phase === 'received' || agent.phase === 'woken';
   return <>
     <ActivityGroup name={name} rows={activityRows(agent, query.data?.events ?? [], t)} close={close}>
@@ -62,6 +61,8 @@ function LiveGroup({agent, record, directory, requesterId, close, onOutcome}: {
 }
 
 const size = COMETTO_WORK.talk;
+/** 칸의 높이. 상태가 바뀌어도 같다: 가장 긴 말(「아직 못 봤어요」 두 줄)까지 담고, 글자 배율만 따른다. */
+const railHeight = (fontScale: number) => Math.max(size, lineHeight.label * 2 * Math.min(fontScale, BAR_CONTROL_MAX_SCALE));
 
 /** 설명할 일이 없는 짧은 답은 목록의 점 셋이 맡는다. 실행이 있는 부탁은 입력창에서만 움직인다. */
 export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct, covered, onOutcome}: {
@@ -70,6 +71,7 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
 }) {
   const styles = useStyles(buildStyles);
   const t = useFormatMessage();
+  const {fontScale} = useWindowDimensions();
   const anchor = useRef<View>(null);
   const hidden = useContext(TalkCovered);
   const foreground = useAppForeground();
@@ -120,18 +122,18 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
     agent.unseen ?? [rail?.leadLabel, stage || agent.word].join(' · ');
   const line = rail?.extra ? what + ' +' + rail.extra : what;
   return (
-    <View ref={anchor} collapsable={false} style={styles.rail} testID="assistant-rail">
+    <View ref={anchor} collapsable={false} style={[styles.rail, {minHeight: railHeight(fontScale)}]} testID="assistant-rail">
       {done ? picture : <LiftedPressable accessibilityRole="button" accessibilityLabel={what === t('timeline.agentRail.viewWork') ? line : t('timeline.agentRail.open', {label: line})}
         accessibilityState={{expanded: !!open}} testID="assistant-open" onPress={() => show(agent.runId ?? agent.key)}
         style={({pressed}) => [styles.trigger, pressed && styles.pressed]}>
         {picture}
-        <Text style={styles.label} numberOfLines={2} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}>{line}</Text>
+        <Text style={styles.label} numberOfLines={agent.unseen && !direct ? 2 : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
         {agent.active && <RespondingDots paused={!visible || !!open} />}
       </LiftedPressable>}
       {visible && agent.unseen && <RecallAssistant key={agent.key} agentId={agent.memberId} directory={directory} />}
       {open && rail && <ActivityWindow anchor={anchor} close={close}>
         {rail.agents.map((each, index) => <LiveGroup key={each.runId ?? each.key} agent={each}
-          record={runs.find(run => uuidEq(run.id, each.runId))} directory={directory}
+          record={runs.find(run => uuidEq(run.id, each.runId))}
           requesterId={requesterIdByRunId.get(each.runId?.toLowerCase() ?? '')} close={index === 0 ? close : undefined}
           onOutcome={(id, memberId, outcome) => {
             if (outcome.kind === 'error') setError(outcome.sentence);
@@ -145,9 +147,9 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
-  rail: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: COMETTO_WORK.left, gap: space.sm, minHeight: size},
+  rail: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: COMETTO_WORK.left, gap: space.sm},
   trigger: {flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: COMETTO_WORK.gap},
-  label: {fontSize: font.label, color: color.textMuted, flexShrink: 1},
+  label: {fontSize: font.label, lineHeight: lineHeight.label, color: color.textMuted, flexShrink: 1},
   warning: {fontSize: font.label, color: color.danger},
   pressed: {opacity: PRESSED_OPACITY},
 });

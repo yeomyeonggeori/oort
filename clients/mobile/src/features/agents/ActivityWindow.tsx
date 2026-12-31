@@ -8,6 +8,7 @@ import {CloseCircle} from '../../design/SheetChrome';
 import {useStyles} from '../../design/theme';
 import {font, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useDismissOnEntry} from '../../lib/useDismissOnEntry';
 import {useKeyboardHeight} from '../../lib/useKeyboardHeight';
 import {RespondingDots} from './RespondingDots';
 
@@ -19,6 +20,7 @@ export function ActivityWindow({anchor, close, children}: {
   children: React.ReactNode;
 }) {
   const styles = useStyles(buildStyles);
+  useDismissOnEntry(close);
   const {height, width} = useWindowDimensions();
   const keyboard = useKeyboardHeight();
   const insets = useSafeAreaInsets();

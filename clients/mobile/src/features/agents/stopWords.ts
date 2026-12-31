@@ -14,7 +14,7 @@ export function stopWords(t: MessageService['formatMessage'], queued: boolean): 
     announce: sentence => sentence, consequence: () => confirm,
     receipt: (result, name) => result.linkedWorkSessionIds.length && !result.workSessionsTerminated
       ? t('timeline.requestCard.stopReceiptLinked', {name, count: result.linkedWorkSessionIds.length})
-      : queued ? t('mobile.home.didCancel') : t('timeline.requestCard.stopReceipt', {name}),
+      : queued ? t('timeline.agentRail.cancelled', {name}) : t('timeline.requestCard.stopReceipt', {name}),
     failure: (format, error) => {
       const outcome = cancelFailureOutcomeWith(format, error, {forbidden, other, gone: other, tooMany: other, server: other, network: () => other});
       return outcome.kind === 'alreadyOver' ? {...outcome, sentence: t(queued ? 'mobile.home.cancelOver' : 'timeline.requestCard.stopOver')} : outcome;

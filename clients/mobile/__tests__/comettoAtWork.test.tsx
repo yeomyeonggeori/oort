@@ -422,6 +422,8 @@ describe('서는 자리', () => {
       .filter(file => /\.tsx$/.test(file) && /<ComettoSpot\b/.test(fs.readFileSync(path.join(src, file), 'utf8')))
       .sort();
     expect(users).toEqual([
+      // 입력창 바로 위(#8092). 그 줄이 서면 목록의 줄(`ComettoWorkingRow`)은 서지 않는다: 대화의 코메토는 늘 하나다.
+      'features/agents/AssistantRail.tsx',
       'features/conversation/ComettoWorkingRow.tsx',
       'features/home/latest/homeParts.tsx',
       'features/workItems/ComettoWorkCard.tsx',

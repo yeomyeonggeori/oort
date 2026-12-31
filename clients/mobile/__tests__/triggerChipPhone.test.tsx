@@ -22,6 +22,7 @@ const triggerChip = (
   context: Omit<TriggerChipContext, 'formatMessage'> = {},
 ) => rawTriggerChip(runs, nameFor, nowMs, {formatMessage: ko, ...context});
 import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
 import {Dimensions, StyleSheet} from 'react-native';
@@ -31,6 +32,22 @@ import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {font, line, space} from '../src/design/tokens';
 import {MessageRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
 import {drainRender} from './testkit';
+
+// 끝난 부탁의 줄은 한 일이 있는지 원장에 묻는다(#8092). 여기서는 적힌 활동이 없다.
+jest.mock('../src/session/useSession', () => ({
+  ...jest.requireActual('../src/session/useSession'),
+  useSession: () => ({workspaceId: 'ws', member: {id: 'me'}}),
+}));
+jest.mock('@momo/core/lib/api', () => ({
+  ...jest.requireActual('@momo/core/lib/api'),
+  fetchAgentRunEvents: async () => ({events: []}),
+}));
+
+let client: QueryClient;
+beforeEach(() => {
+  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+});
+afterEach(() => client.clear());
 
 const NOW = 1_760_000_000_000;
 const SELF = '11111111-1111-4111-8111-111111111111';
@@ -139,7 +156,7 @@ describe('칩의 크기는 고정이다 (#4620 B)', () => {
 describe('성공으로 끝나면 칩이 없다 (#5382)', () => {
   const mount = (runs: AgentRunProgress[], chip: TriggerChip | null, startsGroup = true) =>
     render(
-      <MessageRow
+      <QueryClientProvider client={client}><MessageRow
         message={message()}
         startsGroup={startsGroup}
         directory={DIRECTORY}
@@ -148,7 +165,7 @@ describe('성공으로 끝나면 칩이 없다 (#5382)', () => {
         requestChip={chip}
         runStatus={runs}
         actions={{myMemberId: VIEWER, onOpenThread: jest.fn()} as unknown as MessageRowActions}
-      />,
+      /></QueryClientProvider>,
     );
   const succeeded = () => run({status: 'succeeded', phase: 'succeeded'});
   const failed = () => run({id: 'run-2', status: 'failed', phase: 'failed'});

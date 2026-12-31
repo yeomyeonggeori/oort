@@ -50,16 +50,21 @@ function WaitingLine({ run, directory }: { run: AgentRunProgress; directory: Dir
  * 부른 글 아래의 줄. 스레드 판에는 요청 때부터 끝까지 서고, 에이전트와의 1:1에는 끝난 뒤에만 선다(`hushed`, #8126): 그 전에는 입력창 위 줄과 승인
  * 카드가 말하고, 낭독도 그 줄이 한다. 코메토도 다른 에이전트처럼 작은 얼굴이다: 온몸(48)은 입력창 위에만 선다.
  */
-export function RequestThoughtLine({ run, directory, hushed = false }: { run: AgentRunProgress; directory: Directory; hushed?: boolean }) {
-  return run.ours === undefined ? <ThoughtLine run={run} directory={directory} hushed={hushed} /> : <WaitingLine run={run} directory={directory} />;
+export function RequestThoughtLine({ run, directory, hushed = false, held = false }: {
+  run: AgentRunProgress; directory: Directory; hushed?: boolean;
+  /** 이 줄이 서기 전부터 같은 높이의 빈 칸이 서 있었다. 한 일이 없어 줄이 서지 않아도 그 칸은 남긴다. */
+  held?: boolean;
+}) {
+  return run.ours === undefined ? <ThoughtLine run={run} directory={directory} hushed={hushed} held={held} /> : <WaitingLine run={run} directory={directory} />;
 }
 
 /**
  * 스레드 판의 24px 자리는 요청 때부터 남고, 과정은 팝오버로 열어 읽던 행과 바닥을 밀지 않아요.
  *
- * 끝난 일은 활동 종류가 있을 때만 작은 창을 연다.
+ * 끝난 일은 활동 종류가 있을 때만 작은 창을 연다. 활동이 없으면(또는 아직 못 읽었으면) 아무 말도 하지 않되, 일하는 동안 서 있던 칸은 그대로 둔다:
+ * 보는 앞에서 칸을 접으면 읽던 글이 24px 밀린다. 끝난 뒤에 연 글에는 빈 칸이 서지 않는다.
  */
-function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; directory: Directory; hushed: boolean }) {
+function ThoughtLine({ run, directory, hushed, held }: { run: AgentRunProgress; directory: Directory; hushed: boolean; held: boolean }) {
   const { workspaceId, realtime, connStatus } = useSession();
   const [expanded, setExpanded] = useState(false);
   const [text, setText] = useState("");
@@ -68,6 +73,8 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
   const terminalHere = terminal?.runId === run.id.toLowerCase();
   const effectiveRun = terminalHere && terminal.phase ? { ...run, phase: terminal.phase } : run;
   const open = isOpenRunPhase(effectiveRun.phase);
+  const stood = useRef<string | null>(null);
+  if (open) stood.current = run.id;
   const state = requestBundleState({ ...runBundleSnapshot(run), run: effectiveRun });
   const working = !terminalHere && open && (state === "thinking" || state === "executing");
   const live = connStatus === "connected";
@@ -137,7 +144,10 @@ function ThoughtLine({ run, directory, hushed }: { run: AgentRunProgress; direct
   const announce = hushed ? {} : ({ role: "status", "aria-live": "polite" } as const);
   if (!open) {
     const summary = duration === undefined ? null : runReportChipText(duration, ledger.report, formatMessage);
-    if (!summary) return hushed ? null : <span {...announce} className="sr-only">{name} {word}</span>;
+    if (!summary) {
+      const ended = hushed ? null : <span {...announce} className="sr-only">{name} {word}</span>;
+      return held || stood.current === run.id ? <div className="h-6 shrink-0" data-testid="request-thought-reserved">{ended}</div> : ended;
+    }
     return (
       <div className="flex h-6 min-w-0 shrink-0 items-center" data-testid="request-thought-slot" data-run-id={run.id}>
         <span {...announce} className="sr-only">{name} {word}</span>

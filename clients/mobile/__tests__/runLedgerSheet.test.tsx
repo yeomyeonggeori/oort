@@ -109,17 +109,20 @@ function wrap(ui: React.ReactElement): React.ReactElement {
 
 describe('요청 스레드의 생각 줄', () => {
   beforeEach(() => mockFetchEvents.mockResolvedValue({runId: RUN, events: []}));
-  it('끝난 일은 높이를 예약하지 않고 나머지 칸은 그대로예요', () => {
+  it('빈 예약 칸·생각·승인·끝·사라짐의 높이는 같아요. 끝난 뒤에 연 글만 예약하지 않아요', () => {
     const view = render(wrap(<RequestThinkingLine directory={directory} nowMs={Date.now()} />));
     const height = () => StyleSheet.flatten(screen.getByTestId('request-thinking-slot').props.style).minHeight;
     const reserved = height();
     expect(reserved).toBeGreaterThanOrEqual(REQUEST_THINKING_HEIGHT);
     for (const phase of ['running', 'awaiting_approval', 'succeeded'] as const) {
       view.rerender(<QueryClientProvider client={client!}><RequestThinkingLine progress={progress({phase})} directory={directory} nowMs={Date.now()} /></QueryClientProvider>);
-      expect(height()).toBe(phase === 'succeeded' ? undefined : reserved);
+      expect(height()).toBe(reserved);
     }
     view.rerender(<QueryClientProvider client={client!}><RequestThinkingLine directory={directory} nowMs={Date.now()} /></QueryClientProvider>);
     expect(height()).toBe(reserved);
+    view.unmount();
+    render(wrap(<RequestThinkingLine progress={progress({phase: 'succeeded'})} directory={directory} nowMs={Date.now()} />));
+    expect(height()).toBeUndefined();
   });
   it('단계는 40자까지이고 국면이 바뀔 때만 낭독해요', () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');

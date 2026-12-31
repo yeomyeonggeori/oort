@@ -1,6 +1,7 @@
 import {activityRail} from '@momo/core/features/agents/activityRail';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
 import type {AgentRunProgress, RosterMember} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
@@ -155,6 +156,15 @@ it('바깥·닫기·뒤로 가기 모두 확인을 풀고 창을 닫는다', asy
     expect(screen.queryByTestId('activity-window')).toBeNull();
   }
   expect(mockCancel).not.toHaveBeenCalled();
+});
+
+it('알림으로 다른 곳에 들어가면 작은 창이 걷힌다', async () => {
+  render(<Example signal={turn(false)} />);
+  fireEvent.press(screen.getByTestId('assistant-open'));
+  await pass(20);
+  expect(screen.getByTestId('activity-window')).toBeTruthy();
+  act(() => dismissTemporarySurfaces());
+  expect(screen.queryByTestId('activity-window')).toBeNull();
 });
 
 it('이미 올라온 자판 위에 창을 띄우고 덮인 재생기를 내린다', async () => {

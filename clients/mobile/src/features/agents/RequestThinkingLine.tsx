@@ -154,6 +154,10 @@ export function RequestThinkingLine({
         heard={heard.current}
       />
     ) : null;
+  // 일하는 동안 서 있던 칸은 한 일 없이 끝나도 접지 않는다: 접으면 답이 선 뒤에 글이 한 번 더 움직인다. 이미 접힌 칸과 끝난 뒤에 연 글은 비우지 않는다.
+  const stood = useRef<string | null>(null);
+  if (quiet === 'folded') stood.current = null;
+  else if (progress && isOpenRunPhase(progress.phase)) stood.current = progress.id;
   // 접히는 동안에는 마지막으로 하던 말이 옅어지며 함께 접힌다.
   const said = useRef<React.ReactNode>(null);
   if (quiet !== 'folded') said.current = body;
@@ -164,7 +168,7 @@ export function RequestThinkingLine({
       {...(folding ? FOLDED_AWAY : null)}
       style={[
         end !== undefined && {...THINKING_END, maxWidth: end},
-        progress && !isOpenRunPhase(progress.phase) ? undefined : folding ? [CLIPPED, {opacity: open, height: open.interpolate({inputRange: [0, 1], outputRange: [0, height]})}] : {minHeight: height},
+        progress && !isOpenRunPhase(progress.phase) && stood.current !== progress.id ? undefined : folding ? [CLIPPED, {opacity: open, height: open.interpolate({inputRange: [0, 1], outputRange: [0, height]})}] : {minHeight: height},
       ]}
       testID="request-thinking-slot">
       {said.current}

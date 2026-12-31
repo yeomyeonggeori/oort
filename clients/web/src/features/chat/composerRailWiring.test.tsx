@@ -228,7 +228,7 @@ describe("컴포저의 레일 칸", () => {
     await mount();
     act(() => markAgentWorking(openTurn()));
     await settle();
-    expect(byId("composer-working-text")?.textContent).toBe("달무리봇 · 일하는 중");
+    expect(byId("composer-working-text")?.textContent).toBe("달무리봇 · 설계 문서 읽는 중");
     expect(byId("composer-working")?.getAttribute("data-state")).toBe("active");
     // 줄의 글에는 초 단위 숫자가 없다.
     expect(byId("composer-working")?.textContent).not.toMatch(/\d+\s*초/);

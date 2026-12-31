@@ -88,6 +88,20 @@ describe("요청의 생각 줄", () => {
     expect(screen.queryByTestId("request-thought-line")).toBeNull();
   });
 
+  it("보는 앞에서 끝난 일은 한 일이 없어도 서 있던 칸을 접지 않는다. 기록이 늦게 와도 같은 높이다", () => {
+    ledger.report = null;
+    const view = render(tree());
+    expect(screen.getByTestId("request-thought-slot").className).toContain("h-6");
+    view.rerender(tree(run("succeeded")));
+    expect(screen.queryByTestId("request-thought-line")).toBeNull();
+    expect(screen.getByTestId("request-thought-reserved").className).toContain("h-6");
+    expect(screen.getByRole("status").textContent).toBe("달무리봇 끝");
+    ledger.report = { stages: 1, kinds: [{ toolKind: "run", count: 12 }] };
+    view.rerender(tree(run("succeeded")));
+    expect(screen.queryByTestId("request-thought-reserved")).toBeNull();
+    expect(screen.getByTestId("request-thought-slot").className).toContain("h-6");
+  });
+
   it("펼친 뒤의 델타만 읽고 재접속·종결·다시 열기·재마운트 뒤에는 없으며 단계 메모는 남는다", () => {
     const view = render(tree());
     expect(subscribeAgent).not.toHaveBeenCalled();

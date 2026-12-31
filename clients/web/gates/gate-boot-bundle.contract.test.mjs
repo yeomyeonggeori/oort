@@ -13,7 +13,7 @@ const LAZY = [
   "common.galleryTabs.narrow580", "Some screens are still in Korean.", "settings-drag-region", "ai-hub-title-row",
   "add-channel-member-dialog", "agent-invite-dialog",
   "memory-browser-list-pane", "onboarding-flow", "local-terminal-start-label", "work-panel-wide", "team-expressions",
-  "projects-route", "hosted-agent-wizard", "data-qr-modules", "invite-card-preview", "data-cometto-sprite", "get-app-window",
+  "projects-route", "hosted-agent-wizard", "data-qr-modules", "invite-card-preview", "data-cometto-sprite", "data-assistant-sheet", "get-app-window",
   "thread-landing-missing", "agent-work-panel-ledger-error", "terminal-dock-console", "image-lightbox-stage", "picker-react",
   "schedule-dialog-preview", "remind-dialog-preview", "set-status-dialog", "pause-until-dialog", "workspace-leave-dialog",
   "agent-invite-evict-confirm", "decision-stage-scrim", "agent-profile-form", "add-workspace-join-form", "channel-member-now",

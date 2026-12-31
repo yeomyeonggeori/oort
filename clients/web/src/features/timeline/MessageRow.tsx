@@ -779,6 +779,10 @@ function OpenMessageRow({
   const said = (run: AgentRunProgress) => saidHere?.split(" ").includes(run.id) === true;
   // 1:1에서 실패 · 시간 초과로 끝난 일은 예외 줄 하나가 말한다(걸린 시간까지): 끝난 한 줄을 또 세우면 이름이 두 번 선다.
   const excepted = (run: AgentRunProgress) => railSpeaks && runException(formatMessage, run, Date.now()) !== null;
+  // 답과 함께 비워 둔 칸(아래 `request-thought-reserved`). 일이 끝나 그 자리를 줄이 물려받을 때, 한 일이 없어 줄이 서지 않아도 칸을 접지 않는다: 접으면 답이 선 뒤에 글이 한 번 더 움직인다.
+  const keptSlots = useRef(new Set<string>());
+  const keepsSlot = (run: AgentRunProgress) => railed(run) && answered && !said(run) && run.ours === undefined;
+  runStatus?.filter(keepsSlot).forEach((run) => keptSlots.current.add(run.id));
   const chipRuns = runStatus?.filter((run) => !carded(run) && !railed(run) && !(showThought && run.ours !== undefined));
   const hasCard = runStatus?.some(carded) === true;
   const receiptRunId = receiptRunIdFor({
@@ -1876,8 +1880,8 @@ function OpenMessageRow({
         {!agentSide && showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
-            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
-            : answered && !said(run) && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
+            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} held={keptSlots.current.has(run.id)} />
+            : keepsSlot(run) && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
         {renotifyInline && renotifyState.notice && (
           <div
             role="status"
