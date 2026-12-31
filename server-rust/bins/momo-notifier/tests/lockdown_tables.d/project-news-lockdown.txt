@@ -1,0 +1,3 @@
+# ADR-0236 (#8080). Only the tenant-bound app may resolve or append news card references.
+project_news
+allow project_news momo_app SELECT,INSERT

@@ -2109,6 +2109,8 @@ mod tests {
             "oort_card_suggest",
             "oort_reaction_set",
             "oort_expression_names",
+            "oort_map_search",
+            "oort_map_read",
             "oort_jobs_claim",
             "oort_inbox_read",
         ] {
@@ -2211,6 +2213,8 @@ mod tests {
             "oort_action_claim_secret",
             "oort_expression_assemble",
             "oort_expression_names",
+            "oort_map_search",
+            "oort_map_read",
         ] {
             assert!(teammate_tool_refused(teammate, closed), "{closed}");
             assert!(!teammate_tool_refused(owner, closed), "{closed} (owner)");

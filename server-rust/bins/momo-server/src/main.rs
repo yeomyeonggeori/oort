@@ -408,6 +408,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = momo_db::connect(&config.db).await?;
     check_request_pool(&pool).await?;
+    let ai_consent = momo_server::config::AiConsentSettings::from_env(&pool).await?;
     let state =
         AppState::new(
             pool,
@@ -523,6 +524,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         // ADR-0236 WV-2a (#8123): projects ship off until their screens do; exact `true` opens them.
         .with_projects_enabled(momo_server::config::projects_enabled_from_env())
+        .with_project_panes_enabled(momo_server::config::project_panes_enabled_from_env())
         // ADR-0238 D4 (#8174): how often the app was used and went down ships off; only an exact
         // `MOMO_APP_RUNS=true` mounts the send and the operator's read.
         .with_app_runs_enabled(momo_server::config::app_runs_enabled_from_env())
@@ -540,6 +542,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0196 증보 2026-12-02 · ADR-0229 D3 (#7377): memory read-tools and off-server
         // delivery operator switches (both default off, read via the single shared reader).
         .with_memory_operator_switches(config.memory_operator_switches)
+        .with_messenger_map(config.messenger_map.clone())
         // ADR-0234 D1 (#6713): installation status endpoint (`GET /v1/status`, default off).
         .with_status(config.status.clone())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
@@ -596,6 +599,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             momo_server::config::shared_runner_allowed_models_from_env(),
         )
         .with_agent_model(momo_server::config::agent_model_from_env())
+        .with_agent_name_calls(momo_server::config::agent_name_calls_from_env())
         .with_dm_listen(momo_server::config::dm_listen_from_env());
     // ADR-0162 증보 17 OD-Q4 · QA2 §4 (#7505): hosted team channel quick-add ships off;
     // exact `true` (together with MOMO_HOSTED_DELIVERY_ENABLED=true) opens the surface,
@@ -603,6 +607,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
         .with_agent_invites_enabled(config.agent_invites_enabled)
+        .with_ai_consent(ai_consent)
         .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
         .with_live_activity_enabled(config.live_activity_enabled)
         .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())

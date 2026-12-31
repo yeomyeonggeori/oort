@@ -18,6 +18,7 @@ import {
   type MessengerMapTocCategory,
   type UnresolvedSourceItem,
 } from "./types";
+import { NEWS_ALIASES } from "./help/newsAliases";
 import { computeMapRevision } from "./verify";
 
 function compareAscii(a: string, b: string): number {
@@ -82,6 +83,12 @@ function entryKeywords(entry: MessengerMapEntry): string[] {
       break;
     case "agent_port_tool":
       words.push(d.toolName, d.requiredScope, ...d.roles);
+      break;
+    case "help_topic":
+      words.push(d.en.title);
+      break;
+    case "release_note":
+      words.push(d.version);
       break;
     case "app_nav":
     case "settings_nav":
@@ -319,6 +326,55 @@ export function buildMessengerMap(extracted: ExtractedRegistries): MessengerMapD
         isLink: screen.isLink,
         linkTarget: screen.linkTarget,
         legacyAliases: [...screen.legacyAliases],
+      },
+    });
+  }
+
+  // 7. Help — how people do the basics of a conversation (ADR-0230 증보 2026-12-30)
+  for (const topic of extracted.helpTopics) {
+    entries.push({
+      path: `help/${topic.id}`,
+      category: "help",
+      id: topic.id,
+      title: topic.ko.title,
+      summary: topic.ko.what,
+      status: "live",
+      available: true,
+      sources: sortSources([topic.source]),
+      details: {
+        origin: "help_topic",
+        ko: topic.ko,
+        en: topic.en,
+        aliases: [...topic.aliases],
+        evidence: [...topic.evidence],
+        related: [...topic.related],
+        requires: [...topic.requires],
+      },
+    });
+  }
+
+  // 8. News — one page per version, from the notes the apps show. The titles of its items are its summary;
+  // the server writes that line anew without the items whose switch is off.
+  for (const note of extracted.releaseNotes) {
+    entries.push({
+      path: `news/${note.version}`,
+      category: "news",
+      id: note.version,
+      title: note.title,
+      summary: note.items.map((item) => item.title).join(" · "),
+      status: "live",
+      available: true,
+      sources: sortSources([note.source]),
+      details: {
+        origin: "release_note",
+        aliases: [...NEWS_ALIASES],
+        version: note.version,
+        releasedOn: note.releasedOn,
+        items: note.items.map((item) => ({
+          ...item,
+          surfaces: [...item.surfaces],
+          requires: [...item.requires],
+        })),
       },
     });
   }

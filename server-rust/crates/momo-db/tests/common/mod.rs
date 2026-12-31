@@ -23,12 +23,20 @@ use momo_db::PgPool;
 /// adding one forces a decision in review. Baseline 2026-10-24: 12.
 pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     (
+        "public.ai_consent_installation",
+        "ADR-0251 6절에 따라 설치에서 처음 켠 시각만 남겨요. 로그인 역할은 함수로만 확인해요.",
+    ),
+    (
         "public.app_run_batch",
         "batch ids already counted and the UTC day they came (ADR-0238 D6, #8174), no sender, device or workspace; RLS is off and no role that logs in holds a privilege, momo_app only calls three definer functions (app-runs-lockdown)",
     ),
     (
         "public.app_run_daily",
         "installation-wide counts of a day per (surface, version, build) (ADR-0238 D6, #8174), no sender, device or workspace; RLS is off and no role that logs in holds a privilege, momo_app only calls three definer functions (app-runs-lockdown)",
+    ),
+    (
+        "public.cometto_operation",
+        "installation-wide switch and version only (ADR-0249 D1, #8097), function access only, no tenant data or history",
     ),
     (
         "public.github_app",
@@ -212,6 +220,12 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
 /// one is a tenant-boundary decision. Baseline 2026-10-24; the ten `mem_*` ones are
 /// `momo_app`-only since migration 147 (#4381).
 pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
+    // ADR-0251 3·4·6절에서 설치 시작과 단계, 설치 키의 출처, 허락 여부와 모두 답한 사람 수를 확인해요.
+    "public.ai_consent_start(boolean)",
+    "public.ai_consent_phase(uuid)",
+    "momo_vault_private.ai_consent_origins()",
+    "public.ai_consent_allows(uuid, uuid, text, integer)",
+    "public.ai_consent_answered(uuid, text[], integer[])",
     // #8174 (ADR-0238 D6): installation-wide app run counts: add a batch, purge the old, sum one finished week.
     "momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer)",
     "momo_app_runs_private.purge_app_runs()",
@@ -220,6 +234,9 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     // into a new group. Yes or no, never who.
     "momo_block_private.blocked_with_any(uuid, uuid, uuid[])",
     "momo_block_private.dm_blocked(uuid, uuid)",
+    // ADR-0249 D1 (#8097): read the installation switch and register in the bound workspace.
+    "momo_cometto_private.operation()",
+    "momo_cometto_private.register(uuid, uuid, uuid, bytea, bigint, text, text, text, text, text, text)",
     // #7462 (ADR-0229 증보 2026-12-15 D-3): workspace owner/admin single-column model_id lookup for team default AI.
     "momo_default_ai_private.workspace_admin_team_agent_model_id()",
     "momo_join_private.device_link_workspace_id(text)",
@@ -245,6 +262,8 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "momo_vault_private.workspace_visible_server_team_keys()",
     // #8071 (ADR-0222 증보 2026-12-22 K7): the runs whose work item the api still has to follow, as ids.
     "momo_work_follow_private.due_work_item_runs(integer)",
+    // #8120 (ADR-0196 #8097): tenant-bound yes/no only, owned by the NOBYPASSRLS registration role.
+    "public.agent_memory_is_dedicated(uuid, uuid)",
     "public.mem_accept_proposal(uuid)",
     // #7382 (ADR-0196 증보 불변식 1 · 3 · 4 · ADR-0162 증보 13 PX5 ②): Agent Port memory entry gate ① (verdict only).
     "public.mem_agent_port_gate(bigint, uuid, uuid, boolean, boolean)",

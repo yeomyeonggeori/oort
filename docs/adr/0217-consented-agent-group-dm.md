@@ -1,6 +1,7 @@
 # ADR-0217: 사람 DM에 전원 동의로 에이전트 들이기
 
 - Status: **Accepted**
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 자동으로 답할지 판단할 때와 답할 때 회사마다 허락을 봐요. 허락 카드에는 모르는 주소의 호스트를 보여요.
 - 증보 포인터 · [ADR-0113 증보 6](0113-connector-credential-plugin-boundary.md#my-plugins) (**Proposed**, #8093) — 2026-12-28 증보의 이름·인용·이어 쓰기와 증보 3·4의 듣기·전용 부름 중 앱을 쓸 수 있는 경우를 따로 정해요.
 - Date: 2026-10-30
 - Issue: [#4792](https://github.com/yeomyeonggeori/oort/issues/4792)

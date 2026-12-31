@@ -518,6 +518,14 @@ An env made before step 2 has no that line. For such a file,
 does not regenerate any secret (doing so would desync from an already
 migrated DB). After the append, restart api with `oort up -d`.
 
+### Optional calls by name
+
+Set `AGENT_NAME_CALLS_ENABLED=true` in your environment file and run `oort up -d api` to enable calls
+by name in channels and DMs with at least three people. This is off by default. Try “Cometto, please summarize”
+with an agent already in the room. The same permissions, approvals and spending limits apply as for a tag.
+Use a tag to resolve an ambiguous name. Automatic listening can stay off. Remove the setting and run the same
+command to disable new calls by name. DMs with at most two people keep their existing behavior.
+
 ## 6. External tools (Claude Code · CI)
 
 Do not put a human login token into Claude Code or CI. That token dies in
@@ -1087,6 +1095,15 @@ result, and the item's state follows its runs.
 - `oort doctor` checks two things: `env.bool.work_item_from_run` (a value that is
   not exactly `true` stays off) and `stack.work_item_follow` (how many runs the
   `api` gave up on after five tries; they block nothing else).
+
+## Running tools in projects (ADR-0250)
+
+`PROJECT_PANES_ENABLED` defaults to `false`. All inventory, stop and host routes return 404 while disabled.
+Apply migrations through 354 and reapply the runtime role file. Update all API replicas and workd. Check that `MOMO_PROJECTS_ENABLED=true` and keep the same `MOMO_INSTANCE_ID` for device signatures.
+Set `PROJECT_PANES_ENABLED=true` on all API replicas only after testing actual process exit on the desktop and confirming the same run on both screens.
+Before enabling, verify that the app sends periodic live reports and withdraws the old registration before moving, hiding or sharing a terminal. Withdrawal clears the name, alias and activity and cancels pending stops. It leaves the process running.
+Use the server's remaining time (`expiresInMs`) for stops. After expiry, a live report clears the pending stop. Only confirmed exit ends a run.
+Offline commands are never queued. To disable, stop registration and polling in the app, wait 30 seconds and switch the feature off. Keep a server version that enforces personal project ownership.
 
 ## Stop · wipe
 

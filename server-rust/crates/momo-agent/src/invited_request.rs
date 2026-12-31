@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::entangled::DM_COALESCED_ACTION;
+use crate::entangled::{DM_COALESCED_ACTION, THREAD_WAKE_COALESCED_ACTION};
 
 /// Is the request behind `run_id` the inviter's own, made by hand in the app just now?
 ///
@@ -444,6 +444,8 @@ pub async fn cards_with_a_call_of_author_in_tx(
 /// A call that waited, with its message as it stands now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitedCall {
+    /// An explicit name call folded into a waiting run, identified by its audit row.
+    pub by_name: bool,
     pub call: WaitingCall,
     pub author_member_id: Uuid,
     pub seq: i64,
@@ -491,6 +493,7 @@ pub async fn take_waited_calls_in_tx(
         .into_iter()
         .filter_map(|(call, author_member_id, seq, root_id, body)| {
             Some(WaitedCall {
+                by_name: false,
                 call: WaitingCall::read(&call)?,
                 author_member_id,
                 seq,
@@ -540,11 +543,15 @@ pub async fn joined_to_waiting_run_in_tx(
     agent_member_id: Uuid,
     run_id: Uuid,
 ) -> Result<Vec<WaitedCall>, DbError> {
-    let rows: Vec<(Uuid, Uuid, i64, Option<Uuid>, String, bool)> = sqlx::query_as(
+    // No matching audit row means a plain reply. A matching row distinguishes
+    // explicit name calls from a small DM's implicit follow-up.
+    type JoinedLine = (Uuid, Uuid, i64, Option<Uuid>, String, Option<bool>);
+    let rows: Vec<JoinedLine> = sqlx::query_as(
         "SELECT m.id, m.author_member_id, m.seq, m.root_id, m.body, \
-                EXISTS (SELECT 1 FROM audit_log said \
-                         WHERE said.workspace_id = m.workspace_id AND said.target_type = 'message' \
-                           AND said.target_id = m.id AND said.run_id = $3 AND said.action = $4) \
+                (SELECT bool_or(COALESCE(said.detail->>'addressing' = 'mention', false)) FROM audit_log said \
+                  WHERE said.workspace_id = m.workspace_id AND said.target_type = 'message' \
+                    AND said.target_id = m.id AND said.run_id = $3 \
+                    AND (said.action = $4 OR (said.action = $5 AND said.detail->>'addressing' = 'mention'))) \
            FROM outbox o \
           CROSS JOIN LATERAL jsonb_array_elements_text(o.payload->'folded_message_ids') AS f(id) \
            JOIN message m ON m.workspace_id = o.workspace_id AND m.id = f.id::uuid \
@@ -563,15 +570,17 @@ pub async fn joined_to_waiting_run_in_tx(
     .bind(agent_member_id)
     .bind(run_id)
     .bind(DM_COALESCED_ACTION)
+    .bind(THREAD_WAKE_COALESCED_ACTION)
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows
         .into_iter()
         .map(
-            |(message_id, author_member_id, seq, root_id, body, calls)| WaitedCall {
+            |(message_id, author_member_id, seq, root_id, body, by_name)| WaitedCall {
+                by_name: by_name == Some(true),
                 call: WaitingCall {
                     message_id,
-                    calls,
+                    calls: by_name.is_some(),
                     from_app: true,
                     routing: None,
                 },

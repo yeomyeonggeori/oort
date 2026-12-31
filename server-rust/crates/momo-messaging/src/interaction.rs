@@ -45,7 +45,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
-use momo_outbox::{emit_outbox, emit_stream_closed_push_candidate, OutboxKind};
+use momo_outbox::{emit_outbox, emit_outbox_batch, emit_stream_closed_push_candidate, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
@@ -503,37 +503,48 @@ pub fn build_message_edited_payload_with_refs(
 /// (ADR-0226 addendum 2026-12-05, #6366).
 ///
 /// Every code path that publishes `message.edited` (`edit_message_in_tx`,
-/// `emit_message_edited_in_tx`, `stream_message_body_in_tx`) routes through here.
+/// `emit_message_edited_in_tx`, its batch form and `stream_message_body_in_tx`) routes through here.
 /// `message_ref` is queried only under [`EditedFrameRefs::IncludeIfEnabled(true)`];
 /// in every other arm no `message_ref` SQL runs at all, keeping BYPASSRLS roles
 /// without `message_ref` SELECT privileges free of permission errors.
 async fn publish_message_edited_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    projection: &InteractionMessage,
+    projections: &[InteractionMessage],
     refs_policy: EditedFrameRefs,
 ) -> Result<(), DbError> {
     let refs = match refs_policy {
         EditedFrameRefs::IncludeIfEnabled(true) => {
-            list_message_ref_stubs_in_tx(conn, workspace_id, &[projection.message.id])
-                .await?
-                .remove(&projection.message.id)
-                .unwrap_or_default()
+            let ids: Vec<_> = projections.iter().map(|p| p.message.id).collect();
+            list_message_ref_stubs_in_tx(conn, workspace_id, &ids).await?
         }
         EditedFrameRefs::IncludeIfEnabled(false)
         | EditedFrameRefs::OmitForNonAppRole
-        | EditedFrameRefs::OmitWithoutFeatureSwitch => Vec::new(),
+        | EditedFrameRefs::OmitWithoutFeatureSwitch => Default::default(),
     };
-    let payload = build_message_edited_payload_with_refs(workspace_id, projection, &refs);
-    emit_outbox(
-        &mut *conn,
-        workspace_id,
-        OutboxKind::Broadcast,
-        "publish",
-        &payload,
-        Some(projection.message.channel_id),
-    )
-    .await?;
+    let frame = |projection: &InteractionMessage| {
+        let stubs = refs
+            .get(&projection.message.id)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let payload = build_message_edited_payload_with_refs(workspace_id, projection, stubs);
+        (payload, Some(projection.message.channel_id))
+    };
+    if let [projection] = projections {
+        let (payload, channel) = frame(projection);
+        emit_outbox(
+            conn,
+            workspace_id,
+            OutboxKind::Broadcast,
+            "publish",
+            &payload,
+            channel,
+        )
+        .await?;
+    } else {
+        let rows: Vec<_> = projections.iter().map(frame).collect();
+        emit_outbox_batch(conn, workspace_id, OutboxKind::Broadcast, "publish", &rows).await?;
+    }
     Ok(())
 }
 
@@ -782,7 +793,13 @@ pub async fn edit_message_in_tx(
     };
     let projection = decode_interaction(&row)?;
 
-    publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
+    publish_message_edited_in_tx(
+        &mut *conn,
+        workspace_id,
+        std::slice::from_ref(&projection),
+        refs_policy,
+    )
+    .await?;
     crate::memory::notify_memory_digest_regen_in_tx(
         &mut *conn,
         workspace_id,
@@ -1089,6 +1106,30 @@ async fn reread_interaction_in_tx(
     }
 }
 
+/// Re-emit distinct, ordered server message IDs in bounded batches. Like
+/// `emit_message_edited_in_tx`, skip messages that have since been deleted.
+pub async fn emit_message_edited_batch_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_ids: &[Uuid],
+    refs_policy: EditedFrameRefs,
+) -> Result<(), DbError> {
+    let sql = format!(
+        "SELECT {INTERACTION_COLS} FROM message \
+                       WHERE workspace_id = $1 AND id = ANY($2) AND deleted_at IS NULL ORDER BY id"
+    );
+    for ids in message_ids.chunks(256) {
+        let projections = sqlx::query(&sql)
+            .bind(workspace_id)
+            .bind(ids)
+            .try_map(|row| decode_interaction(&row))
+            .fetch_all(&mut *conn)
+            .await?;
+        publish_message_edited_in_tx(conn, workspace_id, &projections, refs_policy).await?;
+    }
+    Ok(())
+}
+
 /// Announce a message the **server itself** rewrote, on the frame every client
 /// already applies in place.
 ///
@@ -1130,7 +1171,13 @@ pub async fn emit_message_edited_in_tx(
     if projection.message.deleted_at.is_some() {
         return Ok(false);
     }
-    publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
+    publish_message_edited_in_tx(
+        &mut *conn,
+        workspace_id,
+        std::slice::from_ref(&projection),
+        refs_policy,
+    )
+    .await?;
     Ok(true)
 }
 
@@ -1331,7 +1378,13 @@ pub async fn stream_message_body_in_tx(
     };
     let projection = decode_interaction(&row)?;
 
-    publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
+    publish_message_edited_in_tx(
+        &mut *conn,
+        workspace_id,
+        std::slice::from_ref(&projection),
+        refs_policy,
+    )
+    .await?;
     // ADR-0204 증보 1 D8-a (#3987): the close is when a streamed answer BECOMES the
     // answer, and it is an UPDATE — the 011 trigger judged the message once, at its
     // opening slice, and will not judge it again. So the write that ends the stream

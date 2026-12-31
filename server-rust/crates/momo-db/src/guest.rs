@@ -33,3 +33,13 @@ pub async fn is_guest_in_tx(
     // Nobody this workspace knows is held back too.
     Ok(guest.unwrap_or(true))
 }
+
+/// Combine **known** inclusive starts (ADR-0249 §3). A NULL on a confirmed seat means
+/// full history (migration 180). A missing required seat must be refused before this step.
+pub fn latest_history_start(
+    requester: Option<i64>,
+    agent: Option<i64>,
+    guests: Option<i64>,
+) -> Option<i64> {
+    [requester, agent, guests].into_iter().flatten().max()
+}

@@ -295,6 +295,7 @@ pub async fn summarized_through_seq_in_tx(
 /// The receipt of one agent run (`mem_serving`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemServing {
+    pub grant_reason: Option<String>,
     pub run_id: Uuid,
     pub channel_id: Uuid,
     /// Digest ids the run was served, as recorded (some may no longer be
@@ -316,7 +317,7 @@ pub async fn get_serving_in_tx(
     run_id: Uuid,
 ) -> Result<Option<MemServing>, DbError> {
     let row = sqlx::query(
-        "SELECT s.run_id, s.channel_id, s.digest_ids, s.item_ids, s.budget_chars, s.used_chars, \
+        "SELECT s.grant_reason, s.run_id, s.channel_id, s.digest_ids, s.item_ids, s.budget_chars, s.used_chars, \
                 s.created_at, \
                 CASE WHEN tm.author_member_id IS NOT NULL \
                       AND tm.author_member_id = \
@@ -342,6 +343,7 @@ pub async fn get_serving_in_tx(
     });
     row.map(|row| {
         Ok(MemServing {
+            grant_reason: row.try_get("grant_reason")?,
             run_id: row.try_get("run_id")?,
             channel_id: row.try_get("channel_id")?,
             digest_ids: row.try_get("digest_ids")?,

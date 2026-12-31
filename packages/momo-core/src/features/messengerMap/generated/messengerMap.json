@@ -1,11 +1,13 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "a4aa63f1c7b2b492439086f63a29ae43de437b39157c67e20d5ac7c5a8d13415",
+  "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
   "categories": [
     "commands",
     "settings",
-    "screens"
+    "screens",
+    "help",
+    "news"
   ],
   "registries": [
     {
@@ -37,6 +39,26 @@
       "symbol": "STATIC_COMMANDS"
     },
     {
+      "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+      "symbol": "HELP_TOPICS"
+    },
+    {
+      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_52.ts",
+      "symbol": "RELEASE_NOTE_0_1_52"
+    },
+    {
+      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_53.ts",
+      "symbol": "RELEASE_NOTE_0_1_53"
+    },
+    {
+      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_55.ts",
+      "symbol": "RELEASE_NOTE_0_1_55"
+    },
+    {
+      "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_56.ts",
+      "symbol": "RELEASE_NOTE_0_1_56"
+    },
+    {
       "file": "packages/momo-core/src/features/settings/notificationPrefs.ts",
       "symbol": "PHONE_DELAY_OPTIONS"
     },
@@ -62,7 +84,7 @@
     }
   ],
   "toc": {
-    "revision": "a4aa63f1c7b2b492439086f63a29ae43de437b39157c67e20d5ac7c5a8d13415",
+    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
     "categories": [
       {
         "category": "commands",
@@ -78,11 +100,21 @@
         "category": "screens",
         "entryPoint": "screens",
         "count": 37
+      },
+      {
+        "category": "help",
+        "entryPoint": "help",
+        "count": 25
+      },
+      {
+        "category": "news",
+        "entryPoint": "news",
+        "count": 4
       }
     ]
   },
   "index": {
-    "revision": "a4aa63f1c7b2b492439086f63a29ae43de437b39157c67e20d5ac7c5a8d13415",
+    "revision": "4fa42a2a592516d57101342b492248c81cefbd4d24586a94ec86fb177184b46b",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1105,6 +1137,408 @@
           "요청",
           "작업",
           "작업 요청 열기"
+        ]
+      },
+      {
+        "path": "help/answer-follow-up",
+        "category": "help",
+        "title": "태그 없이 이어서 답하기",
+        "summary": "두 사람과 에이전트가 있는 DM에서는 한 번 부른 뒤 몇 분 동안 태그 없이 이어 써도 답해요. 끄면 부를 때만 답해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Follow-up answers without a tag",
+          "answer-follow-up",
+          "help",
+          "태그 없이 이어서 답하기"
+        ]
+      },
+      {
+        "path": "help/answer-untagged",
+        "category": "help",
+        "title": "부르지 않아도 답하기",
+        "summary": "두 사람이 하는 DM에서 에이전트 하나가 부르지 않은 글도 읽고, 답할 말이 있을 때만 답해요. 글은 그 에이전트의 AI 회사로 가고, 둘 가운데 누구나 끌 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Answer without being called",
+          "answer-untagged",
+          "help",
+          "부르지 않아도 답하기"
+        ]
+      },
+      {
+        "path": "help/bring-assistant",
+        "category": "help",
+        "title": "쓰던 비서 데려오기",
+        "summary": "뮤즈나 ChatGPT의 닷츠처럼 이미 쓰던 비서를 대화의 멤버로 들여요. 「팀 모두」와 「나만」 가운데 부를 사람을 골라요. 관리자가 할 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Bring the assistant you already use",
+          "bring-assistant",
+          "help",
+          "쓰던 비서 데려오기"
+        ]
+      },
+      {
+        "path": "help/call-agent",
+        "category": "help",
+        "title": "코메토나 에이전트 부르기",
+        "summary": "에이전트는 멤버처럼 부르는 AI예요. @이름과 할 일을 쓰면 그 자리에서 답해요. 1:1에서는 태그 없이 써도 답해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Call Cometto or another agent",
+          "call-agent",
+          "help",
+          "코메토나 에이전트 부르기"
+        ]
+      },
+      {
+        "path": "help/edit",
+        "category": "help",
+        "title": "보낸 글 고치고 지우기",
+        "summary": "내가 쓴 글만 고치고 지울 수 있어요. 에이전트를 부른 글을 지우면 그 일도 멈춰요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Edit or delete a message",
+          "edit",
+          "help",
+          "보낸 글 고치고 지우기"
+        ]
+      },
+      {
+        "path": "help/emoticon",
+        "category": "help",
+        "title": "이모티콘 쓰고 만들기",
+        "summary": "글에 이모티콘을 넣거나 팀만의 그림을 등록해 써요. 에이전트에게 만들어 달라고 부탁하면 결과가 승인 카드로 와요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Use and make emoticons",
+          "emoticon",
+          "help",
+          "이모티콘 쓰고 만들기"
+        ]
+      },
+      {
+        "path": "help/invite-people",
+        "category": "help",
+        "title": "팀원 초대하기",
+        "summary": "링크와 QR이 함께 나와요. 역할과 쓸 수 있는 횟수, 기한을 정해요. 소유자와 관리자가 만들어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Invite people",
+          "help",
+          "invite-people",
+          "팀원 초대하기"
+        ]
+      },
+      {
+        "path": "help/look",
+        "category": "help",
+        "title": "화면 꾸미기",
+        "summary": "색 모드(밝게 · 어둡게), 테마, 강조색, 배경화면, 글꼴, 사이드바 색을 내 기기에서만 바꿔요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Change how it looks",
+          "help",
+          "look",
+          "화면 꾸미기"
+        ]
+      },
+      {
+        "path": "help/mention",
+        "category": "help",
+        "title": "사람 태그하기",
+        "summary": "@와 이름을 쓰면 그 사람에게 알림이 가고 인박스에 모여요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Mention someone",
+          "help",
+          "mention",
+          "사람 태그하기"
+        ]
+      },
+      {
+        "path": "help/notifications",
+        "category": "help",
+        "title": "알림 끄기 · 방해 금지",
+        "summary": "한동안 모두 멈추거나 채널 하나만 조용히 해요. 정한 시각이 되면 다시 와요. 요일마다 되풀이하는 시간표는 없어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Mute and Do Not Disturb",
+          "help",
+          "notifications",
+          "알림 끄기 · 방해 금지"
+        ]
+      },
+      {
+        "path": "help/pin",
+        "category": "help",
+        "title": "글과 대화 고정하기",
+        "summary": "글을 고정하면 그 대화의 고정 목록에 모여 모두가 봐요. 폰 홈에서는 대화도 목록 위쪽에 고정할 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Pin a message or a conversation",
+          "help",
+          "pin",
+          "글과 대화 고정하기"
+        ]
+      },
+      {
+        "path": "help/profile",
+        "category": "help",
+        "title": "내 이름과 사진 바꾸기",
+        "summary": "이 워크스페이스에서 보이는 내 이름과 사진을 바꿔요. 코메토에게 부탁하면 승인 카드로 바꿔 줘요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Change your name and photo",
+          "help",
+          "profile",
+          "내 이름과 사진 바꾸기"
+        ]
+      },
+      {
+        "path": "help/project",
+        "category": "help",
+        "title": "프로젝트로 묶기",
+        "summary": "여러 업무를 목표와 날짜가 있는 한 묶음으로 보고, 단계마다 사람이 할지 에이전트가 할지 정해요. 맥 앱에서는 코드 저장소도 붙여요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Group work into a project",
+          "help",
+          "project",
+          "프로젝트로 묶기"
+        ]
+      },
+      {
+        "path": "help/reaction",
+        "category": "help",
+        "title": "반응 남기기",
+        "summary": "글에 작은 그림 하나로 답해요. 다시 누르면 취소돼요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "React to a message",
+          "help",
+          "reaction",
+          "반응 남기기"
+        ]
+      },
+      {
+        "path": "help/remind",
+        "category": "help",
+        "title": "글을 나중에 다시 알림",
+        "summary": "글 하나를 잡아 두면 정한 때에 다시 알려 줘요. 나만 봐요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Remind me about a message",
+          "help",
+          "remind",
+          "글을 나중에 다시 알림"
+        ]
+      },
+      {
+        "path": "help/reply",
+        "category": "help",
+        "title": "답글과 스레드",
+        "summary": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요. DM에서 코메토에게 “답글로 달아 줘”라고 하면 이번 답만 스레드에 달아요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Replies and threads",
+          "help",
+          "reply",
+          "답글과 스레드"
+        ]
+      },
+      {
+        "path": "help/report",
+        "category": "help",
+        "title": "글이나 사람 신고하기",
+        "summary": "불편한 글이나 사람을 관리자에게 알려요. 보내기 전에 누가 무엇을 보는지 보여 주고, 신고한 글은 내 화면에서 흐려져요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Report a message or a person",
+          "help",
+          "report",
+          "글이나 사람 신고하기"
+        ]
+      },
+      {
+        "path": "help/schedule",
+        "category": "help",
+        "title": "예약해서 보내기",
+        "summary": "정한 시각에 글이 저절로 나가요. 50개까지 걸 수 있고, 나가기 전에는 고치거나 지울 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Send later",
+          "help",
+          "schedule",
+          "예약해서 보내기"
+        ]
+      },
+      {
+        "path": "help/search",
+        "category": "help",
+        "title": "사람 · 채널 · 지난 글 찾기",
+        "summary": "이름과 글 속 낱말로 찾아요. 내가 들어가 있는 대화의 글만 나와요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Find people, channels and past messages",
+          "help",
+          "search",
+          "사람 · 채널 · 지난 글 찾기"
+        ]
+      },
+      {
+        "path": "help/seat-agent",
+        "category": "help",
+        "title": "대화에 에이전트 앉히기",
+        "summary": "사람과의 DM에도 에이전트가 함께 앉아요. 상대가 허락하면 들어오고, 그 뒤의 글만 봐요. 누구든 다시 내보낼 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Add an agent to a conversation",
+          "help",
+          "seat-agent",
+          "대화에 에이전트 앉히기"
+        ]
+      },
+      {
+        "path": "help/status",
+        "category": "help",
+        "title": "내 상태 알리기",
+        "summary": "이모지와 짧은 글로 지금 하는 일(회의 중, 휴가, 재택)을 이름 옆에 띄워요. 사라질 때를 정할 수 있어요. 대신 답하지는 않아요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Set your status",
+          "help",
+          "status",
+          "내 상태 알리기"
+        ]
+      },
+      {
+        "path": "help/switch-workspace",
+        "category": "help",
+        "title": "워크스페이스 오가기",
+        "summary": "로그아웃하지 않고 같은 서버의 여러 워크스페이스를 오가요. 초대로 참여하거나 로그인해서 더해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Switch workspaces",
+          "help",
+          "switch-workspace",
+          "워크스페이스 오가기"
+        ]
+      },
+      {
+        "path": "help/text-size",
+        "category": "help",
+        "title": "글자 크기 바꾸기",
+        "summary": "대화와 화면의 글자를 크게 하거나 작게 해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Change the text size",
+          "help",
+          "text-size",
+          "글자 크기 바꾸기"
+        ]
+      },
+      {
+        "path": "help/voice-ask",
+        "category": "help",
+        "title": "말로 시키기",
+        "summary": "폰에서 말하면 기기 안에서 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Ask by voice",
+          "help",
+          "voice-ask",
+          "말로 시키기"
+        ]
+      },
+      {
+        "path": "help/work",
+        "category": "help",
+        "title": "업무 만들고 맡기기",
+        "summary": "할 일을 하나씩 만들어 사람이나 에이전트에게 맡기고, 어디까지 됐는지 봐요. 나에게 온 것은 인박스에도 서요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "Create and hand over work",
+          "help",
+          "work",
+          "업무 만들고 맡기기"
+        ]
+      },
+      {
+        "path": "news/0.1.52",
+        "category": "news",
+        "title": "업데이트 소식 0.1.52",
+        "summary": "업무를 맡기고, 확인하고, 넘겨요 · 나에게 온 업무가 인박스 맨 위에 서요 · 폰의 첫 화면이 사람과 채널 두 칸이 됐어요 · 쓰던 에이전트를 글 하나로 데려와요 · 대화 화면의 위아래가 유리처럼 비쳐요 · 폰에서 찾은 글만 모아 봐요 · 맥 앱의 아이콘을 골라요 · 글이 적은 대화에서 새 글이 바로 보여요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "0.1.52",
+          "news",
+          "업데이트 소식 0.1.52"
+        ]
+      },
+      {
+        "path": "news/0.1.53",
+        "category": "news",
+        "title": "업데이트 소식 0.1.53",
+        "summary": "터미널이 대화 옆에 나란히 서요 · 폰에서 시키면 에이전트가 홈 위에 앉아요 · 초대에 QR이 함께 서요 · 불편한 글을 신고할 수 있어요 · 기다릴 때 앞에 몇 건인지 보여요 · 부른 글을 지우면 에이전트의 일도 멈춰요 · 관리자 초대는 소유자만 만들고 한 명만 들어와요 · 맥 앱이 창 크기와 자리를 기억해요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "0.1.53",
+          "news",
+          "업데이트 소식 0.1.53"
+        ]
+      },
+      {
+        "path": "news/0.1.55",
+        "category": "news",
+        "title": "업데이트 소식 0.1.55",
+        "summary": "폰에서 여러 워크스페이스를 오가요 · 폰의 대화 목록이 한눈에 들어와요 · 함께 있는 대화에서 코메토가 이어서 답해요 · 대화 위에 함께 있는 에이전트가 보여요 · 쓰던 비서를 대화로 바로 데려와요 · 코메토에게 말로 시켜 보세요 · 에이전트를 들이자는 요청이 하루 동안 기다려요 · 맥 앱의 업데이트가 창 하나로 끝나요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "0.1.55",
+          "news",
+          "업데이트 소식 0.1.55"
+        ]
+      },
+      {
+        "path": "news/0.1.56",
+        "category": "news",
+        "title": "업데이트 소식 0.1.56",
+        "summary": "비서가 지금 무엇을 하는지 보여요 · 여럿이 함께 대화해요 · 에이전트의 물음에 그 자리에서 답해요 · 팀 기억을 한 장에서 켜고 꺼요 · 끝난 업무가 채널에 결과로 올라와요 · 안 읽은 글을 한눈에 봐요 · 처음 켤 때 옆 터미널에서 코딩 도구를 이어요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "0.1.56",
+          "news",
+          "업데이트 소식 0.1.56"
         ]
       },
       {
@@ -3956,6 +4390,1896 @@
         "surfaceProvided": null,
         "slashOnPhone": null,
         "paletteHidden": true
+      }
+    },
+    {
+      "path": "help/answer-follow-up",
+      "category": "help",
+      "id": "answer-follow-up",
+      "title": "태그 없이 이어서 답하기",
+      "summary": "두 사람과 에이전트가 있는 DM에서는 한 번 부른 뒤 몇 분 동안 태그 없이 이어 써도 답해요. 끄면 부를 때만 답해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:answer-follow-up"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "태그 없이 이어서 답하기",
+          "what": "두 사람과 에이전트가 있는 DM에서는 한 번 부른 뒤 몇 분 동안 태그 없이 이어 써도 답해요. 끄면 부를 때만 답해요.",
+          "desktop": "대화 위의 에이전트 얼굴을 누르고 판 아래쪽에서 정해요(「태그 없이도 답하기」).",
+          "phone": "대화 위의 에이전트 얼굴을 누르고 판 아래쪽에서 정해요(「태그 없이도 답하기」)."
+        },
+        "en": {
+          "title": "Follow-up answers without a tag",
+          "what": "In a DM of two people and an agent, it keeps answering for a few minutes after you call it once. Turn it off and it answers only when called.",
+          "desktop": "Press the agent's face at the top of the conversation and set it at the bottom of the panel (“Answer without a tag”).",
+          "phone": "Tap the agent's face at the top of the conversation and set it at the bottom of the panel (“Answer without a tag”)."
+        },
+        "aliases": [
+          "태그 없이",
+          "태그 안",
+          "@ 없이",
+          "@ 안",
+          "멘션 없이",
+          "멘션 안",
+          "이름 안 붙",
+          "이름 없이",
+          "안 불러도",
+          "이어서 답",
+          "without tag",
+          "without tagging",
+          "without mention"
+        ],
+        "evidence": [
+          "server-rust/bins/momo-server/src/routes/dm_agent_answers.rs",
+          "clients/web/src/features/chat/DmAgentsPanel.tsx",
+          "clients/mobile/src/features/conversation/DmAgentsPanel.tsx"
+        ],
+        "related": [],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/answer-untagged",
+      "category": "help",
+      "id": "answer-untagged",
+      "title": "부르지 않아도 답하기",
+      "summary": "두 사람이 하는 DM에서 에이전트 하나가 부르지 않은 글도 읽고, 답할 말이 있을 때만 답해요. 글은 그 에이전트의 AI 회사로 가고, 둘 가운데 누구나 끌 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:answer-untagged"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "부르지 않아도 답하기",
+          "what": "두 사람이 하는 DM에서 에이전트 하나가 부르지 않은 글도 읽고, 답할 말이 있을 때만 답해요. 글은 그 에이전트의 AI 회사로 가고, 둘 가운데 누구나 끌 수 있어요.",
+          "desktop": "대화 위의 에이전트 얼굴을 누르고 「부르지 않아도 답하기」에서 골라요.",
+          "phone": "대화 위의 에이전트 얼굴을 누르고 「부르지 않아도 답하기」에서 골라요."
+        },
+        "en": {
+          "title": "Answer without being called",
+          "what": "In a DM of two people, one agent also reads messages that did not call it and answers only when it has something to say. The text goes to that agent's AI company, and either person can turn it off.",
+          "desktop": "Press the agent's face at the top of the conversation and pick one under “Reply without a tag”.",
+          "phone": "Tap the agent's face at the top of the conversation and pick one under “Reply without a tag”."
+        },
+        "aliases": [
+          "부르지 않아도",
+          "안 불러도",
+          "알아서 답",
+          "알아서 대답",
+          "알아서 말",
+          "스스로 답",
+          "먼저 답",
+          "먼저 말",
+          "에이전트 끼어",
+          "코메토 끼어",
+          "태그 안",
+          "태그 없이",
+          "에이전트 말 거는",
+          "코메토 말 거는",
+          "without being called",
+          "answer own",
+          "answer itself",
+          "without tag"
+        ],
+        "evidence": [
+          "server-rust/bins/momo-server/src/routes/dm_speaker.rs",
+          "clients/web/src/features/chat/DmAgentsPanel.tsx",
+          "clients/mobile/src/features/conversation/DmAgentsPanel.tsx"
+        ],
+        "related": [],
+        "requires": [
+          "dmListen"
+        ]
+      }
+    },
+    {
+      "path": "help/bring-assistant",
+      "category": "help",
+      "id": "bring-assistant",
+      "title": "쓰던 비서 데려오기",
+      "summary": "뮤즈나 ChatGPT의 닷츠처럼 이미 쓰던 비서를 대화의 멤버로 들여요. 「팀 모두」와 「나만」 가운데 부를 사람을 골라요. 관리자가 할 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:bring-assistant"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "쓰던 비서 데려오기",
+          "what": "뮤즈나 ChatGPT의 닷츠처럼 이미 쓰던 비서를 대화의 멤버로 들여요. 「팀 모두」와 「나만」 가운데 부를 사람을 골라요. 관리자가 할 수 있어요.",
+          "desktop": "채널 오른쪽 위의 사람 수를 눌러 「멤버 추가」의 「에이전트」를 골라요.",
+          "phone": null
+        },
+        "en": {
+          "title": "Bring the assistant you already use",
+          "what": "Bring an assistant you already use, such as Muse or ChatGPT Dots, in as a member. Choose whether everyone or only you can call it. Admins can do this.",
+          "desktop": "Press the member count at the top right of a channel, then “Add” and “Agents”.",
+          "phone": null
+        },
+        "aliases": [
+          "비서",
+          "뮤즈",
+          "닷츠",
+          "챗지피티",
+          "챗GPT",
+          "chatgpt",
+          "그록봇",
+          "피클",
+          "헤르메스",
+          "쓰던 에이전트",
+          "바깥 에이전트",
+          "외부 에이전트",
+          "muse",
+          "dots",
+          "grok bot",
+          "pickle",
+          "hermes",
+          "my assistant",
+          "personal assistant",
+          "external agent"
+        ],
+        "evidence": [
+          "packages/momo-core/src/features/hostedAgents/brand.ts",
+          "clients/web/src/features/channels/AddChannelMemberDialog.tsx",
+          "server-rust/bins/momo-server/src/routes/agent_invites.rs"
+        ],
+        "related": [
+          "screens/ai/external/externalAgents",
+          "commands/action/agent.invite"
+        ],
+        "requires": [
+          "agentInvites"
+        ]
+      }
+    },
+    {
+      "path": "help/call-agent",
+      "category": "help",
+      "id": "call-agent",
+      "title": "코메토나 에이전트 부르기",
+      "summary": "에이전트는 멤버처럼 부르는 AI예요. @이름과 할 일을 쓰면 그 자리에서 답해요. 1:1에서는 태그 없이 써도 답해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:call-agent"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "코메토나 에이전트 부르기",
+          "what": "에이전트는 멤버처럼 부르는 AI예요. @이름과 할 일을 쓰면 그 자리에서 답해요. 1:1에서는 태그 없이 써도 답해요.",
+          "desktop": "채널이나 DM의 입력칸에 @를 치고 에이전트를 골라요.",
+          "phone": "대화에서 @로 부르거나, 아래쪽 가운데 코메토를 눌러 바로 시켜요."
+        },
+        "en": {
+          "title": "Call Cometto or another agent",
+          "what": "Agents are AI members. Write @name and what you need, and it answers right there. In a one-to-one chat no tag is needed.",
+          "desktop": "Type @ in a channel or DM and pick the agent.",
+          "phone": "Call it with @ in a conversation, or tap Cometto at the bottom center to ask right away."
+        },
+        "aliases": [
+          "코메토 부르",
+          "코메토 불러",
+          "코메토 어떻게",
+          "코메토 뭐",
+          "코메토한테",
+          "코메토에게",
+          "@ 코메토",
+          "에이전트 부르",
+          "에이전트 불러",
+          "에이전트한테",
+          "에이전트에게",
+          "에이전트 쓰는",
+          "에이전트 뭐",
+          "에이전트 이름",
+          "일 시키",
+          "일 시켜",
+          "AI한테",
+          "AI에게",
+          "골뱅이 없이",
+          "cometto",
+          "call agent",
+          "ask agent",
+          "use agent",
+          "ask ai"
+        ],
+        "evidence": [
+          "clients/web/src/features/chat/ComposerAutocompleteList.tsx",
+          "clients/mobile/src/features/quickAsk/QuickAskLayer.tsx",
+          "server-rust/bins/momo-server/src/routes/agent_mentions.rs"
+        ],
+        "related": [
+          "screens/ai/agents"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/edit",
+      "category": "help",
+      "id": "edit",
+      "title": "보낸 글 고치고 지우기",
+      "summary": "내가 쓴 글만 고치고 지울 수 있어요. 에이전트를 부른 글을 지우면 그 일도 멈춰요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:edit"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "보낸 글 고치고 지우기",
+          "what": "내가 쓴 글만 고치고 지울 수 있어요. 에이전트를 부른 글을 지우면 그 일도 멈춰요.",
+          "desktop": "글의 메뉴에서 「고치기」나 「지우기」를 눌러요.",
+          "phone": "글을 꾹 누르고 「고치기」를 눌러요. 지우기는 「더 보기」 안에 있어요."
+        },
+        "en": {
+          "title": "Edit or delete a message",
+          "what": "You can edit and delete your own messages. Deleting the message that called an agent also stops that work.",
+          "desktop": "Open the message menu and choose “Edit” or “Delete”.",
+          "phone": "Press and hold the message and choose “Edit”. Delete is under “More”."
+        },
+        "aliases": [
+          "글 고치",
+          "글 수정",
+          "메시지 수정",
+          "메시지 고치",
+          "글 지우",
+          "글 지웠",
+          "글 삭제",
+          "메시지 삭제",
+          "메시지 지우",
+          "잘못 보낸",
+          "잘못 썼",
+          "오타",
+          "edit message",
+          "delete message",
+          "unsend",
+          "typo"
+        ],
+        "evidence": [
+          "clients/web/src/features/timeline/messageActionModel.ts",
+          "clients/mobile/src/features/conversation/MessageActionSheet.tsx"
+        ],
+        "related": [],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/emoticon",
+      "category": "help",
+      "id": "emoticon",
+      "title": "이모티콘 쓰고 만들기",
+      "summary": "글에 이모티콘을 넣거나 팀만의 그림을 등록해 써요. 에이전트에게 만들어 달라고 부탁하면 결과가 승인 카드로 와요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:emoticon"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "이모티콘 쓰고 만들기",
+          "what": "글에 이모티콘을 넣거나 팀만의 그림을 등록해 써요. 에이전트에게 만들어 달라고 부탁하면 결과가 승인 카드로 와요.",
+          "desktop": "입력칸의 「이모티콘 넣기」를 눌러 고르고, 새 그림은 그 창의 「추가하기」로 더해요.",
+          "phone": "입력칸의 웃는 얼굴을 눌러 고르고, 새 그림은 그 창의 ＋로 더해요."
+        },
+        "en": {
+          "title": "Use and make emoticons",
+          "what": "Put emoticons in messages or add your team's own. Ask an agent to make one and the result comes back as an approval card.",
+          "desktop": "Press “Insert emoticon” by the message box. Add new ones there with “Add”.",
+          "phone": "Tap the smiley by the message box to pick one. Add new ones with ＋ in that panel."
+        },
+        "aliases": [
+          "이모티콘",
+          "이모지 넣",
+          "이모지 만들",
+          "이모지 등록",
+          "스티커",
+          "짤",
+          "움짤",
+          "emoji",
+          "emoticon",
+          "sticker",
+          "gif"
+        ],
+        "evidence": [
+          "clients/web/src/features/chat/ComposerCard.tsx",
+          "clients/web/src/features/expressions/TeamExpressionsPanel.tsx",
+          "clients/mobile/src/features/expressions/ExpressionKeyboardPanel.tsx"
+        ],
+        "related": [
+          "commands/action/expression.create",
+          "settings/customize/expressionSuggest"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/invite-people",
+      "category": "help",
+      "id": "invite-people",
+      "title": "팀원 초대하기",
+      "summary": "링크와 QR이 함께 나와요. 역할과 쓸 수 있는 횟수, 기한을 정해요. 소유자와 관리자가 만들어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:invite-people"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "팀원 초대하기",
+          "what": "링크와 QR이 함께 나와요. 역할과 쓸 수 있는 횟수, 기한을 정해요. 소유자와 관리자가 만들어요.",
+          "desktop": "설정의 「멤버와 초대」에서 「초대 링크 만들기」를 눌러요.",
+          "phone": "설정의 「멤버 초대」에서 「초대 링크 만들기」를 눌러요."
+        },
+        "en": {
+          "title": "Invite people",
+          "what": "You get a link and a QR code, with a role, a number of uses and an end date. Owners and admins can make one.",
+          "desktop": "In Settings, open “Members & invites” and press “Create invite link”.",
+          "phone": "In Settings, open “Invite members” and tap “Create invite link”."
+        },
+        "aliases": [
+          "팀원 초대",
+          "사람 초대",
+          "멤버 초대",
+          "동료 초대",
+          "초대 링크",
+          "초대 QR",
+          "초대 방법",
+          "초대하는",
+          "팀원 추가",
+          "invite people",
+          "invite link",
+          "invite teammate",
+          "invite someone",
+          "invite qr"
+        ],
+        "evidence": [
+          "clients/web/src/features/settings/inviteLabels.ts",
+          "clients/mobile/src/features/invite/InviteMemberPage.tsx"
+        ],
+        "related": [
+          "commands/action/invite.create",
+          "screens/settings/members"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/look",
+      "category": "help",
+      "id": "look",
+      "title": "화면 꾸미기",
+      "summary": "색 모드(밝게 · 어둡게), 테마, 강조색, 배경화면, 글꼴, 사이드바 색을 내 기기에서만 바꿔요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:look"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "화면 꾸미기",
+          "what": "색 모드(밝게 · 어둡게), 테마, 강조색, 배경화면, 글꼴, 사이드바 색을 내 기기에서만 바꿔요.",
+          "desktop": "설정의 「모양」을 열어요. 어둡게는 「색 모드」의 「다크」예요.",
+          "phone": "내 얼굴을 눌러 설정을 열고 테마에서 화면 모드, 테마, 강조색을 골라요. 배경화면과 글꼴은 웹과 맥에서만 바꿔요."
+        },
+        "en": {
+          "title": "Change how it looks",
+          "what": "Change light or dark, theme, accent color, wallpaper, font and sidebar color. Only this device changes.",
+          "desktop": "Open “Appearance” in Settings. For dark, choose “Dark” under “Color mode”.",
+          "phone": "Tap your face, open Settings, then the theme row for mode, theme and accent color. Wallpaper and fonts change on web and Mac only."
+        },
+        "aliases": [
+          "꾸미",
+          "꾸며",
+          "테마",
+          "다크",
+          "라이트 모드",
+          "어두운 화면",
+          "어둡게",
+          "밝은 화면",
+          "밝게",
+          "색 모드",
+          "배경 사진",
+          "배경화면",
+          "배경 바꾸",
+          "강조색",
+          "색 바꾸",
+          "색깔",
+          "말풍선",
+          "앱 아이콘",
+          "사이드바 색",
+          "화면 모양",
+          "theme",
+          "dark mode",
+          "light mode",
+          "wallpaper",
+          "accent color",
+          "customize",
+          "appearance",
+          "app icon"
+        ],
+        "evidence": [
+          "packages/momo-core/src/design/customizeMap.ts",
+          "clients/web/src/features/settings/settingsNav.ts",
+          "clients/mobile/src/features/profile/ExpressionSuggestSetting.tsx"
+        ],
+        "related": [
+          "commands/client/appearance.guide",
+          "settings/customize/scheme",
+          "settings/customize/theme",
+          "settings/customize/accent",
+          "settings/customize/wallpaper",
+          "settings/customize/sidebarColor"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/mention",
+      "category": "help",
+      "id": "mention",
+      "title": "사람 태그하기",
+      "summary": "@와 이름을 쓰면 그 사람에게 알림이 가고 인박스에 모여요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:mention"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "사람 태그하기",
+          "what": "@와 이름을 쓰면 그 사람에게 알림이 가고 인박스에 모여요.",
+          "desktop": "입력칸에 @를 치고 목록에서 이름을 골라요.",
+          "phone": "입력칸에 @를 치고 목록에서 이름을 골라요."
+        },
+        "en": {
+          "title": "Mention someone",
+          "what": "Type @ and a name to notify that person. It also lands in their inbox.",
+          "desktop": "Type @ in the message box and pick a name.",
+          "phone": "Type @ in the message box and pick a name."
+        },
+        "aliases": [
+          "태그하",
+          "@ 태그",
+          "태그 알림",
+          "멘션",
+          "사람 부르",
+          "사람 태그",
+          "@ 이름 알림",
+          "@ 붙이",
+          "골뱅이",
+          "mention",
+          "tag someone",
+          "tag a person"
+        ],
+        "evidence": [
+          "clients/web/src/features/chat/ComposerAutocompleteList.tsx",
+          "clients/mobile/src/features/conversation/Composer.tsx"
+        ],
+        "related": [
+          "screens/app/inbox"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/notifications",
+      "category": "help",
+      "id": "notifications",
+      "title": "알림 끄기 · 방해 금지",
+      "summary": "한동안 모두 멈추거나 채널 하나만 조용히 해요. 정한 시각이 되면 다시 와요. 요일마다 되풀이하는 시간표는 없어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:notifications"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "알림 끄기 · 방해 금지",
+          "what": "한동안 모두 멈추거나 채널 하나만 조용히 해요. 정한 시각이 되면 다시 와요. 요일마다 되풀이하는 시간표는 없어요.",
+          "desktop": "내 얼굴을 눌러 「방해 금지」를 켜고 기한을 정해요. 채널 하나는 채널 이름 메뉴에서, 종류별로는 설정의 「알림」에서 정해요.",
+          "phone": "내 얼굴을 눌러 설정에서 「방해 금지」와 기한을 정해요. 대화 하나는 홈에서 꾹 눌러 알림을 꺼요."
+        },
+        "en": {
+          "title": "Mute and Do Not Disturb",
+          "what": "Pause everything for a while, or mute one channel. They come back at the time you pick. There is no repeating weekly schedule.",
+          "desktop": "Press your face, turn on “Do not disturb” and pick until when. Mute one channel from its name menu, and set kinds under “Notifications” in Settings.",
+          "phone": "Tap your face, then set “Do not disturb” and until when in Settings. For one conversation, press and hold it on Home."
+        },
+        "aliases": [
+          "알림 끄",
+          "알림 꺼",
+          "알림 줄이",
+          "알림 켜",
+          "알림 설정",
+          "알림 안",
+          "알림 멈",
+          "방해 금지",
+          "조용히",
+          "무음",
+          "음소거",
+          "notification",
+          "mute",
+          "do not disturb",
+          "dnd",
+          "silence"
+        ],
+        "evidence": [
+          "packages/momo-core/src/features/presence/pauseUntil.ts",
+          "clients/web/src/features/sidebar/PresenceControl.tsx",
+          "clients/mobile/src/features/sidebar/ChannelRowMenu.tsx"
+        ],
+        "related": [
+          "screens/settings/notifications",
+          "settings/notifications/phoneDelaySecs"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/pin",
+      "category": "help",
+      "id": "pin",
+      "title": "글과 대화 고정하기",
+      "summary": "글을 고정하면 그 대화의 고정 목록에 모여 모두가 봐요. 폰 홈에서는 대화도 목록 위쪽에 고정할 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:pin"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "글과 대화 고정하기",
+          "what": "글을 고정하면 그 대화의 고정 목록에 모여 모두가 봐요. 폰 홈에서는 대화도 목록 위쪽에 고정할 수 있어요.",
+          "desktop": "글의 메뉴에서 「고정하기」를 눌러요.",
+          "phone": "글은 꾹 누르고 「더 보기」의 「고정하기」, 대화는 홈에서 꾹 누르고 「고정」이에요."
+        },
+        "en": {
+          "title": "Pin a message or a conversation",
+          "what": "A pinned message joins that conversation's pinned list for everyone. On the phone home you can also pin a conversation to the top.",
+          "desktop": "Open the message menu and choose “Pin”.",
+          "phone": "For a message: press and hold, “More”, then “Pin”. For a conversation: press and hold it on Home, then “Pin”."
+        },
+        "aliases": [
+          "고정",
+          "맨 위에 붙",
+          "위에 붙여",
+          "공지로",
+          "공지처럼",
+          "공지 등록",
+          "즐겨찾기",
+          "pin",
+          "pinned",
+          "favorite"
+        ],
+        "evidence": [
+          "packages/momo-core/src/features/timeline/pins.ts",
+          "clients/mobile/src/features/conversation/MessageActionSheet.tsx",
+          "clients/mobile/src/features/home/latest/homeParts.tsx"
+        ],
+        "related": [
+          "commands/action/message.pin",
+          "commands/action/message.unpin"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/profile",
+      "category": "help",
+      "id": "profile",
+      "title": "내 이름과 사진 바꾸기",
+      "summary": "이 워크스페이스에서 보이는 내 이름과 사진을 바꿔요. 코메토에게 부탁하면 승인 카드로 바꿔 줘요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:profile"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "내 이름과 사진 바꾸기",
+          "what": "이 워크스페이스에서 보이는 내 이름과 사진을 바꿔요. 코메토에게 부탁하면 승인 카드로 바꿔 줘요.",
+          "desktop": "설정의 「프로필」을 열어요.",
+          "phone": "내 얼굴을 눌러 사진과 이름을 바꿔요."
+        },
+        "en": {
+          "title": "Change your name and photo",
+          "what": "Change the name and photo others see in this workspace. You can also ask Cometto, which sends an approval card.",
+          "desktop": "Open “Profile” in Settings.",
+          "phone": "Tap your face to change your photo and name."
+        },
+        "aliases": [
+          "프로필",
+          "내 사진",
+          "내 이름",
+          "이름 바꾸",
+          "닉네임",
+          "profile",
+          "my photo",
+          "my name",
+          "display name",
+          "avatar"
+        ],
+        "evidence": [
+          "clients/web/src/features/settings/settingsNav.ts",
+          "server-rust/crates/momo-agent/src/actions.rs"
+        ],
+        "related": [
+          "screens/settings/profile",
+          "commands/action/member.display_name.set",
+          "commands/action/member.avatar.set"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/project",
+      "category": "help",
+      "id": "project",
+      "title": "프로젝트로 묶기",
+      "summary": "여러 업무를 목표와 날짜가 있는 한 묶음으로 보고, 단계마다 사람이 할지 에이전트가 할지 정해요. 맥 앱에서는 코드 저장소도 붙여요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:project"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "프로젝트로 묶기",
+          "what": "여러 업무를 목표와 날짜가 있는 한 묶음으로 보고, 단계마다 사람이 할지 에이전트가 할지 정해요. 맥 앱에서는 코드 저장소도 붙여요.",
+          "desktop": "「업무」에서 「새 프로젝트」를 눌러요.",
+          "phone": null
+        },
+        "en": {
+          "title": "Group work into a project",
+          "what": "See several work items as one goal with dates, and decide for each stage whether people or agents take it. The Mac app can also attach a code repository.",
+          "desktop": "In “Work”, press “New project”.",
+          "phone": null
+        },
+        "aliases": [
+          "프로젝트",
+          "저장소 붙",
+          "저장소 연결",
+          "마감일",
+          "업무 묶",
+          "목표 날짜",
+          "project",
+          "attach repository",
+          "attach repo"
+        ],
+        "evidence": [
+          "clients/web/src/features/projects/NewProject.tsx",
+          "clients/web/src/features/projects/ProjectPage.tsx"
+        ],
+        "related": [
+          "screens/app/work"
+        ],
+        "requires": [
+          "projects"
+        ]
+      }
+    },
+    {
+      "path": "help/reaction",
+      "category": "help",
+      "id": "reaction",
+      "title": "반응 남기기",
+      "summary": "글에 작은 그림 하나로 답해요. 다시 누르면 취소돼요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:reaction"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "반응 남기기",
+          "what": "글에 작은 그림 하나로 답해요. 다시 누르면 취소돼요.",
+          "desktop": "글 위에 마우스를 올리고 그림을 누르거나 「다른 반응 고르기」를 눌러요.",
+          "phone": "글을 꾹 누르고 위에 뜨는 그림을 눌러요."
+        },
+        "en": {
+          "title": "React to a message",
+          "what": "Answer a message with one small picture. Press it again to take it back.",
+          "desktop": "Hover over the message and press a picture, or “Choose another reaction”.",
+          "phone": "Press and hold the message, then tap a picture above it."
+        },
+        "aliases": [
+          "반응",
+          "좋아요",
+          "하트",
+          "공감",
+          "확인 표시",
+          "reaction",
+          "react",
+          "like a message",
+          "thumbs up"
+        ],
+        "evidence": [
+          "clients/web/src/features/timeline/messageActionModel.ts",
+          "clients/mobile/src/features/expressions/ReactionPicker.tsx"
+        ],
+        "related": [],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/remind",
+      "category": "help",
+      "id": "remind",
+      "title": "글을 나중에 다시 알림",
+      "summary": "글 하나를 잡아 두면 정한 때에 다시 알려 줘요. 나만 봐요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:remind"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "글을 나중에 다시 알림",
+          "what": "글 하나를 잡아 두면 정한 때에 다시 알려 줘요. 나만 봐요.",
+          "desktop": "글의 메뉴에서 「나중에 알림」을 눌러요. 인박스의 「나중에」에 모여요.",
+          "phone": null
+        },
+        "en": {
+          "title": "Remind me about a message",
+          "what": "Keep one message and be reminded at the time you pick. Only you see it.",
+          "desktop": "Open the message menu and choose “Remind me later”. They gather under “Later” in the inbox.",
+          "phone": null
+        },
+        "aliases": [
+          "나중에 알림",
+          "나중에 다시",
+          "다시 알려",
+          "리마인",
+          "나중에 볼",
+          "나중에 읽",
+          "remind",
+          "reminder",
+          "save for later"
+        ],
+        "evidence": [
+          "packages/momo-core/src/features/reminders/model.ts",
+          "clients/web/src/features/reminders/RemindDialog.tsx"
+        ],
+        "related": [
+          "screens/app/inbox"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/reply",
+      "category": "help",
+      "id": "reply",
+      "title": "답글과 스레드",
+      "summary": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요. DM에서 코메토에게 “답글로 달아 줘”라고 하면 이번 답만 스레드에 달아요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:reply"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "답글과 스레드",
+          "what": "글 하나에 이어서 답하는 자리예요. 답글은 그 글의 스레드에 모여요. DM에서 코메토에게 “답글로 달아 줘”라고 하면 이번 답만 스레드에 달아요.",
+          "desktop": "글 위에 마우스를 올리고 「답글 달기」를 눌러요.",
+          "phone": "글을 꾹 누르고 「답장」이나 「스레드」를 골라요."
+        },
+        "en": {
+          "title": "Replies and threads",
+          "what": "Answer one message. Replies gather in that message's thread. In a DM, ask Cometto to “reply in the thread” for just this answer.",
+          "desktop": "Hover over the message and choose “Reply”.",
+          "phone": "Press and hold the message, then choose “Reply” or “Thread”."
+        },
+        "aliases": [
+          "답글",
+          "답장 달",
+          "답장하는",
+          "스레드",
+          "댓글",
+          "메시지에만 답",
+          "글에만 답",
+          "reply",
+          "replies",
+          "thread"
+        ],
+        "evidence": [
+          "clients/web/src/features/timeline/messageActionModel.ts",
+          "clients/mobile/src/features/conversation/MessageActionSheet.tsx"
+        ],
+        "related": [
+          "settings/customize/threadLayout"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/report",
+      "category": "help",
+      "id": "report",
+      "title": "글이나 사람 신고하기",
+      "summary": "불편한 글이나 사람을 관리자에게 알려요. 보내기 전에 누가 무엇을 보는지 보여 주고, 신고한 글은 내 화면에서 흐려져요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:report"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "글이나 사람 신고하기",
+          "what": "불편한 글이나 사람을 관리자에게 알려요. 보내기 전에 누가 무엇을 보는지 보여 주고, 신고한 글은 내 화면에서 흐려져요.",
+          "desktop": "글의 메뉴나 그 사람의 프로필에서 「신고하기」를 눌러요.",
+          "phone": "글을 꾹 누르고 「더 보기」에서 「신고하기」를 눌러요."
+        },
+        "en": {
+          "title": "Report a message or a person",
+          "what": "Tell the admins about a message or a person. You see who will read it before you send, and the message is blurred for you.",
+          "desktop": "Choose “Report” in the message menu or on the person's profile.",
+          "phone": "Press and hold the message, then “More” and “Report”."
+        },
+        "aliases": [
+          "신고",
+          "욕설",
+          "불쾌한",
+          "불편한 글",
+          "불편한 사람",
+          "report message",
+          "report someone",
+          "report person",
+          "report abuse"
+        ],
+        "evidence": [
+          "clients/web/src/features/moderation/ReportCard.tsx",
+          "clients/mobile/src/features/moderation/ReportForm.tsx"
+        ],
+        "related": [
+          "screens/settings/myReports"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/schedule",
+      "category": "help",
+      "id": "schedule",
+      "title": "예약해서 보내기",
+      "summary": "정한 시각에 글이 저절로 나가요. 50개까지 걸 수 있고, 나가기 전에는 고치거나 지울 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:schedule"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "예약해서 보내기",
+          "what": "정한 시각에 글이 저절로 나가요. 50개까지 걸 수 있고, 나가기 전에는 고치거나 지울 수 있어요.",
+          "desktop": "글을 쓰고 보내기 옆 「예약해서 보내기」 시계 단추를 눌러요. 걸어 둔 것은 「예약됨」에 모여요.",
+          "phone": null
+        },
+        "en": {
+          "title": "Send later",
+          "what": "The message goes out at the time you pick. Up to 50 can wait, and you can edit or delete one before it goes.",
+          "desktop": "Write the message, then press the “Schedule send” clock next to Send. Waiting ones are under “Scheduled”.",
+          "phone": null
+        },
+        "aliases": [
+          "예약 메시지",
+          "예약 글",
+          "예약 보내",
+          "예약 걸",
+          "예약 취소",
+          "예약해서",
+          "나중에 보내",
+          "시간 맞춰 보내",
+          "시각 보내",
+          "자동으로 보내",
+          "자동으로 나가",
+          "보내지게",
+          "schedule a message",
+          "schedule message",
+          "scheduled message",
+          "send later"
+        ],
+        "evidence": [
+          "packages/momo-core/src/features/scheduled/copy.ts",
+          "clients/web/src/features/scheduled/ScheduledRoute.tsx"
+        ],
+        "related": [],
+        "requires": [
+          "scheduler"
+        ]
+      }
+    },
+    {
+      "path": "help/search",
+      "category": "help",
+      "id": "search",
+      "title": "사람 · 채널 · 지난 글 찾기",
+      "summary": "이름과 글 속 낱말로 찾아요. 내가 들어가 있는 대화의 글만 나와요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:search"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "사람 · 채널 · 지난 글 찾기",
+          "what": "이름과 글 속 낱말로 찾아요. 내가 들어가 있는 대화의 글만 나와요.",
+          "desktop": "왼쪽 위의 「사람·채널·메시지 찾기」를 누르거나 ⌘K를 눌러요.",
+          "phone": "검색 화면에서 찾고, 대화 하나 안에서는 대화 위쪽의 돋보기를 눌러요."
+        },
+        "en": {
+          "title": "Find people, channels and past messages",
+          "what": "Search by name or by words in messages. Only conversations you belong to are searched.",
+          "desktop": "Press “People, channels, messages” at the top left, or ⌘K.",
+          "phone": "Use the search screen. Inside one conversation, tap the magnifier at the top."
+        },
+        "aliases": [
+          "얘기 찾",
+          "글 찾",
+          "메시지 찾",
+          "대화 찾",
+          "사람 찾",
+          "이름 검색",
+          "대화 검색",
+          "메시지 검색",
+          "글 검색",
+          "검색하",
+          "검색 기능",
+          "예전에",
+          "지난 글",
+          "지난 대화",
+          "search message",
+          "find message",
+          "old message",
+          "search for",
+          "how to search"
+        ],
+        "evidence": [
+          "packages/momo-core/src/features/search/searchModel.ts",
+          "clients/web/src/app/QuickSwitcher.tsx",
+          "clients/mobile/src/screens/SearchScreen.tsx"
+        ],
+        "related": [],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/seat-agent",
+      "category": "help",
+      "id": "seat-agent",
+      "title": "대화에 에이전트 앉히기",
+      "summary": "사람과의 DM에도 에이전트가 함께 앉아요. 상대가 허락하면 들어오고, 그 뒤의 글만 봐요. 누구든 다시 내보낼 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:seat-agent"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "대화에 에이전트 앉히기",
+          "what": "사람과의 DM에도 에이전트가 함께 앉아요. 상대가 허락하면 들어오고, 그 뒤의 글만 봐요. 누구든 다시 내보낼 수 있어요.",
+          "desktop": "대화 오른쪽 위 ⋮에서 「에이전트 추가」를 누르거나, 대화에서 @이름으로 불러요.",
+          "phone": "대화 위 이름 옆의 ＋나 에이전트 얼굴을 눌러요."
+        },
+        "en": {
+          "title": "Add an agent to a conversation",
+          "what": "An agent can sit in a DM between people. It joins once the other person agrees and only sees what is written after that. Anyone there can remove it.",
+          "desktop": "Open ⋮ at the top right and choose “Add agent”, or call it with @name in the conversation.",
+          "phone": "Tap ＋ or the agent's face next to the name at the top."
+        },
+        "aliases": [
+          "에이전트 추가",
+          "에이전트 앉",
+          "에이전트 넣",
+          "에이전트 데려",
+          "에이전트 들이",
+          "에이전트 내보내",
+          "에이전트 빼",
+          "에이전트 초대",
+          "코메토 추가",
+          "코메토 앉",
+          "코메토 넣",
+          "코메토 초대",
+          "코메토 데려",
+          "코메토 내보내",
+          "코메토 빼",
+          "add agent",
+          "add cometto",
+          "seat agent",
+          "invite agent",
+          "remove agent"
+        ],
+        "evidence": [
+          "clients/web/src/features/chat/DmAgentsPanel.tsx",
+          "clients/mobile/src/features/conversation/DmAgentsPanel.tsx",
+          "server-rust/bins/momo-server/src/routes/dm_agents.rs"
+        ],
+        "related": [
+          "commands/action/dm.agent.admit",
+          "commands/action/channel.member.add"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/status",
+      "category": "help",
+      "id": "status",
+      "title": "내 상태 알리기",
+      "summary": "이모지와 짧은 글로 지금 하는 일(회의 중, 휴가, 재택)을 이름 옆에 띄워요. 사라질 때를 정할 수 있어요. 대신 답하지는 않아요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:status"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "내 상태 알리기",
+          "what": "이모지와 짧은 글로 지금 하는 일(회의 중, 휴가, 재택)을 이름 옆에 띄워요. 사라질 때를 정할 수 있어요. 대신 답하지는 않아요.",
+          "desktop": "내 얼굴을 누르고 「상태 메시지 설정」을 골라요.",
+          "phone": "내 얼굴을 눌러 설정의 상태 줄을 열어요."
+        },
+        "en": {
+          "title": "Set your status",
+          "what": "Show what you are doing (in a meeting, on vacation, working from home) next to your name, and pick when it clears. It does not answer for you.",
+          "desktop": "Press your face and choose “Set status message”.",
+          "phone": "Tap your face and open the status row in Settings."
+        },
+        "aliases": [
+          "상태 메시지",
+          "상태 설정",
+          "상태 표시",
+          "상태 바꾸",
+          "상태 띄",
+          "내 상태",
+          "회의 중",
+          "휴가 표시",
+          "휴가 띄",
+          "자리 비움",
+          "재택",
+          "status",
+          "in a meeting",
+          "away"
+        ],
+        "evidence": [
+          "packages/momo-core/src/features/presence/customStatus.ts",
+          "clients/web/src/features/sidebar/ProfileCard.tsx"
+        ],
+        "related": [],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/switch-workspace",
+      "category": "help",
+      "id": "switch-workspace",
+      "title": "워크스페이스 오가기",
+      "summary": "로그아웃하지 않고 같은 서버의 여러 워크스페이스를 오가요. 초대로 참여하거나 로그인해서 더해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:switch-workspace"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "워크스페이스 오가기",
+          "what": "로그아웃하지 않고 같은 서버의 여러 워크스페이스를 오가요. 초대로 참여하거나 로그인해서 더해요.",
+          "desktop": "왼쪽 위의 워크스페이스 줄에서 고르거나 「워크스페이스 추가」를 눌러요.",
+          "phone": "홈 왼쪽 위의 로고나 이름을 눌러요."
+        },
+        "en": {
+          "title": "Switch workspaces",
+          "what": "Move between workspaces on the same server without signing out. Add one by invite or by signing in.",
+          "desktop": "Pick one at the top left, or press “Add a workspace”.",
+          "phone": "Tap the logo or name at the top left of Home."
+        },
+        "aliases": [
+          "워크스페이스 옮",
+          "워크스페이스 바꾸",
+          "워크스페이스 오가",
+          "워크스페이스 왔다",
+          "워크스페이스 추가",
+          "워크스페이스 들어가",
+          "워크스페이스 여러",
+          "다른 워크스페이스",
+          "다른 회사",
+          "다른 팀으로",
+          "워크스페이스 두",
+          "워크스페이스 번갈",
+          "switch workspace",
+          "another workspace",
+          "add workspace",
+          "change workspace"
+        ],
+        "evidence": [
+          "clients/web/src/features/sidebar/WorkspaceRail.tsx",
+          "clients/mobile/src/features/workspace/WorkspaceSheet.tsx"
+        ],
+        "related": [],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/text-size",
+      "category": "help",
+      "id": "text-size",
+      "title": "글자 크기 바꾸기",
+      "summary": "대화와 화면의 글자를 크게 하거나 작게 해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:text-size"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "글자 크기 바꾸기",
+          "what": "대화와 화면의 글자를 크게 하거나 작게 해요.",
+          "desktop": "설정의 「모양」에서 「글자 크기」를 골라요. 글꼴도 거기서 바꿔요.",
+          "phone": "아이폰 설정의 글자 크기를 따라가요."
+        },
+        "en": {
+          "title": "Change the text size",
+          "what": "Make text larger or smaller.",
+          "desktop": "In Settings, open “Appearance” and choose “Text size”. Fonts are there too.",
+          "phone": "The phone app follows the text size in iPhone Settings."
+        },
+        "aliases": [
+          "글자 크기",
+          "글씨",
+          "글자 작",
+          "글자 크게",
+          "글자 키우",
+          "폰트",
+          "글꼴",
+          "잘 안 보여",
+          "text size",
+          "font",
+          "bigger text",
+          "larger text"
+        ],
+        "evidence": [
+          "clients/web/src/features/settings/appearance/FontSizeRow.tsx",
+          "clients/mobile/src/features/workspace/add/AddForms.tsx"
+        ],
+        "related": [
+          "settings/customize/fontSize",
+          "settings/customize/fontSans",
+          "settings/customize/density"
+        ],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/voice-ask",
+      "category": "help",
+      "id": "voice-ask",
+      "title": "말로 시키기",
+      "summary": "폰에서 말하면 기기 안에서 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:voice-ask"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "말로 시키기",
+          "what": "폰에서 말하면 기기 안에서 글로 바뀌고, 읽어 본 뒤 직접 보내요. 소리는 저장하지 않아요. 대화에 소리를 보내는 기능은 아니에요.",
+          "desktop": null,
+          "phone": "아래쪽 가운데 코메토를 누르고 마이크(「말로 시키기」)를 눌러요."
+        },
+        "en": {
+          "title": "Ask by voice",
+          "what": "Speak on the phone and it turns into text on the device. You read it and send it yourself. No audio is kept, and it does not send audio to a conversation.",
+          "desktop": null,
+          "phone": "Tap Cometto at the bottom center, then the microphone (“Ask by voice”)."
+        },
+        "aliases": [
+          "말로 시키",
+          "말로 부탁",
+          "말로 쓰",
+          "말로 메시지",
+          "말로 입력",
+          "목소리로",
+          "음성으로 시키",
+          "음성 입력",
+          "마이크",
+          "받아쓰기",
+          "말로 해",
+          "by voice",
+          "voice input",
+          "dictate",
+          "dictation",
+          "microphone"
+        ],
+        "evidence": [
+          "clients/mobile/src/features/quickAsk/QuickAskLayer.tsx"
+        ],
+        "related": [],
+        "requires": []
+      }
+    },
+    {
+      "path": "help/work",
+      "category": "help",
+      "id": "work",
+      "title": "업무 만들고 맡기기",
+      "summary": "할 일을 하나씩 만들어 사람이나 에이전트에게 맡기고, 어디까지 됐는지 봐요. 나에게 온 것은 인박스에도 서요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+          "symbol": "HELP_TOPICS:work"
+        }
+      ],
+      "details": {
+        "origin": "help_topic",
+        "ko": {
+          "title": "업무 만들고 맡기기",
+          "what": "할 일을 하나씩 만들어 사람이나 에이전트에게 맡기고, 어디까지 됐는지 봐요. 나에게 온 것은 인박스에도 서요.",
+          "desktop": "왼쪽 메뉴의 「업무」를 열어요. 새로 만들기는 「새 업무」예요.",
+          "phone": "홈 아래 줄의 「내 업무」에서 나에게 온 것을 봐요."
+        },
+        "en": {
+          "title": "Create and hand over work",
+          "what": "Make a work item, hand it to a person or an agent, and see how far it is. Work given to you also shows in the inbox.",
+          "desktop": "Open “Work” in the left menu. Create one with “New work item”.",
+          "phone": "See what is yours under “My work” in the bottom bar."
+        },
+        "aliases": [
+          "업무",
+          "할 일",
+          "태스크",
+          "일 맡기",
+          "일 맡겨",
+          "work item",
+          "task",
+          "to-do",
+          "todo",
+          "assign work"
+        ],
+        "evidence": [
+          "clients/web/src/features/workItems/NewWorkItemDialog.tsx",
+          "clients/mobile/src/features/workItems/WorkLiveSync.tsx",
+          "server-rust/bins/momo-server/src/routes/work_items.rs"
+        ],
+        "related": [
+          "screens/app/work"
+        ],
+        "requires": [
+          "projects"
+        ]
+      }
+    },
+    {
+      "path": "news/0.1.52",
+      "category": "news",
+      "id": "0.1.52",
+      "title": "업데이트 소식 0.1.52",
+      "summary": "업무를 맡기고, 확인하고, 넘겨요 · 나에게 온 업무가 인박스 맨 위에 서요 · 폰의 첫 화면이 사람과 채널 두 칸이 됐어요 · 쓰던 에이전트를 글 하나로 데려와요 · 대화 화면의 위아래가 유리처럼 비쳐요 · 폰에서 찾은 글만 모아 봐요 · 맥 앱의 아이콘을 골라요 · 글이 적은 대화에서 새 글이 바로 보여요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_52.ts",
+          "symbol": "RELEASE_NOTE_0_1_52"
+        }
+      ],
+      "details": {
+        "origin": "release_note",
+        "aliases": [
+          "새 기능",
+          "새로운 기능",
+          "신기능",
+          "새 소식",
+          "새로 뭐",
+          "새로 생",
+          "새로 나",
+          "새로 들어",
+          "뭐가 새로",
+          "뭐 바뀌",
+          "뭐가 바뀌",
+          "바뀐 거",
+          "바뀐 것",
+          "바뀐 점",
+          "달라진",
+          "업데이트",
+          "패치 노트",
+          "릴리스 노트",
+          "이번 판",
+          "최근 변경",
+          "what's new",
+          "whats new",
+          "new feature",
+          "new features",
+          "update",
+          "release notes",
+          "changelog",
+          "recent changes"
+        ],
+        "version": "0.1.52",
+        "releasedOn": "2026-12-25",
+        "items": [
+          {
+            "title": "업무를 맡기고, 확인하고, 넘겨요",
+            "changed": "프로젝트의 업무는 정하기, 만들기, 검토처럼 단계를 따라 다음 사람에게 넘어가요. 단계마다 맡는 사람을 정해 둘 수 있고, 폰에서는 아래쪽 「내 업무」에서 보고 바로 답해요.",
+            "tryIt": "데스크탑 왼쪽 메뉴의 「업무」에서 「새 프로젝트」를 눌러 보세요. 서버에서 업무를 켜 두어야 보여요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": [
+              "projects"
+            ]
+          },
+          {
+            "title": "나에게 온 업무가 인박스 맨 위에 서요",
+            "changed": "업무를 맡았을 때, 수정 요청으로 되돌아왔을 때, 프로젝트에 들어갔을 때 알려요. 인박스에서 바로 받고, 설명이 있으면 열어서 읽은 뒤에 받아요.",
+            "tryIt": "맡은 업무가 오면 인박스에서 「받기」나 「읽고 받기」를 눌러 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": [
+              "projects"
+            ]
+          },
+          {
+            "title": "폰의 첫 화면이 사람과 채널 두 칸이 됐어요",
+            "changed": "옆으로 넘겨 바꾸고, 고정한 대화가 먼저, 그다음은 최근 글부터예요. 내가 답할 것은 맨 위 카드에 모여요.",
+            "tryIt": "대화를 꾹 눌러 「고정」하고, 꾹 누른 채 끌어 차례를 바꿔 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "쓰던 에이전트를 글 하나로 데려와요",
+            "changed": "관리자가 채널의 「멤버 추가」에서 초대 글을 복사해 Claude Code나 Codex에 붙이면, 그 에이전트가 채널에 들어와서 부르면 답해요. 초대 글은 한 시간 안에 한 번만 쓸 수 있어요.",
+            "tryIt": "채널의 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": [
+              "agentInvites"
+            ]
+          },
+          {
+            "title": "대화 화면의 위아래가 유리처럼 비쳐요",
+            "changed": "웹과 데스크탑에서 대화의 이름과 입력칸이 글 위에 떠 있고, 글이 그 뒤로 지나가요.",
+            "tryIt": "긴 대화를 열고 위아래로 밀어 보세요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "폰에서 찾은 글만 모아 봐요",
+            "changed": "대화 안에서 찾으면 찾은 글만 남게 접히고, 누르면 그 글의 앞뒤 대화가 펼쳐져요. 접힌 채 닫으면 보던 자리로 돌아와요.",
+            "tryIt": "폰에서 대화 위쪽의 돋보기를 눌러 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "맥 앱의 아이콘을 골라요",
+            "changed": "밤하늘, 밝은 바탕, 어두운 바탕, 고리, 두 색 고리, 투명 가운데서 고를 수 있어요.",
+            "tryIt": "맥 앱의 설정에서 「모양」의 「앱 아이콘」을 열어 보세요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "글이 적은 대화에서 새 글이 바로 보여요",
+            "changed": "폰에서 글이 몇 개뿐인 대화에 새 글이 오면 가려지던 것과, 에이전트를 부른 뒤 화면이 비던 것을 고쳤어요.",
+            "tryIt": "폰에서 막 만든 대화에 글을 몇 개 보내 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "news/0.1.53",
+      "category": "news",
+      "id": "0.1.53",
+      "title": "업데이트 소식 0.1.53",
+      "summary": "터미널이 대화 옆에 나란히 서요 · 폰에서 시키면 에이전트가 홈 위에 앉아요 · 초대에 QR이 함께 서요 · 불편한 글을 신고할 수 있어요 · 기다릴 때 앞에 몇 건인지 보여요 · 부른 글을 지우면 에이전트의 일도 멈춰요 · 관리자 초대는 소유자만 만들고 한 명만 들어와요 · 맥 앱이 창 크기와 자리를 기억해요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_53.ts",
+          "symbol": "RELEASE_NOTE_0_1_53"
+        }
+      ],
+      "details": {
+        "origin": "release_note",
+        "aliases": [
+          "새 기능",
+          "새로운 기능",
+          "신기능",
+          "새 소식",
+          "새로 뭐",
+          "새로 생",
+          "새로 나",
+          "새로 들어",
+          "뭐가 새로",
+          "뭐 바뀌",
+          "뭐가 바뀌",
+          "바뀐 거",
+          "바뀐 것",
+          "바뀐 점",
+          "달라진",
+          "업데이트",
+          "패치 노트",
+          "릴리스 노트",
+          "이번 판",
+          "최근 변경",
+          "what's new",
+          "whats new",
+          "new feature",
+          "new features",
+          "update",
+          "release notes",
+          "changelog",
+          "recent changes"
+        ],
+        "version": "0.1.53",
+        "releasedOn": "2026-12-28",
+        "items": [
+          {
+            "title": "터미널이 대화 옆에 나란히 서요",
+            "changed": "맥 앱에서 터미널이 대화 오른쪽에 열리고, 아래로 옮기거나 셋까지 나눠 볼 수 있어요. 숨겨도 하던 일은 계속 돌아요.",
+            "tryIt": "⌘K를 누르고 「터미널 열기」를 골라 보세요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "폰에서 시키면 에이전트가 홈 위에 앉아요",
+            "changed": "아래쪽 가운데 얼굴을 누르면 고른 에이전트가 화면 위쪽에 앉고, 답과 승인도 그 자리에서 이어져요. 닫아 두면 답이 왔을 때 그 얼굴에 점이 서요.",
+            "tryIt": "폰 아래쪽 가운데 얼굴을 누르고, 시킬 일을 적어 보세요. AI를 먼저 연결해 두어야 해요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "초대에 QR이 함께 서요",
+            "changed": "소유자나 관리자가 초대를 만들면 링크와 QR이 함께 나와요. 이제 폰에서도 초대를 만들 수 있어요. 링크를 열면 누가 어디로 불렀는지 적힌 페이지가 떠요.",
+            "tryIt": "소유자나 관리자라면 설정의 「멤버와 초대」에서 「초대 링크 만들기」를 눌러 보세요. 폰에서는 설정의 「멤버 초대」예요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "불편한 글을 신고할 수 있어요",
+            "changed": "글의 메뉴나 프로필에서 신고하고, 보내기 전에 누가 무엇을 보는지 먼저 확인해요. 신고한 글은 내 화면에서만 흐려지고, 누르면 다시 볼 수 있어요.",
+            "tryIt": "다른 사람 글의 메뉴에서 「신고하기」를 눌러 보세요. 폰에서는 글을 꾹 누르고 「더 보기」를 누르면 나와요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "기다릴 때 앞에 몇 건인지 보여요",
+            "changed": "에이전트에게 시키고 차례를 기다리는 동안 「앞에 2건」처럼 보여요. 코메토에게 이어 쓴 글은 한 번에 함께 답해요.",
+            "tryIt": "코메토가 다른 일을 하는 동안 부탁을 하나 더 보내 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "부른 글을 지우면 에이전트의 일도 멈춰요",
+            "changed": "에이전트를 부른 글을 지우면, 그 글로 시작한 일이 함께 멈추고 기다리던 승인도 취소돼요. 내 컴퓨터에서 이미 도는 일은 그대로 이어져요.",
+            "tryIt": "잘못 시켰다면 부른 글의 메뉴에서 「지우기」를 눌러 보세요. 폰에서는 글을 꾹 누르고 「더 보기」를 누르면 나와요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "관리자 초대는 소유자만 만들고 한 명만 들어와요",
+            "changed": "관리자로 들어오는 초대는 소유자만 만들 수 있고, 초대 하나로 한 명만 들어와요. 만든 지 7일이 지나면 쓸 수 없어요.",
+            "tryIt": "소유자라면 설정의 「멤버와 초대」에서 역할을 「관리자」로 골라 보세요. 폰에서는 설정의 「멤버 초대」예요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "맥 앱이 창 크기와 자리를 기억해요",
+            "changed": "맥 앱을 다시 켜면 마지막에 두었던 크기와 자리로 열려요. 처음 여는 창도 전보다 조금 넓어졌어요.",
+            "tryIt": "창을 옮기고 크기를 바꾼 뒤 앱을 끄고 다시 켜 보세요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "news/0.1.55",
+      "category": "news",
+      "id": "0.1.55",
+      "title": "업데이트 소식 0.1.55",
+      "summary": "폰에서 여러 워크스페이스를 오가요 · 폰의 대화 목록이 한눈에 들어와요 · 함께 있는 대화에서 코메토가 이어서 답해요 · 대화 위에 함께 있는 에이전트가 보여요 · 쓰던 비서를 대화로 바로 데려와요 · 코메토에게 말로 시켜 보세요 · 에이전트를 들이자는 요청이 하루 동안 기다려요 · 맥 앱의 업데이트가 창 하나로 끝나요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_55.ts",
+          "symbol": "RELEASE_NOTE_0_1_55"
+        }
+      ],
+      "details": {
+        "origin": "release_note",
+        "aliases": [
+          "새 기능",
+          "새로운 기능",
+          "신기능",
+          "새 소식",
+          "새로 뭐",
+          "새로 생",
+          "새로 나",
+          "새로 들어",
+          "뭐가 새로",
+          "뭐 바뀌",
+          "뭐가 바뀌",
+          "바뀐 거",
+          "바뀐 것",
+          "바뀐 점",
+          "달라진",
+          "업데이트",
+          "패치 노트",
+          "릴리스 노트",
+          "이번 판",
+          "최근 변경",
+          "what's new",
+          "whats new",
+          "new feature",
+          "new features",
+          "update",
+          "release notes",
+          "changelog",
+          "recent changes"
+        ],
+        "version": "0.1.55",
+        "releasedOn": "2026-12-30",
+        "items": [
+          {
+            "title": "폰에서 여러 워크스페이스를 오가요",
+            "changed": "로그아웃하지 않고 같은 서버의 워크스페이스를 오가요. 초대로 참여하거나 로그인하고, 서버 운영자는 새로 만들 수도 있어요. 쓰던 글은 그대로 남아요.",
+            "tryIt": "폰 홈 왼쪽 위의 로고나 이름을 눌러 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "폰의 대화 목록이 한눈에 들어와요",
+            "changed": "멤버와 채널 목록이 이름과 마지막 글 두 줄로 정리됐어요. 아래 줄은 홈, 인박스, 코메토, 내 업무 차례예요(업무를 켠 곳에서 보여요).",
+            "tryIt": "폰 홈의 「멤버」와 「채널」을 넘겨 보고, 대화를 꾹 눌러 「고정」해 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "함께 있는 대화에서 코메토가 이어서 답해요",
+            "changed": "두 사람과 코메토가 있는 대화에서는 한 번 부른 뒤 태그 없이 이어 써도 답해요. 답글이 아니라 대화에 바로 답하고, 앞에서 한 말도 알아들어요.",
+            "tryIt": "코메토가 답한 뒤 그냥 이어 써 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "대화 위에 함께 있는 에이전트가 보여요",
+            "changed": "사람과의 대화에는 사람의 얼굴과 이름이 서고, 그 옆에 대표 에이전트의 얼굴과 모두 몇인지가 보여요. 에이전트가 없으면 ＋로 바로 부를 수 있어요.",
+            "tryIt": "사람과의 대화 위쪽에서 에이전트 얼굴이나 ＋를 눌러 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "쓰던 비서를 대화로 바로 데려와요",
+            "changed": "뮤즈나 ChatGPT의 닷츠를 대화로 들여요. 별칭을 지어도 얼굴은 그대로라 알아보기 쉽고, 「팀 모두」와 「나만」 가운데 부를 사람을 골라요.",
+            "tryIt": "관리자라면 채널 오른쪽 위의 사람 수를 눌러 「멤버 추가」에서 「에이전트」를 골라 보세요. 서버에서 켜 두어야 보여요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": [
+              "agentInvites"
+            ]
+          },
+          {
+            "title": "코메토에게 말로 시켜 보세요",
+            "changed": "시키는 창이 작아졌고, 마이크를 눌러 말하면 기기 안에서 글로 바뀌어요. 보내기는 읽어 보고 직접 눌러요.",
+            "tryIt": "폰 아래쪽 코메토를 누르고 마이크를 눌러 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "에이전트를 들이자는 요청이 하루 동안 기다려요",
+            "changed": "하루가 지나 만료되면 「다시 요청」으로 한 번 더 물어요. 들일지 정하는 단추는 답할 사람에게만 보여요.",
+            "tryIt": "1:1 대화에서 ＋로 에이전트를 부르면, 상대에게 들여도 되는지 물어요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "맥 앱의 업데이트가 창 하나로 끝나요",
+            "changed": "무엇이 바뀌는지 읽고 그 자리에서 받아요. 다시 시작은 내가 누를 때만 해요.",
+            "tryIt": "이 판 다음의 업데이트부터 새 창으로 보여요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "news/0.1.56",
+      "category": "news",
+      "id": "0.1.56",
+      "title": "업데이트 소식 0.1.56",
+      "summary": "비서가 지금 무엇을 하는지 보여요 · 여럿이 함께 대화해요 · 에이전트의 물음에 그 자리에서 답해요 · 팀 기억을 한 장에서 켜고 꺼요 · 끝난 업무가 채널에 결과로 올라와요 · 안 읽은 글을 한눈에 봐요 · 처음 켤 때 옆 터미널에서 코딩 도구를 이어요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/releaseNotes/notes/v0_1_56.ts",
+          "symbol": "RELEASE_NOTE_0_1_56"
+        }
+      ],
+      "details": {
+        "origin": "release_note",
+        "aliases": [
+          "새 기능",
+          "새로운 기능",
+          "신기능",
+          "새 소식",
+          "새로 뭐",
+          "새로 생",
+          "새로 나",
+          "새로 들어",
+          "뭐가 새로",
+          "뭐 바뀌",
+          "뭐가 바뀌",
+          "바뀐 거",
+          "바뀐 것",
+          "바뀐 점",
+          "달라진",
+          "업데이트",
+          "패치 노트",
+          "릴리스 노트",
+          "이번 판",
+          "최근 변경",
+          "what's new",
+          "whats new",
+          "new feature",
+          "new features",
+          "update",
+          "release notes",
+          "changelog",
+          "recent changes"
+        ],
+        "version": "0.1.56",
+        "releasedOn": "2027-01-01",
+        "items": [
+          {
+            "title": "비서가 지금 무엇을 하는지 보여요",
+            "changed": "뮤즈, 닷츠, 그록봇, 피클, Hermes를 부르면 입력창 바로 위에서 움직여요. 누르면 하는 일이 그 자리에 열리고, 상태는 어디서나 같은 말로 보여요.",
+            "tryIt": "대화에 있는 비서를 부르고, 입력창 바로 위를 눌러 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "여럿이 함께 대화해요",
+            "changed": "사람과 에이전트를 골라 나를 포함해 열 명까지 한 대화에 모여요. 대화에 이름도 붙일 수 있어요. 에이전트는 모두 승인하면 들어와요.",
+            "tryIt": "폰은 홈의 ＋에서, 맥은 다이렉트 메시지 옆의 ＋에서 「새 대화」를 열고 두 명 이상 골라 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "에이전트의 물음에 그 자리에서 답해요",
+            "changed": "누가 무엇을 하려는지 카드 한 장으로 물어요. 여럿이면 첫 물음만 펼쳐지고, 되돌릴 수 없는 일은 「열어서 결정」으로 한 번 더 살펴봐요.",
+            "tryIt": "인박스의 「처리할 일」에서 기다리는 물음을 열어 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "팀 기억을 한 장에서 켜고 꺼요",
+            "changed": "관리자가 팀 기억을 읽어도 되는 에이전트를 한 번에 켜거나 하나씩 골라요. 아직 정하지 않은 팀에는 인박스에서 한 번 물어요.",
+            "tryIt": "관리자라면 맥은 「AI」의 「기억」에서 「팀 기억」을, 폰은 인박스 카드의 「고르기」를 눌러 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": []
+          },
+          {
+            "title": "끝난 업무가 채널에 결과로 올라와요",
+            "changed": "업무가 다음 단계로 넘어가거나 끝나면, 이어 둔 채널에 제목과 결과가 카드로 보여요.",
+            "tryIt": "프로젝트를 이끄는 사람이라면 맥의 「프로젝트 설정」에서 「소식 채널」을 골라 보세요.",
+            "surfaces": [
+              "phone",
+              "desktop"
+            ],
+            "requires": [
+              "projects"
+            ]
+          },
+          {
+            "title": "안 읽은 글을 한눈에 봐요",
+            "changed": "「새 메시지」 옆의 「요약」을 누르면 놓친 이야기가 그 자리에서 짧게 펼쳐져요. 줄을 누르면 그 글로 가요.",
+            "tryIt": "폰에서 글이 많이 쌓인 대화를 열고 「요약」을 눌러 보세요.",
+            "surfaces": [
+              "phone"
+            ],
+            "requires": []
+          },
+          {
+            "title": "처음 켤 때 옆 터미널에서 코딩 도구를 이어요",
+            "changed": "맥 앱이 이 맥의 Claude Code와 Codex를 찾아 줘요. 「계속」을 누르면 옆에 열린 터미널에서 로그인까지 차례로 이어 가요.",
+            "tryIt": "이미 쓰고 있다면 ⌘K를 누르고 「내 컴퓨터의 에이전트」를 찾아 보세요.",
+            "surfaces": [
+              "desktop"
+            ],
+            "requires": []
+          }
+        ]
       }
     },
     {

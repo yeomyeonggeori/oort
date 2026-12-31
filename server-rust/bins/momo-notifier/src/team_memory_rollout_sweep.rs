@@ -12,7 +12,7 @@
 //! * **write pool** (RLS-bound `momo_app`, checked with
 //!   [`ensure_write_pool_rls_bound`]): per workspace, one `with_tenant_tx`
 //!   (`SET LOCAL app.workspace_id`, RLS FORCE) that atomically claims
-//!   `agent_team_memory_rollout`, inserts one `rollout_required` notification
+//!   `agent_team_memory_rollout`, inserts one `agent_default_ask` notification
 //!   per active workspace admin, and emits one thin realtime broadcast frame
 //!   (`memory.agent_grant.admin_notified`) on each admin's personal channel.
 //!

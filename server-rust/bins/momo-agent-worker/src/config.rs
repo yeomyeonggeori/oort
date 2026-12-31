@@ -201,6 +201,9 @@ pub struct WorkerConfig {
     /// `DM_LISTEN_ENABLED` — the operator's switch for asking whether the team AI should answer what nobody called it with
     /// (ADR-0217 증보 3, #8097), read by the one function the api reads it by. Go by [`Self::listens`].
     pub dm_listen: bool,
+    /// The Messenger Map as this server has it (ADR-0230 증보 2026-12-30, #8097): `MESSENGER_MAP_ENABLED`, the switches a
+    /// guide leans on and `MOMO_VERSION`, by the one function the api reads them by.
+    pub messenger_map: momo_workspace_actions::messenger_map_switches::MapSettings,
     /// `DM_LISTEN_DAILY_TOKEN_CAP` — what the questions of one workspace may take in a UTC day. `0` asks nothing.
     pub dm_listen_daily_token_cap: i64,
     /// ADR-0201 D7 hard cut for the team AI's model call (default
@@ -1293,6 +1296,7 @@ impl WorkerConfig {
             ),
             team_ai_daily_token_cap: operator_cap("TEAM_AI_DAILY_TOKEN_CAP")?,
             dm_listen: dm_listen::switched_on(env(dm_listen::SWITCH_ENV).as_deref()),
+            messenger_map: momo_workspace_actions::messenger_map_switches::MapSettings::from_env()?,
             dm_listen_daily_token_cap: env_number(
                 dm_listen::DAILY_TOKEN_CAP_ENV,
                 dm_listen::DAILY_TOKEN_CAP_DEFAULT,
@@ -1375,6 +1379,7 @@ impl WorkerConfig {
             claude_subscription_agents_enabled: false,
             team_ai_daily_token_cap: None,
             dm_listen: false,
+            messenger_map: Default::default(),
             dm_listen_daily_token_cap: dm_listen::DAILY_TOKEN_CAP_DEFAULT,
             team_ai_model_timeout: Duration::from_secs(
                 momo_workspace_actions::team_ai::MODEL_TIMEOUT_SECS,

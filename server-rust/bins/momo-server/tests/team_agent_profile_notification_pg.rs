@@ -839,8 +839,17 @@ async fn absent_departed_and_transferred_co_owner_record_audit_without_notificat
     let (former_owner_id, _) = seed_human(&su, ws, "member", "양도옛주인", "former").await;
     let admin_jwt = login(&http, &base, ws, &admin_email).await;
 
-    // Case 1: co_managing_owner_id is empty (None, owner_human_id also None).
-    let (agent_empty, _) = seed_team_agent(&su, ws, "empty", "빈주인봇", None, None).await;
+    // Case 1: an existing team agent lost its only co-manager. Both owners are now absent.
+    let (agent_empty, _) =
+        seed_team_agent(&su, ws, "empty", "빈주인봇", None, Some(former_owner_id)).await;
+    sqlx::query(
+        "UPDATE agent SET co_managing_owner_id = NULL WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(agent_empty)
+    .execute(&su)
+    .await
+    .expect("clear the last co-manager");
     let r1 = http
         .patch(format!("{base}/v1/workspaces/{ws}/agents/{agent_empty}"))
         .bearer_auth(&admin_jwt)

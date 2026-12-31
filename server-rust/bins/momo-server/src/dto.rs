@@ -1671,8 +1671,7 @@ pub struct HumanSignatureRequest {
 
 // `POST …/work-hosts/{host}/heartbeat`: since ADR-0188 D7 the v2 proof travels
 // in the `MomoHost` headers (the v1 `sentAtMs` + signature body is gone). The
-// only thing the server reads from the (signed) body is the folder announcement
-// below (#3590); an empty body is the normal case and changes nothing.
+// signed body carries folder announcements and an optional login snapshot.
 
 /// The heartbeat body (#3590): the folders this host issues, by opaque id and
 /// display name. `folders` absent = unchanged; `[]` = none. Unknown top-level
@@ -1682,6 +1681,8 @@ pub struct HumanSignatureRequest {
 pub struct HeartbeatBody {
     #[serde(default)]
     pub folders: Option<Vec<AnnouncedFolder>>,
+    /// #8091: absence clears any earlier reading, unlike omitted folders.
+    pub codex_login: Option<bool>,
 }
 
 /// One announced folder. `deny_unknown_fields`: a host that sends a `path` (or
@@ -1719,7 +1720,7 @@ pub struct WorkHostDto {
     /// Absent on the list row of someone else's member-scoped host (#3583).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_key: Option<String>,
-    /// Boolean availability flags only — never paths, credentials or state.
+    /// Boolean flags only. `codex_login` is owner-only on an online host (#8091).
     /// Absent together with `public_key` (#3583).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<Value>,
@@ -4944,6 +4945,10 @@ pub struct WorkspaceDto {
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.
     pub app_runs_enabled: bool,
+    /// ADR-0221 (#5394) — a person can start a conversation with several people here and name it
+    /// (`MOMO_GROUP_DM_ENABLED`). An app opens the screens for it only when it is `true`; a server
+    /// that leaves the key out does not have them. Never guessed from a 404.
+    pub group_dm_enabled: bool,
     /// ADR-0241 D2 (#8175): where people reach whoever runs this server (`MOMO_OPERATOR_CONTACT_URL`, an `https` or
     /// `mailto` link), for the settings and for what nobody in the workspace can settle. Omitted when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5680,6 +5685,9 @@ pub struct ProviderLinkResponse {
     /// and absent for any secret shorter than 8 characters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bearer_last4: Option<String>,
+    /// Last confirmed expiry, omitted for unknown dates and environment keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_expires_at_ms: Option<i64>,
     pub availability: String,
     pub key_configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5816,6 +5824,9 @@ pub struct ProviderChainEntryDto {
     pub bearer_unavailable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bearer_last4: Option<String>,
+    /// Last confirmed expiry, omitted for unknown dates and environment keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_expires_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6045,6 +6056,10 @@ pub struct ProviderKeyCreditDto {
     pub usage_monthly: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_free_tier: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_reset: Option<momo_settings::model_vault_probe::KeyLimitReset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at_ms: Option<i64>,
 }
 
 /// OpenRouter `GET /credits` → `data.total_credits` / `data.total_usage` (USD).
@@ -11364,4 +11379,28 @@ pub struct AgentOwnerNotificationDto {
 #[serde(rename_all = "camelCase")]
 pub struct AgentOwnerNotificationListResponse {
     pub notifications: Vec<AgentOwnerNotificationDto>,
+}
+
+/// A lead may disconnect a channel even when its identity is no longer visible.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsChannelDto {
+    pub linked: bool,
+    pub stopped: bool,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<NewsChannelIdentity>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsChannelIdentity {
+    pub channel_id: Uuid,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsChannelResponse {
+    pub news_channel: NewsChannelDto,
 }

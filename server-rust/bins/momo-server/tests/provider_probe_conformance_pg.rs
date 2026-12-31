@@ -1192,3 +1192,139 @@ async fn a_kept_chain_key_is_never_sent_to_a_new_origin() {
     .get::<i64, _>(0);
     assert_eq!(leaked, 0, "a key reached audit_log");
 }
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn expiry_from_manual_checks_follows_only_the_same_stored_key() {
+    use momo_provider_probe::{
+        KeyCredit, ProbeMethod, ProbeOutcome, ProbeReport, ProbeTarget, ProviderProbe,
+        EXPIRY_BASE_URL,
+    };
+
+    struct Company;
+    #[async_trait::async_trait]
+    impl ProviderProbe for Company {
+        async fn probe(&self, target: &ProbeTarget) -> ProbeReport {
+            assert_eq!(target.base_url, EXPIRY_BASE_URL);
+            ProbeReport {
+                outcome: ProbeOutcome::Ok,
+                reason: None,
+                method: ProbeMethod::Key,
+                http_status: Some(200),
+                latency_ms: 1,
+                model_count: None,
+                model_ids: None,
+                model_ids_truncated: false,
+                rate_limit: None,
+                retry_after_seconds: None,
+                credit: Some(KeyCredit {
+                    expires_at_ms: Some(946684800123),
+                    ..Default::default()
+                }),
+                account_credit: None,
+                account_credit_needs_management_key: false,
+            }
+        }
+    }
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    reset_provider_tables(&su).await;
+    let operator = seed(&su, "expiry-op").await;
+    let other = seed(&su, "expiry-owner").await;
+    let state = AppState::new(
+        momo_app_pool().await,
+        TEST_JWT_SECRET.into(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_settings(SettingsConfig {
+        env_provider: momo_settings::ProviderConfig::default(),
+        platform_admin_emails: vec![operator.email.clone()],
+        environment: "local".into(),
+    })
+    .with_provider_probe(Arc::new(Company));
+    let base =
+        serve_state(common::with_real_worker_sealer(state, Some(TEST_PROVIDER_MASTER_KEY)).await)
+            .await;
+    let http = reqwest::Client::new();
+    let token = login(&http, &base, &operator).await;
+    let denied = login(&http, &base, &other).await;
+    let link = format!("{base}/v1/provider/link");
+    let chain = format!("{link}/chain");
+    let request = |req: reqwest::RequestBuilder| {
+        let req = req.bearer_auth(&token);
+        async move {
+            let response = req.send().await.unwrap().error_for_status().unwrap();
+            let text = response.text().await.unwrap();
+            assert!(!text.contains(GOOD) && !text.contains(KEY_A) && !text.contains(BAD));
+            assert!(!text.contains("keyExpiryCheckedAt"));
+            serde_json::from_str::<Value>(&text).unwrap()
+        }
+    };
+    let primary = |bearer: &str| {
+        http.put(&link)
+            .json(&json!({"baseUrl":EXPIRY_BASE_URL,"bearer":bearer}))
+    };
+    let backup = |extra: Value| {
+        let mut entry = json!({"baseUrl":EXPIRY_BASE_URL,"position":1});
+        entry
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        http.put(&chain).json(&json!({"entries":[entry]}))
+    };
+    let before = request(primary(GOOD)).await;
+    request(backup(json!({"bearer":KEY_A}))).await;
+    let initial = request(http.get(&chain)).await;
+    let checked = request(http.post(format!("{link}/test"))).await;
+    assert_eq!(checked["entries"].as_array().unwrap().len(), 2);
+    let head = request(http.get(&link)).await;
+    assert_eq!(head["updatedAtMs"], before["updatedAtMs"]);
+    assert_eq!(head["keyExpiresAtMs"], 946684800123_i64);
+    let seen = request(http.get(&chain)).await;
+    for i in 0..2 {
+        assert_eq!(seen["entries"][i]["keyExpiresAtMs"], head["keyExpiresAtMs"]);
+        assert_eq!(
+            seen["entries"][i]["updatedAtMs"],
+            initial["entries"][i]["updatedAtMs"]
+        );
+    }
+    for url in [&link, &chain] {
+        assert_eq!(
+            http.get(url)
+                .bearer_auth(&denied)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+    }
+    let stamp = || {
+        sqlx::query_scalar::<_, String>(
+            "SELECT key_expiry_checked_at::text FROM provider_link_chain WHERE position=1",
+        )
+        .fetch_one(&su)
+    };
+    let previous = stamp().await.unwrap();
+    request(backup(json!({"enabled":false}))).await;
+    assert_eq!(stamp().await.unwrap(), previous);
+    let kept = request(http.get(&chain)).await;
+    assert_eq!(kept["entries"][1]["keyExpiresAtMs"], head["keyExpiresAtMs"]);
+    request(primary(BAD)).await;
+    request(backup(json!({"bearer":GOOD}))).await;
+    let fresh = request(http.get(&chain)).await;
+    for i in 0..2 {
+        assert!(fresh["entries"][i].get("keyExpiresAtMs").is_none());
+    }
+    let cleared: bool = sqlx::query_scalar(
+        "SELECT bool_and(key_expires_at IS NULL AND key_expiry_checked_at IS NULL) FROM
+           (SELECT key_expires_at,key_expiry_checked_at FROM provider_link UNION ALL
+            SELECT key_expires_at,key_expiry_checked_at FROM provider_link_chain) AS keys",
+    )
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert!(cleared);
+    reset_provider_tables(&su).await;
+}
