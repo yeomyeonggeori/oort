@@ -1460,7 +1460,7 @@ export default function ConversationScreen({
     // 답글을 건 사람의 다음 동작도 100% 글쓰기다 — 인용과 같다.
     focusComposer();
   }, [focusComposer]);
-  const {replyTarget, startReply, cancelReply, sendReply: sendReplyDraft,} =
+  const {replyTarget, startReply, cancelReply, restoreReply, sendReply: sendReplyDraft,} =
     useReplyDraft({
       channelId,
       messages,
@@ -2200,7 +2200,7 @@ export default function ConversationScreen({
   // Bumped the moment a send is issued — before the round trip, because the
   // optimistic echo is already on screen and that is when it has to be visible.
   const [selfSendToken, setSelfSendToken] = useState(0);
-  const {send} = timeline;
+  const {send, sendReply: sendPreparedReply} = timeline;
   const tryPersonalCall = personalCall.tryCall;
   // 거울. `onSend` 가 `quote` 를 **의존성으로** 들면 인용을 걸고 무를 때마다 이
   // 핸들러의 동일성이 바뀌고, 그것은 `Timeline` 의 `renderItem` 을 타고 내려가
@@ -2215,6 +2215,18 @@ export default function ConversationScreen({
       // 답글 머리말이 걸려 있으면 그 스레드(`rootId`)에 달고 **이 화면에 머문다**(#4869). 전화 호출 길과 인용은 스레드 쓰기에
       // 실리지 않으므로 이 길이 먼저고, 호출 길을 지나지 않는다(`@별칭`도 스레드의 평범한 답글이다). **다시 보내기는 이 길을
       // 지나지 않는다**: 실패한 채널 글을 다시 보내는 손가락이 지금 걸려 있는 답글 대상을 가로채 남의 스레드로 보내면 안 된다.
+      if (options?.preparedRows) {
+        const first = options.preparedRows[0];
+        if (first.rootId) {
+          cancelReply();
+          void sendPreparedReply(first.rootId, body, options.attachments, options);
+        } else {
+          setQuote(null);
+          if (!first.replyToId && !options.attachments?.length && !options.expression) tryPersonalCall(body, options);
+          void send(body, first.replyToId, options.attachments, undefined, options);
+        }
+        return;
+      }
       if (!resend && sendReplyDraft(body, options)) return;
       // 인용은 **보낸 순간** 떨어진다. 남겨 두면 다음 줄까지 같은 원본을 가리키게
       // 되는데, 그것을 원한 사람은 거의 없고 알아채는 사람은 더 적다. 컴포저가
@@ -2243,10 +2255,10 @@ export default function ConversationScreen({
         replyToId,
         options?.attachments,
         undefined,
-        expression === undefined ? flags : {...flags, expression},
+        options?.editorDraft ? options : expression === undefined ? flags : {...flags, expression},
       );
     },
-    [send, tryPersonalCall, sendReplyDraft],
+    [send, tryPersonalCall, sendReplyDraft, cancelReply, sendPreparedReply],
   );
 
   // 앞 방에 걸려 있던 답글 머리말을 지나지 않게 다시 보내기와 같은 길로 보낸다.
@@ -3254,6 +3266,8 @@ export default function ConversationScreen({
               draftKey={channelDraftKey(channelId)}
               attachmentTarget={{workspaceId, channelId}}
               quote={quote}
+              onRestoreQuote={setQuote}
+              onRestoreReply={restoreReply}
               onCancelQuote={onCancelQuote}
               replyTarget={replyTarget}
               onCancelReply={cancelReply}
@@ -3322,6 +3336,7 @@ export default function ConversationScreen({
 
       {thread ? (
         <ThreadPanel
+          dmAgent={dmAgent}
           channelKind={channel?.kind}
           dmGroup={dmGroup}
           root={thread}

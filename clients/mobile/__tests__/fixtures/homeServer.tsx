@@ -1,3 +1,4 @@
+import {aiConsentOff} from '@momo/core/testkit';
 import type {Member} from '@momo/core/lib/api';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
@@ -161,6 +162,8 @@ function reply(state: HomeWorld, {method, path, body}: Call): Response {
   if (path.endsWith('/agent-runs/progress')) return jsonResponse(200, {runs: (state.progress ?? state.runs).filter(({channelId}) => channelId === room?.id)});
   if (path.endsWith('/agent-runs')) return jsonResponse(200, {runs: state.runs});
   if (state.outside === true && path.endsWith(`/agents/${ROUTE}/liveness`)) return jsonResponse(200, {agentMemberId: ROUTE, state: 'alive_idle', lastSignalAtMs: Date.now()});
+  const consent = aiConsentOff(path, method);
+  if (consent) return jsonResponse(200, consent);
   if (path.endsWith('/roster')) {
     const seat = (id: string, displayName: string, over: Wire = {}) => ({
       id, workspaceId: WS_ID, kind: 'human', displayName, handle: id.slice(0, 8), role: 'member', status: 'active', channelCount: 0, channelIds: [], capabilities: [], createdAtMs: 0, updatedAtMs: 0, ...over, ...state.seats?.[id],

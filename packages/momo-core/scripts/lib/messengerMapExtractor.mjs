@@ -61,6 +61,7 @@ export const REGISTRY_FILES = Object.freeze({
   serverSurfaces: "packages/momo-core/src/features/capabilities/serverSurfaces.ts",
   releaseNotesModel: "packages/momo-core/src/features/releaseNotes/model.ts",
   releaseNotesKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/releaseNotes.json",
+  teamAiKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/teamAi.json",
   settingsKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
   aiHubKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/aiHub.json",
 });
@@ -1462,6 +1463,7 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
   const rnPageId = getConstValue(rnModelSf, rnModelConsts, "RELEASE_NOTES_SETTINGS_PAGE").value;
   const rnCatalogRaw = read(REGISTRY_FILES.releaseNotesKoCatalog);
   const rnCatalog = JSON.parse(rnCatalogRaw);
+  const teamAiCatalog = JSON.parse(read(REGISTRY_FILES.teamAiKoCatalog));
   const settingsCatalogRaw = read(REGISTRY_FILES.settingsKoCatalog);
   const settingsCatalog = JSON.parse(settingsCatalogRaw);
 
@@ -1534,6 +1536,9 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
           file: REGISTRY_FILES.releaseNotesKoCatalog,
           symbol: val.labelKey,
         });
+      } else if (typeof val.labelKey === "string" && Object.prototype.hasOwnProperty.call(teamAiCatalog, val.labelKey)) {
+        title = teamAiCatalog[val.labelKey];
+        sources.push({ file: REGISTRY_FILES.teamAiKoCatalog, symbol: val.labelKey });
       } else if (typeof val.labelKey === "string" && Object.prototype.hasOwnProperty.call(settingsCatalog, val.labelKey)) {
         title = settingsCatalog[val.labelKey];
         sources.push({

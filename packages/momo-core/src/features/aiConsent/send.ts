@@ -2,7 +2,34 @@ import type { LocaleService } from "../../i18n/context";
 import type { PendingMessage } from "../timeline/model";
 import { isConsentConflict, type ConsentRead } from "./api";
 import type { consentActions, deviceChoice } from "./actions";
-import { consentModel, type RequestContext } from "./model";
+import { consentModel, type Destination, type RequestContext } from "./model";
+
+export const CONSENT_WAIT_MS = 2_000;
+
+/**
+ * 줄에 둔 글을 다시 내기 전의 확인. 다시 물을 곳을 돌려주고, 그대로 보내도 되면 `null`이다.
+ * 읽지 못했거나 2초 안에 답이 없으면 보낸다. 허락이 빠졌으면 서버가 409로 막는다.
+ */
+export function recheckTargets(read: () => Promise<readonly Destination[] | null>) {
+  return new Promise<readonly Destination[] | null>(resolve => {
+    const timer = setTimeout(() => resolve(null), CONSENT_WAIT_MS);
+    const done = (targets: readonly Destination[] | null) => {
+      clearTimeout(timer);
+      resolve(targets);
+    };
+    read().then(done, () => done(null));
+  });
+}
+
+/** A name without an explicit agent mention is resolved by the server at POST time. */
+export function consentSendRoute(
+  query: {data?: ConsentRead; isFetching: boolean; isError: boolean} | undefined,
+  hasAgentOrReturnedDraft: boolean,
+) {
+  if (!hasAgentOrReturnedDraft || !query || query.isError || query.data?.mode === "off") return "send";
+  if (query.data) return "check";
+  return query.isFetching ? "wait" : "send";
+}
 
 /** Keep the whole unsplit editor state alongside the already-keyed rows, including upload handles. */
 export interface Submission<Draft> {

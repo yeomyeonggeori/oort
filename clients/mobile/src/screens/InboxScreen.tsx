@@ -1,3 +1,5 @@
+import {ConsentTask} from '../features/aiConsent/TeamConsent';
+import {useConsent} from '../features/aiConsent/ConsentProvider';
 import {isCurrentSession, sessionStamp} from '@momo/core/lib/sessionStamp';
 import {decideHostedAgentSeat} from '@momo/core/features/hostedAgents/api';
 import {projectQueryKeys} from '@momo/core/features/projects/api';
@@ -574,8 +576,10 @@ export default function InboxScreen({
   const memoryAsk = useAgentAsk(workspaceId, member.id, agentDefaultAsk(confirmations.notices)?.id);
   const showAsk = canShowTeamMemoryEntry && (tab === 'all' || tab === 'needs-action') && memoryAsk.visible;
   const expiry = tab === 'all' || tab === 'needs-action' ? needsMe.keyExpiryTitle : undefined;
-  const hasCards = showAsk || !!expiry;
-  const cardCount = (showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0) + (expiry ? 1 : 0);
+  const consent = useConsent();
+  const showConsent = (tab === 'all' || tab === 'needs-action') && !!consent?.view?.inbox;
+  const hasCards = showConsent || showAsk || !!expiry;
+  const cardCount = Number(showConsent) + (showAsk && !memoryAsk.conflict && memoryAsk.seq === undefined ? 1 : 0) + (expiry ? 1 : 0);
   const visibleTeamMemoryNotices = useMemo(
     () =>
       filterVisibleTeamMemoryNotices(
@@ -1413,6 +1417,7 @@ export default function InboxScreen({
       accessibilityLabel={expiry}
     />
   ) : null;
+  const consentCard = showConsent ? <ConsentTask offline={!canReachServer} /> : null;
   const askCard = showAsk ? (
     <AgentDefaultAsk ask={memoryAsk} directory={directoryQuery.directory} offline={!canReachServer}
       choose={() => onOpenTeamMemoryGrants?.(true)} />
@@ -1576,6 +1581,7 @@ export default function InboxScreen({
                       actionTestID="inbox-todo-see-all"
                     />
                     <FeedWell variant="elevated" testID="inbox-todo-well">
+                      {consentCard}
                       {expiryCard}
                       {askCard}
                       {renderTodos(block.items, 'mailbox')}
@@ -1705,6 +1711,7 @@ export default function InboxScreen({
                     countTestID="inbox-section-active-todo-count"
                   />
                   <FeedWell variant="elevated" testID="inbox-active-todo-well">
+                    {consentCard}
                     {expiryCard}
                     {askCard}
                     {renderTodos(block.items, 'ledger')}
