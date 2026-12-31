@@ -304,16 +304,17 @@ async fn edit_group(
                 return Ok(json!({"id":id}));
             }
             // The member lock serializes counts with inserts. Check retries before limits.
-            let full: bool = if let Some(group) = target {
-                sqlx::query_scalar("SELECT cardinality(request_ids)>=4096 FROM project_group
-                    WHERE workspace_id=$1 AND member_id=$2 AND id=$3")
-                    .bind(ws).bind(owner).bind(group).fetch_optional(&mut *c).await?.ok_or_else(missing)?
-            } else {
-                sqlx::query_scalar("SELECT count(*)>=100 FROM project_group WHERE workspace_id=$1 AND member_id=$2")
-                    .bind(ws).bind(owner).fetch_one(&mut *c).await?
-            };
-            if full {
-                return Err(conflict().into());
+            if target.is_none() {
+                let full: bool = sqlx::query_scalar(
+                    "SELECT count(*)>=100 FROM project_group WHERE workspace_id=$1 AND member_id=$2",
+                )
+                .bind(ws)
+                .bind(owner)
+                .fetch_one(&mut *c)
+                .await?;
+                if full {
+                    return Err(conflict().into());
+                }
             }
             if let Some(ids) = &edit.project_ids {
                 let mut sorted = ids.clone();
@@ -329,7 +330,9 @@ async fn edit_group(
             let id: Uuid = if let Some(id) = target {
                 sqlx::query_scalar(
                     "UPDATE project_group SET name=COALESCE($4,name),position=COALESCE($5,position),
-                collapsed=COALESCE($6,collapsed), request_ids=array_append(request_ids,$7)
+                collapsed=COALESCE($6,collapsed),
+                -- Folding counts as an edit: keep the newest 512 instead of refusing the next one.
+                request_ids=array_append(request_ids[greatest(1,cardinality(request_ids)-510):],$7)
                 WHERE workspace_id=$1 AND member_id=$2 AND id=$3 RETURNING id",
                 )
                 .bind(ws)

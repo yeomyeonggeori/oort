@@ -888,19 +888,25 @@ async fn retry_ids_are_bounded_without_replaying_prior_edits() {
     assert_same_stop(&accepted, &s.ok(&s.lead, Method::POST, &stop, first).await);
     let group: Uuid = sqlx::query_scalar(
         "INSERT INTO project_group(workspace_id,member_id,name,position,request_ids)
-        VALUES($1,$2,'작업',0,ARRAY(SELECT uuidv7() FROM generate_series(1,4096))) RETURNING id",
+        VALUES($1,$2,'작업',0,ARRAY(SELECT uuidv7() FROM generate_series(1,512))) RETURNING id",
     )
     .bind(s.ws)
     .bind(s.lead.id)
     .fetch_one(&s.su)
     .await
     .unwrap();
-    s.refused(
-        &s.lead,
-        Method::PATCH,
-        &format!("/project-groups/{group}"),
-        json!({"clientRequestId":Uuid::new_v4(),"collapsed":true}),
-        409,
-    )
-    .await;
+    // The list of handled requests rolls over: an edit is never refused for the number before it.
+    let edit = json!({"clientRequestId":Uuid::new_v4(),"collapsed":true});
+    let path = format!("/project-groups/{group}");
+    s.ok(&s.lead, Method::PATCH, &path, edit.clone()).await;
+    let reopen = json!({"clientRequestId":Uuid::new_v4(),"collapsed":false});
+    s.ok(&s.lead, Method::PATCH, &path, reopen).await;
+    s.ok(&s.lead, Method::PATCH, &path, edit).await;
+    let (kept, collapsed): (i32, bool) =
+        sqlx::query_as("SELECT cardinality(request_ids),collapsed FROM project_group WHERE id=$1")
+            .bind(group)
+            .fetch_one(&s.su)
+            .await
+            .unwrap();
+    assert_eq!((kept, collapsed), (512, false));
 }

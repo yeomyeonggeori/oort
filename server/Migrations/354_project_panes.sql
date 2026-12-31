@@ -40,7 +40,7 @@ CREATE TABLE project_group (
   collapsed boolean NOT NULL DEFAULT false,
   position integer NOT NULL CHECK (position >= 0),
   -- Only request identifiers. Retrying an old edit must not undo a newer edit.
-  request_ids uuid[] NOT NULL CHECK (cardinality(request_ids) BETWEEN 1 AND 4096),
+  request_ids uuid[] NOT NULL CHECK (cardinality(request_ids) BETWEEN 1 AND 512),
   PRIMARY KEY (workspace_id, member_id, id),
   FOREIGN KEY (workspace_id, member_id) REFERENCES member(workspace_id, id)
 );

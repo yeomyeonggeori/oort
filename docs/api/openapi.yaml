@@ -26303,7 +26303,6 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Credential cannot perform this operation.}
         '404': {description: Missing or inaccessible resource or feature disabled.}
-        '409': {description: The group already holds 4096 request ids.}
         '429': {description: Project edit limit reached.}
 
   /v1/workspaces/{workspaceId}/panes/{paneId}/stop:
