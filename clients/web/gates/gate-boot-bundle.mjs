@@ -65,6 +65,7 @@ const LAZY_MARKERS = [
   ["스레드 판", "thread-landing-missing"],
   ["에이전트 작업 판", "agent-work-panel-ledger-error"],
   ["채널 터미널 도크", "terminal-dock-console"],
+  ["사진 정리", "jpeg-app1-other"],
   ["사진 크게 보기", "image-lightbox-stage"],
   ["이모티콘 고르개", "picker-react"],
   ["예약 시각 창", "schedule-dialog-preview"],
@@ -86,7 +87,6 @@ const LAZY_MARKERS = [
 const SIGNED_IN_MARKERS = [
   ["공간을 옮기는 화면", "workspace-switching-list-skeleton"],
   ["쓸 수 없는 화면의 안내", "surface-unavailable-route"],
-  ["사진 정리", "orientation-bake-failed"],
 ];
 
 /** 처음 누를 때 받지만 끊긴 뒤에도 열려야 하는 것: 서비스 워커가 셸과 함께 미리 받는다(vite.config.ts `momoServiceWorker`). */

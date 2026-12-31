@@ -37,8 +37,6 @@ import {
 } from "@momo/core/features/attachments/model";
 import { uploadReasonKey } from "@momo/core/features/connection/uploadFailure";
 import { useDraftThumbnail } from "./draftThumbnail";
-// 사진을 고르는 자리와 정리하는 코드를 한 묶음에 둔다(`lazyImageSanitize.ts`): 올릴 때 따로 받지 않는다.
-import "./imageSanitize";
 import {
   cardKind,
   cardShape,

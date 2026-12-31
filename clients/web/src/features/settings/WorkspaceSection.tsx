@@ -9,7 +9,7 @@ import { InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
-import { sanitizeImageFile } from "@/features/attachments/imageSanitize";
+import { sanitizeImageFile } from "@/features/attachments/lazyImageSanitize";
 import { putAttachmentBytes } from "@/features/attachments/uploadTransport";
 import { useWorkspaceAvatar } from "@/features/sidebar/useWorkspaceAvatar";
 import { useSession } from "@/app/session";
