@@ -121,6 +121,7 @@ export const CONNECTION_KEYS = {
   /** 구분 코드가 올 때만 쓴다(S-E #5223). */
   uploadFailedNoArchive: "connection.upload.failedNoArchive",
   // 앱 전체
+  requestFailed: "connection.request.failed",
   sessionExpired: "connection.session.expired",
   /**
    * 로그인 전 화면(`ConnectScreen`)의 오프라인 안내 상자 설명(#5262). 제목은 `offlineTitle`을 쓴다. 카드의 `offlineDetail`은 「받아 둔 내용만 보여요」라

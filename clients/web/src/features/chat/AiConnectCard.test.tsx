@@ -1003,6 +1003,13 @@ describe("네 상태 · 권한", () => {
     expect(section.querySelectorAll("input, button")).toHaveLength(0);
   });
 
+  it("영어 오류 줄에 한국어나 서버 원문을 보이지 않는다", async () => {
+    vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(500, "private diagnostic"));
+    const error = await until(mountCard({ line: "team" }), "ai-connect-card-team-error");
+    expect(error.textContent).toContain("Couldn't load the team API key. We couldn't complete your request. Try again in a moment.");
+    expect(error.textContent).not.toMatch(/[가-힣]|private diagnostic/);
+  });
+
   it("불러오기 실패는 그 절에서 말하고 다시 불러온다", async () => {
     koreanMode = true;
     vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(500, "서버 오류"));

@@ -5,7 +5,7 @@ import {
   type ProviderFormat,
   type ProviderLink,
 } from "@momo/core/features/settings/api";
-import { errorMessage, maskedBearer } from "@momo/core/features/settings/model";
+import { errorMessageKey, maskedBearer } from "@momo/core/features/settings/model";
 import { initialPresetId, teamKeyPresets } from "@momo/core/features/settings/teamKeyForm";
 import { Button } from "@/design/ui/button";
 import { ButtonRow } from "@/design/ui/button-row";
@@ -386,7 +386,7 @@ export function TeamKeyForm({
       </p>
       {save.isError && (
         <p className="break-keep text-meta text-danger" role="alert" data-testid={tid("save-error")}>
-          {formatMessage("settings.teamKey.saveErrorCleared", { error: errorMessage(save.error) })}
+          {formatMessage("settings.teamKey.saveErrorCleared", { error: formatMessage(errorMessageKey(save.error)) })}
         </p>
       )}
       {saveHint && (

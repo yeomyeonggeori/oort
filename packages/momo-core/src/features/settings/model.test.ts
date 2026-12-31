@@ -3,6 +3,7 @@ import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { createMessageCopy } from "../../testkit";
+import { CONNECTION_KEYS } from "../connection/copyKeys";
 import koConnection from "../../i18n/catalogs/ko-KR/connection.json";
 import {
   autoTargetLabel,
@@ -10,10 +11,7 @@ import {
   buildJoinLink,
   choiceLabel,
   eligibleAutoTargets,
-  ERROR_MESSAGE_EXPIRED,
-  ERROR_MESSAGE_FALLBACK,
-  ERROR_MESSAGE_UNREACHABLE,
-  errorMessage,
+  errorMessageKey,
   formatDay,
   GUEST_INVITES_PAUSED_CODE,
   INVITE_ROLES,
@@ -652,32 +650,27 @@ describe("error mapping", () => {
   // 냈다). 닫힌 분류로만 말한다.
   it("never returns the server's or the error object's own sentence, only a closed classification", () => {
     const wire = "engine must be one of opencode, goose, codex-local";
-    expect(errorMessage(new ApiError(400, wire))).toBe(ERROR_MESSAGE_FALLBACK);
-    expect(errorMessage(new ApiError(403, "forbidden: operator only"))).toBe(ERROR_MESSAGE_FALLBACK);
-    expect(errorMessage(new ApiError(500, "pq: duplicate key value"))).toBe(ERROR_MESSAGE_FALLBACK);
-    expect(errorMessage(new ApiError(503, "no archive", "archive_not_configured"))).toBe(ERROR_MESSAGE_FALLBACK);
-    expect(errorMessage(new Error("TypeError: x is undefined"))).toBe(ERROR_MESSAGE_FALLBACK);
-    expect(errorMessage("string throw")).toBe(ERROR_MESSAGE_FALLBACK);
+    expect(errorMessageKey(new ApiError(400, wire))).toBe(CONNECTION_KEYS.requestFailed);
+    expect(errorMessageKey(new ApiError(403, "forbidden: operator only"))).toBe(CONNECTION_KEYS.requestFailed);
+    expect(errorMessageKey(new ApiError(500, "pq: duplicate key value"))).toBe(CONNECTION_KEYS.requestFailed);
+    expect(errorMessageKey(new ApiError(503, "no archive", "archive_not_configured"))).toBe(CONNECTION_KEYS.requestFailed);
+    expect(errorMessageKey(new Error("TypeError: x is undefined"))).toBe(CONNECTION_KEYS.requestFailed);
+    expect(errorMessageKey("string throw")).toBe(CONNECTION_KEYS.requestFailed);
   });
 
   it("says unreachable for no answer and gateway errors, and expired for a 401", () => {
-    expect(errorMessage(new NetworkError("unreachable", 15_000))).toBe(ERROR_MESSAGE_UNREACHABLE);
-    expect(errorMessage(new NetworkError("timeout", 15_000))).toBe(ERROR_MESSAGE_UNREACHABLE);
+    expect(errorMessageKey(new NetworkError("unreachable", 15_000))).toBe(CONNECTION_KEYS.loadReasonServer);
+    expect(errorMessageKey(new NetworkError("timeout", 15_000))).toBe(CONNECTION_KEYS.loadReasonServer);
     for (const status of [502, 503, 504]) {
-      expect(errorMessage(new ApiError(status, "gateway"))).toBe(ERROR_MESSAGE_UNREACHABLE);
+      expect(errorMessageKey(new ApiError(status, "gateway"))).toBe(CONNECTION_KEYS.loadReasonServer);
     }
-    expect(errorMessage(new ApiError(401, "token expired"))).toBe(ERROR_MESSAGE_EXPIRED);
+    expect(errorMessageKey(new ApiError(401, "token expired"))).toBe(CONNECTION_KEYS.sessionExpired);
   });
 
-  it("keeps the two classified sentences equal to the dictionary's ko sentences (one source of words)", () => {
-    expect(ERROR_MESSAGE_UNREACHABLE).toBe(koConnection["connection.load.reasonServer"]);
-    expect(ERROR_MESSAGE_EXPIRED).toBe(koConnection["connection.session.expired"]);
-  });
-
-  it("폴백은 해요체다 — 카드의 해요체 앞말 뒤에 붙는다 (#2988)", () => {
-    expect(errorMessage("string throw")).toBe("요청을 끝내지 못했어요. 잠시 뒤에 다시 시도해 주세요.");
-    expect(errorMessage(new Error(""))).toBe(ERROR_MESSAGE_FALLBACK);
-    expect(ERROR_MESSAGE_FALLBACK).not.toMatch(/습니다|하세요/);
+  it("한국어 오류 문장을 그대로 유지한다", () => {
+    expect(koConnection[CONNECTION_KEYS.loadReasonServer]).toBe("서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    expect(koConnection[CONNECTION_KEYS.sessionExpired]).toBe("로그인이 만료됐어요. 다시 로그인해 주세요.");
+    expect(koConnection[CONNECTION_KEYS.requestFailed]).toBe("요청을 끝내지 못했어요. 잠시 뒤에 다시 시도해 주세요.");
   });
 });
 
