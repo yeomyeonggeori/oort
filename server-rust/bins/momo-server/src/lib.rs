@@ -3734,16 +3734,15 @@ pub fn build_app(state: AppState) -> Router {
         protected
     };
 
+    let protected = protected.route(
+        "/v1/workspaces/{ws}/members/me/ai-consents",
+        get(routes::ai_consent::get).put(routes::ai_consent::put),
+    );
     let protected = if state.ai_consent.enabled {
-        protected
-            .route(
-                "/v1/workspaces/{ws}/members/me/ai-consents",
-                get(routes::ai_consent::get).put(routes::ai_consent::put),
-            )
-            .route(
-                "/v1/workspaces/{ws}/ai-consents/schedule",
-                put(routes::ai_consent::schedule),
-            )
+        protected.route(
+            "/v1/workspaces/{ws}/ai-consents/schedule",
+            put(routes::ai_consent::schedule),
+        )
     } else {
         protected
     };
@@ -4095,6 +4094,13 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/join",
             post(routes::join::join).route_layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                rate_limit::per_ip,
+            )),
+        )
+        .route(
+            "/v1/join/preview",
+            post(routes::join::preview).route_layer(axum::middleware::from_fn_with_state(
                 state.clone(),
                 rate_limit::per_ip,
             )),

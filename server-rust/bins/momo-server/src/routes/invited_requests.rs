@@ -155,6 +155,8 @@ pub(super) async fn join_own_request_in_tx(
 pub(super) struct WroteOn {
     /// The agent that opened the thread has it already.
     pub(super) opener_has_it: bool,
+    /// 이 글을 받았거나 승인 뒤 받을 에이전트예요(ADR-0251 5절).
+    pub(super) handed: Vec<Uuid>,
     /// The requests it began.
     pub(super) queued: Vec<QueuedMention>,
 }
@@ -212,6 +214,7 @@ pub(super) async fn lines_go_on_in_thread_in_tx(
             }
         }
         if let LineWent::On(began) = line_goes_on_in_tx(conn, send, agent, root_id).await? {
+            wrote_on.handed.push(agent.member_id);
             wrote_on.opener_has_it |= opened_it;
             wrote_on.queued.extend(began);
         }
@@ -660,8 +663,16 @@ pub(super) async fn what_is_left_goes_on_in_tx(
             } else {
                 Default::default()
             };
-            let _refused =
-                route_to_in_tx(conn, send, only, said_to_it, &call, &mut Vec::new()).await?;
+            let _refused = route_to_in_tx(
+                conn,
+                send,
+                only,
+                said_to_it,
+                &call,
+                &mut Vec::new(),
+                &mut Vec::new(),
+            )
+            .await?;
         }
         restore_read_boundaries(conn, reader).await?;
     }

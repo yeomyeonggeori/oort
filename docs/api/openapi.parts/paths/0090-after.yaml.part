@@ -1558,6 +1558,14 @@
             policy, target host is the source host, the workspace/member pool
             has no available slot, or (#3027) `error.code`
             resume_session_id_taken / device_nonce_replayed.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
 
   /v1/workspaces/{workspaceId}/work-sessions/{workSessionId}/permission-decisions:
     post:
@@ -1803,10 +1811,14 @@
             another instruction, or already a chat message's clientMsgId), or
             device_nonce_replayed.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "503":
           description: >
             `error.code` instance_id_unconfigured — no `MOMO_INSTANCE_ID`.
@@ -1917,10 +1929,14 @@
             spawn_nonce_reused, device_nonce_replayed, pool_exhausted or
             member_limit.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "503":
           description: >
             `error.code` instance_id_unconfigured — no `MOMO_INSTANCE_ID`.
@@ -5352,10 +5368,16 @@
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         "409":
-          description: This notification has already carried its reply (`push_reply_limit`), or a send refusal the ordinary send answers with 409.
+          description: >
+            This notification has already carried its reply (`push_reply_limit`), or a send refusal the ordinary send answers with 409.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "413":
           description: Request body over 16 KiB.
         "429": {$ref: "#/components/responses/RateLimited"}
@@ -6106,10 +6128,14 @@
             pending send. Other conflicts of this route keep their own codes.
             `dm_unavailable` (ADR-0241 D6): this direct message takes nothing new now, and nothing was written.
             A retry of a line that was sent before still answers with that line.
+            `ai_consent_required` (ADR-0251): the caller has not allowed some of the AI recipients in
+            `error.targets`. Nothing was written; answer for those keys and send the same request again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AiConsentRequired"
         "413":
           description: >
             A developer token's request body is over 2 MiB. Nothing is stored.

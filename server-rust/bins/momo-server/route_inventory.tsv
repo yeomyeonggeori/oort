@@ -322,6 +322,7 @@ POST	/v1/integrations/github/app/manifest	routes::github_app::start_manifest	aut
 POST	/v1/integrations/github/installations/{installation}/link	routes::github_ingress::operator_link	auth::require_principal	-
 POST	/v1/integrations/github/webhook	routes::github_ingress::receive	-	-
 POST	/v1/join	routes::join::join	-	rate_limit::per_ip
+POST	/v1/join/preview	routes::join::preview	-	rate_limit::per_ip
 POST	/v1/mcp/agent-port	routes::agent_port::post	-	-
 POST	/v1/mcp/me	routes::human_mcp::post	routes::human_mcp::door	-
 POST	/v1/oauth/revoke	routes::agent_port_oauth::revoke	-	-

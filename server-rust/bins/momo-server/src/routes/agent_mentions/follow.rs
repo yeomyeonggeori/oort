@@ -57,6 +57,7 @@ pub(crate) async fn follow_up_in_tx(
     candidates: &[MentionCandidate],
     audience: &DmAudience,
     judged: bool,
+    handed: &mut Vec<Uuid>,
 ) -> Result<Result<FollowUp, ApiError>, DbError> {
     let seated = if send.author_is_human && !send.author_is_agent {
         agents_that_follow(audience, send.author_member_id)
@@ -124,14 +125,14 @@ pub(crate) async fn follow_up_in_tx(
     if !visible.contains(&agent.member_id) {
         return Ok(Ok(FollowUp::SaidToNobody { called_only }));
     }
-    let woken = wake_in_tx(&mut *conn, send, agent, rule).await?;
+    let woken = wake_in_tx(&mut *conn, send, agent, rule, handed).await?;
     Ok(woken.map(FollowUp::Judged))
 }
 
 /// The agent the message calls by name: at its beginning, or with an `@` that has words attached to the name (an exact
 /// `@name` was a mention, and never came here). Of two, the one called first. The agents that sit `elsewhere` are nobody to
 /// call here, and still names a line may begin with.
-async fn called_by_name_in_tx<'a>(
+pub(crate) async fn called_by_name_in_tx<'a>(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     agents: &[&'a MentionCandidate],
@@ -239,6 +240,7 @@ async fn wake_in_tx(
     send: &MentionSend<'_>,
     agent: &MentionCandidate,
     rule: WakeRule,
+    handed: &mut Vec<Uuid>,
 ) -> Result<Result<Option<QueuedMention>, ApiError>, DbError> {
     let addressing = Addressing::FollowUp(rule);
     let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
@@ -261,6 +263,7 @@ async fn wake_in_tx(
         skipped_in_tx(&mut *conn, send, agent, rule, gate.skip_reason()).await?;
         return Ok(Ok(None));
     };
+    handed.push(agent.member_id);
     // One thing said in two bubbles is one turn, while nobody has picked the first one up. A message that calls the agent
     // or quotes it says what it is about by itself, and a `routing` block is a choice the waiting turn did not make.
     //

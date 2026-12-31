@@ -1,5 +1,8 @@
 //! ADR-0251 3·6절에 따라 내 답과 공간의 적용일을 따로 다뤄요.
 mod recipients;
+mod sending;
+use recipients::Audience;
+pub(crate) use sending::{Config, RosterTargets};
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -208,6 +211,94 @@ async fn save(conn: &mut PgConnection, ws: Uuid, me: Uuid, input: &Answers) -> R
     Ok(())
 }
 
+/// 참여하기 전에 보여 줄 회사예요. 에이전트 이름과 주소는 없어요.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Company {
+    key: String,
+    label: String,
+    notice_version: i32,
+}
+
+/// 회사 이름을 아는 곳만 골라요. 주소만 아는 곳은 참여한 뒤에 물어요.
+pub(super) async fn companies_in_tx(
+    conn: &mut PgConnection,
+    config: &Config,
+    ws: Uuid,
+    reader: Uuid,
+) -> Result<Vec<Company>, DbError> {
+    if !config.enabled() || phase(conn, ws).await?.0 == "off" {
+        return Ok(vec![]);
+    }
+    let loaded = recipients::load(conn, config, ws, reader, Audience::Preview).await?;
+    Ok(loaded
+        .targets
+        .into_values()
+        .filter(|(r, _)| r.key.starts_with("company:"))
+        .filter_map(|(r, _)| {
+            (config.ai_consent.notice_version)(&r).map(|notice_version| Company {
+                key: r.key,
+                label: r.label,
+                notice_version,
+            })
+        })
+        .collect())
+}
+
+/// 참여하며 고른 답을 **이 거래에서 새로 만든 멤버**에게만 저장해요(ADR-0251 3절). 그사이 받는 곳이나 판이
+/// 달라진 선택은 빼고 나머지를 저장해요. 참여는 이 선택 때문에 실패하지 않아요.
+pub(super) async fn save_join_in_tx(
+    conn: &mut PgConnection,
+    config: &Config,
+    ws: Uuid,
+    me: Uuid,
+    input: crate::dto::JoinConsents,
+) -> Result<(), DbError> {
+    if input.locale.trim().is_empty()
+        || input.locale.chars().count() > 35
+        || input.locale.contains('\0')
+    {
+        return Ok(());
+    }
+    let companies = companies_in_tx(conn, config, ws, me).await?;
+    let mut choices = Vec::new();
+    for company in companies {
+        let mut selected = input.choices.iter().filter(|c| c.key == company.key);
+        let Some(choice) = selected.next() else {
+            continue;
+        };
+        if choice.notice_version != company.notice_version || selected.next().is_some() {
+            continue;
+        }
+        choices.push(Choice {
+            key: company.key,
+            notice_version: company.notice_version,
+            allowed: choice.allowed,
+            expected_at: None,
+        });
+    }
+    if choices.is_empty() {
+        return Ok(());
+    }
+    // 참여 전에는 요청자 번호가 없어요. 답을 쓰는 동안만 방금 만든 멤버를 본인으로 묶어요.
+    bind_requester(conn, &me.to_string()).await?;
+    let answers = Answers {
+        surface: "join".into(),
+        locale: input.locale,
+        choices,
+    };
+    save(conn, ws, me, &answers).await?;
+    bind_requester(conn, "").await
+}
+
+async fn bind_requester(conn: &mut PgConnection, member: &str) -> Result<(), DbError> {
+    sqlx::query("SELECT set_config('app.requester_member_id', $1, true)")
+        .bind(member)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 enum Action {
     Read,
     Write(Answers),
@@ -312,7 +403,16 @@ async fn handle_in_tx(
             "이 공간은 아직 허락을 받기 전이에요.",
         )));
     }
-    let (targets, unavailable) = recipients::load(conn, state, ws, me).await?;
+    let config = Config::from_state(state);
+    let recipients::Loaded {
+        mut targets,
+        unavailable,
+        ..
+    } = recipients::load(conn, &config, ws, me, Audience::Me).await?;
+    // 내 기기는 나만 답해요. 팀이 모두 답했는지 셀 때는 넣지 않아요.
+    let team_keys = targets.keys().cloned().collect::<HashSet<_>>();
+    let spawns = state.device_keys.human_control_signature_required;
+    sending::add_hosts(conn, ws, me, spawns, &mut targets).await?;
     let notice = state.ai_consent.notice_version;
     let mut mine = decisions(conn, ws, me).await?;
     match action {
@@ -340,6 +440,7 @@ async fn handle_in_tx(
     if pending {
         let (keys, versions): (Vec<_>, Vec<_>) = targets
             .values()
+            .filter(|(r, _)| team_keys.contains(&r.key))
             .filter_map(|(r, _)| notice(r).map(|v| (r.key.clone(), v)))
             .unzip();
         let (answered, people): (i64,i64) = sqlx::query_as(
@@ -401,6 +502,17 @@ pub async fn get(
     Path(workspace): Path<String>,
 ) -> Result<Json<Response>, ApiError> {
     let ws = person(&principal, full, &workspace)?;
+    // 꺼진 설치도 답해요. 새 앱이 옛 서버로 읽고 기기에서 따로 묻지 않게요. DB는 읽지 않아요(ADR-0251 6절).
+    if !state.ai_consent.enabled {
+        return Ok(Json(Response {
+            mode: "off".into(),
+            on_at: None,
+            recipients: vec![],
+            disconnected: vec![],
+            unavailable: vec![],
+            answered_count: None,
+        }));
+    }
     run(state, ws, principal.member_id, Action::Read).await
 }
 
@@ -412,6 +524,9 @@ pub async fn put(
     body: Result<Json<Answers>, JsonRejection>,
 ) -> Result<Json<Response>, ApiError> {
     let ws = person(&principal, full, &workspace)?;
+    if !state.ai_consent.enabled {
+        return Err(ApiError::not_found("허락 설정을 열지 않았어요."));
+    }
     let Json(input) = body.map_err(|_| ApiError::bad_request(BODY))?;
     run(state, ws, principal.member_id, Action::Write(input)).await
 }

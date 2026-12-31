@@ -3224,6 +3224,51 @@
           type: string
 
     # ---- Public join -----------------------------------------------------------
+    AiConsentTarget:
+      type: object
+      additionalProperties: false
+      required: [key]
+      properties:
+        key:
+          type: string
+          description: 허락을 나누는 열쇠예요. `AiConsents`의 `recipients`에 있는 `key`와 같아요.
+
+    AiConsentRequired:
+      type: object
+      additionalProperties: false
+      required: [error]
+      description: >
+        부탁한 사람이 아직 허락하지 않은 곳이 있어 아무것도 쓰지 않았어요(ADR-0251). 열쇠에 답한 뒤 같은
+        `clientMsgId`로 다시 보내면 글은 하나예요. 보낼 주소를 읽지 못하면 `targets`가 비어 있어요.
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, targets]
+          properties:
+            code:
+              type: string
+              enum: [ai_consent_required]
+            targets:
+              type: array
+              items: {$ref: "#/components/schemas/AiConsentTarget"}
+
+    JoinPreview:
+      type: object
+      additionalProperties: false
+      required: [aiConsentTargets]
+      properties:
+        aiConsentTargets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, label, noticeVersion]
+            properties:
+              key: {type: string}
+              label: {type: string}
+              noticeVersion: {type: integer, format: int32, minimum: 1}
+
     JoinRequest:
       type: object
       description: >
@@ -3265,6 +3310,28 @@
         timeZone:
           type: string
           description: Optional IANA time zone; defaults to UTC. Aliases `time_zone`, `tz`.
+        aiConsents:
+          type: object
+          additionalProperties: false
+          required: [locale, choices]
+          description: >
+            참여하며 고른 답이에요(ADR-0251). 이 요청이 새로 만든 계정에만 저장해요. 미리 보인 뒤 받는 곳이나 판이
+            달라진 선택은 빼고 나머지를 저장해요. 이미 있는 계정의 답은 바꾸지 않아요.
+          properties:
+            locale:
+              type: string
+              minLength: 1
+              maxLength: 35
+            choices:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [key, noticeVersion, allowed]
+                properties:
+                  key: {type: string}
+                  noticeVersion: {type: integer, format: int32, minimum: 1}
+                  allowed: {type: boolean}
 
     JoinMembership:
       type: object
@@ -3527,6 +3594,12 @@
         product:
           allOf: [{$ref: "#/components/schemas/AssistantProduct"}]
           description: Last selection for a visible agent, including disconnected agents and guest views. Omitted when unknown.
+        aiConsentTargets:
+          type: array
+          items: {$ref: "#/components/schemas/AiConsentTarget"}
+          description: >
+            이 에이전트를 부르면 글이 갈 수 있는 곳이에요. 예비 키도 들어가요(ADR-0251). 온전한 앱 세션이 읽는 에이전트
+            줄에만 있어요. 허락을 받지 않는 공간에는 칸이 없어요. 물을 곳이 없으면 비어 있어요.
         id:
           type: string
           format: uuid

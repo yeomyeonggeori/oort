@@ -495,6 +495,7 @@ pub async fn create(
         via_token_id: audit_via_token_id(&principal),
     };
 
+    let preview = state.clone();
     let outcome = request_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             // The same 3-second lock budget the other three have: a create that waits for its
@@ -579,6 +580,7 @@ pub async fn create(
                     return Err(Refuse::Api(reserve_error(rejected)));
                 }
             }
+            super::agent_mentions::scheduled_consent_in_tx(conn, &preview, &row).await??;
             record_created_in_tx(conn, &row, actor).await?;
             let attachments = attachments_of(conn, member_id, &row).await?;
             Ok((row, attachments))
@@ -724,6 +726,7 @@ pub async fn update(
         via_token_id: audit_via_token_id(&principal),
     };
 
+    let preview = state.clone();
     let outcome = request_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             bound_lock_wait(conn).await?;
@@ -827,6 +830,9 @@ pub async fn update(
                     "scheduled message invariant: an edit matched no row".into(),
                 ))));
             };
+            if updated.status == ScheduledStatus::Pending {
+                super::agent_mentions::scheduled_consent_in_tx(conn, &preview, &updated).await??;
+            }
             let attachments = attachments_of(conn, member_id, &updated).await?;
             Ok((updated, attachments))
         })
@@ -902,7 +908,7 @@ enum SendNow {
     /// Boxed: the row is large next to the one-byte refusal (`clippy::large_enum_variant`).
     Sent(Box<ScheduledMessage>),
     /// The canonical send refused it; the row is `failed` with this reason and that is committed.
-    Refused(ScheduleFailure),
+    Refused(ApiError),
 }
 
 /// Send a `pending` or `failed` schedule right now, **in this request**, through the same
@@ -974,7 +980,7 @@ pub async fn send_now(
                         };
                         Ok(SendNow::Sent(Box::new(closed)))
                     }
-                    Delivery::Refused(reason) => {
+                    Delivery::Refused(reason, targets) => {
                         if mark_failed_in_tx(conn, member_id, row.id, reason, actor)
                             .await?
                             .is_none()
@@ -985,7 +991,11 @@ pub async fn send_now(
                         ))));
                         }
                         // Commit: the row is `failed` with the reason the author is about to be told.
-                        Ok(SendNow::Refused(reason))
+                        Ok(SendNow::Refused(
+                            targets
+                                .map(ApiError::consent_required)
+                                .unwrap_or_else(|| send_now_refusal(reason)),
+                        ))
                     }
                 }
             })
@@ -997,7 +1007,7 @@ pub async fn send_now(
         SendNow::Sent(row) => Ok(Json(ScheduledMessageResponse {
             scheduled_message: schedule_dto(&row, Vec::new()),
         })),
-        SendNow::Refused(reason) => Err(send_now_refusal(reason)),
+        SendNow::Refused(error) => Err(error),
     }
 }
 

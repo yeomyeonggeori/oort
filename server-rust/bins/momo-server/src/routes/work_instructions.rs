@@ -192,6 +192,7 @@ pub async fn send(
     Json(request): Json<WorkInstructionRequest>,
 ) -> Result<impl IntoResponse, ApiError> {
     let settings = state.device_keys.clone();
+    let consent = super::ai_consent::Config::from_state(&state);
     let instruction = validated_instruction(&principal, &settings, request)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let session_id = path_uuid(&session, "invalid work session id")?;
@@ -210,6 +211,7 @@ pub async fn send(
                         member_id,
                         via_token_id,
                         settings: &settings,
+                        consent: &consent,
                     },
                     &instruction,
                 )
@@ -234,6 +236,7 @@ pub async fn send(
 }
 
 struct SendInput<'a> {
+    consent: &'a super::ai_consent::Config,
     workspace_id: Uuid,
     session_id: Uuid,
     member_id: Uuid,
@@ -342,6 +345,7 @@ async fn send_in_tx(
     instruction: &Instruction,
 ) -> Rejectable<(WorkControlRow, WorkInstructionMessageDto, bool)> {
     let SendInput {
+        consent,
         workspace_id,
         session_id,
         member_id,
@@ -431,6 +435,23 @@ async fn send_in_tx(
             .await?
     {
         return Ok(Err(refusal));
+    }
+
+    // ADR-0251 5절: 이어서 쓰는 글도 기기에 넘기기 전에 허락을 봐요. 거절하면 서명 번호도 쓰지 않아요.
+    if consent.is_on_in_tx(conn, workspace_id).await? {
+        let agent = super::work_sessions::session_agent_in_tx(
+            conn,
+            workspace_id,
+            session_id,
+            session.root_message_id,
+        )
+        .await?;
+        if let Err(error) = consent
+            .device_in_tx(conn, workspace_id, member_id, session.host_id, agent)
+            .await?
+        {
+            return Ok(Err(error));
+        }
     }
 
     // The signature — the last check: it spends the nonce.
