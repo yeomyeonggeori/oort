@@ -383,6 +383,8 @@ mod presence_activity_conformance_pg;
 mod presence_conformance_pg;
 #[path = "tests/project_connection_pg.rs"]
 mod project_connection_pg;
+#[path = "tests/project_news_pg.rs"]
+mod project_news_pg;
 #[path = "tests/project_work_items_pg.rs"]
 mod project_work_items_pg;
 #[path = "tests/projects_pg.rs"]

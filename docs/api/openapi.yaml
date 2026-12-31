@@ -26839,6 +26839,99 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/news-channel:
+    put:
+      tags: [project]
+      operationId: setProjectNewsChannel
+      summary: Select, replace or disconnect the one channel for project news.
+      description: >
+        ADR-0236 (#8080). A lead on a full app session may select a joined public or private
+        channel that is neither archived nor confidential. Disconnecting needs no channel access.
+        Saving the same channel changes nothing while the original linker remains eligible.
+        Otherwise the eligible lead takes over the link, preserving its timestamp and existing cards.
+        The takeover is audited.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewsChannelRequest'}
+      responses:
+        '200':
+          description: The current link.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NewsChannelResponse'}
+        '400':
+          description: Invalid UUID, missing channelId or unknown field.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Requires a lead on a full app session in this workspace.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Project unavailable or projects disabled. All ineligible channels return channel not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: project_archived or work_item_lock_conflict.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/channels/{channelId}/project-news/lookup:
+    post:
+      tags: [project]
+      operationId: lookupProjectNews
+      summary: Resolve readable project news cards in the channel.
+      description: >
+        ADR-0236 (#8080). A full app session is required. The viewer must be an active non-guest
+        channel member who can read the message. Only live links, unchanged titles and active
+        projects in eligible channels qualify. Returns each visible card once in request order.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ChannelId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectNewsLookupRequest'}
+      responses:
+        '200':
+          description: Visible cards for this request. Do not persist them.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectNewsLookupResponse'}
+        '400':
+          description: Invalid UUID, unknown field or invalid number of ids.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Requires a full app session in this workspace.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: No visible card, including guests, or projects disabled.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /v1/workspaces/{workspaceId}/projects/{projectId}/lead:
     post:
       tags: [project]
@@ -49166,11 +49259,71 @@ components:
         name: {type: string}
         dueDate: {type: string, format: date, nullable: true}
 
+    NewsChannelRequest:
+      type: object
+      additionalProperties: false
+      required: [channelId]
+      properties:
+        channelId: {type: string, format: uuid, nullable: true, description: 'Explicit null disconnects.'}
+
+    NewsChannel:
+      type: object
+      description: Only a project lead sees this field. The three identity fields appear together only for a visible eligible channel.
+      required: [linked, stopped]
+      properties:
+        linked: {type: boolean}
+        stopped:
+          type: boolean
+          description: True only when a link exists and it currently fails the posting conditions. False when disconnected. Independent of the viewing lead's access to the channel.
+        channelId: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [public, private]}
+
+    NewsChannelResponse:
+      type: object
+      required: [newsChannel]
+      properties:
+        newsChannel: {$ref: '#/components/schemas/NewsChannel'}
+
+    ProjectNewsLookupRequest:
+      type: object
+      additionalProperties: false
+      required: [messageIds]
+      properties:
+        messageIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {type: string, format: uuid}
+
+    ProjectNewsCard:
+      type: object
+      required: [messageId, title, done]
+      properties:
+        messageId: {type: string, format: uuid}
+        title: {type: string}
+        result: {type: string, description: 'Plain text, at most 80 grapheme clusters. Absent if empty or redacted.'}
+        done: {type: boolean}
+        stageName: {type: string, description: 'Present only when done is false.'}
+        projectId: {type: string, format: uuid, description: 'Only current project members receive projectId and number.'}
+        number: {type: integer, format: int64, minimum: 1}
+
+    ProjectNewsLookupResponse:
+      type: object
+      required: [cards]
+      properties:
+        cards:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ProjectNewsCard'}
+
     ProjectDetailResponse:
       type: object
       required: [project, members, stages, milestones]
       properties:
         project: {$ref: '#/components/schemas/Project'}
+        newsChannel: {$ref: '#/components/schemas/NewsChannel'}
         members:
           type: array
           description: Current seats, people first.

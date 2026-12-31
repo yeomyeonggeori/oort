@@ -10545,6 +10545,99 @@
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/news-channel:
+    put:
+      tags: [project]
+      operationId: setProjectNewsChannel
+      summary: Select, replace or disconnect the one channel for project news.
+      description: >
+        ADR-0236 (#8080). A lead on a full app session may select a joined public or private
+        channel that is neither archived nor confidential. Disconnecting needs no channel access.
+        Saving the same channel changes nothing while the original linker remains eligible.
+        Otherwise the eligible lead takes over the link, preserving its timestamp and existing cards.
+        The takeover is audited.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewsChannelRequest'}
+      responses:
+        '200':
+          description: The current link.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NewsChannelResponse'}
+        '400':
+          description: Invalid UUID, missing channelId or unknown field.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Requires a lead on a full app session in this workspace.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: Project unavailable or projects disabled. All ineligible channels return channel not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: project_archived or work_item_lock_conflict.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /v1/workspaces/{workspaceId}/channels/{channelId}/project-news/lookup:
+    post:
+      tags: [project]
+      operationId: lookupProjectNews
+      summary: Resolve readable project news cards in the channel.
+      description: >
+        ADR-0236 (#8080). A full app session is required. The viewer must be an active non-guest
+        channel member who can read the message. Only live links, unchanged titles and active
+        projects in eligible channels qualify. Returns each visible card once in request order.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ChannelId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectNewsLookupRequest'}
+      responses:
+        '200':
+          description: Visible cards for this request. Do not persist them.
+          headers:
+            Cache-Control:
+              schema: {type: string, example: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectNewsLookupResponse'}
+        '400':
+          description: Invalid UUID, unknown field or invalid number of ids.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Requires a full app session in this workspace.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: No visible card, including guests, or projects disabled.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /v1/workspaces/{workspaceId}/projects/{projectId}/lead:
     post:
       tags: [project]
