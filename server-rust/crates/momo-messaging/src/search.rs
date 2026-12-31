@@ -488,6 +488,7 @@ const SEARCH_FROM: &str = "FROM message m \
     WHERE m.workspace_id = $1 \
       AND m.deleted_at IS NULL \
       AND m.body IS NOT NULL \
+      AND (m.props->>'source') IS DISTINCT FROM 'server.project_news.v1' \
       AND effective.body ILIKE $3";
 
 fn build_filter_sql(filters: SearchFilters, slot: &mut usize) -> String {

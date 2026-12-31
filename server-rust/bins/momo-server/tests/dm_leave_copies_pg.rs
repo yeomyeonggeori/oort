@@ -1232,6 +1232,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
          names (ADR-0241 D2)",
     ),
     (
+        "project_news",
+        "Only references and a title hash. Lookup joins the live non-DM message and checks the viewer’s floor (#8080).",
+    ),
+    (
         "push_dispatch_log",
         "delivery status only; a push carries ids",
     ),

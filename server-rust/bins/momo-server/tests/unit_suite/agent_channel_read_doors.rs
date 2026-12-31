@@ -81,7 +81,8 @@ fn is_channel_read_shaped(method: &str, path: &str) -> bool {
         "/file-collections",
         "/file-vault",
     ];
-    const POST_READ_PATTERNS: [&str; 3] = [
+    const POST_READ_PATTERNS: [&str; 4] = [
+        "/project-news/lookup",
         "/message-refs/resolve",
         "/message-refs/sent-places",
         "/unfurl-previews",
