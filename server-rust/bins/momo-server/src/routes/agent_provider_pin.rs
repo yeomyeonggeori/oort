@@ -418,6 +418,9 @@ pub async fn put(
                             (PinKind::TeamLink, Some(position), Some(label))
                         }
                     };
+                    momo_agent::team_memory_grant::memory_on_operator_pin_in_tx(
+                        conn, workspace_id, agent_member_id, actor,
+                    ).await?;
                     let stored = upsert_agent_pin(
                         conn,
                         workspace_id,

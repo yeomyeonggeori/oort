@@ -66,7 +66,7 @@ async fn ready() -> (PgPool, PgPool, Tenant) {
     ensure_schema_and_roles();
     let (su, pool) = (superuser_pool().await, momo_worker_pool().await);
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     (su, pool, t)
 }

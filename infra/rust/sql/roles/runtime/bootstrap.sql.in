@@ -3568,7 +3568,7 @@ BEGIN
 END $$;
 -- END agent-channel-access-request-lockdown
 
--- BEGIN channel-file-policy-lockdown (#7679, ADR-0231 D5 · D7).
+-- BEGIN channel-file-policy-lockdown (#7679 · #8120, ADR-0231 D5 · D7, ADR-0196 MG4).
 DO $$
 DECLARE
   r text;
@@ -3579,11 +3579,21 @@ BEGIN
   REVOKE ALL ON TABLE public.channel_file_policy FROM PUBLIC;
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN (
     'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin',
-    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
+    'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker', 'mem_definer'
   ) LOOP
     EXECUTE format('REVOKE ALL ON TABLE public.channel_file_policy FROM %I', r);
     IF r = 'momo_app' THEN
       GRANT SELECT, INSERT, UPDATE ON TABLE public.channel_file_policy TO momo_app;
+    ELSIF r = 'mem_definer' THEN
+      GRANT SELECT (workspace_id, is_confidential) ON public.channel_file_policy TO mem_definer;
+      IF has_table_privilege(r,'public.channel_file_policy','SELECT,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+         OR has_any_column_privilege(r,'public.channel_file_policy','INSERT,UPDATE,REFERENCES')
+         OR EXISTS (SELECT FROM pg_attribute
+                     WHERE attrelid='public.channel_file_policy'::regclass AND attnum>0 AND NOT attisdropped
+                       AND has_column_privilege(r,attrelid,attnum,'SELECT')
+                           IS DISTINCT FROM (attname IN ('workspace_id','is_confidential'))) THEN
+        RAISE EXCEPTION 'unexpected mem_definer access to channel_file_policy';
+      END IF;
     END IF;
   END LOOP;
 END $$;
@@ -5383,5 +5393,28 @@ BEGIN
   END LOOP;
 END $$;
 -- END dedicated-cometto-lockdown
+
+-- BEGIN agent-memory-eligibility-lockdown (#8120, ADR-0196 MG4 · #8097).
+DO $$
+DECLARE
+  f text;
+  r text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['agent_memory_default_available(uuid)', 'agent_memory_is_dedicated(uuid,uuid)'] LOOP
+    CONTINUE WHEN to_regprocedure('public.' || f) IS NULL;
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE starts_with(rolname,'momo_') OR rolname='mem_definer' LOOP
+      CONTINUE WHEN r = 'momo_cometto_definer' AND f = 'agent_memory_is_dedicated(uuid,uuid)';
+      EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM %I', f, r);
+      IF r IN ('momo_app','mem_definer') THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO %I', f, r);
+      END IF;
+      IF has_function_privilege(r,'public.' || f,'EXECUTE') IS DISTINCT FROM (r IN ('momo_app','mem_definer')) THEN
+        RAISE EXCEPTION 'unexpected memory eligibility function privilege: % %', r,f;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END agent-memory-eligibility-lockdown
 
 COMMIT;
