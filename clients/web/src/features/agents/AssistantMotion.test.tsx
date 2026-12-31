@@ -63,7 +63,7 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
 });
 
-const motion = (mood: AssistantMood, onDone?: () => void, brand: "claude" | AssistantBrand = "muse") => (
+const motion = (mood: AssistantMood, onDone?: () => void, brand: "claude" | AssistantBrand = "dots") => (
   <AssistantMotion brand={brand} mood={mood} size={48} fallback={<i data-testid="face" />} onDone={onDone} />
 );
 /** 재생기가 온다. */
@@ -77,7 +77,7 @@ const face = () => screen.queryByTestId("face") !== null;
 
 describe("비서의 움직임", () => {
   it("움직임이 있는 비서만이다", () => {
-    expect((["muse", "dots", "grokbot", "pickle", "hermes", "claude", null] as const).map(assistantMoves)).toEqual([true, false, false, false, false, false, false]);
+    expect((["muse", "dots", "grokbot", "pickle", "hermes", "claude", null] as const).map(assistantMoves)).toEqual([true, true, true, true, true, false, false]);
   });
 
   it("그림이 풀리기 전에는 원래 얼굴이고, 풀리면 되풀이한다. 상자의 크기는 그대로다", async () => {
@@ -88,7 +88,7 @@ describe("비서의 움직임", () => {
     expect([face(), shown()]).toEqual([true, []]);
     await answer("calling");
     expect([face(), shown()]).toEqual([false, ["calling"]]);
-    expect(running().map(({ timing }) => [timing.duration, timing.iterations])).toEqual([[assistantLapMs(ASSISTANT_SHEETS.muse.calling), Infinity]]);
+    expect(running().map(({ timing }) => [timing.duration, timing.iterations])).toEqual([[assistantLapMs(ASSISTANT_SHEETS.dots.calling), Infinity]]);
   });
 
   it("모습이 바뀌면 다음 그림이 풀릴 때까지 하던 것을 하고, 그 뒤에 하나만 돈다", async () => {
@@ -176,7 +176,7 @@ describe("비서의 움직임", () => {
     await settle();
     await answer("done", "lost");
     expect([face(), shown()]).toEqual([true, []]);
-    await pass(assistantLapMs(ASSISTANT_SHEETS.muse.done));
+    await pass(assistantLapMs(ASSISTANT_SHEETS.dots.done));
     expect(onDone).toHaveBeenCalledTimes(1);
     rerender(motion("working", onDone));
     await answer("working");
@@ -199,7 +199,7 @@ describe("비서의 움직임", () => {
     await settle();
     await answer("done");
     expect([shown(), turnings.length, face()]).toEqual([["done"], 0, false]);
-    await pass(assistantLapMs(ASSISTANT_SHEETS.muse.done) - 1);
+    await pass(assistantLapMs(ASSISTANT_SHEETS.dots.done) - 1);
     expect(onDone).not.toHaveBeenCalled();
     await pass(1);
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -230,6 +230,7 @@ describe("비서의 움직임", () => {
       rerender(motion(mood, onDone));
       if (mood !== "making") await answer(mood);
     }
+    rerender(motion("done", onDone, "pickle"));
     unmount();
     expect([vi.getTimerCount(), running().length]).toEqual([0, 0]);
     await pass(10_000);
@@ -243,6 +244,15 @@ describe("그림 파일", () => {
   const phone = join(here, "../../../../mobile/src/design/brand/agents/motion");
   const names = Object.entries(ASSISTANT_SHEETS).flatMap(([brand, moods]) => Object.keys(moods).map((mood) => `${brand}-${mood}.webp`));
 
+  /** 투명하지 않은 WebP 의 너비와 높이. 손실은 26 바이트부터 둘, 무손실은 21 바이트부터 14비트씩 하나 뺀 값이다. */
+  const sizeOf = (bytes: Buffer): readonly [number, number] => {
+    const kind = bytes.toString("latin1", 12, 16);
+    if (kind === "VP8 ") return [bytes.readUInt16LE(26), bytes.readUInt16LE(28)];
+    expect(kind).toBe("VP8L");
+    const bits = bytes.readUInt32LE(21);
+    return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+  };
+
   it("표에 있는 것만 있고, 웹과 폰의 파일이 같다", () => {
     for (const folder of [web, phone]) expect(readdirSync(folder).sort()).toEqual([...names].sort());
     for (const name of names) expect(readFileSync(join(phone, name)).equals(readFileSync(join(web, name))), name).toBe(true);
@@ -254,9 +264,7 @@ describe("그림 파일", () => {
       for (const [mood, sheet] of Object.entries(moods)) {
         const bytes = readFileSync(join(web, `${brand}-${mood}.webp`));
         total += bytes.length;
-        // 투명하지 않은 손실 WebP 의 머리: 26 바이트부터 너비와 높이.
-        expect(bytes.toString("latin1", 12, 16)).toBe("VP8 ");
-        expect([bytes.readUInt16LE(26), bytes.readUInt16LE(28)], `${brand} ${mood}`).toEqual([ASSISTANT_COLUMNS * ASSISTANT_CELL, assistantRows(sheet) * ASSISTANT_CELL]);
+        expect(sizeOf(bytes), `${brand} ${mood}`).toEqual([ASSISTANT_COLUMNS * ASSISTANT_CELL, assistantRows(sheet) * ASSISTANT_CELL]);
       }
       expect(total, brand).toBeLessThanOrEqual(400_000);
     }

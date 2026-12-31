@@ -21,7 +21,7 @@ describe("비서들의 움직임 표", () => {
     expect(Math.max(...row.map(([, value]) => -value))).toBe(assistantRows(sheet) - 1);
   });
 
-  it("움직임이 있는 비서는 그림이 갖춰진 뮤즈뿐이다", () => {
-    expect((["muse", "dots", "grokbot", "pickle", "hermes", "claude", null] as const).filter(isAssistantBrand)).toEqual(["muse"]);
+  it("움직임이 있는 비서는 다섯이다", () => {
+    expect((["muse", "dots", "grokbot", "pickle", "hermes", "claude", null] as const).filter(isAssistantBrand)).toEqual(["muse", "dots", "grokbot", "pickle", "hermes"]);
   });
 });

@@ -12,8 +12,8 @@ import type { Track } from "../waiting/curves";
 
 /** 부르는 중 · 일하는 중 · 정리하는 중 · 답함(한 번). */
 export type AssistantMood = "calling" | "working" | "making" | "done";
-/** 움직임이 있는 비서. 닷츠 · 그록봇 · 피클 · Hermes는 그림이 갖춰지면 더한다. */
-export type AssistantBrand = Extract<VerifiedAgentBrandBadge, "muse">;
+/** 움직임이 있는 비서. */
+export type AssistantBrand = VerifiedAgentBrandBadge;
 
 export interface AssistantSheet {
   readonly frames: number;
@@ -33,6 +33,14 @@ export const ASSISTANT_OVERHANG = (ASSISTANT_CELL_RATIO - 1) / 2;
 /** 마지막 모습의 그림을 기다려 주는 때(ms). 넘으면 그 모습 없이 끝났다고 알린다. */
 export const ASSISTANT_LATE_MS = 800;
 
+/** 입체로 된 셋. 영상의 앞뒤에 멈춰 있는 칸을 덜고 고르게 뽑았다. 넘기는 빠르기는 원본 영상과 비슷하다. */
+const SCULPTED: Readonly<Record<AssistantMood, AssistantSheet>> = {
+  calling: { frames: 60, fps: 16, rest: 400 },
+  working: { frames: 60, fps: 16 },
+  making: { frames: 64, fps: 16, rest: 200 },
+  done: { frames: 54, fps: 16, rest: 200 },
+};
+
 export const ASSISTANT_SHEETS: Readonly<Record<AssistantBrand, Readonly<Record<AssistantMood, AssistantSheet>>>> = {
   // 공식 영상에서 멈춰 있는 앞뒤를 덜고, 쉬는 만큼은 마지막 칸이 서 있는다.
   muse: {
@@ -40,6 +48,16 @@ export const ASSISTANT_SHEETS: Readonly<Record<AssistantBrand, Readonly<Record<A
     working: { frames: 80, fps: 24, rest: 200 },
     making: { frames: 92, fps: 24, rest: 300 },
     done: { frames: 71, fps: 24, rest: 200 },
+  },
+  dots: SCULPTED,
+  grokbot: SCULPTED,
+  pickle: SCULPTED,
+  // 손으로 그린 만화의 결이라 칸을 성기게 넘긴다(두 칸 그리기).
+  hermes: {
+    calling: { frames: 56, fps: 12, rest: 400 },
+    working: { frames: 42, fps: 12 },
+    making: { frames: 48, fps: 12, rest: 200 },
+    done: { frames: 46, fps: 12, rest: 200 },
   },
 };
 
