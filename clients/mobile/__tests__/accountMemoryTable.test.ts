@@ -22,7 +22,7 @@ const TREE: Rows = [
   ['core:features/readState/viewingBeat.ts', 'entries', 'holdChannelViewing ← features/readState/useViewingBeat.ts'],
   ['core:lib/api.ts', 'ledgerDoorbellRejected ledgerToolsRejected ledgerActivityRejected', 'resetRunLedgerIncludeProbe ← features/agents/agentRunProgressStore.ts'],
   ['design/theme.tsx', 'mobileWorkspaceDefault', 'setMobileWorkspaceDefaultAppearance ← shell/AppShell.tsx'],
-  ['features/agents/agentRunProgressStore.ts', 'byChannel unsupported nudgeChannel noteFrame', 'resetRunProgress ← features/agents/AgentWorkingRail.tsx'],
+  ['features/agents/agentRunProgressStore.ts', 'byChannel unsupported recalls nudgeChannel noteFrame', 'resetRunProgress ← features/agents/AgentWorkingRail.tsx'],
   ['features/agents/comettoFloor.ts', 'all', 'settle ← features/agents/comettoFloor.ts'],
   ['features/agents/endedRuns.ts', 'ended results', 'resetEndedRuns ← features/agents/AgentWorkingRail.tsx'],
   ['features/agents/workingSignal.ts', 'signals', 'resetAgentWorking ← features/agents/AgentWorkingRail.tsx'],

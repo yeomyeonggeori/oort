@@ -129,7 +129,7 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
         <Text style={styles.label} numberOfLines={agent.unseen ? 2 : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
         {agent.active && <RespondingDots paused={!visible || !!open} />}
       </LiftedPressable>}
-      {visible && agent.unseen && <RecallAssistant key={agent.key} agentId={agent.memberId} directory={directory} />}
+      {visible && agent.unseen && <RecallAssistant key={agent.key} lead={agent} runs={runs} directory={directory} />}
       {open && rail && <ActivityWindow anchor={anchor} close={close}>
         {rail.agents.map((each, index) => <LiveGroup key={each.runId ?? each.key} agent={each}
           record={runs.find(run => uuidEq(run.id, each.runId))}

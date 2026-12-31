@@ -1,4 +1,6 @@
 import {activityRail} from '@momo/core/features/agents/activityRail';
+import {RecallRefusedError} from '@momo/core/features/agents/recall';
+import {signalFromProgress} from '@momo/core/features/agents/runPhase';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryDismiss';
@@ -9,6 +11,7 @@ import React from 'react';
 import {Keyboard, StyleSheet} from 'react-native';
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
+import {resetRunProgress, startRunProgress, useChannelRuns} from '../src/features/agents/agentRunProgressStore';
 import {AssistantRail} from '../src/features/agents/AssistantRail';
 import {nextRailDeadlineMs} from '../src/features/agents/railClock';
 import {useFormatMessage} from '../src/i18n/useFormatMessage';
@@ -17,6 +20,7 @@ import {goTo, HIDDEN, installAppState, pass} from './fixtures/waitWorld';
 
 const mockCancel = jest.fn();
 const mockRing = jest.fn();
+const mockRecall = jest.fn();
 const mockLive = jest.fn();
 jest.mock('../src/session/useSession', () => ({
   ...jest.requireActual('../src/session/useSession'),
@@ -33,6 +37,10 @@ jest.mock('@momo/core/features/hostedAgents/api', () => ({
   listHostedConnections: async () => ({connections: [{id: 'door', agentMemberId: 'agent', status: 'active',
     authMode: 'token', audience: 'team', approvedChannelIds: [], approvedScopes: [], createdAtMs: 1, updatedAtMs: 1}]}),
   ringHostedDoorbell: (...args: unknown[]) => mockRing(...args),
+}));
+jest.mock('@momo/core/features/agents/recall', () => ({
+  ...jest.requireActual('@momo/core/features/agents/recall'),
+  recallAgentRun: (...args: unknown[]) => mockRecall(...args),
 }));
 let client: QueryClient;
 beforeEach(() => {
@@ -177,4 +185,123 @@ it('이미 올라온 자판 위에 창을 띄우고 덮인 재생기를 내린�
   expect(screen.queryByTestId('assistant-sheet-working', HIDDEN)).toBeNull();
   fireEvent.press(screen.getByTestId('activity-close'));
   expect(screen.getByTestId('assistant-sheet-working', HIDDEN)).toBeTruthy();
+});
+
+// 새 길을 아는 서버의 「다시 부르기」 (#8092). 진행 스토어는 진짜이고 가짜는 서버의 답뿐이다. 예전 길의 조건(관리자 · 켜진 연결 · 신호)은 늘 채워 둔다.
+describe('진행 답이 말하는 「다시 부르기」', () => {
+  let answer: Partial<AgentRunProgress> = {};
+  let stop = () => {};
+  const reads = jest.fn(async () => [{
+    id: 'one', channelId: 'chat', agentMemberId: 'agent', triggerMessageId: 'm', status: 'queued', phase: 'queued', leaseState: 'none', stepCount: 0, ahead: [],
+    createdAtMs: Date.now() - 240_000, updatedAtMs: Date.now(), ...answer,
+  } as AgentRunProgress]);
+  function Live({role, covered = false}: {role: string; covered?: boolean}) {
+    const formatMessage = useFormatMessage();
+    const runs = useChannelRuns('chat');
+    const directory = makeDirectory([
+      {id: 'me', kind: 'human', displayName: '나', handle: 'me', role, channelIds: []},
+      {id: 'agent', kind: 'agent', displayName: '뮤즈', handle: 'muse', product: 'muse', channelIds: ['chat']},
+    ] as unknown as RosterMember[]);
+    const rail = activityRail(runs.flatMap(run => signalFromProgress(run) ?? []), () => ({name: '뮤즈'}), Date.now(), {formatMessage});
+    return <QueryClientProvider client={client}>
+      <AssistantRail rail={rail} directory={directory} direct={false} covered={covered} runs={runs} requesterIdByRunId={new Map()} onOutcome={() => {}} />
+    </QueryClientProvider>;
+  }
+  async function open(first: Partial<AgentRunProgress>, role = 'owner') {
+    answer = first;
+    mockLive.mockResolvedValue({state: 'unresponsive', wake: {by: 'signal'}});
+    stop = startRunProgress({workspaceId: 'ws', channelIds: ['chat'], rail: null, fetchProgress: reads as never});
+    const view = render(<Live role={role} />);
+    await pass(100);
+    await pass(100);
+    return view;
+  }
+  const button = () => screen.queryByTestId('assistant-recall');
+  const note = () => screen.queryByTestId('assistant-recall-note')?.props.children ?? null;
+  const press = async () => {
+    fireEvent.press(button()!);
+    await pass(100);
+  };
+  beforeEach(() => {
+    resetRunProgress();
+    mockRecall.mockReset().mockResolvedValue({waitMs: 60_000});
+  });
+  afterEach(() => {
+    cleanup();
+    stop();
+    resetRunProgress();
+  });
+
+  it('부른 본인(멤버)에게도 서고, 새 길로 한 번만 간다. 「다시 불렀어요」가 서고 다음 때에 단추가 돌아온다', async () => {
+    let done = (_: {waitMs: number}) => {};
+    mockRecall.mockReturnValue(new Promise(resolve => { done = resolve; }));
+    const view = await open({canRecall: true}, 'member');
+    const press2 = button()!;
+    fireEvent.press(press2);
+    fireEvent.press(press2);
+    await pass(100);
+    await act(async () => done({waitMs: 60_000}));
+    await pass(100);
+    expect(mockRecall.mock.calls).toEqual([['ws', 'one']]);
+    expect(mockRing).not.toHaveBeenCalled();
+    // 진행 답은 아직 「지금 됨」이다. 방금 보낸 것이 먼저이고, 덮였다 돌아와도 잊지 않는다.
+    expect([button(), note()]).toEqual([null, '다시 불렀어요']);
+    view.rerender(<Live role="member" covered />);
+    view.rerender(<Live role="member" />);
+    expect([button(), note()]).toEqual([null, '다시 불렀어요']);
+    await pass(60_000);
+    expect([button() !== null, note()]).toEqual([true, null]);
+  });
+
+  it('두 길의 단추가 함께 서지 않는다: 예전 길의 조건을 갖춘 관리자에게도 하나이고, 두 칸이 빠지면 아무것도 없다', async () => {
+    await open({canRecall: true});
+    expect(screen.getAllByTestId('assistant-recall')).toHaveLength(1);
+    await press();
+    expect([mockRecall.mock.calls.length, mockRing.mock.calls.length]).toEqual([1, 0]);
+    answer = {};
+    await pass(120_000);
+    expect(button()).toBeNull();
+  });
+
+  it('두 칸이 한 번도 안 오는 옛 서버에서는 예전 길 그대로다', async () => {
+    await open({});
+    await press();
+    expect(mockRing).toHaveBeenCalledWith('ws', 'door');
+    expect(mockRecall).not.toHaveBeenCalled();
+  });
+
+  it('「그때부터」와 너무 이르다는 답은 그 시각까지 숨긴다', async () => {
+    mockRecall.mockRejectedValue(new RecallRefusedError(429, 'x', 'recall_too_soon', 20_000));
+    await open({recallAtMs: Date.now() + 5_000});
+    expect(button()).toBeNull();
+    await pass(5_000);
+    await press();
+    expect([button(), note()]).toEqual([null, '잠시 후 다시 시도해 주세요']);
+    await pass(19_000);
+    expect(button()).toBeNull();
+    await pass(1_000);
+    expect(button()).not.toBeNull();
+  });
+
+  it('그사이 가져갔으면 실패라 하지 않고 다시 읽는다. 닿을 길이 없으면 걷고, 바쁘면 다시 누를 수 있다', async () => {
+    const refuse = (status: number, code: string | undefined, next: Partial<AgentRunProgress>) => mockRecall.mockImplementation(async () => {
+      answer = next;
+      throw new RecallRefusedError(status, 'x', code);
+    });
+    refuse(503, undefined, {canRecall: true});
+    await open({canRecall: true});
+    await press();
+    expect([button() !== null, note()]).toEqual([true, '부르지 못했어요. 다시 시도해 주세요.']);
+    refuse(409, 'agent_not_reachable', {});
+    await press();
+    expect([button(), note()]).toEqual([null, '지금은 부를 수 없어요.']);
+    answer = {canRecall: true};
+    await pass(60_000);
+    refuse(409, 'run_not_waiting', {phase: 'claimed', leaseState: 'live', claimedAtMs: Date.now()});
+    const before = reads.mock.calls.length;
+    await press();
+    expect(reads.mock.calls.length).toBe(before + 1);
+    expect([button(), note()]).toEqual([null, null]);
+    expect(screen.getByTestId('assistant-text')).not.toHaveTextContent(/못 봤어요/);
+  });
 });
