@@ -2965,6 +2965,15 @@ pub fn build_app(state: AppState) -> Router {
                 .get(routes::projects::get_one),
         )
         .route(
+            "/v1/workspaces/{ws}/projects/{project}/news-channel",
+            put(routes::projects::set_news_channel)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/project-news/lookup",
+            post(routes::project_news::lookup),
+        )
+        .route(
             "/v1/workspaces/{ws}/projects/{project}/lead",
             post(routes::projects::restore_lead)
                 .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),

@@ -6,6 +6,7 @@
 //! GET    /v1/workspaces/{ws}/projects/leaderless                       (workspace admin)        → 200 {projects}
 //! GET    /v1/workspaces/{ws}/projects/{project}                                                 → 200 detail
 //! PATCH  /v1/workspaces/{ws}/projects/{project}                        {name?, goal?, maxActiveSteps?, paused?, state?}
+//! PUT    /v1/workspaces/{ws}/projects/{project}/news-channel           {channelId: UUID | null}
 //! POST   /v1/workspaces/{ws}/projects/{project}/lead                   {memberId} (workspace admin) → 204
 //! POST   /v1/workspaces/{ws}/projects/{project}/members                {memberId}               → 201 · 200 detail
 //! PATCH  /v1/workspaces/{ws}/projects/{project}/members/{member}       {role?, connectionsBlocked?}
@@ -65,6 +66,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
+use crate::dto::{NewsChannelDto, NewsChannelIdentity, NewsChannelResponse};
 use crate::error::ApiError;
 use crate::routes::agent_mentions::prove_group_dm_agents_in_tx;
 use crate::routes::shared::{
@@ -407,6 +409,8 @@ pub struct ProjectDetailResponse {
     pub members: Vec<ProjectMemberDto>,
     pub stages: Vec<ProjectStageDto>,
     pub milestones: Vec<ProjectMilestoneDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub news_channel: Option<NewsChannelDto>,
 }
 
 #[derive(Debug, Serialize)]
@@ -867,6 +871,11 @@ async fn detail_in_tx(
     let stages = load_stages_in_tx(conn, workspace_id, project_id).await?;
     let milestones = load_milestones_in_tx(conn, workspace_id, project_id).await?;
     Ok(Ok(ProjectDetailResponse {
+        news_channel: if project.is_lead() {
+            Some(news_channel_in_tx(conn, workspace_id, viewer, project_id).await?)
+        } else {
+            None
+        },
         project: project.dto(),
         members: seats.iter().map(Seat::dto).collect(),
         stages: stages
@@ -1317,6 +1326,146 @@ pub async fn get_one(
     .map(Json)
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NewsChannelRequest {
+    #[serde(deserialize_with = "required_nullable")]
+    channel_id: Option<String>,
+}
+
+async fn news_channel_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    viewer: Uuid,
+    project: Uuid,
+) -> Result<NewsChannelDto, DbError> {
+    let link: Option<(Uuid, bool)> = sqlx::query_as(&format!(
+        "SELECT pc.channel_id, NOT ({}) FROM project_channel pc \
+          WHERE pc.workspace_id = $1 AND pc.project_id = $2 AND pc.unlinked_at IS NULL",
+        super::project_news::can_publish_sql()
+    ))
+    .bind(ws)
+    .bind(project)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((channel_id, stopped)) = link else {
+        return Ok(NewsChannelDto {
+            linked: false,
+            stopped: false,
+            channel: None,
+        });
+    };
+    Ok(NewsChannelDto {
+        linked: true,
+        stopped,
+        channel: visible_news_channel_in_tx(conn, ws, viewer, channel_id).await?,
+    })
+}
+
+async fn visible_news_channel_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    viewer: Uuid,
+    channel_id: Uuid,
+) -> Result<Option<NewsChannelIdentity>, DbError> {
+    let row: Option<(String, String)> = sqlx::query_as(&format!(
+        "SELECT c.name, c.kind::text FROM channel c \
+         JOIN membership ms ON ms.workspace_id = c.workspace_id AND ms.channel_id = c.id \
+          WHERE c.workspace_id = $1 AND c.id = $2 AND ms.member_id = $3 AND ms.left_at IS NULL \
+            AND {}",
+        super::project_news::ELIGIBLE_CHANNEL
+    ))
+    .bind(ws)
+    .bind(channel_id)
+    .bind(viewer)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|(name, kind)| NewsChannelIdentity {
+        channel_id,
+        name,
+        kind,
+    }))
+}
+
+/// PUT …/projects/{project}/news-channel. The project row serializes all changes of destination.
+pub async fn set_news_channel(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, project)): Path<(String, String)>,
+    request: Result<Json<NewsChannelRequest>, JsonRejection>,
+) -> Result<Json<NewsChannelResponse>, ApiError> {
+    let caller = enter(&state, &principal, full, &workspace)?;
+    let ws = caller.workspace_id;
+    let project = path_uuid(&project, "invalid project id")?;
+    let target = body(
+        request,
+        "body must be {channelId: UUID or null} and nothing else",
+    )?
+    .channel_id
+    .as_deref()
+    .map(|id| path_uuid(id, "invalid channel id"))
+    .transpose()?;
+    settle_work_item_db(
+        "projects.news_channel",
+        agent_tenant_tx(&state.pool, ws, move |conn| {
+            Box::pin(async move {
+                if let Err(refusal) = locked_project_in_tx(conn, caller, project, judge_lead).await? {
+                    return Ok(Err(refusal));
+                }
+                if let Some(channel) = target {
+                    if visible_news_channel_in_tx(conn, ws, caller.member_id, channel).await?.is_none() {
+                        return Ok(Err(ApiError::not_found("channel not found")));
+                    }
+                }
+                let old: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT channel_id FROM project_channel \
+                      WHERE workspace_id = $1 AND project_id = $2 AND unlinked_at IS NULL",
+                ).bind(ws).bind(project).fetch_optional(&mut *conn).await?;
+                let changed = if old != target {
+                    if old.is_some() {
+                        super::project_news::invalidate_link_in_tx(conn, ws, project).await?;
+                        sqlx::query(
+                            "UPDATE project_channel SET unlinked_at = clock_timestamp(), is_workplace = false \
+                              WHERE workspace_id = $1 AND project_id = $2 AND unlinked_at IS NULL",
+                        )
+                        .bind(ws).bind(project).execute(&mut *conn).await?;
+                    }
+                    if let Some(channel) = target {
+                        sqlx::query(
+                            "INSERT INTO project_channel (workspace_id, project_id, channel_id, linked_by_member_id, linked_at) \
+                             VALUES ($1, $2, $3, $4, clock_timestamp()) \
+                             ON CONFLICT (workspace_id, project_id, channel_id) DO UPDATE SET \
+                                linked_by_member_id = EXCLUDED.linked_by_member_id, unlinked_at = NULL, \
+                                linked_at = GREATEST(EXCLUDED.linked_at, project_channel.linked_at + interval '1 microsecond')",
+                        )
+                        .bind(ws).bind(project).bind(channel).bind(caller.member_id)
+                        .execute(&mut *conn).await?;
+                    }
+                    true
+                } else if let Some(channel) = target {
+                    // Keep linked_at: existing cards belong to this same link.
+                    sqlx::query(&format!(
+                        "UPDATE project_channel pc SET linked_by_member_id = $4 \
+                          WHERE pc.workspace_id = $1 AND pc.project_id = $2 AND pc.channel_id = $3 \
+                            AND pc.unlinked_at IS NULL AND pc.linked_by_member_id <> $4 AND NOT ({})",
+                        super::project_news::linker_eligible_sql()
+                    )).bind(ws).bind(project).bind(channel).bind(caller.member_id)
+                      .execute(&mut *conn).await?.rows_affected() == 1
+                } else {
+                    false
+                };
+                if changed {
+                    audit_in_tx(conn, caller, project, "project.news_channel_changed", None,
+                        json!({"previous_channel_id": old, "channel_id": target})).await?;
+                }
+                let news_channel = news_channel_in_tx(conn, ws, caller.member_id, project).await?;
+                Ok(Ok(NewsChannelResponse { news_channel }))
+            })
+        }).await,
+    ).map(Json)
+}
+
 /// `PATCH /v1/workspaces/{ws}/projects/{project}` — a lead; archiving is one way (D1).
 pub async fn update(
     State(state): State<AppState>,
@@ -1418,6 +1567,12 @@ pub async fn update(
                     .await?;
                 }
                 if archive {
+                    super::project_news::invalidate_link_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        project_id,
+                    )
+                    .await?;
                     audit_in_tx(
                         conn,
                         caller,

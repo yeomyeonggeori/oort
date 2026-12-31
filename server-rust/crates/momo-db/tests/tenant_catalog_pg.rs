@@ -377,6 +377,7 @@ const APP_ONLY_TABLES: &[(&str, &[&str], &str)] = &[
     ("project_group_entry", &["SELECT", "INSERT", "UPDATE"], "#8091"),
     ("project_member", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("project_milestone", &["SELECT", "INSERT", "UPDATE"], "#8123"),
+    ("project_news", &["SELECT", "INSERT"], "#8080"),
     ("project_pane", &["SELECT", "INSERT", "UPDATE"], "#8091"),
     ("project_stage", &["SELECT", "INSERT", "UPDATE"], "#8123"),
     ("team_subscription_admin_notification", &["SELECT", "INSERT", "UPDATE"], "#7757"),

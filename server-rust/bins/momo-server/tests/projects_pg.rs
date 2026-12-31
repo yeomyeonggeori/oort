@@ -101,31 +101,31 @@ fn ensure_schema_and_roles() {
     *ready = true;
 }
 
-struct Person {
-    id: Uuid,
-    jwt: String,
+pub(super) struct Person {
+    pub(super) id: Uuid,
+    pub(super) jwt: String,
 }
 
-struct Stage {
+pub(super) struct Stage {
     _guard: tokio::sync::MutexGuard<'static, ()>,
-    su: PgPool,
-    app: PgPool,
-    http: reqwest::Client,
-    base: String,
-    ws: Uuid,
+    pub(super) su: PgPool,
+    pub(super) app: PgPool,
+    pub(super) http: reqwest::Client,
+    pub(super) base: String,
+    pub(super) ws: Uuid,
     /// The workspace owner. Leads nothing unless a test says so.
-    owner: Person,
-    lead: Person,
-    member: Person,
-    other: Person,
-    agent: Uuid,
+    pub(super) owner: Person,
+    pub(super) lead: Person,
+    pub(super) member: Person,
+    pub(super) other: Person,
+    pub(super) agent: Uuid,
 }
 
 async fn serve(state: AppState) -> String {
     serve_router(build_app(state)).await
 }
 
-async fn serve_router(app: axum::Router) -> String {
+pub(super) async fn serve_router(app: axum::Router) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind momo-server");
@@ -136,7 +136,7 @@ async fn serve_router(app: axum::Router) -> String {
     format!("http://{address}")
 }
 
-fn state(pool: PgPool) -> AppState {
+pub(super) fn state(pool: PgPool) -> AppState {
     AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
@@ -144,7 +144,7 @@ fn state(pool: PgPool) -> AppState {
     )
 }
 
-async fn seed_workspace(su: &PgPool) -> Uuid {
+pub(super) async fn seed_workspace(su: &PgPool) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, '달무리 스튜디오')")
         .bind(id)
@@ -214,11 +214,11 @@ async fn login(http: &reqwest::Client, base: &str, ws: Uuid, member: Uuid) -> St
 }
 
 impl Stage {
-    async fn new() -> Stage {
+    pub(super) async fn new() -> Stage {
         Stage::with(|state| state.with_projects_enabled(true)).await
     }
 
-    async fn with(configure: impl FnOnce(AppState) -> AppState) -> Stage {
+    pub(super) async fn with(configure: impl FnOnce(AppState) -> AppState) -> Stage {
         let guard = test_lock().await;
         ensure_schema_and_roles();
         let su = PgPoolOptions::new()
@@ -258,7 +258,13 @@ impl Stage {
     }
 
     /// One call under `/v1/workspaces/{ws}`: the status and the exact bytes.
-    async fn raw(&self, who: &str, method: Method, path: &str, body: Value) -> (u16, String) {
+    pub(super) async fn raw(
+        &self,
+        who: &str,
+        method: Method,
+        path: &str,
+        body: Value,
+    ) -> (u16, String) {
         let mut request = self
             .http
             .request(
@@ -274,12 +280,18 @@ impl Stage {
         (status, response.text().await.expect("body"))
     }
 
-    async fn call(&self, who: &Person, method: Method, path: &str, body: Value) -> (u16, Value) {
+    pub(super) async fn call(
+        &self,
+        who: &Person,
+        method: Method,
+        path: &str,
+        body: Value,
+    ) -> (u16, Value) {
         let (status, text) = self.raw(&who.jwt, method, path, body).await;
         (status, serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
-    async fn ok(&self, who: &Person, method: Method, path: &str, body: Value) -> Value {
+    pub(super) async fn ok(&self, who: &Person, method: Method, path: &str, body: Value) -> Value {
         let (status, answer) = self.call(who, method.clone(), path, body).await;
         assert!(
             (200..300).contains(&status),
@@ -288,13 +300,20 @@ impl Stage {
         answer
     }
 
-    async fn refused(&self, who: &Person, method: Method, path: &str, body: Value, want: u16) {
+    pub(super) async fn refused(
+        &self,
+        who: &Person,
+        method: Method,
+        path: &str,
+        body: Value,
+        want: u16,
+    ) {
         let (status, answer) = self.call(who, method.clone(), path, body).await;
         assert_eq!(status, want, "{method} {path}: {answer}");
     }
 
     /// A project led by `lead`, by path (`/projects/{id}`).
-    async fn project(&self, lead: &Person) -> String {
+    pub(super) async fn project(&self, lead: &Person) -> String {
         let made = self
             .ok(
                 lead,
@@ -306,7 +325,7 @@ impl Stage {
         format!("/projects/{}", made["project"]["id"].as_str().expect("id"))
     }
 
-    async fn add(&self, lead: &Person, project: &str, member: Uuid) -> Value {
+    pub(super) async fn add(&self, lead: &Person, project: &str, member: Uuid) -> Value {
         self.ok(
             lead,
             Method::POST,
@@ -327,7 +346,7 @@ impl Stage {
         .0
     }
 
-    async fn workspace_role(&self, member: Uuid, role: &str) {
+    pub(super) async fn workspace_role(&self, member: Uuid, role: &str) {
         self.ok(
             &self.owner,
             Method::PATCH,
@@ -337,7 +356,7 @@ impl Stage {
         .await;
     }
 
-    async fn suspend(&self, member: Uuid) {
+    pub(super) async fn suspend(&self, member: Uuid) {
         self.ok(
             &self.owner,
             Method::POST,
@@ -361,7 +380,7 @@ impl Stage {
         .expect("read the seat")
     }
 
-    async fn count(&self, table: &str) -> i64 {
+    pub(super) async fn count(&self, table: &str) -> i64 {
         sqlx::query_scalar(&format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
         ))
@@ -371,7 +390,7 @@ impl Stage {
         .expect("count")
     }
 
-    async fn app_tx(&self, ws: Uuid) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    pub(super) async fn app_tx(&self, ws: Uuid) -> sqlx::Transaction<'static, sqlx::Postgres> {
         let mut tx = self.app.begin().await.expect("begin as momo_app");
         sqlx::query("SELECT set_config('app.workspace_id', $1, true)")
             .bind(ws.to_string())
@@ -399,11 +418,11 @@ async fn person(su: &PgPool, http: &reqwest::Client, base: &str, ws: Uuid, role:
     Person { id, jwt }
 }
 
-fn id_of(project: &str) -> Uuid {
+pub(super) fn id_of(project: &str) -> Uuid {
     Uuid::parse_str(project.trim_start_matches("/projects/")).expect("project id")
 }
 
-fn stage_at(detail: &Value, position: usize) -> &Value {
+pub(super) fn stage_at(detail: &Value, position: usize) -> &Value {
     &detail["stages"][position - 1]
 }
 
@@ -747,6 +766,11 @@ async fn only_a_person_in_the_app_makes_or_changes_a_project() {
             (Method::GET, project.clone(), Value::Null),
             (Method::PATCH, project.clone(), json!({"name": "x"})),
             (
+                Method::PUT,
+                format!("{project}/news-channel"),
+                json!({"channelId": null}),
+            ),
+            (
                 Method::POST,
                 format!("{project}/lead"),
                 json!({"memberId": s.lead.id}),
@@ -796,7 +820,7 @@ async fn only_a_person_in_the_app_makes_or_changes_a_project() {
     s.ok(&s.other, Method::POST, "/projects", create).await;
 }
 
-async fn agent_bearer(s: &Stage) -> String {
+pub(super) async fn agent_bearer(s: &Stage) -> String {
     let token = format!("momo_agent_v1.{}.{}", s.ws.hyphenated(), "A".repeat(43));
     sqlx::query(
         "INSERT INTO token (workspace_id, kind, actor_member_id, token_hash, scopes, label) \
@@ -813,7 +837,7 @@ async fn agent_bearer(s: &Stage) -> String {
 }
 
 /// The person's own connection with every developer scope there is.
-async fn developer_token(s: &Stage, owner: Uuid) -> String {
+pub(super) async fn developer_token(s: &Stage, owner: Uuid) -> String {
     use momo_auth::dev_token::{
         issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
     };
@@ -962,11 +986,11 @@ async fn two_leads_stepping_down_at_once_leave_one() {
     assert_eq!(leads, 1);
 }
 
-async fn wait_for_lock_waiters(su: &PgPool, want: i64) {
+pub(super) async fn wait_for_lock_waiters(su: &PgPool, want: i64) {
     for _ in 0..200 {
         let waiting: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM pg_stat_activity \
-              WHERE usename = 'momo_app' AND wait_event_type = 'Lock'",
+              WHERE datname = current_database() AND usename = 'momo_app' AND wait_event_type = 'Lock'",
         )
         .fetch_one(su)
         .await
@@ -1955,6 +1979,14 @@ mod session_gate {
             .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
             .expect("a lazy pool never dials");
         let mut app = Router::new()
+            .route(
+                "/{ws}/projects/{project}/news-channel",
+                axum::routing::put(projects::set_news_channel),
+            )
+            .route(
+                "/{ws}/projects/{project}/lookup",
+                post(momo_server::routes::project_news::lookup),
+            )
             .route("/{ws}/projects", post(projects::create).get(projects::list))
             .route("/{ws}/projects/leaderless", get(projects::list_leaderless))
             .route(
@@ -2040,6 +2072,16 @@ mod session_gate {
                 (Method::GET, "/leaderless".into(), Value::Null),
                 (Method::GET, format!("/{id}"), Value::Null),
                 (Method::PATCH, format!("/{id}"), json!({"name": "x"})),
+                (
+                    Method::PUT,
+                    format!("/{id}/news-channel"),
+                    json!({"channelId":null}),
+                ),
+                (
+                    Method::POST,
+                    format!("/{id}/lookup"),
+                    json!({"messageIds":[id]}),
+                ),
                 (Method::POST, format!("/{id}/lead"), json!({"memberId": id})),
                 (
                     Method::POST,
@@ -2105,5 +2147,321 @@ mod session_gate {
     }
 }
 
+// ADR-0236 §1. Seed only the room. All changes to the link go through the app.
+impl Stage {
+    pub(super) async fn news_room(&self, kind: &str, members: &[Uuid]) -> Uuid {
+        let id = Uuid::new_v4();
+        let dm = matches!(kind, "dm" | "group");
+        sqlx::query(
+            "INSERT INTO channel (id, workspace_id, kind, name, dm_key, created_by) \
+             VALUES ($1,$2,$3::channel_kind,$4,$5,$6)",
+        )
+        .bind(id)
+        .bind(self.ws)
+        .bind(if dm { "dm" } else { kind })
+        .bind((!dm).then(|| format!("room-{}", &id.simple().to_string()[..10])))
+        .bind(dm.then(|| format!("{kind}:{id}")))
+        .bind(self.owner.id)
+        .execute(&self.su)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO channel_seq (workspace_id, channel_id) VALUES ($1,$2)")
+            .bind(self.ws)
+            .bind(id)
+            .execute(&self.su)
+            .await
+            .unwrap();
+        for member in members {
+            sqlx::query(
+                "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1,$2,$3)",
+            )
+            .bind(self.ws)
+            .bind(id)
+            .bind(member)
+            .execute(&self.su)
+            .await
+            .unwrap();
+        }
+        id
+    }
+
+    pub(super) async fn link(&self, project: &str, id: Option<Uuid>) -> Value {
+        self.ok(
+            &self.lead,
+            Method::PUT,
+            &format!("{project}/news-channel"),
+            json!({"channelId":id}),
+        )
+        .await
+    }
+
+    pub(super) async fn make_confidential(&self, id: Uuid) {
+        sqlx::query("INSERT INTO channel_file_policy (workspace_id, channel_id, is_confidential, export_scope, content_read_ceiling, organize_mode) VALUES ($1,$2,true,'channel_only','none','off')")
+            .bind(self.ws).bind(id).execute(&self.su).await.unwrap();
+    }
+
+    pub(super) async fn leave_news_room(&self, id: Uuid, who: Uuid) {
+        sqlx::query(
+            "UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2",
+        )
+        .bind(id)
+        .bind(who)
+        .execute(&self.su)
+        .await
+        .unwrap();
+    }
+
+    async fn current_news(&self, project: &str) -> Value {
+        self.ok(&self.lead, Method::GET, project, Value::Null).await["newsChannel"].take()
+    }
+
+    async fn live_links(&self, project: &str) -> Vec<(Uuid, Uuid, chrono::DateTime<chrono::Utc>)> {
+        sqlx::query_as(
+            "SELECT channel_id, linked_by_member_id, linked_at FROM project_channel \
+                         WHERE workspace_id = $1 AND project_id = $2 AND unlinked_at IS NULL",
+        )
+        .bind(self.ws)
+        .bind(id_of(project))
+        .fetch_all(&self.su)
+        .await
+        .unwrap()
+    }
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn only_a_lead_in_the_channel_can_link_it() {
+    let s = Stage::new().await;
+    let project = s.project(&s.lead).await;
+    s.add(&s.lead, &project, s.member.id).await;
+    let ch = s.news_room("public", &[s.lead.id, s.member.id]).await;
+    let path = format!("{project}/news-channel");
+    assert_eq!(
+        s.current_news(&project).await,
+        json!({"linked":false,"stopped":false})
+    );
+    for (who, status) in [(&s.member, 403), (&s.owner, 404)] {
+        s.refused(who, Method::PUT, &path, json!({"channelId":ch}), status)
+            .await;
+    }
+    let answer = s.link(&project, Some(ch)).await;
+    assert_eq!(answer["newsChannel"]["channelId"], json!(ch));
+    assert_eq!(answer["newsChannel"], s.current_news(&project).await);
+    let detail = s.ok(&s.member, Method::GET, &project, Value::Null).await;
+    assert!(detail.get("newsChannel").is_none());
+    assert_eq!(s.live_links(&project).await[0].1, s.lead.id);
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn a_guest_in_a_public_or_private_channel_does_not_block_linking() {
+    let s = Stage::new().await;
+    let project = s.project(&s.lead).await;
+    s.workspace_role(s.other.id, "guest").await;
+    for kind in ["public", "private"] {
+        let ch = s.news_room(kind, &[s.lead.id, s.other.id]).await;
+        let answer = s.link(&project, Some(ch)).await;
+        let name: String = sqlx::query_scalar("SELECT name FROM channel WHERE id = $1")
+            .bind(ch)
+            .fetch_one(&s.su)
+            .await
+            .unwrap();
+        assert_eq!(
+            answer,
+            json!({"newsChannel":{"linked":true,"stopped":false,"channelId":ch,"name":name,"kind":kind}})
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn ineligible_channels_match_missing_and_keep_the_old_link() {
+    let s = Stage::new().await;
+    let project = s.project(&s.lead).await;
+    let path = format!("{project}/news-channel");
+    let old = s.news_room("private", &[s.lead.id]).await;
+    s.link(&project, Some(old)).await;
+    let before = s.live_links(&project).await;
+    let archived = s.news_room("public", &[s.lead.id]).await;
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(archived)
+        .execute(&s.su)
+        .await
+        .unwrap();
+    let confidential = s.news_room("private", &[s.lead.id]).await;
+    s.make_confidential(confidential).await;
+    let elsewhere = seed_workspace(&s.su).await;
+    let foreign: Uuid = sqlx::query_scalar(
+        "INSERT INTO channel (workspace_id,kind,name) VALUES ($1,'public','other') RETURNING id",
+    )
+    .bind(elsewhere)
+    .fetch_one(&s.su)
+    .await
+    .unwrap();
+    for id in [
+        Uuid::new_v4(),
+        foreign,
+        archived,
+        confidential,
+        s.news_room("public", &[]).await,
+        s.news_room("dm", &[s.lead.id, s.member.id]).await,
+        s.news_room("group", &[s.lead.id, s.member.id, s.other.id])
+            .await,
+    ] {
+        let response = s
+            .call(&s.lead, Method::PUT, &path, json!({"channelId":id}))
+            .await;
+        assert_eq!(
+            response,
+            (404, json!({"error":{"message":"channel not found"}}))
+        );
+        assert_eq!(s.live_links(&project).await, before);
+    }
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn a_lead_can_unlink_an_unseen_channel_without_its_id() {
+    let s = Stage::new().await;
+    let p = s.project(&s.lead).await;
+    let ch = s.news_room("private", &[s.lead.id]).await;
+    s.link(&p, Some(ch)).await;
+    s.leave_news_room(ch, s.lead.id).await;
+    assert_eq!(
+        s.current_news(&p).await,
+        json!({"linked":true,"stopped":true})
+    );
+    assert_eq!(
+        s.link(&p, None).await,
+        json!({"newsChannel":{"linked":false,"stopped":false}})
+    );
+    assert!(s.live_links(&p).await.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn concurrent_replacements_leave_one_link_and_relink_advances_time() {
+    let s = Stage::new().await;
+    let p = s.project(&s.lead).await;
+    let a = s.news_room("public", &[s.lead.id, s.member.id]).await;
+    let b = s.news_room("private", &[s.lead.id]).await;
+    let c = s.news_room("public", &[s.lead.id]).await;
+    s.link(&p, Some(a)).await;
+    s.add(&s.lead, &p, s.member.id).await;
+    assert_eq!(s.set_role(&s.lead, &p, s.member.id, "lead").await, 200);
+    let before = s.live_links(&p).await;
+    let path = format!("{p}/news-channel");
+    let audit = s.count("audit_log").await;
+    let saved = s
+        .ok(&s.member, Method::PUT, &path, json!({"channelId":a}))
+        .await;
+    assert_eq!(saved["newsChannel"]["stopped"], false);
+    assert_eq!(s.live_links(&p).await, before);
+    assert_eq!(s.count("audit_log").await, audit);
+
+    s.leave_news_room(a, s.lead.id).await;
+    let stopped = s.ok(&s.member, Method::GET, &p, Value::Null).await;
+    assert_eq!(stopped["newsChannel"]["channelId"], json!(a));
+    assert_eq!(stopped["newsChannel"]["stopped"], true);
+    let resumed = s
+        .ok(&s.member, Method::PUT, &path, json!({"channelId":a}))
+        .await;
+    assert_eq!(resumed, saved);
+    assert_eq!(s.live_links(&p).await, vec![(a, s.member.id, before[0].2)]);
+    assert_eq!(s.count("audit_log").await, audit + 1);
+    // The first lead cannot see this channel, but the link is working.
+    assert_eq!(
+        s.current_news(&p).await,
+        json!({"linked":true,"stopped":false})
+    );
+    tokio::join!(s.link(&p, Some(b)), s.link(&p, Some(c)));
+    let current = s.live_links(&p).await;
+    assert_eq!(current.len(), 1);
+    assert!([b, c].contains(&current[0].0));
+    s.ok(&s.member, Method::PUT, &path, json!({"channelId":a}))
+        .await;
+    assert!(s.live_links(&p).await[0].2 > before[0].2);
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn only_explicit_null_clears_the_link() {
+    let s = Stage::new().await;
+    let p = s.project(&s.lead).await;
+    let ch = s.news_room("public", &[s.lead.id]).await;
+    s.link(&p, Some(ch)).await;
+    let before = s.count("audit_log").await;
+    for bad in [
+        json!({}),
+        json!({"channelId":"bad"}),
+        json!({"channelId":null,"other":1}),
+    ] {
+        s.refused(&s.lead, Method::PUT, &format!("{p}/news-channel"), bad, 400)
+            .await;
+    }
+    assert_eq!(s.live_links(&p).await[0].0, ch);
+    for _ in 0..2 {
+        assert_eq!(
+            s.link(&p, None).await,
+            json!({"newsChannel":{"linked":false,"stopped":false}})
+        );
+    }
+    assert_eq!(s.count("audit_log").await, before + 1);
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn archived_project_rejects_channel_changes() {
+    let s = Stage::new().await;
+    let p = s.project(&s.lead).await;
+    let ch = s.news_room("public", &[s.lead.id]).await;
+    s.link(&p, Some(ch)).await;
+    s.ok(&s.lead, Method::PATCH, &p, json!({"state":"archived"}))
+        .await;
+    let before = s.count("audit_log").await;
+    for id in [None, Some(ch)] {
+        let (status, body) = s
+            .call(
+                &s.lead,
+                Method::PUT,
+                &format!("{p}/news-channel"),
+                json!({"channelId":id}),
+            )
+            .await;
+        assert_eq!(status, 409);
+        assert_eq!(body["error"]["code"], "project_archived");
+    }
+    assert_eq!(s.live_links(&p).await[0].0, ch);
+    assert_eq!(s.count("audit_log").await, before);
+}
+
+#[tokio::test]
+#[ignore = "isolated PostgreSQL"]
+async fn database_allows_only_one_live_news_channel_per_project() {
+    let s = Stage::new().await;
+    let p = s.project(&s.lead).await;
+    let a = s.news_room("public", &[s.lead.id]).await;
+    let b = s.news_room("private", &[s.lead.id]).await;
+    s.link(&p, Some(a)).await;
+    let mut tx = s.app_tx(s.ws).await;
+    let err = sqlx::query(
+        "INSERT INTO project_channel (workspace_id, project_id, channel_id, linked_by_member_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(s.ws)
+    .bind(id_of(&p))
+    .bind(b)
+    .bind(s.lead.id)
+    .execute(&mut *tx)
+    .await
+    .expect_err("a second active link must fail");
+    assert_eq!(
+        err.as_database_error().unwrap().constraint(),
+        Some("project_channel_live_uk")
+    );
+    tx.rollback().await.unwrap();
+    s.link(&p, Some(b)).await;
+    assert_eq!(s.live_links(&p).await[0].0, b);
+}
 #[path = "projects/panes.rs"]
 mod project_panes;
