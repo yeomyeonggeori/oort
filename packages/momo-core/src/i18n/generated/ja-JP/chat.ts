@@ -306,6 +306,36 @@ export const catalog: MessageCatalog = {
       "value": "この会話の写真と動画をすべて表示します。"
     }
   ],
+  "chat.jump.newCount": [
+    {
+      "type": 0,
+      "value": "新着メッセージ "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
+  "chat.jump.unreadCount": [
+    {
+      "type": 0,
+      "value": "上にある新着メッセージ"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件を表示"
+    }
+  ],
   "chat.menu.media": [
     {
       "type": 0,

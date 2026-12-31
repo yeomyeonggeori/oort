@@ -17,6 +17,30 @@ export const catalog: MessageCatalog = {
       "value": " 的更多记忆"
     }
   ],
+  "memory.missed.behind": [
+    {
+      "type": 0,
+      "value": "最近的消息尚未生成摘要。"
+    }
+  ],
+  "memory.missed.dismiss": [
+    {
+      "type": 0,
+      "value": "关闭摘要"
+    }
+  ],
+  "memory.missed.open": [
+    {
+      "type": 0,
+      "value": "前往这段对话"
+    }
+  ],
+  "memory.missed.summary": [
+    {
+      "type": 0,
+      "value": "摘要"
+    }
+  ],
   "memory.phonePause.admin": [
     {
       "type": 0,

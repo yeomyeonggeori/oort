@@ -314,6 +314,32 @@ export const catalog: MessageCatalog = {
       "value": "查看此對話的所有照片與影片。"
     }
   ],
+  "chat.jump.newCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則新訊息"
+    }
+  ],
+  "chat.jump.unreadCount": [
+    {
+      "type": 0,
+      "value": "查看上方 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 則新訊息"
+    }
+  ],
   "chat.menu.media": [
     {
       "type": 0,

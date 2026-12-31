@@ -13,6 +13,30 @@ export const catalog: MessageCatalog = {
       "value": " の記憶をもっと見る"
     }
   ],
+  "memory.missed.behind": [
+    {
+      "type": 0,
+      "value": "最新の会話はまだ要約されていません。"
+    }
+  ],
+  "memory.missed.dismiss": [
+    {
+      "type": 0,
+      "value": "要約を閉じる"
+    }
+  ],
+  "memory.missed.open": [
+    {
+      "type": 0,
+      "value": "この会話に移動"
+    }
+  ],
+  "memory.missed.summary": [
+    {
+      "type": 0,
+      "value": "要約"
+    }
+  ],
   "memory.phonePause.admin": [
     {
       "type": 0,
