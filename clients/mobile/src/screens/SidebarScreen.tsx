@@ -4,7 +4,8 @@ import {blend} from '@momo/core/design/scrim';
 import {takesFinalForm} from '@momo/core/lib/koreanParticle';
 import {shellSpeaksFor} from '@momo/core/features/connection/shellStrip';
 import {dmListedAgent} from '@momo/core/features/agents/dmAdmission';
-import {channelLabel, idKey, memberFor} from '@momo/core/features/workspace/directory';
+import {GroupDmFaces} from '../features/conversation/GroupDmFaces';
+import {channelLabel, idKey, isGroupDm, memberFor} from '@momo/core/features/workspace/directory';
 import {readProjectionPhase, rosterLoaded} from '@momo/core/features/sidebar/goneDm';
 import {dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
 import {canBrowseChannelsNow} from '@momo/core/features/channels/browse';
@@ -817,7 +818,7 @@ export default function SidebarScreen({
   const nowMs = useNow();
   const expressions = useExpressionItems();
   const groupDms = useMemo(
-    () => new Set(channelsQuery.groups.dms.filter(dm => (dm.memberIds?.length ?? 0) > 2).map(dm => idKey(dm.id))),
+    () => new Set(channelsQuery.groups.dms.filter(isGroupDm).map(dm => idKey(dm.id))),
     [channelsQuery.groups.dms],
   );
   const {book} = useHidden();
@@ -1709,6 +1710,8 @@ function Row(props: RowProps): React.JSX.Element {
         testID={row.isPrivate ? 'home-row-lock' : 'home-row-hash'}
       />
     );
+  } else if (row.isGroup && row.groupFaceIds?.length) {
+    lead = <GroupDmFaces ids={row.groupFaceIds} directory={directory} size={HOME.rowFace} />;
   } else if (row.avatarMemberId !== null) {
     // 에이전트도 같은 `Avatar` 다 (owner 2026-10-16: 에이전트 목록에는 사진이 보이는데 DM 줄은
     // 로봇이었다). 예전에는 `isAgent` 가 먼저 걸려 `avatarMemberId` 가 있어도 로봇 사각을

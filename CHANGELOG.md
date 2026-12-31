@@ -13,7 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ### Added
 
-- 웹과 맥에서 그룹 대화가 열린 공간은 나를 포함해 열 명까지 함께 이야기하고, 대화 이름을 바꾸거나 나갈 수 있어요. (#5394)
+- 웹과 맥, 폰에서 그룹 대화가 열린 공간은 나를 포함해 열 명까지 함께 이야기하고, 대화 이름을 바꾸거나 나갈 수 있어요. (#5394, #5396)
 - Web, desktop and mobile: admins can choose which agents read team memory on one screen or answer once from the inbox and undo that choice (#8120).
 - Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
 
