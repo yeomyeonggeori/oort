@@ -117,6 +117,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-agent/src/message_copies.rs", "blank_copies_in_tx", "message", 1, Write, "a delete blanks what runs copied out of the message: ids only, nothing is returned (#8175)"),
     ("crates/momo-agent/src/message_copies.rs", "lock_runs_of_message_in_tx", "message", 2, Write, "a delete ends the runs behind the message: the message's run and its stream mark, never content. The author's delete asks is_own_live_message_in_tx first; for the reports desk the database named the message (#8175)"),
     ("crates/momo-agent/src/run.rs", "ANSWER_PLACE_JOINS", "message", 2, Machine, "agent run answer place"),
+    ("crates/momo-agent/src/run.rs", "request_cometto_reply_in_tx", "message", 1, Write, "reply place request: only whether this run already has a line of its own; no content and nothing returned to a person (#8097)"),
     ("crates/momo-agent/src/run.rs", "on_behalf_of_for_new_run_in_tx", "message", 1, Write, "run creation reads the waking message's author id only (#6184)"),
     ("crates/momo-agent/src/run.rs", "work_item_for_new_run_in_tx", "message", 1, Write, "run creation reads the waking message's channel and server-written work item id, only when it is a server template (#7263); nothing is returned to a reader"),
     ("crates/momo-agent/src/run_progress.rs", "ACTIVE_VISIBLE_WHERE", "message", 1, Floor, "run progress list"),

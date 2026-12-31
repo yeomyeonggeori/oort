@@ -1477,8 +1477,8 @@ pub struct GatewayRunSnapshot {
     ///   **live top-level message of this run's channel** (the test the REST send applies to a
     ///   reply, `momo_messaging::validate_thread_root_in_tx`, state `Live`);
     /// * **the trigger itself**, when it is a live top-level message of a channel, or of a DM
-    ///   with three or more people. The request becomes the root of a new thread and the answer
-    ///   its first reply;
+    ///   with three or more people, or when Cometto was asked to reply in a thread. The
+    ///   request becomes the root of a new thread and the answer its first reply;
     /// * `None` — the main flow — for a 1:1 DM (the DM is the work room), for a DM with at most
     ///   two people (#8097: what the agent answers there is what the two are looking at), a run
     ///   with no trigger (a work run), and a trigger or thread root that was deleted since: a
@@ -1553,6 +1553,8 @@ pub struct AnswerPlaceFacts {
     pub one_to_one_dm: bool,
     /// How many people sit in the run's channel now, when that is a DM ([`momo_db::small_dm`]).
     pub seated_people: Option<i64>,
+    /// Cometto accepted an explicit request for a threaded answer on this run only.
+    pub reply_in_thread: bool,
 }
 
 /// **The one rule** for where a run's lines go (#4646, ADR-0148 증보 2026-11-05, ADR-0186 증보 v6
@@ -1563,6 +1565,7 @@ pub struct AnswerPlaceFacts {
 /// |---|---|
 /// | none (a work run) | `None` |
 /// | inside a thread | the thread's root if it still stands, else `None` |
+/// | live top-level, Cometto asked to reply in thread (ADR-0148, 2026-12-31) | **the trigger itself** |
 /// | top-level in a 1:1 DM | `None` — the DM is the work room |
 /// | top-level in a DM with at most two people | `None` — both of them are looking at it |
 /// | top-level, live, anywhere else (a channel; a DM with more people) | **the trigger itself** |
@@ -1575,7 +1578,9 @@ pub fn answer_place_root(facts: &AnswerPlaceFacts) -> Option<Uuid> {
     if facts.trigger_in_thread {
         return facts.live_thread_root;
     }
-    if facts.one_to_one_dm || momo_db::small_dm::holds(facts.seated_people) {
+    if !facts.reply_in_thread
+        && (facts.one_to_one_dm || momo_db::small_dm::holds(facts.seated_people))
+    {
         return None;
     }
     facts.trigger_is_live_top_level.then_some(trigger)
@@ -1629,6 +1634,7 @@ fn answer_place_columns() -> String {
 }
 
 const ANSWER_PLACE_COLUMNS: &str = "\
+                (r.input @> '{\"cometto_reply_in_thread\":true}'::jsonb) AS place_reply_in_thread, \
                 trig.id AS place_trigger_id, \
                 (trig.id IS NOT NULL AND trig.root_id IS NULL \
                    AND trig.deleted_at IS NULL AND trig.state::text <> 'deleted') AS place_trigger_live_top, \
@@ -1654,7 +1660,51 @@ fn answer_place_from_row(row: &sqlx::postgres::PgRow) -> Result<AnswerPlaceFacts
         live_thread_root: row.try_get("place_live_root")?,
         one_to_one_dm: is_one_to_one_dm(&kind, dm_key.as_deref(), active_members),
         seated_people: row.try_get("place_seated_people")?,
+        reply_in_thread: row.try_get("place_reply_in_thread")?,
     })
+}
+
+/// Record Cometto's choice, never a model-supplied address (ADR-0148, 2026-12-31).
+/// The worker verifies the default identity. Serialize with the first post on the run lock,
+/// then look for a started answer in a fresh statement, including a streaming placeholder.
+/// The final writer checks the place again, so deleting a request keeps the usual fallback.
+pub async fn request_cometto_reply_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_id: Uuid,
+    cometto: Uuid,
+) -> Result<bool, DbError> {
+    let sql = format!(
+        "SELECT {} FROM agent_run r {ANSWER_PLACE_JOINS} \
+         WHERE r.workspace_id = $1 AND r.id = $2 AND r.agent_member_id = $3 \
+           AND r.status IN ('queued', 'running') FOR UPDATE OF r",
+        answer_place_columns()
+    );
+    let row = sqlx::query(&sql)
+        .bind(workspace_id)
+        .bind(run_id)
+        .bind(cometto)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(row) = row else { return Ok(false) };
+    let place = answer_place_from_row(&row)?;
+    if answer_place_root(&place).is_some() {
+        return Ok(true);
+    }
+    if !place.trigger_is_live_top_level {
+        return Ok(false);
+    }
+    let changed = sqlx::query(
+        "UPDATE agent_run SET input = input || '{\"cometto_reply_in_thread\":true}'::jsonb \
+         WHERE workspace_id = $1 AND id = $2 \
+           AND NOT EXISTS (SELECT 1 FROM message WHERE workspace_id = $1 AND run_id = $2 \
+                           AND type IN ('text', 'approval_request'))",
+    )
+    .bind(workspace_id)
+    .bind(run_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(changed.rows_affected() == 1)
 }
 
 /// Where `run_id`'s lines belong — [`answer_place_root`] over the facts of a **plain read** (no row
@@ -2739,6 +2789,7 @@ mod tests {
             live_thread_root: live_root,
             one_to_one_dm: one_to_one,
             seated_people: None,
+            reply_in_thread: false,
         }
     }
 
@@ -2748,6 +2799,42 @@ mod tests {
             seated_people: Some(people),
             ..place
         }
+    }
+
+    #[test]
+    fn cometto_reply_in_thread_cannot_revive_or_nest_a_thread() {
+        let trigger = Uuid::from_u128(1);
+        let root = Uuid::from_u128(2);
+        let requested = |place| {
+            answer_place_root(&AnswerPlaceFacts {
+                reply_in_thread: true,
+                ..place
+            })
+        };
+        assert_eq!(
+            requested(facts(false, true, None, true, Some(trigger))),
+            Some(trigger)
+        );
+        assert_eq!(
+            requested(in_a_dm_of(
+                2,
+                facts(false, true, None, false, Some(trigger))
+            )),
+            Some(trigger)
+        );
+        assert_eq!(
+            requested(facts(false, false, None, true, Some(trigger))),
+            None
+        );
+        assert_eq!(
+            requested(facts(true, false, Some(root), true, Some(trigger))),
+            Some(root)
+        );
+        assert_eq!(
+            requested(facts(true, false, None, true, Some(trigger))),
+            None
+        );
+        assert_eq!(requested(facts(false, false, None, false, None)), None);
     }
 
     /// #4646 — the whole place rule as a truth table. Each row is a behaviour somebody could
