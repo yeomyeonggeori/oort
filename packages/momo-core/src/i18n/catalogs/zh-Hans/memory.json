@@ -1,4 +1,8 @@
 {
+  "memory.missed.behind": "最近的消息尚未生成摘要。",
+  "memory.missed.dismiss": "关闭摘要",
+  "memory.missed.open": "前往这段对话",
+  "memory.missed.summary": "摘要",
   "memory.topics.channelExcludedHeadline": "此频道已排除在记忆之外。",
   "memory.topics.channelPausedHeadline": "此频道的记忆已暂停。",
   "memory.topics.denied": "无法查看此频道的主题。",

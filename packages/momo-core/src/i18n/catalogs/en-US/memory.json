@@ -107,6 +107,8 @@
   "memory.missed.behind": "The most recent messages aren’t summarized yet.",
   "memory.missed.dismiss": "Close summary",
   "memory.missed.hideOlder": "Hide earlier summaries",
+  "memory.missed.open": "Goes to this part of the conversation",
+  "memory.missed.summary": "Summary",
   "memory.missed.showOlder": "Show {count, plural, one {# earlier summary} other {# earlier summaries}}",
   "memory.missed.source": "Summarized {count, plural, one {# message} other {# messages}}",
   "memory.missed.title": "While you were away",

@@ -20,6 +20,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 - Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
 
 ### Changed
+- 폰 대화에서 안 읽은 동안의 요약이 「새 메시지」 알약에 함께 있어요. 「요약」을 누르면 그 자리에서 펼쳐지고, 읽던 글은 움직이지 않아요. (#8097)
 - 맥 앱의 첫 실행에서 Claude Code와 Codex를 고르면 옆 터미널에서 차례로 로그인할 수 있어요. 이 맥을 한 번 등록하면 Codex는 이 맥에서 답할 때 쓸 계정으로 따로 로그인해요. 로그인을 확인하고 남은 걸음을 마치면 「연결됐어요」가 보여요. Codex에도 로고가 서요. (#8091)
 - 폰에서 에이전트와 단둘이 대화할 때 이름 아래에 진행 상황이 보여요. 승인 카드가 화면 밖에 있으면 ‘보기’로 찾아갈 수 있어요. (#8097)
 - 웹과 맥에서 에이전트와 단둘이 대화할 때 옆에서 진행 상황과 허락할 일을 볼 수 있어요. 창이 좁아지면 위쪽 이름을 눌러 확인해요. (#8097)

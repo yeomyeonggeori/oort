@@ -51,6 +51,7 @@ import {DockFollowContext} from './dockFollow';
 import {DRAG_REST_FOLLOW_HOLD_MS, joinTouchHandlers, useDragRest} from './dragRest';
 import {useTapDismiss} from './tapDismiss';
 import {JumpLatestDock, JumpPill, JumpPillDock} from './JumpPill';
+import {SummaryAway, SummaryPill, type TimelineSummary} from './SummaryPill';
 import {LANDED_HOLD_MS, landedApprovalOf} from './landedHighlight';
 import {ReduceMotionRefContext} from './LandedTintFade';
 import {ReadingAbove, TypingMini, TypingSlot} from './TypingBar';
@@ -1134,6 +1135,7 @@ function TimelineInner({
   waitingSight,
   dmSight,
   topPillInset = 0,
+  summary,
   metricsRef,
   scrollLogRef,
   listRef: externalListRef,
@@ -1420,6 +1422,8 @@ function TimelineInner({
    * 컨트롤이 된다. 대화 화면은 머리의 실제 높이 + 안전 영역 + 띠 높이를 준다. 이 값 자체는 목록의 배치를 바꾸지 않는다.
    */
   topPillInset?: number;
+  /** 안 읽은 동안의 요약(#8097). 위 새 글 알약이 서 있는 동안 그 알약이 함께 든다. 없으면 알약은 그대로다. 부르는 쪽이 같은 값이면 같은 객체를 준다. */
+  summary?: TimelineSummary;
   /** 실제 그려지는 고지·요약. null 인 카드는 목록 안에서 높이를 차지하지 않는다. */
   headerContent?: React.ReactNode;
   /** 목록 칸 아래 끝의 레일 그라데이션 등. */
@@ -2266,6 +2270,13 @@ function TimelineInner({
     : 'absent';
   const showJumpUnread =
     jumpPills && shouldShowJumpUnread(relation, unreadJumpCount, unreadLatched);
+  // 펼친 요약은 방문에 묶는다. 알약이 물러나거나 요약이 바뀌면 접힌 채로 다시 시작한다.
+  const [openSummary, setOpenSummary] = useState<string | null>(null);
+  const foldSummary = useCallback(() => setOpenSummary(null), []);
+  // 요약의 한 줄을 눌러 근거로 떠난 방문. 도착한 자리에서 구분선이 보여 새 글 알약이 물러나도 요약은 접힌 채 남는다 — 나머지 줄도 다시 볼 수 있다.
+  const [keptSummary, setKeptSummary] = useState<string | null>(null);
+  const showSummary = jumpPills && summary !== undefined && (showJumpUnread || keptSummary === summary.visitId);
+  if (openSummary !== null && (!showSummary || summary?.visitId !== openSummary)) setOpenSummary(null);
   const newCount = useMemo(
     () =>
       baselineSeq === null
@@ -2283,7 +2294,7 @@ function TimelineInner({
       latched: unreadLatched,
       latchNote: unreadLatched ? latchNoteRef.current : null,
       settled: entrySettledRef.current,
-      day: dayPillLive && floatingDay !== null && !showJumpUnread,
+      day: dayPillLive && floatingDay !== null && !showJumpUnread && !showSummary,
     };
   }
 
@@ -4825,24 +4836,46 @@ function TimelineInner({
       {/* 목록을 통째로 드는 뷰. 늘 서 있다: 끌어올릴 때 세우면 목록이 새로 선다. 연 대화의 글이 떠오르는 것도 이 뷰다. */}
       <Animated.View style={[styles.pillFrame, risen]}>{motionScope}</Animated.View>
       {noticeAfloat}
+      {openSummary !== null ? <SummaryAway onFold={foldSummary} /> : null}
       {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 실패 안내가 떠 있으면 그 밑이다. 필 둘은 이
           틀의 위 가장자리에서 각자 `top` 을 지므로, 틀을 내리면 둘이 함께 내려간다. 틀은 손을 받지 않는다. */}
       {jumpPills ? (
         <View pointerEvents="box-none" style={[styles.topPills, {top: topPillInset + (noticeAfloat === null ? 0 : noticeHigh)}]} testID="timeline-top-pills">
           {/* 떠 있는 날짜(DS2-4). 위 필(「안 읽은 곳으로」)과 같은 자리라, 그 필이
               서 있는 동안은 물러난다 — 할 일이 있는 필이 날짜보다 앞선다. */}
-          {dayPillLive && floatingDay !== null && !showJumpUnread ? (
+          {dayPillLive && floatingDay !== null && !showJumpUnread && !showSummary ? (
             <FloatingDayPill inset={topPillInset + (noticeAfloat === null ? 0 : noticeHigh)} atMs={floatingDay.atMs} nowMs={nowMs} />
           ) : null}
-          {showJumpUnread ? (
+          {showJumpUnread || showSummary ? (
             <JumpPillDock>
-              <JumpPill
-                direction="up"
-                testID="jump-unread"
-                segments={jumpUnreadSegments(unreadJumpCount, formatMessage)}
-                accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount, formatMessage)}
-                onPress={jumpToUnread}
-              />
+              {showSummary ? (
+                <SummaryPill
+                  key={summary.visitId}
+                  count={unreadJumpCount}
+                  summary={summary}
+                  open={openSummary !== null}
+                  messages={messages}
+                  directory={directory}
+                  onJump={() => {
+                    setKeptSummary(null);
+                    jumpToUnread();
+                  }}
+                  onOpen={() => setOpenSummary(summary.visitId)}
+                  onFold={foldSummary}
+                  onLeave={() => {
+                    foldSummary();
+                    setKeptSummary(summary.visitId);
+                  }}
+                />
+              ) : (
+                <JumpPill
+                  direction="up"
+                  testID="jump-unread"
+                  segments={jumpUnreadSegments(unreadJumpCount, formatMessage)}
+                  accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount, formatMessage)}
+                  onPress={jumpToUnread}
+                />
+              )}
             </JumpPillDock>
           ) : null}
         </View>

@@ -824,6 +824,12 @@ export const catalog: MessageCatalog = {
       "value": "이전 요약 접기"
     }
   ],
+  "memory.missed.open": [
+    {
+      "type": 0,
+      "value": "이 대화로 이동"
+    }
+  ],
   "memory.missed.showOlder": [
     {
       "type": 0,
@@ -874,6 +880,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개를 요약했어요"
+    }
+  ],
+  "memory.missed.summary": [
+    {
+      "type": 0,
+      "value": "요약"
     }
   ],
   "memory.missed.title": [

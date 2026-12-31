@@ -318,6 +318,32 @@ export const catalog: MessageCatalog = {
       "value": "查看此对话的所有照片和视频。"
     }
   ],
+  "chat.jump.newCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条新消息"
+    }
+  ],
+  "chat.jump.unreadCount": [
+    {
+      "type": 0,
+      "value": "查看上方 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 条新消息"
+    }
+  ],
   "chat.menu.media": [
     {
       "type": 0,
