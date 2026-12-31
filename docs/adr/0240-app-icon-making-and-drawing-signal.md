@@ -1,6 +1,7 @@
 # ADR-0240: 앱 아이콘 만들기와 「그림을 그릴 수 있어요」라는 신호
 
 - Status: **Accepted** (2026-12-23, owner가 앱 아이콘 만들기의 시안을 확정했어요. 이슈 `#8158`). 공개 API · DB 계약 · 보안 경계가 걸린 결정이에요(ADR-0100). 독립 설계(보안) 검수는 같은 날 **PASS**(Blocker 0 · High 0)이고, Medium 3과 Low 7을 이 판에 문장으로 반영했어요. 코드는 보안 검수를 따로 받아요. **D3의 2×2는 실제로 그려 본 결과를 owner가 본 뒤에 켜요.** 2026-12-24에 보고 켜기로 했어요(증보 1).
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 아이콘 설명을 그림 도구에 넘기기 전에 부탁한 사람의 허락을 확인해요.
 - Date: 2026-12-23
 - 관계: [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md) 증보 v4 · v4.3(Hermes에 맡기기, 그림) · [ADR-0218](0218-workspace-expressions.md) §22(말로 부탁한 만들기) · [ADR-0151](0151-attachments-v0-drive-contract-port.md) 증보 8(에이전트가 쓰는 그림) · [ADR-0219](0219-workspace-guests.md) · [ADR-0229](0229-who-can-do-what.md) R09 · [ADR-0203](0203-cohosted-agent-detection.md) D6
 - 코드 기준 `[V]`: `track/engine` `d8a923f30`. **[추정]**은 이 문서가 정한 처음 값, **[확인 필요]**는 구현 전에 재는 것이에요.
