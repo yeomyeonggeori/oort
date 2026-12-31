@@ -1,4 +1,6 @@
 {
+  "chat.jump.newCount": "{count, number} 則新訊息",
+  "chat.jump.unreadCount": "查看上方 {count, number} 則新訊息",
   "chat.agentDm.expand": "展開側欄",
   "chat.agentDm.collapse": "收合側欄",
   "chat.agentDm.doing": "正在處理",

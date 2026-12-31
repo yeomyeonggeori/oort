@@ -1,4 +1,6 @@
 {
+  "chat.jump.newCount": "新着メッセージ {count, number}件",
+  "chat.jump.unreadCount": "上にある新着メッセージ{count, number}件を表示",
   "chat.agentDm.expand": "サイドパネルを開く",
   "chat.agentDm.collapse": "サイドパネルを閉じる",
   "chat.agentDm.doing": "進めていること",

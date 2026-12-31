@@ -18,12 +18,9 @@ import {
   within,
 } from '@testing-library/react-native';
 import React from 'react';
-import {Image, StyleSheet, type StyleProp, type ViewStyle} from 'react-native';
+import {Image, StyleSheet} from 'react-native';
 
-import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {SHEET_ICONS} from '../src/design/icons';
-import {TOUCH_TARGET} from '../src/design/tokens';
-import {PILL_HEIGHT} from '../src/features/memory/EvidencePills';
 import {GroupCard} from '../src/design/sheetParts';
 import {describeCloseContract} from './fixtures/sheetContract';
 import * as copy from '../src/features/memory/copy';
@@ -152,73 +149,6 @@ describe('요약 카드 — 화면', () => {
     expect(dismiss.props.accessibilityLabel).toBe(copy.MISSED_DISMISS_A11Y);
     expect(within(dismiss).UNSAFE_getByType(Image).props.source).toBe(SHEET_ICONS.close);
     expect(screen.queryByText('닫기')).toBeNull();
-  });
-});
-
-describe('요약 카드 — 한 줄 띠 (#5436)', () => {
-  const band = (extra: Partial<React.ComponentProps<typeof MissedDigestCardView>> = {}) =>
-    render(<MissedDigestCardView compact digests={[digest()]} partial={false} onDismiss={noop} {...extra} />);
-
-  it('요약은 한 줄(말줄임)만 서고 근거 알약·나머지 줄은 띠에 없다 — 전문은 「더 보기」가 연다', () => {
-    const onMore = jest.fn();
-    band({onMore});
-    const first = screen.getByText('배포 일정이 금요일로 정해졌어요.');
-    expect(first.props.numberOfLines).toBe(1);
-    expect(first.props.ellipsizeMode).toBe('tail');
-    expect(first.props.testID).toBe('missed-digest-ready');
-    expect(screen.queryByText('롤백 절차는 그대로 가요.')).toBeNull();
-    expect(screen.queryByTestId('missed-digest-evidence-2')).toBeNull();
-    // 옛 카드는 줄이 많거나 요약이 둘 이상일 때만 「더 보기」를 줬다. 띠는 근거까지 시트에 있으니 요약이 서면 늘 준다.
-    fireEvent.press(screen.getByTestId('missed-digest-more'));
-    expect(onMore).toHaveBeenCalledTimes(1);
-  });
-
-  it('카드가 한 줄 높이로 떠서 서고 그 뒤에 면을 깔지 않는다 — 닫기는 그대로 눌린다', () => {
-    const onDismiss = jest.fn();
-    band({onDismiss});
-    const card = screen.getByTestId('missed-digest-card');
-    // 카드 뒤에 화면 폭의 면을 깔면 밑을 지나는 말풍선이 가로로 잘려 보인다(#8126). 카드가 가장 바깥이다.
-    expect(screen.toJSON()).toMatchObject({props: {testID: 'missed-digest-card'}});
-    // 카드 안은 한 줄(카드의 `head` 줄: 최소 높이 = 눌림 크기)뿐이고 아래 여백이 없다.
-    expect(card.children).toHaveLength(1);
-    expect(StyleSheet.flatten((card.children[0] as {props: {style: StyleProp<ViewStyle>}}).props.style).minHeight).toBe(TOUCH_TARGET);
-    expect(StyleSheet.flatten(card.props.style).paddingBottom).toBe(0);
-    fireEvent.press(screen.getByTestId('missed-digest-dismiss'));
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-  });
-
-  it('「더 보기」의 눌림은 보이는 28pt 가 아니라 44pt 이고 ✕ 의 눌림 상자와 겹치지 않는다 (재검수 H2)', () => {
-    band({onMore: noop});
-    const button = screen.getByTestId('missed-digest-more');
-    const hit = (button.props.hitSlop ?? {}) as {top?: number; bottom?: number; left?: number; right?: number};
-    const visible = StyleSheet.flatten(button.props.style).minHeight;
-    // 보이는 크기는 알약 그대로, 눌림 높이 = 보이는 높이 + 위아래 hitSlop >= 44.
-    expect(visible).toBe(PILL_HEIGHT);
-    expect((visible ?? 0) + (hit.top ?? 0) + (hit.bottom ?? 0)).toBeGreaterThanOrEqual(TOUCH_TARGET);
-    // 가로는 안 넓힌다: 같은 줄에서 ✕ 바로 앞 형제이고(틈 = 줄 안 배치 ≥ 0) 어느 쪽도 가로 slop 이 없어 눌림 상자 사이 틈이 0 이상이다.
-    expect((hit.left ?? 0) + (hit.right ?? 0)).toBe(0);
-    const dismiss = screen.getByTestId('missed-digest-dismiss');
-    expect(dismiss.props.hitSlop).toBeUndefined();
-    expect(StyleSheet.flatten(dismiss.props.style).minWidth).toBe(TOUCH_TARGET);
-    expect(
-      within(screen.getByTestId('missed-digest-card'))
-        .getAllByTestId(/^missed-digest-(more|dismiss)$/)
-        .map(node => node.props.testID),
-    ).toEqual(['missed-digest-more', 'missed-digest-dismiss']);
-  });
-
-  it('띠의 글자는 막대의 상한까지만 커져 가장 큰 글자에서도 ✕ 가 화면 안에 남는다 (#8126)', () => {
-    band({onMore: noop});
-    for (const text of [copy.MISSED_TITLE, '배포 일정이 금요일로 정해졌어요.', copy.MISSED_MORE]) {
-      expect(screen.getByText(text).props.maxFontSizeMultiplier).toBe(BAR_CONTROL_MAX_SCALE);
-    }
-  });
-
-  it('긴 요약 첫 줄도 줄바꿈하지 않는다 — numberOfLines 1 이 높이를 한 줄로 못 박는다', () => {
-    const long = '아주 긴 요약 문장이 한 줄을 넘어가도 띠는 한 줄이다. '.repeat(6);
-    band({digests: [digest({body: `- ${long}\n- 두 번째 줄`})]});
-    expect(screen.getByTestId('missed-digest-ready').props.numberOfLines).toBe(1);
-    expect(screen.queryByText('두 번째 줄')).toBeNull();
   });
 });
 

@@ -1595,6 +1595,21 @@ export const catalog: MessageCatalog = {
       "value": "근거 메시지는 이 대화의 더 위쪽에 있어요"
     }
   ],
+  "chat.jump.newCount": [
+    {
+      "type": 0,
+      "value": "새 메시지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "chat.jump.notificationMissing": [
     {
       "type": 0,

@@ -1,4 +1,6 @@
 {
+  "chat.jump.newCount": "{count, plural, one {# nouveau message} other {# nouveaux messages}}",
+  "chat.jump.unreadCount": "Voir {count, plural, one {# nouveau message plus haut} other {# nouveaux messages plus haut}}",
   "chat.agentDm.expand": "Afficher le panneau latéral",
   "chat.agentDm.collapse": "Masquer le panneau latéral",
   "chat.agentDm.doing": "En cours",
