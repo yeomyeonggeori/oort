@@ -45,24 +45,6 @@ export const catalog: MessageCatalog = {
       "value": "Tout coéquipier"
     }
   ],
-  "memoryGrants.confirm.cancel": [
-    {
-      "type": 0,
-      "value": "Annuler"
-    }
-  ],
-  "memoryGrants.confirm.closeLabel": [
-    {
-      "type": 0,
-      "value": "Fermer la confirmation de mémoire d’équipe"
-    }
-  ],
-  "memoryGrants.confirm.submitting": [
-    {
-      "type": 0,
-      "value": "Autorisation en cours"
-    }
-  ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
@@ -141,12 +123,6 @@ export const catalog: MessageCatalog = {
       "value": "Équipe"
     }
   ],
-  "memoryGrants.notice.rolloutPreview": [
-    {
-      "type": 0,
-      "value": "La mémoire d’équipe est désactivée pour tous les agents. Choisissez quels agents peuvent la lire."
-    }
-  ],
   "memoryGrants.notice.sender": [
     {
       "type": 0,
@@ -219,12 +195,6 @@ export const catalog: MessageCatalog = {
       "value": "Dès que cet espace aura des agents, vous pourrez autoriser la mémoire d’équipe ici."
     }
   ],
-  "memoryGrants.screen.lead": [
-    {
-      "type": 0,
-      "value": "Choisissez quels agents peuvent lire la mémoire d’équipe. Tous commencent désactivés."
-    }
-  ],
   "memoryGrants.screen.loadError": [
     {
       "type": 0,
@@ -249,18 +219,6 @@ export const catalog: MessageCatalog = {
       "value": "Vous êtes hors ligne. Reconnectez-vous pour modifier l’accès à la mémoire d’équipe."
     }
   ],
-  "memoryGrants.screen.offNoMemory": [
-    {
-      "type": 0,
-      "value": "S’il est désactivé, l’agent ne reçoit aucune mémoire d’équipe. Même en discussion privée, il ne reçoit pas la mémoire personnelle de l’appelant."
-    }
-  ],
-  "memoryGrants.screen.onReadsSummary": [
-    {
-      "type": 0,
-      "value": "Une fois activé, les agents lisent les éléments de mémoire et les résumés. Ils ne peuvent lire les messages d’origine que dans les limites autorisées par le canal."
-    }
-  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
@@ -277,12 +235,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Fermer l’accès à la mémoire d’équipe"
-    }
-  ],
-  "memoryGrants.screen.phoneDesktopOnlyNote": [
-    {
-      "type": 0,
-      "value": "Utilisez l’application web ou ordinateur pour désactiver ou réactiver la mémoire d’équipe de votre agent."
     }
   ],
   "memoryGrants.screen.retry": [

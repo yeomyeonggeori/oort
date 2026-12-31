@@ -26,7 +26,8 @@ import {
   agentTeamMemoryGrantsQueryKey,
   revokeAgentTeamMemory,
 } from "@momo/core/features/memory/agentGrantsApi";
-import type { AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
+import { replaceListedGrant } from "@momo/core/features/memory/agentGrantPage";
+import type { AgentGrantList, AgentTeamMemoryGrant } from "@momo/core/features/memory/agentGrantsModel";
 import {
   filterAccessibleSignalItems,
   pruneInaccessibleSignalsFromPage,
@@ -1787,12 +1788,14 @@ export function useMailboxReadActions() {
       const result = await revokeAgentTeamMemory(workspaceId, agentId);
       const listKey = agentTeamMemoryGrantsQueryKey(workspaceId);
       const singleKey = agentTeamMemoryGrantQueryKey(workspaceId, result.grant.agentId);
-      client.setQueryData<AgentTeamMemoryGrant[]>(listKey, (prev) =>
-        prev?.map((row) => (row.agentId === result.grant.agentId ? result.grant : row))
+      client.setQueryData<AgentGrantList>(listKey, (prev) =>
+        replaceListedGrant(prev, result.grant)
       );
       client.setQueryData<AgentTeamMemoryGrant>(singleKey, result.grant);
       void client.invalidateQueries({ queryKey: listKey });
       void client.invalidateQueries({ queryKey: singleKey });
+      void client.invalidateQueries({ queryKey: ["inbox", workspaceId] });
+      void client.invalidateQueries({ queryKey: projectQueryKeys.confirmations(workspaceId) });
       return result;
     },
     [workspaceId, client]

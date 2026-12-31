@@ -45,24 +45,6 @@ export const catalog: MessageCatalog = {
       "value": "任何團隊成員"
     }
   ],
-  "memoryGrants.confirm.cancel": [
-    {
-      "type": 0,
-      "value": "取消"
-    }
-  ],
-  "memoryGrants.confirm.closeLabel": [
-    {
-      "type": 0,
-      "value": "關閉團隊記憶權限確認"
-    }
-  ],
-  "memoryGrants.confirm.submitting": [
-    {
-      "type": 0,
-      "value": "正在允許"
-    }
-  ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
@@ -141,12 +123,6 @@ export const catalog: MessageCatalog = {
       "value": "團隊"
     }
   ],
-  "memoryGrants.notice.rolloutPreview": [
-    {
-      "type": 0,
-      "value": "目前所有代理的團隊記憶皆已關閉。請選擇可讀取團隊記憶的代理。"
-    }
-  ],
   "memoryGrants.notice.sender": [
     {
       "type": 0,
@@ -219,12 +195,6 @@ export const catalog: MessageCatalog = {
       "value": "工作區新增代理後，即可在此為其允許團隊記憶。"
     }
   ],
-  "memoryGrants.screen.lead": [
-    {
-      "type": 0,
-      "value": "選擇可讀取團隊記憶的代理。初始皆為關閉狀態。"
-    }
-  ],
   "memoryGrants.screen.loadError": [
     {
       "type": 0,
@@ -249,18 +219,6 @@ export const catalog: MessageCatalog = {
       "value": "目前處於離線狀態。重新連線後即可變更團隊記憶權限。"
     }
   ],
-  "memoryGrants.screen.offNoMemory": [
-    {
-      "type": 0,
-      "value": "關閉後，代理不會收到任何團隊記憶。即使在一對一對話中，也不會收到呼叫方的個人記憶。"
-    }
-  ],
-  "memoryGrants.screen.onReadsSummary": [
-    {
-      "type": 0,
-      "value": "開啟後，代理會讀取記憶項目與摘要。原文訊息僅在頻道允許的範圍內讀取。"
-    }
-  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
@@ -277,12 +235,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "關閉團隊記憶權限"
-    }
-  ],
-  "memoryGrants.screen.phoneDesktopOnlyNote": [
-    {
-      "type": 0,
-      "value": "請在網頁版或桌面版應用程式關閉或重新開啟自己代理的團隊記憶。"
     }
   ],
   "memoryGrants.screen.retry": [

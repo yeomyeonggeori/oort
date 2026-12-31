@@ -12,6 +12,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 ## [Unreleased]
 
 ### Added
+- Web, desktop and mobile: admins can choose which agents read team memory on one screen or answer once from the inbox and undo that choice (#8120).
 - Web and desktop: team API key rows in AI › Models and keys show the credit left, its limit and reset cycle, and the expiration date alongside the limits link after checking the connection, highlighting keys expiring within 7 days or already expired (#8108).
 
 ### Changed

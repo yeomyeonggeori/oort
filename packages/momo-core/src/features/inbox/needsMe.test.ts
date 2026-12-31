@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { needsMe, needsMeTodo, waitingNoticeIds, waitingSignalIds } from "./needsMe";
+import { parseTeamMemoryAdminNotice } from "./serverInbox";
+import { agentDefaultAsk, visibleMemoryNotices, needsMe, needsMeTodo, waitingNoticeIds, waitingSignalIds } from "./needsMe";
 import type { ServerInboxSignalItem } from "./signalInbox";
 
 describe("needsMe (#3337 단일 출처)", () => {
@@ -89,7 +90,7 @@ describe("needsMe (#3337 단일 출처)", () => {
     const signals = [signal({}), signal({ signalId: "s2", status: "resolved" }), signal({ signalId: "s3", assignedHumanId: "you" }), signal({ signalId: "s4", channelId: "gone" })];
     expect(waitingSignalIds(signals, options)).toEqual(["s1"]);
 
-    const notice = (id: string, readAtMs: number | null) => ({ id, kind: "rollout_required" as const, summaryLine: "정해 주세요", createdAtMs: NOW, readAtMs });
+    const notice = (id: string, readAtMs: number | null) => ({ id, kind: "teammate_call_enabled" as const, summaryLine: "정해 주세요", createdAtMs: NOW, readAtMs });
     const notices = [notice("n1", null), notice("n2", NOW)];
     const admin = { provided: true, rosterReady: true, role: "owner" as const };
     expect(waitingNoticeIds(notices, admin)).toEqual(["n1"]);
@@ -97,4 +98,21 @@ describe("needsMe (#3337 단일 출처)", () => {
     expect(waitingNoticeIds(notices, { ...admin, rosterReady: false })).toEqual([]);
     expect(waitingNoticeIds(notices, { ...admin, provided: false })).toEqual([]);
   });
+});
+
+it("한 장만 세며 읽기 알림은 일반 목록에만 선다. 더 새 답에서 질문이 빠지면 사라진다", () => {
+  const raw = { id: "n1", kind: "agent_default_ask", summaryLine: "질문", createdAt: "2026-12-31T00:00:00Z", readAt: null };
+  const ask = parseTeamMemoryAdminNotice(raw)!;
+  const reading = parseTeamMemoryAdminNotice({ ...raw, id: "n2", kind: "agent_default_reading", agentMemberId: "a" })!;
+  expect(ask.kind).toBe("agent_default_ask");
+  expect(reading.kind).toBe("agent_default_reading");
+  const notices = [ask, { ...ask, id: "dup" }, reading, { ...ask, kind: "rollout_required" as const }];
+  expect(waitingNoticeIds(notices, { provided: true, rosterReady: true, role: "admin" })).toEqual(["n1"]);
+  expect(visibleMemoryNotices(notices, "task", true)).toEqual([]);
+  expect(visibleMemoryNotices(notices, "all", true)).toEqual([reading]);
+  expect(visibleMemoryNotices(notices, "unread", true)).toEqual([reading]);
+  expect(agentDefaultAsk(notices)).toBe(ask);
+  expect(agentDefaultAsk([reading])).toBeUndefined();
+  expect(agentDefaultAsk([{...ask, readAtMs: 1}])).toBeUndefined();
+  expect(agentDefaultAsk()).toBeUndefined();
 });

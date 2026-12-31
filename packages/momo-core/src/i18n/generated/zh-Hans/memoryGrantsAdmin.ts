@@ -3,166 +3,6 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
-  "memoryGrantsAdmin.chip.ownerOptedOut": [
-    {
-      "type": 0,
-      "value": "已由代理所有者关闭"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descInside": [
-    {
-      "type": 0,
-      "value": "回复时，代理仅读取调用方可见的记忆条目和摘要。原文消息的读取遵循频道限制。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descOutside": [
-    {
-      "type": 0,
-      "value": "此代理在 oort 服务器外运行。允许访问且满足发送条件后，记忆条目、摘要和依据消息将发送到下方显示的位置。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.descOutsideLocal": [
-    {
-      "type": 0,
-      "value": "此代理在 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 的电脑上运行。即使允许访问，目前也无法将团队记忆发送到这台电脑。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.offFooter": [
-    {
-      "type": 0,
-      "value": "关闭后，代理不会获取任何团队记忆。即使在一对一聊天中，也不会获取调用方的个人记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideLocalLater": [
-    {
-      "type": 0,
-      "value": "即使日后支持发送，也只会在代理所有者直接调用时发送。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideOperatorOff": [
-    {
-      "type": 0,
-      "value": "外部发送已关闭。即使现在允许访问，仍需服务器运营者开启外部发送并满足其他条件后才会发送团队记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideOwnerOnly": [
-    {
-      "type": 0,
-      "value": "仅在代理所有者直接调用时才将团队记忆发送到 oort 外部。其他团队成员调用时不会发送。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideTeam": [
-    {
-      "type": 0,
-      "value": "团队用代理没有个人所有者。无论谁在频道中调用，都只会将该成员可见的团队记忆发送到 oort 外部。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.outsideUnconfirmed": [
-    {
-      "type": 0,
-      "value": "尚未确认此代理是个人用还是团队用。在确认之前，不会将团队记忆发送到 oort 外部。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalAdminAlert": [
-    {
-      "type": 0,
-      "value": "如果代理所有者改为允许团队成员调用，授权的管理员将收到通知，并可在通知中撤销权限。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalHiddenChannel": [
-    {
-      "type": 0,
-      "value": "回复可能会用到代理所有者看不到的频道中的记忆，但这些内容不会分享给所有者。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalOwnerOnly": [
-    {
-      "type": 0,
-      "value": "目前只有代理所有者可以调用。如果所有者改为允许团队成员调用，每次回复只会使用对应调用方可见的团队记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalOwnerOnlyBy": [
-    {
-      "type": 0,
-      "value": "目前只有 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 可以调用。如果所有者改为允许团队成员调用，每次回复只会使用对应调用方可见的团队记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.personalTeammates": [
-    {
-      "type": 0,
-      "value": "目前团队成员也可以调用。回复只会使用调用方可见的团队记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.submit": [
-    {
-      "type": 0,
-      "value": "允许团队记忆"
-    }
-  ],
-  "memoryGrantsAdmin.confirm.title": [
-    {
-      "type": 0,
-      "value": "允许 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 读取团队记忆吗？"
-    }
-  ],
-  "memoryGrantsAdmin.empty.detail": [
-    {
-      "type": 0,
-      "value": "创建或连接代理后，即可在此管理团队记忆权限。"
-    }
-  ],
-  "memoryGrantsAdmin.error.grantFailed": [
-    {
-      "type": 0,
-      "value": "无法允许 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 读取团队记忆。"
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
-  "memoryGrantsAdmin.error.loadFailed": [
-    {
-      "type": 0,
-      "value": "无法加载团队记忆权限列表。"
-    },
-    {
-      "type": 1,
-      "value": "reason"
-    }
-  ],
   "memoryGrantsAdmin.error.retryLater": [
     {
       "type": 0,
@@ -187,30 +27,6 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
-  "memoryGrantsAdmin.fact.offLead": [
-    {
-      "type": 0,
-      "value": "关闭后，代理不会获取任何团队记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.fact.offPersonal": [
-    {
-      "type": 0,
-      "value": "即使在一对一聊天中，也不会获取调用方的个人记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.fact.onScope": [
-    {
-      "type": 0,
-      "value": "开启后，代理在回复时仅读取调用方可见的记忆条目和摘要。原文消息的读取遵循频道限制。"
-    }
-  ],
-  "memoryGrantsAdmin.fact.ownerControl": [
-    {
-      "type": 0,
-      "value": "代理所有者可以单独关闭自己代理的团队记忆。"
-    }
-  ],
   "memoryGrantsAdmin.field.callableBy": [
     {
       "type": 0,
@@ -223,40 +39,16 @@ export const catalog: MessageCatalog = {
       "value": "团队记忆发送位置"
     }
   ],
-  "memoryGrantsAdmin.field.executionPlace": [
-    {
-      "type": 0,
-      "value": "运行位置"
-    }
-  ],
-  "memoryGrantsAdmin.field.managedBy": [
-    {
-      "type": 0,
-      "value": "管理人"
-    }
-  ],
   "memoryGrantsAdmin.field.model": [
     {
       "type": 0,
       "value": "使用谁的权限调用 AI？"
     }
   ],
-  "memoryGrantsAdmin.field.modelName": [
-    {
-      "type": 0,
-      "value": "模型"
-    }
-  ],
   "memoryGrantsAdmin.field.owner": [
     {
       "type": 0,
       "value": "代理所有者"
-    }
-  ],
-  "memoryGrantsAdmin.notice.openListAction": [
-    {
-      "type": 0,
-      "value": "打开允许列表"
     }
   ],
   "memoryGrantsAdmin.notice.revokeButton": [
@@ -331,6 +123,152 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "服务器运营者已关闭记忆读取工具。在开启前，获准的代理仅使用随请求附带的记忆。"
+    }
+  ],
+  "memoryGrantsAdmin.page.all": [
+    {
+      "type": 0,
+      "value": "所有智能体"
+    }
+  ],
+  "memoryGrantsAdmin.page.ask": [
+    {
+      "type": 0,
+      "value": "允许智能体读取团队记忆吗？"
+    }
+  ],
+  "memoryGrantsAdmin.page.blocked": [
+    {
+      "type": 0,
+      "value": "暂时无法发送"
+    }
+  ],
+  "memoryGrantsAdmin.page.choose": [
+    {
+      "type": 0,
+      "value": "选择"
+    }
+  ],
+  "memoryGrantsAdmin.page.confidential": [
+    {
+      "type": 0,
+      "value": "有保密频道，请逐个开启"
+    }
+  ],
+  "memoryGrantsAdmin.page.conflict": [
+    {
+      "type": 0,
+      "value": "其他管理员已设置"
+    }
+  ],
+  "memoryGrantsAdmin.page.count": [
+    {
+      "type": 0,
+      "value": "不包括"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "位"
+    }
+  ],
+  "memoryGrantsAdmin.page.destination": [
+    {
+      "type": 0,
+      "value": "发送至"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.page.enable": [
+    {
+      "type": 0,
+      "value": "全部开启"
+    }
+  ],
+  "memoryGrantsAdmin.page.enabled": [
+    {
+      "type": 0,
+      "value": "已开启"
+    }
+  ],
+  "memoryGrantsAdmin.page.except": [
+    {
+      "type": 0,
+      "value": "不包括"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "memoryGrantsAdmin.page.failed": [
+    {
+      "type": 0,
+      "value": "更改失败，请重试"
+    }
+  ],
+  "memoryGrantsAdmin.page.later": [
+    {
+      "type": 0,
+      "value": "稍后"
+    }
+  ],
+  "memoryGrantsAdmin.page.lead": [
+    {
+      "type": 0,
+      "value": "智能体会阅读频道摘要并回答"
+    }
+  ],
+  "memoryGrantsAdmin.page.more": [
+    {
+      "type": 0,
+      "value": "不包括"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "和另外"
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "位"
+    }
+  ],
+  "memoryGrantsAdmin.page.outside": [
+    {
+      "type": 0,
+      "value": "发送到外部"
+    }
+  ],
+  "memoryGrantsAdmin.page.separate": [
+    {
+      "type": 0,
+      "value": "单独开启"
+    }
+  ],
+  "memoryGrantsAdmin.page.title": [
+    {
+      "type": 0,
+      "value": "团队记忆"
+    }
+  ],
+  "memoryGrantsAdmin.page.undo": [
+    {
+      "type": 0,
+      "value": "撤销"
     }
   ],
   "memoryGrantsAdmin.profile.loadError": [
@@ -435,124 +373,10 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
-  "memoryGrantsAdmin.section.description": [
-    {
-      "type": 0,
-      "value": "选择可以读取团队记忆的代理。初始均为关闭状态。"
-    }
-  ],
-  "memoryGrantsAdmin.section.title": [
-    {
-      "type": 0,
-      "value": "各代理的团队记忆"
-    }
-  ],
-  "memoryGrantsAdmin.status.grantedBy": [
-    {
-      "type": 0,
-      "value": "由 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 允许"
-    }
-  ],
-  "memoryGrantsAdmin.status.notGranted": [
-    {
-      "type": 0,
-      "value": "尚未允许"
-    }
-  ],
-  "memoryGrantsAdmin.status.ownerOptedOut": [
-    {
-      "type": 0,
-      "value": "管理员已允许访问，但代理所有者已关闭。该代理目前不会获取团队记忆。"
-    }
-  ],
-  "memoryGrantsAdmin.status.revoked": [
-    {
-      "type": 0,
-      "value": "已撤销权限"
-    }
-  ],
-  "memoryGrantsAdmin.status.revokedBy": [
-    {
-      "type": 0,
-      "value": "由 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 撤销权限"
-    }
-  ],
-  "memoryGrantsAdmin.switch.ariaLabel": [
-    {
-      "type": 0,
-      "value": "允许 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 读取团队记忆"
-    }
-  ],
-  "memoryGrantsAdmin.value.callableAnyone": [
-    {
-      "type": 0,
-      "value": "任何团队成员"
-    }
-  ],
-  "memoryGrantsAdmin.value.callableOnlyPerson": [
-    {
-      "type": 0,
-      "value": "仅 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
-  "memoryGrantsAdmin.value.modelNamed": [
-    {
-      "type": 0,
-      "value": "模型 "
-    },
-    {
-      "type": 1,
-      "value": "name"
-    }
-  ],
   "memoryGrantsAdmin.value.noOwner": [
     {
       "type": 0,
       "value": "未指定"
-    }
-  ],
-  "memoryGrantsAdmin.value.ownerComputer": [
-    {
-      "type": 1,
-      "value": "name"
-    },
-    {
-      "type": 0,
-      "value": " 的电脑"
-    }
-  ],
-  "memoryGrantsAdmin.value.personName": [
-    {
-      "type": 1,
-      "value": "name"
     }
   ]
 };

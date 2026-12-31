@@ -45,24 +45,6 @@ export const catalog: MessageCatalog = {
       "value": "Any teammate"
     }
   ],
-  "memoryGrants.confirm.cancel": [
-    {
-      "type": 0,
-      "value": "Cancel"
-    }
-  ],
-  "memoryGrants.confirm.closeLabel": [
-    {
-      "type": 0,
-      "value": "Close team memory confirmation"
-    }
-  ],
-  "memoryGrants.confirm.submitting": [
-    {
-      "type": 0,
-      "value": "Allowing"
-    }
-  ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
@@ -141,12 +123,6 @@ export const catalog: MessageCatalog = {
       "value": "Team"
     }
   ],
-  "memoryGrants.notice.rolloutPreview": [
-    {
-      "type": 0,
-      "value": "Team memory is off for all agents. Choose which agents can read it."
-    }
-  ],
   "memoryGrants.notice.sender": [
     {
       "type": 0,
@@ -219,12 +195,6 @@ export const catalog: MessageCatalog = {
       "value": "Once this workspace has agents, you can allow team memory for them here."
     }
   ],
-  "memoryGrants.screen.lead": [
-    {
-      "type": 0,
-      "value": "Choose which agents can read team memory. All start with access off."
-    }
-  ],
   "memoryGrants.screen.loadError": [
     {
       "type": 0,
@@ -249,18 +219,6 @@ export const catalog: MessageCatalog = {
       "value": "You’re offline. Reconnect to change team memory access."
     }
   ],
-  "memoryGrants.screen.offNoMemory": [
-    {
-      "type": 0,
-      "value": "When off, the agent gets no team memory. Even in a one-on-one chat, it gets none of the caller’s personal memory."
-    }
-  ],
-  "memoryGrants.screen.onReadsSummary": [
-    {
-      "type": 0,
-      "value": "When enabled, agents read memory items and summaries. They can read original messages only as far as the channel allows."
-    }
-  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
@@ -277,12 +235,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Close team memory access"
-    }
-  ],
-  "memoryGrants.screen.phoneDesktopOnlyNote": [
-    {
-      "type": 0,
-      "value": "Use the web or desktop app to turn team memory off or back on for your agent."
     }
   ],
   "memoryGrants.screen.retry": [

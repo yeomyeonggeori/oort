@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { grantPage } from "./agentGrantPage";
+import { createMessageService } from "../../i18n/service";
+import { catalog } from "../../i18n/generated/ko-KR";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
@@ -218,7 +221,7 @@ describe("agent team-memory grant model & wire parsing (#7390)", () => {
       parseAgentTeamMemoryGrantListResponse({
         schema: AGENT_TEAM_MEMORY_GRANTS_LIST_SCHEMA,
         agents: [grantWire()],
-      })
+      }).agents
     ).toHaveLength(1);
     expect(() =>
       parseAgentTeamMemoryGrantListResponse({ schema: "wrong.v1", agents: [] })
@@ -504,5 +507,52 @@ describe("three-way execution place display grouping and operator switches notic
     expect(
       deriveMemoryOperatorSwitchNotice({ readToolsEnabled: true, offServerDeliveryEnabled: true })
     ).toBeNull();
+  });
+});
+
+describe("팀 기억 한 장", () => {
+  const format = createMessageService({ messageLocale: "ko-KR", catalog }).formatMessage;
+  const defaults = { seq: 3, defaultOn: true, operatorEnabled: true, keptOffCount: 0, eligibleCount: 2 };
+  const switches = { readToolsEnabled: true, offServerDeliveryEnabled: true };
+  const grant = (reason: string, rest = {}) => parseAgentTeamMemoryGrant(grantWire({
+    defaultEligible: true, reason, ...rest,
+  }));
+
+  it.each([
+    ["direct_grant", true, false], ["workspace_default", true, false],
+    ["workspace_default_owner_calls", true, false], ["owner_off", false, true],
+    ["admin_off", false, false], ["needs_grant", false, false], ["agent_inactive", false, true],
+    ["grant_site_changed", false, false], ["confidential_channel", false, false],
+    ["dedicated_cometto", false, true], ["future_reason", false, true],
+  ] as const)("판정 %s", (reason, checked, locked) => {
+    const agents = [grant(reason, { canReadTeamMemory: checked || reason === "future_reason" })];
+    const page = grantPage({ agents, agentDefault: defaults }, switches, format);
+    expect(page.inside[0]).toMatchObject({ checked, locked });
+    expect(page.all === undefined).toBe(reason === "confidential_channel");
+    expect(page.confidential).toBe(reason === "confidential_channel");
+  });
+
+  it("직접 끈 줄은 모두 켜도 남고 직접 허용된 줄은 모두 끄면 꺼진다", () => {
+    const agents = [grant("admin_off"), grant("owner_off"), grant("needs_grant"),
+      grant("direct_grant", { executionPlace: "external_connection", canReadTeamMemory: true })];
+    const list = { agents, agentDefault: { ...defaults, keptOffCount: 2 } };
+    const change = { kind: "default" as const, seq: 3, on: true, place: "settings" as const };
+    const page = grantPage(list, switches, format, change);
+    expect(page.all?.detail).toBe("도움 에이전트 외 1명 빼고");
+    expect(page.inside.map(row => row.checked)).toEqual([false, false, true]);
+    expect(grantPage(list, switches, format, { ...change, on: false }).outside[0].checked).toBe(false);
+  });
+
+  it("알 수 없는 보내는 곳과 막힌 전송, 옛 서버를 구별한다", () => {
+    const agents = [null, "openai-codex", "unrecognized"].map(modelProvider =>
+      grant("needs_grant", { modelProvider, executionPlace: "external_connection", modelName: "hidden-model" }));
+    const page = grantPage({ agents }, switches, format);
+    expect(page.all).toBeUndefined();
+    expect(page.outside.map(row => row.detail)).toEqual(["밖으로 보내요", "ChatGPT로 보내요", "밖으로 보내요"]);
+    expect(JSON.stringify(page)).not.toContain("hidden-model");
+    const blocked = grantPage({ agents, agentDefault: { ...defaults, operatorEnabled: false } },
+      { ...switches, offServerDeliveryEnabled: false }, format);
+    expect(blocked.all).toMatchObject({ checked: false, locked: true, detail: "아직 못 보내요" });
+    expect(blocked.outside[0]).toMatchObject({ locked: true, detail: "아직 못 보내요" });
   });
 });

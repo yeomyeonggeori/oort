@@ -11,11 +11,8 @@ export const DIALOG_MODAL_BODY_LEGACY_FILES = [
 
 /**
  * 원시 `role="dialog"` / `role="alertdialog"` 직접 작성의 줄어드는 허용 목록 (#7627).
- * `AgentTeamMemoryGrantDialog`는 시안 G2 전용 구성이라 기존 예외로 남긴다.
  */
-export const DIALOG_RAW_ROLE_LEGACY_FILES = [
-  "src/features/memory/AgentTeamMemoryGrantDialog.tsx",
-];
+export const DIALOG_RAW_ROLE_LEGACY_FILES = [];
 
 /** 규칙이 이름으로 겨누는 컴포넌트(`DialogContent` · `DialogBody`)가 정의된 파일. */
 export const DIALOG_PRIMITIVES_FILE = "src/design/ui/dialog.tsx";
