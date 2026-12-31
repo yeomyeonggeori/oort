@@ -289,9 +289,8 @@ describe("ChannelMemberPanel (#5800): 공용 목록 줄(StaticListRow) · 영어
     // 영어 화면에 국면·생존·접속 낱말을 포함해 한글이 0건
     expect(panel.textContent ?? "").not.toMatch(/[가-힣]/);
     expect(panel.textContent).toContain("Working");
-    await settleUntil(() => (panel.textContent ?? "").includes("Alive · Idle"));
-    expect(idleAgentRow.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@hermes·Alive · Idle");
-    expect(panel.textContent).toContain("Alive · Idle");
+    expect(idleAgentRow.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@hermes");
+    expect(panel.textContent).not.toContain("Alive · Idle");
     expect(panel.textContent).toContain("Away");
     for (const sr of panel.querySelectorAll(".sr-only")) {
       expect(sr.textContent ?? "").not.toMatch(/[가-힣]/);

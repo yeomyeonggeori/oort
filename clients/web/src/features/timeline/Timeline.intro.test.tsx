@@ -263,7 +263,7 @@ describe("Timeline channel intro leading row", () => {
     expect(intro?.getAttribute("data-empty-kind")).toBe("dm");
     expect(intro?.querySelector("h2")?.textContent).toBe("한지후 @jihu");
     expect(intro?.textContent).toContain("한지후님과의 대화를 시작하세요.");
-    expect(intro?.textContent).toContain(
+    expect(intro?.textContent).not.toContain(
       "둘만 보는 대화예요."
     );
     expect(intro?.querySelector("[data-testid='message-channel-intro-icon']")).not.toBeNull();
@@ -284,7 +284,7 @@ describe("Timeline channel intro leading row", () => {
     expect(heading?.textContent).toBe("hermes");
     expect(heading?.className).toContain("text-agent");
     expect(intro?.textContent).toContain(DM_INTRO_STARTED);
-    expect(intro?.textContent).toContain("둘만 보는 대화예요");
+    expect(intro?.textContent).not.toContain("둘만 보는 대화예요");
     expect(intro?.textContent).not.toContain("첫");
     expect(root.querySelector("[data-testid='timeline-empty-primary']")).toBeNull();
   });

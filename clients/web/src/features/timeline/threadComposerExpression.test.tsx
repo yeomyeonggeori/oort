@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { imageSanitizer } from "@/features/attachments/lazyImageSanitize";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -67,6 +68,7 @@ import { ThreadComposer } from "./ThreadComposer";
 import { EmojiPickerDialog } from "@/features/emoji/LazyEmojiPickerDialog";
 
 // 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => imageSanitizer.preload());
 beforeAll(() => EmojiPickerDialog.preload());
 
 const WS = "00000000-0000-7000-8000-000000000001";

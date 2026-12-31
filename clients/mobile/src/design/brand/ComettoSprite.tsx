@@ -59,7 +59,7 @@ const stands = (one: ComettoMove, other: ComettoMove) => (one === 'roll') !== (o
  * 창: 그림의 한 칸. 그림을 창 뒤에서 민다. `x` · `y` 는 민 거리(pt)이고, 수이면 그 자리에 서 있고 선이면 네이티브가 민다.
  * 굴리기는 서 있는 그림이라 앉은 그림의 자리에 맞춰 비켜 선다(`COMETTO_ROLL_AT`).
  */
-export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inset = 0, aside = false, x, y, shown = true, onLoad, testID}: {
+export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inset = 0, aside = false, x, y, shown = true, onLoad, onError, testID}: {
   source: ImageSourcePropType;
   columns?: number;
   rows: number;
@@ -72,6 +72,7 @@ export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inse
   y: number | Animated.AnimatedInterpolation<number>;
   shown?: boolean;
   onLoad?: () => void;
+  onError?: () => void;
   testID?: string;
 }): React.JSX.Element {
   const Picture = typeof x === 'number' && typeof y === 'number' ? Image : Animated.Image;
@@ -82,6 +83,7 @@ export function ComettoPane({source, columns = COMETTO_COLUMNS, rows, side, inse
         source={source}
         fadeDuration={0}
         onLoad={onLoad}
+        onError={onError}
         resizeMode="stretch"
         style={{width: columns * side, height: rows * side, transform: [{translateX: x}, {translateY: y}]}}
         testID={testID}

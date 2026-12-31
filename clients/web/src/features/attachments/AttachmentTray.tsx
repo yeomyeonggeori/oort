@@ -37,6 +37,8 @@ import {
 } from "@momo/core/features/attachments/model";
 import { uploadReasonKey } from "@momo/core/features/connection/uploadFailure";
 import { useDraftThumbnail } from "./draftThumbnail";
+import { warmOn } from "@/lib/lazyPart";
+import { imageSanitizer } from "./lazyImageSanitize";
 import {
   cardKind,
   cardShape,
@@ -420,6 +422,7 @@ export function AttachButton({
           disabled={disabled ?? false}
           onClick={() => inputRef.current?.click()}
           aria-label={formatMessage(ATTACH_COPY.attach)}
+          {...warmOn(imageSanitizer)}
           data-testid="composer-attach"
         >
           <Plus />

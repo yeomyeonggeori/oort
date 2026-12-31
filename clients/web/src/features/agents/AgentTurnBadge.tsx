@@ -1,3 +1,4 @@
+import type { AssistantStatus } from "@momo/core/features/agents/assistantStatus";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { AgentTurnState } from "./agentWorkingSignal";
@@ -11,12 +12,14 @@ import type { AgentTurnState } from "./agentWorkingSignal";
  */
 export function AgentTurnBadge({
   state,
+  status,
   text,
   label,
   live,
   testId,
 }: {
   state: AgentTurnState;
+  status?: AssistantStatus["kind"];
   text: string;
   label: string;
   live: boolean;
@@ -43,7 +46,7 @@ export function AgentTurnBadge({
           "bg-warn-soft text-warn",
         // 대기는 일이 시작되지 않았다는 사실이라 에이전트색(작업 중)도 경고색
         // (사람이 할 일)도 쓰지 않는다.
-        live && state === "queued" && "bg-muted-soft text-ink-muted"
+        live && state === "queued" && (status === "disconnected" ? "bg-danger-soft text-danger" : "bg-muted-soft text-ink")
       )}
       data-testid={testId}
       data-live={live ? "" : undefined}
@@ -51,6 +54,7 @@ export function AgentTurnBadge({
       title={accessibleLabel}
     >
       <span className="sr-only">{accessibleLabel}</span>
+      {status === "unseen" && <span aria-hidden="true" className="mr-1 inline-block size-2 rounded-full border border-current" />}
       <span aria-hidden="true">{text}</span>
     </span>
   );

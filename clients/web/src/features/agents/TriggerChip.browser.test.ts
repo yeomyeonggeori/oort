@@ -69,7 +69,7 @@ const FACES: Face[] = [
   face("작업 중", { phase: "running", status: "running", leaseState: "live", startedAtMs: T - MIN }),
   face("승인 필요", { phase: "awaiting_approval", status: "awaiting_approval" }, T, true),
   face("일시 정지", { phase: "paused", status: "paused" }),
-  face("아직 받지 않았어요", {}, T + 10 * MIN),
+  face("아직 못 봤어요", {}, T + 10 * MIN),
   face("실패", { phase: "failed", status: "failed", endReason: "agent_error", finishedAtMs: T - SEC }),
   face("거부", { phase: "cancelled", status: "cancelled", endReason: "approval_rejected" }, T, true),
   face("만료", { phase: "timed_out", status: "timed_out", endReason: "approval_expired" }, T, true),

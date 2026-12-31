@@ -384,10 +384,20 @@ describe('한 줄', () => {
     expect(flatOf(row('dm-jian').getByTestId('home-badge-unread')).backgroundColor).toBe(lightPalette.accent);
   });
 
+  it('쉬는 비서의 줄에는 점도 상태 말도 없다 (#8092)', async () => {
+    const state = world({outside: true});
+    await openHome(state);
+    await answered();
+    await waitFor(() => expect(sent(state, 'GET', `/agents/${ROUTE}/liveness`).length).toBeGreaterThan(0));
+    await settle(50);
+    expect(row('dm-route').queryByTestId('home-row-status-dot', HIDDEN)).toBeNull();
+    expect(String(screen.getByTestId('home-row-dm-route').props.accessibilityLabel)).not.toMatch(/연결|온라인|오프라인|쉬는/);
+  });
+
   it('얼굴 옆의 점이 말하는 접속 상태를 화면 읽기도 말한다. 점이 없는 줄은 말하지 않는다', async () => {
     await openHome(world({pins: ['dm-seou'], seats: {
-      [JIAN]: {online: true}, [DOYUN]: {online: true, presenceStatus: 'away'}, [SEOU]: {online: false}, [ROUTE]: {hostOnline: true},
-    }}));
+      [JIAN]: {online: true}, [DOYUN]: {online: true, presenceStatus: 'away'}, [SEOU]: {online: false},
+    }, answer: ({path}) => (path.endsWith(`/agents/${ROUTE}/liveness`) ? jsonResponse(200, {agentMemberId: ROUTE, state: 'inactive'}) : undefined)}));
     await answered();
     const label = (id: string) => String(screen.getByTestId(`home-row-${id}`).props.accessibilityLabel);
     const dotted = (id: string) => row(id).queryByTestId('home-row-status-dot', HIDDEN) !== null;
@@ -395,7 +405,7 @@ describe('한 줄', () => {
     expect(label('dm-jian')).toContain('온라인');
     expect(label('dm-doyun')).toContain('자리 비움');
     expect(label('dm-seou')).toMatch(/오프라인.*고정됨/);
-    expect(label('dm-route')).toContain('연결됨');
+    expect(label('dm-route')).toContain('연결 안 됨');
     expect(rowIds().filter(id => !dotted(id))).toEqual(['dm-group']);
     toPane('rooms');
     expect(rowIds().filter(dotted)).toEqual([]);
@@ -794,7 +804,7 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     const shown = await openHome(state);
     await answered();
     toPane('rooms');
-    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 아직 받지 않았어요'));
+    await waitFor(() => expect(words('ch-ship')).toBe('배송 길잡이: 아직 못 봤어요'));
     return shown;
   }
 
@@ -813,7 +823,12 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     expect(JSON.stringify(client.getQueryData(['home-active-rooms', WS_ID]))).not.toContain('비밀');
     fireEvent.press(screen.getByTestId('home-row-ch-ship'));
     // 대화 안에도 같은 「취소」가 있다 — 새 홈에는 「작업 중」 카드가 없어서 이것이 그 자리를 잇는다.
-    expect(await screen.findByTestId('run-exception-stop-run-ch-ship-arm')).toBeTruthy();
+    // 입력창 위 한 줄이 「아직 못 봤어요」라 하고, 누르면 작은 창에 취소가 있다(#8092). 글 아래에서 되풀이하지 않는다.
+    const rail = await screen.findByTestId('assistant-open');
+    expect(rail).toHaveTextContent(/아직 못 봤어요/);
+    expect(screen.queryByTestId('run-exception-stop-run-ch-ship-arm')).toBeNull();
+    fireEvent.press(rail);
+    expect(await screen.findByTestId(`turn-stop-${ROUTE}-arm`)).toHaveTextContent('취소');
     expect(landedOn()).toBe('m-ch-ship');
     expect(screen.queryByTestId('jump-missed')).toBeNull();
   });

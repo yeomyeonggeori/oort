@@ -166,7 +166,8 @@ describe("every web and desktop image entry path sanitizes before upload (#7345)
     act(() => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await settle();
+    // 호버 없이 고르면 정리 모듈도 이때 처음 받는다.
+    await vi.waitFor(() => expect(readSurface(KEY).drafts[0]?.status).toBe("uploaded"));
 
     expect(createAttachmentUpload).toHaveBeenCalledTimes(1);
     expect(putAttachmentBytes).toHaveBeenCalledTimes(1);

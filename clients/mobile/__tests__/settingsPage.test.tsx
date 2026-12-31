@@ -953,13 +953,13 @@ describe('design-review r1 반영 — 얼굴·내 상태·확인 블록 (#4457)'
         }).length;
 
     const hero = ringOf('self-profile-avatar');
-    expect(hero).toMatchObject({borderRadius: radius.pill, borderWidth: 1});
-    expect([darkPalette.textFaint, lightPalette.textFaint]).toContain(hero.borderColor);
+    // 테두리는 그리지 않고 자리만 남긴다(#8092).
+    expect(hero).toEqual({borderRadius: radius.pill, borderWidth: 1, borderColor: 'transparent'});
     expect(faces('self-profile-avatar')).toBeGreaterThan(0);
 
     fireEvent.press(within(page).getByTestId('self-profile-avatar', {includeHiddenElements: true}));
     await waitFor(() => expect(screen.getByTestId('avatar-page-face')).toBeTruthy());
-    expect(ringOf('avatar-page-face')).toEqual(hero); // 맨몸이면 다크에서 바탕과 1.04:1 로 사라진다
+    expect(ringOf('avatar-page-face')).toEqual(hero);
     expect(faces('avatar-page-face')).toBeGreaterThan(0);
   });
 

@@ -22,7 +22,7 @@ import {
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 // =============================================================================
-// 타임라인 예외 줄의 판정 (#4619 D). 「아직 받지 않았어요」 유예(기본 5분, 예상 확인 시각이 있으면 그 시각)의
+// 타임라인 예외 줄의 판정 (#4619 D). 「아직 못 봤어요」 유예(기본 5분, 예상 확인 시각이 있으면 그 시각)의
 // 경계, 이유 문장의 순서, 깨우는 신호가 닿지 않은 예외, 예외가 아닌 상태, 초 단위 숫자가 없다는 것을 잰다.
 // 유예 계산 자체(`uncollectedDeadlineMs`·`isUncollected`)는 홈 카드와 같은 함수라 `runWaiting.test`가 따로 재고,
 // 여기서는 이 줄이 그 함수를 그대로 쓴다는 것을 함께 붙든다.
@@ -140,7 +140,7 @@ describe("유예 (#4619 planner 결정 1: 기본 5분 — 홈 카드와 같은 �
 describe("예외 줄의 말: 낱말·이유·행동", () => {
   const LATE = T + 10 * MIN;
 
-  it("아직 받지 않았어요: 낱말은 홈 카드와 같은 상수, 행동 후보는 다시 깨우기·취소·설정, 열린 run이다", () => {
+  it("아직 못 봤어요: 낱말은 홈 카드와 같은 상수, 행동 후보는 다시 깨우기·취소·설정, 열린 run이다", () => {
     const e = runException(ko, progress(), LATE);
     expect(e).toMatchObject({
       kind: "uncollected",
@@ -151,8 +151,8 @@ describe("예외 줄의 말: 낱말·이유·행동", () => {
       actions: ["wake", "cancel", "settings"],
     });
     // 낱말은 한 곳(runWaiting)에만 적혀 있다. 이 문자열은 그 상수의 값을 못 박는 단 하나의 자리다.
-    expect(UNCOLLECTED_WORD).toBe("아직 받지 않았어요");
-    expect(runExceptionText("달무리봇", e!)).toBe("달무리봇: 아직 받지 않았어요");
+    expect(UNCOLLECTED_WORD).toBe("아직 못 봤어요");
+    expect(runExceptionText("달무리봇", e!)).toBe("달무리봇: 아직 못 봤어요");
   });
 
   it("서버가 아무도 가져가지 않아 끝낸 run(timed_out + unclaimed_expired·woken_not_collected)도 같은 낱말이다", () => {
@@ -333,7 +333,7 @@ describe("깨우는 신호가 닿지 않음 — 4번째 예외 (#4619 planner �
     }
   });
 
-  it("유예를 넘으면 같은 run은 「아직 받지 않았어요」가 되고, 신호 실패는 이유 문장으로 남는다", () => {
+  it("유예를 넘으면 같은 run은 「아직 못 봤어요」가 되고, 신호 실패는 이유 문장으로 남는다", () => {
     const e = runException(ko, progress(), T + UNCOLLECTED_AFTER_MS, { doorbell: FAILED });
     expect(e).toMatchObject({
       kind: "uncollected",

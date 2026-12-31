@@ -9,7 +9,8 @@ import type { Channel } from "@momo/core/lib/api";
 import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entryDismiss";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { AddChannelMemberProvider } from "./AddChannelMemberProvider";
-import { CreateChannelProvider } from "./CreateChannelDialog";
+import { CreateChannelDialog } from "@/features/channels/LazyChannelDialogs";
+import { CreateChannelProvider } from "./CreateChannelProvider";
 import { useOpenCreateChannel } from "./useCreateChannel";
 
 // 알림 클릭이 새 입구로 들어오면(#4667) 열려 있던 채널 만들기 다이얼로그가 걷힌다. 이 파일은 그 뒤의 두 가지를 잰다(#5058).
@@ -144,6 +145,7 @@ function holdServer() {
   };
 }
 
+beforeAll(() => CreateChannelDialog.preload());
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });

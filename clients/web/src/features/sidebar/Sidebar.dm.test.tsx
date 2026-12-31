@@ -609,17 +609,16 @@ describe("사이드바 DM 구획 (#3662)", () => {
     expect(agent.textContent).toBe("김");
   });
 
-  it("상태 점은 아는 것만: 자리 비움·연결된 에이전트는 점이 있고, 평범한 사람은 점이 없다", async () => {
-    // 생존 판정이 없다(404)고 확정된 에이전트는 호스트 연결(`hostOnline`)만으로 점이 된다 (#3964).
+  it("상태 점은 아는 것만: 자리 비움은 점이 있고 쉬는 에이전트는 없다", async () => {
     const host = await mount();
     await settle();
     const tone = (id: string) => dmRow(host, id).querySelector('[data-testid="dm-avatar"]')!.getAttribute("data-status-tone");
     expect(tone(DM_ID(1))).toBeNull();
     expect(tone(DM_ID(3))).toBe("warn");
-    expect(tone(DM_ID(4))).toBe("ok");
+    expect(tone(DM_ID(4))).toBeNull();
     expect(dmRow(host, DM_ID(3)).textContent).toContain("자리 비움");
     expect(dmRow(host, DM_ID(3)).querySelector('[data-testid="dm-peer-dot"]')).not.toBeNull();
-    expect(dmRow(host, DM_ID(4)).querySelector('[data-testid="dm-peer-dot"]')).not.toBeNull();
+    expect(dmRow(host, DM_ID(4)).querySelector('[data-testid="dm-peer-dot"]')).toBeNull();
     expect(dmRow(host, DM_ID(1)).querySelector('[data-testid="dm-peer-dot"]')).toBeNull();
   });
 
@@ -1248,45 +1247,23 @@ describe("DM 행의 상태 점 (#3964)", () => {
     expect(visible).not.toContain("연결이 꺼져");
   });
 
-  it("에이전트: 생존 판정이 점이 된다 — 응답함·살아 있음은 채운 초록, 꺼짐은 속이 빈 회색 고리 (Buzz식, 소유자 결정 2026-10-17)", async () => {
-    // 모양이 말한다(낱말이 없는 자리): 채운 초록 = 살아 있음, 속 빈 고리 = 꺼짐. 「살아 있지만 일이 없는」 에이전트와
-    // 「꺼진」 에이전트가 한 점이면 점이 질문에 답하지 못한다 (#3964 H1). 응답함과 살아 있음·대기는 낱말이 가른다.
-    // 모양·색은 `data-tone` 을 읽는 CSS 한 곳(`avatar-status`, #5786)이 그린다: ok = 채운 원, muted = 속 빈 고리.
-    const cases: Array<[string, string]> = [
-      ["responsive", "ok"],
-      ["alive_idle", "ok"],
-      ["inactive", "muted"],
-      ["quiet", "muted"],
-    ];
-    for (const [state, tone] of cases) {
-      liveness.byAgent.set(PEER_AGENT, state);
-      const host = await mount();
-      await settle();
-      const dot = dotOf(host, AGENT_DM)!;
-      expect(dot.getAttribute("data-tone"), state).toBe(tone);
-      expect(dot.dataset.shape, state).toBe(tone === "muted" ? "ring" : "fill");
-      // 점이 있으면 아바타가 도려내진다(24 칸).
-      const avatar = dmRow(host, AGENT_DM).querySelector('[data-testid="dm-avatar"]')!;
-      expect(avatar.hasAttribute("data-status-cut"), state).toBe(true);
-      expect(avatar.getAttribute("data-status-face"), state).toBe("24");
-      // 에이전트 꺼짐은 사람 오프라인처럼 줄지 않는다: 24 얼굴의 기본 지름 8(#6084).
-      expect(avatar.getAttribute("data-status-dot-size"), state).toBe("8");
-      act(() => mountedRoot?.unmount());
-      mountedHost?.remove();
-    }
+  it.each(["responsive", "quiet", "unresponsive", "alive_idle"])("부른 일이 없으면 %s에도 조용하다", async state => {
+    liveness.byAgent.set(PEER_AGENT, state);
+    const host = await mount();
+    await settle();
+    expect(dotOf(host, AGENT_DM)).toBeNull();
+    expect(dmRow(host, AGENT_DM).textContent).not.toMatch(/응답 없음|대기 중/);
   });
 
-  it("툴팁(title)과 행의 숨은 글에 낱말이 있다: 「이름, 연결이 꺼져 있어요」", async () => {
+  it("툴팁(title)과 행의 숨은 글에 낱말이 있다: 「이름, 연결 안 됨」", async () => {
     liveness.byAgent.set(PEER_AGENT, "inactive");
     const host = await mount();
     await settle();
     const avatar = dmRow(host, AGENT_DM).querySelector('[data-testid="dm-avatar"]')!;
-    expect(avatar.getAttribute("title")).toContain("연결이 꺼져 있어요");
-    // 뜻까지: 이 에이전트의 연결이 꺼져 있다는 서버의 한 문장.
-    expect(avatar.getAttribute("title")).toContain("이 에이전트의 연결이 꺼져 있어요");
+    expect(avatar.getAttribute("title")).toContain("연결 안 됨");
     const hidden = dmRow(host, AGENT_DM).querySelector(".sr-only");
-    expect(hidden?.textContent).toBe(", 연결이 꺼져 있어요");
-    expect(dmRow(host, AGENT_DM).textContent).toMatch(/김인턴, 연결이 꺼져 있어요/);
+    expect(hidden?.textContent).toBe(", 연결 안 됨");
+    expect(dmRow(host, AGENT_DM).textContent).toMatch(/김인턴, 연결 안 됨/);
   });
 
   it("사람: 자리 비움은 주황 초승달 점이고, 낱말은 숨은 글에 있다", async () => {
@@ -1329,7 +1306,7 @@ describe("DM 행의 상태 점 (#3964)", () => {
     expect(dotOf(host, DM_ID(1))).toBeNull();
   });
 
-  it("**근거 없는 회색은 없다** — 접속 여부를 모르는 사람·나간 멤버에는 점이 없고, 이 명부의 회색은 에이전트 행뿐이다", async () => {
+  it("**근거 없는 회색은 없다** — 접속 여부를 모르는 사람·나간 멤버에는 점이 없고, 끊김만 붉은 점이다", async () => {
     liveness.byAgent.set(PEER_AGENT, "inactive");
     showGhostRow();
     const host = await mount();
@@ -1337,8 +1314,7 @@ describe("DM 행의 상태 점 (#3964)", () => {
     for (const id of [DM_ID(1), DM_ID(2), DM_ID(6)]) {
       expect(dotOf(host, id)).toBeNull();
     }
-    // 그리고 회색(muted: 속 빈 고리)이 어디 있든 그것은 에이전트 행이다.
-    const gray = [...host.querySelectorAll('[data-testid="dm-peer-dot"][data-tone="muted"]')];
+    const gray = [...host.querySelectorAll('[data-testid="dm-peer-dot"][data-tone="danger"]')];
     expect(gray).toHaveLength(1);
     expect(gray[0].closest('[data-testid="channel-item"]')?.getAttribute("data-channel-id")).toBe(AGENT_DM);
   });
@@ -1350,11 +1326,11 @@ describe("DM 행의 상태 점 (#3964)", () => {
     expect(dotOf(host, AGENT_DM)).toBeNull();
   });
 
-  it("경고색은 다시 깨울 수 있는 사람(owner/admin)에게만 경고다", async () => {
+  it("신호만 있고 요청 시각을 모르면 누구에게도 경고하지 않는다", async () => {
     liveness.byAgent.set(PEER_AGENT, "woken_not_collected");
     const host = await mount();
     await settle();
-    expect(dotOf(host, AGENT_DM)!.getAttribute("data-tone")).toBe("warn");
+    expect(dotOf(host, AGENT_DM)).toBeNull();
     act(() => mountedRoot?.unmount());
     mountedHost?.remove();
     const owner = roster[0];
@@ -1362,8 +1338,7 @@ describe("DM 행의 상태 점 (#3964)", () => {
     try {
       const again = await mount();
       await settle();
-      // 같은 사실이 보는 사람에게는 중립(회색 고리)이다.
-      expect(dotOf(again, AGENT_DM)!.getAttribute("data-tone")).toBe("muted");
+      expect(dotOf(again, AGENT_DM)).toBeNull();
     } finally {
       roster[0] = owner;
     }

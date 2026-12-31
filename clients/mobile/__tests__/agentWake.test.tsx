@@ -68,23 +68,18 @@ afterEach(() => {
 });
 
 describe('생존 라벨이 서는 자리', () => {
-  it.each([
-    ['ready', '깨어 있으면 바로', '조금 전까지 신호를 보고 있었어요. 부르면 알아채요'],
-    ['quiet', '조용함', '지금은 신호를 보지 않아요. 부름은 하루 동안 남아요'],
-    ['ended', '연결 끊김', '다시 데려와야 부를 수 있어요'],
-  ])('%s: 서버의 말이 서고, 낭독은 펼친 글까지 말한다. 본 때와 「응답 없음」은 없다', async (state, text, meaning) => {
-    mockFetchLiveness.mockResolvedValue(wire({state}));
+  it.each(['ready', 'quiet', undefined])('%s 신호만으로는 아무 말도 하지 않는다', async state => {
+    mockFetchLiveness.mockResolvedValue(state ? wire({state}) : wire());
     render(<AgentLivenessLabel agentId={AGENT} />, {wrapper});
-    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent(text);
-    const label = screen.getByTestId('agent-liveness').props.accessibilityLabel;
-    expect(label).toBe(`${text}. ${meaning}`);
-    expect(JSON.stringify(screen.toJSON())).not.toMatch(/응답 없음|분 전|시간/);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByTestId('agent-liveness')).toBeNull();
   });
 
-  it('옛 서버의 답이면 지금 라벨 그대로다', async () => {
-    mockFetchLiveness.mockResolvedValue(wire());
+  it('끝난 자격만 연결 안 됨으로 읽는다', async () => {
+    mockFetchLiveness.mockResolvedValue(wire({state: 'ended'}));
     render(<AgentLivenessLabel agentId={AGENT} />, {wrapper});
-    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent('응답 없음 2시간');
+    expect(await screen.findByTestId('agent-liveness-text')).toHaveTextContent('연결 안 됨');
+    expect(screen.getByTestId('agent-liveness').props.accessibilityLabel).toBe('연결 안 됨');
   });
 
   it('비서의 상태만 바뀌어도 여럿을 읽는 훅이 새 답을 돌려준다', async () => {
@@ -134,11 +129,11 @@ describe('부름 하나의 까닭', () => {
   };
 
   it('홈 카드와 바로 시키기가 서버가 준 까닭을 말하고, 오지 않으면 아무 까닭도 없다', () => {
-    expect(card({waitingReason: 'earlier_work'})).toMatchObject({liveText: '아직 받지 않았어요', reason: '앞의 일을 하고 있을 수 있어요'});
+    expect(card({waitingReason: 'earlier_work'})).toMatchObject({liveText: '아직 못 봤어요', reason: '앞의 일을 하고 있을 수 있어요'});
     expect(card({})?.reason).toBeNull();
     expect(card({}, wire())?.reason).toBe('연결이 꺼져 있을 수 있어요');
     const late = (over: Partial<AskTurns>) => askSay(ko, {phase: 'late', stopped: null, liveness: wire({state: 'quiet'}), ...over} as AskTurns);
-    expect(late({waitingReason: 'asking'})).toMatchObject({text: '아직 받지 않았어요', sub: '묻고 있을 수 있어요'});
+    expect(late({waitingReason: 'asking'})).toMatchObject({text: '아직 못 봤어요', sub: '묻고 있을 수 있어요'});
     expect(late({})?.sub).toBeNull();
     expect(late({liveness: wire()})?.sub).toBe('연결이 꺼져 있을 수 있어요');
   });

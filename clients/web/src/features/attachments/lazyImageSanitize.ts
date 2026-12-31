@@ -1,15 +1,22 @@
 import type { SanitizeImageResult } from "./imageSanitize";
 
-let sanitize: ((file: File) => Promise<SanitizeImageResult>) | null = null;
+// 첨부 단추에서 미리 받고, 붙여넣기나 드롭은 바로 요청한다. 실패한 요청은 다음 시도에 남기지 않는다.
+let pending: Promise<typeof import("./imageSanitize")> | undefined;
+function load() {
+  return pending ??= import("./imageSanitize").catch((error) => {
+    pending = undefined;
+    throw error;
+  });
+}
 
-/** 첨부할 때만 불러온다. 로드에 실패하면 원본을 전송하지 않는다. */
+export const imageSanitizer = {
+  async preload() {
+    await load().catch(() => undefined);
+  },
+};
+
 export async function sanitizeImageFile(file: File): Promise<SanitizeImageResult> {
-  if (sanitize === null) {
-    try {
-      sanitize = (await import("./imageSanitize")).sanitizeImageFile;
-    } catch {
-      return { ok: false, reason: "read-failed" };
-    }
-  }
-  return sanitize(file);
+  const module = await load().catch(() => null);
+  // 정리할 수 없으면 원본도 보내지 않는다.
+  return module ? module.sanitizeImageFile(file) : { ok: false, reason: "read-failed" };
 }

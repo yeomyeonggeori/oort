@@ -1,8 +1,8 @@
 import type {RailAgent} from '@momo/core/features/agents/activityRail';
-import {cancelFailureOutcomeWith, type CancelOutcome, type CancelWording} from '@momo/core/features/agents/runCancel';
+import {railStageLabel} from '@momo/core/features/agents/workTimeline';
+import type {CancelOutcome} from '@momo/core/features/agents/runCancel';
 import {ledgerRows} from '@momo/core/features/agents/runLedger';
 import {isOpenRunPhase, turnsAheadWord} from '@momo/core/features/agents/runPhase';
-import {isUncollected} from '@momo/core/features/agents/runWaiting';
 import type {AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
 import {runReportDurationText} from '@momo/core/features/agents/workReport';
 import {channelAsks} from '@momo/core/features/approvals/channelAsks';
@@ -28,7 +28,7 @@ import {useSession} from '../../session/useSession';
 import {TalkCovered, useComettoFloor} from '../agents/comettoFloor';
 import {wearsCometto} from '../agents/ComettoSpot';
 import {RUN_LEDGER_POLL_MS, runLedgerQueryOptions, useRunLedgerFrames} from '../agents/runLedgerQuery';
-import {silentWord} from '../agents/RequestThinkingLine';
+import {stopWords} from '../agents/stopWords';
 import {StopTurnControl} from '../agents/StopTurnControl';
 import {useAppForeground} from '../readState/useViewingBeat';
 import type {DmSight} from './agentDmSight';
@@ -36,7 +36,6 @@ import {cardMessage, dmWord, useDmFinish, useDmView} from './agentDmState';
 import {Avatar} from './Avatar';
 import {CONV} from './convDesign';
 
-type Format = ReturnType<typeof useFormatMessage>;
 type Mood = 'rest' | 'wait' | 'work' | 'ask' | 'done';
 // Phone A stays seated even on long jobs. A greeting or a finish settles
 // back into the same idle pose instead of disappearing into an avatar.
@@ -122,6 +121,7 @@ interface Props {
   messages: readonly Message[];
   runs: readonly AgentRunProgress[];
   lead?: RailAgent;
+  peerStatus?: RailAgent['status'];
   turn?: AgentWorkingSignal;
   approvals?: readonly Approval[];
   asking: ReadonlySet<string>;
@@ -136,7 +136,7 @@ interface Props {
   onOutcome: (runId: string, outcome: CancelOutcome) => void;
 }
 
-export function AgentDmHeader({title, directory, peer, channelId, messages, runs, lead, turn, approvals, asking, nowMs,
+export function AgentDmHeader({title, directory, peer, channelId, messages, runs, lead, turn, peerStatus, approvals, asking, nowMs,
   live, covered: obscured, keyboardHeight, sight, onInfo, onRecord, onJump, onOutcome}: Props) {
   const t = useFormatMessage();
   const styles = useStyles(buildStyles);
@@ -152,11 +152,10 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
   [channelId, approvals, runs, member, nowMs, asking, peer.id]);
   const questions = useMemo(() => asks.map(item => ({item, id: cardMessage(item, messages)})), [asks, messages]);
   const cards = useMemo(() => questions.flatMap(q => q.id ?? []), [questions]);
-  const quiet = isUncollected(turn?.server, nowMs);
   // A card can wait while the agent works on something newer. Once every card is on screen, the name tells the newer work.
   const newer = !!lead?.active && !lead.needsHuman && !asks.some(item => uuidEq(item.runId, lead.runId));
   const first = asks.length > 0 && !newer;
-  const current = first ? asks[0]?.runId : (!quiet && turn?.source === 'run' ? turn.runId : undefined);
+  const current = first ? asks[0]?.runId : (turn?.source === 'run' ? turn.runId : undefined);
   // A status frame identifies a short answer even without a cancellable run.
   const tracking = !first && turn?.source === 'status' ? turn.runId : current;
   const {done, reply, record: latest, finish} = useDmFinish(tracking, live && foreground, peer.id, runs, messages);
@@ -174,20 +173,21 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
   const ahead = ask ? undefined : turnsAheadWord(lead?.server, t);
   const busy = !ask && lead?.active && lead.server?.leaseState !== 'stale';
   const mood: Mood = !live ? 'rest' : ask ? 'ask' : busy ? 'work' : done ? 'done' : lead ? 'wait' : 'rest';
-  const silent = live && !ask && turn?.server ? silentWord(turn.server, nowMs) : undefined;
-  const word = silent ?? dmWord(t, lead, live, ask, !!away || (ask && !cards.length), !!done, quiet);
+  const state = peerStatus ?? lead?.status;
+  const unseen = live && !ask && state?.kind === 'unseen';
+  const word = dmWord(t, lead, live, ask, !!away || (ask && !cards.length), state?.label);
   const stage = (related ? lead?.stage : undefined) ?? record?.latestStage?.trim();
   const role = memberFor(directory, member.id)?.role;
   const own = record && (record.ours === 'mine' || messages.some(m => uuidEq(m.id, record?.triggerMessageId) && uuidEq(m.authorMemberId, member.id)));
   // A short answer has no record, only the run its signal names. That run stops from here too, as it does in a channel.
   const stopRun = active ?? (busy && related ? lead?.runId : undefined);
-  const canStop = live && !!stopRun && !quiet && (record ? isOpenRunPhase(record.phase) && (own || role === 'owner' || role === 'admin') : uuidEq(lead?.runId, stopRun));
+  const canStop = live && !!stopRun && (record ? isOpenRunPhase(record.phase) && (own || role === 'owner' || role === 'admin') : uuidEq(lead?.runId, stopRun));
   // Nothing to show means nothing to unfold: the name then opens the conversation details.
   const expandable = !!(ahead || ((ask || done) && (target || record)) ||
     (!ask && lead && !lead.needsHuman && lead.phase !== 'received' && (record || stage || canStop)));
   const open = expandable && view.open;
   useEffect(() => { if (!expandable) expand(false); }, [expandable, expand]);
-  const phase = ask ? 'ask' : done ? 'done' : lead?.phase;
+  const phase = ask ? 'ask' : done ? 'done' : state?.kind ?? lead?.phase;
   const previous = useRef(phase);
   useEffect(() => {
     // The answer row already announces completion.
@@ -198,7 +198,7 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
     ? runReportDurationText(record.finishedAtMs - record.startedAtMs, t) : undefined;
   const since = turn?.startedAtMs ?? turn?.server?.startedAtMs;
   const elapsed = open && since !== undefined && nowMs - since >= 60_000 ? runReportDurationText(nowMs - since, t) : undefined;
-  const status = open && busy && live && !ask ? [lead.word, elapsed].filter(Boolean).join(' · ') : open && duration ? duration : word;
+  const status = open && busy && live && !ask ? [word, elapsed].filter(Boolean).join(' · ') : open && duration ? duration : word;
   const JumpButton = away ? PrimaryButton : OutlineButton;
   const jump = () => {
     if (!target) return;
@@ -219,7 +219,7 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
   const cell = tight ? 38 : status ? 60 : 48;
   const indent = compact ? cell + space.xs : tight ? space.sm : space.lg;
   const end = inline ? space.xs : compact ? space.md : space.lg;
-  const words = Math.max(estimateTextWidth(title, NAME, scale) + (expandable ? space.lg : 0), estimateTextWidth(status, font.label, scale));
+  const words = Math.max(estimateTextWidth(title, NAME, scale) + (expandable ? space.lg : 0), estimateTextWidth(status, font.label, scale) + (unseen ? 8 + space.xs : 0));
   const pill = open ? Math.min(room, Math.max(CARD, words + indent + end)) :
     Math.min(room, Math.max(CELL, Math.ceil(words + indent + end + actionWidth + (inline ? space.xs : 0))));
   // The open card hangs below the bar controls, so it may reach past the free interval and stay under the name.
@@ -255,8 +255,11 @@ export function AgentDmHeader({title, directory, peer, channelId, messages, runs
               <Text numberOfLines={1} maxFontSizeMultiplier={tight ? HEAD_MAX_SCALE : BAR_CONTROL_MAX_SCALE} style={styles.name} testID="conversation-title">{title}</Text>
               {expandable ? <Image source={HOME_ICONS.down} style={[styles.arrow, open && styles.up]} /> : null}
             </View>
-            {status ? <Text numberOfLines={1} adjustsFontSizeToFit={!!target} maxFontSizeMultiplier={tight ? HEAD_MAX_SCALE : BAR_CONTROL_MAX_SCALE} testID="agent-dm-status"
-              style={[styles.status, ask && styles.warn, mood === 'work' && styles.work, done && styles.ok]}>{status}</Text> : null}
+            {status ? <View style={unseen && styles.unseen}>
+              {unseen && <View testID="agent-dm-ring" style={styles.ring} />}
+              <Text numberOfLines={1} adjustsFontSizeToFit={!!target || unseen} maxFontSizeMultiplier={tight ? HEAD_MAX_SCALE : BAR_CONTROL_MAX_SCALE} testID="agent-dm-status"
+                style={[styles.status, ask && styles.warn, mood === 'work' && styles.work, done && styles.ok, !ask && state?.kind === 'disconnected' && styles.danger]}>{status}</Text>
+            </View> : null}
           </Animated.View>
           {inline ? <LiftedPressable accessibilityRole="button" accessibilityLabel={action} onPress={jump} testID="agent-dm-view"
             style={({pressed}) => [styles.action, {width: actionWidth}, pressed && styles.pressed]}>
@@ -297,7 +300,7 @@ function Steps({run, latest, current}: {run: AgentRunProgress; latest?: string; 
   const query = useGuardedCachedQuery({...runLedgerQueryOptions(workspaceId, key), refetchInterval: isOpenRunPhase(run.phase) ? RUN_LEDGER_POLL_MS : false});
   useRunLedgerFrames(key, query.refetch);
   const stages = ledgerRows(query.data?.events ?? [], t).filter(row => row.kind === 'stage' && row.text).map(row => row.text);
-  if (latest && latest !== stages.at(-1)) stages.push(latest);
+  if (latest && railStageLabel(latest, t) !== railStageLabel(stages.at(-1) ?? '', t)) stages.push(latest);
   return <Trail stages={stages.slice(-6)} current={current} />;
 }
 
@@ -309,30 +312,9 @@ function Trail({stages, current}: {stages: string[]; current: boolean}) {
     <Text style={styles.by}>{t('timeline.workSummary.agentReported')}</Text>
     {stages.map((stage, i) => <View key={i} style={styles.step}>
       <View style={[styles.dot, current && i === stages.length - 1 && styles.active]} />
-      <Text style={styles.stepText}>{stage}</Text>
+      <Text style={styles.stepText}>{railStageLabel(stage, t, !current || i !== stages.length - 1)}</Text>
     </View>)}
   </>;
-}
-
-function stopWords(t: Format, queued: boolean): CancelWording {
-  const action = t(queued ? 'timeline.delete.cancel' : 'timeline.requestCard.stop');
-  const keep = t('timeline.requestCard.stopKeep');
-  const confirm = queued ? [t('mobile.home.cancelAsk'), t('mobile.home.cancelDetail')].join(' ') : t('timeline.requestCard.stopConfirm');
-  const other = t(queued ? 'mobile.home.cancelFailed' : 'timeline.requestCard.stopFailed');
-  const forbidden = t(queued ? 'mobile.home.cancelForbidden' : 'timeline.requestCard.stopForbidden');
-  return {
-    action, commit: action, regionName: action, keep, dismissName: keep, armHint: confirm,
-    armName: t(queued ? 'mobile.home.cancelAsk' : 'timeline.requestCard.stopAsk'),
-    busy: t(queued ? 'mobile.home.cancelBusy' : 'timeline.requestCard.stopBusy'),
-    announce: sentence => sentence, consequence: () => confirm,
-    receipt: (result, name) => result.linkedWorkSessionIds.length && !result.workSessionsTerminated
-      ? t('timeline.requestCard.stopReceiptLinked', {name, count: result.linkedWorkSessionIds.length})
-      : queued ? t('mobile.home.didCancel') : t('timeline.requestCard.stopReceipt', {name}),
-    failure: (format, error) => {
-      const outcome = cancelFailureOutcomeWith(format, error, {forbidden, other, gone: other, tooMany: other, server: other, network: () => other});
-      return outcome.kind === 'alreadyOver' ? {...outcome, sentence: t(queued ? 'mobile.home.cancelOver' : 'timeline.requestCard.stopOver')} : outcome;
-    },
-  };
 }
 
 const buildStyles = (color: Palette) => StyleSheet.create({
@@ -345,6 +327,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   name: {fontSize: font.body, lineHeight: 18, color: color.text, fontWeight: '700', letterSpacing: CONV.titleTracking, flexShrink: 1},
   arrow: {width: ARROW, height: ARROW, tintColor: color.textMuted},
   up: {transform: [{rotate: '180deg'}]},
+  // 이름표가 이미 알약이다: 안에 칩을 또 두지 않고 고리와 글만 세운다.
+  unseen: {flexDirection: 'row', alignItems: 'center', gap: space.xs, maxWidth: '100%'},
+  ring: {width: 8, height: 8, borderWidth: 1, borderColor: color.textMuted, borderRadius: ds2Radius.pill},
+  danger: {color: color.dangerText},
   status: {fontSize: font.label, lineHeight: 16, fontWeight: '600', color: color.textMuted, maxWidth: '100%'},
   face: {position: 'absolute', width: CELL, height: CELL, alignItems: 'center', justifyContent: 'center'},
   warn: {color: color.warn},

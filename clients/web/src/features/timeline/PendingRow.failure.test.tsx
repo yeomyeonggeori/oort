@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AttachmentList } from "./lazyRowCards";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -67,6 +68,7 @@ function sessionValue(): SessionContextValue {
 }
 
 let korean: AppLocale;
+beforeAll(() => AttachmentList.preload());
 beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   korean = await koreanLocaleForTest();

@@ -1,3 +1,4 @@
+import { assistantOnRail } from "@/features/agents/railSpeaks";
 import { isProjectNews, type ProjectNews } from "@momo/core/features/projects/news";
 import { ProjectNewsCard } from "./ProjectNewsCard";
 import { FloatingDay } from "./FloatingDay";
@@ -830,7 +831,7 @@ export function Timeline({
   // 사람들의 대화에 바로 선 답들. 스레드에 선 답은 여기 없다: 그 일의 끝은 부른 글 아래가 계속 말한다.
   const peopleTalk = answersInTalk && peer?.kind !== "agent";
   const saidHere = useMemo(() => (peopleTalk ? answeredRuns(messages.filter((message) => message.rootId == null), directory) : NO_ANSWERS), [peopleTalk, messages, directory]);
-  const standingCards = useStandingRequestCards(channelRuns, cardsHere);
+  const standingCards = useStandingRequestCards(channelRuns.filter(run => !assistantOnRail(run, directory)), cardsHere);
 
   // 가상 목록과 말풍선 배치만 마지막 칸을 본다. 읽음·접기·앞쪽 고정은 실제 글만 센다.
   const last = items.at(-1);

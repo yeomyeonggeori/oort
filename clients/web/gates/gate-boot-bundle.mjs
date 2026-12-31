@@ -32,10 +32,10 @@ const dist = resolve(process.env.DIST || join(webRoot, "dist"));
 
 /** 이슈 #8029 의 상한(gzip). 가르기 전에는 한 덩어리 1,740 KB 였다. */
 const CEILING = 1_200_000;
-// 2026-12-28 실측 399.1 KB · 989.1 KB 에 여유 3%. 처음 누를 때 여는 판과 창, 로그인 화면에 없는 셸의 것을 옮겨 444.4 KB · 1,106.2 KB 에서 줄었다.
-// 앞 값은 460 KB · 1,120 KB 였다(12-22 실측 434 KB · 1,069 KB). 줄인 만큼 예산도 내린다: 두면 다음 화면이 그 자리를 채운다.
+// 로그인 예산은 2026-12-28 실측 399.1 KB에 여유 3%를 둔 값을 유지한다.
 const BOOT_BUDGET = 411_000;
-const CHANNEL_BUDGET = 1_018_000;
+// 2027-01-01 창 · 카드 · 사진 정리를 따로 받아 채널까지 1,056.3 KB → 984,246바이트. 실측에 3%를 더해 반올림했다.
+const CHANNEL_BUDGET = 1_013_773;
 
 /** 셸 · 채널 청크를 찾는 표식: 사이드바 목록 열의 id 와 타임라인 상자의 안쪽 여백. 타임라인의 시험 이름은 터미널 도크도 찾으므로 쓰지 않는다. */
 const SHELL_MARKERS = ["sidebar-channel-pane", "timeline-inset"];
@@ -58,6 +58,7 @@ const LAZY_MARKERS = [
   ["에이전트 초대 창", "agent-invite-dialog"],
   // 0.3초를 넘겨 기다릴 때 받는다(#8097). 재생기가 실리면 그림의 주소도 함께 실린다.
   ["코메토의 그림 재생기", "data-cometto-sprite"],
+  ["비서들의 그림 재생기(#8092)", "data-assistant-sheet"],
   ["QR 그리기", "data-qr-modules"],
   ["초대 카드 미리보기", "invite-card-preview"],
   ["앱 받기 창", "get-app-window"],
@@ -81,6 +82,24 @@ const LAZY_MARKERS = [
   ["제안 카드", "appearance-suggest-proposed"],
   ["AI 연결 카드", "ai-connect-card-only-me"],
   ["업데이트 단추", "update-card-progress"],
+  // 대화에 해당 내용이 있거나 창을 열 때만 필요한 부품 (#8029).
+  ["고정 목록", "pin-list-excerpt"],
+  ["채널 둘러보기 창", "channel-browse-dialog"],
+  ["채널 만들기 창", "create-channel-dialog"],
+  ["새 대화 창", "new-dm-dialog"],
+  ["채널 이름 변경 창", "rename-channel-dialog"],
+  ["채널 기억 창", "channel-memory-dialog"],
+  ["채널 미리 보기", "channel-preview-locked"],
+  ["에이전트 카드", "agent-payload-withheld"],
+  ["작업 결과 비교", "artifact-diff-raw"],
+  ["첨부 목록", "attachment-image-reserve"],
+  ["링크 미리 보기", "unfurl-globe"],
+  ["기억 참고 내역", "memory-receipt-digest"],
+  ["기억 제안", "memory-proposal-kind"],
+  ["놓친 대화 요약", "missed-summary-older"],
+  ["시작 카드", "start-card-ai-action"],
+  ["설정 선택 목록", "data-listbox-group-header"],
+  ["사진 정리", "orientation-bake-failed"],
 ];
 
 /** 로그인 화면의 길(첫 묶음)에 없어야 하는 것. 셸과 함께 오므로 채널까지에는 있다. */
@@ -93,6 +112,9 @@ const SIGNED_IN_MARKERS = [
 const OFFLINE_MARKERS = [
   ["스레드 판", "thread-landing-missing"],
   ["이모티콘 고르개", "picker-react"],
+  ["에이전트 카드", "agent-payload-withheld"],
+  ["첨부 목록", "attachment-image-reserve"],
+  ["사진 정리", "orientation-bake-failed"],
 ];
 
 /** 앱이 담은 글꼴과, 글꼴을 나눠 줄 때 함께 주어야 하는 글. */

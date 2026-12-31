@@ -18,7 +18,7 @@ vi.mock("@/features/agents/useRunLedger", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/agents/useRunLedger")>()),
   useRunLedger: () => ({
     rows: [],
-    report: { stages: 1, kinds: [] },
+    report: { stages: 1, kinds: [{ toolKind: "search", count: 2 }] },
     isLoading: false,
     isError: false,
   }),

@@ -5,7 +5,7 @@ import { idKey } from "@momo/core/features/workspace/directory";
 import { useOptionalSession } from "@/app/session";
 import { ChatShell } from "@/features/chat/ChatShell";
 import { useChannels } from "@/features/workspace/useWorkspace";
-import { ChannelPreviewScreen } from "./ChannelPreviewScreen";
+import { ChannelPreviewScreen } from "./LazyChannelDialogs";
 import { useArchivedChannels } from "./useChannelArchive";
 
 // =============================================================================

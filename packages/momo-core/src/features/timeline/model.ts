@@ -156,9 +156,7 @@ export function emptyChannelCopy(
   const detail =
     group && group.count > 2
       ? groupDmDetail(formatMessage, group)
-      : formatMessage(
-          onlyMe ? "timeline.emptyChannel.dmDetailOnlyMe" : "timeline.emptyChannel.dmDetailPair"
-        );
+      : onlyMe ? formatMessage("timeline.emptyChannel.dmDetailOnlyMe") : "";
   if (!peer) {
     // 상대를 못 고른 DM: 명부를 아직 못 받았거나(이름을 지어내지 않는다) 셋 이상 그룹이다(`group`이 문구를 가른다).
     return {

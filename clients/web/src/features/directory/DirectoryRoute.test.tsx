@@ -360,8 +360,7 @@ describe("DirectoryRoute (#5800): 초점 고리 · 머리 수 · 영어 화면 �
     );
     expect(roleTexts).toEqual(expect.arrayContaining(["Owner", "Admin", "Guest"]));
     const liveness = document.querySelector<HTMLElement>('[data-testid="agent-liveness"]');
-    expect(liveness).not.toBeNull();
-    expect(liveness?.textContent).toContain("Alive · Idle");
+    expect(liveness).toBeNull();
     expect(liveness?.textContent ?? "").not.toMatch(/[가-힣]/);
 
     // 프로필 창을 열어도 역할·관리 안내·상태에 한글 0건

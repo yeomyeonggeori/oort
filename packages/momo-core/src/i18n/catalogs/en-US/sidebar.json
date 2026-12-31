@@ -178,7 +178,7 @@
   "sidebar.section.phoneAccessible": "{title} section",
   "sidebar.nameFilter.emptyHeadline": "No matches for “{query}”",
   "sidebar.now.phoneOtherWork": " · {count} other items",
-  "sidebar.now.uncollected": "Not picked up yet",
+  "sidebar.now.uncollected": "Not seen yet",
   "sidebar.now.connectionMaybeOff": "Connection may be off",
   "sidebar.now.queuedAhead": "{count, number} ahead",
   "sidebar.now.queued": "Queued",

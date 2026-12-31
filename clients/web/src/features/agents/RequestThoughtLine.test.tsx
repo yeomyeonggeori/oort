@@ -11,7 +11,10 @@ import type { AgentProgressEvent } from "@momo/core/lib/realtimeEvents";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { RequestThoughtLine } from "./RequestThoughtLine";
 
-const ledger = vi.hoisted(() => ({ rows: [{ key: "stage", kind: "stage", atMs: 1, text: "소개를 읽었어요", tone: "agent" }], report: { stages: 6, kinds: [{ toolKind: "run", count: 12 }] } as { stages: number; kinds: { toolKind: string; count: number }[] } | null, isLoading: false, isError: false }));
+const ledger = vi.hoisted(() => ({
+  events: [{ ordinal: 1, kind: "activity", createdAtMs: 2000,
+    activity: { id: "work", kind: "run", status: "completed", startedAtMs: 1000, label: "표지 후보를 골랐어요", n: 12 } }],
+  rows: [{ key: "stage", kind: "stage", atMs: 1, text: "소개를 읽었어요", tone: "agent" }], report: { stages: 6, kinds: [{ toolKind: "run", count: 12 }] } as { stages: number; kinds: { toolKind: string; count: number }[] } | null, isLoading: false, isError: false }));
 vi.mock("./useRunLedger", () => ({ useRunLedger: () => ledger }));
 const panel = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("./workLogStore", async (original) => ({ ...await original<typeof import("./workLogStore")>(), openWorkPanel: panel.open }));
@@ -57,49 +60,46 @@ describe("요청의 생각 줄", () => {
     expect(screen.getByTestId("responding-dots").getAttribute("aria-hidden")).toBe("true");
     expect(screen.getByTestId("responding-dots").getAttribute("data-motion")).toBe("still");
     view.rerender(tree(run("succeeded")));
-    expect(screen.getByTestId("request-thought-line").textContent).toContain("2분 · 단계 6 · 명령 12 · 에이전트 보고");
+    expect(screen.getByTestId("request-thought-line").textContent).toContain("2분 · 명령 12");
     expect(screen.queryByTestId("responding-dots")).toBeNull();
     expect(screen.getByTestId("request-thought-line").textContent).not.toMatch(/\d+초/);
   });
 
-  it("끝난 요청의 요약 칩은 누르면 팝오버가 아니라 그 run의 작업 패널을 열고, 아직 못 읽은 원장은 시간만 말한다 (#4657)", () => {
+  it("끝난 요청의 한 일은 같은 작은 창으로 연다", () => {
     render(tree(run("succeeded")));
     const chip = screen.getByTestId("request-thought-line");
-    expect(chip.getAttribute("aria-label")).toBe("달무리봇, 2분 · 단계 6 · 명령 12 · 에이전트 보고. 작업 패널 열기");
+    expect(chip.textContent).toBe("2분 · 명령 12");
+    expect(chip.getAttribute("aria-label")).toBe("달무리봇, 2분 · 명령 12. 한 일 보기");
+    expect(chip.className).toContain("press-instant-fill");
     fireEvent.click(chip);
-    expect(panel.open).toHaveBeenCalledTimes(1);
-    expect(panel.open.mock.calls[0]?.[0]).toEqual({ runId: "run", memberId: "agent", channelId: "channel", origin: "message" });
-    expect(panel.open.mock.calls[0]?.[1]).toBe(chip);
-    expect(screen.queryByTestId("request-thought-process")).toBeNull();
-    // 원장을 아직 못 읽었으면 에이전트 보고 숫자를 지어내지 않고 시간만 남는다(꼬리표도 없다).
-    cleanup();
-    ledger.report = null;
-    render(tree(run("succeeded")));
-    expect(screen.getByTestId("request-thought-line").textContent).toContain("달무리봇 · 2분");
-    expect(screen.getByTestId("request-thought-line").textContent).not.toContain("에이전트 보고");
+    expect(screen.getByTestId("composer-working-popover").textContent).toContain("명령 12");
+    expect(screen.getByText("표지 후보를 골랐어요")).toBeTruthy();
+    expect(panel.open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("activity-close"));
+    expect(screen.queryByTestId("composer-working-popover")).toBeNull();
   });
 
-  it("끝난 요청의 요약 칩은 눌림이 채움뿐이고, 꼬리표 「에이전트 보고」는 몸과 따로 서서 줄임표에 먹히지 않는다 (#5174 L6)", () => {
-    render(tree(run("succeeded")));
-    const chip = screen.getByTestId("request-thought-line");
-    // 좁은 칸에서는 이 칩이 열의 거의 전폭이다: `.press`의 축소 없이 채움만(README §2.6 「전폭은 폭이다」).
-    expect(chip.className).toContain("press-instant-fill");
-    expect(chip.className.split(/\s+/)).not.toContain("press");
-    const tail = screen.getByTestId("request-thought-tail");
-    expect(tail.textContent).toBe(" · 에이전트 보고");
-    expect(tail.className).toContain("shrink-0");
-    // 줄임표를 받는 것은 몸이고 꼬리표는 그 밖이다.
-    const body = tail.previousElementSibling as HTMLElement;
-    expect(body.className).toContain("truncate");
-    expect(body.contains(tail)).toBe(false);
-    expect(body.textContent).toBe("달무리봇 · 2분 · 단계 6 · 명령 12");
-    // 접근성 이름은 이은 글 그대로다.
-    expect(chip.getAttribute("aria-label")).toBe("달무리봇, 2분 · 단계 6 · 명령 12 · 에이전트 보고. 작업 패널 열기");
-    // 에이전트 보고 숫자가 없으면 꼬리표 자체가 없다.
-    cleanup();
+  it("아직 읽지 못했거나 단계만 있으면 빈 줄도 남기지 않는다", () => {
     ledger.report = null;
-    render(tree(run("succeeded")));
-    expect(screen.queryByTestId("request-thought-tail")).toBeNull();
+    const view = render(tree(run("succeeded")));
+    expect(screen.queryByTestId("request-thought-slot")).toBeNull();
+    ledger.report = { stages: 1, kinds: [] };
+    view.rerender(tree(run("succeeded")));
+    expect(screen.queryByTestId("request-thought-line")).toBeNull();
+  });
+
+  it("보는 앞에서 끝난 일은 한 일이 없어도 서 있던 칸을 접지 않는다. 기록이 늦게 와도 같은 높이다", () => {
+    ledger.report = null;
+    const view = render(tree());
+    expect(screen.getByTestId("request-thought-slot").className).toContain("h-6");
+    view.rerender(tree(run("succeeded")));
+    expect(screen.queryByTestId("request-thought-line")).toBeNull();
+    expect(screen.getByTestId("request-thought-reserved").className).toContain("h-6");
+    expect(screen.getByRole("status").textContent).toBe("달무리봇 끝");
+    ledger.report = { stages: 1, kinds: [{ toolKind: "run", count: 12 }] };
+    view.rerender(tree(run("succeeded")));
+    expect(screen.queryByTestId("request-thought-reserved")).toBeNull();
+    expect(screen.getByTestId("request-thought-slot").className).toContain("h-6");
   });
 
   it("펼친 뒤의 델타만 읽고 재접속·종결·다시 열기·재마운트 뒤에는 없으며 단계 메모는 남는다", () => {

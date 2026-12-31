@@ -5,7 +5,7 @@
   "sidebar.destinations.members": "成員",
   "sidebar.destinations.agents": "代理",
   "sidebar.destinations.workAsk": "有需要你回覆的事項",
-  "sidebar.now.uncollected": "尚未領取",
+  "sidebar.now.uncollected": "還沒看到",
   "sidebar.now.connectionMaybeOff": "連線可能已關閉",
   "sidebar.now.queuedAhead": "前面還有 {count, number} 項",
   "sidebar.now.queued": "排隊中",

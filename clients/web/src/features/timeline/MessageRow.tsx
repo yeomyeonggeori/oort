@@ -18,11 +18,11 @@ import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { openRunDecisionStage } from "@/features/decisionStage/stageEntry";
-import { AgentCard } from "./AgentCard";
+import { AgentCard, ArtifactCard, AttachmentList, MemoryReceiptChip, RunProposalCards, UnfurlCards } from "./lazyRowCards";
 import { ThreadSummaryLine } from "./ThreadSummary";
 import { runException } from "@momo/core/features/agents/runException";
 import { agentOwnerName } from "@momo/core/features/agents/agentOwner";
-import { railSpeaksFor } from "@/features/agents/railSpeaks";
+import { assistantOnRail, railSpeaksFor } from "@/features/agents/railSpeaks";
 import { RequestThoughtLine } from "@/features/agents/RequestThoughtLine";
 import { runBundleSnapshot } from "@momo/core/features/timeline/requestBundle";
 import { TeamAiDelegateStrip } from "./TeamAiDelegateStrip";
@@ -34,8 +34,6 @@ import { teamAiDelegatedAnswerOf } from "@momo/core/features/timeline/teamAiDele
 import { githubNoticeFor } from "@momo/core/features/github/model";
 import { GithubNoticeStrip } from "@/features/github/GithubNoticeStrip";
 import { useAppNotice, useAppsTailContext } from "./appsTail";
-import { ArtifactCard } from "./ArtifactCard";
-import { AttachmentList } from "./AttachmentList";
 import { AppIconAnswer } from "./AppIconAnswer";
 import { myAppIconPicturesOf } from "@momo/core/features/appIcon/card";
 import { isMacDesktop } from "@/lib/tauri";
@@ -51,9 +49,7 @@ import { CascadeNotice } from "./CascadeNotice";
 import { NoticeActionLink } from "./NoticeActionLink";
 import { turnRecordRunId } from "@momo/core/features/timeline/cascadeModel";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
-import { MemoryReceiptChip } from "@/features/memory/MemoryReceiptChip";
 import { receiptRunIdFor } from "@/features/memory/receiptGate";
-import { RunProposalCards } from "@/features/memory/ProposalCard";
 import { rowPresentation } from "@momo/core/features/timeline/rowModel";
 import { streamMarker, streamStopMarkKey } from "@momo/core/features/timeline/streamStop";
 // 구분선의 판정은 코어가 갖는다 — 폰이 같은 값을 소비한다 (U1 M-2).
@@ -179,7 +175,6 @@ import { workSessionIdleNotice } from "@momo/core/features/work/workSessionModel
 import { selectionIsWithinRow } from "./messageContextMenuModel";
 import { useContextMenuYield } from "./useContextMenuYield";
 import type { MessageUnfurl } from "@momo/core/features/timeline/unfurl";
-import { UnfurlCards } from "./UnfurlCards";
 import { useSession } from "@/app/session";
 import { reminderFailureKey } from "@momo/core/features/reminders/model";
 import {
@@ -775,10 +770,14 @@ function OpenMessageRow({
   // 장이 선 run은 칩 · 작업 중 칩으로 한 번 더 말하지 않는다. 글 아래 줄이 「앞에 n건」을 말하는 run(ADR-0245 CQ7)과, 1:1에서 입력창 위 줄이
   // 말하는 run(#8126)도 같다. 머리 줄의 모양은 run이 있느냐가 정하므로 칩이 져도 그대로다.
   const carded = (run: AgentRunProgress) => standingCards?.has(run.id.toLowerCase()) === true;
-  const railed = (run: AgentRunProgress) => railSpeaks && railSpeaksFor(run);
+  const railed = (run: AgentRunProgress) => (railSpeaks && railSpeaksFor(run)) || assistantOnRail(run, directory, railSpeaks || standingCards !== undefined);
   const said = (run: AgentRunProgress) => saidHere?.split(" ").includes(run.id) === true;
   // 1:1에서 실패 · 시간 초과로 끝난 일은 예외 줄 하나가 말한다(걸린 시간까지): 끝난 한 줄을 또 세우면 이름이 두 번 선다.
   const excepted = (run: AgentRunProgress) => railSpeaks && runException(formatMessage, run, Date.now()) !== null;
+  // 답과 함께 비워 둔 칸(아래 `request-thought-reserved`). 일이 끝나 그 자리를 줄이 물려받을 때, 한 일이 없어 줄이 서지 않아도 칸을 접지 않는다: 접으면 답이 선 뒤에 글이 한 번 더 움직인다.
+  const keptSlots = useRef(new Set<string>());
+  const keepsSlot = (run: AgentRunProgress) => railed(run) && answered && !said(run) && run.ours === undefined;
+  runStatus?.filter(keepsSlot).forEach((run) => keptSlots.current.add(run.id));
   const chipRuns = runStatus?.filter((run) => !carded(run) && !railed(run) && !(showThought && run.ours !== undefined));
   const hasCard = runStatus?.some(carded) === true;
   const receiptRunId = receiptRunIdFor({
@@ -1876,8 +1875,8 @@ function OpenMessageRow({
         {!agentSide && showThought && runStatus !== undefined && (runStatus.length === 0 && !railSpeaks
           ? <div className="h-6 shrink-0" data-testid="request-thought-reserved" />
           : runStatus.map((run) => !railed(run)
-            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} />
-            : answered && !said(run) && run.ours === undefined && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
+            ? !excepted(run) && !(said(run) && run.phase === "succeeded") && <RequestThoughtLine key={run.id} run={run} directory={directory} hushed={railSpeaks} held={keptSlots.current.has(run.id)} />
+            : keepsSlot(run) && <div key={run.id} className="h-6 shrink-0" data-testid="request-thought-reserved" />))}
         {renotifyInline && renotifyState.notice && (
           <div
             role="status"
