@@ -3347,14 +3347,17 @@ async fn an_inbox_mark_is_my_item_inside_the_restriction_counts_inside_it_and_re
     let in_a = item_in(s.a, s.holder.id).await;
     let in_b = item_in(s.b, s.holder.id).await;
     let foreign = item_in(s.a, s.colleague.id).await;
+    // MG7 retires rollout_required. Keep the positive control on a live admin notification.
+    let bot = seed_managed_agent(&s.w.su, s.w.ws, s.holder.id, "inboxbot").await;
     let admin_notice: Uuid = sqlx::query_scalar(
         "INSERT INTO agent_team_memory_notification \
-           (workspace_id, recipient_member_id, kind, dedup_key, summary_line) \
-         VALUES ($1, $2, 'rollout_required', 'rollout_required', '팀 기억 허용 설정이 필요합니다') \
+           (workspace_id, recipient_member_id, kind, dedup_key, summary_line, agent_member_id) \
+         VALUES ($1, $2, 'agent_default_reading', 'reading', '팀 기억을 읽어요.', $3) \
          RETURNING id",
     )
     .bind(s.w.ws)
     .bind(s.holder.id)
+    .bind(bot.id)
     .fetch_one(&s.w.su)
     .await
     .expect("seed unread team memory admin notice");
