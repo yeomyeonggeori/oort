@@ -223,7 +223,7 @@ export function sendRetryDelayMs(attempts: number, random: number): number {
 }
 
 /** 이 글과, 이 글을 앞으로 둔 묶음의 뒤 메시지들(날아갈 것만). */
-function bundleFollowers(queue: SendQueue, headId: string): SendEntry[] {
+export function bundleFollowers(queue: SendQueue, headId: string): SendEntry[] {
   const ids = new Set<string>([headId]);
   const out: SendEntry[] = [];
   for (let grew = true; grew; ) {
