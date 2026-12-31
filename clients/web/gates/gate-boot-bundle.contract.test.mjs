@@ -21,7 +21,7 @@ const LAZY = [
   "pin-list-excerpt", "channel-browse-dialog", "create-channel-dialog", "new-dm-dialog", "rename-channel-dialog",
   "channel-memory-dialog", "channel-preview-locked", "agent-payload-withheld", "artifact-diff-raw",
   "attachment-image-reserve", "unfurl-globe", "memory-receipt-digest", "memory-proposal-kind",
-  "missed-summary-older", "start-card-ai-action", "data-listbox-group-header", "orientation-bake-failed",
+  "missed-summary-older", "start-card-ai-action", "data-listbox-group-header", "jpeg-app1-other",
 ];
 const SIGNED_IN = ["workspace-switching-list-skeleton", "surface-unavailable-route"];
 

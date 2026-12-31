@@ -163,8 +163,7 @@ async function uploadOne(
   }
   update(key, list => beginUpload(list, draft.localId));
 
-  // 올리기 전에 사진을 정리·축소한다(#7346). 「파일」 길(`uploadSource: 'file'`)과 비이미지는
-  // 원본 그대로 통과한다. 깨졌거나 정리하지 못한 사진은 올리기 요청을 0건으로 막고 기존 실패 상태로 둔다.
+  // 파일과 공유로 받은 사진도 정리한다. 실패하면 올리기 요청 없이 기존 안내를 쓴다.
   const sanitized = await sanitizePickedAttachment(picked);
   if (generation !== sessionGeneration) {
     if (sanitized.ok && sanitized.rewritten) {

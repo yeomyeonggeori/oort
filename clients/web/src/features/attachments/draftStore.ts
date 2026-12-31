@@ -180,7 +180,7 @@ async function uploadOne(
   }
   update(key, (list) => beginUpload(list, draft.localId));
 
-  // 사진(JPEG · PNG · WebP · GIF)은 서버 세션을 열기 전에 메타데이터를 지운다(#7345).
+  // 사진은 서버 세션을 열기 전에 메타데이터를 지운다(#7345).
   // 깨졌거나 정리하지 못한 사진은 올리기 요청 0건으로 막고 기존 실패 상태로 둔다.
   const sanitized = await sanitizeImageFile(originalFile);
   if (!files.has(draft.localId)) return;
@@ -206,13 +206,13 @@ async function uploadOne(
     update(key, (list) =>
       list.map((row) =>
         row.localId === draft.localId
-          ? { ...row, mime: uploadMime, sizeBytes: uploadSizeBytes }
+          ? { ...row, name: file.name, mime: uploadMime, sizeBytes: uploadSizeBytes }
           : row
       )
     );
   }
   const activeDraft: AttachmentDraft = sanitized.changed
-    ? { ...draft, mime: uploadMime, sizeBytes: uploadSizeBytes }
+    ? { ...draft, name: file.name, mime: uploadMime, sizeBytes: uploadSizeBytes }
     : draft;
 
   let session;

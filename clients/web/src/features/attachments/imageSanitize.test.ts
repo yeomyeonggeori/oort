@@ -117,9 +117,9 @@ function extractWebpImageChunks(bytes: Uint8Array): Uint8Array[] {
 /** 4000×3000(12MP) SOF0 헤더와 큰 엔트로피 페이로드 + GPS/XMP/꼬리 표지를 가진 합성 JPEG를 만든다. */
 function buildSynthetic12MpJpegWithMetadata(): Uint8Array {
   const base = loadFixtureBytes("photo-gps-meta.jpg");
-  // 기존 photo-gps-meta.jpg의 SOF0 치수를 4000x3000으로 바꾸고, SOS 데이터를 약 3.5MB(12MP 실사진 크기)로 확장한다.
+  // 기존 photo-gps-meta.jpg의 SOF0 치수를 4000x3000으로 바꾸고, SOS 데이터를 약 30MB(12MP 실사진 크기)로 확장한다.
   // 0xFF 0x00 byte-stuffing을 섞어 실제 스캔 패턴을 재현한다.
-  const paddedScanSize = 3_500_000;
+  const paddedScanSize = 30_000_000;
   const extraScan = new Uint8Array(paddedScanSize);
   for (let i = 0; i < extraScan.length - 1; i += 2) {
     if (i % 256 === 0) {
@@ -238,18 +238,18 @@ describe("sanitizeImageFile (#7345)", () => {
     }
   });
 
-  it("leaves HEIC untouched as pass-through with identical bytes", async () => {
+  it("cleans HEIC items without changing the format", async () => {
     const heicBytes = loadFixtureBytes("photo-gps-meta.heic");
     const original = makeFile(heicBytes, "photo.heic", "image/heic");
     const result = await sanitizeImageFile(original);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.action).toBe("pass-through");
-    expect(result.changed).toBe(false);
-    expect(result.file).toBe(original);
+    expect(result.action).toBe("sanitize");
+    expect(result.file.type).toBe("image/heic");
     const outBytes = new Uint8Array(await result.file.arrayBuffer());
-    expect(outBytes).toEqual(heicBytes);
+    expect(inspectImageMarkers(outBytes).count).toBe(0);
+    expect(parseImageBinaryInfo(outBytes).valid).toBe(true);
   });
 
   it("leaves non-image files untouched as pass-through", async () => {
@@ -288,56 +288,49 @@ describe("sanitizeImageFile (#7345)", () => {
     expect(fakeWebp.ok).toBe(false);
   });
 
-  it("fails closed for EXIF orientation 6 when canvas encoder is unavailable, and succeeds when orientation is baked", async () => {
-    const portraitBefore = loadFixtureBytes("portrait-orientation-6.jpg");
-    const portraitBaked = loadFixtureBytes("clean/portrait-baked-16x24.jpg");
-
-    // 1) 캔버스 디코더가 없는 환경에서는 절대 원본으로 폴백하지 않고 거절한다.
+  it("retains orientation 6 and the exact scan without a canvas", async () => {
+    const before = loadFixtureBytes("portrait-orientation-6.jpg");
     vi.stubGlobal("createImageBitmap", undefined);
-    const rejected = await sanitizeImageFile(
-      makeFile(portraitBefore, "portrait.jpg", "image/jpeg"),
-    );
-    expect(rejected.ok).toBe(false);
-
-    // 2) 브라우저 디코더 + OffscreenCanvas가 세로(16x24)로 구운 JPEG를 내면 통과한다.
-    const close = vi.fn();
-    vi.stubGlobal(
-      "createImageBitmap",
-      vi.fn().mockResolvedValue({ width: 16, height: 24, close }),
-    );
-    const drawImage = vi.fn();
-    class FakeOffscreenCanvas {
-      width: number;
-      height: number;
-      constructor(w: number, h: number) {
-        this.width = w;
-        this.height = h;
-      }
-      getContext() {
-        return { drawImage, transform: vi.fn() };
-      }
-      async convertToBlob() {
-        const copy = new Uint8Array(portraitBaked.byteLength);
-        copy.set(portraitBaked);
-        return new Blob([copy], { type: "image/jpeg" });
-      }
-    }
-    vi.stubGlobal("OffscreenCanvas", FakeOffscreenCanvas);
-
-    const baked = await sanitizeImageFile(makeFile(portraitBefore, "portrait.jpg", "image/jpeg"));
-    expect(baked.ok).toBe(true);
-    if (!baked.ok) return;
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(drawImage).toHaveBeenCalledTimes(1);
-
-    const afterBytes = new Uint8Array(await baked.file.arrayBuffer());
-    const evaluation = evaluateSanitizeResult(portraitBefore, afterBytes);
-    expect(evaluation.passed).toBe(true);
-    expect(evaluation.orientationBaked).toBe(true);
-    expect(evaluation.afterRaw).toEqual({ width: 16, height: 24 });
+    const result = await sanitizeImageFile(makeFile(before, "portrait.jpg", "image/jpeg"));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const after = new Uint8Array(await result.file.arrayBuffer());
+    expect(extractJpegSosPayloads(after)).toEqual(extractJpegSosPayloads(before));
+    expect(evaluateSanitizeResult(before, after)).toMatchObject({
+      passed: true, afterOrientation: 6, afterDisplay: { width: 16, height: 24 },
+    });
   });
 
-  it("sanitizes a 12MP JPEG well within 1 second", async () => {
+  it.each([
+    ["document.pdf", "application/pdf", "%PDF-1.7"],
+    ["archive.zip", "application/zip", "PK\x03\x04"],
+    ["video.mp4", "video/mp4", "\0\0\0\x18ftypmp42\0\0\0\0isommp42"],
+  ])("leaves %s and its contents alone", async (name, type, prefix) => {
+    const file = new File([prefix, loadFixtureBytes("photo-gps-meta.jpg") as Uint8Array<ArrayBuffer>], name, { type });
+    const result = await sanitizeImageFile(file);
+    expect(result.ok && result.file).toBe(file);
+  });
+
+  it("redraws an unsupported still when available and reports an unavailable decoder", async () => {
+    const file = new File(["BM"], "test.bmp", { type: "image/bmp" });
+    vi.stubGlobal("createImageBitmap", undefined);
+    expect(await sanitizeImageFile(file)).toMatchObject({ ok: true, unsupported: true, changed: false });
+    const close = vi.fn();
+    const drawImage = vi.fn();
+    const bytes = loadFixtureBytes("clean/photo-clean.png") as Uint8Array<ArrayBuffer>;
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 24, height: 16, close }));
+    vi.stubGlobal("document", { createElement: () => ({
+      getContext: () => ({ drawImage }),
+      toBlob: (done: (b: Blob) => void) => done(new Blob([bytes], { type: "image/png" })),
+    }) });
+    const result = await sanitizeImageFile(file);
+    expect(drawImage).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect(result.ok && result.file.name).toBe("test.png");
+    if (result.ok) expect(new Uint8Array(await result.file.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("sanitizes a 30MB 12MP JPEG well within 1 second", async () => {
     const bigJpeg = buildSynthetic12MpJpegWithMetadata();
     const beforeInfo = parseImageBinaryInfo(bigJpeg);
     expect(beforeInfo.valid).toBe(true);

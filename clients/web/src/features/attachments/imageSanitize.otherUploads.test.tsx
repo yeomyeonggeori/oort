@@ -428,6 +428,29 @@ function walkProductionSourceFiles(dir: string): string[] {
 }
 
 describe("업로드 전송 호출 자리 전수 가드 (#7359)", () => {
+  it("파일 선택 · 붙여넣기 · 대화 첨부 진입점 목록이 바뀌면 전송 바이트 검사를 추가한다", () => {
+    const paths = walkProductionSourceFiles(WEB_SRC_DIR).filter(full => {
+      const source = readFileSync(full, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      return /type\s*=\s*["']file["']|\.getAsFile\(|\baddFiles\s*\(/.test(source);
+    }).map(full => relative(WEB_SRC_DIR, full).replaceAll("\\", "/")).sort();
+    expect(paths).toEqual([
+      "features/attachments/AttachmentTray.tsx",
+      "features/attachments/draftStore.ts",
+      "features/attachments/useComposerDropZone.ts",
+      "features/chat/Composer.tsx",
+      "features/chat/GroupDraftRoute.tsx",
+      "features/expressions/ExpressionDraftCard.tsx",
+      "features/expressions/ExpressionMakeForm.tsx",
+      "features/expressions/ExpressionPhotoForm.tsx",
+      "features/expressions/TeamExpressionsPanel.tsx",
+      "features/settings/ProfileAvatarField.tsx",
+      "features/settings/WorkspaceSection.tsx",
+      "features/settings/appearance/ThisSettingBody.tsx",
+      "features/settings/appearance/WallpaperRow.tsx",
+      "features/timeline/ThreadComposer.tsx",
+    ]);
+  });
+
   /** 사진이 지날 수 있어 반드시 sanitizeImageFile을 거쳐야 하는 업로드 호출 자리. */
   const SANITIZED_UPLOAD_CALLERS = [
     "features/attachments/draftStore.ts",
