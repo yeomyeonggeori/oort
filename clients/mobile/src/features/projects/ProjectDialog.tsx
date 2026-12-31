@@ -171,7 +171,7 @@ function GroupForm({model, group, close}: {model: PhoneProjects; group?: Project
       <Text style={styles.label}>{formatMessage('workItems.panes.groupName')}</Text>
       <InputPill autoFocus editable={!model.saving} accessibilityLabel={formatMessage('workItems.panes.groupName')}
         value={name} onChangeText={setName} testID="pane-group-name" />
-      {total > 1 && (
+      {group && total > 1 && (
         <View style={styles.position}>
           <Text style={styles.label} accessibilityLiveRegion="polite">{position + 1} / {total}</Text>
           {([-1, 1] as const).map(step => {
