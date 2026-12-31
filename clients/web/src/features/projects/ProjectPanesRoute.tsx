@@ -108,8 +108,8 @@ function OpenPane({ pane, model, project }: { pane: PaneRow; model: PaneModel; p
       <header className="admin-head-edge flex flex-wrap items-center gap-2 px-4 py-3">
         <SidebarDrawerToggle />
         <PaneIdentity pane={pane} />
-                <TryOnHeadSlot />
-{pane.here || !model.offline ? <PaneStatus mode="detail" panes={[pane]} /> : null}
+        <TryOnHeadSlot />
+        {pane.here || !model.offline ? <PaneStatus mode="detail" panes={[pane]} /> : null}
         {pane.offline && !model.offline ? (
           <Button size="sm" variant="secondary" className="tap-target" busy={model.busy} onClick={model.refresh}>{format("workItems.panes.reconnect")}</Button>
         ) : canStop ? (
