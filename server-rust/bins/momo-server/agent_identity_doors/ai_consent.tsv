@@ -1,0 +1,4 @@
+# ADR-0251 (#8177): the agents behind each AI recipient are named only through the reader verdict.
+# Read with all sibling *.tsv files by tests/unit_suite/agent_identity_doors.rs.
+# Columns (tab): kind (route | call | grant | tool) · door · where · verdict.
+call	-	bins/momo-server/src/routes/ai_consent/recipients.rs::load	reader:members_visible_to_viewer_in_tx

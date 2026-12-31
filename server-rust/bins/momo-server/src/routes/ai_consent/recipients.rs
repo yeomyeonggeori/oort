@@ -79,7 +79,7 @@ const AGENTS: &str = r#"
      ORDER BY a.member_id, h.id
 "#;
 
-pub(super) async fn load(
+pub(crate) async fn load(
     conn: &mut PgConnection,
     state: &AppState,
     ws: Uuid,
