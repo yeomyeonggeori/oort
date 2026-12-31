@@ -1671,8 +1671,7 @@ pub struct HumanSignatureRequest {
 
 // `POST …/work-hosts/{host}/heartbeat`: since ADR-0188 D7 the v2 proof travels
 // in the `MomoHost` headers (the v1 `sentAtMs` + signature body is gone). The
-// only thing the server reads from the (signed) body is the folder announcement
-// below (#3590); an empty body is the normal case and changes nothing.
+// signed body carries folder announcements and an optional login snapshot.
 
 /// The heartbeat body (#3590): the folders this host issues, by opaque id and
 /// display name. `folders` absent = unchanged; `[]` = none. Unknown top-level
@@ -1682,6 +1681,8 @@ pub struct HumanSignatureRequest {
 pub struct HeartbeatBody {
     #[serde(default)]
     pub folders: Option<Vec<AnnouncedFolder>>,
+    /// #8091: absence clears any earlier reading, unlike omitted folders.
+    pub codex_login: Option<bool>,
 }
 
 /// One announced folder. `deny_unknown_fields`: a host that sends a `path` (or
@@ -1719,7 +1720,7 @@ pub struct WorkHostDto {
     /// Absent on the list row of someone else's member-scoped host (#3583).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_key: Option<String>,
-    /// Boolean availability flags only — never paths, credentials or state.
+    /// Boolean flags only. `codex_login` is owner-only on an online host (#8091).
     /// Absent together with `public_key` (#3583).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<Value>,
