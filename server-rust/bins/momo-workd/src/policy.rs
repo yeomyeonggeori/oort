@@ -1052,6 +1052,50 @@ impl CodexHome {
         }
     }
 
+    /// ADR-0190 D3-f A3a. The desktop must not call prepare_codex_home
+    /// (that creates folders and replaces configuration). Only workd's
+    /// existing, unchanged default home with no sign-in is a login target.
+    #[cfg(target_os = "macos")]
+    pub fn for_desktop_login(config: &crate::config::WorkdConfig) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt as _;
+
+        let state_dir = config.state_path.parent()?;
+        let home = Self::beside(&config.state_path)
+            .with_owner_home(std::env::var_os("HOME").map(PathBuf::from));
+        for dir in [
+            state_dir.parent()?,
+            state_dir,
+            &home.home,
+            &home.tmp,
+            &home.user_home,
+        ] {
+            check_private_dir(dir).ok()?;
+            if std::fs::symlink_metadata(dir).ok()?.mode() & 0o7777 != 0o700 {
+                return None;
+            }
+        }
+        let cwd = config.working_directory.canonicalize().ok()?;
+        if !cwd.is_dir()
+            || config.tools.get("codex")?.adapter != AdapterKind::Codex
+            || crate::profile::RemoteProfiles::load(state_dir)
+                .ok()?
+                .codex
+                .is_some()
+            || check_codex_login(&home, &cwd) != Err(Refusal::CodexLoginRequired)
+        {
+            return None;
+        }
+        let settings = home.home.join("config.toml");
+        let metadata = std::fs::symlink_metadata(&settings).ok()?;
+        if !metadata.is_file()
+            || metadata.nlink() != 1
+            || crate::config::read_owned_file(&settings).ok()? != codex_home_config(&home)
+        {
+            return None;
+        }
+        Some(home)
+    }
+
     /// The owner's home for the commands Codex runs (the host's `HOME`).
     pub fn with_owner_home(mut self, home: Option<PathBuf>) -> Self {
         self.owner_home = home.filter(|home| home.is_absolute());
