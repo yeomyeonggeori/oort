@@ -12,6 +12,7 @@ import {space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {EdgeSwipeBack} from '../../nav/EdgeSwipeBack';
 import {personalAgentRows} from '../ai/aiSheetModel';
+import {conversationGround} from './bubble';
 import {Composer, type ComposerSendOptions} from './Composer';
 import {CONV} from './convDesign';
 import {ConversationHeader} from './ConversationHeader';
@@ -141,6 +142,6 @@ export function FirstMessagePage({
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     overlay: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.bg},
-    screen: {paddingTop: 0},
+    screen: {paddingTop: 0, ...conversationGround(color)},
     list: {flex: 1, paddingHorizontal: space.lg},
   });

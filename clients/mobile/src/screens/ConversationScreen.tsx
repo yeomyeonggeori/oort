@@ -152,7 +152,7 @@ import {
   canOfferChannelMedia,
   useChannelMediaSurfaceEnabled,
 } from '../features/attachments/channelMediaSurface';
-import {conversationFloor} from '../features/conversation/bubble';
+import {conversationFloor, conversationGround} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
 import {conversationTailHeight} from '../features/conversation/TypingBar';
 import {RailFade} from '../features/conversation/RailFade';
@@ -606,6 +606,7 @@ export default function ConversationScreen({
 
   // 옛 응답의 1:1 + 에이전트는 기존 모습이다. 서버가 표시한 그룹은 만들기 스위치와 무관하다.
   const groupRoom = channel && isGroupDm(channel) && channel.isGroup === true ? channel : null;
+  const calledName = groupRoom ? label?.group?.names ?? title : title;
   const groupCount = groupRoom && label?.group && showGroupCount(groupRoom, label.group.count)
     ? formatMessage('common.members.count', {count: label.group.count}) : undefined;
   const groupFaces = groupRoom ? groupDmFaces(groupRoom, directory, member.id).map(face => face.id) : undefined;
@@ -657,7 +658,7 @@ export default function ConversationScreen({
     nowMs: peerAgentId === null ? Date.now() : peerLiveness.nowMs,
   });
 
-  const recipientKind = label === null ? 'place' : labelRecipientKind(label);
+  const recipientKind = label === null ? 'place' : label.group && !channel?.name ? 'person' : labelRecipientKind(label);
 
   const dmAgent = useMemo(
     () => (channel ? dmAutoReplyAgent(channel, directory, member.id) : null),
@@ -2912,7 +2913,7 @@ export default function ConversationScreen({
       <View collapsable={false} style={styles.column} testID="conversation-column">
       <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="conversation-header-overlay">
       <ConversationHeader
-        title={groupRoom ? label?.group?.names ?? title : title}
+        title={calledName}
         groupFaceIds={groupFaces}
         agentDm={dmSight && peer ? (
           <AgentDmHeader key={channelId} peer={peer} title={title} channelId={channelId} directory={directory}
@@ -3230,7 +3231,7 @@ export default function ConversationScreen({
             <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} newestAtMs={newestAtMs} />
             <Composer
               channel={channel}
-              channelLabel={title}
+              channelLabel={calledName}
               // 조사를 정하는 사실 (#1384): DM 의 title 은 방 이름이 아니라 상대
               // 이름이라 「hermes에」가 아니라 「hermes에게」여야 한다. 상대가 명부에 없어
               // 「나간 멤버」여도 사람이다. 명부를 받는 중의 「불러오는 중」만 사람 이름이
@@ -3638,11 +3639,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    */
   screen: {
     paddingTop: 0,
-    ...(color.backdrop === 'image'
-      ? {backgroundColor: color.bg}
-      : {
-          experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0%, ${conversationFloor(color)} 25%)`,
-        }),
+    ...conversationGround(color),
   },
   /**
    * 중단의 결과 한 줄. 활동 줄과 입력창 사이, 방금 누른 버튼 바로 아래다 —

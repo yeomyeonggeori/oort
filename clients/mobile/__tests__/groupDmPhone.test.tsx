@@ -157,6 +157,8 @@ it('첫 글 실패 뒤 입력칸과 두 번호를 지키고, 받은 방에는 �
   expect(sends).toHaveLength(2);
   expect(sends[0].body).toMatchObject({clientMsgId: expect.any(String), body: text.trim()});
   expect(sends[1].body).toEqual(sends[0].body);
+  // 방을 열기 전에 내 첫 글까지 읽었다고 적는다(내 글 위에 「새 메시지」 선이 서지 않게). 이 시험대는 답을 주지 않으니 못 적어도 열린다.
+  expect(sent(state, 'PUT', '/dm-group/read-state').map(call => call.body)).toEqual([{last_read_seq: 2, read_intent: 'explicit_open'}]);
 });
 
 it('첨부만 보내도 방 번호를 받은 뒤에만 올리고 글 재시도에 파일을 다시 쓴다', async () => {

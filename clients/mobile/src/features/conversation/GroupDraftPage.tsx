@@ -11,7 +11,9 @@ import {DM_AGENTS, font, SAFE_GUTTER, space, type Palette} from '../../design/to
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {attachmentSurfaceKey, clearSurface, uploadFirstAttachments, useAttachmentSurface} from '../attachments/draftStore';
+import {useMarkRead} from '../inbox/useInbox';
 import {Avatar} from './Avatar';
+import {conversationGround} from './bubble';
 import {Composer} from './Composer';
 import {CONV} from './convDesign';
 import {ConversationHeader} from './ConversationHeader';
@@ -43,6 +45,7 @@ function Draft({draft: initial, workspaceId, directory, selfId, offline, onClose
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
   const back = useLayerClose() ?? onClose;
+  const markRead = useMarkRead();
   const [draft, setDraft] = useState(initial);
   const target = {workspaceId, channelId: `group-draft-${draft.clientRequestId}`, deferUpload: true};
   const key = attachmentSurfaceKey(target);
@@ -88,6 +91,9 @@ function Draft({draft: initial, workspaceId, directory, selfId, offline, onClose
     }, files.length > 0);
     if (!mounted.current) return;
     if (result.sent) {
+      // 내가 만든 줄과 첫 글은 이미 본 것이다. 적지 않으면 방에 들어서자마자 내 글이 「새 메시지」가 된다. 못 적어도 방은 연다.
+      await markRead(result.channel.id, result.seq, 'channel_open').catch(() => undefined);
+      if (!mounted.current) return;
       onOpened(result.channel);
     } else {
       busy.current = false;
@@ -133,7 +139,7 @@ function Draft({draft: initial, workspaceId, directory, selfId, offline, onClose
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   overlay: {...StyleSheet.absoluteFill, backgroundColor: color.bg},
-  screen: {paddingTop: 0},
+  screen: {paddingTop: 0, ...conversationGround(color)},
   list: {flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: SAFE_GUTTER, paddingBottom: space.md, gap: space.sm},
   waiting: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs},
   word: {fontSize: font.label, flexShrink: 1, color: color.text},
