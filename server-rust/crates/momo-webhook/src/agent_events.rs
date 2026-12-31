@@ -1256,6 +1256,57 @@ pub async fn unsubscribe_in_tx(
     Ok(host)
 }
 
+/// A person calls the agent again (ADR-0162 증보 26): have the sender send this subscription's signal on its next drain, whatever
+/// window is open, as [`crate::rearm_doorbell_in_tx`] does for a doorbell. The caps of EV2 ④ stay in front of it
+/// ([`event_caps_free_at_in_tx`]). `false`: there is no subscription that sends.
+pub async fn rearm_event_signal_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<bool, DbError> {
+    let rearmed = sqlx::query(
+        "UPDATE agent_port_event_subscription \
+            SET pending_trailing = true, window_started_at = NULL, updated_at = now() \
+          WHERE workspace_id = $1 AND connection_id = $2 \
+            AND suspended_at IS NULL AND expires_at > now()",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(rearmed.rows_affected() > 0)
+}
+
+/// Of `connections`, the ones whose subscription has sent as much as the caps allow, and when the next signal may go
+/// ([`decide_event_send`]). A signal asked for before then would be dropped by the sender.
+pub async fn event_caps_free_at_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connections: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, DateTime<Utc>>, DbError> {
+    if connections.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    // The last but (cap - 1) of the sends still counts until its hour, or its day, is over.
+    let rows: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT capped.id, capped.until FROM ( \
+           SELECT s.connection_id AS id, GREATEST( \
+                    (SELECT t + interval '1 hour' FROM unnest(s.recent_sent_at) t ORDER BY t DESC OFFSET $3 LIMIT 1), \
+                    (SELECT t + interval '1 day' FROM unnest(s.recent_sent_at) t ORDER BY t DESC OFFSET $4 LIMIT 1) \
+                  ) AS until \
+             FROM agent_port_event_subscription s \
+            WHERE s.workspace_id = $1 AND s.connection_id = ANY($2)) capped \
+          WHERE capped.until > now()",
+    )
+    .bind(workspace_id)
+    .bind(connections)
+    .bind(SENDS_PER_HOUR - 1)
+    .bind(SENDS_PER_DAY - 1)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// Signal status for the connection detail read (EV10). Host only, never the
 /// path, never the secret.
 #[derive(Debug, Clone, PartialEq, Eq)]

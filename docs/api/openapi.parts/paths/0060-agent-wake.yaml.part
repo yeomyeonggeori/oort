@@ -91,3 +91,73 @@
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /v1/workspaces/{workspaceId}/agent-runs/{runId}/recall:
+    post:
+      tags: [agents]
+      operationId: recallAgentRun
+      summary: Announce a call that nobody has taken to its agent once more (ADR-0162 증보 26, #8092).
+      description: >
+        The same call is told to the agent again: no message, run, job or sequence number is made. An agent whose script looks
+        at its wake address gets a `v` it has not seen, no sooner than 60 seconds after the last one; one that oort sends
+        signals to gets one more at the next drain. It is a request, not a delivery: whether the agent comes is said by the
+        run's `phase`.
+
+        For the person who made the call and for whoever manages the agent's connection (a team connection's workspace
+        `owner`/`admin`, the owner of a member's own), while they are an active member of the run's channel, and only from a
+        person's own app session. Never for a guest, an agent bearer or a developer token.
+
+        One in 60 seconds and five in an hour for each connection, counted together with
+        `…/hosted-agent-connections/{connectionId}/doorbell/ring` and whoever presses. `AgentRunProgress.canRecall` says when
+        to offer it. The three minutes before that are when to show it, not a rule of this door. No body.
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - {name: runId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "202":
+          description: The agent is told once more.
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentRunRecallResponse"}
+        "400":
+          description: Not a run id, or not a workspace id.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Neither the one who called nor whoever manages the connection, a guest, or not a person's own session.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "404":
+          description: >
+            No such run, or one of a conversation the caller is not in now. Without a body where the operator has no way to wake
+            an agent open.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "409":
+          description: >
+            `run_not_waiting` = the call was taken, is over or waits for a person: `phase` says which. `agent_not_reachable` =
+            it still waits (`phase` `queued`), and nothing wakes its agent: the agent is paused or archived, its connection is
+            over, its signals stopped, or it has no wake address that was looked at. Nothing was written.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentRunRecallRefused"}
+        "429":
+          description: "`recall_too_soon`. Nothing was written and nothing was sent."
+          headers:
+            Retry-After: {required: true, schema: {type: integer, minimum: 1}, description: Seconds until the agent may be called again.}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentRunRecallRefused"}
+        "503":
+          description: The run is being changed at this moment. Nothing was written; ask again after `Retry-After`.
+          headers:
+            Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}

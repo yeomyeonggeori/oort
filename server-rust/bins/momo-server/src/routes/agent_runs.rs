@@ -85,8 +85,8 @@ use momo_agent::{
     queued_channel_runs_in_tx, redact_unseen_approvals_in_tx, validated_active_run_limit,
     validated_run_limit, visible_active_run_counts_in_tx, visible_channels_in_tx,
     workspace_active_run_totals_in_tx, ActiveRunScope, AgentRunSummaryRow, JobFacts, NewAgentRun,
-    QueueEntry, RequestedRouting, RunEventInclude, RunProgressBase, RunProgressRow, RunResultFacts,
-    RunStatus, RunTrigger,
+    QueueEntry, RecallOffer, RequestedRouting, RunEventInclude, RunPhase, RunProgressBase,
+    RunProgressRow, RunResultFacts, RunStatus, RunTrigger,
 };
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
@@ -1061,6 +1061,8 @@ struct ProgressAsk {
     projects: bool,
     /// ADR-0162 증보 22 (#8092): wake addresses are open.
     wake: bool,
+    /// ADR-0162 증보 26 (#8092): how an agent can be told again that it is called.
+    recall: super::agent_recall::Ways,
     /// `include=waiting`.
     with_waiting: bool,
 }
@@ -1071,6 +1073,7 @@ impl ProgressAsk {
             state: state.clone(),
             projects: state.projects_enabled,
             wake: state.agent_wake.is_some(),
+            recall: super::agent_recall::Ways::of(state),
             with_waiting,
         }
     }
@@ -1175,9 +1178,20 @@ async fn assemble_progress_in_tx(
     let reasons =
         super::agent_wake::waiting_reasons_in_tx(ask.wake, conn, workspace_id, member_id, &untaken)
             .await?;
+    // 증보 26: who may have the agent called again for one. Judged by itself and not by `queue_position`, which an agent that
+    // rests between two access tokens does not have.
+    let untaken: Vec<(Uuid, Uuid)> = rows
+        .iter()
+        .filter(|row| !guest && row.phase == RunPhase::Queued)
+        .map(|row| (row.summary.id, row.agent_member_id))
+        .collect();
+    let recalls =
+        super::agent_recall::offers_in_tx(ask.recall, conn, workspace_id, member_id, &untaken)
+            .await?;
     let rows = rows
         .into_iter()
         .map(|mut row| {
+            row.recall = recalls.get(&row.summary.id).copied();
             row.waiting_reason = row
                 .queue_position
                 .and_then(|_| reasons.get(&row.agent_member_id).copied());
@@ -1309,6 +1323,11 @@ fn progress_dto(
             .collect(),
         turns_ahead: row.turns_ahead,
         waiting_reason: row.waiting_reason.map(|reason| reason.as_wire()),
+        can_recall: (row.recall == Some(RecallOffer::Now)).then_some(true),
+        recall_at_ms: match row.recall {
+            Some(RecallOffer::From(at)) => Some(epoch_ms(at)),
+            _ => None,
+        },
         plan_done: row.plan.map(|plan| plan.done),
         plan_total: row.plan.map(|plan| plan.total),
         result: row.result.as_ref().map(result_dto),

@@ -4,6 +4,8 @@
 //! against `hosted_agent_inbox_counter`, not an outbox producer. Nothing here
 //! inserts into `outbox`.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use momo_db::DbError;
 use sqlx::{PgConnection, Row};
@@ -406,53 +408,159 @@ pub async fn request_manual_ring_in_tx(
     if status != "active" || agent_archived {
         return Ok(RingOutcome::NotActive);
     }
-    let registered: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM hosted_agent_doorbell \
-          WHERE workspace_id = $1 AND connection_id = $2 FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(connection_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    if registered.is_none() {
+    if !hold_doorbell_in_tx(conn, workspace_id, connection_id).await? {
         return Ok(RingOutcome::NotRegistered);
     }
 
-    // The window is read after the lock, so two concurrent requests see each other.
-    let window = sqlx::query(
-        "SELECT count(*) FILTER (WHERE requested_at > clock_timestamp() - interval '1 hour') AS hour_count, \
-                max(requested_at) AS last_at, \
-                min(requested_at) FILTER (WHERE requested_at > clock_timestamp() - interval '1 hour') AS oldest_in_hour, \
-                clock_timestamp() AS db_now \
-           FROM hosted_agent_doorbell_ring \
-          WHERE workspace_id = $1 AND connection_id = $2",
-    )
-    .bind(workspace_id)
-    .bind(connection_id)
-    .fetch_one(&mut *conn)
-    .await?;
-    let hour_count: i64 = window.try_get("hour_count")?;
-    let last_at: Option<DateTime<Utc>> = window.try_get("last_at")?;
-    let oldest_in_hour: Option<DateTime<Utc>> = window.try_get("oldest_in_hour")?;
-    let now: DateTime<Utc> = window.try_get("db_now")?;
-    if let Some(last_at) = last_at {
-        let elapsed = (now - last_at).num_seconds();
-        if elapsed < RING_COOLDOWN_SECONDS {
-            return Ok(RingOutcome::Cooldown {
-                retry_after_seconds: (RING_COOLDOWN_SECONDS - elapsed).max(1),
-            });
+    match take_ring_turn_in_tx(conn, workspace_id, connection_id, actor_member_id).await? {
+        RingTurn::Taken {
+            requested_at,
+            next_allowed_at,
+        } => {
+            rearm_doorbell_in_tx(conn, workspace_id, connection_id).await?;
+            Ok(RingOutcome::Requested {
+                requested_at,
+                next_allowed_at,
+            })
         }
+        RingTurn::Cooldown {
+            retry_after_seconds,
+        } => Ok(RingOutcome::Cooldown {
+            retry_after_seconds,
+        }),
+        RingTurn::HourlyLimit {
+            retry_after_seconds,
+        } => Ok(RingOutcome::HourlyLimit {
+            retry_after_seconds,
+        }),
     }
-    if hour_count >= RING_HOURLY_LIMIT {
-        let retry = oldest_in_hour
-            .map(|oldest| 3600 - (now - oldest).num_seconds())
-            .unwrap_or(3600)
-            .max(1);
-        return Ok(RingOutcome::HourlyLimit {
-            retry_after_seconds: retry,
-        });
+}
+
+/// How often people have lately asked for one connection to be woken, on the database's clock. **The one count**: 「다시 깨우기」
+/// and 「다시 부르기」 (ADR-0162 증보 26) are both in `hosted_agent_doorbell_ring`, so going from one to the other gains nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RingWindow {
+    pub now: DateTime<Utc>,
+    pub last_at: Option<DateTime<Utc>>,
+    pub hour_count: i64,
+    pub oldest_in_hour: Option<DateTime<Utc>>,
+}
+
+impl RingWindow {
+    /// When the next one is allowed. `None`: now.
+    pub fn next_allowed_at(&self) -> Option<DateTime<Utc>> {
+        let rested = self
+            .last_at
+            .map(|last| last + chrono::Duration::seconds(RING_COOLDOWN_SECONDS));
+        let freed = self
+            .oldest_in_hour
+            .filter(|_| self.hour_count >= RING_HOURLY_LIMIT)
+            .map(|oldest| oldest + chrono::Duration::hours(1));
+        rested.max(freed).filter(|at| *at > self.now)
     }
 
+    fn refused(&self) -> Option<RingTurn> {
+        if let Some(last_at) = self.last_at {
+            let elapsed = (self.now - last_at).num_seconds();
+            if elapsed < RING_COOLDOWN_SECONDS {
+                return Some(RingTurn::Cooldown {
+                    retry_after_seconds: (RING_COOLDOWN_SECONDS - elapsed).max(1),
+                });
+            }
+        }
+        if self.hour_count >= RING_HOURLY_LIMIT {
+            let retry = self
+                .oldest_in_hour
+                .map(|oldest| 3600 - (self.now - oldest).num_seconds())
+                .unwrap_or(3600)
+                .max(1);
+            return Some(RingTurn::HourlyLimit {
+                retry_after_seconds: retry,
+            });
+        }
+        None
+    }
+
+    /// The window with one more in it, asked for now.
+    fn and_one(self) -> Self {
+        RingWindow {
+            now: self.now,
+            last_at: Some(self.now),
+            hour_count: self.hour_count + 1,
+            oldest_in_hour: self.oldest_in_hour.or(Some(self.now)),
+        }
+    }
+}
+
+/// The windows of `connections`, every one of them, in one statement.
+pub async fn ring_windows_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connections: &[Uuid],
+) -> Result<HashMap<Uuid, RingWindow>, DbError> {
+    if connections.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query(
+        "SELECT c.id, clock.now, max(g.requested_at) AS last_at, \
+                count(g.id) FILTER (WHERE g.requested_at > clock.now - interval '1 hour') AS hour_count, \
+                min(g.requested_at) FILTER (WHERE g.requested_at > clock.now - interval '1 hour') AS oldest_in_hour \
+           FROM (SELECT clock_timestamp() AS now) clock \
+          CROSS JOIN unnest($2::uuid[]) AS c(id) \
+           LEFT JOIN hosted_agent_doorbell_ring g ON g.workspace_id = $1 AND g.connection_id = c.id \
+          GROUP BY c.id, clock.now",
+    )
+    .bind(workspace_id)
+    .bind(connections)
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            let window = RingWindow {
+                now: row.try_get("now")?,
+                last_at: row.try_get("last_at")?,
+                hour_count: row.try_get("hour_count")?,
+                oldest_in_hour: row.try_get("oldest_in_hour")?,
+            };
+            Ok((row.try_get("id")?, window))
+        })
+        .collect()
+}
+
+/// What came of asking for a turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RingTurn {
+    /// Written down.
+    Taken {
+        requested_at: DateTime<Utc>,
+        next_allowed_at: DateTime<Utc>,
+    },
+    Cooldown {
+        retry_after_seconds: i64,
+    },
+    HourlyLimit {
+        retry_after_seconds: i64,
+    },
+}
+
+/// Take one of the connection's turns, if there is one now. The caller holds a lock that every other taker of this
+/// connection's turns waits for, so two at once see each other: the doorbell row where there is a doorbell, and otherwise the
+/// connection `FOR NO KEY UPDATE`.
+pub async fn take_ring_turn_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+    actor_member_id: Uuid,
+) -> Result<RingTurn, DbError> {
+    // The window is read after the lock, in a statement of its own.
+    let windows = ring_windows_in_tx(conn, workspace_id, &[connection_id]).await?;
+    let window = windows
+        .get(&connection_id)
+        .copied()
+        .ok_or(sqlx::Error::RowNotFound)?;
+    if let Some(refused) = window.refused() {
+        return Ok(refused);
+    }
     sqlx::query(
         "INSERT INTO hosted_agent_doorbell_ring (workspace_id, connection_id, requested_by, requested_at) \
          VALUES ($1, $2, $3, $4)",
@@ -460,10 +568,10 @@ pub async fn request_manual_ring_in_tx(
     .bind(workspace_id)
     .bind(connection_id)
     .bind(actor_member_id)
-    .bind(now)
+    .bind(window.now)
     .execute(&mut *conn)
     .await?;
-    // Old rows are only needed for the one-hour window.
+    // A row counts for an hour here, and for as long as a call waits in what a wake address answers: a day.
     sqlx::query(
         "DELETE FROM hosted_agent_doorbell_ring \
           WHERE workspace_id = $1 AND connection_id = $2 \
@@ -473,6 +581,53 @@ pub async fn request_manual_ring_in_tx(
     .bind(connection_id)
     .execute(&mut *conn)
     .await?;
+    let requested_at = window.now;
+    let next = window.and_one().next_allowed_at();
+    Ok(RingTurn::Taken {
+        requested_at,
+        next_allowed_at: next.unwrap_or(requested_at),
+    })
+}
+
+/// When people asked for this connection to be woken, the last day's.
+pub async fn ring_requests_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<Vec<DateTime<Utc>>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT requested_at FROM hosted_agent_doorbell_ring \
+          WHERE workspace_id = $1 AND connection_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Hold the connection's doorbell, as everybody who rings it does. `false`: there is none.
+pub async fn hold_doorbell_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<bool, DbError> {
+    let registered: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM hosted_agent_doorbell \
+          WHERE workspace_id = $1 AND connection_id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(connection_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(registered.is_some())
+}
+
+/// Have the sender fire this doorbell on its next drain, whatever window is open.
+pub async fn rearm_doorbell_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    connection_id: Uuid,
+) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE hosted_agent_doorbell \
             SET pending_trailing = true, window_started_at = NULL, updated_at = now() \
@@ -482,10 +637,7 @@ pub async fn request_manual_ring_in_tx(
     .bind(connection_id)
     .execute(&mut *conn)
     .await?;
-    Ok(RingOutcome::Requested {
-        requested_at: now,
-        next_allowed_at: now + chrono::Duration::seconds(RING_COOLDOWN_SECONDS),
-    })
+    Ok(())
 }
 
 pub async fn load_doorbell_projection_in_tx(
@@ -983,6 +1135,56 @@ mod tests {
                 "D2 forbids identifiers in the payload; found {forbidden} in {body}"
             );
         }
+    }
+
+    /// One a minute and five an hour, and the moment the next is allowed is the later of the two.
+    #[test]
+    fn the_next_turn_is_after_a_minute_and_after_the_fifth_when_the_first_is_an_hour_old() {
+        let now = Utc::now();
+        let ago = |seconds: i64| now - chrono::Duration::seconds(seconds);
+        let window = |last: Option<i64>, hour_count, oldest: Option<i64>| RingWindow {
+            now,
+            last_at: last.map(ago),
+            hour_count,
+            oldest_in_hour: oldest.map(ago),
+        };
+        for (window, next, refused) in [
+            (window(None, 0, None), None, None),
+            (window(Some(7_200), 0, None), None, None),
+            (
+                window(Some(59), 1, Some(59)),
+                Some(1),
+                Some(RingTurn::Cooldown {
+                    retry_after_seconds: 1,
+                }),
+            ),
+            (window(Some(60), 4, Some(3_000)), None, None),
+            (
+                window(Some(60), 5, Some(3_000)),
+                Some(600),
+                Some(RingTurn::HourlyLimit {
+                    retry_after_seconds: 600,
+                }),
+            ),
+            (
+                window(Some(10), 5, Some(3_590)),
+                Some(50),
+                Some(RingTurn::Cooldown {
+                    retry_after_seconds: 50,
+                }),
+            ),
+        ] {
+            let next = next.map(|seconds| now + chrono::Duration::seconds(seconds));
+            assert_eq!(window.next_allowed_at(), next, "{window:?}");
+            assert_eq!(window.refused(), refused, "{window:?}");
+        }
+        // The one that was just taken counts: after the fifth the next is not a minute away.
+        let fifth = window(Some(60), 4, Some(3_000)).and_one();
+        let when = now + chrono::Duration::seconds(600);
+        assert_eq!(fifth.next_allowed_at(), Some(when));
+        let first = window(None, 0, None).and_one();
+        let when = now + chrono::Duration::seconds(RING_COOLDOWN_SECONDS);
+        assert_eq!(first.next_allowed_at(), Some(when));
     }
 
     #[test]

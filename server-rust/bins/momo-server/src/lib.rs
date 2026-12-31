@@ -2698,6 +2698,11 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/agent-runs/{run}/cancel",
             post(routes::agent_runs::cancel),
         )
+        // ADR-0162 증보 26 (#8092): the same call, announced to its agent once more.
+        .route(
+            "/v1/workspaces/{ws}/agent-runs/{run}/recall",
+            post(routes::agent_recall::recall),
+        )
         // B5.2 — "에이전트 초대". There is no bot to install: an agent is a
         // `member` with `kind='agent'`, so creating one puts it in the roster
         // beside the humans and makes it mentionable as soon as it is added to a

@@ -1259,6 +1259,27 @@ pub async fn agents_editable_by_in_tx(
     Ok(subjects.into_keys().collect())
 }
 
+/// Of `agent_member_ids`, the ones whose connection `actor_member_id` manages ([`agent_connection_manager_authorizes`] of each),
+/// for the two statements one costs.
+pub async fn agents_with_connection_managed_by_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    agent_member_ids: &[Uuid],
+    actor_member_id: Uuid,
+) -> Result<HashSet<Uuid>, DbError> {
+    if agent_member_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let qual = member_qualification_in_tx(conn, workspace_id, actor_member_id).await?;
+    if qual.is_none() {
+        return Ok(HashSet::new());
+    }
+    let mut subjects = load_agent_edit_subjects_in_tx(conn, workspace_id, agent_member_ids).await?;
+    subjects
+        .retain(|_, subject| agent_connection_manager_authorizes(subject, actor_member_id, qual));
+    Ok(subjects.into_keys().collect())
+}
+
 /// Registration provenance written atomically at agent creation time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AgentRegistrationMetadata {

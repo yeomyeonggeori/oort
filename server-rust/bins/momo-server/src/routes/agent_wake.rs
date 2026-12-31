@@ -373,6 +373,7 @@ async fn reasons_in_tx(
         address_made_at: state.made_at,
         confirmed: state.confirmed,
         calls: Vec::new(),
+        recalled_at: Vec::new(),
         decided_at: Vec::new(),
     };
     if !reasons.may_work || reasons.quiet_until.is_some_and(|until| state.now < until) {
@@ -388,6 +389,10 @@ async fn reasons_in_tx(
             taken: call.taken,
         })
         .collect();
+    if !reasons.calls.is_empty() {
+        reasons.recalled_at =
+            momo_webhook::ring_requests_in_tx(conn, workspace_id, connection).await?;
+    }
     if state.reads_messages {
         let told = state.told_decision_at;
         let decided = decided_proposals_in_tx(conn, workspace_id, agent, connection, told).await?;

@@ -120,7 +120,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-agent/src/run.rs", "request_cometto_reply_in_tx", "message", 1, Write, "reply place request: only whether this run already has a line of its own; no content and nothing returned to a person (#8097)"),
     ("crates/momo-agent/src/run.rs", "on_behalf_of_for_new_run_in_tx", "message", 1, Write, "run creation reads the waking message's author id only (#6184)"),
     ("crates/momo-agent/src/run.rs", "work_item_for_new_run_in_tx", "message", 1, Write, "run creation reads the waking message's channel and server-written work item id, only when it is a server template (#7263); nothing is returned to a reader"),
-    ("crates/momo-agent/src/run_progress.rs", "ACTIVE_VISIBLE_WHERE", "message", 1, Floor, "run progress list"),
+    ("crates/momo-agent/src/run_progress.rs", "ASKED_BY_VIEWER", "message", 1, Floor, "run progress list and calling an agent again: whether the reader wrote the call, a yes or no (#8092)"),
     ("crates/momo-agent/src/run_progress.rs", "progress_select_sql", "message", 1, Floor, "run progress reads: the id of an ended run's newest answer, in the reader's own tenant transaction with the requester bound; below the floor there is no id (#8072, dm_leave_conformance_pg `an_ended_runs_answer_below_the_floor_is_not_named`)"),
     ("crates/momo-agent/src/signal.rs", "load_signal_envelope_for_run_in_tx", "message", 1, Machine, "signal execution envelope read scoped to assigned agent's signal message in unarchived non-DM channel (#7755)"),
     ("crates/momo-agent/src/signal.rs", "load_signal_run_scope_in_tx", "message", 1, Machine, "signal execution scope check: trigger message id and thread root only, never content (#7755)"),
