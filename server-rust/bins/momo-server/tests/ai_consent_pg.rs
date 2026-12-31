@@ -385,8 +385,11 @@ async fn new_space_starts_on() {
         },
     )
     .await;
+    assert_eq!(
+        call(&closed, w.ws, OWN, &w.jwt, None).await,
+        (200, json!({"mode":"off","onAt":null,"recipients":[]}))
+    );
     for (path, input) in [
-        (OWN, None),
         (OWN, Some(both(true))),
         (SCHEDULE, Some(json!({"onAt":date(7)}))),
     ] {
