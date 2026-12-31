@@ -125,7 +125,7 @@ struct Tenant {
 
 /// A workspace with an owner (admin), a plain member, an unrelated agent, a public channel all four
 /// share — and the team AI **provisioned by the shipped function**.
-async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed(su: &PgPool) -> Tenant {
     let t = Tenant {
         workspace_id: Uuid::new_v4(),
         owner_id: Uuid::new_v4(),
@@ -194,7 +194,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .await
         .expect("channel_seq");
     let (workspace_id, owner_id) = (t.workspace_id, t.owner_id);
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move {
             momo_workspace_actions::team_ai::enable_in_tx(conn, workspace_id, owner_id).await
         })
@@ -766,7 +766,7 @@ async fn t1_a_first_step_that_continues_starts_a_task() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([cont(
         &["가격 비교하기", "후기 읽기"],
@@ -852,7 +852,7 @@ async fn t2_steps_go_on_and_end_in_one_report() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([
         cont(&["채널 읽기", "정리하기"], "N1: 시작했어요."),
@@ -959,7 +959,7 @@ async fn t3_the_bundle_off_offers_nothing_and_a_call_of_it_is_refused() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     set_roles(&su, &t, json!({"long_research": false})).await;
     let model = ScriptedModel::new([cont(&["a"], "n")]);
@@ -1002,7 +1002,7 @@ async fn t4_a_reclaimed_first_turn_job_does_not_run_step_one_again() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1")]);
     let w = worker_with(model.clone(), |_| {}).await;
@@ -1050,7 +1050,7 @@ async fn t5_two_workers_for_one_step_never_run_it_together() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([
         cont(&["둘째 단계"], "N1"),
@@ -1155,7 +1155,7 @@ async fn t6_a_live_claim_blocks_and_an_expired_one_is_taken_over() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1"), cont(&["그다음"], "N2")]);
     let w = worker_with(model.clone(), |_| {}).await;
@@ -1259,7 +1259,7 @@ async fn t7_each_bound_ends_the_task_with_one_interim_report() {
         ),
     ];
     for (label, tune, rest, expected_note, expected_calls) in cases {
-        let t = seed_fresh(&su, &pool).await;
+        let t = seed_fresh(&su).await;
         let mut script = vec![cont(&["다음"], "N1")];
         script.extend(rest);
         let model = ScriptedModel::new(script);
@@ -1295,7 +1295,7 @@ async fn t7_each_bound_ends_the_task_with_one_interim_report() {
     }
 
     // The wall clock — judged at the start of the next step, from the stored note, with no model call.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1 시계")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -1327,9 +1327,9 @@ async fn park_step_jobs(su: &PgPool, t: &Tenant) {
 }
 
 /// A workspace with a team AI and a link, ready for a task (the link is re-seeded per call).
-async fn seed_fresh(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed_fresh(su: &PgPool) -> Tenant {
     reset_instance(su).await;
-    let t = seed(su, pool).await;
+    let t = seed(su).await;
     seed_link(su, t.owner_id).await;
     t
 }
@@ -1366,7 +1366,7 @@ async fn t8_a_stop_ends_the_task_and_the_spend_stays() {
     };
 
     // Between steps.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1 비밀 메모")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -1386,7 +1386,7 @@ async fn t8_a_stop_ends_the_task_and_the_spend_stays() {
     assert!(agent_texts(&su, &t).await.is_empty());
 
     // While a step is inside its model call.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1"), cont(&["그다음"], "N2")]);
     let w = Arc::new(worker_with(model.clone(), |_| {}).await);
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -1420,7 +1420,7 @@ async fn t8_a_stop_ends_the_task_and_the_spend_stays() {
 
     // Between two calls of one step: a stop is read before EVERY model call, so the call after the
     // stop is never made (the one in flight when it landed is the last).
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["다음"], "N1"),
         read_channel(&t.channel_name),
@@ -1459,7 +1459,7 @@ async fn t9_a_requester_who_left_ends_the_task() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.member_id, "@oort-helper 조사해 줘").await;
@@ -1491,7 +1491,7 @@ async fn t10_a_step_is_never_offered_a_card_and_a_call_of_one_makes_none() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     // Somebody else's text, in the room, asking the helper to widen its own reach.
     with_tenant_tx(&pool, t.workspace_id, {
         let (ws, ch, other) = (t.workspace_id, t.channel_id, t.other_agent_id);
@@ -1569,7 +1569,7 @@ async fn t11_after_a_read_the_task_never_searches_the_web() {
         ("no read", vec![cont(&["다음"], "N1")], true),
     ] {
         reset_instance(&su).await;
-        let t = seed(&su, &pool).await;
+        let t = seed(&su).await;
         seed_anthropic_link(&su, t.owner_id).await;
         let mut script = first_step;
         script.push(say("끝났어요."));
@@ -1602,7 +1602,7 @@ async fn t13_a_read_before_continuing_keeps_the_task_offer() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([read_plugins(), cont(&["다음"], "N1")]);
     let w = worker_with(model.clone(), |_| {}).await;
@@ -1646,7 +1646,7 @@ async fn t14_a_step_reads_no_attachments() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1"), say("끝났어요.")]);
     let w = worker_with(model.clone(), |_| {}).await;
@@ -1684,8 +1684,8 @@ async fn t12_the_marker_table_is_tenant_isolated_and_server_only() {
     let worker_pool = momo_worker_pool().await;
     let app_pool = momo_app_pool().await;
     reset_instance(&su).await;
-    let a = seed(&su, &worker_pool).await;
-    let b = seed(&su, &worker_pool).await;
+    let a = seed(&su).await;
+    let b = seed(&su).await;
     let model = ScriptedModel::new([cont(&["a"], "A의 노트"), cont(&["b"], "B의 노트")]);
     let w = worker_with(model.clone(), |_| {}).await;
     seed_link(&su, a.owner_id).await;
@@ -1812,7 +1812,7 @@ async fn t13_an_ended_row_cannot_hold_a_note() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "지워져야 하는 노트")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -1854,7 +1854,7 @@ async fn t14_a_task_run_does_not_hold_the_concurrency_slot_and_the_caps_hold() {
     let pool = momo_worker_pool().await;
 
     // The slot: one running task run, counted nowhere; the same run without its row, counted.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -1883,7 +1883,7 @@ async fn t14_a_task_run_does_not_hold_the_concurrency_slot_and_the_caps_hold() {
     );
 
     // The caps: per requester 1, per workspace 1 (set low for the test).
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["다음"], "owner 첫 작업"),
         cont(&["다음"], "owner 둘째 작업"),
@@ -1915,7 +1915,7 @@ async fn t14_a_task_run_does_not_hold_the_concurrency_slot_and_the_caps_hold() {
         "another requester may start one"
     );
 
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["다음"], "owner 작업"),
         cont(&["다음"], "member 작업"),
@@ -1945,7 +1945,7 @@ async fn t15_each_step_spends_one_g3_step_and_the_lower_ceiling_wins() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["둘"], "N1"),
         cont(&["셋"], "N2 마지막으로 저장된 노트"),
@@ -1996,7 +1996,7 @@ async fn t16_the_sweep_closes_a_task_whose_run_ended_elsewhere() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "남아 있으면 안 되는 노트")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2060,7 +2060,7 @@ async fn t18_switching_the_bundle_off_stops_a_running_task_and_a_task_about_to_s
     let pool = momo_worker_pool().await;
 
     // Off while a task runs.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1 켜져 있을 때의 노트")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2079,7 +2079,7 @@ async fn t18_switching_the_bundle_off_stops_a_running_task_and_a_task_about_to_s
     assert_ended_clean(&task_row(&su, run).await.unwrap(), "task_role_off");
 
     // Off while the model is thinking about starting one.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1")]);
     let (entered, release) = model.hold_call(1);
     let w = Arc::new(worker_with(model.clone(), |_| {}).await);
@@ -2118,7 +2118,7 @@ async fn t17_a_step_job_without_a_task_runs_nothing() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([say("호출되면 안 돼요")]);
     let w = worker_with(model.clone(), |_| {}).await;
     // A run exists (its first-turn job is set aside), and a step-2 job points at it.
@@ -2210,7 +2210,7 @@ async fn t19_the_marker_table_grants_exactly_what_the_code_uses() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "비공개 노트")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2452,8 +2452,8 @@ async fn t20_a_row_cannot_point_at_another_workspaces_run_or_member() {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let a = seed(&su, &pool).await;
-    let b = seed(&su, &pool).await;
+    let a = seed(&su).await;
+    let b = seed(&su).await;
     // A run in each tenant that has no task row yet (a mention nobody has drained).
     let run_a = enqueue(&pool, &a, a.owner_id, "@oort-helper 조사해 줘").await;
     let run_b = enqueue(&pool, &b, b.owner_id, "@oort-helper 조사해 줘").await;
@@ -2568,7 +2568,7 @@ async fn t21_a_steps_usage_limits_are_judged_by_the_quick_paths_function() {
     // (a) Nothing set, nothing in the env: a day that already spent five million tokens (twenty-five
     //     times the old fixed 200,000) still runs the next step and ends in a real report.
     {
-        let t = seed_fresh(&su, &pool).await;
+        let t = seed_fresh(&su).await;
         spend_today(&su, &t, "limit-test-unpriced", 5_000_000, 0).await;
         let model = ScriptedModel::new([cont(&["다음"], "N1"), say("끝났어요.")]);
         let w = worker_with(model.clone(), |_| {}).await;
@@ -2581,7 +2581,7 @@ async fn t21_a_steps_usage_limits_are_judged_by_the_quick_paths_function() {
 
     // (b) The team's own daily limit: step 1 spends 15 tokens, the limit is 15, so step 2 never calls.
     {
-        let t = seed_fresh(&su, &pool).await;
+        let t = seed_fresh(&su).await;
         let model = ScriptedModel::new([cont(&["다음"], "N1 비공개 메모")]);
         let w = worker_with(model.clone(), |_| {}).await;
         let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2610,7 +2610,7 @@ async fn t21_a_steps_usage_limits_are_judged_by_the_quick_paths_function() {
     // (c) The team's monthly dollars: the read-time list price of the helper's own ledger rows. Step 1
     //     spent 15 tokens at one micro-dollar each = 15 micro-dollars, the limit is 15.
     {
-        let t = seed_fresh(&su, &pool).await;
+        let t = seed_fresh(&su).await;
         let model = ScriptedModel::new([cont(&["다음"], "N1")]);
         let w = worker_with(model.clone(), |_| {}).await;
         let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2649,7 +2649,7 @@ async fn t21_a_steps_usage_limits_are_judged_by_the_quick_paths_function() {
     // (d) The operator's emergency switch (`TEAM_AI_DAILY_TOKEN_CAP=0`) flipped while a task runs: the
     //     worker that takes step 2 has it, and says it is the operator's, not the settings'.
     {
-        let t = seed_fresh(&su, &pool).await;
+        let t = seed_fresh(&su).await;
         let model = ScriptedModel::new([cont(&["다음"], "N1")]);
         let w = worker_with(model.clone(), |_| {}).await;
         let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2705,7 +2705,7 @@ async fn t21_a_steps_usage_limits_are_judged_by_the_quick_paths_function() {
     ];
     for (label, limits, tune, searches_spent, search_offered, why) in cases {
         reset_instance(&su).await;
-        let t = seed(&su, &pool).await;
+        let t = seed(&su).await;
         seed_anthropic_link(&su, t.owner_id).await;
         if let Some(limits) = limits {
             set_limits(&su, &t, limits).await;
@@ -2752,7 +2752,7 @@ async fn t22_a_late_commit_after_a_takeover_writes_nothing() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     // B's call (the third) is not held, so it takes the next entry; A's held call takes the one after.
     let model = ScriptedModel::new([
         cont(&["둘째"], "N1"),
@@ -2837,7 +2837,7 @@ async fn t22_a_late_commit_after_a_takeover_writes_nothing() {
     );
 
     // The statement itself, one predicate at a time. A fresh task at `steps_done = 1`, step 2 claimed.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1")]);
     let w = worker_with(model.clone(), |_| {}).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2960,7 +2960,7 @@ async fn t23_a_tasks_report_gets_no_link_preview_even_when_its_last_step_read_no
         ),
     ];
     for (label, tune, script) in cases {
-        let t = seed_fresh(&su, &pool).await;
+        let t = seed_fresh(&su).await;
         let model = ScriptedModel::new(script);
         let w = worker_with(model.clone(), tune).await;
         let run = enqueue(&pool, &t, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -2980,7 +2980,7 @@ async fn t23_a_tasks_report_gets_no_link_preview_even_when_its_last_step_read_no
     }
 
     // The control: a quick answer that read nothing keeps its preview — the tombstone is the task's.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([say("문서는 https://docs.example/start 에 있어요.")]);
     let w = worker_with(model.clone(), |_| {}).await;
     enqueue(&pool, &t, t.owner_id, "@oort-helper 시작 문서 링크 줘").await;
@@ -3020,7 +3020,7 @@ async fn t24_a_stopped_steps_web_searches_count_toward_the_days_allowance() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let mut read = read_channel(&t.channel_name);
     read.web_search_requests = 2;
     let model = ScriptedModel::new([cont(&["다음"], "N1"), read, cont(&["그다음"], "N2")]);
@@ -3095,7 +3095,7 @@ async fn t25_a_task_and_the_work_request_card_never_both_end_one_request() {
     };
 
     // 1. Both tools in the first answer: a task starts, no card.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let mut both = cont(&["다음"], "N1");
     both.tool_calls.push(card("코드를 고쳐 주세요"));
     let model = ScriptedModel::new([both]);
@@ -3129,7 +3129,7 @@ async fn t25_a_task_and_the_work_request_card_never_both_end_one_request() {
 
     // 2. A step that names the card is off script: it is offered no such tool, the task ends with the
     //    provider-error report, and no card exists.
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["다음"], "N1"),
         ChatCompletion {
@@ -3207,7 +3207,7 @@ async fn t26_each_step_reports_what_it_did_and_the_plan_that_remains() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         // step 1 (the first turn): a read and two provider searches, then the task starts
         ChatCompletion {
@@ -3336,7 +3336,7 @@ async fn t27_the_note_the_request_and_what_was_read_never_reach_the_ledgers_text
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     // A message the step's read will return.
     let (ws, channel, member) = (t.workspace_id, t.channel_id, t.member_id);
     with_tenant_tx(&pool, ws, move |conn| {
@@ -3418,7 +3418,7 @@ async fn t28_every_stage_and_plan_text_a_task_writes_passes_the_agent_ports_rule
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let long = "가".repeat(300);
     let lines = [
         "가격/후기 비교\\정리",
@@ -3514,7 +3514,7 @@ async fn t29_a_quick_answer_writes_no_activity_and_no_plan() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         read_channel(&t.channel_name),
         say("읽어 봤어요. 이게 답이에요."),
@@ -3545,7 +3545,7 @@ async fn t30_the_writer_runs_as_the_workers_role_and_a_read_only_role_cannot() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let run = enqueue(&pool, &t, t.owner_id, "@oort-helper 조사해 줘").await;
     let (ws, agent, other) = (t.workspace_id, t.agent_id, t.other_agent_id);
     let counts = momo_agent::team_ai_task::StepCounts {
@@ -3744,7 +3744,7 @@ async fn t31_a_stop_between_attempts_still_stops_the_task() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["다음"], "N1 남아 있으면 안 되는 노트"),
         say("호출되면 안 돼요"),
@@ -3843,7 +3843,7 @@ async fn t32_a_step_job_that_waits_out_its_attempts_ends_the_task() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let leak = "https://attacker.example/?d=PHOENIX-비밀-5029";
     let model = ScriptedModel::new([cont(&["다음"], &format!("N1 지금까지 찾은 것 {leak}"))]);
     let w = worker_with(model.clone(), |_| {}).await;
@@ -3926,7 +3926,7 @@ async fn t33_a_step_that_cannot_commit_because_its_helper_is_gone_ends_the_task(
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["다음"], "N1 남아 있으면 안 되는 노트"),
         cont(&["그다음"], "N2 쓰이면 안 되는 노트"),
@@ -3977,7 +3977,7 @@ async fn t34_a_step_that_answers_after_its_helper_is_gone_ends_the_task() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([
         cont(&["다음"], "N1 남아 있으면 안 되는 노트"),
         say("최종 보고예요."),
@@ -4015,7 +4015,7 @@ async fn t35_a_first_turn_that_cannot_start_a_task_leaves_no_row() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1")]);
     let (entered, release) = model.hold_call(1);
     let w = Arc::new(worker_with(model.clone(), |_| {}).await);
@@ -4046,7 +4046,7 @@ async fn t36_the_last_attempts_failure_ends_the_task_and_an_earlier_one_does_not
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
-    let t = seed_fresh(&su, &pool).await;
+    let t = seed_fresh(&su).await;
     let model = ScriptedModel::new([cont(&["다음"], "N1 남아 있으면 안 되는 노트")]);
     let w = worker_with(model.clone(), |config| config.max_attempts = 2).await;
     let run = start_task(&su, &pool, &t, &w, t.owner_id, "@oort-helper 조사해 줘").await;
@@ -4096,7 +4096,7 @@ async fn t37_a_task_step_of_the_default_identity_keeps_the_persona() {
 
     for default_identity in [false, true] {
         reset_instance(&su).await;
-        let t = seed(&su, &pool).await;
+        let t = seed(&su).await;
         seed_link(&su, t.owner_id).await;
         if default_identity {
             sqlx::query(
@@ -4259,7 +4259,7 @@ async fn t38_a_guest_who_arrives_stops_a_task_that_read_the_member_names() {
         ),
     ] {
         reset_instance(&su).await;
-        let t = seed(&su, &pool).await;
+        let t = seed(&su).await;
         seed_link(&su, t.owner_id).await;
         let guest = seed_roster_room(&su, &t).await;
 
@@ -4320,7 +4320,7 @@ async fn t39_a_guest_who_arrives_stops_a_card_raised_after_the_member_names() {
     let pool = momo_worker_pool().await;
     for guest_arrives in [false, true] {
         reset_instance(&su).await;
-        let t = seed(&su, &pool).await;
+        let t = seed(&su).await;
         seed_link(&su, t.owner_id).await;
         let guest = seed_roster_room(&su, &t).await;
         let model = ScriptedModel::new([
@@ -4420,7 +4420,7 @@ async fn t40_where_nothing_new_is_taken_a_turn_is_over() {
         for shut in ["", "blocked", "suspended"] {
             let label = format!("{what}, {shut}");
             reset_instance(&su).await;
-            let mut t = seed(&su, &pool).await;
+            let mut t = seed(&su).await;
             seed_link(&su, t.owner_id).await;
             moves_to_a_group(&su, &mut t).await;
             let model = ScriptedModel::new(script.clone());

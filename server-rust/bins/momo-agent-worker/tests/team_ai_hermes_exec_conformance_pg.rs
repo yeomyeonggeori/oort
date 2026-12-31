@@ -146,7 +146,7 @@ async fn seed_member(
 
 /// A workspace with an owner (admin), a plain member, an unrelated agent, a public channel all four
 /// share — and the team AI **provisioned by the shipped function**.
-async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed(su: &PgPool) -> Tenant {
     let t = Tenant {
         workspace_id: Uuid::new_v4(),
         owner_id: Uuid::new_v4(),
@@ -204,7 +204,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .await
         .expect("channel_seq");
     let (workspace_id, owner_id) = (t.workspace_id, t.owner_id);
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move {
             momo_workspace_actions::team_ai::enable_in_tx(conn, workspace_id, owner_id).await
         })
@@ -719,7 +719,7 @@ async fn world(behavior: Behavior) -> World {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let hermes = seed_hermes(&su, &t, "hermes", "Hermes").await;
     let fake = FakeHermes::start(su.clone(), t.workspace_id, behavior).await;
@@ -1796,7 +1796,7 @@ async fn x5_the_day_the_rate_and_the_concurrent_limits_are_judged_again_under_th
 
     // another workspace's rows are not in this one's counts (the worker's role skips row security, so
     // the predicate is the wall)
-    let other = seed(&w.su, &w.pool).await;
+    let other = seed(&w.su).await;
     let other_run = enqueue(&w.pool, &other, other.owner_id, "@oort-helper 질문", None).await;
     sqlx::query(
         "INSERT INTO team_ai_task (workspace_id, run_id, agent_member_id, plan, note, claim_token, claim_until, \

@@ -3887,7 +3887,7 @@ mod suggested_card_gate_tests_6570 {
         .await
         .expect("channel_seq");
 
-        let agent_id = with_tenant_tx(&pool, workspace_id, move |conn| {
+        let agent_id = with_tenant_tx(&su, workspace_id, move |conn| {
             Box::pin(async move { team_ai::enable_in_tx(conn, workspace_id, owner_id).await })
         })
         .await
