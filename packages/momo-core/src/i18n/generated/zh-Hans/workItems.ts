@@ -1463,10 +1463,39 @@ export const catalog: MessageCatalog = {
       "value": "所有设备"
     }
   ],
+  "workItems.panes.back": [
+    {
+      "type": 0,
+      "value": "返回"
+    },
+    {
+      "type": 1,
+      "value": "destination"
+    }
+  ],
   "workItems.panes.checking": [
     {
       "type": 0,
       "value": "正在确认终端是否已停止"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " 已离线"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "workItems.panes.editGroup": [
@@ -1497,6 +1526,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "分组名称"
+    }
+  ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "从列表中隐藏"
     }
   ],
   "workItems.panes.loadError": [
@@ -1557,6 +1592,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "运行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "在列表中显示"
     }
   ],
   "workItems.panes.stop": [

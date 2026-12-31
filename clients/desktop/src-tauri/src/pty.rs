@@ -525,6 +525,10 @@ pub struct PtyExit {
 /// an in-memory recorder in tests.
 pub trait PtySink: Send + Sync + 'static {
     fn output(&self, bytes: Vec<u8>);
+    // wait() returned, but the reader is still draining. During this gap
+    // neither running nor ended is a confirmed result for a remote stop.
+    fn draining(&self) {}
+    fn input(&self) {}
     fn exit(&self, exit: PtyExit);
     /// A harness hook's status signal for this session (#2776,
     /// `pane_signal.rs`). Never derived from output.
@@ -704,6 +708,7 @@ impl PtyManager {
             .name(format!("pty-{id}-wait"))
             .spawn(move || {
                 let status = child.wait();
+                sink.draining();
                 // The leader is gone; whatever it left in its session (a
                 // job that ignores SIGHUP, a disowned background job) goes
                 // too, or it would keep the terminal — and the reader — open
@@ -732,12 +737,12 @@ impl PtyManager {
         if bytes.len() > MAX_WRITE_BYTES {
             return Err("refused: write too large".into());
         }
-        let (input, queued) = self
+        let (input, queued, sink) = self
             .sessions
             .lock()
             .unwrap()
             .get(&id)
-            .map(|s| (s.input.clone(), s.queued.clone()))
+            .map(|s| (s.input.clone(), s.queued.clone(), s.sink.clone()))
             .ok_or_else(|| unknown(id))?;
         let before = queued.fetch_add(bytes.len(), Ordering::AcqRel);
         if before + bytes.len() > MAX_QUEUED_WRITE_BYTES {
@@ -747,7 +752,11 @@ impl PtyManager {
         input.send(bytes.to_vec()).map_err(|_| {
             queued.fetch_sub(bytes.len(), Ordering::AcqRel);
             unknown(id)
-        })
+        })?;
+        if !bytes.is_empty() {
+            sink.input();
+        }
+        Ok(())
     }
 
     /// The folder session `id` started in, if it is still open. Read-only:
@@ -1083,25 +1092,67 @@ use tauri::State;
 pub struct PtyState(pub Arc<PtyManager>);
 
 struct ChannelSink {
+    #[cfg(target_os = "macos")]
+    life: Option<Arc<crate::work_host::panes::Life>>,
     output: Channel<InvokeResponseBody>,
     exit: Channel<PtyExit>,
     signal: Channel<PaneSignalEvent>,
 }
 
 impl PtySink for ChannelSink {
+    fn input(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.input();
+        }
+    }
     fn output(&self, bytes: Vec<u8>) {
         // Bounded by `OUTPUT_HIGH_WATER`: the reader stops until the page
         // acknowledges, so Tauri's channel queue cannot grow without limit.
         let _ = self.output.send(InvokeResponseBody::Raw(bytes));
     }
+    fn draining(&self) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.draining();
+        }
+    }
     fn exit(&self, exit: PtyExit) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.exit(exit.code.is_some() || exit.signal.is_some());
+        }
         let _ = self.exit.send(exit);
     }
     fn signal(&self, signal: PaneSignal) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.signal(Some(signal), false);
+        }
         let _ = self.signal.send(PaneSignalEvent::hook(signal));
     }
     fn report(&self, signal: Option<PaneSignal>) {
+        #[cfg(target_os = "macos")]
+        if let Some(life) = &self.life {
+            life.signal(signal, true);
+        }
         let _ = self.signal.send(PaneSignalEvent::report(signal));
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn personal_tool(program: &Program) -> Option<&'static str> {
+    match program {
+        Program::Shell => Some("shell"),
+        Program::Harness { id, .. } => Some(match id.as_str() {
+            "claude" => "claude_code",
+            "codex" => "codex",
+            _ => "shell",
+        }),
+        Program::Login { .. }
+        | Program::RemoteLogin { .. }
+        | Program::Logout { .. }
+        | Program::WorkHostCodexLogin { .. } => None,
     }
 }
 
@@ -1122,7 +1173,13 @@ pub async fn pty_spawn(
     // openpty/fork block; keep them off the async workers as well as off the
     // main thread.
     tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        let tool = personal_tool(&request.program);
+        #[cfg(target_os = "macos")]
+        let life = tool.map(|_| Arc::new(crate::work_host::panes::Life::default()));
         let sink = Arc::new(ChannelSink {
+            #[cfg(target_os = "macos")]
+            life: life.clone(),
             output: on_output,
             exit: on_exit,
             signal: on_signal,
@@ -1161,7 +1218,19 @@ pub async fn pty_spawn(
                 }
             }
         }
-        manager.spawn(&plan, cmd, sink)
+        let id = manager.spawn(&plan, cmd, sink)?;
+        #[cfg(target_os = "macos")]
+        if let (Some(tool), Some(life)) = (tool, life) {
+            use tauri::Manager;
+            let weak = Arc::downgrade(&manager);
+            app.state::<crate::work_host::WorkHostState>().panes.attach(
+                id,
+                tool,
+                life,
+                move || weak.upgrade().is_some_and(|m| m.kill(id).is_ok()),
+            );
+        }
+        Ok(id)
     })
     .await
     .map_err(|e| format!("spawn did not run: {e}"))?
@@ -3079,6 +3148,62 @@ printf 'end'
         pane_signal::remove(&sock);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn personal_panes_never_register_sign_in_or_sign_out() {
+        for program in [
+            Program::Login {
+                id: "codex".into(),
+                method: LoginMethod::Device,
+                profile: None,
+            },
+            Program::RemoteLogin {
+                id: "codex".into(),
+                method: LoginMethod::Browser,
+                profile: "work".into(),
+            },
+            Program::Logout {
+                id: "claude".into(),
+                profile: None,
+            },
+            serde_json::from_value(serde_json::json!({
+                "kind": "workHostCodexLogin", "owner": {
+                    "slot": 1, "generation": "first", "workspaceId": "ws",
+                    "memberId": "me", "hostId": "here", "origin": "https://team.example"
+                }
+            }))
+            .unwrap(),
+        ] {
+            assert_eq!(personal_tool(&program), None);
+        }
+        assert_eq!(personal_tool(&Program::Shell), Some("shell"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn personal_panes_input_clears_only_hook_waits() {
+        let plan = plan_spawn(&shell_request(None), &host("/bin".into())).unwrap();
+        let manager = PtyManager::default();
+        let life = Arc::new(crate::work_host::panes::Life::default());
+        let sink = Arc::new(ChannelSink {
+            life: Some(life.clone()),
+            output: Channel::new(|_| Ok(())),
+            exit: Channel::new(|_| Ok(())),
+            signal: Channel::new(|_| Ok(())),
+        });
+        let id = manager
+            .spawn(&plan, CommandBuilder::new("/bin/cat"), sink.clone())
+            .unwrap();
+        sink.signal(PaneSignal::WaitingPermission);
+        manager.write(id, b"n").unwrap();
+        let hook = life.test_activity();
+        sink.report(Some(PaneSignal::WaitingInput));
+        manager.write(id, b"n").unwrap();
+        manager.kill(id).unwrap();
+        assert_eq!(hook, Some("working"));
+        assert_eq!(life.test_activity(), Some("needs_input"));
+    }
+
     /// The page tells a hook from a report by the channel message alone
     /// (#5579): the shape `parsePaneSignalEvent` reads.
     #[test]
@@ -3086,6 +3211,8 @@ printf 'end'
         let seen = Arc::new(Mutex::new(Vec::<String>::new()));
         let log = seen.clone();
         let sink = ChannelSink {
+            #[cfg(target_os = "macos")]
+            life: None,
             output: Channel::new(|_| Ok(())),
             exit: Channel::new(|_| Ok(())),
             signal: Channel::new(move |body| {

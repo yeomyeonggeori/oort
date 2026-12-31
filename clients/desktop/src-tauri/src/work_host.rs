@@ -51,6 +51,8 @@ use serde_json::{json, Value};
 use tauri::Manager;
 use uuid::Uuid;
 
+pub(crate) mod panes;
+
 /// The sidecar's executable name (`CFBundleExecutable` of the helper bundle).
 pub const SIDECAR_NAME: &str = "momo-workd";
 
@@ -272,6 +274,7 @@ impl std::fmt::Debug for WorkHostState {
 /// concurrent registers would both pass `already_registered`; security L5).
 #[derive(Default)]
 pub struct WorkHostState {
+    pub(crate) panes: std::sync::Arc<panes::Registry>,
     child: Mutex<Option<Running>>,
     registering: Mutex<()>,
 }

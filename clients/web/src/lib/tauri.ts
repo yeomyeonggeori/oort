@@ -968,6 +968,21 @@ export async function listenForWorkHostLedger(read: () => AccountLedger | null):
   });
 }
 
+/** ADR-0250 D9. Only answer a fresh shell challenge. No access token or terminal content. */
+export async function listenForPaneCheck(
+  check: (session: number, signed: boolean) => Promise<unknown>
+): Promise<() => void> {
+  if (!isMacDesktop()) return () => {};
+  const { emit } = await events();
+  return listen<{ challenge: string; session: number; signed: boolean }>("momo:check-pane", (request) => {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(request?.challenge)) return;
+    void check(request.session, request.signed)
+      .catch(() => null)
+      .then((value) => emit(`momo:pane-proof-${request.challenge}`, value))
+      .catch(() => {});
+  });
+}
+
 export const desktopWorkHost = {
   async status(): Promise<LocalWorkHostStatus | null> {
     if (!IS_TAURI) return null;

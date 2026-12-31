@@ -1443,10 +1443,39 @@ export const catalog: MessageCatalog = {
       "value": "すべてのデバイス"
     }
   ],
+  "workItems.panes.back": [
+    {
+      "type": 1,
+      "value": "destination"
+    },
+    {
+      "type": 0,
+      "value": "に戻る"
+    }
+  ],
   "workItems.panes.checking": [
     {
       "type": 0,
       "value": "停止したか確認しています"
+    }
+  ],
+  "workItems.panes.deviceOff": [
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": " はオフラインです"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "workItems.panes.editGroup": [
@@ -1477,6 +1506,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "グループ名"
+    }
+  ],
+  "workItems.panes.hide": [
+    {
+      "type": 0,
+      "value": "一覧から隠す"
     }
   ],
   "workItems.panes.loadError": [
@@ -1537,6 +1572,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "実行中"
+    }
+  ],
+  "workItems.panes.show": [
+    {
+      "type": 0,
+      "value": "一覧に表示"
     }
   ],
   "workItems.panes.stop": [

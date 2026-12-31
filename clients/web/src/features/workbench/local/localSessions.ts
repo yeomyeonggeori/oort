@@ -426,6 +426,9 @@ export function createLocalSessions(deps: LocalSessionsDeps) {
         void deps.pty.kill(id).catch(() => undefined);
         return;
       }
+      // A short-lived process can deliver its exit before spawn resolves.
+      // Never re-list that execution or attach a fresh batcher to it.
+      if (s.view.phase === "exited") return;
       s.ptyId = id;
       s.batcher = createAckBatcher(
         (bytes) => {
