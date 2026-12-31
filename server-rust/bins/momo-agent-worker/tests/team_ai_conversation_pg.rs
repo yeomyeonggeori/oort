@@ -159,7 +159,7 @@ impl House {
             .await
             .expect("workspace_membership");
         }
-        let helper = with_tenant_tx(&wp, ws, move |conn| {
+        let helper = with_tenant_tx(&su, ws, move |conn| {
             Box::pin(async move { team_ai::enable_in_tx(conn, ws, minsu).await })
         })
         .await

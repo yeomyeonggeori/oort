@@ -188,6 +188,9 @@ pub struct Config {
     /// #8222). Read through
     /// the single shared reader [`momo_agent::MemoryOperatorSwitches::from_env`].
     pub memory_operator_switches: momo_agent::MemoryOperatorSwitches,
+    /// The Messenger Map (ADR-0230 증보 2026-12-30, #8097), by the one function the worker reads it by. An unreadable
+    /// `MESSENGER_MAP_ENABLED` refuses boot.
+    pub messenger_map: momo_workspace_actions::messenger_map_switches::MapSettings,
     /// ADR-0162 증보 17 OD-Q4 (#7505) — operator switch for admin channel quick-add
     /// (`MOMO_HOSTED_QUICK_ADD_ENABLED`, default **off**; exact `"true"` AND
     /// `MOMO_HOSTED_DELIVERY_ENABLED=true` required).
@@ -1560,6 +1563,11 @@ pub fn shared_runner_allowed_models_from_env() -> Vec<String> {
 /// the same value here, or `GET /v1/provider/default-ai` names another model than the one that answers.
 pub fn agent_model_from_env() -> String {
     env("AGENT_MODEL").unwrap_or_default()
+}
+
+/// Explicit calls by name, API only. The same fail-closed spelling as DM_LISTEN_ENABLED.
+pub fn agent_name_calls_from_env() -> bool {
+    momo_agent::dm_listen::switched_on(env("AGENT_NAME_CALLS_ENABLED").as_deref())
 }
 
 /// `DM_LISTEN_ENABLED` at start-up (ADR-0217 증보 3, #8097), read by the one function the worker reads it by.
@@ -4500,6 +4508,8 @@ impl Config {
         // through the single shared reader (`momo-server` + `momo-agent-worker`). Invalid values
         // refuse server boot.
         let memory_operator_switches = momo_agent::MemoryOperatorSwitches::from_env()?;
+        let messenger_map =
+            momo_workspace_actions::messenger_map_switches::MapSettings::from_env()?;
 
         Ok(Config {
             host: env_or("HOST", "0.0.0.0"),
@@ -4555,6 +4565,7 @@ impl Config {
             turn,
             turn_ttl_clamped_from,
             memory_operator_switches,
+            messenger_map,
             hosted_quick_add_enabled: hosted_quick_add_enabled_from_env(),
             agent_invites_enabled: parse_agent_invites_enabled(
                 env(AGENT_INVITES_ENABLED_ENV).as_deref(),
@@ -7130,6 +7141,48 @@ mod tests {
         for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
             assert!(!memory_topic_read_gate_open(Some(closed)), "{closed}");
         }
+    }
+
+    /// ADR-0230 증보 2026-12-30 (#8097): the guide goes by the switches as the code that owns each of them reads it. One that
+    /// is read otherwise there would tell people of a thing this server does not do.
+    #[test]
+    fn the_messenger_map_reads_every_switch_as_its_owner_does() {
+        use momo_workspace_actions::messenger_map_switches::MapSettings;
+        let open =
+            |name: &str, env: &[(&str, &str)]| MapSettings::on_with(env).opens(&[name.to_owned()]);
+        for value in [
+            "true", " true ", "TRUE", "True", "1", "on", "yes", "false", "0", "off", "", "?",
+        ] {
+            let raw = Some(value);
+            assert_eq!(
+                open("projects", &[(PROJECTS_ENABLED_ENV, value)]),
+                parse_projects_enabled(raw),
+                "projects {value:?}"
+            );
+            assert_eq!(
+                open("scheduler", &[("MOMO_SCHEDULER_ENABLED", value)]),
+                parse_scheduler_enabled(raw),
+                "scheduler {value:?}"
+            );
+            assert_eq!(
+                open("dmListen", &[(momo_agent::dm_listen::SWITCH_ENV, value)]),
+                momo_agent::dm_listen::switched_on(raw),
+                "dmListen {value:?}"
+            );
+            for delivery in ["true", "false", value] {
+                let env = [
+                    (AGENT_INVITES_ENABLED_ENV, value),
+                    ("MOMO_HOSTED_DELIVERY_ENABLED", delivery),
+                ];
+                assert_eq!(
+                    open("agentInvites", &env),
+                    parse_agent_invites_enabled(raw) && hosted_delivery_gate_open(Some(delivery)),
+                    "agentInvites {value:?} {delivery:?}"
+                );
+            }
+        }
+        assert_eq!(open("scheduler", &[]), parse_scheduler_enabled(None));
+        assert_eq!(open("projects", &[]), parse_projects_enabled(None));
     }
 
     #[test]

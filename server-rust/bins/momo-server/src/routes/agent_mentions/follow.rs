@@ -186,7 +186,7 @@ async fn called_by_name_in_tx<'a>(
     )
 }
 
-fn names_of(agent: &MentionCandidate) -> Named {
+pub(super) fn names_of(agent: &MentionCandidate) -> Named {
     Named {
         member_id: agent.member_id,
         is_agent: true,

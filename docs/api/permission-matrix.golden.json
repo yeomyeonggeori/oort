@@ -70,8 +70,8 @@
     "totalRows": 125,
     "roleCount": 7,
     "totalCells": 875,
-    "verifiedRows": 22,
-    "unverifiedRows": 103
+    "verifiedRows": 23,
+    "unverifiedRows": 102
   },
   "rows": [
     {
@@ -1387,9 +1387,12 @@
         "self_agent": "◐",
         "operator": "×"
       },
-      "status": "unverified",
+      "status": "verified",
       "ledger": {
-        "ownerSlot": "지도 도구"
+        "tests": [
+          "server-rust/bins/momo-server/tests/agent_reaction_tool_pg/messenger_map.rs#r58_the_guide_matrix"
+        ],
+        "evidence": "Agent Port의 oort_map_search · oort_map_read 실제 입구에서 자기 실행을 쥔 에이전트 자신 ◐(200, 찾은 것이 답에 있음), 남의 실행과 끝난 실행은 거절, 공간 관리자 · 채널 관리자 · 멤버 · 게스트 · 주인 · 공간 밖 설치 운영자의 세션은 ×(401 · 403 · 409, 찾은 기록 0건)를 검증. 두 범위 가운데 하나가 없거나 스위치가 꺼지면 도구가 없는 것과 같은 것은 같은 파일의 one_scope_short_or_switched_off_there_is_no_such_tool"
       }
     },
     {

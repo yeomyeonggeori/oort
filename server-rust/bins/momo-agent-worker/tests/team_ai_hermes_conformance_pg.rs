@@ -138,7 +138,7 @@ async fn seed_member(
 
 /// A workspace with an owner (admin), a plain member, an unrelated agent, a public channel all four
 /// share — and the team AI **provisioned by the shipped function**.
-async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
+async fn seed(su: &PgPool) -> Tenant {
     let t = Tenant {
         workspace_id: Uuid::new_v4(),
         owner_id: Uuid::new_v4(),
@@ -196,7 +196,7 @@ async fn seed(su: &PgPool, pool: &PgPool) -> Tenant {
         .await
         .expect("channel_seq");
     let (workspace_id, owner_id) = (t.workspace_id, t.owner_id);
-    let agent_id = with_tenant_tx(pool, workspace_id, move |conn| {
+    let agent_id = with_tenant_tx(su, workspace_id, move |conn| {
         Box::pin(async move {
             momo_workspace_actions::team_ai::enable_in_tx(conn, workspace_id, owner_id).await
         })
@@ -636,7 +636,7 @@ async fn fixture() -> (PgPool, PgPool, Tenant, Uuid) {
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su, &pool).await;
+    let t = seed(&su).await;
     seed_link(&su, t.owner_id).await;
     let hermes = seed_hermes(&su, &t, "hermes", "Hermes").await;
     (su, pool, t, hermes)
@@ -1680,8 +1680,8 @@ async fn h10_a_hermes_of_another_workspace_is_not_a_target_under_a_non_bypass_ro
     let su = superuser_pool().await;
     let pool = momo_worker_pool().await;
     reset_instance(&su).await;
-    let a = seed(&su, &pool).await;
-    let b = seed(&su, &pool).await;
+    let a = seed(&su).await;
+    let b = seed(&su).await;
     seed_link(&su, a.owner_id).await;
     let hermes_b = seed_hermes(&su, &b, "hermes", "Hermes").await;
     let setup = Setup::open();

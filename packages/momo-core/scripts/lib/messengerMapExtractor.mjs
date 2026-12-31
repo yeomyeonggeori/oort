@@ -28,6 +28,8 @@ import { registerCoreTsHooks } from "./loadCoreTs.mjs";
 registerCoreTsHooks();
 
 const { buildMessengerMap } = await import("../../src/features/messengerMap/builder.ts");
+const { HELP_TOPICS } = await import("../../src/features/messengerMap/help/helpTopics.ts");
+const { RELEASE_NOTES } = await import("../../src/features/releaseNotes/notes/index.ts");
 const {
   canonicalJsonStringify,
   compareMessengerMaps,
@@ -40,6 +42,16 @@ const {
 } = await import("../../src/features/messengerMap/verify.ts");
 
 export const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+
+/**
+ * How many versions' news the map carries (ADR-0230 증보 2026-12-30). A server shows at most the two newest that are not
+ * newer than itself; the rest is room for a server told it is an older version than the image was built with.
+ */
+export const NEWS_VERSIONS_IN_MAP = 4;
+
+function releaseNoteFile(version) {
+  return `packages/momo-core/src/features/releaseNotes/notes/v${version.replaceAll(".", "_")}.ts`;
+}
 
 export const REGISTRY_FILES = Object.freeze({
   commandsRegistry: "packages/momo-core/src/features/commands/registry.ts",
@@ -63,6 +75,11 @@ export const REGISTRY_FILES = Object.freeze({
   releaseNotesKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/releaseNotes.json",
   settingsKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/settings.json",
   aiHubKoCatalog: "packages/momo-core/src/i18n/catalogs/ko-KR/aiHub.json",
+  helpTopics: "packages/momo-core/src/features/messengerMap/help/helpTopics.ts",
+  // One file per version whose news the map carries.
+  ...Object.fromEntries(
+    RELEASE_NOTES.slice(0, NEWS_VERSIONS_IN_MAP).map((note) => [`releaseNote ${note.version}`, releaseNoteFile(note.version)])
+  ),
 });
 
 export const ALLOWED_REGISTRY_FILE_SET = new Set(Object.values(REGISTRY_FILES));
@@ -2658,6 +2675,89 @@ export function verifySourcesExistInFiles(document, read, permissionMatrix = nul
   };
 }
 
+// ---- Help topics & release news (ADR-0230 증보 2026-12-30, #8097) -------------
+
+const CATALOG_DIR = "packages/momo-core/src/i18n/catalogs";
+
+/** The dictionary file a key lives in: the one whose name is the key's first part. */
+function makeCatalogReader(read) {
+  const parsed = new Map();
+  return (locale, key) => {
+    const rel = `${CATALOG_DIR}/${locale}/${key.split(".")[0]}.json`;
+    if (!parsed.has(rel)) parsed.set(rel, JSON.parse(read(rel)));
+    const text = parsed.get(rel)[key];
+    if (typeof text !== "string" || text.trim() === "") {
+      throw new Error(`${rel} has no text for ${key}`);
+    }
+    return text;
+  };
+}
+
+// The topics and the notes are modules of this tree, so what they name is looked for in this tree too, whatever root the
+// registries are read from. `fileOverrides` still reaches the dictionaries.
+function extractHelpTopics(read) {
+  const word = makeCatalogReader(read);
+  const fill = (id, locale, text) => {
+    if (text === null) return null;
+    const out = text.replaceAll(/\{\{([A-Za-z0-9.]+)\}\}/g, (_, key) => word(locale, key));
+    // A name with a slot in it (`{name}`) is not a name one can read out.
+    if (/[{}<>]/.test(out)) throw new Error(`help topic ${id}: a ${locale} name does not stand by itself`);
+    return out;
+  };
+  const seen = new Set();
+  return HELP_TOPICS.map((topic) => {
+    if (seen.has(topic.id)) throw new Error(`help topic ${topic.id} is there twice`);
+    seen.add(topic.id);
+    if (topic.desktop === null && topic.phone === null) {
+      throw new Error(`help topic ${topic.id} says no place to do it`);
+    }
+    if (topic.evidence.length === 0) throw new Error(`help topic ${topic.id} names no code`);
+    for (const file of topic.evidence) {
+      if (!existsSync(resolve(DEFAULT_REPO_ROOT, file))) {
+        throw new Error(`help topic ${topic.id}: ${file} is not there`);
+      }
+    }
+    const say = (locale, lang) => ({
+      title: fill(topic.id, locale, topic.title[lang]),
+      what: fill(topic.id, locale, topic.what[lang]),
+      desktop: fill(topic.id, locale, topic.desktop?.[lang] ?? null),
+      phone: fill(topic.id, locale, topic.phone?.[lang] ?? null),
+    });
+    return {
+      id: topic.id,
+      ko: say("ko-KR", "ko"),
+      en: say("en-US", "en"),
+      aliases: [...topic.aliases.ko, ...topic.aliases.en],
+      evidence: [...topic.evidence],
+      related: [...topic.related],
+      requires: [...topic.requires],
+      source: { file: REGISTRY_FILES.helpTopics, symbol: `HELP_TOPICS:${topic.id}` },
+    };
+  });
+}
+
+function extractReleaseNews(read) {
+  const word = makeCatalogReader(read);
+  return RELEASE_NOTES.slice(0, NEWS_VERSIONS_IN_MAP).map((note) => ({
+    version: note.version,
+    releasedOn: note.releasedOn,
+    title: `${word("ko-KR", "releaseNotes.page.title")} ${note.version}`,
+    items: note.items.map((item) => {
+      const [title, changed, tryIt] = [item.title, item.changed, item.tryIt].map((key) => word("ko-KR", key));
+      const requires = [...(item.requires ?? [])];
+      // The words say it depends on the server; then the item says on what, or it would be told where it is off.
+      if (requires.length === 0 && /서버에서[^.]*켜/.test(`${changed} ${tryIt}`)) {
+        throw new Error(`release note ${note.version} ${item.id}: the text names a server setting but the item has no requires`);
+      }
+      return { title, changed, tryIt, surfaces: [...item.surfaces], requires };
+    }),
+    source: {
+      file: releaseNoteFile(note.version),
+      symbol: `RELEASE_NOTE_${note.version.replaceAll(".", "_")}`,
+    },
+  }));
+}
+
 // ---- Public extraction & generation entrypoints -----------------------------
 
 export function extractAllRegistries(options = {}) {
@@ -2680,6 +2780,9 @@ export function extractAllRegistries(options = {}) {
   // H1: Do NOT read tools.rs when no ADR-0229 permission matrix is present.
   const agentPortTools = permissionMatrix !== null ? extractAgentPortTools(read) : [];
   const { screens, allSettingsSectionIds } = extractScreens(read, surfaces, aiHub, clientCommands);
+  const readWords = makeReader(DEFAULT_REPO_ROOT, options.fileOverrides);
+  const helpTopics = extractHelpTopics(readWords);
+  const releaseNotes = extractReleaseNews(readWords);
 
   const settingsSectionIdsWithValueRegistry = new Set();
   for (const item of customizeSettings) {
@@ -2704,6 +2807,8 @@ export function extractAllRegistries(options = {}) {
     { file: REGISTRY_FILES.serverSurfaces, symbol: "SURFACES" },
     { file: REGISTRY_FILES.releaseNotesKoCatalog, symbol: "releaseNotes.page.title" },
     { file: REGISTRY_FILES.settingsKoCatalog, symbol: "settings.memory.openRow" },
+    { file: REGISTRY_FILES.helpTopics, symbol: "HELP_TOPICS" },
+    ...releaseNotes.map((note) => note.source),
   ];
   if (permissionMatrix !== null) {
     registries.push(
@@ -2721,6 +2826,8 @@ export function extractAllRegistries(options = {}) {
     agentPortTools,
     permissionMatrix,
     screens,
+    helpTopics,
+    releaseNotes,
     settingsSectionIdsWithValueRegistry: [...settingsSectionIdsWithValueRegistry].sort(),
     allSettingsSectionIds,
   };
