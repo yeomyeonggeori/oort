@@ -328,6 +328,7 @@ pub struct AppState {
     /// ADR-0236 WV-2a (#8123) — the operator's switch for projects (`MOMO_PROJECTS_ENABLED`,
     /// default **off**). Off, every project route answers 404.
     pub projects_enabled: bool,
+    pub project_panes_enabled: bool,
     /// ADR-0238 D4 (#8174) — the operator's switch for how often the app was used and went down
     /// (`MOMO_APP_RUNS`, default **off**). Off, the send and the operator's read are not mounted.
     pub app_runs_enabled: bool,
@@ -368,6 +369,8 @@ pub struct AppState {
     /// (`MOMO_AGENT_INVITES_ENABLED`, default **off**). Read it through [`AppState::agent_invites_open`]:
     /// invites also need `MOMO_HOSTED_DELIVERY_ENABLED`.
     pub agent_invites_enabled: bool,
+    /// ADR-0251에 따라 운영자가 열어 둔 경우에만 허락을 물어요.
+    pub ai_consent: config::AiConsentSettings,
     /// How many invite redeems this process handles at once
     /// (`routes::agent_invites::REDEEM_SLOTS`, 2). A field so a test can hold the permits.
     pub agent_invite_slots: Arc<tokio::sync::Semaphore>,
@@ -641,6 +644,7 @@ impl AppState {
             agent_promotion_enabled: false,
             shared_runner_profiles_enabled: false,
             projects_enabled: false,
+            project_panes_enabled: false,
             app_runs_enabled: false,
             app_run_intake: Arc::default(),
             join_page_enabled: false,
@@ -654,6 +658,7 @@ impl AppState {
             channel_access_layer_enabled: false,
             hosted_quick_add_enabled: false,
             agent_invites_enabled: false,
+            ai_consent: Default::default(),
             agent_invite_slots: Arc::new(tokio::sync::Semaphore::new(
                 routes::agent_invites::REDEEM_SLOTS,
             )),
@@ -1178,6 +1183,11 @@ impl AppState {
         self
     }
 
+    pub fn with_project_panes_enabled(mut self, enabled: bool) -> Self {
+        self.project_panes_enabled = enabled;
+        self
+    }
+
     /// Set the projects switch (`MOMO_PROJECTS_ENABLED`, ADR-0236, #8123). Default: off.
     pub fn with_projects_enabled(mut self, enabled: bool) -> Self {
         self.projects_enabled = enabled;
@@ -1256,6 +1266,11 @@ impl AppState {
     /// Set the agent invite switch (ADR-0162 증보 18, #8079). Default: off.
     pub fn with_agent_invites_enabled(mut self, enabled: bool) -> Self {
         self.agent_invites_enabled = enabled;
+        self
+    }
+
+    pub fn with_ai_consent(mut self, settings: config::AiConsentSettings) -> Self {
+        self.ai_consent = settings;
         self
     }
 
@@ -3615,6 +3630,49 @@ pub fn build_app(state: AppState) -> Router {
             put(routes::dm_speaker::choose)
                 .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         );
+    // ADR-0250. Off means no router entry, including the four signed routes.
+    let protected = if state.projects_enabled && state.project_panes_enabled {
+        use routes::project_panes as panes;
+        protected
+            .route("/v1/workspaces/{ws}/panes", get(panes::list))
+            .route(
+                "/v1/workspaces/{ws}/projects/{project}/panes",
+                get(panes::project_list),
+            )
+            .route(
+                "/v1/workspaces/{ws}/panes/{pane}/stop",
+                post(panes::stop).route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+            )
+            .route(
+                "/v1/workspaces/{ws}/project-groups",
+                post(panes::create_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                    .get(panes::groups),
+            )
+            .route(
+                "/v1/workspaces/{ws}/project-groups/{group}",
+                patch(panes::update_group)
+                    .route_layer(member_write(rate_limit::MemberWrite::WorkItemEdit)),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/panes",
+                post(panes::register),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/panes/{pane}/state",
+                post(panes::report),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/pending-pane-stops",
+                get(panes::pending),
+            )
+            .route(
+                "/v1/workspaces/{ws}/work-hosts/{host}/pane-stops/{nonce}/ack",
+                post(panes::ack),
+            )
+    } else {
+        protected
+    };
     // ADR-0151 증보 11 (#6185) — one conversation's pictures and videos, newest first. A person's app
     // session only (the handler's second layer; no agent, developer, push or work-host table names
     // the path). Mounted only while the operator's switch is on (VD11): off, the path is the same 404
@@ -3671,6 +3729,20 @@ pub fn build_app(state: AppState) -> Router {
             .route(
                 "/v1/workspaces/{ws}/memory/topics/{id}/evidence",
                 get(routes::memory::get_topic_evidence),
+            )
+    } else {
+        protected
+    };
+
+    let protected = if state.ai_consent.enabled {
+        protected
+            .route(
+                "/v1/workspaces/{ws}/members/me/ai-consents",
+                get(routes::ai_consent::get).put(routes::ai_consent::put),
+            )
+            .route(
+                "/v1/workspaces/{ws}/ai-consents/schedule",
+                put(routes::ai_consent::schedule),
             )
     } else {
         protected

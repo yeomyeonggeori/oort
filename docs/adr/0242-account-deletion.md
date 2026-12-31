@@ -1,6 +1,7 @@
 # ADR-0242: 계정 삭제
 
 - Status: **Accepted** (2026-12-26, 이슈 `#8176`). 공개 API · DB 계약 · 보안 경계가 걸린 결정이에요([ADR-0100](0100-decision-governance.md)). 독립 보안 검수가 지적한 곳의 문장을 모두 넣었어요. 코드는 칸마다 보안 검수를 따로 받아요. 검수 뒤에 이 문서가 스스로 더한 규칙은 **[더함]**으로 표시했고, 그 칸의 보안 검수가 맨 먼저 봐요.
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 계정을 지울 때 멤버십에 딸린 AI 전송 허락도 함께 지워요.
 - Date: 2026-12-26 (첫 초안 2026-12-24)
 - 뿌리: `#8173`. 앱 안에서 계정을 지울 수 있어야 앱스토어에 내요. 계정을 지우면 내 글의 본문과 파일을 지우고 「삭제된 메시지」 자리만 남겨요. 자기 서버를 두는 팀도 같은 약속이에요.
 - 관계: 바뀌는 결정은 3절에 모았어요. 그 밖에 [ADR-0117](0117-multi-workspace-creation-membership.md) · [ADR-0219](0219-workspace-guests.md)(게스트) · [ADR-0228](0228-agent-execution-model-access-and-vault.md)(금고) · [ADR-0229](0229-who-can-do-what.md)(새 줄 셋) · [ADR-0241](0241-report-block-and-moderation.md)(신고 · 차단. 함께 쓰는 것은 9절) · [ADR-0243](0243-invite-page-card-and-qr.md) · [ADR-0245](0245-many-asks-at-once.md)

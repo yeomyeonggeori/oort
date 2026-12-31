@@ -408,6 +408,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = momo_db::connect(&config.db).await?;
     check_request_pool(&pool).await?;
+    let ai_consent = momo_server::config::AiConsentSettings::from_env(&pool).await?;
     let state =
         AppState::new(
             pool,
@@ -523,6 +524,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         // ADR-0236 WV-2a (#8123): projects ship off until their screens do; exact `true` opens them.
         .with_projects_enabled(momo_server::config::projects_enabled_from_env())
+        .with_project_panes_enabled(momo_server::config::project_panes_enabled_from_env())
         // ADR-0238 D4 (#8174): how often the app was used and went down ships off; only an exact
         // `MOMO_APP_RUNS=true` mounts the send and the operator's read.
         .with_app_runs_enabled(momo_server::config::app_runs_enabled_from_env())
@@ -605,6 +607,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = state
         .with_hosted_quick_add_enabled(config.hosted_quick_add_enabled)
         .with_agent_invites_enabled(config.agent_invites_enabled)
+        .with_ai_consent(ai_consent)
         .with_hosted_quick_add_preview_key(config.hosted_quick_add_preview_key)
         .with_live_activity_enabled(config.live_activity_enabled)
         .with_apns_ios_bundle_id(config.apns_ios_bundle_id.clone())

@@ -12032,6 +12032,128 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/members/me/ai-consents:
+    get:
+      tags: [membership]
+      operationId: getAiConsents
+      summary: 실제로 보낼 곳과 내 답을 읽어요.
+      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 적용일은 공간의 주인과 관리자만 정해요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: 내 선택과 공간의 적용 단계를 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConsents"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 이 요청을 할 수 없어요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 이 설치에서 허락 API를 열지 않았어요.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [membership]
+      operationId: putAiConsents
+      summary: 보낸 선택을 한꺼번에 바꿔요.
+      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 적용일은 공간의 주인과 관리자만 정해요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiConsentAnswers"
+      responses:
+        "200":
+          description: 내 선택과 공간의 적용 단계를 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConsents"
+        "400":
+          description: 입력한 값이나 항목을 확인해 주세요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 이 요청을 할 수 없어요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 이 설치에서 허락 API를 열지 않았어요.
+        "409":
+          description: ai_consent_not_started이면 기기에만 선택을 둬요. ai_consent_stale이면 받는 곳과 판, 내 답을 다시 읽어 주세요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/workspaces/{workspaceId}/ai-consents/schedule:
+    put:
+      tags: [membership]
+      operationId: scheduleAiConsents
+      summary: 기존 공간의 적용일을 정하거나 앞당겨요.
+      description: ADR-0251에 따라 이 공간의 활성 사람이 온전한 앱 세션으로 요청해요. 적용일은 공간의 주인과 관리자만 정해요.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AiConsentSchedule"
+      responses:
+        "200":
+          description: 내 선택과 공간의 적용 단계를 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiConsents"
+        "400":
+          description: 시간대와 날짜를 확인해 주세요. UTC 기준 내일 0시부터 요청 시점의 90일 뒤까지예요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 이 요청을 할 수 없어요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: 이 설치에서 허락 API를 열지 않았어요.
+        "409":
+          description: 이미 적용했거나 늦추려 하면 ai_consent_stale을 돌려줘요.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/workspaces/{workspaceId}/members/me/main-agent:
     get:
       tags: [membership]
@@ -26180,6 +26302,291 @@ paths:
         '401': {description: Authentication required.}
         '403': {description: Active profile owner full human app session required.}
         '404': {description: Profile not found.}
+  /v1/workspaces/{workspaceId}/panes:
+    get:
+      tags: [project]
+      operationId: listMyPanes
+      summary: List my running tools across all projects, including ungrouped terminals.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: List my running tools across all projects, including ungrouped terminals.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneList'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+  /v1/workspaces/{workspaceId}/projects/{projectId}/panes:
+    get:
+      tags: [project]
+      operationId: listProjectPanes
+      summary: List my running tools in one project where I still hold a seat.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: projectId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: List my running tools in one project where I still hold a seat.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneList'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+  /v1/workspaces/{workspaceId}/project-groups:
+    get:
+      tags: [project]
+      operationId: listProjectGroups
+      summary: List my groups with ordered visible projects.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      responses:
+        '200':
+          description: List my groups with ordered visible projects.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectGroupList'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+    post:
+      tags: [project]
+      operationId: createProjectGroup
+      summary: Create a private group. Retry with the same clientRequestId.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectGroupCreate'}
+      responses:
+        '200':
+          description: Create a private group. Retry with the same clientRequestId.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneResourceId'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: The owner already has 100 groups.}
+        '429': {description: Project creation limit reached.}
+  /v1/workspaces/{workspaceId}/project-groups/{groupId}:
+    patch:
+      tags: [project]
+      operationId: editProjectGroup
+      summary: Edit my group. Supplying projectIds replaces its ordered membership and moves those projects here.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: groupId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectGroupEdit'}
+      responses:
+        '200':
+          description: Edit my group. Supplying projectIds replaces its ordered membership and moves those projects here.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneResourceId'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '429': {description: Project edit limit reached.}
+
+  /v1/workspaces/{workspaceId}/panes/{paneId}/stop:
+    post:
+      tags: [project]
+      operationId: stopMyPane
+      summary: Ask the online host to stop this generation. The receipt does not confirm exit.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        Full person session of the active non-guest owner only. An inaccessible id has the same 404 as an absent id.
+        Sign using serverTimeMs from the list and elapsed monotonic time. Allow up to five seconds of forward skew. The earlier of signed expiry and 30 seconds from acceptance controls expiresInMs, including on retries.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - {name: paneId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneStopRequest'}
+      responses:
+        '200':
+          description: Ask the online host to stop this generation. The receipt does not confirm exit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneStopReceipt'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: Offline host (pane_offline), expired command, mismatched run or 64 additional request ids already used.}
+        '429': {description: Project edit limit reached.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes:
+    post:
+      tags: [project]
+      operationId: registerHostPane
+      summary: Register a new run. The host owner is the pane owner.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneRegistration'}
+      responses:
+        '200':
+          description: Register a new run. The host owner is the pane owner.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneResourceId'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: The owner already has 128 live panes.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/panes/{paneId}/state:
+    post:
+      tags: [project]
+      operationId: reportHostPaneState
+      summary: Report live activity, confirm exit, or withdraw without ending the run.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+        Report running periodically and after reconnect. Only running accepts a non-null activity.
+        Omitted activity clears the indicator. Activity signals carry the latest version once per second.
+        Exit and withdrawal clear display values. Send withdrawn before moving, hiding or sharing the pane.
+        A matching withdrawal can be retried. Use a new pane id to register again.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+        - {name: paneId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneStateReport'}
+      responses:
+        '200':
+          description: Report live activity, confirm exit, or withdraw without ending the run.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneAccepted'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: Mismatched or closed run.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/pending-pane-stops:
+    get:
+      tags: [project]
+      operationId: listPendingPaneStops
+      summary: Poll only live, unexpired commands addressed to the signer.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+      responses:
+        '200':
+          description: Poll only live, unexpired commands addressed to the signer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PendingPaneStops'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+  /v1/workspaces/{workspaceId}/work-hosts/{workHostId}/pane-stops/{nonce}/ack:
+    post:
+      tags: [project]
+      operationId: ackPaneStop
+      summary: Confirm observed exit or a still-running generation once.
+      description: >
+        ADR-0250 D9–D11. Both MOMO_PROJECTS_ENABLED and PROJECT_PANES_ENABLED must be true.
+        The registered member host signs each request with v2 and a fresh request UUID. No query string.
+      security:
+        - workHostAuth: []
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/WorkHostId'
+        - $ref: '#/components/parameters/WorkHostSentAt'
+        - $ref: '#/components/parameters/WorkHostSignature'
+        - $ref: '#/components/parameters/WorkHostRequestId'
+        - {name: nonce, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaneStopAck'}
+      responses:
+        '200':
+          description: Confirm observed exit or a still-running generation once.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaneAccepted'}
+        '400': {description: Invalid request.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {description: Credential cannot perform this operation.}
+        '404': {description: Missing or inaccessible resource or feature disabled.}
+        '409': {description: Offline host (pane_offline), expired command or mismatched run.}
+
   /v1/workspaces/{workspaceId}/projects:
     post:
       tags: [project]
@@ -35424,6 +35831,10 @@ components:
           description: >
             Masked 4-character bearer tail. Absent — never null — when no
             bearer is readable for this hop.
+        keyExpiresAtMs:
+          type: integer
+          format: int64
+          description: Last confirmed key expiration in Unix milliseconds. Omitted for environment keys and unknown dates.
         updatedAtMs:
           type: integer
           format: int64
@@ -36614,6 +37025,83 @@ components:
             videos: {type: integer}
             files: {type: integer}
         createdAtMs: {type: integer, format: int64}
+    AiConsents:
+      type: object
+      additionalProperties: false
+      required: [mode, onAt, recipients]
+      properties:
+        mode: {type: string, enum: ["off", asking, "on"]}
+        onAt: {type: string, format: date-time, nullable: true}
+        answeredCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 묻는 동안 공간의 주인과 관리자만 봐요. 모두 답한 활성 사람 수예요.
+        recipients:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiConsentRecipient"
+        unavailable:
+          type: array
+          description: 주소를 읽지 못한 곳은 허락하거나 답한 수에 넣지 않아요. 없으면 생략해요.
+          items:
+            type: object
+            additionalProperties: false
+            required: [slot, label]
+            properties:
+              slot: {type: integer, minimum: 0, nullable: true, description: 기본 키는 0이고 예비 키는 1부터예요. 번호가 없으면 null이에요.}
+              label: {type: string, enum: ["주소를 알 수 없음"]}
+        disconnected:
+          type: array
+          description: 연결을 뺀 뒤에도 끌 수 있는 내 선택이에요. 없으면 생략해요.
+          items:
+            $ref: "#/components/schemas/AiConsentRecipient"
+    AiConsentRecipient:
+      type: object
+      additionalProperties: false
+      required: [key, label, companyUnknown, agents, noticeVersion, allowed, decidedAt]
+      properties:
+        key: {type: string, maxLength: 323}
+        label: {type: string}
+        companyUnknown: {type: boolean, description: 참이면 받는 회사를 확인하지 못했다고 알려요.}
+        agents:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [memberId, name]
+            properties:
+              memberId: {type: string, format: uuid}
+              name: {type: string}
+        noticeVersion: {type: integer, minimum: 1, nullable: true, description: 우리 서버는 판과 답이 없어요.}
+        allowed: {type: boolean, nullable: true, description: 아직 이 판에 답하지 않았으면 null이에요.}
+        decidedAt: {type: string, format: date-time, nullable: true}
+    AiConsentAnswers:
+      type: object
+      additionalProperties: false
+      required: [surface, locale, choices]
+      properties:
+        surface: {type: string, enum: [inbox, composer, settings]}
+        locale: {type: string, minLength: 1, maxLength: 35}
+        choices:
+          type: array
+          minItems: 1
+          description: 한 키에 한 번만 답해요. 끊긴 연결에는 false만 보내요.
+          items:
+            type: object
+            additionalProperties: false
+            required: [key, noticeVersion, allowed, expectedAt]
+            properties:
+              key: {type: string, minLength: 1, maxLength: 323}
+              noticeVersion: {type: integer, minimum: 1}
+              allowed: {type: boolean}
+              expectedAt: {type: string, format: date-time, nullable: true, description: 읽은 decidedAt을 null도 그대로 보내요.}
+    AiConsentSchedule:
+      type: object
+      additionalProperties: false
+      required: [onAt]
+      properties:
+        onAt: {type: string, format: date-time, description: UTC 기준 내일 0시부터 요청 시점의 90일 뒤까지예요. 같은 시각의 재시도와 적용 전 앞당기기만 가능해요.}
     MainAgent:
       type: object
       additionalProperties: false
@@ -42356,6 +42844,12 @@ components:
             ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
             server takes POST /v1/app-runs. An app shows its notice and sends only when this is
             true. Absent on older servers, and absent means the same as false.
+        groupDmEnabled:
+          type: boolean
+          description: >
+            ADR-0221 (#5394). true only while the operator's MOMO_GROUP_DM_ENABLED is true: people can
+            start a conversation with several people and name it. An app opens those screens only when
+            this is true. Absent on older servers, and absent means the same as false.
         operatorContactUrl:
           type: string
           description: >
@@ -48312,6 +48806,176 @@ components:
           type: array
           items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}
 
+    PaneResourceId:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+
+    PaneAccepted:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok: {type: boolean, enum: [true]}
+
+    ProjectGroupCreate:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId, name]
+      properties:
+        clientRequestId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
+
+    ProjectGroupEdit:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId]
+      properties:
+        clientRequestId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
+
+    ProjectGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name, position, collapsed, projectIds]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, items: {type: string, format: uuid}}
+
+    ProjectGroupList:
+      type: object
+      additionalProperties: false
+      required: [groups]
+      properties:
+        groups: {type: array, items: {$ref: '#/components/schemas/ProjectGroup'}}
+
+    PaneRegistration:
+      type: object
+      additionalProperties: false
+      required: [paneId, generation, tool, label, hostAlias]
+      properties:
+        paneId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        generation: {type: string, format: uuid}
+        tool: {type: string, enum: [claude_code, codex, shell]}
+        label: {type: string, minLength: 1, maxLength: 80}
+        hostAlias: {type: string, minLength: 1, maxLength: 40}
+
+    ProjectPane:
+      type: object
+      additionalProperties: false
+      required: [id, hostId, projectId, generation, tool, label, hostAlias, version, state, activity, startedAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        hostId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        generation: {type: string, format: uuid}
+        tool: {type: string, enum: [claude_code, codex, shell]}
+        label: {type: string, minLength: 1, maxLength: 80}
+        hostAlias: {type: string, minLength: 1, maxLength: 40}
+        version: {type: integer, format: int64}
+        state: {type: string, enum: [running, stopping, checking]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
+        startedAtMs: {type: integer, format: int64}
+
+    PaneList:
+      type: object
+      additionalProperties: false
+      required: [panes, serverTimeMs]
+      properties:
+        serverTimeMs: {type: integer, format: int64, description: Server clock sample for signing a stop.}
+        panes: {type: array, items: {$ref: '#/components/schemas/ProjectPane'}}
+
+    PaneActivity:
+      type: string
+      nullable: true
+      enum: [working, needs_input, done, failed, null]
+      description: Current tool activity only. A completed turn does not end a terminal.
+
+    PaneStateReport:
+      type: object
+      additionalProperties: false
+      required: [generation, state]
+      properties:
+        generation: {type: string, format: uuid}
+        state: {type: string, enum: [running, ended, withdrawn]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
+
+    PaneStopAck:
+      type: object
+      additionalProperties: false
+      required: [paneId, generation, outcome]
+      properties:
+        paneId: {type: string, format: uuid}
+        generation: {type: string, format: uuid}
+        outcome: {type: string, enum: [running, ended]}
+
+    PaneStopReceipt:
+      type: object
+      additionalProperties: false
+      required: [nonce, expiresAtMs, expiresInMs]
+      properties:
+        nonce: {type: string, format: uuid}
+        expiresAtMs: {type: integer, format: int64}
+        expiresInMs: {type: integer, format: int64, minimum: 0, maximum: 30000}
+
+    PaneStopProof:
+      type: object
+      additionalProperties: false
+      required: [deviceKeyId, nonce, issuedAtMs, expiresAtMs, signature]
+      properties:
+        deviceKeyId: {type: string, format: uuid}
+        nonce: {type: string, format: uuid}
+        issuedAtMs: {type: integer, format: int64}
+        expiresAtMs: {type: integer, format: int64}
+        signature: {type: string, format: byte, description: P-256 signature of the 17-line momo.human.pane.v1 statement.}
+
+    PaneStopRequest:
+      type: object
+      additionalProperties: false
+      required: [generation, clientRequestId]
+      properties:
+        generation: {type: string, format: uuid}
+        clientRequestId: {type: string, format: uuid}
+        humanSignature: {$ref: '#/components/schemas/PaneStopProof'}
+
+    PendingPaneStop:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, projectId, ownerId, hostId, paneId, nonce, expiresAtMs, expiresInMs, generation, clientRequestId]
+      properties:
+        workspaceId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        ownerId: {type: string, format: uuid}
+        hostId: {type: string, format: uuid}
+        paneId: {type: string, format: uuid}
+        nonce: {type: string, format: uuid}
+        expiresAtMs: {type: integer, format: int64, description: Signed expiry when a human signature is present.}
+        expiresInMs: {type: integer, format: int64, minimum: 1, maximum: 30000, description: Server time remaining before the effective deadline.}
+        generation: {type: string, format: uuid}
+        clientRequestId: {type: string, format: uuid}
+        humanSignature: {$ref: '#/components/schemas/PaneStopProof'}
+        instanceId: {type: string}
+        devicePublicKey: {type: string, format: byte}
+
+    PendingPaneStops:
+      type: object
+      additionalProperties: false
+      required: [stops]
+      properties:
+        stops: {type: array, items: {$ref: '#/components/schemas/PendingPaneStop'}}
+
     CreateProjectRequest:
       type: object
       additionalProperties: false
@@ -48320,6 +48984,7 @@ components:
         name: {type: string, minLength: 1, maxLength: 100}
         goal: {type: string, minLength: 1, maxLength: 200, nullable: true}
         template: {type: string, enum: [development, writing]}
+        personal: {type: boolean, default: false, description: Requires PROJECT_PANES_ENABLED. Only the creator can join.}
 
     UpdateProjectRequest:
       type: object
@@ -48432,6 +49097,7 @@ components:
         maxActiveSteps: {type: integer, minimum: 1, maximum: 10}
         paused: {type: boolean}
         myRole: {type: string, enum: [lead, member]}
+        personalOwnerId: {type: string, format: uuid, description: Present only for personal projects.}
         createdByMemberId: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
         archivedAtMs: {type: integer, format: int64, nullable: true}

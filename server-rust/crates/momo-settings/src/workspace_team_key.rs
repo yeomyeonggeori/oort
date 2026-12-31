@@ -220,7 +220,7 @@ pub fn validate_workspace_team_destination(
         return Err(WorkspaceTeamKeyInvalid::InvalidDestination);
     }
     // Always validate with allow_local_loopback = false and zero local_hosts.
-    let normalized = validated_base_url(trimmed, "production", false)
+    let normalized = validated_base_url(raw_url, "production", false)
         .map_err(|_: BaseUrlInvalid| WorkspaceTeamKeyInvalid::InvalidDestination)?;
     if !normalized.starts_with("https://") {
         return Err(WorkspaceTeamKeyInvalid::InvalidDestination);

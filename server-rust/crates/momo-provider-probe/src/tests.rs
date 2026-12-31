@@ -1036,3 +1036,58 @@ fn openrouter_key_timing_is_optional_and_independent() {
         Some((Some(1), None))
     );
 }
+
+#[tokio::test]
+async fn expiry_reads_only_key_once_and_never_repeats_provider_text() {
+    assert_eq!(EXPIRY_BASE_URL, "https://openrouter.ai/api/v1");
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = requests.clone();
+    let app = Router::new().fallback(move |req: axum::extract::Request| {
+        let key = bearer(req.headers());
+        seen.lock()
+            .unwrap()
+            .push((req.method().to_string(), req.uri().to_string()));
+        async move {
+            let data = match key.as_str() {
+                GOOD => serde_json::json!({"expires_at":"2000-01-01T00:00:00.123Z","label":key}),
+                "absent" => serde_json::json!({}),
+                "malformed" => serde_json::json!({"expires_at":"2026-02-30T00:00:00Z"}),
+                "limited" => {
+                    return (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [("retry-after", "90000")],
+                        key,
+                    )
+                        .into_response()
+                }
+                _ => return echo_refusal(&key),
+            };
+            axum::Json(serde_json::json!({"data":data})).into_response()
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://openrouter.ai:{}/api/v1",
+        listener.local_addr().unwrap().port()
+    );
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let probe = opted_in(&["openrouter.ai"]);
+    for (key, status, expiry) in [
+        (GOOD, 200, Some(946684800123)),
+        (BAD, 401, None),
+        ("absent", 200, None),
+        ("malformed", 200, None),
+        ("limited", 429, None),
+    ] {
+        let report = probe.expiry_at(&url, key.to_owned()).await;
+        assert_eq!(report.http_status, Some(status));
+        assert_eq!(report.retry_after_seconds, (status == 429).then_some(90000));
+        assert_eq!(report.credit.as_ref().and_then(|c| c.expires_at_ms), expiry);
+        assert_no_key(&report);
+        assert_eq!(
+            std::mem::take(&mut *requests.lock().unwrap()),
+            [("GET".to_string(), "/api/v1/key".to_string())]
+        );
+    }
+    server.abort();
+}

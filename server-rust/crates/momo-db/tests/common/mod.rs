@@ -23,6 +23,10 @@ use momo_db::PgPool;
 /// adding one forces a decision in review. Baseline 2026-10-24: 12.
 pub const NON_TENANT_TABLES: &[(&str, &str)] = &[
     (
+        "public.ai_consent_installation",
+        "ADR-0251 6절에 따라 설치에서 처음 켠 시각만 남겨요. 로그인 역할은 함수로만 확인해요.",
+    ),
+    (
         "public.app_run_batch",
         "batch ids already counted and the UTC day they came (ADR-0238 D6, #8174), no sender, device or workspace; RLS is off and no role that logs in holds a privilege, momo_app only calls three definer functions (app-runs-lockdown)",
     ),
@@ -216,6 +220,12 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
 /// one is a tenant-boundary decision. Baseline 2026-10-24; the ten `mem_*` ones are
 /// `momo_app`-only since migration 147 (#4381).
 pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
+    // ADR-0251 3·4·6절에서 설치 시작과 단계, 설치 키의 출처, 허락 여부와 모두 답한 사람 수를 확인해요.
+    "public.ai_consent_start(boolean)",
+    "public.ai_consent_phase(uuid)",
+    "momo_vault_private.ai_consent_origins()",
+    "public.ai_consent_allows(uuid, uuid, text, integer)",
+    "public.ai_consent_answered(uuid, text[], integer[])",
     // #8174 (ADR-0238 D6): installation-wide app run counts: add a batch, purge the old, sum one finished week.
     "momo_app_runs_private.add_app_runs(uuid, jsonb, integer, integer)",
     "momo_app_runs_private.purge_app_runs()",

@@ -61,6 +61,8 @@ mod agent_team_memory_grant_pg;
 mod agent_team_memory_notifications_pg;
 #[path = "tests/agent_usage_conformance_pg.rs"]
 mod agent_usage_conformance_pg;
+#[path = "tests/ai_consent_pg.rs"]
+mod ai_consent_pg;
 #[path = "tests/app_runs_pg.rs"]
 mod app_runs_pg;
 #[path = "tests/app_runtimes_conformance_pg.rs"]

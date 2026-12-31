@@ -1,6 +1,7 @@
 # ADR-0232: 받아쓰기와 음성 명령 — 소리는 어디로 가고, 글은 누가 보내나
 
 - Status: **Accepted** (2026-12-03, owner 승인)
+- [ADR-0251](0251-consent-before-sending-to-ai-companies.md) (Accepted, #8177) · 받아쓴 글로 부탁할 때 글 전송 허락을 봐요. 외부 음성 처리는 따로 물어요.
 - Date: 2026-12-03
 - 증보 1(2026-12-28, **Accepted** — 통합자가 정함): 폰의 첫 자리는 「시키기」 칸의 마이크이고, 되는지는 그 자리에서 기기에 물어보고 열어요. 파일 끝에 있어요. 본문은 고치지 않았어요.
 - Issue: [#6222](https://github.com/yeomyeonggeori/oort/issues/6222). 구현 칸은 음1~음9예요.

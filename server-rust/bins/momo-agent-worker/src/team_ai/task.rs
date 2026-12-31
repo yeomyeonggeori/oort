@@ -642,6 +642,11 @@ impl AgentWorker {
                 messages[0].content = team_ai::with_guide(prompt.clone(), false);
                 momo_tools.extend(map_tools::definitions(&self.config.messenger_map));
             }
+            team_ai::add_web_address(
+                &mut messages[0].content,
+                gathered.persona,
+                self.config.self_media_origin.as_deref(),
+            );
             momo_tools.retain(|tool| roles.tool_allowed(tool.name));
             // #4970 × #4967: a step reads no attachments. The bytes path (`team_ai_files`) runs in the
             // first turn only, the step's prompt has no files sentence and its user turn lists no

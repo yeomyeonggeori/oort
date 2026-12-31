@@ -289,6 +289,9 @@ services:
       # keeps this off for stacks that never open hosted delivery (#1781 class:
       # do not make an unused flag required).
       MOMO_HOSTED_DELIVERY_ENABLED: ${MOMO_HOSTED_DELIVERY_ENABLED:-}
+      # ADR-0251에 따라 앱 서버가 처음 켠 시각을 DB에 남겨요. 워커는 DB에서 확인해요.
+      MOMO_AI_CONSENT_ENABLED: ${MOMO_AI_CONSENT_ENABLED:-}
+      MOMO_AI_CONSENT_LOCAL_ORIGINS: ${MOMO_AI_CONSENT_LOCAL_ORIGINS:-}
       # ADR-0162 증보 18 (#8079): pre-approved agent invites. Exact lowercase `true` only, and hosted
       # delivery above must be on too; unset = off.
       MOMO_AGENT_INVITES_ENABLED: ${MOMO_AGENT_INVITES_ENABLED:-}
@@ -367,6 +370,7 @@ services:
       # screens ship; only exact lowercase `true` opens the routes, otherwise every one answers 404. `:-`
       # keeps existing stacks off without a new required key. Read at start-up.
       MOMO_PROJECTS_ENABLED: ${MOMO_PROJECTS_ENABLED:-}
+      PROJECT_PANES_ENABLED: ${PROJECT_PANES_ENABLED:-false}
       # #4253 (ADR-0243 D15): the page an invite link opens (`GET /join`) and the card a messenger draws
       # from it. OFF by default; only exact lowercase `true` turns it on. Off, /join is a 404 and the edge
       # shows the web app, which reads the same link. Turn it on once `scripts/oort doctor` says the edge

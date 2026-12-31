@@ -4945,6 +4945,10 @@ pub struct WorkspaceDto {
     /// (`MOMO_APP_RUNS`). An app tells the person and sends only when it is `true`; a server
     /// that leaves the key out does not take them.
     pub app_runs_enabled: bool,
+    /// ADR-0221 (#5394) — a person can start a conversation with several people here and name it
+    /// (`MOMO_GROUP_DM_ENABLED`). An app opens the screens for it only when it is `true`; a server
+    /// that leaves the key out does not have them. Never guessed from a 404.
+    pub group_dm_enabled: bool,
     /// ADR-0241 D2 (#8175): where people reach whoever runs this server (`MOMO_OPERATOR_CONTACT_URL`, an `https` or
     /// `mailto` link), for the settings and for what nobody in the workspace can settle. Omitted when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5681,6 +5685,9 @@ pub struct ProviderLinkResponse {
     /// and absent for any secret shorter than 8 characters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bearer_last4: Option<String>,
+    /// Last confirmed expiry, omitted for unknown dates and environment keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_expires_at_ms: Option<i64>,
     pub availability: String,
     pub key_configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5817,6 +5824,9 @@ pub struct ProviderChainEntryDto {
     pub bearer_unavailable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bearer_last4: Option<String>,
+    /// Last confirmed expiry, omitted for unknown dates and environment keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_expires_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]

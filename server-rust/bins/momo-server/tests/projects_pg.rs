@@ -1971,7 +1971,7 @@ mod session_gate {
     use axum::{Extension, Router};
     use momo_auth::{Principal, PrincipalKind};
     use momo_server::auth::FullPersonSession;
-    use momo_server::routes::projects;
+    use momo_server::routes::{project_panes as panes, projects};
 
     async fn mounted(kind: PrincipalKind, marker: bool, ws: Uuid) -> String {
         let pool = PgPoolOptions::new()
@@ -2017,6 +2017,14 @@ mod session_gate {
                 "/{ws}/projects/{project}/milestones/{milestone}",
                 patch(projects::update_milestone),
             )
+            .route("/{ws}/panes", get(panes::list))
+            .route("/{ws}/projects/{project}/panes", get(panes::project_list))
+            .route("/{ws}/panes/{pane}/stop", post(panes::stop))
+            .route(
+                "/{ws}/project-groups",
+                get(panes::groups).post(panes::create_group),
+            )
+            .route("/{ws}/project-groups/{group}", patch(panes::update_group))
             .layer(Extension(Principal {
                 kind,
                 member_id: Uuid::from_u128(3),
@@ -2027,7 +2035,11 @@ mod session_gate {
         if marker {
             app = app.layer(Extension(FullPersonSession));
         }
-        let app = app.with_state(state(pool).with_projects_enabled(true));
+        let app = app.with_state(
+            state(pool)
+                .with_projects_enabled(true)
+                .with_project_panes_enabled(true),
+        );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind an ephemeral port");
@@ -2035,7 +2047,7 @@ mod session_gate {
         tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
-        format!("http://{address}/{ws}/projects")
+        format!("http://{address}/{ws}")
     }
 
     #[tokio::test]
@@ -2048,7 +2060,8 @@ mod session_gate {
             (PrincipalKind::WorkHost, true, 403),
             (PrincipalKind::Human, true, 500),
         ] {
-            let base = mounted(kind, marker, ws).await;
+            let workspace = mounted(kind, marker, ws).await;
+            let base = format!("{workspace}/projects");
             for (method, path, body) in [
                 (
                     Method::POST,
@@ -2096,8 +2109,34 @@ mod session_gate {
                     format!("/{id}/milestones/{id}"),
                     json!({"name": "x"}),
                 ),
-            ] {
-                let mut request = http.request(method.clone(), format!("{base}{path}"));
+            ]
+            .into_iter()
+            .map(|(method, path, body)| (method, format!("{base}{path}"), body))
+            .chain([
+                (Method::GET, format!("{workspace}/panes"), Value::Null),
+                (Method::GET, format!("{base}/{id}/panes"), Value::Null),
+                (
+                    Method::POST,
+                    format!("{workspace}/panes/{id}/stop"),
+                    json!({"clientRequestId":id,"generation":id}),
+                ),
+                (
+                    Method::GET,
+                    format!("{workspace}/project-groups"),
+                    Value::Null,
+                ),
+                (
+                    Method::POST,
+                    format!("{workspace}/project-groups"),
+                    json!({"clientRequestId":id,"name":"x"}),
+                ),
+                (
+                    Method::PATCH,
+                    format!("{workspace}/project-groups/{id}"),
+                    json!({"clientRequestId":id,"collapsed":true}),
+                ),
+            ]) {
+                let mut request = http.request(method.clone(), &path);
                 if !body.is_null() {
                     request = request.json(&body);
                 }
@@ -2424,3 +2463,5 @@ async fn database_allows_only_one_live_news_channel_per_project() {
     s.link(&p, Some(b)).await;
     assert_eq!(s.live_links(&p).await[0].0, b);
 }
+#[path = "projects/panes.rs"]
+mod project_panes;

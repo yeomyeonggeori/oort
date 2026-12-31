@@ -999,6 +999,12 @@
             ADR-0238 증보 1 (#8174). true only while the operator's MOMO_APP_RUNS is true: this
             server takes POST /v1/app-runs. An app shows its notice and sends only when this is
             true. Absent on older servers, and absent means the same as false.
+        groupDmEnabled:
+          type: boolean
+          description: >
+            ADR-0221 (#5394). true only while the operator's MOMO_GROUP_DM_ENABLED is true: people can
+            start a conversation with several people and name it. An app opens those screens only when
+            this is true. Absent on older servers, and absent means the same as false.
         operatorContactUrl:
           type: string
           description: >
@@ -6955,6 +6961,176 @@
           type: array
           items: {$ref: '#/components/schemas/WorkspaceTeamKeyDto'}
 
+    PaneResourceId:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+
+    PaneAccepted:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok: {type: boolean, enum: [true]}
+
+    ProjectGroupCreate:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId, name]
+      properties:
+        clientRequestId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
+
+    ProjectGroupEdit:
+      type: object
+      additionalProperties: false
+      required: [clientRequestId]
+      properties:
+        clientRequestId: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
+
+    ProjectGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name, position, collapsed, projectIds]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        position: {type: integer, minimum: 0, format: int32}
+        collapsed: {type: boolean}
+        projectIds: {type: array, items: {type: string, format: uuid}}
+
+    ProjectGroupList:
+      type: object
+      additionalProperties: false
+      required: [groups]
+      properties:
+        groups: {type: array, items: {$ref: '#/components/schemas/ProjectGroup'}}
+
+    PaneRegistration:
+      type: object
+      additionalProperties: false
+      required: [paneId, generation, tool, label, hostAlias]
+      properties:
+        paneId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        generation: {type: string, format: uuid}
+        tool: {type: string, enum: [claude_code, codex, shell]}
+        label: {type: string, minLength: 1, maxLength: 80}
+        hostAlias: {type: string, minLength: 1, maxLength: 40}
+
+    ProjectPane:
+      type: object
+      additionalProperties: false
+      required: [id, hostId, projectId, generation, tool, label, hostAlias, version, state, activity, startedAtMs]
+      properties:
+        id: {type: string, format: uuid}
+        hostId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        generation: {type: string, format: uuid}
+        tool: {type: string, enum: [claude_code, codex, shell]}
+        label: {type: string, minLength: 1, maxLength: 80}
+        hostAlias: {type: string, minLength: 1, maxLength: 40}
+        version: {type: integer, format: int64}
+        state: {type: string, enum: [running, stopping, checking]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
+        startedAtMs: {type: integer, format: int64}
+
+    PaneList:
+      type: object
+      additionalProperties: false
+      required: [panes, serverTimeMs]
+      properties:
+        serverTimeMs: {type: integer, format: int64, description: Server clock sample for signing a stop.}
+        panes: {type: array, items: {$ref: '#/components/schemas/ProjectPane'}}
+
+    PaneActivity:
+      type: string
+      nullable: true
+      enum: [working, needs_input, done, failed, null]
+      description: Current tool activity only. A completed turn does not end a terminal.
+
+    PaneStateReport:
+      type: object
+      additionalProperties: false
+      required: [generation, state]
+      properties:
+        generation: {type: string, format: uuid}
+        state: {type: string, enum: [running, ended, withdrawn]}
+        activity: {$ref: '#/components/schemas/PaneActivity'}
+
+    PaneStopAck:
+      type: object
+      additionalProperties: false
+      required: [paneId, generation, outcome]
+      properties:
+        paneId: {type: string, format: uuid}
+        generation: {type: string, format: uuid}
+        outcome: {type: string, enum: [running, ended]}
+
+    PaneStopReceipt:
+      type: object
+      additionalProperties: false
+      required: [nonce, expiresAtMs, expiresInMs]
+      properties:
+        nonce: {type: string, format: uuid}
+        expiresAtMs: {type: integer, format: int64}
+        expiresInMs: {type: integer, format: int64, minimum: 0, maximum: 30000}
+
+    PaneStopProof:
+      type: object
+      additionalProperties: false
+      required: [deviceKeyId, nonce, issuedAtMs, expiresAtMs, signature]
+      properties:
+        deviceKeyId: {type: string, format: uuid}
+        nonce: {type: string, format: uuid}
+        issuedAtMs: {type: integer, format: int64}
+        expiresAtMs: {type: integer, format: int64}
+        signature: {type: string, format: byte, description: P-256 signature of the 17-line momo.human.pane.v1 statement.}
+
+    PaneStopRequest:
+      type: object
+      additionalProperties: false
+      required: [generation, clientRequestId]
+      properties:
+        generation: {type: string, format: uuid}
+        clientRequestId: {type: string, format: uuid}
+        humanSignature: {$ref: '#/components/schemas/PaneStopProof'}
+
+    PendingPaneStop:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, projectId, ownerId, hostId, paneId, nonce, expiresAtMs, expiresInMs, generation, clientRequestId]
+      properties:
+        workspaceId: {type: string, format: uuid}
+        projectId: {type: string, format: uuid, nullable: true}
+        ownerId: {type: string, format: uuid}
+        hostId: {type: string, format: uuid}
+        paneId: {type: string, format: uuid}
+        nonce: {type: string, format: uuid}
+        expiresAtMs: {type: integer, format: int64, description: Signed expiry when a human signature is present.}
+        expiresInMs: {type: integer, format: int64, minimum: 1, maximum: 30000, description: Server time remaining before the effective deadline.}
+        generation: {type: string, format: uuid}
+        clientRequestId: {type: string, format: uuid}
+        humanSignature: {$ref: '#/components/schemas/PaneStopProof'}
+        instanceId: {type: string}
+        devicePublicKey: {type: string, format: byte}
+
+    PendingPaneStops:
+      type: object
+      additionalProperties: false
+      required: [stops]
+      properties:
+        stops: {type: array, items: {$ref: '#/components/schemas/PendingPaneStop'}}
+
     CreateProjectRequest:
       type: object
       additionalProperties: false
@@ -6963,6 +7139,7 @@
         name: {type: string, minLength: 1, maxLength: 100}
         goal: {type: string, minLength: 1, maxLength: 200, nullable: true}
         template: {type: string, enum: [development, writing]}
+        personal: {type: boolean, default: false, description: Requires PROJECT_PANES_ENABLED. Only the creator can join.}
 
     UpdateProjectRequest:
       type: object
@@ -7075,6 +7252,7 @@
         maxActiveSteps: {type: integer, minimum: 1, maximum: 10}
         paused: {type: boolean}
         myRole: {type: string, enum: [lead, member]}
+        personalOwnerId: {type: string, format: uuid, description: Present only for personal projects.}
         createdByMemberId: {type: string, format: uuid}
         createdAtMs: {type: integer, format: int64}
         archivedAtMs: {type: integer, format: int64, nullable: true}

@@ -3411,6 +3411,7 @@ BEGIN
       FROM pg_attribute
      WHERE attrelid = rel AND attnum > 0 AND NOT attisdropped
        AND attname IN (
+         'key_expires_at', 'key_expiry_checked_at',
          'vault_status_format', 'id', 'credential_id', 'position', 'enabled', 'base_url',
          'mode', 'provider_format', 'updated_by', 'updated_at', 'created_at',
          'bearer_kind', 'bearer_last4', 'bearer_unsafe', 'envelope_format',
@@ -5221,5 +5222,109 @@ BEGIN
   END LOOP;
 END $$;
 -- END agent-memory-eligibility-lockdown
+
+-- BEGIN ai-consent-lockdown (#8177, ADR-0251 3절). 역할을 다시 만들어도 본인과 판정 함수만 읽어요.
+DO $$
+DECLARE
+  boot text := 'public.ai_consent_start(boolean)';
+  phase text := 'public.ai_consent_phase(uuid)';
+  judge text := 'public.ai_consent_allows(uuid,uuid,text,integer)';
+  tally text := 'public.ai_consent_answered(uuid,text[],integer[])';
+  origins text := 'momo_vault_private.ai_consent_origins()';
+  active_person text := 'public.ai_consent_active()';
+  f text;
+  r text;
+  may boolean;
+BEGIN
+  IF to_regclass('public.ai_consent') IS NULL THEN
+    RETURN;
+  END IF;
+  REVOKE ALL ON TABLE public.ai_consent, public.ai_consent_installation FROM PUBLIC;
+  REVOKE ALL ON TABLE public.ai_consent_installation FROM momo_consent_definer;
+  GRANT SELECT, UPDATE (started_at) ON public.ai_consent_installation TO momo_consent_definer;
+  REVOKE ALL ON FUNCTION public.ai_consent_active() FROM PUBLIC;
+  GRANT EXECUTE ON FUNCTION public.ai_consent_active() TO momo_consent_definer;
+  REVOKE ALL ON FUNCTION momo_vault_private.ai_consent_origins() FROM PUBLIC;
+  FOREACH f IN ARRAY ARRAY[boot, phase, judge, tally] LOOP
+    IF NOT EXISTS (SELECT FROM pg_proc p JOIN pg_roles o ON p.proowner = o.oid
+                    WHERE p.oid = to_regprocedure(f) AND p.prosecdef AND o.rolname = 'momo_consent_definer'
+                      AND NOT (o.rolsuper OR o.rolbypassrls OR o.rolcanlogin)) THEN
+      RAISE EXCEPTION '% 함수의 주인과 권한을 확인해 주세요', f;
+    END IF;
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+  END LOOP;
+  REVOKE ALL ON TABLE public.ai_consent FROM momo_consent_definer;
+  GRANT SELECT (workspace_id, member_id, recipient_key, allowed, notice_version)
+    ON public.ai_consent TO momo_consent_definer;
+  FOR r IN SELECT rolname FROM pg_roles WHERE starts_with(rolname, 'momo_') OR rolname = 'mem_definer' LOOP
+    CONTINUE WHEN r = 'momo_consent_definer';
+    IF pg_has_role(r, 'momo_consent_definer', 'MEMBER') THEN
+      RAISE EXCEPTION '% 역할은 판정 함수의 주인이 될 수 없어요', r;
+    END IF;
+    -- 표 권한을 모두 거두면 그 표의 열 권한도 함께 거둬요.
+    EXECUTE format('REVOKE ALL ON TABLE public.ai_consent, public.ai_consent_installation FROM %I', r);
+    IF has_any_column_privilege(r, 'public.ai_consent_installation', 'SELECT, INSERT, UPDATE, REFERENCES')
+       OR has_table_privilege(r, 'public.ai_consent_installation', 'DELETE, TRUNCATE, TRIGGER') THEN
+      RAISE EXCEPTION '% 역할은 설치 시각 표를 직접 쓸 수 없어요', r;
+    END IF;
+    IF r = 'momo_app' THEN
+      GRANT SELECT, INSERT, UPDATE (allowed, notice_version, locale, surface, decided_at)
+        ON public.ai_consent TO momo_app;
+    END IF;
+    IF has_table_privilege(r, 'public.ai_consent', 'UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+       OR has_any_column_privilege(r, 'public.ai_consent', 'REFERENCES')
+       OR has_column_privilege(r, 'public.ai_consent', 'member_id', 'UPDATE')
+       OR has_any_column_privilege(r, 'public.ai_consent', 'SELECT, INSERT, UPDATE') IS DISTINCT FROM (r = 'momo_app') THEN
+      RAISE EXCEPTION '% 역할의 허락 표 권한을 확인해 주세요', r;
+    END IF;
+    FOREACH f IN ARRAY ARRAY[boot, phase, judge, tally, origins, active_person] LOOP
+      CONTINUE WHEN f = origins AND r = 'momo_vault_ref_definer';
+      may := r = 'momo_app' OR (f = active_person AND r = 'momo_vault_ref_definer')
+          OR (f IN (judge, phase) AND r IN ('momo_worker', 'momo_helper_read', 'mem_definer'));
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF may THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM may THEN
+        RAISE EXCEPTION '% 역할의 % 실행 권한을 확인해 주세요', r, f;
+      END IF;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END ai-consent-lockdown
+-- BEGIN project-pane-lockdown (#8091, ADR-0250 D10). Only the API may use these tables.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['pane_stop', 'project_group', 'project_group_entry', 'project_pane'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+      'momo_memory', 'momo_cometto_worker', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END project-pane-lockdown
 
 COMMIT;

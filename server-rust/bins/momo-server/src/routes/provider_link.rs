@@ -64,6 +64,7 @@ use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_db::with_provider_link_admin_tx;
 use momo_provider_probe::{ModelVaultSealClient, ProviderProbe, SealClientError};
+use momo_settings::key_expiry::{read_expiries, TeamKey};
 use momo_settings::{
     known_envelope_format, masked_tail, read_chain_masks, read_chain_metadata, read_link_mask,
     read_link_metadata, redacted_endpoint_label, requires_strict_external_provider, resolve_link,
@@ -322,6 +323,7 @@ fn link_response(
                 bearer_last4: None,
                 availability: "unavailable".to_string(),
                 key_configured: false,
+                key_expires_at_ms: None,
                 updated_at_ms: Some(row.updated_at_ms),
                 updated_by: row.updated_by_member_id.map(|member| member.to_string()),
                 diagnostics: vec!["model vault envelope unreadable".to_string()],
@@ -378,6 +380,7 @@ fn link_response(
             config.availability().to_string()
         },
         key_configured: credential_configured,
+        key_expires_at_ms: None,
         updated_at_ms: from_database
             .then(|| stored.map(|row| row.updated_at_ms))
             .flatten(),
@@ -579,22 +582,24 @@ pub async fn get(
     require_instance_operator(&state, &principal).await?;
 
     // #7235: answer from the masked state recorded at seal time; no master, no opening.
-    let (stored, mask) =
+    let (stored, mask, expiries) =
         with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
             Box::pin(async move {
                 let link = read_link_metadata(conn).await?;
                 let mask = read_link_mask(conn).await?;
-                Ok((link, mask))
+                Ok((link, mask, read_expiries(conn, false).await?))
             })
         })
         .await
         .map_err(|error| ApiError::internal("provider_link.get", error))?;
 
-    Ok(Json(link_response_from_stored(
-        &state,
-        stored.as_ref(),
-        mask.as_ref(),
-    )))
+    let mut response = link_response_from_stored(&state, stored.as_ref(), mask.as_ref());
+    if response.source == ProviderSource::Database.as_str() {
+        response.key_expires_at_ms = stored
+            .as_ref()
+            .and_then(|row| expiries.get(&TeamKey::Primary(row.credential_id)).copied());
+    }
+    Ok(Json(response))
 }
 
 /// Build `ProviderLinkResponse` directly from the worker's masked seal response
@@ -631,6 +636,7 @@ fn link_response_from_sealed(
         bearer_last4: res.bearer_last4.clone(),
         availability,
         key_configured: res.bearer_configured,
+        key_expires_at_ms: None,
         updated_at_ms: Some(res.updated_at_ms),
         updated_by: res.updated_by.map(|member| member.to_string()),
         diagnostics,
@@ -668,6 +674,7 @@ fn chain_response_from_sealed(
             bearer_configured: head.bearer_configured,
             bearer_unavailable: head.bearer_unavailable,
             bearer_last4: head.bearer_last4.clone(),
+            key_expires_at_ms: None,
             updated_at_ms: Some(head.updated_at_ms),
             updated_by: head.updated_by.map(|id| id.to_string()),
         };
@@ -684,6 +691,7 @@ fn chain_response_from_sealed(
             bearer_configured: env.key_configured(),
             bearer_unavailable: false,
             bearer_last4: None,
+            key_expires_at_ms: None,
             updated_at_ms: None,
             updated_by: None,
         };
@@ -708,6 +716,7 @@ fn chain_response_from_sealed(
             bearer_configured: row.bearer_configured,
             bearer_unavailable: row.bearer_unavailable,
             bearer_last4: row.bearer_last4.clone(),
+            key_expires_at_ms: None,
             updated_at_ms: Some(row.updated_at_ms),
             updated_by: row.updated_by.map(|id| id.to_string()),
         });
@@ -1237,26 +1246,43 @@ pub async fn get_chain(
     require_instance_operator(&state, &principal).await?;
 
     // #7235: answer from the masked state recorded at seal time; no master, no opening.
-    let (stored_link, link_mask, stored_chain, chain_masks) =
+    let (stored_link, link_mask, stored_chain, chain_masks, expiries) =
         with_provider_link_admin_tx(&state.pool, principal.workspace_id, move |conn| {
             Box::pin(async move {
                 let link = read_link_metadata(conn).await?;
                 let link_mask = read_link_mask(conn).await?;
                 let chain = read_chain_metadata(conn).await?;
                 let chain_masks = read_chain_masks(conn).await?;
-                Ok((link, link_mask, chain, chain_masks))
+                Ok((
+                    link,
+                    link_mask,
+                    chain,
+                    chain_masks,
+                    read_expiries(conn, true).await?,
+                ))
             })
         })
         .await
         .map_err(|error| ApiError::internal("provider_chain.get", error))?;
 
-    Ok(Json(chain_response_from_stored(
+    let mut response = chain_response_from_stored(
         &state,
         stored_link.as_ref(),
         link_mask.as_ref(),
         &stored_chain,
         &chain_masks,
-    )))
+    );
+    let (head, backups) = response
+        .entries
+        .split_first_mut()
+        .expect("chain includes position zero");
+    if let Some(row) = stored_link.filter(|_| head.source == CascadeSource::ProviderLink.as_str()) {
+        head.key_expires_at_ms = expiries.get(&TeamKey::Primary(row.credential_id)).copied();
+    }
+    for (entry, row) in backups.iter_mut().zip(stored_chain) {
+        entry.key_expires_at_ms = expiries.get(&TeamKey::Backup(row.id)).copied();
+    }
+    Ok(Json(response))
 }
 
 pub async fn put_chain(
