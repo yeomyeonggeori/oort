@@ -16,6 +16,7 @@
 //! [`HostApi`] is the seam the invariant tests use: a fake server that records
 //! calls, so the D6 guards can be proven without a database.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,6 +27,8 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::keystore::HostKey;
+use crate::policy::{self, AdapterKind, CodexHome, Refusal};
+use crate::profile;
 
 const AUTHORIZATION: &str = "Authorization";
 const SENT_AT_HEADER: &str = "X-Momo-Work-Host-Sent-At";
@@ -268,6 +271,30 @@ pub trait HostApi: Send + Sync + 'static {
 // the real client
 // ---------------------------------------------------------------------------
 
+/// Local inputs only. Re-resolve the current remote account on every beat,
+/// exactly as at spawn. A broken selection must never fall back to another login.
+struct CodexLoginProbe {
+    codex: CodexHome,
+    working_directory: PathBuf,
+}
+
+impl CodexLoginProbe {
+    fn present(&self) -> Option<bool> {
+        let cwd = self.working_directory.canonicalize().ok()?;
+        if !cwd.is_dir() {
+            return None;
+        }
+        let state = self.codex.home.parent()?;
+        let profile = profile::for_spawn(state, AdapterKind::Codex, &cwd).ok()?;
+        let selected = profile.map(|dir| self.codex.with_profile_home(dir));
+        match policy::check_codex_login(selected.as_ref().unwrap_or(&self.codex), &cwd) {
+            Ok(()) => Some(true),
+            Err(Refusal::CodexLoginRequired) => Some(false),
+            Err(_) => None,
+        }
+    }
+}
+
 pub struct HostClient {
     http: reqwest::Client,
     base: String,
@@ -277,6 +304,7 @@ pub struct HostClient {
     revocations: std::sync::Mutex<Vec<Value>>,
     /// The folder announcement sent as the heartbeat body (#3590), if any.
     folder_announcement: Option<Value>,
+    codex_login: Option<CodexLoginProbe>,
     /// 0 = no answer yet, 1 = false, 2 = true.
     server_requires_signatures: std::sync::atomic::AtomicU8,
 }
@@ -368,6 +396,7 @@ impl HostClient {
             key,
             revocations: std::sync::Mutex::new(Vec::new()),
             folder_announcement: None,
+            codex_login: None,
             server_requires_signatures: std::sync::atomic::AtomicU8::new(0),
         })
     }
@@ -378,6 +407,22 @@ impl HostClient {
     pub fn with_folder_announcement(mut self, announcement: Value) -> Self {
         self.folder_announcement = Some(announcement);
         self
+    }
+
+    pub(crate) fn with_codex_login(mut self, codex: CodexHome, working_directory: PathBuf) -> Self {
+        self.codex_login = Some(CodexLoginProbe {
+            codex,
+            working_directory,
+        });
+        self
+    }
+
+    fn heartbeat_body(&self) -> Option<Value> {
+        let mut body = self.folder_announcement.clone();
+        if let Some(present) = self.codex_login.as_ref().and_then(CodexLoginProbe::present) {
+            body.get_or_insert_with(|| json!({}))["codexLogin"] = json!(present);
+        }
+        body
     }
 
     /// The four signed headers for one request.
@@ -449,12 +494,12 @@ impl HostApi for HostClient {
 
     /// v2 heartbeat (ADR-0188 D7, served by #2570): the same signed-request
     /// format as every other host call — request id consumed once. The body is
-    /// the folder announcement when this host has one (#3590), else empty; the
-    /// digest covers it either way. The v1 body (`{sentAtMs, signature}`) is
+    /// the folder announcement (#3590) plus the current optional login flag
+    /// (#8091), both covered by the digest. The v1 body (`{sentAtMs, signature}`) is
     /// never produced.
     async fn heartbeat(&self) -> Result<(), ClientError> {
         let path = self.workspace_path(&format!("work-hosts/{}/heartbeat", self.host_id));
-        self.signed(Method::POST, &path, self.folder_announcement.as_ref())
+        self.signed(Method::POST, &path, self.heartbeat_body().as_ref())
             .await
             .map(|_| ())
     }
@@ -753,6 +798,72 @@ mod tests {
             Arc::new(HostKey::generate().unwrap()),
         )
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn heartbeat_reports_only_the_current_spawn_login_verdict() {
+        use std::fs;
+        use std::os::unix::fs::{symlink, PermissionsExt as _};
+
+        let state = std::env::temp_dir().join(format!("workd-login-{}", Uuid::new_v4()));
+        let cwd = state.join("project");
+        fs::create_dir_all(&cwd).unwrap();
+        let cwd = cwd.canonicalize().unwrap();
+        let state = state.canonicalize().unwrap();
+        let codex = CodexHome::beside(&state.join("host.json"));
+        let auth = codex.home.join("auth.json");
+
+        // Capture the actual POST, including beats after a change without restart.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut host = client()
+            .with_folder_announcement(json!({"folders": []}))
+            .with_codex_login(codex.clone(), cwd.clone());
+        host.base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let app = axum::Router::new().fallback(move |body: axum::body::Bytes| {
+            let tx = tx.clone();
+            async move { tx.send(body).await.unwrap() }
+        });
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let missing = json!({"folders": [], "codexLogin": false});
+        let present = json!({"folders": [], "codexLogin": true});
+        let unknown = json!({"folders": []});
+        let mut check = async |expected: &Value| {
+            host.heartbeat().await.unwrap();
+            let raw = rx.recv().await.unwrap();
+            // Exact body: no local path, profile, credential contents or error.
+            assert_eq!(serde_json::from_slice::<Value>(&raw).unwrap(), *expected);
+        };
+        assert_eq!(
+            policy::prepare_codex_home(&codex, &cwd),
+            Err(Refusal::CodexLoginRequired)
+        );
+        check(&missing).await;
+        fs::write(&auth, "fixture content, deliberately not JSON").unwrap();
+        fs::set_permissions(&auth, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(policy::prepare_codex_home(&codex, &cwd), Ok(()));
+        check(&present).await;
+        fs::set_permissions(&codex.home, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            policy::prepare_codex_home(&codex, &cwd),
+            Err(Refusal::CodexHomeRefused)
+        );
+        check(&unknown).await;
+        fs::set_permissions(&codex.home, fs::Permissions::from_mode(0o700)).unwrap();
+
+        // A selected profile never borrows the default home's true bit.
+        let selected = profile::prepare(&state, "codex", "Work").unwrap();
+        profile::RemoteProfiles::set(&state, "codex", Some("Work")).unwrap();
+        check(&missing).await;
+        symlink(&auth, selected.join("auth.json")).unwrap();
+        check(&unknown).await;
+        profile::RemoteProfiles::set(&state, "codex", None).unwrap();
+        check(&present).await;
+        fs::remove_file(&auth).unwrap();
+        check(&missing).await;
+        server.abort();
+        fs::remove_dir_all(state).unwrap();
     }
 
     /// The signature a host produces verifies under the server's own verifier
