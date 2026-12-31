@@ -368,6 +368,7 @@ POST	/v1/workspaces/{ws}/channels/{ch}/huddles	routes::huddles::start	auth::requ
 POST	/v1/workspaces/{ws}/channels/{ch}/members	routes::channels::add_member	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/members/me	routes::channels::join_channel	auth::require_principal	member_write(rate_limit::MemberWrite::ChannelJoin)
 POST	/v1/workspaces/{ws}/channels/{ch}/messages	routes::messages::send	auth::require_principal	routes::messages::dev_send_body_gate+member_write(rate_limit::MemberWrite::MessageSend)
+POST	/v1/workspaces/{ws}/channels/{ch}/project-news/lookup	routes::project_news::lookup	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/scheduled-messages	routes::scheduled_messages::create	auth::require_principal	member_write(rate_limit::MemberWrite::ScheduledWrite)
 POST	/v1/workspaces/{ws}/channels/{ch}/typing	routes::ephemeral::typing	auth::require_principal	-
 POST	/v1/workspaces/{ws}/channels/{ch}/typing/grant	routes::ephemeral::issue_grant	auth::require_principal	-
@@ -557,6 +558,7 @@ PUT	/v1/workspaces/{ws}/notification-rules	routes::notification_rules::put	auth:
 PUT	/v1/workspaces/{ws}/personal-agents/{agent}/teammate-calls	routes::personal_agents::put_teammate_calls	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence	routes::presence::set_presence	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/presence/activity	routes::presence_activity::touch	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/projects/{project}/news-channel	routes::projects::set_news_channel	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 PUT	/v1/workspaces/{ws}/shared-runner/profile-creators/{member}	routes::shared_runner_profiles::designate_creator	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/team-subscription-turns/policy	routes::team_subscription_turns::put_policy	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::put_settings	auth::require_principal	-

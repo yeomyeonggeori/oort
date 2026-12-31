@@ -7121,11 +7121,71 @@
         name: {type: string}
         dueDate: {type: string, format: date, nullable: true}
 
+    NewsChannelRequest:
+      type: object
+      additionalProperties: false
+      required: [channelId]
+      properties:
+        channelId: {type: string, format: uuid, nullable: true, description: 'Explicit null disconnects.'}
+
+    NewsChannel:
+      type: object
+      description: Only a project lead sees this field. The three identity fields appear together only for a visible eligible channel.
+      required: [linked, stopped]
+      properties:
+        linked: {type: boolean}
+        stopped:
+          type: boolean
+          description: True only when a link exists and it currently fails the posting conditions. False when disconnected. Independent of the viewing lead's access to the channel.
+        channelId: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [public, private]}
+
+    NewsChannelResponse:
+      type: object
+      required: [newsChannel]
+      properties:
+        newsChannel: {$ref: '#/components/schemas/NewsChannel'}
+
+    ProjectNewsLookupRequest:
+      type: object
+      additionalProperties: false
+      required: [messageIds]
+      properties:
+        messageIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {type: string, format: uuid}
+
+    ProjectNewsCard:
+      type: object
+      required: [messageId, title, done]
+      properties:
+        messageId: {type: string, format: uuid}
+        title: {type: string}
+        result: {type: string, description: 'Plain text, at most 80 grapheme clusters. Absent if empty or redacted.'}
+        done: {type: boolean}
+        stageName: {type: string, description: 'Present only when done is false.'}
+        projectId: {type: string, format: uuid, description: 'Only current project members receive projectId and number.'}
+        number: {type: integer, format: int64, minimum: 1}
+
+    ProjectNewsLookupResponse:
+      type: object
+      required: [cards]
+      properties:
+        cards:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ProjectNewsCard'}
+
     ProjectDetailResponse:
       type: object
       required: [project, members, stages, milestones]
       properties:
         project: {$ref: '#/components/schemas/Project'}
+        newsChannel: {$ref: '#/components/schemas/NewsChannel'}
         members:
           type: array
           description: Current seats, people first.

@@ -859,8 +859,8 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         interaction_prod
             .matches("publish_message_edited_in_tx(")
             .count(),
-        4,
-        "definition + 3 entry points (edit_message_in_tx, emit_message_edited_in_tx, stream_message_body_in_tx)"
+        5,
+        "definition + 4 entry points (edit, emit, batch emit and stream)"
     );
 
     // 4. Exhaustive production scan of all `message.edited` emit/wrapper callers and their
@@ -874,6 +874,7 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
     let tracked_callees = [
         "edit_message_in_tx",
         "emit_message_edited_in_tx",
+        "emit_message_edited_batch_in_tx",
         "stream_message_body_in_tx",
         "stop_stream_in_tx",
         "stop_stream_of_run_in_tx",
@@ -953,6 +954,8 @@ fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_tab
         ("crates/momo-messaging/src/interaction.rs", "stop_stream_in_tx", "stream_message_body_in_tx", "refs_policy"),
         ("crates/momo-messaging/src/interaction.rs", "stop_stream_of_run_in_tx", "stop_stream_in_tx", "refs_policy"),
         ("crates/momo-messaging/src/message.rs", "settle_hosted_seat_request_card_in_tx", "emit_message_edited_in_tx", "refs_policy"),
+        // Project news re-emits only fixed system messages, which carry no refs.
+        ("bins/momo-server/src/routes/project_news.rs", "invalidate_in_tx", "emit_message_edited_batch_in_tx", "EditedFrameRefs::IncludeIfEnabled(false)"),
         // momo-server (momo_app role — reads message_ref under state.message_refs_enabled)
         ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
         ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),

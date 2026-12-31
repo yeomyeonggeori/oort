@@ -11370,3 +11370,27 @@ pub struct AgentOwnerNotificationDto {
 pub struct AgentOwnerNotificationListResponse {
     pub notifications: Vec<AgentOwnerNotificationDto>,
 }
+
+/// A lead may disconnect a channel even when its identity is no longer visible.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsChannelDto {
+    pub linked: bool,
+    pub stopped: bool,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<NewsChannelIdentity>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsChannelIdentity {
+    pub channel_id: Uuid,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsChannelResponse {
+    pub news_channel: NewsChannelDto,
+}
