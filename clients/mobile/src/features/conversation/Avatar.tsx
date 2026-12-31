@@ -183,6 +183,13 @@ export function useAvatarSource(
   return {identity, source: uploaded ?? avatarImageSource(identity, base)};
 }
 
+/** 얼굴에 글자가 아니라 그림(사진 · 기본 신원 · 공식 표시)이 서는가. 그림에는 테두리를 두르지 않는다(#8126). */
+export function useAvatarPictured(directory: Directory, memberId: string): boolean {
+  const {identity, source} = useAvatarSource(directory, memberId);
+  const member = memberFor(directory, memberId);
+  return source !== null || agentBrandFace(member, identity) !== null || defaultIdentityFace(member, identity, AVATAR_SIZE) !== null;
+}
+
 /**
  * 이니셜 글자의 크기 — 기본 아바타(32)에서 `font.label`(13) 이 앉는 비율을 `size` 로 키운 값. 큰 얼굴의 이니셜과 채널의 큰 `#` 얼굴(대화 정보
  * 페이지, #4319)이 **같은 비율**을 쓴다 — 글자 크기를 모듈마다 새로 짓지 않는다(`designSystem.test.ts` 의 타이포 스윕이 `fontSize` 계산식을 이 파일 하나에 둔다).
@@ -280,6 +287,8 @@ export function Avatar({
         officialMark === 'hermes' && styles.hermesPlate,
         carriesColor && identity.kind === 'human' && styles.human,
         carriesColor && identity.kind === 'human' && ground === 'muted' && styles.humanMuted,
+        // 테두리는 글자만 있는 얼굴의 윤곽이다. 사진에는 두르지 않는다.
+        carriesColor && identity.kind === 'human' && ground === 'muted' && source === null && styles.humanEdge,
         carriesColor && identity.kind === 'human' && ground === 'lift' && styles.humanLift,
         sized,
         corner,
@@ -331,19 +340,12 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    */
   roundedSquare: {borderRadius: radius.md},
   human: {backgroundColor: color.surface},
-  humanMuted: {
-    backgroundColor: color.surfaceMuted,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border,
-  },
+  humanMuted: {backgroundColor: color.surfaceMuted},
+  humanEdge: {borderWidth: StyleSheet.hairlineWidth, borderColor: color.border},
   humanLift: {backgroundColor: homeLook(color).lift},
   agent: {backgroundColor: color.agentSurface},
   /** 공식 표시의 바탕. 에이전트 색 위에 남의 표시를 얹지 않는다(#8170). */
-  official: {
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.border,
-  },
+  official: {backgroundColor: color.surface},
   /** Hermes 그림은 모서리가 투명한 검은 그림이라 어두운 화면에서도 흰 판 위에 앉힌다(웹 `--agent-brand-plate`). */
   hermesPlate: {backgroundColor: AGENT_BRAND_PLATE},
   /**

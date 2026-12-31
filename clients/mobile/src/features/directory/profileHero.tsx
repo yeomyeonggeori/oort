@@ -17,7 +17,7 @@ import {Sentence} from '../../design/atoms';
 import {usePageSheetAction} from '../../design/PageSheet';
 import {useStyles} from '../../design/theme';
 import {DM_AGENTS, font, radius, space, type Palette} from '../../design/tokens';
-import {Avatar, useAvatarSource} from '../conversation/Avatar';
+import {Avatar, useAvatarPictured, useAvatarSource} from '../conversation/Avatar';
 import {StatusDot} from '../presence/StatusDot';
 import {
   faceSquareRadius,
@@ -109,7 +109,7 @@ export function BigFace({
 }): React.JSX.Element {
   const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
-  const faceRing = useFaceRing();
+  const faceRing = useFaceRing(useAvatarPictured(directory, member.id));
   const sheetAction = usePageSheetAction();
   const afterClose = runAfterClose ?? sheetAction;
   const {source} = useAvatarSource(directory, member.id);

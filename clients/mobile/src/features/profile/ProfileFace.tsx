@@ -34,10 +34,12 @@ export function faceSquareRingRadius(size: number): number {
 
 /**
  * 얼굴의 가장자리 한 줄. 사진 없는 이니셜 얼굴은 `surface` 채움이라 바탕과 라이트 1.16 · 다크 1.04:1 이다 — 3:1 을 넘는
- * `textFaint`(웹 `--line-strong`)로 가장자리를 준다(비텍스트 대비). 사진이 있어도 같은 링이라 두 얼굴이 한 얼굴로 읽힌다.
+ * `textFaint`(웹 `--line-strong`)로 가장자리를 준다(비텍스트 대비). 그림이 서면(`pictured`, `useAvatarPictured`) 선만 걷고 자리는 남긴다:
+ * 사진을 올리거나 지워도 얼굴의 크기와 자리가 그대로다.
  */
-export function useFaceRing(): StyleProp<ViewStyle> {
-  return useStyles(buildStyles).ring;
+export function useFaceRing(pictured = false): StyleProp<ViewStyle> {
+  const styles = useStyles(buildStyles);
+  return pictured ? styles.bare : styles.ring;
 }
 
 const buildStyles = (color: Palette) =>
@@ -47,4 +49,5 @@ const buildStyles = (color: Palette) =>
       borderWidth: FACE_RING_WIDTH,
       borderColor: color.textFaint,
     },
+    bare: {borderRadius: radius.pill, borderWidth: FACE_RING_WIDTH, borderColor: 'transparent'},
   });
