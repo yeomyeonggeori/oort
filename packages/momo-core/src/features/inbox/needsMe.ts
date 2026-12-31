@@ -74,7 +74,13 @@ export function waitingNoticeIds(
   viewer: { provided: boolean; rosterReady: boolean; role: Parameters<typeof isTeamMemoryAdminRole>[0] }
 ): string[] {
   if (!viewer.provided || !viewer.rosterReady || !isTeamMemoryAdminRole(viewer.role)) return [];
-  return notices.flatMap((notice) => (notice.readAtMs === null ? [notice.id] : []));
+  const ask = agentDefaultAsk(notices);
+  return [
+    ...(ask ? [ask.id] : []),
+    ...notices.flatMap((notice) =>
+      notice.kind === "teammate_call_enabled" && notice.readAtMs === null ? [notice.id] : []
+    ),
+  ];
 }
 
 export function needsMe(input: NeedsMeInput): NeedsMe {
@@ -89,4 +95,20 @@ export function needsMe(input: NeedsMeInput): NeedsMe {
   const reports = input.openReports ?? 0;
   const signals = new Set(input.signalIds ?? []).size + new Set(input.noticeIds ?? []).size;
   return { approvals, panes, mentions, arrivals, signals, total: approvals + panes + mentions + arrivals + signals + joined + reports };
+}
+
+export function agentDefaultAsk(notices: readonly TeamMemoryAdminNotice[] = []) {
+  return notices.find((notice) => notice.kind === "agent_default_ask" && notice.readAtMs === null);
+}
+
+export function visibleMemoryNotices(
+  notices: readonly TeamMemoryAdminNotice[], tab: string, allowed: boolean
+): TeamMemoryAdminNotice[] {
+  if (!allowed) return [];
+  return notices.filter((notice) => {
+    if (notice.kind === "agent_default_ask" || notice.kind === "rollout_required") return false;
+    if (tab === "unread") return notice.readAtMs === null;
+    if (tab === "task" || tab === "needs-action") return notice.kind === "teammate_call_enabled";
+    return tab === "all";
+  });
 }

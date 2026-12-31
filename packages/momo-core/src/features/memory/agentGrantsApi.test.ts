@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { answerAgentAsk } from "./agentGrantPage";
 import { ApiError } from "../../lib/api";
 import { WireShapeError } from "../../lib/wire";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../../runtime/host";
@@ -118,7 +119,7 @@ describe("agent team-memory grants REST client (#7390)", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const rows = await listAgentTeamMemoryGrants(WS);
+    const { agents: rows } = await listAgentTeamMemoryGrants(WS);
     expect(rows).toHaveLength(2);
     expect(rows[0].grantState).toBe("granted");
     expect(rows[1].grantState).toBe("owner_opted_out");
@@ -130,7 +131,7 @@ describe("agent team-memory grants REST client (#7390)", () => {
     expect((init.headers as Headers).get("Authorization")).toBe("Bearer access-token");
 
     const empty = await listAgentTeamMemoryGrants(WS);
-    expect(empty).toEqual([]);
+    expect(empty).toEqual({ agents: [] });
   });
 
   it("reads one agent grant from GET /agents/{agentId}/team-memory-grant", async () => {
@@ -338,4 +339,23 @@ describe("agent team-memory grants REST client (#7390)", () => {
       expect.anything()
     );
   });
+});
+
+it("질문은 0으로 답하고 되돌리기는 받은 번호를 쓴다. 나중에는 본문을 보내지 않는다", async () => {
+  installHost();
+  const agentDefault = {defaultOn: true, seq: 14, operatorEnabled: true, keptOffCount: 1, eligibleCount: 3};
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, {agentDefault}))
+    .mockResolvedValueOnce(jsonResponse(200, {agentDefault: {...agentDefault, defaultOn: false}}))
+    .mockResolvedValueOnce(jsonResponse(200, {changed: false}));
+  vi.stubGlobal("fetch", fetchMock);
+  const result = await answerAgentAsk(WS, {kind: "enable"});
+  if (!result) throw new Error("Missing default");
+  await answerAgentAsk(WS, {kind: "undo", seq: result.seq});
+  await answerAgentAsk(WS, {kind: "later"});
+  const path = "https://oort.test/v1/workspaces/" + WS + "/memory/agent-default";
+  expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method, init.body && JSON.parse(init.body)])).toEqual([
+    [path, "PUT", {choice: "all_on", expectedSeq: 0, setPlace: "one_time_ask"}],
+    [path, "PUT", {choice: "one_by_one", expectedSeq: 14, setPlace: "one_time_ask"}],
+    [path + "/ask/later", "POST", undefined],
+  ]);
 });

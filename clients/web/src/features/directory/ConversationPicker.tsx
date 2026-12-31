@@ -142,7 +142,7 @@ export function ConversationPicker({ source, onClose, busyRef }: {
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2" onKeyDown={onKey}>
       {/* 한 입력칸 안에서 칩과 검색어가 다음 줄로 이어져요. */}
-      <div className="flex max-h-pane-sm shrink-0 flex-wrap items-center gap-1 overflow-y-auto rounded-lg border border-line-strong bg-sheet p-2">
+      <div className="flex max-h-pane-sm shrink-0 flex-wrap items-center gap-1 overflow-y-auto rounded-lg border border-line-strong bg-sheet p-2 focus-visible-within:focus-ring">
         <label htmlFor="new-conversation-to" className="text-meta text-ink-muted">{t("memberList.newDm.toLabel")}</label>
         {picked.map(member => (
           <span key={member.id} className="inline-flex min-w-0 max-w-full rounded-full bg-accent-soft">
@@ -160,7 +160,7 @@ export function ConversationPicker({ source, onClose, busyRef }: {
           aria-label={t("sidebar.newDm.findRecipient")} autoComplete="off" spellCheck={false}
           value={query} readOnly={busy || full} onChange={event => setQuery(event.target.value)}
           placeholder={picked.length ? "" : t("memberList.groupDm.name")}
-          className="h-control-sm w-8 min-w-0 flex-1 rounded-sm border-0 bg-transparent px-1 text-body" />
+          className="h-control-sm w-8 min-w-0 flex-1 rounded-sm border-0 bg-transparent px-1 text-body focus-visible:outline-none" />
       </div>
       <div aria-live="polite" className="shrink-0 text-meta empty:hidden">
         {full ? t("memberList.groupDm.full") : mode === "needsHuman" ? t("memberList.groupDm.human") :
@@ -182,7 +182,8 @@ export function ConversationPicker({ source, onClose, busyRef }: {
           </p>
         ) : <>{section(t("memberList.group.people"), people)}{section(t("memberList.group.agents"), agents)}</>}
       </div>
-      <div className="flex shrink-0 justify-end border-t border-line pt-2">
+      {/* 창이 낮고 글자가 크면 창 전체가 흘러요. 시작 단추는 늘 보이게 아래에 붙여요. */}
+      <div className="sticky bottom-0 flex shrink-0 justify-end border-t border-line bg-surface-raised pb-1 pt-2">
         <Button type="button" onClick={() => void start()} busy={busy} disabled={blocked} data-testid="start-conversation">
           {t(source ? "memberList.newDm.startAction" : mode === "direct" ? "memberList.groupDm.open" : "memberList.groupDm.start")}
         </Button>

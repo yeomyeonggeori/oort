@@ -80,9 +80,14 @@ const MOCK_AGENTS: RosterMember[] = [
   },
 ];
 
+vi.mock("@momo/core/features/memory/agentGrantsApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/features/memory/agentGrantsApi")>()),
+  listAgentTeamMemoryGrants: async () => ({ agents: [] }),
+}));
 vi.mock("@momo/core/features/memory/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/memory/api")>()),
   getMemoryNotice: (...args: unknown[]) => memoryApi.getMemoryNotice(...args),
+  getMemorySettings: async () => ({ operatorSwitches: { readToolsEnabled: true, offServerDeliveryEnabled: true } }),
 }));
 
 vi.mock("@momo/core/features/capabilities/serverSurfaces", async (importOriginal) => {
@@ -404,6 +409,13 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     expect(current[0]?.querySelector("[data-underline-tab-label]")?.textContent).toBe(activeLabel);
   });
 
+  it("팀 기억으로 들어가면 관리자에게 스위치 화면 한 장만 열린다", async () => {
+    const page = await mountAt("/ai/memory#agent-grants");
+    await waitFor(() => expect(page.querySelector('[data-testid="memory-agent-grants"]')).not.toBeNull());
+    expect(page.querySelector('[data-testid="ai-memory-summary-ai"]')).toBeNull();
+    expect(page.querySelector('[role="dialog"]')).toBeNull();
+  });
+
   it("요약 설정이 빈 가짜 답에서 「요약 쉬는 중」이 세 곳(개요의 기억 카드 · 탭의 점 · 기억 화면 머리)에 서고, 채워진 답에서는 세 곳 모두 0이다", async () => {
     // (1) 요약 설정 비어 있음
     memoryApi.getMemoryNotice.mockResolvedValue(makeNotice({ enabled: true, paused: false, configured: false }));
@@ -425,6 +437,7 @@ describe("AI 허브 라우트 — 한 줄 탭, 기억 탭, Hermes 카드 자리 
     await waitFor(() =>
       expect(unsetMemoryPane.querySelector('[data-testid="ai-memory-chips"]')?.textContent).toContain("새 요약 중지")
     );
+    expect(unsetMemoryPane.querySelector('a[href="/ai/memory#agent-grants"]')?.textContent).toBe("팀 기억");
     expect(unsetMemoryPane.querySelectorAll('[data-testid="ai-hub-tab-memory"] [data-underline-tab-dot]')).toHaveLength(1);
     expect(unsetMemoryPane.querySelector('[data-testid="ai-memory-summary-banner"]')).not.toBeNull();
 

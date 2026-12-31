@@ -85,12 +85,15 @@ export function editGroupDmDraft(draft: GroupDmDraft, body: string, newId: () =>
   return { ...draft, body, error: undefined, clientMsgId: draft.error && draft.channel ? newId() : draft.clientMsgId };
 }
 
-/** 방을 만들고 첫 글을 보내요. 어느 쪽에서 실패해도 쓰던 글과 다음에 쓸 번호를 함께 돌려줘요. */
+/**
+ * 방을 만들고 첫 글을 보내요. 어느 쪽에서 실패해도 쓰던 글과 다음에 쓸 번호를 함께 돌려줘요.
+ * 부르는 쪽은 방을 열기 전에 `seq`까지 읽었다고 적어요. 서버는 만든 사람의 읽은 자리를 올리지 않아서, 적지 않으면 내가 방금 쓴 글이 「새 메시지」가 돼요.
+ */
 export async function sendFirstGroupMessage(
   workspaceId: string, draft: GroupDmDraft,
   api = { createGroupDm, sendMessage },
   hasAttachments = false
-): Promise<{ sent: true; channel: Channel } | { sent: false; draft: GroupDmDraft }> {
+): Promise<{ sent: true; channel: Channel; seq: number } | { sent: false; draft: GroupDmDraft }> {
   let channel = draft.channel;
   if (!draft.body.trim() && !hasAttachments) return { sent: false, draft };
   try {
@@ -101,8 +104,8 @@ export async function sendFirstGroupMessage(
       });
       channel = result.channel;
     }
-    await api.sendMessage(workspaceId, channel.id, draft.clientMsgId, draft.body);
-    return { sent: true, channel };
+    const { seq } = await api.sendMessage(workspaceId, channel.id, draft.clientMsgId, draft.body);
+    return { sent: true, channel, seq };
   } catch (error) {
     return { sent: false, draft: { ...draft, channel, error: groupDmError(error, channel ? "send" : "create") } };
   }

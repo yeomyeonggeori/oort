@@ -37,6 +37,7 @@ const CREATED_DM = "00000000-0000-7000-8000-000000000399";
 const openDirectMessage = vi.fn();
 const createGroupDm = vi.fn();
 const sendMessage = vi.fn();
+const updateReadState = vi.fn();
 const renameGroupDm = vi.fn();
 const leaveChannel = vi.fn();
 vi.mock("@momo/core/lib/sessionStamp", async importOriginal => ({
@@ -47,6 +48,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
   createGroupDm: (...args: unknown[]) => createGroupDm(...args),
   sendMessage: (...args: unknown[]) => sendMessage(...args),
+  updateReadState: (...args: unknown[]) => updateReadState(...args),
   renameGroupDm: (...args: unknown[]) => renameGroupDm(...args),
   leaveChannel: (...args: unknown[]) => leaveChannel(...args),
   openDirectMessage: (...args: unknown[]) => openDirectMessage(...args),
@@ -611,6 +613,7 @@ describe("여럿이 하는 대화", () => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     createGroupDm.mockReset();
     sendMessage.mockReset();
+    updateReadState.mockReset().mockRejectedValue(new TypeError());
     leaveChannel.mockReset();
     renameGroupDm.mockReset();
   });
@@ -670,11 +673,13 @@ describe("여럿이 하는 대화", () => {
     key(input, "Enter");
     expect(createGroupDm).not.toHaveBeenCalled();
     createGroupDm.mockResolvedValue({ channel: { ...group, memberIds: [ME, DOHYUN] } });
-    sendMessage.mockRejectedValueOnce(new TypeError()).mockResolvedValueOnce({});
+    sendMessage.mockRejectedValueOnce(new TypeError()).mockResolvedValueOnce({ seq: 5 });
     await act(async () => byTest("composer-send").click());
     expect(input.value).toBe("첫 글");
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("연결");
     await act(async () => byTest("composer-send").click());
+    // 읽은 자리를 못 적어도 방은 열려요. 적을 때는 내 첫 글까지예요(「새 메시지」 선이 내 글 위에 서지 않게).
+    expect(updateReadState.mock.calls).toEqual([[WS, CREATED_DM, 5, expect.objectContaining({ readIntent: "explicit_open" })]]);
     expect(where()).toBe(`/c/${CREATED_DM}`);
     expect(createGroupDm).toHaveBeenCalledTimes(1);
     expect(sendMessage.mock.calls[0]).toEqual(sendMessage.mock.calls[1]);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Smile } from "lucide-react";
-import { createGroupDm, sendMessage, type Channel } from "@momo/core/lib/api";
+import { createGroupDm, sendMessage, uuidEq, type Channel, type ReadState } from "@momo/core/lib/api";
 import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import { useIsMobileShell } from "@/app/shellNav";
@@ -28,6 +28,7 @@ import { Avatar } from "@/features/timeline/MessageRow";
 import { COMPOSER_MAX_ROWS, useAutoGrow } from "@/features/timeline/useAutoGrow";
 import { channelLabelParts, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { advertiseReadState } from "./advertiseReadState";
 import { COMPOSER_TEXTAREA_CLASS, ComposerCard, ComposerTextArea } from "./ComposerCard";
 
 export function GroupDraftRoute() {
@@ -104,6 +105,11 @@ function GroupDraft({ entry, conversations }: {
       conversations.update(result.draft);
       return;
     }
+    // 내가 만든 줄과 첫 글은 이미 본 것이에요. 못 적어도 방이 열리면 다시 적으니 보내기는 끝난 것으로 봐요.
+    const read = await advertiseReadState(workspaceId, result.channel.id, result.seq, "channel_open").catch(() => null);
+    if (!isCurrentSession(stamp)) return;
+    if (read) client.setQueryData<ReadState[]>(["read-state", workspaceId],
+      rows => rows && [...rows.filter(row => !uuidEq(row.channelId, read.channelId)), read]);
     clearSurface(trayKey);
     client.setQueryData<Channel[]>(["channels", workspaceId], rows => upsertChannel(rows ?? [], result.channel));
     void client.invalidateQueries({ queryKey: ["channels", workspaceId] });

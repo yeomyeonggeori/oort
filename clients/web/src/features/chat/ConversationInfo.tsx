@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, LogOut, Pencil, UserPlus } from "lucide-react";
+import { HeadNameButton } from "./ChannelHead";
 import { leaveOwnChannel } from "./channelActions";
 import { renameGroupDm, uuidEq, type Channel, type ReadState, type RosterMember } from "@momo/core/lib/api";
 import { runDmLeaveCleanup } from "@momo/core/features/channels/dmLeave";
@@ -117,10 +118,9 @@ export function ConversationInfo({ channel, directory, selfId, name, fullName = 
     }}>
       <h1 className="channel-head-title flex min-w-0 items-center" title={fullName}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" ref={trigger} type="button" data-testid="head-info-trigger"
+          <HeadNameButton ref={trigger} data-testid="head-info-trigger"
             aria-label={t("chat.shell.openConversationInfo", { name: fullName })}
-            className={cn("head-name-button block h-auto min-w-0 truncate rounded-sm p-0 text-left",
-              peer?.kind === "agent" ? "text-agent" : "text-ink")}>{name}</Button>
+            className={cn("min-w-0", peer?.kind === "agent" ? "text-agent" : "text-ink")}>{name}</HeadNameButton>
         </PopoverTrigger>
       </h1>
       <PopoverContent align="start" sideOffset={16} data-testid="head-info"

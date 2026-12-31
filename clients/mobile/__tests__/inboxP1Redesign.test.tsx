@@ -704,7 +704,7 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
       teamMemoryNotices: [
         {
           id: 'tm-1',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: 'rollout',
           createdAt: new Date(NOW - HOUR).toISOString(),
           readAt: null,
@@ -803,7 +803,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
       teamMemoryNotices: [
         {
           id: 'tm-unread',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: 'rollout',
           createdAt: new Date(NOW - HOUR).toISOString(),
           readAt: null,
@@ -876,8 +876,8 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
     const part = partitionTodoItems({
       approvals: [],
       teamMemoryNotices: [
-        {id: 'n1', kind: 'rollout_required', summaryLine: '', createdAtMs: NOW, readAtMs: null},
-        {id: 'n1', kind: 'rollout_required', summaryLine: '', createdAtMs: NOW, readAtMs: null},
+        {id: 'n1', kind: 'teammate_call_enabled', summaryLine: '', createdAtMs: NOW, readAtMs: null},
+        {id: 'n1', kind: 'teammate_call_enabled', summaryLine: '', createdAtMs: NOW, readAtMs: null},
       ],
       signals: [dupSignal, dupSignal],
       splitReadTeamMemoryAsDone: true,
@@ -888,7 +888,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
 
     // 음성 대조(member): 서버가 알림을 실어 보내도 전체 · 안 읽음 · 처리할 일 모두 0개다.
     const notices = [
-      {id: 'tm-1', kind: 'rollout_required' as const, summaryLine: '', createdAtMs: NOW, readAtMs: null},
+      {id: 'tm-1', kind: 'teammate_call_enabled' as const, summaryLine: '', createdAtMs: NOW, readAtMs: null},
     ];
     expect(filterVisibleTeamMemoryNotices(notices, 'all', false)).toEqual([]);
     expect(filterVisibleTeamMemoryNotices(notices, 'unread', false)).toEqual([]);
@@ -900,7 +900,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
       teamMemoryNotices: [
         {
           id: 'tm-secret',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: '',
           createdAt: new Date(NOW - MIN).toISOString(),
           readAt: null,
@@ -1076,7 +1076,7 @@ describe('AC5: 승인 확인 1회 · 이모티콘 열기 · 팀 기억 이동 ·
       teamMemoryNotices: [
         {
           id: 'tm-go',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: 'rollout',
           createdAt: new Date(NOW - MIN).toISOString(),
           readAt: null,
@@ -1551,7 +1551,7 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
         teamMemoryNotices: [
           {
             id: 'tm-ax5',
-            kind: 'rollout_required',
+            kind: 'teammate_call_enabled',
             summaryLine: 'rollout',
             createdAt: new Date(NOW - HOUR).toISOString(),
             readAt: null,
@@ -1882,7 +1882,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
   it('High ② · Medium ②: 팀 기억 알림은 안 읽음·읽음·영어 모두 종류만 남기고 실제 에이전트 이름일 때만 에이전트 표식을 더한다', async () => {
     const rolloutNotice = {
       id: 'tm-rollout',
-      kind: 'rollout_required' as const,
+      kind: 'teammate_call_enabled' as const,
       summaryLine: 'rollout',
       createdAt: new Date(NOW - HOUR).toISOString(),
       readAt: null,
@@ -1914,7 +1914,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     const rolloutView = teamMemoryNoticeRowView({
       notice: {
         id: 'tm-u2',
-        kind: 'rollout_required',
+        kind: 'teammate_call_enabled',
         summaryLine: '',
         createdAtMs: NOW - HOUR,
         readAtMs: null,
@@ -2008,7 +2008,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
   it('High ② · Medium ② (영어): 팀 기억 알림은 Team memory access만 쓰고 Action needed 반복이 없으며 실제 에이전트에만 Agent 표식을 붙인다', async () => {
     const rolloutNotice = {
       id: 'tm-rollout',
-      kind: 'rollout_required' as const,
+      kind: 'teammate_call_enabled' as const,
       summaryLine: 'rollout',
       createdAt: new Date(NOW - HOUR).toISOString(),
       readAt: null,
@@ -2073,7 +2073,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
         teamMemoryNotices: [
           {
             id: 'tm-402',
-            kind: 'rollout_required',
+            kind: 'teammate_call_enabled',
             summaryLine: 'rollout',
             createdAt: new Date(NOW - HOUR).toISOString(),
             readAt: null,
@@ -2443,7 +2443,7 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
           teamMemoryNotices: [
             {
               id: 'tm-scroll',
-              kind: 'rollout_required',
+              kind: 'teammate_call_enabled',
               summaryLine: 'rollout',
               createdAt: new Date(NOW - HOUR).toISOString(),
               readAt: null,

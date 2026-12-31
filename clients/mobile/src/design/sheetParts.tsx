@@ -348,7 +348,7 @@ export function ListRow({
   leadingWidth?: number;
   accessory?: RowAccessory;
   /** `accessory="toggle"` 일 때 필수. */
-  toggle?: {value: boolean; onValueChange: (next: boolean) => void};
+  toggle?: {value: boolean; onValueChange: (next: boolean) => void; rowPressOnly?: boolean};
   /**
    * 제자리 펼침 행(`accessory="expand"`)이 보조기술에 말하는 상태이고, 펼치면 ⌄ 가 뒤집힌다(⌃). **주지 않으면 상태에
    * 넣지 않는다**(`false` 도 상태에 섞이는 `Pressable` 관용구 — 펼침이 아닌 행은 이 말을 하지 않는다).
@@ -462,7 +462,8 @@ export function ListRow({
       ) : null}
       {accessory === 'copy' ? <RowEndImage glyph="copy" style={styles.copy} /> : null}
       {isToggle ? (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          pointerEvents={toggle.rowPressOnly ? 'none' : 'auto'}>
           <Switch
             value={toggle.value}
             onValueChange={toggle.onValueChange}

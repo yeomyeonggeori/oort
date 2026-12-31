@@ -261,6 +261,7 @@ export function Avatar({
         // 따라 커지지 않는다. 그래서 확대 글자에서 상자를 넘치지 않게 배율을
         // 묶는다(#2702 AX 캡처: 머리의 32 원에서 「곽」이 테두리를 넘었다).
         maxFontSizeMultiplier={AVATAR_INITIAL_MAX_SCALE}
+        lineBreakStrategyIOS="hangul-word"
         testID="avatar-initial">
         {identity.fallback.text}
       </Text>

@@ -45,24 +45,6 @@ export const catalog: MessageCatalog = {
       "value": "チームメンバーなら誰でも"
     }
   ],
-  "memoryGrants.confirm.cancel": [
-    {
-      "type": 0,
-      "value": "キャンセル"
-    }
-  ],
-  "memoryGrants.confirm.closeLabel": [
-    {
-      "type": 0,
-      "value": "チーム記憶の許可確認を閉じる"
-    }
-  ],
-  "memoryGrants.confirm.submitting": [
-    {
-      "type": 0,
-      "value": "許可中"
-    }
-  ],
   "memoryGrants.error.adminGrantRequired": [
     {
       "type": 0,
@@ -141,12 +123,6 @@ export const catalog: MessageCatalog = {
       "value": "チーム"
     }
   ],
-  "memoryGrants.notice.rolloutPreview": [
-    {
-      "type": 0,
-      "value": "現在、すべてのエージェントでチーム記憶がオフです。チーム記憶を読めるエージェントを選んでください。"
-    }
-  ],
   "memoryGrants.notice.sender": [
     {
       "type": 0,
@@ -219,12 +195,6 @@ export const catalog: MessageCatalog = {
       "value": "ワークスペースにエージェントが追加されると、ここでチーム記憶を許可できます。"
     }
   ],
-  "memoryGrants.screen.lead": [
-    {
-      "type": 0,
-      "value": "チーム記憶を読めるエージェントを選びます。最初はすべてオフです。"
-    }
-  ],
   "memoryGrants.screen.loadError": [
     {
       "type": 0,
@@ -249,18 +219,6 @@ export const catalog: MessageCatalog = {
       "value": "オフラインです。接続するとチーム記憶の許可を変更できます。"
     }
   ],
-  "memoryGrants.screen.offNoMemory": [
-    {
-      "type": 0,
-      "value": "オフにすると、チーム記憶を一切受け取りません。1対1のチャットでも呼び出した人の個人記憶は受け取りません。"
-    }
-  ],
-  "memoryGrants.screen.onReadsSummary": [
-    {
-      "type": 0,
-      "value": "オンにすると、記憶項目と要約を読み取ります。根拠となったメッセージ原文はチャンネルで許可された範囲までのみ読み取ります。"
-    }
-  ],
   "memoryGrants.screen.ownerLead": [
     {
       "type": 0,
@@ -277,12 +235,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チーム記憶の許可を閉じる"
-    }
-  ],
-  "memoryGrants.screen.phoneDesktopOnlyNote": [
-    {
-      "type": 0,
-      "value": "自分のエージェントのチーム記憶をオフにしたりもう一度オンにしたりするには、ウェブまたはデスクトップアプリをご利用ください。"
     }
   ],
   "memoryGrants.screen.retry": [

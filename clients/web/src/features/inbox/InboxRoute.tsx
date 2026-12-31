@@ -76,7 +76,9 @@ import { ReportsDesk } from "@/features/moderation/LazyReportsDesk";
 import { useMaskedMailbox, useMaskEntry } from "@/features/moderation/maskInbox";
 import { useOpenReports } from "@/features/moderation/useOpenReports";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
-import { needsMeTodo } from "@momo/core/features/inbox/needsMe";
+import { AgentDefaultAsk } from "./AgentDefaultAsk";
+import { useAgentAsk } from "./useAgentAsk";
+import { agentDefaultAsk, needsMeTodo } from "@momo/core/features/inbox/needsMe";
 import { useNeedsMe } from "./useNeedsMe";
 import { useSignalClock } from "./useSignalClock";
 import { useWorkArrivals } from "./useWorkArrivals";
@@ -251,7 +253,7 @@ export function InboxRoute() {
   const needs = useNeedsMe();
   const localWaiting = needs.panes;
   const [params, setParams] = useSearchParams();
-  const confirmations = useWorkConfirmations();
+  const confirmations = useWorkConfirmations(true);
   const isPhoneShell = useIsMobileShell();
   const routeRef = useRef<HTMLDivElement | null>(null);
   const routeTooNarrow = useRouteTooNarrow(routeRef);
@@ -703,6 +705,8 @@ export function InboxRoute() {
     directoryReady: context.rosterReady ?? false,
     role: viewerRole,
   });
+  const memoryAsk = useAgentAsk(session.member.workspaceId, session.member.id, agentDefaultAsk(confirmations.notices)?.id);
+  const showAsk = canShowTeamMemoryNotices && (filter === "all" || filter === "task") && memoryAsk.visible;
   const visibleTeamMemoryNotices = useMemo(
     () =>
       filterWebTeamMemoryNotices(
@@ -782,7 +786,7 @@ export function InboxRoute() {
   // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
   const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
   const hasVisibleItems =
-    hasAsks || shown.length > 0 ||
+    showAsk || hasAsks || shown.length > 0 ||
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
@@ -915,7 +919,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !hasVisibleSignals && !hasVisibleWork ? (
+              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -1023,6 +1027,10 @@ export function InboxRoute() {
                           </section>
                         );
                       })()}
+                      {showAsk && (
+                        <AgentDefaultAsk ask={memoryAsk} directory={context.directory} offline={offline}
+                          count={needsMeTodo(needs)} />
+                      )}
                       {hasVisibleWork && (
                         <WorkConfirmSection
                           rows={visibleConfirmations}
