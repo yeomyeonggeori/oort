@@ -52,6 +52,7 @@ import {
   useSidebarCollapsed,
 } from "@/app/sidebarCollapseStore";
 import { useSidebarShortcut } from "@/app/useSidebarShortcut";
+import { ProjectDockSlot, ProjectPanesProvider } from "@/features/projects/useProjectPanes";
 import { Sidebar } from "@/features/sidebar/Sidebar";
 import { HuddleSessionProvider } from "@/features/huddles/huddleSession";
 import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
@@ -417,6 +418,7 @@ export function AppShell({
       {/* 연결 상태 모델은 앱에 하나다(#5220). 위의 connStatus(`?agentwork=` 덮어쓰기까지 거친 값)를 읽으므로
        * 세션 공급자 **안**에 서고, 쓰기 게이트(`useOffline`)와 연결 카드·띠가 모두 이 한 벌을 읽는다. */}
       <ConnectionProvider>
+      <ProjectPanesProvider key={session.member.workspaceId + "/" + session.member.id} enabled={!stress}>
       {/* 허들 통화의 수명은 셸이 진다(#2764): 채널을 옮겨도 나가지 않고, 셸이 내려갈 때(로그아웃)만 함께 끝난다. */}
       <HuddleSessionProvider workspaceId={session.member.workspaceId} realtime={realtime}>
       <TeamExpressionsProvider>
@@ -602,7 +604,7 @@ export function AppShell({
             {/* 로컬 터미널(#2774 · #8091, ADR-0190 D1): 데스크탑 셸에서만. 브라우저 탭에는 로컬 PTY가 없으므로 판도,
              * ⌃` 키도 없다. 본문 판의 형제로 서서 자리와 크기를 스스로 셸에 건다(`DockFrame`): 열고 끌고 키워도 이 셸은
              * 다시 그려지지 않는다. */}
-            {localTerminal && !myWorkTab && <ConnectedTerminalDock />}
+            <ProjectDockSlot>{localTerminal && !myWorkTab && <ConnectedTerminalDock />}</ProjectDockSlot>
           </div>
           {/* Global keyboard paths that must work from any route (R-1 §2). */}
           <DecisionStageHost />
@@ -676,6 +678,7 @@ export function AppShell({
       </ShellNavProvider>
       </TeamExpressionsProvider>
       </HuddleSessionProvider>
+      </ProjectPanesProvider>
       </ConnectionProvider>
       </HiddenProvider>
       </MainAgentProvider>

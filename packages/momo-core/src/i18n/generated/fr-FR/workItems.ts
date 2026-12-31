@@ -1503,6 +1503,158 @@ export const catalog: MessageCatalog = {
       "value": "Selon GitHub"
     }
   ],
+  "workItems.panes.add": [
+    {
+      "type": 0,
+      "value": "Créer un projet ou un groupe"
+    }
+  ],
+  "workItems.panes.all": [
+    {
+      "type": 0,
+      "value": "Tous les appareils"
+    }
+  ],
+  "workItems.panes.checking": [
+    {
+      "type": 0,
+      "value": "Vérification de l’arrêt du terminal"
+    }
+  ],
+  "workItems.panes.editGroup": [
+    {
+      "type": 0,
+      "value": "Modifier le groupe"
+    }
+  ],
+  "workItems.panes.effect": [
+    {
+      "type": 0,
+      "value": "Le travail dans ce terminal s’arrêtera sur l’ordinateur où il est ouvert."
+    }
+  ],
+  "workItems.panes.empty": [
+    {
+      "type": 0,
+      "value": "Aucun projet pour le moment."
+    }
+  ],
+  "workItems.panes.failed": [
+    {
+      "type": 0,
+      "value": "Échec"
+    }
+  ],
+  "workItems.panes.groupName": [
+    {
+      "type": 0,
+      "value": "Nom du groupe"
+    }
+  ],
+  "workItems.panes.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la liste."
+    }
+  ],
+  "workItems.panes.needsInput": [
+    {
+      "type": 0,
+      "value": "Réponse requise"
+    }
+  ],
+  "workItems.panes.newGroup": [
+    {
+      "type": 0,
+      "value": "Nouveau groupe"
+    }
+  ],
+  "workItems.panes.none": [
+    {
+      "type": 0,
+      "value": "Aucun terminal ouvert."
+    }
+  ],
+  "workItems.panes.off": [
+    {
+      "type": 0,
+      "value": "Hors ligne"
+    }
+  ],
+  "workItems.panes.open": [
+    {
+      "type": 0,
+      "value": "Terminaux ouverts"
+    }
+  ],
+  "workItems.panes.personal": [
+    {
+      "type": 0,
+      "value": "Personnel"
+    }
+  ],
+  "workItems.panes.question": [
+    {
+      "type": 0,
+      "value": "Arrêter ce terminal ?"
+    }
+  ],
+  "workItems.panes.reconnect": [
+    {
+      "type": 0,
+      "value": "Se reconnecter"
+    }
+  ],
+  "workItems.panes.running": [
+    {
+      "type": 0,
+      "value": "En cours"
+    }
+  ],
+  "workItems.panes.stop": [
+    {
+      "type": 0,
+      "value": "Arrêter"
+    }
+  ],
+  "workItems.panes.stopError": [
+    {
+      "type": 0,
+      "value": "Impossible d’arrêter le terminal. Vérifiez à nouveau son état."
+    }
+  ],
+  "workItems.panes.stopping": [
+    {
+      "type": 0,
+      "value": "Arrêt en cours"
+    }
+  ],
+  "workItems.panes.terminal": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "workItems.panes.where": [
+    {
+      "type": 0,
+      "value": "Ouvert sur "
+    },
+    {
+      "type": 1,
+      "value": "device"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "workItems.panes.working": [
+    {
+      "type": 0,
+      "value": "En activité"
+    }
+  ],
   "workItems.participants.addTitle": [
     {
       "type": 0,

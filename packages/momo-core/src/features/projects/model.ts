@@ -17,6 +17,8 @@ export interface Project {
   /** 이 프로젝트 전체에서 한 번에 하는 업무의 수(1 ~ `PROJECT_ACTIVE_MAX`). 다 차면 서버가 도구의 가져가기를 거절한다(ADR-0236 D8). */
   maxActive: number;
   myRole: ProjectRole;
+  /** Only set for a project created for one person (ADR-0250 D1). */
+  personalOwnerId?: string;
 }
 
 /** `available`이 거짓이면 자리는 있지만 지금은 움직이지 못한다(정지 · 게스트 · 꺼진 에이전트). */
@@ -42,7 +44,8 @@ function projectFromWire(value: unknown): Project | null {
   const id = str(value, "id");
   const name = str(value, "name");
   if (id === undefined || name === undefined) return null;
-  return { id, name, goal: str(value, "goal") || null, paused: bool(value, "paused") === true, archived: str(value, "state") === "archived", maxActive: num(value, "maxActiveSteps") ?? PROJECT_ACTIVE_MAX, myRole: role(str(value, "myRole")) };
+  const personalOwnerId = str(value, "personalOwnerId");
+  return { id, name, ...(personalOwnerId ? { personalOwnerId } : {}), goal: str(value, "goal") || null, paused: bool(value, "paused") === true, archived: str(value, "state") === "archived", maxActive: num(value, "maxActiveSteps") ?? PROJECT_ACTIVE_MAX, myRole: role(str(value, "myRole")) };
 }
 
 export function projectsPageFromWire(value: unknown): { projects: Project[]; nextCursor: string | null } {
