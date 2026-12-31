@@ -21,14 +21,14 @@ import { resolveToolLogo } from "@/features/aiHub/tools/toolLogoCatalog";
 // 장식이다: 상자가 `aria-hidden`이고 이름은 곁의 글자가 말한다.
 // =============================================================================
 
-/** 공식 표시가 서는 상자의 채움. 에이전트 단 색 위에 남의 표시를 얹지 않는다. */
+/** 공식 표시가 서는 상자의 채움. 에이전트 단 색 위에 남의 표시를 얹지 않고, 다른 그림처럼 테두리를 두르지 않는다. */
 export const AGENT_BRAND_SURFACE: Record<AgentBrand, string> = {
-  muse: "border border-avatar-edge bg-surface text-agent",
-  dots: "border border-avatar-edge bg-surface text-agent",
-  grokbot: "border border-avatar-edge bg-surface text-agent",
-  pickle: "border border-avatar-edge bg-surface text-agent",
-  hermes: "border border-avatar-edge bg-agent-brand-plate text-agent",
-  claude: "border border-avatar-edge bg-surface text-agent",
+  muse: "bg-surface text-agent",
+  dots: "bg-surface text-agent",
+  grokbot: "bg-surface text-agent",
+  pickle: "bg-surface text-agent",
+  hermes: "bg-agent-brand-plate text-agent",
+  claude: "bg-surface text-agent",
 };
 
 const ART: Record<AgentBrand, { src: string | null; className: string }> = {
