@@ -13,28 +13,4 @@ export const ASSISTANT_ART: Readonly<Record<AssistantBrand, Readonly<Record<Assi
     making: picture(require('../../design/brand/agents/motion/muse-making.webp')),
     done: picture(require('../../design/brand/agents/motion/muse-done.webp')),
   },
-  dots: {
-    calling: picture(require('../../design/brand/agents/motion/dots-calling.webp')),
-    working: picture(require('../../design/brand/agents/motion/dots-working.webp')),
-    making: picture(require('../../design/brand/agents/motion/dots-making.webp')),
-    done: picture(require('../../design/brand/agents/motion/dots-done.webp')),
-  },
-  grokbot: {
-    calling: picture(require('../../design/brand/agents/motion/grokbot-calling.webp')),
-    working: picture(require('../../design/brand/agents/motion/grokbot-working.webp')),
-    making: picture(require('../../design/brand/agents/motion/grokbot-making.webp')),
-    done: picture(require('../../design/brand/agents/motion/grokbot-done.webp')),
-  },
-  pickle: {
-    calling: picture(require('../../design/brand/agents/motion/pickle-calling.webp')),
-    working: picture(require('../../design/brand/agents/motion/pickle-working.webp')),
-    making: picture(require('../../design/brand/agents/motion/pickle-making.webp')),
-    done: picture(require('../../design/brand/agents/motion/pickle-done.webp')),
-  },
-  hermes: {
-    calling: picture(require('../../design/brand/agents/motion/hermes-calling.webp')),
-    working: picture(require('../../design/brand/agents/motion/hermes-working.webp')),
-    making: picture(require('../../design/brand/agents/motion/hermes-making.webp')),
-    done: picture(require('../../design/brand/agents/motion/hermes-done.webp')),
-  },
 };

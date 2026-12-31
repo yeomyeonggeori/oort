@@ -12,8 +12,8 @@ import type { Track } from "../waiting/curves";
 
 /** 부르는 중 · 일하는 중 · 정리하는 중 · 답함(한 번). */
 export type AssistantMood = "calling" | "working" | "making" | "done";
-/** 움직임이 있는 비서. */
-export type AssistantBrand = VerifiedAgentBrandBadge;
+/** 움직임이 있는 비서. 닷츠 · 그록봇 · 피클 · Hermes는 그림이 갖춰지면 더한다. */
+export type AssistantBrand = Extract<VerifiedAgentBrandBadge, "muse">;
 
 export interface AssistantSheet {
   readonly frames: number;
@@ -33,14 +33,6 @@ export const ASSISTANT_OVERHANG = (ASSISTANT_CELL_RATIO - 1) / 2;
 /** 마지막 모습의 그림을 기다려 주는 때(ms). 넘으면 그 모습 없이 끝났다고 알린다. */
 export const ASSISTANT_LATE_MS = 800;
 
-/** 면으로 된 셋. */
-const DRAWN: Readonly<Record<AssistantMood, AssistantSheet>> = {
-  calling: { frames: 104, fps: 24 },
-  working: { frames: 64, fps: 24 },
-  making: { frames: 56, fps: 24 },
-  done: { frames: 48, fps: 24 },
-};
-
 export const ASSISTANT_SHEETS: Readonly<Record<AssistantBrand, Readonly<Record<AssistantMood, AssistantSheet>>>> = {
   // 공식 영상에서 멈춰 있는 앞뒤를 덜고, 쉬는 만큼은 마지막 칸이 서 있는다.
   muse: {
@@ -48,16 +40,6 @@ export const ASSISTANT_SHEETS: Readonly<Record<AssistantBrand, Readonly<Record<A
     working: { frames: 80, fps: 24, rest: 200 },
     making: { frames: 92, fps: 24, rest: 300 },
     done: { frames: 71, fps: 24, rest: 200 },
-  },
-  dots: DRAWN,
-  grokbot: DRAWN,
-  pickle: DRAWN,
-  // 검은 선이 통째로 움직이는 그림이라 칸마다 무겁다. 길이는 같고 칸을 성기게 둔다.
-  hermes: {
-    calling: { frames: 52, fps: 12 },
-    working: { frames: 40, fps: 15 },
-    making: { frames: 35, fps: 15 },
-    done: { frames: 30, fps: 15 },
   },
 };
 
