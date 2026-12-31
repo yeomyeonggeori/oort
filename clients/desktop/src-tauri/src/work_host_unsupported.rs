@@ -12,6 +12,13 @@ impl WorkHostState {
 
 pub fn start_if_registered(_app: &tauri::AppHandle) {}
 
+pub(crate) mod panes {
+    #[tauri::command]
+    pub async fn work_host_panes() -> Result<(), String> {
+        Err(super::UNSUPPORTED.into())
+    }
+}
+
 const UNSUPPORTED: &str = "unsupported_platform";
 
 #[tauri::command]

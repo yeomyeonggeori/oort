@@ -37,6 +37,7 @@ export interface ShareCollectorsDeps {
 
 export function harnessOf(program: PtyProgram): S1Harness {
   if (program.kind === "shell") return "shell";
+  if (program.kind === "workHostCodexLogin") return "codex";
   return program.id === "claude" || program.id === "codex" || program.id === "grok" ? program.id : "other";
 }
 

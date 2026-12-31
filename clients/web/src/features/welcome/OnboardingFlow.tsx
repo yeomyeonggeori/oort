@@ -371,7 +371,7 @@ export function OnboardingFlow({ onLeave }: { onLeave: () => void }) {
       workspaceId,
       serverOrigin: startServer,
       harness: wireHarness,
-      hostToolLogin: null,
+      codexAttempt: ctx?.codexAttempt,
       localToolLogin,
       toolProfileEnabled,
       verifyThisMacOwnership: true,

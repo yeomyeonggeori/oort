@@ -604,7 +604,7 @@ export function AppShell({
             {/* 로컬 터미널(#2774 · #8091, ADR-0190 D1): 데스크탑 셸에서만. 브라우저 탭에는 로컬 PTY가 없으므로 판도,
              * ⌃` 키도 없다. 본문 판의 형제로 서서 자리와 크기를 스스로 셸에 건다(`DockFrame`): 열고 끌고 키워도 이 셸은
              * 다시 그려지지 않는다. */}
-            <ProjectDockSlot>{localTerminal && !myWorkTab && <ConnectedTerminalDock />}</ProjectDockSlot>
+            <ProjectDockSlot localTerminal={localTerminal}>{localTerminal && !myWorkTab && <ConnectedTerminalDock />}</ProjectDockSlot>
           </div>
           {/* Global keyboard paths that must work from any route (R-1 §2). */}
           <DecisionStageHost />

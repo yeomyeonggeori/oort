@@ -14,13 +14,17 @@ import {HOME_PANES, type HomePaneKey} from './homeColumns';
 // - 칸마다 굴린 자리(`offsets`)를 따로 지킨다.
 // =============================================================================
 
+export type HomePage = HomePaneKey | 'projects';
+const ALL_PAGES: readonly HomePage[] = [...HOME_PANES, 'projects'];
+
 export interface HomePanes {
-  pane: HomePaneKey;
+  pages: readonly HomePage[];
+  pane: HomePage;
   width: number;
   /** 가로로 넘어간 만큼(pt). */
   x: Animated.Value;
   /** 그 칸으로. 동작 줄이기면 바로 바뀐다. */
-  go: (next: HomePaneKey) => void;
+  go: (next: HomePage) => void;
   /** 보던 칸의 자리에 움직임 없이 맞춘다. */
   settle: () => void;
   offsets: React.MutableRefObject<Record<HomePaneKey, number>>;
@@ -33,22 +37,24 @@ export interface HomePanes {
   };
 }
 
-export function useHomePanes(active: boolean): HomePanes {
+export function useHomePanes(active: boolean, projects = false): HomePanes {
   const reduceMotion = useReduceMotionRef();
   const screen = useWindowDimensions().width;
   const [width, setWidth] = useState(screen);
-  const [pane, setPane] = useState<HomePaneKey>('people');
+  const pages = projects ? ALL_PAGES : HOME_PANES;
+  const [selected, setPane] = useState<HomePage>('people');
+  const pane = selected === 'projects' && !projects ? 'rooms' : selected;
   const x = useRef(new Animated.Value(0)).current;
   const pagerRef = useRef<ScrollView | null>(null);
   const offsets = useRef<Record<HomePaneKey, number>>({people: 0, rooms: 0});
-  const now = useRef({active, width, pane});
-  now.current = {active, width, pane};
+  const now = useRef({active, width, pane, pages});
+  now.current = {active, width, pane, pages};
   /** 제목을 눌러 가는 중인 칸. 지나가는 자리가 칸을 되돌리지 않게 한다. */
-  const aim = useRef<HomePaneKey | null>(null);
+  const aim = useRef<HomePage | null>(null);
 
   /** 보던 칸의 자리에 움직임 없이 맞춘다. */
   const settle = useCallback(() => {
-    const to = HOME_PANES.indexOf(now.current.pane) * now.current.width;
+    const to = now.current.pages.indexOf(now.current.pane) * now.current.width;
     aim.current = null;
     x.setValue(to);
     pagerRef.current?.scrollTo({x: to, y: 0, animated: false});
@@ -58,8 +64,15 @@ export function useHomePanes(active: boolean): HomePanes {
     if (active) settle();
   }, [active, width, settle]);
 
-  const go = useCallback((next: HomePaneKey) => {
-    const to = HOME_PANES.indexOf(next) * now.current.width;
+  useEffect(() => {
+    if (selected !== pane) {
+      setPane(pane);
+      settle();
+    }
+  }, [pane, selected, settle]);
+
+  const go = useCallback((next: HomePage) => {
+    const to = now.current.pages.indexOf(next) * now.current.width;
     const pager = pagerRef.current;
     const animated = pager !== null && !reduceMotion.current;
     aim.current = animated ? next : null;
@@ -74,9 +87,9 @@ export function useHomePanes(active: boolean): HomePanes {
       const {active: here, width: full} = now.current;
       // 탭이 숨으며 그릇이 접힌 순간의 값은 넘긴 것이 아니다.
       if (!here || Math.abs(layoutMeasurement.width - full) > 1) return;
-      const next = HOME_PANES[Math.max(0, Math.min(HOME_PANES.length - 1, Math.round(contentOffset.x / full)))] ?? 'people';
+      const next = now.current.pages[Math.max(0, Math.min(now.current.pages.length - 1, Math.round(contentOffset.x / full)))] ?? 'people';
       if (aim.current !== null) {
-        if (Math.abs(contentOffset.x - HOME_PANES.indexOf(aim.current) * full) > 1) return;
+        if (Math.abs(contentOffset.x - now.current.pages.indexOf(aim.current) * full) > 1) return;
         aim.current = null;
       }
       setPane(next);
@@ -93,5 +106,5 @@ export function useHomePanes(active: boolean): HomePanes {
     };
   }, [x]);
 
-  return {pane, width, x, go, settle, offsets, pagerRef, pager};
+  return {pane, pages, width, x, go, settle, offsets, pagerRef, pager};
 }

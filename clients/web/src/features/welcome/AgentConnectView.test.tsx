@@ -76,6 +76,7 @@ function mount(over: Partial<AgentConnectViewProps> = {}, links: Partial<Record<
     },
     start: vi.fn(),
     retry: vi.fn(),
+    loginCodex: vi.fn(),
     returned: vi.fn(),
     cancel: vi.fn(),
   };

@@ -100,7 +100,7 @@ export function installConnectShell(options: {
         const id = nextPty++;
         const counts = { onOutput: 0, onExit: 0, onSignal: 0 };
         const { program } = args.request as { program: { id: Tool; kind: string } };
-        shell.spawned.push({ id, tool: program.id, kind: program.kind });
+        shell.spawned.push({ id, tool: program.kind === "workHostCodexLogin" ? "codex" : program.id, kind: program.kind });
         panes.set(id, {
           say: (name, message) =>
             callbacks.get((args[name] as { id: number }).id)?.({ index: counts[name]++, message }),
@@ -160,6 +160,8 @@ export interface ConnectServer {
   signed: boolean;
   /** 실행 자리가 질문용 폴더를 알렸는가. 등록 직후에는 아직이다. */
   folderReady: boolean;
+  codexLogin?: boolean;
+  lastSeenAtMs: number;
   answer: (method: string, path: string, body: string | null) => { status: number; body: unknown } | null;
 }
 
@@ -173,6 +175,7 @@ export function createConnectServer(input: { registered: boolean; signed?: boole
     registered: input.registered,
     signed: input.signed !== false,
     folderReady: input.registered,
+    lastSeenAtMs: 10,
     answer(method, path, body) {
       server.asked.push(`${method} ${path.split("/").slice(-2).join("/")}`);
       if (path.endsWith("/personal-agents")) {
@@ -231,7 +234,8 @@ export function createConnectServer(input: { registered: boolean; signed?: boole
                   ownerMemberId: me,
                   type: "app",
                   displayName: "MyMac",
-                  capabilities: {},
+                  capabilities: server.codexLogin === undefined ? {} : { codex_login: server.codexLogin },
+                  lastSeenAtMs: server.lastSeenAtMs,
                   createdAtMs: 0,
                   online: true,
                   ...(server.folderReady ? { defaultFolderId: "fld_0123456789abcdef0123" } : {}),

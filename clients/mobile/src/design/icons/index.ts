@@ -270,6 +270,14 @@ export const AI_CONNECT_ICONS = {
 
 export const AI_CONNECT_ICON_SIZE = 14;
 
+// ---- 프로젝트의 기기 고르기 아이콘 둘 (#8091) ----------------------------------
+// Lucide `monitor-smartphone` · `laptop`(ISC, 웹 0.454.0의 경로 그대로), 같은 레시피
+// (선 1.8, viewBox 24, 1·2·3배) 22pt. 14pt로 구운 위 노트북을 키우면 흐려진다.
+export const DEVICE_ICONS = {
+  all: require('./devices22.png') as ImageSourcePropType,
+  one: require('./laptop22.png') as ImageSourcePropType,
+} as const;
+
 // ---- 첨부 메뉴 아이콘 셋 (#4180) ----------------------------------------------
 // Lucide `camera`·`image`·`file`(ISC, 웹이 `lucide-react`로 쓰는 같은 집합 — 웹 0.454.0의
 // 경로 그대로), 같은 레시피(선 1.8, viewBox 24, 1·2·3배). 22pt(`MENU_ICON_SIZE`)는 + 메뉴 아이콘과 같은 크기다 —

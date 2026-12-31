@@ -40,12 +40,13 @@ import Security
 // Hardening before stage 2 (review of #3043, M-1..M-4):
 //
 //   5. Only instruction payloads are signed (M-3). `sign` refuses any message
-//      that is not exactly a 13-line `momo.human.control.v2`/`v3` payload with
+//      outside the schema/line table below, including controls v2–4 and
+//      owner-only pane stops (ADR-0250 D9). Payloads must have
 //      no control character, so the key is not an oracle for arbitrary bytes.
 //      Endorsements and revocations (`device_endorse.v1`/`device_revoke.v1`)
 //      are signed by the root Mac only (ADR-0146 D-6/D-7) and refused here
 //      (server-rust/crates/momo-wire/src/human_control.rs,
-//      docs/api/human-control-signing.vectors.json). The one other letter is
+//      docs/api/human-control-signing.vectors.json). The rebind letter is
 //      the key's own move onto a new sign-in, `momo.human.device_rebind.v1`
 //      (7 lines, #3103; ADR-0146 D-7 증보 #3097), and only when its public-key
 //      line is THIS key's (`checkRebindNamesKey`): the key signs its own move,
@@ -214,6 +215,7 @@ public struct MomoDeviceKeyStore {
     "momo.human.control.v2": 13,
     "momo.human.control.v3": 13,
     "momo.human.control.v4": 13,
+    "momo.human.pane.v1": 17,
     "momo.human.device_rebind.v1": 7,
   ]
   /// #3103 (momo-wire `DEVICE_REBIND_SCHEMA_V1`): the key moves itself onto
@@ -261,6 +263,12 @@ public struct MomoDeviceKeyStore {
     }
     guard lines.count == expected else {
       throw MomoDeviceKeyFailure.payloadRejected("\(lines[0]) has \(expected) lines, got \(lines.count)")
+    }
+    // ADR-0250 D9 permits only the owner's stop. No guest or input commands.
+    if lines[0] == "momo.human.pane.v1" {
+      guard !lines[4].isEmpty, lines[4] == lines[5], lines[10] == "stop", lines[11] == "-", lines[12] == "-" else {
+        throw MomoDeviceKeyFailure.payloadRejected("not an owner pane stop")
+      }
     }
   }
 
