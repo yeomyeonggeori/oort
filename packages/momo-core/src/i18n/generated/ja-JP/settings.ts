@@ -5699,6 +5699,60 @@ export const catalog: MessageCatalog = {
       "value": "プロフィール"
     }
   ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "もう一度"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "今届きました"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "届きませんでした"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "スマホの通知を確認"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "送ってみる"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "送信中"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "スマホに送りました"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "通知の確認"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "スマホに届きませんでした"
+    }
+  ],
   "settings.quota.description": [
     {
       "type": 0,

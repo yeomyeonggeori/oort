@@ -105,7 +105,7 @@ it.each(['ws', 'other-ws'])('폰은 요청 중 %s의 다른 채널을 열어도 
     rerender({workspaceId: nextWorkspaceId});
     act(() => result.current.open(nextTarget));
     expect(api).toHaveBeenCalledTimes(1);
-    expect(api).toHaveBeenCalledWith('ws', 'c1', true);
+    expect(api).toHaveBeenCalledWith('ws', 'c1', true, undefined);
     await act(async () => { reject(new Error('offline')); });
     expect(client.getQueryData<Channel[]>(['channels', 'ws'])).toEqual([original, other]);
     expect(client.getQueryData<Channel[]>(['channels', 'other-ws'])).toEqual([elsewhere]);

@@ -1226,6 +1226,15 @@ export const messageKeys = [
   "settings.profile.taglineLabel",
   "settings.profile.title",
   "settings.profile.workspaceIdLabel",
+  "settings.pushTest.again",
+  "settings.pushTest.arrived",
+  "settings.pushTest.missed",
+  "settings.pushTest.phoneTitle",
+  "settings.pushTest.send",
+  "settings.pushTest.sending",
+  "settings.pushTest.sent",
+  "settings.pushTest.title",
+  "settings.pushTest.unreached",
   "settings.quota.checkedAgo",
   "settings.quota.checkedJustNow",
   "settings.quota.description",
@@ -3316,6 +3325,15 @@ export const argumentSpecs = {
   "settings.profile.taglineLabel": {},
   "settings.profile.title": {},
   "settings.profile.workspaceIdLabel": {},
+  "settings.pushTest.again": {},
+  "settings.pushTest.arrived": {},
+  "settings.pushTest.missed": {},
+  "settings.pushTest.phoneTitle": {},
+  "settings.pushTest.send": {},
+  "settings.pushTest.sending": {},
+  "settings.pushTest.sent": {},
+  "settings.pushTest.title": {},
+  "settings.pushTest.unreached": {},
   "settings.quota.checkedAgo": {
     "amount": "string",
     "unit": "string"
@@ -5291,6 +5309,15 @@ export interface MessageArgs {
   "settings.profile.taglineLabel": Record<string, never>;
   "settings.profile.title": Record<string, never>;
   "settings.profile.workspaceIdLabel": Record<string, never>;
+  "settings.pushTest.again": Record<string, never>;
+  "settings.pushTest.arrived": Record<string, never>;
+  "settings.pushTest.missed": Record<string, never>;
+  "settings.pushTest.phoneTitle": Record<string, never>;
+  "settings.pushTest.send": Record<string, never>;
+  "settings.pushTest.sending": Record<string, never>;
+  "settings.pushTest.sent": Record<string, never>;
+  "settings.pushTest.title": Record<string, never>;
+  "settings.pushTest.unreached": Record<string, never>;
   "settings.quota.checkedAgo": { amount: string; unit: string };
   "settings.quota.checkedJustNow": Record<string, never>;
   "settings.quota.description": Record<string, never>;

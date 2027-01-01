@@ -132,5 +132,15 @@
   "channels.archive.network": "未能完成。{reason}",
   "channels.archive.networkFixed": "未能完成。无法连接到服务器。请检查地址和网络后重试。",
   "channels.archive.generic": "未能完成。请重试。",
-  "channels.archive.named": "{name} · 已归档"
+  "channels.archive.named": "{name} · 已归档",
+  "channels.quiet.off": "关闭通知",
+  "channels.quiet.on": "打开通知",
+  "channels.quiet.hour": "一小时",
+  "channels.quiet.morning": "到明天早上",
+  "channels.quiet.always": "一直",
+  "channels.quiet.until": "到{when}",
+  "channels.quiet.didUntil": "{when}前不会通知",
+  "channels.quiet.didOff": "已关闭通知",
+  "channels.quiet.didOn": "已打开通知",
+  "channels.quiet.undo": "撤销"
 }

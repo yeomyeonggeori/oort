@@ -5739,6 +5739,60 @@ export const catalog: MessageCatalog = {
       "value": "个人资料"
     }
   ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "再发一次"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "刚刚收到"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "没有收到"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "检查手机通知"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "发一条试试"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "正在发送"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "已发送到手机"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "检查通知"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "没有送达手机"
+    }
+  ],
   "settings.quota.description": [
     {
       "type": 0,

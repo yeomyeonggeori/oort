@@ -1781,5 +1781,14 @@
   "settings.devAccess.pickTool": "어느 도구로 쓸지 골라 주세요.",
   "settings.devAccess.projectReportHint": "이 프로젝트의 업무를 보고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요.",
   "settings.devAccess.projectAllHint": "이 프로젝트의 업무를 보고, 제안하고, 맡은 단계를 하며 진행 상황을 남기고, 끝나면 넘겨요. 메시지는 쓰지 못해요.",
-  "settings.devAccess.sayNext": "도구에게 「다음 업무 해 줘」라고 말해 보세요."
+  "settings.devAccess.sayNext": "도구에게 「다음 업무 해 줘」라고 말해 보세요.",
+  "settings.pushTest.title": "알림 확인",
+  "settings.pushTest.phoneTitle": "폰 알림 확인",
+  "settings.pushTest.send": "보내 보기",
+  "settings.pushTest.again": "한 번 더",
+  "settings.pushTest.sending": "보내는 중",
+  "settings.pushTest.arrived": "방금 왔어요",
+  "settings.pushTest.missed": "오지 않았어요",
+  "settings.pushTest.sent": "폰으로 보냈어요",
+  "settings.pushTest.unreached": "폰에 닿지 않았어요"
 }

@@ -5883,6 +5883,60 @@ export const catalog: MessageCatalog = {
       "value": "Perfil"
     }
   ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "Otra vez"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "Acaba de llegar"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "No llegó"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Probar notificaciones del teléfono"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "Enviar prueba"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "Enviando"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "Enviada a tu teléfono"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "Probar notificaciones"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "No llegó a tu teléfono"
+    }
+  ],
   "settings.quota.description": [
     {
       "type": 0,

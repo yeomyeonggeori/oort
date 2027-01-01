@@ -61,8 +61,8 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
   return {
     ...actual,
-    setChannelNotificationPref: (ws: string, ch: string, muted: boolean) =>
-      setChannelNotificationPref(ws, ch, muted) as Promise<boolean>,
+    setChannelNotificationPref: (...sent: unknown[]) =>
+      setChannelNotificationPref(...sent.filter((value) => value !== undefined)) as Promise<boolean>,
     updateReadState: (
       ws: string,
       ch: string,
@@ -381,6 +381,12 @@ function openSub(triggerKey: "copy-group" | "move-to-section") {
   if (!subMenu(triggerKey)) throw new Error(`하위 판이 열리지 않았다: ${triggerKey}`);
 }
 
+/** 「알림 끄기 ›」를 펼쳐 「계속」을 고른다(#4344). */
+function muteForGood(): void {
+  if (!item("quiet-always")) clickItem("mute-toggle");
+  clickItem("quiet-always");
+}
+
 describe("사이드바 행 우클릭 (BT-1 / #1929)", () => {
   it("우클릭이 이 행의 메뉴를 연다", () => {
     mountRow();
@@ -434,7 +440,7 @@ describe("음소거 토글 왕복", () => {
   it("누르면 이 채널만 PUT 하고, 성공하면 메뉴가 닫힌다", async () => {
     mountRow();
     rightClick();
-    clickItem("mute-toggle");
+    muteForGood();
     // react-query 의 `mutate` 는 마이크로태스크에서 mutationFn 을 부른다.
     await flush();
     expect(setChannelNotificationPref).toHaveBeenCalledTimes(1);
@@ -461,7 +467,7 @@ describe("음소거 토글 왕복", () => {
     setChannelNotificationPref.mockRejectedValue(new Error("nope"));
     mountRow();
     rightClick();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
     expect(menu()).not.toBeNull();
     const banner = document.querySelector('[data-testid="channel-row-action-error"]');
@@ -702,10 +708,19 @@ describe("메뉴 안의 화살표 순회 (design-review #1937 B-1)", () => {
     expect(menu()).not.toBeNull();
     expect(document.activeElement).toBe(item("mute-toggle"));
 
+    // Enter 는 얼마나인지를 펼치고 첫 줄(한 시간)에 선다(#4344). 한 번 더 누르면 그만큼 조용하다.
+    pressKey(document.activeElement, "Enter");
+    await flush();
+    expect(setChannelNotificationPref).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(item("quiet-hour"));
+    const before = Date.now();
     pressKey(document.activeElement, "Enter");
     await flush();
     expect(setChannelNotificationPref).toHaveBeenCalledTimes(1);
-    expect(setChannelNotificationPref).toHaveBeenCalledWith(WS, CHANNEL_ID, true);
+    const [, , muted, until] = setChannelNotificationPref.mock.calls[0] as [string, string, boolean, number];
+    expect(muted).toBe(true);
+    expect(until - before).toBeGreaterThanOrEqual(3_600_000);
+    expect(until - before).toBeLessThan(3_660_000);
   });
 
   it("↓ 로 네 항목을 끝까지 걸어도 메뉴가 살아 있다", async () => {
@@ -890,11 +905,12 @@ describe("design-review #1937 R1 수리", () => {
     mountRow();
     rightClick();
     expect(item("mute-toggle")?.textContent?.trim()).toBe(koCopy(CHANNEL_MUTE_KEY));
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
     const busyRow = item("mute-toggle");
     expect(busyRow?.getAttribute("aria-busy")).toBe("true");
-    expect(busyRow?.textContent?.trim()).toBe("알림 꺼짐");
+    // 답이 올 때까지 줄은 그대로다: 먼저 「알림 켜기」로 바뀌면 열려 있던 하위 판이 손 밑에서 사라진다.
+    expect(busyRow?.textContent?.trim()).toBe("알림 끄기");
     expect(busyRow?.querySelector("svg.lucide-bell-off")).not.toBeNull();
     expect(busyRow?.hasAttribute("disabled")).toBe(false);
     // 흐림 규칙(`data-[disabled]:opacity-50`)은 이 그릇에 늘 적혀 있지만 그
@@ -907,9 +923,9 @@ describe("design-review #1937 R1 수리", () => {
     setChannelNotificationPref.mockReturnValue(new Promise(() => undefined));
     mountRow();
     rightClick();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
     expect(setChannelNotificationPref).toHaveBeenCalledTimes(1);
   });
@@ -923,7 +939,7 @@ describe("design-review #1937 R1 수리", () => {
     updateReadState.mockReturnValue(new Promise(() => undefined));
     mountRow();
     rightClick();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
     // 알림은 도는 중이고, 읽음 항목은 쉬는 낱말을 이고 있다.
     expect(item("mute-toggle")?.getAttribute("aria-busy")).toBe("true");
@@ -948,9 +964,9 @@ describe("design-review #1937 R1 수리", () => {
     setChannelNotificationPref.mockReturnValue(new Promise(() => undefined));
     mountRow();
     rightClick();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
     expect(setChannelNotificationPref).toHaveBeenCalledTimes(1);
   });
@@ -971,7 +987,7 @@ describe("design-review #1937 R1 수리", () => {
     setChannelNotificationPref.mockRejectedValue(new Error("nope"));
     mountRow();
     rightClick();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
     const banner = document.querySelector<HTMLElement>(
       '[data-testid="channel-row-action-error"]'
@@ -987,7 +1003,7 @@ describe("design-review #1937 R1 수리", () => {
     setChannelNotificationPref.mockRejectedValue(new Error("nope"));
     mountRow();
     rightClick();
-    clickItem("mute-toggle");
+    muteForGood();
     await flush();
     const banner = document.querySelector<HTMLElement>(
       '[data-testid="channel-row-action-error"]'
@@ -1326,7 +1342,7 @@ describe("복사 무리 (#3963)", () => {
       "copy",
       "section",
       "mark-read",
-      "bell",
+      "bell-off",
       "star",
       "leave",
       "copy-name",
