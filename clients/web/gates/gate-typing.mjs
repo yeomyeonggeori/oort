@@ -528,7 +528,9 @@ function typingLine(page) {
 }
 
 async function typingGone(page, timeout) {
-  await page.waitForFunction(() => document.querySelector('[data-testid="typing-row"]') === null, undefined, { timeout }).catch(async () => {
+  // 창 크기를 바꾸면 가상 목록이 줄을 다시 세우느라 칸이 잠깐 DOM에서 빠진다. 낭독 글까지 비어야 정말 걷힌 것이다.
+  const gone = () => document.querySelector('[data-testid="typing-row"]') === null && !document.querySelector('[data-testid="typing-announcement"]')?.textContent;
+  await page.waitForFunction(gone, undefined, { timeout }).catch(async () => {
     const state = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="typing-row"]')].map((row) => row.textContent));
     const late = await state();
     await wait(5_000);
@@ -1023,7 +1025,7 @@ async function exercise(browser) {
     );
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await typingGone(page, 25_000);
+  await typingGone(page, 30_000);
 
   // ---- 1. 에이전트는 작성 중이 아니다 ---------------------------------------
   await publishTyping(page, { memberId: agentId, ttlMs: 4_000 });
@@ -1165,7 +1167,7 @@ async function exercise(browser) {
   const ttlStart = Date.now();
   // 새 신호 하나만 남기고 짧은 TTL로 갈아 준다. 나머지는 8초 TTL이라 아래 대기와
   // 섞이므로, 먼저 그것들이 만료되기를 기다린다.
-  await typingGone(page, 12_000);
+  await typingGone(page, 16_000);
   console.log(
     `[ttl] 8s TTL 신호 3건이 ${Math.round(Date.now() - ttlStart)}ms 뒤 스스로 사라졌다`
   );

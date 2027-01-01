@@ -667,12 +667,13 @@ async function exercise(browser, layout) {
     range.selectNodeContents(node);
     const ink = range.getBoundingClientRect();
     const left = scroller.getBoundingClientRect().left + scroller.clientLeft;
-    return { off: Math.round((ink.left + ink.width / 2 - (left + scroller.clientWidth / 2)) * 10) / 10, bar: scroller.offsetWidth - scroller.clientWidth };
+    const size = getComputedStyle(document.documentElement).getPropertyValue("--scrollbar-size");
+    return { size, off: Math.round((ink.left + ink.width / 2 - (left + scroller.clientWidth / 2)) * 10) / 10, bar: scroller.offsetWidth - scroller.clientWidth };
   });
   console.log(`[day] 떠 있는 날짜 ${JSON.stringify(floats)}`);
   if (floats.off === undefined) throw new Error(`올려 읽는데 떠 있는 날짜가 서지 않았다(${JSON.stringify(floats)})`);
   if (Math.abs(floats.off) > 1) {
-    throw new Error(`떠 있는 날짜가 글의 칸 한가운데에서 ${floats.off}px 비켜 섰다(스크롤 막대 ${floats.bar}px)`);
+    throw new Error(`떠 있는 날짜가 글의 칸 한가운데에서 ${floats.off}px 비켜 섰다(스크롤 막대 ${floats.bar}px · 앱이 잰 폭 ${floats.size})`);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByTestId("timeline-virtuoso").evaluate((node) => { node.scrollTop = node.scrollHeight; });
@@ -1107,8 +1108,9 @@ async function main() {
     for (const engine of engines) {
       console.log(`[engine] ${engine}`);
       const browser = await playwright[engine].launch(
-        // 맥의 헤드리스 Chromium은 막대를 숨긴다. 1이면 막대가 자리를 차지하는 창으로 잰다(리눅스 WebKit은 늘 그렇다).
-        engine === "chromium" && process.env.BORDERS_GATE_SCROLLBARS === "1" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}
+        // 헤드리스 Chromium은 막대를 숨기면서도 목록의 막대 자리(`scrollbar-gutter`) 15px은 비워 둔다: 앱이 재는 막대 폭은 0인데 목록은 좁은, 실제 창에는
+        // 없는 모습이다(리눅스 실측). 막대를 숨기지 않고 잰다.
+        engine === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}
       );
       try {
         // 줄 보기 장면이 먼저다: 위 red proof가 그 장면에서 기대한 문장으로 붉다(#6999).
