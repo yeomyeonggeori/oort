@@ -114,6 +114,7 @@ mod tests {
             routing: None,
             called_from_app: false,
             typed_now: true,
+            goes_again: false,
             dm_listen: Some((Uuid::from_u128(101), false)),
         };
         change(&mut send);

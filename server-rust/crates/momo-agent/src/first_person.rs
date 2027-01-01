@@ -14,6 +14,8 @@
 //! Every input is a row the server wrote. An agent's argument, the run's `input` and the job payload
 //! are not evidence.
 
+use std::collections::HashMap;
+
 use momo_db::DbError;
 use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
@@ -299,6 +301,34 @@ pub async fn chain_origin_in_tx(
         root_run_id: Some(row.try_get("id")?),
         first_person: judge_root(key, &facts, work_actor_is_human),
     })
+}
+
+/// 이 실행들을 처음 요청한 사람이에요. 실행의 답에 싣는 번호이고(ADR-0241 D5), 앱은 이 번호로 가릴지를 정해요. 사람이 아니거나 서버가 모르면
+/// 없어요. 게스트에게는 하나도 안 줘요. 부탁한 사람을 게스트에게 알려 주지 않는 것과 같아요(`message_ref`).
+///
+/// 판정은 DB의 `first_person`(migration 359)이 한 번에 해요. [`judge_root`]와 같은 표이고, 시험이 부름의 종류마다 둘을 견줘요.
+pub async fn requesters_of_runs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    run_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Uuid>, DbError> {
+    if run_ids.is_empty()
+        || momo_db::guest::is_guest_in_tx(conn, workspace_id, viewer_member_id).await?
+    {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT run.id, momo_block_private.first_person($1, run.id) FROM unnest($2::uuid[]) AS run(id)",
+    )
+    .bind(workspace_id)
+    .bind(run_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(run, person)| Some((run, person?)))
+        .collect())
 }
 
 /// Is this person in `channel_id` **now** (N3)? An active, undeleted human member of the workspace with

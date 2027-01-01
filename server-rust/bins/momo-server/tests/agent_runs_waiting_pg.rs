@@ -242,8 +242,22 @@ async fn four_viewers_of_one_line() {
         "nothing visible, nothing named"
     );
 
-    // What is ahead has no name, no room and no words, for anybody who is not in that room.
-    for page in [&as_me, &as_guest, &all_me, &all_guest] {
+    // What is ahead has no name, no room and no words, for anybody who is not in that room. A run that is listed says who asked
+    // for it, to people of the workspace (ADR-0241 D5, #8175); a guest is not told.
+    for (page, guest) in [
+        (&as_me, false),
+        (&as_guest, true),
+        (&all_me, false),
+        (&all_guest, true),
+    ] {
+        let mut page = page.clone();
+        for run in page["runs"].as_array_mut().expect("runs") {
+            let by = run
+                .as_object_mut()
+                .expect("a run")
+                .remove("requestedByMemberId");
+            assert_eq!(by.is_none(), guest, "{run}");
+        }
         let body = page.to_string().to_lowercase();
         for hidden in [ahead, elsewhere, w.mate.id] {
             assert!(!body.contains(&hidden.to_string()), "{hidden} in {body}");
@@ -325,6 +339,7 @@ async fn an_app_that_does_not_ask_reads_what_it_read_before() {
             "id": "<id>", "channelId": "<id>", "agentMemberId": "<id>", "triggerMessageId": "<id>",
             "triggerSummary": words, "status": "queued", "phase": "queued", "leaseState": "none",
             "stepCount": 0, "hasWorkItem": false, "createdAtMs": "<ms>", "updatedAtMs": "<ms>",
+            "requestedByMemberId": "<id>",
         });
         for (key, value) in extra.as_object().expect("fields") {
             run[key] = value.clone();

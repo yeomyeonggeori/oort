@@ -61,6 +61,14 @@ impl Scene {
             moderation_world::seat(&w.su, w.ws, w.room, who).await;
         }
         let agent = rig.personal(them.id).await;
+        // Teammates may call it, so that whoever reads about it reads that they can.
+        moderation_world::exec(&w.su, &format!(
+            "INSERT INTO agent_teammate_call (workspace_id, agent_member_id, owner_member_id, enabled_since) \
+             VALUES ('{}', '{agent}', '{}', now()); \
+             INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ('{0}', '{2}', '{agent}')",
+            w.ws, them.id, w.room
+        ))
+        .await;
         let pair = rig.conversation(&me, them.id).await;
         let with_agent = rig.room(false, &[me.id, agent]).await;
         let group = rig.group(&me, &[them.id, w.admin.id]).await;
@@ -186,6 +194,12 @@ impl Scene {
             let mut said = said.join("\n");
             if TELL_THE_TIME.contains(&path.as_str()) {
                 said = said.replace(|c: char| c.is_ascii_digit(), "0");
+                // The agents come in no order here: the same letters are the same answer.
+                if path == "/usage/agents" {
+                    let mut letters: Vec<char> = said.chars().collect();
+                    letters.sort_unstable();
+                    said = letters.into_iter().collect();
+                }
             }
             answers.insert(path, said);
         }
@@ -306,9 +320,16 @@ async fn nothing_that_is_read_tells_of_a_block() {
         assert!(how_many_were_answered(&was) > 100, "{}", who.id);
         let mut changed = apart(&was, &s.read_by(who).await);
         if who.id == s.them.id {
-            // Their own list, and their side of the 1:1.
+            // Their own list, their side of the 1:1, and what they are no longer told of me.
             assert!(changed.remove("/members/me/blocks").is_some());
             assert!(changed.remove(&box_of(s.pair)).is_some());
+            assert!(changed.remove("/inbox").is_some());
+            changed.retain(|asked, _| {
+                !(asked.starts_with("/inbox?filter=")
+                    || asked.ends_with("/preview")
+                    || asked == "/read-state"
+                    || asked.starts_with("PUT /channels/") && asked.ends_with("/read-state"))
+            });
         }
         assert_eq!(changed, Answers::new(), "somebody else is told");
     }

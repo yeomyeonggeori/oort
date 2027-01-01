@@ -18,6 +18,8 @@
 //! | `pressed_twice_at_once_is_one_request` | the state is read before the room's lock is held |
 //! | `a_call_without_a_message_starts_nothing` | coming in starts work, asked again or not, or the agent reads more than the one line |
 //! | `it_passes_what_a_mention_passes` | a gate of a mention's is skipped, or a refusal says which one it was |
+//! | `what_is_said_without_a_block_is_said_with_one` | the owner's block is asked before the call that waits, the limit of the day or the size of the room |
+//! | `whoever_the_owner_keeps_away_from_is_refused_like_anybody` | the owner's block is not asked, says why it refused, or ends a request from before it (#8175) |
 //! | `somebody_else_calls_nobody_there` | the seat, the app session or the kind of the caller is not looked at |
 //! | `nobody_to_ask_and_no_room_left` | the number of people or of members is not looked at |
 //! | `a_room_that_takes_nothing_new_is_not_called_into` | the door of a shut 1:1 is not asked, or asked after the people |
@@ -202,7 +204,7 @@ impl Desk {
     /// The cards for this agent that are open in the room, by whom they ask.
     async fn open_cards(&self, room: Uuid, agent: Uuid) -> Vec<String> {
         self.read(&format!(
-            "SELECT COALESCE(array_agg(a.payload->'action'->'pins'->>'target' ORDER BY 1), '{{}}') FROM approval a \
+            "SELECT COALESCE(array_agg(a.payload->'action'->'pins'->>'target' ORDER BY a.payload->'action'->'pins'->>'target'), '{{}}') FROM approval a \
                JOIN dm_agent_admission d ON d.id::text = a.payload->>'dm_admission_id' \
               WHERE d.channel_id = '{room}' AND d.agent_member_id = '{agent}' AND a.status = 'pending'"
         ))
@@ -357,6 +359,7 @@ impl Desk {
     async fn rung_by(&self, message: Uuid) -> Vec<(Uuid, PushReason, Option<Uuid>)> {
         let notifier = momo_notifier_pool().await;
         let mut conn = notifier.acquire().await.expect("the notifier");
+        momo_test_support::bind_workspace(&mut conn, self.rig.w.ws).await;
         judge_targets(&mut conn, self.rig.w.ws, message)
             .await
             .expect("judge")
@@ -1046,6 +1049,100 @@ async fn a_call_without_a_message_starts_nothing() {
             there.text
         );
     }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn whoever_the_owner_keeps_away_from_is_refused_like_anybody() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let (w, owner) = (&d.rig.w, d.rig.w.member.id);
+    let own = d.rig.personal(owner).await;
+    let closed = d.rig.personal(owner).await;
+    d.sql(&format!(
+        "INSERT INTO agent_teammate_call (workspace_id, agent_member_id, owner_member_id, enabled_since) VALUES ('{}', '{own}', '{owner}', now())",
+        w.ws
+    ))
+    .await;
+    let asked_before = d.call(&d.minsu.jwt, d.room, own).await;
+    assert_made(&asked_before);
+    let request = d.newest(d.room, own).await.expect("a request");
+
+    d.rig.block(owner, d.minsu.id).await;
+    let another = d.another_room(&[&d.minsu, &d.jieun]).await;
+    let before = d.rig.seen_in(another).await;
+    let refused = d.call(&d.minsu.jwt, another, own).await;
+    assert_code(&refused, 409, "dm_agent_not_callable");
+    assert_eq!(
+        refused.text,
+        d.call(&d.minsu.jwt, another, closed).await.text
+    );
+    assert_eq!(d.rig.seen_in(another).await, before, "nothing is written");
+    let handle: String = d
+        .read(&format!("SELECT handle FROM member WHERE id = '{own}'"))
+        .await;
+    w.say(&d.minsu.jwt, another, None, &format!("@{handle} 와 줘"))
+        .await;
+    assert_eq!(d.requests(another).await, 0);
+    assert_made(&d.call(&d.jieun.jwt, another, own).await);
+
+    // What was asked before the block goes on.
+    d.yes(&d.jieun, request).await;
+    let seated: bool = d
+        .read(&format!(
+            "SELECT EXISTS (SELECT 1 FROM membership WHERE channel_id = '{}' AND member_id = '{own}' AND left_at IS NULL)",
+            d.room
+        ))
+        .await;
+    assert!(seated);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn what_is_said_without_a_block_is_said_with_one() {
+    let _guard = test_lock().await;
+    let d = Desk::laid().await;
+    let (w, owner) = (&d.rig.w, d.rig.w.member.id);
+    let own = d.rig.personal(owner).await;
+    d.sql(&format!(
+        "INSERT INTO agent_teammate_call (workspace_id, agent_member_id, owner_member_id, enabled_since) VALUES ('{}', '{own}', '{owner}', now())",
+        w.ws
+    ))
+    .await;
+    let handle: String = d
+        .read(&format!("SELECT handle FROM member WHERE id = '{own}'"))
+        .await;
+    let own = Bot {
+        id: own,
+        handle,
+        bearer: String::new(),
+    };
+    let waits = d.another_room(&[&d.minsu, &d.jieun]).await;
+    d.mention(&d.minsu, waits, &own).await;
+    let often = d.another_room(&[&d.minsu, &d.jieun]).await;
+    for _ in 0..5 {
+        let (_, request) = d.mention(&d.minsu, often, &own).await;
+        d.take_back(&d.minsu, request).await;
+    }
+    let mut people = vec![d.minsu.id, d.jieun.id];
+    for _ in 0..8 {
+        people.push(d.rig.person().await.id);
+    }
+    let crowd = d.rig.room(true, &people).await;
+    let mut said = Vec::new();
+    for blocked in [false, true] {
+        if blocked {
+            d.rig.block(owner, d.minsu.id).await;
+        }
+        let waiting = d.say_to(&d.minsu, waits, &own, Uuid::new_v4()).await.1;
+        let limit = d.say_to(&d.minsu, often, &own, Uuid::new_v4()).await.1;
+        let full = d.call(&d.minsu.jwt, crowd, own.id).await;
+        assert_eq!(waiting[0]["reason"], "awaiting_consent", "{blocked}");
+        assert_eq!(limit[0]["reason"], "request_limit", "{blocked}");
+        assert_code(&full, 409, "dm_agent_room_full");
+        said.push((waiting, limit, full.text));
+    }
+    assert_eq!(said[0], said[1]);
 }
 
 #[tokio::test]
