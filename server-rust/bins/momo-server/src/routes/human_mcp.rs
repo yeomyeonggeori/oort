@@ -378,7 +378,10 @@ async fn execute(state: &AppState, caller: &Caller, call: ToolCall) -> Response 
 /// (`{"error":{"message", "code"?}}`), with the status beside it because a tool result has no
 /// HTTP status of its own.
 fn refusal_body(error: &ApiError) -> Value {
-    let mut detail = json!({ "message": error.message });
+    let mut detail = match &error.targets {
+        Some(targets) => json!({"targets":targets}),
+        None => json!({ "message": error.message }),
+    };
     if let Some(code) = error.code {
         detail["code"] = json!(code);
     }

@@ -109,6 +109,8 @@ pub(crate) struct DeliverGates {
     /// #8097 (ADR-0217 증보 3): a line nobody called the team AI with may be asked about ([`AppState::listens`]).
     pub dm_listen: Option<bool>,
     pub agent_name_calls: bool,
+    /// ADR-0251: 부른 에이전트가 글을 보낼 곳과 스위치예요.
+    pub consent: super::ai_consent::Config,
 }
 
 impl DeliverGates {
@@ -130,6 +132,7 @@ impl DeliverGates {
             inplace_grant_enabled: state.mentions.hosted_inplace_grant_enabled,
             shared_runner_allowed_models: state.shared_runner_allowed_models.clone(),
             agent_name_calls: state.agent_name_calls,
+            consent: super::ai_consent::Config::from_state(state),
             dm_listen: state
                 .listens()
                 .then(|| state.settings.env_provider.key_configured()),
@@ -255,6 +258,8 @@ pub(crate) enum DeliverRefusal {
     /// The sender's own `routing` block was refused (ADR-0134 D1): the sentence the
     /// 400 carries. Arrives **after** the message insert.
     Routing(String),
+    /// 부탁한 사람이 아직 허락하지 않은 곳이 있어요(ADR-0251 5절). 글을 넣은 **뒤** 정해져요.
+    Consent(Vec<crate::dto::AiConsentTarget>),
     /// The sender's `apps` were refused (ADR-0113 증보 3 F5): one coded 400,
     /// `apps_unavailable`. Arrives **after** the message insert, and only for a new
     /// insert (a `deduped` retry is never judged).
@@ -462,6 +467,7 @@ pub(crate) async fn deliver_message_via_in_tx(
         // the caller chose a model this workspace does not permit, and delivering
         // the message under a different one would substitute the single decision
         // they made explicitly.
+        let mut handed = Vec::new();
         if let Err(rejection) = route_agent_mentions_in_tx(
             conn,
             MentionSend {
@@ -471,6 +477,7 @@ pub(crate) async fn deliver_message_via_in_tx(
             },
             &sent.call,
             not_delivered,
+            &mut handed,
         )
         .await?
         {
@@ -478,6 +485,19 @@ pub(crate) async fn deliver_message_via_in_tx(
             // block, always a 400 (`agent_mentions.rs`, both `Ok(Err(..))` sites).
             debug_assert_eq!(rejection.status, StatusCode::BAD_REQUEST);
             return Ok(Err(DeliverRefusal::Routing(rejection.message)));
+        }
+        // ADR-0251 5절: 이 글을 받을 에이전트가 정해졌어요. 부탁한 사람의 허락이 하나라도 없으면
+        // 글과 순번, outbox, 일감을 모두 되돌려요.
+        if author_is_human && !author_is_agent {
+            if let Err(error) = gates
+                .consent
+                .check_in_tx(conn, workspace_id, author_member_id, &handed)
+                .await?
+            {
+                return Ok(Err(DeliverRefusal::Consent(
+                    error.targets.map(|targets| targets.0).unwrap_or_default(),
+                )));
+            }
         }
     }
     Ok(Ok(sent))
