@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { githubNoticeLabel, type GithubNotice } from "@momo/core/features/github/model";
-import { StatusChip } from "@/features/settings/SettingsFields";
+import { StatusChip } from "@/design/ui/status-chip";
 import { GithubExternalLink } from "./GithubExternalLink";
 
 // =============================================================================
@@ -21,7 +21,7 @@ export function GithubNoticeStrip({ notice }: { notice: GithubNotice }) {
       aria-label={githubNoticeLabel(notice)}
       data-testid="github-notice"
     >
-      <StatusChip tone="muted">GitHub 알림</StatusChip>
+      <StatusChip tone="neutral">GitHub 알림</StatusChip>
       <span className="text-ink-muted">{what}</span>
       {notice.url !== null && (
         <GithubExternalLink

@@ -43,7 +43,7 @@ function avatarProps(over: Record<string, unknown> = {}): Record<string, unknown
     run_id: "0199aa11-2222-7000-8000-0000000000b2",
     channel_id: "00000000-0000-7000-8000-000000000201",
     action_type: "workspace_action",
-    status: "pending",
+    is_reversible: true, status: "pending",
     expires_at_ms: 0,
     title: "내 프로필 사진 바꾸기",
     summary:

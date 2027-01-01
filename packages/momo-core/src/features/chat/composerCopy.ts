@@ -437,7 +437,7 @@ export interface ConversationComposerTarget {
  * 대화 종류에 맞는 입력칸 안내 절(#8126).
  *
  * - 사람과의 1:1 · 사람 하나와 에이전트가 함께 있는 대화: 「{이름}에게 메시지 보내기」 (이름만, 에이전트·인원을 붙이지 않는다)
- * - 여럿이 있는 대화(그룹 DM): 「{이름 외 N명}에게 메시지 보내기」
+ * - 여럿이 있는 대화(그룹 DM): 「{이름 외 N명}에게 메시지 보내기」, 이름을 붙였으면 「{대화 이름}에 메시지 보내기」
  * - 채널: 기존 그대로(목적지 + `@⁠로 부르기`)
  */
 export function conversationComposerClauses(
@@ -451,6 +451,10 @@ export function conversationComposerClauses(
   }: ConversationComposerTarget
 ): readonly ComposerPlaceholderClause[] {
   if (channel?.kind === "dm") {
+    // 이름을 붙인 여럿은 방 이름으로 부른다. 머리와 목록이 그 이름인데 여기만 사람 수로 부르면 다른 방처럼 읽힌다.
+    if (channel.isGroup === true && channel.name) {
+      return composerPlaceholderClauses(formatMessage, channel.name, "place", true);
+    }
     if (directory !== undefined && directory.members.length > 0 && selfMemberId !== undefined) {
       const company = dmCompany(channel, directory, selfMemberId);
       if (company !== null) {

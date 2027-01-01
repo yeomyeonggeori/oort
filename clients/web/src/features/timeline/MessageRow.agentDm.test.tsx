@@ -109,7 +109,7 @@ describe("에이전트와의 1:1의 글 한 줄 (#8126)", () => {
     expect(after).not.toMatch(/[가-힣]/);
   });
 
-  it("승인 카드는 다 보이는 동안만 입력창 위 줄에게 알린다. 스레드 판의 카드는 알리지 않는다", () => {
+  it("승인 카드는 다 보이는 동안만 옆 자리와 알약에 알린다. 스레드 판의 카드는 알리지 않는다", () => {
     mount(card, {});
     const seen = () => screen.getByTestId("seen").textContent;
     const row = watched.find(({ node }) => node.matches('[data-testid="timeline-message"]'));
@@ -132,6 +132,15 @@ describe("에이전트와의 1:1의 글 한 줄 (#8126)", () => {
     expect(seen()).toBe("");
   });
 
+  it("옆 자리가 서면 글 아래의 완료 줄과 그 예약을 거둔다. 예외는 남는다", () => {
+    mount(mine, { runStatus: [run("succeeded")], answered: true, agentSide: true });
+    expect(line()).toBeNull();
+    expect(screen.queryByTestId("request-thought-reserved")).toBeNull();
+    cleanup();
+    mount(mine, { runStatus: [run("failed")], agentSide: true });
+    expect(screen.getByTestId("message-run-status-slot").textContent).toContain(NAME);
+  });
+
   it("실패한 일은 한 줄이다: 이름은 한 번, 걸린 시간은 그 줄 끝에", () => {
     const failed = run("failed", { finishedAtMs: T0 - 1_000 });
     mount(mine, { runStatus: [failed] });
@@ -142,6 +151,6 @@ describe("에이전트와의 1:1의 글 한 줄 (#8126)", () => {
     cleanup();
     mount(mine, { runStatus: [run("succeeded", { finishedAtMs: T0 - 1_000 })] });
     expect(screen.queryByTestId("run-exception")).toBeNull();
-    expect(line()?.textContent).toContain(NAME);
+    expect(line()).toBeNull();
   });
 });

@@ -588,6 +588,16 @@ describe("대화 종류별 짧은 입력칸 안내 (#8126)", () => {
     });
     expect(fitComposerPlaceholder(threeOthers, () => true)).toBe("윤서 외 2명에게 메시지 보내기");
 
+    // 이름을 붙이면 사람 수가 아니라 그 이름으로 부른다(머리 · 목록과 같은 이름).
+    const named = conversationComposerClauses(formatMessage, {
+      channel: { ...dm([ME, YUN, TAE, JISU]), isGroup: true, name: "봄 메뉴" },
+      channelLabel: "봄 메뉴",
+      recipient: "place",
+      directory,
+      selfMemberId: ME,
+    });
+    expect(fitComposerPlaceholder(named, () => true)).toBe("봄 메뉴에 메시지 보내기");
+
     // 영어 단수/복수
     const enOne = conversationComposerClauses(formatEn, {
       channel: dm([ME, YUN, TAE]),

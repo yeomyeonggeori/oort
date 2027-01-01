@@ -318,7 +318,7 @@ describe("답과 확인이 그 칸 안에 선다", () => {
     await arrive(message(4, COMETTO, "채널 만들기", {
       type: "approval_request",
       props: {
-        approval_id: APPROVAL, status: "pending", title: "채널 만들기", action_type: "workspace_action", channel_id: DM,
+        approval_id: APPROVAL, status: "pending", title: "채널 만들기", action_type: "workspace_action", channel_id: DM, decision_mode: "inline",
         action: { id: "channel.create", rows: [{ label: "채널", value: "디자인" }], required_role: "admin" },
       },
     } as Partial<Message>));

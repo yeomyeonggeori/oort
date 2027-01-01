@@ -1277,7 +1277,7 @@ pub async fn hold_sending_subscription_in_tx(
     Ok(held.is_some())
 }
 
-/// A person calls the agent again (ADR-0162 증보 26): have the sender send this subscription's signal on its next drain, whatever
+/// A person calls the agent again (ADR-0162 증보 27): have the sender send this subscription's signal on its next drain, whatever
 /// window is open, as [`crate::rearm_doorbell_in_tx`] does for a doorbell. The caps of EV2 ④ stay in front of it
 /// ([`event_caps_free_at_in_tx`]). The caller holds it ([`hold_sending_subscription_in_tx`]). `false`: there is no subscription
 /// that sends, and nothing was asked of anybody.

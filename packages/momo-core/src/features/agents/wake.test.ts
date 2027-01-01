@@ -165,7 +165,7 @@ describe("부름 하나의 까닭", () => {
     const progress = run({ waitingReason });
     expect(runException(ko, progress, NOW, { liveness: quiet })?.reason).toBe(text);
     const card = queuedWaitCopy(ko, { facts: serverFactsOf(progress), nowMs: NOW, liveness: quiet });
-    expect([card?.word, card?.reason]).toEqual(["아직 받지 않았어요", text]);
+    expect([card?.word, card?.reason]).toEqual(["아직 못 봤어요", text]);
     // 5분이 안 됐으면 까닭도 없다.
     expect(queuedWaitCopy(ko, { facts: serverFactsOf(run({ waitingReason, createdAtMs: NOW - MIN })), nowMs: NOW, liveness: quiet })?.reason).toBeUndefined();
   });
@@ -174,7 +174,7 @@ describe("부름 하나의 까닭", () => {
     for (const state of REPLACED) {
       for (const word of ["ready", "quiet"] as const) {
         const liveness = wire({ wake: { ...LOOK, state: word } }, state);
-        expect(runException(ko, run(), NOW, { liveness })).toMatchObject({ headline: "아직 받지 않았어요" });
+        expect(runException(ko, run(), NOW, { liveness })).toMatchObject({ headline: "아직 못 봤어요" });
         expect(runException(ko, run(), NOW, { liveness })?.reason).toBeUndefined();
         expect([uncollectedReason(liveness, ko), waitingLead(liveness, NOW, "text", ko)]).toEqual([undefined, undefined]);
       }

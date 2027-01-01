@@ -95,7 +95,7 @@
     post:
       tags: [agents]
       operationId: recallAgentRun
-      summary: Announce a call that nobody has taken to its agent once more (ADR-0162 증보 26, #8092).
+      summary: Announce a call that nobody has taken to its agent once more (ADR-0162 증보 27, #8092).
       description: >
         The same call is told to the agent again: no message, run, job or sequence number is made. An agent whose script looks
         at its wake address gets a `v` it has not seen, no sooner than 60 seconds after the last one; one that oort sends

@@ -2,6 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -26,20 +27,27 @@ import {
   markAgentWorking,
   resetAgentWorking,
 } from "./agentWorkingSignal";
+import { notifyRunLedgerFrame } from "./agentRunProgressStore";
+import { MessageRunStatus } from "./MessageRunStatus";
 import { channelHasAgent, isRailReserved } from "./railReservation";
 import { closeWorkPanel, workPanelSnapshot } from "./workLogStore";
 import { useVisibleThoughtRun } from "./visibleThoughtRuns";
 
-const api = vi.hoisted(() => ({ fetchApprovals: vi.fn() }));
+const ring = vi.hoisted(() => vi.fn());
+vi.mock("@momo/core/features/hostedAgents/api", async (original) => ({
+  ...await original<typeof import("@momo/core/features/hostedAgents/api")>(),
+  ringHostedDoorbell: ring,
+}));
+const api = vi.hoisted(() => ({ fetchApprovals: vi.fn(), fetchAgentRunEvents: vi.fn(), cancelAgentRun: vi.fn() }));
 vi.mock("@momo/core/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
-  return { ...actual, fetchApprovals: api.fetchApprovals };
+  return { ...actual, ...api };
 });
 
 // =============================================================================
 // 입력창 레일 (#4619 A). 칸은 줄이 없어도 선다(높이 예약의 글자 쪽), 줄은 코어 모델의 글자를 그대로 그린다,
-// 합치면 한 줄이고, 끊긴 레일에서는 움직임을 두지 않으며, 팝오버의 행동이 기존 표면(작업 패널·활동 서랍)을
-// 연다. 칸의 **높이**는 jsdom이 잴 수 없으므로 `ActivityRail.browser.test.tsx`가 실제 엔진에서 잰다.
+// 합치면 한 줄이고, 끊긴 레일에서는 움직임을 두지 않으며, 작은 창에서 펼쳐 읽고 두 번 눌러 그만한다.
+// 칸의 **높이**는 jsdom이 잴 수 없으므로 `ActivityRail.browser.test.tsx`가 실제 엔진에서 잰다.
 // =============================================================================
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -137,12 +145,13 @@ function mountView(
         LocaleProvider,
         {
           locale: koLocale,
-          children: createElement(ActivityRailView, {
-            rail,
-            live: options.live ?? true,
-            directory,
-            channelId: CH,
-          }),
+          children: (
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+              <SessionProvider value={{ session: { member: { id: ME } }, workspaceId: WS } as SessionContextValue}>
+                <ActivityRailView rail={rail} live={options.live ?? true} directory={directory} channelId={CH} />
+              </SessionProvider>
+            </QueryClientProvider>
+          ),
         }
       )
     )
@@ -168,6 +177,8 @@ beforeEach(() => {
   resetAgentWorking();
   resetAdeDrawer();
   closeWorkPanel();
+  api.fetchAgentRunEvents.mockResolvedValue({ runId: RUN_A, events: [] });
+  api.cancelAgentRun.mockReset().mockResolvedValue({ status: "cancelled", runId: RUN_A, linkedWorkSessionIds: [] });
   api.fetchApprovals.mockReset();
   api.fetchApprovals.mockResolvedValue([]);
 });
@@ -208,7 +219,7 @@ describe("레일 칸과 한 줄", () => {
     // 보조기술 이름은 줄의 글이 아니라 상태 문장이고, 줄 글(숫자 없음)이 title로 남는다.
     const open = q(el, "composer-working-open");
     expect(open?.getAttribute("aria-label")).toBe(
-      "달무리봇 에이전트가 작업 중이에요. 일하는 에이전트 보기"
+      "달무리봇 · 설계 문서 읽는 중 일하는 에이전트 보기"
     );
     expect(open?.getAttribute("title")).toBe("달무리봇 · 설계 문서 읽는 중");
   });
@@ -233,10 +244,10 @@ describe("레일 칸과 한 줄", () => {
     expect(frames).not.toMatch(/transform|margin|width|height|top|left/);
   });
 
-  it("받음·승인 대기에는 점이 없다(일하는 중이 아니다)", () => {
+  it("부르는 중·승인 대기에는 점이 없다(일하는 중이 아니다)", () => {
     reduceMotion(false);
     const received = mountView([turn()], { nowMs: T + 10_000 });
-    expect(q(received, "composer-working-text")?.textContent).toBe("달무리봇 · 받음");
+    expect(q(received, "composer-working-text")?.textContent).toBe("달무리봇 · 부르는 중");
     expect(q(received, "responding-dots")).toBeNull();
     expect(q(received, "composer-working-open")?.className).toContain("text-ink-muted");
     act(() => root?.unmount());
@@ -286,7 +297,7 @@ describe("팝오버: 일하는 에이전트와 행동", () => {
     return q(document.body, "composer-working-popover");
   }
 
-  it("눌러야 열린다: 에이전트마다 한 행(이끄는 쪽이 앞), 1분 단위 근거, 「활동 보기」", () => {
+  it("열면 비서마다 나뉘고 서랍으로 가는 길은 없다", () => {
     const el = mountView([
       turn({ ...RUNNING, id: RUN_B, agentMemberId: B, startedAtMs: T + 2 * MIN, latestStage: "표 정리하는 중" }),
       turn(RUNNING),
@@ -296,12 +307,11 @@ describe("팝오버: 일하는 에이전트와 행동", () => {
     expect(popover).not.toBeNull();
     const rows = all(popover!, "composer-working-agent");
     expect(rows.map((row) => row.getAttribute("data-member-id"))).toEqual([A, B]);
-    expect(rows[0]?.textContent).toContain("달무리봇 · 설계 문서 읽는 중");
-    // 경과는 팝오버에서만, 1분 단위로.
-    expect(rows[0]?.textContent).toContain("12분째");
-    expect(rows[1]?.textContent).toContain("10분째");
-    expect(popover?.textContent).not.toMatch(/\d+\s*초/);
-    expect(q(popover!, "composer-working-activity")?.textContent).toBe("활동 보기");
+    expect(rows[0]?.textContent).toContain("달무리봇");
+    expect(rows[0]?.textContent).toContain("설계 문서 읽는 중");
+    expect(rows[1]?.textContent).toContain("표 정리하는 중");
+    expect(q(popover!, "composer-working-activity")).toBeNull();
+    expect(popover?.textContent).not.toContain("활동 보기");
   });
 
   it("팝오버는 뷰포트 폭에 묶인다(popover-fit): 폰 폭에서 오른쪽이 화면 밖으로 나가지 않는다 (design-review r1 B2)", () => {
@@ -315,29 +325,53 @@ describe("팝오버: 일하는 에이전트와 행동", () => {
     expect(css).toMatch(/@utility popover-fit \{\s*max-inline-size: var\(--radix-popover-content-available-width\);/);
   });
 
-  it("에이전트 행을 누르면 그 run의 작업 패널이 열리고 팝오버는 닫힌다", () => {
+  it("줄을 펼쳐도 다른 판으로 가지 않고 Esc와 닫기로 초점이 돌아온다", async () => {
     const el = mountView([turn(RUNNING)]);
-    const popover = open(el);
-    act(() => q(popover!, "composer-working-agent")?.click());
-    expect(workPanelSnapshot()).toMatchObject({
-      runId: RUN_A,
-      memberId: A,
-      channelId: CH,
-      origin: "activity",
-      startedAtMs: T,
-    });
-    expect(q(document.body, "composer-working-popover")).toBeNull();
-    // 활동 서랍은 열리지 않는다.
+    const trigger = q(el, "composer-working-open")!;
+    trigger.focus();
+    const popover = open(el)!;
+    const row = popover.querySelector("li button")!;
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(popover.textContent).toContain("부탁한 글");
+    expect(workPanelSnapshot()).toBeNull();
     expect(adeDrawerSnapshot()).toBe(false);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    const again = open(el)!;
+    fireEvent.click(q(again, "activity-close")!);
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(q(document.body, "composer-working-popover")).toBeNull();
   });
 
-  it("「활동 보기」는 활동 서랍(AdeDrawer)을 연다", () => {
-    const el = mountView([turn(RUNNING)]);
-    const popover = open(el);
-    act(() => q(popover!, "composer-working-activity")?.click());
-    expect(adeDrawerSnapshot()).toBe(true);
-    expect(workPanelSnapshot()).toBeNull();
-    expect(q(document.body, "composer-working-popover")).toBeNull();
+  it("열린 창에 새 보고가 쌓이고 먼저 연 줄은 펼친 채 남는다", async () => {
+    const first = { ordinal: 1, kind: "activity", createdAtMs: T,
+      activity: { id: "a", kind: "read", startedAtMs: T, n: 12, label: "대화 읽는 중", status: "in_progress" } };
+    api.fetchAgentRunEvents.mockResolvedValue({ runId: RUN_A, events: [first] });
+    const popover = open(mountView([turn(RUNNING)]))!;
+    await waitFor(() => expect(popover.textContent).toContain("대화 읽는 중"));
+    fireEvent.click(popover.querySelectorAll("li button")[1]!);
+    api.fetchAgentRunEvents.mockResolvedValue({ runId: RUN_A, events: [
+      { ...first, createdAtMs: T + 2000, activity: { ...first.activity, status: "completed" } },
+      { ...first, activity: { ...first.activity, id: "b", startedAtMs: T + 2000, label: "메일 찾는 중" } },
+    ] });
+    act(() => notifyRunLedgerFrame(RUN_A));
+    await waitFor(() => expect(popover.textContent).toContain("메일 찾는 중"));
+    expect(popover.querySelectorAll("li")).toHaveLength(3);
+    expect(popover.textContent).toContain("대화를 읽었어요");
+    expect(popover.textContent).toContain("2초");
+    expect(popover.textContent).toContain("12건");
+    expect(all(popover, "responding-dots")).toHaveLength(1);
+  });
+
+  it("그만하기는 두 번째 눌러야 한 번 보낸다", async () => {
+    const popover = open(mountView([turn(RUNNING)]))!;
+    fireEvent.click(q(popover, "agent-work-panel-stop-arm")!);
+    expect(api.cancelAgentRun).not.toHaveBeenCalled();
+    fireEvent.click(q(popover, "agent-work-panel-stop-commit")!);
+    await waitFor(() => expect(q(popover, "agent-work-panel-stop-outcome")).not.toBeNull());
+    expect(api.cancelAgentRun).toHaveBeenCalledTimes(1);
+    expect(api.cancelAgentRun).toHaveBeenCalledWith(WS, RUN_A);
   });
 
   it("run을 특정하지 못한 턴의 행은 눌리지 않는다(눌러도 갈 곳이 없는 단추를 세우지 않는다)", () => {
@@ -345,7 +379,8 @@ describe("팝오버: 일하는 에이전트와 행동", () => {
     const el = mountView([withoutRun]);
     const popover = open(el);
     const row = q(popover!, "composer-working-agent");
-    expect(row?.tagName).toBe("DIV");
+    expect(row).not.toBeNull();
+    expect(q(row!, "agent-work-panel-stop-arm")).toBeNull();
   });
 });
 
@@ -425,7 +460,7 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
     expect(q(el, "composer-working-text")?.textContent).toContain("달무리봇 · 설계 문서 읽는 중");
   });
 
-  it("「아직 받지 않았어요」 유예(5분)를 넘은 대기 run은 레일에서 빠진다(예외 줄이 말한다)", () => {
+  it("5분이 지나도 같은 자리에서 다시 부른다", () => {
     const el = mountRail({ reserved: true });
     act(() =>
       markAgentWorking(
@@ -436,18 +471,17 @@ describe("컴포저가 꽂는 레일: 신호 스토어를 읽는다", () => {
         })
       )
     );
-    expect(q(el, "composer-working-text")).toBeNull();
-    expect(q(el, "composer-working")?.getAttribute("data-state")).toBe("idle");
+    expect(q(el, "composer-working-text")?.textContent).toContain("아직 못 봤어요");
   });
 
-  it("유예 안의 대기 run은 「받음」으로 선다", () => {
+  it("유예 안의 대기 run은 「부르는 중」으로 선다", () => {
     const el = mountRail({ reserved: true });
     act(() =>
       markAgentWorking(
         turn({ createdAtMs: Date.now() - 20_000, updatedAtMs: Date.now() - 20_000, queuePosition: 1 })
       )
     );
-    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 받음");
+    expect(q(el, "composer-working-text")?.textContent).toBe("달무리봇 · 부르는 중");
   });
 });
 
@@ -478,5 +512,95 @@ describe("레일 칸을 미리 잡는 판정", () => {
     // 다른 채널의 에이전트·활동 중이 아닌 에이전트는 이 대화의 에이전트가 아니다.
     expect(reserved(null, [bot], "00000000-0000-7000-8000-0000000002ff")).toBe(false);
     expect(reserved(null, [{ ...bot, status: "suspended" } as RosterMember, human])).toBe(false);
+  });
+});
+
+describe("확인된 비서가 서는 자리", () => {
+  function setup(product: RosterMember["product"] = "muse") {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const members = [{ ...agent(A, "뮤즈", "muse"), product }, { ...agent(ME, "다온", "daon"), kind: "human", role: "owner" }] as RosterMember[];
+    const roster = makeDirectory(members);
+    client.setQueryData(["roster", WS], members);
+    client.setQueryData(["hosted-agents", "connections", WS], { connections: [{ id: "c", agentMemberId: A, status: "active" }] });
+    const session = { session: { member: { id: ME } }, workspaceId: WS, connStatus: "connected" } as unknown as SessionContextValue;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const show = (run: AgentRunProgress) => {
+      const signal = signalFromProgress(run);
+      const rail = activityRail(signal ? [signal] : [], () => ({ name: "뮤즈" }), NOW, {
+        formatMessage: koreanFormatMessage,
+      });
+      act(() => root?.render(
+        <LocaleProvider locale={koLocale}>
+          <QueryClientProvider client={client}>
+            <SessionProvider value={session}>
+              <ActivityRailView rail={rail} live directory={roster} channelId={CH} runs={[run]} />
+              <MessageRunStatus runs={[run]} directory={roster} messageId="m" channelId={CH} requesterId={ME} createdAtMs={T} />
+            </SessionProvider>
+          </QueryClientProvider>
+        </LocaleProvider>
+      ));
+    };
+    const mood = () => host?.querySelector("[data-assistant-mood]")?.getAttribute("data-assistant-mood");
+    return { show, mood, client };
+  }
+
+  it("가져가기 전 일하는 모습은 0번, 답한 뒤 한 번만 서고 사라진다", () => {
+    vi.useFakeTimers();
+    try {
+      const { show, mood } = setup();
+      for (const elapsed of [0, 1000, 179999]) {
+        show(progress({ createdAtMs: NOW - elapsed, latestStage: "정리하는 중" }));
+        expect(mood()).toBe("calling");
+        expect(q(host!, "responding-dots")).toBeNull();
+      }
+      show(progress({ phase: "claimed", claimedAtMs: NOW, leaseState: "live" }));
+      expect(mood()).toBe("working");
+      show(progress({ ...RUNNING, latestStage: "정리하는 중" }));
+      expect(mood()).toBe("making");
+      const answered = progress({ status: "succeeded", phase: "succeeded" });
+      show(answered);
+      expect(mood()).toBe("done");
+      act(() => vi.advanceTimersByTime(4000));
+      show(answered);
+      expect(mood()).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["dots", "grokbot", "pickle", "hermes"] as const)("%s도 얼굴 하나와 점 셋으로 일한다", product => {
+    const { show, mood } = setup(product);
+    show(progress(RUNNING));
+    expect(mood()).toBe("working");
+    expect(all(host!, "member-avatar")).toHaveLength(1);
+    expect(q(host!, "responding-dots")?.children).toHaveLength(3);
+    show(progress({ status: "failed", phase: "failed" }));
+    expect(mood()).toBeUndefined();
+  });
+
+  it("3분이 지나면 같은 줄에 안내한다. 신호 주소만 있으면 다시 부르기가 없고 취소는 창 안에 있다", async () => {
+    const { show, client } = setup();
+    const key = ["agent-liveness", WS, A];
+    const status = (by: string) => ({ agentMemberId: A, state: "quiet", wake: { by, state: "quiet" } });
+    client.setQueryData(key, { agentMemberId: A, state: "quiet" });
+    show(progress({ createdAtMs: NOW - 3 * MIN }));
+    expect(q(host!, "wake-agent-button")).toBeNull();
+    act(() => { client.setQueryData(key, status("look")); });
+    show(progress({ createdAtMs: NOW - 3 * MIN }));
+    expect(host?.textContent).toBe("뮤즈가 아직 못 봤어요");
+    show(progress({ createdAtMs: NOW - 6 * MIN }));
+    expect(host?.textContent).toBe("뮤즈가 아직 못 봤어요");
+    fireEvent.click(q(host!, "composer-working-open")!);
+    expect(q(document.body, "agent-work-panel-stop-arm")?.textContent).toBe("취소");
+    act(() => { client.setQueryData(key, status("signal")); });
+    await waitFor(() => expect(q(host!, "wake-agent-button")?.textContent).toBe("다시 부르기"));
+    expect(host?.textContent).not.toMatch(/도어벨|깨우기|설정 열기/);
+    ring.mockResolvedValue({ requestedAtMs: T, nextAllowedAtMs: T + MIN });
+    fireEvent.click(q(host!, "wake-agent-button")!);
+    await waitFor(() => expect(q(host!, "wake-agent-button")?.textContent).toBe("다시 불렀어요"));
+    expect(ring).toHaveBeenCalledWith(WS, "c");
+    expect(q(host!, "composer-working-text")?.textContent).toBe("뮤즈가 아직 못 봤어요");
   });
 });

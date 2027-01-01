@@ -14,6 +14,9 @@ import {
   channelLabelParts,
   dmAgentNote,
   dmCompany,
+  groupDmFaces,
+  isGroupDm,
+  showGroupCount,
   dmCounterpart,
   dmFace,
   dmPeer,
@@ -127,6 +130,8 @@ export interface SidebarRow {
   groupNames?: string;
   /** 여럿이 있는 대화의 사람 수(나 포함, 둘 이상). */
   memberCount?: number;
+  countLabel?: string;
+  isGroup?: boolean;
   /** 여럿이 있는 대화의 겹친 얼굴 둘(이름 차례의 앞 둘). */
   groupFaceIds?: readonly string[];
   isAgent: boolean;
@@ -321,10 +326,12 @@ function channelRow(
     kind === 'dm'
       ? dmAgentNote(input.formatMessage, channel, dmPool, input.directory, input.selfMemberId)
       : null;
-  const company = kind === 'dm' && label.group !== undefined && label.group.count > 1
-    ? dmCompany(channel, input.directory, input.selfMemberId)
-    : null;
-  const groupFaces = company !== null && company.peopleIds.length >= 2 ? company.peopleIds.slice(0, 2) : null;
+  const group = isGroupDm(channel) && channel.isGroup === true;
+  const legacy = !group && (label.group?.count ?? 0) > 1
+    ? dmCompany(channel, input.directory, input.selfMemberId)?.peopleIds : undefined;
+  const groupFaces = group
+    ? groupDmFaces(channel, input.directory, input.selfMemberId).map(face => face.id)
+    : legacy && legacy.length >= 2 ? legacy.slice(0, 2) : [];
   // The channel being read has nothing unread in it, whatever the projection
   // still says. The server catches up on the next read-state poll; until then a
   // badge on the row you are looking at is just wrong.
@@ -349,8 +356,13 @@ function channelRow(
         : label.handle,
     avatarMemberId: kind === 'dm' ? dmFace(channel, input.directory, input.selfMemberId)?.id ?? null : null,
     ...(agentNote !== null ? {agentNote} : {}),
-    ...(label.group !== undefined && label.group.count > 1 ? {groupNames: label.group.names, memberCount: label.group.count} : {}),
-    ...(groupFaces !== null ? {groupFaceIds: groupFaces} : {}),
+    ...(label.group !== undefined ? {groupNames: label.group.names} : {}),
+    ...(label.group && showGroupCount(channel, label.group.count) ? {
+      memberCount: label.group.count,
+      ...(group ? {countLabel: input.formatMessage('common.members.count', {count: label.group.count})} : {}),
+    } : {}),
+    ...(group ? {isGroup: true} : {}),
+    ...(groupFaces.length > 0 ? {groupFaceIds: groupFaces} : {}),
     isAgent: label.isAgent,
     labelKind: label.kind,
     isPrivate: channel.kind === 'private',
@@ -369,7 +381,7 @@ function channelRow(
   }, [
     ...(person ? [`@${person.handle}`] : []),
     ...agents.flatMap(agent => [agent.displayName, `@${agent.handle}`]),
-  ], labelSpoken(input.formatMessage, label, input.directory, label.text));
+  ], group ? label.text : labelSpoken(input.formatMessage, label, input.directory, label.text));
 }
 
 function agentRow(

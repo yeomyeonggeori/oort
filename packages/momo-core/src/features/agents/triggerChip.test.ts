@@ -83,7 +83,7 @@ describe("run 하나 → 칩", () => {
     mark: string;
     tone: string;
   }[] = [
-    { name: "대기(유예 안)", extra: {}, kind: "received", word: "받음", mark: "none", tone: "muted" },
+    { name: "대기(유예 안)", extra: {}, kind: "received", word: "부르는 중", mark: "none", tone: "muted" },
     { name: "가져감", extra: { phase: "claimed", leaseState: "live" }, kind: "claimed", word: "가져감", mark: "none", tone: "muted" },
     { name: "작업 중", extra: RUNNING, kind: "working", word: "작업 중", mark: "dot", tone: "working" },
     {
@@ -162,15 +162,15 @@ describe("run 하나 → 칩", () => {
     });
   }
 
-  it("유예 경계 ±1ms: 마감 1ms 전은 「받음」, 마감부터 「아직 받지 않았어요」", () => {
-    expect(triggerChip([run()], nameFor, T + UNCOLLECTED_AFTER_MS - 1)?.word).toBe("받음");
+  it("유예 경계 ±1ms: 마감 1ms 전은 「부르는 중」, 마감부터 「아직 못 봤어요」", () => {
+    expect(triggerChip([run()], nameFor, T + UNCOLLECTED_AFTER_MS - 1)?.word).toBe("부르는 중");
     expect(triggerChip([run()], nameFor, T + UNCOLLECTED_AFTER_MS)?.word).toBe(UNCOLLECTED_WORD);
     expect(triggerChip([run()], nameFor, T + UNCOLLECTED_AFTER_MS + 1)?.word).toBe(UNCOLLECTED_WORD);
   });
 
-  it("루틴 박자를 알면 예상 확인 시각 전에는 「받음」으로 남는다", () => {
+  it("루틴 박자를 알면 예상 확인 시각 전에는 「부르는 중」으로 남는다", () => {
     const routineFor = () => ({ typicalMinutes: 15, expectedCheckAtMs: T + 14 * MIN });
-    expect(triggerChip([run()], nameFor, T + 10 * MIN, { routineFor })?.word).toBe("받음");
+    expect(triggerChip([run()], nameFor, T + 10 * MIN, { routineFor })?.word).toBe("부르는 중");
     expect(triggerChip([run()], nameFor, T + 14 * MIN, { routineFor })?.word).toBe(UNCOLLECTED_WORD);
   });
 
@@ -196,10 +196,10 @@ describe("한 메시지가 여러 에이전트를 불렀을 때: 가장 급한 �
   const NOW = T + 30 * SEC;
   const pick = (runs: AgentRunProgress[], now = NOW) => triggerChip(runs, nameFor, now);
 
-  it("실패 > 시간 초과 > 아직 받지 않았어요 > 승인 필요 > 작업 중 > 가져감 > 받음", () => {
+  it("실패 > 시간 초과 > 아직 못 봤어요 > 승인 필요 > 작업 중 > 가져감 > 부르는 중", () => {
     expect(pick([run(DONE), run(FAILED)])?.kind).toBe("failed");
     expect(pick([run(FAILED), run({ agentMemberId: B })], T + 10 * MIN)?.kind).toBe("failed");
-    // 시간 초과(가져간 뒤 서버가 끝냄)는 실패보다 약하고 아직 받지 않았어요보다 강하다.
+    // 시간 초과(가져간 뒤 서버가 끝냄)는 실패보다 약하고 아직 못 봤어요보다 강하다.
     const TIMED = { phase: "timed_out", status: "timed_out", endReason: "lease_abandoned" } as const;
     expect(pick([run(TIMED), run({ ...FAILED, agentMemberId: B })])?.kind).toBe("failed");
     expect(pick([run(TIMED), run({ agentMemberId: B })], T + 10 * MIN)?.kind).toBe("timed_out");
@@ -259,7 +259,7 @@ describe("칩이 입을 수 있는 낱말 전부(폭을 고정하는 표면이 �
       const chip = triggerChip([run(extra)], nameFor, T + 30 * SEC);
       expect(faces, JSON.stringify(extra)).toContain(`${chip!.word}|${chip!.mark}`);
     }
-    // 「아직 받지 않았어요」도 같은 목록에 있다.
+    // 「아직 못 봤어요」도 같은 목록에 있다.
     const stuck = triggerChip([run()], nameFor, T + 10 * MIN);
     expect(faces).toContain(`${stuck!.word}|${stuck!.mark}`);
     expect(new Set(faces).size).toBe(faces.length);

@@ -26,6 +26,7 @@ const SITES: Readonly<Record<string, readonly [Counts, why: string]>> = {
   'src/realtime/RealtimeProvider.tsx': [{getPersistedSession: 2}, '실시간 연결의 주소와 내 멤버 id. 토큰은 코어의 요청 함수로 받는다'],
   'src/features/conversation/Avatar.tsx': [{apiBase: 1}, '로그인 없이 받는 그림의 주소. 토큰을 싣지 않는다'],
   'src/features/conversation/appsTail.ts': [{absoluteApiBase: 1}, '사람이 브라우저로 여는 웹 앱의 주소. 토큰을 싣지 않는다'],
+  'src/features/aiConsent/ConsentProvider.tsx': [{absoluteApiBase: 2}, '기기에 둔 허락의 열쇠(서버 · 공간 · 사람)와 화면에 적는 주소. 토큰을 싣지 않는다'],
   'src/features/attachments/draftStore.ts': [{getPersistedSession: 1}, GATE],
   'src/features/conversation/drafts.ts': [{getPersistedSession: 1}, GATE],
   'src/features/conversation/memberAvatarImage.ts': [{apiBase: 1}, KEY],

@@ -1,5 +1,5 @@
 import { isTeamMemoryAdminRole } from "@momo/core/features/memory/agentGrantsModel";
-import type { TeamMemoryAdminNotice } from "@momo/core/features/inbox/serverInbox";
+
 import type { MembershipRole } from "@momo/core/lib/api";
 
 // =============================================================================
@@ -18,13 +18,4 @@ export function canShowWebTeamMemoryNotices(input: {
   );
 }
 
-export function filterWebTeamMemoryNotices(
-  notices: readonly TeamMemoryAdminNotice[],
-  filter: string,
-  canShow: boolean
-): readonly TeamMemoryAdminNotice[] {
-  if (!canShow || notices.length === 0) return [];
-  if (filter === "all" || filter === "task") return notices;
-  if (filter === "unread") return notices.filter((notice) => notice.readAtMs === null);
-  return [];
-}
+export { visibleMemoryNotices as filterWebTeamMemoryNotices } from "@momo/core/features/inbox/needsMe";

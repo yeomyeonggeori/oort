@@ -3,7 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {StatusBar, StyleSheet, View} from 'react-native';
 import {initialWindowMetrics, SafeAreaProvider} from 'react-native-safe-area-context';
 import {LaunchLayer} from './src/boot/LaunchLayer';
-import {useLaunchCovers, useLaunchHold} from './src/boot/launch';
+import {useLaunchDark, useLaunchHold} from './src/boot/launch';
 import {bootSpawnPort} from './src/boot/spawnPort';
 import {useRejoin} from './src/boot/useRejoin';
 import type {Palette} from './src/design/tokens';
@@ -60,7 +60,7 @@ export default function App(): React.JSX.Element {
   // `Gate` 아래 있으면 앱을 열 때마다 다크 한 프레임이 먼저 지나간다.
   return (
     <ThemeProvider>
-      {/* 켤 때의 코메토. 말을 준비하는 화면부터 홈의 첫 목록까지 하나가 이어서 돈다(#8097). */}
+      {/* 켤 때의 밤하늘. 말을 준비하는 화면부터 홈의 첫 목록까지 하나가 이어서 덮는다(#8097). */}
       <LaunchLayer>
         <MobileLocaleProvider>
           <AppChrome />
@@ -73,7 +73,7 @@ export default function App(): React.JSX.Element {
 function AppChrome(): React.JSX.Element {
   const palette = usePalette();
   const {scheme} = useTheme();
-  const launching = useLaunchCovers();
+  const launching = useLaunchDark();
   const {queryClient, turn, down} = useAccountStage();
   const [booted, setBooted] = useState(false);
 
@@ -119,9 +119,9 @@ function AppChrome(): React.JSX.Element {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       {/* 상태바 글자는 배경의 반대다 (U2). 값을 「light-content」로 박아 두면
           라이트 스킴에서 종이 위에 흰 글자가 서고, 시계와 배터리가 사라진다. 켜는 화면은 고른 스킴이
-          무엇이든 밝은 한 색이다(`LaunchLayer`). */}
+          무엇이든 밤하늘이라 밝은 글자다(`launchSky`). */}
       <StatusBar
-        barStyle={launching || scheme === 'light' ? 'dark-content' : 'light-content'}
+        barStyle={!launching && scheme === 'light' ? 'dark-content' : 'light-content'}
         backgroundColor={palette.bg}
       />
       {/* 화면 캐시는 계정마다 따로다. 계정이 바뀔 때는 앞 화면부터 내려가고, 새 화면은 처음부터 선다(#4289). */}
@@ -176,7 +176,7 @@ function Gate(): React.JSX.Element {
 }
 
 /**
- * 첫 화면을 고르기 전의 앱. 눈에 보이는 것(별을 굴리는 코메토 · 말 · 다시 시도)은 모두 `LaunchLayer` 가 그린다: 여기는 앱의 바탕과, 화면을 읽어 주는
+ * 첫 화면을 고르기 전의 앱. 눈에 보이는 것(밤하늘 · 말 · 다시 시도)은 모두 `LaunchLayer` 가 맡는다: 여기는 앱의 바탕과, 화면을 읽어 주는
  * 기능에 닿는 이름뿐이다.
  */
 export function Booting({

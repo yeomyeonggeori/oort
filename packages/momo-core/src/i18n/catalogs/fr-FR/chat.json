@@ -1,4 +1,19 @@
 {
+  "chat.jump.newCount": "{count, plural, one {# nouveau message} other {# nouveaux messages}}",
+  "chat.jump.unreadCount": "Voir {count, plural, one {# nouveau message plus haut} other {# nouveaux messages plus haut}}",
+  "chat.agentDm.expand": "Afficher le panneau latéral",
+  "chat.agentDm.collapse": "Masquer le panneau latéral",
+  "chat.agentDm.doing": "En cours",
+  "chat.agentDm.queued": "En attente",
+  "chat.agentDm.assigned": "Tâches confiées",
+  "chat.agentDm.history": "Tâches terminées ({count, number})",
+  "chat.agentDm.checks": "À vérifier",
+  "chat.agentDm.received": "Bien reçu",
+  "chat.agentDm.confirm": "Merci de vérifier",
+  "chat.agentDm.done": "Terminé",
+  "chat.agentDm.record": "Historique",
+  "chat.agentDm.steps": "Voir la progression",
+  "chat.agentDm.details": "Détails de la tâche",
   "chat.composer.placeholderPlace": "Envoyer un message dans {name}",
   "chat.composer.placeholderPerson": "Envoyer un message à {name}",
   "chat.composer.placeholderGroup": "Envoyer un message à {name} et {count, plural, one {# autre} other {# autres}}",
@@ -46,5 +61,6 @@
   "chat.dmAgents.speakerNotAvailable": "Impossible de le choisir pour le moment.",
   "chat.dmAgents.speakerUnavailable": "Impossible de modifier cela dans cette conversation pour le moment.",
   "chat.dmAgents.speakerNotFound": "Impossible de modifier cela pour le moment.",
-  "chat.dmAgents.speakerRateLimited": "Trop de demandes. Réessayez dans un instant."
+  "chat.dmAgents.speakerRateLimited": "Trop de demandes. Réessayez dans un instant.",
+  "chat.aiCard.loadFailed": "Impossible de charger la clé API d’équipe. {reason}"
 }

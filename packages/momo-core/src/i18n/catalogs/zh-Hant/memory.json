@@ -1,4 +1,8 @@
 {
+  "memory.missed.behind": "最近的訊息尚未產生摘要。",
+  "memory.missed.dismiss": "關閉摘要",
+  "memory.missed.open": "前往這段對話",
+  "memory.missed.summary": "摘要",
   "memory.topics.channelExcludedHeadline": "此頻道已排除在記憶之外。",
   "memory.topics.channelPausedHeadline": "此頻道的記憶已暫停。",
   "memory.topics.denied": "無法查看此頻道的主題。",

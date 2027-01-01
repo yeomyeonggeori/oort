@@ -102,6 +102,51 @@ export function mentionableNames(members: readonly RosterMember[]): Set<string> 
   return names;
 }
 
+/** 보낸 글 안의 태그가 가리키는 활성 멤버와 화면에 보일 이름. */
+export interface MentionTarget {
+  member: RosterMember;
+  name: string;
+}
+
+/**
+ * 글 안의 멘션 토큰(소문자 핸들 · ASCII 별칭)이 가리키는 활성 멤버와 보일 이름을 정한다.
+ *
+ * - 활성 멤버(`status === "active"`)만 담는다. 비활성·삭제·모르는 이름은 맵에 없어 원문 그대로 남는다.
+ * - 실제 핸들이 별칭보다 앞선다(H2-4, `mentionTargets.ts`와 같은 규칙): 삭제되지 않은 멤버가 그 이름을
+ *   핸들로 쓰면 에이전트 별칭이 그 이름을 가로채지 않는다.
+ * - 보일 이름은 그 멤버의 지금 `displayName`(비었으면 `handle`)이다. 별칭으로 불러도 지금 이름과
+ *   얼굴이 선다.
+ */
+export function mentionTargetMap(
+  members: readonly RosterMember[]
+): Map<string, MentionTarget> {
+  const realHandles = new Set<string>();
+  for (const member of members) {
+    if (member.status !== "deleted") {
+      realHandles.add(member.handle.toLowerCase());
+    }
+  }
+  const toTarget = (member: RosterMember): MentionTarget => {
+    const trimmed = member.displayName.trim();
+    return { member, name: trimmed !== "" ? trimmed : member.handle };
+  };
+  const targets = new Map<string, MentionTarget>();
+  for (const member of members) {
+    if (member.status !== "active") continue;
+    const target = toTarget(member);
+    for (const alias of asciiAliases(member)) {
+      if (!realHandles.has(alias) && !targets.has(alias)) {
+        targets.set(alias, target);
+      }
+    }
+  }
+  for (const member of members) {
+    if (member.status !== "active") continue;
+    targets.set(member.handle.toLowerCase(), toTarget(member));
+  }
+  return targets;
+}
+
 /**
  * 후보 줄 오른쪽 흐린 자리. 별칭이 있으면 「oort 도우미 · @오르트」처럼 이름 뒤에 별칭을
  * 붙인다(H2-8 보조 줄). 맞춘 별칭이 있으면 그것을, 없으면 넣을 이름이 아닌 첫 별칭을 보인다.

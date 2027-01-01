@@ -2,6 +2,7 @@
 
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/i18n/useFormatMessage", async () => {
@@ -196,6 +197,12 @@ function sessionValue(): SessionContextValue {
   };
 }
 
+/** 정한 결과의 줄은 계정마다의 저장소에 남는다(#8126). 다시 그려도 같은 저장소다. */
+let client = new QueryClient();
+beforeEach(() => { client = new QueryClient(); });
+const inboxPage = (counted = false) =>
+  createElement(QueryClientProvider, { client }, createElement(InboxRoute), counted ? createElement(TabTitleCount) : null);
+
 /** `korean`은 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). 켜면 뿌리가 달라지므로 다시 그리는 시험은 쓰지 않는다. `counted`는 수를 단 탭 제목을 곁에 세운다(`needsMe`). */
 async function mount(path = "/inbox", options: { korean?: boolean; counted?: boolean } = {}): Promise<HTMLElement> {
   const host = document.createElement("div");
@@ -208,8 +215,7 @@ async function mount(path = "/inbox", options: { korean?: boolean; counted?: boo
     createElement(
       MemoryRouter,
       { initialEntries: [path] },
-      createElement(InboxRoute),
-      ...(options.counted ? [createElement(TabTitleCount)] : [])
+      inboxPage(options.counted)
     )
   );
   const tree: ReactElement = options.korean ? createElement(LocaleProvider, { locale: ko, children: page }) : page;
@@ -384,7 +390,7 @@ describe("InboxRoute mailbox", () => {
         createElement(
           SessionProvider,
           { value: sessionValue() },
-          createElement(MemoryRouter, { initialEntries: ["/inbox"] }, createElement(InboxRoute))
+          createElement(MemoryRouter, { initialEntries: ["/inbox"] }, inboxPage())
         )
       );
     });
@@ -611,19 +617,23 @@ describe("InboxRoute mailbox: 원장이 뺀 승인은 선택된 채 남지 않�
         createElement(
           SessionProvider,
           { value: sessionValue() },
-          createElement(MemoryRouter, { initialEntries: ["/inbox"] }, createElement(InboxRoute))
+          createElement(MemoryRouter, { initialEntries: ["/inbox"] }, inboxPage())
         )
       );
       await Promise.resolve();
     });
   }
   async function open(host: HTMLElement, key: string): Promise<void> {
-    const row = rows(host).find((r) => r.getAttribute("data-entry-key") === key);
-    await act(async () => {
-      row?.click();
+    const row = () => rows(host).find((r) => r.getAttribute("data-entry-key") === key);
+    const press = () => act(async () => {
+      row()?.click();
       await Promise.resolve();
     });
-    row?.focus();
+    // 접힌 물음은 한 번 누르면 펼쳐지고, 펼친 물음을 누르면 옆에 열린다(#8126).
+    const folded = row()?.getAttribute("aria-expanded") === "false";
+    await press();
+    if (folded) await press();
+    row()?.focus();
   }
   /** 원장이 다시 답했다: 그 답에 이 승인들이 없다. */
   async function ledgerDrops(...gone: string[]): Promise<void> {
@@ -665,6 +675,23 @@ describe("InboxRoute mailbox: 원장이 뺀 승인은 선택된 채 남지 않�
     await ledgerDrops("approval:a");
     expect(host.querySelector('[data-testid="inbox-empty"]')).not.toBeNull();
     expect(document.activeElement).toBe(host.querySelector('[data-testid="inbox-list-pane"]'));
+  });
+
+  it("옆에 열지 않고 펼치기만 한 물음이 빠지면, 그 초점은 지금 펼친 물음이 이어받는다 (#8126)", async () => {
+    state.entries = [task("a"), task("b"), task("c")];
+    const host = await mount();
+    const row = (key: string) => rows(host).find((r) => r.getAttribute("data-entry-key") === key);
+    await act(async () => row("approval:b")?.click());
+    row("approval:b")?.focus();
+    await ledgerDrops("approval:b");
+    expect(document.activeElement).toBe(row("approval:a"));
+    expect(host.querySelector('[data-testid="inbox-detail"]')).toBeNull();
+
+    // 다른 곳에 있는 초점은 뺏지 않는다.
+    const tab = host.querySelector<HTMLElement>('[data-testid="inbox-tab-dm"]');
+    tab?.focus();
+    await ledgerDrops("approval:a");
+    expect(document.activeElement).toBe(tab);
   });
 
   it("초점이 이미 다른 곳에 있으면 뺏지 않는다", async () => {

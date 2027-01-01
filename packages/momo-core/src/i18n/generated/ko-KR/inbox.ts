@@ -634,6 +634,105 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "inbox.keyExpiry.expired": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키가 끝났어요"
+    }
+  ],
+  "inbox.keyExpiry.many": [
+    {
+      "type": 0,
+      "value": "팀 API 키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 곧 끝나요"
+    }
+  ],
+  "inbox.keyExpiry.manyExpired": [
+    {
+      "type": 0,
+      "value": "팀 API 키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 끝났어요"
+    }
+  ],
+  "inbox.keyExpiry.mixed": [
+    {
+      "type": 0,
+      "value": "팀 API 키 "
+    },
+    {
+      "type": 2,
+      "value": "expired",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 끝났고 "
+    },
+    {
+      "type": 2,
+      "value": "soon",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개가 곧 끝나요"
+    }
+  ],
+  "inbox.keyExpiry.soon": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키가 "
+    },
+    {
+      "type": 2,
+      "value": "days",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일 뒤 끝나요"
+    }
+  ],
+  "inbox.keyExpiry.team": [
+    {
+      "type": 0,
+      "value": "팀 API"
+    }
+  ],
+  "inbox.keyExpiry.today": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " 키가 오늘 끝나요"
+    }
+  ],
   "inbox.localPanes.title": [
     {
       "type": 0,

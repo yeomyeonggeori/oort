@@ -51,6 +51,8 @@ use serde_json::{json, Value};
 use tauri::Manager;
 use uuid::Uuid;
 
+pub(crate) mod panes;
+
 /// The sidecar's executable name (`CFBundleExecutable` of the helper bundle).
 pub const SIDECAR_NAME: &str = "momo-workd";
 
@@ -272,6 +274,7 @@ impl std::fmt::Debug for WorkHostState {
 /// concurrent registers would both pass `already_registered`; security L5).
 #[derive(Default)]
 pub struct WorkHostState {
+    pub(crate) panes: std::sync::Arc<panes::Registry>,
     child: Mutex<Option<Running>>,
     registering: Mutex<()>,
 }
@@ -702,6 +705,33 @@ fn owns_registration(account: &OwnerClaim, registered: &Registered) -> bool {
             .is_none_or(|generation| {
                 registered.account_slot == Some(account.slot) && generation == &account.generation
             })
+}
+
+/// Unlike registration, A3a requires an existing, named host. Refuse
+/// links before reading either record, including a dangling legacy slot.
+fn check_login_owner(layout: &Layout, owner: &OwnerClaim) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    if owner.generation.is_empty()
+        || owner
+            .host_id
+            .as_deref()
+            .and_then(|id| Uuid::parse_str(id).ok())
+            .is_none()
+    {
+        return Err("work_host_changed".into());
+    }
+    // SAFETY: geteuid has no preconditions.
+    let uid = unsafe { libc::geteuid() };
+    for path in [&layout.state, &layout.owner_slot] {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() && meta.uid() == uid && meta.mode() & 0o022 == 0 => {}
+            Err(error)
+                if path == &layout.owner_slot && error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err("work_host_unreadable".into()),
+        }
+    }
+    check_owner(layout, Some(owner))
 }
 
 fn check_orphan(
@@ -1296,6 +1326,19 @@ impl Service<'_> {
         }
         self.start()?;
         Ok(self.status())
+    }
+
+    /// ADR-0190 D3-f A3a. Keep registration, forget and profile selection
+    /// serialized with the last local check through creation of the child.
+    pub(crate) fn with_codex_login<T>(
+        &self,
+        owner: &OwnerClaim,
+        open: impl FnOnce(&Path, &Path) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _held = self.hold_registration();
+        self.state.running().ok_or("not_running")?;
+        check_login_owner(&self.layout, owner)?;
+        open(self.sidecar()?, &self.layout.root)
     }
 
     /// The commands' doors (ADR-0227 마3-23): every work-host command runs
@@ -2845,6 +2888,69 @@ echo '{"hostId":"h"}'"#;
             .unwrap();
         assert_eq!(status.registered.unwrap().host_id, host);
         state.stop_now();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn work_host_codex_login_requires_the_registered_owner() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("codex-login-{}", Uuid::new_v4()));
+        let layout = layout(&dir);
+        layout.ensure_root().unwrap();
+        let owner = OwnerClaim {
+            slot: 1,
+            generation: "first".into(),
+            workspace_id: Uuid::new_v4().to_string(),
+            member_id: Uuid::new_v4().to_string(),
+            origin: "https://team.example".into(),
+            host_id: Some(Uuid::new_v4().to_string()),
+        };
+        let state = json!({
+            "server_url": owner.origin, "workspace_id": owner.workspace_id,
+            "host_id": owner.host_id, "owner_member_id": owner.member_id,
+            "scope": "member", "public_key": "fixture"
+        });
+        std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        let check = || check_login_owner(&layout, &owner);
+        assert!(check().is_err(), "unregistered");
+        write_private(&layout.state, state.to_string().as_bytes()).unwrap();
+        check().unwrap();
+        symlink(dir.join("missing"), &layout.owner_slot).unwrap();
+        assert!(check().is_err());
+        std::fs::remove_file(&layout.owner_slot).unwrap();
+        for wrong in [
+            OwnerClaim {
+                member_id: Uuid::new_v4().to_string(),
+                ..owner.clone()
+            },
+            OwnerClaim {
+                host_id: None,
+                ..owner.clone()
+            },
+            OwnerClaim {
+                host_id: Some(Uuid::new_v4().to_string()),
+                ..owner.clone()
+            },
+            OwnerClaim {
+                origin: "https://other.example".into(),
+                ..owner.clone()
+            },
+        ] {
+            assert!(check_login_owner(&layout, &wrong).is_err());
+        }
+        let state = WorkHostState::default();
+        let service = Service {
+            layout,
+            sidecar: None,
+            development: false,
+            state: &state,
+        };
+        assert_eq!(
+            service
+                .with_codex_login(&owner, |_, _| -> Result<(), String> { panic!("stopped") })
+                .unwrap_err(),
+            "not_running"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -15,6 +15,7 @@ import {
   type BubbleOtherTokenColors,
 } from '@momo/core/design/bubble';
 
+import type {ViewStyle} from 'react-native';
 import type {Palette} from '../../design/tokens';
 import {CONV} from './convDesign';
 
@@ -117,6 +118,15 @@ export function conversationFloor(
     image: {light: p.bg, dark: p.bg},
   };
   return floors[p.backdrop][p.mode];
+}
+
+/** 대화 화면이 서는 바탕 한 벌. 머리의 그라디언트가 이 바탕에 녹으므로, 아직 방이 없는 첫 글 화면도 같은 것을 입는다(다르면 머리 밑에 띠가 끊겨 보인다). */
+export function conversationGround(
+  p: Pick<Palette, 'mode' | 'backdrop' | 'surface' | 'bg' | 'canvasTop'>,
+): Pick<ViewStyle, 'backgroundColor' | 'experimental_backgroundImage'> {
+  return p.backdrop === 'image'
+    ? {backgroundColor: p.bg}
+    : {experimental_backgroundImage: `linear-gradient(180deg, ${p.canvasTop} 0%, ${conversationFloor(p)} 25%)`};
 }
 
 /** 남 말풍선 기본 채움 — 표면 두 단 중 **대화 바닥**(`conversationFloor`)에서 더 도드라지는 쪽. 같으면 `surfacePressed`. */

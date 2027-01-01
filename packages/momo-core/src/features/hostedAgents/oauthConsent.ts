@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "../../i18n/keys";
 import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
 import { NetworkError, networkErrorMessage } from "../../lib/http";
@@ -114,6 +115,86 @@ export function oauthReturnsToChatGptApp(preview: OauthConsentPreview): boolean 
   } catch {
     return false;
   }
+}
+
+/**
+ * 승인 뒤 돌아갈 주소에서 호스트를 꺼낸다(예: `chatgpt.com`).
+ * HTTPS가 아니면 프로토콜을 함께 보여 준다. 온전한 주소 넷은 「자세히」에 둔다.
+ */
+export function oauthRedirectHost(redirectUri: string): string {
+  try {
+    const parsed = new URL(redirectUri);
+    if (!parsed.host) return redirectUri;
+    return parsed.protocol === "https:" ? parsed.host : `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return redirectUri;
+  }
+}
+
+export type OauthCapabilityGroupId = "call" | "past" | "make";
+
+export interface OauthCapabilitySummary {
+  id: OauthCapabilityGroupId;
+  key: PlainMessageKey;
+  /** 이 묶음에 해당하는 권한이 하나 이상 켜져 있어 실제 행동이 열리는가. */
+  active: boolean;
+  scopes: readonly HostedAgentScope[];
+}
+
+const CALL_CAPABILITY_SCOPES: readonly HostedAgentScope[] = [
+  "agent:port:connect",
+  "agent:inbox:read",
+  "agent:jobs:read",
+  "agent:runs:callback",
+];
+const PAST_CAPABILITY_SCOPES: readonly HostedAgentScope[] = ["messages:read"];
+const MAKE_CAPABILITY_SCOPES: readonly HostedAgentScope[] = [
+  "messages:write",
+  "workspace:propose",
+  "workspace:initiate",
+];
+
+/**
+ * 첫 화면의 사람 말 셋(부름 · 지난 대화 · 쓰기와 제안).
+ * 켠 권한만으로 문장을 고르므로 꺼진 것을 할 수 있다고 말하지 않는다.
+ */
+export function oauthConsentCapabilities(
+  approvedScopes: readonly HostedAgentScope[]
+): OauthCapabilitySummary[] {
+  const on = new Set(approvedScopes);
+  const notify = on.has("agent:inbox:read");
+  const own = on.has("agent:jobs:read");
+  // 가져올 일이 없으면 callback만으로는 답을 올리지 못한다.
+  const reply = own && on.has("agent:runs:callback");
+  const callKey = notify
+    ? reply ? "hostedAgents.oauthConsent.capCallFull"
+      : own ? "hostedAgents.oauthConsent.capCallReadOnly"
+      : "hostedAgents.oauthConsent.capCallNotifyOnly"
+    : reply ? "hostedAgents.oauthConsent.capCallNoNotify"
+      : own ? "hostedAgents.oauthConsent.capCallOwnOnly"
+      : "hostedAgents.oauthConsent.capCallNone";
+  const past = on.has("messages:read");
+  const write = on.has("messages:write");
+  const propose = on.has("workspace:propose");
+  const initiate = on.has("workspace:initiate");
+  const makeKey = write
+    ? propose
+      ? initiate ? "hostedAgents.oauthConsent.capMakeFull" : "hostedAgents.oauthConsent.capMakeWritePropose"
+      : initiate ? "hostedAgents.oauthConsent.capMakeWriteInit" : "hostedAgents.oauthConsent.capMakeWriteOnly"
+    : propose
+      ? initiate ? "hostedAgents.oauthConsent.capMakeProposeInit" : "hostedAgents.oauthConsent.capMakeProposeOnly"
+      : initiate ? "hostedAgents.oauthConsent.capMakeInitOnly" : "hostedAgents.oauthConsent.capMakeNone";
+
+  return [
+    { id: "call", key: callKey, active: notify || own, scopes: CALL_CAPABILITY_SCOPES },
+    {
+      id: "past",
+      key: past ? "hostedAgents.oauthConsent.capPastOn" : "hostedAgents.oauthConsent.capPastOff",
+      active: past,
+      scopes: PAST_CAPABILITY_SCOPES,
+    },
+    { id: "make", key: makeKey, active: write || propose || initiate, scopes: MAKE_CAPABILITY_SCOPES },
+  ];
 }
 
 /** 요청한 scope 중 이 빌드가 이름을 아는 것만, 정규 순서로, 중복 없이. */
@@ -610,6 +691,22 @@ export interface OauthConsentFact {
   value: string;
   /** 식별자·경로처럼 아무 데서나 끊어도 되는 값인가. */
   token?: boolean;
+}
+
+export interface OauthConsentFactSpec {
+  labelKey: PlainMessageKey;
+  value: string;
+  token: true;
+}
+
+/** 「자세히」 안의 서버 사실 넷(7개 언어 사전 키). 온전한 주소와 클라이언트 식별자를 빠짐없이 둔다. */
+export function oauthConsentFactSpecs(preview: OauthConsentPreview): OauthConsentFactSpec[] {
+  return [
+    { labelKey: "hostedAgents.oauthConsent.factRedirectUri", value: preview.redirectUri, token: true },
+    { labelKey: "hostedAgents.oauthConsent.factClientId", value: preview.clientId, token: true },
+    { labelKey: "hostedAgents.oauthConsent.factResource", value: preview.resource, token: true },
+    { labelKey: "hostedAgents.oauthConsent.factIssuer", value: preview.issuer, token: true },
+  ];
 }
 
 export function oauthConsentFacts(preview: OauthConsentPreview): OauthConsentFact[] {

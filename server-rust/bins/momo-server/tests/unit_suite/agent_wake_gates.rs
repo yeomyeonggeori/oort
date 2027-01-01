@@ -51,7 +51,7 @@ fn the_api_document_has_the_address_and_what_it_answers() {
     assert_eq!(statuses, ["200", "403", "404", "405", "410", "503"]);
 }
 
-/// 증보 26: the words the door of 「다시 부르기」 refuses with are the ones the API document lists.
+/// 증보 27: the words the door of 「다시 부르기」 refuses with are the ones the API document lists.
 #[test]
 fn the_api_document_has_every_word_a_recall_is_refused_with() {
     use momo_server::dto::RecallRefusedDto;

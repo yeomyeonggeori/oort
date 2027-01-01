@@ -93,6 +93,7 @@ export type LocalAgentHarnessRowState =
   | "needs_login"
   | "unknown"
   | "logged_in"
+  | "installed"
   | "steps_remaining"
   | "connected";
 
@@ -176,6 +177,15 @@ export function localAgentHarnessRow(input: {
       },
       action: null,
       actionKey: null,
+    };
+  }
+  if (input.hostReportedLogin && input.pill !== "checking" && input.pill !== "install") {
+    return {
+      state: "installed",
+      tone: "mute",
+      status: { key: "myTools.status.installed" },
+      action: "connect",
+      actionKey: "onboarding.localAgent.actionConnect",
     };
   }
   switch (input.pill) {
@@ -280,6 +290,8 @@ export const LOCAL_AGENT_STAGE_KEYS = {
   forbiddenDetail: "onboarding.localAgent.forbiddenDetail",
   offlineNote: "onboarding.localAgent.offlineNote",
   aliasDialogDetail: "onboarding.localAgent.aliasDialogDetail",
+  aliasDialogLabel: "onboarding.localAgent.aliasDialogLabel",
+  aliasDialogTaken: "onboarding.localAgent.aliasDialogTaken",
   aliasConfirm: "onboarding.localAgent.aliasConfirm",
   aliasConnecting: "onboarding.localAgent.aliasConnecting",
   commandStatus: "onboarding.localAgent.commandStatus",
@@ -308,6 +320,7 @@ export const ONBOARDING_READINESS_KEYS = {
   doneListLabel: "onboarding.readiness.doneListLabel",
   upcomingListLabel: "onboarding.readiness.upcomingListLabel",
   signingDetail: "onboarding.readiness.signingDetail",
+  signingDetailNoPassword: "onboarding.readiness.signingDetailNoPassword",
   signingPasswordLabel: "onboarding.readiness.signingPasswordLabel",
   signingAction: "onboarding.readiness.signingAction",
   signingRelinkAction: "onboarding.readiness.signingRelinkAction",
@@ -341,3 +354,93 @@ export const ONBOARDING_READINESS_KEYS = {
   wrongServerToken: "onboarding.readiness.wrongServerToken",
   sessionChanged: "onboarding.readiness.sessionChanged",
 } as const satisfies Record<string, PlainMessageKey>;
+
+/** 걸음 카드가 한 장면으로 설 때(온보딩 틀, #8091)의 제목 한 줄과 짧은 설명. */
+export interface ReadinessSceneCopy {
+  readonly title: PlainMessageKey;
+  readonly detail: PlainMessageKey | null;
+}
+
+/**
+ * 지금 걸음 하나만 쉬운 말로 말한다. 판정은 하지 않는다: 어느 걸음이 어떤 상태인지는
+ * `callReadinessStepProgress`가 정하고, 읽지 못한 걸음은 끝났다고 하지 않는다(ADR-0193 D24).
+ */
+export function readinessSceneCopy(input: {
+  step: CallReadinessStep | null;
+  unknown: boolean;
+  /** 기기 키는 있고 이 로그인에 다시 잇기만 하면 된다. */
+  relink: boolean;
+  needsPassword: boolean;
+  hostStopped: boolean;
+  timedOut: boolean;
+  canCheckToolProfile: boolean;
+}): ReadinessSceneCopy {
+  const say = (title: PlainMessageKey, detail: PlainMessageKey | null = null): ReadinessSceneCopy => ({ title, detail });
+  const { step } = input;
+  if (step === null) return say("onboarding.readiness.sceneUnknown");
+  if (input.unknown) {
+    if (step === "registered_elsewhere") return say("onboarding.readiness.sceneOwnerUnknown");
+    if (step === "tool_login") return say("onboarding.readiness.sceneLoginUnknown");
+    if (step === "tool_profile_disabled" && !input.canCheckToolProfile) {
+      return say("onboarding.readiness.sceneToolMember", "onboarding.readiness.sceneAskAdminOn");
+    }
+    return say("onboarding.readiness.sceneUnknown");
+  }
+  switch (step) {
+    case "server_not_accepting":
+      return say("onboarding.readiness.sceneServer", "onboarding.readiness.sceneAskOperator");
+    case "not_desktop_app":
+      return say("onboarding.readiness.stepNotDesktopApp");
+    case "not_signing_device":
+      return say(
+        input.relink ? "onboarding.readiness.sceneRelink" : "onboarding.readiness.sceneSigning",
+        input.needsPassword ? "onboarding.readiness.signingDetail" : "onboarding.readiness.signingDetailNoPassword"
+      );
+    case "no_helper":
+      return say("onboarding.readiness.sceneAdapter", "onboarding.readiness.adapterDetail");
+    case "host_not_registered":
+      return say("onboarding.readiness.sceneHost");
+    case "registered_elsewhere":
+      return say("onboarding.readiness.otherAccountDetail");
+    case "tool_not_allowed":
+      return say("onboarding.readiness.sceneAllowlist", "onboarding.readiness.allowlistDetail");
+    case "host_offline":
+    case "no_question_folder":
+      if (step === "host_offline" && input.hostStopped) return say("onboarding.readiness.sceneStopped");
+      return say("onboarding.readiness.sceneWaiting", input.timedOut ? "onboarding.readiness.sceneWaitingLong" : null);
+    case "tool_profile_disabled":
+      return say("onboarding.readiness.sceneToolOff", "onboarding.readiness.sceneAskAdmin");
+    case "tool_login":
+      return say("onboarding.readiness.sceneLogin");
+  }
+}
+
+/** 걸음 카드에 설 수 있는 등록 오류를 쉬운 말로. 이미 쉬운 말인 것은 그대로 둔다. */
+const READINESS_PLAIN_ERROR: Partial<Record<PlainMessageKey, PlainMessageKey>> = {
+  "auth.deviceKey.unsignedBuild": "onboarding.readiness.errApp",
+  "auth.deviceKey.entitlementMissing": "onboarding.readiness.errApp",
+  "auth.deviceKey.unsupported": "onboarding.readiness.errApp",
+  "auth.deviceKey.changed": "onboarding.readiness.errChanged",
+  "auth.deviceKey.notRootHere": "onboarding.readiness.errChanged",
+  "auth.deviceKey.serverNotFound": "onboarding.readiness.errChanged",
+  "auth.deviceKey.serverRebindRequired": "onboarding.readiness.errChanged",
+  "auth.deviceKey.serverAlreadyRegistered": "onboarding.readiness.errAlready",
+  "auth.deviceKey.hostPinnedOther": "onboarding.readiness.errPinned",
+  "auth.deviceKey.pinRefused": "onboarding.readiness.errPinned",
+  "auth.deviceKey.workHostNotRunning": "onboarding.readiness.errRegister",
+  "auth.deviceKey.workHostOtherWorkspace": "onboarding.readiness.errPinned",
+  "auth.deviceKey.workdRefused": "onboarding.readiness.errRegister",
+  "auth.deviceKey.serverLinkedSession": "onboarding.readiness.errLinked",
+  "settings.deviceKeys.registerFailed": "onboarding.readiness.errRegister",
+  "settings.thisMac.errorNoAcpAdapter": "onboarding.readiness.errProgram",
+  "settings.thisMac.errorAlreadyRegistered": "onboarding.readiness.errAlready",
+  "settings.thisMac.errorServerUrlInvalid": "onboarding.readiness.errServer",
+  "settings.thisMac.errorDisplayNameInvalid": "onboarding.readiness.errName",
+  "settings.thisMac.errorSidecarMissing": "onboarding.readiness.errApp",
+  "settings.thisMac.errorUnsupportedPlatform": "onboarding.readiness.errApp",
+  "settings.thisMac.errorConfigUnreadable": "onboarding.readiness.errPinned",
+  "settings.thisMac.errorNotRegistered": "onboarding.readiness.errChanged",
+  "settings.thisMac.errorDefault": "onboarding.readiness.errRegister",
+};
+
+export const readinessErrorKey = (key: PlainMessageKey): PlainMessageKey => READINESS_PLAIN_ERROR[key] ?? key;

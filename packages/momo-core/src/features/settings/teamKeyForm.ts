@@ -1,4 +1,9 @@
-import type { ProviderFormat, ProviderLink, ProviderLinkTest } from "./api";
+import type {
+  ProviderFormat,
+  ProviderKeyCreditLimitReset,
+  ProviderLink,
+  ProviderLinkTest,
+} from "./api";
 
 // =============================================================================
 // 팀 키 넣기 폼의 프리셋 (#2944 GC-3, 서버 #2872).
@@ -181,6 +186,10 @@ export interface TeamProbeDetail {
   readonly creditUsage?: number;
   /** #3886: 이 키가 이번 달(UTC) 쓴 크레딧(OpenRouter `/key`). */
   readonly creditUsageMonthly?: number;
+  /** #8108: 한도가 다시 차는 주기. 한도가 없는 키(`creditLimit === null`)에는 싣지 않는다. */
+  readonly creditLimitReset?: ProviderKeyCreditLimitReset;
+  /** #8108: 키 만료 시각(epoch ms). */
+  readonly creditExpiresAtMs?: number;
   /** #3886: 계정 전체 크레딧(OpenRouter `/credits`, 관리 키일 때만). */
   readonly accountTotalCredits?: number;
   readonly accountTotalUsage?: number;
@@ -192,6 +201,10 @@ export interface TeamProbeDetail {
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function creditLimitReset(value: unknown): ProviderKeyCreditLimitReset | undefined {
+  return value === "daily" || value === "weekly" || value === "monthly" ? value : undefined;
 }
 
 function objectOf(value: unknown): Record<string, unknown> | null {
@@ -248,6 +261,11 @@ export function teamProbeDetailAt(
     put("creditRemaining", finiteNumber(credit.limitRemaining));
     put("creditUsage", finiteNumber(credit.usage));
     put("creditUsageMonthly", finiteNumber(credit.usageMonthly));
+    // 한도가 없는 키(`limit: null`)에는 주기를 싣지 않고, 모르는 주기는 버린다(#8108).
+    if (credit.limit !== null) {
+      put("creditLimitReset", creditLimitReset(credit.limitReset));
+    }
+    put("creditExpiresAtMs", finiteNumber(credit.expiresAtMs));
   }
   const account = objectOf(detail.accountCredit);
   if (account) {

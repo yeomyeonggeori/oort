@@ -14,7 +14,6 @@ import {
 } from "@momo/core/features/agents/channelAgentNow";
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
 import { markOurRuns } from "@momo/core/features/agents/ourRuns";
-import { isUncollected } from "@momo/core/features/agents/runWaiting";
 import { useSession } from "@/app/session";
 import { useHiddenText } from "@/features/moderation/useHiddenText";
 import { agentTurnsInChannel, useAgentWorkingSignals } from "@/features/agents/agentWorkingSignal";
@@ -104,13 +103,13 @@ export interface ChannelMemberNow {
   lines: ReadonlyMap<string, ChannelAgentNow>;
   read: MemberNowRead;
   /**
-   * 연결이 끊겼거나 마지막 다시 읽기가 실패해 줄이 **마지막으로 받은 때**의 사실이다. 그동안 「n분째」와 「아직 받지 않았어요」
+   * 연결이 끊겼거나 마지막 다시 읽기가 실패해 줄이 **마지막으로 받은 때**의 사실이다. 그동안 「n분째」와 「아직 못 봤어요」
    * 유예는 그 시각에 멈춘다(끊긴 소켓 위에서 시계가 계속 가면 에이전트가 아니라 우리의 짐작을 잰다, ADR-0200 증보 7 ③).
    */
   stale: boolean;
   /**
    * 레일 신호가 지금 이 채널에서 열린 턴으로 아는 에이전트(id 소문자). 「지금」 읽기의 답이 아직 없을 때도 열 때의 묶음이
-   * 「일하는 에이전트」를 가를 수 있게(레일과 같은 판정: 낡은 신호·「아직 받지 않았어요」 유예를 넘은 run은 뺌).
+   * 「일하는 에이전트」를 가를 수 있게(레일과 같은 판정: 낡은 신호·「아직 못 봤어요」 유예를 넘은 run은 뺌).
    */
   railWorking: ReadonlySet<string>;
   nowMs: number;
@@ -201,7 +200,6 @@ export function useChannelMemberNow(
   const linesAt = stale && query.dataUpdatedAt > 0 ? query.dataUpdatedAt : nowMs;
   const railWorking = new Set<string>();
   for (const turn of agentTurnsInChannel(signals, channelId, nowMs)) {
-    if (isUncollected(turn.server, nowMs)) continue;
     railWorking.add(turn.memberId.toLowerCase());
   }
   const formatMessage = useFormatMessage();

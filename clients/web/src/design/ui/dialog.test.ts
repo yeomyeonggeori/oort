@@ -404,7 +404,8 @@ describe("창 부품 6종 계약 (#7486, M2 · M4)", () => {
     expect(body.className).toContain("dialog-scroll-edge");
     expect(body.className).toContain("pt-4");
     expect(scrollport.className).toContain("px-6");
-    expect(scrollport.className).toContain("pb-0");
+    expect(scrollport.className).toContain("pb-1");
+    expect(body.className).toContain("-mb-1");
     expect(scrollport.className).toContain("focus-visible:focus-ring");
     expect(observed).toEqual([topSentinel, bottomSentinel]);
 

@@ -152,9 +152,8 @@ const proveRedDefault = process.env.APPROVALS_GATE_PROVE_RED_DEFAULT === "1";
 const proveRedForbidden = process.env.APPROVALS_GATE_PROVE_RED_FORBIDDEN === "1";
 const proveRedBlocked = process.env.APPROVALS_GATE_PROVE_RED_BLOCKED === "1";
 
-// 시계는 픽스처가 소유한다. 만료 라벨("12분 남음")이 실행 시각에 따라 흔들리면
-// 이 게이트는 자기가 재지 않은 것 때문에 붉어진다.
-const nowMs = Date.UTC(2026, 7, 4, 3, 0, 0);
+// 만료 시각은 실행을 시작한 때를 기준으로 정한다. 날짜가 지나도 대기 건으로 남아야 한다.
+const nowMs = Date.now();
 
 const session = {
   accessToken: "gate-only-not-a-credential",
@@ -705,7 +704,7 @@ async function installRoutes(context, scenario, delayMs) {
       // 결정된 행은 원장이 다시 읽을 때 대기 목록에서 빠진다(서버 답으로만 바뀐다 — 클라이언트가 흉내 내지 않는다).
       return json(route, {
         approvals: [
-          ...pendingApprovals.filter(
+          ...pendingApprovals.map(row => scenario === "stack" ? { ...row, is_reversible: true } : row).filter(
             (approval) => !state.decidedIds.has(String(approval.id).toLowerCase())
           ),
           settledApproval,
@@ -737,16 +736,17 @@ async function openInbox(page) {
 }
 
 /**
- * 인박스는 메일함이다(#3663, ADR-0199): 왼쪽 목록의 한 줄(`mailbox-row`)을 고르면 오른쪽 패널이 그 맥락을 열고,
- * 결정 컨트롤은 그 **패널**에 선다. 옛 판처럼 행마다 컨트롤이 붙어 있지 않으므로 결정을 재는 시나리오는 먼저
- * 처리할 일 탭에서 줄을 하나 골라야 한다(#5048). `hasText`는 같은 목록의 두 대기 행 중 어느 쪽인지 가른다.
+ * 상세에서 정하는 경로를 잰다. 접힌 줄은 한 번 눌러 카드로 펼치고 머리를 눌러 상세로 간다.
  */
 async function openApproval(page, { hasText } = {}) {
   await page.getByTestId("inbox-tab-task").click();
-  await page.getByTestId("inbox-list").waitFor();
+  await page.getByTestId("ask-stack").waitFor();
   const rows = page.getByTestId("mailbox-row");
-  await (hasText === undefined ? rows.first() : rows.filter({ hasText }).first()).click();
+  const row = hasText === undefined ? rows.first() : rows.filter({ hasText }).first();
+  if (await row.getAttribute("aria-expanded") === "false") await row.click();
+  await row.click();
   await page.getByTestId("inbox-detail").waitFor();
+  await page.waitForTimeout(1050); // 상세가 손 밑에 서는 1초 동안의 포인터 보호
 }
 
 async function newPage(browser, scenario, delayMs, { open = true, hasText } = {}) {
@@ -785,7 +785,7 @@ async function exerciseList(browser, delayMs) {
   }
   await tab.click();
 
-  await page.getByTestId("inbox-list").waitFor();
+  await page.getByTestId("ask-stack").waitFor();
   const rows = page.getByTestId("mailbox-row");
   // 대기 행 둘뿐이다: pending 페이지에 섞여 온 이미 결정된 행(settledApproval)은 줄이 되지 않는다.
   if ((await rows.count()) !== 2) {
@@ -802,7 +802,7 @@ async function exerciseList(browser, delayMs) {
       "decision controls before opening a row: 줄을 열지 않았는데 결정 컨트롤이 서 있다"
     );
   }
-  await openApproval(page, { hasText: "명령 실행 승인" });
+  await openApproval(page, { hasText: "명령 실행" });
   const approveCount = await approveButtons.count();
   if (
     approveCount !== 1 ||
@@ -955,7 +955,7 @@ async function exerciseList(browser, delayMs) {
   ) {
     throw new Error("released note: 패널이 닫힌 뒤 결정 결과를 말하는 상태 줄이 사라졌다");
   }
-  await assertReceiptDrawnOnce(page, "after the ledger answered again", "banner");
+  await assertReceiptDrawnOnce(page, "after the ledger answered again", "record");
   // 이웃 줄에 앉은 초점이 다른 결정을 부르지 않았다: 결정은 사람이 누른 한 건뿐이다.
   if (state.decisions.length !== 1) {
     throw new Error(
@@ -969,11 +969,8 @@ async function exerciseList(browser, delayMs) {
 /**
  * 결정 영수증 문장이 눈에 보이는 자리는 하나다 (#5174, 화면 검수 3회차 L5).
  *
- * 결정 직후에는 상세 패널이 컨트롤 자리에서 결과를 말하고(#5092), 그 문장을 한 번 읽어 주는 `role=status` 노드(배너)는
- * 눈에서만 물러난다(`data-said-in-pane`의 `sr-only`). 원장이 답해 패널이 닫히면(#5116) **같은 노드**가 눈에 보이게 올라와
- * 결과를 남긴다. 클래스 이름이 아니라 **실제로 그려진 상자**를 잰다: 변형 이름이 틀리거나 CSS가 안 만들어지면 배너 상자가
- * 전폭으로 남아 여기서 붉어진다. 노드가 갈아 끼워지면 낭독이 두 번 되므로 처음 본 노드에 표식을 달아 두고 나중에 같은
- * 노드인지 본다.
+ * 결정 직후의 패널과 원장 갱신 뒤의 기록 줄이 결과를 맡는다. 배너는 같은 노드에 남아
+ * 결과를 한 번만 읽어 준다. 실제 상자 크기와 노드의 동일성을 함께 확인한다.
  */
 async function assertReceiptDrawnOnce(page, when, where) {
   if (shotsDir) {
@@ -1001,16 +998,17 @@ async function assertReceiptDrawnOnce(page, when, where) {
       el.__gateSeenReceipt = true;
     });
   } else {
-    if (hidden || box === null || box.width <= 100 || paneDrawn) {
+    const record = page.getByTestId("ask-record");
+    if (!hidden || !(await record.isVisible()) || paneDrawn) {
       throw new Error(
-        `receipt once (${when}): 패널이 닫힌 뒤에는 배너가 눈에 보이는 유일한 자리여야 한다 (배너 상자 ${JSON.stringify(box)}, 패널 줄 ${JSON.stringify(paneBox)})`
+        `receipt once (${when}): 패널이 닫힌 뒤에는 정한 줄이 눈에 보이는 유일한 자리여야 한다 (배너 상자 ${JSON.stringify(box)}, 패널 줄 ${JSON.stringify(paneBox)})`
       );
     }
     if (!(await note.evaluate((el) => el.__gateSeenReceipt === true))) {
       throw new Error(`receipt once (${when}): 배너 노드가 갈아 끼워졌다(낭독이 두 번 된다)`);
     }
-    if ((await note.locator("button").count()) !== 1) {
-      throw new Error(`receipt once (${when}): 눈에 보이는 배너에 닫기 단추가 하나 있어야 한다`);
+    if ((await note.locator("button").count()) !== 0) {
+      throw new Error(`receipt once (${when}): 숨은 배너에 닫기 단추가 있다`);
     }
   }
 }
@@ -1117,7 +1115,7 @@ async function exerciseReject(browser, delayMs) {
     remainingRows: 1,
     remainingKeyEnd: remaining,
   });
-  await assertReceiptDrawnOnce(page, "after the rejection was answered", "banner");
+  await assertReceiptDrawnOnce(page, "after the rejection was answered", "record");
 
   // 2R L1: 이 영수증은 **그 목록에 대한 답**이다. 탭을 옮기면 가리키던 행은
   // 화면에 없는데 줄만 남아, 멘션 목록 위에 "거부를 기록했습니다"가 떠 있게 된다.
@@ -1441,7 +1439,7 @@ async function exerciseSuperseded(browser, delayMs) {
  */
 async function exerciseElsewhere(browser, delayMs) {
   const { context, page, state } = await newPage(browser, "list", delayMs, {
-    hasText: "명령 실행 승인",
+    hasText: "명령 실행",
   });
   if (
     (await page.getByTestId("inbox-approval-approve").count()) !== 1 ||
@@ -1655,11 +1653,42 @@ async function exerciseLoading(browser) {
   }
   await page.getByTestId("inbox-tab-all").click();
   state.releaseLoading();
-  await page.getByTestId("inbox-list").waitFor({ timeout: 10_000 });
+  await page.getByTestId("ask-stack").waitFor({ timeout: 10_000 });
   if ((await visibleBars.count()) !== 0) {
     throw new Error("loading state: 목록이 온 뒤에도 스켈레톤이 보인다");
   }
   await context.close();
+}
+
+// 같은 화면 좌표로 두 번째 누름을 보낸다. 새 단추를 다시 찾으면 실제 오승인을 재지 못한다.
+async function exerciseAskStack(browser, delay) {
+  const { context, page, state } = await newPage(browser, "stack", 20, { open: false });
+  try {
+    await page.getByTestId("inbox-tab-task").click();
+    const approve = page.getByTestId("inbox-approval-approve");
+    await approve.waitFor();
+    if (await page.getByTestId("ask-card").count() !== 1 || await page.getByTestId("mailbox-row").count() !== 2)
+      throw new Error("첫째만 카드여야 한다");
+    await page.waitForTimeout(1100);
+    const box = await approve.boundingBox();
+    const again = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await again();
+    await page.waitForTimeout(delay);
+    await again();
+    // 같은 좌표 반복과 별개로, 새로 선 답 단추 자체도 첫 1초에 누를 수 없어야 한다.
+    if (delay === 450 && await approve.isVisible()) await approve.click();
+    // 좁은 폭에서 둘째 카드 머리에 닿아 상세만 열렸다면 목록으로 돌아와 순서를 잰다.
+    const back = page.getByTestId("inbox-detail-back");
+    if (await back.isVisible()) await back.click();
+    await page.getByTestId("ask-record").first().waitFor();
+    await page.waitForTimeout(150);
+    const order = await page.getByTestId("ask-stack").evaluate(list => Array.from(list.children, el => el.dataset.testid));
+    if (state.decisions.length !== 1 || !state.decisions[0].approve || order.join() !== "ask-record,ask-card")
+      throw new Error(`같은 점 ${delay}ms 뒤에 한 번 더 눌렀을 때 ${state.decisions.length}건, 순서 ${order}`);
+    if (await approve.count() !== 1) throw new Error("남은 카드의 승인 단추가 없다");
+  } finally {
+    await context.close();
+  }
 }
 
 async function main() {
@@ -1682,6 +1711,7 @@ async function main() {
     try {
       // 세 가지 지연으로 목록을 돌린다: 같은 tick에 답하는 목은 아무것도 증명하지
       // 못한다(#839).
+      if (runs("stack")) for (const delay of [450, 700, 1100]) await exerciseAskStack(browser, delay);
       if (runs("list")) {
         for (const delayMs of [20, 180, 320]) {
           await exerciseList(browser, delayMs);

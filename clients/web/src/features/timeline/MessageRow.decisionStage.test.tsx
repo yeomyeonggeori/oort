@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AgentCard as LazyAgentCard } from "@/features/timeline/lazyRowCards";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -17,6 +18,7 @@ import { MessageRow } from "./MessageRow";
 import { DecisionStage } from "@/features/decisionStage/LazyDecisionStage";
 
 // 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => LazyAgentCard.preload());
 beforeAll(() => DecisionStage.preload());
 
 const ko = await koreanLocale();
@@ -25,10 +27,10 @@ const api = vi.hoisted(() => ({ fetchMessages: vi.fn(), fetchAgentLiveness: vi.f
 vi.mock("@momo/core/lib/api", async (original) => ({ ...await original<typeof import("@momo/core/lib/api")>(),
   fetchMessages: api.fetchMessages, fetchAgentLiveness: api.fetchAgentLiveness, fetchAgentRunEvents: api.fetchAgentRunEvents, authedResponse: api.authedResponse }));
 // 셸의 실제 Host 배선을 검증하고, 주변 다이얼로그·네트워크 수명만 격리해요.
-vi.mock("@/features/channels/CreateChannelDialog", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/channels/CreateChannelProvider", () => ({ CreateChannelProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/workspace/AddWorkspaceProvider", () => ({ AddWorkspaceProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/channels/AddChannelMemberProvider", () => ({ AddChannelMemberProvider: ({ children }: React.PropsWithChildren) => children }));
-vi.mock("@/features/directory/NewDmDialog", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
+vi.mock("@/features/directory/NewDmProvider", () => ({ NewDmProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/routing/AgentProfileProvider", () => ({ AgentProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/features/directory/MemberProfileProvider", () => ({ MemberProfileProvider: ({ children }: React.PropsWithChildren) => children }));
 vi.mock("@/app/QuickSwitcher", () => ({ QuickSwitcher: () => null }));
@@ -127,8 +129,26 @@ describe("요청에서 결정 무대로 연결", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("decision_mode 없는 서버: 카드의 인라인 승인·거부는 남고 승인 필요 칩이 그 run의 대기 카드만 열어요", async () => {
-    const fallback = mount({ card: approval() });
+  it.each([["inline", false], [undefined, undefined], [undefined, false]] as const)("되돌릴 수 없거나(%s · %s), 서버가 아무 말도 안 했으면 열어서 결정한다", async (mode, reversible) => {
+    mount({ card: approval(mode, { is_reversible: reversible }) });
+    const card = within(originalCard());
+    expect(card.queryByTestId("approval-approve")).toBeNull();
+    expect(card.queryByTestId("approval-reject")).toBeNull();
+    expect(card.queryByText("되돌릴 수 없음") !== null).toBe(reversible === false);
+    await click(card.getByRole("button", { name: "열어서 결정" }));
+    expect(stage()).toBeTruthy();
+    expect(api.authedResponse).not.toHaveBeenCalled();
+  });
+
+  it("서버가 바로 정해도 된다고 한 일은 되돌릴 수 있는지 말하지 않아도 카드에서 바로 정한다", () => {
+    mount({ card: approval("inline") });
+    const card = within(originalCard());
+    expect(card.getByTestId("approval-approve")).toBeTruthy();
+    expect(card.queryByRole("button", { name: "열어서 결정" })).toBeNull();
+  });
+
+  it("되돌릴 수 있고 decision_mode 없는 서버: 카드의 인라인 승인·거부는 남고 승인 필요 칩이 그 run의 대기 카드만 열어요", async () => {
+    const fallback = mount({ card: approval(undefined, { is_reversible: true }) });
     expect(within(originalCard()).getByRole("button", { name: /승인$/ })).toBeTruthy();
     expect(within(originalCard()).getByRole("button", { name: /거부$/ })).toBeTruthy();
     expect(within(originalCard()).queryByRole("button", { name: "열어서 결정" })).toBeNull();
@@ -183,7 +203,7 @@ describe("요청에서 결정 무대로 연결", () => {
   });
 
   it.each(["inline", "open"] as const)("%s: 무대 승인 한 번이 기존 결정 경로와 원래 카드의 같은 영수증으로 돌아와요", async (mode) => {
-    mount({ card: approval(mode) });
+    mount({ card: approval(mode, { is_reversible: true }) });
     if (mode === "inline") {
       expect(within(originalCard()).getAllByRole("button").filter((node) => ["승인", "거부"].includes(node.textContent!))).toHaveLength(2);
       await click(screen.getByTestId("trigger-chip"));

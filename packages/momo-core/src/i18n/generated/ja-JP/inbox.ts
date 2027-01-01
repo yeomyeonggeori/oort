@@ -69,6 +69,105 @@ export const catalog: MessageCatalog = {
       "value": "拒否を記録しました。"
     }
   ],
+  "inbox.keyExpiry.expired": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " キーの期限が切れました"
+    }
+  ],
+  "inbox.keyExpiry.many": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件がまもなく期限切れになります"
+    }
+  ],
+  "inbox.keyExpiry.manyExpired": [
+    {
+      "type": 0,
+      "value": "チームAPIキー"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件が期限切れです"
+    }
+  ],
+  "inbox.keyExpiry.mixed": [
+    {
+      "type": 0,
+      "value": "チームAPIキーは"
+    },
+    {
+      "type": 2,
+      "value": "expired",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件が期限切れ、"
+    },
+    {
+      "type": 2,
+      "value": "soon",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件がまもなく期限切れです"
+    }
+  ],
+  "inbox.keyExpiry.soon": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " キーはあと"
+    },
+    {
+      "type": 2,
+      "value": "days",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日で期限が切れます"
+    }
+  ],
+  "inbox.keyExpiry.team": [
+    {
+      "type": 0,
+      "value": "チームAPI"
+    }
+  ],
+  "inbox.keyExpiry.today": [
+    {
+      "type": 1,
+      "value": "company"
+    },
+    {
+      "type": 0,
+      "value": " キーは今日で期限が切れます"
+    }
+  ],
   "inbox.renotify.metaLine": [
     {
       "type": 1,

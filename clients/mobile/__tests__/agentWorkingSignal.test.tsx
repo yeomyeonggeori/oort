@@ -40,7 +40,7 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 import {dropSocketPastDisplayGrace} from './fixtures/displayGrace';
 
 // =============================================================================
-// 폰의 「작업 중」 — 실시간 턴 신호 (goal RN-T2).
+// 폰의 「일하는 중」 — 실시간 턴 신호 (goal RN-T2).
 //
 // ## 무엇을 가짜로 두는가
 //
@@ -50,7 +50,7 @@ import {dropSocketPastDisplayGrace} from './fixtures/displayGrace';
 // 규칙(90초 TTL·상태 판정), core의 `turnCopy`(화면에 나가는 모든 낱말), 이
 // 클라이언트의 스토어와 레일과 화면.
 //
-// 특히 **문구를 mock하지 않는 것**이 중요하다. "승인 필요를 작업 중이라고 하지
+// 특히 **문구를 mock하지 않는 것**이 중요하다. "승인 필요를 일하는 중이라고 하지
 // 않는다"는 단정이 mock된 문자열을 향하면 아무것도 지키지 못한다. 지켜야 하는
 // 것은 **화면에 그 글자가 없다**이다.
 //
@@ -408,7 +408,7 @@ describe('와이어 — 두 클라이언트가 같은 프레임을 읽는다', (
   it('회복(recovery) 배치는 끝난 턴을 되살리지 못한다', async () => {
     await openAgentsTab();
     const row = () => screen.getByTestId(`agent-row-${KIM_AGENT}`);
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    expect(row()).not.toHaveTextContent(/일하는 중/);
 
     // 잠들었다 깬 폰이 만나는 것: `subscribed`가 recovered로 돌아오고, 이미
     // 끝난 턴의 프레임들이 그 뒤로 동기적으로 쏟아진다. 하나라도 접히면
@@ -420,13 +420,13 @@ describe('와이어 — 두 클라이언트가 같은 프레임을 읽는다', (
       ],
       30,
     );
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    expect(row()).not.toHaveTextContent(/일하는 중/);
   });
 
-  it('회복 배치의 종료 프레임은 통과한다 — 그렇지 않으면 90초 동안 거짓 「작업 중」', async () => {
+  it('회복 배치의 종료 프레임은 통과한다 — 그렇지 않으면 90초 동안 거짓 「일하는 중」', async () => {
     // 2R H1. 백그라운드 유예가 끝나면 소켓이 내려가므로, 그 사이에 끝난 턴의
     // 종료 프레임은 **회복 배치에만** 존재한다. 그것마저 버리면 복귀한 폰이
-    // 이미 멈춘 에이전트를 두고 최대 90초(TTL) 동안 「작업 중」이라고 말한다.
+    // 이미 멈춘 에이전트를 두고 최대 90초(TTL) 동안 「일하는 중」이라고 말한다.
     //
     // 서버가 그 프레임을 싣는다는 것은 코드에서 확인했다:
     // `workers/AgentWorker/.../WorkerService.swift:578`이 `.done`을 이 채널에
@@ -439,7 +439,7 @@ describe('와이어 — 두 클라이언트가 같은 프레임을 읽는다', (
 
     await deliver(statusFrame(), 20);
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 45);
-    await waitFor(() => expect(row()).toHaveTextContent(/작업 중/));
+    await waitFor(() => expect(row()).toHaveTextContent(/일하는 중/));
 
     // 자리를 비운 사이에 턴이 끝났다. 복귀하면 회복 배치가 그 사실을 들고 온다 —
     // 살아 있음을 주장하는 프레임들과 함께. 앞의 것들은 여전히 버려지고 마지막
@@ -456,7 +456,7 @@ describe('와이어 — 두 클라이언트가 같은 프레임을 읽는다', (
     await waitFor(() =>
       expect(screen.queryByTestId(`agent-turn-${KIM_AGENT}`)).toBeNull(),
     );
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    expect(row()).not.toHaveTextContent(/일하는 중/);
   });
 
   it('끝난 프레임을 보면 서버의 진행을 그때 한 번 당겨 읽는다 (#8097)', async () => {
@@ -477,28 +477,28 @@ describe('와이어 — 두 클라이언트가 같은 프레임을 읽는다', (
     await replay([statusFrame({phase: 'done', run_status: 'succeeded'})], 25);
     expect(screen.queryByTestId(`agent-turn-${KIM_AGENT}`)).toBeNull();
     expect(screen.getByTestId(`agent-row-${KIM_AGENT}`)).not.toHaveTextContent(
-      /작업 중|승인 필요/,
+      /일하는 중|승인 필요/,
     );
   });
 });
 
 describe('에이전트 탭 — 열린 턴을 말한다', () => {
-  it('프레임이 오기 전에는 아무 배지도 없고, running 프레임이 「작업 중」을 켠다', async () => {
+  it('프레임이 오기 전에는 아무 배지도 없고, running 프레임이 「일하는 중」을 켠다', async () => {
     await openAgentsTab();
     const row = () => screen.getByTestId(`agent-row-${KIM_AGENT}`);
 
     // 구독은 붙었지만 프레임은 아직 오지 않았다. 목이 같은 tick에 답했다면 이
     // 단정은 아무것도 증명하지 못한다 — `deliver`가 실제로 기다리는 이유.
     expect(screen.queryByTestId(`agent-turn-${KIM_AGENT}`)).toBeNull();
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    expect(row()).not.toHaveTextContent(/일하는 중/);
     expect(row()).not.toHaveTextContent(/승인 필요/);
 
     // `queued`는 이미 열린 턴이다 — 그리고 시작 시각을 아는 유일한 프레임이다.
-    // 그러나 아직 아무도 시작하지 않았으므로 「작업 중」이 아니라 「대기 중」이다
+    // 그러나 아직 아무도 시작하지 않았으므로 「일하는 중」이 아니라 「부르는 중」이다
     // (ADR-0200 D1).
     await deliver(statusFrame(), 20);
-    await waitFor(() => expect(row()).toHaveTextContent(/대기 중/));
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    await waitFor(() => expect(row()).toHaveTextContent(/부르는 중/));
+    expect(row()).not.toHaveTextContent(/일하는 중/);
 
     // ↑ 이 중간 단정이 목 편차가 사는 자리다. 두 프레임이 한 flush에 들어왔다면
     // 프레임 사이의 상태는 애초에 관찰할 수 없고, 아래 단정은 두 번째 프레임이
@@ -508,19 +508,19 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
     await waitFor(() =>
       expect(screen.getByTestId(`agent-turn-${KIM_AGENT}`)).toBeTruthy(),
     );
-    expect(row()).toHaveTextContent(/작업 중/);
+    expect(row()).toHaveTextContent(/일하는 중/);
     // 세션 원장은 비어 있다. 「작업 세션 N개 실행 중」은 다른 사실이고, 이 배지가
     // 그것을 대신 말하지 않는다.
     expect(row()).not.toHaveTextContent(/작업 세션/);
   });
 
-  it('RED PROOF — awaiting_approval 은 절대 「작업 중」으로 렌더되지 않는다', async () => {
+  it('RED PROOF — awaiting_approval 은 절대 「일하는 중」으로 렌더되지 않는다', async () => {
     await openAgentsTab();
     const row = () => screen.getByTestId(`agent-row-${KIM_AGENT}`);
 
     await deliver(statusFrame(), 20);
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 45);
-    await waitFor(() => expect(row()).toHaveTextContent(/작업 중/));
+    await waitFor(() => expect(row()).toHaveTextContent(/일하는 중/));
 
     // momowebqa의 @kim-intern은 **모든 턴을** 이 상태로 끝낸다(측정됨). 런 행은
     // 아직 열려 있으므로 배지는 사라지지 않는데, 다음 수는 사람의 것이다. 둘을
@@ -532,10 +532,10 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
     );
 
     await waitFor(() => expect(row()).toHaveTextContent(/승인 필요/));
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    expect(row()).not.toHaveTextContent(/일하는 중/);
   });
 
-  it('partial 은 승인 필요에 멈춘 런을 「작업 중」으로 되돌리지 못한다', async () => {
+  it('partial 은 승인 필요에 멈춘 런을 「일하는 중」으로 되돌리지 못한다', async () => {
     await openAgentsTab();
     const row = () => screen.getByTestId(`agent-row-${KIM_AGENT}`);
 
@@ -548,10 +548,10 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
 
     // 문서화된 payload 모양: 텍스트가 하나도 없는 tool_call 프레임. 상태는
     // `run_status`만 정하고 그것은 `agent.status`에만 실린다 — partial 하나가
-    // 승인 필요를 작업 중으로 끌어내면 두 표면이 다시 "기다리세요"라고 말한다.
+    // 승인 필요를 일하는 중으로 끌어내면 두 표면이 다시 "기다리세요"라고 말한다.
     await deliver(partialFrame({tool_call_id: 't1', tool_call_name: 'read'}), 25);
     expect(row()).toHaveTextContent(/승인 필요/);
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    expect(row()).not.toHaveTextContent(/일하는 중/);
   });
 
   it('종료 프레임이 배지를 끈다', async () => {
@@ -560,13 +560,13 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
 
     await deliver(statusFrame(), 20);
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 45);
-    await waitFor(() => expect(row()).toHaveTextContent(/작업 중/));
+    await waitFor(() => expect(row()).toHaveTextContent(/일하는 중/));
 
     await deliver(statusFrame({phase: 'done', run_status: 'succeeded'}), 30);
     await waitFor(() =>
       expect(screen.queryByTestId(`agent-turn-${KIM_AGENT}`)).toBeNull(),
     );
-    expect(row()).not.toHaveTextContent(/작업 중/);
+    expect(row()).not.toHaveTextContent(/일하는 중/);
   });
 
   it('이미 TTL을 넘긴 채 도착한 프레임은 배지를 켜지 못한다', async () => {
@@ -603,7 +603,7 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 45);
 
     const row = screen.getByTestId(`agent-row-${KIM_AGENT}`);
-    await waitFor(() => expect(row).toHaveTextContent(/작업 중/));
+    await waitFor(() => expect(row).toHaveTextContent(/일하는 중/));
     // 이름·핸들·상태 낱말이 모두 같은 행에 있다.
     expect(row).toHaveTextContent(/김인턴/);
     expect(row).toHaveTextContent(/@kim-intern/);
@@ -612,14 +612,14 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
     expect(title.props.numberOfLines).toBe(1);
     expect(title.props.ellipsizeMode).toBe('tail');
     const badge = screen.getByTestId(`agent-turn-${KIM_AGENT}`);
-    // 배지는 줄어들지 않는다 — 줄어들 수 있으면 「작업 중」이 「작…」이 된다.
+    // 배지는 줄어들지 않는다 — 줄어들 수 있으면 「일하는 중」이 「작…」이 된다.
     expect(badge.props.style?.flexShrink).toBeUndefined();
   });
 
   // ---- 승인 원장이 레일보다 이긴다 (#5085, #5066 후속) ----------------------------------------------
   //
   // 서버는 승인에 걸린 run 을 DB 에서는 승인 대기로 세우지만 레일 프레임으로는 알리지 않는다(중간 프레임은 늘 `running`). 그래서 레일만
-  // 읽는 이 목록은 사람을 기다리는 에이전트를 「작업 중」이라고 말했고, 같은 승인이 대화 화면에서는 「승인을 기다립니다」였다(#5066 은
+  // 읽는 이 목록은 사람을 기다리는 에이전트를 「일하는 중」이라고 말했고, 같은 승인이 대화 화면에서는 「승인을 기다립니다」였다(#5066 은
   // 대화 화면에만 원장 덮어쓰기를 더했다). 원장은 인박스·대화 화면과 같은 쿼리 캐시(`pendingApprovalsKey`)라서 시험은 거기에 승인을 둔다.
   describe('승인 원장이 레일보다 이긴다 (#5085)', () => {
     const approval = (over: Record<string, unknown> = {}) => ({
@@ -643,13 +643,13 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
         await new Promise(resolve => setTimeout(resolve, 50));
       });
 
-    it('행은 원장을 따른다: 대기가 아닌 승인은 그대로, 기다리는 승인이 서면 「승인 필요」, 결정돼 빠지면 다시 「작업 중」', async () => {
+    it('행은 원장을 따른다: 대기가 아닌 승인은 그대로, 기다리는 승인이 서면 「승인 필요」, 결정돼 빠지면 다시 「일하는 중」', async () => {
       await openAgentsTab();
       const row = () => screen.getByTestId(`agent-row-${KIM_AGENT}`);
       const otherRow = () => screen.getByTestId(`agent-row-${HERMES}`);
       await deliver(statusFrame(), 20);
       await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 45);
-      await waitFor(() => expect(row()).toHaveTextContent(/작업 중/));
+      await waitFor(() => expect(row()).toHaveTextContent(/일하는 중/));
 
       // 이 에이전트를 기다림으로 세우지 못하는 승인 셋: 다른 에이전트의 승인 · 이미 결정된 승인 · 기한이 지난 승인(서버가 정리하기
       // 전의 몇 초). 다른 에이전트의 승인은 **그 에이전트의** 기다림이라 그 행은 레일이 아무 턴도 모르는데도 「승인 필요」다.
@@ -661,17 +661,17 @@ describe('에이전트 탭 — 열린 턴을 말한다', () => {
       seedLedger(notWaiting);
       await waitFor(() => expect(otherRow()).toHaveTextContent(/승인 필요/));
       await settle();
-      expect(row()).toHaveTextContent(/작업 중/);
+      expect(row()).toHaveTextContent(/일하는 중/);
       expect(row()).not.toHaveTextContent(/승인 필요/);
 
       // 이 에이전트가 올린 승인이 사람을 기다린다 → 같은 행이 「승인 필요」를 말한다.
       seedLedger([...notWaiting, approval()]);
       await waitFor(() => expect(row()).toHaveTextContent(/승인 필요/));
-      expect(row()).not.toHaveTextContent(/작업 중/);
+      expect(row()).not.toHaveTextContent(/일하는 중/);
 
       // 다른 곳에서 결정돼 원장에서 빠지면 레일이 말하는 그대로 돌아오고, 승인이 세웠던 행도 함께 조용해진다.
       seedLedger([]);
-      await waitFor(() => expect(row()).toHaveTextContent(/작업 중/));
+      await waitFor(() => expect(row()).toHaveTextContent(/일하는 중/));
       expect(row()).not.toHaveTextContent(/승인 필요/);
       expect(otherRow()).not.toHaveTextContent(/승인 필요/);
     });
@@ -686,7 +686,7 @@ describe('연결이 끊기면 화면이 그렇다고 말한다 (2R H2·M4)', () 
     await deliver(statusFrame(), 20);
     await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 45);
     const row = () => screen.getByTestId(`agent-row-${KIM_AGENT}`);
-    await waitFor(() => expect(row()).toHaveTextContent(/작업 중/));
+    await waitFor(() => expect(row()).toHaveTextContent(/일하는 중/));
 
     await cutSocket();
 
@@ -700,7 +700,7 @@ describe('연결이 끊기면 화면이 그렇다고 말한다 (2R H2·M4)', () 
     // ② 배지는 남는다(마지막으로 확인된 상태는 여전히 읽을 값이다) — 다만 색을
     //    잃는다. 살아 있는 주장과 기억된 주장이 같아 보이면 안 된다.
     const badge = screen.getByTestId(`agent-turn-${KIM_AGENT}`);
-    expect(badge).toHaveTextContent(/작업 중/);
+    expect(badge).toHaveTextContent(/일하는 중/);
     expect(flatStyle(badge.props.style).borderColor).not.toBe(color.agent);
 
     // ③ 그리고 스크린리더가 듣는 문장에도 이유가 붙는다.
@@ -822,7 +822,7 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
       ),
     );
     const bar = screen.getByTestId('composer-working');
-    expect(bar).not.toHaveTextContent(/작업 중/);
+    expect(bar).not.toHaveTextContent(/일하는 중/);
     expect(bar).not.toHaveTextContent(new RegExp(RAIL_WORD.working));
     expect(
       within(bar).queryByTestId('responding-dots', {includeHiddenElements: true}),
@@ -831,7 +831,7 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
     // 화면이 자기 자신 위에 쌓인다.
     expect(bar).not.toHaveTextContent(/파일을 지울까요/);
   });
-  it('소켓이 끊긴 채로도 아무도 가져가지 않은 요청이 유예(5분)를 넘으면 레일에서 빠진다 — 마감은 소켓이 아니라 서버가 알려 준 사실에서 온다 (#4620)', async () => {
+  it('소켓이 끊긴 채로도 아무도 가져가지 않은 요청이 3분을 넘으면 아직 못 봤다고 한다 — 마감은 소켓이 아니라 서버가 알려 준 사실에서 온다 (#4620)', async () => {
     await openGeneral();
     // 마감까지 1.5초 남은 대기 run(서버 사실이 있는 신호: 우리 시계로 만료되지 않는다).
     act(() =>
@@ -848,25 +848,25 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
           leaseState: 'none',
           queuePosition: 1,
           aheadTotal: 0,
-          queuedAtMs: Date.now() - 5 * 60_000 + 1_500,
+          queuedAtMs: Date.now() - 3 * 60_000 + 1_500,
         },
       }),
     );
     await waitFor(() =>
-      expect(screen.getByTestId('composer-working-text')).toHaveTextContent(new RegExp(RAIL_WORD.received)),
+      expect(screen.getByTestId('assistant-text')).toHaveTextContent(new RegExp(RAIL_WORD.received)),
     );
     await cutSocket();
     await waitFor(() => expect(screen.getByTestId('composer-working-stale')).toBeTruthy());
-    // 아래 메시지의 예외 줄(소켓과 무관하게 마감에 선다)과 같은 순간에 레일도 이 run을 뺀다.
-    await waitFor(() => expect(screen.queryByTestId('composer-working')).toBeNull(), {timeout: 4_000});
-    expect(screen.queryByTestId('composer-rail')).toBeNull();
+    // 끊긴 동안 화면에는 갱신 중단 안내만 남고, 마지막 상태는 접근성 이름으로 읽는다.
+    await waitFor(() => expect(screen.getByTestId('composer-working').props.accessibilityLabel).toContain('아직 못 봤어요'), {timeout: 4_000});
+    expect(screen.getByTestId('composer-working-stale')).toBeTruthy();
   });
 
   // ---- 승인 원장이 레일보다 이긴다 (#5066, 검증 줄 1회차 H2) -----------------------------------
   //
   // 서버는 승인에 걸린 run 을 DB 에서는 승인 대기로 세우지만(`park_run_for_approval_in_tx`) 레일 프레임으로는 알리지 않는다
   // (중간 프레임은 늘 `phase: streaming|thinking, run_status: running`). 그래서 레일만 보면 그 에이전트는 계속 「일하는
-  // 중」이고, 한 화면에서 승인 카드는 「승인 필요」, 자리표시는 「작업 중…」, 레일은 「답하는 중」이라고 말했다(캡처
+  // 중」이고, 한 화면에서 승인 카드는 「승인 필요」, 자리표시는 「일하는 중…」, 레일은 「답하는 중」이라고 말했다(캡처
   // `phone-live-batch1/30-approval-light-035.jpg`). 웹은 승인 원장을 레일 위에 덮는다(`applyApprovalWaits`). 폰도 같은 덮어쓰기를
   // 한다. 원장 = 인박스와 같은 쿼리 캐시(`pendingApprovalsKey`)라 시험은 거기에 승인을 둔다.
   describe('승인 원장이 레일보다 이긴다 (#5066)', () => {
@@ -888,7 +888,7 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
       await openGeneral();
       await deliver(statusFrame(), 20);
       await deliver(statusFrame({phase: 'streaming', run_status: 'running'}), 40);
-      // 바탕: 프레임만 있으면 답이 나타날 자리에 「작업 중」 줄이 서고 입력창 위는 비어 있다.
+      // 바탕: 프레임만 있으면 답이 나타날 자리에 「일하는 중」 줄이 서고 입력창 위는 비어 있다.
       await waitFor(() => expect(row()).toHaveTextContent(new RegExp(RAIL_WORD.working)));
       expect(screen.queryByTestId('composer-working')).toBeNull();
     }
@@ -928,7 +928,7 @@ describe('대화 화면 — 턴을 말한다: 일하는 동안에는 대화의 �
       await waitFor(() =>
         expect(screen.getByTestId('composer-working')).toHaveTextContent(new RegExp(RAIL_WORD.approval)),
       );
-      // 기한이 지나면 프레임이 말하던 「작업 중」으로 돌아온다. 이 사이에 소켓 프레임도 원장 갱신도 없다.
+      // 기한이 지나면 프레임이 말하던 「일하는 중」으로 돌아온다. 이 사이에 소켓 프레임도 원장 갱신도 없다.
       await waitFor(
         () => expect(row()).toHaveTextContent(new RegExp(RAIL_WORD.working)),
         {timeout: 3_000},

@@ -124,7 +124,7 @@ function said() {
   };
   return { line: document.querySelector("[data-testid='message-row'], [data-message-id]")?.querySelector("[data-testid^='request-'], [data-testid='trigger-chip']")?.textContent ?? null, rail: at("composer-working"), ask: at("quick-ask-waiting") };
 }
-const every = (word: string) => ({ line: null, rail: `코메토 · ${word}`, ask: word });
+const every = (word: string) => ({ line: null, rail: "코메토 · 앞의 일을 하는 중", ask: word });
 
 beforeAll(async () => {
   ko = await koreanLocale();
@@ -161,7 +161,7 @@ describe("내가 부탁한 일이 기다리는 동안", () => {
 
     const before = reads;
     act(() => onEvent(status("running")));
-    expect(said()).toEqual({ line: null, rail: "코메토 · 작업 중…", ask: "답하는 중…" });
+    expect(said()).toEqual({ line: null, rail: "코메토 · 일하는 중…", ask: "답하는 중…" });
     await pass(WAITING_REREAD_MS * 4);
     expect(reads).toBe(before);
   });
@@ -176,13 +176,13 @@ describe("내가 부탁한 일이 기다리는 동안", () => {
     await pass(ZOMBIE_CLEAR_MS);
     expect(said()).toEqual(every("앞에 1건"));
     act(() => onEvent(status("running")));
-    expect(said()).toEqual({ line: null, rail: "코메토 · 작업 중…", ask: "답하는 중…" });
+    expect(said()).toEqual({ line: null, rail: "코메토 · 일하는 중…", ask: "답하는 중…" });
   });
 
   it("바로 다음이면(0) 숫자를 말하지 않는다", async () => {
     runs = [waiting(0)];
     await mount();
-    expect(said()).toEqual({ line: null, rail: "코메토 · 받음", ask: "답하는 중…" });
+    expect(said()).toEqual({ line: null, rail: "코메토 · 부르는 중", ask: "답하는 중…" });
   });
 });
 
@@ -204,7 +204,7 @@ it("동료가 부탁한 일에는 숫자가 없고, 받았다는 표시는 6분�
   await mount();
   for (const later of [0, 95_000, 6 * 60_000]) {
     await pass(later);
-    expect(screen.getByTestId("composer-working-text").textContent).toBe("코메토 · 받음");
+    expect(screen.getByTestId("composer-working-text").textContent).toBe("코메토 · 부르는 중");
     expect(screen.queryByTestId("request-waiting-line")).toBeNull();
     expect(screen.queryByTestId("run-exception")).toBeNull();
   }

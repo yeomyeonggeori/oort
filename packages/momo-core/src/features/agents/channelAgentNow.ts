@@ -7,7 +7,7 @@ import {
   signalFromProgress,
   type ElapsedParts,
 } from "./runPhase";
-import { isUncollected } from "./runWaiting";
+import { assistantStatus } from "./assistantStatus";
 import { mergeAgentWorkingSignals, type AgentWorkingSignal } from "./workingSignal";
 
 // =============================================================================
@@ -21,10 +21,7 @@ import { mergeAgentWorkingSignals, type AgentWorkingSignal } from "./workingSign
 // 에이전트만 주므로 Hermes·관리형이 빠진다 — 이 판정은 **이 채널의 행만** 남기고 나머지는 버린다(다른 채널의
 // 일은 제목·채널·수 모두 패널에 나오지 않는다).
 //
-// 낱말은 입력창 레일의 것을 그대로 쓴다(`railPhaseOf` + `RAIL_WORD`): 같은 run을 레일과 패널이 다른 낱말로
-// 말하지 않는다. 앞에 남은 수(「앞에 n건」, ADR-0245 CQ7)만은 옮기지 않고 「받음」이라 한다: 이 읽기는 레일보다 느린 박자라
-// 두 자리가 다른 수를 말하게 된다. 레일처럼 「아직 받지 않았어요」 유예를 넘은 run은 빠진다(그 run은 대화 아래 예외 줄이 말한다,
-// `runWaiting.isUncollected`).
+// #8092. 입력창·목록·프로필의 말은 assistantStatus에서만 정한다. 단계와 경과는 이 채널의 일만 보탠다.
 //
 // 한 에이전트에 안 끝난 run이 둘 이상이면 **보이는 국면은 레일의 합치기 규칙**(`mergeAgentWorkingSignals`:
 // 작업 중 > 승인 대기 > 대기)이 정하고, 그 국면의 run 가운데 **가장 최근 것**(서버가 받은 시각)이 단계·요청·
@@ -59,8 +56,6 @@ export interface ChannelAgentNow {
 }
 
 export interface ChannelAgentNowOptions {
-  /** 「아직 받지 않았어요」 유예. 생략하면 레일과 같은 기본값(5분). */
-  graceMs?: number;
   /** 국면 낱말을 사전으로 말한다. */
   formatMessage: MessageService["formatMessage"];
 }
@@ -104,7 +99,8 @@ function lineOf(
     memberId: shown.run.agentMemberId,
     runId: shown.run.id,
     phase,
-    word: railWord(phase, formatMessage),
+    word: assistantStatus(shown.signal, null, nowMs, formatMessage)?.label ??
+      (phase === "approval" || phase === "paused" ? railWord(phase, formatMessage) : ""),
     ...(stage !== undefined ? { stage } : {}),
     ...(request !== undefined ? { request } : {}),
     ...(elapsed !== undefined ? { elapsed } : {}),
@@ -132,7 +128,6 @@ export function channelAgentNow(
     if (!isOpenRunPhase(run.phase)) continue;
     const signal = signalFromProgress(run);
     if (signal === null) continue;
-    if (isUncollected(signal.server, nowMs, undefined, options.graceMs)) continue;
     const key = run.agentMemberId.toLowerCase();
     const bucket = byAgent.get(key);
     if (bucket === undefined) byAgent.set(key, [{ run, signal }]);

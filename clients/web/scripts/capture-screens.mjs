@@ -2755,7 +2755,17 @@ async function installMocks(context, { resetHarness = true } = {}) {
     json(route, MEMORY_NOTICE)
   );
   await context.route("**/v1/workspaces/*/memory/agent-grants", (route) =>
-    json(route, { schema: "momo.memory.agent_grants.v1", agents: AGENT_GRANTS })
+    json(route, {
+      schema: "momo.memory.agent_grants.v1",
+      agentDefault: { defaultOn: true, seq: 1, operatorEnabled: true, keptOffCount: 1, eligibleCount: 1 },
+      agents: AGENT_GRANTS.map((agent, index) => ({
+        ...agent,
+        reason: index === 0 ? "admin_off" : index === 1 ? "workspace_default" : "needs_grant",
+        defaultEligible: index < 2,
+        canReadTeamMemory: index === 1,
+        modelProvider: null,
+      })),
+    })
   );
   await context.route("**/v1/workspaces/*/vault/status", (route) => json(route, VAULT_STATUS));
   await context.route("**/v1/workspaces/*/event-subscriptions", (route) =>
@@ -14325,7 +14335,7 @@ async function captureConsent(browser, scheme) {
   await page.goto(ORIGIN, { waitUntil: "networkidle" });
   await signIn(page);
   for (const [request, testId, name] of [
-    ["preview-ok", "oauth-consent-form", "preview"],
+    ["preview-ok", "oauth-consent-card", "preview"],
     ["preview-empty", "oauth-consent-no-candidate", "no-candidate"],
     ["preview-expired", "oauth-consent-expired", "expired"],
     // 404 == the OAuth-disabled answer too (non-enumerable).
@@ -15606,14 +15616,7 @@ const PAGE_SWEEP = [
   { name: "work-console", hash: "/work?view=console", text: "작업 세션" },
   { name: "memory", hash: "/memory", text: "롤백은 이전 태그를" },
   { name: "memory-settings", hash: "/memory/settings", text: "기억 초기화" },
-  { name: "memory-grants", hash: "/memory/settings", ready: "memory-agent-grants-list", height: 1800 },
-  {
-    name: "memory-grant-confirm",
-    hash: "/memory/settings",
-    ready: "memory-agent-grants-list",
-    click: "memory-agent-grant-switch-kim-intern",
-    opened: "memory-agent-grant-confirm-dialog",
-  },
+  { name: "memory-grants", hash: "/ai/memory#agent-grants", ready: "memory-agent-grant-switch-all" },
   { name: "ai-overview", hash: "/ai", ready: "ai-hub-overview" },
   { name: "ai-agents", hash: "/ai/agents", text: "에이전트별" },
   { name: "ai-external", hash: "/ai/external", text: "채널로 들어오는 주소" },

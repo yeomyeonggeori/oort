@@ -96,6 +96,13 @@ export const messageKeys = [
   "inbox.filter.needsAction",
   "inbox.filter.tabsLabel",
   "inbox.filter.tabWithCount",
+  "inbox.keyExpiry.expired",
+  "inbox.keyExpiry.many",
+  "inbox.keyExpiry.manyExpired",
+  "inbox.keyExpiry.mixed",
+  "inbox.keyExpiry.soon",
+  "inbox.keyExpiry.team",
+  "inbox.keyExpiry.today",
   "inbox.localPanes.title",
   "inbox.mailbox.actorMe",
   "inbox.mailbox.actorThread",
@@ -340,6 +347,27 @@ export const argumentSpecs = {
   "inbox.filter.tabWithCount": {
     "count": "number",
     "label": "string"
+  },
+  "inbox.keyExpiry.expired": {
+    "company": "string"
+  },
+  "inbox.keyExpiry.many": {
+    "count": "number"
+  },
+  "inbox.keyExpiry.manyExpired": {
+    "count": "number"
+  },
+  "inbox.keyExpiry.mixed": {
+    "expired": "number",
+    "soon": "number"
+  },
+  "inbox.keyExpiry.soon": {
+    "company": "string",
+    "days": "number"
+  },
+  "inbox.keyExpiry.team": {},
+  "inbox.keyExpiry.today": {
+    "company": "string"
   },
   "inbox.localPanes.title": {},
   "inbox.mailbox.actorMe": {},
@@ -661,6 +689,13 @@ export interface MessageArgs {
   "inbox.filter.needsAction": Record<string, never>;
   "inbox.filter.tabsLabel": Record<string, never>;
   "inbox.filter.tabWithCount": { count: number; label: string };
+  "inbox.keyExpiry.expired": { company: string };
+  "inbox.keyExpiry.many": { count: number };
+  "inbox.keyExpiry.manyExpired": { count: number };
+  "inbox.keyExpiry.mixed": { expired: number; soon: number };
+  "inbox.keyExpiry.soon": { company: string; days: number };
+  "inbox.keyExpiry.team": Record<string, never>;
+  "inbox.keyExpiry.today": { company: string };
   "inbox.localPanes.title": Record<string, never>;
   "inbox.mailbox.actorMe": Record<string, never>;
   "inbox.mailbox.actorThread": Record<string, never>;

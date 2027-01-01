@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
-import { ERROR_MESSAGE_UNREACHABLE } from "@momo/core/features/settings/model";
 import { INVITE_ISSUE_ERROR_KEY, inviteIssueErrorCopy } from "./inviteIssueError";
 import { koreanFormatMessage } from "@/testing/koLocale";
 
@@ -15,22 +14,21 @@ describe("inviteIssueErrorCopy", () => {
       [400, "maxUses must be between 1 and 100"],
       [429, "too many invites"],
       [503, "HTTP 503"],
+      [500, "HTTP 999"],
     ] as const) {
       const copy = inviteIssueErrorCopy(new ApiError(status, wire));
       expect(copy.key).toBe(INVITE_ISSUE_ERROR_KEY);
-      expect(copy.message).toBeUndefined();
       const sentence = koreanFormatMessage(INVITE_ISSUE_ERROR_KEY);
       expect(sentence).toBe("초대 링크를 만들지 못했어요. 설정 › 멤버와 초대에서 다시 시도하세요.");
       expect(sentence).not.toContain(wire === "HTTP 503" ? "HTTP" : wire);
-      expect(copy.detail).toBe(wire === "HTTP 503" ? "HTTP 503" : `HTTP ${status}`);
+      expect(copy.detail).toBe(`HTTP ${status}`);
     }
   });
 
   // 지키는 것: 응답이 없던 실패는 닫힌 분류 문장이다.
   it("응답이 없던 실패는 서버에 닿지 못함 문장이다", () => {
     expect(inviteIssueErrorCopy(new NetworkError("unreachable", 15_000))).toEqual({
-      message: ERROR_MESSAGE_UNREACHABLE,
-      detail: undefined,
+      key: "connection.load.reasonServer",
     });
   });
 
@@ -44,7 +42,6 @@ describe("inviteIssueErrorCopy", () => {
     [403, undefined, "초대 링크는 워크스페이스 소유자나 관리자만 발급할 수 있어요."],
   ])("%i %s 은 그 까닭을 말한다", (status, code, sentence) => {
     const copy = inviteIssueErrorCopy(new ApiError(status, "server's own English", code));
-    expect(copy.key && koreanFormatMessage(copy.key)).toBe(sentence);
-    expect(copy.message).toBeUndefined();
+    expect(koreanFormatMessage(copy.key)).toBe(sentence);
   });
 });

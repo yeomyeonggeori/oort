@@ -1,7 +1,6 @@
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
-import { errorMessage } from "@momo/core/features/settings/model";
+import { errorMessageKey } from "@momo/core/features/settings/model";
 import { inviteRefusalKey } from "@momo/core/features/settings/inviteShare";
 
 // =============================================================================
@@ -16,31 +15,19 @@ import { inviteRefusalKey } from "@momo/core/features/settings/inviteShare";
 
 export const INVITE_ISSUE_ERROR_KEY = "settings.invite.issueFailed";
 
-const HTTP_STATUS = /^HTTP \d+$/;
-
 /** The diagnostic status line kept beside the sentence (a protocol token, the same in every language). */
 function httpStatusLine(status: number): string {
   return `HTTP ${status}`;
 }
 
-/** 문장이 사전에 있으면 `key`, 서버 문장이나 코어 문장이면 `message`가 찬다(둘 중 하나). */
-export type InviteIssueErrorCopy =
-  | { key: PlainMessageKey; message?: undefined; detail?: string }
-  | { message: string; detail: string | undefined; key?: undefined };
+export type InviteIssueErrorCopy = { key: PlainMessageKey; detail?: string };
 
 export function inviteIssueErrorCopy(error: unknown): InviteIssueErrorCopy {
   const refusal = inviteRefusalKey(error);
   if (refusal !== null) return { key: refusal };
-  if (error instanceof NetworkError) {
-    return { message: errorMessage(error), detail: undefined };
-  }
-  // 서버가 준 문장은 화면에 쓰지 않는다(#5221: `errorMessage`도 더는 돌려주지 않는다). 이 화면의 안내(무엇이 안 됐고 어디서 다시
-  // 하는지)가 문장이고, 서버가 답한 상태는 진단용 보조(`detail`)로만 남는다. 응답이 없던 실패는 위에서 이미 분류 문장이다.
+  // 서버 원문 대신 상태 번호로만 진단용 보조 문구를 만든다.
   if (error instanceof ApiError) {
-    return {
-      key: INVITE_ISSUE_ERROR_KEY,
-      detail: HTTP_STATUS.test(error.message) ? error.message : httpStatusLine(error.status),
-    };
+    return { key: INVITE_ISSUE_ERROR_KEY, detail: httpStatusLine(error.status) };
   }
-  return { message: errorMessage(error), detail: undefined };
+  return { key: errorMessageKey(error) };
 }

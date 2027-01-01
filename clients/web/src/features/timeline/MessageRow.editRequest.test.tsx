@@ -3,6 +3,7 @@
 // 요청이 **이 행을 가리킬 때만** 열고, 그 사이 고칠 수 없게 된 행(지워졌거나 남의 글)은 열지 않은 채 요청만 비운다. 첨부가 든
 // 글도 같은 행이라 열리고, 편집기는 지금 글로 선다. 열린 편집기가 끝나면(저장·취소) 요청한 쪽에 알린다.
 
+import { AttachmentList } from "./lazyRowCards";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -36,6 +37,7 @@ const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENV
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 
+beforeAll(() => AttachmentList.preload());
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {

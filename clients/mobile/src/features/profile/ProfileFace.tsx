@@ -1,9 +1,7 @@
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {StyleProp, ViewStyle} from 'react-native';
-import {StyleSheet} from 'react-native';
 
-import {useStyles} from '../../design/theme';
-import {radius, type Palette} from '../../design/tokens';
+import {radius} from '../../design/tokens';
 
 // =============================================================================
 // 설정 페이지의 큰 얼굴 (#4457).
@@ -33,18 +31,12 @@ export function faceSquareRingRadius(size: number): number {
 }
 
 /**
- * 얼굴의 가장자리 한 줄. 사진 없는 이니셜 얼굴은 `surface` 채움이라 바탕과 라이트 1.16 · 다크 1.04:1 이다 — 3:1 을 넘는
- * `textFaint`(웹 `--line-strong`)로 가장자리를 준다(비텍스트 대비). 사진이 있어도 같은 링이라 두 얼굴이 한 얼굴로 읽힌다.
+ * 얼굴에는 테두리를 두르지 않는다(#8092): 사진 없는 이니셜 얼굴도 목록의 얼굴과 같이 채움만으로 선다. 선이 서던 1pt 자리는
+ * 남긴다 — 얼굴의 크기와 자리가 그대로다.
  */
 export function useFaceRing(): StyleProp<ViewStyle> {
-  return useStyles(buildStyles).ring;
+  return BARE;
 }
 
-const buildStyles = (color: Palette) =>
-  StyleSheet.create({
-    ring: {
-      borderRadius: radius.pill,
-      borderWidth: FACE_RING_WIDTH,
-      borderColor: color.textFaint,
-    },
-  });
+/** 색이 없는 한 벌이라 팔레트를 받지 않는다. */
+const BARE = {borderRadius: radius.pill, borderWidth: FACE_RING_WIDTH, borderColor: 'transparent'} as const;

@@ -2,44 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { useInRouterContext, useNavigate } from "react-router-dom";
 import {
   ArrowDownToLine,
-  Bell,
-  Bot,
-  Calendar,
   Check,
   ChevronRight,
-  Flag,
-  Folder,
-  GitBranch,
-  Globe,
-  Hash,
-  Headphones,
-  Image,
-  Inbox,
-  KeyRound,
-  Languages,
-  ListChecks,
   Loader2,
-  Lock,
-  MessageSquare,
-  Mic,
-  Monitor,
-  Palette,
-  Paperclip,
-  Pencil,
-  Plug,
-  QrCode,
   RefreshCw,
-  Search,
-  Settings,
-  ShieldCheck,
-  Smartphone,
-  Smile,
   Sparkles,
   SquareTerminal,
-  UserPlus,
-  Users,
-  Zap,
-  type LucideIcon,
 } from "lucide-react";
 import {
   RELEASE_NOTES_SETTINGS_PAGE,
@@ -53,10 +21,10 @@ import { APP_ICON_LOOK } from "@/features/appIcon/appIconLook";
 import { useAppIcons } from "@/features/appIcon/appIconStore";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAppLocale } from "@/i18n/localeContext";
+import { CHANGE_ICON } from "./changeIcons";
 import {
   cardChanges,
   type CardChange,
-  type CardChangeIcon,
   cardStopLine,
   pillGlyph,
   pillTooltip,
@@ -154,42 +122,6 @@ function CardAppIcon() {
   const chosen = worn === null ? null : APP_ICON_LOOK[worn]?.tile ?? made.find(({ id }) => id === worn)?.picture;
   return <img src={chosen ?? APP_ICON_LOOK.night!.tile} alt="" draggable={false} className="update-app" data-testid="update-card-app-icon" />;
 }
-
-/** 피드가 고른 그림(`CARD_CHANGE_ICONS`)과 그 부품. 이름이 하나라도 빠지면 타입이 막는다. */
-const CHANGE_ICON: Record<CardChangeIcon, LucideIcon> = {
-  bell: Bell,
-  bot: Bot,
-  calendar: Calendar,
-  flag: Flag,
-  folder: Folder,
-  "git-branch": GitBranch,
-  globe: Globe,
-  hash: Hash,
-  headphones: Headphones,
-  image: Image,
-  inbox: Inbox,
-  "key-round": KeyRound,
-  languages: Languages,
-  "list-checks": ListChecks,
-  lock: Lock,
-  "message-square": MessageSquare,
-  mic: Mic,
-  monitor: Monitor,
-  palette: Palette,
-  paperclip: Paperclip,
-  pencil: Pencil,
-  plug: Plug,
-  "qr-code": QrCode,
-  search: Search,
-  settings: Settings,
-  "shield-check": ShieldCheck,
-  smartphone: Smartphone,
-  smile: Smile,
-  "square-terminal": SquareTerminal,
-  "user-plus": UserPlus,
-  users: Users,
-  zap: Zap,
-};
 
 /** 단추의 그림. 크기를 모르는 받는 중에는 차오를 면도 퍼센트도 없어 도는 표시가 상태를 말한다. */
 function PillIcon({ state }: { state: UpdateState }) {

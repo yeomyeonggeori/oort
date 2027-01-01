@@ -2895,7 +2895,7 @@ pub struct AgentRunProgressDto {
     /// connection: `resting` | `earlier_work` | `asking`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_reason: Option<&'static str>,
-    /// ADR-0162 증보 26 (#8092): the caller may have the agent called again for this run now. `true` or absent.
+    /// ADR-0162 증보 27 (#8092): the caller may have the agent called again for this run now. `true` or absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_recall: Option<bool>,
     /// The caller may from this moment on, if nobody has taken it by then. Never beside `canRecall`.
@@ -2925,7 +2925,7 @@ pub struct AgentRunProgressDto {
     pub updated_at_ms: i64,
 }
 
-/// openapi `AgentRunRecallResponse` (ADR-0162 증보 26, #8092) — the call is announced again. Whether the agent comes is not
+/// openapi `AgentRunRecallResponse` (ADR-0162 증보 27, #8092) — the call is announced again. Whether the agent comes is not
 /// known here: the run says so when it is taken.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

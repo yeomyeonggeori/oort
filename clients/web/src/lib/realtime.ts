@@ -304,6 +304,7 @@ export function createRealtime(
       onPin?: (event: PinEvent) => void;
       onUnfurl?: (event: UnfurlEvent) => void;
       onAttachedLive?: () => void;
+      onInterrupted?: () => void;
     }
   ): () => void {
     const roomName = centrifugoChannelName(workspaceId, channelId);
@@ -313,12 +314,17 @@ export function createRealtime(
       (sub) => {
         const onSubscribed = (ctx: SubscribedRecoveryContext) =>
           handlers.onSubscribed(ctx);
+        const interrupt = () => handlers.onInterrupted?.();
         sub.on("subscribed", onSubscribed);
+        sub.on("subscribing", interrupt);
+        sub.on("unsubscribed", interrupt);
         sub.on("publication", onRoomPublication);
         // 이미 살아 있는 구독에 붙었다: 이 손의 다음 `subscribed` 는 재연결이다(#5885).
         if (sub.state === "subscribed") handlers.onAttachedLive?.();
         return () => {
           sub.off("subscribed", onSubscribed);
+          sub.off("subscribing", interrupt);
+          sub.off("unsubscribed", interrupt);
           sub.off("publication", onRoomPublication);
         };
       }

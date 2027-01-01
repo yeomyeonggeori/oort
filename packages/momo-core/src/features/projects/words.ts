@@ -37,7 +37,7 @@ export function nowSays(item: WorkItem, me: string, { quiet = false, plain = fal
   if (flow?.halt === "flow") return { key: "workItems.flow.flowChanged" };
   if (flow?.halt === "returns") return { key: "workItems.flow.returnsStopped" };
   if (item.dots.approvalRequested) return { key: "workItems.row.awaitingApproval" };
-  // 프로젝트에 없는 사람은 받지도 못한다. 「아직 받지 않았어요」보다 먼저다. 담당을 바꾸면 풀리므로 그 사람을 말한다.
+  // 프로젝트에 없는 사람은 받지도 못한다. 「아직 못 봤어요」보다 먼저다. 담당을 바꾸면 풀리므로 그 사람을 말한다.
   if (state === "blocked" && assigneeGone(item)) return { key: "workItems.flow.assigneeGone", memberId: item.assigneeMemberId };
   // 앞 업무보다 먼저다: 맡긴 사람이 이것을 아는 자리는 여기뿐이고, 앞 업무의 이름은 판에 따로 선다.
   if (untakenByOther(item, me)) return { key: "workItems.flow.notTakenBy", memberId: item.assigneeMemberId };

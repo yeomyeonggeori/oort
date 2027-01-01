@@ -1,3 +1,5 @@
+import type { EditorDraft } from "@/features/aiConsent/consentLine";
+import { useConsentSend, type BeforeSend } from "@/features/aiConsent/useConsentSend";
 import { ComposerExpressionPreview } from "@/features/expressions/ComposerExpressionPreview";
 import { ComposerExpressionSuggest } from "@/features/expressions/ComposerExpressionSuggest";
 import { ComposerMakeAsk } from "@/features/expressions/ComposerMakeAsk";
@@ -7,7 +9,6 @@ import { useComposerSuggest } from "@/features/expressions/useComposerSuggest";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { dmAdmissionCandidates } from "@momo/core/features/agents/dmAdmission";
 import { dmSeatsAgent } from "@momo/core/features/workspace/directory";
-import { livenessView } from "@momo/core/features/agents/liveness";
 import {
   useContext,
   useEffect,
@@ -40,8 +41,9 @@ import {
   composerFieldLabel,
 } from "@momo/core/features/chat/composerCopy";
 import { useFittedComposerPlaceholder } from "@/features/chat/placeholderFit";
-import { ComposerActivityRail } from "@/features/agents/ActivityRail";
+import { assistantStatus } from "@momo/core/features/agents/assistantStatus";
 import { useAgentLiveness } from "@/features/agents/useAgentLiveness";
+import { ComposerActivityRail } from "@/features/agents/ActivityRail";
 import { isRailReserved } from "@/features/agents/railReservation";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { mentionedAgents } from "@momo/core/features/routing/mentionTargets";
@@ -54,7 +56,6 @@ import {
   keepPhoneDmHint,
 } from "@/features/chat/composerMeta";
 import { useTypingSend } from "@/features/chat/useTyping";
-import { useTypists } from "@/features/chat/typingStore";
 import {
   COMPOSER_SEED_EVENT,
   clearDraft,
@@ -77,6 +78,7 @@ import {
   retryDraft,
   surfaceKey,
   takeSent,
+  peekSent,
   useAttachmentSurface,
 } from "@/features/attachments/draftStore";
 import {
@@ -109,6 +111,7 @@ import { ComposerContextBand, ComposerHostChip } from "@/features/chat/ComposerC
 import {
   COMPOSER_TEXTAREA_CLASS,
   ComposerCard,
+  ComposerTextArea,
   ComposerSend,
   ComposerTools,
 } from "@/features/chat/ComposerCard";
@@ -228,8 +231,10 @@ export function Composer({
   recipient,
   dmAgent,
   answersInTalk = false,
+  agentCompanion = false,
   quote,
   onCancelQuote,
+  onRestoreQuote,
   onSend,
   personalCall,
   onEditLast,
@@ -261,6 +266,7 @@ export function Composer({
   dmAgent: RosterMember | null;
   /** 에이전트의 답이 대화에 바로 서는 곳이다(`dmAnswersInTalk`, #8097): 하는 일을 말하는 자리가 입력칸 위 줄 하나다. `Timeline`과 같은 값이다. */
   answersInTalk?: boolean;
+  agentCompanion?: boolean;
   /**
    * ADR-0148 - 이 글이 가리키는 메시지, 또는 null. 채널 표면이 들고 있는 이유는
    * 인용을 거는 행위가 **타임라인에서** 일어나고 컴포저는 마운트/언마운트되기
@@ -268,6 +274,7 @@ export function Composer({
    */
   quote: QuoteDraft | null;
   onCancelQuote: () => void;
+  onRestoreQuote?: (quote: QuoteDraft) => void;
   /**
    * useTimeline's send: inserts the local echo, then reconciles by seq.
    * `replyToId` is the quote binding and travels the same one write path.
@@ -275,6 +282,8 @@ export function Composer({
   onSend: (
     body: string,
     options?: {
+      beforeSend?: BeforeSend;
+      editorDraft?: EditorDraft;
       replyToId?: string;
       attachments?: MessageAttachment[];
       /** 내 개인 에이전트를 불렀다(#3653): 메시지를 보낸 뒤 서명해 내 맥을 부른다. */
@@ -465,23 +474,14 @@ export function Composer({
     channel !== undefined &&
     canOpenChannelAgentInvite(viewerRole, channel.kind, channel.archivedAtMs !== undefined);
   const typing = useTypingSend(workspaceId, channelId, { enabled: railLive });
-  const typists = useTypists({
-    channelId,
-    myMemberId: me,
-    // 에이전트를 화면에서 떨군다. 서버가 403으로 막지만 이것은 화면의 방어다:
-    // 그려지는 순간 「사람은 작성 중, 에이전트는 작업 중」이 화면에서 깨진다.
-    // 명부에 없는 id도 떨군다 - 이름 없는 「누군가 작성 중」은 정보가 0이다.
-    isEligible: (memberId) => memberFor(directory, memberId)?.kind === "human",
-  });
   // 에이전트가 있는 채널은 입력창 위에 레일 칸을 **미리** 잡는다(#4619): 줄이 서고 사라져도 타임라인이
   // 밀리지 않으려면 칸이 먼저 있어야 한다. 칸이 폼의 윗 여백을 대신하므로 폼에 `data-rail`을 달아 `pt-0`이 되게 한다.
-  const railReserved = isRailReserved({ dmAgent, directory, channelId });
+  const railReserved = agentCompanion || isRailReserved({ dmAgent, directory, channelId });
 
   /**
    * 공유 액션 슬롯을 힌트가 차지하는가 (U-8 · #1749).
    *
-   * 남의 「작성 중」은 이 슬롯이 아니라 카드 아래 늘 잡아 둔 줄(`TypingLine`)에
-   * 서므로(#5567) 누가 치기 시작해도 힌트와 컴포저가 그대로다. DM 힌트는 폭과 무관한 방의 성질이므로 기존처럼 폰에도 남는다.
+   * 작성 중 표시는 대화 목록이 맡는다.
    */
   const dmHint = useDmDeliveryHint({ workspaceId, channelId, directory, dmAgent });
   const pendingLink = composerFormatHasPendingLink(
@@ -605,7 +605,26 @@ export function Composer({
    */
   const hasReadyAttachments =
     tray.drafts.length > 0 && attachBlock === null;
+  const consent = useConsentSend({
+    workspaceId, channelId, slot: accountSlot, members: directory.members, dmAgent, trayKey, offline,
+    draft: {text, quote, expression: livePending, suppressUnfurl: linkPreview.suppressed},
+    focus: () => inputRef.current?.focus(),
+    restore: original => {
+      textRef.current = original.text;
+      setText(original.text);
+      writeDraft(workspaceId, channelId, original.text, Date.now(), accountSlot);
+      setPendingExpression(original.expression ?? null);
+      if (original.quote) onRestoreQuote?.(original.quote);
+      inputRef.current?.focus();
+    },
+    enqueue: (line, rows) => {
+      const spec = personalCall?.planFor(text.trim());
+      clearSubmitted();
+      void line.send(rows, spec ?? undefined);
+    },
+  });
   const canSend =
+    !consent.blocked &&
     !offline &&
     attachBlock === null &&
     !expressionGone &&
@@ -643,19 +662,12 @@ export function Composer({
       setSecretBlocks((count) => count + 1);
     },
   });
-  // 머리의 점과 같은 읽기다. 첫 답을 기다리는 동안에는 칩을 세우지 않는다: 부를 때만 오는 비서에게 「연결 안 됨」이 잠깐 섰다 바뀐다.
-  const dmRead = useAgentLiveness(dmAgent?.hostOnline === false ? dmAgent.id : null);
-  // 남의 「나만」 비서의 상태는 서버가 주인에게만 알려 준다. 모르는 것을 「연결 안 됨」으로 말하지 않는다.
-  const contextHost = dmRead.loading || (dmAgent !== null && isOthersPersonalAgent(dmAgent, session.member.id))
-    ? null
-    : composerContextHost(
-        dmAgent,
-        undefined,
-        formatMessage("chat.composer.hostOffline"),
-        dmRead.liveness?.wake
-          ? livenessView(dmRead.liveness, dmRead.nowMs, formatMessage)
-          : undefined
-      );
+  const host = dmAgent && !isOthersPersonalAgent(dmAgent, session.member.id)
+    ? composerContextHost(dmAgent, formatMessage("chat.composer.hostConnected")) : null;
+  // 명부보다 새로 읽은 연결 종료가 먼저다. 개인 비서와 기기가 없는 비서는 조회하지 않는다.
+  const hostRead = useAgentLiveness(host && dmAgent ? dmAgent.id : null);
+  const contextHost = hostRead.loading || assistantStatus(null, hostRead.liveness, hostRead.nowMs, formatMessage)?.kind === "disconnected"
+    ? null : host;
   const bandShows = composerContextBandShows({
     quoting: quote !== null,
     host: contextHost,
@@ -663,13 +675,8 @@ export function Composer({
   const phoneStatusLine = isMobile && schedule.statusText !== null;
   const showsSchedule = schedule.gate.entry === "shown";
 
-  function submit(body: string) {
-    // 인용은 이 전송분과 함께 떠난다. 값을 먼저 읽어 두고 상태를 비운다. 한 번 인용했다고 다음 글도
-    // 같은 메시지를 가리키면, 사람이 고르지 않은 주장을 대화에 넣는 것이다.
-    const replyToId = quote?.targetId;
-    // Clear first, send second. The echo row carries the message from here on,
-    // including its failure state and its retry, so there is nothing left for
-    // the composer to hold on to.
+  function clearSubmitted() {
+    textRef.current = "";
     setText("");
     setPendingExpression(null);
     autocomplete.close();
@@ -681,10 +688,19 @@ export function Composer({
     // 첨부도 이 전송분과 함께 떠난다. 꺼내는 것과 트레이를 비우는 것이 한
     // 함수인 이유는 그 사이에 렌더가 끼면 이미 보낸 파일이 한 프레임 동안 트레이에
     // 남고, 그 프레임에 전송을 한 번 더 누를 수 있기 때문이다.
-    const sent = takeSent(trayKey);
+    takeSent(trayKey);
+    if (callPlan) personalCall?.clear();
+  }
+
+  function submit(body: string) {
+    const replyToId = quote?.targetId;
+    const sent = peekSent(trayKey);
     const callSpec = personalCall ? personalCall.planFor(body) : null;
-    if (callSpec) personalCall?.clear();
+    // With a live session, prepare the full keyed bundle before releasing the editor.
+    if (!consent.beforeSend) clearSubmitted();
     void onSend(body, {
+      ...(consent.editorDraft ? {editorDraft: consent.editorDraft} : {}),
+      ...(consent.beforeSend ? {beforeSend: consent.beforeSend} : {}),
       ...(callSpec ? { personalCall: callSpec } : {}),
       ...(replyToId === undefined ? {} : { replyToId }),
       // ✕로 끈 채 보낸다. 값은 지금 렌더의 것이고(글을 비우기 전에 읽는다), 보낸 뒤에는 글이 비어 풀린다.
@@ -875,9 +891,7 @@ export function Composer({
       onDrop={drop.onDrop}
       data-dragging={drop.dragging ? "" : undefined}
       className={cn(
-        // 떠 있는 컴포저 (#8126 B): 넓은 창에서는 판 좌우 · 아래 24 인셋에 맑은 유리 카드(`composer-card`)로 뜨고
-        // 대화가 뒤로 지나간다. 카드 아래 24는 늘 서 있는 「작성 중」 줄(`typing-line`)이다(#5567). 폰에서는
-        // 예전처럼 위 경계선 하나로 셸의 마지막 줄이고, 그림자가 없어 그 칸은 숨 4로 26이다(#5582, `composer-dock`).
+        // 카드 아래의 여백은 폼이 아니라 늘 서 있는 칸(`typing-line`)이 진다. 보내기가 막히면 그 안에 안내가 선다.
         "composer-dock safe-area-bottom shrink-0",
         // 강조는 배경 한 겹이다. 점선 테두리와 가운데 정렬된 큼직한 안내는
         // 랜딩 페이지의 문법이고, 이 자리에서 필요한 것은 "여기 놓으면 된다"를
@@ -917,10 +931,6 @@ export function Composer({
         )
       )}
 
-      {/* 상태 행은 그릇 위에 선다. 힌트 슬롯은 액션 행 안에 있고, 남의 「작성 중」은 카드 아래 늘 잡아 둔 한 줄이다(#5567).
-          그 줄이 카드 아래 여백을 맡으므로 폼의 아래 여백은 0이고 그 뒤에는 safe-area만 둔다. 보내기가 막힌 이유(기기 오프라인 ·
-          서버에 닿지 못함)도 그 줄에 선다(#5575 검수 H1): 여기 따로 서면 연결이 흔들릴 때마다 대화 목록의 바닥이 26~44px 움직였다. */}
-
       {persistentPhoneDmHint && (
         <ComposerHint
           dmHint={dmHint}
@@ -933,7 +943,7 @@ export function Composer({
         directory={directory}
         reserved={railReserved}
         live={railLive}
-        alone={answersInTalk}
+        alone={answersInTalk && !agentCompanion}
       />
 
       {/* 폰 폭(<600px)의 3초 줄은 그릇 **위**에 선다(폰 DM 힌트·오프라인 줄과 같은 자리·같은 모양). 액션 행의 메타 슬롯은
@@ -1032,6 +1042,7 @@ export function Composer({
               : undefined
           }
         />
+        {consent.panel}
         <ComposerCard
           testIdPrefix="composer"
           inputRef={inputRef}
@@ -1096,6 +1107,7 @@ export function Composer({
               type="submit"
               disabled={!canSend}
               busy={schedule.busy}
+              checkingConsent={consent.waiting}
               label={formatMessage("chat.composer.sendMessage")}
               title={
                 offline
@@ -1145,7 +1157,7 @@ export function Composer({
           <label className="sr-only" htmlFor="composer-input">
             {composerFieldLabel(formatMessage, channelLabel, recipient)}
           </label>
-          <textarea
+          <ComposerTextArea
             id="composer-input"
             ref={inputRef}
             value={text}
@@ -1228,9 +1240,7 @@ export function Composer({
             className={COMPOSER_TEXTAREA_CLASS}
           />
         </ComposerCard>
-        {/* 남의 「작성 중」(#5567): 카드 바로 아래 늘 잡아 둔 한 줄이다(글 한 줄 + 위아래 숨 8). 아무도 안 칠 때도 같은 높이로
-            서므로 줄이 서고 져도 카드·입력창·대화 목록이 움직이지 않는다. 보내기가 막히면 같은 칸이 그 이유를 말한다(#5575). */}
-        <TypingLine memberIds={typists} directory={directory} blocked={offline ? blockedLine : null} />
+        <TypingLine blocked={offline ? blockedLine : null} />
       </form>
 
       <ComposerFormatTray

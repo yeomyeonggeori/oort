@@ -1813,3 +1813,22 @@
     grid-area: auto;
   }
 }
+
+/* #8080 시안 B. 가운데 시스템 줄의 안쪽 폭을 넘지 않는다. */
+.project-news {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  inline-size: min(330px, 100cqi);
+  min-block-size: 60px;
+  padding: 10px var(--spacing-3) 10px var(--spacing-4);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
+  font-size: var(--text-body);
+  line-height: calc(var(--type-rem) * 1.3125);
+
+  & .text-code {
+    line-height: var(--text-meta--line-height);
+  }
+}

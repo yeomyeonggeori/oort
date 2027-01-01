@@ -1,3 +1,4 @@
+import {ConsentProvider} from '../features/aiConsent/ConsentProvider';
 import {ExpressionProvider} from '../features/expressions/ExpressionProvider';
 import {BAND} from '../features/huddle/HuddleBand';
 import {
@@ -38,6 +39,7 @@ import {usePhoneNeedsMe} from '../features/inbox/useNeedsMe';
 import {useWorkHosts} from '../features/agents/queries';
 import {WorkLiveSync} from '../features/workItems/WorkLiveSync';
 import {DmMembersLiveSync} from '../features/workspace/DmMembersLiveSync';
+import {InviteNoticesLiveSync} from '../features/hostedAgents/useInviteNotices';
 import {useDirectory, useWorkspaceIdentity} from '../features/workspace/queries';
 import {isDefaultIdentity} from '@momo/core/features/workspace/avatar';
 import {useLaunchSeat} from '../boot/launch';
@@ -116,6 +118,7 @@ import type {HarnessKey} from '../features/work/ask/model';
 import {DelegateWorkSheet, type DelegatePrefill} from './DelegateWorkSheet';
 import {NewChannelSheet} from './NewChannelSheet';
 import {ChannelMemberAddSheet, type ChannelMemberAddTarget} from './ChannelMemberAddSheet';
+import {NewConversationPage} from '../features/conversation/NewConversationPage';
 import {NewMessageSheet} from './NewMessageSheet';
 import {PlusMenu, type PlusMenuItem} from './PlusMenu';
 import {
@@ -296,6 +299,7 @@ export function Shell({
     quickAsk.book.write({raise: null});
   }, [raised, asking, create, quickAsk.book]);
   const {member, workspaceId} = useSession();
+  const groupDmEnabled = useWorkspaceIdentity(workspaceId).groupDmEnabled === true;
   const [chosen] = useChosenAskAgent(workspaceId, member.id);
   const summon = useSummonAgent(quickAsk.book, openAsk, chosen);
   const screen = useWindowDimensions();
@@ -430,6 +434,8 @@ export function Shell({
   const onExitSearch = useCallback(() => dispatch({type: 'closeSearch'}), []);
   // 탭 하나를 고른다. + 메뉴가 열려 있었다면 함께 접는다.
   const coveredRef = useRef(false);
+  const [projectMenu, setProjectMenu] = useState<(() => void) | null>(null);
+  const offerProjectMenu = useCallback((open: (() => void) | null) => setProjectMenu(() => open), []);
   const [homeTap, setHomeTap] = useState(0);
   const [homeDock] = useState(createHomeDock);
   const atHome = nav.tab === 'home';
@@ -474,8 +480,15 @@ export function Shell({
     setSettingsEntry(undefined);
     dispatch({type: 'openSettings'});
   }, []);
+  const openConsent = useCallback(() => {
+    setSettingsEntry('aiConsent');
+    dispatch({type: 'openSettingsFromConversation'});
+    setSettingsVisit(visit => visit + 1);
+  }, []);
   // 인박스 알림 줄 → 「팀 기억 허용」 모달 페이지(#7411).
-  const onOpenTeamMemoryGrants = useCallback(() => {
+  const [fromAgentAsk, setFromAgentAsk] = useState(false);
+  const onOpenTeamMemoryGrants = useCallback((fromAsk = false) => {
+    setFromAgentAsk(fromAsk);
     dispatch({type: 'openTeamMemoryGrants'});
   }, []);
   // 대화 안의 내 프로필 시트의 「설정 열기」(#4319). 설정 층은 대화 층 **밑**에 그려지므로 대화와 그 밑의 층을 걷고 연다(`navReducer`).
@@ -590,8 +603,8 @@ export function Shell({
       {
         key: 'dm',
         icon: 'dm',
-        labelKey: 'sidebar.newDm.title',
-        hintKey: 'sidebar.plus.newDmHint',
+        labelKey: groupDmEnabled ? 'memberList.groupDm.title' : 'sidebar.newDm.title',
+        hintKey: groupDmEnabled ? 'sidebar.newDm.findRecipient' : 'sidebar.plus.newDmHint',
         onPress: () => {
           menuPickedRef.current = true;
           setCreate('dm');
@@ -640,10 +653,11 @@ export function Shell({
       },
     });
     return items;
-  }, [canCreateChannel]);
+  }, [canCreateChannel, groupDmEnabled]);
   // 셸 위에 층이 하나라도 서 있는가. 크롬과 탭 판은 그 밑에 그려지고(트리 순서), 보조기술
   // 에서도 숨는다(`ShellChrome` 의 `coveredProps` — 크롬, 아래 `tabBody` — 탭 판, #5546).
   const covered =
+    (create === 'dm' && groupDmEnabled) ||
     nav.conversation !== null ||
     nav.agentList ||
     nav.agent !== null ||
@@ -660,7 +674,7 @@ export function Shell({
     nav.teamMemoryGrants ||
     nav.workspacePage !== null;
   coveredRef.current = covered;
-  // 앱을 켠 코메토가 뛰어들 자리(#8097): 부르기 칸의 얼굴이 코메토이고, 줄의 칸이 다 정해졌고, 아무것도 덮지 않았을 때만이다. 「시키기」 층이 뛰어나오는 자리와 같다.
+  // 앱을 켠 혜성이 앉을 자리(#8097): 부르기 칸의 얼굴이 코메토이고, 줄의 칸이 다 정해졌고, 아무것도 덮지 않았을 때만이다. 「시키기」 층이 뛰어나오는 자리와 같다.
   const summonSlots = barSlots(work, summon !== null);
   const summonAt = summonCenter(screen.width, screen.height, summonSlots);
   const cometto = summon !== null && summon !== 'pending' && isDefaultIdentity(summon.agent);
@@ -750,6 +764,8 @@ export function Shell({
   const bandClearance = huddleBandClearance(bandShown, bandHeight);
 
   return (
+    <ConsentProvider key={sessionScopeKey} workspaceId={workspaceId} id={member.id}
+      role={memberFor(directoryQuery.directory, member.id)?.role} openSettings={openConsent}>
     <MainAgentContext.Provider value={chosen}>
     <TopBandInsetProvider
       activeSurface={activeSurface}
@@ -770,6 +786,8 @@ export function Shell({
       <WorkLiveSync />
       {/* Renders nothing. DM 참여자가 바뀌었다는 신호가 오면 대화 목록을 다시 읽는다(#8126). */}
       <DmMembersLiveSync />
+      {/* Renders nothing. 내가 초대한 에이전트가 들어왔다는 신호가 오면 초대 알림과 명부를 다시 읽는다(#8079 · #8126). */}
+      <InviteNoticesLiveSync />
       {/* Renders nothing and receives nothing. 이 폰이 작업공간 출석부에 세어져서 동료의 점에 「온라인」으로
           보이게 한다(ADR-0160 ②, #4692). 구독 하나이고 소켓을 따라 오르내린다. */}
       <OnlineRollCall />
@@ -787,7 +805,8 @@ export function Shell({
           (`covered` 가 거짓) 펼치는 것이 없어져 같은 자리 그대로 낭독에 돌아온다. */}
       <TabBarClearanceProvider>
         <HomeDockProvider value={homeDock}>
-        <View style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
+        {/* 켜 둔 채 iOS의 글자 크기를 바꾸면 내용이 그대로인 글은 처음 잰 상자에 남아 잘린다(#8126). 탭 화면만 새 배율로 다시 세운다: 대화 층은 이미 맞고, 쓰던 글을 잃지 않게 건드리지 않는다. */}
+        <View key={`text-${screen.fontScale}`} style={styles.tabBody} {...coveredProps(covered)} testID="shell-tab-body">
           <TabPane active={nav.tab === 'home'}>
             <TopBandSurfaceScope surfaceId="tab:home">
               <SidebarScreen
@@ -795,6 +814,8 @@ export function Shell({
                 visible={nav.tab === 'home' && !covered}
                 rowsVisible={homeRowsShown && !covered}
                 homeTap={homeTap}
+                offerProjectMenu={offerProjectMenu}
+                onOpenWorkItem={onOpenWorkItem}
                 openChannelId={nav.conversation?.channelId ?? null}
                 onOpenConversation={onOpenConversation}
                 onOpenSearch={onOpenSearch}
@@ -869,7 +890,8 @@ export function Shell({
         inboxCount={needsMe.total}
         homeUnread={needsMe.homeUnread}
         onSelect={selectTab}
-        onPlus={() => setCreate(open => (open === 'menu' ? null : 'menu'))}
+        projectPlus={atHome && projectMenu !== null}
+        onPlus={atHome && projectMenu ? projectMenu : () => setCreate(open => (open === 'menu' ? null : 'menu'))}
         plusOpen={create === 'menu'}
         plusRef={plusButtonRef}
         work={work}
@@ -908,7 +930,7 @@ export function Shell({
           onBack={onBack}
           enter="rise"
           testID="team-memory-grants-pane">
-          <TeamMemoryGrantsScreen onClose={onBack} />
+          <TeamMemoryGrantsScreen onClose={onBack} fromAsk={fromAgentAsk} />
         </EdgeSwipeBack>
       ) : null}
 
@@ -1221,6 +1243,10 @@ export function Shell({
           testID="conversation-pane">
           <TopBandSurfaceScope surfaceId="layer:conversation">
             <ConversationScreen
+              onOpenWorkItem={onOpenWorkItem}
+              groupDmEnabled={groupDmEnabled}
+              shellCovered={addMembersTo !== null || create !== null || asking !== null || ai || askMac ||
+                delegate !== null || workspaces || inviteLink.server !== null}
               channelId={nav.conversation.channelId}
               title={nav.conversation.title}
               anchor={nav.conversation.anchor}
@@ -1246,7 +1272,9 @@ export function Shell({
         </EdgeSwipeBack>
       ) : null}
 
-      {create === 'dm' ? (
+      {create === 'dm' && groupDmEnabled ? (
+        <NewConversationPage onOpenConversation={onOpenConversation} onClose={closeCreate} />
+      ) : create === 'dm' ? (
         <NewMessageSheet
           onOpenConversation={onOpenConversation}
           onClose={closeCreate}
@@ -1360,6 +1388,7 @@ export function Shell({
     </Canvas>
     </TopBandInsetProvider>
     </MainAgentContext.Provider>
+    </ConsentProvider>
   );
 }
 

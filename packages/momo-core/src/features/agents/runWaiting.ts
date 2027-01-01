@@ -22,7 +22,7 @@ import type { ServerRunFacts } from "./workingSignal";
 // ## 무엇을 바꾸나
 //
 //   1. 낱말: 사람이 부른 run이 아무에게도 가져가지 않은 채(`phase=queued`) N분을 넘으면
-//      「앞에 n건」 대신 「아직 받지 않았어요」.
+//      「앞에 n건」 대신 「아직 못 봤어요」.
 //   2. 근거 줄: 에이전트에게 D4 경고 라벨이 있으면 그 문구를 **맨 앞**에, 경과 시간은 뒤에.
 //      라벨이 서는 때는 N과 무관하다(응답 없음 3시간인 에이전트에게 방금 보낸 요청에도
 //      그 사실이 먼저 보인다). 라벨이 없으면 근거 줄은 전과 같다.
@@ -34,12 +34,12 @@ import type { ServerRunFacts } from "./workingSignal";
 //
 //   - 가져간(`claimed`) run: 에이전트가 일을 잡았다. 「가져감」과 그 뒤의 「소식이 없어요」는
 //     기존 규칙(`runPhaseDetail`)이 말한다.
-//   - 시스템 작업(`system`, 환영 run): 부른 사람이 없다. 「아직 받지 않았어요」는 기다리는
+//   - 시스템 작업(`system`, 환영 run): 부른 사람이 없다. 「아직 못 봤어요」는 기다리는
 //     사람이 있을 때의 말이다. 홈 카드는 이 run을 싣지 않는다(각 표면의 몫).
 // =============================================================================
 
 /**
- * 사람이 부른 run이 가져가는 이 없이 이 시간을 넘으면 「아직 받지 않았어요」로 말한다.
+ * 사람이 부른 run이 가져가는 이 없이 이 시간을 넘으면 「아직 못 봤어요」로 말한다.
  *
  * 5분은 서버 D4의 `woken_grace`(`hosted_liveness.rs`)와 같은 값이다. 서버가 처음으로
  * 「깨웠지만 아직 안 가져감」을 붙일 수 있는 때와 같은 순간에 화면의 낱말이 바뀌어야 둘이
@@ -51,14 +51,17 @@ import type { ServerRunFacts } from "./workingSignal";
  */
 export const UNCOLLECTED_AFTER_MS = 5 * 60_000;
 
+/** 대화와 멤버 목록에서 부름을 아직 보지 못한 때다. 홈 · 작업 패널은 기존 판정을 지킨다. */
+export const ASSISTANT_UNSEEN_MS = 3 * 60_000;
+
 /**
- * 「아직 받지 않았어요」: **아무도 가져가지 않은 일의 유일한 낱말**이다. 홈 카드의 오른쪽 낱말, 작업
+ * 「아직 못 봤어요」: **아무도 가져가지 않은 일의 유일한 낱말**이다. 홈 카드의 오른쪽 낱말, 작업
  * 패널의 머리 칩, 대화 아래 예외 줄의 머리말, 메시지 머리의 칩이 모두 이 상수를 읽는다(#4619 planner
  * 결정 1: 세 표면의 낱말을 하나로). 「앞에 n건」을 대신한다.
  */
-export const UNCOLLECTED_WORD = "아직 받지 않았어요";
+export const UNCOLLECTED_WORD = "아직 못 봤어요";
 
-/** 「아직 받지 않았어요」. */
+/** 「아직 못 봤어요」. */
 export function uncollectedWord(
   formatMessage: MessageService["formatMessage"]
 ): string {
@@ -99,7 +102,7 @@ export function routineWaitText(routine: Pick<RoutineHint, "typicalMinutes">): s
 }
 
 /**
- * 이 run이 「아직 받지 않았어요」로 올라가는 시각(ms). **모든 표면이 이 함수 하나로 마감을 정한다.**
+ * 이 run이 「아직 못 봤어요」로 올라가는 시각(ms). **모든 표면이 이 함수 하나로 마감을 정한다.**
  *
  * 기본은 `queuedAtMs + graceMs`(5분). 에이전트의 **예상 확인 시각을 알면 그 시각이 이긴다**(#4619
  * planner 결정 1, 이슈 D 「#4621의 예상 확인 시각이 있으면 그 뒤」): 15분 박자 에이전트에게 5분 만에
@@ -178,7 +181,7 @@ export function isUntakenHumanRun(
  * 사람이 부른 run이 가져가는 이 없이 마감(`uncollectedDeadlineMs`: 기본 5분, 예상 확인 시각을 알면 그
  * 시각)을 넘었는가. 경계는 포함이다(`now == 마감`이면 넘은 것).
  *
- * **이것이 「아직 받지 않았어요」를 정하는 유일한 판정이다** — 홈 카드·작업 패널(`runStateWord`·
+ * **이것이 「아직 못 봤어요」를 정하는 유일한 판정이다** — 홈 카드·작업 패널(`runStateWord`·
  * `queuedWaitCopy`), 대화 아래 예외 줄(`runException`), 메시지 머리의 칩(`triggerChip`), 입력창
  * 레일(`activityRail`)이 모두 이 함수를 부른다. 시험 `runException.parity`가 네 표면을 같은 시각으로
  * 맞대어 판정과 낱말이 같은지 붙든다.
@@ -197,12 +200,12 @@ export function isUncollected(
 
 /**
  * 한 run의 상태 낱말 — 카드의 오른쪽 낱말·작업 패널의 머리 칩과 run 목록 칩·폰 기록 시트의 칩이 모두
- * 이 함수 하나로 고른다. 사람이 부른 요청이 가져가는 이 없이 마감을 넘었으면 「아직 받지 않았어요」,
+ * 이 함수 하나로 고른다. 사람이 부른 요청이 가져가는 이 없이 마감을 넘었으면 「아직 못 봤어요」,
  * 아니면 서버가 말한 낱말(`runPhaseLabel`: 앞에 n건 · 가져감 · 진행 중 · 승인 대기 · 끝).
  * 시계(`nowMs`)를 안 주면 서버의 낱말 그대로다.
  *
  * 낱말을 고르는 자리를 하나로 둔 이유: 같은 run을 한 화면에서 두 낱말로 말하면 사람은 다른 일로
- * 읽는다. 「취소」가 서는 패널의 머리 칩은 「아직 받지 않았어요」인데 바로 아래 목록 칩이 「대기 중」이던
+ * 읽는다. 「취소」가 서는 패널의 머리 칩은 「아직 못 봤어요」인데 바로 아래 목록 칩이 「대기 중」이던
  * 것이 design-review #4285 r1 H5다.
  */
 export function runStateWord(
@@ -254,9 +257,9 @@ export function uncollectedReason(
 export interface QueuedWaitCopy {
   /** N분을 넘었는가. 낱말이 바뀌고, 홈 카드가 「취소」를 내는 조건이다. */
   uncollected: boolean;
-  /** 한 낱말. 넘었으면 「아직 받지 않았어요」, 아니면 서버가 말한 「앞에 n건」 · 「대기 중」. */
+  /** 한 낱말. 넘었으면 「아직 못 봤어요」, 아니면 서버가 말한 「앞에 n건」 · 「대기 중」. */
   word: string;
-  /** 근거 줄: 생존 문구(있으면 맨 앞) · 「n째 기다려요」. 낱말이 「아직 받지 않았어요」면 「앞에 m건」이 뒤를 잇는다. */
+  /** 근거 줄: 생존 문구(있으면 맨 앞) · 「n째 기다려요」. 낱말이 「아직 못 봤어요」면 「앞에 m건」이 뒤를 잇는다. */
   detail: string | undefined;
   /** 이유 한 문장. N을 넘었고 서버 판정에 근거가 있을 때만. */
   reason: string | undefined;

@@ -148,6 +148,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (mountedRoot) {
     act(() => mountedRoot?.unmount());
     mountedRoot = null;
@@ -173,13 +174,21 @@ describe("OAuthConsentRoute ChoiceList 잠금", () => {
   it("결정 중인 권한 목록은 native fieldset disabled 다", async () => {
     const host = mountRoute();
     await waitFor(
-      () => host.querySelector('[data-testid="oauth-scopes"]') !== null,
-      "scopes"
+      () =>
+        host.querySelector('[data-testid="oauth-scopes"]') !== null &&
+        host.querySelector(`[data-testid="oauth-channel-pill-${GENERAL}"]`) !== null,
+      "scopes and channel pill"
     );
     const unlocked = host.querySelector<HTMLFieldSetElement>(
       '[data-testid="oauth-scopes"]'
     );
     expect(unlocked?.disabled).toBe(false);
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 400);
+    act(() => {
+      host
+        .querySelector<HTMLButtonElement>(`[data-testid="oauth-channel-pill-${GENERAL}"]`)
+        ?.click();
+    });
     act(() => {
       host.querySelector<HTMLButtonElement>('[data-testid="oauth-consent-approve"]')
         ?.click();
@@ -207,6 +216,7 @@ describe("OAuthConsentRoute 닷츠", () => {
   ];
   const text = (id: string) => mountedHost?.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
   async function show(over: Partial<OauthConsentPreview>, until = "oauth-consent-approve") {
+    window.history.replaceState(null, "", `/oauth/consent?request=${REQUEST}`);
     const base = await previewHostedOauthConsent(WS, REQUEST);
     vi.mocked(previewHostedOauthConsent).mockResolvedValue({ ...(base as OauthConsentPreview), requestedScopes: SCOPES as OauthConsentPreview["requestedScopes"], ...over });
     const host = mountRoute();
@@ -216,12 +226,12 @@ describe("OAuthConsentRoute 닷츠", () => {
 
   it("하나만 기다리면 골라져 있고, 여덟 권한이 켜진 채 줄일 수 있다", async () => {
     const host = await show({ redirectUri: CHATGPT });
-    const boxes = [...host.querySelectorAll<HTMLInputElement>('[data-testid="oauth-scopes"] input')];
-    expect(boxes.map((box) => box.checked)).toEqual(SCOPES.map(() => true));
+    const boxes = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="oauth-scopes"] [role="switch"]')];
+    expect(boxes.map((box) => box.getAttribute("aria-checked") === "true")).toEqual(SCOPES.map(() => true));
     expect(host.querySelector('[data-testid="oauth-consent-approve"]')?.getAttribute("aria-disabled")).not.toBe("true");
     const last = boxes.at(-1)!;
     act(() => last.click());
-    expect(last.checked).toBe(false);
+    expect(last.getAttribute("aria-checked")).toBe("false");
   });
 
   it("「열기」까지 누르라는 한 줄은 ChatGPT로 돌아갈 때만 단추 위에 선다", async () => {

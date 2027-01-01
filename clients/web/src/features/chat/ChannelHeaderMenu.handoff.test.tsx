@@ -28,9 +28,10 @@ import {
   type ChannelHeaderMenuPins,
   type ChannelHeaderMenuTerminal,
 } from "./ChannelHeaderMenu";
-import { ChannelTopicDialog } from "@/features/channels/LazyChannelDialogs";
+import { ChannelTopicDialog, PinListMenu } from "@/features/channels/LazyChannelDialogs";
 
 // 창은 처음 열 때 받는다(#8029). 이 시험은 받은 뒤의 창을 본다.
+beforeAll(() => PinListMenu.preload());
 beforeAll(() => ChannelTopicDialog.preload());
 
 // =============================================================================

@@ -33,6 +33,7 @@ type Erased = "subscribes" | "accountData";
 const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased }>> = {
   "web:lib/session.ts": { kind: "session", what: "칸마다의 세션 기록 · 탭의 지금 칸 · 장부(ADR-0227 D2)" },
   "web:lib/rotationLock.ts": { kind: "session", what: "칸마다의 돌리기 임대 열쇠(첫 칸은 앞 판 이름)" },
+  "web:features/aiConsent/ConsentProvider.tsx": { kind: "device", what: "옛 서버에서만 쓰는 이 기기의 허락(서버 · 공간 · 사람별)" },
   "web:lib/serverBase.ts": { kind: "device", what: "이 기기가 고른 서버 주소" },
   "web:features/auth/claimHandoff.ts": { kind: "device", what: "소유자 비밀번호 받기 동안의 탭 임시 값" },
   "web:features/auth/heldInvite.ts": { kind: "device", what: "이 탭이 30분 들고 있는 초대 — 참여 · 로그인 · 로그아웃 · 닫기 때 지움(ADR-0243 D9)" },
@@ -65,6 +66,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/workbench/local/SessionList.tsx": { kind: "device", what: "이 Mac의 터미널 목록 열림" },
   "web:features/workbench/local/dockPlace.ts": { kind: "device", what: "터미널의 자리 · 크기 · 보이는 탭" },
   "web:features/workbench/local/localSessions.ts": { kind: "device", what: "이 Mac의 터미널 세션" },
+  "web:features/workbench/local/runningPanes.ts": { kind: "device", what: "이 Mac의 터미널 자리별 목록 숨김 설정" },
   "web:features/workbench/local/startLocation.ts": { kind: "device", what: "터미널 시작 폴더" },
   "web:features/workbench/local/terminalTheme.ts": { kind: "device", what: "터미널 모양" },
   "web:features/workbench/useWorkbenchLayout.ts": { kind: "device", what: "작업대 배치(창 자리)" },
@@ -72,6 +74,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:i18n/localeStore.ts": { kind: "device", what: "언어" },
   "web:app/commandUsageStore.ts": { kind: "account", what: "최근 명령(검색 기록과 같은 갈래)", erased: "accountData" },
   "web:features/appRuns/appRuns.ts": { kind: "account", what: "앱이 꺼진 횟수 — 서버마다의 무작위 열쇠와 알림에 답한 멤버(#8174)", erased: "accountData" },
+  "web:features/chat/AgentDm.tsx": { kind: "account", what: "이 기기에서 에이전트 옆 자리를 접었는지", erased: "subscribes" },
   "web:features/chat/draftStore.ts": { kind: "account", what: "쓰다 만 글 · 보내지 못한 글", erased: "accountData" },
   "web:features/chat/headerReserveStore.ts": { kind: "account", what: "대화 머리 예약 힌트(첫 방 종류 · 허들 유무) — 칸 · 워크스페이스 열쇠", erased: "accountData" },
   "web:features/downloads/downloadsStore.ts": { kind: "account", what: "받은 파일 기록", erased: "accountData" },

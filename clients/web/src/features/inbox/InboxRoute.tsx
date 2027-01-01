@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { seatWords } from "@momo/core/features/inbox/serverInbox";
-import { BellRing } from "lucide-react";
+import { BellRing, KeyRound } from "lucide-react";
+import { useConsent } from "@/features/aiConsent/useConsent";
+import { ConsentTask } from "@/features/aiConsent/TeamConsent";
 import { useSession } from "@/app/session";
 import { useIsMobileShell } from "@/app/shellNav";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
@@ -24,6 +26,8 @@ import { Avatar } from "@/features/timeline/MessageRow";
 import { memberFor } from "@/features/workspace/useWorkspace";
 import { channelPath, renotifyAnchorPath, searchHitPath, watchForMessageId } from "./anchor";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
+import { aiHubSection } from "@momo/core/features/ai/aiHubModel";
+import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { reminderIsOverdue } from "@momo/core/features/reminders/model";
@@ -35,7 +39,8 @@ import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecis
 import { SurfaceUnavailableSection } from "@/features/capabilities/SurfaceUnavailable";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 import { decisionNote, receiptSaidInPane, settledStatusLine, type DecisionNote } from "./approvalsPanel";
-import { useSettledApproval } from "@/features/timeline/settledApprovals";
+import { useSettledApproval, settledApprovalFor } from "@/features/timeline/settledApprovals";
+import { timeLabel } from "@/features/timeline/timeLabel";
 import {
   filterMailbox,
   mailboxCounts,
@@ -45,7 +50,12 @@ import {
   type MailboxEntry,
   type MailboxFilter,
 } from "@momo/core/features/inbox/mailbox";
-import { findAgentArrivalLine, type AgentInviteNotice } from "@momo/core/features/hostedAgents/inviteNotices";
+import {
+  findAgentArrivalLineBounded,
+  unreadAgentArrivalIds,
+  visibleAgentArrivals,
+  type AgentInviteNotice,
+} from "@momo/core/features/hostedAgents/inviteNotices";
 import { actorToken, relativeLabel } from "@momo/core/features/inbox/model";
 import { mailboxSource, mailboxSourceLine } from "@momo/core/features/inbox/source";
 import {
@@ -70,7 +80,9 @@ import { ReportsDesk } from "@/features/moderation/LazyReportsDesk";
 import { useMaskedMailbox, useMaskEntry } from "@/features/moderation/maskInbox";
 import { useOpenReports } from "@/features/moderation/useOpenReports";
 import { useMailbox, useMailboxReadActions } from "./useMailbox";
-import { needsMeTodo } from "@momo/core/features/inbox/needsMe";
+import { AgentDefaultAsk } from "./AgentDefaultAsk";
+import { useAgentAsk } from "./useAgentAsk";
+import { agentDefaultAsk, needsMeTodo } from "@momo/core/features/inbox/needsMe";
 import { useNeedsMe } from "./useNeedsMe";
 import { useSignalClock } from "./useSignalClock";
 import { useWorkArrivals } from "./useWorkArrivals";
@@ -78,6 +90,9 @@ import { useAgentArrivals, useReadInviteNotices } from "@/features/hostedAgents/
 import { useWorkConfirmations } from "./useWorkConfirmations";
 import { useWorkConfirmMoves } from "./workConfirmMoves";
 import { WorkConfirmSection } from "./WorkConfirmSection";
+import { useQueryClient } from "@tanstack/react-query";
+import { currentAccountKey } from "@/app/queryClient";
+import { InboxAskStack } from "./InboxAskStack";
 import { MailboxList, type ArrivalRow } from "./MailboxList";
 import { InboxDetail } from "./InboxDetail";
 import {
@@ -188,9 +203,6 @@ const INBOX_LIST_PX = 352;
 const INBOX_DETAIL_FLOOR_PX = 256;
 const INBOX_SPLIT_MIN_PX = INBOX_LIST_PX + INBOX_DETAIL_FLOOR_PX;
 
-/** 도착 줄을 찾는 동안 누른 사람을 세워 두는 가장 긴 때. 넘으면 채널만 연다. */
-const ARRIVAL_LOOKUP_MS = 1_500;
-
 /** 이 상자의 폭이 두 칸에 모자란가. 폭을 모르면(0 · ResizeObserver 없음) 모자라다고 하지 않는다. */
 function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
   const [narrow, setNarrow] = useState(false);
@@ -210,6 +222,34 @@ function useRouteTooNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
   return narrow;
 }
 
+// 대기 원장은 이력을 주지 않는다. 이 기기에서 받은 결과와 자리만 기억한다.
+// 채널·사람·질문·일회용 값은 저장하지 않고, 다시 와도 결정 컨트롤을 복원하지 않는다.
+export type RecordLine = { key: string; text: string; position: number; time?: string };
+const DECISIONS = "inbox-decisions";
+const NO_RECORDS: RecordLine[] = [];
+function useAskHistory(scope: string) {
+  const client = useQueryClient();
+  const account = currentAccountKey();
+  const key = useMemo(() => [DECISIONS, account, scope], [account, scope]);
+  const visit = useMemo(() => ({ account, scope, keys: new Set<string>() }), [account, scope]).keys;
+  // 서버에 묻는 값이 아니라 이 기기의 기억이라, 질의가 아니라 저장소만 구독한다.
+  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(changed), [client]);
+  const history = useSyncExternalStore(subscribe, () => client.getQueryData<RecordLine[]>(key) ?? NO_RECORDS);
+  const remember = (line: RecordLine) => {
+    if (currentAccountKey() !== account) return;
+    // 이미 처리한 앞줄이 원장에서 빠진 뒤에도 그 자리를 세고, 늦게 빠지는 줄은 두 번 세지 않는다.
+    for (const previous of history.filter(row => visit.has(row.key)).sort((a, b) => a.position - b.position)) {
+      if (previous.position <= line.position) line.position += 1;
+    }
+    visit.add(line.key);
+    client.setQueryDefaults([DECISIONS], { gcTime: Infinity });
+    client.setQueryData<RecordLine[]>(key, (old = []) => [line, ...old.filter(row => row.key !== line.key)].slice(0, 200));
+  };
+  return { history, visit, remember };
+}
+
+export type AskHistory = ReturnType<typeof useAskHistory>;
+
 export function InboxRoute() {
   const { session } = useSession();
   const navigate = useNavigate();
@@ -217,13 +257,15 @@ export function InboxRoute() {
   const needs = useNeedsMe();
   const localWaiting = needs.panes;
   const [params, setParams] = useSearchParams();
-  const confirmations = useWorkConfirmations();
+  const confirmations = useWorkConfirmations(true);
   const isPhoneShell = useIsMobileShell();
   const routeRef = useRef<HTMLDivElement | null>(null);
   const routeTooNarrow = useRouteTooNarrow(routeRef);
   // 한 칸(목록 ↔ 상세): 폰 폭 셸이거나 이 자리가 두 칸에 모자랄 때.
   const isMobile = isPhoneShell || routeTooNarrow;
-  const tasksProvided = isSurfaceProvided("approvals");
+  const consent = useConsent();
+  const consentCount = consent?.view?.inbox ? 1 : 0;
+  const tasksProvided = isSurfaceProvided("approvals") || consentCount > 0;
   // 「답글」은 서버 투영에만 있는 종류다. 구 서버에서는 항상 빈 탭이 되므로 세우지 않는다.
   const rawFilter = params.get("filter");
   const mailbox = useMaskedMailbox(
@@ -260,6 +302,7 @@ export function InboxRoute() {
   const offline = useOffline();
   const [confirmingAll, setConfirmingAll] = useState(false);
   const seatScope = `${session.member.workspaceId}|${session.member.id}`;
+  const records = useAskHistory(seatScope);
   const currentSeatScope = useRef(seatScope);
   currentSeatScope.current = seatScope;
   const [receipt, setNote] = useState<(DecisionNote & { seatScope?: string }) | null>(null);
@@ -340,16 +383,18 @@ export function InboxRoute() {
     selected !== null &&
     live === null &&
     (offline || mailbox.channelsAccessVerified === false);
-  const selectedGone = approvalGone || selectedSuppressed || (selected?.key.startsWith("seat:") === true && !live);
+  const selectedGone = approvalGone || selectedSuppressed || (selected?.key.startsWith("seat:") === true &&
+    (!live || records.history.some(row => row.key === selected.key)));
   const active: MailboxEntry | null =
     selectedGone || selectedUnverified ? null : (live ?? selected);
 
-  // 결정 영수증이 눈에 보이는 자리는 하나다(#5174 L5). 상세 패널이 같은 승인의 같은 문장을 컨트롤 자리에서 이미 말하는
-  // 동안 배너 노드는 눈에서만 물러나고(낭독은 이 노드가 한 번 맡는다), 패널이 닫히면 같은 노드가 눈에 보이게 올라온다.
+  // 상세 패널이나 결과 줄이 이미 말하는 결정은 배너가 낭독만 맡는다(#5174 L5).
   const activeSeat = seats?.find(row => active?.key === `seat:${row.seatRequestId}`);
   const paneApprovalId = active?.task?.approvalId;
   const paneReceipt = useSettledApproval(paneApprovalId);
-  const bannerYields = receiptSaidInPane(note, {
+  const recorded = note?.approvalId && records.history.some(row => row.key === `approval:${note.approvalId}`)
+    ? settledApprovalFor(note.approvalId) : null;
+  const bannerYields = (recorded && note?.text === settledStatusLine(recorded.status, formatMessage)) || receiptSaidInPane(note, {
     approvalId: paneApprovalId,
     line: paneReceipt === null ? null : settledStatusLine(paneReceipt.status, formatMessage),
   });
@@ -377,6 +422,19 @@ export function InboxRoute() {
           : b.atMs - a.atMs
     );
   }, [entries, mailFilter, selected, active, selectedGone, selectedUnverified]);
+
+  const asks = shown.filter(row => row.kind === "task");
+  const letters = shown.filter(row => row.kind !== "task");
+  const visibleRecords = records.history;
+  const hasAsks = mailboxFilterHasTasks(filter) && (asks.length > 0 || visibleRecords.length > 0);
+  const rememberResult = (entry: MailboxEntry, text: string, at?: number) => {
+    const position = asks.filter(row => !records.history.some(line => line.key === row.key))
+      .findIndex(row => row.key === entry.key);
+    records.remember({
+      key: entry.key, text: entry.task?.approvalAction && !entry.hidden ? [text, entry.task.approvalAction].join(" · ") : text, position: Math.max(0, position),
+      ...(at !== undefined ? { time: timeLabel(at) } : {}),
+    });
+  };
 
   useEffect(() => {
     setNote(null);
@@ -429,6 +487,9 @@ export function InboxRoute() {
       };
       setReadError(null);
       setSelected(entry);
+      if (entry.kind === "task") requestAnimationFrame(() => {
+        routeRef.current?.querySelector<HTMLElement>('[data-testid="inbox-detail"]')?.focus();
+      });
       // 열어서 읽는 것이 읽음이다. 처리할 일은 결정이 닫는다.
       if (entry.unread && entry.kind !== "task" && !offline) {
         talkReadSent.current = `${entry.key}:${entry.seq}`;
@@ -477,39 +538,44 @@ export function InboxRoute() {
     void markRead(live, "arrival_flush").catch(() => undefined);
   }, [arrivedSeq, live, markRead]);
 
-  const onDecided = useCallback(
-    (outcome: DecisionOutcome, approvalId: string) => {
-      setNote({ ...decisionNote(outcome, formatMessage), approvalId });
-      invalidateApprovals();
-    },
-    [formatMessage, invalidateApprovals]
-  );
+  const onDecided = (outcome: DecisionOutcome, approvalId: string) => {
+    const row = asks.find(item => item.task?.approvalId === approvalId);
+    const line = outcome.status && settledStatusLine(outcome.status, formatMessage);
+    if (row && line) {
+      const result = outcome.status === "approved" ? formatMessage("inbox.row.decisionApproved")
+        : outcome.status === "rejected" ? formatMessage("inbox.row.decisionRejected")
+        : outcome.status === "expired" ? formatMessage("inbox.row.decisionExpired")
+        : formatMessage("inbox.row.decisionCancelled");
+      rememberResult(row, result, outcome.decidedAtMs);
+    }
+    setNote({ ...decisionNote(outcome, formatMessage), approvalId });
+    invalidateApprovals();
+  };
 
   // 초대를 받고 들어온 에이전트(#8079, 시안 A). 메시지가 아니라 알림이라 투영과 따로 읽고, 종류를 가르지 않는 두 탭에만 선다.
   const arrivals = useAgentArrivals();
   const readNotices = useReadInviteNotices();
   const arrivalsHere = filter === "all" || filter === "unread";
-  const unreadArrivals = arrivals.filter((notice) => !notice.read);
+  const unreadArrivalIds = unreadAgentArrivalIds(arrivals);
   const arrivalRows = useMemo<ArrivalRow[]>(() => {
-    if (!arrivalsHere) return [];
-    // 아직 다 읽지 않은 목록의 끝보다 오래된 읽은 줄은 「더 보기」가 그 자리를 채울 때 선다.
-    const oldest = mailbox.hasMore ? (mailbox.entries.at(-1)?.atMs ?? 0) : 0;
-    return arrivals
-      .filter((notice) => !notice.read || (filter === "all" && notice.createdAtMs >= oldest))
-      .map((notice) => ({
-        kind: "arrival",
-        key: notice.id,
-        member: memberFor(context.directory, notice.agentMemberId) ?? null,
-        actor: actorToken(context.actorFor(notice.agentMemberId)),
-        actorIsAgent: true,
-        sourceLine: mailboxSourceLine(mailboxSource("mention", context.placeFor(notice.channelId), false), formatMessage),
-        preview: formatMessage("hostedAgents.invite.enteredNotice"),
-        atMs: notice.createdAtMs,
-        timeLabel: relativeLabel(formatMessage, notice.createdAtMs, Date.now()),
-        unread: !notice.read,
-        unreadCount: notice.read ? 0 : 1,
-      }));
-  }, [arrivals, arrivalsHere, context, filter, formatMessage, mailbox.entries, mailbox.hasMore]);
+    return visibleAgentArrivals(arrivals, {
+      filter,
+      hasMore: mailbox.hasMore,
+      oldestEntryAtMs: mailbox.entries.at(-1)?.atMs,
+    }).map((notice) => ({
+      kind: "arrival",
+      key: notice.id,
+      member: memberFor(context.directory, notice.agentMemberId) ?? null,
+      actor: actorToken(context.actorFor(notice.agentMemberId)),
+      actorIsAgent: true,
+      sourceLine: mailboxSourceLine(mailboxSource("mention", context.placeFor(notice.channelId), false), formatMessage),
+      preview: formatMessage("hostedAgents.invite.enteredNotice"),
+      atMs: notice.createdAtMs,
+      timeLabel: relativeLabel(formatMessage, notice.createdAtMs, Date.now()),
+      unread: !notice.read,
+      unreadCount: notice.read ? 0 : 1,
+    }));
+  }, [arrivals, context, filter, formatMessage, mailbox.entries, mailbox.hasMore]);
   // 누르면 읽은 것이 되고, 그 채널의 도착 줄(「내보내기」가 선 자리)로 간다. 줄을 못 찾아도 채널은 연다.
   const openingArrival = useRef(false);
   const mounted = useRef(true);
@@ -523,10 +589,7 @@ export function InboxRoute() {
     async (notice: AgentInviteNotice) => {
       if (openingArrival.current) return;
       openingArrival.current = true;
-      const line = await Promise.race([
-        findAgentArrivalLine(session.member.workspaceId, notice).catch(() => null),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), ARRIVAL_LOOKUP_MS)),
-      ]);
+      const line = await findAgentArrivalLineBounded(session.member.workspaceId, notice);
       openingArrival.current = false;
       // 떠날 때 적는다: 먼저 적으면 「안 읽음」 탭에서 누른 줄이 손 밑에서 사라진 채 기다린다. 적지 못했으면 다시 안 읽음으로 선다.
       if (!notice.read && !offline) void readNotices([notice.id]).catch(() => undefined);
@@ -541,7 +604,7 @@ export function InboxRoute() {
     if (isServer) {
       // 항목만 읽음이 된다. 채널의 읽음 위치는 움직이지 않는다. 「두 번 쓰였어요」는 답해야 닫히므로 여기서 읽지 않는다.
       setReadError(null);
-      const seen = arrivalsHere ? arrivals.flatMap((notice) => (notice.read ? [] : [notice.id])) : [];
+      const seen = arrivalsHere ? unreadArrivalIds : [];
       void Promise.all([markAllServerRead(mailFilter ?? "all"), readNotices(seen)]).catch(() => {
         setReadError(formatMessage("inbox.error.markAllRead"));
       });
@@ -550,19 +613,19 @@ export function InboxRoute() {
     for (const channel of unreadChannels) {
       void markMentionsRead(channel.channelId, channel.seq);
     }
-  }, [arrivals, arrivalsHere, mailFilter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadChannels]);
+  }, [arrivalsHere, mailFilter, formatMessage, isServer, markAllServerRead, markMentionsRead, readNotices, unreadArrivalIds, unreadChannels]);
 
   // 서버 경로는 읽어 온 쪽만 알 수 있어서 종류별 수를 지어내지 않는다. 서버가 센
   // 전체 안 읽음 수(와 이 목록에 함께 서는 들어온 에이전트)만 「전체」·「안 읽음」에 쓴다.
   const serverUnread =
-    mailbox.serverUnreadCount === null && unreadArrivals.length === 0
+    mailbox.serverUnreadCount === null && unreadArrivalIds.length === 0
       ? undefined
-      : (mailbox.serverUnreadCount ?? 0) + unreadArrivals.length;
+      : (mailbox.serverUnreadCount ?? 0) + unreadArrivalIds.length;
   const tabCounts: Partial<Record<(typeof tabs)[number], number>> = isServer
     ? {
         all: serverUnread,
         unread: serverUnread,
-        task: needsMeTodo(needs),
+        task: needsMeTodo(needs) + consentCount,
         reminders: reminderDueCount,
         reports: reports.count,
       }
@@ -572,7 +635,7 @@ export function InboxRoute() {
         mention: counts.mention,
         dm: counts.dm,
         thread: counts.thread,
-        task: needsMeTodo(needs),
+        task: needsMeTodo(needs) + consentCount,
         reminders: reminderDueCount,
         reports: reports.count,
       };
@@ -648,6 +711,10 @@ export function InboxRoute() {
     directoryReady: context.rosterReady ?? false,
     role: viewerRole,
   });
+  const memoryAsk = useAgentAsk(session.member.workspaceId, session.member.id, agentDefaultAsk(confirmations.notices)?.id);
+  const showConsent = confirmationsHere && consentCount > 0;
+  const expiry = filter === "all" || filter === "task" ? needs.keyExpiryTitle : undefined;
+  const showAsk = canShowTeamMemoryNotices && (filter === "all" || filter === "task") && memoryAsk.visible;
   const visibleTeamMemoryNotices = useMemo(
     () =>
       filterWebTeamMemoryNotices(
@@ -727,7 +794,7 @@ export function InboxRoute() {
   // 오프라인에서는 재알림 묶음·미리보기를 화면 계층에서도 닫는다(High 1).
   const visibleMentionRenotify = offline ? null : (mailbox.mentionRenotify ?? null);
   const hasVisibleItems =
-    shown.length > 0 ||
+    showConsent || !!expiry || showAsk || hasAsks || shown.length > 0 ||
     visibleMentionRenotify != null ||
     hasVisibleSignals ||
     hasVisibleTeamMemoryNotices ||
@@ -860,7 +927,7 @@ export function InboxRoute() {
                   }}
                   testId="inbox-error"
                 />
-              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !hasVisibleSignals && !hasVisibleWork ? (
+              ) : filter === "task" && !seats?.length && mailbox.tasksAbsent && !showConsent && !expiry && !showAsk && !hasVisibleTeamMemoryNotices && !hasVisibleSignals && !hasVisibleWork ? (
                 <SurfaceUnavailableSection
                   surface="approvals"
                   testId="inbox-unavailable"
@@ -877,6 +944,7 @@ export function InboxRoute() {
                     />
                   ) : (
                     <>
+                      {showConsent && <ConsentTask offline={offline} />}
                       {visibleMentionRenotify && (() => {
                         const { renotify, entry } = visibleMentionRenotify;
                         const member =
@@ -968,6 +1036,21 @@ export function InboxRoute() {
                           </section>
                         );
                       })()}
+                      {expiry && (
+                        <Card className="mx-2 my-2 flex flex-col gap-3 p-card" data-testid="inbox-key-expiry">
+                          <h2 className="flex items-center gap-2 break-keep wrap-anywhere text-body font-semibold">
+                            <KeyRound aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
+                            {expiry}
+                          </h2>
+                          <Button className="self-end" onClick={() => navigate({ pathname: aiHubSection("teamKeys").path, hash: "#ai-team-keys-card-title" })}>
+                            {formatMessage("aiHub.teamKeys.changeKey")}
+                          </Button>
+                        </Card>
+                      )}
+                      {showAsk && (
+                        <AgentDefaultAsk ask={memoryAsk} directory={context.directory} offline={offline}
+                          count={needsMeTodo(needs) + consentCount} />
+                      )}
                       {hasVisibleWork && (
                         <WorkConfirmSection
                           rows={visibleConfirmations}
@@ -997,9 +1080,14 @@ export function InboxRoute() {
                           onResumeAutomation={handleResumeSignalAutomation}
                         />
                       )}
-                      {(shown.length > 0 || arrivalRows.length > 0) && (
+                      {hasAsks && (
+                        <InboxAskStack key={seatScope} entries={asks} records={{ ...records, history: visibleRecords }} seats={seats}
+                          active={active?.key} directory={context.directory} viewer={session.member.id}
+                          offline={offline} select={select} close={() => setSelected(null)} onDecided={onDecided} />
+                      )}
+                      {(letters.length > 0 || arrivalRows.length > 0) && (
                         <MailboxList
-                          entries={shown}
+                          entries={letters}
                           arrivals={arrivalRows}
                           selectedKey={active?.key ?? null}
                           onSelect={select}
@@ -1074,6 +1162,7 @@ export function InboxRoute() {
               seatUnavailable={confirmations.isError}
               onSeatResult={result => {
                 if (currentSeatScope.current !== seatScope) return false;
+                if (result.tone === "neutral") rememberResult(active, result.text);
                 setNote({ ...result, seatScope });
                 return true;
               }}

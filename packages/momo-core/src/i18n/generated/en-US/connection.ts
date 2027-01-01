@@ -491,6 +491,12 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't load the progress steps"
     }
   ],
+  "connection.request.failed": [
+    {
+      "type": 0,
+      "value": "We couldn't complete your request. Try again in a moment."
+    }
+  ],
   "connection.send.failed": [
     {
       "type": 0,

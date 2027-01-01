@@ -96,7 +96,9 @@ const CEILING: Readonly<Record<string, Partial<Record<Kind, number>>>> = {
   "features/updates": { button: 1 },
   // features/welcome: #6839 모양 장(O2)의 그림 카드 라디오 둘(색 구성 카드 · 목록을 못 받았을 때의 기본 테마 타일).
   // 공용 부품에 그림 카드 라디오가 없고, 설정 갤러리 타일(`ThemeTile`)과 같은 `radio-cover` 꼴이다.
-  "features/welcome": { button: 4, input: 2, dialogPad: 3 },
+  // input +1 = #8091 연결할 에이전트를 여럿 고르는 그림 카드 체크(시안 O4). 공용 체크 부품이 없고, 켜고 끄는 설정이 아니라
+  // 「계속」이 이을 것을 고르는 자리다.
+  "features/welcome": { button: 4, input: 3, dialogPad: 3 },
   "features/work": { button: 9, textarea: 1 },
   // features/workbench: #8091 대화 옆 터미널의 탭(`role=tab`: 이름 · 상태 점 · 공유 표지가 한 단추 안에 선다)과 그 안의 16px ×(마우스만 쓴다.
   // 키보드는 탭에서 Delete, 터미널에서 ⌘W다). 공용 아이콘 단추의 가장 작은 크기(28)는 탭 안에 들어가지 않는다.

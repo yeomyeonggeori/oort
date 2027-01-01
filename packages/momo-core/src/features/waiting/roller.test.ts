@@ -6,9 +6,6 @@ import {
   FLOOR_TRACKS,
   frameTracks,
   HOP_TRACK,
-  LAND_TRACK,
-  LEAP,
-  LEAP_TRACKS,
   LEAVE,
   ROCK,
   ROLL_LAPS,
@@ -36,9 +33,7 @@ const everyTrack: [string, Track][] = [
   ["굴리기 세로", frameTracks("roll", ROLL_LAPS).row],
   ["궁금 가로", frameTracks("curious").column],
   ["폴짝", HOP_TRACK],
-  ["내려앉기", LAND_TRACK],
   ...Object.entries(LEAVE).map(([name, track]): [string, Track] => [name, track]),
-  ...Object.entries(LEAP_TRACKS).map(([name, track]): [string, Track] => [`뛰어들기 ${name}`, track]),
   ["앉아서 흔들리기", ROCK.turn],
   ...(["turn", "lag", "lift"] as const).map((name): [string, Track] => [name, SWAY[name]]),
   ["숨", SIGH.track],
@@ -96,24 +91,13 @@ describe("별을 굴리는 코메토의 선", () => {
       if (order > 0) expect(x[x.length - 1]![1]).toBeCloseTo(x[0]![1], 6);
       for (const [, value] of ink) expect(value).toBeGreaterThanOrEqual(0);
     });
-    // 멈춘 첫 장면: 가운데의 긴 토막 하나와 양옆의 짧은 토막 둘이 보인다. 켜는 화면의 그림이 이 자리다.
+    // 멈춘 첫 장면: 가운데의 긴 토막 하나와 양옆의 짧은 토막 둘이 보인다.
     expect(FLOOR_TRACKS.map(({ x, ink, wide }) => [x[0]![1], ink[0]![1], wide])).toEqual([
       [-0.525, 0, 1],
       [-0.2625, 0.8, 0.55],
       [0, 0.8, 1],
       [0.2625, 0.8, 0.55],
     ]);
-  });
-
-  it("뛰어드는 길은 로더의 자리에서 떠나 단추의 가운데에 꼭 앉는다", () => {
-    const { across, down, up, scale, turn } = LEAP_TRACKS;
-    const seat = { x: 25, y: 373 };
-    const at = (time: number) => [seat.x * read(across, time), seat.y * read(down, time) - read(up, time), read(scale, time), read(turn, time)];
-    expect(at(0)).toEqual([0, 0, 1, 0]);
-    expect(at(1)).toEqual([25, 373, LEAP.scale, 0]);
-    // 떠날 때 먼저 솟는다.
-    expect(at(0.25)[1]).toBeLessThan(-30);
-    expect(LEAP.delayMs + LEAP.ms).toBe(460);
   });
 
   it("앉은 코메토는 바로 앉은 자세에서 시작해 5도씩 좌우로 흔들린다", () => {

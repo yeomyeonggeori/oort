@@ -1,5 +1,9 @@
+import {newsRoom} from '@momo/core/features/projects/news';
 import {haptics} from '../lib/haptics';
-import {useChannelRuns} from '../features/agents/agentRunProgressStore';
+import {replyTo} from '../features/conversation/agentDmState';
+import {AgentDmHeader, dmListInset} from '../features/conversation/AgentDmHeader';
+import {createDmSight} from '../features/conversation/agentDmSight';
+import {nudgeRunProgress, useChannelRuns} from '../features/agents/agentRunProgressStore';
 import {
   dmMembershipRevision,
   removableDmAgents,
@@ -47,6 +51,9 @@ import {
   dmAutoReplyAgent,
   dmCounterpart,
   dmGroupFacts,
+  groupDmFaces,
+  isGroupDm,
+  showGroupCount,
   dmFace,
   dmPeer,
   unreadFor,
@@ -90,10 +97,11 @@ import {StopTurnControl} from '../features/agents/StopTurnControl';
 import {AvatarViewer} from '../features/directory/AvatarViewer';
 import type {FaceOrigin} from '../features/directory/faceOrigin';
 import type {ProfilePhoto} from '../features/directory/profileHero';
+import {AssistantRail} from '../features/agents/AssistantRail';
 import {useComettoFinale} from '../features/conversation/ComettoWorkingRow';
 import {PersonLayer, type PersonView} from '../features/conversation/PersonLayer';
 import {ConversationActivityRail, type OpenWork} from '../features/agents/ActivityRail';
-import {railHushed, railRepeats, useWaitingSight, useWorkBelow} from '../features/agents/workBelow';
+import {railRepeats, useWorkBelow} from '../features/agents/workBelow';
 import {RunLedgerSheet} from '../features/agents/RunLedgerSheet';
 import {nextRailDeadlineMs, useFireAt,} from '../features/agents/railClock';
 import {activityRail} from '@momo/core/features/agents/activityRail';
@@ -147,7 +155,7 @@ import {
   canOfferChannelMedia,
   useChannelMediaSurfaceEnabled,
 } from '../features/attachments/channelMediaSurface';
-import {conversationFloor} from '../features/conversation/bubble';
+import {conversationFloor, conversationGround} from '../features/conversation/bubble';
 import {CONV} from '../features/conversation/convDesign';
 import {conversationTailHeight} from '../features/conversation/TypingBar';
 import {RailFade} from '../features/conversation/RailFade';
@@ -183,6 +191,8 @@ import {
   conversationInfoActionItems,
   conversationMenuActionItems,
 } from '../features/conversation/conversationMenu';
+import {DirectNameMenu} from '../features/conversation/GroupDmInfo';
+import {NewConversationPage} from '../features/conversation/NewConversationPage';
 import {ConversationInfoPage} from '../features/conversation/ConversationInfoPage';
 import {AgentAddDrop} from '../features/conversation/AgentAddDrop';
 import {DmAgentsPanel} from '../features/conversation/DmAgentsPanel';
@@ -240,13 +250,14 @@ import {
 import type {ConversationAnchor, OpenLiveActivityRun} from '../nav/state';
 import type {AgentRunProgress} from '@momo/core/lib/api';
 import {useRealtime} from '../realtime/RealtimeProvider';
-import {useAgentLiveness} from '../features/agents/useAgentLiveness';
+import {useAgentLivenessLookup} from '../features/agents/useAgentLiveness';
+import {useAssistantStatus} from '../features/agents/useAssistantStatus';
 import {ChannelAudienceContext} from '../features/conversation/appsTail';
 import {useSession} from '../session/useSession';
 import {useDmDeliveryHint} from '../features/conversation/useDmDeliveryHint';
 import type {MemoryEvidenceLink} from '@momo/core/features/memory/model';
 import {canOpenChannelAgentInvite} from '@momo/core/features/hostedAgents/quickAdd';
-import {MissedDigestCard} from '../features/memory/MissedDigestCard';
+import {useMissedDigest} from '../features/memory/useMissedDigest';
 import type {ChannelMemberAddTarget} from '../shell/ChannelMemberAddSheet';
 
 const NO_RECENTS: readonly RecentSearch[] = [];
@@ -413,9 +424,12 @@ export default function ConversationScreen({
   notification,
   liveActivityRun,
   onBack,
+  onOpenWorkItem,
   onOpenConversation,
   onOpenAgent,
   onDelegateWork,
+  groupDmEnabled = false,
+  shellCovered = false,
   onAskMac,
   onOpenWorkSession,
   onOpenWorkList,
@@ -453,7 +467,11 @@ export default function ConversationScreen({
    * 방이 아닐 수 있다. 셸의 `openConversation` 은 열려 있던 대화를 대체하므로
    * 뒤로가기는 여전히 한 겹이다(`navReducer`).
    */
+  onOpenWorkItem?: (number: number) => void;
   onOpenConversation?: (channelId: string, title: string) => void;
+  /** 셸이 대화 위에 연 시트가 있으면 코메토와 상태 낭독을 멈춘다. */
+  groupDmEnabled?: boolean;
+  shellCovered?: boolean;
   /**
    * 이 DM의 에이전트에게 「작업 맡기기」 시트를 연다 (#3588). 에이전트와 이 DM 채널이 정해진
    * 채로 열린다. 서버가 DM 채널의 `agent-runs`를 구조상 받아 주므로(채널 종류를 거르지
@@ -530,10 +548,8 @@ export default function ConversationScreen({
   const onHeaderLayout = useCallback((event: LayoutChangeEvent) => {
     setHeaderHeight(event.nativeEvent.layout.height - insets.top);
   }, [insets.top],);
-  // 머리 밑에 뜨는 것들의 위끝: 허들 띠와 연결 띠 다음이 「안 읽은 동안」이고, 그 높이(`digestInset`)만큼 떠 있는 알약이 더 내려간다(#8126).
+  // 떠 있는 날짜와 새 글 알약의 위끝: 머리 · 허들 띠 · 연결 띠 다음이다.
   const floatTop = headerInset + bannerInset + topBandClearance;
-  const [digestInset, setDigestInset] = useState(0);
-  const onDigestLayout = useCallback((event: LayoutChangeEvent) => setDigestInset(event.nativeEvent.layout.height), []);
   const nowMs = useNow();
 
   const directoryQuery = useDirectory(workspaceId);
@@ -592,6 +608,12 @@ export default function ConversationScreen({
   );
   const title = label === null || (channel?.kind !== 'dm' && !channel?.name) ? openedTitle : labelName(label);
 
+  // 옛 응답의 1:1 + 에이전트는 기존 모습이다. 서버가 표시한 그룹은 만들기 스위치와 무관하다.
+  const groupRoom = channel && isGroupDm(channel) && channel.isGroup === true ? channel : null;
+  const calledName = groupRoom ? label?.group?.names ?? title : title;
+  const groupCount = groupRoom && label?.group && showGroupCount(groupRoom, label.group.count)
+    ? formatMessage('common.members.count', {count: label.group.count}) : undefined;
+  const groupFaces = groupRoom ? groupDmFaces(groupRoom, directory, member.id).map(face => face.id) : undefined;
   const peer = useMemo(
     () => (channel ? dmPeer(channel, directory, member.id) : null),
     [channel, directory, member.id],
@@ -603,7 +625,7 @@ export default function ConversationScreen({
     [channel, directory, member.id],
   );
   const together = label?.agents ?? [];
-  const headAgents = label && together.length ? {agents: together, spoken: labelSpoken(formatMessage, label, directory)} : undefined;
+  const headAgents = label && together.length ? {agents: together, spoken: labelSpoken(formatMessage, label, directory, groupRoom ? label.group?.names : undefined)} : undefined;
   // 스레드 머리의 장소. 거기에는 에이전트 단추가 없어서 채널의 수도 장소의 낭독이 말한다.
   const threadPlace =
     channel?.kind !== 'dm' ? `#${title}` : label === null || counterpart === null ? title : formatMessage('chat.thread.inDm', {name: title});
@@ -629,16 +651,18 @@ export default function ConversationScreen({
   // DM 머리의 상대 상태 점 (#4016). 홈 DM 줄과 같은 core 판정(`dmPeerStatusDot`)이고 같은 쿼리 키
   // (`useAgentLiveness`)라 요청을 나눠 쓴다. 사람은 스스로 정한 상태가 먼저이고 그 밖에는 명부의 접속 여부(#4692), 모르면 점이 없다.
   const peerAgentId = peer?.kind === 'agent' ? peer.id : null;
-  const peerLiveness = useAgentLiveness(peerAgentId);
-  const peerStatus = dmPeerStatusDot({
+  const dmSight = useMemo(() => peerAgentId === null ? undefined : createDmSight(), [peerAgentId]);
+  const [workOpen, setWorkOpen] = useState(false);
+  const peerState = useAssistantStatus(peerAgentId, channelId);
+  const peerStatus = peerAgentId ? peerState : dmPeerStatusDot({
     formatMessage,
     member: counterpart,
-    liveness: peerAgentId === null ? undefined : peerLiveness.liveness,
+    liveness: undefined,
     mayAct: mayActOnLiveness(memberFor(directory, member.id)?.role),
-    nowMs: peerAgentId === null ? Date.now() : peerLiveness.nowMs,
+    nowMs: Date.now(),
   });
 
-  const recipientKind = label === null ? 'place' : labelRecipientKind(label);
+  const recipientKind = label === null ? 'place' : label.group && !channel?.name ? 'person' : labelRecipientKind(label);
 
   const dmAgent = useMemo(
     () => (channel ? dmAutoReplyAgent(channel, directory, member.id) : null),
@@ -682,6 +706,7 @@ export default function ConversationScreen({
   // 중」이다. 사람을 기다리는 카드가 이 채널에 있으면 그 에이전트의 턴은 승인 대기이고, 자리표시(`turnPlaceholderKey`)와
   // 레일(`isRespondingLine`)이 둘 다 이 목록을 읽어서 「작업 중…」·「답하는 중」을 세우지 않는다(#5066, 검증 줄 H2).
   const {
+    approvals: pendingApprovals,
     gates: approvalGates,
     waits: approvalWaitList,
     callRunIds: approvalCallRunIds,
@@ -714,39 +739,25 @@ export default function ConversationScreen({
         channelId,
         allWaits,
         evalNowMs,
+        {keepNewerRuns: peerAgentId !== null},
       ).filter(turn => turn.state !== 'awaiting_approval' || turn.runId === undefined || !hiddenCallRunIds.has(turn.runId.toLowerCase())),
-    [signals, channelId, allWaits, evalNowMs, hiddenCallRunIds],
+    [signals, channelId, allWaits, evalNowMs, hiddenCallRunIds, peerAgentId],
   );
   const fireClock = useCallback(() => setClockTick(tick => tick + 1), []);
   useFireAt(nextRailDeadlineMs(turns, evalNowMs, undefined, allWaits), fireClock,);
 
-  // ---- 답이 나타날 자리 (#999) ---------------------------------------------
-  //
-  // owner는 요청을 보낸 뒤 「작업 중」 UI 를 **한 번도 인지하지 못했다**. 배선이
-  // 없어서가 아니라(#994 가 이미 놓았다) 그것이 시선 밖에 있어서다: 짧은 턴은 수
-  // 초 만에 끝나고, 그 몇 초 동안 활동 줄은 컴포저 위 한 줄, 배지는 다른 탭에 있다.
-  // 멘션을 막 친 사람의 눈은 대화의 맨 아래, 자기가 쓴 줄 다음 칸에 가 있다.
-  //
-  // 그래서 그 칸에 말한다. 도착하면 그 자리가 답으로 바뀌므로, **자리표시가
-  // 사라지는 것 자체가 답이 왔다는 신호**가 된다 — 짧은 턴에서 특히 그렇다.
-  //
-  // 낙관하지 않는다: 멘션을 보냈다는 사실만으로는 아무 칸도 서지 않는다. 턴은
-  // 관측으로만 증명되고(ADR-0126), 여기서 소비하는 것은 레일이 실제로 본 신호다.
-  // 레일이 끊겨 있으면 자리표시도 서지 않는다 — 그때 화면에 남아 있어야 할 것은
-  // 「곧 답이 온다」가 아니라 활동 줄이 이미 말하고 있는 「갱신이 멈췄습니다」다.
-  //
-  // 키로 memo 하는 이유는 `Timeline` 의 `working` prop 주석에 있다: 스트리밍
-  // 청크마다 새 배열을 만들면 goal RN-P2a(#997)의 수리가 그대로 풀린다.
-  // 코메토의 줄은 끝난 뒤에도 마지막 모습(신남 한 번)까지 선다(#8097).
-  const workingKey = useComettoFinale(channelId, railLive ? turnPlaceholderKey(turns) : '', turns, directory);
+  // 짧은 답의 점 셋(#8565)은 목록에, 맡긴 일(#8092)은 입력창 위에 한 번만 선다.
+  const docked = railLive && turns.some(turn => turn.server !== undefined && turn.state !== 'awaiting_approval');
+  const workingKey = useComettoFinale(channelId, railLive && !dmSight && !docked ? turnPlaceholderKey(turns) : '', turns, directory);
+  const writing = railLive && peerAgentId && !docked ? turns.find(turn => uuidEq(turn.memberId, peerAgentId)
+    && turn.state === 'working' && turn.server?.leaseState !== 'stale') : undefined;
+  const writerId = writing?.memberId;
+  const writerRun = writing?.runId;
   const working = useMemo(
-    () => parseTurnPlaceholderKey(workingKey),
-    [workingKey],
+    () => writerId ? [{memberId: writerId, runId: writerRun}] : parseTurnPlaceholderKey(workingKey),
+    [workingKey, writerId, writerRun],
   );
-  // 일하는 동안에는 그 줄만 말한다(#8126, `workBelow.ts`). 누르면 레일이 쥔 시트가 열린다: 줄은 일이 끝나면 걷히므로 시트를 들지 않는다.
   const workBelow = useWorkBelow(channelId, dmAgent?.id ?? null, turns, railLive, timeline.state.messages.at(-1)?.seq ?? null);
-  // 글 아래 「앞에 N건」이 보이는 동안에는 레일이 같은 말을 하지 않는다. 보임이 바뀔 때만 이 화면이 다시 그려진다.
-  const {sight: waitingSight, seen: waitingSeen} = useWaitingSight();
   const openWork = useRef<OpenWork | null>(null);
   const onOpenWork = useCallback((memberId: string) => openWork.current?.(memberId), []);
   const workOpensAgents = dmAgent === null && !answersInTalk;
@@ -822,6 +833,15 @@ export default function ConversationScreen({
     loadedHeadSeq,
     unreadFor(readStates.byChannel, channelId)?.latestSeq ?? 0,
   );
+  // 안 읽은 동안 요약 (#3166, plan.md §5 V1). 경계는 구분선과 같은 얼린 스냅샷이다. 새 글 알약이 함께 든다(`SummaryPill`, #8097).
+  const missedDigest = useMissedDigest({
+    workspaceId,
+    channelId,
+    sinceSeq: boundary?.lastReadSeq ?? 0,
+    unreadCount: boundary?.unreadCount ?? 0,
+    headSeq: memoryHeadSeq,
+    eligible: boundary !== null && memoryEligible,
+  });
 
   // ---- 방문, 그리고 그 방문의 명시 열람 (ADR-0178 D6, #1964) -----------------
   //
@@ -1201,18 +1221,40 @@ export default function ConversationScreen({
     isPending: isInfoActionPending,
   } = infoActions;
   const [infoOpen, setInfoOpen] = useState(false);
+  const [nameMenu, setNameMenu] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const canStartGroup = groupDmEnabled && !!onOpenConversation && channel?.archivedAtMs === undefined;
+  useEffect(() => {
+    if (!canStartGroup) {
+      setPicking(false);
+      setNameMenu(false);
+    }
+  }, [canStartGroup]);
+  const addPeople = () => {
+    setNameMenu(false);
+    setPicking(true);
+  };
   const openInfo = useCallback(() => {
     // 머리 알약은 모달이 아니라서(⋮ 시트와 달리 iOS 가 자판을 접어 주지 않는다) 자판이 올라온 채 누르면 페이지 위로 자판이 남는다 — 먼저 접는다.
     Keyboard.dismiss();
-    if (channel?.kind === 'dm') haptics.event('profileOpened');
+    setNameMenu(false);
+    if (channel?.kind === 'dm' && !groupDmEnabled && !groupRoom) haptics.event('profileOpened');
     setInfoOpen(true);
-  }, [channel?.kind]);
+  }, [channel?.kind, groupDmEnabled, groupRoom]);
+  const openName = canStartGroup && peer ? () => {
+    Keyboard.dismiss();
+    setNameMenu(true);
+  } : openInfo;
   // 페이지를 걷으면 훅의 상태(복사 영수증·실패 문장·나가기 확인)도 비운다 — 다시 열었을 때 지난 영수증이 남아 있지 않게.
   const closeInfo = useCallback(() => {
     setInfoOpen(false);
     closeInfoActions();
   }, [closeInfoActions]);
-  useEffect(() => closeInfo(), [channelId, closeInfo]);
+  useEffect(() => {
+    setPicking(false);
+    setNameMenu(false);
+    closeInfo();
+  }, [channelId, closeInfo]);
   // 앞 방에서 누른 사람의 카드 · 프로필도 이 방 위에 남지 않는다.
   useEffect(() => closeMemberProfile(), [channelId, closeMemberProfile]);
 
@@ -1418,7 +1460,7 @@ export default function ConversationScreen({
     // 답글을 건 사람의 다음 동작도 100% 글쓰기다 — 인용과 같다.
     focusComposer();
   }, [focusComposer]);
-  const {replyTarget, startReply, cancelReply, sendReply: sendReplyDraft,} =
+  const {replyTarget, startReply, cancelReply, restoreReply, sendReply: sendReplyDraft,} =
     useReplyDraft({
       channelId,
       messages,
@@ -2158,7 +2200,7 @@ export default function ConversationScreen({
   // Bumped the moment a send is issued — before the round trip, because the
   // optimistic echo is already on screen and that is when it has to be visible.
   const [selfSendToken, setSelfSendToken] = useState(0);
-  const {send} = timeline;
+  const {send, sendReply: sendPreparedReply} = timeline;
   const tryPersonalCall = personalCall.tryCall;
   // 거울. `onSend` 가 `quote` 를 **의존성으로** 들면 인용을 걸고 무를 때마다 이
   // 핸들러의 동일성이 바뀌고, 그것은 `Timeline` 의 `renderItem` 을 타고 내려가
@@ -2173,6 +2215,18 @@ export default function ConversationScreen({
       // 답글 머리말이 걸려 있으면 그 스레드(`rootId`)에 달고 **이 화면에 머문다**(#4869). 전화 호출 길과 인용은 스레드 쓰기에
       // 실리지 않으므로 이 길이 먼저고, 호출 길을 지나지 않는다(`@별칭`도 스레드의 평범한 답글이다). **다시 보내기는 이 길을
       // 지나지 않는다**: 실패한 채널 글을 다시 보내는 손가락이 지금 걸려 있는 답글 대상을 가로채 남의 스레드로 보내면 안 된다.
+      if (options?.preparedRows) {
+        const first = options.preparedRows[0];
+        if (first.rootId) {
+          cancelReply();
+          void sendPreparedReply(first.rootId, body, options.attachments, options);
+        } else {
+          setQuote(null);
+          if (!first.replyToId && !options.attachments?.length && !options.expression) tryPersonalCall(body, options);
+          void send(body, first.replyToId, options.attachments, undefined, options);
+        }
+        return;
+      }
       if (!resend && sendReplyDraft(body, options)) return;
       // 인용은 **보낸 순간** 떨어진다. 남겨 두면 다음 줄까지 같은 원본을 가리키게
       // 되는데, 그것을 원한 사람은 거의 없고 알아채는 사람은 더 적다. 컴포저가
@@ -2201,10 +2255,10 @@ export default function ConversationScreen({
         replyToId,
         options?.attachments,
         undefined,
-        expression === undefined ? flags : {...flags, expression},
+        options?.editorDraft ? options : expression === undefined ? flags : {...flags, expression},
       );
     },
-    [send, tryPersonalCall, sendReplyDraft],
+    [send, tryPersonalCall, sendReplyDraft, cancelReply, sendPreparedReply],
   );
 
   // 앞 방에 걸려 있던 답글 머리말을 지나지 않게 다시 보내기와 같은 길로 보낸다.
@@ -2740,7 +2794,7 @@ export default function ConversationScreen({
     }));
   }, [awaitingJump, awaitingArrived]);
 
-  // 고지는 스크롤 안에 둔다. 고지가 null 이거나 닫히면 별도 머리 여백이 남지 않는다. 안 읽은 동안 요약은 스크롤 안이 아니라 머리 밑에 뜬다(아래 `digestBand`, #5436).
+  // 고지는 스크롤 안에 둔다. 고지가 null 이거나 닫히면 별도 머리 여백이 남지 않는다. 안 읽은 동안 요약은 스크롤 안이 아니라 새 글 알약에 함께 선다(#8097).
   const topNotice = useMemo(() => (
     <>
       {/* 점프가 빈손으로 돌아온 고지(「더 위쪽에 있습니다」 등)는 **여기 서지 않는다** (#5384). 이 자리는 목록의 맨 위라 스크롤 안에 있고, 점프를 건 사람은
@@ -2762,23 +2816,10 @@ export default function ConversationScreen({
     </>
   ), [notificationNotice, dismissNotificationNotice, styles.notice],);
 
-  // 안 읽은 동안 요약 (#3166, plan.md §5 V1) — 머리 밑에 **떠서** 서는 한 줄이다(#5436 · #8126). 경계는 구분선과 같은 얼린 스냅샷이고, 닫을 수 있다.
-  // 보여 줄 요약이 있을 때만 서므로(`missedCard`) 들어온 뒤 언제든 나타날 수 있다. 그래서 그 높이는 머리 높이(`headerInset`)와 목록의 첫 여백에 들지 않고,
-  // 떠 있는 날짜 · 「안읽음으로」 알약만 그 밑으로 비킨다(`topPillInset`) — 연결 띠(`bannerInset`)와 같은 길이라 읽던 글은 움직이지 않는다.
-  // 목록 머리(스크롤 안)에는 두지 않는다: 진입은 바닥에 앉아서(#1025) 요약이 떠 있는 머리 뒤에 가린다. 전문 · 근거는 「더 보기」 시트가 연다.
-  const digestBand = useMemo(
-    () => boundary !== null && memoryEligible ? (
-      <MissedDigestCard
-        compact
-        workspaceId={workspaceId}
-        channelId={channelId}
-        sinceSeq={boundary.lastReadSeq}
-        unreadCount={boundary.unreadCount}
-        headSeq={memoryHeadSeq}
-        onOpenEvidence={openMemoryEvidence}
-      />
-    ) : null,
-    [boundary, memoryEligible, workspaceId, channelId, memoryHeadSeq, openMemoryEvidence,],
+  // 찾는 동안에는 결과를 가리지 않게 요약을 내린다. 닫은 기억은 `missedDigest` 가 지킨다.
+  const summary = useMemo(
+    () => (missedDigest === null || convSearch.active ? undefined : {...missedDigest, onOpenEvidence: openMemoryEvidence}),
+    [missedDigest, convSearch.active, openMemoryEvidence],
   );
 
   const requestRuns = useChannelRuns(channelId);
@@ -2818,60 +2859,47 @@ export default function ConversationScreen({
               turn.runId === undefined ||
               !undecidableRuns.has(turn.runId.toLowerCase()),
           );
-    if (dmAgent === null) return visibleTurns;
-    const messageIds = new Set(timeline.state.messages.map(message => message.id.toLowerCase()),);
-    const shown = new Set<string>();
-    const runIds = new Set<string>();
-    for (const run of requestRuns) {
-      // 우리 워커의 줄에서 기다리는 일은 글 아래 줄이 서도 레일에 남긴다(ADR-0245 CQ7): 글 아래 줄은 앞의 수가 있을 때만 선다. 둘이 함께 보이면 글만 비운다(`railHushed`).
-      if (run.ours !== undefined) continue;
-      const trigger = run.triggerMessageId?.toLowerCase();
-      if (trigger === undefined || !messageIds.has(trigger) || shown.has(trigger)) continue;
-      shown.add(trigger);
-      runIds.add(run.id.toLowerCase());
-    }
-    // 맨 아래 줄이 말하는 턴은 남긴다(#8126): 레일의 글은 비지만(`hushed`) 시트와 낭독이 그 턴을 읽는다.
-    return visibleTurns.filter(turn => (railLive && turn.state === 'working') || turn.runId === undefined || !runIds.has(turn.runId.toLowerCase()),);
-  }, [dmAgent, turns, requestRuns, approvalGates, timeline.state.messages, railLive]);
+    return peerAgentId === null ? visibleTurns : visibleTurns.filter(turn => uuidEq(turn.memberId, peerAgentId));
+  }, [peerAgentId, turns, requestRuns, approvalGates]);
   // 입력창 레일(#4620): 코어 `activityRail`이 한 줄을 정한다(낱말·합치기·유예). 칸은 에이전트가 있는 대화에서만 미리 잡는다.
+  const livenessFor = useAgentLivenessLookup(railTurns.map(turn => turn.memberId));
   const workRail = useMemo(
     () =>
       activityRail(
         railTurns,
         memberId => memberNameParts(directory, memberId, unknownAgentName(formatMessage)),
         evalNowMs,
-        {formatMessage},
+        {formatMessage, livenessFor},
       ),
-    [railTurns, directory, evalNowMs, formatMessage],
+    [railTurns, directory, evalNowMs, formatMessage, livenessFor],
   );
-  const railQuiet = railHushed(workRail, workBelow, waitingSeen) || (dmAgent === null && railLive && railRepeats(railTurns, working));
+  // 답이 종료 프레임보다 먼저 도착해도 입력창의 진행과 글 곁의 칩을 되살리지 않는다.
+  const dockedIds = docked ? railTurns.flatMap(turn => turn.runId?.toLowerCase() ?? []).join(',') : '';
+  const dockedRuns = useMemo(() => dockedIds ? new Set(dockedIds.split(',')) : undefined, [dockedIds]);
+  const assistantRail = useMemo(() => {
+    if (!docked) return null;
+    const remaining = railTurns.filter(turn => !turn.runId || !replyTo(turn.runId, turn.memberId, messages));
+    return remaining.length === railTurns.length ? workRail : activityRail(remaining,
+      id => memberNameParts(directory, id, unknownAgentName(formatMessage)), evalNowMs, {formatMessage, livenessFor});
+  }, [docked, railTurns, messages, workRail, directory, formatMessage, evalNowMs, livenessFor]);
+  const railQuiet = docked || dmSight !== undefined || (railLive && railRepeats(railTurns, working));
   const floor = palette.backdrop === 'canvas' && !convSearch.active ? conversationFloor(palette) : undefined;
-  const railFloor = workRail === null || railQuiet ? undefined : floor;
+  // 비서의 줄(docked)도 입력창 위에 글자로 선다: 지나가는 글을 똑같이 지운다(#8092).
+  const railStands = docked ? assistantRail !== null : workRail !== null && !railQuiet;
+  const railFloor = railStands ? floor : undefined;
   // 대화 틀(목록·컴포저) 위에 불투명한 면이 덮고 있는가 — 스레드 판(#5544). 대화 안 검색(#6028)은 대화를 덮지 않는다.
   const layoutCovered = thread !== null;
+  const talkCovered = shellCovered || layoutCovered || avatarViewer !== null || infoOpen || picking || nameMenu || mediaOpen || pinsOpen || adeOpen || person !== null || workOpen ||
+    liveActivityLedger !== null || rowActions.active !== null || agentsPanel !== null || adding !== null;
   const {fontScale} = useWindowDimensions();
   const tailGap = conversationTailHeight(fontScale);
-  // 「작성 중」 띠(#6149): 입력 도크에서 빼 목록 칸 아래 끝에 겹쳐 띄운다.
-  // `useMemo` 로 참조를 고정해 `Timeline` 의 memo 가 풀리지 않게 한다(RN-P2a).
-  const typingOverlay = useMemo(
-    () => (
-      <>
-        {railFloor === undefined ? null : <RailFade floor={railFloor} reach={tailGap} />}
-        <TypingLiveBar
-          channelId={channelId}
-          myMemberId={member.id}
-          directory={directory}
-          hidden={convSearch.active}
-        />
-      </>
-    ),
-    [channelId, member.id, directory, convSearch.active, railFloor, tailGap],
-  );
+  const railOverlay = useMemo(() => railFloor === undefined ? null : <RailFade floor={railFloor} reach={tailGap} />, [railFloor, tailGap]);
 
   return (
+    <TypingLiveBar channelId={channelId} myMemberId={member.id} directory={directory} hidden={convSearch.active}>
     <ChannelAudienceContext.Provider value={channelAudience}>
     <MakeLandingContext.Provider value={landOnMadeDm}>
-    <DecisionStageScope key={`${workspaceId}:${channelId}`} messages={messages} runs={requestRuns} directory={directory} viewerMemberId={member.id}
+    <DecisionStageScope talkCovered={dmSight ? talkCovered : undefined} key={`${workspaceId}:${channelId}`} messages={messages} runs={requestRuns} directory={directory} viewerMemberId={member.id}
       gates={approvalGates} receipts={approvalReceipts} nowMs={nowMs} offline={!gates.canDecide} onSettled={onApprovalSettled}>
     <Screen style={styles.screen}>
       {/* 사용자 배경(ADR-0189 증보 2) — 꺼져 있으면 아무것도 그리지 않는다. */}
@@ -2890,8 +2918,22 @@ export default function ConversationScreen({
       <View collapsable={false} style={styles.column} testID="conversation-column">
       <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="conversation-header-overlay">
       <ConversationHeader
-        title={title}
-        memberCount={channelMemberCountLabel(formatMessage,channel)}
+        title={calledName}
+        groupFaceIds={groupFaces}
+        agentDm={dmSight && peer ? (
+          <AgentDmHeader key={channelId} peer={peer} title={title} channelId={channelId} directory={directory}
+            sight={dmSight} peerStatus={peerState ?? undefined} turn={railTurns[0]} lead={workRail?.lead} messages={messages} runs={requestRuns}
+            approvals={pendingApprovals} asking={asking} nowMs={nowMs} live={railLive} keyboardHeight={keyboardHeight}
+            covered={talkCovered}
+            onInfo={openName} onRecord={setLiveActivityLedger}
+            onJump={(id, answer) => requestJump(answer ? 'quote' : 'approval', id, messages.find(m => uuidEq(m.id, id))?.seq ?? null)}
+            onOutcome={(runId, outcome) => {
+              setStopOutcome({runId, memberId: peer.id, outcome});
+              nudgeRunProgress(channelId);
+            }}
+          />
+        ) : undefined}
+        memberCount={groupRoom ? groupCount : channelMemberCountLabel(formatMessage,channel)}
         kind={channel?.kind}
         peerId={channel === null ? null : dmFace(channel, directory, member.id)?.id ?? null}
         peerStatusTone={peerStatus?.tone ?? null}
@@ -2907,7 +2949,7 @@ export default function ConversationScreen({
         onBack={backFromHeader}
         onOpenMenu={openMenu}
         // 정보 페이지는 종류를 알 때만 연다 — 채널 목록이 오기 전에는 무엇의 정보인지 모른다(알약은 단추가 아니라 이름만 선다).
-        onOpenInfo={channel !== null ? openInfo : undefined}
+        onOpenInfo={channel !== null ? openName : undefined}
         // 돋보기는 종류를 알 때만 선다 — 안내문이 「이 채널에서」인지 「이 대화에서」인지 모른다(⋮ 시트의 정보 행과 같은 규칙).
         onOpenSearch={channel !== null ? convSearch.open : undefined}
         searchRow={
@@ -2962,6 +3004,8 @@ export default function ConversationScreen({
           <>
             <SpreadPane side="timeline" spread={searchSpread} testID="conversation-timeline-pane">
             <Timeline
+              projectNews={newsRoom(channel) && timelineHoldsThisChannel ? timeline.projectNews : undefined}
+              onOpenWorkItem={onOpenWorkItem}
               approvalGates={approvalGates}
               approvalReceipts={approvalReceipts}
               approvalOffline={!gates.canDecide}
@@ -2988,6 +3032,7 @@ export default function ConversationScreen({
               echoPins={timeline.echoPins}
               serverOffsetMs={timeline.serverOffsetMs}
               working={working}
+              dockedRuns={dockedRuns}
               workBelow={workBelow}
               onOpenWork={onOpenWork}
               workOpensAgents={workOpensAgents}
@@ -3032,11 +3077,12 @@ export default function ConversationScreen({
               // 목록 꼬리는 모든 대화 · 모든 글자 크기에서 12pt 다(#6149 · #8126). 컴포저 위 여백 8pt 와 합쳐 20pt 를 지킨다.
               tailGap={tailGap}
               headerContent={topNotice}
-              bottomOverlay={typingOverlay}
-              contentTopInset={headerInset + topBandClearance}
+              bottomOverlay={railOverlay}
+              contentTopInset={(dmSight && !convSearch.active ? dmListInset(insets.top, fontScale) : headerInset) + topBandClearance}
               bottomInset={insets.bottom}
-              waitingSight={dmAgent === null ? undefined : waitingSight}
-              topPillInset={floatTop + (convSearch.active ? 0 : digestInset)}
+              dmSight={dmSight}
+              topPillInset={floatTop}
+              summary={summary}
               // 위 「안읽음으로」·아래 「최신으로」 (#1892). 위 필의 N 은 위의
               // 동결 스냅샷(`unreadCount`) 그대로다 — 구분선과 같은 수.
               jumpPills
@@ -3151,18 +3197,15 @@ export default function ConversationScreen({
                 foldForKey={composerKeyBlocked}
               />
             ) : null}
-            {/* Directly above the input, which is where the answer matters: this
-                is the line that tells you whether to wait or to type. It sits
-                over the composer rather than in the header for the same reason
-                the web bar does — the header is where the channel's identity
-                lives, and a turn is not an identity. */}
+            {/* 승인 대기와 연결 안내. */}
             <ConversationActivityRail
-              rail={workRail}
+              rail={docked ? null : workRail}
               turns={railTurns}
               runs={requestRuns}
               requesterIdByRunId={requesterIdByRunId}
               live={railLive}
               hushed={railQuiet}
+              onSheetChange={dmSight ? setWorkOpen : undefined}
               openRef={openWork}
               opensAgents={workOpensAgents}
               directory={directory}
@@ -3195,9 +3238,17 @@ export default function ConversationScreen({
               </Text>
             ) : null}
             <LongPressHint visible={hint.visible} onDismiss={hint.dismiss} newestAtMs={newestAtMs} />
+            <AssistantRail key={channelId} rail={assistantRail} directory={directory} direct={!!dmSight}
+              runs={requestRuns} requesterIdByRunId={requesterIdByRunId}
+              covered={talkCovered || convSearch.active || !railLive}
+              onOutcome={(runId, memberId, outcome) => {
+                setStopOutcome({runId, memberId, outcome});
+                nudgeRunProgress(channelId);
+              }}
+            />
             <Composer
               channel={channel}
-              channelLabel={title}
+              channelLabel={calledName}
               // 조사를 정하는 사실 (#1384): DM 의 title 은 방 이름이 아니라 상대
               // 이름이라 「hermes에」가 아니라 「hermes에게」여야 한다. 상대가 명부에 없어
               // 「나간 멤버」여도 사람이다. 명부를 받는 중의 「불러오는 중」만 사람 이름이
@@ -3217,6 +3268,8 @@ export default function ConversationScreen({
               draftKey={channelDraftKey(channelId)}
               attachmentTarget={{workspaceId, channelId}}
               quote={quote}
+              onRestoreQuote={setQuote}
+              onRestoreReply={restoreReply}
               onCancelQuote={onCancelQuote}
               replyTarget={replyTarget}
               onCancelReply={cancelReply}
@@ -3260,14 +3313,6 @@ export default function ConversationScreen({
           onRetry={convSearch.retry}
         />
       ) : null}
-      {/* 찾는 동안에는 숨긴다(걷지 않는다 — 닫은 기억이 이 안에 있다): 결과가 머리 바로 밑에서 시작하고, 그사이 요약이 와도 밀리지 않는다. */}
-      <View
-        pointerEvents="box-none"
-        onLayout={onDigestLayout}
-        style={[styles.digestLayer, {top: floatTop}, convSearch.active && COMPOSER_HIDDEN]}
-        testID="conversation-digest-layer">
-        {digestBand}
-      </View>
       </View>
       </View>
 
@@ -3293,6 +3338,7 @@ export default function ConversationScreen({
 
       {thread ? (
         <ThreadPanel
+          dmAgent={dmAgent}
           channelKind={channel?.kind}
           dmGroup={dmGroup}
           root={thread}
@@ -3363,8 +3409,15 @@ export default function ConversationScreen({
       ) : null}
 
       {/* 정보 페이지. 고정 목록 뒤 — 층은 JSX 순서다. 사진 뷰어는 아래 맨 끝이라 페이지 **위에** 선다(닫으면 이 페이지로 돌아온다). */}
+      {nameMenu && canStartGroup && peer && (
+        <DirectNameMenu peer={peer} directory={directory} onProfile={openInfo} onAdd={addPeople} onClose={() => setNameMenu(false)} />
+      )}
       {infoOpen && channel !== null ? (
         <ConversationInfoPage
+          group={groupRoom ? {
+            channel: groupRoom, selfId: member.id, name: label?.group?.names ?? title,
+            onAdd: canStartGroup && rosterReady ? addPeople : undefined,
+          } : undefined}
           dmAgents={removableDmAgents(channel, directory)}
           onRemoveDmAgent={evictAgent}
           kind={channel.kind}
@@ -3440,7 +3493,7 @@ export default function ConversationScreen({
                 }
               : undefined
           }
-          covered={mediaOpen && mediaAvailable}
+          covered={picking || (mediaOpen && mediaAvailable)}
           media={
             mediaAvailable
               ? {workspaceId, channelId, onOpen: openMedia}
@@ -3448,6 +3501,14 @@ export default function ConversationScreen({
           }
         />
       ) : null}
+
+      {picking && canStartGroup && channel && onOpenConversation && (
+        <NewConversationPage from={channel} onClose={() => setPicking(false)}
+          onOpenConversation={(id, name) => {
+            closeInfo();
+            onOpenConversation(id, name);
+          }} />
+      )}
 
       {/* 「사진 · 동영상」 페이지(#7678). 정보 페이지 뒤 — 대화 정보에서 열면 그 위에 쌓이고 닫으면 정보 페이지로 돌아온다. */}
       {mediaOpen && mediaAvailable ? (
@@ -3570,6 +3631,7 @@ export default function ConversationScreen({
     </DecisionStageScope>
     </MakeLandingContext.Provider>
     </ChannelAudienceContext.Provider>
+    </TypingLiveBar>
   );
 }
 
@@ -3581,7 +3643,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   /** 대화 틀(목록 + 컴포저)을 낭독에서 뺄 수 있게 감싼 한 겹 — 레이아웃은 그대로다(#5364). */
   layoutFill: {flex: 1},
   headerOverlay: {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1,},
-  digestLayer: {position: 'absolute', left: 0, right: 0},
   /**
    * 시안 A `.a-conv{background:linear-gradient(180deg,var(--bgTop) 0,var(--surface) 210px)}`
    * (다크는 `var(--bgMid) 220px`). 머리 유리가 비치는 바닥이다. 210/844 ≈ 25%.
@@ -3589,11 +3650,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    */
   screen: {
     paddingTop: 0,
-    ...(color.backdrop === 'image'
-      ? {backgroundColor: color.bg}
-      : {
-          experimental_backgroundImage: `linear-gradient(180deg, ${color.canvasTop} 0%, ${conversationFloor(color)} 25%)`,
-        }),
+    ...conversationGround(color),
   },
   /**
    * 중단의 결과 한 줄. 활동 줄과 입력창 사이, 방금 누른 버튼 바로 아래다 —

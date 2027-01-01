@@ -1,3 +1,5 @@
+import {channelLabelParts, isGroupDm, type Directory} from '@momo/core/features/workspace/directory';
+import type {MessageService} from '@momo/core/i18n/types';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import {useSyncExternalStore} from 'react';
@@ -189,6 +191,7 @@ interface PresentationChannel {
   name?: string;
   /** 활성 멤버 수(보낸 사람과 받는 사람 포함). 모르면 없다. */
   memberCount?: number;
+  isGroup?: true;
 }
 
 /** 확장이 받는 한도(네이티브 `channelMaxEntries`)와 같다. */
@@ -197,11 +200,12 @@ const MAX_CHANNELS = 512;
 /**
  * 채널 목록 + 명부 → 확장이 받는 모양. 보관된 채널은 뺀다(목록에서 사라진 것이라 알림도 오지 않는다).
  * 멤버 수는 명부의 `channelIds` 에서 센다(활성 멤버만, 에이전트 포함) — 푸시 확장의 자격은 채널 목록도 멤버
- * 목록도 읽지 못하므로, 앱이 이미 가진 명부가 유일한 출처다. DM 은 둘이다.
+ * 목록도 읽지 못하므로, 앱이 이미 가진 명부가 유일한 출처다. 그룹 DM은 사람만 센다.
  */
 export function presentationChannels(
   channels: readonly Channel[],
   members: readonly RosterMember[],
+  viewer?: {selfId: string; directory: Directory; formatMessage: MessageService['formatMessage']},
 ): PresentationChannel[] {
   const counts = new Map<string, number>();
   for (const member of members) {
@@ -216,6 +220,12 @@ export function presentationChannels(
     if (channel.archivedAtMs !== undefined) continue;
     if (out.length >= MAX_CHANNELS) break;
     const id = channel.id.toLowerCase();
+    if (channel.isGroup === true && isGroupDm(channel) && viewer) {
+      const {group} = channelLabelParts(viewer.formatMessage, channel, viewer.directory, viewer.selfId);
+      const name = group?.names ?? channel.name?.trim();
+      out.push({id, kind: 'dm', isGroup: true, ...(name ? {name} : {}), ...(group ? {memberCount: group.count} : {})});
+      continue;
+    }
     const memberCount = channel.kind === 'dm' ? (channel.memberIds?.length ?? counts.get(id) ?? 2) : counts.get(id);
     out.push({
       id,

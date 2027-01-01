@@ -510,6 +510,8 @@ services:
       # default 30) is the cap. A positive number is a ceiling no workspace value gets past; `0` turns the delegation off.
       # The template ships it EMPTY. Same value on api and agent-worker.
       TEAM_AI_HERMES_DAILY_CAP: ${TEAM_AI_HERMES_DAILY_CAP:-}
+      # Group conversations of up to ten people and agents (#5394). API only, off by default; only lowercase `true` opens it.
+      MOMO_GROUP_DM_ENABLED: ${MOMO_GROUP_DM_ENABLED:-}
       # Explicit name calls in channels and larger DMs (#8097). API only, off by default.
       AGENT_NAME_CALLS_ENABLED: ${AGENT_NAME_CALLS_ENABLED:-}
       # #8097 (ADR-0217 증보 3): in a DM two people share with the team AI, and where one of them turned it on, a model is asked

@@ -32,6 +32,7 @@ const SHORT_NAME = /\bCodex\b(?! CLI)|\bGrok\b(?! Build| Bot)/;
 // 표 밖(ADR-0228 A4 :408) — 파일마다 정확한 글자만 풀어 준다. 파일 통째 허용은 정본 하나뿐이다.
 const LITERAL_ALLOWLIST: Record<string, readonly string[]> = {
   "clients/web/src/features/welcome/firstAgent.ts": ["Claude Code", "Codex"], // 팀 에이전트 멤버 이름
+  "clients/web/src/features/welcome/connectToolName.ts": ["Codex"], // 온보딩 연결 장의 이름(시안 2026-12-30, #8091)
   "packages/momo-core/src/features/settings/cohostedModels.ts": ["OpenAI Codex", "Codex"], // 모델 제공자
   "packages/momo-core/src/features/settings/harnessProfiles.ts": ["Grok · 준비 중"], // otherScreensNoNewToolLogin 단정
   "packages/momo-core/src/features/hostedAgents/presets.ts": [

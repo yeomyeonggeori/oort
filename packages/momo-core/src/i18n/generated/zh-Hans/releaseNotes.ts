@@ -1671,6 +1671,198 @@ export const catalog: MessageCatalog = {
       "value": "点手机首页左上角的图标或工作区名称试试。"
     }
   ],
+  "releaseNotes.v0156.agentsLine1": [
+    {
+      "type": 0,
+      "value": "请 cometto 用话题回复，它会把这次的回答放到那条消息的话题里。"
+    }
+  ],
+  "releaseNotes.v0156.agentsLine2": [
+    {
+      "type": 0,
+      "value": "问 cometto 怎么从其他设备进入，它会告诉你这个工作区的网页地址。"
+    }
+  ],
+  "releaseNotes.v0156.agentsLine3": [
+    {
+      "type": 0,
+      "value": "团队 AI 密钥到期前 7 天起，会在服务器运营者的收件箱里提醒。"
+    }
+  ],
+  "releaseNotes.v0156.askCardChanged": [
+    {
+      "type": 0,
+      "value": "一张卡片说清楚谁想做什么。有多个提问时只展开第一个，无法撤销的事要通过“打开后决定”再看一遍。"
+    }
+  ],
+  "releaseNotes.v0156.askCardTitle": [
+    {
+      "type": 0,
+      "value": "智能体的提问当场就能回答"
+    }
+  ],
+  "releaseNotes.v0156.askCardTryIt": [
+    {
+      "type": 0,
+      "value": "在收件箱的“待处理”里打开等待中的提问试试。"
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveChanged": [
+    {
+      "type": 0,
+      "value": "呼叫 Muse、Dots、Grok Bot、Pickle 或 Hermes 后，它会在输入框正上方动起来。点一下就能当场查看它在做的事，状态在各处都用同样的说法。"
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTitle": [
+    {
+      "type": 0,
+      "value": "看得到助手正在做什么"
+    }
+  ],
+  "releaseNotes.v0156.assistantLiveTryIt": [
+    {
+      "type": 0,
+      "value": "呼叫对话里的助手，再点输入框正上方试试。"
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "日期只保留文字，有人输入时，下一个气泡的位置会出现三个点。"
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "已发送消息里的提及会同时显示头像和名称。"
+    }
+  ],
+  "releaseNotes.v0156.conversationsLine3": [
+    {
+      "type": 0,
+      "value": "和智能体一对一时，它在做的事在 Mac 上显示在对话旁，在手机上显示在名称下方。"
+    }
+  ],
+  "releaseNotes.v0156.groupTalkChanged": [
+    {
+      "type": 0,
+      "value": "选择成员和智能体，连同自己最多十位聚在一个对话里，还可以给对话起名。智能体在所有人同意后加入。"
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTitle": [
+    {
+      "type": 0,
+      "value": "多人一起对话"
+    }
+  ],
+  "releaseNotes.v0156.groupTalkTryIt": [
+    {
+      "type": 0,
+      "value": "手机从首页的 ＋，Mac 从私信旁的 ＋ 打开“新对话”，选两位以上试试。"
+    }
+  ],
+  "releaseNotes.v0156.lookLine1": [
+    {
+      "type": 0,
+      "value": "打开手机应用时，彗星会划过夜空，落到 cometto 的位置。"
+    }
+  ],
+  "releaseNotes.v0156.lookLine2": [
+    {
+      "type": 0,
+      "value": "头像去掉了边框。"
+    }
+  ],
+  "releaseNotes.v0156.lookLine3": [
+    {
+      "type": 0,
+      "value": "发送照片前会先删除拍摄位置，从“文件”选择的照片也一样。"
+    }
+  ],
+  "releaseNotes.v0156.lookTopic": [
+    {
+      "type": 0,
+      "value": "界面外观"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsChanged": [
+    {
+      "type": 0,
+      "value": "Mac 应用会找到这台 Mac 上的 Claude Code 和 Codex。继续后，会在旁边打开的终端里依次完成登录。"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTitle": [
+    {
+      "type": 0,
+      "value": "首次打开时，在旁边的终端里连好编程工具"
+    }
+  ],
+  "releaseNotes.v0156.setUpToolsTryIt": [
+    {
+      "type": 0,
+      "value": "已经在用的话，按 ⌘K 找“本机上的智能体”试试。"
+    }
+  ],
+  "releaseNotes.v0156.summary": [
+    {
+      "type": 0,
+      "value": "现在能看到助手正在做什么，也能让多人聚在同一个对话里。智能体的提问可以当场回答，完成的工作会在频道里显示结果。"
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryChanged": [
+    {
+      "type": 0,
+      "value": "管理员可以让所有智能体一次开启读取团队记忆，也可以逐个选择。还没决定的团队会在收件箱里收到一次询问。"
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTitle": [
+    {
+      "type": 0,
+      "value": "在一处开关团队记忆"
+    }
+  ],
+  "releaseNotes.v0156.teamMemoryTryIt": [
+    {
+      "type": 0,
+      "value": "如果你是管理员，在 Mac 上打开“AI”的“记忆”里的“团队记忆”，在手机上点收件箱卡片的“选择”试试。"
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryChanged": [
+    {
+      "type": 0,
+      "value": "点新消息数量旁的“摘要”，错过的内容会当场简短展开。点其中一行就能跳到那条消息。"
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTitle": [
+    {
+      "type": 0,
+      "value": "未读消息一眼看完"
+    }
+  ],
+  "releaseNotes.v0156.unreadSummaryTryIt": [
+    {
+      "type": 0,
+      "value": "在手机上打开积了很多未读的对话，点“摘要”试试。"
+    }
+  ],
+  "releaseNotes.v0156.workNewsChanged": [
+    {
+      "type": 0,
+      "value": "任务进入下一阶段或完成时，关联的频道会用卡片显示标题和结果。"
+    }
+  ],
+  "releaseNotes.v0156.workNewsTitle": [
+    {
+      "type": 0,
+      "value": "完成的工作会把结果发到频道"
+    }
+  ],
+  "releaseNotes.v0156.workNewsTryIt": [
+    {
+      "type": 0,
+      "value": "如果你是项目负责人，在 Mac 的“项目设置”里选一个“动态频道”试试。"
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

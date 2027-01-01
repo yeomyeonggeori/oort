@@ -47,9 +47,10 @@ export interface AiMemoryPaneProps {
   workspaceId: string;
   /** 로그인 멤버. 계정이 바뀌면 받아 둔 주제를 버리는 열쇠다. */
   memberId: string;
+  grantsPath?: string;
 }
 
-export function AiMemoryPane({ offline, workspaceId, memberId }: AiMemoryPaneProps) {
+export function AiMemoryPane({ offline, workspaceId, memberId, grantsPath }: AiMemoryPaneProps) {
   const formatMessage = useFormatMessage();
   const provided = isSurfaceProvided("teamMemory");
   const notice = useMemoryNotice(workspaceId, provided);
@@ -203,6 +204,11 @@ export function AiMemoryPane({ offline, workspaceId, memberId }: AiMemoryPanePro
             <Button asChild size="default" data-testid="ai-memory-open-browser">
               <Link to="/memory">{formatMessage("aiHub.memory.actionViewMemory")}</Link>
             </Button>
+            {grantsPath && (
+              <Button asChild variant="secondary">
+                <Link to={grantsPath}>{formatMessage("memoryGrantsAdmin.page.title")}</Link>
+              </Button>
+            )}
             <Button
               asChild
               variant="secondary"

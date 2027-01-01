@@ -3113,6 +3113,24 @@ export const catalog: MessageCatalog = {
       "value": "Used by"
     }
   ],
+  "aiHub.teamKeys.creditLeft": [
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": " left · "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " limit"
+    }
+  ],
   "aiHub.teamKeys.disconnect": [
     {
       "type": 0,
@@ -3179,6 +3197,64 @@ export const catalog: MessageCatalog = {
       "value": "On"
     }
   ],
+  "aiHub.teamKeys.keyExpired": [
+    {
+      "type": 0,
+      "value": "Expired key"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresInDays": [
+    {
+      "type": 0,
+      "value": "Expires in "
+    },
+    {
+      "type": 6,
+      "value": "days",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " day"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " days"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresOn": [
+    {
+      "type": 0,
+      "value": "Expires "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresToday": [
+    {
+      "type": 0,
+      "value": "Expires today"
+    }
+  ],
   "aiHub.teamKeys.keyNone": [
     {
       "type": 0,
@@ -3195,6 +3271,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Internal · can't be created again"
+    }
+  ],
+  "aiHub.teamKeys.limitResetDaily": [
+    {
+      "type": 0,
+      "value": "Resets daily"
+    }
+  ],
+  "aiHub.teamKeys.limitResetMonthly": [
+    {
+      "type": 0,
+      "value": "Resets monthly"
+    }
+  ],
+  "aiHub.teamKeys.limitResetWeekly": [
+    {
+      "type": 0,
+      "value": "Resets weekly"
     }
   ],
   "aiHub.teamKeys.mockLine": [

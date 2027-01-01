@@ -45,6 +45,192 @@ export const catalog: MessageCatalog = {
       "value": "이용 정지됨"
     }
   ],
+  "memberList.groupDm.add": [
+    {
+      "type": 0,
+      "value": "사람 더하기"
+    }
+  ],
+  "memberList.groupDm.badName": [
+    {
+      "type": 0,
+      "value": "특수 제어 문자 없이 60자 안으로 적어 주세요."
+    }
+  ],
+  "memberList.groupDm.badRecipients": [
+    {
+      "type": 0,
+      "value": "대화를 만들 수 없어요. 받는 사람을 다시 골라 주세요."
+    }
+  ],
+  "memberList.groupDm.conflict": [
+    {
+      "type": 0,
+      "value": "대화가 달라졌어요. 새 대화를 열어 주세요."
+    }
+  ],
+  "memberList.groupDm.consent": [
+    {
+      "type": 0,
+      "value": "모두 승인하면 들어와요"
+    }
+  ],
+  "memberList.groupDm.failed": [
+    {
+      "type": 0,
+      "value": "처리하지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "memberList.groupDm.full": [
+    {
+      "type": 0,
+      "value": "10명까지예요"
+    }
+  ],
+  "memberList.groupDm.human": [
+    {
+      "type": 0,
+      "value": "사람을 한 명 이상 골라 주세요"
+    }
+  ],
+  "memberList.groupDm.invalid": [
+    {
+      "type": 0,
+      "value": "요청을 처리할 수 없어요. 내용을 확인해 주세요."
+    }
+  ],
+  "memberList.groupDm.leave": [
+    {
+      "type": 0,
+      "value": "나가면 지난 글도 더는 못 봐요."
+    }
+  ],
+  "memberList.groupDm.limit": [
+    {
+      "type": 0,
+      "value": "요청이 많아요. 잠시 뒤 다시 시도해 주세요."
+    }
+  ],
+  "memberList.groupDm.missing": [
+    {
+      "type": 0,
+      "value": "대화를 찾을 수 없어요. 목록을 다시 열어 주세요."
+    }
+  ],
+  "memberList.groupDm.name": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "memberList.groupDm.noMatch": [
+    {
+      "type": 0,
+      "value": "맞는 이름이 없어요"
+    }
+  ],
+  "memberList.groupDm.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요. 연결되면 다시 시도해 주세요."
+    }
+  ],
+  "memberList.groupDm.open": [
+    {
+      "type": 0,
+      "value": "대화 열기"
+    }
+  ],
+  "memberList.groupDm.others": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "memberList.groupDm.remove": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 빼기"
+    }
+  ],
+  "memberList.groupDm.roomName": [
+    {
+      "type": 0,
+      "value": "대화 이름"
+    }
+  ],
+  "memberList.groupDm.shortcut": [
+    {
+      "type": 0,
+      "value": "새 대화 (⌘⇧K)"
+    }
+  ],
+  "memberList.groupDm.start": [
+    {
+      "type": 0,
+      "value": "대화 시작"
+    }
+  ],
+  "memberList.groupDm.title": [
+    {
+      "type": 0,
+      "value": "새 대화"
+    }
+  ],
+  "memberList.groupDm.unavailable": [
+    {
+      "type": 0,
+      "value": "지금은 함께 대화할 수 없어요. 받는 사람을 확인해 주세요."
+    }
+  ],
+  "memberList.groupDm.waiting": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "은"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "는"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 모두 승인하면 들어와요"
+    }
+  ],
   "memberList.newDm.close": [
     {
       "type": 0,

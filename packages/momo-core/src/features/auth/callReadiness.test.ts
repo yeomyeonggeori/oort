@@ -6,6 +6,7 @@ import {
   CALL_READINESS_STEPS,
   callReadiness,
   callReadinessStepProgress,
+  codexHostLogin,
   signingDeviceState,
   type CallReadinessInput,
   type CallReadinessStep,
@@ -734,5 +735,40 @@ describe("the settings cards read the same samples the same way", () => {
     for (const [name, input, step] of table) {
       expect(callReadiness(input).first, name).toBe(step);
     }
+  });
+});
+
+describe("Codex 전용 자리 (D24 8)", () => {
+  const row = host({ capabilities: { codex_login: true }, lastSeenAtMs: 10 });
+  const local = macStatus({ adapters: [{ key: "codex", executable: "codex-acp", found: true }] });
+  const judge = (hosts: WorkHost[] | undefined, status = local) => callReadiness(ready({
+    harness: "codex", verifyThisMacOwnership: true, hosts,
+    localToolLogin: "logged_in",
+    localHost: { kind: "value", value: { status, ownership: { kind: "mine" }, allowedTools: ["codex"] } },
+  }));
+  it("다른 맥과 기본 자리의 성공은 무시하고 내 온라인 기기의 보고만 본다", () => {
+    const other = { ...row, id: OTHER };
+    expect(judge([other, row]).ready).toBe(true);
+    expect(judge([{ ...row, scope: "workspace" }]).ready).toBe(true);
+    expect(judge([other, { ...row, capabilities: { codex_login: false } }]).remaining).toEqual(["tool_login"]);
+    for (const hosts of [
+      undefined, [other], [{ ...row, ownerMemberId: OTHER }], [{ ...row, workspaceId: OTHER }],
+      [{ ...row, revokedAtMs: 5 }], [{ ...row, online: false }], [host()],
+    ]) {
+      const result = judge(hosts);
+      expect(result.ready).toBe(false);
+      expect(result.checks.find((check) => check.step === "tool_login")?.status).not.toBe("done");
+    }
+    expect(judge([row], { ...local, running: false }).unknown).toContain("tool_login");
+  });
+  it("로그인 뒤에는 lastSeenAtMs가 실제로 늘어난 참만 받는다", () => {
+    const attempt = { hostId: HOST, after: 10, awaitingConfirmation: false };
+    for (const lastSeenAtMs of [undefined, 9, 10]) {
+      expect(codexHostLogin({ ...row, lastSeenAtMs }, attempt)).toBe("unknown");
+    }
+    expect(codexHostLogin({ ...row, lastSeenAtMs: 11 }, attempt)).toBe("logged_in");
+    const missing = host({ capabilities: { codex_login: false }, lastSeenAtMs: 11 });
+    expect(codexHostLogin(missing, attempt)).toBe("login_required");
+    expect(codexHostLogin(missing, { ...attempt, awaitingConfirmation: true })).toBe("unknown");
   });
 });

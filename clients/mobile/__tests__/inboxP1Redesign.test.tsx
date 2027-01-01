@@ -682,7 +682,7 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
     const talk = await waitFor(() => screen.getByTestId(`mailbox-row-dm:${DM_BOT}`), SETTLE);
     expect(talk).toHaveTextContent(/네 번째 답/);
     expect(screen.queryByText('첫 번째 답')).toBeNull();
-    expect(screen.getAllByTestId(/^mailbox-row-/).map(row => row.props.testID).sort()).toEqual(
+    expect(screen.getAllByTestId(/^mailbox-row-/).map(row => row.props.testID).filter(id => !id.endsWith('-review')).sort()).toEqual(
       [`mailbox-row-approval:${AP_PENDING}`, `mailbox-row-dm:${DM_BOT}`, 'mailbox-row-inbox:h1', 'mailbox-row-inbox:h2', 'mailbox-row-inbox:t1'].sort(),
     );
     // 승인의 출처는 채널이 아니라 「DM」이다.
@@ -704,7 +704,7 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
       teamMemoryNotices: [
         {
           id: 'tm-1',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: 'rollout',
           createdAt: new Date(NOW - HOUR).toISOString(),
           readAt: null,
@@ -749,7 +749,7 @@ describe('AC2: 전체 묶음 순서 · 같은 대화 항목 분리 · 알림 2�
       {key: 'a', kind: 'dm', atMs: NOW - 10 * MIN},
       {key: 'b', kind: 'mention', atMs: NOW - 30 * HOUR},
       {key: 'c', kind: 'task', atMs: NOW - 5 * MIN},
-    ] as unknown as Parameters<typeof partitionMessagesByDay>[0];
+    ];
     const res = partitionMessagesByDay(entries, NOW);
     expect(res.today.map(e => e.key)).toEqual(['a']);
     expect(res.earlier.map(e => e.key)).toEqual(['b']);
@@ -803,7 +803,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
       teamMemoryNotices: [
         {
           id: 'tm-unread',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: 'rollout',
           createdAt: new Date(NOW - HOUR).toISOString(),
           readAt: null,
@@ -876,8 +876,8 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
     const part = partitionTodoItems({
       approvals: [],
       teamMemoryNotices: [
-        {id: 'n1', kind: 'rollout_required', summaryLine: '', createdAtMs: NOW, readAtMs: null},
-        {id: 'n1', kind: 'rollout_required', summaryLine: '', createdAtMs: NOW, readAtMs: null},
+        {id: 'n1', kind: 'teammate_call_enabled', summaryLine: '', createdAtMs: NOW, readAtMs: null},
+        {id: 'n1', kind: 'teammate_call_enabled', summaryLine: '', createdAtMs: NOW, readAtMs: null},
       ],
       signals: [dupSignal, dupSignal],
       splitReadTeamMemoryAsDone: true,
@@ -888,7 +888,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
 
     // 음성 대조(member): 서버가 알림을 실어 보내도 전체 · 안 읽음 · 처리할 일 모두 0개다.
     const notices = [
-      {id: 'tm-1', kind: 'rollout_required' as const, summaryLine: '', createdAtMs: NOW, readAtMs: null},
+      {id: 'tm-1', kind: 'teammate_call_enabled' as const, summaryLine: '', createdAtMs: NOW, readAtMs: null},
     ];
     expect(filterVisibleTeamMemoryNotices(notices, 'all', false)).toEqual([]);
     expect(filterVisibleTeamMemoryNotices(notices, 'unread', false)).toEqual([]);
@@ -900,7 +900,7 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
       teamMemoryNotices: [
         {
           id: 'tm-secret',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: '',
           createdAt: new Date(NOW - MIN).toISOString(),
           readAt: null,
@@ -1053,43 +1053,20 @@ describe('AC3 & AC4: 모두 보기 · 처리할 일/끝난 일 · 중복 0개 ·
 // AC 5: 전체 & 처리할 일 확인 1회 · 이모티콘 열기 1개 · 팀 기억 이동 · 에이전트 결과 분리
 // =============================================================================
 describe('AC5: 승인 확인 1회 · 이모티콘 열기 · 팀 기억 이동 · 에이전트 결과 분리', () => {
-  it('전체에서 승인·거부는 확인 1회 뒤 요청 1회, 취소 시 0회다', async () => {
-    const fixture = installFetch({
-      pendingApprovals: [wireApproval()],
-      inboxItems: [wireInboxItem('m1')],
-    });
-    mountInbox();
-
-    await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(), SETTLE);
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-    expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
+  it.each(['all', 'needs-action'] as const)('%s에서 모르면 열어서 결정하고 새 단추는 1초 뒤부터 받는다', async initialTab => {
+    const fixture = installFetch({pendingApprovals: [wireApproval()]});
+    mountInbox({initialTab});
+    const prefix = initialTab === 'all' ? 'mailbox' : 'feed';
+    const review = await screen.findByTestId(`${prefix}-row-approval:${AP_PENDING}-review`, {}, SETTLE);
+    expect(screen.queryByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeNull();
+    fireEvent.press(review);
+    const reject = screen.getByTestId(`inbox-approval-${AP_PENDING}-reject`);
+    fireEvent.press(reject);
     expect(fixture.decisions).toHaveLength(0);
-
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
-    expect(screen.queryByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeNull();
-    expect(fixture.decisions).toHaveLength(0);
-
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-reject`));
-    expect(fixture.decisions).toHaveLength(0);
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
+    jest.mocked(Date.now).mockReturnValue(NOW + 1000);
+    fireEvent.press(reject);
     await waitFor(() => expect(fixture.decisions).toHaveLength(1), SETTLE);
     expect(fixture.decisions[0]).toMatchObject({approvalId: AP_PENDING, approve: false});
-  });
-
-  it('처리할 일에서도 승인·거부는 확인 1회 뒤 요청 1회, 취소 시 0회다', async () => {
-    const fixture2 = installFetch({pendingApprovals: [wireApproval()]});
-    mountInbox({initialTab: 'needs-action'});
-
-    await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(), SETTLE);
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-    expect(fixture2.decisions).toHaveLength(0);
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
-    expect(fixture2.decisions).toHaveLength(0);
-
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
-    await waitFor(() => expect(fixture2.decisions).toHaveLength(1), SETTLE);
-    expect(fixture2.decisions[0]).toMatchObject({approvalId: AP_PENDING, approve: true});
   });
 
   it('이모티콘 세트는 전체·처리할 일 모두 열기 1개만 두고 팀 기억은 허용 목록으로, 에이전트 결과는 에이전트 칩에만 선다', async () => {
@@ -1099,7 +1076,7 @@ describe('AC5: 승인 확인 1회 · 이모티콘 열기 · 팀 기억 이동 ·
       teamMemoryNotices: [
         {
           id: 'tm-go',
-          kind: 'rollout_required',
+          kind: 'teammate_call_enabled',
           summaryLine: 'rollout',
           createdAt: new Date(NOW - MIN).toISOString(),
           readAt: null,
@@ -1290,18 +1267,18 @@ describe('AC7: 보존 동작과 네 상태 각 1회 재현', () => {
       ],
     });
     mountInbox();
+    fireEvent.press(await screen.findByTestId(`mailbox-row-approval:${AP_PENDING}-review`, {}, SETTLE));
     await waitFor(
       () => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-host-option-host-cloud`)).toBeTruthy(),
       SETTLE,
     );
     fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-host-option-host-cloud`));
     fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
+    jest.mocked(Date.now).mockReturnValue(NOW + 1000);
     fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
     await waitFor(() => expect(f2.decisions).toHaveLength(1), SETTLE);
     expect(f2.decisions[0].hostId).toBe('host-cloud');
-    // 행이 재조회로 빠지면 영수증이 목적지 없는 알림(inbox-decision-note)으로 올라온다.
-    await waitFor(() => expect(screen.getByTestId('inbox-decision-note')).toHaveTextContent(/승인을 기록했어요/), SETTLE);
-    fireEvent.press(screen.getByTestId('inbox-decision-note-dismiss'));
+    await waitFor(() => expect(screen.getByTestId(`decision-receipt-approval:${AP_PENDING}`)).toHaveTextContent(/승인을 기록했어요/), SETTLE);
     expect(screen.queryByTestId('inbox-decision-note')).toBeNull();
   });
 
@@ -1313,6 +1290,7 @@ describe('AC7: 보존 동작과 네 상태 각 1회 재현', () => {
     await act(async () => {
       m3.feedRef.current({kind: 'raw', status: 'connected'});
     });
+    fireEvent.press(await screen.findByTestId(`mailbox-row-approval:${AP_PENDING}-review`, {}, SETTLE));
     await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-actions`)).toBeTruthy(), SETTLE);
     expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-actions`)).toHaveTextContent(/기한이 지난 요청이에요/);
 
@@ -1457,12 +1435,9 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
 
     mountInbox({locale: 'en-US', signals: enSignals});
     await waitFor(() => expect(screen.getByTestId('mailbox-row-inbox:en-msg')).toBeTruthy(), SETTLE);
+    fireEvent.press(await screen.findByTestId(`mailbox-row-approval:${AP_PENDING}-review`, {}, SETTLE));
     await waitFor(() => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(), SETTLE);
     expect(screen.getByTestId('inbox-signal-claim-sig-en')).toBeTruthy();
-
-    // 승인 확인 단계까지 열어 확인 문구도 함께 검사한다.
-    fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-    expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
 
     const texts = screen.UNSAFE_getAllByType(require('react-native').Text);
     for (const node of texts) {
@@ -1501,10 +1476,8 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
       expect(baseSource.props.numberOfLines).toBe(1);
       expect(StyleSheet.flatten(baseSource.props.style).flex).toBe(1);
       expect(StyleSheet.flatten(baseSource.props.style).minWidth).toBe(FEED_ROW.sourceMinWidth);
-      expect(
-        StyleSheet.flatten(within(baseApprovalRow).getByTestId('feed-row-time').props.style)
-          .marginLeft,
-      ).toBe('auto');
+      expect(within(baseApprovalRow).getByTestId('ask-time')).toBeTruthy();
+      expect(within(baseApprovalRow).queryByTestId('feed-row-time')).toBeNull();
       expect(
         StyleSheet.flatten(within(baseApprovalRow).getByTestId('feed-row-actions').props.style)
           .paddingLeft,
@@ -1578,7 +1551,7 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
         teamMemoryNotices: [
           {
             id: 'tm-ax5',
-            kind: 'rollout_required',
+            kind: 'teammate_call_enabled',
             summaryLine: 'rollout',
             createdAt: new Date(NOW - HOUR).toISOString(),
             readAt: null,
@@ -1656,10 +1629,11 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
       expect(approvalActionsBoxStyle.flexWrap).toBe('wrap');
       expect(approvalActionsBoxStyle.paddingLeft).toBe(0);
 
+      fireEvent.press(screen.getByTestId(`mailbox-row-approval:${AP_PENDING}-review`));
       const decisionBar = screen.getByTestId(`inbox-approval-${AP_PENDING}-actions`);
       expectNoClipContainer(decisionBar);
       const decisionBarStyle = StyleSheet.flatten(decisionBar.props.style) ?? {};
-      expect(decisionBarStyle.width).toBe('100%');
+      expect(decisionBarStyle.maxWidth).toBe('100%');
       expect(decisionBarStyle.flexShrink).toBe(1);
       expect(decisionBarStyle.minWidth).toBe(0);
 
@@ -1678,30 +1652,8 @@ describe('AC8: 7개 언어 사전 · 영어 한글 0개 · AX5 좁은 폭 · 캡
         expect(btnStyle.flexShrink).toBe(1);
       }
 
-      // 승인 누름 → 확인 상자 열림(문장 줄바꿈 제한 없음 · 단추 감싸기 · 취소 0회 → 확정 1회)
+      jest.mocked(Date.now).mockReturnValue(NOW + 1000);
       fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-      const confirmBox = screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`);
-      expectNoClipContainer(confirmBox);
-      expect(
-        screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-prompt`).props.numberOfLines,
-      ).toBeUndefined();
-      const confirmButtons = screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-buttons`);
-      expectNoClipContainer(confirmButtons);
-      expect(StyleSheet.flatten(confirmButtons.props.style).flexWrap).toBe('wrap');
-
-      expectReachableButton(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`), {
-        expectButtonScaleCap: true,
-      });
-      expectReachableButton(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`), {
-        expectButtonScaleCap: true,
-      });
-
-      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
-      expect(screen.queryByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeNull();
-      expect(fixture.decisions).toHaveLength(0);
-
-      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-      fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
       await waitFor(() => expect(fixture.decisions).toHaveLength(1), SETTLE);
       expect(fixture.decisions[0]).toMatchObject({approvalId: AP_PENDING, approve: true});
 
@@ -1930,7 +1882,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
   it('High ② · Medium ②: 팀 기억 알림은 안 읽음·읽음·영어 모두 종류만 남기고 실제 에이전트 이름일 때만 에이전트 표식을 더한다', async () => {
     const rolloutNotice = {
       id: 'tm-rollout',
-      kind: 'rollout_required' as const,
+      kind: 'teammate_call_enabled' as const,
       summaryLine: 'rollout',
       createdAt: new Date(NOW - HOUR).toISOString(),
       readAt: null,
@@ -1962,7 +1914,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
     const rolloutView = teamMemoryNoticeRowView({
       notice: {
         id: 'tm-u2',
-        kind: 'rollout_required',
+        kind: 'teammate_call_enabled',
         summaryLine: '',
         createdAtMs: NOW - HOUR,
         readAtMs: null,
@@ -2056,7 +2008,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
   it('High ② · Medium ② (영어): 팀 기억 알림은 Team memory access만 쓰고 Action needed 반복이 없으며 실제 에이전트에만 Agent 표식을 붙인다', async () => {
     const rolloutNotice = {
       id: 'tm-rollout',
-      kind: 'rollout_required' as const,
+      kind: 'teammate_call_enabled' as const,
       summaryLine: 'rollout',
       createdAt: new Date(NOW - HOUR).toISOString(),
       readAt: null,
@@ -2121,7 +2073,7 @@ describe('화면 검수 r1 수리 회귀: 끝난 승인 낭독·순서, 팀 기�
         teamMemoryNotices: [
           {
             id: 'tm-402',
-            kind: 'rollout_required',
+            kind: 'teammate_call_enabled',
             summaryLine: 'rollout',
             createdAt: new Date(NOW - HOUR).toISOString(),
             readAt: null,
@@ -2477,7 +2429,7 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
   );
 
   it.each(['all', 'needs-action'] as const)(
-    'Medium ① (%s 탭): 최대 글자(AX5)에서 확인 상자까지 스크롤해 내린 뒤 취소하면 원래 요청과 단추가 보이도록 스크롤 위치를 복원한다',
+    'Medium ① (%s 탭): 최대 글자(AX5)에서 결정하고 목록이 줄어도 읽던 자리를 지킨다',
     async initialTab => {
       const baseWindow = Dimensions.get('window');
       const ax5 = {...baseWindow, width: 375, height: 667, fontScale: 3.571};
@@ -2491,7 +2443,7 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
           teamMemoryNotices: [
             {
               id: 'tm-scroll',
-              kind: 'rollout_required',
+              kind: 'teammate_call_enabled',
               summaryLine: 'rollout',
               createdAt: new Date(NOW - HOUR).toISOString(),
               readAt: null,
@@ -2499,11 +2451,8 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
           ],
         });
         mountInbox({initialTab});
-        await waitFor(
-          () => expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy(),
-          SETTLE,
-        );
-
+        const prefix = initialTab === 'needs-action' ? 'feed' : 'mailbox';
+        const review = await screen.findByTestId(`${prefix}-row-approval:${AP_PENDING}-review`, {}, SETTLE);
         const list = screen.getByTestId('inbox-list');
         const fireScroll = (y: number) =>
           fireEvent.scroll(list, {
@@ -2514,36 +2463,16 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
             },
           });
 
-        // 1) 승인 단추가 보이는 위치(y=420)에서 승인 탭 → 확인 상자 끝(y=700)까지 스크롤 → 취소
         fireScroll(420);
-        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-        expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
-
+        fireEvent.press(review);
         fireScroll(700);
-        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
-        expect(screen.queryByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeNull();
-        expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`)).toBeTruthy();
-        expect(decisions).toHaveLength(0);
-        expect(scrollSpy).toHaveBeenCalledTimes(1);
-        expect(scrollSpy).toHaveBeenLastCalledWith({offset: 420, animated: false});
-
-        // 2) 바로 이어서 거부 → 아래(y=710)로 스크롤 → 취소해도 같은 원래 위치(420)로 돌아온다.
-        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-reject`));
-        expect(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm`)).toBeTruthy();
-        fireScroll(710);
-        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
-        expect(decisions).toHaveLength(0);
-        expect(scrollSpy).toHaveBeenCalledTimes(2);
-        expect(scrollSpy).toHaveBeenLastCalledWith({offset: 420, animated: false});
-
-        // 3) 스크롤하지 않은 채 바로 취소하면 불필요한 스크롤 점프가 없다.
+        fireEvent(list, 'contentSizeChange', 375, 2400);
+        jest.mocked(Date.now).mockReturnValue(NOW + 1000);
         fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-cancel`));
-        expect(scrollSpy).toHaveBeenCalledTimes(2);
-
-        // 4) 취소 직후 같은 화면에서 바로 승인 → 확정하면 1회 전송된다.
-        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-approve`));
-        fireEvent.press(screen.getByTestId(`inbox-approval-${AP_PENDING}-confirm-commit`));
+        await waitFor(() => expect(screen.getByTestId(`decision-receipt-approval:${AP_PENDING}`)).toBeTruthy(), SETTLE);
+        fireEvent(list, 'contentSizeChange', 375, 2200);
+        expect(StyleSheet.flatten(list.props.contentContainerStyle).minHeight).toBe(2400);
+        expect(scrollSpy).not.toHaveBeenCalled();
         await waitFor(() => expect(decisions).toHaveLength(1), SETTLE);
         expect(decisions[0]).toEqual({approvalId: AP_PENDING, approve: true, hostId: undefined});
       } finally {
@@ -2656,8 +2585,10 @@ describe('화면 재검수 r2 수리 회귀: 에이전트 작업 결과 구분(�
         }
 
         const approvalRow = screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`);
-        const managedText = within(approvalRow).getByText('한지후 님이 관리');
-        const noteText = within(approvalRow).getByText('되돌릴 수 없음');
+        if (screen.queryByTestId(`decision-open-approval:${AP_SET_PLAN}`)) fireEvent.press(within(approvalRow).getByRole('button'));
+        fireEvent.press(screen.getByTestId(`mailbox-row-approval:${AP_PENDING}-review`));
+        const managedText = within(screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`)).getByText('한지후 님이 관리');
+        const noteText = within(screen.getByTestId(`mailbox-row-approval:${AP_PENDING}`)).getByText('되돌릴 수 없음');
         expect(managedText.props.lineBreakStrategyIOS).toBe('hangul-word');
         expect(noteText.props.lineBreakStrategyIOS).toBe('hangul-word');
       } finally {

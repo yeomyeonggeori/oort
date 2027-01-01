@@ -266,7 +266,7 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
   });
 
   describe('답하는 동안 새 확인이 오면', () => {
-    const shown = () => screen.getAllByTestId(/^(work-confirm-row-|inbox-approval-[^-]+-actions$)/).map(node => String(node.props.testID).replace(/^work-confirm-row-|^inbox-approval-|-actions$/g, ''));
+    const shown = () => screen.getAllByTestId(/^(work-confirm-row-|mailbox-row-approval:[^-]+$)/).map(node => String(node.props.testID).replace(/^work-confirm-row-|^mailbox-row-approval:/g, ''));
     const three = () => [turn(1, 's-1'), turn(2, 's-2', '받기 단추'), turn(3, 's-3', '알림 문구')];
     /** 가장 새것이 하나 온다: 다시 읽은 목록에서는 맨 위다. */
     const arrive = async (world: World, count: string, id = 's-9', number = 9) => {
@@ -327,10 +327,10 @@ describe('인박스의 「내 확인 차례」 (#8202)', () => {
       const world: World = {turns: three().slice(0, 2), posts: [], approvals: [APPROVAL]};
       await openInbox(world);
       await waitFor(() => expect(shown()).toEqual(['s-1', 's-2', 'ap1']), {timeout: 10_000});
-      fireEvent.press(screen.getByTestId('inbox-approval-ap1-approve'));
+      fireEvent.press(screen.getByTestId('mailbox-row-approval:ap1-review'));
       await arrive(world, '4');
       expect(shown()).toEqual(['s-1', 's-2', 'ap1']);
-      fireEvent.press(screen.getByTestId('inbox-approval-ap1-confirm-cancel'));
+      fireEvent.press(screen.getByTestId('mailbox-row-approval:ap1-cancel'));
       expect(shown()).toEqual(['s-9', 's-1', 's-2']);
     });
   });
@@ -404,8 +404,10 @@ describe('seat decisions in the inbox', () => {
   const reject = `seat-reject-${SEAT_ID}`;
   async function pending(world: World) {
     await openInbox(world);
-    await waitFor(() => expect(screen.getByTestId(approve)).toBeTruthy(), {timeout: 10000});
+    await waitFor(() => expect(screen.getByTestId(`seat-row-${SEAT_ID}-review`)).toBeTruthy(), {timeout: 10000});
+    expect(screen.queryByTestId(approve)).toBeNull();
     fireEvent.press(screen.getByTestId('inbox-tab-needs-action'));
+    fireEvent.press(await screen.findByTestId(`seat-row-${SEAT_ID}-review`));
     await waitFor(() => expect(screen.getByTestId(approve)).toBeTruthy());
     jest.mocked(Date.now).mockReturnValue(NOW + 1000);
   }
@@ -430,7 +432,7 @@ describe('seat decisions in the inbox', () => {
     await act(async () => finish());
     await waitFor(() => expect(screen.queryByTestId(approve)).toBeNull());
     expect(screen.queryByTestId('inbox-tab-count-needs-action')).toBeNull();
-    expect(screen.getByTestId('seat-note')).toHaveTextContent('승인됨');
+    expect(screen.getByTestId('seat-note')).toHaveTextContent(/^승인됨 · .+/);
   });
   it.each([[409, '연결이나'], [403, '권한'], [404, '거둔'], [0, '응답을'], [200, '거부됨']] as const)('rereads after %s', async (decisionStatus, reason) => {
     const world: World = {seats: [seat], posts: [], turns: null, decisionStatus};
@@ -449,7 +451,7 @@ describe('seat decisions in the inbox', () => {
     fireEvent.press(screen.getByTestId(approve));
     expect(world.posts).toHaveLength(0);
     fireEvent.press(screen.getByTestId(reject));
-    await waitFor(() => expect(screen.getByTestId('seat-note')).toHaveTextContent('거부됨'));
+    await waitFor(() => expect(screen.getByTestId('seat-note')).toHaveTextContent(/^거부됨 · .+/));
     expect(world.posts.map(post => post.body)).toEqual([{approve: false}]);
   });
   it('does not offer a decision to the requester', async () => {

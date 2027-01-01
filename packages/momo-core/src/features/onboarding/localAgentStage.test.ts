@@ -6,6 +6,7 @@ import zhHansCatalog from "../../i18n/catalogs/zh-Hans/onboarding.json";
 import zhHantCatalog from "../../i18n/catalogs/zh-Hant/onboarding.json";
 import esCatalog from "../../i18n/catalogs/es-419/onboarding.json";
 import frCatalog from "../../i18n/catalogs/fr-FR/onboarding.json";
+import { CALL_READINESS_STEPS } from "../auth/callReadiness";
 import type { LocalToolProbe } from "../hostedAgents/detect";
 import {
   ACP_ADAPTER_INSTALL_COMMAND,
@@ -16,6 +17,8 @@ import {
   localAgentHarnessRow,
   localAgentRowActionAria,
   memberCanConnectPersonalAgent,
+  readinessErrorKey,
+  readinessSceneCopy,
   resolveLocalAgentStageView,
 } from "./localAgentStage";
 
@@ -302,5 +305,44 @@ describe("첫 실행 내 컴퓨터의 에이전트 순수 모델 (#6616)", () =>
         }
       }
     }
+  });
+});
+
+describe("남은 걸음을 한 장면으로 말하기 (#8091)", () => {
+  const base = { relink: false, needsPassword: true, hostStopped: false, timedOut: false, canCheckToolProfile: true };
+  const title = (step: (typeof CALL_READINESS_STEPS)[number] | null, over = {}) =>
+    koCatalog[readinessSceneCopy({ step, unknown: false, ...base, ...over }).title as keyof typeof koCatalog];
+
+  it("걸음마다 지금 할 것 하나만 말한다", () => {
+    expect(title("not_signing_device")).toBe("이 맥을 내 기기로 등록해요");
+    expect(title("not_signing_device", { relink: true })).toBe("이 맥을 다시 연결해요");
+    expect(title("host_not_registered")).toBe("이 맥에서 답하게 할까요?");
+    expect(title("no_question_folder")).toBe("준비하고 있어요");
+    expect(title("host_offline")).toBe("준비하고 있어요");
+    expect(title("host_offline", { hostStopped: true })).toBe("이 맥에서 답하기가 꺼져 있어요");
+    expect(title("tool_profile_disabled")).toBe("관리자가 이 도구를 꺼 뒀어요");
+    expect(title("registered_elsewhere")).toBe("이 맥은 다른 계정이 쓰고 있어요.");
+  });
+
+  it("읽지 못한 걸음은 어느 것이든 확인하지 못했다고 말한다(D24)", () => {
+    for (const step of [null, ...CALL_READINESS_STEPS]) {
+      for (const canCheckToolProfile of [true, false]) {
+        expect(title(step, { unknown: true, canCheckToolProfile }), String(step)).toMatch(/확인하지 못했어요$/);
+      }
+    }
+  });
+
+  it("이 장의 말에는 안쪽 낱말이 없고 일곱 언어의 키가 같다", () => {
+    const keys = Object.keys(koCatalog).filter((key) => /^onboarding\.(readiness|agentConnect)\.|\.aliasDialog/.test(key));
+    for (const key of keys) {
+      expect(koCatalog[key as keyof typeof koCatalog], key).not.toMatch(/지시 서명|서명 기기|작업 호스트|실행 자리|별칭|어댑터/);
+      for (const [locale, catalog] of Object.entries(ALL_CATALOGS)) expect(catalog[key], `${locale}:${key}`).toBeTruthy();
+    }
+  });
+
+  it("등록 오류도 쉬운 말로 바꾸고, 이미 쉬운 말은 그대로 둔다", () => {
+    expect(readinessErrorKey("settings.thisMac.errorDefault")).toBe("onboarding.readiness.errRegister");
+    expect(readinessErrorKey("auth.deviceKey.hostPinnedOther")).toBe("onboarding.readiness.errPinned");
+    expect(readinessErrorKey("auth.deviceKey.serverPasswordRequired")).toBe("auth.deviceKey.serverPasswordRequired");
   });
 });

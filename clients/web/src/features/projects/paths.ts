@@ -40,3 +40,9 @@ export function projectAddress(search: string, state: unknown): "none" | "home" 
   // 작업 콘솔에서 「작업으로」 돌아오면 보던 줄로 돌아간다.
   return (state as { restoreWork?: unknown } | null)?.restoreWork === true ? "none" : "home";
 }
+
+/** The same work project, with a running terminal selected only by its opaque id. */
+export function panesPath(projectId: string | null, paneId?: string) {
+  const page = projectId === null ? "/work?view=panes" : projectPath(projectId) + "&view=panes";
+  return paneId === undefined ? page : page + "&pane=" + encodeURIComponent(paneId);
+}

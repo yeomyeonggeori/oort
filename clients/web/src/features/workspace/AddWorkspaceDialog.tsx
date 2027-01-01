@@ -62,7 +62,7 @@ import {
   type CreatedWorkspace,
 } from "@momo/core/features/settings/api";
 import {
-  errorMessage,
+  errorMessageKey,
   isOperatorDenied,
   isSlugConflict,
   isWorkspaceOperator,
@@ -435,7 +435,7 @@ function AddWorkspacePanel({
   const operatorDenied = create.isError && isOperatorDenied(create.error);
   const formError =
     create.isError && !operatorDenied && !isSlugConflict(create.error)
-      ? errorMessage(create.error)
+      ? formatMessage(errorMessageKey(create.error))
       : null;
 
   const onInput = useCallback(

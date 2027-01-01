@@ -1,3 +1,4 @@
+import { aiConsentOff } from "@momo/core/testkit";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -341,6 +342,8 @@ async function openApp(rig: Rig, options: Options = {}): Promise<{ context: Brow
       return json(route, { settings: { member_personal_hosted_connections: canRegister } });
     }
     if (path.endsWith("/channels")) return json(route, { channels: [...baseChannels, ...backend.dms] });
+    const consent = aiConsentOff(path, request.method());
+    if (consent) return json(route, consent);
     if (path.endsWith("/roster")) return json(route, { members: roster() });
     if (path.endsWith("/read-state")) return json(route, { read_states: [] });
     if (path.endsWith("/huddles/active")) return json(route, { huddle: null });

@@ -109,8 +109,10 @@ export const messageKeys = [
   "memory.missed.behind",
   "memory.missed.dismiss",
   "memory.missed.hideOlder",
+  "memory.missed.open",
   "memory.missed.showOlder",
   "memory.missed.source",
+  "memory.missed.summary",
   "memory.missed.title",
   "memory.notice.absent",
   "memory.notice.agentDmMessageText",
@@ -399,12 +401,14 @@ export const argumentSpecs = {
   "memory.missed.behind": {},
   "memory.missed.dismiss": {},
   "memory.missed.hideOlder": {},
+  "memory.missed.open": {},
   "memory.missed.showOlder": {
     "count": "number"
   },
   "memory.missed.source": {
     "count": "number"
   },
+  "memory.missed.summary": {},
   "memory.missed.title": {},
   "memory.notice.absent": {},
   "memory.notice.agentDmMessageText": {},
@@ -700,8 +704,10 @@ export interface MessageArgs {
   "memory.missed.behind": Record<string, never>;
   "memory.missed.dismiss": Record<string, never>;
   "memory.missed.hideOlder": Record<string, never>;
+  "memory.missed.open": Record<string, never>;
   "memory.missed.showOlder": { count: number };
   "memory.missed.source": { count: number };
+  "memory.missed.summary": Record<string, never>;
   "memory.missed.title": Record<string, never>;
   "memory.notice.absent": Record<string, never>;
   "memory.notice.agentDmMessageText": Record<string, never>;

@@ -34,7 +34,7 @@ const channelAgentNow = (
 //   - 낱말은 입력창 레일과 같다(같은 run을 두 표면에 맞대어 본다)
 //   - 단계는 작업 중에만, 없으면 요청 한 줄. 경과는 서버 시각에서 1분 단위
 //   - 둘 이상이면 보이는 국면은 레일의 합치기 규칙, 그 국면의 가장 최근 것 + 수
-//   - 「아직 받지 않았어요」 유예를 넘은 run은 레일처럼 빠진다
+//   - 3분 뒤에도 레일과 같은 낱말을 보여 준다
 // =============================================================================
 
 const CH = "00000000-0000-7000-8000-000000000201";
@@ -97,7 +97,7 @@ describe("channelAgentNow (#5686)", () => {
     const line = channelAgentNow([run()], CH, NOW).get(GROK)!;
     expect(line).toMatchObject({
       phase: "working",
-      word: "작업 중",
+      word: "일하는 중",
       stage: "설계 문서 읽는 중",
       elapsed: { unit: "minute", count: 4 },
       active: true,
@@ -121,7 +121,7 @@ describe("channelAgentNow (#5686)", () => {
     ).get(HERMES)!;
     expect(line.stage).toBeUndefined();
     expect(line.request).toBe("배포 준비 체크리스트 돌리기");
-    expect(line.word).toBe("작업 중");
+    expect(line.word).toBe("일하는 중");
   });
 
   it("단계는 작업 중에만: 승인 대기에서는 단계 대신 요청 한 줄이다", () => {
@@ -158,12 +158,12 @@ describe("channelAgentNow (#5686)", () => {
       NOW
     ).get(GROK)!;
     expect(queued.phase).toBe("received");
-    expect(queued.word).toBe("받음");
+    expect(queued.word).toBe("아직 못 봤어요");
     expect(queued.elapsed).toEqual({ unit: "minute", count: 3 });
     expect(queued.active).toBe(false);
   });
 
-  it("「아직 받지 않았어요」 유예를 넘은 run은 레일처럼 빠진다", () => {
+  it("3분 뒤에도 레일과 같은 낱말을 보여 준다", () => {
     const lines = channelAgentNow(
       [
         run({
@@ -177,13 +177,13 @@ describe("channelAgentNow (#5686)", () => {
       CH,
       NOW
     );
-    expect(lines.size).toBe(0);
+    expect([...lines.values()].map(line => line.word)).toEqual(["아직 못 봤어요"]);
   });
 
   it("둘 이상이면 보이는 국면은 레일의 합치기 규칙(작업 중이 이긴다), 그 국면의 가장 최근 것 + 수", () => {
     const older = run({ latestStage: "옛 단계", createdAtMs: NOW - 20 * MIN, startedAtMs: NOW - 19 * MIN });
     const newer = run({ latestStage: "새 단계", createdAtMs: NOW - 8 * MIN, startedAtMs: NOW - 7 * MIN });
-    // 방금 받은 요청: 가장 최근이지만 국면이 약하다. 이 run이 줄을 차지하면 「작업 중」인 에이전트가 「받음」으로 보인다.
+    // 방금 받은 요청: 가장 최근이지만 국면이 약하다. 이 run이 줄을 차지하면 「작업 중」인 에이전트가 「부르는 중」으로 보인다.
     const justQueued = run({
       status: "queued",
       phase: "queued",
@@ -192,7 +192,7 @@ describe("channelAgentNow (#5686)", () => {
       createdAtMs: NOW - 30_000,
     });
     const line = channelAgentNow([older, justQueued, newer], CH, NOW).get(GROK)!;
-    expect(line.word).toBe("작업 중");
+    expect(line.word).toBe("일하는 중");
     expect(line.runId).toBe(newer.id);
     expect(line.stage).toBe("새 단계");
     expect(line.elapsed).toEqual({ unit: "minute", count: 7 });
@@ -220,7 +220,7 @@ describe("channelAgentNow (#5686)", () => {
 
   it("채널 id·에이전트 id의 대소문자를 가리지 않는다", () => {
     const lines = channelAgentNow([run({ agentMemberId: GROK.toUpperCase() })], CH.toUpperCase(), NOW);
-    expect(lines.get(GROK)?.word).toBe("작업 중");
+    expect(lines.get(GROK)?.word).toBe("일하는 중");
   });
 });
 

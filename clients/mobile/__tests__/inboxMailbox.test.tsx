@@ -1,5 +1,7 @@
+import {readStateRailChannelName} from '@momo/core/features/inbox/serverInbox';
 import type {Member} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import type {Centrifuge} from 'centrifuge';
 import {
   act,
   cleanup,
@@ -18,6 +20,7 @@ import '../src/boot/coreHost';
 import AppShell from '../src/shell/AppShell';
 import {darkPalette, lightPalette} from '../src/design/tokens';
 import {setHapticMode} from '../src/lib/haptics';
+import {createChannelRail} from '../src/realtime/channelRail';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
@@ -81,6 +84,10 @@ interface World {
   agentRunsStatus?: number;
   /** 없으면 구 서버: `GET /inbox`가 404다. */
   inbox?: {pages: Record<string, unknown>; failStatus?: number};
+  /** 에이전트 초대 켜짐 여부(지정 시 `GET /v1/workspaces/:ws`에 답한다). */
+  agentInvitesEnabled?: boolean;
+  /** `GET /agent-owner-notifications`가 돌려줄 행. */
+  inviteNotices?: Array<Record<string, unknown>>;
 }
 
 function fullWorld(): World {
@@ -149,6 +156,31 @@ function installFetch(world: World) {
       const after = parsed.searchParams.get('after');
       return json(200, {messages: (after ? world.afterMessages : world.messages)[channelId] ?? []});
     }
+    if (target.includes('/agent-owner-notifications')) {
+      if (parsed.pathname.endsWith('/read')) {
+        const id = parsed.pathname.split('/').slice(-2)[0];
+        for (const row of world.inviteNotices ?? []) {
+          if (String(row.id).toLowerCase() === id.toLowerCase() && row.readAtMs === undefined) {
+            row.readAtMs = NOW;
+          }
+        }
+        return json(200, {});
+      }
+      return json(200, {notifications: world.inviteNotices ?? []});
+    }
+    if (
+      world.agentInvitesEnabled !== undefined &&
+      parsed.pathname === `/v1/workspaces/${WS}`
+    ) {
+      return json(200, {
+        workspace: {
+          id: WS,
+          name: '테스트 팀',
+          slug: 'test-team',
+          agentInvitesEnabled: world.agentInvitesEnabled,
+        },
+      });
+    }
     if (target.includes('/channels')) return json(200, {channels: CHANNELS});
     throw new Error(`unrouted request: ${target}`);
   });
@@ -192,7 +224,10 @@ afterEach(() => {
 });
 
 const rowKeys = () =>
-  screen.queryAllByTestId(/^mailbox-row-/).map(node => String(node.props.testID).replace('mailbox-row-', ''));
+  screen.queryAllByTestId(/^mailbox-row-/)
+    // 카드 안의 열기·접기 단추도 같은 접두사를 쓴다. 가장 바깥 행만 센다.
+    .filter(node => !/^mailbox-row-approval:.*-(review|value|cancel)$/.test(node.props.testID))
+    .map(node => String(node.props.testID).replace('mailbox-row-', ''));
 
 describe('인박스 「전체」 (#3663)', () => {
   it('종류가 섞인 목록: 처리할 일이 맨 앞, DM·스레드·멘션이 뒤따르고 읽은 DM도 남는다', async () => {
@@ -623,5 +658,195 @@ describe('인박스 당겨서 새로고침 (#3962)', () => {
     });
     expect(notifications()).toEqual([]);
     expect(failedNotice()).toBeNull();
+  });
+});
+
+interface FakeInboxSubscription {
+  channel: string;
+  state: string;
+  subscribeCount: number;
+  __emit: (event: string, ctx: unknown) => void;
+  __subscribed: (options?: {recovered?: boolean}) => void;
+}
+interface FakeInboxClient {
+  subs: Map<string, FakeInboxSubscription>;
+  getSubscription: (name: string) => FakeInboxSubscription | null;
+}
+const centrifugeMock = jest.requireMock('centrifuge') as {
+  __clients: FakeInboxClient[];
+  __reset: () => void;
+  Centrifuge: new (url: string, options: unknown) => Centrifuge;
+};
+
+describe('인박스 실시간 갱신 (#8126)', () => {
+  beforeEach(() => centrifugeMock.__reset());
+
+  // 되돌리면 빨개지는 줄: `channelRail.ts`의 `subscribeInbox`가 개인 채널 구독을 나눠 쓰지 않거나 `asInboxEvent` 필터가 빠지면 실패한다.
+  it('subscribeInbox는 개인 채널 구독을 나눠 쓰고, 인박스 신호만 넘기며, 떼면 멈춘다', () => {
+    const client = new centrifugeMock.Centrifuge(
+      'wss://example.test/connection/websocket',
+      {},
+    ) as unknown as Centrifuge & FakeInboxClient;
+    const rail = createChannelRail(() => client);
+    const seen: string[] = [];
+    let resyncs = 0;
+
+    const stopPersonal = rail.subscribePersonal!(ME, {onFrame: () => {}, onResync: () => {}});
+    const stopInbox = rail.subscribeInbox!(ME, {
+      onEvent: event => seen.push(event.type),
+      onResync: () => {
+        resyncs += 1;
+      },
+    });
+
+    const name = readStateRailChannelName(ME);
+    expect([...client.subs.keys()]).toEqual([name]);
+    expect(client.subs.get(name)?.subscribeCount).toBe(1);
+
+    const sub = client.subs.get(name)!;
+    sub.__emit('publication', {data: {type: 'inbox_item.created', payload: {item_id: 'i1'}}});
+    sub.__emit('publication', {data: {type: 'dm.members.changed', payload: {channel_id: DM_SEO}}});
+    sub.__emit('publication', {data: {type: 'inbox_item.read', payload: {item_id: 'i1'}}});
+    sub.__emit('publication', {data: null});
+    expect(seen).toEqual(['inbox_item.created', 'inbox_item.read']);
+
+    sub.__subscribed({recovered: false});
+    expect(resyncs).toBe(1);
+
+    stopInbox();
+    sub.__emit('publication', {data: {type: 'inbox_item.created', payload: {item_id: 'i2'}}});
+    expect(seen).toEqual(['inbox_item.created', 'inbox_item.read']);
+    stopPersonal();
+    expect(client.subs.size).toBe(0);
+  });
+
+  // 되돌리면 빨개지는 줄: `useMailbox.ts`에서 `useInboxRealtime` 구독이나 250ms 묶기, `visible` 가드를 빼면 실패한다.
+  it('인박스를 연 채 새 DM 신호가 몰아치면 한 번으로 묶어 다시 읽고 새 줄이 바로 서며, 다른 탭에서는 가만히 둔다', async () => {
+    const world = serverWorld();
+    const mock = installFetch(world);
+    await openInbox();
+    await waitFor(() => expect(rowKeys()).toContain('inbox:a1'), {timeout: 10_000});
+
+    await waitFor(
+      () => expect(centrifugeMock.__clients.at(-1)?.getSubscription(readStateRailChannelName(ME))).toBeTruthy(),
+      {timeout: 10_000},
+    );
+    const personalSub = centrifugeMock.__clients.at(-1)!.getSubscription(readStateRailChannelName(ME))!;
+
+    const listReads = () =>
+      inboxCalls(mock).filter(u => u.searchParams.get('limit') !== '1' && !u.pathname.endsWith('/read')).length;
+    const beforeBurst = listReads();
+
+    const page = world.inbox!.pages[''] as {items: unknown[]};
+    page.items = [
+      wireItem('NEW1', {
+        kind: 'dm',
+        reasons: ['dm'],
+        quotedMessage: undefined,
+        channel: {id: DM_SEO, name: null, kind: 'dm'},
+        message: {id: 'm-new-dm', seq: 9, authorMemberId: SEO, preview: '지금 바로 확인 부탁해요', deleted: false},
+        actorMemberId: SEO,
+        createdAt: '2026-10-11T04:12:00.000001Z',
+      }),
+      ...page.items,
+    ];
+
+    act(() => {
+      personalSub!.__emit('publication', {data: {type: 'inbox_item.created', payload: {item_id: 'NEW1'}}});
+      personalSub!.__emit('publication', {data: {type: 'inbox_item.created', payload: {item_id: 'NEW2'}}});
+      personalSub!.__emit('publication', {data: {type: 'inbox_item.created', payload: {item_id: 'NEW3'}}});
+    });
+
+    await waitFor(() => expect(rowKeys()).toContain('inbox:new1'), {timeout: 10_000});
+    expect(listReads()).toBe(beforeBurst + 1);
+
+    // 인박스가 보이지 않을 때(홈 탭)는 새 글 신호가 와도 인박스를 다시 읽지 않는다.
+    fireEvent.press(screen.getByTestId('tab-home'));
+    const beforeHidden = listReads();
+    act(() => {
+      personalSub!.__emit('publication', {data: {type: 'inbox_item.created', payload: {item_id: 'HIDDEN1'}}});
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 400));
+    });
+    expect(listReads()).toBe(beforeHidden);
+  });
+});
+
+describe('인박스 「초대를 받고 들어왔어요」 줄 (#8079 · #8126)', () => {
+  const INVITE_ID = '99999999-0000-4000-8000-000000000001';
+  const NOTICE_ID = '88888888-0000-4000-8000-000000000001';
+
+  // 되돌리면 빨개지는 줄: `InboxScreen`에서 `AgentArrivalRow`나 `openAgentArrival` 읽음 처리를 빼거나 `useNeedsMe`에서 `unreadArrivalIds`를 빼면 실패한다.
+  it('초대가 켜진 서버에서는 도착 줄이 서고 배지에 더해지며, 누르면 읽음 처리 후 그 대화로 간다', async () => {
+    const world = serverWorld();
+    world.approvals = [];
+    world.readStates = world.readStates.map((row: unknown) => ({...(row as Record<string, unknown>), mention_count: 0}));
+    world.agentInvitesEnabled = true;
+    world.inviteNotices = [
+      {
+        id: NOTICE_ID,
+        workspaceId: WS,
+        agentMemberId: BOT,
+        actorMemberId: BOT,
+        action: 'invite_entered',
+        auditLogId: '77777777-0000-4000-8000-000000000001',
+        summaryLine: 'joined',
+        createdAtMs: NOW - 120_000,
+        inviteId: INVITE_ID,
+        channelId: GENERAL,
+      },
+    ];
+    world.messages[GENERAL] = [
+      {
+        id: 'm-arrival-1',
+        channelId: GENERAL,
+        seq: 11,
+        hlcTs: NOW - 120_000,
+        hlcCount: 0,
+        authorMemberId: BOT,
+        type: 'system',
+        body: '',
+        props: {
+          source: 'server.agent_invite.v1',
+          agent_member_id: BOT,
+          invited_by_member_id: ME,
+          agent_invite_id: INVITE_ID,
+        },
+        createdAtMs: NOW - 120_000,
+      },
+    ];
+
+    const mock = installFetch(world);
+    await openInbox();
+
+    await waitFor(() => expect(screen.getByTestId(`mailbox-row-arrival-${NOTICE_ID}`)).toBeTruthy(), {timeout: 10_000});
+    expect(screen.getByTestId(`mailbox-title-arrival-${NOTICE_ID}`)).toHaveTextContent('김인턴');
+    expect(screen.getByTestId(`mailbox-source-arrival-${NOTICE_ID}`)).toHaveTextContent(/^#general$/);
+    expect(screen.getByTestId(`mailbox-preview-arrival-${NOTICE_ID}`)).toHaveTextContent('초대를 받고 들어왔어요');
+    expect(screen.getByTestId(`mailbox-unread-arrival-${NOTICE_ID}`)).toBeTruthy();
+    expect(screen.getByTestId('tab-dot-inbox')).toHaveTextContent('1');
+
+    fireEvent.press(within(screen.getByTestId(`mailbox-row-arrival-${NOTICE_ID}`)).getByRole('button'));
+    await waitFor(
+      () =>
+        expect(
+          mock.mock.calls.some(c => String(c[0]).includes(`/agent-owner-notifications/${NOTICE_ID}/read`)),
+        ).toBe(true),
+      {timeout: 10_000},
+    );
+    await waitFor(() => expect(screen.queryByTestId(`mailbox-unread-arrival-${NOTICE_ID}`, {includeHiddenElements: true})).toBeNull(), {
+      timeout: 10_000,
+    });
+  });
+
+  it('초대가 꺼진 서버에서는 초대 알림을 묻지 않고 줄도 세우지 않는다', async () => {
+    const world = serverWorld();
+    world.agentInvitesEnabled = false;
+    const mock = installFetch(world);
+    await openInbox();
+    await waitFor(() => expect(rowKeys()).toContain('inbox:a1'), {timeout: 10_000});
+    expect(mock.mock.calls.some(c => String(c[0]).includes('/agent-owner-notifications'))).toBe(false);
+    expect(screen.queryByTestId(`mailbox-row-arrival-${NOTICE_ID}`)).toBeNull();
   });
 });

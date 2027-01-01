@@ -321,7 +321,9 @@ describe("#4230 머리는 컨트롤 묶음이 먼저 폭을 갖고 제목이 남
     // 채널·스트레스 제목은 한 줄 말줄임을 직접 든다. DM 은 안의 단추(`DmNameButton`)가 든다.
     expect(titles.filter((open) => /\btruncate\b/.test(open))).toHaveLength(2);
     expect(PLAIN_NAME_CODE).toMatch(/title=\{calledName\}\s*>\s*<DmNameButton\b/);
-    expect(HEAD_CODE).toMatch(/data-testid="dm-profile-trigger"[\s\S]*?min-w-0 truncate/);
+    // 이름 단추 셋은 한 부품(`HeadNameButton`)이라 말줄임은 부품이, 줄어드는 폭은 부르는 쪽이 든다.
+    expect(HEAD_CODE).toMatch(/function HeadNameButton[\s\S]*?"head-name-button truncate /);
+    expect(HEAD_CODE).toMatch(/<HeadNameButton\s+data-testid="dm-profile-trigger"[\s\S]*?className=\{cn\("min-w-0"/);
   });
 
   it("구분용 핸들은 제 칸(channel-head-handle) 안에 있고 줄지 않는다(말줄임 조각 금지)", () => {

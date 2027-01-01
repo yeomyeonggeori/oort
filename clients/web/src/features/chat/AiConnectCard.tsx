@@ -25,7 +25,7 @@ import {
   linkPill,
   PROBE_NOT_RUN,
 } from "@momo/core/features/settings/aiLinkPill";
-import { errorMessage, isOperatorDenied, maskedBearer } from "@momo/core/features/settings/model";
+import { errorMessageKey, isOperatorDenied, maskedBearer } from "@momo/core/features/settings/model";
 import { teamCheckClock, teamCheckResult, teamCheckSince } from "@momo/core/features/settings/teamKeyForm";
 import { Button } from "@/design/ui/button";
 import { IconButton } from "@/design/ui/icon-button";
@@ -972,7 +972,7 @@ function TeamSection({
 
   let result: RowResult | null = null;
   if (!offline && check.isError) {
-    result = { tone: "bad", text: errorMessage(check.error) };
+    result = { tone: "bad", text: formatMessage(errorMessageKey(check.error)) };
   } else if (!offline && probe && !check.isPending) {
     // 문장은 코어 한 곳(#2880): 설정 곁판과 같은 확인에 같은 말.
     const line = teamCheckResult({ probe, justSaved, nowMs: Date.now() });
@@ -1068,7 +1068,7 @@ function TeamSection({
     body = (
       <div className="flex min-w-0 flex-wrap items-center gap-2 py-2" role="alert" data-testid="ai-connect-card-team-error">
         <span className="min-w-0 flex-1 break-keep text-meta text-danger">
-          {formatMessage("chat.aiCard.loadFailed", { reason: errorMessage(query.error) })}
+          {formatMessage("chat.aiCard.loadFailed", { reason: formatMessage(errorMessageKey(query.error)) })}
         </span>
         <Button type="button" variant="secondary" size="sm" onClick={() => void query.refetch()}>
           {formatMessage("chat.aiCard.reload")}

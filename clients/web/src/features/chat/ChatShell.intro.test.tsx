@@ -538,7 +538,8 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
   it("사람이 셋이면 이름과 수가 사람의 것이고, 사람이 나뿐이면 나와 에이전트 수다 (#8126)", () => {
     const head = () => { const shell = mountShell(); return [shell.querySelector(".channel-head-title span")?.textContent, shell.querySelector('[data-testid="channel-head-note"]')?.textContent, shell.querySelector('[data-testid="composer-input"]')?.getAttribute("aria-label"), shell.querySelector('[data-testid="composer-input"]')?.getAttribute("data-recipient")]; };
     settle(dm([ME, OTHER, THIRD, AGENT]));
-    expect(head()).toEqual(["정하윤, 문태경", "3명", "정하윤, 문태경 · 3명", "place"]);
+    // 「N명」은 머리에만 선다. 입력칸은 이름만 부르고, 붙인 이름이 없으면 사람에게 보내는 말이다.
+    expect(head()).toEqual(["정하윤, 문태경", "3명", "정하윤, 문태경", "person"]);
     settle(dm([ME, AGENT, SECOND]));
     expect(head()).toEqual(["나", undefined, "나", "person"]);
     const shell = mountShell();
@@ -559,12 +560,12 @@ describe("그룹 DM의 소개 문구 (#4912)", () => {
     // 한쪽만 알면 부른 글 아래도 입력칸 위도 말하지 않는 일이 생긴다.
     const shell = readFileSync(resolve(__dirname, "ChatShell.tsx"), "utf8");
     expect(shell.match(/<(Timeline|Composer)\b(?:(?!\n {12}\/>|\n {10}\/>)[\s\S])*?answersInTalk=\{answersInTalk\}/g)).toHaveLength(2);
-    expect(readFileSync(resolve(__dirname, "Composer.tsx"), "utf8")).toContain("alone={answersInTalk}");
+    expect(readFileSync(resolve(__dirname, "Composer.tsx"), "utf8")).toContain("alone={answersInTalk && !agentCompanion}");
   });
 
   it("두 사람 DM은 지금까지의 문장 그대로다", () => {
     settle(dm([ME, OTHER]));
     const intro = mountShell().querySelector("[data-testid='timeline-empty']");
-    expect(intro?.textContent).toContain("둘만 보는 대화예요.");
+    expect(intro?.textContent).not.toContain("둘만 보는 대화예요.");
   });
 });

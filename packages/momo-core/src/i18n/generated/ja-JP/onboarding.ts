@@ -179,6 +179,174 @@ export const catalog: MessageCatalog = {
       "value": "コーディングツールに oort を連携"
     }
   ],
+  "onboarding.agentConnect.answer": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " が回答を待っています"
+    }
+  ],
+  "onboarding.agentConnect.cancel": [
+    {
+      "type": 0,
+      "value": "接続をキャンセル"
+    }
+  ],
+  "onboarding.agentConnect.checking": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " を確認しています"
+    }
+  ],
+  "onboarding.agentConnect.chooseAlias": [
+    {
+      "type": 0,
+      "value": "名前を決める"
+    }
+  ],
+  "onboarding.agentConnect.connecting": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " を接続しています"
+    }
+  ],
+  "onboarding.agentConnect.doneDetail": [
+    {
+      "type": 0,
+      "value": "この Mac がオンの間に返答します。"
+    }
+  ],
+  "onboarding.agentConnect.doneOne": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " を接続しました"
+    }
+  ],
+  "onboarding.agentConnect.doneTwo": [
+    {
+      "type": 1,
+      "value": "first"
+    },
+    {
+      "type": 0,
+      "value": " と "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " を接続しました"
+    }
+  ],
+  "onboarding.agentConnect.failed": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " を接続できませんでした"
+    }
+  ],
+  "onboarding.agentConnect.group": [
+    {
+      "type": 0,
+      "value": "接続するエージェント"
+    }
+  ],
+  "onboarding.agentConnect.linked": [
+    {
+      "type": 0,
+      "value": "接続済み"
+    }
+  ],
+  "onboarding.agentConnect.login": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " のログインを待っています"
+    }
+  ],
+  "onboarding.agentConnect.lookRight": [
+    {
+      "type": 0,
+      "value": "右のターミナルを確認してください。"
+    }
+  ],
+  "onboarding.agentConnect.notInstalled": [
+    {
+      "type": 0,
+      "value": "この Mac で見つかりませんでした。"
+    }
+  ],
+  "onboarding.agentConnect.permission": [
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " が許可を待っています"
+    }
+  ],
+  "onboarding.agentConnect.prompt": [
+    {
+      "type": 0,
+      "value": "この Mac で "
+    },
+    {
+      "type": 1,
+      "value": "cli"
+    },
+    {
+      "type": 0,
+      "value": " のインストールとログインの状態を確認し、私が自分でやることを教えて。パスワードとログインコードは私が入力する。"
+    }
+  ],
+  "onboarding.agentConnect.promptCopied": [
+    {
+      "type": 0,
+      "value": "コピーしました。エージェントの接続はここで完了します。"
+    }
+  ],
+  "onboarding.agentConnect.reopenBrowser": [
+    {
+      "type": 0,
+      "value": "ブラウザーを開き直す"
+    }
+  ],
+  "onboarding.agentConnect.statusUnknown": [
+    {
+      "type": 0,
+      "value": "ログイン状態を確認できませんでした。"
+    }
+  ],
+  "onboarding.agentConnect.title": [
+    {
+      "type": 0,
+      "value": "このコンピューターのエージェントを接続"
+    }
+  ],
   "onboarding.flow.back": [
     {
       "type": 0,
@@ -312,7 +480,19 @@ export const catalog: MessageCatalog = {
   "onboarding.localAgent.aliasDialogDetail": [
     {
       "type": 0,
-      "value": "チャンネルで @エイリアス として自分だけが呼べます。このコンピューターがオンの間だけ返信します。"
+      "value": "チャンネルで @名前 として自分だけが呼べます。このコンピューターがオンの間だけ返信します。"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogLabel": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "onboarding.localAgent.aliasDialogTaken": [
+    {
+      "type": 0,
+      "value": "この名前はすでに使われています。別の名前を入力してください。"
     }
   ],
   "onboarding.localAgent.aliasDialogTitle": [
@@ -322,7 +502,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " のエイリアスを設定"
+      "value": " の名前を決める"
     }
   ],
   "onboarding.localAgent.back": [
@@ -840,13 +1020,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.adapterDetail": [
     {
       "type": 0,
-      "value": "このMacにACPアダプターがありません。下のコマンドをコピーしてターミナルでインストールし、再確認してください。"
+      "value": "下のコマンドをコピーしてターミナルでインストールし、再確認してください。"
     }
   ],
   "onboarding.readiness.allowlistDetail": [
     {
       "type": 0,
-      "value": "作業ホストの許可リストにこのツールがありません。設定 › デバイスから作業ホストを更新してください。"
+      "value": "設定 › デバイスでこのMacを更新してください。"
     }
   ],
   "onboarding.readiness.copiedCommand": [
@@ -887,52 +1067,106 @@ export const catalog: MessageCatalog = {
       "value": "完了したステップ"
     }
   ],
+  "onboarding.readiness.errAlready": [
+    {
+      "type": 0,
+      "value": "このMacはすでに登録されています。もう一度確認してください。"
+    }
+  ],
+  "onboarding.readiness.errApp": [
+    {
+      "type": 0,
+      "value": "このアプリではこのMacを登録できません。チームが配布するアプリで行ってください。"
+    }
+  ],
+  "onboarding.readiness.errChanged": [
+    {
+      "type": 0,
+      "value": "このMacの登録が変わりました。もう一度登録してください。"
+    }
+  ],
+  "onboarding.readiness.errLinked": [
+    {
+      "type": 0,
+      "value": "QRで接続したログインでは登録できません。このMacでパスワードを使ってログインしてから登録してください。"
+    }
+  ],
+  "onboarding.readiness.errName": [
+    {
+      "type": 0,
+      "value": "名前は1文字以上80文字以下で入力してください。"
+    }
+  ],
+  "onboarding.readiness.errPinned": [
+    {
+      "type": 0,
+      "value": "このMacに別の登録が残っています。設定 › デバイスで確認してください。"
+    }
+  ],
+  "onboarding.readiness.errProgram": [
+    {
+      "type": 0,
+      "value": "必要なプログラムが見つかりません。もう一度確認してください。"
+    }
+  ],
+  "onboarding.readiness.errRegister": [
+    {
+      "type": 0,
+      "value": "このMacを登録できませんでした。もう一度お試しください。"
+    }
+  ],
+  "onboarding.readiness.errServer": [
+    {
+      "type": 0,
+      "value": "このサーバーアドレスでは登録できません。httpsのアドレスか確認してください。"
+    }
+  ],
   "onboarding.readiness.folderTimedOut": [
     {
       "type": 0,
-      "value": "作業ホストの準備がまだできていません。もう一度確認してください。"
+      "value": "少し時間がかかっています。もう一度確認してください。"
     }
   ],
   "onboarding.readiness.folderWaiting": [
     {
       "type": 0,
-      "value": "作業ホストを準備しています。少しお待ちください。"
+      "value": "準備しています。"
     }
   ],
   "onboarding.readiness.hostNameConflictHint": [
     {
       "type": 0,
-      "value": "同じ名前の作業ホストがあります。別の名前を入力してください。"
+      "value": "同じ名前のMacがあります。別の名前を入力してください。"
     }
   ],
   "onboarding.readiness.hostNameLabel": [
     {
       "type": 0,
-      "value": "作業ホスト名"
+      "value": "このMacの名前"
     }
   ],
   "onboarding.readiness.hostNoticeAllDevices": [
     {
       "type": 0,
-      "value": "完了通知はすべてのデバイスに届きます。"
+      "value": "終わったら自分のデバイスに通知します"
     }
   ],
   "onboarding.readiness.hostNoticeRunHere": [
     {
       "type": 0,
-      "value": "指示した作業はこのMacで実行されます。"
+      "value": "自分が頼んだことだけを行います"
     }
   ],
   "onboarding.readiness.hostNoticeWorkFolder": [
     {
       "type": 0,
-      "value": "決められた作業フォルダー内だけで動作します。"
+      "value": "決めたフォルダーの中だけで作業します"
     }
   ],
   "onboarding.readiness.hostRegisterAction": [
     {
       "type": 0,
-      "value": "このMacを作業ホストとして登録"
+      "value": "このMacで答える"
     }
   ],
   "onboarding.readiness.hostRegistering": [
@@ -944,7 +1178,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.hostStartAction": [
     {
       "type": 0,
-      "value": "作業ホストを起動"
+      "value": "オンにする"
     }
   ],
   "onboarding.readiness.later": [
@@ -956,7 +1190,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.localToolLoginRequired": [
     {
       "type": 0,
-      "value": "このMacでのこのツールのログインが必要か期限切れです。ログイン後にもう一度確認してください。"
+      "value": "ログインしてから、もう一度確認してください。"
     }
   ],
   "onboarding.readiness.openLoginAction": [
@@ -968,13 +1202,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.otherAccountDetail": [
     {
       "type": 0,
-      "value": "このMacは別のアカウントが作業ホストとして使用しています。"
+      "value": "このMacは別のアカウントが使っています。"
     }
   ],
   "onboarding.readiness.ownershipUnknownDetail": [
     {
       "type": 0,
-      "value": "このMacの作業ホストの所有状態をまだ確認できていません。もう一度確認してください。"
+      "value": "このMacを誰が使っているか、まだ確認できていません。もう一度確認してください。"
     }
   ],
   "onboarding.readiness.progressCount": [
@@ -1014,6 +1248,120 @@ export const catalog: MessageCatalog = {
       "value": "ステップ"
     }
   ],
+  "onboarding.readiness.sceneAdapter": [
+    {
+      "type": 0,
+      "value": "プログラムがもう一つ必要です"
+    }
+  ],
+  "onboarding.readiness.sceneAllowlist": [
+    {
+      "type": 0,
+      "value": "このMacではまだこのツールを使えません"
+    }
+  ],
+  "onboarding.readiness.sceneAskAdmin": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者にお問い合わせください。"
+    }
+  ],
+  "onboarding.readiness.sceneAskAdminOn": [
+    {
+      "type": 0,
+      "value": "ワークスペース管理者に確認してください。"
+    }
+  ],
+  "onboarding.readiness.sceneAskOperator": [
+    {
+      "type": 0,
+      "value": "ワークスペースの運営者にお問い合わせください。"
+    }
+  ],
+  "onboarding.readiness.sceneChecking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "onboarding.readiness.sceneHost": [
+    {
+      "type": 0,
+      "value": "このMacで答えるようにしますか？"
+    }
+  ],
+  "onboarding.readiness.sceneLogin": [
+    {
+      "type": 0,
+      "value": "ログインが必要です"
+    }
+  ],
+  "onboarding.readiness.sceneLoginUnknown": [
+    {
+      "type": 0,
+      "value": "ログインしているか確認できていません"
+    }
+  ],
+  "onboarding.readiness.sceneOwnerUnknown": [
+    {
+      "type": 0,
+      "value": "このMacを誰が使っているか確認できていません"
+    }
+  ],
+  "onboarding.readiness.sceneRelink": [
+    {
+      "type": 0,
+      "value": "このMacを再接続します"
+    }
+  ],
+  "onboarding.readiness.sceneServer": [
+    {
+      "type": 0,
+      "value": "このサーバーではまだ自分のコンピューターを呼び出せません"
+    }
+  ],
+  "onboarding.readiness.sceneSigning": [
+    {
+      "type": 0,
+      "value": "このMacを自分のデバイスとして登録します"
+    }
+  ],
+  "onboarding.readiness.sceneStopped": [
+    {
+      "type": 0,
+      "value": "このMacで答える機能がオフです"
+    }
+  ],
+  "onboarding.readiness.sceneToolMember": [
+    {
+      "type": 0,
+      "value": "このツールがオンか確認できていません"
+    }
+  ],
+  "onboarding.readiness.sceneToolOff": [
+    {
+      "type": 0,
+      "value": "管理者がこのツールをオフにしています"
+    }
+  ],
+  "onboarding.readiness.sceneUnknown": [
+    {
+      "type": 0,
+      "value": "まだ確認できていません"
+    }
+  ],
+  "onboarding.readiness.sceneWaiting": [
+    {
+      "type": 0,
+      "value": "準備しています"
+    }
+  ],
+  "onboarding.readiness.sceneWaitingLong": [
+    {
+      "type": 0,
+      "value": "少し時間がかかっています。"
+    }
+  ],
   "onboarding.readiness.serverNotAcceptingBanner": [
     {
       "type": 0,
@@ -1035,7 +1383,7 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingAction": [
     {
       "type": 0,
-      "value": "署名デバイスを登録"
+      "value": "登録"
     }
   ],
   "onboarding.readiness.signingBusy": [
@@ -1047,7 +1395,13 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingDetail": [
     {
       "type": 0,
-      "value": "パスワードを再確認し、システム確認とTouch IDを経てこのMacを署名デバイスとして登録します。パスワードは保存しません。"
+      "value": "パスワードを入力すると、確認画面とTouch IDが順に表示されます。"
+    }
+  ],
+  "onboarding.readiness.signingDetailNoPassword": [
+    {
+      "type": 0,
+      "value": "確認画面とTouch IDが順に表示されます。"
     }
   ],
   "onboarding.readiness.signingPasswordLabel": [
@@ -1059,25 +1413,25 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.signingRelinkAction": [
     {
       "type": 0,
-      "value": "署名デバイスを再接続"
+      "value": "再接続"
     }
   ],
   "onboarding.readiness.stepAdapter": [
     {
       "type": 0,
-      "value": "ACPアダプターを確認"
+      "value": "必要なプログラムをインストール"
     }
   ],
   "onboarding.readiness.stepAllowlist": [
     {
       "type": 0,
-      "value": "作業ホストの許可リストを確認"
+      "value": "このMacで使うツールを確認"
     }
   ],
   "onboarding.readiness.stepHostOnline": [
     {
       "type": 0,
-      "value": "作業ホストの接続を確認"
+      "value": "このMacの接続を確認"
     }
   ],
   "onboarding.readiness.stepNotDesktopApp": [
@@ -1095,31 +1449,31 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepQuestionFolder": [
     {
       "type": 0,
-      "value": "作業ホストの準備を待つ"
+      "value": "答える準備"
     }
   ],
   "onboarding.readiness.stepServerNotAccepting": [
     {
       "type": 0,
-      "value": "サーバーの署名呼び出し確認"
+      "value": "サーバーを確認"
     }
   ],
   "onboarding.readiness.stepSigningDevice": [
     {
       "type": 0,
-      "value": "署名デバイスを登録"
+      "value": "このMacを自分のデバイスとして登録"
     }
   ],
   "onboarding.readiness.stepToolLogin": [
     {
       "type": 0,
-      "value": "作業ホスト用ツールログイン"
+      "value": "ツールにログイン"
     }
   ],
   "onboarding.readiness.stepToolProfileDisabled": [
     {
       "type": 0,
-      "value": "管理者のツール許可を確認"
+      "value": "管理者の許可を確認"
     }
   ],
   "onboarding.readiness.stepUnknownDetail": [
@@ -1131,37 +1485,37 @@ export const catalog: MessageCatalog = {
   "onboarding.readiness.stepWorkHost": [
     {
       "type": 0,
-      "value": "このMacを作業ホストとして登録"
+      "value": "このMacで答える"
     }
   ],
   "onboarding.readiness.toolLoginRequired": [
     {
       "type": 0,
-      "value": "作業ホストで使うには、このツールに別途ログインが必要です。"
+      "value": "このMacで答えるには、このツールに別途ログインが必要です。"
     }
   ],
   "onboarding.readiness.toolLoginUnknown": [
     {
       "type": 0,
-      "value": "作業ホストでこのツールにログインしているか、まだ確認できていません。"
+      "value": "このMacで答えるときのログインをまだ確認できていません。"
     }
   ],
   "onboarding.readiness.toolProfileDisabledDetail": [
     {
       "type": 0,
-      "value": "管理者がこのツールのプロフィールをオフにしています。ワークスペース管理者にお問い合わせください。"
+      "value": "管理者がこのツールをオフにしています。ワークスペース管理者にお問い合わせください。"
     }
   ],
   "onboarding.readiness.toolProfileMemberLimitDetail": [
     {
       "type": 0,
-      "value": "一般メンバー権限ではこの画面からワークスペースのツール許可状態を確認できません。ワークスペース管理者にこのツールが有効か確認してください。"
+      "value": "このツールがオンになっているか、ワークスペース管理者に確認してください。"
     }
   ],
   "onboarding.readiness.toolProfileUnknownDetail": [
     {
       "type": 0,
-      "value": "管理者のツール許可状態をまだ確認できていません。もう一度確認してください。"
+      "value": "管理者がこのツールをオンにしているか、まだ確認できていません。もう一度確認してください。"
     }
   ],
   "onboarding.readiness.upcomingListLabel": [

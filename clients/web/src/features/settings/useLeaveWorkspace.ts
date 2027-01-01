@@ -1,6 +1,7 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useMutation } from "@tanstack/react-query";
 import { ApiError, leaveWorkspace } from "@momo/core/lib/api";
-import { errorMessage } from "@momo/core/features/settings/model";
+import { errorMessageKey } from "@momo/core/features/settings/model";
 import { useSession } from "@/app/session";
 
 // 워크스페이스 나가기의 쓰기 한 벌 (ADR-0161 D4, #5785).
@@ -13,6 +14,7 @@ import { useSession } from "@/app/session";
 
 // `onLeft`: 레일 타일 메뉴(#7173)처럼 나간 뒤 남은 워크스페이스로 옮겨 가는 자리가 로그아웃 대신 준다(ADR-0227 D7 「남은 계정으로」).
 export function useLeaveWorkspace(workspaceId: string, onLeft?: () => void, send?: () => Promise<unknown>) {
+  const formatMessage = useFormatMessage();
   const session = useSession();
   const leave = useMutation({
     mutationFn: () => (send ? send() : leaveWorkspace(workspaceId)),
@@ -25,6 +27,6 @@ export function useLeaveWorkspace(workspaceId: string, onLeft?: () => void, send
   // 마지막 소유자는 서버가 409로 거절한다. 그때는 로그아웃하지 않고 그 자리에서 이유를 말한다.
   const lastOwner =
     leave.isError && leave.error instanceof ApiError && leave.error.status === 409;
-  const otherError = leave.isError && !lastOwner ? errorMessage(leave.error) : null;
+  const otherError = leave.isError && !lastOwner ? formatMessage(errorMessageKey(leave.error)) : null;
   return { leave, lastOwner, otherError };
 }

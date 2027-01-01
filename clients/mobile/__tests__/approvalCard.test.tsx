@@ -117,7 +117,6 @@ const ME = {id: SELF, workspaceId: WS, displayName: '한지후'} as Member;
 
 const GATE: ApprovalGate = {
   approvalId: 'ap-1',
-  reversible: false,
   expiresAtMs: null,
 };
 
@@ -172,15 +171,34 @@ describe('요청 묶음 카드', () => {
   });
   it('문장과 값 둘만 먼저 말하고, 사유와 나머지 값은 자세히에서 읽어요', () => {
     const view = renderCard({message: modern(), gates, viewerMemberId: SELF});
-    expect(view.getByTestId('request-bundle-headline')).toHaveTextContent('김인턴 · 자기 소개를 바꾸려고 해요');
+    expect(view.getByTestId('request-bundle-headline')).toHaveTextContent('자기 소개를 바꾸려고 해요');
+    expect(view.getByTestId('request-bundle-card').props.accessibilityLabel).toMatch(/김인턴.*자기 소개.*이전 소개.*승인 필요/);
     expect(view.getAllByTestId('request-bundle-value')).toHaveLength(2);
     expect(view.getByLabelText('소개: 이전 값 이전 소개, 이후 값 다음 소개')).toBeTruthy();
     expect(view.getByText('외 1건')).toBeTruthy();
     expect(view.queryByTestId('request-bundle-details')).toBeNull();
     fireEvent.press(view.getByTestId('request-bundle-details-toggle'));
-    expect(view.getByText(/사유 · 요청한 소개를 반영해요/)).toBeTruthy();
+    expect(view.getByTestId('request-bundle-card').props.accessibilityLabel).toContain('소개: 이전 값 이전 소개, 이후 값 다음 소개');
+    const rationale = within(view.getByTestId('approval-action-rationale'));
+    expect(rationale.getByText('사유')).toBeTruthy();
+    expect(rationale.getByText('요청한 소개를 반영해요')).toBeTruthy();
     expect(view.queryByText(/원장 번호/)).toBeNull();
   });
+  it('도구를 승인하고 실행 소식이 없으면 승인까지만 말해요', () => {
+    const view = renderCard({message: modern({approval_status: 'approved', action_type: 'tool_call'}), viewerMemberId: SELF});
+    expect(view.getByTestId('request-bundle-sentence')).toHaveTextContent('승인함');
+    expect(view.getByTestId('request-bundle-card').props.accessibilityLabel).not.toContain('실행 중');
+  });
+  it.each([{is_reversible: false}, {decision_mode: 'open', is_reversible: true}, {decision_mode: undefined}])(
+    '열어야 하는 물음은 로터도 바로 정할 수 없다 %j', over => {
+      const view = renderCard({message: modern(over), gates, viewerMemberId: SELF});
+      expect(view.queryByTestId('card-approval-ap-1-approve')).toBeNull();
+      expect(view.getByTestId('request-bundle-card').props.accessibilityActions.map((a: {name: string}) => a.name)).not.toContain('approve');
+      fireEvent.press(view.getByText('열어서 결정'));
+      expect(view.getByTestId('request-bundle-details')).toBeTruthy();
+      expect(view.getByTestId('card-approval-ap-1-approve')).toBeTruthy();
+    },
+  );
   it('결정할 사람에게만 44 표적의 채움·윤곽 한 쌍과 승인·거부 로터가 서요', () => {
     const view = renderCard({message: modern(), gates, viewerMemberId: SELF});
     const approve = view.getByTestId('card-approval-ap-1-approve');
@@ -211,7 +229,8 @@ describe('요청 묶음 카드', () => {
     ['failed', 'failed', '실패'], ['cancelled', 'cancelled', '취소'],
   ])('%s를 같은 카드의 %s 상태로 읽어요', (status, state, word) => {
     const view = renderCard({message: modern({approval_status: status, action_type: 'tool_call'}), gates, viewerMemberId: SELF});
-    expect(view.getByTestId(`request-state-${state}`)).toHaveTextContent(word);
+    if (status === 'pending') expect(view.getByTestId('request-state-approval')).toHaveTextContent(word);
+    else expect(view.getByTestId(`request-state-${state}`).props.accessibilityLabel).toBe(word);
     expect(view.getAllByTestId('request-bundle-card')).toHaveLength(1);
     if (status !== 'pending') expect(view.queryByTestId('card-approval-ap-1-approve')).toBeNull();
   });
@@ -222,12 +241,12 @@ describe('요청 묶음 카드', () => {
   it('거부 영수증이 대기 칩을 덮어요', () => {
     const settled = renderCard({message: modern(), gates, viewerMemberId: SELF,
       receipts: new Map([['ap-1', {status: 'rejected', note: '거부를 기록했어요.'}]])});
-    expect(settled.getByTestId('request-state-declined')).toHaveTextContent('거부');
+    expect(settled.getByTestId('request-bundle-sentence')).toHaveTextContent(/거부/);
     expect(settled.queryByTestId('card-approval-ap-1-approve')).toBeNull();
   });
   it('기한이 10분 안이면 조용한 줄이 초 숫자 없이 알려 줘요', () => {
     const view = renderCard({message: modern({expires_at_ms: BASE_MS + 9 * 60_000}), gates, viewerMemberId: SELF});
-    expect(view.getByTestId('request-bundle-details-toggle')).toHaveTextContent('10분 안에 만료돼요 · 자세히');
+    expect(view.getByTestId('request-bundle-card')).toHaveTextContent(/10분 안에 만료돼요/);
   });
   it('묶음 필드를 보내지 않는 서버는 현행 카드로 폴백해요', () => {
     const view = renderCard({gates});
@@ -250,7 +269,7 @@ describe('요청 묶음 카드', () => {
       ['cancelled', 'cancelled', '취소'], ['rejected', 'declined', '거부'], ['expired', 'expired', '만료'],
     ]) {
       const view = renderCard({message: modern({approval_status: status, action_type: 'tool_call', code}), gates, viewerMemberId: SELF});
-      expect(view.getByTestId(`request-state-${state}`)).toHaveTextContent(word);
+      expect(view.getByTestId(`request-state-${state}`).props.accessibilityLabel).toBe(word);
       expect(view.getByTestId('request-bundle-sentence')).toHaveTextContent(exact(line));
       expect(view.queryByTestId('card-approval-ap-1-approve')).toBeNull();
       view.unmount();
@@ -379,7 +398,7 @@ describe('모르는 것을 안다고 말하지 않는다', () => {
   });
 
   it('서버가 가역이라 말한 것만 가역이다 — 없으면 되돌릴 수 없는 것으로 본다', () => {
-    expect(approvalGates([approval()], 'ch').get('ap-1')?.reversible).toBe(false);
+    expect(approvalGates([approval()], 'ch').get('ap-1')?.reversible).toBeUndefined();
     expect(
       approvalGates([approval({isReversible: true})], 'ch').get('ap-1')?.reversible,
     ).toBe(true);

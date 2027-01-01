@@ -77,6 +77,8 @@ export interface ServerInboxItem {
 }
 
 export const TEAM_MEMORY_ADMIN_NOTICE_KINDS = [
+  "agent_default_ask",
+  "agent_default_reading",
   "rollout_required",
   "teammate_call_enabled",
 ] as const;
@@ -383,6 +385,7 @@ export function parseTeamMemoryAdminNotice(raw: unknown): TeamMemoryAdminNotice 
     return null;
   }
   const agentMemberId = str(raw, "agentMemberId");
+  if (kind === "agent_default_reading" && !agentMemberId) return null;
   const actorMemberId = str(raw, "actorMemberId");
   const readAtRaw = str(raw, "readAt");
   const readAtMs = parseInboxTimeMs(readAtRaw);

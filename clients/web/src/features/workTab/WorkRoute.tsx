@@ -22,6 +22,7 @@ import { projectAddress } from "@/features/projects/paths";
 import { useProjectsEntry } from "@/features/projects/useProjects";
 
 /** 프로젝트 화면은 볼 프로젝트가 있는 사람만 받는다(#8202). */
+const ProjectPanesRoute = lazyScreen(() => import("@/features/projects/ProjectPanesRoute").then((m) => m.ProjectPanesRoute));
 const ProjectsRoute = lazyScreen(() => import("@/features/projects/ProjectsRoute").then((m) => m.ProjectsRoute));
 
 // Reading this as: 작업 탭 라우트(`/work`) for internal team users on web+Tauri,
@@ -133,6 +134,7 @@ export function WorkRoute() {
   }, [location.pathname, location.search, navigate]);
 
   if (view === "jobs") {
+    if (new URLSearchParams(location.search).get("view") === "panes") return <ProjectPanesRoute />;
     // 업무 원장(#7271 · #7292, 기능 표시 뒤): `/work`는 업무 목록이다. 옛 주소(`view=team|mine` · `who=`)는 업무 목록의
     // 같은 탭으로 옮긴다(주소를 바꿔 씀 — 뒤로 가기에 옛 주소가 남지 않는다). 표시가 꺼져 있으면 옛 화면 그대로다.
     // 세션 카드 깊은 링크(`?card=` — 사이드바 팀 세션 · 터미널 공유 링크)는 옛 화면의 서랍이 받는다. 업무 목록에는 그 서랍이 없다.

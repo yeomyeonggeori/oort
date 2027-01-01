@@ -1,4 +1,19 @@
 {
+  "chat.jump.newCount": "{count, number} 則新訊息",
+  "chat.jump.unreadCount": "查看上方 {count, number} 則新訊息",
+  "chat.agentDm.expand": "展開側欄",
+  "chat.agentDm.collapse": "收合側欄",
+  "chat.agentDm.doing": "正在處理",
+  "chat.agentDm.queued": "等待中",
+  "chat.agentDm.assigned": "已指派的工作",
+  "chat.agentDm.history": "已完成 {count, number} 項",
+  "chat.agentDm.checks": "待確認",
+  "chat.agentDm.received": "已收到",
+  "chat.agentDm.confirm": "請確認",
+  "chat.agentDm.done": "已完成",
+  "chat.agentDm.record": "工作記錄",
+  "chat.agentDm.steps": "查看工作進度",
+  "chat.agentDm.details": "工作詳情",
   "chat.composer.placeholderPlace": "在 {name} 傳訊息",
   "chat.composer.placeholderPerson": "傳訊息給 {name}",
   "chat.composer.placeholderGroup": "傳訊息給 {name} 與其他{count, number}人",
@@ -46,5 +61,6 @@
   "chat.dmAgents.speakerNotAvailable": "現在無法選擇。",
   "chat.dmAgents.speakerUnavailable": "現在無法在此對話中變更。",
   "chat.dmAgents.speakerNotFound": "現在無法變更。",
-  "chat.dmAgents.speakerRateLimited": "請求過於頻繁，請稍後再試。"
+  "chat.dmAgents.speakerRateLimited": "請求過於頻繁，請稍後再試。",
+  "chat.aiCard.loadFailed": "無法載入團隊 API 金鑰。{reason}"
 }

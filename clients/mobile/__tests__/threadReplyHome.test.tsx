@@ -194,14 +194,14 @@ describe('보내지 못한 스레드 답글의 에코', () => {
     ...over,
   });
 
-  it('대화 화면에 「전송 실패」 줄로 서고, 다시 보내기·지우기가 같은 행 키로 간다', () => {
+  it('대화 화면에 「보내지 못했어요」 줄로 서고, 다시 보내기·지우기가 같은 행 키로 간다', () => {
     const onResendPending = jest.fn();
     const onDiscardPending = jest.fn();
     channel([rootWith(SUMMARY_NEW)], {pending: [echo()], onResendPending, onDiscardPending});
     const row = screen.getByTestId('pending-row');
     expect(row).toBeTruthy();
     for (const bubble of screen.getAllByTestId('message-bubble-press')) fireEvent.press(bubble); // 이유는 눌러 펼친다(#6838)
-    expect(screen.getByText('전송 실패')).toBeTruthy();
+    expect(screen.getByText('보내지 못했어요')).toBeTruthy();
     // 어느 스레드로 가는 답글인지 에코도 같은 줄로 말한다.
     expect(screen.getByText('↳ 김인턴님 스레드에 답글')).toBeTruthy();
     fireEvent.press(screen.getByTestId('pending-resend'));
@@ -216,10 +216,10 @@ describe('보내지 못한 스레드 답글의 에코', () => {
     expect(screen.queryByTestId('reply-marker')).toBeNull();
   });
 
-  it('확정본이 나중에 도착하면 — 본류에서는 걸러져 있어도 — 실패 에코가 정착해 사라진다(이미 간 답글이 「전송 실패」로 남지 않는다)', () => {
+  it('확정본이 나중에 도착하면 — 본류에서는 걸러져 있어도 — 실패 에코가 정착해 사라진다(이미 간 답글이 「보내지 못했어요」로 남지 않는다)', () => {
     channel([rootWith(SUMMARY_NEW), reply(11, '밀어서 보낸 답글', {seq: 11})], {pending: [echo()]});
     expect(screen.queryByTestId('pending-row')).toBeNull();
-    expect(screen.queryByText('전송 실패')).toBeNull();
+    expect(screen.queryByText('보내지 못했어요')).toBeNull();
   });
 });
 

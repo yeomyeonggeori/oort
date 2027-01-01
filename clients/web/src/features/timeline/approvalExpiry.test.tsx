@@ -102,7 +102,7 @@ function actionProps(
     run_id: "0199aa11-2222-7000-8000-0000000000b2",
     channel_id: CHANNEL_ID,
     action_type: "workspace_action",
-    status: "pending",
+    is_reversible: true, status: "pending",
     expires_at_ms: expiresAtMs,
     title: "채널 만들기",
     summary: "그록봇이 제안했습니다.",
@@ -207,7 +207,7 @@ describe("승인 카드 기한 (#3738)", () => {
     // 양성 대조: 경고 줄이 실제로 서 있고 조용한 줄도 서 있다. 둘 중 하나가 없으면 이 시험은 아무것도 재지 않는다.
     const warning = q(el, "approval-note-expiry-soon");
     expect(warning).not.toBeNull();
-    expect(q(el, "request-bundle-details")?.textContent).toContain("자세히");
+    expect(q(el, "request-bundle-details")?.querySelector("summary")?.textContent).toContain("#계획");
     // 시간 말이 정확히 하나이고 그것이 조용한 줄의 정본 문장이다(푸시·폰·결정 무대와 같은 문장).
     expect(timeStatements(el)).toEqual(["10분 안에 만료돼요"]);
     // 경고 줄은 시간 없이 결과만 말한다.

@@ -950,7 +950,7 @@ export const catalog: MessageCatalog = {
   "sidebar.now.uncollected": [
     {
       "type": 0,
-      "value": "아직 받지 않았어요"
+      "value": "아직 못 봤어요"
     }
   ],
   "sidebar.now.working": [

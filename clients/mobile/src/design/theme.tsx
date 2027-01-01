@@ -112,8 +112,8 @@ type MobileAppearance = AppearanceV2<ThemeRef>;
 //
 // **OS 가 먼저 그리는 면도 같은 말을 해야 한다** (owner·planner 2026-10-26). 앱이 칠하는 면은 위의 스킴이
 // 정하지만, OS 가 칠하는 면은 알려 주지 않으면 기기 외양을 따른다.
-//   - 런치 화면·그 뒤 JS 첫 프레임까지의 루트 뷰: `LaunchBackground` 는 **라이트 한 색**이다(다크 변형 없음).
-//     기기가 다크여도 라이트로 뜬다. 다크를 고른 폰은 JS 첫 프레임에서 다크로 바뀌는 한 걸음을 진다(수용).
+//   - 켤 때: 런치 화면과 그 뒤의 층은 고른 테마도 스킴도 모르므로 **밤하늘 한 장**이다(#8097, owner 2026-12-30, `boot/launchSky`). 앱의 첫 화면이
+//     다 선 뒤에야 걷혀서, 고른 스킴이 무엇이든 그 밑에서 바로 나온다. 앱의 틈으로 비칠 수 있는 루트 뷰(`AppBackground`)는 **라이트 한 색**이다(다크 변형 없음).
 //     `projectShape.test.ts` 의 #2668 묶음이 지킨다.
 //   - 키보드: `useKeyboardAppearance()` 가 풀린 스킴을 돌려주고 모든 `<TextInput>` 이 든다.
 // =============================================================================
@@ -693,16 +693,6 @@ export function FixedScheme({
 export function BrandAppearance({children}: {children: React.ReactNode}): React.JSX.Element {
   const parent = useContext(ThemeContext);
   const value = useMemo(() => brandValue(parent, parent.scheme), [parent]);
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
-}
-
-/**
- * 켜는 화면(#8097): 네이티브가 이미 칠해 둔 밝은 한 색 위라서, 그 바탕이 걷힐 때까지(`on`) 고른 테마도 스킴도 따르지 않는다. 걷히면 그 밑의 앱과 같다.
- * 켜고 끄는 동안 아래를 새로 세우지 않게 늘 같은 자리에 선다.
- */
-export function LaunchAppearance({on, children}: {on: boolean; children: React.ReactNode}): React.JSX.Element {
-  const parent = useContext(ThemeContext);
-  const value = useMemo(() => (on ? brandValue(parent, 'light') : parent), [parent, on]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

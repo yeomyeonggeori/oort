@@ -174,134 +174,32 @@ describe("생존 라벨", () => {
     expect(el.textContent).toBe("");
   });
 
-  it("서버가 준 상태가 그대로 낱말이 된다", async () => {
-    const cases: [AgentLivenessState, number | undefined, string][] = [
-      ["responsive", 3, "응답함 3분 전"],
-      ["alive_idle", 1, "살아 있음 · 대기 중"],
-      ["work_waiting", undefined, "일이 기다리는 중"],
-      ["woken_not_collected", undefined, "깨웠지만 아직 안 가져감"],
-      ["unresponsive", 12, "응답 없음 12분"],
-    ];
-    for (const [state, minutes, text] of cases) {
-      answer(state, minutes);
+  it.each(["responsive", "alive_idle", "work_waiting", "woken_not_collected", "unresponsive", "quiet", "error"] as const)(
+    "열린 부름이 없을 때 %s 신호만으로는 말하지 않는다", async state => {
+      answer(state, 10);
       const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }));
       await settle();
-      const node = el.querySelector('[data-testid="agent-liveness"]');
-      expect(node?.getAttribute("data-state")).toBe(state);
-      expect(node?.textContent).toContain(text);
-      act(() => root?.unmount());
-      host?.remove();
+      expect(fetchLiveness).toHaveBeenCalledWith(WS, AGENT);
+      expect(el.textContent).toBe("");
     }
-  });
+  );
 
-  it("부를 때만 오는 비서: 서버의 셋을 말하고, 뜻은 툴팁이 펼친다. 멤버의 화면에 본 때가 없다 (ADR-0162 증보 22 WK9)", async () => {
-    for (const [state, text, dot, meaning] of [
-      ["ready", "깨어 있으면 바로", "ok", "조금 전까지 신호를 보고 있었어요. 부르면 알아채요"],
-      ["quiet", "조용함", "muted", "지금은 신호를 보지 않아요. 부름은 하루 동안 남아요"],
-      ["ended", "연결 끊김", "muted", "다시 데려와야 부를 수 있어요"],
-    ] as const) {
-      fetchLiveness.mockResolvedValue({
-        agentMemberId: AGENT,
-        // 와이어 경계(`agentLivenessFromWire`)가 앉히는 자리다. 서버의 「응답 없음」이 어떻게 여기로 오는지는 코어 시험이 잰다.
-        state: ({ ready: "alive_idle", quiet: "quiet", ended: "inactive" } as const)[state],
-        lastSignalAtMs: NOW - 2 * 3_600_000,
-        wake: { state, by: "look" },
-      });
-      const el = mount(createElement(AgentLivenessBar, { agentId: AGENT }));
-      await settle();
-      const node = el.querySelector('[data-testid="agent-liveness"]')!;
-      expect(node.querySelector(".truncate")?.textContent).toBe(text);
-      expect([node.getAttribute("data-dot-tone"), node.getAttribute("data-tone"), node.getAttribute("title")]).toEqual([
-        dot,
-        "neutral",
-        meaning,
-      ]);
-      expect(node.outerHTML).not.toMatch(/응답 없음|마지막|시간/);
-      // 스스로 신호를 보는 비서에게는 울릴 도어벨이 없다: 누르면 늘 거절되는 단추를 세우지 않는다.
-      expect(el.querySelector('[data-testid="wake-agent-button"]')).toBeNull();
-      act(() => root?.unmount());
-      host?.remove();
-    }
-  });
-
-  it("사이드바 DM 행용 compact 변형은 없다 (#3964): 행은 글자 대신 아바타 점이 말한다", async () => {
-    answer("woken_not_collected");
+  it.each(["ready", "quiet", "ended"] as const)("신호 주소 %s", async state => {
+    fetchLiveness.mockResolvedValue({agentMemberId: AGENT, state: "quiet", wake: {state, by: "look"}});
     const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }));
     await settle();
-    const node = el.querySelector('[data-testid="agent-liveness"]');
-    // 칩은 낱말 전체를 그린다(짧은 낱말 「안 가져감」이 아니라).
-    expect(node?.querySelector(".truncate")?.textContent).toBe("깨웠지만 아직 안 가져감");
-    expect(node?.hasAttribute("data-variant")).toBe(false);
+    expect(el.textContent).toBe(state === "ended" ? "연결 안 됨" : "");
+    expect(el.className).not.toContain("warn");
   });
 
-  it("칩의 점은 아바타 점과 같은 함수(agentDotTone)와 한 클래스 맵을 읽는다: 한 상태가 한 색 (#3964, 소유자 결정 2026-10-17)", async () => {
-    // [상태, 칩 글자 색의 생존 톤(data-tone), 점 톤(data-dot-tone), 점 클래스]. 살아 있음·대기도 초록이다(Buzz식).
-    const cases: [AgentLivenessState, string, string, string][] = [
-      ["responsive", "ok", "ok", "bg-ok"],
-      ["alive_idle", "neutral", "ok", "bg-ok"],
-      ["quiet", "neutral", "muted", "bg-ink-muted"],
-      ["inactive", "neutral", "muted", "bg-ink-muted"],
-      ["work_waiting", "warn", "warn", "bg-warn"],
-    ];
-    for (const [state, tone, dotTone, dotClass] of cases) {
-      answer(state, 1);
-      const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }));
-      await settle();
-      const node = el.querySelector('[data-testid="agent-liveness"]');
-      expect(node?.getAttribute("data-tone"), state).toBe(tone);
-      expect(node?.getAttribute("data-dot-tone"), state).toBe(dotTone);
-      expect(node?.querySelector("span[aria-hidden]")?.className, state).toContain(dotClass);
-      act(() => root?.unmount());
-      host?.remove();
-    }
-  });
-
-  it("넓은 자리는 뜻을 보조기술에 한 번만 준다 (title로 또 주지 않는다)", async () => {
-    answer("alive_idle", 1);
-    const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }));
+  it.each(["owner", "admin", "member"] as const)("연결 종료는 보는 사람의 역할과 무관하다 (%s)", async role => {
+    roster.members = [person(role)];
+    answer("inactive");
+    const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }), en);
     await settle();
-    const node = el.querySelector('[data-testid="agent-liveness"]');
-    expect(node?.getAttribute("title")).toBeNull();
-    expect(node?.querySelector(".sr-only")?.textContent).toContain("일은 가져가지 않고 있어요");
-  });
-
-  it("경고색은 다시 깨울 수 있는 사람(owner/admin)에게만 경고다", async () => {
-    answer("work_waiting");
-    let el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }));
-    await settle();
-    expect(el.querySelector('[data-testid="agent-liveness"]')?.getAttribute("data-tone")).toBe("warn");
-    act(() => root?.unmount());
-    host?.remove();
-
-    roster.members = [person("member")];
-    el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }));
-    await settle();
-    // 같은 사실, 같은 낱말. 할 수 있는 일이 없는 사람에게는 색이 경고하지 않는다.
-    const node = el.querySelector('[data-testid="agent-liveness"]');
-    expect(node?.getAttribute("data-state")).toBe("work_waiting");
-    expect(node?.getAttribute("data-tone")).toBe("neutral");
-    expect(node?.textContent).toContain("일이 기다리는 중");
-  });
-  it("영어 화면에서는 상태별 낱말과 보조기술 뜻이 모두 영어로 나온다", async () => {
-    const cases: [AgentLivenessState, number | undefined, string, string][] = [
-      ["responsive", 3, "Responded 3 min ago", "recently checked for or picked up work"],
-      ["alive_idle", 1, "Alive · Idle", "not picking up work"],
-      ["work_waiting", undefined, "Work waiting", "waiting for a while"],
-      ["woken_not_collected", undefined, "Woken, not picked up yet", "hasn't picked up the work"],
-      ["unresponsive", 12, "No response for 12 min", "No signals for a long time"],
-    ];
-    for (const [state, minutes, text, meaningPart] of cases) {
-      answer(state, minutes);
-      const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }), en);
-      await settle();
-      const node = el.querySelector('[data-testid="agent-liveness"]');
-      expect(node?.getAttribute("data-state"), state).toBe(state);
-      expect(node?.querySelector(".truncate")?.textContent, state).toBe(text);
-      expect(node?.querySelector(".sr-only")?.textContent, state).toContain(meaningPart);
-      expect(node?.textContent ?? "", state).not.toMatch(/[가-힣]/);
-      act(() => root?.unmount());
-      host?.remove();
-    }
+    const chip = el.querySelector('[data-testid="agent-liveness"]');
+    expect(chip?.textContent).toBe("Not connected");
+    expect(chip?.getAttribute("data-tone")).toBe("danger");
   });
 });
 
@@ -336,12 +234,12 @@ describe("다시 깨우기", () => {
     expect(el.querySelector('[data-testid="wake-agent-status"]')?.className).toContain("sr-only");
   });
 
-  it("owner/admin이 아니면 보이지 않는다: 라벨만 남는다", async () => {
+  it("owner/admin이 아니면 깨우기 단추가 보이지 않는다", async () => {
     roster.members = [person("member")];
     answer("woken_not_collected");
     const el = mount(createElement(AgentLivenessBar, { agentId: AGENT }));
     await settle();
-    expect(el.querySelector('[data-testid="agent-liveness"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="agent-liveness"]')).toBeNull();
     expect(button(el)).toBeNull();
   });
 
@@ -358,7 +256,7 @@ describe("다시 깨우기", () => {
       fetchLiveness.mockResolvedValue({ agentMemberId: AGENT, state, wake: { state: wakeState, by: "signal" } });
       el = mount(createElement(AgentLivenessBar, { agentId: AGENT }));
       await settle();
-      expect([el.querySelector('[data-testid="agent-liveness"]')?.getAttribute("data-state"), button(el) !== null]).toEqual([state, offered]);
+      expect([el.querySelector('[data-testid="agent-liveness"]')?.getAttribute("data-state"), button(el) !== null]).toEqual([undefined, offered]);
       act(() => root?.unmount());
       host?.remove();
     }

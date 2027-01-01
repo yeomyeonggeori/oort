@@ -1232,6 +1232,6 @@ async fn the_text_works_to_the_letter() {
 #[path = "invite_scope_8092.rs"]
 mod invite_scope;
 
-/// A person calls the agent again (증보 26).
+/// A person calls the agent again (증보 27).
 #[path = "agent_recall_8092.rs"]
 mod recall;

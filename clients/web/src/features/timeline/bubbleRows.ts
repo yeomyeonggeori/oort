@@ -1,3 +1,4 @@
+import type { TypingItem } from "./useTypingTail";
 import { bubbleLayout, type BubbleLayoutRow, type BubblePosition, type BubbleRow } from "@momo/core/features/timeline/bubbleLayout";
 import { BIG_EMOJI_WEB_MAX_VERSION, isBigEmojiBody } from "@momo/core/features/timeline/bigEmoji";
 import { echoAtMs, type TimelineItem } from "@momo/core/features/timeline/model";
@@ -57,7 +58,7 @@ export function attachmentBlock(view: BubbleView, hasText: boolean): { textView:
   };
 }
 
-type ListItem = (TimelineItem | { kind: "intro"; key: string }) & HiddenRunFields;
+type ListItem = (TimelineItem | TypingItem | { kind: "intro"; key: string }) & HiddenRunFields;
 
 /** 겹쳐 둔 가린 글(ADR-0241 D5). 이웃의 이름 · 얼굴 · 시각은 여기서 끊기고, 간격은 말풍선과 같다. */
 const isHazy = (item: ListItem | undefined): boolean => item?.hidden?.open === false;
@@ -86,6 +87,9 @@ function contentOf(message: Message, kind: AuthorKind | null | undefined): Bubbl
 
 function toLayoutRow(item: ListItem, facts: BubbleFacts): BubbleLayoutRow {
   if (item.kind === "intro") return { kind: "day" };
+  if (item.kind === "typing") {
+    return { kind: "message", authorMemberId: item.authorMemberId, createdAtMs: item.createdAtMs, startsGroup: item.startsGroup };
+  }
   if (item.kind === "pending") {
     const { authorMemberId } = item.pending;
     return { kind: "pending", authorMemberId, createdAtMs: echoAtMs(item.pending, facts.serverOffsetMs), startsGroup: item.startsGroup };
@@ -151,7 +155,7 @@ export function bubbleViews(items: readonly ListItem[], facts: BubbleFacts): Map
       showTime: cell.showTime || (row.content !== "fullCard" && cardEndsMinute(rows, i)),
       // 펼친 가린 글은 1:1에서도 이름을 세운다: 「신고한 글」 표시가 설 자리가 이름 옆이다.
       showName: cell.showName || (items[i].hidden !== undefined && row.startsGroup === true),
-      avatarSize: cell.avatarSize,
+      avatarSize: items[i].kind === "typing" && !row.authorMemberId ? 0 : cell.avatarSize,
       flush: flushAt(i),
       // 장 아래에서는 이어지는 말풍선의 좁은 간격(2)만 답글 줄의 간격으로 연다. 묶음이 바뀌는 간격은 그대로라 장이 서고 답이 달려도 같다.
       afterThread:

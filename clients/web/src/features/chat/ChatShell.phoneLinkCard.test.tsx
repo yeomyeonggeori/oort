@@ -15,6 +15,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { Channel } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { StartCards } from "@/features/timeline/lazyRowCards";
 import { ChatShell } from "./ChatShell";
 import { clearFreshSignup, markFreshSignup } from "@/features/welcome/freshSignup";
 import {
@@ -277,6 +278,7 @@ function mountShell(): HTMLElement {
   return host;
 }
 
+beforeAll(() => StartCards.preload());
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(window, "matchMedia", {

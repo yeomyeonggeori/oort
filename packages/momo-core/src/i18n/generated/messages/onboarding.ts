@@ -26,6 +26,26 @@ export const messageKeys = [
   "onboarding.access.title",
   "onboarding.access.toolsDetail",
   "onboarding.access.toolsHeading",
+  "onboarding.agentConnect.answer",
+  "onboarding.agentConnect.cancel",
+  "onboarding.agentConnect.checking",
+  "onboarding.agentConnect.chooseAlias",
+  "onboarding.agentConnect.connecting",
+  "onboarding.agentConnect.doneDetail",
+  "onboarding.agentConnect.doneOne",
+  "onboarding.agentConnect.doneTwo",
+  "onboarding.agentConnect.failed",
+  "onboarding.agentConnect.group",
+  "onboarding.agentConnect.linked",
+  "onboarding.agentConnect.login",
+  "onboarding.agentConnect.lookRight",
+  "onboarding.agentConnect.notInstalled",
+  "onboarding.agentConnect.permission",
+  "onboarding.agentConnect.prompt",
+  "onboarding.agentConnect.promptCopied",
+  "onboarding.agentConnect.reopenBrowser",
+  "onboarding.agentConnect.statusUnknown",
+  "onboarding.agentConnect.title",
   "onboarding.aiConnectCopy.commandAria",
   "onboarding.aiConnectCopy.copied",
   "onboarding.aiConnectCopy.copy",
@@ -213,6 +233,8 @@ export const messageKeys = [
   "onboarding.localAgent.aliasConfirm",
   "onboarding.localAgent.aliasConnecting",
   "onboarding.localAgent.aliasDialogDetail",
+  "onboarding.localAgent.aliasDialogLabel",
+  "onboarding.localAgent.aliasDialogTaken",
   "onboarding.localAgent.aliasDialogTitle",
   "onboarding.localAgent.back",
   "onboarding.localAgent.browserDetail",
@@ -311,6 +333,15 @@ export const messageKeys = [
   "onboarding.readiness.doneDetail",
   "onboarding.readiness.doneHeading",
   "onboarding.readiness.doneListLabel",
+  "onboarding.readiness.errAlready",
+  "onboarding.readiness.errApp",
+  "onboarding.readiness.errChanged",
+  "onboarding.readiness.errLinked",
+  "onboarding.readiness.errName",
+  "onboarding.readiness.errPinned",
+  "onboarding.readiness.errProgram",
+  "onboarding.readiness.errRegister",
+  "onboarding.readiness.errServer",
   "onboarding.readiness.folderTimedOut",
   "onboarding.readiness.folderWaiting",
   "onboarding.readiness.hostNameConflictHint",
@@ -329,12 +360,32 @@ export const messageKeys = [
   "onboarding.readiness.progressCount",
   "onboarding.readiness.recheckAction",
   "onboarding.readiness.remainingSummary",
+  "onboarding.readiness.sceneAdapter",
+  "onboarding.readiness.sceneAllowlist",
+  "onboarding.readiness.sceneAskAdmin",
+  "onboarding.readiness.sceneAskAdminOn",
+  "onboarding.readiness.sceneAskOperator",
+  "onboarding.readiness.sceneChecking",
+  "onboarding.readiness.sceneHost",
+  "onboarding.readiness.sceneLogin",
+  "onboarding.readiness.sceneLoginUnknown",
+  "onboarding.readiness.sceneOwnerUnknown",
+  "onboarding.readiness.sceneRelink",
+  "onboarding.readiness.sceneServer",
+  "onboarding.readiness.sceneSigning",
+  "onboarding.readiness.sceneStopped",
+  "onboarding.readiness.sceneToolMember",
+  "onboarding.readiness.sceneToolOff",
+  "onboarding.readiness.sceneUnknown",
+  "onboarding.readiness.sceneWaiting",
+  "onboarding.readiness.sceneWaitingLong",
   "onboarding.readiness.serverNotAcceptingBanner",
   "onboarding.readiness.serverNotAcceptingDetail",
   "onboarding.readiness.sessionChanged",
   "onboarding.readiness.signingAction",
   "onboarding.readiness.signingBusy",
   "onboarding.readiness.signingDetail",
+  "onboarding.readiness.signingDetailNoPassword",
   "onboarding.readiness.signingPasswordLabel",
   "onboarding.readiness.signingRelinkAction",
   "onboarding.readiness.stepAdapter",
@@ -488,6 +539,45 @@ export const argumentSpecs = {
   "onboarding.access.title": {},
   "onboarding.access.toolsDetail": {},
   "onboarding.access.toolsHeading": {},
+  "onboarding.agentConnect.answer": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.cancel": {},
+  "onboarding.agentConnect.checking": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.chooseAlias": {},
+  "onboarding.agentConnect.connecting": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.doneDetail": {},
+  "onboarding.agentConnect.doneOne": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.doneTwo": {
+    "first": "string",
+    "second": "string"
+  },
+  "onboarding.agentConnect.failed": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.group": {},
+  "onboarding.agentConnect.linked": {},
+  "onboarding.agentConnect.login": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.lookRight": {},
+  "onboarding.agentConnect.notInstalled": {},
+  "onboarding.agentConnect.permission": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.prompt": {
+    "cli": "string"
+  },
+  "onboarding.agentConnect.promptCopied": {},
+  "onboarding.agentConnect.reopenBrowser": {},
+  "onboarding.agentConnect.statusUnknown": {},
+  "onboarding.agentConnect.title": {},
   "onboarding.aiConnectCopy.commandAria": {},
   "onboarding.aiConnectCopy.copied": {},
   "onboarding.aiConnectCopy.copy": {},
@@ -703,6 +793,8 @@ export const argumentSpecs = {
   "onboarding.localAgent.aliasConfirm": {},
   "onboarding.localAgent.aliasConnecting": {},
   "onboarding.localAgent.aliasDialogDetail": {},
+  "onboarding.localAgent.aliasDialogLabel": {},
+  "onboarding.localAgent.aliasDialogTaken": {},
   "onboarding.localAgent.aliasDialogTitle": {
     "cli": "string"
   },
@@ -840,6 +932,15 @@ export const argumentSpecs = {
   },
   "onboarding.readiness.doneHeading": {},
   "onboarding.readiness.doneListLabel": {},
+  "onboarding.readiness.errAlready": {},
+  "onboarding.readiness.errApp": {},
+  "onboarding.readiness.errChanged": {},
+  "onboarding.readiness.errLinked": {},
+  "onboarding.readiness.errName": {},
+  "onboarding.readiness.errPinned": {},
+  "onboarding.readiness.errProgram": {},
+  "onboarding.readiness.errRegister": {},
+  "onboarding.readiness.errServer": {},
   "onboarding.readiness.folderTimedOut": {},
   "onboarding.readiness.folderWaiting": {},
   "onboarding.readiness.hostNameConflictHint": {},
@@ -863,12 +964,32 @@ export const argumentSpecs = {
   "onboarding.readiness.remainingSummary": {
     "count": "number"
   },
+  "onboarding.readiness.sceneAdapter": {},
+  "onboarding.readiness.sceneAllowlist": {},
+  "onboarding.readiness.sceneAskAdmin": {},
+  "onboarding.readiness.sceneAskAdminOn": {},
+  "onboarding.readiness.sceneAskOperator": {},
+  "onboarding.readiness.sceneChecking": {},
+  "onboarding.readiness.sceneHost": {},
+  "onboarding.readiness.sceneLogin": {},
+  "onboarding.readiness.sceneLoginUnknown": {},
+  "onboarding.readiness.sceneOwnerUnknown": {},
+  "onboarding.readiness.sceneRelink": {},
+  "onboarding.readiness.sceneServer": {},
+  "onboarding.readiness.sceneSigning": {},
+  "onboarding.readiness.sceneStopped": {},
+  "onboarding.readiness.sceneToolMember": {},
+  "onboarding.readiness.sceneToolOff": {},
+  "onboarding.readiness.sceneUnknown": {},
+  "onboarding.readiness.sceneWaiting": {},
+  "onboarding.readiness.sceneWaitingLong": {},
   "onboarding.readiness.serverNotAcceptingBanner": {},
   "onboarding.readiness.serverNotAcceptingDetail": {},
   "onboarding.readiness.sessionChanged": {},
   "onboarding.readiness.signingAction": {},
   "onboarding.readiness.signingBusy": {},
   "onboarding.readiness.signingDetail": {},
+  "onboarding.readiness.signingDetailNoPassword": {},
   "onboarding.readiness.signingPasswordLabel": {},
   "onboarding.readiness.signingRelinkAction": {},
   "onboarding.readiness.stepAdapter": {},
@@ -1078,6 +1199,26 @@ export interface MessageArgs {
   "onboarding.access.title": Record<string, never>;
   "onboarding.access.toolsDetail": Record<string, never>;
   "onboarding.access.toolsHeading": Record<string, never>;
+  "onboarding.agentConnect.answer": { cli: string };
+  "onboarding.agentConnect.cancel": Record<string, never>;
+  "onboarding.agentConnect.checking": { cli: string };
+  "onboarding.agentConnect.chooseAlias": Record<string, never>;
+  "onboarding.agentConnect.connecting": { cli: string };
+  "onboarding.agentConnect.doneDetail": Record<string, never>;
+  "onboarding.agentConnect.doneOne": { cli: string };
+  "onboarding.agentConnect.doneTwo": { first: string; second: string };
+  "onboarding.agentConnect.failed": { cli: string };
+  "onboarding.agentConnect.group": Record<string, never>;
+  "onboarding.agentConnect.linked": Record<string, never>;
+  "onboarding.agentConnect.login": { cli: string };
+  "onboarding.agentConnect.lookRight": Record<string, never>;
+  "onboarding.agentConnect.notInstalled": Record<string, never>;
+  "onboarding.agentConnect.permission": { cli: string };
+  "onboarding.agentConnect.prompt": { cli: string };
+  "onboarding.agentConnect.promptCopied": Record<string, never>;
+  "onboarding.agentConnect.reopenBrowser": Record<string, never>;
+  "onboarding.agentConnect.statusUnknown": Record<string, never>;
+  "onboarding.agentConnect.title": Record<string, never>;
   "onboarding.aiConnectCopy.commandAria": Record<string, never>;
   "onboarding.aiConnectCopy.copied": Record<string, never>;
   "onboarding.aiConnectCopy.copy": Record<string, never>;
@@ -1265,6 +1406,8 @@ export interface MessageArgs {
   "onboarding.localAgent.aliasConfirm": Record<string, never>;
   "onboarding.localAgent.aliasConnecting": Record<string, never>;
   "onboarding.localAgent.aliasDialogDetail": Record<string, never>;
+  "onboarding.localAgent.aliasDialogLabel": Record<string, never>;
+  "onboarding.localAgent.aliasDialogTaken": Record<string, never>;
   "onboarding.localAgent.aliasDialogTitle": { cli: string };
   "onboarding.localAgent.back": Record<string, never>;
   "onboarding.localAgent.browserDetail": Record<string, never>;
@@ -1363,6 +1506,15 @@ export interface MessageArgs {
   "onboarding.readiness.doneDetail": { handle: string };
   "onboarding.readiness.doneHeading": Record<string, never>;
   "onboarding.readiness.doneListLabel": Record<string, never>;
+  "onboarding.readiness.errAlready": Record<string, never>;
+  "onboarding.readiness.errApp": Record<string, never>;
+  "onboarding.readiness.errChanged": Record<string, never>;
+  "onboarding.readiness.errLinked": Record<string, never>;
+  "onboarding.readiness.errName": Record<string, never>;
+  "onboarding.readiness.errPinned": Record<string, never>;
+  "onboarding.readiness.errProgram": Record<string, never>;
+  "onboarding.readiness.errRegister": Record<string, never>;
+  "onboarding.readiness.errServer": Record<string, never>;
   "onboarding.readiness.folderTimedOut": Record<string, never>;
   "onboarding.readiness.folderWaiting": Record<string, never>;
   "onboarding.readiness.hostNameConflictHint": Record<string, never>;
@@ -1381,12 +1533,32 @@ export interface MessageArgs {
   "onboarding.readiness.progressCount": { current: number; total: number };
   "onboarding.readiness.recheckAction": Record<string, never>;
   "onboarding.readiness.remainingSummary": { count: number };
+  "onboarding.readiness.sceneAdapter": Record<string, never>;
+  "onboarding.readiness.sceneAllowlist": Record<string, never>;
+  "onboarding.readiness.sceneAskAdmin": Record<string, never>;
+  "onboarding.readiness.sceneAskAdminOn": Record<string, never>;
+  "onboarding.readiness.sceneAskOperator": Record<string, never>;
+  "onboarding.readiness.sceneChecking": Record<string, never>;
+  "onboarding.readiness.sceneHost": Record<string, never>;
+  "onboarding.readiness.sceneLogin": Record<string, never>;
+  "onboarding.readiness.sceneLoginUnknown": Record<string, never>;
+  "onboarding.readiness.sceneOwnerUnknown": Record<string, never>;
+  "onboarding.readiness.sceneRelink": Record<string, never>;
+  "onboarding.readiness.sceneServer": Record<string, never>;
+  "onboarding.readiness.sceneSigning": Record<string, never>;
+  "onboarding.readiness.sceneStopped": Record<string, never>;
+  "onboarding.readiness.sceneToolMember": Record<string, never>;
+  "onboarding.readiness.sceneToolOff": Record<string, never>;
+  "onboarding.readiness.sceneUnknown": Record<string, never>;
+  "onboarding.readiness.sceneWaiting": Record<string, never>;
+  "onboarding.readiness.sceneWaitingLong": Record<string, never>;
   "onboarding.readiness.serverNotAcceptingBanner": Record<string, never>;
   "onboarding.readiness.serverNotAcceptingDetail": Record<string, never>;
   "onboarding.readiness.sessionChanged": Record<string, never>;
   "onboarding.readiness.signingAction": Record<string, never>;
   "onboarding.readiness.signingBusy": Record<string, never>;
   "onboarding.readiness.signingDetail": Record<string, never>;
+  "onboarding.readiness.signingDetailNoPassword": Record<string, never>;
   "onboarding.readiness.signingPasswordLabel": Record<string, never>;
   "onboarding.readiness.signingRelinkAction": Record<string, never>;
   "onboarding.readiness.stepAdapter": Record<string, never>;

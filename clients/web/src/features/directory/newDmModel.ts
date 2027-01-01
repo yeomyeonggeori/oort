@@ -25,7 +25,7 @@ export function existingDmChannelId(
   peerId: string
 ): string | null {
   for (const channel of channels) {
-    if (channel.kind !== "dm" || channel.archivedAtMs !== undefined) continue;
+    if (channel.kind !== "dm" || channel.isGroup === true || channel.archivedAtMs !== undefined) continue;
     const others = (channel.memberIds ?? []).filter((id) => !uuidEq(id, selfMemberId));
     if (others.length === 1 && uuidEq(others[0], peerId)) return channel.id;
   }

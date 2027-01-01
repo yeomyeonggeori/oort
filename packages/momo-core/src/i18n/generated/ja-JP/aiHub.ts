@@ -1783,6 +1783,24 @@ export const catalog: MessageCatalog = {
       "value": "AIサービス"
     }
   ],
+  "aiHub.teamKeys.creditLeft": [
+    {
+      "type": 0,
+      "value": "残り"
+    },
+    {
+      "type": 1,
+      "value": "left"
+    },
+    {
+      "type": 0,
+      "value": " · 上限"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    }
+  ],
   "aiHub.teamKeys.disconnect": [
     {
       "type": 0,
@@ -1813,6 +1831,39 @@ export const catalog: MessageCatalog = {
       "value": "オン"
     }
   ],
+  "aiHub.teamKeys.keyExpired": [
+    {
+      "type": 0,
+      "value": "期限切れのキーです"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresInDays": [
+    {
+      "type": 2,
+      "value": "days",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日後に期限が切れます"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresOn": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "に期限が切れます"
+    }
+  ],
+  "aiHub.teamKeys.keyExpiresToday": [
+    {
+      "type": 0,
+      "value": "今日期限が切れます"
+    }
+  ],
   "aiHub.teamKeys.keysHeading": [
     {
       "type": 0,
@@ -1823,6 +1874,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "内部用 · 新規作成不可"
+    }
+  ],
+  "aiHub.teamKeys.limitResetDaily": [
+    {
+      "type": 0,
+      "value": "毎日リセットされます"
+    }
+  ],
+  "aiHub.teamKeys.limitResetMonthly": [
+    {
+      "type": 0,
+      "value": "毎月リセットされます"
+    }
+  ],
+  "aiHub.teamKeys.limitResetWeekly": [
+    {
+      "type": 0,
+      "value": "毎週リセットされます"
     }
   ],
   "aiHub.teamKeys.mockLine": [

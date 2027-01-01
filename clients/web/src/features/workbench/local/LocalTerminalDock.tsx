@@ -114,6 +114,7 @@ import type { PaneLaneView, PaneShareChrome, PaneStatusView } from "../Workbench
 import { ShareDialog, type ShareIntent } from "./share/ShareDialog";
 import type { PaneShareSource } from "./share/paneShareSource";
 import { shareMenuEntries, type ShareAction } from "./share/shareMenu";
+import { bindPaneOpener, isLocalPaneHidden, setLocalPaneHidden } from "./runningPanes";
 import { SHARE_COPY } from "./share/shareCopy";
 import {
   AGENT_LANE_LABEL,
@@ -239,6 +240,7 @@ export function LocalTerminalDock({
   launchSource,
   startSource,
   share,
+  listEnabled = false,
   openAgentSession = null,
   onAgentSessionOpened,
 }: {
@@ -279,6 +281,7 @@ export function LocalTerminalDock({
    * 골라야 켜진다.
    */
   share?: PaneShareSource;
+  listEnabled?: boolean;
   /**
    * 열어 달라는 A 세션(#5595): 작업 권한 요청 배너를 누르면 셸이 넘긴다. 이미 칸에 묶여 있으면 그 칸을 활성으로,
    * 아니면 새 세션 메뉴와 같은 자리 규칙(`openAgent`)으로 연다. 한 번 열고 `onAgentSessionOpened`를 부른다.
@@ -410,7 +413,8 @@ export function LocalTerminalDock({
   };
   const shareEntriesOf = (paneId: string): SessionRowMenuEntry[] | null => {
     if (!shareSource || agentOfRef.current(paneId) !== null) return null;
-    return shareMenuEntries(shareSource.share.getState(paneId).kind).map((entry) => ({
+    const kind = shareSource.share.getState(paneId).kind;
+    const entries: SessionRowMenuEntry[] = shareMenuEntries(kind).map((entry) => ({
       id: entry.id,
       label: entry.label,
       disabled: entry.disabled,
@@ -418,6 +422,19 @@ export function LocalTerminalDock({
         if (entry.id !== "busy") void runShareAction(paneId, entry.id);
       },
     }));
+    const session = sessionMap.get(paneId);
+    if (listEnabled && kind === "off" && session?.phase === "running" && (session.program.kind === "shell" || session.program.kind === "harness")) {
+      const hidden = isLocalPaneHidden(paneId);
+      entries.push({
+        id: "visibility",
+        label: formatMessage(hidden ? "workItems.panes.show" : "workItems.panes.hide"),
+        onSelect: () => {
+          setLocalPaneHidden(paneId, !hidden);
+          bumpShare();
+        },
+      });
+    }
+    return entries;
   };
   const shareChromeOf = (pane: WorkbenchPaneInfo): PaneShareChrome | null => {
     const entries = shareEntriesOf(pane.id);
@@ -541,6 +558,8 @@ export function LocalTerminalDock({
     },
     [focusFocusedPane, letSessionsIn, setLayout, showView, tab]
   );
+
+  useEffect(() => bindPaneOpener(goTo), [goTo]);
 
   // 지금 배치에 없는 칸이 남긴 스크롤백을 한 번 치운다.
   useEffect(() => {
