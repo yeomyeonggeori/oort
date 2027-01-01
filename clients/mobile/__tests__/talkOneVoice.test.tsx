@@ -185,6 +185,8 @@ const AGENTS = [['코메토', COMETTO, TALK], ['Hermes', HERMES, TALK2]] as cons
 const header = () => screen.getByTestId('conversation-info-button');
 const dots = () => screen.queryByTestId('typing-bubble', HIDDEN);
 const dock = () => screen.queryByTestId('assistant-open');
+/** 입력창 위에 글자 줄이 서 있는 동안, 그 뒤로 지나가는 글을 지우는 띠. 줄이 없으면 띠도 없다. */
+const wiped = () => screen.queryByTestId('rail-fade') !== null;
 const indent = () => StyleSheet.flatten(screen.getByTestId('agent-dm-words', HIDDEN).props.style).paddingLeft;
 
 describe('맨 아래에서 이름 알약은 손으로 올려 읽을 때만 작아진다', () => {
@@ -353,6 +355,20 @@ describe('에이전트 1:1에서 진행은 이름 알약만 말한다', () => {
   });
 });
 
+describe('비서의 줄 뒤로 지나가는 글 (#8092)', () => {
+  it('줄이 서 있는 동안만 띠가 지운다', async () => {
+    await openTalk(TALK);
+    expect([dock() !== null, wiped()]).toEqual([false, false]);
+    await frame(TALK, COMETTO, 'running');
+    await read([work(TALK, COMETTO)]);
+    expect([dock() !== null, wiped()]).toEqual([true, true]);
+    world.runs = [];
+    await frame(TALK, COMETTO, 'succeeded');
+    await pass(4_000);
+    expect([dock() !== null, wiped()]).toEqual([false, false]);
+  });
+});
+
 describe('그대로 말하는 것', () => {
   it('앞에 남은 일은 부른 글 아래에 서고, 제 차례가 되면 접힌다', async () => {
     world.rows.push(said(TALK, 2, ME, '표지도 골라 주세요'));
@@ -384,20 +400,23 @@ describe('그대로 말하는 것', () => {
     expect(screen.queryByTestId('request-waiting-line')).toBeNull();
     const rail = () => [
       screen.queryByTestId('composer-working') !== null,
-      screen.queryByTestId('rail-fade') !== null,
       screen.queryByTestId('composer-rail') !== null,
     ];
-    expect(rail()).toEqual([false, false, false]);
+    expect(rail()).toEqual([false, false]);
+    expect(wiped()).toBe(dock() !== null);
     expect(screen.getByTestId('conversation-info-button').props.accessibilityLabel).toBe('코메토, 앞의 일을 하는 중');
     mockLineTop = 1_000;
     await scrollTo(700);
-    expect(rail()).toEqual([false, false, false]);
+    expect(rail()).toEqual([false, false]);
+    expect(wiped()).toBe(dock() !== null);
     // 글이 머리나 도크 뒤에 들어가도 입력창 위는 비어 있다.
     await scrollTo(990);
-    expect(rail()).toEqual([false, false, false]);
+    expect(rail()).toEqual([false, false]);
+    expect(wiped()).toBe(dock() !== null);
     await scrollTo(700);
     await scrollTo(340);
-    expect(rail()).toEqual([false, false, false]);
+    expect(rail()).toEqual([false, false]);
+    expect(wiped()).toBe(dock() !== null);
   });
 
   it('승인을 기다리는 동안에는 줄이 없고 글 아래가 말한다', async () => {
