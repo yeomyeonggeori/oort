@@ -727,3 +727,240 @@ async fn participants_follow_the_project_roster() {
             .unwrap();
     assert_eq!(remaining, vec![s.other.id]);
 }
+
+/// 360 직전(3923945149)의 목록·진행 SQL로 받은 HTTP 원문과 대조해요.
+/// 기존 채널 시험과 같이 매번 바뀌는 UUID와 시각만 가려요.
+#[tokio::test]
+#[ignore = "PostgreSQL에서 확인해요"]
+async fn unmoved_channel_run_answers_match_before_360() {
+    for case in ["confidential", "guest", "history"] {
+        let s = Stage::new().await;
+        if case == "guest" {
+            s.workspace_role(s.lead.id, "guest").await;
+        }
+        let home = s.channel("실행", &[s.lead.id, s.agent]).await;
+        match case {
+            "confidential" => sqlx::query("INSERT INTO channel_file_policy
+                (workspace_id,channel_id,is_confidential,export_scope,content_read_ceiling,organize_mode)
+                SELECT workspace_id,id,true,'channel_only','none','off' FROM channel WHERE id=$1"),
+            "guest" => sqlx::query("UPDATE membership SET role='guest' WHERE channel_id=$1"),
+            _ => sqlx::query("UPDATE membership SET history_from_seq=1 WHERE channel_id=$1"),
+        }.bind(home).execute(&s.su).await.unwrap();
+        let item: Uuid = sqlx::query_scalar(
+            "INSERT INTO work_item(workspace_id,number,home_channel_id,title,assignee_member_id,
+                requested_by_member_id,on_behalf_of_member_id,created_by_member_id,open_status)
+             VALUES($1,0,$2,'안내문',$3,$3,$3,$3,'in_progress') RETURNING id",
+        )
+        .bind(s.ws)
+        .bind(home)
+        .bind(s.lead.id)
+        .fetch_one(&s.su)
+        .await
+        .unwrap();
+        let run: Uuid = sqlx::query_scalar(
+            "INSERT INTO agent_run(workspace_id,agent_member_id,channel_id,work_item_id,status)
+             VALUES($1,$2,$3,$4,'running') RETURNING id",
+        )
+        .bind(s.ws)
+        .bind(s.agent)
+        .bind(home)
+        .bind(item)
+        .fetch_one(&s.su)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO agent_run_event(workspace_id,run_id,kind,actor_member_id,plan)
+             VALUES ($1,$2,'started',NULL,NULL),($1,$2,'plan',$3,$4)",
+        )
+        .bind(s.ws)
+        .bind(run)
+        .bind(s.agent)
+        .bind(json!([{"text":"자료","status":"completed"}]))
+        .execute(&s.su)
+        .await
+        .unwrap();
+
+        let mut masked = Masked {
+            ids: vec![
+                home.to_string(),
+                s.lead.id.to_string(),
+                run.to_string(),
+                s.agent.to_string(),
+            ],
+        };
+        let mut told = String::new();
+        let list = format!("/work-items?channel={home}");
+        let events = "/work-items/1/events";
+        for path in [&list, &format!("{list}&doer=agent")] {
+            let (status, raw) = s.raw(&s.lead.jwt, Method::GET, path, Value::Null).await;
+            told.push_str(&format!("{status} {}\n", masked.mask(&raw)));
+        }
+        sqlx::query(
+            "WITH a AS (INSERT INTO approval(workspace_id,run_id,channel_id,requested_by,action_type)
+                VALUES($1,$2,$3,$4,'tool_call') RETURNING id)
+             INSERT INTO agent_run_event(workspace_id,run_id,kind,approval_id,actor_member_id)
+                SELECT $1,$2,'approval_requested',id,$4 FROM a")
+            .bind(s.ws).bind(run).bind(home).bind(s.agent).execute(&s.su).await.unwrap();
+        for (method, path, body) in [
+            (Method::GET, list.as_str(), Value::Null),
+            (
+                Method::POST,
+                events,
+                json!({"kind":"prompt","body":"말","runId":run}),
+            ),
+            (Method::GET, events, Value::Null),
+        ] {
+            let (status, raw) = s.raw(&s.lead.jwt, method, path, body).await;
+            told.push_str(&format!("{status} {}\n", masked.mask(&raw)));
+        }
+        let (member, guest) = include_str!("../support/channel_run_before_360.txt")
+            .split_once("\n\n")
+            .unwrap();
+        let expected = if case == "guest" { guest } else { member };
+        assert_eq!(
+            told.strip_suffix('\n').unwrap(),
+            expected.trim_end_matches('\n'),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL에서 확인해요"]
+async fn preview_and_send_finish_while_the_item_is_locked() {
+    let s = Stage::new().await;
+    let (home, p) = batch(&s, 2).await;
+    let mut hold = s.su.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM work_item WHERE workspace_id=$1 AND number=2 FOR UPDATE")
+        .bind(s.ws)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+
+    let req = tokio::time::timeout(
+        Duration::from_secs(1),
+        confirm(&s, &s.lead, home, p, &[1, 2]),
+    )
+    .await
+    .expect("미리 보기가 업무 잠금을 기다려요");
+    let moving = s
+        .http
+        .post(format!("{}/v1/workspaces/{}{PATH}", s.base, s.ws))
+        .bearer_auth(&s.lead.jwt)
+        .json(&req)
+        .send();
+    let sending = async {
+        s.wait_for_a_lock_waiter().await;
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            s.ok(
+                &s.other,
+                Method::POST,
+                &format!("/channels/{home}/messages"),
+                json!({"body":"글","clientMsgId":Uuid::new_v4()}),
+            ),
+        )
+        .await
+        .expect("글 보내기가 옮기기를 기다려요");
+    };
+    let (answer, ()) = tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::join!(moving, sending)
+    })
+    .await
+    .expect("옮기기 잠금 대기 시간 초과");
+    let answer = answer.unwrap();
+    assert_eq!(answer.status(), 409);
+    assert_eq!(answer.headers()["retry-after"], "1");
+    assert_eq!(
+        answer.json::<Value>().await.unwrap()["error"]["code"],
+        "work_item_lock_conflict"
+    );
+    assert_eq!(totals(&s).await, (0, 0, 0, 0));
+    hold.rollback().await.unwrap();
+    s.ok(&s.lead, Method::POST, PATH, req).await;
+    assert_eq!(totals(&s).await.0, 2);
+}
+
+#[tokio::test]
+#[ignore = "PostgreSQL에서 확인해요"]
+async fn leaving_during_transfer_has_no_deadlocks() {
+    let mut s = Stage::new().await;
+    // 담당의 멤버십에서 멈춘 뒤 다음 사람의 나가기를 겹쳐요.
+    if s.lead.id > s.member.id {
+        std::mem::swap(&mut s.lead, &mut s.member);
+    }
+    let project = id_of(&s.staffed().await);
+    let deadlocks = "SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()";
+    let before: i64 = sqlx::query_scalar(deadlocks)
+        .fetch_one(&s.su)
+        .await
+        .unwrap();
+    for i in 0..20 {
+        let home = s
+            .channel(&format!("기획 {i}"), &[s.lead.id, s.member.id])
+            .await;
+        let numbers: Vec<i64> = sqlx::query_scalar(
+            "INSERT INTO work_item(workspace_id,number,home_channel_id,title,assignee_member_id,
+                requested_by_member_id,on_behalf_of_member_id,created_by_member_id,open_status)
+             SELECT $1,0,$2,'안내문 '||n,$3,$3,$3,$3,'in_progress' FROM generate_series(1,2) n
+             RETURNING number",
+        )
+        .bind(s.ws)
+        .bind(home)
+        .bind(s.lead.id)
+        .fetch_all(&s.su)
+        .await
+        .unwrap();
+        let req = confirm(&s, &s.lead, home, project, &numbers).await;
+        let mut hold = s.su.begin().await.unwrap();
+        let pid: i32 = sqlx::query_scalar(
+            "SELECT pg_backend_pid() FROM membership WHERE channel_id=$1 AND member_id=$2 FOR UPDATE")
+            .bind(home).bind(s.lead.id).fetch_one(&mut *hold).await.unwrap();
+        let moving = s.call(&s.lead, Method::POST, PATH, req);
+        let leaving = async {
+            s.wait_for_a_lock_waiter().await;
+            s.call(
+                &s.member,
+                Method::DELETE,
+                &format!("/channels/{home}/members/me"),
+                Value::Null,
+            )
+            .await
+        };
+        let release = async {
+            // 임의로 자는 대신, 나가기 → 옮기기 → 이 시험의 거래 순으로 기다릴 때 풀어요.
+            loop {
+                let waiting: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity a JOIN pg_stat_activity b
+                     ON a.pid=ANY(pg_blocking_pids(b.pid)) WHERE $1=ANY(pg_blocking_pids(a.pid)))",
+                )
+                .bind(pid)
+                .fetch_one(&s.su)
+                .await
+                .unwrap();
+                if waiting {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            hold.rollback().await.unwrap();
+        };
+        let (moved, left, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(moving, leaving, release)
+        })
+        .await
+        .expect("나가기와 옮기기가 끝나지 않았어요");
+        assert_eq!(moved, (200, json!({"movedNumbers":numbers})), "{i}회");
+        assert!((200..300).contains(&left.0), "{i}회 {left:?}");
+        let counts: (i64,i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM membership WHERE channel_id=$1 AND member_id=$2 AND left_at IS NULL),
+                    (SELECT count(*) FROM work_item WHERE origin_channel_id=$1 AND project_id=$3)")
+            .bind(home).bind(s.member.id).bind(project).fetch_one(&s.su).await.unwrap();
+        assert_eq!(counts, (0, 2));
+    }
+    let after: i64 = sqlx::query_scalar(deadlocks)
+        .fetch_one(&s.su)
+        .await
+        .unwrap();
+    assert_eq!(after - before, 0, "40P01");
+}

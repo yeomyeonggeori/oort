@@ -828,16 +828,23 @@ async fn run_channels_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     run_ids: &[Uuid],
+    work_item_id: Uuid,
     viewer: Uuid,
 ) -> Result<HashMap<Uuid, Uuid>, sqlx::Error> {
     if run_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows = sqlx::query(
-        &format!("SELECT r.id, r.channel_id FROM agent_run r WHERE r.workspace_id = $1 AND r.id = ANY($2) AND {}",reads_run_sql("$3")),
-    )
+    // 재시도 전 실행도 지금 읽는 업무의 이동 여부를 기준으로 가려요.
+    let rows = sqlx::query(&format!(
+        "SELECT r.id, r.channel_id FROM agent_run r
+         JOIN work_item w ON w.workspace_id=r.workspace_id AND w.id=$4
+         WHERE r.workspace_id=$1 AND r.id=ANY($2) AND (w.transferred_at IS NULL OR {})",
+        reads_run_sql("$3")
+    ))
     .bind(workspace_id)
-    .bind(run_ids).bind(viewer)
+    .bind(run_ids)
+    .bind(viewer)
+    .bind(work_item_id)
     .fetch_all(&mut *conn)
     .await?;
     let mut map = HashMap::with_capacity(rows.len());
@@ -1787,10 +1794,10 @@ fn readable_run_event_sql() -> String {
     let approval = reads_approval_sql("$3");
     // 채널 업무에서 가린 승인은 예전처럼 본문 없이 남겨요. 옮긴 뒤에는 쪽을 나누기 전에 빼요.
     format!(
-        "{run} AND (re.approval_id IS NULL OR EXISTS (SELECT 1 FROM work_item w
-            WHERE w.workspace_id=$1 AND w.id=$2 AND w.transferred_at IS NULL)
-            OR EXISTS (SELECT 1 FROM approval a
-            WHERE a.workspace_id=$1 AND a.id=re.approval_id AND {approval}))"
+        "EXISTS (SELECT 1 FROM work_item w WHERE w.workspace_id=$1 AND w.id=$2
+            AND (w.transferred_at IS NULL OR ({run} AND (re.approval_id IS NULL
+                OR EXISTS (SELECT 1 FROM approval a
+                    WHERE a.workspace_id=$1 AND a.id=re.approval_id AND {approval})))))"
     )
 }
 
@@ -1990,16 +1997,25 @@ async fn list_events_in_tx(
         let approval_channels = if named_approvals.is_empty() {
             HashMap::new()
         } else {
-            sqlx::query_as::<_,(Uuid,Uuid)>(&format!(
-                "SELECT a.id,a.channel_id FROM approval a WHERE a.workspace_id=$1 AND a.id=ANY($2) AND {}",
-                reads_approval_sql("$3")))
-                .bind(workspace_id).bind(&named_approvals).bind(viewer)
-                .fetch_all(&mut *conn).await?.into_iter().collect()
+            sqlx::query_as::<_, (Uuid, Uuid)>(&format!(
+                "SELECT a.id,a.channel_id FROM approval a
+                 JOIN work_item w ON w.workspace_id=a.workspace_id AND w.id=$4
+                 WHERE a.workspace_id=$1 AND a.id=ANY($2) AND (w.transferred_at IS NULL OR {})",
+                reads_approval_sql("$3")
+            ))
+            .bind(workspace_id)
+            .bind(&named_approvals)
+            .bind(viewer)
+            .bind(work_item_id)
+            .fetch_all(&mut *conn)
+            .await?
+            .into_iter()
+            .collect()
         };
         let run_channels = if named_runs.is_empty() {
             HashMap::new()
         } else {
-            run_channels_in_tx(conn, workspace_id, &named_runs, viewer).await?
+            run_channels_in_tx(conn, workspace_id, &named_runs, work_item_id, viewer).await?
         };
         let channels: Vec<Uuid> = approval_channels
             .values()
@@ -2425,7 +2441,11 @@ async fn append_event_in_tx(
         } else {
             sqlx::query_scalar(&format!(
                 "SELECT EXISTS (SELECT 1 FROM agent_run r
-                   WHERE r.workspace_id=$1 AND r.id=$2 AND r.work_item_id=$3 AND {})",
+                   JOIN membership rm ON rm.workspace_id=r.workspace_id AND rm.channel_id=r.channel_id
+                       AND rm.member_id=$4 AND rm.left_at IS NULL
+                   JOIN work_item w ON w.workspace_id=r.workspace_id AND w.id=r.work_item_id
+                   WHERE r.workspace_id=$1 AND r.id=$2 AND r.work_item_id=$3
+                       AND (w.transferred_at IS NULL OR {}))",
                 reads_run_sql("$4"),
             ))
             .bind(workspace_id)

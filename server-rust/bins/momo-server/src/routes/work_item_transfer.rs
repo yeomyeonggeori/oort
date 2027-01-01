@@ -125,15 +125,35 @@ pub async fn transfer(
     }
     let Json(mut request) = body.map_err(|_| ApiError::bad_request(BAD))?;
     let numbers = request.validate()?;
-    settle_work_item_db(
-        "work_item.transfer",
-        agent_tenant_tx(&state.pool, ws, move |conn| {
+    let preview = request.preview;
+    let outcome = momo_db::with_tenant_tx_prelude(
+        &state.pool,
+        ws,
+        move |conn| {
             Box::pin(async move {
-                transfer_in_tx(conn, ws, principal.member_id, request, numbers).await
+                if preview {
+                    return momo_messaging::begin_preview_snapshot(conn).await;
+                }
+                sqlx::query("SET LOCAL lock_timeout = '2s'")
+                    .execute(&mut *conn)
+                    .await?;
+                // 나가기·내보내기와 같은 순서로, 행을 잡기 전에 멤버십 변경과 직렬화해요.
+                momo_settings::lock_membership_state_shared(conn, ws).await
             })
-        })
-        .await,
+        },
+        |_| Box::pin(async { Ok(()) }),
+        move |conn| {
+            Box::pin(transfer_in_tx(
+                conn,
+                ws,
+                principal.member_id,
+                request,
+                numbers,
+            ))
+        },
     )
+    .await;
+    settle_work_item_db("work_item.transfer", outcome)
 }
 
 struct BeforeLock {
@@ -141,7 +161,7 @@ struct BeforeLock {
     assigned_to_me: bool,
 }
 
-// 채널을 먼저 잡아 새 정책이 생길 때도 기다리게 해요. 기존 정책 행도 따로 잡아요.
+// 확인 요청만 잠가요. 프로젝트 명단을 고정하고 채널 멤버십 → 멤버 → 업무 순서로 잡아요.
 async fn lock_batch(
     conn: &mut PgConnection,
     ws: Uuid,
@@ -157,7 +177,7 @@ async fn lock_batch(
         FROM channel c
         JOIN membership ms ON ms.workspace_id=c.workspace_id
         AND ms.channel_id=c.id AND ms.member_id=$2 AND ms.left_at IS NULL
-        WHERE c.workspace_id=$1 AND c.id=$3 FOR UPDATE OF c"
+        WHERE c.workspace_id=$1 AND c.id=$3"
     ))
     .bind(ws)
     .bind(me)
@@ -168,14 +188,6 @@ async fn lock_batch(
     let Some((eligible, assigned_to_me)) = channel else {
         return Ok(None);
     };
-    sqlx::query(
-        "SELECT channel_id FROM channel_file_policy
-        WHERE workspace_id=$1 AND channel_id=$2 FOR SHARE",
-    )
-    .bind(ws)
-    .bind(req.channel_id)
-    .execute(&mut *conn)
-    .await?;
     let project = sqlx::query(&format!(
         "SELECT p.id {} AND p.id=$3 FOR SHARE OF p",
         project_seat::visible_project_sql("$2")
@@ -189,6 +201,16 @@ async fn lock_batch(
         return Ok(None);
     }
     sqlx::query(
+        "SELECT member_id FROM membership WHERE workspace_id=$1 AND channel_id=$2
+         AND member_id IN (SELECT member_id FROM project_member WHERE workspace_id=$1 AND project_id=$3)
+         ORDER BY member_id FOR SHARE",
+    )
+    .bind(ws)
+    .bind(req.channel_id)
+    .bind(req.project_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
         "SELECT pm.member_id FROM project_member pm
         JOIN member m ON m.workspace_id=pm.workspace_id AND m.id=pm.member_id
         JOIN workspace_membership wm ON wm.workspace_id=m.workspace_id AND wm.member_id=m.id
@@ -199,9 +221,6 @@ async fn lock_batch(
     .bind(req.project_id)
     .execute(&mut *conn)
     .await?;
-    sqlx::query("SELECT member_id FROM membership WHERE workspace_id=$1 AND channel_id=$2
-        AND member_id IN (SELECT member_id FROM project_member WHERE workspace_id=$1 AND project_id=$3)
-        ORDER BY member_id FOR SHARE").bind(ws).bind(req.channel_id).bind(req.project_id).execute(&mut *conn).await?;
     let ids: Vec<Uuid> = sqlx::query_scalar(&format!(
         "SELECT w.id FROM work_item w WHERE w.workspace_id=$1
         AND w.number=ANY($3) AND {} ORDER BY w.id FOR NO KEY UPDATE OF w",
@@ -210,9 +229,40 @@ async fn lock_batch(
     .bind(ws)
     .bind(me)
     .bind(numbers)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok((ids.len() == numbers.len()).then_some(BeforeLock {
+    if ids.len() != numbers.len() {
+        return Ok(None);
+    }
+    // 업무를 기다릴 때는 글 보내기를 막지 않아요. 정책이 있으면 두 행 모두
+    // SHARE로 보호해도 보관과 기밀 변경을 막고, 글의 FK 검사(KEY SHARE)는 통과해요.
+    let policy = sqlx::query(
+        "SELECT c.id FROM channel c JOIN channel_file_policy fp
+           ON fp.workspace_id=c.workspace_id AND fp.channel_id=c.id
+         WHERE c.workspace_id=$1 AND c.id=$2 FOR SHARE OF c,fp",
+    )
+    .bind(ws)
+    .bind(req.channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if policy.is_none() {
+        // 첫 정책 INSERT의 FK 검사를 막으려면 UPDATE가 필요해요.
+        // 그 사이 먼저 생긴 정책도 새 스냅샷에서 잡아요.
+        sqlx::query("SELECT id FROM channel WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
+            .bind(ws)
+            .bind(req.channel_id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query(
+            "SELECT channel_id FROM channel_file_policy
+        WHERE workspace_id=$1 AND channel_id=$2 FOR SHARE",
+        )
+        .bind(ws)
+        .bind(req.channel_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(Some(BeforeLock {
         eligible,
         assigned_to_me,
     }))
@@ -226,8 +276,13 @@ async fn transfer_in_tx(
     numbers: Vec<i64>,
 ) -> DbRejectable<Answer> {
     let (home, project) = (req.channel_id, req.project_id);
-    let Some(before) = lock_batch(conn, ws, me, &req, &numbers).await? else {
-        return Ok(Err(missing()));
+    let before = if req.preview {
+        None
+    } else {
+        let Some(before) = lock_batch(conn, ws, me, &req, &numbers).await? else {
+            return Ok(Err(missing()));
+        };
+        Some(before)
     };
     let channel = sqlx::query(&format!(
         "SELECT c.kind::text AS kind, {ELIGIBLE_CHANNEL} AS eligible,
@@ -275,7 +330,7 @@ async fn transfer_in_tx(
             Json(json!({"errors":[{"number":number,"reason":reason}]})),
         )
     };
-    if before.eligible && !channel.try_get::<bool, _>("eligible")? {
+    if before.as_ref().is_some_and(|b| b.eligible) && !channel.try_get::<bool, _>("eligible")? {
         return Ok(Err(missing()));
     }
     if !channel.try_get::<bool, _>("eligible")? || !channel.try_get::<bool, _>("team")? {
@@ -319,7 +374,7 @@ async fn transfer_in_tx(
     if !channel.try_get::<bool, _>("admin")? {
         for row in &rows {
             if me != row.try_get::<Uuid, _>("assignee_member_id")? {
-                if before.assigned_to_me {
+                if before.as_ref().is_some_and(|b| b.assigned_to_me) {
                     return Ok(Err(missing()));
                 }
                 return Ok(Err(ApiError::forbidden("transfer not allowed")));

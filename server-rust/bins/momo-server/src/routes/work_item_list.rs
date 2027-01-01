@@ -66,19 +66,28 @@ const MINE_WITH_ASSIGNEE: &str = "the assignee filter is only for the team view"
 const DONE_OF_OTHERS: &str = "the done group is not listed by another person's assignee";
 const BAD_CURSOR: &str = "invalid cursor";
 
+// 옮기기 전에는 실행·승인 채널의 현재 멤버인지만 봐요(360 이전과 같아요).
+// 옮긴 업무만 해당 글까지 읽을 수 있어야 해요.
 fn activity_sql() -> String {
     let run = reads_run_sql("$2");
     let approval = reads_approval_sql("$2");
     format!("(CASE WHEN w.state <> 'open' THEN 'none'
         WHEN EXISTS (SELECT 1 FROM approval a
             JOIN agent_run r ON r.workspace_id = a.workspace_id AND r.id = a.run_id
+            JOIN membership am ON am.workspace_id=a.workspace_id AND am.channel_id=a.channel_id
+                AND am.member_id=$2 AND am.left_at IS NULL
+            JOIN membership rm ON rm.workspace_id=r.workspace_id AND rm.channel_id=r.channel_id
+                AND rm.member_id=$2 AND rm.left_at IS NULL
            WHERE a.workspace_id = w.workspace_id AND r.work_item_id = w.id AND a.status = 'pending'
              AND ($8::uuid[] IS NULL OR (a.channel_id = ANY($8) AND r.channel_id = ANY($8)))
-             AND (a.expires_at IS NULL OR a.expires_at > now()) AND {run} AND {approval}) THEN 'approval'
+             AND (a.expires_at IS NULL OR a.expires_at > now())
+             AND (w.transferred_at IS NULL OR ({run} AND {approval}))) THEN 'approval'
         WHEN EXISTS (SELECT 1 FROM agent_run r
+            JOIN membership rm ON rm.workspace_id=r.workspace_id AND rm.channel_id=r.channel_id
+                AND rm.member_id=$2 AND rm.left_at IS NULL
            WHERE r.workspace_id = w.workspace_id AND r.work_item_id = w.id
              AND ($8::uuid[] IS NULL OR r.channel_id = ANY($8))
-             AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused') AND {run}) THEN 'working'
+             AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused') AND (w.transferred_at IS NULL OR {run})) THEN 'working'
         ELSE 'none' END)")
 }
 
@@ -110,8 +119,10 @@ fn filters(activity: &str) -> String {
           AND ($4::uuid IS NULL OR w.assignee_member_id = $4) \
           AND ($5::uuid IS NULL OR w.home_channel_id = $5) \
           AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM agent_run r
+            JOIN membership rm ON rm.workspace_id=r.workspace_id AND rm.channel_id=r.channel_id
+                AND rm.member_id=$2 AND rm.left_at IS NULL
             WHERE r.workspace_id=w.workspace_id AND r.work_item_id=w.id
-              AND ($8::uuid[] IS NULL OR r.channel_id=ANY($8)) AND {run}) = ($6 = 'agent')) \
+              AND ($8::uuid[] IS NULL OR r.channel_id=ANY($8)) AND (w.transferred_at IS NULL OR {run})) = ($6 = 'agent')) \
           AND ($7::text IS NULL OR {activity} = $7) \
           AND (w.project_id IS NOT NULL OR $8::uuid[] IS NULL OR w.home_channel_id = ANY($8)) \
           AND ($9::uuid IS NULL OR w.project_id = $9)"
