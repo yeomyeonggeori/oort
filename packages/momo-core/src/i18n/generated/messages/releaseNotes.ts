@@ -585,6 +585,28 @@ export const messageKeys = [
   "releaseNotes.v0156.workNewsChanged",
   "releaseNotes.v0156.workNewsTitle",
   "releaseNotes.v0156.workNewsTryIt",
+  "releaseNotes.v0157.agentsLine1",
+  "releaseNotes.v0157.agentsLine2",
+  "releaseNotes.v0157.blockPeopleChanged",
+  "releaseNotes.v0157.blockPeopleTitle",
+  "releaseNotes.v0157.blockPeopleTryIt",
+  "releaseNotes.v0157.channelCardChanged",
+  "releaseNotes.v0157.channelCardTitle",
+  "releaseNotes.v0157.channelCardTryIt",
+  "releaseNotes.v0157.conversationsLine1",
+  "releaseNotes.v0157.conversationsLine2",
+  "releaseNotes.v0157.editProfileChanged",
+  "releaseNotes.v0157.editProfileTitle",
+  "releaseNotes.v0157.editProfileTryIt",
+  "releaseNotes.v0157.muteDurationChanged",
+  "releaseNotes.v0157.muteDurationTitle",
+  "releaseNotes.v0157.muteDurationTryIt",
+  "releaseNotes.v0157.settingsLine1",
+  "releaseNotes.v0157.settingsLine2",
+  "releaseNotes.v0157.suggestionsChanged",
+  "releaseNotes.v0157.suggestionsTitle",
+  "releaseNotes.v0157.suggestionsTryIt",
+  "releaseNotes.v0157.summary",
   "releaseNotes.version.current",
   "releaseNotes.version.label",
   "releaseNotes.version.releasedOn"
@@ -1176,6 +1198,28 @@ export const argumentSpecs = {
   "releaseNotes.v0156.workNewsChanged": {},
   "releaseNotes.v0156.workNewsTitle": {},
   "releaseNotes.v0156.workNewsTryIt": {},
+  "releaseNotes.v0157.agentsLine1": {},
+  "releaseNotes.v0157.agentsLine2": {},
+  "releaseNotes.v0157.blockPeopleChanged": {},
+  "releaseNotes.v0157.blockPeopleTitle": {},
+  "releaseNotes.v0157.blockPeopleTryIt": {},
+  "releaseNotes.v0157.channelCardChanged": {},
+  "releaseNotes.v0157.channelCardTitle": {},
+  "releaseNotes.v0157.channelCardTryIt": {},
+  "releaseNotes.v0157.conversationsLine1": {},
+  "releaseNotes.v0157.conversationsLine2": {},
+  "releaseNotes.v0157.editProfileChanged": {},
+  "releaseNotes.v0157.editProfileTitle": {},
+  "releaseNotes.v0157.editProfileTryIt": {},
+  "releaseNotes.v0157.muteDurationChanged": {},
+  "releaseNotes.v0157.muteDurationTitle": {},
+  "releaseNotes.v0157.muteDurationTryIt": {},
+  "releaseNotes.v0157.settingsLine1": {},
+  "releaseNotes.v0157.settingsLine2": {},
+  "releaseNotes.v0157.suggestionsChanged": {},
+  "releaseNotes.v0157.suggestionsTitle": {},
+  "releaseNotes.v0157.suggestionsTryIt": {},
+  "releaseNotes.v0157.summary": {},
   "releaseNotes.version.current": {},
   "releaseNotes.version.label": {
     "version": "string"
@@ -1771,6 +1815,28 @@ export interface MessageArgs {
   "releaseNotes.v0156.workNewsChanged": Record<string, never>;
   "releaseNotes.v0156.workNewsTitle": Record<string, never>;
   "releaseNotes.v0156.workNewsTryIt": Record<string, never>;
+  "releaseNotes.v0157.agentsLine1": Record<string, never>;
+  "releaseNotes.v0157.agentsLine2": Record<string, never>;
+  "releaseNotes.v0157.blockPeopleChanged": Record<string, never>;
+  "releaseNotes.v0157.blockPeopleTitle": Record<string, never>;
+  "releaseNotes.v0157.blockPeopleTryIt": Record<string, never>;
+  "releaseNotes.v0157.channelCardChanged": Record<string, never>;
+  "releaseNotes.v0157.channelCardTitle": Record<string, never>;
+  "releaseNotes.v0157.channelCardTryIt": Record<string, never>;
+  "releaseNotes.v0157.conversationsLine1": Record<string, never>;
+  "releaseNotes.v0157.conversationsLine2": Record<string, never>;
+  "releaseNotes.v0157.editProfileChanged": Record<string, never>;
+  "releaseNotes.v0157.editProfileTitle": Record<string, never>;
+  "releaseNotes.v0157.editProfileTryIt": Record<string, never>;
+  "releaseNotes.v0157.muteDurationChanged": Record<string, never>;
+  "releaseNotes.v0157.muteDurationTitle": Record<string, never>;
+  "releaseNotes.v0157.muteDurationTryIt": Record<string, never>;
+  "releaseNotes.v0157.settingsLine1": Record<string, never>;
+  "releaseNotes.v0157.settingsLine2": Record<string, never>;
+  "releaseNotes.v0157.suggestionsChanged": Record<string, never>;
+  "releaseNotes.v0157.suggestionsTitle": Record<string, never>;
+  "releaseNotes.v0157.suggestionsTryIt": Record<string, never>;
+  "releaseNotes.v0157.summary": Record<string, never>;
   "releaseNotes.version.current": Record<string, never>;
   "releaseNotes.version.label": { version: string };
   "releaseNotes.version.releasedOn": { date: string };
