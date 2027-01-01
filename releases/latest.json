@@ -1,28 +1,28 @@
 {
-  "version": "v0.1.55",
-  "released_at": "2026-12-30",
+  "version": "v0.1.56",
+  "released_at": "2027-01-01",
   "images": {
     "app": {
       "ref": "ghcr.io/yeomyeonggeori/oort",
-      "digest_list": "sha256:639b74cd76bbe77a22d34fbce75abb37761fa51192e43db895b47c57fbeafe51",
+      "digest_list": "sha256:02063f97cd9446098d30572e793be007a180ebc1006655acc34a9e8dbd5de578",
       "digests": {
-        "amd64": "sha256:01c0b6c4349c758e2e7dc146ea475946b7274759ec6ebdacd01d04c6f5723a64",
-        "arm64": "sha256:9cf317f804715fa0817e37ea50d62e7ee0afd5e93c7282217d6f35f0a56a6724"
+        "amd64": "sha256:2c1d0ca51621c2e149afeee3e88430f5ba620ff8bdae30a91fb27a678a4767cf",
+        "arm64": "sha256:be4adbabb507529554381e6c619e2a0bb0da77bcfa2acce5225382e92017c66c"
       }
     },
     "postgres": {
       "ref": "ghcr.io/yeomyeonggeori/oort-postgres",
-      "digest_list": "sha256:4a7ebd25534a0df03cda792b3275576eae0814a99d058cad17a06f87b9eb8e46",
+      "digest_list": "sha256:e74ab0e9e30db3e0d72c441ff5b57c1b4f2ab55e5979def735d1ac8af091394f",
       "digests": {
-        "amd64": "sha256:147ab1f6871a04d560aeca3e4dcc848e5f6bae5cdfc23bb1449f9693693399ef",
-        "arm64": "sha256:27b8e57b59e1fb69cc82f401ea89b2b5b78a313c94638bbcd64d9421c624fc00"
+        "amd64": "sha256:631eb55c971b884b4cf5d6970dc121a23569c08c6bf0c7cfbfbd55c01a01b850",
+        "arm64": "sha256:efa47b768ac8cf5de9936ba58e017fd7b6e41af9175e45eac9bcf71ace2b3589"
       }
     }
   },
   "attestation": {
-    "verify_cmd": "gh attestation verify \"oci://ghcr.io/yeomyeonggeori/oort@sha256:639b74cd76bbe77a22d34fbce75abb37761fa51192e43db895b47c57fbeafe51\" --repo yeomyeonggeori/oort --predicate-type https://slsa.dev/provenance/v1"
+    "verify_cmd": "gh attestation verify \"oci://ghcr.io/yeomyeonggeori/oort@sha256:02063f97cd9446098d30572e793be007a180ebc1006655acc34a9e8dbd5de578\" --repo yeomyeonggeori/oort --predicate-type https://slsa.dev/provenance/v1"
   },
   "sources": {
-    "release_url": "https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.55"
+    "release_url": "https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.56"
   }
 }
