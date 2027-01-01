@@ -69,12 +69,20 @@ export type ComposerKeyIntent =
    * 인용을 날리면 안 된다. Esc를 한 번 더 누르면 인용이 내려온다.
    */
   | "preview-dismiss"
+  /** #8110 - 고른 그림과 비슷한 것을 모아 펼친 판을 접는다. 고른 그림과 줄은 그대로다. */
+  | "similar-close"
+  /**
+   * #8110 - 고른 이모티콘(입력칸 위에 떠 있는 큰 그림)을 뺀다. 그림으로 바꾼 글이 있으면 돌아온다.
+   *
+   * 그림을 고른 뒤에도 추천 줄이 남으므로 Esc 가 물리칠 것이 둘이다. 눈에 가장 크게 선 것, 곧 그림이 먼저이고 한 번 더 누르면 줄이 닫힌다.
+   */
+  | "picked-drop"
   /**
    * #5476 - 입력칸 위에 떠 있는 이모티콘 추천 줄(글 키워드에 맞는 그림 몇 개)을 닫는다. 줄만 닫고 쓴 글과 낱말은 건드리지 않는다.
    *
-   * Esc 하나에 두 뜻을 겹치지 않는 규칙은 그대로다: 멘션 목록이 먼저이고, 그 다음이 **이 줄**, 그 다음이 링크 카드, 이모티콘 미리 보기, 인용이다.
+   * Esc 하나에 두 뜻을 겹치지 않는 규칙은 그대로다: 멘션 목록 → 비슷한 것 → 고른 그림 → **이 줄** → 링크 카드 → 인용이다.
    * 추천 줄을 링크 카드보다 앞에 두는 이유는 같은 논리의 연장이다: 사람이 부른 적 없이 **글을 치다 저절로** 떠서(링크 카드는 붙여넣은 주소에,
-   * 이 줄은 마지막 낱말에) Esc 로 물리치는 손짓이 가장 흔하고, 일부러 고른 미리 보기나 인용을 이 Esc 가 날리면 안 된다.
+   * 이 줄은 마지막 낱말에) Esc 로 물리치는 손짓이 가장 흔하고, 일부러 건 인용을 이 Esc 가 날리면 안 된다.
    */
   | "suggest-dismiss"
   /**
@@ -141,6 +149,10 @@ export interface ComposerKeyState {
    * 이전과 한 글자도 다르지 않다.
    */
   previewOpen?: boolean;
+  /** #8110 - 고른 이모티콘이 입력칸 위에 떠 있다. Esc 가 줄보다 먼저 이것을 뺀다. 옵셔널이라 적지 않는 표면(폰 입력칸)은 동작이 그대로다. */
+  pickedOpen?: boolean;
+  /** #8110 - 고른 그림과 비슷한 것을 모은 판이 펼쳐져 있다. Esc 가 이것부터 접는다. */
+  similarOpen?: boolean;
   /**
    * #5476 - 입력칸 위에 이모티콘 추천 줄이 떠 있다. 떠 있지 않으면 Esc·↑ 는 이 줄을 모르는 것처럼 지나간다. 옵셔널이라 이 줄을 모르는 표면(스레드
    * 입력칸·폰 입력칸)이 이 키를 적지 않아도 동작이 이전과 한 글자도 다르지 않다.
@@ -249,6 +261,8 @@ export function composerKeyIntent(
   if (event.key === "Escape") {
     if (event.composing) return "pass";
     if (state.mentionsOpen) return "mention-close";
+    if (state.similarOpen === true) return "similar-close";
+    if (state.pickedOpen === true) return "picked-drop";
     if (state.suggestOpen === true) return "suggest-dismiss";
     if (state.previewOpen === true) return "preview-dismiss";
     if (state.quoteOpen === true) return "quote-cancel";
@@ -266,6 +280,7 @@ export function composerKeyIntent(
  * - `toInput`: ↓ 가 줄을 닫지 않고 입력칸으로 돌아간다. 들어올 때 쓴 ↑ 의 짝이다.
  * Enter·Space 는 여기 없다: 포커스가 놓인 것은 단추라 브라우저가 누름으로 바꾼다. 이 줄의 Enter 는 보내기가 아니라 그 단추를 누르는 일이다.
  * 한글 조합 중이거나 수식키가 붙은 키, 그 밖의 키는 우리 것이 아니라 `null` 이다.
+ * 누르고 있어 되풀이되는 Enter·Space 는 `held` 다: 첫 번이 그림을 골랐는데 이어 온 것이 「한 번 더 눌러 보내기」가 되지 않게 호출부가 버린다(#8110).
  *
  * 값을 문자열 이름이 아니라 필드로 돌려주는 이유: 호출하는 웹 화면 파일은 직접 문구 장부가 문자열 리터럴을 세므로(`"dismiss"` 한 낱말도 한 건이다) 이름을
  * 비교하지 않고 필드를 읽게 한다. `move` 의 값은 `trayModel.moveTarget` 이 그대로 받는 낱말이다.
@@ -274,9 +289,10 @@ export interface SuggestRowKey {
   move?: "prev" | "next" | "first" | "last";
   dismiss?: true;
   toInput?: true;
+  held?: true;
 }
 
-export function suggestRowKey(event: ComposerKeyEvent): SuggestRowKey | null {
+export function suggestRowKey(event: ComposerKeyEvent & { repeat?: boolean }): SuggestRowKey | null {
   if (event.composing) return null;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null;
   switch (event.key) {
@@ -292,6 +308,9 @@ export function suggestRowKey(event: ComposerKeyEvent): SuggestRowKey | null {
       return { dismiss: true };
     case "ArrowDown":
       return { toInput: true };
+    case "Enter":
+    case " ":
+      return event.repeat === true ? { held: true } : null;
     default:
       return null;
   }
