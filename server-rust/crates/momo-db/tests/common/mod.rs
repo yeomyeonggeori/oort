@@ -234,6 +234,11 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     // into a new group. Yes or no, never who.
     "momo_block_private.blocked_with_any(uuid, uuid, uuid[])",
     "momo_block_private.dm_blocked(uuid, uuid)",
+    // #8175 (ADR-0241 D6, migration 359): whom of the people it is about to tell the server leaves out, who first asked for
+    // a run, and whether somebody has a list. Each refuses outside the transaction of its own workspace.
+    "momo_block_private.blocked_among(uuid, uuid[], uuid[], uuid)",
+    "momo_block_private.first_person(uuid, uuid)",
+    "momo_block_private.has_blocks(uuid, uuid)",
     // ADR-0249 D1 (#8097): read the installation switch and register in the bound workspace.
     "momo_cometto_private.operation()",
     "momo_cometto_private.register(uuid, uuid, uuid, bytea, bigint, text, text, text, text, text, text)",

@@ -18,6 +18,8 @@ import {BUTTON, font, line, SHEET, space, TOUCH_TARGET, WORKSPACE_PANE, type Pal
 import {useFormatMessage} from '../../../i18n/useFormatMessage';
 import {haptics} from '../../../lib/haptics';
 import {createWorkspace, sameServer, useAccounts, type AccountFailure, type AddedAccount, type Result} from '../../../session/accounts';
+import {useJoinConsent} from '../../aiConsent/useJoinConsent';
+import {useOnline} from '../../inbox/useOnline';
 import {WorkspaceLogoSlot} from '../../home/WorkspaceLogoSlot';
 import {ENTRY_CLAIM_UNSUPPORTED_KEY} from '../../onboarding/phoneFlow';
 import {accountFailureText, joinBesideCopy} from '../accountCopy';
@@ -122,11 +124,13 @@ export function JoinForm({invite: given, email: known, name, onDone, onBack}: {
     sending.clear();
   };
   const elsewhere = invite !== null && !sameServer(invite.serverUrl);
+  const online = useOnline();
+  const joinConsent = useJoinConsent(resolveServerBaseUrl(), online && invite && !elsewhere ? invite.inviteCode : '', sending.busy);
   const ready = invite !== null && !elsewhere && email.trim() !== '' && password !== '';
   const submit = () => {
     if (!ready) return;
     void sending.send<AddedAccount>(
-      () => addByInvite({code: invite.inviteCode, email: email.trim(), password, displayName: name, server: invite.serverUrl === '' ? undefined : invite.serverUrl}),
+      () => addByInvite({code: invite.inviteCode, aiConsents: joinConsent.aiConsents, email: email.trim(), password, displayName: name, server: invite.serverUrl === '' ? undefined : invite.serverUrl}),
       onDone,
     );
   };
@@ -206,6 +210,7 @@ export function JoinForm({invite: given, email: known, name, onDone, onBack}: {
             })}
           </GroupCard>
           <Sentence style={styles.rule}>{formatMessage('auth.join.passwordHint')}</Sentence>
+          {joinConsent.panel && <GroupCard><View style={styles.consent}>{joinConsent.panel}</View></GroupCard>}
           <Submit
             failure={sending.failure}
             label={formatMessage('workspace.add.joinSubmit')}
@@ -435,6 +440,7 @@ const buildStyles = (color: Palette) =>
     problem: {paddingHorizontal: space.xs, fontSize: font.label, lineHeight: line.label, color: color.dangerText},
     rule: {paddingHorizontal: space.xs, fontSize: font.label, lineHeight: line.label, color: color.textMuted},
     ruleBroken: {color: color.dangerText},
+    consent: {paddingHorizontal: SHEET.cardInset, paddingVertical: space.md},
     hero: {alignItems: 'center', gap: space.md, paddingTop: space.md, paddingBottom: space.sm},
     heroName: {fontSize: font.title, lineHeight: line.title, fontWeight: '700', textAlign: 'center', color: color.text},
   });

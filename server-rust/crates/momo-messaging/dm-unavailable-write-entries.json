@@ -264,6 +264,7 @@
         "deliver_schedule_in_tx": ["schedule.fire"]
       },
       "crates/momo-agent/src/origin.rs": {
+        "keep_posting_run_in_tx": ["agent.port_post"],
         "record_post_origin_in_tx": ["agent.port_post"]
       },
       "crates/momo-agent/src/run.rs": {

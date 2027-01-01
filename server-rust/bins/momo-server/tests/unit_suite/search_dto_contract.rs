@@ -53,6 +53,7 @@ fn search_pages_use_camel_case_and_omit_an_absent_cursor() {
             created_at_ms: 1_764_547_200_123,
             snippet: "…needle".into(),
             match_offset: 1,
+            refs: Vec::new(),
         }],
         next_cursor: Some("a+b".into()),
         total_count: None,

@@ -56,6 +56,18 @@ pub struct PreviewMessage {
     pub reply_count: i64,
     /// Names of its completed attachments, oldest first. Empty on a deleted message.
     pub attachment_names: Vec<String>,
+    /// 보는 사람이 차단한 쪽의 글이에요(ADR-0241 D5). 이 답에는 글쓴이도 출처도 없어서 앱이 알 수 없으니, 서버가 이름 · 본문 · 파일 이름을
+    /// 비워요.
+    pub hidden: bool,
+}
+
+impl PreviewMessage {
+    fn hide(&mut self) {
+        self.hidden = true;
+        self.body = None;
+        self.author_display_name = None;
+        self.attachment_names.clear();
+    }
 }
 
 /// Make the surrounding transaction a read-only snapshot. Must be the transaction's first
@@ -165,7 +177,7 @@ pub async fn preview_channel_in_tx(
         .bind(PREVIEW_MESSAGE_LIMIT)
         .fetch_all(&mut *conn)
         .await?;
-    let messages = rows
+    let mut messages = rows
         .iter()
         .map(|row| {
             Ok(PreviewMessage {
@@ -179,9 +191,23 @@ pub async fn preview_channel_in_tx(
                 deleted: row.try_get("deleted")?,
                 reply_count: row.try_get("reply_count")?,
                 attachment_names: row.try_get("attachment_names")?,
+                hidden: false,
             })
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()
         .map_err(DbError::from)?;
+    let ids: Vec<Uuid> = messages.iter().map(|message| message.id).collect();
+    let mine_to_hide = momo_db::member_block::messages_to_hide_from_me_in_tx(
+        conn,
+        workspace_id,
+        viewer_member_id,
+        &ids,
+    )
+    .await?;
+    for message in &mut messages {
+        if mine_to_hide.contains(&message.id) {
+            message.hide();
+        }
+    }
     Ok(Some((channel, messages)))
 }

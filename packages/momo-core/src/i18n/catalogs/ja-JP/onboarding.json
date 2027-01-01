@@ -1,4 +1,5 @@
 {
+  "onboarding.aiConnectStage.nonAdminLine": "エージェントの接続は管理者が行います。",
   "onboarding.localAgent.eyebrow": "初回セットアップ",
   "onboarding.localAgent.title": "このコンピューターのエージェント",
   "onboarding.localAgent.heroTitle": "自分のツールを接続",

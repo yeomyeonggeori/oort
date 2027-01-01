@@ -5441,8 +5441,8 @@ export function Surface({name}: {name: string}): React.JSX.Element {
           </View>
         </MobileLocaleProvider>
       );
-    // #4384: 프로필 사진 장. 진짜 셸 위의 진짜 프로필 시트가 사진 장으로 열린다(`initialPage="avatar"`).
-    // `-photo` 는 내 사진이 있는 사람(지우기 줄이 선다), `-offline` 은 연결이 끊긴 때(세 줄 잠김),
+    // #4384 · #4489: 프로필 한 장. 진짜 셸 위의 진짜 설정 페이지가 이 장으로 열린다(`initialPage="avatar"`).
+    // `-photo` 는 내 사진이 있는 사람(지우기 줄이 선다), `-offline` 은 연결이 끊긴 때(저장이 쉰다),
     // `-denied` 는 사진 접근이 꺼진 때(고르기를 누르면 문장 + 「설정 열기」 — Maestro 가 누른다).
     // 시뮬레이터에는 카메라가 없어 「사진 찍기」 줄은 서지 않는다(의도).
     case 'shell-avatar-sheet':
