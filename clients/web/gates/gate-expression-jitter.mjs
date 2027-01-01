@@ -201,7 +201,7 @@ async function startWindow(page, { expectImages, anchorText = null }) {
           lastBottom: last ? round(last.getBoundingClientRect().bottom) : null,
           scrollerTop: round(scrollerTop),
           scrollerBottom: round(scrollerBox.bottom),
-          typing: document.querySelector('[data-testid="typing-line"][data-state="on"], [data-testid="composer-typing"]') !== null,
+          typing: document.querySelector('[data-testid="typing-row"]') !== null,
           blocked: document.querySelector('[data-testid="composer-offline"]') !== null,
         });
       };
@@ -270,6 +270,8 @@ function summarize(label, raw, extra = {}) {
     anchorScreenRange: anchorScreens.length ? [Math.min(...anchorScreens), Math.max(...anchorScreens)] : null,
     lastBottomSpread: spread(lastBottoms),
     lastBottomRange: lastBottoms.length ? [Math.min(...lastBottoms), Math.max(...lastBottoms)] : null,
+    // 줄이 바뀌어도(「입력 중」 칸이 목록의 다음 줄로 선다) 맨 아래 줄이 서는 바닥.
+    floorSpread: spread(frames.map((frame) => frame.lastBottom).filter((bottom) => bottom !== null)),
     lastRowChanged: frames.some((frame) => frame.lastIndex !== null && frame.lastIndex !== firstLast),
     scrollerTops: [...new Set(frames.map((frame) => frame.scrollerTop))].slice(0, 8),
     scrollerBottoms: [...new Set(frames.map((frame) => frame.scrollerBottom))].slice(0, 8),
@@ -656,6 +658,9 @@ function judge(all) {
     if (summary.label.startsWith("6") && summary.blockedFrames === 0) failures.push(`${where}: 서버에 닿지 못함 선언이 서지 않았다(장면을 못 만들었다)`);
     if ((summary.label.startsWith("4") || summary.label.startsWith("6")) && summary.imageReadsFailed === 0) {
       failures.push(`${where}: 그림 받기가 한 번도 실패하지 않았다(장면을 못 만들었다)`);
+    }
+    if (summary.label.startsWith("7") && (summary.floorSpread === null || summary.floorSpread > 1)) {
+      failures.push(`${where}: 「입력 중」이 켜지고 꺼지는 사이 대화의 바닥이 ${summary.floorSpread}px 움직였다`);
     }
     if (summary.label.startsWith("7") && summary.typingFrames === 0) failures.push(`${where}: 상대 「입력 중」이 그려지지 않았다(장면을 못 만들었다)`);
     if ((summary.label.startsWith("2") || summary.label.startsWith("3")) && summary.imageReads === 0) {

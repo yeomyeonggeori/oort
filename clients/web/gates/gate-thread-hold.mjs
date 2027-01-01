@@ -1022,6 +1022,7 @@ async function jumpRun(page, afterMs, via = "click") {
         const onScroll = () => {
           node.removeEventListener("scroll", onScroll);
           H.grow(px);
+          const grewAt = performance.now();
           report.grown = true;
           let frames = 0;
           const tick = () => {
@@ -1031,6 +1032,7 @@ async function jumpRun(page, afterMs, via = "click") {
               return;
             }
             report.attachedAtUngrow = H.grower.isConnected;
+            report.backAfterMs = Math.round(performance.now() - grewAt);
             H.ungrow();
           };
           requestAnimationFrame(tick);
@@ -1109,7 +1111,7 @@ async function jumpScenes(page, rows) {
     rows.push({
       scene: "타임라인 휠 뒤 80ms 에 키보드 PageDown · 그 도중 위 밖 줄 +120px 뒤 되돌아감",
       verdict: built && grown.moved >= 450 ? "PASS" : "FAIL",
-      note: `${built ? "" : `장면을 못 만들었다(${JSON.stringify(grown.grew)}) · `}줄 초점 ${grown.focused} · 움직인 거리 ${grown.moved}px (하한 450 — 휠 30 + 한 쪽)`,
+      note: `${built ? "" : `장면을 못 만들었다(${JSON.stringify(grown.grew)}) · `}줄 초점 ${grown.focused} · 움직인 거리 ${grown.moved}px (하한 450 — 휠 30 + 한 쪽) · 되돌아오기까지 ${grown.grew?.backAfterMs ?? "-"}ms`,
     });
   }
   // L7 누른 뒤에도 휠이 이어진다.
