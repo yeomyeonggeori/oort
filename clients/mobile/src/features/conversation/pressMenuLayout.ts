@@ -16,6 +16,8 @@ export const PRESS_MENU = {
   gap: space.sm,
   /** 메뉴: 폭 · 한 줄 · 머리(때) · 끝 여백 · 화면 가장자리. */
   width: MENU_PANEL_WIDTH,
+  /** 줄의 오른쪽에 때가 서는 메뉴(「알림 끄기」의 갈래 · 조용한 동안의 「알림 켜기」)의 폭. 「내일 아침까지」와 때가 한 줄에 선다(확정 시안 1-01 A). */
+  timedWidth: MENU_PANEL_WIDTH + 2 * space.xl,
   rowHeight: 46,
   caption: 32,
   end: 6,
