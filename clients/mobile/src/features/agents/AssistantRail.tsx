@@ -150,7 +150,7 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
  * 그래서 사진 위에서만 글자가 상대 말풍선과 같은 바탕을 입는다.
  */
 export const railTextGround = (color: Palette) => color.backdrop === 'image'
-  ? {backgroundColor: color.surface, borderRadius: radius.lg, overflow: 'hidden' as const, paddingHorizontal: space.md, paddingVertical: space.xs}
+  ? {backgroundColor: color.surface, borderRadius: radius.row, overflow: 'hidden' as const, paddingHorizontal: space.md, paddingVertical: space.xs}
   : undefined;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
