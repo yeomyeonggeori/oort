@@ -5819,6 +5819,60 @@ export const catalog: MessageCatalog = {
       "value": "Affichage"
     }
   ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "Encore une fois"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "Vient d’arriver"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "Rien n’est arrivé"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Tester les notifications du téléphone"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "Envoyer un test"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "Envoi en cours"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "Envoyée sur votre téléphone"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "Tester les notifications"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "Le téléphone n’a rien reçu"
+    }
+  ],
   "settings.quota.description": [
     {
       "type": 0,

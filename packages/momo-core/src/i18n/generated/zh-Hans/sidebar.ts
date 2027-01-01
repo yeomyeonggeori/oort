@@ -9,6 +9,16 @@ export const catalog: MessageCatalog = {
       "value": "打开频道列表"
     }
   ],
+  "sidebar.activityCard.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在工作"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,

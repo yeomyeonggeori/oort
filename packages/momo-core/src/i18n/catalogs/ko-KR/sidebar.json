@@ -207,5 +207,6 @@
   "sidebar.latest.inviteLink": "(초대 링크)",
   "sidebar.latest.card": "(카드)",
   "sidebar.latest.agentCalledMine": "{agent}{josa, select, final {을} other {를}} 불렀어요",
-  "sidebar.latest.agentCalledBy": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 불렀어요"
+  "sidebar.latest.agentCalledBy": "{actor} 님이 {agent}{josa, select, final {을} other {를}} 불렀어요",
+  "sidebar.activityCard.working": "{name} 작업 중"
 }

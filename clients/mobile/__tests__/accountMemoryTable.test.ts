@@ -90,6 +90,7 @@ const PHONE: Rows = [
   ['core:features/expressions/suggestMeaning.ts', 'built', '표'],
   ['core:features/notifications/entryDismiss.ts', 'shared', '듣는 이의 목록'],
   ['core:features/readState/viewingBeat.ts', 'legacyServers', '서버가 할 수 있는 것'],
+  ['core:features/scheduled/presets.ts', 'intlFormatters', '언어'],
   ['core:features/settings/inviteCard.ts', 'made', '표'],
   ['core:features/timeline/editedLabel.ts', 'dayFormatters', '언어'],
   ['core:features/timeline/mentionRenotify.ts', 'dayFormatters', '언어'],

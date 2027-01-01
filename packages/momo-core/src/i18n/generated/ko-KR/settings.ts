@@ -8460,6 +8460,60 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스 ID"
     }
   ],
+  "settings.pushTest.again": [
+    {
+      "type": 0,
+      "value": "한 번 더"
+    }
+  ],
+  "settings.pushTest.arrived": [
+    {
+      "type": 0,
+      "value": "방금 왔어요"
+    }
+  ],
+  "settings.pushTest.missed": [
+    {
+      "type": 0,
+      "value": "오지 않았어요"
+    }
+  ],
+  "settings.pushTest.phoneTitle": [
+    {
+      "type": 0,
+      "value": "폰 알림 확인"
+    }
+  ],
+  "settings.pushTest.send": [
+    {
+      "type": 0,
+      "value": "보내 보기"
+    }
+  ],
+  "settings.pushTest.sending": [
+    {
+      "type": 0,
+      "value": "보내는 중"
+    }
+  ],
+  "settings.pushTest.sent": [
+    {
+      "type": 0,
+      "value": "폰으로 보냈어요"
+    }
+  ],
+  "settings.pushTest.title": [
+    {
+      "type": 0,
+      "value": "알림 확인"
+    }
+  ],
+  "settings.pushTest.unreached": [
+    {
+      "type": 0,
+      "value": "폰에 닿지 않았어요"
+    }
+  ],
   "settings.quota.checkedAgo": [
     {
       "type": 0,

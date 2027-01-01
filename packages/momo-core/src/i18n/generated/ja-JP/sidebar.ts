@@ -9,6 +9,16 @@ export const catalog: MessageCatalog = {
       "value": "チャンネル一覧を開く"
     }
   ],
+  "sidebar.activityCard.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "が作業中"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,

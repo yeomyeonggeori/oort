@@ -1188,5 +1188,14 @@
   "settings.devAccess.pickTool": "Choisissez l'outil concerné.",
   "settings.devAccess.projectReportHint": "Elle peut voir les tâches de ce projet, y noter l'avancement et en faire progresser les étapes. Elle ne peut pas utiliser les messages.",
   "settings.devAccess.projectAllHint": "Elle peut voir les tâches de ce projet, en suggérer, y noter l'avancement et en faire progresser les étapes. Elle ne peut pas utiliser les messages.",
-  "settings.devAccess.sayNext": "Dites à votre outil : « Fais la tâche suivante »."
+  "settings.devAccess.sayNext": "Dites à votre outil : « Fais la tâche suivante ».",
+  "settings.pushTest.title": "Tester les notifications",
+  "settings.pushTest.phoneTitle": "Tester les notifications du téléphone",
+  "settings.pushTest.send": "Envoyer un test",
+  "settings.pushTest.again": "Encore une fois",
+  "settings.pushTest.sending": "Envoi en cours",
+  "settings.pushTest.arrived": "Vient d’arriver",
+  "settings.pushTest.missed": "Rien n’est arrivé",
+  "settings.pushTest.sent": "Envoyée sur votre téléphone",
+  "settings.pushTest.unreached": "Le téléphone n’a rien reçu"
 }

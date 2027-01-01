@@ -9,6 +9,16 @@ export const catalog: MessageCatalog = {
       "value": "Ouvrir la liste des canaux"
     }
   ],
+  "sidebar.activityCard.working": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " travaille"
+    }
+  ],
   "sidebar.destinations.agents": [
     {
       "type": 0,

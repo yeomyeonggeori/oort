@@ -772,12 +772,6 @@ export const catalog: MessageCatalog = {
       "value": "依頼を取り消しました"
     }
   ],
-  "mobile.home.didMute": [
-    {
-      "type": 0,
-      "value": "通知をオフにしました"
-    }
-  ],
   "mobile.home.didPin": [
     {
       "type": 0,
@@ -788,12 +782,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "既読にしました"
-    }
-  ],
-  "mobile.home.didUnmute": [
-    {
-      "type": 0,
-      "value": "通知をオンにしました"
     }
   ],
   "mobile.home.didUnpin": [
@@ -1058,18 +1046,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネル一覧からいつでも戻れます。"
-    }
-  ],
-  "mobile.moreMenu.mute": [
-    {
-      "type": 0,
-      "value": "通知をオフにする"
-    }
-  ],
-  "mobile.moreMenu.unmute": [
-    {
-      "type": 0,
-      "value": "通知をオンにする"
     }
   ],
   "mobile.profile.addAgentBlocked": [

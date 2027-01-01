@@ -859,6 +859,74 @@ export const catalog: MessageCatalog = {
       "value": "点按即可只读预览最近的消息。"
     }
   ],
+  "channels.quiet.always": [
+    {
+      "type": 0,
+      "value": "一直"
+    }
+  ],
+  "channels.quiet.didOff": [
+    {
+      "type": 0,
+      "value": "已关闭通知"
+    }
+  ],
+  "channels.quiet.didOn": [
+    {
+      "type": 0,
+      "value": "已打开通知"
+    }
+  ],
+  "channels.quiet.didUntil": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "前不会通知"
+    }
+  ],
+  "channels.quiet.hour": [
+    {
+      "type": 0,
+      "value": "一小时"
+    }
+  ],
+  "channels.quiet.morning": [
+    {
+      "type": 0,
+      "value": "到明天早上"
+    }
+  ],
+  "channels.quiet.off": [
+    {
+      "type": 0,
+      "value": "关闭通知"
+    }
+  ],
+  "channels.quiet.on": [
+    {
+      "type": 0,
+      "value": "打开通知"
+    }
+  ],
+  "channels.quiet.undo": [
+    {
+      "type": 0,
+      "value": "撤销"
+    }
+  ],
+  "channels.quiet.until": [
+    {
+      "type": 0,
+      "value": "到"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
   "channels.rename.action": [
     {
       "type": 0,

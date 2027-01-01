@@ -37,5 +37,6 @@
   "sidebar.latest.inviteLink": "(Enlace de invitación)",
   "sidebar.latest.card": "(Tarjeta)",
   "sidebar.latest.agentCalledMine": "Llamaste a {agent}{josa, select, final {} other {}}",
-  "sidebar.latest.agentCalledBy": "{actor} llamó a {agent}{josa, select, final {} other {}}"
+  "sidebar.latest.agentCalledBy": "{actor} llamó a {agent}{josa, select, final {} other {}}",
+  "sidebar.activityCard.working": "{name} está trabajando"
 }

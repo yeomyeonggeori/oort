@@ -816,12 +816,6 @@ export const catalog: MessageCatalog = {
       "value": "Demande annulée"
     }
   ],
-  "mobile.home.didMute": [
-    {
-      "type": 0,
-      "value": "Notifications désactivées"
-    }
-  ],
   "mobile.home.didPin": [
     {
       "type": 0,
@@ -832,12 +826,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Marqué comme lu"
-    }
-  ],
-  "mobile.home.didUnmute": [
-    {
-      "type": 0,
-      "value": "Notifications activées"
     }
   ],
   "mobile.home.didUnpin": [
@@ -1148,18 +1136,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vous pourrez revenir depuis le navigateur de canaux."
-    }
-  ],
-  "mobile.moreMenu.mute": [
-    {
-      "type": 0,
-      "value": "Désactiver les notifications"
-    }
-  ],
-  "mobile.moreMenu.unmute": [
-    {
-      "type": 0,
-      "value": "Activer les notifications"
     }
   ],
   "mobile.profile.addAgentBlocked": [

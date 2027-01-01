@@ -84,6 +84,7 @@ export function PersonProfilePage({
             channel,
             title: channelLabel(formatMessage, channel, directory, selfMemberId),
             muted: channel.muted ?? false,
+            mutedUntilMs: channel.mutedUntilMs,
             selfRole: memberFor(directory, selfMemberId)?.role,
             readState: null,
           },
