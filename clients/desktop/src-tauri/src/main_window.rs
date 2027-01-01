@@ -149,6 +149,10 @@ fn on_close_requested<R: Runtime>(window: &Window<R>, api: &CloseRequestApi) {
             // that was swallowed: let the close go through, as it always did.
             if window.hide().is_ok() {
                 api.prevent_close();
+                // The microphone does not stay open behind a window nobody sees (#8098).
+                if let Some(dictation) = app.try_state::<crate::dictation::Dictation>() {
+                    dictation.leave();
+                }
                 tell_page_window_hidden(app);
             }
         }
@@ -333,6 +337,11 @@ mod tests {
     fn the_red_button_keeps_the_app_running_while_it_has_somewhere_to_stay() {
         let app = app_with_main_window(true);
         app.state::<RotationHold>().begin();
+        #[cfg(target_os = "macos")]
+        let ended = {
+            app.manage(crate::dictation::Dictation::default());
+            app.state::<crate::dictation::Dictation>().pretend()
+        };
         let heard = page_hears(&app);
         let run = press_red_button(app, 1, |handle| {
             let hold = handle.state::<RotationHold>();
@@ -343,6 +352,8 @@ mod tests {
             );
         });
         assert_eq!(run.window_after_each_pass, [true], "the window was closed");
+        #[cfg(target_os = "macos")]
+        assert!(ended().is_some(), "the microphone outlived the window");
         let wait = std::time::Duration::from_secs(5);
         assert_eq!(
             heard.recv_timeout(wait).unwrap(),
@@ -375,6 +386,11 @@ mod tests {
     fn a_close_that_ends_the_app_still_waits_for_an_open_rotation() {
         let app = app_with_main_window(false);
         app.state::<RotationHold>().begin();
+        #[cfg(target_os = "macos")]
+        let ended = {
+            app.manage(crate::dictation::Dictation::default());
+            app.state::<crate::dictation::Dictation>().pretend()
+        };
         let run = press_red_button(app, 3, |handle| handle.state::<RotationHold>().end());
         assert_eq!(
             run.window_after_each_pass,
@@ -382,5 +398,7 @@ mod tests {
             "the window must outlive the close request while the rotation is open, and be gone right after it ends"
         );
         assert!(run.exit_requested);
+        #[cfg(target_os = "macos")]
+        assert!(ended().is_some(), "the microphone outlived the window");
     }
 }

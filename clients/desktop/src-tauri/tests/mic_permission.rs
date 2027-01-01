@@ -1,5 +1,5 @@
-//! What a signed build needs before a huddle can open the microphone
-//! (#2761, ADR-0122 D-H3).
+//! What a signed build needs before a huddle or dictation can open the microphone
+//! (#2761, ADR-0122 D-H3; #8098, ADR-0232 증보 2).
 //!
 //! * `NSMicrophoneUsageDescription` in `Info.plist`. It is the sentence in the
 //!   macOS permission prompt. Without it WebKit does not expose
@@ -22,6 +22,8 @@ use serde_json::Value;
 const INFO_PLIST: &str = include_str!("../Info.plist");
 const CONF: &str = include_str!("../tauri.conf.json");
 const AUDIO_INPUT: &str = "com.apple.security.device.audio-input";
+const PROMPT: &str =
+    "허들에서 말할 때와 말을 글로 옮길 때만 마이크를 써요. 글로 바꾸는 일은 이 맥 안에서만 해요.";
 
 /// The value element that follows `<key>{key}</key>`, with XML comments
 /// skipped. `None` when the key is absent.
@@ -57,19 +59,30 @@ fn info_plist_explains_the_microphone_prompt() {
         .expect("NSMicrophoneUsageDescription is not a <string>")
         .trim();
     assert!(!text.is_empty(), "NSMicrophoneUsageDescription is empty");
-    // The prompt says why, in the app's language, and that it is huddles only.
-    assert!(
-        text.contains("허들"),
-        "prompt does not mention 허들: {text}"
-    );
-    assert!(
-        text.contains("마이크"),
-        "prompt does not mention 마이크: {text}"
-    );
-    assert!(
-        !text.contains('—') && !text.contains('–'),
-        "user-visible copy has an em-dash: {text}"
-    );
+    // The prompt says both uses and where the speech becomes text (ADR-0232 증보 2, word for word).
+    assert_eq!(text, PROMPT);
+}
+
+/// The prompt in the app's seven languages, each in the bundle under the name macOS looks for.
+#[test]
+fn the_prompt_is_said_in_seven_languages() {
+    let conf: Value = serde_json::from_str(CONF).unwrap();
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for lang in ["ko", "en", "ja", "zh-Hans", "zh-Hant", "es-419", "fr"] {
+        let source = format!("lproj/{lang}.lproj/InfoPlist.strings");
+        assert_eq!(
+            mac_bundle(&conf)["files"][format!("Resources/{lang}.lproj/InfoPlist.strings")],
+            Value::String(source.clone())
+        );
+        let strings = std::fs::read_to_string(here.join(&source)).expect(&source);
+        let said = strings
+            .lines()
+            .find_map(|line| line.strip_prefix("\"NSMicrophoneUsageDescription\" = \""))
+            .and_then(|rest| rest.strip_suffix("\";"))
+            .unwrap_or_else(|| panic!("{source} does not say it"));
+        assert!(said.len() > 40 && !said.contains(['—', '–', '"']), "{said}");
+        assert_eq!(said == PROMPT, lang == "ko", "{source}");
+    }
 }
 
 #[test]

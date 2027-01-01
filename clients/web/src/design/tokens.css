@@ -6565,6 +6565,41 @@
  * (`exerciseHeadClauseBand`). 절 단위 생략이 먼저 도는 덕분에 이 줄은
  * **평소에는 아무 일도 하지 않는다**: 드는 폭에서는 접힐 것이 없고, 안 드는
  * 폭에서는 이미 절이 하나뿐이다. */
+/* 말로 쓰기 (#8098). 글 칸 자리에 서는 읽기 전용 글은 글 칸과 같은 높이까지 자란다(다섯 줄, `COMPOSER_MAX_ROWS`). */
+@utility voice-text {
+  max-block-size: calc(5lh + var(--spacing-4));
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* 말이 서는 자리. 깜빡이지 않는다: 움직이는 것은 들어오는 글과 물결이다. */
+@utility voice-caret {
+  display: inline-block;
+  inline-size: 2px;
+  block-size: 1.2em;
+  margin-inline: 1px;
+  vertical-align: text-bottom;
+  border-radius: 1px;
+  background: var(--signal);
+}
+@utility voice-wave {
+  block-size: 26px;
+}
+@utility voice-progress {
+  display: inline-flex;
+  /* 좁으면 글보다 먼저 줄어든다: 안내가 여러 줄로 접히지 않게. */
+  flex: 0 1000 160px;
+  min-inline-size: 40px;
+}
+/* 마이크가 선 도구 줄이 가장 좁은 카드(대화 옆 스레드)에서 넘칠 때 이모지 단추가 물러난다. */
+@utility composer-yields-to-mic {
+  display: contents;
+
+  @container (width < 208px) {
+    display: none;
+  }
+}
+
 @utility composer-placeholder {
   &::placeholder {
     max-block-size: 1lh;

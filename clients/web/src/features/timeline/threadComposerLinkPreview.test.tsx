@@ -343,6 +343,9 @@ describe("thread composer link preview (#5016)", () => {
     await click(need(`${GROUP}-dismiss`));
     expect(byId(GROUP)).toBeNull();
     await showThread(OTHER_ROOT);
+    // What was written stays with its own thread (#8098).
+    expect(input().value).toBe("");
+    await type(B);
     expect(groupTitles()).toEqual(["Title of b.example"]);
     expect(status()).toBe("");
     expect(askedUrls()).toEqual([A, B]);

@@ -1,0 +1,2 @@
+/* The sentence macOS shows when it asks about the microphone (ADR-0232 증보 2, #8098). Info.plist carries the Korean one. */
+"NSMicrophoneUsageDescription" = "The microphone is used only when you talk in a huddle and when you turn speech into text. Turning it into text happens only on this Mac.";

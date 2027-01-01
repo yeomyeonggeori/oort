@@ -94,7 +94,7 @@ function windowApi(): Promise<WindowModule> {
   return windowPromise;
 }
 
-/** Calls a shell command. Exported for `tauriAppIcon.ts` and `tauriRepoAttach.ts` alone: every other caller of the shell stands in this file. */
+/** Calls a shell command. Exported for `tauriAppIcon.ts`, `tauriRepoAttach.ts` and `tauriDictation.ts` alone: every other caller of the shell stands in this file. */
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke: call } = await core();
   return call<T>(command, args);
