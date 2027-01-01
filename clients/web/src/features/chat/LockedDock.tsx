@@ -32,7 +32,7 @@ export function LockedDock({ surface, directory, blockedPeerId, releasing = fals
     if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <div ref={box} tabIndex={-1} className={cn("composer-dock safe-area-bottom shrink-0 outline-none")} data-composer-shell="" data-testid={`${surface}-locked`}>
+    <div ref={box} tabIndex={-1} className={cn("composer-dock safe-area-bottom shrink-0 outline-none focus-visible:focus-ring")} data-composer-shell="" data-testid={`${surface}-locked`}>
       <div className="door-body" data-wide={surface === "composer" ? "" : undefined} data-dock-body="">
         {unsent.trim() !== "" && <Unsent text={unsent} />}
         {blockedPeerId === null ? (
