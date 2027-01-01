@@ -269,6 +269,49 @@ pub async fn list_message_ref_stubs_in_tx(
     .bind(&unique)
     .fetch_all(&mut *conn)
     .await?;
+    decode_stubs(rows, &mut out)?;
+    Ok(out)
+}
+
+/// 홈 · 검색 · 고정의 답에 싣는 표시예요(ADR-0241 D5). 이 답들에는 글쓴이가 에이전트인 글의 부탁한 사람이 없어서, 앱이 표시를 보고 지금 있는
+/// 풀기 길로 가릴지를 정해요. 규칙은 받은함과 같아요: 지운 글의 것과 게스트가 읽는 것은 없어요. 부탁한 사람은 여기에도 없어요.
+pub async fn list_message_ref_stubs_for_viewer_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    message_ids: &[Uuid],
+) -> Result<BTreeMap<Uuid, Vec<MessageRefStub>>, DbError> {
+    let mut out: BTreeMap<Uuid, Vec<MessageRefStub>> = BTreeMap::new();
+    if message_ids.is_empty() {
+        return Ok(out);
+    }
+    let rows = sqlx::query(STUBS_FOR_VIEWER_SQL)
+        .bind(workspace_id)
+        .bind(viewer_member_id)
+        .bind(message_ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    decode_stubs(rows, &mut out)?;
+    Ok(out)
+}
+
+const STUBS_FOR_VIEWER_SQL: &str = "\
+    SELECT r.message_id, r.id, r.role, r.kind, r.ordinal \
+      FROM message_ref r \
+      JOIN message m ON m.workspace_id = r.workspace_id AND m.id = r.message_id \
+       AND m.deleted_at IS NULL AND m.state <> 'deleted' \
+     WHERE r.workspace_id = $1 AND r.message_id = ANY($3::uuid[]) \
+       AND NOT EXISTS (SELECT 1 FROM workspace_membership wm \
+                        WHERE wm.workspace_id = $1 AND wm.member_id = $2 AND wm.role = 'guest') \
+       AND NOT EXISTS (SELECT 1 FROM membership ms \
+                        WHERE ms.workspace_id = $1 AND ms.channel_id = m.channel_id \
+                          AND ms.member_id = $2 AND ms.left_at IS NULL AND ms.role = 'guest') \
+     ORDER BY r.message_id, r.ordinal";
+
+fn decode_stubs(
+    rows: Vec<sqlx::postgres::PgRow>,
+    out: &mut BTreeMap<Uuid, Vec<MessageRefStub>>,
+) -> Result<(), DbError> {
     for row in rows {
         let message_id: Uuid = row.try_get("message_id")?;
         let id: Uuid = row.try_get("id")?;
@@ -292,7 +335,7 @@ pub async fn list_message_ref_stubs_in_tx(
             ordinal,
         });
     }
-    Ok(out)
+    Ok(())
 }
 
 /// The single SQL statement that judges both source-message readability and reference-target

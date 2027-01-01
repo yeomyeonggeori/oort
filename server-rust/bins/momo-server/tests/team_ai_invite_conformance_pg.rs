@@ -130,6 +130,7 @@ async fn judged(
     message: Uuid,
 ) -> Vec<(Uuid, momo_push::PushReason)> {
     let mut conn = notifier.acquire().await.expect("acquire notifier");
+    momo_test_support::bind_workspace(&mut conn, workspace).await;
     momo_push::judge_targets(&mut conn, workspace, message)
         .await
         .expect("judge_targets")

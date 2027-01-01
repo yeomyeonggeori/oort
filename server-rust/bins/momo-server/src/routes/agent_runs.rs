@@ -307,7 +307,7 @@ pub async fn create(
                 use momo_agent::teammate_call::server::{call_in_tx, Call, Entry};
                 let call = call_in_tx(conn, workspace_id, channel_id, agent_member_id, Entry::Work, actor_member_id).await?;
                 if call == Call::Closed {
-                    return Ok(Err(ApiError::forbidden("personal agent call not allowed")));
+                    return Ok(Err(personal_agent_call_closed()));
                 }
                 let is_owner_only =
                     momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
@@ -561,6 +561,22 @@ pub async fn create(
                         "agent concurrent run limit reached",
                     )));
                 }
+                // ADR-0241 D6: 다른 판정이 모두 「부를 수 있음」인 맨 마지막에만 주인의 차단을 봐요. 답은 닫힌 부름과 글자까지 같아요.
+                if let Call::Allowed { owner, caller } = call {
+                    if momo_db::member_block::owner_keeps_away_from_caller_in_tx(
+                        conn,
+                        workspace_id,
+                        owner,
+                        caller,
+                    )
+                    .await?
+                    {
+                        sqlx::query("ROLLBACK TO SAVEPOINT agent_run_create")
+                            .execute(&mut *conn)
+                            .await?;
+                        return Ok(Err(personal_agent_call_closed()));
+                    }
+                }
                 match momo_agent::team_subscription::admit_team_subscription_turn_in_tx(
                     &mut *conn,
                     workspace_id,
@@ -780,12 +796,13 @@ pub async fn list(
     // reach this route today — `momo_auth::required_agent_scope` is a closed
     // allow-list and this path is not on it — so the narrowing is written for
     // the day one is admitted rather than left to be remembered then.
-    let agent_scope = match principal.kind {
+    let kind = principal.kind;
+    let agent_scope = match kind {
         PrincipalKind::Agent => Some(member_id),
         PrincipalKind::Human | PrincipalKind::WorkHost => None,
     };
 
-    let runs = settle_db(
+    let (runs, requesters) = settle_db(
         "agent_runs.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -795,21 +812,32 @@ pub async fn list(
                 if !is_active_channel_member_in_tx(conn, channel_id, member_id).await? {
                     return Ok(Err(ApiError::forbidden("not an active channel member")));
                 }
-                Ok(Ok(list_channel_work_runs_in_tx(
+                let runs = list_channel_work_runs_in_tx(
                     conn,
                     workspace_id,
                     channel_id,
                     agent_scope,
                     limit,
                 )
-                .await?))
+                .await?;
+                let ids: Vec<Uuid> = runs.iter().map(|run| run.id).collect();
+                let requesters =
+                    requesters_for_a_person_in_tx(conn, kind, workspace_id, member_id, &ids)
+                        .await?;
+                Ok(Ok((runs, requesters)))
             })
         })
         .await,
     )?;
 
     Ok(Json(AgentRunPageResponse {
-        runs: runs.iter().map(run_response).collect(),
+        runs: runs
+            .iter()
+            .map(|run| AgentRunResponse {
+                requested_by_member_id: requesters.get(&run.id).map(Uuid::to_string),
+                ..run_response(run)
+            })
+            .collect(),
     }))
 }
 
@@ -853,7 +881,7 @@ pub async fn list_by_agent(
     let limit = validated_run_limit(query.limit.as_deref());
     let member_id = principal.member_id;
 
-    let page = settle_db(
+    let (page, requesters) = settle_db(
         "agent_runs.list_by_agent",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -885,7 +913,7 @@ pub async fn list_by_agent(
                         return Ok(Err(ApiError::bad_request("agent run cursor was not found")));
                     }
                 }
-                Ok(Ok(list_agent_run_summaries_in_tx(
+                let page = list_agent_run_summaries_in_tx(
                     conn,
                     workspace_id,
                     agent_member_id,
@@ -893,14 +921,23 @@ pub async fn list_by_agent(
                     cursor,
                     limit,
                 )
-                .await?))
+                .await?;
+                let ids: Vec<Uuid> = page.runs.iter().map(|run| run.id).collect();
+                let requesters =
+                    momo_agent::requesters_of_runs_in_tx(conn, workspace_id, member_id, &ids)
+                        .await?;
+                Ok(Ok((page, requesters)))
             })
         })
         .await,
     )?;
 
     Ok(Json(AgentRunSummaryPageResponse {
-        runs: page.runs.iter().map(summary_dto).collect(),
+        runs: page
+            .runs
+            .iter()
+            .map(|run| summary_dto(run, requesters.get(&run.id)))
+            .collect(),
         next_cursor: page.next_cursor.map(|id| id.to_string()),
     }))
 }
@@ -924,7 +961,7 @@ pub async fn detail(
     let member_id = principal.member_id;
     let kind = principal.kind;
 
-    let (run, spent) = settle_db(
+    let (run, spent, requester) = settle_db(
         "agent_runs.detail",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -946,7 +983,11 @@ pub async fn detail(
                     momo_agent::team_ai_task::spent_by_run_in_tx(conn, workspace_id, &[run.id])
                         .await?
                         .remove(&run.id);
-                Ok(Ok((run, spent)))
+                let requester =
+                    requesters_for_a_person_in_tx(conn, kind, workspace_id, member_id, &[run.id])
+                        .await?
+                        .remove(&run.id);
+                Ok(Ok((run, spent, requester)))
             })
         })
         .await,
@@ -954,7 +995,22 @@ pub async fn detail(
 
     let mut response = run_response(&run);
     response.spent = spent.as_ref().map(AgentRunSpentDto::from);
+    response.requested_by_member_id = requester.map(|id| id.to_string());
     Ok(Json(response))
+}
+
+/// 실행의 답에 싣는 시킨 사람 번호예요. 사람이 읽을 때만 찾아요. 에이전트의 자격이 받는 답은 그대로예요.
+async fn requesters_for_a_person_in_tx(
+    conn: &mut PgConnection,
+    kind: PrincipalKind,
+    workspace_id: Uuid,
+    member_id: Uuid,
+    run_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Uuid>, momo_db::DbError> {
+    if kind != PrincipalKind::Human {
+        return Ok(HashMap::new());
+    }
+    momo_agent::requesters_of_runs_in_tx(conn, workspace_id, member_id, run_ids).await
 }
 
 /// Swift `canReadRun` (:626-641).
@@ -1062,7 +1118,7 @@ pub async fn progress(
     Ok(Json(AgentRunProgressPageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
+            .map(|(row, bundle, invoker, requester)| progress_dto(&row, bundle, invoker, requester))
             .collect(),
     }))
 }
@@ -1175,6 +1231,8 @@ async fn assemble_progress_in_tx(
     let mut invokers =
         momo_agent::teammate_call::run_invokers_in_tx(conn, workspace_id, member_id, &run_ids)
             .await?;
+    let requesters =
+        momo_agent::requesters_of_runs_in_tx(conn, workspace_id, member_id, &run_ids).await?;
     // ADR-0222 증보 2026-12-22 K6: the viewer sees every run here, not every run's work item.
     let item_numbers = visible_item_numbers_in_tx(
         conn,
@@ -1225,7 +1283,8 @@ async fn assemble_progress_in_tx(
                 row.approval_expires_at = None;
             }
             let invoker = invokers.remove(&row.summary.id);
-            (row, bundle, invoker)
+            let requester = requesters.get(&row.summary.id).copied();
+            (row, bundle, invoker, requester)
         })
         .collect();
     Ok((rows, guest))
@@ -1236,6 +1295,8 @@ type ProgressItem = (
     RunProgressRow,
     Option<AgentRunBundleDto>,
     Option<momo_agent::teammate_call::RunInvoker>,
+    // 시킨 사람의 번호
+    Option<Uuid>,
 );
 
 /// The calls of one answer that nobody has taken.
@@ -1363,8 +1424,10 @@ fn progress_dto(
     row: &RunProgressRow,
     bundle: Option<AgentRunBundleDto>,
     invoker: Option<momo_agent::teammate_call::RunInvoker>,
+    requested_by: Option<Uuid>,
 ) -> AgentRunProgressDto {
     AgentRunProgressDto {
+        requested_by_member_id: requested_by.map(|id| id.to_string()),
         invoker_relation: invoker
             .as_ref()
             .map(|invoker| invoker.relation.as_wire().to_string()),
@@ -1590,7 +1653,7 @@ pub async fn active(
     Ok(Json(AgentRunActivePageResponse {
         runs: rows
             .into_iter()
-            .map(|(row, bundle, invoker)| progress_dto(&row, bundle, invoker))
+            .map(|(row, bundle, invoker, requester)| progress_dto(&row, bundle, invoker, requester))
             .collect(),
         agents,
         next_cursor: next_cursor.map(|id| id.to_string()),
@@ -1726,8 +1789,9 @@ fn parse_run_event_include(raw: Option<&str>) -> Result<RunEventInclude, ApiErro
     Ok(include)
 }
 
-fn summary_dto(row: &AgentRunSummaryRow) -> AgentRunSummaryDto {
+fn summary_dto(row: &AgentRunSummaryRow, requested_by: Option<&Uuid>) -> AgentRunSummaryDto {
     AgentRunSummaryDto {
+        requested_by_member_id: requested_by.map(Uuid::to_string),
         id: row.id.to_string(),
         channel_id: row.channel_id.to_string(),
         trigger_message_id: row.trigger_message_id.map(|id| id.to_string()),
@@ -2511,6 +2575,11 @@ fn agent_job_broadcast_payload(
     })
 }
 
+/// 개인 에이전트에게 일을 부탁할 수 없을 때의 답 하나예요. 닫힌 까닭이 무엇이든 같아요(ADR-0241 D6).
+fn personal_agent_call_closed() -> ApiError {
+    ApiError::forbidden("personal agent call not allowed")
+}
+
 fn owner_only_work_blocked(
     owner: Option<Uuid>,
     actor: Uuid,
@@ -2913,18 +2982,21 @@ mod tests {
     #[test]
     fn the_history_summary_serializes_exactly_the_bounded_field_set() {
         let now = chrono::Utc::now();
-        let dto = summary_dto(&AgentRunSummaryRow {
-            id: Uuid::from_u128(1),
-            channel_id: Uuid::from_u128(2),
-            trigger_message_id: Some(Uuid::from_u128(3)),
-            trigger_summary: Some("배포 준비".to_string()),
-            status: RunStatus::Running,
-            end_reason: None,
-            started_at: Some(now),
-            finished_at: None,
-            created_at: now,
-            updated_at: now,
-        });
+        let dto = summary_dto(
+            &AgentRunSummaryRow {
+                id: Uuid::from_u128(1),
+                channel_id: Uuid::from_u128(2),
+                trigger_message_id: Some(Uuid::from_u128(3)),
+                trigger_summary: Some("배포 준비".to_string()),
+                status: RunStatus::Running,
+                end_reason: None,
+                started_at: Some(now),
+                finished_at: None,
+                created_at: now,
+                updated_at: now,
+            },
+            None,
+        );
         let wire = serde_json::to_value(&dto).expect("the summary serializes");
         let mut keys: Vec<&str> = wire
             .as_object()
