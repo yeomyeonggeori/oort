@@ -3,6 +3,142 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "moderation.block.action": [
+    {
+      "type": 0,
+      "value": "Bloquer"
+    }
+  ],
+  "moderation.block.actionNamed": [
+    {
+      "type": 0,
+      "value": "Bloquer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.ask": [
+    {
+      "type": 0,
+      "value": "Bloquer "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ?"
+    }
+  ],
+  "moderation.block.busy": [
+    {
+      "type": 0,
+      "value": "Blocage"
+    }
+  ],
+  "moderation.block.direct": [
+    {
+      "type": 0,
+      "value": "Aucun de vous ne pourra envoyer de message direct. Cette personne n’en sera pas informée, mais pourrait le deviner"
+    }
+  ],
+  "moderation.block.done": [
+    {
+      "type": 0,
+      "value": "Vous avez bloqué "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.empty": [
+    {
+      "type": 0,
+      "value": "Vous n’avez bloqué personne"
+    }
+  ],
+  "moderation.block.failed": [
+    {
+      "type": 0,
+      "value": "Impossible de bloquer"
+    }
+  ],
+  "moderation.block.gone": [
+    {
+      "type": 0,
+      "value": "Ce membre ne peut pas être bloqué pour le moment"
+    }
+  ],
+  "moderation.block.hides": [
+    {
+      "type": 5,
+      "value": "admin",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Les messages, annonces et notifications de cette personne sont masqués"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Les messages et notifications de cette personne sont masqués"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "moderation.block.left": [
+    {
+      "type": 0,
+      "value": "Ancien membre"
+    }
+  ],
+  "moderation.block.limit": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas bloquer d’autres personnes"
+    }
+  ],
+  "moderation.block.tag": [
+    {
+      "type": 0,
+      "value": "Personne bloquée"
+    }
+  ],
+  "moderation.block.undo": [
+    {
+      "type": 0,
+      "value": "Débloquer"
+    }
+  ],
+  "moderation.block.undoBusy": [
+    {
+      "type": 0,
+      "value": "Déblocage"
+    }
+  ],
+  "moderation.block.undoFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de débloquer"
+    }
+  ],
+  "moderation.block.work": [
+    {
+      "type": 0,
+      "value": "Les tâches et les approbations ne changent pas"
+    }
+  ],
   "moderation.desk.agent": [
     {
       "type": 0,
@@ -337,6 +473,18 @@ export const catalog: MessageCatalog = {
       "value": "Retirer"
     }
   ],
+  "moderation.dm.locked": [
+    {
+      "type": 0,
+      "value": "Vous ne pouvez pas envoyer de messages pour le moment"
+    }
+  ],
+  "moderation.dm.unsent": [
+    {
+      "type": 0,
+      "value": "Message non envoyé"
+    }
+  ],
   "moderation.done.both": [
     {
       "type": 1,
@@ -405,6 +553,12 @@ export const catalog: MessageCatalog = {
       "value": "Message signalé"
     }
   ],
+  "moderation.hidden.markBlocked": [
+    {
+      "type": 0,
+      "value": "Message d’une personne bloquée"
+    }
+  ],
   "moderation.hidden.open": [
     {
       "type": 6,
@@ -430,6 +584,39 @@ export const catalog: MessageCatalog = {
             {
               "type": 0,
               "value": " messages signalés"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.hidden.openBlocked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Afficher le message d’une personne bloquée"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Afficher "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages d’une personne bloquée"
             }
           ]
         }

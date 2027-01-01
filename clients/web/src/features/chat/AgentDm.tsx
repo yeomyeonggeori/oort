@@ -19,7 +19,7 @@ import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { useOffline } from "@/features/common/useOffline";
 import { answerPath, inboxTargetPath } from "@/features/inbox/anchor";
 import { useHidden, useHiddenVerdict } from "@/features/moderation/hiddenContext";
-import { useHiddenText } from "@/features/moderation/useHiddenText";
+import { askedBy, useHiddenText } from "@/features/moderation/useHiddenText";
 import { AgentCard } from "@/features/timeline/lazyRowCards";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -285,7 +285,7 @@ function RunRow({ run, messages, now, finished }: { run: AgentRunProgress; messa
   const t = useFormatMessage();
   const hiddenText = useHiddenText();
   const source = messages.find(m => uuidEq(m.id, run.triggerMessageId));
-  const title = source?.state === "deleted" ? undefined : requestCardTitle(hiddenText(run.triggerMessageId, source?.body ?? run.triggerSummary));
+  const title = source?.state === "deleted" ? undefined : requestCardTitle(hiddenText(run.triggerMessageId, source?.body ?? run.triggerSummary, source ?? askedBy(run)));
   const ms = elapsed(run, now);
   const Icon = finished ? Check : run.phase === "queued" ? Circle : CircleDot;
   return <WorkRow runId={run.id} memberId={run.agentMemberId} channelId={run.channelId} startedAtMs={run.startedAtMs}
@@ -311,7 +311,7 @@ function SignalWork({ turn, runId, now, messages }: { turn: AgentWorkingSignal; 
   const t = useFormatMessage();
   const hiddenText = useHiddenText();
   const ask = onlyAskAfter(messages, turn.memberId);
-  const title = turn.headlines.at(0)?.trim() || (ask && requestCardTitle(hiddenText(ask.id, ask.body))) || t("chat.agentDm.details");
+  const title = turn.headlines.at(0)?.trim() || (ask && requestCardTitle(hiddenText(ask.id, ask.body, ask))) || t("chat.agentDm.details");
   return <section className="dm-group">
     <h3>{t("chat.agentDm.doing")}</h3>
     <ul><WorkRow runId={runId} memberId={turn.memberId} channelId={turn.channelId} startedAtMs={turn.startedAtMs}

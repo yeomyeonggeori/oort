@@ -66,6 +66,9 @@ import {
 import { BEFORE_RELAUNCH_EVENT } from "@/features/updates/relaunchFlush";
 import { COMPOSER_MAX_ROWS, useAutoGrow } from "@/features/timeline/useAutoGrow";
 import { useDmDeliveryHint } from "@/features/chat/useDmDeliveryHint";
+import { LockedDock } from "@/features/chat/LazyLockedDock";
+import { useRoomDoor } from "@/features/chat/roomDoor";
+import { useReturnToInput } from "@/features/chat/useReturnToInput";
 import { useOffline } from "@/features/common/useOffline";
 import { useComposerBlockedLine } from "@/features/common/blockedLines";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
@@ -503,7 +506,10 @@ export function Composer({
   // **접힌 줄을 못 봤다** — 한국어 메시지는 줄바꿈 없이 한 문단으로 오고 창 폭에서
   // 세 줄로 접히는 쪽이 흔하다. 같은 함수를 스레드 컴포저와 수정 입력창이 이미
   // 쓰고 있었고, 여기만 자기 산수를 갖고 있었다.
-  useAutoGrow(inputRef, text, { minRows: MIN_ROWS, maxRows: MAX_ROWS });
+  // 잠긴 칸이 풀리면 글 칸이 새로 선다: 그때도 다시 잰다.
+  const door = useRoomDoor();
+  useAutoGrow(inputRef, door.locked ? "" : text, { minRows: MIN_ROWS, maxRows: MAX_ROWS });
+  useReturnToInput(door.locked, inputRef);
 
   // 사람이 친 글은 상자가 자라서 받고(위), 빈 상자의 문장은 **줄어들어서** 받는다
   // (#1422). 상자가 좁으면 코어가 이름 붙인 절을 통째로 버린다 — 어느 절을 언제
@@ -878,6 +884,9 @@ export function Composer({
     }
   }
 
+  // 새 말을 할 수 없는 1:1이다(ADR-0241 D6). 이 부품은 내리지 않는다: 쓰던 글과 첨부가 그대로 있어서 풀리면 칸으로 돌아온다.
+  if (door.locked) return <LockedDock surface="composer" directory={directory} blockedPeerId={door.blockedPeerId} releasing={door.releasing} unsent={text} />;
+
   return (
     // `safe-area-bottom` (goal B6): 폰에서 컴포저는 셸의 마지막 줄이고, 그 아래는
     // iOS 홈 인디케이터다. 안전 영역만큼 물러나지 않으면 전송 버튼의 아랫부분이
@@ -893,6 +902,8 @@ export function Composer({
       className={cn(
         // 카드 아래의 여백은 폼이 아니라 늘 서 있는 칸(`typing-line`)이 진다. 보내기가 막히면 그 안에 안내가 선다.
         "composer-dock safe-area-bottom shrink-0",
+        // 처음 연 1:1은 말을 할 수 있는지 답이 올 때까지(길어도 1초) 자리만 지킨다. 초점과 타자는 받는다.
+        door.waiting && "opacity-0",
         // 강조는 배경 한 겹이다. 점선 테두리와 가운데 정렬된 큼직한 안내는
         // 랜딩 페이지의 문법이고, 이 자리에서 필요한 것은 "여기 놓으면 된다"를
         // 말하는 최소한이다.

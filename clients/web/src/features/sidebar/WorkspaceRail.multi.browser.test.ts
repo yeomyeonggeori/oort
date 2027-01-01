@@ -276,6 +276,7 @@ async function openSeededApp(
     if (path.endsWith("/work-hosts")) return json(route, { workHosts: [] });
     if (path.endsWith("/work-sessions")) return json(route, { sessions: [] });
     if (path.endsWith("/moderation/reports/mine")) return json(route, { reports: [] });
+    if (path.endsWith("/members/me/blocks")) return json(route, { blocks: [] });
     return json(route, {});
   });
 

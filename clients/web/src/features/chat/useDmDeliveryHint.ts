@@ -4,6 +4,7 @@ import {
   dmComposerHint,
   parseAgentDmDelivery,
 } from "@momo/core/features/hostedAgents/dmApproval";
+import { dmDeliveryQueryKey } from "@/features/chat/dmDeliveryKey";
 import { agentLabelAsSubject, agentLabel } from "@momo/core/features/agents/turnCopy";
 import type { RosterMember } from "@momo/core/lib/api";
 import {
@@ -26,10 +27,6 @@ import {
 //     문구를 표시하지 않는다). 정상 상태를 입력창 위에서 되풀이하지 않는다. 답하지 **않는**
 //     상태(승인 대기·연결 끊김·꺼짐 등)만 문장이 남는다. 이 경로가 없는 옛 서버(404)도 정상과 같다.
 // =============================================================================
-
-export function dmDeliveryQueryKey(workspaceId: string, channelId: string) {
-  return ["agent-dm-delivery", workspaceId, channelId] as const;
-}
 
 export function useDmDeliveryHint({
   workspaceId,

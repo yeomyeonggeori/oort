@@ -99,8 +99,8 @@ export function ChannelActivityCard({
     };
   };
   function newsOf(line: ConversationLine): Omit<NonNullable<Activity["news"]>, "badge"> | null {
-    const verdict = verdictOf(line.id);
-    // 아직 모르는 동안은 비치지 않는다. 신고한 글은 이름 · 얼굴 · 글을 모두 비운다(ADR-0241 D5).
+    const verdict = verdictOf(line.id, { authorMemberId: line.authorMemberId, type: line.type });
+    // 아직 모르는 동안은 비치지 않는다. 신고한 글과 차단한 사람의 글은 이름 · 얼굴 · 글을 모두 비운다(ADR-0241 D5).
     if (verdict === "unknown") return null;
     if (verdict !== null) return { messageId: line.id, face: null, name: null, text: formatMessage("moderation.hidden.text") };
     const nameOf = (id: string) => memberFor(directory, id)?.displayName;

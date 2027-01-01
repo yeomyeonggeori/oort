@@ -3,6 +3,142 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "moderation.block.action": [
+    {
+      "type": 0,
+      "value": "Bloquear"
+    }
+  ],
+  "moderation.block.actionNamed": [
+    {
+      "type": 0,
+      "value": "Bloquear a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.ask": [
+    {
+      "type": 0,
+      "value": "¿Bloquear a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "moderation.block.busy": [
+    {
+      "type": 0,
+      "value": "Bloqueando"
+    }
+  ],
+  "moderation.block.direct": [
+    {
+      "type": 0,
+      "value": "Ninguno de los dos podrá enviar mensajes directos. No le avisaremos, pero podría adivinarlo"
+    }
+  ],
+  "moderation.block.done": [
+    {
+      "type": 0,
+      "value": "Bloqueaste a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.empty": [
+    {
+      "type": 0,
+      "value": "No has bloqueado a nadie"
+    }
+  ],
+  "moderation.block.failed": [
+    {
+      "type": 0,
+      "value": "No se pudo bloquear"
+    }
+  ],
+  "moderation.block.gone": [
+    {
+      "type": 0,
+      "value": "Ahora no se puede bloquear a este miembro"
+    }
+  ],
+  "moderation.block.hides": [
+    {
+      "type": 5,
+      "value": "admin",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se ocultan los mensajes, anuncios y notificaciones de esta persona"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Se ocultan los mensajes y las notificaciones de esta persona"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "moderation.block.left": [
+    {
+      "type": 0,
+      "value": "Exmiembro"
+    }
+  ],
+  "moderation.block.limit": [
+    {
+      "type": 0,
+      "value": "No puedes bloquear a más personas"
+    }
+  ],
+  "moderation.block.tag": [
+    {
+      "type": 0,
+      "value": "Bloqueado"
+    }
+  ],
+  "moderation.block.undo": [
+    {
+      "type": 0,
+      "value": "Desbloquear"
+    }
+  ],
+  "moderation.block.undoBusy": [
+    {
+      "type": 0,
+      "value": "Desbloqueando"
+    }
+  ],
+  "moderation.block.undoFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo desbloquear"
+    }
+  ],
+  "moderation.block.work": [
+    {
+      "type": 0,
+      "value": "Las tareas y aprobaciones siguen igual"
+    }
+  ],
   "moderation.desk.agent": [
     {
       "type": 0,
@@ -337,6 +473,18 @@ export const catalog: MessageCatalog = {
       "value": "Quitar"
     }
   ],
+  "moderation.dm.locked": [
+    {
+      "type": 0,
+      "value": "Ahora no puedes enviar mensajes"
+    }
+  ],
+  "moderation.dm.unsent": [
+    {
+      "type": 0,
+      "value": "Mensaje no enviado"
+    }
+  ],
   "moderation.done.both": [
     {
       "type": 0,
@@ -409,6 +557,12 @@ export const catalog: MessageCatalog = {
       "value": "Mensaje reportado"
     }
   ],
+  "moderation.hidden.markBlocked": [
+    {
+      "type": 0,
+      "value": "Mensaje de alguien que bloqueaste"
+    }
+  ],
   "moderation.hidden.open": [
     {
       "type": 6,
@@ -434,6 +588,39 @@ export const catalog: MessageCatalog = {
             {
               "type": 0,
               "value": " mensajes reportados"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.hidden.openBlocked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ver el mensaje de alguien que bloqueaste"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ver "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mensajes de alguien que bloqueaste"
             }
           ]
         }

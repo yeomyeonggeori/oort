@@ -15,6 +15,12 @@ export const catalog: MessageCatalog = {
       "value": "Serveur injoignable : décision impossible pour l’instant. Une fois reconnecté, vous pourrez approuver ou refuser ici."
     }
   ],
+  "connection.load.blocksTitle": [
+    {
+      "type": 0,
+      "value": "Impossible de charger les personnes bloquées"
+    }
+  ],
   "connection.load.reasonServer": [
     {
       "type": 0,

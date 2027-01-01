@@ -43,8 +43,8 @@ import { followingKnown, resolveFollowing } from "./threadFollowStore";
 import { isChannelViewed } from "./viewedChannel";
 import { isThreadViewed } from "./viewedThread";
 import { isAgentSessionViewed } from "./viewedAgentSession";
-import { hiddenVerdict } from "@momo/core/features/moderation/hidden";
-import { useHidden } from "@/features/moderation/hiddenContext";
+import { messageRefStubsFromWire } from "@momo/core/features/timeline/originRef";
+import { useHidden, useHiddenVerdict } from "@/features/moderation/hiddenContext";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
@@ -213,10 +213,11 @@ export function DesktopNotifications() {
     []
   );
 
-  // 신고한 글의 목록을 한 번도 못 읽은 기기는 답을 받은 다음에 배너를 그린다(ADR-0241 D5). 그동안 온 글은 세워 두었다가 이어서 판정한다.
+  // 가릴 목록을 한 번도 못 읽었거나 누가 부탁한 글인지 묻는 중이면 답을 받은 다음에 배너를 그린다(ADR-0241 D5). 그동안 온 글은 세워 두었다가 이어서 판정한다.
   const { book } = useHidden();
-  const bookRef = useRef(book);
-  bookRef.current = book;
+  const verdictOf = useHiddenVerdict();
+  const verdictRef = useRef(verdictOf);
+  verdictRef.current = verdictOf;
   const heldRef = useRef<HeldEvent[]>([]);
 
   const handle = useCallback(function handleEvent(
@@ -224,7 +225,8 @@ export function DesktopNotifications() {
     answered = false,
     signalled = false
   ): void {
-    const verdict = hiddenVerdict(bookRef.current, { messageId: event.payload.id });
+    const { id, author_member_id: authorMemberId, type, refs } = event.payload;
+    const verdict = verdictRef.current(id, { authorMemberId, type, refs: messageRefStubsFromWire(refs) });
     if (verdict === "unknown") heldRef.current = [...heldRef.current, [event, answered, signalled] satisfies HeldEvent].slice(-HELD_MAX);
     if (verdict !== null) return;
     const current = contextRef.current;
@@ -374,7 +376,7 @@ export function DesktopNotifications() {
   useEffect(() => {
     if (book === null) return;
     for (const held of heldRef.current.splice(0)) handle(...held);
-  }, [book, handle]);
+  }, [book, verdictOf, handle]);
   useEffect(() => () => void heldRef.current.splice(0), [workspaceId]);
 
   // ---- the rail -----------------------------------------------------------
