@@ -274,7 +274,7 @@ function InfoBody({
   // 사람 차단(D6). 에이전트와 나에게는 없고, 떠나거나 멈춘 사람도 풀 수는 있다.
   const [blocking, setBlocking] = useState(false);
   const barred = canBlock && peer !== null && isBlocked(blocks, peer.id);
-  const blockable = canBlock && !barred && canBlockMember(peer, selfMemberId ?? huddle?.selfMemberId);
+  const blockable = canBlock && !barred && canBlockMember(peer, me);
   const moreRef = useRef<View>(null);
   // 내보내기는 한 번 묻는다(머리의 판과 같은 물음, #8126).
   const [evictingId, setEvictingId] = useState<string | null>(null);
