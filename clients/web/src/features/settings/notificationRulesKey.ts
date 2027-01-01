@@ -10,6 +10,9 @@ export const notificationRulesQueryKey = (workspaceId: string) =>
 // `phoneDelaySecs` 한 칸만 읽고 쓰는 자리라 규칙 질의(위)와 별개의 캐시 한 칸이다.
 export const phoneDelayQueryKey = (workspaceId: string) =>
   ["notification-prefs", "phone-delay", workspaceId] as const;
+// 이 서버에 시험 알림이 있는가(#4342).
+export const phoneTestQueryKey = (workspaceId: string) =>
+  ["notification-diagnostics", "offered", workspaceId] as const;
 // 같은 칸의 쓰기를 한 줄로 세우고(mutation scope) 줄 선 쓰기를 세는 열쇠.
 export const phoneDelayWriteKey = (workspaceId: string) =>
   ["notification-prefs", "phone-delay-write", workspaceId] as const;

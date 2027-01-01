@@ -76,6 +76,7 @@ import {
   pushSwitchDetailKey,
   usePushSwitch,
 } from '../../push/usePushSwitch';
+import {usePushTest} from '../../push/usePushTest';
 import {useAccounts} from '../../session/accounts';
 import {getServerBase} from '../../storage/serverBase';
 import {Avatar} from '../conversation/Avatar';
@@ -97,6 +98,7 @@ import {
 } from './selfStatus';
 import {AvatarPage} from './AvatarPage';
 import {PauseUntilPage} from './PauseUntilPage';
+import {PushTestRow} from './PushTestRow';
 import {StatusSheet} from './StatusSheet';
 import {ActionRow, SettingsNote, SettingsSection, SwitchRow} from './settingsRows';
 import {DEVICE_KEY_TITLE_KEY, deviceKeyCopy} from '../deviceKey/copy';
@@ -604,6 +606,7 @@ export function SettingsContent({
   const {choice, themeId} = useTheme();
   const consent = useConsent();
   const push = usePushSwitch(workspaceId, member.id);
+  const pushTest = usePushTest(workspaceId, member.id);
   // 알림이 어떻게 보이는가 (#4316, ADR-0204 증보 5): 이 폰의 선택 둘. 서버 값이 아니라 기기에 있어서
   // 읽는 중·못 읽음이 없고, 켜 두는 것이 처음 상태다.
   const previewOn = usePushPreview();
@@ -921,6 +924,7 @@ export function SettingsContent({
             }
             testID="profile-push-row"
           />
+          {pushTest.offered ? <PushTestRow view={pushTest.view} onSend={pushTest.send} /> : null}
           {/* 알림이 어떻게 보이는가 (#4316, ADR-0204 증보 5). 이 폰의 선택이라 서버를 부르지 않고, 확장은
               MMKV 를 읽지 못해서 바꿀 때 App Group 으로도 쓴다(`push/presentation.ts`). 「보낸 사람 표시」를
               끄면 건넨 사진·채널 이름과 시스템에 기부한 기록이 함께 지워진다. */}

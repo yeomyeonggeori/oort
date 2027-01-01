@@ -1187,5 +1187,14 @@
   "settings.devAccess.pickTool": "請選擇用於哪個工具。",
   "settings.devAccess.projectReportHint": "可以檢視此專案的工作項，推進階段、留下進度並交接。無法使用訊息。",
   "settings.devAccess.projectAllHint": "可以檢視此專案的工作項、提出建議，推進階段、留下進度並交接。無法使用訊息。",
-  "settings.devAccess.sayNext": "試著對工具說「處理下一個工作項」。"
+  "settings.devAccess.sayNext": "試著對工具說「處理下一個工作項」。",
+  "settings.pushTest.title": "檢查通知",
+  "settings.pushTest.phoneTitle": "檢查手機通知",
+  "settings.pushTest.send": "傳一則試試",
+  "settings.pushTest.again": "再傳一次",
+  "settings.pushTest.sending": "正在傳送",
+  "settings.pushTest.arrived": "剛剛收到",
+  "settings.pushTest.missed": "沒有收到",
+  "settings.pushTest.sent": "已傳送到手機",
+  "settings.pushTest.unreached": "沒有送達手機"
 }

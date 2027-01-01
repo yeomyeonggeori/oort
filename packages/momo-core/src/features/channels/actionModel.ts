@@ -265,8 +265,8 @@ export interface ChannelActionItem {
   label: string;
   /**
    * 이 줄의 아이콘 뜻 낱말(`ChannelActionIcon`). **모든 항목이 든다**(#5777): 웹 메뉴는 줄 앞에 그려
-   * 아이콘이 한 세로 줄에 선다. 낱말이 상태인 항목은 아이콘도 상태를 따른다(알림 `bell`/`bell-off`,
-   * 별표 `star`/`unstar`). 폰은 알림 두 낱말만 줄 끝 표지로 그린다(#5776).
+   * 아이콘이 한 세로 줄에 선다. 낱말이 할 일인 항목은 아이콘도 할 일을 그린다(알림 `bell-off`/`bell`,
+   * 별표 `star`/`unstar`).
    */
   icon: ChannelActionIcon;
   /**
@@ -287,6 +287,10 @@ export interface ChannelActionItem {
    * 켜고 끌 때 줄 높이가 움직이지 않는다.
    */
   description?: string;
+  /** `mute` 만 든다: 지금 조용한가. 아이콘은 할 일을 그리므로(끄기 = `bell-off`) 상태는 이 칸으로 읽는다. */
+  muted?: boolean;
+  /** `mute` 만 든다: 조용히 하기가 끝나는 때(ADR-0206 D12). 없으면 「계속」이거나 켜져 있다. */
+  mutedUntilMs?: number;
   /** 이 항목 위에 구분선을 세운다. 거른 뒤의 이웃이 다른 무리일 때만(`withClusterSeparators`). */
   separatorBefore?: boolean;
   /**
@@ -365,6 +369,8 @@ export interface ChannelActionAvailability {
 /** 낱말이 상태인 항목들이 읽는 지금. */
 export interface ChannelActionState {
   muted: boolean;
+  /** 조용히 하기가 끝나는 때(ADR-0206 D12). 없으면 「계속」이거나 켜져 있다. */
+  mutedUntilMs?: number;
   copiedLink: boolean;
   copiedName: boolean;
   /** ID 가 방금 클립보드에 올라갔는가 (#3963). 없으면 아직이다. */
@@ -593,7 +599,10 @@ export function channelActionItems(
       key: "mute",
       testKey: "mute-toggle",
       label: formatMessage(channelMuteToggleKey(state.muted)),
-      icon: state.muted ? "bell-off" : "bell",
+      // 낱말도 종도 할 일이다(#4344 확정 시안): 켜져 있으면 「알림 끄기」, 조용하면 「알림 켜기」.
+      icon: state.muted ? "bell" : "bell-off",
+      muted: state.muted,
+      ...(state.mutedUntilMs === undefined ? {} : { mutedUntilMs: state.mutedUntilMs }),
     });
   }
   if (available.memory === true) {

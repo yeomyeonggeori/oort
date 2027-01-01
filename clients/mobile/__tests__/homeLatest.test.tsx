@@ -703,13 +703,38 @@ describe('꾹 누른 메뉴와 되돌리기 줄', () => {
     await answered();
     toPane(pane);
     expect(row(id).queryByTestId('home-row-muted')).toBeNull();
-    await choose(id, 'mute-toggle');
+    await choose(id, 'mute-toggle', 'quiet-always');
     await waitFor(() => expect(row(id).getByTestId('home-row-muted')).toBeTruthy());
     expect(sent(state, 'PUT', `/channels/${id}/notification-pref`).map(call => call.body)).toEqual([{muted: true}]);
     expect(screen.getByTestId('home-toast')).toHaveTextContent(/알림을 껐어요/);
     fireEvent.press(screen.getByTestId('home-toast-undo'));
     await waitFor(() => expect(row(id).queryByTestId('home-row-muted')).toBeNull());
     expect(sent(state, 'PUT', `/channels/${id}/notification-pref`).map(call => call.body)).toEqual([{muted: true}, {muted: false}]);
+  });
+
+  it('내일 아침까지 조용히 하고, 켠 것을 되돌리면 끝나는 때까지 돌아온다', async () => {
+    const state = world();
+    await openHome(state);
+    await answered();
+    const puts = () => sent(state, 'PUT', '/channels/dm-jian/notification-pref').map(call => call.body);
+    await choose('dm-jian', 'mute-toggle', 'quiet-morning');
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    const until = puts()[0]?.mutedUntilMs as number;
+    expect(puts()).toEqual([{muted: true, mutedUntilMs: until}]);
+    expect(until).toBeGreaterThan(Date.now());
+    expect(until - Date.now()).toBeLessThanOrEqual(33 * 3_600_000);
+    expect(screen.getByTestId('home-toast')).toHaveTextContent(/내일 오전 9:00까지 조용해요/);
+
+    // 조용한 동안 메뉴는 「알림 켜기」이고, 곁에 끝나는 때가 선다. 펼칠 것은 없다.
+    hold('dm-jian');
+    const on = await screen.findByTestId('channel-sheet-mute-toggle');
+    expect(on).toHaveTextContent(/알림 켜기.*내일 오전 9:00까지/);
+    fireEvent.press(on);
+    await act(async () => { await jest.advanceTimersByTimeAsync(600); });
+    expect(screen.queryByTestId('channel-sheet-quiet-hour')).toBeNull();
+    expect(puts()[1]).toEqual({muted: false});
+    fireEvent.press(screen.getByTestId('home-toast-undo'));
+    await waitFor(() => expect(puts()[2]).toEqual({muted: true, mutedUntilMs: until}));
   });
 
   it('예전 목록의 메뉴에 있던 일은 새 홈의 메뉴에도 모두 있다. 더해진 것은 고정뿐이다', async () => {

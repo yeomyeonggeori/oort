@@ -37,6 +37,7 @@ import {
 import {unknownAgentName} from '@momo/core/features/agents/turnCopy';
 import {isSurfaceProvided} from '@momo/core/features/capabilities/serverSurfaces';
 import type {ChannelActionKey} from '@momo/core/features/channels/actionModel';
+import type {QuietChoice} from '@momo/core/features/channels/quiet';
 import {normalizeChannelTopic} from '@momo/core/features/channels/model';
 import {dmCloseOffered} from '@momo/core/features/sidebar/dmVisibility';
 import {
@@ -223,7 +224,7 @@ import {useMarkRead} from '../features/inbox/useInbox';
 import type {RecentSearch} from '../features/search/searchRecents';
 import {dmClosureMode} from '../features/sidebar/dmVerdicts';
 import type {ChannelRowTarget, DmLeaveHeld,} from '../features/sidebar/channelRowActions';
-import {useChannelRowActions} from '../features/sidebar/useChannelRowActions';
+import {muteFor, useChannelRowActions} from '../features/sidebar/useChannelRowActions';
 import {visitFlushReason} from '../features/readState/advertise';
 import {useAppForeground, useViewingBeat,} from '../features/readState/useViewingBeat';
 import {useReportViewedConversation} from '../push/viewedConversation';
@@ -1303,6 +1304,7 @@ export default function ConversationScreen({
       channel: channel ?? {id: channelId, kind: 'public', topic: ''},
       title,
       muted: channel?.muted ?? false,
+      mutedUntilMs: channel?.mutedUntilMs,
       selfRole,
       readState: liveReadState,
       // 「목록에서 숨기기」: 코어 `dmCloseOffered` 한 함수(웹 호버 X · 사이드바 행 시트와 같다) + 서버가 닫기를 싣는 동안만 + 닫을 때 적을 투영 행이
@@ -1376,10 +1378,10 @@ export default function ConversationScreen({
     [openRowActions, menuTarget, formatMenuMessage],
   );
   const runMenuAction = useCallback(
-    (key: ChannelActionKey) => {
+    (key: ChannelActionKey, choice?: QuietChoice) => {
       // 같은 행동이 도는 중이면 다시 보내지 않는다 — 두 번 누른 「목록에서 숨기기」가 요청과 뒤로가기를 두 번 내지 않게.
       if (isRowActionPending(key)) return;
-      runRowAction(menuTarget, key);
+      runRowAction(menuTarget, key, undefined, muteFor(choice));
     },
     [isRowActionPending, runRowAction, menuTarget],
   );

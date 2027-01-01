@@ -5,7 +5,8 @@ interface Preloadable {
 /** `requestIdleCallback`이 없는 곳(WKWebView: 데스크탑 앱 · 사파리)에서 대신 기다리는 시간. */
 const NO_IDLE_API_DELAY_MS = 300;
 
-function whenIdle(work: () => void): () => void {
+/** 한가해지면 한 번 부른다. 돌려주는 함수가 그 전에 멈춘다. */
+export function whenIdle(work: () => void): () => void {
   if (typeof window.requestIdleCallback === "function") {
     const handle = window.requestIdleCallback(work);
     return () => window.cancelIdleCallback(handle);

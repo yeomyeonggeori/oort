@@ -132,5 +132,15 @@
   "channels.archive.network": "完了できませんでした。{reason}",
   "channels.archive.networkFixed": "完了できませんでした。サーバーに接続できません。アドレスとネットワークを確認して、もう一度お試しください。",
   "channels.archive.generic": "完了できませんでした。もう一度お試しください。",
-  "channels.archive.named": "{name} · アーカイブ済み"
+  "channels.archive.named": "{name} · アーカイブ済み",
+  "channels.quiet.off": "通知をオフにする",
+  "channels.quiet.on": "通知をオンにする",
+  "channels.quiet.hour": "1時間",
+  "channels.quiet.morning": "明日の朝まで",
+  "channels.quiet.always": "ずっと",
+  "channels.quiet.until": "{when}まで",
+  "channels.quiet.didUntil": "{when}まで通知しません",
+  "channels.quiet.didOff": "通知をオフにしました",
+  "channels.quiet.didOn": "通知をオンにしました",
+  "channels.quiet.undo": "元に戻す"
 }

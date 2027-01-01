@@ -154,6 +154,9 @@ export const CONV_ICONS = {
   hide: require('./eye-off20.png') as ImageSourcePropType,
   delegate: require('./list-todo20.png') as ImageSourcePropType,
   leave: require('./log-out20.png') as ImageSourcePropType,
+  // 「알림 끄기」의 한 시간 · 내일 아침까지(#4344). Lucide `clock` · `sunrise`, 위와 같은 출처 · 같은 레시피(20pt).
+  hour: require('./clock20.png') as ImageSourcePropType,
+  morning: require('./sunrise20.png') as ImageSourcePropType,
   // 얼굴 카드의 단추(#8126, 확정 시안 phone-sheets A). Lucide `message-circle` · `at-sign` · `user`(20pt), 위와 같은 출처 · 같은 레시피.
   message: require('./message-circle20.png') as ImageSourcePropType,
   mention: require('./at-sign20.png') as ImageSourcePropType,
@@ -214,6 +217,8 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   hide: 20,
   delegate: 20,
   leave: 20,
+  hour: 20,
+  morning: 20,
   message: 20,
   mention: 20,
   person: 20,
