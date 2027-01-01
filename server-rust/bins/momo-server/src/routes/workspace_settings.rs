@@ -304,7 +304,7 @@ pub async fn patch(
                     "member_personal_hosted_connections is changed by a workspace owner or admin",
                 )));
             }
-            // ADR-0229 R134 (#8175): 금칙어도 같아요. 설치 운영자의 자격만으로는 못 정해요.
+            // ADR-0229 R136 (#8175): 금칙어도 같아요. 설치 운영자의 자격만으로는 못 정해요.
             if request
                 .get(momo_settings::MESSAGE_WORD_FILTER_SETTING)
                 .is_some()

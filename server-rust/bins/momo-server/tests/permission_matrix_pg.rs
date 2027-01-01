@@ -29,7 +29,7 @@
 //!   - `R126` (`r126_reports_desk_matrix`, #8175)
 //!   - `R127` (`r127_reported_message_matrix`, #8175)
 //!   - `R128` (`r128_blocking_matrix`, #8175)
-//!   - `R134` (`r136_word_filter_matrix`, #8175)
+//!   - `R136` (`r136_word_filter_matrix`, #8175)
 //!
 //! Measured but still `unverified` (other paths of the row are not built yet):
 //!   - `R57` automatic loading only (`r57_team_memory_serving_follows_the_agent_grant`, #7353)
@@ -6954,7 +6954,7 @@ async fn r130_agent_memory_default_matrix() {
 #[ignore = "격리한 PostgreSQL에서 확인해요."]
 async fn r136_word_filter_matrix() {
     let _guard = test_lock().await;
-    let row = load_verified_row("R134", "r136_word_filter_matrix");
+    let row = load_verified_row("R136", "r136_word_filter_matrix");
     let rig = boot_rig("words").await;
     let ws = rig.actors.workspace;
     let admin = &rig.actors.workspace_admin;
