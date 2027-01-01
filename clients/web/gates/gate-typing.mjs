@@ -928,42 +928,22 @@ async function exercise(browser) {
   const painted = await page.evaluate(() => {
     const [lead, tail] = document.querySelector('[data-testid="typing-row"] .typing-dots')?.children ?? [];
     if (!lead) return null;
-    const box = lead.getBoundingClientRect();
-    // 칸(이름 칸 · 사이 글)마다 잰다(#5582 R2-M1): 이름은 자기 칸 안에서 잘리고, 말줄임표는 잘린 칸의 끝에 그려진다.
-    const cells = lead.children.length > 0 ? Array.from(lead.children) : [lead];
-    let visible = "";
-    let line = "";
-    let clipped = false;
-    for (const cell of cells) {
-      const cellRight = Math.min(box.right, cell.getBoundingClientRect().right);
-      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      let cellVisible = "";
-      let cellClipped = false;
-      while (walker.nextNode()) {
-        const node = walker.currentNode;
-        const text = node.textContent ?? "";
-        for (let i = 0; i < text.length; i += 1) {
-          const range = document.createRange();
-          range.setStart(node, i);
-          range.setEnd(node, i + 1);
-          const rect = range.getBoundingClientRect();
-          if (rect.width === 0 && rect.height === 0) continue;
-          // 칸의 오른쪽 경계를 넘는 글자는 그려지지 않는다(`overflow: hidden`).
-          if (rect.right <= cellRight + 0.5) cellVisible += text[i];
-          else cellClipped = true;
-        }
-      }
-      visible += cellVisible;
-      // 말줄임표는 마지막 보이는 글자를 대체해 그려진다. 줄이 눈에 말하는 문장은
-      // 「칸마다 보이는 글 + (잘렸으면) …」을 이은 앞부분 + 꼬리다.
-      line += `${cellVisible}${cellClipped ? "…" : ""}`;
-      clipped = clipped || cellClipped;
-    }
-    return {
-      lead: visible,
-      clipped,
-      line: `${line}${tail?.textContent ?? ""}`,
+    // 잘린 상자 안의 글자마다 자리를 물으면 엔진마다 답이 다르다: WebKit은 가려진 글자도 상자 안에 있다고 답한다. 잘리지 않은 사본에서 글자 폭을 재고,
+    // 줄임표까지 든 채로 상자에 들어가는 데까지가 화면에 그려지는 글자다.
+    const copy = lead.cloneNode(true);
+    copy.style.cssText = "position:absolute;visibility:hidden;overflow:visible;width:max-content;max-width:none;white-space:pre";
+    lead.parentElement.append(copy);
+    const text = lead.textContent ?? "";
+    const widthOf = (value) => {
+      copy.textContent = value;
+      return copy.getBoundingClientRect().width;
     };
+    const room = lead.getBoundingClientRect().width;
+    const clipped = widthOf(text) > room + 0.5 && lead.scrollWidth > lead.clientWidth;
+    let visible = text;
+    if (clipped) while (visible !== "" && widthOf(`${visible}…`) > room + 0.5) visible = visible.slice(0, -1);
+    copy.remove();
+    return { lead: visible, clipped, line: `${visible}${clipped ? "…" : ""}${tail?.textContent ?? ""}` };
   });
   if (painted === null) {
     throw new Error("잘림 장면에서 앞부분을 측정하지 못했다");

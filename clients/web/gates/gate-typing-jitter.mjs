@@ -465,6 +465,9 @@ async function publishPeerTyping(page, ttlMs) {
   );
 }
 
+/** 켠 표시가 꼭 걷힌 뒤 다시 켠다: 만료 700 + 저장소의 1초 훑기 + 글이 뒤따라올 수 있어 잡아 두는 420 + 여유(`useTypingTail`). */
+const OFF_AFTER_MS = 700 + 1_000 + 420 + 480;
+
 /** 상대 표시를 `cycles`번 켜고 끈다. 켜진 시간 ~ttl, 꺼짐은 저장소의 1초 훑기가 정한다. */
 async function togglePeer(page, { cycles, ttlMs = 700, gapMs = 1_600 }) {
   for (let i = 0; i < cycles; i += 1) {
@@ -645,7 +648,7 @@ async function runScenario(browser, engine, viewport) {
 
   // B. 상대 표시만 켜고 끄기 (입력 없음, 내 입력창은 빈 채).
   await record("B 표시만", async () => {
-    await togglePeer(page, { cycles: 3 });
+    await togglePeer(page, { cycles: 3, gapMs: OFF_AFTER_MS });
   });
   await wait(1_200);
 
@@ -655,10 +658,11 @@ async function runScenario(browser, engine, viewport) {
     // 초안이 두 줄로 접힌다 — 그것은 줄 늘기(D·E가 잰다)이지 흔들림이 아니다. 그래서 폰 폭은 한 줄에 드는 초안을 친다(#5582).
     const narrow = viewport.width < 600;
     const typing = (async () => {
-      await typeText(page, narrow ? "네 확인해 볼게요 " : "네 지금 확인해 볼게요 잠시만요 ");
-      await typeText(page, narrow ? "잠시만요" : "staging 로그부터 봅니다");
+      // 표시가 켜지고 꺼지고 다시 켜지는 동안 내내 친다.
+      await typeText(page, narrow ? "네 확인해 볼게요 " : "네 지금 확인해 볼게요 잠시만요 ", narrow ? 300 : 160);
+      await typeText(page, narrow ? "잠시만요" : "staging 로그부터 봅니다", narrow ? 300 : 160);
     })();
-    const toggles = togglePeer(page, { cycles: 3 });
+    const toggles = togglePeer(page, { cycles: 3, gapMs: OFF_AFTER_MS });
     await Promise.all([typing, toggles]);
   });
   await clearInput(page);

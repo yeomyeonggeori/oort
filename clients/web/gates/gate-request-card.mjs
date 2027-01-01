@@ -388,8 +388,17 @@ async function measure(browser, origin, engine, width) {
     });
 
     // 4) 그만하기: 묻고, 접고, 다시 묻고, 멈춘다.
-    server.set([run(3, T)]);
-    await stateIs(page, "working");
+    //    답글 줄만 남은 자리에 새 일의 장이 다시 선다. 이 순간도 잰다: 기준 자리를 장이 선 뒤 곧바로 읽으면 목록이 바로잡기 전의 값이라, 다음 장면이
+    //    움직이지 않은 줄을 움직였다고 말한다(리눅스 WebKit에서 104px = 장 120 + 틈 8 − 답글 줄 24).
+    const again = await record(page, async () => {
+      server.set([run(3, T)]);
+      await stateIs(page, "working");
+      await wait(400);
+    });
+    const beneath = Math.max(...[T + 1, T + 2].map((i) => again.max[messageId(i)]), again.max.card);
+    check(beneath <= 0.01, `${at} 장이 다시 섬: 아래 글 · 입력창이 ${beneath}px 움직였다`);
+    check(again.steps[messageId(T)] === 1, `${at} 장이 다시 섬: 부른 글이 ${again.steps[messageId(T)] ?? 0}번에 움직였다`);
+    console.log(`  ${at} 장이 다시 섬: 아래 글 · 입력창 ${beneath}px · 부른 글과 그 위 ${again.max[messageId(T)]}px 한 번`);
     await still(page, `${at} 그만하기`, async () => {
       await page.getByTestId("agent-work-panel-stop-arm").click();
       await page.getByTestId("agent-work-panel-stop-confirm").waitFor({ state: "attached" });

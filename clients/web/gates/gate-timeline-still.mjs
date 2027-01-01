@@ -280,7 +280,7 @@ async function entryScene(browser, engine, vp, { withCard, small = null }) {
     // 줄이 붙었어도 목록이 가려진 프레임은 그려지지 않았다(#5678 — `entryWindow`): 창은 처음 보인 프레임부터다. 가려 둔 프레임 수는 따로
     // 세고 상한(`MAX_ENTRY_HIDDEN_FRAMES`)을 넘으면 실패다 — 빈 화면으로 오래 끌어 「흔들림 0」을 사지 못하게.
     const hidden = record.hidden ?? { frames: 0, ms: 0, never: false };
-    let hiddenNote = `줄이 붙은 뒤 가려진 ${hidden.frames}프레임(${hidden.ms}ms)`;
+    let hiddenNote = `줄이 붙은 뒤 가려진 ${hidden.frames}프레임(${hidden.ms}ms${hidden.frames > 4 ? ` · 때:바닥 거리 ${(record.waited ?? []).join(" ")}` : ""})`;
     // 작은 대화(#5717): 진입 판정에 더해, 창이 끝난 뒤에도 바닥이고 「최신 메시지로 이동」이 없는가. 보인 까닭(`data-placed`)은 비고에만 적는다: 안전판(`timeout`)은
     // 시간으로 재므로 느린 기계에서는 제자리에 앉은 목록에도 붙는다. 사람이 무엇을 보았는지는 프레임이 말한다(#8126).
     const smallReasons = [];
