@@ -107,7 +107,8 @@ export function ChannelActivityCard({
     const text =
       line.text !== undefined && expressionOnly(line.text)
         ? formatMessage("sidebar.latest.expression")
-        : conversationLineText(formatMessage, line, { viewerId: selfMemberId, nameOf });
+        : (conversationLineText(formatMessage, line, { viewerId: selfMemberId, nameOf }) ??
+          (line.link ? formatMessage("sidebar.latest.link") : null));
     if (text === null) return null;
     const author = memberFor(directory, line.authorMemberId);
     // 에이전트를 부른 문장은 누가 불렀는지 스스로 말한다.

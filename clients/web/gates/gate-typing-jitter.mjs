@@ -671,11 +671,12 @@ async function runScenario(browser, engine, viewport) {
 
   // D. 줄이 느는 입력: 높이는 바뀌어도 된다. 다만 목록은 바닥에 붙어 있어야 한다(gap 0).
   await record("D 줄 늘기", async () => {
-    await typeText(page, "첫 줄입니다", 30);
+    // 넓은 창의 WebKit은 CI에서 1초에 스무 장쯤 그린다. 짧게 치면 장면 하나가 스무 장이 안 돼 아무것도 재지 못한다(#8448).
+    await typeText(page, "첫 줄입니다", 90);
     await page.keyboard.press("Shift+Enter");
-    await typeText(page, "둘째 줄입니다", 30);
+    await typeText(page, "둘째 줄입니다", 90);
     await page.keyboard.press("Shift+Enter");
-    await typeText(page, "셋째 줄입니다", 30);
+    await typeText(page, "셋째 줄입니다", 90);
   });
   await clearInput(page);
   await wait(600);

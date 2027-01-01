@@ -33,6 +33,7 @@
   "sidebar.latest.videos": "{count, plural, =1 {(Video)} other {(# videos)}}",
   "sidebar.latest.files": "{count, plural, =1 {(Archivo)} other {(# archivos)}}",
   "sidebar.latest.expression": "(Emoticono)",
+  "sidebar.latest.link": "(Enlace)",
   "sidebar.latest.approval": "(Solicitud de aprobación)",
   "sidebar.latest.inviteLink": "(Enlace de invitación)",
   "sidebar.latest.card": "(Tarjeta)",

@@ -33,6 +33,7 @@
   "sidebar.latest.videos": "{count, plural, =1 {(视频)} other {(视频 # 个)}}",
   "sidebar.latest.files": "{count, plural, =1 {(文件)} other {(文件 # 个)}}",
   "sidebar.latest.expression": "(表情)",
+  "sidebar.latest.link": "（链接）",
   "sidebar.latest.approval": "(审批请求)",
   "sidebar.latest.inviteLink": "(邀请链接)",
   "sidebar.latest.card": "(卡片)",
