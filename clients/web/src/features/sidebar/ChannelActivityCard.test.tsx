@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentWorkingSignal } from "@momo/core/features/agents/workingSignal";
 import type { Channel, ReadState, RosterMember } from "@momo/core/lib/api";
+import { ExpressionsContext } from "@/features/expressions/context";
+import type { ExpressionStore } from "@/features/expressions/ExpressionStore";
 import { runTopEscapeLayer } from "@/design/ui/escapeLayer";
 import { HiddenContext, NO_HIDING } from "@/features/moderation/hiddenContext";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -45,6 +47,9 @@ let input: Record<string, Partial<ChannelActivityInput>>;
 let reported: ReadonlySet<string> | null;
 let blocked: ReadonlySet<string>;
 const fetched = vi.fn();
+/** 보관함에 :party: 하나가 있다. */
+const shelf = { cache: { items: [{ id: "e1", name: "party", displayName: "파티", status: "active", tags: [] }] } } as unknown as ExpressionStore["snapshot"];
+const expressions = { subscribe: () => () => {}, getSnapshot: () => shelf } as unknown as ExpressionStore;
 
 beforeAll(async () => {
   ko = await koreanLocale();
@@ -98,7 +103,7 @@ function mount() {
               HiddenContext.Provider,
               { value: { ...NO_HIDING, book, canReport: true } },
               createElement("div", { ref: paneRef }, link(ROOM), link(NEXT)),
-              createElement(ChannelActivityCard, { paneRef, directory, selfMemberId: ME, inputFor }),
+              createElement(ExpressionsContext.Provider, { value: expressions }, createElement(ChannelActivityCard, { paneRef, directory, selfMemberId: ME, inputFor })),
               createElement(Where)
             )
           )
@@ -138,6 +143,18 @@ describe("무엇이 보이나", () => {
     await hover();
     expect(line("news")?.textContent).toContain("이도현 (링크)");
     expect(card()!.textContent).not.toContain("oort.example");
+  });
+
+  it("이모티콘은 글 사이에 있어도 이름 대신 「(이모티콘)」이다. 모르는 이름은 쓴 그대로다", async () => {
+    input[ROOM] = { counts: { unreadCount: 1, mentionCount: 0 } };
+    for (const [body, seen] of [["좋아요 :party: 바로 갈게요", "좋아요 (이모티콘) 바로 갈게요"], [":party:", "(이모티콘)"], ["회의는 10:30:45 :nobody:", "회의는 10:30:45 :nobody:"]] as const) {
+      act(() => say(body));
+      mount();
+      fire(row().parentElement!, "mouseleave");
+      await hover();
+      expect(line("news")?.textContent, body).toContain(`이도현 ${seen}`);
+    }
+    expect(fetched).not.toHaveBeenCalled();
   });
 
   it("조용한 채널에는 뜨지 않는다: 다 읽었거나, 에이전트가 사람을 기다릴 뿐이거나", async () => {

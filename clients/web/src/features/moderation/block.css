@@ -19,9 +19,12 @@
   inline-size: 28px;
   block-size: 28px;
 }
+/* 세 줄은 왼쪽을 맞춘 채 묶음째 물음 아래 가운데에 선다. 좁으면 폭을 다 쓴다. */
 .block-lines {
   display: grid;
   gap: 6px;
+  inline-size: fit-content;
+  margin-inline: auto;
   font-size: var(--text-label);
   line-height: calc(var(--type-rem) * 1.25);
   text-align: start;

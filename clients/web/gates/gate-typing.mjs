@@ -19,8 +19,8 @@
 //                      분당 20번의 멤버십 SELECT가 되고, 두 라우트로 나눈 이유가
 //                      사라진다.
 //   6. 자기 자신 금지  내 발행이 레일로 돌아와도 내 화면에는 뜨지 않는다.
-//   7. 뭉치기          둘까지는 한 사람이 한 칸이고 낭독은 두 이름을 다 부른다(「이도현님, 김민서님이 작성 중」).
-//                      셋부터 한 칸에 「첫 이름님 외 N명이 작성 중…」이다(#5567 M-2, 폰·Slack과 같은 규칙).
+//   7. 뭉치기          둘까지는 한 사람이 한 칸이고 낭독은 두 이름을 다 부른다(「이도현 님, 김민서 님이 작성 중」).
+//                      셋부터 한 칸에 「첫 이름 님 외 N명이 작성 중…」이다(#5567 M-2, 폰·Slack과 같은 규칙).
 //   8. 다음 말풍선      「작성 중」은 대화 목록의 **다음 칸**이다(#8126 B, owner 2026-12-30). 칸이 서고 져도 **캐럿·전송 버튼·
 //                      독 높이가 움직이지 않고**, 칸이 입력 카드 뒤에 가리지 않는다. 카드 아래 24px 줄(`typing-line`)은
 //                      보내기가 막힌 이유만 말하고 아무 말이 없어도 같은 높이로 서 있다. 도구 줄의 가운데 자리와 입력창
@@ -857,7 +857,7 @@ async function exercise(browser) {
   await publishTyping(page, { memberId: longAId, ttlMs: 20_000 });
   await typingLine(page).nth(1).waitFor({ timeout: 5_000 });
   const pairSaid = await accessibleTypingText(page);
-  if (!proveRedLabel && pairSaid !== "이도현 플랫폼엔지니어링 테크리드님, 김민서 프로덕트디자인님이 작성 중") {
+  if (!proveRedLabel && pairSaid !== "이도현 플랫폼엔지니어링 테크리드 님, 김민서 프로덕트디자인 님이 작성 중") {
     throw new Error(`둘이 치면 두 이름을 다 부르고 님도 이름마다 붙는다 (#5567 M-2): "${pairSaid}"`);
   }
   await publishTyping(page, { memberId: longBId, ttlMs: 20_000 });
@@ -1008,7 +1008,7 @@ async function exercise(browser) {
     );
   }
   // 보이는 줄이 부르는 이름은 잘려도 보조기술에는 온전히 간다.
-  if (spoken !== "이도현 플랫폼엔지니어링 테크리드님 외 2명이 작성 중") {
+  if (spoken !== "이도현 플랫폼엔지니어링 테크리드 님 외 2명이 작성 중") {
     throw new Error(
       `assistive tech was left reading the truncated text: "${spoken}" — 보이는 글자가 잘려도 보조기술은 온전한 문장을 얻어야 한다 (리뷰 M-2)`
     );
@@ -1096,9 +1096,9 @@ async function exercise(browser) {
     throw new Error(`the 작성 중 announcement was rewritten ${rewrites} times by repeated signals; a 3s-cadence signal would be read aloud over and over`);
   }
 
-  // ---- 7. 뭉치기: 둘은 두 칸 · 두 이름, 셋부터 한 칸에 「첫 이름님 외 N명」 (#5567 M-2) ----------
+  // ---- 7. 뭉치기: 둘은 두 칸 · 두 이름, 셋부터 한 칸에 「첫 이름 님 외 N명」 (#5567 M-2) ----------
   await publishTyping(page, { memberId: minseoId, ttlMs: 8_000 });
-  await waitSaid(page, "이도현님, 김민서님이 작성 중");
+  await waitSaid(page, "이도현 님, 김민서 님이 작성 중");
   if ((await typingLine(page).count()) !== 2) throw new Error(`two typists must stand as two rows: ${await typingLine(page).count()}`);
   const dots = typingLine(page).first().getByTestId("responding-dots");
   if ((await dots.getAttribute("data-motion")) !== "still" ||
@@ -1112,10 +1112,10 @@ async function exercise(browser) {
     throw new Error("human typing dots must not wear the agent color");
   }
   await publishTyping(page, { memberId: jiwooId, ttlMs: 8_000 });
-  await waitSaid(page, `이도현님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중`);
+  await waitSaid(page, `이도현 님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중`);
   if ((await typingLine(page).count()) !== 1) throw new Error(`three typists must share one row: ${await typingLine(page).count()}`);
   const collapsed = (await visibleTypingText(page)) ?? "";
-  if (collapsed !== `이도현님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중…`) {
+  if (collapsed !== `이도현 님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중…`) {
     throw new Error(
       `three or more typists retain the first name and remaining count, read "${collapsed}"`
     );
@@ -1159,7 +1159,7 @@ async function exercise(browser) {
   });
   await wait(300);
   const stillThree = await accessibleTypingText(page);
-  if (stillThree !== `이도현님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중`) {
+  if (stillThree !== `이도현 님 외 ${AGGREGATE_THRESHOLD - 1}명이 작성 중`) {
     throw new Error(`a signal for another channel leaked into this one ("${stillThree}")`);
   }
 

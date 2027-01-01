@@ -79,7 +79,7 @@ export function phoneMainFlowMessages(messages: Message[]): Message[] {
   return serverSpeaksThreadHome(messages) ? mainFlowMessages(messages) : messages;
 }
 
-// ---- 본류 답글 줄: 「↳ ○○님 스레드에 답글」 + 원문 한 줄 -------------------------------------------------------------
+// ---- 본류 답글 줄: 「↳ ○○ 님 스레드에 답글」 + 원문 한 줄 -------------------------------------------------------------
 
 /** 줄의 둘째 칸이 말하는 것. 글이 없는 메시지는 종류로 대신 말한다(코어 `quoteExcerpt` 규칙). */
 export type MessageExcerpt =

@@ -40,7 +40,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님에게 답글"
+      "value": " 님에게 답글"
     }
   ],
   "reply.card.headerSelf": [
@@ -74,7 +74,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "님 스레드에 답글"
+      "value": " 님 스레드에 답글"
     }
   ],
   "reply.home.headerSelf": [

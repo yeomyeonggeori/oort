@@ -430,7 +430,7 @@ describe('PendingRow — 실패한 내 말풍선 옆', () => {
   it.each([
     [null, '답글을 스레드 입력창으로'],
     [SELF, '답글을 스레드 입력창으로'],
-    ['other', '답글을 작성자님 스레드 입력창으로'],
+    ['other', '답글을 작성자 님 스레드 입력창으로'],
   ] as const)('P-7 대화 목록의 연필은 원글 작성자 %s에 맞춰 목적지를 읽는다', (author, label) => {
     const rootId = 'root';
     mount({

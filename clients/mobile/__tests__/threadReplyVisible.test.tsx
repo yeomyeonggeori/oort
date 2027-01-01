@@ -188,9 +188,9 @@ function renderTimeline(over: {markReplies?: boolean} = {}) {
 describe('채널 타임라인에서', () => {
   it('답글 행이 답글이라고 말하고, 누구에게인지도 말한다', () => {
     renderTimeline();
-    // 「↳ 김인턴님 스레드에 답글」 — 글리프와 이름이 한 줄에, 둘째 줄이 원문이다(#4888).
+    // 「↳ 김인턴 님 스레드에 답글」 — 글리프와 이름이 한 줄에, 둘째 줄이 원문이다(#4888).
     expect(screen.getAllByTestId('reply-marker')).toHaveLength(1);
-    expect(screen.getByText('↳ 김인턴님 스레드에 답글')).toBeTruthy();
+    expect(screen.getByText('↳ 김인턴 님 스레드에 답글')).toBeTruthy();
   });
 
   it('루트를 아직 안 불렀으면 답글이라고만 한다 — 없는 이름을 지어내지 않는다', () => {

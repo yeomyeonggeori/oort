@@ -554,7 +554,7 @@ describe('opening a conversation', () => {
   });
 
   it.each([
-    ['대화', 'sidebar-row-dm:ch-dm-group', '김인턴 @intern-kim님과의 대화', '김인턴 @intern-kim님과의 대화, 헤르메스 함께'],
+    ['대화', 'sidebar-row-dm:ch-dm-group', '김인턴 @intern-kim 님과의 대화', '김인턴 @intern-kim 님과의 대화, 헤르메스 함께'],
     ['채널', 'sidebar-row-channel:ch-general', '#general', '#general, 에이전트 1'],
   ])('에이전트가 있는 %s의 스레드는 「스레드」로 읽히고, 어디인지와 에이전트는 장소가 말한다 (#8126)', async (_name, row, place, spoken) => {
     const hermes = 'dddddddd-1111-4111-8111-dddddddddddd';

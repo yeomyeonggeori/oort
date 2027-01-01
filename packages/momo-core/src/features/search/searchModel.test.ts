@@ -415,7 +415,7 @@ describe("빈 결과는 범위를 말한다", () => {
 
   it("DM이면 사람 이름과 존칭으로 말한다", () => {
     expect(noResultsCopy(ko, "배포", "channel", DM)).toContain(
-      "김인턴님과의 대화에는"
+      "김인턴 님과의 대화에는"
     );
   });
 
@@ -449,7 +449,7 @@ describe("빈 결과는 범위를 말한다", () => {
 describe("입력 안내문", () => {
   it("좁혀 있으면 어느 채널인지 이름으로 말한다", () => {
     expect(searchPlaceholder(ko, "channel", CHANNEL)).toBe("#배포에서 검색");
-    expect(searchPlaceholder(ko, "channel", DM)).toBe("김인턴님과의 대화에서 검색");
+    expect(searchPlaceholder(ko, "channel", DM)).toBe("김인턴 님과의 대화에서 검색");
   });
 
   it("전체이거나 문맥이 없으면 지금까지의 안내문이다", () => {
@@ -472,7 +472,7 @@ describe("존칭은 사람에게만 붙는다", () => {
     // 라벨은 「김민지 @minji」이지만 사람 이름은 「김민지」다. 라벨에 붙이면
     // 「김민지 @minji님과의 대화에서 검색」이 난다.
     expect(searchPlaceholder(ko, "channel", DM_AMBIGUOUS)).toBe(
-      "김민지님과의 대화에서 검색"
+      "김민지 님과의 대화에서 검색"
     );
     expect(searchPlaceholder(ko, "channel", DM_AMBIGUOUS)).not.toContain("@minji님");
   });

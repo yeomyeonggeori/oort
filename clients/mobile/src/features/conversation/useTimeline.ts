@@ -186,7 +186,7 @@ import {hapticScope, type HapticEvent} from '../../lib/haptics';
 // disagree with what the channel is showing one screen away.
 //
 // Echoes carry their root (`PendingMessage.rootId`) with them, so one settle effect still covers both surfaces and the
-// channel list can draw a FAILED reply's echo with its 「↳ ○○님 스레드에 답글」 line (#4888, #5324).
+// channel list can draw a FAILED reply's echo with its 「↳ ○○ 님 스레드에 답글」 line (#4888, #5324).
 // =============================================================================
 
 const HEAD_LIMIT = 50;
@@ -626,7 +626,7 @@ export function useTimeline(
   } = useMessageUnfurls(workspaceId, currentChannel);
 
   // Which echoes are thread replies: the echo carries its own `rootId`, the way `replyToId` rides the row — the channel
-  // list needs it to draw a failed reply with its 「↳ ○○님 스레드에 답글」 line (#4888), and both surfaces still share
+  // list needs it to draw a failed reply with its 「↳ ○○ 님 스레드에 답글」 line (#4888), and both surfaces still share
   // one array and one settle effect.
 
   // 보내지 못한 글의 원인 한 줄(#5222). 언제 · 몇 번 다시 보내고 무엇을 실패로 보는지는 보내기 줄(`sendLine.ts` → 코어 #6720)이 쥐고, 이 훅은 자기

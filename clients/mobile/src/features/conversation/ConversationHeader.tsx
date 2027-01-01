@@ -89,7 +89,7 @@ interface FollowSlot {
 export interface HeaderAgents {
   /** 참여 명단 순서. */
   agents: readonly RosterMember[];
-  /** 이름의 낭독(「윤서, 코메토 함께」). 스레드 머리에서는 장소의 낭독이다(「윤서님과의 대화, 코메토 함께」). */
+  /** 이름의 낭독(「윤서, 코메토 함께」). 스레드 머리에서는 장소의 낭독이다(「윤서 님과의 대화, 코메토 함께」). */
   spoken: string;
 }
 

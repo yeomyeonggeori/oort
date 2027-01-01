@@ -262,7 +262,7 @@ describe("Timeline channel intro leading row", () => {
     const intro = root.querySelector("[data-testid='timeline-empty']");
     expect(intro?.getAttribute("data-empty-kind")).toBe("dm");
     expect(intro?.querySelector("h2")?.textContent).toBe("한지후 @jihu");
-    expect(intro?.textContent).toContain("한지후님과의 대화를 시작하세요.");
+    expect(intro?.textContent).toContain("한지후 님과의 대화를 시작하세요.");
     expect(intro?.textContent).not.toContain(
       "둘만 보는 대화예요."
     );

@@ -191,6 +191,8 @@ describe("막힌 쪽", () => {
     const mine = await menu(1);
     for (const gone of ["quote", "edit", "pin"]) expect(mine, gone).not.toContain(`context-${gone}`);
     expect(mine).toEqual(expect.arrayContaining(["context-copy", "context-delete"]));
+    // 길게 눌러도 답글 · 반응 · 고치기가 없는 방에서 그렇게 하라고 알려 주지 않는다.
+    expect(screen.queryByTestId("long-press-hint")).toBeNull();
     for (const gone of TOOLBAR) expect(screen.queryAllByTestId(gone), gone).toHaveLength(0);
     expect(by("huddle-start").getAttribute("aria-disabled")).toBe("true");
     expect(by("huddle-start").getAttribute("aria-label")).toBe("허들 시작");
@@ -201,6 +203,7 @@ describe("막힌 쪽", () => {
     await open();
     await waitFor(() => expect(input()).not.toBeNull());
     expect(await menu(1)).toEqual(expect.arrayContaining(["context-quote", "context-edit", "context-pin", "context-copy", "context-delete"]));
+    expect(screen.queryByTestId("long-press-hint")).not.toBeNull();
     for (const id of TOOLBAR) expect(screen.queryAllByTestId(id).length, id).toBeGreaterThan(0);
     expect(by("huddle-start").getAttribute("aria-disabled")).toBeNull();
   });

@@ -75,7 +75,7 @@ export interface ButtonProps
   busy?: boolean;
 }
 
-/** 진행 중에는 올림 · 눌림 시각이 서지 않는다: 변형이 단 hover:* 와 `press`를 뺀다. */
+/** 진행 중과 잠금(`aria-disabled`)에는 올림 · 눌림 시각이 서지 않는다: 변형이 단 hover:* 와 `press`를 뺀다. */
 function withoutPressFeedback(classes: string): string {
   return classes
     .split(" ")
@@ -87,10 +87,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, busy = false, onClick, children, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     if (!busy) {
+      // 초점을 남기려고 `disabled` 대신 `aria-disabled`로 잠근 단추는 포인터를 받는다. 채움의 hover 투명도(0.9)가 부르는 쪽의 흐림(0.5)을 이겨 켜진 것처럼 보였다(#8126).
+      const locked = props["aria-disabled"] === true || props["aria-disabled"] === "true";
+      const base = buttonVariants({ variant, size });
       return (
         <Comp
           ref={ref}
-          className={cn(buttonVariants({ variant, size, className }))}
+          className={cn(locked ? withoutPressFeedback(base) : base, className)}
           onClick={onClick}
           {...props}
         >

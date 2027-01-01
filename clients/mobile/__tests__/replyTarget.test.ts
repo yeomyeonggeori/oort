@@ -120,8 +120,8 @@ describe('머리말 문구 — 사전의 문구이고 대상이 말하는 것은
     return replyCopyFor(service, DIRECTORY).excerpt(target);
   };
 
-  it('첫 줄: 남의 글은 「○○님에게 답글」, 내 글은 「내 글에 답글」 — 영어도 같은 서술자에서 나온다', () => {
-    expect(header(message())).toBe('김인턴님에게 답글');
+  it('첫 줄: 남의 글은 「○○ 님에게 답글」, 내 글은 「내 글에 답글」 — 영어도 같은 서술자에서 나온다', () => {
+    expect(header(message())).toBe('김인턴 님에게 답글');
     expect(header(message({authorMemberId: SELF}))).toBe('내 글에 답글');
     expect(header(message(), en)).toBe('Reply to 김인턴');
     expect(header(message({authorMemberId: SELF}), en)).toBe('Reply to my message');
