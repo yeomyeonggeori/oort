@@ -82,7 +82,8 @@ it("목록이 오기 전에는 묻지 않고, 온 뒤 한가할 때 한 번만 �
   expect(client.getQueryState(["channels", "ws"])?.status).toBe("error");
   list.mockResolvedValue([...rows]);
   await act(async () => client.invalidateQueries({ queryKey: ["channels", "ws"] }));
-  await pass(60_000);
+  await pass(0);
   expect(client.getQueryState(["channels", "ws"])?.status).toBe("success");
+  await pass(60_000);
   expect(latest).toHaveBeenCalledTimes(1);
 });
