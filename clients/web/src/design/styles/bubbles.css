@@ -81,6 +81,19 @@
   align-self: flex-end;
   justify-content: flex-end;
 }
+/* 성공해 접힌 장(#8092)이 남기는 한 일 줄과 답글 줄도 부른 말풍선을 따른다: 여느 답글 줄(`.bubble-tail`)과 같이 말풍선 아래 4, 글은 그 끝에서 12 안쪽이다.
+ * 답글 단추는 스스로 좌우 4를 내밀므로(`-mx-1`) 8이면 글이 12에 선다. */
+.bubble-row [data-testid="message-run-status-slot"] > [data-testid="thread-anchor"] {
+  align-self: flex-start;
+  margin: 4px 0 0 8px;
+}
+.bubble-row[data-bubble-side="mine"] [data-testid="message-run-status-slot"] > [data-testid="thread-anchor"] {
+  align-self: flex-end;
+  margin: 4px 8px 0 0;
+}
+.bubble-row[data-bubble-side="mine"] [data-testid="message-run-status-slot"] > [data-testid="request-thought-slot"] {
+  justify-content: flex-end;
+}
 .bubble-row[data-bubble-side="mine"] .request-card {
   inline-size: 100%;
   margin-inline-start: auto;
