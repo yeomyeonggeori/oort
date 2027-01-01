@@ -54,6 +54,12 @@ describe("실시간 글로 만드는 첫 화면의 줄 (ADR-0239 D2, #8079)", ()
     }
   });
 
+  it("주소가 든 글은 글 없이 링크라고만 적는다", () => {
+    expect(conversationLineFromFrame(frame("자료예요 HTTPS://oort.example/a"))?.line).toMatchObject({ link: true });
+    expect(conversationLineFromFrame(frame("자료예요 HTTPS://oort.example/a"))?.line.text).toBeUndefined();
+    expect(conversationLineFromFrame(frame("내일 10시에 봐요"))?.line.link).toBeUndefined();
+  });
+
   it("보통 글은 바로 줄이 된다", () => {
     for (const said of ["내일 10시에 봐요", "50% 할인이에요", "momo 저장소를 봤어요"]) {
       expect(conversationLineFromFrame(frame(said))).toMatchObject({ words: true, line: { text: said } });

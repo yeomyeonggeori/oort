@@ -131,6 +131,15 @@ describe("무엇이 보이나", () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
+  it("링크가 든 글은 주소 없이 누가 링크를 올렸는지만 말한다", async () => {
+    input[ROOM] = { counts: { unreadCount: 1, mentionCount: 0 } };
+    say("회의 자료예요 https://oort.example/doc");
+    mount();
+    await hover();
+    expect(line("news")?.textContent).toContain("이도현 (링크)");
+    expect(card()!.textContent).not.toContain("oort.example");
+  });
+
   it("조용한 채널에는 뜨지 않는다: 다 읽었거나, 에이전트가 사람을 기다릴 뿐이거나", async () => {
     input[ROOM] = { turns: [working({ state: "awaiting_approval" })] };
     say("이미 읽은 글");

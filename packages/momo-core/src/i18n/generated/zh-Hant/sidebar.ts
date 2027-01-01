@@ -154,6 +154,12 @@ export const catalog: MessageCatalog = {
       "value": "(邀請連結)"
     }
   ],
+  "sidebar.latest.link": [
+    {
+      "type": 0,
+      "value": "（連結）"
+    }
+  ],
   "sidebar.latest.photos": [
     {
       "type": 6,

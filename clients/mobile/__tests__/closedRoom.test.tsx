@@ -198,7 +198,7 @@ describe('막힌 쪽', () => {
   it('잠긴 칸에 한 문장뿐이다: 글 칸 · 첨부 · 이모티콘 · 보내기가 없고, 까닭도 말하지 않는다', async () => {
     await open();
     expect(by('composer-locked')).toHaveTextContent(LOCKED);
-    for (const id of ['composer-input', 'composer-attach', 'composer-expression', 'composer-send', 'composer-pill', 'door-unsent']) expect([id, gone(id)]).toEqual([id, true]);
+    for (const id of ['composer-input', 'composer-attach', 'composer-expression', 'composer-send', 'composer-pill', 'door-unsent', 'conversation-add-agent']) expect([id, gone(id)]).toEqual([id, true]);
     expect(inside(by('composer-locked')).queryAllByRole('button')).toEqual([]);
     expect(words()).not.toContain('차단');
     // 옛 글과 이름은 그대로다.
@@ -230,6 +230,7 @@ describe('막힌 쪽', () => {
   it('같은 메뉴가 열린 방에서는 모두 있다', async () => {
     server.door = () => delivery(true);
     await open();
+    expect(by('conversation-add-agent')).toBeTruthy();
     expect(await menu(0)).toEqual(expect.arrayContaining(['sheet-quote', 'sheet-reply', 'sheet-copy', 'sheet-edit', 'all-reactions', 'sheet-pin', 'sheet-delete']));
     expect(screen.UNSAFE_getAllByType(ReplySwipeContainer).map(({props}) => props.enabled)).toContain(true);
   });
