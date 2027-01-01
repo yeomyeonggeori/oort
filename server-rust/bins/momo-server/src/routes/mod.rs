@@ -242,6 +242,7 @@ pub mod work_item_reports;
 /// #8191 (ADR-0236 WV-3a) — confirm · move · needs · accept · redact (app session only).
 pub mod work_item_steps;
 pub mod work_item_take;
+pub mod work_item_transfer;
 pub mod work_items;
 pub mod work_kill;
 pub mod work_permissions;
