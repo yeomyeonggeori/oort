@@ -808,6 +808,32 @@ describe('오래 아무도 가져가지 않은 요청', () => {
     return shown;
   }
 
+  it('답글에 남긴 부름은 해당 스레드에서 연다', async () => {
+    const root = {id: 'root', channelId: 'ch-ship', seq: 1, hlcTs: 1, hlcCount: 0, authorMemberId: ME,
+      type: 'text', body: '배송 일정', state: 'sent', createdAtMs: Date.now()};
+    const reply = {...root, id: 'reply', rootId: root.id, seq: 2, body: '정리해 줘'};
+    await openRooms(world({outside: true, runs: [asked(reply.id)], answer: ({path}) =>
+      path.endsWith('/ch-ship/messages') ? jsonResponse(200, {messages: [root, reply]}) :
+        path.endsWith('/messages/root/replies') ? jsonResponse(200, {messages: [reply]}) : undefined}));
+    fireEvent.press(screen.getByTestId('home-row-ch-ship'));
+    await screen.findByTestId('thread-header-overlay');
+    expect(screen.queryByTestId('jump-missed')).toBeNull();
+    expect(screen.getByText(reply.body)).toBeTruthy();
+    expect(screen.UNSAFE_root.findAll((node: {props: {landOn?: {messageId: string}}}) => node.props.landOn?.messageId === reply.id)).not.toHaveLength(0);
+  });
+
+  it('큰 글자는 승인 카드도 멤버와 채널 목록 안에서 함께 굴러간다', async () => {
+    letters(2);
+    await openHome(world({approvals: [approval('ap-1', {channelId: 'ch-ship'})]}));
+    await answered();
+    for (const pane of ['people', 'rooms'] as const) {
+      toPane(pane);
+      const list = within(screen.getByTestId(`home-list-${pane}`));
+      expect(await list.findByTestId('home-waiting')).toBeTruthy();
+      expect(list.queryByTestId('home-waiting-words')).toBeNull();
+    }
+  });
+
   it('우리 워커의 줄에서 기다리는 일에는 그 말을 하지 않는다: 가져갈 바깥 에이전트가 없다 (ADR-0245 CQ7-9)', async () => {
     // 코메토는 두 방에서 기다리고, 길잡이는 연결이 꺼져 있다. 서버의 줄은 셋 다 순번이 없다.
     const old = (channelId: string, agentMemberId: string) => ({...asked(`m-${channelId}`), id: `run-${channelId}`, channelId, agentMemberId});

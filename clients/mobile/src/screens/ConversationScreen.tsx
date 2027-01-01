@@ -2493,7 +2493,7 @@ export default function ConversationScreen({
   const firedEntryAnchorRef = useRef<string | null>(null);
   useClearMobileRenotifyNoticesForChannel(workspaceId, member.id, channelId);
   useEffect(() => {
-    if (!anchor || timeline.status !== 'ready') return;
+    if (!anchor || timeline.status !== 'ready' || !timelineHoldsThisChannel) return;
     if (firedEntryAnchorRef.current === anchor.messageId) return;
     firedEntryAnchorRef.current = anchor.messageId;
     if (anchor.origin === 'renotify') {
@@ -2506,8 +2506,20 @@ export default function ConversationScreen({
       }
     }
     if (anchor.origin === 'answer') {
-      // 업무 줄은 답의 id만 안다. 채널에서 부른 일의 답은 스레드 답글이라 채널 목록에는 없다: 답을 찾아 그 스레드를 열고 거기 내려앉는다(#8126).
+      // 업무의 답과 홈의 부름은 글의 id만 안다. 이미 받은 글은 바로 열고, 없으면 답글과 뿌리를 함께 찾는다.
       const {messageId} = anchor;
+      const messages = timeline.state.messages;
+      const target = messages.find(message => uuidEq(message.id, messageId));
+      if (target && !target.rootId) {
+        requestJump('search', messageId, target.seq);
+        return;
+      }
+      const root = target?.rootId && messages.find(message => uuidEq(message.id, target.rootId));
+      if (root) {
+        setThread({root});
+        setThreadLanding({messageId, token: Date.now()});
+        return;
+      }
       const stale = () => firedEntryAnchorRef.current !== messageId;
       void findAnswer(workspaceId, channelId, messageId).then(
         found => {
@@ -2526,7 +2538,7 @@ export default function ConversationScreen({
       return;
     }
     requestJump(anchor.origin ?? 'search', anchor.messageId, anchor.seq ?? null);
-  }, [anchor, workspaceId, channelId, timeline.status, timeline.state.messages, requestJump, formatMessage]);
+  }, [anchor, workspaceId, channelId, timelineHoldsThisChannel, timeline.status, timeline.state.messages, requestJump, formatMessage]);
   // 내 답을 기다리는 부름(#8126)이 다른 글에 밀려 올라가 있으면, 갈 곳을 들고 온 것이 아닐 때 그 줄로 들어간다. 대화마다 한 번이다.
   const askedChannelRef = useRef<string | null>(null);
   useEffect(() => {

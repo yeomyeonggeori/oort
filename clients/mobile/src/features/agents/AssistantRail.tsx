@@ -9,7 +9,7 @@ import {memberFor, type Directory} from '@momo/core/features/workspace/directory
 import {uuidEq, type AgentRunProgress} from '@momo/core/lib/api';
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
-import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
+import {BAR_CONTROL_MAX_SCALE, STACK_PILL_SCALE} from '../../design/atoms';
 import {LiftedPressable} from '../../design/LiftedPress';
 import {useStyles} from '../../design/theme';
 import {COMETTO_WORK, font, line as lineHeight, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
@@ -61,7 +61,7 @@ function LiveGroup({agent, record, requesterId, close, onOutcome}: {
 }
 
 const size = COMETTO_WORK.talk;
-/** 칸의 높이. 상태가 바뀌어도 같다: 가장 긴 말(「아직 못 봤어요」 두 줄)까지 담고, 글자 배율만 따른다. */
+/** 두 줄까지 자리를 미리 두고, 긴 안내는 더 늘어날 수 있다. */
 const railHeight = (fontScale: number) => Math.max(size, lineHeight.label * 2 * Math.min(fontScale, BAR_CONTROL_MAX_SCALE));
 
 /** 설명할 일이 없는 짧은 답은 목록의 점 셋이 맡는다. 실행이 있는 부탁은 입력창에서만 움직인다. */
@@ -109,7 +109,7 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
   const brand = railAssistantBrand(member);
   const cometto = wearsCometto(member);
   const moving = visible && !open && brand && assistantMoves(brand) && (agent.active || agent.status?.kind === 'calling');
-  const stage = agent.active ? railStageLabel(agent.stage ?? agent.server?.latestStage ?? '', t) : '';
+  const stage = agent.active ? railStageLabel(agent.stage ?? '', t) : '';
   const mood = done ? 'done' : !agent.active ? 'calling' : stage === t('timeline.agentRail.making') ? 'making' : 'working';
   const face = <Avatar directory={directory} memberId={agent.memberId} size={size} />;
   const finish = () => remember(undefined);
@@ -121,12 +121,12 @@ export function AssistantRail({rail, directory, runs, requesterIdByRunId, direct
   const what = agent.unseen ?? [rail?.leadLabel, stage || agent.word].join(' · ');
   const line = rail?.extra ? what + ' +' + rail.extra : what;
   return (
-    <View ref={anchor} collapsable={false} style={[styles.rail, {minHeight: railHeight(fontScale)}]} testID="assistant-rail">
+    <View ref={anchor} collapsable={false} style={[styles.rail, !!agent.unseen && fontScale >= STACK_PILL_SCALE && styles.wrap, {minHeight: railHeight(fontScale)}]} testID="assistant-rail">
       {done ? picture : <LiftedPressable accessibilityRole="button" accessibilityLabel={t('timeline.agentRail.open', {label: line})}
         accessibilityState={{expanded: !!open}} testID="assistant-open" onPress={() => show(agent.runId ?? agent.key)}
         style={({pressed}) => [styles.trigger, pressed && styles.pressed]}>
         {picture}
-        <Text style={styles.label} numberOfLines={agent.unseen ? 2 : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
+        <Text style={styles.label} numberOfLines={agent.unseen ? undefined : 1} maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE} testID="assistant-text">{line}</Text>
         {agent.active && <RespondingDots paused={!visible || !!open} />}
       </LiftedPressable>}
       {visible && agent.unseen && <RecallAssistant key={agent.key} lead={agent} runs={runs} directory={directory} />}
@@ -155,6 +155,7 @@ export const railTextGround = (color: Palette) => color.backdrop === 'image'
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   rail: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: COMETTO_WORK.left, gap: space.sm},
+  wrap: {flexWrap: 'wrap'},
   trigger: {flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: COMETTO_WORK.gap},
   label: {fontSize: font.label, lineHeight: lineHeight.label, color: color.textMuted, flexShrink: 1, ...railTextGround(color)},
   warning: {fontSize: font.label, color: color.danger},

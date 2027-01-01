@@ -13,6 +13,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 import {resetRunProgress, startRunProgress, useChannelRuns} from '../src/features/agents/agentRunProgressStore';
 import {AssistantRail, railTextGround} from '../src/features/agents/AssistantRail';
+import {FixedScheme} from '../src/design/theme';
 import {darkPalette, lightPalette} from '../src/design/tokens';
 import {nextRailDeadlineMs} from '../src/features/agents/railClock';
 import {useFormatMessage} from '../src/i18n/useFormatMessage';
@@ -111,6 +112,24 @@ it('덮이거나 앱이 뒤에 가면 재생기를 내리고, 정지 얼굴은 �
   expect(screen.getAllByTestId(/^responding-dot-/, HIDDEN)).toHaveLength(3);
   expect(screen.getByText(/사진 고르는 중/)).toBeTruthy();
   expect(screen.queryByText(/일하는 중/)).toBeNull();
+});
+
+it('서버 첫 단계가 남아도 머리와 같이 일하는 중이라고 한다', async () => {
+  const signal = turn(false, '시작: 요청 확인');
+  render(<Example signal={{...signal, server: {...signal.server!, latestStage: '시작: 요청 확인'}}} />);
+  await pass(100);
+  expect(screen.getByTestId('assistant-text')).toHaveTextContent('뮤즈 · 일하는 중');
+});
+
+it('사진 위에서 두 줄을 넘겨도 못 봤다는 말까지 줄을 바꿔 보여 준다', async () => {
+  render(<FixedScheme scheme="light" background={{kind: 'photo', file: 'bg-1.jpg', width: 1200, height: 1600}}>
+    <Example signal={turn(true)} now={180000} />
+  </FixedScheme>);
+  await pass(100);
+  const text = screen.getByText('뮤즈가 아직 못 봤어요');
+  expect(StyleSheet.flatten(text.props.style).backgroundColor).toBeDefined();
+  expect(text.props.numberOfLines).toBeUndefined();
+  expect(StyleSheet.flatten(screen.getByTestId('assistant-rail').props.style).flexWrap).toBe('wrap');
 });
 
 it('3분 경계와 신호 주소를 보는 비서', async () => {

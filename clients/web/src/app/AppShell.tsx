@@ -66,8 +66,6 @@ import { InviteNoticesLiveSync } from "@/features/hostedAgents/useInviteNotices"
 import { useGroupDmEnabled } from "@/features/directory/groupConversations";
 import { NewDmProvider } from "@/features/directory/NewDmProvider";
 import { AgentProfileProvider } from "@/features/routing/AgentProfileProvider";
-import { AddChannelMemberDialog } from "@/features/channels/LazyAddChannelMemberDialog";
-import { MemberProfileDialog } from "@/features/directory/LazyMemberProfileDialog";
 import { MemberProfileProvider } from "@/features/directory/MemberProfileProvider";
 import { InboxHotkeys } from "@/features/inbox/InboxHotkeys";
 import { DesktopNotifications } from "@/features/notifications/DesktopNotifications";
@@ -107,9 +105,7 @@ import { WallpaperLayer } from "@/design/wallpaper/WallpaperLayer";
 import { isMyWorkTab } from "@momo/core/features/workbench/workTab";
 import { useSessionSendLine } from "@/features/timeline/sendLine";
 import { lazyScreen } from "@/features/common/lazyScreen";
-import { RARE_PARTS, TALK_PARTS } from "@/app/pressedParts";
-import { OFTEN_OPENED } from "@/app/screens";
-import { preloadWhenIdle } from "@/lib/preloadWhenIdle";
+import { PreloadAfterChannels } from "@/app/PreloadAfterChannels";
 
 // 데스크탑 셸에만 있는 도크라 브라우저가 받을 까닭이 없다(#8029). 데스크탑에서는 앱 안 파일이라 셸과 거의 함께 선다.
 const ConnectedTerminalDock = lazyScreen(
@@ -390,8 +386,6 @@ export function AppShell({
     };
   }, [session.realtimeWebSocketUrl, session.member.id, stress]);
 
-  useEffect(() => (stress ? undefined : preloadWhenIdle([...TALK_PARTS, ...OFTEN_OPENED, MemberProfileDialog, AddChannelMemberDialog, ...RARE_PARTS], 2_000)), [stress]);
-
   return (
     <SessionProvider
       value={{
@@ -616,6 +610,7 @@ export function AppShell({
           {/* Global keyboard paths that must work from any route (R-1 §2). */}
           <DecisionStageHost />
           <InboxHotkeys />
+          {!stress && <PreloadAfterChannels workspaceId={session.member.workspaceId} />}
           {/* Renders nothing; watches the rail so a mention or an approval
            * request reaches the OS while the window is in the background
            * (MOMO-607). */}
