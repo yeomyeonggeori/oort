@@ -66,6 +66,12 @@ async function buildHarnessJs(): Promise<string> {
           name: "아주 긴 이름을 가진 새 워크스페이스 디자인 연구 모임",
         }), { status: 201, headers: { "Content-Type": "application/json" } });
       }
+      // 참여 화면은 이 팀이 쓰는 AI 회사를 먼저 묻는다(#8177). 없는 주소로 나가면 느린 WebKit이 끊긴 요청을 오류로 적는다.
+      if (url.endsWith("/v1/join/preview")) {
+        return new Response(JSON.stringify({
+          aiConsentTargets: ["OpenAI", "Anthropic", "Google Gemini", "OpenRouter"].map((label) => ({ key: "company:" + label, label, noticeVersion: 1 })),
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       return origFetch(input, init);
     };
     const SESSION_VALUE = {
@@ -180,7 +186,10 @@ describe("#6849 워크스페이스 추가 창 · 폭 400 가로 넘침 0", () =>
               await page.getByTestId("add-workspace-join-link").fill("Q".repeat(24));
               await page.getByTestId("add-workspace-join-next").click();
               await page.getByTestId("add-workspace-display-name").waitFor();
+              await page.getByTestId("consent-join").waitFor();
               await measure("join-account");
+              await page.getByTestId("consent-join").getByRole("button").click();
+              await measure("join-companies");
               await page.getByTestId("add-workspace-account-back").click();
               await page.getByTestId("add-workspace-back").click();
               await page.getByTestId("add-workspace-choose-create").click();
