@@ -184,6 +184,18 @@ describe('QR 찍기', () => {
 describe('초대로 참여', () => {
   const link = (server: string) => ({kind: 'join' as const, serverUrl: server, inviteCode: CODE});
 
+  it('로그인한 채 참여할 때 스위치를 그대로 두면 보인 회사에 거절로 답해요', async () => {
+    const company = {key: 'company:openai', noticeVersion: 4};
+    answers['POST /v1/join/preview'] = () => ({status: 200, body: {aiConsentTargets: [{...company, label: 'OpenAI'}]}});
+    const door = await open(link(HERE));
+    await screen.findByTestId('consent-join');
+    await type('workspace-password', 'a-new-example');
+    await press('workspace-join-submit');
+    expect(door.addByInvite).toHaveBeenCalledWith(expect.objectContaining({
+      code: CODE, aiConsents: {locale: 'ko-KR', choices: [{...company, allowed: false}]},
+    }));
+  });
+
   it('어느 서버의 초대인지 보이고, 이메일과 비밀번호로 참여한다. 코드는 화면에 없다', async () => {
     const door = await open(link(HERE));
     expect(screen.getByTestId('workspace-invite-server')).toHaveTextContent('team.example.com 초대');

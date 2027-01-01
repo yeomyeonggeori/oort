@@ -776,12 +776,6 @@ export const catalog: MessageCatalog = {
       "value": "已取消請求"
     }
   ],
-  "mobile.home.didMute": [
-    {
-      "type": 0,
-      "value": "已關閉通知"
-    }
-  ],
   "mobile.home.didPin": [
     {
       "type": 0,
@@ -792,12 +786,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "已標為已讀"
-    }
-  ],
-  "mobile.home.didUnmute": [
-    {
-      "type": 0,
-      "value": "已開啟通知"
     }
   ],
   "mobile.home.didUnpin": [
@@ -1066,18 +1054,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "可以隨時透過瀏覽頻道重新加入。"
-    }
-  ],
-  "mobile.moreMenu.mute": [
-    {
-      "type": 0,
-      "value": "關閉通知"
-    }
-  ],
-  "mobile.moreMenu.unmute": [
-    {
-      "type": 0,
-      "value": "開啟通知"
     }
   ],
   "mobile.profile.addAgentBlocked": [

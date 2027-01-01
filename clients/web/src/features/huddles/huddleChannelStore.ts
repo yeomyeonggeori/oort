@@ -23,6 +23,8 @@ export interface HuddleChannelSnapshot {
   /** 이 채널의 허들에 소리가 붙어 있다. */
   joined: boolean;
   offline: boolean;
+  /** 새 말을 할 수 없는 1:1이다(ADR-0241 D6): 시작도 참가도 하지 않는다. */
+  locked?: boolean;
 }
 
 let snapshot: HuddleChannelSnapshot | null = null;
@@ -37,7 +39,8 @@ function sameSnapshot(a: HuddleChannelSnapshot | null, b: HuddleChannelSnapshot 
     (a.refreshing ?? false) === (b.refreshing ?? false) &&
     a.active === b.active &&
     a.joined === b.joined &&
-    a.offline === b.offline
+    a.offline === b.offline &&
+    (a.locked ?? false) === (b.locked ?? false)
   );
 }
 

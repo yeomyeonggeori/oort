@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { initialExpressionSuggestPace, stepExpressionSuggest, type ExpressionSuggestEvent, type ExpressionSuggestPace } from "@momo/core/features/expressions/suggestPace";
+import { initialExpressionSuggestPace } from "@momo/core/features/expressions/suggestInitial";
+import type { ExpressionSuggestEvent, ExpressionSuggestPace } from "@momo/core/features/expressions/suggestPace";
 import { recentExpressions } from "@momo/core/features/expressions/usage";
 import type { Expression } from "@momo/core/features/expressions/types";
 import { useExpressions } from "./context";
-import { keepSuggestMemory, keepSuggestPick, suggestIndexOf, suggestMemory } from "./suggestMemory";
 import { useExpressionSuggestOn } from "./suggestSetting";
 
 // =============================================================================
@@ -42,6 +42,7 @@ export interface ExpressionSuggest {
   unmute: () => void;
   /** 보관함에 새 그림이 들어왔다: 방금 친 글을 한 번 더 읽어, 그 말에 맞으면 줄을 세운다. */
   reread: () => void;
+  wordAt: (caret?: number | null) => string;
 }
 
 export function useExpressionSuggest({
@@ -61,7 +62,16 @@ export function useExpressionSuggest({
 }): ExpressionSuggest {
   const { store, cache, usage, favorites, failure, offline } = useExpressions();
   const suggestOn = useExpressionSuggestOn(store?.workspaceId ?? "", store?.memberId ?? "");
-  const active = enabled && suggestOn && cache.version !== null && failure === null && !offline;
+  // 글과 무관하게 입력창을 연 뒤 모듈 하나만 받는다. 받는 동안 친 글은 active가 될 때 다시 읽는다.
+  const [engine, setEngine] = useState<typeof import("./suggestMemory") | null>(null);
+  useEffect(() => {
+    let disposed = false;
+    void import("./suggestMemory").then((module) => {
+      if (!disposed) setEngine(module);
+    }, () => { /* 묶음을 못 받아도 글쓰기는 계속된다. */ });
+    return () => { disposed = true; };
+  }, []);
+  const active = engine !== null && enabled && suggestOn && cache.version !== null && failure === null && !offline;
   const scope = `${store?.memberId ?? ""}:${workspaceId}:${channelId}`;
   const key = `${scope}:${rootId ?? ""}`;
 
@@ -79,9 +89,10 @@ export function useExpressionSuggest({
   };
   const step = (event: ExpressionSuggestEvent) => {
     window.clearTimeout(timer.current);
-    const { off, ignored, pace, picked } = suggestMemory(scope);
-    const { state, wakeAt } = stepExpressionSuggest({ ...live.current.state, off, ignored, pace }, event, suggestIndexOf(cache.items), { picked, recent, favorites: favorites.ids });
-    keepSuggestMemory(scope, state);
+    if (!engine) return;
+    const { off, ignored, pace, picked } = engine.suggestMemory(scope);
+    const { state, wakeAt } = engine.stepExpressionSuggest({ ...live.current.state, off, ignored, pace }, event, engine.suggestIndexOf(cache.items), { picked, recent, favorites: favorites.ids });
+    engine.keepSuggestMemory(scope, state);
     show(state);
     if (wakeAt !== null) timer.current = window.setTimeout(() => stepRef.current({ type: "tick", now: performance.now() }), Math.max(0, Math.ceil(wakeAt - performance.now())));
   };
@@ -95,7 +106,7 @@ export function useExpressionSuggest({
     show({ ...live.current.state, text: next, caret, last: performance.now(), shown: null, candidate: null, frozen: false });
   };
   const feed = (next: string, caret: number | null) => {
-    if (active || next.trim() === "") step({ type: "text", text: next, caret, now: performance.now() });
+    if (active || (engine && next.trim() === "")) step({ type: "text", text: next, caret, now: performance.now() });
     else hold(next, caret);
   };
 
@@ -127,7 +138,7 @@ export function useExpressionSuggest({
   useEffect(() => {
     if (!active) return undefined;
     if (live.current.state.shown !== null) step({ type: "tick", now: performance.now() });
-    const prepare = window.setTimeout(() => suggestIndexOf(cache.items), PREPARE_AFTER_MS);
+    const prepare = window.setTimeout(() => engine.suggestIndexOf(cache.items), PREPARE_AFTER_MS);
     return () => window.clearTimeout(prepare);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 보관함이 바뀐 때에만
   }, [active, cache.items]);
@@ -163,7 +174,7 @@ export function useExpressionSuggest({
     close: () => step({ type: "close", now: performance.now() }),
     pick: (id) => {
       const meaning = live.current.state.shown?.meaning;
-      if (meaning !== undefined) keepSuggestPick(scope, meaning, id);
+      if (meaning !== undefined) engine?.keepSuggestPick(scope, meaning, id);
       step({ type: "pick", now: performance.now() });
     },
     mute: () => {
@@ -176,6 +187,7 @@ export function useExpressionSuggest({
       setUndo(null);
       step({ type: "unmute", now: performance.now() });
     },
+    wordAt: (caret) => engine?.expressionWordAt(text, caret, engine.suggestIndexOf(cache.items)) ?? "",
     reread: () => setAgain((count) => count + 1),
   };
 }

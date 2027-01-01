@@ -3513,6 +3513,138 @@ export const catalog: MessageCatalog = {
       "value": "If you lead a project, open “Project settings” on the Mac and pick a “News channel”."
     }
   ],
+  "releaseNotes.v0157.agentsLine1": [
+    {
+      "type": 0,
+      "value": "“New conversation” shows unavailable assistants and explains why you can’t call them right now."
+    }
+  ],
+  "releaseNotes.v0157.agentsLine2": [
+    {
+      "type": 0,
+      "value": "On your phone, approval cards scroll with the list so you can read them in full even with large text."
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleChanged": [
+    {
+      "type": 0,
+      "value": "Press a hidden message to read it. Neither of you can send new messages in your one-on-one chat."
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTitle": [
+    {
+      "type": 0,
+      "value": "Hide messages and alerts from people you block"
+    }
+  ],
+  "releaseNotes.v0157.blockPeopleTryIt": [
+    {
+      "type": 0,
+      "value": "Choose “Block” on a profile or in a message menu. To undo it, go to “Blocked people” in Settings and choose “Unblock”."
+    }
+  ],
+  "releaseNotes.v0157.channelCardChanged": [
+    {
+      "type": 0,
+      "value": "A small card shows an agent at work or the latest message if you haven’t read it yet."
+    }
+  ],
+  "releaseNotes.v0157.channelCardTitle": [
+    {
+      "type": 0,
+      "value": "See what’s happening in a channel"
+    }
+  ],
+  "releaseNotes.v0157.channelCardTryIt": [
+    {
+      "type": 0,
+      "value": "In the channel list on the left, hover over the name of a channel with new messages."
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine1": [
+    {
+      "type": 0,
+      "value": "On narrow screens, Safari shows the latest message as soon as you open a conversation."
+    }
+  ],
+  "releaseNotes.v0157.conversationsLine2": [
+    {
+      "type": 0,
+      "value": "On your phone, tap the Home row for an assistant you called in a reply to open that thread."
+    }
+  ],
+  "releaseNotes.v0157.editProfileChanged": [
+    {
+      "type": 0,
+      "value": "On your phone, change your profile photo and name on one screen. Your photo uploads only when you save."
+    }
+  ],
+  "releaseNotes.v0157.editProfileTitle": [
+    {
+      "type": 0,
+      "value": "Edit your photo and name together"
+    }
+  ],
+  "releaseNotes.v0157.editProfileTryIt": [
+    {
+      "type": 0,
+      "value": "Tap your picture at the top of Settings, change your “Display name” and tap “Save”."
+    }
+  ],
+  "releaseNotes.v0157.muteDurationChanged": [
+    {
+      "type": 0,
+      "value": "Mute for an hour, until tomorrow morning or until you turn notifications back on. The menu shows when alerts will resume."
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTitle": [
+    {
+      "type": 0,
+      "value": "Choose how long to mute a conversation"
+    }
+  ],
+  "releaseNotes.v0157.muteDurationTryIt": [
+    {
+      "type": 0,
+      "value": "Choose “Mute” in the conversation menu, then “For an hour”. You can select “Undo” right away."
+    }
+  ],
+  "releaseNotes.v0157.settingsLine1": [
+    {
+      "type": 0,
+      "value": "If you see “Send a test” in Settings, use it to check that notifications reach your phone."
+    }
+  ],
+  "releaseNotes.v0157.settingsLine2": [
+    {
+      "type": 0,
+      "value": "Your phone removes location and camera details from your profile photo before uploading it."
+    }
+  ],
+  "releaseNotes.v0157.suggestionsChanged": [
+    {
+      "type": 0,
+      "value": "Suggestions now recognize 154 meanings in Korean and English, up from 30. Matching emoticons and GIFs appear together."
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTitle": [
+    {
+      "type": 0,
+      "value": "Get more suggestions as you type"
+    }
+  ],
+  "releaseNotes.v0157.suggestionsTryIt": [
+    {
+      "type": 0,
+      "value": "If your team has emoticons, type “almost done” in a conversation and look above the message box."
+    }
+  ],
+  "releaseNotes.v0157.summary": [
+    {
+      "type": 0,
+      "value": "Block someone to hide their messages and alerts, and choose how long to mute each conversation."
+    }
+  ],
   "releaseNotes.version.current": [
     {
       "type": 0,

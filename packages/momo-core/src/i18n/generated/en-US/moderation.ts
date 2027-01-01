@@ -3,6 +3,142 @@
 import type { MessageCatalog } from "../../types";
 
 export const catalog: MessageCatalog = {
+  "moderation.block.action": [
+    {
+      "type": 0,
+      "value": "Block"
+    }
+  ],
+  "moderation.block.actionNamed": [
+    {
+      "type": 0,
+      "value": "Block "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.ask": [
+    {
+      "type": 0,
+      "value": "Block "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "moderation.block.busy": [
+    {
+      "type": 0,
+      "value": "Blocking"
+    }
+  ],
+  "moderation.block.direct": [
+    {
+      "type": 0,
+      "value": "Neither of you can send direct messages. They won't be told, but they may guess"
+    }
+  ],
+  "moderation.block.done": [
+    {
+      "type": 0,
+      "value": "You blocked "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "moderation.block.empty": [
+    {
+      "type": 0,
+      "value": "You haven't blocked anyone"
+    }
+  ],
+  "moderation.block.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't block"
+    }
+  ],
+  "moderation.block.gone": [
+    {
+      "type": 0,
+      "value": "This member can't be blocked now"
+    }
+  ],
+  "moderation.block.hides": [
+    {
+      "type": 5,
+      "value": "admin",
+      "options": {
+        "yes": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This person's messages, announcements and notifications are hidden"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "This person's messages and notifications are hidden"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "moderation.block.left": [
+    {
+      "type": 0,
+      "value": "Former member"
+    }
+  ],
+  "moderation.block.limit": [
+    {
+      "type": 0,
+      "value": "You can't block any more people"
+    }
+  ],
+  "moderation.block.tag": [
+    {
+      "type": 0,
+      "value": "Blocked"
+    }
+  ],
+  "moderation.block.undo": [
+    {
+      "type": 0,
+      "value": "Unblock"
+    }
+  ],
+  "moderation.block.undoBusy": [
+    {
+      "type": 0,
+      "value": "Unblocking"
+    }
+  ],
+  "moderation.block.undoFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't unblock"
+    }
+  ],
+  "moderation.block.work": [
+    {
+      "type": 0,
+      "value": "Tasks and approvals stay as they are"
+    }
+  ],
   "moderation.desk.agent": [
     {
       "type": 0,
@@ -337,6 +473,18 @@ export const catalog: MessageCatalog = {
       "value": "Remove"
     }
   ],
+  "moderation.dm.locked": [
+    {
+      "type": 0,
+      "value": "You can't send messages right now"
+    }
+  ],
+  "moderation.dm.unsent": [
+    {
+      "type": 0,
+      "value": "Not sent"
+    }
+  ],
   "moderation.done.both": [
     {
       "type": 0,
@@ -409,6 +557,12 @@ export const catalog: MessageCatalog = {
       "value": "Reported message"
     }
   ],
+  "moderation.hidden.markBlocked": [
+    {
+      "type": 0,
+      "value": "Message from someone you blocked"
+    }
+  ],
   "moderation.hidden.open": [
     {
       "type": 6,
@@ -434,6 +588,39 @@ export const catalog: MessageCatalog = {
             {
               "type": 0,
               "value": " reported messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "moderation.hidden.openBlocked": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show message from someone you blocked"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Show "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages from someone you blocked"
             }
           ]
         }

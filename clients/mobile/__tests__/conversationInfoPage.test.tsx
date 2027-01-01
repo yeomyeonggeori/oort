@@ -11,6 +11,7 @@ import {copyLinkActionKey} from '@momo/core/features/timeline/copyLabels';
 import type {StatusDot as PeerStatus} from '@momo/core/features/presence/statusDot';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {RosterMember} from '@momo/core/lib/api';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import {CONFIRM_ARM_MS} from '../src/design/sheetParts';
 import React from 'react';
@@ -686,6 +687,48 @@ describe('정보 페이지 — 행은 코어 표의 답이다 (#4319)', () => {
 });
 
 // ---- 4. 채널 나가기의 확인 단계 --------------------------------------------------------
+
+describe('정보 페이지 — 내 비서의 프로필 고치기 (확정 시안 3 A)', () => {
+  motionOff();
+  const bot = (over: Partial<RosterMember> = {}) => ({...AGENT_MEMBER, tagline: '송장과 재고를 맞춰 봐요', ...over});
+  const open = (peer: RosterMember, viewer: RosterMember = member({id: SELF, displayName: '이도현', role: 'member'})) =>
+    renderPage({peer, title: peer.displayName, directory: makeDirectory([viewer, peer]), editor: {workspaceId: 'ws', memberId: SELF}, onOpenAgent: jest.fn()});
+
+  it('내 에이전트면 한 줄 소개가 서고, 관리하는 사람과 에이전트 정보 사이에서 연다', () => {
+    open(bot());
+    expect(screen.getByTestId('conversation-info-tagline')).toHaveTextContent('송장과 재고를 맞춰 봐요');
+    const doors = screen.getAllByTestId(/^conversation-info-(owner|edit|agent-open)$/).map(node => node.props.testID);
+    expect(doors).toEqual(['conversation-info-owner', 'conversation-info-edit', 'conversation-info-agent-open']);
+  });
+
+  it('누르면 프로필 장이 한 겹 쌓이고 밑의 페이지는 낭독에서 빠진다. 뒤로 가면 이 페이지다', () => {
+    const peer = bot();
+    mounted = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FixedScheme scheme="light">
+          <ConversationInfoPage
+            {...pageProps({peer, title: peer.displayName, directory: makeDirectory([SELF_MEMBER, peer]), editor: {workspaceId: 'ws', memberId: SELF}})}
+          />
+        </FixedScheme>
+      </QueryClientProvider>,
+    );
+    fireEvent.press(screen.getByTestId('conversation-info-edit'));
+    expect(screen.getByTestId('profile-edit-name').props.value).toBe('달무리 도우미');
+    expect(screen.getByTestId('conversation-info-page', HIDDEN).props.accessibilityElementsHidden).toBe(true);
+    fireEvent.press(screen.getByTestId('settings-back'));
+    expect(screen.queryByTestId('profile-edit-page')).toBeNull();
+    expect(screen.getByTestId('conversation-info-edit')).toBeTruthy();
+  });
+
+  it('이름을 바꿀 수 없는 사람과 기본 신원에는 줄이 없다', () => {
+    open(bot({ownerHumanId: OTHER}));
+    expect(screen.queryByTestId('conversation-info-edit')).toBeNull();
+    open(bot({defaultIdentity: true}), SELF_MEMBER);
+    expect(screen.queryByTestId('conversation-info-edit')).toBeNull();
+    renderPage({editor: {workspaceId: 'ws', memberId: SELF}});
+    expect(screen.queryByTestId('conversation-info-edit')).toBeNull();
+  });
+});
 
 describe('정보 페이지 — 채널 나가기의 확인 단계 (#4319)', () => {
   motionOff();

@@ -16,6 +16,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { clearHuddleChannel, publishHuddleChannel } from "./huddleChannelStore";
 import { HuddleJoinPill } from "./HuddleJoinPill";
 import { useHuddle, type HuddleController } from "./useHuddle";
+import { useRoomDoor } from "@/features/chat/roomDoor";
 import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason";
 
 /** 참가자 요약 한 줄(코어가 고른 틀과 값)을 지금 언어로 푼다. 칩의 낭독 · 참가 중 낭독 · 이름 글이 같은 한 줄을 읽는다. */
@@ -182,9 +183,10 @@ export function HuddleHeaderState({
   const huddle = useHuddle(workspaceId, channelId, realtime, offline);
   // 이 투영을 채널 밖 표면(타임라인의 기록 글 카드 · 셸의 단축키와 ⌘K)에 한 번 내놓는다(#2766): 같은 허들을 두 번 읽지 않는다.
   const { status, active, joined, refreshing } = huddle;
+  const { locked } = useRoomDoor();
   useEffect(() => {
-    publishHuddleChannel({ channelId, status, active, joined, offline, refreshing: refreshing ?? false });
-  }, [channelId, status, active, joined, offline, refreshing]);
+    publishHuddleChannel({ channelId, status, active, joined, offline, refreshing: refreshing ?? false, locked });
+  }, [channelId, status, active, joined, offline, refreshing, locked]);
   useEffect(() => () => clearHuddleChannel(channelId), [channelId]);
   return children(huddle);
 }
@@ -201,6 +203,8 @@ export function HuddleHeaderControl({
   const busy = huddle.busy !== null;
   const formatMessage = useFormatMessage();
   const whyBlocked = useBlockedReason("huddleUnavailable");
+  // 새 말을 할 수 없는 1:1에서는 흐리게만 선다. 이름은 그대로이고 까닭은 말하지 않는다(ADR-0241 D11).
+  const { locked } = useRoomDoor();
 
   // 「아무것도 그리지 않는다」의 판단은 모델 한 곳이다(`huddleControlShown`): ChatShell이 그릇에 허들을 담을지 같은 판단으로 정한다.
   // 허들 없는 서버(unconfigured)는 여기서 걸러진다(아래 가지들은 다시 묻지 않는다).
@@ -278,7 +282,7 @@ export function HuddleHeaderControl({
             label={formatMessage(full ? "huddleSurface.full.sentence" : "huddles.control.join")}
             text={formatMessage(full ? "huddleSurface.full.sentence" : "huddleSurface.record.join")}
             busy={huddle.busy === "start-or-join"}
-            locked={full}
+            locked={full || locked}
             onClick={() => void huddle.startOrJoin()}
           />
         </>
@@ -299,7 +303,7 @@ export function HuddleHeaderControl({
           }
           busy={!offline && (huddle.busy === "start-or-join" || Boolean(huddle.refreshing))}
           disabled={Boolean(huddle.refreshing)}
-          dimmed={offline}
+          dimmed={offline || locked}
           grouped={grouped}
           onClick={() => void huddle.startOrJoin()}
         >

@@ -305,7 +305,7 @@ export function useNeedsAction(enabled: boolean): NeedsActionFeed {
           approval,
           {formatMessage, viewerId: member.id, channels: context.channels, directory: context.directory, nowMs},
         );
-        return item === null ? [] : [mask(item, approval.requestMessageId)];
+        return item === null ? [] : [mask(item, approval.requestMessageId, null)];
       }),
     );
   }, [query.data, context, nowMs, progress, formatMessage, mask, member.id]);
@@ -373,6 +373,7 @@ export function useSettledApprovals(enabled: boolean): Feed {
             },
           ),
           approval.requestMessageId,
+          null,
         ),
       ),
     );
@@ -469,6 +470,7 @@ export function useMentions(enabled: boolean): Feed {
             nowMs,
           ),
           message.id,
+          message,
         ),
       ),
     );
@@ -596,6 +598,7 @@ export function useAgentFeed(enabled: boolean, ownedBy: string): Feed {
             },
           ),
           approval.requestMessageId,
+          null,
         ),
       );
     }

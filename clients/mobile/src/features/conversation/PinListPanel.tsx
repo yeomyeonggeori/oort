@@ -179,7 +179,7 @@ export function PinListPanel({
           }
           renderItem={({item}) => {
             // 가린 글은 언제 고정됐는지만 남는다(ADR-0241 D5). 누르면 그 글의 자리로 가고, 거기서 펼친다.
-            const hidden = verdictOf(item.messageId) !== null;
+            const hidden = verdictOf(item.messageId, item) !== null;
             const name = hidden
               ? formatMessage('moderation.hidden.text')
               : memberNameParts(

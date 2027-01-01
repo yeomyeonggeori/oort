@@ -546,6 +546,12 @@ export const catalog: MessageCatalog = {
       "value": "1日以上、合図を見ていません。アシスタントで消したなら、もう一度招待してください"
     }
   ],
+  "directory.profile.openBlocked": [
+    {
+      "type": 0,
+      "value": "会話を見る"
+    }
+  ],
   "directory.profileChangeNotice.loadFailed": [
     {
       "type": 0,

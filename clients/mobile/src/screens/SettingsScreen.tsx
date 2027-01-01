@@ -18,10 +18,12 @@ import {useSession} from '../session/useSession';
 export default function SettingsScreen({
   onBack,
   initialPage,
+  onOpenTeamMemoryGrants,
 }: {
   onBack: () => void;
   /** 처음 열 장. 셸이 「업데이트 소식」 시트의 「자세히 보기」로 열 때만 준다(#4937). 없으면 설정 첫 장. */
   initialPage?: SettingsPageName;
+  onOpenTeamMemoryGrants?: () => void;
 }): React.JSX.Element {
   const {member, workspaceId, signOut} = useSession();
   const realtime = useRealtime();
@@ -37,6 +39,7 @@ export default function SettingsScreen({
       onSignOut={signOut}
       onClose={closeLayer ?? onBack}
       initialPage={initialPage}
+      onOpenTeamMemoryGrants={onOpenTeamMemoryGrants}
     />
   );
 }

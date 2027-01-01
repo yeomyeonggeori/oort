@@ -102,5 +102,6 @@
   "directory.profileChangeNotice.retry": "再試行",
   "directory.profileChangeNotice.retryLabel": "プロフィール変更通知を再試行",
   "directory.agentPause.adminPausedReason": "管理者がこの個人エージェントを一時停止しました。管理者が解除するまで再開できません。",
-  "directory.agentPause.unverifiedReason": "このサーバーは管理者による一時停止かどうかを返していないため、確認できるまで再開できません。"
+  "directory.agentPause.unverifiedReason": "このサーバーは管理者による一時停止かどうかを返していないため、確認できるまで再開できません。",
+  "directory.profile.openBlocked": "会話を見る"
 }

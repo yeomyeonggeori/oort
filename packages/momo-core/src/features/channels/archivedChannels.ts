@@ -15,7 +15,7 @@ function sameArchivedChannels(a: readonly Channel[], b: readonly Channel[]): boo
   return a.length === b.length && a.every((r, i) => {
     const o = b[i];
     return r.id === o.id && r.workspaceId === o.workspaceId && r.kind === o.kind && r.name === o.name &&
-      r.topic === o.topic && r.archivedAtMs === o.archivedAtMs && r.muted === o.muted &&
+      r.topic === o.topic && r.archivedAtMs === o.archivedAtMs && r.muted === o.muted && r.mutedUntilMs === o.mutedUntilMs &&
       r.browseListed === o.browseListed && r.isDefault === o.isDefault &&
       r.activeHuddle?.huddleId === o.activeHuddle?.huddleId && r.activeHuddle?.participantCount === o.activeHuddle?.participantCount;
   });

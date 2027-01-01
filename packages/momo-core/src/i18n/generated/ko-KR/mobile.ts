@@ -998,12 +998,6 @@ export const catalog: MessageCatalog = {
       "value": "요청을 취소했어요"
     }
   ],
-  "mobile.home.didMute": [
-    {
-      "type": 0,
-      "value": "알림을 껐어요"
-    }
-  ],
   "mobile.home.didPin": [
     {
       "type": 0,
@@ -1014,12 +1008,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "읽었어요"
-    }
-  ],
-  "mobile.home.didUnmute": [
-    {
-      "type": 0,
-      "value": "알림을 켰어요"
     }
   ],
   "mobile.home.didUnpin": [
@@ -1922,18 +1910,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 둘러보기에서 다시 들어올 수 있어요."
-    }
-  ],
-  "mobile.moreMenu.mute": [
-    {
-      "type": 0,
-      "value": "알림 끄기"
-    }
-  ],
-  "mobile.moreMenu.unmute": [
-    {
-      "type": 0,
-      "value": "알림 켜기"
     }
   ],
   "mobile.profile.addAgentBlocked": [

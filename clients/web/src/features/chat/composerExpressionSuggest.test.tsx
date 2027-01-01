@@ -318,12 +318,18 @@ describe("치는 동안 맞는 그림이 입력창 위에 뜬다", () => {
 
   it("안 맞는 입력에는 줄이 없다 - 맞지 않는 그림으로 채우지 않는다", async () => {
     await mount();
-    await typeAndPause("점심 뭐 먹지");
+    await typeAndPause("서류 봉투 색이 두 가지예요");
     expect(row()).toBeNull();
     await typeAndPause("   ");
     expect(row()).toBeNull();
     await typeAndPause("ㅋ");
     expect(row()).toBeNull();
+  });
+
+  it("딱 맞는 그림이 없으면 가까운 뜻의 그림을 세운다 - 점심 이야기에 배고픈 곰 (#8090)", async () => {
+    await mount();
+    await typeAndPause("점심 뭐 먹지");
+    expect(names()).toEqual(["배고픈 곰 미리 보기에 올리기"]);
   });
 
   // 이름순으로는 키득 → 빵터짐이다. 즐겨찾기(빵터짐)는 같은 칸 안에서 앞서고, 최근 쓴 것(키득)은 그보다 더 앞선다. 둘 다 순서만 바꾼다: 맞지 않는 그림을 채우지 않는다.
@@ -366,7 +372,7 @@ describe("치는 동안 맞는 그림이 입력창 위에 뜬다", () => {
       expect(row(), text).toBe(node);
       expect(items()[0], text).toBe(first);
     }
-    await typeAndPause("ㅋㅋㅋ 오늘 점심은 뭐 먹지");
+    await typeAndPause("ㅋㅋㅋ 오늘 서류 봉투 색이 두 가지예요");
     expect(row()).toBeNull();
   });
 
@@ -736,7 +742,7 @@ describe("올려 두거나 초점이 가면 크게 보인다 (#8109)", () => {
     await pointer("pointermove", items()[1], 60);
     expect(peeked()).toBe("kk_loud");
     // 손이 줄에 있으면 계속 쳐도 걷히지 않는다.
-    await typeAndPause("ㅋㅋㅋ 오늘 점심은 뭐 먹지");
+    await typeAndPause("ㅋㅋㅋ 오늘 서류 봉투 색이 두 가지예요");
     expect(row()).not.toBeNull();
     await pointer("pointerout", row()!, 400);
     expect(peek()).toBeNull();
@@ -750,7 +756,7 @@ describe("올려 두거나 초점이 가면 크게 보인다 (#8109)", () => {
     await pointer("pointermove", items()[0], 10);
     await wait(1000);
     expect(peek()).toBeNull();
-    await typeAndPause("ㅋㅋㅋ 오늘 점심은 뭐 먹지");
+    await typeAndPause("ㅋㅋㅋ 오늘 서류 봉투 색이 두 가지예요");
     expect(row()).toBeNull();
   });
 

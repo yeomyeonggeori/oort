@@ -7,7 +7,7 @@
 //! | `s2_the_409_is_the_helpers_alone` | B5-10 | the check refuses every agent, or the wrong id |
 //! | `s3_a_stop_by_any_member_of_the_room_ends_the_task_and_retires_its_job` | B5-8, B15-A8, B13-I7 | `cancel_run_in_tx` stops ending the task, or the cancel stops retiring the pending step job |
 //! | `s4_a_task_runs_reads_say_what_that_run_spent_and_no_other_run_does` | #4968 B12, ADR-0201 증보 v3.3 | the spend is summed by anything but the run (the agent, the channel), shown for a run that is not a task, or the channel read stops listing a task run (or lists every managed run) |
-//! | `s5_no_figure_a_read_carries_is_a_persons` | #4968, ADR-0147 증보 D6 | a requester key, a requester-grouped sum or a requester column on the ledger appears |
+//! | `s5_no_figure_a_read_carries_is_a_persons` | #4968, ADR-0147 증보 D6, ADR-0241 D5 | a requester anywhere but the run's own `requestedByMemberId`, a requester-grouped sum or a requester column on the ledger appears |
 //! | `s6_another_workspace_reads_nothing_of_a_task_run` | #4968, RLS | the spend or the listing crosses a workspace |
 //! | `s7_a_stop_reaches_a_failed_run_whose_task_is_still_active` | #5029 (r1 L3a) | the route or `cancel_run_in_tx` stops taking a `failed` run with an active task, or takes a `failed` run without one (or with an ended one), or a `succeeded`/`timed_out` run under a stray active row |
 //! | `s8_a_stop_that_races_the_tasks_end_answers_409_not_500` | #5029 (r1 L-1) | the route turns the stop's no-op statement back into a 500 (no re-read), or answers 200 for a cancellation that never happened |
@@ -932,8 +932,21 @@ async fn s5_no_figure_a_read_carries_is_a_persons() {
             "a key names a person: {key}"
         );
     }
-    // Neither requester's member id is in any page or detail at all — there is nothing to group by.
+    // ADR-0241 D5: a run says who asked for it, in one field of the run, so the words of a person I blocked can be hidden.
+    // Nothing else in a page or a detail names a requester: not a figure, not the agent's row, not a sum.
+    let mut told = 0;
     for body in pages.iter().chain(&details) {
+        let mut body = body.clone();
+        let runs = match body.get_mut("runs") {
+            Some(Value::Array(runs)) => runs.iter_mut().collect(),
+            _ => vec![&mut body],
+        };
+        for run in runs {
+            let asked = run.as_object_mut().unwrap().remove("requestedByMemberId");
+            told += usize::from(
+                asked.is_some_and(|by| [f.requester, f.bystander].map(|p| json!(p)).contains(&by)),
+            );
+        }
         let text = body.to_string().to_lowercase();
         for person in [f.requester, f.bystander] {
             assert!(
@@ -942,6 +955,11 @@ async fn s5_no_figure_a_read_carries_is_a_persons() {
             );
         }
     }
+    assert_eq!(
+        told,
+        pages.len() * runs.len() + details.len(),
+        "every run said who asked"
+    );
     for page in &pages {
         for (run, _) in &runs {
             let spent = row_of(page, *run).unwrap()["spent"].as_object().unwrap();

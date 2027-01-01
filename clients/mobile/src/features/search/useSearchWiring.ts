@@ -49,7 +49,7 @@ import {useHidden, useHiddenVerdict} from '../moderation/hiddenContext';
 const DEBOUNCE_MS = 250;
 
 /** 가린 글(ADR-0241 D5)은 어디의 언제 글인지만 남는다. 쓴 사람과 글은 여기서 비워서, 결과를 그리는 자리가 잊어도 비치지 않는다. */
-export type SearchHit = MessageSearchHit & {hidden?: true};
+export type SearchHit = MessageSearchHit & {hidden?: true; hiddenMark?: 'blocked'};
 
 interface SearchWiring {
   /** 입력창이 그대로 되읽는 값. 동기. */
@@ -158,7 +158,11 @@ export function useSearchWiring({
     () =>
       (result.data?.pages ?? [])
         .flatMap(page => page.hits)
-        .map(hit => (verdictOf(hit.messageId) === null ? hit : {...hit, authorMemberId: '', snippet: '', matchOffset: 0, hidden: true})),
+        .map(hit => {
+          const verdict = verdictOf(hit.messageId, hit);
+          if (verdict === null) return hit;
+          return {...hit, authorMemberId: '', snippet: '', matchOffset: 0, refs: undefined, hidden: true, ...(verdict === 'blocked' && {hiddenMark: verdict})};
+        }),
     [result.data, verdictOf],
   );
 

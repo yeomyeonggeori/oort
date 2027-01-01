@@ -189,6 +189,8 @@ export interface RosterMember {
   channelCount: number;
   channelIds: string[];
   capabilities: string[];
+  /** ADR-0251. An empty list explicitly needs no consent. */
+  aiConsentTargets?: readonly { key: string }[];
   /** AgentExecutionPlace (ADR-0228). Older rosters omit it. */
   executionPlace?: string;
   /** AgentAuthLocation (ADR-0228). Older rosters omit it. */
@@ -436,6 +438,11 @@ export interface Channel {
   isGroup?: boolean;
   memberIds?: string[];
   muted: boolean;
+  /**
+   * ADR-0206 D12 (#4343, additive). 조용히 하기가 끝나는 때(epoch ms). `muted` 이고 기한이 있을 때만 실린다 — 없으면 「계속」이다.
+   * 읽을 때는 `features/channels/quiet.ts` 의 `quietUntilOf` 를 지난다.
+   */
+  mutedUntilMs?: number;
   archivedAtMs?: number;
   /**
    * ADR-0224 D2 (#5837, additive). 정식 멤버가 「채널 둘러보기」에서 찾아 스스로 들어올 수 있는 공개 채널인가.
@@ -656,6 +663,8 @@ export interface QuotedMessage {
    * 하나뿐이어야 한다(규칙 3).
    */
   propsKind?: string;
+  /** 원본의 참조 자리표(ADR-0241 D5). 「○○ 님 요청」 글인지 안다. 옛 서버는 싣지 않는다. */
+  refs?: MessageRefStub[];
 }
 
 /**
@@ -1264,7 +1273,7 @@ function parseError(res: HttpResponse): ApiError {
   );
   const targets = body?.error?.targets;
   if (res.status === 409 && code === "ai_consent_required" && Array.isArray(targets) &&
-      targets.length && targets.every(item => typeof item?.key === "string" && item.key.trim())) {
+      targets.every(item => typeof item?.key === "string" && item.key.trim())) {
     return Object.assign(error, {consentTargets: targets.map(({key}) => ({key}))});
   }
   return error;
@@ -2240,9 +2249,45 @@ export function adoptAuthenticated(response: LoginResponse, base: string): void 
 
 // ---- invite self-signup (POST /v1/join) -------------------------------------
 // Public route, mounted outside AuthMiddleware: the invite code IS the only
-// credential, and it leaves the client only inside this request body. Success
+// credential, and leaves only in the body of join or its preview. Success
 // returns a full session token pair (openapi.yaml JoinResponse), so applying it
 // here is the spec'd join-login path, not an invented auto-login.
+
+export interface JoinCompany {
+  key: string;
+  label: string;
+  noticeVersion: number;
+}
+
+export interface JoinConsents {
+  locale: string;
+  choices: { key: string; noticeVersion: number; allowed: boolean }[];
+}
+
+/** Public, optional and never cached. Treat a partial or unreadable notice as no preview. */
+export async function previewJoin(code: string, base: string): Promise<JoinCompany[]> {
+  try {
+    const res = await rawRequest("/v1/join/preview", {
+      method: "POST", body: JSON.stringify({ code: code.trim() }), cache: "no-store",
+    }, null, base, pinOfIssuer(base), true);
+    if (!res.ok) return [];
+    const { aiConsentTargets } = responseRecord(res.json<unknown>());
+    if (!Array.isArray(aiConsentTargets)) return [];
+    const seen = new Set<string>();
+    return aiConsentTargets.map(item => {
+      const { key, label, noticeVersion } = responseRecord(item);
+      if (typeof key !== "string" || !key.trim() || seen.has(key) ||
+          typeof label !== "string" || !label.trim() || typeof noticeVersion !== "number" ||
+          !Number.isInteger(noticeVersion) || noticeVersion < 1 || noticeVersion > 2147483647) {
+        throw new WireShapeError();
+      }
+      seen.add(key);
+      return { key, label, noticeVersion };
+    });
+  } catch {
+    return [];
+  }
+}
 
 /** Display name from the email local part, same derivation as the mac client. */
 export function displayNameFromEmail(email: string): string {
@@ -2286,10 +2331,11 @@ export async function joinWithInvite(
   code: string,
   email: string,
   password: string,
-  displayName?: string
+  displayName?: string,
+  aiConsents?: JoinConsents
 ): Promise<JoinResponse> {
   const base = apiBase();
-  const joinResponse = await requestJoin(code, email, password, displayName, base);
+  const joinResponse = await requestJoin(code, email, password, displayName, base, aiConsents);
   adoptSignIn(joinResponse, base);
   return joinResponse;
 }
@@ -2306,9 +2352,10 @@ export function redeemInvite(
   email: string,
   password: string,
   displayName: string | undefined,
-  base: string
+  base: string,
+  aiConsents?: JoinConsents
 ): Promise<JoinResponse> {
-  return requestJoin(code, email, password, displayName, base);
+  return requestJoin(code, email, password, displayName, base, aiConsents);
 }
 
 async function requestJoin(
@@ -2316,7 +2363,8 @@ async function requestJoin(
   email: string,
   password: string,
   displayName: string | undefined,
-  base: string
+  base: string,
+  aiConsents?: JoinConsents
 ): Promise<JoinResponse> {
   // Normalised rather than merely trimmed, and the derivations read the same
   // value: the row this creates will hold `lower(btrim(...))`, so deriving the
@@ -2329,6 +2377,7 @@ async function requestJoin(
       method: "POST",
       body: JSON.stringify({
         code: code.trim(),
+        aiConsents,
         email: normalizedEmail,
         displayName:
           displayName !== undefined && displayName.trim() !== ""
@@ -3381,18 +3430,25 @@ export function notificationPrefFromWire(value: unknown): boolean {
  * flag: the preference's owner is the authenticated principal, so no `memberId`
  * is sent and one member cannot silence another. Requires an active channel
  * membership (not ownership); the server answers with the flag it stored.
+ *
+ * `mutedUntilMs` is when a mute ends (ADR-0206 D12, #4343). It travels only with `muted: true`: the server
+ * refuses it on an un-mute, and leaving it out means open-ended.
  */
 export async function setChannelNotificationPref(
   workspaceId: string,
   channelId: string,
-  muted: boolean
+  muted: boolean,
+  mutedUntilMs?: number
 ): Promise<boolean> {
   return notificationPrefFromWire(
     await request<unknown>(
       `/v1/workspaces/${encodeURIComponent(
         workspaceId
       )}/channels/${encodeURIComponent(channelId)}/notification-pref`,
-      { method: "PUT", body: JSON.stringify({ muted }) }
+      {
+        method: "PUT",
+        body: JSON.stringify(muted && mutedUntilMs !== undefined ? { muted, mutedUntilMs } : { muted }),
+      }
     )
   );
 }
@@ -4320,6 +4376,8 @@ export interface MessageSearchHit {
   snippet: string;
   /** `snippet` 안에서 일치가 시작하는 0-기준 위치. */
   matchOffset: number;
+  /** 그 글의 참조 자리표(ADR-0241 D5). 옛 서버는 싣지 않는다. */
+  refs?: MessageRefStub[];
 }
 
 export interface MessageSearchPage {
@@ -4328,6 +4386,12 @@ export interface MessageSearchPage {
   nextCursor?: string;
   /** 조건이 적용된 서버 전체 건수(나27 계약). 구형 서버에서는 생략된다. */
   totalCount?: number;
+}
+
+/** 답에 실린 참조 자리표. 없거나 읽지 못하면 칸을 만들지 않는다. */
+function refsOf(value: unknown): { refs?: MessageRefStub[] } {
+  const refs = messageRefStubsFromWire(record(value)?.refs);
+  return refs.length > 0 ? { refs } : {};
 }
 
 function searchHitFromWire(value: unknown): MessageSearchHit | null {
@@ -4357,6 +4421,7 @@ function searchHitFromWire(value: unknown): MessageSearchHit | null {
     snippet,
     // 위치를 못 읽으면 강조만 포기한다. 결과 한 건을 통째로 버릴 이유는 아니다.
     matchOffset: matchOffset ?? 0,
+    ...refsOf(value),
   };
 }
 
@@ -5886,6 +5951,8 @@ export interface PinnedMessageWire {
   createdAtMs: number;
   pinnedBy: string;
   pinnedAtMs: number;
+  /** ADR-0241 D5: the pinned message's reference stubs. An older server never sends them. */
+  refs?: MessageRefStub[];
 }
 
 /** A pin moving one way (server `PinDeltaDto`). */
@@ -7679,6 +7746,8 @@ export interface AgentRun {
   agentMemberId: string;
   channelId: string;
   triggerMessageId?: string;
+  /** 이 실행을 시킨 사람(ADR-0241 D5). 옛 서버는 싣지 않는다. */
+  requestedByMemberId?: string;
   status: AgentRunStatus;
   /** 서버가 남긴 종료 사유(`stayed_quiet` 등). 옛 서버 응답에는 없다. */
   endReason?: string;
@@ -7836,6 +7905,8 @@ export interface AgentRunSummary {
   id: string;
   channelId: string;
   triggerMessageId?: string;
+  /** 이 실행을 시킨 사람(ADR-0241 D5). 내가 차단한 사람이면 부른 말을 가린다. 옛 서버는 싣지 않는다. */
+  requestedByMemberId?: string;
   triggerSummary?: string;
   status: AgentRunStatus;
   /** 서버가 남긴 종료 사유(`stayed_quiet` 등). 옛 서버 응답에는 없다. */
@@ -7884,6 +7955,12 @@ function optionalString(
   return value;
 }
 
+/** 실행을 시킨 사람. 가리기에만 쓰는 칸이라 모양이 틀려도 실행을 버리지 않는다. */
+function requestedByOf(source: unknown): { requestedByMemberId?: string } {
+  const id = str(source, "requestedByMemberId");
+  return id ? { requestedByMemberId: id.toLowerCase() } : {};
+}
+
 function agentRunSummaryFromWire(value: unknown): AgentRunSummary {
   const source = record(value);
   if (source === null) throw new WireShapeError();
@@ -7913,6 +7990,7 @@ function agentRunSummaryFromWire(value: unknown): AgentRunSummary {
     ...(optionalString(source, "triggerMessageId") === undefined
       ? {}
       : { triggerMessageId: optionalString(source, "triggerMessageId")?.toLowerCase() }),
+    ...requestedByOf(source),
     ...(optionalString(source, "triggerSummary") === undefined
       ? {}
       : { triggerSummary: optionalString(source, "triggerSummary") }),
@@ -8015,6 +8093,8 @@ export interface AgentRunProgress {
   channelId: string;
   agentMemberId: string;
   triggerMessageId?: string;
+  /** 이 실행을 시킨 사람(ADR-0241 D5). 옛 서버는 싣지 않는다. */
+  requestedByMemberId?: string;
   triggerSummary?: string;
   status: AgentRunStatus;
   phase: AgentRunPhase;
@@ -8285,6 +8365,7 @@ export function agentRunProgressFromWire(value: unknown): AgentRunProgress {
     ...(triggerMessageId === undefined
       ? {}
       : { triggerMessageId: triggerMessageId.toLowerCase() }),
+    ...requestedByOf(source),
     ...(triggerSummary === undefined ? {} : { triggerSummary }),
     ...(claimedAtMs === undefined ? {} : { claimedAtMs }),
     ...(latestStage === undefined ? {} : { latestStage }),
@@ -9917,12 +9998,14 @@ function decodeArchivedListChannelRow(value: unknown): Channel {
   const name = optionalTyped<string>(source, "name", "string"), topic = optionalTyped<string>(source, "topic", "string");
   const isGroup = optionalTyped<boolean>(source, "isGroup", "boolean");
   const dmKey = optionalTyped<string>(source, "dmKey", "string"), archivedAtMs = optionalSafeIntField(source, "archivedAtMs");
+  const mutedUntilMs = optionalSafeIntField(source, "mutedUntilMs");
   const browseListed = optionalTyped<boolean>(source, "browseListed", "boolean"), isDefault = optionalTyped<boolean>(source, "isDefault", "boolean");
   const memberIds = source.memberIds == null ? undefined : stringArrayField(source, "memberIds");
   if (memberIds === null) throw new WireShapeError();
   return {
     id: requiredIdField(source, "id"), workspaceId: requiredIdField(source, "workspaceId"),
     kind, muted, activeHuddle: channelActiveHuddleFromWire(source.active_huddle),
+    ...(mutedUntilMs === undefined ? {} : { mutedUntilMs }),
     ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }),
     ...(isGroup === undefined ? {} : { isGroup }),
     ...(dmKey === undefined ? {} : { dmKey }), ...(memberIds === undefined ? {} : { memberIds }),
@@ -10067,6 +10150,7 @@ export function channelArchiveResultFromWire(value: unknown, expected: ChannelAr
   if ((kind !== "public" && kind !== "private") || muted === undefined || raw.isGroup === true || (raw.dmKey !== undefined && raw.dmKey !== null)) throw new WireShapeError();
   const expectedWs = expected.workspaceId?.trim().toLowerCase() || undefined, expectedCh = expected.channelId?.trim().toLowerCase() || undefined;
   if ((expectedWs !== undefined && workspaceId !== expectedWs) || (expectedCh !== undefined && id !== expectedCh)) throw new WireShapeError();
+  const mutedUntilMs = optionalSafeIntField(raw, "mutedUntilMs");
   const archivedAtMs = optionalSafeIntField(raw, "archivedAtMs"), isDefault = optionalWireField<boolean>(raw, "isDefault", "boolean");
   if ((expected.action === "archive" && (archivedAtMs === undefined || isDefault === true)) || (expected.action === "unarchive" && archivedAtMs !== undefined)) throw new WireShapeError();
   const name = optionalWireField<string>(raw, "name", "string"), topic = optionalWireField<string>(raw, "topic", "string"), browseListed = optionalWireField<boolean>(raw, "browseListed", "boolean");
@@ -10074,7 +10158,7 @@ export function channelArchiveResultFromWire(value: unknown, expected: ChannelAr
   if (parsedIds === null) throw new WireShapeError();
   const memberIds = parsedIds?.map((entry) => entry.toLowerCase());
   return {
-    id, workspaceId, kind, muted, activeHuddle: channelActiveHuddleFromWire(raw.active_huddle),
+    id, workspaceId, kind, muted, ...(mutedUntilMs === undefined ? {} : { mutedUntilMs }), activeHuddle: channelActiveHuddleFromWire(raw.active_huddle),
     ...(name === undefined ? {} : { name }), ...(topic === undefined ? {} : { topic }), ...(memberIds === undefined ? {} : { memberIds }),
     ...(archivedAtMs === undefined ? {} : { archivedAtMs }), ...(browseListed === undefined ? {} : { browseListed }), ...(isDefault === undefined ? {} : { isDefault }),
   };

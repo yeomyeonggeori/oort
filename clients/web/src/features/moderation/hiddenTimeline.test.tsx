@@ -10,8 +10,10 @@ import { Timeline } from "@/features/timeline/Timeline";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import type { HiddenReports } from "./hiddenContext";
-import { ASKER, BOT, CH, directory, hiding, installDom, leaks, loud, LOUD, MARK, ME, messageId, PEER, quietClient, say, within } from "./hiddenTestKit";
+import { ASKER, blocking, BOT, CH, directory, hiding, installDom, leaks, loud, LOUD, MARK, ME, messageId, PEER, quietClient, say, within } from "./hiddenTestKit";
 import { HiddenRow } from "./hiddenParts";
+import { OpenRoom } from "./OpenRoom";
+import { recordTyping, resetTyping } from "@/features/chat/typingStore";
 import { AttachmentList, UnfurlCards } from "@/features/timeline/lazyRowCards";
 
 // 대화에서 가린 글 (ADR-0241 D5). 진짜 `Timeline` · `MessageRow` · `HiddenRow`이고, 가상 목록과 서버만 가짜다.
@@ -40,7 +42,7 @@ function open(messages: Message[], value: HiddenReports, props: Props = {}) {
   const view = render(tree(messages, value, props));
   return { again: (rows: Message[], next: HiddenReports, over: Props = props) => view.rerender(tree(rows, next, over)) };
 }
-const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+const settle = (ms = 0) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid="timeline-message"]')];
 const hidden = () => screen.queryAllByTestId("hidden-message");
 const ids = (...seqs: number[]) => seqs.map(messageId);
@@ -344,5 +346,89 @@ describe("지운 글과 시스템 줄", () => {
     fireEvent.click(screen.getByRole("button", { name: "다시 가리기" }));
     await settle();
     expect(leaks()).toEqual([]);
+  });
+});
+
+describe("차단한 사람", () => {
+  const origin = (requester: string, target = 2) => {
+    const stub = { id: messageId(800), role: "origin" as const, kind: "message" as const, ordinal: 0 };
+    return { refs: [stub], resolvedRefs: [{ id: stub.id, role: "origin", kind: "message", state: "ready", onBehalfOfMemberId: requester, channelId: CH, messageId: messageId(target), seq: target }] } as never;
+  };
+
+  it("쓴 글 · 부탁한 글 · 인용 · 스레드의 얼굴에서 함께 가려지고, 누르면 보인다", async () => {
+    const root = say(10, PEER, "제가 이야기해 볼게요.", { thread: { reply_count: 2, last_reply_seq: 12, last_reply_at: say(12, PEER, "").createdAtMs, participant_ids: [LOUD, PEER], participant_count: 2 } });
+    const quoting = say(9, ME, "네", { replyToId: messageId(2), replyTo: { id: messageId(2), seq: 2, authorMemberId: LOUD, type: "text", body: MARK.body, state: "sent" } });
+    const talk = [loud(2), loud(3), say(5, BOT, MARK.body, origin(ASKER)), quoting, root];
+    const view = open(talk, hiding([]));
+    await settle();
+    expect(leaks()).toEqual(expect.arrayContaining([...SHOWN, MARK.asker]));
+    view.again(talk, blocking([LOUD, ASKER]));
+    await settle();
+    expect(leaks()).toEqual([]);
+    expect(rows()[0]!.dataset.hiddenMark).toBe("blocked");
+    expect(rows()[0]!.querySelector(".hidden-face[data-mark=blocked] svg.lucide-ban")).not.toBeNull();
+    expect(screen.queryAllByTestId("thread-face").map((face) => face.textContent)).toEqual(["도"]);
+    expect(screen.getByTestId("thread-count").textContent).toBe("답글 2개");
+    fireEvent.click(screen.getByRole("button", { name: "차단한 사람의 글 3개 보기" }));
+    await settle();
+    expect(leaks()).toContain(MARK.body);
+    expect(document.querySelector('[role="img"][aria-label="차단한 사람의 글"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "다시 가리기" }));
+    await settle();
+    expect(leaks()).toEqual([]);
+  });
+
+  it("신고한 글과 나란히 있어도 같은 표시끼리만 겹친다", async () => {
+    const reported = say(3, PEER, "신고한 말");
+    open([loud(1), loud(2), reported, say(4, PEER, "네")], blocking([LOUD], { book: { reported: new Set([messageId(3)]), blocked: new Set([LOUD]) } }));
+    await settle();
+    expect(rows().map((row) => [row.dataset.seq, row.dataset.hiddenMark ?? null])).toEqual([["2", "blocked"], ["3", "reported"], ["4", null]]);
+  });
+
+  it("승인 카드는 그대로 서고, 부탁한 사람의 이름만 빠진다", async () => {
+    const card = say(11, BOT, "채널을 만들까요?", {
+      type: "approval_request",
+      props: {
+        approval_id: messageId(701), action_type: "workspace_action", status: "pending", title: "채널 만들기", is_reversible: true,
+        action: { id: "channel.create", rows: [{ label: "채널 이름", value: "ideas" }], rationale: "아이디어 채널이 필요하대요", required_role: "member" },
+        proposed_via: { kind: "team_ai", requester_id: LOUD, requester_name: MARK.name },
+      },
+    });
+    const view = open([card], hiding([]));
+    await settle();
+    const buttons = () => [...document.querySelectorAll("[data-decision]")].map((button) => button.textContent);
+    await waitFor(() => expect(buttons().length).toBeGreaterThan(0));
+    const before = buttons();
+    view.again([card], blocking([LOUD]));
+    await settle();
+    expect(leaks()).toEqual([]);
+    expect([hidden().length, buttons()]).toEqual([0, before]);
+  });
+
+  it("막힌 1:1을 직접 열면 옛 글이 보인다. 그 안에서 신고한 글은 가려진 채다", async () => {
+    const value = blocking([LOUD], { book: { reported: new Set([messageId(3)]), blocked: new Set([LOUD]) } });
+    const talk = [loud(2), say(3, LOUD, "신고한 말")];
+    render(within(<OpenRoom open><Timeline messages={talk} directory={directory} channelKind="dm" status="ready" reachedStart actions={actions} /></OpenRoom>, { locale: ko, value }));
+    await settle();
+    expect(leaks()).toContain(MARK.body);
+    expect(document.body.textContent).not.toContain("신고한 말");
+    expect(hidden().map((one) => one.getAttribute("aria-label"))).toEqual(["신고한 글 보기"]);
+  });
+
+  it("「입력 중」은 서지 않는다. 다른 사람의 것은 선다", async () => {
+    resetTyping();
+    const typing = (id: string) => recordTyping({ type: "ephemeral.typing", v: 1, ts: Date.now(), payload: { channel_id: CH, member_id: id, expires_at: Date.now() + 5_000 } } as never);
+    const shown = () => screen.queryAllByTestId("typing-row").length;
+    const view = open([say(1, PEER, "네")], hiding([]), { typingChannelId: CH });
+    act(() => typing(LOUD));
+    await settle();
+    expect(shown()).toBeGreaterThan(0);
+    view.again([say(1, PEER, "네")], blocking([LOUD]), { typingChannelId: CH });
+    await settle(500);
+    expect(shown()).toBe(0);
+    act(() => typing(PEER));
+    await settle();
+    expect(shown()).toBeGreaterThan(0);
+    resetTyping();
   });
 });

@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
+  Ban,
   Bell,
   Brain,
   Building2,
@@ -48,6 +49,7 @@ const ICONS: Record<SettingsSectionId, LucideIcon> = {
   security: ShieldCheck,
   aiConsent: FileLock2,
   myReports: Flag,
+  blockedPeople: Ban,
   workspace: Building2,
   members: UsersRound,
   memory: Brain,

@@ -2,7 +2,8 @@ import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { startsAuthorGroup, type GroupingRow } from "@momo/core/features/timeline/model";
 import type { TypingSignal } from "@momo/core/features/chat/typing";
-import type { Message } from "@momo/core/lib/api";
+import { uuidEq, type Message } from "@momo/core/lib/api";
+import { useHidden } from "@/features/moderation/hiddenContext";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useLiveTyping } from "@/features/chat/typingStore";
 
@@ -27,7 +28,12 @@ export function useTypingTail(
   channel: string | null, viewer: string | undefined, directory: Directory,
   messages: readonly Message[], previous: GroupingRow | undefined, room = channel
 ) {
-  const isEligible = useCallback((id: string) => memberFor(directory, id)?.kind === "human", [directory]);
+  // 차단한 사람의 「입력 중」은 어느 방에서도 그리지 않는다(ADR-0241 D6). 막힌 1:1을 열어 두었을 때도 같아서 방의 값이 아니라 목록을 본다.
+  const { blocks } = useHidden();
+  const isEligible = useCallback(
+    (id: string) => memberFor(directory, id)?.kind === "human" && !blocks.some((block) => uuidEq(block.memberId, id)),
+    [directory, blocks]
+  );
   const signals = useLiveTyping({
     channelId: viewer ? channel : null,
     myMemberId: viewer ?? "",

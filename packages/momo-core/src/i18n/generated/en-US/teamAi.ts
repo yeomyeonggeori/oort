@@ -101,6 +101,12 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "teamAi.consent.companies": [
+    {
+      "type": 0,
+      "value": "AI companies"
+    }
+  ],
   "teamAi.consent.contact": [
     {
       "type": 0,
@@ -193,6 +199,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Let the team’s AI read my messages too"
+    }
+  ],
+  "teamAi.consent.joinNotice": [
+    {
+      "type": 0,
+      "value": "We send the messages needed for the reply to "
+    },
+    {
+      "type": 1,
+      "value": "companies"
     }
   ],
   "teamAi.consent.legacy": [

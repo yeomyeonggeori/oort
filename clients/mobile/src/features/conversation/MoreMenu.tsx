@@ -1,5 +1,6 @@
 import type {ChannelActionItem, ChannelActionKey} from '@momo/core/features/channels/actionModel';
 import {channelLeaveConfirmBodyKey, type ChannelLeaveConfirmBodyKey} from '@momo/core/features/channels/model';
+import {quietChoiceRows, quietUntilLabel, type QuietChoice} from '@momo/core/features/channels/quiet';
 import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import React, {useRef, useState, type MutableRefObject} from 'react';
@@ -10,6 +11,8 @@ import {CONFIRM_ARM_MS, ConfirmStep} from '../../design/sheetParts';
 import {useStyles} from '../../design/theme';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useLocaleService} from '../../i18n/useLocaleService';
+import {BlockAsk} from '../moderation/BlockParts';
 import {MemberReport} from '../moderation/MemberReport';
 import {MOD} from '../moderation/moderationDesign';
 import {DmLeaveConfirm} from '../sidebar/DmLeaveConfirm';
@@ -45,7 +48,11 @@ export interface MoreMenuRow {
   busy?: boolean;
   /** 눌리지 않고 까닭만 말하는 줄(「소유자는 내보낼 수 없어요」). */
   disabled?: boolean;
+  /** 누르면 같은 자리에서 이 줄들로 바뀐다(「알림 끄기」 → 한 시간 · 내일 아침까지 · 계속). 고르면 첫 장으로 돌아와 답을 기다린다. */
+  choices?: readonly MoreMenuRow[];
   press: (menu: MoreMenuControl) => void;
+  /** 제 왕복과 실패를 스스로 말하는 줄(「차단 풀기」). 있으면 이것이 선다. */
+  node?: React.ReactNode;
 }
 
 export interface MoreMenuControl extends PressMenuControl {
@@ -53,9 +60,10 @@ export interface MoreMenuControl extends PressMenuControl {
   continueIn: (action: () => void) => void;
 }
 
-/** 확인 단계. 있으면 줄 대신 선다. `report`는 사람 신고의 한 장이다(ADR-0241 D11): 확인이 아니라 고르고 보내는 자리이고, 결과도 거기서 말한다. */
+/** 확인 단계. 있으면 줄 대신 선다. `report` · `block`은 사람 신고와 차단의 한 장이다(ADR-0241 D11): 보내는 동안과 실패도 거기서 말한다. */
 export type MoreMenuConfirm =
-  | {kind: 'report'; member: RosterMember}
+  | {kind: 'report'; member: RosterMember; onBlocked: () => void}
+  | {kind: 'block'; member: RosterMember; onCancel: () => void; onDone: () => void}
   | ({kind: 'channel'; channelKind: Channel['kind'] | undefined; onConfirm: () => void; onCancel: () => void} & ChannelLeaveStep)
   | {kind: 'dm'; step: DmLeaveStepView; onConfirm: () => void; onCancel: () => void}
   | {kind: 'request'; pending: boolean; error: string | null; onConfirm: () => void; onCancel: () => void};
@@ -103,10 +111,14 @@ export function MoreMenu(props: MoreMenuProps): React.JSX.Element | null {
   return <Menu key={mine} {...last.current} closing={!open} onGone={() => setGone(known => Math.max(known, mine))} />;
 }
 
+/** 오른쪽에 때(「오전 9:00」 · 「내일 오전 9:00까지」)가 서는 줄이다. 개수(고정한 메시지)는 좁은 폭으로 충분하다. */
+const hasTime = (row: MoreMenuRow): boolean => row.value !== undefined && !/^\d+\+?$/.test(row.value);
+
 /** 큰 글자에서 메뉴 폭이 자라는 끝(글을 꾹 누를 때와 같다). */
 const WIDEST = 1.3;
 const CONFIRM_ESTIMATE = 140;
 const REPORT_ESTIMATE = 214;
+const BLOCK_ESTIMATE = 290;
 
 function Menu({
   origin, end = false, raised = false, near, far = NO_ROWS, confirm = null, error, accessibilityLabel, dismissLabel, dragRef, prefix, testID, confirmPrefix = prefix, onClose,
@@ -115,21 +127,24 @@ function Menu({
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const {fontScale, width} = useWindowDimensions();
-  const [page, setPage] = useState<'near' | 'far'>('near');
+  /** `near` · `far` 말고는 펼친 줄의 testID 다. */
+  const [page, setPage] = useState('near');
   const [sending, setSending] = useState(false);
 
   // 더 볼 것이 하나뿐이고 위험한 줄이 아니면 한 번 더 누르게 하지 않는다.
   const only = far.length === 1 && far[0]?.danger !== true;
   const split = far.length > 0 && !only;
-  const rows: readonly MoreMenuRow[] =
-    split && page === 'far' ? far : only ? [...near, ...far] : near;
-  const reporting = confirm?.kind === 'report';
-  const view = reporting ? 'report' : confirm !== null ? 'confirm' : split ? page : 'near';
+  const first = only ? [...near, ...far] : near;
+  const choices = [...first, ...far].find(row => row.testID === page)?.choices;
+  const rows: readonly MoreMenuRow[] = choices ?? (split && page === 'far' ? far : first);
+  const inside = choices !== undefined || (split && page === 'far');
+  const card = confirm?.kind === 'report' || confirm?.kind === 'block' ? confirm.kind : null;
+  const view = card !== null ? card : confirm !== null ? 'confirm' : inside ? page : 'near';
 
   const scale = Math.max(1, fontScale);
   const rowHeight = Math.max(PRESS_MENU.rowHeight, line.heading * scale + 2 * space.sm);
   const estimate =
-    reporting ? REPORT_ESTIMATE * scale : view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
+    card !== null ? (card === 'report' ? REPORT_ESTIMATE : BLOCK_ESTIMATE) * scale : view === 'confirm' ? CONFIRM_ESTIMATE * scale : (rows.length + (split || inside ? 1 : 0)) * rowHeight + 2 * PRESS_MENU.end;
   const locked = sending || (confirm?.kind === 'dm' ? confirm.step.pending : confirm?.kind === 'request' && confirm.pending);
 
   const press = (row: MoreMenuRow) => (menu: PressMenuControl) =>
@@ -153,8 +168,8 @@ function Menu({
       strip={NO_STRIP}
       dragRef={dragRef}
       view={view}
-      form={reporting}
-      width={reporting ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
+      form={card !== null}
+      width={card !== null ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : Math.min((rows.some(hasTime) ? PRESS_MENU.timedWidth : PRESS_MENU.width) * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge)}
       estimate={estimate}
       locked={locked}
       closing={closing}
@@ -168,7 +183,9 @@ function Menu({
       testID={testID}>
       {confirm !== null ? (
         confirm.kind === 'report' ? (
-          <MemberReport member={confirm.member} onSending={setSending} />
+          <MemberReport member={confirm.member} onSending={setSending} onBlocked={confirm.onBlocked} />
+        ) : confirm.kind === 'block' ? (
+          <BlockAsk member={confirm.member} onSending={setSending} onCancel={confirm.onCancel} onDone={confirm.onDone} />
         ) : confirm.kind === 'dm' ? (
           <DmLeaveConfirm
             inMenu
@@ -223,10 +240,10 @@ function Menu({
               {error}
             </Sentence>
           ) : null}
-          {split && page === 'far' ? (
+          {inside ? (
             <PressMenuItem icon="back" title={formatMessage('chat.pressMenu.back')} quiet onPress={() => setPage('near')} testID={`${prefix}-back`} />
           ) : null}
-          {rows.map(row => (
+          {rows.map(row => row.node !== undefined ? <React.Fragment key={row.testID}>{row.node}</React.Fragment> : (
             <PressMenuItem
               key={row.testID}
               icon={row.icon}
@@ -235,11 +252,20 @@ function Menu({
               danger={row.danger}
               busy={row.busy}
               disabled={row.disabled}
-              onPress={press(row)}
+              onPress={
+                row.choices !== undefined
+                  ? () => setPage(row.testID)
+                  : choices !== undefined
+                    ? menu => {
+                        setPage('near');
+                        press(row)(menu);
+                      }
+                    : press(row)
+              }
               testID={row.testID}
             />
           ))}
-          {split && page === 'near' ? (
+          {split && !inside ? (
             <PressMenuItem icon="more" title={formatMessage('chat.pressMenu.more')} onPress={() => setPage('far')} testID={`${prefix}-more`} />
           ) : null}
           <View style={styles.end} />
@@ -276,39 +302,51 @@ const ACTION_ICON: Partial<Record<ChannelActionItem['icon'], ConvIconName>> = {
   leave: 'leave',
 };
 
+const QUIET_ICON: Readonly<Record<QuietChoice, ConvIconName>> = {hour: 'hour', morning: 'morning', always: 'bellOff'};
+
 /**
- * 코어 표의 답(`ChannelActionItem`)을 메뉴의 줄로. 낱말 · 위험색 · 진행 낱말 · 「복사됨」은 코어 것이고, **알림만** 상태(「알림 켜짐」)가 아니라 하는 일(「알림
- * 끄기」)로 말한다 — 메뉴의 다른 줄이 모두 하는 일이고 상태는 종 모양이 말한다(확정 시안). 이름 바꾸기는 글 칸이 있는 시트라 메뉴를 내린 뒤 잇는다.
- * 읽음 · 안 읽음으로는 폰의 어느 메뉴에서나 이 말이다(확정 시안 phone-home-3, #8126). 새 홈(`latest`)은 줄이 이미 상태를 보여 주므로 종도 할 일을 말한다
- * (고정의 핀과 같다).
+ * 코어 표의 답(`ChannelActionItem`)을 메뉴의 줄로. 낱말 · 종 · 위험색 · 진행 낱말 · 「복사됨」은 코어 것이다. 이름 바꾸기는 글 칸이 있는 시트라 메뉴를 내린 뒤 잇는다.
+ * 읽음 · 안 읽음으로는 폰의 어느 메뉴에서나 이 말이다(확정 시안 phone-home-3, #8126).
+ *
+ * 「알림 끄기」는 누르면 얼마나인지를 그 자리에서 고른다(#4344, 확정 시안 2장 A). 조용한 동안은 「알림 켜기」이고 오른쪽에 끝나는 때가 선다.
  */
 export function useActionRows(
   isPending: (key: ChannelActionKey) => boolean,
-  onRun: (key: ChannelActionKey) => void,
+  onRun: (key: ChannelActionKey, quiet?: QuietChoice) => void,
   prefix: string,
-  latest = false,
 ): (items: readonly ChannelActionItem[], keys: readonly ChannelActionKey[]) => MoreMenuRow[] {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const {formatMessage} = locale;
   return (items, keys) =>
     keys.flatMap(key => {
       const item = items.find(found => found.key === key);
       if (item === undefined) return [];
       const busy = isPending(key);
-      const muted = item.icon === 'bell-off';
+      const now = Date.now();
       const title =
-        key === 'mute'
-          ? formatMessage(muted ? 'mobile.moreMenu.unmute' : 'mobile.moreMenu.mute')
-          : key === 'mark-read'
-            ? formatMessage('mobile.home.toRead')
-            : key === 'mark-unread'
-              ? formatMessage('mobile.home.toUnread')
-              : busy && item.busyLabel
-                ? item.busyLabel
-                : item.label;
+        key === 'mark-read'
+          ? formatMessage('mobile.home.toRead')
+          : key === 'mark-unread'
+            ? formatMessage('mobile.home.toUnread')
+            : busy && item.busyLabel
+              ? item.busyLabel
+              : item.label;
       return [{
         testID: `${prefix}-${item.testKey}`,
-        icon: latest && key === 'mute' ? (muted ? 'bell' : 'bellOff') : ACTION_ICON[item.icon] ?? 'more',
+        icon: ACTION_ICON[item.icon] ?? 'more',
         title,
+        value: item.mutedUntilMs === undefined ? undefined : quietUntilLabel(locale, item.mutedUntilMs, now),
+        choices:
+          item.muted === false
+            ? quietChoiceRows(locale, now).map(({choice, label, time}) => ({
+                testID: `${prefix}-quiet-${choice}`,
+                icon: QUIET_ICON[choice],
+                title: label,
+                value: time,
+                busy,
+                press: () => onRun(key, choice),
+              }))
+            : undefined,
         danger: item.tone === 'danger',
         busy,
         press: (menu: MoreMenuControl) => (key === 'rename' ? menu.continueIn(() => onRun(key)) : onRun(key)),

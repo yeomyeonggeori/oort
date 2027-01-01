@@ -3,10 +3,14 @@
 //
 // 떠 있는 허들 줄은 여기 없다: 통화 중에 마이크와 나가기가 그 줄에만 있어서, 받지 못하면 소리를 끌 길이 없다. 셸과 함께 받는다.
 
+// 서비스 워커가 이 파일의 직접 의존에서 동적 가져오기를 전부 모은다. 화면 목록은 별도 파일에서 합친다.
 import { AgentWorkPanel } from "@/features/agents/LazyAgentWorkPanel";
 import { ImageLightbox } from "@/features/attachments/LazyImageLightbox";
 import { imageSanitizer } from "@/features/attachments/lazyImageSanitize";
-import { AgentCard, ArtifactCard, AttachmentList, UnfurlCards } from "@/features/timeline/lazyRowCards";
+import {
+  AgentCard, ArtifactCard, AttachmentList, MemoryReceiptChip, MissedSummary,
+  RunProposalCards, StartCards, UnfurlCard, UnfurlCards,
+} from "@/features/timeline/lazyRowCards";
 import { ChannelBrowseDialog, ChannelMemberDialog, CreateChannelDialog, NewDmDialog } from "@/features/channels/LazyChannelDialogs";
 import { AiConnectCard, CommandSuggestion } from "@/features/chat/lazyCards";
 import { DecisionStage } from "@/features/decisionStage/LazyDecisionStage";
@@ -21,7 +25,11 @@ import { ThreadPanel } from "@/features/timeline/LazyThreadPanel";
 import { AddWorkspaceDialog } from "@/features/workspace/LazyAddWorkspaceDialog";
 
 /** 대화를 읽고 쓰다가 바로 닿는 것. */
-export const TALK_PARTS = [ThreadPanel, CommandSuggestion, EmojiPickerDialog, ImageLightbox, AttachmentList, UnfurlCards, AgentCard, ArtifactCard, imageSanitizer];
+export const TALK_PARTS = [
+  AttachmentList, UnfurlCards, AgentCard, ArtifactCard, StartCards,
+  ThreadPanel, CommandSuggestion, EmojiPickerDialog, ImageLightbox, imageSanitizer,
+  UnfurlCard, MemoryReceiptChip, RunProposalCards, MissedSummary,
+];
 
 /** 가끔 여는 판과 창. */
 export const RARE_PARTS = [

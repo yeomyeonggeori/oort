@@ -152,6 +152,7 @@ import {
   useDmVisibility,
 } from "./useDmVisibility";
 import { DmClosedMenu } from "./DmClosedList";
+import { ChannelActivityCard } from "./LazyChannelActivity";
 import { DmLeaveHost, DmLeaveReceiptRow } from "./DmLeaveHost";
 import { requestDmLeave, useDmLeaveStore } from "./dmLeaveStore";
 import { findSidebarChannelRow } from "./sidebarRowFocus";
@@ -286,7 +287,7 @@ export function Sidebar({
     isWorkPath(workLocation.pathname) ? workViewOf(workLocation.search) : null;
   // 목적지 선택(#3334): 펼침의 목록 열과 접힘의 레일 아이콘이 같은 판정을 읽는다.
   const { pathname } = workLocation;
-  const destActive = destinationActive(pathname, currentWorkView);
+  const destActive = destinationActive(pathname, currentWorkView, workLocation.search);
   const railActive: RailDestination | null = destActive.inbox
     ? "inbox"
     : destActive.work
@@ -939,6 +940,7 @@ export function Sidebar({
             selected: openId !== null && uuidEq(channel.id, openId),
           }).dim
         }
+        quiet={channel.muted}
         iconKind={channel.kind === "dm" ? "avatar" : "glyph"}
         // 호버 X 는 포인터 표면의 문이다: 터치에는 호버가 없고, 그 표면의 길은 (아직) 없다 -
         // 폰 길게 누르기 메뉴는 BT-1 이 서랍 스크롤과의 충돌로 닫아 둔 자리다.
@@ -1022,6 +1024,20 @@ export function Sidebar({
       />
     );
   }
+
+  /** 채널 카드(#4276)가 읽는 것. 줄이 이미 그리고 있는 사실만 건넨다. */
+  const activityInputFor = (channelId: string) => {
+    const channel = ordered.find((known) => uuidEq(known.id, channelId));
+    if (channel === undefined || channel.kind === "dm") return null;
+    return {
+      channel,
+      turns: railLive
+        ? applyApprovalWaits(agentTurnsInChannel(turnSignals, channel.id, nowMs), channel.id, approvalWaits, nowMs)
+        : NO_TURNS,
+      counts: unreadCountFor(channel),
+      readState: unreadFor(readStates.byChannel, channel.id),
+    };
+  };
 
   const tileMenu: WorkspaceTileMenuActions = {
     copyAddress: copyTileServerAddress,
@@ -1810,6 +1826,14 @@ export function Sidebar({
             }
           }}
         />
+        {!touchSurface && !treeHidden && (
+          <ChannelActivityCard
+            paneRef={listPaneRef}
+            directory={directoryQuery.directory}
+            selfMemberId={session.member.id}
+            inputFor={activityInputFor}
+          />
+        )}
         <DmLeaveHost
           workspaceId={workspaceId}
           selfMemberId={session.member.id}

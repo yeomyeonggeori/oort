@@ -23,12 +23,12 @@ const koreanCatalog = await loadMessageCatalog("ko-KR");
 const idsIn = (group: (typeof SETTINGS_SECTIONS)[number]["group"]) =>
   SETTINGS_SECTIONS.filter((item) => item.group === group).map((item) => item.id);
 
-describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937 · ADR-0241: 17행, 세 그룹)", () => {
-  it("개인 / 워크스페이스 / 앱·연결 세 그룹에 17행이다", () => {
+describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937 · ADR-0241: 18행, 세 그룹)", () => {
+  it("개인 / 워크스페이스 / 앱·연결 세 그룹에 18행이다", () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe("profile");
     expect(SETTINGS_GROUPS).toEqual(["personal", "workspace", "app"]);
-    expect(SETTINGS_SECTIONS).toHaveLength(17);
-    expect(idsIn("personal")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices", "security", "aiConsent", "myReports"]);
+    expect(SETTINGS_SECTIONS).toHaveLength(18);
+    expect(idsIn("personal")).toEqual(["profile", "appearance", "notifications", "shortcuts", "devices", "security", "aiConsent", "myReports", "blockedPeople"]);
     expect(idsIn("workspace")).toEqual(["workspace", "members", "memory", "usage", "code"]);
     expect(idsIn("app")).toEqual(["updates", "releaseNotes", "devTools", "aiHub"]);
     // 업데이트 소식은 사전 키로 읽는다(`labelKey`): 한국어·영어 문구 서비스가 자기 말로 답한다(#4937).
@@ -48,6 +48,7 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937 · ADR-0241: 17행, �
       "보안",
       "AI와 내 글",
       "내가 한 신고",
+      "차단한 사람",
       "워크스페이스",
       "멤버와 초대",
       "기억 열기",
@@ -97,11 +98,20 @@ describe("settingsNav (#3578 S1 · #4141 · #4663 · #4937 · ADR-0241: 17행, �
     expect(isReachableSettingsSection("myReports")).toBe(false);
   });
 
-  it("눈에서 뺀 범위는 프로필 · AI와 내 글 · 내가 한 신고 · 업데이트 소식뿐이고, 그 값(범위)은 그대로 있다(#4109 · #4937)", () => {
+  it("「차단한 사람」은 차단이 있는 서버에서만 서고, 신고가 있는지와는 상관없다 (ADR-0241 D6)", () => {
+    const ids = (canReport: boolean, canBlock?: boolean) => reachableSettingsSections(undefined, canReport, false, canBlock).map((item) => item.id);
+    expect(ids(true)).not.toContain("blockedPeople");
+    expect(ids(true, false)).not.toContain("blockedPeople");
+    expect(ids(false, true)).toContain("blockedPeople");
+    expect(ids(false, true)).not.toContain("myReports");
+  });
+
+  it("눈에서 뺀 범위는 프로필 · AI와 내 글 · 내가 한 신고 · 차단한 사람 · 업데이트 소식뿐이고, 그 값(범위)은 그대로 있다(#4109 · #4937)", () => {
     expect(SETTINGS_SECTIONS.filter((item) => item.scopeVisible === false).map((item) => item.id)).toEqual([
       "profile",
       "aiConsent",
       "myReports",
+      "blockedPeople",
       "releaseNotes",
     ]);
     expect(SETTINGS_SECTIONS.find((item) => item.id === "releaseNotes")?.scope).toBe("device");

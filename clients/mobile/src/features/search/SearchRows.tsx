@@ -43,6 +43,7 @@ import {
 } from '../../design/tokens';
 import {useStyles} from '../../design/theme';
 import {Avatar} from '../conversation/Avatar';
+import {hiddenLead} from '../inbox/inboxRowModel';
 import {highlightParts, SEARCH_KINDS, type MatchRanges, type RoomMatch, type SearchKind} from './localSearch';
 import type {SearchHit} from './useSearchWiring';
 
@@ -493,7 +494,7 @@ export function ResultRow({
     const title = formatMessage('moderation.hidden.text');
     return (
       <FeedListRow
-        lead={{kind: 'tile', icon: 'hidden', tone: 'neutral'}}
+        lead={hiddenLead(hit.hiddenMark)}
         title={title}
         source={channelTitle}
         time={stamp}

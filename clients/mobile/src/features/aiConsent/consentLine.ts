@@ -1,4 +1,4 @@
-import { ApiError, uuidEq, type Message, type RosterMember } from '@momo/core/lib/api';
+import { ApiError, uuidEq, type Message } from '@momo/core/lib/api';
 import { recheckTargets, returnToComposer, type Submission } from '@momo/core/features/aiConsent/send';
 import type { Destination } from '@momo/core/features/aiConsent/model';
 import type { Expression } from '@momo/core/features/expressions/types';
@@ -24,26 +24,6 @@ interface Waiting {
   attempted: Set<string>;
   resolve(message: Message): void;
   reject(error: unknown): void;
-}
-
-// E1의 agents는 표시용이다. 실제 목적지는 명부의 대상 키 또는 서버의 409만 쓴다.
-export function targetsFor(agents: RosterMember[], legacy: boolean): Destination[] | undefined {
-  const targets: Destination[] = [];
-  for (const agent of agents) {
-    if (legacy) {
-      targets.push({ key: agent.id });
-      continue;
-    }
-    const values = 'aiConsentTargets' in agent ? agent.aiConsentTargets : null;
-    if (
-      !Array.isArray(values) ||
-      !values.length ||
-      !values.every(value => typeof value?.key === 'string' && value.key.trim())
-    )
-      return;
-    for (const { key } of values) targets.push({ key, name: agent.displayName });
-  }
-  return targets;
 }
 
 // 화면을 옮겨도 세션의 줄이 응답을 받는다. 같은 방에 새 글이 있으면 비워질 때까지 기다린다.
@@ -130,7 +110,7 @@ export const consentLine = {
       return;
     }
     return recheckTargets(entry.retry).then(targets => {
-      if (targets) throw Object.assign(new ApiError(409, '', 'ai_consent_required'), { consentTargets: targets });
+      if (targets) throw Object.assign(new ApiError(409, '', 'ai_consent_required'), { consentTargets: targets.length ? targets : undefined });
     });
   },
   confirmed(id: string, message: Message) {
