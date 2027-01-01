@@ -3,6 +3,8 @@ import type { ExpressionSuggestCandidate } from "./suggest";
 import { indexExpressionSuggest, keyJamo, readExpressionSuggestText } from "./suggestMeaning";
 import { EXPRESSION_SUGGEST_TIMING, initialExpressionSuggestPace, stepExpressionSuggest, type ExpressionSuggestEvent, type ExpressionSuggestPace, type ExpressionSuggestTiming } from "./suggestPace";
 import replay from "./suggestReplay.json";
+import office from "./suggestOffice.json";
+import lexicon from "./suggestLexicon.json";
 
 const INDEX = indexExpressionSuggest<ExpressionSuggestCandidate>(replay.catalog);
 type Pace = ExpressionSuggestPace<ExpressionSuggestCandidate>;
@@ -283,4 +285,31 @@ describe("문장 254개 재생", () => {
     expect(long.length).toBeGreaterThan(4000);
     expect(mean(Array.from({ length: 4 }, () => strokesOf("정말 고마워요 다들 수고했어요").map((key) => long + key.text)).flat())).toBeLessThan(1);
   });
+});
+
+// 네 가지 업무 문체로 새로 지은 문장이다. 모든 뜻에 그림을 둬서 그림이 없는 탓에 통과하지 않게 한다.
+it("업무 문장 200개에서 한 타씩 칠 때 즉시 노출 0줄, 공백이나 문장 끝에서 쉴 때 5줄 이하", () => {
+  const lines = Object.values(office).flat();
+  expect(lines).toHaveLength(200);
+  expect(new Set(lines).size).toBe(200);
+  const index = indexExpressionSuggest<ExpressionSuggestCandidate>(
+    Object.keys(lexicon.meanings).map((key) => ({ id: key, name: key, displayName: "", tags: [key] })),
+  );
+  const immediate = new Set<string>();
+  const rested = new Set<string>();
+  for (const line of lines) {
+    const screen = new Screen(EXPRESSION_SUGGEST_TIMING, index);
+    let now = 0;
+    for (const { text } of strokesOf(line)) {
+      screen.text(text, now += 80);
+      if (screen.ids.length) immediate.add(line);
+      if (text.endsWith(" ") || text === line) {
+        // 이 자리에서 쉬었을 경우를 따로 재고, 연속 타자의 상태는 그대로 둔다.
+        const { state } = stepExpressionSuggest(screen.state, { type: "tick", now: now + 1200 }, index);
+        if (state.shown) rested.add(line);
+      }
+    }
+  }
+  expect([...immediate]).toEqual([]);
+  expect(rested.size, [...rested].join("\n")).toBeLessThanOrEqual(5);
 });

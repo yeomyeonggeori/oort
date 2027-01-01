@@ -3,6 +3,10 @@ import { indexExpressionSuggest, type ExpressionSuggestIndex } from "@momo/core/
 import { initialExpressionSuggestPace, type ExpressionSuggestPace } from "@momo/core/features/expressions/suggestPace";
 import type { Expression } from "@momo/core/features/expressions/types";
 
+// 입력창이 뜬 뒤에만 가져오는 추천 모듈. 정적 가져오기는 낱말표까지 채널 묶음에 싣는다.
+export { expressionWordAt } from "@momo/core/features/expressions/suggestMeaning";
+export { stepExpressionSuggest } from "@momo/core/features/expressions/suggestPace";
+
 // =============================================================================
 // 추천 줄이 입력창보다 오래 쥐는 것 둘 (#8109).
 //
