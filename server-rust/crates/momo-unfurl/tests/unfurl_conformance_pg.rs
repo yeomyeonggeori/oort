@@ -1594,14 +1594,32 @@ async fn another_workspaces_rows_never_open_a_fetch_for_this_workspaces_agent() 
     let agent_for_webhook = add_member_of_kind(&su, &a, "agent").await;
     let agent_for_github = add_member_of_kind(&su, &a, "agent").await;
     let b_webhook = add_webhook_author(&su, &b).await;
-    sqlx::query(
-        "UPDATE webhook_installation SET author_member_id = $1 WHERE author_member_id = $2",
-    )
-    .bind(agent_for_webhook.member)
-    .bind(b_webhook.member)
-    .execute(&su)
-    .await
-    .expect("point B's installation at A's agent");
+    // The database itself refuses such a row (migration 351). What is asked here is what the
+    // worker does if one is there anyway, so it is put in with the triggers off.
+    let point = "UPDATE webhook_installation SET author_member_id = $1 WHERE author_member_id = $2";
+    let refused = sqlx::query(point)
+        .bind(agent_for_webhook.member)
+        .bind(b_webhook.member)
+        .execute(&su)
+        .await;
+    assert!(
+        refused.is_err(),
+        "the database let B's installation name A's agent"
+    );
+    let mut tx = su.begin().await.expect("begin");
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *tx)
+        .await
+        .expect("triggers off for this transaction");
+    let pointed = sqlx::query(point)
+        .bind(agent_for_webhook.member)
+        .bind(b_webhook.member)
+        .execute(&mut *tx)
+        .await
+        .expect("point B's installation at A's agent")
+        .rows_affected();
+    assert_eq!(pointed, 1);
+    tx.commit().await.expect("commit");
     sqlx::query(
         "INSERT INTO github_workspace_author (workspace_id, author_member_id) VALUES ($1, $2)",
     )
