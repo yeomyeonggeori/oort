@@ -245,6 +245,12 @@ pub(crate) async fn clear_dead_requests_in_tx(
     call_off_dead_requests_in_tx(conn, ws, channel, &people, false).await
 }
 
+/// Is there somebody besides the `author` to ask, when an `@` names an agent that does not sit in this DM? `people` are the
+/// humans who sit there. A schedule asks the same before its line is sent (ADR-0251 5절).
+pub(crate) fn has_somebody_to_ask(people: &[Uuid], author: Uuid) -> bool {
+    people.len() >= 2 && people.contains(&author)
+}
+
 pub(crate) async fn propose_in_tx(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
@@ -253,24 +259,14 @@ pub(crate) async fn propose_in_tx(
     if !send.author_is_human || send.author_is_agent || agent.is_channel_member {
         return Ok(Proposed::No);
     }
-    let mut seated = agent.clone();
-    seated.is_channel_member = true;
-    seated.hosted_channel_approved = true;
-    if !super::agent_mentions::dm_admission_invocable_in_tx(
-        conn,
-        &seated,
-        send,
-        Some(send.channel_id),
-    )
-    .await?
-    {
+    if !super::agent_mentions::may_be_let_in_in_tx(conn, send, agent).await? {
         return Ok(Proposed::No);
     }
     if !lock_room(conn, send.workspace_id, send.channel_id).await? {
         return Ok(Proposed::No);
     }
     let people = humans(conn, send.workspace_id, send.channel_id).await?;
-    if people.len() < 2 || !people.contains(&send.author_member_id) {
+    if !has_somebody_to_ask(&people, send.author_member_id) {
         return Ok(Proposed::No);
     }
     let waiting =

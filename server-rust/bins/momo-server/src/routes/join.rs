@@ -98,6 +98,66 @@ use crate::routes::auth_routes::{
 use crate::routes::shared::join_tenant_tx;
 use crate::AppState;
 
+#[derive(serde::Deserialize)]
+pub struct Preview {
+    code: String,
+}
+
+/// `POST /v1/join/preview`: 참여하기 전에 이 팀의 AI가 글을 보내는 회사를 보여 줘요(ADR-0251 2·3절).
+///
+/// 초대 코드는 주소에 남기지 않게 본문으로 받아요. 회사 이름만 알려 주고 에이전트 이름과 주소는 싣지 않아요.
+/// 끝난 초대와 모르는 초대에는 같은 답을 줘요. 스위치가 꺼져 있으면 초대를 찾지 않고 빈 목록을 돌려줘요.
+pub async fn preview(
+    State(state): State<AppState>,
+    Json(request): Json<Preview>,
+) -> Result<Response, ApiError> {
+    let answer = |companies| {
+        (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(serde_json::json!({ "aiConsentTargets": companies })),
+        )
+            .into_response()
+    };
+    if !state.ai_consent.enabled {
+        return Ok(answer(Vec::new()));
+    }
+    let failed = |error| ApiError::internal("join.preview", error);
+    let invalid = || rejection_error(JoinRejection::InviteInvalid);
+    let code = normalized_invite_code(&request.code).map_err(|_| invalid())?;
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(|error| failed(error.into()))?;
+    // 모르는 코드도 없는 공간에서 끝까지 찾아요. 답하는 시간으로 코드가 있는지 알 수 없게요.
+    let ws = resolve_invite_workspace(&mut conn, &code)
+        .await
+        .map_err(failed)?
+        .unwrap_or_else(uuid::Uuid::nil);
+    drop(conn);
+    let config = super::ai_consent::Config::from_state(&state);
+    let companies = momo_db::with_tenant_tx(&state.pool, ws, move |conn| {
+        Box::pin(async move {
+            momo_db::sqlx::query("SET TRANSACTION READ ONLY")
+                .execute(&mut *conn)
+                .await?;
+            let key = momo_settings::InviteKey::Code(&code);
+            let invite = momo_settings::read_invite_life(conn, ws, key).await?;
+            let Some(live) = invite.filter(|invite| invite.is_live()) else {
+                return Ok(None);
+            };
+            // 살아 있는 초대는 만든 사람이 지금도 관리자예요. 그 사람으로 설치 주소를 읽어요.
+            super::ai_consent::companies_in_tx(conn, &config, ws, live.created_by)
+                .await
+                .map(Some)
+        })
+    })
+    .await
+    .map_err(failed)?
+    .ok_or_else(invalid)?;
+    Ok(answer(companies))
+}
+
 /// A 400 with Swift's wording. Every field of the body is validated before a
 /// single statement runs, so a malformed request never reaches the database —
 /// which matters more here than elsewhere: this handler is reachable without a
@@ -205,6 +265,7 @@ pub async fn join(
     // already has an active account.
     let guess_budget = AccountGuessBudget::new(state.rate_limit.clone());
     let jwt_secret = state.jwt_secret.clone();
+    let consent = super::ai_consent::Config::from_state(&state);
     let joined = join_tenant_tx(&state.pool, workspace_id, {
         let values = values.clone();
         let code = code.clone();
@@ -260,6 +321,16 @@ pub async fn join(
                 )
                 .await?;
                 if outcome.created_member {
+                    if let Some(input) = request.ai_consents {
+                        super::ai_consent::save_join_in_tx(
+                            conn,
+                            &consent,
+                            workspace_id,
+                            outcome.member.id,
+                            input,
+                        )
+                        .await?;
+                    }
                     crate::routes::welcome::enqueue_welcome_kickoff_in_tx(
                         conn,
                         workspace_id,
