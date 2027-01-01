@@ -640,6 +640,12 @@ export const catalog: MessageCatalog = {
       "value": "(초대 링크)"
     }
   ],
+  "sidebar.latest.link": [
+    {
+      "type": 0,
+      "value": "(링크)"
+    }
+  ],
   "sidebar.latest.photos": [
     {
       "type": 6,

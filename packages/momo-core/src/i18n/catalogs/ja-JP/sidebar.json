@@ -33,6 +33,7 @@
   "sidebar.latest.videos": "{count, plural, =1 {(動画)} other {(動画#件)}}",
   "sidebar.latest.files": "{count, plural, =1 {(ファイル)} other {(ファイル#件)}}",
   "sidebar.latest.expression": "(スタンプ)",
+  "sidebar.latest.link": "（リンク）",
   "sidebar.latest.approval": "(承認リクエスト)",
   "sidebar.latest.inviteLink": "(招待リンク)",
   "sidebar.latest.card": "(カード)",

@@ -111,6 +111,9 @@ export function MoreMenu(props: MoreMenuProps): React.JSX.Element | null {
   return <Menu key={mine} {...last.current} closing={!open} onGone={() => setGone(known => Math.max(known, mine))} />;
 }
 
+/** 오른쪽에 때(「오전 9:00」 · 「내일 오전 9:00까지」)가 서는 줄이다. 개수(고정한 메시지)는 좁은 폭으로 충분하다. */
+const hasTime = (row: MoreMenuRow): boolean => row.value !== undefined && !/^\d+\+?$/.test(row.value);
+
 /** 큰 글자에서 메뉴 폭이 자라는 끝(글을 꾹 누를 때와 같다). */
 const WIDEST = 1.3;
 const CONFIRM_ESTIMATE = 140;
@@ -166,7 +169,7 @@ function Menu({
       dragRef={dragRef}
       view={view}
       form={card !== null}
-      width={card !== null ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : PRESS_MENU.width * Math.min(scale, WIDEST)}
+      width={card !== null ? Math.min(MOD.reportWidth * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge) : Math.min((rows.some(hasTime) ? PRESS_MENU.timedWidth : PRESS_MENU.width) * Math.min(scale, WIDEST), width - 2 * PRESS_MENU.edge)}
       estimate={estimate}
       locked={locked}
       closing={closing}

@@ -901,6 +901,14 @@ mod tests {
     #[test]
     fn new_things_are_the_two_newest_versions_and_none_newer_than_the_server() {
         let m = load_embedded();
+        // The map carries the last few releases, so the versions come from it: a number written here breaks with every release.
+        let newest: Vec<String> = m
+            .items
+            .iter()
+            .filter(|item| matches!(item.kind, Kind::News(..)))
+            .map(|item| item.hit.path.clone())
+            .collect();
+        assert!(newest.len() >= 3);
         let found_by = |version: Option<&str>| {
             let mut env = EVERY_SWITCH.to_vec();
             env.extend(version.map(|version| ("MOMO_VERSION", version)));
@@ -908,7 +916,7 @@ mod tests {
             let found = m
                 .search_for(&on, "요즘 뭐 바뀌었어?", SEARCH_CHARS_MAX)
                 .unwrap();
-            let unread = m.read_for(&on, "news/0.1.55", READ_CHARS_MAX).is_err();
+            let unread = m.read_for(&on, &newest[0], READ_CHARS_MAX).is_err();
             (
                 paths(&found)
                     .iter()
@@ -917,19 +925,16 @@ mod tests {
                 unread,
             )
         };
-        let newest: Vec<String> = m
-            .items
-            .iter()
-            .filter(|item| matches!(item.kind, Kind::News(..)))
-            .map(|item| item.hit.path.clone())
-            .collect();
-        assert!(newest.len() >= 3);
+        let version = |path: &String| path.trim_start_matches("news/").to_owned();
         assert_eq!(found_by(None).0, newest[..2]);
         // An older server built from a newer tree, as a track is before its promotion.
-        let (old, unread) = found_by(Some("0.1.53"));
-        assert_eq!(old, ["news/0.1.53", "news/0.1.52"]);
+        let (old, unread) = found_by(Some(&version(&newest[1])));
+        assert_eq!(old, newest[1..3]);
         assert!(unread);
-        assert_eq!(found_by(Some("0.1.55-rc.1")).0, old);
+        assert_eq!(
+            found_by(Some(&format!("{}-rc.1", version(&newest[0])))).0,
+            old
+        );
     }
 
     #[test]
