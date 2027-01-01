@@ -13,7 +13,7 @@ Desktop Tauri next (`0.1.0-next.N`) is a different train —
 
 ## [0.1.57] - 2027-01-02
 
-GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.57>. Server, web, Mac app, phone app and download page. One database migration (359).
+GitHub Release: <https://github.com/yeomyeonggeori/oort/releases/tag/v0.1.57>. Tag target: `main=c87182df61d36e3a3aa83fde7e365c4167d7f46f`. Multi-arch (linux/amd64 + linux/arm64), digest pins in `releases/latest.json`; SLSA v1 provenance verified for the app and postgres images. Server, web, Mac app, phone app and download page. One database migration (359).
 
 ### Added
 - On web, desktop and phone, block someone from their profile or a message menu, or after reporting a message. Press a hidden message to read it. Blocking pauses new one-on-one messages in both directions and keeps your draft available to copy. Choose "Unblock" under "Blocked people" in Settings to resume (#8175, PR #8641 and PR #8656, ADR-0241).
