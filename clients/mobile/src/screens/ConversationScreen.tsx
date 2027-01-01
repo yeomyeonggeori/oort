@@ -1467,8 +1467,9 @@ function Conversation({
   }, []);
   useEffect(() => setAdding(null), [channelId]);
   const canAddAgent = useMemo(
-    () => (channel?.kind === 'dm' ? canAddDmAgent(agentCalls.picks) : canAddChannelAgent(channelAgents(channel, directory, member.id))),
-    [channel, directory, member.id, agentCalls.picks],
+    // 막힌 1:1에서는 서버가 부르기를 늘 거절한다(ADR-0241). 더하는 문을 세우지 않는다.
+    () => (channel?.kind === 'dm' ? !door.locked && canAddDmAgent(agentCalls.picks) : canAddChannelAgent(channelAgents(channel, directory, member.id))),
+    [channel, directory, member.id, agentCalls.picks, door.locked],
   );
 
   // ---- 걸어 둔 답글 대상 (#4869) ---------------------------------------------
@@ -3517,7 +3518,7 @@ function Conversation({
               openPins();
             },
           }}
-          dmAgentAdd={{
+          dmAgentAdd={door.locked ? undefined : {
             calls: agentCalls,
             onWritten: () => {
               closeInfo();

@@ -82,6 +82,7 @@ export const messageKeys = [
   "sidebar.latest.expression",
   "sidebar.latest.files",
   "sidebar.latest.inviteLink",
+  "sidebar.latest.link",
   "sidebar.latest.photos",
   "sidebar.latest.videos",
   "sidebar.list.phoneEmpty",
@@ -326,6 +327,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "sidebar.latest.inviteLink": {},
+  "sidebar.latest.link": {},
   "sidebar.latest.photos": {
     "count": "number"
   },
@@ -634,6 +636,7 @@ export interface MessageArgs {
   "sidebar.latest.expression": Record<string, never>;
   "sidebar.latest.files": { count: number };
   "sidebar.latest.inviteLink": Record<string, never>;
+  "sidebar.latest.link": Record<string, never>;
   "sidebar.latest.photos": { count: number };
   "sidebar.latest.videos": { count: number };
   "sidebar.list.phoneEmpty": Record<string, never>;

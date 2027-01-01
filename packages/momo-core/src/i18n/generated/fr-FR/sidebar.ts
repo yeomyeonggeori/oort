@@ -154,6 +154,12 @@ export const catalog: MessageCatalog = {
       "value": "(Lien d’invitation)"
     }
   ],
+  "sidebar.latest.link": [
+    {
+      "type": 0,
+      "value": "(Lien)"
+    }
+  ],
   "sidebar.latest.photos": [
     {
       "type": 6,

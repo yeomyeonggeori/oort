@@ -40,6 +40,8 @@ export interface ConversationLine {
   images: number;
   videos: number;
   files: number;
+  /** 글에 주소가 있어 서버에 다시 물어야 한다. 묻지 않는 자리(웹의 채널 카드)는 「(링크)」라고만 말한다. 글은 싣지 않는다. */
+  link?: true;
   /** 그 글의 참조 자리표(ADR-0241 D5). 「○○ 님 요청」 글인지 안다. 옛 서버는 싣지 않는다. */
   refs?: readonly MessageRefStub[];
 }
@@ -192,6 +194,7 @@ export function conversationLineFromFrame(
       ...(kind === undefined ? {} : { cardKind: kind }),
       ...(agentCall === undefined ? {} : { agentCall }),
       ...(plain && text !== "" ? { text } : {}),
+      ...(!plain && /https?:/i.test(body) ? { link: true as const } : {}),
       edited: event.type === "message.edited", ...counts, ...refsOf(payload.refs),
     },
   };

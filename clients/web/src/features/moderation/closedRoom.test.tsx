@@ -252,13 +252,15 @@ describe("차단한 쪽", () => {
     expect(screen.queryByTestId("hidden-message")).toBeNull();
   });
 
-  it("풀면 열린 칸이 돌아온다", async () => {
+  it("막힌 동안에는 에이전트를 더하는 단추가 없고, 풀면 열린 칸과 함께 돌아온다", async () => {
     await open();
     await waitFor(() => by("door-unblock"));
+    expect(screen.queryByTestId("dm-agents-plus")).toBeNull();
     server.door = () => delivery(true);
     server.blocks = () => ok({ blocks: [] });
     fireEvent.click(by("door-unblock"));
     await waitFor(() => expect(input()).not.toBeNull());
+    await waitFor(() => by("dm-agents-plus"));
     expect(calls).toContain(`DELETE /members/me/blocks/${LOUD}`);
   });
 

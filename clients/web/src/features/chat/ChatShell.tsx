@@ -1857,6 +1857,7 @@ export function ChatShell({ archivedChannel }: { archivedChannel?: Channel } = {
               messages={messages}
               membershipRevision={membershipRevision}
               agents={panelAgents}
+              locked={door.locked}
               onAddChannel={channelCanAdd ? (opener, onAfterClose) => openAddMember({
                 id: channel.id,
                 name: channel.name ?? calledName,
