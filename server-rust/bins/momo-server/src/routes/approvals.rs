@@ -1789,6 +1789,16 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
     {
         return Ok(Ok(dm_unavailable_answer(&approval, &input, now)));
     }
+    // ADR-0241 D8 (#8175): 함께 적은 한마디는 카드에 그대로 보이는 사람의 글이에요. 걸리면 결정도 하지 않고, 고쳐서 다시
+    // 누르면 돼요.
+    if let Some(reason) = input.reason {
+        if let Err(refused) =
+            crate::routes::messages::refuse_blocked_words_in_tx(conn, input.workspace_id, reason)
+                .await?
+        {
+            return Ok(Err(refused));
+        }
+    }
 
     if super::dm_agents::is_admission(&approval.payload) {
         let Some(state) = input.admission_state else {

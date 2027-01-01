@@ -572,7 +572,8 @@ async fn card_suggest_in_tx(
         None
     };
     // With the thread rollup + `thread.updated` when it is a reply.
-    send_thread_notice_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+    let line = momo_messaging::mask_agent_line_in_tx(
         conn,
         workspace_id,
         NewMessage {
@@ -590,6 +591,7 @@ async fn card_suggest_in_tx(
         },
     )
     .await?;
+    send_thread_notice_in_tx(conn, workspace_id, line).await?;
     Ok(ToolResult::ok(
         call_id,
         suggestion_tool_output(
@@ -1420,8 +1422,8 @@ async fn write_result_in_tx(
             momo_agent::run_answer_root_in_tx(conn, context.workspace_id, context.run_id).await?
         }
     };
-    // In the thread, uncounted (`counts_as_thread_reply`): like the call card, it is a trace.
-    send_run_line_in_tx(
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. 결과는 본문과 `output`이 같은 말이에요.
+    let mut line = momo_messaging::mask_agent_line_in_tx(
         conn,
         context.workspace_id,
         NewMessage {
@@ -1439,6 +1441,9 @@ async fn write_result_in_tx(
         },
     )
     .await?;
+    line.props["output"] = serde_json::json!(line.body);
+    // In the thread, uncounted (`counts_as_thread_reply`): like the call card, it is a trace.
+    send_run_line_in_tx(conn, context.workspace_id, line).await?;
     Ok(())
 }
 

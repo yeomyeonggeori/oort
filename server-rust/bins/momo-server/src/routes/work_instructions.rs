@@ -436,6 +436,13 @@ async fn send_in_tx(
     {
         return Ok(Err(refusal));
     }
+    // ADR-0241 D8 (#8175): 지시는 방에 그 사람의 글로 남아요. 걸리면 서명 번호를 쓰기 전에 돌려줘서, 고쳐서 다시 보낼 수 있어요.
+    if let Err(refusal) =
+        crate::routes::messages::refuse_blocked_words_in_tx(conn, workspace_id, &instruction.text)
+            .await?
+    {
+        return Ok(Err(refusal));
+    }
 
     // ADR-0251 5절: 이어서 쓰는 글도 기기에 넘기기 전에 허락을 봐요. 거절하면 서명 번호도 쓰지 않아요.
     if consent.is_on_in_tx(conn, workspace_id).await? {

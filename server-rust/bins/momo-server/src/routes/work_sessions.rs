@@ -1557,26 +1557,30 @@ pub(crate) async fn publish_session_event_in_tx(
     // (T5 확정 6); the owner stays the session's owner everywhere else.
     let author_member_id =
         session_author_in_tx(conn, workspace_id, existing.id, existing.member_id).await?;
-    let sent = send_line_or_skip_in_tx(
-        conn,
-        workspace_id,
-        NewMessage {
-            channel_id: existing.channel_id,
-            author_member_id,
-            message_type: MessageType::System,
-            body: Some(normalized.body.clone()),
-            props: normalized.props.clone(),
-            root_id: Some(existing.root_message_id),
-            reply_to_id: None,
-            client_msg_id: Some(event.event_id),
-            run_id: None,
-            hlc_ts: None,
-            hlc_count: None,
-        },
-        DmWriter::AgentOrServer,
-    )
-    .await
-    .map_err(T3Error::from)?;
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. 같은 말이 카드 칸과 바로 가는 사건에도 실려서 함께
+    // 가려요.
+    let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+    let mut line = NewMessage {
+        channel_id: existing.channel_id,
+        author_member_id,
+        message_type: MessageType::System,
+        body: Some(normalized.body.clone()),
+        props: normalized.props.clone(),
+        root_id: Some(existing.root_message_id),
+        reply_to_id: None,
+        client_msg_id: Some(event.event_id),
+        run_id: None,
+        hlc_ts: None,
+        hlc_count: None,
+    };
+    momo_messaging::mask_line(&words, &mut line);
+    let mut safe_payload = normalized.safe_payload.clone();
+    for told in [Some(&mut safe_payload), line.props.get_mut("event")] {
+        mask_event_words(&words, told);
+    }
+    let sent = send_line_or_skip_in_tx(conn, workspace_id, line, DmWriter::AgentOrServer)
+        .await
+        .map_err(T3Error::from)?;
 
     // Where the frame points: at the line, or — for a decision that has none — at the session's card.
     let (line, message_id, seq) = match sent {
@@ -1601,7 +1605,7 @@ pub(crate) async fn publish_session_event_in_tx(
             &acp_event_payload(
                 &channel,
                 event,
-                &normalized.safe_payload,
+                &safe_payload,
                 message_id,
                 existing.root_message_id,
                 seq,
@@ -1612,6 +1616,19 @@ pub(crate) async fn publish_session_event_in_tx(
         .map_err(|error| T3Error::from(momo_db::DbError::from(error)))?;
     }
     Ok(line)
+}
+
+/// 작업 사건에서 사람이 읽는 말이에요: 카드의 말과, 답이 자라는 조각(`text_delta`).
+fn mask_event_words(words: &momo_settings::WordFilter, event: Option<&mut Value>) {
+    let Some(event) = event else {
+        return;
+    };
+    momo_messaging::mask_card(words, event);
+    if let Some(Value::String(text)) = event.get_mut("text_delta") {
+        if let Some(masked) = words.masked(text) {
+            *text = masked;
+        }
+    }
 }
 
 /// Swift `validatedACPEvent` (`WorkSessionRoutes.swift:2203-2291`).

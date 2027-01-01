@@ -337,6 +337,8 @@ mod message_ref_origin_pg;
 mod message_ref_resolve_contract;
 #[path = "tests/message_ref_resolve_pg.rs"]
 mod message_ref_resolve_pg;
+#[path = "tests/message_word_filter_pg.rs"]
+mod message_word_filter_pg;
 #[path = "tests/model_key_ledger_conformance_pg.rs"]
 mod model_key_ledger_conformance_pg;
 #[path = "tests/model_vault_envelope_pg.rs"]

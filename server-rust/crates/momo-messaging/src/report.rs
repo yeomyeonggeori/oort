@@ -167,6 +167,48 @@ fn collect_card_words(value: &Value, printed: bool, words: &mut Vec<String>) {
     }
 }
 
+/// What a card is, in the words of the server. A client judges the card by them, so they are no sender's words either.
+const SERVER_KINDS: [&str; 3] = ["tool_call", "work.spawn", "question"];
+
+/// Gives every string [`card_words`] reads to `rewrite`, and puts back what it answers (#8175, the word filter of D8).
+pub(crate) fn rewrite_card_words(
+    props: &mut Value,
+    rewrite: &mut impl FnMut(&str) -> Option<String>,
+) {
+    rewrite_printed(props, false, rewrite);
+}
+
+fn rewrite_printed(
+    value: &mut Value,
+    printed: bool,
+    rewrite: &mut impl FnMut(&str) -> Option<String>,
+) {
+    match value {
+        Value::String(text)
+            if printed
+                && !SERVER_WORDS.contains(&text.as_str())
+                && !SERVER_KINDS.contains(&text.as_str()) =>
+        {
+            if let Some(other) = rewrite(text) {
+                *text = other;
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                rewrite_printed(item, printed, rewrite);
+            }
+        }
+        Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                if !NOT_THE_SENDERS_WORDS.contains(&key.as_str()) {
+                    rewrite_printed(field, CARD_TEXT_KEYS.contains(&key.as_str()), rewrite);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,6 +294,26 @@ mod tests {
         .is_empty());
         assert!(words(Value::Null).is_empty());
         assert!(words(json!({"title": "  "})).is_empty());
+    }
+
+    /// Revert: walk one key more or one less than [`card_words`] does, and a word that is shown is not filtered.
+    #[test]
+    fn what_is_rewritten_is_what_is_read() {
+        let mut card = json!({
+            "title": "제목", "run_id": "번호", "arguments": {"title": "안 보여요"}, "tier": "read_only",
+            "proposed_via": {"label": "부탁한 사람"}, "gates": [{"surface": "웹", "checks": [{"detail": "3개", "outcome": "pass"}]}],
+            "tags": ["하나", "둘"], "action": {"rows": [{"before": "옛", "after": "새"}]},
+        });
+        let read: std::collections::BTreeSet<_> = card_words(&card).into_iter().collect();
+        let mut given = std::collections::BTreeSet::new();
+        rewrite_card_words(&mut card, &mut |text| {
+            given.insert(text.to_string());
+            Some(format!("{text}!"))
+        });
+        assert_eq!(given, read);
+        let after: std::collections::BTreeSet<_> = card_words(&card).into_iter().collect();
+        assert_eq!(after, read.iter().map(|text| format!("{text}!")).collect());
+        assert_eq!(card["arguments"]["title"], "안 보여요");
     }
 
     /// The server's words are left out by what they say, not by their key: an agent may write anything under `tier`, and

@@ -17,6 +17,7 @@ tenant-isolation momo-server member_block_notices_pg
 tenant-isolation momo-server dm_unavailable_pg
 tenant-isolation momo-server dm_unavailable_lines_pg
 tenant-isolation momo-server dm_unavailable_quiet_pg
+tenant-isolation momo-server message_word_filter_pg
 tenant-isolation momo-server http_smoke_pg
 tenant-isolation momo-server scheduled_message_boot_pg
 tenant-isolation momo-server search_scope_conformance_pg

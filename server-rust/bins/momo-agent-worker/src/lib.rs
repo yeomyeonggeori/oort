@@ -4477,7 +4477,8 @@ impl AgentWorker {
                 // separate key space on purpose (#1133): the guard this key buys is
                 // `(channel, author, client_msg_id)`, and the card and the result already
                 // agree on the first two.
-                send_run_line_in_tx(
+                // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+                let call_line = momo_messaging::mask_agent_line_in_tx(
                     conn,
                     workspace_id,
                     NewMessage {
@@ -4501,6 +4502,7 @@ impl AgentWorker {
                     },
                 )
                 .await?;
+                send_run_line_in_tx(conn, workspace_id, call_line).await?;
 
                 // (2) G3. `rows_affected() > 0` IS the verdict — a read-then-write
                 // would race the run's other consumers.
@@ -4597,7 +4599,8 @@ impl AgentWorker {
                     &mut card_props,
                     momo_agent::actions::decision_mode(ACTION_TYPE_TOOL_CALL, &approval_payload),
                 );
-                let card = send_thread_notice_in_tx(
+                // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+                let card_line = momo_messaging::mask_agent_line_in_tx(
                     conn,
                     workspace_id,
                     NewMessage {
@@ -4621,6 +4624,7 @@ impl AgentWorker {
                     },
                 )
                 .await?;
+                let card = send_thread_notice_in_tx(conn, workspace_id, card_line).await?;
                 attach_request_message_in_tx(conn, workspace_id, approval_id, card.message.id)
                     .await?;
 
@@ -5331,8 +5335,6 @@ impl AgentWorker {
                     )
                     .await?;
                 }
-                // B7.2: the same text the channel gets is the text the mention parser reads.
-                let mention_body = body.clone().unwrap_or_default();
 
                 // `client_msg_id = run_id` makes the reply exactly-once through
                 // the spine's own `(channel, author, client_msg_id)` idempotency
@@ -5351,7 +5353,7 @@ impl AgentWorker {
                 // before (`root_id` is `None`, so nothing is bumped); for one inside a
                 // thread it is what makes the root's 「답글 N개」 and `thread.updated`
                 // move with the reply.
-                let answer = NewMessage {
+                let mut answer = NewMessage {
                     channel_id,
                     author_member_id: agent_member_id,
                     message_type: MessageType::Text,
@@ -5396,6 +5398,17 @@ impl AgentWorker {
                     hlc_ts: None,
                     hlc_count: None,
                 };
+                // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. 흐르던 답에는 보고가 아래에서 따로 붙어서
+                // 그것도 여기서 가려요.
+                let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+                momo_messaging::mask_line(&words, &mut answer);
+                let report = report.map(|report| {
+                    let mut card = Value::Object(report);
+                    momo_messaging::mask_card(&words, &mut card);
+                    card
+                });
+                // B7.2: the same text the channel gets is the text the mention parser reads.
+                let mention_body = answer.body.clone().unwrap_or_default();
                 // ADR-0240 D4 (#8158): app icon candidates go up with the pictures this run wrote, or as the plain
                 // sentence that says they could not.
                 let sent = if icon_card {
@@ -5426,13 +5439,8 @@ impl AgentWorker {
                 // on the row and leaves them alone.
                 if let Some(report) = report.as_ref() {
                     if !completion_report::already_reported(&sent.message.props) {
-                        patch_message_props_in_tx(
-                            conn,
-                            workspace_id,
-                            sent.message.id,
-                            &Value::Object(report.clone()),
-                        )
-                        .await?;
+                        patch_message_props_in_tx(conn, workspace_id, sent.message.id, report)
+                            .await?;
                     }
                 }
 
@@ -7505,7 +7513,8 @@ impl AgentWorker {
                     } else {
                         hosted_skip_notice_body(reason, &name)
                     };
-                    let sent = send_run_line_in_tx(
+                    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요.
+                    let line = momo_messaging::mask_agent_line_in_tx(
                         conn,
                         workspace_id,
                         NewMessage {
@@ -7530,6 +7539,7 @@ impl AgentWorker {
                         },
                     )
                     .await?;
+                    let sent = send_run_line_in_tx(conn, workspace_id, line).await?;
                     if let Some(object) = detail.as_object_mut() {
                         object.insert("notice_message_id".into(), json!(sent.message.id));
                     }

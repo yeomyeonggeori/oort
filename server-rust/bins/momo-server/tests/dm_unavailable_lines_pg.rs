@@ -392,6 +392,48 @@ async fn an_answer_stops_with_the_words_it_has() {
     }
 }
 
+/// ADR-0241 D8 (#8175): 워커가 쓰는 답이에요. 금칙어가 두 조각에 나뉘어 와도 저장한 글 · 흘려 보낸 조각 · 뒤에 붙는 보고 카드에
+/// 가리기 전의 말이 없어요. 되돌리면: 고치는 길목, 조각을 보내는 곳, 보고를 붙이는 곳 가운데 하나라도 안 가리면 빨개져요.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]
+async fn a_blocked_word_is_masked_while_it_is_written() {
+    let _guard = test_lock().await;
+    let rig = Rig::of_two().await;
+    let (left, right) = (&word("")[..9], &word("")[..9]);
+    exec(&rig.w.su, &format!(
+        "UPDATE workspace SET settings = settings || '{{\"message_word_filter\": [\"{left}{right}\"]}}' WHERE id = '{}'",
+        rig.w.ws
+    ))
+    .await;
+    let run = rig.ask(&rig.w.script.handle, "help me").await;
+    let go = Arc::new(Notify::new());
+    let report = json!({"title": format!("{left}{right}"), "summary": "ok"});
+    let model = Arc::new(Model {
+        first: format!("so {left}"),
+        halfway: Some(go.clone()),
+        then: format!("{right} it is\n\n```oort:report\n{report}\n```"),
+        ..Model::default()
+    });
+    let at_work = tokio::spawn(work(model.clone()));
+    let message = rig.growing(run, left).await;
+    go.notify_one();
+    at_work.await.expect("the worker");
+    assert_eq!(rig.end_of(run).await, "succeeded 0");
+    let hidden = "○".repeat(18);
+    assert_eq!(
+        rig.standing(message).await,
+        format!("so {hidden} it is|false")
+    );
+    let title: Option<String> = one(
+        &rig.w.su,
+        &format!("SELECT props ->> 'title' FROM message WHERE id = '{message}'"),
+    )
+    .await;
+    assert_eq!(title.as_deref(), Some(hidden.as_str()));
+    let in_the_list = vec![("workspace".to_string(), 1)];
+    assert_eq!(mentions(&rig.w.su, right).await, in_the_list);
+}
+
 /// What a model says before its first word opens no message, but whoever has the room open sees that somebody writes there.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to an isolated pgvector/pg18 DB"]

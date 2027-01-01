@@ -444,6 +444,7 @@ mod tests {
     fn body_of<'a>(text: &'a str, name: &str) -> &'a str {
         let start = text
             .find(&format!("fn {name}("))
+            .or_else(|| text.find(&format!("fn {name}<")))
             .unwrap_or_else(|| panic!("no fn {name}"));
         let end = text[start..]
             .find("\n}\n")
@@ -547,6 +548,86 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// 시험 `"묶음#이름"`이 그 자리에 있는지예요.
+    fn a_test_named(test: &str) -> bool {
+        let (suite, name) = test.split_once('#').expect("suite#test");
+        let (package, suite) = suite.split_once('/').expect("package/suite");
+        ["bins", "crates"].iter().any(|part| {
+            let path = sources()
+                .join(part)
+                .join(package)
+                .join(format!("tests/{suite}.rs"));
+            std::fs::read_to_string(path).is_ok_and(|text| text.contains(&format!("fn {name}(")))
+        })
+    }
+
+    /// ADR-0241 D8 (#8175): 방에 글을 쓰는 길마다 금칙어를 어떻게 하는지 적혀 있어요. 새 길은 위의 시험 때문에 목록에 올라야
+    /// 하고, 올라온 것은 여기서 정해요: 사람의 글이면 거절하는 줄이 있어야 하고, 에이전트의 글이면 글을 만드는 함수마다
+    /// 가리는 줄이 글의 수만큼 있어야 해요.
+    #[test]
+    fn every_entry_says_what_the_word_filter_does_with_it() {
+        let list: Value = serde_json::from_str(ENTRIES).expect("the list");
+        let meanings = &list["wordFilter"];
+        let mut what = BTreeMap::new();
+        for entry in list["entries"].as_array().expect("entries") {
+            let id = entry["id"].as_str().expect("an id");
+            let filter = entry["wordFilter"].as_str().unwrap_or_default();
+            assert!(
+                meanings[filter].is_string(),
+                "{id}: 금칙어를 어떻게 하는지 정해 주세요: {filter:?}"
+            );
+            let fits = match entry["who"].as_str().unwrap_or_default() {
+                "person" => ["refused", "no_words", "not_a_message"].contains(&filter),
+                "agent" => ["masked", "no_words", "not_a_message"].contains(&filter),
+                "server" => filter == "server_line",
+                _ => !["refused", "masked"].contains(&filter),
+            };
+            assert!(fits, "{id}: {filter}");
+            let follows = entry["through"].is_string() || entry["with"].is_string();
+            let places = entry["wordsAt"].as_array();
+            if filter == "refused" {
+                assert!(places.is_some() || follows, "{id}: 거절하는 곳이 없어요");
+            }
+            for place in places.into_iter().flatten() {
+                let [file, function, says] =
+                    ["file", "fn", "says"].map(|key| place[key].as_str().expect("wordsAt"));
+                let text = std::fs::read_to_string(sources().join(file)).expect("a source");
+                assert!(
+                    body_of(&text, function).contains(says),
+                    "{id}: {file} {function}에 {says} 줄이 없어요"
+                );
+            }
+            if let Some(test) = entry["wordTest"].as_str() {
+                assert!(a_test_named(test), "{id}: {test}");
+            }
+            what.insert(id, filter);
+        }
+
+        let masks = ["mask_agent_line_in_tx", "mask_line"].map(String::from);
+        let lines = ["NewMessage {".to_string()];
+        let sites: BTreeMap<String, BTreeMap<String, Vec<String>>> =
+            serde_json::from_value(list["scan"]["sites"].clone()).expect("the places");
+        let mut masked = 0;
+        for (file, functions) in sites {
+            let text = std::fs::read_to_string(sources().join(&file)).expect("a source");
+            let (masks, lines) = (places(&text, &masks, &[]), places(&text, &[], &lines));
+            let many = |of: &BTreeMap<String, usize>, f: &str| of.get(f).copied().unwrap_or(0);
+            for (function, ids) in functions {
+                if !ids.iter().any(|id| what[id.as_str()] == "masked") {
+                    continue;
+                }
+                let (made, hidden) = (many(&lines, &function), many(&masks, &function));
+                assert!(
+                    hidden >= made,
+                    "{file} {function}: 에이전트의 글 {made}개 가운데 {hidden}개만 금칙어를 가려요 \
+                     (momo_messaging::mask_agent_line_in_tx)"
+                );
+                masked += hidden;
+            }
+        }
+        assert!(masked >= 15, "가리는 곳을 못 찾았어요: {masked}");
     }
 
     /// Who writes and what becomes of it are words of a closed set, and something holds every entry to them.

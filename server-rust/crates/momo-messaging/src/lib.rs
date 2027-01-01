@@ -149,6 +149,7 @@ pub mod thread_follow;
 /// ADR-0196 증보 2026-12-14 D29 · ADR-0200 (#7414) — 30-day retention of built-in agent
 /// `tool_call` / `tool_result` message payloads (in-place blanking, zero outbox/edits).
 pub mod tool_message_retention;
+pub mod word_filter;
 pub mod workspace_avatar;
 
 pub use approval_card::settle_approval_card_in_tx;
@@ -559,6 +560,9 @@ pub use tool_message_retention::{
     DEFAULT_TOOL_MESSAGE_RETENTION_DAYS, MAX_TOOL_MESSAGE_RETENTION_BATCH,
     MIN_TOOL_MESSAGE_RETENTION_BATCH, TOOL_ORIGINAL_ARGUMENTS_LENGTH_KEY,
     TOOL_ORIGINAL_OUTPUT_LENGTH_KEY, TOOL_PAYLOAD_EXPIRED_KEY,
+};
+pub use word_filter::{
+    blocked_words_in_tx, mask_agent_line_in_tx, mask_card, mask_line, word_filter_in_tx,
 };
 pub use workspace_avatar::{
     create_pending_avatar_upload_in_tx, load_avatar_media_in_tx, read_current_avatar_media_in_tx,

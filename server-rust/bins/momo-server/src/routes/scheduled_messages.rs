@@ -542,6 +542,7 @@ pub async fn create(
                 ));
             }
             refuse_unavailable_dm(conn, workspace_id, channel_id).await?;
+            refuse_blocked_words(conn, workspace_id, &body).await?;
             if let Some(root_id) = request.root_id {
                 if let Err(invalid) = validate_thread_root_in_tx(conn, channel_id, root_id).await? {
                     return Err(Refuse::Api(thread_root_rejection(invalid)));
@@ -605,6 +606,17 @@ async fn refuse_unavailable_dm(
     channel_id: Uuid,
 ) -> Result<(), Refuse> {
     crate::routes::messages::takes_something_new_in_tx(conn, workspace_id, channel_id)
+        .await?
+        .map_err(Refuse::Api)
+}
+
+/// ADR-0241 D8 (#8175): 걸린 글은 예약으로도 저장하지 않아요. 보낼 때가 되면 보내기가 그때의 목록으로 다시 물어요.
+async fn refuse_blocked_words(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    body: &str,
+) -> Result<(), Refuse> {
+    crate::routes::messages::refuse_blocked_words_in_tx(conn, workspace_id, body)
         .await?
         .map_err(Refuse::Api)
 }
@@ -752,6 +764,11 @@ pub async fn update(
             let held = reserved_attachment_ids_in_tx(conn, member_id, row.id).await?;
             if new_body.as_deref() == Some("") && held.is_empty() {
                 return Err(Refuse::Api(empty_message()));
+            }
+            // 때만 옮길 때도 나갈 글을 봐요: 그 사이에 생긴 금칙어에 걸리면 그때 가서 안 나갈 글이에요. 실패한 글의 본문만
+            // 고칠 때는 새 본문이에요.
+            if let Some(body) = new_body.as_deref().or(row.body.as_deref()) {
+                refuse_blocked_words(conn, workspace_id, body).await?;
             }
             let updated = match row.status {
                 ScheduledStatus::Sent | ScheduledStatus::Cancelled => None,

@@ -3,15 +3,15 @@
   "source": {
     "adr": "docs/adr/0229-who-can-do-what.md",
     "section": "D2",
-    "rowCount": 127,
+    "rowCount": 128,
     "roleCount": 7,
-    "cellCount": 889
+    "cellCount": 896
   },
   "messengerMapContract": {
     "description": "ADR-0230 D1(도구와 권한 표) · D2 1 소비 계약. 메신저 지도 생성기와 권한 시험이 이 단일 정본 파일을 함께 읽는다.",
     "includePredicate": "rows[i].status == 'verified' (status == 'unverified' 줄은 지도 목차·검색·본문에서 제외)",
     "rowSchema": {
-      "rowId": "rows[i].id (R01..R99 · R106..R133)",
+      "rowId": "rows[i].id (R01..R99 · R106..R134)",
       "role": "roles[*].key 및 rows[i].roles의 일곱 고정 역할 키 (workspace_admin, channel_admin, member, guest, owner, self_agent, operator)",
       "conditions": "rows[i].conditions (◐ 줄은 1개 이상의 비어있지 않은 조건 목록)",
       "expectation": "rows[i].roles[roleKey] (○ 허용 | ◐ 조건부 허용 | × 거절) + rows[i].action + rows[i].adrActionAndCondition"
@@ -67,10 +67,10 @@
     }
   ],
   "summary": {
-    "totalRows": 127,
+    "totalRows": 128,
     "roleCount": 7,
-    "totalCells": 889,
-    "verifiedRows": 25,
+    "totalCells": 896,
+    "verifiedRows": 26,
     "unverifiedRows": 102
   },
   "rows": [
@@ -3070,6 +3070,29 @@
           "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r132_r133_ai_consent_matrix"
         ],
         "evidence": "일곱 역할과 개발자 연결로 본인 선택과 적용일을 확인해요."
+      }
+    },
+    {
+      "id": "R134",
+      "section": "신고 (ADR-0241)",
+      "action": "금칙어 보기와 정하기",
+      "adrActionAndCondition": "금칙어 보기와 정하기",
+      "conditions": [],
+      "roles": {
+        "workspace_admin": "○",
+        "channel_admin": "×",
+        "member": "×",
+        "guest": "×",
+        "owner": "×",
+        "self_agent": "×",
+        "operator": "×"
+      },
+      "status": "verified",
+      "ledger": {
+        "tests": [
+          "server-rust/bins/momo-server/tests/permission_matrix_pg.rs#r134_word_filter_matrix"
+        ],
+        "evidence": "일곱 역할과 개발자 연결로 설정을 읽고 고쳐, 공간 관리자의 앱 세션만 목록을 보고 바꾸고 나머지의 답에는 낱말이 없는 것을 확인해요."
       }
     }
   ]

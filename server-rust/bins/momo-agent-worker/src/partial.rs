@@ -250,8 +250,13 @@ async fn publish(
     hint: &mut String,
     report: &mut PumpReport,
 ) -> bool {
-    let shut = match grow(stream, pending, report).await {
-        Grown::On => !flush(pool, address, hint, &mut report.frames).await,
+    let window = pending.len();
+    let grown = grow(stream, pending, report).await;
+    // 이 창의 글이 답의 어디에서 시작하는지예요. 답은 조각을 넣은 뒤라 끝에 이 창이 있어요.
+    let said = stream.body();
+    let before = &said[..said.len().saturating_sub(window)];
+    let shut = match grown {
+        Grown::On => !flush(pool, address, before, hint, &mut report.frames).await,
         Grown::Withheld => return true,
         Grown::Shut => true,
     };
@@ -345,6 +350,7 @@ fn append(buffer: &mut String, delta: &str) {
 async fn flush(
     pool: &PgPool,
     address: AgentRunAddress,
+    before: &str,
     buffer: &mut String,
     published: &mut u32,
 ) -> bool {
@@ -356,10 +362,9 @@ async fn flush(
         return true;
     }
     let text = std::mem::take(buffer);
+    let before = before.to_string();
     let sequence = *published;
     let now = crate::now_ms();
-    let frame =
-        momo_agent::agent_partial_payload(address, &text, now, &format!("stream{sequence}"));
     // The first slice is also the moment the phase becomes `streaming`. It rides
     // the SAME transaction as the partial it accompanies, so the rail can never
     // be told text is arriving without the text, or shown text while it still
@@ -380,6 +385,15 @@ async fn flush(
             if momo_messaging::dm_unavailable_in_tx(conn, workspace_id, channel_id, by).await? {
                 return Ok(false);
             }
+            // ADR-0241 D8 (#8175): 저장하는 답과 같은 글이라 같은 금칙어를 가려요. 앞 창에서 이어지는 낱말도 봐요.
+            let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+            let text = words.masked_tail(&before, &text).unwrap_or(text);
+            let frame = momo_agent::agent_partial_payload(
+                address,
+                &text,
+                now,
+                &format!("stream{sequence}"),
+            );
             if let Some(opening) = opening {
                 momo_outbox::emit_outbox(
                     &mut *conn,

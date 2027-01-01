@@ -42,6 +42,8 @@ tracing.workspace = true
 # construction (256-bit key, 96-bit nonce, 128-bit tag, `nonce||ct||tag`
 # combined layout) so a row sealed by either server opens on the other.
 aes-gcm = "0.10"
+# ADR-0241 D8 (#8175): 금칙어와 글을 견주기 전에 똑같이 다듬어요(NFKC). 데이터베이스 드라이버가 이미 끌어오는 것이에요.
+unicode-normalization.workspace = true
 sha2.workspace = true
 # ADR-0197 M2 (#3505): the runner credential is 32 CSPRNG bytes, base64url, stored as sha256.
 base64.workspace = true

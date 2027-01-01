@@ -937,6 +937,11 @@ pub(crate) async fn record_gateway_event_in_tx(
         }
     }
 
+    // ADR-0241 D8 (#8175): 답이 자라는 조각도 에이전트의 글이라 금칙어를 가려요. 앞 조각은 여기 없어서 조각 안에서만 봐요.
+    let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+    let [detail, text_delta] =
+        [detail, text_delta].map(|told| told.map(|told| words.masked(&told).unwrap_or(told)));
+
     if matches!(status, "running" | "thinking" | "streaming") {
         mark_run_started_in_tx(conn, run_id).await?;
         // ADR-0200 증보 8 L3 (#6067): a start is a take.
@@ -1273,7 +1278,6 @@ pub(crate) async fn complete_gateway_run_in_tx(
         hosted_lease,
         message_refs_enabled,
     } = input;
-    let body_text = timeline_body(body.as_deref(), succeeded, safe_error.as_deref());
     let Some(run) = lock_gateway_run_in_tx(conn, workspace_id, run_id).await? else {
         return Ok(Err(ApiError::not_found("agent run not found")));
     };
@@ -1447,53 +1451,54 @@ pub(crate) async fn complete_gateway_run_in_tx(
     //    rollup, because the answer to a request made inside a thread belongs in that
     //    thread (`run.trigger_root_id`) — and a reply that skipped the rollup would sit
     //    under the root without the root's 「답글 N개」 ever moving.
+    // ADR-0241 D8 (#8175): 에이전트의 글은 금칙어를 가려서 저장해요. 실행에 남는 답의 사본도 같은 글이에요.
+    let words = momo_messaging::word_filter_in_tx(conn, workspace_id).await?;
+    let body = body.map(|body| words.masked(&body).unwrap_or(body));
+    let body_text = timeline_body(body.as_deref(), succeeded, safe_error.as_deref());
     let message = match body_text {
-        Some(body_text) => Some(
-            send_thread_notice_in_tx(
-                conn,
-                workspace_id,
-                NewMessage {
-                    channel_id: run.channel_id,
-                    author_member_id: run.agent_member_id,
-                    message_type: if succeeded {
-                        MessageType::Text
-                    } else {
-                        MessageType::System
-                    },
-                    body: Some(body_text),
-                    props: timeline_props(
-                        &run,
-                        run_id,
-                        succeeded,
-                        usage_detail.clone(),
-                        safe_error.as_deref(),
-                        apps_used.as_ref(),
-                        app_notice.as_ref(),
-                    ),
-                    // #4622 — the thread the request was made in, or the main flow when it
-                    // was made there (a channel's top level, a DM): the same place the
-                    // worker and the team AI put the same answer, read off the same locked
-                    // run row (`GatewayRunSnapshot::trigger_root_id`).
-                    root_id: signal_scope
-                        .map(|sig| sig.thread_root_id)
-                        .or(run.trigger_root_id),
-                    // ADR-0148 규칙 6 — the same answer the worker gives,
-                    // arriving by a different door, so it points at the same
-                    // message. Both read `agent_run.trigger_message_id` off
-                    // the locked run row rather than off a job payload,
-                    // which is what keeps "an agent quotes what it answers"
-                    // one rule instead of two implementations of it. 규칙 1:
-                    // belonging (`root_id`) and aim (`reply_to_id`) are two
-                    // columns, so an answer inside a thread carries both.
-                    reply_to_id: run.trigger_message_id,
-                    client_msg_id: Some(run_id),
-                    run_id: Some(run_id),
-                    hlc_ts: None,
-                    hlc_count: None,
+        Some(body_text) => {
+            let mut line = NewMessage {
+                channel_id: run.channel_id,
+                author_member_id: run.agent_member_id,
+                message_type: if succeeded {
+                    MessageType::Text
+                } else {
+                    MessageType::System
                 },
-            )
-            .await?,
-        ),
+                body: Some(body_text),
+                props: timeline_props(
+                    &run,
+                    run_id,
+                    succeeded,
+                    usage_detail.clone(),
+                    safe_error.as_deref(),
+                    apps_used.as_ref(),
+                    app_notice.as_ref(),
+                ),
+                // #4622 — the thread the request was made in, or the main flow when it
+                // was made there (a channel's top level, a DM): the same place the
+                // worker and the team AI put the same answer, read off the same locked
+                // run row (`GatewayRunSnapshot::trigger_root_id`).
+                root_id: signal_scope
+                    .map(|sig| sig.thread_root_id)
+                    .or(run.trigger_root_id),
+                // ADR-0148 규칙 6 — the same answer the worker gives,
+                // arriving by a different door, so it points at the same
+                // message. Both read `agent_run.trigger_message_id` off
+                // the locked run row rather than off a job payload,
+                // which is what keeps "an agent quotes what it answers"
+                // one rule instead of two implementations of it. 규칙 1:
+                // belonging (`root_id`) and aim (`reply_to_id`) are two
+                // columns, so an answer inside a thread carries both.
+                reply_to_id: run.trigger_message_id,
+                client_msg_id: Some(run_id),
+                run_id: Some(run_id),
+                hlc_ts: None,
+                hlc_count: None,
+            };
+            momo_messaging::mask_line(&words, &mut line);
+            Some(send_thread_notice_in_tx(conn, workspace_id, line).await?)
+        }
         None => None,
     };
 
