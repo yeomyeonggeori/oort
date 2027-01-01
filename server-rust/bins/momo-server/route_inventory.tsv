@@ -322,6 +322,7 @@ POST	/v1/integrations/github/app/manifest	routes::github_app::start_manifest	aut
 POST	/v1/integrations/github/installations/{installation}/link	routes::github_ingress::operator_link	auth::require_principal	-
 POST	/v1/integrations/github/webhook	routes::github_ingress::receive	-	-
 POST	/v1/join	routes::join::join	-	rate_limit::per_ip
+POST	/v1/join/preview	routes::join::preview	-	rate_limit::per_ip
 POST	/v1/mcp/agent-port	routes::agent_port::post	-	-
 POST	/v1/mcp/me	routes::human_mcp::post	routes::human_mcp::door	-
 POST	/v1/oauth/revoke	routes::agent_port_oauth::revoke	-	-
@@ -335,6 +336,7 @@ POST	/v1/workspaces/{ws}/agent-owner-notifications/{notification}/read	routes::a
 POST	/v1/workspaces/{ws}/agent-runs/{run}/cancel	routes::agent_runs::cancel	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/complete	routes::agent_gateway::complete	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agent-runs/{run}/gateway/events	routes::agent_gateway::event	auth::require_principal	-
+POST	/v1/workspaces/{ws}/agent-runs/{run}/recall	routes::agent_recall::recall	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents	routes::agents::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login	routes::login_relay::app_start	auth::require_principal	-
 POST	/v1/workspaces/{ws}/agents/{agent}/app-login/{login_id}/complete	routes::login_relay::app_complete	auth::require_principal	-

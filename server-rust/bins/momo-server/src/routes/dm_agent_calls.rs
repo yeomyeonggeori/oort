@@ -32,6 +32,7 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::error::ApiError;
 use crate::routes::agent_mentions::callable_into_dm_in_tx;
+use crate::routes::ai_consent::Config;
 use crate::routes::dm_agents::{
     asked_enough_today_in_tx, call_off_dead_requests_in_tx, declined_today_in_tx,
     dm_room_at_member_cap_in_tx, humans, insert_admission_in_tx, is_admission_only,
@@ -324,6 +325,16 @@ async fn again_in_tx(
         Ok(candidate) => candidate,
         Err(refused) => return Ok(Err(refused)),
     };
+    // ADR-0251 5절: 부른 글로 여는 승인은 모두 허락하면 일감이 돼요. 아무것도 바꾸기 전에 부른 사람의 허락을 다시 봐요.
+    // 글 없이 부른 것은 자리만 주고 일감이 없어 묻지 않아요.
+    if !is_admission_only(&held) {
+        if let Err(refusal) = Config::from_state(state)
+            .check_in_tx(conn, ws, caller.member_id, &[asked.agent])
+            .await?
+        {
+            return Ok(Err(refusal));
+        }
+    }
     settle_overdue_in_tx(
         conn,
         ws,

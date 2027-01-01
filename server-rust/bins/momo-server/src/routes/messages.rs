@@ -762,6 +762,7 @@ pub(crate) fn delivery_refusal(refusal: DeliverRefusal) -> ApiError {
         DeliverRefusal::RunBinding(rejected) => run_binding_rejection(rejected),
         DeliverRefusal::NoSigningKey => no_signing_key(),
         DeliverRefusal::Send(rejected) => send_rejection(rejected),
+        DeliverRefusal::Consent(targets) => ApiError::consent_required(targets),
         DeliverRefusal::Routing(message) => ApiError::bad_request(message),
         // ADR-0113 증보 3 F5: one coded 400 whichever rule fired — the caller clears the chips and
         // re-reads the catalog. The sentence names no id and not the word `routing`.

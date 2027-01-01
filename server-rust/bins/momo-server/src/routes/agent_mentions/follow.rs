@@ -57,6 +57,7 @@ pub(crate) async fn follow_up_in_tx(
     candidates: &[MentionCandidate],
     audience: &DmAudience,
     judged: bool,
+    handed: &mut Vec<Uuid>,
 ) -> Result<Result<FollowUp, ApiError>, DbError> {
     let seated = if send.author_is_human && !send.author_is_agent {
         agents_that_follow(audience, send.author_member_id)
@@ -124,14 +125,14 @@ pub(crate) async fn follow_up_in_tx(
     if !visible.contains(&agent.member_id) {
         return Ok(Ok(FollowUp::SaidToNobody { called_only }));
     }
-    let woken = wake_in_tx(&mut *conn, send, agent, rule).await?;
+    let woken = wake_in_tx(&mut *conn, send, agent, rule, handed).await?;
     Ok(woken.map(FollowUp::Judged))
 }
 
 /// The agent the message calls by name: at its beginning, or with an `@` that has words attached to the name (an exact
 /// `@name` was a mention, and never came here). Of two, the one called first. The agents that sit `elsewhere` are nobody to
 /// call here, and still names a line may begin with.
-async fn called_by_name_in_tx<'a>(
+pub(crate) async fn called_by_name_in_tx<'a>(
     conn: &mut PgConnection,
     send: &MentionSend<'_>,
     agents: &[&'a MentionCandidate],
@@ -239,16 +240,12 @@ async fn wake_in_tx(
     send: &MentionSend<'_>,
     agent: &MentionCandidate,
     rule: WakeRule,
+    handed: &mut Vec<Uuid>,
 ) -> Result<Result<Option<QueuedMention>, ApiError>, DbError> {
     let addressing = Addressing::FollowUp(rule);
     let teammate = teammate_call_route_in_tx(&mut *conn, send, agent).await?;
-    let closed = match teammate {
-        Some(TeammateRoute::Closed(_)) => Some(OUTCOME_CLOSED),
-        // Nobody called, so nobody is asked whether the call may go on.
-        Some(TeammateRoute::ConfirmFirst) => Some("wake_not_forwarded"),
-        _ => None,
-    };
-    if let Some(outcome) = closed {
+    // Nobody called, so nobody is asked whether the call may go on.
+    if let Some(outcome) = wake_closed(teammate) {
         skipped_in_tx(&mut *conn, send, agent, rule, SKIP_TEAMMATE_CALL_CLOSED).await?;
         record_teammate_call(&mut *conn, send, agent, None, outcome).await?;
         return Ok(Ok(None));
@@ -293,6 +290,7 @@ async fn wake_in_tx(
         None
     };
     if let Some(run_id) = joined {
+        handed.push(agent.member_id);
         let why = "coalesced_into_queued_run";
         audit_in_tx(
             &mut *conn,
@@ -354,8 +352,12 @@ async fn wake_in_tx(
         &mut None,
     )
     .await?;
-    if queued.is_some() && teammate == Some(TeammateRoute::Teammate) {
-        record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created").await?;
+    if queued.is_some() {
+        handed.push(agent.member_id);
+        if teammate == Some(TeammateRoute::Teammate) {
+            record_teammate_call(&mut *conn, send, agent, hosted_connection_id, "job_created")
+                .await?;
+        }
     }
     Ok(Ok(queued))
 }

@@ -800,6 +800,57 @@ async fn revoking_a_member_host_removes_checking_and_clears_its_display() {
     .unwrap());
 }
 
+/// 칸의 표에 권한이 없는 역할이 멤버 · 자리 · 기기 줄을 고쳐도 그 쓰기는 끝나고, API가 멈추면 칸이 거둬져요.
+/// 빨강: migration 358의 권한 확인을 빼면 앞의 세 쓰기가 거절돼요.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn a_writer_without_pane_rights_is_not_broken_and_the_api_still_withdraws() {
+    let s = stage().await;
+    let h = Host::new(&s, &s.lead).await;
+    let (id, _) = h.register(&s, None).await;
+    let withdrawn = |id: Uuid| {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT withdrawn_at IS NOT NULL FROM project_pane WHERE id=$1",
+        )
+        .bind(id)
+        .fetch_one(&s.su)
+    };
+    for role in ["momo_worker", "momo_relay", "momo_notifier"] {
+        let mut tx = s.su.begin().await.unwrap();
+        for sql in [
+            format!("SET LOCAL ROLE {role}"),
+            format!(
+                "UPDATE member SET status='suspended' WHERE id='{}'",
+                s.lead.id
+            ),
+            format!(
+                "UPDATE workspace_membership SET role='guest' WHERE member_id='{}'",
+                s.lead.id
+            ),
+            format!(
+                "UPDATE work_host SET revoked_at=clock_timestamp() WHERE id='{}'",
+                h.id
+            ),
+        ] {
+            sqlx::query(&sql)
+                .execute(&mut *tx)
+                .await
+                .unwrap_or_else(|e| panic!("{sql} ({role}): {e}"));
+        }
+        tx.rollback().await.unwrap();
+    }
+    assert!(!withdrawn(id).await.unwrap());
+    let mut tx = s.app_tx(s.ws).await;
+    sqlx::query("UPDATE member SET status='suspended' WHERE workspace_id=$1 AND id=$2")
+        .bind(s.ws)
+        .bind(s.lead.id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(withdrawn(id).await.unwrap());
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL"]
 async fn group_and_stop_writes_share_the_project_budgets() {

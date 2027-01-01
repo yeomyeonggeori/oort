@@ -96,12 +96,12 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-struct Function {
-    name: String,
+pub(super) struct Function {
+    pub(super) name: String,
     /// The lines it is on, from `fn` to its last brace.
     lines: std::ops::RangeInclusive<usize>,
     /// Without comments and literals.
-    code: String,
+    pub(super) code: String,
 }
 
 /// From an opening brace to behind the one that closes it.
@@ -121,7 +121,7 @@ fn closing(code: &str, open: usize) -> usize {
 }
 
 /// The functions of a source file with a body, without those of its test modules.
-fn functions(text: &str) -> Vec<Function> {
+pub(super) fn functions(text: &str) -> Vec<Function> {
     let code = code_only(text);
     let mut skipped = Vec::new();
     for (at, attribute) in code.match_indices("#[cfg(test)]") {
@@ -157,7 +157,7 @@ fn functions(text: &str) -> Vec<Function> {
 }
 
 /// Every source file of every crate: its path under `server-rust` and its text.
-fn sources() -> Vec<(String, String)> {
+pub(super) fn sources() -> Vec<(String, String)> {
     fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
         for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
             let path = entry.expect("an entry").path();

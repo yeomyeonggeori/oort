@@ -123,7 +123,7 @@ migration이 든 릴리스면 PR 본문의 「되돌릴 때」 줄을 CHANGELOG 
 - **다시 올릴 때**: 배포 순서와 같이 migration(이미 적용돼 있음) → `agent-worker` → `api`로 올리고, 새 `agent-worker`를 올리기 **직전에** 같은 비우기를 한 번 더 한다. 채우기는 빈 칸만 채우므로, 비우지 않으면 되돌린 사이에 바꾼 키에 옛 끝자리가 남는다. 비운 칸은 새 `agent-worker`가 시작할 때(그리고 담당 문이 예비 키를 저장할 때) 다시 채운다. 그 사이 팀 키 화면은 잠깐 「확인 필요」로 보인다.
 - 종류 CHECK를 넓힌 migration(옛 OAuth 링크)은 넓히기만 했으므로 되돌릴 때 그대로 둔다.
 
-앞 판이 모르는 표를 새로 만들고 그 권한을 좁힌 판은, 되돌릴 때 권한을 한 번 더 닫는다. 역할 파일은 있는 표 전부에 권한을 준 다음 아는 표만 좁히고 배포할 때마다 돌기 때문이다. **앞 판의 역할 파일이 새 스키마 위에서 돈 뒤에** 표마다 정해 둔 SQL을 슈퍼유저 연결로 돌린다. 사람 차단 표(`member_block`, migration 340, #8175)는 `infra/rust/sql/close_member_block_grants.sql`이다. 앞 판의 나무에는 이 파일이 없으니 새 판의 태그에서 꺼낸다(`git show <새 판 태그>:infra/rust/sql/close_member_block_grants.sql`). SQL이 끝에 역할마다의 권한을 스스로 맞춰 보고 다르면 오류로 멈춘다. 앞 판을 다시 배포했으면 다시 돌리고, 새 판으로 올리면 그 판의 역할 파일이 닫으니 돌리지 않는다.
+앞 판이 모르는 표를 새로 만들고 그 권한을 좁힌 판은, 되돌릴 때 권한을 한 번 더 닫는다. 역할 파일은 있는 표 전부에 권한을 준 다음 아는 표만 좁히고 배포할 때마다 돌기 때문이다. **앞 판의 역할 파일이 새 스키마 위에서 돈 뒤에** 표마다 정해 둔 SQL을 슈퍼유저 연결로 돌린다. 사람 차단 표(`member_block`, migration 340, #8175)는 `infra/rust/sql/close_member_block_grants.sql`이다. 앞 판의 나무에는 이 파일이 없으니 새 판의 태그에서 꺼낸다(`git show <새 판 태그>:infra/rust/sql/close_member_block_grants.sql`). SQL이 끝에 역할마다의 권한을 스스로 맞춰 보고 다르면 오류로 멈춘다. 앞 판을 다시 배포했으면 다시 돌리고, 새 판으로 올리면 그 판의 역할 파일이 닫으니 돌리지 않는다. 0.1.56이 만든 표와 함수(migration 351~357: 업무 소식 · 전용 코메토 · 기억 자격 함수 · AI 허락 · 프로젝트의 칸)는 `infra/rust/sql/close_0_1_56_grants.sql` 하나로 닫는다. 0.1.54나 그 앞까지 돌리면 두 파일을 모두 돌린다.
 
 새 크레이트·빈이 들어간 릴리스면 `scripts/check_dockerfile_crates.sh` 도 통과시킨다 — `server-rust/Dockerfile` 의존성 캐시 COPY 목록이 워크스페이스 멤버와 어긋나면 이미지 빌드만 깨진다(v0.1.27 publish 실패, #3876). PR CI `alignment` 잡이 `scripts/check_ghcr_notice_bundle.sh` 경유로 같은 검사를 매 PR 돈다.
 
