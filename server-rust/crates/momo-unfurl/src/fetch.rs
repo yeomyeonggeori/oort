@@ -22,6 +22,13 @@ pub const HTML_MAX_BYTES: usize = 512 * 1024;
 pub const IMAGE_MAX_BYTES: usize = 5 * 1024 * 1024;
 /// A site icon is shown at a few dozen pixels; ADR-0170 amendment D9 gives it a tenth of a picture.
 pub const ICON_MAX_BYTES: usize = 512 * 1024;
+/// The most one picture of a sticker set may weigh (ADR-0218 §23.5).
+pub const STICKER_MAX_BYTES: usize = 2 * 1024 * 1024;
+/// From the name lookup to the last byte, both hops together (ADR-0218 §23.5).
+pub const STICKER_DEADLINE: Duration = Duration::from_secs(20);
+/// Where the releases of this project are, and where GitHub keeps what is attached to them.
+pub const STICKER_HOST: &str = "github.com";
+pub const STICKER_ASSET_HOST: &str = "release-assets.githubusercontent.com";
 pub const MAX_REDIRECTS: u32 = 3;
 pub const UNFURL_USER_AGENT: &str = "oort-unfurl/1";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -56,11 +63,19 @@ pub enum FetchKind {
     /// once, so without the rule the status of a preview would map a public host's open ports.
     /// The worker's `Html` (a link in a sent message) keeps no port rule.
     Preview,
+    /// One picture of a sticker set (ADR-0218 §23.5, #8090), at most `max_bytes` long (and never more than
+    /// [`STICKER_MAX_BYTES`]). The address is one this server wrote, so the rules are the narrowest here: https on 443,
+    /// it starts at [`STICKER_HOST`], and it may move **once**, to [`STICKER_ASSET_HOST`] and nowhere else. Both hosts
+    /// are compared before a name is looked up. No development allowance applies.
+    Sticker {
+        max_bytes: u32,
+    },
 }
 
 impl FetchKind {
     fn max_bytes(self) -> usize {
         match self {
+            FetchKind::Sticker { max_bytes } => (max_bytes as usize).min(STICKER_MAX_BYTES),
             FetchKind::Html | FetchKind::Preview => HTML_MAX_BYTES,
             FetchKind::Image | FetchKind::Source => IMAGE_MAX_BYTES,
             FetchKind::Icon => ICON_MAX_BYTES,
@@ -120,6 +135,7 @@ pub trait UnfurlHttp: Send + Sync {
 pub struct SafeUnfurlTransport {
     allow_development_http: bool,
     timeout: Duration,
+    sticker_deadline: Duration,
     resolver: BoundedResolver,
 }
 
@@ -146,6 +162,7 @@ impl SafeUnfurlTransport {
         SafeUnfurlTransport {
             allow_development_http,
             timeout,
+            sticker_deadline: STICKER_DEADLINE,
             resolver: BoundedResolver::new(lookup, dns_deadline, max_dns_lookups),
         }
     }
@@ -159,16 +176,29 @@ impl SafeUnfurlTransport {
 impl UnfurlHttp for SafeUnfurlTransport {
     async fn fetch(&self, url: &str, kind: FetchKind) -> Result<Fetched, FetchError> {
         let resolver = FetchResolver::new(&self.resolver);
-        let result = fetch_guarded(
+        // A set's picture has one deadline over everything it does; every other kind keeps the timeout of a hop.
+        let sticker = matches!(kind, FetchKind::Sticker { .. });
+        let getter = ReqwestGet {
+            timeout: if sticker {
+                self.sticker_deadline
+            } else {
+                self.timeout
+            },
+        };
+        let run = fetch_guarded(
             url,
             kind,
-            self.allow_development_http,
+            self.allow_development_http && !sticker,
             &resolver,
-            &ReqwestGet {
-                timeout: self.timeout,
-            },
-        )
-        .await;
+            &getter,
+        );
+        let result = if sticker {
+            tokio::time::timeout(self.sticker_deadline, run)
+                .await
+                .unwrap_or(Err(FetchError::Timeout))
+        } else {
+            run.await
+        };
         match result {
             // The guard can only read "no place for the lookup" as an unresolvable name. This
             // fetch knows it was turned away, and says so.
@@ -393,7 +423,9 @@ impl PinnedGet for ReqwestGet {
 fn accept_for(kind: FetchKind) -> &'static str {
     match kind {
         FetchKind::Html | FetchKind::Preview => "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
-        FetchKind::Image | FetchKind::Source | FetchKind::Icon => "image/*,*/*;q=0.1",
+        FetchKind::Image | FetchKind::Source | FetchKind::Icon | FetchKind::Sticker { .. } => {
+            "image/*,*/*;q=0.1"
+        }
     }
 }
 
@@ -462,10 +494,21 @@ async fn fetch_guarded<R: HostResolver, G: PinnedGet>(
         // asks about before sending (`Preview`, 2026-11-01 D17); the worker's `Html` does not.
         if matches!(
             kind,
-            FetchKind::Source | FetchKind::Icon | FetchKind::Preview
+            FetchKind::Source | FetchKind::Icon | FetchKind::Preview | FetchKind::Sticker { .. }
         ) && parsed.port.is_some_and(|port| port != 443)
         {
             return Err(blocked(redirects));
+        }
+        // ADR-0218 §23.5: where a set's picture may be is known before anything is asked of anyone.
+        if matches!(kind, FetchKind::Sticker { .. }) {
+            let only = if redirects == 0 {
+                STICKER_HOST
+            } else {
+                STICKER_ASSET_HOST
+            };
+            if parsed.scheme != "https" || parsed.host != only {
+                return Err(blocked(redirects));
+            }
         }
         let addresses = validated_resolved_addresses(&parsed, resolver)
             .await
@@ -480,7 +523,12 @@ async fn fetch_guarded<R: HostResolver, G: PinnedGet>(
         let addr = SocketAddr::new(*addresses.first().ok_or_else(|| blocked(redirects))?, port);
         let response = getter.get(&parsed, addr, kind).await?;
         if (300..400).contains(&response.status) {
-            if redirects >= MAX_REDIRECTS {
+            let most = if matches!(kind, FetchKind::Sticker { .. }) {
+                1
+            } else {
+                MAX_REDIRECTS
+            };
+            if redirects >= most {
                 return Err(FetchError::TooManyRedirects);
             }
             let location = response
@@ -492,7 +540,7 @@ async fn fetch_guarded<R: HostResolver, G: PinnedGet>(
         }
         let content_type = response.content_type.unwrap_or_else(|| match kind {
             FetchKind::Html | FetchKind::Preview => "text/html".into(),
-            FetchKind::Image | FetchKind::Source | FetchKind::Icon => {
+            FetchKind::Image | FetchKind::Source | FetchKind::Icon | FetchKind::Sticker { .. } => {
                 "application/octet-stream".into()
             }
         });
@@ -813,6 +861,123 @@ mod tests {
             );
             assert_eq!(getter.hops.load(Ordering::SeqCst), 1, "{location}");
         }
+    }
+
+    const STICKER: FetchKind = FetchKind::Sticker { max_bytes: 64 };
+    const PICTURE: &str =
+        "https://github.com/yeomyeonggeori/oort/releases/download/stickers-sample-1/1.png";
+
+    /// ADR-0218 §23.5: one move, to one host, judged before the name is looked up or anything is dialled.
+    #[tokio::test]
+    async fn a_set_picture_moves_once_and_only_to_the_attachment_host() {
+        let asset = format!("https://{STICKER_ASSET_HOST}/a/b?sig=1");
+        let good = ScriptedGet {
+            hops: AtomicU32::new(0),
+            locations: Mutex::new(vec![asset.clone()]),
+        };
+        assert!(fetch_guarded(PICTURE, STICKER, false, &public(), &good)
+            .await
+            .is_ok());
+        assert_eq!(good.hops.load(Ordering::SeqCst), 2);
+        struct Counting(AtomicU32);
+        impl HostResolver for Counting {
+            async fn resolve(&self, _: &str) -> Result<Vec<IpAddr>, OutboundUrlError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(vec!["93.184.216.34".parse().unwrap()])
+            }
+        }
+        for elsewhere in [
+            "https://evil.example/a".to_owned(),
+            "https://github.com/other".to_owned(),
+            "https://objects.githubusercontent.com/a".to_owned(),
+            format!("https://{STICKER_ASSET_HOST}.evil.example/a"),
+            format!("https://{STICKER_ASSET_HOST}./a"),
+            format!("https://{STICKER_ASSET_HOST}:8443/a"),
+            format!("http://{STICKER_ASSET_HOST}/a"),
+            format!("https://x@{STICKER_ASSET_HOST}/a"),
+            "https://127.0.0.1/a".to_owned(),
+        ] {
+            let getter = ScriptedGet {
+                hops: AtomicU32::new(0),
+                locations: Mutex::new(vec![elsewhere.clone()]),
+            };
+            let names = Counting(AtomicU32::new(0));
+            let refused = fetch_guarded(PICTURE, STICKER, true, &names, &getter)
+                .await
+                .unwrap_err();
+            assert!(refused.is_blocked(), "{elsewhere}: {refused:?}");
+            assert_eq!(getter.hops.load(Ordering::SeqCst), 1, "{elsewhere}");
+            assert_eq!(names.0.load(Ordering::SeqCst), 1, "{elsewhere}");
+        }
+        let twice = ScriptedGet {
+            hops: AtomicU32::new(0),
+            locations: Mutex::new(vec![asset.clone(), asset.clone()]),
+        };
+        assert_eq!(
+            fetch_guarded(PICTURE, STICKER, false, &public(), &twice)
+                .await
+                .unwrap_err(),
+            FetchError::TooManyRedirects
+        );
+        assert_eq!(twice.hops.load(Ordering::SeqCst), 2);
+        // Nor does it start anywhere else.
+        for start in [
+            asset.as_str(),
+            "https://example.com/1.png",
+            "http://github.com/1.png",
+        ] {
+            let getter = ScriptedGet {
+                hops: AtomicU32::new(0),
+                locations: Mutex::new(vec![]),
+            };
+            assert!(fetch_guarded(start, STICKER, true, &public(), &getter)
+                .await
+                .unwrap_err()
+                .is_blocked());
+            assert_eq!(getter.hops.load(Ordering::SeqCst), 0, "{start}");
+        }
+    }
+
+    #[test]
+    fn a_set_picture_is_cut_off_at_its_own_length_and_never_past_two_mebibytes() {
+        assert_eq!(STICKER.max_bytes(), 64);
+        let wide = FetchKind::Sticker {
+            max_bytes: u32::MAX,
+        };
+        assert_eq!(wide.max_bytes(), STICKER_MAX_BYTES);
+        assert_eq!(STICKER_DEADLINE, Duration::from_secs(20));
+        // The others are what they were.
+        assert_eq!(FetchKind::Source.max_bytes(), IMAGE_MAX_BYTES);
+        assert_eq!(
+            (MAX_REDIRECTS, DEFAULT_TIMEOUT),
+            (3, Duration::from_secs(5))
+        );
+    }
+
+    /// The deadline is over the whole fetch, the name lookup too, and not a hop's.
+    #[tokio::test]
+    async fn a_set_picture_has_one_deadline_for_everything() {
+        struct Slow;
+        #[async_trait::async_trait]
+        impl NameLookup for Slow {
+            async fn lookup(&self, _: &str) -> Result<Vec<IpAddr>, OutboundUrlError> {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                Err(OutboundUrlError::ResolutionFailed)
+            }
+        }
+        let mut http = SafeUnfurlTransport::with_lookup(
+            false,
+            Duration::from_secs(5),
+            Arc::new(Slow),
+            Duration::from_secs(60),
+            1,
+        );
+        assert_eq!(http.sticker_deadline, Duration::from_secs(20));
+        http.sticker_deadline = Duration::from_millis(100);
+        let began = std::time::Instant::now();
+        let ended = http.fetch(PICTURE, STICKER).await.unwrap_err();
+        assert_eq!(ended, FetchError::Timeout);
+        assert!(began.elapsed() < Duration::from_secs(5));
     }
 
     #[tokio::test]

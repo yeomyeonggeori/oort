@@ -471,15 +471,39 @@ async fn late_events_below_a_floor_reach_only_those_who_can_see_the_target() {
             )
             .await?
             .expect("edit");
-            set_reaction_in_tx(conn, ws, old_a, stayer, "👍", ReactionAction::Added)
-                .await?
-                .expect("react");
-            set_reaction_in_tx(conn, ws, old_a, stayer, "👍", ReactionAction::Removed)
-                .await?
-                .expect("unreact");
-            set_reaction_in_tx(conn, ws, leaver_own, stayer, "🙂", ReactionAction::Added)
-                .await?
-                .expect("react on the leaver's own old message");
+            set_reaction_in_tx(
+                conn,
+                ws,
+                old_a,
+                stayer,
+                "👍",
+                ReactionAction::Added,
+                &momo_db::stickers::StickerBlocks::default(),
+            )
+            .await?
+            .expect("react");
+            set_reaction_in_tx(
+                conn,
+                ws,
+                old_a,
+                stayer,
+                "👍",
+                ReactionAction::Removed,
+                &momo_db::stickers::StickerBlocks::default(),
+            )
+            .await?
+            .expect("unreact");
+            set_reaction_in_tx(
+                conn,
+                ws,
+                leaver_own,
+                stayer,
+                "🙂",
+                ReactionAction::Added,
+                &momo_db::stickers::StickerBlocks::default(),
+            )
+            .await?
+            .expect("react on the leaver's own old message");
             set_pin_in_tx(conn, ws, old_b, stayer, PinAction::Pinned)
                 .await?
                 .expect("pin");

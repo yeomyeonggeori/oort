@@ -5563,4 +5563,57 @@ BEGIN
 END $$;
 -- END project-pane-lockdown
 
+-- BEGIN expression-pack-lockdown (#8090, ADR-0218 §23.3). Identical in the migration that makes the tables and in the
+-- two role bootstrap files; a check compares the text between the markers. Only the tenant-bound API role reads and
+-- appends sticker set links, and it changes two columns of a set: whether the picker shows it and when that changed.
+-- The notifier reads which workspace the shared block list was last applied to, and nothing in these two tables.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  c text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['expression_pack', 'expression_pack_item'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY[
+      'momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read',
+      'momo_memory', 'momo_cometto_worker', 'momo_key_ledger_worker', 'momo_workspace_key_worker'
+    ] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT'] ELSE ARRAY[]::text[] END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO momo_app', t);
+        IF t = 'expression_pack' THEN
+          GRANT UPDATE (in_picker, changed_at) ON TABLE public.expression_pack TO momo_app;
+        END IF;
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+      FOR c IN SELECT a.attname::text FROM pg_attribute a
+                WHERE a.attrelid = ('public.' || t)::regclass AND a.attnum > 0 AND NOT a.attisdropped LOOP
+        FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'] LOOP
+          IF has_column_privilege(r, 'public.' || t, c, p) IS DISTINCT FROM (p = ANY (allowed)
+              OR (p = 'UPDATE' AND r = 'momo_app' AND t = 'expression_pack' AND c IN ('in_picker', 'changed_at'))) THEN
+            RAISE EXCEPTION 'unexpected % privilege for role % on %.%', p, r, t, c;
+          END IF;
+        END LOOP;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.expression_catalog')
+              AND attname = 'stickers_blocked_rev' AND NOT attisdropped)
+     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_notifier') THEN
+    GRANT SELECT (workspace_id, stickers_blocked_rev) ON expression_catalog TO momo_notifier;
+  END IF;
+END $$;
+-- END expression-pack-lockdown
+
 COMMIT;

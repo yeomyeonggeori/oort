@@ -233,6 +233,9 @@ GET	/v1/workspaces/{ws}/search/messages	routes::search::messages	auth::require_p
 GET	/v1/workspaces/{ws}/settings	routes::workspace_settings::get	auth::require_principal	-
 GET	/v1/workspaces/{ws}/shared-runner/profile-creators	routes::shared_runner_profiles::list_creators	auth::require_principal	-
 GET	/v1/workspaces/{ws}/shared-runner/profiles/{agent}	routes::shared_runner_profiles::get_profile	auth::require_principal	-
+GET	/v1/workspaces/{ws}/sticker-sets	routes::sticker_sets::list	auth::require_principal	-
+GET	/v1/workspaces/{ws}/sticker-sets/{set}/preview	routes::sticker_sets::preview	auth::require_principal	-
+GET	/v1/workspaces/{ws}/sticker-sets/{set}/progress	routes::sticker_sets::progress	auth::require_principal	-
 GET	/v1/workspaces/{ws}/team-keys	routes::workspace_team_keys::list	auth::require_principal	-
 GET	/v1/workspaces/{ws}/team-subscription-turns/notifications	routes::team_subscription_turns::list_notifications	auth::require_principal	-
 GET	/v1/workspaces/{ws}/team-subscription-turns/policy	routes::team_subscription_turns::get_policy	auth::require_principal	-
@@ -474,6 +477,7 @@ POST	/v1/workspaces/{ws}/projects/{project}/stages	routes::projects::create_stag
 POST	/v1/workspaces/{ws}/reminders	routes::reminders::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/scheduled-messages/{id}/send-now	routes::scheduled_messages::send_now	auth::require_principal	member_write(rate_limit::MemberWrite::MessageSend)
 POST	/v1/workspaces/{ws}/shared-runner/profiles	routes::shared_runner_profiles::create_profile	auth::require_principal	-
+POST	/v1/workspaces/{ws}/sticker-sets/{set}/add	routes::sticker_sets::add	auth::require_principal	-
 POST	/v1/workspaces/{ws}/subscription-agents/register	routes::subscription_agents::register	auth::require_principal	-
 POST	/v1/workspaces/{ws}/team-keys	routes::workspace_team_keys::create	auth::require_principal	-
 POST	/v1/workspaces/{ws}/team-keys/{key_id}/revoke	routes::workspace_team_keys::revoke	auth::require_principal	-
@@ -575,6 +579,7 @@ PUT	/v1/workspaces/{ws}/presence	routes::presence::set_presence	auth::require_pr
 PUT	/v1/workspaces/{ws}/presence/activity	routes::presence_activity::touch	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/projects/{project}/news-channel	routes::projects::set_news_channel	auth::require_principal	member_write(rate_limit::MemberWrite::WorkItemEdit)
 PUT	/v1/workspaces/{ws}/shared-runner/profile-creators/{member}	routes::shared_runner_profiles::designate_creator	auth::require_principal	-
+PUT	/v1/workspaces/{ws}/sticker-sets/{set}/picker	routes::sticker_sets::picker	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/team-subscription-turns/policy	routes::team_subscription_turns::put_policy	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/unfurl-settings	routes::unfurl::put_settings	auth::require_principal	-
 PUT	/v1/workspaces/{ws}/work-auto-approvals/{tool}	routes::work_controls::enable_auto_approve	auth::require_principal	-

@@ -1,6 +1,7 @@
 use futures::future::BoxFuture;
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::moderation::{file_report_in_tx, NewReport, ReportOutcome, ReportTarget};
+use momo_db::stickers::{blocked_expression_sql, expression_blocked_in_tx, StickerBlocks};
 use momo_db::{with_tenant_tx_prelude, PgConnection, PgPool};
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
@@ -134,7 +135,7 @@ pub(crate) async fn catalog(conn: &mut PgConnection, ws: Uuid) -> Result<(i64, S
     Ok((row.try_get("version")?, row.try_get("add_policy")?))
 }
 
-async fn can_add(
+pub(crate) async fn can_add(
     conn: &mut PgConnection,
     actor: Actor,
     policy: &str,
@@ -364,21 +365,29 @@ pub(crate) async fn draft_json(conn: &mut PgConnection, row: &PgRow) -> Result<V
     Ok(v)
 }
 pub(crate) async fn expression_json(conn: &mut PgConnection, row: &PgRow) -> Result<Value, Error> {
-    expression_json_keyed(conn, row, false).await
+    // What was registered in this transaction, and the receipt of it: nothing a block is about yet.
+    expression_json_keyed(conn, row, false, &StickerBlocks::default()).await
 }
 /// [`expression_json`], and — only when `agent_keys` — the two optional keys of ADR-0218 §19 Y2.5:
 /// `proposedBy` (the agent that proposed it, card or not) and `selfRegistered: true` (registered without
 /// a card). The flag is the server setting §20 Z2-7 names (`EXPRESSION_RENDITION_TABLE`), and it is read
 /// **at response time only**: every stored copy (a draft's receipt, a card's result) stays key-free, so
 /// turning the setting off takes the keys out of every answer again (Y8).
+///
+/// A picture in `blocks` is answered `hidden` with no media, whatever its row says (§23.4): a report undone at the desk
+/// does not bring it back. A deleted one stays deleted.
 pub(crate) async fn expression_json_keyed(
     conn: &mut PgConnection,
     row: &PgRow,
     agent_keys: bool,
+    blocks: &StickerBlocks,
 ) -> Result<Value, Error> {
     let ws: Uuid = row.try_get("workspace_id")?;
     let id: Uuid = row.try_get("id")?;
-    let status: String = row.try_get("status")?;
+    let mut status: String = row.try_get("status")?;
+    if status == "active" && expression_blocked_in_tx(conn, ws, id, blocks).await? {
+        status = "hidden".into();
+    }
     let mut v = serde_json::to_value(metadata(row)?).map_err(|_| Error::Invalid)?;
     let created: chrono::DateTime<chrono::Utc> = row.try_get("created_at")?;
     // ADR-0218 §10 J6: the server always says the kind (the contract leaves the key optional only so
@@ -586,6 +595,13 @@ pub(crate) enum Effect<'a> {
     Deleted(Uuid),
     /// The add policy changed. No picture is involved.
     PolicyChanged,
+    /// Moved in or out of the picker with their set, or behind a newer edition (§23.4). The pictures stay as they are
+    /// wherever they were already sent, so nothing goes down.
+    Picker(&'a [Uuid]),
+    /// The server's block list took these (§23.4): they leave every screen at once. Nobody in the workspace did it.
+    Blocked(&'a [Uuid]),
+    /// The block list let these go again. They may be drawn, so nothing goes down.
+    Unblocked(&'a [Uuid]),
 }
 
 /// Most ids one detail notice carries (`ChangedDetail.expressionIds`, §12 L4: one set approval).
@@ -601,6 +617,9 @@ impl Effect<'_> {
             Effect::Restored(_) => "expression.restored",
             Effect::Deleted(_) => "expression.deleted",
             Effect::PolicyChanged => "expression.policy_changed",
+            Effect::Picker(_) => "expression.picker_changed",
+            Effect::Blocked(_) => "expression.sticker_blocked",
+            Effect::Unblocked(_) => "expression.sticker_unblocked",
         }
     }
     /// The detail notice's `action` word (`ChangedDetail.action`). The clients know five words, and a picture that is
@@ -608,15 +627,20 @@ impl Effect<'_> {
     fn notice_action(&self) -> &'static str {
         match self {
             Effect::Created(_) => "created",
-            Effect::Edited(_) | Effect::Restored(_) => "edited",
-            Effect::Hidden(_) => "hidden",
+            Effect::Edited(_) | Effect::Restored(_) | Effect::Picker(_) | Effect::Unblocked(_) => {
+                "edited"
+            }
+            Effect::Hidden(_) | Effect::Blocked(_) => "hidden",
             Effect::Deleted(_) => "deleted",
             Effect::PolicyChanged => "policy_changed",
         }
     }
     fn ids(&self) -> Vec<Uuid> {
         match self {
-            Effect::Created(ids) => ids.to_vec(),
+            Effect::Created(ids)
+            | Effect::Picker(ids)
+            | Effect::Blocked(ids)
+            | Effect::Unblocked(ids) => ids.to_vec(),
             Effect::Edited(id)
             | Effect::Hidden(id)
             | Effect::Restored(id)
@@ -668,19 +692,31 @@ pub(crate) async fn changed_each(
     audits: &[(Uuid, Option<Value>)],
     effect: Effect<'_>,
 ) -> Result<i64, Error> {
+    changed_by(conn, actor.workspace, Some(actor.member), audits, effect).await
+}
+
+/// [`changed_each`] where nobody in the workspace may have made the change (`by: None`).
+pub(crate) async fn changed_by(
+    conn: &mut PgConnection,
+    workspace: Uuid,
+    by: Option<Uuid>,
+    audits: &[(Uuid, Option<Value>)],
+    effect: Effect<'_>,
+) -> Result<i64, Error> {
     let v: i64 = sqlx::query_scalar(
         "UPDATE expression_catalog SET version=version+1 WHERE workspace_id=$1 RETURNING version",
     )
-    .bind(actor.workspace)
+    .bind(workspace)
     .fetch_one(&mut *conn)
     .await?;
     for (id, extra) in audits {
-        let entry = AuditEntry::new(actor.workspace, effect.audit_action());
+        let entry = AuditEntry::new(workspace, effect.audit_action());
         // Only a report hides an expression, so whoever hid it is whoever reported it, and a report names nobody
         // outside `moderation_reporter` (ADR-0241 D4).
-        let entry = match effect {
-            Effect::Hidden(_) => entry,
-            _ => entry.by(actor.member),
+        // A block is the server's own act and names nobody either.
+        let entry = match (effect, by) {
+            (Effect::Hidden(_), _) | (_, None) => entry,
+            (_, Some(member)) => entry.by(member),
         };
         write_audit(
             conn,
@@ -700,47 +736,127 @@ pub(crate) async fn changed_each(
         )
         .await?;
     }
-    let channel = format!(
-        "expressions:ws{}",
-        actor.workspace.to_string().to_uppercase()
-    );
+    let channel = format!("expressions:ws{}", workspace.to_string().to_uppercase());
     // The detail goes out FIRST (a lower `outbox.id`, same tx, same connection), then the plain
     // notice, whose bytes are exactly what they were before the detail existed: the old web, desktop
     // and phone read only that one (§15 P3). The idempotency key is its own: the same key as the plain
     // notice would make Centrifugo's idempotency cache drop whichever is published second.
-    if let Some(data) = detail_data(actor.workspace, v, &effect) {
+    if let Some(data) = detail_data(workspace, v, &effect) {
         let detail = BroadcastPayload {
             channel: channel.clone(),
             data,
             version: None,
-            idempotency_key: Some(format!("expression-detail:{}:{v}", actor.workspace)),
+            idempotency_key: Some(format!("expression-detail:{}:{v}", workspace)),
         };
         emit_outbox(
             &mut *conn,
-            actor.workspace,
+            workspace,
             OutboxKind::Broadcast,
             "publish",
             &json!(detail),
-            Some(actor.workspace),
+            Some(workspace),
         )
         .await?;
     }
     let payload = BroadcastPayload {
         channel,
-        data: json!({"type":"expression.changed","workspaceId":actor.workspace,"version":v.to_string()}),
+        data: json!({"type":"expression.changed","workspaceId":workspace,"version":v.to_string()}),
         version: None,
-        idempotency_key: Some(format!("expression:{}:{v}", actor.workspace)),
+        idempotency_key: Some(format!("expression:{}:{v}", workspace)),
     };
     emit_outbox(
         &mut *conn,
-        actor.workspace,
+        workspace,
         OutboxKind::Broadcast,
         "publish",
         &json!(payload),
-        Some(actor.workspace),
+        Some(workspace),
     )
     .await?;
     Ok(v)
+}
+
+/// Where the pictures of a registration come from.
+pub(crate) enum Pixels<'a> {
+    /// The draft with the same id, copied row by row.
+    Draft,
+    /// What the decoder just made.
+    Made(&'a Processed),
+}
+
+pub(crate) struct NewExpression<'a> {
+    pub id: Uuid,
+    pub meta: Metadata,
+    pub origin: Value,
+    pub source_attachment: Option<Uuid>,
+    /// What the person chose; otherwise §10 J4 on `large`.
+    pub kind: Option<Kind>,
+    /// The large picture as `media_json` says it.
+    pub large: Value,
+    pub pixels: Pixels<'a>,
+    pub audit: Option<Value>,
+}
+
+/// The inside of a person's registration, for a draft they confirmed and for a picture of a set alike: the name rule, the
+/// permanent name, the workspace's 1,000 and the kind, then the row, its pictures and the change notices. The caller holds
+/// the catalogue lock and has proved [`can_add`]. The answer is the `Mutation` receipt.
+pub(crate) async fn register_in_tx(
+    conn: &mut PgConnection,
+    actor: Actor,
+    new: NewExpression<'_>,
+) -> Result<Value, Error> {
+    let ws = actor.workspace;
+    let NewExpression { id, meta, .. } = new;
+    meta.validate()?;
+    let reserved: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM expression WHERE workspace_id=$1 AND name=$2)",
+    )
+    .bind(ws)
+    .bind(&meta.name)
+    .fetch_one(&mut *conn)
+    .await?;
+    if reserved {
+        return Err(Error::NameReserved);
+    }
+    let n: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression WHERE workspace_id=$1 AND status <> 'deleted'",
+    )
+    .bind(ws)
+    .fetch_one(&mut *conn)
+    .await?;
+    if n >= QUOTA {
+        return Err(Error::Quota);
+    }
+    // The kind is decided here, at the one door a person registers through (§10 J3).
+    let kind = resolve_kind(new.kind, &new.large)?;
+    let v = changed(conn, actor, id, new.audit, Effect::Created(&[id])).await?;
+    let row = sqlx::query("INSERT INTO expression(workspace_id,id,name,display_name,tags,subject_member_id,origin,created_by,version,origin_source_attachment_id,kind) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *")
+        .bind(ws)
+        .bind(id)
+        .bind(meta.name)
+        .bind(meta.display_name)
+        .bind(json!(meta.tags))
+        .bind(meta.subject_member_id)
+        .bind(new.origin)
+        .bind(actor.member)
+        .bind(v)
+        .bind(new.source_attachment)
+        .bind(kind.as_str())
+        .fetch_one(&mut *conn)
+        .await?;
+    match new.pixels {
+        Pixels::Draft => {
+            sqlx::query("INSERT INTO expression_image(workspace_id,expression_id,variant,mime,bytes,sha256,width,height,frame_count,duration_ms) SELECT workspace_id,draft_id,variant,mime,bytes,sha256,width,height,frame_count,duration_ms FROM expression_draft_image WHERE workspace_id=$1 AND draft_id=$2")
+                .bind(ws)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
+        }
+        Pixels::Made(media) => put_images(conn, ws, id, None, media).await?,
+    }
+    Ok(
+        json!({"workspaceId":ws,"version":v.to_string(),"expression":expression_json(conn,&row).await?}),
+    )
 }
 
 pub async fn activate(pool: &PgPool, actor: Actor, choice: Choice) -> Result<Value, Error> {
@@ -764,20 +880,9 @@ pub async fn activate(pool: &PgPool, actor: Actor, choice: Choice) -> Result<Val
         if row.try_get::<String,_>("state")?!="ready" || row.try_get::<i64,_>("revision")?!=revision {return Err(Error::Stale);}
         let media=media_json(conn,actor.workspace,choice.draft_id,true).await?;
         if media["large"]["sha256"].as_str()!=Some(&choice.sha256) {return Err(Error::Stale);}
-        meta.validate()?;
-        let reserved:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM expression WHERE workspace_id=$1 AND name=$2)").bind(actor.workspace).bind(&meta.name).fetch_one(&mut *conn).await?;
-        if reserved {return Err(Error::NameReserved);}
-        let n:i64=sqlx::query_scalar("SELECT count(*) FROM expression WHERE workspace_id=$1 AND status <> 'deleted'").bind(actor.workspace).fetch_one(&mut *conn).await?;
-        if n>=QUOTA {return Err(Error::Quota);}
         let id=choice.draft_id;
-        // The kind is decided here, at the one door every route registers through (§10 J3).
-        let kind=resolve_kind(choice.kind,&media["large"])?;
-        let v=changed(conn,actor,id,None,Effect::Created(&[id])).await?;
-        let e=sqlx::query("INSERT INTO expression(workspace_id,id,name,display_name,tags,subject_member_id,origin,created_by,version,origin_source_attachment_id,kind) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *")
-            .bind(actor.workspace).bind(id).bind(meta.name).bind(meta.display_name).bind(json!(meta.tags)).bind(meta.subject_member_id).bind(row.try_get::<Value,_>("origin")?).bind(actor.member).bind(v).bind(row.try_get::<Option<Uuid>,_>("origin_source_attachment_id")?).bind(kind.as_str()).fetch_one(&mut *conn).await?;
-        sqlx::query("INSERT INTO expression_image(workspace_id,expression_id,variant,mime,bytes,sha256,width,height,frame_count,duration_ms) SELECT workspace_id,draft_id,variant,mime,bytes,sha256,width,height,frame_count,duration_ms FROM expression_draft_image WHERE workspace_id=$1 AND draft_id=$2")
-            .bind(actor.workspace).bind(id).execute(&mut *conn).await?;
-        let receipt=json!({"workspaceId":actor.workspace,"version":v.to_string(),"expression":expression_json(conn,&e).await?});
+        let receipt=register_in_tx(conn,actor,NewExpression{id,meta,origin:row.try_get("origin")?,source_attachment:row.try_get("origin_source_attachment_id")?,
+            kind:choice.kind,large:media["large"].clone(),pixels:Pixels::Draft,audit:None}).await?;
         sqlx::query("DELETE FROM expression_draft_image WHERE workspace_id=$1 AND draft_id=$2").bind(actor.workspace).bind(id).execute(&mut *conn).await?;
         sqlx::query("UPDATE expression_draft SET state='activated',submitted_by=$3,submitted_revision=$4,submitted_sha256=$5,receipt=$6 WHERE workspace_id=$1 AND id=$2")
             .bind(actor.workspace).bind(id).bind(actor.member).bind(revision).bind(choice.sha256).bind(&receipt).execute(&mut *conn).await?;
@@ -786,16 +891,19 @@ pub async fn activate(pool: &PgPool, actor: Actor, choice: Choice) -> Result<Val
 }
 
 pub async fn list(pool: &PgPool, actor: Actor, since: Option<String>) -> Result<Value, Error> {
-    list_with(pool, actor, since, false).await
+    list_with(pool, actor, since, false, &StickerBlocks::default()).await
 }
 
-/// [`list`] with the agent keys of §19 Y2.5 when `agent_keys` (see [`expression_json_keyed`]).
+/// [`list`] with the agent keys of §19 Y2.5 when `agent_keys` (see [`expression_json_keyed`]), and without the pictures
+/// in `blocks`: a full list leaves them out, a list of changes says `hidden` (§23.4).
 pub async fn list_with(
     pool: &PgPool,
     actor: Actor,
     since: Option<String>,
     agent_keys: bool,
+    blocks: &StickerBlocks,
 ) -> Result<Value, Error> {
+    let blocks = blocks.clone();
     let since = since.map(|s| version(&s)).transpose()?;
     transaction(pool,actor,move|conn|Box::pin(async move {
         // Every writer holds this same lock: catalog/items/media share a snapshot
@@ -805,9 +913,11 @@ pub async fn list_with(
         let mut rows=sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND version>$2 ORDER BY version,id LIMIT 1001")
             .bind(actor.workspace).bind(since.unwrap_or(-1)).fetch_all(&mut *conn).await?;
         if rows.len()>1000 {reset=true;}
-        if reset {rows=sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND status='active' ORDER BY name,id LIMIT 1000").bind(actor.workspace).fetch_all(&mut *conn).await?;}
+        if reset && blocks.is_empty() {rows=sqlx::query("SELECT * FROM expression WHERE workspace_id=$1 AND status='active' ORDER BY name,id LIMIT 1000").bind(actor.workspace).fetch_all(&mut *conn).await?;}
+        else if reset {rows=sqlx::query(&format!("SELECT e.* FROM expression e WHERE e.workspace_id=$1 AND e.status='active' AND NOT {} ORDER BY e.name,e.id LIMIT 1000",blocked_expression_sql(2)))
+            .bind(actor.workspace).bind(blocks.keys()).fetch_all(&mut *conn).await?;}
         let mut items=Vec::with_capacity(rows.len());
-        for row in rows {items.push(expression_json_keyed(conn,&row,agent_keys).await?);}
+        for row in rows {items.push(expression_json_keyed(conn,&row,agent_keys,&blocks).await?);}
         Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"baseVersion":if reset {None}else{since.map(|s|s.to_string())},"reset":reset,"addPolicy":policy,"items":items}))
     })).await
 }
@@ -818,7 +928,7 @@ pub async fn mutate(
     id: Uuid,
     patch: Option<Patch>,
 ) -> Result<Value, Error> {
-    mutate_with(pool, actor, id, patch, false).await
+    mutate_with(pool, actor, id, patch, false, &StickerBlocks::default()).await
 }
 
 /// The expression a person is about to change, and the version the catalogue stands at. The catalogue is locked first:
@@ -849,7 +959,9 @@ pub async fn mutate_with(
     id: Uuid,
     patch: Option<Patch>,
     agent_keys: bool,
+    blocks: &StickerBlocks,
 ) -> Result<Value, Error> {
+    let blocks = blocks.clone();
     if let Some(p) = &patch {
         p.validate()?;
     }
@@ -869,7 +981,7 @@ pub async fn mutate_with(
         }else if status!="deleted" {
             delete_locked(conn,actor,id).await?
         }else{(row,old_v)};
-        Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys).await?}))
+        Ok(json!({"workspaceId":actor.workspace,"version":v.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys,&blocks).await?}))
     })).await
 }
 
@@ -967,6 +1079,7 @@ pub struct Reported {
 ///
 /// A report still hides the picture from the whole team at once, and the answer is the one it always was. New are the
 /// case it opens, who is to be told about it and the day's limit.
+#[allow(clippy::too_many_arguments)]
 pub async fn report_in_tx(
     conn: &mut PgConnection,
     actor: Actor,
@@ -975,6 +1088,7 @@ pub async fn report_in_tx(
     people: &[Uuid],
     unknown: bool,
     agent_keys: bool,
+    blocks: &StickerBlocks,
 ) -> Result<Reported, Error> {
     report.validate()?;
     let (mut version, _, mut row) = locked_expression(conn, actor, id).await?;
@@ -1009,7 +1123,7 @@ pub async fn report_in_tx(
         .await?;
     }
     Ok(Reported {
-        answer: json!({"workspaceId":actor.workspace,"version":version.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys).await?}),
+        answer: json!({"workspaceId":actor.workspace,"version":version.to_string(),"expression":expression_json_keyed(conn,&row,agent_keys,blocks).await?}),
         viewers: filed.viewers,
     })
 }
@@ -1021,7 +1135,9 @@ pub async fn image(
     variant: String,
     sha: String,
     draft: bool,
+    blocks: &StickerBlocks,
 ) -> Result<Rendition, Error> {
+    let blocks = blocks.clone();
     // `still` (ADR-0218 §20 Z2-5) goes through the same authorization as every size; an expression
     // that has none answers the same 404 as a hidden one or a wrong sha.
     if !["small", "large", "thumb", "still"].contains(&variant.as_str()) || !hash(&sha) {
@@ -1038,6 +1154,7 @@ pub async fn image(
             if row.try_get::<String,_>("state")?!="ready" || unexpired(&row).is_err() {return Err(Error::NotFound);}
         }else{
             sqlx::query("SELECT id FROM expression WHERE workspace_id=$1 AND id=$2 AND status='active' FOR SHARE").bind(actor.workspace).bind(id).fetch_optional(&mut *conn).await?.ok_or(Error::NotFound)?;
+            if expression_blocked_in_tx(conn,actor.workspace,id,&blocks).await? {return Err(Error::NotFound);}
         }
         let sql=if draft {"SELECT * FROM expression_draft_image WHERE workspace_id=$1 AND draft_id=$2 AND variant=$3 AND sha256=$4"}
             else {"SELECT * FROM expression_image WHERE workspace_id=$1 AND expression_id=$2 AND variant=$3 AND sha256=$4"};

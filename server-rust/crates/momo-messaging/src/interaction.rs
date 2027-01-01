@@ -44,6 +44,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
+use momo_db::stickers::{expression_blocked_in_tx, StickerBlocks};
 use momo_db::DbError;
 use momo_outbox::{emit_outbox, emit_outbox_batch, emit_stream_closed_push_candidate, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
@@ -1753,6 +1754,9 @@ async fn make_tombstone_in_tx(
 /// Author-agnostic on purpose: anyone in the channel may react. There is no
 /// authorship gate here at all, and no agent branch either — an agent member
 /// reacts through this exact statement (invariant #5).
+///
+/// `blocks` is this server's list of sticker set pictures nobody may see (ADR-0218 §23.4): one of them is
+/// to an addition what a hidden expression is. Withdrawal does not ask.
 pub async fn set_reaction_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1760,6 +1764,7 @@ pub async fn set_reaction_in_tx(
     member_id: Uuid,
     emoji: &str,
     action: ReactionAction,
+    blocks: &StickerBlocks,
 ) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
     let locked =
         match lock_and_authorize_write(&mut *conn, workspace_id, message_id, member_id).await? {
@@ -1781,7 +1786,10 @@ pub async fn set_reaction_in_tx(
         let active: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM expression WHERE workspace_id=$1 AND name=$2 AND status='active' FOR SHARE",
         ).bind(workspace_id).bind(name).fetch_optional(&mut *conn).await?;
-        if active.is_none() {
+        let Some(expression) = active else {
+            return Ok(Err(InteractionRefused::NotFound));
+        };
+        if expression_blocked_in_tx(&mut *conn, workspace_id, expression, blocks).await? {
             return Ok(Err(InteractionRefused::NotFound));
         }
     }
@@ -1881,6 +1889,7 @@ pub type ReactionSnapshot = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 /// [`InteractionRefused::NotFound`], the answer a message that does not exist gets, before the
 /// membership, archive and deleted checks can tell the two apart. Unrestricted, it is
 /// [`set_reaction_in_tx`] unchanged.
+#[allow(clippy::too_many_arguments)]
 pub async fn set_reaction_within_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1889,6 +1898,7 @@ pub async fn set_reaction_within_in_tx(
     emoji: &str,
     action: ReactionAction,
     restriction: ChannelRestriction<'_>,
+    blocks: &StickerBlocks,
 ) -> Result<Result<ReactionDelta, InteractionRefused>, DbError> {
     if restriction != ChannelRestriction::Unrestricted {
         let Some(locked) = lock_message_in_tx(&mut *conn, message_id).await? else {
@@ -1899,7 +1909,16 @@ pub async fn set_reaction_within_in_tx(
             return Ok(Err(InteractionRefused::NotFound));
         }
     }
-    set_reaction_in_tx(conn, workspace_id, message_id, member_id, emoji, action).await
+    set_reaction_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        member_id,
+        emoji,
+        action,
+        blocks,
+    )
+    .await
 }
 
 /// Read a channel's whole reaction snapshot. Membership is the caller's gate

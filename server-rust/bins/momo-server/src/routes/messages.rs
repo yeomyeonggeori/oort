@@ -2609,6 +2609,7 @@ async fn mutate_reaction(
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?
         .to_string();
     let via_token_id = audit_via_token_id(&principal);
+    let blocks = state.sticker_sets.blocks().clone();
 
     let delta = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -2620,6 +2621,7 @@ async fn mutate_reaction(
                 &emoji,
                 action,
                 ChannelRestriction::from_channel_ids(restricted_to.as_deref()),
+                &blocks,
             )
             .await?
             {

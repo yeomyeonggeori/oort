@@ -1041,6 +1041,189 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/workspaces/{ws}/sticker-sets:
+    parameters:
+    - $ref: '#/components/parameters/Expressionws'
+    get:
+      operationId: listStickerSets
+      summary: The sticker sets this server offers and what the workspace has of them.
+      description: >
+        ADR-0218 §23 (#8090). The sets are part of the server build; reading them sends nothing anywhere.
+        `outOfPicker` names the registered expressions a picker leaves out: those of a set that was taken out
+        and older editions of a picture that has a newer one. The expression list itself does not say so. Guests
+        may read this.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: The sets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StickerSetList'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: '`expression_role_required`: not a person''s full app session.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Sticker sets are off on this server (`MOMO_STICKER_SETS_ENABLED`), the workspace is not the caller''s, or this server offers no such set.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{ws}/sticker-sets/{set}/add:
+    parameters:
+    - $ref: '#/components/parameters/Expressionws'
+    - {name: set, in: path, required: true, schema: {type: string, pattern: '^[a-z0-9-]{2,30}$'}}
+    post:
+      operationId: addStickerSet
+      summary: Add a set, or what is still missing of it.
+      description: >
+        ADR-0218 §23.2 (#8090). The caller must be allowed to register expressions directly; pressing is the
+        declaration of D6 and the caller becomes the pictures' `createdBy`. Answers once the set has a place in this
+        server's line; the pictures are then fetched and registered one at a time, each like an upload. Pressing
+        again while it is going joins the same run, and pressing later brings only what is missing. A set that was
+        taken out of the picker is shown again.
+      security: [{bearerAuth: []}]
+      responses:
+        '202':
+          description: The set has a place in the line
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StickerSetProgress'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: '`expression_role_required`: not a person''s full app session, or someone who may not add expressions.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Sticker sets are off on this server (`MOMO_STICKER_SETS_ENABLED`), the workspace is not the caller''s, or this server offers no such set.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '429':
+          description: '`sticker_sets_busy`: 30 presses an hour for a person, 60 for a workspace, or 20 sets in this server''s line.'
+          headers:
+            Retry-After: {schema: {type: integer, minimum: 1}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: '`sticker_source_unavailable`: this server makes no outgoing requests (`MOMO_UNFURL_ENABLED`). Nothing changed.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{ws}/sticker-sets/{set}/progress:
+    parameters:
+    - $ref: '#/components/parameters/Expressionws'
+    - {name: set, in: path, required: true, schema: {type: string, pattern: '^[a-z0-9-]{2,30}$'}}
+    get:
+      operationId: getStickerSetProgress
+      summary: How far adding a set has come.
+      description: >
+        ADR-0218 §23.2 (#8090). `added` is what the workspace has now; the rest is about the last run in this server
+        process, and `idle` after a restart.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StickerSetProgress'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: '`expression_role_required`: not a person''s full app session, or a guest.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Sticker sets are off on this server (`MOMO_STICKER_SETS_ENABLED`), the workspace is not the caller''s, or this server offers no such set.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{ws}/sticker-sets/{set}/picker:
+    parameters:
+    - $ref: '#/components/parameters/Expressionws'
+    - {name: set, in: path, required: true, schema: {type: string, pattern: '^[a-z0-9-]{2,30}$'}}
+    put:
+      operationId: setStickerSetPicker
+      summary: Take a set out of the picker, or show it again.
+      description: >
+        ADR-0218 §23.4 (#8090). Nothing is deleted: messages and reactions keep their pictures. The same people who may
+        add a set may do this.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [inPicker]
+              properties:
+                inPicker: {type: boolean}
+      responses:
+        '200':
+          description: As asked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [setId, inPicker]
+                properties:
+                  setId: {type: string}
+                  inPicker: {type: boolean}
+        '400':
+          description: Invalid body.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: '`expression_role_required`: not a person''s full app session, or someone who may not add expressions.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Sticker sets are off on this server, or the workspace never added this set.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /v1/workspaces/{ws}/sticker-sets/{set}/preview:
+    parameters:
+    - $ref: '#/components/parameters/Expressionws'
+    - {name: set, in: path, required: true, schema: {type: string, pattern: '^[a-z0-9-]{2,30}$'}}
+    get:
+      operationId: getStickerSetPreview
+      summary: A small still picture of a set, or its cover.
+      description: >
+        ADR-0218 §23.1 (#8090). From the server build. A blocked picture, and a cover made from one, is a 404.
+      security: [{bearerAuth: []}]
+      parameters:
+      - {name: item, in: query, required: false, description: The picture's number. Without it the cover., schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: The picture
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+            image/gif:
+              schema: {type: string, format: binary}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: '`expression_role_required`: not a person''s full app session, or a guest.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: 'Sticker sets are off on this server (`MOMO_STICKER_SETS_ENABLED`), the workspace is not the caller''s, or this server offers no such set.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /v1/auth/login:
     post:
       tags: [auth]
@@ -29283,6 +29466,72 @@ components:
             pattern: ^[^\u0000-\u001f\u007f@<>\[\]`\\]+$
           uniqueItems: true
       minProperties: 1
+    StickerSetList:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, canAdd, sourceAvailable, sets, outOfPicker]
+      properties:
+        workspaceId: {type: string, format: uuid}
+        canAdd: {type: boolean, description: Whether the caller may add a set or take one out.}
+        sourceAvailable: {type: boolean, description: Whether this server can fetch the pictures of a set.}
+        sets:
+          type: array
+          items: {$ref: '#/components/schemas/StickerSet'}
+        outOfPicker:
+          type: array
+          items: {type: string, format: uuid}
+    StickerSet:
+      type: object
+      additionalProperties: false
+      required: [id, rev, title, rights, total, added, inPicker, items]
+      properties:
+        id: {type: string, pattern: '^[a-z0-9-]{2,30}$'}
+        rev: {type: integer, minimum: 1}
+        title: {type: string}
+        rights:
+          type: object
+          additionalProperties: false
+          required: [source, holder, terms, notice]
+          properties:
+            source: {type: string, format: uri}
+            holder: {type: string}
+            terms: {type: string}
+            notice: {type: string}
+        total: {type: integer, minimum: 0}
+        added: {type: integer, minimum: 0}
+        inPicker: {type: boolean, nullable: true, description: 'Null when the workspace never added the set.'}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [no, name, displayName, tags, state]
+            properties:
+              no: {type: integer, minimum: 1}
+              name: {type: string, pattern: '^[a-z0-9_-]{2,30}$'}
+              displayName: {type: string}
+              tags: {type: array, maxItems: 8, items: {type: string}}
+              state:
+                type: string
+                enum: [available, added, deleted, blocked]
+                description: '`deleted`: somebody deleted it here and it does not come back.'
+    StickerSetProgress:
+      type: object
+      additionalProperties: false
+      required: [setId, state, reason, total, added, nameTaken, deleted, blocked, failed]
+      properties:
+        setId: {type: string}
+        state: {type: string, enum: [idle, waiting, running, done, stopped]}
+        reason:
+          type: string
+          nullable: true
+          enum: [waited_too_long, not_allowed, workspace_full, taken_out, source_unavailable, failed, null]
+        total: {type: integer, minimum: 0}
+        added: {type: integer, minimum: 0}
+        nameTaken: {type: integer, minimum: 0}
+        deleted: {type: integer, minimum: 0}
+        blocked: {type: integer, minimum: 0}
+        failed: {type: integer, minimum: 0}
     ExpressionReportRequest:
       type: object
       additionalProperties: false

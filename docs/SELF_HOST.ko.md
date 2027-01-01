@@ -722,6 +722,28 @@ DB_VOLUME_NAME=oort-lab-pgdata
 같은 시점에 보관소 볼륨을 복사한다. 절차 한 줄은
 [`runbooks/selfhost-pg-dump-restore.md`](runbooks/selfhost-pg-dump-restore.md).
 
+## 이모티콘 세트
+
+사람이 세트를 골라 그림을 한 번에 더한다(ADR-0218 §23). **기본은 꺼져 있다.** 켜려면 env에 적고 `api`를
+다시 시작한다:
+
+```sh
+MOMO_STICKER_SETS_ENABLED=true
+```
+
+그림은 이 프로젝트의 공개 릴리스에서 받으므로 `api`에 `MOMO_UNFURL_ENABLED=1`도 있어야 한다. 없으면 세트를
+볼 수는 있고 더하기는 「지금은 받을 수 없어요」로 끝난다. 요청에는 공간 · 사람 · 서버의 이름이 들지 않는다.
+
+더한 그림을 모든 공간에서 바로 막으려면 `세트/번호`를 적는다. 스위치가 꺼져 있어도 막는다:
+
+```sh
+MOMO_STICKERS_BLOCKED=cats/3,cats/12
+```
+
+`api`를 먼저, 그다음 `notifier`(`huddle-notifier`)를 다시 시작한다. 막는 일은 `api`가 읽을 때마다 하고,
+`notifier`는 켜져 있는 앱에 알린다. `notifier`가 없는 설치에서는 앱이 다음에 목록을 처음부터 읽을 때 걷힌다.
+값이 맞는지는 `oort doctor`가 본다(`env.stickers_blocked`).
+
 ## 링크 미리보기 (언퍼얼)
 
 메시지에 붙은 http(s) 링크의 제목·설명·이미지를 서버가 가져와 카드로

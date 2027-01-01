@@ -465,6 +465,8 @@ mod signal_job_dispatch_pg;
 mod signal_security_conformance_pg;
 #[path = "tests/status_reaction_doors_pg.rs"]
 mod status_reaction_doors_pg;
+#[path = "tests/sticker_sets_pg.rs"]
+mod sticker_sets_pg;
 #[path = "tests/stream_edit_conformance_pg.rs"]
 mod stream_edit_conformance_pg;
 #[path = "tests/subscription_agent_conformance_pg.rs"]
